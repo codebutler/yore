@@ -415,6 +415,7 @@ function fakeDesktop() {
 
   let clipboard = "copied text";
   let lastCopied = "";
+  let clipboardImage: Uint8Array | null = null;
   const board = stub(Clipboard, {
     read: () => clipboard,
     write: ({ text: t }) => {
@@ -422,6 +423,8 @@ function fakeDesktop() {
       lastCopied = t;
     },
     lastCopied: () => lastCopied,
+    writeImage: ({ png }) => void (clipboardImage = png),
+    readImage: () => clipboardImage,
   });
 
   // The user always answers: OK, the first button, the starting text (or

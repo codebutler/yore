@@ -4463,6 +4463,8 @@ Reads and replaces the text on the system clipboard, the one Copy and Paste use 
 - `static read()` → `system/clipboard.Clipboard.read` — `read() as String or Null`. The text on the system clipboard, or null when the browser will not give it up.
 - `static writeRaw(_)` → `system/clipboard.Clipboard.writeRaw` — `writeRaw(text as String)`. Replaces the clipboard's contents with text exactly as given.
 - `static write(_)` → `system/clipboard.Clipboard.write` — `write(text as String)`. Replaces the clipboard's contents with text.
+- `static writeImage(_)` → `system/clipboard.Clipboard.writeImage` — `writeImage(png as Bytes)`. Replaces the clipboard's contents with a PNG image.
+- `static readImage()` → `system/clipboard.Clipboard.readImage` — `readImage() as Bytes or Null`. A PNG image on the system clipboard, or null when there isn't one.
 
 ## Dialog (service, import "system/dialog")
 

@@ -1,12 +1,19 @@
-// Asserts real-tree facts, not fixtures: these detectors exist precisely to
-// answer "is X generated / a control / a manifest field TODAY", so the test
-// oracle is the actual generated tree and the actual runtime types. A
-// detector that starts lying here means the generator or the runtime moved
-// and docs/wrench/app-coverage.json needs a look, which is the point.
+// Asserts real-tree facts, not fixtures, for what's already landed — a
+// detector that starts lying about something already generated means the
+// generator or the runtime moved and docs/wrench/app-coverage.json needs a
+// look, which is the point. The FALSE/"not generated" cases deliberately use
+// synthetic names that can never become real, never a genuine widget/module
+// another phase is scheduled to generate — a real name here breaks the
+// moment an unrelated phase closes that exact gap (hit once already: an
+// in-flight phase generated a widget this file used as a "not yet" example).
 import { describe, expect, test } from "bun:test";
 import { createDetectors } from "./detectors.mjs";
 
 const d = createDetectors();
+const NOT_A_REAL_WIDGET = "NotARealWidget_forTestsOnly";
+const NOT_A_REAL_CLASS = "NotARealClass_forTestsOnly";
+const NOT_A_REAL_MODULE = "sdk/system/not-a-real-module_forTestsOnly.ts";
+const NOT_A_REAL_MEMBER = "notARealMember_forTestsOnly";
 
 describe("controls", () => {
   test("a long-generated, ordinary widget is a control", () => {
@@ -14,13 +21,12 @@ describe("controls", () => {
     expect(d.controls("Toolbar", "StatusBar")).toBe(true);
   });
 
-  test("false when any named widget is not (yet) a control", () => {
-    expect(d.controls("Button", "LcdDevice")).toBe(false);
+  test("false when any named widget is not a control", () => {
+    expect(d.controls("Button", NOT_A_REAL_WIDGET)).toBe(false);
   });
 
-  test("an engine-class widget with no generated form at all is not a control", () => {
-    expect(d.controls("LcdDevice")).toBe(false);
-    expect(d.controls("AssistantCharacter")).toBe(false);
+  test("false for a name with no generated form at all", () => {
+    expect(d.controls(NOT_A_REAL_WIDGET)).toBe(false);
   });
 });
 
@@ -29,10 +35,8 @@ describe("generatedClasses", () => {
     expect(d.generatedClasses("Button")).toBe(true);
   });
 
-  test("false for a domain widget that isn't generated at all yet", () => {
-    expect(d.generatedClasses("CardTable")).toBe(false);
-    expect(d.generatedClasses("VectorCanvas")).toBe(false);
-    expect(d.generatedClasses("Sheet")).toBe(false);
+  test("false for a class that isn't generated at all", () => {
+    expect(d.generatedClasses(NOT_A_REAL_CLASS)).toBe(false);
   });
 });
 
@@ -42,12 +46,12 @@ describe("services", () => {
     expect(d.services("sdk/system/identity.ts")).toBe(true);
   });
 
-  test("false for a module with no @wren-service tag", () => {
-    expect(d.services("sdk/system/midi.ts")).toBe(false);
+  test("false for a module that was never generated", () => {
+    expect(d.services(NOT_A_REAL_MODULE)).toBe(false);
   });
 
   test("requires every named file when given several", () => {
-    expect(d.services("sdk/system/audio.ts", "sdk/system/midi.ts")).toBe(false);
+    expect(d.services("sdk/system/audio.ts", NOT_A_REAL_MODULE)).toBe(false);
   });
 });
 
@@ -57,17 +61,17 @@ describe("serviceMember", () => {
   });
 
   test("false for a member that doesn't exist", () => {
-    expect(d.serviceMember("sdk/system/files.ts", "notAMember_XYZ")).toBe(false);
+    expect(d.serviceMember("sdk/system/files.ts", NOT_A_REAL_MEMBER)).toBe(false);
   });
 
   test("throws for a file that was never generated", () => {
-    expect(() => d.serviceMember("sdk/system/midi.ts", "anything")).toThrow(/is not generated/);
+    expect(() => d.serviceMember(NOT_A_REAL_MODULE, NOT_A_REAL_MEMBER)).toThrow(/is not generated/);
   });
 });
 
 describe("clipboardBeyondText", () => {
-  test("false today — Clipboard is still the text-only four members", () => {
-    expect(d.clipboardBeyondText()).toBe(false);
+  test("true — Clipboard now has image members beyond the original text-only four", () => {
+    expect(d.clipboardBeyondText()).toBe(true);
   });
 });
 
@@ -80,8 +84,9 @@ describe("registerDynamicAppFields", () => {
   });
 
   test("false for a field the manifest type does not have", () => {
-    expect(d.registerDynamicAppFields("hideOnClose")).toBe(false);
-    expect(d.registerDynamicAppFields("scheme", "hideOnClose")).toBe(false);
+    const notAField = "notARealField_forTestsOnly";
+    expect(d.registerDynamicAppFields(notAField)).toBe(false);
+    expect(d.registerDynamicAppFields("scheme", notAField)).toBe(false);
   });
 });
 
@@ -93,7 +98,9 @@ describe("appSpecFields", () => {
   });
 
   test("false for a field AppSpec does not have", () => {
-    expect(d.appSpecFields("wallpaper")).toBe(false);
+    // Not "wallpaper"/"layer"/etc — those are plausible future AppSpec
+    // fields (L6, G5) and would silently start failing this test once real.
+    expect(d.appSpecFields("notARealField_forTestsOnly")).toBe(false);
   });
 });
 
@@ -108,8 +115,11 @@ describe("runtimeImports", () => {
     expect(d.runtimeImports("net/yorelink")).toBe(true);
   });
 
-  test("false for a module nothing under sdk/wren/runtime imports yet", () => {
-    expect(d.runtimeImports("system/wallpaper")).toBe(false);
+  test("false for a fragment nothing under sdk/wren/runtime imports", () => {
+    // Not the real L6 argument ("system/wallpaper") — that's exactly the
+    // fragment expected to start matching once G5 lands, which would flip
+    // this "false" example out from under an unrelated test.
+    expect(d.runtimeImports("not-a-real-import-fragment_forTestsOnly")).toBe(false);
   });
 });
 

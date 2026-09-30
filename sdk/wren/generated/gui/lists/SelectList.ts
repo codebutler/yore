@@ -20,15 +20,18 @@ export const SelectList = defineClass("SelectList", {
       {
         initial: t.optional(
           t.list(
-            t.record({
-              id: t.oneOf(t.string, t.num),
-              label: t.string,
-              leading: t.optional(t.handle(WidgetNode)),
-              muted: t.optional(t.bool),
-              detail: t.optional(t.string),
-              shortcut: t.optional(t.string),
-              marks: t.optional(t.list(t.num)),
-            }),
+            t.record(
+              {
+                id: t.oneOf(t.string, t.num),
+                label: t.string,
+                leading: t.optional(t.handle(WidgetNode)),
+                muted: t.optional(t.bool),
+                detail: t.optional(t.string),
+                shortcut: t.optional(t.string),
+                marks: t.optional(t.list(t.num)),
+              },
+              "SelectListItem",
+            ),
           ),
         ),
       },
@@ -47,15 +50,18 @@ export const SelectList = defineClass("SelectList", {
     rows: method(
       {
         value: t.list(
-          t.record({
-            id: t.oneOf(t.string, t.num),
-            label: t.string,
-            leading: t.optional(t.handle(WidgetNode)),
-            muted: t.optional(t.bool),
-            detail: t.optional(t.string),
-            shortcut: t.optional(t.string),
-            marks: t.optional(t.list(t.num)),
-          }),
+          t.record(
+            {
+              id: t.oneOf(t.string, t.num),
+              label: t.string,
+              leading: t.optional(t.handle(WidgetNode)),
+              muted: t.optional(t.bool),
+              detail: t.optional(t.string),
+              shortcut: t.optional(t.string),
+              marks: t.optional(t.list(t.num)),
+            },
+            "SelectListItem",
+          ),
         ),
       },
       t.void,
@@ -66,15 +72,18 @@ export const SelectList = defineClass("SelectList", {
       {
         signal: t.follows(
           t.list(
-            t.record({
-              id: t.oneOf(t.string, t.num),
-              label: t.string,
-              leading: t.optional(t.handle(WidgetNode)),
-              muted: t.optional(t.bool),
-              detail: t.optional(t.string),
-              shortcut: t.optional(t.string),
-              marks: t.optional(t.list(t.num)),
-            }),
+            t.record(
+              {
+                id: t.oneOf(t.string, t.num),
+                label: t.string,
+                leading: t.optional(t.handle(WidgetNode)),
+                muted: t.optional(t.bool),
+                detail: t.optional(t.string),
+                shortcut: t.optional(t.string),
+                marks: t.optional(t.list(t.num)),
+              },
+              "SelectListItem",
+            ),
           ),
         ),
       },

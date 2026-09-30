@@ -125,6 +125,13 @@ export class PrintDocument {
   }
 }
 
+/** How a printed document is laid out, and the window it prints from. */
+export interface PrinterOptions {
+  orientation?: "portrait" | "landscape";
+  margin?: "normal" | "narrow" | "none";
+  window?: Window | null;
+}
+
 /** The pages `doc` prints: one block per page, one Label per line in its
  *  Font. An empty line keeps its height. A trailing page nothing was written
  *  on is not a blank sheet; a document with nothing on it is null. */
@@ -155,14 +162,7 @@ function printedPages(doc: PrintDocument): Box | null {
  * if (false) Printer.print(doc, {"orientation": "landscape"})
  * ```
  */
-export function print(
-  doc: PrintDocument,
-  options: {
-    orientation?: "portrait" | "landscape";
-    margin?: "normal" | "narrow" | "none";
-    window?: Window | null;
-  } = {},
-): void {
+export function print(doc: PrintDocument, options: PrinterOptions = {}): void {
   const { window, ...page } = options;
   if (!window) throw new Error("Printer.print needs a window to print from.");
   const pages = printedPages(doc);

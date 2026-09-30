@@ -17,11 +17,14 @@ export const ListRow = defineClass("ListRow", {
     new: ctor(
       {
         opts: t.optional(
-          t.record({
-            leading: t.optional(t.handle(WidgetNode)),
-            trailing: t.optional(t.handle(WidgetNode)),
-            borderBottom: t.optional(t.bool),
-          }),
+          t.record(
+            {
+              leading: t.optional(t.handle(WidgetNode)),
+              trailing: t.optional(t.handle(WidgetNode)),
+              borderBottom: t.optional(t.bool),
+            },
+            "ListRowOptions",
+          ),
         ),
       },
       "Makes a row with its slots.",

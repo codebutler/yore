@@ -15,11 +15,14 @@ export const Http = defineService("Http", {
       {
         url: t.string,
         options: t.optional(
-          t.record({
-            body: t.optional(t.string),
-            method: t.optional(t.string),
-            headers: t.optional(t.map(t.string)),
-          }),
+          t.record(
+            {
+              body: t.optional(t.string),
+              method: t.optional(t.string),
+              headers: t.optional(t.map(t.string)),
+            },
+            "FetchOptions",
+          ),
         ),
       },
       t.handle(HttpResponse),
@@ -33,7 +36,10 @@ export const Http = defineService("Http", {
         url: t.string,
         body: t.bytes,
         options: t.optional(
-          t.record({ method: t.optional(t.string), headers: t.optional(t.map(t.string)) }),
+          t.record(
+            { method: t.optional(t.string), headers: t.optional(t.map(t.string)) },
+            "RequestOptions",
+          ),
         ),
       },
       t.handle(HttpResponse),

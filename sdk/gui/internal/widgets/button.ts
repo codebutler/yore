@@ -26,6 +26,12 @@ function isButtonRecipe(value: string): value is ButtonRecipe {
   );
 }
 
+/** A dialog button's role: the primary (default) action, and the mobile face. */
+export interface DialogButtonOptions {
+  primary?: boolean;
+  mobile?: boolean;
+}
+
 /**
  * A push button: the user clicks it (or presses Enter or Space on it) to act.
  *
@@ -102,7 +108,7 @@ export class Button extends Widget {
   }
 
   /** Gives the button a dialog's button face; `primary` marks the one Enter presses. */
-  dialog(opts: { primary?: boolean; mobile?: boolean } = {}): this {
+  dialog(opts: DialogButtonOptions = {}): this {
     this.font("inherit")
       .size(15)
       .letterSpacing(0.05)

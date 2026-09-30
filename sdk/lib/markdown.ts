@@ -228,6 +228,11 @@ ${bodyHtml}
 </html>`;
 }
 
+/** Whether a page body is HTML already (else it is Markdown). */
+export interface PageDocOptions {
+  html?: boolean;
+}
+
 /**
  * Whether `path` names an HTML page (`.html`, `.htm`) rather than a Markdown one.
  *
@@ -259,6 +264,6 @@ export function isHtmlPath(path: string): boolean {
  *
  * @wren-name pageDocument
  */
-export function wrapPageDoc(body: string, { html = false }: { html?: boolean } = {}): string {
+export function wrapPageDoc(body: string, { html = false }: PageDocOptions = {}): string {
   return wrapMarkdownHtml(html ? body : mdToHtml(body));
 }

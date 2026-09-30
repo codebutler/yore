@@ -13,7 +13,7 @@ export const Input = defineClass("Input", {
   extends: TextControl,
   constructors: {
     new: ctor(
-      { opts: t.optional(t.record({ bare: t.optional(t.bool) })) },
+      { opts: t.optional(t.record({ bare: t.optional(t.bool) }, "InputOptions")) },
       "Makes a text field; `bare` leaves off its border and background.",
       { host: true },
     ),
@@ -25,7 +25,7 @@ export const Input = defineClass("Input", {
   },
   methods: {
     numeric: method(
-      { opts: t.record({ min: t.num, max: t.num, step: t.optional(t.num) }) },
+      { opts: t.record({ min: t.num, max: t.num, step: t.optional(t.num) }, "NumericRange") },
       t.void,
       "Makes the field take numbers between min and max (in steps of step).",
       { fluent: true },
@@ -45,7 +45,10 @@ export const Input = defineClass("Input", {
     ),
     numericBounds: method(
       {
-        opts: t.record({ min: t.optional(t.num), max: t.optional(t.num), step: t.optional(t.num) }),
+        opts: t.record(
+          { min: t.optional(t.num), max: t.optional(t.num), step: t.optional(t.num) },
+          "NumericBounds",
+        ),
       },
       t.void,
       "Sets the smallest and largest number the field takes, and its step.",

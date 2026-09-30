@@ -43,7 +43,7 @@ import {
 } from "../platform/audio.ts";
 import { FluidSynthBackend } from "../platform/vendors/fluid-synth.ts";
 import { parseMidi } from "../platform/vendors/midi-parser.ts";
-import { firstNoteSec, startPlaybackLoop, unwrapRiffMidi } from "./midi.ts";
+import { firstNoteSec, startPlaybackLoop, unwrapRiffMidi } from "./midi-playback.ts";
 import { mutedNow, storeMuted, storeVolume, volumeNow } from "./audio/internal/volume.ts";
 
 /**
@@ -89,6 +89,15 @@ export function setMasterVolume(v: number): void {
   storeVolume(v);
 }
 
+/** The system beep's tone: its pitch, length, loudness, waveform and decay. */
+export interface BeepOptions {
+  freq?: number;
+  duration?: number;
+  volume?: number;
+  type?: "sine" | "square" | "sawtooth" | "triangle";
+  decay?: number;
+}
+
 /**
  * Mutes the desktop's sound, or turns it back on.
  *
@@ -128,13 +137,7 @@ export function beep({
   volume = 0.05,
   type = "square" as "sine" | "square" | "sawtooth" | "triangle",
   decay = 0,
-}: {
-  freq?: number;
-  duration?: number;
-  volume?: number;
-  type?: "sine" | "square" | "sawtooth" | "triangle";
-  decay?: number;
-} = {}): void {
+}: BeepOptions = {}): void {
   playSystemTone({ frequency: freq, duration, volume, waveform: type, decay });
 }
 

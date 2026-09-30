@@ -38,7 +38,7 @@ import { CLOSE_EFFECTS, type CloseEffect } from "./appearance/internal/window-ef
 import { hostsEnabled } from "../platform/compositor.ts";
 
 export { cursorColorForPubkey } from "./appearance/internal/cursor-colors.ts";
-export { cursorPosition } from "./appearance/internal/cursor.ts";
+export { cursorPosition, type CursorPosition } from "./appearance/internal/cursor.ts";
 export {
   closeEffect,
   fxEnabled,

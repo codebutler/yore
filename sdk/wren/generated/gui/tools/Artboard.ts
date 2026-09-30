@@ -20,7 +20,7 @@ export const Artboard = defineClass("Artboard", {
   },
   props: {
     surfaceSize: prop(
-      t.record({ width: t.num, height: t.num }),
+      t.record({ width: t.num, height: t.num }, "ArtboardSize"),
       "The surface's size: its inner box, without a `surfaceInsets` decoration.",
       { wren: { get: "return this.getSurfaceSize()", set: "this.surfaceSize(value)" } },
     ),
@@ -33,14 +33,14 @@ export const Artboard = defineClass("Artboard", {
       { fluent: true },
     ),
     surfaceSize: method(
-      { size: t.record({ width: t.num, height: t.num }) },
+      { size: t.record({ width: t.num, height: t.num }, "ArtboardSize") },
       t.void,
       "The surface's size: its inner box, without a `surfaceInsets` decoration.",
       { fluent: true },
     ),
     getSurfaceSize: method({}, t.value(ArtboardSize), "The surface's size (`surfaceSize`)."),
     bindSurfaceSize: method(
-      { signal: t.follows(t.record({ width: t.num, height: t.num })) },
+      { signal: t.follows(t.record({ width: t.num, height: t.num }, "ArtboardSize")) },
       t.void,
       "Follows a signal with the surface's size.",
       { wren: "Signal.bind_(this, signal) {|v| this.surfaceSize(v) }\nreturn this", fluent: true },
@@ -52,13 +52,22 @@ export const Artboard = defineClass("Artboard", {
       { fluent: true },
     ),
     surfaceInsets: method(
-      { insets: t.record({ left: t.num, top: t.num, right: t.num, bottom: t.num }) },
+      {
+        insets: t.record(
+          { left: t.num, top: t.num, right: t.num, bottom: t.num },
+          "ArtboardInsets",
+        ),
+      },
       t.void,
       "A decoration the surface draws around its bound size — a window frame around a form. The bound size, snapping, limits and reported sizes stay the inner box's; the artboard makes room for the decoration and puts the handles and the drag outline on its outer edge.",
       { fluent: true },
     ),
     bindSurfaceInsets: method(
-      { signal: t.follows(t.record({ left: t.num, top: t.num, right: t.num, bottom: t.num })) },
+      {
+        signal: t.follows(
+          t.record({ left: t.num, top: t.num, right: t.num, bottom: t.num }, "ArtboardInsets"),
+        ),
+      },
       t.void,
       "Follows a signal with the surface's decoration (`surfaceInsets`).",
       {
@@ -69,12 +78,15 @@ export const Artboard = defineClass("Artboard", {
     resizable: method(
       {
         options: t.optional(
-          t.record({
-            edges: t.optional(t.list(t.enum(["right", "bottom", "corner"]))),
-            min: t.optional(t.record({ width: t.num, height: t.num })),
-            max: t.optional(t.record({ width: t.num, height: t.num })),
-            snap: t.optional(t.num),
-          }),
+          t.record(
+            {
+              edges: t.optional(t.list(t.enum(["right", "bottom", "corner"]))),
+              min: t.optional(t.record({ width: t.num, height: t.num }, "ArtboardSize")),
+              max: t.optional(t.record({ width: t.num, height: t.num }, "ArtboardSize")),
+              snap: t.optional(t.num),
+            },
+            "ArtboardResizeOptions",
+          ),
         ),
       },
       t.void,

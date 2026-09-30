@@ -15,6 +15,7 @@ import { CodeEditorSelectionRange } from "./CodeEditorSelectionRange.ts";
 import { CodeEditorSubmitEvent } from "./CodeEditorSubmitEvent.ts";
 import { CodeEditorToggleBreakpointEvent } from "./CodeEditorToggleBreakpointEvent.ts";
 import { CodeEditorUserEditEvent } from "./CodeEditorUserEditEvent.ts";
+import { ScreenBounds } from "../toolkit/ScreenBounds.ts";
 import { Widget } from "../toolkit/Widget.ts";
 
 export const CodeEditor = defineClass("CodeEditor", {
@@ -73,57 +74,69 @@ export const CodeEditor = defineClass("CodeEditor", {
     ),
     completions: method(
       {
-        completions: t.record({
-          symbols: t.list(
-            t.record({
-              name: t.string,
-              kind: t.enum(["object", "class", "function"]),
-              detail: t.optional(t.string),
-              info: t.optional(t.string),
-              members: t.list(
-                t.record({
+        completions: t.record(
+          {
+            symbols: t.list(
+              t.record(
+                {
                   name: t.string,
-                  kind: t.enum(["property", "method", "event"]),
+                  kind: t.enum(["object", "class", "function"]),
                   detail: t.optional(t.string),
                   info: t.optional(t.string),
+                  members: t.list(
+                    t.record(
+                      {
+                        name: t.string,
+                        kind: t.enum(["property", "method", "event"]),
+                        detail: t.optional(t.string),
+                        info: t.optional(t.string),
+                        type: t.optional(t.string),
+                        callType: t.optional(t.string),
+                      },
+                      "CodeEditorCompletionMember",
+                    ),
+                  ),
                   type: t.optional(t.string),
-                  callType: t.optional(t.string),
-                }),
+                  lines: t.optional(t.record({ from: t.num, to: t.num }, "CodeEditorLineRange")),
+                  additionalEdits: t.optional(
+                    t.list(
+                      t.record(
+                        { line: t.num, col: t.num, endLine: t.num, endCol: t.num, text: t.string },
+                        "CodeEditorTextEdit",
+                      ),
+                    ),
+                  ),
+                },
+                "CodeEditorCompletionSymbol",
               ),
-              type: t.optional(t.string),
-              lines: t.optional(t.record({ from: t.num, to: t.num })),
-              additionalEdits: t.optional(
-                t.list(
-                  t.record({
-                    line: t.num,
-                    col: t.num,
-                    endLine: t.num,
-                    endCol: t.num,
-                    text: t.string,
-                  }),
-                ),
-              ),
-            }),
-          ),
-          types: t.optional(
-            t.list(
-              t.record({
-                name: t.string,
-                members: t.list(
-                  t.record({
-                    name: t.string,
-                    kind: t.enum(["property", "method", "event"]),
-                    detail: t.optional(t.string),
-                    info: t.optional(t.string),
-                    type: t.optional(t.string),
-                    callType: t.optional(t.string),
-                  }),
-                ),
-                element: t.optional(t.string),
-              }),
             ),
-          ),
-        }),
+            types: t.optional(
+              t.list(
+                t.record(
+                  {
+                    name: t.string,
+                    members: t.list(
+                      t.record(
+                        {
+                          name: t.string,
+                          kind: t.enum(["property", "method", "event"]),
+                          detail: t.optional(t.string),
+                          info: t.optional(t.string),
+                          type: t.optional(t.string),
+                          callType: t.optional(t.string),
+                        },
+                        "CodeEditorCompletionMember",
+                      ),
+                    ),
+                    element: t.optional(t.string),
+                  },
+                  "CodeEditorCompletionType",
+                ),
+              ),
+            ),
+          },
+          "CodeEditorCompletionScope",
+        ),
       },
       t.void,
       "The completion vocabulary: bare words complete from `symbols`, and `<Name>.` completes from that symbol's `members`. Data, not a callback — no app parsing runs inside the renderer. `null` turns completion off.",
@@ -131,20 +144,26 @@ export const CodeEditor = defineClass("CodeEditor", {
     ),
     contextCompletions: method(
       {
-        value: t.record({
-          line: t.num,
-          col: t.num,
-          inString: t.bool,
-          exclusive: t.bool,
-          options: t.list(
-            t.record({
-              label: t.string,
-              apply: t.optional(t.string),
-              kind: t.enum(["value", "key"]),
-              detail: t.optional(t.string),
-            }),
-          ),
-        }),
+        value: t.record(
+          {
+            line: t.num,
+            col: t.num,
+            inString: t.bool,
+            exclusive: t.bool,
+            options: t.list(
+              t.record(
+                {
+                  label: t.string,
+                  apply: t.optional(t.string),
+                  kind: t.enum(["value", "key"]),
+                  detail: t.optional(t.string),
+                },
+                "CodeEditorContextOption",
+              ),
+            ),
+          },
+          "CodeEditorContextCompletion",
+        ),
       },
       t.void,
       'Completions for one place, worked out by the app (the values an argument takes: `"left"`, a record\'s keys). Offered while the caret is there, inside a string literal too; the list opens by itself when a new place arrives under the caret. Data only; null offers none.',
@@ -153,13 +172,16 @@ export const CodeEditor = defineClass("CodeEditor", {
     diagnostics: method(
       {
         diagnostics: t.list(
-          t.record({
-            line: t.num,
-            col: t.optional(t.num),
-            endCol: t.optional(t.num),
-            message: t.string,
-            severity: t.enum(["error", "warning", "info"]),
-          }),
+          t.record(
+            {
+              line: t.num,
+              col: t.optional(t.num),
+              endCol: t.optional(t.num),
+              message: t.string,
+              severity: t.enum(["error", "warning", "info"]),
+            },
+            "CodeEditorDiagnostic",
+          ),
         ),
       },
       t.void,
@@ -192,39 +214,50 @@ export const CodeEditor = defineClass("CodeEditor", {
     ),
     dataTip: method(
       {
-        tip: t.record({
-          line: t.num,
-          col: t.num,
-          text: t.string,
-          detail: t.optional(t.string),
-          link: t.optional(t.string),
-        }),
+        tip: t.record(
+          {
+            line: t.num,
+            col: t.num,
+            text: t.string,
+            detail: t.optional(t.string),
+            link: t.optional(t.string),
+          },
+          "CodeEditorDataTip",
+        ),
       },
       t.void,
       "The tip for the last hover: shown under the expression while the pointer stays on it. A tip for another place is ignored; null hides. `detail` adds a paragraph under `text`; `link` adds a link at its foot that reports `onDataTipLink`.",
       { fluent: true },
     ),
     foldRanges: method(
-      { ranges: t.optional(t.list(t.record({ from: t.num, to: t.num }))) },
+      { ranges: t.optional(t.list(t.record({ from: t.num, to: t.num }, "CodeEditorFoldRange"))) },
       t.void,
       "The regions a fold gutter offers to fold (1-based lines; the `from` line stays visible), or null for no fold gutter at all. Data only: the app decides what a region is (Wrench: its classes and members). Folds already made follow the text; a region that no longer exists unfolds.",
       { fluent: true },
     ),
     signatureHelp: method(
       {
-        help: t.record({
-          line: t.num,
-          col: t.num,
-          signatures: t.list(
-            t.record({
-              label: t.string,
-              parameters: t.list(t.record({ start: t.num, end: t.num })),
-              documentation: t.optional(t.string),
-            }),
-          ),
-          active: t.num,
-          activeParameter: t.num,
-        }),
+        help: t.record(
+          {
+            line: t.num,
+            col: t.num,
+            signatures: t.list(
+              t.record(
+                {
+                  label: t.string,
+                  parameters: t.list(
+                    t.record({ start: t.num, end: t.num }, "CodeEditorSignatureParameter"),
+                  ),
+                  documentation: t.optional(t.string),
+                },
+                "CodeEditorSignature",
+              ),
+            ),
+            active: t.num,
+            activeParameter: t.num,
+          },
+          "CodeEditorSignatureHelp",
+        ),
       },
       t.void,
       "Signature help: every way to call what the caret is inside, the one the arguments match, and the parameter being typed — drawn in a popup over the call that, like completion's list, stays inside the editor. Data only: the app decides when it shows (a typed `(` or `,`) and what it says; null hides it.",
@@ -233,12 +266,15 @@ export const CodeEditor = defineClass("CodeEditor", {
     highlights: method(
       {
         highlights: t.list(
-          t.record({
-            line: t.num,
-            col: t.num,
-            endCol: t.num,
-            kind: t.enum(["declaration", "write", "read"]),
-          }),
+          t.record(
+            {
+              line: t.num,
+              col: t.num,
+              endCol: t.num,
+              kind: t.enum(["declaration", "write", "read"]),
+            },
+            "CodeEditorHighlight",
+          ),
         ),
       },
       t.void,
@@ -248,25 +284,28 @@ export const CodeEditor = defineClass("CodeEditor", {
     semanticTokens: method(
       {
         tokens: t.list(
-          t.record({
-            line: t.num,
-            col: t.num,
-            endCol: t.num,
-            type: t.enum([
-              "class",
-              "method",
-              "property",
-              "field",
-              "parameter",
-              "variable",
-              "object",
-              "module",
-              "type",
-            ]),
-            modifiers: t.list(
-              t.enum(["declaration", "static", "library", "binding", "imported", "deprecated"]),
-            ),
-          }),
+          t.record(
+            {
+              line: t.num,
+              col: t.num,
+              endCol: t.num,
+              type: t.enum([
+                "class",
+                "method",
+                "property",
+                "field",
+                "parameter",
+                "variable",
+                "object",
+                "module",
+                "type",
+              ]),
+              modifiers: t.list(
+                t.enum(["declaration", "static", "library", "binding", "imported", "deprecated"]),
+              ),
+            },
+            "CodeEditorSemanticToken",
+          ),
         ),
       },
       t.void,
@@ -276,13 +315,16 @@ export const CodeEditor = defineClass("CodeEditor", {
     inlayHints: method(
       {
         hints: t.list(
-          t.record({
-            line: t.num,
-            col: t.num,
-            kind: t.enum(["parameter", "type"]),
-            label: t.string,
-            insert: t.optional(t.string),
-          }),
+          t.record(
+            {
+              line: t.num,
+              col: t.num,
+              kind: t.enum(["parameter", "type"]),
+              label: t.string,
+              insert: t.optional(t.string),
+            },
+            "CodeEditorInlayHint",
+          ),
         ),
       },
       t.void,
@@ -304,7 +346,7 @@ export const CodeEditor = defineClass("CodeEditor", {
     unfoldAll: method({}, t.void, "Unfold everything.", { fluent: true }),
     caretBounds: method(
       {},
-      t.optional(t.record({ left: t.num, top: t.num, right: t.num, bottom: t.num })),
+      t.optional(t.value(ScreenBounds)),
       "Where the caret is drawn, in the page's client coordinates (the space a right-click reports and a popover anchors in), or null before the editor is laid out. An inline prompt (Rename) anchors here.",
     ),
     expressionAtCaret: method(
@@ -336,7 +378,10 @@ export const CodeEditor = defineClass("CodeEditor", {
     applyEdits: method(
       {
         edits: t.list(
-          t.record({ line: t.num, col: t.num, endLine: t.num, endCol: t.num, text: t.string }),
+          t.record(
+            { line: t.num, col: t.num, endLine: t.num, endCol: t.num, text: t.string },
+            "CodeEditorTextEdit",
+          ),
         ),
         label: t.optional(t.string),
       },
@@ -390,7 +435,7 @@ export const CodeEditor = defineClass("CodeEditor", {
       fluent: true,
     }),
     setSelection: method(
-      { selection: t.record({ line: t.num, col: t.num }) },
+      { selection: t.record({ line: t.num, col: t.num }, "CodeEditorSelection") },
       t.void,
       "Move the caret to a 1-based line/column and scroll it into view.",
       { fluent: true },

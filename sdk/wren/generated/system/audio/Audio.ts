@@ -39,13 +39,16 @@ export const Audio = defineService("Audio", {
     beep: method(
       {
         options: t.optional(
-          t.record({
-            freq: t.optional(t.num),
-            duration: t.optional(t.num),
-            volume: t.optional(t.num),
-            type: t.optional(t.enum(["sine", "square", "sawtooth", "triangle"])),
-            decay: t.optional(t.num),
-          }),
+          t.record(
+            {
+              freq: t.optional(t.num),
+              duration: t.optional(t.num),
+              volume: t.optional(t.num),
+              type: t.optional(t.enum(["sine", "square", "sawtooth", "triangle"])),
+              decay: t.optional(t.num),
+            },
+            "BeepOptions",
+          ),
         ),
       },
       t.void,
@@ -65,15 +68,18 @@ export const Audio = defineService("Audio", {
     tone: method(
       {
         options: t.optional(
-          t.record({
-            freq: t.optional(t.num),
-            endFreq: t.optional(t.num),
-            duration: t.optional(t.num),
-            volume: t.optional(t.num),
-            type: t.optional(t.enum(["sine", "square", "sawtooth", "triangle", "noise"])),
-            decay: t.optional(t.num),
-            at: t.optional(t.num),
-          }),
+          t.record(
+            {
+              freq: t.optional(t.num),
+              endFreq: t.optional(t.num),
+              duration: t.optional(t.num),
+              volume: t.optional(t.num),
+              type: t.optional(t.enum(["sine", "square", "sawtooth", "triangle", "noise"])),
+              decay: t.optional(t.num),
+              at: t.optional(t.num),
+            },
+            "ToneOptions",
+          ),
         ),
       },
       t.void,
@@ -102,12 +108,15 @@ export const Audio = defineService("Audio", {
       {
         bytes: t.bytes,
         options: t.optional(
-          t.record({
-            volume: t.optional(t.num),
-            loop: t.optional(t.bool),
-            rate: t.optional(t.num),
-            at: t.optional(t.num),
-          }),
+          t.record(
+            {
+              volume: t.optional(t.num),
+              loop: t.optional(t.bool),
+              rate: t.optional(t.num),
+              at: t.optional(t.num),
+            },
+            "PlayOptions",
+          ),
         ),
       },
       t.handle(Sound),

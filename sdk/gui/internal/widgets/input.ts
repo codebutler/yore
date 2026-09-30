@@ -4,6 +4,25 @@ import { Style } from "../style.ts";
 import { TextControl } from "./text-control.ts";
 import { accentColor, foregroundColor, inputColor, windowColor } from "./widget.ts";
 
+/** How a text field is made: `bare`, with no chrome of its own. */
+export interface InputOptions {
+  bare?: boolean;
+}
+
+/** The numbers a field or slider takes: from min to max, in steps of step. */
+export interface NumericRange {
+  min: number;
+  max: number;
+  step?: number;
+}
+
+/** Limits for a number field, each optional. */
+export interface NumericBounds {
+  min?: number;
+  max?: number;
+  step?: number;
+}
+
 /**
  * A one-line text field.
  *
@@ -12,14 +31,14 @@ import { accentColor, foregroundColor, inputColor, windowColor } from "./widget.
  */
 export class Input extends TextControl {
   /** Makes a text field; `bare` leaves off its border and background. */
-  constructor(opts: { bare?: boolean } = {}) {
+  constructor(opts: InputOptions = {}) {
     super("text-field", opts.bare ? "bare-input" : "input");
     this.minW(0);
     if (!opts.bare) this.grow().h(26);
   }
 
   /** Makes the field take numbers between min and max (in steps of step). */
-  numeric(opts: { min: number; max: number; step?: number }): this {
+  numeric(opts: NumericRange): this {
     return this.control({
       inputType: "number",
       min: opts.min,
@@ -48,7 +67,7 @@ export class Input extends TextControl {
   }
 
   /** Sets the smallest and largest number the field takes, and its step. */
-  numericBounds(opts: { min?: number; max?: number; step?: number }): this {
+  numericBounds(opts: NumericBounds): this {
     return this.control({ min: opts.min, max: opts.max, step: opts.step });
   }
 

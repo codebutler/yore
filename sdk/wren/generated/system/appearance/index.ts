@@ -4,11 +4,12 @@
 import type { AnyDesc } from "../../../bindings/define.ts";
 import { Appearance } from "./Appearance.ts";
 import { AccentSwatch } from "./AccentSwatch.ts";
-export { Appearance, AccentSwatch };
+import { CursorPosition } from "./CursorPosition.ts";
+export { Appearance, AccentSwatch, CursorPosition };
 
-/** `import "system/appearance" for Appearance, AccentSwatch` */
+/** `import "system/appearance" for Appearance, AccentSwatch, CursorPosition` */
 export const MODULE = {
   path: "system/appearance",
   file: "sdk/system/appearance.ts",
-  descriptors: [Appearance, AccentSwatch] as readonly AnyDesc[],
+  descriptors: [Appearance, AccentSwatch, CursorPosition] as readonly AnyDesc[],
 } as const;

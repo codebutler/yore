@@ -43,6 +43,9 @@ import { TableHeaderCell } from "./table-header-cell.ts";
 import { TableRow } from "./table-row.ts";
 import { accentColor, foregroundColor, type Widget } from "./widget.ts";
 
+/** Some of a document's look: the fields given replace the default's. */
+export type DocumentLookOverrides = Partial<DocumentLook>;
+
 /** How a document looks. Every length is CSS pixels. */
 export interface DocumentLook {
   /** The body face; null keeps the host's. */
@@ -191,7 +194,7 @@ export class MarkdownView extends Box {
   }
 
   /** Change the look; unspecified fields keep the default document look. */
-  look(look: Partial<DocumentLook>): this {
+  look(look: DocumentLookOverrides): this {
     this.#look = { ...DOCUMENT_LOOK, ...look };
     this.#applyLook();
     this.#rebuild();

@@ -27,12 +27,15 @@ export const ShareStatus = defineClass("ShareStatus", {
     ),
     show: method(
       {
-        info: t.record({
-          role: t.optional(t.enum(["host", "peer"])),
-          state: t.optional(t.string),
-          memberCount: t.optional(t.num),
-          hostName: t.optional(t.string),
-        }),
+        info: t.record(
+          {
+            role: t.optional(t.enum(["host", "peer"])),
+            state: t.optional(t.string),
+            memberCount: t.optional(t.num),
+            hostName: t.optional(t.string),
+          },
+          "ShareStatusInfo",
+        ),
       },
       t.void,
       "Shows the chip for a session as `info` describes it.",

@@ -31,6 +31,14 @@ interface VirtualItem {
 type T = string;
 type K = string;
 
+/** A range of rows: start up to (not including) end. */
+export interface IndexRange {
+  /** The first row's index. */
+  readonly start: number;
+  /** The index after the last row. */
+  readonly end: number;
+}
+
 /**
  * A long list that builds only the rows in view. Give it the rows' keys, in
  * order (`keys`); as a row scrolls into view it asks for its widget through
@@ -246,7 +254,7 @@ export class VirtualList extends ScrollView {
   }
 
   /** The rows built now (in view plus the overscan): `start` up to, not including, `end`. */
-  visibleRange(): { readonly start: number; readonly end: number } {
+  visibleRange(): IndexRange {
     return { ...this.#range };
   }
 

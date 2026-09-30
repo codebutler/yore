@@ -32,6 +32,7 @@ import { bindings as m_system_dialog } from "./system/dialog/host.ts";
 import { bindings as m_system_files } from "./system/files/host.ts";
 import { bindings as m_system_identity } from "./system/identity/host.ts";
 import { bindings as m_system_mail } from "./system/mail/host.ts";
+import { bindings as m_system_midi } from "./system/midi/host.ts";
 import { bindings as m_system_network } from "./system/network/host.ts";
 import { bindings as m_system_nostr } from "./system/nostr/host.ts";
 import { bindings as m_system_notify } from "./system/notify/host.ts";
@@ -79,6 +80,7 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_system_files,
   ...m_system_identity,
   ...m_system_mail,
+  ...m_system_midi,
   ...m_system_network,
   ...m_system_nostr,
   ...m_system_notify,

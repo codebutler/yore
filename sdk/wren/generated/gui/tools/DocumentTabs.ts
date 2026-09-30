@@ -23,14 +23,17 @@ export const DocumentTabs = defineClass("DocumentTabs", {
   props: {
     tabs: prop(
       t.list(
-        t.record({
-          id: t.string,
-          title: t.string,
-          icon: t.optional(t.string),
-          dirty: t.optional(t.bool),
-          closable: t.optional(t.bool),
-          tooltip: t.optional(t.string),
-        }),
+        t.record(
+          {
+            id: t.string,
+            title: t.string,
+            icon: t.optional(t.string),
+            dirty: t.optional(t.bool),
+            closable: t.optional(t.bool),
+            tooltip: t.optional(t.string),
+          },
+          "DocumentTab",
+        ),
       ),
       "The app's tab list. Rows are kept by id, so a new list with a changed record for an id updates that tab in place.",
       { wren: { get: "return this.getTabs()", set: "this.tabs(value)" } },
@@ -45,14 +48,17 @@ export const DocumentTabs = defineClass("DocumentTabs", {
     tabs: method(
       {
         list: t.list(
-          t.record({
-            id: t.string,
-            title: t.string,
-            icon: t.optional(t.string),
-            dirty: t.optional(t.bool),
-            closable: t.optional(t.bool),
-            tooltip: t.optional(t.string),
-          }),
+          t.record(
+            {
+              id: t.string,
+              title: t.string,
+              icon: t.optional(t.string),
+              dirty: t.optional(t.bool),
+              closable: t.optional(t.bool),
+              tooltip: t.optional(t.string),
+            },
+            "DocumentTab",
+          ),
         ),
       },
       t.void,
@@ -64,14 +70,17 @@ export const DocumentTabs = defineClass("DocumentTabs", {
       {
         signal: t.follows(
           t.list(
-            t.record({
-              id: t.string,
-              title: t.string,
-              icon: t.optional(t.string),
-              dirty: t.optional(t.bool),
-              closable: t.optional(t.bool),
-              tooltip: t.optional(t.string),
-            }),
+            t.record(
+              {
+                id: t.string,
+                title: t.string,
+                icon: t.optional(t.string),
+                dirty: t.optional(t.bool),
+                closable: t.optional(t.bool),
+                tooltip: t.optional(t.string),
+              },
+              "DocumentTab",
+            ),
           ),
         ),
       },

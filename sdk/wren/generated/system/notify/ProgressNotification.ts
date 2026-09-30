@@ -13,11 +13,10 @@ export const ProgressNotification = defineClass("ProgressNotification", {
     update: method(
       {
         progress: t.optional(
-          t.record({
-            text: t.optional(t.string),
-            value: t.optional(t.num),
-            max: t.optional(t.num),
-          }),
+          t.record(
+            { text: t.optional(t.string), value: t.optional(t.num), max: t.optional(t.num) },
+            "ProgressUpdate",
+          ),
         ),
       },
       t.void,

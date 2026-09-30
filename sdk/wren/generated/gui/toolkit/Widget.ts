@@ -300,13 +300,16 @@ export const Widget = defineClass("Widget", {
       {
         value: t.oneOf(
           t.enum(["fill", "hug"]),
-          t.record({
-            mode: t.enum(["fixed", "hug", "fill"]),
-            size: t.optional(t.num),
-            min: t.optional(t.num),
-            max: t.optional(t.num),
-            share: t.optional(t.num),
-          }),
+          t.record(
+            {
+              mode: t.enum(["fixed", "hug", "fill"]),
+              size: t.optional(t.num),
+              min: t.optional(t.num),
+              max: t.optional(t.num),
+              share: t.optional(t.num),
+            },
+            "AxisSizing",
+          ),
         ),
       },
       t.void,
@@ -317,13 +320,16 @@ export const Widget = defineClass("Widget", {
       {
         value: t.oneOf(
           t.enum(["fill", "hug"]),
-          t.record({
-            mode: t.enum(["fixed", "hug", "fill"]),
-            size: t.optional(t.num),
-            min: t.optional(t.num),
-            max: t.optional(t.num),
-            share: t.optional(t.num),
-          }),
+          t.record(
+            {
+              mode: t.enum(["fixed", "hug", "fill"]),
+              size: t.optional(t.num),
+              min: t.optional(t.num),
+              max: t.optional(t.num),
+              share: t.optional(t.num),
+            },
+            "AxisSizing",
+          ),
         ),
       },
       t.void,
@@ -335,13 +341,16 @@ export const Widget = defineClass("Widget", {
         signal: t.follows(
           t.oneOf(
             t.enum(["fill", "hug"]),
-            t.record({
-              mode: t.enum(["fixed", "hug", "fill"]),
-              size: t.optional(t.num),
-              min: t.optional(t.num),
-              max: t.optional(t.num),
-              share: t.optional(t.num),
-            }),
+            t.record(
+              {
+                mode: t.enum(["fixed", "hug", "fill"]),
+                size: t.optional(t.num),
+                min: t.optional(t.num),
+                max: t.optional(t.num),
+                share: t.optional(t.num),
+              },
+              "AxisSizing",
+            ),
           ),
         ),
       },
@@ -354,13 +363,16 @@ export const Widget = defineClass("Widget", {
         signal: t.follows(
           t.oneOf(
             t.enum(["fill", "hug"]),
-            t.record({
-              mode: t.enum(["fixed", "hug", "fill"]),
-              size: t.optional(t.num),
-              min: t.optional(t.num),
-              max: t.optional(t.num),
-              share: t.optional(t.num),
-            }),
+            t.record(
+              {
+                mode: t.enum(["fixed", "hug", "fill"]),
+                size: t.optional(t.num),
+                min: t.optional(t.num),
+                max: t.optional(t.num),
+                share: t.optional(t.num),
+              },
+              "AxisSizing",
+            ),
           ),
         ),
       },

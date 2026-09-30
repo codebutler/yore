@@ -6,6 +6,7 @@
 // preview/commit/cancel all live in `./color-picker-panel.ts` — read that
 // header first; this file is only the affordance around it.
 
+import type { Bounds } from "../floating-layer.ts";
 import { Style } from "../style.ts";
 import { effect, signal, type ReadSignal } from "../../../std/signal.ts";
 import { Color } from "../../../std/color.ts";
@@ -125,12 +126,7 @@ export class ColorPicker extends Button {
   }
 
   /** Opens its panel, or closes it when open (under `anchor`, or the swatch). */
-  async toggle(anchor?: {
-    left: number;
-    top: number;
-    right: number;
-    bottom: number;
-  }): Promise<void> {
+  async toggle(anchor?: Bounds): Promise<void> {
     if (this.#panel) {
       this.close();
       return;
@@ -139,7 +135,7 @@ export class ColorPicker extends Button {
   }
 
   /** Opens its panel under `anchor` (the swatch by default). */
-  async open(anchor?: { left: number; top: number; right: number; bottom: number }): Promise<void> {
+  async open(anchor?: Bounds): Promise<void> {
     if (this.#panel || this.state.control.enabled === false) return;
     const generation = ++this.#generation;
     const environment = this.requireEnvironment();

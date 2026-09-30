@@ -263,7 +263,7 @@ export function typeEnd(tokens: readonly Token[], k: number): number {
       const e = union(j + 1);
       return isPunct(e, ")") ? e + 1 : e;
     }
-    if (t.kind === "string") return j + 1;
+    if (t.kind === "string" || t.kind === "number") return j + 1;
     if (t.kind !== "ident" || t.text === "as" || t.text === "or") return j;
     if (!isPunct(j + 1, "(")) return j + 1;
     if (t.text === "Fn") {

@@ -49,6 +49,7 @@ import {
 } from "./scopes.ts";
 import type { WrenLibrary } from "./library.ts";
 import { createSymbolIndex, type SymbolIndex } from "./symbols.ts";
+import { classSource, recordSource } from "./declaration-source.ts";
 import { memberHead } from "./heads.ts";
 import { guardTable, narrowAt, type GuardTable } from "./narrowing.ts";
 import { printType } from "../typing/print.ts";
@@ -662,15 +663,21 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   }
   function recordKey(): string {
     recordTable();
-    return recordMemo?.key ?? "";
+    // The library's records resolve once it lands (and name classes too).
+    return `${recordMemo?.key ?? ""}|${opts.library() ? "lib" : ""}`;
   }
   // A class of that name wins over a record (checked from the outlines and
   // the library directly: the user classes are what this helps build).
   const aClassIsNamed = (name: string): boolean =>
     !!opts.library()?.classes.has(name) ||
     provider.units().some((u) => analyze(u.source).outline.classes.some((c) => c.name === name));
-  const shallowRecord: Named = (name) =>
-    recordTable().has(name) && !aClassIsNamed(name) ? { kind: "record", name, fields: {} } : null;
+  // A program's own record by name (its fields read where used); else a
+  // record the bindings take or give, whole (T9b).
+  const shallowRecord: Named = (name) => {
+    if (aClassIsNamed(name)) return null;
+    if (recordTable().has(name)) return { kind: "record", name, fields: {} };
+    return opts.library()?.records.get(name) ?? null;
+  };
   /** `type` with each named record's fields filled in from its declaration,
    *  `depth` records deep (a record may name itself). */
   function filledRecords(type: Type, depth: number): Type {
@@ -1512,11 +1519,13 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   /** A name in a type position that is not a class: a type parameter in
    *  scope, a record the program declares, or a built-in type name. */
   function typeNameAt(ctx: Context, name: string): Resolution | null {
-    const tok = ctx.scopes.tokens[tokenIndexFrom(ctx.scopes.tokens, ctx.offset)];
-    const at =
-      tok && tok.start <= ctx.offset && ctx.offset <= tok.end && tok.text === name
-        ? tok.start
-        : ctx.offset;
+    // The name's token: the one the caret is in (a caret mid-word is past
+    // its start), or the one starting there.
+    const i = tokenIndexFrom(ctx.scopes.tokens, ctx.offset);
+    const tok = [ctx.scopes.tokens[i], ctx.scopes.tokens[i - 1]].find(
+      (t) => t && t.start <= ctx.offset && ctx.offset <= t.end && t.text === name,
+    );
+    const at = tok ? tok.start : ctx.offset;
     if (!ctx.scopes.typeNames.has(at)) return null;
     const outline = ctx.scopes.outline;
     const source = (start: number): Definition => {
@@ -1570,6 +1579,20 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         },
       };
     }
+    // A record the bindings take or give (T9b): its declaration is generated.
+    const libraryRecord = !classNamed(name) ? opts.library()?.records.get(name) : undefined;
+    if (libraryRecord?.kind === "record")
+      return {
+        kind: "type",
+        name,
+        definition: { kind: "declaration", className: name },
+        typeName: {
+          kind: "record",
+          fields: Object.entries(libraryRecord.fields)
+            .map(([key, f]) => `${key} as ${printType(f.type)}`)
+            .join(", "),
+        },
+      };
     const builtin = BUILTIN_TYPES[name];
     if (builtin && !classNamed(name))
       return { kind: "type", name, typeName: { kind: "builtin", description: builtin } };
@@ -1726,7 +1749,10 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         if (t.kind === "record")
           return {
             text: `record ${r.name} { ${t.fields ?? ""} }`,
-            detail: `A Map with these keys; declared on ${lineOfDef(r.definition)}.`,
+            detail:
+              r.definition?.kind === "source"
+                ? `A Map with these keys; declared on ${lineOfDef(r.definition)}.`
+                : "A Map with these keys; the desktop library's.",
           };
         return {
           text: `(type parameter) ${r.name}${t.bound ? ` as ${typeLabel(t.bound)}` : ""}`,
@@ -2327,64 +2353,18 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
 
   // ── Declarations ─────────────────────────────────────────────────────────
   const declarations = new Map<LangClass, Declaration>();
-  function wrap(text: string, indent: string): string[] {
-    const out: string[] = [];
-    let line = "";
-    for (const word of text.split(/\s+/).filter(Boolean)) {
-      if (line && indent.length + 3 + line.length + 1 + word.length > 78) {
-        out.push(`${indent}// ${line}`);
-        line = word;
-      } else line = line ? `${line} ${word}` : word;
-    }
-    if (line) out.push(`${indent}// ${line}`);
-    return out;
-  }
   function declaration(className: string): Declaration | null {
     const cls = classNamed(className);
-    if (!cls || fromSource(cls)) return null;
+    if (!cls) return recordDeclaration(className);
+    if (fromSource(cls)) return null;
     const cached = declarations.get(cls);
     if (cached) return cached;
-    const lines: string[] = [`// ${cls.name} — ${cls.library ?? "library"}.`, ""];
-    if (cls.description) lines.push(...wrap(cls.description, ""));
-    // Real annotated Wren (T7): the class's type parameters, its
-    // superclass with its arguments, each member's typed head.
-    const own = cls.typeParams?.length
-      ? `(of ${cls.typeParams.map((p) => (p.bound ? `${p.name} as ${printType(p.bound)}` : p.name)).join(", ")})`
-      : "";
-    const lineage = cls.superclassType
-      ? ` is ${printType(cls.superclassType)}`
-      : cls.superclass && cls.superclass !== "Object"
-        ? ` is ${cls.superclass}`
-        : "";
-    lines.push(`class ${cls.name}${own}${lineage} {`);
-    const at = new Map<string, number>();
-    const members = [...cls.members].sort((a, b) => {
-      const rank = (m: LangMember) => (m.kind === "constructor" ? 0 : m.isStatic ? 1 : 2);
-      return rank(a) - rank(b);
-    });
-    let first = true;
-    const written = new Set<string>();
-    for (const m of members) {
-      const id = `${m.isStatic || m.kind === "constructor" ? "static " : ""}${m.name}`;
-      // Every overload is its own head (`sort()`, `sort(comparer)`); a
-      // member's line is its first.
-      const overload = `${id}/${m.kind}/${m.params?.length ?? 0}`;
-      if (written.has(overload)) continue;
-      written.add(overload);
-      if (!first) lines.push("");
-      first = false;
-      if (m.description) lines.push(...wrap(m.description, "  "));
-      // The head as a program would write it; a "(read-only)" note rides
-      // on its line as a comment.
-      const typed = m.typed?.replace(/ \(read-only\)$/, "");
-      const readOnlyNote = typed !== undefined && typed !== m.typed;
-      if (!at.has(id)) at.set(id, lines.length + 1);
-      const head = (typed ?? memberHead(m)).replace(/^(static|construct) /, "");
-      const display =
-        m.kind === "constructor" ? `construct ${head}` : m.isStatic ? `static ${head}` : head;
-      lines.push(`  ${display}${readOnlyNote ? " // read-only" : ""}`);
-    }
-    lines.push("}", "");
+    // Real annotated Wren (T7), printed as docs/wren/declarations/ is.
+    const header = [`// ${cls.name} — ${cls.library ?? "library"}.`, ""];
+    const body = classSource(cls);
+    const lines: string[] = [...header, ...body.lines];
+    const at = new Map([...body.at].map(([id, line]) => [id, header.length + line + 1]));
+    lines.push("");
     const decl: Declaration = {
       className: cls.name,
       unit: declarationUnit(cls.name),
@@ -2400,6 +2380,24 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       },
     };
     declarations.set(cls, decl);
+    return decl;
+  }
+
+  /** A library record's declaration tab: `record Name { … }` (T9b). */
+  const recordDeclarations = new Map<string, Declaration>();
+  function recordDeclaration(name: string): Declaration | null {
+    const rec = opts.library()?.records.get(name);
+    if (rec?.kind !== "record") return null;
+    const cached = recordDeclarations.get(name);
+    if (cached) return cached;
+    const header = [`// ${name} — a desktop library record.`, ""];
+    const decl: Declaration = {
+      className: name,
+      unit: declarationUnit(name),
+      source: [...header, ...recordSource(rec), ""].join("\n"),
+      lineOf: () => null,
+    };
+    recordDeclarations.set(name, decl);
     return decl;
   }
 

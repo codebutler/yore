@@ -21,11 +21,14 @@ export const DockLayout = defineClass("DockLayout", {
     new: ctor(
       {
         options: t.optional(
-          t.record({
-            persistKey: t.optional(t.string),
-            defaultLayout: t.optional(t.value(DockLayoutValue)),
-            modes: t.optional(t.map(t.value(DockLayoutValue))),
-          }),
+          t.record(
+            {
+              persistKey: t.optional(t.string),
+              defaultLayout: t.optional(t.value(DockLayoutValue)),
+              modes: t.optional(t.map(t.value(DockLayoutValue))),
+            },
+            "DockLayoutOptions",
+          ),
         ),
       },
       "An empty layout: give it `panel`s and a `center`.",
@@ -42,17 +45,20 @@ export const DockLayout = defineClass("DockLayout", {
   methods: {
     panel: method(
       {
-        spec: t.record({
-          id: t.string,
-          title: t.string,
-          icon: t.optional(t.string),
-          content: t.optional(t.handle(Widget)),
-          closable: t.optional(t.bool),
-          minWidth: t.optional(t.num),
-          minHeight: t.optional(t.num),
-          headerTools: t.optional(t.list(t.handle(Widget))),
-          menu: t.optional(t.handle(Menu)),
-        }),
+        spec: t.record(
+          {
+            id: t.string,
+            title: t.string,
+            icon: t.optional(t.string),
+            content: t.optional(t.handle(Widget)),
+            closable: t.optional(t.bool),
+            minWidth: t.optional(t.num),
+            minHeight: t.optional(t.num),
+            headerTools: t.optional(t.list(t.handle(Widget))),
+            menu: t.optional(t.handle(Menu)),
+          },
+          "DockPanelSpec",
+        ),
       },
       t.void,
       "Declares a panel. The arrangement places it; one it does not name starts closed (View menu, `show`).",
@@ -113,7 +119,9 @@ export const DockLayout = defineClass("DockLayout", {
     float: method(
       {
         id: t.string,
-        rect: t.optional(t.record({ x: t.num, y: t.num, width: t.num, height: t.num })),
+        rect: t.optional(
+          t.record({ x: t.num, y: t.num, width: t.num, height: t.num }, "DockFloatRect"),
+        ),
       },
       t.void,
       "Float a panel in its own tool window at `rect` (desktop pixels) — by default just off where it is docked. Needs `floating`.",

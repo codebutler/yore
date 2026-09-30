@@ -103,6 +103,16 @@ export type DesignTool =
       id: string;
     };
 
+/** Where one item lands when a move carries it out of a flow. */
+export interface DesignPosition {
+  /** The item. */
+  id: string;
+  /** Its left, in its new parent's frame. */
+  x: number;
+  /** Its top, in its new parent's frame. */
+  y: number;
+}
+
 /** Geometry is in the frame of the item's parent (the surface when it has
  *  none). A `create` or `move` that carries `parent` lands in that container
  *  (`null` = the surface): a create's rect and a move's dx/dy are then in the
@@ -145,7 +155,7 @@ export type DesignChange =
       /** Its place among a flow container's children. */
       index?: number;
       /** Where each item lands, when it leaves a flow container. */
-      positions?: { id: string; x: number; y: number }[];
+      positions?: DesignPosition[];
     }
   | ({
       /** What the gesture proposes: `create` a new item (its rect), `move`

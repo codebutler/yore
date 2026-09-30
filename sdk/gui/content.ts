@@ -34,6 +34,7 @@ export {
 export {
   MarkdownView,
   type DocumentLook,
+  type DocumentLookOverrides,
   type DocumentResource,
 } from "./internal/widgets/markdown-view.ts";
 export {

@@ -60,6 +60,7 @@ export {
 export { ListRow, type ListRowOptions } from "./internal/widgets/list-row.ts";
 export {
   VirtualList,
+  type IndexRange,
   type VirtualListOptions,
   type VirtualListRowRequest,
 } from "./internal/widgets/virtual-list.ts";

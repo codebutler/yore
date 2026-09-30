@@ -241,6 +241,21 @@ lookup, and never hand-builds a completion list.
   map to record** turns `var contact = {"name": "Ada"}` into a `record
   Contact { … }` above the statement (above its class, inside one) and
   annotates the var. Generic records' arguments are not applied yet.
+- **The bindings' records (T9b):** every record a binding takes or gives
+  is NAMED — its TypeScript interface or alias, a named union's alias, an
+  in-place event sample's event class — and generation fails on an
+  anonymous object type, a record named like a handle class or a reserved
+  type, and one name with two shapes. So give a new option bag an exported
+  interface (an `Omit`/`Partial` parameter an alias of its own). A record
+  named like a VALUE class is its twin (fields equal; the value may carry
+  more optional ones): a value passes where the record is taken, and class
+  `X` fits the record `X` (`assign.ts`). The library's `records` map lets
+  an annotation name one with no import; hover shows its keys and Go to
+  Definition opens its `record` declaration. `build:wren-bindings` writes
+  `docs/wren/declarations/<module>.wren` (records, then classes with typed
+  heads — the declaration tab's printer, `language/declaration-source.ts`)
+  and `--check`s them; `sdk/wren/declarations.test.ts` parses them back and
+  holds every type to the descriptors.
 - **Known gaps:** a binding's record fields by string when the binding
   returns a Map rather than a record (`Files.list(p)[0]["name"]`), a parameter the runtime does not describe, and a block on several
   lines (its result is its `return`, which is not read); chains through

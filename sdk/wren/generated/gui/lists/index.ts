@@ -26,6 +26,7 @@ import { TreeContext } from "./TreeContext.ts";
 import { TreeKey } from "./TreeKey.ts";
 import { TreeReorder } from "./TreeReorder.ts";
 import { VirtualListRowRequest } from "./VirtualListRowRequest.ts";
+import { IndexRange } from "./IndexRange.ts";
 import { SidebarItemContext } from "./SidebarItemContext.ts";
 import { DataTableRowDblClickEvent } from "./DataTableRowDblClickEvent.ts";
 import { DataTableRowBuiltEvent } from "./DataTableRowBuiltEvent.ts";
@@ -74,6 +75,7 @@ export {
   TreeKey,
   TreeReorder,
   VirtualListRowRequest,
+  IndexRange,
   SidebarItemContext,
   DataTableRowDblClickEvent,
   DataTableRowBuiltEvent,
@@ -99,7 +101,7 @@ export {
   SidebarChangeEvent,
 };
 
-/** `import "gui/lists" for DataTable, FileTile, ComboBox, FileList, FolderList, ListBox, IconGrid, IconGridLabel, SelectList, Select, Tree, ListRow, VirtualList, Sidebar, DataTableRowClick, DataTableRowContext, DataTableBackgroundContextMenuInfo, IconGridTileContext, IconGridPoint, TreeSelection, TreeContext, TreeKey, TreeReorder, VirtualListRowRequest, SidebarItemContext, DataTableRowDblClickEvent, DataTableRowBuiltEvent, ComboBoxChangeEvent, FileListChangeEvent, FileListItemDoubleClickEvent, FileListLoadEvent, FolderListChangeEvent, ListBoxItemDoubleClickEvent, ListBoxChangeEvent, IconGridSelectionChangeEvent, IconGridOpenEvent, SelectListChangeEvent, SelectListItemDoubleClickEvent, SelectChangeEvent, TreeSelectEvent, TreeToggleEvent, TreeMoveEvent, TreeActivateEvent, TreeRenameEvent, TreeRowToggleEvent, VirtualListContentHeightChangeEvent, SidebarChangeEvent` */
+/** `import "gui/lists" for DataTable, FileTile, ComboBox, FileList, FolderList, ListBox, IconGrid, IconGridLabel, SelectList, Select, Tree, ListRow, VirtualList, Sidebar, DataTableRowClick, DataTableRowContext, DataTableBackgroundContextMenuInfo, IconGridTileContext, IconGridPoint, TreeSelection, TreeContext, TreeKey, TreeReorder, VirtualListRowRequest, IndexRange, SidebarItemContext, DataTableRowDblClickEvent, DataTableRowBuiltEvent, ComboBoxChangeEvent, FileListChangeEvent, FileListItemDoubleClickEvent, FileListLoadEvent, FolderListChangeEvent, ListBoxItemDoubleClickEvent, ListBoxChangeEvent, IconGridSelectionChangeEvent, IconGridOpenEvent, SelectListChangeEvent, SelectListItemDoubleClickEvent, SelectChangeEvent, TreeSelectEvent, TreeToggleEvent, TreeMoveEvent, TreeActivateEvent, TreeRenameEvent, TreeRowToggleEvent, VirtualListContentHeightChangeEvent, SidebarChangeEvent` */
 export const MODULE = {
   path: "gui/lists",
   file: "sdk/gui/lists.ts",
@@ -128,6 +130,7 @@ export const MODULE = {
     TreeKey,
     TreeReorder,
     VirtualListRowRequest,
+    IndexRange,
     SidebarItemContext,
     DataTableRowDblClickEvent,
     DataTableRowBuiltEvent,

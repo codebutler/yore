@@ -4,6 +4,7 @@
 import { defineService, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { AccentSwatch } from "./AccentSwatch.ts";
+import { CursorPosition } from "./CursorPosition.ts";
 
 export const Appearance = defineService("Appearance", {
   module: "system/appearance",
@@ -33,7 +34,7 @@ export const Appearance = defineService("Appearance", {
     ),
     cursorPosition: method(
       {},
-      t.record({ x: t.num, y: t.num }),
+      t.value(CursorPosition),
       "Where the pointer is now, in desktop pixels.",
     ),
     closeEffect: method(

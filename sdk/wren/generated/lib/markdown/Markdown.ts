@@ -49,7 +49,10 @@ export const Markdown = defineService("Markdown", {
       },
     ),
     pageDocument: method(
-      { body: t.string, options: t.optional(t.record({ html: t.optional(t.bool) })) },
+      {
+        body: t.string,
+        options: t.optional(t.record({ html: t.optional(t.bool) }, "PageDocOptions")),
+      },
       t.string,
       "A web page's body in the page look: Markdown is converted first, HTML (`html` true) goes in as it is.",
       {

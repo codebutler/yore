@@ -21,26 +21,8 @@ export const WindowFramePreview = defineClass("WindowFramePreview", {
   methods: {
     look: method(
       {
-        look: t.record({
-          title: t.string,
-          active: t.optional(t.bool),
-          border: t.optional(t.enum(["sizable", "fixed", "dialog", "tool", "none"])),
-          utility: t.optional(t.bool),
-          close: t.optional(t.bool),
-          minimize: t.optional(t.bool),
-          maximize: t.optional(t.bool),
-          collapse: t.optional(t.bool),
-          titleMenu: t.optional(t.bool),
-        }),
-      },
-      t.void,
-      "The chrome to draw. A title-only change retitles in place.",
-      { fluent: true },
-    ),
-    bindLook: method(
-      {
-        signal: t.follows(
-          t.record({
+        look: t.record(
+          {
             title: t.string,
             active: t.optional(t.bool),
             border: t.optional(t.enum(["sizable", "fixed", "dialog", "tool", "none"])),
@@ -50,7 +32,31 @@ export const WindowFramePreview = defineClass("WindowFramePreview", {
             maximize: t.optional(t.bool),
             collapse: t.optional(t.bool),
             titleMenu: t.optional(t.bool),
-          }),
+          },
+          "WindowFrameLook",
+        ),
+      },
+      t.void,
+      "The chrome to draw. A title-only change retitles in place.",
+      { fluent: true },
+    ),
+    bindLook: method(
+      {
+        signal: t.follows(
+          t.record(
+            {
+              title: t.string,
+              active: t.optional(t.bool),
+              border: t.optional(t.enum(["sizable", "fixed", "dialog", "tool", "none"])),
+              utility: t.optional(t.bool),
+              close: t.optional(t.bool),
+              minimize: t.optional(t.bool),
+              maximize: t.optional(t.bool),
+              collapse: t.optional(t.bool),
+              titleMenu: t.optional(t.bool),
+            },
+            "WindowFrameLook",
+          ),
         ),
       },
       t.void,
@@ -58,13 +64,13 @@ export const WindowFramePreview = defineClass("WindowFramePreview", {
       { wren: "Signal.bind_(this, signal) {|v| this.look(v) }\nreturn this", fluent: true },
     ),
     clientSize: method(
-      { size: t.record({ width: t.num, height: t.num }) },
+      { size: t.record({ width: t.num, height: t.num }, "WindowFrameClientSize") },
       t.void,
       "The client box — the window's body size, not its outer size.",
       { fluent: true },
     ),
     bindClientSize: method(
-      { signal: t.follows(t.record({ width: t.num, height: t.num })) },
+      { signal: t.follows(t.record({ width: t.num, height: t.num }, "WindowFrameClientSize")) },
       t.void,
       "Follows a signal with the client box's size (`clientSize`).",
       { wren: "Signal.bind_(this, signal) {|v| this.clientSize(v) }\nreturn this", fluent: true },

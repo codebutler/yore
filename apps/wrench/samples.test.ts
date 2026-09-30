@@ -782,7 +782,7 @@ describe("Star Rating", () => {
     expect(await sample.fire("c_star5~c_rating2", "Click")).toBe(0);
     expect(sample.controlOf(food, "score")).toBe("3 / 5");
     expect(sample.controlOf(service, "score")).toBe("5 / 5");
-    expect(sample.controlOf(food, "star3", "foreground")).toBe("accent");
+    expect(sample.controlOf(food, "star3", "foreground")).toBe("warning");
     expect(sample.controlOf(food, "star4", "foreground")).toBeNull();
     expect(await sample.fire("c_star1~c_rating2", "Click")).toBe(0);
     expect(sample.controlOf(service, "score")).toBe("1 / 5");

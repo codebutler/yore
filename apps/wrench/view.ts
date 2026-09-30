@@ -941,7 +941,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     {
       id: OUTLINE_FORM,
       label: store.formName.get(),
-      icon: "window-frame",
+      icon: store.doc.get().form.userControl ? "package" : "window-frame",
       fixed: true,
       // The form row's lock is Format ▸ Lock Controls (every control).
       toggles: [

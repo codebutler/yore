@@ -64,60 +64,60 @@ userControls:
       height: 40
     controls:
       - id: c_star1
-        type: IconButton
+        type: Icon
         name: star1
-        x: 4
-        y: 8
-        width: 24
-        height: 24
+        x: 8
+        y: 10
+        width: 20
+        height: 20
         tabIndex: 0
         handlers:
           Click: starClick
         props:
           tooltip: "1 of 5"
       - id: c_star2
-        type: IconButton
+        type: Icon
         name: star2
-        x: 32
-        y: 8
-        width: 24
-        height: 24
+        x: 34
+        y: 10
+        width: 20
+        height: 20
         tabIndex: 1
         handlers:
           Click: starClick
         props:
           tooltip: "2 of 5"
       - id: c_star3
-        type: IconButton
+        type: Icon
         name: star3
         x: 60
-        y: 8
-        width: 24
-        height: 24
+        y: 10
+        width: 20
+        height: 20
         tabIndex: 2
         handlers:
           Click: starClick
         props:
           tooltip: "3 of 5"
       - id: c_star4
-        type: IconButton
+        type: Icon
         name: star4
-        x: 88
-        y: 8
-        width: 24
-        height: 24
+        x: 86
+        y: 10
+        width: 20
+        height: 20
         tabIndex: 3
         handlers:
           Click: starClick
         props:
           tooltip: "4 of 5"
       - id: c_star5
-        type: IconButton
+        type: Icon
         name: star5
-        x: 116
-        y: 8
-        width: 24
-        height: 24
+        x: 112
+        y: 10
+        width: 20
+        height: 20
         tabIndex: 4
         handlers:
           Click: starClick
@@ -134,21 +134,21 @@ userControls:
         props:
           text: "0 / 5"
     code: |
-      import "gui/toolkit" for PressSample, IconButton
+      import "gui/toolkit" for PressSample, Icon
       import "std/color" for Color
 
       // A row of five stars and the score they add up to. The stars share one
       // handler; each Rating on a form is an object of this class, so each keeps
       // its own score.
       class Rating is UserControl {
-        starClick(e as PressSample(of IconButton)) {
+        starClick(e as PressSample(of Icon)) {
           value = stars_.indexOf(e.source) + 1
         }
 
         value { _value == null ? 0 : _value }
         value=(n) {
           _value = n
-          for (i in 0...5) stars_[i].foreground = i < n ? Color.accent : null
+          for (i in 0...5) stars_[i].foreground = i < n ? Color.warning : null
           score.text = "%(n) / 5"
         }
 

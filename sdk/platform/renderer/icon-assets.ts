@@ -125,6 +125,7 @@ export const ICON_ASSETS = {
   twitter: "img/icons/hackernoon/brands/twitter.svg",
   apple: "img/icons/hackernoon/brands/apple.svg",
   command: "img/icons/hackernoon/solid/command-solid.svg",
+  star: "img/icons/pixelarticons/star.svg",
   "star-solid": "img/icons/hackernoon/solid/star-solid.svg",
   mail: "img/icons/pixelarticons/mail.svg",
   archive: "img/icons/pixelarticons/archive.svg",

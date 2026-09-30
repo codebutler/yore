@@ -1028,7 +1028,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     return [
       // A multi-selection is no single object; the selector says so.
       ...(count > 1 ? [{ value: MULTI_OBJECT, label: `(${count} controls)` }] : []),
-      { value: "", label: `${d.form.name}  Form` },
+      { value: "", label: `${d.form.name}  ${d.form.userControl ? "UserControl" : "Form"}` },
       ...d.controls.map((c) => ({
         value: c.id,
         label: `${c.name}  ${controlShape(c.type).label}`,

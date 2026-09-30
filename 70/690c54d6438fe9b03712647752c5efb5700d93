@@ -1,0 +1,131 @@
+sdk/wren/bindings/define.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 705-708
+sdk/wren/generated/gui/tools/DockLayoutValue.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 1-39
+sdk/wren/language/actions.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 9-10,24-25,53-56,143,290-318,703
+sdk/wren/generated/gui/content/CodeEditor.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 264,284
+sdk/wren/language/refactor-view.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 45
+sdk/wren/runtime/form-model.test.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 466,604,701
+sdk/wren/generated/gui/content/host.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 122
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_79a33e3faac997::t_1b9a14dbf9505b 1171-1173
+sdk/wren/gen/gen.test.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 270-290
+sdk/wren/generated/gui/tools/DockAutoHide.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 1-24
+sdk/wren/language/semantic.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 17,113-114,143,145-155
+sdk/wren/language/hints.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 30,178,180,249
+  s_79a33e3faac997::t_96b0f76599d0ec 250-251
+sdk/wren/language/actions.test.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 112-116
+sdk/wren/generated/designer/DockLayout.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 1-212
+sdk/wren/generated/gui/tools/DockTree.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 1-35
+blog/2026-09-30-writing-types-down.md
+  s_79a33e3faac997::t_1b9a14dbf9505b 1-90
+sdk/wren/language/service.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 1236-1311,1313-1316,1442-1455,1923-1976,1983-1984,2218-2227,2295-2300
+sdk/wren/language/symbols.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 450-466,607,805-808,843-853
+sdk/wren/generated/gui/tools/DockAnchor.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 1-30
+sdk/wren/generated/gui/tools/DockLayout.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 1-170
+sdk/wren/generated/gui/tools/DockLayoutPanelNeededEvent.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 1-18
+sdk/wren/generated/gui/tools/index.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 12-14,20-22,28,37-39,45-47,53,56,68-70,76-78,84
+apps/wrench/view.test.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 539
+sdk/platform/code-editor-vendor.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 301,306,308,313-327,715-721,752-753,1548
+apps/burst/view.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 193,196,201-202,210-215
+sdk/gui/internal/dock-layout-model.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 32,34,40,42,44,46,48,52,54,56,58,62,64,68,77-87,91,99,101,103,105,107,109,113-129,131,133,135,137,140,168-169,174-175,179-180,185,189,396
+docs/superpowers/plans/2026-09-25-wrench-g1.md
+  s_79a33e3faac997::t_1b9a14dbf9505b 760-772
+sdk/wren/language/annotations.test.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 603-773
+sdk/gui/tools.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 6,84-109
+blog/2026-09-30-names-that-exist-only-in-types.md
+  s_79a33e3faac997::t_1b9a14dbf9505b 1-89
+sdk/platform/renderer/code-editor-contract.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 198-199,231-234
+sdk/system/windows/toolkit-app.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 23-24,554-555,629
+sdk/wren/bindings/dispatch.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 472-480,513-521
+docs/wren/SIGNATURES.md
+  s_79a33e3faac997::t_1b9a14dbf9505b 207-208,3167,3169,3172-3181,3311-3372,3414-3444,3480-3485
+  s_79a33e3faac997::t_dab8a8ee2ddef3 3486
+sdk/wren/gen/emit-ts.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 482,553,627-629
+sdk/wren/language/editor.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 181,311-314,341-344,436-442
+sdk/wren/language/scopes.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 63-68,95-127,381
+sdk/wren/language/types.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 224,235-250,288-290,405-407,561-563,608-610
+sdk/wren/generated/designer/index.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 22,118
+docs/superpowers/plans/2026-09-30-wrench-f15.md
+  s_79a33e3faac997::t_1b9a14dbf9505b 1-217
+docs/superpowers/plans/2026-09-19-wrench-visual-basic-app.md
+  s_79a33e3faac997::t_1b9a14dbf9505b 726-729
+sdk/wren/gen/designer.test.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 48
+sdk/wren/gen/program.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 526-529,531
+apps/wrench/view.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 688,2177-2180,2188,2195,2202,2209,2216,2223,2230,2237,2244,2251,2264-2268
+sdk/wren/generated/gui/tools/DockFloating.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 1-20
+sdk/wren/generated/gui/tools/Tools.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 4,6-7,15,17-22,56-98
+sdk/wren/generated/gui/tools/host.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 10,14-15,18,338-465,479-502,531-555
+  s_79a33e3faac997::t_f15ed37f0ac28a 556
+sdk/gui/internal/widgets/dock-layout.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 36-37,58,62,80,82,84,86,88-92,94,96,98-100,108,113-115,130,132-134,324-340,342-356,366,369-370,412-413,417-418,421,488-489,507,513,520-525,531-556,561-570,587,592,597,614,632-633,651,660-662,665-667,671-672,941-958,961,963-965
+docs/superpowers/plans/2026-09-30-g1-handoff.md
+  s_79a33e3faac997::t_1b9a14dbf9505b 51-52
+sdk/gui/internal/dock-float-host.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 1-51
+sdk/wren/language/diagnostics.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 23,82-112,288
+sdk/gui/internal/widgets/dock-layout.test.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 24,26-33,74,79-85,87,93,179,203,280,284-285,333,337-338,450,469-470,485,493-500,519,522,684,689,704,716,718,723,741,747,756,758,762,765,773,783,786,792,796,809,814,829,883,925,953-961,978,983,985,1017,1022,1029-1030,1037,1041,1047,1049-1051,1084,1114-1116,1273-1274,1278,1300,1325-1326,1332,1342,1346,1356,1382,1453,1467,1473,1495,1498,1522,1525,1553-1554,1577,1582-1587,1589-1590,1594,1610-1625
+  s_79a33e3faac997::t_90338c0efe4eb4 1626
+sdk/wren/bindings/emit-wren.ts
+  s_79a33e3faac997::t_1b9a14dbf9505b 135-140,235-236,254-255,287
+.claude/rules/gui-apps.md
+  s_79a33e3faac997::t_1b9a14dbf9505b 561,565-566,570-576,610,619-624,639-640,643-644,1562-1564,1593
+apps/help/sdk-index.json
+  s_79a33e3faac997::t_d5fab573a4021c 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "70690c54d6438fe9b03712647752c5efb5700d93",
+  "prompts": {},
+  "sessions": {
+    "s_79a33e3faac997": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d92a49-3dcc-4292-8714-bc6dcd229a6a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

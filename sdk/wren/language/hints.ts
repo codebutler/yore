@@ -27,7 +27,7 @@
 //   - a type the line already spells: `var c = Contact.new(…)`, and any
 //     literal (`"…"`, `12`, `[…]`, `{…}`, `true`).
 
-import { className, isStaticType } from "../typing/ops.ts";
+import { className, isStaticType, widenLiterals } from "../typing/ops.ts";
 import type { Token } from "../outline.ts";
 import { positionOf, trailingBlock, type UnitScopes } from "./scopes.ts";
 import { WREN_KEYWORDS, type IndexOccurrence } from "./symbols.ts";
@@ -244,7 +244,8 @@ export function inlayHints(
         // Only a class is worth a hint: `Any` and a type parameter say
         // nothing a reader can use.
         if (!type || isStaticType(type) || !className(type)) continue;
-        hint(l.at.end, "type", `: ${host.typeName(type)}`);
+        // An enum's values are Strings: `List<String>`, not every value.
+        hint(l.at.end, "type", `: ${host.typeName(widenLiterals(type))}`);
       }
     }
   });

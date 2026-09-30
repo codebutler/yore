@@ -166,6 +166,26 @@ export function label(type: Type): string {
   }
 }
 
+/** A type with its string/number literals widened to their class
+ *  (`"bold" | "italic"` → `String`), for labels that only name the class
+ *  (inlay hints): a union whose members widen to one class is that class. */
+export function widenLiterals(type: Type): Type {
+  switch (type.kind) {
+    case "literal":
+      return { kind: "class", name: typeof type.value === "number" ? "Num" : "String" };
+    case "union": {
+      const of = type.of.map(widenLiterals);
+      const first = of[0];
+      if (first && of.every((t) => label(t) === label(first))) return first;
+      return { kind: "union", of };
+    }
+    case "class":
+      return type.args?.length ? { ...type, args: type.args.map(widenLiterals) } : type;
+    default:
+      return type;
+  }
+}
+
 /** Every argument filled in (a bare `PressSample` is its bound's). */
 export function complete(type: Type, env: TypeEnv): Type {
   return type.kind === "class" ? instantiate(type, env) : type;

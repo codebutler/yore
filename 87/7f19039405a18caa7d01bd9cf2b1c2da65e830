@@ -1,0 +1,35 @@
+sdk/wren/generated/gui/toolkit/IconButton.ts
+  s_ca9a7794700a95::t_47257615da038b 4,21-25,33
+sdk/gui/internal/widgets/icon-button.ts
+  s_ca9a7794700a95::t_9339cb730e973d 44-48
+  s_ca9a7794700a95::t_47257615da038b 18,23,28,50,55-57
+  s_ca9a7794700a95::t_dad7a7f96e4678 58-59
+sdk/platform/renderer/icon-assets.ts
+  s_ca9a7794700a95::t_c186e8d2835f4c 128
+sdk/platform/renderer/icon-vectors.ts
+  s_ca9a7794700a95::t_c186e8d2835f4c 4596-4601
+  s_ca9a7794700a95::t_c275b6a65ecc77 4585-4595
+sdk/wren/generated/gui/toolkit/host.ts
+  s_ca9a7794700a95::t_47257615da038b 1950
+docs/wren/SIGNATURES.md
+  s_ca9a7794700a95::t_47257615da038b 2782-2783,2785
+sdk/wren/generated/designer/IconButton.ts
+  s_ca9a7794700a95::t_9339cb730e973d 108-115
+  s_ca9a7794700a95::t_028b29cd878559 107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "877f19039405a18caa7d01bd9cf2b1c2da65e830",
+  "prompts": {},
+  "sessions": {
+    "s_ca9a7794700a95": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "96a5162d-c689-4f28-9db7-d87d2cc9400b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

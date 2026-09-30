@@ -89,6 +89,16 @@ lookup, and never hand-builds a completion list.
   - `receiver(unit)` — the class `this` is in TOP-LEVEL code (Slide: the
     card or button a script belongs to). Bare lowercase names then resolve
     to its members, exactly as inside a class body.
+  - An `imported` unit (`{ module, library }`) is a module of another
+    project the program imports (a Wrench library, F12): its classes are
+    `origin: "project"` — built from source like the program's (hover
+    "Declared in", Go to Definition into the unit, return inference), but
+    another module's, so `not-imported`, Add Import and completion's import
+    edit treat them like a desktop class, and rename refuses them. The unit
+    gets no diagnostics, references or problems. Wrench's provider makes
+    one per library module (`libraryUnits`) and marks resolver problems on
+    the import line (`library-import`); `apps/wrench/library-watch.ts`
+    re-resolves when the imports or a library file change.
   - `handlers(unit)` — methods the runtime calls by name (`Names_DblClick`,
     a Slide `mouseUp`), with `paramTypes` so a declared handler's
     parameters are typed (`e` in `text1_KeyDown(e)` is a KeySample).

@@ -245,9 +245,23 @@ export interface RunFrame {
   readonly unit: string | null;
   /** Its line in that file (the library's own line when unit is null). */
   readonly line: number;
-  /** Wren's stdlib, Wrench's prelude or core: code the user did not write. */
+  /** Wren's stdlib, Wrench's prelude or core: code the user did not write
+   *  — or another project's (then `imported` says which). */
   readonly library: boolean;
+  /** A frame in a project this one imports (F12): which, and where. */
+  readonly imported?: ImportedFrame;
   readonly variables: readonly WrenDebugVariable[];
+}
+
+/** Where a frame in an imported project runs. */
+export interface ImportedFrame {
+  /** The library's file. */
+  readonly path: string;
+  /** Its project name. */
+  readonly title: string;
+  /** The module the frame is in, by id and by name. */
+  readonly moduleId: string;
+  readonly module: string;
 }
 
 /** Break mode: where the program stopped and what it holds. */
@@ -2218,12 +2232,24 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   function toRunPause(p: WrenDebugPause): RunPause {
     const frames = p.frames.map((f, index): RunFrame => {
       const at = f.library ? null : place(f.line);
+      const lib = isLibraryModule(f.module) ? resolved?.libraries.get(f.module) : undefined;
+      const inLib = lib ? locateLibraryLine(lib, f.line) : null;
       return {
         index,
         function: f.function,
         unit: at?.unit ?? null,
-        line: at?.line ?? f.line,
+        line: inLib?.line ?? at?.line ?? f.line,
         library: f.library,
+        ...(lib && inLib
+          ? {
+              imported: {
+                path: lib.path,
+                title: lib.title,
+                moduleId: inLib.moduleId,
+                module: inLib.module,
+              },
+            }
+          : {}),
         variables: f.variables,
       };
     });

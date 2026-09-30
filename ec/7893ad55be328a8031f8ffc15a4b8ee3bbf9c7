@@ -1,0 +1,19 @@
+blog/2026-09-30-names-that-exist-only-in-types.md
+  s_1a5e6f788db575::t_68bfee34862c8b 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "ec7893ad55be328a8031f8ffc15a4b8ee3bbf9c7",
+  "prompts": {},
+  "sessions": {
+    "s_1a5e6f788db575": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f024959d-9f51-4986-a315-37a15523d936",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

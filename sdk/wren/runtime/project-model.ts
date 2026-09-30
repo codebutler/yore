@@ -136,7 +136,8 @@ export interface DocumentSpec {
   /** The files' icon (a glyph name, no `px-`); "" for the app's. */
   readonly icon: string;
   readonly content: DocumentContent;
-  /** The document menu's YoreLink… row (G7.3). */
+  /** The document menu's YoreLink… row (G7.3): the app's `scheme` is the
+   *  invite's, so it needs one. */
   readonly share: boolean;
   /** The document menu's Export ▸ rows (G7.2): format ids, `md`, `html`… */
   readonly exports: readonly string[];
@@ -268,6 +269,10 @@ export function appSpecProblem(spec: AppSpec): string | null {
   if (spec.document) {
     const problem = documentSpecProblem(spec.document);
     if (problem) return problem;
+    // A shared document's invite is a link in the app's own scheme, so
+    // opening it opens the app.
+    if (spec.document.share && !spec.scheme)
+      return "A shared document app needs a URL scheme (App ▸ Scheme): its invites open with it.";
   }
   for (const [what, list] of [
     ["verb", spec.verbs],

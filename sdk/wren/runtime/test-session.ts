@@ -8,6 +8,7 @@
 // microtask. Not imported by app code.
 
 import { Y } from "../../../vendor/yjs/yjs.mjs";
+import type { Session } from "../../net/yorelink.ts";
 import { stub } from "../bindings/define.ts";
 import { YoreLink } from "../generated/net/yorelink/YoreLink.ts";
 import { wrapSession } from "../generated/net/yorelink/host.ts";
@@ -42,6 +43,11 @@ interface Room {
 export interface TestSessionHub {
   /** The YoreLink binding for one user on this network. */
   user(me: TestSessionUser): ReturnType<typeof stub<typeof YoreLink>>;
+  /** YoreLink.host / join as TypeScript sees them, for one user. */
+  sessions(me: TestSessionUser): {
+    host(options?: { name?: string; scheme?: string }): Session;
+    join(invite: string): Session;
+  };
 }
 
 export function createTestSessionHub(): TestSessionHub {
@@ -72,7 +78,7 @@ export function createTestSessionHub(): TestSessionHub {
     }
   }
 
-  function enter(room: Room, secret: string, member: Member): SessionLink {
+  function enter(room: Room, secret: string, member: Member, scheme: string): SessionLink {
     for (const other of room.members)
       Y.applyUpdate(member.doc, Y.encodeStateAsUpdate(other.doc), "remote");
     room.members.push(member);
@@ -91,7 +97,7 @@ export function createTestSessionHub(): TestSessionHub {
     let left = false;
     return {
       role: member.role,
-      invite: `yorelink:join?s=${secret}&k=${room.host.pubkey}`,
+      invite: `${scheme}:join?s=${secret}&k=${room.host.pubkey}`,
       status: () => statusFor(room, member),
       onStatus: (fn) => void member.fns.push(fn),
       leave: async () => {
@@ -105,44 +111,58 @@ export function createTestSessionHub(): TestSessionHub {
     };
   }
 
+  function host(me: TestSessionUser, name: string, scheme: string, signal?: AbortSignal): Session {
+    seq += 1;
+    const secret = `secret${seq}`;
+    const room: Room = { name, host: me, members: [] };
+    rooms.set(secret, room);
+    const member: Member = {
+      user: me,
+      role: "host",
+      doc: new Y.Doc(),
+      state: "connected",
+      fns: [],
+    };
+    const link = enter(room, secret, member, scheme);
+    return sessionMaker.make!(member.doc, link, room.name, signal);
+  }
+
+  function join(me: TestSessionUser, invite: string, signal?: AbortSignal): Session {
+    let params: { secret: string } | null = null;
+    let scheme = "yorelink";
+    try {
+      const url = new URL(invite);
+      scheme = url.protocol.slice(0, -1);
+      params = parseJoinParams(url);
+    } catch {
+      params = null;
+    }
+    const room = params && rooms.get(params.secret);
+    if (!params || !room) throw new Error("YoreLink.join: that is not a YoreLink invite.");
+    const member: Member = {
+      user: me,
+      role: "peer",
+      doc: new Y.Doc(),
+      state: room.members.some((m) => m.role === "host") ? "connecting" : "disconnected",
+      fns: [],
+    };
+    const link = enter(room, params.secret, member, scheme);
+    return sessionMaker.make!(member.doc, link, "", signal);
+  }
+
   return {
     user(me) {
       return stub(YoreLink, {
-        host: ({ options }, { signal }) => {
-          seq += 1;
-          const secret = `secret${seq}`;
-          const room: Room = { name: options?.name ?? "", host: me, members: [] };
-          rooms.set(secret, room);
-          const member: Member = {
-            user: me,
-            role: "host",
-            doc: new Y.Doc(),
-            state: "connected",
-            fns: [],
-          };
-          const link = enter(room, secret, member);
-          return wrapSession.wrap(sessionMaker.make!(member.doc, link, room.name, signal));
-        },
-        join: ({ invite }, { signal }) => {
-          let params: { secret: string } | null = null;
-          try {
-            params = parseJoinParams(new URL(invite));
-          } catch {
-            params = null;
-          }
-          const room = params && rooms.get(params.secret);
-          if (!params || !room) throw new Error("YoreLink.join: that is not a YoreLink invite.");
-          const member: Member = {
-            user: me,
-            role: "peer",
-            doc: new Y.Doc(),
-            state: room.members.some((m) => m.role === "host") ? "connecting" : "disconnected",
-            fns: [],
-          };
-          const link = enter(room, params.secret, member);
-          return wrapSession.wrap(sessionMaker.make!(member.doc, link, "", signal));
-        },
+        host: ({ options }, { signal }) =>
+          wrapSession.wrap(host(me, options?.name ?? "", options?.scheme ?? "yorelink", signal)),
+        join: ({ invite }, { signal }) => wrapSession.wrap(join(me, invite, signal)),
       });
+    },
+    sessions(me) {
+      return {
+        host: (options = {}) => host(me, options.name ?? "", options.scheme ?? "yorelink"),
+        join: (invite) => join(me, invite),
+      };
     },
   };
 }

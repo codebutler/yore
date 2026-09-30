@@ -21,7 +21,10 @@
  * when the program ends.
  *
  * The invite is a `yorelink:` link a program passes on itself (in a chat
- * line, a letter, a clipboard): no app opens it by clicking yet.
+ * line, a letter, a clipboard). A program with a URL scheme of its own (a
+ * made app's Project Properties ▸ App ▸ Scheme) can host with `scheme`, so
+ * the invite is a `<scheme>:join?…` link that opens the program; it joins
+ * with the same `scheme`.
  *
  * @example
  * ```wren
@@ -68,6 +71,9 @@ const INVITE_SCHEME = "yorelink";
 export interface HostOptions {
   /** The session's name, shown to the people who join ("" for none). */
   readonly name?: string;
+  /** The invite's URL scheme: the program's own, so opening the invite
+   *  opens the program ("yorelink" when absent). */
+  readonly scheme?: string;
   /** Leaves the session when aborted (its program ended). */
   readonly signal?: AbortSignal;
   /** The program hosting (the caller supplies it). */
@@ -76,6 +82,9 @@ export interface HostOptions {
 
 /** How to join a session. */
 export interface SessionJoinOptions {
+  /** The scheme of an invite the program minted with its own (see
+   *  `HostOptions.scheme`); a `yorelink:` invite is always accepted. */
+  readonly scheme?: string;
   /** Leaves the session when aborted (its program ended). */
   readonly signal?: AbortSignal;
   /** The program joining (the caller supplies it). */
@@ -548,6 +557,7 @@ async function connect(
   hostPubkey: string | null,
   name: string,
   signal: AbortSignal | undefined,
+  scheme: string,
 ): Promise<Session> {
   const doc = new Y.Doc();
   const awareness = new awarenessProtocol.Awareness(doc);
@@ -582,7 +592,7 @@ async function connect(
   const pubkey = hostPubkey ?? currentKeys()?.signingPubkey ?? "";
   const link: SessionLink = {
     role,
-    invite: buildJoinUrl({ scheme: INVITE_SCHEME, secret, hostPubkey: pubkey }),
+    invite: buildJoinUrl({ scheme, secret, hostPubkey: pubkey }),
     status: () => latest,
     onStatus: (fn) => void fns.push(fn),
     leave: () => transport.leave(),
@@ -597,7 +607,8 @@ async function connect(
  */
 export async function host(options: HostOptions = {}): Promise<Session> {
   await checkProgramMay(options.program, "yorelink", "Share as You", "share live sessions as you");
-  return connect("host", randomSecret(), null, options.name ?? "", options.signal);
+  const scheme = inviteScheme(options.scheme);
+  return connect("host", randomSecret(), null, options.name ?? "", options.signal, scheme);
 }
 
 /**
@@ -606,14 +617,25 @@ export async function host(options: HostOptions = {}): Promise<Session> {
  * A program is asked once whether it may share as the user.
  */
 export async function join(invite: string, options: SessionJoinOptions = {}): Promise<Session> {
+  const scheme = inviteScheme(options.scheme);
   let params: { secret: string; hostPubkey: string } | null = null;
   try {
     const url = new URL(invite.trim());
-    if (url.protocol === INVITE_SCHEME + ":") params = parseJoinParams(url);
+    const protocol = url.protocol.slice(0, -1).toLowerCase();
+    if (protocol === INVITE_SCHEME || protocol === scheme) params = parseJoinParams(url);
   } catch {
     params = null;
   }
   if (!params) throw new Error("YoreLink.join: that is not a YoreLink invite.");
   await checkProgramMay(options.program, "yorelink", "Share as You", "share live sessions as you");
-  return connect("peer", params.secret, params.hostPubkey, "", options.signal);
+  return connect("peer", params.secret, params.hostPubkey, "", options.signal, scheme);
+}
+
+/** An invite scheme as given, checked; "yorelink" when none. */
+function inviteScheme(scheme: string | undefined): string {
+  if (!scheme) return INVITE_SCHEME;
+  const lower = scheme.toLowerCase();
+  if (!/^[a-z][a-z0-9+.-]*$/.test(lower))
+    throw new Error(`YoreLink: "${scheme}" is not a URL scheme.`);
+  return lower;
 }

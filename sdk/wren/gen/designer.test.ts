@@ -90,6 +90,7 @@ describe("designer metadata", () => {
       "Select",
       "SelectList",
       "Shape",
+      "ShareStatus",
       "Sidebar",
       "Slider",
       "Spacer",

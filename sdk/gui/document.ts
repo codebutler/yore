@@ -35,4 +35,5 @@ export {
   WindowDocument,
   type DocumentChange,
   type DocumentPathChange,
+  type DocumentShare,
 } from "./internal/document.ts";

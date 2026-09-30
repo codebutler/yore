@@ -394,7 +394,6 @@ export const G1_DEFERRED: readonly string[] = [
   "Popover",
   "PropertyGrid",
   "SearchField",
-  "ShareStatus",
   "Sheet",
   "Slide",
   "SlideObjectView",

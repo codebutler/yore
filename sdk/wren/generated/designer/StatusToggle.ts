@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const StatusToggleDesign: DesignerControl = {
   widget: "StatusToggle",
-  module: "gui/toolkit",
+  module: "gui/bars",
   file: "sdk/gui/internal/widgets/status-toggle.ts",
   category: "Bars",
   icon: "square-dashed-cursor",

@@ -55,7 +55,7 @@ function pinnedTrailing(items: readonly Widget[]): Widget[] {
  *
  * @example
  * ```wren
- * import "gui/toolkit" for Toolbar, ToolButton, ToolbarSeparator
+ * import "gui/bars" for Toolbar, ToolButton, ToolbarSeparator
  * var bar = Toolbar.new()
  *   .child(ToolButton.new().icon("play").tooltip("Run"))
  *   .child(ToolbarSeparator.new())

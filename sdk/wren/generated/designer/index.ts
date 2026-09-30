@@ -26,6 +26,8 @@ import { LabeledToolButtonDesign } from "./LabeledToolButton.ts";
 import { LegendDesign } from "./Legend.ts";
 import { LineDesign } from "./Line.ts";
 import { ListBoxDesign } from "./ListBox.ts";
+import { ListRowDesign } from "./ListRow.ts";
+import { NavGroupDesign } from "./NavGroup.ts";
 import { NoticeDesign } from "./Notice.ts";
 import { PanelDesign } from "./Panel.ts";
 import { ParagraphDesign } from "./Paragraph.ts";
@@ -34,19 +36,25 @@ import { ProgressDesign } from "./Progress.ts";
 import { RadioDesign } from "./Radio.ts";
 import { RowDesign } from "./Row.ts";
 import { SectionHeaderDesign } from "./SectionHeader.ts";
+import { SegmentedDesign } from "./Segmented.ts";
 import { SelectDesign } from "./Select.ts";
 import { SelectListDesign } from "./SelectList.ts";
 import { ShapeDesign } from "./Shape.ts";
+import { SidebarDesign } from "./Sidebar.ts";
 import { SliderDesign } from "./Slider.ts";
 import { SpacerDesign } from "./Spacer.ts";
 import { SpanDesign } from "./Span.ts";
+import { StatTileDesign } from "./StatTile.ts";
 import { StatusBarDesign } from "./StatusBar.ts";
 import { StatusToggleDesign } from "./StatusToggle.ts";
+import { TabbedPaneDesign } from "./TabbedPane.ts";
+import { TabsDesign } from "./Tabs.ts";
 import { TextAreaDesign } from "./TextArea.ts";
 import { ThrobberDesign } from "./Throbber.ts";
 import { ToolbarDesign } from "./Toolbar.ts";
 import { ToolbarSeparatorDesign } from "./ToolbarSeparator.ts";
 import { ToolButtonDesign } from "./ToolButton.ts";
+import { ViewToggleDesign } from "./ViewToggle.ts";
 
 /** Every control a designer places, by widget name. */
 export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
@@ -74,6 +82,8 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   LegendDesign,
   LineDesign,
   ListBoxDesign,
+  ListRowDesign,
+  NavGroupDesign,
   NoticeDesign,
   PanelDesign,
   ParagraphDesign,
@@ -82,17 +92,23 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   RadioDesign,
   RowDesign,
   SectionHeaderDesign,
+  SegmentedDesign,
   SelectDesign,
   SelectListDesign,
   ShapeDesign,
+  SidebarDesign,
   SliderDesign,
   SpacerDesign,
   SpanDesign,
+  StatTileDesign,
   StatusBarDesign,
   StatusToggleDesign,
+  TabbedPaneDesign,
+  TabsDesign,
   TextAreaDesign,
   ThrobberDesign,
   ToolbarDesign,
   ToolbarSeparatorDesign,
   ToolButtonDesign,
+  ViewToggleDesign,
 ];

@@ -377,9 +377,10 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
       { value: "request", label: "Request" },
       { value: "console", label: "Console", trailing: consoleBadge },
     ],
-    devView,
     { variant: "subtle" },
   )
+    .bindValue(devView)
+    .onChange((value) => devView.set(value))
     .flexNone()
     .borderBottom(fg(0.15))
     .pane("preview", previewFrame)

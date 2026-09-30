@@ -762,6 +762,7 @@ export function readProgram(
     variants: readonly ts.Type[],
     ctx: Ctx,
   ): TypeIR | null | undefined {
+    if (recursiveUnions.has(alias)) return undefined;
     if (unionStack.includes(alias)) {
       recursiveUnions.add(alias);
       return undefined;
@@ -786,6 +787,14 @@ export function readProgram(
     for (const v of variants) {
       const rec = mapRecord(v, ctx, 0);
       if (!rec) return null;
+      // A caller-supplied field or a @wren-local flag has no place in a
+      // merged union: say so rather than drop it.
+      if (rec.context.length || rec.flags.length) {
+        problems.push(
+          `${where}: a union's variants cannot carry caller-supplied fields or @wren-local methods.`,
+        );
+        return null;
+      }
       for (const f of rec.fields) {
         const had = byName.get(f.name);
         if (!had) byName.set(f.name, { field: f, count: 1 });

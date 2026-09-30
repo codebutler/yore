@@ -1,31 +1,27 @@
-// Headless mutations for Sync settings.
+// Headless mutations for Sync settings, over the public Sync service.
 
 import {
   createShare,
+  invite,
   joinShare,
   leaveShare,
-  listShares,
-  inviteUrlFor,
   setSharePaused,
-  type ShareRecord,
+  shares,
+  type SyncShare,
 } from "../../sdk/system/sync.ts";
 
-export type { ShareRecord };
+export type { SyncShare };
 
-export async function loadShares(): Promise<ShareRecord[]> {
-  return listShares();
+export async function loadShares(): Promise<SyncShare[]> {
+  return shares();
 }
 
-export async function addShare(name: string, localRoot?: string): Promise<ShareRecord> {
-  return createShare({ name, localRoot });
+export async function addShare(name: string, localRoot?: string): Promise<SyncShare> {
+  return createShare(name, localRoot ? { localRoot } : {});
 }
 
-export async function joinWithLink(
-  secret: string,
-  hostPubkey: string,
-  name?: string,
-): Promise<ShareRecord> {
-  return joinShare({ secret, hostPubkey, name });
+export async function joinWithLink(link: string): Promise<SyncShare> {
+  return joinShare(link);
 }
 
 export async function removeShare(id: string): Promise<void> {
@@ -36,6 +32,6 @@ export async function pauseShare(id: string, paused: boolean): Promise<void> {
   return setSharePaused(id, paused);
 }
 
-export function linkFor(rec: ShareRecord): string {
-  return inviteUrlFor(rec);
+export async function linkFor(share: SyncShare): Promise<string> {
+  return invite(share.id);
 }

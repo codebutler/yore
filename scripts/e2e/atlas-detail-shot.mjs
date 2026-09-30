@@ -47,7 +47,7 @@ await win.screenshot({ path: `${OUT}/atlas-base.png` });
 //    channel resolver falls back to the installed disc when latest.json is
 //    unreachable, which is exactly the sandbox case.
 const installed = await page.evaluate(async (base) => {
-  const { installCore } = await import("/sdk/system/packages.ts");
+  const { installCore } = await import("/sdk/system/packages/internal/install.ts");
   const { verifyBytes, sha256Hex } = await import("/sdk/system/packages/internal/verify.ts");
   const vfs = await import("/sdk/system/files.ts");
   const { mountIso } = await import("/sdk/system/files/internal/iso-mount.ts");

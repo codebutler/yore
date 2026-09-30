@@ -4569,6 +4569,33 @@ A notification with a progress bar, for a job that takes a while.
 - `done(_)` → `system/notify.ProgressNotification.done` — `done(text: string?)`. The job is over: shows text (if given), drops the bar and goes two seconds later.
 - `dismiss()` → `system/notify.ProgressNotification.dismiss` — `dismiss()`. Takes it away now.
 
+## Packages (service, import "system/packages")
+
+Packages: the heavy content apps fetch on demand — encyclopedias, maps, guest systems, language models.
+
+- `static packages()` → `system/packages.Packages.packages` — `packages() → List<PackageInfo>`. Every package the desktop offers, with what is installed (a channel package's live version when online).
+- `static install(_)` → `system/packages.Packages.install` — `install(id: string) → bool`. Installs or updates the package `id` through the Setup wizard; false when the user cancels it.
+- `static remove(_)` → `system/packages.Packages.remove` — `remove(id: string) → bool`. Removes the package `id` (its disc to the Trash, or its cached files), shutting down the app using it first; false when that app would not stop or nothing was installed.
+- `static ensureDisc(_)` → `system/packages.Packages.ensureDisc` — `ensureDisc(id: string) → string`. Makes sure the disc `id` is installed and mounted (the Setup wizard runs only when it must fetch); answers its `/Discs` path.
+- `static ensurePackage(_)` → `system/packages.Packages.ensurePackage` — `ensurePackage(id: string) → string?`. Makes sure the package `id` of either kind is installed; answers a disc's `/Discs` path, or null for cached files.
+- `static ensureApp(_)` → `system/packages.Packages.ensureApp` — `ensureApp(appId: string) → Map<string>`. Makes sure every package the app `appId` declares is installed (a checklist when it has optional ones); answers each disc's path by package id.
+
+## PackageInfo (value, import "system/packages")
+
+A package the desktop offers, and whether it is installed.
+
+- `id` — `id: string`. Its id (what `install`, `remove` and `ensureDisc` take).
+- `title` — `title: string`. Its name.
+- `icon` — `icon: string`. Its glyph (a `px-` icon name).
+- `kind` — `kind: string`. "disc" (a mounted image) or "files" (cached files).
+- `bytes` — `bytes: num`. How much it downloads, in bytes (0 when unknown).
+- `version` — `version: string`. The version the catalog offers.
+- `state` — `state: string`. "missing", "current" or "stale" (an update is available).
+- `installedVersion` — `installedVersion: string?`. The version installed, or null when none is.
+- `owner` — `owner: string?`. The app that uses it (an app id), or null.
+- `ownerTitle` — `ownerTitle: string`. That app's name ("—" when none).
+- `running` — `running: bool`. Whether that app is running now (removing the package shuts it down first).
+
 ## Prefs (service, import "system/prefs")
 
 Keeps a script's own values between runs: small settings, a high score, recent files.
@@ -4868,6 +4895,31 @@ What a Voice's Start event carries.
 What a Voice's End event carries.
 
 - `source` — `source: Voice?`. The object the event happened to: the one whose handler or block it is.
+
+## Sync (service, import "system/sync")
+
+Folder sync: folders this desktop keeps in step with other desktops over YoreNet.
+
+- `static shares()` → `system/sync.Sync.shares` — `shares() → List<SyncShare>`. The folders this desktop syncs.
+- `static createShare(_)` → `system/sync.Sync.createShare` — `createShare(name: string) → SyncShare`. Starts syncing a folder called `name`; share its `invite` with the desktops you want in.
+- `static createShare(_,_)` → `system/sync.Sync.createShare` — `createShare(name: string, options: {localRoot: string?}?) → SyncShare`. Starts syncing a folder called `name`; share its `invite` with the desktops you want in.
+- `static joinShare(_)` → `system/sync.Sync.joinShare` — `joinShare(invite: string) → SyncShare`. Joins the share `invite` opens (a `sync:join?…` link); joining one this desktop is already in answers that one.
+- `static joinShare(_,_)` → `system/sync.Sync.joinShare` — `joinShare(invite: string, options: {localRoot: string?}?) → SyncShare`. Joins the share `invite` opens (a `sync:join?…` link); joining one this desktop is already in answers that one.
+- `static invite(_)` → `system/sync.Sync.invite` — `invite(id: string) → string`. The invite that joins the share `id`: whoever holds it can join and read the folder.
+- `static leaveShare(_)` → `system/sync.Sync.leaveShare` — `leaveShare(id: string)`. Stops syncing the share `id` here (the folder's files stay).
+- `static setSharePaused(_,_)` → `system/sync.Sync.setSharePaused` — `setSharePaused(id: string, paused: bool)`. Pauses or resumes syncing the share `id` on this desktop.
+- `static pathState(_)` → `system/sync.Sync.pathState` — `pathState(path: string) → string`. Whether `path` is syncing now: "idle", "syncing-up" or "syncing-down".
+
+## SyncShare (value, import "system/sync")
+
+A folder this desktop syncs.
+
+- `id` — `id: string`. Its id (what `invite`, `leaveShare` and `setSharePaused` take).
+- `name` — `name: string`. Its name.
+- `localRoot` — `localRoot: string`. The folder kept in step.
+- `paused` — `paused: bool`. Whether syncing is paused here.
+- `lastSyncAt` — `lastSyncAt: num?`. When it last synced, in milliseconds since 1970, or null.
+- `isOwner` — `isOwner: bool`. Whether this desktop started it.
 
 ## Tray (service, import "system/tray")
 

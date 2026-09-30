@@ -971,7 +971,17 @@ per-program prompt is one `PROGRAM_ACTIONS` entry (`checkProgramMay(program,
 action)`; identity's signing gate folded into it), a program with no file
 is asked every run instead of sharing a title-only grant, and Settings ▸
 Security gained "Programs Acting as You". Sample: Note to Self's Forget
-Permission.
+Permission. (G6d-3) `sdk/system/packages.ts` is Wren's `Packages` (`packages()`,
+`install`, `remove`, and the apps' `ensureDisc`/`ensurePackage`/
+`ensureApp`, gated `packages:`); the installer moved to
+`packages/internal/install.ts`, the panel's store to
+`packages/internal/manage.ts` (five ledger rows gone), `CancelError` and
+`ensurePackageBlob` to TypeScript-only `packages/cancel.ts` and
+`packages/blob.ts`. `sdk/system/sync.ts` is Wren's `Sync` (`shares()` with
+no secrets; `createShare`/`joinShare`/`invite`/`leaveShare` gated `sync:`;
+`setSharePaused`, `pathState`); the records moved to
+`sync/internal/shares.ts`, the path watch to `sync/watch.ts`. Sample
+`shelf.wrench`.
 
 **Apps (G6 together):** needs 39 / unlocks 28 — G6a 7 (archiver, atlas,
 flick, glyphs, help, omnia, viewer), G6b 7 (beacon, buzz, calendar, chirp,

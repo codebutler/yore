@@ -151,7 +151,8 @@ import type {
 import { WATCHDOG_MESSAGE } from "../debug-protocol.ts";
 import { notRespondingSheet } from "../not-responding.ts";
 import type { WrenErrorRecord } from "../diagnostics.ts";
-import { controlType, type PropValue } from "./controls/registry.ts";
+import { controlShape, type PropValue } from "./controls/registry.ts";
+import { projectControls } from "./controls/project-controls.ts";
 import { ROUTED_EVENTS, designTypeOf } from "./controls/widget-control.ts";
 import { wrapWidget } from "../generated/gui/toolkit/host.ts";
 import { wrapForm } from "../generated/gui/form/host.ts";
@@ -538,6 +539,8 @@ function handlerTable(doc: FormDoc, code: string): Map<string, number> {
 
 export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): RunHandle {
   const proc = getProc(info.app);
+  /** The control types the project can use (F15). */
+  const types = projectControls(project);
   const debugging = runDebugs(info.mode);
   const serial = ++runSerial;
   let state: RunState = "starting";
@@ -979,7 +982,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   function loadForm(f: RunForm): void {
     if (f.view) return;
     dbg("load", f.form.name);
-    f.view = buildRunView(f.doc);
+    f.view = buildRunView(types, f.doc);
     f.menus = buildFormMenus(f.doc);
     for (const [item, spec] of f.menus.specOf)
       if (!spec.separator) item.onClick(() => clickMenu(f, item, spec));
@@ -1384,7 +1387,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
   /** How code names a control in a message: its name, or its type's for one
    *  made at run time. */
-  const nameOf = (c: RunControl) => c.spec.name || controlType(c.spec.type).label;
+  const nameOf = (c: RunControl) => c.spec.name || controlShape(c.spec.type).label;
 
   // ── Events → handlers (F11, M1.1, T3) ────────────────────────────────────
   // An event runs the method the project file wires it to (the control's or
@@ -1415,7 +1418,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     args: Record<string, unknown>,
     extra: { serial?: number; press?: number } = {},
   ): EventData {
-    const sample = controlType(c.spec.type).sampleOf(event);
+    const sample = types.type(c.spec.type).sampleOf(event);
     if (!sample || !bindings) return { type: event, ...extra };
     const [fields] = bindings.eventWire(wrapWidget.wrap(c.instance.widget), event, args);
     return { type: event, sample_: sample, fields_: fields ?? null, ...extra };
@@ -1479,7 +1482,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const type = designTypeOf(widget);
     if (!type)
       throw new Error("Only the Toolbox's controls (Button, Label, Input …) can be put on a form.");
-    const kind = controlType(type);
+    const kind = types.type(type);
     const id = `rt_${serial}_${++madeSerial}`;
     const width = widget.getWidth() || kind.defaultSize.width;
     const height = widget.getHeight() || kind.defaultSize.height;
@@ -1528,7 +1531,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     let parent: string | null = null;
     if (parentRef !== null) {
       const container = controlOfRef(parentRef);
-      if (formOfControl.get(container.spec.id) !== f || !controlType(container.spec.type).container)
+      if (
+        formOfControl.get(container.spec.id) !== f ||
+        !controlShape(container.spec.type).container
+      )
         throw new Error("A control goes inside a GroupBox, PictureBox, Row or Column on the form.");
       if (container === c) throw new Error(`${nameOf(c)} cannot hold itself.`);
       parent = container.spec.id;
@@ -1554,7 +1560,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** Code added or took off a control: each Label's access key follows the
    *  Tab order it now labels. */
   function refreshLabels(f: RunForm): void {
-    if (f.view) pointLabels(f.view.controls.values());
+    if (f.view) pointLabels(types, f.view.controls.values());
   }
   // ── Menus ─────────────────────────────────────────────────────────────────
   /** A menu item, as its generated handle ref (its form's getter for it). */
@@ -2147,7 +2153,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     });
   }
   function canFocus(c: RunControl): boolean {
-    const kind = controlType(c.spec.type);
+    const kind = types.type(c.spec.type);
     return activatable(c) && kind.events.some((e) => e.name === "Focus");
   }
 
@@ -2289,7 +2295,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   function wireControl(c: RunControl): void {
     if (wired.has(c)) return;
     wired.add(c);
-    const kind = controlType(c.spec.type);
+    const kind = types.type(c.spec.type);
     for (const { name } of kind.events) {
       if (ROUTED_EVENTS.has(name) || !kind.sampleOf(name)) continue;
       c.instance.on(

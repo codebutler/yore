@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import { addControl, setHandler } from "./form-model.ts";
 import {
   PROJECT_VERSION,
@@ -290,7 +291,11 @@ describe("one compile for the project", () => {
 describe("shared handlers in the file", () => {
   test("a control's handlers round-trip; a control with none writes none", () => {
     const p = twoForms();
-    const q = replaceForm(p, "f_1", setHandler(p.forms[0]!.doc, ["c_a"], "Click", "digitClick"));
+    const q = replaceForm(
+      p,
+      "f_1",
+      setHandler(BUILTIN_CONTROLS, p.forms[0]!.doc, ["c_a"], "Click", "digitClick"),
+    );
     const text = serializeProject(q);
     expect(readFile(text).forms[0].controls[0].handlers).toEqual({ Click: "digitClick" });
     expect(parseProject(text)).toEqual(q);

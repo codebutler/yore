@@ -95,11 +95,8 @@ import { formatShortcut, mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { FORMAT_COMMANDS, FORMAT_GROUP_LABELS, type FormatGroup } from "./format.ts";
 import { snapStep, type WrenchSettings } from "./settings.ts";
 import { colorOf } from "../../sdk/wren/runtime/controls/appearance.ts";
-import {
-  CONTROL_TYPES,
-  controlType,
-  type AnyControlInstance,
-} from "../../sdk/wren/runtime/controls/registry.ts";
+import { controlShape, type AnyControlInstance } from "../../sdk/wren/runtime/controls/registry.ts";
+import { projectControls } from "../../sdk/wren/runtime/controls/project-controls.ts";
 import { pointLabels } from "../../sdk/wren/runtime/label-targets.ts";
 import {
   FORM_MIN,
@@ -372,6 +369,9 @@ function designMenuRows(nodes: readonly MenuNode[], open: (id: string) => void):
 }
 
 function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
+  /** The control types the project can use (F15): the Toolbox, the
+   *  designer's builds, Properties and Events rows. */
+  const types = computed(() => projectControls(project.project.get()));
   const window = cx.window;
   // The panels (Toolbox, Properties, Outline, the edit and
   // Format commands) act on the ACTIVE form: this store follows it.
@@ -787,7 +787,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       {
         items: [
           { id: "pointer", icon: "cursor", label: "Pointer" },
-          ...CONTROL_TYPES.map((kind) => ({ id: kind.type, icon: kind.icon, label: kind.label })),
+          ...types
+            .get()
+            .all()
+            .map((kind) => ({ id: kind.type, icon: kind.icon, label: kind.label })),
         ],
       },
     ])
@@ -887,9 +890,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     return {
       id: c.id,
       label: c.name,
-      icon: controlType(c.type).icon,
+      icon: types.get().type(c.type).icon,
       muted: c.hidden === true,
-      holds: controlType(c.type).container === true,
+      holds: controlShape(c.type).container,
       toggles: [
         { id: "locked", icon: "lock", offIcon: "unlock", label: "Lock", on: c.locked === true },
         {
@@ -945,7 +948,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       new Set(
         store.doc
           .get()
-          .controls.filter((c) => controlType(c.type).container)
+          .controls.filter((c) => controlShape(c.type).container)
           .map((c) => c.id),
       ),
   );
@@ -1069,7 +1072,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .bindSelection(form.selection)
       .bindTool(form.tool)
       .bindItems(form.items, (item: WrenchDesignItem) => {
-        const kind = controlType(item.control.type);
+        const kind = types.get().type(item.control.type);
         const instance = kind.build("design", item.control.props);
         // The surface's wrapper carries the item's size (Fixed, or Hug to
         // its content); the control fills it — Fill in a Hugging box Hugs.
@@ -1107,6 +1110,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         const ids = new Set(doc.controls.map((c) => c.id));
         for (const id of built.keys()) if (!ids.has(id)) built.delete(id);
         pointLabels(
+          types.get(),
           doc.controls.flatMap((spec) => {
             const instance = built.get(spec.id);
             return instance ? [{ spec, instance }] : [];
@@ -1256,7 +1260,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         return;
       }
       const control = controlById(form.doc.get(), id);
-      const event = control ? controlType(control.type).events[0] : undefined;
+      const event = control ? types.get().type(control.type).events[0] : undefined;
       if (control && event) showHandler(formId, control.name, event.name);
     });
     // Read-only while the program runs (or a peer has no host).
@@ -2535,7 +2539,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       return "Tab Order: click controls in the order Tab visits them — Esc when done";
     const tool = store.tool.get();
     if (tool.kind !== "create") return store.doc.get().form.locked ? "Controls are locked" : "";
-    const label = controlType(tool.token).label;
+    const label = controlShape(tool.token).label;
     return store.sticky.get()
       ? `Placing ${label} controls — Esc to stop`
       : `Click or drag on the form to place a ${label}`;
@@ -2628,14 +2632,15 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       const job =
         what.range === "project"
           ? printJob(
+              types.get(),
               p.forms.map((f) => f.doc),
               what,
               projectName,
               p.modules,
             )
           : mod
-            ? printJob([], what, projectName, [mod])
-            : printJob(store.doc.get(), what, projectName);
+            ? printJob(types.get(), [], what, projectName, [mod])
+            : printJob(types.get(), store.doc.get(), what, projectName);
       printHost.printContent(job, options);
     },
     debugMenuItems,

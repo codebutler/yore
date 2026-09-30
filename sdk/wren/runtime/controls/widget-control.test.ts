@@ -5,8 +5,9 @@
 // (sdk/wren/generated/designer/) is the one source; nothing is hand-listed.
 
 import { describe, expect, test } from "bun:test";
+import { BUILTIN_CONTROLS } from "./registry.ts";
 import { designTypeOf } from "./widget-control.ts";
-import { CONTROL_TYPES, controlType } from "./registry.ts";
+import { CONTROL_TYPES } from "./registry.ts";
 import { GENERATED_MODULES } from "../../generated/index.ts";
 import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
 import { iconAsset } from "../../../platform/renderer/icon-assets.ts";
@@ -82,13 +83,13 @@ describe("the Toolbox's controls are the toolkit widgets", () => {
   test("the name stem is the widget's: button1, input1, listBox1", () => {
     const stems = Object.fromEntries(CONTROL_TYPES.map((k) => [k.type, k.namePrefix]));
     expect(stems.Button).toBe("Button");
-    expect(controlType("Input").events[0]?.name).toBe("Input");
-    expect(controlType("ListBox").events[0]?.name).toBe("Change");
-    expect(controlType("Button").events[0]?.name).toBe("Click");
+    expect(BUILTIN_CONTROLS.type("Input").events[0]?.name).toBe("Input");
+    expect(BUILTIN_CONTROLS.type("ListBox").events[0]?.name).toBe("Change");
+    expect(BUILTIN_CONTROLS.type("Button").events[0]?.name).toBe("Click");
   });
 
   test("a Label's Format Markdown formats its text; Text reads back as written", () => {
-    const kind = controlType("Label");
+    const kind = BUILTIN_CONTROLS.type("Label");
     const label = kind.build("run", {
       ...kind.defaultProps("label1"),
       text: "Saved **report.txt** & `3` warnings",

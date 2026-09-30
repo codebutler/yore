@@ -6,12 +6,13 @@
 // enabled) is the toolkit's call at that moment.
 
 import { Label } from "../../gui/toolkit.ts";
-import { controlType, type AnyControlInstance } from "./controls/registry.ts";
+import { type AnyControlInstance, type ControlRegistry } from "./controls/registry.ts";
 import type { ControlSpec } from "./form-model.ts";
 
 /** Point every Label among `controls` at the next control in Tab order that
  *  can take the focus (after it, wrapping round). */
 export function pointLabels(
+  types: ControlRegistry,
   controls: Iterable<{ readonly spec: ControlSpec; readonly instance: AnyControlInstance }>,
 ): void {
   const order = [...controls]
@@ -19,7 +20,7 @@ export function pointLabels(
     .sort((a, b) => a.c.spec.tabIndex - b.c.spec.tabIndex || a.at - b.at)
     .map(({ c }) => c);
   const focusable = (c: (typeof order)[number]) =>
-    controlType(c.spec.type).events.some((e) => e.name === "Focus");
+    types.type(c.spec.type).events.some((e) => e.name === "Focus");
   order.forEach((c, i) => {
     const widget = c.instance.widget;
     if (!(widget instanceof Label)) return;

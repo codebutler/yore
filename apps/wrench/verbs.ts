@@ -9,7 +9,8 @@
 // undoes like anything else.
 
 import { YoreError } from "../../sdk/std/errors.ts";
-import { CONTROL_TYPES } from "../../sdk/wren/runtime/controls/registry.ts";
+import type { ControlRegistry } from "../../sdk/wren/runtime/controls/registry.ts";
+import { projectControls } from "../../sdk/wren/runtime/controls/project-controls.ts";
 import type { ProjectStore } from "./project-store.ts";
 import type { WrenchStore } from "./store.ts";
 
@@ -41,12 +42,15 @@ export function formNamed(
   return active;
 }
 
-/** A Toolbox control type by its class name, any case (`Button`, `listbox`). */
-export function controlTypeNamed(type: string): string {
-  const found = CONTROL_TYPES.find((c) => c.type.toLowerCase() === type.toLowerCase());
+/** A control type the project can use, by its class name, any case
+ *  (`Button`, `listbox`). */
+export function controlTypeNamed(types: ControlRegistry, type: string): string {
+  const found = types.find(type);
   if (!found)
     throw bad(
-      `There is no control type ${type}. Some are ${CONTROL_TYPES.slice(0, 8)
+      `There is no control type ${type}. Some are ${types
+        .all()
+        .slice(0, 8)
         .map((c) => c.type)
         .join(", ")}.`,
     );
@@ -61,7 +65,10 @@ export function addControl(
 ): string {
   editable(project);
   const form = formNamed(project, args.form);
-  const added = form.store.addControlBelow(controlTypeNamed(args.type), args.name || undefined);
+  const added = form.store.addControlBelow(
+    controlTypeNamed(projectControls(project.project.get()), args.type),
+    args.name || undefined,
+  );
   if ("error" in added) throw bad(added.error);
   return added.name;
 }

@@ -46,7 +46,7 @@ import {
   tokenSplices,
 } from "../../sdk/net/yorelink/internal/text-diff.ts";
 import { renameFormClass } from "../../sdk/wren/runtime/code-model.ts";
-import { CONTROL_TYPES } from "../../sdk/wren/runtime/controls/registry.ts";
+import { builtinControlType } from "../../sdk/wren/runtime/controls/registry.ts";
 import { nameKeys } from "../../sdk/wren/runtime/controls/types.ts";
 import {
   absoluteRect,
@@ -700,7 +700,8 @@ export function uniqueNames(p: ProjectDoc): ProjectDoc {
  *  starts as the name; follow the rename while it still is. */
 function renameText(c: ControlSpec, name: string): ControlSpec["props"] {
   const props = { ...c.props };
-  const kind = CONTROL_TYPES.find((t) => t.type === c.type);
+  // A UserControl's instance stores only what its host set: no name keys.
+  const kind = builtinControlType(c.type);
   for (const key of kind ? nameKeys(kind) : []) if (props[key] === c.name) props[key] = name;
   return props;
 }

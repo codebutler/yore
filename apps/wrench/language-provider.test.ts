@@ -657,3 +657,44 @@ describe("a project that imports a library (Phone Book → Contacts, F12)", () =
     ]);
   });
 });
+
+describe("a control whose type nothing provides (F15.1)", () => {
+  test("is a problem on the form's class line", async () => {
+    const { unknownControlTypes } = await import("./language-provider.ts");
+    const pm = await import("../../sdk/wren/runtime/project-model.ts");
+    const p = pm.blankProject();
+    const form = p.forms[0]!;
+    const withGizmo = {
+      ...p,
+      forms: [
+        {
+          ...form,
+          doc: {
+            ...form.doc,
+            controls: [
+              {
+                id: "c_g",
+                type: "Gizmo",
+                name: "gizmo1",
+                x: 0,
+                y: 0,
+                width: 40,
+                height: 40,
+                tabIndex: 0,
+                props: {},
+              },
+            ],
+          },
+        },
+      ],
+    };
+    expect(unknownControlTypes(p, form.id)).toEqual([]);
+    const found = unknownControlTypes(withGizmo, form.id);
+    expect(found.map((d) => [d.code, d.message])).toEqual([
+      [
+        "unknown-control-type",
+        "gizmo1 is a Gizmo, which no UserControl or imported library of this project provides.",
+      ],
+    ]);
+  });
+});

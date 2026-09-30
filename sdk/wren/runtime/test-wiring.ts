@@ -7,7 +7,7 @@
 // write it out.
 
 import { findClass, FORM_OBJECT, outline } from "./code-model.ts";
-import { controlType } from "./controls/registry.ts";
+import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import type { FormDoc } from "./form-model.ts";
 import { FORM_EVENTS } from "./prelude.ts";
 import type { ProjectDoc } from "./project-model.ts";
@@ -33,7 +33,7 @@ export function wireFormByName(doc: FormDoc): FormDoc {
     }
     const control = controls.find((c) => c.name === object);
     if (control) {
-      if (!controlType(control.type).events.some((e) => e.name === event)) continue;
+      if (!BUILTIN_CONTROLS.type(control.type).events.some((e) => e.name === event)) continue;
       if (control.handlers?.[event]) continue;
       controls = controls.map((c) =>
         c === control ? { ...c, handlers: { ...c.handlers, [event]: m.name } } : c,

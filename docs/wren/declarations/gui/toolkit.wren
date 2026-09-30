@@ -2923,7 +2923,16 @@ class IconButton is GhostButton {
   construct new(icon as String, label as String)
 
   // Swap the glyph — a toggle whose face shows its state.
+  iconName as String
+
+  // Swap the glyph — a toggle whose face shows its state.
+  iconName=(value as String)
+
+  // Swap the glyph — a toggle whose face shows its state.
   iconName(name as String) as IconButton
+
+  // The glyph it shows.
+  getIconName() as String
 
   // Sets the glyph's size in pixels (16 by default).
   iconSize(px as Num) as IconButton

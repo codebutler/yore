@@ -1132,6 +1132,8 @@ Dialog.show("Saved", opts)
       kind: "declaration",
       className: "MessageBoxOptions",
     });
+    // From inside the name too (an editor's caret mid-word).
+    expect(s.definition("u", "MessageBoxOptions", { line: 2, col: 21 })?.kind).toBe("declaration");
     expect(s.declaration("MessageBoxOptions")?.source).toContain(
       "record MessageBoxOptions {\n  title as String or Null\n",
     );

@@ -59,7 +59,7 @@ export function create() {
       updateTrayBadge();
       view.bumpStatus();
     });
-    cleanups.push(() => dms.cancel());
+    cleanups.push(() => void dms.then((sub) => sub.cancel()));
   }
 
   const app = toolkitApp<ChirpViewHandle>(

@@ -11,7 +11,7 @@ import { effect, signal, type ReadSignal } from "../../../std/signal.ts";
 import { Color } from "../../../std/color.ts";
 import { COLOR_PICKER_TRIGGER, ColorPickerPanel, type ColorChange } from "./color-picker-panel.ts";
 import { Button } from "./button.ts";
-import { accentColor, colorPaint, foregroundColor } from "./widget.ts";
+import { accentColor, foregroundColor } from "./widget.ts";
 
 const TRIGGER_WIDTH = COLOR_PICKER_TRIGGER.width;
 const TRIGGER_HEIGHT = COLOR_PICKER_TRIGGER.height;
@@ -53,7 +53,7 @@ export class ColorPicker extends Button {
       .focusStyle(new Style().outline(accentColor(0.6), 1, 1));
     // Painted from the value itself, so a theme colour follows the accent and
     // mode, and an adaptive one shows the half for the current mode.
-    this.own(effect(() => this.bg(colorPaint(this.#value.get()))));
+    this.own(effect(() => this.bg(this.#value.get())));
     this.onClick((sample) => {
       void this.toggle(sample.bounds);
     });

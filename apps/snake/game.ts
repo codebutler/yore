@@ -8,7 +8,7 @@
 import { CELL } from "../../sdk/system/windows/internal/state.ts";
 import type { ToyHost } from "../../sdk/lib/toy-shell/internal/types.ts";
 import type { KeySample } from "../../sdk/platform/input.ts";
-import { rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
+import { colorPaint, rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
 
 const TICK_MS = 110;
 
@@ -156,7 +156,12 @@ export function createGame(
     if (food) {
       const fx = food[0] * CELL + (CELL - fs) / 2;
       const fy = food[1] * CELL + (CELL - fs) / 2;
-      primitives.push({ type: "rectangle", origin: [fx, fy], size: [fs, fs], fill: foodColor });
+      primitives.push({
+        type: "rectangle",
+        origin: [fx, fy],
+        size: [fs, fs],
+        fill: colorPaint(foodColor),
+      });
     }
 
     snake.forEach((s, i) => {
@@ -164,7 +169,7 @@ export function createGame(
         type: "rectangle",
         origin: [s[0] * CELL + 1, s[1] * CELL + 1],
         size: [CELL - 2, CELL - 2],
-        fill: i === 0 ? headColor : snakeColor,
+        fill: colorPaint(i === 0 ? headColor : snakeColor),
       });
     });
 
@@ -175,14 +180,14 @@ export function createGame(
         type: "rectangle",
         origin: [20, 20],
         size: [180, 36],
-        fill: dark ? rgbColor(20, 30, 50, 0.85) : rgbColor(242, 246, 250, 0.9),
-        stroke: dark ? rgbColor(140, 195, 255, 0.6) : rgbColor(40, 70, 140, 0.55),
+        fill: colorPaint(dark ? rgbColor(20, 30, 50, 0.85) : rgbColor(242, 246, 250, 0.9)),
+        stroke: colorPaint(dark ? rgbColor(140, 195, 255, 0.6) : rgbColor(40, 70, 140, 0.55)),
       });
       primitives.push({
         type: "text",
         at: [32, 38],
         text: "SNAKE · SCORE " + score,
-        color: dark ? rgbColor(200, 225, 255, 0.95) : rgbColor(40, 60, 120, 0.9),
+        color: colorPaint(dark ? rgbColor(200, 225, 255, 0.95) : rgbColor(40, 60, 120, 0.9)),
         size: 20,
         family: "display",
         baseline: "middle",
@@ -194,13 +199,13 @@ export function createGame(
         type: "rectangle",
         origin: [0, 0],
         size: [W, H],
-        fill: dark ? rgbColor(0, 0, 0, 0.55) : rgbColor(255, 255, 255, 0.55),
+        fill: colorPaint(dark ? rgbColor(0, 0, 0, 0.55) : rgbColor(255, 255, 255, 0.55)),
       });
       primitives.push({
         type: "text",
         at: [W / 2, H / 2 - 30],
         text: "GAME OVER",
-        color: dark ? rgbColor(200, 225, 255, 0.98) : rgbColor(40, 60, 120, 0.95),
+        color: colorPaint(dark ? rgbColor(200, 225, 255, 0.98) : rgbColor(40, 60, 120, 0.95)),
         size: 64,
         family: "display",
         align: "center",
@@ -209,7 +214,7 @@ export function createGame(
         type: "text",
         at: [W / 2, H / 2 + 16],
         text: "Score: " + score,
-        color: dark ? rgbColor(200, 225, 255, 0.98) : rgbColor(40, 60, 120, 0.95),
+        color: colorPaint(dark ? rgbColor(200, 225, 255, 0.98) : rgbColor(40, 60, 120, 0.95)),
         size: 28,
         family: "display",
         align: "center",
@@ -218,7 +223,7 @@ export function createGame(
         type: "text",
         at: [W / 2, H / 2 + 56],
         text: "SPACE to restart  ·  ESC to quit",
-        color: dark ? rgbColor(200, 225, 255, 0.98) : rgbColor(40, 60, 120, 0.95),
+        color: colorPaint(dark ? rgbColor(200, 225, 255, 0.98) : rgbColor(40, 60, 120, 0.95)),
         size: 20,
         family: "display",
         align: "center",
@@ -228,13 +233,13 @@ export function createGame(
         type: "rectangle",
         origin: [0, 0],
         size: [W, H],
-        fill: dark ? rgbColor(0, 0, 0, 0.4) : rgbColor(255, 255, 255, 0.4),
+        fill: colorPaint(dark ? rgbColor(0, 0, 0, 0.4) : rgbColor(255, 255, 255, 0.4)),
       });
       primitives.push({
         type: "text",
         at: [W / 2, H / 2 - 10],
         text: "PAUSED",
-        color: dark ? rgbColor(200, 225, 255, 0.98) : rgbColor(40, 60, 120, 0.95),
+        color: colorPaint(dark ? rgbColor(200, 225, 255, 0.98) : rgbColor(40, 60, 120, 0.95)),
         size: 64,
         family: "display",
         align: "center",
@@ -243,7 +248,7 @@ export function createGame(
         type: "text",
         at: [W / 2, H / 2 + 36],
         text: "SPACE to resume",
-        color: dark ? rgbColor(200, 225, 255, 0.98) : rgbColor(40, 60, 120, 0.95),
+        color: colorPaint(dark ? rgbColor(200, 225, 255, 0.98) : rgbColor(40, 60, 120, 0.95)),
         size: 20,
         family: "display",
         align: "center",

@@ -377,7 +377,7 @@ export async function publishBookmarks(eventIds: string[]): Promise<void> {
 
 /** Publish NIP-65 kind 10002 and persist local bootstrap override. */
 export async function publishRelayList(urls: string[]): Promise<void> {
-  setUserRelays(urls);
+  await setUserRelays(urls);
   await publish(buildRelayList(urls));
 }
 

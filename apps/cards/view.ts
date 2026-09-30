@@ -61,7 +61,7 @@ export interface CardsView {
 function onlineDot(tracked: () => boolean, online: () => boolean): Dot {
   return new Dot(10)
     .bindHidden(computed(() => !tracked()))
-    .bindColor(computed(() => (online() ? success(0.95) : fg(0.25))))
+    .bindLight(computed(() => (online() ? success(0.95) : fg(0.25))))
     .bindRing(computed(() => (online() ? success(0.5) : fg(0.15))));
 }
 
@@ -86,7 +86,7 @@ function cardsView(cx: ViewCx): {
       id: c.id,
       label: (c.title || "").trim() || "(untitled)",
       leading: c.buddiesPubkey
-        ? new Dot(7).bindColor(
+        ? new Dot(7).bindLight(
             computed(() => (isOnline(c.buddiesPubkey) ? success(0.95) : fg(0.25))),
           )
         : undefined,

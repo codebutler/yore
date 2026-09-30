@@ -1,3 +1,4 @@
+import { colorPaint } from "../../toolkit.ts";
 import { recordingEnvironment } from "../../test-environment.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
@@ -56,8 +57,8 @@ test("background pulse remains typed and reactive", () => {
   expect(box.state.paint.animation).toEqual({
     kind: "background-pulse",
     durationMs: 1400,
-    from,
-    to,
+    from: colorPaint(from),
+    to: colorPaint(to),
   });
   active.set(false);
   expect(box.state.paint.animation).toBeUndefined();

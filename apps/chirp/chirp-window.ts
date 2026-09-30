@@ -375,7 +375,7 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
       return;
     }
     try {
-      setUserRelays(relays);
+      await setUserRelays(relays);
       await publish(buildRelayList(relays));
       savedRelays = [...relays];
       syncSave();

@@ -46,13 +46,14 @@ export const bindings: readonly ServiceBinding[] = [
       return wrapNostrSubscription.wrap(r);
     },
     sendDm: async (a, c) => await M.sendDm(a.to, a.text, { program: c.program }),
-    directMessages: (a, _c) => M.directMessages(opt(a.withPubkey)),
-    watchDms: (a, c) => {
-      const r = M.watchDms(
+    directMessages: async (a, c) =>
+      await M.directMessages(opt(a.withPubkey), { program: c.program }),
+    watchDms: async (a, c) => {
+      const r = await M.watchDms(
         (p0) => {
           a.fn({ message: p0 });
         },
-        { signal: c.signal },
+        { signal: c.signal, program: c.program },
       );
       wrapNostrSubscription.after(r, "cancel", () => a.fn.release());
       return wrapNostrSubscription.wrap(r);
@@ -64,6 +65,12 @@ export const bindings: readonly ServiceBinding[] = [
       }),
     deleteUpload: async (a, c) => {
       await M.deleteUpload(a.id, { program: c.program });
+    },
+    setUserRelays: async (a, c) => {
+      await M.setUserRelays([...a.urls], { program: c.program });
+    },
+    setBlossomServers: async (a, c) => {
+      await M.setBlossomServers([...a.urls], { program: c.program });
     },
     uploads: async (a, _c) => {
       const r = await M.uploads(opt(a.includeDeleted));
@@ -79,15 +86,9 @@ export const bindings: readonly ServiceBinding[] = [
       return nul(r);
     },
     blossomServers: (_a, _c) => M.blossomServers(),
-    setBlossomServers: (a, _c) => {
-      M.setBlossomServers([...a.urls]);
-    },
     mediaProxyUrl: (a, _c) => M.mediaProxyUrl(a.remoteUrl),
     resolveMediaDisplayUrl: async (a, _c) => await M.resolveMediaDisplayUrl(a.remoteUrl),
     userRelays: (_a, _c) => M.userRelays(),
-    setUserRelays: (a, _c) => {
-      M.setUserRelays([...a.urls]);
-    },
     normalizeRelayUrl: (a, _c) => {
       const r = M.normalizeRelayUrl(a.raw);
       return nul(r);

@@ -14,8 +14,8 @@ export function styledTextFixture() {
     .gap(8)
     .p(10)
     .items("stretch")
-    .bg({ token: "window" })
-    .color({ token: "foreground", opacity: 1 });
+    .bg(Color.window)
+    .color(Color.foreground);
   const status = new Label(
     "Saved ",
     run("report.txt").bold().underline(),

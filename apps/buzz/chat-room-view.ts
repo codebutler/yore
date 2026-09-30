@@ -17,7 +17,6 @@ import {
   accentColor as accent,
   buttonColor as bgButton,
   foregroundColor as fg,
-  colorPaint,
   windowColor as bgWindow,
   signal,
   type Signal,
@@ -273,7 +272,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     .bindItalic(italic)
     .bindUnderline(underline)
     .bindForeground(
-      computed(() => (color.get().equals(DEFAULT_MESSAGE_COLOR) ? fg() : colorPaint(color.get()))),
+      computed(() => (color.get().equals(DEFAULT_MESSAGE_COLOR) ? fg() : color.get())),
     );
   const sendBtn = new Button().text("Send").onClick(() => void doSend());
   const inputRow = new Box()

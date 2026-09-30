@@ -6,8 +6,23 @@ import { Icon } from "./icon.ts";
 import { Label } from "./label.ts";
 import { accentColor, foregroundColor } from "./widget.ts";
 
+/**
+ * A toolbar button with its icon over its label — Archiver's Open/Extract
+ * strip, Machines' manager toolbar.
+ *
+ * @example
+ * ```wren
+ * import "gui/toolkit" for LabeledToolButton
+ * var open = LabeledToolButton.new("folder", "Open")
+ * open.onClick {|e| System.print("open") }
+ * ```
+ *
+ * @wren-control icon=card-text size=56x48 min=40x36 event=Click
+ * @wren-category Bars
+ */
 export class LabeledToolButton extends GhostButton {
-  constructor(icon: string, label: string) {
+  /** Makes a button showing the glyph `icon` over `label`. */
+  constructor(icon = "star", label = "Button") {
     super();
     this.flexCol()
       .items("center")

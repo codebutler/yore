@@ -24,16 +24,24 @@
  * @wren-service
  */
 
-import type { Program } from "./program/internal/program.ts";
-import { checkProgramMay } from "./scripting/internal/permissions.ts";
+import { programSpec, type Program } from "./program/internal/program.ts";
+import { checkProgramMay, PermissionError } from "./scripting/internal/permissions.ts";
 import {
   ensureNostr,
   type NostrFilter as WireFilter,
   type NostrNote as WireNote,
 } from "./nostr/internal/ensure.ts";
-import { blossomUpload as uploadBlob, blossomDelete } from "./nostr/internal/blossom.ts";
+import {
+  blossomUpload as uploadBlob,
+  blossomDelete,
+  setBlossomServers as storeBlossomServers,
+} from "./nostr/internal/blossom.ts";
 import { listUploads, type UploadAuditRow } from "./nostr/internal/audit.ts";
-import { DEFAULT_BLOSSOM_SERVERS, DEFAULT_RELAYS } from "./nostr/internal/relays.ts";
+import {
+  DEFAULT_BLOSSOM_SERVERS,
+  DEFAULT_RELAYS,
+  setUserRelays as storeUserRelays,
+} from "./nostr/internal/relays.ts";
 import { onDm, sendDm as sendDirect, sessionDms, type DmMessage } from "./nostr/internal/dm.ts";
 
 export {
@@ -42,9 +50,9 @@ export {
   parseNostrUri,
   type NostrUri,
 } from "./nostr/internal/ensure.ts";
-export { blossomServers, setBlossomServers } from "./nostr/internal/blossom.ts";
+export { blossomServers } from "./nostr/internal/blossom.ts";
 export { mediaProxyUrl, resolveMediaDisplayUrl } from "./nostr/internal/media-url.ts";
-export { userRelays, setUserRelays, normalizeRelayUrl } from "./nostr/internal/relays.ts";
+export { userRelays, normalizeRelayUrl } from "./nostr/internal/relays.ts";
 export {
   verifyNip05,
   parseNip05,
@@ -209,7 +217,41 @@ export interface SubscribeOptions {
   readonly signal?: AbortSignal;
 }
 
-const ASK = ["nostr", "Post to Nostr as You", "post to Nostr as you"] as const;
+// What a program is asked before it acts as the user on Nostr. Posting
+// (notes, reactions, reposts, DMs, media) is one grant; changing the account
+// itself (profile, follows and other lists, deleting notes and media) is
+// another, and so are reading the user's DMs and changing where the account
+// talks to (relays, media servers): one "post" grant must not rewrite a
+// profile or point later posts at another server.
+const ASK_POST = ["nostr", "Post to Nostr as You", "post to Nostr as you"] as const;
+const ASK_ACCOUNT = [
+  "nostr-account",
+  "Change Your Nostr Account",
+  "change your Nostr profile, follows and lists, and delete your notes and media",
+] as const;
+const ASK_READ_DMS = [
+  "nostr-dms",
+  "Read Your Direct Messages",
+  "read your Nostr direct messages",
+] as const;
+const ASK_SETTINGS = [
+  "nostr-settings",
+  "Change Nostr Settings",
+  "change the relays and media servers your Nostr account uses",
+] as const;
+
+/** Event kinds that change the account rather than post: the profile (0),
+ *  the follow list (3), deletions (5) and the replaceable lists (10000–19999,
+ *  the relay list 10002 among them). */
+function accountKind(kind: number): boolean {
+  return kind === 0 || kind === 3 || kind === 5 || (kind >= 10000 && kind < 20000);
+}
+
+/** Event kinds that are credentials, not posts: relay auth (NIP-42), Blossom
+ *  auth (24242) and HTTP auth (NIP-98). A program may never sign these. */
+function authKind(kind: number): boolean {
+  return kind === 22242 || kind === 24242 || kind === 27235;
+}
 
 function note(n: WireNote): NostrNote {
   const { created_at, ...rest } = n;
@@ -262,11 +304,17 @@ export async function account(): Promise<NostrAccount> {
 /**
  * Signs `event` as the user and publishes it to their relays; returns it as published.
  *
- * A program is asked once whether it may post to Nostr as the user; a
- * refusal is a `PERMISSION_DENIED` error.
+ * A program is asked once whether it may post to Nostr as the user, and
+ * separately before it changes the account itself (the profile, kind 0;
+ * follows, 3; deletions, 5; lists, 10000–19999). It may not sign
+ * credentials (kinds 22242, 24242, 27235). A refusal is a
+ * `PERMISSION_DENIED` error.
  */
 export async function publish(event: NostrEvent, options: NostrOptions = {}): Promise<NostrNote> {
-  await checkProgramMay(options.program, ...ASK);
+  if (options.program && authKind(event.kind))
+    throw new PermissionError(`a program may not sign a kind-${event.kind} event (a credential)`);
+  const [action, title, doing] = accountKind(event.kind) ? ASK_ACCOUNT : ASK_POST;
+  await checkProgramMay(options.program, action, title, doing);
   const h = await ensureNostr();
   return note(
     await h.publish({
@@ -374,12 +422,14 @@ export async function sendDm(
   text: string,
   options: NostrOptions = {},
 ): Promise<DirectMessage> {
-  await checkProgramMay(options.program, ...ASK);
+  await checkProgramMay(options.program, ...ASK_POST);
   return dm(await sendDirect(to, text));
 }
 
 /**
  * The direct messages this session has sent (and, on the in-memory network, received), with `withPubkey` only when given.
+ *
+ * A program is asked once whether it may read the user's direct messages.
  *
  * @example
  * ```wren
@@ -389,19 +439,34 @@ export async function sendDm(
  * System.print(Nostr.directMessages(me)[-1].text) //> note to self
  * ```
  */
-export function directMessages(withPubkey?: string): DirectMessage[] {
+export async function directMessages(
+  withPubkey?: string,
+  options: NostrOptions = {},
+): Promise<DirectMessage[]> {
+  await checkProgramMay(options.program, ...ASK_READ_DMS);
   return sessionDms(withPubkey).map(dm);
+}
+
+/** How long a DM watch lasts, and who asks. */
+export interface WatchDmsOptions {
+  /** Cancels it when aborted (its program ended). */
+  readonly signal?: AbortSignal;
+  /** The program asking (the caller supplies it). */
+  readonly program?: Program;
 }
 
 /**
  * Calls `fn` with each direct message sent or received from now on.
  *
+ * A program is asked once whether it may read the user's direct messages.
+ *
  * @wren-callback fn cancel
  */
-export function watchDms(
+export async function watchDms(
   fn: (message: DirectMessage) => void,
-  options: SubscribeOptions = {},
-): NostrSubscription {
+  options: WatchDmsOptions = {},
+): Promise<NostrSubscription> {
+  await checkProgramMay(options.program, ...ASK_READ_DMS);
   return makeSubscription(
     onDm((m) => fn(dm(m))),
     options.signal,
@@ -418,9 +483,11 @@ export async function blossomUpload(
   bytes: Uint8Array,
   options: UploadOptions = {},
 ): Promise<NostrUpload> {
-  await checkProgramMay(options.program, ...ASK);
+  await checkProgramMay(options.program, ...ASK_POST);
+  // A program is listed under its own name, whatever it says it is.
+  const program = options.program ? programSpec(options.program) : null;
   const result = await uploadBlob(new Blob([bytes.slice()]), {
-    sourceApp: options.sourceApp ?? "program",
+    sourceApp: program ? program.title || program.path : (options.sourceApp ?? "program"),
     ...(options.mime ? { mime: options.mime } : {}),
     ...(options.servers ? { servers: [...options.servers] } : {}),
   });
@@ -430,11 +497,39 @@ export async function blossomUpload(
 /**
  * Deletes the upload `id` (from `uploads`) from its server, and marks it deleted.
  *
- * A program is asked once whether it may post to Nostr as the user.
+ * A program is asked once whether it may change the user's Nostr account.
  */
 export async function deleteUpload(id: string, options: NostrOptions = {}): Promise<void> {
-  await checkProgramMay(options.program, ...ASK);
+  await checkProgramMay(options.program, ...ASK_ACCOUNT);
   await blossomDelete(id);
+}
+
+/**
+ * Sets the relays the user's account reads and publishes through (the defaults when empty).
+ *
+ * A program is asked once whether it may change the account's relays and
+ * media servers.
+ */
+export async function setUserRelays(
+  urls: readonly string[],
+  options: NostrOptions = {},
+): Promise<void> {
+  await checkProgramMay(options.program, ...ASK_SETTINGS);
+  storeUserRelays([...urls]);
+}
+
+/**
+ * Sets the Blossom servers media is uploaded to, in the order to try them (the defaults when empty).
+ *
+ * A program is asked once whether it may change the account's relays and
+ * media servers.
+ */
+export async function setBlossomServers(
+  urls: readonly string[],
+  options: NostrOptions = {},
+): Promise<void> {
+  await checkProgramMay(options.program, ...ASK_SETTINGS);
+  storeBlossomServers([...urls]);
 }
 
 /** The media this desktop has uploaded to Blossom servers, newest first; deleted ones only when asked. */

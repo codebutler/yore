@@ -28,8 +28,8 @@ and then forget it. Types in this design are for the editor and the checker.
 The VM never sees them. The design put that as one sentence: the bytecode of an
 annotated program is byte-identical to the same program with the annotations
 deleted. That sentence did most of the work in this slice, because it can be
-tested, and testing it found the two places where "emit nothing" was not
-quite nothing.
+tested, and holding the code to it exposed two places where "emit nothing"
+would not have been quite nothing.
 
 ## First, the claim nobody had checked
 
@@ -82,7 +82,9 @@ name, the source line of every byte, the statement offsets and the named
 variables. pc's debugger, hot-swap and line attribution all read that debug
 half, so for this design "erased" has to include it.
 
-Two leaks turned up, both in state the design had not mentioned.
+Two leaks were waiting in state the design had not mentioned. Both were
+spotted while reading the compiler, before the first build, and designed out;
+the test is what proves they stay out.
 
 **Records left a statement behind.** `definition()` calls `recordStatement`
 before it looks at what it is parsing, so that the debugger's "set next
@@ -113,7 +115,7 @@ produced four errors. The fix was to report at the token *before* the gap and
 leave the rest for the normal parser. `Error at 'as': Expect a type.` is
 clearer than `Error at '=': …` anyway, and `List(Num)` now reads
 `Error at '(': Expect 'of' after '(' in type arguments.` and parses on as if
-the `of` were there. The API test checks the first message for 24 malformed
+the `of` were there. The API test checks the first message for 25 malformed
 shapes.
 
 ## In pc
@@ -145,10 +147,9 @@ reported rather than fixed here.
 
 ## What to keep
 
-- **Test the whole artifact, not just the part the change was about.** The
-  bytecode was identical from the first build. The leaks were in the
-  statement table and the field table, which a bytecode-only test would never
-  have looked at.
+- **Test the whole artifact, not just the part the change was about.** Both
+  leaks lived in the statement table and the field table, which a
+  bytecode-only test would never have looked at.
 - **Break the implementation once on purpose.** A comparison that says "same"
   proves nothing until it has also said "different" for the right reason.
 - **Lookahead claims are cheap to check against old code.** "One token is

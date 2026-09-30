@@ -225,7 +225,7 @@ export async function saveDraft(draft: MailDraft, id?: string): Promise<string> 
 export async function send(letter: MailDraft, options: SendOptions = {}): Promise<SentMail> {
   const to = (letter.to || "").trim();
   if (!isMailPubkey(to)) throw new Error("Mail.send: `to` must be a 64-digit hex public key.");
-  await checkProgramMay(options.program, "mail", "Send Mail as You", "send mail as you");
+  await checkProgramMay(options.program, "mail");
   await ready();
   const me = currentIdentity();
   const envelope: StoredEnvelope = {

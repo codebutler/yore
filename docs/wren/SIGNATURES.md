@@ -4620,6 +4620,21 @@ A subscription `Bus.on` or `Bus.onAny` made: cancel it to stop listening.
 - `active` → `system/scripting/bus.Subscription.active` — `active: bool (read-only)`. Whether it still delivers events.
 - `cancel()` → `system/scripting/bus.Subscription.cancel` — `cancel()`. Stops it for good.
 
+## Security (service, import "system/security")
+
+A program's own permissions: what the user has said it may (or may not) do as them.
+
+- `static grants()` → `system/security.Security.grants` — `grants() → List<ProgramGrant>`. The answers the user has saved for this program (none for the desktop's own code).
+- `static revoke(_)` → `system/security.Security.revoke` — `revoke(action: string) → bool`. Gives up this program's saved answer for `action`, so the next use asks again; false when it had none.
+
+## ProgramGrant (value, import "system/security")
+
+One thing the user has answered for this program.
+
+- `action` — `action: string`. What it is: "sign", "mail", "nostr", "nostr-account", "nostr-dms", "nostr-settings", "chat" or "yorelink".
+- `doing` — `doing: string`. What it lets the program do, as the prompt said it ("send mail as you").
+- `value` — `value: string`. "always" or "never".
+
 ## Speech (service, import "system/speech")
 
 Speaks text aloud in one of the desktop's voices: SAM, eSpeak, DECtalk, SVOX Pico, Flite, MacinTalk.

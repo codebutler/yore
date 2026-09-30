@@ -22,6 +22,7 @@
 // codeActions`).
 
 import { printType } from "../typing/print.ts";
+import { widenLiterals } from "../typing/ops.ts";
 import type { Type } from "../typing/model.ts";
 import { importedNames, importInsertion } from "./imports.ts";
 import { ensureImports, typeClassNames } from "./type-imports.ts";
@@ -54,6 +55,8 @@ export interface ActionsHost {
    *  `var`, a loop variable, a parameter typed by what it overrides), or
    *  undefined. */
   declaredTypeAt(unit: SourceUnit, offset: number): Type | undefined;
+  /** The certain type of the expression that is exactly tokens [from, to). */
+  valueIn(unit: SourceUnit, from: number, to: number): Type | undefined;
 }
 
 // ── Edits ─────────────────────────────────────────────────────────────────
@@ -139,6 +142,7 @@ function quickFixes(host: ActionsHost, unit: SourceUnit, d: LangDiagnostic): Cod
     out.push(editAction(unit, title, label, spans, { diagnostic: d, preferred }));
   switch (d.code) {
     case "unknown-member":
+    case "unknown-key":
     case "unknown-name":
     case "unknown-type":
     case "missing-import": {
@@ -235,7 +239,8 @@ function quickFixes(host: ActionsHost, unit: SourceUnit, d: LangDiagnostic): Cod
     case "possibly-null":
     case "type-mismatch":
     case "not-callable":
-    case "untyped": {
+    case "untyped":
+    case "missing-key": {
       const r = d.repair;
       if (r?.kind !== "edits") break;
       r.fixes.forEach((f, i) => fix(f.title, f.title, f.spans, i === 0));
@@ -319,6 +324,85 @@ function addAnnotation(
         label: title,
         units: [
           unitEdit(unit, [{ start: local.at.end, end: local.at.end, text: ` as ${written}` }]),
+        ],
+      },
+    },
+  ];
+}
+
+/** Convert map to record (T9, § 3.5): a `var` whose value is a map literal
+ *  with string keys becomes a record declaration — each key with its
+ *  value's certain type (literals widened: `"Ada"` is a String; unknown is
+ *  Any) — and the var is annotated with it. The record goes above the
+ *  statement, or above the class the statement is in (a record is a
+ *  module's). Named after the var (`contact` → `Contact`); not offered when
+ *  that name is taken. */
+function convertMapToRecord(
+  host: ActionsHost,
+  unit: SourceUnit,
+  scopes: UnitScopes,
+  at: number,
+): CodeAction[] {
+  const tokens = scopes.tokens;
+  const local = scopes.locals.find(
+    (l) =>
+      !l.annotation &&
+      l.init &&
+      at >= l.at.start &&
+      at <= (tokens[l.init[1] - 1]?.end ?? l.at.end) &&
+      tokens[l.init[0]]?.text === "{",
+  );
+  if (!local?.init) return [];
+  const [from, to] = local.init;
+  const entries: [number, number][] = [];
+  let start = from + 1;
+  for (let k = from + 1, depth = 0; k < to - 1; k++) {
+    const x = tokens[k]!.text;
+    if (x === "(" || x === "[" || x === "{") depth++;
+    else if (x === ")" || x === "]" || x === "}") depth--;
+    else if (x === "," && depth === 0) {
+      entries.push([start, k]);
+      start = k + 1;
+    }
+  }
+  if (start < to - 1) entries.push([start, to - 1]);
+  if (!entries.length || tokens[to - 1]?.text !== "}") return [];
+  const fields: string[] = [];
+  for (const [a, b] of entries) {
+    const key = tokens[a];
+    if (key?.kind !== "string" || tokens[a + 1]?.text !== ":" || key.text.includes("%(")) return [];
+    const name = key.text.slice(1, -1);
+    if (!/^[a-z_]\w*$/i.test(name)) return [];
+    const value = a + 2 < b ? host.valueIn(unit, a + 2, b) : undefined;
+    fields.push(`${name} as ${value ? printType(widenLiterals(value)) : "Any"}`);
+  }
+  const recordName = local.name.charAt(0).toUpperCase() + local.name.slice(1);
+  const taken =
+    scopes.outline.classes.some((c) => c.name === recordName) ||
+    scopes.outline.records.some((r) => r.name === recordName) ||
+    host.classModule(recordName) !== null;
+  if (taken || !/^[A-Z]\w*$/.test(recordName)) return [];
+  const cls = scopes.outline.classes.find(
+    (c) => local.at.start >= c.start && local.at.start <= c.end,
+  );
+  const anchor = cls ? cls.start : local.at.start;
+  const lineStart = unit.source.lastIndexOf("\n", anchor - 1) + 1;
+  const title = `Convert map to record ${recordName}`;
+  return [
+    {
+      title,
+      kind: "refactor",
+      edit: {
+        label: title,
+        units: [
+          unitEdit(unit, [
+            {
+              start: lineStart,
+              end: lineStart,
+              text: `record ${recordName} { ${fields.join(", ")} }\n`,
+            },
+            { start: local.at.end, end: local.at.end, text: ` as ${recordName}` },
+          ]),
         ],
       },
     },
@@ -710,6 +794,7 @@ export function codeActionsAt(host: ActionsHost, unitId: string, range: Range): 
   const refactors: CodeAction[] = [
     ...addImport(host, unit, scopes, at),
     ...addAnnotation(host, unit, scopes, at),
+    ...convertMapToRecord(host, unit, scopes, at),
     ...generateHandlers(host, unit, scopes, at),
   ];
   const extract = extractMethod(unit, scopes, range);

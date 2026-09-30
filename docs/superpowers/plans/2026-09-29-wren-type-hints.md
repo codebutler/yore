@@ -597,6 +597,8 @@ T4 can run in parallel with T1–T3. T3 is the first slice a user sees.
 
 **As built (T8a):** narrowing, `possibly-null` and `type-mismatch` with their quick fixes, at Standard severities; `not-callable`, `untyped` and the strictness levels followed in T8b: the level is a service option (Scribe and Slide pass the desktop's `yore.wren.typeChecking`, Wrench its project's `typing`), and every Wren editor's Code menu sets it. Deviations, each so no finding is unanswerable: `possibly-null` fires only on locals and parameters (a module variable or field cannot be narrowed, so its warning could never be fixed), and `type-mismatch` in Standard leaves `Null` to `possibly-null` and never reports a String or Num of unknown value against a union of their literals. The corpus gate found one real bug on the way: `instantiate` substituted a class's own parameters into GIVEN arguments, so `Signal(of List(of T))` named in a method generic in `T` was captured (`Signal`'s parameter is also `T`). `Random.new` takes a Sequence seed too, now in core.wren.
 
+**As built (T9a):** records in programs — record types by name, a string-literal subscript reading its field, `unknown-key` and `missing-key` on subscripts and on map literals wherever a record is expected (bindings' record options included), key completion in `c["…"]` and map arguments, and Convert map to record. A record's field whose type may be null counts as optional (a key that may be missing). The Wrench `prefs:` schema is not built (open question 3 has no answer). T9b names the bindings' option records and ships the declaration files.
+
 ### Risks
 
 | Risk | Mitigation |

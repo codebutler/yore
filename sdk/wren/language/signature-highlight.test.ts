@@ -106,7 +106,9 @@ describe("chains through subscripts, loops, blocks and declared results", () => 
 
   test("a chain's parts keep subscripts as steps", () => {
     expect(chainParts("Contacts.all[0].name")).toEqual(["Contacts", "all", "[]", "name"]);
-    expect(chainParts('m["a.b"].x')).toEqual(["m", "[]", "x"]);
+    // A string-literal key is kept, for a record's field (T9).
+    expect(chainParts('m["a.b"].x')).toEqual(["m", '[]"a.b"', "x"]);
+    expect(chainParts("m[key].x")).toEqual(["m", "[]", "x"]);
     expect(chainParts("a..b")).toBeNull();
     expect(completionChain("Contacts.all[0]")).toEqual(["Contacts", "all", "[]"]);
     expect(completionChain('m["a.b"][1]')).toEqual(["m", "[]", "[]"]);

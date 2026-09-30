@@ -15,9 +15,15 @@ import type { Type } from "../typing/model.ts";
 export function annotationType(
   text: string,
   typeParams: ReadonlySet<string> = new Set(),
+  named?: Named,
 ): Type | undefined {
-  return parseType(text, { typeParams }) ?? undefined;
+  return parseType(text, { typeParams, ...(named ? { named } : {}) }) ?? undefined;
 }
+
+/** A name a type position may mean other than a class: a record the
+ *  program declares (T9) — `record Contact { … }` makes `as Contact` a
+ *  record type, named, whose fields are looked up by that name. */
+export type Named = (name: string) => Type | null;
 
 /** The type parameters in scope in a member: its class's (for instance
  *  members and constructors, which make an instance) and its own. */
@@ -33,24 +39,31 @@ export function typeParamsIn(
 }
 
 /** Declared type parameters with their bounds, read with `scope` in scope. */
-function typeParamsOf(params: OutlineClass["typeParams"], scope: ReadonlySet<string>): TypeParam[] {
+function typeParamsOf(
+  params: OutlineClass["typeParams"],
+  scope: ReadonlySet<string>,
+  named?: Named,
+): TypeParam[] {
   return params.map((p) => {
-    const bound = p.bound ? annotationType(p.bound.text, scope) : undefined;
+    const bound = p.bound ? annotationType(p.bound.text, scope, named) : undefined;
     return bound ? { name: p.name, bound } : { name: p.name };
   });
 }
 
 /** A class's own type parameters and superclass as written. */
-export function classTypes(cls: OutlineClass): {
+export function classTypes(
+  cls: OutlineClass,
+  named?: Named,
+): {
   typeParams: TypeParam[];
   superclassType?: Type;
 } {
   const own = typeParamsIn(cls, null);
   const superclassType = cls.superclassType
-    ? annotationType(cls.superclassType.text, own)
+    ? annotationType(cls.superclassType.text, own, named)
     : undefined;
   return {
-    typeParams: typeParamsOf(cls.typeParams, own),
+    typeParams: typeParamsOf(cls.typeParams, own, named),
     ...(superclassType ? { superclassType } : {}),
   };
 }
@@ -64,12 +77,14 @@ export interface DeclaredMember {
 }
 
 /** A member's types as written. */
-export function memberTypes(cls: OutlineClass, m: OutlineMember): DeclaredMember {
+export function memberTypes(cls: OutlineClass, m: OutlineMember, named?: Named): DeclaredMember {
   const scope = typeParamsIn(cls, m);
-  const returns = m.returns ? annotationType(m.returns.text, scope) : undefined;
-  const typeParams = typeParamsOf(m.typeParams, scope);
+  const returns = m.returns ? annotationType(m.returns.text, scope, named) : undefined;
+  const typeParams = typeParamsOf(m.typeParams, scope, named);
   return {
-    params: m.parameters.map((p) => (p.type ? annotationType(p.type.text, scope) : undefined)),
+    params: m.parameters.map((p) =>
+      p.type ? annotationType(p.type.text, scope, named) : undefined,
+    ),
     ...(returns ? { returns } : {}),
     ...(typeParams.length ? { typeParams } : {}),
   };

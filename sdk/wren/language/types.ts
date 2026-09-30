@@ -449,7 +449,12 @@ export type DiagnosticCode =
    *  gives it. */
   | "not-callable"
   /** A parameter, field or public method result with no type (Strict). */
-  | "untyped";
+  | "untyped"
+  /** A string key a record does not have: a subscript (`c["nmae"]`) or a
+   *  map literal where a record is expected. */
+  | "unknown-key"
+  /** A map literal where a record is expected that lacks a required key. */
+  | "missing-key";
 
 /** How much a program's types are checked (design § 5.3): Standard, the
  *  default; Strict (mismatches are errors, possibly-null a warning, and

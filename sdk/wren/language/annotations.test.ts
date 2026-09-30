@@ -1054,3 +1054,86 @@ m.each {|e as MapEntry(of String, Num)| System.print(e.key) }
     ]);
   });
 });
+
+// T9: records — a Map with known string keys, erased (§ 3.5).
+describe("records (T9)", () => {
+  const svcOf = (source: string) =>
+    createWrenLanguageService({
+      library: () => library,
+      provider: { units: () => [{ id: "u", source }] },
+    });
+  const found = (source: string, ...codes: string[]) =>
+    svcOf(source)
+      .diagnostics("u")
+      .filter((d) => codes.includes(d.code))
+      .map((d) => `${d.line}:${d.col} ${d.code} ${d.message}`);
+  const typeAt = (source: string, expression: string) => {
+    const lines = source.split("\n");
+    return svcOf(source).resolve("u", expression, { line: lines.length, col: 1 })?.type;
+  };
+  const RECORD = `record Contact { name as String, phone as String or Null }
+`;
+
+  test("a record type: its fields by a string key; any other key is no type", () => {
+    const source = `${RECORD}var c as Contact = {"name": "Ada"}
+var text = c["name"]
+`;
+    expect(typeAt(source, 'c["name"]')).toEqual(parseType("String"));
+    expect(typeAt(source, 'c["phone"]')).toEqual(parseType("String or Null"));
+    expect(typeAt(source, 'c["nmae"]')).toBeUndefined();
+    expect(typeAt(source, "text")).toEqual(parseType("String"));
+  });
+
+  test("unknown-key and missing-key, with did you mean and Add", () => {
+    const source = `${RECORD}var a as Contact = {"name": "Ada", "phnoe": "1"}
+var b as Contact = {"phone": null}
+System.print(a["nmae"])
+var ok as Contact = {"name": "Grace"}
+`;
+    expect(found(source, "unknown-key", "missing-key")).toEqual([
+      '2:36 unknown-key Contact has no key "phnoe". Did you mean "phone"?',
+      '3:20 missing-key Contact needs "name".',
+      '4:16 unknown-key Contact has no key "nmae". Did you mean "name"?',
+    ]);
+    const add = svcOf(source)
+      .codeActions("u", { from: { line: 3, col: 20 }, to: { line: 3, col: 20 } })
+      .find((a) => a.title === 'Add "name"');
+    expect(add?.edit?.units[0]?.after.split("\n")[2]).toBe(
+      'var b as Contact = {"phone": null, "name": ""}',
+    );
+  });
+
+  test("a binding's record parameter checks its keys too", () => {
+    const source = `import "system/dialog" for Dialog
+Dialog.show("Saved", {"titel": "Book"})
+`;
+    const keys = found(source, "unknown-key");
+    expect(keys).toHaveLength(1);
+    expect(keys[0]).toContain('Did you mean "title"?');
+  });
+
+  test('a record\'s keys complete inside c["…"] and in an expected map literal', () => {
+    const source = `${RECORD}class Book {
+  static add(c as Contact) {}
+}
+var c as Contact = {"name": "Ada"}
+`;
+    const keys = (text: string, line: number, col: number) =>
+      svcOf(source + text)
+        .argumentCompletions("u", { line, col })
+        ?.options.map((o) => o.label);
+    expect(keys('System.print(c["\n', 6, 17)).toEqual(["name", "phone"]);
+    expect(keys('Book.add({"\n', 6, 12)).toEqual(["name", "phone"]);
+  });
+
+  test("Convert map to record: a record from the literal, the var annotated", () => {
+    const source = `var contact = {"name": "Ada", "age": 36}
+`;
+    const convert = svcOf(source)
+      .codeActions("u", { from: { line: 1, col: 6 }, to: { line: 1, col: 6 } })
+      .find((a) => a.title === "Convert map to record Contact");
+    expect(convert?.edit?.units[0]?.after).toBe(`record Contact { name as String, age as Num }
+var contact as Contact = {"name": "Ada", "age": 36}
+`);
+  });
+});

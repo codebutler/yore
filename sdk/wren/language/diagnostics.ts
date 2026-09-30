@@ -20,7 +20,7 @@
 import { className, isStaticType, label, widenLiterals } from "../typing/ops.ts";
 import { findClass, typeEnd, type Token } from "../outline.ts";
 import { parseType } from "../typing/parse.ts";
-import { nonNull } from "../typing/model.ts";
+import { nonNull, type Field } from "../typing/model.ts";
 import { printType } from "../typing/print.ts";
 import { memberTypes } from "./declared.ts";
 import { tokenIndexFrom } from "./scopes.ts";
@@ -100,6 +100,9 @@ export interface DiagnosticsHost {
   assignable(from: Type, to: Type): boolean;
   /** How much the program's types are checked (§ 5.3). */
   typing(): TypingLevel;
+  /** A record type's fields (a named record's read from its declaration),
+   *  or null when the type is no record. */
+  recordFields(type: Type): Readonly<Record<string, Field>> | null;
 }
 
 /** The rules a typing level governs (§ 5.3); the rest are always on. */
@@ -108,6 +111,8 @@ const TYPE_CODES: ReadonlySet<DiagnosticCode> = new Set([
   "possibly-null",
   "not-callable",
   "untyped",
+  "unknown-key",
+  "missing-key",
 ]);
 
 /** A finding at the program's level: Off drops the type rules; Strict makes
@@ -117,7 +122,7 @@ function atLevel(d: LangDiagnostic, level: TypingLevel): LangDiagnostic | null {
   if (!TYPE_CODES.has(d.code)) return d;
   if (level === "off") return null;
   if (level === "standard") return d.code === "untyped" ? null : d;
-  if (d.code === "type-mismatch") return { ...d, severity: "error" };
+  if (d.code === "type-mismatch" || d.code === "unknown-key") return { ...d, severity: "error" };
   if (d.code === "possibly-null") return { ...d, severity: "warning" };
   return d;
 }
@@ -326,6 +331,7 @@ export function unitDiagnostics(host: DiagnosticsHost, unitId: string): LangDiag
     unknownTypeRule(host, unit, scopes, report);
     handlerRule(host, unitId, scopes, report);
     assignRule(host, unit, scopes, report);
+    keyRule(host, unit, scopes, report);
     if (host.typing() === "strict") untypedRule(scopes, report);
     const level = host.typing();
     return found.flatMap((d) => atLevel(d, level) ?? []);
@@ -570,6 +576,7 @@ function memberRules(
     argumentSpans(tokens, use.open, use.close).forEach(([from, to], i) => {
       const declared = host.paramType(found, via, i);
       if (!declared) return;
+      if (mapLiteralFor(host, unit, tokens, from, to, declared, report)) return;
       const given = host.valueIn(unit, from, to);
       const actual = given && mismatch(host, tokens, from, to, given, declared);
       if (!actual) return;
@@ -803,6 +810,156 @@ function capitalized(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** A map literal (exactly tokens [from, to)) where a record is expected
+ *  (§ 3.5): each string-literal key against the record's fields
+ *  (unknown-key, with did you mean), each value against its field's type,
+ *  and each required field it lacks (missing-key, with Add the key). True
+ *  when it was such a literal, so the caller checks nothing more. */
+function mapLiteralFor(
+  host: DiagnosticsHost,
+  unit: SourceUnit,
+  tokens: readonly Token[],
+  from: number,
+  to: number,
+  declared: Type,
+  report: Report,
+): boolean {
+  if (tokens[from]?.text !== "{" || closer(tokens, from) !== to - 1) return false;
+  const fields = host.recordFields(declared);
+  if (!fields) return false;
+  const seen = new Set<string>();
+  let entryStart = from + 1;
+  const entries: [number, number][] = [];
+  for (let k = from + 1, depth = 0; k < to - 1; k++) {
+    const x = tokens[k]!.text;
+    if (x === "(" || x === "[" || x === "{") depth++;
+    else if (x === ")" || x === "]" || x === "}") depth--;
+    else if (x === "," && depth === 0) {
+      entries.push([entryStart, k]);
+      entryStart = k + 1;
+    }
+  }
+  if (entryStart < to - 1) entries.push([entryStart, to - 1]);
+  const names = Object.keys(fields);
+  for (const [a, b] of entries) {
+    const key = tokens[a];
+    if (key?.kind !== "string" || tokens[a + 1]?.text !== ":" || key.text.includes("%(")) continue;
+    const name = key.text.slice(1, -1);
+    seen.add(name);
+    const field = fields[name];
+    if (!field) {
+      const guess = closestNames(name, names);
+      report(
+        key.start,
+        key.end,
+        "warning",
+        "unknown-key",
+        `${recordName(declared)} has no key "${name}".${didYouMean(guess.map((g) => `"${g}"`))}`,
+        guess.map((g) => `"${g}"`),
+      );
+      continue;
+    }
+    if (a + 2 >= b) continue;
+    const value = host.valueIn(unit, a + 2, b);
+    const actual = value && mismatch(host, tokens, a + 2, b, value, field.type);
+    if (actual) reportMismatch(tokens, a + 2, b, actual, field.type, `"${name}"`, report);
+  }
+  const missing = names.filter((n) => !fields[n]!.optional && !seen.has(n));
+  if (missing.length) {
+    const close = tokens[to - 1]!;
+    const added = missing.map((n) => `"${n}": ${placeholder(fields[n]!.type)}`).join(", ");
+    report(
+      tokens[from]!.start,
+      tokens[from]!.end,
+      "warning",
+      "missing-key",
+      `${recordName(declared)} needs ${missing.map((n) => `"${n}"`).join(", ")}.`,
+      [],
+      {
+        kind: "edits",
+        fixes: [
+          {
+            title: `Add ${missing.map((n) => `"${n}"`).join(", ")}`,
+            spans: [
+              {
+                start: close.start,
+                end: close.start,
+                text: `${entries.length ? ", " : ""}${added}`,
+              },
+            ],
+          },
+        ],
+      },
+    );
+  }
+  return true;
+}
+
+/** A record's name for a message: its declaration's, else "This record". */
+function recordName(type: Type): string {
+  const t = nonNull(type) ?? type;
+  return t.kind === "record" && t.name ? t.name : "This record";
+}
+
+/** A value to fill a missing key with, by its type. */
+function placeholder(type: Type): string {
+  const t = nonNull(type) ?? type;
+  if (t.kind === "literal") return JSON.stringify(t.value);
+  if (t.kind === "union") {
+    const lit = t.of.find((x) => x.kind === "literal");
+    if (lit?.kind === "literal") return JSON.stringify(lit.value);
+  }
+  if (t.kind !== "class") return "null";
+  if (t.name === "String" || t.name === "FilePath") return '""';
+  if (t.name === "Num" || t.name === "Int") return "0";
+  if (t.name === "Bool") return "false";
+  if (t.name === "List") return "[]";
+  if (t.name === "Map") return "{}";
+  return "null";
+}
+
+/** `x["key"]` on a record where `key` is no field of it (unknown-key). */
+function keyRule(
+  host: DiagnosticsHost,
+  unit: SourceUnit,
+  scopes: UnitScopes,
+  report: Report,
+): void {
+  const tokens = scopes.tokens;
+  for (let k = 1; k < tokens.length - 2; k++) {
+    if (tokens[k]!.text !== "[") continue;
+    const key = tokens[k + 1]!;
+    if (key.kind !== "string" || tokens[k + 2]!.text !== "]" || key.text.includes("%(")) continue;
+    const before = tokens[k - 1]!;
+    // A subscript follows a value; `[` after anything else opens a list.
+    if (
+      !(
+        before.kind === "ident" ||
+        before.kind === "string" ||
+        before.text === ")" ||
+        before.text === "]"
+      )
+    )
+      continue;
+    if (WREN_KEYWORDS.has(before.text) && before.text !== "this") continue;
+    const via = host.valueBefore(unit, k - 1);
+    const fields = via && host.recordFields(via);
+    if (!fields) continue;
+    const name = key.text.slice(1, -1);
+    // An empty key is one being typed.
+    if (!name || fields[name]) continue;
+    const guess = closestNames(name, Object.keys(fields));
+    report(
+      key.start,
+      key.end,
+      "warning",
+      "unknown-key",
+      `${recordName(via!)} has no key "${name}".${didYouMean(guess.map((g) => `"${g}"`))}`,
+      guess.map((g) => `"${g}"`),
+    );
+  }
+}
+
 /** A value's class as a message says it: a literal is its class. */
 function said(type: Type): string {
   if (type.kind === "literal") return typeof type.value === "string" ? "String" : "Num";
@@ -927,6 +1084,8 @@ function assignRule(
   for (const l of scopes.locals) {
     if (!l.annotation || !l.init) continue;
     const declared = host.resolveAt(unit, l.at.start, [l.name])?.type;
+    if (declared && mapLiteralFor(host, unit, tokens, l.init[0], l.init[1], declared, report))
+      continue;
     const found = declared && host.valueIn(unit, l.init[0], l.init[1]);
     const actual = found && mismatch(host, tokens, l.init[0], l.init[1], found, declared!);
     if (!declared || !actual) continue;
@@ -968,6 +1127,7 @@ function assignRule(
         declared = host.resolveAt(unit, decl.at.start, [decl.name])?.type;
         annotation = decl.annotation;
       }
+      if (declared && mapLiteralFor(host, unit, tokens, from, to, declared, report)) continue;
       const found = declared && host.valueIn(unit, from, to);
       const actual = found && mismatch(host, tokens, from, to, found, declared!);
       if (!declared || !actual) continue;
@@ -999,6 +1159,7 @@ function assignRule(
     const [from, to] = valueToLineEnd(tokens, k + 1);
     if (from >= to || tokens[from]!.line !== t.line) continue;
     const declared = memberTypes(cls, m).returns;
+    if (declared && mapLiteralFor(host, unit, tokens, from, to, declared, report)) continue;
     const found = declared && host.valueIn(unit, from, to);
     const actual = found && mismatch(host, tokens, from, to, found, declared!);
     if (!declared || !actual) continue;

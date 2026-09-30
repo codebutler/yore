@@ -1,0 +1,151 @@
+apps/slide/slide-design-view.ts
+  s_ca9a7794700a95::t_e15f96d7687707 21
+  s_ca9a7794700a95::t_53c71a988c527b 62,66,75-76,118,120
+  s_ca9a7794700a95::t_a08f2ea26ecbe1 77-101,105-115,117,119
+sdk/system/documents/internal/document-history.ts
+  s_ca9a7794700a95::t_e5baefbf337a3b 18,26
+sdk/wren/generated/designer/index.ts
+  s_ca9a7794700a95::t_09a4397b0a857d 22,24,120,122
+apps/terminal/terminal-window.ts
+  s_ca9a7794700a95::t_3b3ebf8d7fdf59 128,138-140
+sdk/wren/generated/gui/tools/DesignHandleDoubleClick.ts
+  s_ca9a7794700a95::t_09a4397b0a857d 1-28
+sdk/wren/generated/gui/tools/DesignSurfaceGestureEvent.ts
+  s_ca9a7794700a95::t_09a4397b0a857d 1-21
+sdk/wren/generated/gui/tools/DocumentTabs.ts
+  s_ca9a7794700a95::t_fd83bef7ec3620 20
+  s_ca9a7794700a95::t_09a4397b0a857d 1-19,21-138
+sdk/wren/generated/gui/tools/DocumentTabsReorderEvent.ts
+  s_ca9a7794700a95::t_09a4397b0a857d 1-28
+docs/superpowers/plans/2026-09-30-g1-handoff.md
+  s_ca9a7794700a95::t_fc24f7ac7c2905 58-59,83-90
+docs/wren/SIGNATURES.md
+  s_ca9a7794700a95::t_09a4397b0a857d 666-706,712-715,721-740,3447-3517,3590-3625,3668-3732
+  s_ca9a7794700a95::t_fb54d97cdd7e8b 707-711,716-720
+  s_ca9a7794700a95::t_2af9ea9a6fd964 3733
+sdk/gui/document-history.ts
+  s_ca9a7794700a95::t_e5baefbf337a3b 1-25
+.claude/rules/gui-apps.md
+  s_ca9a7794700a95::t_fc24f7ac7c2905 325-329,762-771,1529-1530
+sdk/wren/stdlib/ensure.wren
+  s_ca9a7794700a95::t_fbfd3cfe0229e5 32-33
+sdk/wren/generated/gui/design-surface-geom/DesignSizing.ts
+  s_ca9a7794700a95::t_09a4397b0a857d 1-14
+sdk/wren/generated/gui/design-surface-geom/DesignTool.ts
+  s_ca9a7794700a95::t_09a4397b0a857d 1-18
+sdk/wren/bindings/emit-wren.ts
+  s_ca9a7794700a95::t_fbfd3cfe0229e5 157-158
+sdk/wren/generated/gui/design-surface-geom/DesignSize.ts
+  s_ca9a7794700a95::t_09a4397b0a857d 1-14
+sdk/wren/generated/gui/tools/DesignSurface.ts
+  s_ca9a7794700a95::t_09a4397b0a857d 1-23,25-248
+  s_ca9a7794700a95::t_8cd473a4a5349d 24
+sdk/wren/generated/gui/tools/DesignSurfaceActivateEvent.ts
+  s_ca9a7794700a95::t_09a4397b0a857d 1-21
+sdk/wren/generated/gui/design-surface-geom/DesignFlow.ts
+  s_ca9a7794700a95::t_09a4397b0a857d 1-26
+sdk/wren/generated/gui/tools/DocumentTab.ts
+  s_ca9a7794700a95::t_09a4397b0a857d 1-30
+sdk/wren/generated/gui/tools/DocumentTabsActivateEvent.ts
+  s_ca9a7794700a95::t_09a4397b0a857d 1-21
+sdk/wren/generated/gui/design-surface-geom/DesignChange.ts
+  s_ca9a7794700a95::t_fb54d97cdd7e8b 33-37,42-46
+  s_ca9a7794700a95::t_09a4397b0a857d 1-32,38-41,47-50
+sdk/wren/generated/gui/design-surface-geom/DesignItem.ts
+  s_ca9a7794700a95::t_09a4397b0a857d 1-57
+sdk/wren/generated/gui/tools/DesignSurfaceDismissEvent.ts
+  s_ca9a7794700a95::t_09a4397b0a857d 1-15
+sdk/gui/internal/widgets/document-tabs.ts
+  s_ca9a7794700a95::t_6660f1149e8661 21,38-40,42,44-45,48-49,53,57-62,76-78,89-90,92-94,105,126,157,160-166,172-176,181-200,202-206,208-210,212,215-227,231-240,267-269,275-286,290-296,336-341,343-345,430-431,436-443,445-446,449,452,466
+  s_ca9a7794700a95::t_aded10a53985c2 28
+  s_ca9a7794700a95::t_d12c13bcb1d760 75
+  s_ca9a7794700a95::t_a81b128847158e 201,207,211,213-214
+  s_ca9a7794700a95::t_2104cd0b198f99 95-97,109-112,444,453-457
+  s_ca9a7794700a95::t_fd83bef7ec3620 63-74
+sdk/wren/generated/gui/design-surface-geom/index.ts
+  s_ca9a7794700a95::t_09a4397b0a857d 1-25
+sdk/wren/generated/gui/tools/DocumentTabsCloseEvent.ts
+  s_ca9a7794700a95::t_09a4397b0a857d 1-21
+apps/terminal/view.ts
+  s_ca9a7794700a95::t_3b3ebf8d7fdf59 45,70,73-85,93-94
+  s_ca9a7794700a95::t_35840915f05630 11
+  s_ca9a7794700a95::t_625ede0dbb341f 19
+sdk/wren/generated/gui/tools/host.ts
+  s_ca9a7794700a95::t_09a4397b0a857d 13,446-544,566-681,699-702,798-801
+  s_ca9a7794700a95::t_6890f31528bd79 545-565
+sdk/wren/generated/gui/tools/DocumentTabsAdoptEvent.ts
+  s_ca9a7794700a95::t_09a4397b0a857d 1-28
+sdk/gui/internal/widgets/tab-strip-overflow.test.ts
+  s_ca9a7794700a95::t_41015c420fe879 164-167
+sdk/wren/generated/index.ts
+  s_ca9a7794700a95::t_09a4397b0a857d 7,57
+sdk/wren/runtime/form-model.test.ts
+  s_ca9a7794700a95::t_2618822956227d 443,467,583,607,706-707
+sdk/gui/internal/widgets/document-tabs.test.ts
+  s_ca9a7794700a95::t_41015c420fe879 49,60,62-63,88,90-91,118-121,123-128,155-157,159-164,183-185,187-192,212-215,247-251
+  s_ca9a7794700a95::t_53cdd2bc4eef5f 264-277
+sdk/gui/internal/widgets/design-surface.ts
+  s_ca9a7794700a95::t_200115c128f298 55,57,59,61,64,66,130-133,135-137,157-160,167-168,170-177,251-254,256-257,260-288,301,313,319,324-326,328-329,331-332,334,336,340-387,410,488-525,527-539,541-543,548-549,554-555,560-561,566-567,587-588,597-603,933,966,971,978,1170
+  s_ca9a7794700a95::t_8cd473a4a5349d 151-154
+  s_ca9a7794700a95::t_e0bdca228c2223 201
+  s_ca9a7794700a95::t_402a33b64e45bf 388-397,399-409,411-487
+  s_ca9a7794700a95::t_fd83bef7ec3620 138-150,155-156
+  s_ca9a7794700a95::t_184e5663927364 134,327,333,337-339,540,756-758
+  s_ca9a7794700a95::t_6890f31528bd79 3
+  s_ca9a7794700a95::t_0bcdc0a3c86efd 604
+sdk/wren/gen/designer.test.ts
+  s_ca9a7794700a95::t_2618822956227d 48,50
+sdk/wren/generated/gui/tools/index.ts
+  s_ca9a7794700a95::t_09a4397b0a857d 15-16,25-27,34-42,54-55,64-66,73-81,84,99-100,109-111,118-126
+sdk/gui/internal/widgets/design-surface.test.ts
+  s_ca9a7794700a95::t_411eb9af28734f 761-795
+  s_ca9a7794700a95::t_3d7f8bb3d759a1 26-28,31,33,35,37,232-235,315-317,320-321,585-587,590,592-593
+sdk/wren/gen/emit-ts.ts
+  s_ca9a7794700a95::t_a55aafb3470c80 891-892,894-898
+sdk/wren/generated/gui/tools/DocumentTabsPaneNeededEvent.ts
+  s_ca9a7794700a95::t_09a4397b0a857d 1-21
+docs/superpowers/plans/2026-09-25-wrench-g1.md
+  s_ca9a7794700a95::t_fc24f7ac7c2905 773-784
+sdk/wren/generated/gui/tools/DesignSurfaceSelectionChangeEvent.ts
+  s_ca9a7794700a95::t_09a4397b0a857d 1-21
+apps/slide/slide-adapter.ts
+  s_ca9a7794700a95::t_53c71a988c527b 308-310
+sdk/wren/generated/designer/DesignSurface.ts
+  s_ca9a7794700a95::t_09a4397b0a857d 1-212
+sdk/wren/generated/gui/tools/DesignContextMenu.ts
+  s_ca9a7794700a95::t_09a4397b0a857d 1-39
+sdk/wren/generated/designer/DocumentTabs.ts
+  s_ca9a7794700a95::t_d12c13bcb1d760 11
+  s_ca9a7794700a95::t_09a4397b0a857d 1-10,12-212
+apps/wrench/view.ts
+  s_ca9a7794700a95::t_e15f96d7687707 1066,1068,1070-1075,1088,1090
+  s_ca9a7794700a95::t_625ede0dbb341f 81
+  s_ca9a7794700a95::t_09a4397b0a857d 248
+  s_ca9a7794700a95::t_9edd7ce47e8d75 1059
+  s_ca9a7794700a95::t_2104cd0b198f99 1727,1729-1744,1746,1750-1763,1779
+sdk/platform/renderer/icon-assets.ts
+  s_ca9a7794700a95::t_d12c13bcb1d760 141
+sdk/gui/tools.ts
+  s_ca9a7794700a95::t_09a4397b0a857d 112-121
+  s_ca9a7794700a95::t_e0bdca228c2223 110-111
+sdk/gui/design-surface-geom.ts
+  s_ca9a7794700a95::t_e0bdca228c2223 8,10,12,16,18,20,24,26,32,34,36,38,40,64,66,68,70,72,76,78,80,84,86-104
+  s_ca9a7794700a95::t_184e5663927364 28-31
+  s_ca9a7794700a95::t_fb54d97cdd7e8b 119-120,122,124,126-127,129,133-134,136,138,140,142-143,145,147,151-152,154
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "2a07f23d389595ece8303536dea1aa33f77b565f",
+  "prompts": {},
+  "sessions": {
+    "s_ca9a7794700a95": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "96a5162d-c689-4f28-9db7-d87d2cc9400b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

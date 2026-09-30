@@ -1,6 +1,7 @@
 // The page's side of a drawing thread: where a Canvas that paints hands its
 // surface (sdk/gui/internal/widgets/canvas-painting.ts), and what it hears
-// back. A Wren program's VM worker is one (sdk/wren/worker-client.ts); the
+// back. A Wren program's VM worker is one (sdk/wren/worker-client.ts), and a
+// TypeScript app's painter worker another (painter-worker-host.ts); the
 // thread runs the CanvasKit surface (canvaskit-surface.ts) and the program's
 // Painter calls draw on it with no trip to the page.
 //
@@ -9,6 +10,7 @@
 import type { CanvasWorkerTransfer } from "../renderer/canvas-values-contract.ts";
 import type { ThemePalette } from "../theme-palette.ts";
 import type { PictureCommand } from "./surfaces.ts";
+import type { JsonValue } from "../../std/json-value.ts";
 
 /** A surface's size: CSS pixels and the device scale under them. */
 export interface DrawingSurfaceSize {
@@ -33,6 +35,46 @@ export interface DrawingSurfaceEvents {
   idle(): void;
 }
 
+/** A frame the canvas asks a thread that runs its own handlers for. */
+export type DrawingFrame =
+  | { readonly kind: "update"; readonly elapsed: number; readonly now: number }
+  | { readonly kind: "paint"; readonly frame: number; readonly size: DrawingSurfaceSize };
+
+/** What a page tells the worker that holds its surfaces. */
+export type SurfaceRequest =
+  | {
+      readonly type: "surface";
+      readonly op: "attach";
+      readonly surface: number;
+      readonly canvas: OffscreenCanvas;
+      readonly size: DrawingSurfaceSize;
+      readonly appearance: DrawingAppearance;
+      /** The site's root URL (CanvasKit, fonts): a Blob worker has none. */
+      readonly root: string;
+      /** Trace the drawing (yore.wrench.frameDebug): a worker has no storage. */
+      readonly trace?: boolean;
+    }
+  | {
+      readonly type: "surface";
+      readonly op: "resize";
+      readonly surface: number;
+      readonly size: DrawingSurfaceSize;
+    }
+  | {
+      readonly type: "surface";
+      readonly op: "appearance";
+      readonly surface: number;
+      readonly appearance: DrawingAppearance;
+    }
+  | { readonly type: "surface"; readonly op: "detach"; readonly surface: number }
+  | {
+      readonly type: "surface";
+      readonly op: "picture";
+      readonly surface: number;
+      readonly frame: number;
+      readonly picture: readonly PictureCommand[];
+    };
+
 export interface DrawingThread {
   /** Hand a canvas's surface to the thread. Returns the id its painters name. */
   attach(
@@ -47,4 +89,22 @@ export interface DrawingThread {
   picture(surface: number, frame: number, picture: readonly PictureCommand[]): void;
   appearance(surface: number, appearance: DrawingAppearance): void;
   detach(surface: number): void;
+  /** Present when the thread runs the canvas's Update and Paint itself (a
+   *  TypeScript app's painter worker): the canvas asks for each frame here
+   *  instead of firing handlers of its own, and hears `idle` when the
+   *  thread has run it. */
+  frame?(surface: number, frame: DrawingFrame): void;
+}
+
+/** A TypeScript app's painter worker, as the page holds it
+ *  (painter-worker-host.ts): the canvas's drawing thread, plus the app's
+ *  own messages both ways. */
+export interface PainterWorkerHost {
+  readonly thread: DrawingThread;
+  /** Send the app's worker a message (its state: what to draw). */
+  post(data: JsonValue): void;
+  onMessage(fn: (data: JsonValue) => void): () => void;
+  /** The worker failed: a handler threw, or the worker died. */
+  onError(fn: (message: string) => void): () => void;
+  terminate(): void;
 }

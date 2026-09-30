@@ -1,8 +1,7 @@
 // All worker output and calls use one FIFO message channel. Writes/errors
 // are delivered synchronously by the client before it dispatches a host call.
 import type { DebugMessage } from "./debug-engine.ts";
-import type { DrawingAppearance, DrawingSurfaceSize } from "../platform/drawing/thread.ts";
-import type { PictureCommand } from "../platform/drawing/surfaces.ts";
+import type { SurfaceRequest } from "../platform/drawing/thread.ts";
 
 export type Request =
   | {
@@ -34,28 +33,7 @@ export type Request =
     }
   | { type: "replace"; id: number; target: string; source: string }
   // A Canvas's drawing surface, for the program's Painter (no reply).
-  | {
-      type: "surface";
-      op: "attach";
-      surface: number;
-      canvas: OffscreenCanvas;
-      size: DrawingSurfaceSize;
-      appearance: DrawingAppearance;
-      /** The site's root URL (CanvasKit, fonts): a Blob worker has none. */
-      root: string;
-      /** Trace the drawing (yore.wrench.frameDebug): the worker has no storage. */
-      trace?: boolean;
-    }
-  | { type: "surface"; op: "resize"; surface: number; size: DrawingSurfaceSize }
-  | { type: "surface"; op: "appearance"; surface: number; appearance: DrawingAppearance }
-  | { type: "surface"; op: "detach"; surface: number }
-  | {
-      type: "surface";
-      op: "picture";
-      surface: number;
-      frame: number;
-      picture: readonly PictureCommand[];
-    }
+  | SurfaceRequest
   | { type: "reply"; id: number; result: string | Uint8Array }
   | { type: "reply"; id: number; error: string };
 

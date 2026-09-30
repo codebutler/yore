@@ -1,0 +1,31 @@
+scripts/e2e/tinyemu-9p.mjs
+  s_339a566130bf23::t_860c500dfce55d 42,54-55
+scripts/e2e/v86-vsock.mjs
+  s_339a566130bf23::t_860c500dfce55d 55,65-66
+scripts/e2e/v86-mouse-abs.mjs
+  s_339a566130bf23::t_860c500dfce55d 72,83-84
+scripts/e2e/tinyemu-ctl.mjs
+  s_339a566130bf23::t_860c500dfce55d 43,53-54
+scripts/e2e/v86-clipboard.mjs
+  s_339a566130bf23::t_860c500dfce55d 64,74-75
+scripts/e2e/keyed-lan-cross-pc.mjs
+  s_339a566130bf23::t_860c500dfce55d 43-44
+scripts/e2e/v86-audio.mjs
+  s_339a566130bf23::t_860c500dfce55d 50,61-62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "4fa5ac9e7e729084919c4cf735a3731e39f99d1e",
+  "prompts": {},
+  "sessions": {
+    "s_339a566130bf23": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a09db6-31c9-7e40-8227-c2bc951dade6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

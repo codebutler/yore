@@ -1,0 +1,69 @@
+sdk/system/documents/model.ts
+  s_59dec8f091a133::t_2cd1ece64438c0 29-30
+sdk/system/identity/internal/browser-identity-persistence.test.ts
+  s_59dec8f091a133::t_26b5236689c644 1-62
+shell/bootstrap-identity.ts
+  s_59dec8f091a133::t_d61be2ce028b81 6,8
+shell/browser-rollback.test.ts
+  s_59dec8f091a133::t_c9335db76229dd 58-127
+  s_59dec8f091a133::t_6a55270f60c31e 36-43,49,52
+sdk/system/documents/internal/document-files.test.ts
+  s_59dec8f091a133::t_467e024d86d76e 1-4,6-100
+  s_59dec8f091a133::t_9d2925b8be581c 5
+sdk/platform/renderer/skia-paragraph.ts
+  s_2fde7f44c3d2ef::t_9403f70b0dd8ed 300
+  s_2fde7f44c3d2ef::t_9815dddbb727cf 290-299,301-303,305-306,308
+shell/bootstrap-ui.ts
+  s_59dec8f091a133::t_d61be2ce028b81 10-11,36-42,57-62,64
+sdk/platform/renderer/skia-window-collapse-text.test.ts
+  s_2fde7f44c3d2ef::t_ec5e17ce45a8dd 78-84,96,100-103
+  s_59dec8f091a133::t_6d65383b9754d2 1-77,85-95,97-99,104-138
+apps/help/sdk-index.json
+  s_1cab88e025d463::t_165464b061fbc2 612,800-805,831-848,852-863,865,889,931,958-1018,1029,1097-1102,1115-1120,1328-1334,1337-1342,1366-1367,1372,1374-1375,1379,1382-1387,1391-1396,1398,1403,1406-1408,1411-1422,1426-1432,1444-1449,1451,1477-1487,1494-1499,1522-1527,1532,1544,1575-1580,1615,1669-1674,1721-1732,1789-1797,3331,3455-3460,3894-3905,3910-3926,3930,3936,5021-5027,5974
+sdk/system/documents.ts
+  s_59dec8f091a133::t_2cd1ece64438c0 30,90,107,123,309
+  s_59dec8f091a133::t_7f55286b6deb8e 295-297,703,705,714,718
+sdk/system/files/internal/files-binding.ts
+  s_59dec8f091a133::t_2cd1ece64438c0 28-33
+sdk/platform/renderer/scene-layout.ts
+  s_2fde7f44c3d2ef::t_07cf2141a1148d 234,356-360,438,711,787
+sdk/system/identity/internal/browser-identity-persistence.ts
+  s_59dec8f091a133::t_d61be2ce028b81 6-8,12,90,92-94,96-99,102-103
+  s_59dec8f091a133::t_e802245e4666b3 100-101
+sdk/platform/renderer/scene-layout.test.ts
+  s_59dec8f091a133::t_e92265b51f3763 819-858
+sdk/platform/renderer/skia-paragraph.test.ts
+  s_2fde7f44c3d2ef::t_febe1b7338cf30 83-104
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "91bfe65805e96e9a5f239df99921ece4fd0edd29",
+  "prompts": {},
+  "sessions": {
+    "s_1cab88e025d463": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0e07f-8c1c-7c12-908a-ac69f8a9e477",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_2fde7f44c3d2ef": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0e08a-7d30-7d11-977d-71d86ac03581",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_59dec8f091a133": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0e07f-982f-7b61-acf1-89dba038b845",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

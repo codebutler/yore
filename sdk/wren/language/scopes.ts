@@ -106,7 +106,9 @@ export function typeNameTokens(
     if (tokens[first]?.text === "import") continue;
     for (let j = k + 1, end = typeEnd(tokens, k + 1); j < end; j++) {
       const t = tokens[j]!;
-      if (t.kind === "ident" && t.text !== "of" && t.text !== "or") out.set(t.start, "use");
+      // The notation's words (`as` inside `Fn(T) as U` too) are not names.
+      if (t.kind === "ident" && t.text !== "of" && t.text !== "or" && t.text !== "as")
+        out.set(t.start, "use");
     }
   }
   const declare = (params: readonly { readonly start: number }[]) => {

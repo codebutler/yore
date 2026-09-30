@@ -311,6 +311,14 @@ An outline made of lines and curves, built up point by point, then drawn, filled
 - `difference(_)` → `gui/drawing.Path.difference` — `difference(other: Path) → Path`. The outline of what is inside this path but not other (frozen).
 - `xor(_)` → `gui/drawing.Path.xor` — `xor(other: Path) → Path`. The outline of what is inside exactly one of the paths (frozen).
 
+## Bitmap (class, import "gui/drawing")
+
+A picture from an image file's bytes (PNG, JPEG, GIF or WebP), for `drawImage`.
+
+- `static new(_)` (Wren) — `new(bytes: bytes)`. The picture these image file bytes hold (an error for bytes that are not a PNG, JPEG, GIF or WebP image).
+- `width` → `gui/drawing.Bitmap.width` — `width: num (read-only)`. The picture's width, in pixels.
+- `height` → `gui/drawing.Bitmap.height` — `height: num (read-only)`. The picture's height, in pixels.
+
 ## Painter (value, import "gui/drawing")
 
 What a Canvas's Paint event draws with: one frame of the canvas's picture.
@@ -332,6 +340,10 @@ What a Canvas's Paint event draws with: one frame of the canvas's picture.
 - `drawQuad(_,_)` → `gui/drawing.Painter.drawQuad` — `drawQuad(bounds: Bounds, radius: num | Corners)`. Draws a box with rounded corners filled with a colour or gradient, and a border inside its edge — one call for most of what a user interface draws.
 - `drawQuad(_,_,_)` → `gui/drawing.Painter.drawQuad` — `drawQuad(bounds: Bounds, radius: num | Corners, fill: (Color | Gradient)?)`. Draws a box with rounded corners filled with a colour or gradient, and a border inside its edge — one call for most of what a user interface draws.
 - `drawQuad(_,_,_,_)` → `gui/drawing.Painter.drawQuad` — `drawQuad(bounds: Bounds, radius: num | Corners, fill: (Color | Gradient)?, border: Border?)`. Draws a box with rounded corners filled with a colour or gradient, and a border inside its edge — one call for most of what a user interface draws.
+- `drawImage(_,_,_)` → `gui/drawing.Painter.drawImage` — `drawImage(bitmap: Bitmap, x: num, y: num)`. Draws a picture with its top-left at x, y, at its own size; a paint gives it an alpha, a blend mode or a filter, and with antialias off keeps pixels square when scaled.
+- `drawImage(_,_,_,_)` → `gui/drawing.Painter.drawImage` — `drawImage(bitmap: Bitmap, x: num, y: num, paint: Paint?)`. Draws a picture with its top-left at x, y, at its own size; a paint gives it an alpha, a blend mode or a filter, and with antialias off keeps pixels square when scaled.
+- `drawImageRect(_,_)` → `gui/drawing.Painter.drawImageRect` — `drawImageRect(bitmap: Bitmap, bounds: Bounds)`. Draws a picture stretched to fill bounds.
+- `drawImageRect(_,_,_)` → `gui/drawing.Painter.drawImageRect` — `drawImageRect(bitmap: Bitmap, bounds: Bounds, paint: Paint?)`. Draws a picture stretched to fill bounds.
 - `drawText(_,_,_,_)` → `gui/drawing.Painter.drawText` — `drawText(text: string, x: num, y: num, paint: Paint)`. Draws text with its baseline starting at x, y, in font (the desktop's UI font unless given).
 - `drawText(_,_,_,_,_)` → `gui/drawing.Painter.drawText` — `drawText(text: string, x: num, y: num, paint: Paint, font: Font?)`. Draws text with its baseline starting at x, y, in font (the desktop's UI font unless given).
 - `measureText(_)` → `gui/drawing.Painter.measureText` — `measureText(text: string) → num`. How wide text is in font (the desktop's UI font unless given), in pixels.
@@ -1912,7 +1924,7 @@ The semantic application window: the program-facing content root, plus the typed
 - `popupMenu(_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu: Menu)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
 - `popupMenu(_,_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu: Menu, x: num?)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
 - `popupMenu(_,_,_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu: Menu, x: num?, y: num?)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
-- `show()` → `gui/toolkit.Window.show` — `show()`. Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was. Given a lifetime (a script's, supplied for it), the window closes when the lifetime ends.
+- `show()` → `gui/toolkit.Window.show` — `show()`. Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was. Given a lifetime (a script's, supplied for it), the window closes when the lifetime ends. Its canvases paint in that program's drawing thread (supplied for it).
 - `isActive()` → `gui/toolkit.Window.isActive` — `isActive() → bool`. Whether this is the window the user is working in.
 - `isMinimized()` → `gui/toolkit.Window.isMinimized` — `isMinimized() → bool`. Whether the window is minimized to the taskbar.
 - `setVisibility(_)` → `gui/toolkit.Window.setVisibility` — `setVisibility(visible: bool)`. Shows (true) or hides (false) the window, keeping it.

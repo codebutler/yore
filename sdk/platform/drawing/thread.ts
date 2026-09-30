@@ -8,6 +8,7 @@
 
 import type { CanvasWorkerTransfer } from "../renderer/canvas-values-contract.ts";
 import type { ThemePalette } from "../theme-palette.ts";
+import type { PictureCommand } from "./surfaces.ts";
 
 /** A surface's size: CSS pixels and the device scale under them. */
 export interface DrawingSurfaceSize {
@@ -41,6 +42,9 @@ export interface DrawingThread {
     events: DrawingSurfaceEvents,
   ): number;
   resize(surface: number, size: DrawingSurfaceSize): void;
+  /** Draw a whole retained picture as frame `frame` of the surface (a
+   *  PictureBox's pen drawing): no program code runs; `committed` follows. */
+  picture(surface: number, frame: number, picture: readonly PictureCommand[]): void;
   appearance(surface: number, appearance: DrawingAppearance): void;
   detach(surface: number): void;
 }

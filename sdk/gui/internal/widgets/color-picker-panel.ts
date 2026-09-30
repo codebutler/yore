@@ -53,7 +53,9 @@ export type ColorPickerPhase = "preview" | "commit" | "cancel";
 
 /** One immutable colour report. */
 export interface ColorChange {
+  /** The colour. */
   readonly value: Color;
+  /** `preview` while choosing, `commit` when chosen, `cancel` (with the opening colour) when dismissed. */
   readonly phase: ColorPickerPhase;
 }
 
@@ -199,10 +201,11 @@ interface SwatchEntry {
 }
 
 export interface ColorPickerPanelOptions {
-  /** The colour the panel opens with — what `cancel` restores. */
-  readonly value: Color;
-  /** Where the panel reads the current mode, to seed a split colour's halves. */
-  readonly environment: UiEnvironment;
+  /** The colour the panel opens with — what `cancel` restores. Default black. */
+  readonly value?: Color;
+  /** Where the panel reads the current mode, to seed a split colour's halves.
+   *  Default: the environment it is mounted in. */
+  readonly environment?: UiEnvironment;
   /**
    * `once` is the popover transaction: the first commit or cancel settles the
    * panel and later reports are ignored so dismissal cannot double-fire.
@@ -228,6 +231,9 @@ const HALF_WIDTH = 18;
  * Mounted inside a popover by `ColorPicker`, or directly by a dialog that
  * wants the picker always-on (`colorDialog`). It owns the provisional value
  * and reports every change; it never mutates anything.
+ *
+ * @wren-control icon=paint-eyedropper size=240x220 min=160x160 event=Change
+ * @wren-category Values
  */
 export class ColorPickerPanel extends Box {
   #initial: Color;
@@ -242,17 +248,18 @@ export class ColorPickerPanel extends Box {
   readonly #entries: SwatchEntry[] = [];
   readonly #groups: SwatchGroup[] = [];
   readonly #hex: Input;
-  readonly #environment: UiEnvironment;
+  #environment: UiEnvironment | null;
   readonly #transaction: "once" | "repeat";
   #onChange: ((change: ColorChange) => void) | null = null;
   #settled = false;
   /** Descendants currently focused. A docked panel only takes keys while one is. */
   #focusedInside = 0;
 
-  constructor(options: ColorPickerPanelOptions) {
+  /** A panel open on `options.value`. */
+  constructor(options: ColorPickerPanelOptions = {}) {
     super();
-    this.#initial = options.value;
-    this.#environment = options.environment;
+    this.#initial = options.value ?? Color.hex("#000000");
+    this.#environment = options.environment ?? null;
     this.#current = signal(this.#initial);
     this.#split = signal(this.#initial.isAdaptive);
     this.#half = signal<ColorMode>(this.#mode());
@@ -340,26 +347,38 @@ export class ColorPickerPanel extends Box {
     // owns them only while focus is inside it — otherwise Escape, Enter, and
     // arrows never reach the rest of the environment. The handler is a no-op
     // until mount, so the popover's import wait does not intercept keys.
-    this.own(
-      options.environment.services.keyboard.push("color-picker-panel", (event) => {
-        if (this.lifecycle !== "mounted") return;
-        if (this.#transaction !== "once" && this.#focusedInside === 0) return;
-        if (event.kind !== "down") return;
-        if (event.key === "Escape") {
-          this.cancel();
+    const keys = (environment: UiEnvironment): void => {
+      this.own(
+        environment.services.keyboard.push("color-picker-panel", (event) => {
+          if (this.lifecycle !== "mounted") return;
+          if (this.#transaction !== "once" && this.#focusedInside === 0) return;
+          if (event.kind !== "down") return;
+          if (event.key === "Escape") {
+            this.cancel();
+            return true;
+          }
+          if (event.key === "Enter") {
+            this.activateFocus();
+            return true;
+          }
+          if (event.inText) return;
+          const move = ARROW_MOVES[event.key];
+          if (!move) return;
+          this.moveFocus(move);
           return true;
-        }
-        if (event.key === "Enter") {
-          this.activateFocus();
-          return true;
-        }
-        if (event.inText) return;
-        const move = ARROW_MOVES[event.key];
-        if (!move) return;
-        this.moveFocus(move);
-        return true;
-      }),
-    );
+        }),
+      );
+    };
+    if (this.#environment) keys(this.#environment);
+    else
+      // Built without one (the designer, a Wren form): the mounted window's.
+      this.afterMount(() => {
+        const environment = this.requireEnvironment();
+        this.#environment = environment;
+        keys(environment);
+        this.#half.set(this.#mode());
+        this.#hex.value(this.#fieldText(this.#current.get()));
+      });
   }
 
   /** The value the panel opened with — what `cancel` restores. */
@@ -388,6 +407,11 @@ export class ColorPickerPanel extends Box {
     return this.#settled;
   }
 
+  /**
+   * A colour was previewed, committed or cancelled.
+   *
+   * @wren-design
+   */
   onChange(handler: (change: ColorChange) => void): this {
     this.#onChange = handler;
     return this;
@@ -472,14 +496,15 @@ export class ColorPickerPanel extends Box {
 
   /** The desktop's current mode. */
   #mode(): ColorMode {
-    return this.#environment.services.preferences.read().colorScheme;
+    return this.#environment?.services.preferences.read().colorScheme ?? "light";
   }
 
   /** The hex a colour paints in one mode. A theme colour has no fixed hex in
    *  the other mode, so both halves of a split theme colour start from what it
    *  paints now. */
   #hexIn(color: Color, mode: ColorMode): string {
-    return color.hexIn(mode) ?? resolveColorHex(color, this.#environment);
+    if (this.#environment) return color.hexIn(mode) ?? resolveColorHex(color, this.#environment);
+    return color.hexIn(mode) ?? "";
   }
 
   /** What the hex field shows for a value: the active half while split, the

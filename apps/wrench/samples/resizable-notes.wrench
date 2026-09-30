@@ -245,8 +245,8 @@ forms:
         text: Clear History
         handler: editClearHistoryClick
     code: |
-      import "gui/form" for Form
-      import "gui/toolkit" for Menu
+      import "gui/form" for Form, FormLoadEvent
+      import "gui/toolkit" for Menu, WidgetResizeEvent, TextControlInputEvent, TextArea, PressSample, Button, MenuClickEvent, MouseSample
       import "system/files" for Files
       import "system/dialog" for Dialog
 

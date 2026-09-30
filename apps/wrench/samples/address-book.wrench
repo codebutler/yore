@@ -76,8 +76,10 @@ forms:
           text: ""
     menus: []
     code: |
-      import "gui/form" for Form
+      import "gui/form" for Form, FormLoadEvent
       import "system/dialog" for Dialog
+      import "gui/toolkit" for PressSample, Button
+      import "gui/lists" for ListBoxItemDoubleClickEvent, ListBox
 
       class Book is Form {
         formLoad(e as FormLoadEvent) {
@@ -233,8 +235,9 @@ forms:
           cancel: true
     menus: []
     code: |
-      import "gui/form" for Form
+      import "gui/form" for Form, FormLoadEvent
       import "system/dialog" for Dialog
+      import "gui/toolkit" for PressSample, Button
 
       class Card is Form {
         // showDialog(arg) hands the card what to show; close(result) hands the

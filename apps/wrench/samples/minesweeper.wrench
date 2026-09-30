@@ -102,8 +102,8 @@ forms:
           text: ""
     menus: []
     code: |
-      import "gui/form" for Form
-      import "gui/toolkit" for Button
+      import "gui/form" for Form, FormLoadEvent
+      import "gui/toolkit" for Button, PressSample
       import "std/color" for Color
       import "std/timers" for Timers
       import "std/time" for Date

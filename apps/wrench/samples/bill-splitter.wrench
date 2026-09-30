@@ -510,7 +510,7 @@ forms:
           text: "&Copy Summary"
     menus: []
     code: |
-      import "gui/form" for Form
+      import "gui/form" for Form, FormLoadEvent
 
       // Bill Splitter: who owes what for a shared meal. The Bill module does the
       // money; this form shows it and turns what the user does into Bill calls.
@@ -519,6 +519,8 @@ forms:
       import "system/files" for Files
       import "system/dialog" for Dialog
       import "system/clipboard" for Clipboard
+      import "gui/toolkit" for PressSample, Button, KeySample, Input
+      import "gui/lists" for ComboBoxChangeEvent, ComboBox
 
       class BillSplitter is Form {
         formLoad(e as FormLoadEvent) {

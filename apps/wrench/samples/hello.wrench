@@ -49,6 +49,7 @@ forms:
       import "gui/form" for Form
       import "system/dialog" for Dialog
       import "gui/styled-text" for StyledText
+      import "gui/toolkit" for PressSample, Button
 
       class Form1 is Form {
         helloButtonClick(e as PressSample(of Button)) {

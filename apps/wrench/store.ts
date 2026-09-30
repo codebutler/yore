@@ -63,6 +63,7 @@ import {
   type ProcedureKind,
 } from "../../sdk/wren/runtime/code-model.ts";
 import { eventObjects } from "../../sdk/wren/runtime/prelude.ts";
+import { ensureImports, typeClassNames } from "../../sdk/wren/language/type-imports.ts";
 import { controlType, type PropSpec } from "../../sdk/wren/runtime/controls/registry.ts";
 import {
   copyControls,
@@ -756,6 +757,22 @@ export function freeMethodName(doc: FormDoc, base: string): string {
   return `${base}${n}`;
 }
 
+/** The handler `name` in the form's class, written when it is not yet —
+ *  taking the event (`name(e as PressSample(of Button))`), with the imports
+ *  its type names. An existing method is only found: its head and the
+ *  imports are left alone. */
+export function writeHandler(
+  doc: FormDoc,
+  name: string,
+  sample: string | null,
+): { source: string; caret: Caret } {
+  const params = handlerParams(sample);
+  const found = ensureMember(doc.code, doc.form.name, "method", name, params);
+  if (found.source === doc.code) return found;
+  const imported = ensureImports(doc.code, sample ? typeClassNames(sample) : []);
+  return ensureMember(imported, doc.form.name, "method", name, params);
+}
+
 /** The stub type for a handler of `event` on the controls `ids`: their
  *  event's class, with their type when they share one; untyped when their
  *  events pass different classes. */
@@ -1438,11 +1455,11 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       const d = doc.get();
       const target = eventObjects(d).find((o) => o.name === object);
       if (!target?.events.includes(event)) return null;
-      const params = handlerParams(target.samples[event] ?? null);
+      const sample = target.samples[event] ?? null;
       const wired = target.wired[event];
       // Wired: open that method, writing it when it is not yet (code).
       if (wired) {
-        const edit = ensureMember(d.code, d.form.name, "method", wired, params);
+        const edit = writeHandler(d, wired, sample);
         if (edit.source !== d.code) commit(withCode(d, edit.source));
         return edit.caret;
       }
@@ -1450,7 +1467,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       if (running.get()) return null;
       dropPreview();
       const name = freeMethodName(d, suggestedHandlerName(object, event));
-      const edit = ensureMember(d.code, d.form.name, "method", name, params);
+      const edit = writeHandler(d, name, sample);
       record(
         withCode(wireEvent(d, object, event, name), edit.source),
         `${object} ${event} → ${name}`,
@@ -1479,7 +1496,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         ? sharedSample(d, ids, event)
         : (eventObjects(d)[0]!.samples[event] ?? null);
       // The wiring and the method it runs are one step.
-      const edit = ensureMember(next.code, next.form.name, "method", name, handlerParams(sample));
+      const edit = writeHandler(next, name, sample);
       record(withCode(next, edit.source), `${event} → ${name}`);
       return { caret: edit.caret };
     },
@@ -1599,15 +1616,14 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       const d = doc.get();
       const item = findMenu(d.menus, id)?.item;
       if (!item || item.separator || !item.name) return null;
-      const params = handlerParams("MenuClickEvent");
       if (item.handler) {
-        const edit = ensureMember(d.code, d.form.name, "method", item.handler, params);
+        const edit = writeHandler(d, item.handler, "MenuClickEvent");
         if (edit.source !== d.code) commit(withCode(d, edit.source));
         return edit.caret;
       }
       if (running.get()) return null;
       const name = freeMethodName(d, suggestedHandlerName(item.name, "Click"));
-      const edit = ensureMember(d.code, d.form.name, "method", name, params);
+      const edit = writeHandler(d, name, "MenuClickEvent");
       const wired = setMenuPropIn(d, id, "handler", name);
       record(withCode(wired, edit.source), `${item.name} Click → ${name}`);
       return edit.caret;

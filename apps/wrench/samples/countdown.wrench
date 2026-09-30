@@ -47,6 +47,7 @@ forms:
       // with the label of the one picked.
       import "system/dialog" for Dialog
       import "std/timers" for Timers
+      import "gui/toolkit" for PressSample, Button
 
       class Form1 is Form {
         startButtonClick(e as PressSample(of Button)) { start_() }

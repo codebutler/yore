@@ -75,8 +75,8 @@ forms:
           text: ""
     menus: []
     code: |
-      import "gui/form" for Form
-      import "gui/toolkit" for Button, Label
+      import "gui/form" for Form, FormLoadEvent
+      import "gui/toolkit" for Button, Label, PressSample, PictureBoxPaintEvent, PictureBox
       import "std/color" for Color
       import "std/timers" for Timers
       import "system/audio" for Audio

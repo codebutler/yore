@@ -1,6 +1,6 @@
 // The Wren language service, app-agnostic: a plain script editor's provider
 // (only files — Scribe's shape) and a scripted-object provider (a receiver,
-// message handlers and object-model classes — Slide's shape) resolve through
+// and object-model classes — Slide's shape) resolve through
 // the same rules. The Wrench matrix is apps/wrench/language-provider.test.ts.
 
 import { beforeAll, describe, expect, test } from "bun:test";
@@ -203,7 +203,7 @@ describe("a widget property and its same-named fluent setter", () => {
   });
 });
 
-describe("scripted objects (Slide's shape: a receiver, handlers, a model)", () => {
+describe("scripted objects (Slide's shape: a receiver, globals, a model)", () => {
   const CARD: LangClass = {
     name: "Card",
     origin: "model",
@@ -228,7 +228,6 @@ describe("scripted objects (Slide's shape: a receiver, handlers, a model)", () =
     classes: () => [CARD],
     receiver: () => "Card",
     globals: () => [{ name: "G", type: { className: "Map" }, description: "The deck's globals." }],
-    handlers: () => [{ name: "mouseUp", params: [], description: "The button was clicked." }],
   };
   const svc = () => createWrenLanguageService({ library: () => library, provider });
 
@@ -247,10 +246,11 @@ describe("scripted objects (Slide's shape: a receiver, handlers, a model)", () =
     expect(s.hover("Button", "title", { line: 1, col: 1 })?.help).toEqual({ wrenClass: "Card" });
   });
 
-  test("globals, handler names and the model class declaration", () => {
+  test("globals and the model class declaration", () => {
     const s = svc();
     expect(s.hover("Button", "G", { line: 3, col: 1 })?.detail).toBe("The deck's globals.");
-    expect(s.hover("Button", "mouseUp", { line: 1, col: 1 })?.text).toBe("mouseUp()");
+    // A method's name means nothing: nothing is "a handler" by its name.
+    expect(s.hover("Button", "mouseUp", { line: 1, col: 1 })).toBeNull();
     const scope = s.completionScope("Button");
     expect(completionMembersAt(scope, ["this"], 1)?.map((m) => m.name)).toEqual(
       ["title", "go"].concat(

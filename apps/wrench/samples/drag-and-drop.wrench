@@ -139,6 +139,8 @@ forms:
     code: |
       import "gui/form" for Form
       import "std/color" for Color
+      import "gui/toolkit" for DragStartSample, DragOverSample, DropSample, DragEndSample
+      import "gui/lists" for ListBox
 
       class Form1 is Form {
         // Fruit and Basket are Draggable, and AllowDrop with DropFilter

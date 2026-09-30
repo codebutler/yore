@@ -74,6 +74,7 @@ forms:
       import "gui/form" for Form
       import "gui/printer" for Printer, PrintDocument
       import "std/font" for Font
+      import "gui/toolkit" for PressSample, Button
 
       class Form1 is Form {
         // this.print() prints the form as it looks right now, on the page

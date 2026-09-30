@@ -42,10 +42,11 @@ forms:
           textAlign: center
     menus: []
     code: |
-      import "gui/form" for Form
+      import "gui/form" for Form, FormLoadEvent
       import "std/color" for Color
       import "std/timers" for Timers
       import "std/time" for Date
+      import "gui/toolkit" for PictureBoxPaintEvent, PictureBox
 
       class AnalogClock is Form {
         // A timer asks the face to repaint once a second; Paint draws it all.

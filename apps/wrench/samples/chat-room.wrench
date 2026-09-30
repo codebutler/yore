@@ -60,9 +60,10 @@ forms:
           text: "Joining…"
     menus: []
     code: |
-      import "gui/form" for Form
+      import "gui/form" for Form, FormLoadEvent
       import "net/rooms" for Rooms
       import "system/identity" for Identity
+      import "gui/toolkit" for PressSample, Button
 
       // Everyone who runs this joins the room "wrench-chat" on YoreNet. The
       // "chat" channel carries {"name", "text"} messages; a message sent to

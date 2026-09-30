@@ -242,8 +242,9 @@ forms:
           text: "&New Game"
     menus: []
     code: |
-      import "gui/form" for Form
+      import "gui/form" for Form, FormLoadEvent
       import "std/color" for Color
+      import "gui/toolkit" for PressSample, Button, Label
 
       class Game is Form {
         formLoad(e as FormLoadEvent) {

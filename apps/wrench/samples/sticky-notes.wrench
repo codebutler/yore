@@ -65,10 +65,11 @@ forms:
           text: ""
     menus: []
     code: |
-      import "gui/form" for Form
-      import "gui/toolkit" for Menu
+      import "gui/form" for Form, FormLoadEvent
+      import "gui/toolkit" for Menu, PressSample, Button
       import "system/program" for Program
       import "system/tray" for Tray
+      import "gui/lists" for ListBoxItemDoubleClickEvent, ListBox
 
       // Sticky Notes: one window per note file. The board lists the notes; the
       // app lives in the tray (Project Properties ▸ App ▸ Close to tray), opens
@@ -133,6 +134,7 @@ forms:
     code: |
       import "gui/form" for Form
       import "system/files" for Files
+      import "gui/toolkit" for TextControlInputEvent, TextArea
 
       // One note file. Note.new(path) is another window of this form: its own
       // text box, its own path. Its key is the path, so opening the same file

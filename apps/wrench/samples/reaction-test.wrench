@@ -66,13 +66,14 @@ forms:
           text: ""
     menus: []
     code: |
-      import "gui/form" for Form
+      import "gui/form" for Form, FormLoadEvent
 
       // Key and mouse handlers get one event: Light_MouseDown reads which button
       // and where on the light you clicked (e.button, e.x, e.y); formKeyDown hears
       // every key in the window (e.key is " " for Space).
       import "std/color" for Color
       import "std/timers" for Timers
+      import "gui/toolkit" for PressSample, Button, MouseSample, Label, KeySample
 
       class Form1 is Form {
         formLoad(e as FormLoadEvent) {

@@ -21,6 +21,7 @@
 // codeActions`).
 
 import { importedNames, importInsertion } from "./imports.ts";
+import { ensureImports, typeClassNames } from "./type-imports.ts";
 import { ensureMember, handlerParams } from "../members.ts";
 import { findClass, tokenize, type Token } from "../outline.ts";
 import { offsetOf, type LocalName, type UnitScopes } from "./scopes.ts";
@@ -209,7 +210,8 @@ function quickFixes(host: ActionsHost, unit: SourceUnit, d: LangDiagnostic): Cod
       const className = host.provider.handlerClass?.(unit.id) ?? null;
       if (r?.kind !== "handler-stub" || !className) break;
       const params = handlerParams(r.sample);
-      const edit = ensureMember(unit.source, className, "method", r.method, params);
+      const withImports = ensureImports(unit.source, r.sample ? typeClassNames(r.sample) : []);
+      const edit = ensureMember(withImports, className, "method", r.method, params);
       if (edit.source === unit.source) break;
       out.push(
         editAction(
@@ -324,7 +326,8 @@ function generateHandlers(
     }
     if (declared.has(h.method)) continue;
     const params = handlerParams(h.sample);
-    const edit = ensureMember(unit.source, className, "method", h.method, params);
+    const withImports = ensureImports(unit.source, h.sample ? typeClassNames(h.sample) : []);
+    const edit = ensureMember(withImports, className, "method", h.method, params);
     if (edit.source === unit.source) continue;
     const span = diffSpan(unit.source, edit.source);
     out.push({

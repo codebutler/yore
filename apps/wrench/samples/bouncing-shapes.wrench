@@ -27,9 +27,10 @@ forms:
         props: {}
     menus: []
     code: |
-      import "gui/form" for Form
+      import "gui/form" for Form, FormLoadEvent
       import "gui/drawing" for Paint
       import "std/color" for Color
+      import "gui/toolkit" for CanvasUpdateEvent, Canvas, CanvasPaintEvent
 
       class Ball {
         construct new(x, y, dx, dy, r, color) {

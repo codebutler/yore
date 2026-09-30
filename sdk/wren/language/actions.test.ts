@@ -162,26 +162,74 @@ describe("refactorings", () => {
     expect(actionsAt(src2, at(src2, "Random.new"))).toEqual([]);
   });
 
-  test("Generate Event Handler: the object's events with no handler yet", () => {
+  test("Generate Event Handler: an unwired event is the app's to wire; a wired one gets its method", () => {
     const src =
-      "class Book {\n  construct new() {}\n  names_Click() {}\n  show() { names.clear() }\n}\n";
+      "class Book {\n  construct new() {}\n  picked(e) {}\n  show() { names.clear() }\n}\n";
     const extra = {
       handlers: () => [
-        { name: "names_Click", params: [], object: "names" },
-        { name: "names_DblClick", params: ["e"], object: "names" },
-        { name: "Form_Load", params: [] },
+        { object: "names", event: "Click", method: "picked", sample: "PressSample(of ListBox)" },
+        { object: "names", event: "DblClick", method: null, sample: null },
+        {
+          object: "names",
+          event: "KeyDown",
+          method: "namesKey",
+          sample: "KeySample(of ListBox)",
+        },
+        { object: "Form", own: true, event: "Load", method: null, sample: "FormLoadEvent" },
       ],
       handlerClass: () => "Book",
     };
     const list = actionsAt(src, at(src, "names.clear"), undefined, extra);
     expect(list.map((a) => [a.group, a.title])).toEqual([
-      ["Generate Event Handler", "names_DblClick(e)"],
+      ["Generate Event Handler", "DblClick…"],
+      ["Generate Event Handler", "KeyDown: namesKey(e as KeySample(of ListBox))"],
     ]);
-    expect(applied(list[0])).toContain("  names_DblClick(e) {\n    \n  }\n}\n");
-    expect(list[0]!.reveal?.at.line).toBe(7);
-    // On the class's name: the form's own events.
+    // Unwired: a command the app runs (it writes the wiring and the method).
+    expect(list[0]!.command).toEqual({
+      id: "language.newHandler",
+      args: { unit: "s", object: "names", event: "DblClick" },
+    });
+    // Wired but not written: the method, taking the event, and its imports.
+    expect(applied(list[1])).toBe(
+      'import "gui/toolkit" for KeySample\nimport "gui/lists" for ListBox\nclass Book {\n  construct new() {}\n  picked(e) {}\n  show() { names.clear() }\n\n  namesKey(e as KeySample(of ListBox)) {\n    \n  }\n}\n',
+    );
+    // On the class's name: the form's own events — after the quick fix for
+    // the wired method nobody wrote (reported there).
     const form = actionsAt(src, at(src, "Book"), undefined, extra);
-    expect(form.map((a) => a.title)).toEqual(["Form_Load()"]);
+    expect(form.map((a) => a.title)).toEqual([
+      "Write namesKey(e as KeySample(of ListBox))",
+      "Load…",
+    ]);
+  });
+
+  test("missing-handler: write the wired method; handler-mismatch: retype its parameter", () => {
+    const extra = {
+      handlers: () => [
+        { object: "go", event: "Click", method: "go_", sample: "PressSample(of Button)" },
+        { object: "box", event: "KeyDown", method: "typed", sample: "KeySample(of Input)" },
+        { object: "two", event: "Click", method: "both", sample: "PressSample(of Button)" },
+      ],
+      handlerClass: () => "Book",
+    };
+    const src =
+      'import "gui/toolkit" for PressSample\nclass Book {\n  typed(e as PressSample) {}\n  both(a, b) {}\n}\n';
+    const found = service(src, extra)
+      .diagnostics("s")
+      .map((d) => `${d.line}:${d.col} ${d.code} ${d.message}`);
+    expect(found).toEqual([
+      "2:7 missing-handler go's Click is wired to go_, which Book does not declare.",
+      "3:14 handler-mismatch box's KeyDown passes a KeySample, which is not a PressSample.",
+      "4:3 handler-mismatch both handles two's Click, which passes one value: a handler takes one parameter.",
+    ]);
+    const write = actionsAt(src, at(src, "Book"), undefined, extra).find((a) =>
+      a.title.startsWith("Write go_"),
+    )!;
+    expect(write.title).toBe("Write go_(e as PressSample(of Button))");
+    expect(applied(write)).toContain('import "gui/toolkit" for PressSample, Button\n');
+    expect(applied(write)).toContain("  go_(e as PressSample(of Button)) {\n    \n  }\n}\n");
+    const retype = actionsAt(src, at(src, "PressSample)"), undefined, extra)[0]!;
+    expect(retype.title).toBe("Change to KeySample(of Input)");
+    expect(applied(retype)).toContain("  typed(e as KeySample(of Input)) {}");
   });
 
   test("Extract Method: statements, what they read becomes parameters, one result returns", async () => {

@@ -104,7 +104,8 @@ lookup, and never hand-builds a completion list.
   a dotted chain with `completionMembersAt` (`sdk/platform/renderer/
   code-editor-completion.ts`). Test a provider through that same function.
 - **UI wiring** is shared too: `wireCodeLanguage(editor, { service, unit,
-  window, goTo, openHelp, values?, moreMenuItems? })` (`sdk/wren/language/
+  window, goTo, openHelp, values?, moreMenuItems? })` (`moreMenuItems` gives
+  fresh `Menu` items) (`sdk/wren/language/
   editor.ts`) hooks a `CodeEditor`'s hover, F12, right-click and completion
   to the service for one unit. The app supplies only where a `Definition`
   goes (`goTo`) and how Help opens; `values` lets a debugger's break-mode

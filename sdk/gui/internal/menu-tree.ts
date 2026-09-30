@@ -500,7 +500,8 @@ export class Menu {
           ...(item.#indicator ? { indicator: item.#indicator } : {}),
           ...(item.#shortcut || item.#hint ? { shortcut: item.#shortcut ?? item.#hint! } : {}),
           ...(item.#keepOpen ? { keepOpen: true } : {}),
-          action: () => item.click(),
+          // An item nothing listens to runs nothing (a palette leaves it out).
+          ...(item.#clicks.length ? { action: () => void item.click() } : {}),
         });
     }
     while (out.length && out[out.length - 1]!.separator) out.pop();

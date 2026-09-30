@@ -1,0 +1,66 @@
+scripts/poc/canvaskit-memory.poc.mjs
+  s_15775b112ea861::t_43bb8f03027e0d 1-10,18-20,26-75,77,84-89,100-123,125-132,134-137,139-144,149,151-152,155-162,166-172,174
+  s_15775b112ea861::t_cd23ba2904d588 11-17,76,145-148
+  s_15775b112ea861::t_96ce382869be70 94-97
+  s_15775b112ea861::t_205bd0b6f4ba2d 90-93,98-99,124,138,150
+  s_15775b112ea861::t_b3804ab1231147 153-154
+  s_15775b112ea861::t_3e78e0cfbb4797 133
+  s_15775b112ea861::t_891dd08560de9a 21-25,78-83,163-165,173
+sdk/platform/drawing/painter-worker-host.ts
+  s_15775b112ea861::t_3e78e0cfbb4797 19,23-27,85
+sdk/platform/drawing/canvaskit-surface.ts
+  s_15775b112ea861::t_b38a912122f48b 56-58,67-75,91-104,106-108
+sdk/wren/worker-client.ts
+  s_15775b112ea861::t_96ce382869be70 41-46
+  s_15775b112ea861::t_3e78e0cfbb4797 40,364
+docs/wren-workers.md
+  s_15775b112ea861::t_82271463a20f72 142-165
+blog/2026-09-29-drawing-in-the-programs-thread.md
+  s_15775b112ea861::t_0b6ac012d13038 212-241
+sdk/platform/drawing/thread.ts
+  s_15775b112ea861::t_b38a912122f48b 56-58
+sdk/platform/drawing/kit-module.ts
+  s_15775b112ea861::t_b38a912122f48b 1-10,14,17-22,27-32
+  s_15775b112ea861::t_3e78e0cfbb4797 24-26
+  s_15775b112ea861::t_68777cc4e40e98 11-13,15-16,23
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_15775b112ea861::t_75addc0a6e6021 644-660
+sdk/platform/drawing/surface-host.ts
+  s_15775b112ea861::t_b38a912122f48b 43
+vendor/canvaskit/SOURCE.md
+  s_15775b112ea861::t_b1657103eeff3a 3-11,14,18-19
+vendor/canvaskit/build-source.sh
+  s_15775b112ea861::t_cad07f8164b293 20,22,24
+vendor/canvaskit/canvaskit.cjs
+  s_15775b112ea861::t_ddbcc58174b1ad 24-26,33,51,78-82,84-85,91,93,160,184,196-197,199,237-244,247-248
+vendor/canvaskit/manifest.json
+  s_15775b112ea861::t_1520adf645f923 7-10,23-24
+vendor/canvaskit/patches/memory.patch
+  s_15775b112ea861::t_7ca5dafa57d197 1-21
+vendor/canvaskit/write-source-manifest.mjs
+  s_79a33e3faac997::t_a7e10b598c470e 18-19,32-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3ecd97d9a18d60e614c33d8f5bb812bb77c6643f",
+  "prompts": {},
+  "sessions": {
+    "s_15775b112ea861": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07ae071e-d27e-4549-9428-ed00409ef078",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_79a33e3faac997": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d92a49-3dcc-4292-8714-bc6dcd229a6a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

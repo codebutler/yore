@@ -44,3 +44,34 @@ System.print("still here")`),
     Promise.resolve().then(() => vm.interpret(`System.print("after")`)),
   ).rejects.toThrow();
 });
+
+test("Program.onOpen/onUrl hear the desktop's launches, the early ones included", async () => {
+  const { makeProgram, deliverIntent } = await import("../system/program/internal/program.ts");
+  const program = makeProgram({ title: "Notes", path: "", app: "droplet:Notes", end() {} });
+  const life = new AbortController();
+  const vm = await createTestVM({
+    stdlib: true,
+    hosts: { caller: () => ({ window: null, signal: life.signal, program }) },
+  });
+  // The file that launched it comes before the program listens.
+  deliverIntent(program, { kind: "open", paths: ["/Home/a.note"] });
+  // A relaunch nobody hears is over.
+  deliverIntent(program, { kind: "launch" });
+  expect(
+    await vm.interpret(`import "system/program" for Program
+Program.onOpen {|e| System.print("open %(e.paths)") }
+Program.onUrl {|e| System.print("url %(e.scheme) %(e.rest)") }
+Program.onLaunch { System.print("again") }`),
+  ).toBe(0);
+  await tick();
+  deliverIntent(program, { kind: "url", url: "notes:new", scheme: "notes", rest: "new" });
+  deliverIntent(program, { kind: "launch" });
+  await tick();
+  expect(vm.output()).toBe("open [/Home/a.note]\nurl notes new\nagain\n");
+  // The listeners end with the program.
+  life.abort();
+  deliverIntent(program, { kind: "launch" });
+  await tick();
+  expect(vm.output()).toBe("open [/Home/a.note]\nurl notes new\nagain\n");
+  vm.dispose();
+});

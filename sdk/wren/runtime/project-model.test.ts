@@ -4,7 +4,12 @@ import {
   PROJECT_VERSION,
   STARTUP_MAIN,
   WRONG_VERSION,
+  DEFAULT_APP_SPEC,
   addForm,
+  appSpecProblem,
+  shareProject,
+  splitExts,
+  splitList,
   addModule,
   blankProject,
   codeOnlyProject,
@@ -106,6 +111,51 @@ describe("blank project / parse / serialize", () => {
     const withIcon = setProjectInfo(p, { icon: "clock" });
     expect(parseProject(serializeProject(withIcon)).project.icon).toBe("clock");
     expect(setProjectInfo(withIcon, { icon: "clock" })).toBe(withIcon);
+  });
+
+  test("the app block round-trips; the defaults write no key", () => {
+    const p = twoForms();
+    expect(readFile(serializeProject(p)).project).not.toHaveProperty("app");
+    const app = {
+      ...DEFAULT_APP_SPEC,
+      scheme: "notes",
+      opens: ["note"],
+      openExts: ["txt"],
+      creates: [{ label: "Sticky Note", type: "note", defaultName: "Untitled note" }],
+      packages: ["sample"],
+    };
+    const withApp = setProjectInfo(p, { app });
+    const text = serializeProject(withApp);
+    expect(readFile(text).project.app).toEqual({
+      scheme: "notes",
+      opens: ["note"],
+      openExts: ["txt"],
+      creates: [{ label: "Sticky Note", type: "note", defaultName: "Untitled note" }],
+      packages: ["sample"],
+    });
+    expect(parseProject(text).project.app).toEqual(app);
+    // An equal spec is no change; identity survives a re-share.
+    expect(setProjectInfo(withApp, { app: { ...app } })).toBe(withApp);
+    expect(shareProject(withApp, parseProject(text)).project).toBe(withApp.project);
+  });
+
+  test("an app block that says something impossible is refused", () => {
+    const bad = (app: string) =>
+      [
+        "version: 8",
+        "project:",
+        "  name: X",
+        "  startup: f_1",
+        "  app:",
+        ...app.split("\n").map((l) => "    " + l),
+        "forms: []",
+      ].join("\n");
+    expect(() => parseProject(bad("scheme: 9lives"))).toThrow("is not a URL scheme");
+    expect(() => parseProject(bad("launch: sideways"))).toThrow("raise or new-window");
+    expect(() => parseProject(bad("opens: note"))).toThrow("list of strings");
+    expect(appSpecProblem({ ...DEFAULT_APP_SPEC, openExts: [".txt"] })).toContain("extension");
+    expect(splitExts(".txt, md")).toEqual(["txt", "md"]);
+    expect(splitList("a, b a")).toEqual(["a", "b"]);
   });
 
   test("projectFromRead never turns a failed read into a blank project", () => {

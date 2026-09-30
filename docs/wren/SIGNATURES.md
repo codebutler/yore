@@ -3176,6 +3176,20 @@ Keeps a script's own values between runs: small settings, a high score, recent f
 - `static remove(_,_)` → `system/prefs.Prefs.remove` — `remove(app: string, key: string)`. Forgets the value stored under key for app.
 - `static keys(_)` → `system/prefs.Prefs.keys` — `keys(app: string) → List<string>`. The keys app has stored values under, sorted.
 
+## OpenEvent (value, import "system/program")
+
+Which files the desktop asked the program to open.
+
+- `paths` — `paths: List<string>`. Their paths, in the order they were given.
+
+## UrlEvent (value, import "system/program")
+
+A URL for the program's scheme (`notes:new`, `notes:open?id=7`).
+
+- `url` — `url: string`. The whole URL, as it was given.
+- `scheme` — `scheme: string`. Its scheme, lowercase, without the colon.
+- `rest` — `rest: string`. Everything after `scheme:`.
+
 ## Program (value, import "system/program")
 
 The running program: the one making the call — a Wrench project, a Scribe script, a droplet, a page's server code.
@@ -3183,6 +3197,10 @@ The running program: the one making the call — a Wrench project, a Scribe scri
 - `static title()` → `system/program.Program.title` — `title() → string`. The program's name: a project's, a script's, a droplet's.
 - `static path()` → `system/program.Program.path` — `path() → string`. The folder the program lives in ("" when it has none).
 - `static end()` → `system/program.Program.end` — `end()`. Ends the program at once. A Wrench program's forms close without their Unload handlers (VB's End); a script stops where it is.
+- `static onOpen(_)` → `system/program.Program.onOpen` — `onOpen(handler: Fn(e))`. Calls handler with each set of files the desktop asks the program to open.
+- `static onUrl(_)` → `system/program.Program.onUrl` — `onUrl(handler: Fn(e))`. Calls handler with each URL of the program's scheme the desktop opens.
+- `static onLaunch(_)` → `system/program.Program.onLaunch` — `onLaunch(handler: Fn())`. Calls handler each time the program is launched again while it runs.
+- `static disc(_)` → `system/program.Program.disc` — `disc(id: string) → string`. Installs a disc package if it is not installed yet, mounts it, and returns where.
 
 ## Screen (service, import "system/screen")
 

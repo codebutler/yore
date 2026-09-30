@@ -5,6 +5,7 @@ import {
   parseProject,
   serializeProject,
   STARTUP_MAIN,
+  DEFAULT_APP_SPEC,
   type ProjectDoc,
 } from "../../sdk/wren/runtime/project-model.ts";
 import { createProjectStore, designTabId, codeTabId } from "./project-store.ts";
@@ -100,7 +101,13 @@ describe("project store", () => {
   test("a project with no forms opens on the code of Main's module", () => {
     const project: ProjectDoc = {
       ...blankProject(),
-      project: { name: "", description: "", startup: STARTUP_MAIN, icon: "" },
+      project: {
+        name: "",
+        description: "",
+        startup: STARTUP_MAIN,
+        icon: "",
+        app: DEFAULT_APP_SPEC,
+      },
       forms: [],
       modules: [
         { id: "m_util", name: "Util", code: "class Util {}\n" },
@@ -130,6 +137,7 @@ describe("project store", () => {
       description: "",
       startup: STARTUP_MAIN,
       icon: "",
+      app: DEFAULT_APP_SPEC,
     });
   });
 

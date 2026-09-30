@@ -96,6 +96,12 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "paint-brush",
   },
   {
+    file: "sketch-pad.wrench",
+    title: "Sketch Pad",
+    description: "Draw with the mouse: strokes kept as points, all repainted by a Canvas's Paint.",
+    icon: "pencil-hn",
+  },
+  {
     file: "oscilloscope.wrench",
     title: "Oscilloscope",
     description: "Paths, a sweep gradient, a blur and dashes: a Canvas's Painter at work.",

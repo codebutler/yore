@@ -44,6 +44,7 @@ import {
   type PathSpec,
   type ShaderSpec,
 } from "../platform/drawing/surfaces.ts";
+import { imageSize } from "../platform/drawing/image-size.ts";
 import { providePainters } from "./internal/painters.ts";
 
 /** Whether a paint fills shapes or strokes their outline. */
@@ -774,6 +775,47 @@ export class Path {
   }
 }
 
+// ── Bitmap ───────────────────────────────────────────────────────────────
+
+let bitmapBytes: (b: Bitmap) => Uint8Array;
+
+/**
+ * A picture from an image file's bytes (PNG, JPEG, GIF or WebP), for `drawImage`.
+ *
+ * Read the bytes with `Files.readBlob` (or `Http.fetch(url).bytes()`); the
+ * picture is decoded where it is drawn, once.
+ *
+ * @example
+ * ```wren
+ * import "gui/drawing" for Bitmap
+ * import "system/files" for Files
+ * var dot = Bitmap.new(Files.readBlob("/Home/Pictures/dot.png"))
+ * System.print(dot.width) //> 16
+ * ```
+ *
+ * @wren-handle
+ */
+export class Bitmap {
+  /** The picture's width, in pixels. */
+  readonly width: number;
+  /** The picture's height, in pixels. */
+  readonly height: number;
+  private readonly bytes: Uint8Array;
+
+  static {
+    bitmapBytes = (b) => b.bytes;
+  }
+
+  /** The picture these image file bytes hold (an error for bytes that are not a PNG, JPEG, GIF or WebP image). */
+  constructor(bytes: Uint8Array) {
+    const size = imageSize(bytes);
+    if (!size) throw new Error("Bitmap: these bytes are not a PNG, JPEG, GIF or WebP image.");
+    this.bytes = bytes;
+    this.width = size.width;
+    this.height = size.height;
+  }
+}
+
 // ── Painter ──────────────────────────────────────────────────────────────
 
 function fontSpec(font: Font | undefined) {
@@ -980,6 +1022,34 @@ export class Painter {
       radii(radius),
       fillPaint,
       borderPaint,
+    );
+  }
+
+  /**
+   * Draws a picture with its top-left at x, y, at its own size; a paint gives it an alpha, a blend mode or a filter, and with antialias off keeps pixels square when scaled.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Canvas
+   * import "gui/drawing" for Bitmap
+   * import "system/files" for Files
+   * var dot = Bitmap.new(Files.readBlob("/Home/Pictures/dot.png"))
+   * Canvas.new().onPaint {|e| e.painter.drawImage(dot, 10, 10) }
+   * ```
+   */
+  drawImage(bitmap: Bitmap, x: number, y: number, paint?: Paint): void {
+    this.draw().drawImage(bitmapBytes(bitmap), x, y, null, null, paint ? specOf(paint) : null);
+  }
+
+  /** Draws a picture stretched to fill bounds. */
+  drawImageRect(bitmap: Bitmap, bounds: Bounds, paint?: Paint): void {
+    this.draw().drawImage(
+      bitmapBytes(bitmap),
+      bounds.x,
+      bounds.y,
+      bounds.width,
+      bounds.height,
+      paint ? specOf(paint) : null,
     );
   }
 

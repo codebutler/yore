@@ -94,6 +94,7 @@
 // unloads, and ticks through the dispatch queue (or a dialog's loop) like an
 // event; Program answers for the project.
 
+import { setWindowDrawing } from "../../gui/internal/window-drawing.ts";
 import type { KeyStrokeSample, Widget, Window } from "../../gui/toolkit.ts";
 import { Label } from "../../gui/toolkit.ts";
 import { getProc } from "../../system/apps.ts";
@@ -157,7 +158,11 @@ import {
   type ErrorReport,
 } from "./run-bridge.ts";
 import { DEFAULT_PAGE_SETUP, type PageSetup } from "./print-model.ts";
-import { makeProgram } from "../../system/program/internal/program.ts";
+import {
+  deliverIntent,
+  makeProgram,
+  type ProgramIntent,
+} from "../../system/program/internal/program.ts";
 import type { Caller } from "../bindings/define.ts";
 import { Form } from "../../gui/form.ts";
 import { wrenLiteral } from "../bindings/dispatch.ts";
@@ -333,6 +338,10 @@ export interface RunHandle {
   /** The code the program is running, per form and module id (the
    *  snapshot, then each applied edit). */
   readonly appliedCode: () => ReadonlyMap<string, string>;
+  /** A launch from the desktop (a made app's file, URL or relaunch): the
+   *  program hears it through Program.onOpen / onUrl / onLaunch, or when it
+   *  first listens. Ignored once the run has ended. */
+  deliver(intent: ProgramIntent): void;
 }
 
 /** `localStorage["yore.wrench.runDebug"] = "1"` logs every input the run
@@ -602,6 +611,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       // its handle here, as a control's event has it.
       .onDragOver((e) => dragEvent(f, null, "DragOver", { e: withHandle(e) }))
       .onDrop((e) => dragEvent(f, null, "Drop", { e: withHandle(e) }));
+    // Its canvases and picture boxes draw in the program's own thread.
+    setWindowDrawing(host, vm?.drawing ?? null);
     f.host = host;
     return host;
   }
@@ -1093,6 +1104,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const program = makeProgram({
     title: info.title ?? project.forms[0]?.doc.form.name ?? "",
     path: info.path ?? "",
+    app: info.app,
     // After the host call that asked returns: ending disposes the VM.
     end: () => void later(0, () => end()),
   });
@@ -2323,5 +2335,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     applyCode,
     appliedCode: () => live,
     debug,
+    deliver: (intent) => {
+      if (!over()) deliverIntent(program, intent);
+    },
   };
 }

@@ -287,6 +287,8 @@ reads and writes.
 - **TextArea** — text over several lines, scrolling (`textArea1`, …).
 - **PictureBox** — a picture, a drawing surface and a container
   (`pictureBox1`, …). See *Drawing* below.
+- **Canvas** — a surface code paints a frame at a time, and animates
+  (`canvas1`, …). See *Drawing* below.
 - **GroupBox** — a titled frame that holds related controls (VB's Frame;
   `groupBox1`, …).
 - **Button** — a push button (`button1`, `button2`, …).
@@ -1170,6 +1172,48 @@ A PictureBox draws what code tells it to, VB6-style:
 - **Picture** shows a picture file behind the drawing.
 - `Date.now()` reads the local date and time (`hour`, `minute`, `second`,
   `year`, `month`, `day`, `weekday`).
+- The PictureBox's drawing is drawn in the program's own thread, like a
+  Canvas's.
+
+### Canvas
+
+A **Canvas** paints its whole picture in its **Paint** event, with the
+event's `painter` (import what you draw with from `gui/drawing`):
+
+```wren
+import "gui/form" for Form
+import "gui/drawing" for Paint, Bounds, Border
+import "std/color" for Color
+
+class Form1 is Form {
+  canvas1_Paint(e) {
+    var p = e.painter
+    p.clear(Color.window)
+    p.drawCircle(p.width / 2, p.height / 2, 30, Paint.new().color(Color.accent))
+    p.drawQuad(Bounds.new(8, 8, 120, 28), 6, Color.button, Border.new(1, Color.accent))
+  }
+}
+```
+
+- The painter draws shapes (`drawRect`, `drawRoundRect`, `drawCircle`,
+  `drawOval`, `drawArc`, `drawLine`, `drawPoints`, `drawPath`, `drawText`,
+  `drawImage`), and `drawQuad` — a rounded box with a fill and a border in
+  one call. `save`/`restore`, `translate`/`rotate`/`scale`, clips and
+  `saveLayer` apply to what follows. A **Paint** is a value: colour or
+  gradient, fill or stroke, width, dashes (`Dash`), a blur (`Blur`) or a
+  shadow (`Shadow`), a blend mode. A **Path** is built with `moveTo`,
+  `lineTo`, curves and shapes, and freezes the first time it is drawn.
+- Paint comes when the canvas first shows, when it is resized, when the
+  desktop's theme or accent changes, and on `refresh()`. Set **Animate**
+  (or `canvas1.animate = true`) and it comes every display frame, each one
+  after an **Update** event: change your state in Update (`e.elapsed` is
+  the seconds since the last one) and only draw it in Paint, so a repaint
+  the desktop asks for never moves anything. A window nobody can see stops
+  animating.
+- The drawing happens in the program's own thread, so thousands of shapes
+  a frame are cheap; a painter is only good during its Paint event.
+- Theme colours (`Color.accent`) are painted in the desktop's colours of
+  the moment, and a theme change repaints them.
 
 ## Make App
 
@@ -1194,6 +1238,45 @@ last form closes.
 - In the app, `System.print` goes nowhere, and a run-time error offers
   **End** or **Continue** (no Debug). A project that doesn't compile says why
   and doesn't open.
+
+### What the app does for the desktop
+
+**Project Properties ▸ App** says what the made app is to the rest of the
+desktop. Make App stamps it on the app, so the desktop offers it before the
+app has ever run:
+
+- **Opens types** and **Opens files**: file types (`memo`) and file-name
+  extensions (`txt`) the app opens. Double-clicking one, or **Open With**,
+  starts the app if it isn't running and hands it the file.
+- **URL scheme**: `memo` makes `memo:anything` (typed in Run, clicked in a
+  mail) reach the app.
+- **New menu**: rows for the desktop's **New ▸** menu. Each makes an empty
+  file of its type, which the app then opens.
+- **Disc packages**: packages the app needs, so Add/Remove Programs lists
+  them under it. `Program.disc("id")` installs and mounts one.
+
+The program hears these through `Program` (`import "system/program" for
+Program`), usually from its startup form's `Form_Load`. The file or URL
+that launched the app arrives as soon as the program listens:
+
+```wren
+import "gui/form" for Form
+import "system/program" for Program
+
+class Memos is Form {
+  Form_Load(e) {
+    Program.onOpen {|e|
+      for (path in e.paths) open(path)
+    }
+    Program.onUrl {|e|
+      if (e.rest == "new") newMemo()
+    }
+    Program.onLaunch { show() }   // launched again while it runs
+  }
+  open(path) { this.title = path }
+  newMemo() { this.title = "New memo" }
+}
+```
 
 ## New Project
 
@@ -1235,9 +1318,13 @@ nine Labels are the cells, a Shape frames the result) and **Resizable
 Notes** (resize the window: a Row toolbar stretches, the Fill notes
 grow, a Column keeps to the right edge, and Form_Resize reports the size),
 **Drag and Drop** (drag fruit between two lists, drag a note across the
-form, drop files from Filer to list their paths) and **Minesweeper** (the
+form, drop files from Filer to list their paths), **Minesweeper** (the
 board is Buttons made in code with `Button.new()`, each with its own
-`onClick`; the three level buttons share one handler and are a Group).
+`onClick`; the three level buttons share one handler and are a Group),
+**Bouncing Shapes** (a Canvas animates: Update moves the balls, Paint
+draws them), **Oscilloscope** (a Path, a sweep gradient, a blur and dashes
+every frame) and **Sketch Pad** (mouse strokes kept as points, all
+repainted by the Canvas's Paint).
 
 ## Panels
 

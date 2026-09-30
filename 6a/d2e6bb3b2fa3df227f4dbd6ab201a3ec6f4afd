@@ -1,0 +1,256 @@
+sdk/wren/vm-worker.ts
+  s_d855e559231b49::t_c80b3b73206079 135
+sdk/system/documents/internal/doc-export.ts
+  s_d855e559231b49::t_c80b3b73206079 28,80,85-87,89-93
+sdk/wren/test-vm.ts
+  s_d855e559231b49::t_c80b3b73206079 56-59,77-78
+apps/wrench/samples/contacts-library.wrench
+  s_d855e559231b49::t_c80b3b73206079 1-68
+CLAUDE.md
+  s_d855e559231b49::t_c80b3b73206079 122
+.claude/rules/gui-apps.md
+  s_d855e559231b49::t_c80b3b73206079 85-88,154-160,195-196,199-202,210,213-214,217,480-482,553,557-559,566-567,572-573,610,701,1013-1014,1119-1122
+apps/sheet/sheet-window.ts
+  s_d855e559231b49::t_c80b3b73206079 6,13,368,375-389,395-407,563
+sdk/gui/internal/widgets/tab-strip-overflow.ts
+  s_d855e559231b49::t_c80b3b73206079 18
+apps/page/index.ts
+  s_d855e559231b49::t_c80b3b73206079 14,143-150
+apps/wire/index.ts
+  s_d855e559231b49::t_c80b3b73206079 1,52
+apps/buzz/chat-room-view.ts
+  s_d855e559231b49::t_c80b3b73206079 8,28,105,110-112,115-116,184-189,332-337
+sdk/gui/internal/menu-engine.ts
+  s_d855e559231b49::t_c80b3b73206079 1-1014
+sdk/wren/runtime/made-app.test.ts
+  s_d855e559231b49::t_c80b3b73206079 18-25,67-68,92-93,100-113
+sdk/system/desktops.ts
+  s_d855e559231b49::t_c80b3b73206079 28,268-276
+shell/taskbar/volume.ts
+  s_d855e559231b49::t_c80b3b73206079 23,37-38,209-213
+sdk/gui/menu.ts
+  s_d855e559231b49::t_c80b3b73206079 1-5,7-8,10-17,22,24,26-54,57,61,64,67,69
+sdk/system/scripting/internal/droplet-manifest.ts
+  s_d855e559231b49::t_c80b3b73206079 299-303,313-314
+docs/superpowers/plans/2026-09-30-wrench-f12.md
+  s_d855e559231b49::t_c80b3b73206079 1-73
+sdk/gui/internal/menu-tree.ts
+  s_d855e559231b49::t_c80b3b73206079 17,79-80,362,413,456-458,461-463,466-468,471-477,519-520
+shell/taskbar/tray.ts
+  s_d855e559231b49::t_c80b3b73206079 18,187
+shell/desktop/context-menu.ts
+  s_d855e559231b49::t_c80b3b73206079 16,19-20,24-26,31-36,60-62,64-66,71,74-77
+sdk/wren/main.ts
+  s_d855e559231b49::t_c80b3b73206079 2,52-53,96-100,211,219
+apps/wrench/view.test.ts
+  s_d855e559231b49::t_c80b3b73206079 8,253,518-521,524,530,534-536,538,554-556,573-575,590,670-678,680-681
+sdk/wren/language/diagnostics.test.ts
+  s_d855e559231b49::t_c80b3b73206079 317-322
+sdk/wren/runtime/run-bridge.ts
+  s_d855e559231b49::t_c80b3b73206079 14,21-30,42-44,50-59,63-64,66-68,71-77,82
+apps/egg/index.ts
+  s_d855e559231b49::t_c80b3b73206079 1,54
+apps/chirp/view.ts
+  s_d855e559231b49::t_c80b3b73206079 12,43,419-420,423-428,934-951,959-961,1294-1315
+apps/settings-yorenet/server-view.ts
+  s_d855e559231b49::t_c80b3b73206079 14,320,322-329
+apps/machines/vm-view.ts
+  s_d855e559231b49::t_c80b3b73206079 27,329-352
+apps/stickies/index.ts
+  s_d855e559231b49::t_c80b3b73206079 1,41,222-226,340-359
+apps/wrench/samples/phone-book.wrench
+  s_d855e559231b49::t_c80b3b73206079 1-102
+sdk/system/scripting/internal/droplet-manifest.test.ts
+  s_d855e559231b49::t_c80b3b73206079 232-249
+sdk/gui/commands.test.ts
+  s_d855e559231b49::t_c80b3b73206079 3,7-26
+sdk/system/windows/mount.ts
+  s_d855e559231b49::t_c80b3b73206079 250,987-989,1019,1032,1041-1042,1048,1050-1062
+sdk/lib/gecko/chrome.ts
+  s_d855e559231b49::t_c80b3b73206079 57-58,301-310,312
+apps/brush/index.ts
+  s_d855e559231b49::t_c80b3b73206079 14,140-143
+shell/file-manager/places-tree.ts
+  s_d855e559231b49::t_c80b3b73206079 34,330-336
+apps/wrench/code-view.ts
+  s_d855e559231b49::t_c80b3b73206079 16,168,339,341-348,350-351,375,379-387,389-391,393,402-403,475,478-481,484-489
+.claude/rules/wren.md
+  s_d855e559231b49::t_c80b3b73206079 107-108
+apps/linux/index.ts
+  s_d855e559231b49::t_c80b3b73206079 17,129-134,222,230-236,249-256,265-272,275-283
+sdk/wren/droplets.ts
+  s_d855e559231b49::t_c80b3b73206079 534-538,588-589
+apps/atlas/map-canvas.ts
+  s_d855e559231b49::t_c80b3b73206079 23,696-708,712-716,720
+sdk/gui/code-editor-commands.ts
+  s_d855e559231b49::t_c80b3b73206079 8,34-36,38-43
+sdk/wren/language/editor.ts
+  s_d855e559231b49::t_c80b3b73206079 43-44,88-90,159-161,532-537,542,552-555,560,573,639-659,665,667-674,681,806-808,810-812,814,817-821,826-830,833-836,838-840,843-848,865
+sdk/gui/internal/menu-engine.test.ts
+  s_d855e559231b49::t_c80b3b73206079 1-266
+sdk/system/windows.ts
+  s_d855e559231b49::t_c80b3b73206079 544-549,551-561
+shell/tray/sync.ts
+  s_d855e559231b49::t_c80b3b73206079 4,55-60
+sdk/wren/generated/gui/toolkit/Menu.ts
+  s_d855e559231b49::t_c80b3b73206079 33,119,129
+apps/beacon/view.ts
+  s_d855e559231b49::t_c80b3b73206079 23,96,326,328-330,333-334,336,546,548-550,561-562,564
+sdk/wren/module-names.ts
+  s_d855e559231b49::t_c80b3b73206079 1-58
+apps/help/sdk-index.json
+  s_d855e559231b49::t_c80b3b73206079 1
+apps/wrench/menu-editor.ts
+  s_d855e559231b49::t_c80b3b73206079 13,176,180-182,184-185
+apps/wrench/samples.test.ts
+  s_d855e559231b49::t_c80b3b73206079 42-56,66,74,88,900-942
+  s_d855e559231b49::t_b021d8fbec8eab 943
+apps/buzz/index.ts
+  s_d855e559231b49::t_c80b3b73206079 1,193,305-308,341-344,346-350
+sdk/wren/generated/gui/toolkit/Window.ts
+  s_d855e559231b49::t_c80b3b73206079 88-95,151-160
+sdk/gui/internal/menu-tree.test.ts
+  s_d855e559231b49::t_c80b3b73206079 8,134,143-145,153-176
+shell/taskbar/quick-launch.ts
+  s_d855e559231b49::t_c80b3b73206079 28,42-43,281,283-284,286-290,292
+apps/buzz/scripts/menu.ts
+  s_d855e559231b49::t_c80b3b73206079 1,9,14-20,24,26-30,37
+apps/wrench/sample-catalog.ts
+  s_d855e559231b49::t_c80b3b73206079 24-27,30-32,177-189
+apps/slide/slide-window.ts
+  s_d855e559231b49::t_c80b3b73206079 9,27,137,207-208,211-214,218,220-224,227,229-230,233-246,704-719,753,756-763,776-785,787
+sdk/wren/index.ts
+  s_d855e559231b49::t_c80b3b73206079 180,184
+apps/page/driver.ts
+  s_d855e559231b49::t_c80b3b73206079 25,27,484,497-522,526
+apps/text/index.ts
+  s_d855e559231b49::t_c80b3b73206079 12,156,159-177,180-184
+docs/wren/SIGNATURES.md
+  s_d855e559231b49::t_c80b3b73206079 1917-1918,1929-1931,1950-1951,1983-1984
+shell/file-manager/icon-menu.ts
+  s_d855e559231b49::t_c80b3b73206079 38,40-42,141-144,217-218,220-224,229,238-244,253-260,278-280,292-296,299-300,302-304,308-310,313-315,318,320-324,336-341,344-346,349,365-368,370-372
+sdk/gui/internal/widgets/select.ts
+  s_d855e559231b49::t_c80b3b73206079 4,178
+apps/wrench/index.ts
+  s_d855e559231b49::t_c80b3b73206079 8,62,220,222,329,331-335,338-347,350-351,353-366,369-373,376-377,379-385,387-395,398-400,876-899,910-911,1105-1112,1115-1116,1530
+sdk/gui/internal/widgets/dock-layout.ts
+  s_d855e559231b49::t_c80b3b73206079 57
+sdk/gui/internal/window-presenter.ts
+  s_d855e559231b49::t_c80b3b73206079 8,29-30,36-38
+apps/wrench/help.md
+  s_d855e559231b49::t_c80b3b73206079 868-896,1304-1305,1434-1438
+sdk/wren/worker-protocol.ts
+  s_d855e559231b49::t_c80b3b73206079 13-14
+sdk/wren/language/diagnostics.ts
+  s_d855e559231b49::t_c80b3b73206079 22,693-695
+apps/slide/slide-window.test.ts
+  s_d855e559231b49::t_c80b3b73206079 11,403-406,423,427-430,439,441-442,447-448
+sdk/wren/types.ts
+  s_d855e559231b49::t_c80b3b73206079 245-249
+apps/wrench/view.ts
+  s_d855e559231b49::t_c80b3b73206079 92,271,273,275,277,279,352-354,357-361,691,699,705,713,719,723-725,733,737,743,748-751,758,987,990-992,995-996,1006-1008,1010,1182,1184,1224-1229,1260,1955-1960,1976,1983,1985,1987,1990-1997,2000-2008,2011-2015,2020-2024,2222,2323-2329,2331-2334,2341-2342,2347,2358,2361-2362,2364,2371-2373,2515-2516,2519
+apps/cam/index.ts
+  s_d855e559231b49::t_c80b3b73206079 1,13,35-50
+scripts/check-public-imports.mjs
+  s_d855e559231b49::t_c80b3b73206079 49
+sdk/wren/worker-client.ts
+  s_d855e559231b49::t_c80b3b73206079 60,419
+sdk/gui/environment-overlays.test.ts
+  s_d855e559231b49::t_c80b3b73206079 8
+sdk/wren/generated/gui/toolkit/host.ts
+  s_d855e559231b49::t_c80b3b73206079 1651-1657
+apps/terminal/index.ts
+  s_d855e559231b49::t_c80b3b73206079 1,60-77,80-81,84-105
+apps/mail/index.ts
+  s_d855e559231b49::t_c80b3b73206079 1,24,424,426,429-433,437,441-445,449-457
+apps/amp/index.ts
+  s_d855e559231b49::t_c80b3b73206079 49-50,193-200,529,531,533,535-540,542-554
+apps/scribe/view.ts
+  s_d855e559231b49::t_c80b3b73206079 9,397-398,446-451,453,455,511,513-535,537-540
+shell/tray/yorenet.ts
+  s_d855e559231b49::t_c80b3b73206079 25-30,44-45,134,136,138,140,142-143
+  s_d855e559231b49::t_bda5fdb9fe36a8 24
+apps/sheet/index.ts
+  s_d855e559231b49::t_c80b3b73206079 11,142-145
+apps/butler/index.ts
+  s_d855e559231b49::t_c80b3b73206079 57,347-369,372
+sdk/gui/internal/widgets/console.ts
+  s_d855e559231b49::t_c80b3b73206079 2,179,185
+sdk/wren/runtime/libraries.ts
+  s_d855e559231b49::t_c80b3b73206079 1-263
+sdk/gui/internal/widgets/window.ts
+  s_d855e559231b49::t_c80b3b73206079 40-41,297,301-340,385
+sdk/wren/runtime/run-bridge.test.ts
+  s_d855e559231b49::t_c80b3b73206079 9,37-68
+  s_d855e559231b49::t_12abe0d1c6df7a 69
+sdk/wren/runtime/made-app.ts
+  s_d855e559231b49::t_c80b3b73206079 50-53,138-147,237-244,252-256,264-265
+apps/burst/index.ts
+  s_d855e559231b49::t_c80b3b73206079 15,57,166-171,288-290
+scripts/e2e/wrench-samples-smoke.mjs
+  s_d855e559231b49::t_c80b3b73206079 893-919
+shell/taskbar/context-menu.ts
+  s_d855e559231b49::t_c80b3b73206079 7,28-32
+sdk/gui/commands.ts
+  s_d855e559231b49::t_c80b3b73206079 8-9,22-30,33,35,42
+apps/calendar/views/week.ts
+  s_d855e559231b49::t_c80b3b73206079 12,132-136
+apps/spin/view.ts
+  s_d855e559231b49::t_c80b3b73206079 22,759-761,764-768,772-776,780-781,784
+sdk/system/documents.ts
+  s_d855e559231b49::t_c80b3b73206079 52-53,112-114,238-239,242-244,251-252,254-265,274-281,286,288,291,293,299-301,320-337,343-347,356,359-362,364,366-367,472,474-478,481,483,486,490
+shell/taskbar/task-buttons.ts
+  s_d855e559231b49::t_c80b3b73206079 6,95-96,108-118,120-137,139-141
+sdk/wren/runtime/runtime.ts
+  s_d855e559231b49::t_c80b3b73206079 106,115,161,177-184,314-319,376-384,728-729,731-732,1450-1461,2241-2250,2269-2274,2281-2285,2288,2380-2382,2439-2449,2455-2456,2514-2515,2517-2518
+apps/wire/view.ts
+  s_d855e559231b49::t_c80b3b73206079 15,38,104-108,111-112,114
+shell/taskbar/start-menu.ts
+  s_d855e559231b49::t_c80b3b73206079 23,50-52,700,702-718,720-721,724-726
+apps/tasks/view.ts
+  s_d855e559231b49::t_c80b3b73206079 10,140-144,146,148,150,186-192,194
+apps/slide/index.ts
+  s_d855e559231b49::t_c80b3b73206079 12,177-182
+shell/desktop/index.ts
+  s_d855e559231b49::t_c80b3b73206079 27,116-117,300-308,329-339
+apps/calendar/views/month.ts
+  s_d855e559231b49::t_c80b3b73206079 15,117-120
+sdk/wren/runtime/libraries.test.ts
+  s_d855e559231b49::t_c80b3b73206079 1-168
+sdk/system/command-palette.ts
+  s_d855e559231b49::t_c80b3b73206079 11,16-17
+sdk/gui/internal/widgets/tool-button.ts
+  s_d855e559231b49::t_c80b3b73206079 4,173
+apps/scribe/index.ts
+  s_d855e559231b49::t_c80b3b73206079 21,70,134-138,140-151
+sdk/wren/runtime/test-run.ts
+  s_d855e559231b49::t_c80b3b73206079 12,42,114-118,516-524,526-527
+sdk/wren/module-names.test.ts
+  s_d855e559231b49::t_c80b3b73206079 1-47
+sdk/gui/internal/widgets/toolbar.ts
+  s_d855e559231b49::t_c80b3b73206079 22
+vendor/wren/SOURCE.md
+  s_d855e559231b49::t_64090251eaab65 6,17-19
+vendor/wren/build.sh
+  s_d855e559231b49::t_40836840832d7b 123
+vendor/wren/wren.mjs
+  s_d855e559231b49::t_ace0aa79993db8 2
+vendor/wren/wren_host.c
+  s_d855e559231b49::t_c9ac74e38923e0 101-111,364-372,400
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6ad2e6bb3b2fa3df227f4dbd6ab201a3ec6f4afd",
+  "prompts": {},
+  "sessions": {
+    "s_d855e559231b49": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "80cfea47-cbe8-4b86-9fb4-a883140b9e70",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

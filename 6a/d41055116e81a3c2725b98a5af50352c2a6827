@@ -1,0 +1,95 @@
+sdk/wren/generated/net/yorelink/SharedMapChange.ts
+  s_d855e559231b49::t_4e4ac9bdccc7b3 1-24
+sdk/wren/generated/net/yorelink/SessionMembersChangeEvent.ts
+  s_d855e559231b49::t_4e4ac9bdccc7b3 1-14
+sdk/wren/generated/net/yorelink/SharedText.ts
+  s_d855e559231b49::t_4e4ac9bdccc7b3 1-39
+sdk/wren/generated/net/yorelink/SharedList.ts
+  s_d855e559231b49::t_4e4ac9bdccc7b3 1-37
+sdk/net/yorelink/doc.ts
+  s_d855e559231b49::t_676dd012ff5388 1-5
+  s_d855e559231b49::t_ce063aa530bc7f 6-470
+.claude/rules/wren.md
+  s_d855e559231b49::t_4bf2365bc80e02 520-521
+sdk/net/yorelink/internal/yorelink-doc.ts
+  s_d855e559231b49::t_ce063aa530bc7f 31
+sdk/net/yorelink/share.ts
+  s_d855e559231b49::t_676dd012ff5388 38
+sdk/wren/generated/net/yorelink/SessionMember.ts
+  s_d855e559231b49::t_4e4ac9bdccc7b3 1-19
+.claude/rules/yorelink.md
+  s_d855e559231b49::t_4bf2365bc80e02 4,15,17-18
+sdk/net/yorelink.ts
+  s_d855e559231b49::t_2605c31a9841ab 139
+  s_d855e559231b49::t_4e4ac9bdccc7b3 194
+  s_d855e559231b49::t_adecbc7004ea16 1-9,11-55,57-127,130-138,140,142-144,146-148,150-153,155-158,160-163,165-169,171-175,177-181,183-186,188-191,193,195-196,198-207,209-224,226-228,230-233,235-276,280-426,429-430,433-446,449-472,474-506,508-618
+  s_d855e559231b49::t_4d74c149b24f8b 507
+sdk/wren/generated/net/yorelink/Session.ts
+  s_d855e559231b49::t_4e4ac9bdccc7b3 1-89
+apps/burst/share.ts
+  s_d855e559231b49::t_ce063aa530bc7f 10
+apps/text/index.ts
+  s_d855e559231b49::t_676dd012ff5388 550
+CLAUDE.md
+  s_d855e559231b49::t_4bf2365bc80e02 90,114
+apps/wrench/samples/two-player-tic-tac-toe.wrench
+  s_d855e559231b49::t_b8b0b477076e2d 1-378
+sdk/wren/generated/net/yorelink/YoreLink.ts
+  s_d855e559231b49::t_4e4ac9bdccc7b3 1-28
+apps/text/share.ts
+  s_d855e559231b49::t_ce063aa530bc7f 20
+sdk/wren/runtime/test-run.ts
+  s_d855e559231b49::t_9aee5771b3e00d 30,102-103,626
+  s_d855e559231b49::t_544a2577b3c984 627-629
+apps/wrench/sample-catalog.ts
+  s_d855e559231b49::t_a9f2cfb2fadfdf 147-151
+  s_d855e559231b49::t_71eef87d78d2c1 146
+sdk/wren/runtime/test-session.ts
+  s_d855e559231b49::t_9aee5771b3e00d 86-87
+  s_d855e559231b49::t_19952bd3474339 1-85,88-148
+apps/help/wren-examples.test.ts
+  s_d855e559231b49::t_9aee5771b3e00d 63,762
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_d855e559231b49::t_4bf2365bc80e02 840-856,898-901
+sdk/net/yorelink/internal/session-link.ts
+  s_d855e559231b49::t_24c54073ded8ef 1-45
+sdk/wren/generated/net/yorelink/SharedChange.ts
+  s_d855e559231b49::t_4e4ac9bdccc7b3 1-16
+docs/wren/SIGNATURES.md
+  s_d855e559231b49::t_4e4ac9bdccc7b3 2383-2487
+sdk/wren/generated/net/yorelink/SharedMap.ts
+  s_d855e559231b49::t_4e4ac9bdccc7b3 1-11,13-33
+  s_d855e559231b49::t_2605c31a9841ab 12
+sdk/net/yorelink.test.ts
+  s_d855e559231b49::t_b3e200ac9e93e8 1-123
+sdk/wren/generated/net/yorelink/host.ts
+  s_d855e559231b49::t_4e4ac9bdccc7b3 1-162
+sdk/wren/generated/net/yorelink/index.ts
+  s_d855e559231b49::t_4e4ac9bdccc7b3 1-44
+sdk/wren/generated/net/yorelink/SessionStatus.ts
+  s_d855e559231b49::t_4e4ac9bdccc7b3 1-24
+apps/wrench/samples.test.ts
+  s_d855e559231b49::t_675fa304d5a390 21,297-354
+  s_d855e559231b49::t_a9f2cfb2fadfdf 66
+  s_d855e559231b49::t_668a3820dbe6d5 355-357
+sdk/wren/generated/host.ts
+  s_d855e559231b49::t_4e4ac9bdccc7b3 21,56
+sdk/wren/generated/index.ts
+  s_d855e559231b49::t_4e4ac9bdccc7b3 22,62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6ad41055116e81a3c2725b98a5af50352c2a6827",
+  "prompts": {},
+  "sessions": {
+    "s_d855e559231b49": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "80cfea47-cbe8-4b86-9fb4-a883140b9e70",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

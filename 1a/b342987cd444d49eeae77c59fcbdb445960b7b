@@ -1,0 +1,49 @@
+docs/wren/desktop/droplet.md
+  s_1a5e6f788db575::t_ad6c18988f09aa 1-56
+scripts/e2e/retained-droplet.mjs
+  s_1a5e6f788db575::t_a8482551ae7a11 32
+sdk/system/scripting/internal/droplet-manifest.test.ts
+  s_1a5e6f788db575::t_aa0a3b78ee5551 137-139
+  s_1a5e6f788db575::t_0a5a8aa059c90a 141-142
+  s_1a5e6f788db575::t_c2826fc60377c9 11,77,94,114-119,121,126-136,140
+blog/2026-09-30-main-is-a-droplet.md
+  s_1a5e6f788db575::t_b8db190b3821d7 1-78
+docs/wren/desktop/runtime.md
+  s_1a5e6f788db575::t_60d5fa5c0e9cae 46
+docs/cross-app-scripting.md
+  s_1a5e6f788db575::t_6b024e07c51ade 1254-1262
+sdk/wren/stdlib/droplet.wren
+  s_1a5e6f788db575::t_81b05af7853fdd 1-22
+sdk/wren/runtime/form-model.ts
+  s_1a5e6f788db575::t_cecf7b851a16f1 317
+sdk/wren/droplets.ts
+  s_1a5e6f788db575::t_5d60f70fb92901 12-14,64,166-171
+docs/superpowers/plans/2026-09-29-wren-type-hints.md
+  s_1a5e6f788db575::t_1f0a736f2d8dc3 750,752,768-769
+sdk/wren/stdlib-files.ts
+  s_1a5e6f788db575::t_3a245abf28726d 7,12
+sdk/wren/reference.ts
+  s_1a5e6f788db575::t_3a245abf28726d 726
+.claude/rules/wren.md
+  s_1a5e6f788db575::t_26177237edab98 616-617
+sdk/system/scripting/internal/droplet-manifest.ts
+  s_1a5e6f788db575::t_707223e4fd2640 334,337,352-365,370
+  s_1a5e6f788db575::t_52f07c7654ee4a 371
+  s_1a5e6f788db575::t_aa0a3b78ee5551 366-369
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "1ab342987cd444d49eeae77c59fcbdb445960b7b",
+  "prompts": {},
+  "sessions": {
+    "s_1a5e6f788db575": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f024959d-9f51-4986-a315-37a15523d936",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

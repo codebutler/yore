@@ -251,7 +251,7 @@
             "nextDesktop",
             "prevDesktop",
             "initVirtualDesktops",
-            "createDesktopBuzz"
+            "createDesktopPager"
           ]
         },
         {

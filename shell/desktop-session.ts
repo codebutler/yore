@@ -303,7 +303,7 @@ export function createDesktopSession(options: DesktopSessionOptions) {
       },
       createQuickLaunch: quickLaunch.createQuickLaunch,
       createTray: tray.createTray,
-      createDesktopBuzz: null,
+      createDesktopPager: null,
       createTaskButtons: () =>
         createTaskButtons({
           desktopEnvironment,

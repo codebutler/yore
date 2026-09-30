@@ -29,7 +29,7 @@ export interface TaskbarDependencies {
   createTaskButtons: () => Box;
   createTray: (() => Box) | null;
   createClock: () => Box;
-  createDesktopBuzz: (() => Box) | null;
+  createDesktopPager: (() => Box) | null;
   createShowDesktop: (() => Box) | null;
   initEdge: (root: Surface) => Dispose;
   initTaskbarContextMenu: (root: Surface) => void;
@@ -55,7 +55,7 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
     createTaskButtons,
     createTray,
     createClock,
-    createDesktopBuzz,
+    createDesktopPager,
     createShowDesktop,
     initEdge,
     initTaskbarContextMenu,
@@ -175,14 +175,14 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
           .borderTop(upright ? accentColor(0.35) : foregroundColor(0.85), upright ? 1 : 0);
       }),
     );
-    const buzz = createDesktopBuzz?.().controlId("yore-desktop-buzz");
-    if (buzz) {
-      if (mobile) buzz.hidden();
-      else buzz.inlineFlex();
-      buzz.own(
+    const pager = createDesktopPager?.().controlId("yore-desktop-pager");
+    if (pager) {
+      if (mobile) pager.hidden();
+      else pager.inlineFlex();
+      pager.own(
         effect(() => {
           const upright = vertical.get();
-          buzz
+          pager
             .padY(upright ? 9 : 0)
             .padX(upright ? 0 : 9)
             .borderLeft(upright ? foregroundColor(0.85) : accentColor(0.35), upright ? 0 : 1)
@@ -212,7 +212,7 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
         tasks,
         tray?.noDrag(),
         clock.noDrag(),
-        buzz?.noDrag(),
+        pager?.noDrag(),
         showDesktop?.noDrag(),
       ].filter((widget): widget is Box => !!widget),
     );

@@ -1,7 +1,7 @@
 // Original full taskbar composition, shared by desktop startup.
 import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
-import { createDesktopBuzz } from "../../sdk/system/desktops.ts";
+import { createDesktopPager } from "../../sdk/system/desktops.ts";
 import { applyEdge, edgeForPoint, getEdge, initEdge, isVertical, taskbarEdge } from "./edge.ts";
 import { clockDependencies } from "./clock.ts";
 import { initTaskbarContextMenu } from "./context-menu.ts";
@@ -32,7 +32,7 @@ export function createDesktopShell(
         isVertical,
         hostsEnabled,
         setHostedTaskbarDock,
-        createDesktopBuzz,
+        createDesktopPager,
         initEdge,
         initTaskbarContextMenu,
         initVolume,

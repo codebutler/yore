@@ -11,7 +11,7 @@ import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
 // a cube over warm face bitmaps from the desktop host. Otherwise it cuts
 // instantly — no reparent-capture middle path.
 //
-// Triggers: Ctrl+Alt+←/→ (keyboard broker) and a taskbar buzz (its own group
+// Triggers: Ctrl+Alt+←/→ (keyboard broker) and a taskbar pager (its own group
 // next to Show Desktop).
 
 import {
@@ -110,7 +110,7 @@ export async function switchToDesktop(target: number) {
   if (!hostsEnabled()) {
     current = target;
     applyVisibility();
-    updateBuzz();
+    updatePager();
     busEmit(TOPIC_WINDOWS_CHANGED);
     return;
   }
@@ -122,7 +122,7 @@ export async function switchToDesktop(target: number) {
     if (!fromFace) {
       current = target;
       applyVisibility();
-      updateBuzz();
+      updatePager();
       busEmit(TOPIC_WINDOWS_CHANGED);
       return;
     }
@@ -131,7 +131,7 @@ export async function switchToDesktop(target: number) {
     if (!primeCube(fromFace)) {
       current = target;
       applyVisibility();
-      updateBuzz();
+      updatePager();
       busEmit(TOPIC_WINDOWS_CHANGED);
       return;
     }
@@ -139,11 +139,11 @@ export async function switchToDesktop(target: number) {
     for (let j = sign; Math.abs(j) <= Math.abs(steps); j += sign) {
       current = (((current + sign) % NUM_DESKTOPS) + NUM_DESKTOPS) % NUM_DESKTOPS;
       applyVisibility();
-      // Task buttons and the buzz live in the screen host with the
+      // Task buttons and the pager live in the screen host with the
       // windows. Publish before capture so the incoming face's bar
       // matches that desktop. The cube overlay is already up, so the
       // live composite can change without a flash.
-      updateBuzz();
+      updatePager();
       busEmit(TOPIC_WINDOWS_CHANGED);
       const face = await captureDesktopFace({ settleBar: true });
       faces.push({ canvas: face || fromFace, phi: (j * Math.PI) / 2 });
@@ -161,16 +161,16 @@ export function prevDesktop() {
   switchToDesktop(current - 1);
 }
 
-// ── Taskbar buzz ────────────────────────────────────────────────────
+// ── Taskbar pager ────────────────────────────────────────────────────
 // A 2×2 cell grid in its own taskbar group (next to Show Desktop). Clicking a
 // square switches to that desktop; right-click picks one from a menu.
-let renderedBuzz: Box | null = null;
-let buzzActive: Signal<boolean>[] = [];
-let buzzLabel: Signal<string> | null = null;
+let renderedPager: Box | null = null;
+let pagerActive: Signal<boolean>[] = [];
+let pagerLabel: Signal<string> | null = null;
 
-function updateBuzz() {
-  for (let i = 0; i < buzzActive.length; i++) buzzActive[i].set(i === current);
-  buzzLabel?.set(`Desktop ${current + 1} of ${NUM_DESKTOPS}`);
+function updatePager() {
+  for (let i = 0; i < pagerActive.length; i++) pagerActive[i].set(i === current);
+  pagerLabel?.set(`Desktop ${current + 1} of ${NUM_DESKTOPS}`);
 }
 
 export function initVirtualDesktops() {
@@ -185,7 +185,7 @@ export function initVirtualDesktops() {
     return true;
   });
 
-  updateBuzz();
+  updatePager();
 
   const stopKeys = pushHandler("virtual-desktops", (e) => {
     if (!e.ctrl || !e.alt || e.meta) return false;
@@ -204,7 +204,7 @@ export function initVirtualDesktops() {
   // Pre-warm the cube (load the module + compile its WebGL shaders + run one
   // throwaway draw) so the first desktop switch never stalls. Kick it off as
   // soon as the browser is idle after boot — earlier than a fixed timer — and
-  // also on first buzz hover as a backstop against a very early click.
+  // also on first pager hover as a backstop against a very early click.
   if (hostsEnabled()) {
     let warmed = false;
     const warm = () => {
@@ -217,7 +217,7 @@ export function initVirtualDesktops() {
         .catch(() => {});
     };
     scheduleIdle(warm, 1500);
-    renderedBuzz?.onPointer((event) => {
+    renderedPager?.onPointer((event) => {
       if (event.phase === "enter") warm();
     });
   }
@@ -231,7 +231,7 @@ export function initVirtualDesktops() {
   };
 }
 
-export function createDesktopBuzz(): Box {
+export function createDesktopPager(): Box {
   const active = Array.from({ length: NUM_DESKTOPS }, (_, i) => signal(i === current));
   const label = signal(`Desktop ${current + 1} of ${NUM_DESKTOPS}`);
   const grid = new Box().cols(2).gap(2).w(16).h(16).radioGroup();
@@ -293,15 +293,15 @@ export function createDesktopBuzz(): Box {
       // the bar's menu replace the desktop list.
       return { type: "consume" };
     });
-  renderedBuzz = root;
-  buzzActive = active;
-  buzzLabel = label;
+  renderedPager = root;
+  pagerActive = active;
+  pagerLabel = label;
   root.own(effect(() => root.ariaLabel(label.get())));
   root.own(() => {
-    if (renderedBuzz !== root) return;
-    renderedBuzz = null;
-    buzzActive = [];
-    buzzLabel = null;
+    if (renderedPager !== root) return;
+    renderedPager = null;
+    pagerActive = [];
+    pagerLabel = null;
   });
   return root;
 }

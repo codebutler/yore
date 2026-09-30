@@ -170,19 +170,33 @@ forms:
           netLabel.text = "Network: %(net) · Internet: %(internet)"
         }
 
+        // A change you say no to is an error: report it and put the form back.
+        change_(fn) {
+          var f = Fiber.new(fn)
+          f.try()
+          if (f.error != null) status.text = "Not changed: you said no."
+          show_()
+          return f.error == null
+        }
+
         renameButtonClick(e as PressSample(of Button)) {
-          var result = Sharing.setComputerName(nameBox.value)
+          var result = null
+          if (!change_ { result = Sharing.setComputerName(nameBox.value) }) {
+            nameBox.value = Sharing.computerName()
+            return
+          }
           status.text = result == "empty" ? "Give it a name." : "Neighbors now see %(nameBox.value.trim())."
         }
 
         sharingBoxClick(e) {
-          Sharing.setFileSharing(sharingBox.checked)
+          change_ { Sharing.setFileSharing(sharingBox.checked) }
         }
 
         addButtonClick(e as PressSample(of Button)) {
           var path = Dialog.openFolder({"title": "Share which folder?", "folder": "/Home"})
           if (path == null) return
-          var result = Sharing.shareFolder(path)
+          var result = null
+          if (!change_ { result = Sharing.shareFolder(path) }) return
           status.text = result == "added" ? "Sharing %(path)." : result == "reserved" ? "%(path) can't be shared." : "Already shared."
         }
 
@@ -190,14 +204,15 @@ forms:
           var i = folderList.selectedIndex
           if (i == null || Sharing.sharedFolders.count == 0) return status.text = "Pick a folder."
           var path = Sharing.sharedFolders[i]
-          Sharing.unshareFolder(path)
-          status.text = "Stopped sharing %(path)."
+          if (change_ { Sharing.unshareFolder(path) }) status.text = "Stopped sharing %(path)."
         }
 
         // Both serving boxes share this handler.
         servingChanged(e) {
-          Sharing.setWebServing(webBox.checked)
-          Sharing.setShellServing(shellBox.checked)
+          change_ {
+            Sharing.setWebServing(webBox.checked)
+            Sharing.setShellServing(shellBox.checked)
+          }
         }
       }
 modules: []

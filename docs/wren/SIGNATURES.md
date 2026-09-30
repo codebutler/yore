@@ -2870,6 +2870,111 @@ A datagram that arrived on a UDP listener.
 - `bytes` — `bytes: bytes`. The datagram's bytes.
 - `source` — `source: UdpListener?`. The object the event happened to: the one whose handler or block it is.
 
+## YoreLink (service, import "net/yorelink")
+
+YoreLink: share live values with other people — host a session, send the invite, edit together.
+
+- `static host()` → `net/yorelink.YoreLink.host` — `host() → Session`. Starts a session this program hosts, coming online first; share its `invite` with the people you want in.
+- `static host(_)` → `net/yorelink.YoreLink.host` — `host(options: {name: string?}?) → Session`. Starts a session this program hosts, coming online first; share its `invite` with the people you want in.
+- `static join(_)` → `net/yorelink.YoreLink.join` — `join(invite: string) → Session`. Joins the session `invite` opens, coming online first; it may edit once `waitForHost` says the host is there.
+
+## Session (class, import "net/yorelink")
+
+A YoreLink session this program is in: its people, its state, and its shared values.
+
+- `role` → `net/yorelink.Session.role` — `role: string (read-only)`. "host" when this program started the session, "peer" when it joined one.
+- `invite` → `net/yorelink.Session.invite` — `invite: string (read-only)`. The invite that joins this session: pass it on to the people you want in.
+- `name` → `net/yorelink.Session.name` — `name: string (read-only)`. The session's name as its host gave it ("" for none, or while a peer has not heard).
+- `state` → `net/yorelink.Session.state` — `state: string (read-only)`. "connecting" (a peer waiting for the host), "connected", "disconnected" (the host left) or "left".
+- `hostName` → `net/yorelink.Session.hostName` — `hostName: string (read-only)`. The host's screen name, once they have proved who they are ("" before).
+- `canEdit` → `net/yorelink.Session.canEdit` — `canEdit: bool (read-only)`. Whether this program may change the session's values now (the host always; a peer while connected).
+- `members()` → `net/yorelink.Session.members` — `members() → List<SessionMember>`. Who is in the session, the user first.
+- `waitForHost()` → `net/yorelink.Session.waitForHost` — `waitForHost() → bool`. Waits until the host is there (true) or the session gave up on them (false). The host is there at once.
+- `map(_)` → `net/yorelink.Session.map` — `map(name: string) → SharedMap`. The shared map called `name` (the same one for everyone in the session, made on first use).
+- `list(_)` → `net/yorelink.Session.list` — `list(name: string) → SharedList`. The shared list called `name` (the same one for everyone in the session, made on first use).
+- `text(_)` → `net/yorelink.Session.text` — `text(name: string) → SharedText`. The shared text called `name` (the same one for everyone in the session, made on first use).
+- `leave()` → `net/yorelink.Session.leave` — `leave()`. Leaves the session: its values stop changing here, and the others see you go.
+- `onStatusChange(_)` → `net/yorelink.Session.onStatusChange` — `onStatusChange(fn: Fn(e))`. The session's state changed (a peer connected, the host left, the session was left).
+- `onMembersChange(_)` → `net/yorelink.Session.onMembersChange` — `onMembersChange(fn: Fn(e))`. Someone came into the session or left it.
+
+## SharedMap (class, import "net/yorelink")
+
+A map of plain values everyone in a session shares, by key.
+
+- `count` → `net/yorelink.SharedMap.count` — `count: num (read-only)`. How many keys have values.
+- `get(_)` → `net/yorelink.SharedMap.get` — `get(key: string) → any`. The value at `key`, or null when there is none.
+- `has(_)` → `net/yorelink.SharedMap.has` — `has(key: string) → bool`. Whether `key` has a value.
+- `set(_,_)` → `net/yorelink.SharedMap.set` — `set(key: string, value: any)`. Sets `key` to `value` for everyone (a peer only once the host is there).
+- `delete(_)` → `net/yorelink.SharedMap.delete` — `delete(key: string)`. Deletes `key` for everyone.
+- `clear()` → `net/yorelink.SharedMap.clear` — `clear()`. Deletes every key for everyone.
+- `keys()` → `net/yorelink.SharedMap.keys` — `keys() → List<string>`. The keys that have values.
+- `toMap()` → `net/yorelink.SharedMap.toMap` — `toMap() → any`. Every key and value, as a Map.
+- `onChange(_)` → `net/yorelink.SharedMap.onChange` — `onChange(fn: Fn(e))`. A key changed (anyone's change, this program's included): one call per key.
+
+## SharedList (class, import "net/yorelink")
+
+A list of plain values everyone in a session shares, in order.
+
+- `count` → `net/yorelink.SharedList.count` — `count: num (read-only)`. How many items it holds.
+- `get(_)` → `net/yorelink.SharedList.get` — `get(index: int) → any`. The item at `index`, or null past the end.
+- `add(_)` → `net/yorelink.SharedList.add` — `add(value: any)`. Adds `value` at the end, for everyone.
+- `insert(_,_)` → `net/yorelink.SharedList.insert` — `insert(index: int, value: any)`. Inserts `value` at `index` (0 is the front), for everyone.
+- `set(_,_)` → `net/yorelink.SharedList.set` — `set(index: int, value: any)`. Replaces the item at `index` with `value`, for everyone.
+- `removeAt(_)` → `net/yorelink.SharedList.removeAt` — `removeAt(index: int)`. Removes the item at `index`, for everyone.
+- `clear()` → `net/yorelink.SharedList.clear` — `clear()`. Removes every item, for everyone.
+- `toList()` → `net/yorelink.SharedList.toList` — `toList() → List<any>`. Every item, in order, as a List.
+- `onChange(_)` → `net/yorelink.SharedList.onChange` — `onChange(fn: Fn(e))`. The list changed (anyone's change, this program's included).
+
+## SharedText (class, import "net/yorelink")
+
+A text everyone in a session edits together: edits made at once merge, character by character.
+
+- `value` → `net/yorelink.SharedText.value` — `value: string`. The text now. Setting it changes only what differs, so others' edits elsewhere survive.
+- `value=(_)` → `net/yorelink.SharedText.value=` — `value=(value: string)`. The text now. Setting it changes only what differs, so others' edits elsewhere survive.
+- `count` → `net/yorelink.SharedText.count` — `count: num (read-only)`. How many characters it holds.
+- `insert(_,_)` → `net/yorelink.SharedText.insert` — `insert(index: int, text: string)`. Inserts `text` at `index` (0 is the start), for everyone.
+- `delete(_,_)` → `net/yorelink.SharedText.delete` — `delete(index: int, count: int)`. Deletes `count` characters from `index`, for everyone.
+- `onChange(_)` → `net/yorelink.SharedText.onChange` — `onChange(fn: Fn(e))`. The text changed (anyone's change, this program's included).
+
+## SessionMember (value, import "net/yorelink")
+
+Someone in a session.
+
+- `name` — `name: string`. Their screen name.
+- `pubkey` — `pubkey: string?`. Their public key, or null when they have not said.
+- `role` — `role: string`. "host" or "peer".
+- `isSelf` — `isSelf: bool`. Whether this is the user.
+
+## SessionStatus (value, import "net/yorelink")
+
+Where a session is.
+
+- `state` — `state: string`. "connecting", "connected", "disconnected" or "left".
+- `hostName` — `hostName: string`. The host's screen name, once they have proved who they are ("" before).
+- `memberCount` — `memberCount: num`. How many people are in it, the user included.
+- `source` — `source: Session?`. The object the event happened to: the one whose handler or block it is.
+
+## SharedMapChange (value, import "net/yorelink")
+
+A key of a shared map changed.
+
+- `key` — `key: string`. The key.
+- `value` — `value: any`. Its value now, or null when it was deleted.
+- `local` — `local: bool`. Whether this program's user made the change (false: someone else in the session).
+- `source` — `source: SharedMap?`. The object the event happened to: the one whose handler or block it is.
+
+## SharedChange (value, import "net/yorelink")
+
+A shared list or text changed.
+
+- `local` — `local: bool`. Whether this program's user made the change (false: someone else in the session).
+
+## SessionMembersChangeEvent (value, import "net/yorelink")
+
+What a Session's MembersChange event carries.
+
+- `source` — `source: Session?`. The object the event happened to: the one whose handler or block it is.
+
 ## Color (value, import "std/color")
 
 A colour: a theme colour that follows the desktop, a fixed "#rrggbb", or a pair that differs in light and dark mode.

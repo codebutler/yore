@@ -893,10 +893,23 @@ gone; sample `hashtag-wall.wrench` (its posts show in Chirp and Chirp's on
 the wall). (3b′) Buzz's chat rooms: the room coordinator (history,
 backfill, topic, ops/kick, private rooms, curated rooms, proxy ingest)
 hoisted into `sdk/net/chat/` with the service owning chat history, Buzz's
-wire protocol and stored history kept; then the Wren face: `sdk/net/chat.ts` is Wren's `Chat` (`join` → a `ChatRoom` handle — members, topic, ops, `history`, `send`/`echo`/`setTopic`/`kick`/`leave`, `onMessage`/`onJoin`/`onLeave`/`onTopic`/… — gated once per program as `chat:<program>`), the lobby moved to `sdk/net/chat/lobby.ts`, and Buzz's room windows and its scripts' `chat.*` host calls use the same handle; sample `buzz-lounge.wrench` (its lines show in Buzz and Buzz's in the form). (3c) YoreLink as a shared-values
-`Session` (a shared Map/List/Text of JSON values, members, status events)
-that TypeScript apps' Y.Doc route sits beside; G7's document share builds on
-this Session, not a second path; sample: a small collab game. *The original text:* The runtime work is a **typed room API that
+wire protocol and stored history kept; then the Wren face: `sdk/net/chat.ts` is Wren's `Chat` (`join` → a `ChatRoom` handle — members, topic, ops, `history`, `send`/`echo`/`setTopic`/`kick`/`leave`, `onMessage`/`onJoin`/`onLeave`/`onTopic`/… — gated once per program as `chat:<program>`), the lobby moved to `sdk/net/chat/lobby.ts`, and Buzz's room windows and its scripts' `chat.*` host calls use the same handle; sample `buzz-lounge.wrench` (its lines show in Buzz and Buzz's in the form). (3c) `sdk/net/yorelink.ts` is Wren's
+`YoreLink` (`@wren-service YoreLink`): `host({ name })` / `join(invite)` →
+a `Session` handle (`role`, `invite`, `name`, `state`, `hostName`,
+`canEdit`, `members()`, `waitForHost()`, `onStatusChange`,
+`onMembersChange`, `leave`) whose `map`/`list`/`text(name)` are shared
+values of plain JSON (`SharedMap`, `SharedList`, `SharedText`, each with
+`onChange` carrying `local`), gated once per program as `yorelink:<program>`.
+A Session is a Y.Doc over the same transport as the document route, which
+moved to the public TypeScript-only `sdk/net/yorelink/doc.ts`
+(`joinSession`, still what Text, Burst and `internal/yorelink-doc.ts` bind
+their own Y.Docs with), so it keeps the host/server model: a peer's write
+before the host is verified throws. The invite is `yorelink:join?s=…&k=…`,
+which no app opens on a click yet (the URL dispatcher says "No app handles
+yorelink:"). Tests link Y.Docs in memory under the real Session
+(`internal/session-link.ts`, `sdk/wren/runtime/test-session.ts`); sample
+`two-player-tic-tac-toe.wrench`. G7's document share builds on this
+Session, not a second path. *The original text:* The runtime work is a **typed room API that
 does not exist today**: `js/network/rooms.ts` (`joinRoom(name)` → a `Room`
 class with `send`/`on`/`peers`/`onJoin`/`onLeave`/`leave`, bytes over
 `callBin`, TURN from the central proxy, presence through
@@ -938,7 +951,10 @@ a closure inside its `store.ts`, hoist it to `js/settings/<name>.ts` first
 in the same PR), then tag each: `System.appearance`, `.screensaver`
 (`sdk/system/screensaver.ts`), `.speech`, `.yorenet`, `.security`,
 `.sync`, `.packages` (`sdk/system/packages.ts`), `.network` (`js/vnet/`).
-Reference: Settings ▸ Screensaver. **Size: M.**
+Reference: Settings ▸ Screensaver. **Size: M.** Settings ▸ Security lists
+and revokes every per-program grant G6 added — `sign:`, `mail:`, `nostr:`,
+`nostr-account:`, `nostr-dms:`, `nostr-settings:`, `chat:`, `yorelink:` —
+and settles whether a program known only by title may share another's grant.
 
 **Apps (G6 together):** needs 39 / unlocks 28 — G6a 7 (archiver, atlas,
 flick, glyphs, help, omnia, viewer), G6b 7 (beacon, buzz, calendar, chirp,

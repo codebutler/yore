@@ -5066,11 +5066,45 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       },
     ],
   },
+  "img/icons/pixelarticons/v1/code.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M8 5h2v2H8V5zM6 7h2v2H6V7zM4 9h2v2H4V9zm-2 2h2v2H2v-2zm2 2h2v2H4v-2zm2 2h2v2H6v-2zm2 2h2v2H8v-2zm8-12h-2v2h2V5zm2 2h-2v2h2V7zm2 2h-2v2h2V9zm2 2h-2v2h2v-2zm-2 2h-2v2h2v-2zm-2 2h-2v2h2v-2zm-2 2h-2v2h2v-2z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
   "img/icons/pixelarticons/v1/dollar.svg": {
     viewBox: [0.0, 0.0, 24.0, 24.0],
     shapes: [
       {
         path: "M11 2h2v4h6v2H7v3H5V6h6V2zM5 18h6v4h2v-4h6v-2H5v2zm14-7H5v2h12v3h2v-5z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
+  "img/icons/pixelarticons/v1/edit-box.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M18 2h-2v2h2V2zM4 4h6v2H4v14h14v-6h2v8H2V4h2zm4 8H6v6h6v-2h2v-2h-2v2H8v-4zm4-2h-2v2H8v-2h2V8h2V6h2v2h-2v2zm2-6h2v2h-2V4zm4 0h2v2h2v2h-2v2h-2v2h-2v-2h2V8h2V6h-2V4zm-4 8h2v2h-2v-2z",
         fill: "currentColor",
         stroke: "none",
         strokeWidth: 1.0,

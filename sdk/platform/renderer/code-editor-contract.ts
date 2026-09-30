@@ -9,10 +9,13 @@ export type CodeEditorCollaborationId = string & {
 
 /** One named step of the editor's undo history (the History panel). */
 export interface CodeEditorHistoryStep {
+  /** The step's id (what `jumpTo` names). */
   readonly id: number;
+  /** What the step did ("Typing", "Paste", a rename). */
   readonly label: string;
 }
 
+/** An editor's undo history: the steps it can undo and redo. */
 export interface CodeEditorHistory {
   /** Applied events, oldest first. */
   readonly undo: readonly CodeEditorHistoryStep[];
@@ -20,15 +23,20 @@ export interface CodeEditorHistory {
   readonly redo: readonly CodeEditorHistoryStep[];
 }
 
+/** A place in the text: a line and column, 1-based. */
 export interface CodeEditorSelection {
+  /** The line, from 1. */
   readonly line: number;
+  /** The column, from 1. */
   readonly col: number;
 }
 
 /** The main selection's extent, 1-based, `from` before `to` whichever way
  *  it was made; equal when nothing is selected (the caret). */
 export interface CodeEditorSelectionRange {
+  /** Where it starts. */
   readonly from: CodeEditorSelection;
+  /** Where it ends (the same place for a caret). */
   readonly to: CodeEditorSelection;
 }
 
@@ -263,8 +271,11 @@ export interface CodeEditorFoldRange {
  *  the word the pointer is on (`text1.text`, `this.count`, `_total`), with
  *  the 1-based line and column it starts at. */
 export interface CodeEditorHover {
+  /** The expression under the pointer (a dotted chain up to the word). */
   readonly expression: string;
+  /** Its line, from 1. */
   readonly line: number;
+  /** Its column, from 1. */
   readonly col: number;
 }
 
@@ -404,8 +415,12 @@ export type CodeEditorResult =
 
 /** A box in the page's client coordinates. */
 export interface CodeEditorBounds {
+  /** The left edge, in desktop pixels. */
   readonly left: number;
+  /** The top edge. */
   readonly top: number;
+  /** The right edge. */
   readonly right: number;
+  /** The bottom edge. */
   readonly bottom: number;
 }

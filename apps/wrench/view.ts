@@ -1794,7 +1794,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     });
 
   // ── Output: System.print, compile and runtime errors (click → the line) ──
-  const output = new Console({ prompt: false })
+  const output = new Console({ prompt: null })
     .grow()
     .minH(0)
     .onLinkActivate((entry) => {

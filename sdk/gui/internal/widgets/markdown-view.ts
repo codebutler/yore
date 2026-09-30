@@ -63,17 +63,17 @@ export interface DocumentLook {
    *  full width. */
   readonly maxWidth: number | null;
   /** The widest a line of body text runs; null for the document's width. */
-  readonly measure: number | Length | null;
+  readonly measure: Length | null;
   readonly padX: number;
   readonly padY: number;
   readonly headingFont: RunFont | null;
   readonly headingColor: Color | null;
   /** h1…h6 sizes. */
-  readonly headingSizes: readonly [number, number, number, number, number, number];
+  readonly headingSizes: readonly number[];
   /** Heading letter spacing in em; null keeps the body's. */
   readonly headingTracking: number | null;
   /** Space under h1–h3 and under h4–h6. */
-  readonly headingGap: readonly [number, number];
+  readonly headingGap: readonly number[];
   /** A rule under h1 (a reader's title). */
   readonly titleRule: boolean;
   /** Space under a paragraph, list, table, code block or quote. */
@@ -88,7 +88,7 @@ export interface DocumentLook {
   readonly itemLineHeight: number | null;
   /** A callout's padding: top, right, bottom, left (the left includes a
    *  list's marker indent). */
-  readonly calloutPad: readonly [number, number, number, number];
+  readonly calloutPad: readonly number[];
 }
 
 /** The desktop's document look: Help's articles. */
@@ -118,10 +118,15 @@ export const DOCUMENT_LOOK: DocumentLook = {
   calloutPad: [10, 14, 10, 42],
 };
 
-/** The state of a resource-keyed image (`MarkdownView.resources`). */
-export type DocumentResource =
-  | { readonly state: "ready"; readonly source: string }
-  | { readonly state: "loading" | "missing" | "hidden" };
+/** A resource-keyed image's state (`MarkdownView.resources`): ready with
+ *  its source, still loading, missing, or hidden. */
+export interface DocumentResource {
+  /** The key an image block names as its source. */
+  readonly key: string;
+  readonly state: "ready" | "loading" | "missing" | "hidden";
+  /** The address to show once `ready`. */
+  readonly source?: string;
+}
 
 function typeface<W extends Widget>(widget: W, family: RunFont): W {
   widget.paint({
@@ -134,19 +139,41 @@ function typeface<W extends Widget>(widget: W, family: RunFont): W {
   return widget;
 }
 
-/** A styled document, rendered. */
+/**
+ * A styled document, rendered: headings, lists, tables, code, quotes and
+ * images, in a readable look (Help's by default).
+ *
+ * @example
+ * ```wren
+ * import "gui/content" for MarkdownView
+ * import "gui/styled-document" for StyledDocument
+ * var page = MarkdownView.new(StyledDocument.markdown("# Hello\n\nSome *text*."))
+ * ```
+ *
+ * @wren-control icon=notebook size=320x200 min=80x60
+ * @wren-category Content
+ */
 export class MarkdownView extends Box {
   #look: DocumentLook = DOCUMENT_LOOK;
   #document: StyledDocument = { blocks: [] };
-  #resources: ReadonlyMap<string, DocumentResource> = new Map();
-  #embed: ((key: string) => Widget | null) | null = null;
-  #embedded = new Set<Widget>();
+  #resources = new Map<string, DocumentResource>();
+  /** The host's widgets for `embed` blocks, by key; the view owns them. */
+  #embeds = new Map<string, Widget>();
+  /** The embed keys the current document places. */
+  #embedKeys = new Set<string>();
   /** Rebuilt images, by resource key, so a resource change patches in place. */
   #images = new Map<string, { image: Image; frame: Box; missing: Label | null }[]>();
 
+  /** A view of a document (none: empty until `document`). */
   constructor(document?: StyledDocument) {
     super();
     this.flexCol().items("stretch").minW(0);
+    // An embed not placed by the current document is out of the tree: the
+    // children's dispose would not reach it.
+    this.own(() => {
+      for (const widget of this.#embeds.values()) widget.dispose();
+      this.#embeds.clear();
+    });
     this.#applyLook();
     if (document) this.document(document);
   }
@@ -173,16 +200,37 @@ export class MarkdownView extends Box {
 
   /** Resolve resource-keyed images: a ready source shows, loading and hidden
    *  images take no space, a missing one says so. */
-  resources(resources: ReadonlyMap<string, DocumentResource>): this {
-    this.#resources = resources;
+  resources(resources: readonly DocumentResource[]): this {
+    this.#resources = new Map(resources.map((resource) => [resource.key, resource]));
     for (const [key, placed] of this.#images) for (const one of placed) this.#showImage(key, one);
     return this;
   }
 
-  /** Fill `embed` blocks: the host's widget for a key (null leaves it empty). */
-  embed(build: (key: string) => Widget | null): this {
-    this.#embed = build;
-    this.#rebuild();
+  /** Fills the `embed` blocks with `key` with a widget (null leaves them
+   *  empty). The view owns the widget from then on: it disposes the one a
+   *  key held before, and every one when it is itself disposed. */
+  embed(key: string, widget: Widget | null): this {
+    const before = this.#embeds.get(key);
+    if (before === widget) return this;
+    if (before) {
+      before.parent?.remove(before);
+      before.dispose();
+    }
+    if (widget) this.#embeds.set(key, widget);
+    else this.#embeds.delete(key);
+    if (this.#embedKeys.has(key)) this.#rebuild();
+    return this;
+  }
+
+  /** Disposes every embedded widget (a new page brings its own). */
+  clearEmbeds(): this {
+    const had = this.#embeds.size > 0;
+    for (const widget of this.#embeds.values()) {
+      widget.parent?.remove(widget);
+      widget.dispose();
+    }
+    this.#embeds.clear();
+    if (had && this.#embedKeys.size) this.#rebuild();
     return this;
   }
 
@@ -202,8 +250,8 @@ export class MarkdownView extends Box {
   #rebuild(): void {
     // Embeds are the host's widgets: take them out before the old blocks
     // are disposed, so a rebuild moves them rather than destroying them.
-    for (const widget of this.#embedded) widget.parent?.remove(widget);
-    this.#embedded.clear();
+    for (const widget of this.#embeds.values()) widget.parent?.remove(widget);
+    this.#embedKeys.clear();
     const old = this.childNodes.slice();
     this.#images.clear();
     this.replaceChildren(this.#body(this.#document.blocks));
@@ -333,7 +381,7 @@ export class MarkdownView extends Box {
       }
       case "code":
         return {
-          widget: typeface(new CodeBlock(block.text), "code")
+          widget: typeface(new CodeBlock(block.code), "code")
             .selectable()
             .pre()
             .size((look.size ?? 16) * 0.88)
@@ -396,8 +444,8 @@ export class MarkdownView extends Box {
       case "image":
         return { widget: this.#image(block), below: look.blockGap };
       case "embed": {
-        const widget = this.#embed?.(block.key) ?? null;
-        if (widget) this.#embedded.add(widget);
+        this.#embedKeys.add(block.key);
+        const widget = this.#embeds.get(block.key) ?? null;
         return widget ? { widget, below: 0 } : null;
       }
     }
@@ -529,7 +577,7 @@ export class MarkdownView extends Box {
   #showImage(key: string, placed: { image: Image; frame: Box; missing: Label | null }): void {
     const resource = this.#resources.get(key);
     // No resource entry: the key is itself the address.
-    const source = resource ? (resource.state === "ready" ? resource.source : null) : key;
+    const source = resource ? (resource.state === "ready" ? (resource.source ?? null) : null) : key;
     placed.image.source(source).hidden(source === null);
     placed.missing?.hidden(resource?.state !== "missing");
   }

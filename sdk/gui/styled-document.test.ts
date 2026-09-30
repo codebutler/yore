@@ -27,7 +27,7 @@ describe("markdownDocument", () => {
     expect(
       list.kind === "list" && list.items.map((item) => documentText({ blocks: item.blocks })),
     ).toEqual(["one", "two"]);
-    expect(code).toEqual({ kind: "code", language: "wren", text: "System.print(1)" });
+    expect(code).toEqual({ kind: "code", language: "wren", code: "System.print(1)" });
     expect(quote.kind === "quote" && kinds(quote.blocks)).toEqual(["paragraph"]);
     expect(table.kind === "table" && table.align).toEqual(["left", "right"]);
     expect(table.kind === "table" && table.rows[0].map((cell) => cell.text)).toEqual(["1", "2"]);
@@ -145,22 +145,33 @@ describe("MarkdownView", () => {
     const frame = view.childNodes[0];
     const image = frame.childNodes[0];
     const missing = frame.childNodes[1];
-    view.resources(new Map([["figure:0", { state: "loading" }]]));
+    view.resources([{ key: "figure:0", state: "loading" }]);
     expect(image.state.layout.hidden).toBe(true);
-    view.resources(new Map([["figure:0", { state: "ready", source: "blob:x" }]]));
+    view.resources([{ key: "figure:0", state: "ready", source: "blob:x" }]);
     expect(image.state.layout.hidden).toBe(false);
     expect(image.state.content.imageSource).toBe("blob:x");
-    view.resources(new Map([["figure:0", { state: "missing" }]]));
+    view.resources([{ key: "figure:0", state: "missing" }]);
     expect(missing.state.layout.hidden).toBe(false);
     view.dispose();
   });
 
-  test("embed blocks are the host's widgets", async () => {
+  test("embed blocks show the widget given for their key, which the view owns", async () => {
     const { Label } = await import("./internal/widgets/label.ts");
-    const view = new MarkdownView({ blocks: [{ kind: "embed", key: "cta" }] }).embed((key) =>
-      key === "cta" ? new Label("Install") : null,
-    );
+    const view = new MarkdownView({ blocks: [{ kind: "embed", key: "cta" }] });
+    expect(texts(view)).toEqual([]);
+    // Given after the document: the block fills in.
+    const first = new Label("Install");
+    view.embed("cta", first);
     expect(texts(view)).toEqual(["Install"]);
+    // A new widget for the key replaces (and disposes) the old one.
+    view.embed("cta", new Label("Open"));
+    expect(texts(view)).toEqual(["Open"]);
+    expect(first.lifecycle).toBe("disposed");
+    // A rebuild keeps the embed; clearEmbeds empties the block.
+    view.document({ blocks: [{ kind: "embed", key: "cta" }] });
+    expect(texts(view)).toEqual(["Open"]);
+    view.clearEmbeds();
+    expect(texts(view)).toEqual([]);
     view.dispose();
   });
 });

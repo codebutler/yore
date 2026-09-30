@@ -78,7 +78,9 @@ export function lintDescriptor(desc: AnyDesc): string[] {
         out.push(`${where}: t.oneOf alternatives must be different Wren classes.`);
     }
     if (ty.of) checkType(`${where}[]`, ty.of, false);
-    for (const [k, f] of Object.entries(ty.fields ?? {})) checkType(`${where}.${k}`, f, false);
+    // A value's fields are linted with its own descriptor (it may contain itself).
+    if (ty.type !== "value")
+      for (const [k, f] of Object.entries(ty.fields ?? {})) checkType(`${where}.${k}`, f, false);
     for (const [k, p] of Object.entries(ty.params ?? {})) checkType(`${where}(${k})`, p, false);
     for (const a of ty.anyOf ?? []) checkType(where, a, false);
   };

@@ -91,6 +91,8 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.Dot, { new: (a, _c) => wrapDot.wrap(new M.Dot(opt(a.size))) }),
   constructorsOf(D.EmptyState, {
     new: (a, _c) =>
-      wrapEmptyState.wrap(new M.EmptyState(opt(a.text), ((r) => ({ ...compact(r) }))(a.opts))),
+      wrapEmptyState.wrap(
+        new M.EmptyState(opt(a.text), ((r) => (r == null ? undefined : { ...compact(r) }))(a.opts)),
+      ),
   }),
 ];

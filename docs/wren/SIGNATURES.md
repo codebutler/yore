@@ -2780,7 +2780,10 @@ A standalone icon-only button, outside a toolbar.
 - `static new()` (Wren) — `new()`. Makes a button showing the glyph `icon`; `label` is its tooltip and accessible name.
 - `static new(_)` (Wren) — `new(icon as String)`. Makes a button showing the glyph `icon`; `label` is its tooltip and accessible name.
 - `static new(_,_)` (Wren) — `new(icon as String, label as String)`. Makes a button showing the glyph `icon`; `label` is its tooltip and accessible name.
+- `iconName` (Wren) — `iconName as String`. Swap the glyph — a toggle whose face shows its state.
+- `iconName=(_)` (Wren) — `iconName=(value as String)`. Swap the glyph — a toggle whose face shows its state.
 - `iconName(_)` → `gui/toolkit.IconButton.iconName` — `iconName(name as String)`. Swap the glyph — a toggle whose face shows its state.
+- `getIconName()` → `gui/toolkit.IconButton.getIconName` — `getIconName() as String`. The glyph it shows.
 - `iconSize(_)` → `gui/toolkit.IconButton.iconSize` — `iconSize(px as Num)`. Sets the glyph's size in pixels (16 by default).
 
 ## SplitView (class is Box, import "gui/toolkit")

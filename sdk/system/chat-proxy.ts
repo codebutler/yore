@@ -2,7 +2,13 @@
 // the IRC/OSCAR guest proxy. Refcounted: the lobby stays up while any holder
 // (app sign-on and/or proxy sessions) still needs it.
 
-import { joinLobby, signOff as netSignOff, getLobby, getLobbyActions } from "../net/chat.ts";
+import {
+  joinLobby,
+  signOff as netSignOff,
+  getLobby,
+  getLobbyActions,
+  selfPeerId,
+} from "../net/chat.ts";
 
 import { findPeerByPubkey, getRoster } from "./presence.ts";
 import { announceGoodbye } from "./presence/internal/roster.ts";
@@ -96,4 +102,4 @@ export function resetBuzzServiceForTests(): void {
   } catch {}
 }
 
-export { getLobby, getLobbyActions };
+export { getLobby, getLobbyActions, selfPeerId };

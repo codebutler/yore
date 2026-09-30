@@ -1,6 +1,6 @@
 // The YoreNet fabric's implementation (sdk/system/yorenet.ts is its public
-// face; sdk/system/yorenet/trystero.ts hands the raw fabric to the apps not
-// yet on sdk/net/rooms.ts). System-wide YoreNet service — the peer-to-peer FABRIC only. Owns the
+// face; programs join rooms through sdk/net/rooms.ts, never Trystero).
+// System-wide YoreNet service — the peer-to-peer FABRIC only. Owns the
 // Trystero singleton, the WebRTC/relay capability probes, the instrumented
 // joinRoom (TURN injection, TX/RX counters, peer tracking), the SELF
 // loopback, and the connect sequence.

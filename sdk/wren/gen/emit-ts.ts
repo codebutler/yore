@@ -540,6 +540,10 @@ function toHost(expr: string, t: TypeIR, cx: HostCx): string {
           ? `${e}.map((x) => ${toHost("x", { ...t.of, optional: false }, cx)})`
           : `[...${e}]`;
       case "bytes":
+        // A Uint8Array is already the binding's bytes (and an event's
+        // conversion cannot await); a Blob has to be read.
+        if (t.native === "Uint8Array") return e;
+        if (t.native === "ArrayBuffer") return `new Uint8Array(${e})`;
         cx.helpers.add("bytesOf");
         return `await bytesOf(${e})`;
       default:

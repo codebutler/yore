@@ -849,9 +849,14 @@ its `internal/` implementation, the generator learning bus properties (a
 Wren property plus an `on<Name>Change` event, § 5.6 of the bindings plan),
 presence started and stopped by the chat service rather than by Buzz, and
 `getTrystero`/`SELF` left to the apps not yet on Rooms through the public,
-non-service `yorenet/trystero.ts`. (2b) Rooms gains bytes and a presence
-helper over a Room; Doom, Chopper, Wire and Buzz move and `trystero.ts` is
-deleted. (3) Buzz's
+non-service `yorenet/trystero.ts`. (2b) Rooms gains byte channels
+(`room.byteChannel(name)`: bytes plus a `meta` value per message, which the
+generator carries as a Wren byte String — bytes inside a value or a block's
+arguments now cross the JSON wire, one character per byte) and
+`channel.announce(value)` → `Announcement` (the presence dance: a hello to
+each peer as it comes in, retries, a heartbeat; `update` replaces the
+value); Doom, Chopper and Wire move onto Rooms, Buzz's lobby speaks peer ids
+(`selfPeerId()` is its loopback), and `trystero.ts` is deleted. (3) Buzz's
 chat rooms, YoreLink sessions, sockets, Nostr, Post. *The original text:* The runtime work is a **typed room API that
 does not exist today**: `js/network/rooms.ts` (`joinRoom(name)` → a `Room`
 class with `send`/`on`/`peers`/`onJoin`/`onLeave`/`leave`, bytes over

@@ -27,8 +27,8 @@ import {
   releaseBuzzService,
   getLobbyActions,
   resolvePeer,
+  selfPeerId,
 } from "../../chat-proxy.ts";
-import { SELF } from "../../yorenet/internal/fabric.ts";
 import { current as hostIdentity } from "../../identity/internal/keys.ts";
 import type { PeerTarget } from "../../../net/chat.ts";
 import type { PresencePayload } from "../../../net/chat/internal/protocol.ts";
@@ -148,8 +148,7 @@ async function wireLobbyOnce(): Promise<void> {
     };
     if (!sig || !rest.body) return;
     const roster = getRoster();
-    const candidates =
-      peerId === (SELF as unknown as string) ? roster : roster.filter((r) => r.peerId === peerId);
+    const candidates = peerId === selfPeerId() ? roster : roster.filter((r) => r.peerId === peerId);
     let pubkey: string | undefined;
     let screenName = "unknown";
     for (const r of candidates.length ? candidates : roster) {
@@ -233,7 +232,7 @@ export async function sendImToPubkey(
   const actions = getLobbyActions();
   if (!actions) return false;
 
-  // Local host identity — deliver via SELF loopback so the Buzz app recv path runs.
+  // Local host identity — deliver to our own peer id (the loopback) so the Buzz app recv path runs.
   const host = hostIdentity();
   if (host && pubkey === host.signingPubkey) {
     const body: { text: string; action?: boolean } = { text };
@@ -246,7 +245,7 @@ export async function sendImToPubkey(
     };
     const sig = await sign(payload, identity.signingPrivateKey);
     try {
-      await actions.sendIm({ ...payload, sig }, SELF);
+      await actions.sendIm({ ...payload, sig }, selfPeerId());
       return true;
     } catch (e) {
       warn("bridge: sendIm to host failed", String(e));
@@ -268,10 +267,10 @@ export async function sendImToPubkey(
 
   let peerId: PeerTarget | null = resolvePeer(pubkey);
   if (!peerId) {
-    if (pubkey === identity.signingPubkey) peerId = SELF;
+    if (pubkey === identity.signingPubkey) peerId = selfPeerId();
     else return false;
   }
-  if (typeof peerId === "string" && isProxyPeerId(peerId)) {
+  if (isProxyPeerId(peerId)) {
     deliverLocalImToGuest(
       pubkey,
       identity.signingPubkey,

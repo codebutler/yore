@@ -134,8 +134,8 @@ test("Enter does what a click does; an app key callback still wins", () => {
   press("Enter");
   expect(selects).toEqual(["c:branch", "c:branch"]);
   expect(toggles).toEqual(["c:open"]);
-  tree.onKeys((value, preventDefault) => {
-    if (value === "Enter" || value === "ArrowDown") preventDefault();
+  tree.onKeys(({ key, preventDefault }) => {
+    if (key === "Enter" || key === "ArrowDown") preventDefault();
   });
   press("ArrowDown");
   press("Enter");
@@ -344,7 +344,7 @@ test("row toggles report the state they ask for without selecting the row", () =
   mounted.dispose();
 });
 
-test("sortable drags land between siblings, inside open branches, and honour the veto", () => {
+test("sortable drags land between siblings, inside open branches, and honour fixed rows", () => {
   const list: TreeNode[] = [
     {
       id: "f",
@@ -359,10 +359,7 @@ test("sortable drags land between siblings, inside open branches, and honour the
   const { renderer, tree, mounted, row } = outline(list);
   tree.expanded(["f"]);
   const moves: string[] = [];
-  let veto = false;
-  tree
-    .sortable((move) => !veto && move.parent !== null)
-    .onReorder((m) => moves.push(`${m.id}>${m.parent}@${m.index}`));
+  tree.sortable({ topLevel: false }).onReorder((m) => moves.push(`${m.id}>${m.parent}@${m.index}`));
   // Rows F, A, B, C are 20px tall from y=0.
   const drag = (label: string, phase: "start" | "move" | "end", y: number, hitRows: number) => {
     if (phase !== "start") {
@@ -397,12 +394,13 @@ test("sortable drags land between siblings, inside open branches, and honour the
   // C to the lower half of the open branch F → first child.
   drag("C", "start", 70, 0);
   drag("C", "end", 15, 1);
-  // B onto its own upper half is a no-op; the root level is vetoed.
+  // B onto its own upper half is a no-op; the top level is refused.
   drag("B", "start", 50, 0);
   drag("B", "end", 45, 3);
   drag("B", "start", 50, 0);
   drag("B", "end", 5, 1);
-  veto = true;
+  // A fixed row does not move.
+  tree.nodes([{ ...list[0]!, children: list[0]!.children!.map((n) => ({ ...n, fixed: true })) }]);
   drag("A", "start", 30, 0);
   drag("A", "end", 75, 4);
   expect(moves).toEqual(["a>f@2", "c>f@0"]);
@@ -652,16 +650,12 @@ test("a sortable drag of a selected row moves its selected siblings as one block
         { id: "d", label: "D" },
       ],
     },
-    { id: "g", label: "G", children: [{ id: "g1", label: "G1" }] },
+    { id: "g", label: "G", holds: false, children: [{ id: "g1", label: "G1" }] },
   ];
   const { renderer, tree, mounted, values, row } = multi(list, ["f", "g"]);
   const moves: string[] = [];
-  const vetted: string[] = [];
   tree
-    .sortable((move) => {
-      vetted.push(move.ids.join(","));
-      return move.parent === "f";
-    })
+    .sortable({ topLevel: false })
     .onReorder((m) => moves.push(`${m.id}[${m.ids.join(",")}]>${m.parent}@${m.index}`));
   // Rows F, A, B, C, D, G, G1 are 20px tall from y=0.
   const drag = (label: string, phase: "start" | "move" | "end", y: number, hitRows: number) => {
@@ -708,7 +702,6 @@ test("a sortable drag of a selected row moves its selected siblings as one block
   drag("D", "end", 25, 2);
   expect(moves.at(-1)).toBe("d[d]>f@0");
   expect(values.get()).toEqual(["d"]);
-  expect(vetted).toContain("a,c");
   mounted.dispose();
 });
 

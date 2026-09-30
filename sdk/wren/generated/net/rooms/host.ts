@@ -14,7 +14,10 @@ export const membersRoom = (o: M.Room): ClassImpl<typeof D.Room> => {
       joined: { get: () => o.joined },
     },
     methods: {
-      peers: (_a, _c) => o.peers(),
+      peers: (_a, _c) => {
+        const r = o.peers();
+        return [...r];
+      },
       channel: (a, _c) => {
         const r = o.channel(a.name);
         return wrapRoomChannel.wrap(r);

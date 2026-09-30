@@ -11,7 +11,7 @@ export const KeyStrokeSample = defineValue("KeyStrokeSample", {
     "One key stroke on this widget or a descendant, as values: which key, its legacy numeric code (0 when the platform has none), and the modifiers held. `inText` is true while a text field has the input.",
   docs: "",
   fields: {
-    kind: t.enum(["down", "up"]),
+    kind: t.enum(["up", "down"]),
     key: t.string,
     code: t.string,
     keyCode: t.num,

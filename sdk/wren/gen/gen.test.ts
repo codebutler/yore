@@ -191,6 +191,28 @@ export function read(key: string | number): string {
     ).toEqual([]);
   });
 
+  test("an enum's options follow the source, not TypeScript's literal-creation order", () => {
+    const root = fixture({
+      // Generated first, so TypeScript makes the "padded" and "overlay"
+      // literal types before "inline" and orders any union of them that way.
+      "sdk/early.ts": service(`/** Its mode. */
+export function mode(): "padded" | "overlay" {
+  return "overlay";
+}`),
+      "sdk/greeter.ts": service(`type Variant = "inline" | "overlay" | "padded";
+/** Shows it. */
+export function show(variant?: Variant): string {
+  return variant ?? "inline";
+}`),
+    });
+    const ir = readProgram(root, findTaggedModules(root));
+    const fn = ir.modules.find((m) => m.module === "greeter")!.service!.functions[0]!;
+    expect(fn.params[0]!.type).toMatchObject({
+      k: "enum",
+      options: ["inline", "overlay", "padded"],
+    });
+  });
+
   test("a String-keyed record of one scalar is a map; of anything else it fails", () => {
     const root = fixture({
       "sdk/greeter.ts": service(`/** Sends headers. */

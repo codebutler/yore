@@ -11,6 +11,8 @@
 // Grouped by the slice that removes them.
 
 export const G1_DEFERRED: readonly string[] = [
+  // G1.6 (menus and popovers): an anchored completion popup.
+  "Listbox",
   // G1.x (the kernel): WidgetNode's public members are the renderer's kernel
   // mixed with the app-facing API (the child list, focus, measure, dispose:
   // generated). The rest waits on a kernel slice that makes plumbing
@@ -390,21 +392,16 @@ export const G1_DEFERRED: readonly string[] = [
   "ColorPicker",
   "ColorPickerPanel",
   "Console",
-  "DataTable",
   "DesignSurface",
   "DesktopIconLabel",
   "DockLayout",
   "DockPanelFrame",
   "DocumentTabs",
   "EngineSurface",
-  "FileTile",
   "FlashConsole",
   "Glyph",
   "HistoryPanel",
-  "IconGrid",
-  "IconGridLabel",
   "LcdDevice",
-  "Listbox",
   "MediaPlayer",
   "PdfPages",
   "PdfThumbnails",
@@ -422,10 +419,8 @@ export const G1_DEFERRED: readonly string[] = [
   "SlidePaintLayer",
   "TerminalSurface",
   "ToolPalette",
-  "Tree",
   "VectorCanvas",
   "VideoPlayer",
-  "VirtualList",
   "Wasm4Console",
   "WebView",
   "WindowFramePreview",

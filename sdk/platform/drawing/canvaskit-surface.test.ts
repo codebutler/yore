@@ -85,6 +85,95 @@ test("a surface this thread does not hold names the fix", () => {
   expect(() => makePainter(99, 1, 1, 1, 1).clear()).toThrow(/Paint event/);
 });
 
+// ── Slice 2: the full vocabulary ──────────────────────────────────────────
+
+test("a path fills; a drawn path is frozen until copied", async () => {
+  const { Path } = await import("../../gui/drawing.ts");
+  const s = surface();
+  const tri = new Path().moveTo(0, 0).lineTo(20, 0).lineTo(0, 10).close();
+  makePainter(1, 1, 20, 10, 1).drawPath(tri, new Paint().color(Color.hex("#ff0000")));
+  s.flush();
+  expect(pixel(s, 2, 2)).toEqual([255, 0, 0, 255]);
+  expect(pixel(s, 18, 8)[3]).toBe(0);
+  expect(() => tri.lineTo(5, 5)).toThrow(/copy\(\) it first/);
+  expect(tri.copy().lineTo(5, 5).isEmpty()).toBe(false);
+  unregisterSurface(1);
+  s.dispose();
+});
+
+test("path ops combine two outlines", async () => {
+  const { Path } = await import("../../gui/drawing.ts");
+  const s = surface();
+  const left = new Path().addRect(0, 0, 12, 10);
+  const right = new Path().addRect(8, 0, 12, 10);
+  makePainter(1, 1, 20, 10, 1).drawPath(left.xor(right), new Paint().color(Color.hex("#0000ff")));
+  s.flush();
+  expect(pixel(s, 2, 5)).toEqual([0, 0, 255, 255]);
+  expect(pixel(s, 10, 5)[3]).toBe(0);
+  expect(pixel(s, 17, 5)).toEqual([0, 0, 255, 255]);
+  unregisterSurface(1);
+  s.dispose();
+});
+
+test("a gradient shades between its colours; a dash leaves gaps", async () => {
+  const { Dash, Gradient } = await import("../../gui/drawing.ts");
+  const s = surface();
+  const p = makePainter(1, 1, 20, 10, 1);
+  const g = Gradient.linear(0, 0, 20, 0, [Color.hex("#000000"), Color.hex("#ffffff")]);
+  p.drawRect(0, 0, 20, 5, new Paint().shader(g));
+  p.drawLine(
+    0,
+    8,
+    20,
+    8,
+    new Paint()
+      .stroke(2)
+      .pathEffect(new Dash([4, 4]))
+      .color(Color.hex("#00ff00")),
+  );
+  s.flush();
+  const dark = pixel(s, 1, 2)[0]!;
+  const light = pixel(s, 18, 2)[0]!;
+  expect(dark).toBeLessThan(40);
+  expect(light).toBeGreaterThan(215);
+  expect(pixel(s, 2, 8)[1]).toBe(255);
+  expect(pixel(s, 6, 8)[3]).toBe(0);
+  unregisterSurface(1);
+  s.dispose();
+});
+
+test("drawQuad fills rounded, borders inside its edge; a clip keeps drawing inside", async () => {
+  const { Border, Bounds } = await import("../../gui/drawing.ts");
+  const s = surface();
+  const p = makePainter(1, 1, 20, 10, 1);
+  p.drawQuad(
+    new Bounds(0, 0, 20, 10),
+    4,
+    Color.hex("#0000ff"),
+    new Border(2, Color.hex("#ff0000")),
+  );
+  s.flush();
+  expect(pixel(s, 0, 0)[3]).toBeLessThan(255); // the rounded corner
+  expect(pixel(s, 10, 0)).toEqual([255, 0, 0, 255]); // the border, inside the edge
+  expect(pixel(s, 10, 5)).toEqual([0, 0, 255, 255]); // the fill
+  const q = makePainter(1, 2, 20, 10, 1);
+  q.clipRect(0, 0, 10, 10);
+  q.drawRect(0, 0, 20, 10, new Paint().color(Color.hex("#00ff00")));
+  s.flush();
+  expect(pixel(s, 5, 5)).toEqual([0, 255, 0, 255]);
+  expect(pixel(s, 15, 5)[3]).toBe(0);
+  unregisterSurface(1);
+  s.dispose();
+});
+
+test("measureText is the width of the text in the font", () => {
+  const s = surface();
+  const p = makePainter(1, 1, 20, 10, 1);
+  expect(p.measureText("")).toBe(0);
+  unregisterSurface(1);
+  s.dispose();
+});
+
 test("a translucent Color paints at its opacity (times the paint's alpha)", () => {
   const s = surface();
   const p = makePainter(1, 1, 20, 10, 1);

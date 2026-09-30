@@ -2,13 +2,20 @@ import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
-import { VirtualList } from "./virtual-list.ts";
+import { VirtualList, type VirtualListOptions } from "./virtual-list.ts";
+import type { ReadSignal } from "../../../std/signal.ts";
+
+/** A list whose rows show their keys, answered as they are asked for. */
+function listOf(source: ReadSignal<readonly string[]>, opts: VirtualListOptions): VirtualList {
+  const list: VirtualList = new VirtualList(opts)
+    .bindKeys(source)
+    .onRowNeeded(({ key }) => list.setRow(key, new Box().text(key)));
+  return list;
+}
 
 test("measured virtual rows reserve wrapped height while fixed rows keep their existing geometry", async () => {
   const source = signal<readonly string[]>(["wrapped", "second", "third"]);
-  const list = new VirtualList(source, { estimateSize: 20, measureRows: true }, (value) =>
-    new Box().text(value.get()),
-  );
+  const list = listOf(source, { estimateSize: 20, measureRows: true });
   const renderer = new RecordingRenderer();
   const mounted = list.mount(renderer, "list");
   const first = list.snapshot().children[0].children[0];
@@ -20,9 +27,7 @@ test("measured virtual rows reserve wrapped height while fixed rows keep their e
   expect(spacer.children[0].state.layout.height).toBeUndefined();
   mounted.dispose();
 
-  const fixed = new VirtualList(source, { estimateSize: 20 }, (value) =>
-    new Box().text(value.get()),
-  );
+  const fixed = listOf(source, { estimateSize: 20 });
   expect(fixed.snapshot().children[0].children[1].state.layout.top).toEqual({
     unit: "px",
     value: 20,
@@ -32,11 +37,7 @@ test("measured virtual rows reserve wrapped height while fixed rows keep their e
 
 test("measured row shrinkage clamps a scroll position past the new end", async () => {
   const source = signal<readonly string[]>(["a", "b", "c", "d", "e"]);
-  const list = new VirtualList(
-    source,
-    { estimateSize: 20, measureRows: true, overscan: 0 },
-    (value) => new Box().text(value.get()),
-  );
+  const list = listOf(source, { estimateSize: 20, measureRows: true, overscan: 0 });
   const renderer = new RecordingRenderer();
   const mounted = list.mount(renderer, "list");
   // A tall viewport mounts every row so each one can be measured before the
@@ -65,11 +66,7 @@ test("measured row shrinkage clamps a scroll position past the new end", async (
 
 test("a width change keeps the anchored row when measured heights are dropped", async () => {
   const source = signal<readonly string[]>(["a", "b", "c", "d", "e", "f", "g", "h"]);
-  const list = new VirtualList(
-    source,
-    { estimateSize: 20, measureRows: true, overscan: 0 },
-    (value) => new Box().text(value.get()),
-  );
+  const list = listOf(source, { estimateSize: 20, measureRows: true, overscan: 0 });
   const renderer = new RecordingRenderer();
   const mounted = list.mount(renderer, "list");
   renderer.emit({ type: "resize", id: list.id, width: 300, height: 40 });
@@ -89,11 +86,7 @@ test("a width change keeps the anchored row when measured heights are dropped", 
 
 test("a width change keeps a bottom anchor when estimates undershoot measured rows", async () => {
   const source = signal<readonly string[]>(["a", "b", "c", "d", "e", "f", "g", "h"]);
-  const list = new VirtualList(
-    source,
-    { estimateSize: 20, measureRows: true, overscan: 0 },
-    (value) => new Box().text(value.get()),
-  );
+  const list = listOf(source, { estimateSize: 20, measureRows: true, overscan: 0 });
   const renderer = new RecordingRenderer();
   const mounted = list.mount(renderer, "list");
   renderer.emit({ type: "resize", id: list.id, width: 300, height: 400 });
@@ -110,5 +103,33 @@ test("a width change keeps a bottom anchor when estimates undershoot measured ro
   }
   await Bun.sleep(20);
   expect(list.visibleRange().start).toBe(7);
+  mounted.dispose();
+});
+
+test("rows are asked for as they come into view; a late answer fills its row; a kept key keeps its widget", () => {
+  const asked: string[] = [];
+  const list = new VirtualList({ estimateSize: 20, overscan: 0 }).onRowNeeded(({ key }) =>
+    asked.push(key),
+  );
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "list");
+  renderer.emit({ type: "resize", id: list.id, width: 100, height: 40 });
+  list.keys(["a", "b", "c", "d", "e"]);
+  // Only the rows in view (two, at 20px in a 40px viewport) are asked for.
+  expect(asked).toEqual(["a", "b"]);
+  // A Wren program answers a moment later: the row was empty until then.
+  const row = () => list.snapshot().children[0].children[0];
+  expect(row().children.length).toBe(0);
+  const a = new Box().text("A");
+  list.setRow("a", a);
+  expect(row().children[0]?.id).toBe(a.id);
+  // New keys that keep "a": its widget stays, nothing is asked again for it.
+  list.keys(["a", "b", "x", "y"]);
+  expect(asked).toEqual(["a", "b"]);
+  expect(a.lifecycle).toBe("mounted");
+  // An answer for a row out of view is dropped (disposed).
+  const stray = new Box();
+  list.setRow("y", stray);
+  expect(stray.lifecycle).toBe("disposed");
   mounted.dispose();
 });

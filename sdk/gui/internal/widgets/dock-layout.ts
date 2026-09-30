@@ -1,6 +1,7 @@
 // Retained DockLayout widget (Wrench roadmap I6; auto-hide and named modes,
 // I11 D1; floating tool windows, I11 D2).
 
+import { Menu, menuOpening, menuRows } from "../menu-tree.ts";
 import { Style } from "../style.ts";
 import {
   readPersistentValue,
@@ -94,11 +95,11 @@ export interface DockPanelSpec {
   readonly minHeight?: number;
   /** Trailing header buttons; built once alongside the content. */
   readonly headerTools?: () => Widget[];
-  /** The panel's own rows: all its header's ⋯ menu holds (a panel without
-   *  them gets no ⋯), and the head of its right-click menu, above the
-   *  standard Float / Auto Hide / Close. Read on every open, so checkmarks and
-   *  radio marks are current. */
-  readonly menuItems?: () => readonly MenuItem[];
+  /** The panel's own menu: all its header's ⋯ menu holds (a panel without
+   *  one gets no ⋯), and the head of its right-click menu, above the
+   *  standard Float / Auto Hide / Close. Live: bind its items' state, or fill
+   *  it from its `onOpen`. */
+  readonly menu?: Menu;
 }
 
 export interface DockLayoutOptions {
@@ -334,6 +335,14 @@ function targetKey(target: DropTarget): string {
     : `${target.kind}:${target.side}`;
 }
 
+let panelRowsOf: (dock: DockLayout, panel: string) => MenuItem[];
+
+/** A panel header's right-click rows (its own menu's, then Float / Auto
+ *  Hide / Close) — toolkit plumbing and tests. */
+export function dockPanelMenuRows(dock: DockLayout, panel: string): MenuItem[] {
+  return panelRowsOf(dock, panel);
+}
+
 /** Visual Studio–style dockable panels around one fixed center.
  *
  *  The arrangement is a `DockLayoutValue` (`../dock-layout-model.ts`); this
@@ -356,6 +365,10 @@ function targetKey(target: DropTarget): string {
  *  layout brings up the compass; dropping on a guide docks it there. Its close
  *  button and Escape dock it where it floated from. */
 export class DockLayout extends Box {
+  static {
+    panelRowsOf = (dock, panel) => dock.#panelMenuRows(panel);
+  }
+  #viewMenu: Menu | null = null;
   readonly #options: DockLayoutOptions;
   readonly #panels = new Map<string, PanelEntry>();
   readonly #centerSlot: Box;
@@ -604,24 +617,35 @@ export class DockLayout extends Box {
     return this.#openPanel;
   }
 
-  /** Ready-made "View" entries: one checkable row per registered panel
-   *  (checked while it is docked, tabbed, floating or auto-hidden; choosing it
-   *  toggles the panel), then Reset Layout. Built on each call, so a menu that
-   *  reads it on open — a Panels▾ toolbar button, a View submenu — is current. */
-  viewMenuItems(): MenuItem[] {
+  /** Ready-made "View" items, made fresh: one checkable item per registered
+   *  panel (checked while it is docked, tabbed, floating or auto-hidden;
+   *  choosing it toggles the panel), then Reset Layout — for an app's own
+   *  View menu to include as it opens. */
+  viewMenuItems(): Menu[] {
     const value = this.value();
-    const rows: MenuItem[] = [...this.#panels.values()].map(({ spec }) => ({
-      label: spec.title,
-      ...(spec.icon ? { iconName: spec.icon } : {}),
-      indicator: "check",
-      current: isPanelOpen(value, spec.id),
-      action: () => this.toggle(spec.id),
-    }));
-    return [...rows, { separator: true }, { label: "Reset Layout", action: () => this.reset() }];
+    return [
+      ...[...this.#panels.values()].map(({ spec }) =>
+        new Menu(spec.title)
+          .icon(spec.icon ?? null)
+          .indicator("check")
+          .checked(isPanelOpen(value, spec.id))
+          .onClick(() => this.toggle(spec.id)),
+      ),
+      new Menu().separator(),
+      new Menu("Reset Layout").onClick(() => this.reset()),
+    ];
+  }
+
+  /** The View items as one menu (the Panels▾ button's), rebuilt as it opens. */
+  viewMenu(): Menu {
+    if (this.#viewMenu) return this.#viewMenu;
+    const menu = new Menu();
+    menu.onOpen(() => menu.replaceItems(this.viewMenuItems()));
+    return (this.#viewMenu = menu);
   }
 
   /** The standard Panels▾ button: an icon menu button (the renderer draws
-   *  its caret) whose menu is `viewMenuItems()`, read on every open so the
+   *  its caret) whose menu is `viewMenu()`, filled as it opens so the
    *  checks follow the dock. Every dock app puts it LAST in its status bar,
    *  at the trailing edge — never in a toolbar. `shortcut` is the hint its
    *  tooltip names, when the app binds a key to show the menu. */
@@ -631,7 +655,7 @@ export class DockLayout extends Box {
       .tooltip("Panels")
       .ariaLabel("Panels")
       .shortcut(shortcut)
-      .menu(() => this.viewMenuItems())
+      .menu(this.viewMenu())
       .mL(6);
   }
 
@@ -879,7 +903,7 @@ export class DockLayout extends Box {
         icon: spec?.icon,
         closable: spec?.closable,
         tools: entry?.tools ?? [],
-        menu: spec?.menuItems,
+        menu: spec?.menu,
       };
     });
     const frame = new DockPanelFrame(items, node.active)
@@ -1191,7 +1215,7 @@ export class DockLayout extends Box {
           icon: spec.icon,
           closable: spec.closable,
           tools: entry.tools ?? [],
-          menu: spec.menuItems,
+          menu: spec.menu,
         },
       ],
       panel,
@@ -1663,16 +1687,17 @@ export class DockLayout extends Box {
 
   #openPanelMenu(panel: string, x: number, y: number): void {
     if (!this.environment) return;
-    openContextMenu(x, y, this.panelMenuItems(panel), this.environment);
+    openContextMenu(x, y, this.#panelMenuRows(panel), this.environment);
   }
 
-  /** The header's right-click menu for one panel: the panel's own rows
-   *  (`DockPanelSpec.menuItems`, which alone make up its ⋯ menu), then Float
+  /** The header's right-click menu for one panel: the panel's own menu
+   *  (`DockPanelSpec.menu`, which alone makes up its ⋯ menu), then Float
    *  (with a float host), Auto Hide or Dock, and Close. */
-  panelMenuItems(panel: string): MenuItem[] {
+  #panelMenuRows(panel: string): MenuItem[] {
     const spec = this.#panels.get(panel)?.spec;
     if (!spec) return [];
-    const own = [...(spec.menuItems?.() ?? [])];
+    if (spec.menu) menuOpening(spec.menu);
+    const own = spec.menu ? menuRows(spec.menu) : [];
     const standard = this.#standardPanelItems(panel, spec);
     return own.length && standard.length
       ? [...own, { separator: true }, ...standard]
@@ -1884,7 +1909,7 @@ export class DockLayout extends Box {
     // A tool window has no header band, so a panel with its own menu rows
     // keeps their ⋯ at the end of the tool row.
     const panel = shell.panel;
-    const menu = this.#panels.get(panel)?.spec.menuItems;
+    const menu = this.#panels.get(panel)?.spec.menu;
     if (menu) {
       shell.more = dockPanelMenuButton(menu);
       toolRow.child(shell.more);

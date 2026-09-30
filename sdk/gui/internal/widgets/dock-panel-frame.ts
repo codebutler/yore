@@ -1,6 +1,6 @@
 // Retained DockPanelFrame widget (Wrench roadmap I6).
 
-import type { MenuItem } from "../../menu.ts";
+import { Menu } from "../menu-tree.ts";
 import { signal, type Signal } from "../../../std/signal.ts";
 import type { WidgetId } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
@@ -19,9 +19,9 @@ export interface DockPanelFrameItem {
   /** Trailing header affordances, shown while this panel is the active one.
    *  The caller keeps ownership: a frame never disposes them. */
   readonly tools?: readonly Widget[];
-  /** The panel's own menu rows. A panel with some gets a ⋯ button that opens
-   *  exactly these (read on every open); one without gets no ⋯. */
-  readonly menu?: () => readonly MenuItem[];
+  /** The panel's own menu. A panel with one gets a ⋯ button that opens
+   *  exactly it; one without gets no ⋯. */
+  readonly menu?: Menu;
 }
 
 /** One pointer sample from a frame's grip — the lone header band, or a tab.
@@ -38,9 +38,9 @@ export interface DockPanelGrip {
 }
 
 /** A dock panel's ⋯ menu button: an icon menu button at the header's 20px
- *  size, with no corner caret — the ellipsis already says "menu". `items` is
- *  read on every open. */
-export function dockPanelMenuButton(items: () => readonly MenuItem[]): ToolButton {
+ *  size, with no corner caret — the ellipsis already says "menu".
+ */
+export function dockPanelMenuButton(menu: Menu): ToolButton {
   return new ToolButton()
     .icon("more-horizontal")
     .w(20)
@@ -50,7 +50,7 @@ export function dockPanelMenuButton(items: () => readonly MenuItem[]): ToolButto
     .ariaLabel("Panel Menu")
     .noDrag()
     .noMenuCaret()
-    .menu(items);
+    .menu(menu);
 }
 
 /** The titled frame around one dock group. Tabs sit on TOP: a lone panel shows
@@ -131,7 +131,7 @@ export class DockPanelFrame extends Box {
         this.#onPin?.(this.#active.get());
         return { type: "consume" };
       });
-    this.#more = dockPanelMenuButton(() => this.#activeItem().menu?.() ?? []);
+    this.#more = dockPanelMenuButton(this.#activeItem().menu ?? new Menu());
     // The 20px tools sit inside the band's padding rather than growing it, so
     // a band with tools is the same height as one without.
     this.#trailing = new Box().inlineFlex().items("center").gap(1).flexNone().marginY(-3).noDrag();
@@ -391,5 +391,6 @@ export class DockPanelFrame extends Box {
     this.#toolRow?.hidden(!wanted.length);
     this.#close.hidden(active.closable === false);
     this.#more.hidden(!active.menu);
+    if (active.menu) this.#more.menu(active.menu);
   }
 }

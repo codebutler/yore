@@ -6,6 +6,7 @@ import { Popover } from "./internal/widgets/popover.ts";
 import { Listbox } from "./internal/widgets/listbox.ts";
 import { Overlay } from "./internal/widgets/overlay.ts";
 import { openMenu, isMenuTarget } from "./menu.ts";
+import { Menu } from "./internal/menu-tree.ts";
 import type { KeyInput } from "../platform/keyboard.ts";
 
 const key = (value: string): KeyInput => ({
@@ -283,6 +284,42 @@ test("a menu row's &x chooses it; a letter several rows mark takes turns", async
     expect(host.keyboard.dispatch(key("x"))).toBe(true);
     await settle();
     expect(activated).toEqual(["exit"]);
+    expect(host.environment.mountedRoots).toBe(0);
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("an open Menu follows its tree: items filled late, and a change above an open submenu", async () => {
+  const host = recordingEnvironment(480);
+  const picked: string[] = [];
+  try {
+    host.renderer.commandResults.push({ type: "none" }, rectangle, rectangle);
+    const file = new Menu("File");
+    const recent = new Menu("Recent").add(new Menu("a.txt").onClick(() => picked.push("a")));
+    // A handler that answers a moment later, as a script's does from its thread.
+    file.onOpen(() => {
+      queueMicrotask(() => {
+        file.clear();
+        file.add(new Menu("New").onClick(() => picked.push("new"))).add(recent);
+      });
+    });
+    openMenu({ items: file }, host.environment);
+    await settle();
+    // The rows arrived after the menu opened; the keys reach them.
+    expect(host.keyboard.dispatch(key("End"))).toBe(true);
+    host.renderer.commandResults.push({ type: "none" }, rectangle, rectangle, rectangle, rectangle);
+    expect(host.keyboard.dispatch(key("ArrowRight"))).toBe(true);
+    await settle();
+    expect(host.environment.mountedRoots).toBe(2);
+    // A change to the level above redraws it; the open submenu stays open
+    // and keeps the keys.
+    file.items()[0]!.text("New File");
+    await settle();
+    expect(host.environment.mountedRoots).toBe(2);
+    expect(host.keyboard.dispatch(key("Enter"))).toBe(true);
+    await settle();
+    expect(picked).toEqual(["a"]);
     expect(host.environment.mountedRoots).toBe(0);
   } finally {
     host.environment.dispose();

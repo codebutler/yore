@@ -14,6 +14,7 @@ import {
   madeAppIcon,
   madeAppNameProblem,
   madeAppRecord,
+  madeAppRegistryFields,
   MADE_APP_ICON,
   isRegistrableDroplet,
 } from "./droplet-manifest.ts";
@@ -227,6 +228,39 @@ describe("Make App records", () => {
       icon: { base: "px-clock" },
       startMenu: true,
       madeFrom: "p1",
+      app: null,
     });
+  });
+
+  test("a made app's declarations become its registry row's claims", () => {
+    const app = {
+      scheme: "notes",
+      opens: ["note"],
+      openExts: ["txt"],
+      creates: [{ label: "Sticky Note", type: "note", defaultName: "Untitled note" }],
+      packages: ["sample"],
+    };
+    const row = dropletRegistration({ name: "Notes.wrench", type: "wrench", app }, false);
+    expect(row).toMatchObject({
+      scheme: "notes",
+      opens: ["note"],
+      openExts: ["txt"],
+      packages: ["sample"],
+      creates: [
+        {
+          label: "Sticky Note",
+          type: "note",
+          defaultName: "Untitled note",
+          // A file it makes opens with it.
+          defaultRecord: { type: "note", creator: "droplet:Notes" },
+        },
+      ],
+    });
+    // An ad-hoc run claims nothing; a malformed stamp claims what it can.
+    expect(
+      dropletRegistration({ name: "Notes.wrench", type: "wrench", app }, true),
+    ).not.toHaveProperty("opens");
+    const loose = madeAppRegistryFields({ opens: ["note", 3], creates: [{ label: 1 }] }, "d:x");
+    expect(loose).toEqual({ opens: ["note"] });
   });
 });

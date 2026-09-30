@@ -4,12 +4,12 @@
 
 import { expect, test } from "bun:test";
 import { signal } from "../../../std/signal.ts";
-import type { MenuItem } from "../../menu.ts";
+import { sourceRows } from "../menu-tree.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { DocumentTabs, type DocumentTab } from "./document-tabs.ts";
 import { TabbedPane } from "./tabbed-pane.ts";
 import { Tabs } from "./tabs.ts";
-import { ToolButton } from "./tool-button.ts";
+import { ToolButton, toolButtonMenuRow } from "./tool-button.ts";
 import type { Widget } from "./widget.ts";
 
 const TAB = 50;
@@ -59,12 +59,12 @@ class RowRenderer extends RecordingRenderer {
 const names = Array.from({ length: 10 }, (_, i) => `t${i}`);
 
 async function menuLabels(button: ToolButton): Promise<string[]> {
-  const items = button.asMenuRow().items as () => Promise<MenuItem[]>;
+  const items = () => sourceRows(toolButtonMenuRow(button).items!);
   return (await items()).map((item) => item.label ?? "");
 }
 
 async function chooseFromMenu(button: ToolButton, label: string): Promise<void> {
-  const items = button.asMenuRow().items as () => Promise<MenuItem[]>;
+  const items = () => sourceRows(toolButtonMenuRow(button).items!);
   const row = (await items()).find((item) => item.label === label);
   row!.action!();
 }
@@ -182,7 +182,7 @@ test("DocumentTabs shows its active tab and lists the hidden ones beside the str
   expect(shown()).toEqual(["t5", "t6", "t7", "t8", "t9"]);
   // The » sits between the strip and the trailing box.
   expect(bar.childNodes.indexOf(button()!)).toBe(1);
-  const items = await (button()!.asMenuRow().items as () => Promise<MenuItem[]>)();
+  const items = await sourceRows(toolButtonMenuRow(button()!).items!);
   expect(items.map((item) => item.label)).toEqual(["t0", "t1", "t2", "t3", "t4"]);
   expect(items[0].iconName).toBe("file");
 

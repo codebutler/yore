@@ -3,6 +3,8 @@
 
 import { defineValue, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { OpenEvent } from "./OpenEvent.ts";
+import { UrlEvent } from "./UrlEvent.ts";
 
 export const Program = defineValue("Program", {
   module: "system/program",
@@ -24,6 +26,38 @@ export const Program = defineValue("Program", {
       t.void,
       "Ends the program at once. A Wrench program's forms close without their Unload handlers (VB's End); a script stops where it is.",
       { docs: '```wren\nimport "system/program" for Program\nif (false) Program.end()\n```' },
+    ),
+    onOpen: method(
+      { handler: t.fn({ e: t.value(OpenEvent) }) },
+      t.void,
+      "Calls handler with each set of files the desktop asks the program to open.",
+      {
+        docs: 'A made app gets them when one of the file types it opens is\ndouble-clicked or opened with it (Project Properties ▸ App). Files that\ncame before the program listened — the ones that launched it — arrive as\nsoon as it does.\n\n```wren\nimport "system/program" for Program\nProgram.onOpen {|e|\n  for (path in e.paths) System.print("open " + path)\n}\n```',
+      },
+    ),
+    onUrl: method(
+      { handler: t.fn({ e: t.value(UrlEvent) }) },
+      t.void,
+      "Calls handler with each URL of the program's scheme the desktop opens.",
+      {
+        docs: 'A made app\'s scheme is its id\'s, plus the one Project Properties ▸ App\nnames: `notes:new` typed in Run, clicked in Mail or opened by\n`Apps` reaches it here. A URL that launched the program arrives as soon\nas it listens.\n\n```wren\nimport "system/program" for Program\nProgram.onUrl {|e|\n  if (e.rest == "new") System.print("a new one")\n}\n```',
+      },
+    ),
+    onLaunch: method(
+      { handler: t.fn({}) },
+      t.void,
+      "Calls handler each time the program is launched again while it runs.",
+      {
+        docs: 'The Start menu, a shortcut or `Apps.launch` on a made app that is\nalready running: its windows come forward (or, with Launch set to "New\nwindow", a new copy of its startup form opens), then handler runs.\n\n```wren\nimport "system/program" for Program\nProgram.onLaunch { System.print("launched again") }\n```',
+      },
+    ),
+    disc: method(
+      { id: t.string },
+      t.string,
+      "Installs a disc package if it is not installed yet, mounts it, and returns where.",
+      {
+        docs: 'The first time, the user is shown Setup (and may cancel: the call then\naborts with `CANCELLED`); after that it is instant and works offline.\nDeclare the packages a made app needs in Project Properties ▸ App so\nAdd/Remove Programs lists them under it.\n\n```wren\nimport "system/program" for Program\nimport "system/files" for Files\nif (false) {\n  var root = Program.disc("sample")\n  System.print(Files.list(root).count)\n}\n```',
+      },
     ),
   },
 });

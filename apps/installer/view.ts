@@ -233,13 +233,12 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
       // the checkbox's own click is stopped from also bubbling into the
       // row's onClick (which would otherwise double-toggle it back off).
       check.onClick(() => ({ type: "consume" }));
-      const row = new ListRow({
-        onClick: c.locked ? undefined : () => c.checked.set(!c.checked.get()),
-      })
+      const row = new ListRow()
         .cursor(c.locked ? "default" : "pointer")
         .child(check)
         .child(new Label().grow().minW(0).text(c.title))
         .child(new Label().flexNone().color(fg(0.6)).tabularNums().text(note));
+      if (!c.locked) row.onClick(() => c.checked.set(!c.checked.get()));
       list.child(row);
     }
     return new InstallerPage("components")

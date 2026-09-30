@@ -16,7 +16,6 @@ import {
   accentColor as accent,
   buttonColor as bgButton,
   foregroundColor as fg,
-  colorPaint,
   transparentColor as transparent,
   windowColor as bgWindow,
 } from "../../sdk/gui/toolkit.ts";
@@ -230,7 +229,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .bindItalic(italic)
     .bindUnderline(underline)
     .bindForeground(
-      computed(() => (color.get().equals(DEFAULT_MESSAGE_COLOR) ? fg() : colorPaint(color.get()))),
+      computed(() => (color.get().equals(DEFAULT_MESSAGE_COLOR) ? fg() : color.get())),
     );
   const inputRow = new Box()
     .flexRow()

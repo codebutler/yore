@@ -173,3 +173,20 @@ test("measureText is the width of the text in the font", () => {
   unregisterSurface(1);
   s.dispose();
 });
+
+test("a translucent Color paints at its opacity (times the paint's alpha)", () => {
+  const s = surface();
+  const p = makePainter(1, 1, 20, 10, 1);
+  p.drawRect(0, 0, 10, 10, new Paint().color(Color.hex("#ff0000").withOpacity(0.5)));
+  p.drawRect(10, 0, 10, 10, new Paint().color(Color.accent.withOpacity(0.5)).alpha(0.5));
+  s.flush();
+  const [red, , , redAlpha] = pixel(s, 2, 5);
+  expect(redAlpha).toBeGreaterThanOrEqual(126);
+  expect(redAlpha).toBeLessThanOrEqual(129);
+  expect(red).toBeGreaterThan(0);
+  const quarter = pixel(s, 15, 5)[3];
+  expect(quarter).toBeGreaterThanOrEqual(62);
+  expect(quarter).toBeLessThanOrEqual(66);
+  unregisterSurface(1);
+  s.dispose();
+});

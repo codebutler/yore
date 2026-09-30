@@ -5,11 +5,24 @@ import { GhostButton } from "./ghost-button.ts";
 import { Icon } from "./icon.ts";
 import { accentColor, foregroundColor, transparentColor } from "./widget.ts";
 
-/** A standalone icon-only toolbar affordance. */
+/**
+ * A standalone icon-only button, outside a toolbar.
+ *
+ * @example
+ * ```wren
+ * import "gui/toolkit" for IconButton
+ * var refresh = IconButton.new("reload", "Refresh")
+ * refresh.onClick {|e| System.print("refresh") }
+ * ```
+ *
+ * @wren-control icon=cursor-minimal size=28x24 min=16x16 event=Click
+ * @wren-category Common
+ */
 export class IconButton extends GhostButton {
   readonly #iconWidget: Icon;
 
-  constructor(icon: string, label?: string) {
+  /** Makes a button showing the glyph `icon`; `label` is its tooltip and accessible name. */
+  constructor(icon = "star", label?: string) {
     super();
     this.#iconWidget = new Icon(icon).w(16).h(16);
     this.inlineFlex()
@@ -32,6 +45,7 @@ export class IconButton extends GhostButton {
     return this;
   }
 
+  /** Sets the glyph's size in pixels (16 by default). */
   iconSize(px: number): this {
     this.#iconWidget.w(px).h(px);
     return this;

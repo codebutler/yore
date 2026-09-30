@@ -1096,7 +1096,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // After the host call that asked returns: ending disposes the VM.
     end: () => void later(0, () => end()),
   });
-  function caller(): Caller {
+  function caller(): Omit<Caller, "environment"> {
     return {
       window: dialogParent(),
       signal: current ? formLifetime(current.id) : runLifetime.signal,

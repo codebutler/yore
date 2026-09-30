@@ -23,7 +23,7 @@ import {
   onPeerLeft,
 } from "./net.ts";
 import type { ChopperMenuAction, ChopperView } from "./view.ts";
-import { accentColor, foregroundColor } from "../../sdk/gui/toolkit.ts";
+import { colorPaint, accentColor, foregroundColor } from "../../sdk/gui/toolkit.ts";
 
 const STATE_HZ = 20;
 
@@ -493,7 +493,7 @@ export function createChopperDriver(
   alerts = createAlerts((text) => view.setAlert(text), { onPush: () => sound.pip() });
   game = newGame({ difficulty: currentDifficulty });
   ai = newAI(game, currentDifficulty);
-  theme = createTheme(foregroundColor(), accentColor());
+  theme = createTheme(colorPaint(foregroundColor()), colorPaint(accentColor()));
 
   input = attachInput(view.battlefield, {
     getCamera: () => camera,

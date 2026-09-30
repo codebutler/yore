@@ -9,7 +9,7 @@
 //
 import { registerLayer, type GridDrawState, getObstacleRects } from "../../sdk/system/wallpaper.ts";
 import { pushHandler } from "../../sdk/system/keyboard.ts";
-import { rgbColor } from "../../sdk/gui/toolkit.ts";
+import { colorPaint, rgbColor } from "../../sdk/gui/toolkit.ts";
 import type { CanvasConicGradientValue } from "../../sdk/gui/toolkit.ts";
 
 const SWEEP_PERIOD_S = 4; // seconds per full rotation
@@ -153,19 +153,27 @@ export function create() {
       stops: [
         {
           offset: 0,
-          color: rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2], 0),
+          color: colorPaint(
+            rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2], 0),
+          ),
         },
         {
           offset: wakeFraction,
-          color: rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2], WAKE_ALPHA),
+          color: colorPaint(
+            rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2], WAKE_ALPHA),
+          ),
         },
         {
           offset: Math.min(1, wakeFraction + 0.001),
-          color: rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2], 0),
+          color: colorPaint(
+            rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2], 0),
+          ),
         },
         {
           offset: 1,
-          color: rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2], 0),
+          color: colorPaint(
+            rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2], 0),
+          ),
         },
       ],
     };
@@ -176,7 +184,9 @@ export function create() {
       type: "line",
       from: [cx, cy],
       to: [cx + dirX * nearestT, cy + dirY * nearestT],
-      color: rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2], SWEEP_ALPHA),
+      color: colorPaint(
+        rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2], SWEEP_ALPHA),
+      ),
       width: 1,
     });
 
@@ -186,13 +196,17 @@ export function create() {
         type: "line",
         from: [cx - CENTER_MARK_PX, cy],
         to: [cx + CENTER_MARK_PX, cy],
-        color: rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2], 0.7),
+        color: colorPaint(
+          rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2], 0.7),
+        ),
       },
       {
         type: "line",
         from: [cx, cy - CENTER_MARK_PX],
         to: [cx, cy + CENTER_MARK_PX],
-        color: rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2], 0.7),
+        color: colorPaint(
+          rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2], 0.7),
+        ),
       },
     );
 
@@ -212,7 +226,7 @@ export function create() {
         type: "rectangle",
         origin: [col * CELL + 1, row * CELL + 1],
         size: [CELL - 2, CELL - 2],
-        fill: rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2], a),
+        fill: colorPaint(rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2], a)),
       });
     }
   }

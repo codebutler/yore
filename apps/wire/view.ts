@@ -842,7 +842,14 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .child(lobbyPane);
 
   const root = cx.window;
-  root.flexCol().fill().bg(fg(0.04)).child(new Tabs(TABS, store.activeTab)).child(body);
+  root
+    .flexCol()
+    .fill()
+    .bg(fg(0.04))
+    .child(
+      new Tabs(TABS).bindValue(store.activeTab).onChange((value) => store.activeTab.set(value)),
+    )
+    .child(body);
 
   // ---- small builders -------------------------------------------------------
   function pane(key: string): Box {

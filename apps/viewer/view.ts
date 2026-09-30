@@ -248,9 +248,10 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
       { value: "outline", label: "Contents" },
       { value: "search", label: "Find" },
     ],
-    activeTab,
     { variant: "subtle" },
-  );
+  )
+    .bindValue(activeTab)
+    .onChange((value) => activeTab.set(value));
   tabbedPane.pane("thumbs", thumbsPane);
   tabbedPane.pane("outline", outlinePane);
   tabbedPane.pane("search", searchPane);
@@ -317,7 +318,10 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     slotPx: 224,
     min: 150,
     max: 420,
-  }).bindShowA(sidebarShown, { persist: true });
+    persistShown: true,
+  });
+  sidebarShown.set(main.storedShown("a") ?? sidebarShown.get());
+  main.bindShowA(sidebarShown);
 
   // ── Status bar ───────────────────────────────────────────────────
   const status = new StatusBar()

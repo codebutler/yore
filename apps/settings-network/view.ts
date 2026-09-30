@@ -760,7 +760,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .gap(6)
             .items("center")
             .mT(2)
-            .child(new Dot(8).bindColor(computed(() => (udpCap.get().ok ? success(1) : warn(1)))))
+            .child(new Dot(8).bindLight(computed(() => (udpCap.get().ok ? success(1) : warn(1)))))
             .child(
               new Span()
                 .size(14)
@@ -814,7 +814,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .flexRow()
             .gap(7)
             .items("center")
-            .child(new Dot(9).bindColor(wanDotColor))
+            .child(new Dot(9).bindLight(wanDotColor))
             .child(new Span().size(16).color(fg(0.85)).bindText(wanStatusText)),
         )
         .child(
@@ -897,9 +897,10 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       { value: "yorenet", label: "Services" },
       { value: "internet", label: "Internet" },
     ],
-    tab,
     { variant: "connected" },
   )
+    .bindValue(tab)
+    .onChange((value) => tab.set(value))
     .pane("general", generalPanel)
     .pane("lan", lanPanel)
     .pane("yorenet", yorenetPanel)

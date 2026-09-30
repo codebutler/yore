@@ -1,13 +1,16 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { GhostButton } from "./ghost-button.ts";
-import { inheritColor } from "./widget.ts";
+import { INHERIT_PAINT } from "./widget.ts";
 
 const bounds = { left: 10, top: 20, right: 40, bottom: 50, width: 30, height: 30 };
 const modifiers = { shift: false, alt: false, ctrl: true, meta: false };
 
 test("GhostButton preserves the semantic label constructor and fluent compatibility", () => {
-  const button = new GhostButton("Close").color(inheritColor()).tabIndex(-1).hidden();
+  const button = new GhostButton("Close")
+    .paint({ foreground: INHERIT_PAINT })
+    .tabIndex(-1)
+    .hidden();
 
   expect(button.state.content.text).toBe("Close");
   expect(button.state.paint.recipe).toBe("ghost-button");

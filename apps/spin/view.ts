@@ -377,9 +377,10 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
       { value: "request", label: "Request" },
       { value: "console", label: "Console", trailing: consoleBadge },
     ],
-    devView,
     { variant: "subtle" },
   )
+    .bindValue(devView)
+    .onChange((value) => devView.set(value))
     .flexNone()
     .borderBottom(fg(0.15))
     .pane("preview", previewFrame)
@@ -455,16 +456,22 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     .child(toolBtn("external-link", "Open in Surf", () => void viewInSurf()));
 
   // ── Statusbar ───────────────────────────────────────────────────────
-  const treeToggle = new StatusToggle(treeShown, {
+  const treeToggle = new StatusToggle({
     icon: "sidebar",
     tipOn: "Hide pages",
     tipOff: "Show pages",
-  }).mR(6);
-  const previewToggle = new StatusToggle(previewingSig, {
-    icon: (on) => (on ? "eye" : "eye-off"),
+  })
+    .bindPressed(treeShown)
+    .onToggle((on) => treeShown.set(on))
+    .mR(6);
+  const previewToggle = new StatusToggle({
+    icon: "eye",
+    offIcon: "eye-off",
     tipOn: "Hide preview",
     tipOff: "Show preview",
-  });
+  })
+    .bindPressed(previewingSig)
+    .onToggle((on) => previewingSig.set(on));
   previewToggle.own(
     effect(() => {
       if (previewingSig.get()) void doPreview();
@@ -489,9 +496,12 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
 
   const main = new SplitView(tree, edit, {
     persistKey: "spin.tree.w",
+    persistShown: true,
     min: 120,
     max: 360,
-  }).bindShowA(treeShown, { persist: true, legacyKey: TREE_SHOWN_KEY });
+  });
+  treeShown.set(main.storedShown("a", TREE_SHOWN_KEY) ?? treeShown.get());
+  main.bindShowA(treeShown);
   const root = cx.window;
   root.fill().minW(360).minH(240).child(toolbar).child(main).child(status);
 

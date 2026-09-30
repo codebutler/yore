@@ -11,7 +11,7 @@
 
 import { registerTrayIcon, unregisterTrayIcon } from "./apps.ts";
 import { signal, untrack, type ReadSignal, type Signal } from "../std/signal.ts";
-import type { CanvasPixels, ThemeColor } from "../gui/toolkit.ts";
+import type { CanvasPixels, Color } from "../gui/toolkit.ts";
 import type { WidgetId } from "../gui/widget-kernel.ts";
 
 /** Value-only samples delivered to tray owners; native events never cross the
@@ -64,7 +64,7 @@ export interface TrayIconSpec {
    * size; `icon` is ignored while it is set. */
   pixels?: CanvasPixels | null;
   /** Semantic foreground tint for stateful system icons (e.g. YoreNet). */
-  color?: ThemeColor;
+  color?: Color;
   attention?: unknown;
   playing?: unknown;
   /** Invoked with a renderer-owned, value-only pointer sample. */

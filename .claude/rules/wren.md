@@ -449,6 +449,20 @@ Afterwards run `bun test sdk/wren apps/scribe`, and measure the hook's cost
 with `bun scripts/bench-wren-hook.mjs <baseline wren.mjs>` when the
 interpreter changed.
 
+## Type annotations (fork grammar, T1)
+
+The fork's compiler parses optional type annotations and erases them
+(`docs/superpowers/plans/2026-09-29-wren-type-hints.md`, codebutler/wren#11):
+`as` after a parameter, a signature (return), `var`, a `for` variable, a
+block parameter or a `_field`/`__field` line in a class body; types `A or B`,
+`List(of T)`, `Fn(T) as U`, `"literal"`, `(T)`; type parameters `(of T, V as
+Bound)` after a class's, a record's or a method's name (`map(of U)(fn)`); and
+`record Name { field as Type }`. An annotated program compiles to exactly the
+unannotated one, debug information included (the fork's
+`test/api/annotations` compares whole `ObjFn` trees). `of`, `or`, `record`
+and `Fn` stay ordinary names outside a type. pc's outline, scopes,
+`reference.ts` and language service do not read annotations yet (T2).
+
 ## Imports — nothing but the core is in scope
 
 A Wren program sees only Wren's core, the bootstrap (`Ensure`, `Error`,
@@ -655,6 +669,19 @@ alternatives of their own; a rest parameter takes one item or a List
 (`Label.new("hi")`, `Label.new(["a", "b"])`). A record's handle and value
 fields are converted field by field in Wren (`Refs_.record`), so
 `Dialog.custom({"body": column})` works.
+
+**Toolkit modules.** The toolkit is several Wren modules, so a program
+compiles only what it imports: `gui/toolkit` is the core (Widget, Window,
+Style, Menu and the Common, Text, Layout, Values and Pictures groups), and
+the Toolbox's Bars, Status and Lists groups are `gui/bars`, `gui/status`
+and `gui/lists`. A group is a public file (`sdk/gui/lists.ts`) that
+re-exports its widgets; `toolkit.ts` re-exports it (`export *`), so
+TypeScript imports are unchanged, and the generator gives a class re-exported
+from another public module to that module. A handle or value whose module
+the program never imported (a Wrench form's `listBox1`) loads its module on
+arrival: the bootstrap's `ClassModules_` maps every generated class to its
+module. A new family that would push a module past the 6000-line budget
+(`bindings.test.ts`) gets a module of its own the same way.
 
 **Signals, bindings, lists, windows (G1.2).** `std/signal`
 (`sdk/std/signal.wren`, a library module like `json.wren`) is the reactive

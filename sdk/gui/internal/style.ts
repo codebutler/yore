@@ -4,8 +4,13 @@
 // what it holds, not the Style itself.
 
 import type { PaintRefinementState, ThemeColor } from "../../platform/renderer/types.ts";
+import type { Color } from "../../std/color.ts";
+import { colorThemeValue } from "../../platform/renderer/css-color.ts";
+
+const paint = (color: Color): ThemeColor => colorThemeValue(color);
 
 let readRefinement: (style: Style) => PaintRefinementState;
+let makeStyle: (refinement: PaintRefinementState) => Style;
 
 /**
  * How a widget looks in one of its states: a background, a colour, a border,
@@ -16,7 +21,8 @@ let readRefinement: (style: Style) => PaintRefinementState;
  * @example
  * ```wren
  * import "gui/toolkit" for Button, Style
- * var go = Button.new("Go").hover(Style.new().weight("bold").underline())
+ * import "std/color" for Color
+ * var go = Button.new("Go").hover(Style.new().bg(Color.accent.withOpacity(0.12)).underline())
  * System.print(go.text) //> Go
  * ```
  */
@@ -27,14 +33,14 @@ export class Style {
   constructor() {}
 
   /** Sets the background colour. */
-  bg(value: ThemeColor): this {
-    this.#value = { ...this.#value, background: value };
+  bg(value: Color): this {
+    this.#value = { ...this.#value, background: paint(value) };
     return this;
   }
 
   /** Sets the text colour. */
-  color(value: ThemeColor): this {
-    this.#value = { ...this.#value, foreground: value };
+  color(value: Color): this {
+    this.#value = { ...this.#value, foreground: paint(value) };
     return this;
   }
 
@@ -51,41 +57,44 @@ export class Style {
   }
 
   /** Sets a border all round: its colour, width in pixels and pattern. */
-  border(color: ThemeColor, width = 1, pattern: "solid" | "dashed" | "dotted" = "solid"): this {
-    this.#value = { ...this.#value, border: { color, width, pattern } };
+  border(color: Color, width = 1, pattern: "solid" | "dashed" | "dotted" = "solid"): this {
+    this.#value = { ...this.#value, border: { color: paint(color), width, pattern } };
     return this;
   }
 
   /** Sets a border along the bottom edge only. */
-  borderBottom(
-    color: ThemeColor,
-    width = 1,
-    pattern: "solid" | "dashed" | "dotted" = "solid",
-  ): this {
-    this.#value = { ...this.#value, borderBottom: { color, width, pattern } };
+  borderBottom(color: Color, width = 1, pattern: "solid" | "dashed" | "dotted" = "solid"): this {
+    this.#value = { ...this.#value, borderBottom: { color: paint(color), width, pattern } };
     return this;
   }
 
   /** Sets an outline outside the border (a focus ring): colour, width, how far out, pattern. */
   outline(
-    color: ThemeColor,
+    color: Color,
     width = 2,
     offset = 0,
     pattern: "solid" | "dashed" | "dotted" = "solid",
   ): this {
-    this.#value = { ...this.#value, outline: { color, width, offset, pattern } };
+    this.#value = { ...this.#value, outline: { color: paint(color), width, offset, pattern } };
     return this;
   }
 
   /** Sets a drop shadow: its colour, offset, blur and spread in pixels. */
-  shadow(color: ThemeColor, offsetX = 0, offsetY = 2, blur = 8, spread = 0): this {
-    this.#value = { ...this.#value, shadow: { color, offsetX, offsetY, blur, spread } };
+  shadow(color: Color, offsetX = 0, offsetY = 2, blur = 8, spread = 0): this {
+    this.#value = {
+      ...this.#value,
+      shadow: { color: paint(color), offsetX, offsetY, blur, spread },
+    };
     return this;
   }
 
   /** Underlines the text (in `color`, or the text's own). */
-  underline(color?: ThemeColor): this {
-    this.#value = { ...this.#value, underline: true, underlineColor: color };
+  underline(color?: Color): this {
+    this.#value = {
+      ...this.#value,
+      underline: true,
+      underlineColor: color ? paint(color) : undefined,
+    };
     return this;
   }
 
@@ -122,7 +131,18 @@ export class Style {
 
   static {
     readRefinement = (style) => style.refinement();
+    makeStyle = (refinement) => {
+      const style = new Style();
+      style.#value = refinement;
+      return style;
+    };
   }
+}
+
+/** A style from a paint refinement the public setters cannot spell (a
+ *  mix of two colours in window chrome). Internal: not re-exported. */
+export function styleOf(refinement: PaintRefinementState): Style {
+  return makeStyle(refinement);
 }
 
 /** What `style` sets (the toolkit's widgets read it; a script cannot). */

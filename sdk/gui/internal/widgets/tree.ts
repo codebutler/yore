@@ -20,7 +20,8 @@ import {
   Widget,
   insets,
   accentColor,
-  inheritColor,
+  colorPaint,
+  INHERIT_PAINT,
   transparentColor,
   windowColor,
 } from "./widget.ts";
@@ -236,7 +237,7 @@ class TreeRow extends Box {
     const input = new Input({ bare: true })
       .value(original)
       .font("inherit")
-      .color(inheritColor())
+      .paint({ foreground: INHERIT_PAINT })
       .bg(windowColor())
       .border(transparentColor(), 0)
       .outline(accentColor(), 1, 0)
@@ -287,16 +288,16 @@ class TreeRow extends Box {
     this.paint({
       outline:
         value === true
-          ? { width: 1, color: accentColor(0.85), offset: -1 }
+          ? { width: 1, color: colorPaint(accentColor(0.85)), offset: -1 }
           : this.#ring
-            ? { width: 1, color: accentColor(0.55), offset: -1, pattern: "dashed" }
+            ? { width: 1, color: colorPaint(accentColor(0.55)), offset: -1, pattern: "dashed" }
             : undefined,
       // An insertion line on the edge the drop lands against, drawn inside
       // the row so nothing shifts.
       shadow:
         value === "before" || value === "after"
           ? {
-              color: accentColor(0.9),
+              color: colorPaint(accentColor(0.9)),
               offsetX: 0,
               offsetY: value === "before" ? 2 : -2,
               blur: 0,
@@ -1224,7 +1225,10 @@ export class Tree extends Widget {
 
   #showDrop(target: TreeDropTarget): void {
     this.paint({
-      outline: target === null ? { width: 1, color: accentColor(0.85), offset: -1 } : undefined,
+      outline:
+        target === null
+          ? { width: 1, color: colorPaint(accentColor(0.85)), offset: -1 }
+          : undefined,
     });
     for (const [id, row] of this.#rows) row.dropTarget(target === id);
   }

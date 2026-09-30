@@ -8,7 +8,7 @@ export const HeadingDesign: DesignerControl = {
   module: "gui/toolkit",
   file: "sdk/gui/internal/widgets/heading.ts",
   category: "Text",
-  icon: "bold-solid",
+  icon: "article",
   size: {
     width: 160,
     height: 28,

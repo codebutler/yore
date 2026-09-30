@@ -1,3 +1,4 @@
+import { Color } from "../../std/color.ts";
 import { expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -32,10 +33,12 @@ for (const scheme of ["light", "dark"] as const) {
         { value: "a", label: "First" },
         { value: "b", label: "Second" },
       ],
-      current,
       { variant: "connected" },
-    ).pane("a", new Box().h(40));
-    const root = new Column().w(W).h(H).p(8).bg({ token: "window" }).children([tabs, tabs.panes]);
+    )
+      .bindValue(current)
+      .onChange((value) => current.set(value))
+      .pane("a", new Box().h(40));
+    const root = new Column().w(W).h(H).p(8).bg(Color.window).children([tabs, tabs.panes]);
     const surface = kit.MakeSurface(W, H)!;
     const text = new SkiaText(kit, { ui: uiFont, mono: uiFont });
     const renderer = new SkiaWidgetRenderer();

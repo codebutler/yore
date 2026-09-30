@@ -20,7 +20,7 @@ import type {
   ObstacleRect,
 } from "../../sdk/lib/toy-shell/internal/types.ts";
 import type { PointerSample } from "../../sdk/platform/input.ts";
-import { rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
+import { colorPaint, rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
 
 type Brick = { left: number; top: number; right: number; bottom: number; row: number };
 type Ball = {
@@ -54,7 +54,7 @@ const BRICK_COLORS_LIGHT = ["#e53935", "#fb8c00", "#fdd835", "#43a047", "#1e88e5
 const BRICK_COLORS_DARK = ["#ef5350", "#ffa726", "#ffee58", "#66bb6a", "#42a5f5"];
 function hexColor(value: string) {
   const n = Number.parseInt(value.slice(1), 16);
-  return rgbColor((n >> 16) & 255, (n >> 8) & 255, n & 255);
+  return colorPaint(rgbColor((n >> 16) & 255, (n >> 8) & 255, n & 255));
 }
 
 export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHandle {
@@ -355,13 +355,13 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
       type: "rectangle",
       origin: [game.paddleX, paddleY],
       size: [PADDLE_W, PADDLE_H],
-      fill: accent,
+      fill: colorPaint(accent),
     });
     primitives.push({
       type: "circle",
       center: [game.ball.x, game.ball.y],
       radius: BALL_R,
-      fill: accent,
+      fill: colorPaint(accent),
     });
 
     // Score panel: wallpaper mode only — windowed mode uses yore-statusbar.
@@ -370,14 +370,14 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
         type: "rectangle",
         origin: [20, 20],
         size: [240, 36],
-        fill: panelBg,
-        stroke: panelBorder,
+        fill: colorPaint(panelBg),
+        stroke: colorPaint(panelBorder),
       });
       primitives.push({
         type: "text",
         at: [32, 38],
         text: "ARKANOID · SCORE " + game.score,
-        color: text,
+        color: colorPaint(text),
         size: 20,
         family: "display",
         align: "left",
@@ -390,13 +390,13 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
         type: "rectangle",
         origin: [0, 0],
         size: [W, H],
-        fill: dark ? rgbColor(0, 0, 0, 0.55) : rgbColor(255, 255, 255, 0.55),
+        fill: colorPaint(dark ? rgbColor(0, 0, 0, 0.55) : rgbColor(255, 255, 255, 0.55)),
       });
       primitives.push({
         type: "text",
         at: [W / 2, H / 2 - 30],
         text: "GAME OVER",
-        color: text,
+        color: colorPaint(text),
         size: 64,
         family: "display",
         align: "center",
@@ -405,7 +405,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
         type: "text",
         at: [W / 2, H / 2 + 16],
         text: "Score: " + game.score,
-        color: text,
+        color: colorPaint(text),
         size: 28,
         family: "display",
         align: "center",
@@ -414,7 +414,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
         type: "text",
         at: [W / 2, H / 2 + 56],
         text: "Click to restart  ·  ESC to quit",
-        color: text,
+        color: colorPaint(text),
         size: 20,
         family: "display",
         align: "center",
@@ -424,7 +424,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
         type: "text",
         at: [W / 2, H / 2],
         text: "Move to aim · Click to launch",
-        color: text,
+        color: colorPaint(text),
         size: 20,
         family: "display",
         align: "center",

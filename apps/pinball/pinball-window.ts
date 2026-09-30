@@ -23,6 +23,7 @@
 import { onGlobalKeys, type KeySample } from "../../sdk/platform/input.ts";
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import {
+  colorPaint,
   Box,
   Canvas,
   Label,
@@ -461,12 +462,12 @@ export function createPinballDriver(container: Box, sink: PinballSink): PinballD
 
   function readPalette(): Palette {
     return {
-      accent: accent(1),
-      accentDim: accent(0.35),
-      accentSoft: accent(0.18),
-      fg: fg(1),
-      fgDim: fg(0.55),
-      fgSoft: fg(0.25),
+      accent: colorPaint(accent(1)),
+      accentDim: colorPaint(accent(0.35)),
+      accentSoft: colorPaint(accent(0.18)),
+      fg: colorPaint(fg(1)),
+      fgDim: colorPaint(fg(0.55)),
+      fgSoft: colorPaint(fg(0.25)),
     };
   }
 
@@ -520,7 +521,7 @@ export function createPinballDriver(container: Box, sink: PinballSink): PinballD
         type: "circle",
         center: [f.x, f.y],
         radius: f.r + (1 - t) * 10,
-        stroke: fg(t),
+        stroke: colorPaint(fg(t)),
         strokeWidth: 2,
       });
     }

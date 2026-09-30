@@ -102,9 +102,9 @@ function screensaverView(
             setConfig({ enabled: { [id]: on } });
             enabledMap.set({ ...enabledMap.get(), [id]: on });
           }),
-        selected: isSelected,
-        onClick: () => selected.set(id),
       })
+        .bindSelected(isSelected)
+        .onClick(() => selected.set(id))
         // App-specific extra: a 1px accent ring around the selected row (on top
         // of ListRow's baked bg wash). `.border("transparent")` at rest reserves
         // the same width so selecting/deselecting doesn't shift layout.

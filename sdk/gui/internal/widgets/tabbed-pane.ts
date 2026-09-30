@@ -1,6 +1,6 @@
 // Retained TabbedPane widget (#950).
 
-import type { Signal } from "../../../std/signal.ts";
+import { effect, signal, type ReadSignal, type Signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { fillTabStrip, tabStripRecipe } from "./tab.ts";
 import type { TabOption, TabsOptions, TabsVariant } from "./tabs-types.ts";
@@ -29,9 +29,22 @@ import type { Widget } from "./widget.ts";
  * between them, or the join opens — and pad inside `panes`, not around the
  * strip. When the control fills a window or rail edge to edge, inset the
  * pair from that edge so the frame does not double the window's own
- * border. */
+ * border.
+ *
+ * @example
+ * ```wren
+ * import "gui/toolkit" for TabbedPane, Label, Column
+ * var tabs = TabbedPane.new([{"value": "a", "label": "General"}, {"value": "b", "label": "Advanced"}])
+ * tabs.pane("a", Label.new("General settings")).pane("b", Label.new("Advanced settings"))
+ * var sheet = Column.new().child(tabs).child(tabs.panes)
+ * System.print(tabs.value) //> a
+ * ```
+ *
+ * @wren-control icon=tab-sharp size=280x180 min=60x40 event=Change
+ * @wren-category Layout
+ */
 export class TabbedPane<T extends string = string> extends Box {
-  /** The pane host. Defaults to the shape every caller had built by hand: a
+  /** The pane host. Place it where the body goes. Defaults to the shape every caller had built by hand: a
    *  column that claims the remaining space and may shrink below its content;
    *  framed when the tabs are connected. */
   readonly panes: Box;
@@ -39,10 +52,12 @@ export class TabbedPane<T extends string = string> extends Box {
   readonly #current: Signal<T>;
   readonly #changeCallbacks: Array<(value: T) => void> = [];
 
-  constructor(options: readonly TabOption<T>[], current: Signal<T>, opts: TabsOptions = {}) {
+  /** Makes a strip of the tabs `options`, the first selected, and its empty pane host. */
+  constructor(options: readonly TabOption<NoInfer<T>>[] = [], opts: TabsOptions = {}) {
     const variant: TabsVariant = opts.subtle === true ? "subtle" : (opts.variant ?? "strip");
     super(tabStripRecipe(variant));
     this.panes = new Box(variant === "connected" ? "tab-panel" : "plain").flexCol().grow().minH(0);
+    const current = signal<T>((options[0]?.value ?? "") as T);
     this.#current = current;
     this.semantics({ role: "tablist" });
     fillTabStrip(this, options, current, variant, (value) => {
@@ -50,12 +65,34 @@ export class TabbedPane<T extends string = string> extends Box {
     });
   }
 
+  /** Adds `widget` to the pane host, shown while the tab `value` is selected. */
   pane(value: T, widget: Widget): this {
     widget.bindVisible({ get: () => this.#current.get() === value });
     this.panes.child(widget);
     return this;
   }
 
+  /** Selects the tab whose value is `value`. */
+  value(value: T): this {
+    this.#current.set(value);
+    return this;
+  }
+
+  /** The selected tab's value. */
+  getValue(): T {
+    return this.#current.get();
+  }
+
+  /** `value()` that follows a signal. */
+  bindValue(value: ReadSignal<T>): this {
+    return this.own(effect(() => this.value(value.get())));
+  }
+
+  /**
+   * Runs when the user selects another tab, with its value.
+   *
+   * @wren-design
+   */
   onChange(callback: (value: T) => void): this {
     this.#changeCallbacks.push(callback);
     return this;

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Window } from "../../gui/internal/widgets/window.ts";
 import { attachDocument, documentOf } from "../../gui/internal/document.ts";
 import {
+  buildDocumentExport,
   decodeDocument,
   documentCfgFor,
   encodeDocument,
@@ -44,7 +45,8 @@ test("the cfg: the app's folders, type and icon; opening and the form's menus go
   expect(opened).toEqual(["/Home/Documents/Jotter/a.jot"]);
 });
 
-function fakeFiles(body: string) {
+function fakeFiles(initial: string) {
+  let body = initial;
   const writes: { body: string; window?: Window }[] = [];
   const timers: (() => void)[] = [];
   let edited = false;
@@ -59,12 +61,19 @@ function fakeFiles(body: string) {
       return () => (follower = null);
     },
     isDraftPath: (p) => p.includes("/Drafts/"),
+    isWritable: (p) => p.startsWith("/Home/"),
     markEdited: () => (edited = true),
     isEdited: () => edited,
     setTimeout: (fn) => timers.push(fn),
     clearTimeout: () => {},
   };
-  return { deps, writes, timers, follower: () => follower };
+  return {
+    deps,
+    writes,
+    timers,
+    follower: () => follower,
+    setBody: (next: string) => (body = next),
+  };
 }
 
 test("a document: the file's value; set records a step, marks it edited and saves (debounced)", async () => {
@@ -117,6 +126,107 @@ test("a document: the file's value; set records a step, marks it edited and save
   expect(files.follower()).toBeNull();
 });
 
+test("history: typing is one step, a new label another; Undo puts the value back and saves", async () => {
+  const files = fakeFiles("a");
+  const win = new Window();
+  const open = await openDocumentFile(files.deps, SPEC, "droplet:Jotter", "7", () => win);
+  const doc = open.document;
+  const heard: [unknown, boolean][] = [];
+  doc.onChange((e) => heard.push([e.value, e.local]));
+  doc.set("ab", "Typing");
+  doc.set("abc", "Typing");
+  doc.set("ABC", "Uppercase");
+  const labels = () => open.history.timeline().steps.map((s) => s.label);
+  expect(labels()).toEqual(["Typing", "Uppercase"]);
+  expect(open.history.undo()).toBe(true);
+  expect(doc.value).toBe("abc");
+  expect(heard.at(-1)).toEqual(["abc", false]);
+  expect(open.history.undo()).toBe(true);
+  expect(doc.value).toBe("a");
+  expect(open.history.redo()).toBe(true);
+  expect(doc.value).toBe("abc");
+  // Undo saves what it put back.
+  files.timers.at(-1)!();
+  await Promise.resolve();
+  expect(files.writes.at(-1)!.body).toBe("abc");
+  // Setting the same value is not a step.
+  doc.set("abc", "Typing");
+  expect(labels()).toEqual(["Typing", "Uppercase"]);
+});
+
+test("a JSON document's steps compare by content", async () => {
+  const files = fakeFiles('{"n":1}');
+  const open = await openDocumentFile(
+    files.deps,
+    { ...SPEC, content: "json" },
+    "x",
+    "7",
+    () => null,
+  );
+  open.document.set({ n: 1 }, "Same");
+  expect(open.history.timeline().steps).toEqual([]);
+  open.document.set({ n: 2 }, "Bump");
+  expect(open.history.undo()).toBe(true);
+  expect(open.document.value).toEqual({ n: 1 });
+});
+
+test("revert: reads the restored file back, without a save or a new step", async () => {
+  const files = fakeFiles("one");
+  const open = await openDocumentFile(files.deps, SPEC, "x", "7", () => null);
+  open.document.set("two", "Typing");
+  expect(open.revert.enabled()).toBe(true);
+  await open.revert.flush();
+  expect(files.writes.at(-1)!.body).toBe("two");
+  // The chrome records its Restore step, restores the file, then applies.
+  open.history.record("Restore");
+  files.setBody("one");
+  await open.revert.apply();
+  expect(open.document.value).toBe("one");
+  expect(open.history.timeline().steps.map((s) => s.label)).toEqual(["Typing", "Restore"]);
+  const writes = files.writes.length;
+  await open.flush();
+  expect(files.writes.length).toBe(writes);
+  // Undo goes back to before the restore.
+  open.history.undo();
+  expect(open.document.value).toBe("two");
+});
+
+describe("export", () => {
+  const deps = (answers: Record<string, unknown>) => ({
+    answered: new Set(Object.keys(answers)),
+    call: async (format: string) => answers[format],
+    pdf: async (text: string) => `PDF(${text})`,
+  });
+  test("a text document is its own text, Markdown and PDF", async () => {
+    expect(await buildDocumentExport("text", "hi", "md", deps({}))).toBe("hi");
+    expect(await buildDocumentExport("text", "hi", "txt", deps({}))).toBe("hi");
+    expect(await buildDocumentExport("text", "hi", "pdf", deps({}))).toBe("PDF(hi)");
+  });
+  test("the program's Exports answer wins; a PDF lays out Exports.txt's text", async () => {
+    const d = deps({ md: "# hi", txt: "plain", html: "<p>hi</p>" });
+    expect(await buildDocumentExport("json", {}, "md", d)).toBe("# hi");
+    expect(await buildDocumentExport("json", {}, "html", d)).toBe("<p>hi</p>");
+    expect(await buildDocumentExport("json", {}, "pdf", d)).toBe("PDF(plain)");
+  });
+  test("nothing to answer, or an answer that is not text, is an error", async () => {
+    expect(buildDocumentExport("json", {}, "csv", deps({}))).rejects.toThrow("Exports.csv");
+    expect(buildDocumentExport("json", {}, "pdf", deps({}))).rejects.toThrow("Exports.txt");
+    expect(buildDocumentExport("json", {}, "csv", deps({ csv: 3 }))).rejects.toThrow(
+      "must answer a String",
+    );
+  });
+  test("exportNeedsMethod is the same rule", async () => {
+    const { exportNeedsMethod } = await import("./project-model.ts");
+    const none = new Set<string>();
+    expect(exportNeedsMethod("text", "md", none)).toBe(false);
+    expect(exportNeedsMethod("text", "pdf", none)).toBe(false);
+    expect(exportNeedsMethod("text", "html", none)).toBe(true);
+    expect(exportNeedsMethod("json", "pdf", none)).toBe(true);
+    expect(exportNeedsMethod("json", "pdf", new Set(["txt"]))).toBe(false);
+    expect(exportNeedsMethod("json", "csv", new Set(["csv"]))).toBe(false);
+  });
+});
+
 describe("the app's document block (project-model)", () => {
   test("round-trips, only what is not a default written", async () => {
     const { appSpecRecord, parseAppSpec } = await import("./project-model.ts");
@@ -149,6 +259,9 @@ describe("the app's document block (project-model)", () => {
     expect(bad({ form: "f_jot", label: "J", type: "Not a type" })).toContain("is not a file type");
     expect(bad({ form: "f_jot", label: "J", type: "jot", content: "xml" })).toContain(
       "content must be text or json",
+    );
+    expect(bad({ form: "f_jot", label: "J", type: "jot", exports: ["png"] })).toContain(
+      "is not an export format",
     );
   });
 });

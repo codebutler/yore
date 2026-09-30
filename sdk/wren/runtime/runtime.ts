@@ -110,10 +110,20 @@ import {
   restoreDrafts,
   type DocumentCfg,
 } from "../../system/documents.ts";
-import { isWindowDocumentEdited } from "../../system/windows/internal/window-policy-state.ts";
+import {
+  isWindowDocumentEdited,
+  setWindowHistory,
+  setWindowRevert,
+} from "../../system/windows/internal/window-policy-state.ts";
+import { historyKeydown } from "../../lib/history.ts";
 import { followById } from "../../system/files/follow.ts";
 import { attachDocument } from "../../gui/internal/document.ts";
-import { documentCfgFor, openDocumentFile, type OpenDocument } from "./document-runtime.ts";
+import {
+  buildDocumentExport,
+  documentCfgFor,
+  openDocumentFile,
+  type OpenDocument,
+} from "./document-runtime.ts";
 import { buildFormMenus, menuMethod, type FormMenus } from "./run-menus.ts";
 import { menuForShortcut, type Menu } from "../../gui/internal/menu-tree.ts";
 import { wrapMenu } from "../generated/gui/toolkit/host.ts";
@@ -151,6 +161,7 @@ import {
   formBaseSource,
   newCopySource,
   runnableFormCode,
+  exportCallSource,
   verbCallSource,
   verbMethods,
   verbsSource,
@@ -193,7 +204,14 @@ import {
   type LibraryReader,
   type ResolvedLibraries,
 } from "./libraries.ts";
-import { pathFor, readById, readText, stat as vfsStat, writeById } from "../../system/files.ts";
+import {
+  isWritablePath,
+  pathFor,
+  readById,
+  readText,
+  stat as vfsStat,
+  writeById,
+} from "../../system/files.ts";
 import { buildRunView, type RunControl, type RunInput, type RunView } from "./run-view.ts";
 import { planSwap, restartReason } from "./edit-continue.ts";
 import { dragging, swallowsClick } from "../../gui/internal/drag-drop.ts";
@@ -602,6 +620,16 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           const f = [...forms.values()].find((g) => g.win === win);
           return f?.menus ? f.menus.root.items() : [];
         },
+        export: (win, format) => {
+          const doc = [...forms.values()].find((g) => g.win === win)?.document;
+          if (!doc || !docSpec) return Promise.reject(new Error("The window has no document."));
+          return buildDocumentExport(docSpec.content, doc.document.value, format, {
+            answered: new Set(exportMethods.keys()),
+            call: (name, value) => callExport(name, value),
+            pdf: async (text) =>
+              (await import("../../platform/vendors/pdf-export.ts")).pdfFromText(text),
+          });
+        },
       })
     : null;
   const documentFiles = {
@@ -617,6 +645,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         onGone: on.onGone,
       }),
     isDraftPath: (path: string) => (docCfg ? isDraftPath(docCfg, path) : false),
+    isWritable: (path: string) => isWritablePath(path),
     markEdited: (win: Window) => markDocumentEdited(win),
     isEdited: (win: Window) => isWindowDocumentEdited(win),
     setTimeout: (fn: () => void, ms: number) => later(ms, fn),
@@ -910,6 +939,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return;
     }
     f.win = win;
+    // A document window's Undo/Redo, History and Revert to ▸ (G7.2): the
+    // document's own history, over its value.
+    if (f.document) {
+      setWindowHistory(win, f.document.history);
+      setWindowRevert(win, f.document.revert);
+    }
     // What code titled it before it showed (the form's Load's this.title = …): the
     // frame was made with the designer's text.
     if (win.getTitle() !== f.doc.form.text) win.title(win.getTitle());
@@ -986,7 +1021,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
 
   // ── Verbs (G3.4): Apps.tell(app, verb, args) on a made app ────────────
-  const verbs = verbMethods([...project.forms.map((f) => f.doc), ...project.modules]);
+  const codeUnits = [...project.forms.map((f) => f.doc), ...project.modules];
+  const verbs = verbMethods(codeUnits);
+  // A document app's Export ▸ rows (G7.2): its Exports class's statics.
+  const exportMethods = new Map(
+    [...verbMethods(codeUnits, "Exports")].filter(([, m]) => m.takesArgs),
+  );
   let verbSerial = 0;
   /** Settles once the startup object is queued (or the run could not
    *  start): verb calls queue behind it. */
@@ -1007,10 +1047,22 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           code: "VERB_NOT_IMPLEMENTED",
         }),
       );
+    return callProgram(`Verbs.${verb}`, (serial) => verbCallSource(serial, verb, args));
+  }
+
+  /** Run `Exports.<format>(value)` in the program; its answer. */
+  function callExport(format: string, value: unknown): Promise<unknown> {
+    if (over()) return Promise.reject(new Error("The app has ended."));
+    return callProgram(`Exports.${format}`, (serial) => exportCallSource(serial, format, value));
+  }
+
+  /** Run a static method through the dispatcher (WrenchVerbs_), between
+   *  events, and answer what it returned (`wrench.verbResult`). */
+  function callProgram(what: string, source: (serial: number) => string): Promise<unknown> {
     const serial = ++verbSerial;
     return new Promise((resolve, reject) => {
       verbWaits.set(serial, { resolve, reject });
-      // A verb that starts the app runs after its startup object (the
+      // A call that starts the app runs after its startup object (the
       // startup form's Load), as the first event would.
       void startupQueued.then(() =>
         enqueue(async () => {
@@ -1020,15 +1072,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             return;
           }
           current = null;
-          runningHandler = `Verbs.${verb}`;
+          runningHandler = what;
           try {
-            const { reports } = await interpret(verbCallSource(serial, verb, args), true);
+            const { reports } = await interpret(source(serial), true);
             const waiting = verbWaits.get(serial);
             if (!waiting) return;
             verbWaits.delete(serial);
             const runtime = reports.find((r) => r.kind === "runtime");
-            waiting.reject(new Error(runtime?.message ?? `Verbs.${verb} did not answer.`));
-            if (runtime) await runtimeError(runtime, ` in Verbs.${verb}`);
+            waiting.reject(new Error(runtime?.message ?? `${what} did not answer.`));
+            if (runtime) await runtimeError(runtime, ` in ${what}`);
           } finally {
             runningHandler = null;
           }
@@ -2017,6 +2069,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         item.click();
         return true;
       }
+      // A document's Undo/Redo keys, outside a text field (its own undo
+      // wins there, as in every editor).
+      if (f.document && !sample.inText)
+        if (historyKeydown(f.document.history, { ...sample, preventDefault: () => {} }))
+          return true;
     }
     // An access key (the toolkit's: a caption's &x): the key was held
     // while the handlers ran, so it is pressed here, not by the window.
@@ -2731,8 +2788,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     }
 
     // The Verbs class's statics, reachable by Apps.tell (G3.4).
-    if (verbs.size) {
-      const declared = await interpret(verbsSource(verbs.values()), true);
+    if (verbs.size || exportMethods.size) {
+      const declared = await interpret(verbsSource(verbs.values(), exportMethods.values()), true);
       if (over()) return;
       if (declared.rc !== 0) {
         cb.output({ kind: "error", text: "The run could not reach its Verbs class." });

@@ -50,6 +50,7 @@ import { copyDoc, copyFormId, copyObjectId, isDefaultCopy } from "./form-copies.
 import {
   bootSource,
   runnableFormCode,
+  exportCallSource,
   verbCallSource,
   verbMethods,
   verbsSource,
@@ -230,6 +231,9 @@ export interface TestRun {
   /** `Apps.tell(app, verb, args)` on the program (runtime.ts's callVerb):
    *  its `Verbs.<verb>(args)`'s answer. */
   tell(verb: string, args?: unknown): Promise<unknown>;
+  /** A document app's Export (runtime.ts's callExport): its
+   *  `Exports.<format>(value)`'s answer. */
+  exportAs(format: string, value: unknown): Promise<unknown>;
   /** The copies of forms their classes made (`Note.new(path)`), in order. */
   copies(): {
     readonly id: string;
@@ -301,6 +305,11 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   const verbAnswers = new Map<number, unknown>();
   let verbSerial = 0;
   const verbs = verbMethods([...p.forms.map((f) => f.doc), ...p.modules]);
+  const exportMethods = new Map(
+    [...verbMethods([...p.forms.map((f) => f.doc), ...p.modules], "Exports")].filter(
+      ([, m]) => m.takesArgs,
+    ),
+  );
   /** A copy of designer form `docId` its class made (runtime.ts's newCopy). */
   function newCopy(docId: string): string {
     const designed = forms.get(docId)!;
@@ -1033,7 +1042,12 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       handlers: [...handlers.get(f.id)!].map(([method, arity]) => ({ method, arity })),
     };
   });
-  if (verbs.size && (await vm.interpret(verbsSource(verbs.values()), { library: true })) !== 0)
+  if (
+    (verbs.size || exportMethods.size) &&
+    (await vm.interpret(verbsSource(verbs.values(), exportMethods.values()), {
+      library: true,
+    })) !== 0
+  )
     throw new Error(`verbs failed: ${JSON.stringify(vm.errors())}`);
   if ((await vm.interpret(bootSource(boot), { library: true })) !== 0)
     throw new Error(`boot failed: ${JSON.stringify(vm.errors())}`);
@@ -1312,6 +1326,15 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       await settled();
       if (rc !== 0 || !verbAnswers.has(serial))
         throw new Error(`Verbs.${verb} failed: ${JSON.stringify(vm.errors())}`);
+      return verbAnswers.get(serial);
+    },
+    async exportAs(format, value) {
+      if (!exportMethods.has(format)) throw new Error(`no Exports.${format}(value)`);
+      const serial = ++verbSerial;
+      const rc = await vm.interpret(exportCallSource(serial, format, value), { library: true });
+      await settled();
+      if (rc !== 0 || !verbAnswers.has(serial))
+        throw new Error(`Exports.${format} failed: ${JSON.stringify(vm.errors())}`);
       return verbAnswers.get(serial);
     },
     copies: () =>

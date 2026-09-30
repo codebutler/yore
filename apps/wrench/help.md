@@ -1501,6 +1501,17 @@ mark and the "Delete this draft?" prompt.
 - The form's own menus appear in the document's title menu.
 - Closing a document window runs the form's close handlers as usual.
   Closing an untouched draft deletes it; closing an edited draft asks first.
+- **Undo and History are the document's.** Every `document.set(value,
+  label)` is one step named `label`; sets with the same label in quick
+  succession ("Typing") are one step. The title menu's Undo, Redo and
+  History, and Ctrl+Z outside a text box, put an earlier value back, which
+  the form hears through `onChange` (local false). **Revert to** brings back
+  a saved version the same way, as a step Undo can take back.
+- **Export** in Project Properties ▸ Document lists the formats the title
+  menu's Export offers. A class `Exports` answers each: `static html(value)`
+  returns the file's text. A text document is its own plain text, Markdown
+  and PDF; a PDF lays out `Exports.pdf`'s text, else `Exports.txt`'s.
+  A format nothing answers is a problem in the Problems panel.
 
 ```wren
 import "gui/form" for Form
@@ -1513,6 +1524,10 @@ class Jot is Form {
     }
   }
   bodyInput(e) { document.set(body.value, "Typing") }
+}
+
+class Exports {
+  static html(value) { "<pre>%(value)</pre>" }
 }
 ```
 
@@ -1569,7 +1584,8 @@ searches its address book; opening it puts the library in
 `Library/Wrench/Libraries` if it is not there yet), and **Signature** (an
 add-in: pick a project, and it adds a signed label and a comment to it
 through Wrench's own verbs), and **Jotter** (a document app: a window per
-`.jot` file, with drafts, Save…, recent files and the close prompt).
+`.jot` file, with drafts, Save…, recent files, the close prompt, Undo and
+History, and Export ▸ Markdown, Web Page and PDF).
 
 ## Panels
 

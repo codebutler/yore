@@ -14,7 +14,7 @@ import type {
   ObstacleRect,
 } from "../../sdk/lib/toy-shell/internal/types.ts";
 import type { PointerSample } from "../../sdk/platform/input.ts";
-import { rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
+import { colorPaint, rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
 
 // Wallpaper mode narrows obstacles to windows only so the fleet can march
 // across the dock/watermark. The windowed host scopes pointer events to its
@@ -342,7 +342,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
             type: "rectangle",
             origin: [x + col * scale, y + row * scale],
             size: [scale, scale],
-            fill,
+            fill: colorPaint(fill),
           });
       }
     }
@@ -383,14 +383,14 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
         type: "rectangle",
         origin: [b.x, b.y],
         size: [BULLET_W, BULLET_H],
-        fill: accent,
+        fill: colorPaint(accent),
       });
     for (const b of g.bombs)
       primitives.push({
         type: "rectangle",
         origin: [b.x, b.y],
         size: [BOMB_W, BOMB_H],
-        fill: accent,
+        fill: colorPaint(accent),
       });
 
     const now = performance.now();
@@ -407,7 +407,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
           type: "rectangle",
           origin: [e.x + Math.cos(a) * r - 1.5, e.y + Math.sin(a) * r - 1.5],
           size: [3, 3],
-          fill: explosionColor,
+          fill: colorPaint(explosionColor),
         });
       }
     }
@@ -419,14 +419,14 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
         type: "rectangle",
         origin: [20, 20],
         size: [280, 36],
-        fill: panelBg,
-        stroke: panelBorder,
+        fill: colorPaint(panelBg),
+        stroke: colorPaint(panelBorder),
       });
       primitives.push({
         type: "text",
         at: [32, 38],
         text: "INVADERS · SCORE " + g.score,
-        color: text,
+        color: colorPaint(text),
         size: 20,
         family: "display",
         align: "left",
@@ -442,13 +442,13 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
         type: "rectangle",
         origin: [0, 0],
         size: [W, H],
-        fill: dark ? rgbColor(0, 0, 0, 0.55) : rgbColor(255, 255, 255, 0.55),
+        fill: colorPaint(dark ? rgbColor(0, 0, 0, 0.55) : rgbColor(255, 255, 255, 0.55)),
       });
       primitives.push({
         type: "text",
         at: [W / 2, H / 2 - 30],
         text: g.phase === "won" ? "EARTH SAVED" : "GAME OVER",
-        color: text,
+        color: colorPaint(text),
         size: 64,
         family: "display",
         align: "center",
@@ -457,7 +457,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
         type: "text",
         at: [W / 2, H / 2 + 16],
         text: "Score: " + g.score,
-        color: text,
+        color: colorPaint(text),
         size: 28,
         family: "display",
         align: "center",
@@ -466,7 +466,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
         type: "text",
         at: [W / 2, H / 2 + 56],
         text: "Click to restart  ·  ESC to quit",
-        color: text,
+        color: colorPaint(text),
         size: 20,
         family: "display",
         align: "center",

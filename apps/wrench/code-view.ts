@@ -528,15 +528,14 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
         new FormRow("Name:", name, { labelWidth: 60 }),
         new FormRow(
           "Type:",
-          new Segmented<ProcedureKind>(
-            [
-              { value: "method", label: "Method" },
-              { value: "getter", label: "Getter" },
-              { value: "setter", label: "Setter" },
-              { value: "static", label: "Static" },
-            ],
-            kind,
-          ),
+          new Segmented<ProcedureKind>([
+            { value: "method", label: "Method" },
+            { value: "getter", label: "Getter" },
+            { value: "setter", label: "Setter" },
+            { value: "static", label: "Static" },
+          ])
+            .bindValue(kind)
+            .onChange((value) => kind.set(value)),
           { labelWidth: 60 },
         ),
         new Label("Wren method names start with a lowercase letter.").size(12).color(fg(0.6)),

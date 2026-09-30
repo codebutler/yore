@@ -6,6 +6,7 @@
 // receives plain sample objects and draws them via the Canvas widget.
 
 import {
+  colorPaint,
   Box,
   Label,
   StatusBar,
@@ -203,13 +204,18 @@ function drawVMeter(
   const primitives: CanvasPrimitive[] = [];
   const bh = Math.max(0, Math.min(1, pct)) * h;
   if (bh > 0)
-    primitives.push({ type: "rectangle", origin: [2, h - bh], size: [w - 4, bh], fill: color });
+    primitives.push({
+      type: "rectangle",
+      origin: [2, h - bh],
+      size: [w - 4, bh],
+      fill: colorPaint(color),
+    });
   if (bh > 2)
     primitives.push({
       type: "rectangle",
       origin: [2, h - bh],
       size: [w - 4, 2],
-      fill: { ...color, opacity: 1 },
+      fill: colorPaint(color.withOpacity(1)),
     });
   // Tick lines at 25/50/75% — Task Manager style (classic color kept).
   for (const r of [0.25, 0.5, 0.75]) {
@@ -218,7 +224,7 @@ function drawVMeter(
       type: "line",
       from: [0, y],
       to: [w, y],
-      color: rgbColor(255, 255, 255, 0.15),
+      color: colorPaint(rgbColor(255, 255, 255, 0.15)),
     });
   }
   return primitives;
@@ -249,14 +255,14 @@ function drawSpark(
         type: "rectangle",
         origin: [i * barW, h - bh],
         size: [bw, bh],
-        fill: color,
+        fill: colorPaint(color),
       });
     if (bh > 1) {
       primitives.push({
         type: "rectangle",
         origin: [i * barW, h - bh],
         size: [bw, 1],
-        fill: { ...color, opacity: 1 },
+        fill: colorPaint(color.withOpacity(1)),
       });
     }
   }

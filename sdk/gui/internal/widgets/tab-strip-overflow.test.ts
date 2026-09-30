@@ -72,10 +72,10 @@ async function chooseFromMenu(button: ToolButton, label: string): Promise<void> 
 function mountPane() {
   const current = signal("t0");
   const changes: string[] = [];
-  const pane = new TabbedPane(
-    names.map((value) => ({ value, label: value })),
-    current,
-  ).onChange((value) => changes.push(value));
+  const pane = new TabbedPane(names.map((value) => ({ value, label: value })))
+    .bindValue(current)
+    .onChange((value) => current.set(value))
+    .onChange((value) => changes.push(value));
   const renderer = new RowRenderer();
   renderer.strip = pane;
   pane.mount(renderer, "root");
@@ -140,10 +140,9 @@ test("selecting past the edge reflows at once, so the tab can take focus", () =>
 
 test("a plain Tabs strip overflows the same way", async () => {
   const current = signal("t0");
-  const tabs = new Tabs(
-    names.map((value) => ({ value, label: value })),
-    current,
-  );
+  const tabs = new Tabs(names.map((value) => ({ value, label: value })))
+    .bindValue(current)
+    .onChange((value) => current.set(value));
   const renderer = new RowRenderer();
   renderer.strip = tabs;
   tabs.mount(renderer, "root");

@@ -1,3 +1,4 @@
+import { Color } from "../../sdk/std/color.ts";
 import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Quick Look — a transient HUD that previews a VFS entry's contents
 // without opening its parent app. Triggered by Space on a selected
@@ -600,8 +601,8 @@ async function renderPage(entry: QlEntry, tk: Engine) {
     // src= load if the fetch fails.
     frame.w({ unit: "percent", value: 100 });
     frame.h({ unit: "percent", value: 100 });
-    frame.border({ token: "accent", opacity: 0.3 });
-    frame.bg({ rgb: [255, 255, 255], opacity: 1 });
+    frame.border(Color.accent.withOpacity(0.3));
+    frame.bg(Color.rgb(255, 255, 255));
     try {
       const res = await fetch(entry.file);
       if (!res.ok) throw new Error("HTTP " + res.status);

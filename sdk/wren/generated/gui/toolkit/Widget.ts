@@ -19,7 +19,6 @@ import { Rect } from "./Rect.ts";
 import { RightClickSample } from "./RightClickSample.ts";
 import { Run } from "../styled-text/Run.ts";
 import { Style } from "./Style.ts";
-import { ThemeColor } from "./ThemeColor.ts";
 import { WidgetBlurEvent } from "./WidgetBlurEvent.ts";
 import { WidgetFocusChangeEvent } from "./WidgetFocusChangeEvent.ts";
 import { WidgetFocusEvent } from "./WidgetFocusEvent.ts";
@@ -87,7 +86,7 @@ export const Widget = defineClass("Widget", {
       wren: { get: "return this.getPadding()", set: "this.padding(value)" },
     }),
     verticalAlignment: prop(
-      t.enum(["top", "bottom", "middle"]),
+      t.enum(["top", "middle", "bottom"]),
       "Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.",
       { wren: { get: "return this.getVerticalAlignment()", set: "this.verticalAlignment(value)" } },
     ),
@@ -100,7 +99,7 @@ export const Widget = defineClass("Widget", {
       },
     ),
     textAlign: prop(
-      t.enum(["left", "right", "center", "justify"]),
+      t.enum(["left", "center", "right", "justify"]),
       'Sets how the text lines up: "left", "center", "right" or "justify".',
       { wren: { get: "return this.getTextAlign()", set: "this.textAlign(value)" } },
     ),
@@ -273,7 +272,7 @@ export const Widget = defineClass("Widget", {
       'How the children line up across the row or column ("stretch" where none was set).',
     ),
     alignSelf: method(
-      { value: t.enum(["start", "center", "end", "stretch", "baseline", "auto"]) },
+      { value: t.enum(["auto", "start", "center", "end", "stretch", "baseline"]) },
       t.void,
       "Sets how this widget lines up across its parent's row or column, overriding the parent's `items`.",
       { fluent: true },
@@ -498,20 +497,20 @@ export const Widget = defineClass("Widget", {
       { fluent: true },
     ),
     lineAlign: method(
-      { value: t.oneOf(t.enum(["top", "bottom", "middle"]), t.num) },
+      { value: t.oneOf(t.enum(["top", "middle", "bottom"]), t.num) },
       t.void,
       "Where this inline box sits on its line, or a table cell's content in its row (an em number shifts a baseline-tuned glyph). To place a box's own text between its top and bottom, use `verticalAlignment`.",
       { fluent: true },
     ),
     verticalAlignment: method(
-      { value: t.enum(["top", "bottom", "middle"]) },
+      { value: t.enum(["top", "middle", "bottom"]) },
       t.void,
       "Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.",
       { fluent: true },
     ),
     getVerticalAlignment: method(
       {},
-      t.enum(["top", "bottom", "middle"]),
+      t.enum(["top", "middle", "bottom"]),
       'Where the content sits between the top and bottom edges ("top" where none was set).',
     ),
     rounded: method(
@@ -522,19 +521,19 @@ export const Widget = defineClass("Widget", {
     ),
     border: method(
       {
-        color: t.value(ThemeColor),
+        color: t.value(Color),
         width: t.optional(t.num),
-        pattern: t.optional(t.enum(["solid", "dotted", "dashed"])),
+        pattern: t.optional(t.enum(["solid", "dashed", "dotted"])),
       },
       t.void,
       'Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".',
       { fluent: true },
     ),
     noBorder: method({}, t.void, "Removes the widget's border.", { fluent: true }),
-    color: method({ value: t.value(ThemeColor) }, t.void, "Sets the colour of the widget's text.", {
+    color: method({ value: t.value(Color) }, t.void, "Sets the colour of the widget's text.", {
       fluent: true,
     }),
-    bg: method({ value: t.value(ThemeColor) }, t.void, "Sets the widget's background colour.", {
+    bg: method({ value: t.value(Color) }, t.void, "Sets the widget's background colour.", {
       fluent: true,
     }),
     opacity: method(
@@ -605,18 +604,18 @@ export const Widget = defineClass("Widget", {
       "The font, as a `Font` value (the default face at 14 pixels where none was set).",
     ),
     textAlign: method(
-      { value: t.enum(["left", "right", "center", "justify"]) },
+      { value: t.enum(["left", "center", "right", "justify"]) },
       t.void,
       'Sets how the text lines up: "left", "center", "right" or "justify".',
       { fluent: true },
     ),
     getTextAlign: method(
       {},
-      t.enum(["left", "right", "center", "justify"]),
+      t.enum(["left", "center", "right", "justify"]),
       'How the text lines up ("left" where none was set).',
     ),
     align: method(
-      { value: t.enum(["left", "right", "center", "justify"]) },
+      { value: t.enum(["left", "center", "right", "justify"]) },
       t.void,
       "Sets how the text lines up (the same as textAlign).",
       { fluent: true },
@@ -709,7 +708,7 @@ export const Widget = defineClass("Widget", {
     ),
     strike: method({}, t.void, "Draws a line through the widget's text.", { fluent: true }),
     underline: method(
-      { color: t.optional(t.value(ThemeColor)) },
+      { color: t.optional(t.value(Color)) },
       t.void,
       "Underlines the widget's text, in a colour if one is given.",
       { fluent: true },

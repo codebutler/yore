@@ -169,9 +169,11 @@ export function buildCompatView(entries: CompatEntry[]): CompatViewHandle {
   const catSelect = new Select(catEntries).value("").onChange((v) => category.set(v));
   const ratingSeg = new Segmented<CompatRating | "">(
     [{ value: "" as const, label: "All" }, ...RATINGS.map((r) => ({ value: r, label: r }))],
-    rating,
     { variant: "pill" },
-  ).w(300);
+  )
+    .bindValue(rating)
+    .onChange((value) => rating.set(value))
+    .w(300);
   const search = new SearchField(query, { placeholder: "Find application" })
     .grow()
     .border(fg(0.15));

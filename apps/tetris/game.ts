@@ -9,7 +9,7 @@
 import * as music from "./audio.ts";
 import type { ToyHost, CreateGameOpts } from "../../sdk/lib/toy-shell/internal/types.ts";
 import type { KeySample } from "../../sdk/platform/input.ts";
-import { rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
+import { colorPaint, rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
 
 const COLS = 10;
 const ROWS = 20;
@@ -526,31 +526,36 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
   ) {
     const n = Number.parseInt(color.slice(1), 16);
     const fill = rgbColor((n >> 16) & 255, (n >> 8) & 255, n & 255, alpha);
-    primitives.push({ type: "rectangle", origin: [px, py], size: [size, size], fill });
+    primitives.push({
+      type: "rectangle",
+      origin: [px, py],
+      size: [size, size],
+      fill: colorPaint(fill),
+    });
     // Inset highlight + shadow for a chunky 3d feel.
     primitives.push({
       type: "rectangle",
       origin: [px, py],
       size: [size, Math.max(1, size * 0.18)],
-      fill: rgbColor(255, 255, 255, 0.28 * alpha),
+      fill: colorPaint(rgbColor(255, 255, 255, 0.28 * alpha)),
     });
     primitives.push({
       type: "rectangle",
       origin: [px, py],
       size: [Math.max(1, size * 0.18), size],
-      fill: rgbColor(255, 255, 255, 0.28 * alpha),
+      fill: colorPaint(rgbColor(255, 255, 255, 0.28 * alpha)),
     });
     primitives.push({
       type: "rectangle",
       origin: [px, py + size - Math.max(1, size * 0.18)],
       size: [size, Math.max(1, size * 0.18)],
-      fill: rgbColor(0, 0, 0, 0.28 * alpha),
+      fill: colorPaint(rgbColor(0, 0, 0, 0.28 * alpha)),
     });
     primitives.push({
       type: "rectangle",
       origin: [px + size - Math.max(1, size * 0.18), py],
       size: [Math.max(1, size * 0.18), size],
-      fill: rgbColor(0, 0, 0, 0.28 * alpha),
+      fill: colorPaint(rgbColor(0, 0, 0, 0.28 * alpha)),
     });
   }
 
@@ -564,7 +569,12 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
     const n = Number.parseInt(color.slice(1), 16);
     const fill = rgbColor((n >> 16) & 255, (n >> 8) & 255, n & 255, 0.22);
     const stroke = rgbColor((n >> 16) & 255, (n >> 8) & 255, n & 255, 0.9);
-    primitives.push({ type: "rectangle", origin: [px, py], size: [size, size], fill });
+    primitives.push({
+      type: "rectangle",
+      origin: [px, py],
+      size: [size, size],
+      fill: colorPaint(fill),
+    });
     primitives.push({
       type: "path",
       commands: [
@@ -574,7 +584,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
         { type: "line", to: [px + 1, py + size - 1] },
         { type: "close" },
       ],
-      stroke,
+      stroke: colorPaint(stroke),
       strokeWidth: 1.5,
     });
   }
@@ -620,7 +630,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
     const dark = host.isDark();
     const color = (value: string, opacity = 1) => {
       const n = Number.parseInt(value.slice(1), 16);
-      return rgbColor((n >> 16) & 255, (n >> 8) & 255, n & 255, opacity);
+      return colorPaint(rgbColor((n >> 16) & 255, (n >> 8) & 255, n & 255, opacity));
     };
     const primitives: CanvasPrimitive[] = [
       {

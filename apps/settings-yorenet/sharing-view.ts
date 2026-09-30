@@ -71,7 +71,7 @@ function iconTile(name: string, size: number, iconSize: number): Box {
 // rests as a hollow dim ring when off.
 function led(on: ReadSignal<boolean>): Dot {
   return new Dot(8)
-    .bindColor(computed(() => (on.get() ? success(0.9) : transparent())))
+    .bindLight(computed(() => (on.get() ? success(0.9) : transparent())))
     .bindShadows(
       computed(() =>
         on.get()

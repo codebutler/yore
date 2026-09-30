@@ -1,5 +1,10 @@
 // Chopper scene renderer. Every frame is a closed semantic scene value.
-import { rgbColor, type CanvasPrimitive, type ThemeColor } from "../../sdk/gui/toolkit.ts";
+import {
+  colorPaint,
+  rgbColor,
+  type CanvasPrimitive,
+  type ThemeColor,
+} from "../../sdk/gui/toolkit.ts";
 import {
   WORLD_W,
   GROUND_LINE,
@@ -56,8 +61,8 @@ const rgb = (v: ThemeColor | string, opacity = 1): ThemeColor => {
   }
   const m = v.match(/(\d+)\s+(\d+)\s+(\d+)(?:\s*\/\s*([\d.]+))?/);
   return m
-    ? rgbColor(+m[1], +m[2], +m[3], opacity * (m[4] ? Number(m[4]) : 1))
-    : rgbColor(230, 230, 230, opacity);
+    ? colorPaint(rgbColor(+m[1], +m[2], +m[3], opacity * (m[4] ? Number(m[4]) : 1)))
+    : colorPaint(rgbColor(230, 230, 230, opacity));
 };
 
 export function createTheme(fg: ThemeColor | string, accent: ThemeColor | string): ChopperTheme {

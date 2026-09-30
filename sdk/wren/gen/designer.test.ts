@@ -8,7 +8,7 @@ import { describe, expect, test } from "bun:test";
 import { lineage, type ClassDesc } from "../bindings/define.ts";
 import type { DesignValue } from "../bindings/designer.ts";
 import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
-import * as TK from "../generated/gui/toolkit/index.ts";
+import { GENERATED_MODULES } from "../generated/index.ts";
 import * as Toolkit from "../../gui/toolkit.ts";
 import { Color } from "../../std/color.ts";
 import { Font } from "../../std/font.ts";
@@ -28,35 +28,78 @@ function live(kind: string, value: DesignValue): unknown {
 describe("designer metadata", () => {
   test("covers every control Wrench's Toolbox offers", () => {
     expect(DESIGNER_CONTROLS.map((c) => c.widget)).toEqual([
+      "Article",
+      "Badge",
+      "Bold",
       "Box",
       "Button",
       "Canvas",
       "Checkbox",
+      "CodeBlock",
       "Column",
       "ComboBox",
+      "Dot",
+      "EmptyState",
+      "FieldGroup",
+      "FieldLabel",
       "Fieldset",
       "FileList",
       "FolderList",
+      "FormRow",
+      "GhostButton",
+      "Grid",
       "GroupBox",
       "Heading",
+      "Icon",
+      "IconButton",
       "Image",
+      "Img",
+      "InlineCode",
       "Input",
       "Label",
+      "LabeledToolButton",
       "Legend",
       "Line",
+      "Link",
       "ListBox",
+      "ListDetail",
+      "ListRow",
+      "NavGroup",
+      "Notice",
+      "Panel",
       "Paragraph",
       "PictureBox",
+      "PrintHost",
       "Progress",
       "Radio",
       "Row",
+      "SectionHeader",
+      "Segmented",
       "Select",
       "SelectList",
       "Shape",
+      "Sidebar",
       "Slider",
       "Spacer",
       "Span",
+      "SplitView",
+      "StatTile",
+      "StatusBar",
+      "StatusToggle",
+      "TabbedPane",
+      "Table",
+      "TableBody",
+      "TableCell",
+      "TableHead",
+      "TableHeaderCell",
+      "TableRow",
+      "Tabs",
       "TextArea",
+      "Throbber",
+      "Toolbar",
+      "ToolbarSeparator",
+      "ToolButton",
+      "ViewToggle",
     ]);
   });
 
@@ -78,7 +121,9 @@ describe("designer metadata", () => {
 
   for (const control of DESIGNER_CONTROLS)
     test(`${control.widget}: every row and event is a member of the generated class`, () => {
-      const desc = (TK as unknown as Record<string, ClassDesc>)[control.widget]!;
+      const desc = GENERATED_MODULES.flatMap((m) => m.descriptors).find(
+        (d) => d.kind !== "topic" && d.name === control.widget,
+      ) as ClassDesc;
       const props = new Set(lineage(desc).flatMap((c) => Object.keys(c.props)));
       const events = new Set(lineage(desc).flatMap((c) => Object.keys(c.events ?? {})));
       for (const row of control.rows)

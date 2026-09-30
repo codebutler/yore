@@ -1,3 +1,4 @@
+import { colorPaint } from "../../gui/toolkit.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -14,7 +15,7 @@ const kit = await init({
 const border = (rgb: readonly [number, number, number], width: number) => ({
   width,
   pattern: "solid" as const,
-  color: rgbColor(...rgb),
+  color: colorPaint(rgbColor(...rgb)),
 });
 
 function render(children: readonly Box[], width = 100, height = 40) {
@@ -76,7 +77,7 @@ test("scalar and equivalent named corners paint byte-identical solid borders", (
     .w(40)
     .h(40)
     .paint({
-      background: rgbColor(20, 30, 40),
+      background: colorPaint(rgbColor(20, 30, 40)),
       border: border([200, 20, 30], 4),
       radius: { topLeft: 9, topRight: 9, bottomRight: 9, bottomLeft: 9 },
     });
@@ -92,7 +93,7 @@ test("uniform and structurally equal per-edge translucent borders paint byte-ide
     .w(40)
     .h(40)
     .paint({
-      background: rgbColor(20, 30, 40),
+      background: colorPaint(rgbColor(20, 30, 40)),
       border: { width: 4, pattern: "solid", color },
       radius: { topLeft: 9, topRight: 4, bottomRight: 7, bottomLeft: 2 },
     });
@@ -105,7 +106,7 @@ test("uniform and structurally equal per-edge translucent borders paint byte-ide
     .w(40)
     .h(40)
     .paint({
-      background: rgbColor(20, 30, 40),
+      background: colorPaint(rgbColor(20, 30, 40)),
       borderTop: edge(),
       borderRight: edge(),
       borderBottom: edge(),
@@ -123,7 +124,7 @@ test("solid per-edge borders omit zero sides and keep colors in non-overlapping 
     .w(40)
     .h(30)
     .paint({
-      background: rgbColor(180, 40, 190),
+      background: colorPaint(rgbColor(180, 40, 190)),
       radius: { topLeft: 8, topRight: 4, bottomRight: 10, bottomLeft: 2 },
       borderTop: border([220, 20, 30], 3),
       borderRight: border([20, 180, 40], 5),
@@ -143,7 +144,7 @@ test("an explicit zero edge suppresses a uniform solid border", () => {
     .w(40)
     .h(30)
     .paint({
-      background: rgbColor(180, 40, 190),
+      background: colorPaint(rgbColor(180, 40, 190)),
       border: border([220, 20, 30], 3),
       borderLeft: border([220, 20, 30], 0),
     });
@@ -159,7 +160,7 @@ test("an oversized solid edge is cropped by the fixed raster surface", () => {
     .w(40)
     .h(30)
     .paint({
-      background: rgbColor(180, 40, 190),
+      background: colorPaint(rgbColor(180, 40, 190)),
       borderLeft: border([220, 20, 30], 70),
     });
   const pixel = render([item], 40, 30);

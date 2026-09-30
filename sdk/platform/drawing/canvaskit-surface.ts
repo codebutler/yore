@@ -263,8 +263,12 @@ export class KitSurface implements DrawingSurface, DrawingBackend {
   }
 
   #color(text: string, alpha = 1): Float32Array {
-    const [r, g, b] = this.#rgb(text);
-    return this.#kit.Color4f(channel(r), channel(g), channel(b), alpha);
+    // A translucent colour's text carries its opacity: "accent@0.5".
+    const at = text.lastIndexOf("@");
+    const opacity = at < 0 ? 1 : Number(text.slice(at + 1));
+    const [r, g, b] = this.#rgb(at < 0 ? text : text.slice(0, at));
+    const a = alpha * (Number.isFinite(opacity) ? Math.max(0, Math.min(1, opacity)) : 1);
+    return this.#kit.Color4f(channel(r), channel(g), channel(b), a);
   }
 
   #paint(spec: PaintSpec): KitPaint {

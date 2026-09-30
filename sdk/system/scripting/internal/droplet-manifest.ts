@@ -296,6 +296,11 @@ export function madeAppRecord(opts: {
   sourceId: string;
   /** The project's app block, as stored (null: every default). */
   app?: MadeAppDecl | null;
+  /** The project's own file when it was made: its relative library imports
+   *  resolve against it. */
+  sourcePath?: string;
+  /** The libraries it imports, as their texts by absolute path (F12). */
+  libraries?: Readonly<Record<string, string>>;
 }) {
   return {
     type: "wrench",
@@ -305,6 +310,8 @@ export function madeAppRecord(opts: {
     startMenu: opts.startMenu,
     madeFrom: opts.sourceId,
     app: opts.app ?? null,
+    sourcePath: opts.sourcePath ?? "",
+    libraries: opts.libraries ?? {},
   };
 }
 

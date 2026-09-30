@@ -33,7 +33,6 @@ import { getWindowClosePrompt } from "./windows/internal/window-policy-state.ts"
 import { windowEffects } from "../platform/renderer/window-effects.ts";
 import type { WindowEffectsHost, WindowEffectRect } from "../platform/renderer/window-effects.ts";
 import type { Window } from "../gui/toolkit.ts";
-import type { MenuItem } from "../gui/menu.ts";
 
 const FADE_MS = 150;
 export const SHOW_HIDE_MS = 500;
@@ -542,34 +541,24 @@ function openWindowSnapMenu(win: WindowHandle, anchor: WindowEffectRect): void {
   const maximized = frameStateFor(win).maximized;
   const region = win.snapRegion();
   void Promise.all([import("../gui/menu.ts"), import("../gui/toolkit.ts")]).then(
-    ([menu, { Icon }]) => {
-      const snapItems: MenuItem[] = SNAP_MENU.map((item) =>
-        "region" in item
-          ? {
-              label: item.label,
-              icon: new Icon(item.icon.slice(3)),
-              current: region === item.region,
-              action: () => snapWindow(win, item.region),
-            }
-          : { separator: true },
+    ([{ openMenu }, { Menu }]) => {
+      const menu = new Menu().add(
+        new Menu(maximized ? "Restore" : "Maximize")
+          .icon("expand")
+          .checked(maximized)
+          .onClick(() => void toggleMaximize(win)),
       );
-      menu.openMenu(
-        {
-          x: anchor.left,
-          y: anchor.top + anchor.height + 2,
-          items: [
-            {
-              label: maximized ? "Restore" : "Maximize",
-              icon: new Icon("expand"),
-              current: maximized,
-              action: () => toggleMaximize(win),
-            },
-            { separator: true },
-            ...snapItems,
-          ],
-        },
-        desktopEnvironment(),
-      );
+      menu.add(new Menu().separator());
+      for (const item of SNAP_MENU)
+        menu.add(
+          "region" in item
+            ? new Menu(item.label)
+                .icon(item.icon)
+                .checked(region === item.region)
+                .onClick(() => void snapWindow(win, item.region))
+            : new Menu().separator(),
+        );
+      openMenu({ menu, x: anchor.left, y: anchor.top + anchor.height + 2 }, desktopEnvironment());
     },
   );
 }

@@ -12,6 +12,7 @@ import { desktopEnvironment } from "../../../sdk/system/environment.ts";
 // discards the previous widget).
 
 import {
+  Menu,
   Box,
   accentColor as accent,
   foregroundColor as fg,
@@ -113,10 +114,10 @@ export function buildMonthView(opts: MonthViewOpts): Widget {
         openContextMenu(
           e.x,
           e.y,
-          [
-            { header: formatDateLong(day) },
-            { label: "New Event", action: () => onCreate(new Date(day)) },
-          ],
+          new Menu().replaceItems([
+            new Menu(formatDateLong(day)).header(),
+            new Menu("New Event").onClick(() => onCreate(new Date(day))),
+          ]),
           desktopEnvironment(),
         );
       })

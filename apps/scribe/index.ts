@@ -18,6 +18,7 @@
 // `isWinVisible`/close-cleanup use the semantic Window frame state instead
 // of reading native classes or attributes directly.
 
+import { liveMenu } from "../../sdk/gui/menu.ts";
 import {
   stat as vfsStat,
   readById,
@@ -66,7 +67,7 @@ import {
 import { setWindowHistory } from "../../sdk/system/windows/internal/window-policy-state.ts";
 import { editorHistory } from "../../sdk/lib/history.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
-import { signal } from "../../sdk/gui/toolkit.ts";
+import { Menu, signal } from "../../sdk/gui/toolkit.ts";
 
 const SAVE_DEBOUNCE_MS = 400;
 
@@ -130,28 +131,24 @@ export function create() {
     // Droplets/ and register it as a launchable pseudo-app (issue #60). The
     // move is inode-preserving, so this window follows via followById.
     extraMenuItems: (win: DocWin) => [
-      { separator: true },
-      {
-        label: "Code",
-        iconName: "script",
-        items: () => getWindowInstance(win, scribeWindowInstanceKey)?.view.codeMenuItems() ?? [],
-      },
+      new Menu().separator(),
+      liveMenu(
+        "Code",
+        () => getWindowInstance(win, scribeWindowInstanceKey)?.view.codeMenuItems() ?? [],
+      ).icon("script"),
       ...findMenuItems(() => getWindowInstance(win, scribeWindowInstanceKey)?.view.editor),
-      { separator: true },
-      {
-        label: "Save as Droplet",
-        action: async () => {
-          const entry = getWindowInstance(win, scribeWindowInstanceKey);
-          if (!entry) return;
-          flushSave(entry);
-          try {
-            const { saveAsDroplet } = await import("../../sdk/wren/droplets.ts");
-            entry.creator = await saveAsDroplet(entry.id);
-          } catch (e) {
-            console.error("[scribe] save as droplet failed:", e);
-          }
-        },
-      },
+      new Menu().separator(),
+      new Menu("Save as Droplet").onClick(async () => {
+        const entry = getWindowInstance(win, scribeWindowInstanceKey);
+        if (!entry) return;
+        flushSave(entry);
+        try {
+          const { saveAsDroplet } = await import("../../sdk/wren/droplets.ts");
+          entry.creator = await saveAsDroplet(entry.id);
+        } catch (e) {
+          console.error("[scribe] save as droplet failed:", e);
+        }
+      }),
     ],
   };
 

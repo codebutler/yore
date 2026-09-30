@@ -5,6 +5,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Invite / Kick. Messages, members, and topic are signals owned by store.ts.
 
 import {
+  Menu,
   Box,
   Button,
   Icon,
@@ -24,7 +25,7 @@ import {
   Style,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
-import { openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
+import { openContextMenu } from "../../sdk/gui/menu.ts";
 import { alertDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { currentIdentity } from "../../sdk/system/identity.ts";
 import { isOwnerOrOpOf, roomTopic, setTopic, kickFromRoom } from "../../sdk/net/chat.ts";
@@ -101,18 +102,18 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     await store.roomSend(slug, text, composer.messageStyle());
   }
 
-  function memberMenuItems(pubkey: string, _screenName?: string): MenuItem[] {
+  function memberMenuItems(pubkey: string, _screenName?: string): Menu[] {
     const id = currentIdentity();
     if (!id) return [];
     const isSelf = pubkey === id.pubkey;
     const canKick = !isSelf && isOwnerOrOpOf(slug, id.pubkey);
-    const items: MenuItem[] = [
-      { label: "Send IM", action: () => cb.onOpenIm(pubkey) },
-      { label: "Get Info", action: () => cb.onOpenGetInfo(pubkey) },
+    const items: Menu[] = [
+      new Menu("Send IM").onClick(() => cb.onOpenIm(pubkey)),
+      new Menu("Get Info").onClick(() => cb.onOpenGetInfo(pubkey)),
     ];
     if (!isSelf)
-      items.push({ label: "Send Chat Invitation", action: () => cb.onSendInvite(pubkey) });
-    if (canKick) items.push({ label: "Kick from room", action: () => kickFromRoom(slug, pubkey) });
+      items.push(new Menu("Send Chat Invitation").onClick(() => cb.onSendInvite(pubkey)));
+    if (canKick) items.push(new Menu("Kick from room").onClick(() => kickFromRoom(slug, pubkey)));
     return items;
   }
 
@@ -180,7 +181,12 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
       if (m.fromPubkey) {
         const pk = m.fromPubkey;
         who.onRightClick((e) => {
-          openContextMenu(e.x, e.y, memberMenuItems(pk, m.screenName), desktopEnvironment());
+          openContextMenu(
+            e.x,
+            e.y,
+            new Menu().replaceItems(memberMenuItems(pk, m.screenName)),
+            desktopEnvironment(),
+          );
         });
       }
       row.child(who);
@@ -323,7 +329,12 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
       row.child(new Icon("shield").size(12).color(accent(1)).tooltip("Owner/Op"));
     }
     row.onRightClick((e) => {
-      openContextMenu(e.x, e.y, memberMenuItems(m.pubkey, m.screenName), desktopEnvironment());
+      openContextMenu(
+        e.x,
+        e.y,
+        new Menu().replaceItems(memberMenuItems(m.pubkey, m.screenName)),
+        desktopEnvironment(),
+      );
     });
     row.onDoubleClick(() => {
       if (m.pubkey !== currentIdentity()?.pubkey) cb.onOpenIm(m.pubkey);

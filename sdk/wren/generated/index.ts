@@ -27,12 +27,14 @@ import { MODULE as m_system_files } from "./system/files/index.ts";
 import { MODULE as m_system_identity } from "./system/identity/index.ts";
 import { MODULE as m_system_notify } from "./system/notify/index.ts";
 import { MODULE as m_system_prefs } from "./system/prefs/index.ts";
+import { MODULE as m_system_presence } from "./system/presence/index.ts";
 import { MODULE as m_system_program } from "./system/program/index.ts";
 import { MODULE as m_system_screen } from "./system/screen/index.ts";
 import { MODULE as m_system_scripting_apps } from "./system/scripting/apps/index.ts";
 import { MODULE as m_system_scripting_bus } from "./system/scripting/bus/index.ts";
 import { MODULE as m_system_speech } from "./system/speech/index.ts";
 import { MODULE as m_system_tray } from "./system/tray/index.ts";
+import { MODULE as m_system_yorenet } from "./system/yorenet/index.ts";
 
 export const GENERATED_MODULES = [
   m_gui_bars,
@@ -60,10 +62,12 @@ export const GENERATED_MODULES = [
   m_system_identity,
   m_system_notify,
   m_system_prefs,
+  m_system_presence,
   m_system_program,
   m_system_screen,
   m_system_scripting_apps,
   m_system_scripting_bus,
   m_system_speech,
   m_system_tray,
+  m_system_yorenet,
 ] as const;

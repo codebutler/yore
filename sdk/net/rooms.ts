@@ -32,7 +32,8 @@
  */
 
 import type { JsonValue } from "../std/json-value.ts";
-import { ensureOnline, getTrystero, SELF } from "../system/yorenet.ts";
+import { ensureOnline } from "../system/yorenet.ts";
+import { getTrystero, SELF } from "../system/yorenet/internal/fabric.ts";
 
 /** The name every program's rooms share unless it gives its own `app`. */
 const PROGRAM_APP = "yore-rooms";

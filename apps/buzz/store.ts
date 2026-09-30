@@ -19,7 +19,7 @@ import {
   isProxyPeerId,
 } from "../../sdk/system/presence.ts";
 import { getLobbyActions, newMsgId, type PeerTarget } from "../../sdk/net/chat.ts";
-import { SELF } from "../../sdk/system/yorenet.ts";
+import { SELF } from "../../sdk/system/yorenet/trystero.ts";
 import { deliverLocalImToGuest } from "../../sdk/system/chat-proxy/internal/chat-bridge.ts";
 import { signAsMe, type Body } from "../../sdk/net/chat/internal/protocol.ts";
 import { outgoingMessageStyle, type MessageStyle } from "../../sdk/net/chat/message.ts";

@@ -11,7 +11,8 @@
 // Exposes the request/response action handles so host.js and client.js
 // can use them without re-entering Trystero.
 
-import { getTrystero, noteActivity, SELF } from "../../yorenet.ts";
+import { noteActivity } from "../../yorenet.ts";
+import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
 import { installPresenceProtocol } from "../../presence/internal/protocol.ts";
 import { getWebIdentity, getServingEnabledSync } from "../config.ts";
 import { emit as busEmit } from "../../bus.ts";

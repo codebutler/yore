@@ -528,7 +528,8 @@ There is no module table and no module tag: `wrenModulePath` in
 it names a module's service class after the file's basename in PascalCase
 (`file-picker.ts` → `FilePicker`). A class is named by the basename and nothing
 else (`files.ts` → `Files`, `timers.ts` → `Timers`); `@wren-service <Name>`
-exists for a brand the basename cannot spell, and no module uses it. Both are
+exists for a brand the basename cannot spell — `yorenet.ts` → `YoreNet` is
+the one module that uses it. Both are
 table-tested in `sdk/wren/gen/gen.test.ts`, so moving TypeScript files (the
 #1123 reorg) is a data change: the classes follow their files. The
 hand-written library modules follow the same rule by their own path
@@ -680,6 +681,15 @@ alternatives of their own; a rest parameter takes one item or a List
 (`Label.new("hi")`, `Label.new(["a", "b"])`). A record's handle and value
 fields are converted field by field in Wren (`Refs_.record`), so
 `Dialog.custom({"body": column})` works.
+
+**Bus properties (G6b).** An exported `BusProperty<T>` (`sdk/system/bus.ts`'s
+`property(topic, initial)`) of a `@wren-service` module is a read-only static
+property of the service (`YoreNet.networkState`, `Presence.buddies`) plus a
+static `on<Name>Change {|e| … }` whose sample is a generated
+`<Name>ChangeEvent` (`e.value`, `e.previous`); the block hears every change
+after it is given (not the property's immediate bootstrap call) until the
+program ends. TypeScript keeps the property object itself (`.get()`,
+`.on()`), so both languages share one source of truth.
 
 **Toolkit modules.** The toolkit is several Wren modules, so a program
 compiles only what it imports: `gui/toolkit` is the core (Widget, Window,

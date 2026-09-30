@@ -1,0 +1,149 @@
+sdk/wren/local-loader.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 1-103
+sdk/platform/drawing/painter-worker-protocol.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 1-22
+sdk/wren/generated/system/scripting/bus/host.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 46-47
+sdk/wren/worker-client.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 165-167,419
+sdk/wren/runtime/test-run.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 36,39-42,56,194-206,232-234,245-247,256-279,499-502,505-509,532,561-563,887-895,909-910,1176-1199
+sdk/wren/runtime/project-model.test.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 10-11,144-174
+  s_1b081864709a96::t_c825bb5aa5b512 175-176
+.claude/rules/workers.md
+  s_1b081864709a96::t_e4dee3d0a9d43b 70-74
+.claude/rules/gui-apps.md
+  s_1b081864709a96::t_e4dee3d0a9d43b 93-99
+sdk/wren/runtime/edit-continue.test.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 9-10,13,98-101,134,139,160,173,187,192,203,208,213,222,228-234,240,255-303,309-314,319,335,357-359
+sdk/wren/runtime/project-model.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 112-174,185-186,207-218,259-272,299-338,350-351
+sdk/system/scripting/dictionary.test.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 370-387
+sdk/platform/drawing/surface-host.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 1-61
+sdk/wren/language/types.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 385-387
+sdk/wren/runtime/prelude.test.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 5,47,52-66,77,80,86-93
+sdk/wren/runtime/made-app.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 22-25,73-75,89-90,105,147-148,171-176,179
+sdk/gui/internal/widgets/canvas-painting.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 33,53-61,86-93,113-123,158-164,190-191,205-206,285,293-294,304-316
+sdk/wren/runtime/form-copies.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 1-55
+sdk/gui/internal/widgets/canvas.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 24,28-29,118-122,170-190
+  s_1b081864709a96::t_a52e63ce8a92aa 191-192
+apps/wrench/help.md
+  s_1b081864709a96::t_e4dee3d0a9d43b 831-867,1329-1355
+  s_1b081864709a96::t_ee589c165de2ca 1356
+sdk/wren/generated/system/scripting/bus/Bus.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 36
+sdk/wren/generated/local.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 4-8,10-14
+sdk/wren/bindings/local.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 56-57,270-276,278-279,282,302-303,305-308
+sdk/wren/types.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 317-320
+sdk/wren/stdlib.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 83,95-106
+sdk/wren/vm-worker.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 4-7,40-41,43-55,60,94-105,108,110-113,138
+sdk/wren/main.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 11,104-115
+  s_1b081864709a96::t_d1898fdc173b70 116
+sdk/gui/internal/widgets/canvas-painting.test.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 157-213
+blog/2026-09-29-drawing-in-the-programs-thread.md
+  s_1b081864709a96::t_e4dee3d0a9d43b 94-112,200-210
+sdk/gui/internal/widgets/painter-worker.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 1-45
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_1b081864709a96::t_e4dee3d0a9d43b 722-736
+sdk/wren/worker-protocol.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 4,23-24,36,56-57
+sdk/platform/drawing/thread.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 3-4,13,38-77,92-109
+sdk/platform/drawing/painter-worker-host.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 1-115
+sdk/wren/gen/g1-deferred.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 361-362
+sdk/wren/gen/emit-ts.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 884-888,890-895
+apps/wrench/language-provider.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 23,30,138-152,154-160,236-249,408,410,412-431,435-473
+  s_1b081864709a96::t_be77c9e446539d 474
+sdk/gui/drawing-worker.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 1-117
+apps/wrench/project-properties-view.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 31,33,35,40-42,56-65,75,77,170-182,234-348,356-385,404,414,421-422,427
+sdk/wren/runtime/prelude.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 78-80,102-103,114,119-127,272-277,279-286,288-289,297-301,303-310,318,388,399-408,414-415,429,433,440,451-456,461-490,492-502,504,521-536,539,544-585,593-598,767-771,773,782-785
+sdk/system/scripting/bus.test.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 1-36
+shell/main.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 38-39,105-106
+sdk/wren/runtime/run-forms.test.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 268-381
+docs/wren-workers.md
+  s_1b081864709a96::t_e4dee3d0a9d43b 93,96-109
+  s_1b081864709a96::t_b3c1cd8e2018ed 110
+sdk/system/scripting/internal/droplet-manifest.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 12-13,120-147,170-198,205-206
+sdk/wren/droplets.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 299,314-316,351-367,369,373-381
+sdk/system/scripting/bus.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 31-33,126-132,136-139,147-152
+apps/help/sdk-index.json
+  s_1b081864709a96::t_e4dee3d0a9d43b 1
+sdk/system/scripting/internal/droplet-manifest.test.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 266-293
+sdk/wren/runtime/runtime.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 133,137-143,353-357,389,391-393,480-482,486,488,503-516,536,573-575,676,678-680,700-702,740-752,771-837,1207-1209,1261-1264,1279,1284,1286-1287,1290,1338-1341,1344-1345,1369-1375,2077-2078,2088-2090,2119-2121,2124,2127,2130,2326,2339-2348,2361-2367,2435-2437,2453-2462,2488-2489,2531-2532
+apps/wrench/language-provider.test.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 526-551
+sdk/system/scripting/dictionary.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 83-84,377-395
+sdk/platform/drawing/painter-worker-runtime.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 1-71
+sdk/wren/runtime/made-app.test.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 18,48-50,53-61,164-170
+  s_1b081864709a96::t_6807e6862adc72 171
+sdk/gui/internal/painter-workers.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 1-19
+sdk/gui/toolkit.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 118
+sdk/wren/bindings/local.test.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 3-35,143-146,148,177-263
+  s_1b081864709a96::t_b09dbdca71bfbf 264
+sdk/wren/index.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 16,104,108-114,123
+apps/clock/face-worker.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 1-53
+apps/clock/view.ts
+  s_1b081864709a96::t_e4dee3d0a9d43b 9,120-128
+vendor/wren/SOURCE.md
+  s_1b081864709a96::t_9d46080f714679 6,18-19
+vendor/wren/wren.mjs
+  s_1b081864709a96::t_ea224865f595b0 2
+vendor/wren/wren_host.c
+  s_1b081864709a96::t_788f0f77f38a15 146-148,176-180,184,194-197,223-231,235-265
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "04db42e1f69b6900b4c4c3ceb8320ebe76d8c66b",
+  "prompts": {},
+  "sessions": {
+    "s_1b081864709a96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ab40a27c-0819-4139-bc5a-3c277dba88e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

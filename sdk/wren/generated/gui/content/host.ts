@@ -784,7 +784,9 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.RichTextEditor, {
     new: (a, _c) =>
       wrapRichTextEditor.wrap(
-        new M.RichTextEditor(literal(a.profile, ["word-processor"] as const)),
+        new M.RichTextEditor(
+          a.profile == null ? undefined : literal(a.profile, ["word-processor"] as const),
+        ),
       ),
   }),
   constructorsOf(D.WebView, { new: (_a, _c) => wrapWebView.wrap(new M.WebView()) }),

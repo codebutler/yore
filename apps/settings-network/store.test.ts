@@ -1,4 +1,4 @@
-import { describe, test, expect } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import {
   fieldsToConfig,
   configToFields,
@@ -10,15 +10,31 @@ import {
   type NetFormFields,
 } from "./store.ts";
 
+// A localStorage of this file's own, for its tests only: test files can share
+// one process (a plain `bun test a b c`), so a global left installed — holding
+// the WAN prefs saveWan wrote — would be what the next file's vnet stack reads.
+// Install it for these tests, empty it after each, and put back what was there.
 const memStore = new Map<string, string>();
-(globalThis as unknown as { localStorage: Storage }).localStorage = {
-  getItem: (k: string) => memStore.get(k) ?? null,
-  setItem: (k: string, v: string) => void memStore.set(k, v),
-  removeItem: (k: string) => void memStore.delete(k),
-  clear: () => memStore.clear(),
-  key: () => null,
-  length: 0,
-} as Storage;
+const scope = globalThis as unknown as { localStorage?: Storage };
+let previous: Storage | undefined;
+let hadStorage = false;
+beforeAll(() => {
+  hadStorage = "localStorage" in scope;
+  previous = scope.localStorage;
+  scope.localStorage = {
+    getItem: (k: string) => memStore.get(k) ?? null,
+    setItem: (k: string, v: string) => void memStore.set(k, v),
+    removeItem: (k: string) => void memStore.delete(k),
+    clear: () => memStore.clear(),
+    key: () => null,
+    length: 0,
+  } as Storage;
+});
+afterEach(() => memStore.clear());
+afterAll(() => {
+  if (hadStorage) scope.localStorage = previous;
+  else delete scope.localStorage;
+});
 
 const fields: NetFormFields = {
   ip: "10.0.2.1",

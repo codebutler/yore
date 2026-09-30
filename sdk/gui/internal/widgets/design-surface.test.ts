@@ -23,15 +23,18 @@ function setup(
   const changes: DesignChange[] = [];
   const phases: string[] = [];
   let mounts = 0;
-  const surface = new DesignSurface()
-    .bindSize(signal({ width: 200, height: 150 }))
+  const surface = new DesignSurface();
+  surface
+    .bindSurfaceSize(signal({ width: 200, height: 150 }))
     .grid(10)
     .bindSelection(selection)
+    .onSelectionChange((ids) => selection.set([...ids]))
     .bindTool(tool)
-    .bindItems(items, (item) => {
+    .onItemNeeded((item) => {
       mounts++;
-      return new Button(item.id);
+      surface.itemContent(item.id, new Button(item.id));
     })
+    .bindDesignItems(items)
     .onChange((change) => changes.push(change))
     .onGesture((phase) => phases.push(phase));
   const renderer = new RecordingRenderer();
@@ -226,7 +229,10 @@ test("retained content owns its reactive scope across item reconciliation", () =
   const items = signal<readonly DesignItem[]>([item]);
   const label = signal("before");
   const child = new Button();
-  const surface = new DesignSurface().bindItems(items, () => child.bindText(label));
+  const surface = new DesignSurface();
+  surface
+    .onItemNeeded((item) => surface.itemContent(item.id, child.bindText(label)))
+    .bindDesignItems(items);
   const renderer = new RecordingRenderer();
   const mounted = surface.mount(renderer, "test");
   items.set([item]);
@@ -306,11 +312,13 @@ test("a 50-item switch is one renderer batch even with a Slider in the window", 
       height: 18,
     }));
   const items = signal<readonly DesignItem[]>(make("a"));
-  const surface = new DesignSurface()
-    .bindSize(signal({ width: 200, height: 150 }))
+  const surface = new DesignSurface();
+  surface
+    .bindSurfaceSize(signal({ width: 200, height: 150 }))
     .bindSelection(signal<string[]>([]))
     .bindTool(signal<DesignTool>({ kind: "pointer" }))
-    .bindItems(items, (item) => new Button(item.id));
+    .onItemNeeded((item) => surface.itemContent(item.id, new Button(item.id)))
+    .bindDesignItems(items);
   const root = new Box().children([new Slider(1, 1, 40), surface]);
   const renderer = new RecordingRenderer();
   const mounted = root.mount(renderer, "test");
@@ -574,12 +582,15 @@ describe("flow containers", () => {
     const selection = signal<string[]>([]);
     const tool = signal<DesignTool>({ kind: "pointer" });
     const changes: DesignChange[] = [];
-    const surface = new DesignSurface()
-      .bindSize(signal({ width: 200, height: 150 }))
+    const surface = new DesignSurface();
+    surface
+      .bindSurfaceSize(signal({ width: 200, height: 150 }))
       .grid(10)
       .bindSelection(selection)
+      .onSelectionChange((ids) => selection.set([...ids]))
       .bindTool(tool)
-      .bindItems(items, (item) => new Button(item.id))
+      .onItemNeeded((item) => surface.itemContent(item.id, new Button(item.id)))
+      .bindDesignItems(items)
       .onChange((change) => changes.push(change));
     const renderer = new LayoutRenderer();
     const mounted = surface.mount(renderer, "test");
@@ -746,4 +757,39 @@ describe("flow containers", () => {
     expect(s.changes.at(-1)).toMatchObject({ type: "create", parent: "row", index: 2 });
     s.mounted.dispose();
   });
+});
+
+test("an item keeps its widget by id while its contentKey stays; a new key rebuilds it", () => {
+  const items = signal<readonly DesignItem[]>([
+    { id: "a", x: 0, y: 0, width: 40, height: 20, contentKey: "1" },
+  ]);
+  const built: string[] = [];
+  const surface = new DesignSurface();
+  surface
+    .onItemNeeded((item) => {
+      built.push(`${item.id}@${item.contentKey}`);
+      surface.itemContent(item.id, new Button(item.id));
+    })
+    .bindDesignItems(items);
+  const mounted = surface.mount(new RecordingRenderer(), "test");
+  // A new record for the same id and key (a move) keeps the widget.
+  items.set([{ id: "a", x: 30, y: 10, width: 40, height: 20, contentKey: "1" }]);
+  expect(built).toEqual(["a@1"]);
+  items.set([{ id: "a", x: 30, y: 10, width: 40, height: 20, contentKey: "2" }]);
+  expect(built).toEqual(["a@1", "a@2"]);
+  mounted.dispose();
+});
+
+test("items shown before onItemNeeded is given are asked after the turn", async () => {
+  const asked: string[] = [];
+  const surface = new DesignSurface()
+    .designItems([{ id: "a", x: 0, y: 0, width: 40, height: 20 }])
+    .onItemNeeded((item) => {
+      asked.push(item.id);
+      surface.itemContent(item.id, new Button(item.id));
+    });
+  expect(asked).toEqual([]);
+  await Promise.resolve();
+  expect(asked).toEqual(["a"]);
+  expect(surface.childNodes[1].childNodes[0].childNodes.length).toBe(1);
 });

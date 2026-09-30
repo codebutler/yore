@@ -1,13 +1,6 @@
 // Retained artboard policy. The renderer realizes widgets and pointer capture;
 // document geometry belongs to the caller and changes only through proposals.
-import {
-  effect,
-  signal,
-  untrack,
-  root,
-  type ReadSignal,
-  type Signal,
-} from "../../../std/signal.ts";
+import { effect, signal, untrack, root, type ReadSignal } from "../../../std/signal.ts";
 import {
   absoluteRect,
   applyResize,
@@ -59,12 +52,18 @@ export type {
 /** A double-click on a selected item's resize handle — Figma's "size to
  *  content" gesture — for the axes that handle sizes. */
 export interface DesignHandleDoubleClick {
+  /** The item's id. */
   readonly id: string;
+  /** The handle double-clicked. */
   readonly handle: DesignHandle;
+  /** Whether the handle sizes the width. */
   readonly width: boolean;
+  /** Whether the handle sizes the height. */
   readonly height: boolean;
 }
+/** A right-click on a design surface. */
 export interface DesignContextMenu extends RightClickSample {
+  /** The item under the pointer, or null for the empty surface. */
   readonly itemId: string | null;
 }
 type Gesture = {
@@ -128,16 +127,54 @@ function handleCursor(
   return "nwse-resize";
 }
 
-export class DesignSurface extends Box {
+/**
+ * An artboard of real widgets, one per item, that the user selects, moves,
+ * resizes, draws new items on and drops into containers — a designer's
+ * surface. The app owns the items: every gesture is reported as an
+ * `onChange` proposal, and the app commits it by giving new `designItems`. Each
+ * item's widget is asked for when the item first appears (`onItemNeeded` →
+ * `itemContent`) and kept while the item's id and `contentKey` stay.
+ *
+ * @example
+ * ```wren
+ * import "gui/toolkit" for Label
+ * import "gui/tools" for DesignSurface
+ * var surface = DesignSurface.new()
+ * surface.onItemNeeded {|item| surface.itemContent(item.id, Label.new(item.id)) }
+ * surface.onChange {|change|
+ *   if (change.type == "move") System.print("moved by %(change.dx)")
+ * }
+ * surface.designItems([{"id": "title", "x": 10, "y": 10, "width": 80, "height": 24}])
+ * surface.selection(["title"])
+ * System.print(surface.getSelection()) //> [title]
+ * System.print(surface.getDesignItems()[0].width) //> 80
+ * // What it returns, it takes back.
+ * surface.designItems(surface.getDesignItems())
+ * surface.surfaceSize(surface.getSurfaceSize())
+ * System.print(surface.getSurfaceSize().width) //> 640
+ * ```
+ *
+ * @wren-control icon=wrench-size-grid size=320x200 min=60x40 event=Change
+ * @wren-category Layout
+ */
+export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
   #size: DesignSize = { width: 640, height: 400 };
   #grid = 1;
   #showGrid = false;
   #snap = true;
   #minimum = 10;
   #items: readonly DesignItem[] = [];
-  #selection: Signal<string[]> = signal([]);
+  readonly #itemList = signal<readonly T[]>([]);
+  readonly #selection = signal<readonly string[]>([]);
   #tool: DesignTool = { kind: "pointer" };
-  #retained = new Map<DesignItem, Box>();
+  /** Each item's wrapper by id, while its `contentKey` stays; `dispose` ends
+   *  the reactive scope its content was built in. */
+  #retained = new Map<
+    string,
+    { readonly key: string | undefined; readonly wrapper: Box; dispose: (() => void) | null }
+  >();
+  #onItemNeeded: ((item: T) => void) | null = null;
+  #onSelectionChange: ((ids: readonly string[]) => void)[] = [];
   #contents = new Map<Box, Widget>();
   /** A flow container's children sit in a row/column box over its content. */
   #flowLayers = new Map<Box, Box>();
@@ -161,6 +198,7 @@ export class DesignSurface extends Box {
   #contexts: ((sample: DesignContextMenu) => void)[] = [];
   #handleDoubleClicks: ((sample: DesignHandleDoubleClick) => void)[] = [];
 
+  /** An empty 640×400 surface: give it `designItems`. */
   constructor() {
     super();
     this.relative()
@@ -210,22 +248,44 @@ export class DesignSurface extends Box {
       }
     });
     this.own(() => this.#cancel());
+    this.own(() => {
+      for (const entry of this.#retained.values()) entry.dispose?.();
+    });
+    this.own(
+      effect(() => {
+        const items = this.#itemList.get();
+        untrack(() => this.#reconcile(items));
+      }),
+    );
+    this.own(
+      effect(() => {
+        this.#selection.get();
+        untrack(() => this.#paintChrome());
+      }),
+    );
     this.#paintGrid();
   }
 
-  bindSize(value: ReadSignal<DesignSize>): this {
-    return this.own(
-      effect(() => {
-        const next = value.get();
-        if (next.width === this.#size.width && next.height === this.#size.height) return;
-        this.#size = { ...next };
-        untrack(() => {
-          this.w(this.#size.width).h(this.#size.height);
-          this.#paintGrid();
-          this.#paintChrome();
-        });
-      }),
-    );
+  /** The artboard's size, in pixels. */
+  surfaceSize(size: DesignSize): this {
+    if (size.width === this.#size.width && size.height === this.#size.height) return this;
+    this.#size = { width: size.width, height: size.height };
+    untrack(() => {
+      this.w(this.#size.width).h(this.#size.height);
+      this.#paintGrid();
+      this.#paintChrome();
+    });
+    return this;
+  }
+
+  /** The artboard's size. */
+  getSurfaceSize(): DesignSize {
+    return { ...this.#size };
+  }
+
+  /** Follows a signal of the artboard's size (see `surfaceSize`). */
+  bindSurfaceSize(value: ReadSignal<DesignSize>): this {
+    return this.own(effect(() => this.surfaceSize(value.get())));
   }
   /** A selected item's resize handle was double-clicked (size to content). */
   onHandleDoubleClick(fn: (sample: DesignHandleDoubleClick) => void): this {
@@ -238,6 +298,7 @@ export class DesignSurface extends Box {
     const item = this.#items.find((i) => i.id === ids[0]);
     return item && this.#shown(item) ? item : undefined;
   }
+  /** The grid step, in pixels, that gestures snap to (1: none). */
   grid(step: number): this {
     this.#grid = Number.isFinite(step) ? Math.max(0, step) : 1;
     this.#paintGrid();
@@ -249,178 +310,261 @@ export class DesignSurface extends Box {
     this.#snap = enabled;
     return this;
   }
+  /** Draws the grid's dots. */
   showGrid(show: boolean): this {
     this.#showGrid = show;
     this.#paintGrid();
     return this;
   }
+  /** The smallest a resize or a new item may make an item, in pixels. */
   minItemSize(size: number): this {
     this.#minimum = Math.max(0, size);
     return this;
   }
-  bindItems<T extends DesignItem>(
-    value: ReadSignal<readonly T[]>,
-    content: (item: T) => Widget,
-  ): this {
-    return this.own(
-      effect(() => {
-        const items = value.get();
-        untrack(() =>
-          perfPhase("reconcile", () => {
-            this.#items = items;
-            if (this.#gesture?.originals.some((item) => !items.some((next) => next.id === item.id)))
-              this.#cancel();
-            const keep = new Set<DesignItem>(items);
-            for (const [item, wrapper] of this.#retained) {
-              if (!keep.has(item)) {
-                perfPhase("retire", () => wrapper.dispose());
-                this.#retained.delete(item);
-                this.#contents.delete(wrapper);
-                this.#flowLayers.delete(wrapper);
-                this.#inFlow.delete(wrapper);
-              }
-            }
-            const wrappers = new Map<string, Box>();
-            for (const item of items) {
-              let wrapper = this.#retained.get(item);
-              if (!wrapper) {
-                const made = perfPhase("content-factory", () =>
-                  root((dispose) => {
-                    const widget = content(item);
-                    const box = new Box()
-                      .absolute()
-                      .child(widget)
-                      .onPointer((event) => {
-                        this.#interactPress = event.phase === "down";
-                      })
-                      .own(dispose);
-                    return { box, widget };
-                  }),
-                );
-                wrapper = made.box;
-                this.#retained.set(item, wrapper);
-                this.#contents.set(wrapper, made.widget);
-              }
-              wrappers.set(item.id, wrapper);
-            }
-            // A child's wrapper sits in its container's wrapper, after the
-            // container's own content: it is drawn above it, clipped to it,
-            // and moves and hides with it.
-            const parents = parentsOf(items);
-            this.#parents = parents;
-            this.#wrappers = wrappers;
-            this.#viewCache = null;
-            // A flow container lays its children out in a row/column box
-            // above its own content: the toolkit's flex layout, not ours.
-            for (const item of items) {
-              const wrapper = wrappers.get(item.id)!;
-              if (!item.flow || !item.container) continue;
-              let layer = this.#flowLayers.get(wrapper);
-              if (!layer) {
-                // In flow, filling the container — or, when the container
-                // Hugs, sizing it (the kernel turns Fill into Hug there).
-                // The container's own content is drawn behind it.
-                layer = new Box().relative().boxBorder().widthSizing("fill").heightSizing("fill");
-                this.#flowLayers.set(wrapper, layer);
-                wrapper.flexCol();
-                this.#contents.get(wrapper)?.absolute().inset(0);
-              }
-              const flow = item.flow;
-              (flow.direction === "row" ? layer.flexRow() : layer.flexCol())
-                .items(flow.align)
-                .justify(flow.justify)
-                .gap(flow.gap)
-                .p(flow.padding);
-            }
-            const home = (item: DesignItem): Box => {
-              const up = parents.get(item.id) ?? null;
-              if (up === null) return this.#itemsView;
-              const wrapper = wrappers.get(up)!;
-              return this.#flowLayers.get(wrapper) ?? wrapper;
-            };
-            // Detach every wrapper that changes container first, so a swap
-            // (A into B, B out of A) never builds a momentary cycle.
-            for (const item of items) {
-              const wrapper = wrappers.get(item.id)!;
-              if (wrapper.parent && wrapper.parent !== home(item)) wrapper.parent.remove(wrapper);
-            }
-            const kids = new Map<string, Box[]>();
-            const top: Box[] = [];
-            for (const item of items) {
-              const up = parents.get(item.id) ?? null;
-              if (up === null) top.push(wrappers.get(item.id)!);
-              else kids.set(up, [...(kids.get(up) ?? []), wrappers.get(item.id)!]);
-            }
-            perfPhase("attach", () => {
-              this.#itemsView.replaceChildren(top);
-              for (const item of items) {
-                const wrapper = wrappers.get(item.id)!;
-                const inner = kids.get(item.id);
-                const layer =
-                  item.flow && item.container ? this.#flowLayers.get(wrapper) : undefined;
-                if (layer) {
-                  wrapper.replaceChildren([this.#contents.get(wrapper)!, layer]);
-                  layer.replaceChildren(inner ?? []);
-                  continue;
-                }
-                if (!inner && wrapper.childNodes.length <= 1) continue;
-                wrapper.replaceChildren([this.#contents.get(wrapper)!, ...(inner ?? [])]);
-              }
-            });
-            this.#selection.set(
-              this.#selection
-                .get()
-                .filter((id) => items.some((item) => item.id === id && item.selectable !== false)),
-            );
-            this.#realize();
-          }),
-        );
-      }),
-    );
+  /** The items: one widget each, placed by its rectangle. Give a new list
+   *  to commit a change; an item keeps its widget while its id and
+   *  `contentKey` stay. */
+  designItems(list: readonly T[]): this {
+    this.#itemList.set(list);
+    return this;
   }
-  bindSelection(value: Signal<string[]>): this {
-    this.#selection = value;
-    return this.own(
-      effect(() => {
-        value.get();
-        untrack(() => this.#paintChrome());
-      }),
-    );
+
+  /** The items shown. */
+  getDesignItems(): readonly T[] {
+    return this.#itemList.get();
   }
-  bindTool(value: ReadSignal<DesignTool>): this {
-    return this.own(
-      effect(() => {
-        const next = value.get();
-        untrack(() => {
-          if (
-            next.kind !== this.#tool.kind ||
-            (next.kind === "interact" &&
-              this.#tool.kind === "interact" &&
-              next.id !== this.#tool.id)
-          )
-            this.#cancel();
-          this.#tool = { ...next };
-          this.#realize();
+
+  /** Follows a signal of the items (see `designItems`). */
+  bindDesignItems(value: ReadSignal<readonly T[]>): this {
+    return this.own(effect(() => this.designItems(value.get())));
+  }
+
+  /** An item appeared (or its `contentKey` changed) and has no widget:
+   *  build it and hand it over with `itemContent(item.id, widget)`. */
+  onItemNeeded(handler: (item: T) => void): this {
+    this.#onItemNeeded = handler;
+    // Items already shown (the surface still being declared) ask after the
+    // current turn, once the caller's variable is assigned.
+    queueMicrotask(() => {
+      if (this.lifecycle !== "disposed") this.#askContent();
+    });
+    return this;
+  }
+
+  /** The widget of item `id` (the answer to `onItemNeeded`), replacing the
+   *  one it had. It fills the item's rectangle. */
+  itemContent(id: string, widget: Widget): this {
+    const entry = this.#retained.get(id);
+    if (!entry) return this;
+    const { wrapper } = entry;
+    const old = this.#contents.get(wrapper);
+    if (old === widget) return this;
+    if (old && old.lifecycle !== "disposed") old.dispose();
+    this.#contents.set(wrapper, widget);
+    if (this.#flowLayers.has(wrapper)) widget.absolute().inset(0);
+    wrapper.replaceChildren([widget, ...wrapper.childNodes.filter((child) => child !== old)]);
+    this.#realize();
+    return this;
+  }
+
+  /** Ask for every retained item with no widget yet (in its own reactive
+   *  scope: the content lives as long as the item, longer than whatever
+   *  effect asked). */
+  #askContent(): void {
+    const handler = this.#onItemNeeded;
+    if (!handler) return;
+    for (const item of this.#itemList.get()) {
+      const entry = this.#retained.get(item.id);
+      if (!entry || entry.dispose || this.#contents.has(entry.wrapper)) continue;
+      root((dispose) => {
+        entry.dispose = dispose;
+        handler(item);
+      });
+    }
+  }
+
+  #reconcile(items: readonly DesignItem[]): void {
+    perfPhase("reconcile", () => {
+      this.#items = items;
+      if (this.#gesture?.originals.some((item) => !items.some((next) => next.id === item.id)))
+        this.#cancel();
+      // Kept by id while the content key stays; a new key rebuilds.
+      const keys = new Map(items.map((item) => [item.id, item.contentKey]));
+      for (const [id, entry] of this.#retained) {
+        if (keys.has(id) && keys.get(id) === entry.key) continue;
+        perfPhase("retire", () => {
+          entry.dispose?.();
+          entry.wrapper.dispose();
         });
-      }),
-    );
+        this.#retained.delete(id);
+        this.#contents.delete(entry.wrapper);
+        this.#flowLayers.delete(entry.wrapper);
+        this.#inFlow.delete(entry.wrapper);
+      }
+      const wrappers = new Map<string, Box>();
+      for (const item of items) {
+        let entry = this.#retained.get(item.id);
+        if (!entry) {
+          const wrapper = new Box().absolute().onPointer((event) => {
+            this.#interactPress = event.phase === "down";
+          });
+          entry = { key: item.contentKey, wrapper, dispose: null };
+          this.#retained.set(item.id, entry);
+        }
+        wrappers.set(item.id, entry.wrapper);
+      }
+      // A child's wrapper sits in its container's wrapper, after the
+      // container's own content: it is drawn above it, clipped to it,
+      // and moves and hides with it.
+      const parents = parentsOf(items);
+      this.#parents = parents;
+      this.#wrappers = wrappers;
+      this.#viewCache = null;
+      // A flow container lays its children out in a row/column box
+      // above its own content: the toolkit's flex layout, not ours.
+      for (const item of items) {
+        const wrapper = wrappers.get(item.id)!;
+        if (!item.flow || !item.container) continue;
+        let layer = this.#flowLayers.get(wrapper);
+        if (!layer) {
+          // In flow, filling the container — or, when the container
+          // Hugs, sizing it (the kernel turns Fill into Hug there).
+          // The container's own content is drawn behind it.
+          layer = new Box().relative().boxBorder().widthSizing("fill").heightSizing("fill");
+          this.#flowLayers.set(wrapper, layer);
+          wrapper.flexCol();
+          this.#contents.get(wrapper)?.absolute().inset(0);
+        }
+        const flow = item.flow;
+        (flow.direction === "row" ? layer.flexRow() : layer.flexCol())
+          .items(flow.align)
+          .justify(flow.justify)
+          .gap(flow.gap)
+          .p(flow.padding);
+      }
+      const home = (item: DesignItem): Box => {
+        const up = parents.get(item.id) ?? null;
+        if (up === null) return this.#itemsView;
+        const wrapper = wrappers.get(up)!;
+        return this.#flowLayers.get(wrapper) ?? wrapper;
+      };
+      // Detach every wrapper that changes container first, so a swap
+      // (A into B, B out of A) never builds a momentary cycle.
+      for (const item of items) {
+        const wrapper = wrappers.get(item.id)!;
+        if (wrapper.parent && wrapper.parent !== home(item)) wrapper.parent.remove(wrapper);
+      }
+      const kids = new Map<string, Box[]>();
+      const top: Box[] = [];
+      for (const item of items) {
+        const up = parents.get(item.id) ?? null;
+        if (up === null) top.push(wrappers.get(item.id)!);
+        else kids.set(up, [...(kids.get(up) ?? []), wrappers.get(item.id)!]);
+      }
+      perfPhase("attach", () => {
+        this.#itemsView.replaceChildren(top);
+        for (const item of items) {
+          const wrapper = wrappers.get(item.id)!;
+          const inner = kids.get(item.id);
+          const layer = item.flow && item.container ? this.#flowLayers.get(wrapper) : undefined;
+          if (layer) {
+            const own = this.#contents.get(wrapper);
+            wrapper.replaceChildren(own ? [own, layer] : [layer]);
+            layer.replaceChildren(inner ?? []);
+            continue;
+          }
+          if (!inner && wrapper.childNodes.length <= 1) continue;
+          const own = this.#contents.get(wrapper);
+          wrapper.replaceChildren([...(own ? [own] : []), ...(inner ?? [])]);
+        }
+      });
+      this.#select(
+        this.#selection
+          .get()
+          .filter((id) => items.some((item) => item.id === id && item.selectable !== false)),
+      );
+      this.#realize();
+    });
+    this.#askContent();
   }
+
+  /** Selects the items with these ids (without reporting it). */
+  selection(ids: readonly string[]): this {
+    this.#selection.set([...ids]);
+    return this;
+  }
+
+  /** The selected items' ids, in picking order. */
+  getSelection(): readonly string[] {
+    return this.#selection.get();
+  }
+
+  /** Follows a signal of the selection (see `selection`). Pair it with
+   *  `onSelectionChange` to keep the signal following the user. */
+  bindSelection(value: ReadSignal<readonly string[]>): this {
+    return this.own(effect(() => this.selection(value.get())));
+  }
+
+  /** The user changed the selection (a click, a Shift-click, a marquee), or
+   *  an item left and took its id out of it. */
+  onSelectionChange(fn: (ids: readonly string[]) => void): this {
+    this.#onSelectionChange.push(fn);
+    return this;
+  }
+
+  /** What a press does: select and move (`pointer`), draw a new item
+   *  (`create`), or hand the pointer to one item's widget (`interact`). */
+  tool(next: DesignTool): this {
+    if (
+      next.kind !== this.#tool.kind ||
+      (next.kind === "interact" && this.#tool.kind === "interact" && next.id !== this.#tool.id)
+    )
+      untrack(() => this.#cancel());
+    this.#tool = { ...next };
+    untrack(() => this.#realize());
+    return this;
+  }
+
+  /** The current tool. */
+  getTool(): DesignTool {
+    return { ...this.#tool };
+  }
+
+  /** Follows a signal of the tool (see `tool`). */
+  bindTool(value: ReadSignal<DesignTool>): this {
+    return this.own(effect(() => this.tool(value.get())));
+  }
+
+  /**
+   * A gesture proposes a change — a move, a resize, a new item, a drop into
+   * a container. Nothing moves until the app gives new `designItems`.
+   *
+   * @wren-design
+   */
   onChange(fn: (change: DesignChange) => void): this {
     this.#change.push(fn);
     return this;
   }
+
+  /** An item was double-clicked (null: the empty surface). */
   onActivate(fn: (id: string | null) => void): this {
     this.#activate.push(fn);
     return this;
   }
+
+  /** A press landed outside the `interact` item: leave it. */
   onDismiss(fn: () => void): this {
     this.#dismiss.push(fn);
     return this;
   }
+
+  /** A drag gesture began or ended (an app batches its undo steps). */
   onGesture(fn: (phase: "begin" | "end") => void): this {
     this.#gestures.push(fn);
     return this;
   }
+
+  /** The surface was right-clicked, over an item or not. */
   onContextMenu(fn: (sample: DesignContextMenu) => void): this {
     this.#contexts.push(fn);
     return this;
@@ -440,12 +584,22 @@ export class DesignSurface extends Box {
     return this.#view();
   }
 
+  /** A layer over the surface that takes every press (a designer mode, a
+   *  tab-order view); null removes it, disposing it. */
   overlay(widget: Widget | null): this {
     if (this.#overlay === widget) return this;
     this.#overlay?.dispose();
     this.#overlay = widget;
     if (widget) this.child(widget.absolute().inset(0).z(3));
     return this;
+  }
+
+  #select(ids: readonly string[]): void {
+    const current = this.#selection.get();
+    if (current.length === ids.length && current.every((id, i) => id === ids[i])) return;
+    const next = [...ids];
+    this.#selection.set(next);
+    for (const fn of this.#onSelectionChange) fn(next);
   }
 
   #contains(item: DesignItem, x: number, y: number): boolean {
@@ -599,7 +753,9 @@ export class DesignSurface extends Box {
     // active child cannot opt back in. Inactive children are already `none`,
     // and the capture layer still wins while it is the pointer target.
     this.#itemsView.pointerEvents("auto");
-    for (const [item, wrapper] of this.#retained) {
+    for (const item of this.#items) {
+      const wrapper = this.#retained.get(item.id)?.wrapper;
+      if (!wrapper) continue;
       const active = this.#tool.kind === "interact" && this.#tool.id === item.id;
       perfPhase("inert-policy", () =>
         wrapper
@@ -774,7 +930,7 @@ export class DesignSurface extends Box {
     if (!gesture) return;
     this.#gesture = null;
     this.#capture.releasePointer(gesture.pointer);
-    if (gesture.operation.kind === "marquee") this.#selection.set(gesture.selection);
+    if (gesture.operation.kind === "marquee") this.#select(gesture.selection);
     this.w(this.#size.width).h(this.#size.height);
     this.#realize();
     for (const fn of this.#gestures) fn("end");
@@ -807,19 +963,19 @@ export class DesignSurface extends Box {
         const hit = this.#hit(x, y);
         if (hit) {
           if (event.modifiers.shift)
-            this.#selection.set(
+            this.#select(
               selection.includes(hit.id)
                 ? selection.filter((id) => id !== hit.id)
                 : [...selection, hit.id],
             );
-          else if (!selection.includes(hit.id)) this.#selection.set([hit.id]);
+          else if (!selection.includes(hit.id)) this.#select([hit.id]);
           if (hit.locked || !this.#selection.get().includes(hit.id)) {
             this.#paintChrome();
             return { type: "prevent-default" } as const;
           }
           operation = { kind: "move" };
         } else {
-          if (!event.modifiers.shift) this.#selection.set([]);
+          if (!event.modifiers.shift) this.#select([]);
           operation = { kind: "marquee" };
         }
       }
@@ -1011,7 +1167,7 @@ export class DesignSurface extends Box {
         if (drop) gesture.change = { ...gesture.change, index: drop.index };
       }
       if (operation.kind === "marquee")
-        this.#selection.set([
+        this.#select([
           ...new Set([
             ...gesture.selection,
             // The marquee sweeps the surface's own items; what is inside a

@@ -27,8 +27,8 @@ export const RichTextEditor = defineClass("RichTextEditor", {
   extends: Widget,
   constructors: {
     new: ctor(
-      { profile: t.literals(t.string, ["word-processor"]) },
-      "An empty editor with a profile's look and commands (`word-processor`).",
+      { profile: t.optional(t.literals(t.string, ["word-processor"])) },
+      "An empty editor with a profile's look and commands (`word-processor`, the one there is, when none is given: a Wrench form's editor).",
       { host: true },
     ),
   },
@@ -43,9 +43,12 @@ export const RichTextEditor = defineClass("RichTextEditor", {
       t.string,
       "The markup for a file that leaves the desktop: every theme colour is written as the colour it paints now.",
     ),
-    setHtml: method({ html: t.string }, t.void, "Replaces the content with HTML (a Page file's).", {
-      fluent: true,
-    }),
+    setHtml: method(
+      { html: t.string },
+      t.void,
+      "Replaces the content with HTML (a Page file's). Before the editor is on screen (a form's Load), it is kept and loaded when the editor is.",
+      { fluent: true },
+    ),
     getDocument: method(
       {},
       t.value(StyledDocument),

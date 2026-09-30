@@ -161,7 +161,10 @@ interface Doc extends DocumentTab {
 test("DocumentTabs shows its active tab and lists the hidden ones beside the strip", async () => {
   const list = signal<readonly Doc[]>(names.map((id) => ({ id, title: id, icon: "file" })));
   const active = signal<string | null>("t9");
-  const docs = new DocumentTabs<Doc>().bindTabs(list).bindActive(active);
+  const docs = new DocumentTabs()
+    .bindTabs(list)
+    .bindActiveTab(active)
+    .onActivate((id) => active.set(id));
   const bar = docs.childNodes[0] as Widget;
   const strip = bar.childNodes[0] as Widget;
   const renderer = new RowRenderer();

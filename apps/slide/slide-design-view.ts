@@ -18,6 +18,7 @@ import {
   type SlidePaintTool,
   type SlideTextEdit,
   type ReadSignal,
+  type Widget,
   Color,
   colorPaint,
 } from "../../sdk/gui/toolkit.ts";
@@ -58,11 +59,11 @@ export function buildSlideDesignView(playActive: ReadSignal<boolean>) {
   let textEdited: (layer: SlideLayer, edit: SlideTextEdit) => void = () => {};
   let stackResized: (change: ArtboardResize) => void = () => {};
   const size = computed(() => state.get().size);
-  const surface = new DesignSurface()
+  const surface = new DesignSurface<SlideDesignItem>()
     .grid(1)
     .showGrid(false)
     .minItemSize(10)
-    .bindSize(size)
+    .bindSurfaceSize(size)
     // The card face and its edge. The ring and drop shadow are paint only,
     // so the card's box stays exactly the stack size the handles sit on.
     .background(inputColor())
@@ -71,51 +72,52 @@ export function buildSlideDesignView(playActive: ReadSignal<boolean>) {
       { color: rgbColor(0, 0, 0, 0.2), offsetX: 0, offsetY: 4, blur: 12, spread: 0, inset: false },
     ])
     .bindSelection(selection)
-    .bindTool(computed(() => state.get().tool))
-    .bindItems(
-      computed(() => state.get().items),
-      (item) => {
-        const content =
-          item.kind === "object"
-            ? // Present mode: DesignSurface owns selection chrome. Author mode
-              // would append a `.slide-resize` handle this sheet does not place.
-              new SlideObjectView(item.object)
-                .bindEditing(
-                  computed(() => {
-                    const tool = state.get().tool;
-                    return tool.kind === "interact" && tool.id === item.id;
-                  }),
-                )
-                .onTextEdit((edit) => textEdited(item.layer, edit))
-            : new SlidePaintLayer({
+    .onSelectionChange((ids) => selection.set([...ids]))
+    .bindTool(computed(() => state.get().tool));
+  // Each item's widget, built when it appears (or its content key changes).
+  const itemWidget = (item: SlideDesignItem): Widget => {
+    const content =
+      item.kind === "object"
+        ? // Present mode: DesignSurface owns selection chrome. Author mode
+          // would append a `.slide-resize` handle this sheet does not place.
+          new SlideObjectView(item.object)
+            .bindEditing(
+              computed(() => {
+                const tool = state.get().tool;
+                return tool.kind === "interact" && tool.id === item.id;
+              }),
+            )
+            .onTextEdit((edit) => textEdited(item.layer, edit))
+        : new SlidePaintLayer({
+            paint: item.paint,
+            width: item.width,
+            height: item.height,
+            active: false,
+            tool: "pencil",
+            color: colorPaint(Color.hex("#000000")),
+            size: 1,
+          })
+            .bindState(
+              computed(() => ({
                 paint: item.paint,
                 width: item.width,
                 height: item.height,
-                active: false,
-                tool: "pencil",
-                color: colorPaint(Color.hex("#000000")),
-                size: 1,
-              })
-                .bindState(
-                  computed(() => ({
-                    paint: item.paint,
-                    width: item.width,
-                    height: item.height,
-                    active:
-                      state.get().tool.kind === "interact" && state.get().layer === item.layer,
-                    tool: state.get().paintTool,
-                    color: colorPaint(state.get().paintColor),
-                    size: state.get().paintSize,
-                  })),
-                )
-                .onPaintChange((change) => paintChanged(item.layer, change.paint));
-        return content.bindOpacity(
-          computed(() =>
-            state.get().layer === item.layer ? 1 : item.layer === "background" ? 0.55 : 0.35,
-          ),
-        );
-      },
+                active: state.get().tool.kind === "interact" && state.get().layer === item.layer,
+                tool: state.get().paintTool,
+                color: colorPaint(state.get().paintColor),
+                size: state.get().paintSize,
+              })),
+            )
+            .onPaintChange((change) => paintChanged(item.layer, change.paint));
+    return content.bindOpacity(
+      computed(() =>
+        state.get().layer === item.layer ? 1 : item.layer === "background" ? 0.55 : 0.35,
+      ),
     );
+  };
+  surface
+    .onItemNeeded((item) => surface.itemContent(item.id, itemWidget(item)))
+    .bindDesignItems(computed(() => state.get().items));
   // The handles propose a stack size: the Artboard's dashed outline previews
   // it, and slide-window.ts applies a commit to the stack as one undo step.
   const root = new Artboard()

@@ -163,6 +163,12 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "buzz",
   },
   {
+    file: "front-porch.wrench",
+    title: "Front Porch",
+    description: "What your neighbors see: your name, shared folders, web site, shell.",
+    icon: "home",
+  },
+  {
     file: "shelf.wrench",
     title: "Shelf",
     description: "Packages and synced folders: install, remove, pause, copy an invite.",

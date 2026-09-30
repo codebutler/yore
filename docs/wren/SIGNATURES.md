@@ -4133,6 +4133,56 @@ A letter: who sent it to whom, its subject and body, and when.
 - `kind` — `kind: string?`. What it is for a program that sent it (Calendar's "calendar-invite"), or null for a letter.
 - `attempts` — `attempts: int`. How many times delivery has been tried (an Outbox letter; 0 elsewhere).
 
+## Network (service, import "system/network")
+
+The desktop's virtual network: its TCP/IP settings and whether it reaches the Internet.
+
+- `static enabled()` → `system/network.Network.enabled` — `enabled() → bool`. Whether the virtual network is up.
+- `static setEnabled(_)` → `system/network.Network.setEnabled` — `setEnabled(on: bool)`. Brings the virtual network up or down (remembered across restarts).
+- `static config()` → `system/network.Network.config` — `config() → NetworkConfig`. The network's TCP/IP settings now.
+- `static checkConfig(_)` → `system/network.Network.checkConfig` — `checkConfig(changes: {gatewayCidr: string?, gatewayCidr6: string?, dhcpServerEnabled: bool?, routerAdvertisementsEnabled: bool?, dhcpStart: string?, dhcpEnd: string?, dnsServers: List<string>?, dnsRecords: List<{name: string, ip: string}>?}) → string?`. What would be wrong with the settings after `changes` ("DHCP range must not include the gateway"), or null when they would work.
+- `static setConfig(_)` → `system/network.Network.setConfig` — `setConfig(changes: {gatewayCidr: string?, gatewayCidr6: string?, dhcpServerEnabled: bool?, routerAdvertisementsEnabled: bool?, dhcpStart: string?, dhcpEnd: string?, dnsServers: List<string>?, dnsRecords: List<{name: string, ip: string}>?}) → string?`. Changes the TCP/IP settings (what `changes` leaves out stays; a running network restarts on them); answers what was wrong, or null when saved.
+- `static internet()` → `system/network.Network.internet` — `internet() → InternetSettings`. Whether the network reaches the Internet now, and through which relay.
+- `static internetProviders()` → `system/network.Network.internetProviders` — `internetProviders() → List<InternetProvider>`. The relays the network can reach the Internet through.
+- `static setInternet(_)` → `system/network.Network.setInternet` — `setInternet(on: bool) → string?`. Turns the Internet uplink on or off through `provider` (default: the one chosen now); answers what went wrong, or null.
+- `static setInternet(_,_)` → `system/network.Network.setInternet` — `setInternet(on: bool, provider: string?) → string?`. Turns the Internet uplink on or off through `provider` (default: the one chosen now); answers what went wrong, or null.
+
+## NetworkConfig (value, import "system/network")
+
+The network's TCP/IP settings.
+
+- `gatewayCidr` — `gatewayCidr: string`. The gateway's address and subnet, as CIDR ("10.0.2.1/24").
+- `gatewayCidr6` — `gatewayCidr6: string`. The IPv6 gateway's CIDR, or "auto" (derived from this desktop's key).
+- `dhcpServerEnabled` — `dhcpServerEnabled: bool`. Whether the gateway hands out IPv4 addresses (DHCP).
+- `routerAdvertisementsEnabled` — `routerAdvertisementsEnabled: bool`. Whether the gateway announces the IPv6 prefix (router advertisements).
+- `dhcpStart` — `dhcpStart: string`. The first address DHCP hands out.
+- `dhcpEnd` — `dhcpEnd: string`. The last address DHCP hands out.
+- `dnsServers` — `dnsServers: List<string>`. The DNS servers DHCP tells guests to use.
+- `dnsRecords` — `dnsRecords: List<DnsRecord>`. Names the network's DNS answers itself.
+
+## InternetSettings (value, import "system/network")
+
+Whether the network reaches the Internet, and through which relay.
+
+- `enabled` — `enabled: bool`. Whether the uplink is on.
+- `provider` — `provider: string`. The relay's id (one of `internetProviders()`).
+
+## InternetProvider (value, import "system/network")
+
+A relay the network can reach the Internet through.
+
+- `id` — `id: string`. Its id.
+- `label` — `label: string`. Its name.
+- `udp` — `udp: string`. Whether it carries UDP: "yes", "no" or "unknown" (without it, QUIC/UDP guest apps fail).
+- `requiresAuth` — `requiresAuth: bool`. Whether it needs a sign-in token (set one in Settings ▸ Network).
+
+## DnsRecord (value, import "system/network")
+
+A name the network's DNS answers with a fixed address.
+
+- `name` — `name: string`. The name.
+- `ip` — `ip: string`. Its IPv4 address.
+
 ## Nostr (service, import "system/nostr")
 
 Nostr, as the user: publish notes signed with their key, read and follow what the relays carry, send direct messages.
@@ -4496,6 +4546,55 @@ One thing the user has answered for this program.
 - `action` — `action: string`. What it is: "sign", "mail", "nostr", "nostr-account", "nostr-dms", "nostr-settings", "chat" or "yorelink".
 - `doing` — `doing: string`. What it lets the program do, as the prompt said it ("send mail as you").
 - `value` — `value: string`. "always" or "never".
+
+## Sharing (service, import "system/sharing")
+
+What this desktop shares with its neighbors on YoreNet: its name, its folders, its site and its shell.
+
+- `static fileSharing` → `system/sharing.Sharing.fileSharing` — `fileSharing: bool (read-only)`. Whether neighbors see this desktop's shared folders under `/Neighbors`.
+- `static sharedFolders` → `system/sharing.Sharing.sharedFolders` — `sharedFolders: List<string> (read-only)`. The folders this desktop shares with its neighbors.
+- `static webServing` → `system/sharing.Sharing.webServing` — `webServing: bool (read-only)`. Whether neighbors can browse this desktop's web site (`/Home/Site`).
+- `static shellServing` → `system/sharing.Sharing.shellServing` — `shellServing: bool (read-only)`. Whether neighbors can open this desktop's shell.
+- `static isReserved(_)` → `system/sharing.Sharing.isReserved` — `isReserved(path: string) → bool`. Whether `path` may never be shared (the Trash, the Desktop, `/Home/Library`).
+- `static computerName()` → `system/sharing.Sharing.computerName` — `computerName() → string`. This desktop's name as its neighbors see it.
+- `static setComputerName(_)` → `system/sharing.Sharing.setComputerName` — `setComputerName(name: string) → "saved" | "empty"`. Renames this desktop for its neighbors; "empty" when `name` is blank.
+- `static setFileSharing(_)` → `system/sharing.Sharing.setFileSharing` — `setFileSharing(on: bool)`. Turns file sharing on or off: whether neighbors see this desktop's shared folders.
+- `static shareFolder(_)` → `system/sharing.Sharing.shareFolder` — `shareFolder(path: string) → "added" | "reserved" | "duplicate"`. Shares the folder `path` with neighbors: "added", "reserved" (one that may never be shared) or "duplicate".
+- `static unshareFolder(_)` → `system/sharing.Sharing.unshareFolder` — `unshareFolder(path: string)`. Stops sharing the folder `path` (its files stay).
+- `static setWebServing(_)` → `system/sharing.Sharing.setWebServing` — `setWebServing(on: bool)`. Serves this desktop's web site to neighbors, or stops.
+- `static setShellServing(_)` → `system/sharing.Sharing.setShellServing` — `setShellServing(on: bool)`. Lets neighbors open this desktop's shell, or stops.
+- `static onFileSharingChange(_)` → `system/sharing.Sharing.onFileSharingChange` — `onFileSharingChange(fn: Fn(e))`. Fires each time fileSharing changes, for as long as the program runs.
+- `static onSharedFoldersChange(_)` → `system/sharing.Sharing.onSharedFoldersChange` — `onSharedFoldersChange(fn: Fn(e))`. Fires each time sharedFolders changes, for as long as the program runs.
+- `static onWebServingChange(_)` → `system/sharing.Sharing.onWebServingChange` — `onWebServingChange(fn: Fn(e))`. Fires each time webServing changes, for as long as the program runs.
+- `static onShellServingChange(_)` → `system/sharing.Sharing.onShellServingChange` — `onShellServingChange(fn: Fn(e))`. Fires each time shellServing changes, for as long as the program runs.
+
+## FileSharingChangeEvent (value, import "system/sharing")
+
+What a change of Sharing.fileSharing carries.
+
+- `value` — `value: bool`. The new value.
+- `previous` — `previous: bool?`. The value before the change.
+
+## SharedFoldersChangeEvent (value, import "system/sharing")
+
+What a change of Sharing.sharedFolders carries.
+
+- `value` — `value: List<string>`. The new value.
+- `previous` — `previous: List<string>?`. The value before the change.
+
+## WebServingChangeEvent (value, import "system/sharing")
+
+What a change of Sharing.webServing carries.
+
+- `value` — `value: bool`. The new value.
+- `previous` — `previous: bool?`. The value before the change.
+
+## ShellServingChangeEvent (value, import "system/sharing")
+
+What a change of Sharing.shellServing carries.
+
+- `value` — `value: bool`. The new value.
+- `previous` — `previous: bool?`. The value before the change.
 
 ## Speech (service, import "system/speech")
 

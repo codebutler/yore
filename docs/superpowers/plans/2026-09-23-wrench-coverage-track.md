@@ -981,7 +981,14 @@ Permission. (G6d-3) `sdk/system/packages.ts` is Wren's `Packages` (`packages()`,
 no secrets; `createShare`/`joinShare`/`invite`/`leaveShare` gated `sync:`;
 `setSharePaused`, `pathState`); the records moved to
 `sync/internal/shares.ts`, the path watch to `sync/watch.ts`. Sample
-`shelf.wrench`.
+`shelf.wrench`. (G6d-4) `sdk/system/network.ts` is Wren's `Network` (the TCP/IP
+settings as a record of changes, on/off, the Internet uplink; gated
+`network:`; vnet's `applyWanPrefs` replaces the panel's own save-and-cycle)
+and `sdk/system/sharing.ts` Wren's `Sharing` (computer name, file sharing,
+shared folders, web and shell serving — the neighbors record's bus
+properties under Wren names; the YoreNet panel's sharing store hoisted in,
+two ledger rows gone). Sample `front-porch.wrench`. The Network panel's
+form helpers stay ledgered (`vnet/internal/config.ts`, providers, DNS).
 
 **Apps (G6 together):** needs 39 / unlocks 28 — G6a 7 (archiver, atlas,
 flick, glyphs, help, omnia, viewer), G6b 7 (beacon, buzz, calendar, chirp,

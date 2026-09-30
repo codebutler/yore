@@ -33,6 +33,7 @@ import { MODULE as m_system_dialog } from "./system/dialog/index.ts";
 import { MODULE as m_system_files } from "./system/files/index.ts";
 import { MODULE as m_system_identity } from "./system/identity/index.ts";
 import { MODULE as m_system_mail } from "./system/mail/index.ts";
+import { MODULE as m_system_network } from "./system/network/index.ts";
 import { MODULE as m_system_nostr } from "./system/nostr/index.ts";
 import { MODULE as m_system_notify } from "./system/notify/index.ts";
 import { MODULE as m_system_packages } from "./system/packages/index.ts";
@@ -44,6 +45,7 @@ import { MODULE as m_system_screensaver } from "./system/screensaver/index.ts";
 import { MODULE as m_system_scripting_apps } from "./system/scripting/apps/index.ts";
 import { MODULE as m_system_scripting_bus } from "./system/scripting/bus/index.ts";
 import { MODULE as m_system_security } from "./system/security/index.ts";
+import { MODULE as m_system_sharing } from "./system/sharing/index.ts";
 import { MODULE as m_system_speech } from "./system/speech/index.ts";
 import { MODULE as m_system_sync } from "./system/sync/index.ts";
 import { MODULE as m_system_tray } from "./system/tray/index.ts";
@@ -81,6 +83,7 @@ export const GENERATED_MODULES = [
   m_system_files,
   m_system_identity,
   m_system_mail,
+  m_system_network,
   m_system_nostr,
   m_system_notify,
   m_system_packages,
@@ -92,6 +95,7 @@ export const GENERATED_MODULES = [
   m_system_scripting_apps,
   m_system_scripting_bus,
   m_system_security,
+  m_system_sharing,
   m_system_speech,
   m_system_sync,
   m_system_tray,

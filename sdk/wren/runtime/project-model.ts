@@ -22,6 +22,13 @@
 //       code: |
 //         class Module1 {
 //         }
+//   userControls:            (F15; left out when there are none)
+//     - id: u_1
+//       form: { name: Rating, width: 160, height: 32 }
+//       controls: [ … ]
+//       code: |
+//         class Rating is UserControl {
+//         }
 //
 // The text is YAML, written by project-yaml.ts's canonical emitter (code is
 // a `|` block, so a one-line edit is a one-line diff) and read by the
@@ -476,6 +483,10 @@ export interface ProjectDoc {
   readonly project: ProjectInfo;
   readonly forms: readonly ProjectForm[];
   readonly modules: readonly ModuleDoc[];
+  /** Its UserControls (F15): each a form whose surface a host form embeds
+   *  as one control. Its `form` spec is the surface: its class name, its
+   *  size and its own events; its controls and code are a form's. */
+  readonly userControls: readonly ProjectForm[];
 }
 
 function randomId(prefix: string): string {
@@ -483,6 +494,15 @@ function randomId(prefix: string): string {
 }
 export const newFormId = () => randomId("f_");
 export const newModuleId = () => randomId("m_");
+export const newUserControlId = () => randomId("u_");
+
+/** A new UserControl's class shell. */
+export function userControlCode(name: string): string {
+  return `class ${name} is UserControl {\n}\n`;
+}
+
+/** The size a new UserControl's surface starts at. */
+export const USER_CONTROL_SIZE = { width: 160, height: 40 } as const;
 
 export function moduleCode(name: string): string {
   return `class ${name} {\n}\n`;
@@ -495,6 +515,7 @@ export function blankProject(formId = "f_1"): ProjectDoc {
     project: { name: "", description: "", startup: formId, icon: "", app: DEFAULT_APP_SPEC },
     forms: [{ id: formId, doc: blankForm() }],
     modules: [],
+    userControls: [],
   };
 }
 
@@ -531,6 +552,7 @@ export function codeOnlyProject(moduleId = "m_main"): ProjectDoc {
         ].join("\n"),
       },
     ],
+    userControls: [],
   };
 }
 
@@ -538,6 +560,10 @@ export function codeOnlyProject(moduleId = "m_main"): ProjectDoc {
 
 export function formById(p: ProjectDoc, id: string): ProjectForm | undefined {
   return p.forms.find((f) => f.id === id);
+}
+
+export function userControlById(p: ProjectDoc, id: string): ProjectForm | undefined {
+  return p.userControls.find((u) => u.id === id);
 }
 
 export function moduleById(p: ProjectDoc, id: string): ModuleDoc | undefined {
@@ -551,6 +577,8 @@ export function projectNames(p: ProjectDoc, owner: string | null = null): Projec
   for (const f of p.forms)
     if (f.id !== owner) out.set(f.doc.form.name, `the form ${f.doc.form.name}`);
   for (const m of p.modules) if (m.id !== owner) out.set(m.name, `the module ${m.name}`);
+  for (const u of p.userControls)
+    if (u.id !== owner) out.set(u.doc.form.name, `the UserControl ${u.doc.form.name}`);
   return out;
 }
 
@@ -684,7 +712,7 @@ export function startupLabel(p: ProjectDoc): string {
 export interface SourceUnit {
   /** A form or module id. */
   readonly id: string;
-  readonly kind: "form" | "module";
+  readonly kind: "form" | "module" | "usercontrol";
   readonly name: string;
   /** The unit's first line in the combined source (1-based). */
   readonly startLine: number;
@@ -712,6 +740,7 @@ export function projectSource(p: ProjectDoc): ProjectSource {
     line += lineCount;
   };
   for (const m of p.modules) add(m.id, "module", m.name, m.code);
+  for (const u of p.userControls) add(u.id, "usercontrol", u.doc.form.name, u.doc.code);
   for (const f of p.forms) add(f.id, "form", f.doc.form.name, f.doc.code);
   return { source: parts.join(""), units };
 }
@@ -744,6 +773,9 @@ export function serializeProject(p: ProjectDoc): string {
     },
     forms: p.forms.map((f) => ({ id: f.id, ...formRecord(f.doc) })),
     modules: p.modules.map((m) => ({ id: m.id, name: m.name, code: m.code })),
+    ...(p.userControls.length
+      ? { userControls: p.userControls.map((u) => ({ id: u.id, ...formRecord(u.doc) })) }
+      : {}),
   };
   return writeYaml(ordered);
 }
@@ -782,6 +814,13 @@ export function parseProject(text: string): ProjectDoc {
   const rawModules = raw.modules ?? [];
   if (!Array.isArray(rawForms)) throw new FormParseError("forms must be an array.");
   if (!Array.isArray(rawModules)) throw new FormParseError("modules must be an array.");
+  const rawUserControls = raw.userControls ?? [];
+  if (!Array.isArray(rawUserControls)) throw new FormParseError("userControls must be an array.");
+  const userControls: ProjectForm[] = rawUserControls.map((entry: unknown, i) => {
+    const at = `userControls[${i}].`;
+    if (!isRecord(entry)) throw new FormParseError(`userControls[${i}] must be an object.`);
+    return { id: str(entry.id, `${at}id`), doc: parseFormRecord(entry, at) };
+  });
   const forms: ProjectForm[] = rawForms.map((entry: unknown, i) => {
     const at = `forms[${i}].`;
     if (!isRecord(entry)) throw new FormParseError(`forms[${i}] must be an object.`);
@@ -825,6 +864,13 @@ export function parseProject(text: string): ProjectDoc {
     claim(ids, m.id, "have the id");
     claim(names, m.name, "are named");
   }
+  for (const u of userControls) {
+    claim(ids, u.id, "have the id");
+    claim(names, u.doc.form.name, "are named");
+    for (const c of u.doc.controls) claim(ids, c.id, "have the id");
+    const own = new Set<string>();
+    for (const c of u.doc.controls) if (c.name) claim(own, c.name, `on ${u.doc.form.name} are named`);
+  }
   const startup = typeof info.startup === "string" ? info.startup : "";
   const project: ProjectInfo = {
     name: typeof info.name === "string" ? info.name : "",
@@ -837,7 +883,7 @@ export function parseProject(text: string): ProjectDoc {
     icon: typeof info.icon === "string" ? info.icon : "",
     app: parseAppSpec(info.app),
   };
-  return { version: PROJECT_VERSION, project, forms, modules };
+  return { version: PROJECT_VERSION, project, forms, modules, userControls };
 }
 
 /**
@@ -892,6 +938,24 @@ export function shareProject(prev: ProjectDoc, next: ProjectDoc): ProjectDoc {
     moduleList.length === prev.modules.length && moduleList.every((m, i) => m === prev.modules[i])
       ? prev.modules
       : moduleList;
-  if (project === prev.project && forms === prev.forms && modules === prev.modules) return prev;
-  return { ...next, project, forms, modules };
+  const oldUnits = new Map(prev.userControls.map((u) => [u.id, u]));
+  const unitList = next.userControls.map((u) => {
+    const was = oldUnits.get(u.id);
+    if (!was) return u;
+    const doc = shareForm(was.doc, u.doc);
+    return doc === was.doc ? was : { id: u.id, doc };
+  });
+  const userControls =
+    unitList.length === prev.userControls.length &&
+    unitList.every((u, i) => u === prev.userControls[i])
+      ? prev.userControls
+      : unitList;
+  if (
+    project === prev.project &&
+    forms === prev.forms &&
+    modules === prev.modules &&
+    userControls === prev.userControls
+  )
+    return prev;
+  return { ...next, project, forms, modules, userControls };
 }

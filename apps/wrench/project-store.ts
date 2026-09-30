@@ -177,6 +177,8 @@ export function createProjectStore(
 ): ProjectStore {
   const entries = signal<readonly FormEntry[]>([]);
   const modules = signal<readonly ModuleDoc[]>(initial.modules);
+  /** The project's UserControls (F15). */
+  const userControls = signal<ProjectDoc["userControls"]>(initial.userControls);
   const info = signal<ProjectInfo>(initial.project);
   const tabs = signal<readonly ProjectTab[]>([]);
   const activeTabRaw = signal<string | null>(null);
@@ -207,6 +209,7 @@ export function createProjectStore(
       project: info.get(),
       forms: entries.get().map((e) => ({ id: e.id, doc: e.store.doc.get() })),
       modules: modules.get(),
+      userControls: userControls.get(),
     };
   }
   // Reads every form store's document, so it follows each commit.
@@ -325,6 +328,7 @@ export function createProjectStore(
       if (!kept.some((e) => e.id === untrack(() => lastForm.get())))
         lastForm.set(kept[0]?.id ?? "");
       modules.set(next.modules);
+      userControls.set(next.userControls);
       info.set(next.project);
       if (!untrack(() => tabs.get()).length) openInitialTabs(next);
     } finally {
@@ -346,6 +350,7 @@ export function createProjectStore(
 
   function editProject(next: ProjectDoc): void {
     modules.set(next.modules);
+    userControls.set(next.userControls);
     info.set(next.project);
     emit();
   }
@@ -479,6 +484,7 @@ export function createProjectStore(
       for (const id of before.keys()) if (!next.forms.some((f) => f.id === id)) dropStore(id);
       entries.set(kept);
       modules.set(next.modules);
+      userControls.set(next.userControls);
       info.set(next.project);
       const units = new Set([...next.forms.map((f) => f.id), ...next.modules.map((m) => m.id)]);
       const left = tabs.get().filter((t) => units.has(t.unit));

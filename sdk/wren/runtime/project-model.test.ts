@@ -311,3 +311,34 @@ test("a code-only project: no forms, Main.run() the startup, round-trips and com
   expect(parseProject(serializeProject(p))).toEqual(p);
   expect(projectSource(p).source).toContain("class Main {");
 });
+
+describe("UserControls (F15.2)", () => {
+  test("round-trip; left out when there are none; names are project-wide", async () => {
+    const pm = await import("./project-model.ts");
+    const { blankForm, renameForm, setFormProp } = await import("./form-model.ts");
+    const plain = pm.blankProject();
+    expect(pm.serializeProject(plain)).not.toContain("userControls");
+    const surface = setFormProp(
+      setFormProp(renameForm(blankForm(), "Rating"), "width", 160),
+      "height",
+      40,
+    );
+    const p = {
+      ...plain,
+      userControls: [{ id: "u_1", doc: { ...surface, code: pm.userControlCode("Rating") } }],
+    };
+    const text = pm.serializeProject(p);
+    expect(text).toContain("userControls:");
+    const back = pm.parseProject(text);
+    expect(back.userControls.map((u) => [u.id, u.doc.form.name, u.doc.code])).toEqual([
+      ["u_1", "Rating", "class Rating is UserControl {\n}\n"],
+    ]);
+    expect(pm.serializeProject(back)).toBe(text);
+    expect(pm.projectNames(back).get("Rating")).toBe("the UserControl Rating");
+    expect(pm.projectSource(back).units.map((u) => u.kind)).toEqual(["usercontrol", "form"]);
+    // A UserControl may not share a name with a form.
+    expect(() => pm.parseProject(text.replace("name: Rating", "name: Form1"))).toThrow(
+      /are named "Form1"/,
+    );
+  });
+});

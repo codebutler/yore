@@ -122,9 +122,9 @@ changes size. The default is Top, Left — it stays put.
 - Drag the form's resize handle in the designer to see the anchored
   controls move with it; letting go keeps the result (one undo step).
   Resizing a GroupBox or PictureBox does the same for what is inside.
-- At run time, resizing a sizable form's window moves them live, and
-  **Form_Resize** runs (also when the form first shows, and when code sets
-  `this.width` / `this.height`).
+- At run time, resizing a sizable form's window moves them live, and the
+  form's **Resize** handler runs (also when the form first shows, and when
+  code sets `this.width` / `this.height`).
 
 ### Text alignment
 
@@ -154,9 +154,10 @@ draws them in.
 - **Rename** with `F2` or a double-click on a row, then `Enter` (or click
   away) to keep it or `Escape` to cancel. Renaming goes through the same
   rules as **(Name)** in Properties: a refused name says why, and every
-  reference in code follows — the control's event handlers, `names.options`
-  in its form, and `Forms.Book.names` in other forms and modules (see
-  **Rename Symbol** under Code).
+  reference in code follows — `names.options` in its form, and
+  `Forms.Book.names` in other forms and modules (see **Rename Symbol** under
+  Code). Its event handlers keep their names: a handler is a method like any
+  other, wired to the control in **Events**.
 - Controls inside a GroupBox or PictureBox are listed under it (open or
   close it with its arrow).
 - **Drag a row** up or down to restack that control among its container's
@@ -222,13 +223,14 @@ selected control — or on the form itself when nothing is selected.
   name. Wrench says why when it refuses one.
 - **Group** puts the control in a named set that code gets back as a list:
   `this.group("digits")` (see [Shared handlers and groups](#shared-handlers-and-groups)).
-- Under the properties, **Events** lists the control's events. Each says
-  which method handles it: **(default)** is the control's own
-  `Name_Event` handler, any method of the form can be picked instead, and
-  **New handler…** asks for a name, writes `name(e) { }` and opens
-  it.
-  Select several controls — of any types — and pick once to give them all
-  the same handler.
+- Under the properties, **Events** lists the control's events — or, with
+  nothing selected, the form's own (Load, Unload, Resize, Click, KeyDown …).
+  Each says which method it runs: **(none)** runs nothing, any method of the
+  form can be picked, and **New handler…** asks for a name, writes the method
+  taking the event — `addContact(e as PressSample(of Button))` — and opens
+  it. This is the only thing that makes a method a handler: its name means
+  nothing. Select several controls — of any types — and pick once to give
+  them all the same handler.
 
 ## Undo
 
@@ -310,7 +312,8 @@ reads and writes.
 - **FileList** — the files in **Folder** that match **Pattern**
   (`*.txt;*.md`; `*.*` is everything), by name (VB's FileListBox;
   `fileList1`, …). `value` is the picked file's name (`null` when none). A
-  classic pair: `folderList1_Change(e) { fileList1.folder = e.folder }`.
+  classic pair: wire the FolderList's **Change** to
+  `folderPicked(e as FolderListChangeEvent) { fileList1.folder = e.folder }`.
 - **Shape** — a rectangle, square, oval, circle, rounded rectangle or
   rounded square (**Figure**), with Fill Color, Stroke Color and Stroke
   Width (`shape1`, …).
@@ -323,7 +326,7 @@ Shape and Line only draw: they have no events and never take the focus.
 
 Controls are named automatically, starting with a lowercase letter: a
 control is a member of its form, so the form's code reaches it as
-`button1` and its handler is `button1_Click`.
+`button1`. Its handlers are whatever methods its **Events** name.
 
 ## Toolbar
 
@@ -372,22 +375,30 @@ Each form has one Wren text, shown in the **Form1 [Code]** tab:
 ```wren
 import "gui/form" for Form
 import "system/dialog" for Dialog
+import "gui/toolkit" for PressSample, Button
 
 class Form1 is Form {
-  helloButton_Click() {
+  helloButtonClick(e as PressSample(of Button)) {
     greeting.text = "Hello, " + nameText.value
     Dialog.alert("Hello!")
   }
 }
 ```
 
+The project file wires `helloButton`'s **Click** to `helloButtonClick`
+(its **Events** row). That wiring is what makes it run; the method could be
+called anything.
+
 - **Double-click** a control (or the form) to jump to its default event's
-  handler; Wrench writes the empty handler for you when it is missing.
-  A handler is a method named `Control_Event` on the form's class; the form's
-  own events are `Form_Load`, `Form_Unload`, `Form_Resize`, `Form_Click`,
-  `Form_KeyDown` and friends.
-- **Every event is one value.** A handler may take it — `input1_KeyDown(e)`
-  — or leave it out, `button1_Click()`. A control's event is the value its
+  handler. When nothing is wired to that event yet, Wrench wires it to a new
+  method named for the control and the event (`helloButtonClick`,
+  `formLoad`) and writes it — one undo step. The name is only a
+  suggestion: rename the method later and its wiring follows.
+- **Every event is one value**, and a handler Wrench writes says which:
+  `nameKeyDown(e as KeySample(of Input))`. So `e.` completes, and hover
+  shows what `e` is. (The annotation is for you and the editor; the program
+  runs the same without it.) A handler may also take no parameter at all.
+  A control's event is the value its
   widget reports, the same one an `on<Event>` block gets: a Click is a
   **PressSample** (`e.x`/`e.y`, `e.clickCount`, `e.shift` …), a key a
   **KeySample** — `e.kind` (`"down"`, `"up"`), `e.key` (`"Enter"`, `"a"`,
@@ -399,19 +410,20 @@ class Form1 is Form {
   has `e.value`, a ListBox's **Change** `e.selectedIndex`, a Checkbox's
   `e.checked`. The form's own events are the same values its window
   reports — a KeySample, a MouseSample, a PressSample for a Click, a
-  **WidgetResizeEvent** for Resize; `Form_Load(arg)` gets showDialog's
-  argument. Every event's **`e.source`** is the object it happened to — the
-  control, the form, the menu item — so one handler can serve several. The
-  form hears
-  every key pressed in its window (`Form_KeyDown`), whichever control has
-  the focus.
+  **WidgetResizeEvent** for Resize; its **Load** is a **FormLoadEvent**,
+  whose `e.arg` is what showDialog(arg) was given. Every event's
+  **`e.source`** is the object it happened to — the control, the form, the
+  menu item — so one handler can serve several. The form hears every key
+  pressed in its window (its **KeyDown**), whichever control has the focus.
 - **`e.preventDefault()`** stops what the event would do next: in a KeyDown,
   the key's own effect (an Input does not get the character, a Button does
-  not click, Enter does not press the Default button) — so `Form_KeyDown(e)`
-  can take Ctrl+S for itself:
+  not click, Enter does not press the Default button) — so a handler of the
+  form's KeyDown can take Ctrl+S for itself:
 
   ```wren
-  Form_KeyDown(e) {
+  import "gui/toolkit" for KeySample
+
+  formKeyDown(e as KeySample) {
     if (e.ctrl && e.key == "s") {
       e.preventDefault()
       save_()
@@ -424,14 +436,14 @@ class Form1 is Form {
   `DoubleClick`; a ListBox and a FileList have `ItemDoubleClick`, for a
   double-click on an option.
 - **Events come from the user.** Setting a property from code raises
-  nothing: `input1.value = "x"` does not run `input1_Input`, and
-  `listBox1.selectedIndex = 2` does not run `listBox1_Change`. Code that
+  nothing: `input1.value = "x"` does not run the Input's handler, and
+  `listBox1.selectedIndex = 2` does not run its Change handler. Code that
   fills a form never trips its own handlers; if it should do what a handler
-  does, call the handler (`this.listBox1_Change()`).
+  does, put that in a method both call.
 - The two dropdowns above the code are **Object** and **Procedure**. They
-  follow the caret; choosing an event jumps to its handler (creating it). A
-  mark shows which events already have one. **(General)** lists every other
-  method.
+  follow the caret; choosing an event jumps to the method wired to it
+  (wiring and writing one when there is none). Each event shows its method,
+  marked when it is written. **(General)** lists every other method.
 - The code shows with a rule above each procedure. Every class and method
   **folds**: click the arrow beside its first line (or Ctrl+Shift+[ and
   Ctrl+Shift+], ⌘+Option+[ and ] on a Mac) to hide its body and show `{…}`. **Collapse All** folds every method,
@@ -457,9 +469,8 @@ class Form1 is Form {
   (`Timers.every(ms: num, fn: Fn()) → TimerHandle`). It follows the caret,
   and goes away when you type `)`, leave the call, or press `Escape`.
 - **Highlights**: rest the caret on a name and every other place it is
-  used in the file is tinted — a variable, a field, a method, a control,
-  with its handlers' names. Where it is declared is outlined; where it is
-  assigned is tinted deeper.
+  used in the file is tinted — a variable, a field, a method, a control.
+  Where it is declared is outlined; where it is assigned is tinted deeper.
 - Wrench works out what a value is from how it was made, so a hover,
   completion or Go to Definition keeps going along a chain: a `for` loop's
   variable is the kind of thing in what it loops over (`for (c in
@@ -473,9 +484,8 @@ class Form1 is Form {
   `return Bill.new()` gives a Bill.
 - **Find All References** (`Shift+F12`, or right-click a name) lists every
   place a method, property, control, class, field or variable is used, in
-  every form and module, in the **References** panel: grouped by file, the
-  declaration flagged, a control's handlers (`names_ItemDoubleClick`) marked as
-  such. Click a row to show it; `Enter` or a double-click goes there. It
+  every form and module, in the **References** panel: grouped by file, with
+  the declaration flagged. Click a row to show it; `Enter` or a double-click goes there. It
   finds what the name *means*, not the word: Card's `nameText` and another
   form's `nameText` are different controls, and a local `count` is not a
   `count` property.
@@ -484,11 +494,13 @@ class Form1 is Form {
   not taken where it would collide, a control's name unique on its form)
   and a preview lists every line it will change, in every file. `Enter`
   renames, `Escape` leaves it. A control renamed here renames in the
-  designer too, with its handlers; a form or module renamed here renames
-  the form or module. Renaming anything is **one** undo step — undo it from
+  designer too (its handlers keep their names: the wiring is the
+  control's); a form or module renamed here renames the form or module. A
+  handler is a method: rename it like any other, and the **Events** rows
+  wired to it follow. Renaming anything is **one** undo step — undo it from
   any tab and every file, and the designer, goes back. Wren core, Desktop
   Library and Wrench object-model names (`text`, `count`, `showDialog`)
-  can't be renamed; a handler is renamed through its control. A call on a
+  can't be renamed. A call on a
   value whose class Wrench can't tell (`list[0].refresh_()`) is renamed when
   only one of your classes has that method, and left alone — and listed in
   the preview — when another class answers it too.
@@ -513,8 +525,12 @@ class Form1 is Form {
     property called like a method (`"abc".count()`), a method used without
     its parentheses (`list.clear`), and a read-only property assigned;
   - a `var` nothing uses;
-  - a method with a handler's name that no control or event matches (a typo,
-    `buton1_Click`, or a control renamed since): it would never run;
+  - an event wired to a method the form's class does not declare (a
+    handler deleted or renamed by hand since): the event would run nothing
+    (**missing-handler**);
+  - a wired method its event can't call: one that takes more than one
+    parameter, or whose parameter is annotated with a class the event's
+    value is not (`e as KeySample` on a Click) (**handler-mismatch**);
   - a method named like one of the form's controls: the control hides it;
   - a desktop class used where nothing imports it (fix: **Add import**),
     and an `import` of a module that does not exist (the project's own
@@ -535,17 +551,20 @@ class Form1 is Form {
   (`"abc".count()`) or put them on a method (`list.clear`), add the
   arguments a call is missing (named after its parameters, for you to fill
   in), remove a `var` nothing uses (a call's value stays, as a statement),
-  rename a method a control hides, and fix a handler no event reaches:
-  `Form1_Load` becomes `Form_Load`, `buton1_Click` becomes `button1_Click`,
-  or Wrench adds the control it names to the form.
+  rename a method a control hides, write a missing handler (**Write
+  `helloButtonClick(e as PressSample(of Button))`**, with the imports its
+  type needs), and change a mismatched parameter's annotation to the
+  event's class.
 - **Refactorings** at the caret, from the same menu: **Extract Method**
   (select whole lines or one expression: they become a new method on the
   form, what they read from the method becomes its parameters, and the
   Rename prompt opens on its name — Wrench refuses code with a `return`, a
   `break` out of it, or one that assigns a variable declared outside it),
-  **Generate Event Handler** on a control's name (every event it has no
-  handler for yet; `Form_…` events on the form's class name), and **Add
-  Import** on `Random` or `Meta`.
+  **Generate Event Handler** on a control's name (or the form's own events
+  on the form's class name) — it lists the events: one with nothing wired
+  shows as `Click…` and wires it to a new method and writes it; one wired
+  to a method not written yet writes that method — and **Add Import** on
+  `Random` or `Meta`.
 - **Format Document** (`Shift+Alt+F`) re-indents the file two spaces a
   level and tidies the spaces within lines — it never moves a line break,
   so it can't change what the code does; **Format Selection** does the
@@ -554,7 +573,7 @@ class Form1 is Form {
   go; `Ctrl+S` saves now).
 - **Go to Symbol in Project** (`Ctrl+T`, from anywhere in Wrench) lists every
   form, module, class, method, field, variable and control; type part of a
-  name (the letters in order: `nti` finds `nameText_Input`) and `Enter`
+  name (the letters in order: `nti` finds `nameTextInput`) and `Enter`
   goes there — a control is selected in its form's designer. **Go to Symbol
   in File** (`Ctrl+Shift+O`) lists this file's. The browser keeps `Ctrl+T`
   for a new tab unless Yore runs as an installed app; the title menu's
@@ -616,14 +635,13 @@ class Form1 is Form {
   or dark mode), `Color.red`, `Color.rgb(255, 128, 0)`, `Color.hex("#336699")`
   or `Color.adaptive("#336699", "#88aadd")` (a different colour in dark
   mode). `null` is the control's own default (the theme's).
-- **Calling your own handler** from code is an ordinary call:
-  `startButton_Click()` (or `this.startButton_Click()`). The form's own
-  handlers start with a capital (`Form_Load`), and a capitalised bare name
-  means a variable in Wren, so those need `this.`: `this.Form_Load()`.
+- **Calling a handler** from code is an ordinary call, like any method's:
+  `startButtonClick(e)`. But a handler expects its event, so to share work
+  between a handler and other code, put it in a private method both call
+  (`edit_()`).
 - Typing `input1.` lists that control's properties and methods, with a line
   of help beside the one highlighted; `this.` lists the form's and your own
-  methods; the start of a handler name (`button1_K`) offers the events.
-  Mistakes are marked as you type.
+  methods. Mistakes are marked as you type.
 - **Bookmarks**: the bookmark buttons above the code toggle one on the
   caret's line, jump to the next or previous (wrapping around), and clear
   them all. They follow the text as you edit.
@@ -636,14 +654,16 @@ controls together and pick once). It gets the event like any handler, and
 `e.source` is the control it happened to:
 
 ```wren
-digitClick(e) {
+import "gui/toolkit" for PressSample, Button
+
+digitClick(e as PressSample(of Button)) {
   display.text = display.text + e.source.text
 }
 ```
 
-- Drag and drop events are the same: their `e.source` is the control, so a
-  shared `anyDrop(e)` works like a `list2_Drop(e)` handler.
-- Controls without a pick keep their default `Name_Event` handler.
+- Drag and drop events are the same: their `e.source` is the control, so
+  one `anyDrop(e as DropSample)` can be wired to every list's Drop.
+- A control with no method picked for an event runs nothing for it.
 - **Group** (a property) collects controls into a list:
   `this.group("digits")` is every control on the form whose Group is
   `digits`, in Tab order — a real Wren List (`for (b in this.group("digits"))
@@ -653,14 +673,14 @@ digitClick(e) {
 
 A program makes controls while it runs the way any Wren program makes
 widgets. A new control has its type's defaults and is on no form until you
-add it:
+add it. Here the form's Load, wired to `formLoad` in its Events, makes nine:
 
 ```wren
-import "gui/form" for Form
+import "gui/form" for Form, FormLoadEvent
 import "gui/toolkit" for Button
 
 class Form1 is Form {
-  Form_Load() {
+  formLoad(e as FormLoadEvent) {
     _keys = []
     for (i in 0...9) {
       var b = Button.new()
@@ -679,19 +699,18 @@ class Form1 is Form {
   it off again (it keeps its properties and blocks, and can be added back).
 - `b.onClick {|e| … }` handles an event with a block that gets the event's
   value; every event has one (`onKeyDown`, `onMouseMove` …), the form too
-  (`this.onResize {|e| … }`). It runs **after** the control's own handler
-  (the designer's pick, or `Name_Event`), so both run. These work on the
-  controls you placed in the designer, too.
+  (`this.onResize {|e| … }`). It runs **after** the method the control's
+  **Events** wire (if any), so both run. These work on the controls you
+  placed in the designer, too.
 - A block remembers the variables around it, so `var at = i` before
   `b.onClick {|e| open(at) }` gives each square its own number.
-- A control made in code has no name, so it has no default `Name_Event`
-  handler and is in no Group: give it `on<Event>` blocks, and keep it in a
-  variable or a List.
+- A control made in code has no **Events** rows and is in no Group: give
+  it `on<Event>` blocks, and keep it in a variable or a List.
 - Controls made in code go away when their form is closed (unloaded).
 - **Insert File** (the page button) types a file's text in at the caret.
-- Renaming a control renames its handlers on its form (`button1_Click`
-  becomes `go_Click`); renaming the form renames its class. Other uses of the
-  old name in your code are marked, not rewritten.
+- Renaming a control keeps its handlers as they are: they are wired to it
+  in **Events**, whatever they are called. Renaming the form renames its
+  class. Other uses of the old name in your code are marked, not rewritten.
 - Undo in the Code tab undoes your typing; in the designer it undoes form
   edits.
 
@@ -768,10 +787,11 @@ class Main {
 ### Forms and modules in code
 
 ```wren
-import "gui/form" for Form
+import "gui/form" for Form, FormLoadEvent
+import "gui/toolkit" for PressSample, Button
 
 class Book is Form {
-  addButton_Click() {
+  addButtonClick(e as PressSample(of Button)) {
     var blank = {"name": "", "phone": "", "email": ""}
     // Opens Card as a dialog and waits for its answer.
     var contact = Forms.Card.showDialog({"contact": blank, "title": "New Contact"})
@@ -780,28 +800,33 @@ class Book is Form {
 }
 
 class Card is Form {
-  Form_Load(arg) { nameText.text = arg["contact"]["name"] }
-  okButton_Click() { close({"name": nameText.text}) }
-  cancelButton_Click() { close() }
+  formLoad(e as FormLoadEvent) { nameText.text = e.arg["contact"]["name"] }
+  okButtonClick(e as PressSample(of Button)) { close({"name": nameText.text}) }
+  cancelButtonClick(e as PressSample(of Button)) { close() }
 }
 ```
+
+Each method runs because an **Events** row wires it: Book's `addButton`
+Click to `addButtonClick`, Card's Load to `formLoad`, and so on.
 
 - `Forms.<Name>` is one of the project's forms (`Forms.Card`). Your form's
   class can't answer `Card.show()` itself — Wren doesn't inherit statics —
   so `Forms` is where the forms live.
-- `show()` loads the form (its `Form_Load` runs, once) and opens its window.
+- `show()` loads the form (its Load handler runs, once) and opens its window.
   `hide()` hides it and keeps its controls as they are; `load()` loads it
-  without showing; `close()` runs `Form_Unload` and unloads it — shown again
+  without showing; `close()` runs its Unload handler (a **FormUnloadEvent**)
+  and unloads it — shown again
   later, it starts fresh from the designer. `visible` reads (and sets)
   whether it shows.
-- **Dialogs.** `showDialog(arg)` loads the form fresh, runs its
-  `Form_Load(arg)` with `arg`, and shows it **modally**: its window is a
+- **Dialogs.** `showDialog(arg)` loads the form fresh, runs its Load
+  handler with `arg` as the FormLoadEvent's `e.arg`, and shows it
+  **modally**: its window is a
   sheet on the form that asked, every other form waits, and `showDialog`
   returns what the dialog passed to **`close(result)`** — `null` for a plain
   `close()` or the window's close box. A dialog ends with `close`, not
   `hide()`; `showDialog()` on a form that is already loaded is an error.
 - Using any control or property of a form that isn't loaded loads it first,
-  `Form_Load` included, as VB does.
+  its Load handler included, as VB does.
 - A control belongs to its form. Inside that form's code it is a member of
   the form: `nameText.value`, or `this.nameText.value`. Anywhere else —
   another form, a module, the Immediate window — it is
@@ -810,9 +835,10 @@ class Card is Form {
 
   ```wren
   import "gui/form" for Form
+  import "gui/toolkit" for PressSample, Button
 
   class Main is Form {
-    saveButton_Click() {
+    saveButtonClick(e as PressSample(of Button)) {
       status.text = "Saved"                    // this form's control
       Forms.Log.entries.addOption("saved")     // another form's
     }
@@ -913,26 +939,32 @@ button, or **Menu Editor** in the title's menu):
 Every change is one step in **History**, so Undo takes it back. The Outline
 lists the menu under the form's controls.
 
+An item's **Handler** is the method choosing it runs; empty, choosing it
+runs nothing. **View Code** on an item with no Handler wires it to a new
+method named for the item (`fileOpenClick`) and writes it.
+
 The designed form shows a ▾ beside its title when it has a menu. Click the
 title to see the menu; click an item to open its handler in the code.
 
 ### Menus in code
 
 Each item is a [Menu](help://ref:gui/toolkit:Menu) (the toolkit's), named
-like a control: `viewWordCount` in the form's code. Its Click handler is
-`<Name>_Click(e)`:
+like a control: `viewWordCount` in the form's code. Its handler gets a
+**MenuClickEvent**. With `viewWordCount`'s Handler set to
+`viewWordCountClick`:
 
 ```wren
-viewWordCount_Click() {
+import "gui/toolkit" for MenuClickEvent
+
+viewWordCountClick(e as MenuClickEvent) {
   viewWordCount.checked = !viewWordCount.checked
   count.visible = viewWordCount.checked
 }
 ```
 
-Give several items the same **Handler** (a method name) and one method
-serves them all: `e.source` is the item picked, and `e.source.tag` tells
-them apart. An item can also take a block, which runs after its
-handler:
+Give several items the same **Handler** and one method serves them all:
+`e.source` is the item picked, and `e.source.tag` tells them apart. An item
+can also take a block, which runs after its handler:
 
 ```wren
 fileExit.onClick {|e| this.close() }
@@ -946,10 +978,13 @@ and `items()` edit an item's submenu — a File ▸ Recent list, say.
 
 `this.popupMenu(menu)` pops a menu's items up at the mouse;
 `this.popupMenu(menu, x, y)` puts it at a point in the form. Any menu
-works: a hidden top-level item makes a handy right-click menu.
+works: a hidden top-level item makes a handy right-click menu. Wired to
+the form's MouseUp:
 
 ```wren
-Form_MouseUp(e) {
+import "gui/toolkit" for MouseSample
+
+formMouseUp(e as MouseSample) {
   if (e.button == "right") this.popupMenu(edit)
 }
 ```
@@ -1011,7 +1046,7 @@ right-click.
   outside the form's class, or changing a module. Typing
   notes that once in Output; Apply Code Changes asks **Restart** or **Keep
   Editing**.
-- Closing a form's window runs its `Form_Unload`; **End** closes every
+- Closing a form's window runs its Unload handler; **End** closes every
   window at once; closing the designer ends its run.
 
 ## Debugging
@@ -1032,7 +1067,7 @@ right-click.
 - **Stepping.** **Step Into** (F8) runs one line and stops, following a
   call into its procedure — into another form or a module too. From design
   mode, Step Into and Step Over start the program and stop at the first line
-  of your code that runs: the startup form's `Form_Load`, `Main.run()`, or —
+  of your code that runs: the startup form's Load handler, `Main.run()`, or —
   when the startup object runs none — the first handler an event runs. A
   timer's block or an `on<Event>` function stops at its breakpoints like any
   method. **Step Over** (Shift+F8) runs the line's calls without stopping in
@@ -1080,17 +1115,21 @@ Three properties turn it on: **Draggable** — the user can drag the control
 too) — and **Drop Filter**, what it takes: **Any**, **Widgets** (a dragged
 control) or **Files** (from Filer). A drag carries the dragged control's
 **dragData** (null unless code sets it); the target sees the control itself
-as `e.dragSource`.
+as `e.dragSource`. With two ListBoxes, and `fruit`'s DragStart and
+DragEnd and `basket`'s Drop wired in their Events:
 
 ```wren
-fruit_DragStart(e) {
+import "gui/toolkit" for DragStartSample, DropSample, DragEndSample
+import "gui/lists" for ListBox
+
+fruitDragStart(e as DragStartSample(of ListBox)) {
   if (fruit.selectedOption == null) return e.preventDefault()
   fruit.dragData = fruit.selectedOption
 }
-basket_Drop(e) {
+basketDrop(e as DropSample(of ListBox)) {
   if (e.data is String) basket.addOption(e.data)
 }
-fruit_DragEnd(e) {
+fruitDragEnd(e as DragEndSample(of ListBox)) {
   if (e.dropped) fruit.removeOptionAt(fruit.selectedIndex)
 }
 ```
@@ -1126,10 +1165,12 @@ fruit_DragEnd(e) {
 **Files from Filer.** Drag files from Filer onto a control or form that
 takes files while the program runs and it gets **Drop(e)** with `e.paths`,
 the list of their full paths (empty for a control's drag, and `e.dragSource`
-null for files).
+null for files). Wired to the form's Drop:
 
 ```wren
-Form_Drop(e) {
+import "gui/toolkit" for DropSample
+
+formDrop(e as DropSample) {
   for (path in e.paths) dropped.addOption(path)
 }
 ```
@@ -1244,15 +1285,17 @@ A PictureBox draws what code tells it to, VB6-style:
 ### Canvas
 
 A **Canvas** paints its whole picture in its **Paint** event, with the
-event's `painter` (import what you draw with from `gui/drawing`):
+event's `painter` (import what you draw with from `gui/drawing`). With
+`canvas1`'s Paint wired to `canvas1Paint`:
 
 ```wren
 import "gui/form" for Form
 import "gui/drawing" for Paint, Bounds, Border
+import "gui/toolkit" for CanvasPaintEvent, Canvas
 import "std/color" for Color
 
 class Form1 is Form {
-  canvas1_Paint(e) {
+  canvas1Paint(e as CanvasPaintEvent(of Canvas)) {
     var p = e.painter
     p.clear(Color.window)
     p.drawCircle(p.width / 2, p.height / 2, 30, Paint.new().color(Color.accent))
@@ -1329,17 +1372,17 @@ app has ever run:
   that calls `Program.end()`.
 
 The program hears these through `Program` (`import "system/program" for
-Program`), usually from its startup form's `Form_Load`. The file or URL
+Program`), usually from its startup form's Load handler. The file or URL
 that launched the app arrives as soon as the program listens:
 
 ```wren
-import "gui/form" for Form
+import "gui/form" for Form, FormLoadEvent
 import "gui/toolkit" for Menu
 import "system/program" for Program
 import "system/tray" for Tray
 
 class Memos is Form {
-  Form_Load(e) {
+  formLoad(e as FormLoadEvent) {
     Program.onOpen {|e|
       for (path in e.paths) open(path)
     }
@@ -1423,7 +1466,7 @@ saved in Documents so they are there next run), **Analog Clock** (a
 PictureBox's Paint draws the face, `Timers.every` refreshes it), **Tic-Tac-Toe** (Lines draw the grid inside a PictureBox board,
 nine Labels are the cells, a Shape frames the result) and **Resizable
 Notes** (resize the window: a Row toolbar stretches, the Fill notes
-grow, a Column keeps to the right edge, and Form_Resize reports the size),
+grow, a Column keeps to the right edge, and the form's Resize handler reports the size),
 **Drag and Drop** (drag fruit between two lists, drag a note across the
 form, drop files from Filer to list their paths), **Minesweeper** (the
 board is Buttons made in code with `Button.new()`, each with its own
@@ -1491,8 +1534,8 @@ is saved.
 - **When two people change the same thing at once:**
   - *Different properties of one control* both stick.
   - *The same property* — one value wins, the same one on both screens.
-  - *Two renames of one control* — one name wins, and its handlers
-    (`cancel_Click`) come out clean.
+  - *Two renames of one control* — one name wins, and its Events wiring
+    comes out clean.
   - *A container deleted while someone adds to it* — the delete wins; a
     control the other person put in it lands on the form where it was.
   - *Two new controls taking the same name on one form* — the host keeps

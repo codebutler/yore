@@ -153,7 +153,7 @@ export class WindowFramePreview extends Box {
       .right(0)
       .bottom(0)
       .h(FRAME_EDGE.width)
-      .bg(FRAME_EDGE.color)
+      .paint({ background: FRAME_EDGE.color })
       .noPointer()
       .z(1);
     this.#client = new Box().relative().flexNone().clip().child(client).child(this.#edge);

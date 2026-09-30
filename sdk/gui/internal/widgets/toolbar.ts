@@ -48,6 +48,24 @@ function pinnedTrailing(items: readonly Widget[]): Widget[] {
     .filter((item) => !(item instanceof ToolButton || item instanceof ToolbarSeparator));
 }
 
+/**
+ * A row of tool buttons along the top of a window. When the window is too
+ * narrow, the trailing buttons move into a » menu at its end and come back
+ * when there is room.
+ *
+ * @example
+ * ```wren
+ * import "gui/toolkit" for Toolbar, ToolButton, ToolbarSeparator
+ * var bar = Toolbar.new()
+ *   .child(ToolButton.new().icon("play").tooltip("Run"))
+ *   .child(ToolbarSeparator.new())
+ *   .child(ToolButton.new("Stop"))
+ * ```
+ *
+ * @wren-control icon=tool-case size=240x30 min=40x20 event=Click
+ * @wren-category Bars
+ * @wren-container
+ */
 export class Toolbar extends Box {
   /** The hidden box overflowed buttons wait in, and the » button — made the
    *  first time the toolbar overflows, so one that never does holds exactly
@@ -62,6 +80,7 @@ export class Toolbar extends Box {
   #laidOut = { width: -1, shown: "" };
   #measuring = false;
 
+  /** Makes an empty toolbar. */
   constructor() {
     super("toolbar");
     this.semantics({ role: "toolbar" });

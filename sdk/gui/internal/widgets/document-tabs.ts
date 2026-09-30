@@ -33,7 +33,7 @@ import { GhostButton } from "./ghost-button.ts";
 import { Icon } from "./icon.ts";
 import { Label } from "./label.ts";
 import { TabStripOverflow } from "./tab-strip-overflow.ts";
-import { Widget, buttonColor, ch, foregroundColor, inheritColor, inputColor } from "./widget.ts";
+import { Widget, buttonColor, ch, foregroundColor, INHERIT_PAINT, inputColor } from "./widget.ts";
 
 /** One tab's value shape. Titles and dirty flags may be signals so a live
  *  rename (a shell's OSC title, an editor's dirty bit) updates in place
@@ -330,7 +330,7 @@ export class DocumentTabs<T extends DocumentTab = DocumentTab> extends Box {
         .rounded(3)
         .inlineFlex()
         .justify("center")
-        .color(inheritColor())
+        .paint({ foreground: INHERIT_PAINT })
         .opacity(0.55)
         .hover(new Style().opacity(1).bg(foregroundColor(0.15)))
         .tabIndex(-1)

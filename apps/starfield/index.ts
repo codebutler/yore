@@ -6,7 +6,7 @@
 // the desktop.
 //
 import { registerLayer, type GridDrawState } from "../../sdk/system/wallpaper.ts";
-import { rgbColor } from "../../sdk/gui/toolkit.ts";
+import { colorPaint, rgbColor } from "../../sdk/gui/toolkit.ts";
 
 const STAR_COUNT = 220;
 const SPEED = 0.45; // depth units / sec (smaller = slower warp)
@@ -89,7 +89,7 @@ export function create() {
         type: "rectangle",
         origin: [sx, sy],
         size: [size, size],
-        fill: rgbColor(COLOR[0], COLOR[1], COLOR[2], alpha),
+        fill: colorPaint(rgbColor(COLOR[0], COLOR[1], COLOR[2], alpha)),
       });
     }
   }

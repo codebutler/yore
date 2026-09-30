@@ -15,7 +15,7 @@ import type {
   ObstacleRect,
 } from "../../sdk/lib/toy-shell/internal/types.ts";
 import type { KeySample } from "../../sdk/platform/input.ts";
-import { rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
+import { colorPaint, rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
 
 const GCELL = CELL * 4;
 const CHOMPER_SPEED = 180;
@@ -458,7 +458,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
         type: "rectangle",
         origin: [x, y],
         size: [PELLET_SIZE, PELLET_SIZE],
-        fill: pelletColor,
+        fill: colorPaint(pelletColor),
       });
     }
 
@@ -466,12 +466,17 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
       type: "circle",
       center: [state.chomper.x, state.chomper.y],
       radius: CHOMPER_R,
-      fill: chomperColor,
+      fill: colorPaint(chomperColor),
     });
 
     for (let i = 0; i < state.ghosts.length; i++) {
       const g = state.ghosts[i];
-      primitives.push({ type: "circle", center: [g.x, g.y], radius: GHOST_R, fill: ghostColor });
+      primitives.push({
+        type: "circle",
+        center: [g.x, g.y],
+        radius: GHOST_R,
+        fill: colorPaint(ghostColor),
+      });
     }
 
     // Score panel: wallpaper mode only — windowed mode uses yore-statusbar.
@@ -480,14 +485,14 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
         type: "rectangle",
         origin: [20, 20],
         size: [260, 36],
-        fill: panelBg,
-        stroke: panelBorder,
+        fill: colorPaint(panelBg),
+        stroke: colorPaint(panelBorder),
       });
       primitives.push({
         type: "text",
         at: [32, 38],
         text: "CHOMP · " + state.score + " / " + state.totalPellets,
-        color: textColor,
+        color: colorPaint(textColor),
         size: 20,
         family: "display",
         align: "left",
@@ -500,13 +505,13 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
         type: "rectangle",
         origin: [0, 0],
         size: [W, H],
-        fill: dark ? rgbColor(0, 0, 0, 0.55) : rgbColor(255, 255, 255, 0.55),
+        fill: colorPaint(dark ? rgbColor(0, 0, 0, 0.55) : rgbColor(255, 255, 255, 0.55)),
       });
       primitives.push({
         type: "text",
         at: [W / 2, H / 2 - 30],
         text: state.phase === "won" ? "CLEARED!" : "GAME OVER",
-        color: textColor,
+        color: colorPaint(textColor),
         size: 64,
         family: "display",
         align: "center",
@@ -515,7 +520,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
         type: "text",
         at: [W / 2, H / 2 + 16],
         text: "Score: " + state.score,
-        color: textColor,
+        color: colorPaint(textColor),
         size: 28,
         family: "display",
         align: "center",
@@ -524,7 +529,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
         type: "text",
         at: [W / 2, H / 2 + 56],
         text: "Space to restart  ·  ESC to quit",
-        color: textColor,
+        color: colorPaint(textColor),
         size: 20,
         family: "display",
         align: "center",
@@ -534,13 +539,13 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
         type: "rectangle",
         origin: [0, 0],
         size: [W, H],
-        fill: dark ? rgbColor(0, 0, 0, 0.4) : rgbColor(255, 255, 255, 0.4),
+        fill: colorPaint(dark ? rgbColor(0, 0, 0, 0.4) : rgbColor(255, 255, 255, 0.4)),
       });
       primitives.push({
         type: "text",
         at: [W / 2, H / 2 - 10],
         text: "PAUSED",
-        color: textColor,
+        color: colorPaint(textColor),
         size: 64,
         family: "display",
         align: "center",
@@ -549,7 +554,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
         type: "text",
         at: [W / 2, H / 2 + 36],
         text: "SPACE to resume",
-        color: textColor,
+        color: colorPaint(textColor),
         size: 20,
         family: "display",
         align: "center",

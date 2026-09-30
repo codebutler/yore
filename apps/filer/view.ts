@@ -165,11 +165,13 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
 
   const bodyHostBox = new Box().flexCol().grow().minW(0).minH(0);
 
-  const sidebarToggle = new StatusToggle(sidebarVisible, {
+  const sidebarToggle = new StatusToggle({
     icon: "sidebar",
     tipOn: "Hide sidebar",
     tipOff: "Show sidebar",
-  });
+  })
+    .bindPressed(sidebarVisible)
+    .onToggle((on) => sidebarVisible.set(on));
   const statusLabel = new Label().selectable().bindText(statusText);
   const statusBar = new StatusBar().gap(6).child(sidebarToggle).child(statusLabel);
   const status = new Box().child(statusBar);

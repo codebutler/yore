@@ -8,7 +8,7 @@
 
 import { CELL } from "../../windows/internal/state.ts";
 import { measureCanvasText, renderCanvasScene } from "../../../platform/renderer/dom-renderer.ts";
-import { hexColor } from "../../../gui/toolkit.ts";
+import { colorPaint, hexColor } from "../../../gui/toolkit.ts";
 import type {
   CanvasPrimitive,
   CanvasSceneState,
@@ -78,7 +78,7 @@ function draw(now: number) {
       type: "rectangle",
       origin: [0, 0],
       size: [W, H],
-      fill: hexColor(saverMode ? "#000000" : c.bg),
+      fill: colorPaint(hexColor(saverMode ? "#000000" : c.bg)),
     },
   ];
   const grid: CanvasPrimitive[] = [];

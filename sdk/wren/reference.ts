@@ -723,6 +723,7 @@ export const DESKTOP_CLASSES: readonly DesktopClass[] = [
   { name: "Error", file: "sdk/wren/stdlib/ensure.wren", module: null },
   { name: "ArgumentError", file: "sdk/wren/stdlib/ensure.wren", module: null },
   { name: "Runtime", file: "sdk/wren/stdlib/runtime.wren", module: null },
+  { name: "Droplet", file: "sdk/wren/stdlib/droplet.wren", module: null },
 ];
 
 /** Every generated class's markdown (its overview, each member's prose and

@@ -747,9 +747,9 @@ System.print(contacts[0]["phone"].count)                        // possibly-null
 ## 9. Open questions for Eric
 
 1. **Nullable.** `Contact or Null` everywhere (recommended: no special case), or a word such as `maybe Contact` for the commonest union?
-2. **Droplets and other entry points found by name.** `Main.onRun`, `onOpen`, `onIdle`, `onQuit` are the same kind of convention as `button1_Click`. Recommended: `class Main is Droplet` with the override rule (§ 3.9). Does the ruling extend to them, and to Slide's message handlers when they arrive?
+2. ~~**Droplets and other entry points found by name.**~~ Decided: § 10.10. `Main.onRun`, `onOpen`, `onIdle`, `onQuit` are the same kind of convention as `button1_Click`. Recommended: `class Main is Droplet` with the override rule (§ 3.9). Does the ruling extend to them, and to Slide's message handlers when they arrive?
 3. **Prefs schema in the project file** (§ 4.4): worth a `.wrench` version bump, or is one annotation at the read enough?
-4. **Run-time checks** (§ 5.4): wanted at all?
+4. ~~**Run-time checks** (§ 5.4): wanted at all?~~ Decided: § 10.11.
 5. **`record`**: erased description of a Map (this design), or a real class with getters so `c.name` works? The second is a bigger language change and meets F16's `Table`.
 6. **Default handler names.** With names meaningless, what should Wrench suggest: `addButtonClick`, `addButton_Click` (familiar, but looks like the old convention), or ask for a verb (`addContact`)?
 7. **How much inference to delete at once.** § 3.8 removes five paths that type things today. T5 does it in one PR with the samples annotated alongside. The alternative is one path per PR.
@@ -765,4 +765,6 @@ System.print(contacts[0]["phone"].count)                        // possibly-null
 6. **User-defined generics from the start.** Classes, records and methods may declare type parameters in the first grammar slice.
 7. **Type arguments are `(of …)`.** Odd is acceptable, and welcome, when it is grounded in history: the goal is retro-futurism.
 8. **Number literal types are in the language** (2026-09-30, question 8). `level as 1 or 2 or 3` is a type, erased like a string literal type. The fork's compiler accepts a number token as a type (codebutler/wren#12, `test/api/annotations` compares an annotated program with number literal types to the plain one), and pc's `WREN_REF` moved to it. A negative number is still not a type.
+10. **Droplets are `class Main is Droplet`, required** (2026-09-30, question 2). `Droplet` is a generated class declaring `onRun`, `onOpen`, `onIdle` and `onQuit`; the override rule types them and the runtime calls them. A droplet whose `Main` is not a `Droplet` is refused with an error that says to add `is Droplet` (and the import), so fixing one is a one-line change. Every shipped droplet, sample and Help example is converted and verified running.
+11. **Run-time checks: yes, as designed** (2026-09-30, question 4). § 5.4 is built in T11: a fork compile mode, off by default, on only in a Wrench debug run that asks for it, absent from Make App.
 9. **Only locals and parameters narrow** (2026-09-30). A module variable can change under any call, so narrowing it would be a guess, which decision 1 rules out. Where a guard on a module variable would help, the fix is to copy it to a local first; a quick fix may suggest that.

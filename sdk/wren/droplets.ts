@@ -9,8 +9,9 @@
 // a made app: a Start-menu app with its own icon that runs its forms with no
 // IDE (sdk/wren/runtime/made-app.ts owns that lifecycle).
 //
-// Wren script lifecycle mapping (runner ↔ script's `class Main` statics, detected
-// by droplet-manifest.js's source scan):
+// Wren script lifecycle mapping (runner ↔ script's `class Main is Droplet`
+// statics, detected by droplet-manifest.ts's source scan; a Main that is not
+// a Droplet is refused with its one-line fix, `dropletProblem`):
 //   show()           → run the script top-to-bottom once, then Main.onRun()
 //   openFile(entry)  → run once, then Main.onOpen(path) — files dropped
 //                      onto the droplet's tile route here
@@ -60,6 +61,7 @@ import {
   dropletIdForStem,
   dropletIdForEntry,
   detectHandlers,
+  dropletProblem,
   dropletKind,
   dropletRegistration,
   isRegistrableDroplet,
@@ -161,6 +163,12 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
       return (runPromise ||= (async () => {
         const rec = await readById(inode as string).catch(() => null);
         const source = rec?.body || "";
+        // Main must be a Droplet; the message gives the fixed line.
+        const problem = dropletProblem(source);
+        if (problem) {
+          append(problem, "error");
+          return 1;
+        }
         handlers = detectHandlers(source);
         append(`// running ${stem}.wren`, "info");
         // A worker VM, so a runaway script cannot freeze the desktop, and the

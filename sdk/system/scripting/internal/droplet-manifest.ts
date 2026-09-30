@@ -331,9 +331,10 @@ export function madeAppRecord(opts: {
 // dispatches to — `class Main` statics. Static source analysis (not VM
 // reflection — Wren has no respondsTo for statics) keeps detection
 // cheap and lets the manifest be generated without booting a VM.
+// onOpen takes one parameter, annotated or not (`onOpen(path as FilePath)`).
 const HANDLER_RE = {
   onRun: /^\s*static\s+onRun\s*\(\s*\)/m,
-  onOpen: /^\s*static\s+onOpen\s*\(\s*[A-Za-z_][A-Za-z0-9_]*\s*\)/m,
+  onOpen: /^\s*static\s+onOpen\s*\(\s*[A-Za-z_][A-Za-z0-9_]*(\s+as\s[^\n,]*)?\s*\)/m,
   onIdle: /^\s*static\s+onIdle\s*\(\s*\)/m,
   onQuit: /^\s*static\s+onQuit\s*\(\s*\)/m,
 };
@@ -347,4 +348,24 @@ export function detectHandlers(source: unknown) {
     onIdle: hasMain && HANDLER_RE.onIdle.test(src),
     onQuit: hasMain && HANDLER_RE.onQuit.test(src),
   };
+}
+
+/** Why a droplet script is refused, or null when it may run. A script with
+ *  a `class Main` runs only when Main is a Droplet (the bootstrap's
+ *  `Droplet`, sdk/wren/stdlib/droplet.wren; design decision 10.10), which
+ *  declares the handlers the runner calls. A script with no Main just runs
+ *  top to bottom. The message names the line and gives it back fixed, so
+ *  the fix is one line. */
+export function dropletProblem(source: unknown): string | null {
+  const src = String(source || "");
+  const found = /^([ \t]*)class\s+Main\b([^{\n]*)/m.exec(src);
+  if (!found) return null;
+  if (/^\s*is\s+Droplet\b/.test(found[2] ?? "")) return null;
+  const line = src.slice(0, found.index).split("\n").length;
+  const text = src.slice(found.index).split("\n")[0] ?? "";
+  const fixed = text.replace(
+    /class\s+Main\b(\s+is\s+[A-Za-z_][A-Za-z0-9_]*)?/,
+    "class Main is Droplet",
+  );
+  return `Main is not a Droplet, so the droplet did not run. Change line ${line} to:\n  ${fixed.trim()}\nDroplet declares onRun, onOpen, onIdle and onQuit; no import is needed.`;
 }

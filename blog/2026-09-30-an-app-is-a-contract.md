@@ -86,7 +86,7 @@ add(spec) field attention: type unknown is not a wire type
 The project's rule is one public API for TypeScript and Wren. A convenience
 Wren can't reach isn't allowed to be public. So the fields became calls
 (`Tray.onClick(id) {|e| … }`, `Tray.setPixels(id, w, h, rgba)`), the flags
-became booleans, and fifteen TypeScript tray owners moved over. The move was
+became booleans, and sixteen TypeScript tray owners moved over. The move was
 mechanical enough to script, but it still touched Amp, Mail, Linux, Wine and
 the volume flyout.
 

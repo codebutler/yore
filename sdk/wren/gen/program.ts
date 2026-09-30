@@ -36,9 +36,10 @@
 //
 // Caller context: a parameter, or a field of an options parameter, typed
 // `Window` (the semantic sdk/gui window; a `DialogParent` union counts),
-// `AbortSignal` or `Program` (sdk/system/program) never crosses the wire. The
-// binding context supplies it: the calling program's window, its lifetime
-// and the program itself (bindings/define.ts Caller).
+// `AbortSignal`, `Program` (sdk/system/program) or `UiEnvironment` never
+// crosses the wire. The binding context supplies it: the calling program's
+// window, its lifetime, the program itself and the desktop a floating surface
+// opens on (bindings/define.ts Caller).
 
 import ts from "typescript-api";
 import type {
@@ -296,6 +297,8 @@ export function readProgram(
       if (sym?.name === "AbortSignal" && file?.includes("node_modules")) return "signal";
       if (sym?.name === "Program" && file === "sdk/system/program/internal/program.ts")
         return "program";
+      if (sym?.name === "UiEnvironment" && file === "sdk/platform/ui-environment.ts")
+        return "environment";
       if (sym?.name === "DrawingThread" && file === "sdk/platform/drawing/thread.ts")
         return "drawing";
     }
@@ -328,6 +331,9 @@ export function readProgram(
     if (ctx.typeExpr) return parseTypeExpr(ctx.typeExpr, ctx.where);
     if (depth > 6)
       return fail("the type is too deep to map; name it (an interface) or use @wren-type.");
+    // NoInfer<T> only steers TypeScript's inference: it crosses as T.
+    if (type.flags & ts.TypeFlags.Substitution)
+      return mapType((type as ts.SubstitutionType).baseType, ctx, depth + 1);
     // A type parameter crosses as its constraint (generics erase).
     if (type.flags & ts.TypeFlags.TypeParameter) {
       const constraint = checker.getBaseConstraintOfType(type);
@@ -422,7 +428,7 @@ export function readProgram(
     if (isBytes(type)) return { k: "bytes", native: "Uint8Array" };
     if (contextOf(type))
       return fail(
-        "a Window, AbortSignal or Program is supplied by the caller: it can only be a parameter or an options field.",
+        "a Window, AbortSignal, Program or UiEnvironment is supplied by the caller: it can only be a parameter or an options field.",
       );
     const calls = type.getCallSignatures();
     if (calls.length) {
@@ -477,7 +483,7 @@ export function readProgram(
     if (!rec) return null;
     if (rec.context.length)
       return fail(
-        "caller-supplied fields (Window, AbortSignal, Program) belong in a top-level options parameter.",
+        "caller-supplied fields (Window, AbortSignal, Program, UiEnvironment) belong in a top-level options parameter.",
       );
     return { k: "record", fields: rec.fields };
   }
@@ -1575,12 +1581,31 @@ export function readProgram(
     { file: string; service: ServiceIR | null; sf: ts.SourceFile; thread?: "vm" }
   >();
 
+  /** Whether `exp` reaches `sf` through another PUBLIC module (`export *
+   *  from "./lists.ts"`, or `export { X } from` one): then it is that
+   *  module's, not this one's (`gui/toolkit` re-exports `gui/lists`). */
+  const viaPublic = (exp: ts.Symbol, sf: ts.SourceFile): boolean => {
+    if (!(exp.flags & ts.SymbolFlags.Alias)) return false;
+    const own = exp.declarations?.[0];
+    if (own && own.getSourceFile() !== sf && !isInternal(own)) return true;
+    const next = checker.getImmediateAliasedSymbol(exp);
+    const at = next?.declarations?.[0];
+    return (
+      !!next &&
+      !!at &&
+      (next.flags & ts.SymbolFlags.Alias) !== 0 &&
+      at.getSourceFile() !== sf &&
+      !isInternal(at)
+    );
+  };
+
   // Classes a public module re-exports from internal/ live in that module.
   // Read before any class is built: a member's type may reach one first.
   for (const file of files) {
     const sf = program.getSourceFile(join(root, file));
     const moduleSym = sf && checker.getSymbolAtLocation(sf);
     for (const exp of moduleSym ? checker.getExportsOfModule(moduleSym) : []) {
+      if (sf && viaPublic(exp, sf)) continue;
       const target = exp.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exp) : exp;
       const cls = target.declarations?.find(ts.isClassDeclaration);
       if (cls && (cls.getSourceFile() === sf || isInternal(cls))) exportedClasses.add(cls);
@@ -1631,8 +1656,9 @@ export function readProgram(
       const decl = decls[0];
       if (!decl) continue;
       // A re-export of a public module belongs to the module that declares
-      // it; one from internal/ is this module's own (see the header).
-      if (decl.getSourceFile() !== sf && !isInternal(decl)) continue;
+      // (or re-exports) it; one from internal/ is this module's own (see the
+      // header).
+      if (viaPublic(exp, sf) || (decl.getSourceFile() !== sf && !isInternal(decl))) continue;
       const where = `${file}: ${exp.name}`;
       if (ts.isInterfaceDeclaration(decl) || ts.isTypeAliasDeclaration(decl)) continue;
       const site: TagSite = ts.isClassDeclaration(decl) ? "class" : "member";
@@ -1762,7 +1788,7 @@ export function readProgram(
 
   // Every public widget a program can make and place is a designer control
   // (G1.5: opt-out, not opt-in) — a Widget subclass with a public
-  // constructor that is not a window. A widget that must not be one lives
+  // constructor that is not a window or a floating surface. A widget that must not be one lives
   // under internal/; its Toolbox facts (icon, size) are its @wren-control
   // tag's, and the probe fails the build for one that lacks them.
   const byName = new Map([...classes.values()].map((c) => [c.name, c]));
@@ -1781,7 +1807,11 @@ export function readProgram(
       c.name !== "Widget" &&
       c.constructor !== null &&
       isA(c, "Widget") &&
-      !isA(c, "Window");
+      // A window, and a floating surface over the desktop (Surface, Overlay,
+      // Popover), is a root a program opens, not a control on a form.
+      !isA(c, "Window") &&
+      !isA(c, "Surface") &&
+      !isA(c, "Popover");
     if (placeable && !c.control) c.control = { spec: "", category: "General" };
     else if (!placeable && c.control)
       problems.push(

@@ -12,7 +12,7 @@ import { accentColor, foregroundColor } from "./widget.ts";
  *
  * @example
  * ```wren
- * import "gui/toolkit" for LabeledToolButton
+ * import "gui/bars" for LabeledToolButton
  * var open = LabeledToolButton.new("folder", "Open")
  * open.onClick {|e| System.print("open") }
  * ```

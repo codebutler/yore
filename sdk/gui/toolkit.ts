@@ -42,6 +42,10 @@
  */
 export { signal, computed, effect, untrack } from "../std/signal.ts";
 export type { Signal, ReadSignal } from "../std/signal.ts";
+// The Bars, Status and Lists groups are Wren modules of their own.
+export * from "./bars.ts";
+export * from "./status.ts";
+export * from "./lists.ts";
 export { prefersDark } from "./color-scheme.ts";
 export { prefersReducedMotion } from "./internal/motion-preference.ts";
 export {
@@ -66,8 +70,6 @@ export { Grid } from "./internal/widgets/grid.ts";
 export { Heading } from "./internal/widgets/heading.ts";
 export { Fieldset } from "./internal/widgets/fieldset.ts";
 export { Legend } from "./internal/widgets/legend.ts";
-export { LabeledToolButton } from "./internal/widgets/labeled-tool-button.ts";
-export { Throbber } from "./internal/widgets/throbber.ts";
 export { AudioPlayer } from "./internal/widgets/audio-player.ts";
 export { VideoPlayer } from "./internal/widgets/video-player.ts";
 export { CameraSource } from "./internal/widgets/camera-source.ts";
@@ -85,24 +87,11 @@ export {
   type TerminalViewport,
 } from "./internal/widgets/terminal-surface.ts";
 export { Article } from "./internal/widgets/article.ts";
-export { StatusToggle } from "./internal/widgets/status-toggle.ts";
-export { StatTile } from "./internal/widgets/stat-tile.ts";
 export { Radio } from "./internal/widgets/radio.ts";
-export {
-  NavGroup,
-  type NavGroupAction,
-  type NavGroupOptions,
-} from "./internal/widgets/nav-group.ts";
-export { Notice } from "./internal/widgets/notice.ts";
-export { Badge } from "./internal/widgets/badge.ts";
-export { Dot } from "./internal/widgets/dot.ts";
 export { InlineCode } from "./internal/widgets/inline-code.ts";
 export { Progress } from "./internal/widgets/progress.ts";
 export { Slider } from "./internal/widgets/slider.ts";
-export { ToolbarSeparator } from "./internal/widgets/toolbar-separator.ts";
-export { EmptyState, type EmptyStateVariant } from "./internal/widgets/empty-state.ts";
 export { ShareStatus, type ShareStatusInfo } from "./internal/widgets/share-status.ts";
-export { Segmented, type SegmentedOptions as SegmentedOpts } from "./internal/widgets/segmented.ts";
 export { bindKeyed } from "./internal/bind-keyed.ts";
 export { bindWidget } from "./internal/bind-widget.ts";
 export { each } from "./each.ts";
@@ -132,15 +121,8 @@ export { CheckControl } from "./internal/widgets/check-control.ts";
 export { TextControl, type TextControlKeySample } from "./internal/widgets/text-control.ts";
 export { CodeBlock } from "./internal/widgets/code-block.ts";
 export { PrintHost } from "./internal/widgets/print-host.ts";
-export {
-  DataTable,
-  type DataTableBackgroundContextMenuInfo,
-  type DataTableColumn,
-  type DataTableRowClickInfo,
-  type DataTableRowContextMenuInfo,
-} from "./internal/widgets/data-table.ts";
 export { FieldLabel } from "./internal/widgets/field-label.ts";
-export { FormRow } from "./internal/widgets/form-row.ts";
+export { FormRow, type FormRowOptions } from "./internal/widgets/form-row.ts";
 export {
   Glyph,
   type GlyphComposite,
@@ -149,25 +131,14 @@ export {
   type GlyphOptions,
   type GlyphSpec,
 } from "./internal/widgets/glyph.ts";
-export { FileTile, type FileTileBadges, type FileTileSync } from "./internal/widgets/file-tile.ts";
 export { Icon } from "./internal/widgets/icon.ts";
 export { Image } from "./internal/widgets/image.ts";
-export { ComboBox } from "./internal/widgets/combo-box.ts";
-export { FileList } from "./internal/widgets/file-list.ts";
-export { FolderList } from "./internal/widgets/folder-list.ts";
 export { GroupBox } from "./internal/widgets/group-box.ts";
-export { ListBox } from "./internal/widgets/list-box.ts";
 export { PictureBox } from "./internal/widgets/picture-box.ts";
 export { Line, type LineDirection } from "./internal/widgets/line.ts";
 export { Shape, type ShapeFigure } from "./internal/widgets/shape.ts";
 export { Img } from "./internal/widgets/img.ts";
-export {
-  IconGrid,
-  type IconGridKeyInput,
-  type IconGridTileOptions,
-} from "./internal/widgets/icon-grid.ts";
-export { IconGridLabel } from "./internal/widgets/icon-grid-label.ts";
-export { Link } from "./internal/widgets/link.ts";
+export { Link, type LinkOptions } from "./internal/widgets/link.ts";
 export { LcdDevice, type LcdDeviceAction } from "./internal/widgets/lcd-device.ts";
 export {
   ListDetail,
@@ -246,8 +217,6 @@ export {
 export { Paragraph as Para, Paragraph } from "./internal/widgets/paragraph.ts";
 export { SearchField } from "./internal/widgets/search-field.ts";
 export { SectionHeader } from "./internal/widgets/section-header.ts";
-export { SelectList, type SelectListItem } from "./internal/widgets/select-list.ts";
-export { Select } from "./internal/widgets/select.ts";
 export type { SelectEntry, SelectHeader, SelectOption } from "./internal/widgets/select-types.ts";
 export { Spacer } from "./internal/widgets/spacer.ts";
 export { TabbedPane } from "./internal/widgets/tabbed-pane.ts";
@@ -257,16 +226,8 @@ export { TableCell } from "./internal/widgets/table-cell.ts";
 export { TableHead } from "./internal/widgets/table-head.ts";
 export { TableHeaderCell } from "./internal/widgets/table-header-cell.ts";
 export { TableRow } from "./internal/widgets/table-row.ts";
-export { Tabs } from "./internal/widgets/tabs.ts";
 export { DocumentTabs, type DocumentTab } from "./internal/widgets/document-tabs.ts";
 export { TextArea } from "./internal/widgets/text-area.ts";
-export { ToolButton } from "./internal/widgets/tool-button.ts";
-export { Tree, treeBranchIds, type TreeNode } from "./internal/widgets/tree.ts";
-export {
-  ViewToggle,
-  type ViewToggleOption,
-  type ViewToggleOptions,
-} from "./internal/widgets/view-toggle.ts";
 export { Window, type PageSetup, type WindowOptions } from "./internal/widgets/window.ts";
 export { Menu } from "./internal/menu-tree.ts";
 export type {
@@ -335,11 +296,7 @@ export {
   type Viewport,
   type ZBand,
 } from "./internal/floating-layer.ts";
-export { Toolbar } from "./internal/widgets/toolbar.ts";
-export { MenuButton } from "./internal/widgets/menu-button.ts";
 export { IconButton } from "./internal/widgets/icon-button.ts";
-export { StatusBar } from "./internal/widgets/status-bar.ts";
-export { ListRow } from "./internal/widgets/list-row.ts";
 export {
   SplitView,
   type SplitViewOptions,
@@ -371,9 +328,7 @@ export {
   type DockSide,
   type DockTree,
 } from "./internal/dock-layout-model.ts";
-export { VirtualList, type VirtualListOptions } from "./internal/widgets/virtual-list.ts";
 export { Bold } from "./internal/widgets/bold.ts";
-export { Sidebar, type SidebarGroup, type SidebarItemSpec } from "./internal/widgets/sidebar.ts";
 export {
   autoLength,
   contentLength,

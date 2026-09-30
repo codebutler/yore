@@ -377,9 +377,10 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
       { value: "request", label: "Request" },
       { value: "console", label: "Console", trailing: consoleBadge },
     ],
-    devView,
     { variant: "subtle" },
   )
+    .bindValue(devView)
+    .onChange((value) => devView.set(value))
     .flexNone()
     .borderBottom(fg(0.15))
     .pane("preview", previewFrame)
@@ -495,9 +496,12 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
 
   const main = new SplitView(tree, edit, {
     persistKey: "spin.tree.w",
+    persistShown: true,
     min: 120,
     max: 360,
-  }).bindShowA(treeShown, { persist: true, legacyKey: TREE_SHOWN_KEY });
+  });
+  treeShown.set(main.storedShown("a", TREE_SHOWN_KEY) ?? treeShown.get());
+  main.bindShowA(treeShown);
   const root = cx.window;
   root.fill().minW(360).minH(240).child(toolbar).child(main).child(status);
 

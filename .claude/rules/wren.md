@@ -681,6 +681,19 @@ alternatives of their own; a rest parameter takes one item or a List
 fields are converted field by field in Wren (`Refs_.record`), so
 `Dialog.custom({"body": column})` works.
 
+**Toolkit modules.** The toolkit is several Wren modules, so a program
+compiles only what it imports: `gui/toolkit` is the core (Widget, Window,
+Style, Menu and the Common, Text, Layout, Values and Pictures groups), and
+the Toolbox's Bars, Status and Lists groups are `gui/bars`, `gui/status`
+and `gui/lists`. A group is a public file (`sdk/gui/lists.ts`) that
+re-exports its widgets; `toolkit.ts` re-exports it (`export *`), so
+TypeScript imports are unchanged, and the generator gives a class re-exported
+from another public module to that module. A handle or value whose module
+the program never imported (a Wrench form's `listBox1`) loads its module on
+arrival: the bootstrap's `ClassModules_` maps every generated class to its
+module. A new family that would push a module past the 6000-line budget
+(`bindings.test.ts`) gets a module of its own the same way.
+
 **Signals, bindings, lists, windows (G1.2).** `std/signal`
 (`sdk/std/signal.wren`, a library module like `json.wren`) is the reactive
 core, run in the VM and named after `sdk/std/signal.ts` export for export

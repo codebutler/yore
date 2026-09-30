@@ -96,14 +96,13 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
   // View-mode toggle — the shared ViewToggle widget (shell-migration epic
   // #420, picker-family PR-A4: promoted off this hand-rolled recipe once
   // the file picker became a second consumer).
-  const modeToggle = new ViewToggle<FilerViewMode>(
-    [
-      { value: "list", icon: "bulletlist", label: "List view" },
-      { value: "icons", icon: "grid-2x2", label: "Icon view" },
-      { value: "columns", icon: "view-columns", label: "Column view" },
-    ],
-    viewMode,
-  );
+  const modeToggle = new ViewToggle<FilerViewMode>([
+    { value: "list", icon: "bulletlist", label: "List view" },
+    { value: "icons", icon: "grid-2x2", label: "Icon view" },
+    { value: "columns", icon: "view-columns", label: "Column view" },
+  ])
+    .bindValue(viewMode)
+    .onChange((value) => viewMode.set(value));
 
   // Find toggle — matches .yore-filer-find-btn (bordered command-button
   // density, not the chromeless view-toggle segments).
@@ -185,8 +184,10 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     persistKey: "filer.sidebar.w",
     min: 80,
     max: 400,
+    persistShown: true,
   });
-  split.bindShowA(sidebarVisible, { persist: true });
+  sidebarVisible.set(split.storedShown("a") ?? sidebarVisible.get());
+  split.bindShowA(sidebarVisible);
 
   const root = window;
   root.fill().minH(0).child(toolbar).child(findBar).child(split).child(status);

@@ -107,6 +107,7 @@ import {
   installAuxiliaryTitleMenu,
   isDraftPath,
   markDocumentEdited,
+  noteDocumentParticipants,
   restoreDrafts,
   type DocumentCfg,
 } from "../../system/documents.ts";
@@ -122,10 +123,14 @@ import {
   buildDocumentExport,
   documentCfgFor,
   openDocumentFile,
+  openSharedDocument,
+  type DocumentShareHooks,
   type OpenDocument,
 } from "./document-runtime.ts";
+import { host as hostSession, join as joinSession } from "../../net/yorelink.ts";
+import { makeShareInfo } from "../../net/yorelink/share.ts";
 import { buildFormMenus, menuMethod, type FormMenus } from "./run-menus.ts";
-import { menuForShortcut, type Menu } from "../../gui/internal/menu-tree.ts";
+import { menuForShortcut, Menu } from "../../gui/internal/menu-tree.ts";
 import { wrapMenu } from "../generated/gui/toolkit/host.ts";
 import { storage } from "../../system/prefs/app-state.ts";
 import { formFrameFlags } from "./form-chrome.ts";
@@ -607,10 +612,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const docSpec = project.project.app.document;
   const docForm = docSpec ? project.forms.find((f) => f.id === docSpec.form) : undefined;
   /** The file the next copy of the document form is made for. */
-  let pendingDocument: { inode: string; open: OpenDocument } | null = null;
+  let pendingDocument: { inode: string | null; open: OpenDocument } | null = null;
   /** Files the launch asked to open (a double-clicked file), until the
    *  startup step opens them instead of the drafts; null once it has run. */
   let launchPaths: string[] | null = [];
+  /** Invites the launch asked to open (`<scheme>:join?…`), the same way. */
+  let launchJoins: string[] = [];
   /** True while the startup step runs: an open then runs inside it. */
   let inStartup = false;
   const docCfg: DocumentCfg | null = docSpec
@@ -618,7 +625,21 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         open: (path) => (inStartup ? openDocumentNow(path) : openDocumentPath(path)),
         menuItems: (win) => {
           const f = [...forms.values()].find((g) => g.win === win);
-          return f?.menus ? f.menus.root.items() : [];
+          const own = f?.menus ? f.menus.root.items() : [];
+          const open = f?.document;
+          if (!docSpec?.share || !open) return own;
+          // YoreLink… / Stop YoreLink (G7.3), then the form's own menus.
+          const shared = !!open.session();
+          return [
+            new Menu().separator(),
+            new Menu(shared ? "Stop YoreLink" : "YoreLink…").onClick(() => {
+              void (shared ? shareHooks.stopSharing(open) : shareHooks.share(open)).catch(
+                (error: unknown) =>
+                  cb.output({ kind: "error", text: `YoreLink: ${errorText(error)}` }),
+              );
+            }),
+            ...own,
+          ];
         },
         export: (win, format) => {
           const doc = [...forms.values()].find((g) => g.win === win)?.document;
@@ -655,6 +676,113 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     },
   };
 
+  const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+  // ── Sharing (G7.3): a document in a YoreLink session. The host's window
+  // keeps its file; everyone who opens the invite gets a peer window, a copy
+  // of the document form with no file, read only until the host is there.
+  /** The invite sheet of each shared document (makeShareInfo). */
+  const shareSheets = new Map<OpenDocument, ReturnType<typeof makeShareInfo>>();
+  /** The invite's scheme: the app's own, so opening it opens the app. */
+  const shareScheme = project.project.app.scheme || undefined;
+  const windowOfDocument = (open: OpenDocument) =>
+    [...forms.values()].find((f) => f.document === open)?.win ?? null;
+  const shareHooks: DocumentShareHooks = {
+    async share(open) {
+      if (!docSpec?.share) throw new Error("This app's documents are not shared.");
+      if (open.session()) return shareHooks.showShareInfo(open);
+      const session = await hostSession({
+        name: open.document.name,
+        ...(shareScheme ? { scheme: shareScheme } : {}),
+        signal: runLifetime.signal,
+        program,
+      });
+      if (over()) return void session.leave();
+      open.attachSession(session);
+      // The file's history names everyone who took part.
+      session.onMembersChange(() => {
+        const win = windowOfDocument(open);
+        if (win && open.session() === session)
+          noteDocumentParticipants(
+            win,
+            session.members().map((m) => ({ name: m.name, pubkey: m.pubkey ?? undefined })),
+          );
+      });
+      sheetFor(open, "host", session.invite).open();
+    },
+    async stopSharing(open) {
+      shareSheets.get(open)?.close();
+      shareSheets.delete(open);
+      await open.detachSession();
+    },
+    showShareInfo(open) {
+      const session = open.session();
+      if (!session) return;
+      void sheetFor(open, session.role === "host" ? "host" : "peer", session.invite).toggle();
+    },
+  };
+  /** The share sheet for a document: who is here, Copy link, Stop. */
+  function sheetFor(open: OpenDocument, role: "host" | "peer", invite: string) {
+    let sheet = shareSheets.get(open);
+    if (sheet) return sheet;
+    const win = windowOfDocument(open);
+    sheet = makeShareInfo({
+      app: info.app,
+      role,
+      link: invite,
+      ...(win ? { parentWin: win } : {}),
+      onStop: () => void shareHooks.stopSharing(open),
+    });
+    shareSheets.set(open, sheet);
+    const made = sheet;
+    const update = () => {
+      const session = open.session();
+      if (!session) return;
+      made.update({
+        participants: session.members(),
+        state: session.state,
+        hostName: session.hostName,
+      });
+    };
+    open.document.onShareChange(update);
+    update();
+    return sheet;
+  }
+
+  /** Open an invite someone sent (`<scheme>:join?…`) in a peer window.
+   *  Runs inside a queued step. */
+  async function joinDocumentNow(invite: string): Promise<boolean> {
+    if (!docSpec?.share || !docForm || state !== "running") return false;
+    let session;
+    try {
+      session = await joinSession(invite, {
+        ...(shareScheme ? { scheme: shareScheme } : {}),
+        signal: runLifetime.signal,
+        program,
+      });
+    } catch (error) {
+      cb.output({ kind: "error", text: `The invite could not be opened: ${errorText(error)}` });
+      return false;
+    }
+    const open = openSharedDocument(docSpec, session, { share: shareHooks });
+    pendingDocument = { inode: null, open };
+    const { rc, reports } = await interpret(newCopySource(docForm.doc.form.name), true);
+    pendingDocument = null;
+    const made = [...forms.values()].find((f) => f.document === open);
+    if (rc !== 0) {
+      const runtime = reports.find((r) => r.kind === "runtime");
+      if (runtime) await runtimeError(runtime, " opening a shared document");
+    }
+    if (!made?.win) {
+      void open.close();
+      return false;
+    }
+    // Its title is the host's document, once the host has said it.
+    const retitle = () => made.win?.title(documentTitle(open.document.path) || "Connecting…");
+    open.document.onShareChange(retitle);
+    retitle();
+    return true;
+  }
+
   /** Show `path` in a document window, raising the one that shows it
    *  already. Runs inside a queued step. False when it could not. */
   async function openDocumentNow(path: string): Promise<boolean> {
@@ -687,6 +815,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             const win = made?.win;
             if (win) win.title(documentTitle(next));
           },
+          share: shareHooks,
         },
       );
     } catch (error) {
@@ -728,9 +857,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  program is not over before a window shows); whether there were any. */
   async function openLaunched(): Promise<boolean> {
     const launched = launchPaths ?? [];
+    const joins = launchJoins;
     launchPaths = null;
+    launchJoins = [];
     for (const path of launched) await openDocumentNow(path);
-    return launched.length > 0;
+    for (const invite of joins) await joinDocumentNow(invite);
+    return launched.length + joins.length > 0;
   }
 
   /** A document window's title: its file's name, without the extension. */
@@ -863,11 +995,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const host = new Form({
       frame: {
         name: `wrench-run:${serial}:${f.id}`,
-        label: doc ? documentTitle(doc.document.path) : f.doc.form.text,
+        label: doc ? documentTitle(doc.document.path) || "Connecting…" : f.doc.form.text,
         ...formFrameFlags(f.doc.form),
         // Its menu is the titlebar menu (pc has no menubars); a document
         // window's is the document menu, with the form's menus in it.
-        ...(doc
+        ...(doc && f.inode
           ? { document: true, ...(docSpec?.icon ? { documentIcon: `px-${docSpec.icon}` } : {}) }
           : f.doc.menus.length
             ? { titleMenu: true }
@@ -941,7 +1073,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     f.win = win;
     // A document window's Undo/Redo, History and Revert to ▸ (G7.2): the
     // document's own history, over its value.
-    if (f.document) {
+    if (f.document && f.inode) {
       setWindowHistory(win, f.document.history);
       setWindowRevert(win, f.document.revert);
     }
@@ -2877,6 +3009,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         // Before the startup step, it opens them (a cold launch by a file).
         if (launchPaths) launchPaths.push(...intent.paths);
         else for (const path of intent.paths) void openDocumentPath(path);
+        return;
+      }
+      // An invite to a shared document opens a peer window (G7.3).
+      if (docForm && docSpec?.share && intent.kind === "url" && intent.rest.startsWith("join?")) {
+        if (launchPaths) launchJoins.push(intent.url);
+        else enqueue(async () => void (await joinDocumentNow(intent.url)));
         return;
       }
       deliverIntent(program, intent);

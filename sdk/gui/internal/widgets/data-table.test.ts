@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type { KeyInput } from "../../../platform/keyboard.ts";
 import { RecordingRenderer, WidgetNode } from "../../widget-kernel.ts";
 import { Button } from "./button.ts";
-import { DataTable, configureDataTableRows, type DataTableRow } from "./data-table.ts";
+import { DataTable, type DataTableRow } from "./data-table.ts";
 
 const NAME = [{ id: "name", header: "Name" }] as const;
 const named = (names: readonly string[], selected: ReadonlySet<string> = new Set()) =>
@@ -12,9 +12,9 @@ const rows = named(["Zulu", "Alpha"]);
 test("DataTable row adapters expose configured widgets and ids after sorting", () => {
   const configured: string[] = [];
   const table = new DataTable().columns([...NAME]).data(rows);
-  configureDataTableRows(table, (row, widget) => {
-    configured.push(row.id);
-    widget.semantics({ label: row.id });
+  table.onRowBuilt((id) => {
+    configured.push(id);
+    table.rowWidget(id)!.semantics({ label: id });
   });
 
   const renderer = new RecordingRenderer();

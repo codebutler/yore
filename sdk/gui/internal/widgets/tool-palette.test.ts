@@ -480,3 +480,27 @@ test("replacing the groups rebuilds the buttons and keeps the value and toggles"
   renderer.emit(key(fill.id, "ArrowRight"));
   expect(renderer.commands.filter((c) => c.type === "focus").at(-1)?.id).toBe(snap.id);
 });
+
+test("a palette that never locks has no lock border; bindLocked keeps following", () => {
+  const { cells } = setup();
+  expect(cells.every((cell) => !cell.state.semantics.selected)).toBe(true);
+
+  const locked = signal<Tool | null>(null);
+  const palette = new ToolPalette<Tool>()
+    .groups([
+      {
+        items: [
+          { id: "pencil", icon: "pencil", label: "Pencil" },
+          { id: "brush", icon: "paint-brush", label: "Brush" },
+        ],
+      },
+    ])
+    .bindLocked(locked);
+  palette.mount(new RecordingRenderer(), "root");
+  const [pencil, brush] = palette.childNodes[0].childNodes[0].childNodes;
+  locked.set("brush");
+  expect(brush.state.semantics.selected).toBe(true);
+  locked.set("pencil");
+  expect(pencil.state.semantics.selected).toBe(true);
+  expect(brush.state.semantics.selected).toBe(false);
+});

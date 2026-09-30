@@ -38,6 +38,7 @@ import {
 import {
   computed,
   effect,
+  root,
   signal,
   untrack,
   type ReadSignal,
@@ -186,6 +187,7 @@ export class ToolPalette<T extends string = string> extends Box {
   readonly #generation = signal(0);
   readonly #value = signal<string | null>(null);
   readonly #locked = signal<string | null>(null);
+  #lockable = false;
   readonly #toggled = signal<ReadonlySet<string>>(new Set());
   readonly #optionsVisible = signal(true);
   readonly #hasOptions = signal(false);
@@ -327,6 +329,7 @@ export class ToolPalette<T extends string = string> extends Box {
   /** The tool the app keeps armed for repeated use (a designer's "sticky"
    *  tool): its button gets a solid accent border. Null for none. */
   locked(tool: T | null): this {
+    this.#makeLockable();
     this.#locked.set(tool);
     return this;
   }
@@ -344,6 +347,7 @@ export class ToolPalette<T extends string = string> extends Box {
   /** A tool of the palette's own set was double-clicked: the app may keep it
    *  armed (`locked`). Reported after the second click's `onPick`. */
   onLock(handler: (tool: T) => void): this {
+    this.#makeLockable();
     this.#onLock = handler;
     return this;
   }
@@ -574,10 +578,7 @@ export class ToolPalette<T extends string = string> extends Box {
       face
         .bindPressed(computed(() => this.#runValue(run) === id))
         .selectedStyle(new Style().background(accentColor(0.22)));
-      if (run.selection === null)
-        face
-          .bindSelected(computed(() => this.#locked.get() === id))
-          .selectedStyle(new Style().border(accentColor(0.95)));
+      if (this.#lockable && run.selection === null) this.#lockFace(face, id);
     }
 
     face
@@ -609,6 +610,27 @@ export class ToolPalette<T extends string = string> extends Box {
 
     this.#cells.push({ item, widget: face, run });
     return face;
+  }
+
+  /** A palette that locks (`locked`, `bindLocked` or `onLock` was used)
+   *  marks its locked tool. The border joins the pressed wash in the one
+   *  selected style, so a palette that never locks is left without it. */
+  #lockFace(face: Box, id: string): void {
+    face
+      .bindSelected(computed(() => this.#locked.get() === id))
+      .selectedStyle(new Style().border(accentColor(0.95)));
+  }
+
+  #makeLockable(): void {
+    if (this.#lockable) return;
+    this.#lockable = true;
+    // Its own root: `bindLocked` calls this from inside its effect, whose next
+    // run would otherwise dispose the bindings made here.
+    root(() => {
+      for (const cell of this.#cells)
+        if ((cell.item.kind ?? "tool") === "tool" && cell.run.selection === null)
+          this.#lockFace(cell.widget, cell.item.id);
+    });
   }
 
   #roveTo(index: number): void {

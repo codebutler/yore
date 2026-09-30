@@ -47,6 +47,7 @@ import { SoundStream } from "../../sdk/wren/generated/system/audio/SoundStream.t
 import { Synth } from "../../sdk/wren/generated/system/audio/Synth.ts";
 import { Speech } from "../../sdk/wren/generated/system/speech/Speech.ts";
 import { YoreNet } from "../../sdk/wren/generated/system/yorenet/YoreNet.ts";
+import { Packages } from "../../sdk/wren/generated/system/packages/Packages.ts";
 import { Voice } from "../../sdk/wren/generated/system/speech/Voice.ts";
 import {
   generateKeypair,
@@ -61,6 +62,7 @@ import { createTestMailbox } from "../../sdk/wren/runtime/test-mail.ts";
 import { createTestNostr } from "../../sdk/wren/runtime/test-nostr.ts";
 import { createTestChatHub } from "../../sdk/wren/runtime/test-chat.ts";
 import { createTestSessionHub } from "../../sdk/wren/runtime/test-session.ts";
+import { createTestShelf } from "../../sdk/wren/runtime/test-shelf.ts";
 import { Archive } from "../../sdk/wren/generated/lib/archive/Archive.ts";
 import { ArchiveReader } from "../../sdk/wren/generated/lib/archive/ArchiveReader.ts";
 import { HttpResponse } from "../../sdk/wren/generated/net/http/HttpResponse.ts";
@@ -690,6 +692,37 @@ function fakeDesktop() {
     for (const fire of netWatchers) fire({ e: { value: next, previous } });
   };
   const stats = { peerCount: 0, roomCount: 0, txBytes: 0, rxBytes: 0, txMsgs: 0, rxMsgs: 0 };
+  // A catalog of two: one installed, one not (the real one reads IndexedDB).
+  const packages = stub(Packages, {
+    packages: () => [
+      {
+        id: "omnia",
+        title: "Omnia Reference",
+        icon: "px-book",
+        kind: "disc",
+        bytes: 180_000_000,
+        version: "4",
+        state: "current",
+        installedVersion: "4",
+        owner: "omnia",
+        ownerTitle: "Omnia",
+        running: false,
+      },
+      {
+        id: "linux",
+        title: "Linux",
+        icon: "px-cd",
+        kind: "disc",
+        bytes: 420_000_000,
+        version: "abc",
+        state: "missing",
+        installedVersion: null,
+        owner: "linux",
+        ownerTitle: "Linux",
+        running: false,
+      },
+    ],
+  });
   const yorenet = stub(YoreNet, {
     ...realImpl(YoreNet),
     props: { networkState: { get: () => netState }, peerStats: { get: () => stats } },
@@ -755,6 +788,9 @@ function fakeDesktop() {
         audio,
         speech,
         yorenet,
+        packages,
+        // One synced folder (the real list reads IndexedDB).
+        createTestShelf().bindings[1],
         // A YoreNet with this desktop alone on it.
         createTestRoomHub().peer("me"),
         // A virtual network whose connections loop back to this desktop.

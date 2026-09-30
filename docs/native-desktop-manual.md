@@ -1,70 +1,81 @@
 # Try the native desktop on macOS
 
-The current launcher still uses the earlier CanvasKit CPU/SDL presentation
-path. Compiled native Skia with direct Metal presentation is under investigation;
-this command does not yet exercise that GPU backend.
+The native development launcher uses Bun FFI, compiled Skia Ganesh Metal and an
+SDL3 window in one process. Browser and native use the same desktop startup,
+shell, apps and drawing calls. Native frames stay on the GPU through presentation;
+CPU readback occurs only for an explicitly requested screenshot/export.
 
-From the repository root:
+## First setup
+
+macOS arm64, Xcode command-line tools, CMake, Ninja, Python 3 and Bun are required.
+Build the pinned native dependencies into an external cache:
 
 ```sh
-bun run native:desktop
+bun scripts/native/build-skia-dependencies.mjs \
+  --cache "$HOME/Library/Caches/Yore Native/skia" --fetch --build
+curl -fL https://github.com/libsdl-org/SDL/releases/download/release-3.4.16/SDL3-3.4.16.tar.gz \
+  -o /private/tmp/SDL3-3.4.16.tar.gz
+bun scripts/native/build-macos-sdl3.mjs \
+  --source-tar /private/tmp/SDL3-3.4.16.tar.gz \
+  --output "$HOME/Library/Caches/Yore Native/sdl3-3.4.16"
 ```
 
-The launcher loads TypeScript and assets directly from this checkout, without
-bundling or copying them. It compiles the native helper and addon only when
-native build inputs change, then opens a desktop using the web shell's actual
-Start menu, Quick Launch, task buttons, clock, and Show Desktop implementations. Click **Start**,
-hover a category to open its submenu, and select an app. Calc, Reversi, and Brush
-are verified through this shared composition. The complete catalog is listed; apps requiring unavailable host
-capabilities display a launch error.
+The Skia recipe verifies the exact source commit, CSS line-height patch, build
+flags and resulting archives. Its default builds native Skia only. The optional
+`--bindings-proof` preserves the historical JSI investigation; it is not part of
+this runtime. Fetching is explicit and build-time only. Runtime requires no
+network downloads. See [native source provenance](../vendor/skia/SOURCE.md).
 
-Click a task button to activate its window. Click the active task again to
-minimize it; click once more to restore it. Minimization keeps the process and
-window alive. The rendered window's minimize and close controls use the same
-window manager. Dirty Brush draft deletion requires a confirmation service
-that is not available in the native host, so that close action refuses deletion.
+The SDL recipe verifies its pinned tarball hash and requires a new output
+directory. With that installation available:
 
-Use an app's secondary-click menu to pin it to Quick Launch. Pins and their order
-persist in the desktop profile. Native profiles do not yet seed the browser's
-default pins; file and folder pins report unavailable opening services.
+```sh
+bun run native:desktop --sdl "$HOME/Library/Caches/Yore Native/sdl3-3.4.16/install"
+```
 
-To save and quit, close the **outer macOS window** with its red close button.
-Wait for `Clean shutdown complete` before relaunching. The shell starts with an
-empty taskbar; opening Brush restores its saved draft from the same profile.
+Use `--skia-cache /absolute/path/to/cache` for a different verified Skia cache.
+Subsequent launches recover the SDL installation from the native build manifest.
+The launcher verifies cached outputs and recompiles the FFI library when native
+source, headers, dependencies or toolchain change. It never bundles/copies app
+TypeScript or assets. Checkout edits take effect on the next launch; development
+is restart-based. The earlier CPU helper/package probes are not the launcher.
 
-The desktop profile is separate from the single-app Brush test profile:
+## Use and quit
+
+Click Start, hover a category, then select an app. The same desktop startup
+provides icons, wallpaper, taskbar, tray, startup items and window policy on both
+hosts. Unsupported native host services fail explicitly; inclusion in the app
+catalog is not a claim that every application is supported.
+
+Close the **outer macOS window** and wait for `Clean shutdown complete` before
+relaunching. Shutdown awaits application and shared service cleanup before
+releasing the GPU context, filesystem and storage. There is no forced process
+exit. The profile persists separately from browser data:
 
 ```text
 ~/Library/Application Support/Yore Native Test/desktop-profile
 ```
 
-Choose another named test profile without deleting existing data:
+Choose another named profile without deleting existing data:
 
 ```sh
 bun run native:desktop --profile "$HOME/Library/Application Support/Yore Native Test/desktop-trial"
 ```
 
-The native toolchain and pinned SDL build are required. On first setup, pass
-`--sdl-build /absolute/path/to/sdl-build`; subsequent launches reuse that SDL
-dependency. JavaScript/TypeScript and asset edits take effect on the next launch;
-only native source/toolchain changes require compilation. Development is currently
-restart-based, not live reload. Packaging remains a separate distribution workflow. See the [native helper README](../sdk/platform/native/macos-helper/README.md).
+`bun run native:brush` boots the same desktop and requests Brush using its
+separate `brush-profile`. Its document presentation is currently rejected by the
+native host; see the [Brush status](native-brush-manual.md). Byte-level integration
+tests preserve straight RGBA document/history data, but do not prove a working
+Brush GUI or document mount.
 
-This milestone provides the shared categorized launcher and taskbar, window
-switching, Show Desktop, and durable application storage. Native composition
-still omits tray, workspace and volume controls, task previews,
-desktop icons, and wallpaper. File opening, Run, Lock, Log Off, and maximize
-actions report unavailable services. Native document title menus, rename,
-sharing, and export are also unavailable. Native keyboard shortcuts, text/IME, accessibility, and
-outside-window pointer capture remain unfinished. Automated app interaction
-uses the real CPU Skia renderer and pointer router; the packaged SDL check
-proves boot, resize, presentation, and clean shutdown, not physical input.
+## Diagnostics and limits
 
-After packaging, the existing bounded native probe can check shell boot,
-resize, presentation, and shutdown without injecting input:
+`--trace /private/tmp/native-trace.json` records bounded host input, draw and
+Metal presentation diagnostics at shutdown. Tracing does not capture pixels or
+perform per-frame readback. A GPU submission timestamp alone is not display
+latency; measurements pair actual input timestamps with Metal presented times.
 
-```sh
-YORE_NATIVE_DESKTOP_SHELL=1 bun scripts/native/probe-macos-helper-phase2-desktop.mjs
-```
-
-It verifies the package record and writes evidence under `/private/tmp`.
+IME and native text-selection clipboard integration remain unfinished. Modal,
+sheet and document presentation services that require browser realization can
+still reject. This launcher is a development path, not a distributable app
+bundle or a claim of complete native host parity.

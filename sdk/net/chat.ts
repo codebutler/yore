@@ -36,10 +36,6 @@ const APP_ID = "yore-buzz";
 // recv handlers (buzz's own-tab IMs/read-receipts use it), and a looped-back
 // message arrives from `selfPeerId()`.
 export type PeerTarget = string;
-type ActionPair<T> = [
-  (payload: T, target?: PeerTarget) => Promise<void>,
-  (fn: (payload: T, peerId: string, metadata?: unknown) => void) => void,
-];
 // The lobby's actions, as the fabric really drives them: its loopback
 // target and sender is the SELF symbol, which traceSend/traceRecv map to
 // and from `selfPeerId()`.

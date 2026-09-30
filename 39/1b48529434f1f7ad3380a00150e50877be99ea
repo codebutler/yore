@@ -1,0 +1,66 @@
+sdk/wren/language/service.ts
+  s_1a5e6f788db575::t_c4c0703ade5e74 53-61,1590
+  s_1a5e6f788db575::t_97b274ac7a671d 1722-1723
+  s_1a5e6f788db575::t_7c345593541371 140-142,1538-1539,1548-1561,1564,1576-1579,1584-1589,1591-1593,1614-1637,1640-1661,1663,1667,1669,1673-1721,1724,2125-2134
+  s_1a5e6f788db575::t_85d4c0bedb050e 1725,2135
+apps/text/view.test.ts
+  s_1a5e6f788db575::t_0d7a0202a1eff4 59
+sdk/gui/toolkit.ts
+  s_1a5e6f788db575::t_666a19d02b294b 415-416
+sdk/wren/language/arguments.test.ts
+  s_1a5e6f788db575::t_97b274ac7a671d 41,48-50
+  s_1a5e6f788db575::t_0aa3595d4834d2 45-46,117-120
+  s_1a5e6f788db575::t_4590f1665783a9 127-128
+  s_1a5e6f788db575::t_5e3b5b8dc7e320 1-40,42-44,47,51-116,121-126,129-139
+sdk/wren/language/library.ts
+  s_1a5e6f788db575::t_46f6bb0a3ea253 9,278
+sdk/platform/renderer/types.ts
+  s_1a5e6f788db575::t_666a19d02b294b 176-177
+sdk/platform/code-editor-vendor.ts
+  s_1a5e6f788db575::t_ee9189fcdec12a 1671,1676-1678
+  s_1a5e6f788db575::t_97b274ac7a671d 1680-1681
+  s_1a5e6f788db575::t_1b161983219ec7 114,1154,1190,1387,1653-1664,1667-1670,1672-1675,1679,1682-1688,1718-1723,1726,1739-1740,2012-2026
+  s_1a5e6f788db575::t_9f81c70be2cd1f 2027
+sdk/wren/language/arguments.ts
+  s_1a5e6f788db575::t_97b274ac7a671d 40-42,141-145
+  s_1a5e6f788db575::t_6864c215b31d4f 110-112
+  s_1a5e6f788db575::t_f76e45dc669385 1-39,43-109,113-140,146-176
+sdk/gui/internal/widgets/code-editor.ts
+  s_1a5e6f788db575::t_1b161983219ec7 21,44,161-167
+  s_1a5e6f788db575::t_6f3dba11f77def 168-169
+sdk/platform/code-editor.ts
+  s_1a5e6f788db575::t_1b161983219ec7 91-93,279
+sdk/wren/typing/typing.test.ts
+  s_1a5e6f788db575::t_da07e4e8e967af 68,254,335-338
+  s_1a5e6f788db575::t_8991f59c7c9a05 339-340
+sdk/wren/language/editor.ts
+  s_1a5e6f788db575::t_05bdf11c31008d 260,317-343
+sdk/wren/typing/binding.ts
+  s_1a5e6f788db575::t_da07e4e8e967af 4-6,48-49,57-58,65-66
+sdk/wren/language/types.ts
+  s_1a5e6f788db575::t_c4c0703ade5e74 44-46
+  s_1a5e6f788db575::t_46f6bb0a3ea253 9-10
+sdk/wren/typing/assign.ts
+  s_1a5e6f788db575::t_da07e4e8e967af 23-26
+sdk/wren/typing/model.ts
+  s_1a5e6f788db575::t_da07e4e8e967af 126-127,129
+sdk/platform/renderer/code-editor-contract.ts
+  s_1a5e6f788db575::t_666a19d02b294b 86-100,102-104,106,109-111,284-286
+  s_1a5e6f788db575::t_97b274ac7a671d 101,105,107-108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "391b48529434f1f7ad3380a00150e50877be99ea",
+  "prompts": {},
+  "sessions": {
+    "s_1a5e6f788db575": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f024959d-9f51-4986-a315-37a15523d936",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

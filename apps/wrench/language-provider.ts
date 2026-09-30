@@ -200,6 +200,32 @@ function userControlClass(): LangClass {
         params: [{ name: "name" }],
         returns: widgets,
       },
+      ...(["visible", "enabled"] as const).flatMap((n): LangMember[] => {
+        const about =
+          n === "visible"
+            ? "Whether it shows on the form that placed it (its Visible row there)."
+            : "Whether it takes clicks, keys and focus (its Enabled row there).";
+        return [
+          {
+            name: n,
+            kind: "getter",
+            isStatic: false,
+            display: n,
+            typed: `${n}: Bool`,
+            description: about,
+            returns: { kind: "class", name: "Bool" },
+          },
+          {
+            name: n,
+            kind: "setter",
+            isStatic: false,
+            display: `${n}=(value)`,
+            typed: `${n}=(value: Bool)`,
+            description: about,
+            params: [{ name: "value" }],
+          },
+        ];
+      }),
       {
         name: "raise",
         kind: "method",

@@ -42,12 +42,15 @@ import type { PrintOptions } from "../../gui/toolkit.ts";
 import { Form } from "../../gui/form.ts";
 import { type AnyControlInstance, type PropValue } from "./controls/registry.ts";
 import { projectControls, runControls } from "./controls/project-controls.ts";
+import type { JsonValue } from "../../std/json-value.ts";
 import {
-  surfaceInstance,
+  SURFACE_PROPS,
+  codeValues,
+  placedSurface,
+  tagValue,
   userControlEventClass,
   type UserControlUnit,
 } from "./controls/user-control.ts";
-import { codeProperties } from "./controls/code-properties.ts";
 import { findClass, outline } from "./code-model.ts";
 import {
   deliverIntent,
@@ -338,7 +341,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   /** Each part's host form and placing control (runtime.ts's hostOfPart). */
   const hostOfPart = new Map<string, { hostId: string; controlId: string }>();
   /** Each part's code properties' stored values. */
-  const partValues = new Map<string, Record<string, PropValue>>();
+  const partValues = new Map<string, Record<string, JsonValue>>();
   /** Every part on a form, nested ones after their host (the Unload order). */
   const partsOf = (id: string): string[] =>
     (partsOn.get(id) ?? []).flatMap((part) => [part, ...partsOf(part)]);
@@ -365,15 +368,8 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     for (const e of unit.doc.form.exposed ?? [])
       if (props[e.name] !== undefined)
         all.get(copyObjectId(id, e.control))?.instance.set(e.prop, props[e.name]!);
-    partValues.set(
-      id,
-      Object.fromEntries(
-        codeProperties(unit.doc)
-          .rows.filter((r) => props[r.key] !== undefined)
-          .map((r) => [r.key, props[r.key]!]),
-      ),
-    );
-    return surfaceInstance(formRoots.get(id)!, props, () => {});
+    partValues.set(id, codeValues(unit.doc, props));
+    return placedSurface(formRoots.get(id)!, props, () => {});
   }
   /** Each run form's key (`this.key`). */
   const keys = new Map<string, string | null>();
@@ -686,11 +682,17 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       // runtime.ts's forwardPart / raiseFromPart.
       "wrench.forward": json((fid: string, name: string, value?: PropValue) => {
         const part = forms.get(fid)!;
+        if (SURFACE_PROPS.has(name)) {
+          const c = all.get(hostOfPart.get(fid)!.controlId)!;
+          if (value !== undefined) c.instance.set(name, value);
+          return c.instance.get(name);
+        }
         const e = (part.doc.form.exposed ?? []).find((x) => x.name === name);
         const c = e && all.get(copyObjectId(fid, e.control));
         if (!e || !c) throw new Error(`${part.doc.form.name} has no property ${name}.`);
         if (value !== undefined) c.instance.set(e.prop, value);
-        return c.instance.get(e.prop);
+        const kind = types.type(c.spec.type).props.find((p) => p.key === e.prop)?.kind ?? "";
+        return tagValue(kind, c.instance.get(e.prop));
       }),
       "wrench.raise": json((fid: string, event: string, fields: Record<string, unknown>) => {
         const part = forms.get(fid)!;
@@ -1221,6 +1223,10 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     { library: true, ...(stepInto ? { debug: true, stepInto: true } : {}) },
   );
   if (started !== 0) throw new Error(`start failed: ${JSON.stringify(vm.errors())}`);
+  // What the startup queued (a UserControl's Changed raised in a Load) runs
+  // after it, as runtime.ts's queue delivers it.
+  const queued = await settled();
+  if (queued !== 0) throw new Error(`a startup event failed: ${JSON.stringify(vm.errors())}`);
 
   // `Form` with no form named is the startup form (a one-form sample's).
   const target = (object: string, form?: string) =>

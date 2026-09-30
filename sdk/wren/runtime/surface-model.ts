@@ -25,6 +25,8 @@ const PLACEMENT_NAMES = new Set([
   "widthSizing",
   "heightSizing",
   "tabIndex",
+  "visible",
+  "enabled",
 ]);
 
 /** The Exposed row's text: `name = control.property` per line (a control

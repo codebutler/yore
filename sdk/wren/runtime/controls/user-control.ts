@@ -11,6 +11,7 @@
 // and the events it RAISES, each delivered as a `<Name><Event>Event`.
 
 import type { Widget } from "../../../gui/toolkit.ts";
+import type { JsonValue } from "../../../std/json-value.ts";
 import type { ExposedProp, FormDoc, RaisedEvent } from "../form-model.ts";
 import { surfaceImageParts } from "../print-view.ts";
 import { codeProperties } from "./code-properties.ts";
@@ -49,7 +50,28 @@ const PLACEMENT = new Set([
   "widthSizing",
   "heightSizing",
   "tabIndex",
+  "visible",
+  "enabled",
 ]);
+
+/** What a placed UserControl's surface itself takes, the form's say over it
+ *  at run time as on any control: shown or not, enabled or not. */
+export const SURFACE_PROPS: ReadonlySet<string> = new Set(["visible", "enabled"]);
+
+/** A running placed UserControl: its surface, whose Visible and Enabled are
+ *  the Box's it is (and follow the form's stored values). */
+export function placedSurface(
+  widget: Widget,
+  props: Readonly<Record<string, PropValue>>,
+  dispose: () => void,
+): AnyControlInstance {
+  const inner = builtinControlType("Box")!.adopt(widget);
+  for (const prop of SURFACE_PROPS)
+    if (props[prop] !== undefined && props[prop] !== null) inner.set(prop, props[prop]!);
+  return surfaceInstance(widget, props, dispose, (prop, value) => {
+    if (SURFACE_PROPS.has(prop)) inner.set(prop, value);
+  });
+}
 
 /** The class a UserControl event's `e` is: `RatingChangedEvent`. */
 export function userControlEventClass(unit: string, event: string): string {
@@ -102,6 +124,27 @@ export function surfaceInstance(
     press() {},
     dispose,
   };
+}
+
+/** A stored value as a UserControl's run class takes it (F15.3): a colour
+ *  or font tagged with its class (the prelude parses it back), anything else
+ *  as it is. */
+export function tagValue(kind: string, value: PropValue): JsonValue {
+  if ((kind === "color" || kind === "font") && typeof value === "string" && value !== "")
+    return { kind_: kind === "color" ? "Color" : "Font", text: value };
+  return value as JsonValue;
+}
+
+/** The stored values of a placed UserControl's code properties, tagged. */
+export function codeValues(
+  doc: FormDoc,
+  props: Readonly<Record<string, PropValue>>,
+): Record<string, JsonValue> {
+  return Object.fromEntries(
+    codeProperties(doc)
+      .rows.filter((r) => props[r.key] !== undefined)
+      .map((r) => [r.key, tagValue(r.kind, props[r.key]!)]),
+  );
 }
 
 /** The keys of a placed UserControl's props its instance takes at run time:

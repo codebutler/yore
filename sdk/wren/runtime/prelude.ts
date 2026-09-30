@@ -356,10 +356,20 @@ class WrenchParts_ {
   }
   static make_(docId) { __makers[docId].call() }
   // A forwarded property of UserControl fid: its control's value (F15.3).
-  static forward_(fid, name) { Host.callJSON("wrench.forward", [fid, name]) }
+  static forward_(fid, name) { decode_(Host.callJSON("wrench.forward", [fid, name])) }
   static forward_(fid, name, value) {
-    Host.callJSON("wrench.forward", [fid, name, value])
+    Host.callJSON("wrench.forward", [fid, name, encode_(value)])
     return value
+  }
+  // A colour or font crosses as its text (what its row stores), tagged with
+  // its class so it comes back as one.
+  static encode_(v) {
+    if (v == null || v is Num || v is String || v is Bool || v is List || v is Map) return v
+    return v.toString
+  }
+  static decode_(v) {
+    if (v is Map && v.containsKey("kind_")) return Refs_.cls(v["kind_"]).parse(v["text"])
+    return v
   }
   // An event UserControl fid raises, to the form that placed it. While the
   // form's stored values are applied (before any Load) nothing is raised:
@@ -658,6 +668,11 @@ export function userControlBaseSource(
     `  controls { WrenchForm_.group_(fid_, null) }`,
     `  group(name) { WrenchForm_.group_(fid_, name) }`,
     ...u.objects.map((o) => `  ${o.name} { WrenchForms_.own_(this, ${wrenString(o.id)}) }`),
+    // Shown and enabled, as the form that placed it has it (F15.3).
+    ...["visible", "enabled"].flatMap((n) => [
+      `  ${n} { WrenchParts_.forward_(fid_, ${wrenString(n)}) }`,
+      `  ${n}=(value) { WrenchParts_.forward_(fid_, ${wrenString(n)}, value) }`,
+    ]),
     // Its forwarded properties read and write one of its controls' (F15.3).
     ...forwarded.flatMap((n) => [
       `  ${n} { WrenchParts_.forward_(fid_, ${wrenString(n)}) }`,
@@ -669,7 +684,8 @@ export function userControlBaseSource(
     // The form's stored values for its code properties, through its setters.
     "  applyProps_(m) {",
     ...codeProps.map(
-      (n) => `    if (m.containsKey(${wrenString(n)})) this.${n} = m[${wrenString(n)}]`,
+      (n) =>
+        `    if (m.containsKey(${wrenString(n)})) this.${n} = WrenchParts_.decode_(m[${wrenString(n)}])`,
     ),
     "  }",
     "  raise_(method, args) {",

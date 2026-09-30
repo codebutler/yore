@@ -834,6 +834,46 @@ describe("Star Rating", () => {
     sample.vm.dispose();
   });
 
+  test("a form's code reaches a placed one's visible, enabled, value and forwarded color", async () => {
+    const project = loadProject("star-rating.wrench");
+    const form = project.forms[0]!;
+    const code = form.doc.code.replace(
+      "class Form1 is Form {",
+      `class Form1 is Form {
+  onLoad(e) {
+    food.visible = false
+    service.enabled = false
+    service.value = 4
+    service.color = Color.danger
+    foodLabel.text = "%(food.visible) %(service.enabled) %(service.value) %(service.color)"
+  }
+`,
+    );
+    const variant: ProjectDoc = {
+      ...project,
+      forms: [
+        {
+          ...form,
+          doc: {
+            ...form.doc,
+            form: { ...form.doc.form, handlers: { Load: "onLoad" } },
+            code: `import "std/color" for Color\n${code}`,
+          },
+        },
+      ],
+    };
+    const sample = await run(variant);
+    expect(sample.vm.errors()).toEqual([]);
+    expect(sample.get("food", "visible")).toBe(false);
+    expect(sample.get("service", "enabled")).toBe(false);
+    expect(sample.controlOf("u_rating~c_rating2", "score")).toBe("4 / 5");
+    expect(sample.get("foodLabel", "text")).toBe("false false 4 danger");
+    // Set from code (not a stored value), its Changed is raised: queued, it
+    // is heard once Load has run.
+    expect(sample.get("heard", "text")).toBe("Service: 4 of 5");
+    sample.vm.dispose();
+  });
+
   test("a UserControl inside another: the inner one loads first, the form last", async () => {
     const project = loadProject("star-rating.wrench");
     const rating = project.userControls[0]!;

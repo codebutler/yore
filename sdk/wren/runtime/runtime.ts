@@ -239,7 +239,7 @@ export interface RunCallbacks {
 export interface RunFrame {
   /** Its index in the VM's stack (what evaluate and children take). */
   readonly index: number;
-  /** Wren's name for the function: "button1_Click()", "(script)". */
+  /** Wren's name for the function: "addContact(_)", "(script)". */
   readonly function: string;
   /** The form or module (id) the frame runs in; null for library code. */
   readonly unit: string | null;
@@ -2242,7 +2242,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return at ? `${lib!.title} › ${at.module}, line ${at.line}` : written.module;
   }
 
-  /** "button1_Click() in Form1", for the error sheet. */
+  /** "addContact(_) in Form1", for the error sheet. */
   function whereStopped(p: RunPause): string {
     const frame = p.frames.find((f) => !f.library);
     if (!frame) return "the program";

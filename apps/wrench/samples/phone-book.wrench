@@ -1,4 +1,4 @@
-version: 8
+version: 9
 project:
   name: Phone Book
   description: Imports the Contacts library and shows its address book.
@@ -10,6 +10,8 @@ forms:
       text: Phone Book
       width: 320
       height: 300
+      handlers:
+        Load: formLoad
     controls:
       - id: c_name
         type: Input
@@ -41,6 +43,8 @@ forms:
         width: 44
         height: 26
         tabIndex: 2
+        handlers:
+          Click: addButtonClick
         props:
           text: "&Add"
           default: true
@@ -52,6 +56,8 @@ forms:
         width: 300
         height: 26
         tabIndex: 3
+        handlers:
+          Input: searchTextInput
         props:
           value: ""
           placeholder: Search
@@ -76,15 +82,16 @@ forms:
           text: ""
     menus: []
     code: |
-      import "gui/form" for Form
+      import "gui/form" for Form, FormLoadEvent
       import "/Home/Library/Wrench/Libraries/Contacts.wrench" for Contacts
+      import "gui/toolkit" for PressSample, Button, TextControlInputEvent, Input
 
       // The address book lives in the Contacts library: this project only shows
       // it. Change the library and every project that imports it runs the change.
       class PhoneBook is Form {
-        Form_Load() { show_(Contacts.all) }
+        formLoad(e as FormLoadEvent) { show_(Contacts.all) }
 
-        addButton_Click() {
+        addButtonClick(e as PressSample(of Button)) {
           if (nameText.value.trim() == "") return
           Contacts.add(nameText.value.trim(), phoneText.value.trim())
           nameText.value = ""
@@ -92,7 +99,7 @@ forms:
           show_(Contacts.all)
         }
 
-        searchText_Input() { show_(Contacts.matching(searchText.value)) }
+        searchTextInput(e as TextControlInputEvent(of Input)) { show_(Contacts.matching(searchText.value)) }
 
         show_(list) {
           cards.options = list.map {|c| Contacts.card(c) }.toList

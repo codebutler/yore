@@ -3,7 +3,7 @@
 // The `.wrench` file IS the project (one userFS record, so multi-form never
 // collides with one-window-per-inode):
 //
-//   version: 8
+//   version: 9
 //   project:
 //     name: Tip Calculator
 //     description: ""

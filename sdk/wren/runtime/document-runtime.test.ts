@@ -7,8 +7,10 @@ import {
   documentCfgFor,
   encodeDocument,
   openDocumentFile,
+  openSharedDocument,
   type DocumentFileDeps,
 } from "./document-runtime.ts";
+import { createTestSessionHub } from "./test-session.ts";
 import type { DocumentSpec } from "./project-model.ts";
 
 const SPEC: DocumentSpec = {
@@ -191,6 +193,95 @@ test("revert: reads the restored file back, without a save or a new step", async
   expect(open.document.value).toBe("two");
 });
 
+describe("sharing (G7.3)", () => {
+  const ADA = { pubkey: "a".repeat(64), screenName: "Ada" };
+  const BOB = { pubkey: "b".repeat(64), screenName: "Bob" };
+  const settle = async () => {
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+  };
+
+  test("a text document: the peer sees it, edits cross both ways, the host saves them", async () => {
+    const hub = createTestSessionHub();
+    const files = fakeFiles("eggs");
+    const hostOpen = await openDocumentFile(files.deps, SPEC, "x", "7", () => null);
+    const session = hub.sessions(ADA).host({ name: "Shopping", scheme: "jotter" });
+    expect(session.invite.startsWith("jotter:join?")).toBe(true);
+    hostOpen.attachSession(session);
+    const host = hostOpen.document;
+    const shares: boolean[] = [];
+    host.onShareChange((e) => shares.push(e.sharing));
+    expect([host.sharing, host.editable]).toEqual([true, true]);
+    // Undo and Revert are off while it is shared.
+    host.set("eggs, milk", "Typing");
+    expect(hostOpen.history.canUndo()).toBe(false);
+    expect(hostOpen.revert.enabled()).toBe(false);
+
+    const peerOpen = openSharedDocument(SPEC, hub.sessions(BOB).join(session.invite));
+    const peer = peerOpen.document;
+    // Read only until the host is there; then the host's text.
+    expect(peer.editable).toBe(false);
+    expect(() => peer.set("nope")).toThrow("read only");
+    await settle();
+    expect([peer.value, peer.name, peer.editable, peer.sharing]).toEqual([
+      "eggs, milk",
+      "Shopping",
+      true,
+      true,
+    ]);
+
+    const heard: [unknown, boolean][] = [];
+    host.onChange((e) => heard.push([e.value, e.local]));
+    peer.set("eggs, milk, bread");
+    await settle();
+    // The host hears it as content from elsewhere, and saves it for everyone.
+    expect(heard).toEqual([["eggs, milk, bread", false]]);
+    files.timers.at(-1)!();
+    await settle();
+    expect(files.writes.at(-1)!.body).toBe("eggs, milk, bread");
+    // Its own echo is not heard again: one change, not two.
+    const peerHeard: unknown[] = [];
+    peer.onChange((e) => peerHeard.push(e.value));
+    host.set("toast");
+    await settle();
+    expect(peerHeard).toEqual(["toast"]);
+    expect(heard).toEqual([
+      ["eggs, milk, bread", false],
+      ["toast", true],
+    ]);
+
+    // Stopping ends the session; the peer turns read only; Undo is back.
+    await hostOpen.detachSession();
+    await settle();
+    expect([host.sharing, peer.editable]).toEqual([false, false]);
+    // The peer keeps the host's document name after the host has gone.
+    expect(peer.name).toBe("Shopping");
+    expect(shares.at(-1)).toBe(false);
+    host.set("toast and jam", "Typing");
+    expect(hostOpen.history.canUndo()).toBe(true);
+  });
+
+  test("a JSON document is shared by key: two people's keys both stay", async () => {
+    const hub = createTestSessionHub();
+    const spec = { ...SPEC, content: "json" as const };
+    const files = fakeFiles('{"a":1}');
+    const hostOpen = await openDocumentFile(files.deps, spec, "x", "7", () => null);
+    const session = hub.sessions(ADA).host({ name: "Scores" });
+    hostOpen.attachSession(session);
+    const peerOpen = openSharedDocument(spec, hub.sessions(BOB).join(session.invite));
+    await settle();
+    expect(peerOpen.document.value).toEqual({ a: 1 });
+    hostOpen.document.set({ a: 1, b: 2 });
+    peerOpen.document.set({ a: 1, c: 3 });
+    await settle();
+    expect(hostOpen.document.value).toEqual({ a: 1, b: 2, c: 3 });
+    expect(peerOpen.document.value).toEqual({ a: 1, b: 2, c: 3 });
+    // A document that is not a Map is shared whole.
+    hostOpen.document.set([1, 2]);
+    await settle();
+    expect(peerOpen.document.value).toEqual([1, 2]);
+  });
+});
+
 describe("export", () => {
   const deps = (answers: Record<string, unknown>) => ({
     answered: new Set(Object.keys(answers)),
@@ -262,6 +353,9 @@ describe("the app's document block (project-model)", () => {
     );
     expect(bad({ form: "f_jot", label: "J", type: "jot", exports: ["png"] })).toContain(
       "is not an export format",
+    );
+    expect(bad({ form: "f_jot", label: "J", type: "jot", share: true })).toContain(
+      "needs a URL scheme",
     );
   });
 });

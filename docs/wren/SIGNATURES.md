@@ -672,12 +672,19 @@ The document a window shows: its file, and its content as one value.
 - `isDraft` → `gui/document.Document.isDraft` — `isDraft: bool (read-only)`. Whether it is still an unsaved draft (Save… or a rename keeps it).
 - `edited` → `gui/document.Document.edited` — `edited: bool (read-only)`. Whether it has been changed since it opened.
 - `value` → `gui/document.Document.value` — `value: any (read-only)`. The content: text, or a Map/List for a JSON document.
+- `shareState` → `gui/document.Document.shareState` — `shareState: DocumentShare (read-only)`. Where its YoreLink sharing is: whether it is shared, who hosts it, how many are here.
+- `sharing` → `gui/document.Document.sharing` — `sharing: bool (read-only)`. Whether it is shared in a YoreLink session (the title menu's YoreLink…, or `share`).
+- `editable` → `gui/document.Document.editable` — `editable: bool (read-only)`. Whether `set` may change it now: false for a peer until the host is there, and after they leave.
 - `set(_)` → `gui/document.Document.set` — `set(value: any)`. Replaces the content, as one step of Undo named `label`; marks the document edited and saves it.
 - `set(_,_)` → `gui/document.Document.set` — `set(value: any, label: string?)`. Replaces the content, as one step of Undo named `label`; marks the document edited and saves it.
 - `markEdited()` → `gui/document.Document.markEdited` — `markEdited()`. Marks it edited without changing the content (the close prompt then asks).
 - `save()` → `gui/document.Document.save` — `save()`. Writes it now, rather than when editing pauses.
+- `share()` → `gui/document.Document.share` — `share()`. Shares it: hosts a YoreLink session and shows the invite, as the title menu's YoreLink… does.
+- `stopSharing()` → `gui/document.Document.stopSharing` — `stopSharing()`. Ends its YoreLink session (the host), or leaves it (someone it was shared with).
+- `showShareInfo()` → `gui/document.Document.showShareInfo` — `showShareInfo()`. Shows who is here and the invite (a ShareStatus chip's click).
 - `onChange(_)` → `gui/document.Document.onChange` — `onChange(fn: Fn(e))`. The content changed: by `set` (local), or from elsewhere — Undo, a restored version, a collaborator — when the form should show it.
 - `onPathChange(_)` → `gui/document.Document.onPathChange` — `onPathChange(fn: Fn(e))`. The file was renamed or moved.
+- `onShareChange(_)` → `gui/document.Document.onShareChange` — `onShareChange(fn: Fn(e))`. Its sharing changed: it was shared or stopped, someone came or went, or the host connected or left — when a form should enable or disable its editing (`e.editable`).
 
 ## DocumentChange (value, import "gui/document")
 
@@ -692,6 +699,18 @@ The value changed, and whether this program changed it.
 The document's file moved or was renamed.
 
 - `path` — `path: string`. Its path now.
+- `source` — `source: Document?`. The object the event happened to: the one whose handler or block it is.
+
+## DocumentShare (value, import "gui/document")
+
+Where a document's YoreLink sharing is.
+
+- `sharing` — `sharing: bool`. Whether it is in a YoreLink session.
+- `role` — `role: string`. "host" (this user shares it), "peer" (someone shared it with them) or "" (not shared).
+- `state` — `state: string`. "connecting" (a peer waiting for the host), "connected", "disconnected" (the host left) or "".
+- `editable` — `editable: bool`. Whether `set` may change it now: false for a peer until the host is there.
+- `hostName` — `hostName: string`. The host's screen name, once they have proved who they are ("" before).
+- `memberCount` — `memberCount: num`. How many people are in the session, the user included (0 when not shared).
 - `source` — `source: Document?`. The object the event happened to: the one whose handler or block it is.
 
 ## Gradient (value, import "gui/drawing")
@@ -1534,6 +1553,15 @@ A round status light — online, busy, off.
 - `bindRing(_)` (Wren) — `bindRing(signal: any)`. `ring()` that follows a signal.
 - `glow(_)` → `gui/status.Dot.glow` — `glow(blurColor: Color)`. Makes the dot glow: a soft halo in `blurColor` and a 2px ring.
 - `glow(_,_)` → `gui/status.Dot.glow` — `glow(blurColor: Color, ringColor: Color?)`. Makes the dot glow: a soft halo in `blurColor` and a 2px ring.
+
+## ShareStatus (class is Box, import "gui/status")
+
+The YoreLink chip: while a document is shared, who hosts it and how many are here.
+
+- `static new()` (Wren) — `new()`. A YoreLink chip, hidden until something is shared.
+- `document(_)` → `gui/status.ShareStatus.document` — `document(document: Document)`. Follows `document`'s sharing: shown while it is shared, hidden when it is not, and a click opens its share sheet.
+- `show(_)` → `gui/status.ShareStatus.show` — `show(info: {role: ("host" | "peer")?, state: string?, memberCount: num?, hostName: string?})`. Shows the chip for a session as `info` describes it.
+- `clear()` → `gui/status.ShareStatus.clear` — `clear()`. Hides the chip (nothing is shared).
 
 ## EmptyState (class is Label, import "gui/status")
 
@@ -3708,8 +3736,9 @@ A datagram that arrived on a UDP listener.
 YoreLink: share live values with other people — host a session, send the invite, edit together.
 
 - `static host()` → `net/yorelink.YoreLink.host` — `host() → Session`. Starts a session this program hosts, coming online first; share its `invite` with the people you want in.
-- `static host(_)` → `net/yorelink.YoreLink.host` — `host(options: {name: string?}?) → Session`. Starts a session this program hosts, coming online first; share its `invite` with the people you want in.
+- `static host(_)` → `net/yorelink.YoreLink.host` — `host(options: {name: string?, scheme: string?}?) → Session`. Starts a session this program hosts, coming online first; share its `invite` with the people you want in.
 - `static join(_)` → `net/yorelink.YoreLink.join` — `join(invite: string) → Session`. Joins the session `invite` opens, coming online first; it may edit once `waitForHost` says the host is there.
+- `static join(_,_)` → `net/yorelink.YoreLink.join` — `join(invite: string, options: {scheme: string?}?) → Session`. Joins the session `invite` opens, coming online first; it may edit once `waitForHost` says the host is there.
 
 ## Session (class, import "net/yorelink")
 

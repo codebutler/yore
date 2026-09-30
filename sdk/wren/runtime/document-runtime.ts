@@ -20,11 +20,15 @@ import type { Menu } from "../../gui/internal/menu-tree.ts";
 import type { Window } from "../../gui/internal/widgets/window.ts";
 import {
   documentMoved,
+  documentShareChanged,
   makeDocument,
   replaceDocumentValue,
+  type DocumentShare,
   type WindowDocument,
 } from "../../gui/internal/document.ts";
 import { createHistory } from "../../lib/history.ts";
+import type { Session } from "../../net/yorelink.ts";
+import { diffSnapshots, snapshotUnits } from "../../net/yorelink/internal/model-diff.ts";
 import type { DocumentContent, DocumentSpec } from "./project-model.ts";
 
 /** A file's body as the document's value. A JSON file that does not parse
@@ -118,9 +122,25 @@ export interface DocumentRevert {
   apply(): Promise<void>;
 }
 
+/** What the embedder does when the program (or the document menu) asks to
+ *  share, stop sharing, or show the share sheet: host the session and show
+ *  its invite. It calls `attachSession` with the session it made. */
+export interface DocumentShareHooks {
+  share(open: OpenDocument): Promise<void>;
+  stopSharing(open: OpenDocument): Promise<void>;
+  showShareInfo(open: OpenDocument): void;
+}
+
 /** One open document: its handle, and the embedder's controls. */
 export interface OpenDocument {
   readonly document: WindowDocument;
+  /** The YoreLink session it is shared in, or null. */
+  session(): Session | null;
+  /** Share it in `session` (the host's, or the one a peer joined): its value
+   *  follows the session's, both ways, and Undo is off while it lasts. */
+  attachSession(session: Session): void;
+  /** Leave the session and keep the value as it is now. */
+  detachSession(): Promise<void>;
   /** Its Undo history, for the window (`setWindowHistory`). */
   readonly history: DocumentHistory;
   /** Its Revert to ▸, for the window (`setWindowRevert`). */
@@ -144,7 +164,12 @@ export async function openDocumentFile(
   creator: string,
   id: string,
   windowOf: () => Window | null,
-  events: { onGone(): void; onPath?(path: string): void; step?(label: string): void } = {
+  events: {
+    onGone(): void;
+    onPath?(path: string): void;
+    step?(label: string): void;
+    share?: DocumentShareHooks;
+  } = {
     onGone: () => {},
   },
 ): Promise<OpenDocument> {
@@ -155,6 +180,15 @@ export async function openDocumentFile(
   let path = (await deps.pathFor(id)) ?? "";
   let pending: unknown = null;
   let dirty = false;
+  const sharing = documentSharing(spec.content, "host", {
+    // Someone else's edit: the host keeps the file, so it saves it — but
+    // it is not the user's edit, so the close prompt does not ask.
+    onRemote: (next) => {
+      replaceDocumentValue(doc, next);
+      scheduleSave();
+    },
+    changed: () => documentShareChanged(doc),
+  });
 
   function scheduleSave(): void {
     dirty = true;
@@ -183,11 +217,12 @@ export async function openDocumentFile(
         const win = windowOf();
         return win ? deps.isEdited(win) : false;
       },
-      changed(_next, label) {
+      changed(next, label) {
         history.commit(label);
         events.step?.(label);
         const win = windowOf();
         if (win) deps.markEdited(win);
+        sharing.push(next);
         scheduleSave();
       },
       markEdited: () => {
@@ -195,6 +230,10 @@ export async function openDocumentFile(
         if (win) deps.markEdited(win);
       },
       save: () => write(),
+      shareState: () => sharing.state(),
+      share: () => events.share?.share(open) ?? noSharing(),
+      stopSharing: () => events.share?.stopSharing(open) ?? Promise.resolve(),
+      showShareInfo: () => events.share?.showShareInfo(open),
     },
     value,
   );
@@ -212,11 +251,13 @@ export async function openDocumentFile(
     },
     equals: (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b),
     coalesceMs: DOCUMENT_STEP_MS,
+    // Off while shared: restoring a whole value would undo the others' work.
+    enabled: () => !sharing.session(),
   });
   history.sync();
 
   const revert: DocumentRevert = {
-    enabled: () => deps.isWritable(path),
+    enabled: () => deps.isWritable(path) && !sharing.session(),
     flush: () => write(),
     // The chrome restored the file and recorded the step: read it back
     // without saving it again, and keep the history (sync, never clear).
@@ -240,14 +281,196 @@ export async function openDocumentFile(
     onGone: () => events.onGone(),
   });
 
-  return {
+  const open: OpenDocument = {
     document: doc,
+    session: () => sharing.session(),
+    attachSession: (session) => sharing.attach(session, doc.value),
+    async detachSession() {
+      await sharing.detach();
+      history.sync();
+    },
     history,
     revert,
     flush: write,
     async close() {
       await write();
       stop();
+      await sharing.detach();
+    },
+  };
+  return open;
+}
+
+function noSharing(): Promise<void> {
+  return Promise.reject(new Error("This app's documents are not shared."));
+}
+
+/**
+ * A document someone shared with this user (a peer), in the YoreLink
+ * `session` they joined: no file, named after the host's, read only until
+ * the host is there. Every `set` goes to the session; its value is the
+ * session's.
+ */
+export function openSharedDocument(
+  spec: DocumentSpec,
+  session: Session,
+  events: { share?: DocumentShareHooks } = {},
+): OpenDocument {
+  const sharing = documentSharing(spec.content, "peer", {
+    onRemote: (next) => replaceDocumentValue(doc, next),
+    changed: () => documentShareChanged(doc),
+  });
+  const empty = spec.content === "text" ? "" : {};
+  // The host's document name: kept once known, for after the host leaves.
+  let name = "";
+  const doc = makeDocument(
+    {
+      path: () => (name = session.name || name),
+      isDraft: () => false,
+      edited: () => false,
+      changed: (next) => sharing.push(next),
+      markEdited: () => {},
+      save: () => Promise.resolve(),
+      shareState: () => sharing.state(),
+      share: () => Promise.resolve(),
+      stopSharing: () => events.share?.stopSharing(open) ?? sharing.detach(),
+      showShareInfo: () => events.share?.showShareInfo(open),
+    },
+    empty,
+  );
+  const history: DocumentHistory = createHistory<JsonValue>({
+    snapshot: () => doc.value,
+    restore: () => {},
+    enabled: () => false,
+  });
+  const open: OpenDocument = {
+    document: doc,
+    session: () => sharing.session(),
+    attachSession: (s) => sharing.attach(s, doc.value),
+    detachSession: () => sharing.detach(),
+    history,
+    revert: { enabled: () => false, flush: async () => {}, apply: async () => {} },
+    flush: async () => {},
+    close: () => sharing.detach(),
+  };
+  sharing.attach(session, empty);
+  return open;
+}
+
+/** The session's shared value for a document: one text, or a map of the
+ *  document Map's keys (a document that is not a Map is one key, `$`). */
+const SHARED_NAME = "document";
+const WHOLE_KEY = "$";
+
+function isMap(value: JsonValue): value is { [key: string]: JsonValue } {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function unitsOf(value: JsonValue): { [key: string]: JsonValue } {
+  return isMap(value) && !(WHOLE_KEY in value) ? value : { [WHOLE_KEY]: value };
+}
+function valueOf(units: { [key: string]: JsonValue }): JsonValue {
+  const keys = Object.keys(units);
+  return keys.length === 1 && keys[0] === WHOLE_KEY ? units[WHOLE_KEY]! : units;
+}
+
+/** One document's binding to a YoreLink session: the value both ways (only
+ *  what changed crosses; the session's own echo of a local write is
+ *  ignored), and where the sharing is. */
+function documentSharing(
+  content: DocumentContent,
+  role: "host" | "peer",
+  on: { onRemote(value: JsonValue): void; changed(): void },
+) {
+  let session: Session | null = null;
+  let snapshot: Record<string, string> = {};
+  let pendingRead = false;
+
+  function read(s: Session): JsonValue {
+    if (content === "text") return s.text(SHARED_NAME).value;
+    const map = s.map(SHARED_NAME);
+    const units: { [key: string]: JsonValue } = {};
+    for (const key of map.keys()) units[key] = map.get(key);
+    snapshot = snapshotUnits(units);
+    return valueOf(units);
+  }
+
+  function write(s: Session, value: JsonValue): void {
+    if (content === "text") {
+      s.text(SHARED_NAME).value = encodeDocument("text", value);
+      return;
+    }
+    const units = unitsOf(value);
+    const next = snapshotUnits(units);
+    const { set, del } = diffSnapshots(snapshot, next);
+    const map = s.map(SHARED_NAME);
+    for (const key of set) map.set(key, units[key]!);
+    for (const key of del) map.delete(key);
+    snapshot = next;
+  }
+
+  // A remote change to a map arrives key by key: read it once they are in.
+  function remote(s: Session): void {
+    if (pendingRead) return;
+    pendingRead = true;
+    queueMicrotask(() => {
+      pendingRead = false;
+      if (session === s) on.onRemote(read(s));
+    });
+  }
+
+  return {
+    session: () => session,
+    state(): DocumentShare {
+      if (!session || session.state === "left")
+        return {
+          sharing: false,
+          role: "",
+          state: "",
+          editable: true,
+          hostName: "",
+          memberCount: 0,
+        };
+      return {
+        sharing: true,
+        role: session.role,
+        state: session.state,
+        editable: session.role === "host" || session.canEdit,
+        hostName: session.hostName,
+        memberCount: session.members().length,
+      };
+    },
+    attach(s: Session, value: JsonValue): void {
+      session = s;
+      if (role === "host") write(s, value);
+      else if (content === "text" ? s.text(SHARED_NAME).value : s.map(SHARED_NAME).count)
+        on.onRemote(read(s));
+      if (content === "text")
+        s.text(SHARED_NAME).onChange((e) => {
+          if (!e.local) remote(s);
+        });
+      else
+        s.map(SHARED_NAME).onChange((e) => {
+          if (!e.local) remote(s);
+        });
+      s.onStatusChange(() => {
+        if (session === s) on.changed();
+      });
+      s.onMembersChange(() => {
+        if (session === s) on.changed();
+      });
+      on.changed();
+    },
+    push(value: JsonValue): void {
+      if (session && session.state !== "left" && (role === "host" || session.canEdit))
+        write(session, value);
+    },
+    async detach(): Promise<void> {
+      const s = session;
+      if (!s) return;
+      session = null;
+      snapshot = {};
+      await s.leave();
+      on.changed();
     },
   };
 }

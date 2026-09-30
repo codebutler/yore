@@ -393,7 +393,6 @@ export const G1_DEFERRED: readonly string[] = [
   "LcdDevice",
   "Popover",
   "SearchField",
-  "ShareStatus",
   "Sheet",
   "Slide",
   "SlideObjectView",

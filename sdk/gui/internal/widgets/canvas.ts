@@ -51,6 +51,14 @@ export interface CanvasBlitTarget {
 
 type CanvasMode = "unset" | "scene" | "blit" | "pixel" | "worker" | "mirror";
 
+let paintingOf: (canvas: Canvas) => CanvasPainting;
+
+/** A canvas's painting (internal: a PictureBox draws its pen picture
+ *  through it). */
+export function canvasPainting(canvas: Canvas): CanvasPainting {
+  return paintingOf(canvas);
+}
+
 /**
  * A surface a program draws on, one frame at a time.
  *
@@ -101,6 +109,10 @@ export class Canvas extends Widget {
   #camera: CanvasCameraSurface | null = null;
   #pixel: CanvasPixelEditor | null = null;
   #painting: CanvasPainting | null = null;
+
+  static {
+    paintingOf = (canvas) => canvas.#paintingOf();
+  }
 
   /** Makes an empty canvas. */
   constructor() {

@@ -141,17 +141,26 @@ static double g_localNums[LOCAL_MAX_ARGS];
 static const char* g_localStrs[LOCAL_MAX_ARGS];
 static int g_localLens[LOCAL_MAX_ARGS];
 
-// Tags in: 0 number, 1 string, 2 bool, 3 null, 4 anything else.
+// Tags in: 0 number, 1 string (text, or a copy of its bytes for a slot the
+// member declares binary), 2 bool, 3 null, 4 anything else.
 // Returns the result's tag (0 number, 1 string, 2 bool, 3 null, 5 error);
 // a number or bool lands in *num, a string/error in *str/*len (malloc'd).
 EM_JS(int, host_call_local, (int id, int argc, const uint8_t* tags, const double* nums,
                              const char** strs, const int* lens, double* num, char** str,
                              int* len), {
   const args = new Array(argc);
+  const text = (i) => UTF8ToString(HEAPU32[(strs >> 2) + i], HEAP32[(lens >> 2) + i]);
+  // The member (slot 0, its wire name) says which String slots are raw
+  // bytes (an image): those arrive as a copy of the bytes, not as text.
+  const binary = argc > 0 && HEAPU8[tags] === 1
+    ? globalThis.__wrenHosts.localBinary(id, text(0)) : null;
   for (let i = 0; i < argc; i++) {
     const tag = HEAPU8[tags + i];
     if (tag === 0) args[i] = HEAPF64[(nums >> 3) + i];
-    else if (tag === 1) args[i] = UTF8ToString(HEAPU32[(strs >> 2) + i], HEAP32[(lens >> 2) + i]);
+    else if (tag === 1 && binary && binary.includes(i)) {
+      const ptr = HEAPU32[(strs >> 2) + i];
+      args[i] = HEAPU8.slice(ptr, ptr + HEAP32[(lens >> 2) + i]);
+    } else if (tag === 1) args[i] = text(i);
     else if (tag === 2) args[i] = HEAPF64[(nums >> 3) + i] !== 0;
     else if (tag === 3) args[i] = null;
     else args[i] = undefined;

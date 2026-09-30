@@ -2,8 +2,6 @@
 
 import { ToolButton } from "./tool-button.ts";
 
-export type { MenuButtonItems } from "./tool-button.ts";
-
 /** A labeled menubar item (File, Emulation, Help) that owns an anchored
  *  popup menu — `ToolButton.menu()` with a text label. Like a Win32 menubar
  *  item it draws no arrow: the label is the affordance, `hasPopup: "menu"`

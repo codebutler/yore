@@ -14,6 +14,34 @@ export const bindings: readonly ServiceBinding[] = [
       end: (_a, c) => {
         M.end(c.program);
       },
+      onOpen: (a, c) => {
+        M.onOpen(
+          c.program,
+          (p0) => {
+            a.handler({ e: p0 });
+          },
+          { signal: c.signal },
+        );
+      },
+      onUrl: (a, c) => {
+        M.onUrl(
+          c.program,
+          (p0) => {
+            a.handler({ e: p0 });
+          },
+          { signal: c.signal },
+        );
+      },
+      onLaunch: (a, c) => {
+        M.onLaunch(
+          c.program,
+          () => {
+            a.handler({});
+          },
+          { signal: c.signal },
+        );
+      },
+      disc: async (a, _c) => await M.disc(a.id),
     },
   }),
 ];

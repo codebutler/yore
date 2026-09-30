@@ -38,7 +38,9 @@ try {
     const { Window, Box, Label, SearchField, signal } = await import("/sdk/gui/toolkit.ts");
     const query = signal("");
     const keys = [];
-    const search = new SearchField(query, { placeholder: "Find application" })
+    const search = new SearchField({ placeholder: "Find application" })
+      .bindValue(query)
+      .onInput((value) => query.set(value))
       .w(260)
       .onKeys((key) => {
         if (key.kind !== "down") return;

@@ -3,6 +3,7 @@
 
 import type { AnyDesc } from "../../../bindings/define.ts";
 import { Toolkit } from "./Toolkit.ts";
+import { AssistantCharacter } from "./AssistantCharacter.ts";
 import { FieldGroup } from "./FieldGroup.ts";
 import { Grid } from "./Grid.ts";
 import { Heading } from "./Heading.ts";
@@ -28,6 +29,7 @@ import { CodeBlock } from "./CodeBlock.ts";
 import { PrintHost } from "./PrintHost.ts";
 import { FieldLabel } from "./FieldLabel.ts";
 import { FormRow } from "./FormRow.ts";
+import { Glyph } from "./Glyph.ts";
 import { Icon } from "./Icon.ts";
 import { Image } from "./Image.ts";
 import { GroupBox } from "./GroupBox.ts";
@@ -36,12 +38,14 @@ import { Line } from "./Line.ts";
 import { Shape } from "./Shape.ts";
 import { Img } from "./Img.ts";
 import { Link } from "./Link.ts";
+import { LcdDevice } from "./LcdDevice.ts";
 import { ListDetail } from "./ListDetail.ts";
 import { Panel } from "./Panel.ts";
 import { Style } from "./Style.ts";
 import { ColorPicker } from "./ColorPicker.ts";
 import { ColorPickerPanel } from "./ColorPickerPanel.ts";
 import { Paragraph } from "./Paragraph.ts";
+import { SearchField } from "./SearchField.ts";
 import { SectionHeader } from "./SectionHeader.ts";
 import { Spacer } from "./Spacer.ts";
 import { TabbedPane } from "./TabbedPane.ts";
@@ -101,13 +105,18 @@ import { TextControlBlurValueEvent } from "./TextControlBlurValueEvent.ts";
 import { ImageLoadEvent } from "./ImageLoadEvent.ts";
 import { ImageErrorEvent } from "./ImageErrorEvent.ts";
 import { PictureBoxPaintEvent } from "./PictureBoxPaintEvent.ts";
+import { LcdDeviceActionEvent } from "./LcdDeviceActionEvent.ts";
 import { ColorPickerOpenEvent } from "./ColorPickerOpenEvent.ts";
+import { SearchFieldInputEvent } from "./SearchFieldInputEvent.ts";
+import { SearchFieldEnterEvent } from "./SearchFieldEnterEvent.ts";
+import { SearchFieldEscapeEvent } from "./SearchFieldEscapeEvent.ts";
 import { TabbedPaneChangeEvent } from "./TabbedPaneChangeEvent.ts";
 import { WindowCloseRequestEvent } from "./WindowCloseRequestEvent.ts";
 import { MenuOpenEvent } from "./MenuOpenEvent.ts";
 import { MenuClickEvent } from "./MenuClickEvent.ts";
 export {
   Toolkit,
+  AssistantCharacter,
   FieldGroup,
   Grid,
   Heading,
@@ -133,6 +142,7 @@ export {
   PrintHost,
   FieldLabel,
   FormRow,
+  Glyph,
   Icon,
   Image,
   GroupBox,
@@ -141,12 +151,14 @@ export {
   Shape,
   Img,
   Link,
+  LcdDevice,
   ListDetail,
   Panel,
   Style,
   ColorPicker,
   ColorPickerPanel,
   Paragraph,
+  SearchField,
   SectionHeader,
   Spacer,
   TabbedPane,
@@ -206,19 +218,24 @@ export {
   ImageLoadEvent,
   ImageErrorEvent,
   PictureBoxPaintEvent,
+  LcdDeviceActionEvent,
   ColorPickerOpenEvent,
+  SearchFieldInputEvent,
+  SearchFieldEnterEvent,
+  SearchFieldEscapeEvent,
   TabbedPaneChangeEvent,
   WindowCloseRequestEvent,
   MenuOpenEvent,
   MenuClickEvent,
 };
 
-/** `import "gui/toolkit" for Toolkit, FieldGroup, Grid, Heading, Fieldset, Legend, Article, Radio, InlineCode, Progress, Slider, Widget, Surface, Overlay, Box, Column, Row, Button, Canvas, Checkbox, CheckControl, TextControl, CodeBlock, PrintHost, FieldLabel, FormRow, Icon, Image, GroupBox, PictureBox, Line, Shape, Img, Link, ListDetail, Panel, Style, ColorPicker, ColorPickerPanel, Paragraph, SectionHeader, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Label, Span, GhostButton, Input, IconButton, SplitView, Bold, Length, ThemeColor, Rect, EventModifiers, WordSample, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, CanvasPaintEvent, CanvasUpdateEvent, TextControlKeySample, ColorChange, PageSetup, FieldGroupSubmitEvent, SliderInputEvent, WidgetLinkEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, OverlayDismissEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, ImageLoadEvent, ImageErrorEvent, PictureBoxPaintEvent, ColorPickerOpenEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, MenuOpenEvent, MenuClickEvent` */
+/** `import "gui/toolkit" for Toolkit, AssistantCharacter, FieldGroup, Grid, Heading, Fieldset, Legend, Article, Radio, InlineCode, Progress, Slider, Widget, Surface, Overlay, Box, Column, Row, Button, Canvas, Checkbox, CheckControl, TextControl, CodeBlock, PrintHost, FieldLabel, FormRow, Glyph, Icon, Image, GroupBox, PictureBox, Line, Shape, Img, Link, LcdDevice, ListDetail, Panel, Style, ColorPicker, ColorPickerPanel, Paragraph, SearchField, SectionHeader, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Label, Span, GhostButton, Input, IconButton, SplitView, Bold, Length, ThemeColor, Rect, EventModifiers, WordSample, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, CanvasPaintEvent, CanvasUpdateEvent, TextControlKeySample, ColorChange, PageSetup, FieldGroupSubmitEvent, SliderInputEvent, WidgetLinkEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, OverlayDismissEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, ImageLoadEvent, ImageErrorEvent, PictureBoxPaintEvent, LcdDeviceActionEvent, ColorPickerOpenEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, MenuOpenEvent, MenuClickEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
   descriptors: [
     Toolkit,
+    AssistantCharacter,
     FieldGroup,
     Grid,
     Heading,
@@ -244,6 +261,7 @@ export const MODULE = {
     PrintHost,
     FieldLabel,
     FormRow,
+    Glyph,
     Icon,
     Image,
     GroupBox,
@@ -252,12 +270,14 @@ export const MODULE = {
     Shape,
     Img,
     Link,
+    LcdDevice,
     ListDetail,
     Panel,
     Style,
     ColorPicker,
     ColorPickerPanel,
     Paragraph,
+    SearchField,
     SectionHeader,
     Spacer,
     TabbedPane,
@@ -317,7 +337,11 @@ export const MODULE = {
     ImageLoadEvent,
     ImageErrorEvent,
     PictureBoxPaintEvent,
+    LcdDeviceActionEvent,
     ColorPickerOpenEvent,
+    SearchFieldInputEvent,
+    SearchFieldEnterEvent,
+    SearchFieldEscapeEvent,
     TabbedPaneChangeEvent,
     WindowCloseRequestEvent,
     MenuOpenEvent,

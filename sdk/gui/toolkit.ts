@@ -49,6 +49,7 @@ export * from "./status.ts";
 export * from "./lists.ts";
 export * from "./content.ts";
 export * from "./tools.ts";
+export * from "./card-table.ts";
 export { prefersDark } from "./color-scheme.ts";
 export { prefersReducedMotion } from "./internal/motion-preference.ts";
 export { Sheet } from "./internal/widgets/sheet.ts";

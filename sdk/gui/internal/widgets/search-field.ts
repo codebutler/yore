@@ -1,49 +1,43 @@
 // Retained SearchField widget (#950).
 
 import { Style } from "../style.ts";
-import type { WidgetEvent, WidgetEventResponse } from "../../../platform/renderer/types.ts";
-import type { Signal } from "../../../std/signal.ts";
+import { computed, effect, signal, type ReadSignal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { GhostButton } from "./ghost-button.ts";
 import { Icon } from "./icon.ts";
 import { Input } from "./input.ts";
+import type { TextControlKeySample } from "./text-control.ts";
 import { Widget, foregroundColor, transparentColor } from "./widget.ts";
 
-type KeyEvent = Extract<WidgetEvent, { type: "key" }>;
-
-export type SearchFieldKeySample = KeyEvent & {
-  readonly keyCode: number;
-  readonly location: number;
-  readonly shift: boolean;
-  readonly alt: boolean;
-  readonly ctrl: boolean;
-  readonly meta: boolean;
-  readonly inText: boolean;
-  /**
-   * Stops what the event does by default (a key's typing, a click's action). From Wren it is recorded, and the embedder that runs the
-   * handler honours it after the handler returns.
-   *
-   * @wren-local
-   */
-  preventDefault(): void;
-  /**
-   * Stops the event reaching the widgets around this one. From Wren it is recorded, and the embedder that runs the
-   * handler honours it after the handler returns.
-   *
-   * @wren-local
-   */
-  consume(): void;
-};
-
+/**
+ * A search box: a magnifier, a bare text field and a clear button. It keeps
+ * its own text (`value`); `onInput` reports every change, the clear button's
+ * included.
+ *
+ * @example
+ * ```wren
+ * import "gui/toolkit" for SearchField
+ * var find = SearchField.new({"placeholder": "Find a city…"})
+ * find.onInput {|e| System.print("looking for %(e.value)") }
+ * find.value = "Oslo"
+ * System.print(find.value) //> Oslo
+ * ```
+ *
+ * @wren-control icon=search size=180x28 min=60x20 event=Input
+ * @wren-category Common
+ */
 export class SearchField extends Box {
-  readonly inputWidget: Input;
+  readonly #input: Input;
+  readonly #value = signal("");
+  readonly #onInput: ((value: string) => void)[] = [];
 
-  constructor(value: Signal<string>, opts: { placeholder?: string } = {}) {
+  /** An empty search box; `placeholder` is its hint (default "Find"). */
+  constructor(opts: { placeholder?: string } = {}) {
     super();
     const placeholder = opts.placeholder ?? "Find";
     this.flexRow().gap(6).padX(8).padY(4).items("center");
     this.child(new Icon("search").w(14).h(14).opacity(0.6));
-    this.inputWidget = new Input({ bare: true })
+    this.#input = new Input({ bare: true })
       .grow()
       .minW(0)
       .h(20)
@@ -54,9 +48,9 @@ export class SearchField extends Box {
       .focusStyle(new Style().outline(transparentColor(), 0))
       .placeholder(placeholder)
       .ariaLabel(placeholder)
-      .bindValue(value)
-      .onInput((next) => value.set(next));
-    this.child(this.inputWidget);
+      .bindValue(this.#value)
+      .onInput((next) => this.#typed(next));
+    this.child(this.#input);
     this.child(
       new GhostButton()
         .p(0)
@@ -68,61 +62,85 @@ export class SearchField extends Box {
         .foreground(foregroundColor(0.6))
         .tooltip("Clear")
         .ariaLabel("Clear")
-        .bindVisible({ get: () => value.get().length > 0 })
+        .bindVisible(computed(() => this.#value.get().length > 0))
         .child(new Icon("close").w(11).h(11))
         .onClick(() => {
-          value.set("");
-          this.inputWidget.focus();
+          this.#typed("");
+          this.#input.focus();
         }),
     );
   }
 
-  spellcheck(value: boolean): this {
-    this.inputWidget.spellcheck(value);
+  /** Sets the text (without reporting it). */
+  value(text: string): this {
+    this.#value.set(text);
     return this;
   }
 
+  /** The text in the box. */
+  getValue(): string {
+    return this.#value.get();
+  }
+
+  /** Follows a signal of the text (see `value`). Pair it with `onInput` to
+   *  keep the signal following the user. */
+  bindValue(text: ReadSignal<string>): this {
+    return this.own(effect(() => this.value(text.get())));
+  }
+
+  /**
+   * The user typed, deleted or cleared: the new text.
+   *
+   * @wren-design
+   */
+  onInput(handler: (value: string) => void): this {
+    this.#onInput.push(handler);
+    return this;
+  }
+
+  /** Turns the browser's spell checking on or off. */
+  spellcheck(value: boolean): this {
+    this.#input.spellcheck(value);
+    return this;
+  }
+
+  /** A widget after the clear button (a count, a filter menu). */
   trailing(widget: Widget): this {
     return this.child(widget);
   }
 
+  /** The user pressed Enter: the text. */
   onEnter(handler: (value: string) => void): this {
-    this.inputWidget.onEnter(handler);
+    this.#input.onEnter(handler);
     return this;
   }
 
+  /** The user pressed Escape. */
   onEscape(handler: () => void): this {
-    this.inputWidget.onEscape(handler);
+    this.#input.onEscape(handler);
     return this;
   }
 
   override onBlur(handler: (value: string) => void): this {
-    this.inputWidget.onBlur(handler);
+    this.#input.onBlur(handler);
     return this;
   }
 
-  onKeys(handler: (event: SearchFieldKeySample) => WidgetEventResponse | void): this {
-    this.inputWidget.onKey((event) => {
-      let requested: WidgetEventResponse | undefined;
-      const sample: SearchFieldKeySample = {
-        ...event,
-        keyCode: event.keyCode ?? 0,
-        location: event.location ?? 0,
-        shift: event.modifiers.shift,
-        alt: event.modifiers.alt,
-        ctrl: event.modifiers.ctrl,
-        meta: event.modifiers.meta,
-        inText: event.inText ?? true,
-        preventDefault: () => void (requested = { type: "prevent-default" }),
-        consume: () => void (requested = { type: "consume" }),
-      };
-      return handler(sample) ?? requested;
-    });
+  /** A key went down or up in the box; the sample's `preventDefault` stops
+   *  what it would do, `consume` stops it reaching the widgets around. */
+  onKeys(handler: (event: TextControlKeySample) => void): this {
+    this.#input.onKeys(handler);
     return this;
   }
 
+  /** Focuses the box, its text selected. */
   override focus(): this {
-    this.inputWidget.selectAll();
+    this.#input.selectAll();
     return this;
+  }
+
+  #typed(next: string): void {
+    this.#value.set(next);
+    for (const handler of this.#onInput) handler(next);
   }
 }

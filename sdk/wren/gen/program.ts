@@ -590,10 +590,12 @@ export function readProgram(
       const scalar = (t: TypeIR) => ["string", "int", "num", "bool"].includes(t.k) && !t.optional;
       // Plain data: a value or a record (converted entry by entry), never
       // an object the host keeps (a handle) or a block.
-      const data = (t: TypeIR) => (t.k === "value" || t.k === "record") && !t.optional;
+      const data = (t: TypeIR): boolean =>
+        !t.optional &&
+        (t.k === "value" || t.k === "record" || (t.k === "list" && (scalar(t.of) || data(t.of))));
       if (!(of.k === "oneOf" ? of.of.every(scalar) : scalar(of) || data(of)))
         return fail(
-          `a Map's values must be scalars (String, Num or Bool) or plain values, not ${checker.typeToString(value)}.`,
+          `a Map's values must be scalars (String, Num or Bool) or plain values (or lists of them), not ${checker.typeToString(value)}.`,
         );
       return { k: "map", of };
     }

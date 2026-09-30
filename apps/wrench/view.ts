@@ -2434,7 +2434,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // opens the palette, whose own field takes the typing from there. Keys
   // typed before it opens (the commands load first) go with it.
   const searchText = signal("");
-  const search = new SearchField(searchText, { placeholder: "Search  (> for commands)" })
+  const search = new SearchField({ placeholder: "Search  (> for commands)" })
+    .bindValue(searchText)
+    .onInput((value) => searchText.set(value))
     .w(240)
     .minW(120)
     .h(22)
@@ -2445,12 +2447,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       `Go to a symbol (${keyHint("go-to-symbol") ?? ""}), or > for commands (${keyHint("command-palette") ?? ""})`,
     )
     .onClick(() => void openSearch(searchText.get()));
-  search.inputWidget.onInput((value) => {
+  search.onInput((value) => {
     typedAhead = value;
     if (!value) return;
     void openSearch(value);
   });
-  search.inputWidget.onEnter(() => void openSearch(searchText.get()));
+  search.onEnter(() => void openSearch(searchText.get()));
   const toolbar = new Toolbar()
     .flexNone()
     .ariaLabel("Standard")

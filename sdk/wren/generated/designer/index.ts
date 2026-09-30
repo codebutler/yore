@@ -4,12 +4,16 @@
 import type { DesignerControl } from "../../bindings/designer.ts";
 import { ArtboardDesign } from "./Artboard.ts";
 import { ArticleDesign } from "./Article.ts";
+import { AssistantCharacterDesign } from "./AssistantCharacter.ts";
 import { AudioPlayerDesign } from "./AudioPlayer.ts";
 import { BadgeDesign } from "./Badge.ts";
 import { BoldDesign } from "./Bold.ts";
 import { BoxDesign } from "./Box.ts";
 import { ButtonDesign } from "./Button.ts";
 import { CanvasDesign } from "./Canvas.ts";
+import { CardTableDesign } from "./CardTable.ts";
+import { CardTableBarDesign } from "./CardTableBar.ts";
+import { CardTableButtonDesign } from "./CardTableButton.ts";
 import { CheckboxDesign } from "./Checkbox.ts";
 import { CodeBlockDesign } from "./CodeBlock.ts";
 import { CodeEditorDesign } from "./CodeEditor.ts";
@@ -32,6 +36,7 @@ import { FileTileDesign } from "./FileTile.ts";
 import { FolderListDesign } from "./FolderList.ts";
 import { FormRowDesign } from "./FormRow.ts";
 import { GhostButtonDesign } from "./GhostButton.ts";
+import { GlyphDesign } from "./Glyph.ts";
 import { GridDesign } from "./Grid.ts";
 import { GroupBoxDesign } from "./GroupBox.ts";
 import { HeadingDesign } from "./Heading.ts";
@@ -45,6 +50,7 @@ import { InlineCodeDesign } from "./InlineCode.ts";
 import { InputDesign } from "./Input.ts";
 import { LabelDesign } from "./Label.ts";
 import { LabeledToolButtonDesign } from "./LabeledToolButton.ts";
+import { LcdDeviceDesign } from "./LcdDevice.ts";
 import { LegendDesign } from "./Legend.ts";
 import { LineDesign } from "./Line.ts";
 import { LinkDesign } from "./Link.ts";
@@ -63,6 +69,7 @@ import { PropertyGridDesign } from "./PropertyGrid.ts";
 import { RadioDesign } from "./Radio.ts";
 import { RichTextEditorDesign } from "./RichTextEditor.ts";
 import { RowDesign } from "./Row.ts";
+import { SearchFieldDesign } from "./SearchField.ts";
 import { SectionHeaderDesign } from "./SectionHeader.ts";
 import { SegmentedDesign } from "./Segmented.ts";
 import { SelectDesign } from "./Select.ts";
@@ -102,12 +109,16 @@ import { WindowFramePreviewDesign } from "./WindowFramePreview.ts";
 export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   ArtboardDesign,
   ArticleDesign,
+  AssistantCharacterDesign,
   AudioPlayerDesign,
   BadgeDesign,
   BoldDesign,
   BoxDesign,
   ButtonDesign,
   CanvasDesign,
+  CardTableDesign,
+  CardTableBarDesign,
+  CardTableButtonDesign,
   CheckboxDesign,
   CodeBlockDesign,
   CodeEditorDesign,
@@ -130,6 +141,7 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   FolderListDesign,
   FormRowDesign,
   GhostButtonDesign,
+  GlyphDesign,
   GridDesign,
   GroupBoxDesign,
   HeadingDesign,
@@ -143,6 +155,7 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   InputDesign,
   LabelDesign,
   LabeledToolButtonDesign,
+  LcdDeviceDesign,
   LegendDesign,
   LineDesign,
   LinkDesign,
@@ -161,6 +174,7 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   RadioDesign,
   RichTextEditorDesign,
   RowDesign,
+  SearchFieldDesign,
   SectionHeaderDesign,
   SegmentedDesign,
   SelectDesign,

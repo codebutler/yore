@@ -105,7 +105,9 @@ function atlasView(cx: ViewCx): AtlasViewHandle {
     .shadow(accent(0.2), 2, 2, 0)
     .bindVisible(computed(() => state.suggestions.get().length > 0));
 
-  const search = new SearchField(state.query, { placeholder: "Find a city…" })
+  const search = new SearchField({ placeholder: "Find a city…" })
+    .bindValue(state.query)
+    .onInput((value) => state.query.set(value))
     .w(190)
     .relative()
     .onEnter((v) => engine.searchEnter(v))

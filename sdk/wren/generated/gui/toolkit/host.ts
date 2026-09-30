@@ -13,6 +13,7 @@ import {
   literal,
   nul,
   opt,
+  prefixed,
   revive,
   variant,
 } from "../../../bindings/marshal.ts";
@@ -27,6 +28,33 @@ import { wrapDocument } from "../document/host.ts";
 import { wrapRun } from "../styled-text/host.ts";
 import { wrapWidgetNode } from "../widget-kernel/host.ts";
 
+export const membersAssistantCharacter = (
+  o: M.AssistantCharacter,
+): ClassImpl<typeof D.AssistantCharacter> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      asleep: (a, _c) => {
+        o.asleep(opt(a.value));
+      },
+      isAsleep: (_a, _c) => o.isAsleep(),
+      gesture: (a, _c) => {
+        o.gesture(nul(a.value));
+      },
+      waveform: (a, _c) => {
+        o.waveform(nul(a.value));
+      },
+    },
+    events: { ...base.events },
+  };
+};
+export const wrapAssistantCharacter = handleClass(
+  D.AssistantCharacter,
+  M.AssistantCharacter,
+  membersAssistantCharacter,
+);
 export const membersFieldGroup = (o: M.FieldGroup): ClassImpl<typeof D.FieldGroup> => {
   const base = membersWidget(o);
   return {
@@ -1172,6 +1200,42 @@ export const membersFormRow = (o: M.FormRow): ClassImpl<typeof D.FormRow> => {
   };
 };
 export const wrapFormRow = handleClass(D.FormRow, M.FormRow, membersFormRow);
+export const membersGlyph = (o: M.Glyph): ClassImpl<typeof D.Glyph> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      glyphMetrics: (a, _c) => {
+        o.glyphMetrics(((r) => ({ ...compact(r) }))(a.metrics));
+      },
+      spec: (a, _c) => {
+        o.spec(
+          a.value == null
+            ? null
+            : typeof a.value === "object" && a.value !== null
+              ? ((r) => ({
+                  ...compact(r),
+                  base: r?.base == null ? undefined : prefixed(r.base, "px-"),
+                  inside: r?.inside == null ? undefined : prefixed(r.inside, "px-"),
+                  overlay: r?.overlay == null ? undefined : prefixed(r.overlay, "px-"),
+                }))(a.value)
+              : typeof a.value === "string"
+                ? prefixed(a.value, "px-")
+                : a.value,
+        );
+      },
+      inheritForeground: (a, _c) => {
+        o.inheritForeground(opt(a.value));
+      },
+      syncing: (a, _c) => {
+        o.syncing(a.value);
+      },
+    },
+    events: { ...base.events },
+  };
+};
+export const wrapGlyph = handleClass(D.Glyph, M.Glyph, membersGlyph);
 export const membersIcon = (o: M.Icon): ClassImpl<typeof D.Icon> => {
   const base = membersWidget(o);
   return {
@@ -1409,6 +1473,28 @@ export const membersLink = (o: M.Link): ClassImpl<typeof D.Link> => {
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
 };
 export const wrapLink = handleClass(D.Link, M.Link, membersLink);
+export const membersLcdDevice = (o: M.LcdDevice): ClassImpl<typeof D.LcdDevice> => {
+  const base = membersBox(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      screen: (_a, _c) => {
+        const r = o.screen();
+        return wrapCanvas.wrap(r);
+      },
+    },
+    events: {
+      ...base.events,
+      Action: (fire) => {
+        o.onAction((p0) => {
+          fire({ e: { action: p0 } });
+        });
+      },
+    },
+  };
+};
+export const wrapLcdDevice = handleClass(D.LcdDevice, M.LcdDevice, membersLcdDevice);
 export const membersListDetail = (o: M.ListDetail): ClassImpl<typeof D.ListDetail> => {
   const base = membersSplitView(o);
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
@@ -1577,6 +1663,67 @@ export const membersParagraph = (o: M.Paragraph): ClassImpl<typeof D.Paragraph> 
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
 };
 export const wrapParagraph = handleClass(D.Paragraph, M.Paragraph, membersParagraph);
+export const membersSearchField = (o: M.SearchField): ClassImpl<typeof D.SearchField> => {
+  const base = membersBox(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      value: (a, _c) => {
+        o.value(a.text);
+      },
+      getValue: (_a, _c) => o.getValue(),
+      spellcheck: (a, _c) => {
+        o.spellcheck(a.value);
+      },
+      trailing: (a, _c) => {
+        o.trailing(wrapWidget.unwrap(a.widget));
+      },
+    },
+    events: {
+      ...base.events,
+      Input: (fire) => {
+        o.onInput((p0) => {
+          fire({ e: { value: p0 } });
+        });
+      },
+      Enter: (fire) => {
+        o.onEnter((p0) => {
+          fire({ e: { value: p0 } });
+        });
+      },
+      Escape: (fire) => {
+        o.onEscape(() => {
+          fire({ e: {} });
+        });
+      },
+      Keys: (fire) => {
+        o.onKeys((p0) => {
+          fire({
+            e: {
+              type: p0.type,
+              id: p0.id,
+              kind: p0.kind,
+              key: p0.key,
+              code: p0.code,
+              keyCode: p0.keyCode,
+              location: p0.location,
+              inText: p0.inText,
+              repeat: p0.repeat,
+              composing: p0.composing,
+              modifiers: p0.modifiers,
+              shift: p0.shift,
+              alt: p0.alt,
+              ctrl: p0.ctrl,
+              meta: p0.meta,
+            },
+          });
+        });
+      },
+    },
+  };
+};
+export const wrapSearchField = handleClass(D.SearchField, M.SearchField, membersSearchField);
 export const membersSectionHeader = (o: M.SectionHeader): ClassImpl<typeof D.SectionHeader> => {
   const base = membersLabel(o);
   return {
@@ -1999,6 +2146,9 @@ export const bindings: readonly ServiceBinding[] = [
     },
     resolveColorHex: (a, c) => M.resolveColorHex(revive(T_Color, a.color), c.environment),
   }),
+  constructorsOf(D.AssistantCharacter, {
+    new: (_a, _c) => wrapAssistantCharacter.wrap(new M.AssistantCharacter()),
+  }),
   constructorsOf(D.FieldGroup, { new: (_a, _c) => wrapFieldGroup.wrap(new M.FieldGroup()) }),
   constructorsOf(D.Grid, { new: (a, _c) => wrapGrid.wrap(new M.Grid(opt(a.columns))) }),
   constructorsOf(D.Heading, {
@@ -2113,6 +2263,26 @@ export const bindings: readonly ServiceBinding[] = [
         ),
       ),
   }),
+  constructorsOf(D.Glyph, {
+    new: (a, _c) =>
+      wrapGlyph.wrap(
+        new M.Glyph(
+          a.spec == null
+            ? null
+            : typeof a.spec === "object" && a.spec !== null
+              ? ((r) => ({
+                  ...compact(r),
+                  base: r?.base == null ? undefined : prefixed(r.base, "px-"),
+                  inside: r?.inside == null ? undefined : prefixed(r.inside, "px-"),
+                  overlay: r?.overlay == null ? undefined : prefixed(r.overlay, "px-"),
+                }))(a.spec)
+              : typeof a.spec === "string"
+                ? prefixed(a.spec, "px-")
+                : a.spec,
+          ((r) => (r == null ? undefined : { ...compact(r) }))(a.options),
+        ),
+      ),
+  }),
   constructorsOf(D.Icon, { new: (a, _c) => wrapIcon.wrap(new M.Icon(opt(a.name))) }),
   constructorsOf(D.Image, {
     new: (a, _c) => wrapImage.wrap(new M.Image(opt(a.source), opt(a.alt))),
@@ -2132,6 +2302,7 @@ export const bindings: readonly ServiceBinding[] = [
         ),
       ),
   }),
+  constructorsOf(D.LcdDevice, { new: (_a, _c) => wrapLcdDevice.wrap(new M.LcdDevice()) }),
   constructorsOf(D.ListDetail, {
     new: (a, _c) =>
       wrapListDetail.wrap(
@@ -2176,6 +2347,12 @@ export const bindings: readonly ServiceBinding[] = [
       ),
   }),
   constructorsOf(D.Paragraph, { new: (a, _c) => wrapParagraph.wrap(new M.Paragraph(opt(a.text))) }),
+  constructorsOf(D.SearchField, {
+    new: (a, _c) =>
+      wrapSearchField.wrap(
+        new M.SearchField(((r) => (r == null ? undefined : { ...compact(r) }))(a.opts)),
+      ),
+  }),
   constructorsOf(D.SectionHeader, {
     new: (a, _c) => wrapSectionHeader.wrap(new M.SectionHeader(opt(a.text))),
   }),

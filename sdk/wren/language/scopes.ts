@@ -60,6 +60,12 @@ export interface UnitScopes {
    *  declares: `of` and `or` in a type, `record` and a record's field names.
    *  Never a name's use. */
   readonly typeWords: ReadonlySet<number>;
+  /** Every name in a type position, by its start: a use inside a type
+   *  (`Contact` in `as List(of Contact)`, a bound) or the declaration of a
+   *  type parameter (`T` in `(of T)`) or a record (`record Contact`). Such
+   *  a name is a class, a record, a type parameter or a built-in type
+   *  (`Any`, `Int`, …), never a variable (T5d). */
+  readonly typeNames: ReadonlyMap<number, "use" | "declaration">;
 }
 
 /** The notation's words in a unit (see `UnitScopes.typeWords`): inside every
@@ -82,6 +88,37 @@ export function typeWordTokens(tokens: readonly Token[], tree: Outline): Set<num
   for (const r of tree.records) {
     out.add(r.start);
     for (const f of r.fields) out.add(f.start);
+  }
+  return out;
+}
+
+/** The names in type positions (see `UnitScopes.typeNames`). */
+export function typeNameTokens(
+  tokens: readonly Token[],
+  tree: Outline,
+): Map<number, "use" | "declaration"> {
+  const out = new Map<number, "use" | "declaration">();
+  for (let k = 0; k < tokens.length; k++) {
+    if (tokens[k]!.kind !== "ident" || tokens[k]!.text !== "as") continue;
+    // `import "m" for A as B` is a renaming, not a type.
+    let first = k;
+    while (first > 0 && tokens[first - 1]!.line === tokens[k]!.line) first--;
+    if (tokens[first]?.text === "import") continue;
+    for (let j = k + 1, end = typeEnd(tokens, k + 1); j < end; j++) {
+      const t = tokens[j]!;
+      if (t.kind === "ident" && t.text !== "of" && t.text !== "or") out.set(t.start, "use");
+    }
+  }
+  const declare = (params: readonly { readonly start: number }[]) => {
+    for (const p of params) out.set(p.start, "declaration");
+  };
+  for (const c of tree.classes) {
+    declare(c.typeParams);
+    for (const m of c.members) declare(m.typeParams);
+  }
+  for (const r of tree.records) {
+    out.set(r.nameStart, "declaration");
+    declare(r.typeParams);
   }
   return out;
 }
@@ -339,6 +376,7 @@ export function analyzeUnit(source: string): UnitScopes {
     lineStarts,
     attributes: attributeTokens(tokens),
     typeWords: typeWordTokens(tokens, tree),
+    typeNames: typeNameTokens(tokens, tree),
   };
 }
 

@@ -178,6 +178,7 @@ export const SYMBOL_ICONS: Readonly<Record<WorkspaceSymbolKind, string>> = {
   parameter: "text-box",
   object: "square",
   control: "square",
+  type: "script",
 };
 
 /** Go to Symbol's rows over a list of symbols; a pick goes to the symbol's

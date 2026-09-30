@@ -39,6 +39,7 @@ import { FORM_MEMBER_NAMES, PRELUDE_CLASS_NAMES } from "./prelude.ts";
 import { WREN_KEYWORDS, findClass, outline } from "./code-model.ts";
 import { anchoredRect, axisMode, effectiveAnchors, flowOf, type FlowProps } from "./layout.ts";
 import { writeYaml, type YamlRecord, type YamlValue } from "./project-yaml.ts";
+import { PARAM_TYPES, type AppParam, type ParamType } from "./params.ts";
 
 /** The desktop's cell size — VB's dotted grid, in pixels (no twips). */
 export const GRID = 10;
@@ -107,6 +108,28 @@ export interface FormSpec {
    *  its Load/Unload. In memory only: the project file says so by where the
    *  surface is (`userControls`). */
   readonly userControl?: true;
+  /** A UserControl's forwarded properties (F15.3): each reads and writes
+   *  one of its controls' properties. */
+  readonly exposed?: readonly ExposedProp[];
+  /** The events a UserControl raises (F15.3), and what each carries. */
+  readonly raises?: readonly RaisedEvent[];
+}
+
+/** A UserControl property that forwards to one of its controls (F15.3):
+ *  `title` reads and writes `titleLabel.text`. The control is named by its
+ *  id, so renaming it moves nothing. Nothing observes anything: it is a
+ *  getter and a setter, not a binding. */
+export interface ExposedProp {
+  readonly name: string;
+  readonly control: string;
+  readonly prop: string;
+}
+
+/** An event a UserControl raises with `raise("Changed", {"value": 3})`
+ *  (F15.3): a form that places it wires it like any control event. */
+export interface RaisedEvent {
+  readonly name: string;
+  readonly params: readonly AppParam[];
 }
 
 export interface ControlSpec {
@@ -1049,6 +1072,65 @@ export function formSpecRecord(form: FormSpec): YamlRecord {
   if (form.backColor) out.backColor = colorYaml(form.backColor);
   if (form.handlers && Object.keys(form.handlers).length)
     out.handlers = Object.fromEntries(Object.entries(form.handlers).sort());
+  Object.assign(out, surfaceRecord(form));
+  return out;
+}
+
+/** A UserControl's forwarded properties and raised events as the file
+ *  writes them (each left out when empty). */
+export function surfaceRecord(form: FormSpec): Record<string, YamlValue> {
+  const out: Record<string, YamlValue> = {};
+  if (form.exposed?.length)
+    out.exposed = form.exposed.map((e) => ({ name: e.name, control: e.control, prop: e.prop }));
+  if (form.raises?.length)
+    out.raises = form.raises.map((e) => ({
+      name: e.name,
+      ...(e.params.length ? { params: e.params.map((p) => ({ name: p.name, type: p.type })) } : {}),
+    }));
+  return out;
+}
+
+/** A UserControl's `exposed` and `raises` off its spec's record. */
+function parseSurface(
+  raw: Record<string, unknown>,
+  at: string,
+): { exposed?: ExposedProp[]; raises?: RaisedEvent[] } {
+  const out: { exposed?: ExposedProp[]; raises?: RaisedEvent[] } = {};
+  const list = (v: unknown, what: string): unknown[] => {
+    if (v === undefined) return [];
+    if (!Array.isArray(v)) throw new FormParseError(`${at}${what} must be a list.`);
+    return v;
+  };
+  const exposed = list(raw.exposed, "exposed").map((e, i): ExposedProp => {
+    const where = `${at}exposed[${i}]`;
+    if (!isRecord(e)) throw new FormParseError(`${where} must be an object.`);
+    const name = str(e.name, `${where}.name`);
+    if (!HANDLER_RE.test(name)) throw new FormParseError(`${where}.name "${name}" is not a name.`);
+    return {
+      name,
+      control: str(e.control, `${where}.control`),
+      prop: str(e.prop, `${where}.prop`),
+    };
+  });
+  const raises = list(raw.raises, "raises").map((e, i): RaisedEvent => {
+    const where = `${at}raises[${i}]`;
+    if (!isRecord(e)) throw new FormParseError(`${where} must be an object.`);
+    const name = str(e.name, `${where}.name`);
+    if (!CLASS_NAME_RE.test(name))
+      throw new FormParseError(`${where}.name "${name}" is not an event name (like Changed).`);
+    const params = list(e.params, `raises[${i}].params`).map((p, j): AppParam => {
+      if (!isRecord(p)) throw new FormParseError(`${where}.params[${j}] must be an object.`);
+      const type = p.type ?? "any";
+      if (!(PARAM_TYPES as readonly unknown[]).includes(type))
+        throw new FormParseError(
+          `${where}.params[${j}].type must be one of ${PARAM_TYPES.join(", ")}.`,
+        );
+      return { name: str(p.name, `${where}.params[${j}].name`), type: type as ParamType };
+    });
+    return { name, params };
+  });
+  if (exposed.length) out.exposed = exposed;
+  if (raises.length) out.raises = raises;
   return out;
 }
 
@@ -1353,7 +1435,7 @@ export function parseFormRecord(
       : blank.startPosition,
     allowDrop: raw.form.allowDrop === true,
     ...parseHandlers(raw.form.handlers, `${at}form.handlers`),
-    ...(userControl ? { userControl: true as const } : {}),
+    ...(userControl ? { userControl: true as const, ...parseSurface(raw.form, `${at}form.`) } : {}),
   };
   if (!CLASS_NAME_RE.test(form.name))
     throw new FormParseError(`form.name "${form.name}" is not a valid name.`);

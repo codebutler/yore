@@ -683,14 +683,16 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     min: OUTLINE_MIN_PX,
     defaultPx: OUTLINE_DEFAULT_PX,
     persistKey: "scribe.outlineWidth",
+    persistShown: true,
     dividerPx: 5,
     dividerColor: fg(0.15),
     dividerHoverColor: accent(0.4),
   })
     .grow()
     .minW(0)
-    .minH(60)
-    .bindShowA(outlineOpen, { persist: true });
+    .minH(60);
+  outlineOpen.set(codePane.storedShown("a") ?? outlineOpen.get());
+  codePane.bindShowA(outlineOpen);
   const editorArea = new SplitView(
     codePane,
     debugPaneView(pause, selectedFrame, () => debugState.get() === "running"),
@@ -783,10 +785,13 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     fixedPane: "b",
     min: DICT_MIN_PX,
     persistKey: "scribe.dictionaryWidth",
+    persistShown: true,
     dividerPx: 5,
     dividerColor: fg(0.15),
     dividerHoverColor: accent(0.4),
-  }).bindShowB(dictOpen, { persist: true });
+  });
+  dictOpen.set(mainSplit.storedShown("b") ?? dictOpen.get());
+  mainSplit.bindShowB(dictOpen);
 
   const outlineToggle = new StatusToggle({
     icon: "sidebar",

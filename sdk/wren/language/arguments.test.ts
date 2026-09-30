@@ -76,6 +76,24 @@ describe("argument completions in calls into bindings", () => {
     expect(at(`${COLOR}[1].each {|x| x.hexIn(|) }`)).toBeNull(); // untyped receiver
   });
 
+  test("a map literal written across lines", () => {
+    expect(labels(`${DIALOG}Dialog.show("Saved", {\n  "title": "Done",\n  "|"\n})`)).toEqual([
+      "buttons",
+      "icon",
+    ]);
+    // The caret at column 1 of a continuation line, and a brace on its own line.
+    expect(labels(`${DIALOG}Dialog.show("Saved", {\n  "title": "Done",\n|\n})`)).toEqual([
+      '"buttons"',
+      '"icon"',
+    ]);
+    expect(labels(`${DIALOG}Dialog.show("Saved",\n{\n"icon": "|"})`)).toEqual([
+      "info",
+      "warning",
+      "error",
+      "question",
+    ]);
+  });
+
   test("a block is not a map literal", () => {
     expect(at(`${DIALOG}Dialog.show("Hi", Fn.new {|})`)).toBeNull();
   });

@@ -54,7 +54,7 @@ import { presentProactiveTip } from "./proactive-present.ts";
 import type { ButlerViewHandle } from "./view.ts";
 import type { ButlerSettingsHandle } from "./settings-view.ts";
 import type { ModelMessage, JSONValue } from "ai";
-import type { Window } from "../../sdk/gui/toolkit.ts";
+import { Menu, type Window } from "../../sdk/gui/toolkit.ts";
 import { onUnhandledRejection } from "../../sdk/platform/lifecycle.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
 const TRAY_ID = "butler";
@@ -344,36 +344,34 @@ export function create() {
   // ── settings menu ──────────────────────────────────────────────────────
   function openSettingsMenu(x: number, y: number): void {
     const pendingTip = proactive?.pending() ?? null;
+    const items: Menu[] = [
+      new Menu("Voice").indicator("check").checked(store.voiceOn()).onClick(toggleVoice),
+    ];
+    if (pendingTip) {
+      items.push(new Menu().separator());
+      for (const c of pendingTip.choices)
+        items.push(new Menu(c.label).onClick(() => void onTipChoice(pendingTip, c.id, false)));
+      items.push(
+        new Menu("Don't show this tip again").onClick(() => {
+          proactive?.dismissPending(true);
+          tray.update(TRAY_ID, { attention: false, label: "B.U.T.L.E.R." });
+          driver?.clearReply();
+          driver?.setTipExpanded(false);
+        }),
+      );
+    }
+    items.push(
+      new Menu().separator(),
+      new Menu("Reset").onClick(resetChat),
+      new Menu("Settings…").onClick(() => void openSettings()),
+      new Menu().separator(),
+      new Menu("Quit").onClick(() => void quitApp("butler")),
+    );
     openMenu(
       {
+        menu: new Menu().replaceItems(items),
         x,
         y,
-        items: [
-          { label: "Voice", indicator: "check", current: store.voiceOn(), action: toggleVoice },
-          ...(pendingTip
-            ? [
-                { separator: true as const },
-                ...pendingTip.choices.map((c) => ({
-                  label: c.label,
-                  action: () => void onTipChoice(pendingTip, c.id, false),
-                })),
-                {
-                  label: "Don't show this tip again",
-                  action: () => {
-                    proactive?.dismissPending(true);
-                    tray.update(TRAY_ID, { attention: false, label: "B.U.T.L.E.R." });
-                    driver?.clearReply();
-                    driver?.setTipExpanded(false);
-                  },
-                },
-              ]
-            : []),
-          { separator: true },
-          { label: "Reset", action: resetChat },
-          { label: "Settings…", action: () => void openSettings() },
-          { separator: true },
-          { label: "Quit", action: () => quitApp("butler") },
-        ],
       },
       desktopEnvironment(),
     );

@@ -27,7 +27,7 @@ A small icon toggle for a status bar — show or hide a sidebar, mute. A click f
 The back/forward (and home) cluster of a browsing toolbar. Its buttons report `onBack`, `onForward` and `onHome`; `backEnabled` and `forwardEnabled` grey them out when there is nowhere to go.
 
 - `static new()` (Wren) — `new()`. Makes the cluster.
-- `static new(_)` (Wren) — `new(opts: {back: {tooltip: string, icon: string?}?, forward: {tooltip: string, icon: string?}?, home: {tooltip: string, icon: string?}?, variant: ("icon" | "bordered")?, gap: num?}?)`. Makes the cluster.
+- `static new(_)` (Wren) — `new(opts: {back: {tooltip: string, icon: string?}?, forward: {tooltip: string, icon: string?}?, home: {tooltip: string, icon: string?}?, variant: ("bordered" | "icon")?, gap: num?}?)`. Makes the cluster.
 - `backBtn` → `gui/bars.NavGroup.backBtn` — `backBtn: ToolButton (read-only)`. The Back button.
 - `forwardBtn` → `gui/bars.NavGroup.forwardBtn` — `forwardBtn: ToolButton (read-only)`. The Forward button.
 - `homeBtn` → `gui/bars.NavGroup.homeBtn` — `homeBtn: ToolButton? (read-only)`. The Home button, or null.
@@ -87,8 +87,12 @@ A toolbar button. `icon(name)` makes it the borderless icon face; a menu makes p
 
 - `static new()` (Wren) — `new()`. Makes a toolbar button, with a text label if one is given.
 - `static new(_)` (Wren) — `new(label: string?)`. Makes a toolbar button, with a text label if one is given.
+- `menu` (Wren) — `menu: Menu`. Pressing the button (click, Enter, Space or Down) opens this menu's items, anchored under it; pressing it again closes it. The menu is live: bind its items' state, or fill it from its `onOpen`, and the open menu shows the change.
+- `menu=(_)` (Wren) — `menu=(value: Menu)`. Pressing the button (click, Enter, Space or Down) opens this menu's items, anchored under it; pressing it again closes it. The menu is live: bind its items' state, or fill it from its `onOpen`, and the open menu shows the change.
 - `shortcut()` → `gui/bars.ToolButton.shortcut` — `shortcut()`. The keyboard shortcut that runs the same command, as display text ("F5", "Ctrl+Shift+F8") — derive it from the app's keymap rather than writing it by hand. The tooltip reads "Start (F5)"; the accessible name stays the bare label. A hint only: the key is bound by the keymap.
 - `shortcut(_)` → `gui/bars.ToolButton.shortcut` — `shortcut(hint: string?)`. The keyboard shortcut that runs the same command, as display text ("F5", "Ctrl+Shift+F8") — derive it from the app's keymap rather than writing it by hand. The tooltip reads "Start (F5)"; the accessible name stays the bare label. A hint only: the key is bound by the keymap.
+- `menu(_)` → `gui/bars.ToolButton.menu` — `menu(menu: Menu)`. Pressing the button (click, Enter, Space or Down) opens this menu's items, anchored under it; pressing it again closes it. The menu is live: bind its items' state, or fill it from its `onOpen`, and the open menu shows the change.
+- `getMenu()` → `gui/bars.ToolButton.getMenu` — `getMenu() → Menu?`. The menu the button opens, or null.
 - `dropdown()` → `gui/bars.ToolButton.dropdown` — `dropdown()`. A LABELED menu button that picks a value ("Run: Form1", a configuration): the renderer draws a caret after the label, in right padding this reserves. Pair with `.menu(…)`. An icon-only menu button needs no call (its corner caret is automatic), and a menubar item (`MenuButton`: File, Help) stays without one.
 - `noMenuCaret()` → `gui/bars.ToolButton.noMenuCaret` — `noMenuCaret()`. An icon menu button whose glyph already says "menu" (a ⋯) draws no corner caret.
 
@@ -168,9 +172,63 @@ What a ViewToggle's Change event carries.
 - `value` — `value: string`. Runs when the user selects another view, with its value.
 - `source` — `source: ViewToggle?`. The object the event happened to: the one whose handler or block it is.
 
+## Gradient (value, import "gui/drawing")
+
+Colours blended along a line, around a centre or across a circle: a paint's shader (`paint.shader(…)`).
+
+- `static linear(_,_,_,_,_)` → `gui/drawing.Gradient.linear` — `linear(x0: num, y0: num, x1: num, y1: num, colors: List<Color>) → Gradient`. Colours along the line from x0, y0 to x1, y1.
+- `static linear(_,_,_,_,_,_)` → `gui/drawing.Gradient.linear` — `linear(x0: num, y0: num, x1: num, y1: num, colors: List<Color>, stops: List<num>?) → Gradient`. Colours along the line from x0, y0 to x1, y1.
+- `static linear(_,_,_,_,_,_,_)` → `gui/drawing.Gradient.linear` — `linear(x0: num, y0: num, x1: num, y1: num, colors: List<Color>, stops: List<num>?, tile: ("clamp" | "repeat" | "mirror" | "decal")?) → Gradient`. Colours along the line from x0, y0 to x1, y1.
+- `static radial(_,_,_,_)` → `gui/drawing.Gradient.radial` — `radial(cx: num, cy: num, radius: num, colors: List<Color>) → Gradient`. Colours in rings out from cx, cy to radius.
+- `static radial(_,_,_,_,_)` → `gui/drawing.Gradient.radial` — `radial(cx: num, cy: num, radius: num, colors: List<Color>, stops: List<num>?) → Gradient`. Colours in rings out from cx, cy to radius.
+- `static radial(_,_,_,_,_,_)` → `gui/drawing.Gradient.radial` — `radial(cx: num, cy: num, radius: num, colors: List<Color>, stops: List<num>?, tile: ("clamp" | "repeat" | "mirror" | "decal")?) → Gradient`. Colours in rings out from cx, cy to radius.
+- `static sweep(_,_,_)` → `gui/drawing.Gradient.sweep` — `sweep(cx: num, cy: num, colors: List<Color>) → Gradient`. Colours swept around cx, cy, from the start angle to the end angle in degrees (0 is to the right, a full turn unless given).
+- `static sweep(_,_,_,_)` → `gui/drawing.Gradient.sweep` — `sweep(cx: num, cy: num, colors: List<Color>, stops: List<num>?) → Gradient`. Colours swept around cx, cy, from the start angle to the end angle in degrees (0 is to the right, a full turn unless given).
+- `static sweep(_,_,_,_,_)` → `gui/drawing.Gradient.sweep` — `sweep(cx: num, cy: num, colors: List<Color>, stops: List<num>?, start: num?) → Gradient`. Colours swept around cx, cy, from the start angle to the end angle in degrees (0 is to the right, a full turn unless given).
+- `static sweep(_,_,_,_,_,_)` → `gui/drawing.Gradient.sweep` — `sweep(cx: num, cy: num, colors: List<Color>, stops: List<num>?, start: num?, end: num?) → Gradient`. Colours swept around cx, cy, from the start angle to the end angle in degrees (0 is to the right, a full turn unless given).
+- `static conical(_,_,_,_,_,_,_)` → `gui/drawing.Gradient.conical` — `conical(x0: num, y0: num, r0: num, x1: num, y1: num, r1: num, colors: List<Color>) → Gradient`. Colours between two circles: the one at x0, y0 of radius r0 and the one at x1, y1 of radius r1.
+- `static conical(_,_,_,_,_,_,_,_)` → `gui/drawing.Gradient.conical` — `conical(x0: num, y0: num, r0: num, x1: num, y1: num, r1: num, colors: List<Color>, stops: List<num>?) → Gradient`. Colours between two circles: the one at x0, y0 of radius r0 and the one at x1, y1 of radius r1.
+- `static conical(_,_,_,_,_,_,_,_,_)` → `gui/drawing.Gradient.conical` — `conical(x0: num, y0: num, r0: num, x1: num, y1: num, r1: num, colors: List<Color>, stops: List<num>?, tile: ("clamp" | "repeat" | "mirror" | "decal")?) → Gradient`. Colours between two circles: the one at x0, y0 of radius r0 and the one at x1, y1 of radius r1.
+
+## PathEffect (value, import "gui/drawing")
+
+What happens to a shape's outline before it is drawn: dashes (`Dash`) or rounded corners (`Corner`).
+
+
+## Dash (value is PathEffect, import "gui/drawing")
+
+Dashes along an outline: on, off, on, off… in pixels, starting phase pixels in.
+
+- `static new(_)` (Wren) — `new(intervals: List<num>)`. Dashes of the lengths given, on and off in turn.
+- `static new(_,_)` (Wren) — `new(intervals: List<num>, phase: num?)`. Dashes of the lengths given, on and off in turn.
+
+## Corner (value is PathEffect, import "gui/drawing")
+
+Every sharp corner of an outline rounded to radius pixels.
+
+- `static new(_)` (Wren) — `new(radius: num)`. Corners rounded to radius pixels.
+
+## Filter (value, import "gui/drawing")
+
+A blur or a shadow a paint puts on what it draws (`Blur`, `Shadow`).
+
+
+## Blur (value is Filter, import "gui/drawing")
+
+A soft blur, sigma pixels wide — a glow as a paint's `maskFilter`, a blur of everything as its `imageFilter`.
+
+- `static new(_)` (Wren) — `new(sigma: num)`. A blur sigma pixels wide.
+
+## Shadow (value is Filter, import "gui/drawing")
+
+A drop shadow dx, dy away, blurred sigma pixels, in color — under the shape, or alone when only is true.
+
+- `static new(_,_,_,_)` (Wren) — `new(dx: num, dy: num, sigma: num, color: Color)`. A shadow offset by dx, dy.
+- `static new(_,_,_,_,_)` (Wren) — `new(dx: num, dy: num, sigma: num, color: Color, only: bool?)`. A shadow offset by dx, dy.
+
 ## Paint (value, import "gui/drawing")
 
-How a shape is drawn: its colour and opacity, fill or stroke, and the stroke's width, ends and corners.
+How a shape is drawn: its colour or shader and opacity, fill or stroke, the stroke's width, ends and corners, how it blends, and any path effect or filter.
 
 - `static new()` (Wren) — `new()`. A paint that fills in the theme's foreground colour, fully opaque.
 - `color(_)` → `gui/drawing.Paint.color` — `color(color: Color) → Paint`. This paint in another colour (a theme colour follows the desktop).
@@ -178,15 +236,88 @@ How a shape is drawn: its colour and opacity, fill or stroke, and the stroke's w
 - `fill()` → `gui/drawing.Paint.fill` — `fill() → Paint`. This paint filling shapes (the default).
 - `stroke()` → `gui/drawing.Paint.stroke` — `stroke() → Paint`. This paint stroking outlines, width pixels wide (1 unless given).
 - `stroke(_)` → `gui/drawing.Paint.stroke` — `stroke(width: num?) → Paint`. This paint stroking outlines, width pixels wide (1 unless given).
-- `cap(_)` → `gui/drawing.Paint.cap` — `cap(cap: "square" | "butt" | "round") → Paint`. This paint with open stroke ends drawn "butt" (flat, the default), "round" or "square".
-- `join(_)` → `gui/drawing.Paint.join` — `join(join: "round" | "miter" | "bevel") → Paint`. This paint with stroke corners drawn "miter" (sharp, the default), "round" or "bevel".
+- `cap(_)` → `gui/drawing.Paint.cap` — `cap(cap: "butt" | "round" | "square") → Paint`. This paint with open stroke ends drawn "butt" (flat, the default), "round" or "square".
+- `join(_)` → `gui/drawing.Paint.join` — `join(join: "miter" | "round" | "bevel") → Paint`. This paint with stroke corners drawn "miter" (sharp, the default), "round" or "bevel".
+- `miter(_)` → `gui/drawing.Paint.miter` — `miter(limit: num) → Paint`. This paint with sharp corners cut to a bevel once they are longer than limit stroke widths (4 unless changed).
 - `antialias()` → `gui/drawing.Paint.antialias` — `antialias() → Paint`. This paint with smoothed edges (the default), or, given false, hard pixel edges.
 - `antialias(_)` → `gui/drawing.Paint.antialias` — `antialias(on: bool?) → Paint`. This paint with smoothed edges (the default), or, given false, hard pixel edges.
+- `blendMode(_)` → `gui/drawing.Paint.blendMode` — `blendMode(mode: "clear" | "source" | "destination" | "sourceOver" | "destinationOver" | "sourceIn" | "destinationIn" | "sourceOut" | "destinationOut" | "sourceAtop" | "destinationAtop" | "xor" | "plus" | "modulate" | "screen" | "overlay" | "darken" | "lighten" | "colorDodge" | "colorBurn" | "hardLight" | "softLight" | "difference" | "exclusion" | "multiply" | "hue" | "saturation" | "color" | "luminosity") → Paint`. This paint combining with what is already drawn by mode ("sourceOver", the default, paints over it).
+- `shader()` → `gui/drawing.Paint.shader` — `shader() → Paint`. This paint drawing a gradient instead of its colour (its alpha still applies), or, given null, its colour again.
+- `shader(_)` → `gui/drawing.Paint.shader` — `shader(gradient: Gradient?) → Paint`. This paint drawing a gradient instead of its colour (its alpha still applies), or, given null, its colour again.
+- `pathEffect()` → `gui/drawing.Paint.pathEffect` — `pathEffect() → Paint`. This paint changing each outline it draws first (dashes, rounded corners), or, given null, not.
+- `pathEffect(_)` → `gui/drawing.Paint.pathEffect` — `pathEffect(effect: PathEffect?) → Paint`. This paint changing each outline it draws first (dashes, rounded corners), or, given null, not.
+- `maskFilter()` → `gui/drawing.Paint.maskFilter` — `maskFilter() → Paint`. This paint blurring the edges of what it draws (a glow), or, given null, not.
+- `maskFilter(_)` → `gui/drawing.Paint.maskFilter` — `maskFilter(filter: Blur?) → Paint`. This paint blurring the edges of what it draws (a glow), or, given null, not.
+- `imageFilter()` → `gui/drawing.Paint.imageFilter` — `imageFilter() → Paint`. This paint blurring or shadowing everything it draws, or, given null, not.
+- `imageFilter(_)` → `gui/drawing.Paint.imageFilter` — `imageFilter(filter: Filter?) → Paint`. This paint blurring or shadowing everything it draws, or, given null, not.
 - `getColor()` → `gui/drawing.Paint.getColor` — `getColor() → Color`. The colour this paint draws in.
 - `getAlpha()` → `gui/drawing.Paint.getAlpha` — `getAlpha() → num`. The opacity this paint draws at, 0 to 1.
 - `isStroke()` → `gui/drawing.Paint.isStroke` — `isStroke() → bool`. true when this paint strokes outlines instead of filling shapes.
 - `getStrokeWidth()` → `gui/drawing.Paint.getStrokeWidth` — `getStrokeWidth() → num`. How wide this paint strokes, in pixels.
 - `equals(_)` → `gui/drawing.Paint.equals` — `equals(other: Paint) → bool`. Whether other draws exactly as this paint does.
+
+## Bounds (value, import "gui/drawing")
+
+A rectangle: its left and top, its width and height, in pixels.
+
+- `static new(_,_,_,_)` (Wren) — `new(x: num, y: num, width: num, height: num)`. The rectangle with its top-left at x, y.
+- `x` — `x: num`. The left edge, in pixels.
+- `y` — `y: num`. The top edge, in pixels.
+- `width` — `width: num`. The width, in pixels.
+- `height` — `height: num`. The height, in pixels.
+- `inset(_)` → `gui/drawing.Bounds.inset` — `inset(d: num) → Bounds`. This rectangle moved in by d pixels on every side (out, for a negative d).
+- `contains(_,_)` → `gui/drawing.Bounds.contains` — `contains(x: num, y: num) → bool`. Whether the point x, y is inside.
+
+## Corners (value, import "gui/drawing")
+
+Each corner's radius, clockwise from the top-left.
+
+- `static new(_,_,_,_)` (Wren) — `new(topLeft: num, topRight: num, bottomRight: num, bottomLeft: num)`. Corners of these radii, clockwise from the top-left.
+- `topLeft` — `topLeft: num`. The top-left corner's radius.
+- `topRight` — `topRight: num`. The top-right corner's radius.
+- `bottomRight` — `bottomRight: num`. The bottom-right corner's radius.
+- `bottomLeft` — `bottomLeft: num`. The bottom-left corner's radius.
+
+## Border (value, import "gui/drawing")
+
+A border drawn just inside a quad's edge: its width and colour.
+
+- `static new(_,_)` (Wren) — `new(width: num, color: Color)`. A border width pixels wide in color.
+- `width` — `width: num`. How wide the border is, in pixels.
+- `color` — `color: Color`. The border's colour.
+
+## Path (class, import "gui/drawing")
+
+An outline made of lines and curves, built up point by point, then drawn, filled or clipped to.
+
+- `static new()` (Wren) — `new()`. Makes an empty path.
+- `moveTo(_,_)` → `gui/drawing.Path.moveTo` — `moveTo(x: num, y: num)`. Starts a new piece of the outline at x, y.
+- `lineTo(_,_)` → `gui/drawing.Path.lineTo` — `lineTo(x: num, y: num)`. A straight line to x, y.
+- `quadTo(_,_,_,_)` → `gui/drawing.Path.quadTo` — `quadTo(x1: num, y1: num, x: num, y: num)`. A curve to x, y bent towards the control point x1, y1.
+- `cubicTo(_,_,_,_,_,_)` → `gui/drawing.Path.cubicTo` — `cubicTo(x1: num, y1: num, x2: num, y2: num, x: num, y: num)`. A curve to x, y bent by two control points.
+- `conicTo(_,_,_,_,_)` → `gui/drawing.Path.conicTo` — `conicTo(x1: num, y1: num, x: num, y: num, w: num)`. A conic curve to x, y bent towards x1, y1 by weight w (1 is a circular arc's shape).
+- `arcTo(_,_,_,_,_)` → `gui/drawing.Path.arcTo` — `arcTo(x1: num, y1: num, x2: num, y2: num, radius: num)`. A line then a circular arc of radius that turns the corner from the current point via x1, y1 towards x2, y2.
+- `arc(_,_,_,_,_,_)` → `gui/drawing.Path.arc` — `arc(x: num, y: num, width: num, height: num, start: num, sweep: num)`. An arc of the oval in the box x, y, width, height, from the start angle, sweep degrees clockwise.
+- `close()` → `gui/drawing.Path.close` — `close()`. Closes the current piece with a line back to where it started.
+- `addRect(_,_,_,_)` → `gui/drawing.Path.addRect` — `addRect(x: num, y: num, width: num, height: num)`. Adds a rectangle as a piece of its own.
+- `addRoundRect(_,_,_,_,_)` → `gui/drawing.Path.addRoundRect` — `addRoundRect(x: num, y: num, width: num, height: num, radius: num | Corners)`. Adds a rounded rectangle (one radius, or each corner's).
+- `addOval(_,_,_,_)` → `gui/drawing.Path.addOval` — `addOval(x: num, y: num, width: num, height: num)`. Adds the oval that fills the box x, y, width, height.
+- `addCircle(_,_,_)` → `gui/drawing.Path.addCircle` — `addCircle(x: num, y: num, radius: num)`. Adds a circle around x, y.
+- `fillRule(_)` → `gui/drawing.Path.fillRule` — `fillRule(rule: "winding" | "evenOdd")`. Which parts of a path that crosses itself are inside: "winding" (the default) or "evenOdd" (alternate).
+- `isEmpty()` → `gui/drawing.Path.isEmpty` — `isEmpty() → bool`. Whether nothing has been added yet.
+- `copy()` → `gui/drawing.Path.copy` — `copy() → Path`. An unfrozen copy of this path to carry on building.
+- `union(_)` → `gui/drawing.Path.union` — `union(other: Path) → Path`. The outline of everything inside either path (frozen).
+- `intersect(_)` → `gui/drawing.Path.intersect` — `intersect(other: Path) → Path`. The outline of what is inside both paths (frozen).
+- `difference(_)` → `gui/drawing.Path.difference` — `difference(other: Path) → Path`. The outline of what is inside this path but not other (frozen).
+- `xor(_)` → `gui/drawing.Path.xor` — `xor(other: Path) → Path`. The outline of what is inside exactly one of the paths (frozen).
+
+## Bitmap (class, import "gui/drawing")
+
+A picture from an image file's bytes (PNG, JPEG, GIF or WebP), for `drawImage`.
+
+- `static new(_)` (Wren) — `new(bytes: bytes)`. The picture these image file bytes hold (an error for bytes that are not a PNG, JPEG, GIF or WebP image).
+- `width` → `gui/drawing.Bitmap.width` — `width: num (read-only)`. The picture's width, in pixels.
+- `height` → `gui/drawing.Bitmap.height` — `height: num (read-only)`. The picture's height, in pixels.
 
 ## Painter (value, import "gui/drawing")
 
@@ -197,24 +328,48 @@ What a Canvas's Paint event draws with: one frame of the canvas's picture.
 - `density` — `density: num`. Device pixels per pixel on the screen the canvas is on (2 on a HiDPI screen).
 - `clear()` → `gui/drawing.Painter.clear` — `clear()`. Fills the whole canvas with color, or makes it transparent (the canvas's background shows through) when given none.
 - `clear(_)` → `gui/drawing.Painter.clear` — `clear(color: Color?)`. Fills the whole canvas with color, or makes it transparent (the canvas's background shows through) when given none.
+- `drawPaint(_)` → `gui/drawing.Painter.drawPaint` — `drawPaint(paint: Paint)`. Fills everything inside the current clip with paint.
 - `drawRect(_,_,_,_,_)` → `gui/drawing.Painter.drawRect` — `drawRect(x: num, y: num, width: num, height: num, paint: Paint)`. Draws a rectangle with its top-left at x, y.
+- `drawRoundRect(_,_,_,_,_,_)` → `gui/drawing.Painter.drawRoundRect` — `drawRoundRect(x: num, y: num, width: num, height: num, radius: num | Corners, paint: Paint)`. Draws a rounded rectangle (one radius, or each corner's).
+- `drawOval(_,_,_,_,_)` → `gui/drawing.Painter.drawOval` — `drawOval(x: num, y: num, width: num, height: num, paint: Paint)`. Draws the oval that fills the box x, y, width, height.
+- `drawArc(_,_,_,_,_,_,_,_)` → `gui/drawing.Painter.drawArc` — `drawArc(x: num, y: num, width: num, height: num, start: num, sweep: num, center: bool, paint: Paint)`. Draws an arc of the oval in the box x, y, width, height, from the start angle, sweep degrees clockwise; with center, a pie slice.
 - `drawCircle(_,_,_,_)` → `gui/drawing.Painter.drawCircle` — `drawCircle(x: num, y: num, radius: num, paint: Paint)`. Draws a circle around x, y.
 - `drawLine(_,_,_,_,_)` → `gui/drawing.Painter.drawLine` — `drawLine(x0: num, y0: num, x1: num, y1: num, paint: Paint)`. Draws a line from x0, y0 to x1, y1 (a filling paint draws it one pixel wide).
+- `drawPoints(_,_,_)` → `gui/drawing.Painter.drawPoints` — `drawPoints(mode: "points" | "lines" | "polygon", points: List<num>, paint: Paint)`. Draws the points x0, y0, x1, y1, … as dots ("points"), as separate lines between pairs ("lines"), or joined up ("polygon").
+- `drawPath(_,_)` → `gui/drawing.Painter.drawPath` — `drawPath(path: Path, paint: Paint)`. Draws a path's outline or its inside, as the paint says; the path freezes.
+- `drawQuad(_,_)` → `gui/drawing.Painter.drawQuad` — `drawQuad(bounds: Bounds, radius: num | Corners)`. Draws a box with rounded corners filled with a colour or gradient, and a border inside its edge — one call for most of what a user interface draws.
+- `drawQuad(_,_,_)` → `gui/drawing.Painter.drawQuad` — `drawQuad(bounds: Bounds, radius: num | Corners, fill: (Color | Gradient)?)`. Draws a box with rounded corners filled with a colour or gradient, and a border inside its edge — one call for most of what a user interface draws.
+- `drawQuad(_,_,_,_)` → `gui/drawing.Painter.drawQuad` — `drawQuad(bounds: Bounds, radius: num | Corners, fill: (Color | Gradient)?, border: Border?)`. Draws a box with rounded corners filled with a colour or gradient, and a border inside its edge — one call for most of what a user interface draws.
+- `drawImage(_,_,_)` → `gui/drawing.Painter.drawImage` — `drawImage(bitmap: Bitmap, x: num, y: num)`. Draws a picture with its top-left at x, y, at its own size; a paint gives it an alpha, a blend mode or a filter, and with antialias off keeps pixels square when scaled.
+- `drawImage(_,_,_,_)` → `gui/drawing.Painter.drawImage` — `drawImage(bitmap: Bitmap, x: num, y: num, paint: Paint?)`. Draws a picture with its top-left at x, y, at its own size; a paint gives it an alpha, a blend mode or a filter, and with antialias off keeps pixels square when scaled.
+- `drawImageRect(_,_)` → `gui/drawing.Painter.drawImageRect` — `drawImageRect(bitmap: Bitmap, bounds: Bounds)`. Draws a picture stretched to fill bounds.
+- `drawImageRect(_,_,_)` → `gui/drawing.Painter.drawImageRect` — `drawImageRect(bitmap: Bitmap, bounds: Bounds, paint: Paint?)`. Draws a picture stretched to fill bounds.
 - `drawText(_,_,_,_)` → `gui/drawing.Painter.drawText` — `drawText(text: string, x: num, y: num, paint: Paint)`. Draws text with its baseline starting at x, y, in font (the desktop's UI font unless given).
 - `drawText(_,_,_,_,_)` → `gui/drawing.Painter.drawText` — `drawText(text: string, x: num, y: num, paint: Paint, font: Font?)`. Draws text with its baseline starting at x, y, in font (the desktop's UI font unless given).
-- `save()` → `gui/drawing.Painter.save` — `save()`. Remembers the current transform, until the matching `restore`.
-- `restore()` → `gui/drawing.Painter.restore` — `restore()`. Goes back to the transform the matching `save` remembered.
+- `measureText(_)` → `gui/drawing.Painter.measureText` — `measureText(text: string) → num`. How wide text is in font (the desktop's UI font unless given), in pixels.
+- `measureText(_,_)` → `gui/drawing.Painter.measureText` — `measureText(text: string, font: Font?) → num`. How wide text is in font (the desktop's UI font unless given), in pixels.
+- `save()` → `gui/drawing.Painter.save` — `save()`. Remembers the current transform and clip, until the matching `restore`.
+- `saveLayer()` → `gui/drawing.Painter.saveLayer` — `saveLayer()`. Like `save`, and draws everything until the matching `restore` on a layer of its own, which is then put down through paint (its alpha, blend mode, filter) — or plainly when given none.
+- `saveLayer(_)` → `gui/drawing.Painter.saveLayer` — `saveLayer(paint: Paint?)`. Like `save`, and draws everything until the matching `restore` on a layer of its own, which is then put down through paint (its alpha, blend mode, filter) — or plainly when given none.
+- `restore()` → `gui/drawing.Painter.restore` — `restore()`. Goes back to the transform and clip the matching `save` remembered.
 - `translate(_,_)` → `gui/drawing.Painter.translate` — `translate(dx: num, dy: num)`. Moves everything drawn after this by dx, dy.
 - `rotate(_)` → `gui/drawing.Painter.rotate` — `rotate(degrees: num)`. Turns everything drawn after this by degrees, clockwise, around the current origin.
 - `scale(_)` → `gui/drawing.Painter.scale` — `scale(sx: num)`. Scales everything drawn after this by sx across and sy down (sy is sx unless given).
 - `scale(_,_)` → `gui/drawing.Painter.scale` — `scale(sx: num, sy: num?)`. Scales everything drawn after this by sx across and sy down (sy is sx unless given).
+- `skew(_,_)` → `gui/drawing.Painter.skew` — `skew(sx: num, sy: num)`. Slants everything drawn after this: x moves by sx × y, y by sy × x.
+- `concat(_,_,_,_,_,_)` → `gui/drawing.Painter.concat` — `concat(a: num, b: num, c: num, d: num, e: num, f: num)`. Multiplies the transform by the matrix [a c e; b d f] (x' = a·x + c·y + e, y' = b·x + d·y + f).
+- `clipRect(_,_,_,_)` → `gui/drawing.Painter.clipRect` — `clipRect(x: num, y: num, width: num, height: num)`. Draws only inside the rectangle from now on (or, with outside, only outside it), until the matching `restore`.
+- `clipRect(_,_,_,_,_)` → `gui/drawing.Painter.clipRect` — `clipRect(x: num, y: num, width: num, height: num, outside: bool?)`. Draws only inside the rectangle from now on (or, with outside, only outside it), until the matching `restore`.
+- `clipRoundRect(_,_,_,_,_)` → `gui/drawing.Painter.clipRoundRect` — `clipRoundRect(x: num, y: num, width: num, height: num, radius: num | Corners)`. Draws only inside the rounded rectangle from now on, until the matching `restore`.
+- `clipPath(_)` → `gui/drawing.Painter.clipPath` — `clipPath(path: Path)`. Draws only inside the path from now on (or, with outside, only outside it), until the matching `restore`; the path freezes.
+- `clipPath(_,_)` → `gui/drawing.Painter.clipPath` — `clipPath(path: Path, outside: bool?)`. Draws only inside the path from now on (or, with outside, only outside it), until the matching `restore`; the path freezes.
 
 ## Form (class is Window, import "gui/form")
 
 A window that loads once, shows (or shows as a dialog) and closes: build its content in its Load handler, show it with `show()`, or ask something with `showDialog()` — which waits for the answer `close(result)` gives. Its frame switches are the window's (`Form.new({"frame": {"noResize": true}})`). The close box closes it (Unload runs first). A closed form is done: make another to show it again.
 
 - `static new()` (Wren) — `new()`. Makes a form: `Form.new()`, or with frame switches (`{"frame": {"name": "prefs", "noResize": true}}`).
-- `static new(_)` (Wren) — `new(options: {frame: {name: string, label: string?, labelSuffix: string?, group: string?, groupLead: bool?, independentClose: bool?, mobileClusterSeparator: ("subtle" | "strong")?, minId: string?, dockTo: string?, dockSide: ("top" | "bottom" | "left" | "right")?, dockAlign: ("start" | "center" | "end")?, dockFitHeight: (string | bool)?, dockFitWidth: bool?, noResize: bool?, resizeY: bool?, noClose: bool?, noMinimize: bool?, noMaximize: bool?, noCollapse: bool?, noTitlebar: bool?, dragAnywhere: bool?, noActivate: bool?, noTaskButton: bool?, utility: bool?, compact: bool?, sticky: bool?, alwaysOnTop: bool?, minWidth: (string | num)?, minHeight: (string | num)?, aspectBody: string?, document: bool?, documentIcon: string?, titleMenu: bool?, paper: bool?, mobile: bool?, minimized: bool?, width: num?, height: num?, left: num?, top: num?}}?)`. Makes a form: `Form.new()`, or with frame switches (`{"frame": {"name": "prefs", "noResize": true}}`).
+- `static new(_)` (Wren) — `new(options: {frame: {name: string, label: string?, labelSuffix: string?, group: string?, groupLead: bool?, independentClose: bool?, mobileClusterSeparator: ("subtle" | "strong")?, minId: string?, dockTo: string?, dockSide: ("left" | "right" | "top" | "bottom")?, dockAlign: ("start" | "center" | "end")?, dockFitHeight: (string | bool)?, dockFitWidth: bool?, noResize: bool?, resizeY: bool?, noClose: bool?, noMinimize: bool?, noMaximize: bool?, noCollapse: bool?, noTitlebar: bool?, dragAnywhere: bool?, noActivate: bool?, noTaskButton: bool?, utility: bool?, compact: bool?, sticky: bool?, alwaysOnTop: bool?, minWidth: (string | num)?, minHeight: (string | num)?, aspectBody: string?, document: bool?, documentIcon: string?, titleMenu: bool?, paper: bool?, mobile: bool?, minimized: bool?, width: num?, height: num?, left: num?, top: num?}}?)`. Makes a form: `Form.new()`, or with frame switches (`{"frame": {"name": "prefs", "noResize": true}}`).
 - `load()` → `gui/form.Form.load` — `load()`. Loads the form: its Load handlers run, once. `arg` is what they get (showDialog's argument).
 - `load(_)` → `gui/form.Form.load` — `load(arg: any?)`. Loads the form: its Load handlers run, once. `arg` is what they get (showDialog's argument).
 - `isLoaded()` → `gui/form.Form.isLoaded` — `isLoaded() → bool`. Whether the form is loaded (its Load has run and it is not closed).
@@ -238,6 +393,40 @@ What a Form's Load event carries.
 What a Form's Unload event carries.
 
 - `source` — `source: Form?`. The object the event happened to: the one whose handler or block it is.
+
+## DataTable (class is Box, import "gui/lists")
+
+A table of rows under sortable, resizable, reorderable column headers — Filer's list view, Mail's message list. Rows are values (`data`): an id and cells. The app keeps the selection (a row's `selected`); clicks and the arrow keys report a row through `onRowClick`, Enter and a double-click through `onRowDblClick`. `persist(key)` remembers the columns' order, widths and sorting.
+
+- `static new()` (Wren) — `new()`. Makes an empty table (no columns, no rows).
+- `columns(_)` → `gui/lists.DataTable.columns` — `columns(columns: List<{id: string, header: string, sortable: bool?, resizable: bool?, width: num?, minWidth: num?, maxWidth: num?, align: ("left" | "right" | "center")?}>)`. Sets the columns.
+- `data(_)` → `gui/lists.DataTable.data` — `data(rows: List<{id: string, cells: List<string | num | Widget>, sortKeys: List<string | num>?, selected: bool?, muted: bool?}>)`. Sets the rows. Widgets in cells of rows that are gone are disposed.
+- `bindData(_)` (Wren) — `bindData(signal: any)`. `data()` that follows a signal.
+- `persist(_)` → `gui/lists.DataTable.persist` — `persist(key: string)`. Remembers the columns' order, widths and sorting under `key`.
+- `rowSelection()` → `gui/lists.DataTable.rowSelection` — `rowSelection()`. The app shows a selection through its rows' `selected`: the arrow keys move it (reporting each row through `onRowClick`). Without this they move a cursor ring and Enter opens the row.
+- `rowSelection(_)` → `gui/lists.DataTable.rowSelection` — `rowSelection(on: bool?)`. The app shows a selection through its rows' `selected`: the arrow keys move it (reporting each row through `onRowClick`). Without this they move a cursor ring and Enter opens the row.
+- `multiSelect()` → `gui/lists.DataTable.multiSelect` — `multiSelect()`. The app's selection takes Shift: Shift+Up/Down/Home/End/PageUp/PageDown report the row with `shift` set, as a Shift-click does, so the app can extend its range from its own anchor. Single-select tables leave Shift chords to the window.
+- `rowWidget(_)` → `gui/lists.DataTable.rowWidget` — `rowWidget(id: string) → Widget?`. The widget of the row with this id, while it is shown.
+- `visibleRowIds()` → `gui/lists.DataTable.visibleRowIds` — `visibleRowIds() → List<string>`. The rows' ids in the order shown (sorted).
+- `onRowClick(_)` → `gui/lists.DataTable.onRowClick` — `onRowClick(fn: Fn(e))`. Runs when a row is clicked, or reached by the arrow keys.
+- `onRowDblClick(_)` → `gui/lists.DataTable.onRowDblClick` — `onRowDblClick(fn: Fn(e))`. Runs when a row is double-clicked, or Enter is pressed on it.
+- `onRowContextMenu(_)` → `gui/lists.DataTable.onRowContextMenu` — `onRowContextMenu(fn: Fn(e))`. Runs when a row is right-clicked.
+- `onEmptyContextMenu(_)` → `gui/lists.DataTable.onEmptyContextMenu` — `onEmptyContextMenu(fn: Fn(e))`. Runs when the table's empty area is right-clicked.
+- `onRowBuilt(_)` → `gui/lists.DataTable.onRowBuilt` — `onRowBuilt(fn: Fn(e))`. A row's widget was built (the table rebuilds its rows when the data, columns or sorting change): style it, or make it a drag source, through `rowWidget(id)`.
+
+## FileTile (class is Span, import "gui/lists")
+
+A file in an icon view: its glyph over its name, with the alias, shared and syncing badges. Place it in an `IconGrid` tile.
+
+- `static new()` (Wren) — `new()`. A tile named `title`, with the glyph `spec` (a plain file's when null).
+- `static new(_)` (Wren) — `new(title: string?)`. A tile named `title`, with the glyph `spec` (a plain file's when null).
+- `static new(_,_)` (Wren) — `new(title: string?, spec: (string | {img: string?, avatarImg: string?, fileImg: string?, base: string?, inside: string?, overlay: string?})?)`. A tile named `title`, with the glyph `spec` (a plain file's when null).
+- `static new(_,_,_)` (Wren) — `new(title: string?, spec: (string | {img: string?, avatarImg: string?, fileImg: string?, base: string?, inside: string?, overlay: string?})?, badges: {isAlias: bool?, isShared: bool?, syncing: ("up" | "down")?}?)`. A tile named `title`, with the glyph `spec` (a plain file's when null).
+- `spec()` → `gui/lists.FileTile.spec` — `spec()`. A better glyph, once the file's content type is known.
+- `spec(_)` → `gui/lists.FileTile.spec` — `spec(value: (string | {img: string?, avatarImg: string?, fileImg: string?, base: string?, inside: string?, overlay: string?})?)`. A better glyph, once the file's content type is known.
+- `syncing()` → `gui/lists.FileTile.syncing` — `syncing()`. The syncing badge, and the tooltip naming its direction.
+- `syncing(_)` → `gui/lists.FileTile.syncing` — `syncing(value: ("up" | "down")?)`. The syncing badge, and the tooltip naming its direction.
+- `beginRename()` → `gui/lists.FileTile.beginRename` — `beginRename() → string?`. Edits the name in place (see `IconGridLabel.beginRename`): the new name, or null when the edit was cancelled or changed nothing.
 
 ## ComboBox (class is Widget, import "gui/lists")
 
@@ -349,6 +538,31 @@ A list of one-line texts the user picks one of. Options are changed by index (`a
 - `onItemDoubleClick(_)` → `gui/lists.ListBox.onItemDoubleClick` — `onItemDoubleClick(fn: Fn(e))`. The user double-clicked an option: its index.
 - `onChange(_)` → `gui/lists.ListBox.onChange` — `onChange(fn: Fn(e))`. The user picked an option: its index (null when the pick cleared it).
 
+## IconGrid (class is Widget, import "gui/lists")
+
+A grid of icon tiles: selection (click, marquee, arrow keys), open and right-click. Each tile's content is a widget of the caller's — a `FileTile`, or an icon over an `IconGridLabel`.
+
+- `static new()` (Wren) — `new()`. An empty grid.
+- `tileWidth(_)` → `gui/lists.IconGrid.tileWidth` — `tileWidth(px: num)`. The width of every tile and of the grid's columns (80 by default).
+- `tile(_,_)` → `gui/lists.IconGrid.tile` — `tile(content: Widget, opts: {id: string, selected: bool?, selectable: bool?, dimmed: bool?})`. Adds a tile showing `content`.
+- `tileWidget(_)` → `gui/lists.IconGrid.tileWidget` — `tileWidget(id: string) → Widget?`. The tile (the box around its content) with this id, if there is one.
+- `value(_)` → `gui/lists.IconGrid.value` — `value(ids: List<string>)`. Selects these tiles (and no others); ids that are not selectable tiles are left out.
+- `selectedIds()` → `gui/lists.IconGrid.selectedIds` — `selectedIds() → List<string>`. The selected tiles' ids, in the order they were added.
+- `handleKey(_)` → `gui/lists.IconGrid.handleKey` — `handleKey(input: {key: string, metaKey: bool?, ctrlKey: bool?, altKey: bool?, shiftKey: bool?}) → bool`. Moves the selection with an arrow key to the nearest tile that way; true when the key was one the grid uses.
+- `clear()` → `gui/lists.IconGrid.clear` — `clear()`. Removes every tile.
+- `onSelectionChange(_)` → `gui/lists.IconGrid.onSelectionChange` — `onSelectionChange(fn: Fn(e))`. The user changed the selection (click, marquee or keys): the selected ids.
+- `onOpen(_)` → `gui/lists.IconGrid.onOpen` — `onOpen(fn: Fn(e))`. A tile was opened: double-clicked, or tapped on a touch screen.
+- `onTileContextMenu(_)` → `gui/lists.IconGrid.onTileContextMenu` — `onTileContextMenu(fn: Fn(e))`. A tile was right-clicked (it is selected first).
+- `onEmptyContextMenu(_)` → `gui/lists.IconGrid.onEmptyContextMenu` — `onEmptyContextMenu(fn: Fn(e))`. The grid's empty area was right-clicked.
+
+## IconGridLabel (class is Widget, import "gui/lists")
+
+The name under an icon grid tile, editable in place.
+
+- `static new()` (Wren) — `new()`. A label showing `text`.
+- `static new(_)` (Wren) — `new(text: string?)`. A label showing `text`.
+- `beginRename()` → `gui/lists.IconGridLabel.beginRename` — `beginRename() → string?`. Edits the name in place: the label becomes a field until Enter, Escape or a click elsewhere. Resolves with the new name, or null when the edit was cancelled or left the name as it was (the label shows the new name either way; refusing it is the caller's, by setting the text back).
+
 ## SelectList (class is Widget, import "gui/lists")
 
 A scrolling single-select list with keyed rows: a row kept by identity keeps its widget. One Tab stop: a click focuses the list, and Up/Down/ Home/End/PageUp/PageDown move the selection through `onChange`, as a click does. The list shows `value` as selected; it never changes it itself, so the caller writes the pick back.
@@ -387,12 +601,58 @@ A drop-down list: the user picks one of its options.
 - `getValue()` → `gui/lists.Select.getValue` — `getValue() → string`. The picked option's value.
 - `onChange(_)` → `gui/lists.Select.onChange` — `onChange(fn: Fn(e))`. The user picked an option: its value.
 
+## Tree (class is Widget, import "gui/lists")
+
+A tree of rows: branches open and close, one row (or, with `multiSelect`, several) is selected, and the keyboard walks the visible rows. Rows are `TreeNode` values; the selection and what is open are the program's, shown with `value`/`values` and `expanded`.
+
+- `static new()` (Wren) — `new()`. An empty tree.
+- `nodes(_)` → `gui/lists.Tree.nodes` — `nodes(value: List<{id: string, label: string, icon: string?, count: num?, children: List<Map>?, muted: bool?, toggles: List<{id: string, icon: string, offIcon: string?, label: string, on: bool}>?, renamable: bool?, fixed: bool?, holds: bool?}>)`. The top-level rows (each with its own `children`).
+- `expanded(_)` → `gui/lists.Tree.expanded` — `expanded(value: List<string>)`. The branches that are open (and no others).
+- `value()` → `gui/lists.Tree.value` — `value()`. The selected row. A value that differs from the selection last established (by the app or a click/key) is REVEALED: its collapsed ancestors open — each reported through `onToggle`, like a twisty — and the row scrolls into view if it is not already, now or once the tree is laid out and the node exists. Re-pushing the same value (a refresh, or the app echoing a click) reveals nothing, so it never re-opens a branch the user closed. Never takes focus.
+- `value(_)` → `gui/lists.Tree.value` — `value(value: string?)`. The selected row. A value that differs from the selection last established (by the app or a click/key) is REVEALED: its collapsed ancestors open — each reported through `onToggle`, like a twisty — and the row scrolls into view if it is not already, now or once the tree is laid out and the node exists. Re-pushing the same value (a refresh, or the app echoing a click) reveals nothing, so it never re-opens a branch the user closed. Never takes focus.
+- `multiSelect()` → `gui/lists.Tree.multiSelect` — `multiSelect()`. Opt in to multi-select (single-select is the default). The selection is the app's: show it with `values()`/`bindValues()` and take proposals from `onSelectionChange` — a click selects one row, Ctrl/Cmd-click toggles one, Shift-click selects the visible range from the anchor (Ctrl/Cmd + Shift adds it); Shift+arrows/Home/End/PageUp/PageDown extend the range, Ctrl/Cmd+arrows move the focus row alone, Space toggles it. `onSelect` is not reported, and Enter is left to `onKeys` and the window. A sortable drag of a selected row moves its selected siblings with it; a `dnd()` drop onto a branch moves every selected row (see `onMove`). Dragging a row that is not selected selects it first, and it moves alone.
+- `values(_)` → `gui/lists.Tree.values` — `values(ids: List<string>)`. The multi-selection to show (ids that are not in the tree are ignored). When it changes from outside the tree — the app selected something itself — and no longer holds the focus row, the focus and anchor move to its last id so the next key continues from there, and that row is revealed as `value()` reveals one. The app answering a proposal (a click, a key) reveals nothing.
+- `bindValues(_)` (Wren) — `bindValues(signal: any)`. Shows a signal's ids as the selection (see `values`).
+- `dnd()` → `gui/lists.Tree.dnd` — `dnd()`. Lets rows be dragged INTO a branch (reported by `onMove`).
+- `expand(_)` → `gui/lists.Tree.expand` — `expand(id: string)`. Opens one branch.
+- `beginRename(_)` → `gui/lists.Tree.beginRename` — `beginRename(id: string) → bool`. Start renaming a row (a menu's Rename). False when rename is not enabled, the row is not on screen, or the node opts out.
+- `sortable()` → `gui/lists.Tree.sortable` — `sortable()`. Enable drag-to-reorder among siblings: the drop line sits between rows (the lower half of an open branch lands as its first child). A row marked `fixed` does not move; a drop lands only among the children of a row that `holds` (every row, unless it says otherwise), or at the top level when `topLevel` allows. Distinct from `dnd()`, which drops INTO branches and reports through `onMove`.
+- `sortable(_)` → `gui/lists.Tree.sortable` — `sortable(options: {topLevel: bool?}?)`. Enable drag-to-reorder among siblings: the drop line sits between rows (the lower half of an open branch lands as its first child). A row marked `fixed` does not move; a drop lands only among the children of a row that `holds` (every row, unless it says otherwise), or at the top level when `topLevel` allows. Distinct from `dnd()`, which drops INTO branches and reports through `onMove`.
+- `onSelectionChange(_)` → `gui/lists.Tree.onSelectionChange` — `onSelectionChange(fn: Fn(e))`. A multi-select tree's proposed selection (a click or key): show it with `values`.
+- `onSelect(_)` → `gui/lists.Tree.onSelect` — `onSelect(fn: Fn(e))`. A row was selected (single-select): its id, and whether it is a branch.
+- `onToggle(_)` → `gui/lists.Tree.onToggle` — `onToggle(fn: Fn(e))`. A branch was opened or closed.
+- `onContext(_)` → `gui/lists.Tree.onContext` — `onContext(fn: Fn(e))`. A row, or the empty area, was right-clicked.
+- `onMove(_)` → `gui/lists.Tree.onMove` — `onMove(fn: Fn(e))`. A `dnd()` drop INTO a branch (`targetId`; null = the tree's top level). `sourceId` is the row the drag started on; `ids` is everything that moves, in tree order — `[sourceId]`, unless a `multiSelect()` tree dragged a selected row, when it is every selected row except those inside another selected row (they travel with their parent). One drop is one call.
+- `onKeys(_)` → `gui/lists.Tree.onKeys` — `onKeys(fn: Fn(e))`. Runs for each key pressed while the tree has focus, before its own navigation; `preventDefault()` takes the key.
+- `onActivate(_)` → `gui/lists.Tree.onActivate` — `onActivate(fn: Fn(e))`. A row was opened: a double-click, or Enter on the selected row (after the click Enter already stands for). Registering this takes the double-click from inline rename, which F2 and `beginRename` still start — a tree whose rows open something (a project explorer) wants the double-click for that.
+- `onRename(_)` → `gui/lists.Tree.onRename` — `onRename(fn: Fn(e))`. Enable inline rename: F2 on the selected row or a double-click swaps its label for a text field. Enter or leaving the field reports the trimmed name (only when it changed); Escape cancels. The report is a REQUEST — the row shows the node's label until `nodes()` says otherwise, so a rejected name simply stays the old one.
+- `onRowToggle(_)` → `gui/lists.Tree.onRowToggle` — `onRowToggle(fn: Fn(e))`. A row toggle was pressed: `on` is the state it asks for.
+- `onReorder(_)` → `gui/lists.Tree.onReorder` — `onReorder(fn: Fn(e))`. A `sortable` drag landed: the rows, their new parent and place.
+
 ## ListRow (class is Box, import "gui/lists")
 
 A selectable list row: leading and trailing slots around its content, the hover wash, and the selected wash while `selected` (or `bindSelected`) says so. A click is its `onClick`.
 
 - `static new()` (Wren) — `new()`. Makes a row with its slots.
 - `static new(_)` (Wren) — `new(opts: {leading: WidgetNode?, trailing: WidgetNode?, borderBottom: bool?}?)`. Makes a row with its slots.
+
+## VirtualList (class is Widget, import "gui/lists")
+
+A long list that builds only the rows in view. Give it the rows' keys, in order (`keys`); as a row scrolls into view it asks for its widget through `onRowNeeded`, and `setRow(key, widget)` answers (at once from TypeScript, a moment later from Wren — the row is empty until then). A row keeps its widget while its key stays in the list and it stays near the view.
+
+- `static new()` (Wren) — `new()`. Makes an empty list.
+- `static new(_)` (Wren) — `new(opts: {estimateSize: num, overscan: num?, measureRows: bool?}?)`. Makes an empty list.
+- `keys` (Wren) — `keys: List<string>`. Sets the rows: one key per row, in order. Rows whose key stays keep their widget.
+- `keys=(_)` (Wren) — `keys=(value: List<string>)`. Sets the rows: one key per row, in order. Rows whose key stays keep their widget.
+- `keys(_)` → `gui/lists.VirtualList.keys` — `keys(keys: List<string>)`. Sets the rows: one key per row, in order. Rows whose key stays keep their widget.
+- `getKeys()` → `gui/lists.VirtualList.getKeys` — `getKeys() → List<string>`. The rows' keys, in order.
+- `bindKeys(_)` (Wren) — `bindKeys(signal: any)`. `keys()` that follows a signal.
+- `setRow(_,_)` → `gui/lists.VirtualList.setRow` — `setRow(key: string, widget: WidgetNode)`. Shows `widget` as the row `key` (replacing and disposing what it showed). A row out of view ignores it.
+- `restoreTop(_,_)` → `gui/lists.VirtualList.restoreTop` — `restoreTop(index: num, heights: List<num>)`. Puts row `index` at the top, seeding measured heights (in row order) so wrapped rows keep their place.
+- `scrollToIndex(_)` → `gui/lists.VirtualList.scrollToIndex` — `scrollToIndex(index: num) → bool`. Scrolls row `index` to the top; whether the view moved.
+- `visibleRange()` → `gui/lists.VirtualList.visibleRange` — `visibleRange() → {start: num, end: num}`. The rows built now (in view plus the overscan): `start` up to, not including, `end`.
+- `onRowNeeded(_)` → `gui/lists.VirtualList.onRowNeeded` — `onRowNeeded(fn: Fn(e))`. Runs when a row comes into view with no widget: answer with `setRow`.
+- `onContentHeightChange(_)` → `gui/lists.VirtualList.onContentHeightChange` — `onContentHeightChange(fn: Fn(e))`. Reports the measured/estimated extent after a collection layout change.
 
 ## Sidebar (class is Box, import "gui/lists")
 
@@ -409,6 +669,96 @@ A navigation rail of grouped rows (Mail's folders, Beacon's feeds). Its `value` 
 - `onChange(_)` → `gui/lists.Sidebar.onChange` — `onChange(fn: Fn(e))`. Runs when the user picks a row — the one already picked included — with its id.
 - `onItemContextMenu(_)` → `gui/lists.Sidebar.onItemContextMenu` — `onItemContextMenu(fn: Fn(e))`. Runs when a row is right-clicked, with its id and where.
 
+## DataTableRowClick (value, import "gui/lists")
+
+A row was clicked (or reached by the keys): which, and with what modifiers.
+
+- `id` — `id: string`. The row's id.
+- `shift` — `shift: bool`. Shift was held (extend a range).
+- `ctrlOrMeta` — `ctrlOrMeta: bool`. Ctrl or Cmd was held (toggle the row).
+- `source` — `source: DataTable?`. The object the event happened to: the one whose handler or block it is.
+
+## DataTableRowContext (value, import "gui/lists")
+
+A row was right-clicked: which, and where.
+
+- `id` — `id: string`. The row's id.
+- `x` — `x: num`. The pointer's x on the page.
+- `y` — `y: num`. The pointer's y on the page.
+- `modifiers` — `modifiers: EventModifiers`. The modifier keys held.
+- `source` — `source: DataTable?`. The object the event happened to: the one whose handler or block it is.
+
+## DataTableBackgroundContextMenuInfo (value, import "gui/lists")
+
+The table's empty area was right-clicked: where.
+
+- `x` — `x: num`. The pointer's x on the page.
+- `y` — `y: num`. The pointer's y on the page.
+- `modifiers` — `modifiers: EventModifiers`. The modifier keys held.
+- `source` — `source: DataTable?`. The object the event happened to: the one whose handler or block it is.
+
+## IconGridTileContext (value, import "gui/lists")
+
+A right-click on a tile, and where.
+
+- `id` — `id: string`. The tile's id.
+- `x` — `x: num`. The pointer's x on the page.
+- `y` — `y: num`. The pointer's y on the page.
+- `source` — `source: IconGrid?`. The object the event happened to: the one whose handler or block it is.
+
+## IconGridPoint (value, import "gui/lists")
+
+A place on the page.
+
+- `x` — `x: num`. Its x.
+- `y` — `y: num`. Its y.
+- `source` — `source: IconGrid?`. The object the event happened to: the one whose handler or block it is.
+
+## TreeSelection (value, import "gui/lists")
+
+A multi-select tree's proposed selection (`multiSelect()`). `values` keeps the order the rows were picked in: rows already selected stay where they were and new ones are appended (a range runs from the anchor toward the focus). `focus` is the row the gesture acted on; `anchor` is where the next Shift range starts. The tree shows what `values()` says, so an app that refuses or rewrites a proposal simply writes back something else.
+
+- `values` — `values: List<string>`. The selected rows, in the order they were picked.
+- `focus` — `focus: string`. The row the gesture acted on.
+- `anchor` — `anchor: string`. Where the next Shift range starts.
+- `source` — `source: Tree?`. The object the event happened to: the one whose handler or block it is.
+
+## TreeContext (value, import "gui/lists")
+
+A right-click on a row (or on the tree's empty area: "root"), and where.
+
+- `kind` — `kind: "branch" | "leaf" | "root"`. What was clicked: a branch, a leaf, or the empty area.
+- `id` — `id: string`. The row's id ("" for the empty area).
+- `x` — `x: num`. The pointer's x on the page.
+- `y` — `y: num`. The pointer's y on the page.
+- `source` — `source: Tree?`. The object the event happened to: the one whose handler or block it is.
+
+## TreeKey (value, import "gui/lists")
+
+A key pressed while the tree has focus, before its own navigation.
+
+- `key` — `key: string`. The key ("Delete", "F2", "a"…).
+- `source` — `source: Tree?`. The object the event happened to: the one whose handler or block it is.
+- `preventDefault()` (Wren) — `preventDefault()`. Takes the key: the tree does not act on it.
+
+## TreeReorder (value, import "gui/lists")
+
+Where a sibling reorder drop lands: under `parent` (null = the top level) at `index` among that parent's children once every moving row is taken out. `id` is the row the drag started on; `ids` is the block that moves with it, in tree order — just `[id]` unless a multi-select tree dragged a selected row, when it is the selected siblings of that row.
+
+- `id` — `id: string`. The row the drag started on.
+- `ids` — `ids: List<string>`. Every row that moves, in tree order.
+- `parent` — `parent: string?`. The new parent's id; null for the top level.
+- `index` — `index: num`. The place among that parent's children, once the moving rows are out.
+- `source` — `source: Tree?`. The object the event happened to: the one whose handler or block it is.
+
+## VirtualListRowRequest (value, import "gui/lists")
+
+A row scrolled into view that has no widget yet: its place and its key.
+
+- `index` — `index: num`. The row's position in the list.
+- `key` — `key: string`. The row's key.
+- `source` — `source: VirtualList?`. The object the event happened to: the one whose handler or block it is.
+
 ## SidebarItemContext (value, import "gui/lists")
 
 Where a sidebar row was right-clicked: its id and the pointer's position.
@@ -417,6 +767,20 @@ Where a sidebar row was right-clicked: its id and the pointer's position.
 - `clientX` — `clientX: num`. The pointer's x on the page.
 - `clientY` — `clientY: num`. The pointer's y on the page.
 - `source` — `source: Sidebar?`. The object the event happened to: the one whose handler or block it is.
+
+## DataTableRowDblClickEvent (value, import "gui/lists")
+
+What a DataTable's RowDblClick event carries.
+
+- `id` — `id: string`. Runs when a row is double-clicked, or Enter is pressed on it.
+- `source` — `source: DataTable?`. The object the event happened to: the one whose handler or block it is.
+
+## DataTableRowBuiltEvent (value, import "gui/lists")
+
+What a DataTable's RowBuilt event carries.
+
+- `id` — `id: string`. A row's widget was built (the table rebuilds its rows when the data, columns or sorting change): style it, or make it a drag source, through `rowWidget(id)`.
+- `source` — `source: DataTable?`. The object the event happened to: the one whose handler or block it is.
 
 ## ComboBoxChangeEvent (value, import "gui/lists")
 
@@ -467,6 +831,20 @@ What a ListBox's Change event carries.
 - `selectedIndex` — `selectedIndex: num?`. The user picked an option: its index (null when the pick cleared it).
 - `source` — `source: ListBox?`. The object the event happened to: the one whose handler or block it is.
 
+## IconGridSelectionChangeEvent (value, import "gui/lists")
+
+What a IconGrid's SelectionChange event carries.
+
+- `ids` — `ids: List<string>`. The user changed the selection (click, marquee or keys): the selected ids.
+- `source` — `source: IconGrid?`. The object the event happened to: the one whose handler or block it is.
+
+## IconGridOpenEvent (value, import "gui/lists")
+
+What a IconGrid's Open event carries.
+
+- `id` — `id: string`. A tile was opened: double-clicked, or tapped on a touch screen.
+- `source` — `source: IconGrid?`. The object the event happened to: the one whose handler or block it is.
+
 ## SelectListChangeEvent (value, import "gui/lists")
 
 What a SelectList's Change event carries.
@@ -487,6 +865,62 @@ What a Select's Change event carries.
 
 - `value` — `value: string`. The user picked an option: its value.
 - `source` — `source: Select?`. The object the event happened to: the one whose handler or block it is.
+
+## TreeSelectEvent (value, import "gui/lists")
+
+What a Tree's Select event carries.
+
+- `id` — `id: string`. A row was selected (single-select): its id, and whether it is a branch.
+- `kind` — `kind: "branch" | "leaf"`. A row was selected (single-select): its id, and whether it is a branch.
+- `source` — `source: Tree?`. The object the event happened to: the one whose handler or block it is.
+
+## TreeToggleEvent (value, import "gui/lists")
+
+What a Tree's Toggle event carries.
+
+- `id` — `id: string`. A branch was opened or closed.
+- `expanded` — `expanded: bool`. A branch was opened or closed.
+- `source` — `source: Tree?`. The object the event happened to: the one whose handler or block it is.
+
+## TreeMoveEvent (value, import "gui/lists")
+
+What a Tree's Move event carries.
+
+- `sourceId` — `sourceId: string`. A `dnd()` drop INTO a branch (`targetId`; null = the tree's top level). `sourceId` is the row the drag started on; `ids` is everything that moves, in tree order — `[sourceId]`, unless a `multiSelect()` tree dragged a selected row, when it is every selected row except those inside another selected row (they travel with their parent). One drop is one call.
+- `targetId` — `targetId: string?`. A `dnd()` drop INTO a branch (`targetId`; null = the tree's top level). `sourceId` is the row the drag started on; `ids` is everything that moves, in tree order — `[sourceId]`, unless a `multiSelect()` tree dragged a selected row, when it is every selected row except those inside another selected row (they travel with their parent). One drop is one call.
+- `ids` — `ids: List<string>`. A `dnd()` drop INTO a branch (`targetId`; null = the tree's top level). `sourceId` is the row the drag started on; `ids` is everything that moves, in tree order — `[sourceId]`, unless a `multiSelect()` tree dragged a selected row, when it is every selected row except those inside another selected row (they travel with their parent). One drop is one call.
+- `source` — `source: Tree?`. The object the event happened to: the one whose handler or block it is.
+
+## TreeActivateEvent (value, import "gui/lists")
+
+What a Tree's Activate event carries.
+
+- `id` — `id: string`. A row was opened: a double-click, or Enter on the selected row (after the click Enter already stands for). Registering this takes the double-click from inline rename, which F2 and `beginRename` still start — a tree whose rows open something (a project explorer) wants the double-click for that.
+- `source` — `source: Tree?`. The object the event happened to: the one whose handler or block it is.
+
+## TreeRenameEvent (value, import "gui/lists")
+
+What a Tree's Rename event carries.
+
+- `id` — `id: string`. Enable inline rename: F2 on the selected row or a double-click swaps its label for a text field. Enter or leaving the field reports the trimmed name (only when it changed); Escape cancels. The report is a REQUEST — the row shows the node's label until `nodes()` says otherwise, so a rejected name simply stays the old one.
+- `name` — `name: string`. Enable inline rename: F2 on the selected row or a double-click swaps its label for a text field. Enter or leaving the field reports the trimmed name (only when it changed); Escape cancels. The report is a REQUEST — the row shows the node's label until `nodes()` says otherwise, so a rejected name simply stays the old one.
+- `source` — `source: Tree?`. The object the event happened to: the one whose handler or block it is.
+
+## TreeRowToggleEvent (value, import "gui/lists")
+
+What a Tree's RowToggle event carries.
+
+- `id` — `id: string`. A row toggle was pressed: `on` is the state it asks for.
+- `toggle` — `toggle: string`. A row toggle was pressed: `on` is the state it asks for.
+- `on` — `on: bool`. A row toggle was pressed: `on` is the state it asks for.
+- `source` — `source: Tree?`. The object the event happened to: the one whose handler or block it is.
+
+## VirtualListContentHeightChangeEvent (value, import "gui/lists")
+
+What a VirtualList's ContentHeightChange event carries.
+
+- `height` — `height: num`. Reports the measured/estimated extent after a collection layout change.
+- `source` — `source: VirtualList?`. The object the event happened to: the one whose handler or block it is.
 
 ## SidebarChangeEvent (value, import "gui/lists")
 
@@ -629,7 +1063,7 @@ A piece of styled text: immutable, composed like a widget.
 - `size(_)` → `gui/styled-text.Run.size` — `size(relative: num) → Run`. Font size relative to the widget's (1 = the same, 2 = twice as large).
 - `code()` → `gui/styled-text.Run.code` — `code() → Run`. Inline code: the program-text face, a little smaller, on a faint accent chip.
 - `mono()` → `gui/styled-text.Run.mono` — `mono() → Run`. The system monospace face.
-- `font(_)` → `gui/styled-text.Run.font` — `font(family: "display" | "mono" | "serif" | "ui" | "code" | "classic-mono" | "workbench" | "technical" | "chat" | "handwriting" | "prose") → Run`. A named typeface family.
+- `font(_)` → `gui/styled-text.Run.font` — `font(family: "ui" | "mono" | "code" | "classic-mono" | "serif" | "display" | "workbench" | "technical" | "chat" | "handwriting" | "prose") → Run`. A named typeface family.
 - `opacity(_)` → `gui/styled-text.Run.opacity` — `opacity(value: num) → Run`. How opaque the text is, 0 to 1.
 - `baseline(_)` → `gui/styled-text.Run.baseline` — `baseline(position: "super" | "sub") → Run`. Raise the text above the baseline ("super") or lower it below ("sub").
 - `link(_)` → `gui/styled-text.Run.link` — `link(href: string) → Run`. Make the run a link. Clicking it opens href through the desktop's URL handler, unless the widget showing it has an `onLink` handler.
@@ -783,12 +1217,12 @@ The base of every widget: its text, children, layout, colours and input events.
 - `gap=(_)` (Wren) — `gap=(value: num)`. Sets the space between the children, in pixels.
 - `padding` (Wren) — `padding: num`. Sets the padding on all four sides, in pixels (the same as p).
 - `padding=(_)` (Wren) — `padding=(value: num)`. Sets the padding on all four sides, in pixels (the same as p).
-- `verticalAlignment` (Wren) — `verticalAlignment: "top" | "bottom" | "middle"`. Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.
-- `verticalAlignment=(_)` (Wren) — `verticalAlignment=(value: "top" | "bottom" | "middle")`. Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.
+- `verticalAlignment` (Wren) — `verticalAlignment: "top" | "middle" | "bottom"`. Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.
+- `verticalAlignment=(_)` (Wren) — `verticalAlignment=(value: "top" | "middle" | "bottom")`. Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.
 - `font` (Wren) — `font: string | Font`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
 - `font=(_)` (Wren) — `font=(value: string | Font)`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
-- `textAlign` (Wren) — `textAlign: "left" | "right" | "center" | "justify"`. Sets how the text lines up: "left", "center", "right" or "justify".
-- `textAlign=(_)` (Wren) — `textAlign=(value: "left" | "right" | "center" | "justify")`. Sets how the text lines up: "left", "center", "right" or "justify".
+- `textAlign` (Wren) — `textAlign: "left" | "center" | "right" | "justify"`. Sets how the text lines up: "left", "center", "right" or "justify".
+- `textAlign=(_)` (Wren) — `textAlign=(value: "left" | "center" | "right" | "justify")`. Sets how the text lines up: "left", "center", "right" or "justify".
 - `selected` (Wren) — `selected: bool`. Marks the widget selected (a list's picked row, a tab): it takes its selectedStyle.
 - `selected=(_)` (Wren) — `selected=(value: bool)`. Marks the widget selected (a list's picked row, a tab): it takes its selectedStyle.
 - `pressed` (Wren) — `pressed: bool`. Marks the widget pressed in (a toggle that is on): it takes its selectedStyle.
@@ -831,7 +1265,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `flexCol()` → `gui/toolkit.Widget.flexCol` — `flexCol()`. Lays the widget's children out top to bottom.
 - `items(_)` → `gui/toolkit.Widget.items` — `items(value: "start" | "center" | "end" | "stretch" | "baseline")`. Sets how the children line up across the row or column: "start", "center", "end", "stretch" or "baseline".
 - `getItems()` → `gui/toolkit.Widget.getItems` — `getItems() → "start" | "center" | "end" | "stretch" | "baseline"`. How the children line up across the row or column ("stretch" where none was set).
-- `alignSelf(_)` → `gui/toolkit.Widget.alignSelf` — `alignSelf(value: "start" | "center" | "end" | "stretch" | "baseline" | "auto")`. Sets how this widget lines up across its parent's row or column, overriding the parent's `items`.
+- `alignSelf(_)` → `gui/toolkit.Widget.alignSelf` — `alignSelf(value: "auto" | "start" | "center" | "end" | "stretch" | "baseline")`. Sets how this widget lines up across its parent's row or column, overriding the parent's `items`.
 - `justify(_)` → `gui/toolkit.Widget.justify` — `justify(value: "start" | "center" | "end" | "between" | "around")`. Sets how the children share the space along the row or column: "start", "center", "end", "between" or "around".
 - `getJustify()` → `gui/toolkit.Widget.getJustify` — `getJustify() → "start" | "center" | "end" | "between" | "around"`. How the children share the space along the row or column ("start" where none was set).
 - `fill()` → `gui/toolkit.Widget.fill` — `fill()`. Makes the widget fill its parent's width and height.
@@ -882,13 +1316,13 @@ The base of every widget: its text, children, layout, colours and input events.
 - `scroll()` → `gui/toolkit.Widget.scroll` — `scroll()`. Scrolls the widget's content both ways when it does not fit.
 - `pageBreakBefore()` → `gui/toolkit.Widget.pageBreakBefore` — `pageBreakBefore()`. When this widget is printed as part of a larger subtree, start it on a new page. Fragmentation only — nothing changes on screen.
 - `pageBreakBefore(_)` → `gui/toolkit.Widget.pageBreakBefore` — `pageBreakBefore(on: bool?)`. When this widget is printed as part of a larger subtree, start it on a new page. Fragmentation only — nothing changes on screen.
-- `lineAlign(_)` → `gui/toolkit.Widget.lineAlign` — `lineAlign(value: "top" | "bottom" | "middle" | num)`. Where this inline box sits on its line, or a table cell's content in its row (an em number shifts a baseline-tuned glyph). To place a box's own text between its top and bottom, use `verticalAlignment`.
-- `verticalAlignment(_)` → `gui/toolkit.Widget.verticalAlignment` — `verticalAlignment(value: "top" | "bottom" | "middle")`. Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.
-- `getVerticalAlignment()` → `gui/toolkit.Widget.getVerticalAlignment` — `getVerticalAlignment() → "top" | "bottom" | "middle"`. Where the content sits between the top and bottom edges ("top" where none was set).
+- `lineAlign(_)` → `gui/toolkit.Widget.lineAlign` — `lineAlign(value: "top" | "middle" | "bottom" | num)`. Where this inline box sits on its line, or a table cell's content in its row (an em number shifts a baseline-tuned glyph). To place a box's own text between its top and bottom, use `verticalAlignment`.
+- `verticalAlignment(_)` → `gui/toolkit.Widget.verticalAlignment` — `verticalAlignment(value: "top" | "middle" | "bottom")`. Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.
+- `getVerticalAlignment()` → `gui/toolkit.Widget.getVerticalAlignment` — `getVerticalAlignment() → "top" | "middle" | "bottom"`. Where the content sits between the top and bottom edges ("top" where none was set).
 - `rounded(_)` → `gui/toolkit.Widget.rounded` — `rounded(value: num)`. Rounds the widget's corners, by a radius in pixels.
 - `border(_)` → `gui/toolkit.Widget.border` — `border(color: Color)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
 - `border(_,_)` → `gui/toolkit.Widget.border` — `border(color: Color, width: num?)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
-- `border(_,_,_)` → `gui/toolkit.Widget.border` — `border(color: Color, width: num?, pattern: ("solid" | "dotted" | "dashed")?)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
+- `border(_,_,_)` → `gui/toolkit.Widget.border` — `border(color: Color, width: num?, pattern: ("solid" | "dashed" | "dotted")?)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
 - `noBorder()` → `gui/toolkit.Widget.noBorder` — `noBorder()`. Removes the widget's border.
 - `color(_)` → `gui/toolkit.Widget.color` — `color(value: Color)`. Sets the colour of the widget's text.
 - `bg(_)` → `gui/toolkit.Widget.bg` — `bg(value: Color)`. Sets the widget's background colour.
@@ -905,9 +1339,9 @@ The base of every widget: its text, children, layout, colours and input events.
 - `codeFont()` → `gui/toolkit.Widget.codeFont` — `codeFont()`. `mono()` for program text; the same face and tracking.
 - `font(_)` → `gui/toolkit.Widget.font` — `font(value: string | Font)`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
 - `getFont()` → `gui/toolkit.Widget.getFont` — `getFont() → Font`. The font, as a `Font` value (the default face at 14 pixels where none was set).
-- `textAlign(_)` → `gui/toolkit.Widget.textAlign` — `textAlign(value: "left" | "right" | "center" | "justify")`. Sets how the text lines up: "left", "center", "right" or "justify".
-- `getTextAlign()` → `gui/toolkit.Widget.getTextAlign` — `getTextAlign() → "left" | "right" | "center" | "justify"`. How the text lines up ("left" where none was set).
-- `align(_)` → `gui/toolkit.Widget.align` — `align(value: "left" | "right" | "center" | "justify")`. Sets how the text lines up (the same as textAlign).
+- `textAlign(_)` → `gui/toolkit.Widget.textAlign` — `textAlign(value: "left" | "center" | "right" | "justify")`. Sets how the text lines up: "left", "center", "right" or "justify".
+- `getTextAlign()` → `gui/toolkit.Widget.getTextAlign` — `getTextAlign() → "left" | "center" | "right" | "justify"`. How the text lines up ("left" where none was set).
+- `align(_)` → `gui/toolkit.Widget.align` — `align(value: "left" | "center" | "right" | "justify")`. Sets how the text lines up (the same as textAlign).
 - `ellipsis()` → `gui/toolkit.Widget.ellipsis` — `ellipsis()`. Ends text that does not fit with an ellipsis (…) instead of wrapping it.
 - `hover(_)` → `gui/toolkit.Widget.hover` — `hover(style: Style)`. Sets how the widget looks while the pointer is over it (what `style` sets; the rest stays).
 - `parentHover(_)` → `gui/toolkit.Widget.parentHover` — `parentHover(style: Style)`. Sets how the widget looks while the pointer is over its parent (a row's buttons showing on the row's hover).
@@ -1017,7 +1451,7 @@ A full-screen layer over the whole desktop (Quick Look, a picture viewer): a dim
 A plain container for other widgets.
 
 - `static new()` (Wren) — `new()`. Makes an empty box.
-- `static new(_)` (Wren) — `new(recipe: ("tabs" | "select" | "input" | "link" | "plain" | "window" | "toolbar" | "tool-button" | "button" | "tint-button" | "ghost-button" | "bare-input" | "listbox" | "list-row" | "scroll-region" | "data-table-header" | "data-table-header-sortable" | "segmented-bar" | "segmented-item" | "segmented-pill-bar" | "segmented-pill-item" | "tab" | "tabs-subtle" | "tab-subtle" | "tabs-connected" | "tab-connected" | "tab-panel" | "taskbar-start" | "status-bar" | "throbber" | "progress" | "progress-chunky" | "paper-window" | "ruled-note" | "empty-state" | "card-table-scene" | "card-table-felt" | "card-pile" | "card-pile-clear" | "icon-grid" | "icon-grid-tile" | "playing-card" | "playing-card-back" | "card-status" | "lcd-device-shell" | "lcd-bezel" | "lcd-glow" | "lcd-button" | "lcd-brand")?)`. Makes an empty box.
+- `static new(_)` (Wren) — `new(recipe: ("plain" | "link" | "window" | "toolbar" | "tool-button" | "button" | "tint-button" | "ghost-button" | "input" | "bare-input" | "select" | "listbox" | "list-row" | "scroll-region" | "data-table-header" | "data-table-header-sortable" | "segmented-bar" | "segmented-item" | "segmented-pill-bar" | "segmented-pill-item" | "tabs" | "tab" | "tabs-subtle" | "tab-subtle" | "tabs-connected" | "tab-connected" | "tab-panel" | "taskbar-start" | "status-bar" | "throbber" | "progress" | "progress-chunky" | "paper-window" | "ruled-note" | "empty-state" | "card-table-scene" | "card-table-felt" | "card-pile" | "card-pile-clear" | "icon-grid" | "icon-grid-tile" | "playing-card" | "playing-card-back" | "card-status" | "lcd-device-shell" | "lcd-bezel" | "lcd-glow" | "lcd-button" | "lcd-brand")?)`. Makes an empty box.
 
 ## Column (class is Widget, import "gui/toolkit")
 
@@ -1047,7 +1481,7 @@ A push button: the user clicks it (or presses Enter or Space on it) to act.
 
 - `static new()` (Wren) — `new()`. Makes a button with a label.
 - `static new(_)` (Wren) — `new(labelOrRecipe: string?)`. Makes a button with a label.
-- `type(_)` → `gui/toolkit.Button.type` — `type(value: "submit" | "button" | "reset")`. Sets what the button does in a form: "button" (nothing more), "submit" or "reset".
+- `type(_)` → `gui/toolkit.Button.type` — `type(value: "button" | "submit" | "reset")`. Sets what the button does in a form: "button" (nothing more), "submit" or "reset".
 - `tint()` → `gui/toolkit.Button.tint` — `tint()`. Gives the button the tinted face of a secondary action.
 - `dialog()` → `gui/toolkit.Button.dialog` — `dialog()`. Gives the button a dialog's button face; `primary` marks the one Enter presses.
 - `dialog(_)` → `gui/toolkit.Button.dialog` — `dialog(opts: {primary: bool?, mobile: bool?}?)`. Gives the button a dialog's button face; `primary` marks the one Enter presses.
@@ -1161,7 +1595,7 @@ A form row: a fixed-width, right-aligned label beside one or more controls.
 - `static new()` (Wren) — `new()`. Makes a row of `labelText` beside the control (or controls).
 - `static new(_)` (Wren) — `new(labelText: string?)`. Makes a row of `labelText` beside the control (or controls).
 - `static new(_,_)` (Wren) — `new(labelText: string?, control: (WidgetNode | List<WidgetNode>)?)`. Makes a row of `labelText` beside the control (or controls).
-- `static new(_,_,_)` (Wren) — `new(labelText: string?, control: (WidgetNode | List<WidgetNode>)?, opts: {labelWidth: (string | num)?, gap: num?, align: ("start" | "center")?, justify: string?, labelAlign: ("left" | "right")?}?)`. Makes a row of `labelText` beside the control (or controls).
+- `static new(_,_,_)` (Wren) — `new(labelText: string?, control: (WidgetNode | List<WidgetNode>)?, opts: {labelWidth: (string | num)?, gap: num?, align: ("center" | "start")?, justify: string?, labelAlign: ("left" | "right")?}?)`. Makes a row of `labelText` beside the control (or controls).
 - `labelWidget` → `gui/toolkit.FormRow.labelWidget` — `labelWidget: Label (read-only)`. The row's label, for styling it.
 
 ## Icon (class is Widget, import "gui/toolkit")
@@ -1184,8 +1618,8 @@ A picture, from an address (a `/Home/…` path's URL, or a data: URL).
 - `source=(_)` (Wren) — `source=(value: string?)`. Sets the picture's address (null: none).
 - `file` (Wren) — `file: string?`. Shows a picture file (a `/Home/…` path; null: none).
 - `file=(_)` (Wren) — `file=(value: string?)`. Shows a picture file (a `/Home/…` path; null: none).
-- `fit` (Wren) — `fit: "fill" | "contain" | "cover"`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
-- `fit=(_)` (Wren) — `fit=(value: "fill" | "contain" | "cover")`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
+- `fit` (Wren) — `fit: "contain" | "cover" | "fill"`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
+- `fit=(_)` (Wren) — `fit=(value: "contain" | "cover" | "fill")`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
 - `source()` → `gui/toolkit.Image.source` — `source()`. Sets the picture's address (null: none).
 - `source(_)` → `gui/toolkit.Image.source` — `source(value: string?)`. Sets the picture's address (null: none).
 - `getSource()` → `gui/toolkit.Image.getSource` — `getSource() → string?`. The picture's address (null: none).
@@ -1193,8 +1627,8 @@ A picture, from an address (a `/Home/…` path's URL, or a data: URL).
 - `file(_)` → `gui/toolkit.Image.file` — `file(path: string?)`. Shows a picture file (a `/Home/…` path; null: none).
 - `getFile()` → `gui/toolkit.Image.getFile` — `getFile() → string?`. The picture file shown, or null.
 - `alt(_)` → `gui/toolkit.Image.alt` — `alt(value: string)`. Sets the text that describes the picture.
-- `fit(_)` → `gui/toolkit.Image.fit` — `fit(value: "fill" | "contain" | "cover")`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
-- `getFit()` → `gui/toolkit.Image.getFit` — `getFit() → "fill" | "contain" | "cover"`. How the picture fills the widget ("contain" where none was set).
+- `fit(_)` → `gui/toolkit.Image.fit` — `fit(value: "contain" | "cover" | "fill")`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
+- `getFit()` → `gui/toolkit.Image.getFit` — `getFit() → "contain" | "cover" | "fill"`. How the picture fills the widget ("contain" where none was set).
 - `bindFit(_)` (Wren) — `bindFit(signal: any)`. Follows a signal with how the picture fills the widget.
 - `bindSource(_)` (Wren) — `bindSource(signal: any)`. Follows a signal with the picture's address.
 - `onLoad(_)` → `gui/toolkit.Image.onLoad` — `onLoad(fn: Fn(e))`. The picture finished loading.
@@ -1291,17 +1725,17 @@ A line across the widget's box: horizontal, vertical, or diagonal down (top left
 A drawn figure — rectangle, square, oval, circle, or a rounded rectangle or square — with a fill and an outline. The square kinds are centred in the widget's box; the outline is drawn inside it.
 
 - `static new()` (Wren) — `new()`. Makes a shape of that figure (a rectangle by default).
-- `static new(_)` (Wren) — `new(figure: ("square" | "rectangle" | "oval" | "circle" | "roundedRectangle" | "roundedSquare")?)`. Makes a shape of that figure (a rectangle by default).
-- `figure` (Wren) — `figure: "square" | "rectangle" | "oval" | "circle" | "roundedRectangle" | "roundedSquare"`. Sets the figure drawn.
-- `figure=(_)` (Wren) — `figure=(value: "square" | "rectangle" | "oval" | "circle" | "roundedRectangle" | "roundedSquare")`. Sets the figure drawn.
+- `static new(_)` (Wren) — `new(figure: ("rectangle" | "square" | "oval" | "circle" | "roundedRectangle" | "roundedSquare")?)`. Makes a shape of that figure (a rectangle by default).
+- `figure` (Wren) — `figure: "rectangle" | "square" | "oval" | "circle" | "roundedRectangle" | "roundedSquare"`. Sets the figure drawn.
+- `figure=(_)` (Wren) — `figure=(value: "rectangle" | "square" | "oval" | "circle" | "roundedRectangle" | "roundedSquare")`. Sets the figure drawn.
 - `fillColor` (Wren) — `fillColor: Color?`. Fills the inside with a colour (null: the inside stays transparent).
 - `fillColor=(_)` (Wren) — `fillColor=(value: Color?)`. Fills the inside with a colour (null: the inside stays transparent).
 - `strokeColor` (Wren) — `strokeColor: Color?`. Sets the outline's colour (null: no outline).
 - `strokeColor=(_)` (Wren) — `strokeColor=(value: Color?)`. Sets the outline's colour (null: no outline).
 - `strokeWidth` (Wren) — `strokeWidth: num`. Sets the outline's width, in pixels (at least 1).
 - `strokeWidth=(_)` (Wren) — `strokeWidth=(value: num)`. Sets the outline's width, in pixels (at least 1).
-- `figure(_)` → `gui/toolkit.Shape.figure` — `figure(value: "square" | "rectangle" | "oval" | "circle" | "roundedRectangle" | "roundedSquare")`. Sets the figure drawn.
-- `getFigure()` → `gui/toolkit.Shape.getFigure` — `getFigure() → "square" | "rectangle" | "oval" | "circle" | "roundedRectangle" | "roundedSquare"`. The figure drawn.
+- `figure(_)` → `gui/toolkit.Shape.figure` — `figure(value: "rectangle" | "square" | "oval" | "circle" | "roundedRectangle" | "roundedSquare")`. Sets the figure drawn.
+- `getFigure()` → `gui/toolkit.Shape.getFigure` — `getFigure() → "rectangle" | "square" | "oval" | "circle" | "roundedRectangle" | "roundedSquare"`. The figure drawn.
 - `fillColor()` → `gui/toolkit.Shape.fillColor` — `fillColor()`. Fills the inside with a colour (null: the inside stays transparent).
 - `fillColor(_)` → `gui/toolkit.Shape.fillColor` — `fillColor(value: Color?)`. Fills the inside with a colour (null: the inside stays transparent).
 - `getFillColor()` → `gui/toolkit.Shape.getFillColor` — `getFillColor() → Color?`. The inside's colour, or null when it is transparent.
@@ -1361,14 +1795,14 @@ How a widget looks in one of its states: a background, a colour, a border, an ou
 - `weight(_)` → `gui/toolkit.Style.weight` — `weight(value: "normal" | "bold" | "medium" | num)`. Sets the text's weight: "normal", "medium", "bold", or a number (400, 700).
 - `border(_)` → `gui/toolkit.Style.border` — `border(color: Color)`. Sets a border all round: its colour, width in pixels and pattern.
 - `border(_,_)` → `gui/toolkit.Style.border` — `border(color: Color, width: num?)`. Sets a border all round: its colour, width in pixels and pattern.
-- `border(_,_,_)` → `gui/toolkit.Style.border` — `border(color: Color, width: num?, pattern: ("solid" | "dotted" | "dashed")?)`. Sets a border all round: its colour, width in pixels and pattern.
+- `border(_,_,_)` → `gui/toolkit.Style.border` — `border(color: Color, width: num?, pattern: ("solid" | "dashed" | "dotted")?)`. Sets a border all round: its colour, width in pixels and pattern.
 - `borderBottom(_)` → `gui/toolkit.Style.borderBottom` — `borderBottom(color: Color)`. Sets a border along the bottom edge only.
 - `borderBottom(_,_)` → `gui/toolkit.Style.borderBottom` — `borderBottom(color: Color, width: num?)`. Sets a border along the bottom edge only.
-- `borderBottom(_,_,_)` → `gui/toolkit.Style.borderBottom` — `borderBottom(color: Color, width: num?, pattern: ("solid" | "dotted" | "dashed")?)`. Sets a border along the bottom edge only.
+- `borderBottom(_,_,_)` → `gui/toolkit.Style.borderBottom` — `borderBottom(color: Color, width: num?, pattern: ("solid" | "dashed" | "dotted")?)`. Sets a border along the bottom edge only.
 - `outline(_)` → `gui/toolkit.Style.outline` — `outline(color: Color)`. Sets an outline outside the border (a focus ring): colour, width, how far out, pattern.
 - `outline(_,_)` → `gui/toolkit.Style.outline` — `outline(color: Color, width: num?)`. Sets an outline outside the border (a focus ring): colour, width, how far out, pattern.
 - `outline(_,_,_)` → `gui/toolkit.Style.outline` — `outline(color: Color, width: num?, offset: num?)`. Sets an outline outside the border (a focus ring): colour, width, how far out, pattern.
-- `outline(_,_,_,_)` → `gui/toolkit.Style.outline` — `outline(color: Color, width: num?, offset: num?, pattern: ("solid" | "dotted" | "dashed")?)`. Sets an outline outside the border (a focus ring): colour, width, how far out, pattern.
+- `outline(_,_,_,_)` → `gui/toolkit.Style.outline` — `outline(color: Color, width: num?, offset: num?, pattern: ("solid" | "dashed" | "dotted")?)`. Sets an outline outside the border (a focus ring): colour, width, how far out, pattern.
 - `shadow(_)` → `gui/toolkit.Style.shadow` — `shadow(color: Color)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
 - `shadow(_,_)` → `gui/toolkit.Style.shadow` — `shadow(color: Color, offsetX: num?)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
 - `shadow(_,_,_)` → `gui/toolkit.Style.shadow` — `shadow(color: Color, offsetX: num?, offsetY: num?)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
@@ -1376,7 +1810,7 @@ How a widget looks in one of its states: a background, a colour, a border, an ou
 - `shadow(_,_,_,_,_)` → `gui/toolkit.Style.shadow` — `shadow(color: Color, offsetX: num?, offsetY: num?, blur: num?, spread: num?)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
 - `underline()` → `gui/toolkit.Style.underline` — `underline()`. Underlines the text (in `color`, or the text's own).
 - `underline(_)` → `gui/toolkit.Style.underline` — `underline(color: Color?)`. Underlines the text (in `color`, or the text's own).
-- `cursor(_)` → `gui/toolkit.Style.cursor` — `cursor(value: "none" | "text" | "move" | "pointer" | "default" | "grab" | "grabbing" | "cell" | "copy" | "crosshair" | "not-allowed" | "zoom-in" | "col-resize" | "row-resize" | "ew-resize" | "ns-resize" | "nesw-resize" | "nwse-resize")`. Sets the pointer's shape over the widget ("pointer", "text", "move"…).
+- `cursor(_)` → `gui/toolkit.Style.cursor` — `cursor(value: "default" | "pointer" | "text" | "grab" | "grabbing" | "move" | "cell" | "copy" | "crosshair" | "not-allowed" | "none" | "zoom-in" | "col-resize" | "row-resize" | "ew-resize" | "ns-resize" | "nesw-resize" | "nwse-resize")`. Sets the pointer's shape over the widget ("pointer", "text", "move"…).
 
 ## Paragraph (class is Widget, import "gui/toolkit")
 
@@ -1468,14 +1902,14 @@ A text field for several lines.
 - `rows(_)` → `gui/toolkit.TextArea.rows` — `rows(value: num)`. Sets how many lines tall the area is.
 - `autoGrow()` → `gui/toolkit.TextArea.autoGrow` — `autoGrow()`. Grows the area with its text, up to maxRows lines.
 - `autoGrow(_)` → `gui/toolkit.TextArea.autoGrow` — `autoGrow(maxRows: num?)`. Grows the area with its text, up to maxRows lines.
-- `resizable(_)` → `gui/toolkit.TextArea.resizable` — `resizable(mode: "none" | "horizontal" | "vertical" | "both")`. Sets which way the user can resize the area: "both", "horizontal", "vertical" or "none".
+- `resizable(_)` → `gui/toolkit.TextArea.resizable` — `resizable(mode: "both" | "horizontal" | "vertical" | "none")`. Sets which way the user can resize the area: "both", "horizontal", "vertical" or "none".
 
 ## Window (class is Widget, import "gui/toolkit")
 
 The semantic application window: the program-facing content root, plus the typed frame API for its renderer-realized chrome.
 
 - `static new()` (Wren) — `new()`. Makes a window. With no options it is a window built in code: give it a title and content, then `show()` it.
-- `static new(_)` (Wren) — `new(options: {frame: {name: string, label: string?, labelSuffix: string?, group: string?, groupLead: bool?, independentClose: bool?, mobileClusterSeparator: ("subtle" | "strong")?, minId: string?, dockTo: string?, dockSide: ("top" | "bottom" | "left" | "right")?, dockAlign: ("start" | "center" | "end")?, dockFitHeight: (string | bool)?, dockFitWidth: bool?, noResize: bool?, resizeY: bool?, noClose: bool?, noMinimize: bool?, noMaximize: bool?, noCollapse: bool?, noTitlebar: bool?, dragAnywhere: bool?, noActivate: bool?, noTaskButton: bool?, utility: bool?, compact: bool?, sticky: bool?, alwaysOnTop: bool?, minWidth: (string | num)?, minHeight: (string | num)?, aspectBody: string?, document: bool?, documentIcon: string?, titleMenu: bool?, paper: bool?, mobile: bool?, minimized: bool?, width: num?, height: num?, left: num?, top: num?}}?)`. Makes a window. With no options it is a window built in code: give it a title and content, then `show()` it.
+- `static new(_)` (Wren) — `new(options: {frame: {name: string, label: string?, labelSuffix: string?, group: string?, groupLead: bool?, independentClose: bool?, mobileClusterSeparator: ("subtle" | "strong")?, minId: string?, dockTo: string?, dockSide: ("left" | "right" | "top" | "bottom")?, dockAlign: ("start" | "center" | "end")?, dockFitHeight: (string | bool)?, dockFitWidth: bool?, noResize: bool?, resizeY: bool?, noClose: bool?, noMinimize: bool?, noMaximize: bool?, noCollapse: bool?, noTitlebar: bool?, dragAnywhere: bool?, noActivate: bool?, noTaskButton: bool?, utility: bool?, compact: bool?, sticky: bool?, alwaysOnTop: bool?, minWidth: (string | num)?, minHeight: (string | num)?, aspectBody: string?, document: bool?, documentIcon: string?, titleMenu: bool?, paper: bool?, mobile: bool?, minimized: bool?, width: num?, height: num?, left: num?, top: num?}}?)`. Makes a window. With no options it is a window built in code: give it a title and content, then `show()` it.
 - `title` (Wren) — `title: string?`. Sets the title in the window's titlebar (null: its name).
 - `title=(_)` (Wren) — `title=(value: string?)`. Sets the title in the window's titlebar (null: its name).
 - `pageSetup` (Wren) — `pageSetup: {orientation: ("portrait" | "landscape")?, margin: ("normal" | "narrow" | "none")?}`. Sets the page every print from this window starts from: its content's `print()`, `printContent()` and `Printer.print`. Options a print gives win over it.
@@ -1490,7 +1924,7 @@ The semantic application window: the program-facing content root, plus the typed
 - `popupMenu(_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu: Menu)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
 - `popupMenu(_,_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu: Menu, x: num?)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
 - `popupMenu(_,_,_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu: Menu, x: num?, y: num?)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
-- `show()` → `gui/toolkit.Window.show` — `show()`. Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was. Given a lifetime (a script's, supplied for it), the window closes when the lifetime ends.
+- `show()` → `gui/toolkit.Window.show` — `show()`. Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was. Given a lifetime (a script's, supplied for it), the window closes when the lifetime ends. Its canvases paint in that program's drawing thread (supplied for it).
 - `isActive()` → `gui/toolkit.Window.isActive` — `isActive() → bool`. Whether this is the window the user is working in.
 - `isMinimized()` → `gui/toolkit.Window.isMinimized` — `isMinimized() → bool`. Whether the window is minimized to the taskbar.
 - `setVisibility(_)` → `gui/toolkit.Window.setVisibility` — `setVisibility(visible: bool)`. Shows (true) or hides (false) the window, keeping it.
@@ -1508,27 +1942,70 @@ A menu item — and, through its items, a menu: text, a check mark, a shortcut, 
 - `text=(_)` (Wren) — `text=(value: text)`. Sets what the item shows.
 - `checked` (Wren) — `checked: bool`. Shows or clears the item's check mark.
 - `checked=(_)` (Wren) — `checked=(value: bool)`. Shows or clears the item's check mark.
+- `indicator` (Wren) — `indicator: ("check" | "radio")?`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
+- `indicator=(_)` (Wren) — `indicator=(value: ("check" | "radio")?)`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
 - `enabled` (Wren) — `enabled: bool`. Lets the item be picked, or greys it out (its shortcut does nothing).
 - `enabled=(_)` (Wren) — `enabled=(value: bool)`. Lets the item be picked, or greys it out (its shortcut does nothing).
 - `visible` (Wren) — `visible: bool`. Puts the item in its menu, or leaves it out. A hidden menu can still pop up its own items.
 - `visible=(_)` (Wren) — `visible=(value: bool)`. Puts the item in its menu, or leaves it out. A hidden menu can still pop up its own items.
+- `icon` (Wren) — `icon: string?`. Sets the glyph before the item's text (an icon name, "save"); null for none.
+- `icon=(_)` (Wren) — `icon=(value: string?)`. Sets the glyph before the item's text (an icon name, "save"); null for none.
+- `trailingIcon` (Wren) — `trailingIcon: string?`. Sets a dim glyph at the item's end (a star on the default choice); null for none.
+- `trailingIcon=(_)` (Wren) — `trailingIcon=(value: string?)`. Sets a dim glyph at the item's end (a star on the default choice); null for none.
+- `swatch` (Wren) — `swatch: Color?`. Shows a colour chip before the item's text (a colour choice) in place of a glyph; null for none.
+- `swatch=(_)` (Wren) — `swatch=(value: Color?)`. Shows a colour chip before the item's text (a colour choice) in place of a glyph; null for none.
+- `keepOpen` (Wren) — `keepOpen: bool`. Keeps the menu open when the item is picked (a setting to try in place).
+- `keepOpen=(_)` (Wren) — `keepOpen=(value: bool)`. Keeps the menu open when the item is picked (a setting to try in place).
+- `header` (Wren) — `header: bool`. Makes the item a caption heading the items under it (not pickable).
+- `header=(_)` (Wren) — `header=(value: bool)`. Makes the item a caption heading the items under it (not pickable).
+- `inCommandPalette` (Wren) — `inCommandPalette: bool`. Lists the item (and its submenu) in a window's command palette, or leaves it out (true by default; a Recent Files submenu is data, not commands).
+- `inCommandPalette=(_)` (Wren) — `inCommandPalette=(value: bool)`. Lists the item (and its submenu) in a window's command palette, or leaves it out (true by default; a Recent Files submenu is data, not commands).
 - `shortcut` (Wren) — `shortcut: string?`. Sets the key that picks the item while its window has the focus: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest).
 - `shortcut=(_)` (Wren) — `shortcut=(value: string?)`. Sets the key that picks the item while its window has the focus: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest).
+- `shortcutHint` (Wren) — `shortcutHint: string?`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item. `shortcut()` binds one.
+- `shortcutHint=(_)` (Wren) — `shortcutHint=(value: string?)`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item. `shortcut()` binds one.
 - `tag` (Wren) — `tag: any`. Keeps any value with the item (a file's path on a Recent item).
 - `tag=(_)` (Wren) — `tag=(value: any)`. Keeps any value with the item (a file's path on a Recent item).
 - `separator` (Wren) — `separator: bool`. Makes the item a separator line (it has no text, check mark or items).
 - `separator=(_)` (Wren) — `separator=(value: bool)`. Makes the item a separator line (it has no text, check mark or items).
 - `text(_)` → `gui/toolkit.Menu.text` — `text(value: text)`. Sets what the item shows.
 - `getText()` → `gui/toolkit.Menu.getText` — `getText() → string`. What the item shows.
+- `bindText(_)` (Wren) — `bindText(signal: any)`. `text()` that follows a signal (for as long as the code that made the item lives — a view's bindings end with the view).
 - `checked(_)` → `gui/toolkit.Menu.checked` — `checked(value: bool)`. Shows or clears the item's check mark.
 - `isChecked()` → `gui/toolkit.Menu.isChecked` — `isChecked() → bool`. Whether the item shows a check mark.
+- `bindChecked(_)` (Wren) — `bindChecked(signal: any)`. `checked()` that follows a signal: an open menu shows the change.
+- `indicator()` → `gui/toolkit.Menu.indicator` — `indicator()`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
+- `indicator(_)` → `gui/toolkit.Menu.indicator` — `indicator(value: ("check" | "radio")?)`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
+- `getIndicator()` → `gui/toolkit.Menu.getIndicator` — `getIndicator() → ("check" | "radio")?`. How the item shows its state, or null.
 - `enabled(_)` → `gui/toolkit.Menu.enabled` — `enabled(value: bool)`. Lets the item be picked, or greys it out (its shortcut does nothing).
 - `isEnabled()` → `gui/toolkit.Menu.isEnabled` — `isEnabled() → bool`. Whether the item can be picked.
+- `bindEnabled(_)` (Wren) — `bindEnabled(signal: any)`. `enabled()` that follows a signal.
 - `visible(_)` → `gui/toolkit.Menu.visible` — `visible(value: bool)`. Puts the item in its menu, or leaves it out. A hidden menu can still pop up its own items.
 - `isVisible()` → `gui/toolkit.Menu.isVisible` — `isVisible() → bool`. Whether the item is in its menu.
+- `bindVisible(_)` (Wren) — `bindVisible(signal: any)`. `visible()` that follows a signal.
+- `icon()` → `gui/toolkit.Menu.icon` — `icon()`. Sets the glyph before the item's text (an icon name, "save"); null for none.
+- `icon(_)` → `gui/toolkit.Menu.icon` — `icon(name: string?)`. Sets the glyph before the item's text (an icon name, "save"); null for none.
+- `getIcon()` → `gui/toolkit.Menu.getIcon` — `getIcon() → string?`. The glyph before the item's text, or null.
+- `trailingIcon()` → `gui/toolkit.Menu.trailingIcon` — `trailingIcon()`. Sets a dim glyph at the item's end (a star on the default choice); null for none.
+- `trailingIcon(_)` → `gui/toolkit.Menu.trailingIcon` — `trailingIcon(name: string?)`. Sets a dim glyph at the item's end (a star on the default choice); null for none.
+- `getTrailingIcon()` → `gui/toolkit.Menu.getTrailingIcon` — `getTrailingIcon() → string?`. The glyph at the item's end, or null.
+- `swatch()` → `gui/toolkit.Menu.swatch` — `swatch()`. Shows a colour chip before the item's text (a colour choice) in place of a glyph; null for none.
+- `swatch(_)` → `gui/toolkit.Menu.swatch` — `swatch(color: Color?)`. Shows a colour chip before the item's text (a colour choice) in place of a glyph; null for none.
+- `getSwatch()` → `gui/toolkit.Menu.getSwatch` — `getSwatch() → Color?`. The item's colour chip, or null.
+- `keepOpen()` → `gui/toolkit.Menu.keepOpen` — `keepOpen()`. Keeps the menu open when the item is picked (a setting to try in place).
+- `keepOpen(_)` → `gui/toolkit.Menu.keepOpen` — `keepOpen(on: bool?)`. Keeps the menu open when the item is picked (a setting to try in place).
+- `isKeepOpen()` → `gui/toolkit.Menu.isKeepOpen` — `isKeepOpen() → bool`. Whether picking the item leaves the menu open.
+- `header()` → `gui/toolkit.Menu.header` — `header()`. Makes the item a caption heading the items under it (not pickable).
+- `header(_)` → `gui/toolkit.Menu.header` — `header(on: bool?)`. Makes the item a caption heading the items under it (not pickable).
+- `isHeader()` → `gui/toolkit.Menu.isHeader` — `isHeader() → bool`. Whether the item is a caption.
+- `inCommandPalette(_)` → `gui/toolkit.Menu.inCommandPalette` — `inCommandPalette(on: bool)`. Lists the item (and its submenu) in a window's command palette, or leaves it out (true by default; a Recent Files submenu is data, not commands).
+- `isInCommandPalette()` → `gui/toolkit.Menu.isInCommandPalette` — `isInCommandPalette() → bool`. Whether the item is listed in a command palette.
 - `shortcut()` → `gui/toolkit.Menu.shortcut` — `shortcut()`. Sets the key that picks the item while its window has the focus: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest).
 - `shortcut(_)` → `gui/toolkit.Menu.shortcut` — `shortcut(value: string?)`. Sets the key that picks the item while its window has the focus: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest).
 - `getShortcut()` → `gui/toolkit.Menu.getShortcut` — `getShortcut() → string?`. The item's shortcut ("Ctrl+S"), or null.
+- `shortcutHint()` → `gui/toolkit.Menu.shortcutHint` — `shortcutHint()`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item. `shortcut()` binds one.
+- `shortcutHint(_)` → `gui/toolkit.Menu.shortcutHint` — `shortcutHint(hint: string?)`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item. `shortcut()` binds one.
+- `getShortcutHint()` → `gui/toolkit.Menu.getShortcutHint` — `getShortcutHint() → string?`. The item's shortcut hint, or null.
 - `tag(_)` → `gui/toolkit.Menu.tag` — `tag(value: any)`. Keeps any value with the item (a file's path on a Recent item).
 - `getTag()` → `gui/toolkit.Menu.getTag` — `getTag() → any`. The value kept with the item.
 - `separator()` → `gui/toolkit.Menu.separator` — `separator()`. Makes the item a separator line (it has no text, check mark or items).
@@ -1539,7 +2016,9 @@ A menu item — and, through its items, a menu: text, a check mark, a shortcut, 
 - `add(_,_)` → `gui/toolkit.Menu.add` — `add(item: Menu, index: num?)`. Puts `item` in this item's submenu — at the end, or at `index` — taking it from wherever it was.
 - `remove(_)` → `gui/toolkit.Menu.remove` — `remove(item: Menu)`. Takes `item` out of this item's submenu.
 - `clear()` → `gui/toolkit.Menu.clear` — `clear()`. Empties this item's submenu.
+- `replaceItems(_)` → `gui/toolkit.Menu.replaceItems` — `replaceItems(items: List<Menu>)`. Makes `items` this item's submenu, in order (taking each from wherever it was) — what an `onOpen` that rebuilds its menu calls.
 - `click()` → `gui/toolkit.Menu.click` — `click()`. Picks the item from code: its Click handlers run.
+- `onOpen(_)` → `gui/toolkit.Menu.onOpen` — `onOpen(fn: Fn(e))`. The item's submenu is about to show (or the menu, when it is the one a button or `popupMenu` opens): fill or update it now. A change made here — or at any time while the menu is open — shows at once.
 - `onClick(_)` → `gui/toolkit.Menu.onClick` — `onClick(fn: Fn(e))`. The item was picked, or its shortcut pressed.
 
 ## Label (class is Widget, import "gui/toolkit")
@@ -1576,7 +2055,7 @@ A one-line text field.
 - `password()` → `gui/toolkit.Input.password` — `password()`. Hides what is typed (or, given false, shows it again).
 - `password(_)` → `gui/toolkit.Input.password` — `password(value: bool?)`. Hides what is typed (or, given false, shows it again).
 - `isPassword()` → `gui/toolkit.Input.isPassword` — `isPassword() → bool`. Whether what is typed is hidden.
-- `type(_)` → `gui/toolkit.Input.type` — `type(value: "number" | "text" | "search" | "url" | "date" | "time" | "range" | "password")`. `"color"` is deliberately absent — use the toolkit's `ColorPicker`.
+- `type(_)` → `gui/toolkit.Input.type` — `type(value: "text" | "search" | "url" | "date" | "time" | "number" | "range" | "password")`. `"color"` is deliberately absent — use the toolkit's `ColorPicker`.
 - `numericBounds(_)` → `gui/toolkit.Input.numericBounds` — `numericBounds(opts: {min: num?, max: num?, step: num?})`. Sets the smallest and largest number the field takes, and its step.
 - `flat()` → `gui/toolkit.Input.flat` — `flat()`. The historical flat-input class lost its transparent resting face to the more-specific global input rule. Preserve what main actually paints: standard input chrome at rest, with the class's hover/focus refinements.
 
@@ -1749,7 +2228,7 @@ A right-click: where it happened (x, y), the widget's bounds, and the modifier k
 
 One key stroke on this widget or a descendant, as values: which key, its legacy numeric code (0 when the platform has none), and the modifiers held. `inText` is true while a text field has the input.
 
-- `kind` — `kind: "down" | "up"`. Whether the key went "down" or "up".
+- `kind` — `kind: "up" | "down"`. Whether the key went "down" or "up".
 - `key` — `key: string`. The key's value ("a", "Enter", "ArrowUp").
 - `code` — `code: string`. The physical key ("KeyA", "Enter"), whatever the layout.
 - `keyCode` — `keyCode: num`. The key's number (65 for A), 0 when the platform has none.
@@ -1766,7 +2245,7 @@ One key stroke on this widget or a descendant, as values: which key, its legacy 
 
 A key going down or up on a widget (or inside it), and what the handler asks of it.
 
-- `kind` — `kind: "down" | "up"`. Whether the key went "down" or "up".
+- `kind` — `kind: "up" | "down"`. Whether the key went "down" or "up".
 - `key` — `key: string`. The key's value ("a", "Enter", "ArrowUp").
 - `code` — `code: string`. The physical key ("KeyA", "Enter"), whatever the layout.
 - `keyCode` — `keyCode: num`. The key's number (65 for A), 0 when the platform has none.
@@ -1785,8 +2264,8 @@ A key going down or up on a widget (or inside it), and what the handler asks of 
 
 A mouse button going down or up, or the mouse moving, over a widget.
 
-- `button` — `button: ("left" | "right" | "middle")?`. The button that went down or up (null for a move).
-- `buttons` — `buttons: List<"left" | "right" | "middle">`. The buttons held down.
+- `button` — `button: ("left" | "middle" | "right")?`. The button that went down or up (null for a move).
+- `buttons` — `buttons: List<"left" | "middle" | "right">`. The buttons held down.
 - `x` — `x: num`. Where the pointer is, in pixels from the widget's left edge.
 - `y` — `y: num`. Where the pointer is, in pixels from the widget's top edge.
 - `shift` — `shift: bool`. Whether Shift was held.
@@ -1834,7 +2313,7 @@ A key stroke in a text field: the key, its code, and the modifier keys held.
 
 - `type` — `type: string`. The kind of event.
 - `id` — `id: num`. The widget's id.
-- `kind` — `kind: "down" | "up"`. Whether the key went "down" or "up".
+- `kind` — `kind: "up" | "down"`. Whether the key went "down" or "up".
 - `key` — `key: string`. The key's value ("a", "Enter", "ArrowUp").
 - `code` — `code: string`. The physical key ("KeyA", "Enter"), whatever the layout.
 - `keyCode` — `keyCode: num`. The key's number (65 for A), 0 when the platform has none.
@@ -2015,6 +2494,12 @@ What a Window's CloseRequest event carries.
 
 - `source` — `source: Window?`. The object the event happened to: the one whose handler or block it is.
 
+## MenuOpenEvent (value, import "gui/toolkit")
+
+What a Menu's Open event carries.
+
+- `source` — `source: Menu?`. The object the event happened to: the one whose handler or block it is.
+
 ## MenuClickEvent (value, import "gui/toolkit")
 
 What a Menu's Click event carries.
@@ -2037,7 +2522,7 @@ The root of every widget: a node of the retained tree the renderer draws. Its ow
 - `pressAccessKey(_)` → `gui/widget-kernel.WidgetNode.pressAccessKey` — `pressAccessKey(key: string) → bool`. Presses an access key (the letter or digit of an `&x` caption) in the widget's window, as Alt+that key does when nothing handles it — for a host that held the key while its own handler decided. True when a control answered it.
 - `measure()` → `gui/widget-kernel.WidgetNode.measure` — `measure() → Rect`. Where the widget is on the screen and how big, in pixels (it must be on screen).
 - `scrollIntoView()` → `gui/widget-kernel.WidgetNode.scrollIntoView` — `scrollIntoView()`. Scrolls the widget's containers until it shows: "nearest" (the least scrolling), "start", "center" or "end".
-- `scrollIntoView(_)` → `gui/widget-kernel.WidgetNode.scrollIntoView` — `scrollIntoView(block: ("start" | "center" | "end" | "nearest")?)`. Scrolls the widget's containers until it shows: "nearest" (the least scrolling), "start", "center" or "end".
+- `scrollIntoView(_)` → `gui/widget-kernel.WidgetNode.scrollIntoView` — `scrollIntoView(block: ("nearest" | "start" | "center" | "end")?)`. Scrolls the widget's containers until it shows: "nearest" (the least scrolling), "start", "center" or "end".
 - `print()` → `gui/widget-kernel.WidgetNode.print` — `print()`. Print this widget and everything under it (roadmap I15).
 - `print(_)` → `gui/widget-kernel.WidgetNode.print` — `print(options: {title: string?, orientation: ("portrait" | "landscape")?, margin: ("normal" | "narrow" | "none")?}?)`. Print this widget and everything under it (roadmap I15).
 - `dispose()` → `gui/widget-kernel.WidgetNode.dispose` — `dispose()`. Takes the widget off the screen for good and releases what it holds; a disposed widget cannot come back.
@@ -2116,6 +2601,57 @@ A server's reply: its status and headers, and a body read once as text, JSON or 
 - `text()` → `net/http.HttpResponse.text` — `text() → string`. The body as text (UTF-8).
 - `json()` → `net/http.HttpResponse.json` — `json() → any`. The body parsed as JSON: a Map, List, String, Num, Bool or null.
 - `bytes()` → `net/http.HttpResponse.bytes` — `bytes() → bytes`. The body's raw bytes (an image, an archive).
+
+## Rooms (service, import "net/rooms")
+
+Rooms on YoreNet: join one by name, and talk to the peers in it on named channels.
+
+- `static join(_)` → `net/rooms.Rooms.join` — `join(name: string) → Room`. Joins the room called `name`, coming online first when the desktop is not.
+- `static join(_,_)` → `net/rooms.Rooms.join` — `join(name: string, options: {app: string?, password: string?}?) → Room`. Joins the room called `name`, coming online first when the desktop is not.
+
+## Room (class, import "net/rooms")
+
+A room this program is in: its peers, its channels, and when peers come and go.
+
+- `name` → `net/rooms.Room.name` — `name: string (read-only)`. The room's name.
+- `peerId` → `net/rooms.Room.peerId` — `peerId: string (read-only)`. This program's own peer id: what the others see as `from`, and a `to` that comes back here.
+- `joined` → `net/rooms.Room.joined` — `joined: bool (read-only)`. Whether this program is still in the room.
+- `peers()` → `net/rooms.Room.peers` — `peers() → List<string>`. The peers in the room now, by peer id (not counting this program).
+- `channel(_)` → `net/rooms.Room.channel` — `channel(name: string) → RoomChannel`. The channel called `name` (at most 12 bytes): the same one each time it is asked for.
+- `leave()` → `net/rooms.Room.leave` — `leave()`. Leaves the room; its channels send nothing after.
+- `onJoin(_)` → `net/rooms.Room.onJoin` — `onJoin(fn: Fn(e))`. A peer came into the room (peers already in it when the handler is given count too).
+- `onLeave(_)` → `net/rooms.Room.onLeave` — `onLeave(fn: Fn(e))`. A peer left the room.
+
+## RoomChannel (class, import "net/rooms")
+
+One kind of message in a room: send on it, and hear what arrives on it.
+
+- `name` → `net/rooms.RoomChannel.name` — `name: string (read-only)`. Its name.
+- `send(_)` → `net/rooms.RoomChannel.send` — `send(data: any)`. Sends `data` to every peer in the room, or to the one peer `to` names.
+- `send(_,_)` → `net/rooms.RoomChannel.send` — `send(data: any, to: string?)`. Sends `data` to every peer in the room, or to the one peer `to` names.
+- `onMessage(_)` → `net/rooms.RoomChannel.onMessage` — `onMessage(fn: Fn(e))`. A message arrived on the channel.
+
+## RoomMessage (value, import "net/rooms")
+
+A message a peer sent on a channel.
+
+- `from` — `from: string`. Who sent it: a peer id, or `room.peerId` for a message sent to yourself.
+- `data` — `data: any`. What they sent.
+- `source` — `source: RoomChannel?`. The object the event happened to: the one whose handler or block it is.
+
+## RoomJoinEvent (value, import "net/rooms")
+
+What a Room's Join event carries.
+
+- `peer` — `peer: string`. A peer came into the room (peers already in it when the handler is given count too).
+- `source` — `source: Room?`. The object the event happened to: the one whose handler or block it is.
+
+## RoomLeaveEvent (value, import "net/rooms")
+
+What a Room's Leave event carries.
+
+- `peer` — `peer: string`. A peer left the room.
+- `source` — `source: Room?`. The object the event happened to: the one whose handler or block it is.
 
 ## Color (value, import "std/color")
 

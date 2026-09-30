@@ -12,7 +12,7 @@ function parts(tile: FileTile) {
 
 test("FileTile draws the icon-view glyph over the file's name", () => {
   const { glyph, label } = parts(
-    new FileTile("px-folder", "Projects", { isShared: true, isAlias: false }),
+    new FileTile("Projects", "px-folder", { isShared: true, isAlias: false }),
   );
   expect(glyph.content.glyph).toMatchObject({
     spec: "px-folder",
@@ -25,7 +25,7 @@ test("FileTile draws the icon-view glyph over the file's name", () => {
 });
 
 test("FileTile's syncing badge names its direction and upgrades its glyph", () => {
-  const tile = new FileTile(null, "a.txt", { syncing: "up" });
+  const tile = new FileTile("a.txt", null, { syncing: "up" });
   expect(parts(tile).glyph.content).toMatchObject({
     glyph: { isSyncing: true },
     tooltip: "Uploading…",

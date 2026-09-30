@@ -130,7 +130,8 @@ unwound into stores — the audit that closed it is the reference for what
   old clear+reload churned every identity and silently defeated retention).
   Rebuild-all per change is acceptable when the list genuinely recomputes
   (glyphs' filter), just don't do it by accident.
-- Huge lists: `virtualList` (row-based, tanstack-virtual) for long single-
+- Huge lists: `VirtualList` (row-based, tanstack-virtual: `keys(list)` +
+  `onRowNeeded({ index, key })` → `setRow(key, widget)`) for long single-
   column lists; for multi-column tile grids use `contentVisibility(w, h)` +
   `containLayout()` + a `viewportHydrator` (one shared IntersectionObserver;
   tiles attach their image/mask on viewport entry and release it on exit).
@@ -652,8 +653,10 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `beginRename`. `TreeNode.toggles` are
   closed on/off row buttons (`{ id, icon, offIcon?, label, on }` →
   `onRowToggle(id, toggle, on)`, which never selects the row); `muted` dims a
-  row. `sortable(accept)` + `onReorder({ id, ids, parent, index })` drags a
-  row between its siblings (an insertion line; the lower half of an open
+  row. `sortable({ topLevel? })` + `onReorder({ id, ids, parent, index })`
+  drags a row between its siblings (a node marked `fixed` does not move; a
+  drop lands only among the children of a node that `holds`, the default,
+  or at the top level unless `topLevel: false`) (an insertion line; the lower half of an open
   branch lands as its first child; `index` counts the siblings once every
   moving row is out) — distinct from `dnd()`/`onMove`, which drops INTO a
   branch. **Multi-select is opt-in** (`multiSelect()`; single-select stays
@@ -909,32 +912,38 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `DataTable` (keeps @tanstack/table-core as a
   private headless state engine and renders the retained view from the Table
   family, Box, and Icon widgets —
-  `columns`/`data`/`bindData`/`persist`/`rowClass`/`onRowClick`/`onRowDblClick`;
+  `columns`/`data`/`bindData`/`persist`/`onRowClick`/`onRowDblClick`; rows
+  are values `{ id, cells, sortKeys?, selected?, muted? }` (a cell is text,
+  a number or a widget the table owns until its row leaves) and every event
+  reports the row id; `onRowBuilt(id)` + `rowWidget(id)` reach a row's
+  widget (Filer's file drag);
   sort/resize/column-reorder/localStorage-persist all carry over. Presentation
   uses fluent widget modifiers; there is no table stylesheet or raw table
   factory. Filer/archiver/internals all use this same widget, so do NOT
   hand-roll a data grid or a Box list. **Keyboard (`Tree`/`SelectList`'s
   contract):** the table is ONE Tab stop (`role="grid"`, `focusStop()`, the
   dashed ring); rows never take focus, and a row click focuses the table. The
-  app still owns the selection — the table reads it from `rowClass`'s
-  `is-selected` — so Up/Down/Home/End/PageUp/PageDown report the row they land
+  app still owns the selection — the table reads it from each row's
+  `selected` — so Up/Down/Home/End/PageUp/PageDown report the row they land
   on through `onRowClick` (a plain click; a page is the rows that fit under
   the sticky header), the row scrolls into view, and Enter calls
   `onRowDblClick`. `.multiSelect()` opts Shift+navigation in as a
   Shift-click (Filer's list view); without it Shift chords, and Ctrl/Cmd/Alt
   chords always, go to the window, and Space is never taken (Filer's Quick
-  Look). A table with row actions but no `rowClass` (wire's browse window,
+  Look). A table with row actions but no selected rows (wire's browse window,
   where a click opens) moves a dashed cursor ring instead and Enter falls
   back to `onRowClick`; a table with no row actions (Internals) leaves the
-  keys to the browser, which scrolls it. `onKeys(cb(key, preventDefault))`
-  runs first and wins, and a key the table uses never reaches
+  keys to the browser, which scrolls it. A key the table uses never reaches
   `Window.onKey`. Every render rebuilds the rows, so when one disposes a
   focused cell widget (Internals' per-row Quit button) focus returns to the
   table rather than the page),
   `IconGrid`/`IconGridLabel` (the icon-tile grid CONTAINER and its label:
   selection, marquee, arrow-key tile navigation and the empty-area context
-  menu. Tile CONTENT is the caller's widget — `.tile(content, { id, onOpen,
-  onContext, … })` — because it varies per surface. The free-positioned
+  menu. Tile CONTENT is the caller's widget — `.tile(content, { id,
+  selected?, selectable?, dimmed? })` — because it varies per surface; the
+  grid reports `onOpen(id)`, `onTileContextMenu({ id, x, y })` and
+  `onSelectionChange(ids)`, sizes tiles with `tileWidth(px)` (80 by
+  default), and `tileWidget(id)` reaches a tile's box (Filer's drag wiring). The free-positioned
   desktop is NOT a consumer: its icons sit at arbitrary x/y, not in a grid.
   `shell/file-manager/folder-view.ts`'s icon mode is the reference consumer,
   shared by Filer and the file picker),
@@ -942,8 +951,8 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `IconGridLabel` name, with the alias/shared/syncing badges, `.spec()` for
   the content-type upgrade, `.syncing("up" | "down" | null)` and
   `.beginRename()`. The caller resolves the glyph and badges (glyphForEntry,
-  the VFS, folder-sync) and places the tile in an `IconGrid` with
-  `configure: (t) => t.w(80)`. Filer's icon mode and Wrench's New Project
+  the VFS, folder-sync) and places the tile in an `IconGrid`;
+  `beginRename()` resolves with the new name, or null. Filer's icon mode and Wrench's New Project
   Existing tab draw it — use it for any file grid instead of re-spelling the
   28/24 glyph + 76px label recipe),
   `SearchField` (the toolbar/rail search input — atlas/filer), `SelectList` (the

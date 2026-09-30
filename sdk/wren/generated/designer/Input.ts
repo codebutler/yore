@@ -30,12 +30,12 @@ export const InputDesign: DesignerControl = {
           label: "Left",
         },
         {
-          value: "right",
-          label: "Right",
-        },
-        {
           value: "center",
           label: "Center",
+        },
+        {
+          value: "right",
+          label: "Right",
         },
         {
           value: "justify",

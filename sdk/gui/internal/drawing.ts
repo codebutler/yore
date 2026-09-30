@@ -7,6 +7,7 @@
 
 import type { Color } from "../../std/color.ts";
 import type { CanvasPrimitive, ThemeColor } from "../../platform/renderer/types.ts";
+import type { PaintSpec, PictureCommand } from "../../platform/drawing/surfaces.ts";
 
 export type DrawOp =
   | {
@@ -217,6 +218,74 @@ export function drawingScene(
           color: paint(op.color),
           size: op.size,
           baseline: "top",
+        };
+    }
+  });
+}
+
+const PEN: PaintSpec = {
+  color: "foreground",
+  alpha: 1,
+  mode: "fill",
+  strokeWidth: 1,
+  cap: "round",
+  join: "miter",
+  miter: 4,
+  antialias: true,
+  blend: "sourceOver",
+  shader: null,
+  pathEffect: null,
+  maskFilter: null,
+  imageFilter: null,
+};
+
+/** The drawing as a picture a drawing thread draws with its Painter (the
+ *  same shapes `drawingScene` gives the renderer); a null colour is the
+ *  theme's foreground, resolved there at draw time. */
+export function drawingPicture(drawing: Drawing): PictureCommand[] {
+  const paint = (color: Color | null, stroke: number | null): PaintSpec => ({
+    ...PEN,
+    color: color ? color.toString() : "foreground",
+    ...(stroke === null ? {} : { mode: "stroke", strokeWidth: stroke }),
+  });
+  return drawing.ops.map((op): PictureCommand => {
+    switch (op.kind) {
+      case "line":
+        return {
+          op: "line",
+          x0: op.from[0],
+          y0: op.from[1],
+          x1: op.to[0],
+          y1: op.to[1],
+          paint: paint(op.color, op.width),
+        };
+      case "box":
+        return {
+          op: "rect",
+          x: op.x,
+          y: op.y,
+          width: op.width,
+          height: op.height,
+          paint: paint(op.color, op.filled ? null : op.lineWidth),
+        };
+      case "circle":
+        return {
+          op: "circle",
+          x: op.x,
+          y: op.y,
+          radius: op.radius,
+          paint: paint(op.color, op.filled ? null : op.width),
+        };
+      case "point":
+        return { op: "rect", x: op.x, y: op.y, width: 1, height: 1, paint: paint(op.color, null) };
+      case "text":
+        return {
+          op: "text",
+          x: op.x,
+          y: op.y,
+          text: op.text,
+          paint: paint(op.color, null),
+          font: { name: "", size: op.size, bold: false, italic: false, underline: false },
         };
     }
   });

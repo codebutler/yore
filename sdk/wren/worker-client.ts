@@ -156,8 +156,14 @@ export async function createWorkerVM(
         case "write":
           host.write(data.text);
           break;
+        case "pictureDrawn":
+          surfaceEvents.get(data.surface)?.committed();
+          break;
         case "drawTrace":
           console.log("[wrench-frame] worker", data.text);
+          break;
+        case "localTrace":
+          console.log("[wren-local] worker", data.text);
           break;
         case "error":
           host.onError(data.kind, data.module, data.line, data.message);
@@ -353,6 +359,8 @@ export async function createWorkerVM(
       return surface;
     },
     resize: (surface, size) => post({ type: "surface", op: "resize", surface, size }),
+    picture: (surface, frame, picture) =>
+      post({ type: "surface", op: "picture", surface, frame, picture }),
     appearance: (surface, appearance) =>
       post({ type: "surface", op: "appearance", surface, appearance }),
     detach(surface) {
@@ -408,6 +416,7 @@ export async function createWorkerVM(
       bootstrap,
       modules: { ...modules },
       local: true,
+      ...(readLocalStorage("yore.wren.localDebug") === "1" ? { localTrace: true } : {}),
       ...(control ? { control } : {}),
       ...(mailbox ? { mailbox } : {}),
       ...(debug

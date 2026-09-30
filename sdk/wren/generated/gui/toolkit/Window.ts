@@ -31,7 +31,7 @@ export const Window = defineClass("Window", {
               mobileClusterSeparator: t.optional(t.enum(["subtle", "strong"])),
               minId: t.optional(t.string),
               dockTo: t.optional(t.string),
-              dockSide: t.optional(t.enum(["top", "bottom", "left", "right"])),
+              dockSide: t.optional(t.enum(["left", "right", "top", "bottom"])),
               dockAlign: t.optional(t.enum(["start", "center", "end"])),
               dockFitHeight: t.optional(t.oneOf(t.string, t.bool)),
               dockFitWidth: t.optional(t.bool),
@@ -143,7 +143,7 @@ export const Window = defineClass("Window", {
     show: method(
       {},
       t.void,
-      "Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was. Given a lifetime (a script's, supplied for it), the window closes when the lifetime ends.",
+      "Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was. Given a lifetime (a script's, supplied for it), the window closes when the lifetime ends. Its canvases paint in that program's drawing thread (supplied for it).",
       {
         fluent: true,
         docs: '```wren\nimport "gui/toolkit" for Window, Label\nWindow.new().title("Hello").setBodySize(240, 80).children([Label.new("Hi!")]).show()\n```',

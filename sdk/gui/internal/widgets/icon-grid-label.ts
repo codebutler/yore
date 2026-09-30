@@ -3,19 +3,40 @@
 import { Input } from "./input.ts";
 import { Widget, accentColor, INHERIT_PAINT, transparentColor, windowColor } from "./widget.ts";
 
-/** A tile label with a stable semantic marker for inline editing. */
+/**
+ * The name under an icon grid tile, editable in place.
+ *
+ * @example
+ * ```wren
+ * import "gui/lists" for IconGridLabel
+ * var label = IconGridLabel.new("Notes.txt")
+ * ```
+ *
+ * @wren-control icon=text-cursor size=76x18 min=20x12
+ * @wren-category Lists
+ */
 export class IconGridLabel extends Widget {
-  constructor(text?: string) {
+  /** A label showing `text`. */
+  constructor(text = "") {
     super("icon-grid-label");
-    if (text !== undefined) this.text(text);
+    if (text) this.text(text);
   }
 
-  /** Temporarily replace this label with a toolkit input for name editing. */
-  beginRename({ onCommit }: { onCommit?: (next: string) => void | Promise<void> } = {}): void {
+  /**
+   * Edits the name in place: the label becomes a field until Enter, Escape
+   * or a click elsewhere. Resolves with the new name, or null when the edit
+   * was cancelled or left the name as it was (the label shows the new name
+   * either way; refusing it is the caller's, by setting the text back).
+   */
+  beginRename(): Promise<string | null> {
+    return new Promise((resolve) => this.#rename(resolve));
+  }
+
+  #rename(done: (name: string | null) => void): void {
     const parent = this.parent;
-    if (!parent || this.lifecycle === "disposed") return;
+    if (!parent || this.lifecycle === "disposed") return done(null);
     const index = parent.childNodes.indexOf(this);
-    if (index < 0) return;
+    if (index < 0) return done(null);
     const original = this.state.content.text ?? "";
     const input = new Input({ bare: true })
       .value(original)
@@ -49,13 +70,7 @@ export class IconGridLabel extends Widget {
       input.dispose();
       this.text(commit && next ? next : original);
       parent.insert(this, index);
-      if (commit && next && next !== original) {
-        try {
-          void onCommit?.(next);
-        } catch (error) {
-          console.error("[icon-grid-label] rename commit:", error);
-        }
-      }
+      done(commit && next && next !== original ? next : null);
     };
     input
       .onEnter(() => finish(true))

@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { signal } from "../../../std/signal.ts";
-import type { MenuItem } from "../../menu.ts";
+import { Menu, sourceRows } from "../menu-tree.ts";
 import { Select } from "./select.ts";
 import { Spacer } from "./spacer.ts";
-import { ToolButton } from "./tool-button.ts";
+import { ToolButton, toolButtonMenuRow } from "./tool-button.ts";
 import { Toolbar } from "./toolbar.ts";
 import { ToolbarSeparator } from "./toolbar-separator.ts";
 import type { Widget } from "./widget.ts";
@@ -87,8 +87,8 @@ function setup(width: number) {
       .filter((n) => n instanceof ToolButton && n !== moreOf() && !n.isHidden())
       .map((n) => n.state.content.tooltip);
   const overflow = async () => {
-    const row = moreOf()!.asMenuRow();
-    const items = row.items as () => Promise<MenuItem[]>;
+    const row = toolButtonMenuRow(moreOf()!);
+    const items = () => sourceRows(row.items!);
     return (await items()).map((item) => (item.separator ? "—" : item.label));
   };
   return { log, running, toolbar, renderer, moreOf, resize, shown, overflow, buttons, debug };
@@ -135,7 +135,7 @@ test("an overflow row runs its button; an app's own visibility still rules", asy
   s.running.set(false);
   expect(await s.overflow()).toEqual(["c", "d", "—", "e", "f"]);
   // Choosing a row presses the (held) button itself.
-  const rows = await (s.moreOf()!.asMenuRow().items as () => Promise<MenuItem[]>)();
+  const rows = await sourceRows(toolButtonMenuRow(s.moreOf()!).items!);
   rows.find((row) => row.label === "e")!.action!();
   expect(s.log).toEqual(["e"]);
   expect(s.shown()).toEqual(["a", "b"]);
@@ -177,7 +177,7 @@ test("a field after the last spacer stays pinned; the buttons before it overflow
   expect(shown.filter((n) => n === a || n === b || n === c)).toEqual([a!]);
   const more = toolbar.childNodes.at(-1) as ToolButton;
   expect(more.isHidden()).toBe(false);
-  const rows = await (more.asMenuRow().items as () => Promise<MenuItem[]>)();
+  const rows = await sourceRows(toolButtonMenuRow(more).items!);
   expect(rows.map((row) => row.label)).toEqual(["b", "c"]);
 });
 
@@ -189,7 +189,7 @@ test("a shortcut hint follows the tooltip; the accessible name stays bare", () =
   expect(start.state.content.tooltip).toBe("Continue (F5)");
   start.shortcut(null);
   expect(start.state.content.tooltip).toBe("Continue");
-  expect(start.shortcut("F5").asMenuRow()).toMatchObject({
+  expect(toolButtonMenuRow(start.shortcut("F5"))).toMatchObject({
     label: "Continue",
     iconName: "play",
     shortcut: "F5",
@@ -201,12 +201,12 @@ test("a menu makes a tool button a popup button; its row is a submenu", async ()
   const end = new ToolButton()
     .icon("stop")
     .tooltip("End")
-    .menu(() => [{ label: "End" }, { label: "Restart" }]);
+    .menu(new Menu().replaceItems([new Menu("End"), new Menu("Restart")]));
   expect(end.state.semantics.hasPopup).toBe("menu");
   expect(end.state.semantics.expanded).toBe(false);
-  const row = end.asMenuRow();
+  const row = toolButtonMenuRow(end);
   expect(row.action).toBeUndefined();
-  const items = await (row.items as () => Promise<MenuItem[]>)();
+  const items = await sourceRows(row.items!);
   expect(items.map((item) => item.label)).toEqual(["End", "Restart"]);
   // A plain button is not one.
   expect(new ToolButton().icon("play").state.semantics.hasPopup).toBeUndefined();

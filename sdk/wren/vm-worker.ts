@@ -2,6 +2,8 @@
 // VM, and even a tight wasm loop is killable by terminating this worker.
 import { createMainVM } from "./main.ts";
 import type * as Drawing from "../platform/drawing/canvaskit-surface.ts";
+import { GENERATED_LOCAL_MODULES } from "./generated/local.ts";
+import { localLoader, type LocalLoader } from "./local-loader.ts";
 import { errorMessage, type WrenEngine } from "./types.ts";
 import { wallMs } from "./watchdog-debug.ts";
 import { transferableBytes, type Request, type Response } from "./worker-protocol.ts";
@@ -12,13 +14,6 @@ const scope = self as unknown as {
 };
 let vm: WrenEngine | null = null;
 
-async function localBindings() {
-  const [{ bindLocal }, { GENERATED_LOCAL_BINDINGS }] = await Promise.all([
-    import("./bindings/local.ts"),
-    import("./generated/local.ts"),
-  ]);
-  return bindLocal(GENERATED_LOCAL_BINDINGS);
-}
 let nextCall = 0;
 let traceRuns = false;
 const pending = new Map<
@@ -47,8 +42,14 @@ function call(name: string, arg: string | Uint8Array): Promise<string | Uint8Arr
 let drawing: Promise<typeof Drawing> | null = null;
 let surfacesReady: Promise<unknown> = Promise.resolve();
 
+// The VM-thread bindings (set by init when the VM answers local calls).
+let local: LocalLoader | null = null;
+
 function surfaceMessage(data: Extract<Request, { type: "surface" }>): void {
   drawing ??= import("../platform/drawing/canvaskit-surface.ts");
+  // A Paint follows an attach: have the Painter's bindings ready for it
+  // rather than loading them on its first call.
+  if (data.op === "attach") void local?.load("gui/drawing").catch(() => {});
   const d = drawing;
   const step = surfacesReady.then(async () => {
     const m = await d;
@@ -61,7 +62,10 @@ function surfaceMessage(data: Extract<Request, { type: "surface" }>): void {
       });
     else if (data.op === "resize") m.resizeSurface(data.surface, data.size);
     else if (data.op === "appearance") m.setSurfaceAppearance(data.surface, data.appearance);
-    else m.detachSurface(data.surface);
+    else if (data.op === "picture") {
+      if (m.drawPicture(data.surface, data.frame, data.picture))
+        scope.postMessage({ type: "pictureDrawn", surface: data.surface });
+    } else m.detachSurface(data.surface);
   });
   surfacesReady = step.catch((error: unknown) =>
     scope.postMessage({ type: "write", text: `[drawing] ${errorMessage(error)}\n` }),
@@ -105,14 +109,26 @@ scope.onmessage = ({ data }) => {
       if (data.type === "init") {
         traceRuns = data.watchdogTrace === true;
         // `@wren-thread vm` modules are answered here, in the program's own
-        // thread (sdk/wren/bindings/local.ts): no trip to the page.
-        const local = data.local ? await localBindings() : null;
+        // thread: no trip to the page. Each loads on its first call
+        // (local-loader.ts), so a program that never uses one loads nothing.
+        const loader = data.local
+          ? localLoader(
+              GENERATED_LOCAL_MODULES,
+              [],
+              data.localTrace
+                ? (text) => scope.postMessage({ type: "localTrace", text })
+                : undefined,
+            )
+          : null;
+        local = loader;
         vm = await createMainVM(
           {
-            ...(local
+            ...(loader
               ? {
-                  local: (args) => local.call(args),
-                  releaseLocal: (id) => local.release(id),
+                  local: (args) => loader.call(args),
+                  localBinary: (wire) => loader.binary(wire),
+                  releaseLocal: (id) => loader.release(id),
+                  loadLocal: (module) => loader.load(module),
                 }
               : {}),
             write: (text) => scope.postMessage({ type: "write", text }),

@@ -32,7 +32,6 @@ import {
   netEventMatchesFilter,
   netBreakdownRows,
   type NetLogEvent,
-  type NetBreakdownRow,
 } from "./store.ts";
 import { monToolbar, monToggleIconBtn, monIconBtn, monFilterInput, detailPanel } from "./chrome.ts";
 import { networkStatus, onNetworkChange } from "./sys-driver.ts";
@@ -154,33 +153,25 @@ function buildStatusSub(stats: ReadSignal<PeerStats>, log: ReadSignal<NetLogEven
   );
 
   const breakdownRows = computed(() => netBreakdownRows(log.get()));
-  const breakdown = new DataTable<NetBreakdownRow>()
+  const breakdown = new DataTable()
     .flexNone()
     .persist("internals.network.breakdown")
     .columns([
-      { id: "action", header: "Action", accessor: (r) => r.action, sortable: true, width: 200 },
-      { id: "tx", header: "TX", accessor: (r) => r.tx, sortable: true, width: 70, align: "right" },
-      { id: "rx", header: "RX", accessor: (r) => r.rx, sortable: true, width: 70, align: "right" },
-      {
-        id: "txBytes",
-        header: "TX bytes",
-        accessor: (r) => r.txBytes,
-        sortable: true,
-        width: 90,
-        align: "right",
-        cell: (r) => formatBytes(r.txBytes),
-      },
-      {
-        id: "rxBytes",
-        header: "RX bytes",
-        accessor: (r) => r.rxBytes,
-        sortable: true,
-        width: 90,
-        align: "right",
-        cell: (r) => formatBytes(r.rxBytes),
-      },
+      { id: "action", header: "Action", sortable: true, width: 200 },
+      { id: "tx", header: "TX", sortable: true, width: 70, align: "right" },
+      { id: "rx", header: "RX", sortable: true, width: 70, align: "right" },
+      { id: "txBytes", header: "TX bytes", sortable: true, width: 90, align: "right" },
+      { id: "rxBytes", header: "RX bytes", sortable: true, width: 90, align: "right" },
     ])
-    .bindData(breakdownRows);
+    .bindData(
+      computed(() =>
+        breakdownRows.get().map((r) => ({
+          id: r.action,
+          cells: [r.action, r.tx, r.rx, formatBytes(r.txBytes), formatBytes(r.rxBytes)],
+          sortKeys: [r.action, r.tx, r.rx, r.txBytes, r.rxBytes],
+        })),
+      ),
+    );
 
   // .mon-net-stats-title
   const title = (text: string): Label =>

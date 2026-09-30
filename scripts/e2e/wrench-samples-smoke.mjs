@@ -480,15 +480,50 @@ evaluate(() => {
   };
   return true;
 });
-await start("bouncing-shapes.wrench");
-const painted = await until("30 animated frames", () =>
-  window.__smokeFrames.done >= 30 ? window.__smokeFrames : null,
+for (const [file, what] of [
+  ["bouncing-shapes.wrench", "Update then Paint every frame in the worker"],
+  ["oscilloscope.wrench", "a path, a sweep gradient, a blur, dashes and a quad every frame"],
+]) {
+  evaluate(() => {
+    window.__smokeFrames.paints = 0;
+    window.__smokeFrames.done = 0;
+    return true;
+  });
+  await start(file);
+  const painted = await until("30 animated frames", () =>
+    window.__smokeFrames.done >= 30 ? { ...window.__smokeFrames } : null,
+  );
+  assert.doesNotMatch(evaluate(runText), /Error|error:/, `no error in the ${file} run`);
+  results.push(
+    `${file.replace(".wrench", "")}: ${what} (${painted.paints} Paints, ${painted.done} frames done)`,
+  );
+}
+// Sketch Pad: a real mouse drag is a stroke; each move repaints the pad.
+evaluate(() => {
+  window.__smokeFrames.paints = 0;
+  window.__smokeFrames.done = 0;
+  return true;
+});
+await start("sketch-pad.wrench");
+await until("the pad's first Paint", () => window.__smokeFrames.paints > 0);
+const pad = evaluate(() => {
+  const r = document.querySelector('.yore-window[name^="wrench-run"]').getBoundingClientRect();
+  return { x: r.x, y: r.y };
+});
+const before = evaluate(() => window.__smokeFrames.paints);
+ab("mouse", "move", String(pad.x + 60), String(pad.y + 100));
+ab("mouse", "down");
+for (let i = 1; i <= 8; i++)
+  ab("mouse", "move", String(pad.x + 60 + i * 30), String(pad.y + 100 + (i % 2) * 40));
+ab("mouse", "up");
+const after = await until("the stroke's repaints", () =>
+  window.__smokeFrames.paints >= 4 ? window.__smokeFrames.paints : null,
 );
-assert.doesNotMatch(evaluate(runText), /Error|error:/, "no error in the run");
+// (until's probe runs in the page: `before` is only this script's.)
+assert.ok(after - before >= 3, `the drag repainted the pad (${before} → ${after} Paints)`);
+assert.doesNotMatch(evaluate(runText), /Error|error:/, "no error in the Sketch Pad run");
+results.push(`sketch-pad: a mouse drag is a stroke, repainted by Paint (${after - before} Paints)`);
 evaluate(() => localStorage.removeItem("yore.wrench.frameDebug"));
-results.push(
-  `bouncing-shapes: Update then Paint every frame in the worker (${painted.paints} Paints, ${painted.done} frames done)`,
-);
 
 await start("tic-tac-toe.wrench");
 assert.match(evaluate(runText), /X to move/, "a new game");
@@ -790,6 +825,23 @@ await evaluate(openSample, "todo-code.wrench");
 await sleep(2500);
 ab("press", "F5");
 await until("the Todo window", () => /3 things left/.test(window.__smokeCodeText("Todo")));
+// Earlier samples leave the window cascade low enough that the bottom row can
+// fall below the viewport: drag the window up by its titlebar first.
+{
+  const top = evaluate(() => {
+    const w = [...document.querySelectorAll(".yore-window")].find(
+      (x) => (x.getAttribute("label") ?? "") === "Todo",
+    );
+    const r = w?.getBoundingClientRect();
+    return r ? [Math.round(r.left + r.width / 2), Math.round(r.top + 10)] : null;
+  });
+  assert.ok(top, "no Todo window");
+  ab("mouse", "move", String(top[0]), String(top[1]));
+  ab("mouse", "down");
+  ab("mouse", "move", String(top[0]), "40");
+  ab("mouse", "up");
+  await sleep(300);
+}
 await clickCode("Todo", "input");
 ab("keyboard", "type", "Buy milk");
 ab("press", "Enter");
@@ -822,6 +874,21 @@ assert.equal(evaluate(codeWindow, "Todo") ?? null, null);
 results.push(
   "todo-code: Main.run() builds its window; Enter adds, a tick counts, Clear Done clears; closing the window ends the run",
 );
+
+// ── G6b: a YoreNet room (needs ?mocknet=1; peers need real relays) ──────
+await start("chat-room.wrench");
+await until(
+  "joined",
+  () => /Nobody else|other (person|people)/.test(window.__smokeRunText()),
+  30000,
+);
+evaluate(focusField, 0);
+ab("keyboard", "type", "hello from the smoke");
+ab("press", "Enter"); // the Default button: Send
+await until("our own line, looped back", () =>
+  /: hello from the smoke/.test(window.__smokeRunText()),
+);
+results.push("chat-room: Rooms.join, a line sent to the room comes back on room.peerId");
 
 evaluate(killWrench);
 for (const line of results) console.log(`PASS ${line}`);

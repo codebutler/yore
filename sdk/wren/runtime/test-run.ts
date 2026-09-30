@@ -23,6 +23,8 @@ import { Timers } from "../generated/std/timers/Timers.ts";
 import { TimerHandle } from "../generated/std/timers/TimerHandle.ts";
 import { Printer } from "../generated/gui/printer/Printer.ts";
 import { Audio } from "../generated/system/audio/Audio.ts";
+import { createTestRoomHub, type TestRoomHub } from "./test-rooms.ts";
+import { Identity } from "../generated/system/identity/Identity.ts";
 import { Http } from "../generated/net/http/Http.ts";
 import { HttpResponse } from "../generated/net/http/HttpResponse.ts";
 import type { PrintLine } from "../../gui/printer.ts";
@@ -89,6 +91,11 @@ export interface TestRunOptions {
   readonly answers?: unknown[];
   /** The files Files.read/exists/write see, by path. Mutated by Files.write. */
   readonly files?: Map<string, string>;
+  /** The YoreNet this run is a peer on, and its peer id: share a hub
+   *  between two runs and their rooms meet (default: a network of its own). */
+  readonly network?: { readonly hub: TestRoomHub; readonly peer: string };
+  /** The screen name Identity.me() reports ("Ada" when none). */
+  readonly screenName?: string;
   /** What Http.fetch finds, by URL (any other URL is a 404). */
   readonly web?: ReadonlyMap<string, string>;
   /** Start as Step Into from design does (runtime.ts's breakAtFirstLine):
@@ -348,6 +355,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   const answers = [...(opts.answers ?? [])];
   const clipboard = { text: "" };
   const files = opts.files ?? new Map<string, string>();
+  const card = { pubkey: "ab".repeat(32), screenName: opts.screenName ?? "Ada", profile: "" };
   const tones: Record<string, unknown>[] = [];
   const audio = { now: 0 };
   const web = opts.web ?? new Map<string, string>();
@@ -649,6 +657,18 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
             throw new Error("Audio.synth: no synthesizer in a test run");
           },
           soundFontUrl: () => "soundfonts/GeneralUser-GS.sf3",
+        }),
+        (opts.network?.hub ?? createTestRoomHub()).peer(opts.network?.peer ?? "me"),
+        // The user, with a fixed key; signing is refused (no key in a test run).
+        stub(Identity, {
+          me: () => card,
+          current: () => card,
+          setScreenName: () => {},
+          setProfile: () => {},
+          sign: () => {
+            throw new Error("Identity.sign: no key in a test run");
+          },
+          verify: () => false,
         }),
         stub(Http, {
           fetch: ({ url }) => webReply(url),

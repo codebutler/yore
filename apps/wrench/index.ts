@@ -397,7 +397,7 @@ export function create() {
       { label: "Code", items: () => entryOf(win)?.view.codeMenuItems() ?? [] },
       { label: "Debug", items: () => entryOf(win)?.view.debugMenuItems() ?? [] },
       { label: "Format", items: () => entryOf(win)?.view.formatMenuItems() ?? [] },
-      { label: "View", items: () => entryOf(win)?.view.viewMenuItems() ?? [] },
+      { label: "View", items: entryOf(win)?.view.viewMenu() ?? [] },
       { label: "Options…", iconName: "gear", action: () => void openOptions(win) },
       { separator: true },
       // VB6's File ▸ Print / Print Setup, as rows of the one document menu.

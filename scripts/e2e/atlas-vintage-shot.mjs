@@ -46,7 +46,7 @@ await page.waitForTimeout(900);
 // menu's entry mounts it offline (the channel fetch fails fast via the shim).
 const info = await page.evaluate(
   async ({ base, fix, edition, label }) => {
-    const { installCore } = await import("/sdk/system/packages.ts");
+    const { installCore } = await import("/sdk/system/packages/internal/install.ts");
     const { verifyBytes, sha256Hex } = await import("/sdk/system/packages/internal/verify.ts");
     const vfs = await import("/sdk/system/files.ts");
     const { mountIso, ejectIso } = await import("/sdk/system/files/internal/iso-mount.ts");

@@ -1,23 +1,23 @@
-// settings-packages store — the install/uninstall orchestration behind the
-// Add/Remove Programs panel, kept out of view.ts. No widget/toolkit imports:
-// the row model comes from sdk/system/packages/internal/status.ts, and these operations drive
-// the shared package seams (ensurePackage / eject / trash / removeFiles) plus
-// the #401 remove-while-running policy. The view owns the confirm dialog and
-// the busy/status signals; this owns everything model-shaped in between.
+// Install/uninstall orchestration behind Add/Remove Programs and Wren's
+// Packages (hoisted from the panel's store): the row model comes from
+// ./status.ts, and these operations drive the shared package seams
+// (ensurePackage / eject / trash / removeFiles) plus the #401
+// remove-while-running policy. The panel owns the confirm dialog and the
+// busy/status signals; this owns everything model-shaped in between.
 
-import { ensurePackage, CancelError } from "../../sdk/system/packages.ts";
-import { removeFiles } from "../../sdk/system/packages/internal/files-install.ts";
-import { cacheFileStore } from "../../sdk/system/packages/internal/file-store.ts";
-import type { Pkg, PkgEntry, DiscRec } from "../../sdk/system/packages/internal/status.ts";
+import { ensurePackage, CancelError } from "./install.ts";
+import { removeFiles } from "./files-install.ts";
+import { cacheFileStore } from "./file-store.ts";
+import type { Pkg, PkgEntry, DiscRec } from "./status.ts";
 import {
   ownerOfPackage,
   APPS,
   listRunningProcesses,
   listActiveServices,
   quitApp,
-} from "../../sdk/system/apps.ts";
-import { moveToTrash, stat } from "../../sdk/system/files.ts";
-import { ejectBySourceId } from "../../sdk/system/files/internal/iso-mount.ts";
+} from "../../apps.ts";
+import { moveToTrash, stat } from "../../files.ts";
+import { ejectBySourceId } from "../../files/internal/iso-mount.ts";
 
 const DISCS_DIR = "/Home/Library/Discs";
 const APP_LABELS = APPS as Record<string, { label?: string } | undefined>;

@@ -28,6 +28,7 @@ import { createTestMailbox, type TestMailbox } from "./test-mail.ts";
 import { createTestNostr } from "./test-nostr.ts";
 import { createTestChatHub, type TestChatHub } from "./test-chat.ts";
 import { createTestSessionHub, type TestSessionHub } from "./test-session.ts";
+import { createTestShelf, type TestShelf } from "./test-shelf.ts";
 import { Identity } from "../generated/system/identity/Identity.ts";
 import { Apps as AppsDesc } from "../generated/system/scripting/apps/Apps.ts";
 import { attachDocument, makeDocument, type WindowDocument } from "../../gui/internal/document.ts";
@@ -117,6 +118,8 @@ export interface TestRunOptions {
   readonly chat?: TestChatHub;
   /** The YoreLink network (default: one of its own); two runs sharing one are in each other's sessions. */
   readonly sessions?: TestSessionHub;
+  /** The package catalog and synced folders (default: a shelf of its own). */
+  readonly shelf?: TestShelf;
   /** What Http.fetch finds, by URL (any other URL is a 404). */
   readonly web?: ReadonlyMap<string, string>;
   /** Start as Step Into from design does (runtime.ts's breakAtFirstLine):
@@ -806,6 +809,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
           pubkey: card.pubkey,
           screenName: card.screenName,
         }),
+        ...(opts.shelf ?? createTestShelf()).bindings,
         // The user, with a fixed key; signing is refused (no key in a test run).
         stub(Identity, {
           me: () => card,

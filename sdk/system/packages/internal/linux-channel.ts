@@ -8,7 +8,7 @@
 // nix-wasm/docs/superpowers/specs/2026-06-24-linux-bundle-channel-design.md.
 
 import { ENGINE_ABI } from "../../../../vendor/linux-wasm/runtime/index.js";
-import { installCore, type InstallDeps, type DiscRecord } from "../../packages.ts";
+import { installCore, type InstallDeps, type DiscRecord } from "./install.ts";
 import type { PackageEntry } from "./registry.ts";
 import type { LinuxMode } from "../../../lib/linux/internal/mode.ts";
 import {

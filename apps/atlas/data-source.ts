@@ -18,7 +18,8 @@
 // Edition installs are OPTIONAL and user-driven (the toolbar edition menu →
 // loadEdition runs the Setup wizard on demand); launching Atlas never forces one.
 
-import { ensureDisc, CancelError } from "../../sdk/system/packages.ts";
+import { ensureDisc } from "../../sdk/system/packages.ts";
+import { CancelError } from "../../sdk/system/packages/cancel.ts";
 import { readMaybeGzText } from "../../sdk/system/packages/internal/gz.ts";
 import { readBlob, stat as vfsStat } from "../../sdk/system/files.ts";
 import { openTiledSource, TiledSource } from "./tiled-source.ts";

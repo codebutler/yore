@@ -449,6 +449,7 @@ describe("F3 controls", () => {
       "toolbar1",
       "toolbarSeparator1",
       "toolButton1",
+      "toolPalette1",
       "viewToggle1",
       "ghostButton1",
       "iconButton1",
@@ -477,6 +478,7 @@ describe("F3 controls", () => {
       "iconGrid1",
       "iconGridLabel1",
       "listRow1",
+      "propertyGrid1",
       "select1",
       "selectList1",
       "sidebar1",
@@ -583,6 +585,7 @@ describe("presentation", () => {
       "Toolbar",
       "ToolbarSeparator",
       "ToolButton",
+      "ToolPalette",
       "ViewToggle",
       "GhostButton",
       "IconButton",
@@ -611,6 +614,7 @@ describe("presentation", () => {
       "IconGrid",
       "IconGridLabel",
       "ListRow",
+      "PropertyGrid",
       "Select",
       "SelectList",
       "Sidebar",
@@ -688,6 +692,8 @@ describe("presentation", () => {
       ColorPickerPanel: "Change",
       Artboard: "SurfaceResize",
       WindowFramePreview: "TitlebarPress",
+      PropertyGrid: "Edit",
+      ToolPalette: "Pick",
     };
     for (const kind of CONTROL_TYPES) {
       const expected = kind.type in defaults ? defaults[kind.type] : "Click";

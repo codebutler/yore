@@ -1988,148 +1988,6 @@ export const membersBold = (o: M.Bold): ClassImpl<typeof D.Bold> => {
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
 };
 export const wrapBold = handleClass(D.Bold, M.Bold, membersBold);
-export const membersArtboard = (o: M.Artboard): ClassImpl<typeof D.Artboard> => {
-  const base = membersBox(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      surface: (a, _c) => {
-        o.surface(wrapWidget.unwrap(a.widget));
-      },
-      surfaceSize: (a, _c) => {
-        o.surfaceSize(compact(a.size));
-      },
-      getSurfaceSize: (_a, _c) => o.getSurfaceSize(),
-      surfaceMargin: (a, _c) => {
-        o.surfaceMargin(a.px);
-      },
-      surfaceInsets: (a, _c) => {
-        o.surfaceInsets(compact(a.insets));
-      },
-      resizable: (a, _c) => {
-        o.resizable(
-          ((r) =>
-            r == null
-              ? undefined
-              : {
-                  ...compact(r),
-                  min: r.min == null ? undefined : compact(r.min),
-                  max: r.max == null ? undefined : compact(r.max),
-                })(a.options),
-        );
-      },
-      noResize: (_a, _c) => {
-        o.noResize();
-      },
-    },
-    events: {
-      ...base.events,
-      SurfaceResize: (fire) => {
-        o.onSurfaceResize((p0) => {
-          fire({ e: { phase: p0.phase, width: p0.width, height: p0.height } });
-        });
-      },
-    },
-  };
-};
-export const wrapArtboard = handleClass(D.Artboard, M.Artboard, membersArtboard);
-export const membersWindowFramePreview = (
-  o: M.WindowFramePreview,
-): ClassImpl<typeof D.WindowFramePreview> => {
-  const base = membersBox(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      look: (a, _c) => {
-        o.look(((r) => ({ ...compact(r) }))(a.look));
-      },
-      clientSize: (a, _c) => {
-        o.clientSize(compact(a.size));
-      },
-      getInsets: (_a, _c) => {
-        const r = o.getInsets();
-        return (r == null ? r : out_WindowFrameInsets(r)) as never;
-      },
-    },
-    events: {
-      ...base.events,
-      InsetsChange: (fire) => {
-        o.onInsetsChange((p0) => {
-          fire({ e: { left: p0.left, top: p0.top, right: p0.right, bottom: p0.bottom } });
-        });
-      },
-      TitlebarPress: (fire) => {
-        o.onTitlebarPress((p0) => {
-          fire({
-            e: {
-              type: p0.type,
-              id: p0.id,
-              button: p0.button,
-              clientX: p0.clientX,
-              clientY: p0.clientY,
-              clickCount: p0.clickCount,
-              pointerType: nul(p0.pointerType),
-              bounds: p0.bounds,
-              modifiers: p0.modifiers,
-              left: p0.left,
-              top: p0.top,
-              right: p0.right,
-              bottom: p0.bottom,
-              width: p0.width,
-              height: p0.height,
-              x: p0.x,
-              y: p0.y,
-              ctrl: p0.ctrl,
-              meta: p0.meta,
-              alt: p0.alt,
-              shift: p0.shift,
-            },
-          });
-        });
-      },
-      TitlePress: (fire) => {
-        o.onTitlePress((p0) => {
-          fire({
-            e: {
-              type: p0.type,
-              id: p0.id,
-              button: p0.button,
-              clientX: p0.clientX,
-              clientY: p0.clientY,
-              clickCount: p0.clickCount,
-              pointerType: nul(p0.pointerType),
-              bounds: p0.bounds,
-              modifiers: p0.modifiers,
-              left: p0.left,
-              top: p0.top,
-              right: p0.right,
-              bottom: p0.bottom,
-              width: p0.width,
-              height: p0.height,
-              x: p0.x,
-              y: p0.y,
-              ctrl: p0.ctrl,
-              meta: p0.meta,
-              alt: p0.alt,
-              shift: p0.shift,
-            },
-          });
-        });
-      },
-    },
-  };
-};
-export const wrapWindowFramePreview = handleClass(
-  D.WindowFramePreview,
-  M.WindowFramePreview,
-  membersWindowFramePreview,
-);
-function out_WindowFrameInsets(v: unknown): unknown {
-  const r = v as Record<string, never>;
-  return { ...r, source: r.source == null ? r.source : wrapWindowFramePreview.wrap(r.source) };
-}
 
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
@@ -2139,11 +1997,6 @@ export const bindings: readonly ServiceBinding[] = [
       return r.map((x) => x);
     },
     resolveColorHex: (a, c) => M.resolveColorHex(revive(T_Color, a.color), c.environment),
-    windowFrameFlags: (a, _c) => M.windowFrameFlags(((r) => ({ ...compact(r) }))(a.look)),
-    windowFrameInsets: (a, _c) => {
-      const r = M.windowFrameInsets(((r) => ({ ...compact(r) }))(a.look));
-      return (r == null ? r : out_WindowFrameInsets(r)) as never;
-    },
   }),
   constructorsOf(D.FieldGroup, { new: (_a, _c) => wrapFieldGroup.wrap(new M.FieldGroup()) }),
   constructorsOf(D.Grid, { new: (a, _c) => wrapGrid.wrap(new M.Grid(opt(a.columns))) }),
@@ -2437,13 +2290,6 @@ export const bindings: readonly ServiceBinding[] = [
             typeof x === "object" && x !== null ? wrapRun.unwrap(x) : x,
           ),
         ),
-      ),
-  }),
-  constructorsOf(D.Artboard, { new: (_a, _c) => wrapArtboard.wrap(new M.Artboard()) }),
-  constructorsOf(D.WindowFramePreview, {
-    new: (a, _c) =>
-      wrapWindowFramePreview.wrap(
-        new M.WindowFramePreview(a.client == null ? undefined : wrapWidget.unwrap(a.client)),
       ),
   }),
 ];

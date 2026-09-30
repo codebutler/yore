@@ -213,18 +213,20 @@ export function show(variant?: Variant): string {
     });
   });
 
-  test("a String-keyed record of one scalar is a map; of anything else it fails", () => {
+  test("a String-keyed record of scalars is a map; of anything else it fails", () => {
     const root = fixture({
       "sdk/greeter.ts": service(`/** Sends headers. */
-export function send(headers: Readonly<Record<string, string>>, counts: { [k: string]: number }): void {
+export function send(headers: Readonly<Record<string, string>>, counts: { [k: string]: number }, mixed: Record<string, string | number | boolean>): void {
   void headers;
   void counts;
+  void mixed;
 }`),
     });
     const fn = readProgram(root, findTaggedModules(root)).modules[0]!.service!.functions[0]!;
     expect(fn.params.map((p) => p.type)).toEqual([
       { k: "map", of: { k: "string" } },
       { k: "map", of: { k: "num" } },
+      { k: "map", of: { k: "oneOf", of: [{ k: "string" }, { k: "num" }, { k: "bool" }] } },
     ]);
     const found = problems({
       "sdk/greeter.ts": service(`/** Sends nested maps. */
@@ -233,7 +235,7 @@ export function send(nested: Record<string, string[]>): void {
 }`),
     });
     expect(found.length).toBe(1);
-    expect(found[0]).toContain("a Map's values must be one scalar type");
+    expect(found[0]).toContain("a Map's values must be scalars");
   });
 
   test("a bus property is a read-only static property with an on<Name>Change function", () => {

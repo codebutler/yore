@@ -507,8 +507,10 @@ export function readProgram(
         return fail("a function is only a parameter type (a block the script passes).");
       return mapFn(calls[0]!, ctx);
     }
-    // A String-keyed Map of one scalar type (`Record<string, string>`,
-    // request headers): no named properties, one string index signature.
+    // A String-keyed Map of scalars (`Record<string, string>`, request
+    // headers; a property grid's `string | number | boolean` values): no
+    // named properties, one string index signature. Scalars cross the wire
+    // as themselves, so a union of them needs no per-value conversion.
     if (isStringMap(type)) {
       const value = checker.getIndexInfosOfType(type)[0]!.type;
       const of = mapType(
@@ -517,9 +519,10 @@ export function readProgram(
         depth + 1,
       );
       if (!of) return null;
-      if (!["string", "int", "num", "bool"].includes(of.k) || of.optional)
+      const scalar = (t: TypeIR) => ["string", "int", "num", "bool"].includes(t.k) && !t.optional;
+      if (!(of.k === "oneOf" ? of.of.every(scalar) : scalar(of)))
         return fail(
-          `a Map's values must be one scalar type (String, Num or Bool), not ${checker.typeToString(value)}.`,
+          `a Map's values must be scalars (String, Num or Bool), not ${checker.typeToString(value)}.`,
         );
       return { k: "map", of };
     }

@@ -4,8 +4,6 @@
 import { defineService, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { Color } from "../../std/color/Color.ts";
-import { WindowFrameFlags } from "./WindowFrameFlags.ts";
-import { WindowFrameInsets } from "./WindowFrameInsets.ts";
 
 export const Toolkit = defineService("Toolkit", {
   module: "gui/toolkit",
@@ -23,38 +21,6 @@ export const Toolkit = defineService("Toolkit", {
       { color: t.value(Color) },
       t.string,
       "The hex a colour paints right now, in the environment's current accent and mode. For formats that cannot carry a token or a pair — an exported image, an HTML file for another program. Never store the result in place of the `Color`: it is frozen, and stops following the theme. A hex has no alpha, so the colour's opacity is dropped.",
-    ),
-    windowFrameFlags: method(
-      {
-        look: t.record({
-          active: t.optional(t.bool),
-          border: t.optional(t.enum(["sizable", "fixed", "dialog", "tool", "none"])),
-          utility: t.optional(t.bool),
-          close: t.optional(t.bool),
-          minimize: t.optional(t.bool),
-          maximize: t.optional(t.bool),
-          collapse: t.optional(t.bool),
-          titleMenu: t.optional(t.bool),
-        }),
-      },
-      t.value(WindowFrameFlags),
-      "The window flags (no titlebar, no resize, …) a look means: mount the real window with them.",
-    ),
-    windowFrameInsets: method(
-      {
-        look: t.record({
-          active: t.optional(t.bool),
-          border: t.optional(t.enum(["sizable", "fixed", "dialog", "tool", "none"])),
-          utility: t.optional(t.bool),
-          close: t.optional(t.bool),
-          minimize: t.optional(t.bool),
-          maximize: t.optional(t.bool),
-          collapse: t.optional(t.bool),
-          titleMenu: t.optional(t.bool),
-        }),
-      },
-      t.value(WindowFrameInsets),
-      "A look's frame metrics: how far the chrome reaches past the client on each side.",
     ),
   },
 });

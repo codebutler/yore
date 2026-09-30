@@ -61,10 +61,6 @@ import { Input } from "./Input.ts";
 import { IconButton } from "./IconButton.ts";
 import { SplitView } from "./SplitView.ts";
 import { Bold } from "./Bold.ts";
-import { Artboard } from "./Artboard.ts";
-import { WindowFramePreview } from "./WindowFramePreview.ts";
-import { WindowFrameFlags } from "./WindowFrameFlags.ts";
-import { WindowFrameInsets } from "./WindowFrameInsets.ts";
 import { Length } from "./Length.ts";
 import { ThemeColor } from "./ThemeColor.ts";
 import { Rect } from "./Rect.ts";
@@ -86,8 +82,7 @@ import { CanvasUpdateEvent } from "./CanvasUpdateEvent.ts";
 import { TextControlKeySample } from "./TextControlKeySample.ts";
 import { ColorChange } from "./ColorChange.ts";
 import { PageSetup } from "./PageSetup.ts";
-import { ArtboardSize } from "./ArtboardSize.ts";
-import { ArtboardResize } from "./ArtboardResize.ts";
+import { SelectOption } from "./SelectOption.ts";
 import { FieldGroupSubmitEvent } from "./FieldGroupSubmitEvent.ts";
 import { SliderInputEvent } from "./SliderInputEvent.ts";
 import { WidgetLinkEvent } from "./WidgetLinkEvent.ts";
@@ -173,10 +168,6 @@ export {
   IconButton,
   SplitView,
   Bold,
-  Artboard,
-  WindowFramePreview,
-  WindowFrameFlags,
-  WindowFrameInsets,
   Length,
   ThemeColor,
   Rect,
@@ -198,8 +189,7 @@ export {
   TextControlKeySample,
   ColorChange,
   PageSetup,
-  ArtboardSize,
-  ArtboardResize,
+  SelectOption,
   FieldGroupSubmitEvent,
   SliderInputEvent,
   WidgetLinkEvent,
@@ -227,7 +217,7 @@ export {
   MenuClickEvent,
 };
 
-/** `import "gui/toolkit" for Toolkit, FieldGroup, Grid, Heading, Fieldset, Legend, Article, Radio, InlineCode, Progress, Slider, Widget, Surface, Overlay, Box, Column, Row, Button, Canvas, Checkbox, CheckControl, TextControl, CodeBlock, PrintHost, FieldLabel, FormRow, Icon, Image, GroupBox, PictureBox, Line, Shape, Img, Link, ListDetail, Panel, Style, ColorPicker, ColorPickerPanel, Paragraph, SectionHeader, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Label, Span, GhostButton, Input, IconButton, SplitView, Bold, Artboard, WindowFramePreview, WindowFrameFlags, WindowFrameInsets, Length, ThemeColor, Rect, EventModifiers, SelectEntry, WordSample, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, CanvasPaintEvent, CanvasUpdateEvent, TextControlKeySample, ColorChange, PageSetup, ArtboardSize, ArtboardResize, FieldGroupSubmitEvent, SliderInputEvent, WidgetLinkEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, OverlayDismissEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, ImageLoadEvent, ImageErrorEvent, PictureBoxPaintEvent, ColorPickerOpenEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, MenuOpenEvent, MenuClickEvent` */
+/** `import "gui/toolkit" for Toolkit, FieldGroup, Grid, Heading, Fieldset, Legend, Article, Radio, InlineCode, Progress, Slider, Widget, Surface, Overlay, Box, Column, Row, Button, Canvas, Checkbox, CheckControl, TextControl, CodeBlock, PrintHost, FieldLabel, FormRow, Icon, Image, GroupBox, PictureBox, Line, Shape, Img, Link, ListDetail, Panel, Style, ColorPicker, ColorPickerPanel, Paragraph, SectionHeader, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Label, Span, GhostButton, Input, IconButton, SplitView, Bold, Length, ThemeColor, Rect, EventModifiers, SelectEntry, WordSample, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, CanvasPaintEvent, CanvasUpdateEvent, TextControlKeySample, ColorChange, PageSetup, SelectOption, FieldGroupSubmitEvent, SliderInputEvent, WidgetLinkEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, OverlayDismissEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, ImageLoadEvent, ImageErrorEvent, PictureBoxPaintEvent, ColorPickerOpenEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, MenuOpenEvent, MenuClickEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
@@ -291,10 +281,6 @@ export const MODULE = {
     IconButton,
     SplitView,
     Bold,
-    Artboard,
-    WindowFramePreview,
-    WindowFrameFlags,
-    WindowFrameInsets,
     Length,
     ThemeColor,
     Rect,
@@ -316,8 +302,7 @@ export const MODULE = {
     TextControlKeySample,
     ColorChange,
     PageSetup,
-    ArtboardSize,
-    ArtboardResize,
+    SelectOption,
     FieldGroupSubmitEvent,
     SliderInputEvent,
     WidgetLinkEvent,

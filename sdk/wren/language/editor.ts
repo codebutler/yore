@@ -308,6 +308,10 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
       }
     });
   }
+  function lineBeforeCaret(): string {
+    const line = editor.getValue().split("\n")[caret.line - 1] ?? "";
+    return line.slice(0, caret.col - 1);
+  }
   function charBeforeCaret(): string {
     const line = editor.getValue().split("\n")[caret.line - 1] ?? "";
     return line
@@ -334,7 +338,10 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     argumentsQueued = true;
     queueMicrotask(() => {
       argumentsQueued = false;
-      const trigger = argumentsTyped && /[(,"{:[]/.test(charBeforeCaret());
+      // A type starts after `as`, `(of` or a type's `or` too.
+      const trigger =
+        argumentsTyped &&
+        (/[(,"{:[]/.test(charBeforeCaret()) || /\b(as|of|or) $/.test(lineBeforeCaret()));
       argumentsTyped = false;
       if (!argumentsPlaced && !trigger) return;
       const found = service.argumentCompletions(unit, caret);
@@ -426,9 +433,13 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     };
     if (hints.parameters || hints.types || hinted) {
       editor.inlayHints(
-        service
-          .inlayHints(unit, hints)
-          .map(({ line, col, kind, label }) => ({ line, col, kind, label })),
+        service.inlayHints(unit, hints).map(({ line, col, kind, label, insert }) => ({
+          line,
+          col,
+          kind,
+          label,
+          ...(insert ? { insert } : {}),
+        })),
       );
       hinted = hints.parameters || hints.types;
     }

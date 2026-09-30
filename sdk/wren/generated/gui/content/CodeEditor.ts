@@ -281,6 +281,7 @@ export const CodeEditor = defineClass("CodeEditor", {
             col: t.num,
             kind: t.enum(["parameter", "type"]),
             label: t.string,
+            insert: t.optional(t.string),
           }),
         ),
       },

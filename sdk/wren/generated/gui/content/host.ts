@@ -119,7 +119,7 @@ export const membersCodeEditor = (o: M.CodeEditor): ClassImpl<typeof D.CodeEdito
         o.semanticTokens([...a.tokens]);
       },
       inlayHints: (a, _c) => {
-        o.inlayHints([...a.hints]);
+        o.inlayHints(a.hints.map((x) => ((r) => ({ ...compact(r) }))(x)));
       },
       codeActions: (a, _c) => {
         o.codeActions(nul(a.lines));

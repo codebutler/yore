@@ -27,6 +27,7 @@
 //   - a type the line already spells: `var c = Contact.new(…)`, and any
 //     literal (`"…"`, `12`, `[…]`, `{…}`, `true`).
 
+import { printType } from "../typing/print.ts";
 import { className, isStaticType } from "../typing/ops.ts";
 import type { Token } from "../outline.ts";
 import { positionOf, trailingBlock, type UnitScopes } from "./scopes.ts";
@@ -174,9 +175,9 @@ export function inlayHints(
   const scopes = host.analyze(unit.source);
   const tokens = scopes.tokens;
   const out: InlayHint[] = [];
-  const hint = (offset: number, kind: InlayHint["kind"], label: string) => {
+  const hint = (offset: number, kind: InlayHint["kind"], label: string, insert?: string) => {
     const pos = positionOf(scopes, offset);
-    out.push({ offset, line: pos.line, col: pos.col, kind, label });
+    out.push({ offset, line: pos.line, col: pos.col, kind, label, ...(insert ? { insert } : {}) });
   };
 
   host.strict(() => {
@@ -244,7 +245,8 @@ export function inlayHints(
         // Only a class is worth a hint: `Any` and a type parameter say
         // nothing a reader can use.
         if (!type || isStaticType(type) || !className(type)) continue;
-        hint(l.at.end, "type", `: ${host.typeName(type)}`);
+        // Written in, it is the whole type in the notation (Null included).
+        hint(l.at.end, "type", `: ${host.typeName(type)}`, ` as ${printType(type)}`);
       }
     }
   });

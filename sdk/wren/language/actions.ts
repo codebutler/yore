@@ -21,6 +21,8 @@
 // `localStorage["yore.wren.langDebug"]="1"` traces each request (`[wren-lang]
 // codeActions`).
 
+import { printType } from "../typing/print.ts";
+import type { Type } from "../typing/model.ts";
 import { importedNames, importInsertion } from "./imports.ts";
 import { ensureImports, typeClassNames } from "./type-imports.ts";
 import { ensureMember, handlerParams } from "../members.ts";
@@ -48,6 +50,10 @@ export interface ActionsHost {
   analyze(source: string): UnitScopes;
   diagnostics(unit: string): readonly LangDiagnostic[];
   handlers(unit: string): readonly LangHandler[];
+  /** The certain type of the name declared by the token at an offset (a
+   *  `var`, a loop variable, a parameter typed by what it overrides), or
+   *  undefined. */
+  declaredTypeAt(unit: SourceUnit, offset: number): Type | undefined;
 }
 
 // ── Edits ─────────────────────────────────────────────────────────────────
@@ -276,6 +282,35 @@ function addImport(
       edit: {
         label: title,
         units: [unitEdit(unit, [importInsertion(unit.source, tokens, module, t.text)])],
+      },
+    },
+  ];
+}
+
+/** Add annotation: on a variable or parameter with none, whose type the
+ *  service is sure of, write it (` as Contact`). An untyped name offers
+ *  nothing: there is nothing certain to write (T8's untyped rule will). */
+function addAnnotation(
+  host: ActionsHost,
+  unit: SourceUnit,
+  scopes: UnitScopes,
+  at: number,
+): CodeAction[] {
+  const local = scopes.locals.find((l) => at >= l.at.start && at <= l.at.end);
+  if (!local || local.annotation) return [];
+  const type = host.declaredTypeAt(unit, local.at.start);
+  if (!type || (type.kind === "class" && type.static)) return [];
+  const written = printType(type);
+  const title = `Add annotation: as ${written}`;
+  return [
+    {
+      title,
+      kind: "refactor",
+      edit: {
+        label: title,
+        units: [
+          unitEdit(unit, [{ start: local.at.end, end: local.at.end, text: ` as ${written}` }]),
+        ],
       },
     },
   ];
@@ -665,6 +700,7 @@ export function codeActionsAt(host: ActionsHost, unitId: string, range: Range): 
   const at = offsetOf(scopes, range.from.line, range.from.col);
   const refactors: CodeAction[] = [
     ...addImport(host, unit, scopes, at),
+    ...addAnnotation(host, unit, scopes, at),
     ...generateHandlers(host, unit, scopes, at),
   ];
   const extract = extractMethod(unit, scopes, range);

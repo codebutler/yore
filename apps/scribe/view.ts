@@ -49,8 +49,6 @@ import {
   stackRows,
   variableRows,
   type ScribeDebugState,
-  type StackRow,
-  type VariableRow,
 } from "./store.ts";
 import type { WrenDebugAction, WrenDebugPause } from "../../sdk/wren/index.ts";
 import {
@@ -252,43 +250,46 @@ function debugPaneView(
   selectedFrame: Signal<number>,
   running: () => boolean,
 ): Widget {
-  const stack = new DataTable<StackRow>()
+  const stack = new DataTable()
     .columns([
-      { id: "function", header: "Function", accessor: (row) => row.label, width: 230 },
-      {
-        id: "line",
-        header: "Line",
-        accessor: (row) => row.line ?? "",
-        width: 56,
-        align: "right",
-      },
-    ])
-    .bindData(computed(() => (pause.get() ? stackRows(pause.get()!) : [])))
-    .rowClass((row) => (row.frame === selectedFrame.get() ? "is-selected" : null))
-    .configureRow((row, _index, widget) => {
-      if (row.frame < 0) widget.opacity(0.55);
-    })
-    .onRowClick((row) => {
-      if (row.frame >= 0) selectedFrame.set(row.frame);
-    });
-  const locals = new DataTable<VariableRow>()
-    .columns([
-      { id: "name", header: "Name", accessor: (row) => row.name, width: 72 },
-      { id: "value", header: "Value", accessor: (row) => row.value, width: 110 },
-      { id: "type", header: "Type", accessor: (row) => row.type, width: 60 },
-      { id: "scope", header: "Scope", accessor: (row) => row.scope, width: 52 },
+      { id: "function", header: "Function", width: 230 },
+      { id: "line", header: "Line", width: 56, align: "right" },
     ])
     .bindData(
       computed(() => {
         const current = pause.get();
-        return current ? variableRows(current, selectedFrame.get()) : [];
+        const frame = selectedFrame.get();
+        return (current ? stackRows(current) : []).map((row, i) => ({
+          id: String(i),
+          cells: [row.label, row.line ?? ""],
+          selected: row.frame === frame,
+          // A frame the debugger cannot show (a native one) is dimmed.
+          muted: row.frame < 0,
+        }));
+      }),
+    )
+    .rowSelection()
+    .onRowClick(({ id }) => {
+      const current = pause.get();
+      const row = current ? stackRows(current)[Number(id)] : undefined;
+      if (row && row.frame >= 0) selectedFrame.set(row.frame);
+    });
+  const locals = new DataTable()
+    .columns([
+      { id: "name", header: "Name", width: 72 },
+      { id: "value", header: "Value", width: 110 },
+      { id: "type", header: "Type", width: 60 },
+      { id: "scope", header: "Scope", width: 52 },
+    ])
+    .bindData(
+      computed(() => {
+        const current = pause.get();
+        return (current ? variableRows(current, selectedFrame.get()) : []).map((row, i) => ({
+          id: String(i),
+          cells: [row.name, row.value, row.type, row.scope],
+        }));
       }),
     );
-  // rowClass is read at render time: repaint the highlight on a new selection.
-  effect(() => {
-    selectedFrame.get();
-    stack.refresh();
-  });
   const section = (title: string, table: Widget) =>
     new Box()
       .flexCol()

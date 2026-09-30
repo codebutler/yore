@@ -20,7 +20,10 @@ export const membersHttpResponse = (o: M.HttpResponse): ClassImpl<typeof D.HttpR
         const r = o.header(a.name);
         return nul(r);
       },
-      headerNames: (_a, _c) => o.headerNames(),
+      headerNames: (_a, _c) => {
+        const r = o.headerNames();
+        return [...r];
+      },
       text: async (_a, _c) => await o.text(),
       json: async (_a, _c) => await o.json(),
       bytes: async (_a, _c) => {

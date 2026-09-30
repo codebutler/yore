@@ -15,14 +15,14 @@ export const Line = defineClass("Line", {
   extends: Widget,
   constructors: {
     new: ctor(
-      { direction: t.optional(t.enum(["horizontal", "vertical", "down", "up"])) },
+      { direction: t.optional(t.enum(["up", "down", "horizontal", "vertical"])) },
       "Makes a line that crosses its box that way (horizontally by default).",
       { host: true },
     ),
   },
   props: {
     direction: prop(
-      t.enum(["horizontal", "vertical", "down", "up"]),
+      t.enum(["up", "down", "horizontal", "vertical"]),
       "Sets which way the line crosses its box.",
       { wren: { get: "return this.getDirection()", set: "this.direction(value)" } },
     ),
@@ -35,14 +35,14 @@ export const Line = defineClass("Line", {
   },
   methods: {
     direction: method(
-      { value: t.enum(["horizontal", "vertical", "down", "up"]) },
+      { value: t.enum(["up", "down", "horizontal", "vertical"]) },
       t.void,
       "Sets which way the line crosses its box.",
       { fluent: true },
     ),
     getDirection: method(
       {},
-      t.enum(["horizontal", "vertical", "down", "up"]),
+      t.enum(["up", "down", "horizontal", "vertical"]),
       "Which way the line crosses its box.",
     ),
     strokeColor: method({ value: t.value(Color) }, t.void, "Sets the line's colour.", {

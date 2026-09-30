@@ -36,20 +36,20 @@ export const LineDesign: DesignerControl = {
       kind: "enum",
       options: [
         {
-          value: "horizontal",
-          label: "Horizontal",
-        },
-        {
-          value: "vertical",
-          label: "Vertical",
+          value: "up",
+          label: "Up",
         },
         {
           value: "down",
           label: "Down",
         },
         {
-          value: "up",
-          label: "Up",
+          value: "horizontal",
+          label: "Horizontal",
+        },
+        {
+          value: "vertical",
+          label: "Vertical",
         },
       ],
       setter: "direction",

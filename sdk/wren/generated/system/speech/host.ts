@@ -32,7 +32,10 @@ export const membersVoice = (o: M.Voice): ClassImpl<typeof D.Voice> => {
         o.stop();
       },
       progress: (_a, _c) => o.progress(),
-      waveform: (_a, _c) => o.waveform(),
+      waveform: (_a, _c) => {
+        const r = o.waveform();
+        return [...r];
+      },
       dispose: (_a, _c) => {
         o.dispose();
       },
@@ -61,7 +64,10 @@ export const wrapVoice = handleClass(D.Voice, M.Voice, membersVoice);
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
   implement(D.Speech, {
-    voiceGroups: (_a, _c) => M.voiceGroups(),
+    voiceGroups: (_a, _c) => {
+      const r = M.voiceGroups();
+      return [...r];
+    },
     voices: (_a, _c) => {
       const r = M.voices();
       return r.map((x) => x);
@@ -81,6 +87,9 @@ export const bindings: readonly ServiceBinding[] = [
     },
     say: async (a, c) =>
       await M.say(a.text, { ...((r) => ({ ...compact(r) }))(a.options), signal: c.signal }),
-    splitIntoChunks: (a, _c) => M.splitIntoChunks(a.text, opt(a.maxLen)),
+    splitIntoChunks: (a, _c) => {
+      const r = M.splitIntoChunks(a.text, opt(a.maxLen));
+      return [...r];
+    },
   }),
 ];

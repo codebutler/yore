@@ -1,0 +1,37 @@
+apps/wrench/samples/buzz-lounge.wrench
+  s_1a5e6f788db575::t_9b52e8d4c97ead 76
+  s_1a5e6f788db575::t_babb87254fe3ba 15-16,57-58
+  s_1a5e6f788db575::t_30f6bda220c8df 1,74,82,95
+apps/wrench/samples/two-player-tic-tac-toe.wrench
+  s_1a5e6f788db575::t_babb87254fe3ba 15-16,83-84,98-99,113-114,128-129,143-144,158-159,173-174,188-189,203-204,239-240,251-252,263-264
+  s_1a5e6f788db575::t_9b52e8d4c97ead 293
+  s_1a5e6f788db575::t_98e8cec64f6641 1,290,301,308,315,328,332-340
+apps/wrench/samples/signature.wrench
+  s_1a5e6f788db575::t_babb87254fe3ba 42-43,84-85
+  s_1a5e6f788db575::t_9b52e8d4c97ead 105
+  s_1a5e6f788db575::t_7c683dddd39f24 1,112,117
+apps/wrench/samples/hashtag-wall.wrench
+  s_1a5e6f788db575::t_9b52e8d4c97ead 66
+  s_1a5e6f788db575::t_babb87254fe3ba 15-16,47-48
+  s_1a5e6f788db575::t_7fe97db3cc7a55 1,64,73,82
+apps/wrench/samples/note-to-self.wrench
+  s_1a5e6f788db575::t_babb87254fe3ba 15-16,58-59
+  s_1a5e6f788db575::t_9b52e8d4c97ead 78
+  s_1a5e6f788db575::t_d27119c0c2ea96 1,75,84,95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "16068cb23b59dfa3c4942ab6a2f0dab15531ba99",
+  "prompts": {},
+  "sessions": {
+    "s_1a5e6f788db575": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f024959d-9f51-4986-a315-37a15523d936",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

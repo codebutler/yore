@@ -1,0 +1,53 @@
+sdk/gui/internal/widgets/audio-player.ts
+  s_1b081864709a96::t_c2b6f462e70039 14
+sdk/gui/internal/widgets/code-editor.ts
+  s_1b081864709a96::t_b5384836f45711 46,487-491,496-500,507-511
+sdk/gui/internal/widgets/console.ts
+  s_1b081864709a96::t_d06a44d39a30af 71,216-220
+sdk/gui/internal/widgets/media-player.ts
+  s_1b081864709a96::t_65d523a4793ef3 130-134,139-143,148-152
+sdk/gui/internal/widgets/rich-text-editor.ts
+  s_1b081864709a96::t_845ec17f42830d 65,316-320,334-338,359-363
+sdk/gui/internal/widgets/video-player.ts
+  s_1b081864709a96::t_dbcd2f4c3a3102 14
+sdk/gui/internal/widgets/web-view.ts
+  s_1b081864709a96::t_fddcac9ee6bf7c 20,60-64,79-83
+sdk/wren/generated/designer/AudioPlayer.ts
+  s_1a5e6f788db575::t_df1297b674f3ed 136-150
+sdk/wren/generated/designer/CodeEditor.ts
+  s_1a5e6f788db575::t_b02152f790445d 136-150
+sdk/wren/generated/designer/Console.ts
+  s_1a5e6f788db575::t_8d4d652c157b72 136-140
+sdk/wren/generated/designer/RichTextEditor.ts
+  s_1a5e6f788db575::t_f9b375d32ca3e4 136-151
+sdk/wren/generated/designer/VideoPlayer.ts
+  s_1a5e6f788db575::t_43b52a97d40efa 136-150
+sdk/wren/generated/designer/WebView.ts
+  s_1a5e6f788db575::t_33627d5c4b0657 136-145
+sdk/wren/runtime/form-model.test.ts
+  s_1b081864709a96::t_61fb67a30b28a1 455-461,585-591,671-677
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "f94a6594091079ec9dc36e36025056df0c6d20c8",
+  "prompts": {},
+  "sessions": {
+    "s_1a5e6f788db575": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f024959d-9f51-4986-a315-37a15523d936",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_1b081864709a96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ab40a27c-0819-4139-bc5a-3c277dba88e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

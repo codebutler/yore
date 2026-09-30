@@ -289,7 +289,8 @@ A styled document, rendered: headings, lists, tables, code, quotes and images, i
 
 A word processor's page: styled text with headings, lists, links, colours and floating embeds, kept as HTML (Page's file format). Formatting commands act on the selection. The browser's editing surface stays in the renderer.
 
-- `static new(_)` (Wren) — `new(profile: string)`. An empty editor with a profile's look and commands (`word-processor`).
+- `static new()` (Wren) — `new()`. An empty editor with a profile's look and commands (`word-processor`, the one there is, when none is given: a Wrench form's editor).
+- `static new(_)` (Wren) — `new(profile: string?)`. An empty editor with a profile's look and commands (`word-processor`, the one there is, when none is given: a Wrench form's editor).
 - `getHtml()` → `gui/content.RichTextEditor.getHtml` — `getHtml() → string`. The content as HTML (Page's file format; theme colours stay theme colours).
 - `getStandaloneHtml()` → `gui/content.RichTextEditor.getStandaloneHtml` — `getStandaloneHtml() → string`. The markup for a file that leaves the desktop: every theme colour is written as the colour it paints now.
 - `setHtml(_)` → `gui/content.RichTextEditor.setHtml` — `setHtml(html: string)`. Replaces the content with HTML (a Page file's).

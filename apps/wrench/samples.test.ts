@@ -80,6 +80,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "hashtag-wall.wrench",
     "hello.wrench",
     "jotter.wrench",
+    "memo.wrench",
     "minesweeper.wrench",
     "note-to-self.wrench",
     "oscilloscope.wrench",
@@ -1173,6 +1174,24 @@ describe("Signature (an add-in, F12.3)", () => {
     sample.type("pathText", "value", "/nope.wrench");
     expect(await sample.fire("signButton", "Click")).toBe(0);
     expect(String(sample.get("status", "text"))).toContain("There is no project at /nope.wrench.");
+    sample.vm.dispose();
+  });
+});
+
+describe("Memo (a rich-text document app, G7.4)", () => {
+  test("the page shows the file's HTML; an edit sets the document; Export writes a page", async () => {
+    const { replaceDocumentValue } = await import("../../sdk/gui/internal/document.ts");
+    const PATH = "/Home/Documents/Memo/Letter.memo";
+    const files = new Map([[PATH, "<p>Dear Ada,</p>"]]);
+    const sample = await run(loadProject("memo.wrench"), { files, documentPath: PATH });
+    expect(sample.vm.errors()).toEqual([]);
+    const doc = sample.document()!;
+    expect(doc.value).toBe("<p>Dear Ada,</p>");
+    replaceDocumentValue(doc, "<p>Dear Bob,</p>");
+    await tick();
+    expect(await sample.exportAs("html", "<p>Hi</p>")).toBe(
+      '<!doctype html>\n<meta charset="utf-8">\n<title>Memo</title>\n<p>Hi</p>\n',
+    );
     sample.vm.dispose();
   });
 });

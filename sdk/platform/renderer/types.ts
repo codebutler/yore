@@ -1301,6 +1301,9 @@ export interface ContentState {
   readonly webSandbox?: string;
   readonly webReferrerPolicy?: "no-referrer";
   readonly richTextProfile?: RichTextProfile;
+  /** A rich-text editor's HTML given before it was mounted (a form's Load
+   *  sets it before the window shows): the renderer loads it on attach. */
+  readonly richTextHtml?: string;
   readonly codeEditor?: CodeEditorState;
   readonly engineSurface?: EngineSurfaceState;
   readonly terminalSurface?: TerminalSurfaceState;

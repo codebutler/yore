@@ -230,6 +230,9 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     const sample = e.args["e"];
     if (sample?.type !== "value" || !sample.fields?.["source"]) return args;
     const given = args["e"];
+    // An optional sample that is null (a RichTextEditor's EmbedClick outside
+    // every embed) stays null: there is no value to name its source in.
+    if (given == null) return args;
     return { ...args, e: { ...(given as object), source: instance } };
   }
 

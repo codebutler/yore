@@ -66,9 +66,13 @@ export interface RichTextContextMenuRequest extends RightClickSample {
  * @wren-category Content
  */
 export class RichTextEditor extends Widget {
-  /** An empty editor with a profile's look and commands (`word-processor`). */
-  constructor(profile: RichTextProfile) {
+  /** An empty editor with a profile's look and commands (`word-processor`,
+   *  the one there is, when none is given: a Wrench form's editor). */
+  readonly #profile: RichTextProfile;
+
+  constructor(profile: RichTextProfile = "word-processor") {
     super("rich-text-editor");
+    this.#profile = profile;
     this.flexCol().minH(0).content({ richTextProfile: profile });
     // A Tab stop in its own right: its editable surface is private to the
     // renderer, which forwards traversal focus there. Tab still traverses
@@ -97,6 +101,8 @@ export class RichTextEditor extends Widget {
 
   /** The content as HTML (Page's file format; theme colours stay theme colours). */
   getHtml(): string {
+    // Before it is mounted, what setHtml gave it (the renderer loads it then).
+    if (this.lifecycle !== "mounted") return this.state.content.richTextHtml ?? "";
     return this.#string({ type: "read-html" });
   }
 
@@ -106,8 +112,11 @@ export class RichTextEditor extends Widget {
     return this.#string({ type: "read-standalone-html" });
   }
 
-  /** Replaces the content with HTML (a Page file's). */
+  /** Replaces the content with HTML (a Page file's). Before the editor is on
+   *  screen (a form's Load), it is kept and loaded when the editor is. */
   setHtml(html: string): this {
+    if (this.lifecycle !== "mounted")
+      return this.content({ richTextProfile: this.#profile, richTextHtml: html });
     return this.#write({ type: "set-html", html });
   }
 

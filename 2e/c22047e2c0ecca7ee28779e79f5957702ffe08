@@ -1,0 +1,31 @@
+docs/superpowers/specs/2026-08-12-627-window-mechanics-policy-split.md
+  s_0649e75eab21b9::t_f83e67d86e96a6 59,1071,1209
+  s_0649e75eab21b9::t_241d9062fcfbd4 591,878
+scripts/visual/shoot-windows.mjs
+  s_0649e75eab21b9::t_f83e67d86e96a6 1011
+shell/taskbar/index.ts
+  s_0649e75eab21b9::t_f83e67d86e96a6 7
+  s_0649e75eab21b9::t_380db2b5354cd8 166-169,172,199
+scripts/visual/capture-shell.mjs
+  s_0649e75eab21b9::t_f83e67d86e96a6 59,61,344
+scripts/e2e/yoreui-dom-public-api-removal.mjs
+  s_0649e75eab21b9::t_f83e67d86e96a6 560,585
+sdk/system/desktops.ts
+  s_0649e75eab21b9::t_f83e67d86e96a6 14,113,125,134,142,146,164,167-169,171-173,187,206,217,223,285-287,290-293
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "2ec22047e2c0ecca7ee28779e79f5957702ffe08",
+  "prompts": {},
+  "sessions": {
+    "s_0649e75eab21b9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "85e73034-4576-4ad7-8bf1-73842c30e5b5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

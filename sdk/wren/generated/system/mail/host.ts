@@ -22,7 +22,10 @@ export const wrapMailWatch = handleClass(D.MailWatch, M.MailWatch, membersMailWa
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
   implement(D.Mail, {
-    list: async (a, _c) => await M.list(a.folder),
+    list: async (a, _c) => {
+      const r = await M.list(a.folder);
+      return [...r];
+    },
     read: async (a, _c) => {
       const r = await M.read(a.id);
       return nul(r);
@@ -39,7 +42,10 @@ export const bindings: readonly ServiceBinding[] = [
     connect: async (_a, _c) => {
       await M.connect();
     },
-    peers: (_a, _c) => M.peers(),
+    peers: (_a, _c) => {
+      const r = M.peers();
+      return [...r];
+    },
     addPeer: (a, _c) => {
       M.addPeer(a.pubkey, opt(a.screenName));
     },

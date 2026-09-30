@@ -15,7 +15,7 @@ import {
   foregroundColor as fg,
   percent,
 } from "../../sdk/gui/toolkit.ts";
-import { vfsMountRows, vfsFooter, type VfsMountRow } from "./catalog.ts";
+import { vfsMountRows, vfsFooter } from "./catalog.ts";
 import { formatBytes } from "./store.ts";
 import { storageEstimate } from "./sys-driver.ts";
 
@@ -69,20 +69,14 @@ export function buildVfsTab(): Box {
     .child(stats);
 
   const mounts = vfsMountRows();
-  const table = new DataTable<VfsMountRow>()
+  const table = new DataTable()
     .persist("internals.vfs")
     .columns([
-      { id: "path", header: "Path", accessor: (r) => r.path, sortable: true, width: 280 },
-      { id: "backend", header: "Backend", accessor: (r) => r.backend, sortable: true, width: 140 },
-      {
-        id: "writable",
-        header: "Writable",
-        accessor: (r) => r.writable,
-        sortable: true,
-        width: 120,
-      },
+      { id: "path", header: "Path", sortable: true, width: 280 },
+      { id: "backend", header: "Backend", sortable: true, width: 140 },
+      { id: "writable", header: "Writable", sortable: true, width: 120 },
     ])
-    .data(mounts);
+    .data(mounts.map((r) => ({ id: r.path, cells: [r.path, r.backend, String(r.writable)] })));
 
   const footer = new StatusBar().tabularNums().text(vfsFooter(mounts));
 

@@ -54,6 +54,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "hello.wrench",
     "minesweeper.wrench",
     "note-to-self.wrench",
+    "oscilloscope.wrench",
     "print-demo.wrench",
     "reaction-test.wrench",
     "resizable-notes.wrench",

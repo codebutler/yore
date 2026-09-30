@@ -17,7 +17,7 @@
 // `localStorage["yore.wren.langDebug"]="1"` traces each unit's diagnostics
 // with the time they took (`[wren-lang] diagnostics`).
 
-import type { Token } from "../outline.ts";
+import { typeEnd, type Token } from "../outline.ts";
 import { importSpans } from "./imports.ts";
 import { positionOf, trailingBlock, type UnitScopes } from "./scopes.ts";
 import { WREN_KEYWORDS, type IndexOccurrence } from "./symbols.ts";
@@ -537,16 +537,21 @@ const PURE_PUNCT = new Set([
   "...",
 ]);
 
-/** The statement `var name [= value]` whose name is token `k`: where it
- *  starts and ends, where its value is, and whether that value is pure
- *  (literals, names and operators — dropping it drops no effect). */
+/** The statement `var name [as Type] [= value]` whose name is token `k`:
+ *  where it starts and ends, where its value is, and whether that value is
+ *  pure (literals, names and operators — dropping it drops no effect). */
 function unusedRepair(scopes: UnitScopes, k: number): DiagnosticRepair {
   const tokens = scopes.tokens;
   const source = scopes.source;
   const start = tokens[k - 1]!.start;
-  if (tokens[k + 1]?.text !== "=")
-    return { kind: "unused", start, end: tokens[k]!.end, value: null, pure: true };
-  const first = k + 2;
+  // The `=` follows the name, or its annotation.
+  const eq =
+    tokens[k + 1]?.text === "as" && tokens[k + 1]!.line === tokens[k]!.line
+      ? Math.max(typeEnd(tokens, k + 2), k + 2)
+      : k + 1;
+  if (tokens[eq]?.text !== "=")
+    return { kind: "unused", start, end: tokens[eq - 1]!.end, value: null, pure: true };
+  const first = eq + 1;
   let depth = 0;
   let last = first;
   for (let j = first; j < tokens.length; j++) {

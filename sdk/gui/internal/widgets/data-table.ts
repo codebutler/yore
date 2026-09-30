@@ -31,33 +31,77 @@ import {
   transparentColor,
 } from "./widget.ts";
 
-export interface DataTableColumn<T> {
+/** One column of a data table: its id, header, width and how it sorts and aligns. */
+export interface DataTableColumn {
+  /** The column's id (what persisted order, widths and sorting remember). */
   readonly id: string;
+  /** The header's text. */
   readonly header: string;
-  readonly accessor: (row: T) => string | number;
-  readonly cell?: (row: T) => string | number | WidgetNode;
+  /** Clicking the header sorts by the column. */
   readonly sortable?: boolean;
+  /** Its header has a drag handle to widen it (true by default). */
   readonly resizable?: boolean;
+  /** The column's width in pixels. */
   readonly width?: number;
+  /** The least width a drag leaves it. */
   readonly minWidth?: number;
+  /** The greatest width a drag gives it. */
   readonly maxWidth?: number;
+  /** How its cells' content aligns ("left" by default). */
   readonly align?: "left" | "right" | "center";
 }
 
-export interface DataTableRowClickInfo {
+/** One cell's content: text, a number, or a widget (a glyph and a name). */
+export type DataTableCell = string | number | Widget;
+
+/**
+ * One row of a data table: its id and its cells, in column order. A widget
+ * in a cell belongs to the table from then on (it is disposed when its row
+ * leaves the data). `sortKeys` (in column order) sort by something other
+ * than the cell's text — a size in bytes behind "12 KB".
+ */
+export interface DataTableRow {
+  /** The row's id: what row events report. */
+  readonly id: string;
+  /** The row's cells, in the order of the columns. */
+  readonly cells: readonly DataTableCell[];
+  /** What each column sorts this row by, when not its cell's text. */
+  readonly sortKeys?: readonly (string | number)[];
+  /** The row shows as selected (the keys then move the selection). */
+  readonly selected?: boolean;
+  /** The row is dimmed. */
+  readonly muted?: boolean;
+}
+
+/** A row was clicked (or reached by the keys): which, and with what modifiers. */
+export interface DataTableRowClick {
+  /** The row's id. */
+  readonly id: string;
+  /** Shift was held (extend a range). */
   readonly shift: boolean;
+  /** Ctrl or Cmd was held (toggle the row). */
   readonly ctrlOrMeta: boolean;
 }
 
-export interface DataTableRowContextMenuInfo {
+/** A row was right-clicked: which, and where. */
+export interface DataTableRowContext {
+  /** The row's id. */
+  readonly id: string;
+  /** The pointer's x on the page. */
   readonly x: number;
+  /** The pointer's y on the page. */
   readonly y: number;
+  /** The modifier keys held. */
   readonly modifiers: ContextPressSample["modifiers"];
 }
 
+/** The table's empty area was right-clicked: where. */
 export interface DataTableBackgroundContextMenuInfo {
+  /** The pointer's x on the page. */
   readonly x: number;
+  /** The pointer's y on the page. */
   readonly y: number;
+  /** The modifier keys held. */
   readonly modifiers: ContextPressSample["modifiers"];
 }
 
@@ -69,17 +113,43 @@ interface DataTableColumnDrop {
 type KeyNavigationSample = Parameters<typeof listNavigationKey>[0];
 
 const NO_KEY_MODIFIERS = { shift: false, alt: false, ctrl: false, meta: false } as const;
-const PLAIN_CLICK: DataTableRowClickInfo = { shift: false, ctrlOrMeta: false };
+type T = DataTableRow;
 
-export class DataTable<T = unknown> extends Box {
+/**
+ * A table of rows under sortable, resizable, reorderable column headers —
+ * Filer's list view, Mail's message list. Rows are values (`data`): an id
+ * and cells. The app keeps the selection (a row's `selected`); clicks and
+ * the arrow keys report a row through `onRowClick`, Enter and a
+ * double-click through `onRowDblClick`. `persist(key)` remembers the
+ * columns' order, widths and sorting.
+ *
+ * @example
+ * ```wren
+ * import "gui/lists" for DataTable
+ * var t = DataTable.new().columns([
+ *   {"id": "name", "header": "Name", "sortable": true, "width": 160},
+ *   {"id": "size", "header": "Size", "align": "right", "width": 80}
+ * ]).data([
+ *   {"id": "a", "cells": ["notes.txt", "2 KB"], "sortKeys": ["notes.txt", 2048]},
+ *   {"id": "b", "cells": ["photo.png", "1 MB"], "sortKeys": ["photo.png", 1048576]}
+ * ])
+ * t.onRowClick {|e| System.print(e.id) }
+ * System.print(t.visibleRowIds()) //> [a, b]
+ * ```
+ *
+ * @wren-control icon=data-table size=320x160 min=60x40 event=RowClick
+ * @wren-category Lists
+ */
+export class DataTable extends Box {
   readonly #model: TableGridModel<T>;
-  #columns: readonly DataTableColumn<T>[] = [];
-  #rowClass: ((row: T, index: number) => string | null) | null = null;
-  #onRowClick: ((row: T, index: number, info: DataTableRowClickInfo) => void) | null = null;
-  #onRowDoubleClick: ((row: T, index: number) => void) | null = null;
-  #configureRow: ((row: T, index: number, widget: TableRow) => void) | null = null;
-  #onRowContextMenu: ((row: T, index: number, info: DataTableRowContextMenuInfo) => void) | null =
-    null;
+  #columns: readonly DataTableColumn[] = [];
+  #rowClick: ((click: DataTableRowClick) => void)[] = [];
+  #rowDoubleClick: ((id: string) => void)[] = [];
+  #rowBuilt: ((id: string) => void)[] = [];
+  #rowById = new Map<string, TableRow>();
+  #rowContext: ((context: DataTableRowContext) => void)[] = [];
+  /** Cell widgets the app handed over, kept across renders until their row leaves. */
+  #cellWidgets = new Set<Widget>();
   #onEmptyContextMenu: ((info: DataTableBackgroundContextMenuInfo) => void) | null = null;
   #renderedTable: Table | null = null;
   #columnCells = new Map<string, Widget[]>();
@@ -87,8 +157,8 @@ export class DataTable<T = unknown> extends Box {
   #dragColumnId: string | null = null;
   #resizeColumnId: string | null = null;
   #resizeStartWidth = 0;
-  #keyCallbacks: Array<(key: string, preventDefault: () => void) => void> = [];
   #multi = false;
+  #rowSelection = false;
   #focused = false;
   /** A focused widget inside a cell (Internals' Quit button). Every render
    *  rebuilds the rows, so a refresh would drop its focus to the page. */
@@ -97,11 +167,12 @@ export class DataTable<T = unknown> extends Box {
   #rowWidgets: TableRow[] = [];
   #ringed: TableRow | null = null;
   /** The keyboard's row, by identity so a sort does not move it. */
-  #cursor: { readonly row: T } | null = null;
+  #cursor: { readonly id: string } | null = null;
   /** The selection as it stood after the table last reported a row. When the
    *  app changes it by other means, the keys continue from the new one. */
-  #reportedSelection: readonly T[] = [];
+  #reportedSelection: readonly string[] = [];
 
+  /** Makes an empty table (no columns, no rows). */
   constructor() {
     super("scroll-region");
     this.grow()
@@ -118,10 +189,6 @@ export class DataTable<T = unknown> extends Box {
       .focusStyle(new Style().outline(accentColor(0.55), 1, -1, "dashed"))
       .onKeyEvent((event) => {
         if (event.kind !== "down") return;
-        let prevented = false;
-        for (const callback of this.#keyCallbacks)
-          callback(event.key, () => void (prevented = true));
-        if (prevented) return { type: "prevent-default" };
         if (event.composing) return;
         return this.#navigate(event) ? { type: "consume" } : undefined;
       })
@@ -144,39 +211,70 @@ export class DataTable<T = unknown> extends Box {
     this.#model = new TableGridModel<T>(() => this.#render());
   }
 
-  columns(columns: readonly DataTableColumn<T>[]): this {
+  /** Sets the columns. */
+  columns(columns: readonly DataTableColumn[]): this {
     this.#columns = columns;
-    this.#model.setColumns(columns);
+    this.#model.setColumns(
+      columns.map((column, index) => ({
+        ...column,
+        accessor: (row: T) => {
+          const key = row.sortKeys?.[index];
+          if (key !== undefined) return key;
+          const cell = row.cells[index];
+          return typeof cell === "string" || typeof cell === "number" ? cell : "";
+        },
+      })),
+    );
     return this;
   }
 
-  data(rows: readonly T[]): this {
+  /** Sets the rows. Widgets in cells of rows that are gone are disposed. */
+  data(rows: readonly DataTableRow[]): this {
+    const kept = new Set<Widget>();
+    for (const row of rows)
+      for (const cell of row.cells) if (cell instanceof WidgetNode) kept.add(cell as Widget);
     this.#model.setData(rows);
+    for (const widget of this.#cellWidgets) if (!kept.has(widget)) widget.dispose();
+    this.#cellWidgets = kept;
     return this;
   }
 
-  bindData(source: ReadSignal<readonly T[]>): this {
-    return this.own(effect(() => this.#model.setData(source.get())));
+  /** `data()` that follows a signal. */
+  bindData(source: ReadSignal<readonly DataTableRow[]>): this {
+    return this.own(effect(() => this.data(source.get())));
   }
 
+  /** Remembers the columns' order, widths and sorting under `key`. */
   persist(key: string): this {
     this.#model.setPersist(key);
     return this;
   }
 
-  rowClass(value: (row: T, index: number) => string | null): this {
-    this.#rowClass = value;
-    this.#render();
+  /**
+   * Runs when a row is clicked, or reached by the arrow keys.
+   *
+   * @wren-design
+   */
+  onRowClick(handler: (click: DataTableRowClick) => void): this {
+    this.#rowClick.push(handler);
     return this;
   }
 
-  onRowClick(value: (row: T, index: number, info: DataTableRowClickInfo) => void): this {
-    this.#onRowClick = value;
+  /**
+   * Runs when a row is double-clicked, or Enter is pressed on it.
+   *
+   * @wren-design
+   */
+  onRowDblClick(handler: (id: string) => void): this {
+    this.#rowDoubleClick.push(handler);
     return this;
   }
 
-  onRowDblClick(value: (row: T, index: number) => void): this {
-    this.#onRowDoubleClick = value;
+  /** The app shows a selection through its rows' `selected`: the arrow keys
+   *  move it (reporting each row through `onRowClick`). Without this they
+   *  move a cursor ring and Enter opens the row. */
+  rowSelection(on = true): this {
+    this.#rowSelection = on;
     return this;
   }
 
@@ -189,40 +287,43 @@ export class DataTable<T = unknown> extends Box {
     return this;
   }
 
-  /** Key presses while the table has focus, before its own navigation. A
-   *  callback that calls `preventDefault` takes the key. */
-  onKeys(callback: (key: string, preventDefault: () => void) => void): this {
-    this.#keyCallbacks.push(callback);
+  /**
+   * Runs when a row is right-clicked.
+   *
+   * @wren-design
+   */
+  onRowContextMenu(handler: (context: DataTableRowContext) => void): this {
+    const first = this.#rowContext.length === 0;
+    this.#rowContext.push(handler);
+    if (first) this.#render();
     return this;
   }
 
-  configureRow(value: (row: T, index: number, widget: TableRow) => void): this {
-    this.#configureRow = value;
-    this.#render();
-    return this;
-  }
-
-  onRowContextMenu(
-    value: (row: T, index: number, info: DataTableRowContextMenuInfo) => void,
-  ): this {
-    this.#onRowContextMenu = value;
-    this.#render();
-    return this;
-  }
-
+  /** Runs when the table's empty area is right-clicked. */
   onEmptyContextMenu(value: (info: DataTableBackgroundContextMenuInfo) => void): this {
     this.#onEmptyContextMenu = value;
     this.#render();
     return this;
   }
 
-  refresh(): this {
-    this.#render();
+  /**
+   * A row's widget was built (the table rebuilds its rows when the data,
+   * columns or sorting change): style it, or make it a drag source, through
+   * `rowWidget(id)`.
+   */
+  onRowBuilt(handler: (id: string) => void): this {
+    this.#rowBuilt.push(handler);
     return this;
   }
 
-  visibleRows(): T[] {
-    return this.#model.visibleRows();
+  /** The widget of the row with this id, while it is shown. */
+  rowWidget(id: string): Widget | undefined {
+    return this.#rowById.get(id);
+  }
+
+  /** The rows' ids in the order shown (sorted). */
+  visibleRowIds(): string[] {
+    return this.#model.visibleRows().map((row) => row.id);
   }
 
   #headerCell(header: TableGridModelHeader): TableHeaderCell {
@@ -287,12 +388,16 @@ export class DataTable<T = unknown> extends Box {
     // (one Tab from there reaches the rebuilt widget) instead of the page.
     const refocus = this.#focusedCell !== null;
     this.#focusedCell = null;
+    // The app's cell widgets outlive a render: take them out before the old
+    // table is disposed.
+    for (const widget of this.#cellWidgets) widget.parent?.remove(widget);
     this.#renderedTable?.dispose();
     this.#renderedTable = null;
     this.#columnCells.clear();
     this.#headerCells.clear();
     this.#head = null;
     this.#rowWidgets = [];
+    this.#rowById.clear();
     this.#ringed = null;
     const headers = this.#model.headers();
     if (!headers.length) {
@@ -320,30 +425,31 @@ export class DataTable<T = unknown> extends Box {
           // puts the keys here (Tree's rule), so arrows that follow walk the
           // table instead of reaching the window.
           this.focus(true);
-          if (this.#navigable()) this.#cursor = { row: value.original };
-          this.#onRowClick?.(value.original, index, {
+          if (this.#navigable()) this.#cursor = { id: value.original.id };
+          this.#clickRow({
+            id: value.original.id,
             shift: event.modifiers.shift,
             ctrlOrMeta: event.modifiers.ctrl || event.modifiers.meta,
           });
-          this.#reportedSelection = this.#selectedRows();
+          this.#reportedSelection = this.#selectedRows().map((row) => row.id);
           this.#paintCursor();
-          if (event.clickCount > 1) this.#onRowDoubleClick?.(value.original, index);
+          if (event.clickCount > 1) this.#doubleClickRow(value.original.id);
         });
-      if (this.#onRowContextMenu) {
+      if (this.#rowContext.length) {
         row.onContextPress((event) => {
-          this.#onRowContextMenu?.(value.original, index, {
+          const context = {
+            id: value.original.id,
             x: event.clientX,
             y: event.clientY,
             modifiers: event.modifiers,
-          });
+          };
+          for (const handler of this.#rowContext.slice()) handler(context);
           return { type: "consume" };
         });
       }
-      const selected = this.#rowClass?.(value.original, index)
-        ?.split(/\s+/)
-        .includes("is-selected");
-      if (selected) row.bg(accentColor(0.22)).semantics({ selected: true });
-      else if (this.#rowClass) row.semantics({ selected: false });
+      if (value.original.selected) row.bg(accentColor(0.22)).semantics({ selected: true });
+      else row.semantics({ selected: false });
+      if (value.original.muted) row.opacity(0.55);
       for (const valueCell of value.cells) {
         const spec = specs.get(valueCell.columnId);
         if (!spec) continue;
@@ -356,12 +462,12 @@ export class DataTable<T = unknown> extends Box {
           .ellipsis()
           .boxBorder();
         this.#columnCells.get(valueCell.columnId)?.push(cell);
-        const content = spec.cell?.(valueCell.row) ?? spec.accessor(valueCell.row);
+        const content = valueCell.row.cells[this.#columns.indexOf(spec)];
         if (content instanceof WidgetNode) cell.child(content);
         else cell.text(String(content ?? ""));
         row.child(cell);
       }
-      this.#configureRow?.(value.original, index, row);
+      this.#rowById.set(value.original.id, row);
       body.child(row);
       this.#rowWidgets.push(row);
     }
@@ -378,32 +484,40 @@ export class DataTable<T = unknown> extends Box {
     this.replaceChildren([this.#renderedTable]);
     this.#paintCursor();
     if (refocus) this.focus(true);
+    for (const id of this.#rowById.keys())
+      for (const handler of this.#rowBuilt.slice()) handler(id);
   }
 
   // ── Keyboard ─────────────────────────────────────────────────────────────
 
-  /** A table shows a selection when the app marks rows `is-selected` and
-   *  takes row clicks; the keys then move that selection. */
+  #clickRow(click: DataTableRowClick): void {
+    for (const handler of this.#rowClick.slice()) handler(click);
+  }
+
+  #doubleClickRow(id: string): void {
+    for (const handler of this.#rowDoubleClick.slice()) handler(id);
+  }
+
+  /** A table shows a selection when a row is marked `selected` and it takes
+   *  row clicks; the keys then move that selection. */
   #selectable(): boolean {
-    return this.#rowClass !== null && this.#onRowClick !== null;
+    return this.#rowSelection && this.#rowClick.length > 0;
   }
 
   /** Whether rows have an action for the keys to reach. */
   #navigable(): boolean {
-    return this.#onRowClick !== null || this.#onRowDoubleClick !== null;
+    return this.#rowClick.length > 0 || this.#rowDoubleClick.length > 0;
   }
 
-  #isSelected(row: T, index: number): boolean {
-    return this.#rowClass?.(row, index)?.split(/\s+/).includes("is-selected") ?? false;
+  #isSelected(row: T): boolean {
+    return row.selected === true;
   }
 
   #selectedRows(): T[] {
-    if (!this.#rowClass) return [];
-    const selected: T[] = [];
-    this.#model.rows().forEach((value, index) => {
-      if (this.#isSelected(value.original, index)) selected.push(value.original);
-    });
-    return selected;
+    return this.#model
+      .rows()
+      .map((value) => value.original)
+      .filter((row) => row.selected);
   }
 
   /** The row the keys move from: the table's cursor, unless the app has
@@ -413,14 +527,15 @@ export class DataTable<T = unknown> extends Box {
     const rows = this.#model.rows();
     const selected = this.#selectedRows();
     const reported = new Set(this.#reportedSelection);
-    const changed = selected.length !== reported.size || selected.some((row) => !reported.has(row));
+    const changed =
+      selected.length !== reported.size || selected.some((row) => !reported.has(row.id));
     if (this.#cursor && !(this.#selectable() && changed)) {
-      const cursor = this.#cursor.row;
-      const index = rows.findIndex((value) => value.original === cursor);
+      const cursor = this.#cursor.id;
+      const index = rows.findIndex((value) => value.original.id === cursor);
       if (index >= 0) return index;
     }
     const first = selected[0];
-    return first === undefined ? -1 : rows.findIndex((value) => value.original === first);
+    return first === undefined ? -1 : rows.findIndex((value) => value.original.id === first.id);
   }
 
   /** Rows per page: the scrolling viewport less the sticky header row. */
@@ -448,9 +563,9 @@ export class DataTable<T = unknown> extends Box {
       const index = this.#cursorIndex();
       const value = rows[index];
       if (!value) return false;
-      if (this.#onRowDoubleClick) this.#onRowDoubleClick(value.original, index);
-      else if (!selectable && this.#onRowClick)
-        this.#onRowClick(value.original, index, PLAIN_CLICK);
+      if (this.#rowDoubleClick.length) this.#doubleClickRow(value.original.id);
+      else if (!selectable && this.#rowClick.length)
+        this.#clickRow({ id: value.original.id, shift: false, ctrlOrMeta: false });
       else return false;
       return true;
     }
@@ -462,14 +577,14 @@ export class DataTable<T = unknown> extends Box {
     const next = listNavigationIndex(key, index, rows.length, page);
     const value = rows[next];
     if (!value) return true;
-    this.#cursor = { row: value.original };
+    this.#cursor = { id: value.original.id };
     // A clamped press at either end reports nothing, unless a plain key would
     // still change the selection (a range collapses to its end row).
     const selected = this.#selectedRows();
-    const settled = shift || (selected.length === 1 && selected[0] === value.original);
+    const settled = shift || (selected.length === 1 && selected[0]?.id === value.original.id);
     if (selectable && (next !== index || !settled)) {
-      this.#onRowClick?.(value.original, next, { shift, ctrlOrMeta: false });
-      this.#reportedSelection = this.#selectedRows();
+      this.#clickRow({ id: value.original.id, shift, ctrlOrMeta: false });
+      this.#reportedSelection = this.#selectedRows().map((row) => row.id);
     }
     this.#reveal();
     return true;
@@ -498,7 +613,7 @@ export class DataTable<T = unknown> extends Box {
     const index = this.#focused && this.#cursor ? this.#cursorIndex() : -1;
     const value = this.#model.rows()[index];
     const row = this.#rowWidgets[index];
-    const next = row && value && !this.#isSelected(value.original, index) ? row : null;
+    const next = row && value && !this.#isSelected(value.original) ? row : null;
     if (next === this.#ringed) return;
     this.#ringed?.paint({ outline: undefined });
     next?.paint({

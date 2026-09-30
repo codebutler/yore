@@ -2,15 +2,33 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import type { AnyDesc } from "../../../bindings/define.ts";
+import { DataTable } from "./DataTable.ts";
+import { FileTile } from "./FileTile.ts";
 import { ComboBox } from "./ComboBox.ts";
 import { FileList } from "./FileList.ts";
 import { FolderList } from "./FolderList.ts";
 import { ListBox } from "./ListBox.ts";
+import { IconGrid } from "./IconGrid.ts";
+import { IconGridLabel } from "./IconGridLabel.ts";
 import { SelectList } from "./SelectList.ts";
 import { Select } from "./Select.ts";
+import { Tree } from "./Tree.ts";
 import { ListRow } from "./ListRow.ts";
+import { VirtualList } from "./VirtualList.ts";
 import { Sidebar } from "./Sidebar.ts";
+import { DataTableRowClick } from "./DataTableRowClick.ts";
+import { DataTableRowContext } from "./DataTableRowContext.ts";
+import { DataTableBackgroundContextMenuInfo } from "./DataTableBackgroundContextMenuInfo.ts";
+import { IconGridTileContext } from "./IconGridTileContext.ts";
+import { IconGridPoint } from "./IconGridPoint.ts";
+import { TreeSelection } from "./TreeSelection.ts";
+import { TreeContext } from "./TreeContext.ts";
+import { TreeKey } from "./TreeKey.ts";
+import { TreeReorder } from "./TreeReorder.ts";
+import { VirtualListRowRequest } from "./VirtualListRowRequest.ts";
 import { SidebarItemContext } from "./SidebarItemContext.ts";
+import { DataTableRowDblClickEvent } from "./DataTableRowDblClickEvent.ts";
+import { DataTableRowBuiltEvent } from "./DataTableRowBuiltEvent.ts";
 import { ComboBoxChangeEvent } from "./ComboBoxChangeEvent.ts";
 import { FileListChangeEvent } from "./FileListChangeEvent.ts";
 import { FileListItemDoubleClickEvent } from "./FileListItemDoubleClickEvent.ts";
@@ -18,20 +36,47 @@ import { FileListLoadEvent } from "./FileListLoadEvent.ts";
 import { FolderListChangeEvent } from "./FolderListChangeEvent.ts";
 import { ListBoxItemDoubleClickEvent } from "./ListBoxItemDoubleClickEvent.ts";
 import { ListBoxChangeEvent } from "./ListBoxChangeEvent.ts";
+import { IconGridSelectionChangeEvent } from "./IconGridSelectionChangeEvent.ts";
+import { IconGridOpenEvent } from "./IconGridOpenEvent.ts";
 import { SelectListChangeEvent } from "./SelectListChangeEvent.ts";
 import { SelectListItemDoubleClickEvent } from "./SelectListItemDoubleClickEvent.ts";
 import { SelectChangeEvent } from "./SelectChangeEvent.ts";
+import { TreeSelectEvent } from "./TreeSelectEvent.ts";
+import { TreeToggleEvent } from "./TreeToggleEvent.ts";
+import { TreeMoveEvent } from "./TreeMoveEvent.ts";
+import { TreeActivateEvent } from "./TreeActivateEvent.ts";
+import { TreeRenameEvent } from "./TreeRenameEvent.ts";
+import { TreeRowToggleEvent } from "./TreeRowToggleEvent.ts";
+import { VirtualListContentHeightChangeEvent } from "./VirtualListContentHeightChangeEvent.ts";
 import { SidebarChangeEvent } from "./SidebarChangeEvent.ts";
 export {
+  DataTable,
+  FileTile,
   ComboBox,
   FileList,
   FolderList,
   ListBox,
+  IconGrid,
+  IconGridLabel,
   SelectList,
   Select,
+  Tree,
   ListRow,
+  VirtualList,
   Sidebar,
+  DataTableRowClick,
+  DataTableRowContext,
+  DataTableBackgroundContextMenuInfo,
+  IconGridTileContext,
+  IconGridPoint,
+  TreeSelection,
+  TreeContext,
+  TreeKey,
+  TreeReorder,
+  VirtualListRowRequest,
   SidebarItemContext,
+  DataTableRowDblClickEvent,
+  DataTableRowBuiltEvent,
   ComboBoxChangeEvent,
   FileListChangeEvent,
   FileListItemDoubleClickEvent,
@@ -39,26 +84,53 @@ export {
   FolderListChangeEvent,
   ListBoxItemDoubleClickEvent,
   ListBoxChangeEvent,
+  IconGridSelectionChangeEvent,
+  IconGridOpenEvent,
   SelectListChangeEvent,
   SelectListItemDoubleClickEvent,
   SelectChangeEvent,
+  TreeSelectEvent,
+  TreeToggleEvent,
+  TreeMoveEvent,
+  TreeActivateEvent,
+  TreeRenameEvent,
+  TreeRowToggleEvent,
+  VirtualListContentHeightChangeEvent,
   SidebarChangeEvent,
 };
 
-/** `import "gui/lists" for ComboBox, FileList, FolderList, ListBox, SelectList, Select, ListRow, Sidebar, SidebarItemContext, ComboBoxChangeEvent, FileListChangeEvent, FileListItemDoubleClickEvent, FileListLoadEvent, FolderListChangeEvent, ListBoxItemDoubleClickEvent, ListBoxChangeEvent, SelectListChangeEvent, SelectListItemDoubleClickEvent, SelectChangeEvent, SidebarChangeEvent` */
+/** `import "gui/lists" for DataTable, FileTile, ComboBox, FileList, FolderList, ListBox, IconGrid, IconGridLabel, SelectList, Select, Tree, ListRow, VirtualList, Sidebar, DataTableRowClick, DataTableRowContext, DataTableBackgroundContextMenuInfo, IconGridTileContext, IconGridPoint, TreeSelection, TreeContext, TreeKey, TreeReorder, VirtualListRowRequest, SidebarItemContext, DataTableRowDblClickEvent, DataTableRowBuiltEvent, ComboBoxChangeEvent, FileListChangeEvent, FileListItemDoubleClickEvent, FileListLoadEvent, FolderListChangeEvent, ListBoxItemDoubleClickEvent, ListBoxChangeEvent, IconGridSelectionChangeEvent, IconGridOpenEvent, SelectListChangeEvent, SelectListItemDoubleClickEvent, SelectChangeEvent, TreeSelectEvent, TreeToggleEvent, TreeMoveEvent, TreeActivateEvent, TreeRenameEvent, TreeRowToggleEvent, VirtualListContentHeightChangeEvent, SidebarChangeEvent` */
 export const MODULE = {
   path: "gui/lists",
   file: "sdk/gui/lists.ts",
   descriptors: [
+    DataTable,
+    FileTile,
     ComboBox,
     FileList,
     FolderList,
     ListBox,
+    IconGrid,
+    IconGridLabel,
     SelectList,
     Select,
+    Tree,
     ListRow,
+    VirtualList,
     Sidebar,
+    DataTableRowClick,
+    DataTableRowContext,
+    DataTableBackgroundContextMenuInfo,
+    IconGridTileContext,
+    IconGridPoint,
+    TreeSelection,
+    TreeContext,
+    TreeKey,
+    TreeReorder,
+    VirtualListRowRequest,
     SidebarItemContext,
+    DataTableRowDblClickEvent,
+    DataTableRowBuiltEvent,
     ComboBoxChangeEvent,
     FileListChangeEvent,
     FileListItemDoubleClickEvent,
@@ -66,9 +138,18 @@ export const MODULE = {
     FolderListChangeEvent,
     ListBoxItemDoubleClickEvent,
     ListBoxChangeEvent,
+    IconGridSelectionChangeEvent,
+    IconGridOpenEvent,
     SelectListChangeEvent,
     SelectListItemDoubleClickEvent,
     SelectChangeEvent,
+    TreeSelectEvent,
+    TreeToggleEvent,
+    TreeMoveEvent,
+    TreeActivateEvent,
+    TreeRenameEvent,
+    TreeRowToggleEvent,
+    VirtualListContentHeightChangeEvent,
     SidebarChangeEvent,
   ] as readonly AnyDesc[],
 } as const;

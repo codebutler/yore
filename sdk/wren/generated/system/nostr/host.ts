@@ -28,12 +28,21 @@ export const wrapNostrSubscription = handleClass(
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
   implement(D.Nostr, {
-    defaultRelays: (_a, _c) => M.defaultRelays(),
-    defaultBlossomServers: (_a, _c) => M.defaultBlossomServers(),
+    defaultRelays: (_a, _c) => {
+      const r = M.defaultRelays();
+      return [...r];
+    },
+    defaultBlossomServers: (_a, _c) => {
+      const r = M.defaultBlossomServers();
+      return [...r];
+    },
     account: async (_a, _c) => await M.account(),
     publish: async (a, c) =>
       await M.publish(((r) => ({ ...compact(r) }))(a.event), { program: c.program }),
-    query: async (a, _c) => await M.query(a.filters.map((x) => ((r) => ({ ...compact(r) }))(x))),
+    query: async (a, _c) => {
+      const r = await M.query(a.filters.map((x) => ((r) => ({ ...compact(r) }))(x)));
+      return [...r];
+    },
     subscribe: async (a, c) => {
       const r = await M.subscribe(
         a.filters.map((x) => ((r) => ({ ...compact(r) }))(x)),
@@ -46,8 +55,10 @@ export const bindings: readonly ServiceBinding[] = [
       return wrapNostrSubscription.wrap(r);
     },
     sendDm: async (a, c) => await M.sendDm(a.to, a.text, { program: c.program }),
-    directMessages: async (a, c) =>
-      await M.directMessages(opt(a.withPubkey), { program: c.program }),
+    directMessages: async (a, c) => {
+      const r = await M.directMessages(opt(a.withPubkey), { program: c.program });
+      return [...r];
+    },
     watchDms: async (a, c) => {
       const r = await M.watchDms(
         (p0) => {
@@ -85,10 +96,16 @@ export const bindings: readonly ServiceBinding[] = [
       const r = M.parseNostrUri(a.raw);
       return nul(r);
     },
-    blossomServers: (_a, _c) => M.blossomServers(),
+    blossomServers: (_a, _c) => {
+      const r = M.blossomServers();
+      return [...r];
+    },
     mediaProxyUrl: (a, _c) => M.mediaProxyUrl(a.remoteUrl),
     resolveMediaDisplayUrl: async (a, _c) => await M.resolveMediaDisplayUrl(a.remoteUrl),
-    userRelays: (_a, _c) => M.userRelays(),
+    userRelays: (_a, _c) => {
+      const r = M.userRelays();
+      return [...r];
+    },
     normalizeRelayUrl: (a, _c) => {
       const r = M.normalizeRelayUrl(a.raw);
       return nul(r);

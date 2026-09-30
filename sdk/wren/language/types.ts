@@ -6,6 +6,8 @@
 // Card), or the user's own source. Hover, completion and Go to Definition all
 // resolve over the same classes (./service.ts), so the three cannot disagree.
 
+import type { Type } from "../typing/model.ts";
+
 /** Where something is written. */
 export type Definition =
   /** A place in one of the provider's source units, 1-based. */
@@ -39,6 +41,9 @@ export interface LangParam {
   /** The class the argument is, when the declaration says (a descriptor's
    *  `t.string` is a String). */
   readonly type?: TypeRef;
+  /** The whole declared type, when a binding declares it: an enum's
+   *  literals and a record's keys included (sdk/wren/typing). */
+  readonly declared?: Type;
   /** A block argument: the class of each value it is called with, by
    *  position (null: unknown) — `onClick {|e| … }`'s `e` is an Event. */
   readonly blockParams?: readonly (TypeRef | null)[];

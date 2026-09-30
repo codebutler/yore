@@ -257,6 +257,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
   editor.onSelectionChange((selection) => {
     caret = selection;
     scheduleSignature(false);
+    scheduleArguments(false);
     scheduleHighlights();
   });
 
@@ -313,7 +314,33 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
       .trimEnd()
       .slice(-1);
   }
-  editor.onUserEdit(() => scheduleSignature(true));
+  editor.onUserEdit(() => {
+    scheduleSignature(true);
+    scheduleArguments(true);
+  });
+
+  // ── Argument completions: the values a binding's parameter takes (an
+  // enum's literals, a record's keys), offered where they go — inside the
+  // string too. Typing what can start an argument, a key or a value asks;
+  // while a place is offered every edit and caret move asks again, and the
+  // service's null withdraws it. On a microtask, like signature help.
+  let argumentsPlaced = false;
+  let argumentsQueued = false;
+  let argumentsTyped = false;
+  function scheduleArguments(edit: boolean): void {
+    if (edit) argumentsTyped = true;
+    if (argumentsQueued) return;
+    argumentsQueued = true;
+    queueMicrotask(() => {
+      argumentsQueued = false;
+      const trigger = argumentsTyped && /[(,"{:[]/.test(charBeforeCaret());
+      argumentsTyped = false;
+      if (!argumentsPlaced && !trigger) return;
+      const found = service.argumentCompletions(unit, caret);
+      argumentsPlaced = found !== null;
+      editor.contextCompletions(found);
+    });
+  }
 
   // ── Document highlight: once the caret rests, every occurrence of its
   // symbol in this file is marked, the declaration differently.

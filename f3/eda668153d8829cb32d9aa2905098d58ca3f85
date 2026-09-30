@@ -1,0 +1,118 @@
+sdk/wren/gen/emit-ts.ts
+  s_ca9a7794700a95::t_d87144e8f53d69 628
+  s_ca9a7794700a95::t_ae5ea192235739 482,553,627,629
+sdk/wren/gen/program.ts
+  s_ca9a7794700a95::t_ae5ea192235739 526-529,531
+sdk/wren/gen/gen.test.ts
+  s_ca9a7794700a95::t_0e175cc7076061 270-290
+sdk/wren/bindings/define.ts
+  s_ca9a7794700a95::t_e1e61320d92bf2 705-708
+sdk/wren/bindings/emit-wren.ts
+  s_ca9a7794700a95::t_ae5ea192235739 135-140,235-236,254-255,287
+sdk/wren/generated/gui/tools/DockAutoHide.ts
+  s_ca9a7794700a95::t_acf2c1ac4d5f8b 1-24
+docs/wren/SIGNATURES.md
+  s_ca9a7794700a95::t_acf2c1ac4d5f8b 3138,3140,3145-3146,3282-3286,3288-3332,3343,3385-3388,3390-3415,3451-3456
+  s_ca9a7794700a95::t_d77f122a62a4d7 3143,3150-3152,3287,3333-3342,3389
+  s_ca9a7794700a95::t_a2acfd13a082b1 3144,3147-3149
+  s_ca9a7794700a95::t_92ce3b3ae528ab 3457
+sdk/wren/generated/gui/tools/Tools.ts
+  s_ca9a7794700a95::t_acf2c1ac4d5f8b 4,6-7,15,17-22,56,58-62,64-72,74-77,79-82,84-91,93-98
+  s_ca9a7794700a95::t_d77f122a62a4d7 57,83,92
+  s_ca9a7794700a95::t_a2acfd13a082b1 63,73,78
+.claude/rules/gui-apps.md
+  s_ca9a7794700a95::t_0aa55e306172c5 561,565-566,570-576,610,619-624,639-640,643-644,1562-1564,1593
+sdk/wren/generated/designer/index.ts
+  s_ca9a7794700a95::t_acf2c1ac4d5f8b 22,117
+apps/wrench/view.test.ts
+  s_ca9a7794700a95::t_61afc7229b803a 539
+sdk/wren/generated/gui/tools/DockLayout.ts
+  s_ca9a7794700a95::t_acf2c1ac4d5f8b 1-17,19-25,28-170
+  s_ca9a7794700a95::t_21a332361465d0 18
+  s_ca9a7794700a95::t_d77f122a62a4d7 26-27
+sdk/wren/generated/gui/tools/DockFloating.ts
+  s_ca9a7794700a95::t_acf2c1ac4d5f8b 1-20
+sdk/wren/generated/gui/tools/DockLayoutPanelNeededEvent.ts
+  s_ca9a7794700a95::t_acf2c1ac4d5f8b 1-18
+sdk/gui/internal/widgets/dock-layout.test.ts
+  s_ca9a7794700a95::t_908c40c554c387 469-470,519,522,684,925,1030,1115
+  s_ca9a7794700a95::t_bf34be585dd5c5 179,203,485,689,1114
+  s_ca9a7794700a95::t_9d82bd76ba95fc 24,26,493-498,500,953-961,1577,1582-1587,1589-1590,1610-1625
+  s_ca9a7794700a95::t_a745e5f7988c46 27-33,1084,1300,1332,1356,1382,1453,1594
+  s_ca9a7794700a95::t_13861e5aa089b0 74,79-85,87
+  s_ca9a7794700a95::t_25aa410160963b 93,280,284-285,333,337-338,450,499,704,716,718,723,741,747,756,758,762,765,773,783,786,792,796,809,814,829,883,978,983,985,1017,1022,1029,1037,1041,1047,1049-1051,1116,1273-1274,1278,1325-1326,1342,1346,1467,1473,1495,1498,1522,1525,1553-1554
+  s_ca9a7794700a95::t_bcfd7cca0edfa7 1626
+sdk/wren/generated/gui/tools/DockLayoutValue.ts
+  s_ca9a7794700a95::t_acf2c1ac4d5f8b 1-39
+apps/burst/view.ts
+  s_ca9a7794700a95::t_5e4aa2acb38611 193,196,201-202,210-215
+sdk/wren/generated/designer/DockLayout.ts
+  s_ca9a7794700a95::t_acf2c1ac4d5f8b 1-212
+sdk/wren/generated/gui/tools/host.ts
+  s_ca9a7794700a95::t_d77f122a62a4d7 10,14,445-453,458-461,480,496,500,543,550
+  s_ca9a7794700a95::t_acf2c1ac4d5f8b 15,18,338-444,462-465,479,481-495,497-499,501-502,531-542,544-547,549,551-555
+  s_ca9a7794700a95::t_d87144e8f53d69 454-457,548
+  s_ca9a7794700a95::t_b2530847134aa8 556
+sdk/gui/tools.ts
+  s_ca9a7794700a95::t_abfdfa384acc6c 6,84-97,103-105,108-109
+  s_ca9a7794700a95::t_454b0052711dcb 98-102,106-107
+sdk/wren/bindings/dispatch.ts
+  s_ca9a7794700a95::t_ae5ea192235739 469-477,510-518
+sdk/gui/internal/dock-layout-model.ts
+  s_ca9a7794700a95::t_71080ec15e1934 32,34,40,42,44,46,48,52,54,56,58,62,64,68,79-85,91,99,101,103,105,107,109,113-126,131,133,135,137,140,396
+  s_ca9a7794700a95::t_d77f122a62a4d7 77-78,86-87,127-129
+  s_ca9a7794700a95::t_454b0052711dcb 168,174,179-180,189
+  s_ca9a7794700a95::t_361fced81bbf75 169,175,185
+sdk/gui/internal/widgets/dock-layout.ts
+  s_ca9a7794700a95::t_a8cb9c792312d7 62
+  s_ca9a7794700a95::t_f11ce9afcc865a 58
+  s_ca9a7794700a95::t_d12cb4e6a4a7ff 36-37
+  s_ca9a7794700a95::t_21a332361465d0 328-340,342-352
+  s_ca9a7794700a95::t_f66fae7d84afab 324-327,353-356,366,369-370
+  s_ca9a7794700a95::t_191ca8318d3c00 80,82,84,86,88-92,94,96,98-100,108,113-115,130,412-413,417-418,421,488-489,513,531-534,538-556,561-570,587,592,597,614,632-633,651,660-662,665-667,671-672,941-942
+  s_ca9a7794700a95::t_acf2c1ac4d5f8b 520-525
+  s_ca9a7794700a95::t_c4b65855b5982b 537,948-952,955,963-965
+  s_ca9a7794700a95::t_e97e9de25b9ad1 132-134,507,535-536,943-947,953-954,956-958,961
+sdk/system/windows/toolkit-app.ts
+  s_ca9a7794700a95::t_d12cb4e6a4a7ff 23-24,554-555
+  s_ca9a7794700a95::t_6b5fcca484790c 629
+sdk/wren/runtime/form-model.test.ts
+  s_ca9a7794700a95::t_6f635fdf8bde53 466,603,699
+sdk/gui/internal/dock-float-host.ts
+  s_ca9a7794700a95::t_f11ce9afcc865a 1-51
+apps/wrench/view.ts
+  s_ca9a7794700a95::t_6b5fcca484790c 688
+  s_ca9a7794700a95::t_e5274fe1ab435e 2177-2180
+  s_ca9a7794700a95::t_5e4aa2acb38611 2188,2195,2202,2209,2216,2223,2230,2237,2244,2251,2264-2268
+docs/superpowers/plans/2026-09-30-g1-handoff.md
+  s_ca9a7794700a95::t_a8cb9c792312d7 51-52
+sdk/wren/gen/designer.test.ts
+  s_ca9a7794700a95::t_6f635fdf8bde53 48
+docs/superpowers/plans/2026-09-25-wrench-g1.md
+  s_ca9a7794700a95::t_a8cb9c792312d7 760-772
+sdk/wren/generated/gui/tools/index.ts
+  s_ca9a7794700a95::t_d77f122a62a4d7 14,39,70
+  s_ca9a7794700a95::t_a2acfd13a082b1 56
+  s_ca9a7794700a95::t_acf2c1ac4d5f8b 12-13,20-22,28,37-38,45-47,53,68-69,76-78,84
+sdk/wren/generated/gui/tools/DockAnchor.ts
+  s_ca9a7794700a95::t_acf2c1ac4d5f8b 1-21,23-30
+  s_ca9a7794700a95::t_d77f122a62a4d7 22
+sdk/wren/generated/gui/tools/DockTree.ts
+  s_ca9a7794700a95::t_acf2c1ac4d5f8b 1-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "f3eda668153d8829cb32d9aa2905098d58ca3f85",
+  "prompts": {},
+  "sessions": {
+    "s_ca9a7794700a95": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "96a5162d-c689-4f28-9db7-d87d2cc9400b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

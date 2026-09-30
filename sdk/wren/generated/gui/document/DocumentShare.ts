@@ -9,6 +9,7 @@ export const DocumentShare = defineValue("DocumentShare", {
   wire: "gui/document.DocumentShare",
   description: "Where a document's YoreLink sharing is.",
   docs: "",
+  typeParams: [{ name: "T", bound: "Document" }],
   fields: {
     sharing: t.bool,
     role: t.string,
@@ -16,7 +17,7 @@ export const DocumentShare = defineValue("DocumentShare", {
     editable: t.bool,
     hostName: t.string,
     memberCount: t.num,
-    source: t.optional(t.handle(classRef("Document"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("Document")))),
   },
   fieldDocs: {
     sharing: "Whether it is in a YoreLink session.",

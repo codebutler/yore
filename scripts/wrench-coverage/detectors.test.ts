@@ -14,13 +14,15 @@ describe("controls", () => {
     expect(d.controls("Toolbar", "StatusBar")).toBe(true);
   });
 
-  test("false when any named widget is not (yet) a control", () => {
-    expect(d.controls("Button", "LcdDevice")).toBe(false);
+  // Synthetic names: a real widget that is not generated today will be
+  // (G1 generates every widget), and the test would break when it is.
+  test("false when any named widget is not a control", () => {
+    expect(d.controls("Button", "NoSuchWidgetForTests")).toBe(false);
   });
 
-  test("an engine-class widget with no generated form at all is not a control", () => {
-    expect(d.controls("LcdDevice")).toBe(false);
-    expect(d.controls("AssistantCharacter")).toBe(false);
+  test("a widget with no generated form at all is not a control", () => {
+    expect(d.controls("NoSuchWidgetForTests")).toBe(false);
+    expect(d.controls("AnotherMissingWidgetForTests")).toBe(false);
   });
 });
 
@@ -29,10 +31,9 @@ describe("generatedClasses", () => {
     expect(d.generatedClasses("Button")).toBe(true);
   });
 
-  test("false for a domain widget that isn't generated at all yet", () => {
-    expect(d.generatedClasses("CardTable")).toBe(false);
-    expect(d.generatedClasses("VectorCanvas")).toBe(false);
-    expect(d.generatedClasses("Sheet")).toBe(false);
+  test("false for a class that isn't generated", () => {
+    expect(d.generatedClasses("NoSuchWidgetForTests")).toBe(false);
+    expect(d.generatedClasses("Button", "NoSuchWidgetForTests")).toBe(false);
   });
 });
 

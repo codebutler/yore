@@ -233,3 +233,15 @@ describe("readers", () => {
     vm.dispose();
   });
 });
+
+test("an optional event sample that is null stays null (RichTextEditor's EmbedClick)", async () => {
+  // A click in a rich-text page on no embed sends a null sample; naming its
+  // source must not turn it into a half-made value that fails validation.
+  const { GENERATED_BINDINGS } = await import("../generated/host.ts");
+  const { wrapWidget } = await import("../generated/gui/toolkit/host.ts");
+  const { RichTextEditor } = await import("../../gui/internal/widgets/rich-text-editor.ts");
+  const bindings = bindHost(GENERATED_BINDINGS);
+  const page = new RichTextEditor();
+  expect(bindings.eventWire(wrapWidget.wrap(page), "EmbedClick", { e: null })).toEqual([null]);
+  bindings.dispose();
+});

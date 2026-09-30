@@ -753,7 +753,7 @@ System.print(contacts[0]["phone"].count)                        // possibly-null
 5. **`record`**: erased description of a Map (this design), or a real class with getters so `c.name` works? The second is a bigger language change and meets F16's `Table`.
 6. **Default handler names.** With names meaningless, what should Wrench suggest: `addButtonClick`, `addButton_Click` (familiar, but looks like the old convention), or ask for a verb (`addContact`)?
 7. **How much inference to delete at once.** § 3.8 removes five paths that type things today. T5 does it in one PR with the samples annotated alongside. The alternative is one path per PR.
-8. **Number literal types** (found in T7b). pc's parser and printer accept `1 or 2 or 3`; the fork's compiler rejects it. Teach the fork number literals (the heading-level parameter `1 | 2 | … | 6` wants them), or keep types to string literals and widen numbers to `Num` everywhere?
+8. ~~**Number literal types** (found in T7b).~~ Decided: § 10.8. pc's parser and printer accept `1 or 2 or 3`; the fork's compiler rejects it. Teach the fork number literals (the heading-level parameter `1 | 2 | … | 6` wants them), or keep types to string literals and widen numbers to `Num` everywhere?
 
 ## 10. Decisions (Eric, 2026-09-29)
 
@@ -764,3 +764,5 @@ System.print(contacts[0]["phone"].count)                        // possibly-null
 5. **No new runtime features now.** No `handles` clause in the language; wiring stays in the project file.
 6. **User-defined generics from the start.** Classes, records and methods may declare type parameters in the first grammar slice.
 7. **Type arguments are `(of …)`.** Odd is acceptable, and welcome, when it is grounded in history: the goal is retro-futurism.
+8. **Number literal types are in the language** (2026-09-30, question 8). `level as 1 or 2 or 3` is a type, erased like a string literal type. The fork's compiler accepts a number token as a type (codebutler/wren#12, `test/api/annotations` compares an annotated program with number literal types to the plain one), and pc's `WREN_REF` moved to it. A negative number is still not a type.
+9. **Only locals and parameters narrow** (2026-09-30). A module variable can change under any call, so narrowing it would be a guess, which decision 1 rules out. Where a guard on a module variable would help, the fix is to copy it to a local first; a quick fix may suggest that.

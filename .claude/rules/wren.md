@@ -581,7 +581,7 @@ The fork's compiler parses optional type annotations and erases them
 (`docs/superpowers/plans/2026-09-29-wren-type-hints.md`, codebutler/wren#11):
 `as` after a parameter, a signature (return), `var`, a `for` variable, a
 block parameter or a `_field`/`__field` line in a class body; types `A or B`,
-`List(of T)`, `Fn(T) as U`, `"literal"`, `(T)`; type parameters `(of T, V as
+`List(of T)`, `Fn(T) as U`, `"literal"`, `1` (a number literal, codebutler/wren#12), `(T)`; type parameters `(of T, V as
 Bound)` after a class's, a record's or a method's name (`map(of U)(fn)`); and
 `record Name { field as Type }`. An annotated program compiles to exactly the
 unannotated one, debug information included (the fork's

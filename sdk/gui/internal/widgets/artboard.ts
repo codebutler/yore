@@ -17,11 +17,15 @@ import { Box } from "./box.ts";
 import type { PointerSample } from "../../../platform/renderer/pointer-stream-contract.ts";
 import { type Widget, accentColor, foregroundColor, windowColor } from "./widget.ts";
 
+/** A surface size, in pixels. */
 export interface ArtboardSize {
+  /** The width, in pixels. */
   readonly width: number;
+  /** The height, in pixels. */
   readonly height: number;
 }
 
+/** A proposed surface size and where the drag is. */
 export interface ArtboardResize extends ArtboardSize {
   /** `preview` while dragging, `commit` on release (possibly the unchanged
    *  size), `cancel` — carrying the size the drag started from — when the
@@ -45,10 +49,10 @@ const NO_INSETS: ArtboardInsets = { left: 0, top: 0, right: 0, bottom: 0 };
 export interface ArtboardResizeOptions {
   /** Which handles to show. Default all three. */
   readonly edges?: readonly ArtboardEdge[];
-  /** Smallest size a drag proposes, per axis or both. Default 1. */
-  readonly min?: number | ArtboardSize;
+  /** Smallest size a drag proposes. Default 1×1. */
+  readonly min?: ArtboardSize;
   /** Largest size a drag proposes. Default unbounded. */
-  readonly max?: number | ArtboardSize;
+  readonly max?: ArtboardSize;
   /** Proposed sizes round to this step before clamping (a designer's grid).
    *  Default 1: whole pixels. */
   readonly snap?: number;
@@ -79,11 +83,29 @@ interface Drag {
   height: number;
 }
 
-function axis(value: number | ArtboardSize | undefined, key: "width" | "height", fallback: number) {
-  if (value === undefined) return fallback;
-  return typeof value === "number" ? value : value[key];
+function axis(value: ArtboardSize | undefined, key: "width" | "height", fallback: number) {
+  return value === undefined ? fallback : value[key];
 }
 
+/**
+ * A fixed-size work surface (a painting, a form) on a scrollable, sunken
+ * backdrop, with optional resize handles. The size is the program's: a
+ * handle drag reports proposals, and the program applies a commit by
+ * setting `surfaceSize`.
+ *
+ * @example
+ * ```wren
+ * import "gui/toolkit" for Artboard, Box
+ * var board = Artboard.new().surface(Box.new()).surfaceSize({"width": 320, "height": 200})
+ * board.resizable({"snap": 10})
+ * board.onSurfaceResize {|e|
+ *   if (e.phase == "commit") board.surfaceSize({"width": e.width, "height": e.height})
+ * }
+ * ```
+ *
+ * @wren-control icon=clipboard size=320x200 min=60x40 event=SurfaceResize
+ * @wren-category Layout
+ */
 export class Artboard extends Box {
   readonly #stage: Box;
   readonly #outline: Box;
@@ -95,6 +117,7 @@ export class Artboard extends Box {
   #drag: Drag | null = null;
   #onResize: ((change: ArtboardResize) => void) | null = null;
 
+  /** An empty backdrop; give it a `surface` and a `surfaceSize`. */
   constructor() {
     super();
     // Brush's sunken Win95 client area: light top/left, dark bottom/right.
@@ -147,14 +170,21 @@ export class Artboard extends Box {
     return this;
   }
 
-  bindSize(size: ReadSignal<ArtboardSize>): this {
-    return this.own(
-      effect(() => {
-        const next = size.get();
-        this.#size = { width: next.width, height: next.height };
-        this.#place();
-      }),
-    );
+  /** The surface's size: its inner box, without a `surfaceInsets` decoration. */
+  surfaceSize(size: ArtboardSize): this {
+    this.#size = { width: size.width, height: size.height };
+    this.#place();
+    return this;
+  }
+
+  /** The surface's size (`surfaceSize`). */
+  getSurfaceSize(): ArtboardSize {
+    return this.#size;
+  }
+
+  /** Follows a signal with the surface's size. */
+  bindSurfaceSize(size: ReadSignal<ArtboardSize>): this {
+    return this.own(effect(() => this.surfaceSize(size.get())));
   }
 
   /** Space between the backdrop's bevel and the surface's top-left corner.
@@ -171,14 +201,20 @@ export class Artboard extends Box {
    *  around a form. The bound size, snapping, limits and reported sizes stay
    *  the inner box's; the artboard makes room for the decoration and puts the
    *  handles and the drag outline on its outer edge. */
+  surfaceInsets(insets: ArtboardInsets): this {
+    this.#insets = {
+      left: insets.left,
+      top: insets.top,
+      right: insets.right,
+      bottom: insets.bottom,
+    };
+    this.#place();
+    return this;
+  }
+
+  /** Follows a signal with the surface's decoration (`surfaceInsets`). */
   bindSurfaceInsets(insets: ReadSignal<ArtboardInsets>): this {
-    return this.own(
-      effect(() => {
-        const next = insets.get();
-        this.#insets = { left: next.left, top: next.top, right: next.right, bottom: next.bottom };
-        this.#place();
-      }),
-    );
+    return this.own(effect(() => this.surfaceInsets(insets.get())));
   }
 
   /** The outer box for an inner size. */
@@ -187,13 +223,9 @@ export class Artboard extends Box {
     return { width: left + size.width + right, height: top + size.height + bottom };
   }
 
-  /** Show resize handles; `false` removes them. An in-progress drag is
-   *  cancelled first: disposing the handle mid-gesture would leave the drag
-   *  set, and every handle created afterwards would ignore pointer-down. */
-  resizable(options: ArtboardResizeOptions | false = {}): this {
-    this.#cancelDrag();
-    for (const { widget } of this.#handles.splice(0)) widget.dispose();
-    if (options === false) return this;
+  /** Shows resize handles (`noResize` removes them). */
+  resizable(options: ArtboardResizeOptions = {}): this {
+    this.#removeHandles();
     this.#resize = { ...options, snap: Math.max(1, options.snap ?? 1) };
     for (const edge of options.edges ?? (["right", "bottom", "corner"] as const)) {
       const widget = new Box()
@@ -218,6 +250,25 @@ export class Artboard extends Box {
     return this;
   }
 
+  /** Removes the resize handles (a read-only view, a fixed size). */
+  noResize(): this {
+    this.#removeHandles();
+    return this;
+  }
+
+  /** An in-progress drag is cancelled first: disposing the handle
+   *  mid-gesture would leave the drag set, and every handle created
+   *  afterwards would ignore pointer-down. */
+  #removeHandles(): void {
+    this.#cancelDrag();
+    for (const { widget } of this.#handles.splice(0)) widget.dispose();
+  }
+
+  /**
+   * A handle proposed a size (`preview`), let go (`commit`) or was lost (`cancel`, with the starting size).
+   *
+   * @wren-design
+   */
   onSurfaceResize(handler: (change: ArtboardResize) => void): this {
     this.#onResize = handler;
     return this;

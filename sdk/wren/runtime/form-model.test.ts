@@ -459,6 +459,7 @@ describe("F3 controls", () => {
       "richTextEditor1",
       "videoPlayer1",
       "webView1",
+      "artboard1",
       "box1",
       "fieldGroup1",
       "fieldset1",
@@ -469,6 +470,7 @@ describe("F3 controls", () => {
       "spacer1",
       "splitView1",
       "tabbedPane1",
+      "windowFramePreview1",
       "dataTable1",
       "fileTile1",
       "iconGrid1",
@@ -504,6 +506,8 @@ describe("F3 controls", () => {
       "paragraph1",
       "sectionHeader1",
       "span1",
+      "colorPicker1",
+      "colorPickerPanel1",
     ]);
     for (const c of doc.controls) {
       const kind = controlType(c.type);
@@ -589,6 +593,7 @@ describe("presentation", () => {
       "RichTextEditor",
       "VideoPlayer",
       "WebView",
+      "Artboard",
       "Box",
       "FieldGroup",
       "Fieldset",
@@ -599,6 +604,7 @@ describe("presentation", () => {
       "Spacer",
       "SplitView",
       "TabbedPane",
+      "WindowFramePreview",
       "DataTable",
       "FileTile",
       "IconGrid",
@@ -634,6 +640,8 @@ describe("presentation", () => {
       "Paragraph",
       "SectionHeader",
       "Span",
+      "ColorPicker",
+      "ColorPickerPanel",
     ]);
     // The default (double-click) event is VB6's for each control.
     const defaults: Record<string, string | undefined> = {
@@ -675,6 +683,10 @@ describe("presentation", () => {
       RichTextEditor: "Input",
       VideoPlayer: "PlayingChange",
       WebView: "Load",
+      ColorPicker: "Change",
+      ColorPickerPanel: "Change",
+      Artboard: "SurfaceResize",
+      WindowFramePreview: "TitlebarPress",
     };
     for (const kind of CONTROL_TYPES) {
       const expected = kind.type in defaults ? defaults[kind.type] : "Click";

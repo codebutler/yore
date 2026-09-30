@@ -134,9 +134,6 @@ export { ColorPicker } from "./internal/widgets/color-picker.ts";
 export { Color, type ColorMode, type ColorToken } from "../std/color.ts";
 export {
   ColorPickerPanel,
-  COLOR_PICKER_PALETTE,
-  COLOR_PICKER_THEME_TOKENS,
-  COLOR_PICKER_TRIGGER,
   recentColors,
   resolveColorHex,
   type ColorChange,

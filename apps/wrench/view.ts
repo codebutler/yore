@@ -1209,8 +1209,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const stage = new Artboard()
       .surfaceMargin(GRID)
       .surface(frame)
-      .bindSize(formSize)
-      .bindSurfaceInsets(frame.insets)
+      .bindSurfaceSize(formSize)
+      .surfaceInsets(frame.getInsets())
       .onSurfaceResize(({ width, height, phase }) => {
         if (phase === "preview") {
           resizing.set({ width, height });
@@ -1223,6 +1223,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         if (phase === "commit") form.resizeForm(width, height);
       })
       .bg(fg(0.16));
+    // The frame's metrics follow its look (a border style, a toolbar window).
+    frame.onInsetsChange((insets) => stage.surfaceInsets(insets));
     // Options ▸ grid size / show grid / snap reach both the surface and the
     // form's own resize handles.
     effect(() => {

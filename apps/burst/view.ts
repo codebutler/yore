@@ -192,7 +192,7 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
   const artboard = new Artboard()
     .bg(fg(0.06))
     .surface(canvas)
-    .bindSize(docSize)
+    .bindSurfaceSize(docSize)
     .onSurfaceResize((change) => opts.onDocResize(change));
 
   const dock = new DockLayout({ persistKey: "burst.dock", defaultLayout: BURST_DEFAULT_LAYOUT })
@@ -249,7 +249,12 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
     setDocResizable: (on) => {
       if (on === resizable) return;
       resizable = on;
-      artboard.resizable(on ? { min: opts.docMin, max: opts.docMax } : false);
+      if (on)
+        artboard.resizable({
+          min: { width: opts.docMin, height: opts.docMin },
+          max: { width: opts.docMax, height: opts.docMax },
+        });
+      else artboard.noResize();
     },
     setDocSize: (width, height) => {
       const current = docSize.get();

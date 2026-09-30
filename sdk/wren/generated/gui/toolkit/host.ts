@@ -592,7 +592,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
               y: p0.y,
               dragSource: p0.dragSource == null ? null : wrapWidget.wrap(p0.dragSource),
               data: p0.data,
-              paths: p0.paths,
+              paths: [...p0.paths],
             },
           });
         });
@@ -743,7 +743,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
           fire({
             e: {
               button: nul(p0.button),
-              buttons: p0.buttons,
+              buttons: [...p0.buttons],
               x: p0.x,
               y: p0.y,
               shift: p0.shift,
@@ -759,7 +759,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
           fire({
             e: {
               button: nul(p0.button),
-              buttons: p0.buttons,
+              buttons: [...p0.buttons],
               x: p0.x,
               y: p0.y,
               shift: p0.shift,
@@ -775,7 +775,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
           fire({
             e: {
               button: nul(p0.button),
-              buttons: p0.buttons,
+              buttons: [...p0.buttons],
               x: p0.x,
               y: p0.y,
               shift: p0.shift,

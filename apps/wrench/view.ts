@@ -866,6 +866,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     label: item.separator ? "────" : item.name,
     renamable: !item.separator,
     muted: !item.visible,
+    // Menu rows are the Menu Editor's to arrange, not the Outline's.
+    fixed: true,
+    holds: false,
     ...(children.length ? { children: children.map(menuNode) } : {}),
   });
   const controlNode = (entry: OutlineEntry): TreeNode => {
@@ -875,6 +878,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       label: c.name,
       icon: controlType(c.type).icon,
       muted: c.hidden === true,
+      holds: controlType(c.type).container === true,
       toggles: [
         { id: "locked", icon: "lock", offIcon: "unlock", label: "Lock", on: c.locked === true },
         {
@@ -893,6 +897,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       id: OUTLINE_FORM,
       label: store.formName.get(),
       icon: "window-frame",
+      fixed: true,
       // The form row's lock is Format ▸ Lock Controls (every control).
       toggles: [
         {
@@ -913,6 +918,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                 label: "Menu",
                 icon: "menu",
                 renamable: false,
+                fixed: true,
+                holds: false,
                 children: menuTree(store.menus.get()).map(menuNode),
               },
             ]
@@ -960,14 +967,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     })
     // Controls reorder among themselves, and into or out of a container;
     // nothing lands beside the form or inside a control that holds none.
-    .sortable(
-      (move) =>
-        !move.ids.includes(OUTLINE_FORM) &&
-        !move.ids.includes(OUTLINE_MENUS) &&
-        !move.ids.some((id) => outlineMenuIds.get().has(id)) &&
-        move.parent !== null &&
-        (move.parent === OUTLINE_FORM || outlineContainers.get().has(move.parent)),
-    )
+    .sortable({ topLevel: false })
     .onReorder(
       (move) =>
         void store.placeInStack(
@@ -977,7 +977,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         ),
     )
     // The tree owns its plain keys; Delete here means the selected control.
-    .onKeys((key, preventDefault) => {
+    .onKeys(({ key, preventDefault }) => {
       if ((key === "Delete" || key === "Backspace") && store.selected.get().length) {
         preventDefault();
         cx.dispatch("delete");
@@ -1943,7 +1943,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .onRowToggle((id, toggle, on) => {
       if (toggle === "startup" && on) setStartup(id);
     })
-    .onKeys((key, preventDefault) => {
+    .onKeys(({ key, preventDefault }) => {
       const unit = explorerPick.get();
       if ((key === "Delete" || key === "Backspace") && isUnit(unit)) {
         preventDefault();

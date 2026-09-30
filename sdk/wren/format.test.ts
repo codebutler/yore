@@ -247,6 +247,68 @@ describe("edits", () => {
   });
 });
 
+// Every row of the type annotations design's syntax table (§ 2.3,
+// docs/superpowers/plans/2026-09-29-wren-type-hints.md), as written. The
+// notation is words, so the formatter needs no rule for it: `as`, `of` and
+// `or` space like any word, `(of A, B)` like a call's arguments.
+const ANNOTATED_ROWS = `record Contact { name as String, phone as String or Null, email as String }
+record Page(of T) { items as List(of T), next as String or Null }
+
+class Cache(of K, V as Widget) is Store(of K) {
+  _items as List(of Item)
+  __all as Map(of String, Contact)
+
+  construct new(name as String) { _name = name }
+  add(item as Item, count as Num) { _items.add(item) }
+  find(name as String) as Contact or Null { null }
+  count as Num { _items.count }
+  text=(value as String) { _text = value }
+  [index as Num] as Item { _items[index] }
+  [index as Num]=(value as Item) { _items[index] = value }
+  +(other as Vec) as Vec { other }
+  - as Vec { this }
+  static load(path as String) as List(of Contact) { [] }
+  foreign static now() as Num
+  filter(keep as Fn(Item) as Bool) as List(of Item) { _items.where(keep).toList }
+  static computed(of U)(fn as Fn() as U) as Computed(of U) { fn }
+  pick(side as "left" or "right", f as (Fn(Item) as Bool) or Null) { side }
+}
+
+var total as Num = 0
+var pending as Contact or Null
+for (c as Contact in contacts) {
+  System.print(c)
+}
+contacts.each {|c as Contact| System.print(c) }
+`;
+
+describe("type annotations", () => {
+  test("every row of the syntax table formats as written", () => {
+    expect(formatWren(ANNOTATED_ROWS)).toBe(ANNOTATED_ROWS);
+    expect(formatEdits(ANNOTATED_ROWS)).toEqual([]);
+  });
+
+  test("messed up, the rows format back", () => {
+    // Operator and subscript heads are left as they are written, annotated
+    // or not (the formatter's own rule), so they are not messed up here.
+    const named = ANNOTATED_ROWS.split("\n")
+      .filter((line) => !/^ {2}[-+[]/.test(line))
+      .join("\n");
+    expect(formatWren(mess(named))).toBe(named);
+  });
+
+  test("the rows compile on the real VM", async () => {
+    const checker = createWrenChecker(
+      "class Widget {}\nclass Store {}\nclass Item {}\nclass Vec {}\nclass Computed {}\nvar contacts = []\n",
+    );
+    try {
+      expect(await checker.checkWren(ANNOTATED_ROWS)).toEqual([]);
+    } finally {
+      checker.dispose();
+    }
+  }, 20_000);
+});
+
 describe("every shipped Wren text", () => {
   test("formats idempotently, keeps every token, and the edits agree", () => {
     const problems: string[] = [];

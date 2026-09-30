@@ -1,0 +1,189 @@
+// Type annotations in the language service (T2 of
+// docs/superpowers/plans/2026-09-29-wren-type-hints.md): annotated Wren is
+// read correctly, and nothing is inferred from it yet. The words of the
+// notation are not names, a type in a head is not a parameter, and a value
+// after an annotation is still the value. The fixture is real Wren: the
+// vendored VM compiles it.
+
+import { beforeAll, describe, expect, test } from "bun:test";
+import { join } from "node:path";
+import { APP_TABLE } from "../../../shell/app-table.ts";
+import type { AppsRegistry } from "../../system/scripting/internal/dictionary-model.ts";
+import { checkWren } from "../compile-check.ts";
+import { ROOT } from "../corpus.test.ts";
+import { parseWrenClasses } from "../reference.ts";
+import { loadWrenLibrary, type WrenLibrary } from "./library.ts";
+import { analyzeUnit } from "./scopes.ts";
+import { createWrenLanguageService } from "./service.ts";
+
+const SOURCE = `record Contact { name as String, phone as String or Null }
+
+class Store(of K) {
+  construct new() { _keys = [] }
+  keep(key as K) { _keys.add(key) }
+}
+
+class Stack(of T) is Store(of T) {
+  _items as List(of T)
+  __made as Num
+
+  construct new() {
+    super()
+    _items = []
+  }
+  push(item as T) { _items.add(item) }
+  pop() as T or Null { _items.count == 0 ? null : _items.removeAt(-1) }
+  count as Num { _items.count }
+  map(of U)(fn as Fn(T) as U) as List(of U) { _items.map(fn).toList }
+  find(name as String) as Contact or Null { null }
+}
+
+var total as Num = 0
+var stack as Stack(of Num) = Stack.new()
+stack.push(1)
+for (n as Num in [1, 2]) total = total + n
+var doubled = [1, 2].map {|n as Num or Null, i| n * 2 }
+var named as String = "Ada"
+var again as Stack(of Num) = stack
+var plain = stack
+System.print(total + stack.count)
+`;
+
+const lineOf = (needle: string) => SOURCE.slice(0, SOURCE.indexOf(needle)).split("\n").length;
+
+let library: WrenLibrary;
+beforeAll(async () => {
+  library = await loadWrenLibrary(
+    (path) => Bun.file(join(ROOT, path)).text(),
+    APP_TABLE as AppsRegistry,
+  );
+});
+const service = () =>
+  createWrenLanguageService({
+    library: () => library,
+    provider: { units: () => [{ id: "s", source: SOURCE }] },
+  });
+
+test("the fixture is Wren the VM compiles", async () => {
+  expect(await checkWren(SOURCE)).toEqual([]);
+});
+
+describe("scopes", () => {
+  const scopes = analyzeUnit(SOURCE);
+  const local = (name: string, kind?: string) =>
+    scopes.locals.find((l) => l.name === name && (!kind || l.kind === kind));
+
+  test("a type in a head or a block is not a parameter", () => {
+    expect(scopes.locals.map((l) => `${l.kind}:${l.name}`).sort()).toEqual(
+      [
+        "module:total",
+        "module:stack",
+        "local:n",
+        "module:doubled",
+        "module:named",
+        "module:again",
+        "module:plain",
+        "param:n",
+        "param:i",
+        "param:key",
+        "param:item",
+        "param:fn",
+        "param:name",
+      ].sort(),
+    );
+  });
+
+  test("names keep their annotations as written", () => {
+    expect(local("total")?.annotation?.text).toBe("Num");
+    expect(local("stack")?.annotation?.text).toBe("Stack(of Num)");
+    expect(local("n", "local")?.annotation?.text).toBe("Num");
+    expect(local("n", "param")?.annotation?.text).toBe("Num or Null");
+    expect(local("i")?.annotation).toBeUndefined();
+    expect(local("fn")?.annotation?.text).toBe("Fn(T) as U");
+    expect(scopes.fields.get("Stack")?.map((f) => [f.name, f.annotation?.text])).toEqual([
+      ["_items", "List(of T)"],
+      ["__made", "Num"],
+    ]);
+  });
+
+  test("a value after an annotation is still the value", () => {
+    const text = (range: readonly [number, number] | undefined) =>
+      range &&
+      scopes.tokens
+        .slice(range[0], range[1])
+        .map((t) => t.text)
+        .join(" ");
+    expect(text(local("total")?.init)).toBe("0");
+    expect(text(local("stack")?.init)).toBe("Stack . new ( )");
+    expect(text(local("n", "local")?.iterates)).toBe("[ 1 , 2 ]");
+  });
+
+  test("the notation's words are listed, and nothing else", () => {
+    const words = [...scopes.typeWords]
+      .sort((a, b) => a - b)
+      .map((start) => scopes.tokens.find((t) => t.start === start)!.text);
+    // record Contact { name … phone … or }, Store(of K), Stack(of T) is
+    // Store(of T), List(of T), T or Null, map(of U)… List(of U),
+    // Contact or Null, Stack(of Num), Num or Null, Stack(of Num).
+    expect(words.join(" ")).toBe("record name phone or of of of of or of of or of or of");
+    // `name` above is the record's field; the parameter `name` is a name.
+    const param = local("name", "param")!;
+    expect(scopes.typeWords.has(param.at.start)).toBe(false);
+  });
+});
+
+describe("the service", () => {
+  test("reports nothing about annotated code", () => {
+    expect(service().diagnostics("s")).toEqual([]);
+  });
+
+  test("colours no word of the notation as a name", () => {
+    const lines = SOURCE.split("\n");
+    const words = service()
+      .semanticTokens("s")
+      .map((t) => lines[t.line - 1]!.slice(t.col - 1, t.endCol - 1));
+    for (const word of ["of", "or", "as", "record"]) expect(words).not.toContain(word);
+  });
+
+  test("draws no type hint where an annotation already says it", () => {
+    const hints = service().inlayHints("s", { parameters: false, types: true });
+    const annotated = ["var total", "var stack", "var named", "var again", "for (n"].map(lineOf);
+    expect(hints.filter((h) => annotated.includes(h.line))).toEqual([]);
+    // Without an annotation the same value is hinted.
+    expect(hints.filter((h) => h.line === lineOf("var plain")).map((h) => h.label)).toEqual([
+      ": Stack",
+    ]);
+  });
+
+  test("renames a parameter in its body, never in a type", () => {
+    const line = lineOf("find(name");
+    const col = SOURCE.split("\n")[line - 1]!.indexOf("name") + 1;
+    const plan = service().rename("s", { line, col }, "who");
+    expect(plan.ok).toBe(true);
+    if (plan.ok) expect(plan.units[0]?.edits.map((e) => [e.line, e.text])).toEqual([[line, "who"]]);
+  });
+});
+
+test("Help's reference parser reads annotated heads by their names", () => {
+  const [store, stack] = parseWrenClasses(SOURCE, { includePrivate: true });
+  expect(store?.name).toBe("Store");
+  expect(stack?.superclass).toBe("Store");
+  expect(stack?.members.map((m) => `${m.kind} ${m.display}`)).toEqual([
+    "constructor new()",
+    "method push(item)",
+    "method pop()",
+    "getter count",
+    "method map(fn)",
+    "method find(name)",
+  ]);
+  const [ops] = parseWrenClasses(
+    "class V {\n  +(other as V) as V { this }\n  - as V { this }\n  [i as Num, j as Map(of String, Num)] as Num { i }\n  [i as Num]=(v as Num) { v }\n  static empty(of X) as List(of X) { [] }\n}",
+  );
+  expect(ops?.members.map((m) => `${m.kind} ${m.signature}`)).toEqual([
+    "operator +(_)",
+    "operator -",
+    "method [_,_]",
+    "setter [_]=(_)",
+    "getter static empty",
+  ]);
+});

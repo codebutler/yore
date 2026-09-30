@@ -58,9 +58,8 @@ forms:
 modules: []
 userControls:
   - id: u_rating
-    form:
+    control:
       name: Rating
-      text: ""
       width: 200
       height: 40
     controls:
@@ -134,7 +133,6 @@ userControls:
         tabIndex: 5
         props:
           text: "0 / 5"
-    menus: []
     code: |
       import "gui/toolkit" for PressSample, IconButton
       import "std/color" for Color

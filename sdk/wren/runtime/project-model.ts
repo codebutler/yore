@@ -24,7 +24,7 @@
 //         }
 //   userControls:            (F15; left out when there are none)
 //     - id: u_1
-//       form: { name: Rating, width: 160, height: 32 }
+//       control: { name: Rating, width: 160, height: 32, handlers? }
 //       controls: [ … ]
 //       code: |
 //         class Rating is UserControl {
@@ -505,6 +505,45 @@ export function userControlCode(name: string): string {
 /** The size a new UserControl's surface starts at. */
 export const USER_CONTROL_SIZE = { width: 160, height: 40 } as const;
 
+/** A UserControl as the file writes it: its surface's own `control` spec
+ *  (name, size, the surface's handlers), its controls and its code. It has
+ *  no Text, menus or window switches. In memory it is a FormDoc, so the
+ *  designer edits it with a form's store; those fields keep their defaults. */
+export function userControlRecord(doc: FormDoc): YamlRecord {
+  const { form } = doc;
+  const handlers = form.handlers && Object.keys(form.handlers).length;
+  return {
+    control: {
+      name: form.name,
+      width: form.width,
+      height: form.height,
+      ...(handlers ? { handlers: Object.fromEntries(Object.entries(form.handlers!).sort()) } : {}),
+    },
+    controls: formRecord(doc).controls ?? [],
+    code: doc.code,
+  };
+}
+
+function parseUserControlRecord(raw: Record<string, unknown>, at: string): FormDoc {
+  const spec = raw.control;
+  if (!isRecord(spec)) throw new FormParseError(`${at}control must be an object.`);
+  const name = str(spec.name, `${at}control.name`);
+  return parseFormRecord(
+    {
+      form: {
+        name,
+        width: spec.width ?? USER_CONTROL_SIZE.width,
+        height: spec.height ?? USER_CONTROL_SIZE.height,
+        ...(spec.handlers === undefined ? {} : { handlers: spec.handlers }),
+      },
+      controls: raw.controls ?? [],
+      code: raw.code ?? userControlCode(name),
+    },
+    at,
+    USER_CONTROL_MIN,
+  );
+}
+
 export function moduleCode(name: string): string {
   return `class ${name} {\n}\n`;
 }
@@ -624,6 +663,27 @@ export function addForm(p: ProjectDoc, id = newFormId()): { project: ProjectDoc;
     code: defaultCode(name),
   };
   return { project: { ...p, forms: [...p.forms, { id, doc }] }, id };
+}
+
+export function addUserControl(
+  p: ProjectDoc,
+  id = newUserControlId(),
+): { project: ProjectDoc; id: string } {
+  const name = freeName(p, "UserControl");
+  const base = blankForm();
+  const doc: FormDoc = {
+    ...base,
+    form: { ...base.form, name, text: name, ...USER_CONTROL_SIZE },
+    code: userControlCode(name),
+  };
+  return { project: { ...p, userControls: [...p.userControls, { id, doc }] }, id };
+}
+
+/** A removed UserControl's placed instances stay on their forms, drawn as
+ *  placeholders (registry.ts placeholderType) until one is back. */
+export function removeUserControl(p: ProjectDoc, id: string): ProjectDoc {
+  const userControls = p.userControls.filter((u) => u.id !== id);
+  return userControls.length === p.userControls.length ? p : { ...p, userControls };
 }
 
 /** Removing the startup form moves the startup to the first form left, or to
@@ -775,7 +835,7 @@ export function serializeProject(p: ProjectDoc): string {
     forms: p.forms.map((f) => ({ id: f.id, ...formRecord(f.doc) })),
     modules: p.modules.map((m) => ({ id: m.id, name: m.name, code: m.code })),
     ...(p.userControls.length
-      ? { userControls: p.userControls.map((u) => ({ id: u.id, ...formRecord(u.doc) })) }
+      ? { userControls: p.userControls.map((u) => ({ id: u.id, ...userControlRecord(u.doc) })) }
       : {}),
   };
   return writeYaml(ordered);
@@ -820,7 +880,7 @@ export function parseProject(text: string): ProjectDoc {
   const userControls: ProjectForm[] = rawUserControls.map((entry: unknown, i) => {
     const at = `userControls[${i}].`;
     if (!isRecord(entry)) throw new FormParseError(`userControls[${i}] must be an object.`);
-    return { id: str(entry.id, `${at}id`), doc: parseFormRecord(entry, at, USER_CONTROL_MIN) };
+    return { id: str(entry.id, `${at}id`), doc: parseUserControlRecord(entry, at) };
   });
   const forms: ProjectForm[] = rawForms.map((entry: unknown, i) => {
     const at = `forms[${i}].`;

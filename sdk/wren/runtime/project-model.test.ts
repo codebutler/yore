@@ -341,4 +341,23 @@ describe("UserControls (F15.2)", () => {
       /are named "Form1"/,
     );
   });
+
+  test("the file keeps a surface's own spec: no Text, menus or window switches", async () => {
+    const pm = await import("./project-model.ts");
+    const { project, id } = pm.addUserControl(pm.blankProject());
+    expect(project.userControls.map((u) => [u.id, u.doc.form.name])).toEqual([
+      [id, "UserControl1"],
+    ]);
+    const text = pm.serializeProject(project);
+    const section = text.slice(text.indexOf("userControls:"));
+    expect(section).toContain(
+      "    control:\n      name: UserControl1\n      width: 160\n      height: 40\n",
+    );
+    expect(section).not.toContain("menus");
+    expect(section).not.toContain("text:");
+    // A surface may be smaller than a form (FORM_MIN is 100x60).
+    const small = pm.parseProject(text.replace("height: 40", "height: 20"));
+    expect(small.userControls[0]!.doc.form.height).toBe(20);
+    expect(pm.removeUserControl(project, id).userControls).toEqual([]);
+  });
 });

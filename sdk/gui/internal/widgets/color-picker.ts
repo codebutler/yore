@@ -53,7 +53,7 @@ export class ColorPicker extends Button {
       .focusStyle(new Style().outline(accentColor(0.6), 1, 1));
     // Painted from the value itself, so a theme colour follows the accent and
     // mode, and an adaptive one shows the half for the current mode.
-    this.own(effect(() => this.bg(this.#value.get())));
+    this.own(effect(() => this.paintBackground(this.#value.get())));
     this.onClick((sample) => {
       void this.toggle(sample.bounds);
     });

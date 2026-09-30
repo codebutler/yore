@@ -48,7 +48,14 @@ function flashView(cx: ViewCx, opts: FlashViewOpts): FlashViewBody {
   const statusbar = new StatusBar().bindText(status);
 
   const root = cx.window;
-  root.flexCol().fill().bg(bgWindow()).color(fg()).child(menubar).child(player).child(statusbar);
+  root
+    .flexCol()
+    .fill()
+    .background(bgWindow())
+    .foreground(fg())
+    .child(menubar)
+    .child(player)
+    .child(statusbar);
 
   return {
     root,

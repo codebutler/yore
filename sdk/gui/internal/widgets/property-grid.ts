@@ -303,7 +303,7 @@ export class PropertyGrid extends Box {
       : Number.NaN;
     this.#nameWidth = signal(Number.isFinite(stored) ? Math.max(NAME_MIN, stored) : NAME_WIDTH);
 
-    this.#rows = new Box().flexCol().relative().minW(0).bg(inputColor()).noSelect();
+    this.#rows = new Box().flexCol().relative().minW(0).background(inputColor()).noSelect();
     this.#body = new Box()
       .flexCol()
       .grow()
@@ -311,7 +311,7 @@ export class PropertyGrid extends Box {
       .minW(0)
       .scrollY()
       .thinScrollbar()
-      .bg(inputColor())
+      .background(inputColor())
       .semantics({ role: "grid", focusable: true, label: "Properties" })
       .focusStop()
       // No ring: the selected row's name cell is the focus indicator — solid
@@ -524,9 +524,9 @@ export class PropertyGrid extends Box {
       .padY(0)
       .justify("start")
       .noBorder()
-      .bg(transparentColor())
-      .hover(new Style().bg(transparentColor()))
-      .active(new Style().bg(transparentColor()))
+      .background(transparentColor())
+      .hover(new Style().background(transparentColor()))
+      .active(new Style().background(transparentColor()))
       .focusStyle(new Style().outline(accentColor(0.45), 1, -1, "dashed"))
       .ariaLabel(section.label ?? "")
       .children([chevron, new Span(section.label ?? "").weight(700).ellipsis().minW(0)])
@@ -540,7 +540,7 @@ export class PropertyGrid extends Box {
       .minH(ROW_HEIGHT)
       .padR(2)
       .gap(2)
-      .bg(shade())
+      .background(shade())
       .borderBottom(gridline())
       .child(toggle);
     for (const tool of section.tools ?? []) row.child(tool.flexNone());
@@ -559,7 +559,7 @@ export class PropertyGrid extends Box {
       .minH(ROW_HEIGHT)
       .padX(4)
       .boxBorder()
-      .bg(inputColor())
+      .background(inputColor())
       .borderRight(gridline())
       .borderBottom(gridline())
       .semantics({ role: "gridcell" })
@@ -585,7 +585,7 @@ export class PropertyGrid extends Box {
       .minW(0)
       .minH(ROW_HEIGHT)
       .boxBorder()
-      .bg(inputColor())
+      .background(inputColor())
       .borderBottom(gridline())
       .semantics({ role: "gridcell" })
       .children(Array.isArray(control) ? control : [control]);
@@ -599,7 +599,7 @@ export class PropertyGrid extends Box {
       .flexRow()
       .items("stretch")
       .padL(GUTTER)
-      .bg(shade())
+      .background(shade())
       .semantics({ role: "row", label: spec.label })
       .children([name, value])
       .onPointer((sample) => {
@@ -621,8 +621,8 @@ export class PropertyGrid extends Box {
       .left(4)
       .w(1)
       .noPointer()
-      .bg(transparentColor())
-      .parentHover(new Style().bg(accentColor(0.6)));
+      .background(transparentColor())
+      .parentHover(new Style().background(accentColor(0.6)));
     return new Box()
       .absolute()
       .top(0)
@@ -675,13 +675,13 @@ export class PropertyGrid extends Box {
       .padY(4)
       .minH(0)
       .overflow("auto")
-      .bg(buttonColor())
+      .background(buttonColor())
       .ariaLabel("Property description")
       .children([
         new Label().weight(700).bindText(computed(() => spec.get()?.label ?? "")),
         new Label()
           .size(13)
-          .color(foregroundColor(0.75))
+          .foreground(foregroundColor(0.75))
           .lineHeight(1.3)
           .bindText(computed(() => spec.get()?.description ?? "")),
       ]);
@@ -830,7 +830,7 @@ export class PropertyGrid extends Box {
       .padX(4)
       .ellipsis()
       .bindWeight(computed(() => (this.#isSet(spec.key).get() ? "bold" : "normal")))
-      .color(foregroundColor(0.5));
+      .foreground(foregroundColor(0.5));
     span.own(
       effect(() => {
         const value = this.#shown(spec.key);
@@ -922,8 +922,8 @@ export class PropertyGrid extends Box {
       .lineHeight(`${ROW_HEIGHT - 1}px`)
       .noBorder()
       .borderLeft(gridline())
-      .bg(transparentColor())
-      .hover(new Style().bg(accentColor(0.05)))
+      .background(transparentColor())
+      .hover(new Style().background(accentColor(0.05)))
       .noOutline()
       .ariaLabel(`${spec.label} sizing`);
     this.#emphasis(mode, spec.modeKey);
@@ -951,9 +951,9 @@ export class PropertyGrid extends Box {
         .justify("center")
         .tooltip(option.label)
         .ariaLabel(option.label)
-        .hover(new Style().bg(accentColor(0.08)))
+        .hover(new Style().background(accentColor(0.08)))
         .bindPressed(on)
-        .selectedStyle(new Style().bg(accentColor(0.22)).color(foregroundColor()))
+        .selectedStyle(new Style().background(accentColor(0.22)).foreground(foregroundColor()))
         .child(new Icon(option.icon).w(14).h(14))
         .onClick(() => this.#emit(spec.key, option.value, "commit"));
     });
@@ -991,8 +991,8 @@ export class PropertyGrid extends Box {
       .padY(0)
       .lineHeight(`${ROW_HEIGHT - 1}px`)
       .noBorder()
-      .bg(transparentColor())
-      .hover(new Style().bg(accentColor(0.05)))
+      .background(transparentColor())
+      .hover(new Style().background(accentColor(0.05)))
       .noOutline();
     this.#emphasis(select, spec.key);
     select.own(
@@ -1140,7 +1140,7 @@ export class PropertyGrid extends Box {
         .gap(8)
         .p(8)
         .border(accentColor(0.55))
-        .bg(windowColor())
+        .background(windowColor())
         .shadow(accentColor(0.2), 2, 2, 0)
         .semantics({ role: "dialog", label: spec.label })
         .children([
@@ -1209,9 +1209,9 @@ function cellField<T extends TextControl>(field: T): T {
     .size(14)
     .noBorder()
     .rounded(0)
-    .bg(transparentColor())
+    .background(transparentColor())
     .noOutline()
-    .focusStyle(new Style().bg(accentColor(0.04)));
+    .focusStyle(new Style().background(accentColor(0.04)));
 }
 
 /** A category's extra content, laid in the value area with the gutter beside it. */
@@ -1219,7 +1219,7 @@ function contentRow(widget: Widget): Box {
   return new Box()
     .flexRow()
     .padL(GUTTER)
-    .bg(shade())
+    .background(shade())
     .child(
       new Box()
         .flexCol()
@@ -1228,7 +1228,7 @@ function contentRow(widget: Widget): Box {
         .padX(6)
         .padT(2)
         .padB(6)
-        .bg(inputColor())
+        .background(inputColor())
         .borderBottom(gridline())
         .child(widget),
     );

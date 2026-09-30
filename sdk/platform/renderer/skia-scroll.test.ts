@@ -85,9 +85,9 @@ test("WindowBody scroll commands use authored content while its public viewport 
 test("scroll commands clamp offsets, translate hit geometry and reclamp after content shrink", () => {
   const root = new ScrollView().w(20).h(10);
   const rows = [0, 1, 2].map(() => new Box().w(20).h(10).flexNone());
-  rows[0].bg(Color.rgb(255, 0, 0));
-  rows[1].bg(Color.rgb(0, 255, 0));
-  rows[2].bg(Color.rgb(0, 0, 255));
+  rows[0].background(Color.rgb(255, 0, 0));
+  rows[1].background(Color.rgb(0, 255, 0));
+  rows[2].background(Color.rgb(0, 0, 255));
   root.children(rows);
   let pressed = 0;
   rows[2].onClick(() => {

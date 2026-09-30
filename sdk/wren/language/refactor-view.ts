@@ -119,7 +119,7 @@ export function renamePrompt(opts: RenamePromptOptions): PopoverHandle {
           .map((row) =>
             row.unit !== null
               ? new Label(row.text).size(12).weight("bold").mT(4)
-              : new Span(row.text).codeFont().size(12).color(fg(0.8)).padX(8).nowrap().clip(),
+              : new Span(row.text).codeFont().size(12).foreground(fg(0.8)).padX(8).nowrap().clip(),
           ),
       ),
   )
@@ -163,12 +163,12 @@ export function renamePrompt(opts: RenamePromptOptions): PopoverHandle {
     .gap(6)
     .p(8)
     .w(420)
-    .bg(windowColor())
+    .background(windowColor())
     .border(fg(0.35))
     .shadow(fg(0.3), 0, 4, 14)
     .ariaLabel(`Rename ${symbol.name}`)
     .children([
-      new Label(`Rename ${KIND_WORD[symbol.kind]} ${symbol.name}`).size(13).color(fg(0.7)),
+      new Label(`Rename ${KIND_WORD[symbol.kind]} ${symbol.name}`).size(13).foreground(fg(0.7)),
       new Box().flexRow().gap(6).children([input, renameButton]),
       new Label("")
         .bindText(summary)
@@ -206,7 +206,7 @@ export function notePopover(opts: {
   const content = new Box()
     .p(8)
     .maxW(420)
-    .bg(windowColor())
+    .background(windowColor())
     .border(fg(0.35))
     .shadow(fg(0.3), 0, 4, 14)
     .ariaLabel(opts.text)
@@ -301,17 +301,11 @@ export function createReferencesView(opts: ReferencesViewOptions): ReferencesVie
         byId.set(id, ref);
         const text = ref.lineText.trim();
         const shown = text.length > MAX_LINE ? `${text.slice(0, MAX_LINE - 1)}…` : text;
-        const note = ref.declaration
-          ? " — declaration"
-          : ref.handler
-            ? " — handler"
-            : ref.possible
-              ? " — untyped send"
-              : "";
+        const note = ref.declaration ? " — declaration" : ref.possible ? " — untyped send" : "";
         return {
           id,
           label: `${ref.line}: ${shown}${note}`,
-          icon: ref.declaration ? "flag" : ref.handler ? "zap" : "arrow-right",
+          icon: ref.declaration ? "flag" : "arrow-right",
           muted: ref.possible,
         };
       }),
@@ -339,7 +333,7 @@ export function createReferencesView(opts: ReferencesViewOptions): ReferencesVie
     .minH(0)
     .ariaLabel("References")
     .children([
-      new Label("").bindText(heading).size(12).color(fg(0.7)).padX(6).padY(4).flexNone(),
+      new Label("").bindText(heading).size(12).foreground(fg(0.7)).padX(6).padY(4).flexNone(),
       tree,
     ]);
   /** The places a result lists, for telling a real change from none. */
@@ -418,7 +412,7 @@ export function referencesPopover(opts: {
     .flexCol()
     .w(420)
     .h(220)
-    .bg(windowColor())
+    .background(windowColor())
     .border(fg(0.35))
     .shadow(fg(0.3), 0, 4, 14)
     .child(view.root);

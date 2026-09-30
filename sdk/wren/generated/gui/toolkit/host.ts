@@ -398,12 +398,6 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       noBorder: (_a, _c) => {
         o.noBorder();
       },
-      color: (a, _c) => {
-        o.color(revive(T_Color, a.value));
-      },
-      bg: (a, _c) => {
-        o.bg(revive(T_Color, a.value));
-      },
       opacity: (a, _c) => {
         o.opacity(a.value);
       },
@@ -1448,11 +1442,11 @@ export const membersStyle = (o: M.Style): ClassImpl<typeof D.Style> => {
   return {
     props: {},
     methods: {
-      bg: (a, _c) => {
-        o.bg(revive(T_Color, a.value));
+      background: (a, _c) => {
+        o.background(revive(T_Color, a.value));
       },
-      color: (a, _c) => {
-        o.color(revive(T_Color, a.value));
+      foreground: (a, _c) => {
+        o.foreground(revive(T_Color, a.value));
       },
       opacity: (a, _c) => {
         o.opacity(a.value);

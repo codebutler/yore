@@ -1,5 +1,5 @@
 // Style — how a widget looks in one state (hovered, pressed, selected,
-// focused), given as a value: `button.hover(new Style().bg(accent(0.12)))`.
+// focused), given as a value: `button.hover(new Style().background(accent(0.12)))`.
 // The toolkit re-exports it (`import "gui/toolkit" for Style`); widgets keep
 // what it holds, not the Style itself.
 
@@ -22,7 +22,7 @@ let makeStyle: (refinement: PaintRefinementState) => Style;
  * ```wren
  * import "gui/toolkit" for Button, Style
  * import "std/color" for Color
- * var go = Button.new("Go").hover(Style.new().bg(Color.accent.withOpacity(0.12)).underline())
+ * var go = Button.new("Go").hover(Style.new().background(Color.accent.withOpacity(0.12)).underline())
  * System.print(go.text) //> Go
  * ```
  */
@@ -33,13 +33,13 @@ export class Style {
   constructor() {}
 
   /** Sets the background colour. */
-  bg(value: Color): this {
+  background(value: Color): this {
     this.#value = { ...this.#value, background: paint(value) };
     return this;
   }
 
   /** Sets the text colour. */
-  color(value: Color): this {
+  foreground(value: Color): this {
     this.#value = { ...this.#value, foreground: paint(value) };
     return this;
   }

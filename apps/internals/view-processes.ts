@@ -100,7 +100,7 @@ function labelCell(r: ProcessRow): Widget {
   if (r.icon) {
     // Manifest icons are "px-<name>" classes; Icon() takes the bare name.
     wrap.child(
-      new CellIcon(r.icon.replace(/^px-/, "")).size(18).mR(8).lineAlign(-0.2).color(fg(0.85)),
+      new CellIcon(r.icon.replace(/^px-/, "")).size(18).mR(8).lineAlign(-0.2).foreground(fg(0.85)),
     );
   }
   wrap.child(new CellSpan(r.label));
@@ -116,7 +116,7 @@ function kindTag(text: string): CellSpan {
     .size(11)
     .uppercase()
     .letterSpacing(0.05)
-    .color(fg(0.55))
+    .foreground(fg(0.55))
     .border(accent(0.3))
     .rounded(2)
     .lineAlign("middle");
@@ -130,19 +130,19 @@ function processButton(label: string): CellButton {
     .padX(10)
     .padY(2)
     .border(accent(0.5))
-    .bg(accent(0.08))
-    .color(fg(0.9))
-    .hover(new Style().bg(accent(0.22)))
-    .active(new Style().bg(accent(0.34)));
+    .background(accent(0.08))
+    .foreground(fg(0.9))
+    .hover(new Style().background(accent(0.22)))
+    .active(new Style().background(accent(0.34)));
 }
 
 function processKillButton(label: string): CellButton {
   return processButton(label)
     .border(danger(0.7))
-    .bg(danger(0.12))
-    .color(danger(0.95))
-    .hover(new Style().bg(danger(0.25)))
-    .active(new Style().bg(danger(0.4)));
+    .background(danger(0.12))
+    .foreground(danger(0.95))
+    .hover(new Style().background(danger(0.25)))
+    .active(new Style().background(danger(0.4)));
 }
 
 function actionsCell(r: ProcessRow): Widget {

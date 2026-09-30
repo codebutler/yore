@@ -42,23 +42,27 @@ export interface SplitDivider {
 export function createSplitDivider(options: SplitDividerOptions): SplitDivider {
   const { axis, color, hoverColor } = options;
   const dividerPx = Math.max(1, options.dividerPx ?? 1);
-  const line = new Box().absolute().noPointer().bg(color).parentHover(new Style().bg(hoverColor));
+  const line = new Box()
+    .absolute()
+    .noPointer()
+    .background(color)
+    .parentHover(new Style().background(hoverColor));
 
   const onDrag = (event: DragSample): WidgetEventResponse => {
     if (event.phase === "start") {
       options.onDragStart();
-      line.bg(hoverColor);
+      line.background(hoverColor);
       return { type: "prevent-default" };
     }
     if (event.phase === "cancel") {
-      line.bg(color);
+      line.background(color);
       options.onDragCancel?.();
       return { type: "consume" };
     }
     const final = event.phase !== "move";
     options.onDragMove(axis === "x" ? event.deltaX : event.deltaY, final);
     if (!final) return { type: "prevent-default" };
-    line.bg(color);
+    line.background(color);
     options.onCommit();
     return { type: "consume" };
   };

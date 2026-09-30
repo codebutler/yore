@@ -127,7 +127,7 @@ export function createButlerDriver(
   function showTipBalloon(opts: TipBalloonOpts): void {
     stopSpeaking();
     const root = new Box().flexCol().gap(8).size(13).lineHeight(1.35);
-    root.child(new Span(opts.prompt).color(fg(0.9)));
+    root.child(new Span(opts.prompt).foreground(fg(0.9)));
 
     // Built BEFORE the choice list so each button's handler closes over an
     // already-initialized binding — the previous shape declared it after the
@@ -138,7 +138,7 @@ export function createButlerDriver(
       .items("center")
       .mT(2)
       .size(12)
-      .color(fg(0.7))
+      .foreground(fg(0.7))
       .noSelect();
 
     const list = new Box().flexCol().gap(4).m(0).p(0);
@@ -148,21 +148,21 @@ export function createButlerDriver(
         .h(8)
         .rounded(999)
         .flexNone()
-        .bg(accent())
+        .background(accent())
         .shadow(fg(0.25), 0, 0, 0, 1, true);
       list.child(
         new Button()
           .inlineFlex()
           .items("center")
           .gap(8)
-          .color(accent())
+          .foreground(accent())
           .underline()
           .cursor("pointer")
-          .bg(transparent())
+          .background(transparent())
           .noBorder()
           .p(0)
           .align("left")
-          .hover(new Style().color(accent(0.85)))
+          .hover(new Style().foreground(accent(0.85)))
           .children([bullet, new Span(c.label)])
           .onClick(() => opts.onChoice(c.id, againBox.isChecked())),
       );
@@ -176,7 +176,7 @@ export function createButlerDriver(
     const out: RenderSegment[] = [];
     for (const s of splitStageDirections(text)) {
       const seg = new Span(s.text);
-      if (s.em) seg.italic().color(fg(0.65));
+      if (s.em) seg.italic().foreground(fg(0.65));
       out.push({ node: seg, start: s.start, end: s.end, full: s.text, last: s.text });
     }
     replaceReply(...out.map((segment) => segment.node));
@@ -188,7 +188,7 @@ export function createButlerDriver(
     replaceReply(
       new Box()
         .italic()
-        .color(fg(0.6))
+        .foreground(fg(0.6))
         .text(String(text ?? "")),
     );
     scrollReplyToBottom();
@@ -203,8 +203,8 @@ export function createButlerDriver(
           .padY(4)
           .padX(8)
           .rounded(4)
-          .bg(fg(0.06))
-          .color(fg(0.8))
+          .background(fg(0.06))
+          .foreground(fg(0.8))
           .italic()
           .text(msg);
         replaceReply(node);

@@ -164,11 +164,11 @@ test("passive hover and parent-hover follow physical presentation ancestry witho
   const app = fixture();
   let moves = 0;
   const passive = app.child
-    .hover(new Style().bg(Color.accent.withOpacity(0.31)))
+    .hover(new Style().background(Color.accent.withOpacity(0.31)))
     .parentHover(new Style().opacity(0.44));
   const sibling = new Column().w(20).h(20);
   try {
-    app.root.hover(new Style().bg(Color.accent.withOpacity(0.29)));
+    app.root.hover(new Style().background(Color.accent.withOpacity(0.29)));
     app.root.child(sibling).flush();
 
     app.renderer.pointer(app.tree, { type: "move", x: 5, y: 5, pointerId: 51 });
@@ -221,7 +221,7 @@ test("stationary pointer presentation follows reparenting and hidden topology", 
   const oldParent = app.root;
   const newParent = new Column().w(100).h(40);
   try {
-    app.child.hover(new Style().bg(Color.accent.withOpacity(0.32)));
+    app.child.hover(new Style().background(Color.accent.withOpacity(0.32)));
     oldParent.child(newParent).flush();
     app.renderer.pointer(app.tree, { type: "move", x: 5, y: 5, pointerId: 61 });
     expect(app.tree.presentationPath).toEqual([app.child.id, oldParent.id]);
@@ -251,15 +251,17 @@ test("focus-within follows accepted focus through same-tree reparent and retirem
   const first = new Column()
     .w(40)
     .h(40)
-    .focusWithin(new Style().bg(Color.accent.withOpacity(0.41)));
+    .focusWithin(new Style().background(Color.accent.withOpacity(0.41)));
   const second = new Column()
     .w(40)
     .h(40)
-    .focusWithin(new Style().bg(Color.accent.withOpacity(0.42)));
+    .focusWithin(new Style().background(Color.accent.withOpacity(0.42)));
   try {
     app.root.remove(app.child);
     app.root.children([first, second]);
-    first.child(app.child.tabIndex(0).focusWithin(new Style().bg(Color.accent.withOpacity(0.43))));
+    first.child(
+      app.child.tabIndex(0).focusWithin(new Style().background(Color.accent.withOpacity(0.43))),
+    );
     app.root.flush();
     expect(
       app.renderer.requestFocus(app.tree, {

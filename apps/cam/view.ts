@@ -63,7 +63,7 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
         .relative()
         .top(-1)
         .h(15.25)
-        .color(accent(0.7)),
+        .foreground(accent(0.7)),
     )
     .onClick((e) => opts.onFilterClick({ left: e.bounds.left, bottom: e.bounds.bottom }));
 
@@ -78,7 +78,7 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
   const detail = new Box()
     .flexRow()
     .gap(6)
-    .color(accent(0.85))
+    .foreground(accent(0.85))
     .size(13)
     .letterSpacing(0.04)
     .child(new Label().text("DETAIL"));
@@ -105,14 +105,14 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
     .flexRow()
     .items("center")
     .justify("center")
-    .bg(hex("#000"))
+    .background(hex("#000"))
     .repeatingLinearGradient(0, [
       { color: hex("#111"), position: px(0) },
       { color: hex("#111"), position: px(2) },
       { color: hex("#1a1a1a"), position: px(2) },
       { color: hex("#1a1a1a"), position: px(4) },
     ])
-    .color(hex("#888"))
+    .foreground(hex("#888"))
     .weight(700)
     .size(14)
     .mono()
@@ -129,7 +129,7 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
     .wFull()
     .hFull()
     .objectFit("contain")
-    .bg(hex("#000"))
+    .background(hex("#000"))
     .imageRendering("auto");
   const sampler = new Canvas().absolute().top(0).left(0).w(1).h(1).opacity(0).noPointer();
   const camera = new CameraSource();
@@ -137,7 +137,7 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
     .grow()
     .relative()
     .clip()
-    .bg(hex("#000"))
+    .background(hex("#000"))
     .minH(0)
     .child(output)
     .child(sampler)
@@ -148,7 +148,14 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
   const statusbar = new StatusBar().child(status);
 
   const root = cx.window;
-  root.flexCol().boxBorder().fill().bg(bgWindow()).child(toolbar).child(host).child(statusbar);
+  root
+    .flexCol()
+    .boxBorder()
+    .fill()
+    .background(bgWindow())
+    .child(toolbar)
+    .child(host)
+    .child(statusbar);
 
   return {
     root,

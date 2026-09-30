@@ -142,7 +142,7 @@ function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "
   });
 
   const root = window;
-  root.fill().bg(bgWindow()).child(split).child(statusbar);
+  root.fill().background(bgWindow()).child(split).child(statusbar);
 
   table.bindData(
     computed(() => {

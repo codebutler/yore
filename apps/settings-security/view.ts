@@ -45,13 +45,13 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
       .justify("center")
       .w(size)
       .h(size)
-      .bg(accent(0.1))
+      .background(accent(0.1))
       .border(accent(0.35))
-      .child(new Icon(name).w(iconSize).h(iconSize).color(accent(0.9)));
+      .child(new Icon(name).w(iconSize).h(iconSize).foreground(accent(0.9)));
   }
 
   const hint = (text: string): Label =>
-    new Label().size(13).lineHeight(1.45).color(fg(0.55)).text(text);
+    new Label().size(13).lineHeight(1.45).foreground(fg(0.55)).text(text);
 
   // Full-bleed panel: Panel window with the horizontal padding moved onto the
   // title/rows/footer, so row hover washes run edge to edge.
@@ -91,7 +91,7 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
         .grow()
         .minW(0)
         .child(new Bold().size(19).letterSpacing(0.04).text("Security"))
-        .child(new Span().size(13).color(fg(0.6)).ellipsis().bindText(summaryLine)),
+        .child(new Span().size(13).foreground(fg(0.6)).ellipsis().bindText(summaryLine)),
     );
 
   // ── script permissions (issue #66) ──
@@ -107,18 +107,18 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
             .gap(8)
             .padY(3)
             .padX(10)
-            .hover(new Style().bg(accent(0.08)))
+            .hover(new Style().background(accent(0.08)))
             .child(
               new Icon((APP_META[perm.appId]?.icon || "px-script").replace(/^px-/, ""))
                 .w(16)
                 .h(16)
-                .color(accent(0.8))
+                .foreground(accent(0.8))
                 .flexNone(),
             )
             .child(
               new Span()
                 .grow()
-                .color(fg(0.95))
+                .foreground(fg(0.95))
                 .ellipsis()
                 .text(APP_META[perm.appId]?.label || perm.appId),
             )
@@ -158,7 +158,7 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
     .technicalFont()
     .size(16)
     .w(384)
-    .color(fg(0.9))
+    .foreground(fg(0.9))
     .child(header)
     .child(permsPanel);
 

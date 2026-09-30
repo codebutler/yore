@@ -15,7 +15,12 @@ import {
 } from "./prelude.ts";
 import { addControl, setCode } from "./form-model.ts";
 import { addForm, blankProject, replaceForm, type ProjectDoc } from "./project-model.ts";
-import { startTestRun } from "./test-run.ts";
+import { startTestRun as startRun } from "./test-run.ts";
+import { wireByName } from "./test-wiring.ts";
+
+/** The fixtures write their handlers as `button1_Click`; test-wiring.ts
+ *  wires them, as the Events panel would. */
+const startTestRun: typeof startRun = (p, ...rest) => startRun(wireByName(p), ...rest);
 
 const CONTROLS = [
   { id: "c_btn", name: "button1", type: "Button" },
@@ -122,13 +127,23 @@ describe("prelude source", () => {
     expect(closeFormSource("f_2")).toBe('WrenchForms_.byId_("f_2").close()');
   });
 
-  test("event objects: the form first, then each control with its events", () => {
-    expect(eventObjects(CONTROLS)[0]!.events.slice(0, 2)).toEqual(["Load", "Unload"]);
-    expect(eventObjects(CONTROLS)[2]!.params?.KeyDown).toEqual(["e"]);
-    // A PressSample says little a handler needs: the stub leaves `e` out.
-    expect(eventObjects(CONTROLS)[1]!.params?.Click).toEqual([]);
-    expect(eventObjects(CONTROLS)[2]!.events).toContain("Input");
-    expect(eventObjects(CONTROLS)[2]!.events).not.toContain("Change");
+  test("event objects: the form first, then each control with its events, wiring and types", () => {
+    const objects = eventObjects({
+      form: { handlers: { Load: "loaded" } },
+      controls: [{ ...CONTROLS[0]!, handlers: { Click: "go" } }, ...CONTROLS.slice(1)],
+      menus: [],
+    });
+    expect(objects[0]!.own).toBe(true);
+    expect(objects[0]!.events.slice(0, 2)).toEqual(["Load", "Unload"]);
+    expect(objects[0]!.wired).toEqual({ Load: "loaded" });
+    expect(objects[0]!.samples.Load).toBe("FormLoadEvent");
+    // A handler's parameter is its event's class, with the control's type.
+    expect(objects[1]!.wired).toEqual({ Click: "go" });
+    expect(objects[1]!.samples.Click).toBe("PressSample(of Button)");
+    expect(objects[2]!.samples.KeyDown).toBe("KeySample(of Input)");
+    expect(objects[2]!.wired).toEqual({});
+    expect(objects[2]!.events).toContain("Input");
+    expect(objects[2]!.events).not.toContain("Change");
   });
 });
 
@@ -371,6 +386,7 @@ doc.font = Font.new("code", 14)
 doc.line("page two\nand three")
 System.print([doc.pageCount, doc.font])
 Printer.print(doc, {"orientation": "landscape"})`);
+
     expect([rc, run.vm.errors()]).toEqual([0, []]);
     expect(run.vm.errors()).toEqual([]);
     expect(run.vm.output()).toBe("1\n[2, code 14px]\n");

@@ -52,10 +52,10 @@ function crumbButton(label: string, icon: string | null, onClick: () => void): G
     .lineHeight(18 / 14)
     .rounded(4)
     .border(transparent())
-    .color(fg(0.9))
+    .foreground(fg(0.9))
     .minW(0)
     .cursor("pointer")
-    .hover(new Style().bg(fg(0.08)))
+    .hover(new Style().background(fg(0.08)))
     .onClick(onClick);
   if (icon) b.child(new Icon(icon).w(14).h(14));
   b.child(new Span(label));
@@ -135,7 +135,7 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
       .flexNone()
       .borderTop(fg(0.15))
       .borderBottom(fg(0.15))
-      .bg(bgInput()),
+      .background(bgInput()),
   );
 
   // ── Entry table ──────────────────────────────────────────────────
@@ -211,7 +211,7 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
     .justify("center")
     .gap(6)
     .grow()
-    .color(fg(0.6))
+    .foreground(fg(0.6))
     .align("center")
     .p(24)
     .child(new Icon("archive").w(48).h(48).opacity(0.5))
@@ -240,9 +240,9 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
     .padY(2)
     .rounded(4)
     .border(fg(0.25))
-    .bg(bgButton())
-    .color(fg(0.9))
-    .hover(new Style().bg(fg(0.08)))
+    .background(bgButton())
+    .foreground(fg(0.9))
+    .hover(new Style().background(fg(0.08)))
     .child(new Icon("external-link").w(14).h(14))
     .child(new Span("Close"))
     .onClick(() => store.closePreview());
@@ -255,7 +255,7 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
     .padY(5)
     .flexNone()
     .borderBottom(fg(0.15))
-    .bg(bgInput())
+    .background(bgInput())
     .child(previewName)
     .child(closeBtn);
 
@@ -300,11 +300,11 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
     .preWrap()
     .wordBreak("break-word")
     .size(15)
-    .color(fg(0.92));
+    .foreground(fg(0.92));
   textPre.bindVisible(computed(() => store.preview.get().kind === "text"));
   textPre.bindText(computed(() => store.preview.get().text));
 
-  const unsupported = new Box().flexCol().items("center").color(fg(0.6)).align("center");
+  const unsupported = new Box().flexCol().items("center").foreground(fg(0.6)).align("center");
   unsupported.child(new Label().text("No preview for this file type.")).child(
     new Label()
       .size(12)
@@ -335,7 +335,7 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
     .inset(0)
     .z(5)
     .flexCol()
-    .bg(bgWindow())
+    .background(bgWindow())
     .child(previewBar)
     .child(previewBody);
   preview.bindVisible(computed(() => store.preview.get().kind !== "none"));

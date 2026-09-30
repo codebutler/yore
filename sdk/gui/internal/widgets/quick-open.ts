@@ -179,7 +179,7 @@ export function openQuickOpen<T>(
     .gap(4)
     .p(6)
     .w(width)
-    .bg(windowColor())
+    .background(windowColor())
     .border(foregroundColor(0.35))
     .shadow(foregroundColor(0.3), 0, 4, 14)
     .ariaLabel(options.placeholder)

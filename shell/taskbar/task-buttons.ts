@@ -179,7 +179,7 @@ function makeTaskButton(model: TaskModel, narrowViewport: Signal<boolean>): Box 
     overlayOffset: -2,
     badge: 5,
     accent: 1,
-  }).color(accentColor(0.95));
+  }).foreground(accentColor(0.95));
   glyph.own(
     effect(() => {
       glyph.spec(model.glyph.get());
@@ -195,7 +195,7 @@ function makeTaskButton(model: TaskModel, narrowViewport: Signal<boolean>): Box 
     .wFull()
     .hFull()
     .border(accentColor(0.35))
-    .bg(transparentColor())
+    .background(transparentColor())
     .repeatingLinearGradient(0, [
       { color: transparentColor(), position: px(0) },
       { color: transparentColor(), position: px(1) },
@@ -211,9 +211,9 @@ function makeTaskButton(model: TaskModel, narrowViewport: Signal<boolean>): Box 
     .controlId(taskButtonControlId(model.win))
     .reorderItem(model.identity)
     .bindPressed(model.pressed)
-    .selectedStyle(new Style().bg(accentColor(0.18)))
-    .hover(new Style().bg(accentColor(0.08)))
-    .active(new Style().bg(accentColor(0.18)))
+    .selectedStyle(new Style().background(accentColor(0.18)))
+    .hover(new Style().background(accentColor(0.08)))
+    .active(new Style().background(accentColor(0.18)))
     .child(glyph)
     .child(title)
     .motion(["opacity", "border", "background"], 140, "ease-out");
@@ -377,7 +377,7 @@ export function createTaskButtons(): Box {
     .padL(12)
     .cursor("pointer")
     .bindSelected(drawerOpen)
-    .selectedStyle(new Style().bg(accentColor(0.18)))
+    .selectedStyle(new Style().background(accentColor(0.18)))
     .bindVisible(computed(() => mobileState.get() && switcherHasAnyWindow.get()));
   switcher.own(effect(() => switcher.semantics({ pressed: drawerOpen.get() })));
   const switcherIcon = new Glyph(switcherGlyph.get(), {
@@ -404,7 +404,7 @@ export function createTaskButtons(): Box {
     .inlineFlex()
     .items("center")
     .justify("center")
-    .color(fg(0.85))
+    .foreground(fg(0.85))
     .noDrag()
     .ariaLabel("Close window")
     .bindVisible(switcherHasWindow)
@@ -415,7 +415,7 @@ export function createTaskButtons(): Box {
         .left("50%")
         .w(12)
         .h(1.5)
-        .bg(fg(0.85))
+        .background(fg(0.85))
         .translate(percent(-50), percent(-50))
         .rotate(45),
       new IconStroke()
@@ -424,7 +424,7 @@ export function createTaskButtons(): Box {
         .left("50%")
         .w(12)
         .h(1.5)
-        .bg(fg(0.85))
+        .background(fg(0.85))
         .translate(percent(-50), percent(-50))
         .rotate(-45),
     ])
@@ -476,7 +476,7 @@ export function createTaskButtons(): Box {
     const content = new Box()
       .flexCol()
       .h("100%")
-      .bg(windowColor())
+      .background(windowColor())
       .borderBottom(accentColor(0.55))
       .repeatingLinearGradient(0, [
         { color: transparentColor(), position: px(0) },
@@ -500,7 +500,7 @@ export function createTaskButtons(): Box {
       .size(16)
       .borderBottom(accentColor(0.2))
       .cursor("pointer")
-      .hover(new Style().bg(accentColor(0.12)))
+      .hover(new Style().background(accentColor(0.12)))
       .child(new Icon("grid-2x2").w(18).h(18).flexNone())
       .child(new Span("Show desktop"))
       .onClick(() => {
@@ -522,8 +522,8 @@ export function createTaskButtons(): Box {
           .overflow("hidden")
           .cursor("pointer")
           .bindSelected(model.pressed)
-          .selectedStyle(new Style().bg(accentColor(0.12)))
-          .active(new Style().bg(accentColor(0.18)))
+          .selectedStyle(new Style().background(accentColor(0.12)))
+          .active(new Style().background(accentColor(0.18)))
           .onClick(() => {
             if (win.frameState().minimized) restoreWindow(win);
             else win.activate();
@@ -537,7 +537,7 @@ export function createTaskButtons(): Box {
           badge: 6,
           accent: 1,
         })
-          .color(accentColor(0.95))
+          .foreground(accentColor(0.95))
           .bindOpacity(computed(() => (model.minimized.get() ? 0.55 : 1)));
         icon.own(effect(() => icon.spec(model.glyph.get())));
         const label = new Span()

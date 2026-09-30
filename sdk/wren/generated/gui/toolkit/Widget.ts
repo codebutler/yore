@@ -530,12 +530,6 @@ export const Widget = defineClass("Widget", {
       { fluent: true },
     ),
     noBorder: method({}, t.void, "Removes the widget's border.", { fluent: true }),
-    color: method({ value: t.value(Color) }, t.void, "Sets the colour of the widget's text.", {
-      fluent: true,
-    }),
-    bg: method({ value: t.value(Color) }, t.void, "Sets the widget's background colour.", {
-      fluent: true,
-    }),
     opacity: method(
       { value: t.num },
       t.void,
@@ -558,10 +552,10 @@ export const Widget = defineClass("Widget", {
       { signal: t.any },
       t.void,
       "Follows a signal with the background colour.",
-      { wren: "Signal.bind_(this, signal) {|v| this.bg(v) }\nreturn this", fluent: true },
+      { wren: "Signal.bind_(this, signal) {|v| this.background(v) }\nreturn this", fluent: true },
     ),
     bindForeground: method({ signal: t.any }, t.void, "Follows a signal with the text colour.", {
-      wren: "Signal.bind_(this, signal) {|v| this.color(v) }\nreturn this",
+      wren: "Signal.bind_(this, signal) {|v| this.foreground(v) }\nreturn this",
       fluent: true,
     }),
     size: method(

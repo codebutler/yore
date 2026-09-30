@@ -130,7 +130,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
   function actionBtn(label: string, onClick: () => void, danger = false): Button {
     return new Button()
       .text(label)
-      .when(danger, (b) => b.color(accent(1)))
+      .when(danger, (b) => b.foreground(accent(1)))
       .bindEnabled(computed(() => !busy.get()))
       .onClick(onClick);
   }
@@ -173,7 +173,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
       trailing: actions,
     })
       .border(fg(0.18))
-      .bg(bgInput())
+      .background(bgInput())
       .child(
         new Box()
           .grow()
@@ -182,7 +182,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
           .child(new Label().weight("bold").text(pkg.title))
           .child(
             new Label()
-              .color(fg(0.65))
+              .foreground(fg(0.65))
               .text(
                 `${ownerLabel(pkg.pkgId)} · ${fmtSize(pkg.bytes)} · ${statusText}${installedVer}`,
               ),
@@ -193,13 +193,13 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
   void refresh();
 
   const root = cx.window;
-  root.title("Add/Remove Programs").fill().bg(bgWindow());
+  root.title("Add/Remove Programs").fill().background(bgWindow());
   root
     .child(
       new Label()
         .padY(10)
         .padX(12)
-        .color(fg(0.75))
+        .foreground(fg(0.75))
         .borderBottom(fg(0.2))
         .text(
           "Currently available packages. Install a package to download and mount it; remove one to free its storage.",

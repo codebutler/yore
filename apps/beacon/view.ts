@@ -515,7 +515,7 @@ function beaconView(
     .padY(4)
     .padX(6)
     .size(14)
-    .color(fg(0.9))
+    .foreground(fg(0.9))
     .autocomplete("off")
     .spellcheck(false)
     .placeholder("Search posts…");
@@ -572,8 +572,8 @@ function beaconView(
         count > 0
           ? new Badge()
               .tabularNums()
-              .bg(accent(0.2))
-              .color(accent(1))
+              .background(accent(0.2))
+              .foreground(accent(1))
               .padX(6)
               .size(em(0.85))
               .text(String(count))
@@ -584,7 +584,12 @@ function beaconView(
     const name = new Span().clip().ellipsis().nowrap();
     if (f.online) {
       name.child(
-        new Dot(6).inlineFlex().mR(5).lineAlign("middle").bg(accent(1)).tooltip("online now"),
+        new Dot(6)
+          .inlineFlex()
+          .mR(5)
+          .lineAlign("middle")
+          .background(accent(1))
+          .tooltip("online now"),
       );
     }
     name.child(new Span(nameForAuthor(f.pubkey)));
@@ -685,7 +690,7 @@ function beaconView(
     });
 
     const dot = new Dot(7).mT(6);
-    dot.own(effect(() => void dot.bg(isUnread.get() ? accent(1) : transparent())));
+    dot.own(effect(() => void dot.background(isUnread.get() ? accent(1) : transparent())));
 
     const title = new Label()
       .clip()
@@ -787,7 +792,7 @@ function beaconView(
       .grow()
       .wFull()
       .noBorder()
-      .bg(bgWindow());
+      .background(bgWindow());
     return (
       new Box()
         .flexCol()
@@ -814,14 +819,14 @@ function beaconView(
       .padY(4)
       .padX(6)
       .size(14)
-      .color(fg(0.9))
+      .foreground(fg(0.9))
       .placeholder("Post title")
       .maxLen(200);
     const body = new TextArea()
       .grow()
       .minH(0)
       .resize("none")
-      .color(fg(0.9))
+      .foreground(fg(0.9))
       .placeholder("Write your post… Markdown supported.");
     const preview = new WebView()
       .sandbox(ARTICLE_SANDBOX)
@@ -829,7 +834,7 @@ function beaconView(
       .minH(0)
       .wFull()
       .border(fg(0.2))
-      .bg(bgWindow());
+      .background(bgWindow());
     const canPublish = signal(false);
     const sync = () => canPublish.set(titleInput.getValue().trim().length > 0);
     titleInput.onInput(sync);
@@ -876,7 +881,7 @@ function beaconView(
       .padY(10)
       .padX(12)
       .gap(8)
-      .bg(bgWindow())
+      .background(bgWindow())
       .child(titleInput)
       .child(
         new Box().child(

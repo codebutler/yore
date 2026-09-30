@@ -1,4 +1,4 @@
-version: 8
+version: 9
 project:
   name: Contacts
   description: "A library: its Contacts class keeps an address book any project can import."
@@ -10,6 +10,8 @@ forms:
       text: Contacts (library)
       width: 280
       height: 200
+      handlers:
+        Load: formLoad
     controls:
       - id: c_cards
         type: ListBox
@@ -22,11 +24,11 @@ forms:
         props: {}
     menus: []
     code: |
-      import "gui/form" for Form
+      import "gui/form" for Form, FormLoadEvent
 
       // Run the library on its own: it lists what Contacts knows.
       class Try is Form {
-        Form_Load() {
+        formLoad(e as FormLoadEvent) {
           cards.options = Contacts.all.map {|c| Contacts.card(c) }.toList
         }
       }

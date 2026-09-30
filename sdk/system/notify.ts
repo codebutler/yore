@@ -159,8 +159,8 @@ function actionRow(
         .text(label)
         .padY(2)
         .padX(10)
-        .color(fg())
-        .bg(bgButton())
+        .foreground(fg())
+        .background(bgButton())
         .border(fg(0.35))
         .onClick(() => {
           onAction?.(label);
@@ -183,8 +183,8 @@ function buildToast(opts: { title?: string } = {}): {
     .maxW(320)
     .padY(8)
     .padX(12)
-    .bg(bgWindow())
-    .color(fg())
+    .background(bgWindow())
+    .foreground(fg())
     .border(fg(0.35))
     .shadow(rgb(0, 0, 0, 0.25), 2, 2, 0)
     .uiFont()
@@ -197,7 +197,7 @@ function buildToast(opts: { title?: string } = {}): {
     .motion(["opacity", "transform"], 150);
   // The native toast title was a block-level div. Keep that geometry here;
   // Bold is inline by default because most app copy composes it into a line.
-  if (opts.title) toast.child(new Bold(opts.title).display("block").mB(2).color(accent()));
+  if (opts.title) toast.child(new Bold(opts.title).display("block").mB(2).foreground(accent()));
   const body = new Span().preWrap();
   toast.child(body);
   host.child(toast);

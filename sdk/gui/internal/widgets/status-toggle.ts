@@ -60,10 +60,10 @@ export class StatusToggle extends GhostButton {
       .padY(1)
       .padX(3)
       .noBorder()
-      .bg(transparentColor())
-      .color(foregroundColor(0.5))
-      .hover(new Style().color(foregroundColor(0.85)))
-      .selectedStyle(new Style().color(accentColor()))
+      .paintBackground(transparentColor())
+      .paintForeground(foregroundColor(0.5))
+      .hover(new Style().foreground(foregroundColor(0.85)))
+      .selectedStyle(new Style().foreground(accentColor()))
       .onClick(() => {
         const on = !this.isPressed();
         this.pressed(on);

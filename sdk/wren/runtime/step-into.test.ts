@@ -1,6 +1,6 @@
 // Step Into from design (F8 with no program running): the run starts
 // stopped on the first line of the user's own code — the startup form's
-// Form_Load, or Main.run() — on the real worker VM with Wrench's prelude,
+// Load handler, or Main.run() — on the real worker VM with Wrench's prelude,
 // boot and start sources. It used to run to the end: the start was a pause()
 // requested between interprets, which the startup interpret's arm discards.
 import { describe, expect, test } from "bun:test";
@@ -16,7 +16,12 @@ import {
   setProjectInfo,
   type ProjectDoc,
 } from "./project-model.ts";
-import { startTestRun } from "./test-run.ts";
+import { startTestRun as startRun } from "./test-run.ts";
+import { wireByName } from "./test-wiring.ts";
+
+/** The fixtures write their handlers as `button1_Click`; test-wiring.ts
+ *  wires them, as the Events panel would. */
+const startTestRun: typeof startRun = (p, ...rest) => startRun(wireByName(p), ...rest);
 
 /** Starts `p` as Step Into from design does, taking `steps` resumes in turn
  *  (then Continue); returns each stop's function and source line text. */
@@ -38,7 +43,7 @@ async function stepFromDesign(p: ProjectDoc, steps: ("stepInto" | "stepOver")[])
 }
 
 describe("Step Into from design", () => {
-  test("stops on the startup form's Form_Load first line (Address Book)", async () => {
+  test("stops on the startup form's Load handler's first line (Address Book)", async () => {
     const p = parseProject(
       readFileSync(
         new URL("../../../apps/wrench/samples/address-book.wrench", import.meta.url),
@@ -49,7 +54,7 @@ describe("Step Into from design", () => {
     try {
       expect(stops[0]).toEqual({
         reason: "step",
-        function: "Form_Load()",
+        function: "formLoad(_)",
         text: "Contacts.load()",
       });
       // Into Contacts.load(), then over its first statement.

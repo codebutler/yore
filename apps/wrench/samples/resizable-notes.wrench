@@ -1,4 +1,4 @@
-version: 8
+version: 9
 project:
   name: ""
   description: ""
@@ -10,6 +10,10 @@ forms:
       text: Resizable Notes
       width: 480
       height: 320
+      handlers:
+        Load: formLoad
+        MouseUp: formMouseUp
+        Resize: formResize
     controls:
       - id: c_tools
         type: Row
@@ -33,6 +37,8 @@ forms:
         height: 30
         tabIndex: 1
         parent: c_tools
+        handlers:
+          Click: newButtonClick
         props:
           text: "&New"
           heightSizing: fill
@@ -45,6 +51,8 @@ forms:
         height: 30
         tabIndex: 2
         parent: c_tools
+        handlers:
+          Click: upperButtonClick
         props:
           text: "&UPPER"
           heightSizing: fill
@@ -57,6 +65,8 @@ forms:
         height: 30
         tabIndex: 3
         parent: c_tools
+        handlers:
+          Click: lowerButtonClick
         props:
           text: "&lower"
           heightSizing: fill
@@ -82,6 +92,8 @@ forms:
         width: 350
         height: 222
         tabIndex: 5
+        handlers:
+          Input: bodyInput
         props:
           value: Text1
           heightSizing: fill
@@ -133,6 +145,8 @@ forms:
         height: 30
         tabIndex: 9
         parent: c_side
+        handlers:
+          Click: clearButtonClick
         props:
           text: "&Clear"
           widthSizing: fill
@@ -155,6 +169,8 @@ forms:
         width: 80
         height: 28
         tabIndex: 11
+        handlers:
+          Click: okButtonClick
         props:
           text: OK
           anchor: bottom right
@@ -166,16 +182,19 @@ forms:
         parent: mn_file
         name: fileNew
         text: New
+        handler: fileNewClick
       - id: mn_open
         parent: mn_file
         name: fileOpen
         text: "Open…"
         shortcut: Ctrl+O
+        handler: fileOpenClick
       - id: mn_save
         parent: mn_file
         name: fileSave
         text: Save
         shortcut: Ctrl+S
+        handler: fileSaveClick
       - id: mn_sep1
         parent: mn_file
         separator: true
@@ -191,6 +210,7 @@ forms:
         parent: mn_file
         name: fileExit
         text: Exit
+        handler: fileExitClick
       - id: mn_view
         name: view
         text: View
@@ -199,6 +219,7 @@ forms:
         name: viewWordCount
         text: Word Count
         checked: true
+        handler: viewWordCountClick
       - id: mn_edit
         name: edit
         text: Edit
@@ -207,13 +228,13 @@ forms:
         parent: mn_edit
         name: editUpper
         text: UPPERCASE
-        handler: Convert_Click
+        handler: convert
         tag: upper
       - id: mn_lower
         parent: mn_edit
         name: editLower
         text: lowercase
-        handler: Convert_Click
+        handler: convert
         tag: lower
       - id: mn_sep3
         parent: mn_edit
@@ -222,64 +243,65 @@ forms:
         parent: mn_edit
         name: editClearHistory
         text: Clear History
+        handler: editClearHistoryClick
     code: |
-      import "gui/form" for Form
-      import "gui/toolkit" for Menu
+      import "gui/form" for Form, FormLoadEvent
+      import "gui/toolkit" for Menu, WidgetResizeEvent, TextControlInputEvent, TextArea, PressSample, Button, MenuClickEvent, MouseSample
       import "system/files" for Files
       import "system/dialog" for Dialog
 
       class Notes is Form {
-        Form_Load() {
+        formLoad(e as FormLoadEvent) {
           body.value = "Resize this window. The toolbar stretches, the notes grow, the History column and the OK button keep to their edges. The title's menu has File and View; right-click the form for Edit."
           _path = "/Home/Documents/Notes.txt"
           countWords_()
         }
 
         // Runs when the form first shows and whenever its window is resized.
-        Form_Resize() {
+        formResize(e as WidgetResizeEvent) {
           sizeLabel.text = "%(this.width) x %(this.height)"
         }
 
         // Change hears the user typing; code that sets Body.text calls
         // countWords_() itself (setting a property raises no event).
-        body_Input() { countWords_() }
+        bodyInput(e as TextControlInputEvent(of TextArea)) { countWords_() }
 
         countWords_() {
           var words = body.value.split(" ").where {|w| w != "" }.count
           count.text = "%(words) words"
         }
 
-        newButton_Click() {
+        // The toolbar's buttons and the menus' items do the same things.
+        newButtonClick(e as PressSample(of Button)) { new_() }
+        upperButtonClick(e as PressSample(of Button)) { upper_() }
+        lowerButtonClick(e as PressSample(of Button)) { lower_() }
+        clearButtonClick(e as PressSample(of Button)) { history.clearOptions() }
+
+        new_() {
           body.value = ""
           countWords_()
           history.addOption("New")
         }
 
-        upperButton_Click() {
+        upper_() {
           body.value = convert_(body.value, 97, 122, -32)
           history.addOption("UPPER")
         }
 
-        lowerButton_Click() {
+        lower_() {
           body.value = convert_(body.value, 65, 90, 32)
           history.addOption("lower")
         }
 
-        clearButton_Click() {
-          history.clearOptions()
-        }
-
-        okButton_Click() {
+        okButtonClick(e as PressSample(of Button)) {
           this.close()
         }
 
         // ── The titlebar menu (File, View) and a popup (Edit) ──────────────────
 
-        fileNew_Click() {
-          this.newButton_Click()
-        }
+        fileNewClick(e as MenuClickEvent) { new_() }
 
-        fileOpen_Click() {
+        fileOpenClick(e as MenuClickEvent) {
           var path = Dialog.openFile({"folder": "/Home/Documents", "title": "Open"})
           if (path == null) return
           body.value = Files.readText(path)
@@ -287,38 +309,36 @@ forms:
           remember_(path)
         }
 
-        fileSave_Click() {
+        fileSaveClick(e as MenuClickEvent) {
           Files.writeText(_path, body.value)
           remember_(_path)
           history.addOption("Saved")
         }
 
-        fileExit_Click() {
+        fileExitClick(e as MenuClickEvent) {
           this.close()
         }
 
         // A checked item.
-        viewWordCount_Click() {
+        viewWordCountClick(e as MenuClickEvent) {
           viewWordCount.checked = !viewWordCount.checked
           count.visible = viewWordCount.checked
         }
 
         // UPPERCASE and lowercase share this handler (their Handler property):
         // e.source is the item picked, and its Tag says which it is.
-        Convert_Click(e) {
+        convert(e as MenuClickEvent) {
           if (e.source.tag == "upper") {
-            this.upperButton_Click()
+            upper_()
           } else {
-            this.lowerButton_Click()
+            lower_()
           }
         }
 
-        editClearHistory_Click() {
-          this.clearButton_Click()
-        }
+        editClearHistoryClick(e as MenuClickEvent) { history.clearOptions() }
 
         // Edit is a hidden top-level item: it pops up here, not in the title's menu.
-        Form_MouseUp(e) {
+        formMouseUp(e as MouseSample) {
           if (e.button == "right") this.popupMenu(edit)
         }
 

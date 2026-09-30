@@ -10,15 +10,19 @@ export const Style = defineClass("Style", {
   wire: "gui/toolkit.Style",
   description:
     "How a widget looks in one of its states: a background, a colour, a border, an outline, a weight… Build one and give it to the state: `hover(style)`, `active(style)`, `selectedStyle(style)`, `focusStyle(style)`. Only what it sets changes; the rest stays the widget's own.",
-  docs: '```wren\nimport "gui/toolkit" for Button, Style\nimport "std/color" for Color\nvar go = Button.new("Go").hover(Style.new().bg(Color.accent.withOpacity(0.12)).underline())\nSystem.print(go.text) //> Go\n```',
+  docs: '```wren\nimport "gui/toolkit" for Button, Style\nimport "std/color" for Color\nvar go = Button.new("Go").hover(Style.new().background(Color.accent.withOpacity(0.12)).underline())\nSystem.print(go.text) //> Go\n```',
   constructors: {
     new: ctor({}, "Makes an empty style: it changes nothing until you set something.", {
       host: true,
     }),
   },
   methods: {
-    bg: method({ value: t.value(Color) }, t.void, "Sets the background colour.", { fluent: true }),
-    color: method({ value: t.value(Color) }, t.void, "Sets the text colour.", { fluent: true }),
+    background: method({ value: t.value(Color) }, t.void, "Sets the background colour.", {
+      fluent: true,
+    }),
+    foreground: method({ value: t.value(Color) }, t.void, "Sets the text colour.", {
+      fluent: true,
+    }),
     opacity: method(
       { value: t.num },
       t.void,

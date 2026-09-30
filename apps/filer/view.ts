@@ -90,7 +90,7 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     .flex("0 0 168px")
     .minH(0)
     .minW(0)
-    .bg(accentColor(0.03))
+    .background(accentColor(0.03))
     .child(tree);
 
   // View-mode toggle — the shared ViewToggle widget (shell-migration epic
@@ -114,9 +114,9 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     .padX(6)
     .padY(1)
     .border(accentColor(0.3))
-    .bg(bgButton())
-    .color(fg())
-    .hover(new Style().color(fg(0.85)))
+    .background(bgButton())
+    .foreground(fg())
+    .hover(new Style().foreground(fg(0.85)))
     .tooltip("Find (Ctrl/⌘+F)")
     .ariaLabel("Find")
     .child(new Icon("search").w(15).h(15))
@@ -138,13 +138,13 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
   const findScope = new Label()
     .size(14)
     .italic()
-    .color(fg(0.6))
+    .foreground(fg(0.6))
     .flexNone()
     .nowrap()
     .bindText(findScopeText);
   const findCount = new Label()
     .size(14)
-    .color(fg(0.6))
+    .foreground(fg(0.6))
     .tabularNums()
     .flexNone()
     .nowrap()

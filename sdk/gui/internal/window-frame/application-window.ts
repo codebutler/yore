@@ -121,7 +121,7 @@ function buildTitlebar(
     .padX(isPaper ? 6 : 10)
     .h(compact ? 12 : 18)
     .lineHeight(compact ? "12px" : "18px")
-    .color(isPaper ? accentColor() : foregroundColor(0.75))
+    .foreground(isPaper ? accentColor() : foregroundColor(0.75))
     .paint({
       background: isPaper
         ? mixPaint(accentColor(), 0.22, rgbColor(255, 255, 255))

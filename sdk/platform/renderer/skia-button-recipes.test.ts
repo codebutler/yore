@@ -186,10 +186,10 @@ test("disabled Tool direct-icon projection follows exact attached nonempty immed
   try {
     expect(host.style(direct).paint.background).toEqual({ token: "button" });
     expect(host.style(nested).paint.background).toEqual({ token: "button" });
-    nested.bg(rgbColor(1, 2, 3)).flush();
+    nested.background(rgbColor(1, 2, 3)).flush();
     expect(host.style(nested).paint.background).toEqual(colorPaint(rgbColor(1, 2, 3)));
 
-    direct.bg(rgbColor(4, 5, 6)).flush();
+    direct.background(rgbColor(4, 5, 6)).flush();
     expect(host.style(direct).paint.background).toEqual({ token: "button" });
     icon.name("").flush();
     expect(host.style(direct).paint.background).toEqual(colorPaint(rgbColor(4, 5, 6)));

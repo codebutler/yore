@@ -93,8 +93,8 @@ export function buildToyShell(): ToyShellFrame {
   const statusbar = new StatusBar()
     .gap(12)
     .borderTop(accentColor(0.25))
-    .bg(accentColor(0.05))
-    .color(foregroundColor(0.85));
+    .background(accentColor(0.05))
+    .foreground(foregroundColor(0.85));
   wrapper.child(toolbar).child(area).child(statusbar);
   return { wrapper, toolbar, area, statusbar };
 }

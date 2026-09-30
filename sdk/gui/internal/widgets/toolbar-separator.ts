@@ -14,6 +14,6 @@ export class ToolbarSeparator extends Box {
   /** Makes a separator. */
   constructor() {
     super();
-    this.flexNone().w(1).h(20).bg(foregroundColor(0.2));
+    this.flexNone().w(1).h(20).paintBackground(foregroundColor(0.2));
   }
 }

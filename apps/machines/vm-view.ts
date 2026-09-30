@@ -118,8 +118,8 @@ function vmToolBtn(icon: string, tip: string, onClick: () => void): Button {
   return new Button()
     .minW(0)
     .padX(10)
-    .hover(new Style().bg(accent(0.12)))
-    .active(new Style().bg(accent(0.2)))
+    .hover(new Style().background(accent(0.12)))
+    .active(new Style().background(accent(0.2)))
     .tooltip(tip)
     .child(new Icon(icon))
     .onClick(onClick);
@@ -201,7 +201,7 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
   const debugBtn = vmToolBtn("terminal", "Debug Console", () => monitorOpen.set(!monitorOpen.get()))
     .bindVisible(hasMonitor)
     .bindSelected(monitorOpen)
-    .selectedStyle(new Style().bg(accent(0.2)));
+    .selectedStyle(new Style().background(accent(0.2)));
 
   const toolbar = new Toolbar();
   toolbar.children([
@@ -219,7 +219,7 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
     .minH(0)
     .minW(0)
     .relative()
-    .bg(hex("#000"))
+    .background(hex("#000"))
     .clip();
 
   // ── Debug Console (the QEMU human monitor) ────────────────────────────────
@@ -236,8 +236,8 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
   // once already; don't "fix" these back to tokens).
   const CONSOLE_TEXT = hex("#c8c8c8"); // scrollback: fixed light grey
   const CONSOLE_PROMPT = hex("#8fd48f"); // live prompt + input chevron: terminal green
-  const scrollback = new Box().pre().color(CONSOLE_TEXT).bindText(scrollbackText);
-  const partialLine = new Box().pre().color(CONSOLE_PROMPT).bindText(monitorPartial);
+  const scrollback = new Box().pre().foreground(CONSOLE_TEXT).bindText(scrollbackText);
+  const partialLine = new Box().pre().foreground(CONSOLE_PROMPT).bindText(monitorPartial);
   const consoleScroll = new Box()
     .flex("1 1 auto")
     .minH(0)
@@ -247,7 +247,7 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
     .size(12)
     .lineHeight(1.35)
     .p(8)
-    .bg(hex("#0a0a0a"))
+    .background(hex("#0a0a0a"))
     .children([scrollback, partialLine]);
   // Stick to the live partial line as new output/echo arrives. Effects run
   // once while the view is still detached, so renderer commands must wait
@@ -276,19 +276,19 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
     .gap(6)
     .p(6)
     .borderTop(fg(0.15))
-    .bg(bgWindow())
+    .background(bgWindow())
     .children([
       new Icon("chevron-right")
         .w(14)
         .h(14)
-        .color(rgb(143, 212, 143)),
+        .foreground(rgb(143, 212, 143)),
       monitorInput,
     ]);
 
   const consolePanel = new Box()
     .flexCol()
     .minH(0)
-    .bg(hex("#0a0a0a"))
+    .background(hex("#0a0a0a"))
     .children([consoleScroll, inputRow]);
 
   // Screen on top, console below — a resizable, collapsible vertical split
@@ -317,7 +317,7 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
     return new Span()
       .inlineFlex()
       .items("center")
-      .color(fg(0.45))
+      .foreground(fg(0.45))
       .tooltip(dev.label ?? DEVICE_TIP[dev.kind])
       .child(icon);
   }
@@ -357,9 +357,9 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
     return new Span()
       .inlineFlex()
       .items("center")
-      .color(inserted ? accent(0.9) : fg(0.55))
+      .foreground(inserted ? accent(0.9) : fg(0.55))
       .cursor("pointer")
-      .hover(new Style().color(accent(1)))
+      .hover(new Style().foreground(accent(1)))
       .tooltip(`${dev.label ?? DEVICE_TIP[dev.kind]} — ${state}`)
       .child(icon)
       .onClick(openCdMenu);

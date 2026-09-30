@@ -160,11 +160,11 @@ export function createReaderHost(
       .scrollY()
       .padY(10)
       .padX(12)
-      .bg(windowColor())
+      .background(windowColor())
       .border(foregroundColor(0.4))
       .shadow(foregroundColor(0.25), 2, 2, 0)
       .selectable()
-      .child(new Label(word).weight("bold").size(16).mB(4).color(accentColor()))
+      .child(new Label(word).weight("bold").size(16).mB(4).foreground(accentColor()))
       .child(definition);
     popover = openPopover(
       {

@@ -53,13 +53,19 @@ function refreshIcon() {
 }
 
 function makeSlider() {
-  const fill = new Box().absolute().left(0).right(0).bottom(0).bg(accentColor(0.45)).noPointer();
+  const fill = new Box()
+    .absolute()
+    .left(0)
+    .right(0)
+    .bottom(0)
+    .background(accentColor(0.45))
+    .noPointer();
   const thumb = new Box()
     .absolute()
     .left(-3)
     .right(-3)
     .h(4)
-    .bg(accentColor(0.95))
+    .background(accentColor(0.95))
     .border(foregroundColor(0.6))
     .boxContent()
     .noPointer()
@@ -68,7 +74,7 @@ function makeSlider() {
     .relative()
     .w(12)
     .h(120)
-    .bg(accentColor(0.06))
+    .background(accentColor(0.06))
     .border(accentColor(0.55))
     .cursor("pointer")
     .touchAction("none")
@@ -125,7 +131,7 @@ function openFlyout(
     .z(1000)
     .padY(10)
     .padX(14)
-    .bg(windowColor())
+    .background(windowColor())
     .border(accentColor(0.6))
     .shadow(accentColor(0.2), 2, 2, 0)
     .repeatingLinearGradient(0, [

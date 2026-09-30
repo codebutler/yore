@@ -1,6 +1,6 @@
 # Wren type annotations — design
 
-**Status:** design, approved. T1 (the grammar) is implemented: codebutler/wren#11. T2 (pc reads the grammar) is implemented; `OutlineMember.params` stayed the names, with the typed list beside it as `parameters`. Revised 2026-09-29 after rulings (§ 10): no guessing, no magic naming, a notation of words.
+**Status:** design, approved. T1 (the grammar) is implemented: codebutler/wren#11. T2 (pc reads the grammar) is implemented; `OutlineMember.params` stayed the names, with the typed list beside it as `parameters`. Revised 2026-09-29 after rulings (§ 10): no guessing, no magic naming, a notation of words. T3 (explicit wiring, typed handler stubs) is implemented: form events are wired in the form's own `handlers:`, Load/Unload pass a FormLoadEvent/FormUnloadEvent, the default stub name is `<object><Event>` (`helloButtonClick`), and a stub writes the imports its type names; the wiring is one model undo step while the stub stays in the code editor's history.
 **Date:** 2026-09-29
 **Branch of record:** `wrench-integration`
 **Scope:** an optional, erased type notation for Wren (in the `codebutler/wren` fork), the type model and checker in `sdk/wren/language/`, explicit event wiring in Wrench, and how every Wren editing surface gets types.

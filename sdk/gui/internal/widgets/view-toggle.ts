@@ -44,7 +44,11 @@ export class ViewToggle<T extends string = string> extends Box {
     super();
     const current = signal<T>((options[0]?.value ?? "") as T);
     this.#current = current;
-    this.flexRow().items("stretch").flexNone().border(accentColor(0.35)).bg(accentColor(0.06));
+    this.flexRow()
+      .items("stretch")
+      .flexNone()
+      .border(accentColor(0.35))
+      .paintBackground(accentColor(0.06));
 
     options.forEach((option, index) => {
       const selected: ReadSignal<boolean> = { get: () => current.get() === option.value };
@@ -58,12 +62,12 @@ export class ViewToggle<T extends string = string> extends Box {
         .rounded(0)
         .noBorder()
         .lineHeight(1)
-        .color(foregroundColor())
-        .hover(new Style().bg(accentColor(0.12)))
+        .foreground(foregroundColor())
+        .hover(new Style().background(accentColor(0.12)))
         .tooltip(option.label)
         .ariaLabel(option.label)
         .bindPressed(selected)
-        .selectedStyle(new Style().bg(accentColor(0.22)).color(accentColor()))
+        .selectedStyle(new Style().background(accentColor(0.22)).foreground(accentColor()))
         .child(new Icon(option.icon).w(16).h(16))
         .onClick(() => {
           if (current.get() === option.value) return;

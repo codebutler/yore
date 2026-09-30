@@ -1,4 +1,4 @@
-version: 8
+version: 9
 project:
   name: ""
   description: ""
@@ -43,6 +43,8 @@ forms:
         width: 150
         height: 30
         tabIndex: 2
+        handlers:
+          Click: printFormButtonClick
         props:
           text: Print &Form
       - id: c_printlist
@@ -53,6 +55,8 @@ forms:
         width: 150
         height: 30
         tabIndex: 3
+        handlers:
+          Click: printListButtonClick
         props:
           text: Print &List
       - id: c_status
@@ -70,18 +74,19 @@ forms:
       import "gui/form" for Form
       import "gui/printer" for Printer, PrintDocument
       import "std/font" for Font
+      import "gui/toolkit" for PressSample, Button
 
       class Form1 is Form {
         // this.print() prints the form as it looks right now, on the page
         // Print Setup chose.
-        printFormButton_Click() {
+        printFormButtonClick(e as PressSample(of Button)) {
           this.print()
           status.text = "Sent the form to the printer."
         }
 
         // A PrintDocument is built line by line (each line keeps the font set when
         // it was added); Printer.print sends it in one go.
-        printListButton_Click() {
+        printListButtonClick(e as PressSample(of Button)) {
           var items = notesText.value.split("\n").map {|line| line.trim() }.where {|line| line != "" }.toList
           var doc = PrintDocument.new()
           doc.font = Font.new("", 28).withBold(true)

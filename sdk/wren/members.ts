@@ -23,6 +23,13 @@ const BODY_INDENT = "    ";
 
 export type ProcedureKind = "method" | "getter" | "setter" | "static";
 
+/** A handler's parameter list as a stub writes it: the event, typed with
+ *  the class it is (`e as PressSample(of Button)`), or bare when the event
+ *  passes nothing typed. */
+export function handlerParams(sample: string | null): string[] {
+  return [sample ? `e as ${sample}` : "e"];
+}
+
 /** The declaration line for a new member, without indentation or body. */
 export function memberHeader(kind: ProcedureKind, name: string, params: readonly string[]): string {
   const list = params.join(", ");

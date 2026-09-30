@@ -540,29 +540,40 @@ describe("code (F4)", () => {
     return store;
   }
 
-  test("ensureHandler inserts once and returns the caret; code edits are not model undo steps", () => {
+  test("ensureHandler wires the event to a new, typed method in one step; after that it finds it", () => {
     const store = withButton();
     const caret = store.ensureHandler("button1", "Click");
-    expect(caret).toEqual({ line: 5, col: 5 });
-    expect(store.code.get()).toContain("button1_Click() {");
+    expect(store.doc.get().controls[0]!.handlers).toEqual({ Click: "button1Click" });
+    const code = store.code.get();
+    expect(code).toContain('import "gui/toolkit" for PressSample, Button\n');
+    expect(code).toContain("  button1Click(e as PressSample(of Button)) {\n    \n  }");
+    expect(caret).toEqual({
+      line: code.split("\n").findIndex((l) => l.includes("button1Click")) + 2,
+      col: 5,
+    });
+    // Found, not written again.
     expect(store.ensureHandler("button1", "Click")).toEqual(caret);
-    expect(store.history.canUndo()).toBe(false);
-    store.setCode(store.code.get().replace("    \n", '    System.print("hi")\n'));
-    expect(store.history.canUndo()).toBe(false);
+    expect(store.code.get()).toBe(code);
+    expect(store.history.timeline().steps.map((st) => st.label)).toEqual([
+      "button1 Click → button1Click",
+    ]);
+    // Typing in the code is the editor's, not a model step.
+    store.setCode(code.replace("    \n", '    System.print("hi")\n'));
+    expect(store.history.timeline().steps).toHaveLength(1);
+    // Undo takes the wiring back; the method stays (code is the editor's,
+    // with its own undo).
+    store.history.undo();
+    expect(store.doc.get().controls[0]!.handlers).toBeUndefined();
+    expect(store.code.get()).toContain("button1Click");
   });
 
-  test("renaming a control renames its handlers; undo restores the name around live code", () => {
+  test("renaming a control leaves its handlers alone: the wiring is the control's", () => {
     const store = withButton();
     store.ensureHandler("button1", "Click");
     store.editProperty({ key: "name", value: "go", phase: "commit" });
-    expect(store.code.get()).toContain("  go_Click() {");
-    store.setCode(store.code.get().replace("    \n", "    System.print(1)\n"));
-    store.history.undo();
-    expect(store.doc.get().controls[0]!.name).toBe("button1");
-    // The typed line survives, and the handler follows the name back.
-    expect(store.code.get()).toContain("  button1_Click() {\n    System.print(1)\n");
-    store.history.redo();
-    expect(store.code.get()).toContain("  go_Click() {\n    System.print(1)\n");
+    expect(store.doc.get().controls[0]!.handlers).toEqual({ Click: "button1Click" });
+    expect(store.code.get()).toContain("  button1Click(e as PressSample(of Button)) {");
+    expect(store.code.get()).not.toContain("go");
   });
 
   test("renaming the form renames its class", () => {
@@ -585,9 +596,26 @@ describe("code (F4)", () => {
     expect(store.doc.get().form).toBe(before.form);
     expect(store.doc.get().controls).toBe(before.controls);
     store.setCode(before.code);
-    expect(store.ensureHandler("button1", "Click")).not.toBeNull();
-    expect(store.code.get()).toContain("button1_Click()");
+    // Wiring a new handler changes the form: not while it runs.
+    expect(store.ensureHandler("button1", "Click")).toBeNull();
     expect(store.doc.get().controls).toBe(before.controls);
+  });
+
+  test("a live Run still writes a wired method nobody wrote (code)", () => {
+    const store = withButton();
+    store.editProperty({ key: "on:Click", value: "", phase: "commit" });
+    store.newHandler("Click", "go");
+    store.setCode(
+      store.code
+        .get()
+        .replace(/\n {2}go\(e as PressSample\(of Button\)\) \{\n {4}\n {2}\}\n/, "\n"),
+    );
+    expect(store.code.get()).not.toContain("go(");
+    store.running.set(true);
+    const controls = store.doc.get().controls;
+    expect(store.ensureHandler("button1", "Click")).not.toBeNull();
+    expect(store.code.get()).toContain("  go(e as PressSample(of Button)) {");
+    expect(store.doc.get().controls).toBe(controls);
   });
 });
 
@@ -611,12 +639,13 @@ describe("Outline panel", () => {
     expect(store.outline.get().map((e) => e.control.id)).toEqual(["c_b", "c_c", "c_a"]);
   });
 
-  test("rename goes through the (Name) funnel: handlers follow, one undo step, same refusals", () => {
+  test("rename goes through the (Name) funnel: one undo step, same refusals", () => {
     const store = three();
     store.ensureHandler("button1", "Click");
     expect(store.renameObject("c_a", "go")).toBeNull();
     expect(store.doc.get().controls[0]!.name).toBe("go");
-    expect(store.code.get()).toContain("  go_Click() {");
+    // Its handler is a method like any other: its name stays.
+    expect(store.code.get()).toContain("  button1Click(e as PressSample(of Button)) {");
     // Not bound to the selection: nothing was selected.
     expect(store.selection.get()).toEqual([]);
     expect(store.renameObject("c_b", "go")).toBe("There is already a control named go on Form1.");
@@ -624,12 +653,14 @@ describe("Outline panel", () => {
     expect(store.renameObject("c_b", "hide")).toMatch(/member of every form/);
     expect(store.renameObject("", "form1")).toMatch(/capital letter/);
     expect(store.renameObject("", "Main")).toBeNull();
-    expect(store.code.get()).toStartWith(`import "gui/form" for Form\n\nclass Main is Form {`);
+    expect(store.code.get()).toContain("class Main is Form {");
     store.history.undo();
     expect(store.doc.get().form.name).toBe("Form1");
     store.history.undo();
     expect(store.doc.get().controls[0]!.name).toBe("button1");
-    expect(store.code.get()).toContain("  button1_Click() {");
+    // Then the step that wired the handler.
+    store.history.undo();
+    expect(store.doc.get().controls[0]!.handlers).toBeUndefined();
     expect(store.history.canUndo()).toBe(false);
   });
 
@@ -853,20 +884,24 @@ describe("named history steps", () => {
     expect(store.history.timeline().steps).toHaveLength(9);
   });
 
-  test("renaming a menu item renames its handler; a control can't take its name", () => {
-    let doc = blankForm();
-    doc = { ...doc, code: "class Form1 is Form {\n  item_Click(event) {\n  }\n}\n" };
-    const store = createWrenchStore(doc);
+  test("a menu item's handler is wired, not named; a control can't take its name", () => {
+    const store = createWrenchStore(blankForm());
     const id = store.addMenu(null, 0)!;
     store.setMenuProp(id, "name", "item");
+    // View Code wires the item's Click to a new method and writes it, typed.
+    expect(store.ensureMenuHandler(id)).not.toBeNull();
+    expect(store.doc.get().menus[0]!.handler).toBe("itemClick");
+    expect(store.doc.get().code).toContain("  itemClick(e as MenuClickEvent) {");
+    // Renaming the item leaves the method alone.
     store.setMenuProp(id, "name", "quit");
-    expect(store.doc.get().code).toContain("quit_Click(event)");
+    expect(store.doc.get().menus[0]!.handler).toBe("itemClick");
+    expect(store.doc.get().code).not.toContain("quit");
     store.applyChange({ type: "create", token: "Button", x: 10, y: 10, dragged: false });
     const button = store.doc.get().controls[0]!.id;
     expect(store.renameObject(button, "quit")).toMatch(/menu item/);
-    // Its handler is found or created with the event parameter.
+    // Found the next time, not written again.
     expect(store.ensureMenuHandler(id)).not.toBeNull();
-    expect(store.doc.get().code.match(/quit_Click/g)).toHaveLength(1);
+    expect(store.doc.get().code.match(/itemClick/g)).toHaveLength(1);
   });
 });
 
@@ -886,29 +921,23 @@ describe("shared handlers in the designer (F11)", () => {
       { Click: "keyClick" },
       { Click: "keyClick" },
     ]);
-    expect(store.doc.get().code).toContain("keyClick(e) {");
+    // A Button's and a Label's Click pass one class: the stub names it.
+    expect(store.doc.get().code).toContain("keyClick(e as PressSample) {");
     expect(store.values.get()["on:Click"]).toBe("keyClick");
     expect(store.newHandler("Click", "not ok")).toEqual({
       error: "not ok is not a method name: letters, digits and underscores.",
     });
-    // Undo takes the assignment back; the stub stays (code is the editor's).
+    // One step; undo takes the wiring back (the method is the code's).
     store.history.undo();
     expect(store.doc.get().controls[0]!.handlers).toBeUndefined();
   });
 
-  test("Add Control (a code action) names the control, below the others; one step", () => {
+  test("New handler… with nothing selected wires the form's own event", () => {
     const store = createWrenchStore(two());
-    expect(store.addNamedControl("Button", "quitNow")).toBeNull();
-    const added = store.doc.get().controls.find((c) => c.name === "quitNow")!;
-    expect(added.type).toBe("Button");
-    expect(added.y).toBeGreaterThan(40);
-    // The form grew to hold it.
-    expect(store.doc.get().form.height).toBeGreaterThanOrEqual(added.y + added.height);
-    expect(store.addNamedControl("Button", "quitNow")).toBe(
-      "There is already a control named quitNow on Form1.",
-    );
-    store.history.undo();
-    expect(store.doc.get().controls.some((c) => c.name === "quitNow")).toBe(false);
+    expect("caret" in store.newHandler("Load", "loaded")).toBe(true);
+    expect(store.doc.get().form.handlers).toEqual({ Load: "loaded" });
+    expect(store.doc.get().code).toContain("  loaded(e as FormLoadEvent) {");
+    expect(store.values.get()["on:Load"]).toBe("loaded");
   });
 
   test("double-click on a control with a shared Click opens that method", () => {
@@ -923,7 +952,7 @@ describe("shared handlers in the designer (F11)", () => {
     expect(store.editProperty({ key: "on:Click", value: "shared", phase: "commit" })).toBeNull();
     const caret = store.ensureHandler("label1", "Click");
     expect(caret?.line).toBe(3);
-    expect(store.doc.get().code).not.toContain("label1_Click");
+    expect(store.doc.get().code).not.toContain("label1Click");
   });
 });
 

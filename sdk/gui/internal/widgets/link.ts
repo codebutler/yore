@@ -25,6 +25,6 @@ export class Link extends Widget {
   constructor(href = "https://yore.computer/", text = "Link", options: LinkOptions = {}) {
     super("link", "link");
     this.content({ text, externalHref: href }).semantics({ role: "link" });
-    if (options.accented) this.color(accentColor());
+    if (options.accented) this.paintForeground(accentColor());
   }
 }

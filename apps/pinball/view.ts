@@ -61,15 +61,15 @@ function pinballView(cx: ViewCx, opts: PinballViewOpts): PinballViewBody {
       }),
     )
     .child(new Spacer())
-    .child(new Label().text("← → flip · SPACE plunger").size(12).color(fg(0.55)));
+    .child(new Label().text("← → flip · SPACE plunger").size(12).foreground(fg(0.55)));
 
   // The fixed-size stage host — sized + populated by pinball-window.ts.
   const stageHost = new Box().flexNone();
 
   const label = (text: string): Label =>
-    new Label().text(text).size(11).letterSpacing(0.15).uppercase().color(fg(0.55));
+    new Label().text(text).size(11).letterSpacing(0.15).uppercase().foreground(fg(0.55));
   const value = (src: ReadSignal<string>): Label =>
-    new Label().displayFont().size(15).lineHeight(1.05).color(fg(0.95)).bindText(src);
+    new Label().displayFont().size(15).lineHeight(1.05).foreground(fg(0.95)).bindText(src);
 
   const statusbar = new StatusBar()
     .gap(6)
@@ -80,7 +80,14 @@ function pinballView(cx: ViewCx, opts: PinballViewOpts): PinballViewBody {
     .child(value(balls));
 
   const root = cx.window;
-  root.flexCol().w(360).bg(bgWindow()).color(fg()).child(toolbar).child(stageHost).child(statusbar);
+  root
+    .flexCol()
+    .w(360)
+    .background(bgWindow())
+    .foreground(fg())
+    .child(toolbar)
+    .child(stageHost)
+    .child(statusbar);
 
   return {
     root,

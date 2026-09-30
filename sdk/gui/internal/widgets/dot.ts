@@ -29,7 +29,7 @@ export class Dot extends Box {
 
   /** Lights the dot in a colour. */
   light(color: Color): this {
-    return this.bg(color);
+    return this.paintBackground(color);
   }
 
   /** `light()` that follows a signal. */

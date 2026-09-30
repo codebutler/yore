@@ -134,13 +134,13 @@ import type { WrenLibrary } from "../../sdk/wren/language/library.ts";
 import type { CodeActionCommand, Definition, HelpRef } from "../../sdk/wren/language/types.ts";
 import { symbolPalette } from "../../sdk/wren/language/editor.ts";
 import {
-  ADD_CONTROL_COMMAND,
-  parseControlRef,
   libraryUnitId,
+  parseControlRef,
   parseLibraryUnit,
   wrenchLanguageProvider,
 } from "./language-provider.ts";
-import { FORM_OBJECT } from "../../sdk/wren/runtime/code-model.ts";
+import { NEW_HANDLER_COMMAND } from "../../sdk/wren/language/actions.ts";
+import { FORM_OBJECT, suggestedHandlerName } from "../../sdk/wren/runtime/code-model.ts";
 import { navDebug } from "./code-nav.ts";
 import { codeOutlineTree as codeOutlineTreeOf } from "../../sdk/wren/code-outline-view.ts";
 import { parseTabId, type ProjectStore } from "./project-store.ts";
@@ -388,7 +388,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .gap(10)
       .p(16)
       .grow()
-      .child(new Label(text).italic().textAlign("center").color(fg(0.6)).size(13))
+      .child(new Label(text).italic().textAlign("center").foreground(fg(0.6)).size(13))
       .child(new Button("Add Form").onClick(() => void cx.dispatch("add-form")));
   const formPanel = (content: Widget, empty: Widget) =>
     new Box()
@@ -830,10 +830,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       const message = store.editProperty(edit);
       if (message) opts.onRejected(message);
     });
-  const lowerFirst = (name: string) => name.slice(0, 1).toLowerCase() + name.slice(1);
   async function newHandler(event: string): Promise<void> {
     const [first] = store.selected.get();
-    const suggestion = first ? `${lowerFirst(first.name)}${event}` : `on${event}`;
+    const suggestion = suggestedHandlerName(first ? first.name : FORM_OBJECT, event);
     const name = await opts.promptHandlerName(event, suggestion);
     if (!name) return;
     const out = store.newHandler(event, name);
@@ -1156,8 +1155,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                   .size(16)
                   .lineHeight(1)
                   .weight(700)
-                  .bg(accent())
-                  .color(bgWindow())
+                  .background(accent())
+                  .foreground(bgWindow())
                   .noPointer();
               }),
             );
@@ -1173,7 +1172,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       const color = form.doc.get().form.backColor;
       // A file can carry text that is not a colour. Paint the theme instead of
       // throwing out of this effect, which would leave the artboard blank.
-      surface.bg(colorOf(color) ?? bgWindow());
+      surface.background(colorOf(color) ?? bgWindow());
     });
 
     // The form wears the window frame it will run in — the system's own
@@ -1222,7 +1221,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         form.previewFormSize(null);
         if (phase === "commit") form.resizeForm(width, height);
       })
-      .bg(fg(0.16));
+      .background(fg(0.16));
     // Options ▸ grid size / show grid / snap reach both the surface and the
     // form's own resize handles.
     effect(() => {
@@ -1584,13 +1583,15 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     return declViews.get(className) ?? null;
   }
 
-  /** A code action's command (language-provider.ts): add the control an
-   *  unreachable handler names to its form, one step. */
+  /** A code action's command: Generate Event Handler on an event nothing
+   *  is wired to — wire it to a new method and write the method (one step),
+   *  then show it, as a double-click on the control does. */
   function runLanguageCommand(command: CodeActionCommand): string | null {
-    if (command.id !== ADD_CONTROL_COMMAND) return `Wrench cannot ${command.id}.`;
-    const form = project.storeOf(command.args.unit ?? "");
-    if (!form) return "That form is not open.";
-    return form.addNamedControl(command.args.type ?? "button", command.args.name ?? "");
+    if (command.id !== NEW_HANDLER_COMMAND) return `Wrench cannot ${command.id}.`;
+    const { unit, object, event } = command.args;
+    if (!unit || !object || !event || !project.storeOf(unit)) return "That form is not open.";
+    showHandler(unit, object, event);
+    return null;
   }
 
   function buildCode(unit: string): CodeView {
@@ -1639,8 +1640,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   function showHandler(formId: string, object: string, event: string): void {
     openCode(formId)?.showHandler(object, event);
   }
-  /** A menu item's Click handler (its Handler method, or <Name>_Click),
-   *  created when missing, shown in its form's Code tab. */
+  /** A menu item's Click handler (its Handler method — wired to a new one
+   *  when it has none), written when missing, shown in its form's Code tab. */
   function showMenuHandler(formId: string, id: string): void {
     const caret = project.storeOf(formId)?.ensureMenuHandler(id);
     if (caret) openCode(formId)?.reveal(caret);
@@ -1861,7 +1862,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const watchList = each(watchRows, (row) =>
     new ListRow()
       .child(new Label(row.expr).codeFont().size(13).grow().minW(0).ellipsis())
-      .child(new Label(row.value).codeFont().size(13).color(fg(0.7)).ellipsis().maxW(220))
+      .child(new Label(row.value).codeFont().size(13).foreground(fg(0.7)).ellipsis().maxW(220))
       .child(
         new GhostButton()
           .icon("close")
@@ -2317,12 +2318,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       computed(() => (opts.pause.get()?.unit ? "Show the line the program stopped at" : "")),
     )
     .border(transparentColor())
-    .bg(transparentColor())
-    .color(fg(0.6))
+    .background(transparentColor())
+    .foreground(fg(0.6))
     .size(13)
     .minW(0)
     .padX(4)
-    .hover(new Style().color(fg()))
+    .hover(new Style().foreground(fg()))
     .bindVisible(computed(() => runStateText.get() !== ""))
     .onClick(() => {
       const pause = opts.pause.get();
@@ -2337,7 +2338,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .minW(120)
     .h(22)
     .padY(0)
-    .bg(inputColor())
+    .background(inputColor())
     .border(fg(0.25))
     .tooltip(
       `Go to a symbol (${keyHint("go-to-symbol") ?? ""}), or > for commands (${keyHint("command-palette") ?? ""})`,
@@ -2546,7 +2547,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .selectable(),
     )
     .child(new Spacer())
-    .child(new Label().bindText(hint).color(fg(0.6)).ellipsis());
+    .child(new Label().bindText(hint).foreground(fg(0.6)).ellipsis());
 
   // ── Run lockout: the designer is read-only while the program runs. The
   // toolbar's run state ("Running", "Paused at …") says so; no banner. ─────
@@ -2555,7 +2556,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const problemCount = new GhostButton()
     .mL(12)
     .padX(4)
-    .color(fg(0.6))
+    .foreground(fg(0.6))
     .child(
       new Label().bindText(
         computed(() => (problemList.get().length ? problemsSummary(problemList.get()) : "")),
@@ -2578,7 +2579,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .size(13)
     .bindText(computed(() => bannerText.get() ?? ""))
     .bindHidden(computed(() => bannerText.get() === null));
-  window.flexCol().fill().bg(bgWindow()).color(fg());
+  window.flexCol().fill().background(bgWindow()).foreground(fg());
   // Print…'s pages are composed here and never show.
   const printHost = new PrintHost();
   const root = window.children([toolbar, banner, dock, statusbar, printHost]);

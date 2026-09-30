@@ -320,7 +320,7 @@ export function createTerminalDriver(
           .rounded(1)
           .pointerEvents("auto")
           .cursor("pointer")
-          .bg(
+          .background(
             mark.exit ? warningColor(0.9) : mark.running ? foregroundColor(0.4) : accentColor(0.65),
           )
           .tooltip(
@@ -391,17 +391,17 @@ export function createTerminalDriver(
       .flexCol()
       .items("center")
       .justify("center")
-      .color(warningColor())
+      .foreground(warningColor())
       .display("none")
       .z(4);
     const terminal = new TerminalSurface({ renderer: rendererKind })
       .absolute()
       .inset(0)
-      .bg(inputColor());
+      .background(inputColor());
     const screen = new Box()
       .absolute()
       .inset(0)
-      .bg(inputColor())
+      .background(inputColor())
       .child(terminal)
       .child(gutter)
       .child(error);
@@ -522,7 +522,13 @@ export function createTerminalDriver(
 }
 
 function flashBell(screen: Box): void {
-  const flash = new Box().absolute().inset(0).bg(foregroundColor(0.22)).noPointer().z(3).opacity(0);
+  const flash = new Box()
+    .absolute()
+    .inset(0)
+    .background(foregroundColor(0.22))
+    .noPointer()
+    .z(3)
+    .opacity(0);
   screen.child(flash);
   flash.enter({ opacity: 1 }, 120);
   setTimeout(() => flash.dispose(), 150);

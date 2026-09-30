@@ -58,7 +58,7 @@ function appendRow(card: Box, label: string, value: Widget): void {
     .gridTracks([px(70), fr(1)])
     .gap(6)
     .size(13);
-  row.child(new Span(label).color(rgb(0, 0, 0, 0.5)).size(12));
+  row.child(new Span(label).foreground(rgb(0, 0, 0, 0.5)).size(12));
   row.child(value);
   card.child(row);
 }
@@ -76,7 +76,7 @@ export function renderInviteCard(envUnknown: unknown): Widget {
   if (!payload || !payload.eventId) {
     const err = new Label()
       .text("(Could not parse invite payload.)")
-      .color(rgb(201, 58, 58))
+      .foreground(rgb(201, 58, 58))
       .italic();
     return new Box().child(err);
   }
@@ -87,7 +87,7 @@ export function renderInviteCard(envUnknown: unknown): Widget {
   const color = rgb((colorValue >> 16) & 0xff, (colorValue >> 8) & 0xff, colorValue & 0xff);
   const card = new Box()
     .borderLeft(color, 3)
-    .bg(rgb(58, 125, 255, 0.04))
+    .background(rgb(58, 125, 255, 0.04))
     .padX(12)
     .padY(8)
     .size(14)
@@ -99,7 +99,7 @@ export function renderInviteCard(envUnknown: unknown): Widget {
       .text("You have been invited")
       .size(11)
       .uppercase()
-      .color(color)
+      .foreground(color)
       .letterSpacing(0.05)
       .weight(700),
   );
@@ -134,7 +134,7 @@ export function renderInviteCard(envUnknown: unknown): Widget {
   appendRow(card, "From", new Span(orgName + (orgPub ? " · " + orgPub.slice(0, 12) + "…" : "")));
 
   const catValue = new Box().flexRow().items("center");
-  catValue.child(new Box().w(10).h(10).rounded(2).bg(color).mR(2));
+  catValue.child(new Box().w(10).h(10).rounded(2).background(color).mR(2));
   catValue.child(new Span(" " + (categoryFor(invite.category || "")?.label || "")));
   appendRow(card, "Category", catValue);
 
@@ -144,7 +144,7 @@ export function renderInviteCard(envUnknown: unknown): Widget {
         .mT(4)
         .padX(8)
         .padY(4)
-        .bg(rgb(0, 0, 0, 0.04))
+        .background(rgb(0, 0, 0, 0.04))
         .size(13)
         .preWrap()
         .text(invite.notes),
@@ -153,7 +153,7 @@ export function renderInviteCard(envUnknown: unknown): Widget {
 
   const status = new Label()
     .size(12)
-    .color(rgb(0, 0, 0, 0.55))
+    .foreground(rgb(0, 0, 0, 0.55))
     .minH(16);
   card.child(status);
 
@@ -170,10 +170,10 @@ export function renderInviteCard(envUnknown: unknown): Widget {
     .padY(0)
     .lineHeight(1)
     .rounded(2)
-    .bg(acceptColor.bg)
+    .background(acceptColor.bg)
     .border(acceptColor.border)
-    .hover(new Style().bg(acceptColor.bg))
-    .active(new Style().bg(acceptColor.bg));
+    .hover(new Style().background(acceptColor.bg))
+    .active(new Style().background(acceptColor.bg));
   const declineBtn = new Button("Decline")
     .minW(0)
     .h(22)
@@ -181,10 +181,10 @@ export function renderInviteCard(envUnknown: unknown): Widget {
     .padY(0)
     .lineHeight(1)
     .rounded(2)
-    .bg(declineColor.bg)
+    .background(declineColor.bg)
     .border(declineColor.border)
-    .hover(new Style().bg(declineColor.bg))
-    .active(new Style().bg(declineColor.bg));
+    .hover(new Style().background(declineColor.bg))
+    .active(new Style().background(declineColor.bg));
 
   const respond = async (kind: "accepted" | "declined") => {
     acceptBtn.enabled(false);

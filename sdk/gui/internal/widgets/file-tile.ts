@@ -62,7 +62,7 @@ export class FileTile extends Span {
       .gap(2)
       .uiFont()
       .size(13)
-      .color(foregroundColor(0.85))
+      .paintForeground(foregroundColor(0.85))
       .child(this.#glyph)
       .child(this.#label);
     if (badges.syncing) this.syncing(badges.syncing);

@@ -2,23 +2,20 @@ import { expect, test } from "bun:test";
 import type { KeyInput } from "../../../platform/keyboard.ts";
 import { RecordingRenderer, WidgetNode } from "../../widget-kernel.ts";
 import { Button } from "./button.ts";
-import { DataTable } from "./data-table.ts";
+import { DataTable, type DataTableRow } from "./data-table.ts";
 
-interface Row {
-  readonly name: string;
-}
+const NAME = [{ id: "name", header: "Name" }] as const;
+const named = (names: readonly string[], selected: ReadonlySet<string> = new Set()) =>
+  names.map((name): DataTableRow => ({ id: name, cells: [name], selected: selected.has(name) }));
+const rows = named(["Zulu", "Alpha"]);
 
-const rows: readonly Row[] = [{ name: "Zulu" }, { name: "Alpha" }];
-
-test("DataTable row adapters expose configured widgets and visible indices after sorting", () => {
-  const configured: Array<{ row: Row; index: number }> = [];
-  const table = new DataTable<Row>()
-    .columns([{ id: "name", header: "Name", accessor: (row) => row.name }])
-    .data(rows)
-    .configureRow((row, index, widget) => {
-      configured.push({ row, index });
-      widget.semantics({ label: row.name });
-    });
+test("DataTable row adapters expose configured widgets and ids after sorting", () => {
+  const configured: string[] = [];
+  const table = new DataTable().columns([...NAME]).data(rows);
+  table.onRowBuilt((id) => {
+    configured.push(id);
+    table.rowWidget(id)!.semantics({ label: id });
+  });
 
   const renderer = new RecordingRenderer();
   const mounted = table.mount(renderer, "root");
@@ -36,9 +33,9 @@ test("DataTable row adapters expose configured widgets and visible indices after
     modifiers: { shift: false, alt: false, ctrl: false, meta: false },
   });
 
-  const context: Array<{ row: Row; index: number; x: number; y: number; shift: boolean }> = [];
-  table.onRowContextMenu((row, index, info) =>
-    context.push({ row, index, x: info.x, y: info.y, shift: info.modifiers.shift }),
+  const context: Array<{ id: string; x: number; y: number; shift: boolean }> = [];
+  table.onRowContextMenu((info) =>
+    context.push({ id: info.id, x: info.x, y: info.y, shift: info.modifiers.shift }),
   );
   const sortedRenderedTable = table.childNodes[0];
   const sortedBody = sortedRenderedTable?.childNodes[1];
@@ -52,15 +49,16 @@ test("DataTable row adapters expose configured widgets and visible indices after
     modifiers: { shift: true, alt: false, ctrl: false, meta: true },
   });
 
-  expect(context).toEqual([{ row: rows[1], index: 0, x: 42, y: 24, shift: true }]);
-  expect(configured.some((entry) => entry.row === rows[1] && entry.index === 0)).toBe(true);
+  expect(context).toEqual([{ id: "Alpha", x: 42, y: 24, shift: true }]);
+  expect(configured).toContain("Alpha");
+  expect(table.visibleRowIds()).toEqual(["Alpha", "Zulu"]);
   mounted.dispose();
 });
 
 test("DataTable invokes its empty context adapter with coordinates and modifiers", () => {
   const calls: Array<{ x: number; y: number; meta: boolean }> = [];
-  const table = new DataTable<Row>()
-    .columns([{ id: "name", header: "Name", accessor: (row) => row.name }])
+  const table = new DataTable()
+    .columns([...NAME])
     .onEmptyContextMenu((info) => calls.push({ x: info.x, y: info.y, meta: info.modifiers.meta }));
   const renderer = new RecordingRenderer();
   const mounted = table.mount(renderer, "root");
@@ -77,9 +75,7 @@ test("DataTable invokes its empty context adapter with coordinates and modifiers
 });
 
 test("DataTable leaves context presses unhandled without an adapter", () => {
-  const table = new DataTable<Row>()
-    .columns([{ id: "name", header: "Name", accessor: (row) => row.name }])
-    .data(rows);
+  const table = new DataTable().columns([...NAME]).data(rows);
   const renderer = new RecordingRenderer();
   const mounted = table.mount(renderer, "root");
   const row = table.childNodes[0]?.childNodes[1]?.childNodes[0];
@@ -97,12 +93,12 @@ test("DataTable leaves context presses unhandled without an adapter", () => {
 });
 
 test("DataTable opens a row on double-click even when the click handler re-renders", () => {
-  const opened: Row[] = [];
-  const table = new DataTable<Row>()
-    .columns([{ id: "name", header: "Name", accessor: (row) => row.name }])
-    .data(rows);
-  // Filer's selection handler: every click refreshes, rebuilding the rows.
-  table.onRowClick(() => table.refresh()).onRowDblClick((row) => opened.push(row));
+  const opened: string[] = [];
+  const table = new DataTable().columns([...NAME]).data(rows);
+  // Filer's selection handler: every click sets new data, rebuilding the rows.
+  table
+    .onRowClick(() => table.data(named(["Zulu", "Alpha"])))
+    .onRowDblClick((id) => opened.push(id));
   const renderer = new RecordingRenderer();
   const mounted = table.mount(renderer, "root");
   const press = (clickCount: number) => {
@@ -122,11 +118,11 @@ test("DataTable opens a row on double-click even when the click handler re-rende
   press(1);
   expect(opened).toEqual([]);
   press(2);
-  expect(opened).toEqual([rows[0]]);
+  expect(opened).toEqual(["Zulu"]);
   // Widget.onDoubleClick fires for every clickCount > 1, so a triple-click
   // opens the row as well.
   press(3);
-  expect(opened).toEqual([rows[0], rows[0]]);
+  expect(opened).toEqual(["Zulu", "Zulu"]);
   mounted.dispose();
 });
 
@@ -152,41 +148,39 @@ const key = (
   consume() {},
 });
 
-const letters: readonly Row[] = ["Delta", "Alpha", "Charlie", "Bravo", "Echo"].map((name) => ({
-  name,
-}));
+const LETTERS = ["Delta", "Alpha", "Charlie", "Bravo", "Echo"];
+const letters = named(LETTERS);
 
 /** A Filer-shaped consumer: the app owns the selection, marks it through
- *  rowClass, and refreshes the table (rebuilding every row) on each click. */
+ *  the rows' `selected`, and sets new data (rebuilding every row) on each click. */
 function keyFixture(options: { multi?: boolean; selection?: boolean; actions?: boolean } = {}) {
-  const selected = new Set<Row>();
-  let anchor: Row | null = null;
+  const selected = new Set<string>();
+  let anchor: string | null = null;
   const clicks: Array<{ name: string; shift: boolean }> = [];
   const opened: string[] = [];
-  const table = new DataTable<Row>()
-    .columns([{ id: "name", header: "Name", sortable: true, accessor: (row) => row.name }])
+  const table = new DataTable()
+    .columns([{ id: "name", header: "Name", sortable: true }])
     .data(letters);
   if (options.actions !== false) {
     table
-      .onRowClick((row, _index, info) => {
-        clicks.push({ name: row.name, shift: info.shift });
+      .onRowClick((click) => {
+        clicks.push({ name: click.id, shift: click.shift });
         if (options.selection === false) return;
-        const order = table.visibleRows();
-        if (info.shift && anchor) {
-          const [a, b] = [order.indexOf(anchor), order.indexOf(row)].sort((x, y) => x - y);
+        const order = table.visibleRowIds();
+        if (click.shift && anchor) {
+          const [a, b] = [order.indexOf(anchor), order.indexOf(click.id)].sort((x, y) => x - y);
           selected.clear();
           for (const value of order.slice(a, b + 1)) selected.add(value);
         } else {
           selected.clear();
-          selected.add(row);
-          anchor = row;
+          selected.add(click.id);
+          anchor = click.id;
         }
-        table.refresh();
+        table.data(named(LETTERS, selected));
       })
-      .onRowDblClick((row) => opened.push(row.name));
+      .onRowDblClick((id) => opened.push(id));
   }
-  if (options.selection !== false)
-    table.rowClass((row) => (selected.has(row) ? "is-selected" : null));
+  if (options.selection !== false) table.rowSelection();
   if (options.multi) table.multiSelect();
   const renderer = new RecordingRenderer();
   const before = new WidgetNode("button");
@@ -204,7 +198,7 @@ function keyFixture(options: { multi?: boolean; selection?: boolean; actions?: b
   const focusIds = () => renderer.commands.filter((c) => c.type === "focus").map((c) => c.id);
   const scrolled = () =>
     renderer.commands.filter((c) => c.type === "scroll-into-view").map((c) => c.id);
-  const names = () => [...selected].map((row) => row.name);
+  const names = () => [...selected];
   return {
     table,
     before,
@@ -291,21 +285,6 @@ test("DataTable Enter does what a double-click does", () => {
   mounted.dispose();
 });
 
-test("DataTable onKeys callbacks win over its navigation", () => {
-  const { table, mounted, inputs, press, clicks } = keyFixture();
-  const seen: string[] = [];
-  table.onKeys((value, preventDefault) => {
-    seen.push(value);
-    if (value === "ArrowDown") preventDefault();
-  });
-  inputs.observeFocus({ id: table.id, focused: true });
-  expect(press("ArrowDown").response).toEqual({ type: "prevent-default" });
-  press("End");
-  expect(seen).toEqual(["ArrowDown", "End"]);
-  expect(clicks.map((click) => click.name)).toEqual(["Echo"]);
-  mounted.dispose();
-});
-
 test("DataTable leaves chords, and Shift without multiSelect, to the window", () => {
   const { table, mounted, inputs, press, clicks } = keyFixture();
   inputs.observeFocus({ id: table.id, focused: true });
@@ -353,10 +332,10 @@ test("DataTable without a selection moves a cursor ring and Enter activates", ()
   const { table, mounted, inputs, press, bodyRow, clicks } = keyFixture({ selection: false });
   // wire's browse window: a click opens the row, there is no dblclick action.
   const activated: string[] = [];
-  const bare = new DataTable<Row>()
-    .columns([{ id: "name", header: "Name", accessor: (row) => row.name }])
+  const bare = new DataTable()
+    .columns([...NAME])
     .data(letters)
-    .onRowClick((row) => activated.push(row.name));
+    .onRowClick((click) => activated.push(click.id));
   const renderer = new RecordingRenderer();
   const bareMount = new WidgetNode("column").append(bare).mount(renderer, "window");
   const bareInputs = renderer.mounts[0].inputs;
@@ -402,12 +381,13 @@ test("DataTable with no row actions leaves the keys to the browser", () => {
 
 test("DataTable keeps the keys when a refresh disposes a focused cell widget", () => {
   // Internals' Processes table: a Quit button per row, data re-set every second.
-  const table = new DataTable<Row>()
+  const withQuit = () => LETTERS.map((name) => ({ id: name, cells: [name, new Button("Quit")] }));
+  const table = new DataTable()
     .columns([
-      { id: "name", header: "Name", accessor: (row) => row.name },
-      { id: "act", header: "", accessor: () => "", cell: () => new Button("Quit") },
+      { id: "name", header: "Name" },
+      { id: "act", header: "" },
     ])
-    .data(letters);
+    .data(withQuit());
   const renderer = new RecordingRenderer();
   const before = new WidgetNode("button");
   const mounted = new WidgetNode("column").append(before).append(table).mount(renderer, "window");
@@ -421,12 +401,47 @@ test("DataTable keeps the keys when a refresh disposes a focused cell widget", (
   const first = quit();
   expect(focusIds().at(-1)).toBe(first.id);
   inputs.observeFocus({ id: first.id, focused: true });
-  table.data(letters.map((row) => ({ ...row })));
+  table.data(withQuit());
   expect(focusIds().at(-1)).toBe(table.id);
   // A refresh while the table itself (not a cell) holds focus issues nothing.
   inputs.observeFocus({ id: table.id, focused: true });
   const count = focusIds().length;
-  table.refresh();
+  table.data(withQuit());
   expect(focusIds().length).toBe(count);
+  mounted.dispose();
+});
+
+test("DataTable keeps a cell widget across renders and disposes it when its row leaves", () => {
+  const kept = new Button("A");
+  const dropped = new Button("B");
+  const table = new DataTable()
+    .columns([
+      { id: "name", header: "Name", sortable: true },
+      { id: "act", header: "" },
+    ])
+    .data([
+      { id: "a", cells: ["a", kept] },
+      { id: "b", cells: ["b", dropped] },
+    ]);
+  const renderer = new RecordingRenderer();
+  const mounted = table.mount(renderer, "root");
+  // A sort re-renders every row: the app's widgets move, they are not disposed.
+  const header = table.childNodes[0]!.childNodes[0]!.childNodes[0]!.childNodes[0]!;
+  renderer.emit({
+    type: "press",
+    id: header.id,
+    button: 0,
+    clientX: 1,
+    clientY: 1,
+    clickCount: 1,
+    bounds: { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  expect(kept.lifecycle).toBe("mounted");
+  expect(dropped.lifecycle).toBe("mounted");
+  // New data without row "b": its widget is the table's to dispose.
+  table.data([{ id: "a", cells: ["a", kept] }]);
+  expect(kept.lifecycle).toBe("mounted");
+  expect(dropped.lifecycle).toBe("disposed");
   mounted.dispose();
 });

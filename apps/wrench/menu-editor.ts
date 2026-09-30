@@ -111,7 +111,7 @@ export function buildMenuEditor(store: WrenchStore, opts: MenuEditorOptions): Bo
     return {
       id: m.id,
       label: m.separator ? SEPARATOR_LABEL : m.text || "(no text)",
-      ...(m.separator ? { renamable: false } : {}),
+      ...(m.separator ? { renamable: false, holds: false } : {}),
       ...(m.visible ? {} : { muted: true }),
       ...(node.children.length ? { children: node.children.map(toNode) } : {}),
     };
@@ -155,9 +155,9 @@ export function buildMenuEditor(store: WrenchStore, opts: MenuEditorOptions): Bo
       if (message) opts.onRejected(message);
     })
     // Anything goes anywhere except into a separator (it holds nothing).
-    .sortable((move) => move.parent === null || parents.get().includes(move.parent))
+    .sortable()
     .onReorder((move) => void store.moveMenu(move.id, move.parent, move.index))
-    .onKeys((key, preventDefault) => {
+    .onKeys(({ key, preventDefault }) => {
       const at = current.get();
       if (at && (key === "Delete" || key === "Backspace")) {
         preventDefault();

@@ -3,20 +3,24 @@
 
 import { ctor, defineValue, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { Blur } from "./Blur.ts";
 import { Color } from "../../std/color/Color.ts";
+import { Filter } from "./Filter.ts";
+import { Gradient } from "./Gradient.ts";
+import { PathEffect } from "./PathEffect.ts";
 
 const self = defineValue("Paint", {
   module: "gui/drawing",
   wire: "gui/drawing.Paint",
   description:
-    "How a shape is drawn: its colour and opacity, fill or stroke, and the stroke's width, ends and corners.",
+    "How a shape is drawn: its colour or shader and opacity, fill or stroke, the stroke's width, ends and corners, how it blends, and any path effect or filter.",
   fields: {},
 });
 export const Paint = defineValue("Paint", {
   module: "gui/drawing",
   wire: "gui/drawing.Paint",
   description:
-    "How a shape is drawn: its colour and opacity, fill or stroke, and the stroke's width, ends and corners.",
+    "How a shape is drawn: its colour or shader and opacity, fill or stroke, the stroke's width, ends and corners, how it blends, and any path effect or filter.",
   docs: "A value: each call returns a new paint and leaves this one alone, so\nkeep the result (`var p = Paint.new().stroke(2)`).",
   thread: "vm",
   fields: {},
@@ -51,19 +55,81 @@ export const Paint = defineValue("Paint", {
       },
     ),
     cap: method(
-      { cap: t.enum(["square", "butt", "round"]) },
+      { cap: t.enum(["butt", "round", "square"]) },
       t.value(self),
       'This paint with open stroke ends drawn "butt" (flat, the default), "round" or "square".',
     ),
     join: method(
-      { join: t.enum(["round", "miter", "bevel"]) },
+      { join: t.enum(["miter", "round", "bevel"]) },
       t.value(self),
       'This paint with stroke corners drawn "miter" (sharp, the default), "round" or "bevel".',
+    ),
+    miter: method(
+      { limit: t.num },
+      t.value(self),
+      "This paint with sharp corners cut to a bevel once they are longer than limit stroke widths (4 unless changed).",
     ),
     antialias: method(
       { on: t.optional(t.bool) },
       t.value(self),
       "This paint with smoothed edges (the default), or, given false, hard pixel edges.",
+    ),
+    blendMode: method(
+      {
+        mode: t.enum([
+          "clear",
+          "source",
+          "destination",
+          "sourceOver",
+          "destinationOver",
+          "sourceIn",
+          "destinationIn",
+          "sourceOut",
+          "destinationOut",
+          "sourceAtop",
+          "destinationAtop",
+          "xor",
+          "plus",
+          "modulate",
+          "screen",
+          "overlay",
+          "darken",
+          "lighten",
+          "colorDodge",
+          "colorBurn",
+          "hardLight",
+          "softLight",
+          "difference",
+          "exclusion",
+          "multiply",
+          "hue",
+          "saturation",
+          "color",
+          "luminosity",
+        ]),
+      },
+      t.value(self),
+      'This paint combining with what is already drawn by mode ("sourceOver", the default, paints over it).',
+    ),
+    shader: method(
+      { gradient: t.optional(t.value(Gradient)) },
+      t.value(self),
+      "This paint drawing a gradient instead of its colour (its alpha still applies), or, given null, its colour again.",
+    ),
+    pathEffect: method(
+      { effect: t.optional(t.value(PathEffect)) },
+      t.value(self),
+      "This paint changing each outline it draws first (dashes, rounded corners), or, given null, not.",
+    ),
+    maskFilter: method(
+      { filter: t.optional(t.value(Blur)) },
+      t.value(self),
+      "This paint blurring the edges of what it draws (a glow), or, given null, not.",
+    ),
+    imageFilter: method(
+      { filter: t.optional(t.value(Filter)) },
+      t.value(self),
+      "This paint blurring or shadowing everything it draws, or, given null, not.",
     ),
     getColor: method({}, t.value(Color), "The colour this paint draws in."),
     getAlpha: method({}, t.num, "The opacity this paint draws at, 0 to 1."),

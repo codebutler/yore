@@ -12,12 +12,14 @@ import { CheckboxDesign } from "./Checkbox.ts";
 import { CodeBlockDesign } from "./CodeBlock.ts";
 import { ColumnDesign } from "./Column.ts";
 import { ComboBoxDesign } from "./ComboBox.ts";
+import { DataTableDesign } from "./DataTable.ts";
 import { DotDesign } from "./Dot.ts";
 import { EmptyStateDesign } from "./EmptyState.ts";
 import { FieldGroupDesign } from "./FieldGroup.ts";
 import { FieldLabelDesign } from "./FieldLabel.ts";
 import { FieldsetDesign } from "./Fieldset.ts";
 import { FileListDesign } from "./FileList.ts";
+import { FileTileDesign } from "./FileTile.ts";
 import { FolderListDesign } from "./FolderList.ts";
 import { FormRowDesign } from "./FormRow.ts";
 import { GhostButtonDesign } from "./GhostButton.ts";
@@ -26,6 +28,8 @@ import { GroupBoxDesign } from "./GroupBox.ts";
 import { HeadingDesign } from "./Heading.ts";
 import { IconDesign } from "./Icon.ts";
 import { IconButtonDesign } from "./IconButton.ts";
+import { IconGridDesign } from "./IconGrid.ts";
+import { IconGridLabelDesign } from "./IconGridLabel.ts";
 import { ImageDesign } from "./Image.ts";
 import { ImgDesign } from "./Img.ts";
 import { InlineCodeDesign } from "./InlineCode.ts";
@@ -73,7 +77,9 @@ import { ThrobberDesign } from "./Throbber.ts";
 import { ToolbarDesign } from "./Toolbar.ts";
 import { ToolbarSeparatorDesign } from "./ToolbarSeparator.ts";
 import { ToolButtonDesign } from "./ToolButton.ts";
+import { TreeDesign } from "./Tree.ts";
 import { ViewToggleDesign } from "./ViewToggle.ts";
+import { VirtualListDesign } from "./VirtualList.ts";
 
 /** Every control a designer places, by widget name. */
 export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
@@ -87,12 +93,14 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   CodeBlockDesign,
   ColumnDesign,
   ComboBoxDesign,
+  DataTableDesign,
   DotDesign,
   EmptyStateDesign,
   FieldGroupDesign,
   FieldLabelDesign,
   FieldsetDesign,
   FileListDesign,
+  FileTileDesign,
   FolderListDesign,
   FormRowDesign,
   GhostButtonDesign,
@@ -101,6 +109,8 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   HeadingDesign,
   IconDesign,
   IconButtonDesign,
+  IconGridDesign,
+  IconGridLabelDesign,
   ImageDesign,
   ImgDesign,
   InlineCodeDesign,
@@ -148,5 +158,7 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   ToolbarDesign,
   ToolbarSeparatorDesign,
   ToolButtonDesign,
+  TreeDesign,
   ViewToggleDesign,
+  VirtualListDesign,
 ];

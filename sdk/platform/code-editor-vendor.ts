@@ -126,17 +126,65 @@ const wrenDelim = Tag.define();
 // processing-instruction node (e.g. `<?wren var n = 1 ?>` or `<?= n ?>`), so it
 // owns the delimiters too — no host/markdown mode here, the official grammar is
 // the host.
-const wrenStreamParser: StreamParser<unknown> = {
-  token(stream: StringStream) {
+//
+// Type annotations (`total(items as List(of Item)) as Num or Null`) use three
+// words that are keywords only there: `as` always is one; `of` is one right
+// after `(` and before a name (`List(of Item)`, `class Stack(of T)`, but not
+// the parameter in `add(of)`); `or` is one inside the
+// type an `as` begins, which runs to the next `{`, `=`, `|`, `in`, an
+// unmatched `)` or `,`, or the line's end. `record` is one when it begins a
+// line followed by a name.
+export interface WrenStreamState {
+  /** Inside the type an `as` began. */
+  type: boolean;
+  /** Parentheses opened inside that type. */
+  depth: number;
+}
+
+export const wrenStreamParser: StreamParser<WrenStreamState> = {
+  startState: () => ({ type: false, depth: 0 }),
+  copyState: (state) => ({ ...state }),
+  token(stream: StringStream, state: WrenStreamState) {
+    if (stream.sol()) {
+      state.type = false;
+      state.depth = 0;
+    }
     if (stream.match(/^<\?wren\b/) || stream.match(/^<\?=/) || stream.match(/^<\?/)) return "delim";
     if (stream.match(/^\?>/)) return "delim";
     if (stream.match(/^\/\/.*/)) return "comment";
     if (stream.match(/^\/\*[\s\S]*?(?:\*\/|$)/)) return "comment";
     if (stream.match(/^"(?:\\.|[^"\\])*(?:"|$)/)) return "string";
     if (stream.match(/^\d+(?:\.\d+)?\b/)) return "number";
-    if (stream.match(WREN_KW)) return "keyword";
-    if (stream.match(/^[A-Za-z_]\w*/)) return null;
-    stream.next();
+    if (/^\s*$/.test(stream.string.slice(0, stream.pos)) && stream.match(/^record(?=\s+[A-Za-z_])/))
+      return "keyword";
+    if (stream.match(WREN_KW)) {
+      const word = stream.current();
+      if (word === "as") {
+        state.type = true;
+        state.depth = 0;
+      } else if (word === "in") state.type = false;
+      return "keyword";
+    }
+    if (stream.match(/^[A-Za-z_]\w*/)) {
+      const word = stream.current();
+      if (word === "or" && state.type) return "keyword";
+      if (
+        word === "of" &&
+        /\(\s*$/.test(stream.string.slice(0, stream.start)) &&
+        /^\s+[A-Za-z_]/.test(stream.string.slice(stream.pos))
+      )
+        return "keyword";
+      return null;
+    }
+    const ch = stream.next();
+    if (state.type) {
+      if (ch === "(") state.depth++;
+      else if (ch === ")") {
+        if (state.depth === 0) state.type = false;
+        else state.depth--;
+      } else if ((ch === "," && state.depth === 0) || ch === "{" || ch === "=" || ch === "|")
+        state.type = false;
+    }
     return null;
   },
   tokenTable: { delim: wrenDelim },

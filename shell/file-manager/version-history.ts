@@ -241,10 +241,12 @@ export async function openVersionHistory(
       .icon("more-horizontal")
       .tooltip("More")
       .ariaLabel("More")
-      .menu(() => [
-        { label: v.name ? "Rename…" : "Name…", action: () => void name(v) },
-        { label: "Delete", action: () => void remove(v) },
-      ]);
+      .menu(
+        new tk.Menu().replaceItems([
+          new tk.Menu(v.name ? "Rename…" : "Name…").onClick(() => void name(v)),
+          new tk.Menu("Delete").onClick(() => void remove(v)),
+        ]),
+      );
     const actions = new Box().flexRow().items("center").gap(4).flexNone();
     actions.child(viewBtn).child(restoreBtn).child(more);
 

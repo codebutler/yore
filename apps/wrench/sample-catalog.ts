@@ -96,6 +96,12 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "paint-brush",
   },
   {
+    file: "oscilloscope.wrench",
+    title: "Oscilloscope",
+    description: "Paths, a sweep gradient, a blur and dashes: a Canvas's Painter at work.",
+    icon: "audio-waveform",
+  },
+  {
     file: "tic-tac-toe.wrench",
     title: "Tic-Tac-Toe",
     description: "Lines draw the board, nine Labels are the cells, a Shape marks the win.",
@@ -136,5 +142,11 @@ export const SAMPLES: readonly SampleEntry[] = [
     title: "Todo (Code)",
     description: "No designed form: Main.run() builds its window in code; signals keep it current.",
     icon: "checkbox-on",
+  },
+  {
+    file: "chat-room.wrench",
+    title: "Chat Room",
+    description: "A YoreNet chat room: Rooms.join, a channel, who comes and goes.",
+    icon: "users",
   },
 ];

@@ -2,7 +2,9 @@
 // submenu at a time, and a shortcut picks only an item the user could reach.
 
 import { describe, expect, test } from "bun:test";
-import { Menu, menuForShortcut, menuRows } from "./menu-tree.ts";
+import { Color } from "../../std/color.ts";
+import { root, signal } from "../../std/signal.ts";
+import { Menu, menuForShortcut, menuOpening, menuRows, watchMenu } from "./menu-tree.ts";
 import type { MenuItem } from "../menu.ts";
 
 /** File (New, -, Open, Recent ▸ One, Two), View (Status Bar ✓). */
@@ -27,7 +29,7 @@ function menus() {
   return m;
 }
 
-const submenu = (row: MenuItem) => (row.items as () => MenuItem[])();
+const submenu = (row: MenuItem) => menuRows(row.items as Menu);
 const labels = (rows: MenuItem[]) => rows.map((r) => (r.separator ? "-" : r.label));
 const stroke = (key: string, ctrl = false) => ({
   key,
@@ -106,5 +108,83 @@ describe("Menu", () => {
     // A cleared item can go elsewhere.
     m.view.add(m.one);
     expect(m.view.items()).toEqual([made, m.one]);
+  });
+
+  test("a row carries an icon, swatch, trailing glyph, indicator, header and keepOpen", () => {
+    const root = new Menu();
+    root
+      .add(new Menu("Appearance").header())
+      .add(new Menu("Light").indicator("radio").checked(true).keepOpen())
+      .add(new Menu("Save").icon("px-save").trailingIcon("star-solid"))
+      .add(new Menu("Yellow").swatch(Color.hex("#ffee00")))
+      .add(new Menu("Recent").inCommandPalette(false).add(new Menu("a.txt")));
+    const rows = menuRows(root);
+    expect(rows[0]).toEqual({ header: "Appearance" });
+    expect(rows[1]).toMatchObject({
+      label: "Light",
+      indicator: "radio",
+      current: true,
+      keepOpen: true,
+    });
+    expect(rows[2]).toMatchObject({ iconName: "save", trailingIconName: "star-solid" });
+    expect(rows[3]!.swatch).toEqual(Color.hex("#ffee00"));
+    expect(rows[4]).toMatchObject({ label: "Recent", noPalette: true });
+  });
+
+  test("a change reaches the menu the item sits in; a list change reaches both", () => {
+    const m = menus();
+    const heard: string[] = [];
+    watchMenu(m.root, () => heard.push("root"));
+    watchMenu(m.file, () => heard.push("file"));
+    m.open.text("Open…");
+    expect(heard).toEqual(["file"]);
+    heard.length = 0;
+    m.recent.add(new Menu("Three"));
+    // Recent's own list changed: its submenu and File (which draws its row).
+    expect(heard).toEqual(["file"]);
+    heard.length = 0;
+    m.view.checked(false);
+    expect(heard).toEqual(["root"]);
+    heard.length = 0;
+    const stop = watchMenu(m.file, () => heard.push("again"));
+    stop();
+    m.file.add(new Menu("Close"));
+    expect(heard).toEqual(["file", "root"]);
+  });
+
+  test("onOpen fills a submenu before its rows are read", () => {
+    const recent = new Menu("Recent");
+    let n = 0;
+    recent.onOpen(() => {
+      recent.clear();
+      n += 1;
+      recent.add(new Menu(`file ${n}`));
+    });
+    const bar = new Menu().add(recent);
+    // An empty item that fills itself still shows as a submenu.
+    expect(menuRows(bar)[0]!.items).toBe(recent);
+    menuOpening(recent);
+    expect(menuRows(recent).map((r) => r.label)).toEqual(["file 1"]);
+    menuOpening(recent);
+    expect(menuRows(recent).map((r) => r.label)).toEqual(["file 2"]);
+  });
+
+  test("bound state follows its signal until the owner is disposed", () => {
+    const on = signal(false);
+    const enabled = signal(true);
+    const item = new Menu("Snap");
+    let dispose = () => {};
+    root((d) => {
+      dispose = d;
+      item.bindChecked(on).bindEnabled(enabled);
+    });
+    const rows = () => menuRows(new Menu().add(item))[0]!;
+    expect(rows().current).toBeUndefined();
+    on.set(true);
+    enabled.set(false);
+    expect(rows()).toMatchObject({ current: true, disabled: true });
+    dispose();
+    on.set(false);
+    expect(item.isChecked()).toBe(true);
   });
 });

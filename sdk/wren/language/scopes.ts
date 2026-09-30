@@ -6,8 +6,13 @@
 // `__x`). Each carries where it is visible (offsets) and, when it was
 // assigned where it was declared, the tokens of that value — the service
 // infers the value's class from them (`_bill = Bill.new()` → Bill).
+//
+// A name may carry a type annotation (`var total as Num = 0`,
+// `{|c as Contact| … }`); its text is kept as written and not interpreted
+// here. The words of the notation (`of`, `or`, `record`) are listed so the
+// index never takes them for names.
 
-import { outline, tokenize, type Outline, type Token } from "../outline.ts";
+import { outline, tokenize, typeEnd, type Outline, type Token, type TypeSpan } from "../outline.ts";
 
 export interface LocalName {
   readonly name: string;
@@ -24,6 +29,8 @@ export interface LocalName {
   /** A block parameter: the token index of the block's `{` and the
    *  parameter's position in `|a, b|`. */
   readonly block?: { readonly open: number; readonly index: number };
+  /** Its type annotation as written: `var total as Num`. */
+  readonly annotation?: TypeSpan;
 }
 
 export interface FieldName {
@@ -32,6 +39,9 @@ export interface FieldName {
   /** The first assignment, else the first use. */
   readonly at: Token;
   readonly init?: readonly [number, number];
+  /** The type its declaration in the class body gives it:
+   *  `_items as List(of Item)`. */
+  readonly annotation?: TypeSpan;
 }
 
 export interface UnitScopes {
@@ -46,6 +56,50 @@ export interface UnitScopes {
   /** Start offsets of every token inside an attribute (`#key`,
    *  `#!doc(summary = "…")`): not code, so never a name's use. */
   readonly attributes: ReadonlySet<number>;
+  /** Start offsets of the type notation's own words and of what a record
+   *  declares: `of` and `or` in a type, `record` and a record's field names.
+   *  Never a name's use. */
+  readonly typeWords: ReadonlySet<number>;
+}
+
+/** The notation's words in a unit (see `UnitScopes.typeWords`): inside every
+ *  type after `as`, every `(of` list, and every record declaration. */
+export function typeWordTokens(tokens: readonly Token[], tree: Outline): Set<number> {
+  const out = new Set<number>();
+  const words = (from: number, to: number) => {
+    for (let j = from; j < to; j++) {
+      const t = tokens[j]!;
+      if (t.kind === "ident" && (t.text === "of" || t.text === "or")) out.add(t.start);
+    }
+  };
+  for (let k = 0; k < tokens.length; k++) {
+    const t = tokens[k]!;
+    if (t.kind !== "ident") continue;
+    if (t.text === "as") words(k + 1, typeEnd(tokens, k + 1));
+    else if (t.text === "of" && tokens[k - 1]?.text === "(" && tokens[k + 1]?.kind === "ident")
+      out.add(t.start);
+  }
+  for (const r of tree.records) {
+    out.add(r.start);
+    for (const f of r.fields) out.add(f.start);
+  }
+  return out;
+}
+
+/** The annotation after token `k` when token `k + 1` is `as`, and the index
+ *  after it (else `k + 1`). */
+function annotationAfter(
+  source: string,
+  tokens: readonly Token[],
+  k: number,
+): { annotation?: TypeSpan; next: number } {
+  if (tokens[k + 1]?.text !== "as" || tokens[k + 1]!.line !== tokens[k]!.line)
+    return { next: k + 1 };
+  const end = typeEnd(tokens, k + 2);
+  if (end === k + 2) return { next: k + 2 };
+  const start = tokens[k + 2]!.start;
+  const stop = tokens[end - 1]!.end;
+  return { annotation: { text: source.slice(start, stop), start, end: stop }, next: end };
 }
 
 /** The tokens of every attribute: `#` (or `#!`), its name, then `= value`
@@ -127,22 +181,29 @@ export function analyzeUnit(source: string): UnitScopes {
     const t = tokens[k]!;
     if (t.kind === "punct" && t.text === "{") {
       open.push(k);
-      // Block parameters: `{|a, b| … }`.
+      // Block parameters: `{|a, b| … }`, each perhaps `as` a type.
       if (tokens[k + 1]?.text === "|") {
         let p = k + 2;
         let index = 0;
         while (p < tokens.length && tokens[p]!.text !== "|") {
           const name = tokens[p]!;
-          if (name.kind === "ident")
-            locals.push({
-              name: name.text,
-              kind: "param",
-              at: name,
-              from: name.start,
-              to: endOf(k),
-              block: { open: k, index: index++ },
-            });
-          p++;
+          if (name.kind !== "ident") {
+            p++;
+            continue;
+          }
+          const typed = annotationAfter(source, tokens, p);
+          locals.push({
+            name: name.text,
+            kind: "param",
+            at: name,
+            from: name.start,
+            to: endOf(k),
+            block: { open: k, index: index++ },
+            ...(typed.annotation ? { annotation: typed.annotation } : {}),
+          });
+          p = typed.next;
+          while (p < tokens.length && tokens[p]!.text !== "," && tokens[p]!.text !== "|") p++;
+          if (tokens[p]?.text === ",") p++;
         }
       }
       continue;
@@ -155,8 +216,10 @@ export function analyzeUnit(source: string): UnitScopes {
     if (t.text === "var" && tokens[k + 1]?.kind === "ident") {
       const name = tokens[k + 1]!;
       const inner = open[open.length - 1];
+      const typed = annotationAfter(source, tokens, k + 1);
+      const eq = typed.next;
       const init =
-        tokens[k + 2]?.text === "=" ? ([k + 3, expressionEnd(tokens, k + 3)] as const) : undefined;
+        tokens[eq]?.text === "=" ? ([eq + 1, expressionEnd(tokens, eq + 1)] as const) : undefined;
       locals.push({
         name: name.text,
         // A class body opens a brace too, but a `var` is never directly in
@@ -166,6 +229,7 @@ export function analyzeUnit(source: string): UnitScopes {
         from: open.length === 0 ? 0 : name.start,
         to: inner === undefined ? source.length : endOf(inner),
         ...(init ? { init } : {}),
+        ...(typed.annotation ? { annotation: typed.annotation } : {}),
       });
       continue;
     }
@@ -186,7 +250,10 @@ export function analyzeUnit(source: string): UnitScopes {
           : body
             ? tokens[expressionEnd(tokens, p + 1) - 1]!.end
             : source.length;
-      const iterates = tokens[k + 3]?.text === "in" && p > k + 4 ? ([k + 4, p] as const) : null;
+      const typed = annotationAfter(source, tokens, k + 2);
+      const inAt = typed.next;
+      const iterates =
+        tokens[inAt]?.text === "in" && p > inAt + 1 ? ([inAt + 1, p] as const) : null;
       locals.push({
         name: name.text,
         kind: "local",
@@ -194,6 +261,7 @@ export function analyzeUnit(source: string): UnitScopes {
         from: name.start,
         to,
         ...(iterates ? { iterates } : {}),
+        ...(typed.annotation ? { annotation: typed.annotation } : {}),
       });
     }
   }
@@ -202,21 +270,16 @@ export function analyzeUnit(source: string): UnitScopes {
   for (const cls of tree.classes)
     for (const m of cls.members) {
       if (m.bodyStart === null) continue;
-      const head = tokenIndexFrom(tokens, m.start);
-      for (const param of m.params) {
-        let at: Token | undefined;
-        for (let k = head; k < tokens.length && tokens[k]!.start < m.bodyStart; k++)
-          if (tokens[k]!.text === param) {
-            at = tokens[k];
-            break;
-          }
-        if (at)
+      for (const param of m.parameters) {
+        const at = tokens[tokenIndexFrom(tokens, param.start)];
+        if (at?.start === param.start)
           locals.push({
-            name: param,
+            name: param.name,
             kind: "param",
             at,
             from: m.bodyStart,
             to: m.bodyEnd ?? m.end,
+            ...(param.type ? { annotation: param.type } : {}),
           });
       }
     }
@@ -225,6 +288,7 @@ export function analyzeUnit(source: string): UnitScopes {
   const fields = new Map<string, FieldName[]>();
   for (const cls of tree.classes) {
     const found = new Map<string, FieldName>();
+    const declared = new Map(cls.fields.map((f) => [f.name, f.type] as const));
     const end = cls.close ?? source.length;
     // Only the class's own tokens: a pass over the whole unit per class
     // made a long module quadratic.
@@ -237,11 +301,13 @@ export function analyzeUnit(source: string): UnitScopes {
       const prior = found.get(t.text);
       if (prior?.init) continue;
       if (prior && !assigned) continue;
+      const annotation = declared.get(t.text);
       found.set(t.text, {
         name: t.text,
         isStatic: t.text.startsWith("__"),
         at: t,
         ...(assigned ? { init: [k + 2, expressionEnd(tokens, k + 2)] as const } : {}),
+        ...(annotation ? { annotation } : {}),
       });
     }
     fields.set(cls.name, [...found.values()]);
@@ -255,6 +321,7 @@ export function analyzeUnit(source: string): UnitScopes {
     fields,
     lineStarts,
     attributes: attributeTokens(tokens),
+    typeWords: typeWordTokens(tokens, tree),
   };
 }
 

@@ -187,31 +187,33 @@ export function buildCompatView(entries: CompatEntry[]): CompatViewHandle {
   bar.child(ratingSeg);
 
   // ── Results table ──
-  const table = new DataTable<CompatEntry>()
+  const byId = new Map<string, CompatEntry>();
+  const tableRows = computed(() => {
+    const current = selected.get();
+    byId.clear();
+    return filtered.get().map((r, i) => {
+      const id = `r${i}`;
+      byId.set(id, r);
+      return {
+        id,
+        cells: [r.name, r.category ?? "", ratingCell(r.rating)],
+        sortKeys: [r.name, r.category ?? "", RATINGS.indexOf(r.rating)],
+        selected: r === current,
+      };
+    });
+  });
+  const table = new DataTable()
     .columns([
-      { id: "name", header: "Application", accessor: (r) => r.name, sortable: true },
-      {
-        id: "category",
-        header: "Category",
-        accessor: (r) => r.category ?? "",
-        sortable: true,
-        width: 150,
-      },
-      {
-        id: "rating",
-        header: "Rating",
-        accessor: (r) => RATINGS.indexOf(r.rating),
-        cell: (r) => ratingCell(r.rating),
-        sortable: true,
-        width: 110,
-      },
+      { id: "name", header: "Application", sortable: true },
+      { id: "category", header: "Category", sortable: true, width: 150 },
+      { id: "rating", header: "Rating", sortable: true, width: 110 },
     ])
     .persist("executor-compat")
-    .bindData(filtered)
-    .rowClass((r) => (r === selected.get() ? "is-selected" : null))
-    .onRowClick((row) => {
-      selected.set(row);
-      table.refresh();
+    .bindData(tableRows)
+    .rowSelection()
+    .onRowClick(({ id }) => {
+      const row = byId.get(id);
+      if (row) selected.set(row);
     });
   const listPane = new Box().relative().flexCol().minW(0).minH(0).child(table);
   listPane.child(

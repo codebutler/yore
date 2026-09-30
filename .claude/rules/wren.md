@@ -613,7 +613,8 @@ re-indexes the units that depend on it.
 ## Imports — nothing but the core is in scope
 
 A Wren program sees only Wren's core, the bootstrap (`Ensure`, `Error`,
-`ArgumentError`, `Runtime`, plus `Host` and `_`-suffixed plumbing such as
+`ArgumentError`, `Runtime`, `Droplet` — a droplet's `class Main is
+Droplet`, required, decision 10.10; plus `Host` and `_`-suffixed plumbing such as
 the JSON engine `JSON_`), and what it imports. Every other Desktop Library
 class — `JSON` included (`import "std/json" for JSON`, sdk/std/json.wren) — is
 reached with `import`, in Scribe, droplets, Slide and Wrench alike (Wrench's

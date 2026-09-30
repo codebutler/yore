@@ -1251,6 +1251,15 @@ stamp `droplet:<stem>`, which is what routes double-click to Run instead
 of the editor). Droplet tiles are drop targets — each dropped path
 dispatches `Main.onOpen(path)`.
 
+*Update (type hints T10a, decision 10.10):* the handlers are the statics of
+`class Main is Droplet`. `Droplet` (`sdk/wren/stdlib/droplet.wren`, in the
+bootstrap, so no import) declares `onRun`, `onOpen(path as FilePath)`,
+`onIdle` and `onQuit`; Wren does not inherit statics, so the runner still
+calls only the ones Main writes, and the editor types them by the override
+rule. A script whose `Main` is not a `Droplet` is refused before its VM
+starts, and the console names the line and shows it fixed
+(`dropletProblem`). A script with no `Main` runs top to bottom as before.
+
 *Update (Wrench F10):* a droplet is a Wren script **or** a Wrench project.
 `restoreDroplets()` registers `.wren` and `.wrench` files in the folder
 through the same path (`dropletRegistration` in `droplet-manifest.ts`); the

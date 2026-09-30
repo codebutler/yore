@@ -1,0 +1,25 @@
+sdk/wren/language/symbols.ts
+  s_1a5e6f788db575::t_5c531988974e6f 261
+sdk/wren/language/service.ts
+  s_1a5e6f788db575::t_0f0efe8a14a085 357-364
+  s_1a5e6f788db575::t_2872cb932c6386 821-832,836-849,851-854,856,890-891,1013-1015
+  s_1a5e6f788db575::t_8d89e2cd738f34 931,1123,1199
+  s_1a5e6f788db575::t_8c7202fd41c2cb 1027-1029,1032,1034-1037,1109-1111,1184,1509,1929-1930
+  s_1a5e6f788db575::t_24f19d93eb46df 1106,1128,1347,1575
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "22e377fe0cd10f5a3cb94b0b47b3df56011118e1",
+  "prompts": {},
+  "sessions": {
+    "s_1a5e6f788db575": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f024959d-9f51-4986-a315-37a15523d936",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

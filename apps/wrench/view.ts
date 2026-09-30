@@ -132,12 +132,9 @@ import {
 import type { WrenLibrary } from "../../sdk/wren/language/library.ts";
 import type { CodeActionCommand, Definition, HelpRef } from "../../sdk/wren/language/types.ts";
 import { symbolPalette } from "../../sdk/wren/language/editor.ts";
-import {
-  ADD_CONTROL_COMMAND,
-  parseControlRef,
-  wrenchLanguageProvider,
-} from "./language-provider.ts";
-import { FORM_OBJECT } from "../../sdk/wren/runtime/code-model.ts";
+import { parseControlRef, wrenchLanguageProvider } from "./language-provider.ts";
+import { NEW_HANDLER_COMMAND } from "../../sdk/wren/language/actions.ts";
+import { FORM_OBJECT, suggestedHandlerName } from "../../sdk/wren/runtime/code-model.ts";
 import { navDebug } from "./code-nav.ts";
 import { codeOutlineTree as codeOutlineTreeOf } from "../../sdk/wren/code-outline-view.ts";
 import { parseTabId, type ProjectStore } from "./project-store.ts";
@@ -815,10 +812,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       const message = store.editProperty(edit);
       if (message) opts.onRejected(message);
     });
-  const lowerFirst = (name: string) => name.slice(0, 1).toLowerCase() + name.slice(1);
   async function newHandler(event: string): Promise<void> {
     const [first] = store.selected.get();
-    const suggestion = first ? `${lowerFirst(first.name)}${event}` : `on${event}`;
+    const suggestion = suggestedHandlerName(first ? first.name : FORM_OBJECT, event);
     const name = await opts.promptHandlerName(event, suggestion);
     if (!name) return;
     const out = store.newHandler(event, name);
@@ -1553,13 +1549,15 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     return declViews.get(className) ?? null;
   }
 
-  /** A code action's command (language-provider.ts): add the control an
-   *  unreachable handler names to its form, one step. */
+  /** A code action's command: Generate Event Handler on an event nothing
+   *  is wired to — wire it to a new method and write the method (one step),
+   *  then show it, as a double-click on the control does. */
   function runLanguageCommand(command: CodeActionCommand): string | null {
-    if (command.id !== ADD_CONTROL_COMMAND) return `Wrench cannot ${command.id}.`;
-    const form = project.storeOf(command.args.unit ?? "");
-    if (!form) return "That form is not open.";
-    return form.addNamedControl(command.args.type ?? "button", command.args.name ?? "");
+    if (command.id !== NEW_HANDLER_COMMAND) return `Wrench cannot ${command.id}.`;
+    const { unit, object, event } = command.args;
+    if (!unit || !object || !event || !project.storeOf(unit)) return "That form is not open.";
+    showHandler(unit, object, event);
+    return null;
   }
 
   function buildCode(unit: string): CodeView {
@@ -1608,8 +1606,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   function showHandler(formId: string, object: string, event: string): void {
     openCode(formId)?.showHandler(object, event);
   }
-  /** A menu item's Click handler (its Handler method, or <Name>_Click),
-   *  created when missing, shown in its form's Code tab. */
+  /** A menu item's Click handler (its Handler method — wired to a new one
+   *  when it has none), written when missing, shown in its form's Code tab. */
   function showMenuHandler(formId: string, id: string): void {
     const caret = project.storeOf(formId)?.ensureMenuHandler(id);
     if (caret) openCode(formId)?.reveal(caret);

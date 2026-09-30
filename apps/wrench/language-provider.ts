@@ -20,15 +20,9 @@ import {
   type SymbolInfo,
   type TypeRef,
 } from "../../sdk/wren/language/types.ts";
-import { FORM_OBJECT, findClass, handlerName, outline } from "../../sdk/wren/runtime/code-model.ts";
+import { findClass, outline } from "../../sdk/wren/runtime/code-model.ts";
 import { eventSpecs } from "../../sdk/wren/runtime/controls/types.ts";
-import {
-  FORM_EVENTS,
-  eventObjects,
-  menuObjects,
-  unreachableHandlers,
-  verbMethods,
-} from "../../sdk/wren/runtime/prelude.ts";
+import { eventObjects, menuObjects, verbMethods } from "../../sdk/wren/runtime/prelude.ts";
 import {
   CONTROL_TYPES,
   MENU_DESCRIPTION,
@@ -37,62 +31,6 @@ import {
 import { closestNames } from "../../sdk/wren/language/diagnostics.ts";
 import { validateClassName, validateControlName } from "../../sdk/wren/runtime/form-model.ts";
 import { projectNames, type ProjectDoc } from "../../sdk/wren/runtime/project-model.ts";
-
-/** The code action command that adds a control to a form (view.ts runs
- *  it): args `unit` (the form), `type`, `name`. */
-export const ADD_CONTROL_COMMAND = "wrench.addControl";
-
-/** The control type a new control handling `event` gets: a Button for a
- *  Click, else the first type in the Toolbox that raises it. */
-export function controlTypeFor(event: string): string | null {
-  const raises = (type: string) => controlType(type).events.some((e) => e.name === event);
-  if (raises("Button")) return "Button";
-  return CONTROL_TYPES.find((t) => t.events.some((e) => e.name === event))?.type ?? null;
-}
-
-/** Fixes for a handler no event reaches (the provider's own rule): the
- *  form's own event (`Form1_Load` → `Form_Load`), or a control that has the
- *  event — the one the name was probably meant for, renamed to, or a new
- *  one by that name. */
-export function unreachableHandlerFixes(
-  project: ProjectDoc,
-  unit: string,
-  diagnostic: LangDiagnostic,
-): CodeAction[] {
-  const form = project.forms.find((f) => f.id === unit);
-  if (!form || diagnostic.code !== "unreachable-handler") return [];
-  const method = form.doc.code.slice(diagnostic.start, diagnostic.end);
-  const shape = /^([A-Za-z_][A-Za-z0-9_]*)_([A-Z][A-Za-z0-9]*)$/.exec(method);
-  if (!shape) return [];
-  const [, object, event] = shape as unknown as [string, string, string];
-  const at = { line: diagnostic.line, col: diagnostic.col };
-  const renameTo = (name: string, preferred = false): CodeAction => ({
-    title: `Rename to ${name}`,
-    kind: "quickfix",
-    diagnostic,
-    ...(preferred ? { preferred } : {}),
-    rename: { unit, at, name },
-  });
-  if (object === form.doc.form.name) return [renameTo(handlerName(FORM_OBJECT, event), true)];
-  const out: CodeAction[] = [];
-  const objects = eventObjects(form.doc.controls, form.doc.menus).filter(
-    (o) => o.name !== FORM_OBJECT && o.events.includes(event),
-  );
-  for (const name of closestNames(
-    object,
-    objects.map((o) => o.name),
-  ))
-    out.push(renameTo(handlerName(name, event), out.length === 0));
-  const type = controlTypeFor(event);
-  if (type && !validateControlName(form.doc, object))
-    out.push({
-      title: `Add a ${controlType(type).label} named ${object}`,
-      kind: "quickfix",
-      diagnostic,
-      command: { id: ADD_CONTROL_COMMAND, args: { unit, type, name: object } },
-    });
-  return out;
-}
 
 /** A provider definition naming a control in its form's designer. */
 export function controlRef(formId: string, controlId: string): string {
@@ -173,36 +111,6 @@ function formDefinition(project: ProjectDoc, formId: string): Definition {
   const line = before.split("\n").length;
   const col = at - before.lastIndexOf("\n") + "class ".length;
   return { kind: "source", unit: formId, line, col };
-}
-
-/** What a handler's `e` is: a control's event is its widget's sample (a
- *  PressSample, a KeySample, a DropSample …), the form's its window's and a
- *  menu item's Click its Menu's MenuClickEvent.
- *  Form_Load(arg) gets showDialog's argument and Form_Unload nothing, so
- *  neither is typed. */
-export function eventClass(
-  object: "control" | "form" | "menu",
-  event: string,
-  sample: string | null,
-): string | null {
-  if (sample) return sample;
-  return object === "menu" ? "MenuClickEvent" : null;
-}
-
-function handlerParamType(
-  controlTypeName: string | null,
-  object: string,
-  event: string,
-): TypeRef | null {
-  const kind = controlTypeName !== null ? "control" : object === FORM_OBJECT ? "form" : "menu";
-  const sample =
-    kind === "control"
-      ? controlType(controlTypeName!).sampleOf(event)
-      : kind === "form"
-        ? (FORM_EVENTS.find((e) => e.name === event)?.sample ?? null)
-        : null;
-  const className = eventClass(kind, event, sample);
-  return className ? { className } : null;
 }
 
 /** What every form's run class adds to the toolkit Form (prelude.ts's
@@ -302,24 +210,8 @@ export function formRunMembers(): LangMember[] {
 /** A Wrench project's LanguageProvider, over its current state (read on
  *  every query). */
 export function wrenchLanguageProvider(project: () => ProjectDoc): LanguageProvider {
-  // A control's hover: its class's description, then how its handlers are
-  // named (`button1_Click`, …). Once per control name and type.
-  const descriptions = new Map<string, string>();
-  const controlDescription = (type: string, name: string) => {
-    const id = `${type}:${name}`;
-    let text = descriptions.get(id);
-    if (text === undefined) {
-      const desc = controlType(type).desc;
-      const handlers = eventSpecs(desc)
-        .slice(0, 2)
-        .map((e) => `${name}_${e.name}`);
-      text = handlers.length
-        ? `${desc.description} Its handlers are named for it and the event (${handlers.join(", ")}).`
-        : desc.description;
-      descriptions.set(id, text);
-    }
-    return text;
-  };
+  // A control's hover: its class's description.
+  const controlDescription = (type: string, _name: string) => controlType(type).desc.description;
   const menuDescription = MENU_DESCRIPTION;
   return {
     units(): SourceUnit[] {
@@ -380,20 +272,20 @@ export function wrenchLanguageProvider(project: () => ProjectDoc): LanguageProvi
     handlers(unit): LangHandler[] {
       const form = project().forms.find((f) => f.id === unit);
       if (!form) return [];
-      const typeOf = new Map(form.doc.controls.map((c) => [c.name, c.type]));
-      return eventObjects(form.doc.controls, form.doc.menus).flatMap((o) =>
-        o.events.map((event) => ({
-          name: handlerName(o.name, event),
-          params: o.params?.[event] ?? [],
-          paramTypes: [handlerParamType(typeOf.get(o.name) ?? null, o.name, event)],
-          description: `The handler for ${o.name}'s ${event} event.`,
-          // A control's or menu item's handler follows its name.
-          ...(o.name === FORM_OBJECT ? {} : { object: o.name }),
-        })),
+      return eventObjects(form.doc).flatMap((o) =>
+        o.events.map(
+          (event): LangHandler => ({
+            object: o.name,
+            ...(o.own ? { own: true } : {}),
+            event,
+            method: o.wired[event] ?? null,
+            sample: o.samples[event] ?? null,
+            description: `${o.own ? form.doc.form.name : o.name}'s ${event} event.`,
+          }),
+        ),
       );
     },
     checkRename: (symbol, name) => wrenchRenameRule(project(), symbol, name),
-    codeActions: (unit, diagnostic) => unreachableHandlerFixes(project(), unit, diagnostic),
     // A new handler goes in the form's class; a module has none.
     handlerClass: (unit) => project().forms.find((f) => f.id === unit)?.doc.form.name ?? null,
     classRole(className) {
@@ -401,35 +293,9 @@ export function wrenchLanguageProvider(project: () => ProjectDoc): LanguageProvi
       if (p.forms.some((f) => f.doc.form.name === className)) return "form";
       return p.modules.some((m) => m.name === className) ? "module" : null;
     },
-    // A handler-shaped method no object's event calls (M1.1): its name is
-    // Wrench's convention, so the rule is Wrench's. The service's own rules
-    // cover a misspelt control and a member a control hides.
-    diagnostics(unit): LangDiagnostic[] {
-      const verbs = unansweredVerbs(project(), unit);
-      const form = project().forms.find((f) => f.id === unit);
-      if (!form) return verbs;
-      const code = form.doc.code;
-      return [
-        ...verbs,
-        ...unreachableHandlers({ name: form.doc.form.name, ...form.doc }).map(
-          (w): LangDiagnostic => {
-            const lineStart = code.lastIndexOf("\n", w.start - 1) + 1;
-            const col = w.start - lineStart + 1;
-            return {
-              unit,
-              start: w.start,
-              end: w.end,
-              line: w.line,
-              col,
-              endCol: col + (w.end - w.start),
-              severity: "warning",
-              code: "unreachable-handler",
-              message: w.message,
-            };
-          },
-        ),
-      ];
-    },
+    // Wrench's own rule: a verb the project declares that nothing answers.
+    // (The service checks the wiring: missing-handler, handler-mismatch.)
+    diagnostics: (unit) => unansweredVerbs(project(), unit),
   };
 }
 

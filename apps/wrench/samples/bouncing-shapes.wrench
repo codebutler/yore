@@ -1,4 +1,4 @@
-version: 8
+version: 9
 project:
   name: ""
   description: ""
@@ -10,6 +10,8 @@ forms:
       text: Bouncing Shapes
       width: 420
       height: 300
+      handlers:
+        Load: formLoad
     controls:
       - id: c_stage
         type: Canvas
@@ -19,6 +21,9 @@ forms:
         width: 420
         height: 300
         tabIndex: 0
+        handlers:
+          Paint: stagePaint
+          Update: stageUpdate
         props: {}
     menus: []
     code: |
@@ -58,7 +63,7 @@ forms:
       class BouncingShapes is Form {
         // Update moves the world; Paint only draws it, so the desktop may ask
         // for a Paint again (a theme change, a resize) without moving a thing.
-        Form_Load() {
+        formLoad(e as FormLoadEvent) {
           var colors = [Color.accent, Color.share, Color.danger, Color.success, Color.warning]
           _balls = []
           for (i in 0...12) {
@@ -76,13 +81,13 @@ forms:
           stage.animate = true
         }
 
-        stage_Update(e) {
+        stageUpdate(e as CanvasUpdateEvent(of Canvas)) {
           for (b in _balls) b.step(e.elapsed, _w, _h)
           _spin = _spin + e.elapsed * 90
           _frames = _frames + 1
         }
 
-        stage_Paint(e) {
+        stagePaint(e as CanvasPaintEvent(of Canvas)) {
           var p = e.painter
           _w = p.width
           _h = p.height

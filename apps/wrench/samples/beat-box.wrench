@@ -1,4 +1,4 @@
-version: 8
+version: 9
 project:
   name: Beat Box
   description: A drum machine on Audio.tone and the audio clock, with a spectrum scope.
@@ -12,6 +12,8 @@ forms:
       height: 260
       resizable: false
       maximizable: false
+      handlers:
+        Load: formLoad
     controls:
       - id: c_scope
         type: PictureBox
@@ -21,6 +23,8 @@ forms:
         width: 340
         height: 60
         tabIndex: 0
+        handlers:
+          Paint: scopePaint
         props: {}
       - id: c_play
         type: Button
@@ -30,6 +34,8 @@ forms:
         width: 90
         height: 30
         tabIndex: 1
+        handlers:
+          Click: playButtonClick
         props:
           text: "&Play"
           default: true
@@ -41,6 +47,8 @@ forms:
         width: 70
         height: 30
         tabIndex: 2
+        handlers:
+          Click: slowerButtonClick
         props:
           text: S&lower
       - id: c_faster
@@ -51,6 +59,8 @@ forms:
         width: 70
         height: 30
         tabIndex: 3
+        handlers:
+          Click: fasterButtonClick
         props:
           text: "&Faster"
       - id: c_status
@@ -76,7 +86,7 @@ forms:
       // the next tenth of a second at its exact moment, so the beat holds
       // steady even while a paint or a click keeps the program busy.
       class BeatBox is Form {
-        Form_Load() {
+        formLoad(e as FormLoadEvent) {
           _names = ["Kick", "Snare", "Hat", "Clap"]
           _pattern = [
             [true, false, false, false, true, false, false, false],
@@ -131,7 +141,7 @@ forms:
           if (row == 3) Audio.tone({"type": "noise", "freq": 1000, "decay": 0.08, "volume": 0.5, "at": at})
         }
 
-        playButton_Click() {
+        playButtonClick(e as PressSample(of Button)) {
           if (_playing) {
             _clock.cancel()
             _playing = false
@@ -173,8 +183,8 @@ forms:
           }
         }
 
-        slowerButton_Click() { tempo_(-10) }
-        fasterButton_Click() { tempo_(10) }
+        slowerButtonClick(e as PressSample(of Button)) { tempo_(-10) }
+        fasterButtonClick(e as PressSample(of Button)) { tempo_(10) }
 
         tempo_(by) {
           _bpm = (_bpm + by).max(60).min(200)
@@ -185,7 +195,7 @@ forms:
 
         // What the desktop is playing, as bars: Audio.spectrum is 64 levels,
         // bass first.
-        scope_Paint() {
+        scopePaint(e as PictureBoxPaintEvent(of PictureBox)) {
           scope.clear()
           var levels = Audio.spectrum()
           var bars = 32

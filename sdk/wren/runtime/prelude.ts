@@ -23,7 +23,7 @@
 //   class WrenchForms_         every form instance by id, which are loaded,
 //                              and the designer's controls and menu items
 //   class WrenchForm_          Wrench's lifecycle around each form's toolkit
-//                              Form (Form_Load / Form_Unload in the VM)
+//                              Form (its Load / Unload in the VM)
 //   class Forms                one static getter per form: `Forms.Detail`
 //   WrenchForms_.control_("c_9f2", "f_1")   (a menu item's id too)
 //
@@ -49,9 +49,9 @@
 // (`e.source`, the object it happened to, and for key and mouse events
 // `e.key`, `e.button`, `e.x`, the modifiers and `e.preventDefault()`); a
 // handler that declares no parameter just ignores it. An event runs the
-// form's method for it — the one the designer picked in Events, else the
-// default `button1_Click` — and then a block code gave with
-// `b.onClick {|e| … }`: both, in that order. The
+// method the project file wires it to (Properties ▸ Events; nothing when
+// none is) and then a block code gave with `b.onClick {|e| … }`: both, in
+// that order. The
 // host decides which exist; the prelude only calls them. Events come from the
 // user only: code setting a property raises nothing.
 //
@@ -59,7 +59,7 @@
 // event is running is tracked here (WrenchHost_.current_) for what needs an
 // owner — a timer, a dialog's parent window.
 //
-// Dialogs: showDialog(arg) loads the form fresh (Form_Load(arg)), shows it
+// Dialogs: showDialog(arg) loads the form fresh (its Load, e.arg), shows it
 // modally and waits INSIDE the calling handler on one parked host call
 // (wrench.modalWait, the bindings' park). While it waits the host answers
 // that call early with each event for the dialog, as a run of the one held
@@ -73,15 +73,7 @@ import type { FormDoc, MenuItemSpec } from "./form-model.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
 import type { EventSpec } from "./controls/types.ts";
 import { Form as FormDesc } from "../generated/gui/form/Form.ts";
-import {
-  FORM_OBJECT,
-  findClass,
-  outline,
-  tokenize,
-  unknownHandlers,
-  type EventObject,
-  type HandlerWarning,
-} from "./code-model.ts";
+import { FORM_OBJECT, findClass, outline, tokenize, type EventObject } from "./code-model.ts";
 import { completionMembers, inheritedSignatures } from "../bindings/model.ts";
 
 /** A control as the prelude needs it. */
@@ -199,8 +191,7 @@ const HOST_SOURCE = `class WrenchHost_ {
     }
   }
   static pressPrevented_(serial) { __pressed != null && __pressed.remove(serial) != null }
-  // One event on form fid: its method (a handler the designer picked, or the
-  // default Name_Event), with ONE argument, e. A control's, the form's or a
+  // One event on form fid: the method it is wired to, with ONE argument, e. A control's, the form's or a
   // menu item's event is its object's sample value (what an on<Event> block
   // on it gets — the bindings deliver those blocks); e.source is the
   // object, so one handler serves several.
@@ -324,9 +315,11 @@ class WrenchForms_ {
   }
 }
 // Wrench's lifecycle around the toolkit Form each designed form is (its run
-// class's show, showDialog, load, hide and close call these): Form_Load(arg)
-// runs here, in the VM, before the host shows the window; Form_Unload before
-// it goes. A dialog waits on the parked call (WrenchHost_.wait_).
+// class's show, showDialog, load, hide and close call these): the form's
+// Load runs here, in the VM, before the host shows the window (its event's
+// arg is what showDialog(arg) was given); its Unload before it goes. Each
+// runs the method the form's handlers: wire it to. A dialog waits on the
+// parked call (WrenchHost_.wait_).
 class WrenchForm_ {
   static load_(form, arg) {
     var fid = form.fid_
@@ -334,8 +327,13 @@ class WrenchForm_ {
     WrenchForms_.loaded_(fid, true)
     WrenchHost_.form_(fid, "load")
     var outer = WrenchHost_.enter_(fid)
-    form.raise_("Form_Load", [arg])
+    lifecycle_(form, "Load", {"arg": arg})
     WrenchHost_.leave_(outer)
+  }
+  // The form's Load or Unload, through its wiring, with its event value.
+  static lifecycle_(form, event, fields) {
+    var method = Host.callJSON("wrench.form", [form.fid_, "route", event])
+    if (method != null) form.raise_(method, [Refs_.value("Form%(event)Event", fields)])
   }
   static show_(form) {
     load_(form, null)
@@ -348,7 +346,7 @@ class WrenchForm_ {
     }
     form.result_ = null
     load_(form, arg)
-    // A dialog that closed itself in Form_Load never shows.
+    // A dialog that closed itself in its Load never shows.
     if (WrenchForms_.loaded_(fid)) {
       WrenchHost_.form_(fid, "show", [true, WrenchHost_.current_])
       WrenchHost_.wait_(form)
@@ -366,7 +364,7 @@ class WrenchForm_ {
     if (!WrenchForms_.loaded_(fid)) return
     form.result_ = result
     var outer = WrenchHost_.enter_(fid)
-    form.raise_("Form_Unload", [null])
+    lifecycle_(form, "Unload", {})
     WrenchHost_.leave_(outer)
     WrenchForms_.loaded_(fid, false)
     WrenchHost_.form_(fid, "unload")
@@ -507,7 +505,7 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
   lines.push("  raise_(method, args) {");
   for (const h of form.handlers) {
     const args = Array.from({ length: h.arity }, (_, i) => `args.count > ${i} ? args[${i}] : null`);
-    // `this.` is required: a capitalised bare name (`Form_Load`) is a
+    // `this.` is required: a capitalised bare name (`Loaded`) is a
     // module variable.
     lines.push(
       `    if (method == ${wrenString(h.method)}) return this.${h.method}(${args.join(", ")})`,
@@ -600,8 +598,7 @@ export function newCopySource(formName: string): string {
  *  method for it. (An on<Event> block is the widget's own, delivered by the
  *  bindings, so it needs no route.) */
 export interface EventRoute {
-  /** The designer's handler (Properties ▸ Events), else the default
-   *  `<Name>_<Event>`. */
+  /** The method the event is wired to (Properties ▸ Events). */
   readonly method: string;
   /** How many parameters the method declares (none or one: `e`). */
   readonly arity: number;
@@ -662,28 +659,26 @@ export function eventSource(formId: string, route: EventRoute, data: EventData):
 }
 
 /** A click on a form window's close button while the program is idle:
- *  Form_Unload, then the window goes. */
+ *  its Unload, then the window goes. */
 export function closeFormSource(formId: string): string {
   return `WrenchForms_.byId_(${wrenString(formId)}).close()`;
 }
 
-/** The form's events as handler rows (Form_Load(), Form_KeyDown(e)). */
-/** A form's events: what its handlers are named for (Form_Load …), the
- *  sample value its `e` is (its window's, as a control's is its widget's;
- *  null: none), and what a stub declares. Load and Unload are Wrench's
- *  lifecycle: Form_Load(arg) gets showDialog's argument. */
+/** A form's own events and the value each passes its handler (its
+ *  window's, as a control's is its widget's). Load and Unload are Wrench's
+ *  lifecycle: Load's `e.arg` is what showDialog(arg) was given. */
 export const FORM_EVENTS: readonly (EventSpec & { readonly sample: string | null })[] = [
   {
     name: "Load",
     params: [],
-    sample: null,
+    sample: "FormLoadEvent",
     description:
-      "The form is loading; set it up here. A dialog's Form_Load(arg) gets what showDialog(arg) was given.",
+      "The form is loading; set it up here. A dialog's Load handler gets what showDialog(arg) was given as e.arg.",
   },
   {
     name: "Unload",
     params: [],
-    sample: null,
+    sample: "FormUnloadEvent",
     description: "The form is closing (close(), or the user closed its window).",
   },
   {
@@ -786,39 +781,6 @@ const FORM_RUN_MEMBERS = [
   "remove(control) { WrenchHost_.place_(control, null, null) }",
 ];
 
-/** Every event name any object has (the form's, every control type's, a
- *  menu item's Click). */
-const EVENT_NAMES: ReadonlySet<string> = new Set([
-  ...FORM_EVENTS.map((e) => e.name),
-  ...CONTROL_TYPES.flatMap((t) => t.events.map((e) => e.name)),
-  "Click",
-]);
-
-/** One form's handler-shaped methods that never run (M1.1's live warning),
- *  at places in its own code. Methods a control's Events row or a menu
- *  item's Handler names are in use, whatever they are called. The language
- *  service reports them (Wrench's provider hands them in); its own rules
- *  catch a misspelt control and a member a control hides. */
-export function unreachableHandlers(form: {
-  readonly name: string;
-  readonly code: string;
-  readonly controls: readonly (PreludeControl & {
-    readonly handlers?: Readonly<Record<string, string>>;
-  })[];
-  readonly menus?: readonly MenuItemSpec[];
-}): HandlerWarning[] {
-  const assigned = new Set<string>([
-    ...form.controls.flatMap((c) => Object.values(c.handlers ?? {})),
-    ...(form.menus ?? []).flatMap((m) => (m.handler ? [m.handler] : [])),
-  ]);
-  const objects = [
-    ...eventObjects(form.controls, form.menus),
-    // A menu item with its own Handler still is an object on the form.
-    ...menuObjects(form.menus).map((m) => ({ name: m.name, events: ["Click"] })),
-  ];
-  return unknownHandlers(form.code, form.name, objects, EVENT_NAMES, assigned);
-}
-
 /** What every form answers on `this`: Form's members and Object's. A
  *  control named one would hide it (the run class's getter wins). */
 export const FORM_MEMBER_NAMES: ReadonlySet<string> = new Set([
@@ -830,29 +792,47 @@ export const FORM_MEMBER_NAMES: ReadonlySet<string> = new Set([
   "toString",
 ]);
 
-/** Events every object can handle: the form's, then each control's, then
- *  each menu item's Click — except an item whose Handler names another
- *  method (that method is its handler, not `<Name>_Click`). */
-export function eventObjects(
-  controls: readonly PreludeControl[],
-  menus: readonly MenuItemSpec[] = [],
-): EventObject[] {
+/** Every object on a form whose events code can handle — the form itself,
+ *  each named control, each named menu item — with its events, what each is
+ *  wired to, and the type a handler's parameter takes. */
+export function eventObjects(doc: {
+  readonly form?: { readonly handlers?: Readonly<Record<string, string>> };
+  readonly controls: readonly (PreludeControl & {
+    readonly handlers?: Readonly<Record<string, string>>;
+  })[];
+  readonly menus?: readonly MenuItemSpec[];
+}): EventObject[] {
   return [
     {
       name: FORM_OBJECT,
+      own: true,
       events: FORM_EVENTS.map((e) => e.name),
-      params: Object.fromEntries(FORM_EVENTS.map((e) => [e.name, e.params])),
+      wired: doc.form?.handlers ?? {},
+      samples: Object.fromEntries(FORM_EVENTS.map((e) => [e.name, e.sample])),
     },
-    ...controls.map((c) => {
-      const events = controlType(c.type).events;
-      return {
-        name: c.name,
-        events: events.map((e) => e.name),
-        params: Object.fromEntries(events.map((e) => [e.name, e.params])),
-      };
-    }),
-    ...menuObjects(menus)
-      .filter((m) => !m.handler)
-      .map((m) => ({ name: m.name, events: ["Click"], params: { Click: ["e"] } })),
+    ...doc.controls
+      .filter((c) => c.name)
+      .map((c): EventObject => {
+        const type = controlType(c.type);
+        return {
+          name: c.name,
+          events: type.events.map((e) => e.name),
+          wired: c.handlers ?? {},
+          samples: Object.fromEntries(
+            type.events.map((e) => {
+              const sample = type.sampleOf(e.name);
+              return [e.name, sample ? `${sample}(of ${c.type})` : null];
+            }),
+          ),
+        };
+      }),
+    ...menuObjects(doc.menus).map(
+      (m): EventObject => ({
+        name: m.name,
+        events: ["Click"],
+        wired: m.handler ? { Click: m.handler } : {},
+        samples: { Click: "MenuClickEvent" },
+      }),
+    ),
   ];
 }

@@ -1,4 +1,4 @@
-version: 8
+version: 9
 project:
   name: Minesweeper
   description: A board of Buttons made at run time with Button.new(), each with its own closures; three level buttons share one handler.
@@ -11,6 +11,8 @@ forms:
       height: 344
       resizable: false
       maximizable: false
+      handlers:
+        Load: formLoad
     controls:
       - id: c_mines
         type: Label
@@ -30,6 +32,8 @@ forms:
         width: 90
         height: 28
         tabIndex: 1
+        handlers:
+          Click: newGameButtonClick
         props:
           text: "&New Game"
       - id: c_time
@@ -110,7 +114,7 @@ forms:
         // picked for their Click in the designer's Events rows; they are also the
         // Group "levels". A handler that takes two parameters gets the control
         // the event happened to first.
-        Form_Load() {
+        formLoad(e as FormLoadEvent) {
           _cells = []
           _cols = 9
           _mines = 10
@@ -127,7 +131,7 @@ forms:
           newGame()
         }
 
-        newGameButton_Click() {
+        newGameButtonClick(e as PressSample(of Button)) {
           newGame()
         }
 

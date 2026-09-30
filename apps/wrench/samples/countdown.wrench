@@ -1,4 +1,4 @@
-version: 8
+version: 9
 project:
   name: ""
   description: ""
@@ -33,6 +33,8 @@ forms:
         width: 100
         height: 30
         tabIndex: 1
+        handlers:
+          Click: startButtonClick
         props:
           text: "&Start"
           default: true
@@ -47,7 +49,9 @@ forms:
       import "std/timers" for Timers
 
       class Form1 is Form {
-        startButton_Click() {
+        startButtonClick(e as PressSample(of Button)) { start_() }
+
+        start_() {
           var answer = Dialog.prompt("How many seconds?", {"title": "Countdown", "defaultValue": "5"})
           if (answer == null) return
           var seconds = Num.fromString(answer)
@@ -72,7 +76,7 @@ forms:
             "buttons": ["Again", "Done"],
             "icon": "info"
           })
-          if (again == "Again") this.startButton_Click()
+          if (again == "Again") start_()
         }
       }
 modules: []

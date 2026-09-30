@@ -167,20 +167,11 @@ export interface IndexOccurrence {
 }
 type Occurrence = IndexOccurrence;
 
-/** A declared handler method named after an object: `names_DblClick` is a
- *  reference of `names`. */
-interface HandlerLink {
-  readonly objectKey: string;
-  readonly methodKey: string;
-  readonly prefix: string;
-}
-
 interface UnitIndex {
   readonly source: string;
   readonly world: string;
   /** By start offset. */
   readonly occurrences: readonly Occurrence[];
-  readonly links: readonly HandlerLink[];
   readonly infos: ReadonlyMap<string, SymbolInfo>;
 }
 
@@ -312,7 +303,8 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
       parts.push(`@${unit.id}`, unitSignature(unit.source));
       for (const g of host.globals(unit.id))
         parts.push(`g ${g.name}:${g.type?.className ?? ""}:${defSignature(g.definition)}`);
-      for (const h of host.handlers(unit.id)) parts.push(`h ${h.name}>${h.object ?? ""}`);
+      for (const h of host.handlers(unit.id))
+        parts.push(`h ${h.object}.${h.event}>${h.method ?? ""}`);
       const receiver = host.receiver(unit.id);
       if (receiver) parts.push(`r ${receiver}`);
     }
@@ -451,7 +443,6 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
   function symbolOf(r: Resolution, unit: SourceUnit | null, offset: number): SymbolInfo | null {
     switch (r.kind) {
       case "this":
-      case "handler":
         return null;
       case "local":
       case "param": {
@@ -626,7 +617,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
           });
           continue;
         }
-        if (r) continue; // `this`, a handler not written yet
+        if (r) continue; // `this`
         // A send nothing resolves: after a dot, or a bare lowercase name in
         // code that has a receiver (M2's `names` typo is a send to this).
         const send =
@@ -644,22 +635,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
       }
     occurrences.sort((a, b) => a.start - b.start);
 
-    // Handler methods named after their object.
-    const links: HandlerLink[] = [];
-    for (const h of host.handlers(unit.id)) {
-      if (!h.object) continue;
-      for (const cls of scopes.outline.classes) {
-        if (!cls.members.some((m) => m.name === h.name && !m.isStatic)) continue;
-        const method = memberSymbol(cls.name, h.name, false);
-        const object = host.resolveAt(unit, cls.open + 1, ["this", h.object]);
-        const objectSym = object ? symbolOf(object, unit, cls.open + 1) : null;
-        if (method && objectSym) {
-          note(objectSym);
-          links.push({ objectKey: objectSym.key, methodKey: method.key, prefix: h.object });
-        }
-      }
-    }
-    return { source: unit.source, world: worldSig, occurrences, links, infos };
+    return { source: unit.source, world: worldSig, occurrences, infos };
   }
 
   /** Every program unit's index, brought up to date — or `only`'s, which
@@ -766,10 +742,6 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
   function fixedReason(t: Pick<Target, "symbol" | "all">): string | null {
     const { symbol, all } = t;
     if (symbol.fixed) return symbol.fixed;
-    for (const idx of all.values())
-      for (const link of idx.links)
-        if (link.methodKey === symbol.key)
-          return `${symbol.name} is ${link.prefix}'s ${symbol.name.slice(link.prefix.length + 1)} handler: rename ${link.prefix} instead, and its handlers follow.`;
     if (symbol.key.startsWith("provider:")) return provider.checkRename?.(symbol, null) ?? null;
     return null;
   }
@@ -777,35 +749,24 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
   interface Found {
     readonly unit: string;
     readonly occurrence: Occurrence;
-    /** A handler method's object prefix. */
-    readonly prefix?: string;
   }
 
   /** Every occurrence of a symbol, program order. */
   function occurrencesOf(symbol: SymbolInfo, all: Map<string, UnitIndex>): Found[] {
     const out: Found[] = [];
-    const methods = new Map<string, string>();
-    for (const idx of all.values())
-      for (const link of idx.links)
-        if (link.objectKey === symbol.key) methods.set(link.methodKey, link.prefix);
     const sends = symbol.key.startsWith("member:") ? `send:${symbol.name}` : null;
     for (const [unit, idx] of all)
-      for (const o of idx.occurrences) {
+      for (const o of idx.occurrences)
         if (o.key === symbol.key || (sends !== null && o.key === sends))
           out.push({ unit, occurrence: o });
-        else {
-          const prefix = methods.get(o.key);
-          if (prefix !== undefined) out.push({ unit, occurrence: o, prefix });
-        }
-      }
     return out;
   }
 
   function reference(found: Found): SymbolReference {
     const unit = host.unitNamed(found.unit)!;
     const scopes = host.analyze(unit.source);
-    const { occurrence: o, prefix } = found;
-    const end = prefix !== undefined ? o.start + prefix.length : o.end;
+    const { occurrence: o } = found;
+    const end = o.end;
     const pos = positionOf(scopes, o.start);
     const lineStart = scopes.lineStarts[pos.line - 1] ?? 0;
     const lineEnd = unit.source.indexOf("\n", lineStart);
@@ -816,10 +777,8 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
       line: pos.line,
       col: pos.col,
       endCol: pos.col + (end - o.start),
-      // A handler's own declaration is not the object's.
-      declaration: o.declaration && prefix === undefined,
+      declaration: o.declaration,
       possible: o.possible,
-      handler: prefix !== undefined,
       lineText: unit.source.slice(lineStart, lineEnd < 0 ? undefined : lineEnd),
     };
   }
@@ -854,14 +813,6 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
       case "property":
       case "constructor":
       case "object":
-        // A handler the runtime calls by name may be capitalized
-        // (`Form_Load`): no code calls it bare.
-        if (
-          symbol.kind === "method" &&
-          symbol.definition?.kind === "source" &&
-          host.handlers(symbol.definition.unit).some((h) => h.name === name)
-        )
-          return null;
         return /^[a-z]/.test(name)
           ? null
           : "A method, property or object name starts with a lowercase letter (inside a class, a capitalized name means a class).";
@@ -972,7 +923,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
    *  come to mean that variable. */
   function captured(found: readonly Found[], name: string): string | null {
     for (const f of found) {
-      if (!f.occurrence.bare || f.occurrence.declaration || f.prefix !== undefined) continue;
+      if (!f.occurrence.bare || f.occurrence.declaration) continue;
       const unit = host.unitNamed(f.unit);
       if (!unit) continue;
       const r = host.resolveAt(unit, f.occurrence.start, [name]);
@@ -1077,9 +1028,6 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
       key.startsWith("member:") && name !== null && [...answering(name)].every((k) => k === key)
         ? `send:${name}`
         : null;
-    const handlers = new Map<string, string>();
-    for (const link of idx.links)
-      if (link.objectKey === key) handlers.set(link.methodKey, link.prefix);
     const tokens = scopes.tokens;
     const tokenAt = (start: number): number => {
       let lo = 0;
@@ -1095,9 +1043,8 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
     };
     const out: DocumentHighlight[] = [];
     for (const o of idx.occurrences) {
-      const prefix = handlers.get(o.key);
-      if (o.key !== key && o.key !== sends && prefix === undefined) continue;
-      const end = prefix !== undefined ? o.start + prefix.length : o.end;
+      if (o.key !== key && o.key !== sends) continue;
+      const end = o.end;
       const pos = positionOf(scopes, o.start);
       const k = tokenAt(o.start);
       const write = k >= 0 && tokens[k + 1]?.text === "=";
@@ -1107,7 +1054,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
         line: pos.line,
         col: pos.col,
         endCol: pos.col + (end - o.start),
-        kind: o.declaration && prefix === undefined ? "declaration" : write ? "write" : "read",
+        kind: o.declaration ? "declaration" : write ? "write" : "read",
       });
     }
     return out;

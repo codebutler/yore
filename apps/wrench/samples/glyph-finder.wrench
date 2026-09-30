@@ -1,4 +1,4 @@
-version: 8
+version: 9
 project:
   name: Glyph Finder
   description: Http.fetch the desktop's icon catalogue; search it; copy a name.
@@ -12,6 +12,8 @@ forms:
       height: 340
       resizable: false
       maximizable: false
+      handlers:
+        Load: formLoad
     controls:
       - id: c_findlabel
         type: Label
@@ -31,6 +33,8 @@ forms:
         width: 250
         height: 30
         tabIndex: 1
+        handlers:
+          Input: queryInput
         props:
           value: ""
       - id: c_results
@@ -41,6 +45,8 @@ forms:
         width: 300
         height: 240
         tabIndex: 2
+        handlers:
+          ItemDoubleClick: resultsItemDoubleClick
         props:
           font: default 14px
       - id: c_status
@@ -63,7 +69,7 @@ forms:
       // icon set to its file names. Http.fetch reads it the way any page's
       // fetch would; its reply is read once, here as JSON.
       class Glyphs is Form {
-        Form_Load() {
+        formLoad(e as FormLoadEvent) {
           var reply = Http.fetch("img/icons/manifest.json")
           if (!reply.ok) {
             status.text = "No catalogue (HTTP %(reply.status))."
@@ -77,7 +83,7 @@ forms:
           show_()
         }
 
-        query_Input() { show_() }
+        queryInput(e as TextControlInputEvent(of Input)) { show_() }
 
         // Up to 200 names holding the search text.
         show_() {
@@ -91,7 +97,7 @@ forms:
         }
 
         // A double-click copies the glyph's name: what a toolbar's icon takes.
-        results_ItemDoubleClick() {
+        resultsItemDoubleClick(e as ListBoxItemDoubleClickEvent(of ListBox)) {
           var index = results.selectedIndex
           if (index == null) return
           var name = _shown[index]

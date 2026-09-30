@@ -1,4 +1,4 @@
-version: 8
+version: 9
 project:
   name: ""
   description: ""
@@ -12,6 +12,8 @@ forms:
       height: 310
       resizable: false
       maximizable: false
+      handlers:
+        Load: formLoad
     controls:
       - id: c_face
         type: PictureBox
@@ -21,6 +23,8 @@ forms:
         width: 240
         height: 240
         tabIndex: 0
+        handlers:
+          Paint: facePaint
         props:
           bordered: false
           penWidth: 2
@@ -45,11 +49,11 @@ forms:
 
       class AnalogClock is Form {
         // A timer asks the face to repaint once a second; Paint draws it all.
-        Form_Load() {
+        formLoad(e as FormLoadEvent) {
           Timers.every(1000) { face.refresh() }
         }
 
-        face_Paint() {
+        facePaint(e as PictureBoxPaintEvent(of PictureBox)) {
           var cx = face.width / 2
           var cy = face.height / 2
           var r = cx.min(cy) - 4

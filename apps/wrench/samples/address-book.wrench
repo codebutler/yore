@@ -1,4 +1,4 @@
-version: 8
+version: 9
 project:
   name: Address Book
   description: A list form and a detail form; contacts saved in Documents.
@@ -12,6 +12,8 @@ forms:
       height: 300
       resizable: false
       maximizable: false
+      handlers:
+        Load: formLoad
     controls:
       - id: c_names
         type: ListBox
@@ -21,6 +23,8 @@ forms:
         width: 240
         height: 240
         tabIndex: 0
+        handlers:
+          ItemDoubleClick: namesItemDoubleClick
         props:
           font: default 14px
       - id: c_add
@@ -31,6 +35,8 @@ forms:
         width: 100
         height: 30
         tabIndex: 1
+        handlers:
+          Click: addButtonClick
         props:
           text: "&Add…"
           default: true
@@ -42,6 +48,8 @@ forms:
         width: 100
         height: 30
         tabIndex: 2
+        handlers:
+          Click: editButtonClick
         props:
           text: "&Edit…"
       - id: c_delete
@@ -52,6 +60,8 @@ forms:
         width: 100
         height: 30
         tabIndex: 3
+        handlers:
+          Click: deleteButtonClick
         props:
           text: "&Delete"
       - id: c_status
@@ -70,7 +80,7 @@ forms:
       import "system/dialog" for Dialog
 
       class Book is Form {
-        Form_Load() {
+        formLoad(e as FormLoadEvent) {
           Contacts.load()
           refresh_()
         }
@@ -84,7 +94,7 @@ forms:
 
         // The card is a dialog: showDialog waits for it and returns what it
         // passed to close(result) — the contact, or null for Cancel.
-        addButton_Click() {
+        addButtonClick(e as PressSample(of Button)) {
           var blank = {"name": "", "phone": "", "email": ""}
           var contact = Forms.Card.showDialog({"contact": blank, "title": "New Contact"})
           if (contact == null) return
@@ -92,7 +102,12 @@ forms:
           refresh_()
         }
 
-        editButton_Click() {
+        editButtonClick(e as PressSample(of Button)) { edit_() }
+
+        // A double-click on a name edits it too.
+        namesItemDoubleClick(e as ListBoxItemDoubleClickEvent(of ListBox)) { edit_() }
+
+        edit_() {
           var index = names.selectedIndex
           if (index == null) {
             Dialog.alert("Pick a contact to edit.", {"title": "Address Book"})
@@ -104,9 +119,7 @@ forms:
           refresh_()
         }
 
-        names_ItemDoubleClick() { this.editButton_Click() }
-
-        deleteButton_Click() {
+        deleteButtonClick(e as PressSample(of Button)) {
           var index = names.selectedIndex
           if (index == null) return
           var name = Contacts.all[index]["name"]
@@ -129,6 +142,8 @@ forms:
       resizable: false
       minimizable: false
       maximizable: false
+      handlers:
+        Load: formLoad
     controls:
       - id: c_nl
         type: Label
@@ -198,6 +213,8 @@ forms:
         width: 95
         height: 30
         tabIndex: 6
+        handlers:
+          Click: okButtonClick
         props:
           text: OK
           default: true
@@ -209,6 +226,8 @@ forms:
         width: 95
         height: 30
         tabIndex: 7
+        handlers:
+          Click: cancelButtonClick
         props:
           text: Cancel
           cancel: true
@@ -220,14 +239,15 @@ forms:
       class Card is Form {
         // showDialog(arg) hands the card what to show; close(result) hands the
         // edited contact back (close() alone is Cancel: null).
-        Form_Load(arg) {
+        formLoad(e as FormLoadEvent) {
+          var arg = e.arg
           this.title = arg["title"]
           nameText.value = arg["contact"]["name"]
           phoneText.value = arg["contact"]["phone"]
           emailText.value = arg["contact"]["email"]
         }
 
-        okButton_Click() {
+        okButtonClick(e as PressSample(of Button)) {
           if (nameText.value.trim() == "") {
             Dialog.show("A contact needs a name.", {"title": "Address Book", "icon": "warning"})
             nameText.focus()
@@ -240,7 +260,7 @@ forms:
           })
         }
 
-        cancelButton_Click() { close() }
+        cancelButtonClick(e as PressSample(of Button)) { close() }
       }
 modules:
   - id: m_contacts

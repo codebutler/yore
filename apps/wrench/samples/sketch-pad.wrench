@@ -1,4 +1,4 @@
-version: 8
+version: 9
 project:
   name: ""
   description: ""
@@ -10,6 +10,8 @@ forms:
       text: Sketch Pad
       width: 460
       height: 360
+      handlers:
+        Load: formLoad
     controls:
       - id: c_pad
         type: Canvas
@@ -19,6 +21,11 @@ forms:
         width: 460
         height: 316
         tabIndex: 0
+        handlers:
+          MouseDown: padMouseDown
+          MouseMove: padMouseMove
+          MouseUp: padMouseUp
+          Paint: padPaint
         props: {}
       - id: c_ink
         type: Button
@@ -28,6 +35,8 @@ forms:
         width: 70
         height: 28
         tabIndex: 1
+        handlers:
+          Click: inkClick
         props:
           text: "&Ink"
       - id: c_accent
@@ -38,6 +47,8 @@ forms:
         width: 70
         height: 28
         tabIndex: 2
+        handlers:
+          Click: accentClick
         props:
           text: "&Accent"
       - id: c_red
@@ -48,6 +59,8 @@ forms:
         width: 70
         height: 28
         tabIndex: 3
+        handlers:
+          Click: redClick
         props:
           text: "&Red"
       - id: c_width
@@ -70,6 +83,8 @@ forms:
         width: 70
         height: 28
         tabIndex: 5
+        handlers:
+          Click: clearClick
         props:
           text: "&Clear"
     menus: []
@@ -100,7 +115,7 @@ forms:
       class SketchPad is Form {
         // The strokes are the picture: Paint draws them all, every time, so
         // a resize or a theme change redraws the same sketch in new colours.
-        Form_Load() {
+        formLoad(e as FormLoadEvent) {
           _strokes = []
           _current = null
           _color = Color.foreground
@@ -110,32 +125,32 @@ forms:
           return Paint.new().stroke(thickness.value).color(_color).cap("round").join("round")
         }
 
-        pad_MouseDown(e) {
+        padMouseDown(e as MouseSample(of Canvas)) {
           if (e.button != "left") return
           _current = Stroke.new(e.x, e.y, pen_)
           _strokes.add(_current)
           pad.refresh()
         }
 
-        pad_MouseMove(e) {
+        padMouseMove(e as MouseSample(of Canvas)) {
           if (_current == null) return
           _current.add(e.x, e.y)
           pad.refresh()
         }
 
-        pad_MouseUp(e) { _current = null }
+        padMouseUp(e as MouseSample(of Canvas)) { _current = null }
 
-        pad_Paint(e) {
+        padPaint(e as CanvasPaintEvent(of Canvas)) {
           var p = e.painter
           p.clear(Color.window)
           for (s in _strokes) s.draw(p)
         }
 
-        ink_Click() { _color = Color.foreground }
-        accent_Click() { _color = Color.accent }
-        red_Click() { _color = Color.danger }
+        inkClick(e as PressSample(of Button)) { _color = Color.foreground }
+        accentClick(e as PressSample(of Button)) { _color = Color.accent }
+        redClick(e as PressSample(of Button)) { _color = Color.danger }
 
-        clear_Click() {
+        clearClick(e as PressSample(of Button)) {
           _strokes = []
           pad.refresh()
         }

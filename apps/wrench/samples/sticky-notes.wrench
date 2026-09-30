@@ -1,4 +1,4 @@
-version: 8
+version: 9
 project:
   name: Sticky Notes
   description: "One window per note file; lives in the tray; opens its own files, sticky:new and a newNote verb."
@@ -27,6 +27,8 @@ forms:
       text: Sticky Notes
       width: 300
       height: 260
+      handlers:
+        Load: formLoad
     controls:
       - id: c_notes
         type: ListBox
@@ -36,6 +38,8 @@ forms:
         width: 280
         height: 170
         tabIndex: 0
+        handlers:
+          ItemDoubleClick: notesItemDoubleClick
         props: {}
       - id: c_new
         type: Button
@@ -45,6 +49,8 @@ forms:
         width: 110
         height: 30
         tabIndex: 1
+        handlers:
+          Click: newButtonClick
         props:
           text: "&New Note"
       - id: c_status
@@ -69,7 +75,7 @@ forms:
       // its own .sticky files, answers sticky:new, adds New ▸ Sticky Note to the
       // desktop, and answers the newNote verb for any script.
       class Board is Form {
-        Form_Load() {
+        formLoad(e as FormLoadEvent) {
           refresh()
           var menu = Menu.new()
             .add(Menu.new("New Note").onClick {|m| Verbs.newNote({}) })
@@ -95,9 +101,9 @@ forms:
           status.text = _paths.count == 1 ? "1 note" : "%(_paths.count) notes"
         }
 
-        newButton_Click() { Verbs.newNote({}) }
+        newButtonClick(e as PressSample(of Button)) { Verbs.newNote({}) }
 
-        notes_ItemDoubleClick() {
+        notesItemDoubleClick(e as ListBoxItemDoubleClickEvent(of ListBox)) {
           var index = notes.selectedIndex
           if (index != null) Note.open(_paths[index])
         }
@@ -117,6 +123,8 @@ forms:
         width: 240
         height: 200
         tabIndex: 0
+        handlers:
+          Input: bodyInput
         props:
           value: textArea1
           heightSizing: fill
@@ -146,7 +154,7 @@ forms:
         }
 
         // Every change is saved as it is typed.
-        body_Input() { Store.save(_path, body.value) }
+        bodyInput(e as TextControlInputEvent(of TextArea)) { Store.save(_path, body.value) }
       }
 modules:
   - id: m_store

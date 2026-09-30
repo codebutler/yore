@@ -1,4 +1,4 @@
-version: 8
+version: 9
 project:
   name: Bill Splitter
   description: ""
@@ -10,6 +10,8 @@ forms:
       text: Bill Splitter
       width: 780
       height: 500
+      handlers:
+        Load: formLoad
     controls:
       - id: c_main
         type: Column
@@ -56,6 +58,8 @@ forms:
         height: 26
         tabIndex: 3
         parent: c_peoplerow
+        handlers:
+          KeyDown: personNameKeyDown
         props:
           value: ""
           heightSizing: fill
@@ -70,6 +74,8 @@ forms:
         height: 28
         tabIndex: 4
         parent: c_peoplerow
+        handlers:
+          Click: addPersonButtonClick
         props:
           text: "&Add Person"
       - id: c_removepersonbutton
@@ -81,6 +87,8 @@ forms:
         height: 28
         tabIndex: 5
         parent: c_peoplerow
+        handlers:
+          Click: removePersonButtonClick
         props:
           text: Re&move
       - id: c_lists
@@ -222,6 +230,8 @@ forms:
         height: 26
         tabIndex: 16
         parent: c_itemrow
+        handlers:
+          Change: splitModeChange
         props:
           font: default 14px
           tooltip: Who pays for it
@@ -247,6 +257,8 @@ forms:
         height: 28
         tabIndex: 18
         parent: c_itemrow
+        handlers:
+          Click: addItemButtonClick
         props:
           text: Add &Item
       - id: c_removeitembutton
@@ -258,6 +270,8 @@ forms:
         height: 28
         tabIndex: 19
         parent: c_itemrow
+        handlers:
+          Click: removeItemButtonClick
         props:
           text: Remo&ve Item
       - id: c_taxrow
@@ -451,6 +465,8 @@ forms:
         height: 28
         tabIndex: 34
         parent: c_actions
+        handlers:
+          Click: newButtonClick
         props:
           text: "&New"
       - id: c_openbutton
@@ -462,6 +478,8 @@ forms:
         height: 28
         tabIndex: 35
         parent: c_actions
+        handlers:
+          Click: openButtonClick
         props:
           text: "&Open…"
       - id: c_savebutton
@@ -473,6 +491,8 @@ forms:
         height: 28
         tabIndex: 36
         parent: c_actions
+        handlers:
+          Click: saveButtonClick
         props:
           text: "&Save…"
       - id: c_copybutton
@@ -484,6 +504,8 @@ forms:
         height: 28
         tabIndex: 37
         parent: c_actions
+        handlers:
+          Click: copyButtonClick
         props:
           text: "&Copy Summary"
     menus: []
@@ -499,7 +521,7 @@ forms:
       import "system/clipboard" for Clipboard
 
       class BillSplitter is Form {
-        Form_Load() {
+        formLoad(e as FormLoadEvent) {
           splitMode.options = ["One person", "Everyone evenly", "By shares", "Fixed amounts"]
           splitMode.selectedIndex = 1
           taxMode.options = ["\%", "$"]
@@ -518,7 +540,9 @@ forms:
 
         // ── People ──────────────────────────────────────────────────────────────
 
-        addPersonButton_Click() {
+        addPersonButtonClick(e as PressSample(of Button)) { addPerson_() }
+
+        addPerson_() {
           if (try_ { _bill.addPerson(personName.value) }) {
             personName.value = ""
             show_()
@@ -527,14 +551,14 @@ forms:
         }
 
         // Enter in the name box adds the person, and stays out of the text.
-        personName_KeyDown(e) {
+        personNameKeyDown(e as KeySample(of Input)) {
           if (e.key == "Enter") {
             e.preventDefault()
-            this.addPersonButton_Click()
+            addPerson_()
           }
         }
 
-        removePersonButton_Click() {
+        removePersonButtonClick(e as PressSample(of Button)) {
           var index = totals.selectedIndex
           if (index == null) return say_("Pick someone in the list to remove.")
           if (try_ { _bill.removePerson(index) }) show_()
@@ -542,7 +566,7 @@ forms:
 
         // ── Items ───────────────────────────────────────────────────────────────
 
-        addItemButton_Click() {
+        addItemButtonClick(e as PressSample(of Button)) {
           var cents = Bill.cents(itemAmount.value)
           if (cents == null) return say_("How much was %(itemName.value.trim() == "" ? "it" : itemName.value.trim())? Type an amount like 12.50.")
           var split = ["person", "even", "shares", "fixed"][splitMode.selectedIndex]
@@ -587,13 +611,13 @@ forms:
           return parts
         }
 
-        splitMode_Change() {
+        splitModeChange(e as ComboBoxChangeEvent(of ComboBox)) {
           var split = splitMode.selectedIndex
           splitParts.enabled = split == 2 || split == 3
           splitParts.tooltip = split == 2 ? "Shares per person, like 1, 2, 1" : "Amounts per person, like 10, 12.50, 7.50"
         }
 
-        removeItemButton_Click() {
+        removeItemButtonClick(e as PressSample(of Button)) {
           var index = itemList.selectedIndex
           if (index == null) return say_("Pick an item to remove.")
           _bill.removeItem(index)
@@ -618,7 +642,7 @@ forms:
 
         // ── File and clipboard ──────────────────────────────────────────────────
 
-        newButton_Click() {
+        newButtonClick(e as PressSample(of Button)) {
           var answer = Dialog.show("Start a new bill? This one is not kept unless you saved it.", {
             "title": "Bill Splitter",
             "buttons": ["New Bill", "Cancel"],
@@ -629,14 +653,14 @@ forms:
           show_()
         }
 
-        saveButton_Click() {
+        saveButtonClick(e as PressSample(of Button)) {
           var path = Dialog.saveFile({"folder": "/Home/Documents", "name": "Bill.json", "title": "Save Bill"})
           if (path == null) return
           Files.writeText(path, _bill.toJson)
           say_("Saved %(path).")
         }
 
-        openButton_Click() {
+        openButtonClick(e as PressSample(of Button)) {
           var path = Dialog.openFile({"folder": "/Home/Documents", "title": "Open Bill"})
           if (path == null) return
           var read = Fiber.new { Bill.fromJson(Files.readText(path)) }
@@ -662,7 +686,7 @@ forms:
           say_("Opened %(path).")
         }
 
-        copyButton_Click() {
+        copyButtonClick(e as PressSample(of Button)) {
           if (try_ { Clipboard.write(_bill.summary) }) say_("Copied the summary.")
         }
 

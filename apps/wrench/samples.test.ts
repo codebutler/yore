@@ -59,6 +59,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "reaction-test.wrench",
     "resizable-notes.wrench",
     "sketch-pad.wrench",
+    "sticky-notes.wrench",
     "stopwatch.wrench",
     "tic-tac-toe.wrench",
     "todo-code.wrench",
@@ -825,5 +826,57 @@ describe("Todo (Code)", () => {
     ]);
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
+  });
+});
+
+describe("Sticky Notes (G3's made-app sample)", () => {
+  test("files, a scheme, a verb and one window per note", async () => {
+    const project = loadProject("sticky-notes.wrench");
+    // What Make App stamps: its own file type, a scheme, a New row, the tray,
+    // a verb.
+    expect(project.project.app).toMatchObject({
+      scheme: "sticky",
+      opens: ["sticky"],
+      creates: [{ label: "Sticky Note", type: "sticky" }],
+      closeToTray: true,
+      verbs: [{ name: "newNote", args: [{ name: "text", type: "string" }], returns: "string" }],
+    });
+    const files = new Map([["/Home/Documents/Sticky Notes/Groceries.sticky", "eggs"]]);
+    const sample = await run(project, { files });
+    const { trayIcons } = await import("../../sdk/system/tray/internal/model.ts");
+    const icon = () => trayIcons.get().find((i) => i.id === "droplet:Test:notes");
+    try {
+      // Form_Load put its icon in the tray, with its menu.
+      expect(icon()?.spec.get().label).toBe("Sticky Notes");
+      expect(sample.shown()).toEqual(["Board"]);
+      // A double-clicked note: its own window, found again by its key.
+      const groceries = "/Home/Documents/Sticky Notes/Groceries.sticky";
+      await sample.deliver({ kind: "open", paths: [groceries] });
+      await sample.deliver({ kind: "open", paths: [groceries] });
+      expect(sample.copies().map((c) => [c.key, c.shown])).toEqual([[groceries, true]]);
+      expect(sample.controlOf(sample.copies()[0]!.id, "body", "value")).toBe("eggs");
+      // sticky:new and the verb each make a note file and open it.
+      await sample.deliver({ kind: "url", url: "sticky:new", scheme: "sticky", rest: "new" });
+      const made = await sample.tell("newNote", { text: "call Ada" });
+      expect(made).toBe("/Home/Documents/Sticky Notes/Note 2.sticky");
+      expect(files.get("/Home/Documents/Sticky Notes/Note 1.sticky")).toBe("");
+      expect(files.get(made as string)).toBe("call Ada");
+      expect(sample.copies().map((c) => c.key)).toEqual([
+        groceries,
+        "/Home/Documents/Sticky Notes/Note 1.sticky",
+        made,
+      ]);
+      // Typing in a note saves it.
+      const note = sample.copies()[2]!.id;
+      sample.type("c_body~3", "value", "call Ada at 5");
+      expect(await sample.fire("c_body~3", "Input")).toBe(0);
+      expect(files.get(made as string)).toBe("call Ada at 5");
+      expect(note).toBe("f_note~3");
+      // The board lists the notes.
+      await sample.fire("newButton", "Click");
+      expect(sample.get("status", "text")).toBe("4 notes");
+    } finally {
+      sample.vm.dispose();
+    }
   });
 });

@@ -367,3 +367,21 @@ test("a record with a value type and no fields is a Map whose values all match i
   expect(() => validateArgs(decl, { headers: { Accept: 1 } })).toThrow(/expected record/);
   expect(() => validateArgs(decl, { headers: ["Accept"] })).toThrow();
 });
+
+test("a made app whose class name is taken gets no class; a shipped collision still throws", () => {
+  const apps = {
+    notes: { label: "Notes", verbs: { add: {} } },
+    "droplet:Notes": { label: "Notes", _dynamic: true, verbs: { add: {} } },
+    "droplet:Memo Pad": { label: "Memo Pad", _dynamic: true, verbs: { newNote: {} } },
+  };
+  const src = synthesizeAppClasses(apps);
+  expect(src.match(/^class Notes /gm)).toHaveLength(1);
+  expect(src).toContain('static add() { Apps.tell("notes", "add") }');
+  expect(src).toContain('static newNote(args) { Apps.tell("droplet:Memo Pad", "newNote", args) }');
+  expect(() =>
+    synthesizeAppClasses({
+      notes: { label: "Notes", verbs: { add: {} } },
+      other: { label: "notes", verbs: { add: {} } },
+    }),
+  ).toThrow("collision");
+});

@@ -1,0 +1,53 @@
+apps/wrench/project-store.ts
+  s_79a33e3faac997::t_13201587ef0fd3 602-603
+apps/wrench/manifest.ts
+  s_79a33e3faac997::t_f25f3aae5b516e 40-87
+apps/wrench/help.md
+  s_79a33e3faac997::t_a86f30b0c706eb 909-945,1487-1489
+apps/wrench/sample-catalog.ts
+  s_79a33e3faac997::t_ce7abd838fe0b1 184-189
+apps/wrench/verbs.test.ts
+  s_79a33e3faac997::t_606cdc23342b2d 19-22
+  s_79a33e3faac997::t_45fed4e408e981 1-18,23-81
+apps/wrench/store.ts
+  s_79a33e3faac997::t_13201587ef0fd3 50-55
+  s_79a33e3faac997::t_b4887d947d03bd 1476-1477,1489-1498
+  s_79a33e3faac997::t_a002da5d0cbeae 399-407,1451-1454,1456,1459-1460,1470-1471,1473-1475,1478-1488,1499-1502
+sdk/wren/runtime/test-run.ts
+  s_79a33e3faac997::t_40fc99f3748272 28,117-119,701,705
+  s_79a33e3faac997::t_4131383ea76887 702-704
+  s_79a33e3faac997::t_ba93a63795dc59 706
+apps/wrench/verbs.ts
+  s_79a33e3faac997::t_b4887d947d03bd 26-29,100,106
+  s_79a33e3faac997::t_f8df2ae8c76689 1-25,30-99,101-105,107-112
+apps/wrench/samples/signature.wrench
+  s_79a33e3faac997::t_e88882924db9d1 28,37,39,43
+  s_79a33e3faac997::t_e25f3dc274256e 129
+  s_79a33e3faac997::t_f6c8fa2b2d84e1 1-27,29-36,38,40-42,44-128,130-136
+apps/wrench/samples.test.ts
+  s_79a33e3faac997::t_7f201f3bb2e71d 951
+  s_79a33e3faac997::t_5b11ad4fb63137 22-23,27-29
+  s_79a33e3faac997::t_e25f3dc274256e 959
+  s_79a33e3faac997::t_ce7abd838fe0b1 82,918-950,952-958,960-976
+  s_79a33e3faac997::t_ce0b792aafe2f7 30,977
+apps/wrench/index.ts
+  s_79a33e3faac997::t_f25f3aae5b516e 26,1788-1833
+docs/superpowers/plans/2026-09-30-wrench-f12.md
+  s_79a33e3faac997::t_bab256dfb026fc 67-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "ecc733c8b9c1bd91854e7f236810238cbe932d58",
+  "prompts": {},
+  "sessions": {
+    "s_79a33e3faac997": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d92a49-3dcc-4292-8714-bc6dcd229a6a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -40,6 +40,8 @@ export interface WrenType<V = unknown> extends TypeSpec {
   readonly cls?: { readonly name: string; readonly kind: "class" | "value" };
   /** `fn`: the block's parameters, in call order. */
   readonly params?: Readonly<Record<string, WrenType>>;
+  /** `fn`: what the block returns, when the host reads its result. */
+  readonly returns?: WrenType;
   /** Phantom: never set. */
   readonly __host?: V;
 }

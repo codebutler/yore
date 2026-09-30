@@ -53,6 +53,9 @@ import {
  *  (a Blob-shim worker has no base URL of its own). */
 export interface DrawingAssets {
   readonly root: string;
+  /** CanvasKit already compiled by the page (kit-module.ts): instantiated
+   *  here instead of fetching and compiling it again. */
+  readonly kitModule?: WebAssembly.Module;
   /** Where trace lines go (the page's frameDebug flag): the thread has no
    *  console the page sees, so its host forwards them. */
   readonly trace?: (line: string) => void;
@@ -61,7 +64,15 @@ export interface DrawingAssets {
 let tracing: ((line: string) => void) | null = null;
 const trace = (line: string) => tracing?.(`${performance.now().toFixed(1)} ${line}`);
 
-type CanvasKitInit = (opts: { locateFile(file: string): string }) => Promise<CanvasKit>;
+type CanvasKitInit = (opts: {
+  locateFile(file: string): string;
+  /** Emscripten's hook (the vendored build enables it, patches/memory.patch):
+   *  instantiate the module ourselves and hand the instance back. */
+  instantiateWasm?(
+    imports: WebAssembly.Imports,
+    receive: (instance: WebAssembly.Instance, module: WebAssembly.Module) => void,
+  ): object;
+}) => Promise<CanvasKit>;
 
 let kitPromise: Promise<CanvasKit> | null = null;
 /** Milliseconds the first CanvasKit load took in this thread (measurements). */
@@ -77,9 +88,24 @@ function loadKit(assets: DrawingAssets): Promise<CanvasKit> {
     const mod: { exports: unknown } = { exports: {} };
     new Function("module", "exports", source)(mod, mod.exports);
     const init = mod.exports as CanvasKitInit;
-    const kit = await init({ locateFile: (file) => `${base}${file}` });
+    const shared = assets.kitModule;
+    const kit = await init({
+      locateFile: (file) => `${base}${file}`,
+      ...(shared
+        ? {
+            instantiateWasm: (imports, receive) => {
+              void WebAssembly.instantiate(shared, imports).then((instance) =>
+                receive(instance, shared),
+              );
+              return {};
+            },
+          }
+        : {}),
+    });
     kitLoadMs = performance.now() - started;
-    trace(`worker: CanvasKit ready in ${kitLoadMs.toFixed(1)} ms`);
+    trace(
+      `worker: CanvasKit ready in ${kitLoadMs.toFixed(1)} ms (${shared ? "shared module" : "compiled here"})`,
+    );
     return kit;
   })();
   return kitPromise;

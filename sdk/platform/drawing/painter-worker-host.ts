@@ -16,9 +16,15 @@ import { createModuleWorker } from "../make-worker.ts";
 import { readLocalStorage } from "../storage.ts";
 import type { PainterWorkerRequest, PainterWorkerResponse } from "./painter-worker-protocol.ts";
 import type { DrawingSurfaceEvents, DrawingThread, PainterWorkerHost } from "./thread.ts";
+import { kitModule } from "./kit-module.ts";
 
 /** The site's root URL: CanvasKit and the fonts load from under it. */
 const SITE_ROOT = new URL("../../../", import.meta.url).href;
+/** The page's compiled CanvasKit for an attach, once it has one. */
+const withKit = () => {
+  const module = kitModule(SITE_ROOT);
+  return module ? { kitModule: module } : {};
+};
 const FRAME_DEBUG = "yore.wrench.frameDebug";
 
 export function spawnPainterWorker(url: URL | string): PainterWorkerHost {
@@ -76,6 +82,7 @@ export function spawnPainterWorker(url: URL | string): PainterWorkerHost {
           size,
           appearance,
           root: SITE_ROOT,
+          ...withKit(),
           trace: readLocalStorage(FRAME_DEBUG) === "1",
         });
       return surface;

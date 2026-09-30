@@ -29,6 +29,7 @@ import { bindings as m_system_screen } from "./system/screen/host.ts";
 import { bindings as m_system_scripting_apps } from "./system/scripting/apps/host.ts";
 import { bindings as m_system_scripting_bus } from "./system/scripting/bus/host.ts";
 import { bindings as m_system_speech } from "./system/speech/host.ts";
+import { bindings as m_system_tray } from "./system/tray/host.ts";
 
 export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_gui_bars,
@@ -56,4 +57,5 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_system_scripting_apps,
   ...m_system_scripting_bus,
   ...m_system_speech,
+  ...m_system_tray,
 ];

@@ -610,9 +610,11 @@ export function unregisterTrayIcon(trayId: string, token: object) {
 function trayOwnerFor(trayId: string) {
   if (APPS[trayId]) return trayId;
   // "<appId>:<anything>" is one of that app's dynamic icons — an emulated
-  // guest's notification-area icons, which exist only while it runs.
-  const colon = trayId.indexOf(":");
-  if (colon > 0 && APPS[trayId.slice(0, colon)]) return trayId.slice(0, colon);
+  // guest's notification-area icons, a program's own (sdk/system/tray.ts).
+  // The longest app id wins: a made app's id has a colon of its own
+  // (`droplet:Notes:main` is droplet:Notes's).
+  for (let colon = trayId.lastIndexOf(":"); colon > 0; colon = trayId.lastIndexOf(":", colon - 1))
+    if (APPS[trayId.slice(0, colon)]) return trayId.slice(0, colon);
   for (const [appId, entry] of Object.entries(APPS)) {
     if (Array.isArray(entry.trayIds) && entry.trayIds.includes(trayId)) {
       return appId;

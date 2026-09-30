@@ -41,15 +41,15 @@ function harness(opts: { endAtStart?: string } = {}) {
         deliver(intent: ProgramIntent) {
           run.intents.push(intent);
         },
+        raise() {
+          for (const w of run.wins) showing.add(w);
+          log.push("raise");
+        },
       } as unknown as RunHandle;
     },
     load: async () => ({ project: blankProject(), title: "Clock", path: "/Home/Library" }),
     quit: () => log.push("quit"),
     isSelf: (e) => e.appId === "droplet:Clock" || e.id === "own",
-    showWindow: (w) => {
-      showing.add(w);
-      log.push("raise");
-    },
     hideWindow: (w) => {
       showing.delete(w);
       log.push("hide");

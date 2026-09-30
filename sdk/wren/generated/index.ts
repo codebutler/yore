@@ -31,6 +31,7 @@ import { MODULE as m_system_screen } from "./system/screen/index.ts";
 import { MODULE as m_system_scripting_apps } from "./system/scripting/apps/index.ts";
 import { MODULE as m_system_scripting_bus } from "./system/scripting/bus/index.ts";
 import { MODULE as m_system_speech } from "./system/speech/index.ts";
+import { MODULE as m_system_tray } from "./system/tray/index.ts";
 
 export const GENERATED_MODULES = [
   m_gui_bars,
@@ -62,4 +63,5 @@ export const GENERATED_MODULES = [
   m_system_scripting_apps,
   m_system_scripting_bus,
   m_system_speech,
+  m_system_tray,
 ] as const;

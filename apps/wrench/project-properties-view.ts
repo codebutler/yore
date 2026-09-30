@@ -17,6 +17,7 @@ import {
   TabbedPane,
   TextArea,
   Button,
+  Checkbox,
   computed,
   dangerColor,
   each,
@@ -58,7 +59,7 @@ interface CreateRow {
 
 const NOTE_WIDTH = 420;
 /** The App tab's height with one New ▸ row: the sheet's steady size. */
-const PANES_HEIGHT = 330;
+const PANES_HEIGHT = 360;
 
 /** Name (Program.title; blank = the file's name), Description, the Startup
  *  Object (a form, or `Main.run()` when a module declares it), and the App
@@ -151,6 +152,13 @@ export function projectPropertiesBody(
     .ariaLabel("Disc packages it needs");
   packages.onInput((raw) => setApp({ packages: splitList(raw) }));
 
+  const toTray = new Checkbox(
+    "Closing a window keeps it running while its tray icon is up",
+    current.app.closeToTray,
+  )
+    .m(0)
+    .onChange((on) => setApp({ closeToTray: on }));
+
   const rows = signal<readonly CreateRow[]>(current.app.creates.map((c) => ({ ...c })));
   const syncCreates = () =>
     setApp({
@@ -221,6 +229,7 @@ export function projectPropertiesBody(
         align: "start",
       }),
       row("Disc packages", packages),
+      row("Close to tray", toTray),
       error,
     ]);
 

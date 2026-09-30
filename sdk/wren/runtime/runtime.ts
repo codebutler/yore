@@ -341,6 +341,8 @@ export interface RunHandle {
    *  program hears it through Program.onOpen / onUrl / onLaunch, or when it
    *  first listens. Ignored once the run has ended. */
   deliver(intent: ProgramIntent): void;
+  /** A relaunch: show every loaded form's window, the hidden ones too. */
+  raise(): void;
 }
 
 /** `localStorage["yore.wrench.runDebug"] = "1"` logs every input the run
@@ -703,6 +705,20 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       f.dropping = true;
       destroyWindowGroup(win);
       f.dropping = false;
+    }
+  }
+
+  function closesToTray(f: RunForm): boolean {
+    return project.project.app.closeToTray && !f.modal && proc.record.tray.size > 0;
+  }
+
+  /** A relaunch: every loaded form's window shows again, hidden ones too. */
+  function raise(): void {
+    if (over()) return;
+    for (const f of forms.values()) {
+      if (!f.win) continue;
+      f.hidden = false;
+      showWindowGroup(f.win);
     }
   }
 
@@ -1766,6 +1782,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  dialog, or looping): end at once — waiting could be forever. */
   function onRunWindowClose(f: RunForm): void {
     if (f.dropping) return;
+    // Close to tray (Project Properties ▸ App): while the program has an
+    // icon in the tray, a form's close box hides it; the program runs on.
+    if (state === "running" && closesToTray(f)) {
+      hideForm(f);
+      return;
+    }
     if (state === "starting") end();
     else if (state === "running") {
       const loop = activeModal();
@@ -2335,5 +2357,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     deliver: (intent) => {
       if (!over()) deliverIntent(program, intent);
     },
+    raise,
   };
 }

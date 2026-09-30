@@ -813,15 +813,23 @@ describe("Star Rating", () => {
     // its controls' ids suffixed the same way.
     const food = "u_rating~c_rating1";
     const service = "u_rating~c_rating2";
+    // Service's stored value was set on its object before any Load, through
+    // its own setter; the Changed that setter raises is not heard then.
     expect(sample.controlOf(food, "score")).toBe("0 / 5");
+    expect(sample.controlOf(service, "score")).toBe("2 / 5");
+    expect(sample.get("heard", "text")).toBe("Click a star.");
+    // Its forwarded colour went straight to its score Label.
+    expect(sample.controlOf(service, "score", "foreground")).toBe("accent");
+    expect(sample.controlOf(food, "score", "foreground")).toBeNull();
     expect(await sample.fire("c_star3~c_rating1", "Click")).toBe(0);
-    expect(await sample.fire("c_star5~c_rating2", "Click")).toBe(0);
     expect(sample.controlOf(food, "score")).toBe("3 / 5");
-    expect(sample.controlOf(service, "score")).toBe("5 / 5");
     expect(sample.controlOf(food, "star3", "foreground")).toBe("warning");
     expect(sample.controlOf(food, "star4", "foreground")).toBeNull();
-    expect(await sample.fire("c_star1~c_rating2", "Click")).toBe(0);
-    expect(sample.controlOf(service, "score")).toBe("1 / 5");
+    // The form heard it: one handler for both, e.source says which.
+    expect(sample.get("heard", "text")).toBe("Food: 3 of 5");
+    expect(await sample.fire("c_star5~c_rating2", "Click")).toBe(0);
+    expect(sample.controlOf(service, "score")).toBe("5 / 5");
+    expect(sample.get("heard", "text")).toBe("Service: 5 of 5");
     expect(sample.controlOf(food, "score")).toBe("3 / 5");
     sample.vm.dispose();
   });

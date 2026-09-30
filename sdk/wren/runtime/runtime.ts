@@ -154,7 +154,12 @@ import { notRespondingSheet } from "../not-responding.ts";
 import type { WrenErrorRecord } from "../diagnostics.ts";
 import { controlShape, type PropValue } from "./controls/registry.ts";
 import { projectControls, runControls } from "./controls/project-controls.ts";
-import { surfaceInstance, type UserControlUnit } from "./controls/user-control.ts";
+import {
+  surfaceInstance,
+  userControlEventClass,
+  type UserControlUnit,
+} from "./controls/user-control.ts";
+import { codeProperties } from "./controls/code-properties.ts";
 import { ROUTED_EVENTS, designTypeOf } from "./controls/widget-control.ts";
 import { wrapWidget } from "../generated/gui/toolkit/host.ts";
 import { wrapForm } from "../generated/gui/form/host.ts";
@@ -989,9 +994,13 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
 
   // ── UserControls (F15): each placed one is a run form of its own ─────────
-  /** The parts the load in progress made: [run id, UserControl id], for the
-   *  VM to make their objects before the form's Load (prelude load_). */
-  let madeParts: [string, string][] = [];
+  /** The parts the load in progress made: [run id, UserControl id, its code
+   *  properties' stored values], for the VM to make their objects (and set
+   *  those values) before the form's Load (prelude load_). */
+  let madeParts: [string, string, Record<string, PropValue>][] = [];
+  /** Each part's host form and the control there that places it (F15.3:
+   *  its raised events go to that control's wiring). */
+  const hostOfPart = new Map<string, { host: RunForm; controlId: string }>();
   /** A placed UserControl's run form, by the id of the control placing it. */
   const partOfControl = new Map<string, RunForm>();
   /** The registry a form's controls are built with: its UserControls are
@@ -1014,12 +1023,55 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const part = forms.get(id) ?? addRunForm(id, unit.doc);
     host.parts.push(part);
     partOfControl.set(controlId, part);
+    hostOfPart.set(part.id, { host, controlId });
     loadForm(part);
+    // Its forwarded properties are its controls' (F15.3): the form's stored
+    // values go straight to them.
+    for (const e of unit.doc.form.exposed ?? [])
+      if (props[e.name] !== undefined)
+        part.view?.controls
+          .get(copyObjectId(part.id, e.control))
+          ?.instance.set(e.prop, props[e.name]!);
+    // Its code properties' values are set on its object, before any Load.
+    const codeValues = Object.fromEntries(
+      codeProperties(unit.doc)
+        .rows.filter((r) => props[r.key] !== undefined)
+        .map((r) => [r.key, props[r.key]!]),
+    );
     // After its own parts: a nested UserControl's Load runs before its host's.
-    madeParts.push([part.id, unit.id]);
+    madeParts.push([part.id, unit.id, codeValues]);
     const view = part.view!;
     return surfaceInstance(view.form, props, () => {
       if (part.view === view) unloadForm(part);
+    });
+  }
+  /** A forwarded property of part `fid` (F15.3): its control's value, or set
+   *  it (`value` given). */
+  function forwardPart(fid: string, name: string, value?: PropValue): PropValue {
+    const part = formById(fid);
+    const e = (part.doc.form.exposed ?? []).find((x) => x.name === name);
+    const c = e && part.view?.controls.get(copyObjectId(fid, e.control));
+    if (!e || !c) throw new Error(`${part.form.name} has no property ${name}.`);
+    if (value !== undefined) c.instance.set(e.prop, value);
+    return c.instance.get(e.prop);
+  }
+  /** An event part `fid` raised (F15.3): to the method the placing control's
+   *  Events row wires, as a `<UserControl><Event>Event`. */
+  function raiseFromPart(fid: string, event: string, fields: Record<string, JsonValue>): void {
+    const part = formById(fid);
+    const declared = (part.doc.form.raises ?? []).find((e) => e.name === event);
+    if (!declared)
+      throw new Error(`${part.form.name} does not raise ${event}: add it to its Raises list.`);
+    for (const key of Object.keys(fields))
+      if (!declared.params.some((p) => p.name === key))
+        throw new Error(`${part.form.name}'s ${event} carries no ${key}.`);
+    const placed = hostOfPart.get(fid);
+    const from = placed && placed.host.view?.controls.get(placed.controlId);
+    if (!placed || !from) return;
+    fire(placed.host, from, event, {
+      type: event,
+      sample_: userControlEventClass(part.form.name, event),
+      fields_: { ...fields, source: { part_: fid } },
     });
   }
   /** Every part on `f`, nested ones after their host (the Unload order:
@@ -1815,6 +1867,13 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     }),
     // A copy of a form its class made (`Note.new(path)`): its run form's id.
     "wrench.newInstance": json((docId: string) => newCopy(docId)),
+    "wrench.forward": json((fid: string, name: string, value?: PropValue) =>
+      forwardPart(fid, name, value),
+    ),
+    "wrench.raise": json((fid: string, event: string, fields: Record<string, JsonValue>) => {
+      raiseFromPart(fid, event, fields);
+      return null;
+    }),
     // this.add(control, container?) / this.remove(control).
     "wrench.place": json((ref: unknown, formId: string | null, parent: unknown) =>
       placeControl(ref, formId, parent),

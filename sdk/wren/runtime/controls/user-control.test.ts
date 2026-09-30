@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { addControl, setFormProp, setCode, type FormDoc } from "../form-model.ts";
 import { addUserControl, blankProject } from "../project-model.ts";
 import { projectControls } from "./project-controls.ts";
-import { codeProperties, userControlEventClass } from "./user-control.ts";
+import { codeProperties } from "./code-properties.ts";
+import { userControlEventClass } from "./user-control.ts";
 
 /** A project with one UserControl, Rating: a score Label forwarded as
  *  `caption`, a code property `value`, and a raised `Changed(value)`. */

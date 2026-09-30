@@ -1,0 +1,229 @@
+CLAUDE.md
+  s_1a5e6f788db575::t_cf140f8df85b6b 92
+sdk/gui/internal/widgets/window.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 47,502-521
+  s_1a5e6f788db575::t_cd6651b55c786a 522-523
+sdk/wren/generated/gui/document/host.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-46
+sdk/wren/runtime/prelude.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 549-555,558,568-573,583-591,600-602
+  s_1a5e6f788db575::t_ddb9228bbb48cd 603-604
+sdk/wren/generated/designer/index.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 5,16-17,93,97,108-109,185
+sdk/wren/gen/emit-ts.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 767-770,957,1026
+sdk/system/screensaver/internal/policy.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-261
+sdk/wren/generated/gui/toolkit/ArtboardResize.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-26
+sdk/wren/runtime/form-model.test.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 463,474,510-511,597,608,644-645,687-690
+sdk/gui/internal/widgets/window-frame-preview.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 18,64,66,68,70,72,74,76,83,85,87,89,98,125,145-159,163,169,171-172,191-196,198,202-207,209-221,224-228,281-285
+sdk/system/appearance/internal/window-effects.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 34-37,70,74,107
+sdk/wren/runtime/runtime.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 104-126,164,207-214,493-499,576-578,593-600,604-747,862,866,868-874,889-892,932-933,942-947,951,1010-1013,1019-1020,1024-1029,1050-1061,1065,1075,1077,1082-1083,1132-1139,2072-2076,2210,2791-2792,2832-2837,2845-2847,2874-2882
+sdk/platform/input.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 202-203
+sdk/system/scripting/internal/droplet-manifest.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 131-132,169-179
+sdk/wren/generated/gui/toolkit/ColorPickerPanel.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-80
+sdk/wren/generated/designer/ColorPicker.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-191
+apps/brush/brush-window.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 153-157
+sdk/gui/internal/widgets/color-picker-panel.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 56,58,204-208,234-236,251,258-259,261-262,350-367,369-381,410-414,499,506-507
+sdk/wren/generated/gui/toolkit/Toolkit.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-60
+docs/wren/SIGNATURES.md
+  s_1a5e6f788db575::t_cf140f8df85b6b 666-696,1643-1651,2393-2430,2535,2727-2782,3023-3030,3038-3053,3198-3203,3806-3831,4519-4555,4642-4644,4682-4689
+  s_1a5e6f788db575::t_d31ab25283bfe7 4690
+sdk/wren/generated/system/screensaver/index.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-16
+sdk/wren/generated/system/screensaver/Screensaver.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-55
+sdk/wren/generated/gui/document/DocumentChange.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-24
+sdk/wren/bindings/roundtrip.test.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 65-69
+sdk/wren/generated/system/appearance/AccentSwatch.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-22
+sdk/gui/internal/widgets/artboard.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 20,22,24,28,52-53,55,86-87,90-108,120,173-187,204-215,217,226-228,253-271
+sdk/wren/gen/designer.test.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 31,42-43,119
+sdk/wren/generated/system/appearance/host.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-31
+apps/wrench/samples/jotter.wrench
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-76
+sdk/wren/generated/gui/toolkit/ColorPickerOpenEvent.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-15
+sdk/wren/generated/designer/WindowFramePreview.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-211
+sdk/wren/generated/gui/document/Document.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-48
+sdk/wren/generated/system/screensaver/host.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-47
+sdk/wren/generated/system/screensaver/SaverInfo.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-18
+sdk/wren/generated/gui/document/DocumentPathChange.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-18
+apps/settings-screensaver/view.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 5,27-32,35-36,38,103,179
+sdk/gui/internal/widgets/artboard.test.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 16,108,134,137,146
+sdk/system/appearance/internal/cursor-colors.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 7
+sdk/wren/generated/system/speech/host.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 94-99
+sdk/system/windows/internal/window-snap-prefs.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 25,30
+apps/wrench/language-provider.test.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 574-604
+sdk/wren/runtime/project-model.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 118-177,247,268-271,338-349,416-436,450
+sdk/wren/generated/gui/toolkit/index.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 5,42-43,64-67,87,89-90,111,117,154-155,176-179,199,201-202,223,230,235,272-273,294-297,317,319-320,341
+shell/awareness.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 14
+apps/wrench/help.md
+  s_1a5e6f788db575::t_cf140f8df85b6b 1480-1533,1586-1588
+sdk/system/documents.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 381-397,434-435,782-786,803-804,808-836
+  s_1a5e6f788db575::t_1e2dcb9fde4162 837
+sdk/wren/generated/gui/toolkit/ColorPicker.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-67
+sdk/wren/runtime/document-runtime.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-298
+sdk/gui/internal/widgets/window-frame-preview.test.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 163,165-167,170-171
+apps/settings-display/view.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 24,32,35,38-39,70,72,139
+sdk/system/appearance/internal/cursor.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 18
+sdk/wren/generated/designer/Artboard.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-212
+sdk/wren/generated/gui/toolkit/host.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 5-9,26,58,1492-1574,1720-1723,1991-2132,2136-2147,2154,2306-2323,2442-2448
+  s_1a5e6f788db575::t_da918cf343c56f 4
+sdk/wren/generated/gui/toolkit/ColorChange.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-25
+sdk/wren/generated/gui/toolkit/Window.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 6,97-102
+  s_1a5e6f788db575::t_f8e15d6d3d10fd 103-104
+sdk/wren/generated/system/appearance/Appearance.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-80
+apps/slide/slide-design-view.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 124,130-131
+apps/wrench/view.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1211-1212,1225-1226
+sdk/wren/generated/system/speech/Speech.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 6,88-105
+sdk/wren/generated/gui/toolkit/WindowFrameInsets.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-28
+sdk/wren/generated/system/appearance/index.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-14
+sdk/wren/generated/gui/toolkit/WindowFrameFlags.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-31
+sdk/wren/generated/host.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 9,27,40,50,68,81
+sdk/wren/generated/system/screensaver/ActiveChangeEvent.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-14
+sdk/wren/language/service.ts
+  s_1a5e6f788db575::t_cedd8f2a44d0a0 332,1067
+apps/buzz/index.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 47
+sdk/wren/runtime/test-run.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 33-34,53,133-135,150-152,234-236,308-312,505-531,539,1045-1050,1097,1331-1337
+  s_1a5e6f788db575::t_9b7df9f709363b 1338-1339
+apps/wrench/project-properties-view.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 44,47,58,412-544,550,559
+sdk/system/appearance/internal/accent-prefs.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 79,84
+sdk/system/appearance.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 2-38,49,51-82
+sdk/wren/generated/gui/document/index.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-15
+sdk/wren/generated/gui/toolkit/Heading.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 17,24,31
+apps/wrench/language-provider.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 27-31,361,372-414,419-420,423,427,434,442
+apps/wrench/samples.test.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 77,82,327-368,1175-1202
+sdk/system/windows/mount.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 870-873
+apps/burst/view.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 195,252-257
+sdk/wren/generated/gui/toolkit/WindowFramePreview.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-79
+sdk/system/screensaver.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-67
+shell/main.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 43-44,199
+apps/wrench/samples/desk-setup.wrench
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-215
+shell/cyber-fx/index.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 6-7,16-17,20-22
+sdk/wren/generated/gui/toolkit/Artboard.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-95
+sdk/wren/generated/gui/toolkit/ArtboardSize.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-14
+sdk/wren/generated/designer/ColorPickerPanel.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-211
+shell/screensaver-runner.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 19,31
+apps/wrench/sample-catalog.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 165-170,220-225
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_1a5e6f788db575::t_cf140f8df85b6b 958-968,1054,1074-1077,1079,1083-1087,1091,1094-1095
+  s_1a5e6f788db575::t_7a8327947c9662 1096
+sdk/system/speech.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 498-502
+sdk/platform/window.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 836-839,842-853
+sdk/wren/generated/index.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 7,30,43,53,76,89
+sdk/system/speech/internal/alerts.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 20,22,24-26,28,32-44,52,61-62
+sdk/wren/generated/system/speech/index.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 9,13-22,24,33
+sdk/wren/language/types.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 404-407
+sdk/wren/runtime/document-runtime.test.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-267
+apps/settings-speech/view.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 34,37-40
+sdk/gui/document.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-38
+sdk/gui/internal/document.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-203
+sdk/wren/generated/system/screensaver/SaverConfig.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-17
+sdk/gui/internal/widgets/color-picker.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 22-23,26-38,51,88,93,98-102,117,122,127,141
+sdk/wren/generated/system/speech/AlertPrefs.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-20
+sdk/system/screensaver/internal/active.ts
+  s_1a5e6f788db575::t_cf140f8df85b6b 1-13
+apps/help/sdk-index.json
+  s_1a5e6f788db575::t_4859f773bf4d7c 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "55ccaa194d57b04d7bcefd0d7df42f65038289c3",
+  "prompts": {},
+  "sessions": {
+    "s_1a5e6f788db575": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f024959d-9f51-4986-a315-37a15523d936",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

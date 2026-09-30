@@ -1,0 +1,65 @@
+sdk/wren/runtime/document-runtime.ts
+  s_79a33e3faac997::t_88c56aef43582a 1-19,21-68,70-146,152-167,169-192,194-204,206-214,216-245
+  s_79a33e3faac997::t_f3bd836fc478cb 69,147-151,193,205,215
+  s_79a33e3faac997::t_66464565a68da5 20,168
+sdk/gui/document.ts
+  s_79a33e3faac997::t_d446bf47e0e6e0 1-4,6-20,24-31
+  s_79a33e3faac997::t_66464565a68da5 32-36
+  s_79a33e3faac997::t_dae5c4fb62dd4e 5
+  s_79a33e3faac997::t_c7a58c945640a0 21-23
+sdk/wren/generated/gui/toolkit/host.ts
+  s_79a33e3faac997::t_9c70bb6935ce35 21,1635-1638
+sdk/wren/generated/host.ts
+  s_79a33e3faac997::t_9c70bb6935ce35 8,44
+sdk/wren/generated/gui/toolkit/Window.ts
+  s_79a33e3faac997::t_9c70bb6935ce35 6,97-101
+  s_79a33e3faac997::t_66464565a68da5 102
+  s_79a33e3faac997::t_446c193efea2cc 103-104
+sdk/system/documents.ts
+  s_79a33e3faac997::t_c5558fb59f6895 387,785,803
+  s_79a33e3faac997::t_5072debbcf59e3 381-386,388-397,434-435,782-784,786,804,808-836
+  s_79a33e3faac997::t_5cddcc600a0a98 837
+sdk/wren/generated/gui/document/DocumentPathChange.ts
+  s_79a33e3faac997::t_9c70bb6935ce35 1-17
+sdk/wren/generated/index.ts
+  s_79a33e3faac997::t_9c70bb6935ce35 6,47
+sdk/wren/generated/gui/document/Document.ts
+  s_79a33e3faac997::t_9c70bb6935ce35 1-12,14-48
+  s_79a33e3faac997::t_66464565a68da5 13
+docs/wren/SIGNATURES.md
+  s_79a33e3faac997::t_9c70bb6935ce35 175-205,1950
+sdk/wren/runtime/document-runtime.test.ts
+  s_79a33e3faac997::t_f3bd836fc478cb 1-144
+sdk/gui/internal/document.ts
+  s_79a33e3faac997::t_dae5c4fb62dd4e 2-50,54-56,58-59,61-62,64-67,70-71,73-78,80-91,95-99,102,104-109,111-193
+  s_79a33e3faac997::t_c7a58c945640a0 1,51-53,57,60,63,68-69,72,79,92-94,100-101,103,110
+sdk/gui/internal/widgets/window.ts
+  s_79a33e3faac997::t_dae5c4fb62dd4e 502-512,516-519,521
+  s_79a33e3faac997::t_c7a58c945640a0 47,513-515,520
+  s_79a33e3faac997::t_cbac314e312564 522-523
+sdk/system/windows/mount.ts
+  s_79a33e3faac997::t_5072debbcf59e3 870-873
+sdk/wren/generated/gui/document/DocumentChange.ts
+  s_79a33e3faac997::t_9c70bb6935ce35 1-19
+sdk/wren/generated/gui/document/host.ts
+  s_79a33e3faac997::t_9c70bb6935ce35 1-8,10-42,44-46
+  s_79a33e3faac997::t_66464565a68da5 9,43
+sdk/wren/generated/gui/document/index.ts
+  s_79a33e3faac997::t_9c70bb6935ce35 1-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "25b7266ac212778e66b1924b0739bd4a9024e30c",
+  "prompts": {},
+  "sessions": {
+    "s_79a33e3faac997": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d92a49-3dcc-4292-8714-bc6dcd229a6a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

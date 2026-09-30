@@ -429,6 +429,10 @@ export type DiagnosticCode =
    *  `Exports` static method, and not one the document is on its own
    *  (Wrench's rule, Project Properties ▸ Document). */
   | "unanswered-export"
+  /** A form's control whose type nothing the project has provides: not a
+   *  Toolbox control, a UserControl of the project, or one of an imported
+   *  library (Wrench's rule, F15). */
+  | "unknown-control-type"
   /** An import of another project that cannot be used: no file there, not
    *  a project, or a name it does not declare (Wrench's rule, F12). */
   | "library-import"

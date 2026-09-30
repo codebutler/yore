@@ -1,5 +1,5 @@
 // Wrench run window body — one running form. UI only: the same
-// `controlType(type).build("run", props)` widgets the designer shows, each
+// `types.type(type).build("run", props)` widgets the designer shows, each
 // placed itself (Widget.move and its per-axis sizing) at its stored
 // rectangle on a form-sized box. The content is
 // built when the form LOADS and lives until it unloads; a window is attached
@@ -32,7 +32,12 @@ import {
   Style,
 } from "../../gui/toolkit.ts";
 import { colorOf } from "./controls/appearance.ts";
-import { controlType, type AnyControlInstance, type PropValue } from "./controls/registry.ts";
+import {
+  controlShape,
+  type AnyControlInstance,
+  type ControlRegistry,
+  type PropValue,
+} from "./controls/registry.ts";
 import {
   controlById,
   flowOfControl,
@@ -136,13 +141,13 @@ export interface RunView {
 /** A control's sizing modes as the running control has them now (code may
  *  have changed them). */
 function liveModes(control: RunControl): ControlModes {
-  const kind = controlType(control.spec.type);
+  const kind = controlShape(control.spec.type);
   return realizedModes(
     modesOf({
       widthSizing: control.instance.get("widthSizing"),
       heightSizing: control.instance.get("heightSizing"),
     }),
-    kind.container === true && !kind.flow,
+    kind.container && !kind.flow,
   );
 }
 
@@ -194,7 +199,7 @@ function route(widget: Widget, to: InputRoute): void {
   routes.set(widget, to);
 }
 
-export function buildRunView(doc: FormDoc): RunView {
+export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
   let window: Window | null = null;
   // The form itself can hold the focus (never by Tab): when no control can,
   // the keys still reach the form's KeyDown, as a VB6 form with no enabled
@@ -284,7 +289,7 @@ export function buildRunView(doc: FormDoc): RunView {
       rect: { x: spec.x, y: spec.y, width: spec.width, height: spec.height },
       parent: { width: parent.width, height: parent.height },
     });
-    if (controlType(spec.type).container)
+    if (controlShape(spec.type).container)
       sizes.set(spec.id, { width: spec.width, height: spec.height });
   }
   const formResized: ((width: number, height: number) => void)[] = [];
@@ -293,7 +298,7 @@ export function buildRunView(doc: FormDoc): RunView {
    *  wired for input, clipping what a container holds. */
   function hostFor(control: RunControl, z: number, parent: string | null): Widget {
     const { spec, instance } = control;
-    const kind = controlType(spec.type);
+    const kind = controlShape(spec.type);
     const flow = parent === null ? undefined : flows.get(parent);
     const host = instance.widget.z(z);
     zs.set(spec.id, z);
@@ -326,7 +331,7 @@ export function buildRunView(doc: FormDoc): RunView {
     parent ? (layers.get(parent) ?? hosts.get(parent)!) : form;
 
   for (const { spec, z } of byTab) {
-    const kind = controlType(spec.type);
+    const kind = types.type(spec.type);
     const parent = parents.get(spec.id) ?? null;
     const instance = kind.build("run", spec.props, {
       group: `wrench-${doc.form.name}-${parent ?? "form"}`,
@@ -343,7 +348,7 @@ export function buildRunView(doc: FormDoc): RunView {
   // Column's flow box, for their controls).
   for (const [host, parent] of placed) frameOf(parent).child(host);
   // Each Label's access key focuses the control after it in Tab order.
-  pointLabels(controls.values());
+  pointLabels(types, controls.values());
   /** A container (null = the form) is now `now` big: its anchored controls
    *  follow. Their own containers then report their new size in turn. */
   function reanchor(container: string | null, now: Size): void {
@@ -354,7 +359,7 @@ export function buildRunView(doc: FormDoc): RunView {
     for (const [id, control] of controls) {
       if ((parents.get(id) ?? null) !== container || !hosts.has(id)) continue;
       const base = bases.get(id)!;
-      const min = controlType(control.spec.type).minSize;
+      const min = controlShape(control.spec.type).minSize;
       const rect = anchoredRect(base.rect, liveAnchors(control), base.parent, now, min);
       control.rect = rect;
       placedHost(hosts.get(id)!, rect, liveModes(control));
@@ -474,7 +479,7 @@ export function buildRunView(doc: FormDoc): RunView {
     setFlow(id) {
       const control = controls.get(id);
       const layer = layers.get(id);
-      const direction = control ? controlType(control.spec.type).flow : undefined;
+      const direction = control ? controlShape(control.spec.type).flow : undefined;
       if (!control || !layer || !direction) return;
       const flow = flowOf(direction, {
         gap: control.instance.get("gap"),
@@ -527,7 +532,7 @@ export function buildRunView(doc: FormDoc): RunView {
     },
     addControl(control, parent) {
       const { spec } = control;
-      const kind = controlType(spec.type);
+      const kind = types.type(spec.type);
       controls.set(spec.id, control);
       parents.set(spec.id, parent);
       const frame = parent === null ? null : controls.get(parent);

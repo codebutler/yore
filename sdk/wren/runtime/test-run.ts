@@ -40,7 +40,8 @@ import type { PrintLine } from "../../gui/printer.ts";
 import { wrapPrintDocument } from "../generated/gui/printer/host.ts";
 import type { PrintOptions } from "../../gui/toolkit.ts";
 import { Form } from "../../gui/form.ts";
-import { controlType, type AnyControlInstance, type PropValue } from "./controls/registry.ts";
+import { type AnyControlInstance, type PropValue } from "./controls/registry.ts";
+import { projectControls } from "./controls/project-controls.ts";
 import { findClass, outline } from "./code-model.ts";
 import {
   deliverIntent,
@@ -265,6 +266,7 @@ interface TestControl {
 
 /** Compile the project, boot every form, run the startup object. */
 export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Promise<TestRun> {
+  const types = projectControls(p);
   const all = new Map<string, TestControl>();
   const byWidget = new WeakMap<Widget, TestControl>();
   const byName = new Map<string, ControlSpec>();
@@ -284,7 +286,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     formRoots.set(f.id, root);
     const built = new Map<string, Widget>();
     for (const c of f.doc.controls) {
-      const kind = controlType(c.type);
+      const kind = types.type(c.type);
       const instance = kind.build("run", c.props, { group: c.parent ?? "form" });
       instance.widget.absolute().move(c.x, c.y, c.width, c.height);
       built.set(c.id, instance.widget);
@@ -365,7 +367,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     if (known) return known;
     const type = designTypeOf(widget);
     if (!type) throw new Error("Only the Toolbox's controls can be put on a form.");
-    const kind = controlType(type);
+    const kind = types.type(type);
     const id = `rt_${++madeSerial}`;
     const c: TestControl = {
       spec: {
@@ -899,7 +901,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     const formId = c.formId;
     const rt = routeOf(formId, c.spec.id, event);
     if (!rt) return;
-    const sample = controlType(c.spec.type).sampleOf(event);
+    const sample = types.type(c.spec.type).sampleOf(event);
     const [fields] = bindings!.eventWire(wrapWidget.wrap(c.instance.widget), event, args);
     const extra =
       event === "Click" || event === "DoubleClick"
@@ -925,7 +927,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   function wireControl(c: TestControl): void {
     if (wired.has(c)) return;
     wired.add(c);
-    const kind = controlType(c.spec.type);
+    const kind = types.type(c.spec.type);
     const w = c.instance.widget;
     for (const { name } of kind.events) {
       if (!kind.sampleOf(name)) continue;
@@ -1110,7 +1112,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     const sample =
       sender === null
         ? (FORM_EVENTS.find((e) => e.name === event)?.sample ?? null)
-        : controlType(all.get(sender)!.spec.type).sampleOf(event);
+        : types.type(all.get(sender)!.spec.type).sampleOf(event);
     if (!sample) return { ...data, type: event } as EventData;
     const { serial, press, ...fields } = data as { serial?: number; press?: number };
     const source =

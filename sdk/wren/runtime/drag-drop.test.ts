@@ -7,6 +7,7 @@
 // runs; files arrive as e.paths; and all of it survives a modal loop.
 
 import { describe, expect, test } from "bun:test";
+import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import { addControl, setCode, setHandler, type FormDoc } from "./form-model.ts";
 import { addForm, blankProject, replaceForm, type ProjectDoc } from "./project-model.ts";
 import { startTestRun as startRun } from "./test-run.ts";
@@ -184,7 +185,8 @@ class Form1 is Form {
       p,
       "f_1",
       setHandler(
-        setHandler(p.forms[0]!.doc, ["c_1", "c_2"], "DragOver", "anyOver"),
+        BUILTIN_CONTROLS,
+        setHandler(BUILTIN_CONTROLS, p.forms[0]!.doc, ["c_1", "c_2"], "DragOver", "anyOver"),
         ["c_2"],
         "Drop",
         "anyDrop",

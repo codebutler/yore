@@ -70,7 +70,7 @@
 // passed to close(result), or null when the user closed its window.
 
 import type { FormDoc, MenuItemSpec } from "./form-model.ts";
-import { controlType } from "./controls/registry.ts";
+import type { ControlRegistry } from "./controls/registry.ts";
 import type { EventSpec } from "./controls/types.ts";
 import { Form as FormDesc } from "../generated/gui/form/Form.ts";
 import { FORM_OBJECT, findClass, outline, tokenize, type EventObject } from "./code-model.ts";
@@ -816,13 +816,16 @@ export const FORM_MEMBER_NAMES: ReadonlySet<string> = new Set([
 /** Every object on a form whose events code can handle — the form itself,
  *  each named control, each named menu item — with its events, what each is
  *  wired to, and the type a handler's parameter takes. */
-export function eventObjects(doc: {
-  readonly form?: { readonly handlers?: Readonly<Record<string, string>> };
-  readonly controls: readonly (PreludeControl & {
-    readonly handlers?: Readonly<Record<string, string>>;
-  })[];
-  readonly menus?: readonly MenuItemSpec[];
-}): EventObject[] {
+export function eventObjects(
+  types: ControlRegistry,
+  doc: {
+    readonly form?: { readonly handlers?: Readonly<Record<string, string>> };
+    readonly controls: readonly (PreludeControl & {
+      readonly handlers?: Readonly<Record<string, string>>;
+    })[];
+    readonly menus?: readonly MenuItemSpec[];
+  },
+): EventObject[] {
   return [
     {
       name: FORM_OBJECT,
@@ -834,7 +837,7 @@ export function eventObjects(doc: {
     ...doc.controls
       .filter((c) => c.name)
       .map((c): EventObject => {
-        const type = controlType(c.type);
+        const type = types.type(c.type);
         return {
           name: c.name,
           events: type.events.map((e) => e.name),

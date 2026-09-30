@@ -8,6 +8,7 @@
 import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
 import { Menu } from "../../generated/gui/toolkit/Menu.ts";
 import type { ControlType } from "./types.ts";
+import { Label, warningColor } from "../../../gui/toolkit.ts";
 import { widgetControlType } from "./widget-control.ts";
 
 export type {
@@ -63,8 +64,123 @@ export const CONTROL_TYPES: readonly ControlType[] = [
   ),
 ].map(widgetControlType);
 
-export function controlType(type: string): ControlType {
-  const found = CONTROL_TYPES.find((k) => k.type === type);
-  if (!found) throw new Error(`Unknown control type "${type}"`);
+/** A Toolbox control (a toolkit widget), or null for any other type name. */
+export function builtinControlType(type: string): ControlType | null {
+  return CONTROL_TYPES.find((k) => k.type === type) ?? null;
+}
+
+/** What the form model needs to know about a control of `type` without the
+ *  project around it: its name stem, sizes and whether it holds others. A
+ *  Toolbox control's come from its type; any other type (a UserControl,
+ *  F15, or one no library provides) is a plain box that holds nothing. */
+export interface ControlShape {
+  readonly label: string;
+  readonly namePrefix: string;
+  readonly defaultSize: { readonly width: number; readonly height: number };
+  readonly minSize: { readonly width: number; readonly height: number };
+  readonly container: boolean;
+  readonly flow?: "row" | "column";
+}
+
+const OTHER_SHAPE = {
+  defaultSize: { width: 120, height: 60 },
+  minSize: { width: 16, height: 16 },
+  container: false,
+} as const;
+
+export function controlShape(type: string): ControlShape {
+  const builtin = builtinControlType(type);
+  if (!builtin) return { label: type, namePrefix: type, ...OTHER_SHAPE };
+  return {
+    label: builtin.label,
+    namePrefix: builtin.namePrefix,
+    defaultSize: builtin.defaultSize,
+    minSize: builtin.minSize,
+    container: builtin.container === true,
+    ...(builtin.flow ? { flow: builtin.flow } : {}),
+  };
+}
+
+/**
+ * The control types one project can use (F15.1): the Toolbox's, then the
+ * project's own and its libraries' (F15.2 on). Everything that builds a
+ * control, lists its Properties and Events rows, or offers it in the Toolbox
+ * asks the project's registry, never a global list. A type it does not know
+ * is a placeholder: a labelled box in the designer, and an error when the
+ * program runs — a file naming it still opens (a library that has not
+ * resolved yet, one that is gone).
+ */
+export class ControlRegistry {
+  readonly #extra: readonly ControlType[];
+
+  constructor(extra: readonly ControlType[] = []) {
+    this.#extra = extra;
+  }
+
+  /** Every type the Toolbox offers, in its order. */
+  all(): readonly ControlType[] {
+    return [...CONTROL_TYPES, ...this.#extra];
+  }
+
+  /** Whether the project can use `type`. */
+  has(type: string): boolean {
+    return !!builtinControlType(type) || this.#extra.some((k) => k.type === type);
+  }
+
+  /** The type named `type`, or its placeholder. */
+  type(type: string): ControlType {
+    return (
+      builtinControlType(type) ?? this.#extra.find((k) => k.type === type) ?? placeholderType(type)
+    );
+  }
+
+  /** A Toolbox type by name, any case (a verb's argument). */
+  find(name: string): ControlType | null {
+    return this.all().find((k) => k.type.toLowerCase() === name.toLowerCase()) ?? null;
+  }
+}
+
+/** The Toolbox's controls alone: a project with no UserControls and no
+ *  libraries, and tests. */
+export const BUILTIN_CONTROLS = new ControlRegistry();
+
+const placeholders = new Map<string, ControlType>();
+
+/** A type no one provides: a labelled box in the designer, an error at run
+ *  time. It keeps the control's stored values as they are. */
+function placeholderType(type: string): ControlType {
+  let found = placeholders.get(type);
+  if (found) return found;
+  const box = builtinControlType("Box")!;
+  const missing = () =>
+    new Error(`${type} is not a control this project has: no UserControl or library provides it.`);
+  found = {
+    ...box,
+    type,
+    label: type,
+    namePrefix: type,
+    defaultSize: OTHER_SHAPE.defaultSize,
+    minSize: OTHER_SHAPE.minSize,
+    props: [],
+    events: [],
+    container: false,
+    defaultProps: () => ({}),
+    build(mode, props, context) {
+      if (mode === "run") throw missing();
+      const instance = box.build("design", {}, context);
+      void props;
+      instance.widget
+        .border(warningColor(0.8))
+        .background(warningColor(0.08))
+        .foreground(warningColor())
+        .child(new Label(`${type} (not available)`).size(12).p(4));
+      return instance;
+    },
+    adopt() {
+      throw missing();
+    },
+    sampleOf: () => null,
+  };
+  placeholders.set(type, found);
   return found;
 }

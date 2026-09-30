@@ -23,7 +23,7 @@ import {
   type Widget,
 } from "../../gui/toolkit.ts";
 import { colorOf } from "./controls/appearance.ts";
-import { controlType, type AnyControlInstance } from "./controls/registry.ts";
+import { type AnyControlInstance, type ControlRegistry } from "./controls/registry.ts";
 import { pointLabels } from "./label-targets.ts";
 import { formFrameLook } from "./form-chrome.ts";
 import { flowOfControl, parentMap, type ControlSpec, type FormDoc } from "./form-model.ts";
@@ -37,7 +37,7 @@ function heading(text: string): Heading {
 
 /** The form as the designer draws it: its window frame, its colour, and
  *  every control at its place in z-order. */
-function formImage(doc: FormDoc): Widget {
+function formImage(types: ControlRegistry, doc: FormDoc): Widget {
   const form = new Box()
     .relative()
     .w(doc.form.width)
@@ -51,7 +51,7 @@ function formImage(doc: FormDoc): Widget {
   const built: { spec: ControlSpec; instance: AnyControlInstance }[] = [];
   const layers = new Map<string, Widget>();
   doc.controls.forEach((control, z) => {
-    const kind = controlType(control.type);
+    const kind = types.type(control.type);
     const instance = kind.build("design", control.props);
     built.push({ spec: control, instance });
     form.own(() => instance.dispose());
@@ -67,7 +67,7 @@ function formImage(doc: FormDoc): Widget {
     boxes.set(control.id, box);
   });
   // A Label's access key shows underlined, as on the running form.
-  pointLabels(built);
+  pointLabels(types, built);
   for (const control of doc.controls) {
     const parent = parents.get(control.id) ?? null;
     (parent ? (layers.get(parent) ?? boxes.get(parent)!) : form).child(boxes.get(control.id)!);
@@ -91,13 +91,14 @@ export interface PrintModule {
 /** Print…: the sections `what` asks for, in VB6's order — for one form, or
  *  (Range: Project) every form, then every module's code. */
 export function printJob(
+  types: ControlRegistry,
   doc: FormDoc | readonly FormDoc[],
   what: PrintWhat,
   projectName: string,
   modules: readonly PrintModule[] = [],
 ): Widget {
   const docs: readonly FormDoc[] = Array.isArray(doc) ? doc : [doc as FormDoc];
-  const sections = docs.flatMap((d) => formSections(d, what, projectName));
+  const sections = docs.flatMap((d) => formSections(types, d, what, projectName));
   if (what.code)
     for (const m of modules)
       sections.push(
@@ -109,11 +110,16 @@ export function printJob(
   return new Box().foreground(fg()).children(sections);
 }
 
-function formSections(doc: FormDoc, what: PrintWhat, projectName: string): Widget[] {
+function formSections(
+  types: ControlRegistry,
+  doc: FormDoc,
+  what: PrintWhat,
+  projectName: string,
+): Widget[] {
   const name = doc.form.name;
   const sections: Widget[] = [];
   if (what.formImage)
-    sections.push(new Box().children([heading(`${projectName} — ${name}`), formImage(doc)]));
+    sections.push(new Box().children([heading(`${projectName} — ${name}`), formImage(types, doc)]));
   if (what.code)
     sections.push(
       new Box().children([heading(`${projectName} — ${name} (Code)`), listing(doc.code)]),

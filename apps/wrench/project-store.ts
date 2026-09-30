@@ -17,6 +17,7 @@
 // follow a VACANT store (a blank form no one edits, read only) and show
 // their empty states, which read `hasForms`.
 
+import { projectControls } from "../../sdk/wren/runtime/controls/project-controls.ts";
 import { computed, signal, untrack, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import {
   ensureMember,
@@ -222,6 +223,8 @@ export function createProjectStore(
       // A project is one Wren module: the other forms' names, their
       // controls, and the modules are taken.
       projectNames: () => projectNames(untrack(assemble), id),
+      // The control types the project can use (F15).
+      controls: () => projectControls(untrack(assemble)),
       rename: () => {
         const engine = renameEngine;
         return engine ? (objectId, name) => engine.renameObject(id, objectId, name) : null;

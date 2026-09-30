@@ -2,6 +2,7 @@
 // child's Left/Top/Width/Height follow the rectangle the toolkit measured.
 
 import { describe, expect, test } from "bun:test";
+import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import { RecordingRenderer } from "../../gui/widget-kernel.ts";
 import { addControl, blankForm } from "./form-model.ts";
 import { buildRunView } from "./run-view.ts";
@@ -43,7 +44,7 @@ function flowForm() {
 
 describe("run view flow", () => {
   test("spacing and justify update the flow box, and a child takes its measured rectangle", () => {
-    const view = buildRunView(flowForm());
+    const view = buildRunView(BUILTIN_CONTROLS, flowForm());
     const renderer = new LayoutRenderer();
     const content = view.form.parent!.parent!;
     const mounted = content.mount(renderer, "test");
@@ -85,7 +86,7 @@ describe("run view flow", () => {
   });
 
   test("a resize of the form adopts the laid-out rectangles before Form_Resize", () => {
-    const view = buildRunView(flowForm());
+    const view = buildRunView(BUILTIN_CONTROLS, flowForm());
     const renderer = new LayoutRenderer();
     const content = view.form.parent!.parent!;
     const mounted = content.mount(renderer, "test");
@@ -106,7 +107,7 @@ describe("run view flow", () => {
 
 describe("run view placement", () => {
   test("each control is its own widget, placed on the form at its rectangle", () => {
-    const view = buildRunView(flowForm());
+    const view = buildRunView(BUILTIN_CONTROLS, flowForm());
     const label = view.controls.get("c_lbl")!;
     expect(label.instance.widget.parent).toBe(view.form);
     expect(label.instance.widget.getLeft()).toBe(8);
@@ -119,7 +120,7 @@ describe("run view placement", () => {
   });
 
   test("a control's resize does not resize the form (resize bubbles)", () => {
-    const view = buildRunView(flowForm());
+    const view = buildRunView(BUILTIN_CONTROLS, flowForm());
     const renderer = new LayoutRenderer();
     const content = view.form.parent!.parent!;
     const mounted = content.mount(renderer, "test");

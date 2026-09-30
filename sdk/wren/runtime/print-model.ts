@@ -9,7 +9,7 @@
 //                Text"): geometry plus every property that differs from the
 //                control's defaults.
 
-import { controlType, type PropValue } from "./controls/registry.ts";
+import { controlShape, type PropValue } from "./controls/registry.ts";
 import { changedProps, type FormDoc } from "./form-model.ts";
 
 // ── Page setup ─────────────────────────────────────────────────────────────
@@ -95,7 +95,7 @@ export function formAsText(doc: FormDoc): string {
     ),
   );
   for (const control of doc.controls) {
-    const kind = controlType(control.type);
+    const kind = controlShape(control.type);
     const changed = Object.entries(changedProps(control))
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([key, value]) => [key, value ?? null] as const);

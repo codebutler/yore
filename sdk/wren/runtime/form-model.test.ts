@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import {
   FORM_MIN,
   applyRects,
   bringToFront,
   sendToBack,
-  FormParseError,
   addControl,
   blankForm,
   controlById,
@@ -41,7 +41,7 @@ import {
   setFormHandler,
   setHandler,
 } from "./form-model.ts";
-import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
+import { CONTROL_TYPES } from "./controls/registry.ts";
 import { readYaml, writeYaml } from "./project-yaml.ts";
 /** A file's YAML as plain values, loosely typed like JSON.parse's. */
 const readFile = (text: string): ReturnType<typeof JSON.parse> => readYaml(text);
@@ -182,10 +182,25 @@ describe("blankForm / parse / serialize", () => {
     expect(parseForm(serializeForm(titled)).form.text).toBe("Main");
   });
 
-  test("unknown control types are rejected with a readable error", () => {
-    const text = serializeForm(twoControls()).replace("type: Label", "type: gizmo");
-    expect(() => parseForm(text)).toThrow(FormParseError);
-    expect(() => parseForm(text)).toThrow(/Unknown control type "gizmo"/);
+  test("a type no Toolbox control has is kept as it is (F15.1)", () => {
+    // A UserControl, or one a library provides that has not resolved: the
+    // file still opens, its props stay exactly as stored, and it writes back
+    // byte for byte.
+    const base = twoControls();
+    const text = serializeForm({
+      ...base,
+      controls: base.controls.map((c) =>
+        c.type === "Label" ? { ...c, type: "Gizmo", props: { stars: 4 } } : c,
+      ),
+    });
+    const doc = parseForm(text);
+    const gizmo = doc.controls.find((c) => c.type === "Gizmo")!;
+    expect(gizmo.props).toEqual({ stars: 4 });
+    expect(serializeForm(doc)).toBe(text);
+    // A shape that is not a class name is still refused.
+    expect(() => parseForm(text.replace("type: Gizmo", "type: gizmo"))).toThrow(
+      /is not a control type name/,
+    );
   });
 
   test("bad names and shapes are rejected", () => {
@@ -326,7 +341,7 @@ describe("edit operations", () => {
     expect(control).toMatchObject({ x: 40, y: 60, width: 100, height: 30, tabIndex: 0 });
     expect(control.props).toMatchObject({ text: "button1", enabled: true, visible: true });
     expect(doc.controls).toEqual([control]);
-    expect(controlType("Button").defaultSize).toEqual({ width: 100, height: 30 });
+    expect(BUILTIN_CONTROLS.type("Button").defaultSize).toEqual({ width: 100, height: 30 });
   });
 
   test("addControl keeps a draw-to-size rect, clamped to the form and the type's minimum", () => {
@@ -517,7 +532,7 @@ describe("F3 controls", () => {
       "colorPickerPanel1",
     ]);
     for (const c of doc.controls) {
-      const kind = controlType(c.type);
+      const kind = BUILTIN_CONTROLS.type(c.type);
       expect([c.width, c.height]).toEqual([kind.defaultSize.width, kind.defaultSize.height]);
       // Every prop the Properties window can edit has a stored default
       // (geometry, name and tabIndex live on the spec).
@@ -712,7 +727,19 @@ describe("presentation", () => {
       expect(kind.minSize.width).toBeLessThanOrEqual(kind.defaultSize.width);
       expect(kind.minSize.height).toBeLessThanOrEqual(kind.defaultSize.height);
     }
-    expect(() => controlType("gizmo")).toThrow(/Unknown control type/);
+    // A type the project does not have is a placeholder: drawn in the
+    // designer, refused when the program runs.
+    const missing = BUILTIN_CONTROLS.type("Gizmo");
+    expect([BUILTIN_CONTROLS.has("Gizmo"), missing.label, missing.props, missing.events]).toEqual([
+      false,
+      "Gizmo",
+      [],
+      [],
+    ]);
+    expect(missing.defaultProps("gizmo1")).toEqual({});
+    missing.build("design", {}).dispose();
+    expect(() => missing.build("run", {})).toThrow(/not a control this project has/);
+    expect(BUILTIN_CONTROLS.find("listbox")?.type).toBe("ListBox");
   });
 });
 
@@ -970,7 +997,7 @@ describe("shared handlers", () => {
   }
 
   test("controls of different types share one handler; an unwired event has none", () => {
-    const doc = setHandler(three(), ["b1", "l1", "t1"], "Click", "digitClick");
+    const doc = setHandler(BUILTIN_CONTROLS, three(), ["b1", "l1", "t1"], "Click", "digitClick");
     expect(handlerOf(controlById(doc, "b1")!, "Click")).toBe("digitClick");
     expect(handlerOf(controlById(doc, "l1")!, "Click")).toBe("digitClick");
     // A Line has no Click: left alone.
@@ -978,10 +1005,12 @@ describe("shared handlers", () => {
     // Nothing is wired by a method's name.
     expect(handlerOf(controlById(doc, "b1")!, "GotFocus")).toBeNull();
     // Unwired: the field goes away entirely.
-    const back = setHandler(doc, ["b1"], "Click", null);
+    const back = setHandler(BUILTIN_CONTROLS, doc, ["b1"], "Click", null);
     expect(controlById(back, "b1")!.handlers).toBeUndefined();
-    expect(setHandler(back, ["b1"], "Click", null)).toBe(back);
-    expect(() => setHandler(doc, ["b1"], "Click", "no good")).toThrow("method name");
+    expect(setHandler(BUILTIN_CONTROLS, back, ["b1"], "Click", null)).toBe(back);
+    expect(() => setHandler(BUILTIN_CONTROLS, doc, ["b1"], "Click", "no good")).toThrow(
+      "method name",
+    );
   });
 
   test("the form's own events are wired in its handlers; they round-trip", () => {
@@ -995,7 +1024,7 @@ describe("shared handlers", () => {
   });
 
   test("handlers round-trip through the form record; a bad one is refused", () => {
-    const doc = setHandler(three(), ["b1"], "Click", "digitClick");
+    const doc = setHandler(BUILTIN_CONTROLS, three(), ["b1"], "Click", "digitClick");
     expect(parseForm(serializeForm(doc))).toEqual(doc);
     const bad = readFile(serializeForm(doc));
     bad.controls[0].handlers.Click = "1x";

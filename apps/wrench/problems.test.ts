@@ -6,6 +6,7 @@
 // sdk/wren/language/diagnostics.test.ts.
 
 import { beforeAll, describe, expect, test } from "bun:test";
+import { BUILTIN_CONTROLS } from "../../sdk/wren/runtime/controls/registry.ts";
 import { join } from "node:path";
 import { APP_TABLE } from "../../shell/app-table.ts";
 import { loadWrenLibrary, type WrenLibrary } from "../../sdk/wren/language/library.ts";
@@ -118,9 +119,9 @@ class Form1 is Form {
 }
 `;
     const wired = (p: ProjectDoc) => {
-      let doc = setHandler(p.forms[0]!.doc, ["c_b"], "Click", "typed");
-      doc = setHandler(doc, ["c_b"], "MouseDown", "go");
-      doc = setHandler(doc, ["c_l"], "Click", "two");
+      let doc = setHandler(BUILTIN_CONTROLS, p.forms[0]!.doc, ["c_b"], "Click", "typed");
+      doc = setHandler(BUILTIN_CONTROLS, doc, ["c_b"], "MouseDown", "go");
+      doc = setHandler(BUILTIN_CONTROLS, doc, ["c_l"], "Click", "two");
       doc = setFormHandler(doc, "Load", "wide");
       return replaceForm(p, "f_1", doc);
     };
@@ -185,7 +186,7 @@ describe("Wrench's quick fixes", () => {
   test("an event wired to a method nobody wrote: write it, typed and imported", () => {
     const code = 'import "gui/form" for Form\nclass Form1 is Form {\n}\n';
     const p = form(code, (q) =>
-      replaceForm(q, "f_1", setHandler(q.forms[0]!.doc, ["c_b"], "Click", "go")),
+      replaceForm(q, "f_1", setHandler(BUILTIN_CONTROLS, q.forms[0]!.doc, ["c_b"], "Click", "go")),
     );
     const [fix] = service(p).codeActions("f_1", { from: at(code, "Form1"), to: at(code, "Form1") });
     expect(fix!.title).toBe("Write go(e as PressSample(of Button))");

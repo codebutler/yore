@@ -22,7 +22,8 @@ import {
 } from "../../sdk/wren/language/types.ts";
 import { findClass, outline } from "../../sdk/wren/runtime/code-model.ts";
 import { eventObjects, menuObjects, verbMethods } from "../../sdk/wren/runtime/prelude.ts";
-import { MENU_DESCRIPTION, controlType } from "../../sdk/wren/runtime/controls/registry.ts";
+import { MENU_DESCRIPTION, controlShape } from "../../sdk/wren/runtime/controls/registry.ts";
+import { projectControls } from "../../sdk/wren/runtime/controls/project-controls.ts";
 import { validateClassName, validateControlName } from "../../sdk/wren/runtime/form-model.ts";
 import {
   exportNeedsMethod,
@@ -270,7 +271,8 @@ export function wrenchLanguageProvider(
   libraries: () => ResolvedLibraries | null = () => null,
 ): LanguageProvider {
   // A control's hover: its class's description.
-  const controlDescription = (type: string, _name: string) => controlType(type).desc.description;
+  const types = () => projectControls(project());
+  const controlDescription = (type: string, _name: string) => types().type(type).desc.description;
   const menuDescription = MENU_DESCRIPTION;
   return {
     units(): SourceUnit[] {
@@ -291,7 +293,7 @@ export function wrenchLanguageProvider(
       return [
         ...formRunMembers(),
         ...form.doc.controls.map((c): LangMember => {
-          const type = controlType(c.type).label;
+          const type = controlShape(c.type).label;
           return {
             name: c.name,
             kind: "getter",
@@ -332,7 +334,7 @@ export function wrenchLanguageProvider(
     handlers(unit): LangHandler[] {
       const form = project().forms.find((f) => f.id === unit);
       if (!form) return [];
-      return eventObjects(form.doc).flatMap((o) =>
+      return eventObjects(types(), form.doc).flatMap((o) =>
         o.events.map(
           (event): LangHandler => ({
             object: o.name,
@@ -360,6 +362,7 @@ export function wrenchLanguageProvider(
       ...unansweredVerbs(project(), unit),
       ...unansweredExports(project(), unit),
       ...libraryImportProblems(project(), libraries(), unit),
+      ...unknownControlTypes(project(), unit),
     ],
   };
 }
@@ -440,6 +443,37 @@ function unansweredStatics(
       endCol: col + width,
       severity: "warning",
       ...say(name),
+    }),
+  );
+}
+
+/** A form's controls whose type the project cannot provide (F15.1): marked
+ *  on the form class's name in its code. The designer draws each as a
+ *  placeholder, and Start refuses to build it. */
+export function unknownControlTypes(project: ProjectDoc, unit: string): LangDiagnostic[] {
+  const form = project.forms.find((f) => f.id === unit);
+  if (!form) return [];
+  const types = projectControls(project);
+  const missing = form.doc.controls.filter((c) => !types.has(c.type));
+  if (!missing.length) return [];
+  const code = form.doc.code;
+  const cls = findClass(outline(code), form.doc.form.name);
+  const at = cls ? code.indexOf(cls.name, cls.start) : 0;
+  const lineStart = code.lastIndexOf("\n", at - 1) + 1;
+  const line = code.slice(0, at).split("\n").length;
+  const col = at - lineStart + 1;
+  const width = cls ? cls.name.length : 1;
+  return missing.map(
+    (c): LangDiagnostic => ({
+      unit,
+      start: at,
+      end: at + width,
+      line,
+      col,
+      endCol: col + width,
+      severity: "error",
+      code: "unknown-control-type",
+      message: `${c.name} is a ${c.type}, which no UserControl or imported library of this project provides.`,
     }),
   );
 }

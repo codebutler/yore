@@ -9,7 +9,11 @@ export const ToolPaletteLockEvent = defineValue("ToolPaletteLockEvent", {
   wire: "gui/tools.ToolPaletteLockEvent",
   description: "What a ToolPalette's Lock event carries.",
   docs: "",
-  fields: { tool: t.string, source: t.optional(t.handle(classRef("ToolPalette"))) },
+  typeParams: [{ name: "T", bound: "ToolPalette" }],
+  fields: {
+    tool: t.string,
+    source: t.typeParam("T", t.optional(t.handle(classRef("ToolPalette")))),
+  },
   fieldDocs: {
     tool: "A tool of the palette's own set was double-clicked: the app may keep it armed (`locked`). Reported after the second click's `onPick`.",
     source: "The object the event happened to: the one whose handler or block it is.",

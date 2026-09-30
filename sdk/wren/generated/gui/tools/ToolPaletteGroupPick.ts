@@ -9,10 +9,11 @@ export const ToolPaletteGroupPick = defineValue("ToolPaletteGroupPick", {
   wire: "gui/tools.ToolPaletteGroupPick",
   description: "A tool of an `own` group was picked (`onGroupPick`).",
   docs: "",
+  typeParams: [{ name: "T", bound: "ToolPalette" }],
   fields: {
     group: t.string,
     tool: t.string,
-    source: t.optional(t.handle(classRef("ToolPalette"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("ToolPalette")))),
   },
   fieldDocs: {
     group: "The group's id.",

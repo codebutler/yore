@@ -9,7 +9,11 @@ export const PropertyGridSelectEvent = defineValue("PropertyGridSelectEvent", {
   wire: "gui/tools.PropertyGridSelectEvent",
   description: "What a PropertyGrid's Select event carries.",
   docs: "",
-  fields: { key: t.optional(t.string), source: t.optional(t.handle(classRef("PropertyGrid"))) },
+  typeParams: [{ name: "T", bound: "PropertyGrid" }],
+  fields: {
+    key: t.optional(t.string),
+    source: t.typeParam("T", t.optional(t.handle(classRef("PropertyGrid")))),
+  },
   fieldDocs: {
     key: "The user moved to another row (or a rebuild dropped the selected one: null).",
     source: "The object the event happened to: the one whose handler or block it is.",

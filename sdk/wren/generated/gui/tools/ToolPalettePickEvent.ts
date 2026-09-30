@@ -9,7 +9,11 @@ export const ToolPalettePickEvent = defineValue("ToolPalettePickEvent", {
   wire: "gui/tools.ToolPalettePickEvent",
   description: "What a ToolPalette's Pick event carries.",
   docs: "",
-  fields: { tool: t.string, source: t.optional(t.handle(classRef("ToolPalette"))) },
+  typeParams: [{ name: "T", bound: "ToolPalette" }],
+  fields: {
+    tool: t.string,
+    source: t.typeParam("T", t.optional(t.handle(classRef("ToolPalette")))),
+  },
   fieldDocs: {
     tool: "A tool was picked — by click or Enter/Space. Re-picking the active tool reports it again; the app decides whether that means anything.",
     source: "The object the event happened to: the one whose handler or block it is.",

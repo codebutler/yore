@@ -9,7 +9,8 @@ export const ToolPaletteToggleEvent = defineValue("ToolPaletteToggleEvent", {
   wire: "gui/tools.ToolPaletteToggleEvent",
   description: "What a ToolPalette's Toggle event carries.",
   docs: "",
-  fields: { id: t.string, source: t.optional(t.handle(classRef("ToolPalette"))) },
+  typeParams: [{ name: "T", bound: "ToolPalette" }],
+  fields: { id: t.string, source: t.typeParam("T", t.optional(t.handle(classRef("ToolPalette")))) },
   fieldDocs: {
     id: "A `toggle` item was pressed: the app flips its option and sets `toggled` back.",
     source: "The object the event happened to: the one whose handler or block it is.",

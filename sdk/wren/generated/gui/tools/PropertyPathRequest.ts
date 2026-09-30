@@ -9,10 +9,11 @@ export const PropertyPathRequest = defineValue("PropertyPathRequest", {
   wire: "gui/tools.PropertyPathRequest",
   description: 'A `path` row\'s "…" asking for a file (`onPickPath`).',
   docs: "",
+  typeParams: [{ name: "T", bound: "PropertyGrid" }],
   fields: {
     key: t.string,
     current: t.string,
-    source: t.optional(t.handle(classRef("PropertyGrid"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("PropertyGrid")))),
   },
   fieldDocs: {
     key: "The row's key: answer with `pathPicked(key, path)`.",

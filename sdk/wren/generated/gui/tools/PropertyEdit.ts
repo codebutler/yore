@@ -10,11 +10,12 @@ export const PropertyEdit = defineValue("PropertyEdit", {
   description:
     '`preview` fires continuously while a value is being dragged or typed; `commit` fires once when the gesture ends (blur, Enter, a picked option); `cancel` fires when an editor that can be abandoned was (Escape in a text field, the colour or "…" popover dismissed) and carries the value the gesture STARTED with, so a caller that has been applying previews can restore it.',
   docs: "",
+  typeParams: [{ name: "T", bound: "PropertyGrid" }],
   fields: {
     key: t.string,
     value: t.oneOf(t.string, t.num, t.bool),
     phase: t.enum(["preview", "commit", "cancel"]),
-    source: t.optional(t.handle(classRef("PropertyGrid"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("PropertyGrid")))),
   },
   fieldDocs: {
     key: "The key of the row that was edited.",

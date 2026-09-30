@@ -177,6 +177,28 @@ export function createSigningPermissionGate() {
   });
 }
 
+/** The saved-decision key for a program sending mail as the user:
+ *  `mail:<folder>/<title>`, like `signingKey`. */
+export function mailKey(program: { title: string; path: string }): string {
+  return `mail:${program.path && program.title ? `${program.path}/${program.title}` : program.path || program.title}`;
+}
+
+/**
+ * The gate a program passes to send mail as the user (sdk/system/mail.ts's
+ * `send`): the same saved decisions, keyed `mail:<program>` (mailKey). One
+ * instance per program, so "Once" lasts its run.
+ */
+export function createMailPermissionGate() {
+  return createPermissionGate({
+    load: loadSaved,
+    save: saveSaved,
+    ask: (_key: string, label: unknown) =>
+      askPermission("Send Mail as You", "Allow ", String(label), " to send mail as you?"),
+    denied: (key) =>
+      `${key.slice("mail:".length)} is not allowed to send mail as you ("mail" denied)`,
+  });
+}
+
 /** A saved permission choice ("ask" is the absence of one). */
 export type SavedPermission = "always" | "never";
 

@@ -602,7 +602,13 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
             return `(in_${t.cls}(${e}) as never)`;
           }
           cx.helpers.add("compact");
-          return `compact(${e})`;
+          // A `T | null` field is kept as null (compact drops Wren's nulls).
+          const nulls = cls.fields
+            .filter((f) => f.type.nullable)
+            .map((f) => `${str(f.tsName)}: r.${f.name} ?? null`);
+          return nulls.length
+            ? `((r) => ({ ...compact(r), ${nulls.join(", ")} }))(${e})`
+            : `compact(${e})`;
         }
         cx.helpers.add("revive");
         return `revive(${classRef(cls, cx)}, ${e})`;
@@ -626,11 +632,12 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
             (f) =>
               f.type.k === "record" ||
               coded(f.type, cx) ||
+              !!f.type.nullable ||
               (f.type.k === "any" && !f.type.optional),
           )
           .map(
             (f) =>
-              `${str(f.tsName)}: ${f.type.optional ? `r${t.optional ? "" : "?"}.${f.name} == null ? undefined : ` : ""}${toTs(`r.${f.name}`, { ...f.type, optional: false }, cx)}`,
+              `${str(f.tsName)}: ${f.type.optional ? `r${t.optional ? "" : "?"}.${f.name} == null ? ${f.type.nullable ? "null" : "undefined"} : ` : ""}${toTs(`r.${f.name}`, { ...f.type, optional: false }, cx)}`,
           );
         // An omitted record stays omitted (the TypeScript default applies),
         // rather than becoming one with every field undefined.

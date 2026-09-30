@@ -46,7 +46,6 @@ import {
   accentColor as accent,
   foregroundColor as fg,
   Color,
-  colorPaint,
   inputColor as input,
   transparentColor as transparent,
   buttonColor as bgButton,
@@ -691,7 +690,7 @@ function buildStylesSection(
       .w(12)
       .h(12)
       .border(foregroundColor(0.3))
-      .bg(swatchColor ? colorPaint(swatchColor) : transparent());
+      .bg(swatchColor ?? transparent());
     const chip = new GhostButton()
       .inlineFlex()
       .gap(4)

@@ -40,6 +40,7 @@ import {
   Widget,
   accentColor,
   foregroundColor,
+  colorPaint,
   windowColor,
   type PointerSample,
   type RightClickSample,
@@ -758,7 +759,7 @@ export class DesignSurface extends Box {
             type: "rectangle",
             origin: [x, y],
             size: [1, 1],
-            fill: foregroundColor(0.25),
+            fill: colorPaint(foregroundColor(0.25)),
           });
     }
     this.#gridView

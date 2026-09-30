@@ -234,7 +234,8 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
   // Status-panel stat cell: label-above-value (StatTile), plus the app's
   // monospace/break-all value styling every info row here shares.
   const statTile = (label: string, value: string | ReadSignal<string>): StatTile => {
-    const t = new StatTile(label, value);
+    const t =
+      typeof value === "string" ? new StatTile(label, value) : new StatTile(label).bindValue(value);
     t.valueWidget.codeFont().wordBreak("break-all");
     return t;
   };
@@ -548,23 +549,21 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
     onToggle: () => cx.dispatch("toggle-serving"),
   });
 
-  const segmented = new Segmented(
-    [
-      { value: "overview" as const, label: "Overview" },
-      { value: "kv" as const, label: "Live KV" },
-      { value: "files" as const, label: "Files" },
-      { value: "log" as const, label: "Request Log" },
-    ],
-    sub,
-    {
-      onChange: (value) => {
-        if (value === "kv") void refreshKv();
-        else if (value === "files") void refreshFiles();
-        else if (value === "log") refreshLog();
-        else refreshStats();
-      },
-    },
-  ).flexNone();
+  const segmented = new Segmented<"overview" | "kv" | "files" | "log">([
+    { value: "overview" as const, label: "Overview" },
+    { value: "kv" as const, label: "Live KV" },
+    { value: "files" as const, label: "Files" },
+    { value: "log" as const, label: "Request Log" },
+  ])
+    .bindValue(sub)
+    .onChange((value) => sub.set(value))
+    .onChange((value) => {
+      if (value === "kv") void refreshKv();
+      else if (value === "files") void refreshFiles();
+      else if (value === "log") refreshLog();
+      else refreshStats();
+    })
+    .flexNone();
 
   const subPanel = bindWidget(() => {
     switch (sub.get()) {

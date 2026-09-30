@@ -37,9 +37,10 @@ export function buildCatalogTab(): Box {
       { value: "types", label: "File types" },
       { value: "schemes", label: "URL schemes" },
     ],
-    sub,
     { variant: "subtle" },
-  );
+  )
+    .bindValue(sub)
+    .onChange((value) => sub.set(value));
 
   const body = bindWidget(() => {
     if (sub.get() === "apps") return buildAppsSub();

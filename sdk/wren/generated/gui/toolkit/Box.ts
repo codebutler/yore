@@ -16,15 +16,15 @@ export const Box = defineClass("Box", {
       {
         recipe: t.optional(
           t.enum([
-            "input",
-            "window",
-            "button",
-            "link",
             "plain",
+            "link",
+            "window",
             "toolbar",
             "tool-button",
+            "button",
             "tint-button",
             "ghost-button",
+            "input",
             "bare-input",
             "select",
             "listbox",

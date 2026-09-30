@@ -55,12 +55,12 @@ export const Paint = defineValue("Paint", {
       },
     ),
     cap: method(
-      { cap: t.enum(["square", "butt", "round"]) },
+      { cap: t.enum(["butt", "round", "square"]) },
       t.value(self),
       'This paint with open stroke ends drawn "butt" (flat, the default), "round" or "square".',
     ),
     join: method(
-      { join: t.enum(["round", "miter", "bevel"]) },
+      { join: t.enum(["miter", "round", "bevel"]) },
       t.value(self),
       'This paint with stroke corners drawn "miter" (sharp, the default), "round" or "bevel".',
     ),

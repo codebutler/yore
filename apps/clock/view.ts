@@ -9,6 +9,7 @@
 // CSS-size × dpr crisp mode).
 
 import {
+  colorPaint,
   Box,
   Label,
   Button,
@@ -64,7 +65,7 @@ function faceScene(d: Date, dark: boolean): readonly CanvasPrimitive[] {
     type: "circle",
     center: [cx, cy],
     radius: r,
-    stroke: ink,
+    stroke: colorPaint(ink),
     strokeWidth: 2,
   });
 
@@ -75,7 +76,7 @@ function faceScene(d: Date, dark: boolean): readonly CanvasPrimitive[] {
       type: "line",
       from: [cx + Math.cos(a) * (r - 6), cy + Math.sin(a) * (r - 6)],
       to: [cx + Math.cos(a) * (r - 2), cy + Math.sin(a) * (r - 2)],
-      color: ink,
+      color: colorPaint(ink),
       width: 2,
       cap: "butt",
     });
@@ -93,7 +94,7 @@ function faceScene(d: Date, dark: boolean): readonly CanvasPrimitive[] {
     type: "line",
     from: [cx, cy],
     to: [cx + Math.cos(hourA) * (r * 0.5), cy + Math.sin(hourA) * (r * 0.5)],
-    color: ink,
+    color: colorPaint(ink),
     width: 3,
     cap: "butt",
   });
@@ -103,7 +104,7 @@ function faceScene(d: Date, dark: boolean): readonly CanvasPrimitive[] {
     type: "line",
     from: [cx, cy],
     to: [cx + Math.cos(minA) * (r * 0.78), cy + Math.sin(minA) * (r * 0.78)],
-    color: ink,
+    color: colorPaint(ink),
     width: 2,
     cap: "butt",
   });
@@ -113,12 +114,12 @@ function faceScene(d: Date, dark: boolean): readonly CanvasPrimitive[] {
     type: "line",
     from: [cx, cy],
     to: [cx + Math.cos(secA) * (r * 0.85), cy + Math.sin(secA) * (r * 0.85)],
-    color: second,
+    color: colorPaint(second),
     cap: "butt",
   });
 
   // Center hub.
-  primitives.push({ type: "circle", center: [cx, cy], radius: 2, fill: ink });
+  primitives.push({ type: "circle", center: [cx, cy], radius: 2, fill: colorPaint(ink) });
   return primitives;
 }
 

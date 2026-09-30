@@ -38,7 +38,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import type { ThemeColor } from "../../sdk/platform/renderer/types.ts";
+import type { Color } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
   DICT_MIN_PX,
@@ -683,14 +683,16 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     min: OUTLINE_MIN_PX,
     defaultPx: OUTLINE_DEFAULT_PX,
     persistKey: "scribe.outlineWidth",
+    persistShown: true,
     dividerPx: 5,
     dividerColor: fg(0.15),
     dividerHoverColor: accent(0.4),
   })
     .grow()
     .minW(0)
-    .minH(60)
-    .bindShowA(outlineOpen, { persist: true });
+    .minH(60);
+  outlineOpen.set(codePane.storedShown("a") ?? outlineOpen.get());
+  codePane.bindShowA(outlineOpen);
   const editorArea = new SplitView(
     codePane,
     debugPaneView(pause, selectedFrame, () => debugState.get() === "running"),
@@ -743,15 +745,16 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
 
   // The Console alone until Find All References or the Problems list is
   // first asked for; then a Console | References | Problems strip.
-  const bottomTabs = new TabbedPane(
+  const bottomTabs = new TabbedPane<"console" | "references" | "problems">(
     [
       { value: "console", label: "Console" },
       { value: "references", label: "References" },
       { value: "problems", label: "Problems" },
     ],
-    bottomTab,
     { variant: "subtle" },
   )
+    .bindValue(bottomTab)
+    .onChange((value) => bottomTab.set(value))
     .flexNone()
     .borderTop(fg(0.15))
     .bindVisible(referencesUsed)
@@ -782,16 +785,22 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     fixedPane: "b",
     min: DICT_MIN_PX,
     persistKey: "scribe.dictionaryWidth",
+    persistShown: true,
     dividerPx: 5,
     dividerColor: fg(0.15),
     dividerHoverColor: accent(0.4),
-  }).bindShowB(dictOpen, { persist: true });
+  });
+  dictOpen.set(mainSplit.storedShown("b") ?? dictOpen.get());
+  mainSplit.bindShowB(dictOpen);
 
-  const outlineToggle = new StatusToggle(outlineOpen, {
+  const outlineToggle = new StatusToggle({
     icon: "sidebar",
     tipOn: "Hide the Outline",
     tipOff: "Show the Outline",
-  }).mR(6);
+  })
+    .bindPressed(outlineOpen)
+    .onToggle((on) => outlineOpen.set(on))
+    .mR(6);
   const statusBar = new StatusBar()
     .child(outlineToggle)
     .child(new Span().bindText(vmLabel).bindForeground(computed(() => statusColor(vmState.get()))))
@@ -875,7 +884,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   };
 }
 
-function statusColor(state: "running" | "error" | null): ThemeColor {
+function statusColor(state: "running" | "error" | null): Color {
   if (state === "running") return accent(1);
   if (state === "error") return warn(1);
   return fg(0.5);

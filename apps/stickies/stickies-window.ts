@@ -21,7 +21,7 @@ import { isMobile } from "../../sdk/system/environment.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";
 import { prefersDarkMode, onColorSchemeChange } from "../../sdk/platform/preferences.ts";
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
-import { type ThemeColor, type Window } from "../../sdk/gui/toolkit.ts";
+import { Color, type Window } from "../../sdk/gui/toolkit.ts";
 import { TITLEBAR_H, DEFAULT_W, DEFAULT_H } from "./store.ts";
 import { paperPalette, PAPER_LINE } from "./colors.ts";
 import { applyStickyPin } from "./pin-policy.ts";
@@ -61,8 +61,9 @@ export function wireDarkModeSync(): Dispose {
 
 /** The current-scheme paper fill for a color id — the context menu's
  *  swatch chips (resolved at menu-open time; menus are transient). */
-export function paperSwatch(colorId: string): ThemeColor {
-  return paperPalette(colorId, prefersDarkMode()).paper;
+export function paperSwatch(colorId: string): Color {
+  const [red, green, blue] = paperPalette(colorId, prefersDarkMode()).paper.rgb;
+  return Color.rgb(red, green, blue);
 }
 
 export interface Geom {

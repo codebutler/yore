@@ -296,7 +296,7 @@ export class PictureBox extends Framed {
     if (this.#route === "unset") return;
     const { width, height } = this.#size;
     this.#canvas.scene(
-      drawingScene(this.#drawing, (c) => (c ? colorPaint(c) : foregroundColor())),
+      drawingScene(this.#drawing, (c) => colorPaint(c ?? foregroundColor())),
       width,
       height,
     );

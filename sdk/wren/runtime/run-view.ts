@@ -31,7 +31,7 @@ import {
   type Window,
   Style,
 } from "../../gui/toolkit.ts";
-import { colorPaintOf } from "./controls/appearance.ts";
+import { colorOf } from "./controls/appearance.ts";
 import { controlType, type AnyControlInstance, type PropValue } from "./controls/registry.ts";
 import {
   controlById,
@@ -163,7 +163,7 @@ function liveFlowProps(control: RunControl): Record<string, PropValue> {
 }
 
 function formPaint(color: string | null) {
-  return colorPaintOf(color) ?? bgWindow();
+  return colorOf(color) ?? bgWindow();
 }
 
 type PointerSample = Parameters<Parameters<Widget["onPointer"]>[0]>[0];

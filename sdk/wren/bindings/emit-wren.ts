@@ -56,7 +56,27 @@ export const MAX_FN_PARAMS = 8;
 /** The binding runtime every generated class relies on: one proxy per handle
  *  id (so `a == b` holds across calls) and the blocks the host may call back.
  *  Compiled once per bootstrap, before any generated class. */
-export function bindingRuntimeSource(): string {
+/**
+ * The binding runtime. `classModules` (class name → module path) lets a
+ * handle or value of a class whose module the program never imported still
+ * arrive as itself: the first one loads its module (a Wrench form's
+ * `listBox1`, a `Widget` a member returns that is really a `Toolbar`).
+ */
+export function bindingRuntimeSource(classModules: Readonly<Record<string, string>> = {}): string {
+  const paths = [...new Set(Object.values(classModules))].sort();
+  const byModule = paths.map(
+    (path) =>
+      `    ${JSON.stringify(path)}: ${JSON.stringify(
+        Object.keys(classModules)
+          .filter((c) => classModules[c] === path)
+          .sort(),
+      )},`,
+  );
+  // An import is a statement of its own, not an if's body: each sits in a block.
+  const loads = paths.map(
+    (path) =>
+      `    if (path == ${JSON.stringify(path)}) {\n      import ${JSON.stringify(path)}\n    }`,
+  );
   const arms = Array.from({ length: MAX_FN_PARAMS + 1 }, (_, n) => {
     const args = Array.from({ length: n }, (_, i) => `a[${i}]`).join(", ");
     return `    if (fn.arity == ${n}) return fn.call(${args})`;
@@ -77,6 +97,7 @@ class Refs_ {
   }
   static cls(name) {
     var cls = __classes == null ? null : __classes[name]
+    if (cls == null && ClassModules_.load_(name)) cls = __classes[name]
     if (cls == null) Fiber.abort("No binding class %(name).")
     return cls
   }
@@ -94,6 +115,7 @@ class Refs_ {
     if (have != null) return have
     var cls = ref["__ref"][0]
     var make = __makers == null ? null : __makers[cls]
+    if (make == null && ClassModules_.load_(cls)) make = __makers[cls]
     if (make == null) Fiber.abort("No binding class %(cls).")
     have = make.call(id)
     __live[id] = have
@@ -116,6 +138,22 @@ class Refs_ {
     var out = {}
     for (k in m.keys) out[k] = fns.containsKey(k) && m[k] != null ? fns[k].call(m[k]) : m[k]
     return out
+  }
+}
+// The module each generated class is in, loaded on its class's first use.
+class ClassModules_ {
+  static load_(name) {
+    if (__of == null) {
+      __of = {}
+      var byModule = {
+${byModule.join("\n")}
+      }
+      for (path in byModule.keys) for (c in byModule[path]) __of[c] = path
+    }
+    var path = __of[name]
+    if (path == null) return false
+${loads.join("\n")}
+    return true
   }
 }
 class Callbacks_ {

@@ -8,12 +8,12 @@ import { on as busOn } from "../../sdk/system/bus.ts";
 import { TOPIC_EDGE } from "../../shell/taskbar/edge.ts";
 import { onGlobalPointerStream, type PointerSample } from "../../sdk/platform/input.ts";
 import { onViewportResize } from "../../sdk/platform/viewport.ts";
-import { rgbColor } from "../../sdk/gui/toolkit.ts";
+import { colorPaint, rgbColor } from "../../sdk/gui/toolkit.ts";
 import { bracketPaths, edgeTicks, makeDrift, stepDrift, type Drift } from "./layer.ts";
 
 const DRIFT_COUNT = 12;
 
-const col = (c: number[], a: number) => rgbColor(c[0]!, c[1]!, c[2]!, a);
+const col = (c: number[], a: number) => colorPaint(rgbColor(c[0]!, c[1]!, c[2]!, a));
 
 export function create() {
   let unregister: (() => void) | null = null;

@@ -16,7 +16,7 @@
 // type surface stays local to Snow below.
 
 import { registerLayer, type GridDrawState, getObstacleRects } from "../../sdk/system/wallpaper.ts";
-import { rgbColor } from "../../sdk/gui/toolkit.ts";
+import { colorPaint, rgbColor } from "../../sdk/gui/toolkit.ts";
 import { pushHandler } from "../../sdk/system/keyboard.ts";
 
 interface MatterVector {
@@ -262,7 +262,9 @@ export function create() {
         type: "rectangle",
         origin: [col * CELL + 1, row * CELL + 1],
         size: [CELL - 2, CELL - 2],
-        fill: rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2], FLAKE_ALPHA),
+        fill: colorPaint(
+          rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2], FLAKE_ALPHA),
+        ),
       });
     }
   }

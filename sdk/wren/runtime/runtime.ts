@@ -158,7 +158,11 @@ import {
   type ErrorReport,
 } from "./run-bridge.ts";
 import { DEFAULT_PAGE_SETUP, type PageSetup } from "./print-model.ts";
-import { makeProgram } from "../../system/program/internal/program.ts";
+import {
+  deliverIntent,
+  makeProgram,
+  type ProgramIntent,
+} from "../../system/program/internal/program.ts";
 import type { Caller } from "../bindings/define.ts";
 import { Form } from "../../gui/form.ts";
 import { wrenLiteral } from "../bindings/dispatch.ts";
@@ -334,6 +338,12 @@ export interface RunHandle {
   /** The code the program is running, per form and module id (the
    *  snapshot, then each applied edit). */
   readonly appliedCode: () => ReadonlyMap<string, string>;
+  /** A launch from the desktop (a made app's file, URL or relaunch): the
+   *  program hears it through Program.onOpen / onUrl / onLaunch, or when it
+   *  first listens. Ignored once the run has ended. */
+  deliver(intent: ProgramIntent): void;
+  /** A relaunch: show every loaded form's window, the hidden ones too. */
+  raise(): void;
 }
 
 /** `localStorage["yore.wrench.runDebug"] = "1"` logs every input the run
@@ -698,6 +708,20 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       f.dropping = true;
       destroyWindowGroup(win);
       f.dropping = false;
+    }
+  }
+
+  function closesToTray(f: RunForm): boolean {
+    return project.project.app.closeToTray && !f.modal && proc.record.tray.size > 0;
+  }
+
+  /** A relaunch: every loaded form's window shows again, hidden ones too. */
+  function raise(): void {
+    if (over()) return;
+    for (const f of forms.values()) {
+      if (!f.win) continue;
+      f.hidden = false;
+      showWindowGroup(f.win);
     }
   }
 
@@ -1096,6 +1120,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const program = makeProgram({
     title: info.title ?? project.forms[0]?.doc.form.name ?? "",
     path: info.path ?? "",
+    app: info.app,
     // After the host call that asked returns: ending disposes the VM.
     end: () => void later(0, () => end()),
   });
@@ -1760,6 +1785,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  dialog, or looping): end at once — waiting could be forever. */
   function onRunWindowClose(f: RunForm): void {
     if (f.dropping) return;
+    // Close to tray (Project Properties ▸ App): while the program has an
+    // icon in the tray, a form's close box hides it; the program runs on.
+    if (state === "running" && closesToTray(f)) {
+      hideForm(f);
+      return;
+    }
     if (state === "starting") end();
     else if (state === "running") {
       const loop = activeModal();
@@ -2326,5 +2357,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     applyCode,
     appliedCode: () => live,
     debug,
+    deliver: (intent) => {
+      if (!over()) deliverIntent(program, intent);
+    },
+    raise,
   };
 }

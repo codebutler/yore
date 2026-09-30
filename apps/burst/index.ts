@@ -163,7 +163,7 @@ export function create() {
       const entry = getWindowInstance(win, burstWindowInstanceKey);
       return [
         { separator: true },
-        { label: "View", items: () => entry?.view.dock.viewMenuItems() ?? [] },
+        { label: "View", items: entry?.view.dock.viewMenu() ?? [] },
         { separator: true },
         {
           label: entry?.share ? "Stop YoreLink" : "YoreLink…",
@@ -285,9 +285,7 @@ export function create() {
     entry.isPeer = true;
     entry.readOnly = true;
     setWindowInstance(win, burstWindowInstanceKey, entry);
-    installAuxiliaryTitleMenu(win, () => [
-      { label: "View", items: () => entry.view.dock.viewMenuItems() },
-    ]);
+    installAuxiliaryTitleMenu(win, () => [{ label: "View", items: entry.view.dock.viewMenu() }]);
     entryRef = entry;
     entry.ready = attachDriver(entry)
       .then(async () => {

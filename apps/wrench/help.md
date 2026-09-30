@@ -1239,6 +1239,56 @@ last form closes.
   **End** or **Continue** (no Debug). A project that doesn't compile says why
   and doesn't open.
 
+### What the app does for the desktop
+
+**Project Properties ▸ App** says what the made app is to the rest of the
+desktop. Make App stamps it on the app, so the desktop offers it before the
+app has ever run:
+
+- **Opens types** and **Opens files**: file types (`memo`) and file-name
+  extensions (`txt`) the app opens. Double-clicking one, or **Open With**,
+  starts the app if it isn't running and hands it the file.
+- **URL scheme**: `memo` makes `memo:anything` (typed in Run, clicked in a
+  mail) reach the app.
+- **New menu**: rows for the desktop's **New ▸** menu. Each makes an empty
+  file of its type, which the app then opens.
+- **Disc packages**: packages the app needs, so Add/Remove Programs lists
+  them under it. `Program.disc("id")` installs and mounts one.
+- **Close to tray**: while the program has an icon in the tray
+  (`import "system/tray" for Tray`), a form's close box hides it instead of
+  closing it, and the app keeps running. Launching it again shows its forms.
+  A tray icon with a `menu` opens it on a right-click; give it a Quit item
+  that calls `Program.end()`.
+
+The program hears these through `Program` (`import "system/program" for
+Program`), usually from its startup form's `Form_Load`. The file or URL
+that launched the app arrives as soon as the program listens:
+
+```wren
+import "gui/form" for Form
+import "gui/toolkit" for Menu
+import "system/program" for Program
+import "system/tray" for Tray
+
+class Memos is Form {
+  Form_Load(e) {
+    Program.onOpen {|e|
+      for (path in e.paths) open(path)
+    }
+    Program.onUrl {|e|
+      if (e.rest == "new") newMemo()
+    }
+    Program.onLaunch { show() }   // launched again while it runs
+    var menu = Menu.new()
+      .add(Menu.new("New Memo").onClick {|m| newMemo() })
+      .add(Menu.new("Quit").onClick {|m| Program.end() })
+    Tray.add({"id": "main", "icon": "px-note", "label": "Memos", "menu": menu})
+  }
+  open(path) { this.title = path }
+  newMemo() { this.title = "New memo" }
+}
+```
+
 ## New Project
 
 The **New Project** dialog opens when Wrench starts with no drafts to bring

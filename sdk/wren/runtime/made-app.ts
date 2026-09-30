@@ -12,9 +12,18 @@
 //                 → quitApp(id). A run that could not start (a compile error)
 //                 says why first; a made app has no Output window.
 //   hide()        hide every form window; isVisible() is "any form showing".
-//   openFile()    a launch (double-clicking the made app's own file, or a
-//                 file dropped on it) — show().
+//   openFile()    the made app's own file (or its /Apps entry) double-clicked
+//                 is a launch — show(). Any other file (a type it opens, a
+//                 file dropped on it) starts it if needed, then reaches the
+//                 program's Program.onOpen.
+//   openUrl()     a URL for its scheme: starts it if needed, then
+//                 Program.onUrl.
+//   relaunch      show() while running shows its forms again (a form closed
+//                 to the tray too), then Program.onLaunch.
 //   onQuit()      end the run (killApp, the registry's last-window sweep).
+//
+// Intents that come before the program listens (the file that launched it,
+// before Form_Load subscribed) wait in its Program until it does.
 //
 // A made app never carries the debugger: mode "app" creates its VM without
 // one, so no interpret can install the line hook (runtime.ts, runDebugs).
@@ -26,7 +35,7 @@ import { parseProject, type ProjectDoc } from "./project-model.ts";
 import { pathFor, readById } from "../../system/files.ts";
 import { dropletStem } from "../../system/scripting/internal/droplet-manifest.ts";
 import { quitApp } from "../../system/apps.ts";
-import { hideWindowGroup, showWindowGroup } from "../../system/windows.ts";
+import { hideWindowGroup } from "../../system/windows.ts";
 import { alertDialog } from "../../system/dialog.ts";
 
 export interface MadeAppProgram {
@@ -44,7 +53,9 @@ export interface MadeAppDeps {
   load(): Promise<MadeAppProgram>;
   /** quitApp(id): the registry's quit, which calls onQuit. */
   quit(): void;
-  showWindow(win: Window): void;
+  /** Whether an opened entry is the made app itself (its own file or its
+   *  registry entry): a launch, not a document. */
+  isSelf(entry: { id?: unknown; appId?: unknown }): boolean;
   hideWindow(win: Window): void;
   isShowing(win: Window): boolean;
   alert(message: string, title: string): Promise<void>;
@@ -55,6 +66,7 @@ export interface MadeAppInstance {
   hide(): void;
   isVisible(): boolean;
   openFile(entry: unknown): Promise<void>;
+  openUrl(url: string | URL, parsed?: unknown): Promise<void>;
   onQuit(): void;
 }
 
@@ -116,12 +128,34 @@ export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance 
     if (!over) handle = run;
   }
 
+  async function ensureStarted(): Promise<RunHandle | null> {
+    if (!handle) await (starting ??= start().finally(() => (starting = null)));
+    return handle;
+  }
+
   async function show(): Promise<void> {
     if (handle) {
-      for (const win of handle.windows()) deps.showWindow(win);
+      handle.raise();
+      handle.deliver({ kind: "launch" });
       return;
     }
-    await (starting ??= start().finally(() => (starting = null)));
+    await ensureStarted();
+  }
+
+  async function openFile(entry: unknown): Promise<void> {
+    const e = (entry ?? {}) as { id?: unknown; appId?: unknown; path?: unknown };
+    if (deps.isSelf(e) || typeof e.path !== "string" || !e.path) return show();
+    const paths = [e.path];
+    (await ensureStarted())?.deliver({ kind: "open", paths });
+  }
+
+  async function openUrl(url: string | URL, parsed?: unknown): Promise<void> {
+    const raw = String(url);
+    const p = (parsed ?? {}) as { scheme?: unknown; rest?: unknown };
+    const colon = raw.indexOf(":");
+    const scheme = typeof p.scheme === "string" ? p.scheme : raw.slice(0, Math.max(0, colon));
+    const rest = typeof p.rest === "string" ? p.rest : raw.slice(colon + 1);
+    (await ensureStarted())?.deliver({ kind: "url", url: raw, scheme: scheme.toLowerCase(), rest });
   }
 
   return {
@@ -132,7 +166,8 @@ export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance 
     isVisible() {
       return (handle?.windows() ?? []).some((win) => deps.isShowing(win));
     },
-    openFile: () => show(),
+    openFile,
+    openUrl,
     onQuit() {
       quitting = true;
       const run = handle;
@@ -143,14 +178,18 @@ export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance 
 }
 
 /** The registry module for a made app: the real system behind MadeAppDeps. */
-export function madeAppModule(id: string, load: () => Promise<MadeAppProgram>) {
+export function madeAppModule(
+  id: string,
+  load: () => Promise<MadeAppProgram>,
+  isSelf: (entry: { id?: unknown; appId?: unknown }) => boolean = (e) => e.appId === id,
+) {
   return {
     create(): MadeAppInstance {
       return madeAppInstance(id, {
         startRun,
         load,
         quit: () => void quitApp(id),
-        showWindow: (win) => showWindowGroup(win),
+        isSelf,
         hideWindow: (win) => hideWindowGroup(win),
         isShowing: (win) => {
           if (win.lifecycle !== "mounted") return false;
@@ -168,16 +207,20 @@ export function madeAppModule(id: string, load: () => Promise<MadeAppProgram>) {
 /** A made app whose project is a file (the Droplets folder's `.wrench`),
  *  read fresh at each launch so a re-made app runs its new build. */
 export function madeAppFileModule(id: string, inode: string) {
-  return madeAppModule(id, async () => {
-    const path = ((await pathFor(inode)) as string | null) ?? "";
-    const rec = (await readById(inode)) as { body?: unknown } | null;
-    if (!rec) throw new Error("its file is gone.");
-    const project = parseProject(typeof rec.body === "string" ? rec.body : "");
-    const file = path.slice(path.lastIndexOf("/") + 1);
-    return {
-      project,
-      title: project.project.name || dropletStem(file),
-      path: path.slice(0, path.lastIndexOf("/")) || "/",
-    };
-  });
+  return madeAppModule(
+    id,
+    async () => {
+      const path = ((await pathFor(inode)) as string | null) ?? "";
+      const rec = (await readById(inode)) as { body?: unknown } | null;
+      if (!rec) throw new Error("its file is gone.");
+      const project = parseProject(typeof rec.body === "string" ? rec.body : "");
+      const file = path.slice(path.lastIndexOf("/") + 1);
+      return {
+        project,
+        title: project.project.name || dropletStem(file),
+        path: path.slice(0, path.lastIndexOf("/")) || "/",
+      };
+    },
+    (entry) => entry.appId === id || entry.id === inode,
+  );
 }

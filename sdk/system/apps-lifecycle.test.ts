@@ -12,6 +12,7 @@ import {
   quitApp,
   registerApps,
   registerTrayIcon,
+  unregisterTrayIcon,
   registerWindow,
 } from "./apps.ts";
 import { emit } from "./bus.ts";
@@ -163,4 +164,13 @@ test("a dialog whose owner is already gone never opens and never answers", async
   void confirmDialog("orphan?", { signal: gone }).then(() => (answered = true));
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(answered).toBe(false);
+});
+
+test("an icon named <app>:<name> keeps its app running, a colon in the app id included", () => {
+  const id = "droplet:Fake Notes";
+  fakeApp(id);
+  const token = {};
+  registerTrayIcon(`${id}:main`, token);
+  expect(running(id)).toBe(true);
+  unregisterTrayIcon(`${id}:main`, token);
 });

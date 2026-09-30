@@ -18,11 +18,14 @@ export const Overlay = defineClass("Overlay", {
     new: ctor(
       {
         options: t.optional(
-          t.record({
-            dismissOnEscape: t.optional(t.bool),
-            shadow: t.optional(t.bool),
-            marker: t.optional(t.literals(t.string, ["context-menu"])),
-          }),
+          t.record(
+            {
+              dismissOnEscape: t.optional(t.bool),
+              shadow: t.optional(t.bool),
+              marker: t.optional(t.literals(t.string, ["context-menu"])),
+            },
+            "OverlayOptions",
+          ),
         ),
       },
       "Makes a hidden overlay; `open()` shows it.",

@@ -3,6 +3,7 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { IndexRange } from "./IndexRange.ts";
 import { VirtualListContentHeightChangeEvent } from "./VirtualListContentHeightChangeEvent.ts";
 import { VirtualListRowRequest } from "./VirtualListRowRequest.ts";
 import { Widget } from "../toolkit/Widget.ts";
@@ -19,11 +20,10 @@ export const VirtualList = defineClass("VirtualList", {
     new: ctor(
       {
         opts: t.optional(
-          t.record({
-            estimateSize: t.num,
-            overscan: t.optional(t.num),
-            measureRows: t.optional(t.bool),
-          }),
+          t.record(
+            { estimateSize: t.num, overscan: t.optional(t.num), measureRows: t.optional(t.bool) },
+            "VirtualListOptions",
+          ),
         ),
       },
       "Makes an empty list.",
@@ -69,7 +69,7 @@ export const VirtualList = defineClass("VirtualList", {
     ),
     visibleRange: method(
       {},
-      t.record({ start: t.num, end: t.num }),
+      t.value(IndexRange),
       "The rows built now (in view plus the overscan): `start` up to, not including, `end`.",
     ),
   },

@@ -20,13 +20,22 @@ export const NavGroup = defineClass("NavGroup", {
     new: ctor(
       {
         opts: t.optional(
-          t.record({
-            back: t.optional(t.record({ tooltip: t.string, icon: t.optional(t.string) })),
-            forward: t.optional(t.record({ tooltip: t.string, icon: t.optional(t.string) })),
-            home: t.optional(t.record({ tooltip: t.string, icon: t.optional(t.string) })),
-            variant: t.optional(t.enum(["bordered", "icon"])),
-            gap: t.optional(t.num),
-          }),
+          t.record(
+            {
+              back: t.optional(
+                t.record({ tooltip: t.string, icon: t.optional(t.string) }, "NavGroupButton"),
+              ),
+              forward: t.optional(
+                t.record({ tooltip: t.string, icon: t.optional(t.string) }, "NavGroupButton"),
+              ),
+              home: t.optional(
+                t.record({ tooltip: t.string, icon: t.optional(t.string) }, "NavGroupButton"),
+              ),
+              variant: t.optional(t.enum(["bordered", "icon"])),
+              gap: t.optional(t.num),
+            },
+            "NavGroupOptions",
+          ),
         ),
       },
       "Makes the cluster.",

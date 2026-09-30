@@ -16,7 +16,7 @@ export const Link = defineClass("Link", {
       {
         href: t.optional(t.string),
         text: t.optional(t.string),
-        options: t.optional(t.record({ accented: t.optional(t.bool) })),
+        options: t.optional(t.record({ accented: t.optional(t.bool) }, "LinkOptions")),
       },
       "Makes a link to `href` showing `text`.",
       { host: true },

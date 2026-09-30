@@ -28,12 +28,18 @@ export const Socket = defineService("Socket", {
       "Opens a UDP connection to `host`:`port`: each `send` is one datagram, and each datagram back is one `onData`.",
     ),
     listen: method(
-      { port: t.int, options: t.optional(t.record({ label: t.optional(t.string) })) },
+      {
+        port: t.int,
+        options: t.optional(t.record({ label: t.optional(t.string) }, "ListenOptions")),
+      },
       t.handle(Listener),
       "Listens on TCP `port` of this desktop's address.",
     ),
     listenUdp: method(
-      { port: t.int, options: t.optional(t.record({ label: t.optional(t.string) })) },
+      {
+        port: t.int,
+        options: t.optional(t.record({ label: t.optional(t.string) }, "ListenOptions")),
+      },
       t.handle(UdpListener),
       "Listens on UDP `port` of this desktop's address.",
     ),

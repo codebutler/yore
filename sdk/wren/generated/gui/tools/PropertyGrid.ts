@@ -18,7 +18,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
   extends: Box,
   constructors: {
     new: ctor(
-      { opts: t.optional(t.record({ persistKey: t.optional(t.string) })) },
+      { opts: t.optional(t.record({ persistKey: t.optional(t.string) }, "PropertyGridOptions")) },
       "An empty grid. `persistKey` stores the name column's width and the description pane's height under that key.",
       { host: true },
     ),
@@ -39,71 +39,86 @@ export const PropertyGrid = defineClass("PropertyGrid", {
     sections: method(
       {
         list: t.list(
-          t.record({
-            id: t.string,
-            label: t.optional(t.string),
-            tools: t.optional(t.list(t.handle(Widget))),
-            specs: t.optional(
-              t.list(
-                t.record({
-                  kind: t.enum([
-                    "number",
-                    "size",
-                    "segmented",
-                    "enum",
-                    "color",
-                    "text",
-                    "multiline",
-                    "boolean",
-                    "readonly",
-                    "font",
-                    "list",
-                    "path",
-                  ]),
-                  min: t.optional(t.num),
-                  max: t.optional(t.num),
-                  step: t.optional(t.num),
-                  key: t.string,
-                  label: t.string,
-                  description: t.optional(t.string),
-                  modeKey: t.optional(t.string),
-                  modes: t.optional(
-                    t.list(
-                      t.record({
-                        value: t.string,
-                        label: t.string,
-                        trailingIcon: t.optional(t.string),
-                      }),
-                    ),
+          t.record(
+            {
+              id: t.string,
+              label: t.optional(t.string),
+              tools: t.optional(t.list(t.handle(Widget))),
+              specs: t.optional(
+                t.list(
+                  t.record(
+                    {
+                      kind: t.enum([
+                        "number",
+                        "size",
+                        "segmented",
+                        "enum",
+                        "color",
+                        "text",
+                        "multiline",
+                        "boolean",
+                        "readonly",
+                        "font",
+                        "list",
+                        "path",
+                      ]),
+                      min: t.optional(t.num),
+                      max: t.optional(t.num),
+                      step: t.optional(t.num),
+                      key: t.string,
+                      label: t.string,
+                      description: t.optional(t.string),
+                      modeKey: t.optional(t.string),
+                      modes: t.optional(
+                        t.list(
+                          t.record(
+                            {
+                              value: t.string,
+                              label: t.string,
+                              trailingIcon: t.optional(t.string),
+                            },
+                            "SelectOption",
+                          ),
+                        ),
+                      ),
+                      fixedMode: t.optional(t.string),
+                      options: t.optional(
+                        t.list(
+                          t.record(
+                            {
+                              icon: t.optional(t.string),
+                              value: t.string,
+                              label: t.string,
+                              trailingIcon: t.optional(t.string),
+                            },
+                            "PropertyOption",
+                          ),
+                        ),
+                      ),
+                      unset: t.optional(t.string),
+                      families: t.optional(
+                        t.list(
+                          t.record(
+                            {
+                              value: t.string,
+                              label: t.string,
+                              trailingIcon: t.optional(t.string),
+                            },
+                            "SelectOption",
+                          ),
+                        ),
+                      ),
+                      minSize: t.optional(t.num),
+                      maxSize: t.optional(t.num),
+                    },
+                    "PropertySpec",
                   ),
-                  fixedMode: t.optional(t.string),
-                  options: t.optional(
-                    t.list(
-                      t.record({
-                        icon: t.optional(t.string),
-                        value: t.string,
-                        label: t.string,
-                        trailingIcon: t.optional(t.string),
-                      }),
-                    ),
-                  ),
-                  unset: t.optional(t.string),
-                  families: t.optional(
-                    t.list(
-                      t.record({
-                        value: t.string,
-                        label: t.string,
-                        trailingIcon: t.optional(t.string),
-                      }),
-                    ),
-                  ),
-                  minSize: t.optional(t.num),
-                  maxSize: t.optional(t.num),
-                }),
+                ),
               ),
-            ),
-            content: t.optional(t.list(t.handle(Widget))),
-          }),
+              content: t.optional(t.list(t.handle(Widget))),
+            },
+            "PropertySection",
+          ),
         ),
       },
       t.void,
@@ -114,71 +129,86 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       {
         signal: t.follows(
           t.list(
-            t.record({
-              id: t.string,
-              label: t.optional(t.string),
-              tools: t.optional(t.list(t.handle(Widget))),
-              specs: t.optional(
-                t.list(
-                  t.record({
-                    kind: t.enum([
-                      "number",
-                      "size",
-                      "segmented",
-                      "enum",
-                      "color",
-                      "text",
-                      "multiline",
-                      "boolean",
-                      "readonly",
-                      "font",
-                      "list",
-                      "path",
-                    ]),
-                    min: t.optional(t.num),
-                    max: t.optional(t.num),
-                    step: t.optional(t.num),
-                    key: t.string,
-                    label: t.string,
-                    description: t.optional(t.string),
-                    modeKey: t.optional(t.string),
-                    modes: t.optional(
-                      t.list(
-                        t.record({
-                          value: t.string,
-                          label: t.string,
-                          trailingIcon: t.optional(t.string),
-                        }),
-                      ),
+            t.record(
+              {
+                id: t.string,
+                label: t.optional(t.string),
+                tools: t.optional(t.list(t.handle(Widget))),
+                specs: t.optional(
+                  t.list(
+                    t.record(
+                      {
+                        kind: t.enum([
+                          "number",
+                          "size",
+                          "segmented",
+                          "enum",
+                          "color",
+                          "text",
+                          "multiline",
+                          "boolean",
+                          "readonly",
+                          "font",
+                          "list",
+                          "path",
+                        ]),
+                        min: t.optional(t.num),
+                        max: t.optional(t.num),
+                        step: t.optional(t.num),
+                        key: t.string,
+                        label: t.string,
+                        description: t.optional(t.string),
+                        modeKey: t.optional(t.string),
+                        modes: t.optional(
+                          t.list(
+                            t.record(
+                              {
+                                value: t.string,
+                                label: t.string,
+                                trailingIcon: t.optional(t.string),
+                              },
+                              "SelectOption",
+                            ),
+                          ),
+                        ),
+                        fixedMode: t.optional(t.string),
+                        options: t.optional(
+                          t.list(
+                            t.record(
+                              {
+                                icon: t.optional(t.string),
+                                value: t.string,
+                                label: t.string,
+                                trailingIcon: t.optional(t.string),
+                              },
+                              "PropertyOption",
+                            ),
+                          ),
+                        ),
+                        unset: t.optional(t.string),
+                        families: t.optional(
+                          t.list(
+                            t.record(
+                              {
+                                value: t.string,
+                                label: t.string,
+                                trailingIcon: t.optional(t.string),
+                              },
+                              "SelectOption",
+                            ),
+                          ),
+                        ),
+                        minSize: t.optional(t.num),
+                        maxSize: t.optional(t.num),
+                      },
+                      "PropertySpec",
                     ),
-                    fixedMode: t.optional(t.string),
-                    options: t.optional(
-                      t.list(
-                        t.record({
-                          icon: t.optional(t.string),
-                          value: t.string,
-                          label: t.string,
-                          trailingIcon: t.optional(t.string),
-                        }),
-                      ),
-                    ),
-                    unset: t.optional(t.string),
-                    families: t.optional(
-                      t.list(
-                        t.record({
-                          value: t.string,
-                          label: t.string,
-                          trailingIcon: t.optional(t.string),
-                        }),
-                      ),
-                    ),
-                    minSize: t.optional(t.num),
-                    maxSize: t.optional(t.num),
-                  }),
+                  ),
                 ),
-              ),
-              content: t.optional(t.list(t.handle(Widget))),
-            }),
+                content: t.optional(t.list(t.handle(Widget))),
+              },
+              "PropertySection",
+            ),
           ),
         ),
       },

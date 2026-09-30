@@ -15,7 +15,15 @@ onGlobalPointerPosition((position) => {
   y = position.y;
 });
 
+/** Where the pointer is on the desktop, in pixels from its top left. */
+export interface CursorPosition {
+  /** Across, in desktop pixels. */
+  readonly x: number;
+  /** Down, in desktop pixels. */
+  readonly y: number;
+}
+
 /** Where the pointer is now, in desktop pixels. */
-export function cursorPosition() {
+export function cursorPosition(): CursorPosition {
   return { x, y };
 }

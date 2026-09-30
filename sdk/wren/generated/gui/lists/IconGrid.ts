@@ -27,12 +27,15 @@ export const IconGrid = defineClass("IconGrid", {
     tile: method(
       {
         content: t.handle(Widget),
-        opts: t.record({
-          id: t.string,
-          selected: t.optional(t.bool),
-          selectable: t.optional(t.bool),
-          dimmed: t.optional(t.bool),
-        }),
+        opts: t.record(
+          {
+            id: t.string,
+            selected: t.optional(t.bool),
+            selectable: t.optional(t.bool),
+            dimmed: t.optional(t.bool),
+          },
+          "IconGridTileOptions",
+        ),
       },
       t.void,
       "Adds a tile showing `content`.",
@@ -56,13 +59,16 @@ export const IconGrid = defineClass("IconGrid", {
     ),
     handleKey: method(
       {
-        input: t.record({
-          key: t.string,
-          metaKey: t.optional(t.bool),
-          ctrlKey: t.optional(t.bool),
-          altKey: t.optional(t.bool),
-          shiftKey: t.optional(t.bool),
-        }),
+        input: t.record(
+          {
+            key: t.string,
+            metaKey: t.optional(t.bool),
+            ctrlKey: t.optional(t.bool),
+            altKey: t.optional(t.bool),
+            shiftKey: t.optional(t.bool),
+          },
+          "IconGridKeyInput",
+        ),
       },
       t.bool,
       "Moves the selection with an arrow key to the nearest tile that way; true when the key was one the grid uses.",

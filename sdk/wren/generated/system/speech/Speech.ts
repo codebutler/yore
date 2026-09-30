@@ -69,7 +69,9 @@ export const Speech = defineService("Speech", {
     say: method(
       {
         text: t.string,
-        options: t.optional(t.record({ voice: t.optional(t.string), rate: t.optional(t.num) })),
+        options: t.optional(
+          t.record({ voice: t.optional(t.string), rate: t.optional(t.num) }, "SayOptions"),
+        ),
       },
       t.bool,
       "Says `text` once, and returns when it has been said: true, or false when there was nothing to say.",
@@ -88,12 +90,15 @@ export const Speech = defineService("Speech", {
     alertPrefs: method({}, t.value(AlertPrefs), "How alert dialogs are announced aloud now."),
     setAlertPrefs: method(
       {
-        patch: t.record({
-          phraseOn: t.optional(t.bool),
-          phrase: t.optional(t.string),
-          textOn: t.optional(t.bool),
-          delaySeconds: t.optional(t.num),
-        }),
+        patch: t.record(
+          {
+            phraseOn: t.optional(t.bool),
+            phrase: t.optional(t.string),
+            textOn: t.optional(t.bool),
+            delaySeconds: t.optional(t.num),
+          },
+          "AlertPrefsPatch",
+        ),
       },
       t.value(AlertPrefs),
       "Changes how alert dialogs are announced (remembered); it answers the settings now.",

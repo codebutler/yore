@@ -17,12 +17,10 @@ export const StatusToggle = defineClass("StatusToggle", {
     new: ctor(
       {
         look: t.optional(
-          t.record({
-            icon: t.string,
-            offIcon: t.optional(t.string),
-            tipOn: t.string,
-            tipOff: t.string,
-          }),
+          t.record(
+            { icon: t.string, offIcon: t.optional(t.string), tipOn: t.string, tipOff: t.string },
+            "StatusToggleLook",
+          ),
         ),
       },
       "Makes a toggle, off, with its glyphs and tooltips (a sidebar's, when none are given).",

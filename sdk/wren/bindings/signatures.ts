@@ -67,6 +67,8 @@ function arities(params: Params): string[][] {
  *  a trailing optional is the shorter arity, which is its own signature. A
  *  descriptor the type model cannot place keeps its wire label. */
 function notation(w: WrenType, param = false): string {
+  // A `t.text` takes any value's text and gives back the text.
+  if (!param && w.type === "text") return w.optional ? "String or Null" : "String";
   let type: Type;
   try {
     type = fromWrenType(w);

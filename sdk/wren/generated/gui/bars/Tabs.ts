@@ -19,18 +19,20 @@ export const Tabs = defineClass("Tabs", {
       {
         options: t.optional(
           t.list(
-            t.record({
-              value: t.string,
-              label: t.string,
-              trailing: t.optional(t.handle(WidgetNode)),
-            }),
+            t.record(
+              { value: t.string, label: t.string, trailing: t.optional(t.handle(WidgetNode)) },
+              "TabOption",
+            ),
           ),
         ),
         opts: t.optional(
-          t.record({
-            variant: t.optional(t.enum(["connected", "strip", "subtle"])),
-            subtle: t.optional(t.bool),
-          }),
+          t.record(
+            {
+              variant: t.optional(t.enum(["connected", "strip", "subtle"])),
+              subtle: t.optional(t.bool),
+            },
+            "TabsOptions",
+          ),
         ),
       },
       "Makes a strip of the tabs `options`, the first selected.",

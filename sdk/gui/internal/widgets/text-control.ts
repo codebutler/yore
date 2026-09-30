@@ -38,6 +38,14 @@ export type TextControlKeySample = TextKeyEvent & {
   consume(): void;
 };
 
+/** A span of text: from the first character up to (not including) to. */
+export interface TextRange {
+  /** Where it starts, a character offset. */
+  from: number;
+  /** Where it ends (exclusive), a character offset. */
+  to: number;
+}
+
 /**
  * The base of Input and TextArea: an editable text value, with its editing events.
  */
@@ -171,7 +179,7 @@ export class TextControl extends Widget {
   }
 
   /** The selected characters, from and to (null when the field has no focus). */
-  getSelection(): { from: number; to: number } | null {
+  getSelection(): TextRange | null {
     const selection = this.textSelection();
     return selection ? { from: selection.start, to: selection.end } : null;
   }

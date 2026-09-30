@@ -16,7 +16,11 @@ export const ViewToggle = defineClass("ViewToggle", {
   constructors: {
     new: ctor(
       {
-        options: t.optional(t.list(t.record({ value: t.string, icon: t.string, label: t.string }))),
+        options: t.optional(
+          t.list(
+            t.record({ value: t.string, icon: t.string, label: t.string }, "ViewToggleOption"),
+          ),
+        ),
       },
       "Makes the toggle over `options`, the first selected.",
       { host: true },

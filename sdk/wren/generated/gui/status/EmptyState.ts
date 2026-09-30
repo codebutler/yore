@@ -16,10 +16,13 @@ export const EmptyState = defineClass("EmptyState", {
       {
         text: t.optional(t.string),
         opts: t.optional(
-          t.record({
-            overlay: t.optional(t.bool),
-            variant: t.optional(t.enum(["inline", "overlay", "padded-overlay"])),
-          }),
+          t.record(
+            {
+              overlay: t.optional(t.bool),
+              variant: t.optional(t.enum(["inline", "overlay", "padded-overlay"])),
+            },
+            "EmptyStateOptions",
+          ),
         ),
       },
       "Makes a note with its text; with no text it centres itself over its parent.",

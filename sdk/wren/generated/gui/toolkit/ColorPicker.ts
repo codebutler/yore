@@ -43,12 +43,20 @@ export const ColorPicker = defineClass("ColorPicker", {
     isOpen: method({}, t.bool, "Whether its panel is open."),
     close: method({}, t.void, "Closes its panel (as a cancel, when one is open)."),
     toggle: method(
-      { anchor: t.optional(t.record({ left: t.num, top: t.num, right: t.num, bottom: t.num })) },
+      {
+        anchor: t.optional(
+          t.record({ left: t.num, top: t.num, right: t.num, bottom: t.num }, "ScreenBounds"),
+        ),
+      },
       t.void,
       "Opens its panel, or closes it when open (under `anchor`, or the swatch).",
     ),
     open: method(
-      { anchor: t.optional(t.record({ left: t.num, top: t.num, right: t.num, bottom: t.num })) },
+      {
+        anchor: t.optional(
+          t.record({ left: t.num, top: t.num, right: t.num, bottom: t.num }, "ScreenBounds"),
+        ),
+      },
       t.void,
       "Opens its panel under `anchor` (the swatch by default).",
     ),

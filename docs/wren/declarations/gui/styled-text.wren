@@ -1,0 +1,108 @@
+// import "gui/styled-text" for …
+//
+// Generated from the TypeScript source by bun run build:wren-bindings:
+// body-less annotated Wren, for reading. The VM never compiles it.
+
+// Styled text: runs of text with their own weight, style, colour and size,
+// inline icons and links — composed like widgets and shown by any text widget
+// (`label.text = [...]`).
+class StyledText {
+  // The character an inline icon occupies in a run's text.
+  static ICON_CHARACTER = "￼"
+
+  // A run of text and nested runs: `run("very ", run("big").bold(), "
+  // deal")`, the same as `Run.new(...)`.
+  static run() as Run
+
+  // A run of text and nested runs: `run("very ", run("big").bold(), "
+  // deal")`, the same as `Run.new(...)`.
+  static run(parts as String or Run or List(of String or Run)) as Run
+
+  // A pixel icon inline in the text, sized to it and wrapping with it. Names
+  // are the desktop's icon names, never emoji.
+  static icon(name as String) as Run
+
+  // The plain text of some content, icons left out.
+  static plainText(content as String or Run or List(of String or Run)) as String
+
+  // Markdown's inline formatting as runs: `**bold**`, `*italic*`,
+  // `~~strike~~`, `` `code` ``, `[links](url)`. Paragraphs join with a line
+  // break; block structure (headings, lists, tables) is a document's, not a
+  // run's.
+  static markdown(source as String) as Run
+}
+
+// A piece of styled text: immutable, composed like a widget.
+class Run {
+  // A run of text and nested runs, in order: `Run.new("very ",
+  // Run.new("big").bold())`.
+  construct new()
+
+  // A run of text and nested runs, in order: `Run.new("very ",
+  // Run.new("big").bold())`.
+  construct new(parts as String or Run or List(of String or Run))
+
+  // The run's text; icons read as their names in brackets.
+  toString as String // read-only
+
+  // The run's text, with U+FFFC where an icon sits.
+  text as String // read-only
+
+  // Bold type.
+  bold() as Run
+
+  // Regular weight, undoing a bold run around it.
+  normal() as Run
+
+  // Italic type.
+  italic() as Run
+
+  // A line under the text, solid or dotted.
+  underline() as Run
+
+  // A line under the text, solid or dotted.
+  underline(style as "solid" or "dotted") as Run
+
+  // A line through the text.
+  strike() as Run
+
+  // The text colour; a theme colour follows the desktop's accent and mode.
+  color(color as Color) as Run
+
+  // The text colour; a theme colour follows the desktop's accent and mode.
+  color(color as Color, opacity as Num) as Run
+
+  // A colour behind the text.
+  background(color as Color) as Run
+
+  // A colour behind the text.
+  background(color as Color, opacity as Num) as Run
+
+  // Font size relative to the widget's (1 = the same, 2 = twice as large).
+  size(relative as Num) as Run
+
+  // Inline code: the program-text face, a little smaller, on a faint accent
+  // chip.
+  code() as Run
+
+  // The system monospace face.
+  mono() as Run
+
+  // A named typeface family.
+  font(family as "ui" or "mono" or "code" or "classic-mono" or "serif" or "display" or "workbench" or "technical" or "chat" or "handwriting" or "prose") as Run
+
+  // How opaque the text is, 0 to 1.
+  opacity(value as Num) as Run
+
+  // Raise the text above the baseline ("super") or lower it below ("sub").
+  baseline(position as "super" or "sub") as Run
+
+  // Make the run a link. Clicking it opens href through the desktop's URL
+  // handler, unless the widget showing it has an `onLink` handler.
+  link(href as String) as Run
+
+  // How the run's link looks while the pointer is over it: the style of
+  // another run, `.link(url).hover(run().underline())` (its text, if any, is
+  // not used).
+  hover(style as Run) as Run
+}

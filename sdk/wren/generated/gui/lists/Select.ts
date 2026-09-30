@@ -17,12 +17,15 @@ export const Select = defineClass("Select", {
       {
         entries: t.optional(
           t.list(
-            t.record({
-              value: t.optional(t.string),
-              label: t.optional(t.string),
-              trailingIcon: t.optional(t.string),
-              header: t.optional(t.string),
-            }),
+            t.record(
+              {
+                value: t.optional(t.string),
+                label: t.optional(t.string),
+                trailingIcon: t.optional(t.string),
+                header: t.optional(t.string),
+              },
+              "SelectEntry",
+            ),
           ),
         ),
       },
@@ -54,12 +57,15 @@ export const Select = defineClass("Select", {
     options: method(
       {
         entries: t.list(
-          t.record({
-            value: t.optional(t.string),
-            label: t.optional(t.string),
-            trailingIcon: t.optional(t.string),
-            header: t.optional(t.string),
-          }),
+          t.record(
+            {
+              value: t.optional(t.string),
+              label: t.optional(t.string),
+              trailingIcon: t.optional(t.string),
+              header: t.optional(t.string),
+            },
+            "SelectEntry",
+          ),
         ),
       },
       t.void,
@@ -70,12 +76,15 @@ export const Select = defineClass("Select", {
       {
         signal: t.follows(
           t.list(
-            t.record({
-              value: t.optional(t.string),
-              label: t.optional(t.string),
-              trailingIcon: t.optional(t.string),
-              header: t.optional(t.string),
-            }),
+            t.record(
+              {
+                value: t.optional(t.string),
+                label: t.optional(t.string),
+                trailingIcon: t.optional(t.string),
+                header: t.optional(t.string),
+              },
+              "SelectEntry",
+            ),
           ),
         ),
       },

@@ -3,6 +3,7 @@
 
 import { classRef, defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { DesignPosition } from "./DesignPosition.ts";
 
 export const DesignChange = defineValue("DesignChange", {
   module: "gui/design-surface-geom",
@@ -24,7 +25,7 @@ export const DesignChange = defineValue("DesignChange", {
     ids: t.optional(t.list(t.string)),
     dx: t.optional(t.num),
     dy: t.optional(t.num),
-    positions: t.optional(t.list(t.record({ id: t.string, x: t.num, y: t.num }))),
+    positions: t.optional(t.list(t.value(DesignPosition))),
     id: t.optional(t.string),
     handle: t.optional(t.enum(["nw", "n", "ne", "e", "se", "s", "sw", "w"])),
     source: t.typeParam("T", t.optional(t.handle(classRef("DesignSurface")))),

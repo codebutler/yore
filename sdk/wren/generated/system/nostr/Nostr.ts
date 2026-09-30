@@ -38,12 +38,15 @@ export const Nostr = defineService("Nostr", {
     ),
     publish: method(
       {
-        event: t.record({
-          kind: t.int,
-          content: t.optional(t.string),
-          tags: t.optional(t.list(t.list(t.string))),
-          createdAt: t.optional(t.int),
-        }),
+        event: t.record(
+          {
+            kind: t.int,
+            content: t.optional(t.string),
+            tags: t.optional(t.list(t.list(t.string))),
+            createdAt: t.optional(t.int),
+          },
+          "NostrEvent",
+        ),
       },
       t.value(NostrNote),
       "Signs `event` as the user and publishes it to their relays; returns it as published.",
@@ -54,18 +57,21 @@ export const Nostr = defineService("Nostr", {
     query: method(
       {
         filters: t.list(
-          t.record({
-            kinds: t.optional(t.list(t.num)),
-            authors: t.optional(t.list(t.string)),
-            ids: t.optional(t.list(t.string)),
-            since: t.optional(t.int),
-            until: t.optional(t.int),
-            limit: t.optional(t.int),
-            taggedPubkeys: t.optional(t.list(t.string)),
-            taggedEvents: t.optional(t.list(t.string)),
-            hashtags: t.optional(t.list(t.string)),
-            search: t.optional(t.string),
-          }),
+          t.record(
+            {
+              kinds: t.optional(t.list(t.num)),
+              authors: t.optional(t.list(t.string)),
+              ids: t.optional(t.list(t.string)),
+              since: t.optional(t.int),
+              until: t.optional(t.int),
+              limit: t.optional(t.int),
+              taggedPubkeys: t.optional(t.list(t.string)),
+              taggedEvents: t.optional(t.list(t.string)),
+              hashtags: t.optional(t.list(t.string)),
+              search: t.optional(t.string),
+            },
+            "NostrFilter",
+          ),
         ),
       },
       t.list(t.value(NostrNote)),
@@ -77,18 +83,21 @@ export const Nostr = defineService("Nostr", {
     subscribe: method(
       {
         filters: t.list(
-          t.record({
-            kinds: t.optional(t.list(t.num)),
-            authors: t.optional(t.list(t.string)),
-            ids: t.optional(t.list(t.string)),
-            since: t.optional(t.int),
-            until: t.optional(t.int),
-            limit: t.optional(t.int),
-            taggedPubkeys: t.optional(t.list(t.string)),
-            taggedEvents: t.optional(t.list(t.string)),
-            hashtags: t.optional(t.list(t.string)),
-            search: t.optional(t.string),
-          }),
+          t.record(
+            {
+              kinds: t.optional(t.list(t.num)),
+              authors: t.optional(t.list(t.string)),
+              ids: t.optional(t.list(t.string)),
+              since: t.optional(t.int),
+              until: t.optional(t.int),
+              limit: t.optional(t.int),
+              taggedPubkeys: t.optional(t.list(t.string)),
+              taggedEvents: t.optional(t.list(t.string)),
+              hashtags: t.optional(t.list(t.string)),
+              search: t.optional(t.string),
+            },
+            "NostrFilter",
+          ),
         ),
         fn: t.fn({ note: t.value(NostrNote) }),
       },
@@ -122,11 +131,14 @@ export const Nostr = defineService("Nostr", {
       {
         bytes: t.bytes,
         options: t.optional(
-          t.record({
-            mime: t.optional(t.string),
-            servers: t.optional(t.list(t.string)),
-            sourceApp: t.optional(t.string),
-          }),
+          t.record(
+            {
+              mime: t.optional(t.string),
+              servers: t.optional(t.list(t.string)),
+              sourceApp: t.optional(t.string),
+            },
+            "UploadOptions",
+          ),
         ),
       },
       t.value(NostrUpload),

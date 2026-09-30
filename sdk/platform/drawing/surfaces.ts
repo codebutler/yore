@@ -202,8 +202,21 @@ export interface DrawingBackend {
     fill: PaintSpec | null,
     border: { readonly width: number; readonly paint: PaintSpec } | null,
   ): void;
+  /** Draws an encoded image (its bytes: the same object each time for the
+   *  same Bitmap, so it is decoded once) at x, y, or stretched into width ×
+   *  height; a paint with antialias off samples nearest pixels. */
+  drawImage(
+    image: Uint8Array,
+    x: number,
+    y: number,
+    width: number | null,
+    height: number | null,
+    paint: PaintSpec | null,
+  ): void;
   drawText(text: string, x: number, y: number, paint: PaintSpec, font: FontSpec | null): void;
   measureText(text: string, font: FontSpec | null): number;
+  /** How far a font's letters rise above their baseline, in pixels. */
+  textAscent(font: FontSpec | null): number;
   save(): void;
   saveLayer(paint: PaintSpec | null): void;
   restore(): void;
@@ -245,4 +258,60 @@ export function drawingBackend(surface: number, frame: number): DrawingBackend {
       "Painter: this canvas is not drawn here (paint in the canvas's Paint event, in a program that runs in a worker).",
     );
   return s.begin(frame);
+}
+
+/** One step of a retained picture a page hands a thread to draw whole (a
+ *  PictureBox's pen drawing): the backend's own calls, as values. */
+export type PictureCommand =
+  | {
+      readonly op: "line";
+      readonly x0: number;
+      readonly y0: number;
+      readonly x1: number;
+      readonly y1: number;
+      readonly paint: PaintSpec;
+    }
+  | {
+      readonly op: "rect";
+      readonly x: number;
+      readonly y: number;
+      readonly width: number;
+      readonly height: number;
+      readonly paint: PaintSpec;
+    }
+  | {
+      readonly op: "circle";
+      readonly x: number;
+      readonly y: number;
+      readonly radius: number;
+      readonly paint: PaintSpec;
+    }
+  | {
+      /** Text whose TOP (not baseline) is at x, y. */
+      readonly op: "text";
+      readonly x: number;
+      readonly y: number;
+      readonly text: string;
+      readonly paint: PaintSpec;
+      readonly font: FontSpec;
+    };
+
+/** Draw a picture's steps through a backend, in order. */
+export function replayPicture(backend: DrawingBackend, picture: readonly PictureCommand[]): void {
+  for (const c of picture) {
+    switch (c.op) {
+      case "line":
+        backend.drawLine(c.x0, c.y0, c.x1, c.y1, c.paint);
+        break;
+      case "rect":
+        backend.drawRect(c.x, c.y, c.width, c.height, c.paint);
+        break;
+      case "circle":
+        backend.drawCircle(c.x, c.y, c.radius, c.paint);
+        break;
+      case "text":
+        backend.drawText(c.text, c.x, c.y + backend.textAscent(c.font), c.paint, c.font);
+        break;
+    }
+  }
 }

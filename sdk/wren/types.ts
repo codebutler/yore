@@ -309,13 +309,16 @@ export type VMHost = {
    *  synchronously in the VM's own thread. The first argument is the
    *  member's id; a throw aborts the calling fiber with its message. */
   local?(args: readonly LocalValue[]): LocalValue;
+  /** The argument slots of the local member `wire` that carry raw bytes
+   *  (they arrive as a Uint8Array), or null for none. */
+  localBinary?(wire: string): readonly number[] | null;
   /** A `LocalRef_` holding `id` was collected: drop the object it named. */
   releaseLocal?(id: number): void;
 };
 
 /** What crosses `LocalHost_.local` either way: typed slots, no JSON.
  *  `undefined` in is a slot of any other type (a List, an instance). */
-export type LocalValue = number | string | boolean | null | undefined;
+export type LocalValue = number | string | boolean | Uint8Array | null | undefined;
 
 export function errorMessage(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)) || "Host call failed";

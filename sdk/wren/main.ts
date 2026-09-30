@@ -117,6 +117,10 @@ export type EngineWatchdog = { control: SharedArrayBuffer };
     if (!h.local) throw new Error("wren: this VM answers no local calls");
     return h.local(args);
   },
+  // Which of a local member's slots are raw bytes (wren_host.c asks first).
+  localBinary(id: number, wire: string) {
+    return hosts.get(id)?.localBinary?.(wire) ?? null;
+  },
   // A LocalRef_ was collected (also while its VM is being freed).
   releaseLocal(id: number, ref: number) {
     hosts.get(id)?.releaseLocal?.(ref);

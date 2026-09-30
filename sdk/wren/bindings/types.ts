@@ -232,8 +232,10 @@ export function typeLabel(type: WrenType): string {
 }
 
 /** Does a value of this type cross a local call as its own slot? */
-export function localSlot(type: WrenType): "scalar" | "value" | "handle" | "json" {
+export function localSlot(type: WrenType): "scalar" | "bytes" | "value" | "handle" | "json" {
   switch (type.type) {
+    case "bytes":
+      return "bytes";
     case "string":
     case "path":
     case "int":

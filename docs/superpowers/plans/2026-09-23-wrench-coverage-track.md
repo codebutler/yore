@@ -702,6 +702,20 @@ worker.
 3. **PictureBox's pen API over Canvas + samples + blog post.** Analog Clock
    compared against the pre-G4 render; **Sketch Pad** (mouse drawing into a
    canvas); `drawImage` (a bytes slot); a Scribe script example; Help pages.
+   As built: `LocalHost_.local` carries raw bytes (the host names the byte
+   slots of a wire; the C bridge copies them out of the heap), so `Bitmap`
+   (an encoded image's bytes, sized from its header) is a VM-thread handle
+   and `drawImage`/`drawImageRect` draw it. A PictureBox's pen drawing stays
+   the retained list it was and is sent WHOLE to the program's drawing
+   thread as a picture (`DrawingThread.picture`), replayed through the same
+   CanvasKit backend a Painter draws with — again on a resize or a theme
+   change, which resolve its colours anew. A control needs no handler of its
+   own for that: the program's drawing thread is recorded on the window it
+   shows (`Window.show(…, drawing)`, the runtime's form host), and a canvas
+   finds it there. A program with no thread (a main-thread VM: Help's
+   examples) keeps the page-side scene route. Analog Clock measured against
+   the pre-G4 render: mean difference 0.75/255 over the dial, 52 of 18 380
+   pixels differ by more than 64 (antialiasing on the hands' edges).
 4. **TypeScript placement (committed follow-up, right after G4).** The
    toolkit `Canvas`'s `onUpdate`/`onPaint(e.painter)` for TypeScript apps,
    drawing in an app-owned worker; a TypeScript sample; the TS examples

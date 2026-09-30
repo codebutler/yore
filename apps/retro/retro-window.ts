@@ -17,6 +17,7 @@ import { entryFilename } from "../../sdk/system/files/internal/file-handlers.ts"
 import { SYSTEMS, systemForFilename } from "./manifest.ts";
 import {
   Box,
+  Menu,
   WebView,
   Icon,
   Span,
@@ -45,16 +46,11 @@ function isMessageRecord(
   );
 }
 
-// The sdk/gui/menu.ts `MenuItem` shape this driver produces, restated
-// locally (a structural subset) so this DOM driver stays independent of an
-// app-facing import per the driver-file convention.
-export interface RetroMenuItem {
-  label?: string;
-  action?: () => void;
-  separator?: boolean;
-  disabled?: boolean;
-  indicator?: "check" | "radio";
-  current?: boolean;
+/** The menubar's menus; the driver fills each as it opens. */
+export interface RetroMenus {
+  readonly file: Menu;
+  readonly emulation: Menu;
+  readonly help: Menu;
 }
 
 const RECENT_KEY = "yore.retro.recent";
@@ -88,9 +84,6 @@ export interface RetroSink {
 export interface RetroDriver {
   loadRom(entry: unknown): Promise<void>;
   openRomPicker(): Promise<void>;
-  fileMenuItems(): RetroMenuItem[];
-  emulationMenuItems(): RetroMenuItem[];
-  helpMenuItems(): RetroMenuItem[];
   teardown(): void;
 }
 
@@ -98,6 +91,7 @@ export function createRetroDriver(
   container: Box,
   parentWindow: Window,
   sink: RetroSink,
+  menus: RetroMenus,
 ): RetroDriver {
   // Bad-ROM / missing-file alerts are about what THIS window was asked to
   // open, so they open as sheets on it.
@@ -269,95 +263,75 @@ export function createRetroDriver(
     await loadRom(entry);
   }
 
-  function fileMenuItems(): RetroMenuItem[] {
-    const items: RetroMenuItem[] = [{ label: "Open ROM…", action: () => void openRomPicker() }];
+  // File lists the recent ROMs as it opens.
+  menus.file.onOpen(() => {
+    const file = menus.file.clear();
+    file.add(new Menu("Open ROM…").onClick(() => void openRomPicker()));
     const recents = loadRecents();
-    if (recents.length) {
-      items.push({ separator: true });
-      for (const p of recents) {
-        items.push({ label: p.split("/").pop(), action: () => void openRecent(p) });
-      }
-      items.push({ separator: true });
-      items.push({ label: "Clear Recent ROMs", action: () => saveRecents([]) });
-    }
-    return items;
-  }
+    if (!recents.length) return;
+    file.add(new Menu().separator());
+    for (const p of recents)
+      file.add(new Menu(p.split("/").pop() ?? p).onClick(() => void openRecent(p)));
+    file
+      .add(new Menu().separator())
+      .add(new Menu("Clear Recent ROMs").onClick(() => saveRecents([])));
+  });
 
-  function emulationMenuItems(): RetroMenuItem[] {
-    const running = !!game?.started;
-    return [
-      {
-        label: game?.paused ? "Resume" : "Pause",
-        disabled: !running,
-        action: () => {
-          if (!game) return;
-          game.paused = !game.paused;
-          post({ cmd: game.paused ? "pause" : "resume" });
-          refreshStatus();
-        },
-      },
-      {
-        label: "Reset",
-        disabled: !running,
-        action: () => {
-          if (!game) return;
-          game.paused = false;
-          post({ cmd: "reset" });
-          refreshStatus();
-        },
-      },
-      { separator: true },
-      {
-        label: "Save State",
-        disabled: !running,
-        action: () => post({ cmd: "save-state", slot: 1 }),
-      },
-      {
-        label: "Load State",
-        disabled: !running,
-        action: () => post({ cmd: "load-state", slot: 1 }),
-      },
-      { separator: true },
-      {
-        label: "Mute",
-        indicator: "check",
-        current: !!game?.muted,
-        disabled: !running,
-        action: () => {
-          if (!game) return;
-          game.muted = !game.muted;
-          post({ cmd: "set-muted", muted: game.muted });
-          refreshStatus();
-        },
-      },
-    ];
-  }
+  // Emulation's items follow the game as the menu opens.
+  const pause = new Menu("Pause").onClick(() => {
+    if (!game) return;
+    game.paused = !game.paused;
+    post({ cmd: game.paused ? "pause" : "resume" });
+    refreshStatus();
+  });
+  const reset = new Menu("Reset").onClick(() => {
+    if (!game) return;
+    game.paused = false;
+    post({ cmd: "reset" });
+    refreshStatus();
+  });
+  const saveState = new Menu("Save State").onClick(() => post({ cmd: "save-state", slot: 1 }));
+  const loadState = new Menu("Load State").onClick(() => post({ cmd: "load-state", slot: 1 }));
+  const mute = new Menu("Mute").indicator("check").onClick(() => {
+    if (!game) return;
+    game.muted = !game.muted;
+    post({ cmd: "set-muted", muted: game.muted });
+    refreshStatus();
+  });
+  menus.emulation
+    .add(pause)
+    .add(reset)
+    .add(new Menu().separator())
+    .add(saveState)
+    .add(loadState)
+    .add(new Menu().separator())
+    .add(mute)
+    .onOpen(() => {
+      const running = !!game?.started;
+      pause.text(game?.paused ? "Resume" : "Pause");
+      for (const item of [pause, reset, saveState, loadState, mute]) item.enabled(running);
+      mute.checked(!!game?.muted);
+    });
 
-  function helpMenuItems(): RetroMenuItem[] {
-    return [
-      {
-        label: "About Retro",
-        action: () =>
-          alertDialog(
-            "Retro — multi-system console emulator.\n\n" +
-              (Object.values(SYSTEMS) as SystemDef[])
-                .map((s) => `${s.label}: ${s.exts.map((e: string) => "." + e).join(" ")}`)
-                .join("\n") +
-              "\n\nPowered by EmulatorJS + libretro cores (vendored).",
-            { parent: parentWindow, title: "About Retro" },
-          ),
-      },
-    ];
-  }
+  menus.help.add(
+    new Menu("About Retro").onClick(
+      () =>
+        void alertDialog(
+          "Retro — multi-system console emulator.\n\n" +
+            (Object.values(SYSTEMS) as SystemDef[])
+              .map((s) => `${s.label}: ${s.exts.map((e: string) => "." + e).join(" ")}`)
+              .join("\n") +
+            "\n\nPowered by EmulatorJS + libretro cores (vendored).",
+          { parent: parentWindow, title: "About Retro" },
+        ),
+    ),
+  );
 
   refreshStatus();
 
   return {
     loadRom,
     openRomPicker,
-    fileMenuItems,
-    emulationMenuItems,
-    helpMenuItems,
     teardown(): void {
       clearFrame();
       game = null;

@@ -87,8 +87,12 @@ A toolbar button. `icon(name)` makes it the borderless icon face; a menu makes p
 
 - `static new()` (Wren) — `new()`. Makes a toolbar button, with a text label if one is given.
 - `static new(_)` (Wren) — `new(label: string?)`. Makes a toolbar button, with a text label if one is given.
+- `menu` (Wren) — `menu: Menu`. Pressing the button (click, Enter, Space or Down) opens this menu's items, anchored under it; pressing it again closes it. The menu is live: bind its items' state, or fill it from its `onOpen`, and the open menu shows the change.
+- `menu=(_)` (Wren) — `menu=(value: Menu)`. Pressing the button (click, Enter, Space or Down) opens this menu's items, anchored under it; pressing it again closes it. The menu is live: bind its items' state, or fill it from its `onOpen`, and the open menu shows the change.
 - `shortcut()` → `gui/bars.ToolButton.shortcut` — `shortcut()`. The keyboard shortcut that runs the same command, as display text ("F5", "Ctrl+Shift+F8") — derive it from the app's keymap rather than writing it by hand. The tooltip reads "Start (F5)"; the accessible name stays the bare label. A hint only: the key is bound by the keymap.
 - `shortcut(_)` → `gui/bars.ToolButton.shortcut` — `shortcut(hint: string?)`. The keyboard shortcut that runs the same command, as display text ("F5", "Ctrl+Shift+F8") — derive it from the app's keymap rather than writing it by hand. The tooltip reads "Start (F5)"; the accessible name stays the bare label. A hint only: the key is bound by the keymap.
+- `menu(_)` → `gui/bars.ToolButton.menu` — `menu(menu: Menu)`. Pressing the button (click, Enter, Space or Down) opens this menu's items, anchored under it; pressing it again closes it. The menu is live: bind its items' state, or fill it from its `onOpen`, and the open menu shows the change.
+- `getMenu()` → `gui/bars.ToolButton.getMenu` — `getMenu() → Menu?`. The menu the button opens, or null.
 - `dropdown()` → `gui/bars.ToolButton.dropdown` — `dropdown()`. A LABELED menu button that picks a value ("Run: Form1", a configuration): the renderer draws a caret after the label, in right padding this reserves. Pair with `.menu(…)`. An icon-only menu button needs no call (its corner caret is automatic), and a menubar item (`MenuButton`: File, Help) stays without one.
 - `noMenuCaret()` → `gui/bars.ToolButton.noMenuCaret` — `noMenuCaret()`. An icon menu button whose glyph already says "menu" (a ⋯) draws no corner caret.
 
@@ -307,6 +311,14 @@ An outline made of lines and curves, built up point by point, then drawn, filled
 - `difference(_)` → `gui/drawing.Path.difference` — `difference(other: Path) → Path`. The outline of what is inside this path but not other (frozen).
 - `xor(_)` → `gui/drawing.Path.xor` — `xor(other: Path) → Path`. The outline of what is inside exactly one of the paths (frozen).
 
+## Bitmap (class, import "gui/drawing")
+
+A picture from an image file's bytes (PNG, JPEG, GIF or WebP), for `drawImage`.
+
+- `static new(_)` (Wren) — `new(bytes: bytes)`. The picture these image file bytes hold (an error for bytes that are not a PNG, JPEG, GIF or WebP image).
+- `width` → `gui/drawing.Bitmap.width` — `width: num (read-only)`. The picture's width, in pixels.
+- `height` → `gui/drawing.Bitmap.height` — `height: num (read-only)`. The picture's height, in pixels.
+
 ## Painter (value, import "gui/drawing")
 
 What a Canvas's Paint event draws with: one frame of the canvas's picture.
@@ -328,6 +340,10 @@ What a Canvas's Paint event draws with: one frame of the canvas's picture.
 - `drawQuad(_,_)` → `gui/drawing.Painter.drawQuad` — `drawQuad(bounds: Bounds, radius: num | Corners)`. Draws a box with rounded corners filled with a colour or gradient, and a border inside its edge — one call for most of what a user interface draws.
 - `drawQuad(_,_,_)` → `gui/drawing.Painter.drawQuad` — `drawQuad(bounds: Bounds, radius: num | Corners, fill: (Color | Gradient)?)`. Draws a box with rounded corners filled with a colour or gradient, and a border inside its edge — one call for most of what a user interface draws.
 - `drawQuad(_,_,_,_)` → `gui/drawing.Painter.drawQuad` — `drawQuad(bounds: Bounds, radius: num | Corners, fill: (Color | Gradient)?, border: Border?)`. Draws a box with rounded corners filled with a colour or gradient, and a border inside its edge — one call for most of what a user interface draws.
+- `drawImage(_,_,_)` → `gui/drawing.Painter.drawImage` — `drawImage(bitmap: Bitmap, x: num, y: num)`. Draws a picture with its top-left at x, y, at its own size; a paint gives it an alpha, a blend mode or a filter, and with antialias off keeps pixels square when scaled.
+- `drawImage(_,_,_,_)` → `gui/drawing.Painter.drawImage` — `drawImage(bitmap: Bitmap, x: num, y: num, paint: Paint?)`. Draws a picture with its top-left at x, y, at its own size; a paint gives it an alpha, a blend mode or a filter, and with antialias off keeps pixels square when scaled.
+- `drawImageRect(_,_)` → `gui/drawing.Painter.drawImageRect` — `drawImageRect(bitmap: Bitmap, bounds: Bounds)`. Draws a picture stretched to fill bounds.
+- `drawImageRect(_,_,_)` → `gui/drawing.Painter.drawImageRect` — `drawImageRect(bitmap: Bitmap, bounds: Bounds, paint: Paint?)`. Draws a picture stretched to fill bounds.
 - `drawText(_,_,_,_)` → `gui/drawing.Painter.drawText` — `drawText(text: string, x: num, y: num, paint: Paint)`. Draws text with its baseline starting at x, y, in font (the desktop's UI font unless given).
 - `drawText(_,_,_,_,_)` → `gui/drawing.Painter.drawText` — `drawText(text: string, x: num, y: num, paint: Paint, font: Font?)`. Draws text with its baseline starting at x, y, in font (the desktop's UI font unless given).
 - `measureText(_)` → `gui/drawing.Painter.measureText` — `measureText(text: string) → num`. How wide text is in font (the desktop's UI font unless given), in pixels.
@@ -1908,7 +1924,7 @@ The semantic application window: the program-facing content root, plus the typed
 - `popupMenu(_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu: Menu)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
 - `popupMenu(_,_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu: Menu, x: num?)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
 - `popupMenu(_,_,_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu: Menu, x: num?, y: num?)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
-- `show()` → `gui/toolkit.Window.show` — `show()`. Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was. Given a lifetime (a script's, supplied for it), the window closes when the lifetime ends.
+- `show()` → `gui/toolkit.Window.show` — `show()`. Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was. Given a lifetime (a script's, supplied for it), the window closes when the lifetime ends. Its canvases paint in that program's drawing thread (supplied for it).
 - `isActive()` → `gui/toolkit.Window.isActive` — `isActive() → bool`. Whether this is the window the user is working in.
 - `isMinimized()` → `gui/toolkit.Window.isMinimized` — `isMinimized() → bool`. Whether the window is minimized to the taskbar.
 - `setVisibility(_)` → `gui/toolkit.Window.setVisibility` — `setVisibility(visible: bool)`. Shows (true) or hides (false) the window, keeping it.
@@ -1926,27 +1942,70 @@ A menu item — and, through its items, a menu: text, a check mark, a shortcut, 
 - `text=(_)` (Wren) — `text=(value: text)`. Sets what the item shows.
 - `checked` (Wren) — `checked: bool`. Shows or clears the item's check mark.
 - `checked=(_)` (Wren) — `checked=(value: bool)`. Shows or clears the item's check mark.
+- `indicator` (Wren) — `indicator: ("check" | "radio")?`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
+- `indicator=(_)` (Wren) — `indicator=(value: ("check" | "radio")?)`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
 - `enabled` (Wren) — `enabled: bool`. Lets the item be picked, or greys it out (its shortcut does nothing).
 - `enabled=(_)` (Wren) — `enabled=(value: bool)`. Lets the item be picked, or greys it out (its shortcut does nothing).
 - `visible` (Wren) — `visible: bool`. Puts the item in its menu, or leaves it out. A hidden menu can still pop up its own items.
 - `visible=(_)` (Wren) — `visible=(value: bool)`. Puts the item in its menu, or leaves it out. A hidden menu can still pop up its own items.
+- `icon` (Wren) — `icon: string?`. Sets the glyph before the item's text (an icon name, "save"); null for none.
+- `icon=(_)` (Wren) — `icon=(value: string?)`. Sets the glyph before the item's text (an icon name, "save"); null for none.
+- `trailingIcon` (Wren) — `trailingIcon: string?`. Sets a dim glyph at the item's end (a star on the default choice); null for none.
+- `trailingIcon=(_)` (Wren) — `trailingIcon=(value: string?)`. Sets a dim glyph at the item's end (a star on the default choice); null for none.
+- `swatch` (Wren) — `swatch: Color?`. Shows a colour chip before the item's text (a colour choice) in place of a glyph; null for none.
+- `swatch=(_)` (Wren) — `swatch=(value: Color?)`. Shows a colour chip before the item's text (a colour choice) in place of a glyph; null for none.
+- `keepOpen` (Wren) — `keepOpen: bool`. Keeps the menu open when the item is picked (a setting to try in place).
+- `keepOpen=(_)` (Wren) — `keepOpen=(value: bool)`. Keeps the menu open when the item is picked (a setting to try in place).
+- `header` (Wren) — `header: bool`. Makes the item a caption heading the items under it (not pickable).
+- `header=(_)` (Wren) — `header=(value: bool)`. Makes the item a caption heading the items under it (not pickable).
+- `inCommandPalette` (Wren) — `inCommandPalette: bool`. Lists the item (and its submenu) in a window's command palette, or leaves it out (true by default; a Recent Files submenu is data, not commands).
+- `inCommandPalette=(_)` (Wren) — `inCommandPalette=(value: bool)`. Lists the item (and its submenu) in a window's command palette, or leaves it out (true by default; a Recent Files submenu is data, not commands).
 - `shortcut` (Wren) — `shortcut: string?`. Sets the key that picks the item while its window has the focus: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest).
 - `shortcut=(_)` (Wren) — `shortcut=(value: string?)`. Sets the key that picks the item while its window has the focus: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest).
+- `shortcutHint` (Wren) — `shortcutHint: string?`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item. `shortcut()` binds one.
+- `shortcutHint=(_)` (Wren) — `shortcutHint=(value: string?)`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item. `shortcut()` binds one.
 - `tag` (Wren) — `tag: any`. Keeps any value with the item (a file's path on a Recent item).
 - `tag=(_)` (Wren) — `tag=(value: any)`. Keeps any value with the item (a file's path on a Recent item).
 - `separator` (Wren) — `separator: bool`. Makes the item a separator line (it has no text, check mark or items).
 - `separator=(_)` (Wren) — `separator=(value: bool)`. Makes the item a separator line (it has no text, check mark or items).
 - `text(_)` → `gui/toolkit.Menu.text` — `text(value: text)`. Sets what the item shows.
 - `getText()` → `gui/toolkit.Menu.getText` — `getText() → string`. What the item shows.
+- `bindText(_)` (Wren) — `bindText(signal: any)`. `text()` that follows a signal (for as long as the code that made the item lives — a view's bindings end with the view).
 - `checked(_)` → `gui/toolkit.Menu.checked` — `checked(value: bool)`. Shows or clears the item's check mark.
 - `isChecked()` → `gui/toolkit.Menu.isChecked` — `isChecked() → bool`. Whether the item shows a check mark.
+- `bindChecked(_)` (Wren) — `bindChecked(signal: any)`. `checked()` that follows a signal: an open menu shows the change.
+- `indicator()` → `gui/toolkit.Menu.indicator` — `indicator()`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
+- `indicator(_)` → `gui/toolkit.Menu.indicator` — `indicator(value: ("check" | "radio")?)`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
+- `getIndicator()` → `gui/toolkit.Menu.getIndicator` — `getIndicator() → ("check" | "radio")?`. How the item shows its state, or null.
 - `enabled(_)` → `gui/toolkit.Menu.enabled` — `enabled(value: bool)`. Lets the item be picked, or greys it out (its shortcut does nothing).
 - `isEnabled()` → `gui/toolkit.Menu.isEnabled` — `isEnabled() → bool`. Whether the item can be picked.
+- `bindEnabled(_)` (Wren) — `bindEnabled(signal: any)`. `enabled()` that follows a signal.
 - `visible(_)` → `gui/toolkit.Menu.visible` — `visible(value: bool)`. Puts the item in its menu, or leaves it out. A hidden menu can still pop up its own items.
 - `isVisible()` → `gui/toolkit.Menu.isVisible` — `isVisible() → bool`. Whether the item is in its menu.
+- `bindVisible(_)` (Wren) — `bindVisible(signal: any)`. `visible()` that follows a signal.
+- `icon()` → `gui/toolkit.Menu.icon` — `icon()`. Sets the glyph before the item's text (an icon name, "save"); null for none.
+- `icon(_)` → `gui/toolkit.Menu.icon` — `icon(name: string?)`. Sets the glyph before the item's text (an icon name, "save"); null for none.
+- `getIcon()` → `gui/toolkit.Menu.getIcon` — `getIcon() → string?`. The glyph before the item's text, or null.
+- `trailingIcon()` → `gui/toolkit.Menu.trailingIcon` — `trailingIcon()`. Sets a dim glyph at the item's end (a star on the default choice); null for none.
+- `trailingIcon(_)` → `gui/toolkit.Menu.trailingIcon` — `trailingIcon(name: string?)`. Sets a dim glyph at the item's end (a star on the default choice); null for none.
+- `getTrailingIcon()` → `gui/toolkit.Menu.getTrailingIcon` — `getTrailingIcon() → string?`. The glyph at the item's end, or null.
+- `swatch()` → `gui/toolkit.Menu.swatch` — `swatch()`. Shows a colour chip before the item's text (a colour choice) in place of a glyph; null for none.
+- `swatch(_)` → `gui/toolkit.Menu.swatch` — `swatch(color: Color?)`. Shows a colour chip before the item's text (a colour choice) in place of a glyph; null for none.
+- `getSwatch()` → `gui/toolkit.Menu.getSwatch` — `getSwatch() → Color?`. The item's colour chip, or null.
+- `keepOpen()` → `gui/toolkit.Menu.keepOpen` — `keepOpen()`. Keeps the menu open when the item is picked (a setting to try in place).
+- `keepOpen(_)` → `gui/toolkit.Menu.keepOpen` — `keepOpen(on: bool?)`. Keeps the menu open when the item is picked (a setting to try in place).
+- `isKeepOpen()` → `gui/toolkit.Menu.isKeepOpen` — `isKeepOpen() → bool`. Whether picking the item leaves the menu open.
+- `header()` → `gui/toolkit.Menu.header` — `header()`. Makes the item a caption heading the items under it (not pickable).
+- `header(_)` → `gui/toolkit.Menu.header` — `header(on: bool?)`. Makes the item a caption heading the items under it (not pickable).
+- `isHeader()` → `gui/toolkit.Menu.isHeader` — `isHeader() → bool`. Whether the item is a caption.
+- `inCommandPalette(_)` → `gui/toolkit.Menu.inCommandPalette` — `inCommandPalette(on: bool)`. Lists the item (and its submenu) in a window's command palette, or leaves it out (true by default; a Recent Files submenu is data, not commands).
+- `isInCommandPalette()` → `gui/toolkit.Menu.isInCommandPalette` — `isInCommandPalette() → bool`. Whether the item is listed in a command palette.
 - `shortcut()` → `gui/toolkit.Menu.shortcut` — `shortcut()`. Sets the key that picks the item while its window has the focus: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest).
 - `shortcut(_)` → `gui/toolkit.Menu.shortcut` — `shortcut(value: string?)`. Sets the key that picks the item while its window has the focus: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest).
 - `getShortcut()` → `gui/toolkit.Menu.getShortcut` — `getShortcut() → string?`. The item's shortcut ("Ctrl+S"), or null.
+- `shortcutHint()` → `gui/toolkit.Menu.shortcutHint` — `shortcutHint()`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item. `shortcut()` binds one.
+- `shortcutHint(_)` → `gui/toolkit.Menu.shortcutHint` — `shortcutHint(hint: string?)`. Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window's keymap), not by the item. `shortcut()` binds one.
+- `getShortcutHint()` → `gui/toolkit.Menu.getShortcutHint` — `getShortcutHint() → string?`. The item's shortcut hint, or null.
 - `tag(_)` → `gui/toolkit.Menu.tag` — `tag(value: any)`. Keeps any value with the item (a file's path on a Recent item).
 - `getTag()` → `gui/toolkit.Menu.getTag` — `getTag() → any`. The value kept with the item.
 - `separator()` → `gui/toolkit.Menu.separator` — `separator()`. Makes the item a separator line (it has no text, check mark or items).
@@ -1957,7 +2016,9 @@ A menu item — and, through its items, a menu: text, a check mark, a shortcut, 
 - `add(_,_)` → `gui/toolkit.Menu.add` — `add(item: Menu, index: num?)`. Puts `item` in this item's submenu — at the end, or at `index` — taking it from wherever it was.
 - `remove(_)` → `gui/toolkit.Menu.remove` — `remove(item: Menu)`. Takes `item` out of this item's submenu.
 - `clear()` → `gui/toolkit.Menu.clear` — `clear()`. Empties this item's submenu.
+- `replaceItems(_)` → `gui/toolkit.Menu.replaceItems` — `replaceItems(items: List<Menu>)`. Makes `items` this item's submenu, in order (taking each from wherever it was) — what an `onOpen` that rebuilds its menu calls.
 - `click()` → `gui/toolkit.Menu.click` — `click()`. Picks the item from code: its Click handlers run.
+- `onOpen(_)` → `gui/toolkit.Menu.onOpen` — `onOpen(fn: Fn(e))`. The item's submenu is about to show (or the menu, when it is the one a button or `popupMenu` opens): fill or update it now. A change made here — or at any time while the menu is open — shows at once.
 - `onClick(_)` → `gui/toolkit.Menu.onClick` — `onClick(fn: Fn(e))`. The item was picked, or its shortcut pressed.
 
 ## Label (class is Widget, import "gui/toolkit")
@@ -2432,6 +2493,12 @@ What a TabbedPane's Change event carries.
 What a Window's CloseRequest event carries.
 
 - `source` — `source: Window?`. The object the event happened to: the one whose handler or block it is.
+
+## MenuOpenEvent (value, import "gui/toolkit")
+
+What a Menu's Open event carries.
+
+- `source` — `source: Menu?`. The object the event happened to: the one whose handler or block it is.
 
 ## MenuClickEvent (value, import "gui/toolkit")
 
@@ -3173,6 +3240,20 @@ What a change of Presence.buddies carries.
 - `value` — `value: List<RosterEntry>`. The new value.
 - `previous` — `previous: List<RosterEntry>?`. The value before the change.
 
+## OpenEvent (value, import "system/program")
+
+Which files the desktop asked the program to open.
+
+- `paths` — `paths: List<string>`. Their paths, in the order they were given.
+
+## UrlEvent (value, import "system/program")
+
+A URL for the program's scheme (`notes:new`, `notes:open?id=7`).
+
+- `url` — `url: string`. The whole URL, as it was given.
+- `scheme` — `scheme: string`. Its scheme, lowercase, without the colon.
+- `rest` — `rest: string`. Everything after `scheme:`.
+
 ## Program (value, import "system/program")
 
 The running program: the one making the call — a Wrench project, a Scribe script, a droplet, a page's server code.
@@ -3180,6 +3261,10 @@ The running program: the one making the call — a Wrench project, a Scribe scri
 - `static title()` → `system/program.Program.title` — `title() → string`. The program's name: a project's, a script's, a droplet's.
 - `static path()` → `system/program.Program.path` — `path() → string`. The folder the program lives in ("" when it has none).
 - `static end()` → `system/program.Program.end` — `end()`. Ends the program at once. A Wrench program's forms close without their Unload handlers (VB's End); a script stops where it is.
+- `static onOpen(_)` → `system/program.Program.onOpen` — `onOpen(handler: Fn(e))`. Calls handler with each set of files the desktop asks the program to open.
+- `static onUrl(_)` → `system/program.Program.onUrl` — `onUrl(handler: Fn(e))`. Calls handler with each URL of the program's scheme the desktop opens.
+- `static onLaunch(_)` → `system/program.Program.onLaunch` — `onLaunch(handler: Fn())`. Calls handler each time the program is launched again while it runs.
+- `static disc(_)` → `system/program.Program.disc` — `disc(id: string) → string`. Installs a disc package if it is not installed yet, mounts it, and returns where.
 
 ## Screen (service, import "system/screen")
 

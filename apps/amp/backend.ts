@@ -14,7 +14,7 @@
 // their own files and are dynamically imported by name so the unused one
 // isn't downloaded.
 
-import type { MidiFile } from "../../sdk/system/midi.ts";
+import type { MidiFile } from "../../sdk/system/midi-playback.ts";
 
 export type AmpMidi = MidiFile;
 

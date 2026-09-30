@@ -50,7 +50,7 @@ import { openMenu, openContextMenu } from "../../sdk/gui/menu.ts";
 import { Menu, type Window, type WindowKeyInfo } from "../../sdk/gui/toolkit.ts";
 import { openApp, toggleAppVisibility, quitApp } from "../../sdk/system/apps.ts";
 import { setMusic, clearMusic } from "../../sdk/system/awareness.ts";
-import { loadMidiFile, startPlaybackLoop } from "../../sdk/system/midi.ts";
+import { loadMidiFile, startPlaybackLoop } from "../../sdk/system/midi-playback.ts";
 import { createBackend, type AmpBackend, type AmpMidi } from "./backend.ts";
 import {
   BACKEND_OPTIONS,

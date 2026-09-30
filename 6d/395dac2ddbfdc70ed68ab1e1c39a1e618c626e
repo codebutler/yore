@@ -1,0 +1,36 @@
+shell/taskbar/composition.ts
+  s_339a566130bf23::t_76a80fe1ede956 32,58,178-182,185,215
+scripts/visual/capture-shell.mjs
+  s_339a566130bf23::t_e1519e3fa8dede 59,61,344
+apps/help/sdk-index.json
+  s_339a566130bf23::t_e1519e3fa8dede 254
+scripts/e2e/yoreui-dom-public-api-removal.mjs
+  s_339a566130bf23::t_e1519e3fa8dede 560,585
+scripts/visual/shoot-windows.mjs
+  s_339a566130bf23::t_e1519e3fa8dede 1011
+shell/taskbar/index.ts
+  s_339a566130bf23::t_e1519e3fa8dede 4
+  s_339a566130bf23::t_76a80fe1ede956 35
+shell/desktop-session.ts
+  s_339a566130bf23::t_76a80fe1ede956 306
+docs/superpowers/specs/2026-08-12-627-window-mechanics-policy-split.md
+  s_339a566130bf23::t_e1519e3fa8dede 59,591,878,1071,1209
+sdk/system/desktops.ts
+  s_339a566130bf23::t_e1519e3fa8dede 14,113,125,134,142,146,164,167-169,171-173,188,207,220,234,296-298,301-304
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6d395dac2ddbfdc70ed68ab1e1c39a1e618c626e",
+  "prompts": {},
+  "sessions": {
+    "s_339a566130bf23": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a09db6-31c9-7e40-8227-c2bc951dade6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

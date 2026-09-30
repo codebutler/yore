@@ -25,10 +25,12 @@ export const CheckControl = defineClass("CheckControl", {
       fluent: true,
     }),
     isChecked: method({}, t.bool, "Whether it is on."),
-    bindChecked: method({ signal: t.any }, t.void, "Follows a signal with whether it is on.", {
-      wren: "Signal.bind_(this, signal) {|v| this.checked(v) }\nreturn this",
-      fluent: true,
-    }),
+    bindChecked: method(
+      { signal: t.follows(t.bool) },
+      t.void,
+      "Follows a signal with whether it is on.",
+      { wren: "Signal.bind_(this, signal) {|v| this.checked(v) }\nreturn this", fluent: true },
+    ),
   },
   events: {
     Change: event({ e: t.value(CheckControlChangeEvent) }, "The user turned it on or off."),

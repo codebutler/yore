@@ -35,7 +35,7 @@ export const ViewToggle = defineClass("ViewToggle", {
       fluent: true,
     }),
     getValue: method({}, t.string, "The selected view's value."),
-    bindValue: method({ signal: t.any }, t.void, "`value()` that follows a signal.", {
+    bindValue: method({ signal: t.follows(t.string) }, t.void, "`value()` that follows a signal.", {
       wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this",
       fluent: true,
     }),

@@ -1344,18 +1344,28 @@ export function readProgram(
       ir.methods.push({
         name: "each",
         tsName: "each",
+        // Generic in its item (`each(of T)`): the block gets what the list
+        // holds, found from what `items` is at the call.
         params: [
-          { name: "items", tsName: "items", type: { k: "any" } },
+          {
+            name: "items",
+            tsName: "items",
+            type: { k: "any", follows: { k: "list", of: { k: "any", param: "T" } } },
+          },
           {
             name: "render",
             tsName: "render",
-            type: { k: "fn", params: [{ name: "item", tsName: "item", type: { k: "any" } }] },
+            type: {
+              k: "fn",
+              params: [{ name: "item", tsName: "item", type: { k: "any", param: "T" } }],
+            },
           },
         ],
         returns: { k: "void" },
         async: false,
         fluent: true,
         vm: { kind: "each" },
+        typeParams: [{ name: "T" }],
         description:
           "Keeps one child per item of a Signal (or a Fn) holding a List: render makes an item's widget, and an item kept by identity keeps it.",
         docs: '```wren\nimport "gui/toolkit" for Column, Label\nimport "std/signal" for Signal\nvar names = Signal.new(["Ada", "Grace"])\nvar list = Column.new().each(names) {|n| Label.new(n) }\nnames.value = names.value + ["Hedy"]\n```',
@@ -1650,10 +1660,28 @@ export function readProgram(
       );
       return null;
     }
+    // What the signal holds, for the editor's types (`bindText(s)` takes a
+    // Signal of the text): the wire stays any, so a type the mapping cannot
+    // place only loses the annotation.
+    const isReference =
+      (sym.flags & ts.TypeFlags.Object) !== 0 &&
+      ((sym as ts.ObjectType).objectFlags & ts.ObjectFlags.Reference) !== 0;
+    const held =
+      sym.aliasTypeArguments?.[0] ??
+      (isReference ? checker.getTypeArguments(sym as ts.TypeReference)[0] : undefined);
+    const before = problems.length;
+    const follows = held ? mapType(held, { where, position: "param" }) : null;
+    problems.length = before;
     return {
       name: tags.name ?? tsName,
       tsName,
-      params: [{ name: "signal", tsName: param, type: { k: "any" } }],
+      params: [
+        {
+          name: "signal",
+          tsName: param,
+          type: follows ? { k: "any", follows: { ...follows, optional: false } } : { k: "any" },
+        },
+      ],
       returns: { k: "void" },
       async: false,
       fluent: true,

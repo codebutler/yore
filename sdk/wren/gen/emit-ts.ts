@@ -138,6 +138,8 @@ function typeCode(t: TypeIR, refs: Refs): string {
         return `t.fn({ ${t.params.map((p) => `${str(p.name)}: ${typeCode(p.type, refs)}`).join(", ")} })`;
       case "oneOf":
         return `t.oneOf(${t.of.map((x) => typeCode(x, refs)).join(", ")})`;
+      case "any":
+        return t.follows ? `t.follows(${typeCode(t.follows, refs)})` : "t.any";
       default:
         return `t.${t.k}`;
     }
@@ -175,7 +177,11 @@ function vmBody(fn: MethodIR): string | null {
 function methodCode(fn: MethodIR, refs: Refs): string {
   const body = vmBody(fn);
   if (body) refs.signal = true;
-  const opts = [...(body ? [`wren: ${str(body)}`] : []), ...(fn.fluent ? ["fluent: true"] : [])];
+  const opts = [
+    ...(body ? [`wren: ${str(body)}`] : []),
+    ...(fn.fluent ? ["fluent: true"] : []),
+    ...(fn.typeParams?.length ? [`typeParams: ${JSON.stringify(fn.typeParams)}`] : []),
+  ];
   return `method(${paramsCode(fn.params, refs)}, ${typeCode(fn.returns, refs)}, ${str(fn.description)}${docsOpt(fn.docs, opts)})`;
 }
 

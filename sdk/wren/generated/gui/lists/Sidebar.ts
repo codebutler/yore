@@ -57,7 +57,7 @@ export const Sidebar = defineClass("Sidebar", {
       { fluent: true },
     ),
     getValue: method({}, t.optional(t.string), "The picked row's id, or null."),
-    bindValue: method({ signal: t.any }, t.void, "`value()` that follows a signal.", {
+    bindValue: method({ signal: t.follows(t.string) }, t.void, "`value()` that follows a signal.", {
       wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this",
       fluent: true,
     }),

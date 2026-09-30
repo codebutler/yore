@@ -62,10 +62,26 @@ export const SelectList = defineClass("SelectList", {
       "Sets the rows.",
       { fluent: true },
     ),
-    bindRows: method({ signal: t.any }, t.void, "Follows a signal with the rows.", {
-      wren: "Signal.bind_(this, signal) {|v| this.rows(v) }\nreturn this",
-      fluent: true,
-    }),
+    bindRows: method(
+      {
+        signal: t.follows(
+          t.list(
+            t.record({
+              id: t.oneOf(t.string, t.num),
+              label: t.string,
+              leading: t.optional(t.handle(WidgetNode)),
+              muted: t.optional(t.bool),
+              detail: t.optional(t.string),
+              shortcut: t.optional(t.string),
+              marks: t.optional(t.list(t.num)),
+            }),
+          ),
+        ),
+      },
+      t.void,
+      "Follows a signal with the rows.",
+      { wren: "Signal.bind_(this, signal) {|v| this.rows(v) }\nreturn this", fluent: true },
+    ),
     value: method(
       { id: t.optional(t.oneOf(t.string, t.num)) },
       t.void,
@@ -77,15 +93,17 @@ export const SelectList = defineClass("SelectList", {
       t.optional(t.oneOf(t.string, t.num)),
       "The id of the row shown as selected, or null.",
     ),
-    bindValue: method({ signal: t.any }, t.void, "Follows a signal with the selected row's id.", {
-      wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this",
-      fluent: true,
-    }),
+    bindValue: method(
+      { signal: t.follows(t.oneOf(t.string, t.num)) },
+      t.void,
+      "Follows a signal with the selected row's id.",
+      { wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this", fluent: true },
+    ),
     empty: method({ text: t.string }, t.void, "Sets the text shown when there are no rows.", {
       fluent: true,
     }),
     bindEmpty: method(
-      { signal: t.any },
+      { signal: t.follows(t.string) },
       t.void,
       "Follows a signal with the text shown when there are no rows.",
       { wren: "Signal.bind_(this, signal) {|v| this.empty(v) }\nreturn this", fluent: true },

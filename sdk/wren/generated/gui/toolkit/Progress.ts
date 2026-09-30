@@ -45,10 +45,12 @@ export const Progress = defineClass("Progress", {
     getMin: method({}, t.num, "The value that means none done."),
     max: method({ value: t.num }, t.void, "Sets the value that means all done.", { fluent: true }),
     getMax: method({}, t.num, "The value that means all done."),
-    bindValue: method({ signal: t.any }, t.void, "Follows a signal with how much is done.", {
-      wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this",
-      fluent: true,
-    }),
+    bindValue: method(
+      { signal: t.follows(t.num) },
+      t.void,
+      "Follows a signal with how much is done.",
+      { wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this", fluent: true },
+    ),
     chunky: method({}, t.void, "Draws the bar as chunky blocks.", { fluent: true }),
     fraction: method(
       { value: t.num },

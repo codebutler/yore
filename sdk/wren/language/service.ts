@@ -1126,13 +1126,18 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       members.find((m) => m.member.params?.some((p) => p.blockParams));
     const block = takes?.member.params?.[args] ?? takes?.member.params?.at(-1);
     if (!takes || !block) return undefined;
-    const passed = block.blockParams?.[l.block.index];
-    if (passed) return asSeenFrom(passed, via, takes.owner.name, env);
-    // A declared block (`f as Fn(T)`, core.wren's `each`): what it is called
-    // with, seen from the receiver, with the method's own type parameters
-    // from the call's other arguments (`reduce(0) {|sum, x| … }`).
+    // What the block is called with: a binding's block parameters, or a
+    // declared block's (`f as Fn(T)`, core.wren's `each`), seen from the
+    // receiver — then the method's own type parameters from the call's
+    // other arguments (`reduce(0) {|sum, x| … }`, a widget's
+    // `each(names) {|name| … }`).
     const fn = block.type && nonNull(asSeenFrom(block.type, via, takes.owner.name, env));
-    const given = fn?.kind === "fn" ? fn.params[l.block.index] : undefined;
+    const passed = block.blockParams?.[l.block.index];
+    const given = passed
+      ? asSeenFrom(passed, via, takes.owner.name, env)
+      : fn?.kind === "fn"
+        ? fn.params[l.block.index]
+        : undefined;
     if (!given) return undefined;
     const paren: [number, number] | undefined =
       t[l.block.open - 1]?.text === ")"

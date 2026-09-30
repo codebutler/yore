@@ -86,12 +86,14 @@ export const TextControl = defineClass("TextControl", {
       'Sets the on-screen keyboard to use ("numeric").',
       { fluent: true },
     ),
-    bindValue: method({ signal: t.any }, t.void, "Follows a signal with the text in the field.", {
-      wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this",
-      fluent: true,
-    }),
+    bindValue: method(
+      { signal: t.follows(t.string) },
+      t.void,
+      "Follows a signal with the text in the field.",
+      { wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this", fluent: true },
+    ),
     bindReadOnly: method(
-      { signal: t.any },
+      { signal: t.follows(t.bool) },
       t.void,
       "Follows a signal with whether the text is read-only.",
       { wren: "Signal.bind_(this, signal) {|v| this.readOnly(v) }\nreturn this", fluent: true },

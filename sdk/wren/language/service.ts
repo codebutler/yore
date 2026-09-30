@@ -49,6 +49,7 @@ import {
 import type { WrenLibrary } from "./library.ts";
 import { createSymbolIndex, type SymbolIndex } from "./symbols.ts";
 import { memberHead } from "./heads.ts";
+import { guardTable, narrowAt, type GuardTable } from "./narrowing.ts";
 import { printType } from "../typing/print.ts";
 import { unitDiagnostics } from "./diagnostics.ts";
 import { semanticTokens } from "./semantic.ts";
@@ -59,6 +60,7 @@ import { annotationType, classTypes, memberTypes, typeParamsIn } from "./declare
 import { ANY, classObject, cls as classType, nonNull, sameType } from "../typing/model.ts";
 import { defaultArgument, type TypeEnv } from "../typing/members.ts";
 import { Bindings, close, unify } from "../typing/infer.ts";
+import { assignable } from "../typing/assign.ts";
 import {
   asSeenFrom,
   className as classNameOf,
@@ -230,6 +232,18 @@ function around<T>(
 }
 
 /** An analysis's locals by name: resolving a name reads only its own. */
+/** A unit's narrowing guards (./narrowing.ts), read once per analysis. */
+const guardTables = new WeakMap<UnitScopes, GuardTable>();
+function guardsOf(scopes: UnitScopes): GuardTable {
+  let table = guardTables.get(scopes);
+  if (!table) {
+    const last = scopes.tokens.at(-1);
+    table = guardTable(scopes.tokens, last ? last.end + 1 : 0);
+    guardTables.set(scopes, table);
+  }
+  return table;
+}
+
 const localsByName = new WeakMap<UnitScopes, Map<string, LocalName[]>>();
 function localsNamed(scopes: UnitScopes, name: string): readonly LocalName[] {
   let byName = localsByName.get(scopes);
@@ -1471,7 +1485,14 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       .filter((l) => l.kind === "module" || l.at.start <= ctx.offset)
       .sort((a, b) => b.from - a.from)[0];
     if (local) {
-      const type = localType(ctx, local);
+      // Narrowed at this use by the guards before it (§ 5.2): a local, a
+      // parameter or a loop variable — never a module variable, which any
+      // method may assign.
+      const declared = localType(ctx, local);
+      const type =
+        local.kind === "module"
+          ? declared
+          : narrowAt(guardsOf(ctx.scopes), name, local.at.start, ctx.offset, declared);
       return {
         kind: local.kind === "param" ? "param" : "local",
         name,
@@ -2339,6 +2360,16 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         }
       });
     },
+    valueIn(unit: SourceUnit, from: number, to: number): Type | undefined {
+      const t = analyze(unit.source).tokens;
+      if (from < 0 || to > t.length || from >= to) return undefined;
+      return inferTokens(contextAt(unit, t[from]!.start), from, to);
+    },
+    paramType(found: { owner: LangClass; member: LangMember }, via: Type, index: number) {
+      const p = found.member.params?.[index]?.type;
+      return p && asSeenFrom(p, via, found.owner.name, env);
+    },
+    assignable: (from: Type, to: Type) => assignable(from, to, env),
     valueBefore(unit: SourceUnit, end: number): Type | undefined {
       const t = analyze(unit.source).tokens;
       if (end < 0 || end >= t.length) return undefined;

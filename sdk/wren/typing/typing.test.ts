@@ -179,6 +179,12 @@ describe("generics", () => {
       P("Registry(of String, Widget)"),
     );
     expect(instantiate(cls("Unknown"), env)).toEqual(cls("Unknown"));
+    // A given argument is the caller's, even when it names a parameter the
+    // class's own shares a name with (T8: `each(of T)` takes a
+    // `Signal(of List(of T))`, and Signal's parameter is also T).
+    expect(instantiate(P("List(of List(of T))", ["T"]), env)).toEqual(
+      P("List(of List(of T))", ["T"]),
+    );
   });
 
   test("ancestors pass arguments on", () => {

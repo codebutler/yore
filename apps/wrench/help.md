@@ -1477,6 +1477,45 @@ class Verbs {
 }
 ```
 
+### Document apps
+
+**Project Properties ▸ Document** makes the project a document app: its
+**Document form** is one file's window. The app opens a copy of that form
+for each file, and the desktop does the rest, as it does for Text or Page:
+drafts, **Save…** and rename from the title menu, recent files, the edited
+mark and the "Delete this draft?" prompt.
+
+- The form reads its file as `this.document`. `document.value` is the
+  file's content: its text, or a Map or List when **Content** is "A Map or
+  List". `document.set(value, "Typing")` replaces it, marks the file
+  edited and saves it once typing pauses.
+- `document.onChange {|e| … }` hears every change. `e.local` is false for
+  content that came from elsewhere, which the form should show.
+- `document.path`, `document.name`, `document.isDraft` and `document.edited`
+  describe the file; `document.onPathChange` hears it being renamed or moved.
+- When the app starts it reopens the drafts it left, or makes a new one. A
+  file of its **File type** opens with it (the app claims that type), each in
+  its own window; opening one that is already open brings its window forward.
+- **Folder name** names `Library/<name>/Drafts`, where new files wait,
+  and `Documents/<name>`, where Save… keeps them.
+- The form's own menus appear in the document's title menu.
+- Closing a document window runs the form's close handlers as usual.
+  Closing an untouched draft deletes it; closing an edited draft asks first.
+
+```wren
+import "gui/form" for Form
+
+class Jot is Form {
+  formLoad(e) {
+    body.value = document.value
+    document.onChange {|change|
+      if (!change.local) body.value = change.value
+    }
+  }
+  bodyInput(e) { document.set(body.value, "Typing") }
+}
+```
+
 ## New Project
 
 The **New Project** dialog opens when Wrench starts with no drafts to bring
@@ -1529,7 +1568,8 @@ lists it) and **Phone Book** (imports the Contacts library and adds to and
 searches its address book; opening it puts the library in
 `Library/Wrench/Libraries` if it is not there yet), and **Signature** (an
 add-in: pick a project, and it adds a signed label and a comment to it
-through Wrench's own verbs).
+through Wrench's own verbs), and **Jotter** (a document app: a window per
+`.jot` file, with drafts, Save…, recent files and the close prompt).
 
 ## Panels
 

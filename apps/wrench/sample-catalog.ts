@@ -211,4 +211,10 @@ export const SAMPLES: readonly SampleEntry[] = [
     description: "An add-in: signs another project through Wrench's own verbs.",
     icon: "pencil",
   },
+  {
+    file: "jotter.wrench",
+    title: "Jotter",
+    description: "A document app: a window per .jot file, with drafts, Save…, recents and Undo.",
+    icon: "notebook",
+  },
 ];

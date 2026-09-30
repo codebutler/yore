@@ -101,7 +101,19 @@ import { getProc } from "../../system/apps.ts";
 import { presentToolkitWindow } from "../../system/windows/toolkit-app.ts";
 import { onKeptWindowClosed, windowsKeptOpen } from "../../gui/internal/window-presenter.ts";
 import { loadGeom, saveGeom } from "../../system/windows/internal/window-geom-store.ts";
-import { installAuxiliaryTitleMenu } from "../../system/documents.ts";
+import {
+  closeDocumentWindow,
+  createDraft,
+  installAuxiliaryTitleMenu,
+  isDraftPath,
+  markDocumentEdited,
+  restoreDrafts,
+  type DocumentCfg,
+} from "../../system/documents.ts";
+import { isWindowDocumentEdited } from "../../system/windows/internal/window-policy-state.ts";
+import { followById } from "../../system/files/follow.ts";
+import { attachDocument } from "../../gui/internal/document.ts";
+import { documentCfgFor, openDocumentFile, type OpenDocument } from "./document-runtime.ts";
 import { buildFormMenus, menuMethod, type FormMenus } from "./run-menus.ts";
 import { menuForShortcut, type Menu } from "../../gui/internal/menu-tree.ts";
 import { wrapMenu } from "../generated/gui/toolkit/host.ts";
@@ -181,7 +193,7 @@ import {
   type LibraryReader,
   type ResolvedLibraries,
 } from "./libraries.ts";
-import { readText } from "../../system/files.ts";
+import { pathFor, readById, readText, stat as vfsStat, writeById } from "../../system/files.ts";
 import { buildRunView, type RunControl, type RunInput, type RunView } from "./run-view.ts";
 import { planSwap, restartReason } from "./edit-continue.ts";
 import { dragging, swallowsClick } from "../../gui/internal/drag-drop.ts";
@@ -460,6 +472,13 @@ interface RunForm {
   pointer: { x: number; y: number } | null;
   /** Its Menu Editor items as Menus, while it is loaded. */
   menus: FormMenus | null;
+  /** The file it shows, when it is a document window (G7): a copy of the
+   *  app's document form, made for one file. */
+  document: OpenDocument | null;
+  /** That file's inode (the window's instance key). */
+  inode: string | null;
+  /** The user closed its window: its draft goes as the chrome decided. */
+  userClose: boolean;
 }
 
 /** An entry for a waiting dialog (the prelude's dispatch_): [form, kind,
@@ -536,6 +555,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       keyFrom: null,
       pointer: null,
       menus: null,
+      document: null,
+      inode: null,
+      userClose: false,
     };
     forms.set(id, f);
     for (const c of doc.controls) formOfControl.set(c.id, f);
@@ -550,10 +572,150 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const n = (copies.get(docId) ?? 0) + 1;
     copies.set(docId, n);
     const id = copyFormId(docId, n);
-    addRunForm(id, designed.doc);
+    const f = addRunForm(id, designed.doc);
+    // The copy the runtime is making for a file (openDocumentNow).
+    if (pendingDocument && docId === docForm?.id) {
+      f.document = pendingDocument.open;
+      f.inode = pendingDocument.inode;
+      f.key = pendingDocument.open.document.path;
+      pendingDocument = null;
+    }
     dbg("copy", designed.doc.form.name, id);
     return id;
   }
+  // ── Documents (G7): a document app opens one copy of its document form
+  // per file, mounted with the file's inode and the shared document chrome
+  // (document-runtime.ts). The program reads the file as `this.document`.
+  const docSpec = project.project.app.document;
+  const docForm = docSpec ? project.forms.find((f) => f.id === docSpec.form) : undefined;
+  /** The file the next copy of the document form is made for. */
+  let pendingDocument: { inode: string; open: OpenDocument } | null = null;
+  /** Files the launch asked to open (a double-clicked file), until the
+   *  startup step opens them instead of the drafts; null once it has run. */
+  let launchPaths: string[] | null = [];
+  /** True while the startup step runs: an open then runs inside it. */
+  let inStartup = false;
+  const docCfg: DocumentCfg | null = docSpec
+    ? documentCfgFor(docSpec, info.app, {
+        open: (path) => (inStartup ? openDocumentNow(path) : openDocumentPath(path)),
+        menuItems: (win) => {
+          const f = [...forms.values()].find((g) => g.win === win);
+          return f?.menus ? f.menus.root.items() : [];
+        },
+      })
+    : null;
+  const documentFiles = {
+    readById: async (id: string) => (await readById(id)) as { body?: unknown },
+    writeById: (id: string, record: Record<string, unknown>, opts: { window?: Window }) =>
+      writeById(id, record as Parameters<typeof writeById>[1], opts),
+    pathFor: (id: string) => pathFor(id),
+    follow: (id: string, on: { onPath(path: string): void; onGone(): void }) =>
+      followById(id, {
+        onPath: (path) => {
+          if (path) on.onPath(path);
+        },
+        onGone: on.onGone,
+      }),
+    isDraftPath: (path: string) => (docCfg ? isDraftPath(docCfg, path) : false),
+    markEdited: (win: Window) => markDocumentEdited(win),
+    isEdited: (win: Window) => isWindowDocumentEdited(win),
+    setTimeout: (fn: () => void, ms: number) => later(ms, fn),
+    clearTimeout: (handle: unknown) => {
+      timers.delete(handle as number);
+      proc.clearTimeout(handle as number);
+    },
+  };
+
+  /** Show `path` in a document window, raising the one that shows it
+   *  already. Runs inside a queued step. False when it could not. */
+  async function openDocumentNow(path: string): Promise<boolean> {
+    if (!docSpec || !docForm || state !== "running") return false;
+    const entry = await vfsStat(path).catch(() => null);
+    if (!entry?.id) return false;
+    const inode = String(entry.id);
+    const showing = [...forms.values()].find((f) => f.inode === inode && f.view);
+    if (showing) {
+      if (showing.win) {
+        showing.hidden = false;
+        showWindowGroup(showing.win);
+      }
+      return true;
+    }
+    let made: RunForm | undefined;
+    let open: OpenDocument;
+    try {
+      open = await openDocumentFile(
+        documentFiles,
+        docSpec,
+        info.app,
+        inode,
+        () => made?.win ?? null,
+        {
+          onGone: () => {
+            if (made) closeDocumentForm(made);
+          },
+          onPath: (next) => {
+            const win = made?.win;
+            if (win) win.title(documentTitle(next));
+          },
+        },
+      );
+    } catch (error) {
+      cb.output({ kind: "error", text: `${path} could not be opened: ${String(error)}` });
+      return false;
+    }
+    pendingDocument = { inode, open };
+    const { rc, reports } = await interpret(newCopySource(docForm.doc.form.name), true);
+    pendingDocument = null;
+    made = [...forms.values()].find((f) => f.document === open);
+    if (rc !== 0) {
+      const runtime = reports.find((r) => r.kind === "runtime");
+      if (runtime) await runtimeError(runtime, ` opening ${documentTitle(path)}`);
+    }
+    return !!made?.win;
+  }
+
+  /** The same from outside a step (an open request, the document menu). */
+  function openDocumentPath(path: string): Promise<boolean> {
+    return new Promise((resolve) => enqueue(async () => resolve(await openDocumentNow(path))));
+  }
+
+  /** The startup of a document app whose startup form is its document
+   *  form: the files it was launched with, else the drafts it left, else a
+   *  new draft. */
+  async function startDocuments(): Promise<void> {
+    if (!docCfg) return;
+    if (await openLaunched()) return;
+    inStartup = true;
+    try {
+      if ((await restoreDrafts(docCfg)) > 0) return;
+      await openDocumentNow(await createDraft(docCfg));
+    } finally {
+      inStartup = false;
+    }
+  }
+
+  /** Open the files the launch asked for, in the startup step (so the
+   *  program is not over before a window shows); whether there were any. */
+  async function openLaunched(): Promise<boolean> {
+    const launched = launchPaths ?? [];
+    launchPaths = null;
+    for (const path of launched) await openDocumentNow(path);
+    return launched.length > 0;
+  }
+
+  /** A document window's title: its file's name, without the extension. */
+  function documentTitle(path: string): string {
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    const dot = name.lastIndexOf(".");
+    return dot > 0 ? name.slice(0, dot) : name;
+  }
+
+  /** Close a document form as its close box would (its file is gone). */
+  function closeDocumentForm(f: RunForm): void {
+    if (f.win && !f.win.isClosed()) onRunWindowClose(f);
+  }
+
   const modals: ModalLoop[] = [];
   /** The coalescing key of a queued modal entry. */
   const modalKeys = new WeakMap<ModalEvent, string>();
@@ -668,13 +830,19 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  Its frame is the designer's (form-chrome.ts), fixed when it is made. */
   function hostForm(f: RunForm): Form {
     if (f.host && !f.host.isClosed()) return f.host;
+    const doc = f.document;
     const host = new Form({
       frame: {
         name: `wrench-run:${serial}:${f.id}`,
-        label: f.doc.form.text,
+        label: doc ? documentTitle(doc.document.path) : f.doc.form.text,
         ...formFrameFlags(f.doc.form),
-        // Its menu is the titlebar menu (pc has no menubars).
-        ...(f.doc.menus.length ? { titleMenu: true } : {}),
+        // Its menu is the titlebar menu (pc has no menubars); a document
+        // window's is the document menu, with the form's menus in it.
+        ...(doc
+          ? { document: true, ...(docSpec?.icon ? { documentIcon: `px-${docSpec.icon}` } : {}) }
+          : f.doc.menus.length
+            ? { titleMenu: true }
+            : {}),
         // Mounted hidden, so a placed form never flashes at the cascade.
         minimized: true,
       },
@@ -689,6 +857,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       .onDrop((e) => dragEvent(f, null, "Drop", { e: withHandle(e) }));
     // Its canvases and picture boxes draw in the program's own thread.
     setWindowDrawing(host, vm?.drawing ?? null);
+    if (doc) {
+      attachDocument(host, doc.document);
+      host.title(documentTitle(doc.document.path));
+    }
     f.host = host;
     return host;
   }
@@ -728,6 +900,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       contentWidth: win.getWidth(),
       contentHeight: win.getHeight(),
       ...(sheet ? { sheet } : placed ? {} : { center: true }),
+      // A document window: its file's inode, and the shared chrome.
+      ...(f.document && f.inode && docCfg ? { instanceKey: f.inode, document: docCfg } : {}),
       onClose: () => onRunWindowClose(f),
     });
     if (over() || f.view !== view) {
@@ -739,7 +913,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // What code titled it before it showed (the form's Load's this.title = …): the
     // frame was made with the designer's text.
     if (win.getTitle() !== f.doc.form.text) win.title(win.getTitle());
-    if (f.doc.menus.length && f.menus)
+    if (f.doc.menus.length && f.menus && !f.document)
       installAuxiliaryTitleMenu(win, f.menus.root, {
         // A modal form elsewhere blocks this one's menu too.
         blocked: () => activeModalBlocks(f) || !f.menus,
@@ -798,13 +972,17 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       f.lastFrame = { left: frame.left, top: frame.top };
       f.view?.detach();
       f.dropping = true;
-      destroyWindowGroup(win);
+      // A document window the user closed: its draft goes as the document
+      // chrome's prompt decided (deleted, or to the Trash), then the window.
+      if (f.document && f.userClose) void closeDocumentWindow(win);
+      else destroyWindowGroup(win);
       f.dropping = false;
     }
   }
 
   function closesToTray(f: RunForm): boolean {
-    return project.project.app.closeToTray && !f.modal && proc.record.tray.size > 0;
+    // Closing a document window closes the document, tray or not.
+    return project.project.app.closeToTray && !f.modal && !f.document && proc.record.tray.size > 0;
   }
 
   // ── Verbs (G3.4): Apps.tell(app, verb, args) on a made app ────────────
@@ -899,6 +1077,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     formLifetimes.get(f.id)?.abort();
     formLifetimes.delete(f.id);
     dropWindow(f);
+    // A document window's file: what is pending is written, then it is let
+    // go (after dropWindow, which hands a user-closed draft to the chrome).
+    if (f.document) {
+      void f.document.close();
+      f.document = null;
+      f.inode = null;
+      f.userClose = false;
+    }
     finishModal(f);
     // Its toolkit Form is done; the Wren object adopts a fresh one.
     if (f.host && !f.host.isClosed()) f.host.dispose();
@@ -1964,6 +2150,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  dialog, or looping): end at once — waiting could be forever. */
   function onRunWindowClose(f: RunForm): void {
     if (f.dropping) return;
+    if (f.document) f.userClose = true;
     // Close to tray (Project Properties ▸ App): while the program has an
     // icon in the tray, a form's close box hides it; the program runs on.
     if (state === "running" && closesToTray(f)) {
@@ -2585,6 +2772,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // form loaded once it returns has ended.
     enqueue(async () => {
       if (state !== "running") return;
+      // A document app starts on its files (its document form is the
+      // startup object): the ones it was launched with, else its drafts.
+      if (docForm && startup === docForm.id) {
+        await startDocuments();
+        return;
+      }
       current = startup === STARTUP_MAIN ? null : (forms.get(startup) ?? null);
       dtrace("startup interpret begins", startup, "stepInto", stepPending);
       const { rc, reports } = await interpret(
@@ -2592,6 +2785,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         true,
       );
       dtrace("startup interpret returned rc", rc);
+      // A document app whose startup form is another (a launcher): the
+      // files it was launched with open after it.
+      if (docForm) await openLaunched();
       if (rc === 0) return;
       const runtime = reports.find((r) => r.kind === "runtime");
       if (runtime)
@@ -2618,7 +2814,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     appliedCode: () => live,
     debug,
     deliver: (intent) => {
-      if (!over()) deliverIntent(program, intent);
+      if (over()) return;
+      // A document app opens files itself: each in a document window.
+      if (docForm && intent.kind === "open") {
+        // Before the startup step, it opens them (a cold launch by a file).
+        if (launchPaths) launchPaths.push(...intent.paths);
+        else for (const path of intent.paths) void openDocumentPath(path);
+        return;
+      }
+      deliverIntent(program, intent);
     },
     raise,
     newWindow,

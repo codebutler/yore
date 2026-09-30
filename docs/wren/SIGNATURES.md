@@ -663,6 +663,37 @@ What a MediaPlayer's PlayingChange event carries.
 - `playing` — `playing: bool`. Playback started or stopped.
 - `source` — `source: MediaPlayer?`. The object the event happened to: the one whose handler or block it is.
 
+## Document (class, import "gui/document")
+
+The document a window shows: its file, and its content as one value.
+
+- `path` → `gui/document.Document.path` — `path: string (read-only)`. The file's path (it follows the file when it is renamed or moved).
+- `name` → `gui/document.Document.name` — `name: string (read-only)`. The file's name, without its folder.
+- `isDraft` → `gui/document.Document.isDraft` — `isDraft: bool (read-only)`. Whether it is still an unsaved draft (Save… or a rename keeps it).
+- `edited` → `gui/document.Document.edited` — `edited: bool (read-only)`. Whether it has been changed since it opened.
+- `value` → `gui/document.Document.value` — `value: any (read-only)`. The content: text, or a Map/List for a JSON document.
+- `set(_)` → `gui/document.Document.set` — `set(value: any)`. Replaces the content, as one step of Undo named `label`; marks the document edited and saves it.
+- `set(_,_)` → `gui/document.Document.set` — `set(value: any, label: string?)`. Replaces the content, as one step of Undo named `label`; marks the document edited and saves it.
+- `markEdited()` → `gui/document.Document.markEdited` — `markEdited()`. Marks it edited without changing the content (the close prompt then asks).
+- `save()` → `gui/document.Document.save` — `save()`. Writes it now, rather than when editing pauses.
+- `onChange(_)` → `gui/document.Document.onChange` — `onChange(fn: Fn(e))`. The content changed: by `set` (local), or from elsewhere — Undo, a restored version, a collaborator — when the form should show it.
+- `onPathChange(_)` → `gui/document.Document.onPathChange` — `onPathChange(fn: Fn(e))`. The file was renamed or moved.
+
+## DocumentChange (value, import "gui/document")
+
+The value changed, and whether this program changed it.
+
+- `value` — `value: any`. The document's content now.
+- `local` — `local: bool`. True for the program's own `set`; false when the value came from elsewhere (Undo, a restored version, a collaborator).
+- `source` — `source: Document?`. The object the event happened to: the one whose handler or block it is.
+
+## DocumentPathChange (value, import "gui/document")
+
+The document's file moved or was renamed.
+
+- `path` — `path: string`. Its path now.
+- `source` — `source: Document?`. The object the event happened to: the one whose handler or block it is.
+
 ## Gradient (value, import "gui/drawing")
 
 Colours blended along a line, around a centre or across a circle: a paint's shader (`paint.shader(…)`).
@@ -2454,6 +2485,7 @@ The semantic application window: the program-facing content root, plus the typed
 - `pageSetup=(_)` (Wren) — `pageSetup=(value: {orientation: ("portrait" | "landscape")?, margin: ("normal" | "narrow" | "none")?})`. Sets the page every print from this window starts from: its content's `print()`, `printContent()` and `Printer.print`. Options a print gives win over it.
 - `menu` (Wren) — `menu: Menu?`. Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.
 - `menu=(_)` (Wren) — `menu=(value: Menu?)`. Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.
+- `document` → `gui/toolkit.Window.document` — `document: Document? (read-only)`. The document the window shows, or null when it shows none.
 - `title()` → `gui/toolkit.Window.title` — `title()`. Sets the title in the window's titlebar (null: its name).
 - `title(_)` → `gui/toolkit.Window.title` — `title(value: string?)`. Sets the title in the window's titlebar (null: its name).
 - `getTitle()` → `gui/toolkit.Window.getTitle` — `getTitle() → string`. The title in the window's titlebar.

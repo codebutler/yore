@@ -1,0 +1,75 @@
+shell/desktop-session.test.ts
+  s_339a566130bf23::t_0cefab6233fc9e 37,172,250,450-451,453-454
+sdk/platform/renderer/browser-ui-services.ts
+  s_339a566130bf23::t_5fe93a79db58fc 2,78
+shell/desktop-session.ts
+  s_339a566130bf23::t_4c585f130e009b 1,22-24,26-35,37-51,59,62,64,69,79-96,102
+  s_339a566130bf23::t_ae3fa7ae9bfef1 108,111-120
+scripts/native/desktop.ts
+  s_339a566130bf23::t_5fe93a79db58fc 18,96,98
+scripts/native/native-desktop-catalog-child.ts
+  s_339a566130bf23::t_4c585f130e009b 828
+scripts/native/probe-macos-helper-phase2-desktop.mjs
+  s_339a566130bf23::t_4c585f130e009b 377,384,386,388-390,490-492,534-536
+scripts/native/helper-phase2-desktop-child.ts
+  s_339a566130bf23::t_4c585f130e009b 123-124,180,183-184,351,408-421,423-484,487-491,498,588,634-643
+sdk/system/windows.test.ts
+  s_339a566130bf23::t_28f5912c353d96 199,220,231,242,247,267,269,286-288,308,316,318,348
+  s_339a566130bf23::t_efe40e48aa4b22 375-377
+shell/desktop-session-tray.test.ts
+  s_339a566130bf23::t_0cefab6233fc9e 26,50
+sdk/platform/renderer/color-scheme-preview.ts
+  s_339a566130bf23::t_5fe93a79db58fc 10,28
+scripts/native/native-desktop-catalog-child.test.ts
+  s_339a566130bf23::t_4c585f130e009b 185,293-306
+sdk/platform/theme-palette.ts
+  s_339a566130bf23::t_5fe93a79db58fc 109-118
+apps/help/sdk-index.json
+  s_339a566130bf23::t_a46521a3aed871 1641
+blog/2026-09-26-brush-outside-the-browser.md
+  s_339a566130bf23::t_d9336b19204e7d 293-307
+sdk/lib/linux/internal/wayland-window-body-size.test.ts
+  s_339a566130bf23::t_601c6e025f669d 3,9-13
+sdk/lib/linux/internal/wayland-window-host.ts
+  s_339a566130bf23::t_88c7a90435dd73 14,112-115
+sdk/platform/window.ts
+  s_339a566130bf23::t_8e6a84e363fd78 283-287,296-302,371-373,387-389,410-412,415-416
+sdk/system/dialog.ts
+  s_339a566130bf23::t_91729b1791d076 34,419
+sdk/system/windows.ts
+  s_339a566130bf23::t_9803f6c94eecbb 19,33,37,41,45,50,61,67,71,75,84,88,92,96,100
+sdk/system/windows/internal/browser-window-mounts.ts
+  s_339a566130bf23::t_6160c605ca88d4 1084,1099
+sdk/system/windows/internal/index.ts
+  s_339a566130bf23::t_e50efd1b34c131 253,271
+sdk/system/windows/internal/semantic-window.ts
+  s_339a566130bf23::t_7c0384da907453 5,16,27-33,36,45,53
+sdk/system/windows/internal/window-actions.ts
+  s_339a566130bf23::t_5f96ce51ff58ca 12-13,49,58,96-98,112,124,127-128,133-134,157-158,225,228,243,246,273-274,281-282,297-298,346,353,394-395,401-402,427-428,442-443
+sdk/system/windows/internal/window-state.test.ts
+  s_339a566130bf23::t_23abaf47934d70 1-42
+shell/boot.ts
+  s_339a566130bf23::t_9c11208e4de748 32-35,39-44
+shell/desktop-session-fixture.test.ts
+  s_339a566130bf23::t_e0f72a99d949d9 1-183
+shell/taskbar/index.ts
+  s_339a566130bf23::t_798b3eb7953cc4 16
+shell/window-shortcuts.ts
+  s_339a566130bf23::t_45d2bd7bcbb359 13,15,21,24-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "713e8c6b8c48f62bb269789766a45e21e4b37356",
+  "prompts": {},
+  "sessions": {
+    "s_339a566130bf23": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a09db6-31c9-7e40-8227-c2bc951dade6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

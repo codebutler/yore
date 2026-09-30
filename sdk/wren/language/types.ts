@@ -382,6 +382,9 @@ export type DiagnosticCode =
   | "unused-variable"
   /** A handler-shaped method nothing calls (the provider's rule). */
   | "unreachable-handler"
+  /** A verb the project declares that no `Verbs` static method answers
+   *  (Wrench's rule, Project Properties ▸ Scripting). */
+  | "unanswered-verb"
   /** A member hidden by one the runtime adds under its name (a control). */
   | "hidden-member"
   /** A class used where the program imports it from nowhere (its repair:

@@ -80,7 +80,7 @@ export async function loadStdlibSource(): Promise<string> {
 
 /** The modules a stdlib VM may import, by name. */
 export async function loadStdlibModules(): Promise<Record<string, string>> {
-  if (cachedModules) return cachedModules;
+  if (cachedModules) return withAppsModule(cachedModules);
   const out: Record<string, string> = {};
   for (const m of GENERATED_MODULES) out[m.path] = emitWrenModule(m.descriptors, m.path);
   out[FOLDER_ACTION_MODULE] =
@@ -88,13 +88,22 @@ export async function loadStdlibModules(): Promise<Record<string, string>> {
     (await fetchText(STDLIB_MODULE_FILES[FOLDER_ACTION_MODULE]!));
   out[JSON_MODULE] = await fetchText(STDLIB_MODULE_FILES[JSON_MODULE]!);
   out[SIGNAL_MODULE] = await fetchText(STDLIB_MODULE_FILES[SIGNAL_MODULE]!);
-  out[APPS_MODULE] =
-    `import "system/scripting/apps" for Apps\n\n` + synthesizeAppClasses(registry.APPS);
   if (bindingsDebug())
     for (const [name, source] of Object.entries(out))
       console.debug(`[wren-bindings] module "${name}"\n${debugDump(source)}`);
   cachedModules = out;
-  return out;
+  return withAppsModule(out);
+}
+
+/** The "apps" module is made for each VM: apps come and go (a made app is
+ *  registered, re-made with new verbs, uninstalled) while the rest of the
+ *  library stays as it was. */
+function withAppsModule(modules: Record<string, string>): Record<string, string> {
+  return {
+    ...modules,
+    [APPS_MODULE]:
+      `import "system/scripting/apps" for Apps\n\n` + synthesizeAppClasses(registry.APPS),
+  };
 }
 
 // The per-VM handle createVM threads through (vm is filled in after the

@@ -1,8 +1,10 @@
 // One module instance per worker/VM: a suspended dialog cannot stall another
 // VM, and even a tight wasm loop is killable by terminating this worker.
 import { createMainVM } from "./main.ts";
-import type * as Drawing from "../platform/drawing/canvaskit-surface.ts";
-import type { LocalBindings } from "./bindings/local.ts";
+import { createSurfaceHost } from "../platform/drawing/surface-host.ts";
+import type { SurfaceRequest } from "../platform/drawing/thread.ts";
+import { GENERATED_LOCAL_MODULES } from "./generated/local.ts";
+import { localLoader, type LocalLoader } from "./local-loader.ts";
 import { errorMessage, type WrenEngine } from "./types.ts";
 import { wallMs } from "./watchdog-debug.ts";
 import { transferableBytes, type Request, type Response } from "./worker-protocol.ts";
@@ -13,13 +15,6 @@ const scope = self as unknown as {
 };
 let vm: WrenEngine | null = null;
 
-// The VM-thread bindings' modules start loading with the worker, beside the
-// wasm, so the first request rarely waits for them.
-const localModules = Promise.all([import("./bindings/local.ts"), import("./generated/local.ts")]);
-async function localBindings() {
-  const [{ bindLocal }, { GENERATED_LOCAL_BINDINGS }] = await localModules;
-  return bindLocal(GENERATED_LOCAL_BINDINGS);
-}
 let nextCall = 0;
 let traceRuns = false;
 const pending = new Map<
@@ -42,41 +37,27 @@ function call(name: string, arg: string | Uint8Array): Promise<string | Uint8Arr
   });
 }
 
-// Drawing surfaces (sdk/platform/drawing/canvaskit-surface.ts), loaded with
-// the first one. Work waits for a surface still being attached, so a Paint
-// that follows an attach always finds its surface.
-let drawing: Promise<typeof Drawing> | null = null;
-let surfacesReady: Promise<unknown> = Promise.resolve();
-let localReady: Promise<unknown> = Promise.resolve();
+// The VM-thread bindings (set by init when the VM answers local calls).
+let local: LocalLoader | null = null;
 
-function surfaceMessage(data: Extract<Request, { type: "surface" }>): void {
-  drawing ??= import("../platform/drawing/canvaskit-surface.ts");
-  const d = drawing;
-  const step = surfacesReady.then(async () => {
-    const m = await d;
-    if (data.op === "attach")
-      await m.attachSurface(data.surface, data.canvas, data.size, data.appearance, {
-        root: data.root,
-        ...(data.trace
-          ? { trace: (text: string) => scope.postMessage({ type: "drawTrace", text }) }
-          : {}),
-      });
-    else if (data.op === "resize") m.resizeSurface(data.surface, data.size);
-    else if (data.op === "appearance") m.setSurfaceAppearance(data.surface, data.appearance);
-    else if (data.op === "picture") {
-      if (m.drawPicture(data.surface, data.frame, data.picture))
-        scope.postMessage({ type: "pictureDrawn", surface: data.surface });
-    } else m.detachSurface(data.surface);
-  });
-  surfacesReady = step.catch((error: unknown) =>
-    scope.postMessage({ type: "write", text: `[drawing] ${errorMessage(error)}\n` }),
-  );
+// Drawing surfaces (sdk/platform/drawing/surface-host.ts): CanvasKit loads
+// with the first one, and work waits for a surface still being attached.
+const surfaces = createSurfaceHost({
+  trace: (text) => scope.postMessage({ type: "drawTrace", text }),
+  pictureDrawn: (surface) => scope.postMessage({ type: "pictureDrawn", surface }),
+  failed: (message) => scope.postMessage({ type: "write", text: `[drawing] ${message}\n` }),
+});
+
+function surfaceMessage(data: SurfaceRequest): void {
+  // A Paint follows an attach: have the Painter's bindings ready for it
+  // rather than loading them on its first call.
+  if (data.op === "attach") void local?.load("gui/drawing").catch(() => {});
+  surfaces.handle(data);
 }
 
 /** End the frames the request drew: the surfaces that showed a new one. */
 async function committedSurfaces(): Promise<{ committed?: number[] }> {
-  if (!drawing) return {};
-  const ids = (await drawing).flushSurfaces();
+  const ids = await surfaces.flush();
   return ids.length ? { committed: ids } : {};
 }
 
@@ -110,25 +91,26 @@ scope.onmessage = ({ data }) => {
       if (data.type === "init") {
         traceRuns = data.watchdogTrace === true;
         // `@wren-thread vm` modules are answered here, in the program's own
-        // thread (sdk/wren/bindings/local.ts): no trip to the page.
-        // They load beside the VM, not before it: the bootstrap only
-        // declares classes, and every later request waits for them.
-        let local: LocalBindings | null = null;
-        localReady = data.local
-          ? localBindings().then((bound) => {
-              local = bound;
-            })
-          : Promise.resolve();
+        // thread: no trip to the page. Each loads on its first call
+        // (local-loader.ts), so a program that never uses one loads nothing.
+        const loader = data.local
+          ? localLoader(
+              GENERATED_LOCAL_MODULES,
+              [],
+              data.localTrace
+                ? (text) => scope.postMessage({ type: "localTrace", text })
+                : undefined,
+            )
+          : null;
+        local = loader;
         vm = await createMainVM(
           {
-            ...(data.local
+            ...(loader
               ? {
-                  local: (args) => {
-                    if (!local) throw new Error("wren: the VM-thread bindings are still loading.");
-                    return local.call(args);
-                  },
-                  localBinary: (wire) => local?.binary(wire) ?? null,
-                  releaseLocal: (id) => local?.release(id),
+                  local: (args) => loader.call(args),
+                  localBinary: (wire) => loader.binary(wire),
+                  releaseLocal: (id) => loader.release(id),
+                  loadLocal: (module) => loader.load(module),
                 }
               : {}),
             write: (text) => scope.postMessage({ type: "write", text }),
@@ -153,8 +135,7 @@ scope.onmessage = ({ data }) => {
         );
       } else {
         if (!vm) throw new Error("wren: worker not initialized");
-        await localReady;
-        await surfacesReady;
+        await surfaces.ready();
         result = await vm.interpret(data.source, {
           debug: data.debug,
           debugOffset: data.debugOffset,

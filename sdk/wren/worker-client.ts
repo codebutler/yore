@@ -162,6 +162,9 @@ export async function createWorkerVM(
         case "drawTrace":
           console.log("[wrench-frame] worker", data.text);
           break;
+        case "localTrace":
+          console.log("[wren-local] worker", data.text);
+          break;
         case "error":
           host.onError(data.kind, data.module, data.line, data.message);
           break;
@@ -413,6 +416,7 @@ export async function createWorkerVM(
       bootstrap,
       modules: { ...modules },
       local: true,
+      ...(readLocalStorage("yore.wren.localDebug") === "1" ? { localTrace: true } : {}),
       ...(control ? { control } : {}),
       ...(mailbox ? { mailbox } : {}),
       ...(debug

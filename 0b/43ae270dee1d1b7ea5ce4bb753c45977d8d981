@@ -1,0 +1,19 @@
+scripts/e2e/wine-ws2-surface.mjs
+  s_339a566130bf23::t_15addef9b2e811 66,73-76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "0b43ae270dee1d1b7ea5ce4bb753c45977d8d981",
+  "prompts": {},
+  "sessions": {
+    "s_339a566130bf23": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a09db6-31c9-7e40-8227-c2bc951dade6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

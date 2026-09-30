@@ -106,9 +106,10 @@ methods that both handlers call. The Card dialog's `Form_Load(arg)` became
 Then the real proof. The browser smoke opened every sample, ran it with F5
 and drove it through real input: Address Book's modal card, Minesweeper's
 shared level buttons, Sketch Pad's strokes, Sticky Notes made into an app.
-All twenty passed, plus the smoke's own key-handling project, rewritten with
-explicit wiring. F12's two library samples landed mid-session and went
-through the same pass.
+All passed, plus the smoke's own key-handling project, rewritten with
+explicit wiring. F12's two library samples landed mid-session, went through
+the same pass, and the smoke ran again on the rebased branch: twenty-two
+checks, Phone Book importing its library included.
 
 ## Seventy tests, and one fixture helper
 

@@ -134,6 +134,16 @@ export const WebViewDesign: DesignerControl = {
   ],
   events: [
     {
+      name: "Load",
+      description: "The page finished loading.",
+      sample: "WebViewLoadEvent",
+    },
+    {
+      name: "Form",
+      description: "A form in the page was submitted: its method, fields and action address.",
+      sample: "WebViewFormEvent",
+    },
+    {
       name: "DragStart",
       description:
         "A drag of the widget began (it was pressed and moved). Set its dragData here; e.preventDefault() stops the drag.",

@@ -68,7 +68,7 @@ const PROMPT_MAX_ROWS = 6;
  * out.appendEntries({"kind": "stdout", "text": "Hello"})
  * ```
  *
- * @wren-control icon=terminal size=320x120 min=80x40
+ * @wren-control icon=terminal size=320x120 min=80x40 event=Submit
  * @wren-category Content
  */
 export class Console extends Box {
@@ -213,7 +213,11 @@ export class Console extends Box {
     );
   }
 
-  /** The user entered a line at the prompt. */
+  /**
+   * The user entered a line at the prompt.
+   *
+   * @wren-design
+   */
   onSubmit(handler: (event: ConsoleSubmission) => void): this {
     this.#subscribers.push(handler);
     return this;

@@ -134,6 +134,21 @@ export const VideoPlayerDesign: DesignerControl = {
   ],
   events: [
     {
+      name: "PlayingChange",
+      description: "Playback started or stopped.",
+      sample: "MediaPlayerPlayingChangeEvent",
+    },
+    {
+      name: "Loaded",
+      description: "The media loaded and can play.",
+      sample: "MediaPlayerLoadedEvent",
+    },
+    {
+      name: "Time",
+      description: "The playhead moved: its time and the media's length, in seconds.",
+      sample: "MediaPlayerTimeEvent",
+    },
+    {
       name: "DragStart",
       description:
         "A drag of the widget began (it was pressed and moved). Set its dragData here; e.preventDefault() stops the drag.",

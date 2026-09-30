@@ -62,7 +62,7 @@ export interface RichTextContextMenuRequest extends RightClickSample {
  * page.onSelectionChange {|e| System.print(e == null ? "none" : e.from) }
  * ```
  *
- * @wren-control icon=edit-box size=320x200 min=80x60
+ * @wren-control icon=edit-box size=320x200 min=80x60 event=Input
  * @wren-category Content
  */
 export class RichTextEditor extends Widget {
@@ -313,7 +313,11 @@ export class RichTextEditor extends Widget {
     return this.#write({ type: "focus" });
   }
 
-  /** The user typed or deleted: the kind of input, its text, and whether an input method is composing. */
+  /**
+   * The user typed or deleted: the kind of input, its text, and whether an input method is composing.
+   *
+   * @wren-design
+   */
   onInput(
     handler: (sample: Extract<WidgetEvent, { type: "rich-text-input" }>["sample"]) => void,
   ): this {
@@ -327,7 +331,11 @@ export class RichTextEditor extends Widget {
     }));
   }
 
-  /** The selection changed. */
+  /**
+   * The selection changed.
+   *
+   * @wren-design
+   */
   onSelectionChange(handler: (selection: RichTextSelection | null) => void): this {
     return this.onRichTextSelectionEvent((event) => handler(event.selection));
   }
@@ -348,7 +356,11 @@ export class RichTextEditor extends Widget {
     );
   }
 
-  /** An embed was clicked or double-clicked (null: a click outside every embed). */
+  /**
+   * An embed was clicked or double-clicked (null: a click outside every embed).
+   *
+   * @wren-design
+   */
   onEmbedClick(handler: (embed: RichTextEmbedClick | null) => void): this {
     return this.onRichTextEmbedEvent((event) => handler(event.embed));
   }

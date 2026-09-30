@@ -127,17 +127,29 @@ export class MediaPlayer extends Widget {
     return this.#duration;
   }
 
-  /** The media loaded and can play. */
+  /**
+   * The media loaded and can play.
+   *
+   * @wren-design
+   */
   onLoaded(handler: () => void): this {
     return this.onMediaLoadedEvent(() => handler());
   }
 
-  /** The playhead moved: its time and the media's length, in seconds. */
+  /**
+   * The playhead moved: its time and the media's length, in seconds.
+   *
+   * @wren-design
+   */
   onTime(handler: (currentTime: number, duration: number) => void): this {
     return this.onMediaTimeEvent((event) => handler(event.currentTime, event.duration));
   }
 
-  /** Playback started or stopped. */
+  /**
+   * Playback started or stopped.
+   *
+   * @wren-design
+   */
   onPlayingChange(handler: (playing: boolean) => void): this {
     return this.onMediaPlayingEvent((event) => handler(event.playing));
   }

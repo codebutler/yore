@@ -134,6 +134,22 @@ export const RichTextEditorDesign: DesignerControl = {
   ],
   events: [
     {
+      name: "Input",
+      description:
+        "The user typed or deleted: the kind of input, its text, and whether an input method is composing.",
+      sample: "RichTextInputSample",
+    },
+    {
+      name: "SelectionChange",
+      description: "The selection changed.",
+      sample: "RichTextSelection",
+    },
+    {
+      name: "EmbedClick",
+      description: "An embed was clicked or double-clicked (null: a click outside every embed).",
+      sample: "RichTextEmbedClick",
+    },
+    {
       name: "DragStart",
       description:
         "A drag of the widget began (it was pressed and moved). Set its dragData here; e.preventDefault() stops the drag.",

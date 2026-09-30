@@ -17,7 +17,7 @@ export type { WebViewMessage } from "../../../platform/renderer/types.ts";
  * page.onLink {|e| System.print(e.href) }
  * ```
  *
- * @wren-control icon=globe size=320x200 min=80x60
+ * @wren-control icon=globe size=320x200 min=80x60 event=Load
  * @wren-category Content
  */
 export class WebView extends Widget {
@@ -57,7 +57,11 @@ export class WebView extends Widget {
     });
   }
 
-  /** A form in the page was submitted: its method, fields and action address. */
+  /**
+   * A form in the page was submitted: its method, fields and action address.
+   *
+   * @wren-design
+   */
   onForm(
     handler: (
       method: "GET" | "POST",
@@ -72,7 +76,11 @@ export class WebView extends Widget {
     });
   }
 
-  /** The page finished loading. */
+  /**
+   * The page finished loading.
+   *
+   * @wren-design
+   */
   onLoad(handler: () => void): this {
     return this.onWebViewLoadEvent(() => handler());
   }

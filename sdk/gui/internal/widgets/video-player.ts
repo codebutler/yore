@@ -11,7 +11,7 @@ import { MediaPlayer } from "./media-player.ts";
  * var clip = VideoPlayer.new().source("/Home/Movies/intro.mp4").fit("cover")
  * ```
  *
- * @wren-control icon=video size=320x180 min=80x60
+ * @wren-control icon=video size=320x180 min=80x60 event=PlayingChange
  * @wren-category Content
  */
 export class VideoPlayer extends MediaPlayer {

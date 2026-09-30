@@ -43,7 +43,7 @@ const FIT_PAD = 24 + 2;
  * code.onChange {|e| System.print(e.document.count) }
  * ```
  *
- * @wren-control icon=code size=320x160 min=80x40
+ * @wren-control icon=code size=320x160 min=80x40 event=Change
  * @wren-category Content
  */
 export class CodeEditor extends Widget {
@@ -484,19 +484,31 @@ export class CodeEditor extends Widget {
     return this.#write({ type: "replace-all", text });
   }
 
-  /** The text changed (by typing or from code): the text now. */
+  /**
+   * The text changed (by typing or from code): the text now.
+   *
+   * @wren-design
+   */
   onChange(handler: (document: string) => void): this {
     return this.onCodeEditorChangeEvent((event) => handler(event.document));
   }
 
-  /** The user changed the text (typing, pasting, undo), not code. */
+  /**
+   * The user changed the text (typing, pasting, undo), not code.
+   *
+   * @wren-design
+   */
   onUserEdit(handler: () => void): this {
     return this.onCodeEditorChangeEvent((event) => {
       if (event.userEdit) handler();
     });
   }
 
-  /** The caret moved. */
+  /**
+   * The caret moved.
+   *
+   * @wren-design
+   */
   onSelectionChange(handler: (selection: CodeEditorSelection) => void): this {
     return this.onCodeEditorSelectionEvent((event) => handler(event.selection));
   }

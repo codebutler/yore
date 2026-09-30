@@ -134,6 +134,11 @@ export const ConsoleDesign: DesignerControl = {
   ],
   events: [
     {
+      name: "Submit",
+      description: "The user entered a line at the prompt.",
+      sample: "ConsoleSubmission",
+    },
+    {
       name: "DragStart",
       description:
         "A drag of the widget began (it was pressed and moved). Set its dragData here; e.preventDefault() stops the drag.",

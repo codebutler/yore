@@ -134,6 +134,21 @@ export const CodeEditorDesign: DesignerControl = {
   ],
   events: [
     {
+      name: "Change",
+      description: "The text changed (by typing or from code): the text now.",
+      sample: "CodeEditorChangeEvent",
+    },
+    {
+      name: "UserEdit",
+      description: "The user changed the text (typing, pasting, undo), not code.",
+      sample: "CodeEditorUserEditEvent",
+    },
+    {
+      name: "SelectionChange",
+      description: "The caret moved.",
+      sample: "CodeEditorSelection",
+    },
+    {
       name: "DragStart",
       description:
         "A drag of the widget began (it was pressed and moved). Set its dragData here; e.preventDefault() stops the drag.",

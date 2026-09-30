@@ -9,7 +9,6 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { createVM } from "../index.ts";
 import { lineCount } from "../source-lines.ts";
-import { CONTROL_TYPES } from "./controls/registry.ts";
 import { parseProject } from "./project-model.ts";
 import { preludeForms, preludeSource } from "./prelude.ts";
 
@@ -28,10 +27,7 @@ function library(): string {
       "utf8",
     ),
   );
-  return preludeSource(
-    preludeForms(project.forms),
-    CONTROL_TYPES.map((t) => t.type),
-  );
+  return preludeSource(preludeForms(project.forms));
 }
 
 // Compiling the stdlib and this 83 KB prelude is what the test is for: 0.15 s

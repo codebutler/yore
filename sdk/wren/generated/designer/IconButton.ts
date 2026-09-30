@@ -105,6 +105,15 @@ export const IconButtonDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "iconName",
+      label: "Icon Name",
+      description: "Swap the glyph — a toggle whose face shows its state.",
+      kind: "text",
+      setter: "iconName",
+      reader: "getIconName",
+      default: "star",
+    },
+    {
       key: "tag",
       label: "Tag",
       description: "Keeps a value of your own with the widget (the toolkit never reads it).",
@@ -112,18 +121,6 @@ export const IconButtonDesign: DesignerControl = {
       setter: "tag",
       reader: "getTag",
       default: null,
-    },
-    {
-      key: "text",
-      label: "Text",
-      description:
-        "Sets the button's caption. An `&` before a letter or digit makes it the access key: `&Save` shows Save with the S underlined, and Alt+S presses the button. `&&` is an ampersand.",
-      kind: "text",
-      setter: "text",
-      reader: "getText",
-      default: {
-        name: true,
-      },
     },
     {
       key: "tooltip",

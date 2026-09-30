@@ -192,7 +192,15 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
     descendants(bar)
       .filter((n) => n.kind === "button" && !hiddenIn(n, bar))
       .map((n) => n.state.semantics.label ?? n.state.content.text);
-  expect(shown(main)).toEqual(["Start", "End", "Run: Form1", "Add Form", "Add Module", "Make App"]);
+  expect(shown(main)).toEqual([
+    "Start",
+    "End",
+    "Run: Form1",
+    "Add Form",
+    "Add Module",
+    "Add UserControl",
+    "Make App",
+  ]);
   // The search field is the toolbar's last child: pinned past the Spacer.
   const field = main.childNodes.find((n) =>
     descendants(n).some((d) => d.state.semantics.label === "Search  (> for commands)"),

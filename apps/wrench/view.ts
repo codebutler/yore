@@ -96,19 +96,26 @@ import { FORMAT_COMMANDS, FORMAT_GROUP_LABELS, type FormatGroup } from "./format
 import { snapStep, type WrenchSettings } from "./settings.ts";
 import { colorOf } from "../../sdk/wren/runtime/controls/appearance.ts";
 import {
-  CONTROL_TYPES,
-  controlType,
+  builtinControlType,
+  controlShape,
   type AnyControlInstance,
 } from "../../sdk/wren/runtime/controls/registry.ts";
+import { projectControls } from "../../sdk/wren/runtime/controls/project-controls.ts";
 import { pointLabels } from "../../sdk/wren/runtime/label-targets.ts";
 import {
   FORM_MIN,
   GRID,
+  USER_CONTROL_MIN,
   controlById,
   type OutlineEntry,
 } from "../../sdk/wren/runtime/form-model.ts";
 import { formFrameLook } from "../../sdk/wren/runtime/form-chrome.ts";
-import { STARTUP_MAIN, hasMainRun, startupLabel } from "../../sdk/wren/runtime/project-model.ts";
+import {
+  STARTUP_MAIN,
+  hasMainRun,
+  startupLabel,
+  userControlsPlacing,
+} from "../../sdk/wren/runtime/project-model.ts";
 import {
   wrenchKeyCommand,
   wrenchShortcut,
@@ -373,6 +380,9 @@ function designMenuRows(nodes: readonly MenuNode[], open: (id: string) => void):
 }
 
 function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
+  /** The control types the project can use (F15): the Toolbox, the
+   *  designer's builds, Properties and Events rows. */
+  const types = computed(() => projectControls(project.project.get()));
   const window = cx.window;
   // The panels (Toolbox, Properties, Outline, the edit and
   // Format commands) act on the ACTIVE form: this store follows it.
@@ -475,6 +485,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   });
   cx.action("add-form", () => void project.addForm());
   cx.action("add-module", () => void project.addModule());
+  cx.action("add-usercontrol", () => void project.addUserControl());
   cx.action("make-app", () => {
     if (!running.get() && !opts.isPeer) opts.onMakeApp();
   });
@@ -783,15 +794,26 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const tool = store.tool.get();
     return tool.kind === "create" ? tool.token : "pointer";
   });
+  // The project's UserControls follow the Toolbox's own controls, a rule
+  // apart. None that places the surface being designed is offered on it: it
+  // would be inside itself.
+  const toolboxKinds = computed(() => {
+    const p = project.project.get();
+    const active = project.activeForm.get();
+    const placing = p.userControls.some((u) => u.id === active)
+      ? userControlsPlacing(p, active)
+      : new Set<string>();
+    const all = types.get().all();
+    const own = all.filter((kind) => builtinControlType(kind.type));
+    const made = all.filter(
+      (kind) =>
+        !builtinControlType(kind.type) &&
+        !p.userControls.some((u) => u.doc.form.name === kind.type && placing.has(u.id)),
+    );
+    return { own, made, key: made.map((kind) => kind.type).join("\n") };
+  });
+  const toolboxKey = computed(() => toolboxKinds.get().key);
   const toolbox = new ToolPalette({ label: "Toolbox", views: { persistKey: "wrench.toolbox" } })
-    .groups([
-      {
-        items: [
-          { id: "pointer", icon: "cursor", label: "Pointer" },
-          ...CONTROL_TYPES.map((kind) => ({ id: kind.type, icon: kind.icon, label: kind.label })),
-        ],
-      },
-    ])
     .bindValue(toolValue)
     .bindLocked(computed(() => (store.sticky.get() ? toolValue.get() : null)))
     .onPick((id) => (id === "pointer" ? store.pointerTool() : store.armCreate(id)))
@@ -801,6 +823,18 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     // Grows to the slot, but never below its tools: the panel scrolls.
     .grow()
     .shrink(0);
+  const toolItems = (kinds: readonly { type: string; icon: string; label: string }[]) =>
+    kinds.map((kind) => ({ id: kind.type, icon: kind.icon, label: kind.label }));
+  toolbox.own(
+    effect(() => {
+      toolboxKey.get();
+      const { own, made } = untrack(() => toolboxKinds.get());
+      toolbox.groups([
+        { items: [{ id: "pointer", icon: "cursor", label: "Pointer" }, ...toolItems(own)] },
+        { items: toolItems(made) },
+      ]);
+    }),
+  );
 
   // ── Properties: the object list over the grid (which owns its own
   // description pane and column splitter) ────────────────────────────────
@@ -888,9 +922,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     return {
       id: c.id,
       label: c.name,
-      icon: controlType(c.type).icon,
+      icon: types.get().type(c.type).icon,
       muted: c.hidden === true,
-      holds: controlType(c.type).container === true,
+      holds: controlShape(c.type).container,
       toggles: [
         { id: "locked", icon: "lock", offIcon: "unlock", label: "Lock", on: c.locked === true },
         {
@@ -908,7 +942,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     {
       id: OUTLINE_FORM,
       label: store.formName.get(),
-      icon: "window-frame",
+      icon: store.doc.get().form.userControl ? "package" : "window-frame",
       fixed: true,
       // The form row's lock is Format ▸ Lock Controls (every control).
       toggles: [
@@ -946,7 +980,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       new Set(
         store.doc
           .get()
-          .controls.filter((c) => controlType(c.type).container)
+          .controls.filter((c) => controlShape(c.type).container)
           .map((c) => c.id),
       ),
   );
@@ -1064,6 +1098,24 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     // Every control built so far, by id: a Label's access key underlines
     // once it is pointed at the control after it in Tab order.
     const built = new Map<string, AnyControlInstance>();
+    /** A placed UserControl's design image (F15): its surface's controls,
+     *  built again whenever the project's UserControls change. */
+    const placedImage = (type: string): Widget => {
+      const host = new Box().relative().clip().widthSizing("fill").heightSizing("fill");
+      host.own(
+        effect(() => {
+          const instance = types.get().type(type).build("design", {});
+          untrack(() => {
+            const old = [...host.childNodes];
+            host.replaceChildren([instance.widget]);
+            for (const node of old) node.dispose();
+          });
+        }),
+      );
+      return host;
+    };
+    // A UserControl's surface is designed as it is placed: no window frame.
+    const isSurface = untrack(() => form.doc.get().form.userControl === true);
     const surface = new DesignSurface<WrenchDesignItem>()
       .minItemSize(10)
       .bindSurfaceSize(formSize)
@@ -1074,7 +1126,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       // Each control's own widget, built when it is placed (in its own
       // reactive scope, which the surface ends when the control goes).
       .onItemNeeded((item) => {
-        const kind = controlType(item.control.type);
+        // A placed UserControl draws its surface as it is now: its image is
+        // built again whenever the project's UserControls change.
+        if (!builtinControlType(item.control.type)) {
+          surface.itemContent(item.id, placedImage(item.control.type));
+          return;
+        }
+        const kind = types.get().type(item.control.type);
         const instance = kind.build("design", item.control.props);
         // The surface's wrapper carries the item's size (Fixed, or Hug to
         // its content); the control fills it — Fill in a Hugging box Hugs.
@@ -1113,6 +1171,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         const ids = new Set(doc.controls.map((c) => c.id));
         for (const id of built.keys()) if (!ids.has(id)) built.delete(id);
         pointLabels(
+          types.get(),
           doc.controls.flatMap((spec) => {
             const instance = built.get(spec.id);
             return instance ? [{ spec, instance }] : [];
@@ -1193,23 +1252,29 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     // A form with menu items shows the titlebar menu's chevron; pressing the
     // title opens a picture of that menu, and picking an item opens its
     // Click handler (as double-clicking a control does).
-    const frame = new WindowFramePreview(surface)
-      .bindLook(computed(() => formFrameLook(form.doc.get().form, form.doc.get().menus.length > 0)))
-      .bindClientSize(formSize)
-      .bindColorScheme(designScheme)
-      .onTitlebarPress(() => form.selectObject(""))
-      .onTitlePress((sample) =>
-        openMenu(
-          {
-            x: sample.left,
-            y: sample.bottom,
-            menu: new Menu().replaceItems(
-              designMenuRows(menuTree(form.doc.get().menus), (id) => showMenuHandler(formId, id)),
+    const frame = isSurface
+      ? null
+      : new WindowFramePreview(surface)
+          .bindLook(
+            computed(() => formFrameLook(form.doc.get().form, form.doc.get().menus.length > 0)),
+          )
+          .bindClientSize(formSize)
+          .bindColorScheme(designScheme)
+          .onTitlebarPress(() => form.selectObject(""))
+          .onTitlePress((sample) =>
+            openMenu(
+              {
+                x: sample.left,
+                y: sample.bottom,
+                menu: new Menu().replaceItems(
+                  designMenuRows(menuTree(form.doc.get().menus), (id) =>
+                    showMenuHandler(formId, id),
+                  ),
+                ),
+              },
+              environment(),
             ),
-          },
-          environment(),
-        ),
-      );
+          );
 
     // The framed form on Brush's sunken client area, a grid cell in from its
     // top-left so the frame never touches the bevel. The right/bottom/corner
@@ -1217,9 +1282,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     // paints the window colour, so the backdrop gets a workspace tint.
     const stage = new Artboard()
       .surfaceMargin(GRID)
-      .surface(frame)
+      .surface(frame ?? surface)
       .bindSurfaceSize(formSize)
-      .surfaceInsets(frame.getInsets())
       .onSurfaceResize(({ width, height, phase }) => {
         if (phase === "preview") {
           resizing.set({ width, height });
@@ -1233,13 +1297,16 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       })
       .background(fg(0.16));
     // The frame's metrics follow its look (a border style, a toolbar window).
-    frame.onInsetsChange((insets) => stage.surfaceInsets(insets));
+    if (frame) {
+      stage.surfaceInsets(frame.getInsets());
+      frame.onInsetsChange((insets) => stage.surfaceInsets(insets));
+    }
     // Options ▸ grid size / show grid / snap reach both the surface and the
     // form's own resize handles.
     effect(() => {
       const settings = opts.settings.get();
       surface.grid(settings.gridSize).showGrid(settings.showGrid).snap(settings.snapToGrid);
-      stage.resizable({ snap: snapStep(settings), min: FORM_MIN });
+      stage.resizable({ snap: snapStep(settings), min: isSurface ? USER_CONTROL_MIN : FORM_MIN });
     });
 
     // ── Right-click: VB6's designer menu over the same commands ───────────────
@@ -1262,7 +1329,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         return;
       }
       const control = controlById(form.doc.get(), id);
-      const event = control ? controlType(control.type).events[0] : undefined;
+      const event = control ? types.get().type(control.type).events[0] : undefined;
       if (control && event) showHandler(formId, control.name, event.name);
     });
     // Read-only while the program runs (or a peer has no host).
@@ -1516,6 +1583,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const list = sortProblems(found, [
       ...order.forms.map((f) => f.id),
       ...order.modules.map((m) => m.id),
+      ...order.userControls.map((u) => u.id),
     ]);
     problemList.set(list);
     problemsView.show(list);
@@ -1902,6 +1970,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const EXPLORER_ROOT = "*project";
   const FORMS_FOLDER = "*forms";
   const MODULES_FOLDER = "*modules";
+  const USER_CONTROLS_FOLDER = "*usercontrols";
   const LIBRARIES_FOLDER = "*libraries";
   // The projects this one imports (F12), as their import lines name them:
   // each library's modules under it, one that cannot be read dimmed.
@@ -1969,6 +2038,21 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                 },
               ]
             : []),
+          ...(p.userControls.length
+            ? [
+                {
+                  id: USER_CONTROLS_FOLDER,
+                  label: "UserControls",
+                  icon: "folder",
+                  renamable: false,
+                  children: p.userControls.map((u) => ({
+                    id: u.id,
+                    label: u.doc.form.name,
+                    icon: "package",
+                  })),
+                },
+              ]
+            : []),
           ...(libs.length
             ? [
                 {
@@ -1992,7 +2076,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const picked = explorerPick.get();
     return isUnit(picked) ? picked : activeUnit();
   };
+  /** A form or a UserControl: it has a designer. */
   const isForm = (id: string | null) => id !== null && !!project.storeOf(id);
+  /** A form: it can be the startup object. */
+  const isStartupCandidate = (id: string) => project.forms.get().some((f) => f.id === id);
   /** A Libraries row: the library, and the module when it is one. */
   function libraryRow(id: string): { path: string; moduleId: string | null } | null {
     const unit = parseLibraryUnit(id);
@@ -2011,7 +2098,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     if (message) opts.onRejected(message);
   }
   const explorerTree = new Tree()
-    .expanded([EXPLORER_ROOT, FORMS_FOLDER, MODULES_FOLDER, LIBRARIES_FOLDER])
+    .expanded([EXPLORER_ROOT, FORMS_FOLDER, MODULES_FOLDER, USER_CONTROLS_FOLDER, LIBRARIES_FOLDER])
     .grow()
     .minH(0)
     .ariaLabel("Project Explorer")
@@ -2083,6 +2170,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .icon("file-text")
         .enabled(!running.get())
         .onClick(() => cx.dispatch("add-module")),
+      new Menu("Add UserControl")
+        .icon("package")
+        .enabled(!running.get())
+        .onClick(() => cx.dispatch("add-usercontrol")),
       ...(unit
         ? [
             new Menu().separator(),
@@ -2094,7 +2185,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
               .icon("delete")
               .enabled(!running.get())
               .onClick(() => opts.onRemove(unit)),
-            ...(form
+            ...(form && isStartupCandidate(unit)
               ? [
                   new Menu("Set as Startup")
                     .icon("play")
@@ -2137,6 +2228,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         explorerTool("file-text", "Add Module", () => cx.dispatch("add-module")).bindEnabled(
           computed(() => !running.get()),
         ),
+        explorerTool("package", "Add UserControl", () =>
+          cx.dispatch("add-usercontrol"),
+        ).bindEnabled(computed(() => !running.get())),
         explorerTool("delete", "Remove", () => {
           const unit = pickedUnit();
           if (unit) opts.onRemove(unit);
@@ -2391,6 +2485,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       commandButton("file-text", "Add Module", "add-module").bindEnabled(
         computed(() => !locked.get()),
       ),
+      commandButton("package", "Add UserControl", "add-usercontrol").bindEnabled(
+        computed(() => !locked.get()),
+      ),
       new ToolbarSeparator(),
       commandButton("archive", "Make App", "make-app").bindEnabled(
         computed(() => !(running.get() || opts.isPeer)),
@@ -2536,7 +2633,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       return "Tab Order: click controls in the order Tab visits them — Esc when done";
     const tool = store.tool.get();
     if (tool.kind !== "create") return store.doc.get().form.locked ? "Controls are locked" : "";
-    const label = controlType(tool.token).label;
+    const label = controlShape(tool.token).label;
     return store.sticky.get()
       ? `Placing ${label} controls — Esc to stop`
       : `Click or drag on the form to place a ${label}`;
@@ -2629,14 +2726,15 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       const job =
         what.range === "project"
           ? printJob(
+              types.get(),
               p.forms.map((f) => f.doc),
               what,
               projectName,
               p.modules,
             )
           : mod
-            ? printJob([], what, projectName, [mod])
-            : printJob(store.doc.get(), what, projectName);
+            ? printJob(types.get(), [], what, projectName, [mod])
+            : printJob(types.get(), store.doc.get(), what, projectName);
       printHost.printContent(job, options);
     },
     debugMenuItems,

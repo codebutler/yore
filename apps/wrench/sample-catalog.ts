@@ -127,6 +127,12 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "note",
   },
   {
+    file: "star-rating.wrench",
+    title: "Star Rating",
+    description: "A UserControl: five stars and a score, placed twice; each keeps its own.",
+    icon: "star-solid",
+  },
+  {
     file: "minesweeper.wrench",
     title: "Minesweeper",
     description: "The board is built at run time: one Button.new() per square.",

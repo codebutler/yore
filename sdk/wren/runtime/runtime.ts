@@ -94,6 +94,7 @@
 // unloads, and ticks through the dispatch queue (or a dialog's loop) like an
 // event; Program answers for the project.
 
+import type { JsonValue } from "../../std/json-value.ts";
 import { setWindowDrawing } from "../../gui/internal/window-drawing.ts";
 import type { KeyStrokeSample, Widget, Window } from "../../gui/toolkit.ts";
 import { Label } from "../../gui/toolkit.ts";
@@ -151,7 +152,9 @@ import type {
 import { WATCHDOG_MESSAGE } from "../debug-protocol.ts";
 import { notRespondingSheet } from "../not-responding.ts";
 import type { WrenErrorRecord } from "../diagnostics.ts";
-import { controlType, type PropValue } from "./controls/registry.ts";
+import { controlShape, type PropValue } from "./controls/registry.ts";
+import { projectControls, runControls } from "./controls/project-controls.ts";
+import { surfaceInstance, type UserControlUnit } from "./controls/user-control.ts";
 import { ROUTED_EVENTS, designTypeOf } from "./controls/widget-control.ts";
 import { wrapWidget } from "../generated/gui/toolkit/host.ts";
 import { wrapForm } from "../generated/gui/form/host.ts";
@@ -166,6 +169,7 @@ import {
   formBaseSource,
   newCopySource,
   runnableFormCode,
+  runnableUserControlCode,
   exportCallSource,
   verbCallSource,
   verbMethods,
@@ -224,6 +228,7 @@ import { type ControlSpec, type FormDoc, type FormSpec, type MenuItemSpec } from
 import {
   STARTUP_MAIN,
   hasMainRun,
+  selfPlacingUserControl,
   locateLine,
   projectSource,
   type ProjectDoc,
@@ -502,6 +507,9 @@ interface RunForm {
   inode: string | null;
   /** The user closed its window: its draft goes as the chrome decided. */
   userClose: boolean;
+  /** The UserControls on it, while it is loaded (F15): each a run form of
+   *  its own, embedded in one of this form's containers (or itself). */
+  parts: RunForm[];
 }
 
 /** An entry for a waiting dialog (the prelude's dispatch_): [form, kind,
@@ -538,6 +546,8 @@ function handlerTable(doc: FormDoc, code: string): Map<string, number> {
 
 export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): RunHandle {
   const proc = getProc(info.app);
+  /** The control types the project can use (F15). */
+  const types = projectControls(project);
   const debugging = runDebugs(info.mode);
   const serial = ++runSerial;
   let state: RunState = "starting";
@@ -581,6 +591,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       document: null,
       inode: null,
       userClose: false,
+      parts: [],
     };
     forms.set(id, f);
     for (const c of doc.controls) formOfControl.set(c.id, f);
@@ -894,6 +905,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const live = new Map<string, string>([
     ...project.forms.map((f) => [f.id, f.doc.code] as const),
     ...project.modules.map((m) => [m.id, m.code] as const),
+    ...project.userControls.map((u) => [u.id, u.doc.code] as const),
   ]);
   for (const { id, doc } of project.forms) addRunForm(id, doc);
   // Print Setup's page: every form window's page setup (this.print() and
@@ -976,10 +988,50 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return f;
   }
 
+  // ── UserControls (F15): each placed one is a run form of its own ─────────
+  /** The parts the load in progress made: [run id, UserControl id], for the
+   *  VM to make their objects before the form's Load (prelude load_). */
+  let madeParts: [string, string][] = [];
+  /** A placed UserControl's run form, by the id of the control placing it. */
+  const partOfControl = new Map<string, RunForm>();
+  /** The registry a form's controls are built with: its UserControls are
+   *  embedded as parts of it. */
+  function formControls(f: RunForm) {
+    return runControls(project, (unit, props, context) => embedPart(f, unit, props, context));
+  }
+  /** Build the UserControl `unit` placed on `host` as control
+   *  `context.controlId`: its run form (id `<unit>~<control>`, its controls'
+   *  ids suffixed the same way), loaded, its surface the control's widget. */
+  function embedPart(
+    host: RunForm,
+    unit: UserControlUnit,
+    props: Readonly<Record<string, PropValue>>,
+    context: { readonly controlId?: string },
+  ) {
+    const controlId = context.controlId;
+    if (!controlId) throw new Error(`A ${unit.doc.form.name} needs the control that places it.`);
+    const id = `${unit.id}~${controlId}`;
+    const part = forms.get(id) ?? addRunForm(id, unit.doc);
+    host.parts.push(part);
+    partOfControl.set(controlId, part);
+    loadForm(part);
+    // After its own parts: a nested UserControl's Load runs before its host's.
+    madeParts.push([part.id, unit.id]);
+    const view = part.view!;
+    return surfaceInstance(view.form, props, () => {
+      if (part.view === view) unloadForm(part);
+    });
+  }
+  /** Every part on `f`, nested ones after their host (the Unload order:
+   *  a host's before its parts', as a form's runs before its parts'). */
+  function partsOf(f: RunForm): RunForm[] {
+    return f.parts.flatMap((p) => [p, ...partsOf(p)]);
+  }
+
   function loadForm(f: RunForm): void {
     if (f.view) return;
     dbg("load", f.form.name);
-    f.view = buildRunView(f.doc);
+    f.view = buildRunView(formControls(f), f.doc);
     f.menus = buildFormMenus(f.doc);
     for (const [item, spec] of f.menus.specOf)
       if (!spec.separator) item.onClick(() => clickMenu(f, item, spec));
@@ -1257,6 +1309,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   function unloadForm(f: RunForm): void {
     dbg("unload", f.form.name);
+    // Its UserControls go with it.
+    for (const part of f.parts) if (part.view) unloadForm(part);
+    f.parts = [];
     // What its code started stops with it (Timers.every/after, Bus.on).
     formLifetimes.get(f.id)?.abort();
     formLifetimes.delete(f.id);
@@ -1384,7 +1439,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
   /** How code names a control in a message: its name, or its type's for one
    *  made at run time. */
-  const nameOf = (c: RunControl) => c.spec.name || controlType(c.spec.type).label;
+  const nameOf = (c: RunControl) => c.spec.name || controlShape(c.spec.type).label;
 
   // ── Events → handlers (F11, M1.1, T3) ────────────────────────────────────
   // An event runs the method the project file wires it to (the control's or
@@ -1415,7 +1470,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     args: Record<string, unknown>,
     extra: { serial?: number; press?: number } = {},
   ): EventData {
-    const sample = controlType(c.spec.type).sampleOf(event);
+    const sample = types.type(c.spec.type).sampleOf(event);
     if (!sample || !bindings) return { type: event, ...extra };
     const [fields] = bindings.eventWire(wrapWidget.wrap(c.instance.widget), event, args);
     return { type: event, sample_: sample, fields_: fields ?? null, ...extra };
@@ -1479,7 +1534,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const type = designTypeOf(widget);
     if (!type)
       throw new Error("Only the Toolbox's controls (Button, Label, Input …) can be put on a form.");
-    const kind = controlType(type);
+    const kind = types.type(type);
     const id = `rt_${serial}_${++madeSerial}`;
     const width = widget.getWidth() || kind.defaultSize.width;
     const height = widget.getHeight() || kind.defaultSize.height;
@@ -1528,7 +1583,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     let parent: string | null = null;
     if (parentRef !== null) {
       const container = controlOfRef(parentRef);
-      if (formOfControl.get(container.spec.id) !== f || !controlType(container.spec.type).container)
+      if (
+        formOfControl.get(container.spec.id) !== f ||
+        !controlShape(container.spec.type).container
+      )
         throw new Error("A control goes inside a GroupBox, PictureBox, Row or Column on the form.");
       if (container === c) throw new Error(`${nameOf(c)} cannot hold itself.`);
       parent = container.spec.id;
@@ -1554,7 +1612,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** Code added or took off a control: each Label's access key follows the
    *  Tab order it now labels. */
   function refreshLabels(f: RunForm): void {
-    if (f.view) pointLabels(f.view.controls.values());
+    if (f.view) pointLabels(types, f.view.controls.values());
   }
   // ── Menus ─────────────────────────────────────────────────────────────────
   /** A menu item, as its generated handle ref (its form's getter for it). */
@@ -1580,12 +1638,20 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
 
   /** A form's lifecycle step, from the prelude's Form class. */
-  async function formStep(id: string, what: string, arg: unknown): Promise<PropValue> {
+  async function formStep(id: string, what: string, arg: unknown): Promise<JsonValue> {
     const f = formById(id);
     switch (what) {
-      case "load":
+      case "load": {
+        // The parts this load made: the VM makes their objects (prelude).
+        madeParts = [];
         loadForm(f);
-        return null;
+        const made = madeParts;
+        madeParts = [];
+        return made.length ? made : null;
+      }
+      // Its UserControls, nested ones included (their Unload runs first).
+      case "parts":
+        return partsOf(f).map((p) => p.id);
       // The method wired to the form's own Load or Unload (or null).
       case "route":
         return routeOf(f, null, String(arg))?.method ?? null;
@@ -1742,6 +1808,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       const id = copyObjectId(formId, designed);
       const item = formById(formId).menus?.byId.get(id);
       if (item) return menuRef(item);
+      // A UserControl is its object in the VM (F15), by its run id.
+      const part = partOfControl.get(id);
+      if (part) return { part_: part.id };
       return widgetRef(control(id));
     }),
     // A copy of a form its class made (`Note.new(path)`): its run form's id.
@@ -2147,7 +2216,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     });
   }
   function canFocus(c: RunControl): boolean {
-    const kind = controlType(c.spec.type);
+    const kind = types.type(c.spec.type);
     return activatable(c) && kind.events.some((e) => e.name === "Focus");
   }
 
@@ -2289,7 +2358,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   function wireControl(c: RunControl): void {
     if (wired.has(c)) return;
     wired.add(c);
-    const kind = controlType(c.spec.type);
+    const kind = types.type(c.spec.type);
     for (const { name } of kind.events) {
       if (ROUTED_EVENTS.has(name) || !kind.sampleOf(name)) continue;
       c.instance.on(
@@ -2813,11 +2882,44 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         objects: formObjects(doc),
       });
     }
+    // Each UserControl's class on its base class (F15): its instances are
+    // made when a form that places one loads.
+    const partBoot: BootForm[] = [];
+    const circular = selfPlacingUserControl(project);
+    if (circular) {
+      refuse(
+        `${circular.doc.form.name} is placed inside itself, so it could never be built. Remove it from its own surface.`,
+        circular.id,
+      );
+      return;
+    }
+    for (const { id, doc } of project.userControls) {
+      const name = doc.form.name;
+      const cls = findClass(outline(doc.code), name);
+      const code = cls ? runnableUserControlCode(doc.code, name) : null;
+      if (!cls || code === null) {
+        refuse(
+          `Compile error: ${name}'s class must be declared \`class ${name} is UserControl\`.`,
+          id,
+          cls?.startLine,
+        );
+        return;
+      }
+      runnableCode.set(id, code);
+      const userConstructor = cls.members.some(
+        (m) => m.kind === "constructor" && m.name === "new" && m.params.length === 0,
+      );
+      partBoot.push({ id, name, userConstructor, handlers: [], objects: formObjects(doc) });
+    }
     const runnable: ProjectDoc = {
       ...project,
       forms: project.forms.map((f) => ({
         id: f.id,
         doc: { ...f.doc, code: runnableCode.get(f.id) ?? f.doc.code },
+      })),
+      userControls: project.userControls.map((u) => ({
+        id: u.id,
+        doc: { ...u.doc, code: runnableCode.get(u.id) ?? u.doc.code },
       })),
     };
     const startup = project.project.startup;
@@ -2850,7 +2952,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         stdlib: true,
         modules: resolved.modules,
         ...(info.file ? { mainPath: info.file } : {}),
-        library: preludeSource(preludeForms(project.forms)),
+        library: preludeSource(preludeForms(project.forms), preludeForms(project.userControls)),
         methods,
         hosts: {
           bindings: [],
@@ -2929,7 +3031,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         return;
       }
     }
-    const booted = await interpret(bootSource(boot), true);
+    const booted = await interpret(bootSource(boot, partBoot), true);
     if (over()) return;
     if (booted.rc !== 0) {
       const runtime = booted.reports.find((r) => r.kind === "runtime");

@@ -2,13 +2,13 @@
 // rule), so its `&x` becomes an access key for that control.
 
 import { expect, test } from "bun:test";
+import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import type { Label } from "../../gui/toolkit.ts";
-import { controlType } from "./controls/registry.ts";
 import type { ControlSpec } from "./form-model.ts";
 import { pointLabels } from "./label-targets.ts";
 
 function control(type: string, name: string, tabIndex: number, text?: string) {
-  const kind = controlType(type);
+  const kind = BUILTIN_CONTROLS.type(type);
   const props = { ...kind.defaultProps(name), ...(text === undefined ? {} : { text }) };
   const spec: ControlSpec = {
     id: `c_${name}`,
@@ -30,7 +30,7 @@ test("a Label's & names the next focusable control in Tab order", () => {
   const note = control("Label", "note", 1, "&Skipped");
   const nameText = control("Input", "nameText", 2);
   const phoneLabel = control("Label", "phoneLabel", 3, "&Phone:");
-  pointLabels([phoneLabel, nameText, note, nameLabel]);
+  pointLabels(BUILTIN_CONTROLS, [phoneLabel, nameText, note, nameLabel]);
   const semantics = (c: { instance: { widget: unknown } }) =>
     (c.instance.widget as Label).state.semantics;
   // Past the other Label (it takes no focus) to the Input.

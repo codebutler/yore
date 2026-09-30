@@ -208,8 +208,16 @@ class Form1 is Form {
   // Every event runs the method its Events row wires (a method's name means
   // nothing).
   doc = fm.setFormHandler(fm.setFormHandler(doc, "Load", "formLoad"), "KeyDown", "formKeyDown");
-  doc = fm.setHandler(fm.setHandler(doc, ["t1"], "Input", "typed"), ["t1"], "KeyDown", "keyDown");
-  doc = fm.setHandler(doc, ["b1"], "Click", "clicked");
+  // A handler is wired through the control types the project can use.
+  const { BUILTIN_CONTROLS: types } = await import("/sdk/wren/runtime/controls/registry.ts");
+  doc = fm.setHandler(
+    types,
+    fm.setHandler(types, doc, ["t1"], "Input", "typed"),
+    ["t1"],
+    "KeyDown",
+    "keyDown",
+  );
+  doc = fm.setHandler(types, doc, ["b1"], "Click", "clicked");
   const text = pm.serializeProject(pm.replaceForm(pm.blankProject(), "f_1", doc));
   await vfs.write("/Home/Documents/Wrench/smoke-keys.wrench", {
     type: "wrench",
@@ -588,6 +596,16 @@ await until("the Expert board", () => /Mines: 40/.test(window.__smokeRunText()))
 results.push(
   "minesweeper: a run-time Button.new() board opens safely; Expert (a shared handler) makes 15 x 15",
 );
+
+// ── F15: a UserControl placed twice ──────────────────────────────────────
+await start("star-rating.wrench");
+assert.match(evaluate(runText), /0 \/ 5[\s\S]*0 \/ 5/, "two Ratings, nothing picked");
+// Food's Rating is at (80, 20), Service's at (80, 80); inside each, the stars
+// are 20 px Icons 26 px apart from (8, 10).
+await clickAt(80 + 8 + 2 * 26 + 10, 20 + 10 + 10);
+await clickAt(80 + 8 + 4 * 26 + 10, 80 + 10 + 10);
+await until("each Rating's own score", () => /3 \/ 5[\s\S]*5 \/ 5/.test(window.__smokeRunText()));
+results.push("star-rating: a UserControl placed twice keeps its own stars (3 / 5, then 5 / 5)");
 
 // ── F17: drag and drop ───────────────────────────────────────────────────
 // A pointer drag in form coordinates: press, move in steps with the button

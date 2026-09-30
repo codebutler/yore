@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import { CONTROL_TYPES } from "./controls/registry.ts";
 import {
   bootClassSource,
@@ -128,7 +129,7 @@ describe("prelude source", () => {
   });
 
   test("event objects: the form first, then each control with its events, wiring and types", () => {
-    const objects = eventObjects({
+    const objects = eventObjects(BUILTIN_CONTROLS, {
       form: { handlers: { Load: "loaded" } },
       controls: [{ ...CONTROLS[0]!, handlers: { Click: "go" } }, ...CONTROLS.slice(1)],
       menus: [],

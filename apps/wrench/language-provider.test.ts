@@ -41,7 +41,7 @@ function serviceFor(project: ProjectDoc): WrenLanguageService {
  *  last name the position sits on. */
 function at(project: ProjectDoc, unit: string, lineText: string, expression: string) {
   const source =
-    project.forms.find((f) => f.id === unit)?.doc.code ??
+    [...project.forms, ...project.userControls].find((f) => f.id === unit)?.doc.code ??
     project.modules.find((m) => m.id === unit)!.code;
   const lines = source.split("\n");
   const line = lines.findIndex((l) => l.includes(lineText)) + 1;
@@ -659,5 +659,68 @@ describe("a project that imports a library (Phone Book → Contacts, F12)", () =
     expect(marks.map((d) => [d.line, d.message])).toEqual([
       [2, "Contacts has no Card: it declares Contacts in its modules."],
     ]);
+  });
+});
+
+describe("a control whose type nothing provides (F15.1)", () => {
+  test("is a problem on the form's class line", async () => {
+    const { unknownControlTypes } = await import("./language-provider.ts");
+    const pm = await import("../../sdk/wren/runtime/project-model.ts");
+    const p = pm.blankProject();
+    const form = p.forms[0]!;
+    const withGizmo = {
+      ...p,
+      forms: [
+        {
+          ...form,
+          doc: {
+            ...form.doc,
+            controls: [
+              {
+                id: "c_g",
+                type: "Gizmo",
+                name: "gizmo1",
+                x: 0,
+                y: 0,
+                width: 40,
+                height: 40,
+                tabIndex: 0,
+                props: {},
+              },
+            ],
+          },
+        },
+      ],
+    };
+    expect(unknownControlTypes(p, form.id)).toEqual([]);
+    const found = unknownControlTypes(withGizmo, form.id);
+    expect(found.map((d) => [d.code, d.message])).toEqual([
+      [
+        "unknown-control-type",
+        "gizmo1 is a Gizmo, which no UserControl or imported library of this project provides.",
+      ],
+    ]);
+  });
+});
+
+describe("Star Rating: a UserControl (F15.2)", () => {
+  test("its code is a unit; its controls are its members; a placed one is its class", async () => {
+    const p = await sample("star-rating.wrench");
+    const svc = serviceFor(p);
+    expect(svc.diagnostics("u_rating")).toEqual([]);
+    expect(svc.diagnostics("f_1")).toEqual([]);
+    // Inside the UserControl, its controls are members of its class.
+    const score = cell(svc, p, "u_rating", 'score.text = "%(n) / 5"', "score");
+    expect(score.hover?.text).toBe("Rating.score: Label");
+    expect(score.definition).toEqual({ kind: "provider", ref: "control:u_rating:c_score" });
+    // The class it is declared on is the object model's UserControl.
+    const base = svc.resolve("u_rating", "UserControl", { line: 7, col: 20 });
+    expect(base?.definition).toEqual({ kind: "declaration", className: "UserControl" });
+    // On the form, a placed Rating is typed by the UserControl's class.
+    const food = svc.resolve("u_rating", "Forms.Form1.food", { line: 1, col: 1 });
+    expect(food?.definition).toEqual({ kind: "provider", ref: "control:f_1:c_rating1" });
+    expect(food?.type).toEqual({ kind: "class", name: "Rating" });
+    // Go to Symbol lists it as a UserControl.
+    expect(svc.workspaceSymbols().find((s) => s.name === "Rating")?.kind).toBe("usercontrol");
   });
 });

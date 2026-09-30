@@ -20,7 +20,7 @@ import { Font } from "../../sdk/std/font.ts";
 import { COLOR_TEXT_HINT, colorText } from "../../sdk/wren/runtime/controls/appearance.ts";
 import { FONT_FAMILIES } from "../../sdk/std/font/families.ts";
 import {
-  controlType,
+  type ControlRegistry,
   type PropSpec,
   type PropValue,
 } from "../../sdk/wren/runtime/controls/registry.ts";
@@ -30,6 +30,7 @@ import {
   renameForm,
   resizeControl,
   setFormProp,
+  USER_CONTROL_MIN,
   type FormPropKey,
   setProp,
   setTabIndex,
@@ -52,7 +53,7 @@ import {
   anchorValue,
 } from "../../sdk/wren/runtime/layout.ts";
 import { findClass, outline } from "../../sdk/wren/runtime/code-model.ts";
-import { FORM_EVENTS } from "../../sdk/wren/runtime/prelude.ts";
+import { FORM_EVENTS, USER_CONTROL_EVENTS } from "../../sdk/wren/runtime/prelude.ts";
 
 /** The form's own rows: what the designer stores about a form (FormSpec) —
  *  its toolkit Form's title, content size and background, the frame switches
@@ -147,6 +148,32 @@ export const FORM_PROPS: readonly PropSpec[] = [
   },
 ];
 
+/** A UserControl surface's own rows (F15): it is no window, so it has only
+ *  its name and its size. */
+const USER_CONTROL_PROPS: readonly PropSpec[] = [
+  {
+    key: "name",
+    label: "(Name)",
+    kind: "text",
+    description:
+      "The UserControl's class name in code (`class Rating is UserControl`), and the control type a form places. Renaming it renames the class.",
+  },
+  {
+    key: "width",
+    label: "Width",
+    kind: "number",
+    min: USER_CONTROL_MIN.width,
+    description: "Width a placed one starts at, in pixels.",
+  },
+  {
+    key: "height",
+    label: "Height",
+    kind: "number",
+    min: USER_CONTROL_MIN.height,
+    description: "Height a placed one starts at, in pixels.",
+  },
+];
+
 /** The window switches that do nothing without a titlebar. */
 const TITLED_SWITCHES = new Set(["resizable", "closable", "minimizable", "maximizable"]);
 
@@ -214,16 +241,23 @@ function readOnly(spec: PropSpec, why: string): PropSpec {
 /** The rows for a selection: the form's when nothing is selected, one type's
  *  rows for a single control, and the intersection (by key) for several —
  *  minus `(Name)`, which cannot mean anything for two controls at once. */
-export function specsFor(doc: FormDoc, ids: readonly string[]): readonly PropSpec[] {
+export function specsFor(
+  types: ControlRegistry,
+  doc: FormDoc,
+  ids: readonly string[],
+): readonly PropSpec[] {
   const controls = selectedControls(doc, ids);
-  if (!controls.length) return [...formSpecs(doc), ...eventRows(doc, FORM_EVENTS)];
-  const types = [...new Set(controls.map((c) => c.type))];
-  let specs = controlType(types[0]!).props;
-  for (const type of types.slice(1)) {
-    const keys = new Set(controlType(type).props.map((p) => p.key));
+  if (!controls.length)
+    return doc.form.userControl
+      ? [...USER_CONTROL_PROPS, ...eventRows(doc, USER_CONTROL_EVENTS)]
+      : [...formSpecs(doc), ...eventRows(doc, FORM_EVENTS)];
+  const kinds = [...new Set(controls.map((c) => c.type))];
+  let specs = types.type(kinds[0]!).props;
+  for (const type of kinds.slice(1)) {
+    const keys = new Set(types.type(type).props.map((p) => p.key));
     specs = specs.filter((p) => keys.has(p.key));
   }
-  specs = [...placementSpecs(doc, controls, specs), ...eventSpecs(doc, controls)];
+  specs = [...placementSpecs(doc, controls, specs), ...eventSpecs(types, doc, controls)];
   return controls.length > 1 ? specs.filter((p) => p.key !== "name") : specs;
 }
 
@@ -274,12 +308,18 @@ export function handlerChoices(doc: FormDoc): string[] {
   return [...names].sort((a, b) => a.localeCompare(b));
 }
 
-function eventSpecs(doc: FormDoc, controls: readonly ControlSpec[]): PropSpec[] {
+function eventSpecs(
+  types: ControlRegistry,
+  doc: FormDoc,
+  controls: readonly ControlSpec[],
+): PropSpec[] {
   const [first, ...rest] = controls;
   if (!first) return [];
-  const shared = controlType(first.type).events.filter((e) =>
-    rest.every((c) => controlType(c.type).events.some((o) => o.name === e.name)),
-  );
+  const shared = types
+    .type(first.type)
+    .events.filter((e) =>
+      rest.every((c) => types.type(c.type).events.some((o) => o.name === e.name)),
+    );
   return eventRows(doc, shared);
 }
 
@@ -461,12 +501,13 @@ function asLaidOut(control: ControlSpec, laidOut: LaidOut | undefined): ControlS
 /** Values for every spec in the selection, plus the keys where the selected
  *  controls disagree (rendered blank; an edit still applies to all). */
 export function valuesFor(
+  types: ControlRegistry,
   doc: FormDoc,
   ids: readonly string[],
   laidOut?: LaidOut,
 ): { values: GridValues; mixed: readonly string[] } {
   const controls = selectedControls(doc, ids).map((c) => asLaidOut(c, laidOut));
-  const specs = specsFor(doc, ids);
+  const specs = specsFor(types, doc, ids);
   const values: Record<string, GridValue> = {};
   const mixed: string[] = [];
   const targets: (ControlSpec | null)[] = controls.length ? controls : [null];
@@ -492,8 +533,12 @@ const ALWAYS_SET = new Set(["name", "left", "top", "tabIndex"]);
  *  type — the grid bolds every value that differs. A control's defaults can
  *  depend on its name (a Label's Text starts as its name), so they are
  *  computed per object, never baked into the sections. */
-export function defaultsFor(doc: FormDoc, ids: readonly string[]): GridValues {
-  const specs = specsFor(doc, ids);
+export function defaultsFor(
+  types: ControlRegistry,
+  doc: FormDoc,
+  ids: readonly string[],
+): GridValues {
+  const specs = specsFor(types, doc, ids);
   const control = selectedControls(doc, ids)[0];
   const out: Record<string, GridValue> = {};
   if (!control) {
@@ -508,7 +553,7 @@ export function defaultsFor(doc: FormDoc, ids: readonly string[]): GridValues {
       if (!ALWAYS_SET.has(spec.key)) out[spec.key] = toGridValue(readProp(fresh, null, spec.key));
     return out;
   }
-  const kind = controlType(control.type);
+  const kind = types.type(control.type);
   // A fresh control has every event on its default handler.
   const { handlers: _handlers, ...plain } = control;
   const fresh: ControlSpec = {
@@ -572,6 +617,7 @@ function coerce(spec: PropSpec, value: GridValue, clamp: boolean): PropValue {
 /** One grid edit → one document. Throws `PropertyEditError` with the message
  *  the user should see (a bad name, a bad colour, a read-only row). */
 export function applyPropertyEdit(
+  types: ControlRegistry,
   doc: FormDoc,
   ids: readonly string[],
   key: string,
@@ -581,7 +627,7 @@ export function applyPropertyEdit(
   elsewhere?: ProjectNames,
   laidOut?: LaidOut,
 ): FormDoc {
-  const specs = specsFor(doc, ids);
+  const specs = specsFor(types, doc, ids);
   const spec = specs.find((p) => p.key === key);
   if (!spec) return doc;
   if (spec.kind === "readonly")
@@ -600,6 +646,7 @@ export function applyPropertyEdit(
   }
   if (event !== null) {
     return setHandler(
+      types,
       doc,
       controls.map((c) => c.id),
       event,

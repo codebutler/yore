@@ -70,7 +70,7 @@
 // passed to close(result), or null when the user closed its window.
 
 import type { FormDoc, MenuItemSpec } from "./form-model.ts";
-import { controlType } from "./controls/registry.ts";
+import type { ControlRegistry } from "./controls/registry.ts";
 import type { EventSpec } from "./controls/types.ts";
 import { Form as FormDesc } from "../generated/gui/form/Form.ts";
 import { FORM_OBJECT, findClass, outline, tokenize, type EventObject } from "./code-model.ts";
@@ -273,8 +273,20 @@ class WrenchForms_ {
       mine = {}
       __own[fid] = mine
     }
-    if (mine[id] == null) mine[id] = Refs_.get(Host.callJSON("wrench.control", [fid, id]))
+    if (mine[id] == null) {
+      var ref = Host.callJSON("wrench.control", [fid, id])
+      // A UserControl on the form is its object (F15), not a widget.
+      mine[id] = ref is Map && ref.containsKey("part_") ? byId_(ref["part_"]) : Refs_.get(ref)
+    }
     return mine[id]
+  }
+  // A UserControl's object on a loaded form (F15): its run id is its own.
+  static addPart_(fid, part) {
+    if (__byId == null) __byId = {}
+    if (__loaded == null) __loaded = {}
+    __byId[fid] = part
+    part.bind_(fid)
+    __loaded[fid] = true
   }
   // A form's run instance, by its id; it adopts the toolkit Form the host
   // made for it (a fresh one after every unload).
@@ -314,6 +326,15 @@ class WrenchForms_ {
     if (fid != null && !loaded_(fid)) byId_(fid).load()
   }
 }
+// The project's UserControls' makers (F15): boot registers one per
+// UserControl (its run class is declared after the project's text).
+class WrenchParts_ {
+  static maker_(docId, fn) {
+    if (__makers == null) __makers = {}
+    __makers[docId] = fn
+  }
+  static make_(docId) { __makers[docId].call() }
+}
 // Wrench's lifecycle around the toolkit Form each designed form is (its run
 // class's show, showDialog, load, hide and close call these): the form's
 // Load runs here, in the VM, before the host shows the window (its event's
@@ -325,7 +346,19 @@ class WrenchForm_ {
     var fid = form.fid_
     if (WrenchForms_.loaded_(fid)) return
     WrenchForms_.loaded_(fid, true)
-    WrenchHost_.form_(fid, "load")
+    // The load builds the form's UserControls (F15): each is an object of
+    // its class, made here before anything can raise an event on it, and
+    // its own Load runs before the form's.
+    var parts = WrenchHost_.form_(fid, "load")
+    if (parts != null) {
+      for (p in parts) WrenchForms_.addPart_(p[0], WrenchParts_.make_(p[1]))
+      for (p in parts) {
+        var part = WrenchForms_.byId_(p[0])
+        var was = WrenchHost_.enter_(p[0])
+        lifecycle_(part, "Load", {"arg": null})
+        WrenchHost_.leave_(was)
+      }
+    }
     var outer = WrenchHost_.enter_(fid)
     lifecycle_(form, "Load", {"arg": arg})
     WrenchHost_.leave_(outer)
@@ -366,7 +399,15 @@ class WrenchForm_ {
     var outer = WrenchHost_.enter_(fid)
     lifecycle_(form, "Unload", {})
     WrenchHost_.leave_(outer)
+    // Its UserControls go with it: their Unload, then they are let go.
+    var parts = WrenchHost_.form_(fid, "parts")
+    for (p in parts) {
+      var was = WrenchHost_.enter_(p)
+      lifecycle_(WrenchForms_.byId_(p), "Unload", {})
+      WrenchHost_.leave_(was)
+    }
     WrenchForms_.loaded_(fid, false)
+    for (p in parts) WrenchForms_.loaded_(p, false)
     WrenchHost_.form_(fid, "unload")
     // Its window is gone; a later load shows a fresh one.
     form.init_(Host.callJSON("wrench.formRef", fid))
@@ -390,7 +431,10 @@ function formsClass(forms: readonly PreludeForm[]): string {
 
 /** The whole prelude for a project's forms. Every registry type gets its
  *  class, used or not, so `is TextBox` checks work whatever is on a form. */
-export function preludeSource(forms: readonly PreludeForm[]): string {
+export function preludeSource(
+  forms: readonly PreludeForm[],
+  userControls: readonly PreludeForm[] = [],
+): string {
   const parts = [
     HOST_SOURCE,
     formsClass(forms),
@@ -405,6 +449,17 @@ export function preludeSource(forms: readonly PreludeForm[]): string {
         objects: formObjects(f),
       }),
     ),
+    // What a UserControl's class says it is: the live check compiles it as
+    // written; a run reads it as its base class (runnableUserControlCode).
+    ...(userControls.length ? ["class UserControl {}"] : []),
+    ...userControls.map((u) =>
+      userControlBaseSource({
+        id: u.id,
+        name: u.name,
+        handlers: u.handlers ?? [],
+        objects: formObjects(u),
+      }),
+    ),
   ];
   return parts.join("\n") + "\n";
 }
@@ -415,7 +470,9 @@ export const PRELUDE_CLASS_NAMES: readonly string[] = [
   "WrenchHost_",
   "WrenchForms_",
   "WrenchForm_",
+  "WrenchParts_",
   "Forms",
+  "UserControl",
 ];
 
 /** A handler the boot subclass can raise: its method name and arity. */
@@ -516,6 +573,53 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
   return lines.join("\n");
 }
 
+/** A UserControl's base class (F15): what its `is UserControl` compiles
+ *  against at run time (`class Rating is Rating__UserControl_`). */
+export function userControlBaseName(name: string): string {
+  return `${name}__UserControl_`;
+}
+
+/** A UserControl's code as the run compiles it: its class's superclass
+ *  `UserControl` read as its base class; null when it does not say so. */
+export function runnableUserControlCode(code: string, name: string): string | null {
+  const tokens = tokenize(code);
+  for (let i = 0; i + 3 < tokens.length; i++) {
+    const [c, n, is, sup] = [tokens[i]!, tokens[i + 1]!, tokens[i + 2]!, tokens[i + 3]!];
+    if (c.text !== "class" || n.text !== name || is.text !== "is") continue;
+    if (sup.text !== "UserControl") return null;
+    return code.slice(0, sup.start) + userControlBaseName(name) + code.slice(sup.end);
+  }
+  return null;
+}
+
+/** One UserControl's base class, declared in the prelude (F15). Like a
+ *  form's, it has a getter per control on its surface and dispatches its
+ *  handlers by name, but it is no window: each instance is embedded in the
+ *  form that places it, and gets its run id there (WrenchForms_.addPart_). */
+export function userControlBaseSource(u: Omit<BootForm, "userConstructor">): string {
+  const lines = [
+    `class ${userControlBaseName(u.name)} {`,
+    `  bind_(fid) { _fid = fid }`,
+    `  fid_ { _fid }`,
+    `  toString { ${wrenString(u.name)} }`,
+    // WrenchForms_.ensure_ loads a form on its first use; a UserControl
+    // loads only with the form that places it.
+    `  load() { Fiber.abort(${wrenString(`A ${u.name} loads with the form it is on, and that form is not loaded.`)}) }`,
+    `  controls { WrenchForm_.group_(fid_, null) }`,
+    `  group(name) { WrenchForm_.group_(fid_, name) }`,
+    ...u.objects.map((o) => `  ${o.name} { WrenchForms_.own_(this, ${wrenString(o.id)}) }`),
+    "  raise_(method, args) {",
+  ];
+  for (const h of u.handlers) {
+    const args = Array.from({ length: h.arity }, (_, i) => `args.count > ${i} ? args[${i}] : null`);
+    lines.push(
+      `    if (method == ${wrenString(h.method)}) return this.${h.method}(${args.join(", ")})`,
+    );
+  }
+  lines.push("    return null", "  }", "}");
+  return lines.join("\n");
+}
+
 /** One form's run class, declared AFTER the user's text: it makes the
  *  form's default copy, `super()` running the user's own `construct new()`
  *  when there is one. */
@@ -531,9 +635,15 @@ export function bootClassSource(form: Pick<BootForm, "name" | "userConstructor">
  *  is loaded yet: that is the startup's (or code's) show(). */
 export function bootSource(
   forms: readonly Pick<BootForm, "id" | "name" | "userConstructor">[],
+  userControls: readonly Pick<BootForm, "id" | "name" | "userConstructor">[] = [],
 ): string {
   return [
     ...forms.map((f) => bootClassSource(f)),
+    // A UserControl's instances are made when a form that places it loads.
+    ...userControls.map((u) => bootClassSource(u)),
+    ...userControls.map(
+      (u) => `WrenchParts_.maker_(${wrenString(u.id)}, Fn.new { ${runClassName(u.name)}.new() })`,
+    ),
     ...forms.map((f) => `WrenchForms_.add_(${wrenString(f.id)}, ${runClassName(f.name)}.new())`),
     "WrenchHost_.listen_()",
   ].join("\n");
@@ -813,28 +923,56 @@ export const FORM_MEMBER_NAMES: ReadonlySet<string> = new Set([
   "toString",
 ]);
 
+/** A surface's events: its own lifecycle, which runs with the form it is on. */
+export const USER_CONTROL_EVENTS = FORM_EVENTS.flatMap((e) =>
+  e.name === "Load"
+    ? [
+        {
+          ...e,
+          description:
+            "The form it is on is loading: set it up here, before the form's own Load runs.",
+        },
+      ]
+    : e.name === "Unload"
+      ? [
+          {
+            ...e,
+            description: "The form it is on is closing: this runs after the form's own Unload.",
+          },
+        ]
+      : [],
+);
+
 /** Every object on a form whose events code can handle — the form itself,
  *  each named control, each named menu item — with its events, what each is
  *  wired to, and the type a handler's parameter takes. */
-export function eventObjects(doc: {
-  readonly form?: { readonly handlers?: Readonly<Record<string, string>> };
-  readonly controls: readonly (PreludeControl & {
-    readonly handlers?: Readonly<Record<string, string>>;
-  })[];
-  readonly menus?: readonly MenuItemSpec[];
-}): EventObject[] {
+export function eventObjects(
+  types: ControlRegistry,
+  doc: {
+    readonly form?: {
+      readonly handlers?: Readonly<Record<string, string>>;
+      readonly userControl?: true;
+    };
+    readonly controls: readonly (PreludeControl & {
+      readonly handlers?: Readonly<Record<string, string>>;
+    })[];
+    readonly menus?: readonly MenuItemSpec[];
+  },
+): EventObject[] {
+  // A UserControl's surface has its lifecycle only; a form, its window's events too.
+  const own = doc.form?.userControl ? USER_CONTROL_EVENTS : FORM_EVENTS;
   return [
     {
       name: FORM_OBJECT,
       own: true,
-      events: FORM_EVENTS.map((e) => e.name),
+      events: own.map((e) => e.name),
       wired: doc.form?.handlers ?? {},
-      samples: Object.fromEntries(FORM_EVENTS.map((e) => [e.name, e.sample])),
+      samples: Object.fromEntries(own.map((e) => [e.name, e.sample])),
     },
     ...doc.controls
       .filter((c) => c.name)
       .map((c): EventObject => {
-        const type = controlType(c.type);
+        const type = types.type(c.type);
         return {
           name: c.name,
           events: type.events.map((e) => e.name),

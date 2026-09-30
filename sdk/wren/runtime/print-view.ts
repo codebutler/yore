@@ -23,7 +23,7 @@ import {
   type Widget,
 } from "../../gui/toolkit.ts";
 import { colorOf } from "./controls/appearance.ts";
-import { controlType, type AnyControlInstance } from "./controls/registry.ts";
+import { type AnyControlInstance, type ControlRegistry } from "./controls/registry.ts";
 import { pointLabels } from "./label-targets.ts";
 import { formFrameLook } from "./form-chrome.ts";
 import { flowOfControl, parentMap, type ControlSpec, type FormDoc } from "./form-model.ts";
@@ -37,21 +37,28 @@ function heading(text: string): Heading {
 
 /** The form as the designer draws it: its window frame, its colour, and
  *  every control at its place in z-order. */
-function formImage(doc: FormDoc): Widget {
-  const form = new Box()
-    .relative()
-    .w(doc.form.width)
-    .h(doc.form.height)
-    .clip()
+function formImage(types: ControlRegistry, doc: FormDoc): Widget {
+  const form = surfaceImage(types, doc)
     .background(colorOf(doc.form.backColor) ?? bgWindow())
     .foreground(fg());
+  const frame = new WindowFramePreview(form)
+    .bindLook(signal(formFrameLook(doc.form)))
+    .bindClientSize(signal({ width: doc.form.width, height: doc.form.height }));
+  return new Box().flexRow().items("start").child(frame);
+}
+
+/** A form's (or a UserControl's, F15) surface as the designer draws it:
+ *  every control at its place in z-order, built in design mode, in a box of
+ *  the surface's size. Disposing the box disposes them. */
+export function surfaceImage(types: ControlRegistry, doc: FormDoc): Box {
+  const form = new Box().relative().w(doc.form.width).h(doc.form.height).clip();
   // Each control in its container's box, in that container's frame.
   const parents = parentMap(doc.controls);
   const boxes = new Map<string, Widget>();
   const built: { spec: ControlSpec; instance: AnyControlInstance }[] = [];
   const layers = new Map<string, Widget>();
   doc.controls.forEach((control, z) => {
-    const kind = controlType(control.type);
+    const kind = types.type(control.type);
     const instance = kind.build("design", control.props);
     built.push({ spec: control, instance });
     form.own(() => instance.dispose());
@@ -67,15 +74,12 @@ function formImage(doc: FormDoc): Widget {
     boxes.set(control.id, box);
   });
   // A Label's access key shows underlined, as on the running form.
-  pointLabels(built);
+  pointLabels(types, built);
   for (const control of doc.controls) {
     const parent = parents.get(control.id) ?? null;
     (parent ? (layers.get(parent) ?? boxes.get(parent)!) : form).child(boxes.get(control.id)!);
   }
-  const frame = new WindowFramePreview(form)
-    .bindLook(signal(formFrameLook(doc.form)))
-    .bindClientSize(signal({ width: doc.form.width, height: doc.form.height }));
-  return new Box().flexRow().items("start").child(frame);
+  return form;
 }
 
 function listing(text: string): CodeBlock {
@@ -91,13 +95,14 @@ export interface PrintModule {
 /** Print…: the sections `what` asks for, in VB6's order — for one form, or
  *  (Range: Project) every form, then every module's code. */
 export function printJob(
+  types: ControlRegistry,
   doc: FormDoc | readonly FormDoc[],
   what: PrintWhat,
   projectName: string,
   modules: readonly PrintModule[] = [],
 ): Widget {
   const docs: readonly FormDoc[] = Array.isArray(doc) ? doc : [doc as FormDoc];
-  const sections = docs.flatMap((d) => formSections(d, what, projectName));
+  const sections = docs.flatMap((d) => formSections(types, d, what, projectName));
   if (what.code)
     for (const m of modules)
       sections.push(
@@ -109,11 +114,16 @@ export function printJob(
   return new Box().foreground(fg()).children(sections);
 }
 
-function formSections(doc: FormDoc, what: PrintWhat, projectName: string): Widget[] {
+function formSections(
+  types: ControlRegistry,
+  doc: FormDoc,
+  what: PrintWhat,
+  projectName: string,
+): Widget[] {
   const name = doc.form.name;
   const sections: Widget[] = [];
   if (what.formImage)
-    sections.push(new Box().children([heading(`${projectName} — ${name}`), formImage(doc)]));
+    sections.push(new Box().children([heading(`${projectName} — ${name}`), formImage(types, doc)]));
   if (what.code)
     sections.push(
       new Box().children([heading(`${projectName} — ${name} (Code)`), listing(doc.code)]),

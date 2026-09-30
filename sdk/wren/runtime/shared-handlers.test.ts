@@ -8,6 +8,7 @@
 // the user only, never for code setting a property.
 
 import { describe, expect, test } from "bun:test";
+import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import { addControl, blankForm, setCode, setHandler, setProp, type FormDoc } from "./form-model.ts";
 import { blankProject, replaceForm } from "./project-model.ts";
 import { addMenuItem, setMenuProp } from "./menu-model.ts";
@@ -43,7 +44,7 @@ class Form1 is Form {
   }
 }
 `);
-    doc = setHandler(doc, ["b1", "b2", "k1"], "Click", "digitClick");
+    doc = setHandler(BUILTIN_CONTROLS, doc, ["b1", "b2", "k1"], "Click", "digitClick");
     const sample = await run(doc);
     await sample.fire("button1", "Click");
     await sample.fire("button2", "Click");
@@ -67,8 +68,8 @@ class Form1 is Form {
   button1_KeyUp(e) { System.print([e.kind, e.key]) }
 }
 `);
-    doc = setHandler(doc, ["b1", "l1"], "MouseDown", "anyDown");
-    doc = setHandler(doc, ["b1"], "KeyDown", "anyKey");
+    doc = setHandler(BUILTIN_CONTROLS, doc, ["b1", "l1"], "MouseDown", "anyDown");
+    doc = setHandler(BUILTIN_CONTROLS, doc, ["b1"], "KeyDown", "anyKey");
     const sample = await run(doc);
     await sample.fire("label1", "MouseDown", {
       button: "right",
@@ -129,7 +130,7 @@ class Form1 is Form {
   Form_Load(e) { System.print("named for the form") }
 }
 `);
-    doc = setHandler(doc, ["b2"], "Click", "shared");
+    doc = setHandler(BUILTIN_CONTROLS, doc, ["b2"], "Click", "shared");
     // No fixture wiring here: only what the Events panel set.
     const sample = await startTestRun(replaceForm(blankProject(), "f_1", doc));
     await sample.fire("button1", "Click");
@@ -138,7 +139,11 @@ class Form1 is Form {
     // Wired, the same method runs; unwired again, it does not.
     sample.vm.dispose();
     const wired = await startTestRun(
-      replaceForm(blankProject(), "f_1", setHandler(doc, ["b1"], "Click", "button1_Click")),
+      replaceForm(
+        blankProject(),
+        "f_1",
+        setHandler(BUILTIN_CONTROLS, doc, ["b1"], "Click", "button1_Click"),
+      ),
     );
     await wired.fire("button1", "Click");
     expect(wired.vm.output()).toBe("named for it\n");
@@ -150,7 +155,7 @@ class Form1 is Form {
     doc = addControl(doc, "Input", { rect: { x: 0, y: 0 }, id: "t1" }).doc;
     doc = addControl(doc, "Input", { rect: { x: 0, y: 40 }, id: "t2" }).doc;
     doc = addControl(doc, "Button", { rect: { x: 0, y: 80 }, id: "b" }).doc;
-    doc = setHandler(doc, ["t2"], "Input", "edited");
+    doc = setHandler(BUILTIN_CONTROLS, doc, ["t2"], "Input", "edited");
     doc = setCode(
       doc,
       `import "gui/form" for Form

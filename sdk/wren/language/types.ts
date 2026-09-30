@@ -218,7 +218,7 @@ export interface LanguageProvider {
   handlerClass?(unit: string): string | null;
   /** What a class of the program is, for a symbol list's icon (Wrench: a
    *  form's class, a module's). */
-  classRole?(className: string): "form" | "module" | null;
+  classRole?(className: string): "form" | "module" | "usercontrol" | null;
 }
 
 /** A resolved name or chain: what hover shows, Go to Definition opens, and
@@ -429,6 +429,10 @@ export type DiagnosticCode =
    *  `Exports` static method, and not one the document is on its own
    *  (Wrench's rule, Project Properties ▸ Document). */
   | "unanswered-export"
+  /** A form's control whose type nothing the project has provides: not a
+   *  Toolbox control, a UserControl of the project, or one of an imported
+   *  library (Wrench's rule, F15). */
+  | "unknown-control-type"
   /** An import of another project that cannot be used: no file there, not
    *  a project, or a name it does not declare (Wrench's rule, F12). */
   | "library-import"
@@ -567,7 +571,7 @@ export interface CodeAction {
 
 // ── Symbol search (Go to Symbol) ───────────────────────────────────────────
 
-export type WorkspaceSymbolKind = SymbolKind | "form" | "module" | "control";
+export type WorkspaceSymbolKind = SymbolKind | "form" | "module" | "usercontrol" | "control";
 
 /** One thing the program declares, for Go to Symbol. */
 export interface WorkspaceSymbol {

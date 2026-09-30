@@ -29,7 +29,12 @@
 // store can hand identity-retained rows to `each()` / `DesignSurface`.
 
 import { Color, normalizeHex } from "../../std/color.ts";
-import { controlType, CONTROL_TYPES } from "./controls/registry.ts";
+import {
+  builtinControlType,
+  controlShape,
+  CONTROL_TYPES,
+  type ControlRegistry,
+} from "./controls/registry.ts";
 import { FORM_MEMBER_NAMES, PRELUDE_CLASS_NAMES } from "./prelude.ts";
 import { WREN_KEYWORDS, findClass, outline } from "./code-model.ts";
 import { anchoredRect, axisMode, effectiveAnchors, flowOf, type FlowProps } from "./layout.ts";
@@ -41,11 +46,15 @@ export const SAVE_DEBOUNCE_MS = 400;
 /** A form cannot shrink below this (the surface grip would otherwise hide
  *  every control behind a 10×10 artboard). */
 export const FORM_MIN = { width: 100, height: 60 } as const;
+/** The smallest a UserControl's surface may be (F15): a control, not a window. */
+export const USER_CONTROL_MIN = { width: 16, height: 16 } as const;
 export const DEFAULT_FORM_SIZE = { width: 480, height: 320 } as const;
 
 /** Forms and modules are classes: `class Main is Form`, `Forms.Main`,
  *  `Contacts.load()`. A capitalised name is a module-level name in Wren. */
 export const CLASS_NAME_RE = /^[A-Z][A-Za-z0-9_]*$/;
+/** A stored control type: a Toolbox control's class, or a UserControl's. */
+const CONTROL_NAME_TYPE_RE = CLASS_NAME_RE;
 
 /** Controls and menu items belong to their form (M2): inside the form's code
  *  a lowercase bare name is a send to `this`, and the form's run class has
@@ -93,6 +102,11 @@ export interface FormSpec {
    *  with the event (`loaded(e as FormLoadEvent)`). An event with no entry
    *  runs nothing. */
   readonly handlers?: Readonly<Record<string, string>>;
+  /** A UserControl's surface (F15), not a window: its size may be as small
+   *  as USER_CONTROL_MIN, and its only own rows are (Name), its size and
+   *  its Load/Unload. In memory only: the project file says so by where the
+   *  surface is (`userControls`). */
+  readonly userControl?: true;
 }
 
 export interface ControlSpec {
@@ -247,7 +261,7 @@ export function validateControlName(
 /** A control type's name stem: its prefix, lowercase-first (`Button` →
  *  `button`, `HSlider` → `hSlider`). */
 export function nameStem(type: string): string {
-  const prefix = controlType(type).namePrefix;
+  const prefix = controlShape(type).namePrefix;
   return prefix[0]!.toLowerCase() + prefix.slice(1);
 }
 
@@ -404,6 +418,7 @@ export function setFormHandler(doc: FormDoc, event: string, method: string | nul
 /** Wire `event` of every control in `ids` to `method` (null = unwire it).
  *  Controls whose type has no such event are left alone. */
 export function setHandler(
+  types: ControlRegistry,
   doc: FormDoc,
   ids: readonly string[],
   event: string,
@@ -414,7 +429,7 @@ export function setHandler(
   const wanted = new Set(ids);
   let changed = false;
   const controls = doc.controls.map((c) => {
-    if (!wanted.has(c.id) || !controlType(c.type).events.some((e) => e.name === event)) return c;
+    if (!wanted.has(c.id) || !types.type(c.type).events.some((e) => e.name === event)) return c;
     if ((c.handlers?.[event] ?? null) === method) return c;
     const handlers = withHandler(c.handlers, event, method);
     const { handlers: _old, ...base } = c;
@@ -429,7 +444,7 @@ export function setHandler(
 /** Keeps a control inside its frame (`bounds`: its container's size, or
  *  the form's) and at least its type's minimum size. */
 function clampRect(rect: Rect, type: string, bounds: Size): Rect {
-  const min = controlType(type).minSize;
+  const min = controlShape(type).minSize;
   const width = Math.max(min.width, Math.min(rect.width, bounds.width));
   const height = Math.max(min.height, Math.min(rect.height, bounds.height));
   const x = Math.max(0, Math.min(rect.x, bounds.width - width));
@@ -446,7 +461,7 @@ export interface Size {
 
 /** Whether controls of this type can hold others. */
 export function isContainerType(type: string): boolean {
-  return controlType(type).container === true;
+  return controlShape(type).container;
 }
 
 /** Each control's container id, or null for the form: a parent that is
@@ -464,7 +479,7 @@ export function parentMap(controls: readonly ControlSpec[]): Map<string, string 
 
 /** A Row's or Column's layout; null for any other control. */
 export function flowOfControl(control: ControlSpec | undefined): FlowProps | null {
-  const direction = control ? controlType(control.type).flow : undefined;
+  const direction = control ? controlShape(control.type).flow : undefined;
   return control && direction ? flowOf(direction, control.props) : null;
 }
 
@@ -486,7 +501,7 @@ function reanchor(controls: ControlSpec[], parent: string | null, was: Size, now
   if (container && flowOfControl(container)) return;
   controls.forEach((c, i) => {
     if ((parents.get(c.id) ?? null) !== parent) return;
-    const min = controlType(c.type).minSize;
+    const min = controlShape(c.type).minSize;
     const next = anchoredRect(c, effectiveAnchors(c.props), was, now, min);
     if (sameRect(next, c)) return;
     controls[i] = { ...c, ...next };
@@ -505,7 +520,7 @@ export function fitHuggingBoxes(doc: FormDoc): FormDoc {
   const hugging = doc.controls.filter(
     (c) =>
       isContainerType(c.type) &&
-      !controlType(c.type).flow &&
+      !controlShape(c.type).flow &&
       (axisMode(c.props, "width") === "hug" || axisMode(c.props, "height") === "hug"),
   );
   if (!hugging.length) return doc;
@@ -576,7 +591,8 @@ export function settleExclusive(doc: FormDoc, arrived: readonly string[]): FormD
   for (const id of arrived) {
     const control = controlById(out, id);
     if (!control) continue;
-    for (const spec of controlType(control.type).props) {
+    // Only a Toolbox control has exclusive options (a Radio's Value).
+    for (const spec of builtinControlType(control.type)?.props ?? []) {
       if (spec.exclusive !== "container" || control.props[spec.key] !== true) continue;
       const held = exclusivePeers(out, control, "container").some(
         (peer) => !moved.has(peer.id) && peer.props[spec.key] === true,
@@ -726,7 +742,7 @@ export function addControl(
   type: string,
   options: AddControlOptions,
 ): { doc: FormDoc; control: ControlSpec } {
-  const kind = controlType(type);
+  const kind = controlShape(type);
   const name = options.name ?? nextName(type, doc);
   const into = options.parent ? controlById(doc, options.parent) : undefined;
   const parent = into && isContainerType(into.type) ? into.id : null;
@@ -747,7 +763,8 @@ export function addControl(
     ...rect,
     tabIndex: doc.controls.length,
     ...(parent ? { parent } : {}),
-    props: kind.defaultProps(name),
+    // A UserControl's instance keeps only what the host sets (F15).
+    props: builtinControlType(type)?.defaultProps(name) ?? {},
   };
   return { doc: { ...doc, controls: [...doc.controls, control] }, control };
 }
@@ -818,7 +835,8 @@ export function setFormProp<K extends FormPropKey>(
 ): FormDoc {
   let next = value;
   if (key === "width" || key === "height") {
-    const floor = key === "width" ? FORM_MIN.width : FORM_MIN.height;
+    const min = doc.form.userControl ? USER_CONTROL_MIN : FORM_MIN;
+    const floor = key === "width" ? min.width : min.height;
     const n = Math.round(Number(value));
     next = Math.max(floor, Number.isFinite(n) ? n : floor) as FormSpec[K];
   }
@@ -1062,9 +1080,7 @@ function colorFromYaml(value: unknown): string | null {
 /** The keys of a control type's colour props. */
 function colorKeys(type: string): ReadonlySet<string> {
   return new Set(
-    controlType(type)
-      .props.filter((p) => p.kind === "color")
-      .map((p) => p.key),
+    (builtinControlType(type)?.props ?? []).filter((p) => p.kind === "color").map((p) => p.key),
   );
 }
 
@@ -1087,7 +1103,8 @@ const FORM_SWITCHES = [
 export function changedProps(
   c: Pick<ControlSpec, "type" | "name" | "props">,
 ): Record<string, PropValue> {
-  const defaults = controlType(c.type).defaultProps(c.name);
+  // Any other type (a UserControl) stores only what was set: all of it.
+  const defaults = builtinControlType(c.type)?.defaultProps(c.name) ?? {};
   const out: Record<string, PropValue> = {};
   for (const [key, value] of Object.entries(orderedProps(c.props)))
     if (!(key in defaults) || defaults[key] !== value) out[key] = value;
@@ -1209,11 +1226,12 @@ function parseControl(raw: unknown, index: number): ControlSpec {
   const at = `controls[${index}]`;
   if (!isRecord(raw)) throw new FormParseError(`${at} must be an object.`);
   const type = str(raw.type, `${at}.type`);
-  if (!CONTROL_TYPES.some((k) => k.type === type))
-    throw new FormParseError(
-      `Unknown control type "${type}" at ${at}. This file may need a newer Wrench.`,
-    );
-  const kind = controlType(type);
+  // A type that is not a Toolbox control is kept as it is (F15): a
+  // UserControl of the project or a library, resolved by the project's
+  // registry — or none, which the designer shows as a placeholder.
+  if (!CONTROL_NAME_TYPE_RE.test(type))
+    throw new FormParseError(`${at}.type "${type}" is not a control type name.`);
+  const builtin = builtinControlType(type);
   const props: Record<string, PropValue> = {};
   const rawProps = raw.props ?? {};
   if (!isRecord(rawProps)) throw new FormParseError(`${at}.props must be an object.`);
@@ -1236,7 +1254,7 @@ function parseControl(raw: unknown, index: number): ControlSpec {
     ...(raw.hidden === true ? { hidden: true } : {}),
     ...(typeof raw.parent === "string" ? { parent: raw.parent } : {}),
     ...parseHandlers(raw.handlers, `${at}.handlers`),
-    props: { ...kind.defaultProps(name), ...props },
+    props: builtin ? { ...builtin.defaultProps(name), ...props } : props,
   };
 }
 
@@ -1306,8 +1324,14 @@ export function menuParents(menus: readonly MenuItemSpec[]): Map<string, string 
 /** One form's fields (`form`, `controls`, `menus`, `code`) off one entry of
  *  a project's `forms`. `at` prefixes the error paths ("forms[1].") so a
  *  project error says which form. A missing optional field takes its
- *  blank-form default. */
-export function parseFormRecord(raw: Record<string, unknown>, at = ""): FormDoc {
+ *  blank-form default. `userControl`: it is a UserControl's surface (its
+ *  size floor is USER_CONTROL_MIN, and its spec is marked). */
+export function parseFormRecord(
+  raw: Record<string, unknown>,
+  at = "",
+  { userControl = false }: { readonly userControl?: boolean } = {},
+): FormDoc {
+  const min = userControl ? USER_CONTROL_MIN : FORM_MIN;
   if (!isRecord(raw.form)) throw new FormParseError(`${at}form must be an object.`);
   const blank = blankForm().form;
   const name = str(raw.form.name ?? blank.name, "form.name");
@@ -1315,8 +1339,8 @@ export function parseFormRecord(raw: Record<string, unknown>, at = ""): FormDoc 
     name,
     // A form's Text starts as its name, so a file leaves it out while it is.
     text: str(raw.form.text ?? name, "form.text"),
-    width: Math.max(FORM_MIN.width, num(raw.form.width ?? blank.width, "form.width")),
-    height: Math.max(FORM_MIN.height, num(raw.form.height ?? blank.height, "form.height")),
+    width: Math.max(min.width, num(raw.form.width ?? blank.width, "form.width")),
+    height: Math.max(min.height, num(raw.form.height ?? blank.height, "form.height")),
     resizable: raw.form.resizable !== false,
     titlebar: raw.form.titlebar !== false,
     closable: raw.form.closable !== false,
@@ -1329,6 +1353,7 @@ export function parseFormRecord(raw: Record<string, unknown>, at = ""): FormDoc 
       : blank.startPosition,
     allowDrop: raw.form.allowDrop === true,
     ...parseHandlers(raw.form.handlers, `${at}form.handlers`),
+    ...(userControl ? { userControl: true as const } : {}),
   };
   if (!CLASS_NAME_RE.test(form.name))
     throw new FormParseError(`form.name "${form.name}" is not a valid name.`);

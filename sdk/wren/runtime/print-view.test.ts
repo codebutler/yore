@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import type { WidgetNode } from "../../gui/widget-kernel.ts";
 import { addForm, blankProject, addModule } from "./project-model.ts";
 import { printJob } from "./print-view.ts";
@@ -13,6 +14,7 @@ test("Range: Project prints every form, then every module's code, each on its ow
   p = addForm(p, "f_2").project;
   p = addModule(p, "m_1").project;
   const job = printJob(
+    BUILTIN_CONTROLS,
     p.forms.map((f) => f.doc),
     { formImage: false, code: true, formAsText: false, range: "project" },
     "Demo",
@@ -27,6 +29,7 @@ test("Range: Project prints every form, then every module's code, each on its ow
   ]);
   // A module has only code: with Code unticked it prints nothing.
   const images = printJob(
+    BUILTIN_CONTROLS,
     [],
     { formImage: true, code: false, formAsText: false },
     "Demo",

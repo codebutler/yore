@@ -16,7 +16,6 @@
 //   a provider global         a control, `Forms`…
 //   a class                   the program's, the provider's, the library's
 //   an uppercase name         the enclosing class's member, as a last resort
-//   a handler name            the provider's, before the user has written it
 // and each `.name` after it is a member of the previous step's class
 // (inherited ones included). A value's class comes from its declaration —
 // `var bill = Bill.new()`, `_x = Files.read(p)` — or a member's known return.
@@ -31,7 +30,13 @@ import type {
   CodeEditorCompletionSymbol,
   CodeEditorCompletionType,
 } from "../../gui/toolkit.ts";
-import type { OutlineAttribute, OutlineClass, OutlineMember, Token } from "../outline.ts";
+import {
+  annotatedClass,
+  type OutlineAttribute,
+  type OutlineClass,
+  type OutlineMember,
+  type Token,
+} from "../outline.ts";
 import {
   analyzeUnit,
   constructedReturn,
@@ -73,6 +78,7 @@ import type {
   LangGlobal,
   LangHandler,
   LangMember,
+  LangParam,
   LanguageProvider,
   Position,
   Range,
@@ -290,11 +296,17 @@ function outlineMember(unit: SourceUnit, scopes: UnitScopes, m: OutlineMember): 
   const pos = positionOf(scopes, nameTok?.start ?? m.start);
   const description = leadingComment(scopes, m.startLine);
   const deprecated = deprecation(m.attributes);
+  // Its parameters, each typed when its annotation names a class.
+  const params = m.parameters.map((p): LangParam => {
+    const className = p.type ? annotatedClass(p.type.text) : null;
+    return className ? { name: p.name, type: { className } } : { name: p.name };
+  });
   return {
     name: m.name,
     kind,
     isStatic: m.isStatic,
     display,
+    ...(params.length ? { params } : {}),
     ...(description ? { description } : {}),
     definition: { kind: "source", unit: unit.id, line: pos.line, col: pos.col },
     ...(m.foreign ? { foreign: true } : {}),
@@ -940,15 +952,18 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       (at) => at !== declared && at >= from && at < to,
     );
   }
-  /** A local's class: a loop variable's is its sequence's element, a block
-   *  parameter's what the callee passes it, a handler parameter's what the
-   *  runtime passes it; else its declaration's value's. */
+  /** A local's class: a parameter annotated with a class is that class
+   *  (`e as PressSample(of Button)`); a block parameter's is what the callee
+   *  passes it, a method's other parameters are untyped; a loop variable's
+   *  is its sequence's element; else its declaration's value's. */
   function localType(ctx: Context, l: LocalName): TypeRef | undefined {
     const id = `${ctx.unit.id}:${l.at.start}`;
+    if (l.kind === "param" && l.annotation) {
+      const className = annotatedClass(l.annotation.text);
+      return className ? { className } : undefined;
+    }
     if (l.kind === "param")
-      return l.block
-        ? inferOnce(ctx, id, () => blockParamType(ctx, l))
-        : handlerParamType(ctx, l.name);
+      return l.block ? inferOnce(ctx, id, () => blockParamType(ctx, l)) : undefined;
     if (l.iterates) {
       const [a, b] = l.iterates;
       return inferOnce(ctx, id, () => inferTokens(ctx, a, b)?.element);
@@ -1116,15 +1131,6 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     };
   }
 
-  /** A handler's parameter: the class the runtime passes it. */
-  function handlerParamType(ctx: Context, param: string): TypeRef | undefined {
-    const m = ctx.member;
-    if (!m || m.bodyStart === null || ctx.offset < m.bodyStart) return undefined;
-    const handler = handlersOf(ctx.unit.id).find((h) => h.name === m.name);
-    const at = m.params.indexOf(param);
-    return (at >= 0 ? handler?.paramTypes?.[at] : null) ?? undefined;
-  }
-
   function resolveHead(ctx: Context, name: string): Resolution | null {
     if (name === "this" || name === "super") {
       const self = receiverType(ctx);
@@ -1193,8 +1199,6 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       const m = implicit();
       if (m) return m;
     }
-    const handler = handlersOf(ctx.unit.id).find((h) => h.name === name);
-    if (handler) return { kind: "handler", name, handler };
     return null;
   }
 
@@ -1306,13 +1310,6 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         const text = g.detail ?? (g.type ? `${g.name}: ${typeLabel(g.type)}` : g.name);
         const detail = g.description ?? cls?.description;
         return { text, ...(detail ? { detail } : {}), ...helpOf(cls) };
-      }
-      case "handler": {
-        const h = r.handler!;
-        return {
-          text: `${h.name}(${h.params.join(", ")})`,
-          ...(h.description ? { detail: h.description } : {}),
-        };
       }
     }
   }
@@ -1441,14 +1438,6 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         ...(g.type ? { type: typeKey(g.type) } : {}),
       });
     }
-    for (const h of provider.handlers?.(unitId) ?? [])
-      symbols.push({
-        name: h.name,
-        kind: "function",
-        detail: `${h.name}(${h.params.join(", ")})`,
-        ...(h.description ? { info: h.description } : {}),
-        members: [],
-      });
     if (unit) {
       const scopes = analyze(unit.source);
       const lineOf = (offset: number) => positionOf(scopes, offset).line;
@@ -1950,6 +1939,10 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       const found = allMembersOf(type);
       everyMember.set(k, found);
       return found;
+    },
+    handlers: (unit: string) => handlersOf(unit),
+    ancestry(className: string): readonly string[] | null {
+      return lineageKnown(className) ? lineage(className).map((c) => c.name) : null;
     },
     // An app's verbs take an args map (scripting/dictionary.ts), whatever
     // names the library shows for its fields: never counted.

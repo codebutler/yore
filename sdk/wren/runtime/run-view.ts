@@ -197,7 +197,7 @@ function route(widget: Widget, to: InputRoute): void {
 export function buildRunView(doc: FormDoc): RunView {
   let window: Window | null = null;
   // The form itself can hold the focus (never by Tab): when no control can,
-  // the keys still reach Form_KeyDown, as a VB6 form with no enabled
+  // the keys still reach the form's KeyDown, as a VB6 form with no enabled
   // control gets them.
   const form = new Box()
     .relative()
@@ -399,7 +399,7 @@ export function buildRunView(doc: FormDoc): RunView {
     if (w <= 0 || h <= 0) return;
     form.w(w).h(h);
     reanchor(null, { width: w, height: h });
-    // The flow boxes have the new size once this flushes; Form_Resize reads
+    // The flow boxes have the new size once this flushes; the form's Resize reads
     // the rectangles the toolkit just laid out, not the design-time ones.
     adoptFlow();
     for (const fn of formResized) fn(w, h);

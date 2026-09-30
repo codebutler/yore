@@ -26,7 +26,7 @@
 //   onQuit()      end the run (killApp, the registry's last-window sweep).
 //
 // Intents that come before the program listens (the file that launched it,
-// before Form_Load subscribed) wait in its Program until it does.
+// before the form's Load subscribed) wait in its Program until it does.
 //
 // A made app never carries the debugger: mode "app" creates its VM without
 // one, so no interpret can install the line hook (runtime.ts, runDebugs).

@@ -10,10 +10,10 @@
 //           its file's own line) → boot one instance per form → the startup
 //           object: show the startup form, or run `Main.run()`.
 //   forms   the prelude runs VB6's lifecycle in Wren: show() loads the form
-//           (the host builds its controls; Form_Load runs in place) and mounts
+//           (the host builds its controls; the form's Load runs in place) and mounts
 //           a window sized by contentWidth/contentHeight = the form's client
 //           size, where StartUpPosition puts it; hide() drops the window and
-//           keeps the controls; close() runs Form_Unload, then unloads. When
+//           keeps the controls; close() runs the form's Unload, then unloads. When
 //           no form is left loaded after a step, the program has ended.
 //   events  every control and form event goes through `fire`, with the
 //           value its widget or window reports (a KeySample, a MouseSample,
@@ -54,7 +54,7 @@
 //           run window when a handler runs past its budget without yielding.
 //           End aborts just that handler: Output says so, and the form keeps
 //           running for the next event.
-//   debug   Every event, Form_Load/Unload, the boot and the startup object run
+//   debug   Every event, the form's Load/Unload, the boot and the startup object run
 //           under the debugger (F18): breakpoints per file, Break, stepping
 //           and Set Next Statement stop the program's own lines (the glue
 //           never stops). A runtime error nothing catches stops at its line
@@ -79,7 +79,7 @@
 //   end     End / Restart / the designer closing / Program.end(): dispose the
 //           VM immediately (never waiting on a handler that may never
 //           return), close every window. Closing a form's window itself runs
-//           its Form_Unload first when the VM is idle.
+//           its Unload first when the VM is idle.
 //
 // Per-form state (handlers, controls, window) lives in one RunForm
 // each, so a hot swap of one form class can replace just that form's
@@ -130,7 +130,7 @@ import { wrapWidget } from "../generated/gui/toolkit/host.ts";
 import { wrapForm } from "../generated/gui/form/host.ts";
 import type { HostBindings } from "../bindings/dispatch.ts";
 import { pointLabels } from "./label-targets.ts";
-import { FORM_OBJECT, findClass, handlerName, outline } from "./code-model.ts";
+import { FORM_OBJECT, findClass, outline } from "./code-model.ts";
 import { copyDoc, copyFormId, copyObjectId, docFormId, isDefaultCopy } from "./form-copies.ts";
 import {
   FORM_EVENTS,
@@ -239,7 +239,7 @@ export interface RunCallbacks {
 export interface RunFrame {
   /** Its index in the VM's stack (what evaluate and children take). */
   readonly index: number;
-  /** Wren's name for the function: "button1_Click()", "(script)". */
+  /** Wren's name for the function: "addContact(_)", "(script)". */
   readonly function: string;
   /** The form or module (id) the frame runs in; null for library code. */
   readonly unit: string | null;
@@ -417,7 +417,7 @@ function dtrace(...args: unknown[]): void {
 let runSerial = 0;
 let replSerial = 0;
 
-/** A Form_Unload may not hold a closing window's VM forever. */
+/** The form's Unload may not hold a closing window's VM forever. */
 const UNLOAD_LIMIT_MS = 2000;
 /** Events that coalesce while queued: only the newest arguments run. */
 const COALESCE = new Set(["MouseMove", "Paint", "Resize"]);
@@ -484,9 +484,9 @@ interface ModalLoop {
 }
 
 /** The methods an event can reach on a form's class: name → how many
- *  parameters it declares. Every instance method, not only `<Name>_<Event>`
- *  ones: a shared handler (`digitClick(e)`) is any method the designer hands
- *  an event to. The first declared of an overloaded name wins. */
+ *  parameters it declares. Every instance method: a handler is any method
+ *  the project wires an event to. The first declared of an overloaded name
+ *  wins. */
 function handlerTable(doc: FormDoc, code: string): Map<string, number> {
   const out = new Map<string, number>();
   for (const m of findClass(outline(code), doc.form.name)?.members ?? [])
@@ -736,7 +736,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return;
     }
     f.win = win;
-    // What code titled it before it showed (Form_Load's this.title = …): the
+    // What code titled it before it showed (the form's Load's this.title = …): the
     // frame was made with the designer's text.
     if (win.getTitle() !== f.doc.form.text) win.title(win.getTitle());
     if (f.doc.menus.length && f.menus)
@@ -833,7 +833,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return new Promise((resolve, reject) => {
       verbWaits.set(serial, { resolve, reject });
       // A verb that starts the app runs after its startup object (the
-      // startup form's Form_Load), as the first event would.
+      // startup form's Load), as the first event would.
       void startupQueued.then(() =>
         enqueue(async () => {
           if (state !== "running") {
@@ -1016,24 +1016,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  made at run time. */
   const nameOf = (c: RunControl) => c.spec.name || controlType(c.spec.type).label;
 
-  // ── Events → handlers (F11, M1.1) ────────────────────────────────────────
-  // An event runs the form's method for it — the one the designer picked in
-  // Events (`spec.handlers`), else the default `<Name>_<Event>`. Blocks code
-  // gave with on<Event> {…} are the widget's (or the form's window's) own:
-  // the bindings deliver them.
+  // ── Events → handlers (F11, M1.1, T3) ────────────────────────────────────
+  // An event runs the method the project file wires it to (the control's or
+  // the form's `handlers:`, set in Properties ▸ Events) — nothing else: a
+  // method's name means nothing. Blocks code gave with on<Event> {…} are the
+  // widget's (or the form's window's) own: the bindings deliver them.
   function routeOf(f: RunForm, from: RunControl | null, event: string): EventRoute | null {
-    const picked = from?.spec.handlers?.[event];
-    let method: string | null = null;
-    if (picked !== undefined) method = f.handlers.has(picked) ? picked : null;
-    else if (!from || from.spec.name) {
-      const named = handlerName(from ? from.spec.name : FORM_OBJECT, event);
-      if (f.handlers.has(named)) method = named;
-    }
-    if (method === null) return null;
-    return {
-      method,
-      arity: f.handlers.get(method) ?? 0,
-    };
+    const method = (from ? from.spec.handlers : f.form.handlers)?.[event];
+    if (method === undefined || !f.handlers.has(method)) return null;
+    return { method, arity: f.handlers.get(method) ?? 0 };
   }
 
   // ── Controls as the widgets they are ─────────────────────────────────────
@@ -1225,6 +1216,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       case "load":
         loadForm(f);
         return null;
+      // The method wired to the form's own Load or Unload (or null).
+      case "route":
+        return routeOf(f, null, String(arg))?.method ?? null;
       case "show": {
         const [modal, ownerId] = Array.isArray(arg) ? arg : [false, null];
         try {
@@ -1950,7 +1944,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     }
     view.onInput((id, input) => onInput(f, id, input));
     // The window was resized (or code set Width/Height): the form's size
-    // follows its client area, and Form_Resize runs.
+    // follows its client area, and the form's Resize runs.
     view.onFormResize((width, height) => {
       if (view !== f.view) return;
       f.form.width = width;
@@ -1966,7 +1960,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
 
   /** A form window's ×. In a modal loop: the loop unloads it. Idle:
-   *  Form_Unload gets its turn (bounded). Busy (a handler parked in a
+   *  the form's Unload gets its turn (bounded). Busy (a handler parked in a
    *  dialog, or looping): end at once — waiting could be forever. */
   function onRunWindowClose(f: RunForm): void {
     if (f.dropping) return;
@@ -2274,7 +2268,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return at ? `${lib!.title} › ${at.module}, line ${at.line}` : written.module;
   }
 
-  /** "button1_Click() in Form1", for the error sheet. */
+  /** "addContact(_) in Form1", for the error sheet. */
   function whereStopped(p: RunPause): string {
     const frame = p.frames.find((f) => !f.library);
     if (!frame) return "the program";
@@ -2580,14 +2574,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     }
     setState("running");
     // Step Into from design: the startup interpret is armed as a step, so
-    // the first line of the user's own code it runs stops — Form_Load, or
+    // the first line of the user's own code it runs stops — the form's Load, or
     // Main.run(). A pause() cannot do it: requested between interprets, the
     // next one discards it, and nothing reads it before the first line.
     stepPending = debugging && info.breakAtFirstLine === true;
     // Verb calls made while the run started wait for this, then queue.
     queueMicrotask(() => startupDone());
     // The startup object runs as the first step: the startup form's show()
-    // (Form_Load, then its window), or Main.run(). A program that has no
+    // (the form's Load, then its window), or Main.run(). A program that has no
     // form loaded once it returns has ended.
     enqueue(async () => {
       if (state !== "running") return;
@@ -2603,7 +2597,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       if (runtime)
         await runtimeError(
           runtime,
-          startup === STARTUP_MAIN ? " in Main.run()" : ` in ${current?.form.name ?? ""}.Form_Load`,
+          startup === STARTUP_MAIN ? " in Main.run()" : ` in ${current?.form.name ?? ""}'s Load`,
         );
     });
   }

@@ -56,15 +56,19 @@ import type {
 import { createHistory, type HistoryLabel, type HistoryTimeline } from "../../sdk/lib/history.ts";
 import { FORMAT_COMMANDS } from "./format.ts";
 import {
-  ensureHandler as ensureHandlerIn,
+  FORM_OBJECT,
   ensureMember,
+  findClass,
+  handlerParams,
+  outline,
   renameFormClass,
-  renameHandlers,
+  suggestedHandlerName,
   type Caret,
   type EventObject,
   type ProcedureKind,
 } from "../../sdk/wren/runtime/code-model.ts";
 import { eventObjects } from "../../sdk/wren/runtime/prelude.ts";
+import { ensureImports, typeClassNames } from "../../sdk/wren/language/type-imports.ts";
 import { controlType, type PropSpec } from "../../sdk/wren/runtime/controls/registry.ts";
 import {
   copyControls,
@@ -83,7 +87,6 @@ import {
   GRID,
   absoluteRect,
   addControl,
-  validateControlName,
   bringToFront,
   deleteControls,
   applyRects,
@@ -109,8 +112,10 @@ import {
   setCode as withCode,
   setTabIndex as setTabIndexIn,
   setFormProp,
+  setFormHandler,
   setHandler,
   shareForm,
+  validateControlName,
   type ControlSpec,
   type DesignFlag,
   type FormDoc,
@@ -153,8 +158,6 @@ import {
 } from "./props.ts";
 
 export const UNDO_MAX = 100;
-/** A shared handler's one parameter: the Event (`digitClick(e)`). */
-export const SHARED_PARAM = "e";
 const PREVIEW: EditInfo = { preview: true };
 /** The Object selector's value while several controls are selected. */
 export const MULTI_OBJECT = "*multi";
@@ -245,20 +248,26 @@ export interface ModelRename {
 /** Every Events-row and menu Handler assignment of `from` repointed to `to`. */
 export function repointHandlers(doc: FormDoc, from: string, to: string): FormDoc {
   let changed = false;
-  const controls = doc.controls.map((c) => {
-    if (!c.handlers || !Object.values(c.handlers).includes(from)) return c;
+  const repoint = (handlers: Readonly<Record<string, string>>) => {
     changed = true;
-    const handlers = Object.fromEntries(
-      Object.entries(c.handlers).map(([event, method]) => [event, method === from ? to : method]),
+    return Object.fromEntries(
+      Object.entries(handlers).map(([event, method]) => [event, method === from ? to : method]),
     );
-    return { ...c, handlers };
-  });
+  };
+  const wires = (h: Readonly<Record<string, string>> | undefined): h is Record<string, string> =>
+    !!h && Object.values(h).includes(from);
+  const form = wires(doc.form.handlers)
+    ? { ...doc.form, handlers: repoint(doc.form.handlers) }
+    : doc.form;
+  const controls = doc.controls.map((c) =>
+    wires(c.handlers) ? { ...c, handlers: repoint(c.handlers) } : c,
+  );
   const menus = doc.menus.map((m) => {
     if (m.handler !== from) return m;
     changed = true;
     return { ...m, handler: to };
   });
-  return changed ? { ...doc, controls, menus } : doc;
+  return changed ? { ...doc, form, controls, menus } : doc;
 }
 
 export interface WrenchStore {
@@ -381,21 +390,22 @@ export interface WrenchStore {
   serialize(): string;
   // ── Code (F4) ────────────────────────────────────────────────────────
   readonly code: ReadSignal<string>;
-  /** Objects code can handle events of: `Form`, then every control. */
+  /** Objects code can handle events of: `Form`, then every control, then
+   *  every named menu item — each with its wiring. */
   readonly eventObjects: ReadSignal<readonly EventObject[]>;
   /** A user edit in the code editor (not a model undo step). */
   setCode(code: string): void;
-  /** Find or insert `<Object>_<Event>()`; the caret for its body, or null
-   *  while the document is read-only. */
+  /** The method `object`'s `event` runs (the form, a control or a menu
+   *  item, by name): written when it is not yet, and wired first — to a new
+   *  method named after the object and the event — when nothing is (one
+   *  step). The caret for its body, or null while the document is
+   *  read-only. */
   ensureHandler(object: string, event: string): Caret | null;
-  /** Events row ▸ New handler…: hand `event` of every selected control to a
-   *  new method `name(e)` (one step), and write its stub. The caret for its
-   *  body, or the message to show when refused. */
+  /** Events row ▸ New handler…: wire `event` of every selected control (or
+   *  of the form, with none selected) to a new method `name(e as …)` and
+   *  write it, in one step. The caret for its body, or the message to show
+   *  when refused. */
   newHandler(event: string, name: string): { caret: Caret } | { error: string };
-  /** A code action's Add Control: a `type` named `name`, below the form's
-   *  other controls (one step, "Add <name>"). The message to show when the
-   *  name is refused, or null. */
-  addNamedControl(type: string, name: string): string | null;
   /** The same for a script (`Wrench.addControl`): `name` may be left out
    *  (the Toolbox's next name, `button3`). The control's id and name, or the
    *  message to show when refused. */
@@ -443,8 +453,9 @@ export interface WrenchStore {
   canStepMenu(id: string, step: MenuStep): boolean;
   /** Set one property of an item; the message to show when it is refused. */
   setMenuProp(id: string, key: MenuPropKey, value: string | boolean | null): string | null;
-  /** Find or insert the method that handles the item's Click — its Handler
-   *  when set, else `<Name>_Click(event)`; the caret for its body. */
+  /** The method the item's Click runs: its Handler, written when it is not
+   *  yet — and wired first to a new method when it has none (one step). The
+   *  caret for its body. */
   ensureMenuHandler(id: string): Caret | null;
 
   /** Fires after every mutation with the new document. `info` says what kind:
@@ -728,22 +739,68 @@ export function propertyStepName(spec: PropSpec | undefined, value: unknown): st
   return `${label} → ${shown || "(none)"}`;
 }
 
+/** A rename in the designer carries into the code what it names: the
+ *  form's class. (A control's handlers are methods like any other: their
+ *  names do not follow the control's.) */
 export function followNames(prev: FormDoc, next: FormDoc): FormDoc {
   if (next === prev || next.code !== prev.code) return next;
-  let code = next.code;
-  const renamed = (before: readonly { id: string; name: string }[], after: typeof before) => {
-    const old = new Map(before.map((o) => [o.id, o.name]));
-    for (const o of after) {
-      const was = old.get(o.id);
-      if (was !== undefined && was !== o.name)
-        code = renameHandlers(code, prev.form.name, was, o.name);
-    }
-  };
-  renamed(prev.controls, next.controls);
-  if (prev.menus !== next.menus) renamed(namedMenus(prev.menus), namedMenus(next.menus));
-  if (prev.form.name !== next.form.name)
-    code = renameFormClass(code, prev.form.name, next.form.name);
+  if (prev.form.name === next.form.name) return next;
+  const code = renameFormClass(next.code, prev.form.name, next.form.name);
   return code === next.code ? next : { ...next, code };
+}
+
+/** Wire `event` of `object` (the form, or a control or menu item by name)
+ *  to `method`. */
+export function wireEvent(doc: FormDoc, object: string, event: string, method: string): FormDoc {
+  if (object === FORM_OBJECT) return setFormHandler(doc, event, method);
+  const control = doc.controls.find((c) => c.name === object);
+  if (control) return setHandler(doc, [control.id], event, method);
+  const item = namedMenus(doc.menus).find((m) => m.name === object);
+  return item ? setMenuPropIn(doc, item.id, "handler", method) : doc;
+}
+
+/** `base`, or `base2`, `base3`… — the first name no member of the form's
+ *  class has. */
+export function freeMethodName(doc: FormDoc, base: string): string {
+  const taken = new Set(
+    findClass(outline(doc.code), doc.form.name)?.members.map((m) => m.name) ?? [],
+  );
+  if (!taken.has(base)) return base;
+  let n = 2;
+  while (taken.has(`${base}${n}`)) n++;
+  return `${base}${n}`;
+}
+
+/** The handler `name` in the form's class, written when it is not yet —
+ *  taking the event (`name(e as PressSample(of Button))`), with the imports
+ *  its type names. An existing method is only found: its head and the
+ *  imports are left alone. */
+export function writeHandler(
+  doc: FormDoc,
+  name: string,
+  sample: string | null,
+): { source: string; caret: Caret } {
+  const params = handlerParams(sample);
+  const found = ensureMember(doc.code, doc.form.name, "method", name, params);
+  if (found.source === doc.code) return found;
+  const imported = ensureImports(doc.code, sample ? typeClassNames(sample) : []);
+  return ensureMember(imported, doc.form.name, "method", name, params);
+}
+
+/** The stub type for a handler of `event` on the controls `ids`: their
+ *  event's class, with their type when they share one; untyped when their
+ *  events pass different classes. */
+function sharedSample(doc: FormDoc, ids: readonly string[], event: string): string | null {
+  const samples = new Set<string | null>();
+  for (const o of eventObjects(doc))
+    if (
+      doc.controls.some((c) => ids.includes(c.id) && c.name === o.name) &&
+      o.events.includes(event)
+    )
+      samples.add(o.samples[event] ?? null);
+  if (samples.size === 1) return [...samples][0]!;
+  const classes = new Set([...samples].map((x) => x?.replace(/\(of .*\)$/, "") ?? null));
+  return classes.size === 1 ? [...classes][0]! : null;
 }
 
 export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions = {}): WrenchStore {
@@ -1403,25 +1460,32 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       history.sync();
     },
     code: computed(() => doc.get().code),
-    eventObjects: computed(() => eventObjects(doc.get().controls, doc.get().menus)),
+    eventObjects: computed(() => eventObjects(doc.get())),
     setCode(code) {
       commit(withCode(doc.get(), code));
     },
     ensureHandler(object, event) {
       if (readOnly.get()) return null;
       const d = doc.get();
-      // A control whose event is handed to a shared handler opens THAT
-      // method (inserting it when it is not written yet).
-      const shared = d.controls.find((c) => c.name === object)?.handlers?.[event];
-      if (shared) {
-        const edit = ensureMember(d.code, d.form.name, "method", shared, [SHARED_PARAM]);
-        commit(withCode(d, edit.source));
+      const target = eventObjects(d).find((o) => o.name === object);
+      if (!target?.events.includes(event)) return null;
+      const sample = target.samples[event] ?? null;
+      const wired = target.wired[event];
+      // Wired: open that method, writing it when it is not yet (code).
+      if (wired) {
+        const edit = writeHandler(d, wired, sample);
+        if (edit.source !== d.code) commit(withCode(d, edit.source));
         return edit.caret;
       }
-      const target = eventObjects(d.controls, d.menus).find((o) => o.name === object);
-      const params = target?.params?.[event] ?? [];
-      const edit = ensureHandlerIn(d.code, d.form.name, object, event, params);
-      commit(withCode(d, edit.source));
+      // Not wired: a new method and its wiring, one step.
+      if (running.get()) return null;
+      dropPreview();
+      const name = freeMethodName(d, suggestedHandlerName(object, event));
+      const edit = writeHandler(d, name, sample);
+      record(
+        withCode(wireEvent(d, object, event, name), edit.source),
+        `${object} ${event} → ${name}`,
+      );
       return edit.caret;
     },
     setTabIndex(id, index) {
@@ -1434,22 +1498,21 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       if (readOnly.get() || running.get())
         return { error: "The program is running. End it to edit the form." };
       dropPreview();
+      const d = doc.get();
+      const ids = selectedIds.get();
       let next: FormDoc;
       try {
-        next = setHandler(doc.get(), selectedIds.get(), event, name);
+        next = ids.length ? setHandler(d, ids, event, name) : setFormHandler(d, event, name);
       } catch (err) {
         return { error: (err as Error).message };
       }
-      record(next, `${event} → ${name}`);
-      // The stub is code (outside the model's undo, like a double-click's).
-      const d = doc.get();
-      const edit = ensureMember(d.code, d.form.name, "method", name, [SHARED_PARAM]);
-      commit(withCode(d, edit.source));
+      const sample = ids.length
+        ? sharedSample(d, ids, event)
+        : (eventObjects(d)[0]!.samples[event] ?? null);
+      // The wiring and the method it runs are one step.
+      const edit = writeHandler(next, name, sample);
+      record(withCode(next, edit.source), `${event} → ${name}`);
       return { caret: edit.caret };
-    },
-    addNamedControl(type, name) {
-      const added = this.addControlBelow(type, name);
-      return "error" in added ? added.error : null;
     },
     addControlBelow(type, name) {
       if (readOnly.get() || running.get())
@@ -1617,11 +1680,17 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       if (readOnly.get()) return null;
       const d = doc.get();
       const item = findMenu(d.menus, id)?.item;
-      if (!item || item.separator) return null;
-      const edit = item.handler
-        ? ensureMember(d.code, d.form.name, "method", item.handler, ["e"])
-        : ensureHandlerIn(d.code, d.form.name, item.name, "Click", ["e"]);
-      commit(withCode(d, edit.source));
+      if (!item || item.separator || !item.name) return null;
+      if (item.handler) {
+        const edit = writeHandler(d, item.handler, "MenuClickEvent");
+        if (edit.source !== d.code) commit(withCode(d, edit.source));
+        return edit.caret;
+      }
+      if (running.get()) return null;
+      const name = freeMethodName(d, suggestedHandlerName(item.name, "Click"));
+      const edit = writeHandler(d, name, "MenuClickEvent");
+      const wired = setMenuPropIn(d, id, "handler", name);
+      record(withCode(wired, edit.source), `${item.name} Click → ${name}`);
       return edit.caret;
     },
     snapshot: () => doc.get(),

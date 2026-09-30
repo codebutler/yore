@@ -9,7 +9,12 @@
 import { describe, expect, test } from "bun:test";
 import { addControl, setCode, setHandler, type FormDoc } from "./form-model.ts";
 import { addForm, blankProject, replaceForm, type ProjectDoc } from "./project-model.ts";
-import { startTestRun } from "./test-run.ts";
+import { startTestRun as startRun } from "./test-run.ts";
+import { wireByName } from "./test-wiring.ts";
+
+/** The fixtures write their handlers as `button1_Click`; test-wiring.ts
+ *  wires them, as the Events panel would. */
+const startTestRun: typeof startRun = (p, ...rest) => startRun(wireByName(p), ...rest);
 
 /** Form1 with listBox1 (c_1) and listBox2 (c_2), and the code given. */
 function twoLists(code: string): ProjectDoc {
@@ -174,6 +179,7 @@ class Form1 is Form {
   anyDrop(e) { System.print("shared drop %(e is DropSample) on listBox2: %(e.source == listBox2)") }
 }
 `);
+
     p = replaceForm(
       p,
       "f_1",

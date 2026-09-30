@@ -1,4 +1,4 @@
-version: 8
+version: 9
 project:
   name: Tic-Tac-Toe for Two
   description: "Two desktops, one board: a YoreLink session's shared map holds the moves."
@@ -12,6 +12,8 @@ forms:
       height: 470
       resizable: false
       maximizable: false
+      handlers:
+        Load: formLoad
     controls:
       - id: c_board
         type: PictureBox
@@ -78,6 +80,8 @@ forms:
         height: 70
         tabIndex: 5
         parent: c_board
+        handlers:
+          Click: cell0Click
         props:
           text: ""
           font: display 48px
@@ -91,6 +95,8 @@ forms:
         height: 70
         tabIndex: 6
         parent: c_board
+        handlers:
+          Click: cell1Click
         props:
           text: ""
           font: display 48px
@@ -104,6 +110,8 @@ forms:
         height: 70
         tabIndex: 7
         parent: c_board
+        handlers:
+          Click: cell2Click
         props:
           text: ""
           font: display 48px
@@ -117,6 +125,8 @@ forms:
         height: 70
         tabIndex: 8
         parent: c_board
+        handlers:
+          Click: cell3Click
         props:
           text: ""
           font: display 48px
@@ -130,6 +140,8 @@ forms:
         height: 70
         tabIndex: 9
         parent: c_board
+        handlers:
+          Click: cell4Click
         props:
           text: ""
           font: display 48px
@@ -143,6 +155,8 @@ forms:
         height: 70
         tabIndex: 10
         parent: c_board
+        handlers:
+          Click: cell5Click
         props:
           text: ""
           font: display 48px
@@ -156,6 +170,8 @@ forms:
         height: 70
         tabIndex: 11
         parent: c_board
+        handlers:
+          Click: cell6Click
         props:
           text: ""
           font: display 48px
@@ -169,6 +185,8 @@ forms:
         height: 70
         tabIndex: 12
         parent: c_board
+        handlers:
+          Click: cell7Click
         props:
           text: ""
           font: display 48px
@@ -182,6 +200,8 @@ forms:
         height: 70
         tabIndex: 13
         parent: c_board
+        handlers:
+          Click: cell8Click
         props:
           text: ""
           font: display 48px
@@ -216,6 +236,8 @@ forms:
         width: 85
         height: 30
         tabIndex: 16
+        handlers:
+          Click: hostButtonClick
         props:
           text: "&Host"
       - id: c_join
@@ -226,6 +248,8 @@ forms:
         width: 85
         height: 30
         tabIndex: 17
+        handlers:
+          Click: joinButtonClick
         props:
           text: "&Join"
       - id: c_new
@@ -236,6 +260,8 @@ forms:
         width: 90
         height: 30
         tabIndex: 18
+        handlers:
+          Click: newButtonClick
         props:
           text: "&New Game"
       - id: c_invite
@@ -261,9 +287,10 @@ forms:
           text: ""
     menus: []
     code: |
-      import "gui/form" for Form
+      import "gui/form" for Form, FormLoadEvent
       import "net/yorelink" for YoreLink
       import "std/color" for Color
+      import "gui/toolkit" for PressSample, Button, Label
 
       // Two desktops, one board. Host starts a YoreLink session and puts its
       // invite in the box: send it to a friend (a Buzz line, a letter), who
@@ -271,21 +298,21 @@ forms:
       // guest plays O. The board is the session's shared map "board", one
       // key per taken cell, and both sides redraw whenever it changes.
       class Match is Form {
-        Form_Load() {
+        formLoad(e as FormLoadEvent) {
           _session = null
           _board = null
           _me = null
           draw_()
         }
 
-        hostButton_Click() {
+        hostButtonClick(e as PressSample(of Button)) {
           if (_session != null) return
           start_(YoreLink.host({"name": "Tic-Tac-Toe"}), "X")
           invite.value = _session.invite
           draw_()
         }
 
-        joinButton_Click() {
+        joinButtonClick(e as PressSample(of Button)) {
           if (_session != null) return
           var text = invite.value.trim()
           if (text == "") {
@@ -298,19 +325,19 @@ forms:
           draw_()
         }
 
-        newButton_Click() {
+        newButtonClick(e as PressSample(of Button)) {
           if (_session != null && _session.canEdit) _board.clear()
         }
 
-        cell0_Click() { play_(0) }
-        cell1_Click() { play_(1) }
-        cell2_Click() { play_(2) }
-        cell3_Click() { play_(3) }
-        cell4_Click() { play_(4) }
-        cell5_Click() { play_(5) }
-        cell6_Click() { play_(6) }
-        cell7_Click() { play_(7) }
-        cell8_Click() { play_(8) }
+        cell0Click(e as PressSample(of Label)) { play_(0) }
+        cell1Click(e as PressSample(of Label)) { play_(1) }
+        cell2Click(e as PressSample(of Label)) { play_(2) }
+        cell3Click(e as PressSample(of Label)) { play_(3) }
+        cell4Click(e as PressSample(of Label)) { play_(4) }
+        cell5Click(e as PressSample(of Label)) { play_(5) }
+        cell6Click(e as PressSample(of Label)) { play_(6) }
+        cell7Click(e as PressSample(of Label)) { play_(7) }
+        cell8Click(e as PressSample(of Label)) { play_(8) }
 
         start_(session, mark) {
           _session = session

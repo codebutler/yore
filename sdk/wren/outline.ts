@@ -284,6 +284,33 @@ export function typeEnd(tokens: readonly Token[], k: number): number {
   return union(k);
 }
 
+/** The class a type names when it is one class — `Button`, or with its
+ *  type arguments `PressSample(of Button)` — else null: a union, a function
+ *  type, a literal, or `Any`. The arguments are not read. */
+export function annotatedClass(type: string): string | null {
+  const tokens = tokenize(type);
+  const name = tokens[0];
+  if (name?.kind !== "ident" || !/^[A-Z]/.test(name.text) || name.text === "Any") return null;
+  if (name.text === "Fn" && tokens.length > 1) return null;
+  if (tokens.length === 1) return name.text;
+  // `Name(of …)` and nothing after it.
+  return tokens[1]?.text === "(" &&
+    tokens[2]?.text === "of" &&
+    typeEnd(tokens, 0) === tokens.length &&
+    !tokens.some((t, i) => i > 0 && t.text === "or" && depthAt(tokens, i) === 0)
+    ? name.text
+    : null;
+}
+
+/** How many parentheses are open before token `i`. */
+function depthAt(tokens: readonly Token[], i: number): number {
+  let depth = 0;
+  for (let k = 0; k < i; k++)
+    if (tokens[k]!.text === "(") depth++;
+    else if (tokens[k]!.text === ")") depth--;
+  return depth;
+}
+
 /** The type starting at token `k` as a span, and the index after it. */
 function readType(
   source: string,

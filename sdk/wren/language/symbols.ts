@@ -646,7 +646,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
     const live = new Set<string>();
     for (const unit of host.units()) {
       live.add(unit.id);
-      if (only !== undefined ? unit.id !== only : unit.scratch) continue;
+      if (only !== undefined ? unit.id !== only : unit.scratch || unit.imported) continue;
       let idx = indexes.get(unit.id);
       if (!idx || idx.source !== unit.source || idx.world !== worldSig) {
         idx = indexUnit(unit, worldSig);
@@ -843,7 +843,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
             ? `There is already a class named ${name}.`
             : `${name} is already a class (${existing.library ?? "the library"}).`;
         for (const unit of host.units()) {
-          if (unit.scratch) continue;
+          if (unit.scratch || unit.imported) continue;
           if (host.globals(unit.id).some((g) => g.name === name))
             return `${name} is already a name the program's runtime provides.`;
           const scopes = host.analyze(unit.source);

@@ -4,7 +4,7 @@
 import { constant, defineService, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { ConnectError } from "./ConnectError.ts";
-import { Connection } from "./Connection.ts";
+import { JoinedRoom } from "./JoinedRoom.ts";
 import { NetworkMessage } from "./NetworkMessage.ts";
 import { NetworkStateChangeEvent } from "./NetworkStateChangeEvent.ts";
 import { PeerStats } from "./PeerStats.ts";
@@ -110,13 +110,13 @@ export const YoreNet = defineService("YoreNet", {
     ),
     getConnections: method(
       {},
-      t.list(t.value(Connection)),
+      t.list(t.value(JoinedRoom)),
       "Every room the desktop is in now, with its peers (Internals' Network tab).",
     ),
     getMessageLog: method(
       {},
       t.list(t.value(NetworkMessage)),
-      "The last 500 messages the desktop sent and received on YoreNet, oldest first.",
+      "The last 500 messages the desktop sent and received on YoreNet, oldest first (a program sees no payloads).",
     ),
     clearMessageLog: method({}, t.void, "Empties the message log."),
   },

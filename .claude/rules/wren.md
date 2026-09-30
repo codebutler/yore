@@ -89,6 +89,16 @@ lookup, and never hand-builds a completion list.
   - `receiver(unit)` — the class `this` is in TOP-LEVEL code (Slide: the
     card or button a script belongs to). Bare lowercase names then resolve
     to its members, exactly as inside a class body.
+  - An `imported` unit (`{ module, library }`) is a module of another
+    project the program imports (a Wrench library, F12): its classes are
+    `origin: "project"` — built from source like the program's (hover
+    "Declared in", Go to Definition into the unit, return inference), but
+    another module's, so `not-imported`, Add Import and completion's import
+    edit treat them like a desktop class, and rename refuses them. The unit
+    gets no diagnostics, references or problems. Wrench's provider makes
+    one per library module (`libraryUnits`) and marks resolver problems on
+    the import line (`library-import`); `apps/wrench/library-watch.ts`
+    re-resolves when the imports or a library file change.
   - `handlers(unit)` — the unit's event SLOTS: each object's events
     (`object`, `event`, `own` for the unit's own object — Wrench's form),
     the method the program wires to it (`method`, null for none) and the
@@ -539,8 +549,8 @@ There is no module table and no module tag: `wrenModulePath` in
 it names a module's service class after the file's basename in PascalCase
 (`file-picker.ts` → `FilePicker`). A class is named by the basename and nothing
 else (`files.ts` → `Files`, `timers.ts` → `Timers`); `@wren-service <Name>`
-exists for a brand the basename cannot spell — `yorenet.ts` → `YoreNet` is
-the one module that uses it. Both are
+exists for a brand the basename cannot spell — `yorenet.ts` → `YoreNet` and
+`yorelink.ts` → `YoreLink` are the modules that use it. Both are
 table-tested in `sdk/wren/gen/gen.test.ts`, so moving TypeScript files (the
 #1123 reorg) is a data change: the classes follow their files. The
 hand-written library modules follow the same rule by their own path

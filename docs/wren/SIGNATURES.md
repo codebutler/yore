@@ -2583,6 +2583,116 @@ Markdown to HTML: the converter Text's preview, Surf and Beacon use, and the pag
 - `static pageDocument(_)` → `lib/markdown.Markdown.pageDocument` — `pageDocument(body: string) → string`. A web page's body in the page look: Markdown is converted first, HTML (`html` true) goes in as it is.
 - `static pageDocument(_,_)` → `lib/markdown.Markdown.pageDocument` — `pageDocument(body: string, options: {html: bool?}?) → string`. A web page's body in the page look: Markdown is converted first, HTML (`html` true) goes in as it is.
 
+## Chat (service, import "net/chat")
+
+Chat rooms, as the user: join one by name, read what was said, and talk.
+
+- `static join(_)` → `net/chat.Chat.join` — `join(name: string) → ChatRoom`. Joins the room called `name` (made a slug: "Cool Lounge" is "cool-lounge"), coming online first.
+- `static join(_,_)` → `net/chat.Chat.join` — `join(name: string, options: {password: string?}?) → ChatRoom`. Joins the room called `name` (made a slug: "Cool Lounge" is "cool-lounge"), coming online first.
+- `static rooms()` → `net/chat.Chat.rooms` — `rooms() → List<string>`. The rooms this desktop is in now, by name.
+- `static slugifyRoomName(_)` → `net/chat.Chat.slugifyRoomName` — `slugifyRoomName(name: string) → string`. A room name as it goes on the wire: lowercase, with runs of anything else made one dash.
+- `static curatedRooms()` → `net/chat.Chat.curatedRooms` — `curatedRooms() → List<CuratedRoom>`. The rooms the desktop ships, with their fixed owners (Buzz lists them even when empty).
+
+## ChatRoom (class, import "net/chat")
+
+A room this program is in: its members, topic and history; send lines and hear them.
+
+- `name` → `net/chat.ChatRoom.name` — `name: string (read-only)`. The room's name (a slug: lowercase, dashes).
+- `joined` → `net/chat.ChatRoom.joined` — `joined: bool (read-only)`. Whether this handle is still in the room.
+- `topic` → `net/chat.ChatRoom.topic` — `topic: string (read-only)`. The room's topic ("" when none).
+- `founder` → `net/chat.ChatRoom.founder` — `founder: string? (read-only)`. Who founded the room (a public key), or null while nobody has claimed it.
+- `isPrivate` → `net/chat.ChatRoom.isPrivate` — `isPrivate: bool (read-only)`. Whether this is a private room (its lines are encrypted with a password).
+- `members()` → `net/chat.ChatRoom.members` — `members() → List<ChatMember>`. Who is in the room now (not counting this desktop's user).
+- `isOp(_)` → `net/chat.ChatRoom.isOp` — `isOp(pubkey: string) → bool`. Whether `pubkey` is the room's founder or one of its ops (who may set the topic and kick).
+- `history()` → `net/chat.ChatRoom.history` — `history() → List<ChatLine>`. The lines said in the room that this desktop remembers, oldest first (at most `limit`).
+- `history(_)` → `net/chat.ChatRoom.history` — `history(limit: int?) → List<ChatLine>`. The lines said in the room that this desktop remembers, oldest first (at most `limit`).
+- `send(_)` → `net/chat.ChatRoom.send` — `send(text: string)`. Says `text` in the room, signed as the user (nothing once it is left).
+- `send(_,_)` → `net/chat.ChatRoom.send` — `send(text: string, options: {action: bool?, style: {bold: bool?, italic: bool?, underline: bool?, color: string?, themeColor: string?}?}?)`. Says `text` in the room, signed as the user (nothing once it is left).
+- `echo(_)` → `net/chat.ChatRoom.echo` — `echo(text: string)`. Shows `text` in the room on this desktop only (Buzz's /echo): remembered, never sent.
+- `setTopic(_)` → `net/chat.ChatRoom.setTopic` — `setTopic(text: string) → bool`. Sets the room's topic; false when the user is not its founder or an op.
+- `kick(_)` → `net/chat.ChatRoom.kick` — `kick(pubkey: string) → bool`. Kicks `pubkey` from the room (its lines are ignored from now on); false when the user is not an op.
+- `kick(_,_)` → `net/chat.ChatRoom.kick` — `kick(pubkey: string, reason: string?) → bool`. Kicks `pubkey` from the room (its lines are ignored from now on); false when the user is not an op.
+- `leave()` → `net/chat.ChatRoom.leave` — `leave()`. Leaves the room (the desktop leaves it once no program holds it).
+- `onMessage(_)` → `net/chat.ChatRoom.onMessage` — `onMessage(fn: Fn(e))`. A line was said (by anyone, this program included).
+- `onJoin(_)` → `net/chat.ChatRoom.onJoin` — `onJoin(fn: Fn(e))`. Someone came into the room.
+- `onLeave(_)` → `net/chat.ChatRoom.onLeave` — `onLeave(fn: Fn(e))`. Someone left the room.
+- `onMembersChange(_)` → `net/chat.ChatRoom.onMembersChange` — `onMembersChange(fn: Fn(e))`. Who is in the room, or who runs it (founder, ops), changed.
+- `onTopic(_)` → `net/chat.ChatRoom.onTopic` — `onTopic(fn: Fn(e))`. The topic changed.
+- `onKick(_)` → `net/chat.ChatRoom.onKick` — `onKick(fn: Fn(e))`. Someone was kicked (the user included: see `onKicked`).
+- `onKicked(_)` → `net/chat.ChatRoom.onKicked` — `onKicked(fn: Fn(e))`. The user was kicked from the room: their lines are ignored now.
+- `onHistory(_)` → `net/chat.ChatRoom.onHistory` — `onHistory(fn: Fn(e))`. Earlier lines arrived from a peer (the room's history grew: read `history()` again).
+
+## CuratedRoom (value, import "net/chat")
+
+A curated room: one the desktop ships, with a fixed owner.
+
+- `name` — `name: string`. Its name (slug).
+- `label` — `label: string`. How it is shown ("#lobby").
+- `description` — `description: string`. What it is for.
+- `owner` — `owner: string?`. Its owner's public key (who may set its topic and kick), or null.
+
+## ChatMember (value, import "net/chat")
+
+Someone in a room.
+
+- `pubkey` — `pubkey: string`. Their public key.
+- `screenName` — `screenName: string`. Their screen name.
+- `source` — `source: ChatRoom?`. The object the event happened to: the one whose handler or block it is.
+
+## ChatLine (value, import "net/chat")
+
+A line said in a room.
+
+- `msgId` — `msgId: string`. Its id.
+- `from` — `from: string`. The author's public key.
+- `screenName` — `screenName: string`. The author's screen name when they said it.
+- `text` — `text: string`. What they said.
+- `action` — `action: bool`. Whether it is a `/me` action.
+- `style` — `style: MessageStyle?`. Its styling, or null for plain text.
+- `ts` — `ts: num`. When it was said, in milliseconds since 1970.
+- `fromSelf` — `fromSelf: bool`. Whether this desktop's user said it.
+- `local` — `local: bool`. Whether it was only shown here (`echo`), never sent.
+- `source` — `source: ChatRoom?`. The object the event happened to: the one whose handler or block it is.
+
+## ChatTopic (value, import "net/chat")
+
+A room's topic changed.
+
+- `text` — `text: string`. The new topic.
+- `setter` — `setter: string?`. Who set it (a public key), or null when it came with the room's history.
+- `source` — `source: ChatRoom?`. The object the event happened to: the one whose handler or block it is.
+
+## ChatKick (value, import "net/chat")
+
+Someone was kicked from a room.
+
+- `target` — `target: string`. Who was kicked (a public key).
+- `reason` — `reason: string`. Why, as the op said it ("" for no reason).
+- `signer` — `signer: string`. The op who kicked them.
+- `source` — `source: ChatRoom?`. The object the event happened to: the one whose handler or block it is.
+
+## ChatRoomMembersChangeEvent (value, import "net/chat")
+
+What a ChatRoom's MembersChange event carries.
+
+- `source` — `source: ChatRoom?`. The object the event happened to: the one whose handler or block it is.
+
+## ChatRoomHistoryEvent (value, import "net/chat")
+
+What a ChatRoom's History event carries.
+
+- `source` — `source: ChatRoom?`. The object the event happened to: the one whose handler or block it is.
+
+## MessageStyle (value, import "net/chat/message")
+
+The composer's text style. Every field is optional; an unstyled line has none.
+
+- `bold` — `bold: bool?`. Bold text.
+- `italic` — `italic: bool?`. Italic text.
+- `underline` — `underline: bool?`. Underlined text.
+- `color` — `color: string?`. The colour as `#rrggbb`, what builds from before the `Color` value read. On the wire it is always a plain hex; from a stored line or an older current build it may be any `Color` text (`accent`, `#336699/#88aadd`). Never raw CSS.
+- `themeColor` — `themeColor: string?`. The colour's `Color` text when it is a theme token or a light/dark pair (`accent`, `#336699/#88aadd`), which a current reader prefers over `color` so it paints in the reader's theme. Absent for a fixed hex.
+
 ## Http (service, import "net/http")
 
 Fetches from the web: files the desktop serves, and any site that allows it.
@@ -2689,6 +2799,181 @@ What a Room's Leave event carries.
 
 - `peer` — `peer: string`. A peer left the room.
 - `source` — `source: Room?`. The object the event happened to: the one whose handler or block it is.
+
+## Socket (service, import "net/socket")
+
+TCP and UDP on the desktop's virtual network: connect out to a host, or listen on a port.
+
+- `static connect(_,_)` → `net/socket.Socket.connect` — `connect(host: string, port: int) → Connection`. Connects to `host` (a name or an address) on TCP `port`.
+- `static connectUdp(_,_)` → `net/socket.Socket.connectUdp` — `connectUdp(host: string, port: int) → Connection`. Opens a UDP connection to `host`:`port`: each `send` is one datagram, and each datagram back is one `onData`.
+- `static listen(_)` → `net/socket.Socket.listen` — `listen(port: int) → Listener`. Listens on TCP `port` of this desktop's address.
+- `static listen(_,_)` → `net/socket.Socket.listen` — `listen(port: int, options: {label: string?}?) → Listener`. Listens on TCP `port` of this desktop's address.
+- `static listenUdp(_)` → `net/socket.Socket.listenUdp` — `listenUdp(port: int) → UdpListener`. Listens on UDP `port` of this desktop's address.
+- `static listenUdp(_,_)` → `net/socket.Socket.listenUdp` — `listenUdp(port: int, options: {label: string?}?) → UdpListener`. Listens on UDP `port` of this desktop's address.
+
+## Connection (class, import "net/socket")
+
+A TCP connection (or a UDP one to a single host): send bytes, hear what arrives, close it.
+
+- `open` → `net/socket.Connection.open` — `open: bool (read-only)`. Whether it is still open.
+- `send(_)` → `net/socket.Connection.send` — `send(bytes: bytes)`. Sends `bytes` (nothing once it is closed).
+- `close()` → `net/socket.Connection.close` — `close()`. Closes it; `onClose` hears it once.
+- `onData(_)` → `net/socket.Connection.onData` — `onData(fn: Fn(e))`. Bytes arrived.
+- `onClose(_)` → `net/socket.Connection.onClose` — `onClose(fn: Fn(e))`. It closed: this side, the other side, or an error.
+
+## Listener (class, import "net/socket")
+
+A TCP port this program listens on: each client that connects is a `Connection`.
+
+- `port` → `net/socket.Listener.port` — `port: int (read-only)`. The port.
+- `listening` → `net/socket.Listener.listening` — `listening: bool (read-only)`. Whether it still listens.
+- `close()` → `net/socket.Listener.close` — `close()`. Stops listening (connections already made stay open).
+- `onConnection(_)` → `net/socket.Listener.onConnection` — `onConnection(fn: Fn(e))`. A client connected.
+
+## UdpListener (class, import "net/socket")
+
+A UDP port this program listens on: hear datagrams and answer them.
+
+- `port` → `net/socket.UdpListener.port` — `port: int (read-only)`. The port.
+- `listening` → `net/socket.UdpListener.listening` — `listening: bool (read-only)`. Whether it still listens.
+- `send(_,_,_)` → `net/socket.UdpListener.send` — `send(host: string, port: int, bytes: bytes)`. Sends `bytes` to `host`:`port` from this port.
+- `close()` → `net/socket.UdpListener.close` — `close()`. Stops listening.
+- `onDatagram(_)` → `net/socket.UdpListener.onDatagram` — `onDatagram(fn: Fn(e))`. A datagram arrived.
+
+## SocketData (value, import "net/socket")
+
+Bytes that arrived on a connection.
+
+- `bytes` — `bytes: bytes`. The bytes.
+- `source` — `source: Connection?`. The object the event happened to: the one whose handler or block it is.
+
+## SocketClose (value, import "net/socket")
+
+A connection closed.
+
+- `error` — `error: bool`. Whether it closed because of an error rather than an orderly end.
+- `source` — `source: Connection?`. The object the event happened to: the one whose handler or block it is.
+
+## SocketAccept (value, import "net/socket")
+
+A client connected to a listener.
+
+- `connection` — `connection: Connection`. The new connection to it.
+- `source` — `source: Listener?`. The object the event happened to: the one whose handler or block it is.
+
+## Datagram (value, import "net/socket")
+
+A datagram that arrived on a UDP listener.
+
+- `host` — `host: string`. The sender's address.
+- `port` — `port: int`. The sender's port.
+- `bytes` — `bytes: bytes`. The datagram's bytes.
+- `source` — `source: UdpListener?`. The object the event happened to: the one whose handler or block it is.
+
+## YoreLink (service, import "net/yorelink")
+
+YoreLink: share live values with other people — host a session, send the invite, edit together.
+
+- `static host()` → `net/yorelink.YoreLink.host` — `host() → Session`. Starts a session this program hosts, coming online first; share its `invite` with the people you want in.
+- `static host(_)` → `net/yorelink.YoreLink.host` — `host(options: {name: string?}?) → Session`. Starts a session this program hosts, coming online first; share its `invite` with the people you want in.
+- `static join(_)` → `net/yorelink.YoreLink.join` — `join(invite: string) → Session`. Joins the session `invite` opens, coming online first; it may edit once `waitForHost` says the host is there.
+
+## Session (class, import "net/yorelink")
+
+A YoreLink session this program is in: its people, its state, and its shared values.
+
+- `role` → `net/yorelink.Session.role` — `role: string (read-only)`. "host" when this program started the session, "peer" when it joined one.
+- `invite` → `net/yorelink.Session.invite` — `invite: string (read-only)`. The invite that joins this session: pass it on to the people you want in.
+- `name` → `net/yorelink.Session.name` — `name: string (read-only)`. The session's name as its host gave it ("" for none, or while a peer has not heard).
+- `state` → `net/yorelink.Session.state` — `state: string (read-only)`. "connecting" (a peer waiting for the host), "connected", "disconnected" (the host left) or "left".
+- `hostName` → `net/yorelink.Session.hostName` — `hostName: string (read-only)`. The host's screen name, once they have proved who they are ("" before).
+- `canEdit` → `net/yorelink.Session.canEdit` — `canEdit: bool (read-only)`. Whether this program may change the session's values now (the host always; a peer while connected).
+- `members()` → `net/yorelink.Session.members` — `members() → List<SessionMember>`. Who is in the session, the user first.
+- `waitForHost()` → `net/yorelink.Session.waitForHost` — `waitForHost() → bool`. Waits until the host is there (true) or the session gave up on them (false). The host is there at once.
+- `map(_)` → `net/yorelink.Session.map` — `map(name: string) → SharedMap`. The shared map called `name` (the same one for everyone in the session, made on first use).
+- `list(_)` → `net/yorelink.Session.list` — `list(name: string) → SharedList`. The shared list called `name` (the same one for everyone in the session, made on first use).
+- `text(_)` → `net/yorelink.Session.text` — `text(name: string) → SharedText`. The shared text called `name` (the same one for everyone in the session, made on first use).
+- `leave()` → `net/yorelink.Session.leave` — `leave()`. Leaves the session: its values stop changing here, and the others see you go.
+- `onStatusChange(_)` → `net/yorelink.Session.onStatusChange` — `onStatusChange(fn: Fn(e))`. The session's state changed (a peer connected, the host left, the session was left).
+- `onMembersChange(_)` → `net/yorelink.Session.onMembersChange` — `onMembersChange(fn: Fn(e))`. Someone came into the session or left it.
+
+## SharedMap (class, import "net/yorelink")
+
+A map of plain values everyone in a session shares, by key.
+
+- `count` → `net/yorelink.SharedMap.count` — `count: num (read-only)`. How many keys have values.
+- `get(_)` → `net/yorelink.SharedMap.get` — `get(key: string) → any`. The value at `key`, or null when there is none.
+- `has(_)` → `net/yorelink.SharedMap.has` — `has(key: string) → bool`. Whether `key` has a value.
+- `set(_,_)` → `net/yorelink.SharedMap.set` — `set(key: string, value: any)`. Sets `key` to `value` for everyone (a peer only once the host is there).
+- `delete(_)` → `net/yorelink.SharedMap.delete` — `delete(key: string)`. Deletes `key` for everyone.
+- `clear()` → `net/yorelink.SharedMap.clear` — `clear()`. Deletes every key for everyone.
+- `keys()` → `net/yorelink.SharedMap.keys` — `keys() → List<string>`. The keys that have values.
+- `toMap()` → `net/yorelink.SharedMap.toMap` — `toMap() → any`. Every key and value, as a Map.
+- `onChange(_)` → `net/yorelink.SharedMap.onChange` — `onChange(fn: Fn(e))`. A key changed (anyone's change, this program's included): one call per key.
+
+## SharedList (class, import "net/yorelink")
+
+A list of plain values everyone in a session shares, in order.
+
+- `count` → `net/yorelink.SharedList.count` — `count: num (read-only)`. How many items it holds.
+- `get(_)` → `net/yorelink.SharedList.get` — `get(index: int) → any`. The item at `index`, or null past the end.
+- `add(_)` → `net/yorelink.SharedList.add` — `add(value: any)`. Adds `value` at the end, for everyone.
+- `insert(_,_)` → `net/yorelink.SharedList.insert` — `insert(index: int, value: any)`. Inserts `value` at `index` (0 is the front), for everyone.
+- `set(_,_)` → `net/yorelink.SharedList.set` — `set(index: int, value: any)`. Replaces the item at `index` with `value`, for everyone.
+- `removeAt(_)` → `net/yorelink.SharedList.removeAt` — `removeAt(index: int)`. Removes the item at `index`, for everyone.
+- `clear()` → `net/yorelink.SharedList.clear` — `clear()`. Removes every item, for everyone.
+- `toList()` → `net/yorelink.SharedList.toList` — `toList() → List<any>`. Every item, in order, as a List.
+- `onChange(_)` → `net/yorelink.SharedList.onChange` — `onChange(fn: Fn(e))`. The list changed (anyone's change, this program's included).
+
+## SharedText (class, import "net/yorelink")
+
+A text everyone in a session edits together: edits made at once merge, character by character.
+
+- `value` → `net/yorelink.SharedText.value` — `value: string`. The text now. Setting it changes only what differs, so others' edits elsewhere survive.
+- `value=(_)` → `net/yorelink.SharedText.value=` — `value=(value: string)`. The text now. Setting it changes only what differs, so others' edits elsewhere survive.
+- `count` → `net/yorelink.SharedText.count` — `count: num (read-only)`. How many characters it holds.
+- `insert(_,_)` → `net/yorelink.SharedText.insert` — `insert(index: int, text: string)`. Inserts `text` at `index` (0 is the start), for everyone.
+- `delete(_,_)` → `net/yorelink.SharedText.delete` — `delete(index: int, count: int)`. Deletes `count` characters from `index`, for everyone.
+- `onChange(_)` → `net/yorelink.SharedText.onChange` — `onChange(fn: Fn(e))`. The text changed (anyone's change, this program's included).
+
+## SessionMember (value, import "net/yorelink")
+
+Someone in a session.
+
+- `name` — `name: string`. Their screen name.
+- `pubkey` — `pubkey: string?`. Their public key, or null when they have not said.
+- `role` — `role: string`. "host" or "peer".
+- `isSelf` — `isSelf: bool`. Whether this is the user.
+
+## SessionStatus (value, import "net/yorelink")
+
+Where a session is.
+
+- `state` — `state: string`. "connecting", "connected", "disconnected" or "left".
+- `hostName` — `hostName: string`. The host's screen name, once they have proved who they are ("" before).
+- `memberCount` — `memberCount: num`. How many people are in it, the user included.
+- `source` — `source: Session?`. The object the event happened to: the one whose handler or block it is.
+
+## SharedMapChange (value, import "net/yorelink")
+
+A key of a shared map changed.
+
+- `key` — `key: string`. The key.
+- `value` — `value: any`. Its value now, or null when it was deleted.
+- `local` — `local: bool`. Whether this program's user made the change (false: someone else in the session).
+- `source` — `source: SharedMap?`. The object the event happened to: the one whose handler or block it is.
+
+## SharedChange (value, import "net/yorelink")
+
+A shared list or text changed.
+
+- `local` — `local: bool`. Whether this program's user made the change (false: someone else in the session).
+
+## SessionMembersChangeEvent (value, import "net/yorelink")
+
+What a Session's MembersChange event carries.
+
+- `source` — `source: Session?`. The object the event happened to: the one whose handler or block it is.
 
 ## Color (value, import "std/color")
 
@@ -3189,6 +3474,186 @@ The public half of the identity: what a script may read.
 - `screenName` — `screenName: string?`. The screen name, or null before the user has chosen one.
 - `profile` — `profile: string`. The profile text ("" when empty).
 
+## Mail (service, import "system/mail")
+
+The user's mailbox: read the folders, write drafts, and send signed letters to other desktops.
+
+- `static list(_)` → `system/mail.Mail.list` — `list(folder: "Inbox" | "Outbox" | "Sent" | "Drafts") → List<MailItem>`. The messages in `folder`, newest first.
+- `static read(_)` → `system/mail.Mail.read` — `read(id: string) → MailItem?`. The message with mailbox id `id`, or null when there is none.
+- `static markRead(_)` → `system/mail.Mail.markRead` — `markRead(id: string)`. Marks the message `id` read (a message already read keeps its first time).
+- `static saveDraft(_)` → `system/mail.Mail.saveDraft` — `saveDraft(draft: {to: string?, toName: string?, subject: string?, body: string?, msgId: string?, kind: string?}) → string`. Saves `draft` in Drafts and returns its mailbox id: a new draft, or the one `id` names updated.
+- `static saveDraft(_,_)` → `system/mail.Mail.saveDraft` — `saveDraft(draft: {to: string?, toName: string?, subject: string?, body: string?, msgId: string?, kind: string?}, id: string?) → string`. Saves `draft` in Drafts and returns its mailbox id: a new draft, or the one `id` names updated.
+- `static send(_)` → `system/mail.Mail.send` — `send(letter: {to: string?, toName: string?, subject: string?, body: string?, msgId: string?, kind: string?}) → SentMail`. Signs `letter` as the user and queues it in the Outbox; it is delivered when the recipient is on YoreNet.
+- `static send(_,_)` → `system/mail.Mail.send` — `send(letter: {to: string?, toName: string?, subject: string?, body: string?, msgId: string?, kind: string?}, options: {draftId: string?}?) → SentMail`. Signs `letter` as the user and queues it in the Outbox; it is delivered when the recipient is on YoreNet.
+- `static connect()` → `system/mail.Mail.connect` — `connect()`. Brings the mail transport online: letters to this desktop arrive, and the Outbox is delivered.
+- `static peers()` → `system/mail.Mail.peers` — `peers() → List<MailPeer>`. The desktops this one knows a mail address for, from YoreNet and from letters seen.
+- `static addPeer(_)` → `system/mail.Mail.addPeer` — `addPeer(pubkey: string)`. Remembers `pubkey` as a mail address (by `screenName`), so it is offered as a recipient.
+- `static addPeer(_,_)` → `system/mail.Mail.addPeer` — `addPeer(pubkey: string, screenName: string?)`. Remembers `pubkey` as a mail address (by `screenName`), so it is offered as a recipient.
+- `static newMsgId()` → `system/mail.Mail.newMsgId` — `newMsgId() → string`. A new letter id (a random UUID).
+- `static watch(_)` → `system/mail.Mail.watch` — `watch(fn: Fn(change)) → MailWatch`. Calls `fn` with each change to the mailbox: a letter received, one delivered, the Outbox, the known desktops.
+- `static forwardBody(_,_)` → `system/mail.Mail.forwardBody` — `forwardBody(env: {msgId: string, from: string, fromName: string, to: string, toName: string, subject: string, body: string, sentAt: num, readAt: num?, kind: string?, attempts: int}, whenText: string) → string`. A forward's body: a "Forwarded message" header (from, date, subject), then the letter.
+- `static forwardSubject()` → `system/mail.Mail.forwardSubject` — `forwardSubject() → string`. A forward's subject: "Fwd: " before it, once.
+- `static forwardSubject(_)` → `system/mail.Mail.forwardSubject` — `forwardSubject(subject: string?) → string`. A forward's subject: "Fwd: " before it, once.
+- `static fromText(_,_)` → `system/mail.Mail.fromText` — `fromText(item: {id: string, envelope: {msgId: string, from: string, fromName: string, to: string, toName: string, subject: string, body: string, sentAt: num, readAt: num?, kind: string?, attempts: int}}, folder: "Inbox" | "Outbox" | "Sent" | "Drafts") → string`. A message list's leading column: the sender in the Inbox, "To: <recipient>" in any other folder.
+- `static isMailPubkey()` → `system/mail.Mail.isMailPubkey` — `isMailPubkey() → bool`. Whether `s` is a mail address: a public key of 64 lowercase hex digits.
+- `static isMailPubkey(_)` → `system/mail.Mail.isMailPubkey` — `isMailPubkey(s: string?) → bool`. Whether `s` is a mail address: a public key of 64 lowercase hex digits.
+- `static relTime(_,_)` → `system/mail.Mail.relTime` — `relTime(ts: num, nowMs: num) → string`. How long ago `ts` was, as a list shows it: "just now", "5m ago", "3h ago", "2d ago", then the date ("" for 0).
+- `static replyBody(_,_)` → `system/mail.Mail.replyBody` — `replyBody(env: {msgId: string, from: string, fromName: string, to: string, toName: string, subject: string, body: string, sentAt: num, readAt: num?, kind: string?, attempts: int}, whenText: string) → string`. A reply's body: a blank line, "On <whenText>, <sender> wrote:", then the letter quoted with "> ".
+- `static replySubject()` → `system/mail.Mail.replySubject` — `replySubject() → string`. A reply's subject: "Re: " before it, once.
+- `static replySubject(_)` → `system/mail.Mail.replySubject` — `replySubject(subject: string?) → string`. A reply's subject: "Re: " before it, once.
+- `static shortPub()` → `system/mail.Mail.shortPub` — `shortPub() → string`. A public key shortened for a list: its first 12 hex digits and an ellipsis.
+- `static shortPub(_)` → `system/mail.Mail.shortPub` — `shortPub(p: string?) → string`. A public key shortened for a list: its first 12 hex digits and an ellipsis.
+
+## MailItem (value, import "system/mail")
+
+A message in a mailbox folder.
+
+- `id` — `id: string`. Its id in the mailbox (the file's id under /Home/Library/Mail).
+- `envelope` — `envelope: MailEnvelope`. The letter.
+
+## SentMail (value, import "system/mail")
+
+A letter queued for delivery.
+
+- `id` — `id: string`. Its id in the mailbox (now in the Outbox).
+- `msgId` — `msgId: string`. The letter's own id.
+
+## MailPeer (value, import "system/mail")
+
+A desktop this one knows a mail address for.
+
+- `pubkey` — `pubkey: string`. Its mail address (public key).
+- `screenName` — `screenName: string`. Its screen name when last seen.
+- `lastSeen` — `lastSeen: num`. When it was last seen, in milliseconds since 1970.
+
+## MailChange (value, import "system/mail")
+
+What changed in the mailbox.
+
+- `kind` — `kind: "received" | "sent" | "outbox" | "peers"`. `received`: a letter arrived in the Inbox. `sent`: one was delivered and moved to Sent. `outbox`: the Outbox changed. `peers`: a desktop came or went.
+- `item` — `item: MailItem?`. The letter that arrived (`received` only).
+- `msgId` — `msgId: string?`. The delivered letter's id (`sent` only).
+
+## MailWatch (class, import "system/mail")
+
+A watch on the mailbox that `watch` made: `cancel` stops it.
+
+- `active` → `system/mail.MailWatch.active` — `active: bool (read-only)`. Whether it still watches.
+- `cancel()` → `system/mail.MailWatch.cancel` — `cancel()`. Stops watching.
+
+## MailEnvelope (value, import "system/mail")
+
+A letter: who sent it to whom, its subject and body, and when.
+
+- `msgId` — `msgId: string`. Its id, the same on every copy (sender's Outbox, recipient's Inbox).
+- `from` — `from: string`. The sender's public key ("" for the desktop's own welcome letter).
+- `fromName` — `fromName: string`. The sender's screen name when it was sent.
+- `to` — `to: string`. The recipient's public key.
+- `toName` — `toName: string`. The recipient's name, as the sender knew it.
+- `subject` — `subject: string`. The subject line.
+- `body` — `body: string`. The body text.
+- `sentAt` — `sentAt: num`. When it was sent (a draft: when it was last saved), in milliseconds since 1970.
+- `readAt` — `readAt: num?`. When it was first read here, or null while unread.
+- `kind` — `kind: string?`. What it is for a program that sent it (Calendar's "calendar-invite"), or null for a letter.
+- `attempts` — `attempts: int`. How many times delivery has been tried (an Outbox letter; 0 elsewhere).
+
+## Nostr (service, import "system/nostr")
+
+Nostr, as the user: publish notes signed with their key, read and follow what the relays carry, send direct messages.
+
+- `static defaultRelays()` → `system/nostr.Nostr.defaultRelays` — `defaultRelays() → List<string>`. The relays a new account starts with (what "reset" restores).
+- `static defaultBlossomServers()` → `system/nostr.Nostr.defaultBlossomServers` — `defaultBlossomServers() → List<string>`. The Blossom servers a new account starts with.
+- `static account()` → `system/nostr.Nostr.account` — `account() → NostrAccount`. The user's Nostr account: public key, npub, and whether the network is the in-memory one.
+- `static publish(_)` → `system/nostr.Nostr.publish` — `publish(event: {kind: int, content: string?, tags: List<List<string>>?, createdAt: int?}) → NostrNote`. Signs `event` as the user and publishes it to their relays; returns it as published.
+- `static query(_)` → `system/nostr.Nostr.query` — `query(filters: List<{kinds: List<num>?, authors: List<string>?, ids: List<string>?, since: int?, until: int?, limit: int?, taggedPubkeys: List<string>?, taggedEvents: List<string>?, hashtags: List<string>?, search: string?}>) → List<NostrNote>`. The stored events matching any of `filters`, from the user's relays (it waits a few seconds at most).
+- `static subscribe(_,_)` → `system/nostr.Nostr.subscribe` — `subscribe(filters: List<{kinds: List<num>?, authors: List<string>?, ids: List<string>?, since: int?, until: int?, limit: int?, taggedPubkeys: List<string>?, taggedEvents: List<string>?, hashtags: List<string>?, search: string?}>, fn: Fn(note)) → NostrSubscription`. Calls `fn` with each event matching any of `filters`: the stored ones, then new ones as they arrive.
+- `static sendDm(_,_)` → `system/nostr.Nostr.sendDm` — `sendDm(to: string, text: string) → DirectMessage`. Sends `text` to `to` (a public key) as a direct message from the user.
+- `static directMessages()` → `system/nostr.Nostr.directMessages` — `directMessages() → List<DirectMessage>`. The direct messages this session has sent (and, on the in-memory network, received), with `withPubkey` only when given.
+- `static directMessages(_)` → `system/nostr.Nostr.directMessages` — `directMessages(withPubkey: string?) → List<DirectMessage>`. The direct messages this session has sent (and, on the in-memory network, received), with `withPubkey` only when given.
+- `static watchDms(_)` → `system/nostr.Nostr.watchDms` — `watchDms(fn: Fn(message)) → NostrSubscription`. Calls `fn` with each direct message sent or received from now on.
+- `static blossomUpload(_)` → `system/nostr.Nostr.blossomUpload` — `blossomUpload(bytes: bytes) → NostrUpload`. Uploads `bytes` to the first Blossom server that takes them; returns the upload (its `url` is where it is served).
+- `static blossomUpload(_,_)` → `system/nostr.Nostr.blossomUpload` — `blossomUpload(bytes: bytes, options: {mime: string?, servers: List<string>?, sourceApp: string?}?) → NostrUpload`. Uploads `bytes` to the first Blossom server that takes them; returns the upload (its `url` is where it is served).
+- `static deleteUpload(_)` → `system/nostr.Nostr.deleteUpload` — `deleteUpload(id: string)`. Deletes the upload `id` (from `uploads`) from its server, and marks it deleted.
+- `static setUserRelays(_)` → `system/nostr.Nostr.setUserRelays` — `setUserRelays(urls: List<string>)`. Sets the relays the user's account reads and publishes through (the defaults when empty).
+- `static setBlossomServers(_)` → `system/nostr.Nostr.setBlossomServers` — `setBlossomServers(urls: List<string>)`. Sets the Blossom servers media is uploaded to, in the order to try them (the defaults when empty).
+- `static uploads()` → `system/nostr.Nostr.uploads` — `uploads() → List<NostrUpload>`. The media this desktop has uploaded to Blossom servers, newest first; deleted ones only when asked.
+- `static uploads(_)` → `system/nostr.Nostr.uploads` — `uploads(includeDeleted: bool?) → List<NostrUpload>`. The media this desktop has uploaded to Blossom servers, newest first; deleted ones only when asked.
+- `static encodeNpub(_)` → `system/nostr.Nostr.encodeNpub` — `encodeNpub(pubkeyHex: string) → string`. A public key (hex) as an npub (NIP-19).
+- `static decodeNpubOrHex(_)` → `system/nostr.Nostr.decodeNpubOrHex` — `decodeNpubOrHex(input: string) → string?`. The hex public key an npub, nprofile or hex key names, or null when `input` is none of them.
+- `static parseNostrUri(_)` → `system/nostr.Nostr.parseNostrUri` — `parseNostrUri(raw: string) → NostrUri?`. What a NIP-21 `nostr:` link (or a bare npub/note/nprofile/nevent) names, or null when it names nothing.
+- `static blossomServers()` → `system/nostr.Nostr.blossomServers` — `blossomServers() → List<string>`. The Blossom servers media is uploaded to, in the order tried.
+- `static mediaProxyUrl(_)` → `system/nostr.Nostr.mediaProxyUrl` — `mediaProxyUrl(remoteUrl: string) → string`. Build the SW media-proxy URL for an https remote. Relative to page base.
+- `static resolveMediaDisplayUrl(_)` → `system/nostr.Nostr.resolveMediaDisplayUrl` — `resolveMediaDisplayUrl(remoteUrl: string) → string`. Resolve a displayable same-origin URL for remote media. Tries CORS fetch → blob:; falls back to SW proxy URL (no fetch yet — the <img>/<video> src hits the SW).
+- `static userRelays()` → `system/nostr.Nostr.userRelays` — `userRelays() → List<string>`. The relays the user's account reads and publishes through (Chirp also publishes them as a kind-10002 list).
+- `static normalizeRelayUrl(_)` → `system/nostr.Nostr.normalizeRelayUrl` — `normalizeRelayUrl(raw: string) → string?`. A relay address as typed, made usable: a bare host gets `wss://`; null when it is not a ws(s):// URL.
+- `static verifyNip05(_,_)` → `system/nostr.Nostr.verifyNip05` — `verifyNip05(pubkey: string, nip05: string) → "unknown" | "verified" | "failed"`. Whether the NIP-05 address `nip05` names `pubkey`, checked at `https://<domain>/.well-known/nostr.json`.
+- `static parseNip05(_)` → `system/nostr.Nostr.parseNip05` — `parseNip05(fullname: string) → Nip05Address?`. A NIP-05 address ("ada@example.com", or a bare domain) split into its name and domain, or null when it is not one.
+
+## NostrAccount (value, import "system/nostr")
+
+The user's account on Nostr.
+
+- `pubkey` — `pubkey: string`. Its public key (hex).
+- `npub` — `npub: string`. The same key as an npub (NIP-19).
+- `mock` — `mock: bool`. Whether this desktop runs the in-memory network (?mocknostr=1), not real relays.
+
+## NostrNote (value, import "system/nostr")
+
+A signed event from a relay (or published here).
+
+- `id` — `id: string`. Its id: the hex SHA-256 of its signed fields.
+- `pubkey` — `pubkey: string`. The author's public key.
+- `createdAt` — `createdAt: int`. When it was made, in seconds since 1970 (Nostr counts seconds).
+- `kind` — `kind: int`. What it is: 1 a text note, 0 a profile, 3 a follow list, 7 a reaction…
+- `tags` — `tags: List<List<string>>`. Its tags: lists whose first item names the tag ("p", "e", "t"…).
+- `content` — `content: string`. Its content.
+- `sig` — `sig: string`. The author's signature.
+
+## NostrSubscription (class, import "system/nostr")
+
+A live subscription that `subscribe` or `watchDms` made: `cancel` stops it.
+
+- `active` → `system/nostr.NostrSubscription.active` — `active: bool (read-only)`. Whether it is still live.
+- `cancel()` → `system/nostr.NostrSubscription.cancel` — `cancel()`. Stops it.
+
+## DirectMessage (value, import "system/nostr")
+
+A direct message (NIP-17).
+
+- `id` — `id: string`. Its id.
+- `from` — `from: string`. The sender's public key.
+- `to` — `to: string`. The recipient's public key.
+- `text` — `text: string`. The text.
+- `ts` — `ts: num`. When it was sent, in milliseconds since 1970.
+
+## NostrUpload (value, import "system/nostr")
+
+A file uploaded to a Blossom server.
+
+- `id` — `id: string`. The upload's row id in the list of uploads.
+- `sha256` — `sha256: string`. The bytes' SHA-256 (hex): its name on every Blossom server.
+- `url` — `url: string`. Where it can be fetched.
+- `server` — `server: string`. The server that took it.
+- `mime` — `mime: string`. Its type.
+- `size` — `size: int`. Its size in bytes.
+- `uploadedAt` — `uploadedAt: num`. When it was uploaded, in milliseconds since 1970.
+- `sourceApp` — `sourceApp: string`. Who uploaded it.
+- `deletedAt` — `deletedAt: num?`. When it was deleted from its server, or null.
+
+## NostrUri (value, import "system/nostr")
+
+What a `nostr:` link names: a person or a note.
+
+- `pubkey` — `pubkey: string?`. The person's public key (hex), when it names one.
+- `noteId` — `noteId: string?`. The note's id (hex), when it names one.
+
+## Nip05Address (value, import "system/nostr")
+
+A NIP-05 address split in two.
+
+- `name` — `name: string`. The name before the "@" ("_" for a bare domain).
+- `domain` — `domain: string`. The domain.
+
 ## Notify (service, import "system/notify")
 
 Shows a small notice in the corner of the desktop that goes away by itself.
@@ -3541,8 +4006,8 @@ YoreNet, the desktop's peer-to-peer network: whether it is online, coming online
 - `static noteActivity()` → `system/yorenet.YoreNet.noteActivity` — `noteActivity()`. Flashes the tray's traffic glyph: data just moved ("tx" or "rx"; at most ten flashes a second).
 - `static noteActivity(_)` → `system/yorenet.YoreNet.noteActivity` — `noteActivity(direction: string?)`. Flashes the tray's traffic glyph: data just moved ("tx" or "rx"; at most ten flashes a second).
 - `static getRelayCount()` → `system/yorenet.YoreNet.getRelayCount` — `getRelayCount() → num`. How many of the relays that introduce peers to each other are connected (0 offline).
-- `static getConnections()` → `system/yorenet.YoreNet.getConnections` — `getConnections() → List<Connection>`. Every room the desktop is in now, with its peers (Internals' Network tab).
-- `static getMessageLog()` → `system/yorenet.YoreNet.getMessageLog` — `getMessageLog() → List<NetworkMessage>`. The last 500 messages the desktop sent and received on YoreNet, oldest first.
+- `static getConnections()` → `system/yorenet.YoreNet.getConnections` — `getConnections() → List<JoinedRoom>`. Every room the desktop is in now, with its peers (Internals' Network tab).
+- `static getMessageLog()` → `system/yorenet.YoreNet.getMessageLog` — `getMessageLog() → List<NetworkMessage>`. The last 500 messages the desktop sent and received on YoreNet, oldest first (a program sees no payloads).
 - `static clearMessageLog()` → `system/yorenet.YoreNet.clearMessageLog` — `clearMessageLog()`. Empties the message log.
 
 ## PeerStats (value, import "system/yorenet")
@@ -3563,7 +4028,7 @@ Why the last attempt to come online failed.
 - `message` — `message: string`. What went wrong, in words for the user.
 - `code` — `code: string`. A stable code: "webrtc-blocked", "relays-unreachable", "cancelled".
 
-## Connection (value, import "system/yorenet")
+## JoinedRoom (value, import "system/yorenet")
 
 One room the desktop is in.
 
@@ -3583,7 +4048,7 @@ One message the desktop sent or received on YoreNet.
 - `peerId` — `peerId: string?`. Who sent it (received messages), or null.
 - `target` — `target: string?`. Who it was sent to (null: everyone in the room).
 - `size` — `size: num`. Its approximate size in bytes.
-- `payload` — `payload: any`. What it carried, as a value (bytes are shown as "<n bytes>").
+- `payload` — `payload: any`. What it carried, as a value (bytes are shown as "<n bytes>"); null for a program, which sees traffic, not content.
 
 ## NetworkStateChangeEvent (value, import "system/yorenet")
 

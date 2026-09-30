@@ -75,6 +75,29 @@ test("the call stack collapses library frames and names each frame", () => {
   expect(firstUserFrame(PAUSE)).toBe(2);
 });
 
+test("a frame in an imported project is a row of its own, but not where a stop shows", () => {
+  const imported = {
+    path: "/Home/Lib/Contacts.wrench",
+    title: "Contacts",
+    moduleId: "m_c",
+    module: "Store",
+  };
+  const pause: RunPause = {
+    ...PAUSE,
+    frames: [
+      { index: 0, function: "abort(_)", unit: null, line: 1, library: true, variables: [] },
+      { index: 1, function: "all", unit: null, line: 12, library: true, imported, variables: [] },
+      ...PAUSE.frames.slice(2),
+    ],
+  };
+  expect(stackRows(pause, (u) => names[u]!).slice(0, 3)).toEqual([
+    { id: "lib0", label: "[Library code]", frame: null },
+    { id: "f1", label: "Contacts › Store.all, line 12", frame: 1 },
+    { id: "f2", label: "Form1.Button1_Click, line 7", frame: 2 },
+  ]);
+  expect(firstUserFrame(pause)).toBe(2);
+});
+
 test("locals: the frame's variables, expandable, then Globals", () => {
   const collapsed = localsNodes(PAUSE, 2, new Map());
   expect(collapsed.map((n) => n.label)).toEqual([

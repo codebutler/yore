@@ -568,3 +568,59 @@ describe("declared verbs (G3.4)", () => {
     expect([onVerbs[0]!.line, onVerbs[0]!.col, onVerbs[0]!.endCol]).toEqual([1, 7, 12]);
   });
 });
+
+describe("a project that imports a library (Phone Book → Contacts, F12)", () => {
+  const LIB = "/Home/Library/Wrench/Libraries/Contacts.wrench";
+  async function withLibrary(code?: (c: string) => string) {
+    const { resolveLibraries } = await import("../../sdk/wren/runtime/libraries.ts");
+    const { libraryUnitId } = await import("./language-provider.ts");
+    let book = await sample("phone-book.wrench");
+    if (code)
+      book = {
+        ...book,
+        forms: book.forms.map((f) => ({ ...f, doc: { ...f.doc, code: code(f.doc.code) } })),
+      };
+    const libText = await Bun.file(
+      join(import.meta.dir, "samples", "contacts-library.wrench"),
+    ).text();
+    const resolved = await resolveLibraries(book, "/Home/Documents/Phone Book.wrench", async (p) =>
+      p === LIB ? libText : null,
+    );
+    const svc = createWrenLanguageService({
+      library: () => library,
+      provider: wrenchLanguageProvider(
+        () => book,
+        () => resolved,
+      ),
+    });
+    const moduleId = resolved.libraries.get(LIB)!.project.modules[0]!.id;
+    return { book, svc, unit: book.forms[0]!.id, libUnit: libraryUnitId(LIB, moduleId) };
+  }
+
+  test("the library's class hovers, completes and opens in the library", async () => {
+    const { book, svc, unit, libUnit } = await withLibrary();
+    const place = at(book, unit, "Contacts.add(", "Contacts.add");
+    expect(svc.definition(unit, "Contacts.add", place)).toMatchObject({
+      kind: "source",
+      unit: libUnit,
+    });
+    expect(
+      svc.hover(unit, "Contacts", at(book, unit, "Contacts.add(", "Contacts"))?.detail,
+    ).toContain("Declared in Contacts › Contacts");
+    const scope = svc.completionScope(unit);
+    expect(completionMembersAt(scope, ["Contacts"], place.line)?.map((m) => m.name)).toEqual(
+      expect.arrayContaining(["all", "add", "matching", "card"]),
+    );
+    // The shipped pair has no problems at all.
+    expect(svc.diagnostics(unit)).toEqual([]);
+    expect([...svc.problems().keys()]).toEqual([unit]);
+  });
+
+  test("a name the library does not declare is marked on the import", async () => {
+    const { svc, unit } = await withLibrary((c) => c.replace("for Contacts", "for Contacts, Card"));
+    const marks = svc.diagnostics(unit).filter((d) => d.code === "library-import");
+    expect(marks.map((d) => [d.line, d.message])).toEqual([
+      [2, "Contacts has no Card: it declares Contacts in its modules."],
+    ]);
+  });
+});

@@ -19,7 +19,7 @@ export const DEFAULT_BLOSSOM_SERVERS: readonly string[] = [
 
 const RELAY_PREF_KEY = "yore.nostr.relays";
 
-/** Local override of bootstrap relays (also published as kind 10002). */
+/** The relays the user's account reads and publishes through (Chirp also publishes them as a kind-10002 list). */
 export function userRelays(): string[] {
   try {
     const raw = readLocalStorage(RELAY_PREF_KEY);
@@ -35,13 +35,21 @@ export function userRelays(): string[] {
   return [...DEFAULT_RELAYS];
 }
 
+/** Sets the relays the user's account reads and publishes through (the defaults when empty). */
 export function setUserRelays(urls: string[]): void {
   const cleaned = urls.map((u) => String(u || "").trim()).filter(Boolean);
   writeLocalStorage(RELAY_PREF_KEY, JSON.stringify(cleaned.length ? cleaned : [...DEFAULT_RELAYS]));
 }
 
-/** Normalize a typed relay URL (bare hostnames get wss://); null when it
- *  isn't a usable ws(s):// URL. Pure — safe under bun test. */
+/**
+ * A relay address as typed, made usable: a bare host gets `wss://`; null when it is not a ws(s):// URL.
+ *
+ * @example
+ * ```wren
+ * import "system/nostr" for Nostr
+ * System.print(Nostr.normalizeRelayUrl("relay.example.com")) //> wss://relay.example.com
+ * ```
+ */
 export function normalizeRelayUrl(raw: string): string | null {
   const s = raw.trim();
   if (!s) return null;

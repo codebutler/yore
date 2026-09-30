@@ -111,6 +111,7 @@ export const bindings: readonly ServiceBinding[] = [
       const r = await M.join(a.name, {
         ...((r) => ({ ...compact(r) }))(a.options),
         signal: c.signal,
+        program: c.program,
       });
       return wrapRoom.wrap(r);
     },

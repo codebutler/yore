@@ -1,0 +1,111 @@
+version: 8
+project:
+  name: Note to Self
+  description: "Mail over YoreNet: Mail.send to your own address, Mail.watch for what arrives."
+  startup: f_1
+forms:
+  - id: f_1
+    form:
+      name: NoteToSelf
+      text: Note to Self
+      width: 380
+      height: 330
+      resizable: false
+      maximizable: false
+    controls:
+      - id: c_inbox
+        type: ListBox
+        name: inbox
+        x: 10
+        y: 10
+        width: 360
+        height: 190
+        tabIndex: 0
+        props:
+          font: default 14px
+      - id: c_subject
+        type: Input
+        name: subject
+        x: 10
+        y: 210
+        width: 360
+        height: 30
+        tabIndex: 1
+        props:
+          value: ""
+          placeholder: Subject
+      - id: c_body
+        type: Input
+        name: body
+        x: 10
+        y: 250
+        width: 270
+        height: 30
+        tabIndex: 2
+        props:
+          value: ""
+          placeholder: Note
+      - id: c_send
+        type: Button
+        name: sendButton
+        x: 290
+        y: 250
+        width: 80
+        height: 30
+        tabIndex: 3
+        props:
+          text: "&Send"
+          default: true
+      - id: c_status
+        type: Label
+        name: status
+        x: 10
+        y: 290
+        width: 360
+        height: 30
+        tabIndex: 4
+        props:
+          text: ""
+    menus: []
+    code: |
+      import "gui/form" for Form
+      import "system/mail" for Mail
+      import "system/identity" for Identity
+
+      // Your mail address is your public key. A letter to it is signed,
+      // queued in the Outbox, delivered back to this desktop over YoreNet,
+      // and lands in the Inbox — Mail.watch hears it arrive.
+      class NoteToSelf is Form {
+        Form_Load() {
+          _me = Identity.me().pubkey
+          Mail.watch {|c|
+            if (c.kind == "received") {
+              status.text = "Arrived: " + c.item.envelope.subject
+              showInbox_()
+            }
+          }
+          showInbox_()
+        }
+
+        sendButton_Click() {
+          var title = subject.value.trim()
+          if (title == "") {
+            status.text = "Give it a subject."
+            return
+          }
+          Mail.send({"to": _me, "subject": title, "body": body.value})
+          subject.value = ""
+          body.value = ""
+          status.text = "Sent — waiting for it to arrive…"
+        }
+
+        showInbox_() {
+          var lines = []
+          for (m in Mail.list("Inbox")) {
+            var from = m.envelope.fromName == "" ? Mail.shortPub(m.envelope.from) : m.envelope.fromName
+            lines.add("%(from): %(m.envelope.subject)")
+          }
+          inbox.options = lines
+        }
+      }
+modules: []

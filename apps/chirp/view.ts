@@ -58,10 +58,15 @@ import {
   search as netSearch,
   deleteNote as netDelete,
 } from "./service/net.ts";
-import { sendDm, listMockDms } from "./service/dm.ts";
 import { SUGGESTED_FOLLOWS } from "./service/suggested-follows.ts";
-import { decodeNpubOrHex } from "../../sdk/system/nostr/internal/ensure.ts";
-import { verifyNip05, type Nip05Status } from "../../sdk/system/nostr/internal/nip05.ts";
+import {
+  decodeNpubOrHex,
+  directMessages,
+  sendDm,
+  verifyNip05,
+  type DirectMessage,
+  type Nip05Status,
+} from "../../sdk/system/nostr.ts";
 import { MAX_MEDIA_BYTES, MediaTooLargeError, mediaKind, prepareMedia } from "./service/media.ts";
 import {
   addToList,
@@ -189,6 +194,17 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   const dmPeer = signal<string | null>(null);
   const dmDraft = signal("");
   const dmVersion = signal(0);
+  // The DMs with the peer typed above: re-read (the service answers
+  // asynchronously) whenever the peer or the list changes.
+  const dmList = signal<DirectMessage[]>([]);
+  effect(() => {
+    dmVersion.get();
+    const pk = decodeNpubOrHex(dmPeer.get() || "");
+    directMessages(pk || undefined).then(
+      (list) => dmList.set(list),
+      () => dmList.set([]),
+    );
+  });
   const bookmarksVersion = signal(0);
   const bookmarkIds = signal<string[]>([]);
 
@@ -1367,15 +1383,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           .gap(6)
           .child(
             each(
-              computed(() => {
-                dmVersion.get();
-                const pk = decodeNpubOrHex(dmPeer.get() || "");
-                try {
-                  return listMockDms(pk || undefined);
-                } catch {
-                  return [];
-                }
-              }),
+              dmList,
               (m) =>
                 new Box()
                   .flexCol()

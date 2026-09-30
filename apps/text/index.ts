@@ -541,7 +541,7 @@ export function create() {
     return share.isSharing(entry);
   }
 
-  // Status payload forwarded from sdk/net/yorelink.ts's onStatusChange via
+  // Status payload forwarded from sdk/net/yorelink/doc.ts's onStatusChange via
   // text/share.ts's ShareHooks.onStatus (declared `unknown` there, since
   // share.ts is a generic transport surface) — the real shape is known at
   // this one point of use, so it's cast in at the call sites below rather

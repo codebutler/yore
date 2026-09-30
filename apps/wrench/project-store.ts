@@ -598,6 +598,8 @@ export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore 
     setCode: (code) => now().setCode(code),
     ensureHandler: (object, event) => now().ensureHandler(object, event),
     newHandler: (event, name) => now().newHandler(event, name),
+    addControlBelow: (type, name) => now().addControlBelow(type, name),
+    setObjectProperty: (id, key, value) => now().setObjectProperty(id, key, value),
     setTabIndex: (id, index) => now().setTabIndex(id, index),
     addProcedure: (kind, name, params) => now().addProcedure(kind, name, params),
     running: write((x) => x.running),

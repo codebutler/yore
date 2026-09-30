@@ -2,8 +2,8 @@
 // announced status / screen name / pubkeys are. Also drives the local
 // idle timer that auto-flips Available → Idle after 5 minutes.
 
-import { getLobbyActions } from "../../../net/chat.ts";
-import type { LobbyRoom } from "../../../net/chat.ts";
+import { getLobbyActions } from "../../../net/chat/lobby.ts";
+import type { LobbyRoom } from "../../../net/chat/lobby.ts";
 import { sign, verify } from "../../../net/chat/internal/protocol.ts";
 import type { PresencePayload, PresenceEnvelope } from "../../../net/chat/internal/protocol.ts";
 import { current as currentIdentity } from "../../identity/internal/keys.ts";

@@ -17,10 +17,19 @@ import { formArg } from "../../sdk/wren/runtime/prelude.ts";
 import { Button, Checkbox, Input, Label } from "../../sdk/gui/toolkit.ts";
 import { menuRows, type Menu } from "../../sdk/gui/internal/menu-tree.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import { createTestMailbox } from "../../sdk/wren/runtime/test-mail.ts";
+import { createTestChatHub } from "../../sdk/wren/runtime/test-chat.ts";
+import { createTestSessionHub } from "../../sdk/wren/runtime/test-session.ts";
 import { createTestRoomHub } from "../../sdk/wren/runtime/test-rooms.ts";
 import { tick } from "../../sdk/wren/test-vm.ts";
+import { APPS, registerApps, type AppManifest } from "../../sdk/system/apps.ts";
+import { manifest as wrenchManifest } from "./manifest.ts";
 
 const DIR = new URL("./samples/", import.meta.url);
+
+// Signature tells Wrench what to do (`import "apps" for Wrench`): the
+// program's "apps" module is made from the roster, which boot fills.
+if (!APPS.wrench) registerApps({ wrench: wrenchManifest as AppManifest });
 
 function loadProject(file: string): ProjectDoc {
   return parseProject(readFileSync(new URL(file, DIR), "utf8"));
@@ -61,23 +70,28 @@ test("every sample parses, and its prelude and code compile", async () => {
     "beat-box.wrench",
     "bill-splitter.wrench",
     "bouncing-shapes.wrench",
+    "buzz-lounge.wrench",
     "chat-room.wrench",
     "contacts-library.wrench",
     "countdown.wrench",
     "drag-and-drop.wrench",
     "glyph-finder.wrench",
+    "hashtag-wall.wrench",
     "hello.wrench",
     "minesweeper.wrench",
+    "note-to-self.wrench",
     "oscilloscope.wrench",
     "phone-book.wrench",
     "print-demo.wrench",
     "reaction-test.wrench",
     "resizable-notes.wrench",
+    "signature.wrench",
     "sketch-pad.wrench",
     "sticky-notes.wrench",
     "stopwatch.wrench",
     "tic-tac-toe.wrench",
     "todo-code.wrench",
+    "two-player-tic-tac-toe.wrench",
   ]);
   // The gallery lists exactly the committed samples.
   const { SAMPLES } = await import("./sample-catalog.ts");
@@ -254,6 +268,152 @@ describe("Glyph Finder", () => {
     expect(sample.get("status", "text")).toBe("No catalogue (HTTP 404).");
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
+  });
+});
+
+describe("Hashtag Wall", () => {
+  test("a post tagged #yore appears on the wall; untagged text gets the tag", async () => {
+    const wall = await run(loadProject("hashtag-wall.wrench"));
+    const settle = async () => {
+      for (let i = 0; i < 4; i++) await tick();
+    };
+    await settle();
+    expect(wall.get("status", "text")).toBe("On the in-memory network.");
+    wall.type("message", "value", "hello");
+    await wall.fire("postButton", "Click");
+    await settle();
+    const lines = String(wall.get("wall", "options")).split("\n");
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toEndWith(": hello #yore");
+    expect(wall.get("message", "value")).toBe("");
+    expect(wall.vm.errors()).toEqual([]);
+    wall.vm.dispose();
+  });
+});
+
+describe("Note to Self", () => {
+  test("a note sent to yourself arrives, and the inbox list follows", async () => {
+    const mailbox = createTestMailbox({ pubkey: "ab".repeat(32), screenName: "Ada" });
+    mailbox.receive({ fromName: "Yore", subject: "Welcome to Yore Mail" });
+    const note = await run(loadProject("note-to-self.wrench"), { mailbox });
+    const settle = async () => {
+      for (let i = 0; i < 4; i++) await tick();
+    };
+    await settle();
+    expect(note.get("inbox", "options")).toBe("Yore: Welcome to Yore Mail");
+
+    await note.fire("sendButton", "Click");
+    await settle();
+    expect(note.get("status", "text")).toBe("Give it a subject.");
+
+    note.type("subject", "value", "Buy milk");
+    note.type("body", "value", "and bread");
+    await note.fire("sendButton", "Click");
+    await settle();
+    expect(note.get("status", "text")).toBe("Arrived: Buy milk");
+    expect(String(note.get("inbox", "options")).split("\n")).toEqual([
+      "Ada: Buy milk",
+      "Yore: Welcome to Yore Mail",
+    ]);
+    expect(mailbox.folders.get("Inbox")![0]!.envelope.body).toBe("and bread");
+    expect(note.get("subject", "value")).toBe("");
+    expect(note.vm.errors()).toEqual([]);
+    note.vm.dispose();
+  });
+});
+
+describe("Tic-Tac-Toe for Two", () => {
+  test("a host and a guest share one board over a YoreLink session", async () => {
+    const sessions = createTestSessionHub();
+    const settle = async () => {
+      for (let i = 0; i < 6; i++) await tick();
+    };
+    const ada = await run(loadProject("two-player-tic-tac-toe.wrench"), {
+      sessions,
+      screenName: "Ada",
+    });
+    expect(ada.get("status", "text")).toBe("Host a game or join one");
+    await ada.fire("hostButton", "Click");
+    await settle();
+    const invite = String(ada.get("invite", "value"));
+    expect(invite.startsWith("yorelink:join?")).toBe(true);
+    expect(ada.get("status", "text")).toBe("Waiting for a second player");
+    // Nobody to play with yet: the cell stays empty.
+    await ada.fire("cell4", "Click");
+    expect(ada.get("cell4", "text")).toBe("");
+
+    const grace = await run(loadProject("two-player-tic-tac-toe.wrench"), {
+      sessions,
+      screenName: "Grace",
+    });
+    grace.type("invite", "value", invite);
+    await grace.fire("joinButton", "Click");
+    await settle();
+    expect(grace.get("status", "text")).toBe("Their move");
+    expect(ada.get("status", "text")).toBe("Your move (X)");
+    expect(ada.get("people", "text")).toBe("Ada (host), Grace (peer)");
+
+    await ada.fire("cell4", "Click");
+    await settle();
+    expect(grace.get("cell4", "text")).toBe("X");
+    expect(grace.get("status", "text")).toBe("Your move (O)");
+    // Not O's turn on Ada's side, and X cannot move twice.
+    await ada.fire("cell0", "Click");
+    await settle();
+    expect(grace.get("cell0", "text")).toBe("");
+
+    for (const [who, cell] of [
+      [grace, "cell0"],
+      [ada, "cell3"],
+      [grace, "cell1"],
+      [ada, "cell5"],
+    ] as const) {
+      await who.fire(cell, "Click");
+      await settle();
+    }
+    expect(ada.get("status", "text")).toBe("You win!");
+    expect(grace.get("status", "text")).toBe("X wins");
+
+    await grace.fire("newButton", "Click");
+    await settle();
+    expect(ada.get("cell4", "text")).toBe("");
+    expect(ada.get("status", "text")).toBe("Your move (X)");
+    ada.vm.dispose();
+    grace.vm.dispose();
+  });
+});
+
+describe("Buzz Lounge", () => {
+  test("two users in one Buzz room: lines, /me, members and history", async () => {
+    const chat = createTestChatHub();
+    const ada = await run(loadProject("buzz-lounge.wrench"), { chat, screenName: "Ada" });
+    const settle = async () => {
+      for (let i = 0; i < 4; i++) await tick();
+    };
+    await settle();
+    expect(ada.get("status", "text")).toBe("Nobody else here yet.");
+    ada.type("message", "value", "hello, lounge");
+    await ada.fire("sendButton", "Click");
+    await settle();
+    expect(ada.get("log", "options")).toBe("Ada: hello, lounge");
+
+    const grace = await run(loadProject("buzz-lounge.wrench"), { chat, screenName: "Grace" });
+    await settle();
+    // Grace sees what was said before she came (the room's history).
+    expect(grace.get("log", "options")).toBe("Ada: hello, lounge");
+    expect(ada.get("status", "text")).toBe("1 other person here");
+    grace.type("message", "value", "/me waves");
+    await grace.fire("sendButton", "Click");
+    await settle();
+    expect(String(ada.get("log", "options")).split("\n")).toEqual([
+      "Ada: hello, lounge",
+      "— Grace came in",
+      "* Grace waves",
+    ]);
+    expect(ada.vm.errors()).toEqual([]);
+    expect(grace.vm.errors()).toEqual([]);
+    ada.vm.dispose();
+    grace.vm.dispose();
   });
 });
 
@@ -906,5 +1066,65 @@ describe("Contacts library and Phone Book", () => {
     await expect(
       run(loadProject("phone-book.wrench"), { file: "/Home/Documents/Phone Book.wrench" }),
     ).rejects.toThrow("There is no project at /Home/Library/Wrench/Libraries/Contacts.wrench");
+  });
+});
+
+describe("Signature (an add-in, F12.3)", () => {
+  test("signs another project through Wrench's verbs: open, add, set, insert, run", async () => {
+    const { createProjectStore } = await import("./project-store.ts");
+    const verbs = await import("./verbs.ts");
+    const target = createProjectStore(parseProject(""));
+    const told: string[] = [];
+    const sample = await run(loadProject("signature.wrench"), {
+      apps: (app, verb, args) => {
+        const a = args as Record<string, never>;
+        told.push(`${app}.${verb}`);
+        if (app !== "wrench") throw new Error(`UNKNOWN_APP: ${app}`);
+        if (verb === "open") return a.path;
+        if (verb === "addControl") return verbs.addControl(target, a);
+        if (verb === "setProperty") return verbs.setProperty(target, a);
+        if (verb === "insertCode") return verbs.insertCode(target, a);
+        if (verb === "run") return null;
+        throw new Error(`UNKNOWN_VERB: ${verb}`);
+      },
+    });
+    expect(sample.vm.errors()).toEqual([]);
+    // Nothing chosen: it says so and tells Wrench nothing.
+    expect(await sample.fire("signButton", "Click")).toBe(0);
+    expect(sample.get("status", "text")).toBe("Choose a project to sign.");
+    expect(told).toEqual([]);
+
+    sample.type("pathText", "value", "/Home/Documents/Book.wrench");
+    sample.type("authorText", "value", "Ada");
+    expect(await sample.fire("signButton", "Click")).toBe(0);
+    expect(told).toEqual([
+      "wrench.open",
+      "wrench.addControl",
+      "wrench.setProperty",
+      "wrench.setProperty",
+      "wrench.insertCode",
+    ]);
+    expect(sample.get("status", "text")).toBe("Signed.");
+    const form = target.storeOf(target.forms.get()[0]!.id)!;
+    const label = form.doc.get().controls[0]!;
+    expect(label.name).toBe("label1");
+    expect(label.props.text).toBe("Made by Ada on 2003-09-23");
+    expect(label.width).toBe(300);
+    expect(form.code.get().split("\n")[0]).toBe("// Made by Ada on 2003-09-23.");
+    // Each is a step of that project's own history.
+    expect(form.history.timeline().steps.map((s) => s.label)).toContain("Add label1");
+    sample.vm.dispose();
+  });
+
+  test("a refusal from Wrench is shown, not thrown", async () => {
+    const sample = await run(loadProject("signature.wrench"), {
+      apps: () => {
+        throw new Error("BAD_ARGS: There is no project at /nope.wrench.");
+      },
+    });
+    sample.type("pathText", "value", "/nope.wrench");
+    expect(await sample.fire("signButton", "Click")).toBe(0);
+    expect(String(sample.get("status", "text"))).toContain("There is no project at /nope.wrench.");
+    sample.vm.dispose();
   });
 });

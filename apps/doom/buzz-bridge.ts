@@ -19,7 +19,7 @@ const SENTINEL_PREFIX = "🎮 DOOM";
 export async function syncBuzzRoom(state: string) {
   try {
     const presenceMod = await import("../../sdk/system/presence.ts");
-    const netMod = await import("../../sdk/net/chat.ts");
+    const netMod = await import("../../sdk/net/chat/lobby.ts");
 
     // If Buzz isn't signed on, there's no lobby actions yet and
     // setRoomList queues a broadcast that goes nowhere. That's fine —

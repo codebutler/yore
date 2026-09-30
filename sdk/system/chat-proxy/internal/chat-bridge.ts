@@ -10,7 +10,7 @@ import {
   sign,
   verify,
   newMsgId,
-} from "../../../net/chat.ts";
+} from "../../../net/chat/lobby.ts";
 import {
   setRoomList,
   TOPIC_PRESENCE_CHANGED,
@@ -30,7 +30,7 @@ import {
   selfPeerId,
 } from "../../chat-proxy.ts";
 import { current as hostIdentity } from "../../identity/internal/keys.ts";
-import type { PeerTarget } from "../../../net/chat.ts";
+import type { PeerTarget } from "../../../net/chat/lobby.ts";
 import type { PresencePayload } from "../../../net/chat/internal/protocol.ts";
 import type { GuestIdentity } from "./guest-identity.ts";
 import { dbg, warn } from "../../../net/chat/internal/debug.ts";

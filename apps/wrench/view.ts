@@ -79,6 +79,7 @@ import {
 import { commandItems } from "../../sdk/gui/commands.ts";
 import { windowCommands } from "../../sdk/system/command-palette.ts";
 import { onCleanup, root as reactiveRoot } from "../../sdk/std/signal.ts";
+import type { LibraryWatch } from "./library-watch.ts";
 import { createLinkedSteps, lastStepId } from "../../sdk/lib/history/linked.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import { createReferencesView } from "../../sdk/wren/language/refactor-view.ts";
@@ -132,7 +133,12 @@ import {
 import type { WrenLibrary } from "../../sdk/wren/language/library.ts";
 import type { CodeActionCommand, Definition, HelpRef } from "../../sdk/wren/language/types.ts";
 import { symbolPalette } from "../../sdk/wren/language/editor.ts";
-import { parseControlRef, wrenchLanguageProvider } from "./language-provider.ts";
+import {
+  libraryUnitId,
+  parseControlRef,
+  parseLibraryUnit,
+  wrenchLanguageProvider,
+} from "./language-provider.ts";
 import { NEW_HANDLER_COMMAND } from "../../sdk/wren/language/actions.ts";
 import { FORM_OBJECT, suggestedHandlerName } from "../../sdk/wren/runtime/code-model.ts";
 import { navDebug } from "./code-nav.ts";
@@ -186,6 +192,12 @@ export interface WrenchViewOpts {
   /** The Wren library (core, desktop, app classes) the language service
    *  reads; null until it has loaded. */
   library: ReadSignal<WrenLibrary | null>;
+  /** Follow the projects this one imports (F12): called once, under the
+   *  view's owner; the view disposes it with itself. */
+  watchLibraries: () => LibraryWatch;
+  /** Open an imported project in Wrench — at a module's line when given
+   *  (Go to Definition into a library). */
+  onOpenLibrary: (path: string, at?: { moduleId: string; line: number; col: number }) => void;
   /** The Immediate window's command line: one line of Wren. */
   onImmediate: (line: string) => void;
   /** Watches changed (added or removed): re-evaluate them. */
@@ -683,6 +695,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   function showFrame(index: number): void {
     const frame = opts.pause.get()?.frames.find((f) => f.index === index);
     if (frame?.unit) openCode(frame.unit)?.reveal({ line: frame.line, col: 1 });
+    else if (frame?.imported)
+      opts.onOpenLibrary(frame.imported.path, {
+        moduleId: frame.imported.moduleId,
+        line: frame.line,
+        col: 1,
+      });
     opts.onWatchesChanged();
   }
   function debugMenuItems(): Menu[] {
@@ -1372,7 +1390,16 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // signal: typing in Immediate must not re-run every Code tab's language
   // effects (the prompt asks the service itself).
   let immediateSource = "";
-  const projectProvider = wrenchLanguageProvider(() => project.project.get());
+  // The projects this one imports: their modules are units of other modules
+  // (completion, hover and Go to Definition reach them), and a problem with
+  // an import is marked on its line.
+  const libraryWatch = opts.watchLibraries();
+  onCleanup(libraryWatch.dispose);
+  const libraries = libraryWatch.resolved;
+  const projectProvider = wrenchLanguageProvider(
+    () => project.project.get(),
+    () => libraries.get(),
+  );
   const language = createWrenLanguageService({
     library: () => opts.library.get(),
     provider: {
@@ -1478,6 +1505,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     project.project.get();
     unitDiagnostics.get();
     opts.library.get();
+    libraries.get();
     untrack(() => {
       for (const view of codeViews.values()) view.refreshDiagnostics();
       if (problemsTimer) clearTimeout(problemsTimer);
@@ -1499,12 +1527,18 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   function showDefinition(definition: Definition, from: string): void {
     navDebug("goTo", { from, definition });
     switch (definition.kind) {
-      case "source":
+      case "source": {
+        const lib = parseLibraryUnit(definition.unit);
+        if (lib) {
+          opts.onOpenLibrary(lib.path, { ...definition, moduleId: lib.moduleId });
+          return;
+        }
         (definition.unit.startsWith("decl:")
           ? openDeclaration(definition.unit.slice(5))
           : openCode(definition.unit)
         )?.reveal({ line: definition.line, col: definition.col });
         return;
+      }
       case "declaration": {
         const view = openDeclaration(definition.className);
         const decl = language.declaration(definition.className);
@@ -1863,8 +1897,32 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const EXPLORER_ROOT = "*project";
   const FORMS_FOLDER = "*forms";
   const MODULES_FOLDER = "*modules";
+  const LIBRARIES_FOLDER = "*libraries";
+  // The projects this one imports (F12), as their import lines name them:
+  // each library's modules under it, one that cannot be read dimmed.
+  const libraryNodes = computed((): TreeNode[] => {
+    const resolved = libraries.get();
+    return (resolved?.direct ?? []).map((path) => {
+      const lib = resolved?.libraries.get(path);
+      const stem = path.slice(path.lastIndexOf("/") + 1).replace(/\.wrench$/i, "");
+      return {
+        id: `lib:${path}`,
+        label: lib?.title ?? stem,
+        icon: "library",
+        renamable: false,
+        ...(lib ? {} : { muted: true }),
+        children: (lib?.project.modules ?? []).map((m) => ({
+          id: libraryUnitId(path, m.id),
+          label: m.name,
+          icon: "file-text",
+          renamable: false,
+        })),
+      };
+    });
+  });
   const explorerNodes = computed((): TreeNode[] => {
     const p = project.project.get();
+    const libs = libraryNodes.get();
     return [
       {
         id: EXPLORER_ROOT,
@@ -1906,6 +1964,17 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                 },
               ]
             : []),
+          ...(libs.length
+            ? [
+                {
+                  id: LIBRARIES_FOLDER,
+                  label: "Libraries",
+                  icon: "folder",
+                  renamable: false,
+                  children: libs,
+                },
+              ]
+            : []),
         ],
       },
     ];
@@ -1919,19 +1988,33 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     return isUnit(picked) ? picked : activeUnit();
   };
   const isForm = (id: string | null) => id !== null && !!project.storeOf(id);
+  /** A Libraries row: the library, and the module when it is one. */
+  function libraryRow(id: string): { path: string; moduleId: string | null } | null {
+    const unit = parseLibraryUnit(id);
+    if (unit) return unit;
+    return id.startsWith("lib:") ? { path: id.slice(4), moduleId: null } : null;
+  }
+  function openLibraryRow(row: { path: string; moduleId: string | null }): void {
+    opts.onOpenLibrary(
+      row.path,
+      row.moduleId ? { moduleId: row.moduleId, line: 1, col: 1 } : undefined,
+    );
+  }
   function renameUnit(id: string, name: string): void {
     const form = project.storeOf(id);
     const message = form ? form.renameObject("", name) : project.renameModule(id, name);
     if (message) opts.onRejected(message);
   }
   const explorerTree = new Tree()
-    .expanded([EXPLORER_ROOT, FORMS_FOLDER, MODULES_FOLDER])
+    .expanded([EXPLORER_ROOT, FORMS_FOLDER, MODULES_FOLDER, LIBRARIES_FOLDER])
     .grow()
     .minH(0)
     .ariaLabel("Project Explorer")
     .onSelect((id) => explorerPick.set(id))
     .onActivate((id) => {
-      if (isForm(id)) project.openDesign(id);
+      const lib = libraryRow(id);
+      if (lib) openLibraryRow(lib);
+      else if (isForm(id)) project.openDesign(id);
       else if (isUnit(id)) project.openCode(id);
     })
     .onRename((id, name) => {
@@ -1972,6 +2055,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     }),
   );
   function explorerMenuItems(id: string): Menu[] {
+    const lib = libraryRow(id);
+    if (lib) return [new Menu("Open in Wrench").icon("wrench").onClick(() => openLibraryRow(lib))];
     const unit = isUnit(id) ? id : null;
     const form = unit !== null && isForm(unit);
     const name = unit ? unitName(unit) : "";

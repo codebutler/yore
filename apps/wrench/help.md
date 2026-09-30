@@ -913,12 +913,61 @@ import "/Home/Library/Wrench/Libraries/Contacts.wrench" for Contacts
 - A library can import other libraries. Two imports of one file, however
   they spell its path, are the same library.
 - A missing file, a file that is not a project, or a name the library does
-  not declare stops Start at the import line and says why.
+  not declare is marked on the import line as you type, and stops Start
+  there.
+- The editor knows a library's classes: completion offers them (choosing
+  one the project does not import yet adds it to the import line), a hover
+  shows their comments and where they are declared, and Go to Definition
+  (F12) opens the library in its own Wrench window at that line. A library
+  class cannot be renamed from here; open the library to rename it.
+- The Project Explorer lists the libraries under **Libraries**, each with
+  its modules; double-click one, or right-click ▸ **Open in Wrench**, to
+  edit it. A library that cannot be read is dimmed. When the library is
+  saved in another window, this project sees the change at once.
+- In the Call Stack a frame inside a library is its own row
+  (`Contacts › Contacts.add, line 12`); choose it to open the library there.
 - A run-time error inside a library names the library, its module and the
   line there.
 - Every Start uses the libraries as they are then: change a library and the
   next run of every project that imports it has the change. A made app keeps
   the libraries it was made with; make it again to take a change.
+
+## Add-ins
+
+Wrench has no add-in manager. An add-in is any program that tells Wrench
+what to do: a Wrench project (run it, or make it an app), a Scribe script,
+a droplet or a folder action. They use Wrench's own verbs:
+
+```wren
+import "apps" for Wrench
+
+Wrench.open({"path": "/Home/Documents/Book.wrench"})
+var name = Wrench.addControl({"type": "Button"})
+Wrench.setProperty({"object": name, "property": "text", "value": "OK"})
+Wrench.insertCode({"code": "// Checked.", "line": 1})
+Wrench.run({})
+```
+
+- `open({path})` opens a project in its own window and brings it to the
+  front. The other verbs work on the project in front.
+- `addControl({type, name?, form?})` adds a control of a Toolbox type below
+  the form's others, and answers its name (the Toolbox's next one, like
+  `button3`, when you give none). `form` is a form's name; without it, the
+  form the designer shows.
+- `setProperty({object?, property, value, form?})` sets a property of a
+  control, or of the form when there is no `object`, with the same checks
+  as the Properties window. `property` is the property's name in code
+  (`text`, `width`, `enabled`).
+- `insertCode({code, into?, line?})` puts lines into a form's or module's
+  code (`into` is its name), before `line` or at the end, and answers the
+  line they start at.
+- `run({})` and `end({})` start and end the program; `save({})` saves it,
+  and `content({})` answers the project file's text.
+- Each change is one step in that project's History, named as if you had
+  made it ("Add button3"), so Undo takes it back. Nothing changes while the
+  program runs.
+- The first time a program tells Wrench anything, the desktop asks whether
+  scripts may control Wrench.
 
 ## Menus
 
@@ -1478,7 +1527,9 @@ repainted by the Canvas's Paint), **Contacts Library** (a library: a
 module with a `Contacts` class that keeps an address book, and a form that
 lists it) and **Phone Book** (imports the Contacts library and adds to and
 searches its address book; opening it puts the library in
-`Library/Wrench/Libraries` if it is not there yet).
+`Library/Wrench/Libraries` if it is not there yet), and **Signature** (an
+add-in: pick a project, and it adds a signed label and a comment to it
+through Wrench's own verbs).
 
 ## Panels
 

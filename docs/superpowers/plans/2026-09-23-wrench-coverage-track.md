@@ -641,6 +641,23 @@ recorded-Picture fallback would be. Both frame pacings verified: display-
 paced (`--enable-features=CanvasDrawElement`) commits once per drawn frame
 at 60 fps; self-paced runs at 60 fps and drops to 0 while minimized.
 
+**Measured (G4 follow-up, 2026-09-30; `scripts/poc/canvaskit-memory.poc.mjs`,
+Chrome 154, 10 cores, dpr 1, a loaded machine):** CanvasKit rebuilt with a
+16 MB initial heap that grows (`vendor/canvaskit/patches/memory.patch`): a
+worker with a painting canvas 149.6 MB → 37.6 MB (18.8 MB without a
+canvas); 4 programs 598 → 150 MB, 8 programs 1196 → 300 MB (workers'
+share of `measureUserAgentSpecificMemory`). The same patch enables the
+loader's `instantiateWasm`, and the page now compiles CanvasKit once and
+hands the `WebAssembly.Module` to every later drawing thread
+(`sdk/platform/drawing/kit-module.ts`): the second and later programs have
+CanvasKit ready in 12–25 ms against 30–56 ms compiling their own (V8 does
+not reuse the compile: the dev server sends no-store, and a compile is only
+~8–10 ms of it — the rest is each worker fetching 7 MB). The code-memory
+effect of sharing could not be measured (the memory API does not count
+code; the renderer's RSS moved by hundreds of MB between identical runs).
+Drawing verified under `bun run dev` (Vite) as well as `dev-server.py`: the
+sample smoke passes on both. The recorded-Picture fallback is not needed.
+
 **Measurements (reported in the first PR, with environment):**
 
 - CanvasKit in a VM worker: cold load (fetch + compile + init) and warm
@@ -856,8 +873,43 @@ arguments now cross the JSON wire, one character per byte) and
 `channel.announce(value)` → `Announcement` (the presence dance: a hello to
 each peer as it comes in, retries, a heartbeat; `update` replaces the
 value); Doom, Chopper and Wire move onto Rooms, Buzz's lobby speaks peer ids
-(`selfPeerId()` is its loopback), and `trystero.ts` is deleted. (3) Buzz's
-chat rooms, YoreLink sessions, sockets, Nostr, Post. *The original text:* The runtime work is a **typed room API that
+(`selfPeerId()` is its loopback), and `trystero.ts` is deleted. (3a)
+`sdk/net/socket.ts` is Wren's `Socket` (`connect`/`connectUdp` →
+`Connection`, `listen` → `Listener`, `listenUdp` → `UdpListener`; early bytes
+wait for the first `onData`, a late `onClose` hears a past close; the stack
+loads on the first connect) with Wine and ssh on it, and `sdk/system/mail.ts`
+is Wren's `Mail` (named by the basename rule, not the `Post` of the original
+text): `list`/`read`/`markRead`, `saveDraft`, `send` (signed inside,
+permission-gated per program as `mail:<program>`), `connect`, `peers`,
+`watch` → `MailWatch`; Mail and Calendar moved onto it; sample
+`note-to-self.wrench`. (3b) `sdk/system/nostr.ts` is Wren's `Nostr`:
+module functions over the internal NDK handle (`account`, `publish`,
+`query`, `subscribe` → `NostrSubscription`, DMs hoisted from Chirp into
+`nostr/internal/dm.ts`, Blossom `blossomUpload`/`deleteUpload`/`uploads`,
+relays, NIP-05/NIP-21/npub and media helpers), `createdAt` and named tag
+filters at the boundary, and one `nostr:<program>` gate on everything that
+signs; Chirp and Settings ▸ YoreNet moved onto it and all 15 ledger rows are
+gone; sample `hashtag-wall.wrench` (its posts show in Chirp and Chirp's on
+the wall). (3b′) Buzz's chat rooms: the room coordinator (history,
+backfill, topic, ops/kick, private rooms, curated rooms, proxy ingest)
+hoisted into `sdk/net/chat/` with the service owning chat history, Buzz's
+wire protocol and stored history kept; then the Wren face: `sdk/net/chat.ts` is Wren's `Chat` (`join` → a `ChatRoom` handle — members, topic, ops, `history`, `send`/`echo`/`setTopic`/`kick`/`leave`, `onMessage`/`onJoin`/`onLeave`/`onTopic`/… — gated once per program as `chat:<program>`), the lobby moved to `sdk/net/chat/lobby.ts`, and Buzz's room windows and its scripts' `chat.*` host calls use the same handle; sample `buzz-lounge.wrench` (its lines show in Buzz and Buzz's in the form). (3c) `sdk/net/yorelink.ts` is Wren's
+`YoreLink` (`@wren-service YoreLink`): `host({ name })` / `join(invite)` →
+a `Session` handle (`role`, `invite`, `name`, `state`, `hostName`,
+`canEdit`, `members()`, `waitForHost()`, `onStatusChange`,
+`onMembersChange`, `leave`) whose `map`/`list`/`text(name)` are shared
+values of plain JSON (`SharedMap`, `SharedList`, `SharedText`, each with
+`onChange` carrying `local`), gated once per program as `yorelink:<program>`.
+A Session is a Y.Doc over the same transport as the document route, which
+moved to the public TypeScript-only `sdk/net/yorelink/doc.ts`
+(`joinSession`, still what Text, Burst and `internal/yorelink-doc.ts` bind
+their own Y.Docs with), so it keeps the host/server model: a peer's write
+before the host is verified throws. The invite is `yorelink:join?s=…&k=…`,
+which no app opens on a click yet (the URL dispatcher says "No app handles
+yorelink:"). Tests link Y.Docs in memory under the real Session
+(`internal/session-link.ts`, `sdk/wren/runtime/test-session.ts`); sample
+`two-player-tic-tac-toe.wrench`. G7's document share builds on this
+Session, not a second path. *The original text:* The runtime work is a **typed room API that
 does not exist today**: `js/network/rooms.ts` (`joinRoom(name)` → a `Room`
 class with `send`/`on`/`peers`/`onJoin`/`onLeave`/`leave`, bytes over
 `callBin`, TURN from the central proxy, presence through
@@ -899,7 +951,10 @@ a closure inside its `store.ts`, hoist it to `js/settings/<name>.ts` first
 in the same PR), then tag each: `System.appearance`, `.screensaver`
 (`sdk/system/screensaver.ts`), `.speech`, `.yorenet`, `.security`,
 `.sync`, `.packages` (`sdk/system/packages.ts`), `.network` (`js/vnet/`).
-Reference: Settings ▸ Screensaver. **Size: M.**
+Reference: Settings ▸ Screensaver. **Size: M.** Settings ▸ Security lists
+and revokes every per-program grant G6 added — `sign:`, `mail:`, `nostr:`,
+`nostr-account:`, `nostr-dms:`, `nostr-settings:`, `chat:`, `yorelink:` —
+and settles whether a program known only by title may share another's grant.
 
 **Apps (G6 together):** needs 39 / unlocks 28 — G6a 7 (archiver, atlas,
 flick, glyphs, help, omnia, viewer), G6b 7 (beacon, buzz, calendar, chirp,
@@ -949,6 +1004,122 @@ program-share.ts` (hoisted from Text's `share.ts` if the two can be one),
 
 **Apps:** needs 7 / unlocks 7 (brush, burst, page, sheet, slide, text,
 wire). **Size: M.**
+
+#### G7 slice plan (2026-09-30)
+
+A survey of the seven apps and the seams (read against `wrench-integration`
+at 92af4f7d6) changed three things in the design above.
+
+- **Wire is not a document app.** It is YoreNet file sharing: a tray
+  singleton on `sdk/net/rooms.ts`, with no file type and no YoreLink. Its
+  gaps are rooms (G6b-2) and tray (G3). It leaves G7's unlock list, which
+  is 6 apps.
+- **The runtime owns the document; Wren sees a value.** `DocumentCfg`
+  (`open`, `extraMenuItems`, `exporter.formats`, `draftBody`),
+  `WindowHistory` and `WindowRevert` are records of *synchronous*
+  callbacks, and `createHistory` needs `snapshot()`/`restore()` answered
+  at once. A program's VM runs in a worker and cannot answer any of them
+  in time (§ 5.2 #1). So none of those are generated. The runtime builds
+  the `DocumentCfg` for a document form itself, and holds the document's
+  content as a value it can snapshot: a string, or a JSON Map/List. The
+  program reads and writes that value through a generated `Document`
+  handle. What the § G7 sketch calls `onOpen`/`onSave` becomes one value
+  plus change events: nothing is left for the program to answer.
+- **Share is the G6b-3c Session, not `joinSession`.** `document.share()`
+  hosts a YoreLink `Session` (#1252) and binds the document value to
+  `session.text("document")` (a string) or `session.map("document")`
+  (JSON, diffed by key with `model-diff.ts`). The invite is the app's own
+  scheme (`<scheme>:join?s=…&k=…`) and arrives through `Program.onUrl`, as
+  in the TypeScript apps.
+
+**The shape a made document app has.** The app block (G3) gains
+`document`:
+
+```yaml
+app:
+  scheme: jot
+  opens: [jot]
+  document:
+    form: Jot            # the form that is one document's window
+    label: Jotter        # /Home/Library/Jotter/Drafts, /Home/Documents/Jotter
+    type: jot            # the VFS record type (the file it makes)
+    icon: note
+    content: text        # text | json
+    share: true          # the document menu's YoreLink… row
+    exports: [md, html]  # the document menu's Export ▸ rows
+```
+
+Each open file is one copy of the document form (G3.3 copies, keyed by
+path). The copy mounts with `instanceKey: <inode>` and the runtime-built
+`DocumentCfg`, so drafts, recents, promotion, the titlebar document menu,
+rename-follow, dirty state and the close prompt are the shared chrome. The
+form's own menus become the cfg's `extraMenuItems`. The program writes:
+
+```wren
+import "gui/form" for Form
+import "system/documents" for Document
+
+class Jot is Form {
+  Form_Load() {
+    var doc = Document.of(this)
+    body.value = doc.value
+    doc.onChange {|e| if (!e.local) body.value = e.value }
+  }
+  body_Change() { Document.of(this).set(body.value, "Typing") }
+}
+```
+
+`Document` is a system-made handle (private constructor) in
+`sdk/system/documents.ts`, which becomes `@wren-service`. It has:
+- `of(form)`;
+- `path`, `name`, `isDraft`, `edited`, `value`;
+- `set(value, label)`: record one named history step, mark the document
+  edited and save it, debounced, through `writeById(…, { window })`;
+- `markEdited()`, `save()`, `share()`;
+- `onChange {|e| e.value, e.local }`, `onPathChange`.
+
+TypeScript apps may adopt it later. The six TS apps are not rewritten in
+G7.
+
+**Slices** (one PR each, in this order):
+
+| # | Slice | Needs | Sample | Waits on |
+|---|---|---|---|---|
+| G7.1 | **Document spine.** The `document` block in the project model and Project Properties ▸ App ▸ Document; the runtime mounts document-form copies with `instanceKey` and a built `DocumentCfg`. `open` becomes an open intent. Drafts are restored on cold launch, or one is created. `followById` retitles the window, and closes it if the file is gone. Saves go through `writeById(…, {window})`. `DocumentCfg`'s close action is composed with the run's (`onRunWindowClose`: close-to-tray, `Form_QueryUnload`). Today one `setCloseAction` slot would drop one of them. The `Document` handle (value, `set`, `edited`, `onChange`, `onPathChange`) is generated. | `documents.ts` `@wren-service` + `Document`; `runtime.ts` form mounting; `project-model.ts`; `made-app.ts` cold launch | **Jotter**: a plain-text document app with its own type, drafts, Save…/rename, recents | T3 (#1254/#1258) merged: same runtime/prelude/project-model files. No G2. `CodeEditor` if #1260 is in, else `TextArea`. |
+| G7.2 | **History, revert, export.** A runtime-owned `createHistory` over the document value: `set(value, label)` is the step, restore puts the value back and fires `onChange` (local false). The document menu's Undo/Redo, History panel and Revert to ▸ follow for free (`setWindowHistory`/`setWindowRevert`; `apply` reloads the value without a step). **Export:** a class `Exports` whose static `<format>(value)` answers text or bytes. It is called like a verb (G3.4's `verbResult` path), so the exporter's `build` can wait for it. | `sdk/lib/history.ts` (runtime side only); `runtime.ts` | Jotter: Undo/Redo, History, Export ▸ Markdown / HTML | G7.1 |
+| G7.3 | **Share.** `document.share()` and the document menu's YoreLink… row (when `share: true`). The document value is bound to a Session value; the host notes participants (`noteDocumentParticipants`) and `makeShareInfo` shows the invite. A join URL (`<scheme>:join`) opens a **peer window**: a copy of the document form with no `DocumentCfg`, read-only until a verified host is present. History is disabled while shared. **`ShareStatus`** is generated as a control, so a form can show the chip in its status bar. | `sdk/net/yorelink.ts` Session (#1252), `yorelink/share.ts`, `invite.ts`; `ShareStatus` out of `g1-deferred` | Jotter shared between two desktops | #1252 merged |
+| G7.4 | **Rich text.** A `RichTextEditor` body, with `html()` as the document value and `format(cmd)`/`formatState` driving a Toolbar. The engine hooks stay deferred (`onPaste`, `onLinkClick`, `onCustomLinkPolicy`, #1260). | `RichTextEditor` generated (#1260) | **Memo**: a Page-like letter with a B/I/U/list toolbar, export to HTML | #1260 merged; Toolbar controls are already generated |
+| G7.5 | **Sheet.** `Sheet` and its document values are generated: cells in, commits/selection/resize events out. The formula engine stays the program's, in Wren. `content: json`, shared by cell through `session.map`. | `Sheet` + `SheetDocument` values (JSDoc, tags, designer defaults) | **Ledger**: a budget with a SUM row computed in Wren | **G2**: the `Sheet` designer tags and defaults, and #1253's rename, touch the same widget files |
+| G7.6 | **Pixels.** `Artboard` (a container: its surface is a slot) and `Canvas.pixelEditor()` → `CanvasPixelEditor` (`fill`, `stampLine`, `floodFill`, `readPixels`/`writePixels`, `snapshot`). The document value is JSON strokes; a PNG export answers bytes. | `Artboard`, `Canvas` pixel members out of `g1-deferred` | **Sketchbook**: Brush-like, a pencil and a fill, export PNG | **G2**: `@wren-slot`/container for `Artboard.surface` |
+| G7.7 | **Vector.** `VectorCanvas` with its scene values and its pointer/text events, `exportSvg`/`exportPng`. No `DockLayout`: it is for IDE-class apps only (gui-apps.md). | `VectorCanvas` + scene value vocabulary | **Poster**: shapes and text on an artboard, export SVG | G2 (same files); G7.6's Artboard |
+| G7.8 | **Slide (player).** The `Slide` widget: document in, play and present, `exportPdf`, navigation events. Authoring (`DesignSurface`, `SlideObjectView`, `SlidePaintLayer`) is *not* in G7 (see the open question). | `Slide` + its document values | **Flashcards**: a stack played and presented from a JSON document | G2 (same files) |
+
+G7.1–G7.3 reach the § 4.1 reference: Text's drafts, recents, titlebar
+menu, rename-follow, close prompt, history, export and share, on
+`CodeEditor` once #1260 is in. `Speech.say` is already generated (G6c).
+
+**What depends on G2.** G7.1–G7.3 do not: they are runtime and
+`sdk/system` work, plus `ShareStatus`, which is a status-bar chip.
+G7.4 needs the G1.6 content slice (#1260), not G2. G7.5–G7.8 generate
+domain widgets whose files G2 (designer tags, `@wren-slot`) and #1253
+(`background`/`foreground`) are rewriting, and `Artboard` needs G2's slot
+capability. They start after G2.
+
+**Deliberately not in G7.**
+- `DocumentTabs` (a tabbed multi-document window) is G2 Decision 6: a
+  made document app is one window per document here.
+- `HistoryPanel` stays system-owned: the chrome shows it.
+- `CodeEditor.collaboration` (the y-codemirror binding Text uses) stays
+  deferred. A shared Jotter syncs its value by text diff, as Page does.
+
+**Open question (Eric).**
+1. **Slide authoring in a made app.** G7.8 generates the `Slide` player
+   only. `DesignSurface` with `SlideObjectView` and `SlidePaintLayer` is
+   the authoring surface Slide and Wrench's own designer are built on.
+   Opening it to made apps is an IDE-class capability, closer to F15
+   (UserControls) than to a document app.
+   *Recommendation:* the player in G7; authoring surfaces later, with
+   F15, where "a made app that designs things" can be designed once.
 
 ### G8 — the coverage report and the ledger (informational)
 
@@ -1098,7 +1269,7 @@ ambiguity; no bespoke per-API code.
 | 11 | **G6d** system preferences | hoisted seams + annotation | G6a | M | 8 | 8 (the eight settings panels) | 58 |
 | 12 | **F16** bindings + Document view | — | G2 | M | — | 0 | 58 |
 | 13 | **F15** UserControls | — | G2, F12 | M | — | 0 | 58 |
-| 14 | **G7** documents + domain editors | runtime + annotation | G3, G2 | M | 7 | 7 (brush, burst, page, sheet, slide, text, wire) | 65 |
+| 14 | **G7** documents + domain editors | runtime + annotation | G3, G2 | M | 7 | 7 (brush, burst, page, sheet, slide, text; wire needs only rooms + tray — § G7 slice plan) | 65 |
 
 Computed by the closure rule over the gap analysis's per-app table with
 this gap→phase map: L2/L3/L4/L5/L8/S7 → G3; L6 → G5; L7/C10/S5 → G7;

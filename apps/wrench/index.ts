@@ -19,7 +19,11 @@ import {
   list as vfsList,
   checkpointById,
   listVersionsById,
+  readText as vfsReadText,
+  watch as vfsWatch,
 } from "../../sdk/system/files.ts";
+import { watchLibraries } from "./library-watch.ts";
+import * as verbs from "./verbs.ts";
 import { madeVersionLabel } from "./made-version.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
@@ -599,6 +603,24 @@ export function create() {
       await alertDialog(trashedDraftsNotice([message]), { title: "Wrench", signal: proc.signal });
   }
 
+  /** Open a project another imports (F12) in its own window — at a
+   *  module's line for Go to Definition into it. A missing file is said, not
+   *  created. */
+  async function openLibrary(
+    path: string,
+    at?: { moduleId: string; line: number; col: number },
+  ): Promise<void> {
+    if (!(await vfsStat(path).catch(() => null))) {
+      await alertDialog(`There is no project at ${path}.`, { title: "Wrench" });
+      return;
+    }
+    if (!(await openProject(path)) || !at) return;
+    const entry = liveWindows()
+      .map((w) => entryOf(w))
+      .find((e) => e?.pathSignal.get() === path);
+    entry?.view.showCode(at.moduleId, at.line);
+  }
+
   /** A window's state (an owner's, or a YoreLink peer's). */
   function newEntry(init: {
     win: WinHandle;
@@ -678,6 +700,17 @@ export function create() {
         if (entry) void applyCode(entry, true);
       },
       library,
+      watchLibraries: () =>
+        watchLibraries({
+          project: store.project,
+          path,
+          read: (p) => vfsReadText(p).catch(() => null),
+          watch: (p, changed) => {
+            const w = vfsWatch(p, () => changed());
+            return () => w.cancel();
+          },
+        }),
+      onOpenLibrary: (p, at) => void openLibrary(p, at),
       projectTitle: title,
       onProjectProperties: () => {
         const entry = entryOf();
@@ -1752,5 +1785,50 @@ export function create() {
     await flushSave(frontEntry());
   }
 
-  return { show, hide, isVisible, openFile, openUrl, onQuit, newProject, content, save };
+  // ── The add-in verbs (F12.3; the edits are verbs.ts, over the store) ──
+  async function openPath(args: { path: string }): Promise<string> {
+    if (!(await vfsStat(args.path).catch(() => null)))
+      throw new YoreError(`There is no project at ${args.path}.`, "BAD_ARGS");
+    if (!(await openProject(args.path)))
+      throw new YoreError(`Wrench could not open ${args.path}.`, "BAD_ARGS");
+    return args.path;
+  }
+  function addControl(args: { type: string; name?: string; form?: string }): string {
+    return verbs.addControl(frontEntry().store, args);
+  }
+  function setProperty(args: {
+    object?: string;
+    property: string;
+    value: unknown;
+    form?: string;
+  }): void {
+    verbs.setProperty(frontEntry().store, args);
+  }
+  function insertCode(args: { code: string; into?: string; line?: number }): number {
+    return verbs.insertCode(frontEntry().store, args);
+  }
+  function startProject(): void {
+    run(frontEntry());
+  }
+  function endProject(): void {
+    frontEntry().run?.end();
+  }
+
+  return {
+    show,
+    hide,
+    isVisible,
+    openFile,
+    openUrl,
+    onQuit,
+    newProject,
+    content,
+    save,
+    openPath,
+    addControl,
+    setProperty,
+    insertCode,
+    startProject,
+    endProject,
+  };
 }

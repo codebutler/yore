@@ -157,10 +157,34 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "checkbox-on",
   },
   {
+    file: "buzz-lounge.wrench",
+    title: "Buzz Lounge",
+    description: "A Buzz chat room from Wren: Chat.join, its history, members and topic.",
+    icon: "buzz",
+  },
+  {
+    file: "two-player-tic-tac-toe.wrench",
+    title: "Tic-Tac-Toe for Two",
+    description: "Two desktops, one board: host a YoreLink session, send the invite, and play.",
+    icon: "handshake",
+  },
+  {
     file: "chat-room.wrench",
     title: "Chat Room",
     description: "A YoreNet chat room: Rooms.join, a channel, who comes and goes.",
     icon: "users",
+  },
+  {
+    file: "hashtag-wall.wrench",
+    title: "Hashtag Wall",
+    description: "Nostr as you: Nostr.subscribe to a hashtag, Nostr.publish to add to it.",
+    icon: "hash",
+  },
+  {
+    file: "note-to-self.wrench",
+    title: "Note to Self",
+    description: "Mail over YoreNet: Mail.send to your own address, Mail.watch for what arrives.",
+    icon: "mail",
   },
   {
     file: "sticky-notes.wrench",
@@ -180,5 +204,11 @@ export const SAMPLES: readonly SampleEntry[] = [
     description: "Imports the Contacts library and shows its address book.",
     icon: "book",
     libraries: { [`${SAMPLE_LIBRARIES}/Contacts.wrench`]: "contacts-library.wrench" },
+  },
+  {
+    file: "signature.wrench",
+    title: "Signature",
+    description: "An add-in: signs another project through Wrench's own verbs.",
+    icon: "pencil",
   },
 ];

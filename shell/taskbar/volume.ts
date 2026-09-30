@@ -14,8 +14,8 @@ import { getMasterVolume, setMasterVolume, isMuted, setMuted } from "../../sdk/s
 import { audioProp } from "../../sdk/system/audio/internal/volume.ts";
 
 import { getEdge } from "./edge.ts";
-import type { MenuItem } from "../../sdk/gui/menu.ts";
 import {
+  Menu,
   Box,
   Surface,
   accentColor,
@@ -29,8 +29,8 @@ import {
 import type { Dispose } from "../../sdk/std/signal.ts";
 import { viewport } from "../../sdk/platform/dom.ts";
 
-function openContextMenu(x: number, y: number, items: MenuItem[]) {
-  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items, desktopEnvironment()));
+function openContextMenu(x: number, y: number, menu: Menu) {
+  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, menu, desktopEnvironment()));
 }
 
 let flyout: Surface | null = null;
@@ -200,9 +200,11 @@ export function initVolume(): Dispose {
     },
     onContextMenu: (e) => {
       closeFlyout();
-      openContextMenu(e.x, e.y, [
-        { label: isMuted() ? "Unmute" : "Mute", action: () => setMuted(!isMuted()) },
-      ]);
+      openContextMenu(
+        e.x,
+        e.y,
+        new Menu().add(new Menu(isMuted() ? "Unmute" : "Mute").onClick(() => setMuted(!isMuted()))),
+      );
     },
   });
   const offAudio = audioProp.on(refreshIcon);

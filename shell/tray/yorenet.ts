@@ -18,9 +18,14 @@ import {
 } from "../../sdk/system/tray.ts";
 import { notify, notifyProgress } from "../../sdk/system/notify.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
-import type { MenuItem } from "../../sdk/gui/menu.ts";
 import type * as StatusWindowModule from "./yorenet-status.ts";
-import { accentColor, foregroundColor, successColor, warningColor } from "../../sdk/gui/toolkit.ts";
+import {
+  Menu,
+  accentColor,
+  foregroundColor,
+  successColor,
+  warningColor,
+} from "../../sdk/gui/toolkit.ts";
 import {
   ensureOnline,
   disconnect,
@@ -35,8 +40,8 @@ import {
   type NetworkProgress,
 } from "../../sdk/system/yorenet.ts";
 
-function openContextMenu(x: number, y: number, items: MenuItem[]) {
-  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items, desktopEnvironment()));
+function openContextMenu(x: number, y: number, menu: Menu) {
+  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, menu, desktopEnvironment()));
 }
 
 // ── Tray icon ───────────────────────────────────────────────────────────
@@ -125,19 +130,16 @@ function trayClick() {
 
 function trayContext(e: { x: number; y: number }) {
   const state = getState();
-  const items: MenuItem[] = [];
+  const menu = new Menu();
   if (state === "online") {
-    items.push({ label: "Disconnect", action: () => disconnect() });
+    menu.add(new Menu("Disconnect").onClick(() => void disconnect()));
   } else if (state === "connecting") {
-    items.push({ label: "Cancel", action: () => cancelConnect() });
+    menu.add(new Menu("Cancel").onClick(() => void cancelConnect()));
   } else {
-    items.push({ label: "Connect…", action: () => ensureOnline().catch(() => {}) });
+    menu.add(new Menu("Connect…").onClick(() => void ensureOnline().catch(() => {})));
   }
-  items.push({
-    label: "Status…",
-    action: () => openNetworkStatus(),
-  });
-  openContextMenu(e.x, e.y, items);
+  menu.add(new Menu("Status…").onClick(() => void openNetworkStatus()));
+  openContextMenu(e.x, e.y, menu);
 }
 
 // ── Connect toast ───────────────────────────────────────────────────────

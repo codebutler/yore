@@ -1,0 +1,21 @@
+shell/desktop-session.test.ts
+  s_339a566130bf23::t_31bef4a837c6d3 3,168,256
+shell/taskbar/quick-launch-instance.test.ts
+  s_339a566130bf23::t_31bef4a837c6d3 3-4,32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "34e512f4481b5f259bb6d374873e1f9870a8cb85",
+  "prompts": {},
+  "sessions": {
+    "s_339a566130bf23": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a09db6-31c9-7e40-8227-c2bc951dade6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

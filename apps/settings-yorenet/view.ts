@@ -104,9 +104,10 @@ function yoreNetSettingsView(
       { value: "web", label: "Web Site", trailing: tabLed(serverTab.webOn) },
       { value: "shell", label: "Remote Shell", trailing: tabLed(sharingTabs.shellOn) },
     ],
-    current,
     { variant: "connected" },
   )
+    .bindValue(current)
+    .onChange((value) => current.set(value))
     .flexNone()
     .pane("status", status.widget)
     .pane("sharing", sharingTabs.fileSharingWidget)

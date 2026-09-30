@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const LabeledToolButtonDesign: DesignerControl = {
   widget: "LabeledToolButton",
-  module: "gui/toolkit",
+  module: "gui/bars",
   file: "sdk/gui/internal/widgets/labeled-tool-button.ts",
   category: "Bars",
   icon: "card-text",

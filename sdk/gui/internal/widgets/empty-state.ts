@@ -20,7 +20,7 @@ export interface EmptyStateOptions {
  *
  * @example
  * ```wren
- * import "gui/toolkit" for EmptyState
+ * import "gui/status" for EmptyState
  * var none = EmptyState.new("Nothing here yet.")
  * ```
  *

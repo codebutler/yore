@@ -201,20 +201,19 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
       { value: "compat", label: "Compatibility Database" },
       { value: "settings", label: "Settings" },
     ],
-    current,
     { variant: "connected" },
-  );
+  )
+    .bindValue(current)
+    .onChange((value) => current.set(value));
 
   // ── Installed Apps: a scrolling list of launchable Mac software ──
   const list = new Box().flexCol().grow().minW(0).scrollY();
   each(
     opts.apps,
     (app) =>
-      new ListRow({
-        leading: appGlyph(app.icon),
-        borderBottom: true,
-        onClick: () => opts.onLaunch(app),
-      }).children([new Label().grow().minW(0).text(app.name)]),
+      new ListRow({ leading: appGlyph(app.icon), borderBottom: true })
+        .onClick(() => opts.onLaunch(app))
+        .children([new Label().grow().minW(0).text(app.name)]),
     list,
   );
   const hint = new Para(

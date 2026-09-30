@@ -267,9 +267,8 @@ function surfView(
     return {
       id: value,
       label: new Span(label).ellipsis().maxW(percent(100)),
-      // Server rows stack name-over-host (classic flex-direction override on
-      // the light-DOM host element).
-      configure: (w) => void w.flexCol().items("start").gap(0),
+      // Server rows stack name-over-host.
+      stacked: true,
     };
   }
 
@@ -304,9 +303,10 @@ function surfView(
           : undefined,
     });
 
-    return new Sidebar(groups, activeValue, {
-      onChange: (value) => void navigate("yore://" + value + "/"),
-    })
+    return new Sidebar(groups)
+      .bindValue(activeValue)
+      .onChange((value) => activeValue.set(value))
+      .onChange((value) => void navigate("yore://" + value + "/"))
       .wFull()
       .h(percent(100));
   });
@@ -689,11 +689,11 @@ function surfView(
   // Standard icon tool buttons (the shared .yore-toolbar-btn--icon face).
   const navBtn = (icon: string, tip: string) => new ToolButton().icon(icon).tooltip(tip);
 
-  const navGroup = new NavGroup({
-    variant: "icon",
-    back: { tooltip: "Back", enabled: canBack, onClick: () => void goBack() },
-    forward: { tooltip: "Forward", enabled: canForward, onClick: () => void goForward() },
-  });
+  const navGroup = new NavGroup({ variant: "icon" })
+    .bindBackEnabled(canBack)
+    .bindForwardEnabled(canForward)
+    .onBack(() => void goBack())
+    .onForward(() => void goForward());
   const reloadBtn = navBtn("reload", "Reload").onClick(() => {
     if (useEngine.get() && isGeckoEnabled()) {
       void engineView.reload();

@@ -999,7 +999,8 @@ export function createFolderView(opts: {
         return !!f && isUnder(f, entry.path);
       },
     };
-    const row = new ListRow({ leading: rowGlyph(entry), trailing: chevron, selected: highlighted })
+    const row = new ListRow({ leading: rowGlyph(entry), trailing: chevron })
+      .bindSelected(highlighted)
       .padY(2)
       .padX(6)
       .gap(6)

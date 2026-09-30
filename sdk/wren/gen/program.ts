@@ -337,6 +337,9 @@ export function readProgram(
     if (ctx.typeExpr) return parseTypeExpr(ctx.typeExpr, ctx.where);
     if (depth > 6)
       return fail("the type is too deep to map; name it (an interface) or use @wren-type.");
+    // NoInfer<T> only steers TypeScript's inference: it crosses as T.
+    if (type.flags & ts.TypeFlags.Substitution)
+      return mapType((type as ts.SubstitutionType).baseType, ctx, depth + 1);
     // A type parameter crosses as its constraint (generics erase).
     if (type.flags & ts.TypeFlags.TypeParameter) {
       const constraint = checker.getBaseConstraintOfType(type);
@@ -1584,12 +1587,31 @@ export function readProgram(
     { file: string; service: ServiceIR | null; sf: ts.SourceFile; thread?: "vm" }
   >();
 
+  /** Whether `exp` reaches `sf` through another PUBLIC module (`export *
+   *  from "./lists.ts"`, or `export { X } from` one): then it is that
+   *  module's, not this one's (`gui/toolkit` re-exports `gui/lists`). */
+  const viaPublic = (exp: ts.Symbol, sf: ts.SourceFile): boolean => {
+    if (!(exp.flags & ts.SymbolFlags.Alias)) return false;
+    const own = exp.declarations?.[0];
+    if (own && own.getSourceFile() !== sf && !isInternal(own)) return true;
+    const next = checker.getImmediateAliasedSymbol(exp);
+    const at = next?.declarations?.[0];
+    return (
+      !!next &&
+      !!at &&
+      (next.flags & ts.SymbolFlags.Alias) !== 0 &&
+      at.getSourceFile() !== sf &&
+      !isInternal(at)
+    );
+  };
+
   // Classes a public module re-exports from internal/ live in that module.
   // Read before any class is built: a member's type may reach one first.
   for (const file of files) {
     const sf = program.getSourceFile(join(root, file));
     const moduleSym = sf && checker.getSymbolAtLocation(sf);
     for (const exp of moduleSym ? checker.getExportsOfModule(moduleSym) : []) {
+      if (sf && viaPublic(exp, sf)) continue;
       const target = exp.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exp) : exp;
       const cls = target.declarations?.find(ts.isClassDeclaration);
       if (cls && (cls.getSourceFile() === sf || isInternal(cls))) exportedClasses.add(cls);
@@ -1641,8 +1663,9 @@ export function readProgram(
       const decl = decls[0];
       if (!decl) continue;
       // A re-export of a public module belongs to the module that declares
-      // it; one from internal/ is this module's own (see the header).
-      if (decl.getSourceFile() !== sf && !isInternal(decl)) continue;
+      // (or re-exports) it; one from internal/ is this module's own (see the
+      // header).
+      if (viaPublic(exp, sf) || (decl.getSourceFile() !== sf && !isInternal(decl))) continue;
       const where = `${file}: ${exp.name}`;
       if (ts.isInterfaceDeclaration(decl) || ts.isTypeAliasDeclaration(decl)) continue;
       const site: TagSite = ts.isClassDeclaration(decl) ? "class" : "member";

@@ -743,15 +743,16 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
 
   // The Console alone until Find All References or the Problems list is
   // first asked for; then a Console | References | Problems strip.
-  const bottomTabs = new TabbedPane(
+  const bottomTabs = new TabbedPane<"console" | "references" | "problems">(
     [
       { value: "console", label: "Console" },
       { value: "references", label: "References" },
       { value: "problems", label: "Problems" },
     ],
-    bottomTab,
     { variant: "subtle" },
   )
+    .bindValue(bottomTab)
+    .onChange((value) => bottomTab.set(value))
     .flexNone()
     .borderTop(fg(0.15))
     .bindVisible(referencesUsed)

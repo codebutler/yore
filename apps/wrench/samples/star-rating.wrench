@@ -1,7 +1,7 @@
 version: 9
 project:
   name: Star Rating
-  description: "A UserControl: five stars and a score, placed twice; each keeps its own."
+  description: "A UserControl placed twice: a value it keeps, a colour it forwards, a Changed it raises."
   startup: f_1
 forms:
   - id: f_1
@@ -9,7 +9,7 @@ forms:
       name: Form1
       text: Star Rating
       width: 300
-      height: 150
+      height: 160
     controls:
       - id: c_food
         type: Label
@@ -29,6 +29,8 @@ forms:
         width: 200
         height: 40
         tabIndex: 1
+        handlers:
+          Changed: ratingChanged
         props: {}
       - id: c_service
         type: Label
@@ -48,12 +50,31 @@ forms:
         width: 200
         height: 40
         tabIndex: 3
-        props: {}
+        handlers:
+          Changed: ratingChanged
+        props:
+          value: 2
+          color: accent
+      - id: c_heard
+        type: Label
+        name: heard
+        x: 20
+        y: 124
+        width: 260
+        height: 20
+        tabIndex: 4
+        props:
+          text: Click a star.
     menus: []
     code: |
       import "gui/form" for Form
 
       class Form1 is Form {
+        // Both Ratings raise Changed into this one method; e.source says which.
+        ratingChanged(e as RatingChangedEvent) {
+          var which = e.source == food ? "Food" : "Service"
+          heard.text = "%(which): %(e.value) of 5"
+        }
       }
 modules: []
 userControls:
@@ -62,6 +83,15 @@ userControls:
       name: Rating
       width: 200
       height: 40
+      exposed:
+        - name: color
+          control: c_score
+          prop: foreground
+      raises:
+        - name: Changed
+          params:
+            - name: value
+              type: num
     controls:
       - id: c_star1
         type: Icon
@@ -138,18 +168,20 @@ userControls:
       import "std/color" for Color
 
       // A row of five stars and the score they add up to. The stars share one
-      // handler; each Rating on a form is an object of this class, so each keeps
-      // its own score.
+      // handler. Each Rating on a form is an object of this class, so each keeps
+      // its own score; value is a property the form sets in its Properties, and
+      // every change is raised as Changed for the form to hear.
       class Rating is UserControl {
         starClick(e as PressSample(of Icon)) {
           value = stars_.indexOf(e.source) + 1
         }
 
         value { _value == null ? 0 : _value }
-        value=(n) {
+        value=(n as Num) {
           _value = n
           for (i in 0...5) stars_[i].foreground = i < n ? Color.warning : null
           score.text = "%(n) / 5"
+          raise("Changed", {"value": n})
         }
 
         stars_ { [star1, star2, star3, star4, star5] }

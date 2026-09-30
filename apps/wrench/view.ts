@@ -1099,16 +1099,23 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     // once it is pointed at the control after it in Tab order.
     const built = new Map<string, AnyControlInstance>();
     /** A placed UserControl's design image (F15): its surface's controls,
-     *  built again whenever the project's UserControls change. */
-    const placedImage = (type: string): Widget => {
+     *  built again whenever the project's UserControls change, its forwarded
+     *  properties previewed as Properties edits them (F15.3). */
+    const placedImage = (id: string, type: string): Widget => {
       const host = new Box().relative().clip().widthSizing("fill").heightSizing("fill");
       host.own(
         effect(() => {
-          const instance = types.get().type(type).build("design", {});
+          const props = untrack(() => controlById(form.doc.get(), id)?.props ?? {});
+          const instance = types.get().type(type).build("design", props);
           untrack(() => {
             const old = [...host.childNodes];
             host.replaceChildren([instance.widget]);
             for (const node of old) node.dispose();
+          });
+          effect(() => {
+            const control = controlById(form.doc.get(), id);
+            if (!control) return;
+            for (const [key, value] of Object.entries(control.props)) instance.set(key, value);
           });
         }),
       );
@@ -1129,7 +1136,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         // A placed UserControl draws its surface as it is now: its image is
         // built again whenever the project's UserControls change.
         if (!builtinControlType(item.control.type)) {
-          surface.itemContent(item.id, placedImage(item.control.type));
+          surface.itemContent(item.id, placedImage(item.id, item.control.type));
           return;
         }
         const kind = types.get().type(item.control.type);

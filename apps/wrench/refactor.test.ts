@@ -239,12 +239,15 @@ describe("UserControls (F15.2)", () => {
     expect(rating.doc.get().form.name).toBe("Stars");
     expect(codeOf("u_rating")).toMatch(/^class Stars is UserControl/m);
     const types = () => form.doc.get().controls.map((c) => c.type);
-    expect(types()).toEqual(["Label", "Stars", "Label", "Stars"]);
+    expect(types()).toEqual(["Label", "Stars", "Label", "Stars", "Label"]);
+    // Its event classes are named after it: the form's handler follows.
+    expect(codeOf("f_1")).toContain("ratingChanged(e as StarsChangedEvent)");
     expect(project.project.get().userControls[0]!.doc.form.name).toBe("Stars");
 
     linked.wrap(rating.history).undo();
     expect(rating.doc.get().form.name).toBe("Rating");
-    expect(types()).toEqual(["Label", "Rating", "Label", "Rating"]);
+    expect(types()).toEqual(["Label", "Rating", "Label", "Rating", "Label"]);
+    expect(codeOf("f_1")).toContain("ratingChanged(e as RatingChangedEvent)");
     expect(codeOf("u_rating")).toMatch(/^class Rating is UserControl/m);
   });
 
@@ -268,7 +271,7 @@ describe("UserControls (F15.2)", () => {
       .storeOf(id)!
       .sections.get()
       .flatMap((s) => s.specs?.map((p) => p.key) ?? []);
-    expect(keys).toEqual(["name", "height", "width", "on:Load", "on:Unload"]);
+    expect(keys).toEqual(["name", "exposed", "height", "raises", "width", "on:Load", "on:Unload"]);
     // A surface may be smaller than a form.
     project.storeOf(id)!.resizeForm(40, 20);
     expect(project.project.get().userControls[1]!.doc.form).toMatchObject({
@@ -325,5 +328,50 @@ describe("UserControls (F15.2)", () => {
     // An edit to the UserControl makes a new one (its image changed).
     project.storeOf("u_rating")!.resizeForm(220, 40);
     expect(projectControls(project.project.get())).not.toBe(before);
+  });
+
+  test("the surface's Exposed and Raises rows edit its public face, refusing what cannot be", async () => {
+    const starRating = parseProject(
+      await Bun.file(join(import.meta.dir, "samples", "star-rating.wrench")).text(),
+    );
+    const { project } = workspace(starRating);
+    const rating = project.storeOf("u_rating")!;
+    rating.selection.set([]);
+    expect(rating.values.get().exposed).toBe("color = score.foreground");
+    expect(rating.values.get().raises).toBe("Changed(value: num)");
+    expect(
+      rating.editProperty({
+        key: "exposed",
+        value: "color = score.foreground\nlabel = score.text",
+        phase: "commit",
+      }),
+    ).toBeNull();
+    expect(rating.doc.get().form.exposed?.at(-1)).toEqual({
+      name: "label",
+      control: "c_score",
+      prop: "text",
+    });
+    // A placed one gets the row at once.
+    const form = project.storeOf("f_1")!;
+    form.selection.set(["c_rating1"]);
+    expect(form.sections.get().flatMap((s) => s.specs?.map((p) => p.key) ?? [])).toContain("label");
+    for (const [text, why] of [
+      ["star1 = score.text", "name of one of its controls"],
+      ["x = nothing.text", "no control named nothing"],
+      ["x = score.bogus", "no property bogus"],
+      ["value = score.text", "its code declares"],
+    ] as const)
+      expect(rating.editProperty({ key: "exposed", value: text, phase: "commit" })).toContain(why);
+    expect(rating.editProperty({ key: "raises", value: "changed", phase: "commit" })).toContain(
+      "capital",
+    );
+    expect(
+      rating.editProperty({
+        key: "raises",
+        value: "Changed(value: num)\nCleared",
+        phase: "commit",
+      }),
+    ).toBeNull();
+    expect(rating.doc.get().form.raises?.map((e) => e.name)).toEqual(["Changed", "Cleared"]);
   });
 });

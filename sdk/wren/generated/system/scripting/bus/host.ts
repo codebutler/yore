@@ -46,6 +46,9 @@ export const bindings: readonly ServiceBinding[] = [
     emit: (a, _c) => {
       M.emit(a.topic, opt(a.payload));
     },
-    publicTopics: (_a, _c) => M.publicTopics(),
+    publicTopics: (_a, _c) => {
+      const r = M.publicTopics();
+      return [...r];
+    },
   }),
 ];

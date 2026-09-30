@@ -227,22 +227,33 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   // a bespoke fg(0.06) hover/border-bottom instead of the shared accent
   // washes, accent(0.25) instead of accent(0.2) for selected) — converging
   // onto ListRow is the fix, not something to preserve.
-  const vlist = new VirtualList(
-    items,
-    {
-      estimateSize: 26,
-      key: (entry) => entry.id ?? entry.word ?? entry.label,
-    },
-    (entry) =>
-      new ListRow({ borderBottom: true })
-        .bindSelected(computed(() => selectedId.get() === (entry.get().id ?? entry.get().word)))
-        .onClick(() => void openEntry(entry.get()))
-        .h(26)
-        .boxBorder()
-        .lineHeight(px(17))
-        .ellipsis()
-        .child(new Span().bindText(computed(() => entry.get().label)).ellipsis()),
-  ).grow();
+  const itemsByKey = new Map<string, Entry>();
+  const itemKeys = computed(() => {
+    itemsByKey.clear();
+    return items.get().map((entry) => {
+      const key = entry.id ?? entry.word ?? entry.label;
+      itemsByKey.set(key, entry);
+      return key;
+    });
+  });
+  const vlist: VirtualList = new VirtualList({ estimateSize: 26 })
+    .bindKeys(itemKeys)
+    .onRowNeeded(({ key }) => {
+      const entry = itemsByKey.get(key);
+      if (!entry) return;
+      vlist.setRow(
+        key,
+        new ListRow({ borderBottom: true })
+          .bindSelected(computed(() => selectedId.get() === (entry.id ?? entry.word)))
+          .onClick(() => void openEntry(entry))
+          .h(26)
+          .boxBorder()
+          .lineHeight(px(17))
+          .ellipsis()
+          .child(new Span(entry.label).ellipsis()),
+      );
+    })
+    .grow();
   const hint = new Box().p(10).color(fg(0.6)).italic().bindText(hintText).bindVisible(hintShown);
   vlist.child(hint);
 

@@ -480,15 +480,25 @@ evaluate(() => {
   };
   return true;
 });
-await start("bouncing-shapes.wrench");
-const painted = await until("30 animated frames", () =>
-  window.__smokeFrames.done >= 30 ? window.__smokeFrames : null,
-);
-assert.doesNotMatch(evaluate(runText), /Error|error:/, "no error in the run");
+for (const [file, what] of [
+  ["bouncing-shapes.wrench", "Update then Paint every frame in the worker"],
+  ["oscilloscope.wrench", "a path, a sweep gradient, a blur, dashes and a quad every frame"],
+]) {
+  evaluate(() => {
+    window.__smokeFrames.paints = 0;
+    window.__smokeFrames.done = 0;
+    return true;
+  });
+  await start(file);
+  const painted = await until("30 animated frames", () =>
+    window.__smokeFrames.done >= 30 ? { ...window.__smokeFrames } : null,
+  );
+  assert.doesNotMatch(evaluate(runText), /Error|error:/, `no error in the ${file} run`);
+  results.push(
+    `${file.replace(".wrench", "")}: ${what} (${painted.paints} Paints, ${painted.done} frames done)`,
+  );
+}
 evaluate(() => localStorage.removeItem("yore.wrench.frameDebug"));
-results.push(
-  `bouncing-shapes: Update then Paint every frame in the worker (${painted.paints} Paints, ${painted.done} frames done)`,
-);
 
 await start("tic-tac-toe.wrench");
 assert.match(evaluate(runText), /X to move/, "a new game");

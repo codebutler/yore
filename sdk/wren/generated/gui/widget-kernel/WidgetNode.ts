@@ -60,7 +60,7 @@ export const WidgetNode = defineClass("WidgetNode", {
       "Where the widget is on the screen and how big, in pixels (it must be on screen).",
     ),
     scrollIntoView: method(
-      { block: t.optional(t.enum(["start", "center", "end", "nearest"])) },
+      { block: t.optional(t.enum(["nearest", "start", "center", "end"])) },
       t.void,
       'Scrolls the widget\'s containers until it shows: "nearest" (the least scrolling), "start", "center" or "end".',
       { fluent: true },

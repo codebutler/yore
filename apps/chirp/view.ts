@@ -931,17 +931,21 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
 
   async function openAddToListMenu(x: number, y: number, pk: string, name: string): Promise<void> {
     const lists = await getLists();
-    const items: Menu[] = lists.map((l) =>
-      new Menu(l.name)
+    const items: Menu[] = lists.map((l) => {
+      // keepOpen: the check follows the pick in the open menu.
+      const item: Menu = new Menu(l.name)
         .indicator("check")
-        .checked(!!l.members.some((mm) => mm.pubkey === pk))
+        .checked(l.members.some((mm) => mm.pubkey === pk))
         .keepOpen()
         .onClick(async () => {
           const fresh = (await getLists()).find((x2) => x2.id === l.id);
-          if (fresh && fresh.members.some((mm) => mm.pubkey === pk)) await removeFromList(l.id, pk);
+          const member = !!fresh?.members.some((mm) => mm.pubkey === pk);
+          if (member) await removeFromList(l.id, pk);
           else await addToList(l.id, pk, name);
-        }),
-    );
+          item.checked(!member);
+        });
+      return item;
+    });
     if (items.length) items.push(new Menu().separator());
     items.push(
       new Menu("New List…").icon("plus").onClick(async () => {

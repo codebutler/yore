@@ -232,6 +232,13 @@ function quickFixes(host: ActionsHost, unit: SourceUnit, d: LangDiagnostic): Cod
       );
       break;
     }
+    case "possibly-null":
+    case "type-mismatch": {
+      const r = d.repair;
+      if (r?.kind !== "edits") break;
+      r.fixes.forEach((f, i) => fix(f.title, f.title, f.spans, i === 0));
+      break;
+    }
     case "handler-mismatch": {
       const list = d.suggestions ?? [];
       for (const s of list)

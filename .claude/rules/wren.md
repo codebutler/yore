@@ -188,6 +188,30 @@ lookup, and never hand-builds a completion list.
   real annotated Wren (`class List(of T) is Sequence(of T) {`, every
   overload its own head). `parameterSpans` reads those labels bracket- and
   quote-aware, skipping a method's `(of U)`.
+- **Narrowing (T8, § 5.2)** is `language/narrowing.ts`, pure: a guard
+  table per analysis (`guardTable`, cached by `UnitScopes`) of REGIONS where
+  one name is narrowed — `if (x == null) return|break|continue|Fiber.abort`
+  (also `x == null || …`, and a `{…}` body with an exit of its own) for
+  the rest of the block, `if (x != null)` / `if (x is Button)` (and `… &&
+  …`) inside, the else of `if (x == null)`, and `x != null && …`, `x ==
+  null || …`, `x == null ? a : …`, `x != null ? … : b`. An assignment
+  inside the region ends it. `resolveHead` applies it at each use of a
+  local or parameter, AFTER the memoized `localType` (one answer per
+  declaration); a module variable never narrows (any method may assign it).
+- **Checking (T8a):** `possibly-null` (info) is a member sent to a local or
+  parameter whose type says `or Null` explicitly, with no guard before it
+  and not a name Null answers (`toString`, `type`, `is`); never a module
+  variable or field, which nothing can prove non-null. Its fix inserts
+  `if (x == null) return` above a statement in a member body.
+  `type-mismatch` (warning) checks call arguments (the one overload the
+  count picks, a receiver of one class), `var x as T = v`, `x = v` and
+  `_f = v` against their annotations (the DECLARED type, never a narrowed
+  one), and `return v` in an annotated member (not inside a block
+  literal). It settles only what it can: a lone literal token is checked
+  as that literal, a String or Num of unknown value fits a union of their
+  literals, and Null is possibly-null's (Standard). Fixes: `.toString`
+  where a String is wanted and a Num or Bool given, and Change the
+  annotation.
 - **Known gaps:** a record's fields by string (`Files.list(p)[0]["name"]`,
   T9), a parameter the runtime does not describe, and a block on several
   lines (its result is its `return`, which is not read); chains through

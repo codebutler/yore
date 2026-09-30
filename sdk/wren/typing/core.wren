@@ -217,7 +217,7 @@ class System {
 
 class Random {
   static new() as Random
-  static new(seed as Num) as Random
+  static new(seed as Num or Sequence(of Num)) as Random
   float() as Num
   float(end as Num) as Num
   float(start as Num, end as Num) as Num

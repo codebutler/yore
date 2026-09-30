@@ -895,3 +895,114 @@ Column.new().each(Signal.new([])) {|item| /*unknown*/ }
     );
   });
 });
+
+// T8: checking. Narrowing (§ 5.2) makes the guarded code the samples
+// already write quiet; what is left is a real gap.
+describe("checking (T8)", () => {
+  const svcOf = (source: string) =>
+    createWrenLanguageService({
+      library: () => library,
+      provider: { units: () => [{ id: "u", source }] },
+    });
+  const codes = (source: string, code: string) =>
+    svcOf(source)
+      .diagnostics("u")
+      .filter((d) => d.code === code)
+      .map((d) => `${d.line}:${d.col} ${d.message}`);
+  const CONTACT = `class Contact {
+  construct new() {}
+  name as String { "Ada" }
+  static find(n as String) as Contact or Null { null }
+}
+`;
+
+  test("possibly-null: a local that may be null, with no guard before the send", () => {
+    const source = `${CONTACT}class Book {
+  construct new() {}
+  show(n as String) {
+    var c = Contact.find(n)
+    System.print(c.name)
+    if (c == null) return
+    System.print(c.name)
+    System.print(c.toString)
+  }
+  other(c as Contact or Null) {
+    if (c != null) System.print(c.name)
+    var ok = c != null && c.name == "Ada"
+  }
+}
+var top = Contact.find("x")
+System.print(top.name)
+`;
+    // Only the first send: after the guard it is a Contact; toString is
+    // Null's too; a module variable is never reported.
+    expect(codes(source, "possibly-null")).toEqual([
+      "10:20 c may be null here: its type is Contact or Null.",
+    ]);
+    const actions = svcOf(source).codeActions("u", {
+      from: { line: 10, col: 20 },
+      to: { line: 10, col: 20 },
+    });
+    const guard = actions.find((a) => a.title === "Add if (c == null) return");
+    expect(guard?.edit?.units[0]?.after.split("\n").slice(9, 11)).toEqual([
+      "    if (c == null) return",
+      "    System.print(c.name)",
+    ]);
+  });
+
+  test("type-mismatch: arguments, annotated variables and fields, and results", () => {
+    const source = `${CONTACT}import "system/files" for Files
+class Book {
+  construct new() {}
+  count as Num { 1 }
+  label() as String {
+    return count
+  }
+  each() as Num {
+    [1].each {|x| return "fine: a block's own" }
+    return 2
+  }
+  field() {
+    _n = "one"
+  }
+  _n as Num
+}
+var n = 3
+Files.readText(n)
+Files.readText("a" + "b")
+var total as Num = "zero"
+total = 4
+var maybe = Contact.find("x")
+var who as Contact = maybe
+`;
+    expect(codes(source, "type-mismatch")).toEqual([
+      "11:12 A Num does not fit label's result, which is a String.",
+      "18:10 A String does not fit _n, which is a Num.",
+      "23:16 A Num does not fit readText's path, which is a String.",
+      "25:20 A String does not fit total, which is a Num.",
+    ]);
+    // The Num given where a String goes converts; an annotation can change.
+    const at = (line: number, col: number) =>
+      svcOf(source)
+        .codeActions("u", { from: { line, col }, to: { line, col } })
+        .map((a) => a.title);
+    expect(at(23, 16)).toContain("Convert with .toString");
+    expect(at(25, 20)).toContain("Change the annotation to String");
+  });
+
+  test("type-mismatch leaves alone what it cannot settle", () => {
+    const source = `import "gui/toolkit" for Label
+var side = "left"
+Label.new("x").textAlign(side)
+Label.new("x").textAlign("center")
+`;
+    // A String variable may be one of the literals; a literal that is one fits.
+    expect(codes(source, "type-mismatch")).toEqual([]);
+    expect(
+      codes(
+        `import "gui/toolkit" for Label\nLabel.new("x").textAlign("middel")\n`,
+        "type-mismatch",
+      ),
+    ).toHaveLength(1);
+  });
+});

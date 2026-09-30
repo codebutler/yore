@@ -438,7 +438,13 @@ export type DiagnosticCode =
    *  add the import). */
   | "not-imported"
   /** An `import` of a module that does not exist, or of a name it lacks. */
-  | "missing-import";
+  | "missing-import"
+  /** A member sent to a local whose type may be Null, with no guard before
+   *  it (§ 5.2 narrowing). */
+  | "possibly-null"
+  /** A value that does not fit where it goes: an argument, an annotated
+   *  variable or field, a `return` of an annotated member. */
+  | "type-mismatch";
 
 /** A text that probably is what was meant: replacing the diagnostic's span
  *  with it is the quick fix. */
@@ -474,7 +480,20 @@ export type DiagnosticRepair =
       readonly pure: boolean;
     }
   /** An event wired to a method nobody wrote: write it, taking the event. */
-  | { readonly kind: "handler-stub"; readonly method: string; readonly sample: string | null };
+  | { readonly kind: "handler-stub"; readonly method: string; readonly sample: string | null }
+  /** Fixes the rule spelled out itself: each a title and the text spans it
+   *  replaces (a guard to insert, an annotation to change, a value to wrap). */
+  | {
+      readonly kind: "edits";
+      readonly fixes: readonly {
+        readonly title: string;
+        readonly spans: readonly {
+          readonly start: number;
+          readonly end: number;
+          readonly text: string;
+        }[];
+      }[];
+    };
 
 /** One problem in one unit: a span on one line, 1-based, end exclusive. */
 export interface LangDiagnostic {

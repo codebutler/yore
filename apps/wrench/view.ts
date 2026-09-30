@@ -685,7 +685,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       selectedFrame.set(firstUserFrame(pause));
       // Opened once, the first time the program stops; after that the user's
       // choice of tab stands.
-      if (!dock.isPanelVisible("locals").get() && !dock.isPanelVisible("callstack").get()) {
+      if (!dock.isPanelVisible("locals") && !dock.isPanelVisible("callstack")) {
         dock.show("callstack");
         dock.show("locals");
       }
@@ -2174,11 +2174,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       minWidth: 100,
       // A tool per control type outgrows a short Toolbox slot; the panel scrolls rather than painting over its
       // neighbour.
-      content: () =>
-        formPanel(
-          new Box().flexCol().grow().minH(0).scrollY().child(toolbox),
-          addFormNote("No forms to draw on."),
-        ),
+      content: formPanel(
+        new Box().flexCol().grow().minH(0).scrollY().child(toolbox),
+        addFormNote("No forms to draw on."),
+      ),
       menu: toolbox.viewMenu(),
     })
     .panel({
@@ -2186,84 +2185,87 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       title: "Outline",
       icon: "bulletlist",
       minWidth: 120,
-      content: () => formPanel(outline, new EmptyState("No forms.")),
+      content: formPanel(outline, new EmptyState("No forms.")),
     })
     .panel({
       id: "explorer",
       title: "Project",
       icon: "folder",
       minWidth: 160,
-      content: () => explorerPanel,
+      content: explorerPanel,
     })
     .panel({
       id: "properties",
       title: "Properties",
       icon: "settings-cog",
       minWidth: 200,
-      content: () => formPanel(properties, new EmptyState("No forms.")),
+      content: formPanel(properties, new EmptyState("No forms.")),
     })
     .panel({
       id: "output",
       title: "Output",
       icon: "terminal",
       minWidth: 200,
-      content: () => output,
+      content: output,
     })
     .panel({
       id: "immediate",
       title: "Immediate",
       icon: "enter-key",
       minWidth: 200,
-      content: () => immediate,
+      content: immediate,
     })
     .panel({
       id: "watches",
       title: "Watches",
       icon: "eye",
       minWidth: 200,
-      content: () => watchPanel,
+      content: watchPanel,
     })
     .panel({
       id: "locals",
       title: "Locals",
       icon: "list-box",
       minWidth: 200,
-      content: () => localsPanel,
+      content: localsPanel,
     })
     .panel({
       id: "callstack",
       title: "Call Stack",
       icon: "blocks",
       minWidth: 200,
-      content: () => callStackPanel,
+      content: callStackPanel,
     })
     .panel({
       id: "references",
       title: "References",
       icon: "bulletlist",
       minWidth: 200,
-      content: () => references.root,
+      content: references.root,
     })
     .panel({
       id: "problems",
       title: "Problems",
       icon: "warning-diamond",
       minWidth: 200,
-      content: () => problemsView.root,
+      content: problemsView.root,
     })
     .panel({
       id: "history",
       title: "History",
       icon: "clock",
       minWidth: 200,
-      content: () => opts.historyPanel(window),
     })
     .panel({
       id: "menus",
       title: "Menu Editor",
       icon: "menu",
       minWidth: 200,
-      content: () => menuEditor,
+      content: menuEditor,
+    })
+    // Built when first shown: it follows the document's versions.
+    .onPanelNeeded((id) => {
+      if (id === "history") dock.panelContent(id, opts.historyPanel(window));
     })
     .center(tabs)
     .grow()

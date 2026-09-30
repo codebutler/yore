@@ -354,6 +354,15 @@ function userClass(unit: SourceUnit, scopes: UnitScopes, cls: OutlineClass): Lan
 
 const COMPARISON = new Set(["==", "!=", "<", ">", "<=", ">=", "&&", "||", "is", "?"]);
 
+/** What iterating a value gives: a Map's entries are MapEntries (its
+ *  `element` is what a SUBSCRIPT gives, the value); any other sequence's,
+ *  its element. */
+function iterated(type: TypeRef | undefined): TypeRef | undefined {
+  if (!type || type.static) return undefined;
+  if (type.className === "Map") return { className: "MapEntry" };
+  return type.element;
+}
+
 /** The one type every item has (a literal's element, § 3.8), or undefined
  *  when they differ or there are none. */
 function oneClass(types: readonly TypeRef[]): TypeRef | undefined {
@@ -1008,7 +1017,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       return l.block ? inferOnce(ctx, id, () => blockParamType(ctx, l)) : undefined;
     if (l.iterates) {
       const [a, b] = l.iterates;
-      return inferOnce(ctx, id, () => inferTokens(ctx, a, b)?.element);
+      return inferOnce(ctx, id, () => iterated(inferTokens(ctx, a, b)));
     }
     // Assigned again, its first value may not be its last (§ 3.8).
     if (reassigned(ctx, l.name, l.from, l.to, l.at.start)) return undefined;
@@ -1080,7 +1089,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       via.element &&
       lineage(via.className).some((c) => c.name === "Sequence")
     )
-      return via.element;
+      return iterated(via);
     return undefined;
   }
   /** Every arity of a member, nearest class first. */

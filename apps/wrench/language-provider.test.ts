@@ -83,7 +83,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
 
   test("form → a module's static method and the module class", () => {
     const load = cell(svc, p, "f_book", "Contacts.load()", "Contacts.load");
-    expect(load.definition).toEqual({ kind: "source", unit: "m_contacts", line: 14, col: 10 });
+    expect(load.definition).toEqual({ kind: "source", unit: "m_contacts", line: 16, col: 10 });
     expect(load.hover?.text).toBe("static Contacts.load()");
     const cls = cell(svc, p, "f_book", "Contacts.load()", "Contacts");
     expect(cls.definition).toEqual({ kind: "source", unit: "m_contacts", line: 6, col: 7 });
@@ -187,10 +187,11 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
 
   test("module → its own statics, a static field, the stdlib and the core", () => {
     const sort = cell(svc, p, "m_contacts", "    sort_()", "sort_");
-    expect(sort.definition).toMatchObject({ kind: "source", unit: "m_contacts", line: 42 });
+    expect(sort.definition).toMatchObject({ kind: "source", unit: "m_contacts", line: 44 });
     const field = cell(svc, p, "m_contacts", "__all.add(contact)", "__all");
-    expect(field.hover?.text).toBe("(field) __all: List");
-    expect(field.definition).toMatchObject({ kind: "source", unit: "m_contacts", line: 10 });
+    // Declared on its own line, where Go to Definition lands.
+    expect(field.hover?.text).toBe("(field) __all: List<Map>");
+    expect(field.definition).toMatchObject({ kind: "source", unit: "m_contacts", line: 7 });
     const add = cell(svc, p, "m_contacts", "__all.add(contact)", "__all.add");
     expect(add.definition).toEqual({
       kind: "declaration",
@@ -319,7 +320,7 @@ describe("Bill Splitter: fields, closures and handler events", () => {
     svc = serviceFor(p);
   });
 
-  test("a field is typed by what it is assigned: _bill = Bill.new()", () => {
+  test("a field is typed by its declaration: _bill as Bill", () => {
     const bill = cell(svc, p, "f_1", "_bill = Bill.new()", "_bill");
     expect(bill.hover?.text).toBe("(field) _bill: Bill");
     expect(bill.members).toEqual(
@@ -327,9 +328,9 @@ describe("Bill Splitter: fields, closures and handler events", () => {
     );
     const add = cell(svc, p, "f_1", "_bill.addPerson(name)", "_bill.addPerson");
     expect(add.definition).toEqual({ kind: "source", unit: "m_1", line: 42, col: 3 });
-    // A getter returning a field carries the field's class.
+    // A getter's declared result types what it gives.
     const people = cell(svc, p, "f_1", "var people = _bill.people", "people");
-    expect(people.hover?.text).toBe("(variable) people: List");
+    expect(people.hover?.text).toBe("(variable) people: List<String>");
   });
 
   test("closures see the enclosing names; block parameters are locals", () => {
@@ -478,13 +479,13 @@ describe("signature help, highlights and inferred chains over the samples", () =
     expect(help?.signatures[help.active]?.label).toMatch(/color/);
   });
 
-  test("loop variables, block parameters and constructed results are typed", () => {
+  test("loop variables, block parameters and declared results are typed", () => {
     const svc = serviceFor(bill);
     const name = cell(svc, bill, "f_1", 'for (name in ["Ada", "Grace", "Linus"])', "name");
     expect(name.hover?.text).toBe("(variable) name: String");
     const i = cell(svc, bill, "f_1", "(0...people.count).map {|i| i == who", "i");
     expect(i.hover?.text).toBe("(parameter) i: Num");
-    // fromJson ends `var bill = Bill.new() … return bill`.
+    // fromJson declares its result: `static fromJson(text) as Bill`.
     const fromJson = svc.resolve(
       "m_1",
       "Bill.fromJson",

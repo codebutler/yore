@@ -288,7 +288,20 @@ export function analyzeUnit(source: string): UnitScopes {
   const fields = new Map<string, FieldName[]>();
   for (const cls of tree.classes) {
     const found = new Map<string, FieldName>();
-    const declared = new Map(cls.fields.map((f) => [f.name, f.type] as const));
+    // A field with a declaration line (`_items as List(of Item)`) is
+    // declared THERE: that is its definition, whatever assigns it later.
+    const declaredAt = new Set<string>();
+    for (const f of cls.fields) {
+      const at = tokens[tokenIndexFrom(tokens, f.start)];
+      if (at?.start !== f.start || at.text !== f.name || found.has(f.name)) continue;
+      declaredAt.add(f.name);
+      found.set(f.name, {
+        name: f.name,
+        isStatic: f.isStatic,
+        at,
+        ...(f.type ? { annotation: f.type } : {}),
+      });
+    }
     const end = cls.close ?? source.length;
     // Only the class's own tokens: a pass over the whole unit per class
     // made a long module quadratic.
@@ -301,13 +314,17 @@ export function analyzeUnit(source: string): UnitScopes {
       const prior = found.get(t.text);
       if (prior?.init) continue;
       if (prior && !assigned) continue;
-      const annotation = declared.get(t.text);
+      const init = assigned ? ([k + 2, expressionEnd(tokens, k + 2)] as const) : undefined;
+      if (prior && declaredAt.has(t.text)) {
+        // The first assignment of a declared field: its value, not its place.
+        found.set(t.text, { ...prior, ...(init ? { init } : {}) });
+        continue;
+      }
       found.set(t.text, {
         name: t.text,
         isStatic: t.text.startsWith("__"),
         at: t,
-        ...(assigned ? { init: [k + 2, expressionEnd(tokens, k + 2)] as const } : {}),
-        ...(annotation ? { annotation } : {}),
+        ...(init ? { init } : {}),
       });
     }
     fields.set(cls.name, [...found.values()]);

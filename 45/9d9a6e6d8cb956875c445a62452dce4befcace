@@ -1,0 +1,40 @@
+sdk/wren/typing/assign.ts
+  s_1a5e6f788db575::t_aff090ee86b500 1-76,79-80,82,84-92,94-98,100-118
+  s_1a5e6f788db575::t_ae568287e02601 81,83,93,99
+  s_1a5e6f788db575::t_48b6e9d6c01932 77-78
+sdk/wren/typing/model.ts
+  s_1a5e6f788db575::t_928e49202b207c 1-85,87-101,105-158
+  s_1a5e6f788db575::t_48b6e9d6c01932 86,102-104
+sdk/wren/bindings/types.ts
+  s_1a5e6f788db575::t_3cd20a4fa9bf49 43-44
+sdk/wren/typing/parse.ts
+  s_1a5e6f788db575::t_daea0bc286bef2 7,104-107,109
+  s_1a5e6f788db575::t_af14a3be1e25df 1-6,8-103,108,110-149
+sdk/wren/typing/print.ts
+  s_1a5e6f788db575::t_f2fbc36c16995c 1-38
+sdk/wren/typing/binding.ts
+  s_1a5e6f788db575::t_48b6e9d6c01932 7-18
+  s_1a5e6f788db575::t_3cd20a4fa9bf49 1-6,19-72
+sdk/wren/typing/members.ts
+  s_1a5e6f788db575::t_48b6e9d6c01932 49-52
+  s_1a5e6f788db575::t_92a4d475f2ede7 1-48,53-129
+sdk/wren/typing/typing.test.ts
+  s_1a5e6f788db575::t_4c57573759a092 1-127,131-365
+  s_1a5e6f788db575::t_48b6e9d6c01932 128-130
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "459d9a6e6d8cb956875c445a62452dce4befcace",
+  "prompts": {},
+  "sessions": {
+    "s_1a5e6f788db575": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f024959d-9f51-4986-a315-37a15523d936",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

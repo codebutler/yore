@@ -57,6 +57,31 @@ export function literal<const L extends readonly (string | number)[]>(
   return value as L[number];
 }
 
+/** A record that contains itself (a tree's nodes), as its TypeScript type:
+ *  plain data, so Wren's nulls are dropped all the way down and nothing
+ *  else is converted. The generator allows it only for such records. */
+export function nested<T>(value: Record<string, unknown>): T {
+  const strip = (v: unknown): unknown =>
+    Array.isArray(v)
+      ? v.map(strip)
+      : v !== null && typeof v === "object"
+        ? Object.fromEntries(
+            Object.entries(v)
+              .filter(([, x]) => x != null)
+              .map(([k, x]) => [k, strip(x)]),
+          )
+        : v;
+  return strip(value) as T;
+}
+
+/** A string a template-literal type takes (`px-${string}`): it must start
+ *  with `prefix`. */
+export function prefixed<const P extends string>(value: string, prefix: P): `${P}${string}` {
+  if (!value.startsWith(prefix))
+    throw new Error(`Expected a name starting with ${JSON.stringify(prefix)}.`);
+  return value as `${P}${string}`;
+}
+
 /** A union value (`Length`, `ThemeColor`) as the TypeScript union. It
  *  crosses as the Map of ONE variant — the value a script got from the API's
  *  own functions (`px(10)`, `accentColor(0.5)`) — which the generated class
@@ -139,12 +164,19 @@ export function handleWrapper<C extends ClassDesc, O extends object>(
       };
       const methods: Record<string, (...args: never[]) => unknown> = {};
       for (const [name, fn] of Object.entries(impl.methods)) {
-        methods[name] = async (...args: never[]) => {
+        // Synchronous when the member is: a VM-thread call (local.ts) needs
+        // the answer now, and the page's dispatch awaits either way.
+        methods[name] = (...args: never[]) => {
+          let result: unknown;
           try {
-            return await fn(...args);
-          } finally {
+            result = fn(...args);
+          } catch (error) {
             runHooks(object, name);
+            throw error;
           }
+          if (result instanceof Promise) return result.finally(() => runHooks(object, name));
+          runHooks(object, name);
+          return result;
         };
       }
       instance = instanceOf(desc, { ...impl, methods });

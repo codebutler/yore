@@ -154,42 +154,40 @@ function browseView(cx: ViewCx, pubkey: string) {
       ),
     );
 
-  const table = new DataTable<BrowseEntry>()
+  const byName = new Map<string, BrowseEntry>();
+  const table = new DataTable()
     .persist("wire.browse")
     .columns([
-      {
-        id: "name",
-        header: "Name",
-        accessor: (r) => r.name,
-        sortable: true,
-        width: 260,
-        cell: (r) => {
+      { id: "name", header: "Name", sortable: true, width: 260 },
+      { id: "size", header: "Size", sortable: true, width: 90, align: "right" },
+      { id: "type", header: "Type", sortable: true, width: 90 },
+    ])
+    .bindData(
+      computed(() => {
+        byName.clear();
+        return rowsSig.get().map((r) => {
+          byName.set(r.name, r);
           const wrap = new TableCellSpan().inlineFlex().items("center").gap(6);
           if (r.kind === "folder") {
             wrap.child(new TableCellIcon("folder").w(14).h(14).opacity(0.7));
           }
-          return wrap.child(new TableCellSpan(r.name));
-        },
-      },
-      {
-        id: "size",
-        header: "Size",
-        sortable: true,
-        width: 90,
-        align: "right",
-        accessor: (r) => (r.kind === "folder" ? -1 : r.size || 0),
-        cell: (r) => (r.kind === "folder" ? "" : fmtBytes(r.size || 0)),
-      },
-      {
-        id: "type",
-        header: "Type",
-        sortable: true,
-        width: 90,
-        accessor: (r) => (r.kind === "folder" ? "Folder" : r.ext || "file"),
-      },
-    ])
-    .bindData(rowsSig)
-    .onRowClick((r) => onOpen(r));
+          const type = r.kind === "folder" ? "Folder" : r.ext || "file";
+          return {
+            id: r.name,
+            cells: [
+              wrap.child(new TableCellSpan(r.name)),
+              r.kind === "folder" ? "" : fmtBytes(r.size || 0),
+              type,
+            ],
+            sortKeys: [r.name, r.kind === "folder" ? -1 : r.size || 0, type],
+          };
+        });
+      }),
+    )
+    .onRowClick(({ id }) => {
+      const entry = byName.get(id);
+      if (entry) onOpen(entry);
+    });
 
   const area = new Box().relative().grow().minH(0).flexCol().child(table);
   area.child(

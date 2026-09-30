@@ -158,8 +158,64 @@ export function stripWrenLiterals(source: string): string {
 }
 
 // Longest spellings first, so `<=(other)` is not read as `<` + junk.
-const OPERATOR =
-  /^(\.\.\.|\.\.|<<|>>|<=|>=|==|!=|-|!|~|\+|\*|\/|%|<|>|&|\||\^|is)\s*(\(([^)]*)\))?/;
+const OPERATOR_NAME = /^(\.\.\.|\.\.|<<|>>|<=|>=|==|!=|-|!|~|\+|\*|\/|%|<|>|&|\||\^|is)/;
+
+// Type annotations (`find(name as String) as Contact or Null`, `map(of U)(fn)`)
+// are read past and left out of the display: a member reads as its names.
+
+/** The index just past the bracket group opening at `s[i]`, or -1 when it
+ *  never closes on this line. */
+function groupEnd(s: string, i: number): number {
+  const open = s[i];
+  const close = open === "[" ? "]" : ")";
+  let depth = 0;
+  for (let k = i; k < s.length; k++) {
+    if (s[k] === open) depth++;
+    else if (s[k] === close && --depth === 0) return k + 1;
+  }
+  return -1;
+}
+
+/** A written parameter list with its annotations dropped: `a as Num, b` →
+ *  `a, b`. Commas inside a type's parentheses do not separate parameters. */
+function paramNames(list: string): string {
+  const names: string[] = [];
+  let depth = 0;
+  let from = 0;
+  const take = (to: number) => {
+    const name = /^\s*([A-Za-z_]\w*)/.exec(list.slice(from, to));
+    if (name) names.push(name[1]!);
+  };
+  for (let k = 0; k < list.length; k++) {
+    const ch = list[k];
+    if (ch === "(") depth++;
+    else if (ch === ")") depth--;
+    else if (ch === "," && depth === 0) {
+      take(k);
+      from = k + 1;
+    }
+  }
+  if (list.trim()) take(list.length);
+  return names.join(", ");
+}
+
+/** What follows a member's head once a return annotation (`as Type`) is
+ *  skipped: the text from its body's `{`, or "" at the line's end. */
+function afterReturn(rest: string): string {
+  if (!/^\s*as\b/.test(rest)) return rest;
+  const brace = rest.indexOf("{");
+  return brace < 0 ? "" : rest.slice(brace);
+}
+
+/** `(of T, V as Widget)` at the start of `rest` (a generic's type
+ *  parameters), skipped. */
+function skipTypeParams(rest: string): string {
+  const m = /^\s*\(\s*of\s+[A-Za-z_]/.exec(rest);
+  if (!m) return rest;
+  const at = rest.indexOf("(");
+  const end = groupEnd(rest, at);
+  return end < 0 ? rest : rest.slice(end);
+}
 
 function parseMember(line: string): WrenMember | null {
   let s = line.trim();
@@ -173,48 +229,82 @@ function parseMember(line: string): WrenMember | null {
     s = s.slice(m[0].length);
   }
   // Subscripts: `[index]`, `[index]=(value)`.
-  const sub = /^\[([^\]]*)\]\s*(=\s*\(([^)]*)\))?/.exec(s);
-  if (sub) {
-    const display = sub[2] ? `[${sub[1]}]=(${sub[3]})` : `[${sub[1]}]`;
+  if (s.startsWith("[")) {
+    const close = groupEnd(s, 0);
+    if (close < 0) return null;
+    const index = paramNames(s.slice(1, close - 1));
+    let rest = s.slice(close);
+    const setter = /^\s*=\s*(?=\()/.exec(rest);
+    let value: string | null = null;
+    if (setter) {
+      const open = setter[0].length;
+      const end = groupEnd(rest, open);
+      if (end < 0) return null;
+      value = paramNames(rest.slice(open + 1, end - 1));
+      rest = rest.slice(end);
+    }
+    const display = value !== null ? `[${index}]=(${value})` : `[${index}]`;
     return {
       display,
       signature: canonicalSignature(display),
-      kind: sub[2] ? "setter" : "method",
+      kind: value !== null ? "setter" : "method",
       isStatic: false,
     };
   }
-  const named = /^([A-Za-z_]\w*)\s*(=)?\s*(\(([^)]*)\))?\s*(\{|$)/.exec(s);
-  if (named) {
+  const named = /^([A-Za-z_]\w*)/.exec(s);
+  if (named && !(named[1] === "is" && !isConstruct)) {
     const name = named[1]!;
-    if (!isConstruct && name === "is") {
-      // `is(other)` is an operator; fall through.
-    } else {
-      if (/^(if|else|for|while|return|break|continue|import|var|class|in|super|this)$/.test(name))
-        return null;
-      const args = named[4];
-      if (args === undefined) {
-        if (named[2] || named[5] !== "{") return null; // a bare identifier, not a getter
-        return {
-          display: name,
-          signature: (isStatic ? "static " : "") + name,
-          kind: "getter",
-          isStatic,
-        };
-      }
-      const display = named[2] ? `${name}=(${args})` : `${name}(${args})`;
-      const staticLike = isStatic || isConstruct;
+    if (/^(if|else|for|while|return|break|continue|import|var|class|in|super|this)$/.test(name))
+      return null;
+    let rest = s.slice(name.length);
+    const setter = /^\s*=\s*(?=\()/.exec(rest);
+    if (setter) rest = rest.slice(setter[0].length);
+    else rest = skipTypeParams(rest);
+    let args: string | undefined;
+    const open = /^\s*\(/.exec(rest);
+    if (open) {
+      const at = open[0].length - 1;
+      const end = groupEnd(rest, at);
+      if (end < 0) return null;
+      args = paramNames(rest.slice(at + 1, end - 1));
+      rest = rest.slice(end);
+    }
+    const tail = /^\s*(\{|$)/.exec(afterReturn(rest));
+    if (!tail) return null;
+    if (args === undefined) {
+      if (setter || tail[1] !== "{") return null; // a bare identifier, not a getter
       return {
-        display,
-        signature: canonicalSignature((staticLike ? "static " : "") + display),
-        kind: isConstruct ? "constructor" : named[2] ? "setter" : "method",
-        isStatic: staticLike,
+        display: name,
+        signature: (isStatic ? "static " : "") + name,
+        kind: "getter",
+        isStatic,
       };
     }
+    const display = setter ? `${name}=(${args})` : `${name}(${args})`;
+    const staticLike = isStatic || isConstruct;
+    return {
+      display,
+      signature: canonicalSignature((staticLike ? "static " : "") + display),
+      kind: isConstruct ? "constructor" : setter ? "setter" : "method",
+      isStatic: staticLike,
+    };
   }
-  const op = OPERATOR.exec(s);
-  if (op && (op[2] || /^\s*(\{|$)/.test(s.slice(op[0].length)))) {
-    const display = op[2] ? `${op[1]}(${op[3]})` : op[1]!;
-    return { display, signature: canonicalSignature(display), kind: "operator", isStatic: false };
+  const op = OPERATOR_NAME.exec(s);
+  if (op) {
+    let rest = s.slice(op[0].length);
+    let args: string | undefined;
+    const open = /^\s*\(/.exec(rest);
+    if (open) {
+      const at = open[0].length - 1;
+      const end = groupEnd(rest, at);
+      if (end < 0) return null;
+      args = paramNames(rest.slice(at + 1, end - 1));
+      rest = rest.slice(end);
+    }
+    if (args !== undefined || /^\s*(\{|$)/.test(afterReturn(rest))) {
+      const display = args !== undefined ? `${op[1]}(${args})` : op[1]!;
+      return { display, signature: canonicalSignature(display), kind: "operator", isStatic: false };
+    }
   }
   return null;
 }
@@ -238,11 +328,15 @@ export function parseWrenClasses(
       else if (ch === "}") depth--;
     }
     if (depthBefore === 0) {
-      const cls = /^(foreign\s+)?class\s+([A-Za-z_]\w*)(\s+is\s+([A-Za-z_]\w*))?/.exec(line);
+      const cls = /^(foreign\s+)?class\s+([A-Za-z_]\w*)/.exec(line);
       if (cls) {
+        // After the name: type parameters `(of T)`, then `is Superclass`.
+        const superclass = /^\s*is\s+([A-Za-z_]\w*)/.exec(
+          skipTypeParams(line.slice(cls[0].length)),
+        );
         current = {
           name: cls[2]!,
-          superclass: cls[4] ?? null,
+          superclass: superclass?.[1] ?? null,
           isForeign: Boolean(cls[1]),
           members: [],
         };

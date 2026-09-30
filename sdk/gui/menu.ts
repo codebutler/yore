@@ -34,6 +34,7 @@ import { captionContent, captionText, parseMnemonic } from "./internal/mnemonic.
  *  name in a Recents menu). */
 export { literalCaption } from "./internal/mnemonic.ts";
 import { MenuRow } from "./internal/widgets/menu-row.ts";
+import { Menu, menuOpening, menuRows, watchMenu } from "./internal/menu-tree.ts";
 import { MenuSurface } from "./internal/widgets/menu-surface.ts";
 import {
   EDGE_MARGIN,
@@ -57,9 +58,10 @@ export interface MenuItem {
   /** Activated on click/Enter. `run` is accepted as an alias. */
   action?: () => void;
   run?: () => void;
-  /** An array OR an async/sync function returning one (lazy submenus). A
-   *  row with `items` becomes a submenu parent. */
-  items?: MenuItem[] | (() => MenuItem[] | Promise<MenuItem[]>);
+  /** An array, an async/sync function returning one (lazy submenus), or a
+   *  `Menu` tree (read live: an open level follows its changes). A row with
+   *  `items` becomes a submenu parent. */
+  items?: MenuSource;
   current?: boolean;
   disabled?: boolean;
   separator?: boolean;
@@ -84,6 +86,9 @@ export interface MenuItem {
   noPalette?: boolean;
 }
 
+/** What a menu level shows: rows, a function giving them, or a Menu tree. */
+export type MenuSource = MenuItem[] | (() => MenuItem[] | Promise<MenuItem[]>) | Menu;
+
 export interface MenuHandle {
   close(): void;
 }
@@ -96,7 +101,7 @@ export interface MenuOpenOpts {
   anchor?: Bounds;
   placement?: Placement;
   matchWidth?: boolean;
-  items: MenuItem[] | (() => MenuItem[] | Promise<MenuItem[]>);
+  items: MenuSource;
   band?: ZBand;
   /** Extra px pulled between the menu's near edge and the anchor point —
    *  e.g. the taskbar's flip-up context menu keeps its bottom edge 4px
@@ -422,34 +427,42 @@ interface KbRow {
   expand?: () => void;
 }
 
+interface MenuKeyboard {
+  /** Swaps in a rebuilt level's rows, keeping the highlight where it was. */
+  replace(items: KbRow[]): void;
+  dispose(): void;
+}
+
 /** Wire a freshly-mounted private menu level for keyboard navigation. */
 function wireMenuKeyboard(
   environment: UiEnvironment,
-  items: KbRow[],
+  initial: KbRow[],
   onClose: () => void,
   opts: { onLeft?: () => void; onActivateClose?: () => void } = {},
-): () => void {
-  if (items.length === 0) return () => {};
-
-  let active = items.findIndex((it) => it.current);
-  if (active < 0) active = 0;
-  applyHighlight(items, active);
-
-  const moveListeners: Array<() => void> = [];
-  items.forEach((it, i) => {
-    const onMove = (hovered: boolean) => {
-      if (!hovered) return;
-      if (active !== i) {
-        active = i;
-        applyHighlight(items, active);
-      }
-    };
-    it.row.onHoverChange(onMove);
-    moveListeners.push(() => {});
-  });
+): MenuKeyboard {
+  let items: KbRow[] = [];
+  let active = 0;
+  const adopt = (next: KbRow[], keep: number | null) => {
+    items = next;
+    if (keep === null) {
+      active = items.findIndex((it) => it.current);
+      if (active < 0) active = 0;
+    } else active = Math.max(0, Math.min(items.length - 1, keep));
+    items.forEach((it, i) =>
+      it.row.onHoverChange((hovered: boolean) => {
+        if (!hovered || items !== next) return;
+        if (active !== i) {
+          active = i;
+          applyHighlight(items, active);
+        }
+      }),
+    );
+    if (items.length) applyHighlight(items, active);
+  };
+  adopt(initial, null);
 
   const unregisterBroker = environment.services.keyboard.push("context-menu", (e) => {
-    if (e.kind !== "down") return;
+    if (e.kind !== "down" || items.length === 0) return;
     if (e.key === "Escape") {
       onClose();
       return true;
@@ -530,9 +543,9 @@ function wireMenuKeyboard(
     return false;
   });
 
-  return () => {
-    for (const off of moveListeners) off();
-    unregisterBroker();
+  return {
+    replace: (next) => adopt(next, active),
+    dispose: unregisterBroker,
   };
 }
 
@@ -558,13 +571,17 @@ interface LevelCtrl {
   depth: number;
   rows: Array<{ item: MenuItem; row: MenuRow }>;
   parentRow?: MenuRow;
-  unregisterKb?: () => void;
+  /** The item whose submenu is open from this level, and that level. */
+  child?: { item: MenuItem; ctrl: LevelCtrl };
+  keyboard?: MenuKeyboard;
   closed?: boolean;
 }
 
-async function resolveItems(
-  src: MenuItem[] | (() => MenuItem[] | Promise<MenuItem[]>),
-): Promise<MenuItem[]> {
+async function resolveItems(src: MenuSource): Promise<MenuItem[]> {
+  if (src instanceof Menu) {
+    menuOpening(src);
+    return menuRows(src);
+  }
   const v = typeof src === "function" ? src() : src;
   return Promise.resolve(v);
 }
@@ -572,7 +589,7 @@ async function resolveItems(
 function teardownLevel(ctrl: LevelCtrl): void {
   if (ctrl.closed || ctrl.surface.lifecycle === "disposed") return;
   ctrl.closed = true;
-  ctrl.unregisterKb?.();
+  ctrl.keyboard?.dispose();
   ctrl.parentRow?.setOpen(false);
   void ctrl.surface.exit({ opacity: 0, scale: 0.94 }, 120).then(() => ctrl.surface.close());
   menuContext(ctrl.environment).safeZone.end();
@@ -591,8 +608,10 @@ interface RootAnchor {
 interface MountOpts {
   environment: UiEnvironment;
   items: MenuItem[];
+  /** The tree the level shows, when it is one: the level follows it. */
+  source?: Menu;
   band?: ZBand;
-  attachTo?: { parentRow: MenuRow; parentCtrl: LevelCtrl };
+  attachTo?: { parentRow: MenuRow; parentCtrl: LevelCtrl; item: MenuItem };
   depth: number;
   cursor: Point | null;
   root?: RootAnchor;
@@ -637,30 +656,37 @@ function mountLevel(opts: MountOpts): void {
 
   surface.own(() => {
     ctrl.closed = true;
-    ctrl.unregisterKb?.();
+    ctrl.keyboard?.dispose();
   });
+  if (opts.attachTo) opts.attachTo.parentCtrl.child = { item: opts.attachTo.item, ctrl };
   const openedAt = opts.environment.services.scheduler.now();
-  const kbItems: KbRow[] = [];
-  let rowCount = 0;
-  for (const it of opts.items) {
-    const { el, kb } = buildRow(it, ctrl, openedAt);
-    if (it.header != null && rowCount > 0) el.borderTop(accentColor(0.4));
-    container.child(el);
-    if (kb) kbItems.push(kb);
-    rowCount++;
-  }
+  // A tree is read again now: an Open handler may have changed it while
+  // its rows were on their way here.
+  const kbItems = fillLevel(ctrl, opts.source ? menuRows(opts.source) : opts.items, openedAt);
 
   // Keyboard ownership starts with semantic mounting, before fonts/styles
   // finish. A fast Enter after ArrowRight must reach the new submenu.
-  ctrl.unregisterKb = wireMenuKeyboard(
-    ctrl.environment,
-    kbItems,
-    () => stack.closeFrom(ctrl.depth),
-    {
-      onLeft: ctrl.depth > 0 ? () => stack.closeFrom(ctrl.depth) : undefined,
-      onActivateClose: () => closeAllMenus(ctrl.environment),
-    },
-  );
+  ctrl.keyboard = wireMenuKeyboard(ctrl.environment, kbItems, () => stack.closeFrom(ctrl.depth), {
+    onLeft: ctrl.depth > 0 ? () => stack.closeFrom(ctrl.depth) : undefined,
+    onActivateClose: () => closeAllMenus(ctrl.environment),
+  });
+
+  // A Menu tree is live: a change while the level is open redraws it (once
+  // per turn, however many changes the turn made).
+  const source = opts.source;
+  if (source) {
+    let queued = false;
+    const off = watchMenu(source, () => {
+      if (queued || ctrl.closed) return;
+      queued = true;
+      queueMicrotask(() => {
+        queued = false;
+        if (ctrl.closed || ctrl.surface.lifecycle !== "mounted") return;
+        refillLevel(ctrl, menuRows(source), openedAt);
+      });
+    });
+    surface.own(off);
+  }
 
   void surface
     .whenReady()
@@ -669,6 +695,42 @@ function mountLevel(opts: MountOpts): void {
       layoutLevel(ctrl, opts);
     })
     .catch(() => undefined);
+}
+
+/** Builds a level's rows into its container; returns their keyboard rows. */
+function fillLevel(ctrl: LevelCtrl, items: MenuItem[], openedAt: number): KbRow[] {
+  const kbItems: KbRow[] = [];
+  let rowCount = 0;
+  for (const it of items) {
+    const { el, kb } = buildRow(it, ctrl, openedAt);
+    if (it.header != null && rowCount > 0) el.borderTop(accentColor(0.4));
+    ctrl.container.child(el);
+    if (kb) kbItems.push(kb);
+    rowCount++;
+  }
+  return kbItems;
+}
+
+/** Redraws an open level from its tree's current rows. An open submenu stays
+ *  open while its item is still there (its row is the new one); otherwise it
+ *  closes. */
+function refillLevel(ctrl: LevelCtrl, items: MenuItem[], openedAt: number): void {
+  const openChild = ctrl.child && !ctrl.child.ctrl.closed ? ctrl.child : null;
+  ctrl.rows = [];
+  ctrl.container.replaceChildren([]);
+  const kbItems = fillLevel(ctrl, items, openedAt);
+  ctrl.keyboard?.replace(kbItems);
+  if (!openChild) return;
+  const source = openChild.item.items;
+  const kept = ctrl.rows.find((r) => r.item.items !== undefined && r.item.items === source);
+  if (kept && source instanceof Menu) {
+    openChild.ctrl.parentRow = kept.row;
+    ctrl.child = { item: kept.item, ctrl: openChild.ctrl };
+    kept.row.setOpen(true);
+  } else {
+    menuContext(ctrl.environment).stack.closeFrom(ctrl.depth + 1);
+    ctrl.child = undefined;
+  }
 }
 
 function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
@@ -761,10 +823,12 @@ function openChildren(it: MenuItem, row: MenuRow, ctrl: LevelCtrl, cursor: Point
     if (ctrl.closed || ctrl.surface.lifecycle !== "mounted") return;
     mountLevel({
       items,
+      ...(itemsRaw instanceof Menu ? { source: itemsRaw } : {}),
       environment: ctrl.environment,
       attachTo: {
         parentRow: row,
         parentCtrl: ctrl,
+        item: it,
       },
       depth: ctrl.depth + 1,
       cursor,
@@ -918,6 +982,7 @@ export function openMenu(opts: MenuOpenOpts, environment: UiEnvironment): MenuHa
   const context = menuContext(environment);
   const sequence = ++context.sequence;
   let cancelled = false;
+  const source = opts.items instanceof Menu ? opts.items : undefined;
   void resolveItems(opts.items).then((items) => {
     if (cancelled || environment.disposed || context.sequence !== sequence) return;
     const root: RootAnchor = opts.anchor
@@ -930,6 +995,7 @@ export function openMenu(opts: MenuOpenOpts, environment: UiEnvironment): MenuHa
       : { mode: "point", x: opts.x ?? 0, y: opts.y ?? 0, cursorGap: opts.cursorGap };
     mountLevel({
       items,
+      ...(source ? { source } : {}),
       environment,
       band: opts.band,
       depth: 0,

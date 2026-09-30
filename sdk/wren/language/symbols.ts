@@ -569,8 +569,9 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
         const t = tokens[k]!;
         if (t.kind !== "ident" || WREN_KEYWORDS.has(t.text)) continue;
         const prev = tokens[k - 1]?.text;
-        // An attribute (`#doc`, `#!test(skip = true)`) is not code.
-        if (scopes.attributes.has(t.start)) continue;
+        // An attribute (`#doc`, `#!test(skip = true)`) is not code, and
+        // neither are the type notation's words (`of`, `or`, `record`).
+        if (scopes.attributes.has(t.start) || scopes.typeWords.has(t.start)) continue;
         const decl = declared.get(t.start);
         if (decl) {
           note(decl);

@@ -115,16 +115,12 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
     selected: string | null,
     target: NewProjectTab,
   ): IconGrid {
-    const grid = new IconGrid().gridAutoFill(TILE_WIDTH).ariaLabel(`${target} projects`);
+    const grid = new IconGrid().tileWidth(TILE_WIDTH).ariaLabel(`${target} projects`);
     for (const item of items) {
       const id = idOf(item);
-      grid.tile(tileContent(iconOf(item), titleOf(item)), {
-        id,
-        selected: id === selected,
-        configure: (tile) => tile.w(TILE_WIDTH),
-        onOpen: () => opts.onOpen(),
-      });
+      grid.tile(tileContent(iconOf(item), titleOf(item)), { id, selected: id === selected });
     }
+    grid.onOpen(() => opts.onOpen());
     grid.onSelectionChange((ids) => {
       const [id] = ids;
       choices[target].set(id ? choiceOf(id) : null);
@@ -224,24 +220,26 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
           .text(`Cannot list ${path}: ${error instanceof Error ? error.message : String(error)}`),
       );
     }
+    const byPath = new Map<string, ExistingListEntry>();
     for (const tile of existingTiles(entries)) {
       const { entry } = tile;
+      byPath.set(entry.path, entry);
       grid.tile(folderTile(entry, tile.title), {
         id: entry.path,
         selectable: tile.selectable,
         dimmed: tile.dimmed,
-        configure: (widget) => widget.w(80),
-        onOpen: () => {
-          if (entry.type === "folder") {
-            void browse(entry.path);
-            return;
-          }
-          if (entry.type !== "wrench") return;
-          choices.existing.set({ kind: "file", path: entry.path });
-          opts.onOpen();
-        },
       });
     }
+    grid.onOpen((path) => {
+      const entry = byPath.get(path);
+      if (entry?.type === "folder") {
+        void browse(entry.path);
+        return;
+      }
+      if (entry?.type !== "wrench") return;
+      choices.existing.set({ kind: "file", path: entry.path });
+      opts.onOpen();
+    });
     grid.onSelectionChange((ids) => {
       const [id] = ids;
       choices.existing.set(id ? { kind: "file", path: id } : null);
@@ -260,7 +258,7 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
   function folderTile(entry: ExistingListEntry, title: string): Widget {
     const sync = (state: string): FileTileSync =>
       state === "syncing-up" ? "up" : state === "syncing-down" ? "down" : null;
-    const tile = new FileTile(glyphForEntry(entry), title, {
+    const tile = new FileTile(title, glyphForEntry(entry), {
       isAlias: entry.type === "alias" || entry.type === "shortcut",
       isShared: entry.shared === true,
       syncing: sync(getSyncStatus(entry.path)),

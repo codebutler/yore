@@ -27,7 +27,7 @@ import {
   transparentColor as transparent,
   Style,
 } from "../../sdk/gui/toolkit.ts";
-import { computed, effect } from "../../sdk/std/signal.ts";
+import { computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 import type { ArchiverStore, ArcRow } from "./store.ts";
@@ -151,68 +151,59 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
       : new Image(spec.fileImg, "").w(16).h(16).inlineFlex();
   }
 
-  const table = new DataTable<ArcRow>()
+  const rowId = (r: ArcRow): string => `${r.kind}:${r.name}`;
+  const rowsById = new Map<string, ArcRow>();
+  // Rebuilt when the listing, the selection or a decoded icon changes (the
+  // Name cell's glyph upgrades from a type glyph to the classic-Mac icon).
+  const tableRows = computed(() => {
+    const sel = store.selected.get();
+    store.iconVersion.get();
+    rowsById.clear();
+    return store.rows.get().map((r) => {
+      rowsById.set(rowId(r), r);
+      const type =
+        r.kind === "folder" ? "Folder" : r.kind === "up" ? "" : entryVisual(r.entry).type;
+      return {
+        id: rowId(r),
+        cells: [
+          new Box().inlineFlex().items("center").gap(6).child(rowIcon(r)).child(new Span(r.name)),
+          r.kind === "up" ? "" : formatSize(r.size || 0),
+          type,
+          r.kind === "file" ? formatDate(r.mtime) : "",
+        ],
+        sortKeys: [
+          r.name,
+          r.kind === "up" ? -1 : r.size || 0,
+          type,
+          r.kind === "file" ? r.mtime || 0 : 0,
+        ],
+        selected: !!sel && r.kind === sel.kind && r.name === sel.name,
+      };
+    });
+  });
+
+  const table = new DataTable()
     .persist("archiver.list")
     .columns([
-      {
-        id: "name",
-        header: "Name",
-        accessor: (r) => r.name,
-        sortable: true,
-        width: 300,
-        cell: (r) =>
-          new Box().inlineFlex().items("center").gap(6).child(rowIcon(r)).child(new Span(r.name)),
-      },
-      {
-        id: "size",
-        header: "Size",
-        accessor: (r) => (r.kind === "up" ? -1 : r.size || 0),
-        sortable: true,
-        width: 90,
-        align: "right",
-        cell: (r) => (r.kind === "up" ? "" : formatSize(r.size || 0)),
-      },
-      {
-        id: "type",
-        header: "Type",
-        accessor: (r) =>
-          r.kind === "folder" ? "Folder" : r.kind === "up" ? "" : entryVisual(r.entry).type,
-        sortable: true,
-        width: 110,
-      },
-      {
-        id: "modified",
-        header: "Modified",
-        accessor: (r) => (r.kind === "file" ? r.mtime || 0 : 0),
-        sortable: true,
-        width: 140,
-        cell: (r) => (r.kind === "file" ? formatDate(r.mtime) : ""),
-      },
+      { id: "name", header: "Name", sortable: true, width: 300 },
+      { id: "size", header: "Size", sortable: true, width: 90, align: "right" },
+      { id: "type", header: "Type", sortable: true, width: 110 },
+      { id: "modified", header: "Modified", sortable: true, width: 140 },
     ])
-    .bindData(store.rows)
-    .rowClass((r) => {
-      const sel = store.selected.get();
-      return sel && r.kind === sel.kind && r.name === sel.name ? "is-selected" : null;
-    })
-    .onRowClick((r) => {
-      if (r.kind === "up") return;
+    .bindData(tableRows)
+    .rowSelection()
+    .onRowClick(({ id }) => {
+      const r = rowsById.get(id);
+      if (!r || r.kind === "up") return;
       store.selectRow(r);
     })
-    .onRowDblClick((r) => {
+    .onRowDblClick((id) => {
+      const r = rowsById.get(id);
+      if (!r) return;
       if (r.kind === "up") store.goUp();
       else if (r.kind === "folder") store.navigate([...store.crumbs.get(), r.name]);
       else void store.openView(r.entry);
     });
-  // The row-click handler above updates `selected`, but changing selection
-  // alone doesn't re-run the table's internal render (only `.data`/`.refresh`
-  // do) — re-assert the `.is-selected` class whenever it moves. `iconVersion`
-  // bumps as real classic-Mac icons finish decoding; refresh re-runs the cells
-  // so `rowIcon` swaps the placeholder glyph for the decoded { fileImg }.
-  effect(() => {
-    store.selected.get();
-    store.iconVersion.get();
-    table.refresh();
-  });
 
   const emptyState = new Box()
     .flexCol()

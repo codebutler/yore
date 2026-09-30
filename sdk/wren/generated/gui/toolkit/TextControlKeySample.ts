@@ -13,7 +13,7 @@ export const TextControlKeySample = defineValue("TextControlKeySample", {
   fields: {
     type: t.string,
     id: t.num,
-    kind: t.enum(["down", "up"]),
+    kind: t.enum(["up", "down"]),
     key: t.string,
     code: t.string,
     keyCode: t.num,

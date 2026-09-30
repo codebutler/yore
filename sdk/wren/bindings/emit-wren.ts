@@ -44,7 +44,7 @@ import {
   type ServiceDesc,
   type ValueDesc,
 } from "./define.ts";
-import { wrenClassName, type Params, type WrenType } from "./types.ts";
+import { localSlot, wrenClassName, type Params, type WrenType } from "./types.ts";
 
 /** The host method a parked call is waited on again through
  *  (`Callbacks_.resume_`, dispatch.ts). */
@@ -376,35 +376,27 @@ interface Call {
 /** The most arguments `LocalHost_.local` takes (Wren's 16, less the wire). */
 export const MAX_LOCAL_ARGS = 15;
 
-/** Does a value of this type cross a local call as its own slot? */
-export function localSlot(type: WrenType): "scalar" | "value" | "handle" | "json" {
-  switch (type.type) {
-    case "string":
-    case "path":
-    case "int":
-    case "num":
-    case "bool":
-    case "enum":
-      return "scalar";
-    case "value":
-      return "value";
-    case "handle":
-      return "handle";
-    default:
-      return "json";
-  }
-}
-
 function localArg(name: string, type: WrenType): string {
   switch (localSlot(type)) {
     case "scalar":
+    case "bytes":
       return name;
     case "value":
       return `(${name} == null ? null : ${name}.wire_)`;
     case "handle":
       return `(${name} == null ? null : ${name}.id_)`;
-    case "json":
-      return `JSON_.stringify(${encode(name, type)})`;
+    case "json": {
+      // A union's values and numbers are already JSON text (a value's
+      // cached wire, a number's own spelling): only the rest is encoded.
+      if (type.type !== "oneOf") return `JSON_.stringify(${encode(name, type)})`;
+      let out = `JSON_.stringify(${encode(name, type)})`;
+      for (const alt of [...(type.anyOf ?? [])].reverse()) {
+        if (alt.type === "value") out = `(${name} is ${classExpr(alt)} ? ${name}.wire_ : ${out})`;
+        else if (alt.type === "num" || alt.type === "int" || alt.type === "bool")
+          out = `(${name} is ${wrenClassName(alt)} ? ${name}.toString : ${out})`;
+      }
+      return type.optional ? `(${name} == null ? null : ${out})` : out;
+    }
   }
 }
 
@@ -715,26 +707,8 @@ function localClassSource(c: ClassDesc): string {
 function valueSource(v: ValueDesc): string {
   const head = `class ${v.name} is ${v.extends ? v.extends.name : "Value_"} {`;
   const lines = [`// ${v.name}: ${v.description}`, head];
-  // A value is its fields: a Map, or (from a VM-thread member) their
-  // encoded text, parsed only when a field is read. `wire_` is the encoded
-  // text, made once: values are immutable, so it never goes stale.
-  if (v.extends)
-    lines.push(`  construct fromMap_(m) { super(m) }`, `  construct fromWire_(w) { super(w) }`);
-  else
-    lines.push(
-      `  construct fromMap_(m) { _m = m }`,
-      `  construct fromWire_(w) { _w = w }`,
-      `  toMap_ { _m == null && _w != null ? (_m = JSON_.parse(_w)) : _m }`,
-      `  setMap_(m) {`,
-      `    _m = m`,
-      `    _w = null`,
-      `  }`,
-      `  setWire_(w) {`,
-      `    _w = w`,
-      `    _m = null`,
-      `  }`,
-      `  wire_ { _w == null ? (_w = JSON_.stringify(_m)) : _w }`,
-    );
+  // Its storage (a Map or its encoded text) is Value_'s, the one base.
+  lines.push(`  construct fromMap_(m) { super(m) }`, `  construct fromWire_(w) { super(w) }`);
   const local = v.thread === "vm";
   // A VM constructor with no body stores its params as the fields they
   // name; a host one asks the host for the fields.

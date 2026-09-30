@@ -592,7 +592,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
               y: p0.y,
               dragSource: p0.dragSource == null ? null : wrapWidget.wrap(p0.dragSource),
               data: p0.data,
-              paths: p0.paths,
+              paths: [...p0.paths],
             },
           });
         });
@@ -743,7 +743,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
           fire({
             e: {
               button: nul(p0.button),
-              buttons: p0.buttons,
+              buttons: [...p0.buttons],
               x: p0.x,
               y: p0.y,
               shift: p0.shift,
@@ -759,7 +759,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
           fire({
             e: {
               button: nul(p0.button),
-              buttons: p0.buttons,
+              buttons: [...p0.buttons],
               x: p0.x,
               y: p0.y,
               shift: p0.shift,
@@ -775,7 +775,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
           fire({
             e: {
               button: nul(p0.button),
-              buttons: p0.buttons,
+              buttons: [...p0.buttons],
               x: p0.x,
               y: p0.y,
               shift: p0.shift,
@@ -1649,7 +1649,7 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
         o.popupMenu(wrapMenu.unwrap(a.menu), opt(a.x), opt(a.y));
       },
       show: (_a, c) => {
-        o.show(c.window, c.signal);
+        o.show(c.window, c.signal, c.drawing ?? undefined);
       },
       isActive: (_a, _c) => o.isActive(),
       isMinimized: (_a, _c) => o.isMinimized(),
@@ -1683,6 +1683,13 @@ export const membersMenu = (o: M.Menu): ClassImpl<typeof D.Menu> => {
         o.checked(a.value);
       },
       isChecked: (_a, _c) => o.isChecked(),
+      indicator: (a, _c) => {
+        o.indicator(nul(a.value));
+      },
+      getIndicator: (_a, _c) => {
+        const r = o.getIndicator();
+        return nul(r);
+      },
       enabled: (a, _c) => {
         o.enabled(a.value);
       },
@@ -1691,11 +1698,51 @@ export const membersMenu = (o: M.Menu): ClassImpl<typeof D.Menu> => {
         o.visible(a.value);
       },
       isVisible: (_a, _c) => o.isVisible(),
+      icon: (a, _c) => {
+        o.icon(nul(a.name));
+      },
+      getIcon: (_a, _c) => {
+        const r = o.getIcon();
+        return nul(r);
+      },
+      trailingIcon: (a, _c) => {
+        o.trailingIcon(nul(a.name));
+      },
+      getTrailingIcon: (_a, _c) => {
+        const r = o.getTrailingIcon();
+        return nul(r);
+      },
+      swatch: (a, _c) => {
+        o.swatch(a.color == null ? null : revive(T_Color, a.color));
+      },
+      getSwatch: (_a, _c) => {
+        const r = o.getSwatch();
+        return nul(r);
+      },
+      keepOpen: (a, _c) => {
+        o.keepOpen(opt(a.on));
+      },
+      isKeepOpen: (_a, _c) => o.isKeepOpen(),
+      header: (a, _c) => {
+        o.header(opt(a.on));
+      },
+      isHeader: (_a, _c) => o.isHeader(),
+      inCommandPalette: (a, _c) => {
+        o.inCommandPalette(a.on);
+      },
+      isInCommandPalette: (_a, _c) => o.isInCommandPalette(),
       shortcut: (a, _c) => {
         o.shortcut(nul(a.value));
       },
       getShortcut: (_a, _c) => {
         const r = o.getShortcut();
+        return nul(r);
+      },
+      shortcutHint: (a, _c) => {
+        o.shortcutHint(nul(a.hint));
+      },
+      getShortcutHint: (_a, _c) => {
+        const r = o.getShortcutHint();
         return nul(r);
       },
       tag: (a, _c) => {
@@ -1719,11 +1766,19 @@ export const membersMenu = (o: M.Menu): ClassImpl<typeof D.Menu> => {
       clear: (_a, _c) => {
         o.clear();
       },
+      replaceItems: (a, _c) => {
+        o.replaceItems(a.items.map((x) => wrapMenu.unwrap(x)));
+      },
       click: (_a, _c) => {
         o.click();
       },
     },
     events: {
+      Open: (fire) => {
+        o.onOpen(() => {
+          fire({ e: {} });
+        });
+      },
       Click: (fire) => {
         o.onClick(() => {
           fire({ e: {} });

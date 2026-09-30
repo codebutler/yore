@@ -170,9 +170,11 @@ takes any value, so its first annotation said `text as Text`, the notation's
 "any value, shown as text". The import gate answered with
 `not-imported Text is in module "apps"`: the Text app's scripting class is
 called `Text`. It's the same problem as `Path` in T5c, a reserved word that
-something in the library already uses. The preludes say `Any` for now, which
-checks identically. Whether the refinement gets a new name is a decision for
-the notation's owner.
+something in the library already uses. The decision came back the
+same day: the refinement is now `Printable`, any value taken as its text, and
+the preludes say so. This time it also got a guard. `RESERVED_TYPE_NAMES` may
+name no class: the bindings generator refuses one, and a test checks every
+class the library loads, the scriptable apps' included.
 
 ## Lessons
 

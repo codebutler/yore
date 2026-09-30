@@ -562,7 +562,7 @@ export type SemanticTokenType =
   /** Something the provider defines (Wrench's controls). */
   | "object"
   /** A name that exists only in types: a record, a type parameter, `Any`,
-   *  `Int`, `FilePath`, `Text`, `Bytes`. */
+   *  `Int`, `FilePath`, `Printable`, `Bytes`. */
   | "type"
   /** An import's module path (`"system/files"`). */
   | "module";

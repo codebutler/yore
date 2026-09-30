@@ -213,7 +213,7 @@ describe("assignable", () => {
     ["Button or Label", "Widget"],
     ["Any", "Button"],
     ["Button", "Any"],
-    ["Num", "Text"],
+    ["Num", "Printable"],
     ["Button", "Mystery"], // a class the env does not know is lenient
     ["Mystery", "Button"],
     ['"left"', '"left" or "right"'],
@@ -306,7 +306,7 @@ describe("fromWrenType (§ 4.1)", () => {
     [t.bool, "Bool"],
     [t.int, "Int"],
     [t.path, "FilePath"],
-    [t.text, "Text"],
+    [t.text, "Printable"],
     [t.bytes, "Bytes"],
     [t.any, "Any"],
     [t.void, "Null"],

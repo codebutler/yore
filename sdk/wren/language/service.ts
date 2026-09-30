@@ -1338,7 +1338,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     Any: "Any value, written deliberately: nothing about it is checked.",
     Int: "A Num that is whole. Checked as Num; a literal like 1.5 is not an Int.",
     FilePath: "A String naming a file. Checked as String.",
-    Text: "Any value, shown as text.",
+    Printable: "Any value, shown as text.",
     Bytes: "A String used as bytes. Checked as String.",
   };
   /** A name in a type position that is not a class: a type parameter in

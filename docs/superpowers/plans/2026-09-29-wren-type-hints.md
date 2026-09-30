@@ -282,18 +282,20 @@ There is no nullable sign: a value that may be null is `T or Null`. Descriptor `
 
 ### 3.7 Num and Int
 
-Wren has one number class. `Int`, `FilePath`, `Text` and `Bytes` are **refinement names**: type-only aliases the generator already distinguishes.
+Wren has one number class. `Int`, `FilePath`, `Printable` and `Bytes` are **refinement names**: type-only aliases the generator already distinguishes.
 
 | Name | Is | Checked as |
 |---|---|---|
 | `Int` | a Num that is whole | Num; a literal `1.5` passed to an `Int` is reported; nothing else is |
 | `FilePath` | a String naming a file | String |
-| `Text` | any value, shown as text | Any |
+| `Printable` | any value, taken as its text (what `System.print` does with it) | Any |
 | `Bytes` | a String used as bytes | String |
 
 `Any` and the four refinement names are built into the notation: they name no class and live in no module, so `unknown-type` and `not-imported` never apply to them.
 
 The file-path refinement was first spelled `Path`. That name was already a class, `gui/drawing`'s `Path`, and the collision made `Path.new().moveTo` read as a String in T5c. It is `FilePath` (a plain word, no collision), and `Path` is the drawing class wherever it is written.
+
+The any-value refinement was first spelled `Text`, and the Text app's scripting class (`import "apps" for Text`) already had that name: Buzz's prelude, annotated `text as Text`, got `not-imported Text is in module "apps"`. It is `Printable` — any value, taken as its text, as `System.print` takes it. So neither collision can happen a third time, `RESERVED_TYPE_NAMES` (`typing/model.ts`: `Any` and the refinements) may name no class: the bindings generator refuses one, and `typing/reserved.test.ts` checks every class the library loads (core, desktop, generated, Wren library modules, scriptable apps).
 
 ### 3.8 Inference: only what is certain
 
@@ -336,7 +338,7 @@ Everything is already in `TypeIR`. Today `bindingReturn` (`sdk/wren/language/lib
 | Descriptor | Type |
 |---|---|
 | `t.string` / `t.num` / `t.bool` | `String` / `Num` / `Bool` |
-| `t.int`, `t.path`, `t.text`, `t.bytes` | `Int`, `FilePath`, `Text`, `Bytes` |
+| `t.int`, `t.path`, `t.text`, `t.bytes` | `Int`, `FilePath`, `Printable`, `Bytes` |
 | `t.any` | `Any` |
 | `t.void` | `Null` |
 | `t.enum(["a","b"])` | `"a" or "b"` |

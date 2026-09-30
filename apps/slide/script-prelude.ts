@@ -12,7 +12,7 @@ class Slide {
   static goTo(n as Num) { Host.call("goTo", n.toString) }
   static count as Num { Num.fromString(Host.call("count", "")) }
   static index as Num { Num.fromString(Host.call("index", "")) }
-  static answer(message as Any) { Host.call("answer", message.toString) }
+  static answer(message as Printable) { Host.call("answer", message.toString) }
   static beep() { Host.call("beep", "") }
   static wait(seconds as Num) { Host.call("wait", seconds.toString) }
   static openUrl(url as String) { Host.call("openUrl", url.toString) }

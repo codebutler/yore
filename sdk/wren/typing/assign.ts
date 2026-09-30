@@ -3,7 +3,7 @@
 //
 // The rules lean toward "yes" wherever the type cannot settle it, because a
 // false error is worse than a missed one:
-// - `Any` goes anywhere and takes anything; `Text` is `Any` (§ 3.7).
+// - `Any` goes anywhere and takes anything; `Printable` is `Any` (§ 3.7).
 // - An unresolved type parameter is lenient both ways.
 // - A class the env does not know (a mid-edit name, a library that has not
 //   loaded) is lenient: its ancestors cannot be seen.

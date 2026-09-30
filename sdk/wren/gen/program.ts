@@ -58,6 +58,7 @@ import type {
   TypeIR,
 } from "./ir.ts";
 import { wrenModulePath, wrenServiceName } from "./module-path.ts";
+import { RESERVED_TYPE_NAMES } from "../typing/model.ts";
 import { readTags, type RawTag, type TagSite, type Tags } from "./tags.ts";
 
 export class GenerationError extends Error {
@@ -2160,6 +2161,17 @@ export function readProgram(
       m.service = null;
     }
   }
+  // A name the type notation reserves (`Any`, `Int`, `FilePath`,
+  // `Printable`, `Bytes`) is never a class: an annotation naming it would
+  // mean the notation's type, not the class.
+  for (const name of [
+    ...[...classes.values(), ...synthetic].map((c) => c.name),
+    ...[...out.values()].flatMap((m) => (m.service ? [m.service.name] : [])),
+  ])
+    if (RESERVED_TYPE_NAMES.has(name))
+      problems.push(
+        `class ${name}: the name is reserved by the type notation (sdk/wren/typing/model.ts RESERVED_TYPE_NAMES); rename the class with @wren-name.`,
+      );
   for (const d of deferred)
     if (!d.used)
       problems.push(`g1-deferred.ts: "${d.entry}" matches nothing any more; delete the entry.`);

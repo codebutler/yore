@@ -23,9 +23,9 @@ import "system/scripting/bus" for Bus as ChatBus_
 import "std/json" for JSON
 
 class Chat {
-  static msg(chan as String, text as Any) { Host.callJSON("chat.msg", {"chan": chan, "text": text}) }
-  static action(chan as String, text as Any) { Host.callJSON("chat.action", {"chan": chan, "text": text}) }
-  static echo(chan as String, text as Any) { Host.callJSON("chat.echo", {"chan": chan, "text": text}) }
+  static msg(chan as String, text as Printable) { Host.callJSON("chat.msg", {"chan": chan, "text": text}) }
+  static action(chan as String, text as Printable) { Host.callJSON("chat.action", {"chan": chan, "text": text}) }
+  static echo(chan as String, text as Printable) { Host.callJSON("chat.echo", {"chan": chan, "text": text}) }
   static flash(chan as String) { Host.callJSON("chat.flash", chan) }
 
   static on(event as String, fn as Fn) { Chat.on(event, "*", fn) }

@@ -36,9 +36,10 @@
 //
 // Caller context: a parameter, or a field of an options parameter, typed
 // `Window` (the semantic sdk/gui window; a `DialogParent` union counts),
-// `AbortSignal` or `Program` (sdk/system/program) never crosses the wire. The
-// binding context supplies it: the calling program's window, its lifetime
-// and the program itself (bindings/define.ts Caller).
+// `AbortSignal`, `Program` (sdk/system/program) or `UiEnvironment` never
+// crosses the wire. The binding context supplies it: the calling program's
+// window, its lifetime, the program itself and the desktop a floating surface
+// opens on (bindings/define.ts Caller).
 
 import ts from "typescript-api";
 import type {
@@ -305,6 +306,8 @@ export function readProgram(
       if (sym?.name === "AbortSignal" && file?.includes("node_modules")) return "signal";
       if (sym?.name === "Program" && file === "sdk/system/program/internal/program.ts")
         return "program";
+      if (sym?.name === "UiEnvironment" && file === "sdk/platform/ui-environment.ts")
+        return "environment";
       if (sym?.name === "DrawingThread" && file === "sdk/platform/drawing/thread.ts")
         return "drawing";
     }
@@ -434,7 +437,7 @@ export function readProgram(
     if (isBytes(type)) return { k: "bytes", native: "Uint8Array" };
     if (contextOf(type))
       return fail(
-        "a Window, AbortSignal or Program is supplied by the caller: it can only be a parameter or an options field.",
+        "a Window, AbortSignal, Program or UiEnvironment is supplied by the caller: it can only be a parameter or an options field.",
       );
     const calls = type.getCallSignatures();
     if (calls.length) {
@@ -489,7 +492,7 @@ export function readProgram(
     if (!rec) return null;
     if (rec.context.length)
       return fail(
-        "caller-supplied fields (Window, AbortSignal, Program) belong in a top-level options parameter.",
+        "caller-supplied fields (Window, AbortSignal, Program, UiEnvironment) belong in a top-level options parameter.",
       );
     return { k: "record", fields: rec.fields };
   }
@@ -1857,7 +1860,7 @@ export function readProgram(
 
   // Every public widget a program can make and place is a designer control
   // (G1.5: opt-out, not opt-in) — a Widget subclass with a public
-  // constructor that is not a window. A widget that must not be one lives
+  // constructor that is not a window or a floating surface. A widget that must not be one lives
   // under internal/; its Toolbox facts (icon, size) are its @wren-control
   // tag's, and the probe fails the build for one that lacks them.
   const byName = new Map([...classes.values()].map((c) => [c.name, c]));
@@ -1876,7 +1879,11 @@ export function readProgram(
       c.name !== "Widget" &&
       c.constructor !== null &&
       isA(c, "Widget") &&
-      !isA(c, "Window");
+      // A window, and a floating surface over the desktop (Surface, Overlay,
+      // Popover), is a root a program opens, not a control on a form.
+      !isA(c, "Window") &&
+      !isA(c, "Surface") &&
+      !isA(c, "Popover");
     if (placeable && !c.control) c.control = { spec: "", category: "General" };
     else if (!placeable && c.control)
       problems.push(

@@ -26,7 +26,7 @@ type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
  * const section = new Heading(3, "Details").size(20); // level 3, a size of its own
  * ```
  *
- * @wren-control icon=bold-solid size=160x28 min=20x14 rows=text event=Click
+ * @wren-control icon=article size=160x28 min=20x14 rows=text event=Click
  * @wren-category Text
  */
 export class Heading extends Widget {

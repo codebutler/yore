@@ -90,9 +90,9 @@ test("listbox placement and highlight jobs use their owner and stop on disposal"
 test("overlay escape routing and animated teardown release callbacks and pending jobs", async () => {
   const host = recordingEnvironment(320, false);
   let dismissed = 0;
-  const overlay = new Overlay({ dismissOnEscape: true, onDismiss: () => dismissed++ }).open(
-    host.environment,
-  );
+  const overlay = new Overlay({ dismissOnEscape: true })
+    .onDismiss(() => dismissed++)
+    .open(host.environment);
   expect(host.keyboard.dispatch(key("Escape"))).toBe(true);
   expect(dismissed).toBe(1);
   overlay.enter({ opacity: 0 }, 100);

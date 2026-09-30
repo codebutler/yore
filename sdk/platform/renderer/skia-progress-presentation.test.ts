@@ -41,7 +41,7 @@ function fixture(twoBars = false, initialScale = 1) {
   const root = new Box()
     .w(420)
     .h(50)
-    .bg(rgbColor(200, 100, 50))
+    .background(rgbColor(200, 100, 50))
     .children(twoBars ? [first, second] : [first]);
   const target: SkiaTarget = {
     kit,

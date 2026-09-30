@@ -8,7 +8,7 @@ export function radioFixture(multipleChecked = false) {
     .h(80)
     .gap(6)
     .items("start")
-    .bg(Color.rgb(255, 255, 255));
+    .background(Color.rgb(255, 255, 255));
   const radios = [new Radio(true), new Radio(multipleChecked), new Radio(), new Radio(true)];
   radios.forEach((radio, index) =>
     radio

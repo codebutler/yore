@@ -59,14 +59,14 @@ function ratingColor(rating: CompatRating) {
 
 function ratingCell(rating: CompatRating): Box {
   const cell = new Box().flexRow().gap(6);
-  cell.child(new Dot(8).bg(ratingColor(rating)));
+  cell.child(new Dot(8).background(ratingColor(rating)));
   return cell.child(new Span(rating));
 }
 
 // A label/value line in the detail pane; `value` may be any widget (a Link).
 function detailRow(label: string, value: string | { widget: true; w: Box | Span | Link }): Box {
   const row = new Box().flexRow().items("start").gap(8);
-  row.child(new Label().flexNone().w(90).color(fg(0.55)).text(label));
+  row.child(new Label().flexNone().w(90).foreground(fg(0.55)).text(label));
   if (typeof value === "string") row.child(new Label().minW(0).text(value));
   else row.child(value.w);
   return row;
@@ -78,10 +78,10 @@ function commentCard(c: { tested_with: string; by: string; comment: string }): B
     .gap(8)
     .flexWrap("wrap")
     .size(13)
-    .color(fg(0.6))
-    .child(new Bold(c.tested_with).color(fg(0.8)));
+    .foreground(fg(0.6))
+    .child(new Bold(c.tested_with).foreground(fg(0.8)));
   if (c.by) head.child(new Span(`— ${c.by}`));
-  const card = new Box().flexCol().gap(4).p(8).bg(fg(0.04)).border(fg(0.1)).child(head);
+  const card = new Box().flexCol().gap(4).p(8).background(fg(0.04)).border(fg(0.1)).child(head);
   if (c.comment) card.child(new Para(c.comment).m(0).lineHeight(1.35));
   return card;
 }
@@ -95,7 +95,7 @@ function detailPane(entry: CompatEntry): Box {
     .gap(10)
     .flexWrap("wrap")
     .child(new Bold(entry.name).size(18))
-    .child(new Badge(entry.rating).bg(ratingColor(entry.rating)).color(bgWindow()));
+    .child(new Badge(entry.rating).background(ratingColor(entry.rating)).foreground(bgWindow()));
   const titleSlot = new Box();
   titleSlot.child(title);
   pane.child(titleSlot);
@@ -137,7 +137,7 @@ function detailPane(entry: CompatEntry): Box {
   if (entry.comments.length) {
     for (const c of entry.comments) pane.child(commentCard(c));
   } else {
-    pane.child(new Label().color(fg(0.5)).italic().text("No compatibility comments."));
+    pane.child(new Label().foreground(fg(0.5)).italic().text("No compatibility comments."));
   }
 
   if (entry.source_url) {
@@ -232,7 +232,7 @@ export function buildCompatView(entries: CompatEntry[]): CompatViewHandle {
           .grow()
           .justify("center")
           .items("center")
-          .color(fg(0.5))
+          .foreground(fg(0.5))
           .italic()
           .text("Select an application");
   })

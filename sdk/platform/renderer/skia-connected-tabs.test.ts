@@ -38,7 +38,7 @@ for (const scheme of ["light", "dark"] as const) {
       .bindValue(current)
       .onChange((value) => current.set(value))
       .pane("a", new Box().h(40));
-    const root = new Column().w(W).h(H).p(8).bg(Color.window).children([tabs, tabs.panes]);
+    const root = new Column().w(W).h(H).p(8).background(Color.window).children([tabs, tabs.panes]);
     const surface = kit.MakeSurface(W, H)!;
     const text = new SkiaText(kit, { ui: uiFont, mono: uiFont });
     const renderer = new SkiaWidgetRenderer();

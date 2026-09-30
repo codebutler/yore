@@ -221,7 +221,7 @@ export class ToolPalette<T extends string = string> extends Box {
     else
       this.w(fixedColumns * CELL + (fixedColumns - 1) * GAP + 2 * PAD + 2)
         .border(accentColor(0.4))
-        .bg(buttonColor());
+        .paintBackground(buttonColor());
     this.semantics({
       role: "toolbar",
       orientation: "vertical",
@@ -332,15 +332,15 @@ export class ToolPalette<T extends string = string> extends Box {
       .flexRow()
       .items("center")
       .justify("center")
-      .bg(buttonColor())
+      .background(buttonColor())
       .border(accentColor(0.4))
       .shadows(BEVEL)
-      .color(foregroundColor(0.85))
+      .foreground(foregroundColor(0.85))
       .cursor("pointer")
       .tooltip(item.shortcut ? `${item.label} (${item.shortcut})` : item.label)
       .semantics({ role: "button", label: item.label, focusable: true, tabIndex: -1 })
       .child(icon)
-      .hover(new Style().bg(accentColor(0.1)))
+      .hover(new Style().background(accentColor(0.1)))
       .focusStyle(new Style().outline(accentColor(0.85), 1, -3, "dotted"));
 
     const view = this.#view;
@@ -361,7 +361,7 @@ export class ToolPalette<T extends string = string> extends Box {
               .justify("start")
               .gap(6)
               .padX(4)
-              .bg(transparentColor())
+              .background(transparentColor())
               .border(transparentColor())
               .shadows([]);
             icon.w(16).h(16);
@@ -372,7 +372,7 @@ export class ToolPalette<T extends string = string> extends Box {
               .justify("center")
               .gap(0)
               .padX(0)
-              .bg(buttonColor())
+              .background(buttonColor())
               .border(accentColor(0.4))
               .shadows(BEVEL);
             icon.w(22).h(22);
@@ -382,12 +382,12 @@ export class ToolPalette<T extends string = string> extends Box {
     }
 
     if (item.kind === "toggle") {
-      face.bindPressed(item.pressed).selectedStyle(new Style().bg(accentColor(0.22)));
+      face.bindPressed(item.pressed).selectedStyle(new Style().background(accentColor(0.22)));
     } else if (item.kind !== "action") {
       const id = item.id;
       face
         .bindPressed(computed(() => run.value.get() === id))
-        .selectedStyle(new Style().bg(accentColor(0.22)));
+        .selectedStyle(new Style().background(accentColor(0.22)));
       const locked = this.#locked;
       if (locked && run.value === this.#mainValue)
         face

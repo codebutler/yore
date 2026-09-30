@@ -218,7 +218,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
     const p = new Notice(warnTone ? "error" : "info")
       .padY(6)
       .padX(10)
-      .color(fg(0.78))
+      .foreground(fg(0.78))
       .size(13)
       .lineHeight(1.45);
     // The real error border is a softer 0.7 alpha, not Notice's opaque default.
@@ -336,12 +336,12 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
       const tdKey = td()
         .weight("bold")
         .nowrap()
-        .color(row.deleted ? fg(0.45) : accent())
+        .foreground(row.deleted ? fg(0.45) : accent())
         .text(row.k);
       const tdVal = td().wFull().preWrap().wordBreak("break-word");
       if (row.deleted) {
         tdVal
-          .color(fg(0.45))
+          .foreground(fg(0.45))
           .italic()
           .cursor("default")
           .text("(deleted)")
@@ -349,7 +349,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
       } else {
         tdVal
           .cursor("text")
-          .hover(new Style().bg(accent(0.08)))
+          .hover(new Style().background(accent(0.08)))
           .text(row.val)
           .tooltip("Click to edit")
           .onClick(async () => {
@@ -448,9 +448,9 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
     const th = (text: string) =>
       new TableHeaderCell()
         .sticky(0)
-        .bg(bgWindow())
+        .background(bgWindow())
         .weight("bold")
-        .color(fg(0.7))
+        .foreground(fg(0.7))
         .size(11)
         .uppercase()
         .letterSpacing(0.05)
@@ -471,12 +471,12 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
     for (let i = rows.length - 1; i >= 0; i--) {
       const e = rows[i];
       const tr = new TableRow();
-      if (!e.ok) tr.color(danger());
+      if (!e.ok) tr.foreground(danger());
       tr.child(td(fmtTime(e.time)))
         .child(
           td(shortPeer(e.peer))
             .codeFont()
-            .color(e.ok ? fg(0.7) : danger()),
+            .foreground(e.ok ? fg(0.7) : danger()),
         )
         .child(td(KIND_LABEL[e.kind] || String(e.kind)))
         .child(
@@ -493,14 +493,16 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
             .borderBottom(fg(0.08))
             .nowrap()
             .child(
-              new Span().color(e.ok ? success() : danger()).text(e.ok ? "ok" : e.error || "err"),
+              new Span()
+                .foreground(e.ok ? success() : danger())
+                .text(e.ok ? "ok" : e.error || "err"),
             ),
         )
         .child(
           td(String(e.ms))
             .align("right")
             .tabularNums()
-            .color(e.ok ? fg(0.55) : danger()),
+            .foreground(e.ok ? fg(0.55) : danger()),
         );
       tbody.child(tr);
     }

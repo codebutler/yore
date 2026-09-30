@@ -22,7 +22,7 @@ function render(children: readonly Box[], width = 100, height = 40) {
   const root = new Box()
     .w(width)
     .h(height)
-    .bg(rgbColor(230, 230, 230))
+    .background(rgbColor(230, 230, 230))
     .children(children);
   const surface = kit.MakeSurface(width, height)!;
   const text = new SkiaText(kit, {});
@@ -70,7 +70,7 @@ test("scalar and equivalent named corners paint byte-identical solid borders", (
     .top(0)
     .w(40)
     .h(40)
-    .bg(rgbColor(20, 30, 40))
+    .background(rgbColor(20, 30, 40))
     .border(rgbColor(200, 20, 30), 4)
     .rounded(9);
   const named = new Box()
@@ -173,7 +173,7 @@ test("rounded overflow clipping constrains child paint and child hit testing", (
   const child = new Box()
     .absolute()
     .inset(0)
-    .bg(rgbColor(20, 80, 230))
+    .background(rgbColor(20, 80, 230))
     .cursor("copy");
   const item = new Box()
     .relative()
@@ -189,7 +189,7 @@ test("rounded overflow clipping constrains child paint and child hit testing", (
   const root = new Box()
     .w(100)
     .h(100)
-    .bg(rgbColor(230, 230, 230))
+    .background(rgbColor(230, 230, 230))
     .cursor("crosshair")
     .child(item);
   const surface = kit.MakeSurface(100, 100)!;

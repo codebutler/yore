@@ -41,7 +41,7 @@ export function createClock(): Box {
     .when(mobile, (time) => time.size(16));
   const date = new Span()
     .nowrap()
-    .color(fg(0.55))
+    .foreground(fg(0.55))
     .bindVisible(computed(() => mobile || !narrowViewport.get()))
     .when(mobile, (date) => date.size(11));
   const clock = new Box()
@@ -51,7 +51,7 @@ export function createClock(): Box {
     .gap(8)
     .padX(10)
     .borderLeft(accent(0.35))
-    .color(fg(0.85))
+    .foreground(fg(0.85))
     .nowrap()
     .when(mobile, (clock) => clock.lineHeight(1.05))
     .cursor("pointer")

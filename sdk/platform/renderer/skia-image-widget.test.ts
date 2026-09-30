@@ -36,7 +36,7 @@ function fixture(
     .w(size)
     .h(size)
     .items("start")
-    .bg(Color.rgb(255, 255, 255))
+    .background(Color.rgb(255, 255, 255))
     .child(image);
   const surface = kit.MakeSurface(size, size)!,
     text = new SkiaText(kit, {}),

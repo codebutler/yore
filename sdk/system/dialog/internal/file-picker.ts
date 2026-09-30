@@ -302,15 +302,15 @@ export async function pickPath({
   // the field (for overwrite).
   let savebar: InstanceType<typeof Box> | null = null;
   if (mode === "save") {
-    const label = new Box().text("Save As:").color(foregroundColor(0.85)).flexNone();
+    const label = new Box().text("Save As:").foreground(foregroundColor(0.85)).flexNone();
     nameInput = new Input({ bare: true })
       .growAuto()
       .minW(0)
       .font("inherit")
       .padX(8)
       .padY(4)
-      .color(foregroundColor())
-      .bg(inputColor())
+      .foreground(foregroundColor())
+      .background(inputColor())
       .border(accentColor(0.45))
       .focusStyle(new Style().outline(transparentColor(), 0).border(accentColor(0.8)));
     if (defaultName) nameInput.value(defaultName);
@@ -385,7 +385,7 @@ export async function pickPath({
     .gap(8)
     .font("'VT323', monospace")
     .size(15)
-    .color(foregroundColor(0.95))
+    .foreground(foregroundColor(0.95))
     .normalWhitespace()
     .child(view.root);
   if (savebar) wrap.child(savebar);

@@ -225,14 +225,14 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
     .child(
       new Label()
         .size(mobile ? 32 : 22)
-        .color(accent(0.95))
+        .foreground(accent(0.95))
         .letterSpacing(0.05)
         .bindText(timeText),
     )
     .child(
       new Label()
         .size(mobile ? 18 : 14)
-        .color(fg(0.7))
+        .foreground(fg(0.7))
         .letterSpacing(0.04)
         .bindText(dateText),
     );
@@ -262,7 +262,7 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
     .justify("between")
     .mB(4)
     .size(14)
-    .color(accent(0.9))
+    .foreground(accent(0.9))
     .letterSpacing(0.06)
     .child(navBtn("chevron-left-2", "prev-month", "Previous month"))
     .child(calTitle)
@@ -283,15 +283,15 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
   const calGrid = bindWidget(() => {
     const grid = new Grid().cols(7).gap(1).size(13);
     for (const d of DOW) {
-      const el = cell(d).color(accent(0.8)).letterSpacing(0.05);
+      const el = cell(d).foreground(accent(0.8)).letterSpacing(0.05);
       el.size(mobile ? 14 : 11);
       grid.child(el);
     }
     for (const c of buildMonthGrid(viewYear.get(), viewMonth.get(), todayStamp.get())) {
       const el = cell(c.label);
-      if (c.adjacent) el.color(fg(0.3));
+      if (c.adjacent) el.foreground(fg(0.3));
       if (c.today) {
-        el.bg(accent(0.25)).color(accent(1)).outline(accent(0.6), 1, 0, "dashed");
+        el.background(accent(0.25)).foreground(accent(1)).outline(accent(0.6), 1, 0, "dashed");
       }
       grid.child(el);
     }
@@ -306,7 +306,7 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
     .flexCol()
     .items("center")
     .gap(mobile ? 18 : 8)
-    .color(fg(0.9))
+    .foreground(fg(0.9))
     .child(face)
     .child(digital)
     .child(cal);

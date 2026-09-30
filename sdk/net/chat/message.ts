@@ -17,7 +17,7 @@
 // `style.color` with the toolkit's `hexColor`, which THROWS on anything that is
 // not `#rgb`/`#rrggbb` (`/^#([0-9a-f]{3}|[0-9a-f]{6})$/i`, sdk/gui's widget.ts
 // at e728bd771^). Their render path was simply
-// `if (st.color) span.color(hexColor(st.color))` (im-window-view.ts `bodySpan`,
+// `if (st.color) span.foreground(hexColor(st.color))` (im-window-view.ts `bodySpan`,
 // chat-room-view.ts's room line). So on the wire:
 //
 // - `color` is always a plain `#rrggbb` — the colour as the sender saw it —

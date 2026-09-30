@@ -289,7 +289,7 @@ function speechView(
     // window.
     .minW(480)
     .maxW(480)
-    .color(fg(0.9));
+    .foreground(fg(0.9));
   root.child(optionsRow).child(pages);
 
   // Stop any test utterance (hide); disposeVoice drops the audio graph too

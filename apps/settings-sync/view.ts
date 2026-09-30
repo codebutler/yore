@@ -139,8 +139,8 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
         .gap(4)
         .padY(6)
         .padX(4)
-        .hover(new Style().bg(accent(0.08)))
-        .child(new Span().color(fg(0.95)).text(s.paused ? `${s.name} (paused)` : s.name))
+        .hover(new Style().background(accent(0.08)))
+        .child(new Span().foreground(fg(0.95)).text(s.paused ? `${s.name} (paused)` : s.name))
         .child(new Span().opacity(0.7).size(13).ellipsis().text(s.localRoot))
         .child(
           new Box()

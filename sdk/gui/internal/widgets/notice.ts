@@ -21,7 +21,7 @@ export class Notice extends Box {
   /** Makes a banner in the "info" (accent) or "error" (danger) tone. */
   constructor(tone: "info" | "error" = "info") {
     super();
-    if (tone === "error") this.borderLeft(dangerColor(), 3).bg(dangerColor(0.08));
-    else this.borderLeft(accentColor(0.5), 3).bg(accentColor(0.06));
+    if (tone === "error") this.borderLeft(dangerColor(), 3).paintBackground(dangerColor(0.08));
+    else this.borderLeft(accentColor(0.5), 3).paintBackground(accentColor(0.06));
   }
 }

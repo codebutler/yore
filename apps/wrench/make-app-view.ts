@@ -117,12 +117,12 @@ export function makeAppBody(
       : "Makes the project a launchable app. It runs with no IDE; open it in Wrench to change it.",
   )
     .size(12)
-    .color(fg(0.6))
+    .foreground(fg(0.6))
     .maxW(440)
     .preWrap();
   const error = new Label("")
     .size(12)
-    .color(dangerColor())
+    .foreground(dangerColor())
     .bindText(computed(() => problem.get() ?? ""))
     .bindVisible(computed(() => problem.get() !== null));
   const body = new Box()

@@ -105,7 +105,7 @@ export function createRetroDriver(
     .items("center")
     .justify("center")
     .gap(6)
-    .color(hex("#9a9a9a"))
+    .foreground(hex("#9a9a9a"))
     .noSelect();
   const list = new Box().m(0).mT(14).p(0).size(14).align("center");
   for (const sys of Object.values(SYSTEMS) as SystemDef[]) {
@@ -114,7 +114,7 @@ export function createRetroDriver(
         .marginY(2)
         .children([
           new Span(`${sys.label} `),
-          new Span(sys.exts.map((e: string) => "." + e).join(" ")).color(hex("#6e6e6e")),
+          new Span(sys.exts.map((e: string) => "." + e).join(" ")).foreground(hex("#6e6e6e")),
         ]),
     );
   }
@@ -122,8 +122,8 @@ export function createRetroDriver(
     new Icon("gamepad")
       .w(48)
       .h(48)
-      .bg(rgb(85, 85, 85)),
-    new Span("No cartridge loaded").size(20).color(hex("#c8c8c8")),
+      .background(rgb(85, 85, 85)),
+    new Span("No cartridge loaded").size(20).foreground(hex("#c8c8c8")),
     new Span("File > Open ROM… to start a game").size(15),
     list,
   ]);

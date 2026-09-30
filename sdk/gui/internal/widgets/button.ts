@@ -106,24 +106,42 @@ export class Button extends Widget {
     this.font("inherit")
       .size(15)
       .letterSpacing(0.05)
-      .bg(buttonColor())
-      .color(foregroundColor(0.9))
+      .paintBackground(buttonColor())
+      .paintForeground(foregroundColor(0.9))
       .border(foregroundColor(0.55))
       .rounded(0)
       .minW(72)
       .padY(3)
       .padX(16)
       .cursor("pointer")
-      .hover(new Style().bg(accentColor(0.12)).border(accentColor(0.7)).color(accentColor()))
-      .active(new Style().bg(accentColor(0.12)).border(accentColor(0.7)).color(accentColor()))
+      .hover(
+        new Style()
+          .background(accentColor(0.12))
+          .border(accentColor(0.7))
+          .foreground(accentColor()),
+      )
+      .active(
+        new Style()
+          .background(accentColor(0.12))
+          .border(accentColor(0.7))
+          .foreground(accentColor()),
+      )
       .focusStyle(new Style().outline(accentColor(0.55), 1, 2, "dashed"));
     if (opts.primary) {
-      this.bg(accentColor(0.18))
+      this.paintBackground(accentColor(0.18))
         .border(accentColor(0.7))
-        .color(accentColor(0.95))
-        .hover(new Style().bg(accentColor(0.28)).border(accentColor(0.7)).color(accentColor(0.95)))
+        .paintForeground(accentColor(0.95))
+        .hover(
+          new Style()
+            .background(accentColor(0.28))
+            .border(accentColor(0.7))
+            .foreground(accentColor(0.95)),
+        )
         .active(
-          new Style().bg(accentColor(0.28)).border(accentColor(0.7)).color(accentColor(0.95)),
+          new Style()
+            .background(accentColor(0.28))
+            .border(accentColor(0.7))
+            .foreground(accentColor(0.95)),
         );
     }
     if (opts.mobile) this.flex("1 1 auto").minW(0).size(16).padY(12).padX(18).minH(48);

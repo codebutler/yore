@@ -217,7 +217,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .h(size)
       .flexNone()
       .rounded(999)
-      .bg(fg(0.08))
+      .background(fg(0.08))
       .bindFit(coverSig)
       .bindSrc(srcSig);
     let custom = false;
@@ -253,7 +253,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         if (start > last) box.child(new Span(str.slice(last, start)));
         if (sigil === "@") {
           const pk = resolveMention(word) || "";
-          const span = new Span("@" + word).color(accent(1));
+          const span = new Span("@" + word).foreground(accent(1));
           if (pk) {
             span
               .cursor("pointer")
@@ -265,7 +265,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           const tag = word.toLowerCase();
           box.child(
             new Span("#" + word)
-              .color(accent(1))
+              .foreground(accent(1))
               .cursor("pointer")
               .hover(new Style().underline())
               .onClick(() => openHashtag(tag)),
@@ -343,8 +343,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .padX(4)
       .padY(2)
       .cursor("pointer")
-      .color(fg(0.6))
-      .hover(new Style().color(fg(0.9)))
+      .foreground(fg(0.6))
+      .hover(new Style().foreground(fg(0.9)))
       .child(new Icon(glyph).w(16).h(16))
       .child(new Span().tabularNums().bindText(count));
     if (active) btn.bindForeground(active);
@@ -436,7 +436,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
               .padY(2)
               .cursor("pointer")
               .bindForeground(bmColor)
-              .hover(new Style().color(fg(0.9)))
+              .hover(new Style().foreground(fg(0.9)))
               .child(new Icon("bookmark").w(16).h(16))
               .onClick(async () => {
                 if (bookmarked.get()) {
@@ -603,8 +603,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           .inlineFlex()
           .items("center")
           .cursor("pointer")
-          .color(fg(0.6))
-          .hover(new Style().color(accent(1)))
+          .foreground(fg(0.6))
+          .hover(new Style().foreground(accent(1)))
           .tooltip("Remove attachment")
           .child(new Icon("close").w(14).h(14))
           .onClick(() => clearAttachment()),
@@ -647,8 +647,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
               .inlineFlex()
               .items("center")
               .cursor("pointer")
-              .color(fg(0.6))
-              .hover(new Style().color(accent(1)))
+              .foreground(fg(0.6))
+              .hover(new Style().foreground(accent(1)))
               .tooltip("Attach image, video, or audio")
               .child(new Icon("image").w(18).h(18))
               .onClick(() => attachMediaFromPicker()),
@@ -781,7 +781,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         openThread((n.targetId ? store.knownEvents.get(n.targetId) : null) || n.event),
       );
     row.child(
-      new Box().child(new Icon(glyphName(NOTIF_GLYPH[n.kind])).w(16).h(16).color(accent(1))),
+      new Box().child(new Icon(glyphName(NOTIF_GLYPH[n.kind])).w(16).h(16).foreground(accent(1))),
     );
     const body = new Box().grow().minW(0);
     const line = new Box()
@@ -860,7 +860,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
             .gap(5)
             .maxW("100%")
             .cursor("pointer")
-            .color(accent(1))
+            .foreground(accent(1))
             .hover(new Style().underline())
             .child(new Icon("link").w(14).h(14))
             .child(new Span(linkLabel(url)).ellipsis())
@@ -1167,7 +1167,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .padY(10)
       .borderBottom(fg(0.1))
       .cursor("pointer")
-      .hover(new Style().bg(fg(0.06)))
+      .hover(new Style().background(fg(0.06)))
       .child(new Bold(list.name))
       .child(
         new Span(`${n} ${n === 1 ? "member" : "members"}`)
@@ -1232,8 +1232,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
             .inlineFlex()
             .items("center")
             .cursor("pointer")
-            .color(fg(0.5))
-            .hover(new Style().color(accent(1)))
+            .foreground(fg(0.5))
+            .hover(new Style().foreground(accent(1)))
             .tooltip("Remove from list")
             .child(new Icon("close").w(12).h(12))
             .onClick(async () => {
@@ -1264,8 +1264,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
             .inlineFlex()
             .items("center")
             .cursor("pointer")
-            .color(fg(0.6))
-            .hover(new Style().color(accent(1)))
+            .foreground(fg(0.6))
+            .hover(new Style().foreground(accent(1)))
             .tooltip("List options")
             .child(new Icon("more-h").w(18).h(18))
             .onClick((e) => openListMenu(e.left, e.bottom)),
@@ -1427,7 +1427,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .m(4)
       .border(fg(0.25))
       .cursor("pointer")
-      .hover(new Style().bg(fg(0.07)))
+      .hover(new Style().background(fg(0.07)))
       .child(new Icon("arrow-left").w(14).h(14))
       .child(new Span("Back"))
       .onClick(() => onClick());
@@ -1513,7 +1513,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     .child(threadView);
 
   const root = cx.window;
-  root.flexCol().fill().bg(bgWindow());
+  root.flexCol().fill().background(bgWindow());
   root
     .child(new Tabs(TABS).bindValue(tabSel).onChange((value) => tabSel.set(value)))
     .child(body)

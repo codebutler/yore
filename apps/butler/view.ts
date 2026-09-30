@@ -53,7 +53,7 @@ function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
     .size(12)
     .letterSpacing(0.05)
     .lineHeight(1)
-    .color(fg(0.6))
+    .foreground(fg(0.6))
     .align("center")
     .bindText(store.statusLabel);
   const side = new Box()
@@ -88,7 +88,7 @@ function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
     .grow()
     .minW(0)
     .resize("none")
-    .bg(transparent())
+    .background(transparent())
     .borderNone()
     .padY(4)
     .lineHeight(1.3)
@@ -109,27 +109,27 @@ function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
       }
     });
 
-  const prompt = new Span().flexNone().color(fg(0.7)).child(new Icon("chevron-right"));
+  const prompt = new Span().flexNone().foreground(fg(0.7)).child(new Icon("chevron-right"));
   const inputRow = new Box()
     .flexRow()
     .items("center")
     .gap(4)
     .padX(4)
-    .bg(bgInput())
+    .background(bgInput())
     .child(prompt)
     .child(input);
 
   const main = new Box().grow().flexCol().minW(0).child(replySurface).child(inputRow);
 
   const root = cx.window;
-  root.flexRow().items("stretch").boxBorder().fill().bg(bgWindow()).child(side).child(main);
+  root.flexRow().items("stretch").boxBorder().fill().background(bgWindow()).child(side).child(main);
 
   opts.makeDriver(character, replySurface, cx.window);
 
   // Track the input-row prompt tint to focus / disabled state (classic
   // :focus-within / :has(:disabled) rules).
-  input.onFocus(() => prompt.color(accent()));
-  input.onBlur(() => prompt.color(fg(0.7)));
+  input.onFocus(() => prompt.foreground(accent()));
+  input.onBlur(() => prompt.foreground(fg(0.7)));
 
   return {
     root,

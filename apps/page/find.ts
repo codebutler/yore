@@ -84,10 +84,10 @@ const panelButton = (label?: string) =>
     .codeFont()
     .size(12)
     .border(accent(0.35))
-    .bg(bgButton())
-    .color(fg(0.85))
+    .background(bgButton())
+    .foreground(fg(0.85))
     .cursor("pointer")
-    .hover(new Style().bg(accent(0.1)));
+    .hover(new Style().background(accent(0.1)));
 
 function mountPanel(entry: PageEntry): FindState {
   const hidden = signal(true);
@@ -95,14 +95,20 @@ function mountPanel(entry: PageEntry): FindState {
 
   const search = fieldStyle(new Input({ bare: true }).type("search").placeholder("Find"));
   const replace = fieldStyle(new Input({ bare: true }).type("text").placeholder("Replace"));
-  const count = new Label().text("0/0").minW(44).align("right").codeFont().size(11).color(fg(0.6));
+  const count = new Label()
+    .text("0/0")
+    .minW(44)
+    .align("right")
+    .codeFont()
+    .size(11)
+    .foreground(fg(0.6));
 
   const prevBtn = panelButton().tooltip("Previous (Shift+Enter)").child(new Icon("chevron-up"));
   const nextBtn = panelButton().tooltip("Next (Enter)").child(new Icon("chevron-down"));
   const closeBtn = panelButton().tooltip("Close (Esc)").child(new Icon("cancel"));
   const replOne = panelButton("Replace");
   const replAll = panelButton("Replace all");
-  const caseToggle = new Checkbox("Match case").codeFont().size(11).color(fg(0.7));
+  const caseToggle = new Checkbox("Match case").codeFont().size(11).foreground(fg(0.7));
 
   const row = () => new Box().flexRow().items("center").gap(4);
   const row1 = row().children([search, count, prevBtn, nextBtn, closeBtn]);
@@ -115,7 +121,7 @@ function mountPanel(entry: PageEntry): FindState {
     .gap(4)
     .padX(6)
     .padY(4)
-    .bg(accent(0.06))
+    .background(accent(0.06))
     .borderBottom(accent(0.3))
     .bindHidden(hidden)
     .children([row1, row2]);

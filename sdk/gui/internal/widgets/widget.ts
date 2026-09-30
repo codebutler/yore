@@ -597,7 +597,7 @@ export class Widget extends WidgetNode {
 
   /** Secondary explainer text under a dialog's primary message. */
   dialogNote(): this {
-    return this.mT(8).size(em(0.85)).color(foregroundColor(0.6)).maxW(340);
+    return this.mT(8).size(em(0.85)).paintForeground(foregroundColor(0.6)).maxW(340);
   }
 
   toolbarRegion(): this {
@@ -1376,13 +1376,15 @@ export class Widget extends WidgetNode {
     );
   }
 
-  /** Sets the colour of the widget's text. */
-  color(value: Color): this {
+  /** A widget's own text colour (its look, set as it builds or changes
+   *  state): unlike `foreground`, `foreground(null)` still returns to it. */
+  protected paintForeground(value: Color): this {
     return this.paint({ foreground: colorPaint(value) });
   }
 
-  /** Sets the widget's background colour. */
-  bg(value: Color): this {
+  /** A widget's own background (its look, set as it builds or changes
+   *  state): unlike `background`, `background(null)` still returns to it. */
+  protected paintBackground(value: Color): this {
     return this.paint({ background: colorPaint(value) });
   }
 
@@ -1552,13 +1554,13 @@ export class Widget extends WidgetNode {
   }
 
   /** Follows a signal with the background colour. */
-  bindBackground(value: ReadSignal<Color>): this {
-    return this.own(effect(() => this.bg(value.get())));
+  bindBackground(value: ReadSignal<Color | null>): this {
+    return this.own(effect(() => this.background(value.get())));
   }
 
   /** Follows a signal with the text colour. */
-  bindForeground(value: ReadSignal<Color>): this {
-    return this.own(effect(() => this.color(value.get())));
+  bindForeground(value: ReadSignal<Color | null>): this {
+    return this.own(effect(() => this.foreground(value.get())));
   }
 
   /** Sets the text size: pixels, a Length, or "inherit". */
@@ -1744,7 +1746,10 @@ export class Widget extends WidgetNode {
 
   /** Gives the widget a solid selected look: the accent filled, the text in the window's colour (then what `style` sets). */
   selectedSolid(style?: Style): this {
-    this.#stateStyle("selected", new Style().bg(accentColor(0.85)).color(windowColor()));
+    this.#stateStyle(
+      "selected",
+      new Style().background(accentColor(0.85)).foreground(windowColor()),
+    );
     return style ? this.#stateStyle("selected", style) : this;
   }
 

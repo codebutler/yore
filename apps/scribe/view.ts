@@ -116,8 +116,8 @@ function dictRowView(
     .items("stretch")
     .wFull()
     .align("left")
-    .bg(transparent())
-    .color(fg(1))
+    .background(transparent())
+    .foreground(fg(1))
     .noBorder()
     .rounded(0)
     .minW(0)
@@ -126,13 +126,13 @@ function dictRowView(
     .padB(4)
     .padL(28)
     .cursor("pointer")
-    .hover(new Style().bg(accent(0.12)))
-    .active(new Style().bg(accent(0.12)))
-    .focusStyle(new Style().bg(accent(0.12)).outline(accent(0.7), 1, -1, "dotted"))
+    .hover(new Style().background(accent(0.12)))
+    .active(new Style().background(accent(0.12)))
+    .focusStyle(new Style().background(accent(0.12)).outline(accent(0.7), 1, -1, "dotted"))
     .onClick(() => onInsert(item.snippet))
-    .child(new Span(item.sig).codeFont().size(12).color(accent(1)).ellipsis());
+    .child(new Span(item.sig).codeFont().size(12).foreground(accent(1)).ellipsis());
   if (item.desc) {
-    btn.child(new Span(item.desc).size(11).color(fg(0.6)).ellipsis()).tooltip(item.desc);
+    btn.child(new Span(item.desc).size(11).foreground(fg(0.6)).ellipsis()).tooltip(item.desc);
   }
   return btn;
 }
@@ -144,7 +144,7 @@ function dictItemView(item: DictItem, onInsert: (s: Snippet) => void): Widget {
       .padR(10)
       .padB(4)
       .padL(28)
-      .color(fg(0.6))
+      .foreground(fg(0.6))
       .size(12)
       .italic()
       .text(item.text);
@@ -157,7 +157,7 @@ function dictItemView(item: DictItem, onInsert: (s: Snippet) => void): Widget {
       .padL(18)
       .size(11)
       .letterSpacing(0.04)
-      .color(fg(0.45));
+      .foreground(fg(0.45));
   }
   return dictRowView(item, onInsert);
 }
@@ -172,12 +172,14 @@ function dictGroupView(group: DictGroup, onInsert: (s: Snippet) => void): Box {
     .padY(6)
     .cursor("pointer")
     .noSelect()
-    .hover(new Style().bg(fg(0.04)))
+    .hover(new Style().background(fg(0.04)))
     .onClick(() => open.set(!open.get()))
     .child(new Icon(group.icon))
     .child(new Span(group.label).weight(700));
   if (group.idLabel) {
-    head.child(new Spacer()).child(new Span(group.idLabel).color(fg(0.45)).size(12).codeFont());
+    head
+      .child(new Spacer())
+      .child(new Span(group.idLabel).foreground(fg(0.45)).size(12).codeFont());
   }
   const body = new Box().padB(6).bindVisible(open);
   for (const item of group.items) body.child(dictItemView(item, onInsert));
@@ -198,7 +200,7 @@ function dictionaryPaneView(onInsert: (s: Snippet) => void): Box {
     .w(DICT_DEFAULT_PX)
     .minW(DICT_MIN_PX)
     .maxW(percent(60))
-    .bg(bgWindow())
+    .background(bgWindow())
     .borderLeft(fg(0.15))
     .clip()
     .child(header)
@@ -219,10 +221,10 @@ function dictToggleButton(open: Signal<boolean>, onClick: () => void): ToolButto
   return new ToolButton()
     .child(new Icon("book"))
     .child(new Span("Dictionary"))
-    .bg(transparent())
+    .background(transparent())
     .tooltip("Toggle the Dictionary panel")
     .bindSelected(open)
-    .selectedStyle(new Style().bg(accent(0.15)).color(accent(1)))
+    .selectedStyle(new Style().background(accent(0.15)).foreground(accent(1)))
     .onClick(() => onClick());
 }
 
@@ -315,7 +317,7 @@ function debugPaneView(
     .w(DEBUG_DEFAULT_PX)
     .minW(DEBUG_MIN_PX)
     .maxW(percent(60))
-    .bg(bgWindow())
+    .background(bgWindow())
     .borderLeft(fg(0.15))
     .clip()
     .bindOpacity(computed(() => (running() ? 0.55 : 1)))
@@ -634,7 +636,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   // The code Outline: the script's classes and members, left of the text.
   const outlinePane = new Box()
     .flexCol()
-    .bg(bgWindow())
+    .background(bgWindow())
     .borderRight(fg(0.15))
     .clip()
     .child(
@@ -760,8 +762,8 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     .borderTop(fg(0.15))
     .bindVisible(referencesUsed)
     .pane("console", replPane.grow().minH(0))
-    .pane("references", references.root.bg(bgInput()))
-    .pane("problems", problemsView.root.bg(bgInput()));
+    .pane("references", references.root.background(bgInput()))
+    .pane("problems", problemsView.root.background(bgInput()));
   const bottomPane = new Box().flexCol().grow().minH(60).child(bottomTabs).child(bottomTabs.panes);
 
   const verticalSplit = new SplitView(editorArea, bottomPane, {
@@ -774,7 +776,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     dividerPx: 5,
     dividerColor: fg(0.15),
     dividerHoverColor: accent(0.4),
-  }).bg(bgInput());
+  }).background(bgInput());
 
   const dictPane = dictionaryPaneView((snippet) => {
     editor.insertAtEnd(snippet.text, snippet.cursorOffset);

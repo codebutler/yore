@@ -80,7 +80,7 @@ const DEFAULT_BODY_SIZE = { width: 320, height: 200 } as const;
  * typed frame API for its renderer-realized chrome.
  *
  * A Window IS its own content host, so ordinary fluent composition reads as one
- * chain — `window.flexCol().fill().bg(windowColor()).child(toolbar)` styles and
+ * chain — `window.flexCol().fill().background(windowColor()).child(toolbar)` styles and
  * fills the content, exactly like any other widget. The frame around it
  * (titlebar, resize grip) is renderer-owned and private; app code reaches it
  * only through the named frame methods below.
@@ -95,7 +95,7 @@ const DEFAULT_BODY_SIZE = { width: 320, height: 200 } as const;
  * import { Label, Window, windowColor } from "../../sdk/gui/toolkit.ts";
  * // An app's own window is `cx.window` in its view; a window built in code:
  * const about = new Window().title("About").setBodySize(240, 80);
- * about.flexCol().p(12).bg(windowColor()).child(new Label("Made in Yore."));
+ * about.flexCol().p(12).background(windowColor()).child(new Label("Made in Yore."));
  * about.show(window); // a window of the program `window` belongs to
  * ```
  */
@@ -136,7 +136,7 @@ export class Window extends WindowBody {
   constructor(options?: WindowOptions) {
     super();
     // Built in code: a window's own background, like any app window's.
-    if (!options) this.bg(windowColor());
+    if (!options) this.paintBackground(windowColor());
     options ??= { frame: { name: `window-${++codeWindows}` } };
     validateWindowFrameInitialGeometry(options.frame);
     const frame = Object.freeze({ ...options.frame });

@@ -70,15 +70,15 @@ function floatButton(key: string, current: Signal<string>) {
     .w(26)
     .h(24)
     .borderNone()
-    .bg(transparent())
-    .color(fg(0.85))
+    .background(transparent())
+    .foreground(fg(0.85))
     .size(14)
     .lineHeight(1)
     .rounded(3)
     .cursor("pointer")
-    .hover(new Style().bg(accent(0.15)).color(fg()))
+    .hover(new Style().background(accent(0.15)).foreground(fg()))
     .bindSelected(computed(() => current.get() === key))
-    .selectedStyle(new Style().bg(accent(0.3)).color(fg()));
+    .selectedStyle(new Style().background(accent(0.3)).foreground(fg()));
 }
 
 function ensurePopover(entry: PageEntry): FloatState {
@@ -104,11 +104,11 @@ function ensurePopover(entry: PageEntry): FloatState {
     .flexRow()
     .gap(2)
     .p(2)
-    .bg(bgWindow())
+    .background(bgWindow())
     .border(accent(0.5))
     .rounded(4)
     .shadow(rgb(0, 0, 0, 0.3), 0, 2, 8)
-    .color(fg())
+    .foreground(fg())
     .bindHidden(hidden)
     .children([leftBtn, noneBtn, rightBtn]);
 

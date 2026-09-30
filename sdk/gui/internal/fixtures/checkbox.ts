@@ -8,7 +8,7 @@ export function checkboxFixture() {
     .h(48)
     .gap(6)
     .items("start")
-    .bg(Color.rgb(255, 255, 255))
+    .background(Color.rgb(255, 255, 255))
     .paint({
       typography: {
         family: "ui",

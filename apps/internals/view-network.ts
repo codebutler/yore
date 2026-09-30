@@ -146,7 +146,7 @@ function buildStatusSub(stats: ReadSignal<PeerStats>, log: ReadSignal<NetLogEven
   const connList = each(
     connections,
     (c) => connCard(c, now),
-    new Box().flexCol().border(accent(0.3)).bg(accent(0.02)),
+    new Box().flexCol().border(accent(0.3)).background(accent(0.02)),
   );
   connList.child(
     new EmptyState("No rooms joined.").bindVisible(computed(() => connections.get().length === 0)),
@@ -175,7 +175,7 @@ function buildStatusSub(stats: ReadSignal<PeerStats>, log: ReadSignal<NetLogEven
 
   // .mon-net-stats-title
   const title = (text: string): Label =>
-    new Label().mT(4).size(13).weight(600).color(fg(0.85)).text(text);
+    new Label().mT(4).size(13).weight(600).foreground(fg(0.85)).text(text);
 
   // .mon-net-status-sub
   const root = new Box()
@@ -210,11 +210,11 @@ function connCard(c: Conn, now: ReadSignal<number>): Box {
     .justify("between")
     .gap(8)
     .size(14)
-    .child(new Label().weight(600).color(fg(0.95)).wordBreak("break-all").text(c.roomId))
+    .child(new Label().weight(600).foreground(fg(0.95)).wordBreak("break-all").text(c.roomId))
     .child(
       new Label()
         .size(12)
-        .color(fg(0.6))
+        .foreground(fg(0.6))
         .nowrap()
         .bindText(
           computed(
@@ -235,8 +235,8 @@ function connCard(c: Conn, now: ReadSignal<number>): Box {
           .padY(1)
           .padX(6)
           .border(accent(0.25))
-          .bg(accent(0.06))
-          .color(fg(0.85))
+          .background(accent(0.06))
+          .foreground(fg(0.85))
           .wordBreak("break-all")
           .text(p),
       );

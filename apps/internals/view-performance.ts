@@ -155,7 +155,7 @@ function buildPanel(
     .w(72)
     .h(96)
     .boxBorder()
-    .bg(accent(0.06))
+    .background(accent(0.06))
     .border(accent(0.2))
     .backing(72, 96)
     .bindScene(meter);
@@ -163,7 +163,7 @@ function buildPanel(
     .wFull()
     .h(96)
     .boxBorder()
-    .bg(accent(0.06))
+    .background(accent(0.06))
     .border(accent(0.2))
     .backing(320, 96)
     .bindScene(sparkScene);
@@ -175,7 +175,7 @@ function buildPanel(
     .child(vmeter)
     .child(spark);
   // .mon-perf-stats
-  const stats = new Label().size(14).tabularNums().color(fg(0.9));
+  const stats = new Label().size(14).tabularNums().foreground(fg(0.9));
   const panel = new Panel(title).child(row).child(stats);
   return { panel, stats };
 }

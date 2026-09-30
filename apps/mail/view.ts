@@ -104,8 +104,8 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
     new Badge()
       .bindText(computed(() => String(sig())))
       .bindHidden(computed(() => sig() === 0))
-      .bg(accent(0.25))
-      .color(fg(0.85));
+      .background(accent(0.25))
+      .foreground(fg(0.85));
   const folderGroups: SidebarGroup[] = [
     {
       items: [
@@ -121,7 +121,7 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
     .onChange((value) => folderSig.set(value))
     .onChange((v) => opts.onSelectFolder(v))
     .grow();
-  const foldersSlot = new Box().flexCol().minH(0).bg(bgWindow());
+  const foldersSlot = new Box().flexCol().minH(0).background(bgWindow());
   foldersSlot.child(folders);
 
   // ── message list ────────────────────────────────────────────────────────────
@@ -139,7 +139,7 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
         label,
         new TableCellSpan(attempts > 0 ? "attempts: " + attempts : "queued")
           .size(11)
-          .color(fg(0.5)),
+          .foreground(fg(0.5)),
       ]);
   }
   const tableRows = computed(() => {
@@ -171,14 +171,14 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
   }
 
   // ── preview pane ────────────────────────────────────────────────────────────
-  const headLabel = (t: string) => new Span().text(t).weight(700).color(fg(0.7));
+  const headLabel = (t: string) => new Span().text(t).weight(700).foreground(fg(0.7));
   const fromValue = new Span()
     .cursor("pointer")
-    .color(accent())
+    .foreground(accent())
     .onClick(() => opts.onFromClick());
   const toValue = new Span();
   const subjValue = new Span();
-  const timeValue = new Label().size(12).color(fg(0.55));
+  const timeValue = new Label().size(12).foreground(fg(0.55));
   const previewBodyHost = new Box().grow().minH(0).scroll().preWrap().wordBreak("break-word");
   const previewContent = new Box()
     .flexCol()
@@ -191,7 +191,7 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
       new Box().children([headLabel("To: "), toValue]),
       new Box().children([headLabel("Subject: "), subjValue]),
       timeValue,
-      new Box().h(1).bg(accent(0.25)).marginY(6),
+      new Box().h(1).background(accent(0.25)).marginY(6),
       previewBodyHost,
     ]);
   const previewEmpty = new EmptyState("Select a message to preview.");
@@ -223,7 +223,7 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
   // ── statusbar (identity) ─────────────────────────────────────────────────────
   const idValue = new Span()
     .cursor("pointer")
-    .color(fg(0.85))
+    .foreground(fg(0.85))
     .ellipsis()
     .onClick(() => opts.onCopyAddress());
   const copyBtn = new ToolButton()
@@ -238,13 +238,23 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
     .padX(10)
     .padY(4)
     .borderTop(accent(0.3))
-    .bg(accent(0.06))
+    .background(accent(0.06))
     .size(14)
-    .color(fg(0.5))
-    .children([new Span().text("Your address:").color(fg(0.6)), idValue, new Spacer(), copyBtn]);
+    .foreground(fg(0.5))
+    .children([
+      new Span().text("Your address:").foreground(fg(0.6)),
+      idValue,
+      new Spacer(),
+      copyBtn,
+    ]);
 
   const root = window;
-  root.flexCol().fill().bg(bgWindow()).color(fg()).children([toolbar, main, statusbar]);
+  root
+    .flexCol()
+    .fill()
+    .background(bgWindow())
+    .foreground(fg())
+    .children([toolbar, main, statusbar]);
 
   applyColumns("Inbox");
 

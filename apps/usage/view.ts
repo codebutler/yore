@@ -138,7 +138,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
     .onClick(cx.listener(() => cx.dispatch("rescan")));
   const totalLabel = new Label()
     .size(14)
-    .color(fg(0.6))
+    .foreground(fg(0.6))
     .nowrap()
     .bindText(
       computed(() => {
@@ -179,7 +179,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
         .flexNone()
         .w(38)
         .h(15)
-        .bg(fg(0.08))
+        .background(fg(0.08))
         .child(
           new Box()
             .absolute()
@@ -187,7 +187,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
             .top(0)
             .bottom(0)
             .w(Math.round(row.frac * 38))
-            .bg(accent(0.35)),
+            .background(accent(0.35)),
         )
         .child(
           new Label()
@@ -417,7 +417,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
   );
 
   const win = cx.window;
-  win.fill().bg(bgWindow()).color(fg()).child(toolbar).child(split).child(status);
+  win.fill().background(bgWindow()).foreground(fg()).child(toolbar).child(split).child(status);
 
   return { root: win, rescan };
 }

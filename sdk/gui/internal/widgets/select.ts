@@ -78,7 +78,7 @@ export class Select extends Box {
       .mT(-5.5)
       .w(11)
       .h(11)
-      .color(foregroundColor(0.55))
+      .foreground(foregroundColor(0.55))
       .opacity(1)
       .name("chevron-down");
     return this;

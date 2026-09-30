@@ -85,7 +85,7 @@ function atlasView(cx: ViewCx): AtlasViewHandle {
       .padY(3)
       .nowrap()
       .cursor("pointer")
-      .hover(new Style().bg(accent(0.25)))
+      .hover(new Style().background(accent(0.25)))
       .onClick(() => {
         state.query.set(c.name);
         engine.goToCity(c);
@@ -100,7 +100,7 @@ function atlasView(cx: ViewCx): AtlasViewHandle {
     .minW(170)
     .maxH(240)
     .scrollY()
-    .bg(bgWindow())
+    .background(bgWindow())
     .border(accent(0.3))
     .shadow(accent(0.2), 2, 2, 0)
     .bindVisible(computed(() => state.suggestions.get().length > 0));

@@ -1090,7 +1090,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         .children([
           new Label('e.g. Slide.next()  ·  Slide.answer("Hello!")  ·  G["n"] = (G["n"] || 0) + 1')
             .size(12)
-            .color(fg(0.55))
+            .foreground(fg(0.55))
             .ellipsis()
             .minW(0)
             .grow(),
@@ -1098,7 +1098,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
             .bindText(computed(() => problemsSummary(code.problems.get())))
             .bindVisible(computed(() => code.problems.get().length > 0))
             .size(12)
-            .color(fg(0.75))
+            .foreground(fg(0.75))
             .flexNone()
             .ariaLabel("Problems"),
         ]),

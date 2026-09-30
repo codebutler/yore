@@ -300,7 +300,7 @@ function iconButton(glyph: string, title: string, onClick: () => void): IconButt
     .padY(0)
     .rounded(0)
     .iconSize(14)
-    .hover(new Style().bg(foregroundColor(0.1)))
+    .hover(new Style().background(foregroundColor(0.1)))
     .onClick(() => {
       onClick();
       return { type: "consume" };
@@ -690,16 +690,18 @@ function buildStylesSection(
       .w(12)
       .h(12)
       .border(foregroundColor(0.3))
-      .bg(swatchColor ?? transparent());
+      .background(swatchColor ?? transparent());
     const chip = new GhostButton()
       .inlineFlex()
       .gap(4)
       .padX(6)
       .padY(2)
       .border(foregroundColor(0.25))
-      .bg(input())
+      .background(input())
       .cursor("pointer")
-      .when(obj.styleRef === st.name, (b) => b.border(accentColor(0.8)).bg(accentColor(0.15)))
+      .when(obj.styleRef === st.name, (b) =>
+        b.border(accentColor(0.8)).background(accentColor(0.15)),
+      )
       .child(swatch)
       .child(new Span(st.name))
       .onClick(() => cb.applyStyle(st));
@@ -775,7 +777,7 @@ function buildLayers(
       .padX(6)
       .padY(2)
       .cursor("pointer")
-      .when(layer.id === activeLayerId, (b) => b.bg(accent(0.18)))
+      .when(layer.id === activeLayerId, (b) => b.background(accent(0.18)))
       .child(vis)
       .child(lock)
       .child(name)
@@ -790,8 +792,8 @@ function buildLayers(
         .padB(1)
         .padL(30)
         .cursor("pointer")
-        .hover(new Style().bg(fg(0.06)))
-        .when(isSelected, (b) => b.bg(accent(0.2)))
+        .hover(new Style().background(fg(0.06)))
+        .when(isSelected, (b) => b.background(accent(0.2)))
         .text(o.name || o.kind)
         .onClick(() => cb.onSelect(o.id));
       container.child(objRow);
@@ -887,7 +889,13 @@ export function createPanelsView(cb: BurstPanelsCallbacks): BurstPanelsHandle {
     .child(iconButton("trash", "Delete layer", () => cb.deleteLayer()));
 
   const props = new Box().flexCol().grow().minH(0).child(grid);
-  const layers = new Box().flexCol().grow().minH(0).scrollY().bg(bgButton()).child(layersBody);
+  const layers = new Box()
+    .flexCol()
+    .grow()
+    .minH(0)
+    .scrollY()
+    .background(bgButton())
+    .child(layersBody);
 
   return {
     props,

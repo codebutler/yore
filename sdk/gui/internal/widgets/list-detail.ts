@@ -40,7 +40,7 @@ export class ListDetail extends SplitView {
     listPane.child(list.grow().minH(0));
 
     const detailPane = new Box().flexCol().minW(0).minH(0).grow();
-    if (detailBg) detailPane.bg(detailBg);
+    if (detailBg) detailPane.background(detailBg);
     if (detailHeader) detailPane.child(detailHeader);
     detailPane.child(detail.grow().minH(0));
 

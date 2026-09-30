@@ -1119,7 +1119,7 @@ export class DockLayout extends Box {
     const strip = new Box()
       .flexNone()
       .gap(2)
-      .bg(buttonColor())
+      .background(buttonColor())
       .semantics({ role: "toolbar", label: `Auto-hidden panels, ${side} edge` })
       .hidden();
     if (vertical) strip.flexCol().items("stretch").w(STRIP_PX).padY(4);
@@ -1168,11 +1168,11 @@ export class DockLayout extends Box {
       .flexNone()
       .cursor("pointer")
       .noSelect()
-      .color(foregroundColor(0.75))
+      .foreground(foregroundColor(0.75))
       .semantics({ role: "button", label: title, focusable: true, tabIndex: 0 })
-      .hover(new Style().bg(foregroundColor(0.08)).color(foregroundColor()))
+      .hover(new Style().background(foregroundColor(0.08)).foreground(foregroundColor()))
       .bindSelected(computed(() => this.#openPanel.get() === panel))
-      .selectedStyle(new Style().bg(accentColor(0.15)).color(foregroundColor()))
+      .selectedStyle(new Style().background(accentColor(0.15)).foreground(foregroundColor()))
       .onClick(() => {
         const open = this.#flyout;
         if (open?.panel === panel && open.sticky) this.#closeFlyout({ restoreFocus: false });
@@ -1229,7 +1229,7 @@ export class DockLayout extends Box {
       .absolute()
       .z(10)
       .items("stretch")
-      .bg(buttonColor())
+      .background(buttonColor())
       .shadow(foregroundColor(0.3), 0, 0, 10)
       .semantics({ role: "group", label: spec.title, focusable: true, tabIndex: -1 })
       .visibility("hidden")
@@ -1603,13 +1603,17 @@ export class DockLayout extends Box {
 
   #openGuides(): void {
     if (this.#guides || !this.environment) return;
-    const tint = new Box().absolute().bg(accentColor(0.22)).border(accentColor(0.7)).hidden();
+    const tint = new Box()
+      .absolute()
+      .background(accentColor(0.22))
+      .border(accentColor(0.7))
+      .hidden();
     const ghost = new Box()
       .absolute()
       .w(120)
       .h(72)
       .border(accentColor(0.9), 2, "dashed")
-      .bg(accentColor(0.08))
+      .background(accentColor(0.08))
       .hidden();
     const surface = new Surface()
       .fixed()
@@ -1656,7 +1660,7 @@ export class DockLayout extends Box {
       button
         .left(guide.rect.left)
         .top(guide.rect.top)
-        .bg(hot ? accentColor(0.55) : windowColor())
+        .background(hot ? accentColor(0.55) : windowColor())
         .hidden(false);
     }
     for (const [key, button] of overlay.buttons) if (!wanted.has(key)) button.hidden();
@@ -1903,7 +1907,7 @@ export class DockLayout extends Box {
       .padX(4)
       .padY(1)
       .gap(1)
-      .bg(foregroundColor(0.03))
+      .background(foregroundColor(0.03))
       .borderBottom(foregroundColor(0.1))
       .hidden();
     // A tool window has no header band, so a panel with its own menu rows
@@ -1914,7 +1918,13 @@ export class DockLayout extends Box {
       shell.more = dockPanelMenuButton(menu);
       toolRow.child(shell.more);
     }
-    window.flexCol().items("stretch").bg(buttonColor()).minW(0).minH(0).children([toolRow, body]);
+    window
+      .flexCol()
+      .items("stretch")
+      .background(buttonColor())
+      .minW(0)
+      .minH(0)
+      .children([toolRow, body]);
     // The empty frame is live before any content moves in (see #render).
     window.flush();
     shell.body = body;

@@ -58,7 +58,7 @@ export class MenuRow extends Box {
           : this.hovered && !this.hoverSuppressed && !this.indicatorKind
             ? accentColor(0.1)
             : transparentColor();
-    this.bg(background);
+    this.paintBackground(background);
     if (this.highlighted) this.outline(accentColor(0.7), 1, -1);
     else this.noOutline();
   }

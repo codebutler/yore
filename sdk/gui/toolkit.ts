@@ -1,7 +1,7 @@
 // toolkit.ts — a GPUI-style typed fluent widget toolkit.
 //
 // There is ZERO CSS — in the toolkit, apps, or a stylesheet. Styling is typed
-// fluent methods (`.bg(accentColor(.12))`, `.padX(12)`, `.rounded()`), GPUI-style.
+// fluent methods (`.background(accentColor(.12))`, `.padX(12)`, `.rounded()`), GPUI-style.
 // Pseudo-states (hover / press / focus / selected) are style refinements
 // composed in TypeScript and resolved by the renderer.
 // Reactivity is the TC39-shaped signal seam (sdk/std/signal.ts), re-exported so apps

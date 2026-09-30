@@ -100,9 +100,9 @@ export class Console extends Box {
       .lineHeight(transcript ? 1.3 : 1.5)
       .preWrap()
       .wordBreak("break-word")
-      .color(foregroundColor())
+      .foreground(foregroundColor())
       .semantics({ label: "Console output" });
-    if (transcript) this.#output.bg(inputColor());
+    if (transcript) this.#output.background(inputColor());
     else this.#output.codeFont();
     this.#observeScroll(this.#output);
     this.#output.onContextPress(({ clientX, clientY }) => {
@@ -129,7 +129,7 @@ export class Console extends Box {
         .onChange((text) => this.#setPromptText(text, false));
     }
     if (this.#prompt) {
-      this.#promptLabel.codeFont().size(13).lineHeight(1.5).padT(3).color(accentColor());
+      this.#promptLabel.codeFont().size(13).lineHeight(1.5).padT(3).foreground(accentColor());
       this.child(
         new Box()
           .flexRow()
@@ -139,7 +139,7 @@ export class Console extends Box {
           .padX(10)
           .padB(6)
           .borderTop(foregroundColor(0.12), 1, "dashed")
-          .bg(foregroundColor(0.03))
+          .background(foregroundColor(0.03))
           .children([this.#promptLabel, this.#prompt]),
       );
     }
@@ -246,7 +246,9 @@ export class Console extends Box {
   }
 
   continuation(value: boolean): this {
-    this.#promptLabel.text(value ? "…" : ">").color(value ? foregroundColor(0.45) : accentColor());
+    this.#promptLabel
+      .text(value ? "…" : ">")
+      .foreground(value ? foregroundColor(0.45) : accentColor());
     return this;
   }
 
@@ -396,10 +398,10 @@ export class Console extends Box {
   #line(entry: ConsoleEntry): Box {
     const line = new Box().text(entry.text).selectable().flexNone();
     const transcript = this.#options.appearance === "transcript";
-    if (entry.kind === "input") line.color(accentColor());
-    else if (entry.kind === "error") line.color(transcript ? accentColor() : warningColor());
-    else if (entry.kind === "info") line.color(foregroundColor(0.55)).italic();
-    else line.color(foregroundColor(transcript ? 0.9 : 0.95));
+    if (entry.kind === "input") line.foreground(accentColor());
+    else if (entry.kind === "error") line.foreground(transcript ? accentColor() : warningColor());
+    else if (entry.kind === "info") line.foreground(foregroundColor(0.55)).italic();
+    else line.foreground(foregroundColor(transcript ? 0.9 : 0.95));
     if (entry.link !== undefined) {
       line
         .cursor("pointer")

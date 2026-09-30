@@ -161,7 +161,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     .wFull()
     .minH(0)
     .noBorder()
-    .bg(bgWindow())
+    .background(bgWindow())
     .onForm((method, fields, action) => routeFormToSimulator(method, { ...fields }, action));
 
   const devViewBox = () => new Box().scroll().grow().wFull().minH(0).padY(8).padX(10).size(13);
@@ -189,7 +189,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
         .mB(6)
         .padY(4)
         .padX(8)
-        .color(fg(0.75))
+        .foreground(fg(0.75))
         .size(12)
         .text(
           "Preview store — edits stay sandboxed. Inspect the live store in " +
@@ -235,14 +235,14 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     for (const k of keys) {
       const td = () => new TableCell().borderBottom(fg(0.1)).padY(4).padX(6).lineAlign("top");
       const tr = new TableRow()
-        .child(td().weight(600).nowrap().color(accent(1)).text(k))
+        .child(td().weight(600).nowrap().foreground(accent(1)).text(k))
         .child(
           td()
             .wFull()
             .preWrap()
             .wordBreak("break-word")
             .cursor("text")
-            .hover(new Style().bg(accent(0.08)))
+            .hover(new Style().background(accent(0.08)))
             .text(String(snap[k]))
             .tooltip("Click to edit")
             .onClick(async () => {
@@ -309,12 +309,12 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
       .items(area ? "start" : "center")
       .gap(8)
       .mB(8)
-      .child(new Span().flexNone().w(70).color(fg(0.7)).text(name))
+      .child(new Span().flexNone().w(70).foreground(fg(0.7)).text(name))
       .child(control);
   // padX 3→4: the chip() widget default (logged normalization, #420).
   const code = (t: string) => new InlineCode(t).chip();
   const reqHint = new Para()
-    .color(fg(0.6))
+    .foreground(fg(0.6))
     .size(12)
     .lineHeight(1.5)
     .child(new Span().text("Read by "))

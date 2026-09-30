@@ -217,7 +217,7 @@ export function createExecutorDriver(
       .flexRow()
       .items("center")
       .justify("center")
-      .bg(hex("#000"))
+      .background(hex("#000"))
       .clip();
     const canvas = new Canvas()
       .controlId("canvas")
@@ -225,7 +225,7 @@ export function createExecutorDriver(
       .display("block")
       .w(SCREEN_W)
       .h(SCREEN_H)
-      .bg(hex("#000"))
+      .background(hex("#000"))
       .noOutline()
       .keepFocused();
     stage.child(canvas);

@@ -101,7 +101,7 @@ function downloadView(window: Window, opts: DownloadViewOpts): Omit<DownloadView
     .bindVisible(computed(() => phase.get() === "downloading"));
 
   const errorBox = new Label()
-    .color(warn())
+    .foreground(warn())
     .lineHeight(1.4)
     .bindText(error)
     .bindVisible(computed(() => phase.get() === "error"));

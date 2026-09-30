@@ -9,14 +9,14 @@
 //   Null` completes Contact's members. `possibly-null` is T8's, with
 //   narrowing (§ 3.6).
 // - A refinement is its class at lookup: an `Int` has Num's members, a
-//   `Path` String's; a `Text` is any value and has none it can promise.
+//   `FilePath` String's; a `Text` is any value and has none it can promise.
 
 import { ANY, cls, nonNull, union, type Type } from "./model.ts";
 import { asAncestor, classBindings, instantiate, substitute, type TypeEnv } from "./members.ts";
 
 const REFINED: Readonly<Record<string, string | null>> = {
   Int: "Num",
-  Path: "String",
+  FilePath: "String",
   Bytes: "String",
   Text: null,
 };
@@ -34,9 +34,7 @@ export function receiver(type: Type, env?: TypeEnv): Type | null {
   if (!t) return null;
   switch (t.kind) {
     case "class": {
-      // A refinement names no class; where a class of that name exists
-      // (gui/drawing's Path) the name is that class.
-      if (t.static || t.args?.length || !(t.name in REFINED) || env?.classDecl(t.name)) return t;
+      if (t.static || t.args?.length || !(t.name in REFINED)) return t;
       const as = REFINED[t.name];
       return as ? cls(as) : null;
     }

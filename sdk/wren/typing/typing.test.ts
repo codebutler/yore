@@ -222,8 +222,8 @@ describe("assignable", () => {
     ["3", "Int"],
     ["Num", "Int"],
     ["Int", "Num"],
-    ["Path", "String"],
-    ["String", "Path"],
+    ["FilePath", "String"],
+    ["String", "FilePath"],
     ["Bytes", "String"],
     ["List(of Button)", "List(of Widget)"], // lenient covariance (§ 3.4)
     ["List", "List(of Widget)"],
@@ -305,8 +305,7 @@ describe("fromWrenType (§ 4.1)", () => {
     [t.num, "Num"],
     [t.bool, "Bool"],
     [t.int, "Int"],
-    // A path is a String to the editor: "Path" is also gui/drawing's class.
-    [t.path, "String"],
+    [t.path, "FilePath"],
     [t.text, "Text"],
     [t.bytes, "Bytes"],
     [t.any, "Any"],

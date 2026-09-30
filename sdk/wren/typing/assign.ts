@@ -12,7 +12,7 @@
 // - A `Map` and a record are interchangeable (§ 3.5): a Map's keys are not
 //   known, so they are not checked.
 // - `Int` is checked as `Num` except that a fractional literal is not an
-//   Int; `Path` and `Bytes` are `String`.
+//   Int; `FilePath` and `Bytes` are `String`.
 
 import { REFINEMENTS, type Type } from "./model.ts";
 import { ancestors, instantiate, type TypeEnv } from "./members.ts";

@@ -54,7 +54,8 @@ export interface GeckoChromeActions {
   saveUrl: (displayUrl: string) => void;
 }
 
-/** Menu row the builder emits. Compatible with sdk/gui MenuItem (label/icon/action). */
+/** Menu row the builder emits (pure, so it is tested headless); opening
+ *  the menu makes each one a `Menu` item. */
 export interface GeckoMenuItem {
   label?: string;
   icon?: string;
@@ -297,18 +298,18 @@ export function showContextMenuAt(
     labels: items.map((i) => (i.separator ? "|" : i.label)),
   });
   void Promise.all([import("../../gui/menu.ts"), import("../../gui/toolkit.ts")]).then(
-    ([menu, { Icon }]) => {
-      menu.openMenu(
-        {
-          x: point.x,
-          y: point.y,
-          items: items.map(({ icon, ...item }) => ({
-            ...item,
-            icon: icon ? new Icon(icon.slice(3)) : undefined,
-          })),
-        },
-        desktopEnvironment(),
+    ([{ openContextMenu }, { Menu }]) => {
+      const menu = new Menu().replaceItems(
+        items.map((item) =>
+          item.separator
+            ? new Menu().separator()
+            : new Menu(item.label ?? "")
+                .icon(item.icon ?? null)
+                .enabled(!item.disabled)
+                .onClick(() => item.action?.()),
+        ),
       );
+      openContextMenu(point.x, point.y, menu, desktopEnvironment());
     },
   );
 }

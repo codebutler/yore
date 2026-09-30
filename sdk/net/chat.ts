@@ -4,8 +4,13 @@
 // and then call network.getTrystero() to join rooms.
 
 import { loadOrCreate as loadIdentity } from "../system/identity/internal/keys.ts";
-import { ensureOnline, getTrystero, noteActivity, SELF } from "../system/yorenet.ts";
+import { ensureOnline, noteActivity } from "../system/yorenet.ts";
+import { getTrystero, SELF } from "../system/yorenet/internal/fabric.ts";
 import { sign, verify, newMsgId } from "./chat/internal/protocol.ts";
+import {
+  start as startPresence,
+  stop as stopPresence,
+} from "../system/presence/internal/roster.ts";
 import type {
   PresenceEnvelope,
   ImEnvelope,
@@ -26,18 +31,25 @@ const APP_ID = "yore-buzz";
 // only ever touch these members, so a narrow local interface (rather
 // than importing Trystero's full generic Room type) is the right level
 // of typing here, same reasoning as apps/beacon/service/net.ts's BeaconRoom.
-// A send target is either a real Trystero peerId or the SELF loopback
-// sentinel (sdk/system/yorenet.js) that routes a send back to our own
-// recv handler — buzz's own-tab IMs/read-receipts use it.
-export type PeerTarget = string | typeof SELF;
+// A send target is a peer id; `selfPeerId()` routes a send back to our own
+// recv handlers (buzz's own-tab IMs/read-receipts use it), and a looped-back
+// message arrives from `selfPeerId()`.
+export type PeerTarget = string;
 type ActionPair<T> = [
   (payload: T, target?: PeerTarget) => Promise<void>,
   (fn: (payload: T, peerId: string, metadata?: unknown) => void) => void,
 ];
+// The lobby's actions, as the fabric really drives them: its loopback
+// target and sender is the SELF symbol, which traceSend/traceRecv map to
+// and from `selfPeerId()`.
+type LobbyActionPair<T> = [
+  (payload: T, target?: PeerTarget | typeof SELF) => Promise<void>,
+  (fn: (payload: T, peerId: string | typeof SELF, metadata?: unknown) => void) => void,
+];
 export type LobbyRoom = {
   leave: () => void;
   getPeers: () => Record<string, unknown>;
-  makeAction: <T>(name: string) => ActionPair<T>;
+  makeAction: <T>(name: string) => LobbyActionPair<T>;
   onPeerJoin: (fn: (peerId: string) => void) => void;
   onPeerLeave: (fn: (peerId: string) => void) => void;
 };
@@ -161,6 +173,9 @@ export async function joinLobby({
 
   lobby = room;
   lobbyActions = setupLobbyActions(room);
+  // Presence rides the lobby: the chat service runs it for as long as the
+  // lobby is joined (every app that signs on gets it, none starts it).
+  startPresence(room);
   log(
     "actions registered:",
     Object.keys(lobbyActions).filter((k) => k.startsWith("send")),
@@ -184,6 +199,7 @@ export async function rejoinLobby({
   onActionsReady = null,
 }: { onActionsReady?: OnActionsReady } = {}) {
   log("rejoin: leaving and re-joining lobby", LOBBY_ID);
+  stopPresence();
   if (lobby) {
     try {
       lobby.leave();
@@ -205,6 +221,7 @@ export async function rejoinLobby({
 
   lobby = room;
   lobbyActions = setupLobbyActions(room);
+  startPresence(room);
   if (typeof onActionsReady === "function") {
     try {
       onActionsReady(room, lobbyActions);
@@ -265,10 +282,17 @@ export function signOff() {
     } catch {}
   }
   joinedRooms.clear();
+  stopPresence();
 }
 
 export function getLobby() {
   return lobby;
+}
+
+/** This desktop's own peer id: a send `to` it comes back to this
+ *  desktop's own handlers, and arrives `from` it. */
+export function selfPeerId(): string {
+  return String(getTrystero().selfId);
 }
 export function getLobbyActions() {
   return lobbyActions;
@@ -303,7 +327,10 @@ function setupLobbyActions(room: LobbyRoom): LobbyActions {
 // traceSend wraps Trystero's send fn so every outbound action lands in
 // the log with target peerId and payload size. Critical for debugging
 // "I sent it, did they receive it?" mysteries.
-function traceSend<T>(name: string, sendFn: (payload: T, target?: PeerTarget) => Promise<void>) {
+function traceSend<T>(
+  name: string,
+  sendFn: (payload: T, target?: PeerTarget | typeof SELF) => Promise<void>,
+) {
   return function tracedSend(payload: T, target?: PeerTarget) {
     const size = payloadSize(payload);
     if (target) {
@@ -312,7 +339,8 @@ function traceSend<T>(name: string, sendFn: (payload: T, target?: PeerTarget) =>
       dbg("→ send", name, "(broadcast,", size + "b)");
     }
     noteActivity();
-    return sendFn(payload, target);
+    // The fabric's loopback is a symbol; callers only ever see peer ids.
+    return sendFn(payload, target !== undefined && target === selfPeerId() ? SELF : target);
   };
 }
 
@@ -326,7 +354,7 @@ function traceSend<T>(name: string, sendFn: (payload: T, target?: PeerTarget) =>
 // the app depending on sign-on order.
 function traceRecv<T>(
   name: string,
-  recvFn: (handler: (payload: T, peerId: string, metadata?: unknown) => void) => void,
+  recvFn: (handler: (payload: T, peerId: string | typeof SELF, metadata?: unknown) => void) => void,
 ) {
   const handlers = new Set<(payload: T, peerId: string, metadata?: unknown) => void>();
   let attached = false;
@@ -334,7 +362,8 @@ function traceRecv<T>(
     handlers.add(handler);
     if (attached) return;
     attached = true;
-    return recvFn((payload: T, peerId: string, metadata?: unknown) => {
+    return recvFn((payload: T, from: string | typeof SELF, metadata?: unknown) => {
+      const peerId = from === SELF ? selfPeerId() : from;
       const size = payloadSize(payload);
       dbg("← recv", name, "from", peerId, "(" + size + "b)");
       noteActivity();

@@ -24,6 +24,7 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // for the full resolution order (alias → launch types → shortcut →
 // creator → opens lookup).
 
+import { Menu } from "../../sdk/gui/toolkit.ts";
 import {
   list as vfsList,
   stat as vfsStat,
@@ -72,7 +73,6 @@ import { dropOnFolder } from "../file-manager/drop-action.ts";
 import { importExternalDropFilesInto } from "../file-manager/external-drop.ts";
 import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../file-manager/quick-look.ts";
 import { notify } from "../../sdk/system/notify.ts";
-import { MenuItem } from "../../sdk/gui/menu.ts";
 import type { GlyphSpec } from "../../sdk/system/icons.ts";
 import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 
@@ -113,8 +113,8 @@ type IconSpec = {
   isTrashItself: boolean;
 };
 
-function openContextMenu(x: number, y: number, items: MenuItem[]) {
-  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items, desktopEnvironment()));
+function openContextMenu(x: number, y: number, menu: Menu) {
+  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, menu, desktopEnvironment()));
 }
 
 // ── Built-in icon positions ──────────────────────────────────────────
@@ -297,11 +297,15 @@ async function pcSpec(): Promise<IconSpec> {
     savedPos: positions["yore-pc"] || null,
     open: () => openFileEntry({ type: "folder", path: "/" }),
     contextMenu: (cx: number, cy: number) =>
-      openContextMenu(cx, cy, [
-        { label: "Open", action: () => openFileEntry({ type: "folder", path: "/" }) },
-        { separator: true },
-        { label: "About", action: () => showAboutPC() },
-      ]),
+      openContextMenu(
+        cx,
+        cy,
+        new Menu().replaceItems([
+          new Menu("Open").onClick(() => void openFileEntry({ type: "folder", path: "/" })),
+          new Menu().separator(),
+          new Menu("About").onClick(() => void showAboutPC()),
+        ]),
+      ),
     persistPosition: ({ x, y }: IconPos) => saveBuiltinPosition("yore-pc", { x, y }),
     onTrash: null,
     isTrashItself: false,
@@ -322,11 +326,17 @@ async function trashSpec(): Promise<IconSpec> {
     fixed: true,
     open: () => openFileEntry({ type: "folder", path: "/Home/Trash" }),
     contextMenu: (cx: number, cy: number) =>
-      openContextMenu(cx, cy, [
-        { label: "Open", action: () => openFileEntry({ type: "folder", path: "/Home/Trash" }) },
-        { separator: true },
-        { label: "Empty Trash", action: () => emptyTrash(), disabled: isEmpty },
-      ]),
+      openContextMenu(
+        cx,
+        cy,
+        new Menu().replaceItems([
+          new Menu("Open").onClick(
+            () => void openFileEntry({ type: "folder", path: "/Home/Trash" }),
+          ),
+          new Menu().separator(),
+          new Menu("Empty Trash").enabled(!isEmpty).onClick(() => void emptyTrash()),
+        ]),
+      ),
     onAcceptDrop: (srcPath: string) =>
       vfsMoveToTrash(srcPath).catch((err: unknown) => {
         // Read-only source (e.g. /Home/Library/Cards/Address Book —

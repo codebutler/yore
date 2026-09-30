@@ -9,6 +9,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // chirp-window.ts driver, reached through a TextArea's `.hostEl()`.
 
 import {
+  Menu,
   Bold,
   Box,
   Button,
@@ -39,7 +40,7 @@ import {
 import { computed, effect, signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
-import { openMenu, type MenuItem } from "../../sdk/gui/menu.ts";
+import { openMenu } from "../../sdk/gui/menu.ts";
 import * as tray from "../../sdk/system/tray.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { loadAppModule } from "../../sdk/system/apps.ts";
@@ -415,14 +416,16 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
             computed(() => String(store.likeCount(id))),
             likeColor,
           ).onClick((e) => {
-            const items: MenuItem[] = REACTION_EMOJIS.map((emoji) => ({
-              label: emoji === "+" ? "+ Like" : emoji,
-              action: async () => {
+            const items: Menu[] = REACTION_EMOJIS.map((emoji) =>
+              new Menu(emoji === "+" ? "+ Like" : emoji).onClick(async () => {
                 if (emoji === "+" && store.likedByMe(id)) return;
                 await netReact(id, target.author, emoji);
-              },
-            }));
-            openMenu({ x: e.left, y: e.bottom, items }, desktopEnvironment());
+              }),
+            );
+            openMenu(
+              { x: e.left, y: e.bottom, menu: new Menu().replaceItems(items) },
+              desktopEnvironment(),
+            );
           }),
         )
         .child(
@@ -928,22 +931,24 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
 
   async function openAddToListMenu(x: number, y: number, pk: string, name: string): Promise<void> {
     const lists = await getLists();
-    const items: MenuItem[] = lists.map((l) => ({
-      label: l.name,
-      indicator: "check",
-      current: l.members.some((mm) => mm.pubkey === pk),
-      keepOpen: true,
-      action: async () => {
-        const fresh = (await getLists()).find((x2) => x2.id === l.id);
-        if (fresh && fresh.members.some((mm) => mm.pubkey === pk)) await removeFromList(l.id, pk);
-        else await addToList(l.id, pk, name);
-      },
-    }));
-    if (items.length) items.push({ separator: true });
-    items.push({
-      label: "New List…",
-      icon: new Icon("plus"),
-      action: async () => {
+    const items: Menu[] = lists.map((l) => {
+      // keepOpen: the check follows the pick in the open menu.
+      const item: Menu = new Menu(l.name)
+        .indicator("check")
+        .checked(l.members.some((mm) => mm.pubkey === pk))
+        .keepOpen()
+        .onClick(async () => {
+          const fresh = (await getLists()).find((x2) => x2.id === l.id);
+          const member = !!fresh?.members.some((mm) => mm.pubkey === pk);
+          if (member) await removeFromList(l.id, pk);
+          else await addToList(l.id, pk, name);
+          item.checked(!member);
+        });
+      return item;
+    });
+    if (items.length) items.push(new Menu().separator());
+    items.push(
+      new Menu("New List…").icon("plus").onClick(async () => {
         const listName = await promptDialog("Name the new list:", {
           parent: cx.window,
           title: "New List",
@@ -951,9 +956,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         if (listName == null || !listName.trim()) return;
         const rec = await createList(listName);
         await addToList(rec.id, pk, name);
-      },
-    });
-    openMenu({ x, y, items }, desktopEnvironment());
+      }),
+    );
+    openMenu({ x, y, menu: new Menu().replaceItems(items) }, desktopEnvironment());
   }
 
   // ---- Thread view ----------------------------------------------------------
@@ -1286,36 +1291,28 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       {
         x,
         y,
-        items: [
-          {
-            label: "Rename list…",
-            icon: new Icon("edit"),
-            action: async () => {
-              const list = (await getLists()).find((l) => l.id === id);
-              const name = await promptDialog("Rename list:", {
-                parent: cx.window,
-                title: "Rename List",
-                defaultValue: list ? list.name : "",
-              });
-              if (name != null && name.trim()) await renameList(id, name);
-            },
-          },
-          {
-            label: "Delete list",
-            icon: new Icon("trash"),
-            action: async () => {
-              const list = (await getLists()).find((l) => l.id === id);
-              const ok = await confirmDialog(
-                `Delete the list "${list ? list.name : ""}"? Its members aren't unfollowed — only the list is removed.`,
-                { parent: cx.window, title: "Delete List", okLabel: "Delete" },
-              );
-              if (!ok) return;
-              await deleteList(id);
-              openListId.set(null);
-              showTopLevel("lists");
-            },
-          },
-        ],
+        menu: new Menu().replaceItems([
+          new Menu("Rename list…").icon("edit").onClick(async () => {
+            const list = (await getLists()).find((l) => l.id === id);
+            const name = await promptDialog("Rename list:", {
+              parent: cx.window,
+              title: "Rename List",
+              defaultValue: list ? list.name : "",
+            });
+            if (name != null && name.trim()) await renameList(id, name);
+          }),
+          new Menu("Delete list").icon("trash").onClick(async () => {
+            const list = (await getLists()).find((l) => l.id === id);
+            const ok = await confirmDialog(
+              `Delete the list "${list ? list.name : ""}"? Its members aren't unfollowed — only the list is removed.`,
+              { parent: cx.window, title: "Delete List", okLabel: "Delete" },
+            );
+            if (!ok) return;
+            await deleteList(id);
+            openListId.set(null);
+            showTopLevel("lists");
+          }),
+        ]),
       },
       desktopEnvironment(),
     );

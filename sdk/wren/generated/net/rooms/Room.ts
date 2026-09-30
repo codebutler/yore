@@ -3,6 +3,7 @@
 
 import { defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { ByteChannel } from "./ByteChannel.ts";
 import { RoomChannel } from "./RoomChannel.ts";
 import { RoomJoinEvent } from "./RoomJoinEvent.ts";
 import { RoomLeaveEvent } from "./RoomLeaveEvent.ts";
@@ -32,6 +33,12 @@ export const Room = defineClass("Room", {
       t.handle(RoomChannel),
       "The channel called `name` (at most 12 bytes): the same one each time it is asked for.",
       { docs: "Every peer that wants its messages opens it by the same name." },
+    ),
+    byteChannel: method(
+      { name: t.string },
+      t.handle(ByteChannel),
+      "The byte channel called `name` (at most 12 bytes): the same one each time it is asked for.",
+      { docs: "A name is a message channel or a byte channel, never both." },
     ),
     leave: method({}, t.void, "Leaves the room; its channels send nothing after."),
   },

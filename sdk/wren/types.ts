@@ -314,6 +314,10 @@ export type VMHost = {
   localBinary?(wire: string): readonly number[] | null;
   /** A `LocalRef_` holding `id` was collected: drop the object it named. */
   releaseLocal?(id: number): void;
+  /** Load a VM-thread module's bindings: `local` threw a `LocalMiss` for it
+   *  (sdk/wren/local-loader.ts), and wren_host.c calls again once this
+   *  settles. */
+  loadLocal?(module: string): Promise<void>;
 };
 
 /** What crosses `LocalHost_.local` either way: typed slots, no JSON.

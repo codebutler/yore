@@ -890,5 +890,62 @@ await until("our own line, looped back", () =>
 );
 results.push("chat-room: Rooms.join, a line sent to the room comes back on room.peerId");
 
+// ── Sticky Notes (G3): the made-app contract ───────────────────────────
+await start("sticky-notes.wrench");
+await until("the board", () => /notes?\b/.test(window.__smokeRunText("f_board")));
+// Its Form_Load put an icon in the tray (under the IDE's app while it runs).
+assert.ok(
+  await evaluate(async () => {
+    const tray = await import("/sdk/system/tray/internal/model.ts");
+    return tray.trayIcons.get().some((i) => i.id === "wrench:notes");
+  }),
+  "the run's tray icon",
+);
+await click("New Note", "f_board");
+await until("a note window", () =>
+  [...document.querySelectorAll('.yore-window[name^="wrench-run"]')].some((w) =>
+    (w.getAttribute("name") ?? "").endsWith(":f_note~1"),
+  ),
+);
+evaluate(killWrench);
+await sleep(800);
+// Made into an app: its URL scheme, its own file type and its verb.
+const made = await evaluate(async () => {
+  const text = await (await fetch("/apps/wrench/samples/sticky-notes.wrench")).text();
+  const pm = await import("/sdk/wren/runtime/project-model.ts");
+  const dr = await import("/sdk/wren/droplets.ts");
+  const project = pm.parseProject(text);
+  const r = await dr.makeApp({
+    sourceId: "smoke-sticky",
+    name: "Sticky Notes",
+    body: text,
+    icon: "note",
+    startMenu: false,
+    desktop: false,
+    app: pm.appSpecRecord(project.project.app),
+  });
+  const urls = await import("/sdk/system/urls.ts");
+  await urls.dispatchUrl("sticky:new");
+  return r.id;
+});
+// (A page-side count: an evaluated function cannot see this script.)
+ab(
+  "eval",
+  `window.__smokeNotes = () => [...document.querySelectorAll(".yore-window")].filter((w) => /:f_note~\\d+$/.test(w.getAttribute("name") ?? "")).length; true`,
+);
+await until("sticky:new opened a note", () => window.__smokeNotes() >= 1);
+const answer = await evaluate(async (id) => {
+  const d = await import("/sdk/system/scripting/apps.ts");
+  const perms = await import("/sdk/system/scripting.ts");
+  await perms.setPermission(id, "always");
+  return d.tell(id, "newNote", { text: "from the smoke" });
+}, made);
+assert.match(String(answer), /\/Sticky Notes\/Note \d+\.sticky$/, `newNote answered ${answer}`);
+await until("the verb opened a second note", () => window.__smokeNotes() >= 2);
+await evaluate(async (id) => (await import("/sdk/system/apps.ts")).killApp(id), made);
+results.push(
+  "sticky-notes: Run puts its icon in the tray and New Note opens a copy of Note; made into an app, sticky:new and the newNote verb each open a note",
+);
+
 evaluate(killWrench);
 for (const line of results) console.log(`PASS ${line}`);

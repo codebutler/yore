@@ -1914,6 +1914,8 @@ The semantic application window: the program-facing content root, plus the typed
 - `title=(_)` (Wren) — `title=(value: string?)`. Sets the title in the window's titlebar (null: its name).
 - `pageSetup` (Wren) — `pageSetup: {orientation: ("portrait" | "landscape")?, margin: ("normal" | "narrow" | "none")?}`. Sets the page every print from this window starts from: its content's `print()`, `printContent()` and `Printer.print`. Options a print gives win over it.
 - `pageSetup=(_)` (Wren) — `pageSetup=(value: {orientation: ("portrait" | "landscape")?, margin: ("normal" | "narrow" | "none")?})`. Sets the page every print from this window starts from: its content's `print()`, `printContent()` and `Printer.print`. Options a print gives win over it.
+- `menu` (Wren) — `menu: Menu?`. Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.
+- `menu=(_)` (Wren) — `menu=(value: Menu?)`. Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.
 - `title()` → `gui/toolkit.Window.title` — `title()`. Sets the title in the window's titlebar (null: its name).
 - `title(_)` → `gui/toolkit.Window.title` — `title(value: string?)`. Sets the title in the window's titlebar (null: its name).
 - `getTitle()` → `gui/toolkit.Window.getTitle` — `getTitle() → string`. The title in the window's titlebar.
@@ -1924,6 +1926,9 @@ The semantic application window: the program-facing content root, plus the typed
 - `popupMenu(_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu: Menu)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
 - `popupMenu(_,_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu: Menu, x: num?)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
 - `popupMenu(_,_,_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu: Menu, x: num?, y: num?)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
+- `menu()` → `gui/toolkit.Window.menu` — `menu()`. Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.
+- `menu(_)` → `gui/toolkit.Window.menu` — `menu(menu: Menu?)`. Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.
+- `getMenu()` → `gui/toolkit.Window.getMenu` — `getMenu() → Menu?`. The window's titlebar menu, or null.
 - `show()` → `gui/toolkit.Window.show` — `show()`. Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was. Given a lifetime (a script's, supplied for it), the window closes when the lifetime ends. Its canvases paint in that program's drawing thread (supplied for it).
 - `isActive()` → `gui/toolkit.Window.isActive` — `isActive() → bool`. Whether this is the window the user is working in.
 - `isMinimized()` → `gui/toolkit.Window.isMinimized` — `isMinimized() → bool`. Whether the window is minimized to the taskbar.
@@ -1942,8 +1947,8 @@ A menu item — and, through its items, a menu: text, a check mark, a shortcut, 
 - `text=(_)` (Wren) — `text=(value: text)`. Sets what the item shows.
 - `checked` (Wren) — `checked: bool`. Shows or clears the item's check mark.
 - `checked=(_)` (Wren) — `checked=(value: bool)`. Shows or clears the item's check mark.
-- `indicator` (Wren) — `indicator: ("check" | "radio")?`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
-- `indicator=(_)` (Wren) — `indicator=(value: ("check" | "radio")?)`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
+- `indicator` (Wren) — `indicator: ("radio" | "check")?`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
+- `indicator=(_)` (Wren) — `indicator=(value: ("radio" | "check")?)`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
 - `enabled` (Wren) — `enabled: bool`. Lets the item be picked, or greys it out (its shortcut does nothing).
 - `enabled=(_)` (Wren) — `enabled=(value: bool)`. Lets the item be picked, or greys it out (its shortcut does nothing).
 - `visible` (Wren) — `visible: bool`. Puts the item in its menu, or leaves it out. A hidden menu can still pop up its own items.
@@ -1975,8 +1980,8 @@ A menu item — and, through its items, a menu: text, a check mark, a shortcut, 
 - `isChecked()` → `gui/toolkit.Menu.isChecked` — `isChecked() → bool`. Whether the item shows a check mark.
 - `bindChecked(_)` (Wren) — `bindChecked(signal: any)`. `checked()` that follows a signal: an open menu shows the change.
 - `indicator()` → `gui/toolkit.Menu.indicator` — `indicator()`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
-- `indicator(_)` → `gui/toolkit.Menu.indicator` — `indicator(value: ("check" | "radio")?)`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
-- `getIndicator()` → `gui/toolkit.Menu.getIndicator` — `getIndicator() → ("check" | "radio")?`. How the item shows its state, or null.
+- `indicator(_)` → `gui/toolkit.Menu.indicator` — `indicator(value: ("radio" | "check")?)`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
+- `getIndicator()` → `gui/toolkit.Menu.getIndicator` — `getIndicator() → ("radio" | "check")?`. How the item shows its state, or null.
 - `enabled(_)` → `gui/toolkit.Menu.enabled` — `enabled(value: bool)`. Lets the item be picked, or greys it out (its shortcut does nothing).
 - `isEnabled()` → `gui/toolkit.Menu.isEnabled` — `isEnabled() → bool`. Whether the item can be picked.
 - `bindEnabled(_)` (Wren) — `bindEnabled(signal: any)`. `enabled()` that follows a signal.
@@ -2618,9 +2623,20 @@ A room this program is in: its peers, its channels, and when peers come and go.
 - `joined` → `net/rooms.Room.joined` — `joined: bool (read-only)`. Whether this program is still in the room.
 - `peers()` → `net/rooms.Room.peers` — `peers() → List<string>`. The peers in the room now, by peer id (not counting this program).
 - `channel(_)` → `net/rooms.Room.channel` — `channel(name: string) → RoomChannel`. The channel called `name` (at most 12 bytes): the same one each time it is asked for.
+- `byteChannel(_)` → `net/rooms.Room.byteChannel` — `byteChannel(name: string) → ByteChannel`. The byte channel called `name` (at most 12 bytes): the same one each time it is asked for.
 - `leave()` → `net/rooms.Room.leave` — `leave()`. Leaves the room; its channels send nothing after.
 - `onJoin(_)` → `net/rooms.Room.onJoin` — `onJoin(fn: Fn(e))`. A peer came into the room (peers already in it when the handler is given count too).
 - `onLeave(_)` → `net/rooms.Room.onLeave` — `onLeave(fn: Fn(e))`. A peer left the room.
+
+## Announcement (class, import "net/rooms")
+
+A value a channel keeps telling the room: to each peer as it comes in, and to everyone now and then.
+
+- `value` → `net/rooms.Announcement.value` — `value: any (read-only)`. What it announces (null: nothing, until it is given a value).
+- `update(_)` → `net/rooms.Announcement.update` — `update(value: any)`. Announces `value` from now on, starting at once.
+- `announce()` → `net/rooms.Announcement.announce` — `announce()`. Sends the value now: to everyone, or to the one peer `to` names.
+- `announce(_)` → `net/rooms.Announcement.announce` — `announce(to: string?)`. Sends the value now: to everyone, or to the one peer `to` names.
+- `stop()` → `net/rooms.Announcement.stop` — `stop()`. Stops announcing.
 
 ## RoomChannel (class, import "net/rooms")
 
@@ -2629,7 +2645,19 @@ One kind of message in a room: send on it, and hear what arrives on it.
 - `name` → `net/rooms.RoomChannel.name` — `name: string (read-only)`. Its name.
 - `send(_)` → `net/rooms.RoomChannel.send` — `send(data: any)`. Sends `data` to every peer in the room, or to the one peer `to` names.
 - `send(_,_)` → `net/rooms.RoomChannel.send` — `send(data: any, to: string?)`. Sends `data` to every peer in the room, or to the one peer `to` names.
+- `announce(_)` → `net/rooms.RoomChannel.announce` — `announce(value: any) → Announcement`. Keeps telling the room `value` on this channel: now, to each peer that comes in, and on a heartbeat.
+- `announce(_,_)` → `net/rooms.RoomChannel.announce` — `announce(value: any, options: {heartbeatMs: num?}?) → Announcement`. Keeps telling the room `value` on this channel: now, to each peer that comes in, and on a heartbeat.
 - `onMessage(_)` → `net/rooms.RoomChannel.onMessage` — `onMessage(fn: Fn(e))`. A message arrived on the channel.
+
+## ByteChannel (class, import "net/rooms")
+
+Bytes in a room: a packet, a file's chunk, a frame of audio — sent as they are, never as text.
+
+- `name` → `net/rooms.ByteChannel.name` — `name: string (read-only)`. Its name.
+- `send(_)` → `net/rooms.ByteChannel.send` — `send(bytes: bytes)`. Sends `bytes` to every peer in the room, or to the one peer `to` names, with `meta` alongside.
+- `send(_,_)` → `net/rooms.ByteChannel.send` — `send(bytes: bytes, to: string?)`. Sends `bytes` to every peer in the room, or to the one peer `to` names, with `meta` alongside.
+- `send(_,_,_)` → `net/rooms.ByteChannel.send` — `send(bytes: bytes, to: string?, meta: any?)`. Sends `bytes` to every peer in the room, or to the one peer `to` names, with `meta` alongside.
+- `onMessage(_)` → `net/rooms.ByteChannel.onMessage` — `onMessage(fn: Fn(e))`. Bytes arrived on the channel.
 
 ## RoomMessage (value, import "net/rooms")
 
@@ -2638,6 +2666,15 @@ A message a peer sent on a channel.
 - `from` — `from: string`. Who sent it: a peer id, or `room.peerId` for a message sent to yourself.
 - `data` — `data: any`. What they sent.
 - `source` — `source: RoomChannel?`. The object the event happened to: the one whose handler or block it is.
+
+## ByteMessage (value, import "net/rooms")
+
+Bytes a peer sent on a byte channel.
+
+- `from` — `from: string`. Who sent it: a peer id, or `room.peerId` for a message sent to yourself.
+- `bytes` — `bytes: bytes`. The bytes.
+- `meta` — `meta: any`. The value sent with them (a header, a sequence number), or null.
+- `source` — `source: ByteChannel?`. The object the event happened to: the one whose handler or block it is.
 
 ## RoomJoinEvent (value, import "net/rooms")
 
@@ -3188,6 +3225,58 @@ Keeps a script's own values between runs: small settings, a high score, recent f
 - `static remove(_,_)` → `system/prefs.Prefs.remove` — `remove(app: string, key: string)`. Forgets the value stored under key for app.
 - `static keys(_)` → `system/prefs.Prefs.keys` — `keys(app: string) → List<string>`. The keys app has stored values under, sorted.
 
+## Presence (service, import "system/presence")
+
+Who is on YoreNet: the buddies online, their status, and this user's own status.
+
+- `static TOPIC_PRESENCE_CHANGED` (Wren) — `TOPIC_PRESENCE_CHANGED = "yore.buzz.presence.changed"`. The bus signal fired whenever the roster or this user's own status changes.
+- `static TOPIC_PEER_JOINED` (Wren) — `TOPIC_PEER_JOINED = "yore.buzz.presence.peer-joined"`. Fired when a Trystero lobby peer's data channel opens — payload `{ peerId }`.
+- `static TOPIC_BUDDIES` (Wren) — `TOPIC_BUDDIES = "yore.presence.buddies"`. The bus topic `buddies` changes on.
+- `static PROXY_PEER_PREFIX` (Wren) — `PROXY_PEER_PREFIX = "yore-proxy:"`. The peer-id prefix of an IRC or AIM guest this desktop hosts (not a YoreNet peer).
+- `static buddies` → `system/presence.Presence.buddies` — `buddies: List<RosterEntry> (read-only)`. Everyone on YoreNet who has announced themselves, kept current as they come, go and change status.
+- `static onBuddiesChange(_)` → `system/presence.Presence.onBuddiesChange` — `onBuddiesChange(fn: Fn(e))`. Fires each time buddies changes, for as long as the program runs.
+- `static proxyPeerIdFor(_)` → `system/presence.Presence.proxyPeerIdFor` — `proxyPeerIdFor(pubkey: string) → string`. The peer id a locally hosted IRC or AIM guest with `pubkey` goes by.
+- `static isProxyPeerId(_)` → `system/presence.Presence.isProxyPeerId` — `isProxyPeerId(peerId: string) → bool`. Whether `peerId` is a locally hosted IRC or AIM guest rather than a YoreNet peer.
+- `static getRoster()` → `system/presence.Presence.getRoster` — `getRoster() → List<RosterEntry>`. Everyone on YoreNet who has announced themselves now: `buddies`' current value.
+- `static findPeerByPubkey(_)` → `system/presence.Presence.findPeerByPubkey` — `findPeerByPubkey(pubkey: string) → string?`. The peer id `pubkey` is reachable at now, or null when they are not online.
+- `static getByPubkey(_)` → `system/presence.Presence.getByPubkey` — `getByPubkey(pubkey: string) → RosterEntry?`. The roster entry for `pubkey`, or null when they are not online.
+- `static getRecord(_)` → `system/presence.Presence.getRecord` — `getRecord(peerId: string) → RosterEntry?`. The first roster entry that comes from `peerId`, or null.
+- `static recordsForPeer(_)` → `system/presence.Presence.recordsForPeer` — `recordsForPeer(peerId: string) → List<RosterEntry>`. Every roster entry that comes from `peerId`.
+- `static getStatus()` → `system/presence.Presence.getStatus` — `getStatus() → string`. This user's own status: "available", "away", "idle" or "offline".
+- `static getAwayMessage()` → `system/presence.Presence.getAwayMessage` — `getAwayMessage() → string`. This user's away message ("" when none).
+- `static setStatus(_)` → `system/presence.Presence.setStatus` — `setStatus(status: string)`. Sets this user's status ("available", "away", …) and away message, and tells everyone.
+- `static setStatus(_,_)` → `system/presence.Presence.setStatus` — `setStatus(status: string, awayMsg: string?)`. Sets this user's status ("available", "away", …) and away message, and tells everyone.
+- `static beginAutoAway(_)` → `system/presence.Presence.beginAutoAway` — `beginAutoAway(awayMsg: string)`. Goes away by itself (the screen saver started), remembering the status to come back to.
+- `static endAutoAway()` → `system/presence.Presence.endAutoAway` — `endAutoAway()`. Comes back from an automatic away (unless the status was changed meanwhile).
+- `static noteActivity()` → `system/presence.Presence.noteActivity` — `noteActivity()`. The user did something: an idle status turns back to available.
+- `static setRoomList(_)` → `system/presence.Presence.setRoomList` — `setRoomList(rooms: List<string>)`. Tells everyone which chat rooms this user is in.
+- `static broadcastPresence()` → `system/presence.Presence.broadcastPresence` — `broadcastPresence()`. Announces this user's presence again: to everyone, or to one peer.
+- `static broadcastPresence(_)` → `system/presence.Presence.broadcastPresence` — `broadcastPresence(targetPeerId: string?)`. Announces this user's presence again: to everyone, or to one peer.
+- `static isPresenceRunning()` → `system/presence.Presence.isPresenceRunning` — `isPresenceRunning() → bool`. Whether presence is running (the user is signed on to the lobby).
+
+## RosterEntry (value, import "system/presence")
+
+Someone on YoreNet (or an IRC/AIM guest hosted here): who they are and what they are up to.
+
+- `pubkey` — `pubkey: string`. Their public key: who they are, however they are named.
+- `ecdhPubkey` — `ecdhPubkey: string`. Their encryption key (the same key today).
+- `screenName` — `screenName: string`. Their screen name.
+- `status` — `status: string`. "available", "away", "idle" or "offline".
+- `awayMsg` — `awayMsg: string`. Their away message ("" when none).
+- `profile` — `profile: string`. Their profile text.
+- `rooms` — `rooms: List<string>`. The chat rooms they are in.
+- `nowPlaying` — `nowPlaying: string`. What they are listening to ("" when nothing).
+- `playingGame` — `playingGame: string`. The game they are playing ("" when none).
+- `ts` — `ts: num`. When they last announced themselves, in milliseconds since 1970.
+- `peerId` — `peerId: string`. The peer id their messages come from.
+
+## BuddiesChangeEvent (value, import "system/presence")
+
+What a change of Presence.buddies carries.
+
+- `value` — `value: List<RosterEntry>`. The new value.
+- `previous` — `previous: List<RosterEntry>?`. The value before the change.
+
 ## OpenEvent (value, import "system/program")
 
 Which files the desktop asked the program to open.
@@ -3362,3 +3451,150 @@ What a Voice's Start event carries.
 What a Voice's End event carries.
 
 - `source` — `source: Voice?`. The object the event happened to: the one whose handler or block it is.
+
+## Tray (service, import "system/tray")
+
+Puts an icon in the system tray: a running program's glyph beside the clock, with a menu and a click.
+
+- `static add(_)` → `system/tray.Tray.add` — `add(spec: {id: string, label: string?, icon: string?, color: Color?, attention: bool?, playing: bool?, equalizer: List<num>?, menu: Menu?})`. Puts an icon in the tray, or changes the one with this id (its handlers stay).
+- `static has(_)` → `system/tray.Tray.has` — `has(id: string) → bool`. Whether an icon with this id is in the tray.
+- `static update(_,_)` → `system/tray.Tray.update` — `update(id: string, patch: {label: string?, icon: string?, color: Color?, attention: bool?, playing: bool?, equalizer: List<num>?, menu: Menu?})`. Changes some of the icon's fields, if it is in the tray.
+- `static flashActivity(_)` → `system/tray.Tray.flashActivity` — `flashActivity(id: string)`. Pulses the icon once (network traffic, a sync).
+- `static remove(_)` → `system/tray.Tray.remove` — `remove(id: string)`. Takes the icon out of the tray.
+- `static setPixels(_,_,_,_)` → `system/tray.Tray.setPixels` — `setPixels(id: string, width: num, height: num, rgba: bytes)`. Draws the icon from pixels instead of its glyph: `rgba` is width × height × 4 bytes; empty goes back to the glyph.
+- `static onClick(_,_)` → `system/tray.Tray.onClick` — `onClick(id: string, handler: Fn(e))`. Calls handler when the icon is clicked (replacing its click handler).
+- `static onContextMenu(_,_)` → `system/tray.Tray.onContextMenu` — `onContextMenu(id: string, handler: Fn(e))`. Calls handler when the icon is right-clicked (replacing its menu, if it has one).
+
+## TrayClickSample (value, import "system/tray")
+
+A click on a tray icon: where, which button, how many times, the keys held.
+
+- `source` — `source: num`. The retained tray control that owns the action, independent of its glyph.
+- `x` — `x: num`. Where the pointer was, from the screen's left edge.
+- `y` — `y: num`. Where the pointer was, from the screen's top edge.
+- `button` — `button: num`. Which button: 0 the main one.
+- `clickCount` — `clickCount: num`. 1 for a click, 2 for a double-click.
+- `pointerType` — `pointerType: ("mouse" | "touch" | "pen" | "unknown")?`. What pressed it.
+- `bounds` — `bounds: TrayRect`. The icon's box on the screen.
+- `ctrl` — `ctrl: bool`. Whether Ctrl was held.
+- `meta` — `meta: bool`. Whether the Meta (⌘) key was held.
+- `alt` — `alt: bool`. Whether Alt was held.
+- `shift` — `shift: bool`. Whether Shift was held.
+- `left` — `left: num`. Its left edge.
+- `top` — `top: num`. Its top edge.
+- `right` — `right: num`. Its right edge.
+- `bottom` — `bottom: num`. Its bottom edge.
+- `width` — `width: num`. Its width.
+- `height` — `height: num`. Its height.
+
+## TrayContextSample (value, import "system/tray")
+
+A right-click on a tray icon: where, and the keys held.
+
+- `x` — `x: num`. Where the pointer was, from the screen's left edge.
+- `y` — `y: num`. Where the pointer was, from the screen's top edge.
+- `left` — `left: num`. The icon's left edge.
+- `top` — `top: num`. The icon's top edge.
+- `right` — `right: num`. The icon's right edge.
+- `bottom` — `bottom: num`. The icon's bottom edge.
+- `modifiers` — `modifiers: TrayModifiers`. The keys held.
+- `bounds` — `bounds: TrayRect`. The icon's box on the screen.
+
+## TrayRect (value, import "system/tray")
+
+A box on the screen, in pixels (value-only samples delivered to tray owners; native events never cross the taskbar/app boundary).
+
+- `left` — `left: num`. Its left edge.
+- `top` — `top: num`. Its top edge.
+- `right` — `right: num`. Its right edge.
+- `bottom` — `bottom: num`. Its bottom edge.
+- `width` — `width: num`. Its width.
+- `height` — `height: num`. Its height.
+
+## TrayModifiers (value, import "system/tray")
+
+The keys held during a right-click.
+
+- `shift` — `shift: bool`. Whether Shift was held.
+- `alt` — `alt: bool`. Whether Alt was held.
+- `ctrl` — `ctrl: bool`. Whether Ctrl was held.
+- `meta` — `meta: bool`. Whether the Meta (⌘) key was held.
+
+## YoreNet (service, import "system/yorenet")
+
+YoreNet, the desktop's peer-to-peer network: whether it is online, coming online, and what is on it.
+
+- `static TOPIC_NETWORK_STATE` (Wren) — `TOPIC_NETWORK_STATE = "yore.network.state"`. The bus topic `networkState` changes on.
+- `static TOPIC_NETWORK_PEER_STATS` (Wren) — `TOPIC_NETWORK_PEER_STATS = "yore.network.peer-stats"`. The bus topic `peerStats` changes on.
+- `static TOPIC_NETWORK_PROGRESS` (Wren) — `TOPIC_NETWORK_PROGRESS = "yore.network.progress"`. The bus topic the connect sequence narrates itself on (a NetworkProgress).
+- `static TOPIC_NETWORK_ACTIVITY` (Wren) — `TOPIC_NETWORK_ACTIVITY = "yore.network.activity"`. The bus topic YoreNet traffic flashes on (the tray's modem glyph).
+- `static TOPIC_NETWORK_MESSAGE` (Wren) — `TOPIC_NETWORK_MESSAGE = "yore.network.message"`. The bus topic each YoreNet message is announced on as it goes (raw, unlike `getMessageLog`).
+- `static networkState` → `system/yorenet.YoreNet.networkState` — `networkState: "offline" | "connecting" | "online" (read-only)`. Whether the desktop is on YoreNet: "offline", "connecting" or "online".
+- `static peerStats` → `system/yorenet.YoreNet.peerStats` — `peerStats: PeerStats (read-only)`. How much of YoreNet the desktop is using: peers, rooms and traffic, kept current.
+- `static onNetworkStateChange(_)` → `system/yorenet.YoreNet.onNetworkStateChange` — `onNetworkStateChange(fn: Fn(e))`. Fires each time networkState changes, for as long as the program runs.
+- `static onPeerStatsChange(_)` → `system/yorenet.YoreNet.onPeerStatsChange` — `onPeerStatsChange(fn: Fn(e))`. Fires each time peerStats changes, for as long as the program runs.
+- `static getState()` → `system/yorenet.YoreNet.getState` — `getState() → "offline" | "connecting" | "online"`. Whether the desktop is on YoreNet now: `networkState`'s current value.
+- `static getLastError()` → `system/yorenet.YoreNet.getLastError` — `getLastError() → ConnectError?`. Why the last attempt to come online failed, or null.
+- `static cancelConnect()` → `system/yorenet.YoreNet.cancelConnect` — `cancelConnect()`. Stops coming online, if the desktop is still connecting.
+- `static ensureOnline()` → `system/yorenet.YoreNet.ensureOnline` — `ensureOnline()`. Brings the desktop onto YoreNet, and returns once it is online.
+- `static disconnect()` → `system/yorenet.YoreNet.disconnect` — `disconnect()`. Takes the desktop off YoreNet (while connecting, stops the attempt).
+- `static noteActivity()` → `system/yorenet.YoreNet.noteActivity` — `noteActivity()`. Flashes the tray's traffic glyph: data just moved ("tx" or "rx"; at most ten flashes a second).
+- `static noteActivity(_)` → `system/yorenet.YoreNet.noteActivity` — `noteActivity(direction: string?)`. Flashes the tray's traffic glyph: data just moved ("tx" or "rx"; at most ten flashes a second).
+- `static getRelayCount()` → `system/yorenet.YoreNet.getRelayCount` — `getRelayCount() → num`. How many of the relays that introduce peers to each other are connected (0 offline).
+- `static getConnections()` → `system/yorenet.YoreNet.getConnections` — `getConnections() → List<Connection>`. Every room the desktop is in now, with its peers (Internals' Network tab).
+- `static getMessageLog()` → `system/yorenet.YoreNet.getMessageLog` — `getMessageLog() → List<NetworkMessage>`. The last 500 messages the desktop sent and received on YoreNet, oldest first.
+- `static clearMessageLog()` → `system/yorenet.YoreNet.clearMessageLog` — `clearMessageLog()`. Empties the message log.
+
+## PeerStats (value, import "system/yorenet")
+
+How much of YoreNet the desktop is using: peers, rooms, and traffic.
+
+- `peerCount` — `peerCount: num`. Peers connected, each counted once however many rooms it shares.
+- `roomCount` — `roomCount: num`. Rooms joined.
+- `txBytes` — `txBytes: num`. Bytes sent (approximate: the size of what programs handed over).
+- `rxBytes` — `rxBytes: num`. Bytes received (approximate).
+- `txMsgs` — `txMsgs: num`. Messages sent.
+- `rxMsgs` — `rxMsgs: num`. Messages received.
+
+## ConnectError (value, import "system/yorenet")
+
+Why the last attempt to come online failed.
+
+- `message` — `message: string`. What went wrong, in words for the user.
+- `code` — `code: string`. A stable code: "webrtc-blocked", "relays-unreachable", "cancelled".
+
+## Connection (value, import "system/yorenet")
+
+One room the desktop is in.
+
+- `roomId` — `roomId: string`. The room's name.
+- `joinedAt` — `joinedAt: num`. When it was joined, in milliseconds since 1970.
+- `peers` — `peers: List<string>`. The peers in it, by peer id.
+
+## NetworkMessage (value, import "system/yorenet")
+
+One message the desktop sent or received on YoreNet.
+
+- `id` — `id: num`. Its number, counting from the first message since the page loaded.
+- `ts` — `ts: num`. When, in milliseconds on the page's clock.
+- `direction` — `direction: "tx" | "rx"`. "tx" (sent) or "rx" (received).
+- `action` — `action: string`. The channel (Trystero action) it went on.
+- `roomId` — `roomId: string`. The room.
+- `peerId` — `peerId: string?`. Who sent it (received messages), or null.
+- `target` — `target: string?`. Who it was sent to (null: everyone in the room).
+- `size` — `size: num`. Its approximate size in bytes.
+- `payload` — `payload: any`. What it carried, as a value (bytes are shown as "<n bytes>").
+
+## NetworkStateChangeEvent (value, import "system/yorenet")
+
+What a change of YoreNet.networkState carries.
+
+- `value` — `value: "offline" | "connecting" | "online"`. The new value.
+- `previous` — `previous: ("offline" | "connecting" | "online")?`. The value before the change.
+
+## PeerStatsChangeEvent (value, import "system/yorenet")
+
+What a change of YoreNet.peerStats carries.
+
+- `value` — `value: PeerStats`. The new value.
+- `previous` — `previous: PeerStats?`. The value before the change.

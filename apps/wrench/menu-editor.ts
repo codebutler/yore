@@ -10,6 +10,7 @@
 // is the same Properties control the rest of Wrench uses.
 
 import {
+  Menu,
   Box,
   PropertyGrid,
   SplitView,
@@ -172,16 +173,16 @@ export function buildMenuEditor(store: WrenchStore, opts: MenuEditorOptions): Bo
       openContextMenu(
         detail.x,
         detail.y,
-        [
+        new Menu().replaceItems([
           ...(item.separator
             ? []
             : [
-                { label: "View Code", iconName: "script", action: () => opts.viewCode(item.id) },
-                { label: "Add Submenu Item", iconName: "plus", action: addChild },
-                { separator: true },
+                new Menu("View Code").icon("script").onClick(() => opts.viewCode(item.id)),
+                new Menu("Add Submenu Item").icon("plus").onClick(addChild),
+                new Menu().separator(),
               ]),
-          { label: "Delete", iconName: "trash", action: () => store.deleteMenus([item.id]) },
-        ],
+          new Menu("Delete").icon("trash").onClick(() => store.deleteMenus([item.id])),
+        ]),
         opts.environment(),
       );
     });

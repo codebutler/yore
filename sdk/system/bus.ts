@@ -77,7 +77,20 @@ export function emit(topic: string, payload?: unknown) {
 
 // ── Properties ───────────────────────────────────────────────────────
 
-export function property<T = unknown>(topic: string, initial: T) {
+/** Named state with its last value kept: read it, set it, hear it change.
+ *  An exported `BusProperty` of a `@wren-service` module is a Wren property
+ *  of that service plus an `on<Name>Change` event (sdk/wren/gen). */
+export interface BusProperty<T> {
+  /** The current value. */
+  get(): T;
+  /** Changes the value; handlers hear it when it differs. */
+  set(next: T | Loosened<T>): void;
+  /** Hears every change as (next, prev), and once at once with the current
+   *  value (prev undefined); returns the unsubscribe. */
+  on(fn: (next: T, prev: T) => void): () => boolean;
+}
+
+export function property<T = unknown>(topic: string, initial: T): BusProperty<T> {
   // First caller wins the initial value. Later callers get the existing
   // cell so multiple modules importing the same topic see the same state.
   let found = propertyCells.get(topic);

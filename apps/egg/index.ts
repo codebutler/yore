@@ -1,3 +1,4 @@
+import { Menu } from "../../sdk/gui/toolkit.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Egg — a virtual pet you raise from an egg, on the sdk/gui toolkit. DOM-free
 // lifecycle (the no-DOM gate): windowing goes through toolkitApp; the whole
@@ -44,15 +45,16 @@ export function create() {
       id: TRAY_ID,
       label: "Egg",
       icon: "px-egg",
-      onClick: () => void toggleAppVisibility("egg"),
-      onContextMenu: (e) =>
-        openContextMenu(
-          e.x,
-          e.y,
-          [{ label: "Quit", action: () => quitApp("egg") }],
-          desktopEnvironment(),
-        ),
     });
+    tray.onClick(TRAY_ID, () => void toggleAppVisibility("egg"));
+    tray.onContextMenu(TRAY_ID, (e) =>
+      openContextMenu(
+        e.x,
+        e.y,
+        new Menu().add(new Menu("Quit").onClick(() => void quitApp("egg"))),
+        desktopEnvironment(),
+      ),
+    );
   }
 
   function onShow(view: EggView): void {

@@ -54,8 +54,6 @@ export function lintDescriptor(desc: AnyDesc): string[] {
   const checkType = (where: string, ty: WrenType, topLevel: boolean): void => {
     if (ty.type === "enum" && (ty.options ?? []).length < 2)
       out.push(`${where}: an enum needs at least two options.`);
-    if (ty.type === "bytes" && !topLevel)
-      out.push(`${where}: t.bytes is only a whole param or return, never nested.`);
     if (ty.type === "void" && !topLevel) out.push(`${where}: t.void is only a return type.`);
     if (ty.type === "fn" && Object.keys(ty.params ?? {}).length > MAX_FN_PARAMS)
       out.push(`${where}: a block takes at most ${MAX_FN_PARAMS} parameters.`);

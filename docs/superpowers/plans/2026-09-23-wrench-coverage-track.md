@@ -719,7 +719,21 @@ worker.
 4. **TypeScript placement (committed follow-up, right after G4).** The
    toolkit `Canvas`'s `onUpdate`/`onPaint(e.painter)` for TypeScript apps,
    drawing in an app-owned worker; a TypeScript sample; the TS examples
-   run, not only compile.
+   run, not only compile. As built: `Canvas.painterWorker(new URL("./x.ts",
+   import.meta.url))` spawns the app's module worker, which registers
+   `onUpdate`/`onPaint`/`onMessage` on `workerCanvas()`
+   (`sdk/gui/drawing-worker.ts`); the page sends state with the returned
+   `PainterWorker`'s `post` and asks for a picture with `refresh()`. The
+   canvas's pacing is the Wren one: `DrawingThread.frame` asks the worker
+   for each Update/Paint, and it answers `idle` (and `committed`). The shell
+   installs the spawner (sdk/gui cannot start a worker); the Wren worker and
+   the painter worker share one surface host (`surface-host.ts`). A backing
+   the app fixed (`Canvas.backing`) keeps its pixels: the painter draws in
+   them at density 1. **Clock** is the consumer: its analog face moved from
+   a page-side scene, with hand-picked light/dark RGB, to its painter worker
+   with theme colours. The TypeScript examples compile
+   (`ts-examples.test.ts`); running them needs a browser worker, so Clock
+   is the run.
 
 **Files.** `vendor/wren/wren_host.c` (+ rebuilt `wren.mjs`/`wren.wasm`),
 `sdk/wren/{vm-worker,worker-protocol,worker-client,main,types}.ts`,
@@ -830,10 +844,19 @@ when it moves onto it; `to: room.peerId` is the SELF loopback; the room is
 left when the program ends. Beacon is its first TypeScript consumer;
 `chat-room.wrench` the sample (two test runs on one in-memory hub,
 `sdk/wren/runtime/test-rooms.ts`, talk to each other). Channels carry JSON
-values only: a bytes path (Wire's chunk transfer) is a follow-up. (2)
-`yorenet.ts` + `presence.ts` tagged, with the generator learning bus
-properties (a Wren property plus a `<Name>Change` event, § 5.6 of the
-bindings plan) and every app moved off `getTrystero`/`SELF`. (3) Buzz's
+values only: a bytes path (Wire's chunk transfer) is a follow-up. (2a) `yorenet.ts` + `presence.ts` tagged: each split into a public face over
+its `internal/` implementation, the generator learning bus properties (a
+Wren property plus an `on<Name>Change` event, § 5.6 of the bindings plan),
+presence started and stopped by the chat service rather than by Buzz, and
+`getTrystero`/`SELF` left to the apps not yet on Rooms through the public,
+non-service `yorenet/trystero.ts`. (2b) Rooms gains byte channels
+(`room.byteChannel(name)`: bytes plus a `meta` value per message, which the
+generator carries as a Wren byte String — bytes inside a value or a block's
+arguments now cross the JSON wire, one character per byte) and
+`channel.announce(value)` → `Announcement` (the presence dance: a hello to
+each peer as it comes in, retries, a heartbeat; `update` replaces the
+value); Doom, Chopper and Wire move onto Rooms, Buzz's lobby speaks peer ids
+(`selfPeerId()` is its loopback), and `trystero.ts` is deleted. (3) Buzz's
 chat rooms, YoreLink sessions, sockets, Nostr, Post. *The original text:* The runtime work is a **typed room API that
 does not exist today**: `js/network/rooms.ts` (`joinRoom(name)` → a `Room`
 class with `send`/`on`/`peers`/`onJoin`/`onLeave`/`leave`, bytes over

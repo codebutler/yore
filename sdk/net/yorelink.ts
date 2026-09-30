@@ -23,7 +23,8 @@ import {
   decoding,
   type Y,
 } from "../../vendor/yjs/yjs.mjs";
-import { ensureOnline, getTrystero, networkState } from "../system/yorenet.ts";
+import { ensureOnline, networkState } from "../system/yorenet.ts";
+import { getTrystero } from "../system/yorenet/internal/fabric.ts";
 import { installPresenceProtocol } from "../system/presence/internal/protocol.ts";
 import {
   current as currentIdentity,

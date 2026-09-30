@@ -15,7 +15,7 @@ interface FakeRun {
   intents: ProgramIntent[];
 }
 
-function harness(opts: { endAtStart?: string } = {}) {
+function harness(opts: { endAtStart?: string; launch?: "raise" | "new-window" } = {}) {
   const runs: FakeRun[] = [];
   const log: string[] = [];
   const showing = new Set<Window>();
@@ -41,15 +41,26 @@ function harness(opts: { endAtStart?: string } = {}) {
         deliver(intent: ProgramIntent) {
           run.intents.push(intent);
         },
+        raise() {
+          for (const w of run.wins) showing.add(w);
+          log.push("raise");
+        },
+        newWindow() {
+          log.push("new window");
+        },
       } as unknown as RunHandle;
     },
-    load: async () => ({ project: blankProject(), title: "Clock", path: "/Home/Library" }),
+    load: async () => {
+      const project = blankProject();
+      const app = { ...project.project.app, launch: opts.launch ?? "raise" };
+      return {
+        project: { ...project, project: { ...project.project, app } },
+        title: "Clock",
+        path: "/Home/Library",
+      };
+    },
     quit: () => log.push("quit"),
     isSelf: (e) => e.appId === "droplet:Clock" || e.id === "own",
-    showWindow: (w) => {
-      showing.add(w);
-      log.push("raise");
-    },
     hideWindow: (w) => {
       showing.delete(w);
       log.push("hide");
@@ -149,5 +160,13 @@ describe("made app lifecycle", () => {
       { kind: "url", url: "notes:new?x=1", scheme: "notes", rest: "new?x=1" },
       { kind: "url", url: "Notes:open", scheme: "notes", rest: "open" },
     ]);
+  });
+
+  test('Launch "new window": a relaunch opens a new copy instead of raising', async () => {
+    const h = harness({ launch: "new-window" });
+    await h.app.show();
+    await h.app.show();
+    expect(h.log).toEqual(["new window"]);
+    expect(h.runs[0]!.intents).toEqual([{ kind: "launch" }]);
   });
 });

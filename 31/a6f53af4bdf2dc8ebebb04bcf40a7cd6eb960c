@@ -1,0 +1,120 @@
+apps/help/wren-examples.test.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 50,65,695-725,791-793
+sdk/wren/generated/system/sync/index.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 1-14
+scripts/e2e/xp-tools-repro.mjs
+  s_1a5e6f788db575::t_2ae32ff3dba74e 203
+sdk/system/sync.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 1-8,10-33,35-37,40-41,43,45-59,61-67,69-72,75-83,87-101,104-114,116-146,149-151,154-157
+scripts/e2e/atlas-editions-shot.mjs
+  s_1a5e6f788db575::t_2ae32ff3dba74e 39
+sdk/wren/generated/system/sync/SyncShare.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 1-28
+apps/wrench/samples/shelf.wrench
+  s_1a5e6f788db575::t_2ae32ff3dba74e 1-185
+apps/settings-packages/view.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 29-33,57,62,70,74,83,88-89,106-108,130-131,136,142,177
+apps/wrench/new-project-view.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 28
+sdk/system/packages/internal/install.test.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 1-428
+sdk/system/program.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 195-196
+apps/settings-sync/store.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 1,5,9-10,13,15-16,19-20,23-24,35-36
+apps/wrench/sample-catalog.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 166-170
+  s_1a5e6f788db575::t_972803e44fa62c 165
+sdk/wren/generated/system/sync/host.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 1-35
+.claude/rules/disc-packages.md
+  s_1a5e6f788db575::t_2ae32ff3dba74e 12,128,137-140
+sdk/wren/runtime/test-shelf.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 1-82
+sdk/wren/generated/system/sync/Sync.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 1-50
+scripts/check-layer-direction.ledger.json
+  s_1a5e6f788db575::t_2ae32ff3dba74e 18
+apps/omnia/reader-host.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 17
+sdk/wren/generated/system/packages/index.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 1-14
+sdk/system/sync/internal/shares.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 1-118
+sdk/wren/generated/index.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 39,49,88,98
+apps/wrench/samples.test.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 23,91,333-356
+  s_1a5e6f788db575::t_3c87ff4a39c577 357-359
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_1a5e6f788db575::t_2ae32ff3dba74e 974-984
+apps/omnia/view.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 51
+sdk/wren/generated/system/packages/PackageInfo.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 1-38
+sdk/system/packages.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 1-10,13-35,38-103,107,109,111-116,120-122,124-131,135-138,140-142,146-149,151-156,160,162-163,165-170
+docs/wren/SIGNATURES.md
+  s_1a5e6f788db575::t_2ae32ff3dba74e 4572-4598,4899-4922
+  s_1a5e6f788db575::t_a899c967073944 4923
+sdk/system/packages/cancel.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 1-5
+sdk/system/packages/internal/files-install.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 31
+sdk/wren/generated/system/packages/Packages.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 1-57
+sdk/wren/generated/system/packages/host.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 1-25
+sdk/wren/runtime/test-run.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 31,120-121,811
+sdk/system/packages/internal/install.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 1-548
+sdk/wren/generated/host.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 37,47,82,92
+scripts/e2e/atlas-vintage-shot.mjs
+  s_1a5e6f788db575::t_2ae32ff3dba74e 49
+apps/atlas/data-source.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 21-22
+apps/machines/index.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 902
+CLAUDE.md
+  s_1a5e6f788db575::t_2ae32ff3dba74e 92
+apps/settings-sync/index.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 3,32-33
+apps/settings-sync/view.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 27,53,121,136,151
+scripts/e2e/atlas-detail-shot.mjs
+  s_1a5e6f788db575::t_2ae32ff3dba74e 50
+scripts/e2e/disc-install.mjs
+  s_1a5e6f788db575::t_2ae32ff3dba74e 21
+sdk/system/packages/internal/linux-channel.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 11
+sdk/system/packages/internal/manage.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 1-101
+sdk/system/packages/blob.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 1-5
+sdk/system/scripting/internal/permissions.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 202-209
+sdk/system/packages/internal/files-install.test.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 13
+sdk/system/sync/watch.ts
+  s_1a5e6f788db575::t_2ae32ff3dba74e 1-6
+apps/help/sdk-index.json
+  s_1a5e6f788db575::t_91113e4d5f068a 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "31a6f53af4bdf2dc8ebebb04bcf40a7cd6eb960c",
+  "prompts": {},
+  "sessions": {
+    "s_1a5e6f788db575": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f024959d-9f51-4986-a315-37a15523d936",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

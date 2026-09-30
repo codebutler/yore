@@ -18,6 +18,7 @@ import { Font as T_Font } from "../../../../std/font.ts";
 import type { AxisSizing as U_AxisSizing } from "../../../../gui/sizing.ts";
 import type { Length as U_Length } from "../../../../platform/renderer/types.ts";
 import { membersWidgetNode } from "../widget-kernel/host.ts";
+import { wrapDocument } from "../document/host.ts";
 import { wrapRun } from "../styled-text/host.ts";
 import { wrapWidgetNode } from "../widget-kernel/host.ts";
 
@@ -1631,7 +1632,10 @@ export const wrapTextArea = handleClass(D.TextArea, M.TextArea, membersTextArea)
 export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
   const base = membersWidget(o);
   return {
-    props: { ...base.props },
+    props: {
+      ...base.props,
+      document: { get: () => (o.document == null ? null : wrapDocument.wrap(o.document)) },
+    },
     methods: {
       ...base.methods,
       title: (a, _c) => {

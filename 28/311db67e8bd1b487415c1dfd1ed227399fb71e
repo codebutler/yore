@@ -1,0 +1,110 @@
+sdk/wren/runtime/print-view.test.ts
+  s_79a33e3faac997::t_93426500c8c744 2
+  s_79a33e3faac997::t_3d295955405de5 17,32
+scripts/check-public-imports.mjs
+  s_79a33e3faac997::t_539276247133d9 51
+sdk/wren/runtime/form-model.ts
+  s_79a33e3faac997::t_0cdf75a16cee9b 32-37,54-55,257,414,425,440,457,475,497,516,587-588,738,759-760,1075,1098-1099,1221-1226,1249
+sdk/wren/runtime/runtime.ts
+  s_79a33e3faac997::t_fdb1651963e6c4 154-155,542-543,985,1390,1421,1485,1563,2156,2298
+  s_79a33e3faac997::t_3d295955405de5 1534-1537
+sdk/wren/runtime/run-view.test.ts
+  s_79a33e3faac997::t_93426500c8c744 5,47,89,110,123
+apps/wrench/props.test.ts
+  s_79a33e3faac997::t_3d295955405de5 135-137,160-171,173-184,194-200,239-245,252-257,293-295,318-320,323-325,329-330,341-343,358-360,396-398,412-414,451-454,456
+  s_79a33e3faac997::t_93426500c8c744 2,35,38,43,47,65,83,96,106,115,117,119,121,123,125,127,131,133,138,140,142,144,146,148,153,172,187,193,205-206,211,234,237,246,259,261,269-270,273,279,286-287,292,299,309-310,321,344,376,391,393,395,403,408-409,411,416,420,427,448,470
+apps/wrench/problems.test.ts
+  s_79a33e3faac997::t_93426500c8c744 9,120-122,187
+apps/wrench/project-store.ts
+  s_79a33e3faac997::t_cd8f0b7ae87ade 20,226-227
+apps/wrench/collab-model.ts
+  s_79a33e3faac997::t_cd8f0b7ae87ade 49,703-704
+sdk/wren/runtime/prelude.test.ts
+  s_79a33e3faac997::t_93426500c8c744 2,132
+sdk/wren/runtime/run-view.ts
+  s_79a33e3faac997::t_698e4f496d0cd8 351
+  s_79a33e3faac997::t_a1a9c399193651 2,35-40,144,150,202,292,301,334,362,482,535
+sdk/wren/runtime/controls/registry.ts
+  s_79a33e3faac997::t_3d295955405de5 133
+  s_79a33e3faac997::t_d45c1d79fdfcb6 11,67-132,134-184
+sdk/wren/runtime/controls/project-controls.ts
+  s_79a33e3faac997::t_fb7fdedeb50b70 1-12
+sdk/wren/runtime/label-targets.test.ts
+  s_79a33e3faac997::t_93426500c8c744 5,11,33
+sdk/wren/runtime/print-model.ts
+  s_79a33e3faac997::t_26a79016d88d17 98
+  s_79a33e3faac997::t_1a2dc5666025e4 12
+sdk/wren/runtime/print-view.ts
+  s_79a33e3faac997::t_1a2dc5666025e4 26
+  s_79a33e3faac997::t_26a79016d88d17 40,54,94,101,113-118,122
+  s_79a33e3faac997::t_698e4f496d0cd8 70
+sdk/wren/runtime/test-wiring.ts
+  s_79a33e3faac997::t_d0b8ffb404d6da 10,36
+apps/wrench/props.ts
+  s_79a33e3faac997::t_3d295955405de5 288-292
+  s_79a33e3faac997::t_77348978c7c04c 23,217-221,224-227,230,281-285,474,480,506-511,526,590,600,619
+sdk/wren/runtime/shared-handlers.test.ts
+  s_79a33e3faac997::t_3d295955405de5 142-146
+  s_79a33e3faac997::t_93426500c8c744 11,47,71-72,133,158
+apps/wrench/clipboard.ts
+  s_79a33e3faac997::t_698e4f496d0cd8 106-108
+apps/wrench/format.ts
+  s_79a33e3faac997::t_698e4f496d0cd8 37,192
+apps/wrench/language-provider.ts
+  s_79a33e3faac997::t_3d295955405de5 275
+  s_79a33e3faac997::t_698e4f496d0cd8 274,296,337
+  s_79a33e3faac997::t_dfe09944d93646 25-26
+  s_79a33e3faac997::t_2e33fe92d9efc7 365,449-476
+  s_79a33e3faac997::t_df5d4a2489e393 477-479
+sdk/wren/runtime/prelude.ts
+  s_79a33e3faac997::t_d0b8ffb404d6da 73,819-821,827-828,840
+  s_79a33e3faac997::t_3d295955405de5 822-826
+apps/wrench/view.ts
+  s_79a33e3faac997::t_d2e68d120c325e 98-99,372-374,790-793,893,895,951,1075,1113,1263,2542,2635,2642-2643
+sdk/wren/runtime/test-run.ts
+  s_79a33e3faac997::t_1187672b9396e8 42-43,265,285,366,899,925,1099
+sdk/wren/runtime/form-model.test.ts
+  s_79a33e3faac997::t_3d295955405de5 1002-1004
+  s_79a33e3faac997::t_709637afa621df 185-188,196-203,721-733
+  s_79a33e3faac997::t_93426500c8c744 2,44,344,532,991,999,1001,1018
+  s_79a33e3faac997::t_a8ed9398133c62 189-195
+sdk/wren/language/types.ts
+  s_79a33e3faac997::t_2e33fe92d9efc7 429-432
+apps/wrench/store.ts
+  s_79a33e3faac997::t_3d295955405de5 1129,1164,1389,1578
+  s_79a33e3faac997::t_c0675cb5b08003 73-77,242-244,762-768,771,807-812,814,828,866,1031,1486,1493,1509,1528-1530,1535-1536,1555
+  s_79a33e3faac997::t_f8b347110e1b5b 1002,1015,1020,1104,1184,1191,1570,1572
+  s_79a33e3faac997::t_3792f2eefcaea4 1281,1286
+  s_79a33e3faac997::t_251b0464c9b3b7 72
+apps/wrench/verbs.ts
+  s_79a33e3faac997::t_cd8f0b7ae87ade 12-13,45-48,51-53,68-71
+apps/wrench/language-provider.test.ts
+  s_79a33e3faac997::t_2e33fe92d9efc7 660-700
+sdk/wren/runtime/drag-drop.test.ts
+  s_79a33e3faac997::t_93426500c8c744 10,189
+  s_79a33e3faac997::t_3d295955405de5 188
+sdk/wren/runtime/label-targets.ts
+  s_79a33e3faac997::t_26a79016d88d17 15,23
+  s_79a33e3faac997::t_1a2dc5666025e4 9
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_79a33e3faac997::t_93426500c8c744 8,10,86-88,92
+sdk/wren/runtime/project-model.test.ts
+  s_79a33e3faac997::t_3d295955405de5 294-298
+  s_79a33e3faac997::t_93426500c8c744 2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "28311db67e8bd1b487415c1dfd1ed227399fb71e",
+  "prompts": {},
+  "sessions": {
+    "s_79a33e3faac997": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d92a49-3dcc-4292-8714-bc6dcd229a6a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

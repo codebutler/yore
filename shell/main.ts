@@ -35,6 +35,8 @@ import { initWindowShortcuts } from "./window-shortcuts.ts";
 import { initVirtualDesktops } from "../sdk/system/desktops.ts";
 import { initRunDialog } from "./run-dialog.ts";
 import { providePickerBrowseView } from "../sdk/system/dialog/internal/file-picker-browse.ts";
+import { providePainterWorkers } from "../sdk/gui/internal/painter-workers.ts";
+import { spawnPainterWorker } from "../sdk/platform/drawing/painter-worker-host.ts";
 import { runStartupItems } from "./startup.ts";
 import { installAppTable } from "./app-table.ts";
 import { startAppProviders } from "../sdk/system/apps.ts";
@@ -100,6 +102,8 @@ async function startSession() {
   // VFS is already open; the first phase report starts the readout's clock.
   reportBootPhase("vfs");
 
+  // Canvas.painterWorker(url): a TypeScript app's drawing worker.
+  providePainterWorkers(spawnPainterWorker);
   // The file picker (a system dialog) shows the file manager's browse view,
   // which is shell chrome; hand it over here instead of the picker importing
   // it. Loaded the first time a picker opens.

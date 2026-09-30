@@ -539,8 +539,8 @@ There is no module table and no module tag: `wrenModulePath` in
 it names a module's service class after the file's basename in PascalCase
 (`file-picker.ts` → `FilePicker`). A class is named by the basename and nothing
 else (`files.ts` → `Files`, `timers.ts` → `Timers`); `@wren-service <Name>`
-exists for a brand the basename cannot spell — `yorenet.ts` → `YoreNet` is
-the one module that uses it. Both are
+exists for a brand the basename cannot spell — `yorenet.ts` → `YoreNet` and
+`yorelink.ts` → `YoreLink` are the modules that use it. Both are
 table-tested in `sdk/wren/gen/gen.test.ts`, so moving TypeScript files (the
 #1123 reorg) is a data change: the classes follow their files. The
 hand-written library modules follow the same rule by their own path

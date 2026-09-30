@@ -19,6 +19,7 @@ import { menuRows, type Menu } from "../../sdk/gui/internal/menu-tree.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { createTestMailbox } from "../../sdk/wren/runtime/test-mail.ts";
 import { createTestChatHub } from "../../sdk/wren/runtime/test-chat.ts";
+import { createTestSessionHub } from "../../sdk/wren/runtime/test-session.ts";
 import { createTestRoomHub } from "../../sdk/wren/runtime/test-rooms.ts";
 import { tick } from "../../sdk/wren/test-vm.ts";
 import { APPS, registerApps, type AppManifest } from "../../sdk/system/apps.ts";
@@ -90,6 +91,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "stopwatch.wrench",
     "tic-tac-toe.wrench",
     "todo-code.wrench",
+    "two-player-tic-tac-toe.wrench",
   ]);
   // The gallery lists exactly the committed samples.
   const { SAMPLES } = await import("./sample-catalog.ts");
@@ -317,6 +319,67 @@ describe("Note to Self", () => {
     expect(note.get("subject", "value")).toBe("");
     expect(note.vm.errors()).toEqual([]);
     note.vm.dispose();
+  });
+});
+
+describe("Tic-Tac-Toe for Two", () => {
+  test("a host and a guest share one board over a YoreLink session", async () => {
+    const sessions = createTestSessionHub();
+    const settle = async () => {
+      for (let i = 0; i < 6; i++) await tick();
+    };
+    const ada = await run(loadProject("two-player-tic-tac-toe.wrench"), {
+      sessions,
+      screenName: "Ada",
+    });
+    expect(ada.get("status", "text")).toBe("Host a game or join one");
+    await ada.fire("hostButton", "Click");
+    await settle();
+    const invite = String(ada.get("invite", "value"));
+    expect(invite.startsWith("yorelink:join?")).toBe(true);
+    expect(ada.get("status", "text")).toBe("Waiting for a second player");
+    // Nobody to play with yet: the cell stays empty.
+    await ada.fire("cell4", "Click");
+    expect(ada.get("cell4", "text")).toBe("");
+
+    const grace = await run(loadProject("two-player-tic-tac-toe.wrench"), {
+      sessions,
+      screenName: "Grace",
+    });
+    grace.type("invite", "value", invite);
+    await grace.fire("joinButton", "Click");
+    await settle();
+    expect(grace.get("status", "text")).toBe("Their move");
+    expect(ada.get("status", "text")).toBe("Your move (X)");
+    expect(ada.get("people", "text")).toBe("Ada (host), Grace (peer)");
+
+    await ada.fire("cell4", "Click");
+    await settle();
+    expect(grace.get("cell4", "text")).toBe("X");
+    expect(grace.get("status", "text")).toBe("Your move (O)");
+    // Not O's turn on Ada's side, and X cannot move twice.
+    await ada.fire("cell0", "Click");
+    await settle();
+    expect(grace.get("cell0", "text")).toBe("");
+
+    for (const [who, cell] of [
+      [grace, "cell0"],
+      [ada, "cell3"],
+      [grace, "cell1"],
+      [ada, "cell5"],
+    ] as const) {
+      await who.fire(cell, "Click");
+      await settle();
+    }
+    expect(ada.get("status", "text")).toBe("You win!");
+    expect(grace.get("status", "text")).toBe("X wins");
+
+    await grace.fire("newButton", "Click");
+    await settle();
+    expect(ada.get("cell4", "text")).toBe("");
+    expect(ada.get("status", "text")).toBe("Your move (X)");
+    ada.vm.dispose();
+    grace.vm.dispose();
   });
 });
 

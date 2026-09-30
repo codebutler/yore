@@ -13,6 +13,7 @@ import { blankProject, replaceForm } from "./project-model.ts";
 import { addMenuItem, setMenuProp } from "./menu-model.ts";
 import { preludeForms, preludeSource } from "./prelude.ts";
 import { startTestRun } from "./test-run.ts";
+import { wireByName } from "./test-wiring.ts";
 
 /** button1 ("1"), button2 ("2"), a label1 display and a Checkbox. */
 function keypad(code: string): FormDoc {
@@ -27,7 +28,9 @@ function keypad(code: string): FormDoc {
   return setCode(doc, code);
 }
 
-const run = (doc: FormDoc) => startTestRun(replaceForm(blankProject(), "f_1", doc));
+/** The fixtures' `button1_Click`-style handlers are wired by their names
+ *  (test-wiring.ts), as the Events panel would wire them. */
+const run = (doc: FormDoc) => startTestRun(wireByName(replaceForm(blankProject(), "f_1", doc)));
 
 describe("shared handlers", () => {
   test("controls of different types share one handler; e.source is the control", async () => {
@@ -118,19 +121,28 @@ class Form1 is Form {
     sample.vm.dispose();
   });
 
-  test("no assignment keeps the default <Name>_<Event> handler; assigned replaces it", async () => {
+  test("an event runs only the method it is wired to; a method's name means nothing", async () => {
     let doc = keypad(`import "gui/form" for Form
 class Form1 is Form {
-  button1_Click() { System.print("default") }
+  button1_Click() { System.print("named for it") }
   shared(e) { System.print("shared " + e.source.text) }
+  Form_Load(e) { System.print("named for the form") }
 }
 `);
     doc = setHandler(doc, ["b2"], "Click", "shared");
-    const sample = await run(doc);
+    // No fixture wiring here: only what the Events panel set.
+    const sample = await startTestRun(replaceForm(blankProject(), "f_1", doc));
     await sample.fire("button1", "Click");
     await sample.fire("button2", "Click");
-    expect(sample.vm.output()).toBe("default\nshared 2\n");
+    expect(sample.vm.output()).toBe("shared 2\n");
+    // Wired, the same method runs; unwired again, it does not.
     sample.vm.dispose();
+    const wired = await startTestRun(
+      replaceForm(blankProject(), "f_1", setHandler(doc, ["b1"], "Click", "button1_Click")),
+    );
+    await wired.fire("button1", "Click");
+    expect(wired.vm.output()).toBe("named for it\n");
+    wired.vm.dispose();
   });
 
   test("code setting a property fires no handler, default or shared (M1.2)", async () => {

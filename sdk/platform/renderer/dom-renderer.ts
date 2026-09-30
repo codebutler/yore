@@ -4087,7 +4087,7 @@ function richTextCommand(
         result: {
           type: "format-state",
           value: {
-            active: new Set(action.commands.filter((command) => state.active.has(command))),
+            active: action.commands.filter((command) => state.active.has(command)),
             block: state.block,
           },
         },

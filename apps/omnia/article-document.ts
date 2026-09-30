@@ -11,7 +11,6 @@
 import { Color } from "../../sdk/std/color.ts";
 import { run, type Run } from "../../sdk/gui/styled-text.ts";
 import type { Block, StyledDocument } from "../../sdk/gui/styled-document.ts";
-import type { DocumentResource } from "../../sdk/gui/toolkit.ts";
 
 export interface ReaderAsset {
   readonly key: string;
@@ -30,7 +29,9 @@ export interface OmniaArticle {
 }
 
 /** An image's state, or the notice's (shown, installing, failed, hidden). */
-export type ReaderResource = DocumentResource | { readonly state: "ready" };
+export type ReaderResource =
+  | { readonly state: "ready"; readonly source?: string }
+  | { readonly state: "loading" | "missing" | "hidden" };
 
 /** The `omnia:` address of an in-article cross-reference. */
 export function xrefHref(title: string): string {

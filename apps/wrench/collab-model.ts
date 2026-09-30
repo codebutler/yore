@@ -256,7 +256,7 @@ function writeOrder(arr: Y.Array<string>, next: readonly string[]): void {
 
 /** Whole-token splices; `tight` trims each to the characters that differ.
  *  An app edit replaces whole identifiers, so two peers renaming the same
- *  handler at once merge as a clean concatenation (`ok_Clickcancel_Click`)
+ *  form at once merge as a clean concatenation (`class OkCancel is Form`)
  *  that repairRenames can recognise. A repair deletes only the characters it
  *  must, so two peers making the same repair delete the same items. */
 function writeCode(text: Y.Text, next: string, tight = false): void {
@@ -519,14 +519,15 @@ export function readProject(ydoc: Y.Doc): ProjectDoc | null {
 // write it, so no two peers race to write different answers.
 
 /**
- * Two peers renamed the same control (or form, or module) at once. The name
- * is one field — last writer wins, and both peers agree which. But each
- * rename also rewrote the handler names in the code, and those token
- * rewrites both land: `button1_Click` renamed to ok by one peer and cancel
- * by the other merges as `ok_Clickcancel_Click`. The peer whose name LOST
- * sees its name change from L (its own) to W, and it alone knows L — so it
- * takes its own rewrite back out, leaving `cancel_Click`. Deleting the same
- * characters is idempotent in Yjs, so even two peers doing it converge.
+ * Two peers renamed the same form (or module) at once. The name is one
+ * field — last writer wins, and both peers agree which. But each rename also
+ * rewrote the class line in the code, and those token rewrites both land:
+ * `class Form1` renamed to Ok by one peer and Cancel by the other merges as
+ * `class OkCancel`. The peer whose name LOST sees its name change from L
+ * (its own) to W, and it alone knows L — so it takes its own rewrite back
+ * out, leaving `class Cancel`. Deleting the same characters is idempotent
+ * in Yjs, so even two peers doing it converge. (A control's rename writes
+ * no code: its handlers are methods whose names mean nothing.)
  */
 export function repairRenames(before: ProjectDoc, after: ProjectDoc): ProjectDoc {
   let changed = false;
@@ -541,11 +542,6 @@ export function repairRenames(before: ProjectDoc, after: ProjectDoc): ProjectDoc
     if (!was) return f;
     const pairs: Array<[string, string]> = [];
     if (was.form.name !== f.doc.form.name) pairs.push([was.form.name, f.doc.form.name]);
-    const names = new Map([...was.controls, ...was.menus].map((c) => [c.id, c.name]));
-    for (const c of [...f.doc.controls, ...f.doc.menus]) {
-      const old = names.get(c.id);
-      if (old && old !== c.name) pairs.push([old, c.name]);
-    }
     if (!pairs.length) return f;
     const code = renames(pairs, f.doc.code);
     return code === f.doc.code ? f : { id: f.id, doc: { ...f.doc, code } };
@@ -559,29 +555,14 @@ export function repairRenames(before: ProjectDoc, after: ProjectDoc): ProjectDoc
   return changed ? { ...after, forms, modules } : after;
 }
 
-/** One peer's `lost` rename concatenated with the winner's `won`, in any
- *  handler name (`<name>_<Event>`) or class line (`class <Name>`). */
+/** One peer's `lost` rename concatenated with the winner's `won` in a class
+ *  line (`class <Name>`). */
 function fixConcatenations(code: string, lost: string, won: string): string {
   const tokens = codeTokens(code);
   let hit = false;
   let prevWord = "";
   const out = tokens.map((t) => {
-    let fixed = t;
-    if (prevWord === "class" && (t === lost + won || t === won + lost)) fixed = won;
-    else {
-      for (const [first, second] of [
-        [lost, won],
-        [won, lost],
-      ] as const) {
-        if (!t.startsWith(first + "_")) continue;
-        const rest = t.slice(first.length + 1);
-        // rest = "<Event><second>_<Event>"
-        const at = rest.indexOf(second + "_");
-        if (at <= 0) continue;
-        const event = rest.slice(0, at);
-        if (rest.slice(at + second.length + 1) === event) fixed = `${won}_${event}`;
-      }
-    }
+    const fixed = prevWord === "class" && (t === lost + won || t === won + lost) ? won : t;
     if (fixed !== t) hit = true;
     if (!/^\s+$/.test(t)) prevWord = t;
     return fixed;

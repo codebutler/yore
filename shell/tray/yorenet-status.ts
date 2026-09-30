@@ -4,7 +4,7 @@
 // neither this module nor the toolkit sits in main.ts's boot graph.
 //
 // It is a pure view over the fabric's bus signals (networkState,
-// peerStatsProp, TOPIC_NETWORK_PROGRESS) and drives it only through the public
+// peerStats, TOPIC_NETWORK_PROGRESS) and drives it only through the public
 // API (ensureOnline / disconnect / cancelConnect).
 //
 // Built from sdk/gui toolkit widgets — every visual property is a fluent call,
@@ -25,10 +25,9 @@ import {
   cancelConnect,
   getState,
   getLastError,
-  getPeerStats,
   getRelayCount,
   networkState,
-  peerStatsProp,
+  peerStats,
   TOPIC_NETWORK_PROGRESS,
   type NetworkProgress,
 } from "../../sdk/system/yorenet.ts";
@@ -335,7 +334,7 @@ function bindFabricSignals() {
   if (bound) return;
   bound = true;
   networkState.on(() => updateModalForState());
-  peerStatsProp.on(() => updateModalForState());
+  peerStats.on(() => updateModalForState());
   busOn<NetworkProgress>(TOPIC_NETWORK_PROGRESS, ({ text, frac }) => {
     setStatus(text);
     if (frac != null) setProgress(frac);
@@ -391,7 +390,7 @@ function updateModalForState() {
   {
     setShown(modalEls.stats, state === "online");
     if (state === "online") {
-      const { peerCount, roomCount, txMsgs, rxMsgs } = getPeerStats();
+      const { peerCount, roomCount, txMsgs, rxMsgs } = peerStats.get();
       modalEls.statPeers.text(String(peerCount));
       modalEls.statRooms.text(String(roomCount));
       modalEls.statRelays.text(String(getRelayCount()));

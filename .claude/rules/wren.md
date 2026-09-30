@@ -89,9 +89,24 @@ lookup, and never hand-builds a completion list.
   - `receiver(unit)` — the class `this` is in TOP-LEVEL code (Slide: the
     card or button a script belongs to). Bare lowercase names then resolve
     to its members, exactly as inside a class body.
-  - `handlers(unit)` — methods the runtime calls by name (`Names_DblClick`,
-    a Slide `mouseUp`), with `paramTypes` so a declared handler's
-    parameters are typed (`e` in `text1_KeyDown(e)` is a KeySample).
+  - An `imported` unit (`{ module, library }`) is a module of another
+    project the program imports (a Wrench library, F12): its classes are
+    `origin: "project"` — built from source like the program's (hover
+    "Declared in", Go to Definition into the unit, return inference), but
+    another module's, so `not-imported`, Add Import and completion's import
+    edit treat them like a desktop class, and rename refuses them. The unit
+    gets no diagnostics, references or problems. Wrench's provider makes
+    one per library module (`libraryUnits`) and marks resolver problems on
+    the import line (`library-import`); `apps/wrench/library-watch.ts`
+    re-resolves when the imports or a library file change.
+  - `handlers(unit)` — the unit's event SLOTS: each object's events
+    (`object`, `event`, `own` for the unit's own object — Wrench's form),
+    the method the program wires to it (`method`, null for none) and the
+    handler parameter's type as a stub writes it (`sample`:
+    `PressSample(of Button)`). The wiring is the only thing that makes a
+    method a handler (T3, design § 10 ruling 2): nothing reads a method's
+    name, and a handler's `e` is typed by its annotation
+    (`addContact(e as PressSample(of Button))`), like any parameter.
 - **Definitions** are a union: `source` (a unit, line, col), `declaration`
   (a class with no user source — open `service.declaration(className)`, a
   read-only "metadata as source" Wren text with doc comments, whose unit id
@@ -104,7 +119,8 @@ lookup, and never hand-builds a completion list.
   a dotted chain with `completionMembersAt` (`sdk/platform/renderer/
   code-editor-completion.ts`). Test a provider through that same function.
 - **UI wiring** is shared too: `wireCodeLanguage(editor, { service, unit,
-  window, goTo, openHelp, values?, moreMenuItems? })` (`sdk/wren/language/
+  window, goTo, openHelp, values?, moreMenuItems? })` (`moreMenuItems` gives
+  fresh `Menu` items) (`sdk/wren/language/
   editor.ts`) hooks a `CodeEditor`'s hover, F12, right-click and completion
   to the service for one unit. The app supplies only where a `Definition`
   goes (`goTo`) and how Help opens; `values` lets a debugger's break-mode
@@ -156,7 +172,7 @@ lookup, and never hand-builds a completion list.
 - **Document highlight** is `service.documentHighlights(unit, at)` →
   `SymbolIndex.highlights`: the occurrence under the caret, then that one
   unit's occurrences with the same key (plus `send:` namesakes when the
-  member is unique, plus handler prefixes), kinds `declaration`, `write`
+  member is unique), kinds `declaration`, `write`
   (followed by `=`) or `read`. Only that unit's index is brought up to
   date, so a caret move costs microseconds and an edit one unit's re-index.
 - **UI** (`wireCodeLanguage`): a typed `(` or `,` asks; while shown, every
@@ -194,10 +210,12 @@ index alone brought up to date) and the resolver.
   `classMembers` entry hides — they are the run class's and win, and
   `ownMembers` lists them first), `missing-import` (a module that is not
   importable, or a name it lacks), `not-imported` (a library class used
-  with no `import` bringing it in — see "Imports" below), and
-  `unreachable-handler` — Wrench's, through the provider hook
-  `LanguageProvider.diagnostics(unit)` (`unreachableHandlers` in
-  `wrench-runtime/prelude.ts`). Compile errors stay the checker's;
+  with no `import` bringing it in — see "Imports" below; a class named in
+  an annotation is a use), `missing-handler` (a slot wired to a method the
+  `handlerClass` does not declare) and `handler-mismatch` (a wired method
+  with more than one parameter, or whose parameter's annotated class the
+  slot's `sample` is not — an unannotated or union parameter is not
+  checked). Compile errors stay the checker's;
   `compileErrorSpan` (`sdk/wren/diagnostics.ts`) turns `Error at 'tok'` into
   a column.
 - **A false positive is worse than a miss.** Types come from a STRICT query
@@ -248,16 +266,20 @@ index alone brought up to date) and the resolver.
   wrong-arity → remove/add parentheses, add missing arguments (named after
   the parameters); unused-variable → remove it when its value is pure, else
   keep the value as a statement (never drop a call); hidden-member → Rename.
-  The provider adds its own through `LanguageProvider.codeActions(unit,
-  diagnostic)` (Wrench: `unreachableHandlerFixes`). Refactorings: **Extract
+  missing-handler → Write the method (typed, with the imports its type
+  needs: `sdk/wren/language/type-imports.ts`); handler-mismatch → change
+  the annotation to the slot's `sample`. The provider adds its own through
+  `LanguageProvider.codeActions(unit, diagnostic)`. Refactorings: **Extract
   Method** (whole statements or one expression inside a member; outer
   locals it reads become parameters, one declared-inside local used after
   is returned; refuses `return`, `super`, a `break`/`continue` leaving it,
   an assignment to an outer local, two results; top-level code becomes a
   `Fn` declared where the code was), **Generate Event Handler** (on an
-  object with provider handlers not yet declared, into
-  `provider.handlerClass(unit)`, via `sdk/wren/members.ts` — Wrench's code
-  model uses the same `ensureMember`), **Add Import** (a class an
+  object's name, or the `handlerClass`'s name for `own` slots: an unwired
+  slot is `NEW_HANDLER_COMMAND`, the app's to wire and write — Wrench's
+  view runs it through its double-click path; a wired slot whose method is
+  not written gets the method, via `sdk/wren/members.ts`'s `ensureMember`
+  and `handlerParams`), **Add Import** (a class an
   importable module defines — `IMPORTABLE_MODULES` in `sdk/wren/reference.ts`:
   every generated module, `random`/`meta`, the hand-written library
   modules — and no import brings in).
@@ -379,10 +401,9 @@ applied by the service.
   parameter) are `send:<name>` occurrences: counted as references of — and
   renamed with — the one program member with that name when no other class
   (program, provider or library) answers it; otherwise listed as left alone.
-- **Handlers:** a provider's `LangHandler.object` links a declared
-  `names_DblClick` to `names`: Find References lists it, a rename of the
-  object renames its prefix everywhere the method is used, and renaming the
-  handler itself is refused (rename the object).
+- **Handlers are methods** (T3): renamed and referenced like any method.
+  Renaming a control renames none of them; renaming a wired method carries
+  its wiring along (Wrench's `refactor.ts` designer half, `repointHandlers`).
 - **Provider rules:** `LanguageProvider.checkRename(symbol, name | null)`
   speaks first (M2's control/form/module name rules in Wrench's
   `wrenchRenameRule`); `null` asks whether a provider symbol is renamable at
@@ -528,7 +549,8 @@ There is no module table and no module tag: `wrenModulePath` in
 it names a module's service class after the file's basename in PascalCase
 (`file-picker.ts` → `FilePicker`). A class is named by the basename and nothing
 else (`files.ts` → `Files`, `timers.ts` → `Timers`); `@wren-service <Name>`
-exists for a brand the basename cannot spell, and no module uses it. Both are
+exists for a brand the basename cannot spell — `yorenet.ts` → `YoreNet` and
+`yorelink.ts` → `YoreLink` are the modules that use it. Both are
 table-tested in `sdk/wren/gen/gen.test.ts`, so moving TypeScript files (the
 #1123 reorg) is a data change: the classes follow their files. The
 hand-written library modules follow the same rule by their own path
@@ -680,6 +702,15 @@ alternatives of their own; a rest parameter takes one item or a List
 (`Label.new("hi")`, `Label.new(["a", "b"])`). A record's handle and value
 fields are converted field by field in Wren (`Refs_.record`), so
 `Dialog.custom({"body": column})` works.
+
+**Bus properties (G6b).** An exported `BusProperty<T>` (`sdk/system/bus.ts`'s
+`property(topic, initial)`) of a `@wren-service` module is a read-only static
+property of the service (`YoreNet.networkState`, `Presence.buddies`) plus a
+static `on<Name>Change {|e| … }` whose sample is a generated
+`<Name>ChangeEvent` (`e.value`, `e.previous`); the block hears every change
+after it is given (not the property's immediate bootstrap call) until the
+program ends. TypeScript keeps the property object itself (`.get()`,
+`.on()`), so both languages share one source of truth.
 
 **Toolkit modules.** The toolkit is several Wren modules, so a program
 compiles only what it imports: `gui/toolkit` is the core (Widget, Window,
@@ -835,8 +866,8 @@ lowerCamel with no trailing `_` or reserved word (an internal member's name
 ends in `_`; a VM method may be an operator), every member described in one
 line, a VM member has a body (a settable VM prop a setter), a class
 constructor has a body, design options match the enum, constants UPPER_SNAKE
-or lowerCamel, optionals trail, at most one `t.bytes` per member and
-never nested, enums of two or more, no two members with one Wren signature.
+or lowerCamel, optionals trail, at most one whole `t.bytes` parameter per
+member, enums of two or more, no two members with one Wren signature.
 
 **`sdk/wren/bindings/impl.typecheck.ts` is a gate, not dead code.** Nothing
 imports it; it exists so the strict typecheck compiles its `@ts-expect-error`
@@ -848,8 +879,12 @@ produces none, the pins have stopped working.
 `Ensure` (same messages as the hand-written stdlib; a setter's names its
 prop); the wire arg is a Map by
 param name to `<module>.<Class>.<member>` (a hand-authored descriptor
-without a module: `<lowercased class>.<member>`); a `t.bytes` member rides
-`Host.callBin`; generated frames are library frames. Test doubles use
+without a module: `<lowercased class>.<member>`); a member with a whole
+`t.bytes` parameter or return rides `Host.callBin`, and bytes anywhere else
+(a value's or record's field, a block's parameter — a Room's byte message)
+cross the JSON wire as text, one character per byte, and reach the script as
+a String of those bytes like a whole bytes return (`Refs_.bytes` /
+`byteText`); generated frames are library frames. Test doubles use
 `stub(Desc, { member })` (partial) or `implement` (full) through `bindHost`,
 never a hand-written `"ns.member"` JSON handler.
 `localStorage["yore.wren.bindingsDebug"]="1"` dumps the generated source,

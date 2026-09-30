@@ -38,6 +38,7 @@ import {
   isFlowed,
   flowOfControl,
   handlerOf,
+  setFormHandler,
   setHandler,
 } from "./form-model.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
@@ -452,6 +453,13 @@ describe("F3 controls", () => {
       "ghostButton1",
       "iconButton1",
       "printHost1",
+      "audioPlayer1",
+      "codeEditor1",
+      "console1",
+      "markdownView1",
+      "richTextEditor1",
+      "videoPlayer1",
+      "webView1",
       "box1",
       "fieldGroup1",
       "fieldset1",
@@ -561,7 +569,6 @@ describe("presentation", () => {
       "Shape",
       "Line",
       "Row",
-      // Every other public widget (G1.5), by Toolbox group and name.
       "Column",
       "LabeledToolButton",
       "NavGroup",
@@ -576,6 +583,13 @@ describe("presentation", () => {
       "GhostButton",
       "IconButton",
       "PrintHost",
+      "AudioPlayer",
+      "CodeEditor",
+      "Console",
+      "MarkdownView",
+      "RichTextEditor",
+      "VideoPlayer",
+      "WebView",
       "Box",
       "FieldGroup",
       "Fieldset",
@@ -655,6 +669,13 @@ describe("presentation", () => {
       Sidebar: "Change",
       Tree: "Select",
       VirtualList: "DragStart",
+      AudioPlayer: "PlayingChange",
+      CodeEditor: "Change",
+      Console: "Submit",
+      MarkdownView: "DragStart",
+      RichTextEditor: "Input",
+      VideoPlayer: "PlayingChange",
+      WebView: "Load",
     };
     for (const kind of CONTROL_TYPES) {
       const expected = kind.type in defaults ? defaults[kind.type] : "Click";
@@ -919,27 +940,29 @@ describe("shared handlers", () => {
     return addControl(doc, "Line", { rect: { x: 200, y: 0 }, id: "t1" }).doc;
   }
 
-  test("controls of different types share one handler; the default is <Name>_<Event>", () => {
+  test("controls of different types share one handler; an unwired event has none", () => {
     const doc = setHandler(three(), ["b1", "l1", "t1"], "Click", "digitClick");
-    expect(handlerOf(controlById(doc, "b1")!, "Click")).toEqual({
-      method: "digitClick",
-      shared: true,
-    });
-    expect(handlerOf(controlById(doc, "l1")!, "Click")).toEqual({
-      method: "digitClick",
-      shared: true,
-    });
+    expect(handlerOf(controlById(doc, "b1")!, "Click")).toBe("digitClick");
+    expect(handlerOf(controlById(doc, "l1")!, "Click")).toBe("digitClick");
     // A Line has no Click: left alone.
     expect(controlById(doc, "t1")!.handlers).toBeUndefined();
-    expect(handlerOf(controlById(doc, "b1")!, "GotFocus")).toEqual({
-      method: "button1_GotFocus",
-      shared: false,
-    });
-    // Back to the default: the field goes away entirely.
+    // Nothing is wired by a method's name.
+    expect(handlerOf(controlById(doc, "b1")!, "GotFocus")).toBeNull();
+    // Unwired: the field goes away entirely.
     const back = setHandler(doc, ["b1"], "Click", null);
     expect(controlById(back, "b1")!.handlers).toBeUndefined();
     expect(setHandler(back, ["b1"], "Click", null)).toBe(back);
     expect(() => setHandler(doc, ["b1"], "Click", "no good")).toThrow("method name");
+  });
+
+  test("the form's own events are wired in its handlers; they round-trip", () => {
+    const doc = setFormHandler(setFormHandler(three(), "Load", "loaded"), "Resize", "resized");
+    expect(handlerOf(doc.form, "Load")).toBe("loaded");
+    expect(serializeForm(doc)).toContain("handlers:\n    Load: loaded\n    Resize: resized");
+    expect(parseForm(serializeForm(doc))).toEqual(doc);
+    const none = setFormHandler(setFormHandler(doc, "Load", null), "Resize", null);
+    expect(none.form.handlers).toBeUndefined();
+    expect(() => setFormHandler(doc, "Load", "no good")).toThrow("method name");
   });
 
   test("handlers round-trip through the form record; a bad one is refused", () => {

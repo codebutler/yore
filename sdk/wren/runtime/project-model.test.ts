@@ -7,6 +7,8 @@ import {
   DEFAULT_APP_SPEC,
   addForm,
   appSpecProblem,
+  formatParams,
+  parseParams,
   shareProject,
   splitExts,
   splitList,
@@ -65,7 +67,7 @@ describe("blank project / parse / serialize", () => {
   });
 
   test("a file of any other version is refused, never upgraded", () => {
-    for (const version of [1, 2, 3, PROJECT_VERSION + 1, "4", undefined])
+    for (const version of [1, 2, 3, PROJECT_VERSION - 1, PROJECT_VERSION + 1, "4", undefined])
       expect(() => parseProject(writeYaml({ version, forms: [] }))).toThrow(WRONG_VERSION);
   });
 
@@ -139,10 +141,43 @@ describe("blank project / parse / serialize", () => {
     expect(shareProject(withApp, parseProject(text)).project).toBe(withApp.project);
   });
 
+  test("verbs and events round-trip; their parameters read as name: type", () => {
+    const app = {
+      ...DEFAULT_APP_SPEC,
+      verbs: [
+        {
+          name: "newNote",
+          description: "Makes a note.",
+          args: [{ name: "text", type: "string" as const }],
+          returns: "string" as const,
+        },
+      ],
+      events: [
+        { name: "saved", description: "", payload: [{ name: "path", type: "string" as const }] },
+      ],
+    };
+    const p = setProjectInfo(twoForms(), { app });
+    expect(parseProject(serializeProject(p)).project.app).toEqual(app);
+    expect(parseParams("text: string, count: int, any")).toEqual([
+      { name: "text", type: "string" },
+      { name: "count", type: "int" },
+      { name: "any", type: "any" },
+    ]);
+    expect(parseParams("text: str")).toContain("is not a type");
+    expect(parseParams("a, a")).toContain("named twice");
+    expect(formatParams(app.verbs[0]!.args)).toBe("text: string");
+    expect(appSpecProblem({ ...app, verbs: [app.verbs[0]!, app.verbs[0]!] })).toContain(
+      "Two verbs",
+    );
+    expect(appSpecProblem({ ...app, events: [{ ...app.events[0]!, name: "Saved" }] })).toContain(
+      "event name",
+    );
+  });
+
   test("an app block that says something impossible is refused", () => {
     const bad = (app: string) =>
       [
-        "version: 8",
+        "version: 9",
         "project:",
         "  name: X",
         "  startup: f_1",

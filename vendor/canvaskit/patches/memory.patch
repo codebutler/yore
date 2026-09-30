@@ -1,0 +1,21 @@
+diff --git a/modules/canvaskit/BUILD.gn b/modules/canvaskit/BUILD.gn
+index e54983e..2cb42f9 100644
+--- a/modules/canvaskit/BUILD.gn
++++ b/modules/canvaskit/BUILD.gn
+@@ -346,14 +346,14 @@ skia_wasm_lib("canvaskit") {
+     "-sFILESYSTEM=0",
+     "-sMODULARIZE",
+     "-sNO_EXIT_RUNTIME=1",
+-    "-sINITIAL_MEMORY=128MB",
++    "-sINITIAL_MEMORY=16MB",
+     "-sWASM",
+     "-sSTRICT=1",
+     "-sEXPORTED_RUNTIME_METHODS=HEAP32,HEAPU8,HEAPU16,HEAPU32,HEAPF32",
+ 
+     # INCOMING_MODULE_JS_API is set to empty by default.
+     # https://github.com/emscripten-core/emscripten/blob/8dc91db45bf96c174531006839472a3924d105aa/src/settings.js#L1204
+-    "-sINCOMING_MODULE_JS_API=onRuntimeInitialized,locateFile",
++    "-sINCOMING_MODULE_JS_API=onRuntimeInitialized,locateFile,instantiateWasm",
+   ]
+ 
+   defines = [

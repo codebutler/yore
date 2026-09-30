@@ -229,6 +229,24 @@ describe("Make App records", () => {
       startMenu: true,
       madeFrom: "p1",
       app: null,
+      sourcePath: "",
+      libraries: {},
+    });
+    // The libraries it imports ride along, with the file they resolve from.
+    const LIB = "/Home/Lib/Contacts.wrench";
+    expect(
+      madeAppRecord({
+        body: "{}",
+        stem: "Book",
+        icon: "",
+        startMenu: false,
+        sourceId: "p2",
+        sourcePath: "/Home/Documents/Book.wrench",
+        libraries: { [LIB]: "version: 8" },
+      }),
+    ).toMatchObject({
+      sourcePath: "/Home/Documents/Book.wrench",
+      libraries: { [LIB]: "version: 8" },
     });
   });
 
@@ -262,5 +280,33 @@ describe("Make App records", () => {
     ).not.toHaveProperty("opens");
     const loose = madeAppRegistryFields({ opens: ["note", 3], creates: [{ label: 1 }] }, "d:x");
     expect(loose).toEqual({ opens: ["note"] });
+  });
+
+  test("a made app's verbs and events become dictionary declarations", () => {
+    const row = madeAppRegistryFields(
+      {
+        verbs: [
+          {
+            name: "newNote",
+            description: "Makes one.",
+            args: [{ name: "text", type: "string" }],
+            returns: "string",
+          },
+        ],
+        events: [{ name: "saved", payload: [{ name: "path", type: "string" }] }],
+      },
+      "droplet:Memo Pad",
+    );
+    expect(row.verbs).toEqual({
+      newNote: {
+        description: "Makes one.",
+        args: { text: "string" },
+        raises: false,
+        returns: "string",
+      },
+    });
+    expect(row.events).toEqual({
+      saved: { description: "", payload: { path: "string" }, topic: "memopad.saved" },
+    });
   });
 });

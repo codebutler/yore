@@ -4,7 +4,12 @@ import { addMenuItem, menuChildren, setMenuProp } from "./menu-model.ts";
 import { blankProject, replaceForm } from "./project-model.ts";
 import { buildFormMenus } from "./run-menus.ts";
 import { menuRows, type Menu } from "../../gui/internal/menu-tree.ts";
-import { startTestRun } from "./test-run.ts";
+import { startTestRun as startRun } from "./test-run.ts";
+import { wireByName } from "./test-wiring.ts";
+
+/** The fixtures write their handlers as `button1_Click`; test-wiring.ts
+ *  wires them, as the Events panel would. */
+const startTestRun: typeof startRun = (p, ...rest) => startRun(wireByName(p), ...rest);
 
 /** File (New, -, Open, Recent ▸ One, Two), View (Status Bar ✓). */
 function menus(): FormDoc {

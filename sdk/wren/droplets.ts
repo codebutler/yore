@@ -139,7 +139,7 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
             minimized: true,
           },
           (consoleWindow) => {
-            conOut = new Console({ prompt: false, appearance: "transcript" });
+            conOut = new Console({ prompt: null, appearance: "transcript" });
             dropletConsoles.set(consoleWindow, conOut);
             consoleWindow
               .flexCol()
@@ -296,6 +296,7 @@ function registerAs(id: string, entry: VfsEntryLike, hidden: boolean) {
   const { kind, ...row } = dropletRegistration(entry, hidden);
   const stem = row.label;
   const inode = entry.id as string;
+  const verbNames = "verbs" in row && row.verbs ? Object.keys(row.verbs) : [];
   registerDynamicApp(id, {
     ...row,
     kind: "app",
@@ -310,6 +311,9 @@ function registerAs(id: string, entry: VfsEntryLike, hidden: boolean) {
     ...(kind === "wrench"
       ? { contextItems: () => [{ label: "Open in Wrench", action: () => openMadeAppSource(id) }] }
       : {}),
+    // Its verbs (Apps.tell) run in its program: the dispatcher finds each
+    // one here and the app starts on the first.
+    ...(verbNames.length ? { scripting: () => Promise.resolve(madeAppVerbs(id, verbNames)) } : {}),
   });
   registered.set(id, { inode, hidden });
 }
@@ -344,12 +348,37 @@ function registerDropletFile(entry: VfsEntryLike, { hidden = false } = {}) {
   return id;
 }
 
+/** A made app's verb handlers, for the scripting dispatcher: each runs in
+ *  the app's program (made-app.ts callVerb). */
+function madeAppVerbs(id: string, names: readonly string[]) {
+  return Object.fromEntries(
+    names.map((verb) => [
+      verb,
+      async (args: unknown) => {
+        const app = (await loadAppModule(id)) as {
+          callVerb?: (verb: string, args: unknown) => Promise<unknown>;
+        };
+        if (!app.callVerb) throw new Error(`${id} cannot answer ${verb}`);
+        return app.callVerb(verb, args);
+      },
+    ]),
+  );
+}
+
 /** Whether a re-made app's declarations (file types, scheme, New ▸ rows,
- *  packages) differ from its registered row's. */
+ *  packages, verbs, events) differ from its registered row's. */
 function claimsChanged(app: object, now: object): boolean {
   const claims = (row: object) => {
     const r = row as Record<string, unknown>;
-    return JSON.stringify([r.scheme, r.opens, r.openExts, r.creates, r.packages]);
+    return JSON.stringify([
+      r.scheme,
+      r.opens,
+      r.openExts,
+      r.creates,
+      r.packages,
+      r.verbs,
+      r.events,
+    ]);
   };
   return claims(app) !== claims(now);
 }
@@ -502,6 +531,11 @@ export interface MakeAppRequest {
    *  validated there; null: every default): its file types, scheme, New ▸
    *  rows and packages, stamped on the record for registration to read. */
   readonly app: object | null;
+  /** The project's own file (its relative imports resolve against it). */
+  readonly sourcePath?: string;
+  /** The libraries it imports, by absolute path (libraries.ts
+   *  snapshotLibraries): the app runs these, not the files as they are later. */
+  readonly libraries?: Readonly<Record<string, string>>;
 }
 
 async function madeAppEntry(sourceId: string): Promise<VfsEntryLike | null> {
@@ -551,6 +585,8 @@ export async function makeApp(req: MakeAppRequest): Promise<{ id: string; update
     startMenu: req.startMenu,
     sourceId: req.sourceId,
     app: req.app as MadeAppDecl | null,
+    ...(req.sourcePath ? { sourcePath: req.sourcePath } : {}),
+    ...(req.libraries ? { libraries: req.libraries } : {}),
   });
   const path = `${DROPLETS_DIR}/${fileName}`;
   let inode: string;

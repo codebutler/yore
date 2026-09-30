@@ -141,8 +141,6 @@ export const G1_DEFERRED: readonly string[] = [
   // MarkdownView renders styled documents (styled-document.ts): its look
   // and resources are records the generator cannot map yet (a Map, a
   // Length-or-number union, an embed callback).
-  "MarkdownView",
-  "DOCUMENT_LOOK",
   // G1.3: an event's synchronous reply (Wrench's KeyDown/MouseDown
   // preventDefault already replays; the toolkit's needs a value shape).
   "TextControl.onKey",
@@ -353,11 +351,12 @@ export const G1_DEFERRED: readonly string[] = [
   // G1.6…: the rest of the toolkit's widgets, by family.
   "Artboard",
   "AssistantCharacter",
-  "AudioPlayer",
   "CameraSource",
   // Canvas's painting (animate, Update, Paint, refresh) is generated (G4);
   // its renderer-facing surface modes wait for their family's slice.
   "Canvas.backing",
+  "Canvas.painterWorker",
+  "PainterWorker",
   "Canvas.setBacking",
   "Canvas.resolution",
   "Canvas.opaque",
@@ -384,12 +383,9 @@ export const G1_DEFERRED: readonly string[] = [
   "Canvas.fitBackingToClientBox",
   "Canvas.onPointerMove",
   "Canvas.onPointerLeave",
-  "CodeEditor",
   "ColorPicker",
   "ColorPickerPanel",
-  "Console",
   "DesignSurface",
-  "DesktopIconLabel",
   "DockLayout",
   "DockPanelFrame",
   "DocumentTabs",
@@ -398,16 +394,9 @@ export const G1_DEFERRED: readonly string[] = [
   "Glyph",
   "HistoryPanel",
   "LcdDevice",
-  "MediaPlayer",
-  "PdfPages",
-  "PdfThumbnails",
   "Popover",
-  "PreviewStamp",
   "PropertyGrid",
-  "RichTextEditor",
-  "ScreensaverBackdrop",
   "SearchField",
-  "SelectionMarquee",
   "ShareStatus",
   "Sheet",
   "Slide",
@@ -416,10 +405,28 @@ export const G1_DEFERRED: readonly string[] = [
   "TerminalSurface",
   "ToolPalette",
   "VectorCanvas",
-  "VideoPlayer",
   "Wasm4Console",
-  "WebView",
   "WindowFramePreview",
+  // A shared-editing session's id (YoreLink): a script has no session to
+  // bind a CodeEditor to yet.
+  "CodeEditor.collaboration",
+  // RichTextEditor's handlers that answer (a paste verdict, "this link is
+  // handled"): a script's block cannot answer in time. Page's hooks; they
+  // need samples with @wren-local answers before they can cross.
+  "RichTextEditor.onPaste",
+  "RichTextEditor.onLinkClick",
+  "RichTextEditor.onCustomLinkPolicy",
+  // WebView's messages can carry transferred bytes nested in a record
+  // (Retro posts its ROM that way), which cannot cross to Wren: they need a
+  // message shape with the bytes beside the record.
+  "WebView.postMessage",
+  "WebView.onMessage",
+  // PDF: PdfPages.connect() hands out PdfViewerSurface, a mechanism facade
+  // over pdf.js (page slots, canvases, `unknown` pages). It needs a closed
+  // document/page contract of its own before it can cross to Wren.
+  "PdfPages",
+  "PdfThumbnails",
+  "PDF_THUMB_WIDTH",
   // G1.6…: the toolkit's functions (lengths, colours, dock layouts, popovers).
   "prefersReducedMotion",
   "bindKeyed",
@@ -476,5 +483,4 @@ export const G1_DEFERRED: readonly string[] = [
   "EDGE_MARGIN",
   "Z_BANDS",
   "DOCK_DEFAULT_MODE",
-  "PDF_THUMB_WIDTH",
 ];

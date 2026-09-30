@@ -10,6 +10,7 @@
 // is the same Properties control the rest of Wrench uses.
 
 import {
+  Menu,
   Box,
   PropertyGrid,
   SplitView,
@@ -57,7 +58,7 @@ const SECTIONS: readonly PropertySection[] = [
         label: "(Name)",
         kind: "text",
         description:
-          "The item's name in code: FileOpen.checked = true. Its Click handler is <Name>_Click(event) unless Handler names another method. It follows the text until you rename it.",
+          "The item's name in code: FileOpen.checked = true. It follows the text until you rename it.",
       },
       {
         key: "checked",
@@ -90,7 +91,7 @@ const SECTIONS: readonly PropertySection[] = [
         label: "Handler",
         kind: "text",
         description:
-          "A method on the form that handles Click instead of <Name>_Click — give several items the same one (recent files). e.source is the item that was picked.",
+          "The method on the form its Click runs (empty: nothing runs). Give several items the same one (recent files): e.source is the item that was picked. View Code writes one when there is none.",
       },
       { key: "tag", label: "Tag", kind: "text", description: "Free text for your code." },
     ],
@@ -172,16 +173,16 @@ export function buildMenuEditor(store: WrenchStore, opts: MenuEditorOptions): Bo
       openContextMenu(
         detail.x,
         detail.y,
-        [
+        new Menu().replaceItems([
           ...(item.separator
             ? []
             : [
-                { label: "View Code", iconName: "script", action: () => opts.viewCode(item.id) },
-                { label: "Add Submenu Item", iconName: "plus", action: addChild },
-                { separator: true },
+                new Menu("View Code").icon("script").onClick(() => opts.viewCode(item.id)),
+                new Menu("Add Submenu Item").icon("plus").onClick(addChild),
+                new Menu().separator(),
               ]),
-          { label: "Delete", iconName: "trash", action: () => store.deleteMenus([item.id]) },
-        ],
+          new Menu("Delete").icon("trash").onClick(() => store.deleteMenus([item.id])),
+        ]),
         opts.environment(),
       );
     });

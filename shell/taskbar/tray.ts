@@ -1,6 +1,7 @@
 import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // The taskbar's drawing of the system tray. The icons themselves are the
-// tray model's (sdk/system/tray.ts — add/update/remove); this file renders that list,
+// tray model's (sdk/system/tray/internal/model.ts, edited through the public
+// sdk/system/tray.ts); this file renders that list, opens an icon's menu,
 // animates icons in and out, and pulses a glyph on activity. Rebuilding the
 // taskbar rebuilds these views from the model.
 //
@@ -8,7 +9,13 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import { isVertical, taskbarEdge } from "./edge.ts";
-import { trayIcons, type TrayIcon, type TrayIconSpec } from "../../sdk/system/tray.ts";
+import {
+  trayIcons,
+  type TrayIcon,
+  type TrayIconState,
+} from "../../sdk/system/tray/internal/model.ts";
+import { openMenu } from "../../sdk/gui/menu.ts";
+import type { Menu } from "../../sdk/gui/toolkit.ts";
 import {
   Icon,
   Box,
@@ -43,7 +50,7 @@ const bootstrapping = signal(true);
 let trayHost: Box | null = null;
 let trayGeneration = 0;
 
-const snapshot = (icon: TrayIcon): TrayIconSpec => untrack(() => icon.spec.get());
+const snapshot = (icon: TrayIcon): TrayIconState => untrack(() => icon.spec.get());
 
 function glyphWidget(
   source: ReadSignal<string | null | undefined>,
@@ -138,12 +145,19 @@ function makeView(icon: TrayIcon): TrayView {
     .selectedStyle(new Style().foreground(accentColor(0.95)))
     .bindTooltip(computed(() => snapshot(icon).label || icon.id))
     .onClick((sample) => {
-      icon.spec.get().onClick?.({ ...sample, source: root.id });
+      const click = untrack(() => icon.handlers.get().click);
+      if (click) click({ ...sample, source: root.id });
+      else {
+        const menu = snapshot(icon).menu;
+        if (menu) openIconMenu(menu, sample.x, sample.y);
+      }
     })
     .onRightClick((sample) => {
-      const open = icon.spec.get().onContextMenu;
-      if (!open) return;
-      open(sample);
+      const open = untrack(() => icon.handlers.get().contextMenu);
+      const menu = snapshot(icon).menu;
+      if (open) open(sample);
+      else if (menu) openIconMenu(menu, sample.x, sample.y);
+      else return;
       // The taskbar menu listens on the bar and opens after this handler.
       // A second openMenu() bumps the menu sequence and drops this icon's
       // menu, so a handled right-click has to stop here.
@@ -166,6 +180,11 @@ function makeView(icon: TrayIcon): TrayView {
     }),
   );
   return { icon, root };
+}
+
+/** An icon's own menu (its spec's `menu`), read as it is now. */
+function openIconMenu(menu: Menu, x: number, y: number): void {
+  openMenu({ menu, x, y }, desktopEnvironment());
 }
 
 function pulse(glyph: Box): void {

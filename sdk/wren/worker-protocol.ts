@@ -1,8 +1,7 @@
 // All worker output and calls use one FIFO message channel. Writes/errors
 // are delivered synchronously by the client before it dispatches a host call.
 import type { DebugMessage } from "./debug-engine.ts";
-import type { DrawingAppearance, DrawingSurfaceSize } from "../platform/drawing/thread.ts";
-import type { PictureCommand } from "../platform/drawing/surfaces.ts";
+import type { SurfaceRequest } from "../platform/drawing/thread.ts";
 
 export type Request =
   | {
@@ -11,6 +10,8 @@ export type Request =
       bootstrap: string;
       /** Sources `import` may load, by module name (main.ts). */
       modules?: Record<string, string>;
+      /** The program's own file: relative library imports resolve against it. */
+      mainPath?: string;
       /** The control block (debug-protocol.ts), present with debug or watchdog. */
       control?: SharedArrayBuffer;
       /** The debugger's mailbox, present with debug. */
@@ -21,6 +22,8 @@ export type Request =
       watchdogTrace?: boolean;
       /** Answer `@wren-thread vm` modules in the worker (a stdlib VM). */
       local?: boolean;
+      /** Report each VM-thread module load (yore.wren.localDebug). */
+      localTrace?: boolean;
     }
   | {
       type: "interpret";
@@ -32,28 +35,7 @@ export type Request =
     }
   | { type: "replace"; id: number; target: string; source: string }
   // A Canvas's drawing surface, for the program's Painter (no reply).
-  | {
-      type: "surface";
-      op: "attach";
-      surface: number;
-      canvas: OffscreenCanvas;
-      size: DrawingSurfaceSize;
-      appearance: DrawingAppearance;
-      /** The site's root URL (CanvasKit, fonts): a Blob worker has none. */
-      root: string;
-      /** Trace the drawing (yore.wrench.frameDebug): the worker has no storage. */
-      trace?: boolean;
-    }
-  | { type: "surface"; op: "resize"; surface: number; size: DrawingSurfaceSize }
-  | { type: "surface"; op: "appearance"; surface: number; appearance: DrawingAppearance }
-  | { type: "surface"; op: "detach"; surface: number }
-  | {
-      type: "surface";
-      op: "picture";
-      surface: number;
-      frame: number;
-      picture: readonly PictureCommand[];
-    }
+  | SurfaceRequest
   | { type: "reply"; id: number; result: string | Uint8Array }
   | { type: "reply"; id: number; error: string };
 
@@ -73,6 +55,8 @@ export type Response =
   | { type: "write"; text: string }
   // A drawing trace line (yore.wrench.frameDebug), for the page's console.
   | { type: "drawTrace"; text: string }
+  // A VM-thread module loaded (yore.wren.localDebug).
+  | { type: "localTrace"; text: string }
   // A picture (Request "surface" op "picture") reached its surface.
   | { type: "pictureDrawn"; surface: number }
   | { type: "error"; kind: number; module: string; line: number; message: string }

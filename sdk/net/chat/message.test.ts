@@ -234,7 +234,7 @@ describe("outgoingMessageStyle", () => {
 // style with the toolkit's `hexColor`, which throws on anything but a hex:
 //
 //   // e728bd771^ apps/buzz/im-window-view.ts `bodySpan` (and the room line in
-//   // chat-room-view.ts): `if (st.color) span.color(hex(st.color));`
+//   // chat-room-view.ts): `if (st.color) span.foreground(hex(st.color));`
 //   // e728bd771^ sdk/gui/internal/widgets/widget.ts:159
 //   export const hexColor = (value: string, opacity = 1): RgbColor => {
 //     const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(value);

@@ -28,7 +28,7 @@
 //   collab.isSharing(entry)
 
 import { Y, awarenessProtocol } from "../../../../vendor/yjs/yjs.mjs";
-import { joinSession } from "../../yorelink.ts";
+import { joinSession } from "../doc.ts";
 import { randomSecret, roomIdForSecret, buildJoinUrl } from "../invite.ts";
 import {
   current as currentIdentity,

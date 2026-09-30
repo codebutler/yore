@@ -1,4 +1,5 @@
 // In-thread engine. Also runs inside each worker, without stdlib/DOM imports.
+import { resolveModuleName } from "./module-names.ts";
 import createWrenModule from "../../vendor/wren/wren.mjs";
 import {
   createDebugEngine,
@@ -8,6 +9,7 @@ import {
 } from "./debug-engine.ts";
 import { ABORT } from "./debug-protocol.ts";
 import { TAKE_ERROR } from "./host-source.ts";
+import { LOCAL_LOAD } from "./local-loader.ts";
 import {
   errorMessage,
   type InterpretOptions,
@@ -47,6 +49,8 @@ const noop = () => {};
 type Host = VMHost & {
   /** Sources of the modules `import` may load, by name (not "main"). */
   modules: Readonly<Record<string, string>>;
+  /** The program's own file: relative library imports resolve against it. */
+  mainPath?: string;
   error: string;
   disposed: boolean;
   debug: DebugEngine | null;
@@ -89,6 +93,11 @@ export type EngineWatchdog = { control: SharedArrayBuffer };
     const h = hosts.get(id);
     return h && Object.hasOwn(h.modules, name) ? h.modules[name] : null;
   },
+  // An import's canonical name (wren_host.c's resolveModuleFn): a Wrench
+  // library's absolute path; null keeps the name as written.
+  resolveModule(id: number, importer: string, name: string) {
+    return resolveModuleName(importer, name, hosts.get(id)?.mainPath);
+  },
   error(id: number, type: number, module: string, line: number, message: string) {
     const h = hosts.get(id);
     if (h && !h.disposed) h.onError(type, module, line, message);
@@ -99,6 +108,19 @@ export type EngineWatchdog = { control: SharedArrayBuffer };
       const error = h.error;
       h.error = "";
       return error;
+    }
+    // fn_local missed: load the module's bindings here, in this thread. The
+    // answer is "" or why it failed (fn_local aborts with it), never Host's
+    // pending error, which the next Host.call would read.
+    if (name === LOCAL_LOAD) {
+      try {
+        if (h.disposed) throw new Error("wren: VM disposed");
+        if (!h.loadLocal) throw new Error(`wren: this VM cannot load ${arg}.`);
+        await h.loadLocal(arg);
+        return "";
+      } catch (error) {
+        return `${arg} could not be loaded: ${errorMessage(error)}`;
+      }
     }
     try {
       if (h.disposed) throw new Error("wren: VM disposed");
@@ -186,6 +208,7 @@ export async function createMainVM(
   debug?: EngineDebug,
   watchdog?: EngineWatchdog,
   modules: Readonly<Record<string, string>> = {},
+  mainPath?: string,
 ): Promise<WrenEngine> {
   const Module = await loadModule();
   const id = await enqueue(() => Module.ccall("wren_vm_new", "number", [], []) as number);
@@ -193,6 +216,7 @@ export async function createMainVM(
   const h: Host = {
     ...host,
     modules,
+    ...(mainPath ? { mainPath } : {}),
     error: "",
     disposed: false,
     debug: null,

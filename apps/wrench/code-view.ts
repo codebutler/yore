@@ -13,6 +13,7 @@
 // follow the text as it is edited), the line a stopped program resumes at,
 // and data tips while it is stopped.
 
+import { liveMenu } from "../../sdk/gui/menu.ts";
 import { standardShortcut } from "../../sdk/gui/shortcuts.ts";
 import {
   Box,
@@ -38,7 +39,6 @@ import {
   type Window,
 } from "../../sdk/gui/toolkit.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
-import type { MenuItem } from "../../sdk/gui/menu.ts";
 import {
   DECLARATIONS,
   GENERAL,
@@ -165,7 +165,7 @@ export interface CodeView {
   applyEdits(edits: readonly CodeEditorTextEdit[], label: string): void;
   /** The editor's own commands — Find, folding, procedures, bookmarks — as
    *  menu rows (the document menu's Code). */
-  menuItems(): MenuItem[];
+  menuItems(): Menu[];
   /** Quick fixes and refactorings at the caret (Ctrl+.). */
   showCodeActions(): void;
   /** Format this file, or the selected lines; one step each. */
@@ -336,21 +336,19 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
       .onClick(() => opts.command(command));
   const paused = store.debug?.paused;
   /** Toggle, then Next / Previous / Clear All — which need a bookmark. */
-  const bookmarkMenu = new Menu();
-  bookmarkMenu.onOpen(() => {
+  const bookmarkRows = (): Menu[] => {
     const none = editor.bookmarkCount() === 0;
-    bookmarkMenu.replaceItems(
-      bookmarkCommands(editor).map((c, i) =>
-        new Menu(c.label)
-          .icon(c.icon)
-          .enabled(!(i > 0 && none))
-          .onClick(() => {
-            c.run();
-            editor.focus();
-          }),
-      ),
+    return bookmarkCommands(editor).map((c, i) =>
+      new Menu(c.label)
+        .icon(c.icon)
+        .enabled(!(i > 0 && none))
+        .onClick(() => {
+          c.run();
+          editor.focus();
+        }),
     );
-  });
+  };
+
   const header = new Toolbar()
     .flexNone()
     .ariaLabel("Code")
@@ -374,30 +372,25 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
         .icon("bookmark")
         .tooltip("Bookmarks")
         .ariaLabel("Bookmarks")
-        .menu(bookmarkMenu),
+        .menu(liveMenu("", bookmarkRows)),
     ]);
   /** A menu row that runs an editor command and hands the editor back the
    *  keyboard. */
-  const editRow = (
-    c: { label: string; icon: string; run(): void },
-    disabled = false,
-  ): MenuItem => ({
-    label: c.label,
-    iconName: c.icon,
-    disabled,
-    action: () => {
-      c.run();
-      editor.focus();
-    },
-  });
-  function menuItems(): MenuItem[] {
+  const editRow = (c: { label: string; icon: string; run(): void }, disabled = false): Menu =>
+    new Menu(c.label)
+      .icon(c.icon)
+      .enabled(!disabled)
+      .onClick(() => {
+        c.run();
+        editor.focus();
+      });
+  function menuItems(): Menu[] {
     return [
-      {
-        ...editRow({ label: "Find…", icon: "search", run: () => editor.openSearch() }),
-        shortcut: standardShortcut("find"),
-      },
+      editRow({ label: "Find…", icon: "search", run: () => editor.openSearch() }).shortcutHint(
+        standardShortcut("find"),
+      ),
       ...foldCommands(editor).map((c) => editRow(c)),
-      { separator: true },
+      new Menu().separator(),
       editRow(
         { label: "Add Procedure…", icon: "plus", run: () => void openAddProcedure() },
         readOnly.get(),
@@ -406,8 +399,8 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
         { label: "Insert File…", icon: "file-text", run: () => void insertFromFile() },
         readOnly.get(),
       ),
-      { separator: true },
-      { label: "Bookmarks", iconName: "bookmark", items: bookmarkMenu },
+      new Menu().separator(),
+      liveMenu("Bookmarks", bookmarkRows).icon("bookmark"),
     ];
   }
 
@@ -461,10 +454,6 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
   // ── Hover, completion, Go to Definition (wren/language/editor.ts) ──────
   // Always on: at design time a hover answers from the language service; in
   // break mode the debugger's value wins and the docs are the fallback.
-  const shortcutOf = (command: string) => {
-    const shortcut = opts.shortcut(command);
-    return shortcut ? { shortcut } : {};
-  };
   const language = wireCodeLanguage(editor, {
     service: opts.language,
     unit: opts.unit,
@@ -483,29 +472,21 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     unitLabel: opts.rename.unitLabel,
     ...(debug ? { values: { paused: debug.paused, tip: (e: string) => debug.tip(e) } } : {}),
     moreMenuItems: () => [
-      { separator: true },
+      new Menu().separator(),
       ...(debug
         ? [
-            {
-              label: "Toggle Breakpoint",
-              iconName: "circle",
-              ...shortcutOf("debug-toggle-breakpoint"),
-              action: () => debug.toggle(caretLine.get()),
-            },
+            new Menu("Toggle Breakpoint")
+              .icon("circle")
+              .shortcutHint(opts.shortcut("debug-toggle-breakpoint"))
+              .onClick(() => debug.toggle(caretLine.get())),
           ]
         : []),
-      {
-        label: "Toggle Bookmark",
-        iconName: "bookmark",
-        action: () => void editor.toggleBookmark(),
-      },
-      { separator: true },
-      {
-        label: "Find…",
-        iconName: "search",
-        shortcut: standardShortcut("find"),
-        action: () => void editor.openSearch(),
-      },
+      new Menu("Toggle Bookmark").icon("bookmark").onClick(() => void editor.toggleBookmark()),
+      new Menu().separator(),
+      new Menu("Find…")
+        .icon("search")
+        .shortcutHint(standardShortcut("find"))
+        .onClick(() => void editor.openSearch()),
     ],
   });
 

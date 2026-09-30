@@ -35,7 +35,7 @@ import {
 } from "../../gui/toolkit.ts";
 
 // A collab session participant, as reported by y-session's onStatusChange
-// (sdk/net/yorelink.ts's `participants()`).
+// (sdk/net/yorelink/doc.ts's `participants()`).
 interface Participant {
   name: string;
   role: string;

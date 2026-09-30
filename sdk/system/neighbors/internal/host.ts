@@ -35,7 +35,7 @@ import {
   sharingEnabledProp,
   sharedPathsProp,
 } from "../identity.ts";
-import { SELF } from "../../yorenet.ts";
+import { SELF } from "../../yorenet/internal/fabric.ts";
 import { EventCoalescer, WatchTable } from "./watch-table.ts";
 
 const HOME = "/Home";

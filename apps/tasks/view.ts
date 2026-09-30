@@ -7,6 +7,7 @@ import { standardShortcut } from "../../sdk/gui/shortcuts.ts";
 import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
+  Menu,
   Box,
   Button,
   Icon,
@@ -25,7 +26,6 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import type { Color } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
-import { installAuxiliaryTitleMenu } from "../../sdk/system/documents.ts";
 
 import {
   getAllSync,
@@ -137,17 +137,17 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
     const t = getTask(id) as Task | undefined;
     if (!t) return;
     const today = new Date(now());
-    const menu: Array<{ label?: string; action?: () => void; separator?: boolean }> = [
-      { label: "Today", action: () => setDue(id, toDateStr(today)) },
-      { label: "Tomorrow", action: () => setDue(id, toDateStr(addDays(today, 1))) },
-      { label: "Next Week", action: () => setDue(id, toDateStr(addDays(today, 7))) },
-      { label: "Pick a Date…", action: () => void pickDate(id) },
+    const menu = new Menu().replaceItems([
+      new Menu("Today").onClick(() => setDue(id, toDateStr(today))),
+      new Menu("Tomorrow").onClick(() => setDue(id, toDateStr(addDays(today, 1)))),
+      new Menu("Next Week").onClick(() => setDue(id, toDateStr(addDays(today, 7)))),
+      new Menu("Pick a Date…").onClick(() => void pickDate(id)),
       ...(t.due
-        ? [{ separator: true }, { label: "Clear Due Date", action: () => setDue(id, null) }]
+        ? [new Menu().separator(), new Menu("Clear Due Date").onClick(() => setDue(id, null))]
         : []),
-    ];
+    ]);
     // Anchor under the due chip: its bottom-left, from the click's bounds.
-    openMenu({ x: at.bounds.left, y: at.bounds.bottom, items: menu }, desktopEnvironment());
+    openMenu({ menu, x: at.bounds.left, y: at.bounds.bottom }, desktopEnvironment());
   }
   async function pickDate(id: string): Promise<void> {
     const t = getTask(id) as Task | undefined;
@@ -183,16 +183,15 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
   // Print is not a toolbar button (gui-apps.md's toolbar rule): it lives in
   // the titlebar menu and on Ctrl/⌘+P.
   cx.bindKeys({ "mod+p": "print-list" });
-  onCleanup(
-    installAuxiliaryTitleMenu(cx.window, () => [
-      {
-        label: "Print…",
-        shortcut: standardShortcut("print"),
-        disabled: visible.get().length === 0,
-        action: () => void cx.dispatch("print-list"),
-      },
-    ]),
+  cx.window.menu(
+    new Menu().add(
+      new Menu("Print…")
+        .shortcutHint(standardShortcut("print"))
+        .bindEnabled(computed(() => visible.get().length > 0))
+        .onClick(() => void cx.dispatch("print-list")),
+    ),
   );
+  onCleanup(() => cx.window.menu(null));
 
   const filterBar = new Segmented<Filter>(FILTERS.map(({ id, label }) => ({ value: id, label })))
     .bindValue(filter)

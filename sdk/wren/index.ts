@@ -13,6 +13,7 @@ import {
 } from "./source-lines.ts";
 import type { VMOptions, VMHost, WrenDebugPause, WrenVM } from "./types.ts";
 import type { DrawingThread } from "../platform/drawing/thread.ts";
+import { flagLog } from "../platform/perf-debug.ts";
 import {
   renameClassDeclaration,
   swapCompileError,
@@ -100,17 +101,17 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
   let captured: SwapErrorRecord[] | null = null;
   // `@wren-thread vm` modules, answered in the VM's own thread: here for a
   // main-thread VM (a worker VM binds its own, vm-worker.ts).
+  // Each loads on its first call (local-loader.ts).
   const local =
     opts.stdlib && opts.thread !== "worker"
       ? await (async () => {
-          const { bindLocal } = await import("./bindings/local.ts");
-          const { GENERATED_LOCAL_BINDINGS } = await import("./generated/local.ts");
-          const own = opts.localBindings ?? [];
-          const replaced = new Set(own.map((b) => b.desc));
-          return bindLocal([
-            ...own,
-            ...GENERATED_LOCAL_BINDINGS.filter((b) => !replaced.has(b.desc)),
-          ]);
+          const { GENERATED_LOCAL_MODULES } = await import("./generated/local.ts");
+          const { localLoader } = await import("./local-loader.ts");
+          const loader = localLoader(GENERATED_LOCAL_MODULES, opts.localBindings ?? [], (text) =>
+            flagLog("yore.wren.localDebug", "wren-local", text),
+          );
+          await loader.ready();
+          return loader;
         })()
       : null;
   const host: VMHost = {
@@ -119,6 +120,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
           local: (args) => local.call(args),
           localBinary: (wire) => local.binary(wire),
           releaseLocal: (id) => local.release(id),
+          loadLocal: (module) => local.load(module),
         }
       : {}),
     write: opts.write ?? (() => {}),
@@ -175,10 +177,11 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
             },
             opts.watchdog,
             modules,
+            opts.mainPath,
           )
         : await (
             await import("./main.ts")
-          ).createMainVM(host, bootstrap, undefined, undefined, modules);
+          ).createMainVM(host, bootstrap, undefined, undefined, modules, opts.mainPath);
     offset = bootstrapLines;
     vmRef.drawing = engine.drawing ?? null;
     // Each caller interpret takes the next free line range above everything

@@ -93,6 +93,9 @@ export interface FunctionIR extends DocIR {
   /** A module function merged into its module's class as a static: the host
    *  calls it as `M.fn`, not `M.Class.fn`. */
   readonly moduleFunction?: boolean;
+  /** No TypeScript function: `on<Name>Change` over the bus property `M.<busChange>`
+   *  (subscribed until the caller's signal ends; the bootstrap call skipped). */
+  readonly busChange?: string;
 }
 
 export interface MethodIR extends FunctionIR {
@@ -221,6 +224,17 @@ export interface ServiceIR extends DocIR {
   readonly name: string;
   readonly functions: readonly FunctionIR[];
   readonly constants: readonly ConstantIR[];
+  /** Exported bus properties (`BusProperty<T>`, sdk/system/bus.ts): each a
+   *  read-only static property, with an `on<Name>Change` function among
+   *  `functions` (its `busChange`). */
+  readonly props: readonly ServicePropIR[];
+}
+
+/** A service's bus property: read through the TypeScript property's `get()`. */
+export interface ServicePropIR extends DocIR {
+  readonly name: string;
+  readonly tsName: string;
+  readonly type: TypeIR;
 }
 
 /** One tagged TypeScript module and what it generates. */

@@ -54,6 +54,7 @@ import type {
   ParamIR,
   ProgramIR,
   ServiceIR,
+  ServicePropIR,
   TypeIR,
 } from "./ir.ts";
 import { wrenModulePath, wrenServiceName } from "./module-path.ts";
@@ -314,6 +315,14 @@ export function readProgram(
     return BYTE_TYPES.has(name);
   }
 
+  /** The value type of a bus property (sdk/system/bus.ts's `BusProperty<T>`), or null. */
+  function busPropertyValue(type: ts.Type): ts.Type | null {
+    const sym = type.aliasSymbol ?? type.getSymbol();
+    if (sym?.name !== "BusProperty" || declFile(sym) !== "sdk/system/bus.ts") return null;
+    const args = type.aliasTypeArguments ?? checker.getTypeArguments(type as ts.TypeReference);
+    return args[0] ?? null;
+  }
+
   /** An object type that is only a string index signature (`Record<string, T>`). */
   function isStringMap(type: ts.Type): boolean {
     const index = checker.getIndexInfosOfType(type);
@@ -333,6 +342,18 @@ export function readProgram(
     const alias = sym && checker.getExportsOfModule(sym).find((e) => e.name === "JsonValue");
     jsonType = alias ? checker.getDeclaredTypeOfSymbol(alias) : null;
     return jsonType;
+  }
+
+  /** The renderer's WidgetEventResponse (a handler's generic answer). */
+  let responseType: ts.Type | null | undefined;
+  function widgetEventResponseType(): ts.Type | null {
+    if (responseType !== undefined) return responseType;
+    const sf = program.getSourceFile(join(root, "sdk", "platform", "renderer", "types.ts"));
+    const sym = sf && checker.getSymbolAtLocation(sf);
+    const alias =
+      sym && checker.getExportsOfModule(sym).find((e) => e.name === "WidgetEventResponse");
+    responseType = alias ? checker.getDeclaredTypeOfSymbol(alias) : null;
+    return responseType;
   }
 
   function contextOf(type: ts.Type): ContextIR | null {
@@ -377,7 +398,7 @@ export function readProgram(
       return null;
     };
     if (ctx.typeExpr) return parseTypeExpr(ctx.typeExpr, ctx.where);
-    if (depth > 6)
+    if (depth > 10)
       return fail("the type is too deep to map; name it (an interface) or use @wren-type.");
     // NoInfer<T> only steers TypeScript's inference: it crosses as T.
     if (type.flags & ts.TypeFlags.Substitution)
@@ -521,10 +542,13 @@ export function readProgram(
       const cls = classFor(decl);
       return cls ? { k: cls.kind, cls: cls.name } : null;
     }
+    // An interface is a value when a member returns it, and everywhere when
+    // it says so (@wren-value): then what one member returns, another takes
+    // (StyledDocument.markdown's document, MarkdownView's).
     if (
       decl &&
       (ts.isInterfaceDeclaration(decl) || ts.isTypeAliasDeclaration(decl)) &&
-      ctx.position === "return"
+      (ctx.position === "return" || tagsOf(decl, "class", ctx.where).value)
     ) {
       const cls = classFor(decl);
       return cls ? { k: cls.kind, cls: cls.name } : null;
@@ -746,6 +770,17 @@ export function readProgram(
     )
       up = up.parent;
     return ts.isTypeAliasDeclaration(up) ? up.name.getText() : undefined;
+  }
+
+  /** An interface or alias that says it is a value (@wren-value) in every
+   *  position: a parameter of it takes the value, not an options record. */
+  function forcedValue(type: ts.Type, where: string): boolean {
+    const decl = type.aliasSymbol?.declarations?.[0] ?? type.getSymbol()?.declarations?.[0];
+    return (
+      !!decl &&
+      (ts.isInterfaceDeclaration(decl) || ts.isTypeAliasDeclaration(decl)) &&
+      tagsOf(decl, "class", where).value
+    );
   }
 
   function mapRecord(
@@ -1428,6 +1463,7 @@ export function readProgram(
           nonNull[0]!.getSymbol()?.declarations?.[0] &&
           ts.isClassDeclaration(nonNull[0]!.getSymbol()!.declarations![0]!)
         ) &&
+        !forcedValue(nonNull[0]!, pWhere) &&
         !ctx.typeExpr;
       if (
         objectLike &&
@@ -1588,6 +1624,29 @@ export function readProgram(
     const ft = checker.getNonNullableType(checker.getTypeAtLocation(first));
     const sig = ft.getCallSignatures()[0];
     if (!sig) return undefined;
+    // A handler's return value is its answer to the event (a paste verdict,
+    // "handled"). A script's block cannot give one back in time — a worker
+    // VM answers later — so an event that reads one must take its answer as
+    // `@wren-local` calls on its sample instead (onKeyDown's preventDefault).
+    // The kernel's generic WidgetEventResponse is exempt: with no answer the
+    // kernel does the default (a click bubbles on, a key is not consumed).
+    const ret = checker.getReturnTypeOfSignature(sig);
+    const generic = widgetEventResponseType();
+    const answers = (t: ts.Type): boolean =>
+      t.isUnion()
+        ? t.types.some(answers)
+        : !(
+            t.flags &
+            (ts.TypeFlags.Void | ts.TypeFlags.Undefined | ts.TypeFlags.Unknown | ts.TypeFlags.Any)
+          ) &&
+          t.getSymbol()?.name !== "Promise" &&
+          !(generic && checker.isTypeAssignableTo(t, generic));
+    if (answers(ret)) {
+      problems.push(
+        `${where}: the handler's return value answers the event, which a script cannot do in time: take the answer as @wren-local calls on the sample (plan § 9 #1).`,
+      );
+      return null;
+    }
     const name = tags.event ?? tsName.slice(2);
     const doc = documented(docOf(jsDocs(m)), where);
     // Caller-supplied parameters after the handler (`onPaint(fn, drawing?)`)
@@ -1738,6 +1797,7 @@ export function readProgram(
     const moduleSym = checker.getSymbolAtLocation(sf);
     const functions: FunctionIR[] = [];
     const constants: ConstantIR[] = [];
+    const props: ServicePropIR[] = [];
     for (const exp of moduleSym ? checker.getExportsOfModule(moduleSym) : []) {
       const sym = exp.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exp) : exp;
       const decls = sym.declarations ?? [];
@@ -1793,6 +1853,67 @@ export function readProgram(
       }
       if (ts.isVariableDeclaration(decl)) {
         const t = checker.getTypeAtLocation(decl);
+        const bus = busPropertyValue(t);
+        if (bus) {
+          const name = tags.name ?? exp.name;
+          const doc = documented(docOf(jsDocs(tagNode)), where);
+          const type = mapType(bus, { where, position: "return" });
+          if (!type) continue;
+          const stem = name[0]!.toUpperCase() + name.slice(1);
+          const sample = `${stem}ChangeEvent`;
+          const cls: ClassBuilder = {
+            name: sample,
+            tsName: sample,
+            kind: "value",
+            declaration: "interface",
+            file,
+            module: wrenModulePath(file),
+            description: `What a change of ${serviceName}.${name} carries.`,
+            docs: "",
+            fields: [
+              { name: "value", tsName: "value", type, description: "The new value." },
+              {
+                name: "previous",
+                tsName: "previous",
+                type: { ...type, optional: true },
+                description: "The value before the change.",
+              },
+            ],
+            props: [],
+            methods: [],
+            statics: [],
+            staticProps: [],
+            constructor: null,
+            extends: null,
+            events: [],
+            synthesized: true,
+          };
+          claimName(sample, `${file} (${name})`);
+          synthetic.push(cls);
+          classHome.set(cls, file);
+          props.push({ name, tsName: exp.name, type, ...doc });
+          functions.push({
+            name: `on${stem}Change`,
+            tsName: exp.name,
+            params: [
+              {
+                name: "fn",
+                tsName: "fn",
+                type: {
+                  k: "fn",
+                  params: [{ name: "e", tsName: "e", type: { k: "value", cls: sample } }],
+                },
+              },
+              { name: "signal", tsName: "signal", type: { k: "any" }, context: "signal" },
+            ],
+            returns: { k: "void" },
+            async: false,
+            busChange: exp.name,
+            description: `Fires each time ${name} changes, for as long as the program runs.`,
+            docs: "`e.value` is the new value, `e.previous` the one before.",
+          });
+          continue;
+        }
         if (t.isStringLiteral() || t.isNumberLiteral() || t.flags & ts.TypeFlags.BooleanLiteral) {
           const value =
             t.isStringLiteral() || t.isNumberLiteral()
@@ -1820,12 +1941,13 @@ export function readProgram(
     const homesClass = [...classes.values()].some(
       (c) => c.file !== file && classHome.get(c) === file && c.name === serviceName,
     );
-    if (functions.length || constants.length || namesClass || homesClass) {
+    if (functions.length || constants.length || props.length || namesClass || homesClass) {
       if (!homesClass) claimName(serviceName, file);
       service = {
         name: serviceName,
         functions,
         constants,
+        props,
         ...documented(docOf([mdoc]), `${file} (module JSDoc)`),
       };
     }
@@ -1935,8 +2057,10 @@ export function readProgram(
   for (const m of out.values()) {
     const cls = m.service && m.classes.find((c) => c.name === m.service!.name);
     if (cls && m.service) {
-      if (m.service.constants.length)
-        problems.push(`${m.file}: constants cannot merge into class ${cls.name}.`);
+      if (m.service.constants.length || m.service.props.length)
+        problems.push(
+          `${m.file}: constants and bus properties cannot merge into class ${cls.name}.`,
+        );
       cls.statics.push(...m.service.functions.map((f) => ({ ...f, moduleFunction: true })));
       // The module's JSDoc is the merged class's overview.
       Object.assign(cls, { description: m.service.description, docs: m.service.docs });

@@ -40,6 +40,8 @@ export interface WrenType<V = unknown> extends TypeSpec {
   readonly cls?: { readonly name: string; readonly kind: "class" | "value" };
   /** `fn`: the block's parameters, in call order. */
   readonly params?: Readonly<Record<string, WrenType>>;
+  /** `fn`: what the block returns, when the host reads its result. */
+  readonly returns?: WrenType;
   /** Phantom: never set. */
   readonly __host?: V;
 }
@@ -128,11 +130,17 @@ export const t = {
     return { type: "handle", cls };
   },
 
-  /** A `defineValue` shape: crosses as a plain Map, a class on the VM side. */
+  /** A `defineValue` shape: crosses as a plain Map, a class on the VM side.
+   *  Its fields are read when a value crosses, not now: a value's stand-in
+   *  (one that names itself, or a value it names) is bound to the real
+   *  shape after both are defined (`bindShape`). */
   value<C extends ValueDesc>(
     cls: C,
   ): WrenType<ArgsOf<C["allFields"]>> & { readonly type: "value" } {
-    return { type: "value", cls, fields: cls.allFields };
+    return Object.defineProperty({ type: "value", cls }, "fields", {
+      get: () => cls.allFields,
+      enumerable: true,
+    }) as never;
   },
 
   /** A Wren block. It never leaves the VM: the generated code keeps it in
@@ -157,7 +165,7 @@ export const t = {
   optional<T extends WrenType>(
     of: T,
   ): WrenType<HostOf<T> | null> & Omit<T, "__host" | "optional"> & { readonly optional: true } {
-    return { ...of, optional: true } as never;
+    return extend(of, { optional: true }) as never;
   },
 
   /** Optional, and the host sees `value` when it is omitted or null. */
@@ -166,9 +174,15 @@ export const t = {
     value: HostOf<T>,
   ): WrenType<HostOf<T>> &
     Omit<T, "__host" | "optional"> & { readonly optional: true; readonly default: HostOf<T> } {
-    return { ...of, optional: true, default: value } as never;
+    return extend(of, { optional: true, default: value }) as never;
   },
 };
+
+/** `of` with `extra` set, its accessors kept as accessors (a lazy
+ *  `t.value`'s class is not read until the type is used). */
+function extend(of: object, extra: object): object {
+  return Object.assign(Object.defineProperties({}, Object.getOwnPropertyDescriptors(of)), extra);
+}
 
 /** The Wren class a value of this type is an instance of (for `Ensure`). */
 export function wrenClassName(type: WrenType): string | null {

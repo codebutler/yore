@@ -8,14 +8,19 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // can pick up the CRT chrome cleanly — accent track, accent fill from
 // the bottom, a small thumb on the current value line.
 
-import { add as addTray, update as updateTray } from "../../sdk/system/tray.ts";
+import {
+  add as addTray,
+  update as updateTray,
+  onClick as onTrayClick,
+  onContextMenu as onTrayContextMenu,
+} from "../../sdk/system/tray.ts";
 import type { TrayClickSample } from "../../sdk/system/tray.ts";
 import { getMasterVolume, setMasterVolume, isMuted, setMuted } from "../../sdk/system/audio.ts";
 import { audioProp } from "../../sdk/system/audio/internal/volume.ts";
 
 import { getEdge } from "./edge.ts";
-import type { MenuItem } from "../../sdk/gui/menu.ts";
 import {
+  Menu,
   Box,
   Surface,
   accentColor,
@@ -29,8 +34,8 @@ import {
 import type { Dispose } from "../../sdk/std/signal.ts";
 import { viewport } from "../../sdk/platform/dom.ts";
 
-function openContextMenu(x: number, y: number, items: MenuItem[]) {
-  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items, desktopEnvironment()));
+function openContextMenu(x: number, y: number, menu: Menu) {
+  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, menu, desktopEnvironment()));
 }
 
 let flyout: Surface | null = null;
@@ -200,16 +205,18 @@ export function initVolume(): Dispose {
     id: "volume",
     label: "Volume",
     icon: iconClass(),
-    onClick: (e: TrayClickSample) => {
-      if (flyout) closeFlyout();
-      else openFlyout(e);
-    },
-    onContextMenu: (e) => {
-      closeFlyout();
-      openContextMenu(e.x, e.y, [
-        { label: isMuted() ? "Unmute" : "Mute", action: () => setMuted(!isMuted()) },
-      ]);
-    },
+  });
+  onTrayClick("volume", (e: TrayClickSample) => {
+    if (flyout) closeFlyout();
+    else openFlyout(e);
+  });
+  onTrayContextMenu("volume", (e) => {
+    closeFlyout();
+    openContextMenu(
+      e.x,
+      e.y,
+      new Menu().add(new Menu(isMuted() ? "Unmute" : "Mute").onClick(() => setMuted(!isMuted()))),
+    );
   });
   const offAudio = audioProp.on(refreshIcon);
   return () => {

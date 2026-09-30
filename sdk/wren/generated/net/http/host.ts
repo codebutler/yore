@@ -2,7 +2,7 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { implement, type ClassImpl, type ServiceBinding } from "../../../bindings/define.ts";
-import { bytesOf, compact, handleClass, nul } from "../../../bindings/marshal.ts";
+import { compact, handleClass, nul } from "../../../bindings/marshal.ts";
 import * as M from "../../../../net/http.ts";
 import * as D from "./index.ts";
 
@@ -26,10 +26,7 @@ export const membersHttpResponse = (o: M.HttpResponse): ClassImpl<typeof D.HttpR
       },
       text: async (_a, _c) => await o.text(),
       json: async (_a, _c) => await o.json(),
-      bytes: async (_a, _c) => {
-        const r = await o.bytes();
-        return await bytesOf(r);
-      },
+      bytes: async (_a, _c) => await o.bytes(),
     },
     events: {},
   };

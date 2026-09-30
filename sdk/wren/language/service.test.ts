@@ -1,6 +1,6 @@
 // The Wren language service, app-agnostic: a plain script editor's provider
 // (only files — Scribe's shape) and a scripted-object provider (a receiver,
-// message handlers and object-model classes — Slide's shape) resolve through
+// and object-model classes — Slide's shape) resolve through
 // the same rules. The Wrench matrix is apps/wrench/language-provider.test.ts.
 
 import { beforeAll, describe, expect, test } from "bun:test";
@@ -159,6 +159,78 @@ describe("a plain script (Scribe's shape: files only)", () => {
   });
 });
 
+describe("an imported project (a Wrench library, F12)", () => {
+  const LIB = "/Home/Library/Wrench/Libraries/Contacts.wrench";
+  const CONTACTS = [
+    "// Everyone you know.",
+    "class Contacts {",
+    "  // Every contact.",
+    "  static all { [] }",
+    "  static add(name, phone) { name }",
+    "}",
+    "class Card {",
+    "  construct new() {}",
+    "}",
+  ].join("\n");
+  const MAIN = [
+    `import "${LIB}" for Contacts`,
+    'Contacts.add("Ada", "1")',
+    "var c = Card",
+    "var x = Contacts.nope",
+  ].join("\n");
+  const provider: LanguageProvider = {
+    units: () => [
+      { id: "main", source: MAIN, label: "main.wren" },
+      {
+        id: "lib:contacts",
+        source: CONTACTS,
+        label: "Contacts › Contacts",
+        imported: { module: LIB, library: "the Contacts library" },
+      },
+    ],
+  };
+  const svc = () => createWrenLanguageService({ library: () => library, provider });
+
+  test("its classes hover and open from its source", () => {
+    const s = svc();
+    const hover = s.hover("main", "Contacts", { line: 2, col: 1 });
+    expect(hover?.text).toBe("class Contacts");
+    expect(hover?.detail).toContain("Everyone you know.");
+    expect(hover?.detail).toContain("Declared in Contacts › Contacts");
+    expect(s.definition("main", "Contacts.add", { line: 2, col: 10 })).toEqual({
+      kind: "source",
+      unit: "lib:contacts",
+      line: 5,
+      col: 10,
+    });
+    expect(s.declaration("Contacts")).toBeNull();
+  });
+
+  test("a class it declares is another module's: imported by name, or not in scope", () => {
+    const s = svc();
+    const codes = s.diagnostics("main").map((d) => `${d.line} ${d.code}`);
+    // Card is the library's but not imported; nope is not a member.
+    expect(codes).toEqual(expect.arrayContaining(["3 not-imported", "4 unknown-member"]));
+    // Completion offers it, adding it to the library's import line.
+    const card = completionSymbolsAt(s.completionScope("main"), 3).find((x) => x.name === "Card");
+    expect(card?.additionalEdits).toEqual([
+      { line: 1, col: 69, endLine: 1, endCol: 69, text: ", Card" },
+    ]);
+    expect(
+      completionMembersAt(s.completionScope("main"), ["Contacts"], 2)?.map((m) => m.name),
+    ).toEqual(expect.arrayContaining(["all", "add"]));
+  });
+
+  test("it is not the program's: no problems of its own, and no rename", () => {
+    const s = svc();
+    expect([...s.problems().keys()]).toEqual(["main"]);
+    const r = s.prepareRename("main", { line: 2, col: 1 });
+    expect("error" in r && r.error).toBe(
+      "Contacts comes from the Contacts library, so it can't be renamed.",
+    );
+  });
+});
+
 describe("a widget property and its same-named fluent setter", () => {
   // Every toolkit property is a getter plus a fluent setter of one name:
   // reading `input.value` is a String, calling `label.text("Hi")` gives the
@@ -203,7 +275,7 @@ describe("a widget property and its same-named fluent setter", () => {
   });
 });
 
-describe("scripted objects (Slide's shape: a receiver, handlers, a model)", () => {
+describe("scripted objects (Slide's shape: a receiver, globals, a model)", () => {
   const CARD: LangClass = {
     name: "Card",
     origin: "model",
@@ -228,7 +300,6 @@ describe("scripted objects (Slide's shape: a receiver, handlers, a model)", () =
     classes: () => [CARD],
     receiver: () => "Card",
     globals: () => [{ name: "G", type: { className: "Map" }, description: "The deck's globals." }],
-    handlers: () => [{ name: "mouseUp", params: [], description: "The button was clicked." }],
   };
   const svc = () => createWrenLanguageService({ library: () => library, provider });
 
@@ -247,10 +318,11 @@ describe("scripted objects (Slide's shape: a receiver, handlers, a model)", () =
     expect(s.hover("Button", "title", { line: 1, col: 1 })?.help).toEqual({ wrenClass: "Card" });
   });
 
-  test("globals, handler names and the model class declaration", () => {
+  test("globals and the model class declaration", () => {
     const s = svc();
     expect(s.hover("Button", "G", { line: 3, col: 1 })?.detail).toBe("The deck's globals.");
-    expect(s.hover("Button", "mouseUp", { line: 1, col: 1 })?.text).toBe("mouseUp()");
+    // A method's name means nothing: nothing is "a handler" by its name.
+    expect(s.hover("Button", "mouseUp", { line: 1, col: 1 })).toBeNull();
     const scope = s.completionScope("Button");
     expect(completionMembersAt(scope, ["this"], 1)?.map((m) => m.name)).toEqual(
       ["title", "go"].concat(

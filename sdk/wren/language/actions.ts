@@ -14,14 +14,15 @@
 //   unused-variable                 Remove it (a pure value), or keep its
 //                                   value as a statement
 //   hidden-member                   Rename… (the Rename prompt)
-//   unreachable-handler             the provider's (Wrench: rename it to a
-//                                   control's handler, or add the control)
+//   missing-handler                 Write <method>(e as <event's class>)
+//   handler-mismatch                Change to <event's class>
 //
 // `localStorage["yore.wren.langDebug"]="1"` traces each request (`[wren-lang]
 // codeActions`).
 
 import { importedNames, importInsertion } from "./imports.ts";
-import { ensureMember } from "../members.ts";
+import { ensureImports, typeClassNames } from "./type-imports.ts";
+import { ensureMember, handlerParams } from "../members.ts";
 import { findClass, tokenize, type Token } from "../outline.ts";
 import { offsetOf, type LocalName, type UnitScopes } from "./scopes.ts";
 import { interpolations, WREN_KEYWORDS } from "./symbols.ts";
@@ -119,7 +120,12 @@ function wholeLines(source: string, start: number, end: number): { start: number
 
 // ── Quick fixes ───────────────────────────────────────────────────────────
 
-function quickFixes(unit: SourceUnit, d: LangDiagnostic): CodeAction[] {
+/** The command an app runs to wire an object's event to a new method and
+ *  write the method (Generate Event Handler): args `unit`, `object`,
+ *  `event`. Only the app can edit its wiring. */
+export const NEW_HANDLER_COMMAND = "language.newHandler";
+
+function quickFixes(host: ActionsHost, unit: SourceUnit, d: LangDiagnostic): CodeAction[] {
   const name = unit.source.slice(d.start, d.end);
   const out: CodeAction[] = [];
   const fix = (title: string, label: string, spans: readonly Span[], preferred = false) =>
@@ -199,8 +205,31 @@ function quickFixes(unit: SourceUnit, d: LangDiagnostic): CodeAction[] {
       fix(title, title, [span], true);
       break;
     }
-    case "unreachable-handler":
+    case "missing-handler": {
+      const r = d.repair;
+      const className = host.provider.handlerClass?.(unit.id) ?? null;
+      if (r?.kind !== "handler-stub" || !className) break;
+      const params = handlerParams(r.sample);
+      const withImports = ensureImports(unit.source, r.sample ? typeClassNames(r.sample) : []);
+      const edit = ensureMember(withImports, className, "method", r.method, params);
+      if (edit.source === unit.source) break;
+      out.push(
+        editAction(
+          unit,
+          `Write ${r.method}(${params.join(", ")})`,
+          `Add ${r.method}`,
+          [diffSpan(unit.source, edit.source)],
+          { diagnostic: d, preferred: true, reveal: { unit: unit.id, at: edit.caret } },
+        ),
+      );
       break;
+    }
+    case "handler-mismatch": {
+      const list = d.suggestions ?? [];
+      for (const s of list)
+        fix(`Change to ${s.text}`, `Change ${name} to ${s.text}`, [{ ...d, text: s.text }], true);
+      break;
+    }
   }
   return out;
 }
@@ -251,8 +280,10 @@ function addImport(
 }
 
 /** Generate Event Handler: on an object the runtime raises events on (a
- *  control's name), or on the class that handles the unit's own events, a
- *  stub for each event it has no handler for yet. */
+ *  control's name), or on the class that handles the unit's own events,
+ *  each event with no method written yet. An event nothing is wired to is
+ *  the app's to wire (NEW_HANDLER_COMMAND: it writes the method and the
+ *  wiring); one wired to a method not written yet gets the method. */
 function generateHandlers(
   host: ActionsHost,
   unit: SourceUnit,
@@ -271,26 +302,39 @@ function generateHandlers(
   const dotted = tokens[k - 1]?.text === ".";
   // `this.names` is the object as surely as `names` is.
   const ownObject = !dotted || tokens[k - 2]?.text === "this";
-  const handlers = host
+  const slots = host
     .handlers(unit.id)
     .filter((h) =>
-      h.object === undefined
+      h.own
         ? t.start === cls.nameStart
         : ownObject && h.object === t.text && t.start !== cls.nameStart,
     );
   const declared = new Set(cls.members.map((m) => m.name));
   const out: CodeAction[] = [];
-  for (const h of handlers) {
-    if (declared.has(h.name)) continue;
-    const edit = ensureMember(unit.source, className, "method", h.name, h.params);
+  for (const h of slots) {
+    if (h.method === null) {
+      out.push({
+        title: `${h.event}…`,
+        kind: "refactor",
+        group: "Generate Event Handler",
+        command: {
+          id: NEW_HANDLER_COMMAND,
+          args: { unit: unit.id, object: h.object, event: h.event },
+        },
+      });
+      continue;
+    }
+    if (declared.has(h.method)) continue;
+    const params = handlerParams(h.sample);
+    const withImports = ensureImports(unit.source, h.sample ? typeClassNames(h.sample) : []);
+    const edit = ensureMember(withImports, className, "method", h.method, params);
     if (edit.source === unit.source) continue;
     const span = diffSpan(unit.source, edit.source);
-    const head = `${h.name}(${h.params.join(", ")})`;
     out.push({
-      title: head,
+      title: `${h.event}: ${h.method}(${params.join(", ")})`,
       kind: "refactor",
       group: "Generate Event Handler",
-      edit: { label: `Add ${h.name}`, units: [unitEdit(unit, [span])] },
+      edit: { label: `Add ${h.method}`, units: [unitEdit(unit, [span])] },
       reveal: { unit: unit.id, at: edit.caret },
     });
   }
@@ -613,7 +657,7 @@ export function codeActionsAt(host: ActionsHost, unitId: string, range: Range): 
   const fixes: CodeAction[] = [];
   for (const d of host.diagnostics(unitId)) {
     if (d.line < range.from.line || d.line > range.to.line) continue;
-    fixes.push(...quickFixes(unit, d), ...(host.provider.codeActions?.(unitId, d) ?? []));
+    fixes.push(...quickFixes(host, unit, d), ...(host.provider.codeActions?.(unitId, d) ?? []));
   }
   fixes.sort((a, b) => Number(b.preferred ?? false) - Number(a.preferred ?? false));
   const at = offsetOf(scopes, range.from.line, range.from.col);
@@ -639,7 +683,7 @@ export function fixableLines(
   if (!unit) return [];
   const lines = new Set<number>();
   for (const d of diagnostics)
-    if (quickFixes(unit, d).length || (host.provider.codeActions?.(unitId, d) ?? []).length)
+    if (quickFixes(host, unit, d).length || (host.provider.codeActions?.(unitId, d) ?? []).length)
       lines.add(d.line);
   return [...lines].sort((a, b) => a - b);
 }

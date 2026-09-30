@@ -260,7 +260,7 @@ added `!tray` / `!status-window` exclusions (meant to skip YoreNet chrome). Fix
 is either:
 
 1. **Prefer explicit positives** when the keep-list is small (what `e2e.yml`'s
-   `guest` filter does now: `sdk/system/yorenet.ts` + `sdk/system/presence/internal/protocol.ts`), or
+   `guest` filter does now: `sdk/system/yorenet.ts` + `sdk/system/yorenet/internal/**` (the fabric moved there in G6b) + `sdk/system/presence/internal/protocol.ts`), or
 2. Set `predicate-quantifier: some-with-excludes` on the paths-filter step so
    `!` rules actually exclude.
 

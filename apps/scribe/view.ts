@@ -6,6 +6,7 @@
 // file's point of view) — no app-local DOM driver needed.
 
 import {
+  Menu,
   SectionHeader,
   Box,
   Span,
@@ -58,7 +59,6 @@ import {
   type Snippet,
 } from "../../sdk/system/scripting.ts";
 import { APPS } from "../../sdk/system/apps.ts";
-import type { MenuItem } from "../../sdk/gui/menu.ts";
 import { createWrenLanguageService } from "../../sdk/wren/language/service.ts";
 import {
   FIND_REFERENCES_CHORD,
@@ -396,11 +396,8 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     openHelp: (help: HelpRef) => void openWrenHelp(help, "scribe"),
   };
   // The editor has already moved the caret to the pressed place.
-  const commandItem = (c: { icon: string; label: string; run(): void }): MenuItem => ({
-    label: c.label,
-    iconName: c.icon,
-    action: () => c.run(),
-  });
+  const commandItem = (c: { icon: string; label: string; run(): void }): Menu =>
+    new Menu(c.label).icon(c.icon).onClick(() => c.run());
   // Find All References lists into the References tab under the editor (the
   // Console's neighbour); a rename is one step in this script's history.
   const bottomTab = signal<"console" | "references" | "problems">("console");
@@ -448,18 +445,16 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     formatOnSave: opts.formatOnSave,
     save: () => opts.onSave(),
     moreMenuItems: () => [
-      { separator: true },
-      {
-        label: "Toggle Breakpoint",
-        iconName: "circle",
-        shortcut: "F9",
-        action: () => opts.onToggleBreakpoint(caretLine.get()),
-      },
-      { separator: true },
+      new Menu().separator(),
+      new Menu("Toggle Breakpoint")
+        .icon("circle")
+        .shortcutHint("F9")
+        .onClick(() => opts.onToggleBreakpoint(caretLine.get())),
+      new Menu().separator(),
       ...bookmarkCommands(editor).map(commandItem),
-      { separator: true },
+      new Menu().separator(),
       ...foldCommands(editor).map(commandItem),
-      { separator: true },
+      new Menu().separator(),
       ...findMenuItems(() => editor),
     ],
   });
@@ -515,48 +510,36 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     return { type: "consume" };
   });
   /** The titlebar menu's Code submenu. */
-  function codeMenuItems(): MenuItem[] {
+  function codeMenuItems(): Menu[] {
     return [
-      {
-        label: "Go to Definition",
-        iconName: "arrow-right",
-        shortcut: "F12",
-        action: () => void code.goToDefinition(),
-      },
-      {
-        label: "Find All References",
-        iconName: "bulletlist",
-        shortcut: formatShortcut(FIND_REFERENCES_CHORD),
-        action: () => void code.findReferences(),
-      },
-      {
-        label: "Rename Symbol…",
-        iconName: "pencil",
-        shortcut: formatShortcut(RENAME_SYMBOL_CHORD),
-        action: () => code.renameSymbol(),
-      },
-      { separator: true },
-      {
-        label: "Next Problem",
-        iconName: "arrow-down",
-        shortcut: formatShortcut(NEXT_PROBLEM_CHORD),
-        action: () => void code.goToProblem(true),
-      },
-      {
-        label: "Previous Problem",
-        iconName: "arrow-up",
-        shortcut: formatShortcut(PREVIOUS_PROBLEM_CHORD),
-        action: () => void code.goToProblem(false),
-      },
-      { label: "Problems", iconName: "warning-diamond", action: showProblems },
-      { separator: true },
+      new Menu("Go to Definition")
+        .icon("arrow-right")
+        .shortcutHint("F12")
+        .onClick(() => void code.goToDefinition()),
+      new Menu("Find All References")
+        .icon("bulletlist")
+        .shortcutHint(formatShortcut(FIND_REFERENCES_CHORD))
+        .onClick(() => void code.findReferences()),
+      new Menu("Rename Symbol…")
+        .icon("pencil")
+        .shortcutHint(formatShortcut(RENAME_SYMBOL_CHORD))
+        .onClick(() => code.renameSymbol()),
+      new Menu().separator(),
+      new Menu("Next Problem")
+        .icon("arrow-down")
+        .shortcutHint(formatShortcut(NEXT_PROBLEM_CHORD))
+        .onClick(() => void code.goToProblem(true)),
+      new Menu("Previous Problem")
+        .icon("arrow-up")
+        .shortcutHint(formatShortcut(PREVIOUS_PROBLEM_CHORD))
+        .onClick(() => void code.goToProblem(false)),
+      new Menu("Problems").icon("warning-diamond").onClick(showProblems),
+      new Menu().separator(),
       ...code.commandMenuItems(),
-      {
-        label: "Format on Save",
-        indicator: "check",
-        current: opts.formatOnSave.get(),
-        action: () => opts.setFormatOnSave(!opts.formatOnSave.get()),
-      },
+      new Menu("Format on Save")
+        .indicator("check")
+        .checked(!!opts.formatOnSave.get())
+        .onClick(() => opts.setFormatOnSave(!opts.formatOnSave.get())),
     ];
   }
 

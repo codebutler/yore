@@ -179,31 +179,37 @@ async function writeKeysProject() {
   doc = fm.setProp(doc, "l2", "text", "");
   doc = fm.setCode(
     doc,
-    `import "gui/form" for Form
+    `import "gui/form" for Form, FormLoadEvent
+import "gui/toolkit" for Button, Input, KeySample, PressSample, TextControlInputEvent
 
 class Form1 is Form {
-  Form_Load() {
+  formLoad(e as FormLoadEvent) {
     _clicks = 0
     input1.value = "from code"
   }
   // Code set the value above: this runs only for the user's typing.
-  input1_Input(e) { label2.text = "changed: " + e.value }
-  input1_KeyDown(e) {
+  typed(e as TextControlInputEvent(of Input)) { label2.text = "changed: " + e.value }
+  keyDown(e as KeySample(of Input)) {
     if (e.key == "x") e.preventDefault()
   }
-  Form_KeyDown(e) {
+  formKeyDown(e as KeySample) {
     if (e.ctrl && e.key == "s") {
       e.preventDefault()
       label1.text = "saved " + input1.value
     }
   }
-  button1_Click() {
+  clicked(e as PressSample(of Button)) {
     _clicks = _clicks + 1
     button1.text = "clicks %(_clicks)"
   }
 }
 `,
   );
+  // Every event runs the method its Events row wires (a method's name means
+  // nothing).
+  doc = fm.setFormHandler(fm.setFormHandler(doc, "Load", "formLoad"), "KeyDown", "formKeyDown");
+  doc = fm.setHandler(fm.setHandler(doc, ["t1"], "Input", "typed"), ["t1"], "KeyDown", "keyDown");
+  doc = fm.setHandler(doc, ["b1"], "Click", "clicked");
   const text = pm.serializeProject(pm.replaceForm(pm.blankProject(), "f_1", doc));
   await vfs.write("/Home/Documents/Wrench/smoke-keys.wrench", {
     type: "wrench",
@@ -290,7 +296,7 @@ await sleep(500);
 assert.equal(evaluate(fieldValue, 0), "abc", "KeyDown's preventDefault keeps the x out");
 assert.match(evaluate(runText), /changed: abc/, "the user's typing fires Change");
 await chord("s", "KeyS", 83, 2);
-assert.match(evaluate(runText), /saved abc/, "Form_KeyDown took Ctrl+S");
+assert.match(evaluate(runText), /saved abc/, "the form's KeyDown took Ctrl+S");
 assert.equal(evaluate(fieldValue, 0), "abc", "…and the s never reached the TextBox");
 ab("press", "Enter"); // Enter in a single-line TextBox presses the Default button
 await until("one Click from Enter", () => /clicks 1(?!\d)/.test(window.__smokeRunText()));
@@ -372,7 +378,7 @@ await evaluate(async () => {
   return true;
 });
 await start("address-book.wrench");
-assert.match(evaluate(runText, "f_book"), /0 contacts/, "Form_Load lists nothing yet");
+assert.match(evaluate(runText, "f_book"), /0 contacts/, "its Load lists nothing yet");
 await click("Add…", "f_book");
 await until("the Card", () => !!document.querySelector('.yore-window[name$=":f_card"]'));
 await sleep(800);
@@ -539,7 +545,7 @@ assert.match(evaluate(runText), /X to move/, "New Game clears the board");
 results.push("tic-tac-toe: clicks on Labels inside the PictureBox board play; X wins; New Game");
 
 await start("resizable-notes.wrench");
-await until("Form_Resize on show", () => /480 x 320/.test(window.__smokeRunText()));
+await until("its Resize on show", () => /480 x 320/.test(window.__smokeRunText()));
 // The run window's resize grip, dragged 120 × 80 bigger.
 function grip() {
   const win = document.querySelector('.yore-window[name^="wrench-run"]');
@@ -561,17 +567,17 @@ ab("mouse", "move", String(gx), String(gy));
 ab("mouse", "down");
 for (let i = 1; i <= 6; i++) ab("mouse", "move", String(gx + i * 20), String(gy + i * 14));
 ab("mouse", "up");
-const resized = await until("Form_Resize after the drag", () =>
+const resized = await until("its Resize after the drag", () =>
   window.__smokeRunText().match(/(\d+) x (\d+)/)?.[0] !== "480 x 320"
     ? window.__smokeRunText().match(/(\d+) x (\d+)/)?.[0]
     : null,
 );
-results.push(`resizable-notes: Form_Resize reads 480 x 320, then ${resized} after a window drag`);
+results.push(`resizable-notes: its Resize reads 480 x 320, then ${resized} after a window drag`);
 
 // ── F11: controls made at run time, shared handlers, groups ─────────────
 await start("minesweeper.wrench");
 assert.match(evaluate(runText), /Mines: 10/, "a Beginner game");
-// The board's squares are Buttons Form_Load made with Button.new(): 26 px
+// The board's squares are Buttons its Load handler made with Button.new(): 26 px
 // apart from (10, 80). The first click is never a mine.
 await clickAt(10 + 4 * 26 + 13, 80 + 4 * 26 + 13);
 await sleep(600);
@@ -889,6 +895,90 @@ await until("our own line, looped back", () =>
   /: hello from the smoke/.test(window.__smokeRunText()),
 );
 results.push("chat-room: Rooms.join, a line sent to the room comes back on room.peerId");
+
+// ── Phone Book (F12): a project that imports the Contacts library ──────
+await evaluate(async () => {
+  const vfs = await import("/sdk/system/files.ts");
+  for (const folder of ["/Home/Library/Wrench", "/Home/Library/Wrench/Libraries"])
+    if (!(await vfs.exists(folder))) await vfs.mkdir(folder);
+  const text = await (await fetch("/apps/wrench/samples/contacts-library.wrench")).text();
+  await vfs.write("/Home/Library/Wrench/Libraries/Contacts.wrench", {
+    type: "wrench",
+    creator: "wrench",
+    body: text,
+  });
+  if (await vfs.exists("/Home/Documents/Contacts.json"))
+    await vfs.remove("/Home/Documents/Contacts.json");
+  return true;
+});
+await start("phone-book.wrench");
+await until("the book", () => /0 contacts/.test(window.__smokeRunText()));
+evaluate(focusField, 0);
+ab("keyboard", "type", "Ada Lovelace");
+evaluate(focusField, 1);
+ab("keyboard", "type", "555-0101");
+await click("Add");
+await until("the contact, through the library", () =>
+  /Ada Lovelace — 555-0101[\s\S]*1 contact\b/.test(window.__smokeRunText()),
+);
+results.push("phone-book: imports the Contacts library; Add stores a contact through it");
+
+// ── Sticky Notes (G3): the made-app contract ───────────────────────────
+await start("sticky-notes.wrench");
+await until("the board", () => /notes?\b/.test(window.__smokeRunText("f_board")));
+// Its Load handler put an icon in the tray (under the IDE's app while it runs).
+assert.ok(
+  await evaluate(async () => {
+    const tray = await import("/sdk/system/tray/internal/model.ts");
+    return tray.trayIcons.get().some((i) => i.id === "wrench:notes");
+  }),
+  "the run's tray icon",
+);
+await click("New Note", "f_board");
+await until("a note window", () =>
+  [...document.querySelectorAll('.yore-window[name^="wrench-run"]')].some((w) =>
+    (w.getAttribute("name") ?? "").endsWith(":f_note~1"),
+  ),
+);
+evaluate(killWrench);
+await sleep(800);
+// Made into an app: its URL scheme, its own file type and its verb.
+const made = await evaluate(async () => {
+  const text = await (await fetch("/apps/wrench/samples/sticky-notes.wrench")).text();
+  const pm = await import("/sdk/wren/runtime/project-model.ts");
+  const dr = await import("/sdk/wren/droplets.ts");
+  const project = pm.parseProject(text);
+  const r = await dr.makeApp({
+    sourceId: "smoke-sticky",
+    name: "Sticky Notes",
+    body: text,
+    icon: "note",
+    startMenu: false,
+    desktop: false,
+    app: pm.appSpecRecord(project.project.app),
+  });
+  const urls = await import("/sdk/system/urls.ts");
+  await urls.dispatchUrl("sticky:new");
+  return r.id;
+});
+// (A page-side count: an evaluated function cannot see this script.)
+ab(
+  "eval",
+  `window.__smokeNotes = () => [...document.querySelectorAll(".yore-window")].filter((w) => /:f_note~\\d+$/.test(w.getAttribute("name") ?? "")).length; true`,
+);
+await until("sticky:new opened a note", () => window.__smokeNotes() >= 1);
+const answer = await evaluate(async (id) => {
+  const d = await import("/sdk/system/scripting/apps.ts");
+  const perms = await import("/sdk/system/scripting.ts");
+  await perms.setPermission(id, "always");
+  return d.tell(id, "newNote", { text: "from the smoke" });
+}, made);
+assert.match(String(answer), /\/Sticky Notes\/Note \d+\.sticky$/, `newNote answered ${answer}`);
+await until("the verb opened a second note", () => window.__smokeNotes() >= 2);
+await evaluate(async (id) => (await import("/sdk/system/apps.ts")).killApp(id), made);
+results.push(
+  "sticky-notes: Run puts its icon in the tray and New Note opens a copy of Note; made into an app, sticky:new and the newNote verb each open a note",
+);
 
 evaluate(killWrench);
 for (const line of results) console.log(`PASS ${line}`);

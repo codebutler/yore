@@ -104,9 +104,15 @@ export function preludes(): CorpusText[] {
 
 /** ```wren blocks in shipped docs outside Help's docs/wren: the Buzz and
  *  cross-app scripting guides and every app's help page. */
+/** The Wren fences of docs/buzz-scripting.md: Buzz scripts, which run over
+ *  Buzz's prelude (its `Chat` is the prelude's, not net/chat's). */
+export function buzzDocExamples(): (CorpusText & { readonly error: boolean })[] {
+  const file = join(ROOT, "docs", "buzz-scripting.md");
+  return wrenFences([{ name: relative(ROOT, file), markdown: readFileSync(file, "utf8") }]);
+}
+
 export function docExamples(): (CorpusText & { readonly error: boolean })[] {
   const files = [
-    join(ROOT, "docs", "buzz-scripting.md"),
     join(ROOT, "docs", "cross-app-scripting.md"),
     ...readdirSync(join(ROOT, "apps"))
       .map((app) => join(ROOT, "apps", app, "help.md"))

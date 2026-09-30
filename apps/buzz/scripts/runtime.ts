@@ -11,7 +11,7 @@ import { createVM } from "../../../sdk/wren/index.ts";
 import { currentIdentity } from "../../../sdk/system/identity.ts";
 import { beep } from "../../../sdk/system/audio.ts";
 import { now } from "../../../sdk/std/time.ts";
-import { sendChatMessage, localEcho, roomTopic, setTopic } from "../rooms.ts";
+import { join as joinChatRoom, rooms as chatRooms, type ChatRoom } from "../../../sdk/net/chat.ts";
 import { getRoster } from "../../../sdk/system/presence.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../sdk/platform/storage.ts";
 import { PRELUDE } from "./prelude.ts";
@@ -102,6 +102,17 @@ export async function loadScript(
 ) {
   const aliases = new Set();
   const sendTimes: number[] = []; // sliding window for shouldRateLimit
+  // The script's own handles on the rooms it talks in: only a room Buzz is
+  // already in (a script never joins one), left when the script is disposed.
+  const heldRooms = new Map<string, ChatRoom>();
+  async function roomFor(chan: string): Promise<ChatRoom | null> {
+    const held = heldRooms.get(chan);
+    if (held?.joined) return held;
+    if (!chatRooms().includes(chan)) return null;
+    const room = await joinChatRoom(chan);
+    heldRooms.set(chan, room);
+    return room;
+  }
 
   // Outgoing-text transform state. hasTransforms gates whether the send
   // path bothers re-entering this VM; lastTransformResult is the slot the
@@ -151,7 +162,7 @@ export async function loadScript(
         return "null";
       }
       try {
-        await sendChatMessage(chan, text);
+        await (await roomFor(chan))?.send(text);
       } catch (e) {
         console.warn(`[script:${name}] msg failed:`, e);
       }
@@ -166,7 +177,7 @@ export async function loadScript(
         return "null";
       }
       try {
-        await sendChatMessage(chan, text, { action: true });
+        await (await roomFor(chan))?.send(text, { action: true });
       } catch (e) {
         console.warn(`[script:${name}] action failed:`, e);
       }
@@ -176,7 +187,7 @@ export async function loadScript(
     "chat.echo": async (json: string) => {
       const { chan, text } = JSON.parse(json);
       try {
-        await localEcho(chan, text);
+        await (await roomFor(chan))?.echo(text);
       } catch (e) {
         console.warn(`[script:${name}] echo failed:`, e);
       }
@@ -201,11 +212,12 @@ export async function loadScript(
       return "null";
     },
     "chat.me": () => JSON.stringify(currentIdentity()?.screenName ?? ""),
-    "chat.topic": (json: string) => JSON.stringify(roomTopic(JSON.parse(json)) ?? null),
+    "chat.topic": async (json: string) =>
+      JSON.stringify((await roomFor(JSON.parse(json)))?.topic || null),
     "chat.setTopic": async (json: string) => {
       const { chan, text } = JSON.parse(json);
       try {
-        await setTopic(chan, text);
+        await (await roomFor(chan))?.setTopic(text);
       } catch (e) {
         console.warn(`[script:${name}] setTopic failed:`, e);
       }
@@ -331,6 +343,8 @@ export async function loadScript(
         else clearTimeout(t.handle);
       }
       timers.clear();
+      for (const room of heldRooms.values()) void room.leave();
+      heldRooms.clear();
       vm.dispose();
     },
   };

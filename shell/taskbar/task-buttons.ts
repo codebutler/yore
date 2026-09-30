@@ -3,6 +3,7 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // remains the source of truth for which windows exist and what they do.
 
 import {
+  Menu,
   Button,
   Glyph,
   Icon,
@@ -91,12 +92,8 @@ function glyphForWindow(win: Window): GlyphSpec | null {
   return (icon && glyphFromName(icon)) || glyphForApp(win.app() ?? "");
 }
 
-function openContextMenu(
-  x: number,
-  y: number,
-  items: { label?: string; action?: () => unknown; disabled?: boolean; separator?: boolean }[],
-) {
-  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items, desktopEnvironment()));
+function openContextMenu(x: number, y: number, menu: Menu) {
+  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, menu, desktopEnvironment()));
 }
 
 async function openButtonContextMenu(x: number, y: number, model: TaskModel) {
@@ -108,54 +105,40 @@ async function openButtonContextMenu(x: number, y: number, model: TaskModel) {
   const appId = win.app();
   const pinTarget = appId ? appPath(appId) : null;
   const pinned = pinTarget ? await isQlPinned(pinTarget) : false;
-  const items: Array<{
-    label?: string;
-    action?: () => unknown;
-    disabled?: boolean;
-    separator?: boolean;
-  }> = [
-    {
-      label: "Restore",
-      action: () => (minimized ? restoreWindow(win) : win.activate()),
-      disabled: active && !minimized && !maximized,
-    },
-    {
-      label: "Minimize",
-      action: () => minimizeWindow(win),
-      disabled: !win.canMinimize() ? true : minimized,
-    },
-    {
-      label: maximized ? "Unmaximize" : "Maximize",
-      action: () => toggleMaximize(win),
-      disabled: !win.canMaximize(),
-    },
-  ];
+  const menu = new Menu().replaceItems([
+    new Menu("Restore")
+      .enabled(!(active && !minimized && !maximized))
+      .onClick(() => void (minimized ? restoreWindow(win) : win.activate())),
+    new Menu("Minimize")
+      .enabled(win.canMinimize() && !minimized)
+      .onClick(() => void minimizeWindow(win)),
+    new Menu(maximized ? "Unmaximize" : "Maximize")
+      .enabled(win.canMaximize())
+      .onClick(() => void toggleMaximize(win)),
+  ]);
   if (pinTarget) {
-    items.push({ separator: true });
-    items.push({
-      label: pinned ? "Unpin from Taskbar" : "Pin to Taskbar",
-      action: async () => {
-        if (pinned) {
-          const pinPath = await findPinByTarget(pinTarget);
-          if (pinPath) unpinFromQuickLaunch(pinPath);
-        } else if (appId) {
-          const entry = appsById[appId];
-          pinToQuickLaunch({
-            name: entry?.label || appId,
-            target: pinTarget,
-            icon: entry?.icon ? glyphFromName(entry.icon) : null,
-          });
-        }
-      },
-    });
+    menu.add(new Menu().separator());
+    menu.add(
+      new Menu(pinned ? "Unpin from Taskbar" : "Pin to Taskbar").onClick(() => {
+        void (async () => {
+          if (pinned) {
+            const pinPath = await findPinByTarget(pinTarget);
+            if (pinPath) unpinFromQuickLaunch(pinPath);
+          } else if (appId) {
+            const entry = appsById[appId];
+            pinToQuickLaunch({
+              name: entry?.label || appId,
+              target: pinTarget,
+              icon: entry?.icon ? glyphFromName(entry.icon) : null,
+            });
+          }
+        })();
+      }),
+    );
   }
-  items.push({ separator: true });
-  items.push({
-    label: "Close",
-    action: () => closeWindow(win),
-    disabled: !win.canClose(),
-  });
-  openContextMenu(x, y, items);
+  menu.add(new Menu().separator());
+  menu.add(new Menu("Close").enabled(win.canClose()).onClick(() => void closeWindow(win)));
+  openContextMenu(x, y, menu);
 }
 
 function clickButton(model: TaskModel) {

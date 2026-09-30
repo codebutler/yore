@@ -221,7 +221,7 @@ export function createWineWorkerDriver(
   let unsubHostCache: vfs.FileWatch | null = null;
   // Streams the guest opened out of its virtual LAN room (worker/uplink.ts),
   // each one a connection through Yore's shared vnet / Wisp seam.
-  const uplinkStreams = new Map<number, SocketModule.HostSocket | null>();
+  const uplinkStreams = new Map<number, SocketModule.Connection | null>();
   // The guest's Shell_NotifyIcon icons, mirrored into Yore's tray.
   const trayPrefix = `wine:${nextTrayDriver++}:`;
   const trayIds = new Set<string>();
@@ -233,28 +233,27 @@ export function createWineWorkerDriver(
       live.add(id);
       const sendMouse = (msg: number, x: number, y: number): void =>
         post({ type: "tray-mouse", key: icon.key, msg, x, y });
-      tray.add({
+      tray.add({ id, label: icon.tip || exeName, icon: icon.rgba ? null : "px-wine" });
+      tray.setPixels(
         id,
-        label: icon.tip || exeName,
-        pixels: icon.rgba
-          ? { width: icon.width, height: icon.height, data: new Uint8ClampedArray(icon.rgba) }
-          : null,
-        icon: icon.rgba ? null : "px-wine",
-        // Win98's shell reports the button transitions a click is made of;
-        // guests act on the up (mIRC restores on WM_LBUTTONDBLCLK).
-        onClick: (sample) => {
-          if (sample.clickCount >= 2) {
-            sendMouse(0x0203, sample.x, sample.y); // WM_LBUTTONDBLCLK
-            sendMouse(0x0202, sample.x, sample.y);
-            return;
-          }
-          sendMouse(0x0201, sample.x, sample.y); // WM_LBUTTONDOWN
-          sendMouse(0x0202, sample.x, sample.y); // WM_LBUTTONUP
-        },
-        onContextMenu: (sample) => {
-          sendMouse(0x0204, sample.x, sample.y); // WM_RBUTTONDOWN
-          sendMouse(0x0205, sample.x, sample.y); // WM_RBUTTONUP
-        },
+        icon.width,
+        icon.height,
+        icon.rgba ? new Uint8Array(icon.rgba) : new Uint8Array(),
+      );
+      // Win98's shell reports the button transitions a click is made of;
+      // guests act on the up (mIRC restores on WM_LBUTTONDBLCLK).
+      tray.onClick(id, (sample) => {
+        if (sample.clickCount >= 2) {
+          sendMouse(0x0203, sample.x, sample.y); // WM_LBUTTONDBLCLK
+          sendMouse(0x0202, sample.x, sample.y);
+          return;
+        }
+        sendMouse(0x0201, sample.x, sample.y); // WM_LBUTTONDOWN
+        sendMouse(0x0202, sample.x, sample.y); // WM_LBUTTONUP
+      });
+      tray.onContextMenu(id, (sample) => {
+        sendMouse(0x0204, sample.x, sample.y); // WM_RBUTTONDOWN
+        sendMouse(0x0205, sample.x, sample.y); // WM_RBUTTONUP
       });
       trayIds.add(id);
     }
@@ -1347,7 +1346,7 @@ export function createWineWorkerDriver(
         uplinkStreams.set(m.id, null);
         vnetSeam ??= import("../../sdk/net/socket.ts");
         void vnetSeam
-          .then(({ hostConnect }) => hostConnect(m.host, m.port))
+          .then(({ connect }) => connect(m.host, m.port))
           .then(
             (stream) => {
               if (!uplinkStreams.has(m.id) || tornDown) {
@@ -1355,11 +1354,12 @@ export function createWineWorkerDriver(
                 return;
               }
               uplinkStreams.set(m.id, stream);
-              stream.onData = (bytes) => reply("data", bytes.slice());
-              stream.onClose = (error) => {
-                if (!uplinkStreams.delete(m.id)) return;
+              stream.onData(({ bytes }) => reply("data", bytes.slice()));
+              stream.onClose(({ error }) => {
+                // A close of our own (uplink-close, teardown) is not news to the guest.
+                if (tornDown || !uplinkStreams.delete(m.id)) return;
                 reply(error ? "error" : "end");
-              };
+              });
               reply("open");
             },
             (err: unknown) => {

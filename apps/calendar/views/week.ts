@@ -9,6 +9,7 @@ import { desktopEnvironment } from "../../../sdk/system/environment.ts";
 // widget tree per render, no DOM lifecycle of its own.
 
 import {
+  Menu,
   Box,
   accentColor as accent,
   foregroundColor as fg,
@@ -131,11 +132,11 @@ export function buildTimelineView(
         openContextMenu(
           e.x,
           e.y,
-          [
-            { header: formatDateLong(day) },
-            { label: `New Event at ${formatTime(whenHour)}`, action: () => onCreate(whenHour) },
-            { label: "New Event at 9:00 AM", action: () => onCreate(whenDayStart) },
-          ],
+          new Menu().replaceItems([
+            new Menu(formatDateLong(day)).header(),
+            new Menu(`New Event at ${formatTime(whenHour)}`).onClick(() => onCreate(whenHour)),
+            new Menu("New Event at 9:00 AM").onClick(() => onCreate(whenDayStart)),
+          ]),
           desktopEnvironment(),
         );
       });

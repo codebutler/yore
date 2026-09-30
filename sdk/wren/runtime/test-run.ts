@@ -9,7 +9,7 @@
 // What a test asserts is the Wren the user would run. Not imported by app
 // code.
 
-import type { MenuItem } from "../../gui/menu.ts";
+import type { MenuItem } from "../../gui/internal/menu-engine.ts";
 import { createTestVM, type TestVM } from "../test-vm.ts";
 import type { WrenDebugPause, WrenDebugger } from "../types.ts";
 import { implement, instanceOf, stub, type Instance } from "../bindings/define.ts";
@@ -24,7 +24,12 @@ import { TimerHandle } from "../generated/std/timers/TimerHandle.ts";
 import { Printer } from "../generated/gui/printer/Printer.ts";
 import { Audio } from "../generated/system/audio/Audio.ts";
 import { createTestRoomHub, type TestRoomHub } from "./test-rooms.ts";
+import { createTestMailbox, type TestMailbox } from "./test-mail.ts";
+import { createTestNostr } from "./test-nostr.ts";
+import { createTestChatHub, type TestChatHub } from "./test-chat.ts";
+import { createTestSessionHub, type TestSessionHub } from "./test-session.ts";
 import { Identity } from "../generated/system/identity/Identity.ts";
+import { Apps as AppsDesc } from "../generated/system/scripting/apps/Apps.ts";
 import { Http } from "../generated/net/http/Http.ts";
 import { HttpResponse } from "../generated/net/http/HttpResponse.ts";
 import type { PrintLine } from "../../gui/printer.ts";
@@ -32,9 +37,20 @@ import { wrapPrintDocument } from "../generated/gui/printer/host.ts";
 import type { PrintOptions } from "../../gui/toolkit.ts";
 import { Form } from "../../gui/form.ts";
 import { controlType, type AnyControlInstance, type PropValue } from "./controls/registry.ts";
-import { findClass, handlerName, outline } from "./code-model.ts";
+import { findClass, outline } from "./code-model.ts";
+import {
+  deliverIntent,
+  makeProgram,
+  type ProgramIntent,
+} from "../../system/program/internal/program.ts";
+import { resolveLibraries } from "./libraries.ts";
+import { copyDoc, copyFormId, copyObjectId, isDefaultCopy } from "./form-copies.ts";
 import {
   bootSource,
+  runnableFormCode,
+  verbCallSource,
+  verbMethods,
+  verbsSource,
   formObjects,
   eventSource,
   eventTuple,
@@ -48,7 +64,7 @@ import {
   type ObjectRef,
 } from "./prelude.ts";
 import { STARTUP_MAIN, projectSource, type ProjectDoc } from "./project-model.ts";
-import type { ControlSpec } from "./form-model.ts";
+import type { ControlSpec, FormDoc } from "./form-model.ts";
 import type { CanvasPrimitive } from "../../gui/toolkit.ts";
 import { Box, PictureBox, type Widget } from "../../gui/toolkit.ts";
 import { RecordingRenderer, type WidgetNode } from "../../gui/widget-kernel.ts";
@@ -91,12 +107,26 @@ export interface TestRunOptions {
   readonly network?: { readonly hub: TestRoomHub; readonly peer: string };
   /** The screen name Identity.me() reports ("Ada" when none). */
   readonly screenName?: string;
+  /** The mailbox Mail reads and sends through (default: an empty one of the user's). */
+  readonly mailbox?: TestMailbox;
+  /** The chat network (default: one of its own); two runs sharing one chat with each other. */
+  readonly chat?: TestChatHub;
+  /** The YoreLink network (default: one of its own); two runs sharing one are in each other's sessions. */
+  readonly sessions?: TestSessionHub;
   /** What Http.fetch finds, by URL (any other URL is a 404). */
   readonly web?: ReadonlyMap<string, string>;
   /** Start as Step Into from design does (runtime.ts's breakAtFirstLine):
    *  a worker VM with a debugger, the startup interpret armed as a step.
    *  Each stop calls this; it must resume, or the start never returns. */
   readonly stepInto?: (pause: WrenDebugPause, debug: WrenDebugger) => void;
+  /** The project's own file (runtime.ts's RunInfo.file): relative library
+   *  imports resolve against it. */
+  readonly file?: string;
+  /** The library projects its imports may name, by absolute path (F12). */
+  readonly libraries?: ReadonlyMap<string, string>;
+  /** What `Apps.tell(app, verb, args)` answers (an add-in telling Wrench
+   *  what to do); throw to fail the call. Absent: every tell fails. */
+  readonly apps?: (app: string, verb: string, args: unknown) => unknown;
 }
 
 /** A dialog loop entry (runtime.ts's ModalEvent). */
@@ -145,7 +175,7 @@ export interface TestRun {
    *  does: the form's method for it (the designer's pick, else the
    *  default), then a closure. `data` is what the Event carries beyond its
    *  type (`{ key: "Enter", serial: 1 }`). `object` is a control's name, or
-   *  the id of one code made. The startup form's Form_Load has already run. */
+   *  the id of one code made. The startup form's Load has already run. */
   fire(object: string, event: string, data?: object, form?: string): Promise<number>;
   /** The serials whose Event had preventDefault() called (held keys). */
   readonly prevented: number[];
@@ -186,6 +216,23 @@ export interface TestRun {
   /** Names of the forms whose windows are showing. */
   shown(): string[];
   loaded(): string[];
+  /** A launch from the desktop (a file, a URL, a relaunch), as a made app's
+   *  host hands it over; then the blocks it fired. */
+  deliver(intent: ProgramIntent): Promise<number>;
+  /** `Apps.tell(app, verb, args)` on the program (runtime.ts's callVerb):
+   *  its `Verbs.<verb>(args)`'s answer. */
+  tell(verb: string, args?: unknown): Promise<unknown>;
+  /** The copies of forms their classes made (`Note.new(path)`), in order. */
+  copies(): {
+    readonly id: string;
+    readonly name: string;
+    readonly key: string | null;
+    readonly loaded: boolean;
+    readonly shown: boolean;
+  }[];
+  /** Property `key` (its text by default) of control `name` on run form
+   *  `formId` (a copy's included). */
+  controlOf(formId: string, name: string, key?: string): PropValue;
 }
 
 /** One control of the test run: its instance, built as runtime.ts builds
@@ -211,7 +258,9 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   const renderer = new RecordingRenderer<string>();
   const trees = new Map<string, (typeof renderer.mounts)[number]>();
   const formRoots = new Map<string, Box>();
-  for (const f of p.forms) {
+  /** One run form's controls (a designer form, or a copy its class made:
+   *  the copy's own ids, form-copies.ts). */
+  function buildForm(f: { readonly id: string; readonly doc: FormDoc }): void {
     const root = new Box().relative().w(f.doc.form.width).h(f.doc.form.height);
     formRoots.set(f.id, root);
     const built = new Map<string, Widget>();
@@ -222,7 +271,9 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       built.set(c.id, instance.widget);
       keep({ spec: c, instance, formId: f.id });
       // Names belong to their form (M2): `Form2.button1` names that form's;
-      // a bare name, the first form's that has one.
+      // a bare name, the first form's that has one. A copy's are reached
+      // through `copies()`.
+      if (!isDefaultCopy(f.id)) continue;
       byName.set(`${f.doc.form.name}.${c.name}`, c);
       if (!byName.has(c.name)) byName.set(c.name, c);
     }
@@ -231,7 +282,30 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     root.mount(renderer, `form:${f.id}`);
     trees.set(f.id, renderer.mounts.at(-1)!);
   }
-  const forms = new Map(p.forms.map((f) => [f.id, f]));
+  for (const f of p.forms) buildForm(f);
+  const forms = new Map<string, { readonly id: string; readonly doc: FormDoc }>(
+    p.forms.map((f) => [f.id, f]),
+  );
+  /** Each run form's key (`this.key`). */
+  const keys = new Map<string, string | null>();
+  const copyCount = new Map<string, number>();
+  /** Each verb call's answer, by serial (runtime.ts's verbWaits). */
+  const verbAnswers = new Map<number, unknown>();
+  let verbSerial = 0;
+  const verbs = verbMethods([...p.forms.map((f) => f.doc), ...p.modules]);
+  /** A copy of designer form `docId` its class made (runtime.ts's newCopy). */
+  function newCopy(docId: string): string {
+    const designed = forms.get(docId)!;
+    const n = (copyCount.get(docId) ?? 0) + 1;
+    copyCount.set(docId, n);
+    const id = copyFormId(docId, n);
+    const copy = { id, doc: copyDoc(designed.doc, id) };
+    forms.set(id, copy);
+    handlers.set(id, handlers.get(docId)!);
+    buildForm(copy);
+    for (const c of copy.doc.controls) wireControl(all.get(c.id)!);
+    return id;
+  }
   // Every instance method of each form's class (runtime.ts's handlerTable).
   const handlers = new Map(
     p.forms.map((f) => {
@@ -244,19 +318,11 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   let madeSerial = 0;
   function routeOf(formId: string, controlId: string | null, event: string): EventRoute | null {
     const table = handlers.get(formId)!;
-    const spec = controlId === null ? null : all.get(controlId)!.spec;
-    const picked = spec?.handlers?.[event];
-    let method: string | null = null;
-    if (picked !== undefined) method = table.has(picked) ? picked : null;
-    else if (!spec || spec.name) {
-      const named = handlerName(spec ? spec.name : "Form", event);
-      if (table.has(named)) method = named;
-    }
-    if (method === null) return null;
-    return {
-      method,
-      arity: table.get(method) ?? 0,
-    };
+    const wired =
+      controlId === null ? forms.get(formId)!.doc.form.handlers : all.get(controlId)!.spec.handlers;
+    const method = wired?.[event];
+    if (method === undefined || !table.has(method)) return null;
+    return { method, arity: table.get(method) ?? 0 };
   }
   let bindings: HostBindings | null = null;
   /** The prelude's dispatcher block (WrenchHost_.listen_). */
@@ -311,6 +377,11 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   const clipboard = { text: "" };
   const files = opts.files ?? new Map<string, string>();
   const card = { pubkey: "ab".repeat(32), screenName: opts.screenName ?? "Ada", profile: "" };
+  /** Each path's file type (a folder's "folder"): Files.write, mkdir and list. */
+  const fileTypes = new Map<string, string>(
+    // A seeded file's type is its extension (`Groceries.sticky` is a sticky).
+    [...files.keys()].map((p) => [p, /\.([a-z0-9]+)$/i.exec(p)?.[1] ?? "txt"]),
+  );
   const tones: Record<string, unknown>[] = [];
   const audio = { now: 0 };
   const web = opts.web ?? new Map<string, string>();
@@ -438,8 +509,25 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     };
 
   const stepInto = opts.stepInto;
+  const program = makeProgram({
+    title: p.project.name || (p.forms[0]?.doc.form.name ?? ""),
+    path: "",
+    app: "droplet:Test",
+    end() {},
+  });
   let debug: WrenDebugger | undefined;
+  // Its libraries, read as runtime.ts reads them; one that cannot be used
+  // fails the start, as the run refuses it.
+  const resolved = await resolveLibraries(
+    p,
+    opts.file ?? "",
+    async (path) => opts.libraries?.get(path) ?? null,
+  );
+  if (resolved.problems.length)
+    throw new Error(`libraries: ${resolved.problems.map((x) => x.message).join("; ")}`);
   const vm = await createTestVM({
+    modules: resolved.modules,
+    ...(opts.file ? { mainPath: opts.file } : {}),
     ...(stepInto
       ? {
           thread: "worker" as const,
@@ -451,12 +539,16 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     library: preludeSource(preludeForms(p.forms)),
     methods: {
       // runtime.ts's control / placeControl / listen, over the maps.
-      "wrench.control": json((id: string) => {
-        for (const menus of formMenus.values()) {
-          const item = menus.byId.get(id);
-          if (item) return bindings!.ref(wrapMenu.wrap(item));
-        }
+      "wrench.control": json((formId: string, designed: string) => {
+        const id = copyObjectId(formId, designed);
+        const item = formMenus.get(formId)?.byId.get(id);
+        if (item) return bindings!.ref(wrapMenu.wrap(item));
         return widgetRef(all.get(id)!);
+      }),
+      "wrench.newInstance": json((docId: string) => newCopy(docId)),
+      "wrench.verbResult": json((serial: number, value: unknown) => {
+        verbAnswers.set(serial, value);
+        return null;
       }),
       "wrench.place": json((ref: unknown, formId: string | null, parent: unknown) => {
         const c = controlOfRef(ref);
@@ -480,12 +572,14 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         return null;
       }),
       "wrench.hostStep": json(() => null),
-      "wrench.form": json((id: string, what: string) => {
+      "wrench.form": json((id: string, what: string, arg?: unknown) => {
         switch (what) {
           case "load":
             loaded.add(id);
             menusOf(id);
             return null;
+          case "route":
+            return routeOf(id, null, String(arg))?.method ?? null;
           case "show":
             visible.add(id);
             return null;
@@ -509,6 +603,9 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
             return null;
           case "visible":
             return visible.has(id);
+          case "key":
+            keys.set(id, arg === null || arg === undefined ? null : String(arg));
+            return null;
           default:
             throw new Error(`form has no ${what}`);
         }
@@ -539,7 +636,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       bindings: [
         // The Files members samples use, typed against the descriptor.
         stub(Files, {
-          exists: ({ path }) => files.has(path),
+          exists: ({ path }) => files.has(path) || fileTypes.has(path),
           readText: ({ path }) => {
             const body = files.get(path);
             if (body === undefined) throw new Error(`ENOENT: ${path}`);
@@ -547,8 +644,36 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
           },
           writeText: ({ path, text }) => {
             files.set(path, text);
+            fileTypes.set(path, "txt");
             return { path, id: "v_1", type: "txt", body: text };
           },
+          // A record written whole (a made app's own file type), a folder,
+          // and a folder's listing: what Sticky Notes uses.
+          write: ({ path, record }) => {
+            const type = record.type ?? "file";
+            files.set(path, typeof record.body === "string" ? record.body : "");
+            fileTypes.set(path, type);
+            return { path, id: `v_${path}`, type, name: path.slice(path.lastIndexOf("/") + 1) };
+          },
+          mkdir: ({ path }) => {
+            fileTypes.set(path, "folder");
+            return {
+              path,
+              id: `v_${path}`,
+              type: "folder",
+              name: path.slice(path.lastIndexOf("/") + 1),
+            };
+          },
+          list: ({ path }) =>
+            [...fileTypes.keys()]
+              .filter((p) => p.slice(0, p.lastIndexOf("/")) === path)
+              .sort()
+              .map((p) => ({
+                path: p,
+                id: `v_${p}`,
+                type: fileTypes.get(p)!,
+                name: p.slice(p.lastIndexOf("/") + 1),
+              })),
         }),
         stub(Clipboard, {
           read: () => clipboard.text,
@@ -576,6 +701,12 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         stub(Timers, {
           every: ({ ms, fn }) => makeTimer("every", ms, fn),
           after: ({ ms, fn }) => makeTimer("after", ms, fn),
+        }),
+        stub(AppsDesc, {
+          tell: ({ id, verb, args }) => {
+            if (!opts.apps) throw new Error(`UNKNOWN_APP: no ${id} in this test`);
+            return (opts.apps(id, verb, args ?? null) ?? null) as never;
+          },
         }),
         // A fixed instant, so a fixture's clock reads 10:08:30 local time.
         stub(DateDesc, {
@@ -607,6 +738,16 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
           soundFontUrl: () => "soundfonts/GeneralUser-GS.sf3",
         }),
         (opts.network?.hub ?? createTestRoomHub()).peer(opts.network?.peer ?? "me"),
+        (opts.mailbox ?? createTestMailbox(card)).binding,
+        createTestNostr(card.pubkey),
+        (opts.chat ?? createTestChatHub()).user({
+          pubkey: card.pubkey,
+          screenName: card.screenName,
+        }),
+        (opts.sessions ?? createTestSessionHub()).user({
+          pubkey: card.pubkey,
+          screenName: card.screenName,
+        }),
         // The user, with a fixed key; signing is refused (no key in a test run).
         stub(Identity, {
           me: () => card,
@@ -637,6 +778,8 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       onBindings: (made) => {
         bindings = made;
       },
+      // The program Program answers for, so a test can hand it launches.
+      caller: () => ({ program }),
       callbacks: {
         fire: (id, json) => {
           const fid = blockForm ?? currentForm;
@@ -832,7 +975,15 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   }
 
   debug = vm.debugger;
-  const compiled = await vm.interpret(projectSource(p).source);
+  // Each form's class on its base class, as runtime.ts compiles it.
+  const runnable: ProjectDoc = {
+    ...p,
+    forms: p.forms.map((f) => ({
+      id: f.id,
+      doc: { ...f.doc, code: runnableFormCode(f.doc.code, f.doc.form.name) ?? f.doc.code },
+    })),
+  };
+  const compiled = await vm.interpret(projectSource(runnable).source);
   if (compiled !== 0) throw new Error(`project did not compile: ${JSON.stringify(vm.errors())}`);
   const boot: BootForm[] = p.forms.map((f) => {
     const cls = findClass(outline(f.doc.code), f.doc.form.name);
@@ -846,6 +997,8 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       handlers: [...handlers.get(f.id)!].map(([method, arity]) => ({ method, arity })),
     };
   });
+  if (verbs.size && (await vm.interpret(verbsSource(verbs.values()), { library: true })) !== 0)
+    throw new Error(`verbs failed: ${JSON.stringify(vm.errors())}`);
   if ((await vm.interpret(bootSource(boot), { library: true })) !== 0)
     throw new Error(`boot failed: ${JSON.stringify(vm.errors())}`);
   const started = await vm.interpret(
@@ -1111,5 +1264,33 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     },
     shown: () => p.forms.filter((f) => visible.has(f.id)).map((f) => f.doc.form.name),
     loaded: () => p.forms.filter((f) => loaded.has(f.id)).map((f) => f.doc.form.name),
+    async deliver(intent) {
+      deliverIntent(program, intent);
+      return settled();
+    },
+    async tell(verb, args) {
+      if (!verbs.has(verb)) throw new Error(`VERB_NOT_IMPLEMENTED: no Verbs.${verb}`);
+      const serial = ++verbSerial;
+      const rc = await vm.interpret(verbCallSource(serial, verb, args), { library: true });
+      await settled();
+      if (rc !== 0 || !verbAnswers.has(serial))
+        throw new Error(`Verbs.${verb} failed: ${JSON.stringify(vm.errors())}`);
+      return verbAnswers.get(serial);
+    },
+    copies: () =>
+      [...forms.values()]
+        .filter((f) => !isDefaultCopy(f.id))
+        .map((f) => ({
+          id: f.id,
+          name: f.doc.form.name,
+          key: keys.get(f.id) ?? null,
+          loaded: loaded.has(f.id),
+          shown: visible.has(f.id),
+        })),
+    controlOf(formId, name, key = "text") {
+      const spec = forms.get(formId)?.doc.controls.find((c) => c.name === name);
+      if (!spec) throw new Error(`no control ${name} on ${formId}`);
+      return all.get(spec.id)!.instance.get(key);
+    },
   };
 }

@@ -17,6 +17,7 @@ import {
   TabbedPane,
   TextArea,
   Button,
+  Checkbox,
   computed,
   dangerColor,
   each,
@@ -27,12 +28,18 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import {
   STARTUP_MAIN,
+  PARAM_TYPES,
   appSpecProblem,
+  formatParams,
   hasMainRun,
+  parseParams,
   joinList,
   splitExts,
   splitList,
   type AppCreate,
+  type AppEvent,
+  type AppParam,
+  type AppVerb,
   type AppSpec,
   type ProjectDoc,
   type ProjectInfo,
@@ -46,7 +53,16 @@ export interface ProjectPropertiesBody {
   readonly problem: ReadSignal<string | null>;
 }
 
-type PropertiesTab = "general" | "app";
+type PropertiesTab = "general" | "app" | "scripting";
+
+/** A verb or event row being edited: its fields as typed, so a half-typed
+ *  parameter list stays in its box until it reads. */
+interface ScriptRow {
+  name: string;
+  description: string;
+  params: string;
+  returns: string;
+}
 
 /** One New ▸ row being edited: the row keeps its identity while its fields
  *  are typed into. */
@@ -56,9 +72,9 @@ interface CreateRow {
   defaultName: string;
 }
 
-const NOTE_WIDTH = 420;
+const NOTE_WIDTH = 560;
 /** The App tab's height with one New ▸ row: the sheet's steady size. */
-const PANES_HEIGHT = 330;
+const PANES_HEIGHT = 400;
 
 /** Name (Program.title; blank = the file's name), Description, the Startup
  *  Object (a form, or `Main.run()` when a module declares it), and the App
@@ -152,6 +168,26 @@ export function projectPropertiesBody(
     .ariaLabel("Disc packages it needs");
   packages.onInput((raw) => setApp({ packages: splitList(raw) }));
 
+  const launch = signal<string>(current.app.launch);
+  const launchChoice = new Select()
+    .options([
+      { value: "raise", label: "Bring its windows forward" },
+      { value: "new-window", label: "Open a new window" },
+    ])
+    .bindValue(launch)
+    .w(240)
+    .ariaLabel("Launching it while it runs")
+    .onChange((value) => {
+      launch.set(value);
+      setApp({ launch: value === "new-window" ? "new-window" : "raise" });
+    });
+  const toTray = new Checkbox(
+    "Closing a window keeps it running while its tray icon is up",
+    current.app.closeToTray,
+  )
+    .m(0)
+    .onChange((on) => setApp({ closeToTray: on }));
+
   const rows = signal<readonly CreateRow[]>(current.app.creates.map((c) => ({ ...c })));
   const syncCreates = () =>
     setApp({
@@ -196,7 +232,121 @@ export function projectPropertiesBody(
     rows.set([...rows.get(), { label: "", type, defaultName: "" }]);
     syncCreates();
   });
-  const problem = computed(() => appSpecProblem(app.get()));
+  // ── Scripting: verbs other programs call, events it sends ────────────
+  const verbRows = signal<readonly ScriptRow[]>(
+    current.app.verbs.map((v) => ({
+      name: v.name,
+      description: v.description,
+      params: formatParams(v.args),
+      returns: v.returns,
+    })),
+  );
+  const eventRows = signal<readonly ScriptRow[]>(
+    current.app.events.map((e) => ({
+      name: e.name,
+      description: e.description,
+      params: formatParams(e.payload),
+      returns: "void",
+    })),
+  );
+  const paramsProblem = signal<string | null>(null);
+  const syncScripting = () => {
+    let bad: string | null = null;
+    const read = (row: ScriptRow): AppParam[] => {
+      const parsed = parseParams(row.params);
+      if (typeof parsed === "string") {
+        bad ??= `${row.name || "A row"}: ${parsed}`;
+        return [];
+      }
+      return parsed;
+    };
+    setApp({
+      verbs: verbRows.get().map(
+        (r): AppVerb => ({
+          name: r.name,
+          description: r.description,
+          args: read(r),
+          returns: r.returns as AppVerb["returns"],
+        }),
+      ),
+      events: eventRows
+        .get()
+        .map((r): AppEvent => ({ name: r.name, description: r.description, payload: read(r) })),
+    });
+    paramsProblem.set(bad);
+  };
+  const scriptField = (
+    r: ScriptRow,
+    key: "name" | "description" | "params",
+    width: number,
+    label: string,
+    hint: string,
+  ) => {
+    const input = new Input().w(width).value(r[key]).placeholder(hint).ariaLabel(label);
+    input.onInput((raw) => {
+      r[key] = key === "description" ? raw : raw.trim();
+      syncScripting();
+    });
+    return input;
+  };
+  const removeRow = (list: typeof verbRows, r: ScriptRow) =>
+    new GhostButton()
+      .icon("close")
+      .tooltip("Remove this row")
+      .ariaLabel("Remove this row")
+      .onClick(() => {
+        list.set(list.get().filter((x) => x !== r));
+        syncScripting();
+      });
+  const verbList = each(verbRows, (r) => {
+    const returns = signal(r.returns);
+    return new Box()
+      .flexRow()
+      .gap(6)
+      .children([
+        scriptField(r, "name", 90, "Verb name", "newNote"),
+        scriptField(r, "params", 130, "Verb arguments", "text: string"),
+        new Select()
+          .options([
+            { value: "void", label: "returns nothing" },
+            ...PARAM_TYPES.map((t) => ({ value: t, label: `returns ${t}` })),
+          ])
+          .bindValue(returns)
+          .w(130)
+          .ariaLabel("What the verb answers")
+          .onChange((value) => {
+            returns.set(value);
+            r.returns = value;
+            syncScripting();
+          }),
+        scriptField(r, "description", 150, "Verb description", "What it does"),
+        removeRow(verbRows, r),
+      ]);
+  })
+    .flexCol()
+    .gap(4);
+  const eventList = each(eventRows, (r) =>
+    new Box()
+      .flexRow()
+      .gap(6)
+      .children([
+        scriptField(r, "name", 90, "Event name", "saved"),
+        scriptField(r, "params", 130, "Event payload", "path: string"),
+        scriptField(r, "description", 256, "Event description", "When it happens"),
+        removeRow(eventRows, r),
+      ]),
+  )
+    .flexCol()
+    .gap(4);
+  const addRow = (label: string, list: typeof verbRows) =>
+    new Button(label).alignSelf("start").onClick(() => {
+      list.set([...list.get(), { name: "", description: "", params: "", returns: "void" }]);
+      syncScripting();
+    });
+  const block = (label: string, content: Widget) =>
+    new FormRow(label, content, { labelWidth: 70, labelAlign: "left", gap: 8, align: "start" });
+
+  const problem = computed(() => paramsProblem.get() ?? appSpecProblem(app.get()));
   const error = new Label("")
     .size(12)
     .foreground(dangerColor())
@@ -204,6 +354,36 @@ export function projectPropertiesBody(
     .preWrap()
     .bindText(computed(() => problem.get() ?? ""))
     .bindVisible(computed(() => problem.get() !== null));
+  const scriptingError = new Label("")
+    .size(12)
+    .foreground(dangerColor())
+    .maxW(NOTE_WIDTH)
+    .preWrap()
+    .bindText(computed(() => problem.get() ?? ""))
+    .bindVisible(computed(() => problem.get() !== null));
+  const scriptingTab = new Box()
+    .flexCol()
+    .gap(10)
+    .children([
+      note(
+        "Verbs are what other programs may ask the app: Apps.tell(app, verb, args) runs its class Verbs's static method of that name, with args a Map. Events are topics it sends with Bus.emit.",
+      ),
+      block(
+        "Verbs",
+        new Box()
+          .flexCol()
+          .gap(6)
+          .children([verbList, addRow("Add Verb", verbRows)]),
+      ),
+      block(
+        "Events",
+        new Box()
+          .flexCol()
+          .gap(6)
+          .children([eventList, addRow("Add Event", eventRows)]),
+      ),
+      scriptingError,
+    ]);
   const appTab = new Box()
     .flexCol()
     .gap(10)
@@ -222,6 +402,8 @@ export function projectPropertiesBody(
         align: "start",
       }),
       row("Disc packages", packages),
+      row("Launched again", launchChoice),
+      row("Close to tray", toTray),
       error,
     ]);
 
@@ -230,17 +412,19 @@ export function projectPropertiesBody(
     [
       { value: "general", label: "General" },
       { value: "app", label: "App" },
+      { value: "scripting", label: "Scripting" },
     ],
     { variant: "connected" },
   )
     .bindValue(tab)
     .onChange((value) => tab.set(value))
     .pane("general", general)
-    .pane("app", appTab);
+    .pane("app", appTab)
+    .pane("scripting", scriptingTab);
   // A dialog body has no height of its own to grow into: the panes take
   // their content's, at least the taller (App) tab's, so switching tabs
   // does not resize the sheet.
   tabs.panes.p(10).flexNone().minH(PANES_HEIGHT);
-  const body = new Box().flexCol().minW(460).children([tabs, tabs.panes]);
+  const body = new Box().flexCol().minW(600).children([tabs, tabs.panes]);
   return { body, value: () => current, problem };
 }

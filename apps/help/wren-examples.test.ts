@@ -46,6 +46,7 @@ import { Sound } from "../../sdk/wren/generated/system/audio/Sound.ts";
 import { SoundStream } from "../../sdk/wren/generated/system/audio/SoundStream.ts";
 import { Synth } from "../../sdk/wren/generated/system/audio/Synth.ts";
 import { Speech } from "../../sdk/wren/generated/system/speech/Speech.ts";
+import { YoreNet } from "../../sdk/wren/generated/system/yorenet/YoreNet.ts";
 import { Voice } from "../../sdk/wren/generated/system/speech/Voice.ts";
 import {
   generateKeypair,
@@ -55,6 +56,11 @@ import {
 import { bytesToHex, hexToBytes } from "../../sdk/std/hex.ts";
 import { Http } from "../../sdk/wren/generated/net/http/Http.ts";
 import { createTestRoomHub } from "../../sdk/wren/runtime/test-rooms.ts";
+import { createTestSockets } from "../../sdk/wren/runtime/test-sockets.ts";
+import { createTestMailbox } from "../../sdk/wren/runtime/test-mail.ts";
+import { createTestNostr } from "../../sdk/wren/runtime/test-nostr.ts";
+import { createTestChatHub } from "../../sdk/wren/runtime/test-chat.ts";
+import { createTestSessionHub } from "../../sdk/wren/runtime/test-session.ts";
 import { Archive } from "../../sdk/wren/generated/lib/archive/Archive.ts";
 import { ArchiveReader } from "../../sdk/wren/generated/lib/archive/ArchiveReader.ts";
 import { HttpResponse } from "../../sdk/wren/generated/net/http/HttpResponse.ts";
@@ -675,6 +681,38 @@ function fakeDesktop() {
     upload: ({ url }) => reply(url),
   });
 
+  // A YoreNet that comes online at once and has nobody else on it.
+  let netState: "offline" | "connecting" | "online" = "offline";
+  const netWatchers: ((args: { e: { value: string; previous: string | null } }) => void)[] = [];
+  const setNet = (next: typeof netState) => {
+    const previous = netState;
+    netState = next;
+    for (const fire of netWatchers) fire({ e: { value: next, previous } });
+  };
+  const stats = { peerCount: 0, roomCount: 0, txBytes: 0, rxBytes: 0, txMsgs: 0, rxMsgs: 0 };
+  const yorenet = stub(YoreNet, {
+    ...realImpl(YoreNet),
+    props: { networkState: { get: () => netState }, peerStats: { get: () => stats } },
+    onNetworkStateChange: ({ fn }) => void netWatchers.push(fn),
+    onPeerStatsChange: () => {},
+    getState: () => netState,
+    getLastError: () => null,
+    ensureOnline: () => {
+      if (netState === "online") return;
+      setNet("connecting");
+      setNet("online");
+    },
+    disconnect: () => setNet("offline"),
+    getRelayCount: () => 0,
+    getConnections: () => [],
+    getMessageLog: () => [],
+    clearMessageLog: () => {},
+  });
+
+  // A mailbox in memory, with the welcome letter in it.
+  const mailbox = createTestMailbox(card);
+  mailbox.receive({ fromName: "Yore", subject: "Welcome to Yore Mail", body: "Hello." });
+
   const zipped = new Map([
     ["notes/a.txt", "first note"],
     ["notes/b.txt", "second note"],
@@ -716,8 +754,15 @@ function fakeDesktop() {
         archive,
         audio,
         speech,
+        yorenet,
         // A YoreNet with this desktop alone on it.
         createTestRoomHub().peer("me"),
+        // A virtual network whose connections loop back to this desktop.
+        createTestSockets(),
+        mailbox.binding,
+        createTestNostr(card.pubkey),
+        createTestChatHub().user({ pubkey: card.pubkey, screenName: card.screenName }),
+        createTestSessionHub().user({ pubkey: card.pubkey, screenName: card.screenName }),
       ],
     },
   };

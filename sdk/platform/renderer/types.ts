@@ -7,7 +7,7 @@
 import type {
   RichTextAction,
   RichTextContextMenuSample,
-  RichTextEmbedInfo,
+  RichTextEmbedClick,
   RichTextInputSample,
   RichTextPasteSample,
   RichTextPasteVerdict,
@@ -153,6 +153,7 @@ export type {
 export type {
   RichTextAction,
   RichTextContextMenuSample,
+  RichTextEmbedClick,
   RichTextEmbedInfo,
   RichTextFormatCommand,
   RichTextFormatState,
@@ -173,6 +174,8 @@ export type {
   CodeEditorCompletionScope,
   CodeEditorCompletionSymbol,
   CodeEditorCompletionType,
+  CodeEditorContextCompletion,
+  CodeEditorContextOption,
   CodeEditorDataTip,
   CodeEditorDiagnostic,
   CodeEditorFoldRange,
@@ -1996,7 +1999,7 @@ export type WidgetEvent =
   | {
       readonly type: "rich-text-embed";
       readonly id: WidgetId;
-      readonly embed: (RichTextEmbedInfo & { readonly double: boolean }) | null;
+      readonly embed: RichTextEmbedClick | null;
     }
   | {
       readonly type: "rich-text-embed-geometry";

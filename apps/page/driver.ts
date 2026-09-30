@@ -22,8 +22,9 @@ import { parseSchemeUrl, hasScheme, dispatchUrl, fromExternalLink } from "../../
 import { customDialog } from "../../sdk/system/dialog.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import { readSystemClipboard } from "../../sdk/system/clipboard.ts";
-import { openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
+import { openContextMenu } from "../../sdk/gui/menu.ts";
 import {
+  Menu,
   Box,
   Button,
   colorPaint,
@@ -231,7 +232,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
 
   function refreshActiveState(): void {
     const { active, block } = surface.formatState(STATE_CMDS);
-    view.setActiveCmds(active);
+    view.setActiveCmds(new Set(active));
     view.setBlockStyle(!block || block === "DIV" ? "P" : block);
   }
 
@@ -334,7 +335,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     // same reason.
     const range = anchor ? { from: anchor.from, to: anchor.to } : (saved ?? { from: end, to: end });
     if (anchor && removeRequested) {
-      surface.setLink(range, { href: null });
+      surface.setLink(range, null);
       scheduleSave("Remove Link");
       return;
     }
@@ -346,7 +347,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     const text = (textInput.getValue() || url).trim();
     surface.focus();
     if (saved) surface.select(saved);
-    surface.setLink(range, { href: url, text });
+    surface.setLink(range, url, text);
     scheduleSave("Link");
     updateStatus();
   }
@@ -480,7 +481,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     updateStatus();
   }
 
-  function contextMenuItems(request: RichTextContextMenuRequest): MenuItem[] {
+  function contextMenu(request: RichTextContextMenuRequest): Menu {
     const editable = request.editable && entry.writable !== false;
     const selection = request.selection;
     const hasText = !!selection && selection.from !== selection.to;
@@ -493,79 +494,36 @@ export function createPageDriver(entry: PageEntry): PageDriver {
       if (selection) surface.select(selection);
       fn();
     };
-    return [
-      {
-        label: "Undo",
-        iconName: "undo",
-        shortcut: "Ctrl+Z",
-        disabled: !editable || (!sharing && !history?.canUndo()),
-        action: run(() => undoRedo("undo")),
-      },
-      {
-        label: "Redo",
-        iconName: "redo",
-        shortcut: "Ctrl+Y",
-        disabled: !editable || (!sharing && !history?.canRedo()),
-        action: run(() => undoRedo("redo")),
-      },
-      { separator: true },
-      {
-        label: "Cut",
-        iconName: "cut",
-        shortcut: "Ctrl+X",
-        disabled: !editable || !hasText,
-        action: run(() => surface.format("cut")),
-      },
-      {
-        label: "Copy",
-        iconName: "copy",
-        shortcut: "Ctrl+C",
-        disabled: !hasText,
-        action: run(() => surface.format("copy")),
-      },
-      {
-        label: "Paste",
-        iconName: "clipboard",
-        shortcut: "Ctrl+V",
-        disabled: !editable || !selection,
-        action: () => {
-          if (selection) void pasteText(selection);
-        },
-      },
-      {
-        label: "Select All",
-        shortcut: "Ctrl+A",
-        action: () => {
-          surface.focus();
-          surface.select({ from: 0, to: surface.length() });
-        },
-      },
-      { separator: true },
-      {
-        label: "Bold",
-        iconName: "bold-solid",
-        shortcut: "Ctrl+B",
-        disabled: !editable,
-        action: run(() => exec("bold")),
-      },
-      {
-        label: "Italic",
-        iconName: "italics-solid",
-        shortcut: "Ctrl+I",
-        disabled: !editable,
-        action: run(() => exec("italic")),
-      },
-      {
-        label: request.link ? "Edit Link…" : "Link…",
-        iconName: "link",
-        disabled: !editable,
-        action: run(() => void openLink()),
-      },
-    ];
+    const item = (label: string, icon: string | null, hint: string | null, enabled: boolean) =>
+      new Menu(label).icon(icon).shortcutHint(hint).enabled(enabled);
+    return new Menu().replaceItems([
+      item("Undo", "undo", "Ctrl+Z", editable && (sharing || !!history?.canUndo())).onClick(
+        run(() => undoRedo("undo")),
+      ),
+      item("Redo", "redo", "Ctrl+Y", editable && (sharing || !!history?.canRedo())).onClick(
+        run(() => undoRedo("redo")),
+      ),
+      new Menu().separator(),
+      item("Cut", "cut", "Ctrl+X", editable && hasText).onClick(run(() => surface.format("cut"))),
+      item("Copy", "copy", "Ctrl+C", hasText).onClick(run(() => surface.format("copy"))),
+      item("Paste", "clipboard", "Ctrl+V", editable && !!selection).onClick(() => {
+        if (selection) void pasteText(selection);
+      }),
+      item("Select All", null, "Ctrl+A", true).onClick(() => {
+        surface.focus();
+        surface.select({ from: 0, to: surface.length() });
+      }),
+      new Menu().separator(),
+      item("Bold", "bold-solid", "Ctrl+B", editable).onClick(run(() => exec("bold"))),
+      item("Italic", "italics-solid", "Ctrl+I", editable).onClick(run(() => exec("italic"))),
+      item(request.link ? "Edit Link…" : "Link…", "link", null, editable).onClick(
+        run(() => void openLink()),
+      ),
+    ]);
   }
 
   surface.onContextMenu((request) => {
-    openContextMenu(request.x, request.y, contextMenuItems(request), surface.requireEnvironment());
+    openContextMenu(request.x, request.y, contextMenu(request), surface.requireEnvironment());
   });
 
   // Registered BEFORE onEmbedClick: a consumed link click stops the embed

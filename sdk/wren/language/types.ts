@@ -6,6 +6,8 @@
 // Card), or the user's own source. Hover, completion and Go to Definition all
 // resolve over the same classes (./service.ts), so the three cannot disagree.
 
+import type { Type } from "../typing/model.ts";
+
 /** Where something is written. */
 export type Definition =
   /** A place in one of the provider's source units, 1-based. */
@@ -39,6 +41,9 @@ export interface LangParam {
   /** The class the argument is, when the declaration says (a descriptor's
    *  `t.string` is a String). */
   readonly type?: TypeRef;
+  /** The whole declared type, when a binding declares it: an enum's
+   *  literals and a record's keys included (sdk/wren/typing). */
+  readonly declared?: Type;
   /** A block argument: the class of each value it is called with, by
    *  position (null: unknown) — `onClick {|e| … }`'s `e` is an Event. */
   readonly blockParams?: readonly (TypeRef | null)[];
@@ -79,8 +84,10 @@ export interface LangMember {
   readonly deprecated?: string;
 }
 
-/** Who defined a class. */
-export type ClassOrigin = "core" | "desktop" | "app" | "model" | "user";
+/** Who defined a class. "project" is another project the program imports
+ *  (a Wrench library, F12): written in source like the program's own, but
+ *  not the program's. */
+export type ClassOrigin = "core" | "desktop" | "app" | "model" | "user" | "project";
 
 /** What Help calls a class's page: `show({ wrenClass })`. */
 export interface HelpRef {
@@ -121,6 +128,20 @@ export interface SourceUnit {
    *  not see it: its classes are not the program's, and project-wide
    *  queries (references, rename, `problems()`) leave it out. */
   readonly scratch?: boolean;
+  /** A module of another project the program imports (a Wrench library,
+   *  F12): its classes are that module's — in scope only where the program
+   *  imports them, hovered and opened from their source — and it is not the
+   *  program's: no diagnostics, references or rename, and project-wide
+   *  queries leave it out. */
+  readonly imported?: ImportedUnit;
+}
+
+/** Where an imported unit comes from. */
+export interface ImportedUnit {
+  /** The module the program imports it as (the library's absolute path). */
+  readonly module: string;
+  /** What a hover or a refusal calls it: "the Contacts library". */
+  readonly library: string;
 }
 
 /** A name visible in a unit beyond Wren's own scoping — a control, `Forms`,
@@ -137,21 +158,24 @@ export interface LangGlobal {
   readonly kind?: "object" | "class" | "variable";
 }
 
-/** A method a unit may declare that the runtime calls by name — Wrench's
- *  `Names_DblClick`, a Slide button's message handler. Offered as bare-word
- *  completions; hovered before it is written, it says what calls it. */
+/** One event of one object, and the method the program wires it to
+ *  (Wrench: a control's or the form's `handlers:` entry, a menu item's
+ *  `handler:`). The wiring is the only thing that makes a method a handler:
+ *  a method's name means nothing. */
 export interface LangHandler {
-  readonly name: string;
-  readonly params: readonly string[];
-  /** The class of each argument the runtime passes, by position (null:
-   *  unknown). A declared handler's parameters take them: `e` in
-   *  `text1_KeyDown(e)` is a KeySample. */
-  readonly paramTypes?: readonly (TypeRef | null)[];
+  /** The object whose event it is: a control's or menu item's name, or the
+   *  program's own word for the unit's own object (Wrench's "Form"). */
+  readonly object: string;
+  /** The unit's own object (Wrench's form): offered on its class's name. */
+  readonly own?: boolean;
+  readonly event: string;
+  /** The method the event runs, or null: nothing is wired to it yet. */
+  readonly method: string | null;
+  /** The handler's parameter's type as a stub writes it
+   *  (`PressSample(of Button)`), or null when the event passes nothing
+   *  typed. */
+  readonly sample: string | null;
   readonly description?: string;
-  /** The object whose event it handles (`names` for `names_DblClick`): a
-   *  declared handler is then a reference of that object — Find All
-   *  References lists it, and renaming the object renames its handlers. */
-  readonly object?: string;
 }
 
 /**
@@ -179,7 +203,7 @@ export interface LanguageProvider {
    *  Slide's card or button. Inside a class body `this` is always that
    *  class. Null or absent: top-level code has no receiver. */
   receiver?(unit: string): string | null;
-  /** Methods the runtime calls by name in `unit`. */
+  /** `unit`'s objects' events and the methods wired to them. */
   handlers?(unit: string): readonly LangHandler[];
   /** The program's own rules for renaming a symbol (Wrench: a control's
    *  name is unique on its form). `name` null asks whether it can be renamed
@@ -187,11 +211,10 @@ export interface LanguageProvider {
    *  when this says so. A refusal message, or null. */
   checkRename?(symbol: SymbolInfo, name: string | null): string | null;
   /** The program's own checks of one unit, in its vocabulary (Wrench: a
-   *  handler-shaped method no control's event calls). Merged with the
-   *  service's; asked as often as they are (per edit, for the unit edited). */
+   *  verb nothing answers). Merged with the service's; asked as often as
+   *  they are (per edit, for the unit edited). */
   diagnostics?(unit: string): readonly LangDiagnostic[];
-  /** Fixes for one of the provider's own diagnostics (Wrench: rename an
-   *  unreachable handler, or add the control it names). */
+  /** Fixes for one of the provider's own diagnostics. */
   codeActions?(unit: string, diagnostic: LangDiagnostic): readonly CodeAction[];
   /** The class a new handler of `unit` goes in (Wrench: the form's).
    *  Absent: the class around the caret. */
@@ -204,7 +227,7 @@ export interface LanguageProvider {
 /** A resolved name or chain: what hover shows, Go to Definition opens, and
  *  completion offers members of. */
 export interface Resolution {
-  readonly kind: "local" | "param" | "field" | "member" | "class" | "global" | "handler" | "this";
+  readonly kind: "local" | "param" | "field" | "member" | "class" | "global" | "this";
   readonly name: string;
   /** The value's class after this step, when known. */
   readonly type?: TypeRef;
@@ -214,7 +237,6 @@ export interface Resolution {
   /** The class, for a class name. */
   readonly cls?: LangClass;
   readonly global?: LangGlobal;
-  readonly handler?: LangHandler;
   readonly definition?: Definition;
 }
 
@@ -282,9 +304,6 @@ export interface SymbolReference {
   readonly declaration: boolean;
   /** A send whose receiver's class is not known, matched by name only. */
   readonly possible: boolean;
-  /** The prefix of a handler named after the object (`names` in
-   *  `names_DblClick`). */
-  readonly handler: boolean;
   /** The line's text, for a result list. */
   readonly lineText: string;
 }
@@ -380,8 +399,17 @@ export type DiagnosticCode =
   | "wrong-arity"
   /** A `var` in a block nothing uses. */
   | "unused-variable"
-  /** A handler-shaped method nothing calls (the provider's rule). */
-  | "unreachable-handler"
+  /** An event wired to a method the handler class does not declare. */
+  | "missing-handler"
+  /** A wired method that cannot take its event: more than one parameter,
+   *  or a parameter annotated with a class the event's value is not. */
+  | "handler-mismatch"
+  /** A verb the project declares that no `Verbs` static method answers
+   *  (Wrench's rule, Project Properties ▸ Scripting). */
+  | "unanswered-verb"
+  /** An import of another project that cannot be used: no file there, not
+   *  a project, or a name it does not declare (Wrench's rule, F12). */
+  | "library-import"
   /** A member hidden by one the runtime adds under its name (a control). */
   | "hidden-member"
   /** A class used where the program imports it from nowhere (its repair:
@@ -422,7 +450,9 @@ export type DiagnosticRepair =
       readonly end: number;
       readonly value: { readonly start: number; readonly end: number } | null;
       readonly pure: boolean;
-    };
+    }
+  /** An event wired to a method nobody wrote: write it, taking the event. */
+  | { readonly kind: "handler-stub"; readonly method: string; readonly sample: string | null };
 
 /** One problem in one unit: a span on one line, 1-based, end exclusive. */
 export interface LangDiagnostic {

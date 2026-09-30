@@ -518,7 +518,7 @@ export const membersTree = (o: M.Tree): ClassImpl<typeof D.Tree> => {
       },
       beginRename: (a, _c) => o.beginRename(a.id),
       sortable: (a, _c) => {
-        o.sortable(((r) => ({ ...compact(r) }))(a.options));
+        o.sortable(((r) => (r == null ? undefined : { ...compact(r) }))(a.options));
       },
     },
     events: {
@@ -671,7 +671,7 @@ export const bindings: readonly ServiceBinding[] = [
               : typeof a.spec === "string"
                 ? prefixed(a.spec, "px-")
                 : a.spec,
-          ((r) => ({ ...compact(r) }))(a.badges),
+          ((r) => (r == null ? undefined : { ...compact(r) }))(a.badges),
         ),
       ),
   }),
@@ -715,16 +715,22 @@ export const bindings: readonly ServiceBinding[] = [
     new: (a, _c) =>
       wrapListRow.wrap(
         new M.ListRow(
-          ((r) => ({
-            ...compact(r),
-            leading: r?.leading == null ? undefined : wrapWidgetNode.unwrap(r?.leading),
-            trailing: r?.trailing == null ? undefined : wrapWidgetNode.unwrap(r?.trailing),
-          }))(a.opts),
+          ((r) =>
+            r == null
+              ? undefined
+              : {
+                  ...compact(r),
+                  leading: r.leading == null ? undefined : wrapWidgetNode.unwrap(r.leading),
+                  trailing: r.trailing == null ? undefined : wrapWidgetNode.unwrap(r.trailing),
+                })(a.opts),
         ),
       ),
   }),
   constructorsOf(D.VirtualList, {
-    new: (a, _c) => wrapVirtualList.wrap(new M.VirtualList(((r) => ({ ...compact(r) }))(a.opts))),
+    new: (a, _c) =>
+      wrapVirtualList.wrap(
+        new M.VirtualList(((r) => (r == null ? undefined : { ...compact(r) }))(a.opts)),
+      ),
   }),
   constructorsOf(D.Sidebar, {
     new: (a, _c) =>

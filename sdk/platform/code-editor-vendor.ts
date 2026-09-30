@@ -111,6 +111,7 @@ import type {
   CodeEditorInlayHint,
   CodeEditorSemanticToken,
   CodeEditorSignatureHelp,
+  CodeEditorContextCompletion,
   CodeEditorTextEdit,
 } from "./renderer/code-editor-contract.ts";
 
@@ -1150,6 +1151,7 @@ export function createCodeEditor({
   lineNumbers: showLineNumbers = false,
   wrap = false,
   completions = null,
+  contextCompletions = null,
   diagnostics = [],
   separators = [],
   breakpoints = null,
@@ -1185,6 +1187,7 @@ export function createCodeEditor({
   /** Soft-wrap long lines; off, they scroll horizontally. */
   wrap?: boolean;
   completions?: CodeEditorCompletionScope | null;
+  contextCompletions?: CodeEditorContextCompletion | null;
   diagnostics?: readonly CodeEditorDiagnostic[];
   separators?: readonly number[];
   breakpoints?: readonly number[] | null;
@@ -1381,6 +1384,7 @@ export function createCodeEditor({
   // The live completion vocabulary. Held in a closure the source reads on
   // every keystroke, so replacing it never reconfigures the editor.
   let scope: CodeEditorCompletionScope | null = completions;
+  let placed: CodeEditorContextCompletion | null = contextCompletions;
   // Separator lines, read by the decoration function on every view update so
   // they clamp to the live document; replacing them just forces an update.
   let separatorLines: readonly number[] = separators;
@@ -1646,10 +1650,42 @@ export function createCodeEditor({
     view.focus();
   }
 
+  /** Where the app's context completions start, when the caret is at
+   *  their place: on their line, past their column, a word typed since. */
+  function placedFrom(state: EditorState, pos: number): number | null {
+    if (!placed || placed.options.length === 0) return null;
+    const line = state.doc.lineAt(pos);
+    if (line.number !== placed.line) return null;
+    const from = line.from + placed.col - 1;
+    if (from > pos || from < line.from) return null;
+    const typed = state.sliceDoc(from, pos);
+    return (placed.inString ? /^\w*$/ : /^"?\w*$/).test(typed) ? from : null;
+  }
+
   function completionSource(context: CompletionContext): CompletionResult | null {
-    if (!scope || scope.symbols.length === 0) return null;
     const line = context.state.doc.lineAt(context.pos);
-    if (inLiteralOrComment(line.text.slice(0, context.pos - line.from))) return null;
+    const at = placedFrom(context.state, context.pos);
+    const own =
+      at === null || !placed
+        ? []
+        : placed.options.map((o, i) => ({
+            label: o.label,
+            type: o.kind === "key" ? "property" : "enum",
+            ...(o.detail ? { detail: o.detail } : {}),
+            ...(o.apply ? { apply: o.apply } : {}),
+            // Ahead of the scope's names, in the order the app gave them
+            // (an enum's declared order, not the alphabet's).
+            boost: Math.max(1, 99 - i),
+          }));
+    if (at !== null && placed?.exclusive) {
+      return { from: at, options: own, validFor: placed.inString ? /^\w*$/ : /^"?\w*$/ };
+    }
+    if (!scope || scope.symbols.length === 0) {
+      return at === null ? null : { from: at, options: own, validFor: /^"?\w*$/ };
+    }
+    if (inLiteralOrComment(line.text.slice(0, context.pos - line.from))) {
+      return at === null ? null : { from: at, options: own, validFor: /^"?\w*$/ };
+    }
 
     // A dotted chain: `Contacts.`, `Forms.Card.`, `this.name.`, through
     // subscripts (`controls[0].`) and calls (`b.text("OK").`).
@@ -1679,10 +1715,15 @@ export function createCodeEditor({
       context.pos,
       context.explicit,
     );
-    if (from === null) return null;
+    if (from === null) {
+      return at === null ? null : { from: at, options: own, validFor: /^"?\w*$/ };
+    }
+    // The argument's values lead the names in scope, from the same word.
+    const lead = at === from ? own : [];
+    if (at !== null && at !== from) return { from: at, options: own, validFor: /^"?\w*$/ };
     return {
       from,
-      options: completionOptions(completionSymbolsAt(scope, line.number)),
+      options: [...lead, ...completionOptions(completionSymbolsAt(scope, line.number))],
       validFor: /^\w*$/,
     };
   }
@@ -1695,6 +1736,8 @@ export function createCodeEditor({
   // Escape's binding is closeCompletion (false with no list open): the
   // program's Escape closes the list through it, before a dialog's Escape.
   const closeCompletionCommand = completionKeymap.find((b) => b.key === "Escape")?.run;
+  // Ctrl-Space's binding is startCompletion (the bundle does not export it).
+  const startCompletionCommand = completionKeymap.find((b) => b.key === "Ctrl-Space")?.run;
   /** Whether the completion list is showing: the list is a tooltip of the
    *  editor's own, reported on each update that opens or closes it. */
   let completionOpen = false;
@@ -1965,6 +2008,22 @@ export function createCodeEditor({
     setWrap: (on: boolean) => view.dispatch({ effects: wrapCompartment.reconfigure(wrapping(on)) }),
     setCompletions: (next: CodeEditorCompletionScope | null) => {
       scope = next;
+    },
+    setContextCompletions: (next: CodeEditorContextCompletion | null) => {
+      const moved = !placed || !next || placed.line !== next.line || placed.col !== next.col;
+      placed = next;
+      // A new place under the caret opens the list by itself (a typed `"`
+      // or `{`); a value refreshed in place leaves an open or dismissed
+      // list alone.
+      if (
+        moved &&
+        next &&
+        !completionOpen &&
+        view.hasFocus &&
+        placedFrom(view.state, view.state.selection.main.head) !== null
+      ) {
+        startCompletionCommand?.(view);
+      }
     },
     setDiagnostics: applyDiagnostics,
     setSeparators(lines: readonly number[]) {

@@ -242,6 +242,11 @@ export type VMOptions = {
    *  beside the stdlib's own. A module compiles the first time it is
    *  imported; its frames are its own module's, never the caller's. */
   modules?: Readonly<Record<string, string>>;
+  /** The program's own file (a Wrench project's path): a relative
+   *  `import "Contacts.wrench"` in its code is resolved against it
+   *  (module-names.ts). Libraries themselves are passed in `modules`, by
+   *  absolute path. */
+  mainPath?: string;
   /** With `stdlib`: the program this VM runs, as `Program` answers for it
    *  (its title and folder, read at each call, so a renamed script answers
    *  with its new name; `Program.end()` disposes the VM). A `hosts` caller
@@ -314,6 +319,10 @@ export type VMHost = {
   localBinary?(wire: string): readonly number[] | null;
   /** A `LocalRef_` holding `id` was collected: drop the object it named. */
   releaseLocal?(id: number): void;
+  /** Load a VM-thread module's bindings: `local` threw a `LocalMiss` for it
+   *  (sdk/wren/local-loader.ts), and wren_host.c calls again once this
+   *  settles. */
+  loadLocal?(module: string): Promise<void>;
 };
 
 /** What crosses `LocalHost_.local` either way: typed slots, no JSON.

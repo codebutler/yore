@@ -23,9 +23,9 @@ import { glyphForEntry, glyphForApp, fileIconForGlyph } from "../../sdk/system/i
 import type { GlyphSpec } from "../../sdk/system/icons.ts";
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import { isVertical, taskbarEdge } from "./edge.ts";
-import type { MenuItem } from "../../sdk/gui/menu.ts";
 import { mediaConditionMatches, onMediaConditionChange } from "../../sdk/platform/preferences.ts";
 import {
+  Menu,
   Box,
   Glyph,
   accentColor,
@@ -39,8 +39,8 @@ import {
   Style,
 } from "../../sdk/gui/toolkit.ts";
 
-function openContextMenu(x: number, y: number, items: MenuItem[]) {
-  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items, desktopEnvironment()));
+function openContextMenu(x: number, y: number, menu: Menu) {
+  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, menu, desktopEnvironment()));
 }
 
 const PIN_DIR = "/Home/Library/Launcher";
@@ -278,22 +278,18 @@ export function createQuickLaunch(onLaunch: () => void): Box {
       const y = event.clientY;
       void freshPin(pinPath).then((fresh) => {
         const resolved = fresh?.resolved;
-        const menu: MenuItem[] = [];
+        const menu = new Menu();
         if (resolved) {
-          menu.push({
-            label: "Open",
-            action: () => {
+          menu.add(
+            new Menu("Open").onClick(() => {
               onLaunch();
-              if (resolved.appId && appsById[resolved.appId]) openApp(resolved.appId);
-              else openEntry(resolved.entry as OpenableEntry);
-            },
-          });
-          menu.push({ separator: true });
+              if (resolved.appId && appsById[resolved.appId]) void openApp(resolved.appId);
+              else void openEntry(resolved.entry as OpenableEntry);
+            }),
+          );
+          menu.add(new Menu().separator());
         }
-        menu.push({
-          label: "Unpin from Taskbar",
-          action: () => void unpinFromQuickLaunch(pinPath),
-        });
+        menu.add(new Menu("Unpin from Taskbar").onClick(() => void unpinFromQuickLaunch(pinPath)));
         openContextMenu(x, y, menu);
       });
       return { type: "consume" };

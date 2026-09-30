@@ -5,8 +5,7 @@ import type { RecordingRenderer, WidgetNode } from "../../sdk/gui/widget-kernel.
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { setPersistentValueStore } from "../../sdk/platform/renderer/persistent-storage.ts";
 import { Box, ToolButton, type ToolPalette, Window } from "../../sdk/gui/toolkit.ts";
-import type { MenuItem } from "../../sdk/gui/menu.ts";
-import { Menu, menuOpening, menuRows } from "../../sdk/gui/internal/menu-tree.ts";
+import { Menu, menuOpening } from "../../sdk/gui/internal/menu-tree.ts";
 import type { CodeHistory } from "./code-view.ts";
 import { blankProject } from "../../sdk/wren/runtime/project-model.ts";
 import { createProjectStore } from "./project-store.ts";
@@ -76,6 +75,8 @@ function setup() {
     onEnd: () => calls.push("end"),
     onRestart: () => calls.push("restart"),
     library: signal(null),
+    watchLibraries: () => ({ resolved: signal(null), dispose: () => {} }),
+    onOpenLibrary: (path) => calls.push(`open-library:${path}`),
     onHelpClass: (className) => calls.push(`help:${className}`),
     onImmediate: (line) => calls.push(`immediate:${line}`),
     onWatchesChanged: () => calls.push("watches"),
@@ -251,7 +252,7 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
   expect(
     rowsOf((palette as ToolPalette<string>).viewMenu())
       .slice(0, 2)
-      .map((item) => [item.label, item.indicator]),
+      .map((item) => [item.getText(), item.getIndicator()]),
   ).toEqual([
     ["Icons", "radio"],
     ["List", "radio"],
@@ -516,26 +517,27 @@ function pressOf(s: ReturnType<typeof setup>) {
     });
   return { button, press };
 }
-const labels = (items: readonly MenuItem[]) => items.map((item) => item.label ?? "—");
-/** A menu's rows as it opens, or fresh items' rows. */
-const rowsOf = (menu: Menu | readonly Menu[]): MenuItem[] => {
+const labels = (items: readonly Menu[]) =>
+  items.map((item) => (item.isSeparator() ? "—" : item.getText()));
+/** A menu's items as it opens (a live menu fills itself), or fresh items. */
+const rowsOf = (menu: Menu | readonly Menu[]): Menu[] => {
   const m = menu instanceof Menu ? menu : new Menu().replaceItems(menu);
   menuOpening(m);
-  return menuRows(m);
+  return m.items().filter((item) => item.isVisible());
 };
 
 test("Panels▾ lists every panel, checked while it is open", () => {
   const s = setup();
   const rows = () => rowsOf(s.view.dock.viewMenuItems());
-  const properties = () => rows().find((row) => row.label === "Properties")!;
+  const properties = () => rows().find((row) => row.getText() === "Properties")!;
   expect(labels(rows())).toEqual(
     expect.arrayContaining(["Project", "Toolbox", "Outline", "Properties", "Menu Editor"]),
   );
-  expect(properties().indicator).toBe("check");
-  expect(properties().current).toBe(true);
-  properties().action!();
+  expect(properties().getIndicator()).toBe("check");
+  expect(properties().isChecked()).toBe(true);
+  properties().click();
   expect(s.view.dock.isPanelVisible("properties").get()).toBe(false);
-  expect(properties().current).toBeFalsy();
+  expect(properties().isChecked()).toBe(false);
   s.view.dispose();
 });
 
@@ -551,9 +553,9 @@ test("the designer's menus: right-click has the clipboard, Order and Format; the
   s.store.selection.set([ids[1]!, ids[0]!]);
   // Align▾ is a menu of the Align rows, enabled as the Format menu's are.
   const rows = rowsOf((button("Align") as ToolButton).getMenu()!);
-  expect(rows[0]!.label).toBe("Lefts");
-  expect(rows[0]!.disabled).toBeFalsy();
-  rows[0]!.action!();
+  expect(rows[0]!.getText()).toBe("Lefts");
+  expect(rows[0]!.isEnabled()).toBe(true);
+  rows[0]!.click();
   expect(s.store.doc.get().controls.map((c) => c.x)).toEqual([150, 150]);
   press("Lock Controls");
   expect(button("Lock Controls").state.semantics.pressed).toBe(true);
@@ -570,9 +572,9 @@ test("the designer's menus: right-click has the clipboard, Order and Format; the
     "—",
     "Order",
   ]);
-  expect(edit[1]).toMatchObject({ shortcut: "Ctrl+C", disabled: false });
-  edit[1]!.action!();
-  s.view.editMenuItems()[2]!.action!();
+  expect([edit[1]!.getShortcutHint(), edit[1]!.isEnabled()]).toEqual(["Ctrl+C", true]);
+  edit[1]!.click();
+  s.view.editMenuItems()[2]!.click();
   expect(s.store.doc.get().controls).toHaveLength(4);
   s.store.selection.set([ids[0]!]);
   expect(s.key("ArrowRight").handled).toBe(true);
@@ -587,7 +589,7 @@ test("the designer's menus: right-click has the clipboard, Order and Format; the
     "—",
     "Lock Controls",
   ]);
-  expect(labels(rowsOf(s.view.viewMenu())).slice(0, 3)).toEqual(["Code", "Object", "Tab Order"]);
+  expect(labels(s.view.viewMenuItems()).slice(0, 3)).toEqual(["Code", "Object", "Tab Order"]);
   s.view.dispose();
 });
 
@@ -667,11 +669,18 @@ test("Run▾ picks the startup object as one undoable step; Main.run() waits for
     )!;
   expect(picker().state.content.text).toBe("Run: Form1");
   const rows = rowsOf(picker().getMenu()!);
-  expect(labels(rows)).toEqual(["—", "Form1", "Form2", "Main.run()", "—", "Project Properties…"]);
-  expect(rows.find((r) => r.label === "Form1")!.current).toBe(true);
+  expect(labels(rows)).toEqual([
+    "Startup Object",
+    "Form1",
+    "Form2",
+    "Main.run()",
+    "—",
+    "Project Properties…",
+  ]);
+  expect(rows.find((r) => r.getText() === "Form1")!.isChecked()).toBe(true);
   // No module declares Main.run() yet, so it cannot be a dead choice.
-  expect(rows.find((r) => r.label === "Main.run()")!.disabled).toBe(true);
-  rows.find((r) => r.label === "Form2")!.action!();
+  expect(!rows.find((r) => r.getText() === "Main.run()")!.isEnabled()).toBe(true);
+  rows.find((r) => r.getText() === "Form2")!.click();
   const form2 = s.project.project.get().forms[1]!.id;
   expect(s.project.info.get().startup).toBe(form2);
   expect(picker().state.content.text).toBe("Run: Form2");

@@ -24,9 +24,8 @@ import { pushHandler, isTextInput } from "./keyboard.ts";
 import { captureDesktopHost, hostsEnabled } from "../platform/compositor.ts";
 import { windowHandle, type WindowHandle } from "../platform/window.ts";
 import { scheduleIdle } from "../platform/dom.ts";
-import type { MenuItem } from "../gui/menu.ts";
 import { computed, effect, signal, type Signal } from "../std/signal.ts";
-import { Box, accentColor as accent, foregroundColor as fg } from "../gui/toolkit.ts";
+import { Box, Menu, accentColor as accent, foregroundColor as fg } from "../gui/toolkit.ts";
 import { applyFrameStateFor } from "./windows/internal/semantic-window.ts";
 
 export const NUM_DESKTOPS = 4;
@@ -266,17 +265,15 @@ export function createDesktopBuzz(): Box {
     .child(grid)
     .onRightClick((event) => {
       void import("../gui/menu.ts").then(({ openContextMenu }) => {
-        const items: MenuItem[] = [];
-        for (let i = 0; i < NUM_DESKTOPS; i++) {
-          items.push({
-            label: `Desktop ${i + 1}`,
-            indicator: "radio",
-            current: i === current,
-            radioGroup: "virtual-desktops",
-            action: () => switchToDesktop(i),
-          });
-        }
-        openContextMenu(event.x, event.y, items, desktopEnvironment());
+        const menu = new Menu();
+        for (let i = 0; i < NUM_DESKTOPS; i++)
+          menu.add(
+            new Menu(`Desktop ${i + 1}`)
+              .indicator("radio")
+              .checked(i === current)
+              .onClick(() => void switchToDesktop(i)),
+          );
+        openContextMenu(event.x, event.y, menu, desktopEnvironment());
       });
       // The switcher sits in the taskbar. Leaving this click to bubble lets
       // the bar's menu replace the desktop list.

@@ -172,6 +172,497 @@ What a ViewToggle's Change event carries.
 - `value` — `value: string`. Runs when the user selects another view, with its value.
 - `source` — `source: ViewToggle?`. The object the event happened to: the one whose handler or block it is.
 
+## CodeEditor (class is Widget, import "gui/content")
+
+A code editor: syntax colouring, bracket closing, find and replace, folding, bookmarks and completion, in the desktop's code face. Every field that edits code is one.
+
+- `static new()` (Wren) — `new()`. An empty editor, in plain text.
+- `doc(_)` → `gui/content.CodeEditor.doc` — `doc(document: string)`. Loads a new document (replacing the text, its history and marks).
+- `language()` → `gui/content.CodeEditor.language` — `language()`. The language it colours and folds (null: plain text).
+- `language(_)` → `gui/content.CodeEditor.language` — `language(language: ("markdown" | "html" | "wren" | "json" | "typescript")?)`. The language it colours and folds (null: plain text).
+- `readOnly(_)` → `gui/content.CodeEditor.readOnly` — `readOnly(readOnly: bool)`. Whether the text can be edited.
+- `lineNumbers()` → `gui/content.CodeEditor.lineNumbers` — `lineNumbers()`. Shows line numbers in a gutter.
+- `lineNumbers(_)` → `gui/content.CodeEditor.lineNumbers` — `lineNumbers(lineNumbers: bool?)`. Shows line numbers in a gutter.
+- `commandLine()` → `gui/content.CodeEditor.commandLine` — `commandLine()`. A command line (a REPL prompt): Enter reports `onSubmit` (Shift+Enter breaks the line), and Up on the first line or Down on the last reports `onHistoryStep`. An open completion list keeps those keys.
+- `commandLine(_)` → `gui/content.CodeEditor.commandLine` — `commandLine(on: bool?)`. A command line (a REPL prompt): Enter reports `onSubmit` (Shift+Enter breaks the line), and Up on the first line or Down on the last reports `onHistoryStep`. An open completion list keeps those keys.
+- `placeholder()` → `gui/content.CodeEditor.placeholder` — `placeholder()`. Text shown while the document is empty; null for none.
+- `placeholder(_)` → `gui/content.CodeEditor.placeholder` — `placeholder(text: string?)`. Text shown while the document is empty; null for none.
+- `fitContent()` → `gui/content.CodeEditor.fitContent` — `fitContent()`. A code sample in a page (Help's examples): as tall as its document, in a thin frame, so nothing scrolls up and down and the page's own scroll carries it. The height follows the document; long lines still scroll sideways. Pair it with `readOnly(true)` for a sample nobody edits.
+- `lineWrap()` → `gui/content.CodeEditor.lineWrap` — `lineWrap()`. Wraps long lines at the edge (off by default: they scroll sideways).
+- `lineWrap(_)` → `gui/content.CodeEditor.lineWrap` — `lineWrap(on: bool?)`. Wraps long lines at the edge (off by default: they scroll sideways).
+- `completions(_)` → `gui/content.CodeEditor.completions` — `completions(completions: {symbols: List<{name: string, kind: "object" | "class" | "function", detail: string?, info: string?, members: List<{name: string, kind: "property" | "method" | "event", detail: string?, info: string?, type: string?, callType: string?}>, type: string?, lines: {from: num, to: num}?, additionalEdits: List<{line: num, col: num, endLine: num, endCol: num, text: string}>?}>, types: List<{name: string, members: List<{name: string, kind: "property" | "method" | "event", detail: string?, info: string?, type: string?, callType: string?}>, element: string?}>?})`. The completion vocabulary: bare words complete from `symbols`, and `<Name>.` completes from that symbol's `members`. Data, not a callback — no app parsing runs inside the renderer. `null` turns completion off.
+- `contextCompletions(_)` → `gui/content.CodeEditor.contextCompletions` — `contextCompletions(value: {line: num, col: num, inString: bool, exclusive: bool, options: List<{label: string, apply: string?, kind: "value" | "key", detail: string?}>})`. Completions for one place, worked out by the app (the values an argument takes: `"left"`, a record's keys). Offered while the caret is there, inside a string literal too; the list opens by itself when a new place arrives under the caret. Data only; null offers none.
+- `diagnostics(_)` → `gui/content.CodeEditor.diagnostics` — `diagnostics(diagnostics: List<{line: num, col: num?, endCol: num?, message: string, severity: "error" | "warning" | "info"}>)`. Gutter marks + squiggles, each message shown on hover. `line` is 1-based; `col`/`endCol` narrow the squiggle to a span of the line. The renderer clamps to the live document, so a stale marker from an earlier run cannot point past the end. An empty list clears every mark and hides the lint gutter.
+- `separators(_)` → `gui/content.CodeEditor.separators` — `separators(lines: List<num>)`. Thin rules above these 1-based lines — a code editor's procedure separators. Data only: the app decides where procedures begin.
+- `breakpoints()` → `gui/content.CodeEditor.breakpoints` — `breakpoints()`. Show the breakpoint gutter with a mark on each 1-based line, or remove the gutter with `null`. A click in the gutter reports `onToggleBreakpoint`, and the app decides. Marks follow the text as it is edited (a line inserted above moves them down; deleting a marked line drops its mark) and `onBreakpointsMoved` reports the new set.
+- `breakpoints(_)` → `gui/content.CodeEditor.breakpoints` — `breakpoints(lines: List<num>?)`. Show the breakpoint gutter with a mark on each 1-based line, or remove the gutter with `null`. A click in the gutter reports `onToggleBreakpoint`, and the app decides. Marks follow the text as it is edited (a line inserted above moves them down; deleting a marked line drops its mark) and `onBreakpointsMoved` reports the new set.
+- `executionLine()` → `gui/content.CodeEditor.executionLine` — `executionLine()`. Highlight the 1-based line a stopped program resumes at; `null` clears it. The line is also scrolled into view.
+- `executionLine(_)` → `gui/content.CodeEditor.executionLine` — `executionLine(line: num?)`. Highlight the 1-based line a stopped program resumes at; `null` clears it. The line is also scrolled into view.
+- `dataTips(_)` → `gui/content.CodeEditor.dataTips` — `dataTips(on: bool)`. Report the expression the pointer rests on (`onHoverExpression`), so the app can answer with `dataTip` — a debugger's data tips.
+- `dataTip(_)` → `gui/content.CodeEditor.dataTip` — `dataTip(tip: {line: num, col: num, text: string, detail: string?, link: string?})`. The tip for the last hover: shown under the expression while the pointer stays on it. A tip for another place is ignored; null hides. `detail` adds a paragraph under `text`; `link` adds a link at its foot that reports `onDataTipLink`.
+- `foldRanges()` → `gui/content.CodeEditor.foldRanges` — `foldRanges()`. The regions a fold gutter offers to fold (1-based lines; the `from` line stays visible), or null for no fold gutter at all. Data only: the app decides what a region is (Wrench: its classes and members). Folds already made follow the text; a region that no longer exists unfolds.
+- `foldRanges(_)` → `gui/content.CodeEditor.foldRanges` — `foldRanges(ranges: List<{from: num, to: num}>?)`. The regions a fold gutter offers to fold (1-based lines; the `from` line stays visible), or null for no fold gutter at all. Data only: the app decides what a region is (Wrench: its classes and members). Folds already made follow the text; a region that no longer exists unfolds.
+- `signatureHelp(_)` → `gui/content.CodeEditor.signatureHelp` — `signatureHelp(help: {line: num, col: num, signatures: List<{label: string, parameters: List<{start: num, end: num}>, documentation: string?}>, active: num, activeParameter: num})`. Signature help: every way to call what the caret is inside, the one the arguments match, and the parameter being typed — drawn in a popup over the call that, like completion's list, stays inside the editor. Data only: the app decides when it shows (a typed `(` or `,`) and what it says; null hides it.
+- `highlights(_)` → `gui/content.CodeEditor.highlights` — `highlights(highlights: List<{line: num, col: num, endCol: num, kind: "declaration" | "write" | "read"}>)`. Mark every occurrence of the symbol under the caret (document highlight): a declaration differently from a use. The marks follow the text as it is edited until the next list replaces them; an empty list (the default) draws nothing.
+- `semanticTokens(_)` → `gui/content.CodeEditor.semanticTokens` — `semanticTokens(tokens: List<{line: num, col: num, endCol: num, type: "class" | "method" | "property" | "field" | "parameter" | "variable" | "object" | "module", modifiers: List<"declaration" | "static" | "library" | "binding" | "imported" | "deprecated">}>)`. Classify names (semantic colouring): each token draws over the syntax colouring by what it is — a class, a field, a parameter — and how (static, the library's, deprecated). The marks follow edits until the next list replaces them; an empty list (the default) draws nothing.
+- `inlayHints(_)` → `gui/content.CodeEditor.inlayHints` — `inlayHints(hints: List<{line: num, col: num, kind: "parameter" | "type", label: string}>)`. Draw inlay hints — a parameter's name before an argument, a variable's class after its name — that are never part of the text. They follow edits until the next list replaces them; an empty list (the default) draws nothing.
+- `codeActions()` → `gui/content.CodeEditor.codeActions` — `codeActions()`. Lightbulbs on these 1-based lines (code actions are offered there), or null for no lightbulb gutter at all (the default). An empty list keeps the gutter, so the text does not shift as lightbulbs come and go. A click reports `onCodeActionClick`; the app decides what shows.
+- `codeActions(_)` → `gui/content.CodeEditor.codeActions` — `codeActions(lines: List<num>?)`. Lightbulbs on these 1-based lines (code actions are offered there), or null for no lightbulb gutter at all (the default). An empty list keeps the gutter, so the text does not shift as lightbulbs come and go. A click reports `onCodeActionClick`; the app decides what shows.
+- `foldAll()` → `gui/content.CodeEditor.foldAll` — `foldAll()`. Fold every innermost region `foldRanges` offers (one that holds no other): members fold and the classes around them stay open, so the text reads as its outline.
+- `unfoldAll()` → `gui/content.CodeEditor.unfoldAll` — `unfoldAll()`. Unfold everything.
+- `caretBounds()` → `gui/content.CodeEditor.caretBounds` — `caretBounds() → {left: num, top: num, right: num, bottom: num}?`. Where the caret is drawn, in the page's client coordinates (the space a right-click reports and a popover anchors in), or null before the editor is laid out. An inline prompt (Rename) anchors here.
+- `expressionAtCaret()` → `gui/content.CodeEditor.expressionAtCaret` — `expressionAtCaret() → string`. The selected text when it is on one line, else the expression at the caret ("text1.text"); "" when there is none. For a Quick Watch.
+- `getValue()` → `gui/content.CodeEditor.getValue` — `getValue() → string`. The text now.
+- `setValue(_)` → `gui/content.CodeEditor.setValue` — `setValue(document: string)`. Replaces the text (the same as `doc`).
+- `getSelection()` → `gui/content.CodeEditor.getSelection` — `getSelection() → CodeEditorSelection`. Where the caret is: its line and column, 1-based.
+- `selectionRange()` → `gui/content.CodeEditor.selectionRange` — `selectionRange() → CodeEditorSelectionRange`. The main selection's extent, `from` before `to`; the two are equal when nothing is selected. Format Selection and Extract Method read it.
+- `canUndo()` → `gui/content.CodeEditor.canUndo` — `canUndo() → bool`. Whether there is an edit to undo.
+- `canRedo()` → `gui/content.CodeEditor.canRedo` — `canRedo() → bool`. Whether there is an undone edit to redo.
+- `history()` → `gui/content.CodeEditor.history` — `history() → CodeEditorHistory`. The undo history's step names — applied events oldest first, undone events next-redo first. Changes arrive with `onChange`.
+- `applyEdits(_)` → `gui/content.CodeEditor.applyEdits` — `applyEdits(edits: List<{line: num, col: num, endLine: num, endCol: num, text: string}>)`. Replace spans of the document (1-based, end exclusive) as ONE undo step named `label` — a rename's edits. Unlike `setValue`, the caret, bookmarks, folds and breakpoints follow the text, and the change is reported through `onChange` as the user's edit.
+- `applyEdits(_,_)` → `gui/content.CodeEditor.applyEdits` — `applyEdits(edits: List<{line: num, col: num, endLine: num, endCol: num, text: string}>, label: string?)`. Replace spans of the document (1-based, end exclusive) as ONE undo step named `label` — a rename's edits. Unlike `setValue`, the caret, bookmarks, folds and breakpoints follow the text, and the change is reported through `onChange` as the user's edit.
+- `labelNextEdit(_)` → `gui/content.CodeEditor.labelNextEdit` — `labelNextEdit(label: string)`. Name the undo step of the next document change the program makes (`setValue` of a restored version, say). Typing names its own steps.
+- `undo()` → `gui/content.CodeEditor.undo` — `undo()`. Undoes the last edit.
+- `redo()` → `gui/content.CodeEditor.redo` — `redo()`. Redoes the last undone edit.
+- `toggleBookmark()` → `gui/content.CodeEditor.toggleBookmark` — `toggleBookmark()`. Bookmarks — marks on lines that follow the text as it is edited (replacing the whole document clears them). Toggle acts on the caret's line; next/previous move the caret, wrapping around.
+- `nextBookmark()` → `gui/content.CodeEditor.nextBookmark` — `nextBookmark()`. Moves the caret to the next bookmarked line (wrapping round).
+- `previousBookmark()` → `gui/content.CodeEditor.previousBookmark` — `previousBookmark()`. Moves the caret to the previous bookmarked line (wrapping round).
+- `clearBookmarks()` → `gui/content.CodeEditor.clearBookmarks` — `clearBookmarks()`. Removes every bookmark.
+- `bookmarkCount()` → `gui/content.CodeEditor.bookmarkCount` — `bookmarkCount() → num`. How many lines are bookmarked.
+- `closeCompletion()` → `gui/content.CodeEditor.closeCompletion` — `closeCompletion() → bool`. Close the completion list; true when one was open. Escape does this inside the editor — but a dialog's Escape runs first, so an app whose editor sits in one closes the list itself (`onCompletionChange`).
+- `openSearch()` → `gui/content.CodeEditor.openSearch` — `openSearch()`. Open the in-editor find/replace panel (also bound to mod+f inside the editor). For an app's Edit ▸ Find menu item.
+- `findNext()` → `gui/content.CodeEditor.findNext` — `findNext()`. Selects the next match of the find panel's text.
+- `findPrevious()` → `gui/content.CodeEditor.findPrevious` — `findPrevious()`. Selects the previous match of the find panel's text.
+- `setSelection(_)` → `gui/content.CodeEditor.setSelection` — `setSelection(selection: {line: num, col: num})`. Move the caret to a 1-based line/column and scroll it into view.
+- `insertAtCursor(_)` → `gui/content.CodeEditor.insertAtCursor` — `insertAtCursor(text: string)`. Types text at the caret (replacing the selection).
+- `insertAtEnd(_)` → `gui/content.CodeEditor.insertAtEnd` — `insertAtEnd(text: string)`. Adds text as a line of its own at the end and puts the caret there (at `cursorOffset` into it, or after it).
+- `insertAtEnd(_,_)` → `gui/content.CodeEditor.insertAtEnd` — `insertAtEnd(text: string, cursorOffset: num?)`. Adds text as a line of its own at the end and puts the caret there (at `cursorOffset` into it, or after it).
+- `appendLine(_)` → `gui/content.CodeEditor.appendLine` — `appendLine(text: string)`. Adds a line at the end.
+- `replaceAll(_)` → `gui/content.CodeEditor.replaceAll` — `replaceAll(text: string)`. Replaces the whole text as one edit that can be undone (`doc` loads a new document instead).
+- `onChange(_)` → `gui/content.CodeEditor.onChange` — `onChange(fn: Fn(e))`. The text changed (by typing or from code): the text now.
+- `onUserEdit(_)` → `gui/content.CodeEditor.onUserEdit` — `onUserEdit(fn: Fn(e))`. The user changed the text (typing, pasting, undo), not code.
+- `onSelectionChange(_)` → `gui/content.CodeEditor.onSelectionChange` — `onSelectionChange(fn: Fn(e))`. The caret moved.
+- `onToggleBreakpoint(_)` → `gui/content.CodeEditor.onToggleBreakpoint` — `onToggleBreakpoint(fn: Fn(e))`. A click in the breakpoint gutter, with the 1-based line clicked.
+- `onBreakpointsMoved(_)` → `gui/content.CodeEditor.onBreakpointsMoved` — `onBreakpointsMoved(fn: Fn(e))`. An edit moved breakpoint marks; `lines` is the whole new set.
+- `onHoverExpression(_)` → `gui/content.CodeEditor.onHoverExpression` — `onHoverExpression(fn: Fn(e))`. With `dataTips(true)`: the pointer rests on an expression, or left it (null). Answer with `dataTip`.
+- `onSubmit(_)` → `gui/content.CodeEditor.onSubmit` — `onSubmit(fn: Fn(e))`. With `commandLine()`: Enter submitted this document.
+- `onHistoryStep(_)` → `gui/content.CodeEditor.onHistoryStep` — `onHistoryStep(fn: Fn(e))`. With `commandLine()`: Up on the first line (previous) or Down on the last (next) asked for a history step.
+- `onCompletionChange(_)` → `gui/content.CodeEditor.onCompletionChange` — `onCompletionChange(fn: Fn(e))`. The completion list opened (true) or closed (false).
+- `onCodeActionClick(_)` → `gui/content.CodeEditor.onCodeActionClick` — `onCodeActionClick(fn: Fn(e))`. A lightbulb was clicked: its 1-based line and where it is drawn (a menu of the line's code actions opens under it).
+- `onDataTipLink(_)` → `gui/content.CodeEditor.onDataTipLink` — `onDataTipLink(fn: Fn(e))`. The link of the data tip shown for this place was clicked.
+
+## Console (class is Box, import "gui/content")
+
+An output transcript and an optional command line. Evaluation, continuation parsing, and persistence belong to the caller. The command line is a code editor, so Tab indents (and accepts an open completion), as in any.
+
+- `static new()` (Wren) — `new()`. A transcript with a prompt, unless `prompt` is null (a print sink).
+- `static new(_)` (Wren) — `new(options: {prompt: {placeholder: string?, language: ("markdown" | "html" | "wren" | "json" | "typescript")?}?, appearance: ("code" | "transcript")?, maxScrollback: num?}?)`. A transcript with a prompt, unless `prompt` is null (a print sink).
+- `appendEntries(_)` → `gui/content.Console.appendEntries` — `appendEntries(entry: List<{kind: "stdout" | "result" | "error" | "input" | "info", text: string, link: string?}> | {kind: "stdout" | "result" | "error" | "input" | "info", text: string, link: string?})`. Adds a line, or several, to the transcript (shown in batches, so a flood of output does not stall the desktop).
+- `copyOutput()` → `gui/content.Console.copyOutput` — `copyOutput()`. Copy the entire transcript, including queued and offscreen entries.
+- `recordHistory(_)` → `gui/content.Console.recordHistory` — `recordHistory(enabled: bool)`. Whether entered lines join the history (a busy evaluator can still receive and echo submissions without saving them).
+- `getHistory()` → `gui/content.Console.getHistory` — `getHistory() → List<string>`. The lines entered so far, oldest first (what Up recalls).
+- `setHistory(_)` → `gui/content.Console.setHistory` — `setHistory(history: List<string>)`. Replaces the history (a saved session's, say).
+- `promptEditor()` → `gui/content.Console.promptEditor` — `promptEditor() → CodeEditor?`. The prompt's editor, for a language service to wire (completion, hover, signature help); null for a print sink.
+- `focusPrompt()` → `gui/content.Console.focusPrompt` — `focusPrompt()`. Puts the keyboard in the prompt.
+- `continuation(_)` → `gui/content.Console.continuation` — `continuation(value: bool)`. Marks the prompt as continuing an unfinished entry (it shows … instead of >).
+- `clear()` → `gui/content.Console.clear` — `clear()`. Empties the transcript.
+- `onSubmit(_)` → `gui/content.Console.onSubmit` — `onSubmit(fn: Fn(e))`. The user entered a line at the prompt.
+- `onLinkActivate(_)` → `gui/content.Console.onLinkActivate` — `onLinkActivate(fn: Fn(e))`. A linked entry (`ConsoleEntry.link`) was clicked.
+- `onHistoryChange(_)` → `gui/content.Console.onHistoryChange` — `onHistoryChange(fn: Fn(e))`. The history changed: a line was entered, or it was replaced.
+- `onPromptChange(_)` → `gui/content.Console.onPromptChange` — `onPromptChange(fn: Fn(e))`. The prompt's text changed: typed (`replaced` false), or put there by the Console — a submit's clear, a history recall — which the editor reports as no edit of its own.
+
+## MarkdownView (class is Box, import "gui/content")
+
+A styled document, rendered: headings, lists, tables, code, quotes and images, in a readable look (Help's by default).
+
+- `static new()` (Wren) — `new()`. A view of a document (none: empty until `document`).
+- `static new(_)` (Wren) — `new(document: StyledDocument?)`. A view of a document (none: empty until `document`).
+- `document(_)` → `gui/content.MarkdownView.document` — `document(document: StyledDocument)`. The document to show.
+- `bindDocument(_)` (Wren) — `bindDocument(signal: any)`. `document()` that follows a signal.
+- `look(_)` → `gui/content.MarkdownView.look` — `look(look: {font: ("ui" | "mono" | "code" | "classic-mono" | "serif" | "display" | "workbench" | "technical" | "chat" | "handwriting" | "prose")?, size: num?, lineHeight: (string | num)?, textLineHeight: num?, color: Color?, tracking: num?, maxWidth: num?, measure: Length?, padX: num?, padY: num?, headingFont: ("ui" | "mono" | "code" | "classic-mono" | "serif" | "display" | "workbench" | "technical" | "chat" | "handwriting" | "prose")?, headingColor: Color?, headingSizes: List<num>?, headingTracking: num?, headingGap: List<num>?, titleRule: bool?, blockGap: num?, itemGap: num?, listIndent: num?, itemSpacing: num?, itemLineHeight: num?, calloutPad: List<num>?})`. Change the look; unspecified fields keep the default document look.
+- `resources(_)` → `gui/content.MarkdownView.resources` — `resources(resources: List<{key: string, state: "ready" | "loading" | "missing" | "hidden", source: string?}>)`. Resolve resource-keyed images: a ready source shows, loading and hidden images take no space, a missing one says so.
+- `embed(_)` → `gui/content.MarkdownView.embed` — `embed(key: string)`. Fills the `embed` blocks with `key` with a widget (null leaves them empty). The view owns the widget from then on: it disposes the one a key held before, and every one when it is itself disposed.
+- `embed(_,_)` → `gui/content.MarkdownView.embed` — `embed(key: string, widget: Widget?)`. Fills the `embed` blocks with `key` with a widget (null leaves them empty). The view owns the widget from then on: it disposes the one a key held before, and every one when it is itself disposed.
+- `clearEmbeds()` → `gui/content.MarkdownView.clearEmbeds` — `clearEmbeds()`. Disposes every embedded widget (a new page brings its own).
+
+## RichTextEditor (class is Widget, import "gui/content")
+
+A word processor's page: styled text with headings, lists, links, colours and floating embeds, kept as HTML (Page's file format). Formatting commands act on the selection. The browser's editing surface stays in the renderer.
+
+- `static new(_)` (Wren) — `new(profile: string)`. An empty editor with a profile's look and commands (`word-processor`).
+- `getHtml()` → `gui/content.RichTextEditor.getHtml` — `getHtml() → string`. The content as HTML (Page's file format; theme colours stay theme colours).
+- `getStandaloneHtml()` → `gui/content.RichTextEditor.getStandaloneHtml` — `getStandaloneHtml() → string`. The markup for a file that leaves the desktop: every theme colour is written as the colour it paints now.
+- `setHtml(_)` → `gui/content.RichTextEditor.setHtml` — `setHtml(html: string)`. Replaces the content with HTML (a Page file's).
+- `getDocument()` → `gui/content.RichTextEditor.getDocument` — `getDocument() → StyledDocument`. The content as a styled document (runs, headings, lists, quotes, code, tables). Images and embeds have no styled-document form yet.
+- `setDocument(_)` → `gui/content.RichTextEditor.setDocument` — `setDocument(document: StyledDocument)`. Replace the content with a styled document (markdownDocument(src)…).
+- `plainText()` → `gui/content.RichTextEditor.plainText` — `plainText() → string`. The content's text, without formatting.
+- `length()` → `gui/content.RichTextEditor.length` — `length() → num`. How many characters the text has (the positions a range counts in).
+- `getNodes()` → `gui/content.RichTextEditor.getNodes` — `getNodes() → List<RichTextHtmlNode>`. The content's HTML as a tree of nodes (for an exporter that walks it).
+- `selection()` → `gui/content.RichTextEditor.selection` — `selection() → RichTextSelection?`. The selection now, or null when the editor has none.
+- `select(_)` → `gui/content.RichTextEditor.select` — `select(selection: {from: num, to: num})`. Selects a range of the text.
+- `selectedText()` → `gui/content.RichTextEditor.selectedText` — `selectedText() → string`. The selected text.
+- `format(_)` → `gui/content.RichTextEditor.format` — `format(command: "bold" | "italic" | "underline" | "strikeThrough" | "subscript" | "superscript" | "justifyLeft" | "justifyCenter" | "justifyRight" | "insertUnorderedList" | "insertOrderedList" | "outdent" | "indent" | "undo" | "redo" | "cut" | "copy" | "formatBlock" | "fontName" | "fontSize" | "foreColor")`. Applies a formatting command to the selection (`bold`, `justifyCenter`, `formatBlock` with `h1`, `fontSize` with a size…).
+- `format(_,_)` → `gui/content.RichTextEditor.format` — `format(command: "bold" | "italic" | "underline" | "strikeThrough" | "subscript" | "superscript" | "justifyLeft" | "justifyCenter" | "justifyRight" | "insertUnorderedList" | "insertOrderedList" | "outdent" | "indent" | "undo" | "redo" | "cut" | "copy" | "formatBlock" | "fontName" | "fontSize" | "foreColor", value: string?)`. Applies a formatting command to the selection (`bold`, `justifyCenter`, `formatBlock` with `h1`, `fontSize` with a size…).
+- `textColor(_)` → `gui/content.RichTextEditor.textColor` — `textColor(color: ThemeColor)`. Colour the selection. Pass `colorPaint(color)`: a theme colour or a light/dark pair stays live in the document, following the accent and the mode; a fixed colour is stored as itself.
+- `formatState(_)` → `gui/content.RichTextEditor.formatState` — `formatState(commands: List<"bold" | "italic" | "underline" | "strikeThrough" | "subscript" | "superscript" | "justifyLeft" | "justifyCenter" | "justifyRight" | "insertUnorderedList" | "insertOrderedList" | "outdent" | "indent" | "undo" | "redo" | "cut" | "copy" | "formatBlock" | "fontName" | "fontSize" | "foreColor">) → RichTextFormatState`. Which of `commands` are on at the selection, and its block style (`P`, `H1`…).
+- `insertInline(_)` → `gui/content.RichTextEditor.insertInline` — `insertInline(html: string)`. Inserts inline HTML at the selection (or over `at`).
+- `insertInline(_,_)` → `gui/content.RichTextEditor.insertInline` — `insertInline(html: string, at: {from: num, to: num}?)`. Inserts inline HTML at the selection (or over `at`).
+- `linkAt(_)` → `gui/content.RichTextEditor.linkAt` — `linkAt(at: num) → RichTextLinkInfo?`. The link at a text position, or null.
+- `setLink(_)` → `gui/content.RichTextEditor.setLink` — `setLink(range: {from: num, to: num})`. Links a range to an address (null: unlinks it), optionally replacing its text.
+- `setLink(_,_)` → `gui/content.RichTextEditor.setLink` — `setLink(range: {from: num, to: num}, href: string?)`. Links a range to an address (null: unlinks it), optionally replacing its text.
+- `setLink(_,_,_)` → `gui/content.RichTextEditor.setLink` — `setLink(range: {from: num, to: num}, href: string?, text: string?)`. Links a range to an address (null: unlinks it), optionally replacing its text.
+- `setHighlights(_,_)` → `gui/content.RichTextEditor.setHighlights` — `setHighlights(ranges: List<{from: num, to: num}>, activeIndex: num)`. Marks ranges (a find's matches), one of them as the current.
+- `clearHighlights()` → `gui/content.RichTextEditor.clearHighlights` — `clearHighlights()`. Removes the marks `setHighlights` made.
+- `revealHighlight(_)` → `gui/content.RichTextEditor.revealHighlight` — `revealHighlight(index: num)`. Scrolls a marked range into view and makes it the current.
+- `replaceRange(_,_)` → `gui/content.RichTextEditor.replaceRange` — `replaceRange(range: {from: num, to: num}, text: string)`. Replaces a range with plain text.
+- `pasteText(_,_)` → `gui/content.RichTextEditor.pasteText` — `pasteText(range: {from: num, to: num}, text: string)`. Paste plain text over `range`, line breaks included, leaving the caret after it. Fires no input event: the caller records the edit.
+- `selectedEmbed()` → `gui/content.RichTextEditor.selectedEmbed` — `selectedEmbed() → RichTextEmbedInfo?`. The embed that is selected, or null.
+- `embedRect(_)` → `gui/content.RichTextEditor.embedRect` — `embedRect(embedId: string) → Rect?`. Where an embed is on screen, or null when it is gone.
+- `embedLayout(_)` → `gui/content.RichTextEditor.embedLayout` — `embedLayout(embedId: string) → "left" | "right" | "inline"`. How an embed sits: floated left or right, or inline in the text.
+- `embedAttr(_,_)` → `gui/content.RichTextEditor.embedAttr` — `embedAttr(embedId: string, name: "data-text" | "data-style") → string?`. An embed's stored text or style (a FancyText's), or null.
+- `replaceEmbed(_,_)` → `gui/content.RichTextEditor.replaceEmbed` — `replaceEmbed(embedId: string, html: string) → string?`. Replaces an embed with new HTML; the new embed's id, or null when the old one is gone.
+- `removeEmbed(_)` → `gui/content.RichTextEditor.removeEmbed` — `removeEmbed(embedId: string)`. Deletes an embed.
+- `setEmbedSelected()` → `gui/content.RichTextEditor.setEmbedSelected` — `setEmbedSelected()`. Selects an embed (null: none).
+- `setEmbedSelected(_)` → `gui/content.RichTextEditor.setEmbedSelected` — `setEmbedSelected(embedId: string?)`. Selects an embed (null: none).
+- `setEmbedLayout(_,_)` → `gui/content.RichTextEditor.setEmbedLayout` — `setEmbedLayout(embedId: string, layout: "left" | "right" | "inline")`. Floats an embed left or right, or puts it inline.
+- `setEditable(_)` → `gui/content.RichTextEditor.setEditable` — `setEditable(editable: bool)`. Whether the text can be edited.
+- `hostRect()` → `gui/content.RichTextEditor.hostRect` — `hostRect() → Rect`. Where the editor's page is on screen.
+- `exportPdf()` → `gui/content.RichTextEditor.exportPdf` — `exportPdf() → bytes`. The content as a PDF file's bytes.
+- `onInput(_)` → `gui/content.RichTextEditor.onInput` — `onInput(fn: Fn(e))`. The user typed or deleted: the kind of input, its text, and whether an input method is composing.
+- `onSelectionChange(_)` → `gui/content.RichTextEditor.onSelectionChange` — `onSelectionChange(fn: Fn(e))`. The selection changed.
+- `onContextMenu(_)` → `gui/content.RichTextEditor.onContextMenu` — `onContextMenu(fn: Fn(e))`. Show the program's own menu for a right-click (or the menu key) in the editor; the browser's native menu is suppressed while a handler is set. Open it with `openContextMenu(request.x, request.y, …)`.
+- `onEmbedClick(_)` → `gui/content.RichTextEditor.onEmbedClick` — `onEmbedClick(fn: Fn(e))`. An embed was clicked or double-clicked (null: a click outside every embed).
+- `onEmbedGeometry(_)` → `gui/content.RichTextEditor.onEmbedGeometry` — `onEmbedGeometry(fn: Fn(e))`. The selected embed moved or resized: its id and where it is now (null: none selected).
+- `onKeys(_)` → `gui/content.RichTextEditor.onKeys` — `onKeys(fn: Fn(e))`. A key went down in the editor.
+
+## WebView (class is Widget, import "gui/content")
+
+A web page in a box: an address or an HTML document, sandboxed. Links and form submissions come back as events instead of navigating the desktop.
+
+- `static new()` (Wren) — `new()`. An empty view.
+- `source()` → `gui/content.WebView.source` — `source()`. Shows the page at an address (null: nothing).
+- `source(_)` → `gui/content.WebView.source` — `source(value: string?)`. Shows the page at an address (null: nothing).
+- `bindSource(_)` (Wren) — `bindSource(signal: any)`. Follows a signal with the address.
+- `document(_)` → `gui/content.WebView.document` — `document(value: string)`. Shows an HTML document given as text (instead of an address).
+- `sandbox(_)` → `gui/content.WebView.sandbox` — `sandbox(value: string)`. What the page may do, as the browser's sandbox flags (`allow-scripts allow-forms`…); none by default.
+- `referrerPolicy(_)` → `gui/content.WebView.referrerPolicy` — `referrerPolicy(value: string)`. Sends no referrer with the page's requests.
+- `onForm(_)` → `gui/content.WebView.onForm` — `onForm(fn: Fn(e))`. A form in the page was submitted: its method, fields and action address.
+- `onLoad(_)` → `gui/content.WebView.onLoad` — `onLoad(fn: Fn(e))`. The page finished loading.
+
+## MediaPlayer (class is Widget, import "gui/content")
+
+What `AudioPlayer` and `VideoPlayer` share: a source, the transport (play, pause, seek), and the playback clock as events.
+
+- `source()` → `gui/content.MediaPlayer.source` — `source()`. Plays from this address (null: nothing loaded).
+- `source(_)` → `gui/content.MediaPlayer.source` — `source(value: string?)`. Plays from this address (null: nothing loaded).
+- `bindSource(_)` (Wren) — `bindSource(signal: any)`. Follows a signal with the source address.
+- `controls()` → `gui/content.MediaPlayer.controls` — `controls()`. Shows the player's own controls (play, the seek bar, volume).
+- `controls(_)` → `gui/content.MediaPlayer.controls` — `controls(value: bool?)`. Shows the player's own controls (play, the seek bar, volume).
+- `load(_)` → `gui/content.MediaPlayer.load` — `load(url: string)`. Loads an address (the same as `source`), finishing once it is set.
+- `play()` → `gui/content.MediaPlayer.play` — `play()`. Starts playing; finishes when playback has started, or fails with why it could not (the player is not on screen, the media will not play).
+- `pause()` → `gui/content.MediaPlayer.pause` — `pause()`. Pauses playback.
+- `seek(_)` → `gui/content.MediaPlayer.seek` — `seek(seconds: num)`. Moves the playhead to a time, in seconds from the start.
+- `isPlaying()` → `gui/content.MediaPlayer.isPlaying` — `isPlaying() → bool`. Whether it is playing now.
+- `currentTime()` → `gui/content.MediaPlayer.currentTime` — `currentTime() → num`. The playhead's time, in seconds.
+- `duration()` → `gui/content.MediaPlayer.duration` — `duration() → num`. The media's length in seconds (0 until it is known).
+- `onLoaded(_)` → `gui/content.MediaPlayer.onLoaded` — `onLoaded(fn: Fn(e))`. The media loaded and can play.
+- `onTime(_)` → `gui/content.MediaPlayer.onTime` — `onTime(fn: Fn(e))`. The playhead moved: its time and the media's length, in seconds.
+- `onPlayingChange(_)` → `gui/content.MediaPlayer.onPlayingChange` — `onPlayingChange(fn: Fn(e))`. Playback started or stopped.
+
+## AudioPlayer (class is MediaPlayer, import "gui/content")
+
+Plays a sound file, with the player's own controls.
+
+- `static new()` (Wren) — `new()`. A player with nothing loaded.
+
+## VideoPlayer (class is MediaPlayer, import "gui/content")
+
+Plays a video, scaled to fit its box, with the player's own controls.
+
+- `static new()` (Wren) — `new()`. A player with nothing loaded; the picture fits inside its box.
+- `fit(_)` → `gui/content.VideoPlayer.fit` — `fit(value: "contain" | "cover" | "fill")`. How the picture fills the box: all of it inside (`contain`), the box covered (`cover`, cropping), or stretched (`fill`).
+
+## CodeEditorSelection (value, import "gui/content")
+
+A place in the text: a line and column, 1-based.
+
+- `line` — `line: num`. The line, from 1.
+- `col` — `col: num`. The column, from 1.
+- `source` — `source: CodeEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## CodeEditorSelectionRange (value, import "gui/content")
+
+The main selection's extent, 1-based, `from` before `to` whichever way it was made; equal when nothing is selected (the caret).
+
+- `from` — `from: CodeEditorSelection`. Where it starts.
+- `to` — `to: CodeEditorSelection`. Where it ends (the same place for a caret).
+
+## CodeEditorHistory (value, import "gui/content")
+
+An editor's undo history: the steps it can undo and redo.
+
+- `undo` — `undo: List<CodeEditorHistoryStep>`. Applied events, oldest first.
+- `redo` — `redo: List<CodeEditorHistoryStep>`. Undone events, the next redo first.
+
+## CodeEditorHover (value, import "gui/content")
+
+The expression under the pointer: a name or a dotted chain of names up to the word the pointer is on (`text1.text`, `this.count`, `_total`), with the 1-based line and column it starts at.
+
+- `expression` — `expression: string`. The expression under the pointer (a dotted chain up to the word).
+- `line` — `line: num`. Its line, from 1.
+- `col` — `col: num`. Its column, from 1.
+- `source` — `source: CodeEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## CodeEditorBounds (value, import "gui/content")
+
+A box in the page's client coordinates.
+
+- `left` — `left: num`. The left edge, in desktop pixels.
+- `top` — `top: num`. The top edge.
+- `right` — `right: num`. The right edge.
+- `bottom` — `bottom: num`. The bottom edge.
+
+## ConsoleSubmission (value, import "gui/content")
+
+A line the user entered at the prompt.
+
+- `line` — `line: string`. The text entered.
+- `source` — `source: Console?`. The object the event happened to: the one whose handler or block it is.
+
+## ConsoleEntry (value, import "gui/content")
+
+One line of a console's transcript.
+
+- `kind` — `kind: "stdout" | "result" | "error" | "input" | "info"`. What the line is: `stdout`, `result`, `error`, `input` or `info`.
+- `text` — `text: string`. The line's text.
+- `link` — `link: string?`. An app-defined target (an error's source line, say). A linked entry is clickable, and `onLinkActivate` reports the entry back.
+- `source` — `source: Console?`. The object the event happened to: the one whose handler or block it is.
+
+## RichTextHtmlNode (value, import "gui/content")
+
+One node of the content's HTML, as plain data (`getNodes`).
+
+- `nodeType` — `nodeType: num`. The node's kind: 1 an element, 3 text.
+- `nodeValue` — `nodeValue: string?`. A text node's text (null for an element).
+- `tagName` — `tagName: string`. An element's tag (`P`, `STRONG`…).
+- `textContent` — `textContent: string`. All the text inside it.
+- `childNodes` — `childNodes: List<RichTextHtmlNode>`. Its children, text nodes included.
+- `children` — `children: List<RichTextHtmlNode>`. Its element children.
+- `attrs` — `attrs: Map<string>`. Its attributes, by name.
+- `outerHTML` — `outerHTML: string`. Its HTML, itself included.
+
+## RichTextSelection (value, import "gui/content")
+
+A selection: a range of the text, and which way it was made.
+
+- `direction` — `direction: "forward" | "backward" | "none"`. Which way it was made: `forward`, `backward`, or `none`.
+- `from` — `from: num`. The first position (characters from the start).
+- `to` — `to: num`. The position after the last (the same as `from` for a caret).
+- `source` — `source: RichTextEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## RichTextFormatState (value, import "gui/content")
+
+Which formatting commands are on at the selection, and its block style.
+
+- `active` — `active: List<"bold" | "italic" | "underline" | "strikeThrough" | "subscript" | "superscript" | "justifyLeft" | "justifyCenter" | "justifyRight" | "insertUnorderedList" | "insertOrderedList" | "outdent" | "indent" | "undo" | "redo" | "cut" | "copy" | "formatBlock" | "fontName" | "fontSize" | "foreColor">`. The commands that are on at the selection.
+- `block` — `block: string`. The selection's block style (`P`, `H1`, `BLOCKQUOTE`…).
+
+## RichTextLinkInfo (value, import "gui/content")
+
+A link in the text: its range, address and text.
+
+- `from` — `from: num`. Where the link starts.
+- `to` — `to: num`. Where it ends.
+- `href` — `href: string`. Its address.
+- `text` — `text: string`. Its text.
+
+## RichTextEmbedInfo (value, import "gui/content")
+
+An embed in the text: its id, what it is, its position and where it is on screen.
+
+- `id` — `id: string`. The embed's id.
+- `kind` — `kind: "fancytext" | "clipart"`. What it is: a `fancytext` or `clipart`.
+- `from` — `from: num`. Its position in the text.
+- `rect` — `rect: Rect`. Where it is on screen.
+
+## RichTextInputSample (value, import "gui/content")
+
+An edit the user made: its kind (`insertText`, `deleteContentBackward`…), its text, and whether an input method is composing.
+
+- `inputType` — `inputType: string`. What kind of input it was (`insertText`, `deleteContentBackward`, `insertParagraph`…).
+- `data` — `data: string?`. The text it typed, or null.
+- `composing` — `composing: bool`. Whether an input method is still composing.
+- `source` — `source: RichTextEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## RichTextContextMenuRequest (value, import "gui/content")
+
+A context-menu request over a `RichTextEditor`: where (the same position and bounds fields as `Widget.onRightClick`'s sample, so a menu opens the same way over any widget) plus the editing state the menu acts on. The caret has already moved to the pressed place when it was outside the selection.
+
+- `selection` — `selection: RichTextSelection?`. The selection when it was pressed, or null.
+- `selectedText` — `selectedText: string`. The selected text.
+- `link` — `link: RichTextLinkInfo?`. The link under the pressed place, or null.
+- `embed` — `embed: RichTextEmbedInfo?`. The embed under the pressed place, or null.
+- `editable` — `editable: bool`. Whether the text can be edited.
+- `x` — `x: num`. Where the pointer was, in pixels from the left of the window.
+- `y` — `y: num`. Where the pointer was, in pixels from the top of the window.
+- `left` — `left: num`. The left edge, in pixels.
+- `top` — `top: num`. The top edge, in pixels.
+- `right` — `right: num`. The right edge, in pixels.
+- `bottom` — `bottom: num`. The bottom edge, in pixels.
+- `bounds` — `bounds: Rect`. The widget's rectangle when it happened.
+- `modifiers` — `modifiers: EventModifiers`. The modifier keys held.
+- `source` — `source: RichTextEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## RichTextEmbedClick (value, import "gui/content")
+
+A click on an embed: which one, and whether it was a double click.
+
+- `double` — `double: bool`. Whether it was a double click.
+- `id` — `id: string`. The embed's id.
+- `kind` — `kind: "fancytext" | "clipart"`. What it is: a `fancytext` or `clipart`.
+- `from` — `from: num`. Its position in the text.
+- `rect` — `rect: Rect`. Where it is on screen.
+- `source` — `source: RichTextEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## RichTextEmbedGeometry (value, import "gui/content")
+
+Where an embed is now (`onEmbedGeometry`).
+
+- `id` — `id: string`. The embed's id.
+- `rect` — `rect: Rect`. Where it is on screen.
+- `source` — `source: RichTextEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## CodeEditorHistoryStep (value, import "gui/content")
+
+One named step of the editor's undo history (the History panel).
+
+- `id` — `id: num`. The step's id (what `jumpTo` names).
+- `label` — `label: string`. What the step did ("Typing", "Paste", a rename).
+
+## CodeEditorChangeEvent (value, import "gui/content")
+
+What a CodeEditor's Change event carries.
+
+- `document` — `document: string`. The text changed (by typing or from code): the text now.
+- `source` — `source: CodeEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## CodeEditorUserEditEvent (value, import "gui/content")
+
+What a CodeEditor's UserEdit event carries.
+
+- `source` — `source: CodeEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## CodeEditorToggleBreakpointEvent (value, import "gui/content")
+
+What a CodeEditor's ToggleBreakpoint event carries.
+
+- `line` — `line: num`. A click in the breakpoint gutter, with the 1-based line clicked.
+- `source` — `source: CodeEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## CodeEditorBreakpointsMovedEvent (value, import "gui/content")
+
+What a CodeEditor's BreakpointsMoved event carries.
+
+- `lines` — `lines: List<num>`. An edit moved breakpoint marks; `lines` is the whole new set.
+- `source` — `source: CodeEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## CodeEditorSubmitEvent (value, import "gui/content")
+
+What a CodeEditor's Submit event carries.
+
+- `document` — `document: string`. With `commandLine()`: Enter submitted this document.
+- `source` — `source: CodeEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## CodeEditorHistoryStepEvent (value, import "gui/content")
+
+What a CodeEditor's HistoryStep event carries.
+
+- `direction` — `direction: "previous" | "next"`. With `commandLine()`: Up on the first line (previous) or Down on the last (next) asked for a history step.
+- `source` — `source: CodeEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## CodeEditorCompletionChangeEvent (value, import "gui/content")
+
+What a CodeEditor's CompletionChange event carries.
+
+- `open` — `open: bool`. The completion list opened (true) or closed (false).
+- `source` — `source: CodeEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## CodeEditorCodeActionClickEvent (value, import "gui/content")
+
+What a CodeEditor's CodeActionClick event carries.
+
+- `line` — `line: num`. A lightbulb was clicked: its 1-based line and where it is drawn (a menu of the line's code actions opens under it).
+- `bounds` — `bounds: CodeEditorBounds`. A lightbulb was clicked: its 1-based line and where it is drawn (a menu of the line's code actions opens under it).
+- `source` — `source: CodeEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## ConsoleHistoryChangeEvent (value, import "gui/content")
+
+What a Console's HistoryChange event carries.
+
+- `history` — `history: List<string>`. The history changed: a line was entered, or it was replaced.
+- `source` — `source: Console?`. The object the event happened to: the one whose handler or block it is.
+
+## ConsolePromptChangeEvent (value, import "gui/content")
+
+What a Console's PromptChange event carries.
+
+- `text` — `text: string`. The prompt's text changed: typed (`replaced` false), or put there by the Console — a submit's clear, a history recall — which the editor reports as no edit of its own.
+- `replaced` — `replaced: bool`. The prompt's text changed: typed (`replaced` false), or put there by the Console — a submit's clear, a history recall — which the editor reports as no edit of its own.
+- `source` — `source: Console?`. The object the event happened to: the one whose handler or block it is.
+
+## RichTextEditorKeysEvent (value, import "gui/content")
+
+What a RichTextEditor's Keys event carries.
+
+- `type` — `type: string`. The kind of event.
+- `id` — `id: num`. The widget's id.
+- `kind` — `kind: "up" | "down"`. Whether the key went "down" or "up".
+- `key` — `key: string`. The key's value ("a", "Enter", "ArrowUp").
+- `code` — `code: string`. The physical key ("KeyA", "Enter"), whatever the layout.
+- `keyCode` — `keyCode: num?`. The key's number (65 for A), 0 when the platform has none.
+- `location` — `location: num?`. Which of a pair of keys (left or right Shift): 0 standard, 1 left, 2 right, 3 keypad.
+- `inText` — `inText: bool?`. Whether the focus is in a text field.
+- `repeat` — `repeat: bool`. Whether the key is repeating because it is held down.
+- `composing` — `composing: bool`. Whether an input method is composing text.
+- `modifiers` — `modifiers: EventModifiers`. The modifier keys held.
+- `source` — `source: RichTextEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## WebViewFormEvent (value, import "gui/content")
+
+What a WebView's Form event carries.
+
+- `method` — `method: "GET" | "POST"`. A form in the page was submitted: its method, fields and action address.
+- `fields` — `fields: Map<string>`. A form in the page was submitted: its method, fields and action address.
+- `action` — `action: string`. A form in the page was submitted: its method, fields and action address.
+- `source` — `source: WebView?`. The object the event happened to: the one whose handler or block it is.
+
+## WebViewLoadEvent (value, import "gui/content")
+
+What a WebView's Load event carries.
+
+- `source` — `source: WebView?`. The object the event happened to: the one whose handler or block it is.
+
+## MediaPlayerLoadedEvent (value, import "gui/content")
+
+What a MediaPlayer's Loaded event carries.
+
+- `source` — `source: MediaPlayer?`. The object the event happened to: the one whose handler or block it is.
+
+## MediaPlayerTimeEvent (value, import "gui/content")
+
+What a MediaPlayer's Time event carries.
+
+- `currentTime` — `currentTime: num`. The playhead moved: its time and the media's length, in seconds.
+- `duration` — `duration: num`. The playhead moved: its time and the media's length, in seconds.
+- `source` — `source: MediaPlayer?`. The object the event happened to: the one whose handler or block it is.
+
+## MediaPlayerPlayingChangeEvent (value, import "gui/content")
+
+What a MediaPlayer's PlayingChange event carries.
+
+- `playing` — `playing: bool`. Playback started or stopped.
+- `source` — `source: MediaPlayer?`. The object the event happened to: the one whose handler or block it is.
+
 ## Gradient (value, import "gui/drawing")
 
 Colours blended along a line, around a centre or across a circle: a paint's shader (`paint.shader(…)`).
@@ -1030,6 +1521,55 @@ The dim, italic note an empty list or pane shows ("No tasks yet").
 - `static new()` (Wren) — `new()`. Makes a note with its text; with no text it centres itself over its parent.
 - `static new(_)` (Wren) — `new(text: string?)`. Makes a note with its text; with no text it centres itself over its parent.
 - `static new(_,_)` (Wren) — `new(text: string?, opts: {overlay: bool?, variant: ("inline" | "overlay" | "padded-overlay")?}?)`. Makes a note with its text; with no text it centres itself over its parent.
+
+## Block (value, import "gui/styled-document")
+
+One block of a styled document; `kind` says which, and which fields it has.
+
+- `kind` — `kind: string`. What the block is: `paragraph`, `heading`, `list`, `code`, `quote`, `table`, `rule`, `image` or `embed`.
+- `text` — `text: Run?`. A paragraph's or heading's text.
+- `spacing` — `spacing: BlockSpacing?`. Space before and after a paragraph or heading, when it differs from the look's.
+- `level` — `level: int?`. A heading's level, 1 to 6.
+- `ordered` — `ordered: bool?`. Whether a list is numbered.
+- `start` — `start: num?`. The first number of an ordered list.
+- `marker` — `marker: ("disc" | "square")?`. A bulleted list's marker: `disc` or `square`.
+- `loose` — `loose: bool?`. Items whose paragraphs keep their space (blank lines between them).
+- `items` — `items: List<ListItem>?`. A list's items.
+- `language` — `language: string?`. A code block's language (for its colouring; empty for none).
+- `code` — `code: string?`. A code block's text.
+- `blocks` — `blocks: List<Block>?`. A quote's blocks.
+- `callout` — `callout: bool?`. A tinted callout panel rather than a plain quotation rule.
+- `align` — `align: List<("left" | "right" | "center")?>?`. Each column's alignment (null: the default).
+- `header` — `header: List<Run>?`. A table's header cells.
+- `rows` — `rows: List<List<Run>>?`. A table's rows of cells.
+- `source` — `source: string?`. An address the view shows directly, or a resource key the host resolves (`MarkdownView.resources`).
+- `alt` — `alt: string?`. An image's description (read aloud, shown if it cannot load).
+- `caption` — `caption: Run?`. An image's caption.
+- `float` — `float: {width: num, maxHeight: num?}?`. Beside the text on the right, at this width (and no taller than maxHeight, scaled to fit), instead of in the flow.
+- `key` — `key: string?`. An embed's key: the host fills it with its own widget (`MarkdownView.embed`).
+
+## StyledDocument (value, import "gui/styled-document")
+
+Styled documents: blocks of styled text (paragraphs, headings, lists, code, quotes, tables, images) that a `MarkdownView` shows.
+
+- `static styledDocument(_)` → `gui/styled-document.StyledDocument.styledDocument` — `styledDocument(blocks: List<Block>) → StyledDocument`. A document from blocks.
+- `static documentText(_)` → `gui/styled-document.StyledDocument.documentText` — `documentText(document: StyledDocument) → string`. Every run-bearing block's text, in order — for search, a11y, tests.
+- `static markdown(_)` → `gui/styled-document.StyledDocument.markdown` — `markdown(source: string) → StyledDocument`. A document from markdown (GitHub-flavoured: tables, task lists, fenced code, strikethrough). Explicit: a plain string is never parsed.
+- `blocks` — `blocks: List<Block>`. Its blocks, in reading order.
+
+## BlockSpacing (value, import "gui/styled-document")
+
+Space around a paragraph or heading, in pixels, when it differs from the document look's (a word processor's "space before/after").
+
+- `before` — `before: num?`. Space above, in pixels.
+- `after` — `after: num?`. Space below, in pixels.
+
+## ListItem (value, import "gui/styled-document")
+
+One item of a list: its own blocks, and a checkbox state for a task.
+
+- `blocks` — `blocks: List<Block>`. The item's blocks.
+- `checked` — `checked: bool?`. true/false for a task-list item, absent for an ordinary one.
 
 ## StyledText (service, import "gui/styled-text")
 
@@ -1912,6 +2452,8 @@ The semantic application window: the program-facing content root, plus the typed
 - `title=(_)` (Wren) — `title=(value: string?)`. Sets the title in the window's titlebar (null: its name).
 - `pageSetup` (Wren) — `pageSetup: {orientation: ("portrait" | "landscape")?, margin: ("normal" | "narrow" | "none")?}`. Sets the page every print from this window starts from: its content's `print()`, `printContent()` and `Printer.print`. Options a print gives win over it.
 - `pageSetup=(_)` (Wren) — `pageSetup=(value: {orientation: ("portrait" | "landscape")?, margin: ("normal" | "narrow" | "none")?})`. Sets the page every print from this window starts from: its content's `print()`, `printContent()` and `Printer.print`. Options a print gives win over it.
+- `menu` (Wren) — `menu: Menu?`. Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.
+- `menu=(_)` (Wren) — `menu=(value: Menu?)`. Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.
 - `title()` → `gui/toolkit.Window.title` — `title()`. Sets the title in the window's titlebar (null: its name).
 - `title(_)` → `gui/toolkit.Window.title` — `title(value: string?)`. Sets the title in the window's titlebar (null: its name).
 - `getTitle()` → `gui/toolkit.Window.getTitle` — `getTitle() → string`. The title in the window's titlebar.
@@ -1922,6 +2464,9 @@ The semantic application window: the program-facing content root, plus the typed
 - `popupMenu(_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu: Menu)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
 - `popupMenu(_,_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu: Menu, x: num?)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
 - `popupMenu(_,_,_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu: Menu, x: num?, y: num?)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
+- `menu()` → `gui/toolkit.Window.menu` — `menu()`. Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.
+- `menu(_)` → `gui/toolkit.Window.menu` — `menu(menu: Menu?)`. Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.
+- `getMenu()` → `gui/toolkit.Window.getMenu` — `getMenu() → Menu?`. The window's titlebar menu, or null.
 - `show()` → `gui/toolkit.Window.show` — `show()`. Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was. Given a lifetime (a script's, supplied for it), the window closes when the lifetime ends. Its canvases paint in that program's drawing thread (supplied for it).
 - `isActive()` → `gui/toolkit.Window.isActive` — `isActive() → bool`. Whether this is the window the user is working in.
 - `isMinimized()` → `gui/toolkit.Window.isMinimized` — `isMinimized() → bool`. Whether the window is minimized to the taskbar.
@@ -1940,8 +2485,8 @@ A menu item — and, through its items, a menu: text, a check mark, a shortcut, 
 - `text=(_)` (Wren) — `text=(value: text)`. Sets what the item shows.
 - `checked` (Wren) — `checked: bool`. Shows or clears the item's check mark.
 - `checked=(_)` (Wren) — `checked=(value: bool)`. Shows or clears the item's check mark.
-- `indicator` (Wren) — `indicator: ("check" | "radio")?`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
-- `indicator=(_)` (Wren) — `indicator=(value: ("check" | "radio")?)`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
+- `indicator` (Wren) — `indicator: ("radio" | "check")?`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
+- `indicator=(_)` (Wren) — `indicator=(value: ("radio" | "check")?)`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
 - `enabled` (Wren) — `enabled: bool`. Lets the item be picked, or greys it out (its shortcut does nothing).
 - `enabled=(_)` (Wren) — `enabled=(value: bool)`. Lets the item be picked, or greys it out (its shortcut does nothing).
 - `visible` (Wren) — `visible: bool`. Puts the item in its menu, or leaves it out. A hidden menu can still pop up its own items.
@@ -1973,8 +2518,8 @@ A menu item — and, through its items, a menu: text, a check mark, a shortcut, 
 - `isChecked()` → `gui/toolkit.Menu.isChecked` — `isChecked() → bool`. Whether the item shows a check mark.
 - `bindChecked(_)` (Wren) — `bindChecked(signal: any)`. `checked()` that follows a signal: an open menu shows the change.
 - `indicator()` → `gui/toolkit.Menu.indicator` — `indicator()`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
-- `indicator(_)` → `gui/toolkit.Menu.indicator` — `indicator(value: ("check" | "radio")?)`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
-- `getIndicator()` → `gui/toolkit.Menu.getIndicator` — `getIndicator() → ("check" | "radio")?`. How the item shows its state, or null.
+- `indicator(_)` → `gui/toolkit.Menu.indicator` — `indicator(value: ("radio" | "check")?)`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
+- `getIndicator()` → `gui/toolkit.Menu.getIndicator` — `getIndicator() → ("radio" | "check")?`. How the item shows its state, or null.
 - `enabled(_)` → `gui/toolkit.Menu.enabled` — `enabled(value: bool)`. Lets the item be picked, or greys it out (its shortcut does nothing).
 - `isEnabled()` → `gui/toolkit.Menu.isEnabled` — `isEnabled() → bool`. Whether the item can be picked.
 - `bindEnabled(_)` (Wren) — `bindEnabled(signal: any)`. `enabled()` that follows a signal.
@@ -2100,14 +2645,28 @@ Bold text inside a line of text.
 - `static new()` (Wren) — `new()`. Makes bold text from its text (or runs).
 - `static new(_)` (Wren) — `new(parts: (string | Run | List<string | Run>)?)`. Makes bold text from its text (or runs).
 
-## SelectEntry (value, import "gui/toolkit")
+## Length (value, import "gui/toolkit")
 
-One entry of a drop-down list: an option (a value and its label) or a header.
+A length: pixels, ems, characters, a percentage of the parent, a share of the viewport, a fraction of a grid, or a keyword (auto, fill, content).
 
-- `value` — `value: string?`. The value the option stands for.
-- `label` — `label: string?`. The text the option shows.
-- `trailingIcon` — `trailingIcon: string?`. An icon shown after the label.
-- `header` — `header: string?`. A header's text (a row that cannot be picked).
+- `unit` — `unit: string`. The length's unit ("px", "em", "percent"…) or keyword ("auto", "fill").
+- `value` — `value: num?`. The number of units.
+- `left` — `left: Length?`. A calculation's first length.
+- `operator` — `operator: ("add" | "subtract")?`. A calculation's "add" or "subtract".
+- `right` — `right: Length?`. A calculation's second length.
+- `name` — `name: ("safe-area-inset-top" | "safe-area-inset-right" | "safe-area-inset-bottom" | "safe-area-inset-left")?`. The safe-area inset an environment length names.
+
+## ThemeColor (value, import "gui/toolkit")
+
+A colour a widget paints: a theme token (accent, foreground…, with an opacity), a mix of two, a light/dark pair, or a fixed RGB.
+
+- `token` — `token: ("accent" | "background" | "foreground" | "warning" | "success" | "danger" | "share" | "window" | "button" | "input" | "inherit")?`. The theme colour's name ("accent", "foreground", "window"…).
+- `opacity` — `opacity: num?`. How opaque, from 0 to 1.
+- `mix` — `mix: List<ThemeColor>?`. The two colours a mix blends.
+- `ratio` — `ratio: num?`. Fraction contributed by the first color, from 0 through 1.
+- `light` — `light: ThemeColor?`. The colour in light mode.
+- `dark` — `dark: ThemeColor?`. The colour in dark mode.
+- `rgb` — `rgb: List<num>?`. Red, green and blue, each from 0 to 255.
 
 ## Rect (value, import "gui/toolkit")
 
@@ -2120,6 +2679,24 @@ A rectangle in pixels: its left and top, its width and height.
 - `width` — `width: num`. The width, in pixels.
 - `height` — `height: num`. The height, in pixels.
 
+## EventModifiers (value, import "gui/toolkit")
+
+The modifier keys held during an event: shift, ctrl, alt and meta.
+
+- `shift` — `shift: bool`. Whether Shift was held.
+- `alt` — `alt: bool`. Whether Alt (Option) was held.
+- `ctrl` — `ctrl: bool`. Whether Control was held.
+- `meta` — `meta: bool`. Whether Meta (Command) was held.
+
+## SelectEntry (value, import "gui/toolkit")
+
+One entry of a drop-down list: an option (a value and its label) or a header.
+
+- `value` — `value: string?`. The value the option stands for.
+- `label` — `label: string?`. The text the option shows.
+- `trailingIcon` — `trailingIcon: string?`. An icon shown after the label.
+- `header` — `header: string?`. A header's text (a row that cannot be picked).
+
 ## WordSample (value, import "gui/toolkit")
 
 A double-clicked word and where the pointer was.
@@ -2128,17 +2705,6 @@ A double-clicked word and where the pointer was.
 - `x` — `x: num`. Where the pointer was, in pixels from the left of the window.
 - `y` — `y: num`. Where the pointer was, in pixels from the top of the window.
 - `source` — `source: Widget?`. The object the event happened to: the one whose handler or block it is.
-
-## Length (value, import "gui/toolkit")
-
-A length: pixels, ems, characters, a percentage of the parent, a share of the viewport, a fraction of a grid, or a keyword (auto, fill, content).
-
-- `unit` — `unit: string`. The length's unit ("px", "em", "percent"…) or keyword ("auto", "fill").
-- `value` — `value: num?`. The number of units.
-- `left` — `left: Length?`. A calculation's first length.
-- `operator` — `operator: ("add" | "subtract")?`. A calculation's "add" or "subtract".
-- `right` — `right: Length?`. A calculation's second length.
-- `name` — `name: ("safe-area-inset-top" | "safe-area-inset-right" | "safe-area-inset-bottom" | "safe-area-inset-left")?`. The safe-area inset an environment length names.
 
 ## DragStartSample (value, import "gui/toolkit")
 
@@ -2280,15 +2846,6 @@ Where the pointer was when it entered or left a widget (x, y).
 
 - `x` — `x: num`. Where the pointer was, in pixels from the left of the window.
 - `y` — `y: num`. Where the pointer was, in pixels from the top of the window.
-
-## EventModifiers (value, import "gui/toolkit")
-
-The modifier keys held during an event: shift, ctrl, alt and meta.
-
-- `shift` — `shift: bool`. Whether Shift was held.
-- `alt` — `alt: bool`. Whether Alt (Option) was held.
-- `ctrl` — `ctrl: bool`. Whether Control was held.
-- `meta` — `meta: bool`. Whether Meta (Command) was held.
 
 ## CanvasPaintEvent (value, import "gui/toolkit")
 
@@ -2576,6 +3133,116 @@ Markdown to HTML: the converter Text's preview, Surf and Beacon use, and the pag
 - `static pageDocument(_)` → `lib/markdown.Markdown.pageDocument` — `pageDocument(body: string) → string`. A web page's body in the page look: Markdown is converted first, HTML (`html` true) goes in as it is.
 - `static pageDocument(_,_)` → `lib/markdown.Markdown.pageDocument` — `pageDocument(body: string, options: {html: bool?}?) → string`. A web page's body in the page look: Markdown is converted first, HTML (`html` true) goes in as it is.
 
+## Chat (service, import "net/chat")
+
+Chat rooms, as the user: join one by name, read what was said, and talk.
+
+- `static join(_)` → `net/chat.Chat.join` — `join(name: string) → ChatRoom`. Joins the room called `name` (made a slug: "Cool Lounge" is "cool-lounge"), coming online first.
+- `static join(_,_)` → `net/chat.Chat.join` — `join(name: string, options: {password: string?}?) → ChatRoom`. Joins the room called `name` (made a slug: "Cool Lounge" is "cool-lounge"), coming online first.
+- `static rooms()` → `net/chat.Chat.rooms` — `rooms() → List<string>`. The rooms this desktop is in now, by name.
+- `static slugifyRoomName(_)` → `net/chat.Chat.slugifyRoomName` — `slugifyRoomName(name: string) → string`. A room name as it goes on the wire: lowercase, with runs of anything else made one dash.
+- `static curatedRooms()` → `net/chat.Chat.curatedRooms` — `curatedRooms() → List<CuratedRoom>`. The rooms the desktop ships, with their fixed owners (Buzz lists them even when empty).
+
+## ChatRoom (class, import "net/chat")
+
+A room this program is in: its members, topic and history; send lines and hear them.
+
+- `name` → `net/chat.ChatRoom.name` — `name: string (read-only)`. The room's name (a slug: lowercase, dashes).
+- `joined` → `net/chat.ChatRoom.joined` — `joined: bool (read-only)`. Whether this handle is still in the room.
+- `topic` → `net/chat.ChatRoom.topic` — `topic: string (read-only)`. The room's topic ("" when none).
+- `founder` → `net/chat.ChatRoom.founder` — `founder: string? (read-only)`. Who founded the room (a public key), or null while nobody has claimed it.
+- `isPrivate` → `net/chat.ChatRoom.isPrivate` — `isPrivate: bool (read-only)`. Whether this is a private room (its lines are encrypted with a password).
+- `members()` → `net/chat.ChatRoom.members` — `members() → List<ChatMember>`. Who is in the room now (not counting this desktop's user).
+- `isOp(_)` → `net/chat.ChatRoom.isOp` — `isOp(pubkey: string) → bool`. Whether `pubkey` is the room's founder or one of its ops (who may set the topic and kick).
+- `history()` → `net/chat.ChatRoom.history` — `history() → List<ChatLine>`. The lines said in the room that this desktop remembers, oldest first (at most `limit`).
+- `history(_)` → `net/chat.ChatRoom.history` — `history(limit: int?) → List<ChatLine>`. The lines said in the room that this desktop remembers, oldest first (at most `limit`).
+- `send(_)` → `net/chat.ChatRoom.send` — `send(text: string)`. Says `text` in the room, signed as the user (nothing once it is left).
+- `send(_,_)` → `net/chat.ChatRoom.send` — `send(text: string, options: {action: bool?, style: {bold: bool?, italic: bool?, underline: bool?, color: string?, themeColor: string?}?}?)`. Says `text` in the room, signed as the user (nothing once it is left).
+- `echo(_)` → `net/chat.ChatRoom.echo` — `echo(text: string)`. Shows `text` in the room on this desktop only (Buzz's /echo): remembered, never sent.
+- `setTopic(_)` → `net/chat.ChatRoom.setTopic` — `setTopic(text: string) → bool`. Sets the room's topic; false when the user is not its founder or an op.
+- `kick(_)` → `net/chat.ChatRoom.kick` — `kick(pubkey: string) → bool`. Kicks `pubkey` from the room (its lines are ignored from now on); false when the user is not an op.
+- `kick(_,_)` → `net/chat.ChatRoom.kick` — `kick(pubkey: string, reason: string?) → bool`. Kicks `pubkey` from the room (its lines are ignored from now on); false when the user is not an op.
+- `leave()` → `net/chat.ChatRoom.leave` — `leave()`. Leaves the room (the desktop leaves it once no program holds it).
+- `onMessage(_)` → `net/chat.ChatRoom.onMessage` — `onMessage(fn: Fn(e))`. A line was said (by anyone, this program included).
+- `onJoin(_)` → `net/chat.ChatRoom.onJoin` — `onJoin(fn: Fn(e))`. Someone came into the room.
+- `onLeave(_)` → `net/chat.ChatRoom.onLeave` — `onLeave(fn: Fn(e))`. Someone left the room.
+- `onMembersChange(_)` → `net/chat.ChatRoom.onMembersChange` — `onMembersChange(fn: Fn(e))`. Who is in the room, or who runs it (founder, ops), changed.
+- `onTopic(_)` → `net/chat.ChatRoom.onTopic` — `onTopic(fn: Fn(e))`. The topic changed.
+- `onKick(_)` → `net/chat.ChatRoom.onKick` — `onKick(fn: Fn(e))`. Someone was kicked (the user included: see `onKicked`).
+- `onKicked(_)` → `net/chat.ChatRoom.onKicked` — `onKicked(fn: Fn(e))`. The user was kicked from the room: their lines are ignored now.
+- `onHistory(_)` → `net/chat.ChatRoom.onHistory` — `onHistory(fn: Fn(e))`. Earlier lines arrived from a peer (the room's history grew: read `history()` again).
+
+## CuratedRoom (value, import "net/chat")
+
+A curated room: one the desktop ships, with a fixed owner.
+
+- `name` — `name: string`. Its name (slug).
+- `label` — `label: string`. How it is shown ("#lobby").
+- `description` — `description: string`. What it is for.
+- `owner` — `owner: string?`. Its owner's public key (who may set its topic and kick), or null.
+
+## ChatMember (value, import "net/chat")
+
+Someone in a room.
+
+- `pubkey` — `pubkey: string`. Their public key.
+- `screenName` — `screenName: string`. Their screen name.
+- `source` — `source: ChatRoom?`. The object the event happened to: the one whose handler or block it is.
+
+## ChatLine (value, import "net/chat")
+
+A line said in a room.
+
+- `msgId` — `msgId: string`. Its id.
+- `from` — `from: string`. The author's public key.
+- `screenName` — `screenName: string`. The author's screen name when they said it.
+- `text` — `text: string`. What they said.
+- `action` — `action: bool`. Whether it is a `/me` action.
+- `style` — `style: MessageStyle?`. Its styling, or null for plain text.
+- `ts` — `ts: num`. When it was said, in milliseconds since 1970.
+- `fromSelf` — `fromSelf: bool`. Whether this desktop's user said it.
+- `local` — `local: bool`. Whether it was only shown here (`echo`), never sent.
+- `source` — `source: ChatRoom?`. The object the event happened to: the one whose handler or block it is.
+
+## ChatTopic (value, import "net/chat")
+
+A room's topic changed.
+
+- `text` — `text: string`. The new topic.
+- `setter` — `setter: string?`. Who set it (a public key), or null when it came with the room's history.
+- `source` — `source: ChatRoom?`. The object the event happened to: the one whose handler or block it is.
+
+## ChatKick (value, import "net/chat")
+
+Someone was kicked from a room.
+
+- `target` — `target: string`. Who was kicked (a public key).
+- `reason` — `reason: string`. Why, as the op said it ("" for no reason).
+- `signer` — `signer: string`. The op who kicked them.
+- `source` — `source: ChatRoom?`. The object the event happened to: the one whose handler or block it is.
+
+## ChatRoomMembersChangeEvent (value, import "net/chat")
+
+What a ChatRoom's MembersChange event carries.
+
+- `source` — `source: ChatRoom?`. The object the event happened to: the one whose handler or block it is.
+
+## ChatRoomHistoryEvent (value, import "net/chat")
+
+What a ChatRoom's History event carries.
+
+- `source` — `source: ChatRoom?`. The object the event happened to: the one whose handler or block it is.
+
+## MessageStyle (value, import "net/chat/message")
+
+The composer's text style. Every field is optional; an unstyled line has none.
+
+- `bold` — `bold: bool?`. Bold text.
+- `italic` — `italic: bool?`. Italic text.
+- `underline` — `underline: bool?`. Underlined text.
+- `color` — `color: string?`. The colour as `#rrggbb`, what builds from before the `Color` value read. On the wire it is always a plain hex; from a stored line or an older current build it may be any `Color` text (`accent`, `#336699/#88aadd`). Never raw CSS.
+- `themeColor` — `themeColor: string?`. The colour's `Color` text when it is a theme token or a light/dark pair (`accent`, `#336699/#88aadd`), which a current reader prefers over `color` so it paints in the reader's theme. Absent for a fixed hex.
+
 ## Http (service, import "net/http")
 
 Fetches from the web: files the desktop serves, and any site that allows it.
@@ -2616,9 +3283,20 @@ A room this program is in: its peers, its channels, and when peers come and go.
 - `joined` → `net/rooms.Room.joined` — `joined: bool (read-only)`. Whether this program is still in the room.
 - `peers()` → `net/rooms.Room.peers` — `peers() → List<string>`. The peers in the room now, by peer id (not counting this program).
 - `channel(_)` → `net/rooms.Room.channel` — `channel(name: string) → RoomChannel`. The channel called `name` (at most 12 bytes): the same one each time it is asked for.
+- `byteChannel(_)` → `net/rooms.Room.byteChannel` — `byteChannel(name: string) → ByteChannel`. The byte channel called `name` (at most 12 bytes): the same one each time it is asked for.
 - `leave()` → `net/rooms.Room.leave` — `leave()`. Leaves the room; its channels send nothing after.
 - `onJoin(_)` → `net/rooms.Room.onJoin` — `onJoin(fn: Fn(e))`. A peer came into the room (peers already in it when the handler is given count too).
 - `onLeave(_)` → `net/rooms.Room.onLeave` — `onLeave(fn: Fn(e))`. A peer left the room.
+
+## Announcement (class, import "net/rooms")
+
+A value a channel keeps telling the room: to each peer as it comes in, and to everyone now and then.
+
+- `value` → `net/rooms.Announcement.value` — `value: any (read-only)`. What it announces (null: nothing, until it is given a value).
+- `update(_)` → `net/rooms.Announcement.update` — `update(value: any)`. Announces `value` from now on, starting at once.
+- `announce()` → `net/rooms.Announcement.announce` — `announce()`. Sends the value now: to everyone, or to the one peer `to` names.
+- `announce(_)` → `net/rooms.Announcement.announce` — `announce(to: string?)`. Sends the value now: to everyone, or to the one peer `to` names.
+- `stop()` → `net/rooms.Announcement.stop` — `stop()`. Stops announcing.
 
 ## RoomChannel (class, import "net/rooms")
 
@@ -2627,7 +3305,19 @@ One kind of message in a room: send on it, and hear what arrives on it.
 - `name` → `net/rooms.RoomChannel.name` — `name: string (read-only)`. Its name.
 - `send(_)` → `net/rooms.RoomChannel.send` — `send(data: any)`. Sends `data` to every peer in the room, or to the one peer `to` names.
 - `send(_,_)` → `net/rooms.RoomChannel.send` — `send(data: any, to: string?)`. Sends `data` to every peer in the room, or to the one peer `to` names.
+- `announce(_)` → `net/rooms.RoomChannel.announce` — `announce(value: any) → Announcement`. Keeps telling the room `value` on this channel: now, to each peer that comes in, and on a heartbeat.
+- `announce(_,_)` → `net/rooms.RoomChannel.announce` — `announce(value: any, options: {heartbeatMs: num?}?) → Announcement`. Keeps telling the room `value` on this channel: now, to each peer that comes in, and on a heartbeat.
 - `onMessage(_)` → `net/rooms.RoomChannel.onMessage` — `onMessage(fn: Fn(e))`. A message arrived on the channel.
+
+## ByteChannel (class, import "net/rooms")
+
+Bytes in a room: a packet, a file's chunk, a frame of audio — sent as they are, never as text.
+
+- `name` → `net/rooms.ByteChannel.name` — `name: string (read-only)`. Its name.
+- `send(_)` → `net/rooms.ByteChannel.send` — `send(bytes: bytes)`. Sends `bytes` to every peer in the room, or to the one peer `to` names, with `meta` alongside.
+- `send(_,_)` → `net/rooms.ByteChannel.send` — `send(bytes: bytes, to: string?)`. Sends `bytes` to every peer in the room, or to the one peer `to` names, with `meta` alongside.
+- `send(_,_,_)` → `net/rooms.ByteChannel.send` — `send(bytes: bytes, to: string?, meta: any?)`. Sends `bytes` to every peer in the room, or to the one peer `to` names, with `meta` alongside.
+- `onMessage(_)` → `net/rooms.ByteChannel.onMessage` — `onMessage(fn: Fn(e))`. Bytes arrived on the channel.
 
 ## RoomMessage (value, import "net/rooms")
 
@@ -2636,6 +3326,15 @@ A message a peer sent on a channel.
 - `from` — `from: string`. Who sent it: a peer id, or `room.peerId` for a message sent to yourself.
 - `data` — `data: any`. What they sent.
 - `source` — `source: RoomChannel?`. The object the event happened to: the one whose handler or block it is.
+
+## ByteMessage (value, import "net/rooms")
+
+Bytes a peer sent on a byte channel.
+
+- `from` — `from: string`. Who sent it: a peer id, or `room.peerId` for a message sent to yourself.
+- `bytes` — `bytes: bytes`. The bytes.
+- `meta` — `meta: any`. The value sent with them (a header, a sequence number), or null.
+- `source` — `source: ByteChannel?`. The object the event happened to: the one whose handler or block it is.
 
 ## RoomJoinEvent (value, import "net/rooms")
 
@@ -2650,6 +3349,181 @@ What a Room's Leave event carries.
 
 - `peer` — `peer: string`. A peer left the room.
 - `source` — `source: Room?`. The object the event happened to: the one whose handler or block it is.
+
+## Socket (service, import "net/socket")
+
+TCP and UDP on the desktop's virtual network: connect out to a host, or listen on a port.
+
+- `static connect(_,_)` → `net/socket.Socket.connect` — `connect(host: string, port: int) → Connection`. Connects to `host` (a name or an address) on TCP `port`.
+- `static connectUdp(_,_)` → `net/socket.Socket.connectUdp` — `connectUdp(host: string, port: int) → Connection`. Opens a UDP connection to `host`:`port`: each `send` is one datagram, and each datagram back is one `onData`.
+- `static listen(_)` → `net/socket.Socket.listen` — `listen(port: int) → Listener`. Listens on TCP `port` of this desktop's address.
+- `static listen(_,_)` → `net/socket.Socket.listen` — `listen(port: int, options: {label: string?}?) → Listener`. Listens on TCP `port` of this desktop's address.
+- `static listenUdp(_)` → `net/socket.Socket.listenUdp` — `listenUdp(port: int) → UdpListener`. Listens on UDP `port` of this desktop's address.
+- `static listenUdp(_,_)` → `net/socket.Socket.listenUdp` — `listenUdp(port: int, options: {label: string?}?) → UdpListener`. Listens on UDP `port` of this desktop's address.
+
+## Connection (class, import "net/socket")
+
+A TCP connection (or a UDP one to a single host): send bytes, hear what arrives, close it.
+
+- `open` → `net/socket.Connection.open` — `open: bool (read-only)`. Whether it is still open.
+- `send(_)` → `net/socket.Connection.send` — `send(bytes: bytes)`. Sends `bytes` (nothing once it is closed).
+- `close()` → `net/socket.Connection.close` — `close()`. Closes it; `onClose` hears it once.
+- `onData(_)` → `net/socket.Connection.onData` — `onData(fn: Fn(e))`. Bytes arrived.
+- `onClose(_)` → `net/socket.Connection.onClose` — `onClose(fn: Fn(e))`. It closed: this side, the other side, or an error.
+
+## Listener (class, import "net/socket")
+
+A TCP port this program listens on: each client that connects is a `Connection`.
+
+- `port` → `net/socket.Listener.port` — `port: int (read-only)`. The port.
+- `listening` → `net/socket.Listener.listening` — `listening: bool (read-only)`. Whether it still listens.
+- `close()` → `net/socket.Listener.close` — `close()`. Stops listening (connections already made stay open).
+- `onConnection(_)` → `net/socket.Listener.onConnection` — `onConnection(fn: Fn(e))`. A client connected.
+
+## UdpListener (class, import "net/socket")
+
+A UDP port this program listens on: hear datagrams and answer them.
+
+- `port` → `net/socket.UdpListener.port` — `port: int (read-only)`. The port.
+- `listening` → `net/socket.UdpListener.listening` — `listening: bool (read-only)`. Whether it still listens.
+- `send(_,_,_)` → `net/socket.UdpListener.send` — `send(host: string, port: int, bytes: bytes)`. Sends `bytes` to `host`:`port` from this port.
+- `close()` → `net/socket.UdpListener.close` — `close()`. Stops listening.
+- `onDatagram(_)` → `net/socket.UdpListener.onDatagram` — `onDatagram(fn: Fn(e))`. A datagram arrived.
+
+## SocketData (value, import "net/socket")
+
+Bytes that arrived on a connection.
+
+- `bytes` — `bytes: bytes`. The bytes.
+- `source` — `source: Connection?`. The object the event happened to: the one whose handler or block it is.
+
+## SocketClose (value, import "net/socket")
+
+A connection closed.
+
+- `error` — `error: bool`. Whether it closed because of an error rather than an orderly end.
+- `source` — `source: Connection?`. The object the event happened to: the one whose handler or block it is.
+
+## SocketAccept (value, import "net/socket")
+
+A client connected to a listener.
+
+- `connection` — `connection: Connection`. The new connection to it.
+- `source` — `source: Listener?`. The object the event happened to: the one whose handler or block it is.
+
+## Datagram (value, import "net/socket")
+
+A datagram that arrived on a UDP listener.
+
+- `host` — `host: string`. The sender's address.
+- `port` — `port: int`. The sender's port.
+- `bytes` — `bytes: bytes`. The datagram's bytes.
+- `source` — `source: UdpListener?`. The object the event happened to: the one whose handler or block it is.
+
+## YoreLink (service, import "net/yorelink")
+
+YoreLink: share live values with other people — host a session, send the invite, edit together.
+
+- `static host()` → `net/yorelink.YoreLink.host` — `host() → Session`. Starts a session this program hosts, coming online first; share its `invite` with the people you want in.
+- `static host(_)` → `net/yorelink.YoreLink.host` — `host(options: {name: string?}?) → Session`. Starts a session this program hosts, coming online first; share its `invite` with the people you want in.
+- `static join(_)` → `net/yorelink.YoreLink.join` — `join(invite: string) → Session`. Joins the session `invite` opens, coming online first; it may edit once `waitForHost` says the host is there.
+
+## Session (class, import "net/yorelink")
+
+A YoreLink session this program is in: its people, its state, and its shared values.
+
+- `role` → `net/yorelink.Session.role` — `role: string (read-only)`. "host" when this program started the session, "peer" when it joined one.
+- `invite` → `net/yorelink.Session.invite` — `invite: string (read-only)`. The invite that joins this session: pass it on to the people you want in.
+- `name` → `net/yorelink.Session.name` — `name: string (read-only)`. The session's name as its host gave it ("" for none, or while a peer has not heard).
+- `state` → `net/yorelink.Session.state` — `state: string (read-only)`. "connecting" (a peer waiting for the host), "connected", "disconnected" (the host left) or "left".
+- `hostName` → `net/yorelink.Session.hostName` — `hostName: string (read-only)`. The host's screen name, once they have proved who they are ("" before).
+- `canEdit` → `net/yorelink.Session.canEdit` — `canEdit: bool (read-only)`. Whether this program may change the session's values now (the host always; a peer while connected).
+- `members()` → `net/yorelink.Session.members` — `members() → List<SessionMember>`. Who is in the session, the user first.
+- `waitForHost()` → `net/yorelink.Session.waitForHost` — `waitForHost() → bool`. Waits until the host is there (true) or the session gave up on them (false). The host is there at once.
+- `map(_)` → `net/yorelink.Session.map` — `map(name: string) → SharedMap`. The shared map called `name` (the same one for everyone in the session, made on first use).
+- `list(_)` → `net/yorelink.Session.list` — `list(name: string) → SharedList`. The shared list called `name` (the same one for everyone in the session, made on first use).
+- `text(_)` → `net/yorelink.Session.text` — `text(name: string) → SharedText`. The shared text called `name` (the same one for everyone in the session, made on first use).
+- `leave()` → `net/yorelink.Session.leave` — `leave()`. Leaves the session: its values stop changing here, and the others see you go.
+- `onStatusChange(_)` → `net/yorelink.Session.onStatusChange` — `onStatusChange(fn: Fn(e))`. The session's state changed (a peer connected, the host left, the session was left).
+- `onMembersChange(_)` → `net/yorelink.Session.onMembersChange` — `onMembersChange(fn: Fn(e))`. Someone came into the session or left it.
+
+## SharedMap (class, import "net/yorelink")
+
+A map of plain values everyone in a session shares, by key.
+
+- `count` → `net/yorelink.SharedMap.count` — `count: num (read-only)`. How many keys have values.
+- `get(_)` → `net/yorelink.SharedMap.get` — `get(key: string) → any`. The value at `key`, or null when there is none.
+- `has(_)` → `net/yorelink.SharedMap.has` — `has(key: string) → bool`. Whether `key` has a value.
+- `set(_,_)` → `net/yorelink.SharedMap.set` — `set(key: string, value: any)`. Sets `key` to `value` for everyone (a peer only once the host is there).
+- `delete(_)` → `net/yorelink.SharedMap.delete` — `delete(key: string)`. Deletes `key` for everyone.
+- `clear()` → `net/yorelink.SharedMap.clear` — `clear()`. Deletes every key for everyone.
+- `keys()` → `net/yorelink.SharedMap.keys` — `keys() → List<string>`. The keys that have values.
+- `toMap()` → `net/yorelink.SharedMap.toMap` — `toMap() → any`. Every key and value, as a Map.
+- `onChange(_)` → `net/yorelink.SharedMap.onChange` — `onChange(fn: Fn(e))`. A key changed (anyone's change, this program's included): one call per key.
+
+## SharedList (class, import "net/yorelink")
+
+A list of plain values everyone in a session shares, in order.
+
+- `count` → `net/yorelink.SharedList.count` — `count: num (read-only)`. How many items it holds.
+- `get(_)` → `net/yorelink.SharedList.get` — `get(index: int) → any`. The item at `index`, or null past the end.
+- `add(_)` → `net/yorelink.SharedList.add` — `add(value: any)`. Adds `value` at the end, for everyone.
+- `insert(_,_)` → `net/yorelink.SharedList.insert` — `insert(index: int, value: any)`. Inserts `value` at `index` (0 is the front), for everyone.
+- `set(_,_)` → `net/yorelink.SharedList.set` — `set(index: int, value: any)`. Replaces the item at `index` with `value`, for everyone.
+- `removeAt(_)` → `net/yorelink.SharedList.removeAt` — `removeAt(index: int)`. Removes the item at `index`, for everyone.
+- `clear()` → `net/yorelink.SharedList.clear` — `clear()`. Removes every item, for everyone.
+- `toList()` → `net/yorelink.SharedList.toList` — `toList() → List<any>`. Every item, in order, as a List.
+- `onChange(_)` → `net/yorelink.SharedList.onChange` — `onChange(fn: Fn(e))`. The list changed (anyone's change, this program's included).
+
+## SharedText (class, import "net/yorelink")
+
+A text everyone in a session edits together: edits made at once merge, character by character.
+
+- `value` → `net/yorelink.SharedText.value` — `value: string`. The text now. Setting it changes only what differs, so others' edits elsewhere survive.
+- `value=(_)` → `net/yorelink.SharedText.value=` — `value=(value: string)`. The text now. Setting it changes only what differs, so others' edits elsewhere survive.
+- `count` → `net/yorelink.SharedText.count` — `count: num (read-only)`. How many characters it holds.
+- `insert(_,_)` → `net/yorelink.SharedText.insert` — `insert(index: int, text: string)`. Inserts `text` at `index` (0 is the start), for everyone.
+- `delete(_,_)` → `net/yorelink.SharedText.delete` — `delete(index: int, count: int)`. Deletes `count` characters from `index`, for everyone.
+- `onChange(_)` → `net/yorelink.SharedText.onChange` — `onChange(fn: Fn(e))`. The text changed (anyone's change, this program's included).
+
+## SessionMember (value, import "net/yorelink")
+
+Someone in a session.
+
+- `name` — `name: string`. Their screen name.
+- `pubkey` — `pubkey: string?`. Their public key, or null when they have not said.
+- `role` — `role: string`. "host" or "peer".
+- `isSelf` — `isSelf: bool`. Whether this is the user.
+
+## SessionStatus (value, import "net/yorelink")
+
+Where a session is.
+
+- `state` — `state: string`. "connecting", "connected", "disconnected" or "left".
+- `hostName` — `hostName: string`. The host's screen name, once they have proved who they are ("" before).
+- `memberCount` — `memberCount: num`. How many people are in it, the user included.
+- `source` — `source: Session?`. The object the event happened to: the one whose handler or block it is.
+
+## SharedMapChange (value, import "net/yorelink")
+
+A key of a shared map changed.
+
+- `key` — `key: string`. The key.
+- `value` — `value: any`. Its value now, or null when it was deleted.
+- `local` — `local: bool`. Whether this program's user made the change (false: someone else in the session).
+- `source` — `source: SharedMap?`. The object the event happened to: the one whose handler or block it is.
+
+## SharedChange (value, import "net/yorelink")
+
+A shared list or text changed.
+
+- `local` — `local: bool`. Whether this program's user made the change (false: someone else in the session).
+
+## SessionMembersChangeEvent (value, import "net/yorelink")
+
+What a Session's MembersChange event carries.
+
+- `source` — `source: Session?`. The object the event happened to: the one whose handler or block it is.
 
 ## Color (value, import "std/color")
 
@@ -3150,6 +4024,186 @@ The public half of the identity: what a script may read.
 - `screenName` — `screenName: string?`. The screen name, or null before the user has chosen one.
 - `profile` — `profile: string`. The profile text ("" when empty).
 
+## Mail (service, import "system/mail")
+
+The user's mailbox: read the folders, write drafts, and send signed letters to other desktops.
+
+- `static list(_)` → `system/mail.Mail.list` — `list(folder: "Inbox" | "Outbox" | "Sent" | "Drafts") → List<MailItem>`. The messages in `folder`, newest first.
+- `static read(_)` → `system/mail.Mail.read` — `read(id: string) → MailItem?`. The message with mailbox id `id`, or null when there is none.
+- `static markRead(_)` → `system/mail.Mail.markRead` — `markRead(id: string)`. Marks the message `id` read (a message already read keeps its first time).
+- `static saveDraft(_)` → `system/mail.Mail.saveDraft` — `saveDraft(draft: {to: string?, toName: string?, subject: string?, body: string?, msgId: string?, kind: string?}) → string`. Saves `draft` in Drafts and returns its mailbox id: a new draft, or the one `id` names updated.
+- `static saveDraft(_,_)` → `system/mail.Mail.saveDraft` — `saveDraft(draft: {to: string?, toName: string?, subject: string?, body: string?, msgId: string?, kind: string?}, id: string?) → string`. Saves `draft` in Drafts and returns its mailbox id: a new draft, or the one `id` names updated.
+- `static send(_)` → `system/mail.Mail.send` — `send(letter: {to: string?, toName: string?, subject: string?, body: string?, msgId: string?, kind: string?}) → SentMail`. Signs `letter` as the user and queues it in the Outbox; it is delivered when the recipient is on YoreNet.
+- `static send(_,_)` → `system/mail.Mail.send` — `send(letter: {to: string?, toName: string?, subject: string?, body: string?, msgId: string?, kind: string?}, options: {draftId: string?}?) → SentMail`. Signs `letter` as the user and queues it in the Outbox; it is delivered when the recipient is on YoreNet.
+- `static connect()` → `system/mail.Mail.connect` — `connect()`. Brings the mail transport online: letters to this desktop arrive, and the Outbox is delivered.
+- `static peers()` → `system/mail.Mail.peers` — `peers() → List<MailPeer>`. The desktops this one knows a mail address for, from YoreNet and from letters seen.
+- `static addPeer(_)` → `system/mail.Mail.addPeer` — `addPeer(pubkey: string)`. Remembers `pubkey` as a mail address (by `screenName`), so it is offered as a recipient.
+- `static addPeer(_,_)` → `system/mail.Mail.addPeer` — `addPeer(pubkey: string, screenName: string?)`. Remembers `pubkey` as a mail address (by `screenName`), so it is offered as a recipient.
+- `static newMsgId()` → `system/mail.Mail.newMsgId` — `newMsgId() → string`. A new letter id (a random UUID).
+- `static watch(_)` → `system/mail.Mail.watch` — `watch(fn: Fn(change)) → MailWatch`. Calls `fn` with each change to the mailbox: a letter received, one delivered, the Outbox, the known desktops.
+- `static forwardBody(_,_)` → `system/mail.Mail.forwardBody` — `forwardBody(env: {msgId: string, from: string, fromName: string, to: string, toName: string, subject: string, body: string, sentAt: num, readAt: num?, kind: string?, attempts: int}, whenText: string) → string`. A forward's body: a "Forwarded message" header (from, date, subject), then the letter.
+- `static forwardSubject()` → `system/mail.Mail.forwardSubject` — `forwardSubject() → string`. A forward's subject: "Fwd: " before it, once.
+- `static forwardSubject(_)` → `system/mail.Mail.forwardSubject` — `forwardSubject(subject: string?) → string`. A forward's subject: "Fwd: " before it, once.
+- `static fromText(_,_)` → `system/mail.Mail.fromText` — `fromText(item: {id: string, envelope: {msgId: string, from: string, fromName: string, to: string, toName: string, subject: string, body: string, sentAt: num, readAt: num?, kind: string?, attempts: int}}, folder: "Inbox" | "Outbox" | "Sent" | "Drafts") → string`. A message list's leading column: the sender in the Inbox, "To: <recipient>" in any other folder.
+- `static isMailPubkey()` → `system/mail.Mail.isMailPubkey` — `isMailPubkey() → bool`. Whether `s` is a mail address: a public key of 64 lowercase hex digits.
+- `static isMailPubkey(_)` → `system/mail.Mail.isMailPubkey` — `isMailPubkey(s: string?) → bool`. Whether `s` is a mail address: a public key of 64 lowercase hex digits.
+- `static relTime(_,_)` → `system/mail.Mail.relTime` — `relTime(ts: num, nowMs: num) → string`. How long ago `ts` was, as a list shows it: "just now", "5m ago", "3h ago", "2d ago", then the date ("" for 0).
+- `static replyBody(_,_)` → `system/mail.Mail.replyBody` — `replyBody(env: {msgId: string, from: string, fromName: string, to: string, toName: string, subject: string, body: string, sentAt: num, readAt: num?, kind: string?, attempts: int}, whenText: string) → string`. A reply's body: a blank line, "On <whenText>, <sender> wrote:", then the letter quoted with "> ".
+- `static replySubject()` → `system/mail.Mail.replySubject` — `replySubject() → string`. A reply's subject: "Re: " before it, once.
+- `static replySubject(_)` → `system/mail.Mail.replySubject` — `replySubject(subject: string?) → string`. A reply's subject: "Re: " before it, once.
+- `static shortPub()` → `system/mail.Mail.shortPub` — `shortPub() → string`. A public key shortened for a list: its first 12 hex digits and an ellipsis.
+- `static shortPub(_)` → `system/mail.Mail.shortPub` — `shortPub(p: string?) → string`. A public key shortened for a list: its first 12 hex digits and an ellipsis.
+
+## MailItem (value, import "system/mail")
+
+A message in a mailbox folder.
+
+- `id` — `id: string`. Its id in the mailbox (the file's id under /Home/Library/Mail).
+- `envelope` — `envelope: MailEnvelope`. The letter.
+
+## SentMail (value, import "system/mail")
+
+A letter queued for delivery.
+
+- `id` — `id: string`. Its id in the mailbox (now in the Outbox).
+- `msgId` — `msgId: string`. The letter's own id.
+
+## MailPeer (value, import "system/mail")
+
+A desktop this one knows a mail address for.
+
+- `pubkey` — `pubkey: string`. Its mail address (public key).
+- `screenName` — `screenName: string`. Its screen name when last seen.
+- `lastSeen` — `lastSeen: num`. When it was last seen, in milliseconds since 1970.
+
+## MailChange (value, import "system/mail")
+
+What changed in the mailbox.
+
+- `kind` — `kind: "received" | "sent" | "outbox" | "peers"`. `received`: a letter arrived in the Inbox. `sent`: one was delivered and moved to Sent. `outbox`: the Outbox changed. `peers`: a desktop came or went.
+- `item` — `item: MailItem?`. The letter that arrived (`received` only).
+- `msgId` — `msgId: string?`. The delivered letter's id (`sent` only).
+
+## MailWatch (class, import "system/mail")
+
+A watch on the mailbox that `watch` made: `cancel` stops it.
+
+- `active` → `system/mail.MailWatch.active` — `active: bool (read-only)`. Whether it still watches.
+- `cancel()` → `system/mail.MailWatch.cancel` — `cancel()`. Stops watching.
+
+## MailEnvelope (value, import "system/mail")
+
+A letter: who sent it to whom, its subject and body, and when.
+
+- `msgId` — `msgId: string`. Its id, the same on every copy (sender's Outbox, recipient's Inbox).
+- `from` — `from: string`. The sender's public key ("" for the desktop's own welcome letter).
+- `fromName` — `fromName: string`. The sender's screen name when it was sent.
+- `to` — `to: string`. The recipient's public key.
+- `toName` — `toName: string`. The recipient's name, as the sender knew it.
+- `subject` — `subject: string`. The subject line.
+- `body` — `body: string`. The body text.
+- `sentAt` — `sentAt: num`. When it was sent (a draft: when it was last saved), in milliseconds since 1970.
+- `readAt` — `readAt: num?`. When it was first read here, or null while unread.
+- `kind` — `kind: string?`. What it is for a program that sent it (Calendar's "calendar-invite"), or null for a letter.
+- `attempts` — `attempts: int`. How many times delivery has been tried (an Outbox letter; 0 elsewhere).
+
+## Nostr (service, import "system/nostr")
+
+Nostr, as the user: publish notes signed with their key, read and follow what the relays carry, send direct messages.
+
+- `static defaultRelays()` → `system/nostr.Nostr.defaultRelays` — `defaultRelays() → List<string>`. The relays a new account starts with (what "reset" restores).
+- `static defaultBlossomServers()` → `system/nostr.Nostr.defaultBlossomServers` — `defaultBlossomServers() → List<string>`. The Blossom servers a new account starts with.
+- `static account()` → `system/nostr.Nostr.account` — `account() → NostrAccount`. The user's Nostr account: public key, npub, and whether the network is the in-memory one.
+- `static publish(_)` → `system/nostr.Nostr.publish` — `publish(event: {kind: int, content: string?, tags: List<List<string>>?, createdAt: int?}) → NostrNote`. Signs `event` as the user and publishes it to their relays; returns it as published.
+- `static query(_)` → `system/nostr.Nostr.query` — `query(filters: List<{kinds: List<num>?, authors: List<string>?, ids: List<string>?, since: int?, until: int?, limit: int?, taggedPubkeys: List<string>?, taggedEvents: List<string>?, hashtags: List<string>?, search: string?}>) → List<NostrNote>`. The stored events matching any of `filters`, from the user's relays (it waits a few seconds at most).
+- `static subscribe(_,_)` → `system/nostr.Nostr.subscribe` — `subscribe(filters: List<{kinds: List<num>?, authors: List<string>?, ids: List<string>?, since: int?, until: int?, limit: int?, taggedPubkeys: List<string>?, taggedEvents: List<string>?, hashtags: List<string>?, search: string?}>, fn: Fn(note)) → NostrSubscription`. Calls `fn` with each event matching any of `filters`: the stored ones, then new ones as they arrive.
+- `static sendDm(_,_)` → `system/nostr.Nostr.sendDm` — `sendDm(to: string, text: string) → DirectMessage`. Sends `text` to `to` (a public key) as a direct message from the user.
+- `static directMessages()` → `system/nostr.Nostr.directMessages` — `directMessages() → List<DirectMessage>`. The direct messages this session has sent (and, on the in-memory network, received), with `withPubkey` only when given.
+- `static directMessages(_)` → `system/nostr.Nostr.directMessages` — `directMessages(withPubkey: string?) → List<DirectMessage>`. The direct messages this session has sent (and, on the in-memory network, received), with `withPubkey` only when given.
+- `static watchDms(_)` → `system/nostr.Nostr.watchDms` — `watchDms(fn: Fn(message)) → NostrSubscription`. Calls `fn` with each direct message sent or received from now on.
+- `static blossomUpload(_)` → `system/nostr.Nostr.blossomUpload` — `blossomUpload(bytes: bytes) → NostrUpload`. Uploads `bytes` to the first Blossom server that takes them; returns the upload (its `url` is where it is served).
+- `static blossomUpload(_,_)` → `system/nostr.Nostr.blossomUpload` — `blossomUpload(bytes: bytes, options: {mime: string?, servers: List<string>?, sourceApp: string?}?) → NostrUpload`. Uploads `bytes` to the first Blossom server that takes them; returns the upload (its `url` is where it is served).
+- `static deleteUpload(_)` → `system/nostr.Nostr.deleteUpload` — `deleteUpload(id: string)`. Deletes the upload `id` (from `uploads`) from its server, and marks it deleted.
+- `static setUserRelays(_)` → `system/nostr.Nostr.setUserRelays` — `setUserRelays(urls: List<string>)`. Sets the relays the user's account reads and publishes through (the defaults when empty).
+- `static setBlossomServers(_)` → `system/nostr.Nostr.setBlossomServers` — `setBlossomServers(urls: List<string>)`. Sets the Blossom servers media is uploaded to, in the order to try them (the defaults when empty).
+- `static uploads()` → `system/nostr.Nostr.uploads` — `uploads() → List<NostrUpload>`. The media this desktop has uploaded to Blossom servers, newest first; deleted ones only when asked.
+- `static uploads(_)` → `system/nostr.Nostr.uploads` — `uploads(includeDeleted: bool?) → List<NostrUpload>`. The media this desktop has uploaded to Blossom servers, newest first; deleted ones only when asked.
+- `static encodeNpub(_)` → `system/nostr.Nostr.encodeNpub` — `encodeNpub(pubkeyHex: string) → string`. A public key (hex) as an npub (NIP-19).
+- `static decodeNpubOrHex(_)` → `system/nostr.Nostr.decodeNpubOrHex` — `decodeNpubOrHex(input: string) → string?`. The hex public key an npub, nprofile or hex key names, or null when `input` is none of them.
+- `static parseNostrUri(_)` → `system/nostr.Nostr.parseNostrUri` — `parseNostrUri(raw: string) → NostrUri?`. What a NIP-21 `nostr:` link (or a bare npub/note/nprofile/nevent) names, or null when it names nothing.
+- `static blossomServers()` → `system/nostr.Nostr.blossomServers` — `blossomServers() → List<string>`. The Blossom servers media is uploaded to, in the order tried.
+- `static mediaProxyUrl(_)` → `system/nostr.Nostr.mediaProxyUrl` — `mediaProxyUrl(remoteUrl: string) → string`. Build the SW media-proxy URL for an https remote. Relative to page base.
+- `static resolveMediaDisplayUrl(_)` → `system/nostr.Nostr.resolveMediaDisplayUrl` — `resolveMediaDisplayUrl(remoteUrl: string) → string`. Resolve a displayable same-origin URL for remote media. Tries CORS fetch → blob:; falls back to SW proxy URL (no fetch yet — the <img>/<video> src hits the SW).
+- `static userRelays()` → `system/nostr.Nostr.userRelays` — `userRelays() → List<string>`. The relays the user's account reads and publishes through (Chirp also publishes them as a kind-10002 list).
+- `static normalizeRelayUrl(_)` → `system/nostr.Nostr.normalizeRelayUrl` — `normalizeRelayUrl(raw: string) → string?`. A relay address as typed, made usable: a bare host gets `wss://`; null when it is not a ws(s):// URL.
+- `static verifyNip05(_,_)` → `system/nostr.Nostr.verifyNip05` — `verifyNip05(pubkey: string, nip05: string) → "unknown" | "verified" | "failed"`. Whether the NIP-05 address `nip05` names `pubkey`, checked at `https://<domain>/.well-known/nostr.json`.
+- `static parseNip05(_)` → `system/nostr.Nostr.parseNip05` — `parseNip05(fullname: string) → Nip05Address?`. A NIP-05 address ("ada@example.com", or a bare domain) split into its name and domain, or null when it is not one.
+
+## NostrAccount (value, import "system/nostr")
+
+The user's account on Nostr.
+
+- `pubkey` — `pubkey: string`. Its public key (hex).
+- `npub` — `npub: string`. The same key as an npub (NIP-19).
+- `mock` — `mock: bool`. Whether this desktop runs the in-memory network (?mocknostr=1), not real relays.
+
+## NostrNote (value, import "system/nostr")
+
+A signed event from a relay (or published here).
+
+- `id` — `id: string`. Its id: the hex SHA-256 of its signed fields.
+- `pubkey` — `pubkey: string`. The author's public key.
+- `createdAt` — `createdAt: int`. When it was made, in seconds since 1970 (Nostr counts seconds).
+- `kind` — `kind: int`. What it is: 1 a text note, 0 a profile, 3 a follow list, 7 a reaction…
+- `tags` — `tags: List<List<string>>`. Its tags: lists whose first item names the tag ("p", "e", "t"…).
+- `content` — `content: string`. Its content.
+- `sig` — `sig: string`. The author's signature.
+
+## NostrSubscription (class, import "system/nostr")
+
+A live subscription that `subscribe` or `watchDms` made: `cancel` stops it.
+
+- `active` → `system/nostr.NostrSubscription.active` — `active: bool (read-only)`. Whether it is still live.
+- `cancel()` → `system/nostr.NostrSubscription.cancel` — `cancel()`. Stops it.
+
+## DirectMessage (value, import "system/nostr")
+
+A direct message (NIP-17).
+
+- `id` — `id: string`. Its id.
+- `from` — `from: string`. The sender's public key.
+- `to` — `to: string`. The recipient's public key.
+- `text` — `text: string`. The text.
+- `ts` — `ts: num`. When it was sent, in milliseconds since 1970.
+
+## NostrUpload (value, import "system/nostr")
+
+A file uploaded to a Blossom server.
+
+- `id` — `id: string`. The upload's row id in the list of uploads.
+- `sha256` — `sha256: string`. The bytes' SHA-256 (hex): its name on every Blossom server.
+- `url` — `url: string`. Where it can be fetched.
+- `server` — `server: string`. The server that took it.
+- `mime` — `mime: string`. Its type.
+- `size` — `size: int`. Its size in bytes.
+- `uploadedAt` — `uploadedAt: num`. When it was uploaded, in milliseconds since 1970.
+- `sourceApp` — `sourceApp: string`. Who uploaded it.
+- `deletedAt` — `deletedAt: num?`. When it was deleted from its server, or null.
+
+## NostrUri (value, import "system/nostr")
+
+What a `nostr:` link names: a person or a note.
+
+- `pubkey` — `pubkey: string?`. The person's public key (hex), when it names one.
+- `noteId` — `noteId: string?`. The note's id (hex), when it names one.
+
+## Nip05Address (value, import "system/nostr")
+
+A NIP-05 address split in two.
+
+- `name` — `name: string`. The name before the "@" ("_" for a bare domain).
+- `domain` — `domain: string`. The domain.
+
 ## Notify (service, import "system/notify")
 
 Shows a small notice in the corner of the desktop that goes away by itself.
@@ -3185,6 +4239,58 @@ Keeps a script's own values between runs: small settings, a high score, recent f
 - `static set(_,_,_)` → `system/prefs.Prefs.set` — `set(app: string, key: string, value: any)`. Stores value under key for app, replacing what was there.
 - `static remove(_,_)` → `system/prefs.Prefs.remove` — `remove(app: string, key: string)`. Forgets the value stored under key for app.
 - `static keys(_)` → `system/prefs.Prefs.keys` — `keys(app: string) → List<string>`. The keys app has stored values under, sorted.
+
+## Presence (service, import "system/presence")
+
+Who is on YoreNet: the buddies online, their status, and this user's own status.
+
+- `static TOPIC_PRESENCE_CHANGED` (Wren) — `TOPIC_PRESENCE_CHANGED = "yore.buzz.presence.changed"`. The bus signal fired whenever the roster or this user's own status changes.
+- `static TOPIC_PEER_JOINED` (Wren) — `TOPIC_PEER_JOINED = "yore.buzz.presence.peer-joined"`. Fired when a Trystero lobby peer's data channel opens — payload `{ peerId }`.
+- `static TOPIC_BUDDIES` (Wren) — `TOPIC_BUDDIES = "yore.presence.buddies"`. The bus topic `buddies` changes on.
+- `static PROXY_PEER_PREFIX` (Wren) — `PROXY_PEER_PREFIX = "yore-proxy:"`. The peer-id prefix of an IRC or AIM guest this desktop hosts (not a YoreNet peer).
+- `static buddies` → `system/presence.Presence.buddies` — `buddies: List<RosterEntry> (read-only)`. Everyone on YoreNet who has announced themselves, kept current as they come, go and change status.
+- `static onBuddiesChange(_)` → `system/presence.Presence.onBuddiesChange` — `onBuddiesChange(fn: Fn(e))`. Fires each time buddies changes, for as long as the program runs.
+- `static proxyPeerIdFor(_)` → `system/presence.Presence.proxyPeerIdFor` — `proxyPeerIdFor(pubkey: string) → string`. The peer id a locally hosted IRC or AIM guest with `pubkey` goes by.
+- `static isProxyPeerId(_)` → `system/presence.Presence.isProxyPeerId` — `isProxyPeerId(peerId: string) → bool`. Whether `peerId` is a locally hosted IRC or AIM guest rather than a YoreNet peer.
+- `static getRoster()` → `system/presence.Presence.getRoster` — `getRoster() → List<RosterEntry>`. Everyone on YoreNet who has announced themselves now: `buddies`' current value.
+- `static findPeerByPubkey(_)` → `system/presence.Presence.findPeerByPubkey` — `findPeerByPubkey(pubkey: string) → string?`. The peer id `pubkey` is reachable at now, or null when they are not online.
+- `static getByPubkey(_)` → `system/presence.Presence.getByPubkey` — `getByPubkey(pubkey: string) → RosterEntry?`. The roster entry for `pubkey`, or null when they are not online.
+- `static getRecord(_)` → `system/presence.Presence.getRecord` — `getRecord(peerId: string) → RosterEntry?`. The first roster entry that comes from `peerId`, or null.
+- `static recordsForPeer(_)` → `system/presence.Presence.recordsForPeer` — `recordsForPeer(peerId: string) → List<RosterEntry>`. Every roster entry that comes from `peerId`.
+- `static getStatus()` → `system/presence.Presence.getStatus` — `getStatus() → string`. This user's own status: "available", "away", "idle" or "offline".
+- `static getAwayMessage()` → `system/presence.Presence.getAwayMessage` — `getAwayMessage() → string`. This user's away message ("" when none).
+- `static setStatus(_)` → `system/presence.Presence.setStatus` — `setStatus(status: string)`. Sets this user's status ("available", "away", …) and away message, and tells everyone.
+- `static setStatus(_,_)` → `system/presence.Presence.setStatus` — `setStatus(status: string, awayMsg: string?)`. Sets this user's status ("available", "away", …) and away message, and tells everyone.
+- `static beginAutoAway(_)` → `system/presence.Presence.beginAutoAway` — `beginAutoAway(awayMsg: string)`. Goes away by itself (the screen saver started), remembering the status to come back to.
+- `static endAutoAway()` → `system/presence.Presence.endAutoAway` — `endAutoAway()`. Comes back from an automatic away (unless the status was changed meanwhile).
+- `static noteActivity()` → `system/presence.Presence.noteActivity` — `noteActivity()`. The user did something: an idle status turns back to available.
+- `static setRoomList(_)` → `system/presence.Presence.setRoomList` — `setRoomList(rooms: List<string>)`. Tells everyone which chat rooms this user is in.
+- `static broadcastPresence()` → `system/presence.Presence.broadcastPresence` — `broadcastPresence()`. Announces this user's presence again: to everyone, or to one peer.
+- `static broadcastPresence(_)` → `system/presence.Presence.broadcastPresence` — `broadcastPresence(targetPeerId: string?)`. Announces this user's presence again: to everyone, or to one peer.
+- `static isPresenceRunning()` → `system/presence.Presence.isPresenceRunning` — `isPresenceRunning() → bool`. Whether presence is running (the user is signed on to the lobby).
+
+## RosterEntry (value, import "system/presence")
+
+Someone on YoreNet (or an IRC/AIM guest hosted here): who they are and what they are up to.
+
+- `pubkey` — `pubkey: string`. Their public key: who they are, however they are named.
+- `ecdhPubkey` — `ecdhPubkey: string`. Their encryption key (the same key today).
+- `screenName` — `screenName: string`. Their screen name.
+- `status` — `status: string`. "available", "away", "idle" or "offline".
+- `awayMsg` — `awayMsg: string`. Their away message ("" when none).
+- `profile` — `profile: string`. Their profile text.
+- `rooms` — `rooms: List<string>`. The chat rooms they are in.
+- `nowPlaying` — `nowPlaying: string`. What they are listening to ("" when nothing).
+- `playingGame` — `playingGame: string`. The game they are playing ("" when none).
+- `ts` — `ts: num`. When they last announced themselves, in milliseconds since 1970.
+- `peerId` — `peerId: string`. The peer id their messages come from.
+
+## BuddiesChangeEvent (value, import "system/presence")
+
+What a change of Presence.buddies carries.
+
+- `value` — `value: List<RosterEntry>`. The new value.
+- `previous` — `previous: List<RosterEntry>?`. The value before the change.
 
 ## OpenEvent (value, import "system/program")
 
@@ -3360,3 +4466,150 @@ What a Voice's Start event carries.
 What a Voice's End event carries.
 
 - `source` — `source: Voice?`. The object the event happened to: the one whose handler or block it is.
+
+## Tray (service, import "system/tray")
+
+Puts an icon in the system tray: a running program's glyph beside the clock, with a menu and a click.
+
+- `static add(_)` → `system/tray.Tray.add` — `add(spec: {id: string, label: string?, icon: string?, color: Color?, attention: bool?, playing: bool?, equalizer: List<num>?, menu: Menu?})`. Puts an icon in the tray, or changes the one with this id (its handlers stay).
+- `static has(_)` → `system/tray.Tray.has` — `has(id: string) → bool`. Whether an icon with this id is in the tray.
+- `static update(_,_)` → `system/tray.Tray.update` — `update(id: string, patch: {label: string?, icon: string?, color: Color?, attention: bool?, playing: bool?, equalizer: List<num>?, menu: Menu?})`. Changes some of the icon's fields, if it is in the tray.
+- `static flashActivity(_)` → `system/tray.Tray.flashActivity` — `flashActivity(id: string)`. Pulses the icon once (network traffic, a sync).
+- `static remove(_)` → `system/tray.Tray.remove` — `remove(id: string)`. Takes the icon out of the tray.
+- `static setPixels(_,_,_,_)` → `system/tray.Tray.setPixels` — `setPixels(id: string, width: num, height: num, rgba: bytes)`. Draws the icon from pixels instead of its glyph: `rgba` is width × height × 4 bytes; empty goes back to the glyph.
+- `static onClick(_,_)` → `system/tray.Tray.onClick` — `onClick(id: string, handler: Fn(e))`. Calls handler when the icon is clicked (replacing its click handler).
+- `static onContextMenu(_,_)` → `system/tray.Tray.onContextMenu` — `onContextMenu(id: string, handler: Fn(e))`. Calls handler when the icon is right-clicked (replacing its menu, if it has one).
+
+## TrayClickSample (value, import "system/tray")
+
+A click on a tray icon: where, which button, how many times, the keys held.
+
+- `source` — `source: num`. The retained tray control that owns the action, independent of its glyph.
+- `x` — `x: num`. Where the pointer was, from the screen's left edge.
+- `y` — `y: num`. Where the pointer was, from the screen's top edge.
+- `button` — `button: num`. Which button: 0 the main one.
+- `clickCount` — `clickCount: num`. 1 for a click, 2 for a double-click.
+- `pointerType` — `pointerType: ("mouse" | "touch" | "pen" | "unknown")?`. What pressed it.
+- `bounds` — `bounds: TrayRect`. The icon's box on the screen.
+- `ctrl` — `ctrl: bool`. Whether Ctrl was held.
+- `meta` — `meta: bool`. Whether the Meta (⌘) key was held.
+- `alt` — `alt: bool`. Whether Alt was held.
+- `shift` — `shift: bool`. Whether Shift was held.
+- `left` — `left: num`. Its left edge.
+- `top` — `top: num`. Its top edge.
+- `right` — `right: num`. Its right edge.
+- `bottom` — `bottom: num`. Its bottom edge.
+- `width` — `width: num`. Its width.
+- `height` — `height: num`. Its height.
+
+## TrayContextSample (value, import "system/tray")
+
+A right-click on a tray icon: where, and the keys held.
+
+- `x` — `x: num`. Where the pointer was, from the screen's left edge.
+- `y` — `y: num`. Where the pointer was, from the screen's top edge.
+- `left` — `left: num`. The icon's left edge.
+- `top` — `top: num`. The icon's top edge.
+- `right` — `right: num`. The icon's right edge.
+- `bottom` — `bottom: num`. The icon's bottom edge.
+- `modifiers` — `modifiers: TrayModifiers`. The keys held.
+- `bounds` — `bounds: TrayRect`. The icon's box on the screen.
+
+## TrayRect (value, import "system/tray")
+
+A box on the screen, in pixels (value-only samples delivered to tray owners; native events never cross the taskbar/app boundary).
+
+- `left` — `left: num`. Its left edge.
+- `top` — `top: num`. Its top edge.
+- `right` — `right: num`. Its right edge.
+- `bottom` — `bottom: num`. Its bottom edge.
+- `width` — `width: num`. Its width.
+- `height` — `height: num`. Its height.
+
+## TrayModifiers (value, import "system/tray")
+
+The keys held during a right-click.
+
+- `shift` — `shift: bool`. Whether Shift was held.
+- `alt` — `alt: bool`. Whether Alt was held.
+- `ctrl` — `ctrl: bool`. Whether Ctrl was held.
+- `meta` — `meta: bool`. Whether the Meta (⌘) key was held.
+
+## YoreNet (service, import "system/yorenet")
+
+YoreNet, the desktop's peer-to-peer network: whether it is online, coming online, and what is on it.
+
+- `static TOPIC_NETWORK_STATE` (Wren) — `TOPIC_NETWORK_STATE = "yore.network.state"`. The bus topic `networkState` changes on.
+- `static TOPIC_NETWORK_PEER_STATS` (Wren) — `TOPIC_NETWORK_PEER_STATS = "yore.network.peer-stats"`. The bus topic `peerStats` changes on.
+- `static TOPIC_NETWORK_PROGRESS` (Wren) — `TOPIC_NETWORK_PROGRESS = "yore.network.progress"`. The bus topic the connect sequence narrates itself on (a NetworkProgress).
+- `static TOPIC_NETWORK_ACTIVITY` (Wren) — `TOPIC_NETWORK_ACTIVITY = "yore.network.activity"`. The bus topic YoreNet traffic flashes on (the tray's modem glyph).
+- `static TOPIC_NETWORK_MESSAGE` (Wren) — `TOPIC_NETWORK_MESSAGE = "yore.network.message"`. The bus topic each YoreNet message is announced on as it goes (raw, unlike `getMessageLog`).
+- `static networkState` → `system/yorenet.YoreNet.networkState` — `networkState: "offline" | "connecting" | "online" (read-only)`. Whether the desktop is on YoreNet: "offline", "connecting" or "online".
+- `static peerStats` → `system/yorenet.YoreNet.peerStats` — `peerStats: PeerStats (read-only)`. How much of YoreNet the desktop is using: peers, rooms and traffic, kept current.
+- `static onNetworkStateChange(_)` → `system/yorenet.YoreNet.onNetworkStateChange` — `onNetworkStateChange(fn: Fn(e))`. Fires each time networkState changes, for as long as the program runs.
+- `static onPeerStatsChange(_)` → `system/yorenet.YoreNet.onPeerStatsChange` — `onPeerStatsChange(fn: Fn(e))`. Fires each time peerStats changes, for as long as the program runs.
+- `static getState()` → `system/yorenet.YoreNet.getState` — `getState() → "offline" | "connecting" | "online"`. Whether the desktop is on YoreNet now: `networkState`'s current value.
+- `static getLastError()` → `system/yorenet.YoreNet.getLastError` — `getLastError() → ConnectError?`. Why the last attempt to come online failed, or null.
+- `static cancelConnect()` → `system/yorenet.YoreNet.cancelConnect` — `cancelConnect()`. Stops coming online, if the desktop is still connecting.
+- `static ensureOnline()` → `system/yorenet.YoreNet.ensureOnline` — `ensureOnline()`. Brings the desktop onto YoreNet, and returns once it is online.
+- `static disconnect()` → `system/yorenet.YoreNet.disconnect` — `disconnect()`. Takes the desktop off YoreNet (while connecting, stops the attempt).
+- `static noteActivity()` → `system/yorenet.YoreNet.noteActivity` — `noteActivity()`. Flashes the tray's traffic glyph: data just moved ("tx" or "rx"; at most ten flashes a second).
+- `static noteActivity(_)` → `system/yorenet.YoreNet.noteActivity` — `noteActivity(direction: string?)`. Flashes the tray's traffic glyph: data just moved ("tx" or "rx"; at most ten flashes a second).
+- `static getRelayCount()` → `system/yorenet.YoreNet.getRelayCount` — `getRelayCount() → num`. How many of the relays that introduce peers to each other are connected (0 offline).
+- `static getConnections()` → `system/yorenet.YoreNet.getConnections` — `getConnections() → List<JoinedRoom>`. Every room the desktop is in now, with its peers (Internals' Network tab).
+- `static getMessageLog()` → `system/yorenet.YoreNet.getMessageLog` — `getMessageLog() → List<NetworkMessage>`. The last 500 messages the desktop sent and received on YoreNet, oldest first (a program sees no payloads).
+- `static clearMessageLog()` → `system/yorenet.YoreNet.clearMessageLog` — `clearMessageLog()`. Empties the message log.
+
+## PeerStats (value, import "system/yorenet")
+
+How much of YoreNet the desktop is using: peers, rooms, and traffic.
+
+- `peerCount` — `peerCount: num`. Peers connected, each counted once however many rooms it shares.
+- `roomCount` — `roomCount: num`. Rooms joined.
+- `txBytes` — `txBytes: num`. Bytes sent (approximate: the size of what programs handed over).
+- `rxBytes` — `rxBytes: num`. Bytes received (approximate).
+- `txMsgs` — `txMsgs: num`. Messages sent.
+- `rxMsgs` — `rxMsgs: num`. Messages received.
+
+## ConnectError (value, import "system/yorenet")
+
+Why the last attempt to come online failed.
+
+- `message` — `message: string`. What went wrong, in words for the user.
+- `code` — `code: string`. A stable code: "webrtc-blocked", "relays-unreachable", "cancelled".
+
+## JoinedRoom (value, import "system/yorenet")
+
+One room the desktop is in.
+
+- `roomId` — `roomId: string`. The room's name.
+- `joinedAt` — `joinedAt: num`. When it was joined, in milliseconds since 1970.
+- `peers` — `peers: List<string>`. The peers in it, by peer id.
+
+## NetworkMessage (value, import "system/yorenet")
+
+One message the desktop sent or received on YoreNet.
+
+- `id` — `id: num`. Its number, counting from the first message since the page loaded.
+- `ts` — `ts: num`. When, in milliseconds on the page's clock.
+- `direction` — `direction: "tx" | "rx"`. "tx" (sent) or "rx" (received).
+- `action` — `action: string`. The channel (Trystero action) it went on.
+- `roomId` — `roomId: string`. The room.
+- `peerId` — `peerId: string?`. Who sent it (received messages), or null.
+- `target` — `target: string?`. Who it was sent to (null: everyone in the room).
+- `size` — `size: num`. Its approximate size in bytes.
+- `payload` — `payload: any`. What it carried, as a value (bytes are shown as "<n bytes>"); null for a program, which sees traffic, not content.
+
+## NetworkStateChangeEvent (value, import "system/yorenet")
+
+What a change of YoreNet.networkState carries.
+
+- `value` — `value: "offline" | "connecting" | "online"`. The new value.
+- `previous` — `previous: ("offline" | "connecting" | "online")?`. The value before the change.
+
+## PeerStatsChangeEvent (value, import "system/yorenet")
+
+What a change of YoreNet.peerStats carries.
+
+- `value` — `value: PeerStats`. The new value.
+- `previous` — `previous: PeerStats?`. The value before the change.

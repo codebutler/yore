@@ -132,6 +132,7 @@ jobs:
               # reintroduce `!` negations here without also setting
               # `predicate-quantifier: some-with-excludes` on the filter step.
               - 'sdk/system/yorenet.ts'
+              - 'sdk/system/yorenet/internal/**'
               - 'sdk/system/presence/internal/protocol.ts'
               - 'sdk/system/vnet.ts'
               - 'sdk/system/vnet/wan/config.ts'
@@ -261,7 +262,11 @@ jobs:
     runs-on: [self-hosted, linux, ARM64, lima] # v86 emulator + Playwright, isolated pool
     # ~3 min of real work (the suite runs its scenarios concurrently); the
     # generous cap only has to cover a cold image cache + a serial retry pass.
-    timeout-minutes: 15
+    # 25, not 15: this runner shares a host with local agent sessions, and under
+    # that load the first parallel pass times guests out at boot. On #1237 and
+    # #1251 the serial retries were passing when a 15-minute cap cancelled the
+    # job, so the check read as failed without any scenario having failed.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4.2.2
         with:

@@ -24,6 +24,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 import { computed, effect, signal, type Signal } from "../../sdk/std/signal.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 import {
+  Menu,
   Box,
   Button,
   Icon,
@@ -325,40 +326,30 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
   // that opens Insert CD Image and, once occupied, Eject.
   function cdControl(dev: MachineDevice, inserted: boolean, busy: boolean): Span {
     const openCdMenu = (e: PressSample): void => {
-      openMenu(
-        {
-          x: e.bounds.left,
-          y: e.bounds.top,
-          items: [
-            {
-              label: "Insert CD Image…",
-              icon: new Icon("cd"),
-              disabled: busy,
-              action: opts.onInsertCd,
-            },
-            // The mirrored upstream tools ISOs (VirtIO, SPICE, VMware Tools) —
-            // a Windows guest installs drivers/agents from these. Downloaded on
-            // first pick, then hot-inserted (#641).
-            ...TOOLS_DISCS.map((d) => ({
-              label: d.label,
-              icon: new Icon("download"),
-              disabled: busy,
-              action: () => opts.onInsertToolsDisc(d.pkgId),
-            })),
-            ...(inserted
-              ? [
-                  {
-                    label: "Eject",
-                    icon: new Icon("eject"),
-                    disabled: busy,
-                    action: opts.onEjectCd,
-                  },
-                ]
-              : []),
-          ],
-        },
-        desktopEnvironment(),
-      );
+      const menu = new Menu().replaceItems([
+        new Menu("Insert CD Image…")
+          .icon("cd")
+          .enabled(!busy)
+          .onClick(() => void opts.onInsertCd()),
+        // The mirrored upstream tools ISOs (VirtIO, SPICE, VMware Tools) —
+        // a Windows guest installs drivers/agents from these. Downloaded on
+        // first pick, then hot-inserted (#641).
+        ...TOOLS_DISCS.map((d) =>
+          new Menu(d.label)
+            .icon("download")
+            .enabled(!busy)
+            .onClick(() => void opts.onInsertToolsDisc(d.pkgId)),
+        ),
+        ...(inserted
+          ? [
+              new Menu("Eject")
+                .icon("eject")
+                .enabled(!busy)
+                .onClick(() => void opts.onEjectCd()),
+            ]
+          : []),
+      ]);
+      openMenu({ menu, x: e.bounds.left, y: e.bounds.top }, desktopEnvironment());
     };
     const icon = new Icon(DEVICE_GLYPH[dev.kind]).w(14).h(14);
     armActivityFlash(dev, icon);

@@ -90,8 +90,23 @@ argument slot by type (number, string, bool, null) into flat arrays and makes
 one `EM_JS` call: no ASYNCIFY suspend, no JSON, no message to the page.
 `sdk/wren/bindings/local.ts` decodes by the same descriptor types the emitter
 encoded with and calls the same generated adapters `dispatch.ts` does
-(`GENERATED_LOCAL_BINDINGS` in `sdk/wren/generated/local.ts`); a worker VM
+(`GENERATED_LOCAL_MODULES` in `sdk/wren/generated/local.ts`); a worker VM
 binds it in `vm-worker.ts`, a main-thread VM in `createVM`.
+
+Each module's bindings load on its **first call**, not with the VM
+(`sdk/wren/local-loader.ts`), so a program that never draws or asks a
+`Color` anything loads none of them. A call into a module not loaded yet
+throws `LocalMiss`; `fn_local` sees the miss (result tag 6), suspends the
+fiber through the ordinary async host call `__local.load` (ASYNCIFY, as any
+host call waits), which awaits the module's import in this thread, and then
+calls again. Every later call is a hit and pays nothing for this. A failed
+load aborts the calling fiber with why. Code the debugger runs inside a
+stop cannot suspend, so there a first call is an error that says so. A
+surface attach starts loading `gui/drawing`, so a Paint rarely waits for it.
+`localStorage["yore.wren.localDebug"]="1"` logs each load with its time
+(`[wren-local]`). Measured in the browser smoke (agent-browser, a loaded
+machine): 10–125 ms a load, 3 of 19 sample programs loaded `gui/drawing`,
+8 `std/color`, the rest nothing.
 
 - A value crosses as its encoded fields, cached on the Wren object
   (`wire_`; values are immutable). The thread keeps one parsed object per
@@ -123,6 +138,30 @@ per call ~8 µs; CanvasKit ready in ~25 ms in the worker (streaming
 baseline compile), a surface attached, fonts included, in ~70 ms; a
 worker with a painting canvas reports ~157 MB against ~21 MB without,
 because the vendored CanvasKit declares a 128 MB initial heap.
+
+**Memory and sharing (2026-09-30, `scripts/poc/canvaskit-memory.poc.mjs`,
+Chrome 154 via agent-browser, 10 cores, dpr 1, a loaded machine).**
+CanvasKit is now built with a 16 MB initial heap that grows
+(`vendor/canvaskit/patches/memory.patch`). `measureUserAgentSpecificMemory`,
+workers' share, per program with a painting canvas / without one:
+
+| programs | before (128 MB heap) | after (16 MB, growing) | no canvas |
+|---|---|---|---|
+| 1 | 149.6 MB | 37.6 MB | 18.8 MB |
+| 4 | 598 MB | 150 MB | 75 MB |
+| 8 | 1196 MB | 300 MB | 150 MB |
+
+The page compiles CanvasKit once (`sdk/platform/drawing/kit-module.ts`,
+started by the first surface) and every later attach carries the
+`WebAssembly.Module`; the worker instantiates it through the loader's
+`instantiateWasm`. CanvasKit is then ready in 12–25 ms in the second and
+later programs, against 30–56 ms when each compiles its own (the first is
+40–80 ms either way). Compiling alone is ~8–10 ms (V8 compiles lazily); the
+rest is each worker fetching the 7 MB wasm. The page holds the module (~9
+MB, reported to the page). Whether sharing also saves compiled-code memory
+could not be read: the memory API does not count code, and the renderer
+process's RSS moved by hundreds of MB between identical runs.
+`localStorage["yore.canvas.kitShare"]="0"` turns sharing off for an A/B.
 
 ## Measurements
 

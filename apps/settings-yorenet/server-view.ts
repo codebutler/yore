@@ -11,6 +11,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 
 import { signal, computed, type ReadSignal } from "../../sdk/std/signal.ts";
 import {
+  Menu,
   Box,
   Span,
   Button,
@@ -316,14 +317,16 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
     try {
       versions = await kvVersions(k);
     } catch {}
-    const items =
+    const menu = new Menu().replaceItems(
       versions.length === 0
-        ? [{ label: "No history", disabled: true }]
-        : versions.map((v) => ({
-            label: `${new Date(v.ts).toLocaleString()} — ${String(v.value)}`,
-            action: () => kvRestore(k, v.value),
-          }));
-    openMenu({ x: anchor.left, y: anchor.bottom, items }, desktopEnvironment());
+        ? [new Menu("No history").enabled(false)]
+        : versions.map((v) =>
+            new Menu(`${new Date(v.ts).toLocaleString()} — ${String(v.value)}`).onClick(
+              () => void kvRestore(k, v.value),
+            ),
+          ),
+    );
+    openMenu({ menu, x: anchor.left, y: anchor.bottom }, desktopEnvironment());
   }
 
   const cellBtn = (icon: string) =>

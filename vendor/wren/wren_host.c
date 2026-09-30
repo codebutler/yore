@@ -98,6 +98,17 @@ EM_JS(char*, host_load_module, (int id, const char* name), {
   return source == null ? 0 : stringToNewUTF8(String(source));
 });
 
+// An import's canonical module name (a `.wrench` library's absolute path), or
+// 0 to keep the name as written. Wren frees the returned string with its
+// allocator, which is this module's malloc.
+EM_JS(char*, host_resolve_module, (int id, const char* importer, const char* name), {
+  const hosts = globalThis.__wrenHosts;
+  const resolved = hosts.resolveModule
+    ? hosts.resolveModule(id, UTF8ToString(importer), UTF8ToString(name))
+    : null;
+  return resolved == null ? 0 : stringToNewUTF8(String(resolved));
+});
+
 // Nonzero while code runs nested inside a stop (see host_call_sync).
 static int g_nested;
 
@@ -143,8 +154,9 @@ static int g_localLens[LOCAL_MAX_ARGS];
 
 // Tags in: 0 number, 1 string (text, or a copy of its bytes for a slot the
 // member declares binary), 2 bool, 3 null, 4 anything else.
-// Returns the result's tag (0 number, 1 string, 2 bool, 3 null, 5 error);
-// a number or bool lands in *num, a string/error in *str/*len (malloc'd).
+// Returns the result's tag (0 number, 1 string, 2 bool, 3 null, 5 error,
+// 6 a module to load first); a number or bool lands in *num, a string, error
+// or module name in *str/*len (malloc'd).
 EM_JS(int, host_call_local, (int id, int argc, const uint8_t* tags, const double* nums,
                              const char** strs, const int* lens, double* num, char** str,
                              int* len), {
@@ -172,12 +184,15 @@ EM_JS(int, host_call_local, (int id, int argc, const uint8_t* tags, const double
     tag = typeof result === "number" ? 0 : typeof result === "string" ? 1
       : typeof result === "boolean" ? 2 : 3;
   } catch (error) {
-    result = error instanceof Error ? error.message : String(error);
-    tag = 5;
+    // A module whose bindings load on first use (sdk/wren/local-loader.ts):
+    // fn_local loads it and calls again.
+    const miss = error && typeof error.localMiss === "string" ? error.localMiss : null;
+    result = miss ?? (error instanceof Error ? error.message : String(error));
+    tag = miss ? 6 : 5;
   }
   if (tag === 0) HEAPF64[num >> 3] = result;
   else if (tag === 2) HEAPF64[num >> 3] = result ? 1 : 0;
-  else if (tag === 1 || tag === 5) {
+  else if (tag === 1 || tag === 5 || tag === 6) {
     const bytes = lengthBytesUTF8(result);
     const buf = _malloc(bytes + 1);
     stringToUTF8(result, buf, bytes + 1);
@@ -187,8 +202,10 @@ EM_JS(int, host_call_local, (int id, int argc, const uint8_t* tags, const double
   return tag;
 });
 
-static void fn_local(WrenVM* vm) {
-  int id = (int)(intptr_t)wrenGetUserData(vm);
+// Reads the argument slots into the flat arrays and makes the call. The
+// string pointers are into the Wren strings in the slots, so this runs again
+// after anything that may have suspended the fiber.
+static int local_once(WrenVM* vm, int id, double* num, char** str, int* len) {
   int argc = wrenGetSlotCount(vm) - 1;
   if (argc > LOCAL_MAX_ARGS) argc = LOCAL_MAX_ARGS;
   for (int i = 0; i < argc; i++) {
@@ -214,11 +231,49 @@ static void fn_local(WrenVM* vm) {
         break;
     }
   }
+  *num = 0;
+  *str = NULL;
+  *len = 0;
+  return host_call_local(id, argc, g_localTags, g_localNums, g_localStrs, g_localLens, num, str,
+                         len);
+}
+
+static void fn_local(WrenVM* vm) {
+  int id = (int)(intptr_t)wrenGetUserData(vm);
   double num = 0;
   char* str = NULL;
   int len = 0;
-  int tag = host_call_local(id, argc, g_localTags, g_localNums, g_localStrs, g_localLens, &num,
-                            &str, &len);
+  int tag = local_once(vm, id, &num, &str, &len);
+  if (tag == 6) {
+    // The member's module loads on its first call: load it the way any host
+    // call waits (the fiber suspends), then call again. Code the debugger
+    // runs inside a stop cannot suspend, so there it is an error.
+    char* failed = NULL;
+    if (!g_nested) {
+      failed = host_call(id, "__local.load", str ? str : "");
+      if (failed && !failed[0]) {
+        free(failed);
+        failed = NULL;
+        free(str);
+        tag = local_once(vm, id, &num, &str, &len);
+      }
+    }
+    if (tag == 6) {
+      char message[512];
+      if (failed) snprintf(message, sizeof message, "%s", failed);
+      else
+        snprintf(message, sizeof message,
+                 g_nested ? "%s is not loaded yet: run the program past its first use of it first."
+                          : "%s was loaded but still does not answer.",
+                 str ? str : "");
+      free(failed);
+      free(str);
+      len = (int)strlen(message);
+      str = (char*)malloc((size_t)len + 1);
+      memcpy(str, message, (size_t)len + 1);
+      tag = 5;
+    }
+  }
   switch (tag) {
     case 0: wrenSetSlotDouble(vm, 0, num); break;
     case 1: wrenSetSlotBytes(vm, 0, str ? str : "", (size_t)len); break;
@@ -306,6 +361,15 @@ static WrenLoadModuleResult loadModuleFn(WrenVM* vm, const char* name) {
   return result;
 }
 
+// The host canonicalizes an import (a relative `.wrench` path against the
+// importing file); returning `name` itself keeps it unchanged. The VM frees a
+// returned string through its reallocateFn, which this shim leaves as the
+// default (realloc/free), so stringToNewUTF8's malloc matches it.
+static const char* resolveModuleFn(WrenVM* vm, const char* importer, const char* name) {
+  char* resolved = host_resolve_module((int)(intptr_t)wrenGetUserData(vm), importer, name);
+  return resolved != NULL ? resolved : name;
+}
+
 static void writeFn(WrenVM* vm, const char* text) {
   host_write((int)(intptr_t)wrenGetUserData(vm), text);
 }
@@ -333,6 +397,7 @@ int wren_vm_new(void) {
       config.bindForeignMethodFn = bindMethod;
       config.bindForeignClassFn = bindForeignClass;
       config.loadModuleFn = loadModuleFn;
+      config.resolveModuleFn = resolveModuleFn;
       WrenVM* vm = wrenNewVM(&config);
       wrenSetUserData(vm, (void*)(intptr_t)id);
       g_vms[id] = vm;

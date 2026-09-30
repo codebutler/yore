@@ -20,6 +20,7 @@ import {
   effect,
   signal,
   Style,
+  Menu,
 } from "../../sdk/gui/toolkit.ts";
 import type { Dispose } from "../../sdk/std/signal.ts";
 import type { ReadSignal } from "../../sdk/gui/toolkit.ts";
@@ -46,13 +47,9 @@ import {
 } from "./quick-launch.ts";
 import { openRunDialog } from "../run-dialog.ts";
 import { DROPLETS_DIR } from "../../sdk/system/scripting/internal/droplet-manifest.ts";
-import {
-  SafeZone,
-  jumpToLetter,
-  isMenuTarget,
-  openContextMenu,
-  type MenuItem,
-} from "../../sdk/gui/menu.ts";
+import { openContextMenu } from "../../sdk/gui/menu.ts";
+// The Start menu is its own panel, built on the menu engine's pieces.
+import { SafeZone, jumpToLetter, isMenuTarget } from "../../sdk/gui/internal/menu-engine.ts";
 import { mediaConditionMatches, prefersReducedMotion } from "../../sdk/platform/preferences.ts";
 import { cyberFx } from "../../sdk/system/appearance/internal/window-effects.ts";
 import { controlBounds } from "../../sdk/platform/display.ts";
@@ -700,34 +697,33 @@ function buildRow(
   if (pinEntry && (target || appItems.length))
     row.onRightClick((event) => {
       void (target ? isQlPinned(target) : Promise.resolve(false)).then((pinned) => {
-        const items: MenuItem[] = [];
+        const menu = new Menu();
         if (target)
-          items.push({
-            label: pinned ? "Unpin from Taskbar" : "Pin to Taskbar",
-            action: async () => {
-              if (pinned) {
-                const pin = await findPinByTarget(target);
-                if (pin) unpinFromQuickLaunch(pin);
-              } else {
-                pinToQuickLaunch({
-                  name: pinEntry.label || pinEntry.name,
-                  target,
-                  icon: pinEntry.icon || null,
-                });
-              }
-            },
-          });
-        if (target && appItems.length) items.push({ separator: true });
+          menu.add(
+            new Menu(pinned ? "Unpin from Taskbar" : "Pin to Taskbar").onClick(() => {
+              void (async () => {
+                if (pinned) {
+                  const pin = await findPinByTarget(target);
+                  if (pin) unpinFromQuickLaunch(pin);
+                } else {
+                  pinToQuickLaunch({
+                    name: pinEntry.label || pinEntry.name,
+                    target,
+                    icon: pinEntry.icon || null,
+                  });
+                }
+              })();
+            }),
+          );
+        if (target && appItems.length) menu.add(new Menu().separator());
         for (const extra of appItems)
-          items.push({
-            label: extra.label,
-            ...(extra.icon ? { iconName: extra.icon } : {}),
-            action: () => {
+          menu.add(
+            new Menu(extra.label).icon(extra.icon ?? null).onClick(() => {
               closeMenus();
               void extra.action();
-            },
-          });
-        openContextMenu(event.x, event.y, items, desktopEnvironment());
+            }),
+          );
+        openContextMenu(event.x, event.y, menu, desktopEnvironment());
       });
     });
   const kb: StartMenuKeyboardRow = {

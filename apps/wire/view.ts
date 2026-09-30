@@ -12,6 +12,7 @@ import { each } from "../../sdk/gui/each.ts";
 import { computed, effect, signal } from "../../sdk/std/signal.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
+  Menu,
   Box,
   Button,
   DataTable,
@@ -34,7 +35,7 @@ import {
   Style,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import { openMenu, type MenuItem } from "../../sdk/gui/menu.ts";
+import { openMenu } from "../../sdk/gui/menu.ts";
 import { alertDialog, confirmDialog, openFolderDialog } from "../../sdk/system/dialog.ts";
 import { loadAppModule } from "../../sdk/system/apps.ts";
 import { openBrowse } from "./browse-window.ts";
@@ -100,17 +101,17 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     filePath?: string | null,
   ): void {
     if (!pubkey) return;
-    const items: MenuItem[] = [
-      { label: "Browse Files", action: () => void openBrowse(pubkey) },
-      { label: "Message in Buzz", action: () => void openImInBuzz(pubkey) },
-      { separator: true },
-      { label: "Add to Hot List", action: () => store.addToHotList(pubkey, screenName) },
+    const items: Menu[] = [
+      new Menu("Browse Files").onClick(() => void openBrowse(pubkey)),
+      new Menu("Message in Buzz").onClick(() => void openImInBuzz(pubkey)),
+      new Menu().separator(),
+      new Menu("Add to Hot List").onClick(() => store.addToHotList(pubkey, screenName)),
     ];
     if (filePath) {
-      items.push({ separator: true });
-      items.push({ label: "Copy Wire Link", action: () => store.copyWireLink(pubkey, filePath) });
+      items.push(new Menu().separator());
+      items.push(new Menu("Copy Wire Link").onClick(() => store.copyWireLink(pubkey, filePath)));
     }
-    openMenu({ x, y, items }, desktopEnvironment());
+    openMenu({ x, y, menu: new Menu().replaceItems(items) }, desktopEnvironment());
   }
 
   // =========================================================================

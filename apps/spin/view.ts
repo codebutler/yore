@@ -19,6 +19,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // construction and tree/editor/dialog orchestration.
 
 import {
+  Menu,
   Box,
   Label,
   Icon,
@@ -755,38 +756,32 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
 
   // Right-click menu, tailored to what was clicked (page / folder / empty).
   function openTreeMenu(d: { kind: string; id: string; x: number; y: number }): void {
-    let items;
+    const item = (label: string, icon: string, run: () => unknown) =>
+      new Menu(label).icon(icon).onClick(() => void run());
+    let items: Menu[];
     if (d.kind === "leaf") {
       items = [
-        {
-          label: "Open in Surf",
-          iconName: "external-link",
-          action: () => void viewInSurf(d.id),
-        },
-        { label: "Rename", iconName: "edit", action: () => void renameItem(d.id) },
-        { label: "Duplicate", iconName: "copy", action: () => void duplicatePage(d.id) },
-        { separator: true },
-        {
-          label: "Delete",
-          iconName: "trash",
-          action: () => void deleteItem(d.id, false),
-        },
+        item("Open in Surf", "external-link", () => viewInSurf(d.id)),
+        item("Rename", "edit", () => renameItem(d.id)),
+        item("Duplicate", "copy", () => duplicatePage(d.id)),
+        new Menu().separator(),
+        item("Delete", "trash", () => deleteItem(d.id, false)),
       ];
     } else if (d.kind === "branch") {
       items = [
-        { label: "New Page", iconName: "plus", action: () => void newPage(d.id) },
-        { label: "New Folder", iconName: "folder", action: () => void newFolder(d.id) },
-        { separator: true },
-        { label: "Rename", iconName: "edit", action: () => void renameItem(d.id) },
-        { label: "Delete", iconName: "trash", action: () => void deleteItem(d.id, true) },
+        item("New Page", "plus", () => newPage(d.id)),
+        item("New Folder", "folder", () => newFolder(d.id)),
+        new Menu().separator(),
+        item("Rename", "edit", () => renameItem(d.id)),
+        item("Delete", "trash", () => deleteItem(d.id, true)),
       ];
     } else {
       items = [
-        { label: "New Page", iconName: "plus", action: () => void newPage(SITE_ROOT) },
-        { label: "New Folder", iconName: "folder", action: () => void newFolder(SITE_ROOT) },
+        item("New Page", "plus", () => newPage(SITE_ROOT)),
+        item("New Folder", "folder", () => newFolder(SITE_ROOT)),
       ];
     }
-    openMenu({ x: d.x, y: d.y, items }, desktopEnvironment());
+    openMenu({ menu: new Menu().replaceItems(items), x: d.x, y: d.y }, desktopEnvironment());
   }
 
   function schedulePreview(): void {

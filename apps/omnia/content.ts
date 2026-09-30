@@ -83,10 +83,12 @@ export interface OmniaContent {
 }
 
 /** The image states among the reader's resources (the notice is not one). */
-function images(state: ReadonlyMap<string, ReaderResource>): Map<string, DocumentResource> {
-  const out = new Map<string, DocumentResource>();
+function images(state: ReadonlyMap<string, ReaderResource>): DocumentResource[] {
+  const out: DocumentResource[] = [];
   for (const [key, value] of state)
-    if (value.state !== "ready" || "source" in value) out.set(key, value as DocumentResource);
+    if (value.state === "ready") {
+      if (value.source !== undefined) out.push({ key, state: "ready", source: value.source });
+    } else out.push({ key, state: value.state });
   return out;
 }
 
@@ -260,7 +262,7 @@ export function createOmniaContent(hooks: OmniaContentHooks): OmniaContent {
     .look(READER_LOOK)
     .selectable()
     .bindHidden(computed(() => mode.get() !== "article"))
-    .embed((key) => (key === "figure-notice" ? noticeBox : null))
+    .embed("figure-notice", noticeBox)
     .onLink((href) => {
       const title = xrefTitle(href);
       if (title !== null) hooks.onXref(title);

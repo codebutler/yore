@@ -4,7 +4,7 @@ import type { Rect, WidgetId } from "../../sdk/platform/renderer/types.ts";
 import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
 import { Box } from "../../sdk/gui/toolkit.ts";
 import { installDesktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
-import { add, remove } from "../../sdk/system/tray.ts";
+import { add, onContextMenu, remove, setPixels } from "../../sdk/system/tray.ts";
 import { createTray } from "./tray.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
@@ -47,12 +47,9 @@ test("a tray icon with its own menu consumes the right-click before the taskbar 
   const mounted = parent.mount(renderer, "tray-menu");
   const bounds = { left: 0, top: 0, right: 18, bottom: 18, width: 18, height: 18 };
   try {
-    add({
-      id: "tray-menu-test",
-      label: "Volume",
-      onContextMenu: (sample) => {
-        iconHits.push(`${sample.x},${sample.y}`);
-      },
+    add({ id: "tray-menu-test", label: "Volume" });
+    onContextMenu("tray-menu-test", (sample) => {
+      iconHits.push(`${sample.x},${sample.y}`);
     });
     add({
       id: "tray-plain-test",
@@ -106,11 +103,8 @@ test("a raster tray icon renders its pixels on a canvas", () => {
   ];
   try {
     // A guest's notification icon (Wine's Shell_NotifyIcon) arrives as pixels.
-    add({
-      id: "tray-pixels-test",
-      label: "mIRC",
-      pixels: { width: 2, height: 2, data: new Uint8ClampedArray(16).fill(255) },
-    });
+    add({ id: "tray-pixels-test", label: "mIRC" });
+    setPixels("tray-pixels-test", 2, 2, new Uint8Array(16).fill(255));
     expect(kinds(tray)).toContain("canvas");
   } finally {
     mounted.dispose();

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { commandItems, menuCommands, mergeCommands, type Command } from "./commands.ts";
-import type { MenuItem } from "./menu.ts";
+import type { MenuItem } from "./internal/menu-engine.ts";
 
 test("a menu's runnable rows become commands, submenus walked with their path", async () => {
   const log: string[] = [];

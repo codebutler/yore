@@ -49,7 +49,8 @@ import {
   type FileSession,
   type SessionParticipant,
 } from "./files.ts";
-import { closeAllMenus, literalCaption, openMenu, type MenuItem } from "../gui/menu.ts";
+import { closeAllMenus, literalCaption, openMenu } from "../gui/menu.ts";
+import { Menu } from "../gui/toolkit.ts";
 import { windowHandle, type WindowHandle, type WindowTitleRect } from "../platform/window.ts";
 import type { Window as SemanticWindow } from "../gui/toolkit.ts";
 import {
@@ -108,7 +109,9 @@ export interface DocumentCfg {
    *  menu's row reads "New…" and calls this instead of making a blank draft. */
   newDocument?: (win: DocWin) => unknown;
   exporter?: ExporterCfg;
-  extraMenuItems?: (win: DocWin) => MenuItem[];
+  /** The app's own items after the built-in ones, made fresh as the menu
+   *  opens (a Card ▸ submenu, Print…). */
+  extraMenuItems?: (win: DocWin) => Menu[];
 }
 
 function basename(p: string) {
@@ -232,37 +235,34 @@ export async function openDocumentMenu(
   anchor: WindowTitleRect,
   shouldOpen: () => boolean = () => true,
 ) {
-  const items = await documentMenuItems(win, documentCfg);
-  if (shouldOpen()) openMenu({ x: anchor.left, y: anchor.bottom, items }, desktopEnvironment());
+  const menu = await documentMenu(win, documentCfg);
+  if (shouldOpen()) openMenu({ menu, x: anchor.left, y: anchor.bottom }, desktopEnvironment());
 }
 
-/** The document menu's rows as they are now (the menu builds them on every
- *  open; `titleMenuItems` hands them to a command palette). */
-export async function documentMenuItems(
-  win: DocWin,
-  documentCfg: DocumentCfg,
-): Promise<MenuItem[]> {
+/** The document menu as it is now (built on every open; `titleMenu` hands
+ *  it to a command palette). */
+export async function documentMenu(win: DocWin, documentCfg: DocumentCfg): Promise<Menu> {
   const path = await currentPath(win);
   const writable = path ? isWritablePath(path) : false;
   const draft = isDraftPath(documentCfg, path);
   // Only recents that still exist: `open` on a moved or deleted path would
   // write a blank document there.
   const recents = (await presentRecents(documentCfg)).filter((p) => p !== path);
-  const items: MenuItem[] = [
+  const separator = () => new Menu().separator();
+  const items: Menu[] = [
     documentCfg.newDocument
-      ? { label: "New…", action: () => documentCfg.newDocument?.(win) }
-      : { label: "New", action: () => doNew(documentCfg) },
-    { label: "Open…", action: () => doOpen(documentCfg) },
-    {
-      label: "Recents",
-      disabled: recents.length === 0,
-      noPalette: true,
-      items: recents.map((p) => ({
-        label: literalCaption(basename(p)),
-        action: () => documentCfg.open(p),
-      })),
-    },
-    { separator: true },
+      ? new Menu("New…").onClick(() => void documentCfg.newDocument?.(win))
+      : new Menu("New").onClick(() => void doNew(documentCfg)),
+    new Menu("Open…").onClick(() => void doOpen(documentCfg)),
+    new Menu("Recents")
+      .enabled(recents.length > 0)
+      .inCommandPalette(false)
+      .replaceItems(
+        recents.map((p) =>
+          new Menu(literalCaption(basename(p))).onClick(() => void documentCfg.open(p)),
+        ),
+      ),
+    separator(),
   ];
   // Undo/Redo — present for any document app that has installed a history
   // manager on the window's history policy. Disabled state is read
@@ -271,39 +271,34 @@ export async function documentMenuItems(
   const history = getWindowHistory(win);
   if (history) {
     items.push(
-      {
-        label: "Undo",
-        shortcut: standardShortcut("undo"),
-        disabled: !history.canUndo(),
-        action: () => history.undo(),
-      },
-      {
-        label: "Redo",
-        shortcut: standardShortcut("redo"),
-        disabled: !history.canRedo(),
-        action: () => history.redo(),
-      },
+      new Menu("Undo")
+        .shortcutHint(standardShortcut("undo"))
+        .enabled(history.canUndo())
+        .onClick(() => void history.undo()),
+      new Menu("Redo")
+        .shortcutHint(standardShortcut("redo"))
+        .enabled(history.canRedo())
+        .onClick(() => void history.redo()),
     );
     // History — the shared History panel, for any history that names its
     // steps (createHistory() does). Loaded on first use.
     if (history.timeline) {
-      items.push({
-        label: "History",
-        action: () => showDocumentHistory(win),
-      });
+      items.push(new Menu("History").onClick(() => void showDocumentHistory(win)));
     }
-    items.push({ separator: true });
+    items.push(separator());
   }
   if (draft) {
-    items.push({ label: "Save…", disabled: !path, action: () => doSave(win, documentCfg) });
+    items.push(new Menu("Save…").enabled(!!path).onClick(() => void doSave(win, documentCfg)));
   } else {
-    items.push({ label: "Move…", disabled: !path || !writable, action: () => doMove(win) });
+    items.push(new Menu("Move…").enabled(!!path && writable).onClick(() => void doMove(win)));
   }
   // Export (PDF + per-app formats) — saves a converted copy into the VFS.
   // Apps opt in via documentCfg.exporter; absent it, no item is added.
   const exportItem = buildExportMenuItem(win, documentCfg);
   if (exportItem) items.push(exportItem);
-  items.push({ label: "Duplicate", disabled: !path, action: () => doDuplicate(win, documentCfg) });
+  items.push(
+    new Menu("Duplicate").enabled(!!path).onClick(() => void doDuplicate(win, documentCfg)),
+  );
   // Revert to ▸ — VFS version history (see sdk/system/files/internal/user-fs.js header). Shown
   // only for apps that installed a version-history policy:
   //   enabled() — live predicate, e.g. off during a collab session (a
@@ -322,29 +317,34 @@ export async function documentMenuItems(
       } catch {}
     }
     const revertEnabled = revert.enabled ? !!revert.enabled() : true;
-    items.push({
-      label: "Revert to",
-      disabled: !revertEnabled || versions.length === 0,
-      noPalette: true,
-      // `versions` is only ever non-empty when `inode` resolved above, so
-      // the cast just recovers what the runtime already guarantees.
-      items: versions.slice(0, REVERT_MENU_LIMIT).map((v) => ({
-        label: v.label
-          ? `${v.label} — ${new Date(v.ts).toLocaleString()}`
-          : new Date(v.ts).toLocaleString(),
-        action: () => doRevert(win, inode as string, v.vid, v.ts, v.label),
-      })),
-    });
+    items.push(
+      new Menu("Revert to")
+        .enabled(revertEnabled && versions.length > 0)
+        .inCommandPalette(false)
+        .replaceItems(
+          // `versions` is only ever non-empty when `inode` resolved above, so
+          // the cast just recovers what the runtime already guarantees.
+          versions
+            .slice(0, REVERT_MENU_LIMIT)
+            .map((v) =>
+              new Menu(
+                v.label
+                  ? `${v.label} — ${new Date(v.ts).toLocaleString()}`
+                  : new Date(v.ts).toLocaleString(),
+              ).onClick(() => void doRevert(win, inode as string, v.vid, v.ts, v.label)),
+            ),
+        ),
+    );
   }
   // Name This Version… — keep the document as it is now as a named version
   // (sdk/system/files.ts `checkpoint`): never thinned out, like a labelled
   // floppy.
   if (getWindowHistory(win) || revert) {
-    items.push({
-      label: "Name This Version…",
-      disabled: !path || !writable,
-      action: () => void nameDocumentVersion(win),
-    });
+    items.push(
+      new Menu("Name This Version…")
+        .enabled(!!path && writable)
+        .onClick(() => void nameDocumentVersion(win)),
+    );
   }
   // Optional per-app extension: extraMenuItems(win) → extra items appended
   // after the built-in set. Field is omitted by most apps; skipping it
@@ -353,18 +353,18 @@ export async function documentMenuItems(
     const extras = documentCfg.extraMenuItems(win);
     for (const item of extras) items.push(item);
   }
-  return items;
+  return new Menu().replaceItems(items);
 }
 
-/** The rows a window's titlebar menu would show now — a document window's
- *  document menu, or the rows given to `installAuxiliaryTitleMenu` — for a
- *  command palette (sdk/system/command-palette.ts). Empty for a window with none. */
-export async function titleMenuItems(win: DocWin): Promise<MenuItem[]> {
+/** The menu a window's titlebar would show now — a document window's
+ *  document menu, or the one given to `installAuxiliaryTitleMenu` — for a
+ *  command palette (sdk/system/command-palette.ts). Null for a window with none. */
+export async function titleMenu(win: DocWin): Promise<Menu | null> {
   const handle = semanticWindowHandle(win);
-  if (!handle) return [];
+  if (!handle) return null;
   const cfg = documentCfgs.get(handle);
-  if (cfg) return documentMenuItems(win, cfg);
-  return auxiliaryMenus.get(handle)?.() ?? [];
+  if (cfg) return documentMenu(win, cfg);
+  return auxiliaryMenus.get(handle) ?? null;
 }
 
 /** Install the complete document-window behavior from the semantic frame
@@ -469,21 +469,25 @@ export function noteDocumentParticipants(win: DocWin, people: SessionParticipant
  *  so a closed dock panel can be shown again without New/Open/Save. Mount the
  *  window with `titleMenu: true` — the disclosure chevron is part of the title
  *  pill, which is built once, and this function only wires the click. */
-const auxiliaryMenus = new WeakMap<WindowHandle, () => MenuItem[]>();
+const auxiliaryMenus = new WeakMap<WindowHandle, Menu>();
 
-export function installAuxiliaryTitleMenu(win: DocWin, items: () => MenuItem[]): () => void {
+export function installAuxiliaryTitleMenu(
+  win: DocWin,
+  menu: Menu,
+  opts: { readonly blocked?: () => boolean } = {},
+): () => void {
   const handle = semanticWindowHandle(win);
   if (!handle) return () => {};
-  auxiliaryMenus.set(handle, items);
+  auxiliaryMenus.set(handle, menu);
   const off = handle.onTitleClick((clickCount) => {
-    if (clickCount > 1) return;
+    if (clickCount > 1 || opts.blocked?.()) return;
     const anchor = handle.titleRect();
     if (!anchor) return;
-    openMenu({ x: anchor.left, y: anchor.bottom, items: items() }, desktopEnvironment());
+    openMenu({ menu, x: anchor.left, y: anchor.bottom }, desktopEnvironment());
   });
   return () => {
     off();
-    if (auxiliaryMenus.get(handle) === items) auxiliaryMenus.delete(handle);
+    if (auxiliaryMenus.get(handle) === menu) auxiliaryMenus.delete(handle);
   };
 }
 

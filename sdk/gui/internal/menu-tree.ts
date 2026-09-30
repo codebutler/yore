@@ -14,7 +14,7 @@
 import type { Color } from "../../std/color.ts";
 import type { JsonValue } from "../../std/json-value.ts";
 import { effect, type ReadSignal } from "../../std/signal.ts";
-import type { MenuItem, MenuSource } from "../menu.ts";
+import type { MenuItem, MenuSource } from "./menu-engine.ts";
 import { parseShortcut, strokeShortcut, type ShortcutStroke } from "./menu-shortcut.ts";
 
 let rowsOf: (menu: Menu) => MenuItem[];

@@ -37,8 +37,8 @@ import type {
 import type { PrintOptions, Rect } from "../../../platform/renderer/types.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { PrintHost } from "./print-host.ts";
-import { openMenu } from "../../menu.ts";
-import { menuRows, type Menu } from "../menu-tree.ts";
+import { openMenu } from "../menu-engine.ts";
+import { menuForShortcut, type Menu } from "../menu-tree.ts";
 import { WindowBody } from "./window-body.ts";
 import { windowColor, type LengthValue, type Widget } from "./widget.ts";
 import { contentFitted, nextFrameSizeForContent } from "../window-content-fit.ts";
@@ -292,8 +292,48 @@ export class Window extends WindowBody {
         at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
       }
     }
-    openMenu({ x: at.x, y: at.y, items: () => menuRows(menu) }, environment);
+    openMenu({ x: at.x, y: at.y, items: menu }, environment);
     return this;
+  }
+
+  #menu: Menu | null = null;
+  #menuKeys = false;
+
+  /**
+   * Gives the window a titlebar menu: its title opens `menu`'s items, and
+   * their shortcuts pick them while the window has the focus; null takes
+   * it away. Set it before the window is shown — the title's chevron is
+   * built with the frame (a window mounted with `titleMenu: true` has one).
+   * The menu is live: bind its items' state, or fill it from `onOpen`.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Menu, Window
+   * var file = Menu.new()
+   * file.add(Menu.new("Save").shortcut("Ctrl+S").onClick {|e| System.print("saved") })
+   * var win = Window.new().title("Notes").menu(file)
+   * System.print(win.getMenu().items().count) //> 1
+   * ```
+   */
+  menu(menu: Menu | null): this {
+    this.#menu = menu;
+    if (menu && !this.#menuKeys) {
+      this.#menuKeys = true;
+      this.onKeyStroke((sample) => {
+        if (sample.kind !== "down" || sample.repeat || !this.#menu) return;
+        const item = menuForShortcut(this.#menu, sample);
+        if (!item) return;
+        item.click();
+        return { type: "consume" };
+      });
+    }
+    if (this.#frame.lifecycle === "mounted") windowPresenter()?.titleMenu?.(this, menu);
+    return this;
+  }
+
+  /** The window's titlebar menu, or null. */
+  getMenu(): Menu | null {
+    return this.#menu;
   }
 
   protected override printDefaults(): PrintOptions {
@@ -338,6 +378,7 @@ export class Window extends WindowBody {
       sheet: how.sheet,
       center: how.center && !this.#pendingPosition,
       closeRequest: this.#closeRequest,
+      menu: this.#menu,
     });
     return this;
   }

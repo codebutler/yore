@@ -647,11 +647,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return;
     }
     f.win = win;
-    if (f.doc.menus.length)
-      installAuxiliaryTitleMenu(win, () =>
+    if (f.doc.menus.length && f.menus)
+      installAuxiliaryTitleMenu(win, f.menus.root, {
         // A modal form elsewhere blocks this one's menu too.
-        activeModalBlocks(f) || !f.menus ? [] : menuRows(f.menus.root),
-      );
+        blocked: () => activeModalBlocks(f) || !f.menus,
+      });
     if (!sheet && placed) {
       // A resizable form's remembered size comes back too.
       const size =

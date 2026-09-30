@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { Color } from "../../std/color.ts";
 import { root, signal } from "../../std/signal.ts";
 import { Menu, menuForShortcut, menuOpening, menuRows, watchMenu } from "./menu-tree.ts";
-import type { MenuItem } from "../menu.ts";
+import type { MenuItem } from "./menu-engine.ts";
 
 /** File (New, -, Open, Recent ▸ One, Two), View (Status Bar ✓). */
 function menus() {

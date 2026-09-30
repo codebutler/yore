@@ -247,7 +247,7 @@ import type { DocumentCfg } from "../documents.ts";
 import { desktopRoot, type WindowHandle } from "../../platform/window.ts";
 
 import type { WidgetNode } from "../../gui/widget-kernel.ts";
-import type { Window as SemanticWindow } from "../../gui/toolkit.ts";
+import type { Menu, Window as SemanticWindow } from "../../gui/toolkit.ts";
 import { setWindowPresenter } from "../../gui/internal/window-presenter.ts";
 import { desktopFontsLoaded } from "../../platform/renderer/desktop-bootstrap.ts";
 import { viewport } from "../../platform/viewport.ts";
@@ -1013,7 +1013,7 @@ export function setWindowIcon(win: WindowHandle | null | undefined, imageUrl?: s
 // window of the program their owner belongs to, sized by the body size set
 // before `show()` (or the default), titled by what `title()` said.
 setWindowPresenter({
-  present(win, { owner, title, bodySize, position, sheet, center, closeRequest }) {
+  present(win, { owner, title, bodySize, position, sheet, center, closeRequest, menu }) {
     const app = owner?.app() ?? "system";
     void doMountWindow(
       {
@@ -1026,6 +1026,7 @@ setWindowPresenter({
         ...(sheet && owner ? { sheet: owner } : {}),
         ...(center ? { center: true } : {}),
         ...(closeRequest ? { onClose: () => closeRequest() } : {}),
+        ...(menu ? { titleMenu: true } : {}),
       },
       win,
     ).then(
@@ -1034,9 +1035,25 @@ setWindowPresenter({
         // have changed while it was being mounted).
         win.title(win.getTitle());
         if (position) win.setGeometry(position);
+        const current = win.getMenu();
+        if (current) setTitleMenu(win, current);
       },
       (error: unknown) =>
         console.warn("[mountWindow] a window built in code failed to show:", error),
     );
   },
+  titleMenu: (win, menu) => setTitleMenu(win, menu),
 });
+
+// A window's titlebar menu (`Window.menu`): the document machinery's title
+// click, one installation per window.
+const titleMenus = new WeakMap<SemanticWindow, () => void>();
+function setTitleMenu(win: SemanticWindow, menu: Menu | null): void {
+  titleMenus.get(win)?.();
+  titleMenus.delete(win);
+  if (!menu) return;
+  void import("../documents.ts").then(({ installAuxiliaryTitleMenu }) => {
+    if (win.getMenu() !== menu) return;
+    titleMenus.set(win, installAuxiliaryTitleMenu(win, menu));
+  });
+}

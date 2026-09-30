@@ -58,6 +58,7 @@ import type {
   TypeIR,
 } from "./ir.ts";
 import { wrenModulePath, wrenServiceName } from "./module-path.ts";
+import { RESERVED_TYPE_NAMES } from "../typing/model.ts";
 import { readTags, type RawTag, type TagSite, type Tags } from "./tags.ts";
 
 export class GenerationError extends Error {
@@ -523,9 +524,12 @@ export function readProgram(
       );
       if (!of) return null;
       const scalar = (t: TypeIR) => ["string", "int", "num", "bool"].includes(t.k) && !t.optional;
-      if (!(of.k === "oneOf" ? of.of.every(scalar) : scalar(of)))
+      // Plain data: a value or a record (converted entry by entry), never
+      // an object the host keeps (a handle) or a block.
+      const data = (t: TypeIR) => (t.k === "value" || t.k === "record") && !t.optional;
+      if (!(of.k === "oneOf" ? of.of.every(scalar) : scalar(of) || data(of)))
         return fail(
-          `a Map's values must be scalars (String, Num or Bool), not ${checker.typeToString(value)}.`,
+          `a Map's values must be scalars (String, Num or Bool) or plain values, not ${checker.typeToString(value)}.`,
         );
       return { k: "map", of };
     }
@@ -1344,18 +1348,28 @@ export function readProgram(
       ir.methods.push({
         name: "each",
         tsName: "each",
+        // Generic in its item (`each(of T)`): the block gets what the list
+        // holds, found from what `items` is at the call.
         params: [
-          { name: "items", tsName: "items", type: { k: "any" } },
+          {
+            name: "items",
+            tsName: "items",
+            type: { k: "any", follows: { k: "list", of: { k: "any", param: "T" } } },
+          },
           {
             name: "render",
             tsName: "render",
-            type: { k: "fn", params: [{ name: "item", tsName: "item", type: { k: "any" } }] },
+            type: {
+              k: "fn",
+              params: [{ name: "item", tsName: "item", type: { k: "any", param: "T" } }],
+            },
           },
         ],
         returns: { k: "void" },
         async: false,
         fluent: true,
         vm: { kind: "each" },
+        typeParams: [{ name: "T" }],
         description:
           "Keeps one child per item of a Signal (or a Fn) holding a List: render makes an item's widget, and an item kept by identity keeps it.",
         docs: '```wren\nimport "gui/toolkit" for Column, Label\nimport "std/signal" for Signal\nvar names = Signal.new(["Ada", "Grace"])\nvar list = Column.new().each(names) {|n| Label.new(n) }\nnames.value = names.value + ["Hedy"]\n```',
@@ -1650,10 +1664,28 @@ export function readProgram(
       );
       return null;
     }
+    // What the signal holds, for the editor's types (`bindText(s)` takes a
+    // Signal of the text): the wire stays any, so a type the mapping cannot
+    // place only loses the annotation.
+    const isReference =
+      (sym.flags & ts.TypeFlags.Object) !== 0 &&
+      ((sym as ts.ObjectType).objectFlags & ts.ObjectFlags.Reference) !== 0;
+    const held =
+      sym.aliasTypeArguments?.[0] ??
+      (isReference ? checker.getTypeArguments(sym as ts.TypeReference)[0] : undefined);
+    const before = problems.length;
+    const follows = held ? mapType(held, { where, position: "param" }) : null;
+    problems.length = before;
     return {
       name: tags.name ?? tsName,
       tsName,
-      params: [{ name: "signal", tsName: param, type: { k: "any" } }],
+      params: [
+        {
+          name: "signal",
+          tsName: param,
+          type: follows ? { k: "any", follows: { ...follows, optional: false } } : { k: "any" },
+        },
+      ],
       returns: { k: "void" },
       async: false,
       fluent: true,
@@ -2129,6 +2161,17 @@ export function readProgram(
       m.service = null;
     }
   }
+  // A name the type notation reserves (`Any`, `Int`, `FilePath`,
+  // `Printable`, `Bytes`) is never a class: an annotation naming it would
+  // mean the notation's type, not the class.
+  for (const name of [
+    ...[...classes.values(), ...synthetic].map((c) => c.name),
+    ...[...out.values()].flatMap((m) => (m.service ? [m.service.name] : [])),
+  ])
+    if (RESERVED_TYPE_NAMES.has(name))
+      problems.push(
+        `class ${name}: the name is reserved by the type notation (sdk/wren/typing/model.ts RESERVED_TYPE_NAMES); rename the class with @wren-name.`,
+      );
   for (const d of deferred)
     if (!d.used)
       problems.push(`g1-deferred.ts: "${d.entry}" matches nothing any more; delete the entry.`);

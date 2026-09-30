@@ -19,17 +19,21 @@ export const Dot = defineClass("Dot", {
     light: method({ color: t.value(Color) }, t.void, "Lights the dot in a colour.", {
       fluent: true,
     }),
-    bindLight: method({ signal: t.any }, t.void, "`light()` that follows a signal.", {
-      wren: "Signal.bind_(this, signal) {|v| this.light(v) }\nreturn this",
-      fluent: true,
-    }),
+    bindLight: method(
+      { signal: t.follows(t.value(Color)) },
+      t.void,
+      "`light()` that follows a signal.",
+      { wren: "Signal.bind_(this, signal) {|v| this.light(v) }\nreturn this", fluent: true },
+    ),
     ring: method({ color: t.value(Color) }, t.void, "Draws a 1px ring inside the dot's edge.", {
       fluent: true,
     }),
-    bindRing: method({ signal: t.any }, t.void, "`ring()` that follows a signal.", {
-      wren: "Signal.bind_(this, signal) {|v| this.ring(v) }\nreturn this",
-      fluent: true,
-    }),
+    bindRing: method(
+      { signal: t.follows(t.value(Color)) },
+      t.void,
+      "`ring()` that follows a signal.",
+      { wren: "Signal.bind_(this, signal) {|v| this.ring(v) }\nreturn this", fluent: true },
+    ),
     glow: method(
       { blurColor: t.value(Color), ringColor: t.optional(t.value(Color)) },
       t.void,

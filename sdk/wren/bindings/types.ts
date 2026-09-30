@@ -46,6 +46,10 @@ export interface WrenType<V = unknown> extends TypeSpec {
   /** The class's type parameter this is (`t.typeParam`): a sample's
    *  `source` is its `T`. The wire is `type`'s, the parameter's bound. */
   readonly param?: string;
+  /** What a value that follows changes gives (`t.follows`): a std/signal
+   *  Signal or Computed of it, or a block returning it. Type information
+   *  for the editor; the wire is `type`'s (any). */
+  readonly follows?: WrenType;
   /** Phantom: never set. */
   readonly __host?: V;
 }
@@ -182,6 +186,13 @@ export const t = {
    *  `PressSample(of T as Widget)`): `of` — its bound — on the wire. */
   typeParam<T extends WrenType>(name: string, of: T): T {
     return { ...of, param: name };
+  },
+
+  /** A value that follows changes to an `of` (`bindText(signal)`,
+   *  `each(items)`): a Signal or Computed of it, or a block giving it.
+   *  Any value on the wire; the VM member reads it. */
+  follows(of: WrenType): WrenType<unknown> {
+    return { type: "any", follows: of };
   },
 
   /** Optional, and the host sees `value` when it is omitted or null. */

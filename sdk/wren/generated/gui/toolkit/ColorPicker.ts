@@ -34,7 +34,7 @@ export const ColorPicker = defineClass("ColorPicker", {
       { fluent: true },
     ),
     bindValue: method(
-      { signal: t.any },
+      { signal: t.follows(t.value(Color)) },
       t.void,
       "Follows a signal with the colour the swatch shows (`value`).",
       { wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this", fluent: true },

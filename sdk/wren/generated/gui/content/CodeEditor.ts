@@ -261,6 +261,7 @@ export const CodeEditor = defineClass("CodeEditor", {
               "variable",
               "object",
               "module",
+              "type",
             ]),
             modifiers: t.list(
               t.enum(["declaration", "static", "library", "binding", "imported", "deprecated"]),
@@ -280,6 +281,7 @@ export const CodeEditor = defineClass("CodeEditor", {
             col: t.num,
             kind: t.enum(["parameter", "type"]),
             label: t.string,
+            insert: t.optional(t.string),
           }),
         ),
       },

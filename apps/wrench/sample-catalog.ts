@@ -235,4 +235,10 @@ export const SAMPLES: readonly SampleEntry[] = [
     description: "A document app: a window per .jot file, with drafts, Save…, recents and Undo.",
     icon: "notebook",
   },
+  {
+    file: "memo.wrench",
+    title: "Memo",
+    description: "Formatted letters: bold, italic, underline and lists, exported as a web page.",
+    icon: "article",
+  },
 ];

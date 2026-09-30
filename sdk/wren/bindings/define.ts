@@ -153,6 +153,9 @@ export interface MethodDesc<
   /** A host method whose TypeScript returns `this`: the Wren method returns
    *  its receiver, so a chain reads the same in both (nothing crosses back). */
   readonly fluent?: boolean;
+  /** A generic method's own type parameters (`each(of T)`), named by its
+   *  params' `t.typeParam`s: bound at a call from what it is given. */
+  readonly typeParams?: readonly TypeParamDesc[];
 }
 
 /** A constructor. Each entry is one arity: a constructor cannot delegate to
@@ -229,6 +232,7 @@ type MethodOptions = {
   readonly internal?: boolean;
   readonly docs?: string;
   readonly fluent?: boolean;
+  readonly typeParams?: readonly TypeParamDesc[];
 };
 
 export function method<
@@ -251,6 +255,7 @@ export function method<
     ...(options?.internal ? { internal: true } : {}),
     ...(options?.docs ? { docs: options.docs } : {}),
     ...(options?.fluent ? { fluent: true } : {}),
+    ...(options?.typeParams?.length ? { typeParams: options.typeParams } : {}),
   };
 }
 
@@ -702,7 +707,10 @@ type AllEvents<C, D extends number = 8> = [D] extends [never]
 
 /** `fire.Click({})`, `fire.MouseDown({ button, x, y })`. */
 export type Fire<E> = {
-  readonly [K in keyof E]: E[K] extends EventDesc<infer A> ? (args: ArgsOf<A>) => void : never;
+  // Readonly like a return (`Outgoing`): the binding only reads a sample.
+  readonly [K in keyof E]: E[K] extends EventDesc<infer A>
+    ? (args: Outgoing<ArgsOf<A>>) => void
+    : never;
 };
 
 /** The host members of one record of props. */

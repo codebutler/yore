@@ -45,10 +45,12 @@ export const VirtualList = defineClass("VirtualList", {
       { fluent: true },
     ),
     getKeys: method({}, t.list(t.string), "The rows' keys, in order."),
-    bindKeys: method({ signal: t.any }, t.void, "`keys()` that follows a signal.", {
-      wren: "Signal.bind_(this, signal) {|v| this.keys(v) }\nreturn this",
-      fluent: true,
-    }),
+    bindKeys: method(
+      { signal: t.follows(t.list(t.string)) },
+      t.void,
+      "`keys()` that follows a signal.",
+      { wren: "Signal.bind_(this, signal) {|v| this.keys(v) }\nreturn this", fluent: true },
+    ),
     setRow: method(
       { key: t.string, widget: t.handle(WidgetNode) },
       t.void,

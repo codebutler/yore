@@ -55,10 +55,24 @@ export const DataTable = defineClass("DataTable", {
       "Sets the rows. Widgets in cells of rows that are gone are disposed.",
       { fluent: true },
     ),
-    bindData: method({ signal: t.any }, t.void, "`data()` that follows a signal.", {
-      wren: "Signal.bind_(this, signal) {|v| this.data(v) }\nreturn this",
-      fluent: true,
-    }),
+    bindData: method(
+      {
+        signal: t.follows(
+          t.list(
+            t.record({
+              id: t.string,
+              cells: t.list(t.oneOf(t.string, t.num, t.handle(Widget))),
+              sortKeys: t.optional(t.list(t.oneOf(t.string, t.num))),
+              selected: t.optional(t.bool),
+              muted: t.optional(t.bool),
+            }),
+          ),
+        ),
+      },
+      t.void,
+      "`data()` that follows a signal.",
+      { wren: "Signal.bind_(this, signal) {|v| this.data(v) }\nreturn this", fluent: true },
+    ),
     persist: method(
       { key: t.string },
       t.void,

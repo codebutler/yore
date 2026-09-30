@@ -51,16 +51,18 @@ export const NavGroup = defineClass("NavGroup", {
       fluent: true,
     }),
     isBackEnabled: method({}, t.bool, "Whether Back is enabled."),
-    bindBackEnabled: method({ signal: t.any }, t.void, "`backEnabled()` that follows a signal.", {
-      wren: "Signal.bind_(this, signal) {|v| this.backEnabled(v) }\nreturn this",
-      fluent: true,
-    }),
+    bindBackEnabled: method(
+      { signal: t.follows(t.bool) },
+      t.void,
+      "`backEnabled()` that follows a signal.",
+      { wren: "Signal.bind_(this, signal) {|v| this.backEnabled(v) }\nreturn this", fluent: true },
+    ),
     forwardEnabled: method({ on: t.optional(t.bool) }, t.void, "Enables or greys out Forward.", {
       fluent: true,
     }),
     isForwardEnabled: method({}, t.bool, "Whether Forward is enabled."),
     bindForwardEnabled: method(
-      { signal: t.any },
+      { signal: t.follows(t.bool) },
       t.void,
       "`forwardEnabled()` that follows a signal.",
       {

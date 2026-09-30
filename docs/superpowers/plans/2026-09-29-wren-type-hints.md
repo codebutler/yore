@@ -256,6 +256,7 @@ undo.pop().label         // possibly-null, then Edit's members
   class Map(of K, V) is Sequence(of MapEntry(of K, V)) { [key as K] as V or Null }
   ```
 
+  **As built (T6a):** core.wren is a type overlay, not a member source. The core's members, parameter names and docs still come from the VM's source and `docs/wren/core`; a head in core.wren adds types to the member with the same Wren signature (`typing/core.test.ts` refuses a head or superclass the VM does not have). A static method's own parameters stay its own (`static filled(of E)(size, element as E) as List(of E)`); a constructor sees its class's. `CORE_RETURNS` had `List.swap` returning a List; the VM returns null, and core.wren says so.
 - `Fn` is written with its signature when it matters: `Fn(Contact) as Bool`.
 - Inference through nested arguments is capped at three levels in one chain (a guard, not a language rule).
 
@@ -281,18 +282,20 @@ There is no nullable sign: a value that may be null is `T or Null`. Descriptor `
 
 ### 3.7 Num and Int
 
-Wren has one number class. `Int`, `FilePath`, `Text` and `Bytes` are **refinement names**: type-only aliases the generator already distinguishes.
+Wren has one number class. `Int`, `FilePath`, `Printable` and `Bytes` are **refinement names**: type-only aliases the generator already distinguishes.
 
 | Name | Is | Checked as |
 |---|---|---|
 | `Int` | a Num that is whole | Num; a literal `1.5` passed to an `Int` is reported; nothing else is |
 | `FilePath` | a String naming a file | String |
-| `Text` | any value, shown as text | Any |
+| `Printable` | any value, taken as its text (what `System.print` does with it) | Any |
 | `Bytes` | a String used as bytes | String |
 
 `Any` and the four refinement names are built into the notation: they name no class and live in no module, so `unknown-type` and `not-imported` never apply to them.
 
 The file-path refinement was first spelled `Path`. That name was already a class, `gui/drawing`'s `Path`, and the collision made `Path.new().moveTo` read as a String in T5c. It is `FilePath` (a plain word, no collision), and `Path` is the drawing class wherever it is written.
+
+The any-value refinement was first spelled `Text`, and the Text app's scripting class (`import "apps" for Text`) already had that name: Buzz's prelude, annotated `text as Text`, got `not-imported Text is in module "apps"`. It is `Printable` — any value, taken as its text, as `System.print` takes it. So neither collision can happen a third time, `RESERVED_TYPE_NAMES` (`typing/model.ts`: `Any` and the refinements) may name no class: the bindings generator refuses one, and `typing/reserved.test.ts` checks every class the library loads (core, desktop, generated, Wren library modules, scriptable apps).
 
 ### 3.8 Inference: only what is certain
 
@@ -335,7 +338,7 @@ Everything is already in `TypeIR`. Today `bindingReturn` (`sdk/wren/language/lib
 | Descriptor | Type |
 |---|---|
 | `t.string` / `t.num` / `t.bool` | `String` / `Num` / `Bool` |
-| `t.int`, `t.path`, `t.text`, `t.bytes` | `Int`, `FilePath`, `Text`, `Bytes` |
+| `t.int`, `t.path`, `t.text`, `t.bytes` | `Int`, `FilePath`, `Printable`, `Bytes` |
 | `t.any` | `Any` |
 | `t.void` | `Null` |
 | `t.enum(["a","b"])` | `"a" or "b"` |
@@ -587,6 +590,8 @@ Each slice is one PR against `wrench-integration`. "Fork" marks a `codebutler/wr
 | T12 | Docs | `docs/wren/` language page on annotations with runnable examples; Wrench help. | T8 |
 
 T4 can run in parallel with T1–T3. T3 is the first slice a user sees.
+
+**As built (T7a):** the printer is everywhere the editor shows a type — hover (`name as Type`), signature help, member hover, declaration tabs (real annotated Wren from the members' own types, every overload), `typed` and `SIGNATURES.md`. A map literal's keys are inferred like its values, so `{"a": 1}` is `Map(of String, Num)`. Declaration files, the round-trip gate, `@wren-type` in the notation and annotated runtime heads are T7b.
 
 ### Risks
 

@@ -15,6 +15,7 @@
 // revert policies (window-policy-state.ts), the VFS version API, and the
 // toolkit's HistoryPanel. No app code, no native handles.
 
+import type { Window } from "../../../gui/toolkit.ts";
 import {
   EMPTY_HISTORY_SAVED,
   EMPTY_HISTORY_TIMELINE,
@@ -22,8 +23,7 @@ import {
   type HistoryPanelSaved,
   type HistoryPanelVersion,
   type HistoryTimeline,
-  type Window,
-} from "../../../gui/toolkit.ts";
+} from "../../../gui/document-history.ts";
 import { root, signal } from "../../../std/signal.ts";
 import { followById } from "../../files/follow.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";

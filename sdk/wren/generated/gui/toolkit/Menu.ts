@@ -100,7 +100,7 @@ export const Menu = defineClass("Menu", {
     text: method({ value: t.text }, t.void, "Sets what the item shows.", { fluent: true }),
     getText: method({}, t.string, "What the item shows."),
     bindText: method(
-      { signal: t.any },
+      { signal: t.follows(t.string) },
       t.void,
       "`text()` that follows a signal (for as long as the code that made the item lives — a view's bindings end with the view).",
       { wren: "Signal.bind_(this, signal) {|v| this.text(v) }\nreturn this", fluent: true },
@@ -110,7 +110,7 @@ export const Menu = defineClass("Menu", {
     }),
     isChecked: method({}, t.bool, "Whether the item shows a check mark."),
     bindChecked: method(
-      { signal: t.any },
+      { signal: t.follows(t.bool) },
       t.void,
       "`checked()` that follows a signal: an open menu shows the change.",
       { wren: "Signal.bind_(this, signal) {|v| this.checked(v) }\nreturn this", fluent: true },
@@ -136,10 +136,12 @@ export const Menu = defineClass("Menu", {
       { fluent: true },
     ),
     isEnabled: method({}, t.bool, "Whether the item can be picked."),
-    bindEnabled: method({ signal: t.any }, t.void, "`enabled()` that follows a signal.", {
-      wren: "Signal.bind_(this, signal) {|v| this.enabled(v) }\nreturn this",
-      fluent: true,
-    }),
+    bindEnabled: method(
+      { signal: t.follows(t.bool) },
+      t.void,
+      "`enabled()` that follows a signal.",
+      { wren: "Signal.bind_(this, signal) {|v| this.enabled(v) }\nreturn this", fluent: true },
+    ),
     visible: method(
       { value: t.bool },
       t.void,
@@ -147,10 +149,12 @@ export const Menu = defineClass("Menu", {
       { fluent: true },
     ),
     isVisible: method({}, t.bool, "Whether the item is in its menu."),
-    bindVisible: method({ signal: t.any }, t.void, "`visible()` that follows a signal.", {
-      wren: "Signal.bind_(this, signal) {|v| this.visible(v) }\nreturn this",
-      fluent: true,
-    }),
+    bindVisible: method(
+      { signal: t.follows(t.bool) },
+      t.void,
+      "`visible()` that follows a signal.",
+      { wren: "Signal.bind_(this, signal) {|v| this.visible(v) }\nreturn this", fluent: true },
+    ),
     icon: method(
       { name: t.optional(t.string) },
       t.void,

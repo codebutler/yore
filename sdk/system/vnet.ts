@@ -161,6 +161,8 @@ interface NetworkStack {
     }): Promise<BridgeInterface | undefined>;
     remove(iface: BridgeInterface): Promise<void>;
   };
+  /** Stops the stack: timers, pending work and every binding (fork #1). */
+  dispose(): Promise<void>;
   routes: {
     add(opts: { destination: string; via: NetworkInterface; metric?: number }): RouteHandle;
     list(): readonly { destination: string }[];
@@ -642,6 +644,11 @@ async function disableNow() {
   // tearing down the stack disposes the underlying UDP sockets.
   try {
     if (bridge && stack) await stack.interfaces.remove(bridge);
+  } catch {}
+  // Stop the stack itself: its timers and pending work would otherwise keep
+  // running (and keep a dropped stack alive) after the network is down.
+  try {
+    await stack?.dispose();
   } catch {}
 
   stack = null;

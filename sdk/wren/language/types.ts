@@ -64,6 +64,9 @@ export interface LangMember {
   readonly fluent?: boolean;
   /** Its parameters, for a method, constructor or setter (this arity). */
   readonly params?: readonly LangParam[];
+  /** A generic method's own type parameters (`map(of U)(fn)`): bound at a
+   *  call from what it is given (sdk/wren/typing/infer.ts). */
+  readonly typeParams?: readonly { readonly name: string; readonly bound?: Type }[];
   /** Where it is written; a library member's is its declaration. */
   readonly definition?: Definition;
   /** Declared `foreign`: its body is the host's. */
@@ -221,7 +224,7 @@ export interface LanguageProvider {
 /** A resolved name or chain: what hover shows, Go to Definition opens, and
  *  completion offers members of. */
 export interface Resolution {
-  readonly kind: "local" | "param" | "field" | "member" | "class" | "global" | "this";
+  readonly kind: "local" | "param" | "field" | "member" | "class" | "global" | "this" | "type";
   readonly name: string;
   /** The value's type after this step, when known. */
   readonly type?: Type;
@@ -232,6 +235,22 @@ export interface Resolution {
   readonly cls?: LangClass;
   readonly global?: LangGlobal;
   readonly definition?: Definition;
+  /** For a name in a type position that is no class (T5d). */
+  readonly typeName?: TypeNameInfo;
+}
+
+/** A name that exists only in types: a type parameter (`T` of `Stack`), a
+ *  record (`Contact`), or one of the notation's own (`Any`, `Int`, …). */
+export interface TypeNameInfo {
+  readonly kind: "param" | "record" | "builtin";
+  /** A type parameter's class, record or member (`Stack`, `map`). */
+  readonly owner?: string;
+  /** A type parameter's bound. */
+  readonly bound?: Type;
+  /** A record's fields as written (`name as String, phone as String or Null`). */
+  readonly fields?: string;
+  /** A built-in name's meaning. */
+  readonly description?: string;
 }
 
 /** A hover: a headline, the documentation under it, and Help's page. */
@@ -269,7 +288,9 @@ export type SymbolKind =
   | "field"
   | "variable"
   | "parameter"
-  | "object";
+  | "object"
+  /** A record or a type parameter: a name that exists only in types. */
+  | "type";
 
 /** One named thing the program declares or uses, whoever declared it. */
 export interface SymbolInfo {
@@ -384,6 +405,9 @@ export type DiagnosticSeverity = "error" | "warning" | "info";
 export type DiagnosticCode =
   /** A typed receiver's class has no member by that name. */
   | "unknown-member"
+  /** A name in a type position that no class, record, type parameter or
+   *  built-in type answers. */
+  | "unknown-type"
   /** A bare name inside a class that is no local and no member of `this`
    *  (a misspelt or renamed control). */
   | "unknown-name"
@@ -537,6 +561,9 @@ export type SemanticTokenType =
   | "variable"
   /** Something the provider defines (Wrench's controls). */
   | "object"
+  /** A name that exists only in types: a record, a type parameter, `Any`,
+   *  `Int`, `FilePath`, `Printable`, `Bytes`. */
+  | "type"
   /** An import's module path (`"system/files"`). */
   | "module";
 
@@ -581,4 +608,7 @@ export interface InlayHint {
   readonly col: number;
   readonly kind: "parameter" | "type";
   readonly label: string;
+  /** What writing the hint into the text inserts at its place: a type
+   *  hint's annotation (` as Contact or Null`). */
+  readonly insert?: string;
 }

@@ -119,7 +119,7 @@ export const membersCodeEditor = (o: M.CodeEditor): ClassImpl<typeof D.CodeEdito
         o.semanticTokens([...a.tokens]);
       },
       inlayHints: (a, _c) => {
-        o.inlayHints([...a.hints]);
+        o.inlayHints(a.hints.map((x) => ((r) => ({ ...compact(r) }))(x)));
       },
       codeActions: (a, _c) => {
         o.codeActions(nul(a.lines));
@@ -784,7 +784,9 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.RichTextEditor, {
     new: (a, _c) =>
       wrapRichTextEditor.wrap(
-        new M.RichTextEditor(literal(a.profile, ["word-processor"] as const)),
+        new M.RichTextEditor(
+          a.profile == null ? undefined : literal(a.profile, ["word-processor"] as const),
+        ),
       ),
   }),
   constructorsOf(D.WebView, { new: (_a, _c) => wrapWebView.wrap(new M.WebView()) }),

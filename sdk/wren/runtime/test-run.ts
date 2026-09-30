@@ -82,6 +82,7 @@ import { menuRows, type Menu } from "../../gui/internal/menu-tree.ts";
 import { setWindowPresenter, type WindowShowRequest } from "../../gui/internal/window-presenter.ts";
 import type { Window } from "../../gui/internal/widgets/window.ts";
 import type { WidgetEvent } from "../../platform/renderer/types.ts";
+import type { RichTextEmbedClick } from "../../platform/renderer/rich-text-contract.ts";
 
 /** One moment's local date and time, as the Date value's fields. */
 function localFields(ms: number) {
@@ -1019,6 +1020,17 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       case "Focus":
       case "Blur":
         tree.inputs.observeFocus({ id: w.id, focused: event === "Focus" });
+        return true;
+      case "EmbedClick":
+        // A rich-text page's click: on an embed ({ embed }), or on none (null).
+        renderer.emit(
+          {
+            type: "rich-text-embed",
+            id: w.id,
+            embed: (data.embed ?? null) as RichTextEmbedClick | null,
+          },
+          tree,
+        );
         return true;
       case "Paint":
         if (w instanceof PictureBox) {

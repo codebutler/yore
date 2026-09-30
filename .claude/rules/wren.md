@@ -63,9 +63,14 @@ lookup, and never hand-builds a completion list.
   Descriptions are the authored `docs/wren/{core,desktop}/*.md` pages. Load
   it once with `loadWrenLibrary(fetchText, APPS)` (an injected fetch —
   nothing loads at import) and pass `library: () => signal.get()`; queries
-  before it lands answer from the program alone. `CORE_RETURNS` is the one
-  table of core return classes (the VM source has no types): extend it when
-  a chain through a core member should keep typing.
+  before it lands answer from the program alone. **Types come from
+  annotations** (`language/declared.ts`, keyed by Wren signature so each
+  overload keeps its own): the core's from `sdk/wren/typing/core.wren`, a
+  body-less declaration file the VM never compiles (the members, names and
+  docs still come from the VM's source; `typing/core.test.ts` fails when a
+  head names a member or superclass the VM does not have), and a library
+  module written in Wren from its own source (`std/signal`'s `Signal(of
+  T)`). To type a core member, annotate its head in `core.wren`.
 - **The provider** (`types.ts` `LanguageProvider`) is what an app adds.
   Every method but `units` is optional, and the service calls them on every
   query (cheap reads of current state — no invalidation):
@@ -145,8 +150,8 @@ lookup, and never hand-builds a completion list.
   `SortedList(of Edit)` gives Edit; iterating a Map gives MapEntries),
   `asSeenFrom` (a member's declared type with the owner's type parameters
   replaced by the receiver's arguments: a `PressSample(of Button)`'s
-  `source` is a Button) and `label` (`List<Contact>`, `Map<Contact>` by its
-  value; T7 switches it to the notation). The service's `TypeEnv` reads
+  `source` is a Button) and `label` — the annotation notation itself
+  (`typing/print.ts`), less arguments that say nothing (T7). The service's `TypeEnv` reads
   `LangClass.typeParams`/`superclassType` (user classes from the outline,
   generated classes via `classDeclOf`). A union's members are those every
   alternative has; its completion type is keyed by its label.
@@ -158,9 +163,34 @@ lookup, and never hand-builds a completion list.
   field is its declaration line only; a method's or getter's body is never
   read. `Timers.every`'s block gets no argument (`t.fn({})`), so `{|t| … }`
   is untyped by design.
+- **A generic's arguments come from the call** (§ 3.4, T6,
+  `typing/infer.ts` `unify`/`close`): a constructor's class arguments and a
+  generic method's own from each argument's certain type, then a trailing
+  one-line block's body (`Signal.new(0)` is `Signal(of Num)`,
+  `Signal.computed { n.value.count }` `Computed(of Num)`, `xs.map {|x|
+  x.name }` `Sequence(of String)`). A block's parameters come from the
+  declared `Fn(…)` the callee takes, seen from the receiver, with the
+  method's parameters from the call's other arguments (`reduce(0) {|sum, x|
+  … }`). Two disagreeing answers or an `Any` bind nothing, and what is left
+  open is its bound or `Any` — a class whose arguments are all `Any` is the
+  bare class (`ops.ts` `known`), so a bare `Map`'s entries are `MapEntry`.
+  A generic given nothing stays bare (`Stack.new()` is `Stack`). The call
+  sites ride the chain walk (`CallSite`: the argument list's and block's
+  token spans).
+- **One notation (T7):** everything the editor shows is written as a
+  program would write it. Hover reads `(variable) words as List(of
+  String)` (a class object stays `: class Button`), signature help and a
+  member's hover print its head (`language/heads.ts` `memberHead`:
+  `find(name as String) as Contact or Null`, `map(of U)(transformation as
+  Fn(T) as U) as Sequence(of U)`), a binding's `typed` line and
+  `docs/wren/SIGNATURES.md` use the same printer (a parameter without its
+  `or Null`: the shorter arity is the absence), and a declaration tab is
+  real annotated Wren (`class List(of T) is Sequence(of T) {`, every
+  overload its own head). `parameterSpans` reads those labels bracket- and
+  quote-aware, skipping a method's `(of U)`.
 - **Known gaps:** a record's fields by string (`Files.list(p)[0]["name"]`,
-  T9), a parameter the runtime does not describe, and core members' results
-  beyond `CORE_RETURNS`/`ELEMENT_BLOCKS` (T6's `core.wren`); chains through
+  T9), a parameter the runtime does not describe, and a block on several
+  lines (its result is its `return`, which is not read); chains through
   them stop. Completion offers the members of a typed chain, never of an
   untyped one.
 
@@ -831,6 +861,12 @@ survives), `value(ValueDesc)` (plain data, a class on the Wren side),
 Wren classes — handles of different classes count), `optional(x)` (trailing
 params become shorter arity overloads; the host sees null), `default(x, v)`.
 `classRef("Menu")` names a class inside its own descriptor (`Menu.add(item)`).
+`follows(of)` is any value on the wire that the editor types as a std/signal
+`Signal(of X) or Computed(of X) or Fn() as X` (a generated `bind<X>(signal)`
+follows what its setter takes; `each(items)` a `List(of T)`); a method's
+`typeParams` option (`[{ name: "T" }]`) makes it generic (`each(of T)`: its
+`t.typeParam("T", t.any)` params are bound at a call from what it is given,
+so `list.each(names) {|name| … }` types `name`).
 `defineService` (methods, static `props`, `constants`), `defineClass`
 (props/methods/events → `on<Event>(fn)`, `constructors`), `defineValue`
 (fields and `fieldDocs`, `extends`, host `statics`, VM `constructors`,

@@ -1,0 +1,132 @@
+apps/burst/index.ts
+  h_74fbce6cd3ee90 166,288
+apps/burst/view.ts
+  h_74fbce6cd3ee90 204
+apps/flash/flash-window.ts
+  h_74fbce6cd3ee90 6,17-21,60,129-133,135-167,174
+apps/flash/index.ts
+  h_74fbce6cd3ee90 7,24-25,30
+apps/flash/view.ts
+  h_74fbce6cd3ee90 12,22-24,40-42
+apps/help/sdk-index.json
+  h_74fbce6cd3ee90 1
+apps/retro/index.ts
+  h_74fbce6cd3ee90 9,29-36
+apps/retro/retro-window.ts
+  h_74fbce6cd3ee90 20,49-53,94,266-269,271-278,280-314,316-328
+apps/retro/view.ts
+  h_74fbce6cd3ee90 11,23-25,42-44
+apps/wrench/code-view.ts
+  h_74fbce6cd3ee90 26,338-353,377,410
+apps/wrench/collab-model.ts
+  h_74fbce6cd3ee90 65-67,397-399,511
+apps/wrench/help.md
+  h_74fbce6cd3ee90 1242-1280
+apps/wrench/index.ts
+  h_74fbce6cd3ee90 104,400,1041,1047-1050,1111
+apps/wrench/project-properties-view.ts
+  h_74fbce6cd3ee90 4-8,13,17,19-22,25,30,32-36,45-46,49-65,71-75,109,116,120-224,226-244
+apps/wrench/project-store.test.ts
+  h_74fbce6cd3ee90 8,104-110,140
+apps/wrench/samples.test.ts
+  h_74fbce6cd3ee90 18,549,567
+apps/wrench/view.test.ts
+  h_74fbce6cd3ee90 7,9,252,520-525,529,538,553-555,590,669,817
+apps/wrench/view.ts
+  h_74fbce6cd3ee90 76,277,623-640,773-784,1280,1285,1301,1316-1320,1325-1332,2135,2235,2240-2246,2248-2257,2264,2357-2363,2376,2382,2385-2386,2406,2564,2567
+docs/superpowers/plans/2026-09-29-wrench-g3.md
+  h_74fbce6cd3ee90 1-84
+docs/wren/SIGNATURES.md
+  h_74fbce6cd3ee90 90-91,94-95,1945-1946,1951-1962,1965-1966,1973,1976-1979,1982,1985-2002,2006-2008,2019,2021,2497-2502,3191-3204,3212-3215
+sdk/gui/commands.ts
+  h_74fbce6cd3ee90 9,24
+sdk/gui/environment-overlays.test.ts
+  h_74fbce6cd3ee90 9,292-327
+sdk/gui/internal/menu-tree.test.ts
+  h_74fbce6cd3ee90 5-7,32,112-189
+sdk/gui/internal/menu-tree.ts
+  h_74fbce6cd3ee90 3-6,10-11,14,16-17,22-28,50-57,64,67-73,77-78,94,103-109,114,123-151,156,165-170,176,185-276,292,301-315,331,360,376-412,449-467,481-495,498,500-502,528-544,550-559
+sdk/gui/internal/widgets/dock-layout.test.ts
+  h_74fbce6cd3ee90 27,33-34,508,514-515,518,1108-1109,1440-1443,1445,1453,1459-1462,1467,1470-1473,1487,1500,1514
+sdk/gui/internal/widgets/dock-layout.ts
+  h_74fbce6cd3ee90 4,98-102,338-345,368-371,620-624,626-644,648,658,906,1218,1690,1693-1694,1696,1699-1700,1912
+sdk/gui/internal/widgets/dock-panel-frame.ts
+  h_74fbce6cd3ee90 3,22-24,41-43,53,134,394
+sdk/gui/internal/widgets/tab-strip-overflow.test.ts
+  h_74fbce6cd3ee90 7,12,62,67,185
+sdk/gui/internal/widgets/tab-strip-overflow.ts
+  h_74fbce6cd3ee90 20,142-150
+sdk/gui/internal/widgets/tool-button.ts
+  h_74fbce6cd3ee90 5,12-27,45-52,56-57,95-118,128-132,168-169,178,189,191,197-198
+sdk/gui/internal/widgets/tool-palette.test.ts
+  h_74fbce6cd3ee90 358-363,373,418,420
+sdk/gui/internal/widgets/tool-palette.ts
+  h_74fbce6cd3ee90 24,42,101,121,286-290,292-305
+sdk/gui/internal/widgets/toolbar.test.ts
+  h_74fbce6cd3ee90 4,7,90-91,138,180,192,204,207,209
+sdk/gui/internal/widgets/toolbar.ts
+  h_74fbce6cd3ee90 26,122-125,230
+sdk/gui/menu.ts
+  h_74fbce6cd3ee90 37,61-64,89-91,104,430-435,439,442-462,465,546-548,574-576,580-584,592,611-612,614,659,661,663-665,669-689,700-735,826,831,985,998
+sdk/system/apps.ts
+  h_74fbce6cd3ee90 316,321-324
+sdk/system/program.ts
+  h_74fbce6cd3ee90 18-25,68-202
+sdk/system/program/internal/program.ts
+  h_74fbce6cd3ee90 5-11,19-21,26-41,43,53,55,57,68-102
+sdk/system/scripting/internal/droplet-manifest.test.ts
+  h_74fbce6cd3ee90 17,231,234-265
+sdk/system/scripting/internal/droplet-manifest.ts
+  h_74fbce6cd3ee90 103-146,166-167,236-237,246
+sdk/wren/droplets.ts
+  h_74fbce6cd3ee90 69,331-334,347-356,501-504,553
+sdk/wren/generated/gui/bars/ToolButton.ts
+  h_74fbce6cd3ee90 4,7,23-32,40-49
+sdk/wren/generated/gui/bars/host.ts
+  h_74fbce6cd3ee90 11,146-152
+sdk/wren/generated/gui/toolkit/Menu.ts
+  h_74fbce6cd3ee90 6,8,32-39,48-76,85-89,102-107,112-131,139-142,150-198,209-215,241-249,255-261,264
+sdk/wren/generated/gui/toolkit/MenuOpenEvent.ts
+  h_74fbce6cd3ee90 1-14
+sdk/wren/generated/gui/toolkit/host.ts
+  h_74fbce6cd3ee90 1686-1692,1701-1733,1741-1747,1769-1771,1777-1781
+sdk/wren/generated/gui/toolkit/index.ts
+  h_74fbce6cd3ee90 102,202,206,308
+sdk/wren/generated/system/program/OpenEvent.ts
+  h_74fbce6cd3ee90 1-14
+sdk/wren/generated/system/program/Program.ts
+  h_74fbce6cd3ee90 6-7,30-61
+sdk/wren/generated/system/program/UrlEvent.ts
+  h_74fbce6cd3ee90 1-18
+sdk/wren/generated/system/program/host.ts
+  h_74fbce6cd3ee90 17-44
+sdk/wren/generated/system/program/index.ts
+  h_74fbce6cd3ee90 5-6,8,10,14
+sdk/wren/program-vm.test.ts
+  h_74fbce6cd3ee90 47-77
+sdk/wren/runtime/made-app.test.ts
+  h_74fbce6cd3ee90 8,15,24,41-43,48,87,90,128-152
+sdk/wren/runtime/made-app.ts
+  h_74fbce6cd3ee90 15-22,25-27,56-58,70,132-136,140,143-159,170-171,182-186,193,212-227
+sdk/wren/runtime/project-model.test.ts
+  h_74fbce6cd3ee90 7,9-12,116-160
+sdk/wren/runtime/project-model.ts
+  h_74fbce6cd3ee90 43,77-222,258,269-275,422-423,506,514-515,601,628-633,637
+sdk/wren/runtime/run-menus.test.ts
+  h_74fbce6cd3ee90 6,116,119,125-126
+sdk/wren/runtime/runtime.ts
+  h_74fbce6cd3ee90 161-165,341-344,1107,2338-2340
+shell/file-manager/version-history.ts
+  h_74fbce6cd3ee90 244-249
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "8c0d6dd308d484e03084bc64912df0727450e8b1",
+  "prompts": {},
+  "humans": {
+    "h_74fbce6cd3ee90": {
+      "author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

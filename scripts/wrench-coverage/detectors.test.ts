@@ -71,8 +71,8 @@ describe("serviceMember", () => {
 });
 
 describe("clipboardBeyondText", () => {
-  test("false today — Clipboard is still the text-only four members", () => {
-    expect(d.clipboardBeyondText()).toBe(false);
+  test("true — Clipboard now has image members beyond the original text-only four", () => {
+    expect(d.clipboardBeyondText()).toBe(true);
   });
 });
 

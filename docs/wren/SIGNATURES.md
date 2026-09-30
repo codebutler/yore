@@ -635,6 +635,20 @@ A piece of styled text: immutable, composed like a widget.
 - `link(_)` → `gui/styled-text.Run.link` — `link(href: string) → Run`. Make the run a link. Clicking it opens href through the desktop's URL handler, unless the widget showing it has an `onLink` handler.
 - `hover(_)` → `gui/styled-text.Run.hover` — `hover(style: Run) → Run`. How the run's link looks while the pointer is over it: the style of another run, `.link(url).hover(run().underline())` (its text, if any, is not used).
 
+## FieldGroup (class is Widget, import "gui/toolkit")
+
+Fields that submit together: Enter in one of them raises onSubmit.
+
+- `static new()` (Wren) — `new()`. Makes an empty group.
+- `onSubmit(_)` → `gui/toolkit.FieldGroup.onSubmit` — `onSubmit(fn: Fn(e))`. The user submitted the group (Enter in one of its fields).
+
+## Grid (class is Widget, import "gui/toolkit")
+
+A grid of `columns` equal columns; its children fill it row by row.
+
+- `static new()` (Wren) — `new()`. Makes a grid of `columns` columns.
+- `static new(_)` (Wren) — `new(columns: num?)`. Makes a grid of `columns` columns.
+
 ## Heading (class is Widget, import "gui/toolkit")
 
 A heading, level 1 (largest) to 6. Its level sets its size and weight from the toolkit's type scale (28, 22, 18, 16, 14 and 13 pixels, bold); `size` or `weight` set afterwards win.
@@ -660,6 +674,12 @@ The caption of a Fieldset.
 - `static new()` (Wren) — `new()`. Makes a caption.
 - `static new(_)` (Wren) — `new(text: string?)`. Makes a caption.
 
+## Article (class is Widget, import "gui/toolkit")
+
+A self-contained piece of reading — a post, a help page — as one column of text blocks.
+
+- `static new()` (Wren) — `new()`. Makes an empty article.
+
 ## Radio (class is CheckControl, import "gui/toolkit")
 
 One of a set of options, only one of which is on: the radios with the same group name are a set.
@@ -667,6 +687,14 @@ One of a set of options, only one of which is on: the radios with the same group
 - `static new()` (Wren) — `new()`. Makes a radio, on or off.
 - `static new(_)` (Wren) — `new(checked: bool?)`. Makes a radio, on or off.
 - `group(_)` → `gui/toolkit.Radio.group` — `group(value: string)`. Sets the name of the set this radio belongs to.
+
+## InlineCode (class is Widget, import "gui/toolkit")
+
+A run of code inside text, in the monospace face; `chip()` gives it a tinted box.
+
+- `static new()` (Wren) — `new()`. Makes inline code from its text (or runs).
+- `static new(_)` (Wren) — `new(parts: (string | Run | List<string | Run>)?)`. Makes inline code from its text (or runs).
+- `chip()` → `gui/toolkit.InlineCode.chip` — `chip()`. Draws it in a small tinted, bordered box.
 
 ## Progress (class is Widget, import "gui/toolkit")
 
@@ -965,6 +993,25 @@ The base of every widget: its text, children, layout, colours and input events.
 - `onWheel(_)` → `gui/toolkit.Widget.onWheel` — `onWheel(fn: Fn(e))`. The user turned the mouse wheel (or scrolled a trackpad) over the widget.
 - `onResize(_)` → `gui/toolkit.Widget.onResize` — `onResize(fn: Fn(e))`. The widget's laid-out size changed — or, since the event bubbles, the size of a descendant that is watched too: the sample's `id` says whose.
 
+## Surface (class is Widget, import "gui/toolkit")
+
+A layer over the desktop, above every window — a full-screen canvas, a floating panel. `open()` puts it up; position it with `fixed()` and the edge offsets. A closed surface cannot open again.
+
+- `static new()` (Wren) — `new()`. Makes a surface that is not up yet.
+- `static new(_)` (Wren) — `new(options: {shadow: bool?, marker: string?}?)`. Makes a surface that is not up yet.
+- `open()` → `gui/toolkit.Surface.open` — `open()`. Puts the surface up on the desktop.
+- `close()` → `gui/toolkit.Surface.close` — `close()`. Takes the surface down and disposes it.
+
+## Overlay (class is Surface, import "gui/toolkit")
+
+A full-screen layer over the whole desktop (Quick Look, a picture viewer): a dimming backdrop and whatever panel it holds. A press on the backdrop itself, or Escape when `dismissOnEscape` is set, reports `onDismiss`; the program decides whether to close it.
+
+- `static new()` (Wren) — `new()`. Makes a hidden overlay; `open()` shows it.
+- `static new(_)` (Wren) — `new(options: {dismissOnEscape: bool?, shadow: bool?, marker: string?}?)`. Makes a hidden overlay; `open()` shows it.
+- `backdrop(_,_)` → `gui/toolkit.Overlay.backdrop` — `backdrop(light: num, dark: num)`. Dims the desktop behind it: the backdrop's opacity in light and in dark mode, each 0 to 1.
+- `onBackdropPress(_)` → `gui/toolkit.Overlay.onBackdropPress` — `onBackdropPress(fn: Fn(e))`. Runs when the backdrop itself is pressed (a press inside the panel is not one).
+- `onDismiss(_)` → `gui/toolkit.Overlay.onDismiss` — `onDismiss(fn: Fn(e))`. Runs when the overlay is dismissed: its backdrop pressed, or Escape with `dismissOnEscape`.
+
 ## Box (class is Widget, import "gui/toolkit")
 
 A plain container for other widgets.
@@ -1083,6 +1130,39 @@ The base of Input and TextArea: an editable text value, with its editing events.
 - `onKeys(_)` → `gui/toolkit.TextControl.onKeys` — `onKeys(fn: Fn(e))`. Compatibility key sample for fields that need imperative consume / preventDefault hooks. New code can use onKey() and return a retained event response directly.
 - `onCommit(_)` → `gui/toolkit.TextControl.onCommit` — `onCommit(fn: Fn(e))`. Commit a native editing gesture (`change`), distinct from live input.
 - `onBlurValue(_)` → `gui/toolkit.TextControl.onBlurValue` — `onBlurValue(fn: Fn(e))`. The field lost the focus: its text.
+
+## CodeBlock (class is Widget, import "gui/toolkit")
+
+A preformatted block of code or fixed-width text, in the monospace face.
+
+- `static new()` (Wren) — `new()`. Makes a block, with its text if one is given.
+- `static new(_)` (Wren) — `new(text: string?)`. Makes a block, with its text if one is given.
+
+## PrintHost (class is Box, import "gui/toolkit")
+
+An invisible place to build what is only for paper (a report, a listing): `printContent` puts content in it and prints it without ever showing it.
+
+- `static new()` (Wren) — `new()`. Makes an empty, zero-size host.
+- `printContent(_)` → `gui/toolkit.PrintHost.printContent` — `printContent(content: WidgetNode)`. Print `content` without ever showing it. It replaces — and disposes — whatever the previous print left here. The host must be mounted.
+- `printContent(_,_)` → `gui/toolkit.PrintHost.printContent` — `printContent(content: WidgetNode, options: {title: string?, orientation: ("portrait" | "landscape")?, margin: ("normal" | "narrow" | "none")?}?)`. Print `content` without ever showing it. It replaces — and disposes — whatever the previous print left here. The host must be mounted.
+- `clearContent()` → `gui/toolkit.PrintHost.clearContent` — `clearContent()`. Drop the last printed content now (it is otherwise kept until the next print, for the print-hold flag).
+
+## FieldLabel (class is Widget, import "gui/toolkit")
+
+The caption of a form field.
+
+- `static new()` (Wren) — `new()`. Makes a caption, with its text if one is given.
+- `static new(_)` (Wren) — `new(text: string?)`. Makes a caption, with its text if one is given.
+
+## FormRow (class is Box, import "gui/toolkit")
+
+A form row: a fixed-width, right-aligned label beside one or more controls.
+
+- `static new()` (Wren) — `new()`. Makes a row of `labelText` beside the control (or controls).
+- `static new(_)` (Wren) — `new(labelText: string?)`. Makes a row of `labelText` beside the control (or controls).
+- `static new(_,_)` (Wren) — `new(labelText: string?, control: (WidgetNode | List<WidgetNode>)?)`. Makes a row of `labelText` beside the control (or controls).
+- `static new(_,_,_)` (Wren) — `new(labelText: string?, control: (WidgetNode | List<WidgetNode>)?, opts: {labelWidth: (string | num)?, gap: num?, align: ("start" | "center")?, justify: string?, labelAlign: ("left" | "right")?}?)`. Makes a row of `labelText` beside the control (or controls).
+- `labelWidget` → `gui/toolkit.FormRow.labelWidget` — `labelWidget: Label (read-only)`. The row's label, for styling it.
 
 ## Icon (class is Widget, import "gui/toolkit")
 
@@ -1231,6 +1311,33 @@ A drawn figure — rectangle, square, oval, circle, or a rounded rectangle or sq
 - `strokeWidth(_)` → `gui/toolkit.Shape.strokeWidth` — `strokeWidth(value: num)`. Sets the outline's width, in pixels (at least 1).
 - `getStrokeWidth()` → `gui/toolkit.Shape.getStrokeWidth` — `getStrokeWidth() → num`. The outline's width, in pixels.
 
+## Img (class is Image, import "gui/toolkit")
+
+A lazily loaded picture that fits its box (pixel art stays crisp).
+
+- `static new()` (Wren) — `new()`. Makes an empty picture.
+- `src()` → `gui/toolkit.Img.src` — `src()`. Shows the picture at `value` (null: none).
+- `src(_)` → `gui/toolkit.Img.src` — `src(value: string?)`. Shows the picture at `value` (null: none).
+- `bindSrc(_)` (Wren) — `bindSrc(signal: any)`. `src()` that follows a signal.
+
+## Link (class is Widget, import "gui/toolkit")
+
+A link that opens an address (a web page, a yore: address) when clicked.
+
+- `static new()` (Wren) — `new()`. Makes a link to `href` showing `text`.
+- `static new(_)` (Wren) — `new(href: string?)`. Makes a link to `href` showing `text`.
+- `static new(_,_)` (Wren) — `new(href: string?, text: string?)`. Makes a link to `href` showing `text`.
+- `static new(_,_,_)` (Wren) — `new(href: string?, text: string?, options: {accented: bool?}?)`. Makes a link to `href` showing `text`.
+
+## ListDetail (class is SplitView, import "gui/toolkit")
+
+A master/detail split: a list pane and a detail pane with a draggable divider, each with an optional header band.
+
+- `static new()` (Wren) — `new()`. Makes the split of `list` beside `detail`.
+- `static new(_)` (Wren) — `new(list: Widget?)`. Makes the split of `list` beside `detail`.
+- `static new(_,_)` (Wren) — `new(list: Widget?, detail: Widget?)`. Makes the split of `list` beside `detail`.
+- `static new(_,_,_)` (Wren) — `new(list: Widget?, detail: Widget?, opts: {listHeader: Widget?, detailHeader: Widget?, detailBg: Color?, mode: ("px" | "ratio")?, axis: ("x" | "y")?, persistKey: string?, persistShown: bool?, min: num?, max: num?, defaultRatio: num?, defaultPx: num?, slotPx: num?, dividerPx: num?, dividerColor: Color?, dividerHoverColor: Color?, fixedPane: ("a" | "b")?}?)`. Makes the split of `list` beside `detail`.
+
 ## Panel (class is Box, import "gui/toolkit")
 
 A titled, bordered box that groups related content. `section(icon, title)` makes it a settings page's framed section.
@@ -1308,6 +1415,49 @@ A strip of tabs over a host that holds their panes.
 - `getValue()` → `gui/toolkit.TabbedPane.getValue` — `getValue() → string`. The selected tab's value.
 - `bindValue(_)` (Wren) — `bindValue(signal: any)`. `value()` that follows a signal.
 - `onChange(_)` → `gui/toolkit.TabbedPane.onChange` — `onChange(fn: Fn(e))`. Runs when the user selects another tab, with its value.
+
+## Table (class is Widget, import "gui/toolkit")
+
+A table of rows and cells: TableHead and TableBody of TableRows of TableCells.
+
+- `static new()` (Wren) — `new()`. Makes an empty table.
+- `fixedLayout()` → `gui/toolkit.Table.fixedLayout` — `fixedLayout()`. Sizes columns by the first row alone (fast, predictable widths).
+- `borderCollapse()` → `gui/toolkit.Table.borderCollapse` — `borderCollapse()`. Shares one border between neighbouring cells.
+
+## TableBody (class is Widget, import "gui/toolkit")
+
+The body rows of a table.
+
+- `static new()` (Wren) — `new()`. Makes an empty body.
+
+## TableCell (class is Widget, import "gui/toolkit")
+
+One cell of a table row.
+
+- `static new()` (Wren) — `new()`. Makes a cell, with its text if one is given.
+- `static new(_)` (Wren) — `new(text: string?)`. Makes a cell, with its text if one is given.
+- `columnSpan(_)` → `gui/toolkit.TableCell.columnSpan` — `columnSpan(value: num)`. Spans `value` columns.
+
+## TableHead (class is Widget, import "gui/toolkit")
+
+The header rows of a table.
+
+- `static new()` (Wren) — `new()`. Makes an empty header.
+
+## TableHeaderCell (class is Widget, import "gui/toolkit")
+
+A header cell: the caption of a column (or row).
+
+- `static new()` (Wren) — `new()`. Makes a header cell, with its text if one is given.
+- `static new(_)` (Wren) — `new(text: string?)`. Makes a header cell, with its text if one is given.
+- `dataHeader()` → `gui/toolkit.TableHeaderCell.dataHeader` — `dataHeader()`. Draws it as a data grid's column header (with the sort affordance when `sortable`).
+- `dataHeader(_)` → `gui/toolkit.TableHeaderCell.dataHeader` — `dataHeader(sortable: bool?)`. Draws it as a data grid's column header (with the sort affordance when `sortable`).
+
+## TableRow (class is Widget, import "gui/toolkit")
+
+One row of a table.
+
+- `static new()` (Wren) — `new()`. Makes an empty row.
 
 ## TextArea (class is TextControl, import "gui/toolkit")
 
@@ -1439,6 +1589,39 @@ A standalone icon-only button, outside a toolbar.
 - `static new(_,_)` (Wren) — `new(icon: string?, label: string?)`. Makes a button showing the glyph `icon`; `label` is its tooltip and accessible name.
 - `iconName(_)` → `gui/toolkit.IconButton.iconName` — `iconName(name: string)`. Swap the glyph — a toggle whose face shows its state.
 - `iconSize(_)` → `gui/toolkit.IconButton.iconSize` — `iconSize(px: num)`. Sets the glyph's size in pixels (16 by default).
+
+## SplitView (class is Box, import "gui/toolkit")
+
+A renderer-neutral, keyboard-accessible two-pane split. The divider is the shared separator (`../split-divider.ts`): a 1px rule inside a 9px hit target. Pixel widths keep the legacy `yore-splitter.*` persistence namespace while ratio splits keep their historical raw key.
+
+- `static new()` (Wren) — `new()`. Makes a split of two panes (empty boxes when none are given).
+- `static new(_)` (Wren) — `new(paneA: Widget?)`. Makes a split of two panes (empty boxes when none are given).
+- `static new(_,_)` (Wren) — `new(paneA: Widget?, paneB: Widget?)`. Makes a split of two panes (empty boxes when none are given).
+- `static new(_,_,_)` (Wren) — `new(paneA: Widget?, paneB: Widget?, opts: {mode: ("px" | "ratio")?, axis: ("x" | "y")?, persistKey: string?, persistShown: bool?, min: num?, max: num?, defaultRatio: num?, defaultPx: num?, slotPx: num?, dividerPx: num?, dividerColor: Color?, dividerHoverColor: Color?, fixedPane: ("a" | "b")?}?)`. Makes a split of two panes (empty boxes when none are given).
+- `paneA` → `gui/toolkit.SplitView.paneA` — `paneA: Widget (read-only)`. The first pane (left, or top).
+- `paneB` → `gui/toolkit.SplitView.paneB` — `paneB: Widget (read-only)`. The second pane (right, or bottom).
+- `divider` → `gui/toolkit.SplitView.divider` — `divider: Box (read-only)`. The draggable divider between them.
+- `showA` (Wren) — `showA: bool`. Shows or hides pane A (the divider hides with it).
+- `showA=(_)` (Wren) — `showA=(value: bool)`. Shows or hides pane A (the divider hides with it).
+- `showB` (Wren) — `showB: bool`. Shows or hides pane B (the divider hides with it).
+- `showB=(_)` (Wren) — `showB=(value: bool)`. Shows or hides pane B (the divider hides with it).
+- `showA()` → `gui/toolkit.SplitView.showA` — `showA()`. Shows or hides pane A (the divider hides with it).
+- `showA(_)` → `gui/toolkit.SplitView.showA` — `showA(on: bool?)`. Shows or hides pane A (the divider hides with it).
+- `isShowA()` → `gui/toolkit.SplitView.isShowA` — `isShowA() → bool`. Whether pane A shows.
+- `bindShowA(_)` (Wren) — `bindShowA(signal: any)`. `showA()` that follows a signal.
+- `showB()` → `gui/toolkit.SplitView.showB` — `showB()`. Shows or hides pane B (the divider hides with it).
+- `showB(_)` → `gui/toolkit.SplitView.showB` — `showB(on: bool?)`. Shows or hides pane B (the divider hides with it).
+- `isShowB()` → `gui/toolkit.SplitView.isShowB` — `isShowB() → bool`. Whether pane B shows.
+- `bindShowB(_)` (Wren) — `bindShowB(signal: any)`. `showB()` that follows a signal.
+- `storedShown(_)` → `gui/toolkit.SplitView.storedShown` — `storedShown(pane: "a" | "b") → bool?`. Whether a pane was shown when the split was last used (`persistShown`), or null when nothing is remembered — the app then keeps its own default. `legacyKey` is an older storage key to read once when the split's own is empty (same "1"/"0" text).
+- `storedShown(_,_)` → `gui/toolkit.SplitView.storedShown` — `storedShown(pane: "a" | "b", legacyKey: string?) → bool?`. Whether a pane was shown when the split was last used (`persistShown`), or null when nothing is remembered — the app then keeps its own default. `legacyKey` is an older storage key to read once when the split's own is empty (same "1"/"0" text).
+
+## Bold (class is Widget, import "gui/toolkit")
+
+Bold text inside a line of text.
+
+- `static new()` (Wren) — `new()`. Makes bold text from its text (or runs).
+- `static new(_)` (Wren) — `new(parts: (string | Run | List<string | Run>)?)`. Makes bold text from its text (or runs).
 
 ## SelectEntry (value, import "gui/toolkit")
 
@@ -1675,6 +1858,12 @@ The page a window's prints start from (`Window.pageSetup`).
 - `orientation` — `orientation: ("portrait" | "landscape")?`. Portrait (the default) or landscape.
 - `margin` — `margin: ("normal" | "narrow" | "none")?`. The page margin: the browser's normal one, narrow, or none.
 
+## FieldGroupSubmitEvent (value, import "gui/toolkit")
+
+What a FieldGroup's Submit event carries.
+
+- `source` — `source: FieldGroup?`. The object the event happened to: the one whose handler or block it is.
+
 ## SliderInputEvent (value, import "gui/toolkit")
 
 What a Slider's Input event carries.
@@ -1740,6 +1929,12 @@ What a Widget's Resize event carries.
 - `width` — `width: num`. The width, in pixels.
 - `height` — `height: num`. The height, in pixels.
 - `source` — `source: Widget?`. The object the event happened to: the one whose handler or block it is.
+
+## OverlayDismissEvent (value, import "gui/toolkit")
+
+What a Overlay's Dismiss event carries.
+
+- `source` — `source: Overlay?`. The object the event happened to: the one whose handler or block it is.
 
 ## CheckControlChangeEvent (value, import "gui/toolkit")
 

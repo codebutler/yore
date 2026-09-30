@@ -60,6 +60,7 @@ import { createTestSockets } from "../../sdk/wren/runtime/test-sockets.ts";
 import { createTestMailbox } from "../../sdk/wren/runtime/test-mail.ts";
 import { createTestNostr } from "../../sdk/wren/runtime/test-nostr.ts";
 import { createTestChatHub } from "../../sdk/wren/runtime/test-chat.ts";
+import { createTestSessionHub } from "../../sdk/wren/runtime/test-session.ts";
 import { Archive } from "../../sdk/wren/generated/lib/archive/Archive.ts";
 import { ArchiveReader } from "../../sdk/wren/generated/lib/archive/ArchiveReader.ts";
 import { HttpResponse } from "../../sdk/wren/generated/net/http/HttpResponse.ts";
@@ -758,6 +759,7 @@ function fakeDesktop() {
         mailbox.binding,
         createTestNostr(card.pubkey),
         createTestChatHub().user({ pubkey: card.pubkey, screenName: card.screenName }),
+        createTestSessionHub().user({ pubkey: card.pubkey, screenName: card.screenName }),
       ],
     },
   };

@@ -150,6 +150,12 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "buzz",
   },
   {
+    file: "two-player-tic-tac-toe.wrench",
+    title: "Tic-Tac-Toe for Two",
+    description: "Two desktops, one board: host a YoreLink session, send the invite, and play.",
+    icon: "handshake",
+  },
+  {
     file: "chat-room.wrench",
     title: "Chat Room",
     description: "A YoreNet chat room: Rooms.join, a channel, who comes and goes.",

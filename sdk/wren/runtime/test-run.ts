@@ -27,6 +27,7 @@ import { createTestRoomHub, type TestRoomHub } from "./test-rooms.ts";
 import { createTestMailbox, type TestMailbox } from "./test-mail.ts";
 import { createTestNostr } from "./test-nostr.ts";
 import { createTestChatHub, type TestChatHub } from "./test-chat.ts";
+import { createTestSessionHub, type TestSessionHub } from "./test-session.ts";
 import { Identity } from "../generated/system/identity/Identity.ts";
 import { Http } from "../generated/net/http/Http.ts";
 import { HttpResponse } from "../generated/net/http/HttpResponse.ts";
@@ -98,6 +99,8 @@ export interface TestRunOptions {
   readonly mailbox?: TestMailbox;
   /** The chat network (default: one of its own); two runs sharing one chat with each other. */
   readonly chat?: TestChatHub;
+  /** The YoreLink network (default: one of its own); two runs sharing one are in each other's sessions. */
+  readonly sessions?: TestSessionHub;
   /** What Http.fetch finds, by URL (any other URL is a 404). */
   readonly web?: ReadonlyMap<string, string>;
   /** Start as Step Into from design does (runtime.ts's breakAtFirstLine):
@@ -617,6 +620,10 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         (opts.mailbox ?? createTestMailbox(card)).binding,
         createTestNostr(card.pubkey),
         (opts.chat ?? createTestChatHub()).user({
+          pubkey: card.pubkey,
+          screenName: card.screenName,
+        }),
+        (opts.sessions ?? createTestSessionHub()).user({
           pubkey: card.pubkey,
           screenName: card.screenName,
         }),

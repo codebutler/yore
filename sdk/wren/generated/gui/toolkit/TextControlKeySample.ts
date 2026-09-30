@@ -10,7 +10,7 @@ export const TextControlKeySample = defineValue("TextControlKeySample", {
   wire: "gui/toolkit.TextControlKeySample",
   description: "A key stroke in a text field: the key, its code, and the modifier keys held.",
   docs: "",
-  typeParams: [{ name: "T", bound: "TextControl" }],
+  typeParams: [{ name: "T", bound: "Widget" }],
   fields: {
     type: t.string,
     id: t.num,
@@ -27,7 +27,7 @@ export const TextControlKeySample = defineValue("TextControlKeySample", {
     alt: t.bool,
     ctrl: t.bool,
     meta: t.bool,
-    source: t.typeParam("T", t.optional(t.handle(classRef("TextControl")))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("Widget")))),
   },
   fieldDocs: {
     type: "The kind of event.",

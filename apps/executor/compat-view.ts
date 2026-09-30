@@ -174,7 +174,9 @@ export function buildCompatView(entries: CompatEntry[]): CompatViewHandle {
     .bindValue(rating)
     .onChange((value) => rating.set(value))
     .w(300);
-  const search = new SearchField(query, { placeholder: "Find application" })
+  const search = new SearchField({ placeholder: "Find application" })
+    .bindValue(query)
+    .onInput((value) => query.set(value))
     .grow()
     .border(fg(0.15));
   const bar = new Box()

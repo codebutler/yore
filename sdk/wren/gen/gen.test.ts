@@ -274,10 +274,11 @@ export function show(variant?: Variant): string {
   test("a String-keyed record of scalars is a map; of anything else it fails", () => {
     const root = fixture({
       "sdk/greeter.ts": service(`/** Sends headers. */
-export function send(headers: Readonly<Record<string, string>>, counts: { [k: string]: number }, mixed: Record<string, string | number | boolean>): void {
+export function send(headers: Readonly<Record<string, string>>, counts: { [k: string]: number }, mixed: Record<string, string | number | boolean>, lists: Record<string, string[]>): void {
   void headers;
   void counts;
   void mixed;
+  void lists;
 }`),
     });
     const fn = readProgram(root, findTaggedModules(root)).modules[0]!.service!.functions[0]!;
@@ -285,11 +286,12 @@ export function send(headers: Readonly<Record<string, string>>, counts: { [k: st
       { k: "map", of: { k: "string" } },
       { k: "map", of: { k: "num" } },
       { k: "map", of: { k: "oneOf", of: [{ k: "string" }, { k: "num" }, { k: "bool" }] } },
+      { k: "map", of: { k: "list", of: { k: "string" } } },
     ]);
     const found = problems({
-      "sdk/greeter.ts": service(`/** Sends nested maps. */
-export function send(nested: Record<string, string[]>): void {
-  void nested;
+      "sdk/greeter.ts": service(`/** Sends mixed maps. */
+export function send(mixed: Record<string, string | string[]>): void {
+  void mixed;
 }`),
     });
     expect(found.length).toBe(1);

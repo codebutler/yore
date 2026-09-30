@@ -349,7 +349,6 @@ export const G1_DEFERRED: readonly string[] = [
   "Widget.onPointerStream",
   "Widget.reorderable",
   // G1.6…: the rest of the toolkit's widgets, by family.
-  "AssistantCharacter",
   "CameraSource",
   // Canvas's painting (animate, Update, Paint, refresh) is generated (G4);
   // its renderer-facing surface modes wait for their family's slice.
@@ -361,6 +360,8 @@ export const G1_DEFERRED: readonly string[] = [
   "Canvas.opaque",
   "Canvas.keepFocused",
   "Canvas.scene",
+  // Its screen's scene is Canvas.scene's (above); `screen()` is generated.
+  "LcdDevice.scene",
   "Canvas.bindScene",
   "Canvas.transferToWorker",
   "Canvas.workerFrameCommitted",
@@ -384,10 +385,7 @@ export const G1_DEFERRED: readonly string[] = [
   "Canvas.onPointerLeave",
   "EngineSurface",
   "FlashConsole",
-  "Glyph",
-  "LcdDevice",
   "Popover",
-  "SearchField",
   "Sheet",
   "Slide",
   "SlideObjectView",

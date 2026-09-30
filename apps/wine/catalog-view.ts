@@ -96,7 +96,10 @@ function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "
       if (r?.installed) opts.onRemove(r.demo);
     });
 
-  const search = new SearchField(query, { placeholder: "Search programs" }).w(200);
+  const search = new SearchField({ placeholder: "Search programs" })
+    .bindValue(query)
+    .onInput((value) => query.set(value))
+    .w(200);
 
   const toolbar = new Toolbar()
     .child(openBtn)

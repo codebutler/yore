@@ -83,7 +83,10 @@ function galleryView(window: Window, opts: GalleryViewOpts): Omit<GalleryViewHan
   const count = computed(() => filtered.get().length);
   const countText = computed(() => `${count.get()} system${count.get() === 1 ? "" : "s"}`);
 
-  const searchField = new SearchField(query, { placeholder: "Search systems…" }).grow();
+  const searchField = new SearchField({ placeholder: "Search systems…" })
+    .bindValue(query)
+    .onInput((value) => query.set(value))
+    .grow();
   const countLabel = new Label().opacity(0.6).size(13).flexNone().nowrap().bindText(countText);
   // Standard yore-toolbar band — gap/padding/border/tint come from the widget.
   const head = new Toolbar();

@@ -334,7 +334,9 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
     .grow()
     .minH(0)
     .child(
-      new SearchField(indexQuery, { placeholder: "Type a keyword" })
+      new SearchField({ placeholder: "Type a keyword" })
+        .bindValue(indexQuery)
+        .onInput((value) => indexQuery.set(value))
         .flexNone()
         .borderBottom(accent(0.15)),
     )
@@ -373,7 +375,9 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
     .grow()
     .minH(0)
     .child(
-      new SearchField(searchQuery, { placeholder: "Search all pages" })
+      new SearchField({ placeholder: "Search all pages" })
+        .bindValue(searchQuery)
+        .onInput((value) => searchQuery.set(value))
         .flexNone()
         .borderBottom(accent(0.15)),
     )

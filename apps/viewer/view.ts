@@ -190,7 +190,9 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
   const outlinePane = new Box().grow().minH(0).scrollY().thinScrollbar().child(outlineTree);
   outlinePane.child(outlineEmpty);
 
-  const searchField = new SearchField(searchQuery, { placeholder: "Find in document…" });
+  const searchField = new SearchField({ placeholder: "Find in document…" })
+    .bindValue(searchQuery)
+    .onInput((value) => searchQuery.set(value));
   // The field's own two-way Signal already keeps searchQuery current on every
   // keystroke (including its built-in clear button) — drive the engine's
   // debounced search off it (same recipe as Atlas's city search).

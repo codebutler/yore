@@ -49,6 +49,7 @@ export * from "./status.ts";
 export * from "./lists.ts";
 export * from "./content.ts";
 export * from "./tools.ts";
+export * from "./card-table.ts";
 export { prefersDark } from "./color-scheme.ts";
 export { prefersReducedMotion } from "./internal/motion-preference.ts";
 export { Sheet } from "./internal/widgets/sheet.ts";
@@ -155,7 +156,7 @@ export {
   type PropertyFont,
 } from "./property-font.ts";
 export { Paragraph as Para, Paragraph } from "./internal/widgets/paragraph.ts";
-export { SearchField } from "./internal/widgets/search-field.ts";
+export { SearchField, type SearchFieldOptions } from "./internal/widgets/search-field.ts";
 export { SectionHeader } from "./internal/widgets/section-header.ts";
 export type { SelectEntry, SelectHeader, SelectOption } from "./internal/widgets/select-types.ts";
 export { Spacer } from "./internal/widgets/spacer.ts";

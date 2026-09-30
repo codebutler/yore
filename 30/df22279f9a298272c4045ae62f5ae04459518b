@@ -1,0 +1,38 @@
+apps/linux/index.ts
+  s_1b081864709a96::t_34687b8701a0d3 17,129-134,222,230-236,249-256,265-272,275-283
+apps/butler/index.ts
+  s_1b081864709a96::t_d36df9e3ec7056 57,347-369,372
+apps/brush/index.ts
+  s_1b081864709a96::t_6d74aef7d7ca5d 14,140-143
+apps/calendar/views/week.ts
+  s_1b081864709a96::t_34687b8701a0d3 12,132-136
+apps/calendar/views/month.ts
+  s_1b081864709a96::t_34687b8701a0d3 15,117-120
+apps/egg/index.ts
+  s_1b081864709a96::t_34687b8701a0d3 1,53
+apps/machines/vm-view.ts
+  s_1b081864709a96::t_92206a5a3b0848 27,329-352
+apps/settings-yorenet/server-view.ts
+  s_1b081864709a96::t_92206a5a3b0848 14,320,322-329
+apps/spin/view.ts
+  s_1b081864709a96::t_92206a5a3b0848 22,759-761,764-768,772-776,780-781,784
+apps/atlas/map-canvas.ts
+  s_1b081864709a96::t_90386292ea5fca 23
+  s_1b081864709a96::t_760925c4800b99 696-708,712-716,720
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "30df22279f9a298272c4045ae62f5ae04459518b",
+  "prompts": {},
+  "sessions": {
+    "s_1b081864709a96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ab40a27c-0819-4139-bc5a-3c277dba88e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

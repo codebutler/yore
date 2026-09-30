@@ -860,3 +860,42 @@ var many = [1, 2].map {|x|
     expect(typeAt(source, "/*here*/", "many")).toEqual(T("Sequence"));
   });
 });
+
+// T6b: the generated VM rules say what they take — `each` is generic in its
+// item, `bind<X>` follows a Signal of what the setter takes.
+describe("generated VM rules (T6b)", () => {
+  const svcOf = (source: string) =>
+    createWrenLanguageService({
+      library: () => library,
+      provider: { units: () => [{ id: "u", source }] },
+    });
+  const typeAt = (source: string, marker: string, expression: string) => {
+    const before = source.slice(0, source.indexOf(marker)).split("\n");
+    return svcOf(source).resolve("u", expression, {
+      line: before.length,
+      col: before.at(-1)!.length + 1,
+    })?.type;
+  };
+
+  test("each's block gets what the followed list holds", () => {
+    const source = `import "gui/toolkit" for Column, Label
+import "std/signal" for Signal
+var names = Signal.new(["Ada", "Grace"])
+var shown = Signal.computed { names.value.map {|n| n.count }.toList }
+Column.new().each(names) {|name| /*signal*/ }
+Column.new().each(shown) {|length| /*computed*/ }
+Column.new().each(Signal.new([])) {|item| /*unknown*/ }
+`;
+    expect(typeAt(source, "/*signal*/", "name")).toEqual(parseType("String"));
+    expect(typeAt(source, "/*computed*/", "length")).toEqual(parseType("Num"));
+    // An empty list says nothing about its items (§ 8.2).
+    expect(typeAt(source, "/*unknown*/", "item")).toBeUndefined();
+  });
+
+  test("bind<X> takes a Signal, a Computed or a block of what the setter takes", () => {
+    const member = library.classes.get("Widget")!.members.find((m) => m.name === "bindTooltip")!;
+    expect(member.params?.[0]?.type).toEqual(
+      parseType("Signal(of String) or Computed(of String) or Fn() as String"),
+    );
+  });
+});

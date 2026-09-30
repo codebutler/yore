@@ -205,6 +205,16 @@ function paramOf(name: string, type: WrenType | undefined): LangParam {
   };
 }
 
+/** A generic method's own type parameters (`each(of T)`). */
+function methodTypeParams(m: MethodDesc | undefined): { typeParams?: LangMember["typeParams"] } {
+  if (!m?.typeParams?.length) return {};
+  return {
+    typeParams: m.typeParams.map((p) =>
+      p.bound ? { name: p.name, bound: { kind: "class", name: p.bound } } : { name: p.name },
+    ),
+  };
+}
+
 /** The typed parameters of one signature of a descriptor member. */
 function bindingParams(
   desc: ClassyDesc,
@@ -280,6 +290,7 @@ export function bindingLangClass(
       ...(returns ? { returns } : {}),
       ...(callReturns ? { callReturns } : {}),
       ...(fluent && !s.isStatic && s.kind !== "constructor" ? { fluent } : {}),
+      ...methodTypeParams(methodDesc(desc, name, s.isStatic)),
       params: bindingParams(desc, s),
       definition: { kind: "declaration", className: desc.name, member: name, isStatic: s.isStatic },
     };

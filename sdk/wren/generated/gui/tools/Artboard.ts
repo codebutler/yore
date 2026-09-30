@@ -40,7 +40,7 @@ export const Artboard = defineClass("Artboard", {
     ),
     getSurfaceSize: method({}, t.value(ArtboardSize), "The surface's size (`surfaceSize`)."),
     bindSurfaceSize: method(
-      { signal: t.any },
+      { signal: t.follows(t.record({ width: t.num, height: t.num })) },
       t.void,
       "Follows a signal with the surface's size.",
       { wren: "Signal.bind_(this, signal) {|v| this.surfaceSize(v) }\nreturn this", fluent: true },
@@ -58,7 +58,7 @@ export const Artboard = defineClass("Artboard", {
       { fluent: true },
     ),
     bindSurfaceInsets: method(
-      { signal: t.any },
+      { signal: t.follows(t.record({ left: t.num, top: t.num, right: t.num, bottom: t.num })) },
       t.void,
       "Follows a signal with the surface's decoration (`surfaceInsets`).",
       {

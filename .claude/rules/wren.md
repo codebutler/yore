@@ -178,9 +178,9 @@ lookup, and never hand-builds a completion list.
   sites ride the chain walk (`CallSite`: the argument list's and block's
   token spans).
 - **Known gaps:** a record's fields by string (`Files.list(p)[0]["name"]`,
-  T9), a parameter the runtime does not describe, a block on several lines
-  (its result is its `return`, which is not read), and the generated VM
-  rules (`each`, `bind<X>`: T6b); chains through them stop. Completion offers the members of a typed chain, never of an
+  T9), a parameter the runtime does not describe, and a block on several
+  lines (its result is its `return`, which is not read); chains through
+  them stop. Completion offers the members of a typed chain, never of an
   untyped one.
 
 ## Signature help and document highlight (slice 2)
@@ -850,6 +850,12 @@ survives), `value(ValueDesc)` (plain data, a class on the Wren side),
 Wren classes — handles of different classes count), `optional(x)` (trailing
 params become shorter arity overloads; the host sees null), `default(x, v)`.
 `classRef("Menu")` names a class inside its own descriptor (`Menu.add(item)`).
+`follows(of)` is any value on the wire that the editor types as a std/signal
+`Signal(of X) or Computed(of X) or Fn() as X` (a generated `bind<X>(signal)`
+follows what its setter takes; `each(items)` a `List(of T)`); a method's
+`typeParams` option (`[{ name: "T" }]`) makes it generic (`each(of T)`: its
+`t.typeParam("T", t.any)` params are bound at a call from what it is given,
+so `list.each(names) {|name| … }` types `name`).
 `defineService` (methods, static `props`, `constants`), `defineClass`
 (props/methods/events → `on<Event>(fn)`, `constructors`), `defineValue`
 (fields and `fieldDocs`, `extends`, host `statics`, VM `constructors`,

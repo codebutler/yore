@@ -38,7 +38,21 @@ export const WindowFramePreview = defineClass("WindowFramePreview", {
       { fluent: true },
     ),
     bindLook: method(
-      { signal: t.any },
+      {
+        signal: t.follows(
+          t.record({
+            title: t.string,
+            active: t.optional(t.bool),
+            border: t.optional(t.enum(["sizable", "fixed", "dialog", "tool", "none"])),
+            utility: t.optional(t.bool),
+            close: t.optional(t.bool),
+            minimize: t.optional(t.bool),
+            maximize: t.optional(t.bool),
+            collapse: t.optional(t.bool),
+            titleMenu: t.optional(t.bool),
+          }),
+        ),
+      },
       t.void,
       "Follows a signal with the chrome to draw (`look`).",
       { wren: "Signal.bind_(this, signal) {|v| this.look(v) }\nreturn this", fluent: true },
@@ -50,7 +64,7 @@ export const WindowFramePreview = defineClass("WindowFramePreview", {
       { fluent: true },
     ),
     bindClientSize: method(
-      { signal: t.any },
+      { signal: t.follows(t.record({ width: t.num, height: t.num })) },
       t.void,
       "Follows a signal with the client box's size (`clientSize`).",
       { wren: "Signal.bind_(this, signal) {|v| this.clientSize(v) }\nreturn this", fluent: true },

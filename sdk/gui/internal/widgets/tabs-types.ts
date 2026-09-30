@@ -2,9 +2,13 @@
 
 import type { WidgetNode } from "../../widget-kernel.ts";
 
+/** One tab: the value it selects, its label, and a widget after the label (a badge). */
 export interface TabOption<T extends string> {
+  /** What selecting the tab makes the strip's value. */
   readonly value: T;
+  /** The tab's text. */
   readonly label: string;
+  /** A widget after the label, such as a count badge. */
   readonly trailing?: WidgetNode;
 }
 
@@ -20,8 +24,10 @@ export interface TabOption<T extends string> {
  *    panels, an editor's console, a sidebar's modes). */
 export type TabsVariant = "connected" | "strip" | "subtle";
 
+/** How a tab strip is drawn. */
 export interface TabsOptions {
+  /** The look: "strip" (the default), "subtle", or — TabbedPane only — "connected". */
   readonly variant?: TabsVariant;
-  /** Source-compatible spelling from the original public Tabs API. */
+  /** The same as `variant: "subtle"`. */
   readonly subtle?: boolean;
 }

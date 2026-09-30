@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const ThrobberDesign: DesignerControl = {
   widget: "Throbber",
-  module: "gui/toolkit",
+  module: "gui/status",
   file: "sdk/gui/internal/widgets/throbber.ts",
   category: "Status",
   icon: "loader",

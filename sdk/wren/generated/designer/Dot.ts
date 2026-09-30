@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const DotDesign: DesignerControl = {
   widget: "Dot",
-  module: "gui/toolkit",
+  module: "gui/status",
   file: "sdk/gui/internal/widgets/dot.ts",
   category: "Status",
   icon: "target",

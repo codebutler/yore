@@ -828,7 +828,7 @@ sees. An error with a string `.code` reads `CODE: message`.
 | `@wren-hidden [param \| reason…]` | class, member, field | Approved exceptions only (see "One public API" above); one word hides that optional parameter. |
 | `@wren-name [param] Name` | class, member, field | The Wren spelling (`publicIdentity` → `me`, `LocalDate` → `Date`). |
 | `@wren-value` / `@wren-handle` | class | Force how instances cross. |
-| `@wren-type [param=]expr` | member, field | Last resort wire type (`text`, `list(num)`, `optional(path)`…). |
+| `@wren-type [param =] Type` | member, field | Last resort type, in the annotation notation (`Printable`, `List(of Num) or Null`, `"left" or "right"`, `Map(of String, Int)`, a generated class): the one way types are written (T7). |
 | `@wren-int [param]`, `@wren-text [param]` | member, field | Refine a number to an integer, a string to "any value's text". |
 | `@wren-callback param once\|held\|<member>` | member | Block lifetime: after one call, until the handle is released, or until `<member>` is called on the result. |
 | `@wren-instance`, `@wren-static` | member | Pair a function with its first parameter's class, or keep it static. |

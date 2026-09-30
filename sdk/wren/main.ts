@@ -8,7 +8,13 @@ import {
 } from "./debug-engine.ts";
 import { ABORT } from "./debug-protocol.ts";
 import { TAKE_ERROR } from "./host-source.ts";
-import { errorMessage, type InterpretOptions, type VMHost, type WrenEngine } from "./types.ts";
+import {
+  errorMessage,
+  type InterpretOptions,
+  type LocalValue,
+  type VMHost,
+  type WrenEngine,
+} from "./types.ts";
 
 // The slice of the Emscripten factory output this module uses. The vendored
 // glue ships untyped; `ccall` genuinely returns whatever the C signature
@@ -103,6 +109,17 @@ export type EngineWatchdog = { control: SharedArrayBuffer };
       h.error = errorMessage(error);
       return "";
     }
+  },
+  // LocalHost_.local: synchronous, in this thread (wren_host.c's fn_local).
+  callLocal(id: number, args: LocalValue[]) {
+    const h = hosts.get(id);
+    if (!h || h.disposed) throw new Error("wren: VM disposed");
+    if (!h.local) throw new Error("wren: this VM answers no local calls");
+    return h.local(args);
+  },
+  // A LocalRef_ was collected (also while its VM is being freed).
+  releaseLocal(id: number, ref: number) {
+    hosts.get(id)?.releaseLocal?.(ref);
   },
   // The line hook's calls. A VM without an engine never installs the hook.
   debugPoll(id: number) {

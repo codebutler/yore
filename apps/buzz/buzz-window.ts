@@ -28,7 +28,6 @@ import {
   openPopover,
   px,
   accentColor as accent,
-  colorPaint,
   resolveColorHex,
   windowColor as bgWindow,
   type Bounds,
@@ -111,7 +110,7 @@ export function applyMessageStyle(span: Span, raw: unknown): Span {
   if (style.italic) span.italic();
   if (style.underline) span.underline();
   const color = messageColorOf(style);
-  if (color) span.color(colorPaint(color));
+  if (color) span.color(color);
   return span;
 }
 

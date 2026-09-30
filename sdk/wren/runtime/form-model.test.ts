@@ -420,6 +420,7 @@ describe("F3 controls", () => {
       doc = addControl(doc, kind.type, { rect: { x: 0, y: 0 } }).doc;
     expect(doc.controls.map((c) => c.name)).toEqual([
       "pictureBox1",
+      "canvas1",
       "label1",
       "input1",
       "textArea1",
@@ -438,14 +439,30 @@ describe("F3 controls", () => {
       "line1",
       "row1",
       "column1",
+      "labeledToolButton1",
+      "statusBar1",
+      "statusToggle1",
+      "toolbar1",
+      "toolbarSeparator1",
+      "toolButton1",
+      "ghostButton1",
+      "iconButton1",
       "box1",
       "fieldset1",
+      "panel1",
       "spacer1",
       "select1",
       "selectList1",
+      "icon1",
+      "badge1",
+      "dot1",
+      "emptyState1",
+      "notice1",
+      "throbber1",
       "heading1",
       "legend1",
       "paragraph1",
+      "sectionHeader1",
       "span1",
     ]);
     for (const c of doc.controls) {
@@ -493,6 +510,7 @@ describe("presentation", () => {
   test("the registry ships the Toolbox's controls in its order", () => {
     expect(CONTROL_TYPES.map((k) => k.type)).toEqual([
       "PictureBox",
+      "Canvas",
       "Label",
       "Input",
       "TextArea",
@@ -512,14 +530,30 @@ describe("presentation", () => {
       "Row",
       "Column",
       // Every other public widget (G1.5), by Toolbox group and name.
+      "LabeledToolButton",
+      "StatusBar",
+      "StatusToggle",
+      "Toolbar",
+      "ToolbarSeparator",
+      "ToolButton",
+      "GhostButton",
+      "IconButton",
       "Box",
       "Fieldset",
+      "Panel",
       "Spacer",
       "Select",
       "SelectList",
+      "Icon",
+      "Badge",
+      "Dot",
+      "EmptyState",
+      "Notice",
+      "Throbber",
       "Heading",
       "Legend",
       "Paragraph",
+      "SectionHeader",
       "Span",
     ]);
     // The default (double-click) event is VB6's for each control.
@@ -533,10 +567,13 @@ describe("presentation", () => {
       FolderList: "Change",
       Select: "Change",
       SelectList: "Change",
+      Canvas: "Paint",
       // A Shape, Line or Spacer only drags (every widget can).
       Shape: "DragStart",
       Line: "DragStart",
       Spacer: "DragStart",
+      ToolbarSeparator: "DragStart",
+      StatusToggle: "Toggle",
     };
     for (const kind of CONTROL_TYPES) {
       const expected = kind.type in defaults ? defaults[kind.type] : "Click";

@@ -2,63 +2,97 @@
 // change the TypeScript (@wren-control, @wren-design, @wren-default) and regenerate.
 
 import type { DesignerControl } from "../../bindings/designer.ts";
+import { BadgeDesign } from "./Badge.ts";
 import { BoxDesign } from "./Box.ts";
 import { ButtonDesign } from "./Button.ts";
+import { CanvasDesign } from "./Canvas.ts";
 import { CheckboxDesign } from "./Checkbox.ts";
 import { ColumnDesign } from "./Column.ts";
 import { ComboBoxDesign } from "./ComboBox.ts";
+import { DotDesign } from "./Dot.ts";
+import { EmptyStateDesign } from "./EmptyState.ts";
 import { FieldsetDesign } from "./Fieldset.ts";
 import { FileListDesign } from "./FileList.ts";
 import { FolderListDesign } from "./FolderList.ts";
+import { GhostButtonDesign } from "./GhostButton.ts";
 import { GroupBoxDesign } from "./GroupBox.ts";
 import { HeadingDesign } from "./Heading.ts";
+import { IconDesign } from "./Icon.ts";
+import { IconButtonDesign } from "./IconButton.ts";
 import { ImageDesign } from "./Image.ts";
 import { InputDesign } from "./Input.ts";
 import { LabelDesign } from "./Label.ts";
+import { LabeledToolButtonDesign } from "./LabeledToolButton.ts";
 import { LegendDesign } from "./Legend.ts";
 import { LineDesign } from "./Line.ts";
 import { ListBoxDesign } from "./ListBox.ts";
+import { NoticeDesign } from "./Notice.ts";
+import { PanelDesign } from "./Panel.ts";
 import { ParagraphDesign } from "./Paragraph.ts";
 import { PictureBoxDesign } from "./PictureBox.ts";
 import { ProgressDesign } from "./Progress.ts";
 import { RadioDesign } from "./Radio.ts";
 import { RowDesign } from "./Row.ts";
+import { SectionHeaderDesign } from "./SectionHeader.ts";
 import { SelectDesign } from "./Select.ts";
 import { SelectListDesign } from "./SelectList.ts";
 import { ShapeDesign } from "./Shape.ts";
 import { SliderDesign } from "./Slider.ts";
 import { SpacerDesign } from "./Spacer.ts";
 import { SpanDesign } from "./Span.ts";
+import { StatusBarDesign } from "./StatusBar.ts";
+import { StatusToggleDesign } from "./StatusToggle.ts";
 import { TextAreaDesign } from "./TextArea.ts";
+import { ThrobberDesign } from "./Throbber.ts";
+import { ToolbarDesign } from "./Toolbar.ts";
+import { ToolbarSeparatorDesign } from "./ToolbarSeparator.ts";
+import { ToolButtonDesign } from "./ToolButton.ts";
 
 /** Every control a designer places, by widget name. */
 export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
+  BadgeDesign,
   BoxDesign,
   ButtonDesign,
+  CanvasDesign,
   CheckboxDesign,
   ColumnDesign,
   ComboBoxDesign,
+  DotDesign,
+  EmptyStateDesign,
   FieldsetDesign,
   FileListDesign,
   FolderListDesign,
+  GhostButtonDesign,
   GroupBoxDesign,
   HeadingDesign,
+  IconDesign,
+  IconButtonDesign,
   ImageDesign,
   InputDesign,
   LabelDesign,
+  LabeledToolButtonDesign,
   LegendDesign,
   LineDesign,
   ListBoxDesign,
+  NoticeDesign,
+  PanelDesign,
   ParagraphDesign,
   PictureBoxDesign,
   ProgressDesign,
   RadioDesign,
   RowDesign,
+  SectionHeaderDesign,
   SelectDesign,
   SelectListDesign,
   ShapeDesign,
   SliderDesign,
   SpacerDesign,
   SpanDesign,
+  StatusBarDesign,
+  StatusToggleDesign,
   TextAreaDesign,
+  ThrobberDesign,
+  ToolbarDesign,
+  ToolbarSeparatorDesign,
+  ToolButtonDesign,
 ];

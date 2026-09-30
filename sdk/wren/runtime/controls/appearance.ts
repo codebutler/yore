@@ -3,7 +3,7 @@
 // colours are its widget's own (`background`/`foreground`); the form's
 // BackColor still goes through here until G1.3c-2c.
 
-import { Color, colorPaint, type ThemeColor } from "../../../gui/toolkit.ts";
+import { Color } from "../../../gui/toolkit.ts";
 
 /**
  * A colour property's value, canonicalized: `Color` text — a theme colour
@@ -36,11 +36,9 @@ export function colorFields(value: unknown) {
   return color ? { ...color } : null;
 }
 
-/** The paint for a colour property's value, or null when it is not one. A
- *  theme colour or a pair stays live (see `colorPaint`). */
-export function colorPaintOf(value: unknown): ThemeColor | null {
-  const color = typeof value === "string" ? Color.parse(value) : null;
-  return color ? colorPaint(color) : null;
+/** The colour a colour property's value names, or null when it is not one. */
+export function colorOf(value: unknown): Color | null {
+  return typeof value === "string" ? Color.parse(value) : null;
 }
 
 /** What a rejected colour is told it should look like. */

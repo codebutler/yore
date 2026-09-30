@@ -38,7 +38,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import type { ThemeColor } from "../../sdk/platform/renderer/types.ts";
+import type { Color } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
   DICT_MIN_PX,
@@ -787,11 +787,14 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     dividerHoverColor: accent(0.4),
   }).bindShowB(dictOpen, { persist: true });
 
-  const outlineToggle = new StatusToggle(outlineOpen, {
+  const outlineToggle = new StatusToggle({
     icon: "sidebar",
     tipOn: "Hide the Outline",
     tipOff: "Show the Outline",
-  }).mR(6);
+  })
+    .bindPressed(outlineOpen)
+    .onToggle((on) => outlineOpen.set(on))
+    .mR(6);
   const statusBar = new StatusBar()
     .child(outlineToggle)
     .child(new Span().bindText(vmLabel).bindForeground(computed(() => statusColor(vmState.get()))))
@@ -875,7 +878,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   };
 }
 
-function statusColor(state: "running" | "error" | null): ThemeColor {
+function statusColor(state: "running" | "error" | null): Color {
   if (state === "running") return accent(1);
   if (state === "error") return warn(1);
   return fg(0.5);

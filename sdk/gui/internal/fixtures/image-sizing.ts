@@ -1,3 +1,4 @@
+import { Color } from "../../../std/color.ts";
 import { Image } from "../widgets/image.ts";
 
 /** Shared DOM/Skia fixture; the source has a natural size of 4 by 2 pixels. */
@@ -14,7 +15,7 @@ export function imageSizingCases(source: string) {
     { name: "padding-width", image: new Image(source).w(8).p(1), width: 8, height: 5 },
     {
       name: "border-width",
-      image: new Image(source).w(8).border({ rgb: [0, 0, 0], opacity: 1 }, 1),
+      image: new Image(source).w(8).border(Color.rgb(0, 0, 0), 1),
       width: 8,
       height: 5,
     },

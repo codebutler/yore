@@ -22,7 +22,7 @@ import {
   windowColor as bgWindow,
   type Widget,
 } from "../../gui/toolkit.ts";
-import { colorPaintOf } from "./controls/appearance.ts";
+import { colorOf } from "./controls/appearance.ts";
 import { controlType, type AnyControlInstance } from "./controls/registry.ts";
 import { pointLabels } from "./label-targets.ts";
 import { formFrameLook } from "./form-chrome.ts";
@@ -43,7 +43,7 @@ function formImage(doc: FormDoc): Widget {
     .w(doc.form.width)
     .h(doc.form.height)
     .clip()
-    .bg(colorPaintOf(doc.form.backColor) ?? bgWindow())
+    .bg(colorOf(doc.form.backColor) ?? bgWindow())
     .color(fg());
   // Each control in its container's box, in that container's frame.
   const parents = parentMap(doc.controls);

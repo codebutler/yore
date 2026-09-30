@@ -103,6 +103,12 @@ class Refs_ {
   static maybe(v) { v is Map && v.containsKey("__ref") ? get(v) : v }
   static ref(obj) { obj == null ? null : {"__ref": [obj.type.name, obj.id_]} }
   static value(name, m) { m == null ? null : cls(name).fromMap_(m) }
+  // A value a VM-thread member answered, as its encoded fields (parsed only
+  // if a field is read).
+  static valueWire(name, w) { w == null ? null : cls(name).fromWire_(w) }
+  // An object a VM-thread member made, by its id there: a fresh proxy
+  // whose collection releases it (LocalRef_).
+  static local(name, id) { id == null ? null : cls(name).local_(id) }
   static list(l, fn) { l == null ? null : l.map(fn).toList }
   // Bytes inside a value or a block's args cross as text, one character per
   // byte: back to a String of those bytes, and out again.
@@ -335,10 +341,89 @@ interface Call {
   readonly lead: readonly string[];
   readonly params: Params;
   readonly returns: WrenType;
+  /** Answered in the VM's own thread (`@wren-thread vm`): `lead` is then
+   *  the receiver's positional slot (`id_`, `wire_`), not a map entry. */
+  readonly local?: boolean;
+}
+
+// ── VM-thread members (`@wren-thread vm`) ────────────────────────────────
+//
+// `LocalHost_.local(wire, receiver?, a, b, …)` is a synchronous foreign
+// call answered in the VM's own thread (wren_host.c's fn_local; local.ts
+// answers it). Each argument crosses as one typed slot: numbers, strings,
+// bools and null as themselves, a value as its cached encoded fields
+// (`wire_`), a VM-thread object as its id, anything else as JSON text.
+// local.ts decodes by the same types, so both sides agree by construction.
+
+/** The most arguments `LocalHost_.local` takes (Wren's 16, less the wire). */
+export const MAX_LOCAL_ARGS = 15;
+
+/** Does a value of this type cross a local call as its own slot? */
+export function localSlot(type: WrenType): "scalar" | "value" | "handle" | "json" {
+  switch (type.type) {
+    case "string":
+    case "path":
+    case "int":
+    case "num":
+    case "bool":
+    case "enum":
+      return "scalar";
+    case "value":
+      return "value";
+    case "handle":
+      return "handle";
+    default:
+      return "json";
+  }
+}
+
+function localArg(name: string, type: WrenType): string {
+  switch (localSlot(type)) {
+    case "scalar":
+      return name;
+    case "value":
+      return `(${name} == null ? null : ${name}.wire_)`;
+    case "handle":
+      return `(${name} == null ? null : ${name}.id_)`;
+    case "json":
+      return `JSON_.stringify(${encode(name, type)})`;
+  }
+}
+
+function localResult(expr: string, type: WrenType): string {
+  switch (type.type) {
+    case "void":
+      return expr;
+    case "value":
+      return `Refs_.valueWire(${wrenString(type.cls!.name)}, ${expr})`;
+    case "handle":
+      return `Refs_.local(${wrenString(type.cls!.name)}, ${expr})`;
+    default:
+      return localSlot(type) === "scalar" ? expr : decode(`JSON_.parse(${expr})`, type);
+  }
+}
+
+function localCall(wire: string, lead: readonly string[], params: Params): string {
+  const args = [
+    wrenString(wire),
+    ...lead,
+    ...Object.entries(params).map(([n, t]) => localArg(n, t)),
+  ];
+  if (args.length - 1 > MAX_LOCAL_ARGS)
+    throw new Error(`${wire}: a VM-thread member takes at most ${MAX_LOCAL_ARGS} arguments.`);
+  return `LocalHost_.local(${args.join(", ")})`;
 }
 
 /** The body of one full-arity host member: checks, then the host call. */
 function callBody(call: Call): string[] {
+  if (call.local) {
+    const lines = Object.keys(call.params).flatMap((n) => checks(n, call.params[n]!));
+    const invoke = localCall(call.wire, call.lead, call.params);
+    lines.push(
+      call.returns.type === "void" ? invoke : `return ${localResult(invoke, call.returns)}`,
+    );
+    return lines;
+  }
   const names = Object.keys(call.params);
   const bytesParam = names.find((n) => call.params[n]!.type === "bytes");
   const entries = [
@@ -387,6 +472,7 @@ function methodLines(
   wire: string,
   lead: readonly string[],
   isStatic: boolean,
+  local = false,
 ): string[] {
   const names = Object.keys(m.params);
   const prefix = isStatic ? "static " : "";
@@ -411,12 +497,12 @@ function methodLines(
       out.push(...block(head, vmBody(m.params, m.wren!), "  "));
     } else if (m.fluent) {
       // The host call answers nothing; the chain continues on this proxy.
-      const body = callBody({ wire, lead, params: m.params, returns: { type: "void" } });
+      const body = callBody({ wire, lead, params: m.params, returns: { type: "void" }, local });
       body[body.length - 1] = body[body.length - 1]!.replace(/^return /, "");
       out.push(...block(head, [...body, "return this"], "  "));
     } else {
       out.push(
-        ...block(head, callBody({ wire, lead, params: m.params, returns: m.returns }), "  "),
+        ...block(head, callBody({ wire, lead, params: m.params, returns: m.returns, local }), "  "),
       );
     }
   }
@@ -431,6 +517,7 @@ function propLines(
   wire: string,
   lead: readonly string[],
   isStatic: boolean,
+  local = false,
 ): string[] {
   if (p.where === "design") return [];
   const prefix = isStatic ? "static " : "";
@@ -440,7 +527,7 @@ function propLines(
       `${prefix}${name}`,
       p.where === "vm"
         ? dedent(p.wren!.get)
-        : callBody({ wire, lead, params: {}, returns: p.type }),
+        : callBody({ wire, lead, params: {}, returns: p.type, local }),
       "  ",
     ),
   );
@@ -450,9 +537,11 @@ function propLines(
     ...checks("value", p.type, name),
     ...(p.where === "vm"
       ? dedent(p.wren!.set ?? "")
-      : [
-          `Host.callJSON(${wrenString(`${wire}=`)}, {${[...lead, `"value": ${encode("value", p.type)}`].join(", ")}})`,
-        ]),
+      : local
+        ? [localCall(`${wire}=`, lead, { value: p.type })]
+        : [
+            `Host.callJSON(${wrenString(`${wire}=`)}, {${[...lead, `"value": ${encode("value", p.type)}`].join(", ")}})`,
+          ]),
     "return value",
   ];
   out.push(...block(`${prefix}${name}=(value)`, body, "  "));
@@ -501,10 +590,11 @@ function serviceSource(s: ServiceDesc): string {
   const lines = [`// ${s.name}: ${s.description}`, `class ${s.name} {`];
   for (const [name, c] of Object.entries(s.constants))
     lines.push(`  // ${s.name}.${name}`, `  static ${name} { ${literal(c.value)} }`);
+  const local = s.thread === "vm";
   for (const [name, p] of Object.entries(s.props))
-    lines.push(...propLines(s.name, name, p, `${s.wire}.${name}`, [], true));
+    lines.push(...propLines(s.name, name, p, `${s.wire}.${name}`, [], true, local));
   for (const [name, m] of Object.entries(s.methods))
-    lines.push(...methodLines(s.name, name, m, `${s.wire}.${name}`, [], true));
+    lines.push(...methodLines(s.name, name, m, `${s.wire}.${name}`, [], true, local));
   lines.push(...fragment(s.wren), "}");
   return lines.join("\n");
 }
@@ -515,6 +605,7 @@ export function eventMethodName(event: string): string {
 }
 
 function classSource(c: ClassDesc): string {
+  if (c.thread === "vm") return localClassSource(c);
   const head = c.extends ? `class ${c.name} is ${c.extends.name} {` : `class ${c.name} {`;
   const lines = [`// ${c.name}: ${c.description}`, head];
   if (c.construct) {
@@ -568,16 +659,73 @@ function classSource(c: ClassDesc): string {
   return lines.join("\n");
 }
 
+/** A class whose objects live in the VM's own thread: a proxy holds the id
+ *  and a LocalRef_, so collecting the proxy releases the object there. Such
+ *  a class has no events (nothing in that thread can call the VM back). */
+function localClassSource(c: ClassDesc): string {
+  if (Object.keys(c.events).length)
+    throw new Error(`${c.name}: a @wren-thread vm class cannot have events.`);
+  const head = c.extends ? `class ${c.name} is ${c.extends.name} {` : `class ${c.name} {`;
+  const lines = [`// ${c.name}: ${c.description}`, head];
+  if (c.extends) lines.push(`  construct local_(id) { super(id) }`);
+  else
+    lines.push(
+      `  construct local_(id) { init_(id) }`,
+      `  init_(id) {`,
+      `    _id = id`,
+      `    _ref = LocalRef_.new(id)`,
+      `  }`,
+      `  id_ { _id }`,
+      `  ==(other) { other is ${c.name} && other.id_ == _id }`,
+      `  !=(other) { !(this == other) }`,
+    );
+  lines.push(
+    ...ctorLines(c.name, c.constructors, (x, name) => {
+      if (x.where !== "host") return 'Fiber.abort("no constructor body")';
+      return `init_(${localCall(`${c.wire}.${name}`, [], x.params)})`;
+    }),
+  );
+  for (const [name, p] of Object.entries(c.props))
+    lines.push(...propLines(c.name, name, p, `${c.wire}.${name}`, ["_id"], false, true));
+  for (const [name, m] of Object.entries(c.methods))
+    lines.push(...methodLines(c.name, name, m, `${c.wire}.${name}`, ["_id"], false, true));
+  lines.push(...fragment(c.wren), "}");
+  lines.push(`Refs_.registerClass(${wrenString(c.name)}, ${c.name})`);
+  return lines.join("\n");
+}
+
 function valueSource(v: ValueDesc): string {
   const head = `class ${v.name} is ${v.extends ? v.extends.name : "Value_"} {`;
   const lines = [`// ${v.name}: ${v.description}`, head];
-  if (v.extends) lines.push(`  construct fromMap_(m) { super(m) }`);
+  // A value is its fields: a Map, or (from a VM-thread member) their
+  // encoded text, parsed only when a field is read. `wire_` is the encoded
+  // text, made once: values are immutable, so it never goes stale.
+  if (v.extends)
+    lines.push(`  construct fromMap_(m) { super(m) }`, `  construct fromWire_(w) { super(w) }`);
   else
-    lines.push(`  construct fromMap_(m) { _m = m }`, `  toMap_ { _m }`, `  setMap_(m) { _m = m }`);
+    lines.push(
+      `  construct fromMap_(m) { _m = m }`,
+      `  construct fromWire_(w) { _w = w }`,
+      `  toMap_ { _m == null && _w != null ? (_m = JSON_.parse(_w)) : _m }`,
+      `  setMap_(m) {`,
+      `    _m = m`,
+      `    _w = null`,
+      `  }`,
+      `  setWire_(w) {`,
+      `    _w = w`,
+      `    _m = null`,
+      `  }`,
+      `  wire_ { _w == null ? (_w = JSON_.stringify(_m)) : _w }`,
+    );
+  const local = v.thread === "vm";
   // A VM constructor with no body stores its params as the fields they
   // name; a host one asks the host for the fields.
   lines.push(
     ...ctorLines(v.name, v.constructors, (c, name) => {
+      if (c.where === "host" && local) {
+        const invoke = localCall(`${v.wire}.${name}`, [], c.params);
+        return `setWire_(${invoke})`;
+      }
       if (c.where === "host") {
         const map = Object.entries(c.params)
           .map(([n, ty]) => `${wrenString(n)}: ${encode(n, ty)}`)
@@ -590,9 +738,9 @@ function valueSource(v: ValueDesc): string {
     }),
   );
   for (const [name, m] of Object.entries(v.statics))
-    lines.push(...methodLines(v.name, name, m, `${v.wire}.${name}`, [], true));
+    lines.push(...methodLines(v.name, name, m, `${v.wire}.${name}`, [], true, local));
   for (const [name, p] of Object.entries(v.staticProps))
-    lines.push(...propLines(v.name, name, p, `${v.wire}.${name}`, [], true));
+    lines.push(...propLines(v.name, name, p, `${v.wire}.${name}`, [], true, local));
   for (const [name, f] of Object.entries(v.fields)) {
     lines.push(
       `  // ${v.name}.${name}`,
@@ -600,11 +748,11 @@ function valueSource(v: ValueDesc): string {
     );
   }
   // A host member receives the value's fields as `self`.
-  const self = [`"self": toMap_`];
+  const self = local ? ["wire_"] : [`"self": toMap_`];
   for (const [name, p] of Object.entries(v.props))
-    lines.push(...propLines(v.name, name, p, `${v.wire}.${name}`, self, false));
+    lines.push(...propLines(v.name, name, p, `${v.wire}.${name}`, self, false, local));
   for (const [name, m] of Object.entries(v.methods))
-    lines.push(...methodLines(v.name, name, m, `${v.wire}.${name}`, self, false));
+    lines.push(...methodLines(v.name, name, m, `${v.wire}.${name}`, self, false, local));
   if (!v.extends && !Object.hasOwn(v.props, "toString"))
     lines.push(`  toString { "%(type.name)%(JSON_.stringify(toMap_))" }`);
   // A value is its fields: two are equal when their fields are.
@@ -640,7 +788,16 @@ export function emitWren(descs: readonly AnyDesc[]): string {
  *  (from "main"), and every other module whose classes its types name, so
  *  those classes are registered (`Refs_.cls`) before anything runs. Nothing
  *  is bound into the importer's scope but the plumbing. */
-export const PLUMBING = ["Host", "Ensure", "JSON_", "Refs_", "Callbacks_", "Value_"] as const;
+export const PLUMBING = [
+  "Host",
+  "LocalHost_",
+  "LocalRef_",
+  "Ensure",
+  "JSON_",
+  "Refs_",
+  "Callbacks_",
+  "Value_",
+] as const;
 
 /** The modules other than `module` whose classes `descs` reach. */
 export function moduleDependencies(descs: readonly AnyDesc[], module: string): string[] {

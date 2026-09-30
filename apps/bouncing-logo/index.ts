@@ -8,7 +8,7 @@
 
 import { registerLayer, type GridDrawState } from "../../sdk/system/wallpaper.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
-import { rgbColor } from "../../sdk/gui/toolkit.ts";
+import { colorPaint, rgbColor } from "../../sdk/gui/toolkit.ts";
 
 const FONT_PX = 64;
 const SPEED = 80; // px/sec on both axes
@@ -118,11 +118,11 @@ export function create() {
       type: "text",
       at: [sx, sy],
       text,
-      color: rgbColor(c[0], c[1], c[2]),
+      color: colorPaint(rgbColor(c[0], c[1], c[2])),
       size: FONT_PX,
       family: "display",
       baseline: "top",
-      shadow: { color: rgbColor(c[0], c[1], c[2]), blur: 12 },
+      shadow: { color: colorPaint(rgbColor(c[0], c[1], c[2])), blur: 12 },
     });
 
     const now = performance.now();
@@ -132,7 +132,7 @@ export function create() {
         type: "rectangle",
         origin: [0, 0],
         size: [W, H],
-        fill: rgbColor(255, 255, 255, a * 0.8),
+        fill: colorPaint(rgbColor(255, 255, 255, a * 0.8)),
       });
     }
   }

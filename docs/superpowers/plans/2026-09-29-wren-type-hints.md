@@ -256,6 +256,7 @@ undo.pop().label         // possibly-null, then Edit's members
   class Map(of K, V) is Sequence(of MapEntry(of K, V)) { [key as K] as V or Null }
   ```
 
+  **As built (T6a):** core.wren is a type overlay, not a member source. The core's members, parameter names and docs still come from the VM's source and `docs/wren/core`; a head in core.wren adds types to the member with the same Wren signature (`typing/core.test.ts` refuses a head or superclass the VM does not have). A static method's own parameters stay its own (`static filled(of E)(size, element as E) as List(of E)`); a constructor sees its class's. `CORE_RETURNS` had `List.swap` returning a List; the VM returns null, and core.wren says so.
 - `Fn` is written with its signature when it matters: `Fn(Contact) as Bool`.
 - Inference through nested arguments is capped at three levels in one chain (a guard, not a language rule).
 

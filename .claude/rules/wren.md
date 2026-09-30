@@ -63,9 +63,14 @@ lookup, and never hand-builds a completion list.
   Descriptions are the authored `docs/wren/{core,desktop}/*.md` pages. Load
   it once with `loadWrenLibrary(fetchText, APPS)` (an injected fetch —
   nothing loads at import) and pass `library: () => signal.get()`; queries
-  before it lands answer from the program alone. `CORE_RETURNS` is the one
-  table of core return classes (the VM source has no types): extend it when
-  a chain through a core member should keep typing.
+  before it lands answer from the program alone. **Types come from
+  annotations** (`language/declared.ts`, keyed by Wren signature so each
+  overload keeps its own): the core's from `sdk/wren/typing/core.wren`, a
+  body-less declaration file the VM never compiles (the members, names and
+  docs still come from the VM's source; `typing/core.test.ts` fails when a
+  head names a member or superclass the VM does not have), and a library
+  module written in Wren from its own source (`std/signal`'s `Signal(of
+  T)`). To type a core member, annotate its head in `core.wren`.
 - **The provider** (`types.ts` `LanguageProvider`) is what an app adds.
   Every method but `units` is optional, and the service calls them on every
   query (cheap reads of current state — no invalidation):
@@ -158,10 +163,24 @@ lookup, and never hand-builds a completion list.
   field is its declaration line only; a method's or getter's body is never
   read. `Timers.every`'s block gets no argument (`t.fn({})`), so `{|t| … }`
   is untyped by design.
+- **A generic's arguments come from the call** (§ 3.4, T6,
+  `typing/infer.ts` `unify`/`close`): a constructor's class arguments and a
+  generic method's own from each argument's certain type, then a trailing
+  one-line block's body (`Signal.new(0)` is `Signal(of Num)`,
+  `Signal.computed { n.value.count }` `Computed(of Num)`, `xs.map {|x|
+  x.name }` `Sequence(of String)`). A block's parameters come from the
+  declared `Fn(…)` the callee takes, seen from the receiver, with the
+  method's parameters from the call's other arguments (`reduce(0) {|sum, x|
+  … }`). Two disagreeing answers or an `Any` bind nothing, and what is left
+  open is its bound or `Any` — a class whose arguments are all `Any` is the
+  bare class (`ops.ts` `known`), so a bare `Map`'s entries are `MapEntry`.
+  A generic given nothing stays bare (`Stack.new()` is `Stack`). The call
+  sites ride the chain walk (`CallSite`: the argument list's and block's
+  token spans).
 - **Known gaps:** a record's fields by string (`Files.list(p)[0]["name"]`,
-  T9), a parameter the runtime does not describe, and core members' results
-  beyond `CORE_RETURNS`/`ELEMENT_BLOCKS` (T6's `core.wren`); chains through
-  them stop. Completion offers the members of a typed chain, never of an
+  T9), a parameter the runtime does not describe, a block on several lines
+  (its result is its `return`, which is not read), and the generated VM
+  rules (`each`, `bind<X>`: T6b); chains through them stop. Completion offers the members of a typed chain, never of an
   untyped one.
 
 ## Signature help and document highlight (slice 2)

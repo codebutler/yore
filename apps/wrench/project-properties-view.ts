@@ -504,7 +504,7 @@ export function projectPropertiesBody(
       ),
       new Label("")
         .size(12)
-        .color(dangerColor())
+        .foreground(dangerColor())
         .maxW(NOTE_WIDTH)
         .preWrap()
         .bindText(computed(() => problem.get() ?? "")),

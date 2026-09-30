@@ -590,9 +590,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const docForm = docSpec ? project.forms.find((f) => f.id === docSpec.form) : undefined;
   /** The file the next copy of the document form is made for. */
   let pendingDocument: { inode: string; open: OpenDocument } | null = null;
-  /** Opens that came with the launch (a double-clicked file): the startup
-   *  opens those instead of the drafts. */
-  let launchOpens = 0;
+  /** Files the launch asked to open (a double-clicked file), until the
+   *  startup step opens them instead of the drafts; null once it has run. */
+  let launchPaths: string[] | null = [];
   /** True while the startup step runs: an open then runs inside it. */
   let inStartup = false;
   const docCfg: DocumentCfg | null = docSpec
@@ -684,7 +684,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  form: the files it was launched with, else the drafts it left, else a
    *  new draft. */
   async function startDocuments(): Promise<void> {
-    if (!docCfg || launchOpens > 0) return;
+    if (!docCfg) return;
+    if (await openLaunched()) return;
     inStartup = true;
     try {
       if ((await restoreDrafts(docCfg)) > 0) return;
@@ -692,6 +693,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     } finally {
       inStartup = false;
     }
+  }
+
+  /** Open the files the launch asked for, in the startup step (so the
+   *  program is not over before a window shows); whether there were any. */
+  async function openLaunched(): Promise<boolean> {
+    const launched = launchPaths ?? [];
+    launchPaths = null;
+    for (const path of launched) await openDocumentNow(path);
+    return launched.length > 0;
   }
 
   /** A document window's title: its file's name, without the extension. */
@@ -1063,16 +1073,18 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   function unloadForm(f: RunForm): void {
     dbg("unload", f.form.name);
-    // A document window's file: what is pending is written, then it is let go.
-    if (f.document) {
-      void f.document.close();
-      f.document = null;
-      f.inode = null;
-    }
     // What its code started stops with it (Timers.every/after, Bus.on).
     formLifetimes.get(f.id)?.abort();
     formLifetimes.delete(f.id);
     dropWindow(f);
+    // A document window's file: what is pending is written, then it is let
+    // go (after dropWindow, which hands a user-closed draft to the chrome).
+    if (f.document) {
+      void f.document.close();
+      f.document = null;
+      f.inode = null;
+      f.userClose = false;
+    }
     finishModal(f);
     // Its toolkit Form is done; the Wren object adopts a fresh one.
     if (f.host && !f.host.isClosed()) f.host.dispose();
@@ -2773,6 +2785,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         true,
       );
       dtrace("startup interpret returned rc", rc);
+      // A document app whose startup form is another (a launcher): the
+      // files it was launched with open after it.
+      if (docForm) await openLaunched();
       if (rc === 0) return;
       const runtime = reports.find((r) => r.kind === "runtime");
       if (runtime)
@@ -2802,8 +2817,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       if (over()) return;
       // A document app opens files itself: each in a document window.
       if (docForm && intent.kind === "open") {
-        launchOpens += intent.paths.length;
-        for (const path of intent.paths) void openDocumentPath(path);
+        // Before the startup step, it opens them (a cold launch by a file).
+        if (launchPaths) launchPaths.push(...intent.paths);
+        else for (const path of intent.paths) void openDocumentPath(path);
         return;
       }
       deliverIntent(program, intent);

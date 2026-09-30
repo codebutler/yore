@@ -1040,7 +1040,7 @@ app:
   scheme: jot
   opens: [jot]
   document:
-    form: Jot            # the form that is one document's window
+    form: f_jot          # the form that is one document's window (its id)
     label: Jotter        # /Home/Library/Jotter/Drafts, /Home/Documents/Jotter
     type: jot            # the VFS record type (the file it makes)
     icon: note

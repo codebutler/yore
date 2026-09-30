@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const BadgeDesign: DesignerControl = {
   widget: "Badge",
-  module: "gui/toolkit",
+  module: "gui/status",
   file: "sdk/gui/internal/widgets/badge.ts",
   category: "Status",
   icon: "circle",

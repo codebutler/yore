@@ -17,7 +17,7 @@ export type MenuButtonItems = readonly MenuItem[] | Promise<readonly MenuItem[]>
  *
  * @example
  * ```wren
- * import "gui/toolkit" for ToolButton
+ * import "gui/bars" for ToolButton
  * var run = ToolButton.new().icon("play").tooltip("Start").shortcut("F5")
  * run.onClick {|e| System.print("run") }
  * ```

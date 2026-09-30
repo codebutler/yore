@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const ComboBoxDesign: DesignerControl = {
   widget: "ComboBox",
-  module: "gui/toolkit",
+  module: "gui/lists",
   file: "sdk/gui/internal/widgets/combo-box.ts",
   category: "Lists",
   icon: "wrench-combobox",

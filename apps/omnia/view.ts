@@ -127,20 +127,15 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   // Standard toolbar buttons (ToolButton = the shared .yore-toolbar-btn face);
   // base.css's [disabled] rule supplies the dimmed/inert treatment.
   const navGroup = new NavGroup({
-    back: {
-      icon: "chevron-left",
-      tooltip: "Back (Alt+←)",
-      enabled: canBack,
-      onClick: () => void go(-1),
-    },
-    forward: {
-      icon: "chevron-right",
-      tooltip: "Forward (Alt+→)",
-      enabled: canForward,
-      onClick: () => void go(1),
-    },
-    home: { tooltip: "Home (Alt+Home)", onClick: () => goHome() },
-  });
+    back: { icon: "chevron-left", tooltip: "Back (Alt+←)" },
+    forward: { icon: "chevron-right", tooltip: "Forward (Alt+→)" },
+    home: { tooltip: "Home (Alt+Home)" },
+  })
+    .bindBackEnabled(canBack)
+    .bindForwardEnabled(canForward)
+    .onBack(() => void go(-1))
+    .onForward(() => void go(1))
+    .onHome(() => goHome());
 
   const toolbar = new Toolbar().child(navGroup).child(searchInput);
 
@@ -153,9 +148,10 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     { items: [{ id: "home", label: "Home" }] },
     { header: "Library", items: SECTIONS.map((s) => ({ id: s.key, label: s.label })) },
   ];
-  const sidebar = new Sidebar(groups, railValue, {
-    onChange: (value) => void selectSection(value),
-  })
+  const sidebar = new Sidebar(groups)
+    .bindValue(railValue)
+    .onChange((value) => railValue.set(value))
+    .onChange((value) => void selectSection(value))
     .wFull()
     .hFull()
     .scrollY()
@@ -170,14 +166,16 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   // programmatic mode reset immediately — the classic delayed the face until
   // the next render, a quirk not worth keeping). Always visible; on Home the
   // collapsed 0-width middle column hides it anyway.
-  const scopeRow = new Segmented(
+  const scopeRow = new Segmented<"titles" | "fulltext">(
     [
       { value: "titles" as const, label: "Titles" },
       { value: "fulltext" as const, label: "Full text" },
     ],
-    searchMode,
-    { variant: "pill", onChange: () => void renderList() },
+    { variant: "pill" },
   )
+    .bindValue(searchMode)
+    .onChange((value) => searchMode.set(value))
+    .onChange(() => void renderList())
     .flexNone()
     .padX(4)
     .padT(4)
@@ -236,11 +234,9 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
       key: (entry) => entry.id ?? entry.word ?? entry.label,
     },
     (entry) =>
-      new ListRow({
-        selected: computed(() => selectedId.get() === (entry.get().id ?? entry.get().word)),
-        onClick: () => void openEntry(entry.get()),
-        borderBottom: true,
-      })
+      new ListRow({ borderBottom: true })
+        .bindSelected(computed(() => selectedId.get() === (entry.get().id ?? entry.get().word)))
+        .onClick(() => void openEntry(entry.get()))
         .h(26)
         .boxBorder()
         .lineHeight(px(17))

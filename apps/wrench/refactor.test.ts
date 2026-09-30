@@ -78,14 +78,14 @@ function workspace(initial: ProjectDoc, open: readonly string[] = []) {
 }
 
 describe("the designer's renames go through the engine", () => {
-  test("(Name) on a control: its handlers and every use follow; one undo restores all", () => {
+  test("(Name) on a control: every use follows, its handlers keep their names; one undo restores all", () => {
     const { project, linked, codeOf } = workspace(addressBook);
     const book = project.storeOf("f_book")!;
     const before = codeOf("f_book");
     expect(book.renameObject("c_names", "people")).toBeNull();
     expect(book.doc.get().controls.find((c) => c.id === "c_names")!.name).toBe("people");
     expect(codeOf("f_book")).toContain("people.options = Contacts.all");
-    expect(codeOf("f_book")).toContain("people_ItemDoubleClick()");
+    expect(codeOf("f_book")).toContain("namesItemDoubleClick(e as");
     expect(codeOf("f_book")).not.toMatch(/\bnames\b/);
     expect(book.history.timeline().steps.at(-1)?.label).toBe("Rename names → people");
 
@@ -94,7 +94,7 @@ describe("the designer's renames go through the engine", () => {
     expect(book.doc.get().controls.find((c) => c.id === "c_names")!.name).toBe("names");
     expect(codeOf("f_book")).toBe(before);
     undo.redo();
-    expect(codeOf("f_book")).toContain("people_ItemDoubleClick()");
+    expect(codeOf("f_book")).toContain("people.options = Contacts.all");
     // M2's rules still refuse, and nothing changes.
     expect(book.renameObject("c_names", "status")).toBe(
       "There is already a control named status on Book.",
@@ -106,20 +106,23 @@ describe("the designer's renames go through the engine", () => {
     const card = project.storeOf("f_card")!;
     card.selection.set(["c_name"]);
     expect(card.editProperty({ key: "name", value: "fullName", phase: "commit" })).toBeNull();
-    expect(codeOf("f_card")).toContain("fullName.value = arg");
+    expect(codeOf("f_card")).toContain('fullName.value = arg["contact"]["name"]');
     expect(codeOf("f_card")).not.toContain("nameText");
 
-    // A menu item used by code: its Click handler and uses follow its Name.
+    // A menu item used by code: its uses follow its Name; its handler is a
+    // method whose name stays.
     const id = card.addMenu(null, 0)!;
     const item = card.doc.get().menus.find((m) => m.id === id)!.name;
     card.setCode(
       codeOf("f_card").replace(
-        "cancelButton_Click() { close() }",
-        `cancelButton_Click() { close() }\n  ${item}_Click(e) { ${item}.checked = true }`,
+        "cancelButtonClick(e as PressSample(of Button)) { close() }",
+        `cancelButtonClick(e as PressSample(of Button)) { close() }\n  picked(e) { ${item}.checked = true }`,
       ),
     );
+    expect(card.setMenuProp(id, "handler", "picked")).toBeNull();
     expect(card.setMenuProp(id, "name", "fileOpen")).toBeNull();
-    expect(codeOf("f_card")).toContain("fileOpen_Click(e) { fileOpen.checked = true }");
+    expect(codeOf("f_card")).toContain("picked(e) { fileOpen.checked = true }");
+    expect(card.doc.get().menus.find((m) => m.id === id)!.handler).toBe("picked");
   });
 
   test("renaming a form renames Forms.X everywhere; a module, its uses in the forms", () => {
@@ -209,7 +212,6 @@ describe("two peers (YoreLink)", () => {
         .doc.get()
         .controls.find((c) => c.id === "c_names")!.name,
     ).toBe("people");
-    expect(peerCode("f_book")).toContain("people_ItemDoubleClick()");
     expect(peerCode("f_book")).toContain("people.options");
 
     host.linked.wrap(book.history).undo();
@@ -220,7 +222,7 @@ describe("two peers (YoreLink)", () => {
         .controls.find((c) => c.id === "c_names")!.name,
     ).toBe("names");
     expect(peerCode("f_book")).toBe(host.codeOf("f_book"));
-    expect(peerCode("f_book")).toContain("names_ItemDoubleClick()");
+    expect(peerCode("f_book")).toContain("names.options");
     expect(peer.serialize()).toBe(host.project.serialize());
   });
 });

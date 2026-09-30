@@ -23,6 +23,7 @@ import {
   watch as vfsWatch,
 } from "../../sdk/system/files.ts";
 import { watchLibraries } from "./library-watch.ts";
+import * as verbs from "./verbs.ts";
 import { madeVersionLabel } from "./made-version.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
@@ -1784,5 +1785,50 @@ export function create() {
     await flushSave(frontEntry());
   }
 
-  return { show, hide, isVisible, openFile, openUrl, onQuit, newProject, content, save };
+  // ── The add-in verbs (F12.3; the edits are verbs.ts, over the store) ──
+  async function openPath(args: { path: string }): Promise<string> {
+    if (!(await vfsStat(args.path).catch(() => null)))
+      throw new YoreError(`There is no project at ${args.path}.`, "BAD_ARGS");
+    if (!(await openProject(args.path)))
+      throw new YoreError(`Wrench could not open ${args.path}.`, "BAD_ARGS");
+    return args.path;
+  }
+  function addControl(args: { type: string; name?: string; form?: string }): string {
+    return verbs.addControl(frontEntry().store, args);
+  }
+  function setProperty(args: {
+    object?: string;
+    property: string;
+    value: unknown;
+    form?: string;
+  }): void {
+    verbs.setProperty(frontEntry().store, args);
+  }
+  function insertCode(args: { code: string; into?: string; line?: number }): number {
+    return verbs.insertCode(frontEntry().store, args);
+  }
+  function startProject(): void {
+    run(frontEntry());
+  }
+  function endProject(): void {
+    frontEntry().run?.end();
+  }
+
+  return {
+    show,
+    hide,
+    isVisible,
+    openFile,
+    openUrl,
+    onQuit,
+    newProject,
+    content,
+    save,
+    openPath,
+    addControl,
+    setProperty,
+    insertCode,
+    startProject,
+    endProject,
+  };
 }

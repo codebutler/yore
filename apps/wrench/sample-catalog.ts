@@ -193,4 +193,10 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "book",
     libraries: { [`${SAMPLE_LIBRARIES}/Contacts.wrench`]: "contacts-library.wrench" },
   },
+  {
+    file: "signature.wrench",
+    title: "Signature",
+    description: "An add-in: signs another project through Wrench's own verbs.",
+    icon: "pencil",
+  },
 ];

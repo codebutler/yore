@@ -571,6 +571,37 @@ describe("declared verbs (G3.4)", () => {
   });
 });
 
+describe("a document app's exports (G7.2)", () => {
+  test("a format only Exports can answer, and nothing does, is a warning on class Exports", async () => {
+    const { unansweredExports } = await import("./language-provider.ts");
+    const pm = await import("../../sdk/wren/runtime/project-model.ts");
+    const document = {
+      form: "f_1",
+      label: "Jotter",
+      type: "jot",
+      icon: "",
+      content: "text" as const,
+      share: false,
+      exports: ["md", "html", "pdf", "csv"],
+    };
+    let p = pm.setProjectInfo(pm.blankProject(), { app: { ...pm.DEFAULT_APP_SPEC, document } });
+    // A text document is its own Markdown and PDF: only html and csv need answers.
+    expect(unansweredExports(p, "f_1").map((d) => d.code)).toEqual([
+      "unanswered-export",
+      "unanswered-export",
+    ]);
+    p = pm.setModuleCode(
+      pm.addModule(p, "m_1").project,
+      "m_1",
+      'class Exports {\n  static html(value) { "" }\n}\n',
+    );
+    expect(unansweredExports(p, "f_1")).toEqual([]);
+    expect(unansweredExports(p, "m_1").map((d) => d.message)).toEqual([
+      "The document exports csv, but nothing answers it: add `static csv(value)` to class Exports, returning the file's text.",
+    ]);
+  });
+});
+
 describe("a project that imports a library (Phone Book → Contacts, F12)", () => {
   const LIB = "/Home/Library/Wrench/Libraries/Contacts.wrench";
   async function withLibrary(code?: (c: string) => string) {

@@ -21,7 +21,7 @@ import {
   Style,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
-import { hostsEnabled } from "../../sdk/platform/compositor.ts";
+import { Color } from "../../sdk/std/color.ts";
 import {
   closeEffect,
   fxEnabled,
@@ -29,16 +29,14 @@ import {
   setFxEnabled,
   type CloseEffect,
   type FxName,
-  ACCENT_SWATCHES,
+  accentSwatches,
   accentId,
   setAccent,
-  type AccentId,
-} from "../../sdk/system/appearance.ts";
-import { applyCyberFx } from "../../shell/cyber-fx/index.ts";
-import {
+  effectsAvailable,
   snapEnabled,
   setSnapEnabled,
-} from "../../sdk/system/windows/internal/window-snap-prefs.ts";
+  type AccentId,
+} from "../../sdk/system/appearance.ts";
 
 const FX_ROWS: ReadonlyArray<{ id: FxName; label: string }> = [
   { id: "wobbly", label: "Wobbly windows" },
@@ -69,9 +67,9 @@ function accentPicker(current: Signal<AccentId>): Box {
     .radioGroup()
     .ariaLabel("Accent color");
 
-  for (const opt of ACCENT_SWATCHES) {
+  for (const opt of accentSwatches()) {
     const on = computed(() => current.get() === opt.id);
-    const swatchColor = rgb(...opt.rgb);
+    const swatchColor = Color.hex(opt.color);
     // Outer GhostButton is the hit target + selected color ring (padding
     // around the fill). Inner Box is the color circle; selected paints a
     // thin white inset via border — Style has no inset shadow.
@@ -138,7 +136,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
   // hostsEnabled() is fixed for the page lifetime (flag + nested-canvas
   // probe at first paint). Snap + fx + accent prefs can change from the
   // console or another tab — refresh() re-reads them.
-  const canFx = hostsEnabled();
+  const canFx = effectsAvailable();
   const fx = signal(FX_ROWS.map((r) => fxEnabled(r.id)));
   const close = signal<string>(closeEffect());
   const snap = signal(snapEnabled());
@@ -236,7 +234,6 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
       setFxEnabled("cyber", on);
       cyber.set(on);
       close.set(closeEffect());
-      applyCyberFx();
     });
   const cyberSoundBox = new Checkbox("UI sounds")
     .bindEnabled(computed(() => cyber.get()))

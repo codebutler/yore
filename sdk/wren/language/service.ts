@@ -329,7 +329,7 @@ function outlineMember(
   const description = leadingComment(scopes, m.startLine);
   const deprecated = deprecation(m.attributes);
   // Its parameters and result, each typed when its annotation names a
-  // class (./annotated.ts).
+  // class (its parse, type parameters in scope).
   const typeParams = typeParamsIn(cls, m);
   const params = m.parameters.map((p): LangParam => {
     const type = p.type ? annotationType(p.type.text, typeParams) : undefined;
@@ -1064,7 +1064,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     return undefined;
   }
   /** A local's class. Anything annotated is its annotation, whatever else
-   *  is assigned to it (./annotated.ts). A method's parameter with none
+   *  is assigned to it (its parse). A method's parameter with none
    *  takes the overridden member's declared one (design § 3.9); a block
    *  parameter's is what the callee passes it; a loop variable's is its
    *  sequence's element; else its declaration's value's. */

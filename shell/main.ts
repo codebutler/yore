@@ -40,7 +40,8 @@ import { spawnPainterWorker } from "../sdk/platform/drawing/painter-worker-host.
 import { runStartupItems } from "./startup.ts";
 import { installAppTable } from "./app-table.ts";
 import { startAppProviders } from "../sdk/system/apps.ts";
-import { initScreensaver } from "../sdk/system/screensaver.ts";
+import { initScreensaver } from "../sdk/system/screensaver/internal/policy.ts";
+import { runSaver, isSaverActive } from "./screensaver-runner.ts";
 import { initClipboard } from "../sdk/system/clipboard/internal/clipboard.ts";
 import { consumeLinkOnBoot } from "../sdk/system/urls.ts";
 import { installLinkOpener } from "./link-opener.ts";
@@ -195,7 +196,7 @@ async function startSession() {
   initWindowShortcuts();
   initVirtualDesktops();
   initRunDialog();
-  initScreensaver();
+  initScreensaver({ run: (id, options) => void runSaver(id, options), isActive: isSaverActive });
   initClipboard();
   installScriptingBridges();
   installAwareness();

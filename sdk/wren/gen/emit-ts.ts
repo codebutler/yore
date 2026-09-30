@@ -764,6 +764,10 @@ function toHost(expr: string, t: TypeIR, cx: HostCx): string {
   return `(${expr} == null ? null : ${inner(expr)})`;
 }
 
+/** A constructor's caller parameter: `c` when its arguments use the caller
+ *  (an options field it supplies, a `UiEnvironment`), else unused. */
+const callerParam = (args: string): string => (/\bc\./.test(args) ? "c" : "_c");
+
 /** The TS call's arguments for one function. */
 function callArgs(fn: FunctionIR, cx: HostCx): string {
   return fn.params
@@ -950,7 +954,7 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
       if (c.constructor) {
         const ctor = c.constructor;
         groups.push(
-          `constructors: { new: (${wrenParams(ctor.params).length ? "a" : "_a"}, _c) => ({ ...new M.${c.tsName}(${callArgs(ctor, cx)}) }) }`,
+          `constructors: { new: (${wrenParams(ctor.params).length ? "a" : "_a"}, ${callerParam(callArgs(ctor, cx))}) => ({ ...new M.${c.tsName}(${callArgs(ctor, cx)}) }) }`,
         );
       }
       if (c.methods.length) {
@@ -1019,7 +1023,7 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
         cx.helpers.add("constructorsOf");
         const ctor = c.constructor;
         bindings.push(
-          `constructorsOf(D.${c.name}, { new: (${wrenParams(ctor.params).length ? "a" : "_a"}, _c) => ${wrapperName(c.name)}.wrap(new M.${c.tsName}(${callArgs(ctor, cx)})) })`,
+          `constructorsOf(D.${c.name}, { new: (${wrenParams(ctor.params).length ? "a" : "_a"}, ${callerParam(callArgs(ctor, cx))}) => ${wrapperName(c.name)}.wrap(new M.${c.tsName}(${callArgs(ctor, cx)})) })`,
         );
       }
       continue;

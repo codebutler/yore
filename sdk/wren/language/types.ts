@@ -401,6 +401,10 @@ export type DiagnosticCode =
   /** A verb the project declares that no `Verbs` static method answers
    *  (Wrench's rule, Project Properties ▸ Scripting). */
   | "unanswered-verb"
+  /** A document format the project exports that nothing answers: no
+   *  `Exports` static method, and not one the document is on its own
+   *  (Wrench's rule, Project Properties ▸ Document). */
+  | "unanswered-export"
   /** An import of another project that cannot be used: no file there, not
    *  a project, or a name it does not declare (Wrench's rule, F12). */
   | "library-import"

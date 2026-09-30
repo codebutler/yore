@@ -150,8 +150,11 @@ export function createBrushDriver(wrap: Artboard, entry: BrushEntry): BrushDrive
   const artSize = signal({ width: 480, height: 320 });
   wrap
     .surface(new Box().children([base, preview, cursors]))
-    .bindSize(artSize)
-    .resizable({ min: MIN_CANVAS_DIM, max: MAX_CANVAS_DIM })
+    .bindSurfaceSize(artSize)
+    .resizable({
+      min: { width: MIN_CANVAS_DIM, height: MIN_CANVAS_DIM },
+      max: { width: MAX_CANVAS_DIM, height: MAX_CANVAS_DIM },
+    })
     .onSurfaceResize((change: ArtboardResize) => {
       // Preview shows the proposed size. Cancel carries the size the drag
       // started from — the canvas never moved — so the status bar has to

@@ -955,6 +955,17 @@ Reference: Settings ▸ Screensaver. **Size: M.** Settings ▸ Security lists
 and revokes every per-program grant G6 added — `sign:`, `mail:`, `nostr:`,
 `nostr-account:`, `nostr-dms:`, `nostr-settings:`, `chat:`, `yorelink:` —
 and settles whether a program known only by title may share another's grant.
+*As built (G6d, four stacked PRs):* (G6d-1) `sdk/system/appearance.ts`
+(`Appearance`: accent, effects, close effect, snap-to-grid,
+`effectsAvailable`; Cyber FX follows its setting over a bus topic, so the
+panel no longer imports `shell/`), `sdk/system/screensaver.ts`
+(`Screensaver`: `getConfig`, `setIdleTimeout`, `setSaverEnabled`,
+`savers`, preview/activate/lock, `active` as a bus property; the policy
+moved to `screensaver/internal/policy.ts` and takes the shell's runner at
+boot, deleting its upward ledger edge) and Speech's Talking Alerts; four
+public-imports rows and one layer row gone; sample `desk-setup.wrench`.
+Cosmetic settings are free; network, package and sync-pairing writes ask
+once per program; a program sees and gives up only its own grants.
 
 **Apps (G6 together):** needs 39 / unlocks 28 — G6a 7 (archiver, atlas,
 flick, glyphs, help, omnia, viewer), G6b 7 (beacon, buzz, calendar, chirp,
@@ -1040,7 +1051,7 @@ app:
   scheme: jot
   opens: [jot]
   document:
-    form: Jot            # the form that is one document's window
+    form: f_jot          # the form that is one document's window (its id)
     label: Jotter        # /Home/Library/Jotter/Drafts, /Home/Documents/Jotter
     type: jot            # the VFS record type (the file it makes)
     icon: note
@@ -1057,26 +1068,31 @@ form's own menus become the cfg's `extraMenuItems`. The program writes:
 
 ```wren
 import "gui/form" for Form
-import "system/documents" for Document
 
 class Jot is Form {
   Form_Load() {
-    var doc = Document.of(this)
-    body.value = doc.value
-    doc.onChange {|e| if (!e.local) body.value = e.value }
+    body.value = document.value
+    document.onChange {|e|
+      if (!e.local) body.value = e.value
+    }
   }
-  body_Change() { Document.of(this).set(body.value, "Typing") }
+  body_Change() { document.set(body.value, "Typing") }
 }
 ```
 
-`Document` is a system-made handle (private constructor) in
-`sdk/system/documents.ts`, which becomes `@wren-service`. It has:
-- `of(form)`;
+`document` is `Window.document`, a system-made handle (private
+constructor) in `sdk/gui/internal/document.ts`, made and attached by the
+runtime (`sdk/wren/runtime/document-runtime.ts`). Its Wren class is
+`Document` (`gui/document`); in TypeScript it is `WindowDocument`, because
+the toolkit's API gate keeps the DOM's name out. It has:
 - `path`, `name`, `isDraft`, `edited`, `value`;
 - `set(value, label)`: record one named history step, mark the document
   edited and save it, debounced, through `writeById(…, { window })`;
-- `markEdited()`, `save()`, `share()`;
+- `markEdited()`, `save()`, `share()` (G7.3);
 - `onChange {|e| e.value, e.local }`, `onPathChange`.
+
+(As first planned, a static `Document.of(form)`: the generator does not
+make a handle class's statics, and `this.document` reads better.)
 
 TypeScript apps may adopt it later. The six TS apps are not rewritten in
 G7.

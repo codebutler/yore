@@ -163,6 +163,12 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "buzz",
   },
   {
+    file: "desk-setup.wrench",
+    title: "Desk Setup",
+    description: "The desktop's settings: accent, effects, screen saver, Talking Alerts.",
+    icon: "settings-cog",
+  },
+  {
     file: "two-player-tic-tac-toe.wrench",
     title: "Tic-Tac-Toe for Two",
     description: "Two desktops, one board: host a YoreLink session, send the invite, and play.",
@@ -210,5 +216,11 @@ export const SAMPLES: readonly SampleEntry[] = [
     title: "Signature",
     description: "An add-in: signs another project through Wrench's own verbs.",
     icon: "pencil",
+  },
+  {
+    file: "jotter.wrench",
+    title: "Jotter",
+    description: "A document app: a window per .jot file, with drafts, Save…, recents and Undo.",
+    icon: "notebook",
   },
 ];

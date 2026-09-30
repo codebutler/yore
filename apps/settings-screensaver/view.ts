@@ -2,7 +2,7 @@
 // css/yore-screensaver.css window rules moved in here as fluent styles). Lists
 // every registry entry eligible as a saver with an inclusion checkbox; clicking
 // a row selects it as the Preview target (double-click previews immediately).
-// Config reads/writes flow through the orchestrator (`getConfig`/`setConfig`/
+// Config reads/writes flow through the orchestrator (`getConfig`/`setIdleTimeout`/`setSaverEnabled`/
 // `previewSaver`), which owns persistence — this window is a view onto it.
 
 import { signal, computed } from "../../sdk/std/signal.ts";
@@ -24,17 +24,18 @@ import {
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { APPS, eligibleSaverIds } from "../../sdk/system/apps.ts";
 import { glyphForApp } from "../../sdk/system/icons.ts";
-import { getConfig, setConfig, previewSaver } from "../../sdk/system/screensaver.ts";
+import {
+  getConfig,
+  setIdleTimeout,
+  setSaverEnabled,
+  previewSaver,
+} from "../../sdk/system/screensaver.ts";
 import { saverOptedOut } from "../../sdk/system/environment.ts";
 
-// The registry/orchestrator are inferred-typed .js modules keyed by dynamic app
-// ids — widen once at the boundary instead of casting at every lookup.
+// The registry is keyed by dynamic app ids — widen once at the boundary
+// instead of casting at every lookup.
 const APP_LABELS = APPS as Record<string, { label: string }>;
-interface SaverConfig {
-  timeoutSec: number | null;
-  enabled: Record<string, boolean>;
-}
-const readConfig = (): SaverConfig => getConfig() as SaverConfig;
+const readConfig = getConfig;
 
 const TIMEOUT_OPTIONS: ReadonlyArray<[number | null, string]> = [
   [15, "15 seconds"],
@@ -99,7 +100,7 @@ function screensaverView(
           .bindChecked(computed(() => !!enabledMap.get()[id]))
           .onClick(() => ({ type: "stop-propagation" }))
           .onChange((on) => {
-            setConfig({ enabled: { [id]: on } });
+            setSaverEnabled(id, on);
             enabledMap.set({ ...enabledMap.get(), [id]: on });
           }),
       })
@@ -175,7 +176,7 @@ function screensaverView(
         .bindValue(timeoutValue)
         .onChange((raw) => {
           timeoutValue.set(raw);
-          setConfig({ timeoutSec: raw === "null" ? null : Number(raw) });
+          setIdleTimeout(raw === "null" ? null : Number(raw));
         }),
     );
 

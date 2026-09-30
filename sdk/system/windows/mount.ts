@@ -867,7 +867,10 @@ async function doMountWindow(manifest: WindowManifest, built?: SemanticWindow) {
     // callback below) would otherwise reset TS's property narrowing.
     const docCfg = manifest.document;
     const { installDocumentWindow } = await import("../documents.ts");
-    installDocumentWindow(frame, docCfg);
+    // An owner's own close (onClose) still runs: the chrome asks about a
+    // draft, then hands the close back (closeDocumentWindow finishes it).
+    const ownerClose = manifest.onClose;
+    installDocumentWindow(frame, docCfg, ownerClose ? { ownerClose } : {});
   }
 
   // Register this window with the owning process record so killApp()

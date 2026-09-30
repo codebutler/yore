@@ -44,7 +44,7 @@ import {
 import { identiconSvg } from "../../sdk/std/identicon.ts";
 import { ensureOnline, networkState } from "../../sdk/system/yorenet.ts";
 import { autogenScreenName } from "../../sdk/system/identity/internal/screen-names.ts";
-import { screensaverActive } from "../../sdk/system/screensaver.ts";
+import { active as screensaverActive } from "../../sdk/system/screensaver.ts";
 import {
   getLobby,
   getLobbyActions,

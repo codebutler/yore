@@ -663,6 +663,37 @@ What a MediaPlayer's PlayingChange event carries.
 - `playing` — `playing: bool`. Playback started or stopped.
 - `source` — `source: MediaPlayer?`. The object the event happened to: the one whose handler or block it is.
 
+## Document (class, import "gui/document")
+
+The document a window shows: its file, and its content as one value.
+
+- `path` → `gui/document.Document.path` — `path: string (read-only)`. The file's path (it follows the file when it is renamed or moved).
+- `name` → `gui/document.Document.name` — `name: string (read-only)`. The file's name, without its folder.
+- `isDraft` → `gui/document.Document.isDraft` — `isDraft: bool (read-only)`. Whether it is still an unsaved draft (Save… or a rename keeps it).
+- `edited` → `gui/document.Document.edited` — `edited: bool (read-only)`. Whether it has been changed since it opened.
+- `value` → `gui/document.Document.value` — `value: any (read-only)`. The content: text, or a Map/List for a JSON document.
+- `set(_)` → `gui/document.Document.set` — `set(value: any)`. Replaces the content, as one step of Undo named `label`; marks the document edited and saves it.
+- `set(_,_)` → `gui/document.Document.set` — `set(value: any, label: string?)`. Replaces the content, as one step of Undo named `label`; marks the document edited and saves it.
+- `markEdited()` → `gui/document.Document.markEdited` — `markEdited()`. Marks it edited without changing the content (the close prompt then asks).
+- `save()` → `gui/document.Document.save` — `save()`. Writes it now, rather than when editing pauses.
+- `onChange(_)` → `gui/document.Document.onChange` — `onChange(fn: Fn(e))`. The content changed: by `set` (local), or from elsewhere — Undo, a restored version, a collaborator — when the form should show it.
+- `onPathChange(_)` → `gui/document.Document.onPathChange` — `onPathChange(fn: Fn(e))`. The file was renamed or moved.
+
+## DocumentChange (value, import "gui/document")
+
+The value changed, and whether this program changed it.
+
+- `value` — `value: any`. The document's content now.
+- `local` — `local: bool`. True for the program's own `set`; false when the value came from elsewhere (Undo, a restored version, a collaborator).
+- `source` — `source: Document?`. The object the event happened to: the one whose handler or block it is.
+
+## DocumentPathChange (value, import "gui/document")
+
+The document's file moved or was renamed.
+
+- `path` — `path: string`. Its path now.
+- `source` — `source: Document?`. The object the event happened to: the one whose handler or block it is.
+
 ## Gradient (value, import "gui/drawing")
 
 Colours blended along a line, around a centre or across a circle: a paint's shader (`paint.shader(…)`).
@@ -1609,6 +1640,15 @@ A piece of styled text: immutable, composed like a widget.
 - `link(_)` → `gui/styled-text.Run.link` — `link(href: string) → Run`. Make the run a link. Clicking it opens href through the desktop's URL handler, unless the widget showing it has an `onLink` handler.
 - `hover(_)` → `gui/styled-text.Run.hover` — `hover(style: Run) → Run`. How the run's link looks while the pointer is over it: the style of another run, `.link(url).hover(run().underline())` (its text, if any, is not used).
 
+## Toolkit (service, import "gui/toolkit")
+
+The toolkit's widgets: build a window's content from the same fluent classes a TypeScript app uses.
+
+- `static recentColors()` → `gui/toolkit.Toolkit.recentColors` — `recentColors() → List<Color>`. The most recently committed custom colours, newest first. Theme colours are never recents — the Theme row already offers every one.
+- `static resolveColorHex(_)` → `gui/toolkit.Toolkit.resolveColorHex` — `resolveColorHex(color: Color) → string`. The hex a colour paints right now, in the environment's current accent and mode. For formats that cannot carry a token or a pair — an exported image, an HTML file for another program. Never store the result in place of the `Color`: it is frozen, and stops following the theme. A hex has no alpha, so the colour's opacity is dropped.
+- `static windowFrameFlags(_)` → `gui/toolkit.Toolkit.windowFrameFlags` — `windowFrameFlags(look: {active: bool?, border: ("sizable" | "fixed" | "dialog" | "tool" | "none")?, utility: bool?, close: bool?, minimize: bool?, maximize: bool?, collapse: bool?, titleMenu: bool?}) → WindowFrameFlags`. The window flags (no titlebar, no resize, …) a look means: mount the real window with them.
+- `static windowFrameInsets(_)` → `gui/toolkit.Toolkit.windowFrameInsets` — `windowFrameInsets(look: {active: bool?, border: ("sizable" | "fixed" | "dialog" | "tool" | "none")?, utility: bool?, close: bool?, minimize: bool?, maximize: bool?, collapse: bool?, titleMenu: bool?}) → WindowFrameInsets`. A look's frame metrics: how far the chrome reaches past the client on each side.
+
 ## FieldGroup (class is Widget, import "gui/toolkit")
 
 Fields that submit together: Enter in one of them raises onSubmit.
@@ -2350,6 +2390,44 @@ How a widget looks in one of its states: a background, a colour, a border, an ou
 - `underline(_)` → `gui/toolkit.Style.underline` — `underline(color: Color?)`. Underlines the text (in `color`, or the text's own).
 - `cursor(_)` → `gui/toolkit.Style.cursor` — `cursor(value: "default" | "pointer" | "text" | "grab" | "grabbing" | "move" | "cell" | "copy" | "crosshair" | "not-allowed" | "none" | "zoom-in" | "col-resize" | "row-resize" | "ew-resize" | "ns-resize" | "nesw-resize" | "nwse-resize")`. Sets the pointer's shape over the widget ("pointer", "text", "move"…).
 
+## ColorPicker (class is Button, import "gui/toolkit")
+
+The trigger: a swatch button that opens a `ColorPickerPanel` beneath itself.
+
+- `static new()` (Wren) — `new()`. A swatch showing `value` (black by default).
+- `static new(_)` (Wren) — `new(value: Color?)`. A swatch showing `value` (black by default).
+- `value` (Wren) — `value: Color`. Set the colour the swatch shows. Reports nothing.
+- `value=(_)` (Wren) — `value=(value: Color)`. Set the colour the swatch shows. Reports nothing.
+- `value(_)` → `gui/toolkit.ColorPicker.value` — `value(color: Color)`. Set the colour the swatch shows. Reports nothing.
+- `bindValue(_)` (Wren) — `bindValue(signal: any)`. Follows a signal with the colour the swatch shows (`value`).
+- `getValue()` → `gui/toolkit.ColorPicker.getValue` — `getValue() → Color`. The colour the swatch shows.
+- `isOpen()` → `gui/toolkit.ColorPicker.isOpen` — `isOpen() → bool`. Whether its panel is open.
+- `close()` → `gui/toolkit.ColorPicker.close` — `close()`. Closes its panel (as a cancel, when one is open).
+- `toggle()` → `gui/toolkit.ColorPicker.toggle` — `toggle()`. Opens its panel, or closes it when open (under `anchor`, or the swatch).
+- `toggle(_)` → `gui/toolkit.ColorPicker.toggle` — `toggle(anchor: {left: num, top: num, right: num, bottom: num}?)`. Opens its panel, or closes it when open (under `anchor`, or the swatch).
+- `open()` → `gui/toolkit.ColorPicker.open` — `open()`. Opens its panel under `anchor` (the swatch by default).
+- `open(_)` → `gui/toolkit.ColorPicker.open` — `open(anchor: {left: num, top: num, right: num, bottom: num}?)`. Opens its panel under `anchor` (the swatch by default).
+- `onChange(_)` → `gui/toolkit.ColorPicker.onChange` — `onChange(fn: Fn(e))`. A colour was previewed, committed or cancelled in the open panel.
+- `onOpen(_)` → `gui/toolkit.ColorPicker.onOpen` — `onOpen(fn: Fn(e))`. Fires as the popover opens, before any colour is reported. A caller that must capture host state the popover is about to disturb — Page saves its editor selection, which focus moving into the panel would otherwise collapse — hangs it here.
+
+## ColorPickerPanel (class is Box, import "gui/toolkit")
+
+The picker body: palette grid, theme row, recents, a hex field and the "Different in dark mode" split.
+
+- `static new()` (Wren) — `new()`. A panel open on `options.value`.
+- `static new(_)` (Wren) — `new(options: {value: Color?, transaction: ("once" | "repeat")?}?)`. A panel open on `options.value`.
+- `initialValue` → `gui/toolkit.ColorPickerPanel.initialValue` — `initialValue: Color (read-only)`. The value the panel opened with — what `cancel` restores.
+- `settled` → `gui/toolkit.ColorPickerPanel.settled` — `settled: bool (read-only)`. True once this panel has reported a `commit` or a `cancel`; the popover host reads it so a dismissal after a commit is not also a cancel.
+- `currentValue()` → `gui/toolkit.ColorPickerPanel.currentValue` — `currentValue() → Color`. The live provisional value.
+- `isSplit()` → `gui/toolkit.ColorPickerPanel.isSplit` — `isSplit() → bool`. Whether the colour is split into light and dark halves.
+- `activeHalf()` → `gui/toolkit.ColorPickerPanel.activeHalf` — `activeHalf() → "light" | "dark"`. The half the hex field and the palette edit while split.
+- `setSplit(_)` → `gui/toolkit.ColorPickerPanel.setSplit` — `setSplit(on: bool)`. Split the colour into light and dark halves (both starting at the hex it paints now), or join it back into the active half's hex. Previews.
+- `editHalf(_)` → `gui/toolkit.ColorPickerPanel.editHalf` — `editHalf(half: "light" | "dark")`. Choose which half the hex field and the palette edit while split.
+- `moveFocus(_)` → `gui/toolkit.ColorPickerPanel.moveFocus` — `moveFocus(direction: "left" | "right" | "up" | "down")`. Move the roving grid cursor and preview what it lands on. Value-only: no widget crosses the boundary, the cursor is an index into the model.
+- `activateFocus()` → `gui/toolkit.ColorPickerPanel.activateFocus` — `activateFocus()`. Commit whatever the cursor — or the hex field — currently holds.
+- `cancel()` → `gui/toolkit.ColorPickerPanel.cancel` — `cancel()`. Abandon the gesture: report the opening value once, and only once.
+- `onChange(_)` → `gui/toolkit.ColorPickerPanel.onChange` — `onChange(fn: Fn(e))`. A colour was previewed, committed or cancelled.
+
 ## Paragraph (class is Widget, import "gui/toolkit")
 
 A paragraph of text.
@@ -2454,6 +2532,7 @@ The semantic application window: the program-facing content root, plus the typed
 - `pageSetup=(_)` (Wren) — `pageSetup=(value: {orientation: ("portrait" | "landscape")?, margin: ("normal" | "narrow" | "none")?})`. Sets the page every print from this window starts from: its content's `print()`, `printContent()` and `Printer.print`. Options a print gives win over it.
 - `menu` (Wren) — `menu: Menu?`. Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.
 - `menu=(_)` (Wren) — `menu=(value: Menu?)`. Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.
+- `document` → `gui/toolkit.Window.document` — `document: Document? (read-only)`. The document the window shows, or null when it shows none.
 - `title()` → `gui/toolkit.Window.title` — `title()`. Sets the title in the window's titlebar (null: its name).
 - `title(_)` → `gui/toolkit.Window.title` — `title(value: string?)`. Sets the title in the window's titlebar (null: its name).
 - `getTitle()` → `gui/toolkit.Window.getTitle` — `getTitle() → string`. The title in the window's titlebar.
@@ -2644,6 +2723,62 @@ Bold text inside a line of text.
 
 - `static new()` (Wren) — `new()`. Makes bold text from its text (or runs).
 - `static new(_)` (Wren) — `new(parts: (string | Run | List<string | Run>)?)`. Makes bold text from its text (or runs).
+
+## Artboard (class is Box, import "gui/toolkit")
+
+A fixed-size work surface (a painting, a form) on a scrollable, sunken backdrop, with optional resize handles. The size is the program's: a handle drag reports proposals, and the program applies a commit by setting `surfaceSize`.
+
+- `static new()` (Wren) — `new()`. An empty backdrop; give it a `surface` and a `surfaceSize`.
+- `surfaceSize` (Wren) — `surfaceSize: {width: num, height: num}`. The surface's size: its inner box, without a `surfaceInsets` decoration.
+- `surfaceSize=(_)` (Wren) — `surfaceSize=(value: {width: num, height: num})`. The surface's size: its inner box, without a `surfaceInsets` decoration.
+- `surface(_)` → `gui/toolkit.Artboard.surface` — `surface(widget: Widget)`. The fixed-size work surface. Its box is the bound size (plus any `bindSurfaceInsets` decoration); content that positions itself absolutely resolves against it.
+- `surfaceSize(_)` → `gui/toolkit.Artboard.surfaceSize` — `surfaceSize(size: {width: num, height: num})`. The surface's size: its inner box, without a `surfaceInsets` decoration.
+- `getSurfaceSize()` → `gui/toolkit.Artboard.getSurfaceSize` — `getSurfaceSize() → ArtboardSize`. The surface's size (`surfaceSize`).
+- `bindSurfaceSize(_)` (Wren) — `bindSurfaceSize(signal: any)`. Follows a signal with the surface's size.
+- `surfaceMargin(_)` → `gui/toolkit.Artboard.surfaceMargin` — `surfaceMargin(px: num)`. Space between the backdrop's bevel and the surface's top-left corner. Default 1px: Brush's canvas sits right inside the bevel.
+- `surfaceInsets(_)` → `gui/toolkit.Artboard.surfaceInsets` — `surfaceInsets(insets: {left: num, top: num, right: num, bottom: num})`. A decoration the surface draws around its bound size — a window frame around a form. The bound size, snapping, limits and reported sizes stay the inner box's; the artboard makes room for the decoration and puts the handles and the drag outline on its outer edge.
+- `bindSurfaceInsets(_)` (Wren) — `bindSurfaceInsets(signal: any)`. Follows a signal with the surface's decoration (`surfaceInsets`).
+- `resizable()` → `gui/toolkit.Artboard.resizable` — `resizable()`. Shows resize handles (`noResize` removes them).
+- `resizable(_)` → `gui/toolkit.Artboard.resizable` — `resizable(options: {edges: List<"right" | "bottom" | "corner">?, min: {width: num, height: num}?, max: {width: num, height: num}?, snap: num?}?)`. Shows resize handles (`noResize` removes them).
+- `noResize()` → `gui/toolkit.Artboard.noResize` — `noResize()`. Removes the resize handles (a read-only view, a fixed size).
+- `onSurfaceResize(_)` → `gui/toolkit.Artboard.onSurfaceResize` — `onSurfaceResize(fn: Fn(e))`. A handle proposed a size (`preview`), let go (`commit`) or was lost (`cancel`, with the starting size).
+
+## WindowFramePreview (class is Box, import "gui/toolkit")
+
+A picture of an application window's frame around one client widget, for a designer: the chrome real windows wear, drawn around the designer's surface. It is not a window; a press on its titlebar is reported, and nothing acts.
+
+- `static new()` (Wren) — `new()`. A frame around `client`.
+- `static new(_)` (Wren) — `new(client: Widget?)`. A frame around `client`.
+- `look(_)` → `gui/toolkit.WindowFramePreview.look` — `look(look: {title: string, active: bool?, border: ("sizable" | "fixed" | "dialog" | "tool" | "none")?, utility: bool?, close: bool?, minimize: bool?, maximize: bool?, collapse: bool?, titleMenu: bool?})`. The chrome to draw. A title-only change retitles in place.
+- `bindLook(_)` (Wren) — `bindLook(signal: any)`. Follows a signal with the chrome to draw (`look`).
+- `clientSize(_)` → `gui/toolkit.WindowFramePreview.clientSize` — `clientSize(size: {width: num, height: num})`. The client box — the window's body size, not its outer size.
+- `bindClientSize(_)` (Wren) — `bindClientSize(signal: any)`. Follows a signal with the client box's size (`clientSize`).
+- `getInsets()` → `gui/toolkit.WindowFramePreview.getInsets` — `getInsets() → WindowFrameInsets`. The frame's metrics for the current look (see `windowFrameInsets`).
+- `onInsetsChange(_)` → `gui/toolkit.WindowFramePreview.onInsetsChange` — `onInsetsChange(fn: Fn(e))`. The frame's metrics changed with its look: an artboard hosting the picture makes room for them (`Artboard.surfaceInsets`).
+- `onTitlebarPress(_)` → `gui/toolkit.WindowFramePreview.onTitlebarPress` — `onTitlebarPress(fn: Fn(e))`. A press on the titlebar (its buttons included — they do not act).
+- `onTitlePress(_)` → `gui/toolkit.WindowFramePreview.onTitlePress` — `onTitlePress(fn: Fn(e))`. A press on the title itself while the look has a `titleMenu` — where a real window opens its titlebar menu. The sample's bounds are the title's, so a designer can anchor its own picture of that menu under it. `onTitlebarPress` still hears the same press.
+
+## WindowFrameFlags (value, import "gui/toolkit")
+
+The frame flags a look stands for — pass them to a window's mount so the real window and its preview are built from one description.
+
+- `noTitlebar` — `noTitlebar: bool`. The window has no titlebar.
+- `noResize` — `noResize: bool`. It cannot be resized.
+- `noClose` — `noClose: bool`. It has no close button.
+- `noMinimize` — `noMinimize: bool`. It has no minimize button.
+- `noMaximize` — `noMaximize: bool`. It has no maximize button.
+- `noCollapse` — `noCollapse: bool`. It has no collapse button.
+- `utility` — `utility: bool`. A tool window's compact titlebar.
+
+## WindowFrameInsets (value, import "gui/toolkit")
+
+Where the chrome sits around the client box, in px. The bottom is 0: the frame's bottom rule is drawn over the client's last row, as on a window.
+
+- `left` — `left: num`. The chrome's width at the left, in pixels.
+- `top` — `top: num`. Its height above the client (the titlebar).
+- `right` — `right: num`. Its width at the right.
+- `bottom` — `bottom: num`. Its height below the client.
+- `source` — `source: WindowFramePreview?`. The object the event happened to: the one whose handler or block it is.
 
 ## Length (value, import "gui/toolkit")
 
@@ -2885,12 +3020,36 @@ A key stroke in a text field: the key, its code, and the modifier keys held.
 - `preventDefault()` (Wren) — `preventDefault()`. Stops what the key does by default (typing the character, a shortcut). From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
 - `consume()` (Wren) — `consume()`. Stops the key reaching the widgets around this one. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
 
+## ColorChange (value, import "gui/toolkit")
+
+One immutable colour report.
+
+- `value` — `value: Color`. The colour.
+- `phase` — `phase: "preview" | "commit" | "cancel"`. `preview` while choosing, `commit` when chosen, `cancel` (with the opening colour) when dismissed.
+- `source` — `source: Widget?`. The object the event happened to: the one whose handler or block it is.
+
 ## PageSetup (value, import "gui/toolkit")
 
 The page a window's prints start from (`Window.pageSetup`).
 
 - `orientation` — `orientation: ("portrait" | "landscape")?`. Portrait (the default) or landscape.
 - `margin` — `margin: ("normal" | "narrow" | "none")?`. The page margin: the browser's normal one, narrow, or none.
+
+## ArtboardSize (value, import "gui/toolkit")
+
+A surface size, in pixels.
+
+- `width` — `width: num`. The width, in pixels.
+- `height` — `height: num`. The height, in pixels.
+
+## ArtboardResize (value, import "gui/toolkit")
+
+A proposed surface size and where the drag is.
+
+- `phase` — `phase: "preview" | "commit" | "cancel"`. `preview` while dragging, `commit` on release (possibly the unchanged size), `cancel` — carrying the size the drag started from — when the pointer is lost.
+- `width` — `width: num`. The width, in pixels.
+- `height` — `height: num`. The height, in pixels.
+- `source` — `source: Artboard?`. The object the event happened to: the one whose handler or block it is.
 
 ## FieldGroupSubmitEvent (value, import "gui/toolkit")
 
@@ -3035,6 +3194,12 @@ What a Image's Error event carries.
 What a PictureBox's Paint event carries.
 
 - `source` — `source: PictureBox?`. The object the event happened to: the one whose handler or block it is.
+
+## ColorPickerOpenEvent (value, import "gui/toolkit")
+
+What a ColorPicker's Open event carries.
+
+- `source` — `source: ColorPicker?`. The object the event happened to: the one whose handler or block it is.
 
 ## TabbedPaneChangeEvent (value, import "gui/toolkit")
 
@@ -3637,6 +3802,32 @@ A timer `Timers.every` or `Timers.after` made: pause it, change its pace, or can
 - `enabled` → `std/timers.TimerHandle.enabled` — `enabled: bool`. false pauses it; true starts it again from now. A cancelled or finished timer reads false.
 - `enabled=(_)` → `std/timers.TimerHandle.enabled=` — `enabled=(value: bool)`. false pauses it; true starts it again from now. A cancelled or finished timer reads false.
 - `cancel()` → `std/timers.TimerHandle.cancel` — `cancel()`. Stops it for good.
+
+## Appearance (service, import "system/appearance")
+
+The desktop's look: its accent colour, window effects and snap-to-grid.
+
+- `static accentSwatches()` → `system/appearance.Appearance.accentSwatches` — `accentSwatches() → List<AccentSwatch>`. The accent colours the desktop offers, in the Appearance panel's order.
+- `static closeEffects()` → `system/appearance.Appearance.closeEffects` — `closeEffects() → List<"fade" | "burn" | "dust" | "wipe">`. The close effects a window can play (`fade` is the plain close).
+- `static effectsAvailable()` → `system/appearance.Appearance.effectsAvailable` — `effectsAvailable() → bool`. Whether the window effects can play in this browser (they need windows drawn as textures).
+- `static cursorColorForPubkey(_)` → `system/appearance.Appearance.cursorColorForPubkey` — `cursorColorForPubkey(pubkey: string) → string`. The colour a collaborator's cursor is drawn in, the same on every desktop for one public key.
+- `static cursorPosition()` → `system/appearance.Appearance.cursorPosition` — `cursorPosition() → {x: num, y: num}`. Where the pointer is now, in desktop pixels.
+- `static closeEffect()` → `system/appearance.Appearance.closeEffect` — `closeEffect() → "fade" | "burn" | "dust" | "wipe"`. Which dissolve plays when a window closes; `fade` is the plain close. Reads storage each time (a close is rare and the read is trivial) so the panel, the console and another tab always agree. Migrates the old `yore.fx.burn` boolean: a user who had it explicitly on keeps the fire, one who had switched it off gets the plain fade — as does everyone else, since fade is the default now (wipe while Cyber FX is on).
+- `static fxEnabled(_)` → `system/appearance.Appearance.fxEnabled` — `fxEnabled(name: "wobbly" | "genie" | "cyber" | "cyberSounds") → bool`. Stored `"1"`/`"0"` wins; anything else is the effect's default. Read from storage each time (like `closeEffect`) so the panel, the console and another tab always agree — the reads happen at gesture starts, not per frame.
+- `static setCloseEffect(_)` → `system/appearance.Appearance.setCloseEffect` — `setCloseEffect(style: "fade" | "burn" | "dust" | "wipe") → "fade" | "burn" | "dust" | "wipe"`. Chooses the effect a window plays as it closes (remembered); an unknown one is `fade`.
+- `static setFxEnabled(_,_)` → `system/appearance.Appearance.setFxEnabled` — `setFxEnabled(name: "wobbly" | "genie" | "cyber" | "cyberSounds", on: bool) → bool`. Turns the effect `name` on or off (remembered); it answers the setting it stored.
+- `static accentId()` → `system/appearance.Appearance.accentId` — `accentId() → "blue" | "purple" | "pink" | "red" | "orange" | "yellow" | "green" | "gray"`. The desktop's accent colour, by id ("blue", "green"…).
+- `static setAccent(_)` → `system/appearance.Appearance.setAccent` — `setAccent(id: string) → "blue" | "purple" | "pink" | "red" | "orange" | "yellow" | "green" | "gray"`. Changes the accent colour everywhere at once (remembered); an unknown id is blue.
+- `static snapEnabled()` → `system/appearance.Appearance.snapEnabled` — `snapEnabled() → bool`. Whether windows snap to the desktop's 10-pixel grid as they move and resize.
+- `static setSnapEnabled(_)` → `system/appearance.Appearance.setSnapEnabled` — `setSnapEnabled(on: bool) → bool`. Turns snapping windows to the grid on or off (remembered).
+
+## AccentSwatch (value, import "system/appearance")
+
+One accent colour the desktop offers.
+
+- `id` — `id: "blue" | "purple" | "pink" | "red" | "orange" | "yellow" | "green" | "gray"`. Its id, what `setAccent` takes.
+- `label` — `label: string`. Its name, as the Appearance panel shows it.
+- `color` — `color: string`. Its picker colour as `#rrggbb` (the live theme derives its own shades from the id).
 
 ## Audio (service, import "system/audio")
 
@@ -4325,6 +4516,43 @@ The desktop a program runs on: how big it is.
 - `static width()` → `system/screen.Screen.width` — `width() → num`. The desktop's width, in pixels.
 - `static height()` → `system/screen.Screen.height` — `height() → num`. The desktop's height, in pixels.
 
+## Screensaver (service, import "system/screensaver")
+
+The screen saver: its pool of savers, its idle wait, preview and lock.
+
+- `static active` → `system/screensaver.Screensaver.active` — `active: bool (read-only)`. Whether a screen saver has the screen now.
+- `static savers()` → `system/screensaver.Screensaver.savers` — `savers() → List<SaverInfo>`. Every screen saver the desktop has, by name, and whether each is in the pool.
+- `static getConfig()` → `system/screensaver.Screensaver.getConfig` — `getConfig() → SaverConfig`. How the screen saver is set up now.
+- `static setIdleTimeout()` → `system/screensaver.Screensaver.setIdleTimeout` — `setIdleTimeout()`. Sets how long the desktop waits idle before a saver plays, in seconds, or null for never (remembered).
+- `static setIdleTimeout(_)` → `system/screensaver.Screensaver.setIdleTimeout` — `setIdleTimeout(seconds: num?)`. Sets how long the desktop waits idle before a saver plays, in seconds, or null for never (remembered).
+- `static setSaverEnabled(_,_)` → `system/screensaver.Screensaver.setSaverEnabled` — `setSaverEnabled(id: string, on: bool)`. Puts the saver `id` in the idle pool or takes it out (remembered).
+- `static previewSaver(_)` → `system/screensaver.Screensaver.previewSaver` — `previewSaver(id: string) → bool`. Plays the saver `id` as a preview (any input ends it); false when one is already playing or savers are switched off here.
+- `static activateSaver(_)` → `system/screensaver.Screensaver.activateSaver` — `activateSaver(id: string)`. Plays the saver `id` now, exactly as the idle timer would.
+- `static lockScreen()` → `system/screensaver.Screensaver.lockScreen` — `lockScreen()`. Plays a saver from the pool now (the Start menu's Lock Screen).
+- `static onActiveChange(_)` → `system/screensaver.Screensaver.onActiveChange` — `onActiveChange(fn: Fn(e))`. Fires each time active changes, for as long as the program runs.
+
+## SaverInfo (value, import "system/screensaver")
+
+A screen saver the desktop has.
+
+- `id` — `id: string`. Its app id (what `previewSaver` and `activateSaver` take).
+- `title` — `title: string`. Its name.
+- `enabled` — `enabled: bool`. Whether it is in the idle pool.
+
+## SaverConfig (value, import "system/screensaver")
+
+How the screen saver is set up.
+
+- `timeoutSec` — `timeoutSec: num?`. Seconds of idle before a saver plays, or null for never.
+- `enabled` — `enabled: Map<bool>`. Which savers are in the pool, by id (one missing from here is in it).
+
+## ActiveChangeEvent (value, import "system/screensaver")
+
+What a change of Screensaver.active carries.
+
+- `value` — `value: bool`. The new value.
+- `previous` — `previous: bool?`. The value before the change.
+
 ## Apps (service, import "system/scripting/apps")
 
 Launches, arranges and controls other apps: the Standard Suite every app answers, and each app's own verbs.
@@ -4411,6 +4639,9 @@ Speaks text aloud in one of the desktop's voices: SAM, eSpeak, DECtalk, SVOX Pic
 - `static say(_,_)` → `system/speech.Speech.say` — `say(text: string, options: {voice: string?, rate: num?}?) → bool`. Says `text` once, and returns when it has been said: true, or false when there was nothing to say.
 - `static splitIntoChunks(_)` → `system/speech.Speech.splitIntoChunks` — `splitIntoChunks(text: string) → List<string>`. `text` in pieces a voice can say one at a time: whole paragraphs, sentences packed up to `maxLen` characters.
 - `static splitIntoChunks(_,_)` → `system/speech.Speech.splitIntoChunks` — `splitIntoChunks(text: string, maxLen: num?) → List<string>`. `text` in pieces a voice can say one at a time: whole paragraphs, sentences packed up to `maxLen` characters.
+- `static alertPrefs()` → `system/speech.Speech.alertPrefs` — `alertPrefs() → AlertPrefs`. How alert dialogs are announced aloud now.
+- `static setAlertPrefs(_)` → `system/speech.Speech.setAlertPrefs` — `setAlertPrefs(patch: {phraseOn: bool?, phrase: string?, textOn: bool?, delaySeconds: num?}) → AlertPrefs`. Changes how alert dialogs are announced (remembered); it answers the settings now.
+- `static alertPhrases()` → `system/speech.Speech.alertPhrases` — `alertPhrases() → List<string>`. The phrases an alert may begin with ("random" picks one each time).
 
 ## VoiceGroup (value, import "system/speech")
 
@@ -4447,6 +4678,15 @@ A voice a program keeps: speak with it, pick its voice and rate, hear when it st
 - `onPrepare(_)` → `system/speech.Voice.onPrepare` — `onPrepare(fn: Fn(e))`. Fires when it starts working out how to say something (the voice may load first).
 - `onStart(_)` → `system/speech.Voice.onStart` — `onStart(fn: Fn(e))`. Fires when the words start, with how long they last in seconds.
 - `onEnd(_)` → `system/speech.Voice.onEnd` — `onEnd(fn: Fn(e))`. Fires when it has finished saying something, or was stopped.
+
+## AlertPrefs (value, import "system/speech")
+
+How alert dialogs are announced aloud (Settings ▸ Speech ▸ Alerts).
+
+- `phraseOn` — `phraseOn: bool`. Whether a phrase is spoken ("Alert!") before the alert.
+- `phrase` — `phrase: string`. The phrase: "random" or one of `alertPhrases()`.
+- `textOn` — `textOn: bool`. Whether the alert's own text is spoken.
+- `delaySeconds` — `delaySeconds: num`. Seconds to wait after the alert opens before speaking (none if it is closed by then).
 
 ## VoicePrepareEvent (value, import "system/speech")
 

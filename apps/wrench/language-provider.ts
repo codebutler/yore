@@ -134,17 +134,29 @@ function formsClass(project: ProjectDoc): LangClass {
     origin: "model",
     superclass: "Object",
     description: "Every form of the project by name: Forms.Detail.show().",
-    members: project.forms.map(
-      (f): LangMember => ({
-        name: f.doc.form.name,
-        kind: "getter",
+    members: [
+      ...project.forms.map(
+        (f): LangMember => ({
+          name: f.doc.form.name,
+          kind: "getter",
+          isStatic: true,
+          display: f.doc.form.name,
+          description: `The form ${f.doc.form.name}. Reading it (or anything on it) loads the form.`,
+          returns: { className: f.doc.form.name },
+          definition: formDefinition(project, f.id),
+        }),
+      ),
+      {
+        name: "find",
+        kind: "method",
         isStatic: true,
-        display: f.doc.form.name,
-        description: `The form ${f.doc.form.name}. Reading it (or anything on it) loads the form.`,
-        returns: { className: f.doc.form.name },
-        definition: formDefinition(project, f.id),
-      }),
-    ),
+        display: "find(formClass, key)",
+        typed: "find(formClass: Class, key) → Form",
+        description:
+          "The loaded copy of a form whose key is key, or null: var note = Forms.find(Note, path).",
+        params: [{ name: "formClass" }, { name: "key" }],
+      },
+    ],
     help: { wrenClass: "Form" },
     definition: { kind: "declaration", className: "Forms" },
     library: "Wrench object model",
@@ -220,6 +232,20 @@ export function formRunMembers(): LangMember[] {
     params: params.map((p) => ({ name: p })),
   });
   return [
+    member(
+      "key",
+      "getter",
+      [],
+      "key: any",
+      "Which copy of the form this is, as the program names it (a note's path); null until set.",
+    ),
+    member(
+      "key",
+      "setter",
+      ["value"],
+      "key=(value: any)",
+      "Names this copy: Forms.find(Note, key) finds it, and Remember Position keeps its place per key.",
+    ),
     member("visible", "getter", [], "visible: bool", "Whether the form's window is showing.", {
       className: "Bool",
     }),

@@ -75,6 +75,9 @@ import type { EventSpec } from "./controls/types.ts";
 import { Form as FormDesc } from "../generated/gui/form/Form.ts";
 import {
   FORM_OBJECT,
+  findClass,
+  outline,
+  tokenize,
   unknownHandlers,
   type EventObject,
   type HandlerWarning,
@@ -96,6 +99,8 @@ export interface PreludeForm {
   readonly controls: readonly PreludeControl[];
   /** Absent: none (test fixtures). */
   readonly menus?: readonly MenuItemSpec[];
+  /** The handlers its base class raises (formHandlers); absent: none. */
+  readonly handlers?: readonly BootHandler[];
 }
 
 /** A project's forms as the prelude needs them. */
@@ -106,8 +111,18 @@ export function preludeForms(forms: readonly { readonly id: string; readonly doc
       name: f.doc.form.name,
       controls: f.doc.controls,
       menus: f.doc.menus,
+      handlers: formHandlers(f.doc),
     }),
   );
+}
+
+/** Every instance method of a form's class, as the handlers its base class
+ *  raises by name (runtime.ts's handler table). */
+export function formHandlers(doc: FormDoc): BootHandler[] {
+  const out = new Map<string, number>();
+  for (const m of findClass(outline(doc.code), doc.form.name)?.members ?? [])
+    if (m.kind === "method" && !out.has(m.name)) out.set(m.name, m.params.length);
+  return [...out].map(([method, arity]) => ({ method, arity }));
 }
 
 /** The named menu items (a separator is no object). */
@@ -254,24 +269,24 @@ const HOST_SOURCE = `class WrenchHost_ {
   }
 }
 class WrenchForms_ {
-  // Each designed control's and menu item's form: a form's run class
-  // answers each one's getter from here. A control is its widget and a menu
-  // item its Menu, which the host builds when the form loads: the getter
-  // loads the form, then asks for it once per load.
-  static control_(id, fid) {
-    if (__formOf == null) __formOf = {}
-    __formOf[id] = fid
-  }
-  static own_(id) {
-    if (__own == null) __own = {}
-    var fid = __formOf == null ? null : __formOf[id]
-    if (fid == null) return __own[id]
+  // A form's designed control or menu item (its id in the designer): a
+  // control is its widget and a menu item its Menu, which the host builds
+  // when the form loads. A copy of a form (Note.new(path)) has controls of
+  // its own, so they are kept per form.
+  static own_(form, id) {
+    var fid = form.fid_
     ensure_(fid)
-    if (__own[id] == null) __own[id] = Refs_.get(Host.callJSON("wrench.control", id))
-    return __own[id]
+    if (__own == null) __own = {}
+    var mine = __own[fid]
+    if (mine == null) {
+      mine = {}
+      __own[fid] = mine
+    }
+    if (mine[id] == null) mine[id] = Refs_.get(Host.callJSON("wrench.control", [fid, id]))
+    return mine[id]
   }
-  // A form's run instance, by its designer id; it adopts the toolkit Form
-  // the host made for it (a fresh one after every unload).
+  // A form's run instance, by its id; it adopts the toolkit Form the host
+  // made for it (a fresh one after every unload).
   static add_(fid, form) {
     if (__byId == null) __byId = {}
     if (__loaded == null) __loaded = {}
@@ -279,7 +294,20 @@ class WrenchForms_ {
     form.bind_(fid)
     form.init_(Host.callJSON("wrench.formRef", fid))
   }
+  // A copy of form docId made with its class's constructor: the host gives
+  // it an id of its own (and its own controls) the first time it is used.
+  static adopt_(form, docId) {
+    add_(Host.callJSON("wrench.newInstance", docId), form)
+  }
   static byId_(fid) { __byId[fid] }
+  // The loaded form of class cls whose key is key (Forms.find).
+  static find_(cls, key) {
+    if (__byId == null) return null
+    for (form in __byId.values) {
+      if (form is cls && form.key == key && loaded_(form.fid_)) return form
+    }
+    return null
+  }
   static loaded_(fid) { __loaded != null && __loaded.containsKey(fid) }
   static loaded_(fid, on) {
     if (on) {
@@ -287,11 +315,7 @@ class WrenchForms_ {
     } else {
       __loaded.remove(fid)
       // Loaded again, the form builds new widgets.
-      if (__formOf != null) {
-        for (id in __formOf.keys) {
-          if (__formOf[id] == fid && __own != null) __own.remove(id)
-        }
-      }
+      if (__own != null) __own.remove(fid)
     }
   }
   static ensure_(fid) {
@@ -361,6 +385,7 @@ function formsClass(forms: readonly PreludeForm[]): string {
   return [
     "class Forms {",
     ...forms.map((f) => `  static ${f.name} { WrenchForms_.byId_(${wrenString(f.id)}) }`),
+    "  static find(formClass, key) { WrenchForms_.find_(formClass, key) }",
     "}",
   ].join("\n");
 }
@@ -371,19 +396,23 @@ export function preludeSource(forms: readonly PreludeForm[]): string {
   const parts = [
     HOST_SOURCE,
     formsClass(forms),
-    ...forms.flatMap((f) =>
-      f.controls.map((c) => `WrenchForms_.control_(${wrenString(c.id)}, ${wrenString(f.id)})`),
-    ),
-    ...forms.flatMap((f) =>
-      menuObjects(f.menus).map(
-        (m) => `WrenchForms_.control_(${wrenString(m.id)}, ${wrenString(f.id)})`,
-      ),
+    // Each form's base class, before the project's text declares the form
+    // on it (runnableFormCode).
+    ...(forms.length ? ['import "gui/form" for Form'] : []),
+    ...forms.map((f) =>
+      formBaseSource({
+        id: f.id,
+        name: f.name,
+        handlers: f.handlers ?? [],
+        objects: formObjects(f),
+      }),
     ),
   ];
   return parts.join("\n") + "\n";
 }
 
-/** Every class the prelude declares: reserved, so no control is named one. */
+/** Every class the prelude declares: reserved, so no control is named one.
+ *  (Each form's base class, `<Name>__Form_`, is reserved by its suffix.) */
 export const PRELUDE_CLASS_NAMES: readonly string[] = [
   "WrenchHost_",
   "WrenchForms_",
@@ -397,18 +426,18 @@ export interface BootHandler {
   readonly arity: number;
 }
 
-/** A form as the boot source instantiates it. */
+/** A form as its base and run classes need it. */
 export interface BootForm {
   readonly id: string;
   readonly name: string;
-  /** The user's class declares `construct new()`: the boot class calls it. */
+  /** The user's class declares `construct new()`: the run class calls it. */
   readonly userConstructor: boolean;
   readonly handlers: readonly BootHandler[];
   /** The form's controls and named menu items: one getter each. */
   readonly objects: readonly { readonly id: string; readonly name: string }[];
 }
 
-/** A form's controls and named menu items, as its run class's getters. */
+/** A form's controls and named menu items, as its base class's getters. */
 export function formObjects(form: {
   readonly controls: readonly { readonly id: string; readonly name: string }[];
   readonly menus?: readonly MenuItemSpec[];
@@ -419,26 +448,60 @@ export function formObjects(form: {
   ];
 }
 
-/** The boot subclass's name. */
+/** A form's base class: what its `is Form` compiles against at run time. */
+export function formBaseName(formName: string): string {
+  return `${formName}__Form_`;
+}
+
+/** The run class that makes a form's default copy (`Forms.Detail`). */
 export function runClassName(formName: string): string {
   return `${formName}__Run_`;
 }
 
-/** One form's run class, declared AFTER the user's text so the text runs as
- *  written; `super()` runs the user's own `construct new()` when there is
- *  one. It has a getter per control and menu item (`button1`), so the form's
- *  code reaches them as members of `this`. `raise_` dispatches by name to
- *  the handlers that exist, passing the first `arity` arguments (null past
- *  the event's own). Edit and Continue re-swaps it (WrenVM.hotSwap) when the
- *  form's handler set changes. It also carries Wrench's lifecycle around the
- *  toolkit Form it adopts (FORM_RUN_MEMBERS). */
-export function bootClassSource(form: BootForm): string {
-  const runClass = runClassName(form.name);
+/**
+ * A form's code as the run compiles it: exactly the text the editor has,
+ * with the form class's superclass `Form` read as its base class
+ * (`class Note is Note__Form_`), which gives every copy of the form — the
+ * default one and each `Note.new(…)` — its controls, its lifecycle and its
+ * handlers. Only that one token changes, so every line is where the editor
+ * has it. Null when the form's class does not say `is Form`.
+ */
+export function runnableFormCode(code: string, formName: string): string | null {
+  const tokens = tokenize(code);
+  for (let i = 0; i + 3 < tokens.length; i++) {
+    const [c, n, is, sup] = [tokens[i]!, tokens[i + 1]!, tokens[i + 2]!, tokens[i + 3]!];
+    if (c.text !== "class" || n.text !== formName || is.text !== "is") continue;
+    if (sup.text !== "Form") return null;
+    return code.slice(0, sup.start) + formBaseName(formName) + code.slice(sup.end);
+  }
+  return null;
+}
+
+/** One form's base class, declared in the prelude before the project's text.
+ *  It has a getter per control and menu item (`button1`), so the form's code
+ *  reaches them as members of `this`, and every copy of the form has its
+ *  own. `raise_` dispatches by name to the handlers that exist, passing the
+ *  first `arity` arguments (null past the event's own). Edit and Continue
+ *  re-swaps it (WrenVM.hotSwap) when the form's handler set changes. It also
+ *  carries Wrench's lifecycle around the toolkit Form it adopts
+ *  (FORM_RUN_MEMBERS). A copy made with the form's own constructor is
+ *  adopted the first time anything on it is used (`id_`, `fid_`). */
+export function formBaseSource(form: Omit<BootForm, "userConstructor">): string {
+  const docId = wrenString(form.id);
   const lines = [
-    `class ${runClass} is ${form.name} {`,
-    `  construct new() {${form.userConstructor ? " super() " : ""}}`,
+    `class ${formBaseName(form.name)} is Form {`,
+    `  fid_ {`,
+    `    if (_fid == null) WrenchForms_.adopt_(this, ${docId})`,
+    `    return _fid`,
+    `  }`,
+    // Every host member of the toolkit Form reads id_: a copy is adopted
+    // before the first one runs.
+    `  id_ {`,
+    `    if (_fid == null) WrenchForms_.adopt_(this, ${docId})`,
+    `    return super.id_`,
+    `  }`,
     ...FORM_RUN_MEMBERS.map((m) => `  ${m.replace("NAME", wrenString(form.name))}`),
-    ...form.objects.map((o) => `  ${o.name} { WrenchForms_.own_(${wrenString(o.id)}) }`),
+    ...form.objects.map((o) => `  ${o.name} { WrenchForms_.own_(this, ${wrenString(o.id)}) }`),
   ];
   // The form's handlers by name (the toolkit Form has none of its own).
   lines.push("  raise_(method, args) {");
@@ -455,12 +518,25 @@ export function bootClassSource(form: BootForm): string {
   return lines.join("\n");
 }
 
-/** Every form's run class, and one instance of each, registered by id. No
- *  form is loaded yet: that is the startup's (or code's) show(). */
-export function bootSource(forms: readonly BootForm[]): string {
+/** One form's run class, declared AFTER the user's text: it makes the
+ *  form's default copy, `super()` running the user's own `construct new()`
+ *  when there is one. */
+export function bootClassSource(form: Pick<BootForm, "name" | "userConstructor">): string {
+  return [
+    `class ${runClassName(form.name)} is ${form.name} {`,
+    `  construct new() {${form.userConstructor ? " super() " : ""}}`,
+    `}`,
+  ].join("\n");
+}
+
+/** Every form's run class, and its default copy, registered by id. No form
+ *  is loaded yet: that is the startup's (or code's) show(). */
+export function bootSource(
+  forms: readonly Pick<BootForm, "id" | "name" | "userConstructor">[],
+): string {
   return [
     ...forms.map((f) => bootClassSource(f)),
-    ...forms.map((f) => `WrenchForms_.add_(${wrenString(f.id)}, ${f.name}__Run_.new())`),
+    ...forms.map((f) => `WrenchForms_.add_(${wrenString(f.id)}, ${runClassName(f.name)}.new())`),
     "WrenchHost_.listen_()",
   ].join("\n");
 }
@@ -470,6 +546,12 @@ export function startSource(startup: { readonly form: string } | "main"): string
   return startup === "main"
     ? "Main.run()"
     : `WrenchForms_.byId_(${wrenString(startup.form)}).show()`;
+}
+
+/** A new copy of a form, shown (a made app launched again with Launch set
+ *  to "new window"): its run class makes it, as the default copy was made. */
+export function newCopySource(formName: string): string {
+  return `${runClassName(formName)}.new().show()`;
 }
 
 /** How one event is handled at run time (runtime.ts decides): the form's
@@ -637,13 +719,16 @@ const FORM_RUN_MEMBERS = [
   "    _fid = fid",
   "    Refs_.add(fid, this)",
   "  }",
-  "fid_ { _fid }",
   "result_ { _result }",
   "result_=(value) { _result = value }",
   "toString { NAME }",
-  "isLoaded() { WrenchForms_.loaded_(_fid) }",
+  // Which copy this is, as the program names it (a note's path): Forms.find
+  // finds it by its key, and Remember Position keeps its place per key.
+  "key { _key }",
+  'key=(value) {\n    _key = value\n    WrenchHost_.form_(fid_, "key", value)\n  }',
+  "isLoaded() { WrenchForms_.loaded_(fid_) }",
   // Whether its window is showing; setting it shows or hides the form.
-  'visible { WrenchForms_.loaded_(_fid) && WrenchHost_.form_(_fid, "visible") }',
+  'visible { WrenchForms_.loaded_(fid_) && WrenchHost_.form_(fid_, "visible") }',
   "visible=(value) { value ? show() : hide() }",
   "load() { WrenchForm_.load_(this, null) }",
   "show() { WrenchForm_.show_(this) }",
@@ -652,10 +737,10 @@ const FORM_RUN_MEMBERS = [
   "hide() { WrenchForm_.hide_(this) }",
   "close() { WrenchForm_.close_(this, null) }",
   "close(result) { WrenchForm_.close_(this, result) }",
-  "controls { WrenchForm_.group_(_fid, null) }",
-  "group(name) { WrenchForm_.group_(_fid, name) }",
-  "add(control) { WrenchHost_.place_(control, _fid, null) }",
-  "add(control, container) { WrenchHost_.place_(control, _fid, container) }",
+  "controls { WrenchForm_.group_(fid_, null) }",
+  "group(name) { WrenchForm_.group_(fid_, name) }",
+  "add(control) { WrenchHost_.place_(control, fid_, null) }",
+  "add(control, container) { WrenchHost_.place_(control, fid_, container) }",
   "remove(control) { WrenchHost_.place_(control, null, null) }",
 ];
 

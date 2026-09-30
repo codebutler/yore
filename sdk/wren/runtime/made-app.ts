@@ -19,7 +19,8 @@
 //   openUrl()     a URL for its scheme: starts it if needed, then
 //                 Program.onUrl.
 //   relaunch      show() while running shows its forms again (a form closed
-//                 to the tray too), then Program.onLaunch.
+//                 to the tray too) — or, with Launch set to "New window", a
+//                 new copy of its startup form — then Program.onLaunch.
 //   onQuit()      end the run (killApp, the registry's last-window sweep).
 //
 // Intents that come before the program listens (the file that launched it,
@@ -80,6 +81,8 @@ function codeOf(project: ProjectDoc, unit: string): string {
 
 export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance {
   let handle: RunHandle | null = null;
+  /** Project Properties ▸ App ▸ Launch, of the program running. */
+  let launch: "raise" | "new-window" = "raise";
   let starting: Promise<void> | null = null;
   let quitting = false;
 
@@ -94,6 +97,7 @@ export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance 
       return;
     }
     if (quitting) return;
+    launch = program.project.project.app.launch;
     const errors: string[] = [];
     let started = false;
     let over = false;
@@ -135,7 +139,8 @@ export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance 
 
   async function show(): Promise<void> {
     if (handle) {
-      handle.raise();
+      if (launch === "new-window") handle.newWindow();
+      else handle.raise();
       handle.deliver({ kind: "launch" });
       return;
     }

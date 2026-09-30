@@ -130,17 +130,20 @@ import { wrapForm } from "../generated/gui/form/host.ts";
 import type { HostBindings } from "../bindings/dispatch.ts";
 import { pointLabels } from "./label-targets.ts";
 import { FORM_OBJECT, findClass, handlerName, outline } from "./code-model.ts";
+import { copyDoc, copyFormId, copyObjectId, docFormId, isDefaultCopy } from "./form-copies.ts";
 import {
   FORM_EVENTS,
-  bootClassSource,
   bootSource,
+  formBaseName,
+  formBaseSource,
+  newCopySource,
+  runnableFormCode,
   formObjects,
   eventSource,
   eventTuple,
   type EventData,
   type EventRoute,
   closeFormSource,
-  runClassName,
   type ObjectRef,
   preludeForms,
   preludeSource,
@@ -344,6 +347,8 @@ export interface RunHandle {
   deliver(intent: ProgramIntent): void;
   /** A relaunch: show every loaded form's window, the hidden ones too. */
   raise(): void;
+  /** A relaunch with Launch "new window": a new copy of the startup form. */
+  newWindow(): void;
 }
 
 /** `localStorage["yore.wrench.runDebug"] = "1"` logs every input the run
@@ -375,8 +380,11 @@ const COALESCE = new Set(["MouseMove", "Paint", "Resize"]);
 /** One form of the running project. */
 interface RunForm {
   readonly id: string;
-  /** The form as it was when Run began. */
+  /** The form as it was when Run began (a copy's with its own ids). */
   readonly doc: FormDoc;
+  /** Which copy it is, as the program names it (`this.key`): Remember
+   *  Position keeps its place per key. */
+  key: string | null;
   /** Its live form-level properties (text, size, BackColor). */
   readonly form: { -readonly [K in keyof FormSpec]: FormSpec[K] };
   /** Handler method name → how many parameters it declares. */
@@ -463,12 +471,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const forms = new Map<string, RunForm>();
   /** Control id → the form it is on. */
   const formOfControl = new Map<string, RunForm>();
-  for (const { id, doc } of project.forms) {
+  /** A run form: a designer form, or a copy of one its class made. */
+  function addRunForm(id: string, designed: FormDoc): RunForm {
+    const doc = copyDoc(designed, id);
     const f: RunForm = {
       id,
       doc,
+      key: null,
       form: { ...doc.form },
-      handlers: handlerTable(doc, doc.code),
+      handlers: handlerTable(doc, live.get(docFormId(id)) ?? doc.code),
       view: null,
       host: null,
       win: null,
@@ -483,6 +494,20 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     };
     forms.set(id, f);
     for (const c of doc.controls) formOfControl.set(c.id, f);
+    return f;
+  }
+  /** How many copies each designer form's class has made (`Note.new()`). */
+  const copies = new Map<string, number>();
+  /** A new copy of designer form `docId`, for an object its class made. */
+  function newCopy(docId: string): string {
+    const designed = project.forms.find((f) => f.id === docId);
+    if (!designed) throw new Error("That form is not in the running project.");
+    const n = (copies.get(docId) ?? 0) + 1;
+    copies.set(docId, n);
+    const id = copyFormId(docId, n);
+    addRunForm(id, designed.doc);
+    dbg("copy", designed.doc.form.name, id);
+    return id;
   }
   const modals: ModalLoop[] = [];
   /** The coalescing key of a queued modal entry. */
@@ -502,6 +527,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     ...project.forms.map((f) => [f.id, f.doc.code] as const),
     ...project.modules.map((m) => [m.id, m.code] as const),
   ]);
+  for (const { id, doc } of project.forms) addRunForm(id, doc);
   // Print Setup's page: every form window's page setup (this.print() and
   // Printer.print start from it).
   const page: PageSetup = info.page ?? DEFAULT_PAGE_SETUP;
@@ -638,9 +664,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const sheet = owner && owner !== f && owner.win ? owner.win : null;
     // Remember position: where the user last left this form's window (the
     // window system's geometry store), else centred like Center.
-    const placeKey = `wrench-run:${info.placeKey}:${f.id}`;
+    const placeKey = `wrench-run:${info.placeKey}:${docFormId(f.id)}${f.key !== null ? `#${f.key}` : ""}`;
     const remembered = f.form.startPosition === "remember" ? loadGeom(placeKey) : null;
-    const placed = f.lastFrame ?? remembered;
+    // A copy of a form already showing would open exactly on top of it: it
+    // steps down and right from the last one shown (a cascade).
+    const placed = f.lastFrame ?? remembered ?? (sheet ? null : cascadeFrom(f));
     dbg("show", f.form.name, { modal, sheet: !!sheet });
     const view = f.view!;
     const win = hostForm(f);
@@ -660,6 +688,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return;
     }
     f.win = win;
+    // What code titled it before it showed (Form_Load's this.title = …): the
+    // frame was made with the designer's text.
+    if (win.getTitle() !== f.doc.form.text) win.title(win.getTitle());
     if (f.doc.menus.length)
       installAuxiliaryTitleMenu(win, () =>
         // A modal form elsewhere blocks this one's menu too.
@@ -697,6 +728,19 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     else view.focusForm();
   }
 
+  /** Where a copy cascades to: 24px down and right of the last shown
+   *  window of its design (the default copy included), or null. */
+  function cascadeFrom(f: RunForm): { left: number; top: number } | null {
+    const doc = docFormId(f.id);
+    const showing = [...forms.values()].filter(
+      (g) => g !== f && g.win && !g.hidden && docFormId(g.id) === doc,
+    );
+    const last = showing.at(-1)?.win;
+    if (!last) return null;
+    const frame = last.frame();
+    return { left: frame.left + 24, top: frame.top + 24 };
+  }
+
   function dropWindow(f: RunForm): void {
     const win = f.win;
     if (!win) return;
@@ -713,6 +757,21 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   function closesToTray(f: RunForm): boolean {
     return project.project.app.closeToTray && !f.modal && proc.record.tray.size > 0;
+  }
+
+  /** A relaunch with Launch set to "new window": a new copy of the startup
+   *  form, shown (Main.run() has no form to copy: its forms show again). */
+  function newWindow(): void {
+    if (over()) return;
+    const startup = project.project.startup;
+    const f = startup === STARTUP_MAIN ? undefined : forms.get(startup);
+    if (!f) return raise();
+    enqueue(async () => {
+      if (state !== "running") return;
+      const { rc, reports } = await interpret(newCopySource(f.form.name), true);
+      const runtime = rc === 0 ? undefined : reports.find((r) => r.kind === "runtime");
+      if (runtime) await runtimeError(runtime, ` in a new ${f.form.name}`);
+    });
   }
 
   /** A relaunch: every loaded form's window shows again, hidden ones too. */
@@ -1084,6 +1143,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         return null;
       case "visible":
         return f.win !== null && !f.hidden;
+      case "key":
+        f.key = arg === null || arg === undefined ? null : String(arg);
+        return null;
       default:
         throw new Error(`Form has no ${what}.`);
     }
@@ -1135,8 +1197,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  runs on it): the form whose code handed it over. */
   const blockOwners = new Map<number, string | null>();
 
-  /** Blocks whose call is queued and not yet run: a tick waits once. */
-  const blocks = new Set<number>();
+  /** Block calls queued and not yet run, by block and arguments: a timer's
+   *  tick waits once, while calls that say something different (two files
+   *  opened, two bus messages) each run. */
+  const blocks = new Set<string>();
 
   /** The host calls a Wren block back (a timer's tick) or lets it go. It
    *  runs like an event on the form it belongs to: in the dispatch queue,
@@ -1151,17 +1215,18 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       deliverModal(
         loop,
         [f?.id ?? loop.formId, "block", op, id, json],
-        op === "fire" ? `block:${id}` : undefined,
+        op === "fire" ? `block:${id}:${json}` : undefined,
       );
       return;
     }
     const glue = `WrenchHost_.block_(${f ? wrenLiteral(f.id) : "null"}, "${op}", ${id}, ${json === null ? "null" : wrenLiteral(json)})`;
+    const queued = `${id}:${json}`;
     if (op === "fire") {
-      if (blocks.has(id)) return;
-      blocks.add(id);
+      if (blocks.has(queued)) return;
+      blocks.add(queued);
     }
     enqueue(async () => {
-      blocks.delete(id);
+      blocks.delete(queued);
       if (state !== "running") return;
       // A tick for a form that unloaded meanwhile does not run; letting a
       // block go still does (its closure would otherwise stay in the VM).
@@ -1209,13 +1274,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // A designed control's widget, as its handle ref (a form's getter).
     // A designed control's widget, or menu item's Menu, as its handle ref
     // (the form's getter for it).
-    "wrench.control": json((id: string) => {
-      for (const f of forms.values()) {
-        const item = f.menus?.byId.get(id);
-        if (item) return menuRef(item);
-      }
+    "wrench.control": json((formId: string, designed: string) => {
+      const id = copyObjectId(formId, designed);
+      const item = formById(formId).menus?.byId.get(id);
+      if (item) return menuRef(item);
       return widgetRef(control(id));
     }),
+    // A copy of a form its class made (`Note.new(path)`): its run form's id.
+    "wrench.newInstance": json((docId: string) => newCopy(docId)),
     // this.add(control, container?) / this.remove(control).
     "wrench.place": json((ref: unknown, formId: string | null, parent: unknown) =>
       placeControl(ref, formId, parent),
@@ -1940,7 +2006,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       if (cb.code(m.id) !== live.get(m.id))
         return { status: "restart-required", reason: `changes the module ${m.name}` };
     let applied = false;
-    for (const f of forms.values()) {
+    // One swap per designer form: its copies are objects of the same class.
+    for (const f of [...forms.values()].filter((g) => isDefaultCopy(g.id))) {
       const code = cb.code(f.id);
       const plan = planSwap(live.get(f.id) ?? "", code, f.form.name);
       if (plan.kind === "unchanged") continue;
@@ -1950,7 +2017,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       busy++;
       let result;
       try {
-        result = await running.hotSwap("\n".repeat(start - 1) + plan.source, f.form.name);
+        // The class compiles against its base, as the project's text did.
+        const source = runnableFormCode(plan.source, f.form.name) ?? plan.source;
+        result = await running.hotSwap("\n".repeat(start - 1) + source, f.form.name);
       } catch (error) {
         // End disposed the VM mid-swap.
         if (over()) return { status: "not-running" };
@@ -1979,19 +2048,18 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       const changed =
         next.size !== f.handlers.size ||
         [...next].some(([name, arity]) => f.handlers.get(name) !== arity);
-      f.handlers = next;
-      // A new, removed or re-aritied handler: the form's boot class's raise_
-      // table (events raised inside a property assignment) must list them.
+      for (const g of forms.values()) if (docFormId(g.id) === f.id) g.handlers = next;
+      // A new, removed or re-aritied handler: the form's base class's raise_
+      // table must list them.
       if (changed) {
         const raise = await running.hotSwap(
-          bootClassSource({
+          formBaseSource({
             id: f.id,
             name: f.form.name,
-            userConstructor: userConstructors.get(f.id) === true,
-            handlers: [...f.handlers].map(([method, arity]) => ({ method, arity })),
+            handlers: [...next].map(([method, arity]) => ({ method, arity })),
             objects: formObjects(f.doc),
           }),
-          runClassName(f.form.name),
+          formBaseName(f.form.name),
           { library: true },
         );
         if (raise.status !== "ok" && !over())
@@ -2187,6 +2255,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   async function start(): Promise<void> {
     setState("starting");
+    const runnableCode = new Map<string, string>();
     cb.diagnostics([]);
     cb.output({ kind: "info", text: `// Run ${info.title ?? "the project"}` });
     const boot: BootForm[] = [];
@@ -2199,6 +2268,16 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         );
         return;
       }
+      const code = runnableFormCode(doc.code, doc.form.name);
+      if (code === null) {
+        refuse(
+          `Compile error: ${doc.form.name}'s class must be declared \`class ${doc.form.name} is Form\`.`,
+          id,
+          cls.startLine,
+        );
+        return;
+      }
+      runnableCode.set(id, code);
       const userConstructor = cls.members.some(
         (m) => m.kind === "constructor" && m.name === "new" && m.params.length === 0,
       );
@@ -2211,6 +2290,13 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         objects: formObjects(doc),
       });
     }
+    const runnable: ProjectDoc = {
+      ...project,
+      forms: project.forms.map((f) => ({
+        id: f.id,
+        doc: { ...f.doc, code: runnableCode.get(f.id) ?? f.doc.code },
+      })),
+    };
     const startup = project.project.startup;
     if (startup === STARTUP_MAIN) {
       if (!hasMainRun(project)) {
@@ -2278,8 +2364,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return;
     }
 
-    // Every module and form, exactly as written, as one text.
-    const compiled = await interpret(projectSource(project).source, false);
+    // Every module and form, exactly as written, as one text — each form's
+    // class on its base class (runnableFormCode; same lines).
+    const compiled = await interpret(projectSource(runnable).source, false);
     if (over()) return;
     if (compiled.rc !== 0) {
       // Wren reports a cascade after the first syntax error; VB6 shows the
@@ -2361,5 +2448,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       if (!over()) deliverIntent(program, intent);
     },
     raise,
+    newWindow,
   };
 }

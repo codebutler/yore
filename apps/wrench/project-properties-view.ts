@@ -59,7 +59,7 @@ interface CreateRow {
 
 const NOTE_WIDTH = 420;
 /** The App tab's height with one New ▸ row: the sheet's steady size. */
-const PANES_HEIGHT = 360;
+const PANES_HEIGHT = 400;
 
 /** Name (Program.title; blank = the file's name), Description, the Startup
  *  Object (a form, or `Main.run()` when a module declares it), and the App
@@ -152,6 +152,19 @@ export function projectPropertiesBody(
     .ariaLabel("Disc packages it needs");
   packages.onInput((raw) => setApp({ packages: splitList(raw) }));
 
+  const launch = signal<string>(current.app.launch);
+  const launchChoice = new Select()
+    .options([
+      { value: "raise", label: "Bring its windows forward" },
+      { value: "new-window", label: "Open a new window" },
+    ])
+    .bindValue(launch)
+    .w(240)
+    .ariaLabel("Launching it while it runs")
+    .onChange((value) => {
+      launch.set(value);
+      setApp({ launch: value === "new-window" ? "new-window" : "raise" });
+    });
   const toTray = new Checkbox(
     "Closing a window keeps it running while its tray icon is up",
     current.app.closeToTray,
@@ -229,6 +242,7 @@ export function projectPropertiesBody(
         align: "start",
       }),
       row("Disc packages", packages),
+      row("Launched again", launchChoice),
       row("Close to tray", toTray),
       error,
     ]);

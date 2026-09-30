@@ -29,6 +29,8 @@ import {
   add as addTray,
   remove as removeTray,
   update as updateTray,
+  onClick as onTrayClick,
+  onContextMenu as onTrayContextMenu,
 } from "../../sdk/system/tray.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
 import { activityProp } from "../../sdk/system/awareness.ts";
@@ -181,15 +183,16 @@ export function create() {
       id: "buzz",
       label: trayLabel(),
       icon: "px-buzz",
-      onClick: () => toggleAppVisibility("buzz"),
-      onContextMenu: (e) =>
-        openContextMenu(
-          e.x,
-          e.y,
-          [{ label: "Quit", action: () => quitApp("buzz") }],
-          desktopEnvironment(),
-        ),
     });
+    onTrayClick("buzz", () => toggleAppVisibility("buzz"));
+    onTrayContextMenu("buzz", (e) =>
+      openContextMenu(
+        e.x,
+        e.y,
+        [{ label: "Quit", action: () => quitApp("buzz") }],
+        desktopEnvironment(),
+      ),
+    );
   }
 
   // ── sign-on window ───────────────────────────────────────────────────────

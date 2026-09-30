@@ -15,6 +15,8 @@ import {
   add as addTray,
   update as updateTray,
   flashActivity as flashTrayActivity,
+  onClick as onTrayClick,
+  onContextMenu as onTrayContextMenu,
 } from "../../sdk/system/tray.ts";
 import { notify, notifyProgress } from "../../sdk/system/notify.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
@@ -195,9 +197,9 @@ export function initNetwork() {
     id: TRAY_ID,
     label: LABEL_PER_STATE.offline,
     icon: TRAY_ICON,
-    onClick: trayClick,
-    onContextMenu: trayContext,
   });
+  onTrayClick(TRAY_ID, trayClick);
+  onTrayContextMenu(TRAY_ID, trayContext);
   updateTray(TRAY_ID, { color: TRAY_COLOR.offline });
   networkState.on((next: string) => onStateChange(next));
   peerStats.on(() => updateTrayForState());

@@ -67,6 +67,11 @@ Machines' v86 — and all three were dead on production for two weeks.
 - `sdk/system/files/internal/chunk-worker.ts` — VFS version chunking (FastCDC +
   SHA-256 + deflate-raw) for the content-addressed version store.
 
+- `Canvas.painterWorker(url)` (`sdk/gui/drawing-worker.ts`) — a TypeScript
+  app's drawing: its Update/Paint and `Painter` run in its own module worker
+  on CanvasKit, paced by the canvas (Clock's face is the reference). Reach for
+  this before hand-rolling a canvas worker.
+
 ## A worker that draws into a canvas must COMMIT, and be paced by the display
 
 A worker's draws into a transferred canvas are invisible to the main thread.

@@ -91,13 +91,25 @@ exactly this reason, and it failed. Every value class was
 carrying the same lines of storage, and all of them had to be
 compiled at startup. The fix moved the storage into one base class,
 `Value_`, in the bootstrap. Each generated value class shrank to two
-constructors that call `super`. That recovered most of it, not all.
-Measured on an idle machine at the end of the work, a worker still boots
-in about 31 ms against 19 ms before G4, and one that imports every module
-takes about 71 ms against 44. Only about 4 ms of that is the extra Wren
-source. The rest is evaluating the VM-thread binding modules, which every
-worker loads whether or not its program draws. Loading `gui/drawing`'s
-bindings only for programs that import it is the follow-up.
+constructors that call `super`. That recovered most of it, not all: a
+worker still booted in about 31 ms against 19 ms before G4, and one that
+imported every module took about 71 ms against 44. Only about 4 ms of that
+was the extra Wren source. The rest was evaluating the VM-thread binding
+modules, which every worker loaded whether or not its program drew.
+
+The obvious fix, loading `gui/drawing` only for programs that import it,
+turned out to save nothing. `gui/toolkit`'s own Wren module imports
+`gui/drawing`, because the Canvas's Paint event carries a `Painter`, so
+every Wrench program's import closure reaches it. What worked was loading
+on the first *call*. A call into a module whose bindings aren't loaded yet
+comes back from the host as a miss. The C side of `LocalHost_.local` then
+does what any page call already does under ASYNCIFY: it suspends the fiber
+through the async host call, awaits the module's import in the worker, and
+calls again. A hit pays nothing, and no Wren source changed. Afterwards a
+worker boot plus first run matched base (62–66 ms against base 62–74 ms, on
+a busy machine), and importing every module loaded no bindings at all. In
+the browser smoke, 3 of 19 sample programs loaded `gui/drawing` and the
+rest never paid for it.
 
 The same slice produced a second mistake. The generator's handle wrapper
 made every method `async`, and a VM-thread handle (a `Path`) needs its
@@ -185,8 +197,17 @@ it on the page).
 
 Nothing here depends on the renderer: the renderer only presents a
 transferred canvas. Only the DOM renderer implements the transfer today,
-so that is where G4 was verified. TypeScript apps get the same `Painter`
-next, in the committed follow-up, in a worker the app owns.
+so that is where G4 was verified.
+
+TypeScript apps got the same `Painter` last. `Canvas.painterWorker(url)`
+starts a module worker of the app's own. The worker registers `onUpdate`
+and `onPaint` on `workerCanvas()`, and the page sends it state with `post`.
+The page paces the frames exactly as it does for a Wren program: it asks
+the worker for each Update and Paint, and waits for it to say it's done.
+Clock's analog face was the first to move. It had been a page-side scene
+with hand-picked light and dark RGB, white hands on dark. Now it draws with
+theme colours in its worker, so in dark mode its hands follow the theme's
+foreground like everything else on the desktop.
 
 ## Lessons
 

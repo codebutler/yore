@@ -192,9 +192,9 @@ export function create() {
       id: TRAY_ID,
       label: "Linux",
       icon: "px-linux",
-      onClick: openTrayMenu,
-      onContextMenu: openTrayMenu,
     });
+    tray.onClick(TRAY_ID, openTrayMenu);
+    tray.onContextMenu(TRAY_ID, openTrayMenu);
     registerService(TRAY_ID, { isActive: kernel.isBooted });
   }
 

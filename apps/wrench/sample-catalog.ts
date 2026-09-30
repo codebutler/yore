@@ -173,4 +173,10 @@ export const SAMPLES: readonly SampleEntry[] = [
     description: "Mail over YoreNet: Mail.send to your own address, Mail.watch for what arrives.",
     icon: "mail",
   },
+  {
+    file: "sticky-notes.wrench",
+    title: "Sticky Notes",
+    description: "Make it an app: a window per note, a tray icon, New ▸ Sticky Note, a verb.",
+    icon: "sticker",
+  },
 ];

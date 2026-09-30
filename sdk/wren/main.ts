@@ -8,6 +8,7 @@ import {
 } from "./debug-engine.ts";
 import { ABORT } from "./debug-protocol.ts";
 import { TAKE_ERROR } from "./host-source.ts";
+import { LOCAL_LOAD } from "./local-loader.ts";
 import {
   errorMessage,
   type InterpretOptions,
@@ -99,6 +100,19 @@ export type EngineWatchdog = { control: SharedArrayBuffer };
       const error = h.error;
       h.error = "";
       return error;
+    }
+    // fn_local missed: load the module's bindings here, in this thread. The
+    // answer is "" or why it failed (fn_local aborts with it), never Host's
+    // pending error, which the next Host.call would read.
+    if (name === LOCAL_LOAD) {
+      try {
+        if (h.disposed) throw new Error("wren: VM disposed");
+        if (!h.loadLocal) throw new Error(`wren: this VM cannot load ${arg}.`);
+        await h.loadLocal(arg);
+        return "";
+      } catch (error) {
+        return `${arg} could not be loaded: ${errorMessage(error)}`;
+      }
     }
     try {
       if (h.disposed) throw new Error("wren: VM disposed");

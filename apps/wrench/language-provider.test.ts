@@ -523,3 +523,29 @@ describe("signature help, highlights and inferred chains over the samples", () =
     if (!process.env.CI) expect(warm).toBeLessThan(5);
   });
 });
+
+describe("declared verbs (G3.4)", () => {
+  test("a verb no Verbs static answers is a warning on class Verbs, or on the startup form", async () => {
+    const { unansweredVerbs } = await import("./language-provider.ts");
+    const pm = await import("../../sdk/wren/runtime/project-model.ts");
+    const verb = (name: string) => ({ name, description: "", args: [], returns: "void" as const });
+    let p = pm.setProjectInfo(pm.blankProject(), {
+      app: { ...pm.DEFAULT_APP_SPEC, verbs: [verb("newNote"), verb("count")] },
+    });
+    // No Verbs class anywhere: both are marked on the startup form's class.
+    const onForm = unansweredVerbs(p, "f_1");
+    expect(onForm.map((d) => d.code)).toEqual(["unanswered-verb", "unanswered-verb"]);
+    expect(onForm[0]!.line).toBe(3);
+    p = pm.setModuleCode(
+      pm.addModule(p, "m_1").project,
+      "m_1",
+      "class Verbs {\n  static newNote(args) {}\n}\n",
+    );
+    expect(unansweredVerbs(p, "f_1")).toEqual([]);
+    const onVerbs = unansweredVerbs(p, "m_1");
+    expect(onVerbs.map((d) => d.message)).toEqual([
+      "The app declares the verb count, but nothing answers it: add `static count(args)` to class Verbs.",
+    ]);
+    expect([onVerbs[0]!.line, onVerbs[0]!.col, onVerbs[0]!.endCol]).toEqual([1, 7, 12]);
+  });
+});

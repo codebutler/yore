@@ -244,8 +244,8 @@ function beaconView(
       id: TRAY_ID,
       label: "Beacon",
       icon: "px-rss-square",
-      onClick: () => hooks.requestShow(),
     });
+    tray.onClick(TRAY_ID, () => hooks.requestShow());
   }
   function updateTrayBadge(): void {
     if (!tray.has(TRAY_ID)) return;

@@ -6,10 +6,9 @@
 // The analog face draws into a fixed 140×140 backing store upscaled to a
 // 180×180 CSS box with pixelated rendering — the classic app's deliberate
 // crunchy pixel-edge look (Canvas.backing + .pixelated(), not the default
-// CSS-size × dpr crisp mode).
+// CSS-size × dpr crisp mode). It is painted in a worker (face-worker.ts).
 
 import {
-  colorPaint,
   Box,
   Label,
   Button,
@@ -19,12 +18,9 @@ import {
   bindWidget,
   accentColor as accent,
   foregroundColor as fg,
-  rgbColor as rgb,
   viewportWidth,
-  type CanvasPrimitive,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect } from "../../sdk/std/signal.ts";
-import { prefersDark } from "../../sdk/gui/color-scheme.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { buildMonthGrid } from "./month-grid.ts";
@@ -46,82 +42,6 @@ const MONTHS = [
   "December",
 ];
 const DOW = ["S", "M", "T", "W", "T", "F", "S"];
-
-// Analog face, drawn in BACKING pixels (140×140) — geometry identical to the
-// classic drawFace. `dark` picks concrete ink colors: a canvas fillStyle
-// can't resolve the CSS token vars.
-function faceScene(d: Date, dark: boolean): readonly CanvasPrimitive[] {
-  const W = 140;
-  const H = 140;
-  const cx = W / 2;
-  const cy = H / 2;
-  const r = Math.min(cx, cy) - 3;
-  const ink = dark ? rgb(230, 240, 255, 0.95) : rgb(20, 40, 90, 0.95);
-  const second = dark ? rgb(255, 120, 120, 0.95) : rgb(170, 30, 30, 0.95);
-  const primitives: CanvasPrimitive[] = [];
-
-  // Outer circle.
-  primitives.push({
-    type: "circle",
-    center: [cx, cy],
-    radius: r,
-    stroke: colorPaint(ink),
-    strokeWidth: 2,
-  });
-
-  // 12 hour ticks.
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
-    primitives.push({
-      type: "line",
-      from: [cx + Math.cos(a) * (r - 6), cy + Math.sin(a) * (r - 6)],
-      to: [cx + Math.cos(a) * (r - 2), cy + Math.sin(a) * (r - 2)],
-      color: colorPaint(ink),
-      width: 2,
-      cap: "butt",
-    });
-  }
-
-  const h = d.getHours() % 12;
-  const m = d.getMinutes();
-  const s = d.getSeconds();
-  const hourA = ((h + m / 60) / 12) * Math.PI * 2 - Math.PI / 2;
-  const minA = ((m + s / 60) / 60) * Math.PI * 2 - Math.PI / 2;
-  const secA = (s / 60) * Math.PI * 2 - Math.PI / 2;
-
-  // Hour hand.
-  primitives.push({
-    type: "line",
-    from: [cx, cy],
-    to: [cx + Math.cos(hourA) * (r * 0.5), cy + Math.sin(hourA) * (r * 0.5)],
-    color: colorPaint(ink),
-    width: 3,
-    cap: "butt",
-  });
-
-  // Minute hand.
-  primitives.push({
-    type: "line",
-    from: [cx, cy],
-    to: [cx + Math.cos(minA) * (r * 0.78), cy + Math.sin(minA) * (r * 0.78)],
-    color: colorPaint(ink),
-    width: 2,
-    cap: "butt",
-  });
-
-  // Second hand.
-  primitives.push({
-    type: "line",
-    from: [cx, cy],
-    to: [cx + Math.cos(secA) * (r * 0.85), cy + Math.sin(secA) * (r * 0.85)],
-    color: colorPaint(second),
-    cap: "butt",
-  });
-
-  // Center hub.
-  primitives.push({ type: "circle", center: [cx, cy], radius: 2, fill: colorPaint(ink) });
-  return primitives;
-}
 
 export interface ClockView {
   /** Reset the calendar to the current month + refresh the time — the classic
@@ -197,8 +117,15 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
     .maxW(mobile ? 320 : 180)
     .maxH(mobile ? 320 : 180)
     .flexNone()
-    .ariaLabel("Analog clock face")
-    .bindScene(computed(() => faceScene(time.get(), prefersDark(cx.window.requireEnvironment()))));
+    .ariaLabel("Analog clock face");
+  // The face draws in its painter worker (face-worker.ts): send it the time
+  // and ask for a Paint each tick. Theme changes repaint without a tick.
+  const faceWorker = face.painterWorker(new URL("./face-worker.ts", import.meta.url));
+  effect(() => {
+    const d = time.get();
+    faceWorker.post([d.getHours(), d.getMinutes(), d.getSeconds()]);
+    face.refresh();
+  });
 
   // ── Digital readout ──────────────────────────────────────────────────
   const timeText = computed(() => {

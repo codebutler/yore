@@ -41,17 +41,17 @@ export function create() {
       id: TRAY_ID,
       label: "Wire",
       icon: "px-lime",
-      onClick: show,
-      onContextMenu: (e) => {
-        void import("../../sdk/gui/menu.ts").then(({ openContextMenu }) =>
-          openContextMenu(
-            e.x,
-            e.y,
-            [{ label: "Quit", action: () => quitApp(APP_ID) }],
-            desktopEnvironment(),
-          ),
-        );
-      },
+    });
+    tray.onClick(TRAY_ID, show);
+    tray.onContextMenu(TRAY_ID, (e) => {
+      void import("../../sdk/gui/menu.ts").then(({ openContextMenu }) =>
+        openContextMenu(
+          e.x,
+          e.y,
+          [{ label: "Quit", action: () => quitApp(APP_ID) }],
+          desktopEnvironment(),
+        ),
+      );
     });
   }
 

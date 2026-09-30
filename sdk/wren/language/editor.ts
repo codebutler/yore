@@ -170,6 +170,7 @@ export const SYMBOL_ICONS: Readonly<Record<WorkspaceSymbolKind, string>> = {
   class: "script",
   form: "window-frame",
   module: "blocks",
+  usercontrol: "package",
   method: "zap",
   constructor: "zap",
   property: "settings-cog",

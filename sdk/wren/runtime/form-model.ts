@@ -102,6 +102,11 @@ export interface FormSpec {
    *  with the event (`loaded(e as FormLoadEvent)`). An event with no entry
    *  runs nothing. */
   readonly handlers?: Readonly<Record<string, string>>;
+  /** A UserControl's surface (F15), not a window: its size may be as small
+   *  as USER_CONTROL_MIN, and its only own rows are (Name), its size and
+   *  its Load/Unload. In memory only: the project file says so by where the
+   *  surface is (`userControls`). */
+  readonly userControl?: true;
 }
 
 export interface ControlSpec {
@@ -830,7 +835,8 @@ export function setFormProp<K extends FormPropKey>(
 ): FormDoc {
   let next = value;
   if (key === "width" || key === "height") {
-    const floor = key === "width" ? FORM_MIN.width : FORM_MIN.height;
+    const min = doc.form.userControl ? USER_CONTROL_MIN : FORM_MIN;
+    const floor = key === "width" ? min.width : min.height;
     const n = Math.round(Number(value));
     next = Math.max(floor, Number.isFinite(n) ? n : floor) as FormSpec[K];
   }
@@ -1318,13 +1324,14 @@ export function menuParents(menus: readonly MenuItemSpec[]): Map<string, string 
 /** One form's fields (`form`, `controls`, `menus`, `code`) off one entry of
  *  a project's `forms`. `at` prefixes the error paths ("forms[1].") so a
  *  project error says which form. A missing optional field takes its
- *  blank-form default; the size is at least `min` (a UserControl's is
- *  smaller than a form's). */
+ *  blank-form default. `userControl`: it is a UserControl's surface (its
+ *  size floor is USER_CONTROL_MIN, and its spec is marked). */
 export function parseFormRecord(
   raw: Record<string, unknown>,
   at = "",
-  min: { readonly width: number; readonly height: number } = FORM_MIN,
+  { userControl = false }: { readonly userControl?: boolean } = {},
 ): FormDoc {
+  const min = userControl ? USER_CONTROL_MIN : FORM_MIN;
   if (!isRecord(raw.form)) throw new FormParseError(`${at}form must be an object.`);
   const blank = blankForm().form;
   const name = str(raw.form.name ?? blank.name, "form.name");
@@ -1346,6 +1353,7 @@ export function parseFormRecord(
       : blank.startPosition,
     allowDrop: raw.form.allowDrop === true,
     ...parseHandlers(raw.form.handlers, `${at}form.handlers`),
+    ...(userControl ? { userControl: true as const } : {}),
   };
   if (!CLASS_NAME_RE.test(form.name))
     throw new FormParseError(`form.name "${form.name}" is not a valid name.`);

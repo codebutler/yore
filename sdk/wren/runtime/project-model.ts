@@ -55,7 +55,6 @@ import {
   defaultCode,
   formRecord,
   parseFormRecord,
-  USER_CONTROL_MIN,
   sameRecord,
   shareForm,
   type FormDoc,
@@ -540,7 +539,7 @@ function parseUserControlRecord(raw: Record<string, unknown>, at: string): FormD
       code: raw.code ?? userControlCode(name),
     },
     at,
-    USER_CONTROL_MIN,
+    { userControl: true },
   );
 }
 
@@ -673,10 +672,43 @@ export function addUserControl(
   const base = blankForm();
   const doc: FormDoc = {
     ...base,
-    form: { ...base.form, name, text: name, ...USER_CONTROL_SIZE },
+    form: { ...base.form, name, text: name, ...USER_CONTROL_SIZE, userControl: true },
     code: userControlCode(name),
   };
   return { project: { ...p, userControls: [...p.userControls, { id, doc }] }, id };
+}
+
+/** The UserControls that place `id` on their surfaces, directly or inside
+ *  another, and `id` itself: none of them may be placed on `id`'s surface,
+ *  which would never finish building. */
+export function userControlsPlacing(p: ProjectDoc, id: string): Set<string> {
+  const byName = new Map(p.userControls.map((u) => [u.doc.form.name, u.id]));
+  const placedBy = new Map<string, string[]>();
+  for (const u of p.userControls)
+    for (const c of u.doc.controls) {
+      const placed = byName.get(c.type);
+      if (placed !== undefined) placedBy.set(placed, [...(placedBy.get(placed) ?? []), u.id]);
+    }
+  const out = new Set<string>();
+  const visit = (at: string) => {
+    if (out.has(at)) return;
+    out.add(at);
+    for (const up of placedBy.get(at) ?? []) visit(up);
+  };
+  visit(id);
+  return out;
+}
+
+/** A UserControl that places itself, directly or through others (a hand-edited
+ *  file can say so), or null. A run refuses one. */
+export function selfPlacingUserControl(p: ProjectDoc): ProjectForm | null {
+  for (const u of p.userControls) {
+    const byName = new Map(p.userControls.map((x) => [x.doc.form.name, x.id]));
+    const inside = u.doc.controls.flatMap((c) => byName.get(c.type) ?? []);
+    const placing = userControlsPlacing(p, u.id);
+    if (inside.some((id) => placing.has(id))) return u;
+  }
+  return null;
 }
 
 /** A removed UserControl's placed instances stay on their forms, drawn as

@@ -215,7 +215,7 @@ export interface LanguageProvider {
   handlerClass?(unit: string): string | null;
   /** What a class of the program is, for a symbol list's icon (Wrench: a
    *  form's class, a module's). */
-  classRole?(className: string): "form" | "module" | null;
+  classRole?(className: string): "form" | "module" | "usercontrol" | null;
 }
 
 /** A resolved name or chain: what hover shows, Go to Definition opens, and
@@ -533,7 +533,7 @@ export interface CodeAction {
 
 // ── Symbol search (Go to Symbol) ───────────────────────────────────────────
 
-export type WorkspaceSymbolKind = SymbolKind | "form" | "module" | "control";
+export type WorkspaceSymbolKind = SymbolKind | "form" | "module" | "usercontrol" | "control";
 
 /** One thing the program declares, for Go to Symbol. */
 export interface WorkspaceSymbol {

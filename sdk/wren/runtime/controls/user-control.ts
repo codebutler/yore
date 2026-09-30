@@ -68,7 +68,7 @@ export function userControlType(
     ...box,
     type: name,
     label: name,
-    icon: "blocks",
+    icon: "package",
     namePrefix: name,
     defaultSize: size,
     minSize: { width: 16, height: 16 },

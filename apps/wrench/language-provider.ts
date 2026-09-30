@@ -66,7 +66,7 @@ export function libraryImportProblems(
   unit: string,
 ): LangDiagnostic[] {
   const code =
-    project.forms.find((f) => f.id === unit)?.doc.code ??
+    designed(project).find((f) => f.id === unit)?.doc.code ??
     project.modules.find((m) => m.id === unit)?.code;
   if (code === undefined || !resolved) return [];
   return resolved.problems
@@ -86,6 +86,11 @@ export function libraryImportProblems(
         message: p.message,
       };
     });
+}
+
+/** Every unit with a designer: the forms, then the UserControls (F15). */
+function designed(project: ProjectDoc) {
+  return [...project.forms, ...project.userControls];
 }
 
 /** A provider definition naming a control in its form's designer. */
@@ -109,12 +114,12 @@ export function wrenchRenameRule(
 ): string | null {
   if (symbol.definition?.kind === "provider") {
     const ref = parseControlRef(symbol.definition.ref);
-    const form = ref ? project.forms.find((f) => f.id === ref.formId) : undefined;
+    const form = ref ? designed(project).find((f) => f.id === ref.formId) : undefined;
     if (!ref || !form) return `${symbol.name} can't be renamed from code.`;
     return name === null ? null : validateControlName(form.doc, name, ref.controlId);
   }
   if (symbol.kind === "class" && name !== null) {
-    const form = project.forms.find((f) => f.doc.form.name === symbol.name);
+    const form = designed(project).find((f) => f.doc.form.name === symbol.name);
     if (form) return validateClassName(name, undefined, projectNames(project, form.id));
     const mod = project.modules.find((m) => m.name === symbol.name);
     if (mod) return validateClassName(name, undefined, projectNames(project, mod.id), "a module");
@@ -154,6 +159,43 @@ function formsClass(project: ProjectDoc): LangClass {
     ],
     help: { wrenClass: "Form" },
     definition: { kind: "declaration", className: "Forms" },
+    library: "Wrench object model",
+  };
+}
+
+/** `UserControl`: what a UserControl's class is (`class Rating is
+ *  UserControl`). Each placed one is an object of its class, embedded in the
+ *  form that places it (F15). */
+function userControlClass(): LangClass {
+  const widgets: Type = { kind: "class", name: "List", args: [{ kind: "class", name: "Widget" }] };
+  return {
+    name: "UserControl",
+    origin: "model",
+    superclass: "Object",
+    description:
+      "A control made of controls: its surface is designed like a form, and each one a form places is an object of its class, with its own controls and fields.",
+    members: [
+      {
+        name: "controls",
+        kind: "getter",
+        isStatic: false,
+        display: "controls",
+        typed: "controls: List<Widget>",
+        description: "Every control on its surface, in Tab order, as a List.",
+        returns: widgets,
+      },
+      {
+        name: "group",
+        kind: "method",
+        isStatic: false,
+        display: "group(name)",
+        typed: "group(name: string) → List<Widget>",
+        description: "Every control on its surface whose Group is name, in Tab order, as a List.",
+        params: [{ name: "name" }],
+        returns: widgets,
+      },
+    ],
+    definition: { kind: "declaration", className: "UserControl" },
     library: "Wrench object model",
   };
 }
@@ -280,18 +322,24 @@ export function wrenchLanguageProvider(
       return [
         ...p.forms.map((f) => ({ id: f.id, source: f.doc.code, label: f.doc.form.name })),
         ...p.modules.map((m) => ({ id: m.id, source: m.code, label: m.name })),
+        ...p.userControls.map((u) => ({ id: u.id, source: u.doc.code, label: u.doc.form.name })),
         ...libraryUnits(libraries()),
       ];
     },
-    classes: () => [formsClass(project())],
+    classes: () => [
+      formsClass(project()),
+      ...(project().userControls.length ? [userControlClass()] : []),
+    ],
     // A form's controls and menu items are members of its class (the run
     // class's getters), so `this.names`, bare `names` inside the form and
     // `Forms.Book.names` resolve through the form — and only that form's.
+    // A UserControl's controls are members of its class the same way; they
+    // are private to it (F15 Decision 6): no other class reaches them.
     classMembers(className): LangMember[] {
-      const form = project().forms.find((f) => f.doc.form.name === className);
+      const form = designed(project()).find((f) => f.doc.form.name === className);
       if (!form) return [];
       return [
-        ...formRunMembers(),
+        ...(form.doc.form.userControl ? [] : formRunMembers()),
         ...form.doc.controls.map((c): LangMember => {
           const type = controlShape(c.type).label;
           return {
@@ -332,7 +380,7 @@ export function wrenchLanguageProvider(
       ];
     },
     handlers(unit): LangHandler[] {
-      const form = project().forms.find((f) => f.id === unit);
+      const form = designed(project()).find((f) => f.id === unit);
       if (!form) return [];
       return eventObjects(types(), form.doc).flatMap((o) =>
         o.events.map(
@@ -349,10 +397,11 @@ export function wrenchLanguageProvider(
     },
     checkRename: (symbol, name) => wrenchRenameRule(project(), symbol, name),
     // A new handler goes in the form's class; a module has none.
-    handlerClass: (unit) => project().forms.find((f) => f.id === unit)?.doc.form.name ?? null,
+    handlerClass: (unit) => designed(project()).find((f) => f.id === unit)?.doc.form.name ?? null,
     classRole(className) {
       const p = project();
       if (p.forms.some((f) => f.doc.form.name === className)) return "form";
+      if (p.userControls.some((u) => u.doc.form.name === className)) return "usercontrol";
       return p.modules.some((m) => m.name === className) ? "module" : null;
     },
     // Wrench's own rules: a verb the project declares that nothing answers,
@@ -418,6 +467,7 @@ function unansweredStatics(
   const units = [
     ...project.forms.map((f) => ({ id: f.id, code: f.doc.code, name: f.doc.form.name })),
     ...project.modules.map((m) => ({ id: m.id, code: m.code, name: m.name })),
+    ...project.userControls.map((u) => ({ id: u.id, code: u.doc.code, name: u.doc.form.name })),
   ];
   const answered = new Set(verbMethods(units, className).keys());
   const missing = names.filter((n) => !answered.has(n) && needs(n, answered));
@@ -451,7 +501,7 @@ function unansweredStatics(
  *  on the form class's name in its code. The designer draws each as a
  *  placeholder, and Start refuses to build it. */
 export function unknownControlTypes(project: ProjectDoc, unit: string): LangDiagnostic[] {
-  const form = project.forms.find((f) => f.id === unit);
+  const form = designed(project).find((f) => f.id === unit);
   if (!form) return [];
   const types = projectControls(project);
   const missing = form.doc.controls.filter((c) => !types.has(c.type));

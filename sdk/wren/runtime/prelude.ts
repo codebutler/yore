@@ -923,26 +923,51 @@ export const FORM_MEMBER_NAMES: ReadonlySet<string> = new Set([
   "toString",
 ]);
 
+/** A surface's events: its own lifecycle, which runs with the form it is on. */
+export const USER_CONTROL_EVENTS = FORM_EVENTS.flatMap((e) =>
+  e.name === "Load"
+    ? [
+        {
+          ...e,
+          description:
+            "The form it is on is loading: set it up here, before the form's own Load runs.",
+        },
+      ]
+    : e.name === "Unload"
+      ? [
+          {
+            ...e,
+            description: "The form it is on is closing: this runs after the form's own Unload.",
+          },
+        ]
+      : [],
+);
+
 /** Every object on a form whose events code can handle — the form itself,
  *  each named control, each named menu item — with its events, what each is
  *  wired to, and the type a handler's parameter takes. */
 export function eventObjects(
   types: ControlRegistry,
   doc: {
-    readonly form?: { readonly handlers?: Readonly<Record<string, string>> };
+    readonly form?: {
+      readonly handlers?: Readonly<Record<string, string>>;
+      readonly userControl?: true;
+    };
     readonly controls: readonly (PreludeControl & {
       readonly handlers?: Readonly<Record<string, string>>;
     })[];
     readonly menus?: readonly MenuItemSpec[];
   },
 ): EventObject[] {
+  // A UserControl's surface has its lifecycle only; a form, its window's events too.
+  const own = doc.form?.userControl ? USER_CONTROL_EVENTS : FORM_EVENTS;
   return [
     {
       name: FORM_OBJECT,
       own: true,
-      events: FORM_EVENTS.map((e) => e.name),
+      events: own.map((e) => e.name),
       wired: doc.form?.handlers ?? {},
-      samples: Object.fromEntries(FORM_EVENTS.map((e) => [e.name, e.sample])),
+      samples: Object.fromEntries(own.map((e) => [e.name, e.sample])),
     },
     ...doc.controls
       .filter((c) => c.name)

@@ -228,6 +228,7 @@ import { type ControlSpec, type FormDoc, type FormSpec, type MenuItemSpec } from
 import {
   STARTUP_MAIN,
   hasMainRun,
+  selfPlacingUserControl,
   locateLine,
   projectSource,
   type ProjectDoc,
@@ -2884,6 +2885,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // Each UserControl's class on its base class (F15): its instances are
     // made when a form that places one loads.
     const partBoot: BootForm[] = [];
+    const circular = selfPlacingUserControl(project);
+    if (circular) {
+      refuse(
+        `${circular.doc.form.name} is placed inside itself, so it could never be built. Remove it from its own surface.`,
+        circular.id,
+      );
+      return;
+    }
     for (const { id, doc } of project.userControls) {
       const name = doc.form.name;
       const cls = findClass(outline(doc.code), name);

@@ -251,6 +251,9 @@ export interface ModelRename {
   readonly objectId?: string;
   readonly name?: string;
   readonly method?: { readonly from: string; readonly to: string };
+  /** A UserControl renamed (F15): the controls placing it take its new name
+   *  as their type. */
+  readonly retype?: { readonly from: string; readonly to: string };
 }
 
 /** Every Events-row and menu Handler assignment of `from` repointed to `to`. */
@@ -1402,7 +1405,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       record(next, `Rename ${old} → ${name}`);
       return null;
     },
-    applyRename({ objectId, name, method }, label) {
+    applyRename({ objectId, name, method, retype }, label) {
       if (readOnly.get()) return "This copy is read only until the host is back.";
       if (running.get()) return "The program is running. End it to edit the form.";
       dropPreview();
@@ -1414,6 +1417,13 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
           else if (menuById(next, objectId)) next = setMenuPropIn(next, objectId, "name", name);
         }
         if (method) next = repointHandlers(next, method.from, method.to);
+        if (retype)
+          next = {
+            ...next,
+            controls: next.controls.map((c) =>
+              c.type === retype.from ? { ...c, type: retype.to } : c,
+            ),
+          };
       } catch (err) {
         return (err as Error).message;
       }

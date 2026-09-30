@@ -226,3 +226,61 @@ describe("two peers (YoreLink)", () => {
     expect(peer.serialize()).toBe(host.project.serialize());
   });
 });
+
+describe("UserControls (F15.2)", () => {
+  test("renaming one retypes every placed instance; one undo restores all", async () => {
+    const starRating = parseProject(
+      await Bun.file(join(import.meta.dir, "samples", "star-rating.wrench")).text(),
+    );
+    const { project, linked, codeOf } = workspace(starRating);
+    const rating = project.storeOf("u_rating")!;
+    const form = project.storeOf("f_1")!;
+    expect(rating.renameObject("", "Stars")).toBeNull();
+    expect(rating.doc.get().form.name).toBe("Stars");
+    expect(codeOf("u_rating")).toMatch(/^class Stars is UserControl/m);
+    const types = () => form.doc.get().controls.map((c) => c.type);
+    expect(types()).toEqual(["Label", "Stars", "Label", "Stars"]);
+    expect(project.project.get().userControls[0]!.doc.form.name).toBe("Stars");
+
+    linked.wrap(rating.history).undo();
+    expect(rating.doc.get().form.name).toBe("Rating");
+    expect(types()).toEqual(["Label", "Rating", "Label", "Rating"]);
+    expect(codeOf("u_rating")).toMatch(/^class Rating is UserControl/m);
+  });
+
+  test("add and remove: a design tab, a store, and the instances left as placeholders", async () => {
+    const starRating = parseProject(
+      await Bun.file(join(import.meta.dir, "samples", "star-rating.wrench")).text(),
+    );
+    const { project } = workspace(starRating);
+    const id = project.addUserControl();
+    expect(project.userControls.get().map((u) => u.id)).toEqual(["u_rating", id]);
+    expect(project.activeTab.get()).toBe(`design:${id}`);
+    expect(project.activeForm.get()).toBe(id);
+    expect(project.storeOf(id)!.doc.get().form).toMatchObject({
+      name: "UserControl1",
+      width: 160,
+      height: 40,
+      userControl: true,
+    });
+    // Its own rows: a name and a size, and its lifecycle.
+    const keys = project
+      .storeOf(id)!
+      .sections.get()
+      .flatMap((s) => s.specs?.map((p) => p.key) ?? []);
+    expect(keys).toEqual(["name", "height", "width", "on:Load", "on:Unload"]);
+    // A surface may be smaller than a form.
+    project.storeOf(id)!.resizeForm(40, 20);
+    expect(project.project.get().userControls[1]!.doc.form).toMatchObject({
+      width: 40,
+      height: 20,
+    });
+
+    expect(project.removeUserControl("u_rating")).toBeNull();
+    expect(project.project.get().userControls.map((u) => u.id)).toEqual([id]);
+    expect(project.tabs.get().some((t) => t.unit === "u_rating")).toBe(false);
+    expect(
+      project.project.get().forms[0]!.doc.controls.filter((c) => c.type === "Rating").length,
+    ).toBe(2);
+  });
+});

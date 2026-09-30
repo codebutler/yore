@@ -1192,18 +1192,31 @@ export function create() {
     if (isRunning(entry)) return;
     const project = entry.store.snapshot();
     const form = project.forms.find((f) => f.id === unit);
+    const control = project.userControls.find((u) => u.id === unit);
     const mod = project.modules.find((m) => m.id === unit);
-    if (!form && !mod) return;
-    const name = form ? form.doc.form.name : mod!.name;
+    if (!form && !control && !mod) return;
+    const name = form ? form.doc.form.name : control ? control.doc.form.name : mod!.name;
+    const placed = control
+      ? [...project.forms, ...project.userControls].reduce(
+          (n, f) => n + f.doc.controls.filter((c) => c.type === name).length,
+          0,
+        )
+      : 0;
     const ok = await confirmDialog(
       form
         ? `Remove the form ${name} from the project? Its controls and its code go with it.`
-        : `Remove the module ${name} from the project? Its code goes with it.`,
+        : control
+          ? `Remove the UserControl ${name} from the project? Its controls and its code go with it.${
+              placed
+                ? ` The ${placed === 1 ? "one" : placed} placed on forms stay${placed === 1 ? "s" : ""}, shown as "${name} (not available)".`
+                : ""
+            }`
+          : `Remove the module ${name} from the project? Its code goes with it.`,
       { title: "Remove", okLabel: "Remove", parent: entry.win },
     );
     if (!ok) return;
-    if (form) {
-      const message = entry.store.removeForm(unit);
+    if (form || control) {
+      const message = form ? entry.store.removeForm(unit) : entry.store.removeUserControl(unit);
       if (message) {
         await alertDialog(message, { title: "Wrench", parent: entry.win });
         return;

@@ -496,7 +496,7 @@ function readControl(id: string, cy: Field): Record<string, unknown> {
   return { id, ...unflatten(cy) };
 }
 
-function readForm(ydoc: Y.Doc, id: string): FormDoc | null {
+function readForm(ydoc: Y.Doc, id: string, userControl = false): FormDoc | null {
   const t = formTypes(ydoc, id);
   if (!t) return null;
   const ids = orderedIds(t.order, [...t.controls.keys()]);
@@ -510,6 +510,7 @@ function readForm(ydoc: Y.Doc, id: string): FormDoc | null {
       code: t.code.toString(),
     },
     `forms[${id}].`,
+    { userControl },
   );
 }
 
@@ -527,7 +528,7 @@ export function readProject(ydoc: Y.Doc): ProjectDoc | null {
   if (!forms.length) return null;
   const userControls: ProjectForm[] = [];
   for (const id of userControlIds(ydoc)) {
-    const doc = readForm(ydoc, id);
+    const doc = readForm(ydoc, id, true);
     if (doc) userControls.push({ id, doc });
   }
   const modules: ModuleDoc[] = orderedIds(r.moduleOrder, [...r.modules.keys()]).flatMap((id) => {

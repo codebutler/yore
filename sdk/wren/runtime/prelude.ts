@@ -70,7 +70,7 @@
 // passed to close(result), or null when the user closed its window.
 
 import type { FormDoc, MenuItemSpec } from "./form-model.ts";
-import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
+import { controlType } from "./controls/registry.ts";
 import type { EventSpec } from "./controls/types.ts";
 import { Form as FormDesc } from "../generated/gui/form/Form.ts";
 import { FORM_OBJECT, findClass, outline, tokenize, type EventObject } from "./code-model.ts";

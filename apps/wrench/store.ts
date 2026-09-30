@@ -82,7 +82,6 @@ import {
   GRID,
   absoluteRect,
   addControl,
-  validateControlName,
   bringToFront,
   deleteControls,
   applyRects,

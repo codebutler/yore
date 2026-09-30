@@ -8,7 +8,6 @@
 // written.
 
 import {
-  type CodeAction,
   type Definition,
   type LangClass,
   type LangDiagnostic,
@@ -21,14 +20,8 @@ import {
   type TypeRef,
 } from "../../sdk/wren/language/types.ts";
 import { findClass, outline } from "../../sdk/wren/runtime/code-model.ts";
-import { eventSpecs } from "../../sdk/wren/runtime/controls/types.ts";
 import { eventObjects, menuObjects, verbMethods } from "../../sdk/wren/runtime/prelude.ts";
-import {
-  CONTROL_TYPES,
-  MENU_DESCRIPTION,
-  controlType,
-} from "../../sdk/wren/runtime/controls/registry.ts";
-import { closestNames } from "../../sdk/wren/language/diagnostics.ts";
+import { MENU_DESCRIPTION, controlType } from "../../sdk/wren/runtime/controls/registry.ts";
 import { validateClassName, validateControlName } from "../../sdk/wren/runtime/form-model.ts";
 import { projectNames, type ProjectDoc } from "../../sdk/wren/runtime/project-model.ts";
 

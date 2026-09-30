@@ -740,7 +740,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
 
   /** Why a symbol cannot be renamed, or null. */
   function fixedReason(t: Pick<Target, "symbol" | "all">): string | null {
-    const { symbol, all } = t;
+    const { symbol } = t;
     if (symbol.fixed) return symbol.fixed;
     if (symbol.key.startsWith("provider:")) return provider.checkRename?.(symbol, null) ?? null;
     return null;

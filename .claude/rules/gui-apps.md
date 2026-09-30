@@ -191,7 +191,8 @@ Setting the menu is what marks it (`semantics.hasPopup: "menu"`), and
 the renderer — DOM and Skia, from the shared `MENU_CARET` geometry — draws the
 small down-arrow (`img/icons/yore/menu-caret.svg`) in the button's corner. No
 label, and an app never draws a caret itself. The `Menu` is live — bind its
-items' check and enablement, or rebuild them in its `onOpen` — so what shows
+items' check and enablement, or rebuild them as it opens (`liveMenu("", build)`
+from `sdk/gui/menu.ts`) — so what shows
 is current; the button stays held
 down while its menu is open; click, Enter, Space and Down open it. Group many
 related commands behind a few menu buttons instead of a row of icons (Wrench's

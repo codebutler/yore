@@ -1,3 +1,4 @@
+import { Menu } from "../../sdk/gui/toolkit.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Mail — the mailbox + compose windows on the sdk/gui toolkit. This file is the
 // DOM-free lifecycle (the no-DOM gate): the singleton mailbox window (folder
@@ -26,7 +27,7 @@ import {
   move as vfsMove,
   stat as vfsStat,
 } from "../../sdk/system/files.ts";
-import { openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
+import { openContextMenu } from "../../sdk/gui/menu.ts";
 import {
   listFolder,
   markRead,
@@ -429,33 +430,40 @@ export function create() {
       .filter((p) => !bookKeys.has((p.pubkey || "").toLowerCase()))
       .sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
 
-    const items: MenuItem[] = [];
+    const items: Menu[] = [];
     if (bookEntries.length > 0) {
-      items.push({ header: "Address Book" });
+      items.push(new Menu("Address Book").header());
       for (const c of bookEntries) {
         const name = c.title || "(unnamed)";
-        items.push({
-          label: `${name} · ${c.mailPubkey.slice(0, 12)}…`,
-          action: () => setRecipient(entry, c.mailPubkey, name),
-        });
+        items.push(
+          new Menu(`${name} · ${c.mailPubkey.slice(0, 12)}…`).onClick(() =>
+            setRecipient(entry, c.mailPubkey, name),
+          ),
+        );
       }
     }
     if (peers.length > 0) {
-      items.push({ header: bookEntries.length > 0 ? "Other peers" : "Known peers" });
+      items.push(new Menu(bookEntries.length > 0 ? "Other peers" : "Known peers").header());
       for (const p of peers) {
         const isSelf = p.pubkey === me.pubkey;
         const name = p.screenName || "(unnamed)";
-        items.push({
-          label: `${name} · ${p.pubkey.slice(0, 12)}…${isSelf ? " — yourself" : ""}`,
-          action: () => setRecipient(entry, p.pubkey, p.screenName || ""),
-        });
+        items.push(
+          new Menu(`${name} · ${p.pubkey.slice(0, 12)}…${isSelf ? " — yourself" : ""}`).onClick(
+            () => setRecipient(entry, p.pubkey, p.screenName || ""),
+          ),
+        );
       }
     }
     if (bookEntries.length === 0 && peers.length === 0)
-      items.push({ header: "No known peers yet" });
-    items.push({ separator: true });
-    items.push({ label: "Paste pubkey…", action: () => void promptForPubkey(entry) });
-    openContextMenu(bounds.left, bounds.bottom + 2, items, desktopEnvironment());
+      items.push(new Menu("No known peers yet").header());
+    items.push(new Menu().separator());
+    items.push(new Menu("Paste pubkey…").onClick(() => void promptForPubkey(entry)));
+    openContextMenu(
+      bounds.left,
+      bounds.bottom + 2,
+      new Menu().replaceItems(items),
+      desktopEnvironment(),
+    );
   }
 
   async function promptForPubkey(entry: ComposeEntry): Promise<void> {

@@ -5,6 +5,7 @@
 // project store (project-store.ts, one form store each) and hands it to the
 // view (view.ts); the pure models are project-model.ts and form-model.ts.
 
+import { liveMenu } from "../../sdk/gui/menu.ts";
 import {
   stat as vfsStat,
   readById,
@@ -58,7 +59,7 @@ import {
 import { customDialog } from "../../sdk/system/dialog.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { computed, effect, signal, type Signal } from "../../sdk/std/signal.ts";
-import { Label } from "../../sdk/gui/toolkit.ts";
+import { Menu, Label } from "../../sdk/gui/toolkit.ts";
 import { APPS, getProc } from "../../sdk/system/apps.ts";
 import { createWrenChecker } from "../../sdk/wren/compile-check.ts";
 import { createLiveDiagnostics } from "../../sdk/wren/diagnostics.ts";
@@ -215,9 +216,9 @@ const APPLY_DELAY_MS = 800;
 const WRENCH_RECORD = { type: "wrench", creator: "wrench" } as const;
 
 /** A menu row's key hint, from the table the key mapper is tested against. */
-function keyOf(command: string): { shortcut?: string } {
+function keyOf(command: string): string | null {
   const chord = wrenchShortcut(command);
-  return chord ? { shortcut: formatShortcut(chord) } : {};
+  return chord ? formatShortcut(chord) : null;
 }
 
 function readSettings(): WrenchSettings {
@@ -324,100 +325,78 @@ export function create() {
     // The titlebar document menu is Wrench's only menu: panel visibility and
     // Reset Layout ride in it the way they do in Burst.
     extraMenuItems: (win: WinHandle) => [
-      { separator: true },
+      new Menu().separator(),
       // VB6's Run menu, as rows of the one document menu.
-      {
-        label: "Start",
-        iconName: "play",
-        ...keyOf("run"),
-        disabled: isRunning(entryOf(win)),
-        action: () => {
+      new Menu("Start")
+        .icon("play")
+        .shortcutHint(keyOf("run"))
+        .enabled(!isRunning(entryOf(win)))
+        .onClick(() => {
           const entry = entryOf(win);
           if (entry) run(entry);
-        },
-      },
-      {
-        label: "End",
-        iconName: "stop",
-        disabled: !isRunning(entryOf(win)),
-        action: () => entryOf(win)?.run?.end(),
-      },
-      {
-        label: "Restart",
-        iconName: "reload",
-        ...keyOf("restart"),
-        disabled: !isRunning(entryOf(win)),
-        action: () => {
+        }),
+      new Menu("End")
+        .icon("stop")
+        .enabled(isRunning(entryOf(win)))
+        .onClick(() => entryOf(win)?.run?.end()),
+      new Menu("Restart")
+        .icon("reload")
+        .shortcutHint(keyOf("restart"))
+        .enabled(isRunning(entryOf(win)))
+        .onClick(() => {
           const entry = entryOf(win);
           if (entry) void restart(entry);
-        },
-      },
-      { separator: true },
+        }),
+      new Menu().separator(),
       // VB6's Project menu.
-      {
-        label: "Add Form",
-        iconName: "window-frame",
-        disabled: isRunning(entryOf(win)),
-        action: () => void entryOf(win)?.store.addForm(),
-      },
-      {
-        label: "Add Module",
-        iconName: "file-text",
-        disabled: isRunning(entryOf(win)),
-        action: () => void entryOf(win)?.store.addModule(),
-      },
-      {
-        // The form's titlebar menu (F6): the Menu Editor panel.
-        label: "Menu Editor",
-        iconName: "menu",
-        action: () => entryOf(win)?.view.dock.show("menus"),
-      },
-      {
-        label: "Project Properties…",
-        iconName: "settings-cog",
-        disabled: isRunning(entryOf(win)),
-        action: () => {
+      new Menu("Add Form")
+        .icon("window-frame")
+        .enabled(!isRunning(entryOf(win)))
+        .onClick(() => void entryOf(win)?.store.addForm()),
+      new Menu("Add Module")
+        .icon("file-text")
+        .enabled(!isRunning(entryOf(win)))
+        .onClick(() => void entryOf(win)?.store.addModule()),
+      // The form's titlebar menu (F6): the Menu Editor panel.
+      new Menu("Menu Editor").icon("menu").onClick(() => entryOf(win)?.view.dock.show("menus")),
+      new Menu("Project Properties…")
+        .icon("settings-cog")
+        .enabled(!isRunning(entryOf(win)))
+        .onClick(() => {
           const entry = entryOf(win);
           if (entry) void openProjectProperties(entry);
-        },
-      },
-      {
-        label: "Make App…",
-        iconName: "archive",
-        disabled: isRunning(entryOf(win)) || !!entryOf(win)?.isPeer,
-        action: () => {
+        }),
+      new Menu("Make App…")
+        .icon("archive")
+        .enabled(!(isRunning(entryOf(win)) || !!entryOf(win)?.isPeer))
+        .onClick(() => {
           const entry = entryOf(win);
           if (entry) void openMakeApp(entry);
-        },
-      },
-      { separator: true },
+        }),
+      new Menu().separator(),
       // VB6's Debug menu (F18), as a submenu of the one document menu.
-      { label: "Edit", items: () => entryOf(win)?.view.editMenuItems() ?? [] },
-      { label: "Code", items: () => entryOf(win)?.view.codeMenuItems() ?? [] },
-      { label: "Debug", items: () => entryOf(win)?.view.debugMenuItems() ?? [] },
-      { label: "Format", items: () => entryOf(win)?.view.formatMenuItems() ?? [] },
-      { label: "View", items: entryOf(win)?.view.viewMenu() ?? [] },
-      { label: "Options…", iconName: "gear", action: () => void openOptions(win) },
-      { separator: true },
+      liveMenu("Edit", () => entryOf(win)?.view.editMenuItems() ?? []),
+      liveMenu("Code", () => entryOf(win)?.view.codeMenuItems() ?? []),
+      liveMenu("Debug", () => entryOf(win)?.view.debugMenuItems() ?? []),
+      liveMenu("Format", () => entryOf(win)?.view.formatMenuItems() ?? []),
+      liveMenu("View", () => entryOf(win)?.view.viewMenuItems() ?? []),
+      new Menu("Options…").icon("gear").onClick(() => void openOptions(win)),
+      new Menu().separator(),
       // VB6's File ▸ Print / Print Setup, as rows of the one document menu.
-      {
-        label: "Print…",
-        iconName: "printer",
-        ...keyOf("print"),
-        action: () => void openPrint(win),
-      },
-      { label: "Print Setup…", action: () => void openPrintSetup(win) },
-      { separator: true },
-      {
-        label: sharing(entryOf(win)) ? "Stop YoreLink" : "YoreLink…",
-        iconName: "handshake",
-        action: () => {
+      new Menu("Print…")
+        .icon("printer")
+        .shortcutHint(keyOf("print"))
+        .onClick(() => void openPrint(win)),
+      new Menu("Print Setup…").onClick(() => void openPrintSetup(win)),
+      new Menu().separator(),
+      new Menu(sharing(entryOf(win)) ? "Stop YoreLink" : "YoreLink…")
+        .icon("handshake")
+        .onClick(() => {
           const entry = entryOf(win);
           if (entry) void onShareClick(entry);
-        },
-      },
-      { separator: true },
-      { label: "Wrench Help", iconName: "book", action: () => void openHelp() },
+        }),
+      new Menu().separator(),
+      new Menu("Wrench Help").icon("book").onClick(() => void openHelp()),
     ],
     // The document menu's New… is the New Project dialog, a sheet here.
     newDocument: (win: WinHandle) => void newProjectFromDialog(win),

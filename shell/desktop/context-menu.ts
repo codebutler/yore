@@ -66,20 +66,14 @@ function newItems(): Menu[] {
   );
 }
 
-/** A submenu rebuilt from `build` as it opens. */
-function liveSubmenu(label: string, build: () => Menu[]): Menu {
-  const menu = new Menu(label);
-  return menu.onOpen(() => menu.replaceItems(build()));
-}
-
 export function initDesktopContextMenu() {
   onDesktopContextRequest(({ x, y }) => {
-    import("../../sdk/gui/menu.ts").then(({ openMenu }) => {
+    import("../../sdk/gui/menu.ts").then(({ liveMenu, openMenu }) => {
       openMenu(
         {
           menu: new Menu().replaceItems([
-            liveSubmenu("Toys", wallpaperItems),
-            liveSubmenu("New", newItems),
+            liveMenu("Toys", wallpaperItems),
+            liveMenu("New", newItems),
           ]),
           x,
           y,

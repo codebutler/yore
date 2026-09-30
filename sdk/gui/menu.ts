@@ -7,7 +7,7 @@
 // A Menu is live: bind its items' state, or fill it from `onOpen`, and an
 // open menu shows the change.
 
-import type { Menu } from "./internal/menu-tree.ts";
+import { Menu } from "./internal/menu-tree.ts";
 import type { Bounds, Placement, ZBand } from "./internal/floating-layer.ts";
 import type { UiEnvironment } from "../platform/ui-environment.ts";
 import {
@@ -38,6 +38,14 @@ export interface MenuOpenOpts {
    *  flip-up menu keeps clear of the cursor). */
   readonly cursorGap?: number;
   readonly onClose?: () => void;
+}
+
+/** A menu whose items `build` makes afresh each time it opens, so their
+ *  state (checks, enabled, the rows themselves) is current: a submenu of
+ *  commands for whatever is in front, a menu button's menu. */
+export function liveMenu(label: string, build: () => readonly Menu[]): Menu {
+  const menu = new Menu(label);
+  return menu.onOpen(() => menu.replaceItems(build()));
 }
 
 /** Opens `menu` at a point or under an anchor. */

@@ -14,6 +14,8 @@ import { MODULE as m_gui_toolkit } from "./gui/toolkit/index.ts";
 import { MODULE as m_gui_widget_kernel } from "./gui/widget-kernel/index.ts";
 import { MODULE as m_lib_archive } from "./lib/archive/index.ts";
 import { MODULE as m_lib_markdown } from "./lib/markdown/index.ts";
+import { MODULE as m_net_chat } from "./net/chat/index.ts";
+import { MODULE as m_net_chat_message } from "./net/chat/message/index.ts";
 import { MODULE as m_net_http } from "./net/http/index.ts";
 import { MODULE as m_net_rooms } from "./net/rooms/index.ts";
 import { MODULE as m_net_socket } from "./net/socket/index.ts";
@@ -52,6 +54,8 @@ export const GENERATED_MODULES = [
   m_gui_widget_kernel,
   m_lib_archive,
   m_lib_markdown,
+  m_net_chat,
+  m_net_chat_message,
   m_net_http,
   m_net_rooms,
   m_net_socket,

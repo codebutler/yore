@@ -18,6 +18,7 @@ import { Button, Checkbox, Input, Label } from "../../sdk/gui/toolkit.ts";
 import { menuRows, type Menu } from "../../sdk/gui/internal/menu-tree.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { createTestMailbox } from "../../sdk/wren/runtime/test-mail.ts";
+import { createTestChatHub } from "../../sdk/wren/runtime/test-chat.ts";
 import { createTestRoomHub } from "../../sdk/wren/runtime/test-rooms.ts";
 import { tick } from "../../sdk/wren/test-vm.ts";
 import { APPS, registerApps, type AppManifest } from "../../sdk/system/apps.ts";
@@ -68,6 +69,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "beat-box.wrench",
     "bill-splitter.wrench",
     "bouncing-shapes.wrench",
+    "buzz-lounge.wrench",
     "chat-room.wrench",
     "contacts-library.wrench",
     "countdown.wrench",
@@ -315,6 +317,40 @@ describe("Note to Self", () => {
     expect(note.get("subject", "value")).toBe("");
     expect(note.vm.errors()).toEqual([]);
     note.vm.dispose();
+  });
+});
+
+describe("Buzz Lounge", () => {
+  test("two users in one Buzz room: lines, /me, members and history", async () => {
+    const chat = createTestChatHub();
+    const ada = await run(loadProject("buzz-lounge.wrench"), { chat, screenName: "Ada" });
+    const settle = async () => {
+      for (let i = 0; i < 4; i++) await tick();
+    };
+    await settle();
+    expect(ada.get("status", "text")).toBe("Nobody else here yet.");
+    ada.type("message", "value", "hello, lounge");
+    await ada.fire("sendButton", "Click");
+    await settle();
+    expect(ada.get("log", "options")).toBe("Ada: hello, lounge");
+
+    const grace = await run(loadProject("buzz-lounge.wrench"), { chat, screenName: "Grace" });
+    await settle();
+    // Grace sees what was said before she came (the room's history).
+    expect(grace.get("log", "options")).toBe("Ada: hello, lounge");
+    expect(ada.get("status", "text")).toBe("1 other person here");
+    grace.type("message", "value", "/me waves");
+    await grace.fire("sendButton", "Click");
+    await settle();
+    expect(String(ada.get("log", "options")).split("\n")).toEqual([
+      "Ada: hello, lounge",
+      "— Grace came in",
+      "* Grace waves",
+    ]);
+    expect(ada.vm.errors()).toEqual([]);
+    expect(grace.vm.errors()).toEqual([]);
+    ada.vm.dispose();
+    grace.vm.dispose();
   });
 });
 

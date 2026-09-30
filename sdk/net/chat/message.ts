@@ -38,8 +38,11 @@ import { Color, normalizeHex } from "../../std/color.ts";
 
 /** The composer's text style. Every field is optional; an unstyled line has none. */
 export interface MessageStyle {
+  /** Bold text. */
   bold?: boolean;
+  /** Italic text. */
   italic?: boolean;
+  /** Underlined text. */
   underline?: boolean;
   /**
    * The colour as `#rrggbb`, what builds from before the `Color` value read.

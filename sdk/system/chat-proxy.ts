@@ -8,7 +8,7 @@ import {
   getLobby,
   getLobbyActions,
   selfPeerId,
-} from "../net/chat.ts";
+} from "../net/chat/lobby.ts";
 
 import { findPeerByPubkey, getRoster } from "./presence.ts";
 import { announceGoodbye } from "./presence/internal/roster.ts";

@@ -2583,6 +2583,116 @@ Markdown to HTML: the converter Text's preview, Surf and Beacon use, and the pag
 - `static pageDocument(_)` → `lib/markdown.Markdown.pageDocument` — `pageDocument(body: string) → string`. A web page's body in the page look: Markdown is converted first, HTML (`html` true) goes in as it is.
 - `static pageDocument(_,_)` → `lib/markdown.Markdown.pageDocument` — `pageDocument(body: string, options: {html: bool?}?) → string`. A web page's body in the page look: Markdown is converted first, HTML (`html` true) goes in as it is.
 
+## Chat (service, import "net/chat")
+
+Chat rooms, as the user: join one by name, read what was said, and talk.
+
+- `static join(_)` → `net/chat.Chat.join` — `join(name: string) → ChatRoom`. Joins the room called `name` (made a slug: "Cool Lounge" is "cool-lounge"), coming online first.
+- `static join(_,_)` → `net/chat.Chat.join` — `join(name: string, options: {password: string?}?) → ChatRoom`. Joins the room called `name` (made a slug: "Cool Lounge" is "cool-lounge"), coming online first.
+- `static rooms()` → `net/chat.Chat.rooms` — `rooms() → List<string>`. The rooms this desktop is in now, by name.
+- `static slugifyRoomName(_)` → `net/chat.Chat.slugifyRoomName` — `slugifyRoomName(name: string) → string`. A room name as it goes on the wire: lowercase, with runs of anything else made one dash.
+- `static curatedRooms()` → `net/chat.Chat.curatedRooms` — `curatedRooms() → List<CuratedRoom>`. The rooms the desktop ships, with their fixed owners (Buzz lists them even when empty).
+
+## ChatRoom (class, import "net/chat")
+
+A room this program is in: its members, topic and history; send lines and hear them.
+
+- `name` → `net/chat.ChatRoom.name` — `name: string (read-only)`. The room's name (a slug: lowercase, dashes).
+- `joined` → `net/chat.ChatRoom.joined` — `joined: bool (read-only)`. Whether this handle is still in the room.
+- `topic` → `net/chat.ChatRoom.topic` — `topic: string (read-only)`. The room's topic ("" when none).
+- `founder` → `net/chat.ChatRoom.founder` — `founder: string? (read-only)`. Who founded the room (a public key), or null while nobody has claimed it.
+- `isPrivate` → `net/chat.ChatRoom.isPrivate` — `isPrivate: bool (read-only)`. Whether this is a private room (its lines are encrypted with a password).
+- `members()` → `net/chat.ChatRoom.members` — `members() → List<ChatMember>`. Who is in the room now (not counting this desktop's user).
+- `isOp(_)` → `net/chat.ChatRoom.isOp` — `isOp(pubkey: string) → bool`. Whether `pubkey` is the room's founder or one of its ops (who may set the topic and kick).
+- `history()` → `net/chat.ChatRoom.history` — `history() → List<ChatLine>`. The lines said in the room that this desktop remembers, oldest first (at most `limit`).
+- `history(_)` → `net/chat.ChatRoom.history` — `history(limit: int?) → List<ChatLine>`. The lines said in the room that this desktop remembers, oldest first (at most `limit`).
+- `send(_)` → `net/chat.ChatRoom.send` — `send(text: string)`. Says `text` in the room, signed as the user (nothing once it is left).
+- `send(_,_)` → `net/chat.ChatRoom.send` — `send(text: string, options: {action: bool?, style: {bold: bool?, italic: bool?, underline: bool?, color: string?, themeColor: string?}?}?)`. Says `text` in the room, signed as the user (nothing once it is left).
+- `echo(_)` → `net/chat.ChatRoom.echo` — `echo(text: string)`. Shows `text` in the room on this desktop only (Buzz's /echo): remembered, never sent.
+- `setTopic(_)` → `net/chat.ChatRoom.setTopic` — `setTopic(text: string) → bool`. Sets the room's topic; false when the user is not its founder or an op.
+- `kick(_)` → `net/chat.ChatRoom.kick` — `kick(pubkey: string) → bool`. Kicks `pubkey` from the room (its lines are ignored from now on); false when the user is not an op.
+- `kick(_,_)` → `net/chat.ChatRoom.kick` — `kick(pubkey: string, reason: string?) → bool`. Kicks `pubkey` from the room (its lines are ignored from now on); false when the user is not an op.
+- `leave()` → `net/chat.ChatRoom.leave` — `leave()`. Leaves the room (the desktop leaves it once no program holds it).
+- `onMessage(_)` → `net/chat.ChatRoom.onMessage` — `onMessage(fn: Fn(e))`. A line was said (by anyone, this program included).
+- `onJoin(_)` → `net/chat.ChatRoom.onJoin` — `onJoin(fn: Fn(e))`. Someone came into the room.
+- `onLeave(_)` → `net/chat.ChatRoom.onLeave` — `onLeave(fn: Fn(e))`. Someone left the room.
+- `onMembersChange(_)` → `net/chat.ChatRoom.onMembersChange` — `onMembersChange(fn: Fn(e))`. Who is in the room, or who runs it (founder, ops), changed.
+- `onTopic(_)` → `net/chat.ChatRoom.onTopic` — `onTopic(fn: Fn(e))`. The topic changed.
+- `onKick(_)` → `net/chat.ChatRoom.onKick` — `onKick(fn: Fn(e))`. Someone was kicked (the user included: see `onKicked`).
+- `onKicked(_)` → `net/chat.ChatRoom.onKicked` — `onKicked(fn: Fn(e))`. The user was kicked from the room: their lines are ignored now.
+- `onHistory(_)` → `net/chat.ChatRoom.onHistory` — `onHistory(fn: Fn(e))`. Earlier lines arrived from a peer (the room's history grew: read `history()` again).
+
+## CuratedRoom (value, import "net/chat")
+
+A curated room: one the desktop ships, with a fixed owner.
+
+- `name` — `name: string`. Its name (slug).
+- `label` — `label: string`. How it is shown ("#lobby").
+- `description` — `description: string`. What it is for.
+- `owner` — `owner: string?`. Its owner's public key (who may set its topic and kick), or null.
+
+## ChatMember (value, import "net/chat")
+
+Someone in a room.
+
+- `pubkey` — `pubkey: string`. Their public key.
+- `screenName` — `screenName: string`. Their screen name.
+- `source` — `source: ChatRoom?`. The object the event happened to: the one whose handler or block it is.
+
+## ChatLine (value, import "net/chat")
+
+A line said in a room.
+
+- `msgId` — `msgId: string`. Its id.
+- `from` — `from: string`. The author's public key.
+- `screenName` — `screenName: string`. The author's screen name when they said it.
+- `text` — `text: string`. What they said.
+- `action` — `action: bool`. Whether it is a `/me` action.
+- `style` — `style: MessageStyle?`. Its styling, or null for plain text.
+- `ts` — `ts: num`. When it was said, in milliseconds since 1970.
+- `fromSelf` — `fromSelf: bool`. Whether this desktop's user said it.
+- `local` — `local: bool`. Whether it was only shown here (`echo`), never sent.
+- `source` — `source: ChatRoom?`. The object the event happened to: the one whose handler or block it is.
+
+## ChatTopic (value, import "net/chat")
+
+A room's topic changed.
+
+- `text` — `text: string`. The new topic.
+- `setter` — `setter: string?`. Who set it (a public key), or null when it came with the room's history.
+- `source` — `source: ChatRoom?`. The object the event happened to: the one whose handler or block it is.
+
+## ChatKick (value, import "net/chat")
+
+Someone was kicked from a room.
+
+- `target` — `target: string`. Who was kicked (a public key).
+- `reason` — `reason: string`. Why, as the op said it ("" for no reason).
+- `signer` — `signer: string`. The op who kicked them.
+- `source` — `source: ChatRoom?`. The object the event happened to: the one whose handler or block it is.
+
+## ChatRoomMembersChangeEvent (value, import "net/chat")
+
+What a ChatRoom's MembersChange event carries.
+
+- `source` — `source: ChatRoom?`. The object the event happened to: the one whose handler or block it is.
+
+## ChatRoomHistoryEvent (value, import "net/chat")
+
+What a ChatRoom's History event carries.
+
+- `source` — `source: ChatRoom?`. The object the event happened to: the one whose handler or block it is.
+
+## MessageStyle (value, import "net/chat/message")
+
+The composer's text style. Every field is optional; an unstyled line has none.
+
+- `bold` — `bold: bool?`. Bold text.
+- `italic` — `italic: bool?`. Italic text.
+- `underline` — `underline: bool?`. Underlined text.
+- `color` — `color: string?`. The colour as `#rrggbb`, what builds from before the `Color` value read. On the wire it is always a plain hex; from a stored line or an older current build it may be any `Color` text (`accent`, `#336699/#88aadd`). Never raw CSS.
+- `themeColor` — `themeColor: string?`. The colour's `Color` text when it is a theme token or a light/dark pair (`accent`, `#336699/#88aadd`), which a current reader prefers over `color` so it paints in the reader's theme. Absent for a fixed hex.
+
 ## Http (service, import "net/http")
 
 Fetches from the web: files the desktop serves, and any site that allows it.

@@ -157,6 +157,12 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "checkbox-on",
   },
   {
+    file: "buzz-lounge.wrench",
+    title: "Buzz Lounge",
+    description: "A Buzz chat room from Wren: Chat.join, its history, members and topic.",
+    icon: "buzz",
+  },
+  {
     file: "chat-room.wrench",
     title: "Chat Room",
     description: "A YoreNet chat room: Rooms.join, a channel, who comes and goes.",

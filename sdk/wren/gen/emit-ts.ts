@@ -80,6 +80,8 @@ function typeCode(t: TypeIR, refs: Refs): string {
         return `t.record({ ${t.fields.map((f) => `${str(f.name)}: ${typeCode(f.type, refs)}`).join(", ")} })`;
       case "map":
         return `t.map(${typeCode(t.of, refs)})`;
+      case "self":
+        return `t.record()`;
       case "value":
       case "handle":
         if (t.cls === refs.self) return `t.${t.k}(self)`;
@@ -333,6 +335,8 @@ interface HostCx {
   readonly members: Set<string>;
   /** Union value classes whose TypeScript type the adapter names. */
   readonly unionTypes: Set<string>;
+  /** Self-referential records' TypeScript types: name → declaring file. */
+  readonly selfTypes?: Map<string, string>;
   needsClassImpl?: boolean;
 }
 
@@ -344,6 +348,7 @@ function coded(t: TypeIR, cx: HostCx): boolean {
     case "handle":
     case "fn":
     case "bytes":
+    case "self":
       return true;
     case "value": {
       // A class is revived; an interface with optional fields has Wren's
@@ -356,7 +361,7 @@ function coded(t: TypeIR, cx: HostCx): boolean {
     case "string":
     case "int":
     case "num":
-      return !!t.literals;
+      return !!t.literals || (t.k === "string" && !!t.prefix);
     case "oneOf":
       return t.of.some((x) => x.k === "record" || coded(x, cx));
     case "list":
@@ -418,6 +423,10 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
           : `[...${e}]`;
       case "map":
         return `{ ...${e} }`;
+      case "self":
+        cx.helpers.add("nested");
+        cx.selfTypes?.set(t.ts, t.file);
+        return `nested<S_${t.ts}>(${e})`;
       case "record": {
         cx.helpers.add("compact");
         if (!coded(t, cx)) return `compact(${e})`;
@@ -443,6 +452,10 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
       case "string":
       case "int":
       case "num":
+        if (t.k === "string" && t.prefix) {
+          cx.helpers.add("prefixed");
+          return `prefixed(${e}, ${JSON.stringify(t.prefix)})`;
+        }
         if (!t.literals) return e;
         cx.helpers.add("literal");
         return `literal(${e}, ${JSON.stringify(t.literals)} as const)`;
@@ -518,9 +531,10 @@ function toHost(expr: string, t: TypeIR, cx: HostCx): string {
         cx.wrappers.add(t.cls);
         return `${wrapperName(t.cls)}.wrap(${e})`;
       case "list":
+        // A copy either way: the API may hand out a readonly array.
         return coded(t.of, cx)
           ? `${e}.map((x) => ${toHost("x", { ...t.of, optional: false }, cx)})`
-          : e;
+          : `[...${e}]`;
       case "bytes":
         cx.helpers.add("bytesOf");
         return `await bytesOf(${e})`;
@@ -647,6 +661,7 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
     revived: new Set(),
     members: new Set(),
     unionTypes: new Set(),
+    selfTypes: new Map(),
   };
   const bindings: string[] = [];
   const wrappers: string[] = [];
@@ -788,6 +803,8 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
     const cls = classes.get(name)!;
     lines.push(`import { ${cls.tsName} as T_${name} } from ${str(spec(file, cls.file))};`);
   }
+  for (const [name, from] of [...(cx.selfTypes ?? [])].sort(([a], [b]) => a.localeCompare(b)))
+    lines.push(`import type { ${name} as S_${name} } from ${str(spec(file, from))};`);
   for (const name of [...cx.unionTypes].sort()) {
     const cls = classes.get(name)!;
     lines.push(`import type { ${cls.tsName} as U_${name} } from ${str(spec(file, cls.file))};`);

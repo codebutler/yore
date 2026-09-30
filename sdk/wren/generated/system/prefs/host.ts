@@ -15,6 +15,9 @@ export const bindings: readonly ServiceBinding[] = [
     remove: (a, _c) => {
       M.removeAppValue(a.app, a.key);
     },
-    keys: (a, _c) => M.appValueKeys(a.app),
+    keys: (a, _c) => {
+      const r = M.appValueKeys(a.app);
+      return [...r];
+    },
   }),
 ];

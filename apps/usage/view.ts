@@ -210,48 +210,38 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
     return cell;
   }
 
-  const table = new DataTable<UsageRow>()
+  const rowsByPath = new Map<string, UsageRow>();
+  const table = new DataTable()
     .columns([
-      {
-        id: "name",
-        header: "Folder",
-        accessor: (r) => r.node.name,
-        cell: (r) => nameCell(r),
-        minWidth: 160,
-      },
-      {
-        id: "size",
-        header: "Size",
-        width: 76,
-        align: "right",
-        accessor: (r) => r.node.size,
-        cell: (r) => formatBytes(r.node.size),
-      },
-      {
-        id: "items",
-        header: "Contents",
-        width: 78,
-        align: "right",
-        accessor: (r) => r.node.items,
-        cell: (r) => (r.node.isFolder ? `${r.node.items} items` : "—"),
-      },
-      {
-        id: "modified",
-        header: "Modified",
-        width: 84,
-        align: "right",
-        accessor: (r) => r.node.modifiedAt ?? 0,
-        cell: (r) => formatAge(r.node.modifiedAt, now()),
-      },
+      { id: "name", header: "Folder", minWidth: 160 },
+      { id: "size", header: "Size", width: 76, align: "right" },
+      { id: "items", header: "Contents", width: 78, align: "right" },
+      { id: "modified", header: "Modified", width: 84, align: "right" },
     ])
-    .bindData(rows)
-    .rowClass((r) => (r.node.path === selected.get() ? "is-selected" : null))
-    .onRowClick((r) => {
-      selected.set(r.node.path);
-      table.refresh();
-    })
-    .onRowDblClick((r) => {
-      if (r.expandable) toggleExpand(r.node.path);
+    .bindData(
+      computed(() => {
+        const current = selected.get();
+        rowsByPath.clear();
+        return rows.get().map((r) => {
+          rowsByPath.set(r.node.path, r);
+          return {
+            id: r.node.path,
+            cells: [
+              nameCell(r),
+              formatBytes(r.node.size),
+              r.node.isFolder ? `${r.node.items} items` : "—",
+              formatAge(r.node.modifiedAt, now()),
+            ],
+            sortKeys: [r.node.name, r.node.size, r.node.items, r.node.modifiedAt ?? 0],
+            selected: r.node.path === current,
+          };
+        });
+      }),
+    )
+    .rowSelection()
+    .onRowClick(({ id }) => selected.set(id))
+    .onRowDblClick((id) => {
+      if (rowsByPath.get(id)?.expandable) toggleExpand(id);
     });
 
   const tablePane = new Box()
@@ -389,10 +379,8 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
       const parents = ancestorPaths(focus.path, root.path);
       const parent = parents[parents.length - 1] ?? root.path;
       selected.set(parent === root.path ? null : parent);
-      table.refresh();
     } else if (hit) {
       selectFromChart(hit.node);
-      table.refresh();
     }
   });
 

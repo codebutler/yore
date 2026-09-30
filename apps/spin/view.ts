@@ -412,7 +412,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   tree.onContext((d) => openTreeMenu(d));
   tree.onMove((sourceId, targetId) => void moveItem(sourceId, targetId));
   // Keyboard on the focused tree: Delete → Trash, F2 → rename, Enter → open.
-  tree.onKeys((key, preventDefault) => {
+  tree.onKeys(({ key, preventDefault }) => {
     const sel = treeSel;
     if (!sel) return;
     if (key === "Delete" || key === "Backspace") {
@@ -557,7 +557,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   async function renderPageList(): Promise<void> {
     const built = await buildSiteTree(SITE_ROOT);
     pages = built.pages;
-    tree.nodes(built.nodes).expanded(expanded);
+    tree.nodes(built.nodes).expanded([...expanded]);
     if (currentPath) {
       tree.value(currentPath);
       treeSel = currentPath;

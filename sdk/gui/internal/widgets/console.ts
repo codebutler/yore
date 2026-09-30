@@ -51,7 +51,11 @@ export class Console extends Box {
   readonly #entries: ConsoleEntry[] = [];
   #pending: ConsoleEntry[] = [];
   #pendingIndex = 0;
-  readonly #source = signal<readonly ConsoleEntry[]>([]);
+  /** The transcript's row keys, in order (a virtual list's keys). */
+  readonly #source = signal<readonly string[]>([]);
+  readonly #ids = new WeakMap<ConsoleEntry, string>();
+  #byId = new Map<string, ConsoleEntry>();
+  #nextId = 0;
   readonly #output = new Box();
   readonly #prompt: CodeEditor | null;
   readonly #promptLabel = new Span(">");
@@ -60,7 +64,7 @@ export class Console extends Box {
   readonly #linkSubscribers: Array<(entry: ConsoleEntry) => void> = [];
   readonly #promptSubscribers: Array<(text: string, replaced: boolean) => void> = [];
   readonly #options: ConsoleOptions;
-  #virtual: VirtualList<ConsoleEntry> | null = null;
+  #virtual: VirtualList | null = null;
   #history: string[] = [];
   #recordHistory = true;
   #copyMenu: MenuHandle | null = null;
@@ -341,7 +345,23 @@ export class Console extends Box {
     return result.type === "scrolled" && result.moved;
   }
 
-  #observeScroll(output: Box | VirtualList<ConsoleEntry>): void {
+  /** Hand the virtual list the transcript's keys. */
+  #publish(): void {
+    const byId = new Map<string, ConsoleEntry>();
+    const keys = this.#entries.map((entry) => {
+      let id = this.#ids.get(entry);
+      if (id === undefined) {
+        id = String(this.#nextId++);
+        this.#ids.set(entry, id);
+      }
+      byId.set(id, entry);
+      return id;
+    });
+    this.#byId = byId;
+    this.#source.set(keys);
+  }
+
+  #observeScroll(output: Box | VirtualList): void {
     // Per scroller. The padded output box must not overwrite the virtual list.
     let viewportHeight = 0;
     let contentHeight = 0;
@@ -417,11 +437,16 @@ export class Console extends Box {
       }
       if (!this.#virtual && this.#entries.length > VIRTUAL_THRESHOLD) {
         const stale = this.#output.childNodes.slice();
-        this.#virtual = new VirtualList(
-          this.#source,
-          { estimateSize: ROW_ESTIMATE, measureRows: true },
-          (entry) => this.#line(entry.get()),
-        )
+        const virtual: VirtualList = new VirtualList({
+          estimateSize: ROW_ESTIMATE,
+          measureRows: true,
+        })
+          .bindKeys(this.#source)
+          .onRowNeeded(({ key }) => {
+            const entry = this.#byId.get(key);
+            if (entry) virtual.setRow(key, this.#line(entry));
+          });
+        this.#virtual = virtual
           .grow()
           .minH(0)
           .selectable()
@@ -429,14 +454,14 @@ export class Console extends Box {
         this.#observeScroll(this.#virtual);
         this.#output.replaceChildren([this.#virtual]).flexCol().clip();
         for (const child of stale) if (child.lifecycle !== "disposed") child.dispose();
-        this.#source.set([...this.#entries]);
+        this.#publish();
         if (!this.#stick) {
           // The scroll sample describes the transcript before this batch. Counting
           // the new lines makes the fractional fallback jump forward.
           const laidOut = this.#entries.length - batch.length;
           this.#virtual.restoreTop(this.#visibleIndex(laidOut), this.#rowHeights);
         }
-      } else if (this.#virtual) this.#source.set([...this.#entries]);
+      } else if (this.#virtual) this.#publish();
       else if (dropped) {
         const stale = this.#output.childNodes.slice();
         this.#output.replaceChildren(this.#entries.map((entry) => this.#line(entry)));

@@ -390,6 +390,40 @@ What a Form's Unload event carries.
 
 - `source` — `source: Form?`. The object the event happened to: the one whose handler or block it is.
 
+## DataTable (class is Box, import "gui/lists")
+
+A table of rows under sortable, resizable, reorderable column headers — Filer's list view, Mail's message list. Rows are values (`data`): an id and cells. The app keeps the selection (a row's `selected`); clicks and the arrow keys report a row through `onRowClick`, Enter and a double-click through `onRowDblClick`. `persist(key)` remembers the columns' order, widths and sorting.
+
+- `static new()` (Wren) — `new()`. Makes an empty table (no columns, no rows).
+- `columns(_)` → `gui/lists.DataTable.columns` — `columns(columns: List<{id: string, header: string, sortable: bool?, resizable: bool?, width: num?, minWidth: num?, maxWidth: num?, align: ("left" | "right" | "center")?}>)`. Sets the columns.
+- `data(_)` → `gui/lists.DataTable.data` — `data(rows: List<{id: string, cells: List<string | num | Widget>, sortKeys: List<string | num>?, selected: bool?, muted: bool?}>)`. Sets the rows. Widgets in cells of rows that are gone are disposed.
+- `bindData(_)` (Wren) — `bindData(signal: any)`. `data()` that follows a signal.
+- `persist(_)` → `gui/lists.DataTable.persist` — `persist(key: string)`. Remembers the columns' order, widths and sorting under `key`.
+- `rowSelection()` → `gui/lists.DataTable.rowSelection` — `rowSelection()`. The app shows a selection through its rows' `selected`: the arrow keys move it (reporting each row through `onRowClick`). Without this they move a cursor ring and Enter opens the row.
+- `rowSelection(_)` → `gui/lists.DataTable.rowSelection` — `rowSelection(on: bool?)`. The app shows a selection through its rows' `selected`: the arrow keys move it (reporting each row through `onRowClick`). Without this they move a cursor ring and Enter opens the row.
+- `multiSelect()` → `gui/lists.DataTable.multiSelect` — `multiSelect()`. The app's selection takes Shift: Shift+Up/Down/Home/End/PageUp/PageDown report the row with `shift` set, as a Shift-click does, so the app can extend its range from its own anchor. Single-select tables leave Shift chords to the window.
+- `rowWidget(_)` → `gui/lists.DataTable.rowWidget` — `rowWidget(id: string) → Widget?`. The widget of the row with this id, while it is shown.
+- `visibleRowIds()` → `gui/lists.DataTable.visibleRowIds` — `visibleRowIds() → List<string>`. The rows' ids in the order shown (sorted).
+- `onRowClick(_)` → `gui/lists.DataTable.onRowClick` — `onRowClick(fn: Fn(e))`. Runs when a row is clicked, or reached by the arrow keys.
+- `onRowDblClick(_)` → `gui/lists.DataTable.onRowDblClick` — `onRowDblClick(fn: Fn(e))`. Runs when a row is double-clicked, or Enter is pressed on it.
+- `onRowContextMenu(_)` → `gui/lists.DataTable.onRowContextMenu` — `onRowContextMenu(fn: Fn(e))`. Runs when a row is right-clicked.
+- `onEmptyContextMenu(_)` → `gui/lists.DataTable.onEmptyContextMenu` — `onEmptyContextMenu(fn: Fn(e))`. Runs when the table's empty area is right-clicked.
+- `onRowBuilt(_)` → `gui/lists.DataTable.onRowBuilt` — `onRowBuilt(fn: Fn(e))`. A row's widget was built (the table rebuilds its rows when the data, columns or sorting change): style it, or make it a drag source, through `rowWidget(id)`.
+
+## FileTile (class is Span, import "gui/lists")
+
+A file in an icon view: its glyph over its name, with the alias, shared and syncing badges. Place it in an `IconGrid` tile.
+
+- `static new()` (Wren) — `new()`. A tile named `title`, with the glyph `spec` (a plain file's when null).
+- `static new(_)` (Wren) — `new(title: string?)`. A tile named `title`, with the glyph `spec` (a plain file's when null).
+- `static new(_,_)` (Wren) — `new(title: string?, spec: (string | {img: string?, avatarImg: string?, fileImg: string?, base: string?, inside: string?, overlay: string?})?)`. A tile named `title`, with the glyph `spec` (a plain file's when null).
+- `static new(_,_,_)` (Wren) — `new(title: string?, spec: (string | {img: string?, avatarImg: string?, fileImg: string?, base: string?, inside: string?, overlay: string?})?, badges: {isAlias: bool?, isShared: bool?, syncing: ("up" | "down")?}?)`. A tile named `title`, with the glyph `spec` (a plain file's when null).
+- `spec()` → `gui/lists.FileTile.spec` — `spec()`. A better glyph, once the file's content type is known.
+- `spec(_)` → `gui/lists.FileTile.spec` — `spec(value: (string | {img: string?, avatarImg: string?, fileImg: string?, base: string?, inside: string?, overlay: string?})?)`. A better glyph, once the file's content type is known.
+- `syncing()` → `gui/lists.FileTile.syncing` — `syncing()`. The syncing badge, and the tooltip naming its direction.
+- `syncing(_)` → `gui/lists.FileTile.syncing` — `syncing(value: ("up" | "down")?)`. The syncing badge, and the tooltip naming its direction.
+- `beginRename()` → `gui/lists.FileTile.beginRename` — `beginRename() → string?`. Edits the name in place (see `IconGridLabel.beginRename`): the new name, or null when the edit was cancelled or changed nothing.
+
 ## ComboBox (class is Widget, import "gui/lists")
 
 A drop-down list of one-line texts the user picks one of: the same options, sorting and selection as a ListBox, shown in a drop-down.
@@ -500,6 +534,31 @@ A list of one-line texts the user picks one of. Options are changed by index (`a
 - `onItemDoubleClick(_)` → `gui/lists.ListBox.onItemDoubleClick` — `onItemDoubleClick(fn: Fn(e))`. The user double-clicked an option: its index.
 - `onChange(_)` → `gui/lists.ListBox.onChange` — `onChange(fn: Fn(e))`. The user picked an option: its index (null when the pick cleared it).
 
+## IconGrid (class is Widget, import "gui/lists")
+
+A grid of icon tiles: selection (click, marquee, arrow keys), open and right-click. Each tile's content is a widget of the caller's — a `FileTile`, or an icon over an `IconGridLabel`.
+
+- `static new()` (Wren) — `new()`. An empty grid.
+- `tileWidth(_)` → `gui/lists.IconGrid.tileWidth` — `tileWidth(px: num)`. The width of every tile and of the grid's columns (80 by default).
+- `tile(_,_)` → `gui/lists.IconGrid.tile` — `tile(content: Widget, opts: {id: string, selected: bool?, selectable: bool?, dimmed: bool?})`. Adds a tile showing `content`.
+- `tileWidget(_)` → `gui/lists.IconGrid.tileWidget` — `tileWidget(id: string) → Widget?`. The tile (the box around its content) with this id, if there is one.
+- `value(_)` → `gui/lists.IconGrid.value` — `value(ids: List<string>)`. Selects these tiles (and no others); ids that are not selectable tiles are left out.
+- `selectedIds()` → `gui/lists.IconGrid.selectedIds` — `selectedIds() → List<string>`. The selected tiles' ids, in the order they were added.
+- `handleKey(_)` → `gui/lists.IconGrid.handleKey` — `handleKey(input: {key: string, metaKey: bool?, ctrlKey: bool?, altKey: bool?, shiftKey: bool?}) → bool`. Moves the selection with an arrow key to the nearest tile that way; true when the key was one the grid uses.
+- `clear()` → `gui/lists.IconGrid.clear` — `clear()`. Removes every tile.
+- `onSelectionChange(_)` → `gui/lists.IconGrid.onSelectionChange` — `onSelectionChange(fn: Fn(e))`. The user changed the selection (click, marquee or keys): the selected ids.
+- `onOpen(_)` → `gui/lists.IconGrid.onOpen` — `onOpen(fn: Fn(e))`. A tile was opened: double-clicked, or tapped on a touch screen.
+- `onTileContextMenu(_)` → `gui/lists.IconGrid.onTileContextMenu` — `onTileContextMenu(fn: Fn(e))`. A tile was right-clicked (it is selected first).
+- `onEmptyContextMenu(_)` → `gui/lists.IconGrid.onEmptyContextMenu` — `onEmptyContextMenu(fn: Fn(e))`. The grid's empty area was right-clicked.
+
+## IconGridLabel (class is Widget, import "gui/lists")
+
+The name under an icon grid tile, editable in place.
+
+- `static new()` (Wren) — `new()`. A label showing `text`.
+- `static new(_)` (Wren) — `new(text: string?)`. A label showing `text`.
+- `beginRename()` → `gui/lists.IconGridLabel.beginRename` — `beginRename() → string?`. Edits the name in place: the label becomes a field until Enter, Escape or a click elsewhere. Resolves with the new name, or null when the edit was cancelled or left the name as it was (the label shows the new name either way; refusing it is the caller's, by setting the text back).
+
 ## SelectList (class is Widget, import "gui/lists")
 
 A scrolling single-select list with keyed rows: a row kept by identity keeps its widget. One Tab stop: a click focuses the list, and Up/Down/ Home/End/PageUp/PageDown move the selection through `onChange`, as a click does. The list shows `value` as selected; it never changes it itself, so the caller writes the pick back.
@@ -538,12 +597,58 @@ A drop-down list: the user picks one of its options.
 - `getValue()` → `gui/lists.Select.getValue` — `getValue() → string`. The picked option's value.
 - `onChange(_)` → `gui/lists.Select.onChange` — `onChange(fn: Fn(e))`. The user picked an option: its value.
 
+## Tree (class is Widget, import "gui/lists")
+
+A tree of rows: branches open and close, one row (or, with `multiSelect`, several) is selected, and the keyboard walks the visible rows. Rows are `TreeNode` values; the selection and what is open are the program's, shown with `value`/`values` and `expanded`.
+
+- `static new()` (Wren) — `new()`. An empty tree.
+- `nodes(_)` → `gui/lists.Tree.nodes` — `nodes(value: List<{id: string, label: string, icon: string?, count: num?, children: List<Map>?, muted: bool?, toggles: List<{id: string, icon: string, offIcon: string?, label: string, on: bool}>?, renamable: bool?, fixed: bool?, holds: bool?}>)`. The top-level rows (each with its own `children`).
+- `expanded(_)` → `gui/lists.Tree.expanded` — `expanded(value: List<string>)`. The branches that are open (and no others).
+- `value()` → `gui/lists.Tree.value` — `value()`. The selected row. A value that differs from the selection last established (by the app or a click/key) is REVEALED: its collapsed ancestors open — each reported through `onToggle`, like a twisty — and the row scrolls into view if it is not already, now or once the tree is laid out and the node exists. Re-pushing the same value (a refresh, or the app echoing a click) reveals nothing, so it never re-opens a branch the user closed. Never takes focus.
+- `value(_)` → `gui/lists.Tree.value` — `value(value: string?)`. The selected row. A value that differs from the selection last established (by the app or a click/key) is REVEALED: its collapsed ancestors open — each reported through `onToggle`, like a twisty — and the row scrolls into view if it is not already, now or once the tree is laid out and the node exists. Re-pushing the same value (a refresh, or the app echoing a click) reveals nothing, so it never re-opens a branch the user closed. Never takes focus.
+- `multiSelect()` → `gui/lists.Tree.multiSelect` — `multiSelect()`. Opt in to multi-select (single-select is the default). The selection is the app's: show it with `values()`/`bindValues()` and take proposals from `onSelectionChange` — a click selects one row, Ctrl/Cmd-click toggles one, Shift-click selects the visible range from the anchor (Ctrl/Cmd + Shift adds it); Shift+arrows/Home/End/PageUp/PageDown extend the range, Ctrl/Cmd+arrows move the focus row alone, Space toggles it. `onSelect` is not reported, and Enter is left to `onKeys` and the window. A sortable drag of a selected row moves its selected siblings with it; a `dnd()` drop onto a branch moves every selected row (see `onMove`). Dragging a row that is not selected selects it first, and it moves alone.
+- `values(_)` → `gui/lists.Tree.values` — `values(ids: List<string>)`. The multi-selection to show (ids that are not in the tree are ignored). When it changes from outside the tree — the app selected something itself — and no longer holds the focus row, the focus and anchor move to its last id so the next key continues from there, and that row is revealed as `value()` reveals one. The app answering a proposal (a click, a key) reveals nothing.
+- `bindValues(_)` (Wren) — `bindValues(signal: any)`. Shows a signal's ids as the selection (see `values`).
+- `dnd()` → `gui/lists.Tree.dnd` — `dnd()`. Lets rows be dragged INTO a branch (reported by `onMove`).
+- `expand(_)` → `gui/lists.Tree.expand` — `expand(id: string)`. Opens one branch.
+- `beginRename(_)` → `gui/lists.Tree.beginRename` — `beginRename(id: string) → bool`. Start renaming a row (a menu's Rename). False when rename is not enabled, the row is not on screen, or the node opts out.
+- `sortable()` → `gui/lists.Tree.sortable` — `sortable()`. Enable drag-to-reorder among siblings: the drop line sits between rows (the lower half of an open branch lands as its first child). A row marked `fixed` does not move; a drop lands only among the children of a row that `holds` (every row, unless it says otherwise), or at the top level when `topLevel` allows. Distinct from `dnd()`, which drops INTO branches and reports through `onMove`.
+- `sortable(_)` → `gui/lists.Tree.sortable` — `sortable(options: {topLevel: bool?}?)`. Enable drag-to-reorder among siblings: the drop line sits between rows (the lower half of an open branch lands as its first child). A row marked `fixed` does not move; a drop lands only among the children of a row that `holds` (every row, unless it says otherwise), or at the top level when `topLevel` allows. Distinct from `dnd()`, which drops INTO branches and reports through `onMove`.
+- `onSelectionChange(_)` → `gui/lists.Tree.onSelectionChange` — `onSelectionChange(fn: Fn(e))`. A multi-select tree's proposed selection (a click or key): show it with `values`.
+- `onSelect(_)` → `gui/lists.Tree.onSelect` — `onSelect(fn: Fn(e))`. A row was selected (single-select): its id, and whether it is a branch.
+- `onToggle(_)` → `gui/lists.Tree.onToggle` — `onToggle(fn: Fn(e))`. A branch was opened or closed.
+- `onContext(_)` → `gui/lists.Tree.onContext` — `onContext(fn: Fn(e))`. A row, or the empty area, was right-clicked.
+- `onMove(_)` → `gui/lists.Tree.onMove` — `onMove(fn: Fn(e))`. A `dnd()` drop INTO a branch (`targetId`; null = the tree's top level). `sourceId` is the row the drag started on; `ids` is everything that moves, in tree order — `[sourceId]`, unless a `multiSelect()` tree dragged a selected row, when it is every selected row except those inside another selected row (they travel with their parent). One drop is one call.
+- `onKeys(_)` → `gui/lists.Tree.onKeys` — `onKeys(fn: Fn(e))`. Runs for each key pressed while the tree has focus, before its own navigation; `preventDefault()` takes the key.
+- `onActivate(_)` → `gui/lists.Tree.onActivate` — `onActivate(fn: Fn(e))`. A row was opened: a double-click, or Enter on the selected row (after the click Enter already stands for). Registering this takes the double-click from inline rename, which F2 and `beginRename` still start — a tree whose rows open something (a project explorer) wants the double-click for that.
+- `onRename(_)` → `gui/lists.Tree.onRename` — `onRename(fn: Fn(e))`. Enable inline rename: F2 on the selected row or a double-click swaps its label for a text field. Enter or leaving the field reports the trimmed name (only when it changed); Escape cancels. The report is a REQUEST — the row shows the node's label until `nodes()` says otherwise, so a rejected name simply stays the old one.
+- `onRowToggle(_)` → `gui/lists.Tree.onRowToggle` — `onRowToggle(fn: Fn(e))`. A row toggle was pressed: `on` is the state it asks for.
+- `onReorder(_)` → `gui/lists.Tree.onReorder` — `onReorder(fn: Fn(e))`. A `sortable` drag landed: the rows, their new parent and place.
+
 ## ListRow (class is Box, import "gui/lists")
 
 A selectable list row: leading and trailing slots around its content, the hover wash, and the selected wash while `selected` (or `bindSelected`) says so. A click is its `onClick`.
 
 - `static new()` (Wren) — `new()`. Makes a row with its slots.
 - `static new(_)` (Wren) — `new(opts: {leading: WidgetNode?, trailing: WidgetNode?, borderBottom: bool?}?)`. Makes a row with its slots.
+
+## VirtualList (class is Widget, import "gui/lists")
+
+A long list that builds only the rows in view. Give it the rows' keys, in order (`keys`); as a row scrolls into view it asks for its widget through `onRowNeeded`, and `setRow(key, widget)` answers (at once from TypeScript, a moment later from Wren — the row is empty until then). A row keeps its widget while its key stays in the list and it stays near the view.
+
+- `static new()` (Wren) — `new()`. Makes an empty list.
+- `static new(_)` (Wren) — `new(opts: {estimateSize: num, overscan: num?, measureRows: bool?}?)`. Makes an empty list.
+- `keys` (Wren) — `keys: List<string>`. Sets the rows: one key per row, in order. Rows whose key stays keep their widget.
+- `keys=(_)` (Wren) — `keys=(value: List<string>)`. Sets the rows: one key per row, in order. Rows whose key stays keep their widget.
+- `keys(_)` → `gui/lists.VirtualList.keys` — `keys(keys: List<string>)`. Sets the rows: one key per row, in order. Rows whose key stays keep their widget.
+- `getKeys()` → `gui/lists.VirtualList.getKeys` — `getKeys() → List<string>`. The rows' keys, in order.
+- `bindKeys(_)` (Wren) — `bindKeys(signal: any)`. `keys()` that follows a signal.
+- `setRow(_,_)` → `gui/lists.VirtualList.setRow` — `setRow(key: string, widget: WidgetNode)`. Shows `widget` as the row `key` (replacing and disposing what it showed). A row out of view ignores it.
+- `restoreTop(_,_)` → `gui/lists.VirtualList.restoreTop` — `restoreTop(index: num, heights: List<num>)`. Puts row `index` at the top, seeding measured heights (in row order) so wrapped rows keep their place.
+- `scrollToIndex(_)` → `gui/lists.VirtualList.scrollToIndex` — `scrollToIndex(index: num) → bool`. Scrolls row `index` to the top; whether the view moved.
+- `visibleRange()` → `gui/lists.VirtualList.visibleRange` — `visibleRange() → {start: num, end: num}`. The rows built now (in view plus the overscan): `start` up to, not including, `end`.
+- `onRowNeeded(_)` → `gui/lists.VirtualList.onRowNeeded` — `onRowNeeded(fn: Fn(e))`. Runs when a row comes into view with no widget: answer with `setRow`.
+- `onContentHeightChange(_)` → `gui/lists.VirtualList.onContentHeightChange` — `onContentHeightChange(fn: Fn(e))`. Reports the measured/estimated extent after a collection layout change.
 
 ## Sidebar (class is Box, import "gui/lists")
 
@@ -560,6 +665,96 @@ A navigation rail of grouped rows (Mail's folders, Beacon's feeds). Its `value` 
 - `onChange(_)` → `gui/lists.Sidebar.onChange` — `onChange(fn: Fn(e))`. Runs when the user picks a row — the one already picked included — with its id.
 - `onItemContextMenu(_)` → `gui/lists.Sidebar.onItemContextMenu` — `onItemContextMenu(fn: Fn(e))`. Runs when a row is right-clicked, with its id and where.
 
+## DataTableRowClick (value, import "gui/lists")
+
+A row was clicked (or reached by the keys): which, and with what modifiers.
+
+- `id` — `id: string`. The row's id.
+- `shift` — `shift: bool`. Shift was held (extend a range).
+- `ctrlOrMeta` — `ctrlOrMeta: bool`. Ctrl or Cmd was held (toggle the row).
+- `source` — `source: DataTable?`. The object the event happened to: the one whose handler or block it is.
+
+## DataTableRowContext (value, import "gui/lists")
+
+A row was right-clicked: which, and where.
+
+- `id` — `id: string`. The row's id.
+- `x` — `x: num`. The pointer's x on the page.
+- `y` — `y: num`. The pointer's y on the page.
+- `modifiers` — `modifiers: EventModifiers`. The modifier keys held.
+- `source` — `source: DataTable?`. The object the event happened to: the one whose handler or block it is.
+
+## DataTableBackgroundContextMenuInfo (value, import "gui/lists")
+
+The table's empty area was right-clicked: where.
+
+- `x` — `x: num`. The pointer's x on the page.
+- `y` — `y: num`. The pointer's y on the page.
+- `modifiers` — `modifiers: EventModifiers`. The modifier keys held.
+- `source` — `source: DataTable?`. The object the event happened to: the one whose handler or block it is.
+
+## IconGridTileContext (value, import "gui/lists")
+
+A right-click on a tile, and where.
+
+- `id` — `id: string`. The tile's id.
+- `x` — `x: num`. The pointer's x on the page.
+- `y` — `y: num`. The pointer's y on the page.
+- `source` — `source: IconGrid?`. The object the event happened to: the one whose handler or block it is.
+
+## IconGridPoint (value, import "gui/lists")
+
+A place on the page.
+
+- `x` — `x: num`. Its x.
+- `y` — `y: num`. Its y.
+- `source` — `source: IconGrid?`. The object the event happened to: the one whose handler or block it is.
+
+## TreeSelection (value, import "gui/lists")
+
+A multi-select tree's proposed selection (`multiSelect()`). `values` keeps the order the rows were picked in: rows already selected stay where they were and new ones are appended (a range runs from the anchor toward the focus). `focus` is the row the gesture acted on; `anchor` is where the next Shift range starts. The tree shows what `values()` says, so an app that refuses or rewrites a proposal simply writes back something else.
+
+- `values` — `values: List<string>`. The selected rows, in the order they were picked.
+- `focus` — `focus: string`. The row the gesture acted on.
+- `anchor` — `anchor: string`. Where the next Shift range starts.
+- `source` — `source: Tree?`. The object the event happened to: the one whose handler or block it is.
+
+## TreeContext (value, import "gui/lists")
+
+A right-click on a row (or on the tree's empty area: "root"), and where.
+
+- `kind` — `kind: "branch" | "leaf" | "root"`. What was clicked: a branch, a leaf, or the empty area.
+- `id` — `id: string`. The row's id ("" for the empty area).
+- `x` — `x: num`. The pointer's x on the page.
+- `y` — `y: num`. The pointer's y on the page.
+- `source` — `source: Tree?`. The object the event happened to: the one whose handler or block it is.
+
+## TreeKey (value, import "gui/lists")
+
+A key pressed while the tree has focus, before its own navigation.
+
+- `key` — `key: string`. The key ("Delete", "F2", "a"…).
+- `source` — `source: Tree?`. The object the event happened to: the one whose handler or block it is.
+- `preventDefault()` (Wren) — `preventDefault()`. Takes the key: the tree does not act on it.
+
+## TreeReorder (value, import "gui/lists")
+
+Where a sibling reorder drop lands: under `parent` (null = the top level) at `index` among that parent's children once every moving row is taken out. `id` is the row the drag started on; `ids` is the block that moves with it, in tree order — just `[id]` unless a multi-select tree dragged a selected row, when it is the selected siblings of that row.
+
+- `id` — `id: string`. The row the drag started on.
+- `ids` — `ids: List<string>`. Every row that moves, in tree order.
+- `parent` — `parent: string?`. The new parent's id; null for the top level.
+- `index` — `index: num`. The place among that parent's children, once the moving rows are out.
+- `source` — `source: Tree?`. The object the event happened to: the one whose handler or block it is.
+
+## VirtualListRowRequest (value, import "gui/lists")
+
+A row scrolled into view that has no widget yet: its place and its key.
+
+- `index` — `index: num`. The row's position in the list.
+- `key` — `key: string`. The row's key.
+- `source` — `source: VirtualList?`. The object the event happened to: the one whose handler or block it is.
+
 ## SidebarItemContext (value, import "gui/lists")
 
 Where a sidebar row was right-clicked: its id and the pointer's position.
@@ -568,6 +763,20 @@ Where a sidebar row was right-clicked: its id and the pointer's position.
 - `clientX` — `clientX: num`. The pointer's x on the page.
 - `clientY` — `clientY: num`. The pointer's y on the page.
 - `source` — `source: Sidebar?`. The object the event happened to: the one whose handler or block it is.
+
+## DataTableRowDblClickEvent (value, import "gui/lists")
+
+What a DataTable's RowDblClick event carries.
+
+- `id` — `id: string`. Runs when a row is double-clicked, or Enter is pressed on it.
+- `source` — `source: DataTable?`. The object the event happened to: the one whose handler or block it is.
+
+## DataTableRowBuiltEvent (value, import "gui/lists")
+
+What a DataTable's RowBuilt event carries.
+
+- `id` — `id: string`. A row's widget was built (the table rebuilds its rows when the data, columns or sorting change): style it, or make it a drag source, through `rowWidget(id)`.
+- `source` — `source: DataTable?`. The object the event happened to: the one whose handler or block it is.
 
 ## ComboBoxChangeEvent (value, import "gui/lists")
 
@@ -618,6 +827,20 @@ What a ListBox's Change event carries.
 - `selectedIndex` — `selectedIndex: num?`. The user picked an option: its index (null when the pick cleared it).
 - `source` — `source: ListBox?`. The object the event happened to: the one whose handler or block it is.
 
+## IconGridSelectionChangeEvent (value, import "gui/lists")
+
+What a IconGrid's SelectionChange event carries.
+
+- `ids` — `ids: List<string>`. The user changed the selection (click, marquee or keys): the selected ids.
+- `source` — `source: IconGrid?`. The object the event happened to: the one whose handler or block it is.
+
+## IconGridOpenEvent (value, import "gui/lists")
+
+What a IconGrid's Open event carries.
+
+- `id` — `id: string`. A tile was opened: double-clicked, or tapped on a touch screen.
+- `source` — `source: IconGrid?`. The object the event happened to: the one whose handler or block it is.
+
 ## SelectListChangeEvent (value, import "gui/lists")
 
 What a SelectList's Change event carries.
@@ -638,6 +861,62 @@ What a Select's Change event carries.
 
 - `value` — `value: string`. The user picked an option: its value.
 - `source` — `source: Select?`. The object the event happened to: the one whose handler or block it is.
+
+## TreeSelectEvent (value, import "gui/lists")
+
+What a Tree's Select event carries.
+
+- `id` — `id: string`. A row was selected (single-select): its id, and whether it is a branch.
+- `kind` — `kind: "branch" | "leaf"`. A row was selected (single-select): its id, and whether it is a branch.
+- `source` — `source: Tree?`. The object the event happened to: the one whose handler or block it is.
+
+## TreeToggleEvent (value, import "gui/lists")
+
+What a Tree's Toggle event carries.
+
+- `id` — `id: string`. A branch was opened or closed.
+- `expanded` — `expanded: bool`. A branch was opened or closed.
+- `source` — `source: Tree?`. The object the event happened to: the one whose handler or block it is.
+
+## TreeMoveEvent (value, import "gui/lists")
+
+What a Tree's Move event carries.
+
+- `sourceId` — `sourceId: string`. A `dnd()` drop INTO a branch (`targetId`; null = the tree's top level). `sourceId` is the row the drag started on; `ids` is everything that moves, in tree order — `[sourceId]`, unless a `multiSelect()` tree dragged a selected row, when it is every selected row except those inside another selected row (they travel with their parent). One drop is one call.
+- `targetId` — `targetId: string?`. A `dnd()` drop INTO a branch (`targetId`; null = the tree's top level). `sourceId` is the row the drag started on; `ids` is everything that moves, in tree order — `[sourceId]`, unless a `multiSelect()` tree dragged a selected row, when it is every selected row except those inside another selected row (they travel with their parent). One drop is one call.
+- `ids` — `ids: List<string>`. A `dnd()` drop INTO a branch (`targetId`; null = the tree's top level). `sourceId` is the row the drag started on; `ids` is everything that moves, in tree order — `[sourceId]`, unless a `multiSelect()` tree dragged a selected row, when it is every selected row except those inside another selected row (they travel with their parent). One drop is one call.
+- `source` — `source: Tree?`. The object the event happened to: the one whose handler or block it is.
+
+## TreeActivateEvent (value, import "gui/lists")
+
+What a Tree's Activate event carries.
+
+- `id` — `id: string`. A row was opened: a double-click, or Enter on the selected row (after the click Enter already stands for). Registering this takes the double-click from inline rename, which F2 and `beginRename` still start — a tree whose rows open something (a project explorer) wants the double-click for that.
+- `source` — `source: Tree?`. The object the event happened to: the one whose handler or block it is.
+
+## TreeRenameEvent (value, import "gui/lists")
+
+What a Tree's Rename event carries.
+
+- `id` — `id: string`. Enable inline rename: F2 on the selected row or a double-click swaps its label for a text field. Enter or leaving the field reports the trimmed name (only when it changed); Escape cancels. The report is a REQUEST — the row shows the node's label until `nodes()` says otherwise, so a rejected name simply stays the old one.
+- `name` — `name: string`. Enable inline rename: F2 on the selected row or a double-click swaps its label for a text field. Enter or leaving the field reports the trimmed name (only when it changed); Escape cancels. The report is a REQUEST — the row shows the node's label until `nodes()` says otherwise, so a rejected name simply stays the old one.
+- `source` — `source: Tree?`. The object the event happened to: the one whose handler or block it is.
+
+## TreeRowToggleEvent (value, import "gui/lists")
+
+What a Tree's RowToggle event carries.
+
+- `id` — `id: string`. A row toggle was pressed: `on` is the state it asks for.
+- `toggle` — `toggle: string`. A row toggle was pressed: `on` is the state it asks for.
+- `on` — `on: bool`. A row toggle was pressed: `on` is the state it asks for.
+- `source` — `source: Tree?`. The object the event happened to: the one whose handler or block it is.
+
+## VirtualListContentHeightChangeEvent (value, import "gui/lists")
+
+What a VirtualList's ContentHeightChange event carries.
+
+- `height` — `height: num`. Reports the measured/estimated extent after a collection layout change.
+- `source` — `source: VirtualList?`. The object the event happened to: the one whose handler or block it is.
 
 ## SidebarChangeEvent (value, import "gui/lists")
 
@@ -2267,6 +2546,57 @@ A server's reply: its status and headers, and a body read once as text, JSON or 
 - `text()` → `net/http.HttpResponse.text` — `text() → string`. The body as text (UTF-8).
 - `json()` → `net/http.HttpResponse.json` — `json() → any`. The body parsed as JSON: a Map, List, String, Num, Bool or null.
 - `bytes()` → `net/http.HttpResponse.bytes` — `bytes() → bytes`. The body's raw bytes (an image, an archive).
+
+## Rooms (service, import "net/rooms")
+
+Rooms on YoreNet: join one by name, and talk to the peers in it on named channels.
+
+- `static join(_)` → `net/rooms.Rooms.join` — `join(name: string) → Room`. Joins the room called `name`, coming online first when the desktop is not.
+- `static join(_,_)` → `net/rooms.Rooms.join` — `join(name: string, options: {app: string?, password: string?}?) → Room`. Joins the room called `name`, coming online first when the desktop is not.
+
+## Room (class, import "net/rooms")
+
+A room this program is in: its peers, its channels, and when peers come and go.
+
+- `name` → `net/rooms.Room.name` — `name: string (read-only)`. The room's name.
+- `peerId` → `net/rooms.Room.peerId` — `peerId: string (read-only)`. This program's own peer id: what the others see as `from`, and a `to` that comes back here.
+- `joined` → `net/rooms.Room.joined` — `joined: bool (read-only)`. Whether this program is still in the room.
+- `peers()` → `net/rooms.Room.peers` — `peers() → List<string>`. The peers in the room now, by peer id (not counting this program).
+- `channel(_)` → `net/rooms.Room.channel` — `channel(name: string) → RoomChannel`. The channel called `name` (at most 12 bytes): the same one each time it is asked for.
+- `leave()` → `net/rooms.Room.leave` — `leave()`. Leaves the room; its channels send nothing after.
+- `onJoin(_)` → `net/rooms.Room.onJoin` — `onJoin(fn: Fn(e))`. A peer came into the room (peers already in it when the handler is given count too).
+- `onLeave(_)` → `net/rooms.Room.onLeave` — `onLeave(fn: Fn(e))`. A peer left the room.
+
+## RoomChannel (class, import "net/rooms")
+
+One kind of message in a room: send on it, and hear what arrives on it.
+
+- `name` → `net/rooms.RoomChannel.name` — `name: string (read-only)`. Its name.
+- `send(_)` → `net/rooms.RoomChannel.send` — `send(data: any)`. Sends `data` to every peer in the room, or to the one peer `to` names.
+- `send(_,_)` → `net/rooms.RoomChannel.send` — `send(data: any, to: string?)`. Sends `data` to every peer in the room, or to the one peer `to` names.
+- `onMessage(_)` → `net/rooms.RoomChannel.onMessage` — `onMessage(fn: Fn(e))`. A message arrived on the channel.
+
+## RoomMessage (value, import "net/rooms")
+
+A message a peer sent on a channel.
+
+- `from` — `from: string`. Who sent it: a peer id, or `room.peerId` for a message sent to yourself.
+- `data` — `data: any`. What they sent.
+- `source` — `source: RoomChannel?`. The object the event happened to: the one whose handler or block it is.
+
+## RoomJoinEvent (value, import "net/rooms")
+
+What a Room's Join event carries.
+
+- `peer` — `peer: string`. A peer came into the room (peers already in it when the handler is given count too).
+- `source` — `source: Room?`. The object the event happened to: the one whose handler or block it is.
+
+## RoomLeaveEvent (value, import "net/rooms")
+
+What a Room's Leave event carries.
+
+- `peer` — `peer: string`. A peer left the room.
+- `source` — `source: Room?`. The object the event happened to: the one whose handler or block it is.
 
 ## Color (value, import "std/color")
 

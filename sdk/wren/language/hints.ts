@@ -229,7 +229,8 @@ export function inlayHints(
     }
     if (options.types) {
       for (const l of scopes.locals) {
-        if (l.kind === "param") continue;
+        // A written annotation already says it.
+        if (l.kind === "param" || l.annotation) continue;
         const value = l.init ?? l.iterates;
         if (!value) continue;
         if (l.init && spellsType(tokens, l.init)) continue;

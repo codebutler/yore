@@ -14,6 +14,9 @@ export type TypeIR = {
       /** The only values TypeScript takes (`"inherit"`, `1 | 2 | … | 6`):
        *  the adapter narrows to them, failing with the list. */
       readonly literals?: readonly (string | number)[];
+      /** A template-literal string (`px-${string}`): the text it must start
+       *  with; the adapter checks it. */
+      readonly prefix?: string;
     }
   /** Raw bytes; `native` is the shape the TypeScript API speaks. */
   | { readonly k: "bytes"; readonly native: "Uint8Array" | "Blob" | "ArrayBuffer" }
@@ -31,6 +34,10 @@ export type TypeIR = {
       readonly byName?: true;
     }
   | { readonly k: "fn"; readonly params: readonly ParamIR[] }
+  /** The record a field is in, again (`TreeNode.children`): a Map checked
+   *  at its top level only, and revived by the adapter as the TypeScript
+   *  type `ts` from `file` (plain data: its nulls dropped, all the way down). */
+  | { readonly k: "self"; readonly ts: string; readonly file: string }
   /** Alternatives of different Wren classes (`number | Length`). */
   | { readonly k: "oneOf"; readonly of: readonly TypeIR[] }
 );

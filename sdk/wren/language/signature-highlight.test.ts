@@ -126,7 +126,7 @@ describe("chains through subscripts, loops, blocks and declared results", () => 
   test("a method's declared result types it", () => {
     expect(hoverOf("var made = Contacts.make", "made")).toBe("(variable) made: Contact");
     const named = svc.resolve("contacts", "Contacts.named", pos(CONTACTS, "static named", "named"));
-    expect(named?.type).toEqual({ className: "Contact" });
+    expect(named?.type).toEqual({ kind: "class", name: "Contact" });
   });
 
   test("loop variables and block parameters take their sequence's element", () => {

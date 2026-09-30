@@ -61,6 +61,11 @@ export function cls(name: string, args?: readonly Type[]): Type {
   return args && args.length ? { kind: "class", name, args } : { kind: "class", name };
 }
 
+/** The class itself as a value: `Contacts` in `Contacts.load()`. */
+export function classObject(name: string): Type {
+  return { kind: "class", name, static: true };
+}
+
 export function literal(value: string | number): Type {
   return { kind: "literal", value };
 }

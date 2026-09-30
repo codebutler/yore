@@ -15,6 +15,7 @@ import { ROOT } from "../corpus.test.ts";
 import { parseWrenClasses } from "../reference.ts";
 import { loadWrenLibrary, type WrenLibrary } from "./library.ts";
 import { analyzeUnit } from "./scopes.ts";
+import { parseType } from "../typing/parse.ts";
 import { createWrenLanguageService } from "./service.ts";
 
 const SOURCE = `record Contact { name as String, phone as String or Null }
@@ -152,7 +153,7 @@ describe("the service", () => {
     expect(hints.filter((h) => annotated.includes(h.line))).toEqual([]);
     // Without an annotation the same value is hinted.
     expect(hints.filter((h) => h.line === lineOf("var plain")).map((h) => h.label)).toEqual([
-      ": Stack",
+      ": Stack<Num>",
     ]);
   });
 
@@ -201,26 +202,31 @@ describe("annotated parameters are typed", () => {
     return svc.resolve("u", "e", { line: 4, col: 5 });
   };
 
+  // An annotation's type is exactly what it says (T5c: no narrowing edge).
+  const T = (text: string) => parseType(text)!;
+
   test("a class, with or without type arguments", () => {
-    expect(typed("f(e as PressSample)")?.type).toEqual({ className: "PressSample" });
-    expect(typed("f(e as PressSample(of Button))")?.type).toEqual({ className: "PressSample" });
-    expect(typed("f(x, e as Button)")?.type).toEqual({ className: "Button" });
+    expect(typed("f(e as PressSample)")?.type).toEqual(T("PressSample"));
+    expect(typed("f(e as PressSample(of Button))")?.type).toEqual(T("PressSample(of Button)"));
+    expect(typed("f(x, e as Button)")?.type).toEqual(T("Button"));
   });
 
-  test("a type the resolver has one class for (annotated.ts's table)", () => {
-    expect(typed("f(e as PressSample or Null)")?.type).toEqual({ className: "PressSample" });
-    expect(typed("f(e as Fn(Num))")?.type).toEqual({ className: "Fn" });
-    expect(typed('f(e as "left" or "right")')?.type).toEqual({ className: "String" });
-    expect(typed("f(e as List(of Button))")?.type).toEqual({
-      className: "List",
-      element: { className: "Button" },
-    });
-    expect(typed("f(e as Int)")?.type).toEqual({ className: "Num" });
+  test("unions, blocks, literals and generics are kept whole", () => {
+    for (const text of [
+      "PressSample or Null",
+      "Fn(Num)",
+      '"left" or "right"',
+      "List(of Button)",
+      "Int",
+      "Any",
+      "Button or Num",
+      "Text",
+    ])
+      expect(typed(`f(e as ${text})`)?.type).toEqual(T(text));
   });
 
-  test("and none for the rest", () => {
-    for (const head of ["f(e)", "f(e as Any)", "f(e as Button or Num)", "f(e as Text)"])
-      expect(typed(head)?.type).toBeUndefined();
+  test("and none without an annotation", () => {
+    expect(typed("f(e)")?.type).toBeUndefined();
   });
 
   test("the member lists its annotated parameters", () => {
@@ -230,7 +236,7 @@ describe("annotated parameters are typed", () => {
       provider: { units: () => [{ id: "u", source }] },
     });
     expect(svc.classNamed("F")?.members.find((m) => m.name === "f")?.params).toEqual([
-      { name: "e", type: { className: "PressSample" } },
+      { name: "e", type: parseType("PressSample(of Button)") },
       { name: "n" },
     ]);
   });
@@ -274,8 +280,8 @@ describe("every annotation is a type (T5a)", () => {
 var c = C.new()
 /*here*/
 `;
-    expect(typeAt(source, "/*here*/", "c.find")).toEqual({ className: "Button" });
-    expect(typeAt(source, "/*here*/", "c.first")).toEqual({ className: "Label" });
+    expect(typeAt(source, "/*here*/", "c.find")).toEqual(parseType("Button or Null"));
+    expect(typeAt(source, "/*here*/", "c.first")).toEqual({ kind: "class", name: "Label" });
   });
 
   test("a var, a loop variable and a block parameter", () => {
@@ -286,9 +292,9 @@ for (x as Label in []) {
 [1].each {|y as Button| /*block*/ }
 /*top*/
 `;
-    expect(typeAt(source, "/*top*/", "b")).toEqual({ className: "Button" });
-    expect(typeAt(source, "/*loop*/", "x")).toEqual({ className: "Label" });
-    expect(typeAt(source, "/*block*/", "y")).toEqual({ className: "Button" });
+    expect(typeAt(source, "/*top*/", "b")).toEqual({ kind: "class", name: "Button" });
+    expect(typeAt(source, "/*loop*/", "x")).toEqual({ kind: "class", name: "Label" });
+    expect(typeAt(source, "/*block*/", "y")).toEqual({ kind: "class", name: "Button" });
   });
 
   test("an annotated var assigned again keeps its type under the strict query", () => {
@@ -313,12 +319,9 @@ b.noSuchMember
   }
 }
 `;
-    expect(typeAt(source, "/*here*/", "_items")).toEqual({
-      className: "List",
-      element: { className: "Button" },
-    });
-    expect(typeAt(source, "/*here*/", "_items[0]")).toEqual({ className: "Button" });
-    expect(typeAt(source, "/*here*/", "_label")).toEqual({ className: "Label" });
+    expect(typeAt(source, "/*here*/", "_items")).toEqual(parseType("List(of Button)"));
+    expect(typeAt(source, "/*here*/", "_items[0]")).toEqual({ kind: "class", name: "Button" });
+    expect(typeAt(source, "/*here*/", "_label")).toEqual({ kind: "class", name: "Label" });
   });
 
   test("a type parameter names no class", () => {
@@ -331,13 +334,17 @@ b.noSuchMember
   map(of U)(fn as Fn(T) as U) as U { fn.call(_v) }
 }
 `;
-    expect(typeAt(source, "/*here*/", "_v")).toBeUndefined();
-    expect(typeAt(source, "/*here*/", "v")).toBeUndefined();
+    // T is a type parameter: a `param`, which answers no members (§ 3.4).
+    const T = parseType("T", { typeParams: new Set(["T"]) });
+    expect(typeAt(source, "/*here*/", "_v")).toEqual(T);
+    expect(typeAt(source, "/*here*/", "v")).toEqual(T);
     const map = svcOf(source)
       .classNamed("Box")
       ?.members.find((m) => m.name === "map");
-    expect(map?.returns).toBeUndefined();
-    expect(map?.params).toEqual([{ name: "fn", type: { className: "Fn" } }]);
+    expect(map?.returns).toEqual(parseType("U", { typeParams: new Set(["U"]) }));
+    expect(map?.params).toEqual([
+      { name: "fn", type: parseType("Fn(T) as U", { typeParams: new Set(["T", "U"]) }) },
+    ]);
   });
 
   test("an override takes its parameters' and result's types from what it overrides", () => {
@@ -356,9 +363,9 @@ class Derived is Base {
 var d = Derived.new()
 /*top*/
 `;
-    expect(typeAt(source, "/*here*/", "e")).toEqual({ className: "Button" });
-    expect(typeAt(source, "/*here*/", "n")).toEqual({ className: "Num" });
-    expect(typeAt(source, "/*top*/", "d.made")).toEqual({ className: "Label" });
+    expect(typeAt(source, "/*here*/", "e")).toEqual({ kind: "class", name: "Button" });
+    expect(typeAt(source, "/*here*/", "n")).toEqual({ kind: "class", name: "Num" });
+    expect(typeAt(source, "/*top*/", "d.made")).toEqual({ kind: "class", name: "Label" });
   });
 
   test("an override with a different arity overrides nothing", () => {
@@ -419,12 +426,9 @@ var c = []
 var d = ["x", Fn.new {}]
 /*here*/
 `;
-    expect(typeAt(source, "/*here*/", "a")).toEqual({
-      className: "List",
-      element: { className: "String" },
-    });
-    expect(typeAt(source, "/*here*/", "b")).toEqual({ className: "List" });
-    expect(typeAt(source, "/*here*/", "c")).toEqual({ className: "List" });
+    expect(typeAt(source, "/*here*/", "a")).toEqual(parseType("List(of String)"));
+    expect(typeAt(source, "/*here*/", "b")).toEqual({ kind: "class", name: "List" });
+    expect(typeAt(source, "/*here*/", "c")).toEqual({ kind: "class", name: "List" });
   });
 
   test("what is added to an empty list says nothing", () => {
@@ -435,7 +439,7 @@ var all = []
 all.add(Item.new())
 /*here*/
 `;
-    expect(typeAt(source, "/*here*/", "all")).toEqual({ className: "List" });
+    expect(typeAt(source, "/*here*/", "all")).toEqual({ kind: "class", name: "List" });
   });
 
   test("a field is its declaration line, not its assignment", () => {
@@ -451,7 +455,7 @@ class Store {
   }
 }
 `;
-    expect(typeAt(source, "/*here*/", "_declared")).toEqual({ className: "Item" });
+    expect(typeAt(source, "/*here*/", "_declared")).toEqual({ kind: "class", name: "Item" });
     expect(typeAt(source, "/*here*/", "_assigned")).toBeUndefined();
   });
 
@@ -474,9 +478,9 @@ for (entry in m) {
 }
 m.each {|e| /*block*/ }
 `;
-    expect(typeAt(source, "/*loop*/", "entry")).toEqual({ className: "MapEntry" });
-    expect(typeAt(source, "/*block*/", "e")).toEqual({ className: "MapEntry" });
-    expect(typeAt(source, "/*loop*/", 'm["paul"]')).toEqual({ className: "String" });
+    expect(typeAt(source, "/*loop*/", "entry")).toEqual({ kind: "class", name: "MapEntry" });
+    expect(typeAt(source, "/*block*/", "e")).toEqual({ kind: "class", name: "MapEntry" });
+    expect(typeAt(source, "/*loop*/", 'm["paul"]')).toEqual({ kind: "class", name: "String" });
   });
 
   test("a declared field's definition is its declaration line", () => {
@@ -494,5 +498,105 @@ m.each {|e| /*block*/ }
       col: before.at(-1)!.length + 1,
     });
     expect(found?.definition).toMatchObject({ kind: "source", line: 2, col: 3 });
+  });
+});
+
+// T5c: the resolver speaks the type model — type arguments substitute,
+// unions answer what every alternative has, Null is dropped for lookup.
+describe("the resolver speaks Type (T5c)", () => {
+  const svcOf = (source: string) =>
+    createWrenLanguageService({
+      library: () => library,
+      provider: { units: () => [{ id: "u", source }] },
+    });
+  const place = (source: string, marker: string) => {
+    const before = source.slice(0, source.indexOf(marker)).split("\n");
+    return { line: before.length, col: before.at(-1)!.length + 1 };
+  };
+  const membersAt = (source: string, marker: string, chain: string[]) =>
+    (
+      completionMembersAt(svcOf(source).completionScope("u"), chain, place(source, marker).line) ??
+      []
+    ).map((m) => m.name);
+
+  test("a sample's source is the object it was annotated with", () => {
+    const source = `import "gui/toolkit" for PressSample, Button
+class F {
+  f(e as PressSample(of Button)) {
+    /*here*/
+  }
+  g(e as PressSample) {
+    /*bare*/
+  }
+}
+`;
+    const svc = svcOf(source);
+    expect(svc.resolve("u", "e.source", place(source, "/*here*/"))?.type).toEqual(
+      parseType("Button or Null"),
+    );
+    // A bare sample's source is its bound's.
+    expect(svc.resolve("u", "e.source", place(source, "/*bare*/"))?.type).toEqual(
+      parseType("Widget or Null"),
+    );
+    // Button's own members, not only Widget's.
+    expect(membersAt(source, "/*here*/", ["e", "source"])).toContain("tint");
+    expect(membersAt(source, "/*bare*/", ["e", "source"])).not.toContain("tint");
+  });
+
+  test("a user generic class's members are seen through its arguments", () => {
+    const source = `class Stack(of T) {
+  construct new() { _items = [] }
+  push(item as T) { _items.add(item) }
+  pop() as T or Null { _items.removeAt(-1) }
+  top as T { _items[-1] }
+}
+var s as Stack(of Num) = Stack.new()
+/*here*/
+`;
+    const svc = svcOf(source);
+    expect(svc.resolve("u", "s.pop", place(source, "/*here*/"))?.type).toEqual(
+      parseType("Num or Null"),
+    );
+    expect(svc.resolve("u", "s.top", place(source, "/*here*/"))?.type).toEqual(parseType("Num"));
+    expect(membersAt(source, "/*here*/", ["s", "top"])).toContain("sqrt");
+  });
+
+  test("X or Null completes X's members", () => {
+    const source = `class Contact {
+  construct new() {}
+  name as String { "" }
+}
+class Book {
+  static find(n) as Contact or Null { null }
+}
+/*here*/
+`;
+    expect(membersAt(source, "/*here*/", ["Book", "find"])).toContain("name");
+  });
+
+  test("a union completes the members every alternative has", () => {
+    const source = `import "gui/toolkit" for Button, Label
+var w as Button or Label = null
+/*here*/
+`;
+    const names = membersAt(source, "/*here*/", ["w"]);
+    expect(names).toContain("tooltip"); // both are Widgets
+    expect(names).not.toContain("tint"); // only a Button has it
+  });
+
+  test("a subclass passes its arguments on", () => {
+    const source = `class Item {
+  construct new() {}
+  label as String { "" }
+}
+class Shelf is List(of Item) {
+  construct new() {}
+}
+var shelf as Shelf = Shelf.new()
+/*here*/
+`;
+    expect(svcOf(source).resolve("u", "shelf[0]", place(source, "/*here*/"))?.type).toEqual(
+      parseType("Item"),
+    );
   });
 });

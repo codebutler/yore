@@ -33,6 +33,7 @@
 // `localStorage["yore.wren.langDebug"]="1"` traces references and renames as
 // `[wren-lang]` lines (service.ts).
 
+import { className, label } from "../typing/ops.ts";
 import { tokenize, type Token } from "../outline.ts";
 import type { WrenLibrary } from "./library.ts";
 import { offsetOf, positionOf, tokenIndexFrom, type LocalName, type UnitScopes } from "./scopes.ts";
@@ -267,7 +268,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
     let sig = classSignatures.get(cls);
     if (sig === undefined) {
       sig = `${cls.name}<${cls.superclass}:${cls.members
-        .map((m) => `${m.isStatic ? "s" : ""}${m.name}>${m.returns?.className ?? ""}`)
+        .map((m) => `${m.isStatic ? "s" : ""}${m.name}>${m.returns ? label(m.returns) : ""}`)
         .join(",")}`;
       classSignatures.set(cls, sig);
     }
@@ -283,7 +284,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
       if (unit.scratch) continue;
       parts.push(`@${unit.id}`, unitSignature(unit.source));
       for (const g of host.globals(unit.id))
-        parts.push(`g ${g.name}:${g.type?.className ?? ""}:${defSignature(g.definition)}`);
+        parts.push(`g ${g.name}:${g.type ? label(g.type) : ""}:${defSignature(g.definition)}`);
       for (const h of host.handlers(unit.id))
         parts.push(`h ${h.object}.${h.event}>${h.method ?? ""}`);
       const receiver = host.receiver(unit.id);
@@ -293,7 +294,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
     for (const cls of host.userClasses())
       for (const m of provider.classMembers?.(cls.name) ?? [])
         parts.push(
-          `${cls.name}.${m.name}>${m.returns?.className ?? ""}@${defSignature(m.definition)}`,
+          `${cls.name}.${m.name}>${m.returns ? label(m.returns) : ""}@${defSignature(m.definition)}`,
         );
     const library = host.library();
     if (library) {
@@ -473,7 +474,8 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
         if (g.definition?.kind === "provider") return providerSymbol(g.definition.ref, g.name);
         const declared = g.definition ? declaredAt(g.definition) : null;
         if (declared) return declared;
-        const cls = g.type ? host.classNamed(g.type.className) : null;
+        const name = g.type ? className(g.type) : undefined;
+        const cls = name ? host.classNamed(name) : null;
         return {
           key: `ext:global:${g.name}`,
           name: g.name,

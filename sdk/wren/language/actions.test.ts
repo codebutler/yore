@@ -135,7 +135,7 @@ describe("quick fixes, one per rule", () => {
                 kind: "getter" as const,
                 isStatic: false,
                 display: "names",
-                returns: { className: "List" },
+                returns: { kind: "class", name: "List" },
                 definition: { kind: "provider" as const, ref: "control:f:1" },
               },
             ]

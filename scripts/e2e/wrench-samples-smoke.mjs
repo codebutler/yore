@@ -833,5 +833,20 @@ results.push(
   "todo-code: Main.run() builds its window; Enter adds, a tick counts, Clear Done clears; closing the window ends the run",
 );
 
+// ── G6b: a YoreNet room (needs ?mocknet=1; peers need real relays) ──────
+await start("chat-room.wrench");
+await until(
+  "joined",
+  () => /Nobody else|other (person|people)/.test(window.__smokeRunText()),
+  30000,
+);
+evaluate(focusField, 0);
+ab("keyboard", "type", "hello from the smoke");
+ab("press", "Enter"); // the Default button: Send
+await until("our own line, looped back", () =>
+  /: hello from the smoke/.test(window.__smokeRunText()),
+);
+results.push("chat-room: Rooms.join, a line sent to the room comes back on room.peerId");
+
 evaluate(killWrench);
 for (const line of results) console.log(`PASS ${line}`);

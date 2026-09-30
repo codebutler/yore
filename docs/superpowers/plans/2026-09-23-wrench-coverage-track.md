@@ -807,7 +807,20 @@ carries a Blob inside a value, which the wire cannot. Reference sample:
 the Glyphs rebuild itself waits on G1's `IconGrid`/`SearchField`/`Sidebar`.
 **Size: S** (one PR).
 
-**G6b — YoreNet.** Gap S2. The runtime work is a **typed room API that
+**G6b — YoreNet.** Gap S2. *As built so far (Eric's split, three PRs):*
+(1) **`sdk/net/rooms.ts`** — `Rooms.join(name, { app, password })` → a
+`Room` (`peerId`, `peers()`, `joined`, `channel(name)`, `onJoin`/`onLeave`,
+`leave`) whose named channels (`RoomChannel`: `send(data, to?)`,
+`onMessage`) are Trystero actions, so a shipped app keeps its wire protocol
+when it moves onto it; `to: room.peerId` is the SELF loopback; the room is
+left when the program ends. Beacon is its first TypeScript consumer;
+`chat-room.wrench` the sample (two test runs on one in-memory hub,
+`sdk/wren/runtime/test-rooms.ts`, talk to each other). Channels carry JSON
+values only: a bytes path (Wire's chunk transfer) is a follow-up. (2)
+`yorenet.ts` + `presence.ts` tagged, with the generator learning bus
+properties (a Wren property plus a `<Name>Change` event, § 5.6 of the
+bindings plan) and every app moved off `getTrystero`/`SELF`. (3) Buzz's
+chat rooms, YoreLink sessions, sockets, Nostr, Post. *The original text:* The runtime work is a **typed room API that
 does not exist today**: `js/network/rooms.ts` (`joinRoom(name)` → a `Room`
 class with `send`/`on`/`peers`/`onJoin`/`onLeave`/`leave`, bytes over
 `callBin`, TURN from the central proxy, presence through

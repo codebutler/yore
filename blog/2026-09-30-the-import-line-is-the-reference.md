@@ -3,7 +3,7 @@ title: "The import line is the reference"
 date: 2026-09-30T13:43:16Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1255
+pr: https://github.com/codebutler/pc/pull/1262
 tags: [wrench, wren, libraries, language-service, scripting, add-ins]
 summary: >
   Visual Basic had a References dialog and an Add-In Manager. Wrench has

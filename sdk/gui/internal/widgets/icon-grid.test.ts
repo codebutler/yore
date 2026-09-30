@@ -37,15 +37,12 @@ function measured(rect: Rect) {
   return { type: "rect" as const, rect };
 }
 
-test("IconGrid configures and exposes stable semantic tile widgets", () => {
-  let configured: Widget | undefined;
+test("IconGrid exposes stable semantic tile widgets", () => {
   const source = { paths: () => ["/Home/readme.txt"] };
-  const grid = new IconGrid().tile(new Box(), {
-    id: "/Home/readme.txt",
-    configure: (tile) => {
-      configured = tile.fileDragSource(source);
-    },
-  });
+  const grid = new IconGrid().tile(new Box(), { id: "/Home/readme.txt" });
+  const configured: Widget | undefined = grid
+    .tileWidget("/Home/readme.txt")
+    ?.fileDragSource(source);
 
   expect(grid.tileWidget("/Home/readme.txt")).toBe(configured);
   expect(grid.tileWidget("/Home/missing.txt")).toBeUndefined();
@@ -90,7 +87,7 @@ test("IconGrid marquee snaps to its local grid and uses a crosshair only while d
     width: { unit: "px", value: 300 },
     height: { unit: "px", value: 120 },
   });
-  expect(grid.selectedIds()).toEqual(new Set(["inside"]));
+  expect(grid.selectedIds()).toEqual(["inside"]);
 
   expect(renderer.emit(drag(grid.id, "end", { x: 607, y: 451 }))).toEqual({ type: "consume" });
   expect(grid.state.paint.cursor).toBeUndefined();
@@ -121,7 +118,7 @@ test("IconGrid is one Tab stop with one focus ring: its own, or the selected til
   grid.value([]);
   expect(ring(grid)).toEqual(own);
   expect(grid.handleKey({ key: "ArrowRight" })).toBe(true);
-  expect(grid.selectedIds()).toEqual(new Set(["a"]));
+  expect(grid.selectedIds()).toEqual(["a"]);
   expect(ring(grid)).toEqual(handedOff);
 
   grid.clear();

@@ -104,8 +104,14 @@ export const bindings: readonly ServiceBinding[] = [
     tone: (a, _c) => {
       M.tone(((r) => ({ ...compact(r) }))(a.options));
     },
-    spectrum: (_a, _c) => M.spectrum(),
-    waveform: (_a, _c) => M.waveform(),
+    spectrum: (_a, _c) => {
+      const r = M.spectrum();
+      return [...r];
+    },
+    waveform: (_a, _c) => {
+      const r = M.waveform();
+      return [...r];
+    },
     play: async (a, c) => {
       const r = await M.play(new Uint8Array(a.bytes), {
         ...((r) => ({ ...compact(r) }))(a.options),

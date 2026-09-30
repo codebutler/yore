@@ -18,7 +18,7 @@ export const Button = defineClass("Button", {
   },
   methods: {
     type: method(
-      { value: t.enum(["submit", "button", "reset"]) },
+      { value: t.enum(["button", "submit", "reset"]) },
       t.void,
       'Sets what the button does in a form: "button" (nothing more), "submit" or "reset".',
       { fluent: true },

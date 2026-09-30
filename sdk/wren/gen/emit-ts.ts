@@ -80,6 +80,8 @@ function typeCode(t: TypeIR, refs: Refs): string {
         return `t.record({ ${t.fields.map((f) => `${str(f.name)}: ${typeCode(f.type, refs)}`).join(", ")} })`;
       case "map":
         return `t.map(${typeCode(t.of, refs)})`;
+      case "self":
+        return `t.record()`;
       case "value":
       case "handle":
         if (t.cls === refs.self) return `t.${t.k}(self)`;
@@ -230,6 +232,7 @@ function classFileCode(m: ModuleIR, c: ClassIR, classes: Map<string, ClassIR>): 
     if (c.methods.length || flags.length) definers.add("method");
     if (c.props.length || c.staticProps.length || flags.length) definers.add("prop");
     if (c.constructor) definers.add("ctor");
+    if (c.extends) refs.used.add(c.extends);
     lines.push(
       `export const ${c.name} = defineValue(${str(c.name)}, {`,
       `module: ${str(m.module)},`,
@@ -237,6 +240,9 @@ function classFileCode(m: ModuleIR, c: ClassIR, classes: Map<string, ClassIR>): 
       `description: ${str(c.description)},`,
       `docs: ${str(c.docs)},`,
       m.thread ? `thread: ${str(m.thread)},` : "",
+      // A value class that extends another (Dash is a PathEffect): its
+      // instances pass wherever the parent is taken.
+      c.extends ? `extends: ${c.extends},` : "",
       `fields: ${fields},`,
       `fieldDocs: ${fieldDocs(c.fields)},`,
       statics.length ? `statics: ${members(statics, (f) => methodCode(f, refs))},` : "",
@@ -333,6 +339,8 @@ interface HostCx {
   readonly members: Set<string>;
   /** Union value classes whose TypeScript type the adapter names. */
   readonly unionTypes: Set<string>;
+  /** Self-referential records' TypeScript types: name → declaring file. */
+  readonly selfTypes?: Map<string, string>;
   needsClassImpl?: boolean;
 }
 
@@ -344,6 +352,7 @@ function coded(t: TypeIR, cx: HostCx): boolean {
     case "handle":
     case "fn":
     case "bytes":
+    case "self":
       return true;
     case "value": {
       // A class is revived; an interface with optional fields has Wren's
@@ -356,7 +365,7 @@ function coded(t: TypeIR, cx: HostCx): boolean {
     case "string":
     case "int":
     case "num":
-      return !!t.literals;
+      return !!t.literals || (t.k === "string" && !!t.prefix);
     case "oneOf":
       return t.of.some((x) => x.k === "record" || coded(x, cx));
     case "list":
@@ -418,6 +427,10 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
           : `[...${e}]`;
       case "map":
         return `{ ...${e} }`;
+      case "self":
+        cx.helpers.add("nested");
+        cx.selfTypes?.set(t.ts, t.file);
+        return `nested<S_${t.ts}>(${e})`;
       case "record": {
         cx.helpers.add("compact");
         if (!coded(t, cx)) return `compact(${e})`;
@@ -443,19 +456,45 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
       case "string":
       case "int":
       case "num":
+        if (t.k === "string" && t.prefix) {
+          cx.helpers.add("prefixed");
+          return `prefixed(${e}, ${JSON.stringify(t.prefix)})`;
+        }
         if (!t.literals) return e;
         cx.helpers.add("literal");
         return `literal(${e}, ${JSON.stringify(t.literals)} as const)`;
       case "oneOf": {
-        // Each alternative that needs converting, told apart by its JS type.
+        // Each alternative that needs converting, told apart by its JS type;
+        // two value classes by a field only one of them has (`"token" in
+        // fill` is a Color), the one with none tested last.
+        const values = t.of.filter((x) => x.k === "value");
+        const marker = new Map<TypeIR, string>();
+        if (values.length > 1) {
+          const fieldsOf = (x: TypeIR) =>
+            x.k === "value" ? (cx.classes.get(x.cls)?.fields ?? []).map((f) => f.tsName) : [];
+          for (const x of values) {
+            const others = new Set(values.filter((y) => y !== x).flatMap(fieldsOf));
+            const own = fieldsOf(x).find((f) => !others.has(f));
+            if (own) marker.set(x, own);
+          }
+          if (values.length - marker.size > 1)
+            throw new Error(
+              `a union of ${values.map((x) => (x.k === "value" ? x.cls : "")).join(", ")}: give each value class but one a field the others lack, so the host can tell them apart.`,
+            );
+        }
+        const order = [
+          ...t.of.filter((x) => !(x.k === "value" && marker.has(x))),
+          ...t.of.filter((x) => x.k === "value" && marker.has(x)),
+        ];
         let out = e;
-        for (const alt of t.of) {
+        for (const alt of order) {
           if (!coded(alt, cx) && alt.k !== "record") continue;
+          const own = marker.get(alt);
           const test =
             alt.k === "list"
               ? `Array.isArray(${e})`
               : alt.k === "value" || alt.k === "record" || alt.k === "handle"
-                ? `typeof ${e} === "object" && ${e} !== null${t.of.some((x) => x.k === "list") ? ` && !Array.isArray(${e})` : ""}`
+                ? `typeof ${e} === "object" && ${e} !== null${t.of.some((x) => x.k === "list") ? ` && !Array.isArray(${e})` : ""}${own ? ` && ${str(own)} in ${e}` : ""}`
                 : alt.k === "string"
                   ? `typeof ${e} === "string"`
                   : alt.k === "int" || alt.k === "num"
@@ -496,9 +535,10 @@ function toHost(expr: string, t: TypeIR, cx: HostCx): string {
         cx.wrappers.add(t.cls);
         return `${wrapperName(t.cls)}.wrap(${e})`;
       case "list":
+        // A copy either way: the API may hand out a readonly array.
         return coded(t.of, cx)
           ? `${e}.map((x) => ${toHost("x", { ...t.of, optional: false }, cx)})`
-          : e;
+          : `[...${e}]`;
       case "bytes":
         cx.helpers.add("bytesOf");
         return `await bytesOf(${e})`;
@@ -644,6 +684,7 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
     revived: new Set(),
     members: new Set(),
     unionTypes: new Set(),
+    selfTypes: new Map(),
   };
   const bindings: string[] = [];
   const wrappers: string[] = [];
@@ -795,6 +836,8 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
     const cls = classes.get(name)!;
     lines.push(`import { ${cls.tsName} as T_${name} } from ${str(spec(file, cls.file))};`);
   }
+  for (const [name, from] of [...(cx.selfTypes ?? [])].sort(([a], [b]) => a.localeCompare(b)))
+    lines.push(`import type { ${name} as S_${name} } from ${str(spec(file, from))};`);
   for (const name of [...cx.unionTypes].sort()) {
     const cls = classes.get(name)!;
     lines.push(`import type { ${cls.tsName} as U_${name} } from ${str(spec(file, cls.file))};`);

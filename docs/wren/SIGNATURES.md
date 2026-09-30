@@ -1111,12 +1111,12 @@ A scrolling single-select list with keyed rows: a row kept by identity keeps its
 A drop-down list: the user picks one of its options.
 
 - `static new()` (Wren) — `new()`. Makes a drop-down list of options.
-- `static new(_)` (Wren) — `new(entries: List<SelectEntry>?)`. Makes a drop-down list of options.
+- `static new(_)` (Wren) — `new(entries: List<{value: string?, label: string?, trailingIcon: string?, header: string?}>?)`. Makes a drop-down list of options.
 - `value` (Wren) — `value: string`. Picks the option with this value.
 - `value=(_)` (Wren) — `value=(value: string)`. Picks the option with this value.
 - `subtleCaret()` → `gui/lists.Select.subtleCaret` — `subtleCaret()`. Open 11px disclosure chevron used by low-emphasis form selectors.
 - `popupStyle(_)` → `gui/lists.Select.popupStyle` — `popupStyle(value: "select" | "context")`. Preserve controls whose historical dropdown used the context-menu presentation.
-- `options(_)` → `gui/lists.Select.options` — `options(entries: List<SelectEntry>)`. Sets the options the list offers.
+- `options(_)` → `gui/lists.Select.options` — `options(entries: List<{value: string?, label: string?, trailingIcon: string?, header: string?}>)`. Sets the options the list offers.
 - `bindOptions(_)` (Wren) — `bindOptions(signal: any)`. Follows a signal with the options the list offers.
 - `value(_)` → `gui/lists.Select.value` — `value(value: string)`. Picks the option with this value.
 - `bindValue(_)` (Wren) — `bindValue(signal: any)`. Follows a signal with the picked option.
@@ -1481,16 +1481,6 @@ One line of a PrintDocument: its text and the Font it prints in.
 - `text` — `text: string`. The line's text.
 - `font` — `font: Font`. The Font it prints in.
 
-## AxisSizing (value, import "gui/sizing")
-
-How one axis of a widget is sized: fixed (a size), hug (its content's size) or fill (its container's space), with optional min and max.
-
-- `mode` — `mode: string`. "fixed", "hug" or "fill".
-- `size` — `size: num?`. A fixed size, in pixels.
-- `min` — `min: num?`. The smallest size, in pixels.
-- `max` — `max: num?`. The largest size, in pixels.
-- `share` — `share: num?`. A Fill child's share of the free space (2 takes twice what 1 takes).
-
 ## Throbber (class is Box, import "gui/status")
 
 A small activity glyph that says something is loading while it is busy.
@@ -1847,8 +1837,8 @@ The base of every widget: its text, children, layout, colours and input events.
 - `justify(_)` → `gui/toolkit.Widget.justify` — `justify(value: "start" | "center" | "end" | "between" | "around")`. Sets how the children share the space along the row or column: "start", "center", "end", "between" or "around".
 - `getJustify()` → `gui/toolkit.Widget.getJustify` — `getJustify() → "start" | "center" | "end" | "between" | "around"`. How the children share the space along the row or column ("start" where none was set).
 - `fill()` → `gui/toolkit.Widget.fill` — `fill()`. Makes the widget fill its parent's width and height.
-- `widthSizing(_)` → `gui/toolkit.Widget.widthSizing` — `widthSizing(value: "fill" | "hug" | AxisSizing)`. How wide this widget is, Figma-style: `Sizing.fixed(120)`, `"hug"` (its content's width) or `"fill"` (its container's space — a share of the free space along a row, stretched across a column, between its left/right offsets when positioned). The value is resolved against the container again whenever either changes (sdk/gui/sizing.ts).
-- `heightSizing(_)` → `gui/toolkit.Widget.heightSizing` — `heightSizing(value: "fill" | "hug" | AxisSizing)`. How tall this widget is — see `widthSizing`.
+- `widthSizing(_)` → `gui/toolkit.Widget.widthSizing` — `widthSizing(value: "fill" | "hug" | {mode: "fixed" | "hug" | "fill", size: num?, min: num?, max: num?, share: num?})`. How wide this widget is, Figma-style: `Sizing.fixed(120)`, `"hug"` (its content's width) or `"fill"` (its container's space — a share of the free space along a row, stretched across a column, between its left/right offsets when positioned). The value is resolved against the container again whenever either changes (sdk/gui/sizing.ts).
+- `heightSizing(_)` → `gui/toolkit.Widget.heightSizing` — `heightSizing(value: "fill" | "hug" | {mode: "fixed" | "hug" | "fill", size: num?, min: num?, max: num?, share: num?})`. How tall this widget is — see `widthSizing`.
 - `bindWidthSizing(_)` (Wren) — `bindWidthSizing(signal: any)`. Follows a signal with how the width is decided.
 - `bindHeightSizing(_)` (Wren) — `bindHeightSizing(signal: any)`. Follows a signal with how the height is decided.
 - `grow()` → `gui/toolkit.Widget.grow` — `grow()`. Lets the widget grow to take a share of its row's or column's free space (2 takes twice what 1 takes).
@@ -2765,15 +2755,6 @@ The modifier keys held during an event: shift, ctrl, alt and meta.
 - `ctrl` — `ctrl: bool`. Whether Control was held.
 - `meta` — `meta: bool`. Whether Meta (Command) was held.
 
-## SelectEntry (value, import "gui/toolkit")
-
-One entry of a drop-down list: an option (a value and its label) or a header.
-
-- `value` — `value: string?`. The value the option stands for.
-- `label` — `label: string?`. The text the option shows.
-- `trailingIcon` — `trailingIcon: string?`. An icon shown after the label.
-- `header` — `header: string?`. A header's text (a row that cannot be picked).
-
 ## WordSample (value, import "gui/toolkit")
 
 A double-clicked word and where the pointer was.
@@ -2977,14 +2958,6 @@ The page a window's prints start from (`Window.pageSetup`).
 - `orientation` — `orientation: ("portrait" | "landscape")?`. Portrait (the default) or landscape.
 - `margin` — `margin: ("normal" | "narrow" | "none")?`. The page margin: the browser's normal one, narrow, or none.
 
-## SelectOption (value, import "gui/toolkit")
-
-One choice of a drop-down list: the value it stands for and the text it shows.
-
-- `value` — `value: string`. The value the option stands for.
-- `label` — `label: string`. The text the option shows.
-- `trailingIcon` — `trailingIcon: string?`. An icon shown after the label.
-
 ## FieldGroupSubmitEvent (value, import "gui/toolkit")
 
 What a FieldGroup's Submit event carries.
@@ -3176,7 +3149,7 @@ The classic property grid: named rows of values, grouped in categories, each val
 - `selectedKey` (Wren) — `selectedKey: string?`. Selects the row with this key (null for none) without focusing it. A sections rebuild keeps the selection on the same key when that key still exists, so a property stays selected while the inspected object changes — the "sticky" property.
 - `selectedKey=(_)` (Wren) — `selectedKey=(value: string?)`. Selects the row with this key (null for none) without focusing it. A sections rebuild keeps the selection on the same key when that key still exists, so a property stays selected while the inspected object changes — the "sticky" property.
 - `abandonDraft()` → `gui/tools.PropertyGrid.abandonDraft` — `abandonDraft()`. Undo/redo discarded the in-progress digits. The next values push must show the restored document, not the preview those keys would commit again.
-- `sections(_)` → `gui/tools.PropertyGrid.sections` — `sections(list: List<{id: string, label: string?, tools: List<Widget>?, specs: List<PropertySpec>?, content: List<Widget>?}>)`. The categories and their rows. Replacing them rebuilds the rows (and disposes the widgets the old sections handed in); a values change does not.
+- `sections(_)` → `gui/tools.PropertyGrid.sections` — `sections(list: List<{id: string, label: string?, tools: List<Widget>?, specs: List<{kind: "number" | "size" | "segmented" | "enum" | "color" | "text" | "multiline" | "boolean" | "readonly" | "font" | "list" | "path", min: num?, max: num?, step: num?, key: string, label: string, description: string?, modeKey: string?, modes: List<{value: string, label: string, trailingIcon: string?}>?, fixedMode: string?, options: List<{icon: string?, value: string, label: string, trailingIcon: string?}>?, unset: string?, families: List<{value: string, label: string, trailingIcon: string?}>?, minSize: num?, maxSize: num?}>?, content: List<Widget>?}>)`. The categories and their rows. Replacing them rebuilds the rows (and disposes the widgets the old sections handed in); a values change does not.
 - `bindSections(_)` (Wren) — `bindSections(signal: any)`. Follows a signal of sections (see `sections`).
 - `values(_)` → `gui/tools.PropertyGrid.values` — `values(values: Map<string | num | bool>)`. The value of each row, by its spec's key. A key the map leaves out shows empty. Every editor updates in place; the rows are not rebuilt.
 - `bindValues(_)` (Wren) — `bindValues(signal: any)`. Follows a signal of values (see `values`).
@@ -3295,26 +3268,6 @@ Where the chrome sits around the client box, in px. The bottom is 0: the frame's
 - `bottom` — `bottom: num`. Its height below the client.
 - `source` — `source: WindowFramePreview?`. The object the event happened to: the one whose handler or block it is.
 
-## PropertySpec (value, import "gui/tools")
-
-One row of a property grid, by `kind`: what it shows and how its value is edited.
-
-- `kind` — `kind: string`. The kind of row: how its value is shown and edited.
-- `min` — `min: num?`. The smallest value the field takes.
-- `max` — `max: num?`. The largest value the field takes.
-- `step` — `step: num?`. The field's step (its arrow keys).
-- `key` — `key: string`. The key of the row's value (in `values`, and in its edits).
-- `label` — `label: string`. The name the row shows.
-- `description` — `description: string?`. Shown in the grid's description pane while the row is selected.
-- `modeKey` — `modeKey: string?`. The key the mode dropdown edits.
-- `modes` — `modes: List<SelectOption>?`. The sizing modes on offer (Fixed, Hug, Fill).
-- `fixedMode` — `fixedMode: string?`. The mode in which the number is editable.
-- `options` — `options: List<PropertyOption>?`. The choices, one button each.
-- `unset` — `unset: string?`. A label for "no colour" (clearing commits ""), e.g. "Theme".
-- `families` — `families: List<SelectOption>?`. The faces on offer: the value stored, and the name shown.
-- `minSize` — `minSize: num?`. The smallest size the editor takes.
-- `maxSize` — `maxSize: num?`. The largest size the editor takes.
-
 ## PropertyEdit (value, import "gui/tools")
 
 `preview` fires continuously while a value is being dragged or typed; `commit` fires once when the gesture ends (blur, Enter, a picked option); `cancel` fires when an editor that can be abandoned was (Escape in a text field, the colour or "…" popover dismissed) and carries the value the gesture STARTED with, so a caller that has been applying previews can restore it.
@@ -3355,15 +3308,6 @@ A proposed surface size and where the drag is.
 - `width` — `width: num`. The width, in pixels.
 - `height` — `height: num`. The height, in pixels.
 - `source` — `source: Artboard?`. The object the event happened to: the one whose handler or block it is.
-
-## PropertyOption (value, import "gui/tools")
-
-One choice of an `enum` or `segmented` row.
-
-- `icon` — `icon: string?`. Bare icon name (no `px-` prefix): a segmented row's button shows it (its label when there is none). An enum row's dropdown shows the label only.
-- `value` — `value: string`. The value the option stands for.
-- `label` — `label: string`. The text the option shows.
-- `trailingIcon` — `trailingIcon: string?`. An icon shown after the label.
 
 ## PropertyGridSelectEvent (value, import "gui/tools")
 

@@ -13,7 +13,7 @@ export const Artboard = defineClass("Artboard", {
   wire: "gui/tools.Artboard",
   description:
     "A fixed-size work surface (a painting, a form) on a scrollable, sunken backdrop, with optional resize handles. The size is the program's: a handle drag reports proposals, and the program applies a commit by setting `surfaceSize`.",
-  docs: '```wren\nimport "gui/toolkit" for Artboard, Box\nvar board = Artboard.new().surface(Box.new()).surfaceSize({"width": 320, "height": 200})\nboard.resizable({"snap": 10})\nboard.onSurfaceResize {|e|\n  if (e.phase == "commit") board.surfaceSize({"width": e.width, "height": e.height})\n}\n```',
+  docs: '```wren\nimport "gui/toolkit" for Box\nimport "gui/tools" for Artboard\nvar board = Artboard.new().surface(Box.new()).surfaceSize({"width": 320, "height": 200})\nboard.resizable({"snap": 10})\nboard.onSurfaceResize {|e|\n  if (e.phase == "commit") board.surfaceSize({"width": e.width, "height": e.height})\n}\n```',
   extends: Box,
   constructors: {
     new: ctor({}, "An empty backdrop; give it a `surface` and a `surfaceSize`.", { host: true }),

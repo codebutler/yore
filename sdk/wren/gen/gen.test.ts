@@ -156,26 +156,50 @@ export function read(key: { a: number } | { b: string }): string {
     expect(found[0]).toContain("no one type alias names");
   });
 
-  test("a union of scalars is a oneOf; a named union of objects is one value", () => {
+  test("a union of scalars is a oneOf; a named union of objects is a record taken, a value returned", () => {
     const root = fixture({
       "sdk/greeter.ts": service(`/** A length: pixels or a unit. */
 export type Size = { readonly unit: "px"; readonly value: number } | { readonly unit: "auto" };
 /** Reads something. */
 export function read(key: string | number, size: number | Size, level: 1 | 2 | 3): string {
   return String(key) + String(size) + String(level);
+}
+/** The current size. */
+export function current(): Size {
+  return { unit: "auto" };
 }`),
     });
     const ir = readProgram(root, findTaggedModules(root));
-    const fn = ir.modules[0]!.service!.functions[0]!;
-    expect(fn.params.map((p) => p.type)).toEqual([
+    const [read, current] = ir.modules[0]!.service!.functions;
+    // Taken: a Map literal of the variants' fields, each optional unless
+    // every variant has it; the variants' literals merge into an enum.
+    expect(read!.params.map((p) => p.type)).toEqual([
       { k: "oneOf", of: [{ k: "string" }, { k: "num" }] },
-      { k: "oneOf", of: [{ k: "num" }, { k: "value", cls: "Size" }] },
+      {
+        k: "oneOf",
+        of: [
+          { k: "num" },
+          {
+            k: "record",
+            fields: [
+              expect.objectContaining({
+                name: "unit",
+                type: { k: "enum", options: ["px", "auto"] },
+              }),
+              expect.objectContaining({ name: "value", type: { k: "num", optional: true } }),
+            ],
+            union: { ts: "Size", file: "sdk/greeter.ts" },
+          },
+        ],
+      },
       { k: "int", literals: [1, 2, 3] },
     ]);
     // The literals reach the descriptor for the editor's types; the wire
     // stays an Int (the adapter narrows).
     const emitted = [...emitProgram(ir).values()].join("\n");
     expect(emitted).toContain(`"level": t.literals(t.int, [1,2,3])`);
+    // Returned: one value class.
+    expect(current!.returns).toEqual({ k: "value", cls: "Size" });
     const size = ir.modules[0]!.classes.find((c) => c.name === "Size")!;
     expect(size.union).toBe(true);
     expect(size.fields.map((f) => [f.name, f.type.optional ?? false])).toEqual([

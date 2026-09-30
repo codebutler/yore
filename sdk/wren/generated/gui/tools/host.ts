@@ -7,10 +7,10 @@ import {
   type ClassImpl,
   type ServiceBinding,
 } from "../../../bindings/define.ts";
-import { compact, handleClass, nul, opt, variant } from "../../../bindings/marshal.ts";
+import { compact, handleClass, nul, opt } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/tools.ts";
 import * as D from "./index.ts";
-import type { PropertySpec as U_PropertySpec } from "../../../../gui/internal/widgets/property-grid.ts";
+import type { PropertySpec as S_PropertySpec } from "../../../../gui/internal/widgets/property-grid.ts";
 import { membersBox } from "../toolkit/host.ts";
 import { wrapMenu } from "../toolkit/host.ts";
 import { wrapWidget } from "../toolkit/host.ts";
@@ -33,7 +33,24 @@ export const membersPropertyGrid = (o: M.PropertyGrid): ClassImpl<typeof D.Prope
               specs:
                 r?.specs == null
                   ? undefined
-                  : r.specs.map((x) => variant<U_PropertySpec>(compact(x))),
+                  : r.specs.map(
+                      (x) =>
+                        ((r) => ({
+                          ...compact(r),
+                          modes:
+                            r?.modes == null
+                              ? undefined
+                              : r.modes.map((x) => ((r) => ({ ...compact(r) }))(x)),
+                          options:
+                            r?.options == null
+                              ? undefined
+                              : r.options.map((x) => ((r) => ({ ...compact(r) }))(x)),
+                          families:
+                            r?.families == null
+                              ? undefined
+                              : r.families.map((x) => ((r) => ({ ...compact(r) }))(x)),
+                        }))(x) as S_PropertySpec,
+                    ),
               content: r?.content == null ? undefined : r.content.map((x) => wrapWidget.unwrap(x)),
             }))(x),
           ),

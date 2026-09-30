@@ -9,13 +9,11 @@ import { Artboard } from "./Artboard.ts";
 import { WindowFramePreview } from "./WindowFramePreview.ts";
 import { WindowFrameFlags } from "./WindowFrameFlags.ts";
 import { WindowFrameInsets } from "./WindowFrameInsets.ts";
-import { PropertySpec } from "./PropertySpec.ts";
 import { PropertyEdit } from "./PropertyEdit.ts";
 import { PropertyPathRequest } from "./PropertyPathRequest.ts";
 import { ToolPaletteGroupPick } from "./ToolPaletteGroupPick.ts";
 import { ArtboardSize } from "./ArtboardSize.ts";
 import { ArtboardResize } from "./ArtboardResize.ts";
-import { PropertyOption } from "./PropertyOption.ts";
 import { PropertyGridSelectEvent } from "./PropertyGridSelectEvent.ts";
 import { ToolPalettePickEvent } from "./ToolPalettePickEvent.ts";
 import { ToolPaletteLockEvent } from "./ToolPaletteLockEvent.ts";
@@ -29,13 +27,11 @@ export {
   WindowFramePreview,
   WindowFrameFlags,
   WindowFrameInsets,
-  PropertySpec,
   PropertyEdit,
   PropertyPathRequest,
   ToolPaletteGroupPick,
   ArtboardSize,
   ArtboardResize,
-  PropertyOption,
   PropertyGridSelectEvent,
   ToolPalettePickEvent,
   ToolPaletteLockEvent,
@@ -43,7 +39,7 @@ export {
   ToolPaletteToggleEvent,
 };
 
-/** `import "gui/tools" for Tools, PropertyGrid, ToolPalette, Artboard, WindowFramePreview, WindowFrameFlags, WindowFrameInsets, PropertySpec, PropertyEdit, PropertyPathRequest, ToolPaletteGroupPick, ArtboardSize, ArtboardResize, PropertyOption, PropertyGridSelectEvent, ToolPalettePickEvent, ToolPaletteLockEvent, ToolPaletteActionEvent, ToolPaletteToggleEvent` */
+/** `import "gui/tools" for Tools, PropertyGrid, ToolPalette, Artboard, WindowFramePreview, WindowFrameFlags, WindowFrameInsets, PropertyEdit, PropertyPathRequest, ToolPaletteGroupPick, ArtboardSize, ArtboardResize, PropertyGridSelectEvent, ToolPalettePickEvent, ToolPaletteLockEvent, ToolPaletteActionEvent, ToolPaletteToggleEvent` */
 export const MODULE = {
   path: "gui/tools",
   file: "sdk/gui/tools.ts",
@@ -55,13 +51,11 @@ export const MODULE = {
     WindowFramePreview,
     WindowFrameFlags,
     WindowFrameInsets,
-    PropertySpec,
     PropertyEdit,
     PropertyPathRequest,
     ToolPaletteGroupPick,
     ArtboardSize,
     ArtboardResize,
-    PropertyOption,
     PropertyGridSelectEvent,
     ToolPalettePickEvent,
     ToolPaletteLockEvent,

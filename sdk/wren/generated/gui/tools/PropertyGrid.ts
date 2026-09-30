@@ -7,7 +7,6 @@ import { Box } from "../toolkit/Box.ts";
 import { PropertyEdit } from "./PropertyEdit.ts";
 import { PropertyGridSelectEvent } from "./PropertyGridSelectEvent.ts";
 import { PropertyPathRequest } from "./PropertyPathRequest.ts";
-import { PropertySpec } from "./PropertySpec.ts";
 import { Widget } from "../toolkit/Widget.ts";
 
 export const PropertyGrid = defineClass("PropertyGrid", {
@@ -44,7 +43,65 @@ export const PropertyGrid = defineClass("PropertyGrid", {
             id: t.string,
             label: t.optional(t.string),
             tools: t.optional(t.list(t.handle(Widget))),
-            specs: t.optional(t.list(t.value(PropertySpec))),
+            specs: t.optional(
+              t.list(
+                t.record({
+                  kind: t.enum([
+                    "number",
+                    "size",
+                    "segmented",
+                    "enum",
+                    "color",
+                    "text",
+                    "multiline",
+                    "boolean",
+                    "readonly",
+                    "font",
+                    "list",
+                    "path",
+                  ]),
+                  min: t.optional(t.num),
+                  max: t.optional(t.num),
+                  step: t.optional(t.num),
+                  key: t.string,
+                  label: t.string,
+                  description: t.optional(t.string),
+                  modeKey: t.optional(t.string),
+                  modes: t.optional(
+                    t.list(
+                      t.record({
+                        value: t.string,
+                        label: t.string,
+                        trailingIcon: t.optional(t.string),
+                      }),
+                    ),
+                  ),
+                  fixedMode: t.optional(t.string),
+                  options: t.optional(
+                    t.list(
+                      t.record({
+                        icon: t.optional(t.string),
+                        value: t.string,
+                        label: t.string,
+                        trailingIcon: t.optional(t.string),
+                      }),
+                    ),
+                  ),
+                  unset: t.optional(t.string),
+                  families: t.optional(
+                    t.list(
+                      t.record({
+                        value: t.string,
+                        label: t.string,
+                        trailingIcon: t.optional(t.string),
+                      }),
+                    ),
+                  ),
+                  minSize: t.optional(t.num),
+                  maxSize: t.optional(t.num),
+                }),
+              ),
+            ),
             content: t.optional(t.list(t.handle(Widget))),
           }),
         ),

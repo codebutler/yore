@@ -295,6 +295,9 @@ export function readProgram(
 
   /** The named records being mapped, outermost first (a self reference). */
   const recordStack: ts.Declaration[] = [];
+  /** Unions being mapped as records, and those found to contain themselves. */
+  const unionStack: ts.TypeAliasDeclaration[] = [];
+  const recursiveUnions = new Set<ts.TypeAliasDeclaration>();
 
   function declFile(sym: ts.Symbol | undefined): string | null {
     const d = sym?.declarations?.[0];
@@ -710,9 +713,21 @@ export function readProgram(
           return fail(
             `the union ${checker.typeToString(whole)} mixes object types that no one type alias names: name the union.`,
           );
-        const cls = classFor(alias);
-        if (!cls) return null;
-        parts.push({ k: "value", cls: cls.name });
+        // What a member takes is a record, as for an interface: a script
+        // writes a Map literal with the variant's fields (PropertyGrid's
+        // specs). What one returns, or a @wren-value union, is a value.
+        // A union that contains itself (a document's blocks) stays a value.
+        const record =
+          ctx.position !== "return" && !tagsOf(alias, "class", ctx.where).value
+            ? unionRecord(alias, shaped, ctx)
+            : undefined;
+        if (record === null) return null;
+        if (record) parts.push(record);
+        else {
+          const cls = classFor(alias);
+          if (!cls) return null;
+          parts.push({ k: "value", cls: cls.name });
+        }
       }
     }
     if (parts.length === 1) return parts[0]!;
@@ -740,13 +755,68 @@ export function readProgram(
     return { k: "oneOf", of: parts };
   }
 
+  /** The record a union of object types is where a member takes it, or
+   *  undefined when the union contains itself (it is a value then). */
+  function unionRecord(
+    alias: ts.TypeAliasDeclaration,
+    variants: readonly ts.Type[],
+    ctx: Ctx,
+  ): TypeIR | null | undefined {
+    if (unionStack.includes(alias)) {
+      recursiveUnions.add(alias);
+      return undefined;
+    }
+    const before = problems.length;
+    unionStack.push(alias);
+    const fields = mergedFields(variants, { ...ctx, position: "field" }, ctx.where);
+    unionStack.pop();
+    if (recursiveUnions.has(alias)) {
+      problems.length = before;
+      return undefined;
+    }
+    return fields
+      ? { k: "record", fields, union: { ts: alias.name.text, file: rel(alias.getSourceFile()) } }
+      : null;
+  }
+
+  /** A union of object types as one field list: every variant's fields,
+   *  each optional unless every variant has it. */
+  function mergedFields(variants: readonly ts.Type[], ctx: Ctx, where: string): FieldIR[] | null {
+    const byName = new Map<string, { field: FieldIR; count: number }>();
+    for (const v of variants) {
+      const rec = mapRecord(v, ctx, 0);
+      if (!rec) return null;
+      for (const f of rec.fields) {
+        const had = byName.get(f.name);
+        if (!had) byName.set(f.name, { field: f, count: 1 });
+        else {
+          const merged = mergeTypes(had.field.type, f.type);
+          if (!merged) {
+            problems.push(`${where}: field ${f.name} has unrelated types across the union.`);
+            return null;
+          }
+          had.field = {
+            ...had.field,
+            type: merged,
+            description: had.field.description || f.description,
+          };
+          had.count++;
+        }
+      }
+    }
+    return [...byName.values()].map(({ field, count }) =>
+      count === variants.length ? field : { ...field, type: { ...field.type, optional: true } },
+    );
+  }
+
   /** One wire type for a field two union variants both declare. */
   function mergeTypes(a: TypeIR, b: TypeIR): TypeIR | null {
     const optional = !!(a.optional || b.optional);
     const opt = (t: TypeIR): TypeIR => (optional ? { ...t, optional: true } : t);
     const base = (t: TypeIR) => JSON.stringify({ ...t, optional: false, nullable: false });
     if (base(a) === base(b)) return opt(a);
-    const lit = (t: TypeIR) => (t.k === "enum" ? t.options : t.k === "string" ? null : undefined);
+    const lit = (t: TypeIR) =>
+      t.k === "enum" ? t.options : t.k === "string" ? (t.literals?.map(String) ?? null) : undefined;
     const la = lit(a);
     const lb = lit(b);
     if (la !== undefined && lb !== undefined) {
@@ -1010,34 +1080,10 @@ export function readProgram(
         // fields are every variant's, each optional unless all have it.
         if (type.isUnion()) {
           const variants = type.types.filter((t) => !isNullish(t));
-          const byName = new Map<string, { field: FieldIR; count: number }>();
-          for (const v of variants) {
-            const rec = mapRecord(v, { where, position: "return" }, 0);
-            if (!rec) return;
-            for (const f of rec.fields) {
-              const had = byName.get(f.name);
-              if (!had) byName.set(f.name, { field: f, count: 1 });
-              else {
-                const merged = mergeTypes(had.field.type, f.type);
-                if (!merged) {
-                  problems.push(`${where}: field ${f.name} has unrelated types across the union.`);
-                  return;
-                }
-                had.field = {
-                  ...had.field,
-                  type: merged,
-                  description: had.field.description || f.description,
-                };
-                had.count++;
-              }
-            }
-          }
+          const fields = mergedFields(variants, { where, position: "return" }, where);
+          if (!fields) return;
           ir.union = true;
-          ir.fields = [...byName.values()].map(({ field, count }) =>
-            count === variants.length
-              ? field
-              : { ...field, type: { ...field.type, optional: true } },
-          );
+          ir.fields = fields;
           return;
         }
         // An interface or type alias: its properties are the value's fields.

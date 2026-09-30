@@ -13,7 +13,7 @@ export const WindowFramePreview = defineClass("WindowFramePreview", {
   wire: "gui/tools.WindowFramePreview",
   description:
     "A picture of an application window's frame around one client widget, for a designer: the chrome real windows wear, drawn around the designer's surface. It is not a window; a press on its titlebar is reported, and nothing acts.",
-  docs: '```wren\nimport "gui/toolkit" for WindowFramePreview, Box\nvar frame = WindowFramePreview.new(Box.new()).look({"title": "Form1"})\nframe.clientSize({"width": 320, "height": 200})\n```',
+  docs: '```wren\nimport "gui/toolkit" for Box\nimport "gui/tools" for WindowFramePreview\nvar frame = WindowFramePreview.new(Box.new()).look({"title": "Form1"})\nframe.clientSize({"width": 320, "height": 200})\n```',
   extends: Box,
   constructors: {
     new: ctor({ client: t.optional(t.handle(Widget)) }, "A frame around `client`.", { host: true }),

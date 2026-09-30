@@ -9,7 +9,6 @@ import { MODULE as m_gui_drawing } from "./gui/drawing/index.ts";
 import { MODULE as m_gui_form } from "./gui/form/index.ts";
 import { MODULE as m_gui_lists } from "./gui/lists/index.ts";
 import { MODULE as m_gui_printer } from "./gui/printer/index.ts";
-import { MODULE as m_gui_sizing } from "./gui/sizing/index.ts";
 import { MODULE as m_gui_status } from "./gui/status/index.ts";
 import { MODULE as m_gui_styled_document } from "./gui/styled-document/index.ts";
 import { MODULE as m_gui_styled_text } from "./gui/styled-text/index.ts";
@@ -56,7 +55,6 @@ export const GENERATED_MODULES = [
   m_gui_form,
   m_gui_lists,
   m_gui_printer,
-  m_gui_sizing,
   m_gui_status,
   m_gui_styled_document,
   m_gui_styled_text,

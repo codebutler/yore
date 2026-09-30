@@ -20,7 +20,7 @@ import * as M from "../../../../gui/toolkit.ts";
 import * as D from "./index.ts";
 import { Color as T_Color } from "../../../../std/color.ts";
 import { Font as T_Font } from "../../../../std/font.ts";
-import type { AxisSizing as U_AxisSizing } from "../../../../gui/sizing.ts";
+import type { AxisSizing as S_AxisSizing } from "../../../../gui/sizing.ts";
 import type { Length as U_Length } from "../../../../platform/renderer/types.ts";
 import { membersWidgetNode } from "../widget-kernel/host.ts";
 import { wrapDocument } from "../document/host.ts";
@@ -246,14 +246,14 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       widthSizing: (a, _c) => {
         o.widthSizing(
           typeof a.value === "object" && a.value !== null
-            ? variant<U_AxisSizing>(compact(a.value))
+            ? (((r) => ({ ...compact(r) }))(a.value) as S_AxisSizing)
             : a.value,
         );
       },
       heightSizing: (a, _c) => {
         o.heightSizing(
           typeof a.value === "object" && a.value !== null
-            ? variant<U_AxisSizing>(compact(a.value))
+            ? (((r) => ({ ...compact(r) }))(a.value) as S_AxisSizing)
             : a.value,
         );
       },

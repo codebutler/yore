@@ -150,7 +150,7 @@ export interface NumberPropertySpec extends PropertySpecBase {
 export interface EnumPropertySpec extends PropertySpecBase {
   /** The kind of row: how its value is shown and edited. */
   readonly kind: "enum";
-  /** The choices the dropdown offers. */
+  /** The choices on offer. */
   readonly options: readonly PropertyOption[];
 }
 
@@ -220,7 +220,7 @@ export interface SizePropertySpec extends PropertySpecBase {
 export interface SegmentedPropertySpec extends PropertySpecBase {
   /** The kind of row: how its value is shown and edited. */
   readonly kind: "segmented";
-  /** The choices, one button each. */
+  /** The choices on offer. */
   readonly options: readonly PropertyOption[];
 }
 

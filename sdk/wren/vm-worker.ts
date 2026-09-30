@@ -63,7 +63,10 @@ function surfaceMessage(data: Extract<Request, { type: "surface" }>): void {
       });
     else if (data.op === "resize") m.resizeSurface(data.surface, data.size);
     else if (data.op === "appearance") m.setSurfaceAppearance(data.surface, data.appearance);
-    else m.detachSurface(data.surface);
+    else if (data.op === "picture") {
+      if (m.drawPicture(data.surface, data.frame, data.picture))
+        scope.postMessage({ type: "pictureDrawn", surface: data.surface });
+    } else m.detachSurface(data.surface);
   });
   surfacesReady = step.catch((error: unknown) =>
     scope.postMessage({ type: "write", text: `[drawing] ${errorMessage(error)}\n` }),
@@ -124,6 +127,7 @@ scope.onmessage = ({ data }) => {
                     if (!local) throw new Error("wren: the VM-thread bindings are still loading.");
                     return local.call(args);
                   },
+                  localBinary: (wire) => local?.binary(wire) ?? null,
                   releaseLocal: (id) => local?.release(id),
                 }
               : {}),

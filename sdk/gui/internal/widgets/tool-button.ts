@@ -2,13 +2,29 @@
 
 import { Style } from "../style.ts";
 import type { MenuHandle, MenuItem } from "../../menu.ts";
+import type { Menu } from "../menu-tree.ts";
 import type { Bounds } from "../floating-layer.ts";
 import { Button } from "./button.ts";
 import { MENU_CARET_TRAILING } from "../../../platform/renderer/widget-defaults.ts";
 import { Icon } from "./icon.ts";
 import { accentColor, transparentColor } from "./widget.ts";
 
-export type MenuButtonItems = readonly MenuItem[] | Promise<readonly MenuItem[]>;
+let menuRowOf: (button: ToolButton) => MenuItem;
+let rowsFor: (button: ToolButton, rows: () => MenuItem[]) => void;
+
+/** A button as a menu row — how a Toolbar lists it in its overflow menu. A
+ *  menu button becomes a submenu of its menu. Toolkit plumbing. */
+export function toolButtonMenuRow(button: ToolButton): MenuItem {
+  return menuRowOf(button);
+}
+
+/** Makes `button` open engine rows built on each open — for toolkit chrome
+ *  whose menu mirrors other widgets (a Toolbar's » lists its hidden
+ *  buttons, a tab strip's its hidden tabs). Programs give a `Menu`. */
+export function toolButtonRows(button: ToolButton, rows: () => MenuItem[]): ToolButton {
+  rowsFor(button, rows);
+  return button;
+}
 
 /**
  * A toolbar button. `icon(name)` makes it the borderless icon face; a menu
@@ -26,10 +42,19 @@ export type MenuButtonItems = readonly MenuItem[] | Promise<readonly MenuItem[]>
  * @wren-category Bars
  */
 export class ToolButton extends Button {
+  static {
+    menuRowOf = (button) => button.#menuRow();
+    rowsFor = (button, rows) => {
+      const first = button.#menu === null && button.#rows === null;
+      button.#rows = rows;
+      if (first) button.#wirePopup();
+    };
+  }
   #label: string | null = null;
   #shortcut: string | null = null;
   #iconName: string | null = null;
-  #items: (() => MenuButtonItems) | null = null;
+  #menu: Menu | null = null;
+  #rows: (() => MenuItem[]) | null = null;
   #handle: MenuHandle | null = null;
   #open = false;
   #request = 0;
@@ -67,13 +92,30 @@ export class ToolButton extends Button {
     return this;
   }
 
-  /** Pressing the button (click, Enter, Space or Down) opens this menu,
-   *  anchored under it; pressing it again closes it. The items are read on
-   *  every open, so their state is current. */
-  menu(items: () => MenuButtonItems): this {
-    const first = this.#items === null;
-    this.#items = items;
-    if (!first) return this;
+  /**
+   * Pressing the button (click, Enter, Space or Down) opens this menu's items,
+   * anchored under it; pressing it again closes it. The menu is live: bind
+   * its items' state, or fill it from its `onOpen`, and the open menu shows
+   * the change.
+   *
+   * @example
+   * ```wren
+   * import "gui/bars" for ToolButton
+   * import "gui/toolkit" for Menu
+   * var order = Menu.new()
+   * order.add(Menu.new("Bring to Front").onClick {|e| System.print("front") })
+   * var button = ToolButton.new().icon("menu").tooltip("Order").menu(order)
+   * System.print(button.getMenu().items().count) //> 1
+   * ```
+   */
+  menu(menu: Menu): this {
+    const first = this.#menu === null && this.#rows === null;
+    this.#menu = menu;
+    if (first) this.#wirePopup();
+    return this;
+  }
+
+  #wirePopup(): void {
     this.semantics({ hasPopup: "menu", expanded: false });
     this.onClick((event) => void this.#toggle(event.bounds));
     this.onKeyStroke((key) => {
@@ -83,7 +125,11 @@ export class ToolButton extends Button {
       return { type: "consume" };
     });
     this.own(() => this.#close());
-    return this;
+  }
+
+  /** The menu the button opens, or null. */
+  getMenu(): Menu | null {
+    return this.#menu;
   }
 
   /** A LABELED menu button that picks a value ("Run: Form1", a
@@ -119,19 +165,17 @@ export class ToolButton extends Button {
       this.#close();
       return;
     }
-    if (!this.#items || !this.isEnabled()) return;
+    const menu = this.#menu ?? this.#rows;
+    if (!menu || !this.isEnabled()) return;
 
     const request = ++this.#request;
-    const items = await this.#items();
-    if (request !== this.#request || items.length === 0) return;
-
     this.#setOpen(true);
     const { openMenu } = await import("../../menu.ts");
     if (request !== this.#request || !this.#open) return;
     this.#handle = openMenu(
       {
         anchor,
-        items: [...items],
+        items: menu,
         onClose: () => {
           if (request !== this.#request) return;
           this.#handle = null;
@@ -142,18 +186,16 @@ export class ToolButton extends Button {
     );
   }
 
-  /** This button as a menu row — how a Toolbar lists it in its overflow
-   *  menu. A menu button becomes a submenu of its own items. */
-  asMenuRow(): MenuItem {
+  #menuRow(): MenuItem {
     const label = this.#label ?? this.state.semantics.label ?? this.state.content.text ?? "";
-    const items = this.#items;
+    const menu = this.#menu ?? this.#rows;
     return {
       label,
       ...(this.#iconName ? { iconName: this.#iconName } : {}),
       ...(this.#shortcut ? { shortcut: this.#shortcut } : {}),
       disabled: !this.isEnabled(),
-      ...(items
-        ? { items: async () => [...(await items())] }
+      ...(menu
+        ? { items: menu }
         : {
             ...(this.state.semantics.pressed !== undefined
               ? { indicator: "check" as const, current: this.state.semantics.pressed }

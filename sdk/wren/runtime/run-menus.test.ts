@@ -3,6 +3,7 @@ import { blankForm, setCode, type FormDoc } from "./form-model.ts";
 import { addMenuItem, menuChildren, setMenuProp } from "./menu-model.ts";
 import { blankProject, replaceForm } from "./project-model.ts";
 import { buildFormMenus } from "./run-menus.ts";
+import { menuRows, type Menu } from "../../gui/internal/menu-tree.ts";
 import { startTestRun } from "./test-run.ts";
 
 /** File (New, -, Open, Recent ▸ One, Two), View (Status Bar ✓). */
@@ -112,19 +113,17 @@ describe("run-time dispatch (real VM)", () => {
   test("code changes checked/enabled/text; the menu shows it next time it opens", async () => {
     const { run } = await start();
     expect(await run.menu("viewStatusBar")).toBe(0);
-    const file = (run.menuRows()[0]!.items as () => ReturnType<typeof run.menuRows>)();
+    const file = menuRows(run.menuRows()[0]!.items as Menu);
     expect(file[0]!.label).toBe("New (false)");
     expect(file.find((r) => r.label === "Open")!.disabled).toBe(true);
-    const view = (run.menuRows()[1]!.items as () => ReturnType<typeof run.menuRows>)();
+    const view = menuRows(run.menuRows()[1]!.items as Menu);
     expect(view[0]!.current).toBeUndefined();
   });
 
   test("an item made in code runs its block with `this` the form; popupMenu pops one up", async () => {
     const { run, log } = await start();
-    const recent = (run.menuRows()[0]!.items as () => ReturnType<typeof run.menuRows>)().find(
-      (r) => r.label === "Recent",
-    )!;
-    const rows = (recent.items as () => ReturnType<typeof run.menuRows>)();
+    const recent = menuRows(run.menuRows()[0]!.items as Menu).find((r) => r.label === "Recent")!;
+    const rows = menuRows(recent.items as Menu);
     expect(rows.map((r) => r.label)).toEqual(["One", "Two", "Made"]);
     expect(await run.menu("Made")).toBe(0);
     expect(await log()).toBe("[made Made on Form1]");

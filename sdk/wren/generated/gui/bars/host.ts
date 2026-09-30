@@ -8,6 +8,7 @@ import * as D from "./index.ts";
 import { membersBox } from "../toolkit/host.ts";
 import { membersButton } from "../toolkit/host.ts";
 import { membersGhostButton } from "../toolkit/host.ts";
+import { wrapMenu } from "../toolkit/host.ts";
 import { wrapWidgetNode } from "../widget-kernel/host.ts";
 
 export const membersLabeledToolButton = (
@@ -141,6 +142,13 @@ export const membersToolButton = (o: M.ToolButton): ClassImpl<typeof D.ToolButto
       ...base.methods,
       shortcut: (a, _c) => {
         o.shortcut(nul(a.hint));
+      },
+      menu: (a, _c) => {
+        o.menu(wrapMenu.unwrap(a.menu));
+      },
+      getMenu: (_a, _c) => {
+        const r = o.getMenu();
+        return r == null ? null : wrapMenu.wrap(r);
       },
       dropdown: (_a, _c) => {
         o.dropdown();

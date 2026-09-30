@@ -131,7 +131,7 @@ describe("Menu", () => {
     expect(rows[4]).toMatchObject({ label: "Recent", noPalette: true });
   });
 
-  test("a change reaches the menu the item sits in; a list change reaches both", () => {
+  test("a change reaches the menu the item sits in; a list change, its own", () => {
     const m = menus();
     const heard: string[] = [];
     watchMenu(m.root, () => heard.push("root"));
@@ -140,8 +140,9 @@ describe("Menu", () => {
     expect(heard).toEqual(["file"]);
     heard.length = 0;
     m.recent.add(new Menu("Three"));
-    // Recent's own list changed: its submenu and File (which draws its row).
-    expect(heard).toEqual(["file"]);
+    // Recent's own list changed: its open submenu redraws; File's row for it
+    // (a submenu before and after) does not.
+    expect(heard).toEqual([]);
     heard.length = 0;
     m.view.checked(false);
     expect(heard).toEqual(["root"]);
@@ -149,7 +150,30 @@ describe("Menu", () => {
     const stop = watchMenu(m.file, () => heard.push("again"));
     stop();
     m.file.add(new Menu("Close"));
-    expect(heard).toEqual(["file", "root"]);
+    // File was a submenu already: the root's row for it is unchanged.
+    expect(heard).toEqual(["file"]);
+    heard.length = 0;
+    // An item that becomes a submenu, or stops being one, redraws its row.
+    const tools = new Menu("Tools");
+    m.root.add(tools);
+    heard.length = 0;
+    tools.add(new Menu("Options"));
+    expect(heard).toEqual(["root"]);
+    heard.length = 0;
+    tools.items()[0]!.visible(false);
+    expect(heard).toEqual(["root"]);
+  });
+
+  test("a submenu that fills itself as it opens does not redraw the menu opening it", () => {
+    const root = new Menu();
+    const recent = new Menu("Recent");
+    recent.onOpen(() => recent.replaceItems([new Menu("a.txt"), new Menu("b.txt")]));
+    root.add(recent);
+    const heard: string[] = [];
+    watchMenu(root, () => heard.push("root"));
+    menuOpening(recent);
+    menuOpening(recent);
+    expect(heard).toEqual([]);
   });
 
   test("onOpen fills a submenu before its rows are read", () => {

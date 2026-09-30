@@ -49,7 +49,7 @@ import {
   type FileSession,
   type SessionParticipant,
 } from "./files.ts";
-import { closeAllMenus, literalCaption, openMenu } from "../gui/menu.ts";
+import { closeAllMenus, literalCaption, liveMenu, openMenu } from "../gui/menu.ts";
 import { Menu } from "../gui/toolkit.ts";
 import { windowHandle, type WindowHandle, type WindowTitleRect } from "../platform/window.ts";
 import type { Window as SemanticWindow } from "../gui/toolkit.ts";
@@ -254,14 +254,14 @@ export async function documentMenu(win: DocWin, documentCfg: DocumentCfg): Promi
       ? new Menu("New…").onClick(() => void documentCfg.newDocument?.(win))
       : new Menu("New").onClick(() => void doNew(documentCfg)),
     new Menu("Open…").onClick(() => void doOpen(documentCfg)),
-    new Menu("Recents")
-      .enabled(recents.length > 0)
-      .inCommandPalette(false)
-      .replaceItems(
-        recents.map((p) =>
-          new Menu(literalCaption(basename(p))).onClick(() => void documentCfg.open(p)),
-        ),
+    // Filled as it opens, so an empty Recents is still a (disabled) submenu.
+    liveMenu("Recents", () =>
+      recents.map((p) =>
+        new Menu(literalCaption(basename(p))).onClick(() => void documentCfg.open(p)),
       ),
+    )
+      .enabled(recents.length > 0)
+      .inCommandPalette(false),
     separator(),
   ];
   // Undo/Redo — present for any document app that has installed a history

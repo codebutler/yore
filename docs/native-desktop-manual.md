@@ -21,20 +21,31 @@ bun scripts/native/build-macos-sdl3.mjs \
 ```
 
 The Skia recipe verifies the exact source commit, CSS line-height patch, build
-flags and resulting archives. Its default builds native Skia only. The optional
-`--bindings-proof` preserves the historical JSI investigation; it is not part of
-this runtime. Fetching is explicit and build-time only. Runtime requires no
+flags and resulting archives. It builds native Skia for the Bun FFI host.
+Fetching is explicit and build-time only. Runtime requires no
 network downloads. See [native source provenance](../vendor/skia/SOURCE.md).
 
 The SDL recipe verifies its pinned tarball hash and requires a new output
 directory. With that installation available:
 
 ```sh
-bun run native:desktop --sdl "$HOME/Library/Caches/Yore Native/sdl3-3.4.16/install"
+bun run native:desktop
 ```
 
 Use `--skia-cache /absolute/path/to/cache` for a different verified Skia cache.
-Subsequent launches recover the SDL installation from the native build manifest.
+An explicit `--sdl /absolute/path/to/install` takes precedence. Otherwise the
+launcher uses the SDL location recorded by its previous native build, or checks
+the documented default installation on first use. Default discovery verifies
+installed headers, the pinned version, and library bytes against the completed
+SDL build record. It never selects a partial source/build tree.
+
+Both dependency recipes must finish before launch. If setup was interrupted, the
+launcher identifies missing Skia and SDL artifacts separately without changing
+the cache or starting another build. An active build should be allowed to finish.
+A stopped Skia build can be resumed with the same `--cache ... --build` command.
+The SDL recipe requires a new output directory; preserve an incomplete directory
+when diagnosing it, and choose another output directory for a deliberate retry.
+Pass that retry's completed `install` directory with `--sdl`.
 The launcher verifies cached outputs and recompiles the FFI library when native
 source, headers, dependencies or toolchain change. It never bundles/copies app
 TypeScript or assets. Checkout edits take effect on the next launch; development

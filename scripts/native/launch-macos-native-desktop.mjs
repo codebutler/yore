@@ -1,10 +1,13 @@
 #!/usr/bin/env bun
 import assert from "node:assert/strict";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { APP_TABLE } from "../../shell/app-table.ts";
-import { parseNativeDesktopManualArguments } from "./native-desktop-manual-launch.mjs";
+import {
+  parseNativeDesktopManualArguments,
+  resolveNativeDesktopSetup,
+} from "./native-desktop-manual-launch.mjs";
 import {
   nativeDesktopBuildFingerprint,
   prepareNativeDesktopDevelopment,
@@ -21,24 +24,10 @@ if (launch.appId)
   assert.ok(Object.hasOwn(APP_TABLE, launch.appId), `Unknown catalog app: ${launch.appId}`);
 const repository = resolve(import.meta.dir, "../..");
 const outputDirectory = resolve(launch.cache, "ffi");
-let sdl = launch.sdl;
-if (!sdl) {
-  try {
-    const previous = JSON.parse(await readFile(resolve(outputDirectory, "manifest.json"), "utf8"));
-    sdl = resolve(previous.sdl.path, "../..");
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-    throw new Error(
-      "First launch requires --sdl <SDL3 install directory>. See docs/native-desktop-manual.md.",
-    );
-  }
-}
+const { sdl, skiaManifest } = await resolveNativeDesktopSetup(launch, homedir());
 try {
   verifyNativeSource(resolve(launch.cache, "skia"));
-  verifyArtifacts(
-    launch.cache,
-    JSON.parse(await readFile(resolve(launch.cache, "verified-manifest.json"), "utf8")),
-  );
+  verifyArtifacts(launch.cache, skiaManifest);
 } catch (error) {
   throw new Error(
     `Native Skia cache is missing or changed. Build/verify it using scripts/native/build-skia-dependencies.mjs --cache "${launch.cache}" --build. See docs/native-desktop-manual.md.`,

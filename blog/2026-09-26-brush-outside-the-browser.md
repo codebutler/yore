@@ -173,7 +173,11 @@ Metal into SDL3's window layer. CanvasKit remains the browser implementation.
 A maintained JSI binding was useful research: it proved that Bun, native Skia,
 TypeScript imports, SQLite, and Metal could coexist. It also brought runtime
 adapter ownership and API migration work that the final FFI route did not need.
-Those experiments remain separate from the native runtime.
+The first PR draft mistakenly retained that unused dependency tree and its
+proof-only tooling. We removed it after review: React Native Skia, Node-API JSI,
+and their transitive declarations are not dependencies of the FFI desktop.
+Only the native Skia build recipe and provenance remain in the repository;
+its source checkout and compiled libraries live in the external build cache.
 
 The shared renderer keeps its used CanvasKit-shaped object API. Native objects
 map directly to a narrow C ABI over the pinned Skia sources, including the same

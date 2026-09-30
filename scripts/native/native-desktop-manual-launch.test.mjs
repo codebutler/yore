@@ -55,3 +55,109 @@ test("rejects profile escapes, incomplete inputs and ambiguous app identifiers",
     ).profile,
   ).toEndWith("/Paint Work");
 });
+
+// Setup checks use real files but never invoke a build or load a native library.
+import { afterEach } from "bun:test";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { resolveNativeDesktopSetup } from "./native-desktop-manual-launch.mjs";
+const setups = [];
+afterEach(async () => {
+  for (const directory of setups.splice(0)) await rm(directory, { recursive: true, force: true });
+});
+async function setup() {
+  const home = await mkdtemp(join(tmpdir(), "yore-launch-setup-"));
+  setups.push(home);
+  const launch = parseNativeDesktopManualArguments([], home);
+  await mkdir(launch.cache, { recursive: true });
+  await writeFile(join(launch.cache, "verified-manifest.json"), "{}");
+  return { home, launch, sdl: join(home, "Library/Caches/Yore Native/sdl3-3.4.16/install") };
+}
+async function installSdl(sdl) {
+  await mkdir(join(sdl, "include/SDL3"), { recursive: true });
+  await mkdir(join(sdl, "lib"), { recursive: true });
+  await writeFile(join(sdl, "include/SDL3/SDL.h"), "// header");
+  await writeFile(
+    join(sdl, "include/SDL3/SDL_version.h"),
+    "#define SDL_MAJOR_VERSION 3\n#define SDL_MINOR_VERSION 4\n#define SDL_MICRO_VERSION 16\n",
+  );
+  await writeFile(join(sdl, "lib/libSDL3.dylib"), "test SDL library bytes");
+  await writeFile(
+    resolve(sdl, "../build.json"),
+    JSON.stringify({
+      classification: "pinned-sdl3-source-build",
+      version: "3.4.16",
+      library: { sha256: createHash("sha256").update("test SDL library bytes").digest("hex") },
+    }),
+  );
+}
+async function rememberSdl(cache, sdl) {
+  await mkdir(join(cache, "ffi"), { recursive: true });
+  await writeFile(
+    join(cache, "ffi/manifest.json"),
+    JSON.stringify({ sdl: { path: join(sdl, "lib/libSDL3.dylib") } }),
+  );
+}
+
+test("plain launch discovers a completed verified default SDL install without an FFI manifest", async () => {
+  const { home, launch, sdl } = await setup();
+  await installSdl(sdl);
+  expect(await resolveNativeDesktopSetup(launch, home)).toEqual({ sdl, skiaManifest: {} });
+  expect(await readdir(launch.cache)).toEqual(["verified-manifest.json"]);
+});
+
+test("partial Skia and SDL builds are both reported without mutation or inferred completion", async () => {
+  const { home, launch, sdl } = await setup();
+  await rm(join(launch.cache, "verified-manifest.json"));
+  await mkdir(join(launch.cache, "skia/out/NativeMetal"), { recursive: true });
+  await mkdir(resolve(sdl, "../build"), { recursive: true });
+  const sentinel = join(launch.cache, "skia/out/NativeMetal/.ninja_log");
+  await writeFile(sentinel, "partial build");
+  const error = await resolveNativeDesktopSetup(launch, home).catch((error) => error);
+  expect(error).toBeInstanceOf(Error);
+  expect(error.message).toContain("Skia setup is incomplete");
+  expect(error.message).toContain("SDL setup is incomplete or invalid");
+  expect(error.message).toContain("if it stopped, resume");
+  expect(error.message).toContain("No build was started");
+  expect(await readFile(sentinel, "utf8")).toBe("partial build");
+  expect(await readdir(launch.cache)).toEqual(["skia"]);
+});
+
+test("explicit SDL overrides remembered/default selection; invalid explicit input never falls back", async () => {
+  const { home, launch, sdl } = await setup();
+  await installSdl(sdl);
+  await rememberSdl(launch.cache, join(home, "missing-remembered"));
+  const explicit = join(home, "explicit/install");
+  await installSdl(explicit);
+  expect((await resolveNativeDesktopSetup({ ...launch, sdl: explicit }, home)).sdl).toBe(explicit);
+  await expect(
+    resolveNativeDesktopSetup({ ...launch, sdl: join(home, "missing-explicit") }, home),
+  ).rejects.toThrow("explicit --sdl");
+  await expect(resolveNativeDesktopSetup(launch, home)).rejects.toThrow("previous native build");
+  await rememberSdl(launch.cache, explicit);
+  expect((await resolveNativeDesktopSetup(launch, home)).sdl).toBe(explicit);
+});
+
+test("default discovery rejects changed library bytes, mismatched headers and incomplete install records", async () => {
+  const { home, launch, sdl } = await setup();
+  await installSdl(sdl);
+  await writeFile(join(sdl, "lib/libSDL3.dylib"), "tampered");
+  await expect(resolveNativeDesktopSetup(launch, home)).rejects.toThrow("record does not match");
+  await installSdl(sdl);
+  await writeFile(join(sdl, "include/SDL3/SDL_version.h"), "#define SDL_MAJOR_VERSION 2");
+  await expect(resolveNativeDesktopSetup(launch, home)).rejects.toThrow("pinned version 3.4.16");
+  await installSdl(sdl);
+  await rm(resolve(sdl, "../build.json"));
+  await expect(resolveNativeDesktopSetup(launch, home)).rejects.toThrow("SDL setup is incomplete");
+});
+
+test("corrupt remembered manifests do not silently select another installation", async () => {
+  const { home, launch, sdl } = await setup();
+  await installSdl(sdl);
+  await mkdir(join(launch.cache, "ffi"));
+  await writeFile(join(launch.cache, "ffi/manifest.json"), "not json");
+  await expect(resolveNativeDesktopSetup(launch, home)).rejects.toThrow("supply --sdl");
+  expect((await resolveNativeDesktopSetup({ ...launch, sdl }, home)).sdl).toBe(sdl);
+});

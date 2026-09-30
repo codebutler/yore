@@ -1,17 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  inside,
-  refreshSources,
   repository,
   sha256,
   verifyBytes,
-  verifySources,
-} from "./vendor-skia-sources.mjs";
-
-import { verifyArtifacts } from "./build-skia-dependencies.mjs";
+  verifyArtifacts,
+  archivePathsFromGraph,
+} from "./build-skia-dependencies.mjs";
 
 const temporary = [];
 const temp = () => {
@@ -22,49 +19,91 @@ const temp = () => {
 afterEach(() => {
   for (const path of temporary.splice(0)) rmSync(path, { recursive: true, force: true });
 });
-
-describe("pinned native Skia foundation", () => {
-  test("native-only artifact verification needs no JSI proof and rejects tampering", () => {
-    const cache = temp();
-    const pinPath = join(repository, "vendor/skia/manifest.json");
-    const pin = JSON.parse(readFileSync(pinPath, "utf8"));
-    const artifact = "skia/out/NativeMetal/libskia.a";
-    mkdirSync(join(cache, "skia/out/NativeMetal"), { recursive: true });
-    const bytes = Buffer.from("integrity fixture, not a compiled library");
-    writeFileSync(join(cache, artifact), bytes);
-    const evidence = {
+function fixture() {
+  const cache = temp();
+  const pinPath = join(repository, "vendor/skia/manifest.json");
+  const pin = JSON.parse(readFileSync(pinPath, "utf8"));
+  const path = "skia/out/NativeMetal/libskia.a";
+  mkdirSync(join(cache, "skia/out/NativeMetal"), { recursive: true });
+  const bytes = Buffer.from("integrity fixture, not a compiled library");
+  writeFileSync(join(cache, path), bytes);
+  return {
+    cache,
+    path,
+    evidence: {
       schema: 2,
       kind: "native-skia",
       sourceManifestSha256: sha256(readFileSync(pinPath)),
       sourceCommit: pin.commit,
       patchSha256: pin.patch.sha256,
       argsSha256: pin.argsSha256,
-      artifacts: [{ path: artifact, bytes: bytes.length, sha256: sha256(bytes) }],
+      artifacts: [{ path, bytes: bytes.length, sha256: sha256(bytes) }],
+    },
+  };
+}
+
+describe("pinned native Skia dependencies", () => {
+  test("artifact collection follows the requested closure and excludes stale libraries", () => {
+    const graph = {
+      "//:skia": {
+        type: "static_library",
+        outputs: ["//out/NativeMetal/libskia.a"],
+        deps: ["//third_party:codec"],
+      },
+      "//third_party:codec": { type: "static_library", outputs: ["//out/NativeMetal/libcodec.a"] },
+      "//modules:unused": { type: "static_library", outputs: ["//out/NativeMetal/libunused.a"] },
     };
-    expect(verifyArtifacts(cache, evidence)).toBe(1);
-    expect(existsSync(join(cache, "bindings"))).toBe(false);
-    expect(() => verifyArtifacts(cache, evidence, { bindingsProof: true })).toThrow(
-      "Missing explicit bindings proof",
+    expect(archivePathsFromGraph(graph, ["skia"])).toEqual([
+      "skia/out/NativeMetal/libcodec.a",
+      "skia/out/NativeMetal/libskia.a",
+    ]);
+    expect(() => archivePathsFromGraph(graph, ["missing"])).toThrow(
+      "Missing or ambiguous GN target",
     );
     expect(() =>
-      verifyArtifacts(cache, { ...evidence, kind: "native-skia-bindings-proof" }),
-    ).toThrow("Incomplete bindings proof provenance");
-    expect(() => verifyArtifacts(cache, { ...evidence, sourceCommit: "different" })).toThrow(
-      "Native source, patch or build arguments changed",
+      archivePathsFromGraph({ ...graph, "//other:skia": graph["//:skia"] }, ["skia"]),
+    ).toThrow("Missing or ambiguous GN target");
+    expect(() => archivePathsFromGraph({ "//:skia": graph["//:skia"] }, ["skia"])).toThrow(
+      "Missing GN dependency",
     );
-    expect(() => verifyArtifacts(cache, { ...evidence, argsSha256: "different" })).toThrow(
-      "Native source, patch or build arguments changed",
+    expect(() =>
+      archivePathsFromGraph(
+        { "//:skia": { type: "static_library", outputs: ["//out/NativeMetal/../../outside.a"] } },
+        ["skia"],
+      ),
+    ).toThrow("Unexpected GN archive output");
+  });
+  test("artifact verification rejects changed provenance and compiled bytes", () => {
+    const { cache, path, evidence } = fixture();
+    expect(verifyArtifacts(cache, evidence)).toBe(1);
+    for (const field of ["sourceCommit", "patchSha256", "argsSha256"])
+      expect(() => verifyArtifacts(cache, { ...evidence, [field]: "different" })).toThrow(
+        "Native source, patch or build arguments changed",
+      );
+    expect(() =>
+      verifyArtifacts(cache, { ...evidence, sourceManifestSha256: "different" }),
+    ).toThrow("Native build manifest changed");
+    expect(() => verifyArtifacts(cache, { ...evidence, schema: 1 })).toThrow(
+      "Unsupported native build manifest",
     );
-    writeFileSync(join(cache, artifact), "tampered");
+    writeFileSync(join(cache, path), "tampered");
     expect(() => verifyArtifacts(cache, evidence)).toThrow("SHA256 mismatch");
   });
 
-  test("binding sources and patch results match the pinned manifests", () => {
-    for (const name of ["node-api-jsi", "react-native-skia"]) {
-      const root = join(repository, "vendor", name);
-      const manifest = JSON.parse(readFileSync(join(root, "manifest.json"), "utf8"));
-      expect(verifySources(root, manifest)).toBeGreaterThan(20);
-    }
+  test("artifact records require the native Skia library and reject foreign/escaping paths", () => {
+    const { cache, evidence } = fixture();
+    expect(() => verifyArtifacts(cache, { ...evidence, artifacts: [] })).toThrow(
+      "Missing compiled Skia",
+    );
+    for (const path of [
+      "../outside.a",
+      "/outside.a",
+      "skia/out/NativeMetal/../../outside.a",
+      "other/lib.a",
+    ])
+      expect(() =>
+        verifyArtifacts(cache, { ...evidence, artifacts: [{ ...evidence.artifacts[0], path }] }),
+      ).toThrow("Unexpected native artifact path");
   });
 
   test("native and browser use the same Skia source and CSS patch", () => {
@@ -86,117 +125,46 @@ describe("pinned native Skia foundation", () => {
     );
   });
 
-  test("source refresh fails closed offline instead of fetching missing bytes", async () => {
-    const bytes = Buffer.from("source");
-    const root = temp();
+  test("dependency CLI rejects obsolete proof mode and unknown flags before touching a cache", () => {
     const cache = temp();
-    const manifest = {
-      files: [
-        { path: "upstream/source.h", sha256: sha256(bytes), url: "https://invalid.invalid/source" },
-      ],
-    };
-    await expect(refreshSources(root, manifest, cache)).rejects.toThrow(
-      "Offline source cache miss",
-    );
-    writeFileSync(join(cache, sha256(bytes)), bytes);
-    await refreshSources(root, manifest, cache);
-    expect(readFileSync(join(root, "upstream/source.h"), "utf8")).toBe("source");
-    writeFileSync(join(root, "upstream/stale.h"), "not in the manifest");
-    await refreshSources(root, manifest, cache);
-    expect(existsSync(join(root, "upstream/stale.h"))).toBe(false);
-    writeFileSync(join(cache, sha256(bytes)), "tampered");
-    await expect(refreshSources(root, manifest, cache)).rejects.toThrow("SHA256 mismatch");
-  });
-
-  test("integrity checks reject modified installed files and escaping paths", () => {
-    const root = temp();
-    writeFileSync(join(root, "source.h"), "modified");
-    expect(() =>
-      verifySources(root, { files: [{ path: "source.h", sha256: sha256("original") }] }),
-    ).toThrow("SHA256 mismatch");
-    for (const path of ["../escape", root, "/outside"])
-      expect(() => inside(root, path)).toThrow("escapes");
-  });
-
-  test("generated web bundle and declarations match their recorded hashes", () => {
-    const root = join(repository, "vendor/react-native-skia");
-    const generated = JSON.parse(readFileSync(join(root, "generated.json"), "utf8"));
-    expect(Object.keys(generated.files).length).toBeGreaterThan(80);
-    for (const [path, hash] of Object.entries(generated.inputs)) {
-      verifyBytes(readFileSync(join(root, path)), hash, `generated input ${path}`);
-    }
-    for (const [path, hash] of Object.entries(generated.files))
-      verifyBytes(readFileSync(join(root, path)), hash, path);
-  });
-
-  test("complete public declarations check strictly without stubs or consumer aliases", () => {
-    const config = join(temp(), "tsconfig.json");
-    writeFileSync(
-      config,
-      JSON.stringify({
-        files: [join(repository, "vendor/react-native-skia/react-native-skia.d.mts")],
-        compilerOptions: {
-          noEmit: true,
-          strict: true,
-          skipLibCheck: false,
-          types: [],
-          target: "ESNext",
-          module: "ESNext",
-          moduleResolution: "Bundler",
-        },
-      }),
-    );
-    // Project/declaration checking uses the repository's TypeScript 7 CLI,
-    // just like scripts/typecheck.mjs; TS6 is reserved for AST tooling.
-    const result = Bun.spawnSync(
-      [process.execPath, "--bun", "tsc", "-p", config, "--pretty", "false"],
-      {
-        cwd: repository,
-        stdout: "pipe",
-        stderr: "pipe",
-      },
-    );
-    expect({
-      exitCode: result.exitCode,
-      diagnostics: result.stdout.toString() + result.stderr.toString(),
-    }).toEqual({ exitCode: 0, diagnostics: "" });
-  });
-
-  test("bundled maintained browser factory draws through the actual local CanvasKit API", async () => {
-    const { default: CanvasKitInit } = await import("../../vendor/canvaskit/canvaskit.cjs");
-    const { JsiSkApi, ColorType, AlphaType } =
-      await import("../../vendor/react-native-skia/react-native-skia.mjs");
-    const canvasKit = await CanvasKitInit({
-      wasmBinary: readFileSync(join(repository, "vendor/canvaskit/canvaskit.wasm")),
-    });
-    const skia = JsiSkApi(canvasKit);
-    const surface = skia.Surface.Make(2, 2);
-    expect(surface).not.toBeNull();
-    const paint = skia.Paint();
-    const canvas = surface.getCanvas();
-    try {
-      canvas.clear(skia.Color("blue"));
-      paint.setColor(skia.Color("red"));
-      canvas.drawRect(skia.XYWHRect(0, 0, 1, 2), paint);
-      surface.flush();
-      const image = surface.makeImageSnapshot();
-      try {
-        expect(
-          Array.from(
-            image.readPixels(0, 0, {
-              width: 2,
-              height: 2,
-              colorType: ColorType.RGBA_8888,
-              alphaType: AlphaType.Unpremul,
-            }),
-          ),
-        ).toEqual([255, 0, 0, 255, 0, 0, 255, 255, 255, 0, 0, 255, 0, 0, 255, 255]);
-      } finally {
-        image.dispose();
-      }
-    } finally {
-      paint.dispose();
-      surface.dispose();
+    for (const flag of ["--bindings-proof", "--unknown"]) {
+      const result = Bun.spawnSync(
+        [
+          process.execPath,
+          join(repository, "scripts/native/build-skia-dependencies.mjs"),
+          "--cache",
+          cache,
+          flag,
+        ],
+        { stdout: "pipe", stderr: "pipe" },
+      );
+      expect(result.exitCode).not.toBe(0);
+      expect(result.stderr.toString()).toContain(`Unknown or incomplete option: ${flag}`);
+      expect(readdirSync(cache)).toEqual([]);
     }
   });
+
+  const nativeCliTest =
+    process.platform === "darwin" && process.arch === "arm64" ? test : test.skip;
+  nativeCliTest(
+    "an offline native build with missing sources fails without initializing or fetching",
+    () => {
+      const cache = temp();
+      const result = Bun.spawnSync(
+        [
+          process.execPath,
+          join(repository, "scripts/native/build-skia-dependencies.mjs"),
+          "--cache",
+          cache,
+          "--build",
+        ],
+        { stdout: "pipe", stderr: "pipe" },
+      );
+      expect(result.exitCode).not.toBe(0);
+      expect(result.stderr.toString()).toContain(
+        "Offline cache lacks Skia sources; use --fetch explicitly",
+      );
+      expect(readdirSync(cache)).toEqual([]);
+    },
+  );
 });

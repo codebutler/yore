@@ -1,0 +1,37 @@
+sdk/wren/runtime/controls/user-control.ts
+  s_79a33e3faac997::t_b38f58018e5a1e 16
+apps/wrench/samples.test.ts
+  s_79a33e3faac997::t_acfad9249e1dcd 816-817,819-823,828-832
+sdk/wren/runtime/runtime.ts
+  s_79a33e3faac997::t_80afc73bec5214 157-162,1000-1003,1026,1028-1040,1042,1048-1076,1870-1874
+  s_79a33e3faac997::t_db266947ee18a2 997-999
+  s_79a33e3faac997::t_1598b1f1e59a99 1875-1876
+sdk/wren/runtime/test-run.ts
+  s_79a33e3faac997::t_202ae23d483c2a 45-50,338-341,361,363-375,686-722,755-757
+  s_79a33e3faac997::t_be9ac7d2a8279b 758-759
+sdk/wren/runtime/prelude.ts
+  s_79a33e3faac997::t_4fbff8ac489719 72-73,97-107,119-127,358-378,397-400,507,646-649,661-674,684-696
+  s_79a33e3faac997::t_048f9995083665 697-698
+sdk/wren/runtime/controls/user-control.test.ts
+  s_79a33e3faac997::t_0905af06e1a3d4 5-6
+apps/wrench/samples/star-rating.wrench
+  s_79a33e3faac997::t_2bc43b78f2a12a 4,12,32-33,53-67,73-77,86-94,171-173,180,184
+sdk/wren/runtime/controls/code-properties.ts
+  s_79a33e3faac997::t_b38f58018e5a1e 1-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6a8943781f5a4b44208f8ffcac33a439ecd9e95a",
+  "prompts": {},
+  "sessions": {
+    "s_79a33e3faac997": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d92a49-3dcc-4292-8714-bc6dcd229a6a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

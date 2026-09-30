@@ -1,0 +1,58 @@
+.claude/rules/gui-apps.md
+  h_74fbce6cd3ee90 93-99
+.claude/rules/workers.md
+  h_74fbce6cd3ee90 70-74
+apps/clock/face-worker.ts
+  h_74fbce6cd3ee90 1-53
+apps/clock/view.ts
+  h_74fbce6cd3ee90 9,120-128
+apps/help/sdk-index.json
+  h_74fbce6cd3ee90 1
+blog/2026-09-29-drawing-in-the-programs-thread.md
+  h_74fbce6cd3ee90 94-112,200-210
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  h_74fbce6cd3ee90 722-736
+sdk/gui/drawing-worker.ts
+  h_74fbce6cd3ee90 1-117
+sdk/gui/internal/painter-workers.ts
+  h_74fbce6cd3ee90 1-19
+sdk/gui/internal/widgets/canvas-painting.test.ts
+  h_74fbce6cd3ee90 157-213
+sdk/gui/internal/widgets/canvas-painting.ts
+  h_74fbce6cd3ee90 33,53-61,86-93,113-123,158-164,190-191,205-206,285,293-294,304-316
+sdk/gui/internal/widgets/canvas.ts
+  h_74fbce6cd3ee90 24,28-29,118-122,170-192
+sdk/gui/internal/widgets/painter-worker.ts
+  h_74fbce6cd3ee90 1-45
+sdk/gui/toolkit.ts
+  h_74fbce6cd3ee90 118
+sdk/platform/drawing/painter-worker-host.ts
+  h_74fbce6cd3ee90 1-115
+sdk/platform/drawing/painter-worker-protocol.ts
+  h_74fbce6cd3ee90 1-22
+sdk/platform/drawing/painter-worker-runtime.ts
+  h_74fbce6cd3ee90 1-71
+sdk/platform/drawing/surface-host.ts
+  h_74fbce6cd3ee90 1-61
+sdk/platform/drawing/thread.ts
+  h_74fbce6cd3ee90 3-4,13,38-77,92-109
+sdk/wren/gen/g1-deferred.ts
+  h_74fbce6cd3ee90 361-362
+sdk/wren/vm-worker.ts
+  h_74fbce6cd3ee90 4-5,43-51,55,60,138
+sdk/wren/worker-protocol.ts
+  h_74fbce6cd3ee90 4,36
+shell/main.ts
+  h_74fbce6cd3ee90 38-39,105-106
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "23edbd0afd1c901c7b6adf8fbe1a85ca464b9e5a",
+  "prompts": {},
+  "humans": {
+    "h_74fbce6cd3ee90": {
+      "author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -35,13 +35,7 @@
 
 import { tokenize, type Token } from "../outline.ts";
 import type { WrenLibrary } from "./library.ts";
-import {
-  offsetOf,
-  positionOf,
-  tokenIndexFrom,
-  type LocalName,
-  type UnitScopes,
-} from "./scopes.ts";
+import { offsetOf, positionOf, tokenIndexFrom, type LocalName, type UnitScopes } from "./scopes.ts";
 import type {
   Definition,
   DocumentHighlight,
@@ -257,9 +251,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
       for (const f of cls.fields) if (f.type) parts.push(`field ${f.name} as ${f.type.text}`);
       for (const m of cls.members) {
         const types = `(${m.parameters.map((p) => p.type?.text ?? "").join(",")})${m.returns ? ` as ${m.returns.text}` : ""}`;
-        parts.push(
-          `${m.isStatic ? "static " : ""}${m.kind} ${m.name}/${m.params.length}${types}`,
-        );
+        parts.push(`${m.isStatic ? "static " : ""}${m.kind} ${m.name}/${m.params.length}${types}`);
       }
     }
     // A module variable's annotation types it in every unit that imports it.

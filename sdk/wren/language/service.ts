@@ -1132,9 +1132,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   function asMember(found: { owner: LangClass; member: LangMember }, via: TypeRef): Resolution {
     const { owner, member } = found;
     const type =
-      member.kind === "constructor"
-        ? { className: via.className }
-        : inferMember(owner, member);
+      member.kind === "constructor" ? { className: via.className } : inferMember(owner, member);
     return {
       kind: "member",
       name: member.name,

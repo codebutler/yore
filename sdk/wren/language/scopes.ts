@@ -393,4 +393,3 @@ export function bodyTokens(
   if (first >= tokens.length) return null;
   return [first, tokenIndexFrom(tokens, m.bodyEnd ?? m.end)];
 }
-

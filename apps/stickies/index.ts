@@ -200,9 +200,9 @@ export function create() {
       id: TRAY_ID,
       label: "Stickies",
       icon: "px-sticker",
-      onClick: openTrayMenu,
-      onContextMenu: openTrayMenu,
     });
+    tray.onClick(TRAY_ID, openTrayMenu);
+    tray.onContextMenu(TRAY_ID, openTrayMenu);
     refreshTray();
   }
   function refreshTray(): void {

@@ -3367,3 +3367,71 @@ What a Voice's Start event carries.
 What a Voice's End event carries.
 
 - `source` — `source: Voice?`. The object the event happened to: the one whose handler or block it is.
+
+## Tray (service, import "system/tray")
+
+Puts an icon in the system tray: a running program's glyph beside the clock, with a menu and a click.
+
+- `static add(_)` → `system/tray.Tray.add` — `add(spec: {id: string, label: string?, icon: string?, color: Color?, attention: bool?, playing: bool?, equalizer: List<num>?, menu: Menu?})`. Puts an icon in the tray, or changes the one with this id (its handlers stay).
+- `static has(_)` → `system/tray.Tray.has` — `has(id: string) → bool`. Whether an icon with this id is in the tray.
+- `static update(_,_)` → `system/tray.Tray.update` — `update(id: string, patch: {label: string?, icon: string?, color: Color?, attention: bool?, playing: bool?, equalizer: List<num>?, menu: Menu?})`. Changes some of the icon's fields, if it is in the tray.
+- `static flashActivity(_)` → `system/tray.Tray.flashActivity` — `flashActivity(id: string)`. Pulses the icon once (network traffic, a sync).
+- `static remove(_)` → `system/tray.Tray.remove` — `remove(id: string)`. Takes the icon out of the tray.
+- `static setPixels(_,_,_,_)` → `system/tray.Tray.setPixels` — `setPixels(id: string, width: num, height: num, rgba: bytes)`. Draws the icon from pixels instead of its glyph: `rgba` is width × height × 4 bytes; empty goes back to the glyph.
+- `static onClick(_,_)` → `system/tray.Tray.onClick` — `onClick(id: string, handler: Fn(e))`. Calls handler when the icon is clicked (replacing its click handler).
+- `static onContextMenu(_,_)` → `system/tray.Tray.onContextMenu` — `onContextMenu(id: string, handler: Fn(e))`. Calls handler when the icon is right-clicked (replacing its menu, if it has one).
+
+## TrayClickSample (value, import "system/tray")
+
+A click on a tray icon: where, which button, how many times, the keys held.
+
+- `source` — `source: num`. The retained tray control that owns the action, independent of its glyph.
+- `x` — `x: num`. Where the pointer was, from the screen's left edge.
+- `y` — `y: num`. Where the pointer was, from the screen's top edge.
+- `button` — `button: num`. Which button: 0 the main one.
+- `clickCount` — `clickCount: num`. 1 for a click, 2 for a double-click.
+- `pointerType` — `pointerType: ("mouse" | "touch" | "pen" | "unknown")?`. What pressed it.
+- `bounds` — `bounds: TrayRect`. The icon's box on the screen.
+- `ctrl` — `ctrl: bool`. Whether Ctrl was held.
+- `meta` — `meta: bool`. Whether the Meta (⌘) key was held.
+- `alt` — `alt: bool`. Whether Alt was held.
+- `shift` — `shift: bool`. Whether Shift was held.
+- `left` — `left: num`. Its left edge.
+- `top` — `top: num`. Its top edge.
+- `right` — `right: num`. Its right edge.
+- `bottom` — `bottom: num`. Its bottom edge.
+- `width` — `width: num`. Its width.
+- `height` — `height: num`. Its height.
+
+## TrayContextSample (value, import "system/tray")
+
+A right-click on a tray icon: where, and the keys held.
+
+- `x` — `x: num`. Where the pointer was, from the screen's left edge.
+- `y` — `y: num`. Where the pointer was, from the screen's top edge.
+- `left` — `left: num`. The icon's left edge.
+- `top` — `top: num`. The icon's top edge.
+- `right` — `right: num`. The icon's right edge.
+- `bottom` — `bottom: num`. The icon's bottom edge.
+- `modifiers` — `modifiers: TrayModifiers`. The keys held.
+- `bounds` — `bounds: TrayRect`. The icon's box on the screen.
+
+## TrayRect (value, import "system/tray")
+
+A box on the screen, in pixels (value-only samples delivered to tray owners; native events never cross the taskbar/app boundary).
+
+- `left` — `left: num`. Its left edge.
+- `top` — `top: num`. Its top edge.
+- `right` — `right: num`. Its right edge.
+- `bottom` — `bottom: num`. Its bottom edge.
+- `width` — `width: num`. Its width.
+- `height` — `height: num`. Its height.
+
+## TrayModifiers (value, import "system/tray")
+
+The keys held during a right-click.
+
+- `shift` — `shift: bool`. Whether Shift was held.
+- `alt` — `alt: bool`. Whether Alt was held.
+- `ctrl` — `ctrl: bool`. Whether Ctrl was held.
+- `meta` — `meta: bool`. Whether the Meta (⌘) key was held.

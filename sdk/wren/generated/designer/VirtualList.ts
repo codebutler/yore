@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const VirtualListDesign: DesignerControl = {
   widget: "VirtualList",
-  module: "gui/toolkit",
+  module: "gui/lists",
   file: "sdk/gui/internal/widgets/virtual-list.ts",
   category: "Lists",
   icon: "scroll-vertical",

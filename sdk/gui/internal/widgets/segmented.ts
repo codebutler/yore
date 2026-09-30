@@ -25,7 +25,7 @@ export interface SegmentedOption<T extends string> {
  *
  * @example
  * ```wren
- * import "gui/toolkit" for Segmented
+ * import "gui/bars" for Segmented
  * var filter = Segmented.new([{"value": "all", "label": "All"}, {"value": "done", "label": "Done"}])
  * System.print(filter.value) //> all
  * ```

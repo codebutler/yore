@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const ViewToggleDesign: DesignerControl = {
   widget: "ViewToggle",
-  module: "gui/toolkit",
+  module: "gui/bars",
   file: "sdk/gui/internal/widgets/view-toggle.ts",
   category: "Bars",
   icon: "grid-2x2",

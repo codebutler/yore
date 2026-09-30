@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const FileTileDesign: DesignerControl = {
   widget: "FileTile",
-  module: "gui/toolkit",
+  module: "gui/lists",
   file: "sdk/gui/internal/widgets/file-tile.ts",
   category: "Lists",
   icon: "file",

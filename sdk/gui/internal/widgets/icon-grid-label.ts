@@ -8,7 +8,7 @@ import { Widget, accentColor, INHERIT_PAINT, transparentColor, windowColor } fro
  *
  * @example
  * ```wren
- * import "gui/toolkit" for IconGridLabel
+ * import "gui/lists" for IconGridLabel
  * var label = IconGridLabel.new("Notes.txt")
  * ```
  *

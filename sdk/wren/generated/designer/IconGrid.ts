@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const IconGridDesign: DesignerControl = {
   widget: "IconGrid",
-  module: "gui/toolkit",
+  module: "gui/lists",
   file: "sdk/gui/internal/widgets/icon-grid.ts",
   category: "Lists",
   icon: "grid-3x3",

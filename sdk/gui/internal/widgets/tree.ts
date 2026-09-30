@@ -366,7 +366,7 @@ class TreeRow extends Box {
  *
  * @example
  * ```wren
- * import "gui/toolkit" for Tree
+ * import "gui/lists" for Tree
  * var tree = Tree.new()
  * tree.nodes([
  *   {"id": "docs", "label": "Documents", "children": [

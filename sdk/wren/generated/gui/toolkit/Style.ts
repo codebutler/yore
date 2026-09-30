@@ -84,9 +84,9 @@ export const Style = defineClass("Style", {
       {
         value: t.enum([
           "none",
-          "pointer",
           "text",
           "move",
+          "pointer",
           "default",
           "grab",
           "grabbing",

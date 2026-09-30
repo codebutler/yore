@@ -66,7 +66,7 @@ describe("drag and drop events", () => {
   test("a drag with no data: e.data is null, e.dragSource the dragged control", async () => {
     const run = await startTestRun(
       twoLists(`import "gui/form" for Form
-import "gui/toolkit" for ListBox
+import "gui/lists" for ListBox
 class Form1 is Form {
   listBox2_Drop(e) { System.print("from listBox1: %(e.dragSource == listBox1) (a ListBox: %(e.dragSource is ListBox)), data %(e.data), paths %(e.paths)") }
 }

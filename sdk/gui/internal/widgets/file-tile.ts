@@ -29,7 +29,7 @@ const SYNC_TOOLTIP = { up: "Uploading…", down: "Downloading…" } as const;
  *
  * @example
  * ```wren
- * import "gui/toolkit" for FileTile
+ * import "gui/lists" for FileTile
  * var tile = FileTile.new("Notes.txt")
  * ```
  *

@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const DataTableDesign: DesignerControl = {
   widget: "DataTable",
-  module: "gui/toolkit",
+  module: "gui/lists",
   file: "sdk/gui/internal/widgets/data-table.ts",
   category: "Lists",
   icon: "data-table",

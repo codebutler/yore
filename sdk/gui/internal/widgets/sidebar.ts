@@ -50,7 +50,7 @@ export interface SidebarItemContext {
  *
  * @example
  * ```wren
- * import "gui/toolkit" for Sidebar
+ * import "gui/lists" for Sidebar
  * var rail = Sidebar.new([{"header": "Mail", "items": [{"id": "inbox", "label": "Inbox"}, {"id": "sent", "label": "Sent"}]}])
  * rail.value = "inbox"
  * System.print(rail.value) //> inbox

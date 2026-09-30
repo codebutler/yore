@@ -125,7 +125,7 @@ const ICON_GRID_DIRECTIONS: Readonly<Record<string, "left" | "right" | "up" | "d
  *
  * @example
  * ```wren
- * import "gui/toolkit" for IconGrid, FileTile
+ * import "gui/lists" for IconGrid, FileTile
  * var grid = IconGrid.new()
  * grid.tile(FileTile.new("Notes.txt"), {"id": "notes"})
  * grid.onOpen {|id| System.print("open %(id)") }

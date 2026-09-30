@@ -40,7 +40,8 @@ type K = string;
  *
  * @example
  * ```wren
- * import "gui/toolkit" for VirtualList, Label
+ * import "gui/lists" for VirtualList
+ * import "gui/toolkit" for Label
  * var list = VirtualList.new({"estimateSize": 24})
  * list.onRowNeeded {|e| list.setRow(e.key, Label.new("Row %(e.index)")) }
  * list.keys((0...1000).map {|i| "r%(i)" }.toList)

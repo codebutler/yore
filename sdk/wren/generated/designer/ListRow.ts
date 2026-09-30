@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const ListRowDesign: DesignerControl = {
   widget: "ListRow",
-  module: "gui/toolkit",
+  module: "gui/lists",
   file: "sdk/gui/internal/widgets/list-row.ts",
   category: "Lists",
   icon: "bulletlist",

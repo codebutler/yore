@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const ToolbarDesign: DesignerControl = {
   widget: "Toolbar",
-  module: "gui/toolkit",
+  module: "gui/bars",
   file: "sdk/gui/internal/widgets/toolbar.ts",
   category: "Bars",
   icon: "tool-case",

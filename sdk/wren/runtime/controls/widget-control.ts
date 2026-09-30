@@ -33,7 +33,7 @@ import { subscribeHostEvent } from "../../bindings/dispatch.ts";
 import type { ClassDesc } from "../../bindings/define.ts";
 import type { DesignRow, DesignValue, DesignerControl } from "../../bindings/designer.ts";
 import { wrapWidget } from "../../generated/gui/toolkit/host.ts";
-import * as TK from "../../generated/gui/toolkit/index.ts";
+import { GENERATED_MODULES } from "../../generated/index.ts";
 import { applyTextKey, textKeyDefault } from "./text-keys.ts";
 import type {
   AnyControlInstance,
@@ -357,11 +357,19 @@ function keyReplay(
   return {};
 }
 
+/** Every generated class by name: a widget's may be in any module of the
+ *  toolkit's (`gui/toolkit`, `gui/bars`, `gui/lists`…). */
+const GENERATED_CLASSES = new Map<string, unknown>(
+  GENERATED_MODULES.flatMap((m) =>
+    m.descriptors.flatMap((d) => (d.kind === "topic" ? [] : [[d.name, d] as const])),
+  ),
+);
+
 /** A control type for one widget's designer metadata. */
 export function widgetControlType(design: DesignerControl): ControlType {
   const Cls = WIDGETS[design.widget];
   if (!Cls) throw new Error(`Wrench: no widget class ${design.widget}.`);
-  const desc = (TK as unknown as Record<string, ClassDesc>)[design.widget];
+  const desc = GENERATED_CLASSES.get(design.widget) as ClassDesc | undefined;
   if (!desc) throw new Error(`Wrench: no generated class for ${design.widget}.`);
   const own = wrenchRows(design);
   const rows = new Map<string, DesignRow>(design.rows.map((row) => [row.key, row]));
@@ -563,7 +571,7 @@ function designDefault(value: DesignRow["default"], name: string): PropValue {
 /** Whether an event's sample class carries anything (a handler stub then
  *  declares `e`). */
 function sampleCarries(sample: string): boolean {
-  const desc = (TK as unknown as Record<string, { fields?: object; allFields?: object }>)[sample];
+  const desc = GENERATED_CLASSES.get(sample) as { fields?: object; allFields?: object } | undefined;
   const fields = desc?.allFields ?? desc?.fields;
   return fields === undefined || Object.keys(fields).length > 0;
 }

@@ -125,7 +125,7 @@ type T = DataTableRow;
  *
  * @example
  * ```wren
- * import "gui/toolkit" for DataTable
+ * import "gui/lists" for DataTable
  * var t = DataTable.new().columns([
  *   {"id": "name", "header": "Name", "sortable": true, "width": 160},
  *   {"id": "size", "header": "Size", "align": "right", "width": 80}

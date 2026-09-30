@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const IconGridLabelDesign: DesignerControl = {
   widget: "IconGridLabel",
-  module: "gui/toolkit",
+  module: "gui/lists",
   file: "sdk/gui/internal/widgets/icon-grid-label.ts",
   category: "Lists",
   icon: "text-cursor",

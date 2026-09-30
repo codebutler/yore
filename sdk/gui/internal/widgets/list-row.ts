@@ -22,7 +22,8 @@ export interface ListRowOptions {
  *
  * @example
  * ```wren
- * import "gui/toolkit" for ListRow, Icon, Label
+ * import "gui/lists" for ListRow
+ * import "gui/toolkit" for Icon, Label
  * var row = ListRow.new({"leading": Icon.new("folder")}).child(Label.new("Documents"))
  * row.selected = true
  * ```

@@ -14,7 +14,7 @@ import type { TabOption, TabsOptions } from "./tabs-types.ts";
  *
  * @example
  * ```wren
- * import "gui/toolkit" for Tabs
+ * import "gui/bars" for Tabs
  * var views = Tabs.new([{"value": "all", "label": "All"}, {"value": "mine", "label": "Mine"}])
  * System.print(views.value) //> all
  * views.value = "mine"

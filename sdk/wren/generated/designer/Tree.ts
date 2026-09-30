@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const TreeDesign: DesignerControl = {
   widget: "Tree",
-  module: "gui/toolkit",
+  module: "gui/lists",
   file: "sdk/gui/internal/widgets/tree.ts",
   category: "Lists",
   icon: "tree-view",

@@ -11,7 +11,7 @@ import { StringListWidget } from "./string-list-widget.ts";
  *
  * @example
  * ```wren
- * import "gui/toolkit" for ComboBox
+ * import "gui/lists" for ComboBox
  * var size = ComboBox.new(["Small", "Medium", "Large"])
  * size.selectedIndex = 2
  * System.print(size.selectedOption) //> Large

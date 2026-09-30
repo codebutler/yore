@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const SegmentedDesign: DesignerControl = {
   widget: "Segmented",
-  module: "gui/toolkit",
+  module: "gui/bars",
   file: "sdk/gui/internal/widgets/segmented.ts",
   category: "Bars",
   icon: "view-columns",

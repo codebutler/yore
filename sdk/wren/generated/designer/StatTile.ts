@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const StatTileDesign: DesignerControl = {
   widget: "StatTile",
-  module: "gui/toolkit",
+  module: "gui/status",
   file: "sdk/gui/internal/widgets/stat-tile.ts",
   category: "Status",
   icon: "chart-bar-big",

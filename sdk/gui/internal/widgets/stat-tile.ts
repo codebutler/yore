@@ -11,7 +11,7 @@ import { foregroundColor } from "./widget.ts";
  *
  * @example
  * ```wren
- * import "gui/toolkit" for StatTile
+ * import "gui/status" for StatTile
  * var peers = StatTile.new("Peers", "3")
  * peers.value = "4"
  * System.print(peers.value) //> 4

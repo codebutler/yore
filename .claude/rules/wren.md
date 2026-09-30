@@ -212,6 +212,18 @@ lookup, and never hand-builds a completion list.
   literals, and Null is possibly-null's (Standard). Fixes: `.toString`
   where a String is wanted and a Num or Bool given, and Change the
   annotation.
+- **Levels (T8b, § 5.3):** `createWrenLanguageService({ typing })` →
+  Standard (default), Strict (type-mismatch an error, possibly-null a
+  warning, and `untyped` reported: a method's parameter, a field, a public
+  method's result, each with Add annotation…), Off (no type rules;
+  completion and hover unchanged). Scribe and Slide read the desktop's
+  `wrenEditorPrefs().typing` (`yore.wren.typeChecking`); a Wrench project
+  carries `project.typing` (written only when not Standard, set with
+  `setInfo`, so one undo step). Every Wren editor's Code menu has Type
+  Checking ▸ Standard/Strict/Off over `wireCodeLanguage({ typing })`
+  (default the desktop's). `not-callable` (warning, every level but Off):
+  a block declaring more parameters than the callee's `Fn(…)` passes —
+  Wren would fail the call — fixed by keeping the first ones.
 - **Known gaps:** a record's fields by string (`Files.list(p)[0]["name"]`,
   T9), a parameter the runtime does not describe, and a block on several
   lines (its result is its `return`, which is not read); chains through

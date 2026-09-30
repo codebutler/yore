@@ -444,7 +444,18 @@ export type DiagnosticCode =
   | "possibly-null"
   /** A value that does not fit where it goes: an argument, an annotated
    *  variable or field, a `return` of an annotated member. */
-  | "type-mismatch";
+  | "type-mismatch"
+  /** A block that declares more parameters than the callee's `Fn(…)`
+   *  gives it. */
+  | "not-callable"
+  /** A parameter, field or public method result with no type (Strict). */
+  | "untyped";
+
+/** How much a program's types are checked (design § 5.3): Standard, the
+ *  default; Strict (mismatches are errors, possibly-null a warning, and
+ *  untyped declarations are reported); Off (no type diagnostics at all —
+ *  completion and hover are unchanged). No level blocks a Run. */
+export type TypingLevel = "standard" | "strict" | "off";
 
 /** A text that probably is what was meant: replacing the diagnostic's span
  *  with it is the quick fix. */

@@ -86,6 +86,27 @@ substitutes only the defaults, and a test pins it.
 
 ![Scribe: an info mark on path.count before the guard, a warning on a String assigned to a Num, nothing after the guard](assets/2026-09-30-what-a-guard-proves/checks.png)
 
+## T8b: how much to check
+
+Every Wren editor now has Code ▸ Type Checking, with Standard, Strict and
+Off. Scribe and Slide share one desktop setting. A Wrench project keeps
+its own, written only when it isn't Standard. Strict turns the mismatch
+into an error, raises possibly-null to a warning, and reports what has no
+type at all: a method's parameter, a field, a public result. Off turns
+the type rules off and leaves completion and hover as they are.
+
+![Code ▸ Type Checking: Standard, Strict, Off](assets/2026-09-30-what-a-guard-proves/levels.png)
+
+The last new rule, `not-callable`, reports a block that declares more
+parameters than it will be called with. It turned up a real bug straight
+away: a Wrench test fixture passing `{|n, m| … }` to `each`, which calls
+its block with one value, so it fails when it runs. Its first version had
+a bug of its own. It counted every name between the bars, so
+`|n as Num or Null, i|` looked like a block of six parameters. It now
+reads the first name after each top-level comma.
+
+![Strict: the untyped result, the possibly-null warning, the mismatch as an error](assets/2026-09-30-what-a-guard-proves/strict.png)
+
 ## Lessons
 
 - **Ship narrowing with the null check, or don't ship the null check.**

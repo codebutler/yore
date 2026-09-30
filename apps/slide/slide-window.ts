@@ -34,6 +34,7 @@ import { customDialog } from "../../sdk/system/dialog.ts";
 import { executeLink } from "./link.ts";
 import { foldRegions, outline, separatorLines } from "../../sdk/wren/outline.ts";
 import { createWrenLanguageService } from "../../sdk/wren/language/service.ts";
+import { wrenEditorPrefs } from "../../sdk/wren/language/editor-prefs.ts";
 import { wireCodeLanguage } from "../../sdk/wren/language/editor.ts";
 import { referencesPopover } from "../../sdk/wren/language/refactor-view.ts";
 import { problemsSummary } from "../../sdk/wren/language/problems-view.ts";
@@ -1001,6 +1002,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     // shared Wren language service, over what a button script can name
     // (script-language.ts). A library class opens in a declaration window.
     const language = createWrenLanguageService({
+      typing: () => wrenEditorPrefs().typing.get(),
       library: () => wrenLibrary().get(),
       provider: slideScriptProvider(() => scriptSource.get()),
     });

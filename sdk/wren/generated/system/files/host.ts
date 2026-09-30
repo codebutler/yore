@@ -76,7 +76,10 @@ export const bindings: readonly ServiceBinding[] = [
       M.unmount(a.path);
     },
     isEjectable: (a, _c) => M.isEjectable(a.path),
-    listMounts: (_a, _c) => M.listMounts(),
+    listMounts: (_a, _c) => {
+      const r = M.listMounts();
+      return [...r];
+    },
     watch: (a, c) => {
       const r = M.watch(
         a.prefix,

@@ -177,7 +177,10 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
   const outlineTree = new Tree().p(4);
   outlineTree.bindVisible(computed(() => outlineNodes.get().length > 0));
   effect(() => {
-    outlineTree.nodes(outlineNodes.get()).expanded(outlineExpanded.get()).value(outlineValue.get());
+    outlineTree
+      .nodes(outlineNodes.get())
+      .expanded([...outlineExpanded.get()])
+      .value(outlineValue.get());
   });
   outlineTree.onSelect((id) => h.onOutlineSelect(id));
   const outlineEmpty = new EmptyState("No contents in this document", {

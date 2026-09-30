@@ -486,6 +486,7 @@ function extractMethod(unit: SourceUnit, scopes: UnitScopes, range: Range): Code
   const inside = new Set<LocalName>();
   for (const t of idents) {
     if (WREN_KEYWORDS.has(t.text) || prevText(t) === ".") continue;
+    if (scopes.typeWords.has(t.start)) continue;
     const l = resolve(t);
     if (!l) continue;
     if (l.at.start >= from && l.at.start < to) {

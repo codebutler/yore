@@ -122,7 +122,10 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
     });
 
   function syncTree() {
-    tree.nodes(treeStore.roots()).expanded(treeStore.expanded()).value(currentPath);
+    tree
+      .nodes(treeStore.roots())
+      .expanded([...treeStore.expanded()])
+      .value(currentPath);
   }
 
   // The sidebar carries its own default 168px basis (a SplitView with no

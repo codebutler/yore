@@ -149,4 +149,10 @@ export const SAMPLES: readonly SampleEntry[] = [
     description: "No designed form: Main.run() builds its window in code; signals keep it current.",
     icon: "checkbox-on",
   },
+  {
+    file: "chat-room.wrench",
+    title: "Chat Room",
+    description: "A YoreNet chat room: Rooms.join, a channel, who comes and goes.",
+    icon: "users",
+  },
 ];

@@ -26,7 +26,10 @@ export const membersPrintDocument = (o: M.PrintDocument): ClassImpl<typeof D.Pri
       pageBreak: (_a, _c) => {
         o.pageBreak();
       },
-      pages: (_a, _c) => o.pages(),
+      pages: (_a, _c) => {
+        const r = o.pages();
+        return [...r];
+      },
     },
     events: {},
   };

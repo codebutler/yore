@@ -1,3 +1,4 @@
+import { colorPaint } from "../../toolkit.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import type { Rect, WidgetEvent, WidgetId } from "../../../platform/renderer/types.ts";
@@ -98,8 +99,13 @@ test("IconGrid marquee snaps to its local grid and uses a crosshair only while d
 
 test("IconGrid is one Tab stop with one focus ring: its own, or the selected tile's", () => {
   const ring = (grid: IconGrid) => grid.state.paint.states?.focus?.outline;
-  const own = { color: accentColor(0.55), width: 1, offset: -1, pattern: "dashed" };
-  const handedOff = { color: transparentColor(), width: 1, offset: -1, pattern: "dashed" };
+  const own = { color: colorPaint(accentColor(0.55)), width: 1, offset: -1, pattern: "dashed" };
+  const handedOff = {
+    color: colorPaint(transparentColor()),
+    width: 1,
+    offset: -1,
+    pattern: "dashed",
+  };
 
   const empty = new IconGrid();
   expect(empty.state.control.focusStop).toBe(true);

@@ -1,3 +1,4 @@
+import { Color } from "../../sdk/std/color.ts";
 import { CORE_FONT_ASSETS, WINDOW_TYPOGRAPHY } from "../../sdk/platform/font-assets.ts";
 import { expect, setDefaultTimeout, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -175,7 +176,7 @@ test("Skia body sizing targets the owned body and preserves collapsed presentati
   const app = calculator();
   try {
     const decoy = new WindowBody();
-    app.root.boxContent().w(60).h(40).p(5).border({ token: "accent" }, 2);
+    app.root.boxContent().w(60).h(40).p(5).border(Color.accent, 2);
     app.root.child(decoy).flush();
     const decoyWidth = app.tree.scene.get(decoy.id).state.layout.width;
     const authoredBodyLayout = app.tree.scene.get(app.root.id).state.layout;

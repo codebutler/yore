@@ -29,5 +29,29 @@ class Host {
       : ""
   }
 }
+// LocalHost_ is the synchronous twin, answered in the VM's own thread by
+// worker-placed modules (wren_host.c's fn_local): an id, then typed slots.
+class LocalHost_ {
+  foreign static local(a0)
+  foreign static local(a0,a1)
+  foreign static local(a0,a1,a2)
+  foreign static local(a0,a1,a2,a3)
+  foreign static local(a0,a1,a2,a3,a4)
+  foreign static local(a0,a1,a2,a3,a4,a5)
+  foreign static local(a0,a1,a2,a3,a4,a5,a6)
+  foreign static local(a0,a1,a2,a3,a4,a5,a6,a7)
+  foreign static local(a0,a1,a2,a3,a4,a5,a6,a7,a8)
+  foreign static local(a0,a1,a2,a3,a4,a5,a6,a7,a8,a9)
+  foreign static local(a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10)
+  foreign static local(a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11)
+  foreign static local(a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11,a12)
+  foreign static local(a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11,a12,a13)
+  foreign static local(a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11,a12,a13,a14)
+  foreign static local(a0,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11,a12,a13,a14,a15)
+}
+// Holds the id of an object the VM's thread made; collecting it frees that.
+foreign class LocalRef_ {
+  construct new(id) {}
+}
 `;
 }

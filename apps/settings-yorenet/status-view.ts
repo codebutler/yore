@@ -198,7 +198,7 @@ export function buildStatusView(): StatusViewHandle {
     .bg(accent(0.08))
     .borderBottom(accent(0.25))
     .child(
-      new Dot(11).bindColor(dotColor).bindShadows(
+      new Dot(11).bindLight(dotColor).bindShadows(
         computed(() =>
           online.get()
             ? [

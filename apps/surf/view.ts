@@ -318,11 +318,14 @@ function surfView(
     return servers().filter((s) => !s.isSelf).length;
   });
 
-  const toggleBtn = new StatusToggle(sidebarShown, {
+  const toggleBtn = new StatusToggle({
     icon: "sidebar",
     tipOn: "Hide sidebar",
     tipOff: "Show sidebar",
-  }).mR(6);
+  })
+    .bindPressed(sidebarShown)
+    .onToggle((on) => sidebarShown.set(on))
+    .mR(6);
 
   // ── Loading ─────────────────────────────────────────────────────────
 

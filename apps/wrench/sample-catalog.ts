@@ -90,6 +90,12 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "clock",
   },
   {
+    file: "bouncing-shapes.wrench",
+    title: "Bouncing Shapes",
+    description: "A Canvas animates: Update moves the balls, Paint draws every frame.",
+    icon: "paint-brush",
+  },
+  {
     file: "tic-tac-toe.wrench",
     title: "Tic-Tac-Toe",
     description: "Lines draw the board, nine Labels are the cells, a Shape marks the win.",

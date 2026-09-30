@@ -18,7 +18,7 @@
 // the binding closure — can reach them.
 
 import { type Y, type awarenessProtocol } from "../../vendor/yjs/yjs.mjs";
-import { hexColor, type Canvas, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
+import { colorPaint, hexColor, type Canvas, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
 import type { BrushDraft, BrushEntry } from "./brush-window.ts";
 import { createYoreLink } from "../../sdk/net/yorelink/internal/yorelink-doc.ts";
 import { applyStroke, newStrokeId, type StrokeEnvelope } from "./strokes.ts";
@@ -164,7 +164,7 @@ function renderCursors(entry: BrushShareEntry, cursors: Canvas): void {
         { type: "line", to: [cursor.x + 4, cursor.y + 10] },
         { type: "close" },
       ],
-      fill: hexColor(color),
+      fill: colorPaint(hexColor(color)),
     });
     const name = user.name || "";
     if (name) {
@@ -174,13 +174,13 @@ function renderCursors(entry: BrushShareEntry, cursors: Canvas): void {
           type: "rectangle",
           origin: [cursor.x + 10, cursor.y + 10],
           size: [w, 14],
-          fill: hexColor(color),
+          fill: colorPaint(hexColor(color)),
         },
         {
           type: "text",
           at: [cursor.x + 13, cursor.y + 12],
           text: name,
-          color: hexColor("#ffffff"),
+          color: colorPaint(hexColor("#ffffff")),
           size: 11,
           family: "display",
           baseline: "top",

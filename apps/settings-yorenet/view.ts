@@ -40,7 +40,7 @@ interface Hooks {
 // label (mirrors settings-sharing's `led()` recipe).
 function tabLed(on: ReadSignal<boolean>): Dot {
   return new Dot(8)
-    .bindColor(computed(() => (on.get() ? success(0.9) : transparent())))
+    .bindLight(computed(() => (on.get() ? success(0.9) : transparent())))
     .bindShadows(
       computed(() =>
         on.get()

@@ -65,7 +65,7 @@ export function create() {
       const musicButton = new ToolButton()
         .icon("music")
         .tooltip("Music (M)")
-        .bindActive(value.musicActive)
+        .bindPressed(value.musicActive)
         .onClick(() => {
           music.toggle();
           syncMusic();

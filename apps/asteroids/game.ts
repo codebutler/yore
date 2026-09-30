@@ -11,7 +11,7 @@ import type {
   ToyGameHandle,
 } from "../../sdk/lib/toy-shell/internal/types.ts";
 import { onGlobalKeys, onWindowBlur, type KeySample } from "../../sdk/platform/input.ts";
-import { rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
+import type { CanvasPrimitive, RgbColor } from "../../sdk/gui/toolkit.ts";
 import type { CanvasPathCommand } from "../../sdk/platform/renderer/types.ts";
 
 const SHIP_RADIUS = 9;
@@ -563,12 +563,12 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
   // ── Rendering ───────────────────────────────────────────────────────
   function render() {
     const dark = host.isDark();
-    const hex = (v: string, opacity = 1) => {
+    const hex = (v: string, opacity = 1): RgbColor => {
       const n = Number.parseInt(v.slice(1), 16);
-      return rgbColor((n >> 16) & 255, (n >> 8) & 255, n & 255, opacity);
+      return { rgb: [(n >> 16) & 255, (n >> 8) & 255, n & 255], opacity };
     };
     const fg = hex("#e2e8f0");
-    const dim = rgbColor(226, 232, 240, 0.55);
+    const dim: RgbColor = { rgb: [226, 232, 240], opacity: 0.55 };
     const accent = hex("#a7f3d0");
     const ufoColor = hex("#fca5a5");
     const ufoBulletColor = hex("#fbbf24");
@@ -642,7 +642,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
         type: "rectangle",
         origin: [0, 0],
         size: [W, H],
-        fill: rgbColor(2, 6, 23, 0.65),
+        fill: { rgb: [2, 6, 23], opacity: 0.65 },
       });
       if (phase === "paused") {
         primitives.push({
@@ -720,7 +720,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     a: Rock,
     cx: number,
     cy: number,
-    stroke: ReturnType<typeof rgbColor>,
+    stroke: RgbColor,
   ) {
     const pts = a.shape;
     const commands: CanvasPathCommand[] = pts.map(([x, y], i) => {
@@ -740,8 +740,8 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     s: Ship,
     cx: number,
     cy: number,
-    thrustColor: ReturnType<typeof rgbColor>,
-    stroke: ReturnType<typeof rgbColor>,
+    thrustColor: RgbColor,
+    stroke: RgbColor,
   ) {
     const r = SHIP_RADIUS;
     const transform = (x: number, y: number): [number, number] => [
@@ -788,7 +788,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     u: Ufo,
     cx: number,
     cy: number,
-    stroke: ReturnType<typeof rgbColor>,
+    stroke: RgbColor,
   ) {
     const r = u.r;
     const path = (points: [number, number][]) => {
@@ -825,11 +825,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
     ]);
   }
 
-  function drawHud(
-    primitives: CanvasPrimitive[],
-    fg: ReturnType<typeof rgbColor>,
-    dim: ReturnType<typeof rgbColor>,
-  ) {
+  function drawHud(primitives: CanvasPrimitive[], fg: RgbColor, dim: RgbColor) {
     if (!host.isWindowed) {
       primitives.push({
         type: "text",

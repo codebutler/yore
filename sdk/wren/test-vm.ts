@@ -50,6 +50,7 @@ export async function createTestVM(
     stdlib?: boolean;
     library?: string;
     methods?: Record<string, (arg: string) => unknown>;
+    localBindings?: VMOptions["localBindings"];
     binMethods?: Record<string, (arg: Uint8Array) => unknown>;
     hosts?: VMHosts;
     /** The program `Program` answers for (createVM's). */
@@ -65,6 +66,7 @@ export async function createTestVM(
     thread: opts.thread,
     ...(opts.library ? { library: opts.library } : {}),
     ...(opts.methods ? { methods: opts.methods } : {}),
+    ...(opts.localBindings ? { localBindings: opts.localBindings } : {}),
     ...(opts.binMethods ? { binMethods: opts.binMethods } : {}),
     ...(opts.hosts ? { hosts: opts.hosts } : {}),
     ...(opts.program ? { program: opts.program } : {}),

@@ -6,6 +6,47 @@ when it is stale. Change the TypeScript, then regenerate — never this file. Ea
 line is the canonical Wren signature, the host method it reaches (`(Wren)`:
 answered in the VM), and its types. See `.claude/rules/wren.md` § Bindings.
 
+## Paint (value, import "gui/drawing")
+
+How a shape is drawn: its colour and opacity, fill or stroke, and the stroke's width, ends and corners.
+
+- `static new()` (Wren) — `new()`. A paint that fills in the theme's foreground colour, fully opaque.
+- `color(_)` → `gui/drawing.Paint.color` — `color(color: Color) → Paint`. This paint in another colour (a theme colour follows the desktop).
+- `alpha(_)` → `gui/drawing.Paint.alpha` — `alpha(alpha: num) → Paint`. This paint at an opacity from 0 (invisible) to 1 (solid).
+- `fill()` → `gui/drawing.Paint.fill` — `fill() → Paint`. This paint filling shapes (the default).
+- `stroke()` → `gui/drawing.Paint.stroke` — `stroke() → Paint`. This paint stroking outlines, width pixels wide (1 unless given).
+- `stroke(_)` → `gui/drawing.Paint.stroke` — `stroke(width: num?) → Paint`. This paint stroking outlines, width pixels wide (1 unless given).
+- `cap(_)` → `gui/drawing.Paint.cap` — `cap(cap: "square" | "butt" | "round") → Paint`. This paint with open stroke ends drawn "butt" (flat, the default), "round" or "square".
+- `join(_)` → `gui/drawing.Paint.join` — `join(join: "round" | "miter" | "bevel") → Paint`. This paint with stroke corners drawn "miter" (sharp, the default), "round" or "bevel".
+- `antialias()` → `gui/drawing.Paint.antialias` — `antialias() → Paint`. This paint with smoothed edges (the default), or, given false, hard pixel edges.
+- `antialias(_)` → `gui/drawing.Paint.antialias` — `antialias(on: bool?) → Paint`. This paint with smoothed edges (the default), or, given false, hard pixel edges.
+- `getColor()` → `gui/drawing.Paint.getColor` — `getColor() → Color`. The colour this paint draws in.
+- `getAlpha()` → `gui/drawing.Paint.getAlpha` — `getAlpha() → num`. The opacity this paint draws at, 0 to 1.
+- `isStroke()` → `gui/drawing.Paint.isStroke` — `isStroke() → bool`. true when this paint strokes outlines instead of filling shapes.
+- `getStrokeWidth()` → `gui/drawing.Paint.getStrokeWidth` — `getStrokeWidth() → num`. How wide this paint strokes, in pixels.
+- `equals(_)` → `gui/drawing.Paint.equals` — `equals(other: Paint) → bool`. Whether other draws exactly as this paint does.
+
+## Painter (value, import "gui/drawing")
+
+What a Canvas's Paint event draws with: one frame of the canvas's picture.
+
+- `width` — `width: num`. The canvas's width, in pixels.
+- `height` — `height: num`. The canvas's height, in pixels.
+- `density` — `density: num`. Device pixels per pixel on the screen the canvas is on (2 on a HiDPI screen).
+- `clear()` → `gui/drawing.Painter.clear` — `clear()`. Fills the whole canvas with color, or makes it transparent (the canvas's background shows through) when given none.
+- `clear(_)` → `gui/drawing.Painter.clear` — `clear(color: Color?)`. Fills the whole canvas with color, or makes it transparent (the canvas's background shows through) when given none.
+- `drawRect(_,_,_,_,_)` → `gui/drawing.Painter.drawRect` — `drawRect(x: num, y: num, width: num, height: num, paint: Paint)`. Draws a rectangle with its top-left at x, y.
+- `drawCircle(_,_,_,_)` → `gui/drawing.Painter.drawCircle` — `drawCircle(x: num, y: num, radius: num, paint: Paint)`. Draws a circle around x, y.
+- `drawLine(_,_,_,_,_)` → `gui/drawing.Painter.drawLine` — `drawLine(x0: num, y0: num, x1: num, y1: num, paint: Paint)`. Draws a line from x0, y0 to x1, y1 (a filling paint draws it one pixel wide).
+- `drawText(_,_,_,_)` → `gui/drawing.Painter.drawText` — `drawText(text: string, x: num, y: num, paint: Paint)`. Draws text with its baseline starting at x, y, in font (the desktop's UI font unless given).
+- `drawText(_,_,_,_,_)` → `gui/drawing.Painter.drawText` — `drawText(text: string, x: num, y: num, paint: Paint, font: Font?)`. Draws text with its baseline starting at x, y, in font (the desktop's UI font unless given).
+- `save()` → `gui/drawing.Painter.save` — `save()`. Remembers the current transform, until the matching `restore`.
+- `restore()` → `gui/drawing.Painter.restore` — `restore()`. Goes back to the transform the matching `save` remembered.
+- `translate(_,_)` → `gui/drawing.Painter.translate` — `translate(dx: num, dy: num)`. Moves everything drawn after this by dx, dy.
+- `rotate(_)` → `gui/drawing.Painter.rotate` — `rotate(degrees: num)`. Turns everything drawn after this by degrees, clockwise, around the current origin.
+- `scale(_)` → `gui/drawing.Painter.scale` — `scale(sx: num)`. Scales everything drawn after this by sx across and sy down (sy is sx unless given).
+- `scale(_,_)` → `gui/drawing.Painter.scale` — `scale(sx: num, sy: num?)`. Scales everything drawn after this by sx across and sy down (sy is sx unless given).
+
 ## Form (class is Window, import "gui/form")
 
 A window that loads once, shows (or shows as a dialog) and closes: build its content in its Load handler, show it with `show()`, or ask something with `showDialog()` — which waits for the answer `close(result)` gives. Its frame switches are the window's (`Form.new({"frame": {"noResize": true}})`). The close box closes it (Unload runs first). A closed form is done: make another to show it again.
@@ -139,6 +180,35 @@ The caption of a Fieldset.
 - `static new()` (Wren) — `new()`. Makes a caption.
 - `static new(_)` (Wren) — `new(text: string?)`. Makes a caption.
 
+## LabeledToolButton (class is GhostButton, import "gui/toolkit")
+
+A toolbar button with its icon over its label — Archiver's Open/Extract strip, Machines' manager toolbar.
+
+- `static new()` (Wren) — `new()`. Makes a button showing the glyph `icon` over `label`.
+- `static new(_)` (Wren) — `new(icon: string?)`. Makes a button showing the glyph `icon` over `label`.
+- `static new(_,_)` (Wren) — `new(icon: string?, label: string?)`. Makes a button showing the glyph `icon` over `label`.
+
+## Throbber (class is Box, import "gui/toolkit")
+
+A small activity glyph that says something is loading while it is busy.
+
+- `static new()` (Wren) — `new()`. Makes a throbber showing the glyph `icon`.
+- `static new(_)` (Wren) — `new(icon: string?)`. Makes a throbber showing the glyph `icon`.
+- `loading` (Wren) — `loading: bool`. Marks it busy (loading) or idle.
+- `loading=(_)` (Wren) — `loading=(value: bool)`. Marks it busy (loading) or idle.
+- `loading()` → `gui/toolkit.Throbber.loading` — `loading()`. Marks it busy (loading) or idle.
+- `loading(_)` → `gui/toolkit.Throbber.loading` — `loading(on: bool?)`. Marks it busy (loading) or idle.
+- `isLoading()` → `gui/toolkit.Throbber.isLoading` — `isLoading() → bool`. Whether it is marked busy.
+- `bindLoading(_)` (Wren) — `bindLoading(signal: any)`. `loading()` that follows a signal.
+
+## StatusToggle (class is GhostButton, import "gui/toolkit")
+
+A small icon toggle for a status bar — show or hide a sidebar, mute. A click flips it and reports the new state through `onToggle`; `pressed` (or `bindPressed`) sets it from the app's own state.
+
+- `static new()` (Wren) — `new()`. Makes a toggle, off, with its glyphs and tooltips (a sidebar's, when none are given).
+- `static new(_)` (Wren) — `new(look: {icon: string, offIcon: string?, tipOn: string, tipOff: string}?)`. Makes a toggle, off, with its glyphs and tooltips (a sidebar's, when none are given).
+- `onToggle(_)` → `gui/toolkit.StatusToggle.onToggle` — `onToggle(fn: Fn(e))`. Runs when a click flips the toggle, with its new state.
+
 ## Radio (class is CheckControl, import "gui/toolkit")
 
 One of a set of options, only one of which is on: the radios with the same group name are a set.
@@ -146,6 +216,33 @@ One of a set of options, only one of which is on: the radios with the same group
 - `static new()` (Wren) — `new()`. Makes a radio, on or off.
 - `static new(_)` (Wren) — `new(checked: bool?)`. Makes a radio, on or off.
 - `group(_)` → `gui/toolkit.Radio.group` — `group(value: string)`. Sets the name of the set this radio belongs to.
+
+## Notice (class is Box, import "gui/toolkit")
+
+An inline banner with a tinted left rule: an info note, or an error.
+
+- `static new()` (Wren) — `new()`. Makes a banner in the "info" (accent) or "error" (danger) tone.
+- `static new(_)` (Wren) — `new(tone: ("info" | "error")?)`. Makes a banner in the "info" (accent) or "error" (danger) tone.
+
+## Badge (class is Widget, import "gui/toolkit")
+
+A small rounded pill for a count or a status ("3", "new").
+
+- `static new()` (Wren) — `new()`. Makes a badge, with its text if one is given.
+- `static new(_)` (Wren) — `new(text: string?)`. Makes a badge, with its text if one is given.
+
+## Dot (class is Box, import "gui/toolkit")
+
+A round status light — online, busy, off.
+
+- `static new()` (Wren) — `new()`. Makes a dot `size` pixels across.
+- `static new(_)` (Wren) — `new(size: num?)`. Makes a dot `size` pixels across.
+- `light(_)` → `gui/toolkit.Dot.light` — `light(color: Color)`. Lights the dot in a colour.
+- `bindLight(_)` (Wren) — `bindLight(signal: any)`. `light()` that follows a signal.
+- `ring(_)` → `gui/toolkit.Dot.ring` — `ring(color: Color)`. Draws a 1px ring inside the dot's edge.
+- `bindRing(_)` (Wren) — `bindRing(signal: any)`. `ring()` that follows a signal.
+- `glow(_)` → `gui/toolkit.Dot.glow` — `glow(blurColor: Color)`. Makes the dot glow: a soft halo in `blurColor` and a 2px ring.
+- `glow(_,_)` → `gui/toolkit.Dot.glow` — `glow(blurColor: Color, ringColor: Color?)`. Makes the dot glow: a soft halo in `blurColor` and a 2px ring.
 
 ## Progress (class is Widget, import "gui/toolkit")
 
@@ -209,6 +306,20 @@ A slider: the user drags its thumb (or uses the arrow keys) to pick a number in 
 - `getValue()` → `gui/toolkit.Slider.getValue` — `getValue() → num`. The value the slider shows.
 - `bindValue(_)` (Wren) — `bindValue(signal: any)`. Follows a signal with the slider's value.
 - `onInput(_)` → `gui/toolkit.Slider.onInput` — `onInput(fn: Fn(e))`. The user moved the thumb: the new value.
+
+## ToolbarSeparator (class is Box, import "gui/toolkit")
+
+A thin vertical rule between groups of toolbar buttons. In an overflowed toolbar it becomes a menu separator.
+
+- `static new()` (Wren) — `new()`. Makes a separator.
+
+## EmptyState (class is Label, import "gui/toolkit")
+
+The dim, italic note an empty list or pane shows ("No tasks yet").
+
+- `static new()` (Wren) — `new()`. Makes a note with its text; with no text it centres itself over its parent.
+- `static new(_)` (Wren) — `new(text: string?)`. Makes a note with its text; with no text it centres itself over its parent.
+- `static new(_,_)` (Wren) — `new(text: string?, opts: {overlay: bool?, variant: ("inline" | "overlay" | "padded-overlay")?}?)`. Makes a note with its text; with no text it centres itself over its parent.
 
 ## Widget (class is WidgetNode, import "gui/toolkit")
 
@@ -337,12 +448,12 @@ The base of every widget: its text, children, layout, colours and input events.
 - `verticalAlignment(_)` → `gui/toolkit.Widget.verticalAlignment` — `verticalAlignment(value: "top" | "bottom" | "middle")`. Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.
 - `getVerticalAlignment()` → `gui/toolkit.Widget.getVerticalAlignment` — `getVerticalAlignment() → "top" | "bottom" | "middle"`. Where the content sits between the top and bottom edges ("top" where none was set).
 - `rounded(_)` → `gui/toolkit.Widget.rounded` — `rounded(value: num)`. Rounds the widget's corners, by a radius in pixels.
-- `border(_)` → `gui/toolkit.Widget.border` — `border(color: ThemeColor)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
-- `border(_,_)` → `gui/toolkit.Widget.border` — `border(color: ThemeColor, width: num?)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
-- `border(_,_,_)` → `gui/toolkit.Widget.border` — `border(color: ThemeColor, width: num?, pattern: ("solid" | "dotted" | "dashed")?)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
+- `border(_)` → `gui/toolkit.Widget.border` — `border(color: Color)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
+- `border(_,_)` → `gui/toolkit.Widget.border` — `border(color: Color, width: num?)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
+- `border(_,_,_)` → `gui/toolkit.Widget.border` — `border(color: Color, width: num?, pattern: ("solid" | "dotted" | "dashed")?)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
 - `noBorder()` → `gui/toolkit.Widget.noBorder` — `noBorder()`. Removes the widget's border.
-- `color(_)` → `gui/toolkit.Widget.color` — `color(value: ThemeColor)`. Sets the colour of the widget's text.
-- `bg(_)` → `gui/toolkit.Widget.bg` — `bg(value: ThemeColor)`. Sets the widget's background colour.
+- `color(_)` → `gui/toolkit.Widget.color` — `color(value: Color)`. Sets the colour of the widget's text.
+- `bg(_)` → `gui/toolkit.Widget.bg` — `bg(value: Color)`. Sets the widget's background colour.
 - `opacity(_)` → `gui/toolkit.Widget.opacity` — `opacity(value: num)`. Sets how opaque the widget is, from 0 (invisible) to 1.
 - `colorScheme()` → `gui/toolkit.Widget.colorScheme` — `colorScheme()`. Paint this subtree as the desktop would in light or dark mode — theme colours and light/dark pairs resolve for that mode, in the user's current accent — whatever mode the desktop is in; null follows the desktop. For previews (Wrench's designer), not for app chrome.
 - `colorScheme(_)` → `gui/toolkit.Widget.colorScheme` — `colorScheme(mode: ("light" | "dark")?)`. Paint this subtree as the desktop would in light or dark mode — theme colours and light/dark pairs resolve for that mode, in the user's current accent — whatever mode the desktop is in; null follows the desktop. For previews (Wrench's designer), not for app chrome.
@@ -381,7 +492,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `verticalText()` → `gui/toolkit.Widget.verticalText` — `verticalText()`. Set text top to bottom — a sideways label on a vertical tab strip.
 - `strike()` → `gui/toolkit.Widget.strike` — `strike()`. Draws a line through the widget's text.
 - `underline()` → `gui/toolkit.Widget.underline` — `underline()`. Underlines the widget's text, in a colour if one is given.
-- `underline(_)` → `gui/toolkit.Widget.underline` — `underline(color: ThemeColor?)`. Underlines the widget's text, in a colour if one is given.
+- `underline(_)` → `gui/toolkit.Widget.underline` — `underline(color: Color?)`. Underlines the widget's text, in a colour if one is given.
 - `italic()` → `gui/toolkit.Widget.italic` — `italic()`. Makes the widget's text italic.
 - `reorderItem(_)` → `gui/toolkit.Widget.reorderItem` — `reorderItem(id: string)`. Mark this widget as one stable item inside its nearest reorderable host.
 - `noDrag()` → `gui/toolkit.Widget.noDrag` — `noDrag()`. Prevent a nested affordance (for example a tab close button) from starting its ancestor reorder item's drag stream.
@@ -449,7 +560,7 @@ The base of every widget: its text, children, layout, colours and input events.
 A plain container for other widgets.
 
 - `static new()` (Wren) — `new()`. Makes an empty box.
-- `static new(_)` (Wren) — `new(recipe: ("input" | "window" | "button" | "link" | "plain" | "toolbar" | "tool-button" | "tint-button" | "ghost-button" | "bare-input" | "select" | "listbox" | "list-row" | "scroll-region" | "data-table-header" | "data-table-header-sortable" | "segmented-bar" | "segmented-item" | "segmented-pill-bar" | "segmented-pill-item" | "tabs" | "tab" | "tabs-subtle" | "tab-subtle" | "tabs-connected" | "tab-connected" | "tab-panel" | "taskbar-start" | "status-bar" | "throbber" | "progress" | "progress-chunky" | "paper-window" | "ruled-note" | "empty-state" | "card-table-scene" | "card-table-felt" | "card-pile" | "card-pile-clear" | "icon-grid" | "icon-grid-tile" | "playing-card" | "playing-card-back" | "card-status" | "lcd-device-shell" | "lcd-bezel" | "lcd-glow" | "lcd-button" | "lcd-brand")?)`. Makes an empty box.
+- `static new(_)` (Wren) — `new(recipe: ("input" | "link" | "plain" | "window" | "toolbar" | "tool-button" | "button" | "tint-button" | "ghost-button" | "bare-input" | "select" | "listbox" | "list-row" | "scroll-region" | "data-table-header" | "data-table-header-sortable" | "segmented-bar" | "segmented-item" | "segmented-pill-bar" | "segmented-pill-item" | "tabs" | "tab" | "tabs-subtle" | "tab-subtle" | "tabs-connected" | "tab-connected" | "tab-panel" | "taskbar-start" | "status-bar" | "throbber" | "progress" | "progress-chunky" | "paper-window" | "ruled-note" | "empty-state" | "card-table-scene" | "card-table-felt" | "card-pile" | "card-pile-clear" | "icon-grid" | "icon-grid-tile" | "playing-card" | "playing-card-back" | "card-status" | "lcd-device-shell" | "lcd-bezel" | "lcd-glow" | "lcd-button" | "lcd-brand")?)`. Makes an empty box.
 
 ## Column (class is Widget, import "gui/toolkit")
 
@@ -479,12 +590,26 @@ A push button: the user clicks it (or presses Enter or Space on it) to act.
 
 - `static new()` (Wren) — `new()`. Makes a button with a label.
 - `static new(_)` (Wren) — `new(labelOrRecipe: string?)`. Makes a button with a label.
-- `type(_)` → `gui/toolkit.Button.type` — `type(value: "button" | "submit" | "reset")`. Sets what the button does in a form: "button" (nothing more), "submit" or "reset".
+- `type(_)` → `gui/toolkit.Button.type` — `type(value: "submit" | "button" | "reset")`. Sets what the button does in a form: "button" (nothing more), "submit" or "reset".
 - `tint()` → `gui/toolkit.Button.tint` — `tint()`. Gives the button the tinted face of a secondary action.
 - `dialog()` → `gui/toolkit.Button.dialog` — `dialog()`. Gives the button a dialog's button face; `primary` marks the one Enter presses.
 - `dialog(_)` → `gui/toolkit.Button.dialog` — `dialog(opts: {primary: bool?, mobile: bool?}?)`. Gives the button a dialog's button face; `primary` marks the one Enter presses.
 - `icon(_)` → `gui/toolkit.Button.icon` — `icon(name: string)`. Puts an icon (and a label, if given) on the button.
 - `icon(_,_)` → `gui/toolkit.Button.icon` — `icon(name: string, label: string?)`. Puts an icon (and a label, if given) on the button.
+
+## Canvas (class is Widget, import "gui/toolkit")
+
+A surface a program draws on, one frame at a time.
+
+- `static new()` (Wren) — `new()`. Makes an empty canvas.
+- `animate` (Wren) — `animate: bool`. Asks for a new frame every display frame — an Update, then a Paint — or, given false, only when the picture needs drawing again.
+- `animate=(_)` (Wren) — `animate=(value: bool)`. Asks for a new frame every display frame — an Update, then a Paint — or, given false, only when the picture needs drawing again.
+- `animate()` → `gui/toolkit.Canvas.animate` — `animate()`. Asks for a new frame every display frame — an Update, then a Paint — or, given false, only when the picture needs drawing again.
+- `animate(_)` → `gui/toolkit.Canvas.animate` — `animate(on: bool?)`. Asks for a new frame every display frame — an Update, then a Paint — or, given false, only when the picture needs drawing again.
+- `getAnimate()` → `gui/toolkit.Canvas.getAnimate` — `getAnimate() → bool`. Whether the canvas asks for a frame every display frame.
+- `refresh()` → `gui/toolkit.Canvas.refresh` — `refresh()`. Asks for the picture again (a Paint, with no Update).
+- `onPaint(_)` → `gui/toolkit.Canvas.onPaint` — `onPaint(fn: Fn(e))`. The canvas needs its picture: draw all of it with `e.painter`.
+- `onUpdate(_)` → `gui/toolkit.Canvas.onUpdate` — `onUpdate(fn: Fn(e))`. A new frame is starting while the canvas animates: move things on by `e.elapsed` seconds (Paint follows).
 
 ## Checkbox (class is CheckControl, import "gui/toolkit")
 
@@ -548,6 +673,15 @@ The base of Input and TextArea: an editable text value, with its editing events.
 - `onKeys(_)` → `gui/toolkit.TextControl.onKeys` — `onKeys(fn: Fn(e))`. Compatibility key sample for fields that need imperative consume / preventDefault hooks. New code can use onKey() and return a retained event response directly.
 - `onCommit(_)` → `gui/toolkit.TextControl.onCommit` — `onCommit(fn: Fn(e))`. Commit a native editing gesture (`change`), distinct from live input.
 - `onBlurValue(_)` → `gui/toolkit.TextControl.onBlurValue` — `onBlurValue(fn: Fn(e))`. The field lost the focus: its text.
+
+## Icon (class is Widget, import "gui/toolkit")
+
+A pixel icon from the desktop's glyph set ("folder", "play", …), tinted in the text colour.
+
+- `static new()` (Wren) — `new()`. Makes an icon showing the glyph `name` (a star when none is given).
+- `static new(_)` (Wren) — `new(name: string?)`. Makes an icon showing the glyph `name` (a star when none is given).
+- `name(_)` → `gui/toolkit.Icon.name` — `name(value: string)`. Shows another glyph.
+- `bindName(_)` (Wren) — `bindName(signal: any)`. `name()` that follows a signal.
 
 ## Image (class is Widget, import "gui/toolkit")
 
@@ -797,33 +931,45 @@ A drawn figure — rectangle, square, oval, circle, or a rounded rectangle or sq
 - `strokeWidth(_)` → `gui/toolkit.Shape.strokeWidth` — `strokeWidth(value: num)`. Sets the outline's width, in pixels (at least 1).
 - `getStrokeWidth()` → `gui/toolkit.Shape.getStrokeWidth` — `getStrokeWidth() → num`. The outline's width, in pixels.
 
+## Panel (class is Box, import "gui/toolkit")
+
+A titled, bordered box that groups related content. `section(icon, title)` makes it a settings page's framed section.
+
+- `static new()` (Wren) — `new()`. Makes a panel, with a small caption title if one is given.
+- `static new(_)` (Wren) — `new(title: string?)`. Makes a panel, with a small caption title if one is given.
+- `titleWidget` → `gui/toolkit.Panel.titleWidget` — `titleWidget: Label? (read-only)`. The title label, when the panel was made with a title.
+- `borderless()` → `gui/toolkit.Panel.borderless` — `borderless()`. Drops the border, tint and padding: the panel only groups.
+- `headerBand(_)` → `gui/toolkit.Panel.headerBand` — `headerBand(children: WidgetNode | List<WidgetNode>)`. Accent-tinted header band across the panel width. This is the retained counterpart of the compatibility Panel's section-header recipe, kept here so app migrations do not duplicate its typography and spacing.
+- `headerBand(_,_)` → `gui/toolkit.Panel.headerBand` — `headerBand(children: WidgetNode | List<WidgetNode>, color: Color?)`. Accent-tinted header band across the panel width. This is the retained counterpart of the compatibility Panel's section-header recipe, kept here so app migrations do not duplicate its typography and spacing.
+- `section(_,_)` → `gui/toolkit.Panel.section` — `section(icon: string, title: string)`. A framed section of a settings or details page: a thin rounded border on the window's colour, and a band across the top with a glyph and the section's title. Its body is what you add after; it pads itself.
+
 ## Style (class, import "gui/toolkit")
 
 How a widget looks in one of its states: a background, a colour, a border, an outline, a weight… Build one and give it to the state: `hover(style)`, `active(style)`, `selectedStyle(style)`, `focusStyle(style)`. Only what it sets changes; the rest stays the widget's own.
 
 - `static new()` (Wren) — `new()`. Makes an empty style: it changes nothing until you set something.
-- `bg(_)` → `gui/toolkit.Style.bg` — `bg(value: ThemeColor)`. Sets the background colour.
-- `color(_)` → `gui/toolkit.Style.color` — `color(value: ThemeColor)`. Sets the text colour.
+- `bg(_)` → `gui/toolkit.Style.bg` — `bg(value: Color)`. Sets the background colour.
+- `color(_)` → `gui/toolkit.Style.color` — `color(value: Color)`. Sets the text colour.
 - `opacity(_)` → `gui/toolkit.Style.opacity` — `opacity(value: num)`. Sets how opaque the widget is, from 0 (invisible) to 1.
 - `weight(_)` → `gui/toolkit.Style.weight` — `weight(value: "normal" | "bold" | "medium" | num)`. Sets the text's weight: "normal", "medium", "bold", or a number (400, 700).
-- `border(_)` → `gui/toolkit.Style.border` — `border(color: ThemeColor)`. Sets a border all round: its colour, width in pixels and pattern.
-- `border(_,_)` → `gui/toolkit.Style.border` — `border(color: ThemeColor, width: num?)`. Sets a border all round: its colour, width in pixels and pattern.
-- `border(_,_,_)` → `gui/toolkit.Style.border` — `border(color: ThemeColor, width: num?, pattern: ("solid" | "dotted" | "dashed")?)`. Sets a border all round: its colour, width in pixels and pattern.
-- `borderBottom(_)` → `gui/toolkit.Style.borderBottom` — `borderBottom(color: ThemeColor)`. Sets a border along the bottom edge only.
-- `borderBottom(_,_)` → `gui/toolkit.Style.borderBottom` — `borderBottom(color: ThemeColor, width: num?)`. Sets a border along the bottom edge only.
-- `borderBottom(_,_,_)` → `gui/toolkit.Style.borderBottom` — `borderBottom(color: ThemeColor, width: num?, pattern: ("solid" | "dotted" | "dashed")?)`. Sets a border along the bottom edge only.
-- `outline(_)` → `gui/toolkit.Style.outline` — `outline(color: ThemeColor)`. Sets an outline outside the border (a focus ring): colour, width, how far out, pattern.
-- `outline(_,_)` → `gui/toolkit.Style.outline` — `outline(color: ThemeColor, width: num?)`. Sets an outline outside the border (a focus ring): colour, width, how far out, pattern.
-- `outline(_,_,_)` → `gui/toolkit.Style.outline` — `outline(color: ThemeColor, width: num?, offset: num?)`. Sets an outline outside the border (a focus ring): colour, width, how far out, pattern.
-- `outline(_,_,_,_)` → `gui/toolkit.Style.outline` — `outline(color: ThemeColor, width: num?, offset: num?, pattern: ("solid" | "dotted" | "dashed")?)`. Sets an outline outside the border (a focus ring): colour, width, how far out, pattern.
-- `shadow(_)` → `gui/toolkit.Style.shadow` — `shadow(color: ThemeColor)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
-- `shadow(_,_)` → `gui/toolkit.Style.shadow` — `shadow(color: ThemeColor, offsetX: num?)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
-- `shadow(_,_,_)` → `gui/toolkit.Style.shadow` — `shadow(color: ThemeColor, offsetX: num?, offsetY: num?)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
-- `shadow(_,_,_,_)` → `gui/toolkit.Style.shadow` — `shadow(color: ThemeColor, offsetX: num?, offsetY: num?, blur: num?)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
-- `shadow(_,_,_,_,_)` → `gui/toolkit.Style.shadow` — `shadow(color: ThemeColor, offsetX: num?, offsetY: num?, blur: num?, spread: num?)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
+- `border(_)` → `gui/toolkit.Style.border` — `border(color: Color)`. Sets a border all round: its colour, width in pixels and pattern.
+- `border(_,_)` → `gui/toolkit.Style.border` — `border(color: Color, width: num?)`. Sets a border all round: its colour, width in pixels and pattern.
+- `border(_,_,_)` → `gui/toolkit.Style.border` — `border(color: Color, width: num?, pattern: ("solid" | "dotted" | "dashed")?)`. Sets a border all round: its colour, width in pixels and pattern.
+- `borderBottom(_)` → `gui/toolkit.Style.borderBottom` — `borderBottom(color: Color)`. Sets a border along the bottom edge only.
+- `borderBottom(_,_)` → `gui/toolkit.Style.borderBottom` — `borderBottom(color: Color, width: num?)`. Sets a border along the bottom edge only.
+- `borderBottom(_,_,_)` → `gui/toolkit.Style.borderBottom` — `borderBottom(color: Color, width: num?, pattern: ("solid" | "dotted" | "dashed")?)`. Sets a border along the bottom edge only.
+- `outline(_)` → `gui/toolkit.Style.outline` — `outline(color: Color)`. Sets an outline outside the border (a focus ring): colour, width, how far out, pattern.
+- `outline(_,_)` → `gui/toolkit.Style.outline` — `outline(color: Color, width: num?)`. Sets an outline outside the border (a focus ring): colour, width, how far out, pattern.
+- `outline(_,_,_)` → `gui/toolkit.Style.outline` — `outline(color: Color, width: num?, offset: num?)`. Sets an outline outside the border (a focus ring): colour, width, how far out, pattern.
+- `outline(_,_,_,_)` → `gui/toolkit.Style.outline` — `outline(color: Color, width: num?, offset: num?, pattern: ("solid" | "dotted" | "dashed")?)`. Sets an outline outside the border (a focus ring): colour, width, how far out, pattern.
+- `shadow(_)` → `gui/toolkit.Style.shadow` — `shadow(color: Color)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
+- `shadow(_,_)` → `gui/toolkit.Style.shadow` — `shadow(color: Color, offsetX: num?)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
+- `shadow(_,_,_)` → `gui/toolkit.Style.shadow` — `shadow(color: Color, offsetX: num?, offsetY: num?)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
+- `shadow(_,_,_,_)` → `gui/toolkit.Style.shadow` — `shadow(color: Color, offsetX: num?, offsetY: num?, blur: num?)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
+- `shadow(_,_,_,_,_)` → `gui/toolkit.Style.shadow` — `shadow(color: Color, offsetX: num?, offsetY: num?, blur: num?, spread: num?)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
 - `underline()` → `gui/toolkit.Style.underline` — `underline()`. Underlines the text (in `color`, or the text's own).
-- `underline(_)` → `gui/toolkit.Style.underline` — `underline(color: ThemeColor?)`. Underlines the text (in `color`, or the text's own).
-- `cursor(_)` → `gui/toolkit.Style.cursor` — `cursor(value: "none" | "pointer" | "default" | "text" | "grab" | "grabbing" | "move" | "cell" | "copy" | "crosshair" | "not-allowed" | "zoom-in" | "col-resize" | "row-resize" | "ew-resize" | "ns-resize" | "nesw-resize" | "nwse-resize")`. Sets the pointer's shape over the widget ("pointer", "text", "move"…).
+- `underline(_)` → `gui/toolkit.Style.underline` — `underline(color: Color?)`. Underlines the text (in `color`, or the text's own).
+- `cursor(_)` → `gui/toolkit.Style.cursor` — `cursor(value: "none" | "pointer" | "text" | "move" | "default" | "grab" | "grabbing" | "cell" | "copy" | "crosshair" | "not-allowed" | "zoom-in" | "col-resize" | "row-resize" | "ew-resize" | "ns-resize" | "nesw-resize" | "nwse-resize")`. Sets the pointer's shape over the widget ("pointer", "text", "move"…).
 
 ## Paragraph (class is Widget, import "gui/toolkit")
 
@@ -831,6 +977,15 @@ A paragraph of text.
 
 - `static new()` (Wren) — `new()`. Makes a paragraph with its text.
 - `static new(_)` (Wren) — `new(text: string?)`. Makes a paragraph with its text.
+
+## SectionHeader (class is Label, import "gui/toolkit")
+
+The small uppercase caption over a group, a list or a panel section.
+
+- `static new()` (Wren) — `new()`. Makes a caption, with its text if one is given.
+- `static new(_)` (Wren) — `new(text: string?)`. Makes a caption, with its text if one is given.
+- `divider()` → `gui/toolkit.SectionHeader.divider` — `divider()`. Adds a hairline under the caption.
+- `divider(_)` → `gui/toolkit.SectionHeader.divider` — `divider(color: Color?)`. Adds a hairline under the caption.
 
 ## SelectList (class is Widget, import "gui/toolkit")
 
@@ -886,6 +1041,17 @@ A text field for several lines.
 - `autoGrow()` → `gui/toolkit.TextArea.autoGrow` — `autoGrow()`. Grows the area with its text, up to maxRows lines.
 - `autoGrow(_)` → `gui/toolkit.TextArea.autoGrow` — `autoGrow(maxRows: num?)`. Grows the area with its text, up to maxRows lines.
 - `resizable(_)` → `gui/toolkit.TextArea.resizable` — `resizable(mode: "none" | "horizontal" | "vertical" | "both")`. Sets which way the user can resize the area: "both", "horizontal", "vertical" or "none".
+
+## ToolButton (class is Button, import "gui/toolkit")
+
+A toolbar button. `icon(name)` makes it the borderless icon face; a menu makes pressing it open an anchored menu, and the renderer draws the menu caret on it. `shortcut(hint)` adds the key to the tooltip.
+
+- `static new()` (Wren) — `new()`. Makes a toolbar button, with a text label if one is given.
+- `static new(_)` (Wren) — `new(label: string?)`. Makes a toolbar button, with a text label if one is given.
+- `shortcut()` → `gui/toolkit.ToolButton.shortcut` — `shortcut()`. The keyboard shortcut that runs the same command, as display text ("F5", "Ctrl+Shift+F8") — derive it from the app's keymap rather than writing it by hand. The tooltip reads "Start (F5)"; the accessible name stays the bare label. A hint only: the key is bound by the keymap.
+- `shortcut(_)` → `gui/toolkit.ToolButton.shortcut` — `shortcut(hint: string?)`. The keyboard shortcut that runs the same command, as display text ("F5", "Ctrl+Shift+F8") — derive it from the app's keymap rather than writing it by hand. The tooltip reads "Start (F5)"; the accessible name stays the bare label. A hint only: the key is bound by the keymap.
+- `dropdown()` → `gui/toolkit.ToolButton.dropdown` — `dropdown()`. A LABELED menu button that picks a value ("Run: Form1", a configuration): the renderer draws a caret after the label, in right padding this reserves. Pair with `.menu(…)`. An icon-only menu button needs no call (its corner caret is automatic), and a menubar item (`MenuButton`: File, Help) stays without one.
+- `noMenuCaret()` → `gui/toolkit.ToolButton.noMenuCaret` — `noMenuCaret()`. An icon menu button whose glyph already says "menu" (a ⋯) draws no corner caret.
 
 ## Window (class is Widget, import "gui/toolkit")
 
@@ -974,6 +1140,13 @@ A run of text inside a line.
 - `static new()` (Wren) — `new()`. Makes a run of text from strings and runs, in order.
 - `static new(_)` (Wren) — `new(parts: (string | Run | List<string | Run>)?)`. Makes a run of text from strings and runs, in order.
 
+## GhostButton (class is Button, import "gui/toolkit")
+
+A button with no chrome of its own: a row's inline action, a close glyph. Pair it with `reveal()` inside a `group()` row to show it on hover.
+
+- `static new()` (Wren) — `new()`. Makes a chromeless button, with a text label if one is given.
+- `static new(_)` (Wren) — `new(label: string?)`. Makes a chromeless button, with a text label if one is given.
+
 ## Input (class is TextControl, import "gui/toolkit")
 
 A one-line text field.
@@ -989,6 +1162,33 @@ A one-line text field.
 - `type(_)` → `gui/toolkit.Input.type` — `type(value: "number" | "text" | "search" | "url" | "date" | "time" | "range" | "password")`. `"color"` is deliberately absent — use the toolkit's `ColorPicker`.
 - `numericBounds(_)` → `gui/toolkit.Input.numericBounds` — `numericBounds(opts: {min: num?, max: num?, step: num?})`. Sets the smallest and largest number the field takes, and its step.
 - `flat()` → `gui/toolkit.Input.flat` — `flat()`. The historical flat-input class lost its transparent resting face to the more-specific global input rule. Preserve what main actually paints: standard input chrome at rest, with the class's hover/focus refinements.
+
+## Toolbar (class is Box, import "gui/toolkit")
+
+A row of tool buttons along the top of a window. When the window is too narrow, the trailing buttons move into a » menu at its end and come back when there is room.
+
+- `static new()` (Wren) — `new()`. Makes an empty toolbar.
+
+## MenuButton (class is ToolButton, import "gui/toolkit")
+
+A labeled menubar item (File, Emulation, Help) that owns an anchored popup menu — `ToolButton.menu()` with a text label. Like a Win32 menubar item it draws no arrow: the label is the affordance, `hasPopup: "menu"` announces it, and the button stays held down while its menu is open. An icon-only menu button is a `ToolButton().icon(…).menu(…)`, whose caret the renderer draws because an icon alone does not say "menu".
+
+
+## IconButton (class is GhostButton, import "gui/toolkit")
+
+A standalone icon-only button, outside a toolbar.
+
+- `static new()` (Wren) — `new()`. Makes a button showing the glyph `icon`; `label` is its tooltip and accessible name.
+- `static new(_)` (Wren) — `new(icon: string?)`. Makes a button showing the glyph `icon`; `label` is its tooltip and accessible name.
+- `static new(_,_)` (Wren) — `new(icon: string?, label: string?)`. Makes a button showing the glyph `icon`; `label` is its tooltip and accessible name.
+- `iconName(_)` → `gui/toolkit.IconButton.iconName` — `iconName(name: string)`. Swap the glyph — a toggle whose face shows its state.
+- `iconSize(_)` → `gui/toolkit.IconButton.iconSize` — `iconSize(px: num)`. Sets the glyph's size in pixels (16 by default).
+
+## StatusBar (class is Box, import "gui/toolkit")
+
+The strip along the bottom of a window: status text, counts, small toggles. Every window footer is one.
+
+- `static new()` (Wren) — `new()`. Makes an empty status bar.
 
 ## Rect (value, import "gui/toolkit")
 
@@ -1020,18 +1220,6 @@ A length: pixels, ems, characters, a percentage of the parent, a share of the vi
 - `operator` — `operator: ("add" | "subtract")?`. A calculation's "add" or "subtract".
 - `right` — `right: Length?`. A calculation's second length.
 - `name` — `name: ("safe-area-inset-top" | "safe-area-inset-right" | "safe-area-inset-bottom" | "safe-area-inset-left")?`. The safe-area inset an environment length names.
-
-## ThemeColor (value, import "gui/toolkit")
-
-A colour a widget paints: a theme token (accent, foreground…, with an opacity), a mix of two, a light/dark pair, or a fixed RGB.
-
-- `token` — `token: ("warning" | "accent" | "background" | "foreground" | "success" | "danger" | "share" | "input" | "inherit" | "window" | "button")?`. The theme colour's name ("accent", "foreground", "window"…).
-- `opacity` — `opacity: num?`. How opaque, from 0 to 1.
-- `mix` — `mix: List<ThemeColor>?`. The two colours a mix blends.
-- `ratio` — `ratio: num?`. Fraction contributed by the first color, from 0 through 1.
-- `light` — `light: ThemeColor?`. The colour in light mode.
-- `dark` — `dark: ThemeColor?`. The colour in dark mode.
-- `rgb` — `rgb: List<num>?`. Red, green and blue, each from 0 to 255.
 
 ## DragStartSample (value, import "gui/toolkit")
 
@@ -1183,6 +1371,21 @@ The modifier keys held during an event: shift, ctrl, alt and meta.
 - `ctrl` — `ctrl: bool`. Whether Control was held.
 - `meta` — `meta: bool`. Whether Meta (Command) was held.
 
+## CanvasPaintEvent (value, import "gui/toolkit")
+
+What a Canvas's Paint event carries.
+
+- `painter` — `painter: Painter`. Draws this frame of the canvas's picture (only during this event).
+- `source` — `source: Canvas?`. The object the event happened to: the one whose handler or block it is.
+
+## CanvasUpdateEvent (value, import "gui/toolkit")
+
+What a Canvas's Update event carries.
+
+- `elapsed` — `elapsed: num`. Seconds since the last Update (0 the first time).
+- `now` — `now: num`. When this frame started, in milliseconds on the desktop's clock.
+- `source` — `source: Canvas?`. The object the event happened to: the one whose handler or block it is.
+
 ## TextControlKeySample (value, import "gui/toolkit")
 
 A key stroke in a text field: the key, its code, and the modifier keys held.
@@ -1221,6 +1424,13 @@ The page a window's prints start from (`Window.pageSetup`).
 
 - `orientation` — `orientation: ("portrait" | "landscape")?`. Portrait (the default) or landscape.
 - `margin` — `margin: ("normal" | "narrow" | "none")?`. The page margin: the browser's normal one, narrow, or none.
+
+## StatusToggleToggleEvent (value, import "gui/toolkit")
+
+What a StatusToggle's Toggle event carries.
+
+- `on` — `on: bool`. Runs when a click flips the toggle, with its new state.
+- `source` — `source: StatusToggle?`. The object the event happened to: the one whose handler or block it is.
 
 ## SliderInputEvent (value, import "gui/toolkit")
 
@@ -1693,7 +1903,7 @@ A colour: a theme colour that follows the desktop, a fixed "#rrggbb", or a pair 
 - `static hex(_)` → `std/color.Color.hex` — `hex(value: string) → Color`. A fixed colour, the same in light and dark mode, from "#rrggbb" or "#rgb".
 - `static rgb(_,_,_)` → `std/color.Color.rgb` — `rgb(red: num, green: num, blue: num) → Color`. A fixed colour from red, green and blue, each 0 to 255.
 - `static adaptive(_,_)` → `std/color.Color.adaptive` — `adaptive(light: string, dark: string) → Color`. A colour that is light in light mode and dark in dark mode (each "#rrggbb").
-- `static parse(_)` → `std/color.Color.parse` — `parse(text: string) → Color?`. The colour a text names, or null: a theme colour ("accent"), a hex ("#336699") or an adaptive pair ("#336699/#88aadd") — what toString writes.
+- `static parse(_)` → `std/color.Color.parse` — `parse(text: string) → Color?`. The colour a text names, or null: a theme colour ("accent"), a hex ("#336699") or an adaptive pair ("#336699/#88aadd"), optionally followed by "@" and an opacity ("accent@0.12") — what toString writes.
 - `static normalizeHex(_)` → `std/color.Color.normalizeHex` — `normalizeHex(input: string) → string?`. The canonical lowercase "#rrggbb" for "#rgb", "#rrggbb" or either without the hash, or null when the text is not a hex colour.
 - `static tokens` → `std/color.Color.tokens` — `tokens: List<string> (read-only)`. The names of the theme colours, in the order pickers offer them.
 - `static accent` → `std/color.Color.accent` — `accent: Color (read-only)`. The desktop's accent colour.
@@ -1706,6 +1916,7 @@ A colour: a theme colour that follows the desktop, a fixed "#rrggbb", or a pair 
 - `static warning` → `std/color.Color.warning` — `warning: Color (read-only)`. The desktop's colour for warnings.
 - `static danger` → `std/color.Color.danger` — `danger: Color (read-only)`. The desktop's colour for errors and destructive actions.
 - `static share` → `std/color.Color.share` — `share: Color (read-only)`. The desktop's colour for shared things.
+- `static transparent` → `std/color.Color.transparent` — `transparent: Color (read-only)`. No colour at all: black at opacity 0.
 - `static black` → `std/color.Color.black` — `black: Color (read-only)`. Black, #000000.
 - `static white` → `std/color.Color.white` — `white: Color (read-only)`. White, #ffffff.
 - `static gray` → `std/color.Color.gray` — `gray: Color (read-only)`. Gray, #808080.
@@ -1727,9 +1938,11 @@ A colour: a theme colour that follows the desktop, a fixed "#rrggbb", or a pair 
 - `dark` — `dark: string`. The hex painted in dark mode ("" for a theme colour; the same as light for a fixed colour).
 - `isTheme` — `isTheme: bool`. true when this colour follows a theme colour.
 - `isAdaptive` — `isAdaptive: bool`. true when this colour has a different hex in dark mode.
-- `toString` → `std/color.Color.toString` — `toString: string (read-only)`. The theme colour's name, the hex, or "light/dark" for an adaptive colour.
+- `opacity` — `opacity: num`. How opaque the colour is, from 0 (invisible) to 1 (solid, the default).
+- `toString` → `std/color.Color.toString` — `toString: string (read-only)`. The theme colour's name, the hex, or "light/dark" for an adaptive colour; "@0.5" follows when it is not solid.
+- `withOpacity(_)` → `std/color.Color.withOpacity` — `withOpacity(opacity: num) → Color`. This colour at another opacity, from 0 (invisible) to 1 (solid). A theme colour stays a theme colour: it still follows the accent and dark mode.
 - `hexIn(_)` → `std/color.Color.hexIn` — `hexIn(mode: "light" | "dark") → string?`. The hex this colour paints in mode ("light" or "dark"), or null for a theme colour, which only the desktop can resolve.
-- `equals(_)` → `std/color.Color.equals` — `equals(other: Color) → bool`. Whether other is the same theme colour, or has the same light and dark hex.
+- `equals(_)` → `std/color.Color.equals` — `equals(other: Color) → bool`. Whether other is the same theme colour, or has the same light and dark hex, at the same opacity.
 
 ## Font (value, import "std/font")
 

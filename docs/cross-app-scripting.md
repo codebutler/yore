@@ -964,8 +964,8 @@ import "wren/stdlib/folder-action" for FolderAction
 FolderAction.watch("/Home/Inbox", {
   "onAdd": Fn.new {|e|
     if (!e["path"].endsWith(".png")) return
-    // (assumes a future Paint.convert verb)
-    Paint.convert({"path": e["path"], "to": "jpeg"})
+    // (assumes a future Brush.convert verb)
+    Brush.convert({"path": e["path"], "to": "jpeg"})
   },
 })
 ```

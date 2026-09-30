@@ -5,6 +5,7 @@
 // usage-model.ts; this file only wires widgets to signals.
 
 import {
+  colorPaint,
   Box,
   Span,
   Label,
@@ -302,9 +303,9 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
         outerRadius: rOut,
         startAngle: a.a0,
         endAngle: a.a1,
-        fill: rgb(red, green, blue),
-        dither: { density: a.density, surface: gapColor },
-        stroke: isSel ? (dark ? rgb(255, 255, 255) : rgb(0, 0, 0)) : gapColor,
+        fill: colorPaint(rgb(red, green, blue)),
+        dither: { density: a.density, surface: colorPaint(gapColor) },
+        stroke: colorPaint(isSel ? (dark ? rgb(255, 255, 255) : rgb(0, 0, 0)) : gapColor),
         strokeWidth: isSel ? 1.5 : 1,
         fillOpacity: hov == null || isHov ? 1 : 0.45,
       });
@@ -317,15 +318,15 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
         type: "circle",
         center: [geom.cx, geom.cy],
         radius: geom.r0 - 2,
-        fill: dark ? rgb(42, 42, 42) : rgb(244, 244, 244),
-        stroke: dark ? rgb(85, 85, 85) : rgb(200, 200, 200),
+        fill: colorPaint(dark ? rgb(42, 42, 42) : rgb(244, 244, 244)),
+        stroke: colorPaint(dark ? rgb(85, 85, 85) : rgb(200, 200, 200)),
         strokeWidth: 1,
       },
       {
         type: "text",
         at: [geom.cx, geom.cy - 3],
         text: name.length > 18 ? name.slice(0, 17) + "…" : name,
-        color: ink,
+        color: colorPaint(ink),
         size: 14,
         family: "display",
         align: "center",
@@ -334,7 +335,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
         type: "text",
         at: [geom.cx, geom.cy + 12],
         text: formatBytes(focus.size),
-        color: ink,
+        color: colorPaint(ink),
         size: 13,
         family: "display",
         align: "center",

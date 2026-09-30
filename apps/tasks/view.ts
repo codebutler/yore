@@ -23,7 +23,7 @@ import {
   warningColor as warn,
   type PressSample,
 } from "../../sdk/gui/toolkit.ts";
-import type { ThemeColor } from "../../sdk/platform/renderer/types.ts";
+import type { Color } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { installAuxiliaryTitleMenu } from "../../sdk/system/documents.ts";
 
@@ -362,7 +362,7 @@ function countText(remaining: number, total: number): string {
   return `${remaining} ${remaining === 1 ? "item" : "items"} left`;
 }
 // Due-chip [background, foreground] by relative-date class.
-function dueColors(cls: string): [ThemeColor, ThemeColor] {
+function dueColors(cls: string): [Color, Color] {
   if (cls === "is-overdue") return [warn(0.16), warn()];
   if (cls === "is-today") return [accent(0.18), accent()];
   return [accent(0.12), fg(0.9)];

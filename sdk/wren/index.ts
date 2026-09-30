@@ -12,6 +12,7 @@ import {
   withoutShebang,
 } from "./source-lines.ts";
 import type { VMOptions, VMHost, WrenDebugPause, WrenVM } from "./types.ts";
+import type { DrawingThread } from "../platform/drawing/thread.ts";
 import {
   renameClassDeclaration,
   swapCompileError,
@@ -68,10 +69,12 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     interpretLibrary: ((source: string) => Promise<number>) | null;
     disposers: Array<() => void>;
     end: (() => void) | null;
+    drawing: DrawingThread | null;
   } = {
     interpretLibrary: null,
     disposers: [],
     end: null,
+    drawing: null,
   };
   // Keep both the wasm and the DOM/VFS graph lazy. Neither is needed merely
   // to import createVM, and the worker never imports stdlib.ts at all.
@@ -95,7 +98,25 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
   const onError = opts.onError ?? (() => {});
   // A hot swap's own error records go back to its caller, not to onError.
   let captured: SwapErrorRecord[] | null = null;
+  // `@wren-thread vm` modules, answered in the VM's own thread: here for a
+  // main-thread VM (a worker VM binds its own, vm-worker.ts).
+  const local =
+    opts.stdlib && opts.thread !== "worker"
+      ? await (async () => {
+          const { bindLocal } = await import("./bindings/local.ts");
+          const { GENERATED_LOCAL_BINDINGS } = await import("./generated/local.ts");
+          const own = opts.localBindings ?? [];
+          const replaced = new Set(own.map((b) => b.desc));
+          return bindLocal([
+            ...own,
+            ...GENERATED_LOCAL_BINDINGS.filter((b) => !replaced.has(b.desc)),
+          ]);
+        })()
+      : null;
   const host: VMHost = {
+    ...(local
+      ? { local: (args) => local.call(args), releaseLocal: (id) => local.release(id) }
+      : {}),
     write: opts.write ?? (() => {}),
     onError(type, module, line, message) {
       const at = attributeLine(module, line, offset);
@@ -155,6 +176,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
             await import("./main.ts")
           ).createMainVM(host, bootstrap, undefined, undefined, modules);
     offset = bootstrapLines;
+    vmRef.drawing = engine.drawing ?? null;
     // Each caller interpret takes the next free line range above everything
     // already compiled into "main". See source-lines.ts.
     let nextPad = bootstrapLines;
@@ -167,6 +189,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     let swapSerial = 0;
     const vm: WrenVM = {
       id: engine.id,
+      ...(engine.drawing ? { drawing: engine.drawing } : {}),
       interpret: (source, interpretOpts) => {
         const text = withoutShebang(String(source ?? ""));
         if (interpretOpts?.library) {

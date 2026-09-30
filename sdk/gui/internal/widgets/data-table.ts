@@ -26,6 +26,7 @@ import {
   Widget,
   percent,
   accentColor,
+  colorPaint,
   foregroundColor,
   transparentColor,
 } from "./widget.ts";
@@ -500,7 +501,14 @@ export class DataTable<T = unknown> extends Box {
     const next = row && value && !this.#isSelected(value.original, index) ? row : null;
     if (next === this.#ringed) return;
     this.#ringed?.paint({ outline: undefined });
-    next?.paint({ outline: { width: 1, color: accentColor(0.55), offset: -1, pattern: "dashed" } });
+    next?.paint({
+      outline: {
+        width: 1,
+        color: colorPaint(accentColor(0.55)),
+        offset: -1,
+        pattern: "dashed",
+      },
+    });
     this.#ringed = next;
   }
 
@@ -569,7 +577,10 @@ export class DataTable<T = unknown> extends Box {
   #showColumnDrop(target: DataTableColumnDrop | undefined): void {
     for (const [id, cell] of this.#headerCells) {
       cell.paint({
-        outline: target?.id === id ? { width: 1, color: accentColor(0.85), offset: -1 } : undefined,
+        outline:
+          target?.id === id
+            ? { width: 1, color: colorPaint(accentColor(0.85)), offset: -1 }
+            : undefined,
       });
     }
   }

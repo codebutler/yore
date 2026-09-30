@@ -207,14 +207,19 @@ describe("annotated parameters are typed", () => {
     expect(typed("f(x, e as Button)")?.type).toEqual({ className: "Button" });
   });
 
-  test("nothing else is a type yet", () => {
-    for (const head of [
-      "f(e)",
-      "f(e as PressSample or Null)",
-      "f(e as Fn(Num))",
-      "f(e as Any)",
-      'f(e as "left" or "right")',
-    ])
+  test("a type the resolver has one class for (annotated.ts's table)", () => {
+    expect(typed("f(e as PressSample or Null)")?.type).toEqual({ className: "PressSample" });
+    expect(typed("f(e as Fn(Num))")?.type).toEqual({ className: "Fn" });
+    expect(typed('f(e as "left" or "right")')?.type).toEqual({ className: "String" });
+    expect(typed("f(e as List(of Button))")?.type).toEqual({
+      className: "List",
+      element: { className: "Button" },
+    });
+    expect(typed("f(e as Int)")?.type).toEqual({ className: "Num" });
+  });
+
+  test("and none for the rest", () => {
+    for (const head of ["f(e)", "f(e as Any)", "f(e as Button or Num)", "f(e as Text)"])
       expect(typed(head)?.type).toBeUndefined();
   });
 
@@ -239,5 +244,154 @@ describe("annotated parameters are typed", () => {
     }).completionScope("u");
     expect(completionMembersAt(scope, ["e"], 4)?.map((m) => m.name)).toContain("preventDefault");
     expect(completionMembersAt(scope, ["e"], 7) ?? []).toEqual([]);
+  });
+});
+
+// T5a: every annotation is a type — results, locals, fields, block and loop
+// variables — and an override is typed by what it overrides (design § 3.9).
+describe("every annotation is a type (T5a)", () => {
+  const svcOf = (source: string) =>
+    createWrenLanguageService({
+      library: () => library,
+      provider: { units: () => [{ id: "u", source }] },
+    });
+  /** The type of `expression` where `marker` (a comment) is in `source`. */
+  const typeAt = (source: string, marker: string, expression: string) => {
+    const before = source.slice(0, source.indexOf(marker)).split("\n");
+    return svcOf(source).resolve("u", expression, {
+      line: before.length,
+      col: before.at(-1)!.length + 1,
+    })?.type;
+  };
+  const IMPORT = 'import "gui/toolkit" for Button, Label\n';
+
+  test("a method's and a getter's declared result", () => {
+    const source = `${IMPORT}class C {
+  construct new() {}
+  find(name as String) as Button or Null { null }
+  first as Label { null }
+}
+var c = C.new()
+/*here*/
+`;
+    expect(typeAt(source, "/*here*/", "c.find")).toEqual({ className: "Button" });
+    expect(typeAt(source, "/*here*/", "c.first")).toEqual({ className: "Label" });
+  });
+
+  test("a var, a loop variable and a block parameter", () => {
+    const source = `${IMPORT}var b as Button = null
+for (x as Label in []) {
+  /*loop*/
+}
+[1].each {|y as Button| /*block*/ }
+/*top*/
+`;
+    expect(typeAt(source, "/*top*/", "b")).toEqual({ className: "Button" });
+    expect(typeAt(source, "/*loop*/", "x")).toEqual({ className: "Label" });
+    expect(typeAt(source, "/*block*/", "y")).toEqual({ className: "Button" });
+  });
+
+  test("an annotated var assigned again keeps its type under the strict query", () => {
+    const source = `${IMPORT}var b as Button = null
+b = null
+b.noSuchMember
+`;
+    const found = svcOf(source).diagnostics("u");
+    expect(found.map((d) => d.code)).toContain("unknown-member");
+    // Without the annotation, the reassignment leaves it untyped: silent.
+    const plain = svcOf(source.replace(" as Button", "")).diagnostics("u");
+    expect(plain.map((d) => d.code)).not.toContain("unknown-member");
+  });
+
+  test("a field's declaration, with or without an element", () => {
+    const source = `${IMPORT}class F {
+  _items as List(of Button)
+  _label as Label
+  construct new() {
+    _items = []
+    /*here*/
+  }
+}
+`;
+    expect(typeAt(source, "/*here*/", "_items")).toEqual({
+      className: "List",
+      element: { className: "Button" },
+    });
+    expect(typeAt(source, "/*here*/", "_items[0]")).toEqual({ className: "Button" });
+    expect(typeAt(source, "/*here*/", "_label")).toEqual({ className: "Label" });
+  });
+
+  test("a type parameter names no class", () => {
+    const source = `class Box(of T) {
+  _v as T
+  construct new(v as T) {
+    _v = v
+    /*here*/
+  }
+  map(of U)(fn as Fn(T) as U) as U { fn.call(_v) }
+}
+`;
+    expect(typeAt(source, "/*here*/", "_v")).toBeUndefined();
+    expect(typeAt(source, "/*here*/", "v")).toBeUndefined();
+    const map = svcOf(source)
+      .classNamed("Box")
+      ?.members.find((m) => m.name === "map");
+    expect(map?.returns).toBeUndefined();
+    expect(map?.params).toEqual([{ name: "fn", type: { className: "Fn" } }]);
+  });
+
+  test("an override takes its parameters' and result's types from what it overrides", () => {
+    const source = `${IMPORT}class Base {
+  construct new() {}
+  handle(e as Button, n as Num) {}
+  made as Label { null }
+}
+class Derived is Base {
+  construct new() { super() }
+  handle(e, n) {
+    /*here*/
+  }
+  made { null }
+}
+var d = Derived.new()
+/*top*/
+`;
+    expect(typeAt(source, "/*here*/", "e")).toEqual({ className: "Button" });
+    expect(typeAt(source, "/*here*/", "n")).toEqual({ className: "Num" });
+    expect(typeAt(source, "/*top*/", "d.made")).toEqual({ className: "Label" });
+  });
+
+  test("an override with a different arity overrides nothing", () => {
+    const source = `${IMPORT}class Base {
+  handle(e as Button) {}
+}
+class Derived is Base {
+  handle(e, extra) {
+    /*here*/
+  }
+}
+`;
+    expect(typeAt(source, "/*here*/", "e")).toBeUndefined();
+  });
+
+  test("an edit to an annotation re-indexes the units that depend on it", () => {
+    let a = `${IMPORT}class A {\n  construct new() {}\n  f() as Button { null }\n}\n`;
+    const b = "var x = A.new().f()\nx.text\n";
+    const svc = createWrenLanguageService({
+      library: () => library,
+      provider: {
+        units: () => [
+          { id: "a", source: a },
+          { id: "b", source: b },
+        ],
+      },
+    });
+    svc.references("b", { line: 1, col: 5 });
+    const before = svc.indexStats.reindexed;
+    a = a.replace("as Button", "as Label");
+    svc.references("b", { line: 1, col: 5 });
+    // Both units: `a` because its text changed, `b` because a declaration
+    // it depends on did (without annotations in the signature, only `a`).
+    expect(svc.indexStats.reindexed - before).toBe(2);
   });
 });

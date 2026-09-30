@@ -31,11 +31,11 @@ import type {
   CodeEditorCompletionType,
 } from "../../gui/toolkit.ts";
 import {
-  annotatedClass,
   type OutlineAttribute,
   type OutlineClass,
   type OutlineMember,
   type Token,
+  type TypeSpan,
 } from "../outline.ts";
 import {
   analyzeUnit,
@@ -55,6 +55,7 @@ import { semanticTokens } from "./semantic.ts";
 import { inlayHints } from "./hints.ts";
 import { codeActionsAt, fixableLines } from "./actions.ts";
 import { importedNames, importInsertion } from "./imports.ts";
+import { annotationRef } from "./annotated.ts";
 import {
   MAP_OPENERS,
   argumentOptions,
@@ -271,7 +272,21 @@ function deprecation(attributes: readonly OutlineAttribute[]): string | undefine
   return a ? (a.value ?? "") : undefined;
 }
 
-function outlineMember(unit: SourceUnit, scopes: UnitScopes, m: OutlineMember): LangMember {
+/** The type parameters in scope in a member: its class's (for instance
+ *  members) and its own. */
+function typeParamsIn(cls: OutlineClass | null | undefined, m: OutlineMember | null | undefined) {
+  const names = new Set<string>();
+  if (cls && !m?.isStatic) for (const p of cls.typeParams) names.add(p.name);
+  for (const p of m?.typeParams ?? []) names.add(p.name);
+  return names;
+}
+
+function outlineMember(
+  unit: SourceUnit,
+  scopes: UnitScopes,
+  cls: OutlineClass,
+  m: OutlineMember,
+): LangMember {
   const getter = m.kind === "getter" || (m.isStatic && !m.parens && !m.name.endsWith("="));
   const kind =
     m.kind === "constructor"
@@ -296,17 +311,21 @@ function outlineMember(unit: SourceUnit, scopes: UnitScopes, m: OutlineMember): 
   const pos = positionOf(scopes, nameTok?.start ?? m.start);
   const description = leadingComment(scopes, m.startLine);
   const deprecated = deprecation(m.attributes);
-  // Its parameters, each typed when its annotation names a class.
+  // Its parameters and result, each typed when its annotation names a
+  // class (./annotated.ts).
+  const typeParams = typeParamsIn(cls, m);
   const params = m.parameters.map((p): LangParam => {
-    const className = p.type ? annotatedClass(p.type.text) : null;
-    return className ? { name: p.name, type: { className } } : { name: p.name };
+    const type = p.type ? annotationRef(p.type.text, typeParams) : undefined;
+    return type ? { name: p.name, type } : { name: p.name };
   });
+  const returns = m.returns ? annotationRef(m.returns.text, typeParams) : undefined;
   return {
     name: m.name,
     kind,
     isStatic: m.isStatic,
     display,
     ...(params.length ? { params } : {}),
+    ...(returns ? { returns } : {}),
     ...(description ? { description } : {}),
     definition: { kind: "source", unit: unit.id, line: pos.line, col: pos.col },
     ...(m.foreign ? { foreign: true } : {}),
@@ -330,7 +349,7 @@ function userClass(unit: SourceUnit, scopes: UnitScopes, cls: OutlineClass): Lan
     origin: "user",
     superclass: cls.superclass ?? "Object",
     ...(description ? { description } : {}),
-    members: cls.members.map((m) => outlineMember(unit, scopes, m)),
+    members: cls.members.map((m) => outlineMember(unit, scopes, cls, m)),
     definition: { kind: "source", unit: unit.id, line: pos.line, col: pos.col },
   };
 }
@@ -952,16 +971,39 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       (at) => at !== declared && at >= from && at < to,
     );
   }
-  /** A local's class: a parameter annotated with a class is that class
-   *  (`e as PressSample(of Button)`); a block parameter's is what the callee
-   *  passes it, a method's other parameters are untyped; a loop variable's
-   *  is its sequence's element; else its declaration's value's. */
+  /** The member a user class's member overrides: the nearest ancestor's of
+   *  the same name, side and arity (design § 3.9). */
+  function overridden(
+    className: string,
+    name: string,
+    isStatic: boolean,
+    arity: number,
+  ): LangMember | undefined {
+    const seen = new Set([className]);
+    for (
+      let at = classNamed(className)?.superclass ?? null;
+      at && !seen.has(at);
+      at = classNamed(at)?.superclass ?? null
+    ) {
+      seen.add(at);
+      const cls = classNamed(at);
+      if (!cls) return undefined;
+      const found = ownMembers(cls).find(
+        (m) => m.name === name && m.isStatic === isStatic && arityOf(m) === arity,
+      );
+      if (found) return found;
+    }
+    return undefined;
+  }
+  /** A local's class. Anything annotated is its annotation, whatever else
+   *  is assigned to it (./annotated.ts). A method's parameter with none
+   *  takes the overridden member's declared one (design § 3.9); a block
+   *  parameter's is what the callee passes it; a loop variable's is its
+   *  sequence's element; else its declaration's value's. */
   function localType(ctx: Context, l: LocalName): TypeRef | undefined {
     const id = `${ctx.unit.id}:${l.at.start}`;
-    if (l.kind === "param" && l.annotation) {
-      const className = annotatedClass(l.annotation.text);
-      return className ? { className } : undefined;
-    }
+    if (l.annotation) return annotationRef(l.annotation.text, typeParamsIn(ctx.cls, ctx.member));
+    if (l.kind === "param" && !l.block) return overriddenParamType(ctx, l);
     if (l.kind === "param")
       return l.block ? inferOnce(ctx, id, () => blockParamType(ctx, l)) : undefined;
     if (l.iterates) {
@@ -979,12 +1021,33 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       ),
     );
   }
-  /** A field's class: its first assignment's, or its adds'. */
+  /** An unannotated method parameter's class: the overridden member's
+   *  declared parameter at its position. */
+  function overriddenParamType(ctx: Context, l: LocalName): TypeRef | undefined {
+    const m = ctx.member;
+    if (!ctx.cls || !m) return undefined;
+    const index = m.parameters.findIndex((p) => p.name === l.name);
+    if (index < 0) return undefined;
+    const over = overridden(ctx.cls.name, m.name, m.isStatic, m.parameters.length);
+    return over?.params?.[index]?.type;
+  }
+  /** A field's class: its declaration's annotation, else its first
+   *  assignment's, or its adds'. */
   function fieldType(
     ctx: Context,
     cls: OutlineClass,
-    f: { readonly name: string; readonly at: Token; readonly init?: readonly [number, number] },
+    f: {
+      readonly name: string;
+      readonly at: Token;
+      readonly init?: readonly [number, number];
+      readonly annotation?: TypeSpan;
+    },
   ): TypeRef | undefined {
+    if (f.annotation)
+      return annotationRef(
+        f.annotation.text,
+        f.name.startsWith("__") ? new Set() : typeParamsIn(cls, null),
+      );
     if (strict && reassigned(ctx, f.name, cls.open, cls.close ?? cls.end, f.at.start))
       return undefined;
     return inferOnce(ctx, `${ctx.unit.id}:${f.at.start}`, () =>
@@ -1070,6 +1133,9 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   ): TypeRef | undefined {
     if (member.returns) return member.returns;
     if (!fromSource(owner) || member.definition?.kind !== "source") return undefined;
+    // An override says what it returns by what it overrides (§ 3.9).
+    const over = overridden(owner.name, member.name, member.isStatic, arityOf(member));
+    if (over?.returns) return over.returns;
     if (member.kind !== "getter" && member.kind !== "method") return undefined;
     const unit = unitNamed(member.definition.unit);
     if (!unit) return undefined;

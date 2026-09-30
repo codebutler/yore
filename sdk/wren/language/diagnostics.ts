@@ -17,7 +17,8 @@
 // `localStorage["yore.wren.langDebug"]="1"` traces each unit's diagnostics
 // with the time they took (`[wren-lang] diagnostics`).
 
-import { annotatedClass, findClass, typeEnd, type Token } from "../outline.ts";
+import { findClass, typeEnd, type Token } from "../outline.ts";
+import { annotationRef } from "./annotated.ts";
 import { importSpans } from "./imports.ts";
 import { isLibraryImport } from "../module-names.ts";
 import { positionOf, trailingBlock, type UnitScopes } from "./scopes.ts";
@@ -119,8 +120,8 @@ function handlerRule(host: DiagnosticsHost, unitId: string, scopes: UnitScopes, 
       continue;
     }
     const param = m.parameters[0];
-    const want = param?.type ? annotatedClass(param.type.text) : null;
-    const got = h.sample ? annotatedClass(h.sample) : null;
+    const want = param?.type ? annotationRef(param.type.text)?.className : undefined;
+    const got = h.sample ? annotationRef(h.sample)?.className : undefined;
     if (!param?.type || !want || !got) continue;
     const ancestry = host.ancestry(got);
     if (!ancestry || ancestry.includes(want)) continue;

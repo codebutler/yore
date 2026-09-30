@@ -249,7 +249,13 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
     const scopes = host.analyze(source);
     const parts: string[] = [];
     for (const cls of scopes.outline.classes) {
-      parts.push(`class ${cls.name} is ${cls.superclass ?? ""}`);
+      // Declared types are declarations too: another unit types a call, a
+      // field or an override by them.
+      const typeParams = cls.typeParams.map((p) => `${p.name}:${p.bound?.text ?? ""}`).join(",");
+      parts.push(
+        `class ${cls.name}(${typeParams}) is ${cls.superclassType?.text ?? cls.superclass ?? ""}`,
+      );
+      for (const f of cls.fields) if (f.type) parts.push(`field ${f.name} as ${f.type.text}`);
       for (const m of cls.members) {
         // A getter's body types what it returns, and so does a method that
         // plainly constructs its result (service.ts inferMember).
@@ -259,7 +265,10 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
             : m.parens
               ? `>${constructedReturn(scopes, m) ?? ""}`
               : "";
-        parts.push(`${m.isStatic ? "static " : ""}${m.kind} ${m.name}/${m.params.length}${body}`);
+        const types = `(${m.parameters.map((p) => p.type?.text ?? "").join(",")})${m.returns ? ` as ${m.returns.text}` : ""}`;
+        parts.push(
+          `${m.isStatic ? "static " : ""}${m.kind} ${m.name}/${m.params.length}${types}${body}`,
+        );
       }
     }
     // An empty list takes its element from what is added to it
@@ -276,6 +285,9 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
         t[k + 4]?.text === "new"
       )
         parts.push(`+${t[k - 2]!.text}(${t[k + 2]!.text})`);
+    // A module variable's annotation types it in every unit that imports it.
+    for (const l of scopes.locals)
+      if (l.kind === "module" && l.annotation) parts.push(`var ${l.name} as ${l.annotation.text}`);
     sig = parts.join("\n");
     unitSignatures.set(source, sig);
     if (unitSignatures.size > 128) unitSignatures.delete(unitSignatures.keys().next().value!);

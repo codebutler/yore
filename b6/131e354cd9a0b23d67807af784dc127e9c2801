@@ -1,0 +1,54 @@
+sdk/wren/generated/host.ts
+  s_4e16279521f17f::t_6d0dbcc7167686 35,83
+sdk/wren/generated/system/midi/MidiFile.ts
+  s_4e16279521f17f::t_6d0dbcc7167686 1-15
+scripts/wrench-coverage/detectors.test.ts
+  s_4e16279521f17f::t_6d0dbcc7167686 6-9
+sdk/wren/generated/system/midi/host.ts
+  s_4e16279521f17f::t_6d0dbcc7167686 1-11
+docs/wren/SIGNATURES.md
+  s_4e16279521f17f::t_6d0dbcc7167686 4858-4889
+  s_4e16279521f17f::t_4b1d5418911d38 4857
+sdk/wren/generated/system/midi/MidiTrack.ts
+  s_4e16279521f17f::t_6d0dbcc7167686 1-28
+apps/amp/index.ts
+  s_4e16279521f17f::t_6d0dbcc7167686 53
+CLAUDE.md
+  s_4e16279521f17f::t_6d0dbcc7167686 58,91
+sdk/system/audio.ts
+  s_4e16279521f17f::t_6d0dbcc7167686 46
+sdk/wren/generated/system/midi/index.ts
+  s_4e16279521f17f::t_6d0dbcc7167686 1-16
+apps/help/wren-examples.test.ts
+  s_4e16279521f17f::t_6d0dbcc7167686 48,614-630,810
+sdk/system/midi-playback.ts
+  s_4e16279521f17f::t_6d0dbcc7167686 1-122
+sdk/wren/generated/system/midi/Midi.ts
+  s_4e16279521f17f::t_6d0dbcc7167686 1-23
+apps/amp/backend.ts
+  s_4e16279521f17f::t_6d0dbcc7167686 17
+sdk/system/midi.ts
+  s_4e16279521f17f::t_6d0dbcc7167686 1-7,9-21,23-24,26-38,41-54,57-62,65-90,92-105
+sdk/wren/generated/system/midi/MidiNote.ts
+  s_4e16279521f17f::t_6d0dbcc7167686 1-20
+sdk/wren/generated/index.ts
+  s_4e16279521f17f::t_6d0dbcc7167686 38,91
+apps/help/sdk-index.json
+  s_4e16279521f17f::t_d78877b3bf9997 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "b6131e354cd9a0b23d67807af784dc127e9c2801",
+  "prompts": {},
+  "sessions": {
+    "s_4e16279521f17f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "85976841-8636-4966-be7f-87ac67e259f4",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -163,6 +163,12 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "buzz",
   },
   {
+    file: "desk-setup.wrench",
+    title: "Desk Setup",
+    description: "The desktop's settings: accent, effects, screen saver, Talking Alerts.",
+    icon: "settings-cog",
+  },
+  {
     file: "two-player-tic-tac-toe.wrench",
     title: "Tic-Tac-Toe for Two",
     description: "Two desktops, one board: host a YoreLink session, send the invite, and play.",

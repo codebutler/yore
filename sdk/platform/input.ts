@@ -199,6 +199,8 @@ export function onWindowBlur(fn: () => void): Dispose {
 export function onGlobalPointerPosition(
   handler: (position: { readonly x: number; readonly y: number }) => void,
 ): Dispose {
+  // No page (a headless test importing a module that tracks the pointer): nothing moves.
+  if (typeof window === "undefined") return () => {};
   const track = (event: PointerEvent) => handler({ x: event.clientX, y: event.clientY });
   const options: AddEventListenerOptions = { capture: true, passive: true };
   window.addEventListener("pointermove", track, options);

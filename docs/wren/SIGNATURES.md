@@ -3638,6 +3638,32 @@ A timer `Timers.every` or `Timers.after` made: pause it, change its pace, or can
 - `enabled=(_)` → `std/timers.TimerHandle.enabled=` — `enabled=(value: bool)`. false pauses it; true starts it again from now. A cancelled or finished timer reads false.
 - `cancel()` → `std/timers.TimerHandle.cancel` — `cancel()`. Stops it for good.
 
+## Appearance (service, import "system/appearance")
+
+The desktop's look: its accent colour, window effects and snap-to-grid.
+
+- `static accentSwatches()` → `system/appearance.Appearance.accentSwatches` — `accentSwatches() → List<AccentSwatch>`. The accent colours the desktop offers, in the Appearance panel's order.
+- `static closeEffects()` → `system/appearance.Appearance.closeEffects` — `closeEffects() → List<"fade" | "burn" | "dust" | "wipe">`. The close effects a window can play (`fade` is the plain close).
+- `static effectsAvailable()` → `system/appearance.Appearance.effectsAvailable` — `effectsAvailable() → bool`. Whether the window effects can play in this browser (they need windows drawn as textures).
+- `static cursorColorForPubkey(_)` → `system/appearance.Appearance.cursorColorForPubkey` — `cursorColorForPubkey(pubkey: string) → string`. The colour a collaborator's cursor is drawn in, the same on every desktop for one public key.
+- `static cursorPosition()` → `system/appearance.Appearance.cursorPosition` — `cursorPosition() → {x: num, y: num}`. Where the pointer is now, in desktop pixels.
+- `static closeEffect()` → `system/appearance.Appearance.closeEffect` — `closeEffect() → "fade" | "burn" | "dust" | "wipe"`. Which dissolve plays when a window closes; `fade` is the plain close. Reads storage each time (a close is rare and the read is trivial) so the panel, the console and another tab always agree. Migrates the old `yore.fx.burn` boolean: a user who had it explicitly on keeps the fire, one who had switched it off gets the plain fade — as does everyone else, since fade is the default now (wipe while Cyber FX is on).
+- `static fxEnabled(_)` → `system/appearance.Appearance.fxEnabled` — `fxEnabled(name: "wobbly" | "genie" | "cyber" | "cyberSounds") → bool`. Stored `"1"`/`"0"` wins; anything else is the effect's default. Read from storage each time (like `closeEffect`) so the panel, the console and another tab always agree — the reads happen at gesture starts, not per frame.
+- `static setCloseEffect(_)` → `system/appearance.Appearance.setCloseEffect` — `setCloseEffect(style: "fade" | "burn" | "dust" | "wipe") → "fade" | "burn" | "dust" | "wipe"`. Chooses the effect a window plays as it closes (remembered); an unknown one is `fade`.
+- `static setFxEnabled(_,_)` → `system/appearance.Appearance.setFxEnabled` — `setFxEnabled(name: "wobbly" | "genie" | "cyber" | "cyberSounds", on: bool) → bool`. Turns the effect `name` on or off (remembered); it answers the setting it stored.
+- `static accentId()` → `system/appearance.Appearance.accentId` — `accentId() → "blue" | "purple" | "pink" | "red" | "orange" | "yellow" | "green" | "gray"`. The desktop's accent colour, by id ("blue", "green"…).
+- `static setAccent(_)` → `system/appearance.Appearance.setAccent` — `setAccent(id: string) → "blue" | "purple" | "pink" | "red" | "orange" | "yellow" | "green" | "gray"`. Changes the accent colour everywhere at once (remembered); an unknown id is blue.
+- `static snapEnabled()` → `system/appearance.Appearance.snapEnabled` — `snapEnabled() → bool`. Whether windows snap to the desktop's 10-pixel grid as they move and resize.
+- `static setSnapEnabled(_)` → `system/appearance.Appearance.setSnapEnabled` — `setSnapEnabled(on: bool) → bool`. Turns snapping windows to the grid on or off (remembered).
+
+## AccentSwatch (value, import "system/appearance")
+
+One accent colour the desktop offers.
+
+- `id` — `id: "blue" | "purple" | "pink" | "red" | "orange" | "yellow" | "green" | "gray"`. Its id, what `setAccent` takes.
+- `label` — `label: string`. Its name, as the Appearance panel shows it.
+- `color` — `color: string`. Its picker colour as `#rrggbb` (the live theme derives its own shades from the id).
+
 ## Audio (service, import "system/audio")
 
 The desktop's sound: the master volume every program plays at, mute, and the system beep.
@@ -4325,6 +4351,43 @@ The desktop a program runs on: how big it is.
 - `static width()` → `system/screen.Screen.width` — `width() → num`. The desktop's width, in pixels.
 - `static height()` → `system/screen.Screen.height` — `height() → num`. The desktop's height, in pixels.
 
+## Screensaver (service, import "system/screensaver")
+
+The screen saver: its pool of savers, its idle wait, preview and lock.
+
+- `static active` → `system/screensaver.Screensaver.active` — `active: bool (read-only)`. Whether a screen saver has the screen now.
+- `static savers()` → `system/screensaver.Screensaver.savers` — `savers() → List<SaverInfo>`. Every screen saver the desktop has, by name, and whether each is in the pool.
+- `static getConfig()` → `system/screensaver.Screensaver.getConfig` — `getConfig() → SaverConfig`. How the screen saver is set up now.
+- `static setIdleTimeout()` → `system/screensaver.Screensaver.setIdleTimeout` — `setIdleTimeout()`. Sets how long the desktop waits idle before a saver plays, in seconds, or null for never (remembered).
+- `static setIdleTimeout(_)` → `system/screensaver.Screensaver.setIdleTimeout` — `setIdleTimeout(seconds: num?)`. Sets how long the desktop waits idle before a saver plays, in seconds, or null for never (remembered).
+- `static setSaverEnabled(_,_)` → `system/screensaver.Screensaver.setSaverEnabled` — `setSaverEnabled(id: string, on: bool)`. Puts the saver `id` in the idle pool or takes it out (remembered).
+- `static previewSaver(_)` → `system/screensaver.Screensaver.previewSaver` — `previewSaver(id: string) → bool`. Plays the saver `id` as a preview (any input ends it); false when one is already playing or savers are switched off here.
+- `static activateSaver(_)` → `system/screensaver.Screensaver.activateSaver` — `activateSaver(id: string)`. Plays the saver `id` now, exactly as the idle timer would.
+- `static lockScreen()` → `system/screensaver.Screensaver.lockScreen` — `lockScreen()`. Plays a saver from the pool now (the Start menu's Lock Screen).
+- `static onActiveChange(_)` → `system/screensaver.Screensaver.onActiveChange` — `onActiveChange(fn: Fn(e))`. Fires each time active changes, for as long as the program runs.
+
+## SaverInfo (value, import "system/screensaver")
+
+A screen saver the desktop has.
+
+- `id` — `id: string`. Its app id (what `previewSaver` and `activateSaver` take).
+- `title` — `title: string`. Its name.
+- `enabled` — `enabled: bool`. Whether it is in the idle pool.
+
+## SaverConfig (value, import "system/screensaver")
+
+How the screen saver is set up.
+
+- `timeoutSec` — `timeoutSec: num?`. Seconds of idle before a saver plays, or null for never.
+- `enabled` — `enabled: Map<bool>`. Which savers are in the pool, by id (one missing from here is in it).
+
+## ActiveChangeEvent (value, import "system/screensaver")
+
+What a change of Screensaver.active carries.
+
+- `value` — `value: bool`. The new value.
+- `previous` — `previous: bool?`. The value before the change.
+
 ## Apps (service, import "system/scripting/apps")
 
 Launches, arranges and controls other apps: the Standard Suite every app answers, and each app's own verbs.
@@ -4411,6 +4474,9 @@ Speaks text aloud in one of the desktop's voices: SAM, eSpeak, DECtalk, SVOX Pic
 - `static say(_,_)` → `system/speech.Speech.say` — `say(text: string, options: {voice: string?, rate: num?}?) → bool`. Says `text` once, and returns when it has been said: true, or false when there was nothing to say.
 - `static splitIntoChunks(_)` → `system/speech.Speech.splitIntoChunks` — `splitIntoChunks(text: string) → List<string>`. `text` in pieces a voice can say one at a time: whole paragraphs, sentences packed up to `maxLen` characters.
 - `static splitIntoChunks(_,_)` → `system/speech.Speech.splitIntoChunks` — `splitIntoChunks(text: string, maxLen: num?) → List<string>`. `text` in pieces a voice can say one at a time: whole paragraphs, sentences packed up to `maxLen` characters.
+- `static alertPrefs()` → `system/speech.Speech.alertPrefs` — `alertPrefs() → AlertPrefs`. How alert dialogs are announced aloud now.
+- `static setAlertPrefs(_)` → `system/speech.Speech.setAlertPrefs` — `setAlertPrefs(patch: {phraseOn: bool?, phrase: string?, textOn: bool?, delaySeconds: num?}) → AlertPrefs`. Changes how alert dialogs are announced (remembered); it answers the settings now.
+- `static alertPhrases()` → `system/speech.Speech.alertPhrases` — `alertPhrases() → List<string>`. The phrases an alert may begin with ("random" picks one each time).
 
 ## VoiceGroup (value, import "system/speech")
 
@@ -4447,6 +4513,15 @@ A voice a program keeps: speak with it, pick its voice and rate, hear when it st
 - `onPrepare(_)` → `system/speech.Voice.onPrepare` — `onPrepare(fn: Fn(e))`. Fires when it starts working out how to say something (the voice may load first).
 - `onStart(_)` → `system/speech.Voice.onStart` — `onStart(fn: Fn(e))`. Fires when the words start, with how long they last in seconds.
 - `onEnd(_)` → `system/speech.Voice.onEnd` — `onEnd(fn: Fn(e))`. Fires when it has finished saying something, or was stopped.
+
+## AlertPrefs (value, import "system/speech")
+
+How alert dialogs are announced aloud (Settings ▸ Speech ▸ Alerts).
+
+- `phraseOn` — `phraseOn: bool`. Whether a phrase is spoken ("Alert!") before the alert.
+- `phrase` — `phrase: string`. The phrase: "random" or one of `alertPhrases()`.
+- `textOn` — `textOn: bool`. Whether the alert's own text is spoken.
+- `delaySeconds` — `delaySeconds: num`. Seconds to wait after the alert opens before speaking (none if it is closed by then).
 
 ## VoicePrepareEvent (value, import "system/speech")
 

@@ -9,7 +9,11 @@ export const ViewToggleChangeEvent = defineValue("ViewToggleChangeEvent", {
   wire: "gui/bars.ViewToggleChangeEvent",
   description: "What a ViewToggle's Change event carries.",
   docs: "",
-  fields: { value: t.string, source: t.optional(t.handle(classRef("ViewToggle"))) },
+  typeParams: [{ name: "T", bound: "ViewToggle" }],
+  fields: {
+    value: t.string,
+    source: t.typeParam("T", t.optional(t.handle(classRef("ViewToggle")))),
+  },
   fieldDocs: {
     value: "Runs when the user selects another view, with its value.",
     source: "The object the event happened to: the one whose handler or block it is.",

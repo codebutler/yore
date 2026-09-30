@@ -15,6 +15,7 @@ import { ROOT } from "../corpus.test.ts";
 import { parseWrenClasses } from "../reference.ts";
 import { loadWrenLibrary, type WrenLibrary } from "./library.ts";
 import { analyzeUnit } from "./scopes.ts";
+import { parseType } from "../typing/parse.ts";
 import { createWrenLanguageService } from "./service.ts";
 
 const SOURCE = `record Contact { name as String, phone as String or Null }
@@ -152,7 +153,7 @@ describe("the service", () => {
     expect(hints.filter((h) => annotated.includes(h.line))).toEqual([]);
     // Without an annotation the same value is hinted.
     expect(hints.filter((h) => h.line === lineOf("var plain")).map((h) => h.label)).toEqual([
-      ": Stack",
+      ": Stack<Num>",
     ]);
   });
 
@@ -201,21 +202,31 @@ describe("annotated parameters are typed", () => {
     return svc.resolve("u", "e", { line: 4, col: 5 });
   };
 
+  // An annotation's type is exactly what it says (T5c: no narrowing edge).
+  const T = (text: string) => parseType(text)!;
+
   test("a class, with or without type arguments", () => {
-    expect(typed("f(e as PressSample)")?.type).toEqual({ className: "PressSample" });
-    expect(typed("f(e as PressSample(of Button))")?.type).toEqual({ className: "PressSample" });
-    expect(typed("f(x, e as Button)")?.type).toEqual({ className: "Button" });
+    expect(typed("f(e as PressSample)")?.type).toEqual(T("PressSample"));
+    expect(typed("f(e as PressSample(of Button))")?.type).toEqual(T("PressSample(of Button)"));
+    expect(typed("f(x, e as Button)")?.type).toEqual(T("Button"));
   });
 
-  test("nothing else is a type yet", () => {
-    for (const head of [
-      "f(e)",
-      "f(e as PressSample or Null)",
-      "f(e as Fn(Num))",
-      "f(e as Any)",
-      'f(e as "left" or "right")',
+  test("unions, blocks, literals and generics are kept whole", () => {
+    for (const text of [
+      "PressSample or Null",
+      "Fn(Num)",
+      '"left" or "right"',
+      "List(of Button)",
+      "Int",
+      "Any",
+      "Button or Num",
+      "Text",
     ])
-      expect(typed(head)?.type).toBeUndefined();
+      expect(typed(`f(e as ${text})`)?.type).toEqual(T(text));
+  });
+
+  test("and none without an annotation", () => {
+    expect(typed("f(e)")?.type).toBeUndefined();
   });
 
   test("the member lists its annotated parameters", () => {
@@ -225,7 +236,7 @@ describe("annotated parameters are typed", () => {
       provider: { units: () => [{ id: "u", source }] },
     });
     expect(svc.classNamed("F")?.members.find((m) => m.name === "f")?.params).toEqual([
-      { name: "e", type: { className: "PressSample" } },
+      { name: "e", type: parseType("PressSample(of Button)") },
       { name: "n" },
     ]);
   });
@@ -239,5 +250,353 @@ describe("annotated parameters are typed", () => {
     }).completionScope("u");
     expect(completionMembersAt(scope, ["e"], 4)?.map((m) => m.name)).toContain("preventDefault");
     expect(completionMembersAt(scope, ["e"], 7) ?? []).toEqual([]);
+  });
+});
+
+// T5a: every annotation is a type — results, locals, fields, block and loop
+// variables — and an override is typed by what it overrides (design § 3.9).
+describe("every annotation is a type (T5a)", () => {
+  const svcOf = (source: string) =>
+    createWrenLanguageService({
+      library: () => library,
+      provider: { units: () => [{ id: "u", source }] },
+    });
+  /** The type of `expression` where `marker` (a comment) is in `source`. */
+  const typeAt = (source: string, marker: string, expression: string) => {
+    const before = source.slice(0, source.indexOf(marker)).split("\n");
+    return svcOf(source).resolve("u", expression, {
+      line: before.length,
+      col: before.at(-1)!.length + 1,
+    })?.type;
+  };
+  const IMPORT = 'import "gui/toolkit" for Button, Label\n';
+
+  test("a method's and a getter's declared result", () => {
+    const source = `${IMPORT}class C {
+  construct new() {}
+  find(name as String) as Button or Null { null }
+  first as Label { null }
+}
+var c = C.new()
+/*here*/
+`;
+    expect(typeAt(source, "/*here*/", "c.find")).toEqual(parseType("Button or Null"));
+    expect(typeAt(source, "/*here*/", "c.first")).toEqual({ kind: "class", name: "Label" });
+  });
+
+  test("a var, a loop variable and a block parameter", () => {
+    const source = `${IMPORT}var b as Button = null
+for (x as Label in []) {
+  /*loop*/
+}
+[1].each {|y as Button| /*block*/ }
+/*top*/
+`;
+    expect(typeAt(source, "/*top*/", "b")).toEqual({ kind: "class", name: "Button" });
+    expect(typeAt(source, "/*loop*/", "x")).toEqual({ kind: "class", name: "Label" });
+    expect(typeAt(source, "/*block*/", "y")).toEqual({ kind: "class", name: "Button" });
+  });
+
+  test("an annotated var assigned again keeps its type under the strict query", () => {
+    const source = `${IMPORT}var b as Button = null
+b = null
+b.noSuchMember
+`;
+    const found = svcOf(source).diagnostics("u");
+    expect(found.map((d) => d.code)).toContain("unknown-member");
+    // Without the annotation, the reassignment leaves it untyped: silent.
+    const plain = svcOf(source.replace(" as Button", "")).diagnostics("u");
+    expect(plain.map((d) => d.code)).not.toContain("unknown-member");
+  });
+
+  test("a field's declaration, with or without an element", () => {
+    const source = `${IMPORT}class F {
+  _items as List(of Button)
+  _label as Label
+  construct new() {
+    _items = []
+    /*here*/
+  }
+}
+`;
+    expect(typeAt(source, "/*here*/", "_items")).toEqual(parseType("List(of Button)"));
+    expect(typeAt(source, "/*here*/", "_items[0]")).toEqual({ kind: "class", name: "Button" });
+    expect(typeAt(source, "/*here*/", "_label")).toEqual({ kind: "class", name: "Label" });
+  });
+
+  test("a type parameter names no class", () => {
+    const source = `class Box(of T) {
+  _v as T
+  construct new(v as T) {
+    _v = v
+    /*here*/
+  }
+  map(of U)(fn as Fn(T) as U) as U { fn.call(_v) }
+}
+`;
+    // T is a type parameter: a `param`, which answers no members (§ 3.4).
+    const T = parseType("T", { typeParams: new Set(["T"]) });
+    expect(typeAt(source, "/*here*/", "_v")).toEqual(T);
+    expect(typeAt(source, "/*here*/", "v")).toEqual(T);
+    const map = svcOf(source)
+      .classNamed("Box")
+      ?.members.find((m) => m.name === "map");
+    expect(map?.returns).toEqual(parseType("U", { typeParams: new Set(["U"]) }));
+    expect(map?.params).toEqual([
+      { name: "fn", type: parseType("Fn(T) as U", { typeParams: new Set(["T", "U"]) }) },
+    ]);
+  });
+
+  test("an override takes its parameters' and result's types from what it overrides", () => {
+    const source = `${IMPORT}class Base {
+  construct new() {}
+  handle(e as Button, n as Num) {}
+  made as Label { null }
+}
+class Derived is Base {
+  construct new() { super() }
+  handle(e, n) {
+    /*here*/
+  }
+  made { null }
+}
+var d = Derived.new()
+/*top*/
+`;
+    expect(typeAt(source, "/*here*/", "e")).toEqual({ kind: "class", name: "Button" });
+    expect(typeAt(source, "/*here*/", "n")).toEqual({ kind: "class", name: "Num" });
+    expect(typeAt(source, "/*top*/", "d.made")).toEqual({ kind: "class", name: "Label" });
+  });
+
+  test("an override with a different arity overrides nothing", () => {
+    const source = `${IMPORT}class Base {
+  handle(e as Button) {}
+}
+class Derived is Base {
+  handle(e, extra) {
+    /*here*/
+  }
+}
+`;
+    expect(typeAt(source, "/*here*/", "e")).toBeUndefined();
+  });
+
+  test("an edit to an annotation re-indexes the units that depend on it", () => {
+    let a = `${IMPORT}class A {\n  construct new() {}\n  f() as Button { null }\n}\n`;
+    const b = "var x = A.new().f()\nx.text\n";
+    const svc = createWrenLanguageService({
+      library: () => library,
+      provider: {
+        units: () => [
+          { id: "a", source: a },
+          { id: "b", source: b },
+        ],
+      },
+    });
+    svc.references("b", { line: 1, col: 5 });
+    const before = svc.indexStats.reindexed;
+    a = a.replace("as Button", "as Label");
+    svc.references("b", { line: 1, col: 5 });
+    // Both units: `a` because its text changed, `b` because a declaration
+    // it depends on did (without annotations in the signature, only `a`).
+    expect(svc.indexStats.reindexed - before).toBe(2);
+  });
+});
+
+// T5b: one query. Only what is certain is typed (design § 3.8): no first
+// item, no adds, no field assignment, no method body.
+describe("only what is certain (T5b)", () => {
+  const svcOf = (source: string) =>
+    createWrenLanguageService({
+      library: () => library,
+      provider: { units: () => [{ id: "u", source }] },
+    });
+  const typeAt = (source: string, marker: string, expression: string) => {
+    const before = source.slice(0, source.indexOf(marker)).split("\n");
+    return svcOf(source).resolve("u", expression, {
+      line: before.length,
+      col: before.at(-1)!.length + 1,
+    })?.type;
+  };
+
+  test("a list literal's element only when every item is certain and one class", () => {
+    const source = `var a = ["x", "y"]
+var b = ["x", 1]
+var c = []
+var d = ["x", Fn.new {}]
+/*here*/
+`;
+    expect(typeAt(source, "/*here*/", "a")).toEqual(parseType("List(of String)"));
+    expect(typeAt(source, "/*here*/", "b")).toEqual({ kind: "class", name: "List" });
+    expect(typeAt(source, "/*here*/", "c")).toEqual({ kind: "class", name: "List" });
+  });
+
+  test("what is added to an empty list says nothing", () => {
+    const source = `class Item {
+  construct new() {}
+}
+var all = []
+all.add(Item.new())
+/*here*/
+`;
+    expect(typeAt(source, "/*here*/", "all")).toEqual({ kind: "class", name: "List" });
+  });
+
+  test("a field is its declaration line, not its assignment", () => {
+    const source = `class Item {
+  construct new() {}
+}
+class Store {
+  _declared as Item
+  construct new() {
+    _declared = Item.new()
+    _assigned = Item.new()
+    /*here*/
+  }
+}
+`;
+    expect(typeAt(source, "/*here*/", "_declared")).toEqual({ kind: "class", name: "Item" });
+    expect(typeAt(source, "/*here*/", "_assigned")).toBeUndefined();
+  });
+
+  test("a method's or getter's body says nothing about its result", () => {
+    const source = `class Item {
+  construct new() {}
+  static make() { Item.new() }
+  static made { Item.new() }
+}
+/*here*/
+`;
+    expect(typeAt(source, "/*here*/", "Item.make")).toBeUndefined();
+    expect(typeAt(source, "/*here*/", "Item.made")).toBeUndefined();
+  });
+
+  test("iterating a Map gives MapEntries; its subscript gives the value", () => {
+    const source = `var m = {"paul": "mccartney"}
+for (entry in m) {
+  /*loop*/
+}
+m.each {|e| /*block*/ }
+`;
+    expect(typeAt(source, "/*loop*/", "entry")).toEqual({ kind: "class", name: "MapEntry" });
+    expect(typeAt(source, "/*block*/", "e")).toEqual({ kind: "class", name: "MapEntry" });
+    expect(typeAt(source, "/*loop*/", 'm["paul"]')).toEqual({ kind: "class", name: "String" });
+  });
+
+  test("a declared field's definition is its declaration line", () => {
+    const source = `class Store {
+  _items as List(of Num)
+  construct new() {
+    _items = []
+    /*here*/
+  }
+}
+`;
+    const before = source.slice(0, source.indexOf("/*here*/")).split("\n");
+    const found = svcOf(source).resolve("u", "_items", {
+      line: before.length,
+      col: before.at(-1)!.length + 1,
+    });
+    expect(found?.definition).toMatchObject({ kind: "source", line: 2, col: 3 });
+  });
+});
+
+// T5c: the resolver speaks the type model — type arguments substitute,
+// unions answer what every alternative has, Null is dropped for lookup.
+describe("the resolver speaks Type (T5c)", () => {
+  const svcOf = (source: string) =>
+    createWrenLanguageService({
+      library: () => library,
+      provider: { units: () => [{ id: "u", source }] },
+    });
+  const place = (source: string, marker: string) => {
+    const before = source.slice(0, source.indexOf(marker)).split("\n");
+    return { line: before.length, col: before.at(-1)!.length + 1 };
+  };
+  const membersAt = (source: string, marker: string, chain: string[]) =>
+    (
+      completionMembersAt(svcOf(source).completionScope("u"), chain, place(source, marker).line) ??
+      []
+    ).map((m) => m.name);
+
+  test("a sample's source is the object it was annotated with", () => {
+    const source = `import "gui/toolkit" for PressSample, Button
+class F {
+  f(e as PressSample(of Button)) {
+    /*here*/
+  }
+  g(e as PressSample) {
+    /*bare*/
+  }
+}
+`;
+    const svc = svcOf(source);
+    expect(svc.resolve("u", "e.source", place(source, "/*here*/"))?.type).toEqual(
+      parseType("Button or Null"),
+    );
+    // A bare sample's source is its bound's.
+    expect(svc.resolve("u", "e.source", place(source, "/*bare*/"))?.type).toEqual(
+      parseType("Widget or Null"),
+    );
+    // Button's own members, not only Widget's.
+    expect(membersAt(source, "/*here*/", ["e", "source"])).toContain("tint");
+    expect(membersAt(source, "/*bare*/", ["e", "source"])).not.toContain("tint");
+  });
+
+  test("a user generic class's members are seen through its arguments", () => {
+    const source = `class Stack(of T) {
+  construct new() { _items = [] }
+  push(item as T) { _items.add(item) }
+  pop() as T or Null { _items.removeAt(-1) }
+  top as T { _items[-1] }
+}
+var s as Stack(of Num) = Stack.new()
+/*here*/
+`;
+    const svc = svcOf(source);
+    expect(svc.resolve("u", "s.pop", place(source, "/*here*/"))?.type).toEqual(
+      parseType("Num or Null"),
+    );
+    expect(svc.resolve("u", "s.top", place(source, "/*here*/"))?.type).toEqual(parseType("Num"));
+    expect(membersAt(source, "/*here*/", ["s", "top"])).toContain("sqrt");
+  });
+
+  test("X or Null completes X's members", () => {
+    const source = `class Contact {
+  construct new() {}
+  name as String { "" }
+}
+class Book {
+  static find(n) as Contact or Null { null }
+}
+/*here*/
+`;
+    expect(membersAt(source, "/*here*/", ["Book", "find"])).toContain("name");
+  });
+
+  test("a union completes the members every alternative has", () => {
+    const source = `import "gui/toolkit" for Button, Label
+var w as Button or Label = null
+/*here*/
+`;
+    const names = membersAt(source, "/*here*/", ["w"]);
+    expect(names).toContain("tooltip"); // both are Widgets
+    expect(names).not.toContain("tint"); // only a Button has it
+  });
+
+  test("a subclass passes its arguments on", () => {
+    const source = `class Item {
+  construct new() {}
+  label as String { "" }
+}
+class Shelf is List(of Item) {
+  construct new() {}
+}
+var shelf as Shelf = Shelf.new()
+/*here*/
+`;
+    expect(svcOf(source).resolve("u", "shelf[0]", place(source, "/*here*/"))?.type).toEqual(
+      parseType("Item"),
+    );
   });
 });

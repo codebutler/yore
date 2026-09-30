@@ -9,7 +9,8 @@ export const ConsoleSubmission = defineValue("ConsoleSubmission", {
   wire: "gui/content.ConsoleSubmission",
   description: "A line the user entered at the prompt.",
   docs: "",
-  fields: { line: t.string, source: t.optional(t.handle(classRef("Console"))) },
+  typeParams: [{ name: "T", bound: "Console" }],
+  fields: { line: t.string, source: t.typeParam("T", t.optional(t.handle(classRef("Console")))) },
   fieldDocs: {
     line: "The text entered.",
     source: "The object the event happened to: the one whose handler or block it is.",

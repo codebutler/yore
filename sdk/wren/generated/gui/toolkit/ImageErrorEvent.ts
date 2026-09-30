@@ -9,6 +9,7 @@ export const ImageErrorEvent = defineValue("ImageErrorEvent", {
   wire: "gui/toolkit.ImageErrorEvent",
   description: "What a Image's Error event carries.",
   docs: "",
-  fields: { source: t.optional(t.handle(classRef("Image"))) },
+  typeParams: [{ name: "T", bound: "Image" }],
+  fields: { source: t.typeParam("T", t.optional(t.handle(classRef("Image")))) },
   fieldDocs: { source: "The object the event happened to: the one whose handler or block it is." },
 });

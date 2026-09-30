@@ -9,7 +9,8 @@ export const TreeActivateEvent = defineValue("TreeActivateEvent", {
   wire: "gui/lists.TreeActivateEvent",
   description: "What a Tree's Activate event carries.",
   docs: "",
-  fields: { id: t.string, source: t.optional(t.handle(classRef("Tree"))) },
+  typeParams: [{ name: "T", bound: "Tree" }],
+  fields: { id: t.string, source: t.typeParam("T", t.optional(t.handle(classRef("Tree")))) },
   fieldDocs: {
     id: "A row was opened: a double-click, or Enter on the selected row (after the click Enter already stands for). Registering this takes the double-click from inline rename, which F2 and `beginRename` still start — a tree whose rows open something (a project explorer) wants the double-click for that.",
     source: "The object the event happened to: the one whose handler or block it is.",

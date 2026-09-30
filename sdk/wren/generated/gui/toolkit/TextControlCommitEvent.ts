@@ -9,7 +9,11 @@ export const TextControlCommitEvent = defineValue("TextControlCommitEvent", {
   wire: "gui/toolkit.TextControlCommitEvent",
   description: "What a TextControl's Commit event carries.",
   docs: "",
-  fields: { value: t.string, source: t.optional(t.handle(classRef("TextControl"))) },
+  typeParams: [{ name: "T", bound: "TextControl" }],
+  fields: {
+    value: t.string,
+    source: t.typeParam("T", t.optional(t.handle(classRef("TextControl")))),
+  },
   fieldDocs: {
     value: "Commit a native editing gesture (`change`), distinct from live input.",
     source: "The object the event happened to: the one whose handler or block it is.",

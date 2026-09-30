@@ -9,7 +9,13 @@ export const WordSample = defineValue("WordSample", {
   wire: "gui/toolkit.WordSample",
   description: "A double-clicked word and where the pointer was.",
   docs: "",
-  fields: { word: t.string, x: t.num, y: t.num, source: t.optional(t.handle(classRef("Widget"))) },
+  typeParams: [{ name: "T", bound: "Widget" }],
+  fields: {
+    word: t.string,
+    x: t.num,
+    y: t.num,
+    source: t.typeParam("T", t.optional(t.handle(classRef("Widget")))),
+  },
   fieldDocs: {
     word: "The word: letters, apostrophes and hyphens around the point.",
     x: "Where the pointer was, in pixels from the left of the window.",

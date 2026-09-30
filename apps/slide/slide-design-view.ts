@@ -121,15 +121,14 @@ export function buildSlideDesignView(playActive: ReadSignal<boolean>) {
   const root = new Artboard()
     .surfaceMargin(CARD_MARGIN)
     .surface(surface)
-    .bindSize(size)
+    .bindSurfaceSize(size)
     .onSurfaceResize((change) => stackResized(change))
     .bindVisible(computed(() => !playActive.get()));
   const resizable = computed(() => state.get().resizable);
   root.own(
     effect(() => {
-      root.resizable(
-        resizable.get() ? { snap: STACK_SNAP, min: STACK_MIN, max: STACK_MAX } : false,
-      );
+      if (resizable.get()) root.resizable({ snap: STACK_SNAP, min: STACK_MIN, max: STACK_MAX });
+      else root.noResize();
     }),
   );
   return {

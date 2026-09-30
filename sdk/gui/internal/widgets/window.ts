@@ -44,6 +44,7 @@ import { windowColor, type LengthValue, type Widget } from "./widget.ts";
 import { contentFitted, nextFrameSizeForContent } from "../window-content-fit.ts";
 import { keepWindow, windowPresenter } from "../window-presenter.ts";
 import { setWindowDrawing } from "../window-drawing.ts";
+import { documentOf, type WindowDocument } from "../document.ts";
 import type { DrawingThread } from "../../../platform/drawing/thread.ts";
 
 /** The page a window's prints start from (`Window.pageSetup`). */
@@ -496,6 +497,28 @@ export class Window extends WindowBody {
   /** Mounted with the shared document-window chrome (a file-backed editor). */
   isDocument(): boolean {
     return this.#frameOptions.document === true;
+  }
+
+  /**
+   * The document the window shows, or null when it shows none.
+   *
+   * A made app's document form (Project Properties ▸ App ▸ Document) opens
+   * one window per file, and this is that file: its path, and its content
+   * as one value to read, replace and hear changes to.
+   *
+   * @example
+   * ```wren
+   * import "gui/form" for Form
+   * class Jot is Form {
+   *   Form_Load() {
+   *     if (document != null) System.print(document.name)
+   *   }
+   * }
+   * System.print(Jot is Class) //> true
+   * ```
+   */
+  get document(): WindowDocument | null {
+    return documentOf(this);
   }
 
   canMinimize(): boolean {

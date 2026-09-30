@@ -9,11 +9,12 @@ export const RichTextSelection = defineValue("RichTextSelection", {
   wire: "gui/content.RichTextSelection",
   description: "A selection: a range of the text, and which way it was made.",
   docs: "",
+  typeParams: [{ name: "T", bound: "RichTextEditor" }],
   fields: {
     direction: t.enum(["forward", "backward", "none"]),
     from: t.num,
     to: t.num,
-    source: t.optional(t.handle(classRef("RichTextEditor"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("RichTextEditor")))),
   },
   fieldDocs: {
     direction: "Which way it was made: `forward`, `backward`, or `none`.",

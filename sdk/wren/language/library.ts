@@ -6,7 +6,7 @@
 // under docs/wren/. Pure: `buildWrenLibrary` takes strings; `loadWrenLibrary`
 // fetches them through an injected `fetchText`, so nothing loads at import.
 
-import { fromWrenType } from "../typing/binding.ts";
+import { classDeclOf, fromWrenType } from "../typing/binding.ts";
 import {
   CORE_CLASSES,
   DESKTOP_CLASSES,
@@ -28,7 +28,7 @@ import { ctorList, type AnyDesc, type MethodDesc } from "../bindings/define.ts";
 import { eventMethodName } from "../bindings/emit-wren.ts";
 import type { WrenType } from "../bindings/types.ts";
 import { listDictionaries } from "../../system/scripting/dictionary.ts";
-import type { LangClass, LangMember, LangMemberKind, LangParam, TypeRef } from "./types.ts";
+import type { LangClass, LangMember, LangMemberKind, LangParam, Type } from "./types.ts";
 
 /** The module the scriptable apps' classes are imported from
  *  (`import "apps" for Calc`), assembled at boot (sdk/wren/stdlib.ts). */
@@ -202,9 +202,9 @@ function fromWrenClass(
       ...(description ? { description } : {}),
       params: params.map((n) => ({ name: n })),
       ...(constructs
-        ? { returns: { className: cls.name } }
+        ? { returns: { kind: "class", name: cls.name } }
         : CORE_RETURNS[cls.name]?.[name] && origin === "core"
-          ? { returns: { className: CORE_RETURNS[cls.name]![name]! } }
+          ? { returns: { kind: "class", name: CORE_RETURNS[cls.name]![name]! } }
           : {}),
       definition: { kind: "declaration", className: cls.name, member: name, isStatic: m.isStatic },
     };
@@ -222,35 +222,16 @@ function fromWrenClass(
   };
 }
 
-/** The class a binding type returns, when it is one: `t.string` → String,
- *  `t.handle(TimerHandle)` → TimerHandle. */
-function bindingReturn(type: WrenType | undefined): TypeRef | undefined {
-  if (!type) return undefined;
-  switch (type.type) {
-    case "string":
-    case "text":
-    case "path":
-    case "enum":
-      return { className: "String" };
-    case "int":
-    case "num":
-      return { className: "Num" };
-    case "bool":
-      return { className: "Bool" };
-    case "list": {
-      const element = bindingReturn(type.of);
-      return { className: "List", ...(element ? { element } : {}) };
-    }
-    case "record":
-      return { className: "Map" };
-    case "handle":
-    case "value":
-      return type.cls ? { className: type.cls.name } : undefined;
-    case "fn":
-      return { className: "Fn" };
-    default:
-      return undefined;
+/** What a binding gives back, as a type (sdk/wren/typing/binding.ts): a
+ *  `t.text` reads back as a String (the host gets any value's text, and
+ *  returns it), and a `void` result is nothing to type. */
+function bindingReturn(type: WrenType | undefined): Type | undefined {
+  if (!type || type.type === "void") return undefined;
+  if (type.type === "text") {
+    const text: Type = { kind: "class", name: "String" };
+    return type.optional ? { kind: "union", of: [text, { kind: "class", name: "Null" }] } : text;
   }
+  return fromWrenType(type);
 }
 
 type ClassyDesc = Exclude<AnyDesc, { kind: "topic" }>;
@@ -269,13 +250,12 @@ function bindingPropType(desc: ClassyDesc, name: string): WrenType | undefined {
 /** A binding type's own class, looking through `optional`/`default`. */
 function paramOf(name: string, type: WrenType | undefined): LangParam {
   if (!type) return { name };
-  const cls = bindingReturn(type);
+  // A block parameter is given what the host passes it: a result.
   const block =
     type.type === "fn" && type.params ? Object.values(type.params).map(bindingReturn) : null;
   return {
     name,
-    ...(cls ? { type: cls } : {}),
-    declared: fromWrenType(type),
+    type: fromWrenType(type),
     ...(block ? { blockParams: block.map((b) => b ?? null) } : {}),
   };
 }
@@ -328,18 +308,18 @@ export function bindingLangClass(
   const members = signatures.map((s): LangMember => {
     const name = memberName(s.display);
     const fluent = methodDesc(desc, name, s.isStatic)?.fluent === true;
-    const callReturns: TypeRef | undefined =
+    const callReturns: Type | undefined =
       both.has(name) && !fluent
         ? bindingReturn(methodDesc(desc, name, s.isStatic)?.returns)
         : undefined;
-    const returns: TypeRef | undefined = both.has(name)
+    const returns: Type | undefined = both.has(name)
       ? bindingReturn(bindingPropType(desc, name))
       : s.kind === "constructor"
-        ? { className: desc.name }
+        ? { kind: "class", name: desc.name }
         : s.kind === "method"
           ? // A fluent method returns its receiver: a chain keeps its class.
             methodDesc(desc, name, s.isStatic)?.fluent
-            ? { className: desc.name }
+            ? { kind: "class", name: desc.name }
             : bindingReturn(methodDesc(desc, name, s.isStatic)?.returns)
           : s.kind === "getter"
             ? bindingReturn(bindingPropType(desc, name))
@@ -360,10 +340,13 @@ export function bindingLangClass(
     };
   });
   const superclass = desc.kind !== "service" && desc.extends ? desc.extends.name : "Object";
+  // A generated class's type parameters (an event sample's `T as Widget`).
+  const typeParams = desc.kind === "value" ? (classDeclOf(desc).params ?? []) : [];
   return {
     name: desc.name,
     origin,
     superclass,
+    ...(typeParams.length ? { typeParams } : {}),
     description: desc.description,
     members,
     help: { wrenClass: desc.name },

@@ -10,10 +10,11 @@ export const WidgetHoverChangeEvent = defineValue("WidgetHoverChangeEvent", {
   wire: "gui/toolkit.WidgetHoverChangeEvent",
   description: "What a Widget's HoverChange event carries.",
   docs: "",
+  typeParams: [{ name: "T", bound: "Widget" }],
   fields: {
     hovered: t.bool,
     sample: t.value(HoverSample),
-    source: t.optional(t.handle(classRef("Widget"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("Widget")))),
   },
   fieldDocs: {
     hovered: "Report entry and exit without exposing the renderer's native event.",

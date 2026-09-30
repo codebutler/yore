@@ -49,7 +49,7 @@ describe("library", () => {
     });
     // A binding's return types come from its descriptor.
     const every = library.classes.get("Timers")!.members.find((m) => m.name === "every");
-    expect(every?.returns).toEqual({ className: "TimerHandle" });
+    expect(every?.returns).toEqual({ kind: "class", name: "TimerHandle" });
   });
   test("helpers", () => {
     expect(memberName("read(path)")).toBe("read");
@@ -287,7 +287,7 @@ describe("scripted objects (Slide's shape: a receiver, globals, a model)", () =>
         kind: "getter",
         isStatic: false,
         display: "title",
-        returns: { className: "String" },
+        returns: { kind: "class", name: "String" },
       },
       { name: "go", kind: "method", isStatic: false, display: "go(n)" },
     ],
@@ -299,7 +299,9 @@ describe("scripted objects (Slide's shape: a receiver, globals, a model)", () =>
     units: () => [{ id: "Button", source: 'title.trim()\nthis.go(2)\nG["n"] = 1\n' }],
     classes: () => [CARD],
     receiver: () => "Card",
-    globals: () => [{ name: "G", type: { className: "Map" }, description: "The deck's globals." }],
+    globals: () => [
+      { name: "G", type: { kind: "class", name: "Map" }, description: "The deck's globals." },
+    ],
   };
   const svc = () => createWrenLanguageService({ library: () => library, provider });
 

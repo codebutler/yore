@@ -9,11 +9,12 @@ export const ChatKick = defineValue("ChatKick", {
   wire: "net/chat.ChatKick",
   description: "Someone was kicked from a room.",
   docs: "",
+  typeParams: [{ name: "T", bound: "ChatRoom" }],
   fields: {
     target: t.string,
     reason: t.string,
     signer: t.string,
-    source: t.optional(t.handle(classRef("ChatRoom"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("ChatRoom")))),
   },
   fieldDocs: {
     target: "Who was kicked (a public key).",

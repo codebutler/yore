@@ -10,12 +10,13 @@ export const DataTableRowContext = defineValue("DataTableRowContext", {
   wire: "gui/lists.DataTableRowContext",
   description: "A row was right-clicked: which, and where.",
   docs: "",
+  typeParams: [{ name: "T", bound: "DataTable" }],
   fields: {
     id: t.string,
     x: t.num,
     y: t.num,
     modifiers: t.value(EventModifiers),
-    source: t.optional(t.handle(classRef("DataTable"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("DataTable")))),
   },
   fieldDocs: {
     id: "The row's id.",

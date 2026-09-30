@@ -9,6 +9,7 @@ export const MediaPlayerLoadedEvent = defineValue("MediaPlayerLoadedEvent", {
   wire: "gui/content.MediaPlayerLoadedEvent",
   description: "What a MediaPlayer's Loaded event carries.",
   docs: "",
-  fields: { source: t.optional(t.handle(classRef("MediaPlayer"))) },
+  typeParams: [{ name: "T", bound: "MediaPlayer" }],
+  fields: { source: t.typeParam("T", t.optional(t.handle(classRef("MediaPlayer")))) },
   fieldDocs: { source: "The object the event happened to: the one whose handler or block it is." },
 });

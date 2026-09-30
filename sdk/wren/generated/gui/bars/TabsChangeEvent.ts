@@ -9,7 +9,8 @@ export const TabsChangeEvent = defineValue("TabsChangeEvent", {
   wire: "gui/bars.TabsChangeEvent",
   description: "What a Tabs's Change event carries.",
   docs: "",
-  fields: { value: t.string, source: t.optional(t.handle(classRef("Tabs"))) },
+  typeParams: [{ name: "T", bound: "Tabs" }],
+  fields: { value: t.string, source: t.typeParam("T", t.optional(t.handle(classRef("Tabs")))) },
   fieldDocs: {
     value: "Runs when the user selects another tab, with its value.",
     source: "The object the event happened to: the one whose handler or block it is.",

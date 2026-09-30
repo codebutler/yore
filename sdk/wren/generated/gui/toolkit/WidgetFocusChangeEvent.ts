@@ -9,7 +9,8 @@ export const WidgetFocusChangeEvent = defineValue("WidgetFocusChangeEvent", {
   wire: "gui/toolkit.WidgetFocusChangeEvent",
   description: "What a Widget's FocusChange event carries.",
   docs: "",
-  fields: { focused: t.bool, source: t.optional(t.handle(classRef("Widget"))) },
+  typeParams: [{ name: "T", bound: "Widget" }],
+  fields: { focused: t.bool, source: t.typeParam("T", t.optional(t.handle(classRef("Widget")))) },
   fieldDocs: {
     focused: "Focus entering (true) or leaving (false) this widget or a descendant.",
     source: "The object the event happened to: the one whose handler or block it is.",

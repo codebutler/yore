@@ -9,6 +9,7 @@ export const OverlayDismissEvent = defineValue("OverlayDismissEvent", {
   wire: "gui/toolkit.OverlayDismissEvent",
   description: "What a Overlay's Dismiss event carries.",
   docs: "",
-  fields: { source: t.optional(t.handle(classRef("Overlay"))) },
+  typeParams: [{ name: "T", bound: "Overlay" }],
+  fields: { source: t.typeParam("T", t.optional(t.handle(classRef("Overlay")))) },
   fieldDocs: { source: "The object the event happened to: the one whose handler or block it is." },
 });

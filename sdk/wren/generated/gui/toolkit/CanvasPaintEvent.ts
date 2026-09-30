@@ -10,7 +10,11 @@ export const CanvasPaintEvent = defineValue("CanvasPaintEvent", {
   wire: "gui/toolkit.CanvasPaintEvent",
   description: "What a Canvas's Paint event carries.",
   docs: "",
-  fields: { painter: t.value(Painter), source: t.optional(t.handle(classRef("Canvas"))) },
+  typeParams: [{ name: "T", bound: "Canvas" }],
+  fields: {
+    painter: t.value(Painter),
+    source: t.typeParam("T", t.optional(t.handle(classRef("Canvas")))),
+  },
   fieldDocs: {
     painter: "Draws this frame of the canvas's picture (only during this event).",
     source: "The object the event happened to: the one whose handler or block it is.",

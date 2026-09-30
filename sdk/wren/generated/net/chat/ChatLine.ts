@@ -10,6 +10,7 @@ export const ChatLine = defineValue("ChatLine", {
   wire: "net/chat.ChatLine",
   description: "A line said in a room.",
   docs: "",
+  typeParams: [{ name: "T", bound: "ChatRoom" }],
   fields: {
     msgId: t.string,
     from: t.string,
@@ -20,7 +21,7 @@ export const ChatLine = defineValue("ChatLine", {
     ts: t.num,
     fromSelf: t.bool,
     local: t.bool,
-    source: t.optional(t.handle(classRef("ChatRoom"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("ChatRoom")))),
   },
   fieldDocs: {
     msgId: "Its id.",

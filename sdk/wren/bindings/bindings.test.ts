@@ -72,7 +72,10 @@ describe("compile gate", () => {
   // which G1 outgrew by adding the toolkit (6291 lines; a worker importing
   // everything still booted in 80 ms at load average 76). A program pays the
   // bootstrap always and a module only when it imports it, so the budget is
-  // now per part: the bootstrap, and any one module.
+  // now per part: the bootstrap, and any one module. A module past it is
+  // split, not the budget raised: gui/toolkit reached 6034 lines in G1.6
+  // (an import cost a worker +45-80 ms median at load ~7), and the Toolbox's
+  // Bars, Status and Lists groups became modules of their own.
   const BOOT_BUDGET_MS = 100;
   const ASSERT_BOOT_TIME = !process.env.CI;
   const BOOTSTRAP_LINE_BUDGET = 1500;

@@ -54,7 +54,7 @@ import {
   type DropTarget,
 } from "../dock-layout-model.ts";
 import type { Dispose } from "../../widget-kernel.ts";
-import { openContextMenu, type MenuItem } from "../../menu.ts";
+import { openContextMenu, type MenuItem } from "../menu-engine.ts";
 import { Z_BANDS } from "../floating-layer.ts";
 import {
   computed,

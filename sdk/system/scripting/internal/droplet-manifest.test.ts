@@ -229,6 +229,24 @@ describe("Make App records", () => {
       startMenu: true,
       madeFrom: "p1",
       app: null,
+      sourcePath: "",
+      libraries: {},
+    });
+    // The libraries it imports ride along, with the file they resolve from.
+    const LIB = "/Home/Lib/Contacts.wrench";
+    expect(
+      madeAppRecord({
+        body: "{}",
+        stem: "Book",
+        icon: "",
+        startMenu: false,
+        sourceId: "p2",
+        sourcePath: "/Home/Documents/Book.wrench",
+        libraries: { [LIB]: "version: 8" },
+      }),
+    ).toMatchObject({
+      sourcePath: "/Home/Documents/Book.wrench",
+      libraries: { [LIB]: "version: 8" },
     });
   });
 

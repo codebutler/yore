@@ -531,6 +531,11 @@ export interface MakeAppRequest {
    *  validated there; null: every default): its file types, scheme, New ▸
    *  rows and packages, stamped on the record for registration to read. */
   readonly app: object | null;
+  /** The project's own file (its relative imports resolve against it). */
+  readonly sourcePath?: string;
+  /** The libraries it imports, by absolute path (libraries.ts
+   *  snapshotLibraries): the app runs these, not the files as they are later. */
+  readonly libraries?: Readonly<Record<string, string>>;
 }
 
 async function madeAppEntry(sourceId: string): Promise<VfsEntryLike | null> {
@@ -580,6 +585,8 @@ export async function makeApp(req: MakeAppRequest): Promise<{ id: string; update
     startMenu: req.startMenu,
     sourceId: req.sourceId,
     app: req.app as MadeAppDecl | null,
+    ...(req.sourcePath ? { sourcePath: req.sourcePath } : {}),
+    ...(req.libraries ? { libraries: req.libraries } : {}),
   });
   const path = `${DROPLETS_DIR}/${fileName}`;
   let inode: string;

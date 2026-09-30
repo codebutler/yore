@@ -39,6 +39,21 @@ function run(doc: FormDoc | ProjectDoc, opts: TestRunOptions = {}) {
   return startTestRun(project, opts);
 }
 
+// Where Phone Book imports the Contacts library from (sample-catalog.ts
+// installs it there when Phone Book is opened).
+const CONTACTS_LIBRARY = "/Home/Library/Wrench/Libraries/Contacts.wrench";
+
+/** What a sample needs to run: Phone Book, its library. */
+function sampleOptions(file: string): TestRunOptions {
+  if (file !== "phone-book.wrench") return {};
+  return {
+    file: "/Home/Documents/Phone Book.wrench",
+    libraries: new Map([
+      [CONTACTS_LIBRARY, readFileSync(new URL("contacts-library.wrench", DIR), "utf8")],
+    ]),
+  };
+}
+
 test("every sample parses, and its prelude and code compile", async () => {
   const files = readdirSync(DIR).filter((f) => f.endsWith(".wrench"));
   expect(files.sort()).toEqual([
@@ -48,6 +63,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "bill-splitter.wrench",
     "bouncing-shapes.wrench",
     "chat-room.wrench",
+    "contacts-library.wrench",
     "countdown.wrench",
     "drag-and-drop.wrench",
     "glyph-finder.wrench",
@@ -55,6 +71,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "minesweeper.wrench",
     "note-to-self.wrench",
     "oscilloscope.wrench",
+    "phone-book.wrench",
     "print-demo.wrench",
     "reaction-test.wrench",
     "resizable-notes.wrench",
@@ -68,7 +85,7 @@ test("every sample parses, and its prelude and code compile", async () => {
   const { SAMPLES } = await import("./sample-catalog.ts");
   expect(SAMPLES.map((s) => s.file).sort()).toEqual(files.sort());
   for (const file of files) {
-    const sample = await run(loadProject(file));
+    const sample = await run(loadProject(file), sampleOptions(file));
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   }
@@ -878,5 +895,49 @@ describe("Sticky Notes (G3's made-app sample)", () => {
     } finally {
       sample.vm.dispose();
     }
+  });
+});
+
+describe("Contacts library and Phone Book", () => {
+  test("the library runs on its own and lists its contacts", async () => {
+    const files = new Map([
+      ["/Home/Documents/Contacts.json", JSON.stringify([{ name: "Ada", phone: "555-0101" }])],
+    ]);
+    const sample = await run(loadProject("contacts-library.wrench"), { files });
+    expect(sample.vm.errors()).toEqual([]);
+    expect(sample.get("cards", "options")).toBe("Ada — 555-0101");
+    sample.vm.dispose();
+  });
+
+  test("Phone Book adds and searches through the imported Contacts class", async () => {
+    const files = new Map<string, string>();
+    const sample = await run(loadProject("phone-book.wrench"), {
+      ...sampleOptions("phone-book.wrench"),
+      files,
+    });
+    expect(sample.vm.errors()).toEqual([]);
+    expect(sample.get("status", "text")).toBe("0 contacts");
+    for (const [name, phone] of [
+      ["Ada Lovelace", "555-0101"],
+      ["Grace Hopper", "555-0199"],
+    ]) {
+      sample.type("nameText", "value", name!);
+      sample.type("phoneText", "value", phone!);
+      expect(await sample.fire("addButton", "Click")).toBe(0);
+    }
+    expect(sample.get("status", "text")).toBe("2 contacts");
+    // The library wrote them where it keeps them.
+    expect(JSON.parse(files.get("/Home/Documents/Contacts.json")!)).toHaveLength(2);
+    sample.type("searchText", "value", "grace");
+    expect(await sample.fire("searchText", "Input")).toBe(0);
+    expect(sample.get("cards", "options")).toBe("Grace Hopper — 555-0199");
+    expect(sample.get("status", "text")).toBe("1 contact");
+    sample.vm.dispose();
+  });
+
+  test("a missing library stops the run at its import", async () => {
+    await expect(
+      run(loadProject("phone-book.wrench"), { file: "/Home/Documents/Phone Book.wrench" }),
+    ).rejects.toThrow("There is no project at /Home/Library/Wrench/Libraries/Contacts.wrench");
   });
 });

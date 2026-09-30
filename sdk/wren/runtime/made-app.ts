@@ -47,6 +47,10 @@ export interface MadeAppProgram {
   readonly title: string;
   /** Program.path: the folder the made app lives in. */
   readonly path: string;
+  /** The project's file when it was made: relative imports resolve here. */
+  readonly file?: string;
+  /** The libraries it was made with, by absolute path. */
+  readonly libraries?: Readonly<Record<string, string>>;
 }
 
 /** What the host needs from the system; the droplet registry passes the real
@@ -131,7 +135,16 @@ export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance 
         code: (unit) => codeOf(program.project, unit),
         projectName: () => program.title,
       },
-      { app: id, mode: "app", title: program.title, path: program.path, placeKey: id },
+      {
+        app: id,
+        mode: "app",
+        title: program.title,
+        path: program.path,
+        placeKey: id,
+        ...(program.file ? { file: program.file } : {}),
+        // Only the libraries it was made with: a made app is a build.
+        readLibrary: async (path) => program.libraries?.[path] ?? null,
+      },
     );
     // A run that ended before startRun returned is already over.
     if (!over) handle = run;
@@ -221,6 +234,14 @@ export function madeAppModule(
   };
 }
 
+/** A record's libraries field: only its string entries. */
+function textRecord(value: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (value && typeof value === "object")
+    for (const [k, v] of Object.entries(value)) if (typeof v === "string") out[k] = v;
+  return out;
+}
+
 /** A made app whose project is a file (the Droplets folder's `.wrench`),
  *  read fresh at each launch so a re-made app runs its new build. */
 export function madeAppFileModule(id: string, inode: string) {
@@ -228,7 +249,11 @@ export function madeAppFileModule(id: string, inode: string) {
     id,
     async () => {
       const path = ((await pathFor(inode)) as string | null) ?? "";
-      const rec = (await readById(inode)) as { body?: unknown } | null;
+      const rec = (await readById(inode)) as {
+        body?: unknown;
+        sourcePath?: unknown;
+        libraries?: unknown;
+      } | null;
       if (!rec) throw new Error("its file is gone.");
       const project = parseProject(typeof rec.body === "string" ? rec.body : "");
       const file = path.slice(path.lastIndexOf("/") + 1);
@@ -236,6 +261,8 @@ export function madeAppFileModule(id: string, inode: string) {
         project,
         title: project.project.name || dropletStem(file),
         path: path.slice(0, path.lastIndexOf("/")) || "/",
+        ...(typeof rec.sourcePath === "string" && rec.sourcePath ? { file: rec.sourcePath } : {}),
+        libraries: textRecord(rec.libraries),
       };
     },
     (entry) => entry.appId === id || entry.id === inode,

@@ -9,6 +9,7 @@ export const MenuClickEvent = defineValue("MenuClickEvent", {
   wire: "gui/toolkit.MenuClickEvent",
   description: "What a Menu's Click event carries.",
   docs: "",
-  fields: { source: t.optional(t.handle(classRef("Menu"))) },
+  typeParams: [{ name: "T", bound: "Menu" }],
+  fields: { source: t.typeParam("T", t.optional(t.handle(classRef("Menu")))) },
   fieldDocs: { source: "The object the event happened to: the one whose handler or block it is." },
 });

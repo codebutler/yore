@@ -349,7 +349,6 @@ export const G1_DEFERRED: readonly string[] = [
   "Widget.onPointerStream",
   "Widget.reorderable",
   // G1.6…: the rest of the toolkit's widgets, by family.
-  "Artboard",
   "AssistantCharacter",
   "CameraSource",
   // Canvas's painting (animate, Update, Paint, refresh) is generated (G4);
@@ -383,8 +382,6 @@ export const G1_DEFERRED: readonly string[] = [
   "Canvas.fitBackingToClientBox",
   "Canvas.onPointerMove",
   "Canvas.onPointerLeave",
-  "ColorPicker",
-  "ColorPickerPanel",
   "DesignSurface",
   "DockLayout",
   "DockPanelFrame",
@@ -395,7 +392,6 @@ export const G1_DEFERRED: readonly string[] = [
   "HistoryPanel",
   "LcdDevice",
   "Popover",
-  "PropertyGrid",
   "SearchField",
   "ShareStatus",
   "Sheet",
@@ -403,10 +399,8 @@ export const G1_DEFERRED: readonly string[] = [
   "SlideObjectView",
   "SlidePaintLayer",
   "TerminalSurface",
-  "ToolPalette",
   "VectorCanvas",
   "Wasm4Console",
-  "WindowFramePreview",
   // A shared-editing session's id (YoreLink): a script has no session to
   // bind a CodeEditor to yet.
   "CodeEditor.collaboration",
@@ -431,8 +425,6 @@ export const G1_DEFERRED: readonly string[] = [
   "prefersReducedMotion",
   "bindKeyed",
   "bindWidget",
-  "recentColors",
-  "resolveColorHex",
   "historyLabelParts",
   "treeBranchIds",
   "openListbox",
@@ -470,12 +462,7 @@ export const G1_DEFERRED: readonly string[] = [
   "transparentColor",
   "warningColor",
   "windowColor",
-  "windowFrameFlags",
-  "windowFrameInsets",
   // G1.6…: the toolkit's constants.
-  "COLOR_PICKER_PALETTE",
-  "COLOR_PICKER_THEME_TOKENS",
-  "COLOR_PICKER_TRIGGER",
   "HISTORY_BASE_LABEL",
   "EMPTY_HISTORY_TIMELINE",
   "EMPTY_HISTORY_SAVED",

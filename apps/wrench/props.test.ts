@@ -91,7 +91,7 @@ describe("valuesFor", () => {
       background: "",
       font: '{"family":"","size":14,"bold":false,"italic":false,"underline":false}',
     });
-    expect(mixed.size).toBe(0);
+    expect(mixed.length).toBe(0);
     expect(valuesFor(doc(), []).values).toMatchObject({
       name: "Form1",
       width: 480,
@@ -215,7 +215,7 @@ describe("F3 property kinds", () => {
     expect(valuesFor(next, ["l"]).values.font).toBe(font);
     // Two controls with different fonts show the row blank (MIXED).
     const mixed = applyPropertyEdit(next, ["l"], "font", '{"family":"","size":9}');
-    expect(valuesFor(mixed, ["l", "t"]).mixed.has("font")).toBe(true);
+    expect(valuesFor(mixed, ["l", "t"]).mixed.includes("font")).toBe(true);
   });
 
   test("list and path rows store their scalar text; the path is trimmed", () => {
@@ -367,7 +367,7 @@ describe("Events rows (F11)", () => {
     expect(valuesFor(next, ["b1", "l1"]).values["on:Click"]).toBe("digitClick");
     const back = applyPropertyEdit(next, ["l1"], "on:Click", "");
     expect(back.controls[1]!.handlers).toBeUndefined();
-    expect(valuesFor(back, ["b1", "l1"]).mixed.has("on:Click")).toBe(true);
+    expect(valuesFor(back, ["b1", "l1"]).mixed.includes("on:Click")).toBe(true);
     expect(() => applyPropertyEdit(d, ["b1"], "on:Click", NEW_HANDLER)).toThrow("Name the new");
     // None reads blank, so a picked handler shows bold.
     expect(defaultsFor(next, ["b1"])["on:Click"]).toBe("");

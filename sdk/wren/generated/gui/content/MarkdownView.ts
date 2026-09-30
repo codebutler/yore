@@ -50,7 +50,7 @@ export const MarkdownView = defineClass("MarkdownView", {
             ]),
           ),
           size: t.optional(t.num),
-          lineHeight: t.optional(t.oneOf(t.string, t.num)),
+          lineHeight: t.optional(t.oneOf(t.literals(t.string, ["normal"]), t.num)),
           textLineHeight: t.optional(t.num),
           color: t.optional(t.value(Color)),
           tracking: t.optional(t.num),

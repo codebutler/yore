@@ -21,7 +21,7 @@ export const Overlay = defineClass("Overlay", {
           t.record({
             dismissOnEscape: t.optional(t.bool),
             shadow: t.optional(t.bool),
-            marker: t.optional(t.string),
+            marker: t.optional(t.literals(t.string, ["context-menu"])),
           }),
         ),
       },

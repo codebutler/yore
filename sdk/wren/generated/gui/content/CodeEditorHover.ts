@@ -10,11 +10,12 @@ export const CodeEditorHover = defineValue("CodeEditorHover", {
   description:
     "The expression under the pointer: a name or a dotted chain of names up to the word the pointer is on (`text1.text`, `this.count`, `_total`), with the 1-based line and column it starts at.",
   docs: "",
+  typeParams: [{ name: "T", bound: "CodeEditor" }],
   fields: {
     expression: t.string,
     line: t.num,
     col: t.num,
-    source: t.optional(t.handle(classRef("CodeEditor"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("CodeEditor")))),
   },
   fieldDocs: {
     expression: "The expression under the pointer (a dotted chain up to the word).",

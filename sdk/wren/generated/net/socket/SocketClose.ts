@@ -9,7 +9,8 @@ export const SocketClose = defineValue("SocketClose", {
   wire: "net/socket.SocketClose",
   description: "A connection closed.",
   docs: "",
-  fields: { error: t.bool, source: t.optional(t.handle(classRef("Connection"))) },
+  typeParams: [{ name: "T", bound: "Connection" }],
+  fields: { error: t.bool, source: t.typeParam("T", t.optional(t.handle(classRef("Connection")))) },
   fieldDocs: {
     error: "Whether it closed because of an error rather than an orderly end.",
     source: "The object the event happened to: the one whose handler or block it is.",

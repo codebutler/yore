@@ -2,6 +2,7 @@
 // change the TypeScript (@wren-control, @wren-design, @wren-default) and regenerate.
 
 import type { DesignerControl } from "../../bindings/designer.ts";
+import { ArtboardDesign } from "./Artboard.ts";
 import { ArticleDesign } from "./Article.ts";
 import { AudioPlayerDesign } from "./AudioPlayer.ts";
 import { BadgeDesign } from "./Badge.ts";
@@ -12,6 +13,8 @@ import { CanvasDesign } from "./Canvas.ts";
 import { CheckboxDesign } from "./Checkbox.ts";
 import { CodeBlockDesign } from "./CodeBlock.ts";
 import { CodeEditorDesign } from "./CodeEditor.ts";
+import { ColorPickerDesign } from "./ColorPicker.ts";
+import { ColorPickerPanelDesign } from "./ColorPickerPanel.ts";
 import { ColumnDesign } from "./Column.ts";
 import { ComboBoxDesign } from "./ComboBox.ts";
 import { ConsoleDesign } from "./Console.ts";
@@ -53,6 +56,7 @@ import { ParagraphDesign } from "./Paragraph.ts";
 import { PictureBoxDesign } from "./PictureBox.ts";
 import { PrintHostDesign } from "./PrintHost.ts";
 import { ProgressDesign } from "./Progress.ts";
+import { PropertyGridDesign } from "./PropertyGrid.ts";
 import { RadioDesign } from "./Radio.ts";
 import { RichTextEditorDesign } from "./RichTextEditor.ts";
 import { RowDesign } from "./Row.ts";
@@ -82,14 +86,17 @@ import { ThrobberDesign } from "./Throbber.ts";
 import { ToolbarDesign } from "./Toolbar.ts";
 import { ToolbarSeparatorDesign } from "./ToolbarSeparator.ts";
 import { ToolButtonDesign } from "./ToolButton.ts";
+import { ToolPaletteDesign } from "./ToolPalette.ts";
 import { TreeDesign } from "./Tree.ts";
 import { VideoPlayerDesign } from "./VideoPlayer.ts";
 import { ViewToggleDesign } from "./ViewToggle.ts";
 import { VirtualListDesign } from "./VirtualList.ts";
 import { WebViewDesign } from "./WebView.ts";
+import { WindowFramePreviewDesign } from "./WindowFramePreview.ts";
 
 /** Every control a designer places, by widget name. */
 export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
+  ArtboardDesign,
   ArticleDesign,
   AudioPlayerDesign,
   BadgeDesign,
@@ -100,6 +107,8 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   CheckboxDesign,
   CodeBlockDesign,
   CodeEditorDesign,
+  ColorPickerDesign,
+  ColorPickerPanelDesign,
   ColumnDesign,
   ComboBoxDesign,
   ConsoleDesign,
@@ -141,6 +150,7 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   PictureBoxDesign,
   PrintHostDesign,
   ProgressDesign,
+  PropertyGridDesign,
   RadioDesign,
   RichTextEditorDesign,
   RowDesign,
@@ -170,9 +180,11 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   ToolbarDesign,
   ToolbarSeparatorDesign,
   ToolButtonDesign,
+  ToolPaletteDesign,
   TreeDesign,
   VideoPlayerDesign,
   ViewToggleDesign,
   VirtualListDesign,
   WebViewDesign,
+  WindowFramePreviewDesign,
 ];

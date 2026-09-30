@@ -9,6 +9,7 @@ export const MouseSample = defineValue("MouseSample", {
   wire: "gui/toolkit.MouseSample",
   description: "A mouse button going down or up, or the mouse moving, over a widget.",
   docs: "",
+  typeParams: [{ name: "T", bound: "Widget" }],
   fields: {
     button: t.optional(t.enum(["left", "middle", "right"])),
     buttons: t.list(t.enum(["left", "middle", "right"])),
@@ -18,7 +19,7 @@ export const MouseSample = defineValue("MouseSample", {
     ctrl: t.bool,
     alt: t.bool,
     meta: t.bool,
-    source: t.optional(t.handle(classRef("Widget"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("Widget")))),
   },
   fieldDocs: {
     button: "The button that went down or up (null for a move).",

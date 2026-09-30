@@ -9,7 +9,11 @@ export const SegmentedChangeEvent = defineValue("SegmentedChangeEvent", {
   wire: "gui/bars.SegmentedChangeEvent",
   description: "What a Segmented's Change event carries.",
   docs: "",
-  fields: { value: t.string, source: t.optional(t.handle(classRef("Segmented"))) },
+  typeParams: [{ name: "T", bound: "Segmented" }],
+  fields: {
+    value: t.string,
+    source: t.typeParam("T", t.optional(t.handle(classRef("Segmented")))),
+  },
   fieldDocs: {
     value: "Runs when the user selects another segment, with its value.",
     source: "The object the event happened to: the one whose handler or block it is.",

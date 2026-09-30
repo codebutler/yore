@@ -1,5 +1,7 @@
 // Retained Select value contract (#950).
 
+/** One choice of a drop-down list: the value it stands for and the text it
+ *  shows. */
 export interface SelectOption {
   /** The value the option stands for. */
   readonly value: string;

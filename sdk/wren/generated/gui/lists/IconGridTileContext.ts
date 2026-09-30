@@ -9,7 +9,13 @@ export const IconGridTileContext = defineValue("IconGridTileContext", {
   wire: "gui/lists.IconGridTileContext",
   description: "A right-click on a tile, and where.",
   docs: "",
-  fields: { id: t.string, x: t.num, y: t.num, source: t.optional(t.handle(classRef("IconGrid"))) },
+  typeParams: [{ name: "T", bound: "IconGrid" }],
+  fields: {
+    id: t.string,
+    x: t.num,
+    y: t.num,
+    source: t.typeParam("T", t.optional(t.handle(classRef("IconGrid")))),
+  },
   fieldDocs: {
     id: "The tile's id.",
     x: "The pointer's x on the page.",

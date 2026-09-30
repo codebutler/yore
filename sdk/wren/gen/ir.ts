@@ -8,6 +8,9 @@ export type TypeIR = {
   readonly optional?: boolean;
   /** Optional as `T | null` with no undefined: the API takes null, not absent. */
   readonly nullable?: boolean;
+  /** The class's type parameter this is (a sample's `source` is its `T`);
+   *  the rest of the type is its bound, what crosses the wire. */
+  readonly param?: string;
 } & (
   | {
       readonly k: "string" | "int" | "num" | "bool" | "any" | "void" | "text" | "path";
@@ -22,7 +25,14 @@ export type TypeIR = {
   | { readonly k: "bytes"; readonly native: "Uint8Array" | "Blob" | "ArrayBuffer" }
   | { readonly k: "enum"; readonly options: readonly string[] }
   | { readonly k: "list"; readonly of: TypeIR }
-  | { readonly k: "record"; readonly fields: readonly FieldIR[] }
+  | {
+      readonly k: "record";
+      readonly fields: readonly FieldIR[];
+      /** A named union of object types a member takes (`PropertySpec`): the
+       *  variants' fields merged; the adapter hands TypeScript the union
+       *  type `ts` from `file`. */
+      readonly union?: { readonly ts: string; readonly file: string };
+    }
   /** A Map from String keys to one scalar type (`Record<string, string>`). */
   | { readonly k: "map"; readonly of: TypeIR }
   /** A generated class: `value` crosses as its fields, `handle` as an id. */
@@ -179,6 +189,9 @@ export interface ClassIR extends DocIR {
   readonly module: string;
   /** A value's fields, or a handle's read-only data. */
   readonly fields: readonly FieldIR[];
+  /** Type parameters (`PressSample(of T as Widget)`): the editor's, never
+   *  the wire's. */
+  readonly typeParams?: readonly { readonly name: string; readonly bound?: string }[];
   /** `@wren-control`: a widget a designer places (Wrench's Toolbox). */
   readonly control?: {
     /** The tag's text: `icon=<glyph> size=WxH min=WxH`. */

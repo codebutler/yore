@@ -464,11 +464,11 @@ export function valuesFor(
   doc: FormDoc,
   ids: readonly string[],
   laidOut?: LaidOut,
-): { values: GridValues; mixed: ReadonlySet<string> } {
+): { values: GridValues; mixed: readonly string[] } {
   const controls = selectedControls(doc, ids).map((c) => asLaidOut(c, laidOut));
   const specs = specsFor(doc, ids);
   const values: Record<string, GridValue> = {};
-  const mixed = new Set<string>();
+  const mixed: string[] = [];
   const targets: (ControlSpec | null)[] = controls.length ? controls : [null];
   for (const spec of specs) {
     const first = readProp(doc, targets[0]!, spec.key);
@@ -479,7 +479,7 @@ export function valuesFor(
           ? "True"
           : "False"
         : toGridValue(first);
-    if (targets.slice(1).some((t) => readProp(doc, t, spec.key) !== first)) mixed.add(spec.key);
+    if (targets.slice(1).some((t) => readProp(doc, t, spec.key) !== first)) mixed.push(spec.key);
   }
   return { values, mixed };
 }

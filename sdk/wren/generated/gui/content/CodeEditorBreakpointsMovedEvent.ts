@@ -9,7 +9,11 @@ export const CodeEditorBreakpointsMovedEvent = defineValue("CodeEditorBreakpoint
   wire: "gui/content.CodeEditorBreakpointsMovedEvent",
   description: "What a CodeEditor's BreakpointsMoved event carries.",
   docs: "",
-  fields: { lines: t.list(t.num), source: t.optional(t.handle(classRef("CodeEditor"))) },
+  typeParams: [{ name: "T", bound: "CodeEditor" }],
+  fields: {
+    lines: t.list(t.num),
+    source: t.typeParam("T", t.optional(t.handle(classRef("CodeEditor")))),
+  },
   fieldDocs: {
     lines: "An edit moved breakpoint marks; `lines` is the whole new set.",
     source: "The object the event happened to: the one whose handler or block it is.",

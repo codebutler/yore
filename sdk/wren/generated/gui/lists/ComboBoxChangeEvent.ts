@@ -9,7 +9,11 @@ export const ComboBoxChangeEvent = defineValue("ComboBoxChangeEvent", {
   wire: "gui/lists.ComboBoxChangeEvent",
   description: "What a ComboBox's Change event carries.",
   docs: "",
-  fields: { selectedIndex: t.optional(t.num), source: t.optional(t.handle(classRef("ComboBox"))) },
+  typeParams: [{ name: "T", bound: "ComboBox" }],
+  fields: {
+    selectedIndex: t.optional(t.num),
+    source: t.typeParam("T", t.optional(t.handle(classRef("ComboBox")))),
+  },
   fieldDocs: {
     selectedIndex: "The user picked an option: its index (null when the pick cleared it).",
     source: "The object the event happened to: the one whose handler or block it is.",

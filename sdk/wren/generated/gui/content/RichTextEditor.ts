@@ -27,7 +27,7 @@ export const RichTextEditor = defineClass("RichTextEditor", {
   extends: Widget,
   constructors: {
     new: ctor(
-      { profile: t.string },
+      { profile: t.literals(t.string, ["word-processor"]) },
       "An empty editor with a profile's look and commands (`word-processor`).",
       { host: true },
     ),

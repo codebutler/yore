@@ -9,10 +9,11 @@ export const ChatTopic = defineValue("ChatTopic", {
   wire: "net/chat.ChatTopic",
   description: "A room's topic changed.",
   docs: "",
+  typeParams: [{ name: "T", bound: "ChatRoom" }],
   fields: {
     text: t.string,
     setter: t.optional(t.string),
-    source: t.optional(t.handle(classRef("ChatRoom"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("ChatRoom")))),
   },
   fieldDocs: {
     text: "The new topic.",

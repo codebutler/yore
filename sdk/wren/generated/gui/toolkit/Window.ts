@@ -3,6 +3,7 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { Document } from "../document/Document.ts";
 import { Menu } from "./Menu.ts";
 import { PageSetup } from "./PageSetup.ts";
 import { Widget } from "./Widget.ts";
@@ -49,8 +50,8 @@ export const Window = defineClass("Window", {
               compact: t.optional(t.bool),
               sticky: t.optional(t.bool),
               alwaysOnTop: t.optional(t.bool),
-              minWidth: t.optional(t.oneOf(t.string, t.num)),
-              minHeight: t.optional(t.oneOf(t.string, t.num)),
+              minWidth: t.optional(t.oneOf(t.literals(t.string, ["content"]), t.num)),
+              minHeight: t.optional(t.oneOf(t.literals(t.string, ["content"]), t.num)),
               aspectBody: t.optional(t.string),
               document: t.optional(t.bool),
               documentIcon: t.optional(t.string),
@@ -91,6 +92,14 @@ export const Window = defineClass("Window", {
       {
         wren: { get: "return this.getMenu()", set: "this.menu(value)" },
         docs: '```wren\nimport "gui/toolkit" for Menu, Window\nvar file = Menu.new()\nfile.add(Menu.new("Save").shortcut("Ctrl+S").onClick {|e| System.print("saved") })\nvar win = Window.new().title("Notes").menu(file)\nSystem.print(win.getMenu().items().count) //> 1\n```',
+      },
+    ),
+    document: prop(
+      t.optional(t.handle(Document)),
+      "The document the window shows, or null when it shows none.",
+      {
+        readOnly: true,
+        docs: 'A made app\'s document form (Project Properties ▸ App ▸ Document) opens\none window per file, and this is that file: its path, and its content\nas one value to read, replace and hear changes to.\n\n```wren\nimport "gui/form" for Form\nclass Jot is Form {\n  Form_Load() {\n    if (document != null) System.print(document.name)\n  }\n}\nSystem.print(Jot is Class) //> true\n```',
       },
     ),
   },

@@ -9,6 +9,7 @@ export const TextControlEscapeEvent = defineValue("TextControlEscapeEvent", {
   wire: "gui/toolkit.TextControlEscapeEvent",
   description: "What a TextControl's Escape event carries.",
   docs: "",
-  fields: { source: t.optional(t.handle(classRef("TextControl"))) },
+  typeParams: [{ name: "T", bound: "TextControl" }],
+  fields: { source: t.typeParam("T", t.optional(t.handle(classRef("TextControl")))) },
   fieldDocs: { source: "The object the event happened to: the one whose handler or block it is." },
 });

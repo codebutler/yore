@@ -9,9 +9,10 @@ export const CodeEditorHistoryStepEvent = defineValue("CodeEditorHistoryStepEven
   wire: "gui/content.CodeEditorHistoryStepEvent",
   description: "What a CodeEditor's HistoryStep event carries.",
   docs: "",
+  typeParams: [{ name: "T", bound: "CodeEditor" }],
   fields: {
     direction: t.enum(["previous", "next"]),
-    source: t.optional(t.handle(classRef("CodeEditor"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("CodeEditor")))),
   },
   fieldDocs: {
     direction:

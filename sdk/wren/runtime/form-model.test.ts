@@ -449,6 +449,7 @@ describe("F3 controls", () => {
       "toolbar1",
       "toolbarSeparator1",
       "toolButton1",
+      "toolPalette1",
       "viewToggle1",
       "ghostButton1",
       "iconButton1",
@@ -460,6 +461,7 @@ describe("F3 controls", () => {
       "richTextEditor1",
       "videoPlayer1",
       "webView1",
+      "artboard1",
       "box1",
       "fieldGroup1",
       "fieldset1",
@@ -470,11 +472,13 @@ describe("F3 controls", () => {
       "spacer1",
       "splitView1",
       "tabbedPane1",
+      "windowFramePreview1",
       "dataTable1",
       "fileTile1",
       "iconGrid1",
       "iconGridLabel1",
       "listRow1",
+      "propertyGrid1",
       "select1",
       "selectList1",
       "sidebar1",
@@ -505,6 +509,8 @@ describe("F3 controls", () => {
       "paragraph1",
       "sectionHeader1",
       "span1",
+      "colorPicker1",
+      "colorPickerPanel1",
     ]);
     for (const c of doc.controls) {
       const kind = controlType(c.type);
@@ -579,6 +585,7 @@ describe("presentation", () => {
       "Toolbar",
       "ToolbarSeparator",
       "ToolButton",
+      "ToolPalette",
       "ViewToggle",
       "GhostButton",
       "IconButton",
@@ -590,6 +597,7 @@ describe("presentation", () => {
       "RichTextEditor",
       "VideoPlayer",
       "WebView",
+      "Artboard",
       "Box",
       "FieldGroup",
       "Fieldset",
@@ -600,11 +608,13 @@ describe("presentation", () => {
       "Spacer",
       "SplitView",
       "TabbedPane",
+      "WindowFramePreview",
       "DataTable",
       "FileTile",
       "IconGrid",
       "IconGridLabel",
       "ListRow",
+      "PropertyGrid",
       "Select",
       "SelectList",
       "Sidebar",
@@ -635,6 +645,8 @@ describe("presentation", () => {
       "Paragraph",
       "SectionHeader",
       "Span",
+      "ColorPicker",
+      "ColorPickerPanel",
     ]);
     // The default (double-click) event is VB6's for each control.
     const defaults: Record<string, string | undefined> = {
@@ -676,6 +688,12 @@ describe("presentation", () => {
       RichTextEditor: "Input",
       VideoPlayer: "PlayingChange",
       WebView: "Load",
+      ColorPicker: "Change",
+      ColorPickerPanel: "Change",
+      Artboard: "SurfaceResize",
+      WindowFramePreview: "TitlebarPress",
+      PropertyGrid: "Edit",
+      ToolPalette: "Pick",
     };
     for (const kind of CONTROL_TYPES) {
       const expected = kind.type in defaults ? defaults[kind.type] : "Click";

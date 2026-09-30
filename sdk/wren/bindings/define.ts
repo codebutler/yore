@@ -378,6 +378,13 @@ export interface ClassDesc<
   readonly wrenImports?: Readonly<Record<string, readonly string[]>>;
 }
 
+/** One type parameter of a generated class: `T`, bounded by a class. */
+export interface TypeParamDesc {
+  readonly name: string;
+  /** The class an argument must be (and an omitted one is). */
+  readonly bound?: string;
+}
+
 export interface ValueDesc<
   F extends Params = Params,
   A extends Params = Params,
@@ -400,6 +407,9 @@ export interface ValueDesc<
   readonly wire: string;
   readonly description: string;
   readonly extends: ValueDesc | null;
+  /** Its type parameters (`PressSample(of T as Widget)`): types for the
+   *  editor only; nothing at run time. */
+  readonly typeParams: readonly TypeParamDesc[];
   /** Fields declared here. */
   readonly fields: F;
   /** Inherited fields first, then these. */
@@ -568,6 +578,7 @@ export function defineValue<
   spec: {
     readonly description: string;
     readonly extends?: X;
+    readonly typeParams?: readonly TypeParamDesc[];
     readonly fields: F;
     readonly fieldDocs?: { readonly [K in keyof F]?: string };
     readonly statics?: S;
@@ -593,6 +604,7 @@ export function defineValue<
     wire: spec.wire ?? name.toLowerCase(),
     description: spec.description,
     extends: parent as X,
+    typeParams: spec.typeParams ?? [],
     fields: spec.fields,
     allFields: { ...parent?.allFields, ...spec.fields } as never,
     statics: (spec.statics ?? {}) as S,

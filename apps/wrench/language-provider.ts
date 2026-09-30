@@ -18,13 +18,17 @@ import {
   type LanguageProvider,
   type SourceUnit,
   type SymbolInfo,
-  type TypeRef,
+  type Type,
 } from "../../sdk/wren/language/types.ts";
 import { findClass, outline } from "../../sdk/wren/runtime/code-model.ts";
 import { eventObjects, menuObjects, verbMethods } from "../../sdk/wren/runtime/prelude.ts";
 import { MENU_DESCRIPTION, controlType } from "../../sdk/wren/runtime/controls/registry.ts";
 import { validateClassName, validateControlName } from "../../sdk/wren/runtime/form-model.ts";
-import { projectNames, type ProjectDoc } from "../../sdk/wren/runtime/project-model.ts";
+import {
+  exportNeedsMethod,
+  projectNames,
+  type ProjectDoc,
+} from "../../sdk/wren/runtime/project-model.ts";
 import type { ResolvedLibraries } from "../../sdk/wren/runtime/libraries.ts";
 
 /** A library module's unit id: `lib:<library path>#<module id>`. */
@@ -132,7 +136,7 @@ function formsClass(project: ProjectDoc): LangClass {
           isStatic: true,
           display: f.doc.form.name,
           description: `The form ${f.doc.form.name}. Reading it (or anything on it) loads the form.`,
-          returns: { className: f.doc.form.name },
+          returns: { kind: "class", name: f.doc.form.name },
           definition: formDefinition(project, f.id),
         }),
       ),
@@ -168,14 +172,14 @@ function formDefinition(project: ProjectDoc, formId: string): Definition {
  *  FORM_RUN_MEMBERS): Wrench's designer-bound members, until the control
  *  list is toolkit API. */
 export function formRunMembers(): LangMember[] {
-  const widgets: TypeRef = { className: "List", element: { className: "Widget" } };
+  const widgets: Type = { kind: "class", name: "List", args: [{ kind: "class", name: "Widget" }] };
   const member = (
     name: string,
     kind: "getter" | "setter" | "method",
     params: readonly string[],
     typed: string,
     description: string,
-    returns?: TypeRef,
+    returns?: Type,
   ): LangMember => ({
     name,
     kind,
@@ -207,7 +211,8 @@ export function formRunMembers(): LangMember[] {
       "Names this copy: Forms.find(Note, key) finds it, and Remember Position keeps its place per key.",
     ),
     member("visible", "getter", [], "visible: bool", "Whether the form's window is showing.", {
-      className: "Bool",
+      kind: "class",
+      name: "Bool",
     }),
     member(
       "visible",
@@ -238,7 +243,7 @@ export function formRunMembers(): LangMember[] {
       ["control"],
       "add(control: Widget) → Widget",
       "Puts a control made at run time (Button.new()) on the form at its left and top.",
-      { className: "Widget" },
+      { kind: "class", name: "Widget" },
     ),
     member(
       "add",
@@ -246,7 +251,7 @@ export function formRunMembers(): LangMember[] {
       ["control", "container"],
       "add(control: Widget, container: Widget) → Widget",
       "Puts a control made at run time inside a GroupBox, PictureBox, Row or Column on the form.",
-      { className: "Widget" },
+      { kind: "class", name: "Widget" },
     ),
     member(
       "remove",
@@ -294,7 +299,7 @@ export function wrenchLanguageProvider(
             display: c.name,
             typed: `${c.name}: ${type}`,
             description: controlDescription(c.type, c.name),
-            returns: { className: type },
+            returns: { kind: "class", name: type },
             definition: { kind: "provider", ref: controlRef(form.id, c.id) },
           };
         }),
@@ -306,7 +311,7 @@ export function wrenchLanguageProvider(
             display: m.name,
             typed: `${m.name}: Menu`,
             description: menuDescription,
-            returns: { className: "Menu" },
+            returns: { kind: "class", name: "Menu" },
             definition: { kind: "provider", ref: controlRef(form.id, m.id) },
           }),
         ),
@@ -317,7 +322,7 @@ export function wrenchLanguageProvider(
         {
           name: "Forms",
           kind: "class",
-          type: { className: "Forms", static: true },
+          type: { kind: "class", name: "Forms", static: true },
           detail: "Forms",
           description:
             "Every form of the project by name: Forms.Detail.show(), Forms.Detail.button1.",
@@ -353,6 +358,7 @@ export function wrenchLanguageProvider(
     // missing-handler, handler-mismatch.)
     diagnostics: (unit) => [
       ...unansweredVerbs(project(), unit),
+      ...unansweredExports(project(), unit),
       ...libraryImportProblems(project(), libraries(), unit),
     ],
   };
@@ -363,28 +369,69 @@ export function wrenchLanguageProvider(
  *  belong: the `class Verbs` line, or — with no Verbs class anywhere — the
  *  startup form's (or first module's) class line. */
 export function unansweredVerbs(project: ProjectDoc, unit: string): LangDiagnostic[] {
-  const declared = project.project.app.verbs;
-  if (!declared.length) return [];
+  return unansweredStatics(
+    project,
+    unit,
+    "Verbs",
+    project.project.app.verbs.map((v) => v.name),
+    () => true,
+    (name) => ({
+      code: "unanswered-verb",
+      message: `The app declares the verb ${name}, but nothing answers it: add \`static ${name}(args)\` to class Verbs.`,
+    }),
+  );
+}
+
+/** A document app's Export formats (Project Properties ▸ Document) that
+ *  need the program's `Exports.<format>(value)` and have none. */
+export function unansweredExports(project: ProjectDoc, unit: string): LangDiagnostic[] {
+  const doc = project.project.app.document;
+  if (!doc) return [];
+  return unansweredStatics(
+    project,
+    unit,
+    "Exports",
+    [...doc.exports],
+    (format, answered) => exportNeedsMethod(doc.content, format, answered),
+    (name) => ({
+      code: "unanswered-export",
+      message: `The document exports ${name}, but nothing answers it: add \`static ${name}(value)\` to class Exports, returning the file's text.`,
+    }),
+  );
+}
+
+/** Names a class's static methods must answer and do not, marked on `unit`
+ *  if it is where they belong: the class's line, or — with no such class
+ *  anywhere — the startup form's (or first module's) class line. */
+function unansweredStatics(
+  project: ProjectDoc,
+  unit: string,
+  className: string,
+  names: readonly string[],
+  needs: (name: string, answered: ReadonlySet<string>) => boolean,
+  say: (name: string) => { code: LangDiagnostic["code"]; message: string },
+): LangDiagnostic[] {
+  if (!names.length) return [];
   const units = [
     ...project.forms.map((f) => ({ id: f.id, code: f.doc.code, name: f.doc.form.name })),
     ...project.modules.map((m) => ({ id: m.id, code: m.code, name: m.name })),
   ];
-  const answered = verbMethods(units);
-  const missing = declared.filter((v) => !answered.has(v.name));
+  const answered = new Set(verbMethods(units, className).keys());
+  const missing = names.filter((n) => !answered.has(n) && needs(n, answered));
   if (!missing.length) return [];
   const home =
-    units.find((u) => findClass(outline(u.code), "Verbs")) ??
+    units.find((u) => findClass(outline(u.code), className)) ??
     units.find((u) => u.id === project.project.startup) ??
     units[0];
   if (!home || home.id !== unit) return [];
-  const cls = findClass(outline(home.code), "Verbs") ?? findClass(outline(home.code), home.name);
+  const cls = findClass(outline(home.code), className) ?? findClass(outline(home.code), home.name);
   const at = cls ? home.code.indexOf(cls.name, cls.start) : 0;
   const lineStart = home.code.lastIndexOf("\n", at - 1) + 1;
   const line = home.code.slice(0, at).split("\n").length;
   const col = at - lineStart + 1;
   const width = cls ? cls.name.length : 1;
   return missing.map(
-    (v): LangDiagnostic => ({
+    (name): LangDiagnostic => ({
       unit,
       start: at,
       end: at + width,
@@ -392,8 +439,7 @@ export function unansweredVerbs(project: ProjectDoc, unit: string): LangDiagnost
       col,
       endCol: col + width,
       severity: "warning",
-      code: "unanswered-verb",
-      message: `The app declares the verb ${v.name}, but nothing answers it: add \`static ${v.name}(args)\` to class Verbs.`,
+      ...say(name),
     }),
   );
 }

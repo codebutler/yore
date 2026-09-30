@@ -281,16 +281,18 @@ There is no nullable sign: a value that may be null is `T or Null`. Descriptor `
 
 ### 3.7 Num and Int
 
-Wren has one number class. `Int`, `Path`, `Text` and `Bytes` are **refinement names**: type-only aliases the generator already distinguishes.
+Wren has one number class. `Int`, `FilePath`, `Text` and `Bytes` are **refinement names**: type-only aliases the generator already distinguishes.
 
 | Name | Is | Checked as |
 |---|---|---|
 | `Int` | a Num that is whole | Num; a literal `1.5` passed to an `Int` is reported; nothing else is |
-| `Path` | a String naming a file | String |
+| `FilePath` | a String naming a file | String |
 | `Text` | any value, shown as text | Any |
 | `Bytes` | a String used as bytes | String |
 
 `Any` and the four refinement names are built into the notation: they name no class and live in no module, so `unknown-type` and `not-imported` never apply to them.
+
+The file-path refinement was first spelled `Path`. That name was already a class, `gui/drawing`'s `Path`, and the collision made `Path.new().moveTo` read as a String in T5c. It is `FilePath` (a plain word, no collision), and `Path` is the drawing class wherever it is written.
 
 ### 3.8 Inference: only what is certain
 
@@ -322,7 +324,7 @@ This is today's `strict` query, which becomes the **only** query. Each rule's re
 
 A method that overrides one declared in a superclass takes its parameter and return types from that declaration when it writes none of its own. This is not a guess: a subclass must accept what its superclass's callers pass.
 
-It is what types a program's entry points without a naming convention special to the editor. A droplet is `class Main is Droplet`, and `Droplet` declares `onOpen(path as Path)`, so `onOpen(path)` in the droplet is typed by inheritance like any other override (§ 6.2).
+It is what types a program's entry points without a naming convention special to the editor. A droplet is `class Main is Droplet`, and `Droplet` declares `onOpen(path as FilePath)`, so `onOpen(path)` in the droplet is typed by inheritance like any other override (§ 6.2).
 
 ## 4. Where types come from
 
@@ -333,7 +335,7 @@ Everything is already in `TypeIR`. Today `bindingReturn` (`sdk/wren/language/lib
 | Descriptor | Type |
 |---|---|
 | `t.string` / `t.num` / `t.bool` | `String` / `Num` / `Bool` |
-| `t.int`, `t.path`, `t.text`, `t.bytes` | `Int`, `Path`, `Text`, `Bytes` |
+| `t.int`, `t.path`, `t.text`, `t.bytes` | `Int`, `FilePath`, `Text`, `Bytes` |
 | `t.any` | `Any` |
 | `t.void` | `Null` |
 | `t.enum(["a","b"])` | `"a" or "b"` |
@@ -347,6 +349,8 @@ Everything is already in `TypeIR`. Today `bindingReturn` (`sdk/wren/language/lib
 | fluent method | returns the receiver's type |
 
 Two losses sit upstream of the descriptor and are fixed in the generator: IR `literals` and `nullable` never reach the descriptor, and `t.fn` records a block's **return** nowhere (add `returns`).
+
+**As built (T4):** of those three, only `literals` was a real loss. A string union of two or more already became `t.enum`; a numeric set (`1 | 2 | … | 6`) and a lone string beside another type (`number | "auto"`) now carry `t.literals(base, values)`, metadata on the wire type the adapter already narrows. `nullable` already reached the descriptor as `t.optional`, which the model reads as `X or Null`. A `t.fn` never has a result to record: the generator refuses a callback that returns a value (a worker VM cannot answer one), so a block's result is only ever core's (`Sequence.map`), which is T6's `core.wren`. Each event sample is generic in its source: `typeParams: [{ name: "T", bound: <the class its firers share> }]` and `source: t.typeParam("T", …)`, so `PressSample(of Button)` makes `e.source` a Button once T5 substitutes arguments. `classDeclOf(desc)` (`sdk/wren/typing/binding.ts`) gives a `TypeEnv` a generated class's parameters and superclass.
 
 ### 4.2 Wrench: explicit wiring
 

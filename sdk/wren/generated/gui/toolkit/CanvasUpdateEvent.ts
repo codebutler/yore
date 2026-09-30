@@ -9,7 +9,12 @@ export const CanvasUpdateEvent = defineValue("CanvasUpdateEvent", {
   wire: "gui/toolkit.CanvasUpdateEvent",
   description: "What a Canvas's Update event carries.",
   docs: "",
-  fields: { elapsed: t.num, now: t.num, source: t.optional(t.handle(classRef("Canvas"))) },
+  typeParams: [{ name: "T", bound: "Canvas" }],
+  fields: {
+    elapsed: t.num,
+    now: t.num,
+    source: t.typeParam("T", t.optional(t.handle(classRef("Canvas")))),
+  },
   fieldDocs: {
     elapsed: "Seconds since the last Update (0 the first time).",
     now: "When this frame started, in milliseconds on the desktop's clock.",

@@ -102,7 +102,9 @@ export type PropertyValue = string | number | boolean;
 export type PropertyValues = Readonly<Record<string, PropertyValue>>;
 
 interface PropertySpecBase {
+  /** The key of the row's value (in `values`, and in its edits). */
   readonly key: string;
+  /** The name the row shows. */
   readonly label: string;
   /** Shown in the grid's description pane while the row is selected. */
   readonly description?: string;
@@ -110,36 +112,46 @@ interface PropertySpecBase {
 
 /** A free-text row — a bare field that previews every keystroke. */
 export interface TextPropertySpec extends PropertySpecBase {
+  /** The kind of row: how its value is shown and edited. */
   readonly kind: "text";
 }
 
 /** A multi-line text row — one line at rest, growing while it is edited. */
 export interface MultilinePropertySpec extends PropertySpecBase {
+  /** The kind of row: how its value is shown and edited. */
   readonly kind: "multiline";
 }
 
 /** An on/off row — a True/False dropdown that commits on every pick. */
 export interface BooleanPropertySpec extends PropertySpecBase {
+  /** The kind of row: how its value is shown and edited. */
   readonly kind: "boolean";
 }
 
 /** A value the user can read but not edit. */
 export interface ReadonlyPropertySpec extends PropertySpecBase {
+  /** The kind of row: how its value is shown and edited. */
   readonly kind: "readonly";
 }
 
 /** A numeric row — a number field honouring the spec's bounds. */
 export interface NumberPropertySpec extends PropertySpecBase {
+  /** The kind of row: how its value is shown and edited. */
   readonly kind: "number";
+  /** The smallest value the field takes. */
   readonly min?: number;
+  /** The largest value the field takes. */
   readonly max?: number;
+  /** The field's step (its arrow keys). */
   readonly step?: number;
 }
 
 /** A closed choice — a dropdown over the options. */
 export interface EnumPropertySpec extends PropertySpecBase {
+  /** The kind of row: how its value is shown and edited. */
   readonly kind: "enum";
-  readonly options: readonly SelectOption[];
+  /** The choices on offer. */
+  readonly options: readonly PropertyOption[];
 }
 
 /** A color row — a swatch the user opens to pick a `Color`, carried as its
@@ -148,7 +160,9 @@ export interface EnumPropertySpec extends PropertySpecBase {
  *  empty string, and an empty (or missing) value shows the label. Wrench's
  *  "theme" colours ride on it — `""` means "follow the theme tokens". */
 export interface ColorPropertySpec extends PropertySpecBase {
+  /** The kind of row: how its value is shown and edited. */
   readonly kind: "color";
+  /** A label for "no colour" (clearing commits ""), e.g. "Theme". */
   readonly unset?: string;
 }
 
@@ -156,21 +170,27 @@ export interface ColorPropertySpec extends PropertySpecBase {
  *  editor. The value is `formatPropertyFont`'s string; `families` lists the
  *  faces on offer (value = what the caller stores, label = what it shows). */
 export interface FontPropertySpec extends PropertySpecBase {
+  /** The kind of row: how its value is shown and edited. */
   readonly kind: "font";
+  /** The faces on offer: the value stored, and the name shown. */
   readonly families: readonly SelectOption[];
+  /** The smallest size the editor takes. */
   readonly minSize?: number;
+  /** The largest size the editor takes. */
   readonly maxSize?: number;
 }
 
 /** A list of strings — an item count plus a "…" button opening a text area
  *  with one item per line. The value is the items joined with `\n`. */
 export interface ListPropertySpec extends PropertySpecBase {
+  /** The kind of row: how its value is shown and edited. */
   readonly kind: "list";
 }
 
 /** A file path — a text field plus, when the grid has a picker
  *  (`pickPath`), a "…" button that asks it for one. */
 export interface PathPropertySpec extends PropertySpecBase {
+  /** The kind of row: how its value is shown and edited. */
   readonly kind: "path";
 }
 
@@ -180,21 +200,40 @@ export interface PathPropertySpec extends PropertySpecBase {
  *  editable while the mode is `fixedMode`; otherwise it shows the size the
  *  mode produced, dimmed. */
 export interface SizePropertySpec extends PropertySpecBase {
+  /** The kind of row: how its value is shown and edited. */
   readonly kind: "size";
+  /** The key the mode dropdown edits. */
   readonly modeKey: string;
+  /** The sizing modes on offer (Fixed, Hug, Fill). */
   readonly modes: readonly SelectOption[];
+  /** The mode in which the number is editable. */
   readonly fixedMode: string;
+  /** The smallest length the field takes. */
   readonly min?: number;
+  /** The largest length the field takes. */
   readonly max?: number;
 }
 
 /** A closed choice shown as a row of icon buttons (an alignment picker):
- *  one click commits. Each option needs an icon; its label is the tooltip. */
+ *  one click commits. Each option's icon is its button, its label the
+ *  tooltip. */
 export interface SegmentedPropertySpec extends PropertySpecBase {
+  /** The kind of row: how its value is shown and edited. */
   readonly kind: "segmented";
-  readonly options: readonly (SelectOption & { readonly icon: string })[];
+  /** The choices on offer. */
+  readonly options: readonly PropertyOption[];
 }
 
+/** One choice of an `enum` or `segmented` row. */
+export interface PropertyOption extends SelectOption {
+  /** Bare icon name (no `px-` prefix): a segmented row's button shows it
+   *  (its label when there is none). An enum row's dropdown shows the
+   *  label only. */
+  readonly icon?: string;
+}
+
+/** One row of a property grid, by `kind`: what it shows and how its value
+ *  is edited. */
 export type PropertySpec =
   | NumberPropertySpec
   | SizePropertySpec
@@ -232,9 +271,20 @@ export interface PropertySection {
  *  gesture STARTED with, so a caller that has been applying previews can
  *  restore it. */
 export interface PropertyEdit {
+  /** The key of the row that was edited. */
   readonly key: string;
+  /** The value previewed, committed, or restored on cancel. */
   readonly value: PropertyValue;
+  /** How far the gesture got. */
   readonly phase: "preview" | "commit" | "cancel";
+}
+
+/** A `path` row's "…" asking for a file (`onPickPath`). */
+export interface PropertyPathRequest {
+  /** The row's key: answer with `pathPicked(key, path)`. */
+  readonly key: string;
+  /** The row's current value, where a picker may start. */
+  readonly current: string;
 }
 
 export interface PropertyGridOptions {
@@ -271,6 +321,14 @@ interface RowEntry {
   readonly spec: PropertySpec;
 }
 
+/**
+ * The classic property grid: named rows of values, grouped in categories,
+ * each value cell its own editor. Give it `sections` (the rows) and `values`
+ * (by key); it reports every change as an `onEdit` of `{ key, value, phase }`.
+ *
+ * @wren-control icon=proportions size=220x260 min=120x80 event=Edit
+ * @wren-category Lists
+ */
 export class PropertyGrid extends Box {
   readonly #sections: Signal<readonly PropertySection[]> = signal<readonly PropertySection[]>([]);
   readonly #values: Signal<PropertyValues> = signal<PropertyValues>({});
@@ -289,12 +347,14 @@ export class PropertyGrid extends Box {
   readonly #built: Widget[] = [];
   /** Row editors by key, for focusRow — rebuilt with the sections. */
   readonly #editors = new Map<string, Widget>();
-  #selectedSource: Signal<string | null> | null = null;
+  #onSelect: ((key: string | null) => void) | null = null;
   #onEdit: ((edit: PropertyEdit) => void) | null = null;
-  #pickPath: ((key: string, current: string) => Promise<string | null>) | null = null;
+  #onPickPath: ((request: PropertyPathRequest) => void) | null = null;
   /** The row currently taking keystrokes. Its values echo must not replace them. */
   #draftKey: string | null = null;
 
+  /** An empty grid. `persistKey` stores the name column's width and the
+   *  description pane's height under that key. */
   constructor(opts: PropertyGridOptions = {}) {
     super();
     this.#persistKey = opts.persistKey;
@@ -358,20 +418,27 @@ export class PropertyGrid extends Box {
     this.#values.set({ ...this.#values.get() });
   }
 
+  /** The categories and their rows. Replacing them rebuilds the rows (and
+   *  disposes the widgets the old sections handed in); a values change does
+   *  not. */
   sections(list: readonly PropertySection[]): this {
     this.#sections.set(list);
     return this;
   }
 
+  /** Follows a signal of sections (see `sections`). */
   bindSections(list: ReadSignal<readonly PropertySection[]>): this {
     return this.own(effect(() => this.sections(list.get())));
   }
 
+  /** The value of each row, by its spec's key. A key the map leaves out shows
+   *  empty. Every editor updates in place; the rows are not rebuilt. */
   values(values: PropertyValues): this {
     this.#values.set(values);
     return this;
   }
 
+  /** Follows a signal of values (see `values`). */
   bindValues(values: ReadSignal<PropertyValues>): this {
     return this.own(effect(() => this.values(values.get())));
   }
@@ -384,46 +451,75 @@ export class PropertyGrid extends Box {
     return this;
   }
 
+  /** Follows a signal of defaults (see `defaults`). */
   bindDefaults(values: ReadSignal<PropertyValues | null>): this {
     return this.own(effect(() => this.defaults(values.get())));
   }
 
+  /**
+   * A value was previewed, committed or cancelled in a row's editor.
+   *
+   * @wren-design
+   */
   onEdit(handler: (edit: PropertyEdit) => void): this {
     this.#onEdit = handler;
     return this;
   }
 
-  /** How a `path` row's "…" button chooses a file: the caller opens its
-   *  picker and resolves the chosen path, or null when the user cancelled.
-   *  Without one, path rows are a plain text field. Set before the sections. */
-  pickPath(handler: (key: string, current: string) => Promise<string | null>): this {
-    this.#pickPath = handler;
+  /** A `path` row's "…" button was pressed: open a picker, then hand the
+   *  chosen path to `pathPicked` (nothing, when the user cancelled). Without
+   *  a handler, path rows are a plain text field — give it before the
+   *  sections. */
+  onPickPath(handler: (request: PropertyPathRequest) => void): this {
+    this.#onPickPath = handler;
+    return this;
+  }
+
+  /** The answer to `onPickPath`: commits `path` as the row's value, exactly
+   *  as typing it would (one `commit` edit). */
+  pathPicked(key: string, path: string): this {
+    this.#emit(key, path, "commit");
     return this;
   }
 
   /** Keys whose rows render blank because the selection disagrees on them.
    *  An edit to a blank row still emits normally, so the caller can apply it
    *  to every selected object. */
-  mixed(keys: ReadonlySet<string>): this {
+  mixed(keys: readonly string[]): this {
     this.#mixed.set(new Set(keys));
     return this;
   }
 
-  bindMixed(keys: ReadSignal<ReadonlySet<string>>): this {
+  /** Follows a signal of mixed keys (see `mixed`). */
+  bindMixed(keys: ReadSignal<readonly string[]>): this {
     return this.own(effect(() => this.mixed(keys.get())));
   }
 
-  /** The row the user is on, mirrored both ways. A sections rebuild keeps the
-   *  selection on the same key when that key still exists (nothing is focused
-   *  by a rebuild), so a property stays selected while the inspected object
-   *  changes — the "sticky" property. */
-  bindSelectedKey(value: Signal<string | null>): this {
-    this.#selectedSource = value;
-    return this.own(effect(() => this.#selected.set(value.get())));
+  /** Selects the row with this key (null for none) without focusing it. A
+   *  sections rebuild keeps the selection on the same key when that key still
+   *  exists, so a property stays selected while the inspected object changes
+   *  — the "sticky" property. */
+  selectedKey(key: string | null): this {
+    this.#selected.set(key);
+    return this;
   }
 
-  selectedKey(): string | null {
+  /** The key of the selected row, or null. */
+  getSelectedKey(): string | null {
     return this.#selected.get();
+  }
+
+  /** Follows a signal of the selected key (see `selectedKey`). Pair it with
+   *  `onSelect` to keep the signal following the user. */
+  bindSelectedKey(key: ReadSignal<string | null>): this {
+    return this.own(effect(() => this.selectedKey(key.get())));
+  }
+
+  /** The user moved to another row (or a rebuild dropped the selected one:
+   *  null). */
+  onSelect(handler: (key: string | null) => void): this {
+    this.#onSelect = handler;
+    return this;
   }
 
   /** Whether a category is collapsed. */
@@ -469,8 +565,9 @@ export class PropertyGrid extends Box {
   }
 
   #select(key: string | null): void {
+    if (untrack(() => this.#selected.get()) === key) return;
     this.#selected.set(key);
-    this.#selectedSource?.set(key);
+    this.#onSelect?.(key);
   }
 
   #emit(key: string, value: PropertyValue, phase: PropertyEdit["phase"]): void {
@@ -944,8 +1041,8 @@ export class PropertyGrid extends Box {
       return new GhostButton()
         .flexNone()
         .h(ROW_HEIGHT - 3)
-        .w(ROW_HEIGHT + 2)
-        .padX(0)
+        .w(option.icon ? ROW_HEIGHT + 2 : "auto")
+        .padX(option.icon ? 0 : 4)
         .padY(0)
         .minW(0)
         .justify("center")
@@ -954,7 +1051,7 @@ export class PropertyGrid extends Box {
         .hover(new Style().background(accentColor(0.08)))
         .bindPressed(on)
         .selectedStyle(new Style().background(accentColor(0.22)).foreground(foregroundColor()))
-        .child(new Icon(option.icon).w(14).h(14))
+        .child(option.icon ? new Icon(option.icon).w(14).h(14) : new Label(option.label))
         .onClick(() => this.#emit(spec.key, option.value, "commit"));
     });
     return new Box()
@@ -1057,16 +1154,12 @@ export class PropertyGrid extends Box {
   /** A path is free text (type it, or clear it) plus the caller's picker. */
   #pathEditor(spec: PathPropertySpec): Input | readonly Widget[] {
     const input = this.#liveEditor(spec, cellField(new Input({ bare: true })));
-    const pick = this.#pickPath;
+    const pick = this.#onPickPath;
     if (!pick) return input;
     const browse = moreButton()
       .tooltip("Browse")
       .ariaLabel(`Choose ${spec.label}`)
-      .onClick(() => {
-        void pick(spec.key, String(this.#shown(spec.key) ?? "")).then((path) => {
-          if (path !== null) this.#emit(spec.key, path, "commit");
-        });
-      });
+      .onClick(() => pick({ key: spec.key, current: String(this.#shown(spec.key) ?? "") }));
     return [input, browse];
   }
 

@@ -9,11 +9,12 @@ export const WebViewFormEvent = defineValue("WebViewFormEvent", {
   wire: "gui/content.WebViewFormEvent",
   description: "What a WebView's Form event carries.",
   docs: "",
+  typeParams: [{ name: "T", bound: "WebView" }],
   fields: {
     method: t.enum(["GET", "POST"]),
     fields: t.map(t.string),
     action: t.string,
-    source: t.optional(t.handle(classRef("WebView"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("WebView")))),
   },
   fieldDocs: {
     method: "A form in the page was submitted: its method, fields and action address.",

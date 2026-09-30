@@ -782,22 +782,21 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const tool = store.tool.get();
     return tool.kind === "create" ? tool.token : "pointer";
   });
-  const toolbox = new ToolPalette({
-    label: "Toolbox",
-    groups: [
-      [
-        { id: "pointer", icon: "cursor", label: "Pointer" },
-        ...CONTROL_TYPES.map((kind) => ({ id: kind.type, icon: kind.icon, label: kind.label })),
-      ],
-    ],
-    value: toolValue,
-    locked: computed(() => (store.sticky.get() ? toolValue.get() : null)),
-    onPick: (id) => (id === "pointer" ? store.pointerTool() : store.armCreate(id)),
-    onLock: (id) => {
+  const toolbox = new ToolPalette({ label: "Toolbox", views: { persistKey: "wrench.toolbox" } })
+    .groups([
+      {
+        items: [
+          { id: "pointer", icon: "cursor", label: "Pointer" },
+          ...CONTROL_TYPES.map((kind) => ({ id: kind.type, icon: kind.icon, label: kind.label })),
+        ],
+      },
+    ])
+    .bindValue(toolValue)
+    .bindLocked(computed(() => (store.sticky.get() ? toolValue.get() : null)))
+    .onPick((id) => (id === "pointer" ? store.pointerTool() : store.armCreate(id)))
+    .onLock((id) => {
       if (id !== "pointer") store.lockTool(id);
-    },
-    views: { persistKey: "wrench.toolbox" },
-  })
+    })
     // Grows to the slot, but never below its tools: the panel scrolls.
     .grow()
     .shrink(0);
@@ -812,12 +811,17 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .marginX(6)
     .marginY(6);
   const grid = new PropertyGrid({ persistKey: "wrench.properties" })
-    .pickPath((key, current) => opts.pickPath(key, current))
+    .onPickPath(({ key, current }) => {
+      void opts.pickPath(key, current).then((path) => {
+        if (path !== null) grid.pathPicked(key, path);
+      });
+    })
     .bindSections(store.sections)
     .bindValues(store.values)
     .bindDefaults(store.defaults)
     .bindMixed(store.mixed)
     .bindSelectedKey(store.propertyKey)
+    .onSelect((key) => store.propertyKey.set(key))
     .onEdit((edit) => {
       // Events ▸ New handler…: ask for the method's name, hand the event to
       // it, and open its stub.
@@ -1208,8 +1212,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const stage = new Artboard()
       .surfaceMargin(GRID)
       .surface(frame)
-      .bindSize(formSize)
-      .bindSurfaceInsets(frame.insets)
+      .bindSurfaceSize(formSize)
+      .surfaceInsets(frame.getInsets())
       .onSurfaceResize(({ width, height, phase }) => {
         if (phase === "preview") {
           resizing.set({ width, height });
@@ -1222,6 +1226,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         if (phase === "commit") form.resizeForm(width, height);
       })
       .background(fg(0.16));
+    // The frame's metrics follow its look (a border style, a toolbar window).
+    frame.onInsetsChange((insets) => stage.surfaceInsets(insets));
     // Options ▸ grid size / show grid / snap reach both the surface and the
     // form's own resize handles.
     effect(() => {

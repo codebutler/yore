@@ -41,8 +41,10 @@ import {
   type AppParam,
   type AppVerb,
   type AppSpec,
+  type DocumentSpec,
   type ProjectDoc,
   type ProjectInfo,
+  EXPORT_FORMATS,
 } from "../../sdk/wren/runtime/project-model.ts";
 
 export interface ProjectPropertiesBody {
@@ -53,7 +55,7 @@ export interface ProjectPropertiesBody {
   readonly problem: ReadSignal<string | null>;
 }
 
-type PropertiesTab = "general" | "app" | "scripting";
+type PropertiesTab = "general" | "app" | "document" | "scripting";
 
 /** A verb or event row being edited: its fields as typed, so a half-typed
  *  parameter list stays in its box until it reads. */
@@ -407,11 +409,145 @@ export function projectPropertiesBody(
       error,
     ]);
 
+  // ── Document (G7) ────────────────────────────────────────────────────
+  // A document app: one window per file, each a copy of the document form,
+  // with the desktop's drafts, Save…, recent files and close prompt.
+  const docSpec = computed(() => app.get().document);
+  const hasDoc = computed(() => docSpec.get() !== null);
+  const setDoc = (change: Partial<DocumentSpec>) => {
+    const doc = app.get().document;
+    if (doc) setApp({ document: { ...doc, ...change } });
+  };
+  const docFormChoice = signal(current.app.document?.form ?? "");
+  const docForm = new Select()
+    .options([
+      { value: "", label: "None: not a document app" },
+      ...project.forms.map((f) => ({ value: f.id, label: f.doc.form.name })),
+    ])
+    .bindValue(docFormChoice)
+    .w(240)
+    .ariaLabel("Document form")
+    .onChange((value) => {
+      docFormChoice.set(value);
+      if (!value) return setApp({ document: null });
+      const doc = app.get().document;
+      if (doc) return setDoc({ form: value });
+      const title = current.name || fileTitle;
+      setApp({
+        document: {
+          form: value,
+          label: title,
+          type:
+            title
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, "-")
+              .replace(/^-+|-+$/g, "") || "doc",
+          icon: "",
+          content: "text",
+          share: false,
+          exports: [],
+        },
+      });
+      docLabel.value(app.get().document?.label ?? "");
+      docType.value(app.get().document?.type ?? "");
+    });
+  const docLabel = new Input()
+    .w(240)
+    .value(current.app.document?.label ?? "")
+    .ariaLabel("Documents folder name")
+    .bindEnabled(hasDoc);
+  docLabel.onInput((raw) => setDoc({ label: raw.trim() }));
+  const docType = new Input()
+    .w(240)
+    .value(current.app.document?.type ?? "")
+    .placeholder("jot")
+    .ariaLabel("Document file type")
+    .bindEnabled(hasDoc);
+  docType.onInput((raw) => setDoc({ type: raw.trim().toLowerCase() }));
+  const docIcon = new Input()
+    .w(240)
+    .value(current.app.document?.icon ?? "")
+    .placeholder("the app's")
+    .ariaLabel("Document icon")
+    .bindEnabled(hasDoc);
+  docIcon.onInput((raw) => setDoc({ icon: raw.trim().replace(/^px-/, "") }));
+  const docContent = signal<string>(current.app.document?.content ?? "text");
+  const docContentChoice = new Select()
+    .options([
+      { value: "text", label: "Text" },
+      { value: "json", label: "A Map or List (saved as JSON)" },
+    ])
+    .bindValue(docContent)
+    .w(240)
+    .ariaLabel("Document content")
+    .bindEnabled(hasDoc)
+    .onChange((value) => {
+      docContent.set(value);
+      setDoc({ content: value === "json" ? "json" : "text" });
+    });
+  // The document menu's Export ▸ rows: the program's Exports.<format>(value)
+  // answers each (a text document is its own text, Markdown and PDF).
+  const EXPORT_LABELS: Record<(typeof EXPORT_FORMATS)[number], string> = {
+    pdf: "PDF",
+    md: "Markdown",
+    txt: "Plain Text",
+    html: "Web Page",
+    csv: "CSV",
+    svg: "SVG",
+  };
+  const docExports = new Box()
+    .flexRow()
+    .wrap()
+    .gap(12)
+    .maxW(NOTE_WIDTH)
+    .children(
+      EXPORT_FORMATS.map((format) =>
+        new Checkbox(EXPORT_LABELS[format], current.app.document?.exports.includes(format) ?? false)
+          .m(0)
+          .bindEnabled(hasDoc)
+          .onChange((on) => {
+            const was = app.get().document?.exports ?? [];
+            const next = on ? [...was, format] : was.filter((f) => f !== format);
+            setDoc({ exports: EXPORT_FORMATS.filter((f) => next.includes(f)) });
+          }),
+      ),
+    );
+  const documentTab = new Box()
+    .flexCol()
+    .gap(10)
+    .children([
+      note(
+        "A document app opens one window per file, each a copy of its document form. The desktop gives it drafts, Save…, rename, recent files and the close prompt. The form reads its file as this.document.",
+      ),
+      row("Document form", docForm),
+      row("Folder name", docLabel),
+      note(
+        "New files are drafts in Library/<name>/Drafts until Save… keeps them in Documents/<name>.",
+      ),
+      row("File type", docType),
+      row("File icon", docIcon),
+      row("Content", docContentChoice),
+      note(
+        "this.document.value is the file's text, or a Map or List; this.document.set(value, label) replaces it as one Undo step and saves it.",
+      ),
+      row("Export", docExports),
+      note(
+        "Each format is a row of the document menu's Export. A class Exports answers it: static html(value) returns the file's text. A text document is its own plain text, Markdown and PDF.",
+      ),
+      new Label("")
+        .size(12)
+        .foreground(dangerColor())
+        .maxW(NOTE_WIDTH)
+        .preWrap()
+        .bindText(computed(() => problem.get() ?? "")),
+    ]);
+
   const tab = signal<PropertiesTab>("general");
   const tabs = new TabbedPane<PropertiesTab>(
     [
       { value: "general", label: "General" },
       { value: "app", label: "App" },
+      { value: "document", label: "Document" },
       { value: "scripting", label: "Scripting" },
     ],
     { variant: "connected" },
@@ -420,6 +556,7 @@ export function projectPropertiesBody(
     .onChange((value) => tab.set(value))
     .pane("general", general)
     .pane("app", appTab)
+    .pane("document", documentTab)
     .pane("scripting", scriptingTab);
   // A dialog body has no height of its own to grow into: the panes take
   // their content's, at least the taller (App) tab's, so switching tabs

@@ -293,7 +293,7 @@ export interface WrenchStore {
    *  same-type selection change is a values-only push (no row rebuild). */
   readonly sections: ReadSignal<readonly PropertySection[]>;
   readonly values: ReadSignal<PropertyValues>;
-  readonly mixed: ReadSignal<ReadonlySet<string>>;
+  readonly mixed: ReadSignal<readonly string[]>;
   /** Each row's value on a fresh object of the selection's type; the grid
    *  bolds what differs. */
   readonly defaults: ReadSignal<PropertyValues>;

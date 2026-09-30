@@ -127,8 +127,8 @@ for (i in 0...3) System.print(i)
   });
 
   test("not a constructor call, and not a var assigned twice", () => {
-    // `square` plainly constructs a Rect, so `s` is one; `q` is reassigned.
-    const source = `${CLASSES}var r = Rect.new(1, 2, 3, 4)
+    // `square` declares a Rect, so `s` is one; `q` is reassigned.
+    const source = `${CLASSES.replace("square(size, filled) {", "square(size, filled) as Rect {")}var r = Rect.new(1, 2, 3, 4)
 var s = Rect.square(3, true)
 var q = Rect.square(4, false)
 q = null
@@ -138,12 +138,14 @@ q = null
     ]);
   });
 
-  test("a method that constructs its result types what it returns", () => {
+  test("a method's declared result types what it returns; its body does not", () => {
     const source = `class Rect {
   construct new() {}
-  static unit() { Rect.new() }
+  static unit() as Rect { Rect.new() }
+  static guess() { Rect.new() }
 }
 var u = Rect.unit()
+var g = Rect.guess()
 `;
     expect(drawn(source, { parameters: false, types: true })).toEqual([
       "var u‹: Rect› = Rect.unit()",

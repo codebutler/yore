@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { t, type WrenType } from "../bindings/types.ts";
 import { GENERATED_MODULES } from "../generated/index.ts";
 import { assignable } from "./assign.ts";
-import { fromWrenType } from "./binding.ts";
+import { classDeclOf, fromWrenType } from "./binding.ts";
+import { PressSample } from "../generated/gui/toolkit/PressSample.ts";
 import { ancestors, instantiate, substitute, type ClassDecl, type TypeEnv } from "./members.ts";
 import {
   ANY,
@@ -221,8 +222,8 @@ describe("assignable", () => {
     ["3", "Int"],
     ["Num", "Int"],
     ["Int", "Num"],
-    ["Path", "String"],
-    ["String", "Path"],
+    ["FilePath", "String"],
+    ["String", "FilePath"],
     ["Bytes", "String"],
     ["List(of Button)", "List(of Widget)"], // lenient covariance (§ 3.4)
     ["List", "List(of Widget)"],
@@ -304,7 +305,7 @@ describe("fromWrenType (§ 4.1)", () => {
     [t.num, "Num"],
     [t.bool, "Bool"],
     [t.int, "Int"],
-    [t.path, "Path"],
+    [t.path, "FilePath"],
     [t.text, "Text"],
     [t.bytes, "Bytes"],
     [t.any, "Any"],
@@ -338,9 +339,18 @@ describe("fromWrenType (§ 4.1)", () => {
     expect(() => fromWrenType({ type: "oneOf", anyOf: [] })).toThrow(/no alternatives/);
   });
 
-  test("a block's declared result is kept", () => {
-    const w: WrenType = { type: "fn", params: { item: t.string }, returns: t.bool };
-    expect(printType(fromWrenType(w))).toBe("Fn(String) as Bool");
+  test("literals and a type parameter ride on the wire type", () => {
+    expect(printType(fromWrenType(t.literals(t.int, [1, 2, 3])))).toBe("1 or 2 or 3");
+    expect(
+      printType(fromWrenType(t.optional(t.oneOf(t.literals(t.string, ["auto"]), t.num)))),
+    ).toBe('"auto" or Num or Null');
+    expect(fromWrenType(t.typeParam("T", t.optional(t.string)))).toEqual(nullable(param("T")));
+  });
+
+  test("a sample is generic in its source (design § 3.4)", () => {
+    const decl = classDeclOf(PressSample);
+    expect(decl.params).toEqual([{ name: "T", bound: cls("Widget") }]);
+    expect(fromWrenType(PressSample.fields.source)).toEqual(nullable(param("T")));
   });
 
   test("every generated descriptor maps, and what it prints parses back", () => {

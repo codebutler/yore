@@ -9,13 +9,14 @@ export const DropSample = defineValue("DropSample", {
   wire: "gui/toolkit.DropSample",
   description: "Something was dropped on the widget.",
   docs: "",
+  typeParams: [{ name: "T", bound: "Widget" }],
   fields: {
     x: t.num,
     y: t.num,
     dragSource: t.optional(t.handle(classRef("Widget"))),
     data: t.any,
     paths: t.list(t.string),
-    source: t.optional(t.handle(classRef("Widget"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("Widget")))),
   },
   fieldDocs: {
     x: "Where it was dropped, in pixels from the widget's left edge.",

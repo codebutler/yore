@@ -275,9 +275,11 @@ modules:
       import "std/json" for JSON
 
       class Contacts {
+        __all as List(of Map)
+
         static path { "/Home/Documents/Address Book.json" }
 
-        static all {
+        static all as List(of Map) {
           if (__all == null) __all = []
           return __all
         }

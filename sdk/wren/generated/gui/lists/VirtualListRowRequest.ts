@@ -9,7 +9,12 @@ export const VirtualListRowRequest = defineValue("VirtualListRowRequest", {
   wire: "gui/lists.VirtualListRowRequest",
   description: "A row scrolled into view that has no widget yet: its place and its key.",
   docs: "",
-  fields: { index: t.num, key: t.string, source: t.optional(t.handle(classRef("VirtualList"))) },
+  typeParams: [{ name: "T", bound: "VirtualList" }],
+  fields: {
+    index: t.num,
+    key: t.string,
+    source: t.typeParam("T", t.optional(t.handle(classRef("VirtualList")))),
+  },
   fieldDocs: {
     index: "The row's position in the list.",
     key: "The row's key.",

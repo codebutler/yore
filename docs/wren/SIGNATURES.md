@@ -663,6 +663,37 @@ What a MediaPlayer's PlayingChange event carries.
 - `playing` — `playing: bool`. Playback started or stopped.
 - `source` — `source: MediaPlayer?`. The object the event happened to: the one whose handler or block it is.
 
+## Document (class, import "gui/document")
+
+The document a window shows: its file, and its content as one value.
+
+- `path` → `gui/document.Document.path` — `path: string (read-only)`. The file's path (it follows the file when it is renamed or moved).
+- `name` → `gui/document.Document.name` — `name: string (read-only)`. The file's name, without its folder.
+- `isDraft` → `gui/document.Document.isDraft` — `isDraft: bool (read-only)`. Whether it is still an unsaved draft (Save… or a rename keeps it).
+- `edited` → `gui/document.Document.edited` — `edited: bool (read-only)`. Whether it has been changed since it opened.
+- `value` → `gui/document.Document.value` — `value: any (read-only)`. The content: text, or a Map/List for a JSON document.
+- `set(_)` → `gui/document.Document.set` — `set(value: any)`. Replaces the content, as one step of Undo named `label`; marks the document edited and saves it.
+- `set(_,_)` → `gui/document.Document.set` — `set(value: any, label: string?)`. Replaces the content, as one step of Undo named `label`; marks the document edited and saves it.
+- `markEdited()` → `gui/document.Document.markEdited` — `markEdited()`. Marks it edited without changing the content (the close prompt then asks).
+- `save()` → `gui/document.Document.save` — `save()`. Writes it now, rather than when editing pauses.
+- `onChange(_)` → `gui/document.Document.onChange` — `onChange(fn: Fn(e))`. The content changed: by `set` (local), or from elsewhere — Undo, a restored version, a collaborator — when the form should show it.
+- `onPathChange(_)` → `gui/document.Document.onPathChange` — `onPathChange(fn: Fn(e))`. The file was renamed or moved.
+
+## DocumentChange (value, import "gui/document")
+
+The value changed, and whether this program changed it.
+
+- `value` — `value: any`. The document's content now.
+- `local` — `local: bool`. True for the program's own `set`; false when the value came from elsewhere (Undo, a restored version, a collaborator).
+- `source` — `source: Document?`. The object the event happened to: the one whose handler or block it is.
+
+## DocumentPathChange (value, import "gui/document")
+
+The document's file moved or was renamed.
+
+- `path` — `path: string`. Its path now.
+- `source` — `source: Document?`. The object the event happened to: the one whose handler or block it is.
+
 ## Gradient (value, import "gui/drawing")
 
 Colours blended along a line, around a centre or across a circle: a paint's shader (`paint.shader(…)`).
@@ -1080,12 +1111,12 @@ A scrolling single-select list with keyed rows: a row kept by identity keeps its
 A drop-down list: the user picks one of its options.
 
 - `static new()` (Wren) — `new()`. Makes a drop-down list of options.
-- `static new(_)` (Wren) — `new(entries: List<SelectEntry>?)`. Makes a drop-down list of options.
+- `static new(_)` (Wren) — `new(entries: List<{value: string?, label: string?, trailingIcon: string?, header: string?}>?)`. Makes a drop-down list of options.
 - `value` (Wren) — `value: string`. Picks the option with this value.
 - `value=(_)` (Wren) — `value=(value: string)`. Picks the option with this value.
 - `subtleCaret()` → `gui/lists.Select.subtleCaret` — `subtleCaret()`. Open 11px disclosure chevron used by low-emphasis form selectors.
 - `popupStyle(_)` → `gui/lists.Select.popupStyle` — `popupStyle(value: "select" | "context")`. Preserve controls whose historical dropdown used the context-menu presentation.
-- `options(_)` → `gui/lists.Select.options` — `options(entries: List<SelectEntry>)`. Sets the options the list offers.
+- `options(_)` → `gui/lists.Select.options` — `options(entries: List<{value: string?, label: string?, trailingIcon: string?, header: string?}>)`. Sets the options the list offers.
 - `bindOptions(_)` (Wren) — `bindOptions(signal: any)`. Follows a signal with the options the list offers.
 - `value(_)` → `gui/lists.Select.value` — `value(value: string)`. Picks the option with this value.
 - `bindValue(_)` (Wren) — `bindValue(signal: any)`. Follows a signal with the picked option.
@@ -1450,16 +1481,6 @@ One line of a PrintDocument: its text and the Font it prints in.
 - `text` — `text: string`. The line's text.
 - `font` — `font: Font`. The Font it prints in.
 
-## AxisSizing (value, import "gui/sizing")
-
-How one axis of a widget is sized: fixed (a size), hug (its content's size) or fill (its container's space), with optional min and max.
-
-- `mode` — `mode: string`. "fixed", "hug" or "fill".
-- `size` — `size: num?`. A fixed size, in pixels.
-- `min` — `min: num?`. The smallest size, in pixels.
-- `max` — `max: num?`. The largest size, in pixels.
-- `share` — `share: num?`. A Fill child's share of the free space (2 takes twice what 1 takes).
-
 ## Throbber (class is Box, import "gui/status")
 
 A small activity glyph that says something is loading while it is busy.
@@ -1608,6 +1629,13 @@ A piece of styled text: immutable, composed like a widget.
 - `baseline(_)` → `gui/styled-text.Run.baseline` — `baseline(position: "super" | "sub") → Run`. Raise the text above the baseline ("super") or lower it below ("sub").
 - `link(_)` → `gui/styled-text.Run.link` — `link(href: string) → Run`. Make the run a link. Clicking it opens href through the desktop's URL handler, unless the widget showing it has an `onLink` handler.
 - `hover(_)` → `gui/styled-text.Run.hover` — `hover(style: Run) → Run`. How the run's link looks while the pointer is over it: the style of another run, `.link(url).hover(run().underline())` (its text, if any, is not used).
+
+## Toolkit (service, import "gui/toolkit")
+
+The toolkit's widgets: build a window's content from the same fluent classes a TypeScript app uses.
+
+- `static recentColors()` → `gui/toolkit.Toolkit.recentColors` — `recentColors() → List<Color>`. The most recently committed custom colours, newest first. Theme colours are never recents — the Theme row already offers every one.
+- `static resolveColorHex(_)` → `gui/toolkit.Toolkit.resolveColorHex` — `resolveColorHex(color: Color) → string`. The hex a colour paints right now, in the environment's current accent and mode. For formats that cannot carry a token or a pair — an exported image, an HTML file for another program. Never store the result in place of the `Color`: it is frozen, and stops following the theme. A hex has no alpha, so the colour's opacity is dropped.
 
 ## FieldGroup (class is Widget, import "gui/toolkit")
 
@@ -1809,8 +1837,8 @@ The base of every widget: its text, children, layout, colours and input events.
 - `justify(_)` → `gui/toolkit.Widget.justify` — `justify(value: "start" | "center" | "end" | "between" | "around")`. Sets how the children share the space along the row or column: "start", "center", "end", "between" or "around".
 - `getJustify()` → `gui/toolkit.Widget.getJustify` — `getJustify() → "start" | "center" | "end" | "between" | "around"`. How the children share the space along the row or column ("start" where none was set).
 - `fill()` → `gui/toolkit.Widget.fill` — `fill()`. Makes the widget fill its parent's width and height.
-- `widthSizing(_)` → `gui/toolkit.Widget.widthSizing` — `widthSizing(value: "fill" | "hug" | AxisSizing)`. How wide this widget is, Figma-style: `Sizing.fixed(120)`, `"hug"` (its content's width) or `"fill"` (its container's space — a share of the free space along a row, stretched across a column, between its left/right offsets when positioned). The value is resolved against the container again whenever either changes (sdk/gui/sizing.ts).
-- `heightSizing(_)` → `gui/toolkit.Widget.heightSizing` — `heightSizing(value: "fill" | "hug" | AxisSizing)`. How tall this widget is — see `widthSizing`.
+- `widthSizing(_)` → `gui/toolkit.Widget.widthSizing` — `widthSizing(value: "fill" | "hug" | {mode: "fixed" | "hug" | "fill", size: num?, min: num?, max: num?, share: num?})`. How wide this widget is, Figma-style: `Sizing.fixed(120)`, `"hug"` (its content's width) or `"fill"` (its container's space — a share of the free space along a row, stretched across a column, between its left/right offsets when positioned). The value is resolved against the container again whenever either changes (sdk/gui/sizing.ts).
+- `heightSizing(_)` → `gui/toolkit.Widget.heightSizing` — `heightSizing(value: "fill" | "hug" | {mode: "fixed" | "hug" | "fill", size: num?, min: num?, max: num?, share: num?})`. How tall this widget is — see `widthSizing`.
 - `bindWidthSizing(_)` (Wren) — `bindWidthSizing(signal: any)`. Follows a signal with how the width is decided.
 - `bindHeightSizing(_)` (Wren) — `bindHeightSizing(signal: any)`. Follows a signal with how the height is decided.
 - `grow()` → `gui/toolkit.Widget.grow` — `grow()`. Lets the widget grow to take a share of its row's or column's free space (2 takes twice what 1 takes).
@@ -2350,6 +2378,44 @@ How a widget looks in one of its states: a background, a colour, a border, an ou
 - `underline(_)` → `gui/toolkit.Style.underline` — `underline(color: Color?)`. Underlines the text (in `color`, or the text's own).
 - `cursor(_)` → `gui/toolkit.Style.cursor` — `cursor(value: "default" | "pointer" | "text" | "grab" | "grabbing" | "move" | "cell" | "copy" | "crosshair" | "not-allowed" | "none" | "zoom-in" | "col-resize" | "row-resize" | "ew-resize" | "ns-resize" | "nesw-resize" | "nwse-resize")`. Sets the pointer's shape over the widget ("pointer", "text", "move"…).
 
+## ColorPicker (class is Button, import "gui/toolkit")
+
+The trigger: a swatch button that opens a `ColorPickerPanel` beneath itself.
+
+- `static new()` (Wren) — `new()`. A swatch showing `value` (black by default).
+- `static new(_)` (Wren) — `new(value: Color?)`. A swatch showing `value` (black by default).
+- `value` (Wren) — `value: Color`. Set the colour the swatch shows. Reports nothing.
+- `value=(_)` (Wren) — `value=(value: Color)`. Set the colour the swatch shows. Reports nothing.
+- `value(_)` → `gui/toolkit.ColorPicker.value` — `value(color: Color)`. Set the colour the swatch shows. Reports nothing.
+- `bindValue(_)` (Wren) — `bindValue(signal: any)`. Follows a signal with the colour the swatch shows (`value`).
+- `getValue()` → `gui/toolkit.ColorPicker.getValue` — `getValue() → Color`. The colour the swatch shows.
+- `isOpen()` → `gui/toolkit.ColorPicker.isOpen` — `isOpen() → bool`. Whether its panel is open.
+- `close()` → `gui/toolkit.ColorPicker.close` — `close()`. Closes its panel (as a cancel, when one is open).
+- `toggle()` → `gui/toolkit.ColorPicker.toggle` — `toggle()`. Opens its panel, or closes it when open (under `anchor`, or the swatch).
+- `toggle(_)` → `gui/toolkit.ColorPicker.toggle` — `toggle(anchor: {left: num, top: num, right: num, bottom: num}?)`. Opens its panel, or closes it when open (under `anchor`, or the swatch).
+- `open()` → `gui/toolkit.ColorPicker.open` — `open()`. Opens its panel under `anchor` (the swatch by default).
+- `open(_)` → `gui/toolkit.ColorPicker.open` — `open(anchor: {left: num, top: num, right: num, bottom: num}?)`. Opens its panel under `anchor` (the swatch by default).
+- `onChange(_)` → `gui/toolkit.ColorPicker.onChange` — `onChange(fn: Fn(e))`. A colour was previewed, committed or cancelled in the open panel.
+- `onOpen(_)` → `gui/toolkit.ColorPicker.onOpen` — `onOpen(fn: Fn(e))`. Fires as the popover opens, before any colour is reported. A caller that must capture host state the popover is about to disturb — Page saves its editor selection, which focus moving into the panel would otherwise collapse — hangs it here.
+
+## ColorPickerPanel (class is Box, import "gui/toolkit")
+
+The picker body: palette grid, theme row, recents, a hex field and the "Different in dark mode" split.
+
+- `static new()` (Wren) — `new()`. A panel open on `options.value`.
+- `static new(_)` (Wren) — `new(options: {value: Color?, transaction: ("once" | "repeat")?}?)`. A panel open on `options.value`.
+- `initialValue` → `gui/toolkit.ColorPickerPanel.initialValue` — `initialValue: Color (read-only)`. The value the panel opened with — what `cancel` restores.
+- `settled` → `gui/toolkit.ColorPickerPanel.settled` — `settled: bool (read-only)`. True once this panel has reported a `commit` or a `cancel`; the popover host reads it so a dismissal after a commit is not also a cancel.
+- `currentValue()` → `gui/toolkit.ColorPickerPanel.currentValue` — `currentValue() → Color`. The live provisional value.
+- `isSplit()` → `gui/toolkit.ColorPickerPanel.isSplit` — `isSplit() → bool`. Whether the colour is split into light and dark halves.
+- `activeHalf()` → `gui/toolkit.ColorPickerPanel.activeHalf` — `activeHalf() → "light" | "dark"`. The half the hex field and the palette edit while split.
+- `setSplit(_)` → `gui/toolkit.ColorPickerPanel.setSplit` — `setSplit(on: bool)`. Split the colour into light and dark halves (both starting at the hex it paints now), or join it back into the active half's hex. Previews.
+- `editHalf(_)` → `gui/toolkit.ColorPickerPanel.editHalf` — `editHalf(half: "light" | "dark")`. Choose which half the hex field and the palette edit while split.
+- `moveFocus(_)` → `gui/toolkit.ColorPickerPanel.moveFocus` — `moveFocus(direction: "left" | "right" | "up" | "down")`. Move the roving grid cursor and preview what it lands on. Value-only: no widget crosses the boundary, the cursor is an index into the model.
+- `activateFocus()` → `gui/toolkit.ColorPickerPanel.activateFocus` — `activateFocus()`. Commit whatever the cursor — or the hex field — currently holds.
+- `cancel()` → `gui/toolkit.ColorPickerPanel.cancel` — `cancel()`. Abandon the gesture: report the opening value once, and only once.
+- `onChange(_)` → `gui/toolkit.ColorPickerPanel.onChange` — `onChange(fn: Fn(e))`. A colour was previewed, committed or cancelled.
+
 ## Paragraph (class is Widget, import "gui/toolkit")
 
 A paragraph of text.
@@ -2454,6 +2520,7 @@ The semantic application window: the program-facing content root, plus the typed
 - `pageSetup=(_)` (Wren) — `pageSetup=(value: {orientation: ("portrait" | "landscape")?, margin: ("normal" | "narrow" | "none")?})`. Sets the page every print from this window starts from: its content's `print()`, `printContent()` and `Printer.print`. Options a print gives win over it.
 - `menu` (Wren) — `menu: Menu?`. Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.
 - `menu=(_)` (Wren) — `menu=(value: Menu?)`. Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.
+- `document` → `gui/toolkit.Window.document` — `document: Document? (read-only)`. The document the window shows, or null when it shows none.
 - `title()` → `gui/toolkit.Window.title` — `title()`. Sets the title in the window's titlebar (null: its name).
 - `title(_)` → `gui/toolkit.Window.title` — `title(value: string?)`. Sets the title in the window's titlebar (null: its name).
 - `getTitle()` → `gui/toolkit.Window.getTitle` — `getTitle() → string`. The title in the window's titlebar.
@@ -2688,15 +2755,6 @@ The modifier keys held during an event: shift, ctrl, alt and meta.
 - `ctrl` — `ctrl: bool`. Whether Control was held.
 - `meta` — `meta: bool`. Whether Meta (Command) was held.
 
-## SelectEntry (value, import "gui/toolkit")
-
-One entry of a drop-down list: an option (a value and its label) or a header.
-
-- `value` — `value: string?`. The value the option stands for.
-- `label` — `label: string?`. The text the option shows.
-- `trailingIcon` — `trailingIcon: string?`. An icon shown after the label.
-- `header` — `header: string?`. A header's text (a row that cannot be picked).
-
 ## WordSample (value, import "gui/toolkit")
 
 A double-clicked word and where the pointer was.
@@ -2885,6 +2943,14 @@ A key stroke in a text field: the key, its code, and the modifier keys held.
 - `preventDefault()` (Wren) — `preventDefault()`. Stops what the key does by default (typing the character, a shortcut). From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
 - `consume()` (Wren) — `consume()`. Stops the key reaching the widgets around this one. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
 
+## ColorChange (value, import "gui/toolkit")
+
+One immutable colour report.
+
+- `value` — `value: Color`. The colour.
+- `phase` — `phase: "preview" | "commit" | "cancel"`. `preview` while choosing, `commit` when chosen, `cancel` (with the opening colour) when dismissed.
+- `source` — `source: Widget?`. The object the event happened to: the one whose handler or block it is.
+
 ## PageSetup (value, import "gui/toolkit")
 
 The page a window's prints start from (`Window.pageSetup`).
@@ -3036,6 +3102,12 @@ What a PictureBox's Paint event carries.
 
 - `source` — `source: PictureBox?`. The object the event happened to: the one whose handler or block it is.
 
+## ColorPickerOpenEvent (value, import "gui/toolkit")
+
+What a ColorPicker's Open event carries.
+
+- `source` — `source: ColorPicker?`. The object the event happened to: the one whose handler or block it is.
+
 ## TabbedPaneChangeEvent (value, import "gui/toolkit")
 
 What a TabbedPane's Change event carries.
@@ -3060,6 +3132,217 @@ What a Menu's Open event carries.
 What a Menu's Click event carries.
 
 - `source` — `source: Menu?`. The object the event happened to: the one whose handler or block it is.
+
+## Tools (service, import "gui/tools")
+
+The widgets an editor or designer is built from: `PropertyGrid`, `ToolPalette`, `Artboard`, `WindowFramePreview`…
+
+- `static windowFrameFlags(_)` → `gui/tools.Tools.windowFrameFlags` — `windowFrameFlags(look: {active: bool?, border: ("sizable" | "fixed" | "dialog" | "tool" | "none")?, utility: bool?, close: bool?, minimize: bool?, maximize: bool?, collapse: bool?, titleMenu: bool?}) → WindowFrameFlags`. The window flags (no titlebar, no resize, …) a look means: mount the real window with them.
+- `static windowFrameInsets(_)` → `gui/tools.Tools.windowFrameInsets` — `windowFrameInsets(look: {active: bool?, border: ("sizable" | "fixed" | "dialog" | "tool" | "none")?, utility: bool?, close: bool?, minimize: bool?, maximize: bool?, collapse: bool?, titleMenu: bool?}) → WindowFrameInsets`. A look's frame metrics: how far the chrome reaches past the client on each side.
+
+## PropertyGrid (class is Box, import "gui/tools")
+
+The classic property grid: named rows of values, grouped in categories, each value cell its own editor. Give it `sections` (the rows) and `values` (by key); it reports every change as an `onEdit` of `{ key, value, phase }`.
+
+- `static new()` (Wren) — `new()`. An empty grid. `persistKey` stores the name column's width and the description pane's height under that key.
+- `static new(_)` (Wren) — `new(opts: {persistKey: string?}?)`. An empty grid. `persistKey` stores the name column's width and the description pane's height under that key.
+- `selectedKey` (Wren) — `selectedKey: string?`. Selects the row with this key (null for none) without focusing it. A sections rebuild keeps the selection on the same key when that key still exists, so a property stays selected while the inspected object changes — the "sticky" property.
+- `selectedKey=(_)` (Wren) — `selectedKey=(value: string?)`. Selects the row with this key (null for none) without focusing it. A sections rebuild keeps the selection on the same key when that key still exists, so a property stays selected while the inspected object changes — the "sticky" property.
+- `abandonDraft()` → `gui/tools.PropertyGrid.abandonDraft` — `abandonDraft()`. Undo/redo discarded the in-progress digits. The next values push must show the restored document, not the preview those keys would commit again.
+- `sections(_)` → `gui/tools.PropertyGrid.sections` — `sections(list: List<{id: string, label: string?, tools: List<Widget>?, specs: List<{kind: "number" | "size" | "segmented" | "enum" | "color" | "text" | "multiline" | "boolean" | "readonly" | "font" | "list" | "path", min: num?, max: num?, step: num?, key: string, label: string, description: string?, modeKey: string?, modes: List<{value: string, label: string, trailingIcon: string?}>?, fixedMode: string?, options: List<{icon: string?, value: string, label: string, trailingIcon: string?}>?, unset: string?, families: List<{value: string, label: string, trailingIcon: string?}>?, minSize: num?, maxSize: num?}>?, content: List<Widget>?}>)`. The categories and their rows. Replacing them rebuilds the rows (and disposes the widgets the old sections handed in); a values change does not.
+- `bindSections(_)` (Wren) — `bindSections(signal: any)`. Follows a signal of sections (see `sections`).
+- `values(_)` → `gui/tools.PropertyGrid.values` — `values(values: Map<string | num | bool>)`. The value of each row, by its spec's key. A key the map leaves out shows empty. Every editor updates in place; the rows are not rebuilt.
+- `bindValues(_)` (Wren) — `bindValues(signal: any)`. Follows a signal of values (see `values`).
+- `defaults()` → `gui/tools.PropertyGrid.defaults` — `defaults()`. Each key's default. A row whose value differs is drawn in bold (a key with no default counts as set, as `(Name)` does in VB6). Without defaults nothing is bold.
+- `defaults(_)` → `gui/tools.PropertyGrid.defaults` — `defaults(values: Map<string | num | bool>?)`. Each key's default. A row whose value differs is drawn in bold (a key with no default counts as set, as `(Name)` does in VB6). Without defaults nothing is bold.
+- `bindDefaults(_)` (Wren) — `bindDefaults(signal: any)`. Follows a signal of defaults (see `defaults`).
+- `pathPicked(_,_)` → `gui/tools.PropertyGrid.pathPicked` — `pathPicked(key: string, path: string)`. The answer to `onPickPath`: commits `path` as the row's value, exactly as typing it would (one `commit` edit).
+- `mixed(_)` → `gui/tools.PropertyGrid.mixed` — `mixed(keys: List<string>)`. Keys whose rows render blank because the selection disagrees on them. An edit to a blank row still emits normally, so the caller can apply it to every selected object.
+- `bindMixed(_)` (Wren) — `bindMixed(signal: any)`. Follows a signal of mixed keys (see `mixed`).
+- `selectedKey()` → `gui/tools.PropertyGrid.selectedKey` — `selectedKey()`. Selects the row with this key (null for none) without focusing it. A sections rebuild keeps the selection on the same key when that key still exists, so a property stays selected while the inspected object changes — the "sticky" property.
+- `selectedKey(_)` → `gui/tools.PropertyGrid.selectedKey` — `selectedKey(key: string?)`. Selects the row with this key (null for none) without focusing it. A sections rebuild keeps the selection on the same key when that key still exists, so a property stays selected while the inspected object changes — the "sticky" property.
+- `getSelectedKey()` → `gui/tools.PropertyGrid.getSelectedKey` — `getSelectedKey() → string?`. The key of the selected row, or null.
+- `bindSelectedKey(_)` (Wren) — `bindSelectedKey(signal: any)`. Follows a signal of the selected key (see `selectedKey`). Pair it with `onSelect` to keep the signal following the user.
+- `isCollapsed(_)` → `gui/tools.PropertyGrid.isCollapsed` — `isCollapsed(sectionId: string) → bool`. Whether a category is collapsed.
+- `setCollapsed(_,_)` → `gui/tools.PropertyGrid.setCollapsed` — `setCollapsed(sectionId: string, collapsed: bool)`. Collapse or expand a category.
+- `nameWidth()` → `gui/tools.PropertyGrid.nameWidth` — `nameWidth() → num`. The name column's width, in px.
+- `setNameWidth(_)` → `gui/tools.PropertyGrid.setNameWidth` — `setNameWidth(width: num)`. Set the name column's width (clamped) and persist it.
+- `focusRow(_)` → `gui/tools.PropertyGrid.focusRow` — `focusRow(key: string) → bool`. Focus a row's editor. With `typed`, a text-shaped editor (text, multiline, number) starts a fresh value from that string — the caret lands after it and a `preview` is emitted, which is what type-to-edit from a designer needs. Returns false when the key has no editable row.
+- `focusRow(_,_)` → `gui/tools.PropertyGrid.focusRow` — `focusRow(key: string, typed: string?) → bool`. Focus a row's editor. With `typed`, a text-shaped editor (text, multiline, number) starts a fresh value from that string — the caret lands after it and a `preview` is emitted, which is what type-to-edit from a designer needs. Returns false when the key has no editable row.
+- `onEdit(_)` → `gui/tools.PropertyGrid.onEdit` — `onEdit(fn: Fn(e))`. A value was previewed, committed or cancelled in a row's editor.
+- `onPickPath(_)` → `gui/tools.PropertyGrid.onPickPath` — `onPickPath(fn: Fn(e))`. A `path` row's "…" button was pressed: open a picker, then hand the chosen path to `pathPicked` (nothing, when the user cancelled). Without a handler, path rows are a plain text field — give it before the sections.
+- `onSelect(_)` → `gui/tools.PropertyGrid.onSelect` — `onSelect(fn: Fn(e))`. The user moved to another row (or a rebuild dropped the selected one: null).
+
+## ToolPalette (class is Box, import "gui/tools")
+
+A palette of tools: groups of bevelled icon buttons, laid out N-up, with an options area underneath. Selection is value-only: the palette shows the tool `value` names and reports a pick with `onPick`; the app decides and sets `value` back. Arrow keys move between the buttons.
+
+- `static new()` (Wren) — `new()`. An empty palette; give it `groups`.
+- `static new(_)` (Wren) — `new(options: {columns: num?, views: {persistKey: string, initial: ("icons" | "list")?}?, label: string?}?)`. An empty palette; give it `groups`.
+- `value` (Wren) — `value: string?`. Shows the palette's own tool `tool` pressed (null: none).
+- `value=(_)` (Wren) — `value=(value: string?)`. Shows the palette's own tool `tool` pressed (null: none).
+- `locked` (Wren) — `locked: string?`. The tool the app keeps armed for repeated use (a designer's "sticky" tool): its button gets a solid accent border. Null for none.
+- `locked=(_)` (Wren) — `locked=(value: string?)`. The tool the app keeps armed for repeated use (a designer's "sticky" tool): its button gets a solid accent border. Null for none.
+- `optionsVisible` (Wren) — `optionsVisible: bool`. Shows or hides the options area, its rule included.
+- `optionsVisible=(_)` (Wren) — `optionsVisible=(value: bool)`. Shows or hides the options area, its rule included.
+- `groups(_)` → `gui/tools.ToolPalette.groups` — `groups(list: List<{items: List<{id: string, icon: string, label: string, shortcut: string?, kind: ("tool" | "action" | "toggle")?}>, id: string?, own: bool?}>)`. The buttons, in groups a rule apart. Replacing them rebuilds every button; the value, the toggles and each group's value and visibility are kept by id.
+- `value()` → `gui/tools.ToolPalette.value` — `value()`. Shows the palette's own tool `tool` pressed (null: none).
+- `value(_)` → `gui/tools.ToolPalette.value` — `value(tool: string?)`. Shows the palette's own tool `tool` pressed (null: none).
+- `getValue()` → `gui/tools.ToolPalette.getValue` — `getValue() → string?`. The palette's active tool, or null.
+- `bindValue(_)` (Wren) — `bindValue(signal: any)`. Follows a signal of the active tool (see `value`).
+- `locked()` → `gui/tools.ToolPalette.locked` — `locked()`. The tool the app keeps armed for repeated use (a designer's "sticky" tool): its button gets a solid accent border. Null for none.
+- `locked(_)` → `gui/tools.ToolPalette.locked` — `locked(tool: string?)`. The tool the app keeps armed for repeated use (a designer's "sticky" tool): its button gets a solid accent border. Null for none.
+- `getLocked()` → `gui/tools.ToolPalette.getLocked` — `getLocked() → string?`. The tool shown as locked, or null.
+- `bindLocked(_)` (Wren) — `bindLocked(signal: any)`. Follows a signal of the locked tool (see `locked`).
+- `groupValue(_)` → `gui/tools.ToolPalette.groupValue` — `groupValue(group: string)`. Shows `tool` pressed in the `own` group `group` (null: none).
+- `groupValue(_,_)` → `gui/tools.ToolPalette.groupValue` — `groupValue(group: string, tool: string?)`. Shows `tool` pressed in the `own` group `group` (null: none).
+- `getGroupValue(_)` → `gui/tools.ToolPalette.getGroupValue` — `getGroupValue(group: string) → string?`. The pressed tool of the `own` group `group`, or null.
+- `groupVisible(_,_)` → `gui/tools.ToolPalette.groupVisible` — `groupVisible(group: string, on: bool)`. Shows or hides the group `group`, its rule included; a hidden group leaves the keyboard order.
+- `isGroupVisible(_)` → `gui/tools.ToolPalette.isGroupVisible` — `isGroupVisible(group: string) → bool`. Whether the group `group` is shown.
+- `toggled(_,_)` → `gui/tools.ToolPalette.toggled` — `toggled(id: string, on: bool)`. Shows the `toggle` item `id` pressed or not.
+- `isToggled(_)` → `gui/tools.ToolPalette.isToggled` — `isToggled(id: string) → bool`. Whether the `toggle` item `id` shows pressed.
+- `viewMenu()` → `gui/tools.ToolPalette.viewMenu` — `viewMenu() → Menu`. The Icons / List choice as radio items, for the ⋯ menu of the dock panel the palette fills (`DockPanelSpec.menu`): picking one keeps the menu open and moves the mark. Empty without `views`.
+- `options(_)` → `gui/tools.ToolPalette.options` — `options(content: Widget)`. The area under the tools — size pips, fill modes, a colour and a slider — separated from them by the same rule as a group. Replaces what it held before.
+- `optionsVisible(_)` → `gui/tools.ToolPalette.optionsVisible` — `optionsVisible(on: bool)`. Shows or hides the options area, its rule included.
+- `isOptionsVisible()` → `gui/tools.ToolPalette.isOptionsVisible` — `isOptionsVisible() → bool`. Whether the options area is shown (when it has content).
+- `bindOptionsVisible(_)` (Wren) — `bindOptionsVisible(signal: any)`. Follows a signal of the options area's visibility (see `optionsVisible`).
+- `onPick(_)` → `gui/tools.ToolPalette.onPick` — `onPick(fn: Fn(e))`. A tool was picked — by click or Enter/Space. Re-picking the active tool reports it again; the app decides whether that means anything.
+- `onLock(_)` → `gui/tools.ToolPalette.onLock` — `onLock(fn: Fn(e))`. A tool of the palette's own set was double-clicked: the app may keep it armed (`locked`). Reported after the second click's `onPick`.
+- `onGroupPick(_)` → `gui/tools.ToolPalette.onGroupPick` — `onGroupPick(fn: Fn(e))`. A tool of an `own` group was picked.
+- `onAction(_)` → `gui/tools.ToolPalette.onAction` — `onAction(fn: Fn(e))`. An `action` item was pressed.
+- `onToggle(_)` → `gui/tools.ToolPalette.onToggle` — `onToggle(fn: Fn(e))`. A `toggle` item was pressed: the app flips its option and sets `toggled` back.
+
+## Artboard (class is Box, import "gui/tools")
+
+A fixed-size work surface (a painting, a form) on a scrollable, sunken backdrop, with optional resize handles. The size is the program's: a handle drag reports proposals, and the program applies a commit by setting `surfaceSize`.
+
+- `static new()` (Wren) — `new()`. An empty backdrop; give it a `surface` and a `surfaceSize`.
+- `surfaceSize` (Wren) — `surfaceSize: {width: num, height: num}`. The surface's size: its inner box, without a `surfaceInsets` decoration.
+- `surfaceSize=(_)` (Wren) — `surfaceSize=(value: {width: num, height: num})`. The surface's size: its inner box, without a `surfaceInsets` decoration.
+- `surface(_)` → `gui/tools.Artboard.surface` — `surface(widget: Widget)`. The fixed-size work surface. Its box is the bound size (plus any `bindSurfaceInsets` decoration); content that positions itself absolutely resolves against it.
+- `surfaceSize(_)` → `gui/tools.Artboard.surfaceSize` — `surfaceSize(size: {width: num, height: num})`. The surface's size: its inner box, without a `surfaceInsets` decoration.
+- `getSurfaceSize()` → `gui/tools.Artboard.getSurfaceSize` — `getSurfaceSize() → ArtboardSize`. The surface's size (`surfaceSize`).
+- `bindSurfaceSize(_)` (Wren) — `bindSurfaceSize(signal: any)`. Follows a signal with the surface's size.
+- `surfaceMargin(_)` → `gui/tools.Artboard.surfaceMargin` — `surfaceMargin(px: num)`. Space between the backdrop's bevel and the surface's top-left corner. Default 1px: Brush's canvas sits right inside the bevel.
+- `surfaceInsets(_)` → `gui/tools.Artboard.surfaceInsets` — `surfaceInsets(insets: {left: num, top: num, right: num, bottom: num})`. A decoration the surface draws around its bound size — a window frame around a form. The bound size, snapping, limits and reported sizes stay the inner box's; the artboard makes room for the decoration and puts the handles and the drag outline on its outer edge.
+- `bindSurfaceInsets(_)` (Wren) — `bindSurfaceInsets(signal: any)`. Follows a signal with the surface's decoration (`surfaceInsets`).
+- `resizable()` → `gui/tools.Artboard.resizable` — `resizable()`. Shows resize handles (`noResize` removes them).
+- `resizable(_)` → `gui/tools.Artboard.resizable` — `resizable(options: {edges: List<"right" | "bottom" | "corner">?, min: {width: num, height: num}?, max: {width: num, height: num}?, snap: num?}?)`. Shows resize handles (`noResize` removes them).
+- `noResize()` → `gui/tools.Artboard.noResize` — `noResize()`. Removes the resize handles (a read-only view, a fixed size).
+- `onSurfaceResize(_)` → `gui/tools.Artboard.onSurfaceResize` — `onSurfaceResize(fn: Fn(e))`. A handle proposed a size (`preview`), let go (`commit`) or was lost (`cancel`, with the starting size).
+
+## WindowFramePreview (class is Box, import "gui/tools")
+
+A picture of an application window's frame around one client widget, for a designer: the chrome real windows wear, drawn around the designer's surface. It is not a window; a press on its titlebar is reported, and nothing acts.
+
+- `static new()` (Wren) — `new()`. A frame around `client`.
+- `static new(_)` (Wren) — `new(client: Widget?)`. A frame around `client`.
+- `look(_)` → `gui/tools.WindowFramePreview.look` — `look(look: {title: string, active: bool?, border: ("sizable" | "fixed" | "dialog" | "tool" | "none")?, utility: bool?, close: bool?, minimize: bool?, maximize: bool?, collapse: bool?, titleMenu: bool?})`. The chrome to draw. A title-only change retitles in place.
+- `bindLook(_)` (Wren) — `bindLook(signal: any)`. Follows a signal with the chrome to draw (`look`).
+- `clientSize(_)` → `gui/tools.WindowFramePreview.clientSize` — `clientSize(size: {width: num, height: num})`. The client box — the window's body size, not its outer size.
+- `bindClientSize(_)` (Wren) — `bindClientSize(signal: any)`. Follows a signal with the client box's size (`clientSize`).
+- `getInsets()` → `gui/tools.WindowFramePreview.getInsets` — `getInsets() → WindowFrameInsets`. The frame's metrics for the current look (see `windowFrameInsets`).
+- `onInsetsChange(_)` → `gui/tools.WindowFramePreview.onInsetsChange` — `onInsetsChange(fn: Fn(e))`. The frame's metrics changed with its look: an artboard hosting the picture makes room for them (`Artboard.surfaceInsets`).
+- `onTitlebarPress(_)` → `gui/tools.WindowFramePreview.onTitlebarPress` — `onTitlebarPress(fn: Fn(e))`. A press on the titlebar (its buttons included — they do not act).
+- `onTitlePress(_)` → `gui/tools.WindowFramePreview.onTitlePress` — `onTitlePress(fn: Fn(e))`. A press on the title itself while the look has a `titleMenu` — where a real window opens its titlebar menu. The sample's bounds are the title's, so a designer can anchor its own picture of that menu under it. `onTitlebarPress` still hears the same press.
+
+## WindowFrameFlags (value, import "gui/tools")
+
+The frame flags a look stands for — pass them to a window's mount so the real window and its preview are built from one description.
+
+- `noTitlebar` — `noTitlebar: bool`. The window has no titlebar.
+- `noResize` — `noResize: bool`. It cannot be resized.
+- `noClose` — `noClose: bool`. It has no close button.
+- `noMinimize` — `noMinimize: bool`. It has no minimize button.
+- `noMaximize` — `noMaximize: bool`. It has no maximize button.
+- `noCollapse` — `noCollapse: bool`. It has no collapse button.
+- `utility` — `utility: bool`. A tool window's compact titlebar.
+
+## WindowFrameInsets (value, import "gui/tools")
+
+Where the chrome sits around the client box, in px. The bottom is 0: the frame's bottom rule is drawn over the client's last row, as on a window.
+
+- `left` — `left: num`. The chrome's width at the left, in pixels.
+- `top` — `top: num`. Its height above the client (the titlebar).
+- `right` — `right: num`. Its width at the right.
+- `bottom` — `bottom: num`. Its height below the client.
+- `source` — `source: WindowFramePreview?`. The object the event happened to: the one whose handler or block it is.
+
+## PropertyEdit (value, import "gui/tools")
+
+`preview` fires continuously while a value is being dragged or typed; `commit` fires once when the gesture ends (blur, Enter, a picked option); `cancel` fires when an editor that can be abandoned was (Escape in a text field, the colour or "…" popover dismissed) and carries the value the gesture STARTED with, so a caller that has been applying previews can restore it.
+
+- `key` — `key: string`. The key of the row that was edited.
+- `value` — `value: string | num | bool`. The value previewed, committed, or restored on cancel.
+- `phase` — `phase: "preview" | "commit" | "cancel"`. How far the gesture got.
+- `source` — `source: PropertyGrid?`. The object the event happened to: the one whose handler or block it is.
+
+## PropertyPathRequest (value, import "gui/tools")
+
+A `path` row's "…" asking for a file (`onPickPath`).
+
+- `key` — `key: string`. The row's key: answer with `pathPicked(key, path)`.
+- `current` — `current: string`. The row's current value, where a picker may start.
+- `source` — `source: PropertyGrid?`. The object the event happened to: the one whose handler or block it is.
+
+## ToolPaletteGroupPick (value, import "gui/tools")
+
+A tool of an `own` group was picked (`onGroupPick`).
+
+- `group` — `group: string`. The group's id.
+- `tool` — `tool: string`. The tool's id.
+- `source` — `source: ToolPalette?`. The object the event happened to: the one whose handler or block it is.
+
+## ArtboardSize (value, import "gui/tools")
+
+A surface size, in pixels.
+
+- `width` — `width: num`. The width, in pixels.
+- `height` — `height: num`. The height, in pixels.
+
+## ArtboardResize (value, import "gui/tools")
+
+A proposed surface size and where the drag is.
+
+- `phase` — `phase: "preview" | "commit" | "cancel"`. `preview` while dragging, `commit` on release (possibly the unchanged size), `cancel` — carrying the size the drag started from — when the pointer is lost.
+- `width` — `width: num`. The width, in pixels.
+- `height` — `height: num`. The height, in pixels.
+- `source` — `source: Artboard?`. The object the event happened to: the one whose handler or block it is.
+
+## PropertyGridSelectEvent (value, import "gui/tools")
+
+What a PropertyGrid's Select event carries.
+
+- `key` — `key: string?`. The user moved to another row (or a rebuild dropped the selected one: null).
+- `source` — `source: PropertyGrid?`. The object the event happened to: the one whose handler or block it is.
+
+## ToolPalettePickEvent (value, import "gui/tools")
+
+What a ToolPalette's Pick event carries.
+
+- `tool` — `tool: string`. A tool was picked — by click or Enter/Space. Re-picking the active tool reports it again; the app decides whether that means anything.
+- `source` — `source: ToolPalette?`. The object the event happened to: the one whose handler or block it is.
+
+## ToolPaletteLockEvent (value, import "gui/tools")
+
+What a ToolPalette's Lock event carries.
+
+- `tool` — `tool: string`. A tool of the palette's own set was double-clicked: the app may keep it armed (`locked`). Reported after the second click's `onPick`.
+- `source` — `source: ToolPalette?`. The object the event happened to: the one whose handler or block it is.
+
+## ToolPaletteActionEvent (value, import "gui/tools")
+
+What a ToolPalette's Action event carries.
+
+- `id` — `id: string`. An `action` item was pressed.
+- `source` — `source: ToolPalette?`. The object the event happened to: the one whose handler or block it is.
+
+## ToolPaletteToggleEvent (value, import "gui/tools")
+
+What a ToolPalette's Toggle event carries.
+
+- `id` — `id: string`. A `toggle` item was pressed: the app flips its option and sets `toggled` back.
+- `source` — `source: ToolPalette?`. The object the event happened to: the one whose handler or block it is.
 
 ## WidgetNode (class, import "gui/widget-kernel")
 

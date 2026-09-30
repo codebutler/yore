@@ -378,7 +378,23 @@ export async function titleMenu(win: DocWin): Promise<Menu | null> {
 // frame only replaces the entry.
 const documentCfgs = new WeakMap<WindowHandle, DocumentCfg>();
 
-export function installDocumentWindow(handle: WindowHandle, documentCfg: DocumentCfg): void {
+/** How a document window is mounted beyond its cfg. */
+export interface DocumentWindowOptions {
+  /** The window's owner closes it (a made app's form runs its QueryUnload
+   *  first, or closes to the tray). The chrome still asks "Delete this
+   *  draft?", then hands the close to the owner, which calls
+   *  `closeDocumentWindow` once the window really goes. */
+  readonly ownerClose?: (handle: WindowHandle) => void | Promise<void>;
+}
+
+// Each document window's live cfg, for closeDocumentWindow.
+const windowCfgs = new WeakMap<DocWin, DocumentCfg>();
+
+export function installDocumentWindow(
+  handle: WindowHandle,
+  documentCfg: DocumentCfg,
+  options: DocumentWindowOptions = {},
+): void {
   const win = semanticWindowForHandle(handle);
   if (!win) throw new Error("document window is not mounted");
   if (documentCfgs.has(handle)) {
@@ -415,7 +431,8 @@ export function installDocumentWindow(handle: WindowHandle, documentCfg: Documen
     },
   };
   let menuRequest = 0;
-  installDocumentClose(handle, live);
+  windowCfgs.set(win, live);
+  installDocumentClose(handle, live, options.ownerClose);
   installDocumentRename(handle, live, () => {
     menuRequest++;
     closeAllMenus(desktopEnvironment());
@@ -762,7 +779,11 @@ export async function restoreDrafts(documentCfg: DocumentCfg) {
 // file and proceeds with the normal hide. For windows whose document has
 // been Moved out of the drafts folder, both hooks are no-ops so the
 // default close behavior applies.
-export function installDocumentClose(win: WindowHandle, documentCfg: DocumentCfg) {
+export function installDocumentClose(
+  win: WindowHandle,
+  documentCfg: DocumentCfg,
+  ownerClose?: (handle: WindowHandle) => void | Promise<void>,
+) {
   setWindowClosePrompt(win, async () => {
     const path = await currentPath(win);
     if (!isDraftPath(documentCfg, path)) return true;
@@ -779,23 +800,39 @@ export function installDocumentClose(win: WindowHandle, documentCfg: DocumentCfg
     return !!ok;
   });
   win.setCloseAction(async () => {
-    const path = await currentPath(win);
-    if (isDraftPath(documentCfg, path)) {
-      try {
-        // Untouched drafts had nothing in them — hard-delete keeps the
-        // trash clean. Edited drafts go to /Trash/ so the user can
-        // recover from an accidental Delete.
-        if (isWindowDocumentEdited(win)) await vfsMoveToTrash(path);
-        else await vfsRemove(path);
-      } catch (e) {
-        console.warn("[document] delete failed:", e);
-      }
-    }
-    // closeWindow already ran the draft-delete prompt and
-    // fired TOPIC_BEFORE_CLOSE (where the app stops collab + destroys its
-    // editor) before invoking the close action, so destroy the window now.
-    destroyWindowGroup(win);
+    if (ownerClose) await ownerClose(win);
+    else await discardAndDestroy(win, documentCfg);
   });
+}
+
+async function discardAndDestroy(win: WindowIdentity, documentCfg: DocumentCfg): Promise<void> {
+  const path = await currentPath(win);
+  if (isDraftPath(documentCfg, path)) {
+    try {
+      // Untouched drafts had nothing in them — hard-delete keeps the
+      // trash clean. Edited drafts go to /Trash/ so the user can
+      // recover from an accidental Delete.
+      if (isWindowDocumentEdited(win)) await vfsMoveToTrash(path);
+      else await vfsRemove(path);
+    } catch (e) {
+      console.warn("[document] delete failed:", e);
+    }
+  }
+  // closeWindow already ran the draft-delete prompt and
+  // fired TOPIC_BEFORE_CLOSE (where the app stops collab + destroys its
+  // editor) before invoking the close action, so destroy the window now.
+  destroyWindowGroup(win);
+}
+
+/**
+ * Finish closing a document window whose owner took the close
+ * (`DocumentWindowOptions.ownerClose`): a draft goes (untouched: deleted;
+ * edited: to the Trash, after the prompt already asked), then the window.
+ */
+export async function closeDocumentWindow(win: DocWin): Promise<void> {
+  const cfg = windowCfgs.get(win);
+  if (cfg) await discardAndDestroy(win, cfg);
+  else destroyWindowGroup(win);
 }
 
 // Drafts are inherently unsaved — the red close-button tint and the

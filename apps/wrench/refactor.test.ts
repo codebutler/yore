@@ -157,7 +157,7 @@ describe("F2 in a Code tab", () => {
     expect(plan.ok).toBe(true);
     expect(refactor.apply(plan)).toBeNull();
     expect(codeOf("f_book")).toContain("Contacts.everyone.map");
-    expect(codeOf("m_contacts")).toContain("static everyone {");
+    expect(codeOf("m_contacts")).toContain("static everyone as List(of Map) {");
     // The open editor holds the step; the closed module follows it.
     const h = editors.get("f_book")!.h;
     expect(h.timeline().steps.at(-1)?.label).toBe("Rename all → everyone");
@@ -165,7 +165,7 @@ describe("F2 in a Code tab", () => {
     expect(codeOf("f_book")).toBe(book);
     expect(codeOf("m_contacts")).toBe(contacts);
     linked.wrap(h).redo();
-    expect(codeOf("m_contacts")).toContain("static everyone {");
+    expect(codeOf("m_contacts")).toContain("static everyone as List(of Map) {");
   });
 
   test("a renamed method assigned as a shared handler repoints its Events rows", async () => {

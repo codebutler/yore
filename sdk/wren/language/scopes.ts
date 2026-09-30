@@ -288,7 +288,20 @@ export function analyzeUnit(source: string): UnitScopes {
   const fields = new Map<string, FieldName[]>();
   for (const cls of tree.classes) {
     const found = new Map<string, FieldName>();
-    const declared = new Map(cls.fields.map((f) => [f.name, f.type] as const));
+    // A field with a declaration line (`_items as List(of Item)`) is
+    // declared THERE: that is its definition, whatever assigns it later.
+    const declaredAt = new Set<string>();
+    for (const f of cls.fields) {
+      const at = tokens[tokenIndexFrom(tokens, f.start)];
+      if (at?.start !== f.start || at.text !== f.name || found.has(f.name)) continue;
+      declaredAt.add(f.name);
+      found.set(f.name, {
+        name: f.name,
+        isStatic: f.isStatic,
+        at,
+        ...(f.type ? { annotation: f.type } : {}),
+      });
+    }
     const end = cls.close ?? source.length;
     // Only the class's own tokens: a pass over the whole unit per class
     // made a long module quadratic.
@@ -301,13 +314,17 @@ export function analyzeUnit(source: string): UnitScopes {
       const prior = found.get(t.text);
       if (prior?.init) continue;
       if (prior && !assigned) continue;
-      const annotation = declared.get(t.text);
+      const init = assigned ? ([k + 2, expressionEnd(tokens, k + 2)] as const) : undefined;
+      if (prior && declaredAt.has(t.text)) {
+        // The first assignment of a declared field: its value, not its place.
+        found.set(t.text, { ...prior, ...(init ? { init } : {}) });
+        continue;
+      }
       found.set(t.text, {
         name: t.text,
         isStatic: t.text.startsWith("__"),
         at: t,
-        ...(assigned ? { init: [k + 2, expressionEnd(tokens, k + 2)] as const } : {}),
-        ...(annotation ? { annotation } : {}),
+        ...(init ? { init } : {}),
       });
     }
     fields.set(cls.name, [...found.values()]);
@@ -375,84 +392,4 @@ export function bodyTokens(
   const first = tokenIndexFrom(tokens, m.bodyStart);
   if (first >= tokens.length) return null;
   return [first, tokenIndexFrom(tokens, m.bodyEnd ?? m.end)];
-}
-
-/** The expression a member's body gives back: its last `return` directly in
- *  the body, else the whole body when it holds no statement keyword
- *  (`people { _people }`, `make() { Book.new() }`). Null when neither. */
-export function returnedExpression(
-  scopes: UnitScopes,
-  m: { readonly bodyStart: number | null; readonly bodyEnd: number | null; readonly end: number },
-): readonly [number, number] | null {
-  const body = bodyTokens(scopes, m);
-  if (!body) return null;
-  const [first, end] = body;
-  const tokens = scopes.tokens;
-  let depth = 0;
-  let from = -1;
-  let statement = false;
-  for (let k = first; k < end; k++) {
-    const x = tokens[k]!.text;
-    if (x === "{") depth++;
-    else if (x === "}") depth--;
-    else if (x === "return" && depth === 0) from = k + 1;
-    else if (x === "if" || x === "for" || x === "while" || x === "var" || x === "return")
-      statement = true;
-  }
-  if (from < 0) {
-    if (statement) return null;
-    from = first;
-  }
-  return from < end ? [from, expressionEnd(tokens, from)] : null;
-}
-
-/** The class a METHOD's result is an instance of, read from its shape alone:
- *  it gives back `ClassName.new(…)`, or a variable of the method declared as
- *  one (`var bill = Bill.new()` … `return bill`). Methods are otherwise not
- *  guessed — their results depend on their arguments. */
-export function constructedReturn(
-  scopes: UnitScopes,
-  m: {
-    readonly bodyStart: number | null;
-    readonly bodyEnd: number | null;
-    readonly start: number;
-    readonly end: number;
-  },
-): string | null {
-  const range = returnedExpression(scopes, m);
-  if (!range) return null;
-  const tokens = scopes.tokens;
-  const newCall = (k: number, to: number) => {
-    const cls = tokens[k];
-    if (cls?.kind !== "ident" || !/^[A-Z]/.test(cls.text)) return null;
-    if (tokens[k + 1]?.text !== "." || tokens[k + 2]?.text !== "new") return null;
-    // Nothing may follow the call: `Foo.new().bar` is something else.
-    let depth = 0;
-    let j = k + 3;
-    if (tokens[j]?.text === "(") {
-      for (; j < to; j++) {
-        if (tokens[j]!.text === "(") depth++;
-        else if (tokens[j]!.text === ")" && --depth === 0) {
-          j++;
-          break;
-        }
-      }
-    }
-    if (tokens[j]?.text === "{") return null;
-    return j >= to ? cls.text : null;
-  };
-  const [from, to] = range;
-  const direct = newCall(from, to);
-  if (direct) return direct;
-  const name = tokens[from];
-  if (to !== from + 1 || name?.kind !== "ident") return null;
-  const local = scopes.locals.find(
-    (l) =>
-      l.name === name.text &&
-      l.init &&
-      l.at.start >= m.start &&
-      l.at.start < m.end &&
-      l.kind === "local",
-  );
-  return local?.init ? newCall(local.init[0], local.init[1]) : null;
 }

@@ -35,14 +35,7 @@
 
 import { tokenize, type Token } from "../outline.ts";
 import type { WrenLibrary } from "./library.ts";
-import {
-  constructedReturn,
-  offsetOf,
-  positionOf,
-  tokenIndexFrom,
-  type LocalName,
-  type UnitScopes,
-} from "./scopes.ts";
+import { offsetOf, positionOf, tokenIndexFrom, type LocalName, type UnitScopes } from "./scopes.ts";
 import type {
   Definition,
   DocumentHighlight,
@@ -257,34 +250,10 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
       );
       for (const f of cls.fields) if (f.type) parts.push(`field ${f.name} as ${f.type.text}`);
       for (const m of cls.members) {
-        // A getter's body types what it returns, and so does a method that
-        // plainly constructs its result (service.ts inferMember).
-        const body =
-          !m.parens && m.bodyStart !== null
-            ? source.slice(m.bodyStart, m.bodyEnd ?? m.end)
-            : m.parens
-              ? `>${constructedReturn(scopes, m) ?? ""}`
-              : "";
         const types = `(${m.parameters.map((p) => p.type?.text ?? "").join(",")})${m.returns ? ` as ${m.returns.text}` : ""}`;
-        parts.push(
-          `${m.isStatic ? "static " : ""}${m.kind} ${m.name}/${m.params.length}${types}${body}`,
-        );
+        parts.push(`${m.isStatic ? "static " : ""}${m.kind} ${m.name}/${m.params.length}${types}`);
       }
     }
-    // An empty list takes its element from what is added to it
-    // (service.ts listFromAdds): `_all.add(Contact.new(…))`. Only a
-    // constructed argument is a declaration; typing inside any other add's
-    // argument must not re-index every unit.
-    const t = scopes.tokens;
-    for (let k = 2; k < t.length; k++)
-      if (
-        t[k]!.text === "add" &&
-        t[k - 1]!.text === "." &&
-        t[k + 1]?.text === "(" &&
-        t[k + 3]?.text === "." &&
-        t[k + 4]?.text === "new"
-      )
-        parts.push(`+${t[k - 2]!.text}(${t[k + 2]!.text})`);
     // A module variable's annotation types it in every unit that imports it.
     for (const l of scopes.locals)
       if (l.kind === "module" && l.annotation) parts.push(`var ${l.name} as ${l.annotation.text}`);

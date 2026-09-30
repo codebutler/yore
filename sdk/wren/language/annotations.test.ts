@@ -395,3 +395,104 @@ class Derived is Base {
     expect(svc.indexStats.reindexed - before).toBe(2);
   });
 });
+
+// T5b: one query. Only what is certain is typed (design § 3.8): no first
+// item, no adds, no field assignment, no method body.
+describe("only what is certain (T5b)", () => {
+  const svcOf = (source: string) =>
+    createWrenLanguageService({
+      library: () => library,
+      provider: { units: () => [{ id: "u", source }] },
+    });
+  const typeAt = (source: string, marker: string, expression: string) => {
+    const before = source.slice(0, source.indexOf(marker)).split("\n");
+    return svcOf(source).resolve("u", expression, {
+      line: before.length,
+      col: before.at(-1)!.length + 1,
+    })?.type;
+  };
+
+  test("a list literal's element only when every item is certain and one class", () => {
+    const source = `var a = ["x", "y"]
+var b = ["x", 1]
+var c = []
+var d = ["x", Fn.new {}]
+/*here*/
+`;
+    expect(typeAt(source, "/*here*/", "a")).toEqual({
+      className: "List",
+      element: { className: "String" },
+    });
+    expect(typeAt(source, "/*here*/", "b")).toEqual({ className: "List" });
+    expect(typeAt(source, "/*here*/", "c")).toEqual({ className: "List" });
+  });
+
+  test("what is added to an empty list says nothing", () => {
+    const source = `class Item {
+  construct new() {}
+}
+var all = []
+all.add(Item.new())
+/*here*/
+`;
+    expect(typeAt(source, "/*here*/", "all")).toEqual({ className: "List" });
+  });
+
+  test("a field is its declaration line, not its assignment", () => {
+    const source = `class Item {
+  construct new() {}
+}
+class Store {
+  _declared as Item
+  construct new() {
+    _declared = Item.new()
+    _assigned = Item.new()
+    /*here*/
+  }
+}
+`;
+    expect(typeAt(source, "/*here*/", "_declared")).toEqual({ className: "Item" });
+    expect(typeAt(source, "/*here*/", "_assigned")).toBeUndefined();
+  });
+
+  test("a method's or getter's body says nothing about its result", () => {
+    const source = `class Item {
+  construct new() {}
+  static make() { Item.new() }
+  static made { Item.new() }
+}
+/*here*/
+`;
+    expect(typeAt(source, "/*here*/", "Item.make")).toBeUndefined();
+    expect(typeAt(source, "/*here*/", "Item.made")).toBeUndefined();
+  });
+
+  test("iterating a Map gives MapEntries; its subscript gives the value", () => {
+    const source = `var m = {"paul": "mccartney"}
+for (entry in m) {
+  /*loop*/
+}
+m.each {|e| /*block*/ }
+`;
+    expect(typeAt(source, "/*loop*/", "entry")).toEqual({ className: "MapEntry" });
+    expect(typeAt(source, "/*block*/", "e")).toEqual({ className: "MapEntry" });
+    expect(typeAt(source, "/*loop*/", 'm["paul"]')).toEqual({ className: "String" });
+  });
+
+  test("a declared field's definition is its declaration line", () => {
+    const source = `class Store {
+  _items as List(of Num)
+  construct new() {
+    _items = []
+    /*here*/
+  }
+}
+`;
+    const before = source.slice(0, source.indexOf("/*here*/")).split("\n");
+    const found = svcOf(source).resolve("u", "_items", {
+      line: before.length,
+      col: before.at(-1)!.length + 1,
+    });
+    expect(found?.definition).toMatchObject({ kind: "source", line: 2, col: 3 });
+  });
+});

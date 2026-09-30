@@ -523,6 +523,8 @@ forms:
       import "gui/lists" for ComboBoxChangeEvent, ComboBox
 
       class BillSplitter is Form {
+        _bill as Bill
+
         formLoad(e as FormLoadEvent) {
           splitMode.options = ["One person", "Everyone evenly", "By shares", "Fixed amounts"]
           splitMode.selectedIndex = 1
@@ -759,7 +761,7 @@ modules:
           _tip = {"percent": 18, "afterTax": false}
         }
 
-        people { _people }
+        people as List(of String) { _people }
         items { _items }
         tax { _tax }
         tip { _tip }
@@ -960,7 +962,7 @@ modules:
         }
 
         // A bill saved with toJson. A file that isn't one aborts with why.
-        static fromJson(text) {
+        static fromJson(text) as Bill {
           var data = JSON.parse(text)
           if (!(data is Map) || !(data["people"] is List) || !(data["items"] is List)) {
             Fiber.abort("That is not a saved bill.")

@@ -1149,6 +1149,11 @@ describe("Jotter (a document app, G7.1)", () => {
     replaceDocumentValue(doc, "bread");
     await tick();
     expect(sample.get("body", "value")).toBe("bread");
+
+    // Export ▸ Web Page is the program's Exports.html (G7.2).
+    expect(await sample.exportAs("html", "a < b & c")).toBe(
+      "<!doctype html>\n<pre>a &lt; b &amp; c</pre>\n",
+    );
     sample.vm.dispose();
   });
 });

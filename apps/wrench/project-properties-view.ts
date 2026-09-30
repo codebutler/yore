@@ -44,6 +44,7 @@ import {
   type DocumentSpec,
   type ProjectDoc,
   type ProjectInfo,
+  EXPORT_FORMATS,
 } from "../../sdk/wren/runtime/project-model.ts";
 
 export interface ProjectPropertiesBody {
@@ -484,6 +485,33 @@ export function projectPropertiesBody(
       docContent.set(value);
       setDoc({ content: value === "json" ? "json" : "text" });
     });
+  // The document menu's Export ▸ rows: the program's Exports.<format>(value)
+  // answers each (a text document is its own text, Markdown and PDF).
+  const EXPORT_LABELS: Record<(typeof EXPORT_FORMATS)[number], string> = {
+    pdf: "PDF",
+    md: "Markdown",
+    txt: "Plain Text",
+    html: "Web Page",
+    csv: "CSV",
+    svg: "SVG",
+  };
+  const docExports = new Box()
+    .flexRow()
+    .wrap()
+    .gap(12)
+    .maxW(NOTE_WIDTH)
+    .children(
+      EXPORT_FORMATS.map((format) =>
+        new Checkbox(EXPORT_LABELS[format], current.app.document?.exports.includes(format) ?? false)
+          .m(0)
+          .bindEnabled(hasDoc)
+          .onChange((on) => {
+            const was = app.get().document?.exports ?? [];
+            const next = on ? [...was, format] : was.filter((f) => f !== format);
+            setDoc({ exports: EXPORT_FORMATS.filter((f) => next.includes(f)) });
+          }),
+      ),
+    );
   const documentTab = new Box()
     .flexCol()
     .gap(10)
@@ -501,6 +529,10 @@ export function projectPropertiesBody(
       row("Content", docContentChoice),
       note(
         "this.document.value is the file's text, or a Map or List; this.document.set(value, label) replaces it as one Undo step and saves it.",
+      ),
+      row("Export", docExports),
+      note(
+        "Each format is a row of the document menu's Export. A class Exports answers it: static html(value) returns the file's text. A text document is its own plain text, Markdown and PDF.",
       ),
       new Label("")
         .size(12)

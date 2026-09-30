@@ -1,0 +1,37 @@
+.claude/rules/wren.md
+  s_79a33e3faac997::t_119d51dc506cf0 452-465
+apps/help/sdk-index.json
+  s_79a33e3faac997::t_91b234bb8a2f74 1
+blog/2026-09-30-a-grammar-that-leaves-no-trace.md
+  s_79a33e3faac997::t_9888a8cbec8dc5 1-160
+docs/superpowers/plans/2026-09-29-wren-type-hints.md
+  s_79a33e3faac997::t_c97a7eeaa99492 3,173-174
+sdk/wren/annotations-vm.test.ts
+  s_79a33e3faac997::t_458ab2dab10669 1-111
+vendor/wren-docs/SOURCE.md
+  s_79a33e3faac997::t_f1195b2fd3d788 7
+vendor/wren-docs/fetch.sh
+  s_79a33e3faac997::t_2e74cb0727549d 22
+vendor/wren/SOURCE.md
+  s_79a33e3faac997::t_9e776b649f0a2e 6,12-14,18-19,34
+vendor/wren/build.sh
+  s_79a33e3faac997::t_34b95c2128636c 27
+vendor/wren/wren.mjs
+  s_79a33e3faac997::t_d6c9ebf68de516 2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "97367d1a5627fef7cc3bb39cf18b42e1ca35c2e5",
+  "prompts": {},
+  "sessions": {
+    "s_79a33e3faac997": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d92a49-3dcc-4292-8714-bc6dcd229a6a",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const StatusBarDesign: DesignerControl = {
   widget: "StatusBar",
-  module: "gui/toolkit",
+  module: "gui/bars",
   file: "sdk/gui/internal/widgets/status-bar.ts",
   category: "Bars",
   icon: "dock",

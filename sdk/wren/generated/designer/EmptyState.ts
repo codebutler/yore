@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const EmptyStateDesign: DesignerControl = {
   widget: "EmptyState",
-  module: "gui/toolkit",
+  module: "gui/status",
   file: "sdk/gui/internal/widgets/empty-state.ts",
   category: "Status",
   icon: "note",

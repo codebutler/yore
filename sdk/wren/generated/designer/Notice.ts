@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const NoticeDesign: DesignerControl = {
   widget: "Notice",
-  module: "gui/toolkit",
+  module: "gui/status",
   file: "sdk/gui/internal/widgets/notice.ts",
   category: "Status",
   icon: "info-box",

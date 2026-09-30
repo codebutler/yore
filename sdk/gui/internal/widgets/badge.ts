@@ -7,7 +7,7 @@ import { Widget, accentColor, foregroundColor } from "./widget.ts";
  *
  * @example
  * ```wren
- * import "gui/toolkit" for Badge
+ * import "gui/status" for Badge
  * var unread = Badge.new("12")
  * System.print(unread.text) //> 12
  * ```

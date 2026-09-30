@@ -120,12 +120,14 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
       ],
     },
   ];
-  const folders = new Sidebar(folderGroups, folderSig, {
-    onChange: (v) => {
+  const folders = new Sidebar(folderGroups)
+    .bindValue(folderSig)
+    .onChange((value) => folderSig.set(value))
+    .onChange((v) => {
       const folder = MAIL_FOLDERS.find((f) => f === v);
       if (folder) opts.onSelectFolder(folder);
-    },
-  }).grow();
+    })
+    .grow();
   const foldersSlot = new Box().flexCol().minH(0).bg(bgWindow());
   foldersSlot.child(folders);
 

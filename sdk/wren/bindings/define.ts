@@ -30,6 +30,7 @@
 
 import type { Window } from "../../gui/toolkit.ts";
 import type { Program } from "../../system/program/internal/program.ts";
+import type { UiEnvironment } from "../../platform/ui-environment.ts";
 import type { DrawingThread } from "../../platform/drawing/thread.ts";
 import type { ArgsOf, HostOf, Params, WrenType } from "./types.ts";
 
@@ -49,6 +50,9 @@ export interface Caller {
   readonly signal: AbortSignal;
   /** The calling program itself (its title, its folder, ending it). */
   readonly program: Program;
+  /** The desktop a floating surface (a Surface, an Overlay, a Popover) opens
+   *  on: the shell's, unless the embedder supplies another. */
+  readonly environment: UiEnvironment;
   /** Where the calling program draws: its VM's thread (a worker VM), which
    *  a Canvas hands its surface to for the Paint event's painter. Absent for
    *  a program that cannot draw (a main-thread VM). */

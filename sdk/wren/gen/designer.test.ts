@@ -45,6 +45,7 @@ describe("designer metadata", () => {
       "ComboBox",
       "Console",
       "DataTable",
+      "DockLayout",
       "Dot",
       "EmptyState",
       "FieldGroup",

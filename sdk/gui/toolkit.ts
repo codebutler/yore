@@ -250,32 +250,6 @@ export {
   type SplitViewOptions,
   type SplitViewOpts,
 } from "./internal/widgets/split-view.ts";
-export {
-  DOCK_DEFAULT_MODE,
-  DockLayout,
-  type DockFloatHost,
-  type DockFloatRequest,
-  type DockLayoutOptions,
-  type DockPanelSpec,
-} from "./internal/widgets/dock-layout.ts";
-export {
-  DockPanelFrame,
-  type DockPanelFrameItem,
-  type DockPanelGrip,
-} from "./internal/widgets/dock-panel-frame.ts";
-export {
-  closePanel,
-  dockCenter,
-  dockLayout,
-  dockSplit,
-  dockTabs,
-  floatPanel,
-  pinPanel,
-  type DockFloatRect,
-  type DockLayoutValue,
-  type DockSide,
-  type DockTree,
-} from "./internal/dock-layout-model.ts";
 export { Bold } from "./internal/widgets/bold.ts";
 export {
   autoLength,

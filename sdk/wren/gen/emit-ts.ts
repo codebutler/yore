@@ -416,7 +416,13 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
         if (cls.declaration !== "class") {
           if (!coded(t, cx)) return e;
           cx.helpers.add("compact");
-          return `compact(${e})`;
+          // A `T | null` field is kept as null (compact drops Wren's nulls).
+          const nulls = cls.fields
+            .filter((f) => f.type.nullable)
+            .map((f) => `${str(f.tsName)}: r.${f.name} ?? null`);
+          return nulls.length
+            ? `((r) => ({ ...compact(r), ${nulls.join(", ")} }))(${e})`
+            : `compact(${e})`;
         }
         cx.helpers.add("revive");
         return `revive(${classRef(cls, cx)}, ${e})`;
@@ -440,11 +446,12 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
             (f) =>
               f.type.k === "record" ||
               coded(f.type, cx) ||
+              !!f.type.nullable ||
               (f.type.k === "any" && !f.type.optional),
           )
           .map(
             (f) =>
-              `${str(f.tsName)}: ${f.type.optional ? `r?.${f.name} == null ? undefined : ` : ""}${toTs(`r${t.optional ? "?" : ""}.${f.name}`, { ...f.type, optional: false }, cx)}`,
+              `${str(f.tsName)}: ${f.type.optional ? `r?.${f.name} == null ? ${f.type.nullable ? "null" : "undefined"} : ` : ""}${toTs(`r${t.optional ? "?" : ""}.${f.name}`, { ...f.type, optional: false }, cx)}`,
           );
         return `((r) => ({ ...compact(r), ${conv.join(", ")} }))(${e})`;
       }
@@ -540,6 +547,10 @@ function toHost(expr: string, t: TypeIR, cx: HostCx): string {
           ? `${e}.map((x) => ${toHost("x", { ...t.of, optional: false }, cx)})`
           : `[...${e}]`;
       case "bytes":
+        // A Uint8Array is already the binding's bytes (and an event's
+        // conversion cannot await); a Blob has to be read.
+        if (t.native === "Uint8Array") return e;
+        if (t.native === "ArrayBuffer") return `new Uint8Array(${e})`;
         cx.helpers.add("bytesOf");
         return `await bytesOf(${e})`;
       default:

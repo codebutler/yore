@@ -21,7 +21,14 @@ export interface SampleEntry {
   readonly description: string;
   /** An ICON_ASSETS name, used by no other entry. */
   readonly icon: string;
+  /** Libraries the sample imports: the path its import names → the sample
+   *  file to put there. Opening the sample copies each one that is missing
+   *  (an existing file there is the user's and is left alone). */
+  readonly libraries?: Readonly<Record<string, string>>;
 }
+
+/** Where the samples keep the libraries they import. */
+export const SAMPLE_LIBRARIES = "/Home/Library/Wrench/Libraries";
 
 /** The New tab: a blank project (one empty Form1), or a project of code
  *  only (no forms; Main.run() builds its window). */
@@ -150,15 +157,58 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "checkbox-on",
   },
   {
+    file: "buzz-lounge.wrench",
+    title: "Buzz Lounge",
+    description: "A Buzz chat room from Wren: Chat.join, its history, members and topic.",
+    icon: "buzz",
+  },
+  {
+    file: "two-player-tic-tac-toe.wrench",
+    title: "Tic-Tac-Toe for Two",
+    description: "Two desktops, one board: host a YoreLink session, send the invite, and play.",
+    icon: "handshake",
+  },
+  {
     file: "chat-room.wrench",
     title: "Chat Room",
     description: "A YoreNet chat room: Rooms.join, a channel, who comes and goes.",
     icon: "users",
   },
   {
+    file: "hashtag-wall.wrench",
+    title: "Hashtag Wall",
+    description: "Nostr as you: Nostr.subscribe to a hashtag, Nostr.publish to add to it.",
+    icon: "hash",
+  },
+  {
+    file: "note-to-self.wrench",
+    title: "Note to Self",
+    description: "Mail over YoreNet: Mail.send to your own address, Mail.watch for what arrives.",
+    icon: "mail",
+  },
+  {
     file: "sticky-notes.wrench",
     title: "Sticky Notes",
     description: "Make it an app: a window per note, a tray icon, New ▸ Sticky Note, a verb.",
     icon: "sticker",
+  },
+  {
+    file: "contacts-library.wrench",
+    title: "Contacts Library",
+    description: "A library: a Contacts class any project can import by its path.",
+    icon: "library",
+  },
+  {
+    file: "phone-book.wrench",
+    title: "Phone Book",
+    description: "Imports the Contacts library and shows its address book.",
+    icon: "book",
+    libraries: { [`${SAMPLE_LIBRARIES}/Contacts.wrench`]: "contacts-library.wrench" },
+  },
+  {
+    file: "signature.wrench",
+    title: "Signature",
+    description: "An add-in: signs another project through Wrench's own verbs.",
+    icon: "pencil",
   },
 ];

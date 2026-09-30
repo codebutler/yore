@@ -4,9 +4,9 @@
 import { defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 
-export const Connection = defineValue("Connection", {
+export const JoinedRoom = defineValue("JoinedRoom", {
   module: "system/yorenet",
-  wire: "system/yorenet.Connection",
+  wire: "system/yorenet.JoinedRoom",
   description: "One room the desktop is in.",
   docs: "",
   fields: { roomId: t.string, joinedAt: t.num, peers: t.list(t.string) },

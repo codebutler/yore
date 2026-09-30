@@ -3,15 +3,14 @@
 // JSON payload in the (signed) `body`. RSVPs are `kind: 'calendar-rsvp'`
 // messages going the other way.
 //
-// Inbound RSVPs come in via Mail's TOPIC_RECEIVED bus event; we filter
+// Inbound RSVPs come in through Mail.watch's received changes; we filter
 // on envelope.kind and update the local event's attendee state.
 //
 // All shareable event fields are mirrored in the payload — the recipient
 // can choose to materialize a local copy on Accept (organizer's id is
 // preserved so future RSVPs reach the right calendar).
 
-import { sendEnvelope, TOPIC_RECEIVED, type SignedMailEnvelope } from "../../sdk/system/mail.ts";
-import { on as busOn } from "../../sdk/system/bus.ts";
+import { send as sendMail, watch as watchMail } from "../../sdk/system/mail.ts";
 import {
   getEvent,
   updateEvent,
@@ -89,7 +88,7 @@ export async function sendInvite(
   const results = [];
   for (const a of attendees) {
     try {
-      const { id, msgId } = await sendEnvelope({
+      const { id, msgId } = await sendMail({
         to: a.pubkey,
         subject: "Invitation: " + (updatedEvent.title || "(untitled)"),
         body: JSON.stringify(payload),
@@ -128,7 +127,7 @@ export async function respondToInvite(
   }
   const organizerPub = payload?.organizer?.pubkey;
   if (organizerPub && /^[0-9a-f]{64}$/i.test(organizerPub)) {
-    await sendEnvelope({
+    await sendMail({
       to: organizerPub,
       subject: "RE: " + (payload.title || ""),
       body: JSON.stringify({
@@ -175,10 +174,10 @@ export async function respondToInvite(
 
 // Ingest RSVPs from inbound Mail. Filters on envelope.kind; ignores
 // everything else. Wired up by index.js at startup.
-export function installRsvpListener() {
-  return busOn(TOPIC_RECEIVED, async (arg: { id?: string; envelope?: SignedMailEnvelope }) => {
-    const { envelope } = arg || {};
-    if (!envelope || envelope.kind !== RSVP_KIND) return;
+export function installRsvpListener(): () => void {
+  const watch = watchMail(async (change) => {
+    const envelope = change.item?.envelope;
+    if (change.kind !== "received" || !envelope || envelope.kind !== RSVP_KIND) return;
     let payload: unknown = null;
     try {
       payload = JSON.parse(envelope.body || "{}");
@@ -201,6 +200,7 @@ export function installRsvpListener() {
       console.error("[calendar] RSVP ingest failed:", e);
     }
   });
+  return () => watch.cancel();
 }
 
 export { INVITE_KIND, RSVP_KIND };

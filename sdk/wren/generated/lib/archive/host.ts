@@ -2,7 +2,7 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { implement, type ClassImpl, type ServiceBinding } from "../../../bindings/define.ts";
-import { blobOf, bytesOf, handleClass } from "../../../bindings/marshal.ts";
+import { blobOf, handleClass } from "../../../bindings/marshal.ts";
 import * as M from "../../../../lib/archive.ts";
 import * as D from "./index.ts";
 
@@ -14,13 +14,10 @@ export const membersArchiveReader = (o: M.ArchiveReader): ClassImpl<typeof D.Arc
         const r = await o.entries();
         return r.map((x) => x);
       },
-      read: async (a, _c) => {
-        const r = await o.read(a.path);
-        return await bytesOf(r);
-      },
+      read: async (a, _c) => await o.read(a.path),
       resourceFork: async (a, _c) => {
         const r = await o.resourceFork(a.path);
-        return r == null ? null : await bytesOf(r);
+        return r == null ? null : r;
       },
       isEncrypted: async (_a, _c) => await o.isEncrypted(),
       unlock: async (a, _c) => {

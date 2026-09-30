@@ -865,6 +865,84 @@ class Note is Form {
   launched while it runs, made as `Forms.<Name>` is (its `construct new()`
   runs, if it has one).
 
+## Libraries
+
+A project uses another project's code by importing it, with Wren's own
+`import` and the other project's file:
+
+```wren
+import "/Home/Library/Wrench/Libraries/Contacts.wrench" for Contacts
+```
+
+- The import line is the reference: there is no list of libraries anywhere
+  else. Delete the line and the project no longer uses the library.
+- A library is an ordinary project. What it shares is the classes in its
+  **modules**; its forms are for running it on its own (a form to try it
+  out) and are not imported.
+- The path is the library's file. It can be relative to the importing
+  file (`import "Contacts.wrench"`, `import "../Libraries/Contacts.wrench"`),
+  and a library's own imports are relative to the library. A project that
+  has not been saved yet is a draft in `Library/Wrench/Drafts`, so a relative path
+  is relative to that; an absolute path works from anywhere.
+- A library can import other libraries. Two imports of one file, however
+  they spell its path, are the same library.
+- A missing file, a file that is not a project, or a name the library does
+  not declare is marked on the import line as you type, and stops Start
+  there.
+- The editor knows a library's classes: completion offers them (choosing
+  one the project does not import yet adds it to the import line), a hover
+  shows their comments and where they are declared, and Go to Definition
+  (F12) opens the library in its own Wrench window at that line. A library
+  class cannot be renamed from here; open the library to rename it.
+- The Project Explorer lists the libraries under **Libraries**, each with
+  its modules; double-click one, or right-click ▸ **Open in Wrench**, to
+  edit it. A library that cannot be read is dimmed. When the library is
+  saved in another window, this project sees the change at once.
+- In the Call Stack a frame inside a library is its own row
+  (`Contacts › Contacts.add, line 12`); choose it to open the library there.
+- A run-time error inside a library names the library, its module and the
+  line there.
+- Every Start uses the libraries as they are then: change a library and the
+  next run of every project that imports it has the change. A made app keeps
+  the libraries it was made with; make it again to take a change.
+
+## Add-ins
+
+Wrench has no add-in manager. An add-in is any program that tells Wrench
+what to do: a Wrench project (run it, or make it an app), a Scribe script,
+a droplet or a folder action. They use Wrench's own verbs:
+
+```wren
+import "apps" for Wrench
+
+Wrench.open({"path": "/Home/Documents/Book.wrench"})
+var name = Wrench.addControl({"type": "Button"})
+Wrench.setProperty({"object": name, "property": "text", "value": "OK"})
+Wrench.insertCode({"code": "// Checked.", "line": 1})
+Wrench.run({})
+```
+
+- `open({path})` opens a project in its own window and brings it to the
+  front. The other verbs work on the project in front.
+- `addControl({type, name?, form?})` adds a control of a Toolbox type below
+  the form's others, and answers its name (the Toolbox's next one, like
+  `button3`, when you give none). `form` is a form's name; without it, the
+  form the designer shows.
+- `setProperty({object?, property, value, form?})` sets a property of a
+  control, or of the form when there is no `object`, with the same checks
+  as the Properties window. `property` is the property's name in code
+  (`text`, `width`, `enabled`).
+- `insertCode({code, into?, line?})` puts lines into a form's or module's
+  code (`into` is its name), before `line` or at the end, and answers the
+  line they start at.
+- `run({})` and `end({})` start and end the program; `save({})` saves it,
+  and `content({})` answers the project file's text.
+- Each change is one step in that project's History, named as if you had
+  made it ("Add button3"), so Undo takes it back. Nothing changes while the
+  program runs.
+- The first time a program tells Wrench anything, the desktop asks whether
+  scripts may control Wrench.
+
 ## Menus
 
 A form's menu is its **titlebar menu**, like every pc app's: there is no
@@ -1272,6 +1350,8 @@ last form closes.
 - The app lives in `Library/Scripts/Droplets`, next to Scribe's droplets.
   Right-click its file, its desktop shortcut or its icon in Filer's Apps
   folder and pick **Open in Wrench** to edit the project it was made from.
+- The libraries the project imports are copied into the app as they are
+  when it is made (see Libraries).
 - In the app, `System.print` goes nowhere, and a run-time error offers
   **End** or **Continue** (no Debug). A project that doesn't compile says why
   and doesn't open.
@@ -1400,7 +1480,13 @@ board is Buttons made in code with `Button.new()`, each with its own
 **Bouncing Shapes** (a Canvas animates: Update moves the balls, Paint
 draws them), **Oscilloscope** (a Path, a sweep gradient, a blur and dashes
 every frame) and **Sketch Pad** (mouse strokes kept as points, all
-repainted by the Canvas's Paint).
+repainted by the Canvas's Paint), **Contacts Library** (a library: a
+module with a `Contacts` class that keeps an address book, and a form that
+lists it) and **Phone Book** (imports the Contacts library and adds to and
+searches its address book; opening it puts the library in
+`Library/Wrench/Libraries` if it is not there yet), and **Signature** (an
+add-in: pick a project, and it adds a signed label and a comment to it
+through Wrench's own verbs).
 
 ## Panels
 

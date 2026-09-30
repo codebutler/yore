@@ -3,6 +3,7 @@
 
 import { defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { Announcement } from "./Announcement.ts";
 import { RoomMessage } from "./RoomMessage.ts";
 
 export const RoomChannel = defineClass("RoomChannel", {
@@ -19,6 +20,12 @@ export const RoomChannel = defineClass("RoomChannel", {
       {
         docs: "`to` may be `room.peerId`: the message comes back to this program's own\nhandlers (a mail to yourself, a move echoed locally). Nothing is sent\nonce the room is left.",
       },
+    ),
+    announce: method(
+      { value: t.any, options: t.optional(t.record({ heartbeatMs: t.optional(t.num) })) },
+      t.handle(Announcement),
+      "Keeps telling the room `value` on this channel: now, to each peer that comes in, and on a heartbeat.",
+      { docs: "A null value announces nothing until `update` gives it one." },
     ),
   },
   events: { Message: event({ e: t.value(RoomMessage) }, "A message arrived on the channel.") },

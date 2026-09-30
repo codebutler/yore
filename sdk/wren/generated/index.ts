@@ -14,8 +14,12 @@ import { MODULE as m_gui_toolkit } from "./gui/toolkit/index.ts";
 import { MODULE as m_gui_widget_kernel } from "./gui/widget-kernel/index.ts";
 import { MODULE as m_lib_archive } from "./lib/archive/index.ts";
 import { MODULE as m_lib_markdown } from "./lib/markdown/index.ts";
+import { MODULE as m_net_chat } from "./net/chat/index.ts";
+import { MODULE as m_net_chat_message } from "./net/chat/message/index.ts";
 import { MODULE as m_net_http } from "./net/http/index.ts";
 import { MODULE as m_net_rooms } from "./net/rooms/index.ts";
+import { MODULE as m_net_socket } from "./net/socket/index.ts";
+import { MODULE as m_net_yorelink } from "./net/yorelink/index.ts";
 import { MODULE as m_std_color } from "./std/color/index.ts";
 import { MODULE as m_std_font } from "./std/font/index.ts";
 import { MODULE as m_std_time } from "./std/time/index.ts";
@@ -25,6 +29,8 @@ import { MODULE as m_system_clipboard } from "./system/clipboard/index.ts";
 import { MODULE as m_system_dialog } from "./system/dialog/index.ts";
 import { MODULE as m_system_files } from "./system/files/index.ts";
 import { MODULE as m_system_identity } from "./system/identity/index.ts";
+import { MODULE as m_system_mail } from "./system/mail/index.ts";
+import { MODULE as m_system_nostr } from "./system/nostr/index.ts";
 import { MODULE as m_system_notify } from "./system/notify/index.ts";
 import { MODULE as m_system_prefs } from "./system/prefs/index.ts";
 import { MODULE as m_system_presence } from "./system/presence/index.ts";
@@ -49,8 +55,12 @@ export const GENERATED_MODULES = [
   m_gui_widget_kernel,
   m_lib_archive,
   m_lib_markdown,
+  m_net_chat,
+  m_net_chat_message,
   m_net_http,
   m_net_rooms,
+  m_net_socket,
+  m_net_yorelink,
   m_std_color,
   m_std_font,
   m_std_time,
@@ -60,6 +70,8 @@ export const GENERATED_MODULES = [
   m_system_dialog,
   m_system_files,
   m_system_identity,
+  m_system_mail,
+  m_system_nostr,
   m_system_notify,
   m_system_prefs,
   m_system_presence,

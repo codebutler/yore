@@ -4,21 +4,37 @@
 import type { AnyDesc } from "../../../bindings/define.ts";
 import { Rooms } from "./Rooms.ts";
 import { Room } from "./Room.ts";
+import { Announcement } from "./Announcement.ts";
 import { RoomChannel } from "./RoomChannel.ts";
+import { ByteChannel } from "./ByteChannel.ts";
 import { RoomMessage } from "./RoomMessage.ts";
+import { ByteMessage } from "./ByteMessage.ts";
 import { RoomJoinEvent } from "./RoomJoinEvent.ts";
 import { RoomLeaveEvent } from "./RoomLeaveEvent.ts";
-export { Rooms, Room, RoomChannel, RoomMessage, RoomJoinEvent, RoomLeaveEvent };
+export {
+  Rooms,
+  Room,
+  Announcement,
+  RoomChannel,
+  ByteChannel,
+  RoomMessage,
+  ByteMessage,
+  RoomJoinEvent,
+  RoomLeaveEvent,
+};
 
-/** `import "net/rooms" for Rooms, Room, RoomChannel, RoomMessage, RoomJoinEvent, RoomLeaveEvent` */
+/** `import "net/rooms" for Rooms, Room, Announcement, RoomChannel, ByteChannel, RoomMessage, ByteMessage, RoomJoinEvent, RoomLeaveEvent` */
 export const MODULE = {
   path: "net/rooms",
   file: "sdk/net/rooms.ts",
   descriptors: [
     Rooms,
     Room,
+    Announcement,
     RoomChannel,
+    ByteChannel,
     RoomMessage,
+    ByteMessage,
     RoomJoinEvent,
     RoomLeaveEvent,
   ] as readonly AnyDesc[],

@@ -5,6 +5,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Invite / Kick. Messages, members, and topic are signals owned by store.ts.
 
 import {
+  Menu,
   Box,
   Button,
   Icon,
@@ -24,10 +25,9 @@ import {
   Style,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
-import { openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
+import { openContextMenu } from "../../sdk/gui/menu.ts";
 import { alertDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { currentIdentity } from "../../sdk/system/identity.ts";
-import { isOwnerOrOpOf, roomTopic, setTopic, kickFromRoom } from "./rooms.ts";
 import { applyMessageStyle, createComposer, type ComposerFormat } from "./buzz-window.ts";
 import { clockLabel, containsMentionOf, messageTokens } from "./buzz-model.ts";
 import type { BuzzStore, RoomMsg } from "./store.ts";
@@ -66,6 +66,8 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
   void cx;
   const { store, slug, cb } = opts;
   const convo = store.roomConvo(slug);
+  // The service's room (set once Buzz has joined it).
+  const isOp = (pubkey: string) => convo.room?.isOp(pubkey) ?? false;
 
   const bold = signal(false);
   const italic = signal(false);
@@ -101,18 +103,19 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     await store.roomSend(slug, text, composer.messageStyle());
   }
 
-  function memberMenuItems(pubkey: string, _screenName?: string): MenuItem[] {
+  function memberMenuItems(pubkey: string, _screenName?: string): Menu[] {
     const id = currentIdentity();
     if (!id) return [];
     const isSelf = pubkey === id.pubkey;
-    const canKick = !isSelf && isOwnerOrOpOf(slug, id.pubkey);
-    const items: MenuItem[] = [
-      { label: "Send IM", action: () => cb.onOpenIm(pubkey) },
-      { label: "Get Info", action: () => cb.onOpenGetInfo(pubkey) },
+    const canKick = !isSelf && isOp(id.pubkey);
+    const items: Menu[] = [
+      new Menu("Send IM").onClick(() => cb.onOpenIm(pubkey)),
+      new Menu("Get Info").onClick(() => cb.onOpenGetInfo(pubkey)),
     ];
     if (!isSelf)
-      items.push({ label: "Send Chat Invitation", action: () => cb.onSendInvite(pubkey) });
-    if (canKick) items.push({ label: "Kick from room", action: () => kickFromRoom(slug, pubkey) });
+      items.push(new Menu("Send Chat Invitation").onClick(() => cb.onSendInvite(pubkey)));
+    if (canKick)
+      items.push(new Menu("Kick from room").onClick(() => void convo.room?.kick(pubkey)));
     return items;
   }
 
@@ -180,7 +183,12 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
       if (m.fromPubkey) {
         const pk = m.fromPubkey;
         who.onRightClick((e) => {
-          openContextMenu(e.x, e.y, memberMenuItems(pk, m.screenName), desktopEnvironment());
+          openContextMenu(
+            e.x,
+            e.y,
+            new Menu().replaceItems(memberMenuItems(pk, m.screenName)),
+            desktopEnvironment(),
+          );
         });
       }
       row.child(who);
@@ -319,11 +327,16 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
           .ellipsis()
           .text(m.screenName || "(unknown)"),
       );
-    if (isOwnerOrOpOf(slug, m.pubkey)) {
+    if (isOp(m.pubkey)) {
       row.child(new Icon("shield").size(12).color(accent(1)).tooltip("Owner/Op"));
     }
     row.onRightClick((e) => {
-      openContextMenu(e.x, e.y, memberMenuItems(m.pubkey, m.screenName), desktopEnvironment());
+      openContextMenu(
+        e.x,
+        e.y,
+        new Menu().replaceItems(memberMenuItems(m.pubkey, m.screenName)),
+        desktopEnvironment(),
+      );
     });
     row.onDoubleClick(() => {
       if (m.pubkey !== currentIdentity()?.pubkey) cb.onOpenIm(m.pubkey);
@@ -379,18 +392,18 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     .text("Topic")
     .onClick(async () => {
       const id = currentIdentity();
-      if (!id || !isOwnerOrOpOf(slug, id.pubkey)) {
+      if (!id || !isOp(id.pubkey)) {
         await alertDialog("Only the room owner or an op can set the topic.", { parent: cx.window });
         return;
       }
-      const cur = roomTopic(slug) || "";
+      const cur = convo.room?.topic ?? "";
       const next = await promptDialog("Set room topic:", {
         parent: cx.window,
         title: "Topic",
         defaultValue: cur,
         trim: false,
       });
-      if (next !== null) await setTopic(slug, next);
+      if (next !== null) await convo.room?.setTopic(next);
     });
 
   const head = new Box()

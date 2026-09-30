@@ -9,6 +9,14 @@
 // is served at its own path. So mark each directory literal with Vite's
 // documented `/* @vite-ignore */` and leave it to the browser. File URLs
 // (workers, wasm, samples) keep Vite's handling.
+//
+// A TEMPLATE with a substitution is the same trap from the other side: Vite
+// turns `new URL(\`../../../${path}\`, import.meta.url)` into a lookup in a
+// glob of `../../../*`, which holds only that directory's own files, so a
+// `path` with a slash in it ("vendor/wren-docs/src/wren_core.c") is not a
+// key, the URL becomes ".../undefined" and the fetch 404s (the Wren language
+// service's library under `bun run dev`). The glob also imports every file
+// it lists. The browser resolves the template correctly, so it is marked too.
 
 const DIRECTORY_URL = /\bnew\s+URL\s*\(\s*(["'`])([^"'`$]*\/)\1(\s*,\s*import\.meta\.url\s*\))/g;
 
@@ -23,6 +31,22 @@ export function markDirectoryUrls(code) {
   const out = code.replace(DIRECTORY_URL, (_, quote, path, tail) => {
     changed = true;
     return `new URL(/* @vite-ignore */ ${quote}${path}${quote}${tail}`;
+  });
+  return changed ? out : null;
+}
+
+const TEMPLATE_URL = /\bnew\s+URL\s*\(\s*(`[^`]*\$\{[^`]*`)(\s*,\s*import\.meta\.url\s*\))/g;
+
+/**
+ * Inserts `/* @vite-ignore *\/` before every `new URL(\`…${…}…\`, import.meta.url)`
+ * template (one with a substitution) in [code]. Returns null when there is none.
+ */
+export function markTemplateUrls(code) {
+  if (!code.includes("import.meta.url")) return null;
+  let changed = false;
+  const out = code.replace(TEMPLATE_URL, (_, template, tail) => {
+    changed = true;
+    return `new URL(/* @vite-ignore */ ${template}${tail}`;
   });
   return changed ? out : null;
 }

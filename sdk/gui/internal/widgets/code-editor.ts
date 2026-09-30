@@ -18,6 +18,7 @@ import type {
   CodeEditorBounds,
   CodeEditorSelection,
   CodeEditorSelectionRange,
+  CodeEditorContextCompletion,
   CodeEditorSignatureHelp,
   CodeEditorState,
   CodeEditorTextEdit,
@@ -40,6 +41,7 @@ export class CodeEditor extends Widget {
     lineNumbers: false,
     wrap: false,
     completions: null,
+    contextCompletions: null,
     diagnostics: [],
     separators: [],
     breakpoints: null,
@@ -154,6 +156,15 @@ export class CodeEditor extends Widget {
    *  no app parsing runs inside the renderer. `null` turns completion off. */
   completions(completions: CodeEditorCompletionScope | null): this {
     return this.#setState({ completions });
+  }
+
+  /** Completions for one place, worked out by the app (the values an
+   *  argument takes: `"left"`, a record's keys). Offered while the caret is
+   *  there, inside a string literal too; the list opens by itself when a
+   *  new place arrives under the caret. Data only; null offers none. */
+  contextCompletions(value: CodeEditorContextCompletion | null): this {
+    if (value === null && this.#state.contextCompletions === null) return this;
+    return this.#setState({ contextCompletions: value });
   }
 
   /** Gutter marks + squiggles, each message shown on hover. `line` is

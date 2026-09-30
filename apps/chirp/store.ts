@@ -367,8 +367,7 @@ export function createChirpStore(): ChirpStore {
         let url = avatarUrlCache.get(picture);
         if (url) return url;
         try {
-          const { resolveMediaDisplayUrl } =
-            await import("../../sdk/system/nostr/internal/media-url.ts");
+          const { resolveMediaDisplayUrl } = await import("../../sdk/system/nostr.ts");
           url = await resolveMediaDisplayUrl(picture);
           avatarUrlCache.set(picture, url);
           return url;

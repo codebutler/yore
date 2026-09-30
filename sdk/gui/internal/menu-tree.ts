@@ -14,7 +14,7 @@
 import type { Color } from "../../std/color.ts";
 import type { JsonValue } from "../../std/json-value.ts";
 import { effect, type ReadSignal } from "../../std/signal.ts";
-import type { MenuItem, MenuSource } from "../menu.ts";
+import type { MenuItem, MenuSource } from "./menu-engine.ts";
 import { parseShortcut, strokeShortcut, type ShortcutStroke } from "./menu-shortcut.ts";
 
 let rowsOf: (menu: Menu) => MenuItem[];
@@ -76,6 +76,8 @@ export class Menu {
   readonly #clicks: (() => void)[] = [];
   readonly #opens: (() => void)[] = [];
   readonly #watchers = new Set<() => void>();
+  /** Whether the menu this item sits in last drew it as a submenu. */
+  #drawnAsSubmenu = false;
 
   /** A new item showing `text`. `Menu.new()` makes one to use as a separator
    *  or a menu that is only its items. */
@@ -357,6 +359,7 @@ export class Menu {
         : Math.max(0, Math.min(this.#items.length, Math.trunc(index)));
     this.#items.splice(at, 0, item);
     item.#parent = this;
+    item.#drawnAsSubmenu = item.#opens.length > 0 || item.#items.some((kid) => kid.#visible);
     this.#listChanged();
     return this;
   }
@@ -407,6 +410,7 @@ export class Menu {
    */
   onOpen(handler: () => void): this {
     this.#opens.push(handler);
+    this.#submenuChanged();
     return this;
   }
 
@@ -449,16 +453,28 @@ export class Menu {
     parent.#listChanged();
   }
 
-  // An item's own look changed: the menu it sits in redraws its row.
+  // An item's own look changed: the menu it sits in redraws its row (and
+  // that menu's own row, if the change made it, or stopped it being, a
+  // submenu — a first visible item, the last one hidden).
   #changed(): void {
     const parent = this.#parent;
-    if (parent) parent.#notify();
+    if (!parent) return;
+    parent.#notify();
+    parent.#submenuChanged();
   }
 
-  // Its items changed: its open submenu redraws, and so does its row (it may
-  // have become, or stopped being, a submenu).
+  // Its items changed: its open submenu redraws. Its row redraws only when it
+  // became, or stopped being, a submenu — an item that fills itself as it
+  // opens must not redraw the menu that is opening it.
   #listChanged(): void {
     this.#notify();
+    this.#submenuChanged();
+  }
+
+  #submenuChanged(): void {
+    const now = this.#opens.length > 0 || this.#items.some((item) => item.#visible);
+    if (now === this.#drawnAsSubmenu) return;
+    this.#drawnAsSubmenu = now;
     const parent = this.#parent;
     if (parent) parent.#notify();
   }
@@ -500,7 +516,8 @@ export class Menu {
           ...(item.#indicator ? { indicator: item.#indicator } : {}),
           ...(item.#shortcut || item.#hint ? { shortcut: item.#shortcut ?? item.#hint! } : {}),
           ...(item.#keepOpen ? { keepOpen: true } : {}),
-          action: () => item.click(),
+          // An item nothing listens to runs nothing (a palette leaves it out).
+          ...(item.#clicks.length ? { action: () => void item.click() } : {}),
         });
     }
     while (out.length && out[out.length - 1]!.separator) out.pop();

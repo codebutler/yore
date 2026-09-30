@@ -40,7 +40,8 @@ import {
   codeKeyCommand,
   type CodeKey,
 } from "./keys.ts";
-import { openContextMenu, type MenuItem } from "../../gui/menu.ts";
+import { openContextMenu } from "../../gui/menu.ts";
+import { Menu } from "../../gui/toolkit.ts";
 import { formatShortcut } from "../../gui/shortcuts.ts";
 import { langDebug, type WrenLanguageService } from "./service.ts";
 import { wrenEditorPrefs } from "./editor-prefs.ts";
@@ -84,8 +85,9 @@ export interface CodeLanguageOpts {
   readonly openHelp: (help: HelpRef) => void;
   /** Break-mode values win over docs while the program is stopped. */
   readonly values?: HoverValues;
-  /** Rows after Go to Definition / Open in Help in the right-click menu. */
-  readonly moreMenuItems?: () => MenuItem[];
+  /** Items after Go to Definition / Open in Help in the right-click menu,
+   *  made fresh as it opens. */
+  readonly moreMenuItems?: () => Menu[];
   /** Find All References: show the result (a References panel). Absent: the
    *  command is not offered. */
   readonly showReferences?: (result: ReferencesResult) => void;
@@ -154,9 +156,9 @@ export interface CodeLanguage {
   /** Run the command a key stroke means in a Wren editor (./keys.ts);
    *  true when it was one — an app's key handler consumes it then. */
   handleKey(key: CodeKey): boolean;
-  /** The Code submenu's (and right-click menu's) rows for these commands,
-   *  their keys shown. */
-  commandMenuItems(): MenuItem[];
+  /** The Code submenu's (and right-click menu's) items for these commands,
+   *  their keys shown — made fresh. */
+  commandMenuItems(): Menu[];
   /** The program replaced this unit's text (a load, a REPL prompt cleared or
    *  recalled — no edit event): drop what described the old text (signature
    *  help, highlights) and ask diagnostics again. */
@@ -255,6 +257,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
   editor.onSelectionChange((selection) => {
     caret = selection;
     scheduleSignature(false);
+    scheduleArguments(false);
     scheduleHighlights();
   });
 
@@ -311,7 +314,33 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
       .trimEnd()
       .slice(-1);
   }
-  editor.onUserEdit(() => scheduleSignature(true));
+  editor.onUserEdit(() => {
+    scheduleSignature(true);
+    scheduleArguments(true);
+  });
+
+  // ── Argument completions: the values a binding's parameter takes (an
+  // enum's literals, a record's keys), offered where they go — inside the
+  // string too. Typing what can start an argument, a key or a value asks;
+  // while a place is offered every edit and caret move asks again, and the
+  // service's null withdraws it. On a microtask, like signature help.
+  let argumentsPlaced = false;
+  let argumentsQueued = false;
+  let argumentsTyped = false;
+  function scheduleArguments(edit: boolean): void {
+    if (edit) argumentsTyped = true;
+    if (argumentsQueued) return;
+    argumentsQueued = true;
+    queueMicrotask(() => {
+      argumentsQueued = false;
+      const trigger = argumentsTyped && /[(,"{:[]/.test(charBeforeCaret());
+      argumentsTyped = false;
+      if (!argumentsPlaced && !trigger) return;
+      const found = service.argumentCompletions(unit, caret);
+      argumentsPlaced = found !== null;
+      editor.contextCompletions(found);
+    });
+  }
 
   // ── Document highlight: once the caret rests, every occurrence of its
   // symbol in this file is marked, the declaration differently.
@@ -527,18 +556,17 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
       renameSymbol();
     }, 0);
   }
-  function actionItems(list: readonly CodeAction[]): MenuItem[] {
-    const row = (a: CodeAction): MenuItem => ({
-      label: a.disabled ? `${a.title} (${a.disabled})` : a.title,
-      iconName: a.kind === "quickfix" ? "lightbulb" : "sparkles",
-      disabled: a.disabled !== undefined,
-      action: () => runAction(a),
-    });
+  function actionItems(list: readonly CodeAction[]): Menu[] {
+    const row = (a: CodeAction): Menu =>
+      new Menu(a.disabled ? `${a.title} (${a.disabled})` : a.title)
+        .icon(a.kind === "quickfix" ? "lightbulb" : "sparkles")
+        .enabled(a.disabled === undefined)
+        .onClick(() => void runAction(a));
     const usable = list.filter(
       (a) => (!a.command || opts.runCommand) && (!prompt || a.kind === "quickfix"),
     );
     const fixes = usable.filter((a) => a.kind === "quickfix").map(row);
-    const refactors: MenuItem[] = [];
+    const refactors: Menu[] = [];
     const groups = new Map<string, CodeAction[]>();
     for (const a of usable.filter((x) => x.kind === "refactor")) {
       if (!a.group) {
@@ -548,12 +576,15 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
       let g = groups.get(a.group);
       if (!g) {
         groups.set(a.group, (g = []));
-        refactors.push({ label: a.group, iconName: "sparkles", items: () => g!.map(row) });
+        const group = new Menu(a.group).icon("sparkles");
+        const members = g;
+        group.onOpen(() => group.replaceItems(members.map(row)));
+        refactors.push(group);
       }
       g.push(a);
     }
     return fixes.length && refactors.length
-      ? [...fixes, { separator: true }, ...refactors]
+      ? [...fixes, new Menu().separator(), ...refactors]
       : [...fixes, ...refactors];
   }
   function showActionsMenu(range: { from: Position; to: Position }, x?: number, y?: number): void {
@@ -566,7 +597,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     const box = x === undefined ? editor.caretBounds() : null;
     const left = x ?? box?.left ?? 0;
     const top = y ?? box?.bottom ?? 0;
-    openContextMenu(left, top, items, opts.window.requireEnvironment());
+    openContextMenu(left, top, new Menu().replaceItems(items), opts.window.requireEnvironment());
   }
   function showCodeActions(at?: { x: number; y: number }): void {
     const range = editor.selectionRange();
@@ -632,62 +663,49 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
         return false;
     }
   }
-  function commandMenuItems(): MenuItem[] {
-    const all: MenuItem[] = [
-      {
-        label: "Quick Fix / Refactor…",
-        iconName: "lightbulb",
-        shortcut: formatShortcut(CODE_ACTIONS_CHORD),
-        action: () => showCodeActions(),
-      },
-      {
-        label: "Format Document",
-        iconName: "text-align-left",
-        shortcut: formatShortcut(FORMAT_DOCUMENT_CHORD),
-        action: () => void format(),
-      },
-      {
-        label: "Format Selection",
-        iconName: "text-align-left",
-        action: () => void formatSelection(),
-      },
-      {
-        label: "Go to Symbol in File…",
-        iconName: "search",
-        shortcut: formatShortcut(GO_TO_FILE_SYMBOL_CHORD),
-        action: () => goToSymbol("file"),
-      },
-      {
-        label: "Go to Symbol in Project…",
-        iconName: "search",
-        shortcut: formatShortcut(GO_TO_SYMBOL_CHORD),
-        action: () => goToSymbol("project"),
-      },
+  function commandMenuItems(codeActionsAt?: { x: number; y: number }): Menu[] {
+    const quickFix = new Menu(prompt ? "Quick Fix…" : "Quick Fix / Refactor…")
+      .icon("lightbulb")
+      .shortcutHint(formatShortcut(CODE_ACTIONS_CHORD))
+      .onClick(() => void showCodeActions(codeActionsAt));
+    const projectSymbol = new Menu("Go to Symbol in Project…")
+      .icon("search")
+      .shortcutHint(formatShortcut(GO_TO_SYMBOL_CHORD))
+      .onClick(() => void goToSymbol("project"));
+    const all: Menu[] = [
+      quickFix,
+      new Menu("Format Document")
+        .icon("text-align-left")
+        .shortcutHint(formatShortcut(FORMAT_DOCUMENT_CHORD))
+        .onClick(() => void format()),
+      new Menu("Format Selection").icon("text-align-left").onClick(() => void formatSelection()),
+      new Menu("Go to Symbol in File…")
+        .icon("search")
+        .shortcutHint(formatShortcut(GO_TO_FILE_SYMBOL_CHORD))
+        .onClick(() => void goToSymbol("file")),
+      projectSymbol,
     ];
     // What every Wren editor draws beyond the text: one setting each, for
     // all of them (./editor-prefs.ts).
     const toggle = (
       label: string,
-      iconName: string,
+      icon: string,
       flag: { get(): boolean; set(on: boolean): void },
-    ): MenuItem => ({
-      label,
-      iconName,
-      indicator: "check",
-      current: flag.get(),
-      action: () => flag.set(!flag.get()),
-    });
-    const view: MenuItem[] = [
-      { separator: true },
+    ): Menu =>
+      new Menu(label)
+        .icon(icon)
+        .indicator("check")
+        .checked(flag.get())
+        .onClick(() => flag.set(!flag.get()));
+    const view: Menu[] = [
+      new Menu().separator(),
       toggle("Semantic Colors", "colors-swatch", prefs.semanticColors),
       toggle("Parameter Name Hints", "wrench-label", prefs.parameterHints),
       toggle("Type Hints", "info-box", prefs.typeHints),
     ];
     // A prompt keeps its quick fixes (no refactorings) and the project's
     // symbols; it shows colours, never hints.
-    return prompt
-      ? [{ ...all[0]!, label: "Quick Fix…" }, all[all.length - 1]!, ...view.slice(0, 2)]
-      : [...all, ...view];
+    return prompt ? [quickFix, projectSymbol, ...view.slice(0, 2)] : [...all, ...view];
   }
 
   editor.own(() => {
@@ -812,54 +830,49 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     const expression = editor.expressionAtCaret();
     const help = expression ? (service.hover(unit, expression, caret)?.help ?? null) : null;
     const symbol = opts.showReferences || opts.rename ? service.symbolAt(unit, caret) : null;
-    const items: MenuItem[] = [
-      {
-        label: "Go to Definition",
-        iconName: "arrow-right",
+    const items: Menu[] = [
+      new Menu("Go to Definition")
+        .icon("arrow-right")
         // Every Wren editor binds F12 to it (Wrench, Scribe, Slide).
-        shortcut: "F12",
-        disabled: definition === null,
-        action: () => {
+        .shortcutHint("F12")
+        .enabled(definition !== null)
+        .onClick(() => {
           if (definition) opts.goTo(definition);
-        },
-      },
+        }),
       ...(opts.showReferences
         ? [
-            {
-              label: "Find All References",
-              iconName: "bulletlist",
-              shortcut: formatShortcut(FIND_REFERENCES_CHORD),
-              disabled: symbol === null,
-              action: () => void findReferences(),
-            },
+            new Menu("Find All References")
+              .icon("bulletlist")
+              .shortcutHint(formatShortcut(FIND_REFERENCES_CHORD))
+              .enabled(symbol !== null)
+              .onClick(() => void findReferences()),
           ]
         : []),
       ...(opts.rename
         ? [
-            {
-              label: "Rename Symbol…",
-              iconName: "pencil",
-              shortcut: formatShortcut(RENAME_SYMBOL_CHORD),
-              disabled: symbol === null,
-              action: () => renameSymbol({ x: sample.x, y: sample.y }),
-            },
+            new Menu("Rename Symbol…")
+              .icon("pencil")
+              .shortcutHint(formatShortcut(RENAME_SYMBOL_CHORD))
+              .enabled(symbol !== null)
+              .onClick(() => void renameSymbol({ x: sample.x, y: sample.y })),
           ]
         : []),
-      {
-        label: "Open in Help",
-        iconName: "book",
-        disabled: help === null,
-        action: () => {
+      new Menu("Open in Help")
+        .icon("book")
+        .enabled(help !== null)
+        .onClick(() => {
           if (help) opts.openHelp(help);
-        },
-      },
-      { separator: true },
-      ...commandMenuItems().map((item, i) =>
-        i === 0 ? { ...item, action: () => showCodeActions({ x: sample.x, y: sample.y }) } : item,
-      ),
+        }),
+      new Menu().separator(),
+      ...commandMenuItems({ x: sample.x, y: sample.y }),
       ...(opts.moreMenuItems?.() ?? []),
     ];
-    openContextMenu(sample.x, sample.y, items, opts.window.requireEnvironment());
+    openContextMenu(
+      sample.x,
+      sample.y,
+      new Menu().replaceItems(items),
+      opts.window.requireEnvironment(),
+    );
   });
 
   return {
@@ -876,7 +889,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     goToSymbol,
     save,
     handleKey,
-    commandMenuItems,
+    commandMenuItems: () => commandMenuItems(),
     documentReplaced() {
       hideSignature();
       if (highlightTimer) clearTimeout(highlightTimer);

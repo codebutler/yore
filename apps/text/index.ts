@@ -9,6 +9,7 @@
 // one genuine `window` global (pagehide flush) lives in text-window.ts; collab
 // transport stays in share.js.
 
+import { Menu } from "../../sdk/gui/toolkit.ts";
 import {
   stat as vfsStat,
   readById,
@@ -29,7 +30,6 @@ import {
   mountToolkitWindow,
   onAppWindowClose,
 } from "../../sdk/system/windows/toolkit-app.ts";
-import type { MenuItem } from "../../sdk/gui/menu.ts";
 import {
   markDocumentEdited,
   noteDocumentParticipants,
@@ -153,41 +153,35 @@ export function create() {
         return pdfFromText(text);
       },
     },
-    extraMenuItems: (win: WinHandle): MenuItem[] => {
+    extraMenuItems: (win: WinHandle): Menu[] => {
       const entry = getWindowInstance(win, textWindowInstanceKey);
       return [
-        { separator: true },
-        {
-          label: "Word Wrap",
-          indicator: "check",
-          current: wordWrap,
-          action: () => setWordWrap(!wordWrap),
-        },
-        { separator: true },
-        {
-          label: speakingEntry === entry ? "Stop Speaking" : "Speak",
-          action: () => (speakingEntry === entry ? stopSpeaking() : entry && speakDocument(entry)),
-        },
-        {
-          label: "Voice",
-          items: voiceGroups().flatMap<MenuItem>(({ group, voices }) => [
-            { header: group },
-            ...voices.map(
-              (e): MenuItem => ({
-                label: e.short,
-                indicator: "radio",
-                trailingIconName: e.id === DEFAULT_VOICE ? "px-star-solid" : undefined,
-                current: e.id === preferredVoice(),
-                action: () => setPreferredVoice(e.id),
-              }),
+        new Menu().separator(),
+        new Menu("Word Wrap")
+          .indicator("check")
+          .checked(wordWrap)
+          .onClick(() => void setWordWrap(!wordWrap)),
+        new Menu().separator(),
+        new Menu(speakingEntry === entry ? "Stop Speaking" : "Speak").onClick(() => {
+          if (speakingEntry === entry) stopSpeaking();
+          else if (entry) void speakDocument(entry);
+        }),
+        new Menu("Voice").replaceItems(
+          voiceGroups().flatMap(({ group, voices }) => [
+            new Menu(group).header(),
+            ...voices.map((e) =>
+              new Menu(e.short)
+                .indicator("radio")
+                .trailingIcon(e.id === DEFAULT_VOICE ? "star-solid" : null)
+                .checked(e.id === preferredVoice())
+                .onClick(() => void setPreferredVoice(e.id)),
             ),
           ]),
-        },
-        { separator: true },
-        {
-          label: entry && isSharing(entry) ? "Stop YoreLink" : "YoreLink…",
-          action: () => entry && onShareClick(entry),
-        },
+        ),
+        new Menu().separator(),
+        new Menu(entry && isSharing(entry) ? "Stop YoreLink" : "YoreLink…").onClick(() => {
+          if (entry) void onShareClick(entry);
+        }),
       ];
     },
   };
@@ -547,7 +541,7 @@ export function create() {
     return share.isSharing(entry);
   }
 
-  // Status payload forwarded from sdk/net/yorelink.ts's onStatusChange via
+  // Status payload forwarded from sdk/net/yorelink/doc.ts's onStatusChange via
   // text/share.ts's ShareHooks.onStatus (declared `unknown` there, since
   // share.ts is a generic transport surface) — the real shape is known at
   // this one point of use, so it's cast in at the call sites below rather

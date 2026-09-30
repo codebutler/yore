@@ -209,6 +209,36 @@ with hand-picked light and dark RGB, white hands on dark. Now it draws with
 theme colours in its worker, so in dark mode its hands follow the theme's
 foreground like everything else on the desktop.
 
+## Afterwards: 150 MB down to 38
+
+G5 (wallpapers, screensavers and games) is all drawing, so the memory
+follow-up came first. Nobody patches a compiled wasm by hand, so the fix was
+a rebuild. Skia's `BUILD.gn` declares `-sINITIAL_MEMORY=128MB`, and a
+two-line patch in the vendor build (`patches/memory.patch`) makes it
+16 MB. Growth was already on. The build ran for half an hour in the pinned
+emscripten image under emulation, and then stopped at the manifest's hash
+check. That was the check working as designed: the artifacts had changed,
+and it wanted to be told the new hashes.
+
+| programs drawing | before | after |
+|---|---|---|
+| 1 | 150 MB | 38 MB |
+| 4 | 598 MB | 150 MB |
+| 8 | 1196 MB | 300 MB |
+
+A program with no canvas is 19 MB either way, so drawing now adds about
+19 MB to a program instead of 131.
+
+The same patch let the loader take `instantiateWasm`, so the page could
+compile CanvasKit once and hand every later worker the compiled
+`WebAssembly.Module`. Compiling turned out to be only 8–10 ms, because V8
+compiles lazily. Most of each worker's 30–56 ms was fetching 7 MB of wasm
+again. With the shared module the second and later programs are ready in
+12–25 ms. Whether it also saves compiled-code memory stayed unmeasured.
+The memory API doesn't count code, and the renderer process's resident
+size moved by hundreds of megabytes between identical runs. A number that
+noisy isn't evidence, so the post doesn't claim one.
+
 ## Lessons
 
 - **Measure the whole call, not the draw.** A draw call was never slow.

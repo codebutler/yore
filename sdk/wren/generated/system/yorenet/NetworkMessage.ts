@@ -29,6 +29,7 @@ export const NetworkMessage = defineValue("NetworkMessage", {
     peerId: "Who sent it (received messages), or null.",
     target: "Who it was sent to (null: everyone in the room).",
     size: "Its approximate size in bytes.",
-    payload: 'What it carried, as a value (bytes are shown as "<n bytes>").',
+    payload:
+      'What it carried, as a value (bytes are shown as "<n bytes>"); null for a program, which sees traffic, not content.',
   },
 });

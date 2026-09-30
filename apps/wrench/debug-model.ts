@@ -79,6 +79,9 @@ function procedureName(fn: string): string {
 /** How a frame reads in the Call Stack and the error sheet:
  *  `Form1.button1_Click` (line 12), `Contacts (top level)`. */
 export function frameLabel(frame: RunFrame, unitName: (unit: string) => string): string {
+  const lib = frame.imported;
+  if (lib)
+    return `${lib.title} › ${lib.module}${frame.function === "(script)" ? " (top level)" : `.${procedureName(frame.function)}`}, line ${frame.line}`;
   if (frame.library || !frame.unit) return "[Library code]";
   const name = unitName(frame.unit);
   return frame.function === "(script)"
@@ -87,11 +90,12 @@ export function frameLabel(frame: RunFrame, unitName: (unit: string) => string):
 }
 
 /** Innermost first; each run of library frames (Wren's stdlib, Wrench's
- *  prelude, core) is one "[Library code]" row. */
+ *  prelude, core) is one "[Library code]" row. A frame in a project this one
+ *  imports is a row of its own: that is code someone wrote. */
 export function stackRows(pause: RunPause, unitName: (unit: string) => string): StackRow[] {
   const rows: StackRow[] = [];
   for (const frame of pause.frames) {
-    if (frame.library) {
+    if (frame.library && !frame.imported) {
       if (rows[rows.length - 1]?.frame === null) continue;
       rows.push({ id: `lib${frame.index}`, label: "[Library code]", frame: null });
       continue;

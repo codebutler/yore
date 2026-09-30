@@ -20,6 +20,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // hand that state to the pure feed-store functions.
 
 import {
+  Menu,
   Box,
   Label,
   Span,
@@ -92,7 +93,7 @@ import {
 } from "./service/feed-store.ts";
 import { fetchRssFeed, looksLikeFeedUrl } from "./service/rss.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
-import { openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
+import { openContextMenu } from "../../sdk/gui/menu.ts";
 import { mdToHtml, wrapMarkdownHtml, ARTICLE_CSS } from "../../sdk/lib/markdown.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
 import { currentIdentity as current } from "../../sdk/system/identity.ts";
@@ -322,17 +323,17 @@ function beaconView(
   }
 
   function openPostMenu(x: number, y: number, ev: BeaconEvent): void {
-    const items: MenuItem[] = [
+    const items: Menu[] = [
       readIds.has(ev.id)
-        ? { label: "Mark as unread", action: () => setRead(ev.id, false) }
-        : { label: "Mark as read", action: () => setRead(ev.id, true) },
-      { label: "Copy link to post", action: () => copyPostLink(ev) },
+        ? new Menu("Mark as unread").onClick(() => setRead(ev.id, false))
+        : new Menu("Mark as read").onClick(() => setRead(ev.id, true)),
+      new Menu("Copy link to post").onClick(() => copyPostLink(ev)),
     ];
     if (ev.author === myPubkey()) {
-      items.push({ separator: true });
-      items.push({ label: "Delete post…", action: () => deletePost(ev) });
+      items.push(new Menu().separator());
+      items.push(new Menu("Delete post…").onClick(() => deletePost(ev)));
     }
-    openContextMenu(x, y, items, desktopEnvironment());
+    openContextMenu(x, y, new Menu().replaceItems(items), desktopEnvironment());
   }
 
   // ---- network event handling ---------------------------------------
@@ -542,12 +543,11 @@ function beaconView(
   // Shared by every non-discover item (top items + subscriptions).
   function feedContextMenu(value: string): (e: SidebarItemContext) => void {
     return (e) => {
-      const items: MenuItem[] = [{ label: "Mark feed read", action: () => markFeedRead(value) }];
+      const items: Menu[] = [new Menu("Mark feed read").onClick(() => markFeedRead(value))];
       if (subSet.has(value)) {
-        items.push({ separator: true });
-        items.push({
-          label: "Unsubscribe",
-          action: async () => {
+        items.push(new Menu().separator());
+        items.push(
+          new Menu("Unsubscribe").onClick(async () => {
             const ok = await confirmDialog(`Unsubscribe from “${nameForAuthor(value)}”?`, {
               parent: cx.window,
               title: "Unsubscribe",
@@ -558,10 +558,10 @@ function beaconView(
               selectedFeed.set("all");
               clearArticle();
             }
-          },
-        });
+          }),
+        );
       }
-      openContextMenu(e.clientX, e.clientY, items, desktopEnvironment());
+      openContextMenu(e.clientX, e.clientY, new Menu().replaceItems(items), desktopEnvironment());
     };
   }
   function mkItem(value: string, label: string, count: number): SidebarItemSpec {

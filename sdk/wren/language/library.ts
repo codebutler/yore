@@ -6,6 +6,7 @@
 // under docs/wren/. Pure: `buildWrenLibrary` takes strings; `loadWrenLibrary`
 // fetches them through an injected `fetchText`, so nothing loads at import.
 
+import { fromWrenType } from "../typing/binding.ts";
 import {
   CORE_CLASSES,
   DESKTOP_CLASSES,
@@ -274,6 +275,7 @@ function paramOf(name: string, type: WrenType | undefined): LangParam {
   return {
     name,
     ...(cls ? { type: cls } : {}),
+    declared: fromWrenType(type),
     ...(block ? { blockParams: block.map((b) => b ?? null) } : {}),
   };
 }

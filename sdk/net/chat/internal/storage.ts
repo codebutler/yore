@@ -1,11 +1,13 @@
-// IndexedDB wrapper for the chat app. Stores buddies, messages,
-// roomMeta, and witnessed warnings. The legacy `identity` object store
+// The chat store: one IndexedDB ("yore-chat") of buddies, messages (IMs
+// under `dm:<pubkey>`, room lines under `room:<slug>`), room meta, and
+// witnessed warnings. The room coordinator (sdk/net/chat/internal/rooms.ts)
+// and Buzz write what goes in; Buzz reads it through sdk/net/chat/store.ts. The legacy `identity` object store
 // is preserved here for backwards compatibility (existing installs
 // keep their keypair record there until sdk/system/identity/internal/identity-storage.js
 // migrates it on first read into the new yore-identity DB). No external
 // dependency — small inlined helpers around the native API.
 
-import type { MessageBody } from "../../sdk/net/chat/message.ts";
+import type { MessageBody } from "../message.ts";
 
 const DB_NAME = "yore-chat";
 const DB_VERSION = 1;

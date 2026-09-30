@@ -40,6 +40,7 @@ export function createSurfaceHost(events: SurfaceHostEvents): SurfaceHost {
         if (data.op === "attach")
           await s.attachSurface(data.surface, data.canvas, data.size, data.appearance, {
             root: data.root,
+            ...(data.kitModule ? { kitModule: data.kitModule } : {}),
             ...(data.trace ? { trace: (text: string) => events.trace(text) } : {}),
           });
         else if (data.op === "resize") s.resizeSurface(data.surface, data.size);

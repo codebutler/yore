@@ -120,7 +120,7 @@ The embedder shim \`wren_host.c\` IS source — edit it, then rebuild.
 - Builder:  $(emcc --version | head -n1)
 
 Artifacts:
-- wren_host.c  — embedder shim (foreign-function bridge, method replacement, debugger and watchdog surface for js/wren/)
+- wren_host.c  — embedder shim (foreign-function bridge, module loading and resolution, method replacement, debugger and watchdog surface for js/wren/)
 - wren.mjs     ($(wc -c <"$VENDOR_DIR/wren.mjs"  | tr -d ' ') bytes) — Emscripten ES6 glue
 - wren.wasm    ($(wc -c <"$VENDOR_DIR/wren.wasm" | tr -d ' ') bytes) — VM + shim
 - LICENSE      — Wren (MIT), from the fork

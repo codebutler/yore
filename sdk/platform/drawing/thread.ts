@@ -53,6 +53,9 @@ export type SurfaceRequest =
       readonly root: string;
       /** Trace the drawing (yore.wrench.frameDebug): a worker has no storage. */
       readonly trace?: boolean;
+      /** CanvasKit as the page compiled it (kit-module.ts), when it has: the
+       *  worker instantiates it rather than fetching and compiling its own. */
+      readonly kitModule?: WebAssembly.Module;
     }
   | {
       readonly type: "surface";

@@ -18,6 +18,7 @@
 // at call time.
 
 import { YoreError } from "../../../std/errors.ts";
+import { programSpec, type Program } from "../../program/internal/program.ts";
 
 export const PERMISSIONS_PREF_KEY = "scriptAppPermissions";
 
@@ -175,6 +176,54 @@ export function createSigningPermissionGate() {
     denied: (key) =>
       `${key.slice("sign:".length)} is not allowed to sign messages as you ("sign" denied)`,
   });
+}
+
+/** The saved-decision key for a program doing `action` as the user:
+ *  `<action>:<folder>/<title>`, like `signingKey` (`mail:`, `nostr:`). */
+export function programActionKey(action: string, program: { title: string; path: string }): string {
+  return `${action}:${program.path && program.title ? `${program.path}/${program.title}` : program.path || program.title}`;
+}
+
+/**
+ * A gate a program passes to act as the user in one way (send mail, post to
+ * Nostr): the same saved decisions, keyed by `programActionKey`. `title` is
+ * the dialog's title and `doing` finishes "Allow <program> to …?". One
+ * instance per program, so "Once" lasts its run.
+ */
+export function createProgramActionGate(action: string, title: string, doing: string) {
+  return createPermissionGate({
+    load: loadSaved,
+    save: saveSaved,
+    ask: (_key: string, label: unknown) =>
+      askPermission(title, "Allow ", String(label), ` to ${doing}?`),
+    denied: (key) =>
+      `${key.slice(action.length + 1)} is not allowed to ${doing} ("${action}" denied)`,
+  });
+}
+
+const actionGates = new Map<string, WeakMap<Program, ReturnType<typeof createProgramActionGate>>>();
+
+/**
+ * Asks once per program (and run, for "Once") whether it may do `action` as
+ * the user; the desktop's own code passes no program and is not asked. A
+ * refusal, or a program with no name to remember a grant by, is a
+ * PermissionError. `title`/`doing` word the dialog (createProgramActionGate).
+ */
+export async function checkProgramMay(
+  program: Program | undefined,
+  action: string,
+  title: string,
+  doing: string,
+): Promise<void> {
+  if (!program) return;
+  let gates = actionGates.get(action);
+  if (!gates) actionGates.set(action, (gates = new WeakMap()));
+  let gate = gates.get(program);
+  if (!gate) gates.set(program, (gate = createProgramActionGate(action, title, doing)));
+  const spec = programSpec(program);
+  if (!spec.title && !spec.path)
+    throw new PermissionError(`a program with no name cannot be allowed to ${doing}`);
+  await gate.check(programActionKey(action, spec), action, spec.title || spec.path);
 }
 
 /** A saved permission choice ("ask" is the absence of one). */

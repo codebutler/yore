@@ -1,6 +1,6 @@
 // The YoreNet fabric's implementation (sdk/system/yorenet.ts is its public
-// face; sdk/system/yorenet/trystero.ts hands the raw fabric to the apps not
-// yet on sdk/net/rooms.ts). System-wide YoreNet service — the peer-to-peer FABRIC only. Owns the
+// face; programs join rooms through sdk/net/rooms.ts, never Trystero).
+// System-wide YoreNet service — the peer-to-peer FABRIC only. Owns the
 // Trystero singleton, the WebRTC/relay capability probes, the instrumented
 // joinRoom (TURN injection, TX/RX counters, peer tracking), the SELF
 // loopback, and the connect sequence.
@@ -29,6 +29,7 @@
 
 import { property as busProperty, emit as busEmit } from "../../bus.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
+import type { Program } from "../../program/internal/program.ts";
 import * as trystero from "../../../../vendor/trystero/trystero.mjs";
 import { probeWebRtcConnectivity } from "../../../platform/network-probe.ts";
 
@@ -432,7 +433,7 @@ function currentPeerStats(): PeerStats {
 }
 
 /** One room the desktop is in. */
-export interface Connection {
+export interface JoinedRoom {
   /** The room's name. */
   readonly roomId: string;
   /** When it was joined, in milliseconds since 1970. */
@@ -442,8 +443,8 @@ export interface Connection {
 }
 
 /** Every room the desktop is in now, with its peers (Internals' Network tab). */
-export function getConnections(): Connection[] {
-  const out: Connection[] = [];
+export function getConnections(): JoinedRoom[] {
+  const out: JoinedRoom[] = [];
   for (const [room, meta] of trackedRooms) {
     let peers: string[] = [];
     try {
@@ -530,8 +531,16 @@ export interface NetworkMessage {
   readonly target: string | null;
   /** Its approximate size in bytes. */
   readonly size: number;
-  /** What it carried, as a value (bytes are shown as "<n bytes>"). */
+  /** What it carried, as a value (bytes are shown as "<n bytes>"); null for a program, which sees traffic, not content. */
   readonly payload: JsonValue;
+}
+
+/** Who asks for the message log (the caller supplies it). */
+export interface MessageLogOptions {
+  /** The program asking: a program is shown every message but none of
+   *  their payloads (other apps' IMs and letters travel here). The
+   *  desktop's own code (Internals) passes none and sees everything. */
+  readonly program?: Program;
 }
 
 // A payload as a plain value: bytes and other non-JSON things as text.
@@ -549,8 +558,9 @@ function jsonSafe(v: unknown, depth = 0): JsonValue {
   return String(v);
 }
 
-/** The last 500 messages the desktop sent and received on YoreNet, oldest first. */
-export function getMessageLog(): NetworkMessage[] {
+/** The last 500 messages the desktop sent and received on YoreNet, oldest first (a program sees no payloads). */
+export function getMessageLog(options: MessageLogOptions = {}): NetworkMessage[] {
+  const withPayload = !options.program;
   return messageLog.map((m) => ({
     id: m.id ?? 0,
     ts: m.ts ?? 0,
@@ -560,7 +570,7 @@ export function getMessageLog(): NetworkMessage[] {
     peerId: m.peerId,
     target: typeof m.target === "string" ? m.target : m.target === SELF ? "(self)" : null,
     size: m.size,
-    payload: jsonSafe(m.payload),
+    payload: withPayload ? jsonSafe(m.payload) : null,
   }));
 }
 

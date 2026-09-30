@@ -22,6 +22,10 @@ export const membersRoom = (o: M.Room): ClassImpl<typeof D.Room> => {
         const r = o.channel(a.name);
         return wrapRoomChannel.wrap(r);
       },
+      byteChannel: (a, _c) => {
+        const r = o.byteChannel(a.name);
+        return wrapByteChannel.wrap(r);
+      },
       leave: (_a, _c) => {
         o.leave();
       },
@@ -41,12 +45,34 @@ export const membersRoom = (o: M.Room): ClassImpl<typeof D.Room> => {
   };
 };
 export const wrapRoom = handleClass(D.Room, M.Room, membersRoom);
+export const membersAnnouncement = (o: M.Announcement): ClassImpl<typeof D.Announcement> => {
+  return {
+    props: { value: { get: () => o.value } },
+    methods: {
+      update: (a, _c) => {
+        o.update(a.value);
+      },
+      announce: (a, _c) => {
+        o.announce(opt(a.to));
+      },
+      stop: (_a, _c) => {
+        o.stop();
+      },
+    },
+    events: {},
+  };
+};
+export const wrapAnnouncement = handleClass(D.Announcement, M.Announcement, membersAnnouncement);
 export const membersRoomChannel = (o: M.RoomChannel): ClassImpl<typeof D.RoomChannel> => {
   return {
     props: { name: { get: () => o.name } },
     methods: {
       send: (a, _c) => {
         o.send(a.data, opt(a.to));
+      },
+      announce: (a, _c) => {
+        const r = o.announce(a.value, ((r) => ({ ...compact(r) }))(a.options));
+        return wrapAnnouncement.wrap(r);
       },
     },
     events: {
@@ -59,6 +85,24 @@ export const membersRoomChannel = (o: M.RoomChannel): ClassImpl<typeof D.RoomCha
   };
 };
 export const wrapRoomChannel = handleClass(D.RoomChannel, M.RoomChannel, membersRoomChannel);
+export const membersByteChannel = (o: M.ByteChannel): ClassImpl<typeof D.ByteChannel> => {
+  return {
+    props: { name: { get: () => o.name } },
+    methods: {
+      send: (a, _c) => {
+        o.send(new Uint8Array(a.bytes), opt(a.to), opt(a.meta));
+      },
+    },
+    events: {
+      Message: (fire) => {
+        o.onMessage((p0) => {
+          fire({ e: { from: p0.from, bytes: p0.bytes, meta: p0.meta } });
+        });
+      },
+    },
+  };
+};
+export const wrapByteChannel = handleClass(D.ByteChannel, M.ByteChannel, membersByteChannel);
 
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
@@ -67,6 +111,7 @@ export const bindings: readonly ServiceBinding[] = [
       const r = await M.join(a.name, {
         ...((r) => ({ ...compact(r) }))(a.options),
         signal: c.signal,
+        program: c.program,
       });
       return wrapRoom.wrap(r);
     },

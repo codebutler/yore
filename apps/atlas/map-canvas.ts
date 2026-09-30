@@ -20,12 +20,12 @@ import type { Window } from "../../sdk/gui/toolkit.ts";
 import * as vfs from "../../sdk/system/files.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import {
+  Menu,
   colorPaint,
   accentColor,
   Box,
   Canvas,
   foregroundColor,
-  Icon,
   rgbColor,
   windowColor,
 } from "../../sdk/gui/toolkit.ts";
@@ -693,33 +693,31 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     const activeId = data?.edition || getActiveEditionId();
     // A not-yet-installed source shows a right-aligned download glyph
     // (installing happens on first pick, via the Setup wizard).
-    const needsInstall = (has: boolean) => (has ? undefined : new Icon("download"));
-    const items = [
-      { header: "Roads" },
-      ...(ROAD_SOURCES as SourceRow[]).map((s) => ({
-        label: s.builtin ? s.label : `${s.label} — ${s.sub}`,
-        indicator: "radio" as const,
-        current: activeId === s.id,
-        trailingIcon: s.builtin ? undefined : needsInstall(installed.has(s.id)),
-        action: () => selectEdition(s.id),
-      })),
-      // No explicit separator here — a non-first .yore-context-menu-header
-      // draws its own top border (css/yore-menu.css), so adding one doubles it.
-      { header: "Overlays" },
+    const needsInstall = (has: boolean) => (has ? null : "download");
+    const items: Menu[] = [
+      new Menu("Roads").header(),
+      ...(ROAD_SOURCES as SourceRow[]).map((s) =>
+        new Menu(s.builtin ? s.label : `${s.label} — ${s.sub}`)
+          .indicator("radio")
+          .checked(activeId === s.id)
+          .trailingIcon(s.builtin ? null : needsInstall(installed.has(s.id)))
+          .onClick(() => void selectEdition(s.id)),
+      ),
+      // No explicit separator here — a non-first header draws its own top
+      // border, so adding one doubles it.
+      new Menu("Overlays").header(),
       ...(await Promise.all(
         (OVERLAY_SOURCES as SourceRow[]).map(async (s) => {
           const has = await overlayInstalled(s.id);
-          return {
-            label: `${s.label} — ${s.sub}`,
-            indicator: "check" as const,
-            current: overlayEnabled(s.id) && has,
-            trailingIcon: needsInstall(has),
-            action: () => toggleOverlay(s.id),
-          };
+          return new Menu(`${s.label} — ${s.sub}`)
+            .indicator("check")
+            .checked(overlayEnabled(s.id) && has)
+            .trailingIcon(needsInstall(has))
+            .onClick(() => void toggleOverlay(s.id));
         }),
       )),
     ];
-    openMenu({ x, y, items }, desktopEnvironment());
+    openMenu({ menu: new Menu().replaceItems(items), x, y }, desktopEnvironment());
   }
 
   // Toggle a streamed overlay on/off by catalog id.

@@ -1,0 +1,53 @@
+CLAUDE.md
+  s_1be064f89bff0a::t_123d184c6c37be 58,91
+apps/amp/backend.ts
+  s_1be064f89bff0a::t_e4d839f3cb27f1 17
+apps/amp/index.ts
+  s_1be064f89bff0a::t_f568e27cce0b43 53
+apps/help/sdk-index.json
+  s_1be064f89bff0a::t_ea8753c9c87730 1
+apps/help/wren-examples.test.ts
+  s_1be064f89bff0a::t_b808c521a1c2ce 48,611-627,807
+docs/wren/SIGNATURES.md
+  s_1be064f89bff0a::t_f3c3d2c618944a 5049-5081
+scripts/wrench-coverage/detectors.test.ts
+  s_1be064f89bff0a::t_7dcd9618f68088 1-9,14-17,26,29-30,39-40,50-51,55,65,69,88-90,102-104,119-123
+sdk/system/audio.ts
+  s_1be064f89bff0a::t_07308220d68ef6 46
+sdk/system/midi-playback.ts
+  s_1be064f89bff0a::t_4c001fff528b0d 1-122
+sdk/system/midi.ts
+  s_1be064f89bff0a::t_67cd98ecce56e9 1-7,9-21,23-24,26-38,41-54,57-62,65-90,92-105
+sdk/wren/generated/host.ts
+  s_1be064f89bff0a::t_1f66cda95fa222 36,85
+sdk/wren/generated/index.ts
+  s_1be064f89bff0a::t_f813e852c22f2d 39,93
+sdk/wren/generated/system/midi/Midi.ts
+  s_1be064f89bff0a::t_0234ae2e213ee7 1-23
+sdk/wren/generated/system/midi/MidiFile.ts
+  s_1be064f89bff0a::t_a36e9811e8c0ed 1-15
+sdk/wren/generated/system/midi/MidiNote.ts
+  s_1be064f89bff0a::t_492a9b9e2001c7 1-20
+sdk/wren/generated/system/midi/MidiTrack.ts
+  s_1be064f89bff0a::t_e6cb4e40172d47 1-28
+sdk/wren/generated/system/midi/host.ts
+  s_1be064f89bff0a::t_d6726114b394d9 1-11
+sdk/wren/generated/system/midi/index.ts
+  s_1be064f89bff0a::t_086be35f4f69da 1-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "b83c2f3486d88d0dcb48f5c24844e0af0af5e91a",
+  "prompts": {},
+  "sessions": {
+    "s_1be064f89bff0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "77f755de-3715-4ac9-8ca7-487aa4319518",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

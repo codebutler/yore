@@ -826,6 +826,43 @@ class Card is Form {
 - The program ends when no form is loaded any more — closing the last
   window, or `close()` on the last form.
 
+#### More than one window of a form
+
+`Forms.Note` is the form's own window. Give its class a constructor and
+each `Note.new(…)` is another window of the same form, with its own
+controls, its own fields and its own events — one per open document:
+
+```wren
+import "gui/form" for Form
+import "system/files" for Files
+
+class Note is Form {
+  construct new() {}
+  construct new(path) {
+    _path = path
+    this.key = path
+    body.text = Files.readText(path)
+  }
+  static open(path) {
+    var note = Forms.find(Note, path)
+    if (note == null) note = Note.new(path)
+    note.show()
+  }
+}
+```
+
+- A copy loads the first time anything on it is used, like any form.
+  Closing its window unloads it; `Forms.find` no longer finds it, and
+  opening its document again makes a new one.
+- `key` names a copy (a document's path). `Forms.find(Note, key)` returns
+  the loaded copy with that key, or `null`. With StartUpPosition set to
+  Remember, each key keeps its own place on the screen; otherwise a copy
+  steps down and right of the last window of its form.
+- A made app whose **Launched again** (Project Properties ▸ App) is **Open
+  a new window** opens a new copy of its startup form each time it is
+  launched while it runs, made as `Forms.<Name>` is (its `construct new()`
+  runs, if it has one).
+
 ## Menus
 
 A form's menu is its **titlebar menu**, like every pc app's: there is no

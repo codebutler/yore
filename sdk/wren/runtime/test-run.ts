@@ -31,8 +31,10 @@ import type { PrintOptions } from "../../gui/toolkit.ts";
 import { Form } from "../../gui/form.ts";
 import { controlType, type AnyControlInstance, type PropValue } from "./controls/registry.ts";
 import { findClass, handlerName, outline } from "./code-model.ts";
+import { copyDoc, copyFormId, copyObjectId, isDefaultCopy } from "./form-copies.ts";
 import {
   bootSource,
+  runnableFormCode,
   formObjects,
   eventSource,
   eventTuple,
@@ -46,7 +48,7 @@ import {
   type ObjectRef,
 } from "./prelude.ts";
 import { STARTUP_MAIN, projectSource, type ProjectDoc } from "./project-model.ts";
-import type { ControlSpec } from "./form-model.ts";
+import type { ControlSpec, FormDoc } from "./form-model.ts";
 import type { CanvasPrimitive } from "../../gui/toolkit.ts";
 import { Box, PictureBox, type Widget } from "../../gui/toolkit.ts";
 import { RecordingRenderer, type WidgetNode } from "../../gui/widget-kernel.ts";
@@ -179,6 +181,16 @@ export interface TestRun {
   /** Names of the forms whose windows are showing. */
   shown(): string[];
   loaded(): string[];
+  /** The copies of forms their classes made (`Note.new(path)`), in order. */
+  copies(): {
+    readonly id: string;
+    readonly name: string;
+    readonly key: string | null;
+    readonly loaded: boolean;
+    readonly shown: boolean;
+  }[];
+  /** The text of control `name` on run form `formId` (a copy's included). */
+  controlOf(formId: string, name: string): PropValue;
 }
 
 /** One control of the test run: its instance, built as runtime.ts builds
@@ -204,7 +216,9 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   const renderer = new RecordingRenderer<string>();
   const trees = new Map<string, (typeof renderer.mounts)[number]>();
   const formRoots = new Map<string, Box>();
-  for (const f of p.forms) {
+  /** One run form's controls (a designer form, or a copy its class made:
+   *  the copy's own ids, form-copies.ts). */
+  function buildForm(f: { readonly id: string; readonly doc: FormDoc }): void {
     const root = new Box().relative().w(f.doc.form.width).h(f.doc.form.height);
     formRoots.set(f.id, root);
     const built = new Map<string, Widget>();
@@ -215,7 +229,9 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       built.set(c.id, instance.widget);
       keep({ spec: c, instance, formId: f.id });
       // Names belong to their form (M2): `Form2.button1` names that form's;
-      // a bare name, the first form's that has one.
+      // a bare name, the first form's that has one. A copy's are reached
+      // through `copies()`.
+      if (!isDefaultCopy(f.id)) continue;
       byName.set(`${f.doc.form.name}.${c.name}`, c);
       if (!byName.has(c.name)) byName.set(c.name, c);
     }
@@ -224,7 +240,26 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     root.mount(renderer, `form:${f.id}`);
     trees.set(f.id, renderer.mounts.at(-1)!);
   }
-  const forms = new Map(p.forms.map((f) => [f.id, f]));
+  for (const f of p.forms) buildForm(f);
+  const forms = new Map<string, { readonly id: string; readonly doc: FormDoc }>(
+    p.forms.map((f) => [f.id, f]),
+  );
+  /** Each run form's key (`this.key`). */
+  const keys = new Map<string, string | null>();
+  const copyCount = new Map<string, number>();
+  /** A copy of designer form `docId` its class made (runtime.ts's newCopy). */
+  function newCopy(docId: string): string {
+    const designed = forms.get(docId)!;
+    const n = (copyCount.get(docId) ?? 0) + 1;
+    copyCount.set(docId, n);
+    const id = copyFormId(docId, n);
+    const copy = { id, doc: copyDoc(designed.doc, id) };
+    forms.set(id, copy);
+    handlers.set(id, handlers.get(docId)!);
+    buildForm(copy);
+    for (const c of copy.doc.controls) wireControl(all.get(c.id)!);
+    return id;
+  }
   // Every instance method of each form's class (runtime.ts's handlerTable).
   const handlers = new Map(
     p.forms.map((f) => {
@@ -443,13 +478,13 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     library: preludeSource(preludeForms(p.forms)),
     methods: {
       // runtime.ts's control / placeControl / listen, over the maps.
-      "wrench.control": json((id: string) => {
-        for (const menus of formMenus.values()) {
-          const item = menus.byId.get(id);
-          if (item) return bindings!.ref(wrapMenu.wrap(item));
-        }
+      "wrench.control": json((formId: string, designed: string) => {
+        const id = copyObjectId(formId, designed);
+        const item = formMenus.get(formId)?.byId.get(id);
+        if (item) return bindings!.ref(wrapMenu.wrap(item));
         return widgetRef(all.get(id)!);
       }),
+      "wrench.newInstance": json((docId: string) => newCopy(docId)),
       "wrench.place": json((ref: unknown, formId: string | null, parent: unknown) => {
         const c = controlOfRef(ref);
         c.formId = formId;
@@ -472,7 +507,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         return null;
       }),
       "wrench.hostStep": json(() => null),
-      "wrench.form": json((id: string, what: string) => {
+      "wrench.form": json((id: string, what: string, arg?: unknown) => {
         switch (what) {
           case "load":
             loaded.add(id);
@@ -501,6 +536,9 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
             return null;
           case "visible":
             return visible.has(id);
+          case "key":
+            keys.set(id, arg === null || arg === undefined ? null : String(arg));
+            return null;
           default:
             throw new Error(`form has no ${what}`);
         }
@@ -812,7 +850,15 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   }
 
   debug = vm.debugger;
-  const compiled = await vm.interpret(projectSource(p).source);
+  // Each form's class on its base class, as runtime.ts compiles it.
+  const runnable: ProjectDoc = {
+    ...p,
+    forms: p.forms.map((f) => ({
+      id: f.id,
+      doc: { ...f.doc, code: runnableFormCode(f.doc.code, f.doc.form.name) ?? f.doc.code },
+    })),
+  };
+  const compiled = await vm.interpret(projectSource(runnable).source);
   if (compiled !== 0) throw new Error(`project did not compile: ${JSON.stringify(vm.errors())}`);
   const boot: BootForm[] = p.forms.map((f) => {
     const cls = findClass(outline(f.doc.code), f.doc.form.name);
@@ -1091,5 +1137,20 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     },
     shown: () => p.forms.filter((f) => visible.has(f.id)).map((f) => f.doc.form.name),
     loaded: () => p.forms.filter((f) => loaded.has(f.id)).map((f) => f.doc.form.name),
+    copies: () =>
+      [...forms.values()]
+        .filter((f) => !isDefaultCopy(f.id))
+        .map((f) => ({
+          id: f.id,
+          name: f.doc.form.name,
+          key: keys.get(f.id) ?? null,
+          loaded: loaded.has(f.id),
+          shown: visible.has(f.id),
+        })),
+    controlOf(formId, name) {
+      const spec = forms.get(formId)?.doc.controls.find((c) => c.name === name);
+      if (!spec) throw new Error(`no control ${name} on ${formId}`);
+      return all.get(spec.id)!.instance.get("text");
+    },
   };
 }

@@ -100,6 +100,11 @@ The rest was small and specific:
   name, which a generic getter (`static empty(of X) as List(of X)`) fooled.
   The outline already records whether a member was written with a parameter
   list, so it uses that now.
+- A review before opening the PR found one more of the same kind. The
+  unused-variable quick fix also looked for `=` right after the name, so on
+  `var n as List(of Num) = [1, 2]` it deleted `var n` and left
+  `as List(of Num) = [1, 2]` behind. Two rules had made the same assumption
+  in two files, and the probe had not exercised a quick fix.
 - Records became rows of the code Outline, with their fields under them.
 - CodeMirror's Wren tokenizer colours `of` after `(` and before a name,
   `or` inside a type, and `record` at the start of a line.

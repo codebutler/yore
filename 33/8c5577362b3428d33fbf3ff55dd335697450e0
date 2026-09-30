@@ -1,0 +1,23 @@
+sdk/wren/typing/ops.ts
+  s_79a33e3faac997::t_4bf497edc034ce 169-188
+sdk/wren/typing/typing.test.ts
+  s_79a33e3faac997::t_121b16ac7ecf99 384-392
+sdk/wren/language/hints.ts
+  s_79a33e3faac997::t_4bf497edc034ce 30,247-248
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "338c5577362b3428d33fbf3ff55dd335697450e0",
+  "prompts": {},
+  "sessions": {
+    "s_79a33e3faac997": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d92a49-3dcc-4292-8714-bc6dcd229a6a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

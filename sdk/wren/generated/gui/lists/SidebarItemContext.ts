@@ -9,11 +9,12 @@ export const SidebarItemContext = defineValue("SidebarItemContext", {
   wire: "gui/lists.SidebarItemContext",
   description: "Where a sidebar row was right-clicked: its id and the pointer's position.",
   docs: "",
+  typeParams: [{ name: "T", bound: "Sidebar" }],
   fields: {
     id: t.string,
     clientX: t.num,
     clientY: t.num,
-    source: t.optional(t.handle(classRef("Sidebar"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("Sidebar")))),
   },
   fieldDocs: {
     id: "The row's id.",

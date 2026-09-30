@@ -9,11 +9,12 @@ export const TreeMoveEvent = defineValue("TreeMoveEvent", {
   wire: "gui/lists.TreeMoveEvent",
   description: "What a Tree's Move event carries.",
   docs: "",
+  typeParams: [{ name: "T", bound: "Tree" }],
   fields: {
     sourceId: t.string,
     targetId: t.optional(t.string),
     ids: t.list(t.string),
-    source: t.optional(t.handle(classRef("Tree"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("Tree")))),
   },
   fieldDocs: {
     sourceId:

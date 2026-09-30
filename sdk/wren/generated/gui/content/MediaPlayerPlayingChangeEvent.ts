@@ -9,7 +9,11 @@ export const MediaPlayerPlayingChangeEvent = defineValue("MediaPlayerPlayingChan
   wire: "gui/content.MediaPlayerPlayingChangeEvent",
   description: "What a MediaPlayer's PlayingChange event carries.",
   docs: "",
-  fields: { playing: t.bool, source: t.optional(t.handle(classRef("MediaPlayer"))) },
+  typeParams: [{ name: "T", bound: "MediaPlayer" }],
+  fields: {
+    playing: t.bool,
+    source: t.typeParam("T", t.optional(t.handle(classRef("MediaPlayer")))),
+  },
   fieldDocs: {
     playing: "Playback started or stopped.",
     source: "The object the event happened to: the one whose handler or block it is.",

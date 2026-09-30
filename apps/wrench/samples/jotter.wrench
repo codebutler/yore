@@ -1,0 +1,76 @@
+version: 9
+project:
+  name: Jotter
+  description: "A document app: one window per .jot file, with drafts, Save…, recents and the close prompt."
+  startup: f_jot
+  icon: note
+  app:
+    creates:
+      - label: Jotter Note
+        type: jot
+        defaultName: Untitled note
+    document:
+      form: f_jot
+      label: Jotter
+      type: jot
+      icon: note
+      exports:
+        - md
+        - html
+        - pdf
+forms:
+  - id: f_jot
+    form:
+      name: Jot
+      text: Jotter
+      width: 360
+      height: 280
+      handlers:
+        Load: formLoad
+    controls:
+      - id: c_body
+        type: TextArea
+        name: body
+        x: 0
+        y: 0
+        width: 360
+        height: 280
+        tabIndex: 0
+        handlers:
+          Input: bodyInput
+        props:
+          value: ""
+          heightSizing: fill
+          widthSizing: fill
+    menus: []
+    code: |
+      import "gui/form" for Form, FormLoadEvent
+      import "gui/toolkit" for TextControlInputEvent, TextArea
+
+      // Jotter: a document app. Each window is one .jot file, a copy of this form
+      // the desktop opened for it (Project Properties ▸ Document). Drafts, Save…,
+      // rename, recent files and the close prompt are the desktop's; the form only
+      // shows the file's text and hands edits back through this.document.
+      class Jot is Form {
+        formLoad(e as FormLoadEvent) {
+          body.value = document.value
+          // Content that came from elsewhere (Undo, a restored version).
+          document.onChange {|change|
+            if (!change.local) body.value = change.value
+          }
+        }
+
+        bodyInput(e as TextControlInputEvent(of TextArea)) {
+          document.set(body.value, "Typing")
+        }
+      }
+
+      // The document menu's Export ▸ rows (Project Properties ▸ Document). A text
+      // document is its own Markdown and PDF; a web page is written here.
+      class Exports {
+        static html(value) {
+          var text = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+          return "<!doctype html>\n<pre>%(text)</pre>\n"
+        }
+      }
+modules: []

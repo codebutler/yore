@@ -10,10 +10,11 @@ export const CodeEditorCodeActionClickEvent = defineValue("CodeEditorCodeActionC
   wire: "gui/content.CodeEditorCodeActionClickEvent",
   description: "What a CodeEditor's CodeActionClick event carries.",
   docs: "",
+  typeParams: [{ name: "T", bound: "CodeEditor" }],
   fields: {
     line: t.num,
     bounds: t.value(CodeEditorBounds),
-    source: t.optional(t.handle(classRef("CodeEditor"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("CodeEditor")))),
   },
   fieldDocs: {
     line: "A lightbulb was clicked: its 1-based line and where it is drawn (a menu of the line's code actions opens under it).",

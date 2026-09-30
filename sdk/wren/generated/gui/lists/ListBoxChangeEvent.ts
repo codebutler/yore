@@ -9,7 +9,11 @@ export const ListBoxChangeEvent = defineValue("ListBoxChangeEvent", {
   wire: "gui/lists.ListBoxChangeEvent",
   description: "What a ListBox's Change event carries.",
   docs: "",
-  fields: { selectedIndex: t.optional(t.num), source: t.optional(t.handle(classRef("ListBox"))) },
+  typeParams: [{ name: "T", bound: "ListBox" }],
+  fields: {
+    selectedIndex: t.optional(t.num),
+    source: t.typeParam("T", t.optional(t.handle(classRef("ListBox")))),
+  },
   fieldDocs: {
     selectedIndex: "The user picked an option: its index (null when the pick cleared it).",
     source: "The object the event happened to: the one whose handler or block it is.",

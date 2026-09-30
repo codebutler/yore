@@ -9,6 +9,7 @@ export const SoundEndedEvent = defineValue("SoundEndedEvent", {
   wire: "system/audio.SoundEndedEvent",
   description: "What a Sound's Ended event carries.",
   docs: "",
-  fields: { source: t.optional(t.handle(classRef("Sound"))) },
+  typeParams: [{ name: "T", bound: "Sound" }],
+  fields: { source: t.typeParam("T", t.optional(t.handle(classRef("Sound")))) },
   fieldDocs: { source: "The object the event happened to: the one whose handler or block it is." },
 });

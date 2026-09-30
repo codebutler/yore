@@ -9,10 +9,11 @@ export const DragEndSample = defineValue("DragEndSample", {
   wire: "gui/toolkit.DragEndSample",
   description: "A drag of the widget ended.",
   docs: "",
+  typeParams: [{ name: "T", bound: "Widget" }],
   fields: {
     dropped: t.bool,
     target: t.optional(t.handle(classRef("Widget"))),
-    source: t.optional(t.handle(classRef("Widget"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("Widget")))),
   },
   fieldDocs: {
     dropped: "Whether it was dropped on something that allows drops of it.",

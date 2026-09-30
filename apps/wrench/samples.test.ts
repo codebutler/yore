@@ -79,6 +79,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "glyph-finder.wrench",
     "hashtag-wall.wrench",
     "hello.wrench",
+    "jotter.wrench",
     "minesweeper.wrench",
     "note-to-self.wrench",
     "oscilloscope.wrench",
@@ -1172,6 +1173,34 @@ describe("Signature (an add-in, F12.3)", () => {
     sample.type("pathText", "value", "/nope.wrench");
     expect(await sample.fire("signButton", "Click")).toBe(0);
     expect(String(sample.get("status", "text"))).toContain("There is no project at /nope.wrench.");
+    sample.vm.dispose();
+  });
+});
+
+describe("Jotter (a document app, G7.1)", () => {
+  test("the window shows its file; typing sets the document; content from elsewhere shows", async () => {
+    const { replaceDocumentValue } = await import("../../sdk/gui/internal/document.ts");
+    const PATH = "/Home/Documents/Jotter/Shopping.jot";
+    const files = new Map([[PATH, "eggs"]]);
+    const sample = await run(loadProject("jotter.wrench"), { files, documentPath: PATH });
+    expect(sample.vm.errors()).toEqual([]);
+    expect(sample.get("body", "value")).toBe("eggs");
+    const doc = sample.document()!;
+    expect([doc.name, doc.isDraft, doc.edited]).toEqual(["Shopping.jot", false, false]);
+
+    sample.type("body", "value", "eggs, milk");
+    expect(await sample.fire("body", "Input")).toBe(0);
+    expect([doc.value, doc.edited, files.get(PATH)]).toEqual(["eggs, milk", true, "eggs, milk"]);
+
+    // Undo, a restored version, a collaborator: the form shows it.
+    replaceDocumentValue(doc, "bread");
+    await tick();
+    expect(sample.get("body", "value")).toBe("bread");
+
+    // Export ▸ Web Page is the program's Exports.html (G7.2).
+    expect(await sample.exportAs("html", "a < b & c")).toBe(
+      "<!doctype html>\n<pre>a &lt; b &amp; c</pre>\n",
+    );
     sample.vm.dispose();
   });
 });

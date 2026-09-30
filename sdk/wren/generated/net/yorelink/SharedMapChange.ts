@@ -9,11 +9,12 @@ export const SharedMapChange = defineValue("SharedMapChange", {
   wire: "net/yorelink.SharedMapChange",
   description: "A key of a shared map changed.",
   docs: "",
+  typeParams: [{ name: "T", bound: "SharedMap" }],
   fields: {
     key: t.string,
     value: t.any,
     local: t.bool,
-    source: t.optional(t.handle(classRef("SharedMap"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("SharedMap")))),
   },
   fieldDocs: {
     key: "The key.",

@@ -9,11 +9,12 @@ export const ConsoleEntry = defineValue("ConsoleEntry", {
   wire: "gui/content.ConsoleEntry",
   description: "One line of a console's transcript.",
   docs: "",
+  typeParams: [{ name: "T", bound: "Console" }],
   fields: {
     kind: t.enum(["stdout", "result", "error", "input", "info"]),
     text: t.string,
     link: t.optional(t.string),
-    source: t.optional(t.handle(classRef("Console"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("Console")))),
   },
   fieldDocs: {
     kind: "What the line is: `stdout`, `result`, `error`, `input` or `info`.",

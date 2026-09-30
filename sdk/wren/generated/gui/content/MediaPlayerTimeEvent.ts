@@ -9,10 +9,11 @@ export const MediaPlayerTimeEvent = defineValue("MediaPlayerTimeEvent", {
   wire: "gui/content.MediaPlayerTimeEvent",
   description: "What a MediaPlayer's Time event carries.",
   docs: "",
+  typeParams: [{ name: "T", bound: "MediaPlayer" }],
   fields: {
     currentTime: t.num,
     duration: t.num,
-    source: t.optional(t.handle(classRef("MediaPlayer"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("MediaPlayer")))),
   },
   fieldDocs: {
     currentTime: "The playhead moved: its time and the media's length, in seconds.",

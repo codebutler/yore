@@ -9,7 +9,8 @@ export const ListBoxItemDoubleClickEvent = defineValue("ListBoxItemDoubleClickEv
   wire: "gui/lists.ListBoxItemDoubleClickEvent",
   description: "What a ListBox's ItemDoubleClick event carries.",
   docs: "",
-  fields: { index: t.num, source: t.optional(t.handle(classRef("ListBox"))) },
+  typeParams: [{ name: "T", bound: "ListBox" }],
+  fields: { index: t.num, source: t.typeParam("T", t.optional(t.handle(classRef("ListBox")))) },
   fieldDocs: {
     index: "The user double-clicked an option: its index.",
     source: "The object the event happened to: the one whose handler or block it is.",

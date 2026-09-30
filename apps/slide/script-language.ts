@@ -50,7 +50,7 @@ function slideClass(): LangClass {
       isStatic: m.isStatic,
       display: memberHead(SLIDE_PRELUDE, m).replace(/^static /, ""),
       ...(DESCRIPTIONS[m.name] ? { description: DESCRIPTIONS[m.name] } : {}),
-      ...(NUMBERS.has(m.name) ? { returns: { className: "Num" } } : {}),
+      ...(NUMBERS.has(m.name) ? { returns: { kind: "class", name: "Num" } } : {}),
     }),
   );
   return {
@@ -67,7 +67,7 @@ function slideClass(): LangClass {
 const DECK_GLOBALS: readonly LangGlobal[] = [
   {
     name: "G",
-    type: { className: "Map" },
+    type: { kind: "class", name: "Map" },
     detail: "G: Map",
     description:
       "The deck's globals: a map that keeps its values across clicks for one Play or Present run.",

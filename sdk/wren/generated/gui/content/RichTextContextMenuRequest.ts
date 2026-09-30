@@ -15,6 +15,7 @@ export const RichTextContextMenuRequest = defineValue("RichTextContextMenuReques
   description:
     "A context-menu request over a `RichTextEditor`: where (the same position and bounds fields as `Widget.onRightClick`'s sample, so a menu opens the same way over any widget) plus the editing state the menu acts on. The caret has already moved to the pressed place when it was outside the selection.",
   docs: "",
+  typeParams: [{ name: "T", bound: "RichTextEditor" }],
   fields: {
     selection: t.optional(t.value(RichTextSelection)),
     selectedText: t.string,
@@ -29,7 +30,7 @@ export const RichTextContextMenuRequest = defineValue("RichTextContextMenuReques
     bottom: t.num,
     bounds: t.value(Rect),
     modifiers: t.value(EventModifiers),
-    source: t.optional(t.handle(classRef("RichTextEditor"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("RichTextEditor")))),
   },
   fieldDocs: {
     selection: "The selection when it was pressed, or null.",

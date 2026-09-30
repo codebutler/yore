@@ -9,11 +9,12 @@ export const ByteMessage = defineValue("ByteMessage", {
   wire: "net/rooms.ByteMessage",
   description: "Bytes a peer sent on a byte channel.",
   docs: "",
+  typeParams: [{ name: "T", bound: "ByteChannel" }],
   fields: {
     from: t.string,
     bytes: t.bytes,
     meta: t.any,
-    source: t.optional(t.handle(classRef("ByteChannel"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("ByteChannel")))),
   },
   fieldDocs: {
     from: "Who sent it: a peer id, or `room.peerId` for a message sent to yourself.",

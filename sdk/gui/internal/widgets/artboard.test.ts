@@ -13,7 +13,7 @@ function setup(options: ArtboardResizeOptions = {}) {
   const art = new Box();
   const board = new Artboard()
     .surface(art)
-    .bindSize(size)
+    .bindSurfaceSize(size)
     .resizable(options)
     .onSurfaceResize((change) => changes.push(change));
   const renderer = new RecordingRenderer();
@@ -105,7 +105,7 @@ test("bottom drags height only; the corner drags both", () => {
 test("proposals snap, then clamp to min and max per axis", () => {
   const { handles, changes, pointer } = setup({
     min: { width: 40, height: 20 },
-    max: 300,
+    max: { width: 300, height: 300 },
     snap: 8,
   });
   const corner = handles[2];
@@ -131,10 +131,10 @@ test("a lost pointer cancels with the size the drag started from", () => {
   expect(outline.state.layout.hidden).toBe(true);
 });
 
-test("edges choose the handles; resizable(false) removes them", () => {
+test("edges choose the handles; noResize removes them", () => {
   const { board } = setup({ edges: ["corner"] });
   expect(board.childNodes).toHaveLength(3);
-  board.resizable(false);
+  board.noResize();
   expect(board.childNodes).toHaveLength(2);
 });
 
@@ -143,7 +143,7 @@ test("removing the handles cancels an in-progress drag so the next ones work", (
   pointer(handles[2].id, "down", 0, 0);
   pointer(handles[2].id, "move", 40, 30);
   expect(outline.state.layout.hidden).toBe(false);
-  board.resizable(false);
+  board.noResize();
   expect(changes.at(-1)).toEqual({ width: 200, height: 100, phase: "cancel" });
   expect(outline.state.layout.hidden).toBe(true);
   expect(board.childNodes).toHaveLength(2);

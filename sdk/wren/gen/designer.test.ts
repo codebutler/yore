@@ -28,6 +28,7 @@ function live(kind: string, value: DesignValue): unknown {
 describe("designer metadata", () => {
   test("covers every control Wrench's Toolbox offers", () => {
     expect(DESIGNER_CONTROLS.map((c) => c.widget)).toEqual([
+      "Artboard",
       "Article",
       "AudioPlayer",
       "Badge",
@@ -38,6 +39,8 @@ describe("designer metadata", () => {
       "Checkbox",
       "CodeBlock",
       "CodeEditor",
+      "ColorPicker",
+      "ColorPickerPanel",
       "Column",
       "ComboBox",
       "Console",
@@ -113,6 +116,7 @@ describe("designer metadata", () => {
       "ViewToggle",
       "VirtualList",
       "WebView",
+      "WindowFramePreview",
     ]);
   });
 

@@ -9,12 +9,13 @@ export const WidgetResizeEvent = defineValue("WidgetResizeEvent", {
   wire: "gui/toolkit.WidgetResizeEvent",
   description: "What a Widget's Resize event carries.",
   docs: "",
+  typeParams: [{ name: "T", bound: "Widget" }],
   fields: {
     type: t.string,
     id: t.num,
     width: t.num,
     height: t.num,
-    source: t.optional(t.handle(classRef("Widget"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("Widget")))),
   },
   fieldDocs: {
     type: "The kind of event.",

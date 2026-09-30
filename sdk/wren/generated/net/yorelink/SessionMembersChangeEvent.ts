@@ -9,6 +9,7 @@ export const SessionMembersChangeEvent = defineValue("SessionMembersChangeEvent"
   wire: "net/yorelink.SessionMembersChangeEvent",
   description: "What a Session's MembersChange event carries.",
   docs: "",
-  fields: { source: t.optional(t.handle(classRef("Session"))) },
+  typeParams: [{ name: "T", bound: "Session" }],
+  fields: { source: t.typeParam("T", t.optional(t.handle(classRef("Session")))) },
   fieldDocs: { source: "The object the event happened to: the one whose handler or block it is." },
 });

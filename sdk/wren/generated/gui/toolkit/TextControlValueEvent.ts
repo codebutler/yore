@@ -9,7 +9,11 @@ export const TextControlValueEvent = defineValue("TextControlValueEvent", {
   wire: "gui/toolkit.TextControlValueEvent",
   description: "What a TextControl's Value event carries.",
   docs: "",
-  fields: { value: t.string, source: t.optional(t.handle(classRef("TextControl"))) },
+  typeParams: [{ name: "T", bound: "TextControl" }],
+  fields: {
+    value: t.string,
+    source: t.typeParam("T", t.optional(t.handle(classRef("TextControl")))),
+  },
   fieldDocs: {
     value: "The text changed (as the user types): the new text.",
     source: "The object the event happened to: the one whose handler or block it is.",

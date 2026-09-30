@@ -8,6 +8,8 @@
 
 import type { Type } from "../typing/model.ts";
 
+export type { Type };
+
 /** Where something is written. */
 export type Definition =
   /** A place in one of the provider's source units, 1-based. */
@@ -25,28 +27,15 @@ export type Definition =
    *  designer). `ref` is the provider's own; the service never reads it. */
   | { readonly kind: "provider"; readonly ref: string };
 
-/** A value's class: an instance of it, or (`static`) the class itself —
- *  `Contacts` in `Contacts.load()`. */
-export interface TypeRef {
-  readonly className: string;
-  readonly static?: boolean;
-  /** What a subscript or a `for` over it gives, when known: a List's (or a
-   *  Range's, a Sequence's) element, a Map's value — `List<Control>`. */
-  readonly element?: TypeRef;
-}
-
 /** One parameter of a method, constructor or block-taking member. */
 export interface LangParam {
   readonly name: string;
-  /** The class the argument is, when the declaration says (a descriptor's
-   *  `t.string` is a String). */
-  readonly type?: TypeRef;
-  /** The whole declared type, when a binding declares it: an enum's
-   *  literals and a record's keys included (sdk/wren/typing). */
-  readonly declared?: Type;
-  /** A block argument: the class of each value it is called with, by
+  /** Its declared type (sdk/wren/typing): a descriptor's whole type —
+   *  literals and record keys included — or an annotation's. */
+  readonly type?: Type;
+  /** A block argument: the type of each value it is called with, by
    *  position (null: unknown) — `onClick {|e| … }`'s `e` is an Event. */
-  readonly blockParams?: readonly (TypeRef | null)[];
+  readonly blockParams?: readonly (Type | null)[];
 }
 
 export type LangMemberKind = "method" | "getter" | "setter" | "constructor" | "event" | "constant";
@@ -64,11 +53,11 @@ export interface LangMember {
   readonly description?: string;
   /** What a read or call returns, when known (`Date.now()` → Date). A
    *  constructor always returns an instance of its class. */
-  readonly returns?: TypeRef;
+  readonly returns?: Type;
   /** What `name(…)` gives back when it differs from reading `name` and is
    *  not the receiver (a property whose setter of the same name returns
    *  something else). */
-  readonly callReturns?: TypeRef;
+  readonly callReturns?: Type;
   /** Calling it gives the receiver back (a fluent setter): `b.text("OK")`
    *  is the Button `b` is, whatever class declares `text`. A property
    *  whose fluent setter shares its name still READS as the property. */
@@ -99,6 +88,11 @@ export interface LangClass {
   readonly origin: ClassOrigin;
   /** Null for Object; everything else inherits Object when it names none. */
   readonly superclass: string | null;
+  /** Its superclass with type arguments, when it passes some on
+   *  (`class SortedList(of T) is List(of T)`). */
+  readonly superclassType?: Type;
+  /** Its type parameters (`Stack(of T)`, a sample's `T as Widget`). */
+  readonly typeParams?: readonly { readonly name: string; readonly bound?: Type }[];
   readonly description?: string;
   readonly members: readonly LangMember[];
   /** Help's page for it; none for the user's own classes. */
@@ -148,8 +142,8 @@ export interface ImportedUnit {
  *  a deck's `G` map. */
 export interface LangGlobal {
   readonly name: string;
-  /** Its value's class (`ListBox`), or the class it is (`Forms`). */
-  readonly type?: TypeRef;
+  /** Its value's type (`ListBox`), or the class it is (`Forms`, static). */
+  readonly type?: Type;
   /** A one-line headline for the hover and completion row: `Names: ListBox`. */
   readonly detail?: string;
   readonly description?: string;
@@ -229,8 +223,8 @@ export interface LanguageProvider {
 export interface Resolution {
   readonly kind: "local" | "param" | "field" | "member" | "class" | "global" | "this";
   readonly name: string;
-  /** The value's class after this step, when known. */
-  readonly type?: TypeRef;
+  /** The value's type after this step, when known. */
+  readonly type?: Type;
   /** The class and member, for a member. */
   readonly owner?: LangClass;
   readonly member?: LangMember;
@@ -407,6 +401,10 @@ export type DiagnosticCode =
   /** A verb the project declares that no `Verbs` static method answers
    *  (Wrench's rule, Project Properties ▸ Scripting). */
   | "unanswered-verb"
+  /** A document format the project exports that nothing answers: no
+   *  `Exports` static method, and not one the document is on its own
+   *  (Wrench's rule, Project Properties ▸ Document). */
+  | "unanswered-export"
   /** An import of another project that cannot be used: no file there, not
    *  a project, or a name it does not declare (Wrench's rule, F12). */
   | "library-import"

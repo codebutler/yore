@@ -9,6 +9,7 @@ export const WebViewLoadEvent = defineValue("WebViewLoadEvent", {
   wire: "gui/content.WebViewLoadEvent",
   description: "What a WebView's Load event carries.",
   docs: "",
-  fields: { source: t.optional(t.handle(classRef("WebView"))) },
+  typeParams: [{ name: "T", bound: "WebView" }],
+  fields: { source: t.typeParam("T", t.optional(t.handle(classRef("WebView")))) },
   fieldDocs: { source: "The object the event happened to: the one whose handler or block it is." },
 });

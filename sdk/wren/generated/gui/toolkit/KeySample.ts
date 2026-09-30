@@ -10,6 +10,7 @@ export const KeySample = defineValue("KeySample", {
   description:
     "A key going down or up on a widget (or inside it), and what the handler asks of it.",
   docs: "",
+  typeParams: [{ name: "T", bound: "Widget" }],
   fields: {
     kind: t.enum(["up", "down"]),
     key: t.string,
@@ -22,7 +23,7 @@ export const KeySample = defineValue("KeySample", {
     ctrl: t.bool,
     alt: t.bool,
     meta: t.bool,
-    source: t.optional(t.handle(classRef("Widget"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("Widget")))),
   },
   fieldDocs: {
     kind: 'Whether the key went "down" or "up".',

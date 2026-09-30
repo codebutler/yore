@@ -1057,7 +1057,7 @@ app:
   scheme: jot
   opens: [jot]
   document:
-    form: Jot            # the form that is one document's window
+    form: f_jot          # the form that is one document's window (its id)
     label: Jotter        # /Home/Library/Jotter/Drafts, /Home/Documents/Jotter
     type: jot            # the VFS record type (the file it makes)
     icon: note
@@ -1074,26 +1074,31 @@ form's own menus become the cfg's `extraMenuItems`. The program writes:
 
 ```wren
 import "gui/form" for Form
-import "system/documents" for Document
 
 class Jot is Form {
   Form_Load() {
-    var doc = Document.of(this)
-    body.value = doc.value
-    doc.onChange {|e| if (!e.local) body.value = e.value }
+    body.value = document.value
+    document.onChange {|e|
+      if (!e.local) body.value = e.value
+    }
   }
-  body_Change() { Document.of(this).set(body.value, "Typing") }
+  body_Change() { document.set(body.value, "Typing") }
 }
 ```
 
-`Document` is a system-made handle (private constructor) in
-`sdk/system/documents.ts`, which becomes `@wren-service`. It has:
-- `of(form)`;
+`document` is `Window.document`, a system-made handle (private
+constructor) in `sdk/gui/internal/document.ts`, made and attached by the
+runtime (`sdk/wren/runtime/document-runtime.ts`). Its Wren class is
+`Document` (`gui/document`); in TypeScript it is `WindowDocument`, because
+the toolkit's API gate keeps the DOM's name out. It has:
 - `path`, `name`, `isDraft`, `edited`, `value`;
 - `set(value, label)`: record one named history step, mark the document
   edited and save it, debounced, through `writeById(…, { window })`;
-- `markEdited()`, `save()`, `share()`;
+- `markEdited()`, `save()`, `share()` (G7.3);
 - `onChange {|e| e.value, e.local }`, `onPathChange`.
+
+(As first planned, a static `Document.of(form)`: the generator does not
+make a handle class's statics, and `this.document` reads better.)
 
 TypeScript apps may adopt it later. The six TS apps are not rewritten in
 G7.

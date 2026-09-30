@@ -1,0 +1,140 @@
+sdk/platform/code-editor-vendor.ts
+  s_d855e559231b49::t_6798e9172d66a4 114,1154,1190,1387,1653-1664,1667-1688,1718-1723,1726,1739-1740,2012-2026
+  s_d855e559231b49::t_5239882972ce34 2027
+apps/wrench/language-provider.ts
+  s_d855e559231b49::t_6798e9172d66a4 7-9,41-97,362-365,391,470-473
+apps/text/view.test.ts
+  s_d855e559231b49::t_6798e9172d66a4 59
+apps/wrench/view.ts
+  s_d855e559231b49::t_6798e9172d66a4 82,139-140,195-200,698-703,1394-1403,1509,1531-1536,1542,1899-1921,1924,1966-1976,1990-2001,2008,2014-2016,2057-2058
+sdk/wren/language/arguments.ts
+  s_d855e559231b49::t_6798e9172d66a4 1-176
+sdk/wren/typing/assign.ts
+  s_d855e559231b49::t_6798e9172d66a4 1-118
+sdk/wren/typing/binding.ts
+  s_d855e559231b49::t_6798e9172d66a4 1-77
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_d855e559231b49::t_6798e9172d66a4 644-660
+apps/wrench/language-provider.test.ts
+  s_d855e559231b49::t_6798e9172d66a4 552-607
+sdk/platform/drawing/kit-module.ts
+  s_d855e559231b49::t_6798e9172d66a4 1-32
+sdk/platform/renderer/types.ts
+  s_d855e559231b49::t_6798e9172d66a4 176-177
+apps/wrench/index.ts
+  s_d855e559231b49::t_6798e9172d66a4 22-23,25,605-622,702-712
+sdk/wren/language/arguments.test.ts
+  s_d855e559231b49::t_6798e9172d66a4 1-157
+apps/wrench/library-watch.ts
+  s_d855e559231b49::t_6798e9172d66a4 1-106
+vite.config.mts
+  s_d855e559231b49::t_6798e9172d66a4 4,231-232,239-240
+sdk/platform/renderer/code-editor-contract.ts
+  s_d855e559231b49::t_6798e9172d66a4 86-111,284-286
+apps/wrench/debug-model.ts
+  s_d855e559231b49::t_6798e9172d66a4 82-84,93-94,98
+sdk/wren/typing/print.ts
+  s_d855e559231b49::t_6798e9172d66a4 1-38
+sdk/wren/worker-client.ts
+  s_d855e559231b49::t_6798e9172d66a4 40-46,365
+sdk/wren/runtime/runtime.ts
+  s_d855e559231b49::t_6798e9172d66a4 248-249,251-252,256-266,2235-2236,2241,2243-2252
+sdk/gui/internal/widgets/code-editor.ts
+  s_d855e559231b49::t_6798e9172d66a4 21,44,161-167
+  s_d855e559231b49::t_43560957ab3643 168-169
+sdk/wren/typing/model.ts
+  s_d855e559231b49::t_6798e9172d66a4 1-160
+sdk/wren/language/service.test.ts
+  s_d855e559231b49::t_6798e9172d66a4 162-233
+sdk/wren/language/library.ts
+  s_d855e559231b49::t_6798e9172d66a4 9,278
+sdk/wren/typing/typing.test.ts
+  s_d855e559231b49::t_6798e9172d66a4 1-373
+sdk/gui/toolkit.ts
+  s_d855e559231b49::t_6798e9172d66a4 415-416
+sdk/platform/drawing/surface-host.ts
+  s_d855e559231b49::t_6798e9172d66a4 43
+sdk/platform/drawing/canvaskit-surface.ts
+  s_d855e559231b49::t_6798e9172d66a4 56-58,67-75,91-104,106-108
+apps/wrench/debug-model.test.ts
+  s_d855e559231b49::t_6798e9172d66a4 78-100
+apps/wrench/library-watch.test.ts
+  s_d855e559231b49::t_6798e9172d66a4 1-77
+sdk/platform/drawing/painter-worker-host.ts
+  s_d855e559231b49::t_6798e9172d66a4 19,23-27,85
+sdk/wren/runtime/libraries.test.ts
+  s_d855e559231b49::t_6798e9172d66a4 142-143,158-162
+sdk/wren/runtime/libraries.ts
+  s_d855e559231b49::t_6798e9172d66a4 123-124,149,177,221,255,257,262-263
+apps/wrench/help.md
+  s_d855e559231b49::t_6798e9172d66a4 890-902
+scripts/vite-directory-urls.test.js
+  s_d855e559231b49::t_6798e9172d66a4 2,30-47
+  s_d855e559231b49::t_a82c5d1729ef94 48
+sdk/wren/language/symbols.ts
+  s_d855e559231b49::t_6798e9172d66a4 673,895
+sdk/wren/language/editor.ts
+  s_d855e559231b49::t_6798e9172d66a4 260,317-343
+apps/help/sdk-index.json
+  s_d855e559231b49::t_6798e9172d66a4 1
+blog/2026-09-30-completion-inside-a-string.md
+  s_d855e559231b49::t_6798e9172d66a4 1-180
+sdk/platform/drawing/thread.ts
+  s_d855e559231b49::t_6798e9172d66a4 56-58
+scripts/poc/canvaskit-memory.poc.mjs
+  s_d855e559231b49::t_6798e9172d66a4 1-174
+sdk/wren/language/types.ts
+  s_d855e559231b49::t_6798e9172d66a4 9-10,44-46,87-90,131-144,409-411
+sdk/wren/typing/members.ts
+  s_d855e559231b49::t_6798e9172d66a4 1-129
+docs/superpowers/plans/2026-09-30-wrench-f12.md
+  s_d855e559231b49::t_6798e9172d66a4 59-66
+sdk/wren/language/service.ts
+  s_d855e559231b49::t_6798e9172d66a4 53-61,140-142,305-310,522,551,567-596,607,616,623,633,1057,1275,1295,1377,1396,1577-1578,1587-1600,1603,1615-1618,1623-1632,1653-1676,1679-1700,1702,1706,1708,1712-1764,1781,1899,2109,2165-2174
+  s_d855e559231b49::t_df19eb0471364d 2175
+sdk/wren/typing/parse.ts
+  s_d855e559231b49::t_6798e9172d66a4 1-149
+scripts/vite-directory-urls.mjs
+  s_d855e559231b49::t_6798e9172d66a4 12-19,37-49
+  s_d855e559231b49::t_11c5038c9f615f 50-52
+blog/2026-09-29-drawing-in-the-programs-thread.md
+  s_d855e559231b49::t_6798e9172d66a4 212-241
+sdk/wren/bindings/types.ts
+  s_d855e559231b49::t_6798e9172d66a4 43-44
+docs/wren-workers.md
+  s_d855e559231b49::t_6798e9172d66a4 142-165
+apps/wrench/view.test.ts
+  s_d855e559231b49::t_6798e9172d66a4 78-79
+sdk/platform/code-editor.ts
+  s_d855e559231b49::t_6798e9172d66a4 91-93,279
+.claude/rules/wren.md
+  s_d855e559231b49::t_6798e9172d66a4 92-101
+vendor/canvaskit/SOURCE.md
+  s_d855e559231b49::t_d97bc06b5283a7 3-11,14,18-19
+vendor/canvaskit/build-source.sh
+  s_d855e559231b49::t_4cdf99d8c007c1 20,22,24
+vendor/canvaskit/canvaskit.cjs
+  s_d855e559231b49::t_b0d21f60e9f492 24-26,33,51,78-82,84-85,91,93,160,184,196-197,199,237-244,247-248
+vendor/canvaskit/manifest.json
+  s_d855e559231b49::t_957f33ba881046 7-10,23-24
+vendor/canvaskit/patches/memory.patch
+  s_d855e559231b49::t_e8401fe895da8d 1-21
+vendor/canvaskit/write-source-manifest.mjs
+  s_d855e559231b49::t_8a4ee988c2b366 18-19,32-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "8a18596b147db2efbe9b93331665a079f186d97c",
+  "prompts": {},
+  "sessions": {
+    "s_d855e559231b49": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "80cfea47-cbe8-4b86-9fb4-a883140b9e70",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

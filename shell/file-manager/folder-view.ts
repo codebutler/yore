@@ -386,7 +386,7 @@ export function createFolderView(opts: {
       body?.dispose();
       body = new Span()
         .p(12)
-        .color(dangerColor())
+        .foreground(dangerColor())
         .uiFont()
         .selectable()
         .text("Render failed: " + (err?.message || err));
@@ -479,7 +479,7 @@ export function createFolderView(opts: {
       grid.child(
         new Span()
           .p(12)
-          .color(dangerColor())
+          .foreground(dangerColor())
           .uiFont()
           .selectable()
           .text("Cannot list " + currentPath + ": " + listErr.message),
@@ -628,7 +628,7 @@ export function createFolderView(opts: {
       return wrap.child(
         new Span()
           .p(12)
-          .color(dangerColor())
+          .foreground(dangerColor())
           .uiFont()
           .selectable()
           .text("Cannot list " + currentPath + ": " + listErr.message),
@@ -991,7 +991,7 @@ export function createFolderView(opts: {
       ? [
           new Span()
             .p(8)
-            .color(dangerColor())
+            .foreground(dangerColor())
             .uiFont()
             .selectable()
             .normalWhitespace()

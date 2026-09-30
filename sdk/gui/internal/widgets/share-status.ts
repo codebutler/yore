@@ -56,13 +56,13 @@ export class ShareStatus extends Box {
     const hover = disconnected ? warningColor(0.25) : shareColor(0.25);
     this.labelWidget.text(text);
     this.hidden(false)
-      .color(color)
-      .bg(background)
+      .paintForeground(color)
+      .paintBackground(background)
       .border(border)
       .paint({
         typography: { ...this.state.paint.typography, italic: connecting },
       })
-      .hover(new Style().bg(hover));
+      .hover(new Style().background(hover));
     return this;
   }
 

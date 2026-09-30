@@ -57,7 +57,7 @@ export function initTaskbar(): Widget {
     .flexRow()
     .items("stretch")
     .boxBorder()
-    .bg(windowColor())
+    .background(windowColor())
     .repeatingLinearGradient(0, [
       { color: transparentColor(), position: px(0) },
       { color: transparentColor(), position: px(1) },
@@ -66,7 +66,7 @@ export function initTaskbar(): Widget {
     ])
     .uiFont()
     .letterSpacing(0.05)
-    .color(foregroundColor(0.85))
+    .foreground(foregroundColor(0.85))
     .size(mobile ? 18 : 15);
   if (mobile) root.padTSafeArea();
   root.own(
@@ -118,7 +118,7 @@ export function initTaskbar(): Widget {
     .flexNone()
     .items("center")
     .justify("center")
-    .color(foregroundColor(0.85))
+    .foreground(foregroundColor(0.85))
     .cursor("pointer")
     .noDrag()
     .ariaLabel("Start menu")

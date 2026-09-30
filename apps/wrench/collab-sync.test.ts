@@ -253,17 +253,17 @@ describe("Wrench collaboration — undo is per peer", () => {
     expect(names(form(peer)).sort()).toEqual(["button1", "label1"]);
   });
 
-  test("undoing a rename takes its handler renames back with it", () => {
+  test("a new handler's wiring and method reach the peer; a rename leaves the method alone", () => {
     const { host, peer } = session();
     const button = place(form(host), "Button");
     form(host).ensureHandler("button1", "Click");
-    expect(form(peer).code.get()).toContain("button1_Click");
+    expect(control(form(peer), "button1").handlers).toEqual({ Click: "button1Click" });
+    expect(form(peer).code.get()).toContain("button1Click(e as PressSample(of Button))");
     expect(form(host).renameObject(button.id, "ok")).toBeNull();
-    expect(form(peer).code.get()).toContain("ok_Click");
+    expect(control(form(peer), "ok").handlers).toEqual({ Click: "button1Click" });
+    expect(form(peer).code.get()).toContain("button1Click(e as PressSample(of Button))");
     form(host).history.undo();
     expect(control(form(peer), "button1")).toBeDefined();
-    expect(form(peer).code.get()).toContain("button1_Click");
-    expect(form(peer).code.get()).not.toContain("ok_Click");
   });
 
   test("steps carry names across undo and redo (the History panel's contract)", () => {
@@ -306,11 +306,11 @@ describe("Wrench collaboration — conflicts", () => {
     converged(host, peer);
   });
 
-  test("two peers rename the same control at once: one name wins and its handlers are clean", () => {
+  test("two peers rename the same control at once: one name wins; its wiring is intact", () => {
     const { host, peer, net } = session();
     const button = place(form(host), "Button");
     form(host).ensureHandler("button1", "Click");
-    form(host).ensureHandler("button1", "GotFocus");
+    form(host).ensureHandler("button1", "Focus");
     net.offline();
     expect(form(host).renameObject(button.id, "ok")).toBeNull();
     expect(form(peer).renameObject(button.id, "cancel")).toBeNull();
@@ -318,10 +318,11 @@ describe("Wrench collaboration — conflicts", () => {
     const won = form(host).doc.get().controls[0]!.name;
     expect(["ok", "cancel"]).toContain(won);
     for (const side of [host, peer]) {
-      const code = form(side).code.get();
-      expect(code).toContain(`${won}_Click()`);
-      expect(code).toContain(`${won}_GotFocus()`);
-      expect(code).not.toMatch(/ok_\w*cancel|cancel_\w*ok/);
+      expect(control(form(side), won).handlers).toEqual({
+        Click: "button1Click",
+        Focus: "button1Focus",
+      });
+      expect(form(side).code.get()).toContain("button1Focus(e as WidgetFocusEvent(of Button))");
     }
     converged(host, peer);
   });

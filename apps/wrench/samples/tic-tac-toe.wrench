@@ -1,4 +1,4 @@
-version: 8
+version: 9
 project:
   name: ""
   description: ""
@@ -12,6 +12,8 @@ forms:
       height: 380
       resizable: false
       maximizable: false
+      handlers:
+        Load: formLoad
     controls:
       - id: c_board
         type: PictureBox
@@ -78,6 +80,8 @@ forms:
         height: 70
         tabIndex: 5
         parent: c_board
+        handlers:
+          Click: cell0Click
         props:
           text: ""
           font: display 48px
@@ -91,6 +95,8 @@ forms:
         height: 70
         tabIndex: 6
         parent: c_board
+        handlers:
+          Click: cell1Click
         props:
           text: ""
           font: display 48px
@@ -104,6 +110,8 @@ forms:
         height: 70
         tabIndex: 7
         parent: c_board
+        handlers:
+          Click: cell2Click
         props:
           text: ""
           font: display 48px
@@ -117,6 +125,8 @@ forms:
         height: 70
         tabIndex: 8
         parent: c_board
+        handlers:
+          Click: cell3Click
         props:
           text: ""
           font: display 48px
@@ -130,6 +140,8 @@ forms:
         height: 70
         tabIndex: 9
         parent: c_board
+        handlers:
+          Click: cell4Click
         props:
           text: ""
           font: display 48px
@@ -143,6 +155,8 @@ forms:
         height: 70
         tabIndex: 10
         parent: c_board
+        handlers:
+          Click: cell5Click
         props:
           text: ""
           font: display 48px
@@ -156,6 +170,8 @@ forms:
         height: 70
         tabIndex: 11
         parent: c_board
+        handlers:
+          Click: cell6Click
         props:
           text: ""
           font: display 48px
@@ -169,6 +185,8 @@ forms:
         height: 70
         tabIndex: 12
         parent: c_board
+        handlers:
+          Click: cell7Click
         props:
           text: ""
           font: display 48px
@@ -182,6 +200,8 @@ forms:
         height: 70
         tabIndex: 13
         parent: c_board
+        handlers:
+          Click: cell8Click
         props:
           text: ""
           font: display 48px
@@ -216,31 +236,34 @@ forms:
         width: 100
         height: 30
         tabIndex: 16
+        handlers:
+          Click: newButtonClick
         props:
           text: "&New Game"
     menus: []
     code: |
-      import "gui/form" for Form
+      import "gui/form" for Form, FormLoadEvent
       import "std/color" for Color
+      import "gui/toolkit" for PressSample, Button, Label
 
       class Game is Form {
-        Form_Load() {
+        formLoad(e as FormLoadEvent) {
           newGame_()
         }
 
-        newButton_Click() {
+        newButtonClick(e as PressSample(of Button)) {
           newGame_()
         }
 
-        cell0_Click() { play_(0) }
-        cell1_Click() { play_(1) }
-        cell2_Click() { play_(2) }
-        cell3_Click() { play_(3) }
-        cell4_Click() { play_(4) }
-        cell5_Click() { play_(5) }
-        cell6_Click() { play_(6) }
-        cell7_Click() { play_(7) }
-        cell8_Click() { play_(8) }
+        cell0Click(e as PressSample(of Label)) { play_(0) }
+        cell1Click(e as PressSample(of Label)) { play_(1) }
+        cell2Click(e as PressSample(of Label)) { play_(2) }
+        cell3Click(e as PressSample(of Label)) { play_(3) }
+        cell4Click(e as PressSample(of Label)) { play_(4) }
+        cell5Click(e as PressSample(of Label)) { play_(5) }
+        cell6Click(e as PressSample(of Label)) { play_(6) }
+        cell7Click(e as PressSample(of Label)) { play_(7) }
+        cell8Click(e as PressSample(of Label)) { play_(8) }
 
         newGame_() {
           _board = List.filled(9, "")

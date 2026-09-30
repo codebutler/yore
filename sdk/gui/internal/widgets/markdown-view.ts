@@ -241,7 +241,7 @@ export class MarkdownView extends Box {
     else this.paint({ typography: { ...this.state.paint.typography, family: undefined } });
     this.letterSpacing(look.tracking ?? "inherit");
     this.size(look.size ?? "inherit");
-    if (look.color) this.color(look.color);
+    if (look.color) this.paintForeground(look.color);
     else this.paint({ foreground: undefined });
     this.lineHeight(look.lineHeight).padX(look.padX).padY(look.padY);
     if (look.maxWidth !== null) this.maxW(look.maxWidth);
@@ -367,7 +367,7 @@ export class MarkdownView extends Box {
           .weight("bold");
         if (look.headingTracking !== null) heading.letterSpacing(look.headingTracking);
         if (look.headingFont) typeface(heading, look.headingFont);
-        if (look.headingColor) heading.color(look.headingColor);
+        if (look.headingColor) heading.foreground(look.headingColor);
         if (block.level === 6) heading.opacity(0.8);
         if (block.level === 1 && look.titleRule) heading.borderBottom(foregroundColor(0.2)).padB(6);
         return { widget: heading, below: look.headingGap[block.level <= 3 ? 0 : 1] };
@@ -392,7 +392,7 @@ export class MarkdownView extends Box {
               value:
                 (look.size ?? 16) * (typeof look.lineHeight === "number" ? look.lineHeight : 1.2),
             })
-            .bg(accentColor(0.08))
+            .background(accentColor(0.08))
             .rounded(4)
             .padY(12)
             .padX(14)
@@ -410,7 +410,7 @@ export class MarkdownView extends Box {
           const listEdge = (index: number) =>
             block.blocks.at(index)?.kind === "list" ? look.itemSpacing : 0;
           box
-            .bg(accentColor(0.07))
+            .background(accentColor(0.07))
             .borderLeft(accentColor(0.5), 3)
             .padT(top + listEdge(0))
             .padR(right)
@@ -425,7 +425,7 @@ export class MarkdownView extends Box {
           // The measure is the panel's text width; padding sits outside it.
           if (look.measure !== null) box.boxContent().maxW(look.measure);
         } else {
-          box.borderLeft(accentColor(0.5), 3).padY(2).padX(16).color(foregroundColor(0.8));
+          box.borderLeft(accentColor(0.5), 3).padY(2).padX(16).foreground(foregroundColor(0.8));
           if (look.measure !== null) box.maxW(look.measure);
         }
         for (const widget of children) box.child(widget);
@@ -486,7 +486,7 @@ export class MarkdownView extends Box {
           .w(dot)
           .h(dot)
           .mT(Math.round((line - dot) / 2))
-          .bg(foregroundColor());
+          .background(foregroundColor());
         if (block.marker !== "square") shape.rounded(dot);
         marker.child(shape);
       }
@@ -517,7 +517,7 @@ export class MarkdownView extends Box {
     const head = new TableRow();
     block.header.forEach((text, column) =>
       head.child(
-        cell(new TableHeaderCell(), column).text(text).bg(accentColor(0.1)).weight("bold"),
+        cell(new TableHeaderCell(), column).text(text).background(accentColor(0.1)).weight("bold"),
       ),
     );
     const body = new TableBody();
@@ -542,7 +542,7 @@ export class MarkdownView extends Box {
       .boxContent()
       .maxW("100%")
       .border(foregroundColor(0.25))
-      .bg(foregroundColor(0.04));
+      .background(foregroundColor(0.04));
     frame.child(image);
     if (block.caption)
       frame.child(
@@ -551,14 +551,14 @@ export class MarkdownView extends Box {
           .mT(4)
           .size(13)
           .italic()
-          .color(foregroundColor(0.7))
+          .foreground(foregroundColor(0.7))
           .textAlign("center"),
       );
     const missing = new Label(run("Figure not available on this disc."))
       .mT(4)
       .size(12)
       .italic()
-      .color(foregroundColor(0.5))
+      .foreground(foregroundColor(0.5))
       .hidden();
     frame.child(missing);
     const placed = { image, frame, missing };

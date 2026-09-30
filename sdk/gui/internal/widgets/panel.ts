@@ -29,20 +29,25 @@ export class Panel extends Box {
   /** Makes a panel, with a small caption title if one is given. */
   constructor(title?: string) {
     super();
-    this.flexCol().gap(6).border(accentColor(0.3)).bg(accentColor(0.04)).padX(10).padY(8);
+    this.flexCol()
+      .gap(6)
+      .border(accentColor(0.3))
+      .paintBackground(accentColor(0.04))
+      .padX(10)
+      .padY(8);
     if (title !== undefined) {
       this.titleWidget = new Label(title)
         .size(12)
         .uppercase()
         .letterSpacing(0.06)
-        .color(foregroundColor(0.6));
+        .foreground(foregroundColor(0.6));
       this.child(this.titleWidget);
     }
   }
 
   /** Drops the border, tint and padding: the panel only groups. */
   borderless(): this {
-    return this.borderNone().bg(transparentColor()).padX(0).padY(0);
+    return this.borderNone().paintBackground(transparentColor()).padX(0).padY(0);
   }
 
   /** Accent-tinted header band across the panel width. This is the retained
@@ -56,7 +61,7 @@ export class Panel extends Box {
       .padY(4)
       .size(15.2)
       .weight(700)
-      .bg(color)
+      .background(color)
       .borderBottom(foregroundColor(0.12));
     band.addChildren(Array.isArray(children) ? children : [children]);
     this.insert(band, 0);
@@ -73,7 +78,7 @@ export class Panel extends Box {
       .border(foregroundColor(0.15))
       .rounded(3)
       .clip()
-      .bg(windowColor())
+      .paintBackground(windowColor())
       .headerBand([new Icon(icon).w(16).h(16), new Span(title)]);
   }
 }

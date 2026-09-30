@@ -1,4 +1,4 @@
-version: 8
+version: 9
 project:
   name: ""
   description: ""
@@ -40,6 +40,8 @@ forms:
         width: 120
         height: 30
         tabIndex: 2
+        handlers:
+          Click: helloButtonClick
         props:
           text: Say Hello
     menus: []
@@ -47,9 +49,10 @@ forms:
       import "gui/form" for Form
       import "system/dialog" for Dialog
       import "gui/styled-text" for StyledText
+      import "gui/toolkit" for PressSample, Button
 
       class Form1 is Form {
-        helloButton_Click() {
+        helloButtonClick(e as PressSample(of Button)) {
           var name = nameText.value
           if (name == "") name = "World"
           // Format Markdown formats what the designer typed; text set from

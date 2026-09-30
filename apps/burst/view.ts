@@ -164,7 +164,7 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
     .gap(8)
     .padX(8)
     .padY(3)
-    .bg(accent(0.18))
+    .background(accent(0.18))
     .borderBottom(accent(0.5))
     .child(new Label().bindText(editName))
     .child(
@@ -190,7 +190,7 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
   canvas.shadow(fg(0.35), 0, 0, 0, 1);
   let resizable = false;
   const artboard = new Artboard()
-    .bg(fg(0.06))
+    .background(fg(0.06))
     .surface(canvas)
     .bindSurfaceSize(docSize)
     .onSurfaceResize((change) => opts.onDocResize(change));
@@ -233,7 +233,7 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
   statusbar.child(shareStatus).child(dock.panelsButton());
 
   const root = window;
-  root.flexCol().fill().bg(bgWindow()).color(fg()).children([banner, dock, statusbar]);
+  root.flexCol().fill().background(bgWindow()).foreground(fg()).children([banner, dock, statusbar]);
   return {
     root,
     canvas,

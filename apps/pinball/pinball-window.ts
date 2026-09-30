@@ -170,12 +170,12 @@ export interface PinballDriver {
 }
 
 export function createPinballDriver(container: Box, sink: PinballSink): PinballDriver {
-  const stage = new Box().relative().w(PF_W).h(PF_H).bg(fg(0.04));
+  const stage = new Box().relative().w(PF_W).h(PF_H).background(fg(0.04));
   container.child(stage);
   const canvasEl = new Canvas()
     .w(PF_W)
     .h(PF_H)
-    .bg(fg(0.03))
+    .background(fg(0.03))
     .radialGradient(
       "circle",
       [50, 35],
@@ -192,9 +192,9 @@ export function createPinballDriver(container: Box, sink: PinballSink): PinballD
     .justify("center")
     .gap(10)
     .font("'VT323', monospace")
-    .color(fg(0.95))
+    .foreground(fg(0.95))
     .textShadow(accent(0.6), 0, 0, 6)
-    .bg(accent(0.1))
+    .background(accent(0.1))
     .backdropBlur(1)
     .align("center")
     .cursor("pointer")
@@ -357,7 +357,7 @@ export function createPinballDriver(container: Box, sink: PinballSink): PinballD
     }
     overlay
       .child(new Label().text("GAME OVER").size(42).letterSpacing(0.04))
-      .child(new Label().text("Click to play again").size(18).color(fg(0.7)))
+      .child(new Label().text("Click to play again").size(18).foreground(fg(0.7)))
       .display("flex")
       .pulse(1600);
   }

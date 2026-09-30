@@ -70,7 +70,7 @@ export function transformedScrollFixture(kind: (typeof transformedScrollCases)[n
     .w(20)
     .h(20)
     .flexNone()
-    .bg(Color.rgb(255, 0, 0));
+    .background(Color.rgb(255, 0, 0));
   if (kind === "negative") {
     root.children([new Box().w(20).h(60).flexNone(), child.translate(0, -60)]);
   } else if (kind === "nested") {

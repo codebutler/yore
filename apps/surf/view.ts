@@ -298,7 +298,7 @@ function surfView(
               .padY(4)
               .padX(12)
               .size(12)
-              .color(fg(0.5))
+              .foreground(fg(0.5))
               .align("left")
           : undefined,
     });
@@ -581,7 +581,7 @@ function surfView(
     .inset(0)
     .fill()
     .noBorder()
-    .bg(bgWindow());
+    .background(bgWindow());
   // Route in-page navigation through Surf: links go through the navigator,
   // POST forms POST to the same peer, GET forms reload with a query string.
   // onLinkClick/submitPost are function declarations (hoisted), so this can
@@ -715,8 +715,8 @@ function surfView(
   const throbber = new Throbber("globe")
     .flexNone()
     .padX(10)
-    .color(accent(0.85))
-    .bg(accent(0.1))
+    .foreground(accent(0.85))
+    .background(accent(0.1))
     .borderLeft(accent(0.4))
     .borderBottom(accent(0.3))
     .boxBorder()

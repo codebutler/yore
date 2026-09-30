@@ -17,7 +17,7 @@
 // `localStorage["yore.wren.langDebug"]="1"` traces each unit's diagnostics
 // with the time they took (`[wren-lang] diagnostics`).
 
-import { typeEnd, type Token } from "../outline.ts";
+import { annotatedClass, findClass, typeEnd, type Token } from "../outline.ts";
 import { importSpans } from "./imports.ts";
 import { isLibraryImport } from "../module-names.ts";
 import { positionOf, trailingBlock, type UnitScopes } from "./scopes.ts";
@@ -27,6 +27,7 @@ import type {
   DiagnosticRepair,
   DiagnosticSeverity,
   LangClass,
+  LangHandler,
   LangDiagnostic,
   LangMember,
   LanguageProvider,
@@ -70,6 +71,68 @@ export interface DiagnosticsHost {
   /** The names a class's descendants declare (a value typed as the class
    *  may be one of them). */
   definedBelow(className: string): ReadonlySet<string>;
+  /** The unit's objects' events and the methods wired to them. */
+  handlers(unit: string): readonly LangHandler[];
+  /** A class's name and its ancestors', or null when one is not known. */
+  ancestry(className: string): readonly string[] | null;
+}
+
+/** Wired events: a method the handler class does not declare
+ *  (missing-handler), and a wired method that cannot take its event
+ *  (handler-mismatch) — more than one parameter, or a parameter annotated
+ *  with a class the event's value is not. An unannotated parameter, or one
+ *  whose type is more than a class (a union), is not checked. */
+function handlerRule(host: DiagnosticsHost, unitId: string, scopes: UnitScopes, report: Report) {
+  const wired = host.handlers(unitId).filter((h) => h.method !== null);
+  if (!wired.length) return;
+  const className = host.provider.handlerClass?.(unitId) ?? null;
+  const cls = className ? findClass(scopes.outline, className) : null;
+  if (!cls) return;
+  const whose = (h: LangHandler) =>
+    h.own ? `${cls.name}'s ${h.event}` : `${h.object}'s ${h.event}`;
+  const missing = new Set<string>();
+  for (const h of wired) {
+    const method = h.method!;
+    const m = cls.members.find((x) => x.name === method && x.kind === "method" && !x.isStatic);
+    if (!m) {
+      if (missing.has(method)) continue;
+      missing.add(method);
+      report(
+        cls.nameStart,
+        cls.nameStart + cls.name.length,
+        "error",
+        "missing-handler",
+        `${whose(h)} is wired to ${method}, which ${cls.name} does not declare.`,
+        [],
+        { kind: "handler-stub", method, sample: h.sample },
+      );
+      continue;
+    }
+    if (m.parameters.length > 1) {
+      report(
+        m.start,
+        m.start + method.length,
+        "warning",
+        "handler-mismatch",
+        `${method} handles ${whose(h)}, which passes one value: a handler takes one parameter.`,
+      );
+      continue;
+    }
+    const param = m.parameters[0];
+    const want = param?.type ? annotatedClass(param.type.text) : null;
+    const got = h.sample ? annotatedClass(h.sample) : null;
+    if (!param?.type || !want || !got) continue;
+    const ancestry = host.ancestry(got);
+    if (!ancestry || ancestry.includes(want)) continue;
+    report(
+      param.type.start,
+      param.type.end,
+      "warning",
+      "handler-mismatch",
+      `${whose(h)} passes a ${got}, which is not a ${want}.`,
+      h.sample ? [h.sample] : [],
+    );
+  }
 }
 
 /** The iterator protocol every Sequence answers; the library documents it
@@ -182,6 +245,7 @@ export function unitDiagnostics(host: DiagnosticsHost, unitId: string): LangDiag
     hiddenMembers(host, scopes, report);
     importRule(host, scopes, report);
     notImportedRule(host, unitId, scopes, report);
+    handlerRule(host, unitId, scopes, report);
     return found;
   });
   out.push(...(host.provider.diagnostics?.(unitId) ?? []));

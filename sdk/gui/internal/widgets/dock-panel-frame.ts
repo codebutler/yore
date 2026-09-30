@@ -102,7 +102,7 @@ export class DockPanelFrame extends Box {
     this.#items = items.map((item) => ({ ...item }));
     this.#active = signal(items.some((item) => item.id === active) ? active : items[0]!.id);
     this.#fromTab = items.length > 1;
-    this.flexCol().items("stretch").grow().minW(0).minH(0).bg(buttonColor());
+    this.flexCol().items("stretch").grow().minW(0).minH(0).paintBackground(buttonColor());
 
     this.#close = new IconButton("close", "Close panel")
       .w(20)
@@ -146,7 +146,7 @@ export class DockPanelFrame extends Box {
           .flexNone()
           .padX(4)
           .padY(1)
-          .bg(foregroundColor(0.03))
+          .background(foregroundColor(0.03))
           .child(this.#tools)
       : null;
     if (!this.#toolRow) this.#trailing.child(this.#tools);
@@ -261,7 +261,7 @@ export class DockPanelFrame extends Box {
       .uppercase()
       .letterSpacing(0.05)
       .opacity(0.7)
-      .bg(foregroundColor(0.05))
+      .background(foregroundColor(0.05))
       .cursor("grab")
       .touchAction("none")
       .noSelect()
@@ -321,7 +321,7 @@ export class DockPanelFrame extends Box {
       .flexRow()
       .items("end")
       .flexNone()
-      .bg(foregroundColor(0.05))
+      .background(foregroundColor(0.05))
       .child(tabs)
       .child(new Box().inlineFlex().items("center").flexNone().padX(4).child(this.#trailing));
   }

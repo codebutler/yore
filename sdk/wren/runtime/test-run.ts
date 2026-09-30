@@ -37,7 +37,7 @@ import { wrapPrintDocument } from "../generated/gui/printer/host.ts";
 import type { PrintOptions } from "../../gui/toolkit.ts";
 import { Form } from "../../gui/form.ts";
 import { controlType, type AnyControlInstance, type PropValue } from "./controls/registry.ts";
-import { findClass, handlerName, outline } from "./code-model.ts";
+import { findClass, outline } from "./code-model.ts";
 import {
   deliverIntent,
   makeProgram,
@@ -175,7 +175,7 @@ export interface TestRun {
    *  does: the form's method for it (the designer's pick, else the
    *  default), then a closure. `data` is what the Event carries beyond its
    *  type (`{ key: "Enter", serial: 1 }`). `object` is a control's name, or
-   *  the id of one code made. The startup form's Form_Load has already run. */
+   *  the id of one code made. The startup form's Load has already run. */
   fire(object: string, event: string, data?: object, form?: string): Promise<number>;
   /** The serials whose Event had preventDefault() called (held keys). */
   readonly prevented: number[];
@@ -318,19 +318,11 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   let madeSerial = 0;
   function routeOf(formId: string, controlId: string | null, event: string): EventRoute | null {
     const table = handlers.get(formId)!;
-    const spec = controlId === null ? null : all.get(controlId)!.spec;
-    const picked = spec?.handlers?.[event];
-    let method: string | null = null;
-    if (picked !== undefined) method = table.has(picked) ? picked : null;
-    else if (!spec || spec.name) {
-      const named = handlerName(spec ? spec.name : "Form", event);
-      if (table.has(named)) method = named;
-    }
-    if (method === null) return null;
-    return {
-      method,
-      arity: table.get(method) ?? 0,
-    };
+    const wired =
+      controlId === null ? forms.get(formId)!.doc.form.handlers : all.get(controlId)!.spec.handlers;
+    const method = wired?.[event];
+    if (method === undefined || !table.has(method)) return null;
+    return { method, arity: table.get(method) ?? 0 };
   }
   let bindings: HostBindings | null = null;
   /** The prelude's dispatcher block (WrenchHost_.listen_). */
@@ -586,6 +578,8 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
             loaded.add(id);
             menusOf(id);
             return null;
+          case "route":
+            return routeOf(id, null, String(arg))?.method ?? null;
           case "show":
             visible.add(id);
             return null;

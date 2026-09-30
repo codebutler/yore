@@ -131,7 +131,7 @@ export class Artboard extends Box {
       .borderRight(accentColor(0.15))
       .borderBottom(accentColor(0.15))
       .shadow(accentColor(0.25), 1, 1, 0, 0, true)
-      .bg(windowColor());
+      .paintBackground(windowColor());
 
     this.#stage = new Box().absolute().top(INSET).left(INSET);
     this.#outline = new Box()
@@ -232,7 +232,7 @@ export class Artboard extends Box {
         .absolute()
         .w(7)
         .h(7)
-        .bg(foregroundColor(0.85))
+        .background(foregroundColor(0.85))
         .border(windowColor())
         .boxContent()
         .z(5)

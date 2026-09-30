@@ -206,10 +206,10 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
         .size(13)
         .lineHeight(1.2)
         .noBorder()
-        .bg(transparent())
-        .color(fg(0.7))
+        .background(transparent())
+        .foreground(fg(0.7))
         .cursor("pointer")
-        .hover(new Style().bg(fg(0.1)))
+        .hover(new Style().background(fg(0.1)))
         .bindSelected(computed(() => selectedLetter.get() === L))
         .selectedSolid()
         .onClick(() => {
@@ -254,7 +254,12 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
       );
     })
     .grow();
-  const hint = new Box().p(10).color(fg(0.6)).italic().bindText(hintText).bindVisible(hintShown);
+  const hint = new Box()
+    .p(10)
+    .foreground(fg(0.6))
+    .italic()
+    .bindText(hintText)
+    .bindVisible(hintShown);
   vlist.child(hint);
 
   const listCol = new Box()
@@ -330,7 +335,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   const statusbar = new StatusBar().flexNone().child(new Label().bindText(status));
 
   const root = cx.window;
-  root.fill().bg(bgWindow()).child(toolbar).child(main).child(statusbar);
+  root.fill().background(bgWindow()).child(toolbar).child(main).child(statusbar);
 
   // ── List rendering ──────────────────────────────────────────────────
 

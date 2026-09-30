@@ -147,7 +147,7 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
       .children([
         new Box().flexCol().grow().minH(0).child(grid),
         // Two lines' room, so a longer line wraps instead of being cut.
-        new Label().h(40).lineHeight(1.25).color(fg(0.8)).bindText(computed(description)),
+        new Label().h(40).lineHeight(1.25).foreground(fg(0.8)).bindText(computed(description)),
       ]);
   }
 
@@ -214,7 +214,7 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
       grid.child(
         new Span()
           .p(12)
-          .color(dangerColor())
+          .foreground(dangerColor())
           .uiFont()
           .selectable()
           .text(`Cannot list ${path}: ${error instanceof Error ? error.message : String(error)}`),
@@ -291,12 +291,12 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
         .flexRow()
         .items("center")
         .gap(6)
-        .children([up, new Label().ellipsis().color(fg(0.8)).bindText(folder)]),
+        .children([up, new Label().ellipsis().foreground(fg(0.8)).bindText(folder)]),
       folderHost,
       new Label()
         .h(40)
         .lineHeight(1.25)
-        .color(fg(0.8))
+        .foreground(fg(0.8))
         .text("Double-click a folder to open it, a project to load it."),
     ]);
 

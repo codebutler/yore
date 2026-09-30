@@ -33,6 +33,7 @@ import {
   type FormPropKey,
   setProp,
   setTabIndex,
+  setFormHandler,
   setHandler,
   type ControlSpec,
   type FormDoc,
@@ -51,6 +52,7 @@ import {
   anchorValue,
 } from "../../sdk/wren/runtime/layout.ts";
 import { findClass, outline } from "../../sdk/wren/runtime/code-model.ts";
+import { FORM_EVENTS } from "../../sdk/wren/runtime/prelude.ts";
 
 /** The form's own rows: what the designer stores about a form (FormSpec) —
  *  its toolkit Form's title, content size and background, the frame switches
@@ -141,7 +143,7 @@ export const FORM_PROPS: readonly PropSpec[] = [
     label: "AllowDrop",
     kind: "boolean",
     description:
-      "Whether things can be dropped on the running form: dragged controls and files from Filer raise Form_DragOver and Form_Drop. A control that allows drops (its Allow Drop and Drop Filter) takes what lands on it.",
+      "Whether things can be dropped on the running form: dragged controls and files from Filer raise the form's DragOver and Drop. A control that allows drops (its Allow Drop and Drop Filter) takes what lands on it.",
   },
 ];
 
@@ -214,7 +216,7 @@ function readOnly(spec: PropSpec, why: string): PropSpec {
  *  minus `(Name)`, which cannot mean anything for two controls at once. */
 export function specsFor(doc: FormDoc, ids: readonly string[]): readonly PropSpec[] {
   const controls = selectedControls(doc, ids);
-  if (!controls.length) return formSpecs(doc);
+  if (!controls.length) return [...formSpecs(doc), ...eventRows(doc, FORM_EVENTS)];
   const types = [...new Set(controls.map((c) => c.type))];
   let specs = controlType(types[0]!).props;
   for (const type of types.slice(1)) {
@@ -240,11 +242,13 @@ function placementSpecs(
   return flowed.length ? specs : [...specs, ANCHOR_SPEC];
 }
 
-// ── Events rows (F11) ───────────────────────────────────────────────────
-// One row per event the selection shares: which method handles it. Blank is
-// the default `<Name>_<Event>` handler; a method picked here gets the event
-// (e.source is the control), so any controls — of any types — can share it. Picking for a
-// multi-selection hands every selected control's event to the method.
+// ── Events rows (F11, T3) ─────────────────────────────────────────────────
+// One row per event the selection shares (the form's own, with nothing
+// selected): which method it runs. This is the only wiring there is — a
+// method's name means nothing, and an event with no method runs nothing. The
+// method gets the event (e.source is the control), so any controls — of any
+// types — can share it. Picking for a multi-selection wires every selected
+// control's event to the method.
 
 /** An Events row's key: "on:Click". */
 export const EVENT_KEY = "on:";
@@ -256,15 +260,17 @@ export function eventOfKey(key: string): string | null {
   return key.startsWith(EVENT_KEY) ? key.slice(EVENT_KEY.length) : null;
 }
 
-/** Methods an event can be handed to: the form class's instance methods,
- *  plus any name a control already names (kept visible when its method was
- *  deleted or is not written yet). Sorted. */
+/** Methods an event can be wired to: the form class's instance methods,
+ *  plus any name something is already wired to (kept visible when its
+ *  method was deleted or is not written yet). Sorted. */
 export function handlerChoices(doc: FormDoc): string[] {
   const names = new Set<string>();
   for (const m of findClass(outline(doc.code), doc.form.name)?.members ?? [])
     if (m.kind === "method") names.add(m.name);
+  for (const method of Object.values(doc.form.handlers ?? {})) names.add(method);
   for (const c of doc.controls)
     for (const method of Object.values(c.handlers ?? {})) names.add(method);
+  for (const m of doc.menus) if (m.handler) names.add(m.handler);
   return [...names].sort((a, b) => a.localeCompare(b));
 }
 
@@ -274,14 +280,19 @@ function eventSpecs(doc: FormDoc, controls: readonly ControlSpec[]): PropSpec[] 
   const shared = controlType(first.type).events.filter((e) =>
     rest.every((c) => controlType(c.type).events.some((o) => o.name === e.name)),
   );
+  return eventRows(doc, shared);
+}
+
+/** One Events row per event: which method it runs. */
+function eventRows(doc: FormDoc, events: readonly { readonly name: string }[]): PropSpec[] {
   const choices = handlerChoices(doc);
-  return shared.map((e) => ({
+  return events.map((e) => ({
     key: EVENT_KEY + e.name,
     label: e.name,
     kind: "enum" as const,
-    description: `Which method handles ${e.name}. (default) is the control's own <Name>_${e.name}(${e.params.join(", ")}). A method picked here gets the event — e.source is the control, and for key and mouse events e.key, e.x, e.shift … — so several controls can share it. It runs for the user only, never when code sets a property.`,
+    description: `The method ${e.name} runs, or (none): nothing runs. The method gets the event as its one parameter — e.source is what it happened to, and a key or mouse event has e.key, e.x, e.shift … — so several controls can share one. It runs for the user only, never when code sets a property.`,
     options: [
-      { value: "", label: "(default)" },
+      { value: "", label: "(none)" },
       ...choices.map((name) => ({ value: name, label: name })),
       { value: NEW_HANDLER, label: "New handler…" },
     ],
@@ -292,7 +303,8 @@ function eventSpecs(doc: FormDoc, controls: readonly ControlSpec[]): PropSpec[] 
 export function sectionsSignature(doc: FormDoc, ids: readonly string[]): string {
   const controls = selectedControls(doc, ids);
   // The form's window switches decide which of its rows are read-only.
-  if (!controls.length) return `form|${doc.form.titlebar}|${doc.form.resizable}`;
+  if (!controls.length)
+    return `form|${doc.form.titlebar}|${doc.form.resizable}|${handlerChoices(doc).join(",")}`;
   // The Events rows offer the form's methods.
   const choices = handlerChoices(doc).join(",");
   const types = [...new Set(controls.map((c) => c.type))].sort();
@@ -382,12 +394,13 @@ export function toGridValue(value: PropValue): GridValue {
 }
 
 export function readProp(doc: FormDoc, control: ControlSpec | null, key: string): PropValue {
+  const event = eventOfKey(key);
+  if (!control && event !== null) return doc.form.handlers?.[event] ?? "";
   if (!control) {
-    // Every form row is the FormSpec field of the same name.
+    // Every other form row is the FormSpec field of the same name.
     const form = doc.form as unknown as Readonly<Record<string, PropValue | undefined>>;
     return FORM_PROPS.some((p) => p.key === key) ? (form[key] ?? null) : null;
   }
-  const event = eventOfKey(key);
   if (event !== null) return control.handlers?.[event] ?? "";
   switch (key) {
     case "font": {
@@ -575,15 +588,17 @@ export function applyPropertyEdit(
     throw new PropertyEditError(`${spec.label} is read-only here. ${spec.description}`);
   const next = coerce(spec, value, phase !== "preview");
   const controls = selectedControls(doc, ids);
+  const event = eventOfKey(key);
+  if (event !== null && next === NEW_HANDLER)
+    throw new PropertyEditError("Name the new handler first.");
   if (!controls.length) {
+    if (event !== null) return setFormHandler(doc, event, next === "" ? null : String(next));
     if (key === "name") return renameForm(doc, String(next), reserved, elsewhere);
     // Every other form row is the FormSpec field of the same name; `coerce`
     // has checked the value against its row (an enum's options, a colour).
     return setFormProp(doc, key as FormPropKey, next as never);
   }
-  const event = eventOfKey(key);
   if (event !== null) {
-    if (next === NEW_HANDLER) throw new PropertyEditError("Name the new handler first.");
     return setHandler(
       doc,
       controls.map((c) => c.id),

@@ -8,6 +8,7 @@ import { Color } from "../../../std/color.ts";
 import { Font } from "../../../std/font.ts";
 import { effect, root } from "../../../std/signal.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
+import { Badge } from "./badge.ts";
 import { Box } from "./box.ts";
 import { ComboBox } from "./combo-box.ts";
 import { Input } from "./input.ts";
@@ -35,6 +36,20 @@ test("background and foreground take Colors, and null restores the widget's own"
   expect(input.state.paint.background).toEqual(own);
   const label = new Label("x").foreground(Color.parse("#336699")!);
   expect(label.getForeground()?.toString()).toBe("#336699");
+});
+
+test("a widget's own look is the default background(null) returns to", () => {
+  // Badge paints its own accent fill as it builds (paintBackground): a
+  // user's colour overrides it, and null brings the badge's fill back.
+  const badge = new Badge("3");
+  const own = badge.state.paint.background;
+  expect(own).toBeDefined();
+  expect(badge.getBackground()).toBeNull();
+  badge.background(Color.danger);
+  expect(badge.state.paint.background).not.toEqual(own);
+  badge.background(null);
+  expect(badge.state.paint.background).toEqual(own);
+  expect(badge.getBackground()).toBeNull();
 });
 
 test("font takes a Font value and reads one back", () => {

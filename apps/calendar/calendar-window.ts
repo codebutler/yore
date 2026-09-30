@@ -46,7 +46,7 @@ export function createCalendarDriver(opts: CalendarDriverOpts): CalendarDriver {
     .lineHeight(1.2)
     .padX(4)
     .padY(0)
-    .color(fg())
+    .foreground(fg())
     .border(accent(0.4))
     .child(new Icon("chevron-left").w(12).h(12))
     .onClick(() => {
@@ -60,7 +60,7 @@ export function createCalendarDriver(opts: CalendarDriverOpts): CalendarDriver {
     .lineHeight(1.2)
     .padX(4)
     .padY(0)
-    .color(fg())
+    .foreground(fg())
     .border(accent(0.4))
     .child(new Icon("chevron-right").w(12).h(12))
     .onClick(() => {
@@ -76,7 +76,7 @@ export function createCalendarDriver(opts: CalendarDriverOpts): CalendarDriver {
   function renderMini(): void {
     label.text(formatMonthYear(browsing));
     const cells = WEEKDAY_SHORT.map((weekday) =>
-      new Span().align("center").size(11).color(fg(0.6)).text(weekday),
+      new Span().align("center").size(11).foreground(fg(0.6)).text(weekday),
     );
     const today = new Date(now());
     const focus = opts.getFocus();
@@ -96,10 +96,10 @@ export function createCalendarDriver(opts: CalendarDriverOpts): CalendarDriver {
         .size(12)
         .lineHeight(1.4)
         .align("center")
-        .color(outside ? fg(0.35) : fg())
+        .foreground(outside ? fg(0.35) : fg())
         .border(isToday ? accent(0.6) : transparent())
-        .bg(isToday ? accent(0.18) : transparent())
-        .hover(new Style().bg(accent(0.18)))
+        .background(isToday ? accent(0.18) : transparent())
+        .hover(new Style().background(accent(0.18)))
         .onClick(() => {
           browsing = startOfMonth(day);
           opts.onPickDay(new Date(day));

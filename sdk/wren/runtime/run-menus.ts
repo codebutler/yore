@@ -9,8 +9,6 @@
 import { Menu } from "../../gui/toolkit.ts";
 import type { FormDoc, MenuItemSpec } from "./form-model.ts";
 import { menuChildren } from "./menu-model.ts";
-import { findClass, handlersFor, type Outline } from "./code-model.ts";
-import { eventObjects } from "./prelude.ts";
 
 /** One loaded form's menus. */
 export interface FormMenus {
@@ -47,28 +45,11 @@ export function buildFormMenus(doc: FormDoc): FormMenus {
   return { root, byId, specOf };
 }
 
-/** The handler a menu item's Click runs on its form, when one exists in the
- *  form's code: its Handler method, or `<Name>_Click`. Method name → the
- *  number of parameters it declares (the boot class's raise table). */
-export function menuHandlers(doc: FormDoc, o: Outline): Map<string, number> {
-  const out = new Map<string, number>();
-  for (const [name, h] of handlersFor(o, doc.form.name, eventObjects([], doc.menus)))
-    if (h.object !== "Form") out.set(name, h.member.params.length);
-  const cls = findClass(o, doc.form.name);
-  for (const m of doc.menus) {
-    if (!m.handler) continue;
-    const member = cls?.members.find((x) => x.kind === "method" && x.name === m.handler);
-    if (member) out.set(member.name, member.params.length);
-  }
-  return out;
-}
-
 /** The method a click on the item `spec` designed runs on its form, or null. */
 export function menuMethod(
   spec: MenuItemSpec,
   handlers: ReadonlyMap<string, number>,
 ): string | null {
-  if (spec.separator || !spec.name) return null;
-  const method = spec.handler ?? `${spec.name}_Click`;
-  return handlers.has(method) ? method : null;
+  if (spec.separator || !spec.handler) return null;
+  return handlers.has(spec.handler) ? spec.handler : null;
 }

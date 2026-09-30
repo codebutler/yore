@@ -76,7 +76,7 @@ function buildAppsSub(): DataTable {
                 .size(18)
                 .mR(8)
                 .lineAlign("middle")
-                .color(fg(0.85))
+                .foreground(fg(0.85))
             : "",
           launchCell(r),
           r.label || "",
@@ -97,12 +97,12 @@ function launchCell(r: CatalogAppRow): Widget {
     .minW(0)
     .p(0)
     .borderNone()
-    .bg(transparent())
+    .background(transparent())
     .size(15)
-    .color(accent(0.95))
+    .foreground(accent(0.95))
     .underline(accent(0.4))
-    .hover(new Style().bg(transparent()).underline(accent(0.95)))
-    .active(new Style().bg(transparent()))
+    .hover(new Style().background(transparent()).underline(accent(0.95)))
+    .active(new Style().background(transparent()))
     .tooltip(`Launch ${r.id}`)
     .onClick(() => void openApp(r.id));
 }

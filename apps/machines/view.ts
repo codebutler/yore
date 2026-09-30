@@ -214,7 +214,7 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
       .padY(7)
       .cursor("pointer")
       .borderBottom(fg(0.06), 1)
-      .hover(new Style().bg(fg(0.05)))
+      .hover(new Style().background(fg(0.05)))
       .bindSelected(isSelected)
       .selectedSolid()
       .child(
@@ -243,7 +243,7 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
   // exact same line between the panes, so the sidebar's own border is
   // dropped here to avoid doubling it — a convergence onto the canonical
   // widget, not a visual change (same color/thickness at rest).
-  const sidebar = new Box().relative().scroll().thinScrollbar().bg(fg(0.03));
+  const sidebar = new Box().relative().scroll().thinScrollbar().background(fg(0.03));
   sidebar.children([list, listEmpty]);
 
   // ── Details pane ──
@@ -328,7 +328,7 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
       .border(fg(0.15))
       .rounded(3)
       .clip()
-      .bg(bgWindow())
+      .background(bgWindow())
       .headerBand([new Icon("globe").w(16).h(16), new Span("Network")])
       .child(rowsBox);
   }
@@ -351,7 +351,7 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
     .linearGradient(160, [{ color: rgb(42, 42, 42) }, { color: rgb(5, 5, 5) }])
     .border(fg(0.3))
     .rounded(4)
-    .color(rgb(232, 232, 232))
+    .foreground(rgb(232, 232, 232))
     .weight(700)
     .uppercase()
     .letterSpacing(0.04)

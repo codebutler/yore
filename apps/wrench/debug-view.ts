@@ -224,7 +224,7 @@ function quickWatchBody(opts: QuickWatchOpts): { body: Box; input: Input } {
       tree,
       new Label("Evaluating runs the code: a method or property the expression calls really runs.")
         .size(12)
-        .color(fg(0.55)),
+        .foreground(fg(0.55)),
     ]);
   void run();
   return { body, input };

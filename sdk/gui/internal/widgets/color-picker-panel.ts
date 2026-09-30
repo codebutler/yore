@@ -270,7 +270,7 @@ export class ColorPickerPanel extends Box {
       .padX(6)
       .padY(6)
       .border(accentColor(0.55))
-      .bg(windowColor())
+      .paintBackground(windowColor())
       .shadow(accentColor(0.2), 2, 2, 0)
       .semantics({ role: "group", label: "Color picker" });
 
@@ -312,9 +312,9 @@ export class ColorPickerPanel extends Box {
       .padX(4)
       .padY(0)
       .boxBorder()
-      .bg(inputColor())
+      .background(inputColor())
       .border(foregroundColor(0.3))
-      .color(foregroundColor(0.9))
+      .foreground(foregroundColor(0.9))
       .value(this.#fieldText(this.#initial))
       .placeholder("#rrggbb")
       .semantics({ label: "Hex color" });
@@ -586,7 +586,7 @@ export class ColorPickerPanel extends Box {
       .boxBorder()
       .border(foregroundColor(0.35))
       .bindVisible(computed(() => !this.#split.get()));
-    whole.own(effect(() => whole.bg(this.#current.get())));
+    whole.own(effect(() => whole.background(this.#current.get())));
     const halves = new Box()
       .flexRow()
       .gap(2)
@@ -613,7 +613,7 @@ export class ColorPickerPanel extends Box {
     button.own(
       effect(() => {
         const color = this.#current.get();
-        if (this.#split.get()) button.bg(Color.hex(this.#hexIn(color, half)));
+        if (this.#split.get()) button.background(Color.hex(this.#hexIn(color, half)));
         const active = this.#half.get() === half;
         button.border(active ? accentColor(0.95) : foregroundColor(0.35), active ? 2 : 1);
         button.semantics({ pressed: active });
@@ -648,7 +648,7 @@ export class ColorPickerPanel extends Box {
   #swatch(entry: SwatchEntry, index: number): Widget {
     const check = new Icon("check")
       .size(11)
-      .color(foregroundColor())
+      .foreground(foregroundColor())
       .semantics({ focusable: false });
     const button = new Button("ghost-button")
       .h(SWATCH_HEIGHT)
@@ -662,7 +662,7 @@ export class ColorPickerPanel extends Box {
       .boxBorder()
       // The swatch is painted from the value itself: a theme swatch follows
       // the theme, an adaptive recent follows the mode.
-      .bg(entry.color)
+      .background(entry.color)
       .cursor("pointer")
       .tooltip(entry.label)
       .semantics({ label: entry.label })

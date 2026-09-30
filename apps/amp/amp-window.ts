@@ -112,7 +112,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
       .size(16)
       .lineHeight(1.1)
       .align("left")
-      .color(fg(0.9))
+      .foreground(fg(0.9))
       .nowrap()
       .wFull()
       .clip();
@@ -163,7 +163,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
       .thinScrollbar()
       .hFull()
       .minH(0)
-      .bg(accent(0.04))
+      .background(accent(0.04))
       .uiFont()
       .size(14)
       .reorderable({
@@ -189,7 +189,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     list.clearChildren();
     store.library.forEach((item, i) => {
       const number = new Span(String(i + 1).padStart(2, "0"))
-        .color(fg(0.45))
+        .foreground(fg(0.45))
         .minW(22)
         .align("right");
       const title = new Span(item.title).grow().minW(0).ellipsis();
@@ -198,7 +198,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
         .w(12)
         .h(12)
         .minW(12)
-        .color(fg(0.55))
+        .foreground(fg(0.55))
         .hidden();
       const state = {
         row: new Box(),
@@ -213,7 +213,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
         .padY(3)
         .padX(8)
         .cursor("pointer")
-        .color(fg(0.75))
+        .foreground(fg(0.75))
         .when(i < store.library.length - 1, (row) => row.borderBottom(accent(0.15), 1, "dashed"))
         .reorderItem(item.file)
         .onClick(() => cb.onPlayTrack(item))
@@ -236,7 +236,9 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     current = store.currentItem.get()?.file ?? null,
   ): void {
     const active = file === current;
-    state.row.bg(accent(active ? 0.18 : state.hovered ? 0.08 : 0)).color(fg(active ? 1 : 0.75));
+    state.row
+      .background(accent(active ? 0.18 : state.hovered ? 0.08 : 0))
+      .foreground(fg(active ? 1 : 0.75));
   }
 
   function highlightPlaylist(file: string | null): void {
@@ -282,8 +284,8 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
       .cursor("pointer")
       .fill()
       .borderNone()
-      .bg(accent(isMobile() ? 0.18 : 0.05))
-      .color(accent(0.9))
+      .background(accent(isMobile() ? 0.18 : 0.05))
+      .foreground(accent(0.9))
       .pixelated();
     host.child(canvas);
     vizCanvas = canvas;

@@ -129,7 +129,7 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
 
   const tree = new Tree()
     .padY(4)
-    .color(fg(0.9))
+    .foreground(fg(0.9))
     .onSelect((id, kind) => {
       if (kind === "leaf") select(id);
     })
@@ -158,7 +158,13 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
       void loadAppModule("surf").then((m) => m?.openUrl?.(href) ?? m?.show?.());
     }
   });
-  const articlePane = new Box().grow().minW(0).minH(0).scrollY().bg(bgWindow()).child(article);
+  const articlePane = new Box()
+    .grow()
+    .minW(0)
+    .minH(0)
+    .scrollY()
+    .background(bgWindow())
+    .child(article);
 
   async function renderContent(value: string): Promise<void> {
     let md: string;
@@ -266,7 +272,7 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
       new Label()
         .mL(10)
         .size(13)
-        .color(fg(0.7))
+        .foreground(fg(0.7))
         .clip()
         .nowrap()
         .ellipsis()
@@ -371,7 +377,7 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
         .flexNone()
         .borderBottom(accent(0.15)),
     )
-    .child(new Label().padX(10).padY(4).size(13).color(fg(0.6)).bindText(searchStatus))
+    .child(new Label().padX(10).padY(4).size(13).foreground(fg(0.6)).bindText(searchStatus))
     .child(
       each(
         searchResults,
@@ -400,7 +406,7 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
   const leftPane = new Box()
     .flexCol()
     .minH(0)
-    .bg(accent(0.04))
+    .background(accent(0.04))
     .child(paneTabs)
     .child(paneTabs.panes);
 

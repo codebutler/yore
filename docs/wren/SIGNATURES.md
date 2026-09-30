@@ -1873,8 +1873,6 @@ The base of every widget: its text, children, layout, colours and input events.
 - `border(_,_)` → `gui/toolkit.Widget.border` — `border(color: Color, width: num?)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
 - `border(_,_,_)` → `gui/toolkit.Widget.border` — `border(color: Color, width: num?, pattern: ("solid" | "dashed" | "dotted")?)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
 - `noBorder()` → `gui/toolkit.Widget.noBorder` — `noBorder()`. Removes the widget's border.
-- `color(_)` → `gui/toolkit.Widget.color` — `color(value: Color)`. Sets the colour of the widget's text.
-- `bg(_)` → `gui/toolkit.Widget.bg` — `bg(value: Color)`. Sets the widget's background colour.
 - `opacity(_)` → `gui/toolkit.Widget.opacity` — `opacity(value: num)`. Sets how opaque the widget is, from 0 (invisible) to 1.
 - `colorScheme()` → `gui/toolkit.Widget.colorScheme` — `colorScheme()`. Paint this subtree as the desktop would in light or dark mode — theme colours and light/dark pairs resolve for that mode, in the user's current accent — whatever mode the desktop is in; null follows the desktop. For previews (Wrench's designer), not for app chrome.
 - `colorScheme(_)` → `gui/toolkit.Widget.colorScheme` — `colorScheme(mode: ("light" | "dark")?)`. Paint this subtree as the desktop would in light or dark mode — theme colours and light/dark pairs resolve for that mode, in the user's current accent — whatever mode the desktop is in; null follows the desktop. For previews (Wrench's designer), not for app chrome.
@@ -2338,8 +2336,8 @@ A titled, bordered box that groups related content. `section(icon, title)` makes
 How a widget looks in one of its states: a background, a colour, a border, an outline, a weight… Build one and give it to the state: `hover(style)`, `active(style)`, `selectedStyle(style)`, `focusStyle(style)`. Only what it sets changes; the rest stays the widget's own.
 
 - `static new()` (Wren) — `new()`. Makes an empty style: it changes nothing until you set something.
-- `bg(_)` → `gui/toolkit.Style.bg` — `bg(value: Color)`. Sets the background colour.
-- `color(_)` → `gui/toolkit.Style.color` — `color(value: Color)`. Sets the text colour.
+- `background(_)` → `gui/toolkit.Style.background` — `background(value: Color)`. Sets the background colour.
+- `foreground(_)` → `gui/toolkit.Style.foreground` — `foreground(value: Color)`. Sets the text colour.
 - `opacity(_)` → `gui/toolkit.Style.opacity` — `opacity(value: num)`. Sets how opaque the widget is, from 0 (invisible) to 1.
 - `weight(_)` → `gui/toolkit.Style.weight` — `weight(value: "normal" | "bold" | "medium" | num)`. Sets the text's weight: "normal", "medium", "bold", or a number (400, 700).
 - `border(_)` → `gui/toolkit.Style.border` — `border(color: Color)`. Sets a border all round: its colour, width in pixels and pattern.

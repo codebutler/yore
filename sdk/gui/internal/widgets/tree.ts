@@ -187,9 +187,9 @@ class TreeRow extends Box {
       .padY(1)
       .padR(4)
       .cursor("pointer")
-      .hover(new Style().bg(accentColor(0.08)))
+      .hover(new Style().background(accentColor(0.08)))
       .bindSelected(this.#selected)
-      .selectedStyle(new Style().bg(accentColor(0.22)))
+      .selectedStyle(new Style().background(accentColor(0.22)))
       // One press handler: a consumed press stops the widget's other handlers,
       // so the second click of a double-click is routed here.
       .onClick((event) => {
@@ -287,7 +287,7 @@ class TreeRow extends Box {
       .value(original)
       .font("inherit")
       .paint({ foreground: INHERIT_PAINT })
-      .bg(windowColor())
+      .background(windowColor())
       .border(transparentColor(), 0)
       .outline(accentColor(), 1, 0)
       .padding(0)

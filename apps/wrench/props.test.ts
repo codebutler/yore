@@ -30,7 +30,10 @@ function doc(): FormDoc {
 
 describe("specsFor / sections", () => {
   test("nothing selected → the form's rows; one control → its type's rows", () => {
-    expect(specsFor(doc(), [])).toBe(FORM_PROPS);
+    // The form's properties, then its own events' rows.
+    const form = specsFor(doc(), []);
+    expect(form.slice(0, FORM_PROPS.length)).toEqual([...FORM_PROPS]);
+    expect(form.slice(FORM_PROPS.length).map((p) => p.key)).toContain("on:Load");
     const keys = specsFor(doc(), ["c_a"]).map((p) => p.key);
     expect(keys).toContain("name");
     expect(keys).toContain("text");
@@ -52,9 +55,9 @@ describe("specsFor / sections", () => {
     expect(sectionsSignature(d, ["c_a"])).toBe(sectionsSignature(d, ["c_c"]));
     expect(sectionsSignature(d, ["c_a"])).not.toBe(sectionsSignature(d, ["c_a", "c_c"]));
     expect(sectionsSignature(d, ["c_a", "c_b"])).toBe(sectionsSignature(d, ["c_b", "c_a"]));
-    expect(sectionsSignature(d, [])).toBe("form|true|true");
+    expect(sectionsSignature(d, [])).toBe("form|true|true|");
     // The form's window switches decide its read-only rows.
-    expect(sectionsSignature(setFormProp(d, "resizable", false), [])).toBe("form|true|false");
+    expect(sectionsSignature(setFormProp(d, "resizable", false), [])).toBe("form|true|false|");
   });
 
   test("one flush alphabetical list with (Name) pinned first, then the Events", () => {
@@ -337,14 +340,24 @@ describe("Events rows (F11)", () => {
     expect(events.specs![0]).toMatchObject({ key: "on:Click", label: "Click", kind: "enum" });
     const options = (events.specs![0] as { options: { value: string; label: string }[] }).options;
     expect(options.map((o) => o.label)).toEqual([
-      "(default)",
+      "(none)",
       "button1_Click",
       "digitClick",
       "New handler…",
     ]);
   });
 
-  test("picking a method hands every selected control's event to it; blank is the default", () => {
+  test("the form's own events are rows too: they wire the form's handlers", () => {
+    const d = form();
+    const rows = specsFor(d, []).filter((p) => p.key.startsWith("on:"));
+    expect(rows.map((p) => p.label).slice(0, 3)).toEqual(["Load", "Unload", "Resize"]);
+    const next = applyPropertyEdit(d, [], "on:Load", "digitClick");
+    expect(next.form.handlers).toEqual({ Load: "digitClick" });
+    expect(valuesFor(next, []).values["on:Load"]).toBe("digitClick");
+    expect(applyPropertyEdit(next, [], "on:Load", "").form.handlers).toBeUndefined();
+  });
+
+  test("picking a method wires every selected control's event to it; blank is none", () => {
     const d = form();
     const next = applyPropertyEdit(d, ["b1", "l1"], "on:Click", "digitClick");
     expect(next.controls.map((c) => c.handlers)).toEqual([
@@ -356,7 +369,7 @@ describe("Events rows (F11)", () => {
     expect(back.controls[1]!.handlers).toBeUndefined();
     expect(valuesFor(back, ["b1", "l1"]).mixed.has("on:Click")).toBe(true);
     expect(() => applyPropertyEdit(d, ["b1"], "on:Click", NEW_HANDLER)).toThrow("Name the new");
-    // The default reads blank, so a picked handler shows bold.
+    // None reads blank, so a picked handler shows bold.
     expect(defaultsFor(next, ["b1"])["on:Click"]).toBe("");
   });
 

@@ -72,7 +72,7 @@ export class Sidebar extends Box {
       .scrollY()
       .thinScrollbar()
       .padY(6)
-      .bg(accentColor(0.03))
+      .paintBackground(accentColor(0.03))
       .noSelect()
       .flexNone()
       .minW(0)
@@ -133,7 +133,7 @@ export class Sidebar extends Box {
       .gap(8)
       .padY(3)
       .padX(12)
-      .color(foregroundColor(0.85))
+      .foreground(foregroundColor(0.85))
       .size(13)
       .semantics({
         role: "button",
@@ -145,10 +145,12 @@ export class Sidebar extends Box {
     if (enabled) {
       row
         .cursor("pointer")
-        .hover(new Style().bg(accentColor(0.08)))
+        .hover(new Style().background(accentColor(0.08)))
         .focusStyle(new Style().outline(accentColor(0.85), 1, -3, "dotted"))
         .bindSelected({ get: () => current.get() === item.id })
-        .selectedStyle(new Style().bg(accentColor(0.22)).color(foregroundColor()).weight("bold"))
+        .selectedStyle(
+          new Style().background(accentColor(0.22)).foreground(foregroundColor()).weight("bold"),
+        )
         .onClick(() => pick(item.id))
         .onKeyEvent((event) => {
           if (

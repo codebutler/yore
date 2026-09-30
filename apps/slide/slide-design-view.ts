@@ -65,7 +65,7 @@ export function buildSlideDesignView(playActive: ReadSignal<boolean>) {
     .bindSize(size)
     // The card face and its edge. The ring and drop shadow are paint only,
     // so the card's box stays exactly the stack size the handles sit on.
-    .bg(inputColor())
+    .background(inputColor())
     .shadows([
       { color: foregroundColor(0.3), offsetX: 0, offsetY: 0, blur: 0, spread: 1, inset: false },
       { color: rgbColor(0, 0, 0, 0.2), offsetX: 0, offsetY: 4, blur: 12, spread: 0, inset: false },

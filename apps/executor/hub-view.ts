@@ -157,7 +157,10 @@ function buildSettingsPane(opts: ExecutorHubOpts): Box {
     .padY(8)
     .child(new FormRow("Window mode", modeSelect, { labelWidth: LABEL_W }))
     .child(
-      new Para("Switching window mode restarts any running Mac.").m(0).size(12).color(fg(0.55)),
+      new Para("Switching window mode restarts any running Mac.")
+        .m(0)
+        .size(12)
+        .foreground(fg(0.55)),
     );
 
   const engineBody = new Box()
@@ -189,7 +192,7 @@ function buildSettingsPane(opts: ExecutorHubOpts): Box {
       )
         .m(0)
         .size(12)
-        .color(fg(0.55)),
+        .foreground(fg(0.55)),
     );
 }
 
@@ -223,7 +226,7 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
     .padX(10)
     .padY(6)
     .size(12)
-    .color(fg(0.55));
+    .foreground(fg(0.55));
   const appsPane = new Box().flexCol().grow().minW(0).child(list).child(hint);
 
   // ── Compatibility Database: the existing compat view (a placeable Box) ──
@@ -235,7 +238,7 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
   tabs.pane("apps", appsPane).pane("compat", compatPane).pane("settings", settingsPane);
 
   const footer = new StatusBar().child(
-    new Label().text("Settings apply on next Mac launch").size(12).color(fg(0.55)),
+    new Label().text("Settings apply on next Mac launch").size(12).foreground(fg(0.55)),
   );
 
   const root = window;

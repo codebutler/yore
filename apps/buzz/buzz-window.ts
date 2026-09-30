@@ -70,7 +70,7 @@ function buildSmileyGrid(onPick: (code: string) => void): Widget {
     .padX(4)
     .padY(4)
     .border(accent(0.55))
-    .bg(bgWindow())
+    .background(bgWindow())
     .shadow(accent(0.2), 2, 2, 0);
   for (const item of PICKER_EMOJI) {
     const choice = new GhostButton()
@@ -86,7 +86,7 @@ function buildSmileyGrid(onPick: (code: string) => void): Widget {
       // hover layer is a shared map, so this only touches bg/border,
       // leaving GhostButton's other defaults (minW 0, transparent rest
       // state) intact.
-      .hover(new Style().bg(accent(0.12)).border(accent(0.4)));
+      .hover(new Style().background(accent(0.12)).border(accent(0.4)));
     choice.child(new Img().alt(item.code).src(item.src).w(16).h(16));
     choice.onClick(() => onPick(item.code));
     grid.child(choice);
@@ -110,7 +110,7 @@ export function applyMessageStyle(span: Span, raw: unknown): Span {
   if (style.italic) span.italic();
   if (style.underline) span.underline();
   const color = messageColorOf(style);
-  if (color) span.color(color);
+  if (color) span.foreground(color);
   return span;
 }
 

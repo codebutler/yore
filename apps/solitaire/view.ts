@@ -93,7 +93,7 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
   const gameButtons = GAME_ORDER.map((id) =>
     new CardTableButton(GAME_LABELS[id])
       .bindSelected(computed(() => activeGame.get() === id))
-      .selectedStyle(new Style().bg(accent(0.22)).color(fg()).weight(600))
+      .selectedStyle(new Style().background(accent(0.22)).foreground(fg()).weight(600))
       .onClick(() => void cx.dispatch(`game-${GAME_ORDER.indexOf(id)}`)),
   );
 
@@ -150,12 +150,12 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
     .minW(200)
     .padY(8)
     .padX(10)
-    .bg(bgWindow())
+    .background(bgWindow())
     .border(accent(0.4))
     .shadow(rgb(0, 0, 0, 0.25), 0, 4, 12)
     .uiFont()
     .size(15)
-    .color(fg())
+    .foreground(fg())
     .bindVisible(statsVisible)
     .child(
       new Label()
@@ -163,7 +163,7 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
         .size(13)
         .uppercase()
         .letterSpacing(0.06)
-        .color(fg(0.7))
+        .foreground(fg(0.7))
         .padB(4),
     )
     .child(
@@ -173,8 +173,8 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
           .justify("between")
           .gap(12)
           .padY(2)
-          .child(new Label().text(row.name).color(fg(0.85)))
-          .child(new Label().text(row.value).color(fg()).tabularNums()),
+          .child(new Label().text(row.name).foreground(fg(0.85)))
+          .child(new Label().text(row.value).foreground(fg()).tabularNums()),
       ),
     );
 
@@ -192,7 +192,7 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
     .fill()
     .relative()
     .feltSurface()
-    .color(fg())
+    .foreground(fg())
     .child(menu)
     .child(table)
     .child(statsPanel);

@@ -103,7 +103,7 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
     .tooltip("Play/Stop")
     .ariaLabel("Play or stop")
     .border(foreground(0.9), 0)
-    .bg(transparent())
+    .background(transparent())
     .child(
       new Icon("play")
         .size(11)
@@ -123,8 +123,8 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
     .padY(0)
     .padX(4)
     .border(chrome40)
-    .bg(bgWindow())
-    .color(accent())
+    .background(bgWindow())
+    .foreground(accent())
     .size(14)
     .align("right")
     .onInput((v) => {
@@ -144,7 +144,7 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
         .gap(4)
         .size(14)
         .letterSpacing(0.04)
-        .color(accent())
+        .foreground(accent())
         .child(new Span().text("BPM"))
         .child(bpmInput),
     )
@@ -157,7 +157,7 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
     .child(
       new Label()
         .size(14)
-        .color(accent(0.85))
+        .foreground(accent(0.85))
         .letterSpacing(0.04)
         .minW(56)
         .align("right")
@@ -182,7 +182,7 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
           .justify("end")
           .padR(8)
           .size(14)
-          .color(accent(0.8))
+          .foreground(accent(0.8))
           .letterSpacing(0.04)
           .text(VOICES[v].label),
       );
@@ -212,10 +212,12 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
       effect(() => {
         const isOn = on.get();
         const cur = isCurrent.get();
-        w.bg(isOn ? (cur ? accent(1) : accent(0.7)) : s % 4 === 0 ? accent(0.06) : bgWindow());
+        w.background(
+          isOn ? (cur ? accent(1) : accent(0.7)) : s % 4 === 0 ? accent(0.06) : bgWindow(),
+        );
         w.border(isOn ? accent(0.85) : chrome40);
         w.outline(cur ? accent() : transparent(), cur ? 1 : 0, -1);
-        w.hover(new Style().bg(isOn ? (cur ? accent(1) : accent(0.85)) : accent(0.12)));
+        w.hover(new Style().background(isOn ? (cur ? accent(1) : accent(0.85)) : accent(0.12)));
       }),
     );
     return w;
@@ -225,7 +227,7 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
   const root = cx.window;
   root
     .fill()
-    .bg(bgWindow())
+    .background(bgWindow())
     .minH(40 + 8 * CELL + 16);
   root.child(toolbar).child(grid.grow().minH(0));
   // Mobile: the 16-step grid is wider than a phone — no body min-width, the

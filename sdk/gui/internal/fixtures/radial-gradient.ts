@@ -45,7 +45,7 @@ export function radialGradientFixture(entry: (typeof radialGradientCases)[number
     .w(80)
     .h(40)
     .border(Color.rgb(0, 0, 0), entry.border)
-    .bg(Color.rgb(255, 255, 255))
+    .background(Color.rgb(255, 255, 255))
     .radialGradient(
       entry.shape,
       entry.center,

@@ -218,13 +218,26 @@ export function createProjectStore(
   let batching = false;
   let renameEngine: RenameEngine | null = null;
 
+  /** The last UserControls list assemble made: kept while no UserControl
+   *  changed, so everything keyed on it (the project's control registry,
+   *  projectControls) survives an edit to a form. */
+  let lastUserControls: ProjectDoc["userControls"] = [];
+  function assembledUserControls(): ProjectDoc["userControls"] {
+    const next = userControlEntries.get().map((e) => ({ id: e.id, doc: e.store.doc.get() }));
+    const same =
+      next.length === lastUserControls.length &&
+      next.every((u, i) => u.id === lastUserControls[i]!.id && u.doc === lastUserControls[i]!.doc);
+    if (!same) lastUserControls = next;
+    return lastUserControls;
+  }
+
   function assemble(): ProjectDoc {
     return {
       version: PROJECT_VERSION,
       project: info.get(),
       forms: formEntries.get().map((e) => ({ id: e.id, doc: e.store.doc.get() })),
       modules: modules.get(),
-      userControls: userControlEntries.get().map((e) => ({ id: e.id, doc: e.store.doc.get() })),
+      userControls: assembledUserControls(),
     };
   }
   // Reads every form store's document, so it follows each commit.

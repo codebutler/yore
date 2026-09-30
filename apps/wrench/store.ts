@@ -1199,9 +1199,11 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       if (change.type === "create") {
         const added = addControl(current, change.token, {
           parent: change.parent ?? null,
+          // A click places it at its type's size (a UserControl's is its
+          // surface's, which only the registry knows).
           rect: change.dragged
             ? { x: change.x, y: change.y, width: change.width, height: change.height }
-            : { x: change.x, y: change.y },
+            : { x: change.x, y: change.y, ...types().type(change.token).defaultSize },
         });
         // Drawn into a Row/Column: at its place among the controls there.
         record(
@@ -1562,10 +1564,14 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         .filter((c) => !c.parent)
         .reduce((y, c) => Math.max(y, c.y + c.height), 0);
       const y = bottom + 10;
-      const height = y + controlShape(type).defaultSize.height + 10;
+      const size = types().type(type).defaultSize;
+      const height = y + size.height + 10;
       const base =
         current.form.height < height ? { ...current, form: { ...current.form, height } } : current;
-      const added = addControl(base, type, { rect: { x: 10, y }, ...(name ? { name } : {}) });
+      const added = addControl(base, type, {
+        rect: { x: 10, y, ...size },
+        ...(name ? { name } : {}),
+      });
       record(added.doc, `Add ${added.control.name}`);
       selection.set([added.control.id]);
       return { id: added.control.id, name: added.control.name };

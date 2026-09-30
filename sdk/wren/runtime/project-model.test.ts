@@ -360,4 +360,37 @@ describe("UserControls (F15.2)", () => {
     expect(small.userControls[0]!.doc.form.height).toBe(20);
     expect(pm.removeUserControl(project, id).userControls).toEqual([]);
   });
+
+  test("a UserControl placed inside itself, directly or through another", async () => {
+    const pm = await import("./project-model.ts");
+    const place = (type: string, id: string) => ({
+      id,
+      type,
+      name: id,
+      x: 0,
+      y: 0,
+      width: 20,
+      height: 20,
+      tabIndex: 0,
+      props: {},
+    });
+    const a = pm.addUserControl(pm.blankProject(), "u_a");
+    const ab = pm.addUserControl(a.project, "u_b").project;
+    const named = (p: typeof ab, id: string, controls: ReturnType<typeof place>[]) => ({
+      ...p,
+      userControls: p.userControls.map((u) =>
+        u.id === id ? { ...u, doc: { ...u.doc, controls: [...u.doc.controls, ...controls] } } : u,
+      ),
+    });
+    const [nameA, nameB] = ab.userControls.map((u) => u.doc.form.name);
+    expect(pm.selfPlacingUserControl(ab)).toBeNull();
+    // A places B: fine; B cannot then be given A.
+    const aHoldsB = named(ab, "u_a", [place(nameB!, "c_b")]);
+    expect(pm.selfPlacingUserControl(aHoldsB)).toBeNull();
+    expect([...pm.userControlsPlacing(aHoldsB, "u_b")].sort()).toEqual(["u_a", "u_b"]);
+    expect(pm.selfPlacingUserControl(named(aHoldsB, "u_b", [place(nameA!, "c_a")]))?.id).toBe(
+      "u_a",
+    );
+    expect(pm.selfPlacingUserControl(named(ab, "u_a", [place(nameA!, "c_self")]))?.id).toBe("u_a");
+  });
 });

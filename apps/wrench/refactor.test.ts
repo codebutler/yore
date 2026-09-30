@@ -283,4 +283,43 @@ describe("UserControls (F15.2)", () => {
       project.project.get().forms[0]!.doc.controls.filter((c) => c.type === "Rating").length,
     ).toBe(2);
   });
+
+  test("the Toolbox places one at its surface's size, named after it", async () => {
+    const starRating = parseProject(
+      await Bun.file(join(import.meta.dir, "samples", "star-rating.wrench")).text(),
+    );
+    const { project } = workspace(starRating);
+    const form = project.storeOf("f_1")!;
+    form.armCreate("Rating");
+    form.applyChange({
+      type: "create",
+      token: "Rating",
+      x: 10,
+      y: 100,
+      width: 0,
+      height: 0,
+      dragged: false,
+    });
+    expect(form.doc.get().controls.at(-1)).toMatchObject({
+      type: "Rating",
+      name: "rating1",
+      width: 200,
+      height: 40,
+    });
+  });
+
+  test("an edit to a form keeps the project's control registry", async () => {
+    const { projectControls } = await import("../../sdk/wren/runtime/controls/project-controls.ts");
+    const starRating = parseProject(
+      await Bun.file(join(import.meta.dir, "samples", "star-rating.wrench")).text(),
+    );
+    const { project } = workspace(starRating);
+    const before = projectControls(project.project.get());
+    project.storeOf("f_1")!.resizeForm(320, 160);
+    expect(project.project.get().forms[0]!.doc.form.width).toBe(320);
+    expect(projectControls(project.project.get())).toBe(before);
+    // An edit to the UserControl makes a new one (its image changed).
+    project.storeOf("u_rating")!.resizeForm(220, 40);
+    expect(projectControls(project.project.get())).not.toBe(before);
+  });
 });

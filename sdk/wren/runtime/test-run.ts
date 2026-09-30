@@ -70,7 +70,12 @@ import {
   type EventRoute,
   type ObjectRef,
 } from "./prelude.ts";
-import { STARTUP_MAIN, projectSource, type ProjectDoc } from "./project-model.ts";
+import {
+  STARTUP_MAIN,
+  projectSource,
+  selfPlacingUserControl,
+  type ProjectDoc,
+} from "./project-model.ts";
 import type { ControlSpec, FormDoc } from "./form-model.ts";
 import type { CanvasPrimitive } from "../../gui/toolkit.ts";
 import { Box, PictureBox, type Widget } from "../../gui/toolkit.ts";
@@ -264,6 +269,12 @@ interface TestControl {
 
 /** Compile the project, boot every form, run the startup object. */
 export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Promise<TestRun> {
+  // runtime.ts's start refuses the same project.
+  const circular = selfPlacingUserControl(p);
+  if (circular)
+    throw new Error(
+      `${circular.doc.form.name} is placed inside itself, so it could never be built.`,
+    );
   const types = projectControls(p);
   const all = new Map<string, TestControl>();
   const byWidget = new WeakMap<Widget, TestControl>();

@@ -1,0 +1,27 @@
+scripts/migrate-toolkit-class-imports.test.js
+  s_057b64bc37913e::t_8b8f712a7e7c05 752-763
+  s_057b64bc37913e::t_4071df4febf961 764-770,775-816
+scripts/migrate-toolkit-class-imports.mjs
+  s_057b64bc37913e::t_8de0a3b75eb616 1236-1238,1243-1247,1264-1265,1274-1286
+  s_057b64bc37913e::t_4a232da2fde0dc 1083-1084
+  s_057b64bc37913e::t_8f7bfc9433558c 1266-1273
+  s_057b64bc37913e::t_e2da248dc3ff69 1239-1242,1259-1263
+  s_057b64bc37913e::t_69a62c8e38e932 1248-1258
+  s_057b64bc37913e::t_26d2413ffd1c6b 1294-1304,1308,1311-1312
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "89af06f90733114a2edd735d8fd66664899d991b",
+  "prompts": {},
+  "sessions": {
+    "s_057b64bc37913e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8925583a-76c9-4252-a3d9-83ec4dbf47fe",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

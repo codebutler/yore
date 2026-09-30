@@ -1,0 +1,47 @@
+apps/help/sdk-index.json
+  s_79a33e3faac997::t_7ac7de53972a75 1
+blog/2026-09-30-names-that-exist-only-in-types.md
+  s_79a33e3faac997::t_3fd371673b7b50 1-89
+sdk/platform/code-editor-vendor.ts
+  s_79a33e3faac997::t_f14761d7942e0f 699-705
+sdk/platform/renderer/code-editor-contract.ts
+  s_79a33e3faac997::t_acd4805ae09bbe 198-199
+sdk/wren/generated/gui/content/CodeEditor.ts
+  s_79a33e3faac997::t_310e7fc54a21ac 264
+sdk/wren/language/actions.ts
+  s_79a33e3faac997::t_325d6a31f02eab 9-10,137
+sdk/wren/language/annotations.test.ts
+  s_79a33e3faac997::t_1febbe12215b92 603-704
+sdk/wren/language/diagnostics.ts
+  s_79a33e3faac997::t_5220c3c4870d0c 23,82-112,288
+sdk/wren/language/editor.ts
+  s_79a33e3faac997::t_4096401675aea5 181
+sdk/wren/language/refactor-view.ts
+  s_79a33e3faac997::t_ea574dbb324242 45
+sdk/wren/language/scopes.ts
+  s_79a33e3faac997::t_41506d2c462ac9 63-68,95-127,381
+sdk/wren/language/semantic.ts
+  s_79a33e3faac997::t_9c14bfa01a0e03 17,113-114,143,145-155
+sdk/wren/language/service.ts
+  s_79a33e3faac997::t_676d50d18e9870 1236-1311,1313-1316,1442-1455,2162-2171
+sdk/wren/language/symbols.ts
+  s_79a33e3faac997::t_5f202869a86eaa 450-466,607,805-808,843-853
+sdk/wren/language/types.ts
+  s_79a33e3faac997::t_8c7be6a9485042 224,235-250,288-290,405-407,561-563
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "fefc5ce3fedc1fb35c614430f87973e8ab93b9ac",
+  "prompts": {},
+  "sessions": {
+    "s_79a33e3faac997": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d92a49-3dcc-4292-8714-bc6dcd229a6a",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

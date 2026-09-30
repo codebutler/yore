@@ -34,7 +34,7 @@ export interface NavGroupOptions {
  *
  * @example
  * ```wren
- * import "gui/toolkit" for NavGroup
+ * import "gui/bars" for NavGroup
  * var nav = NavGroup.new({"home": {"tooltip": "Home"}})
  * nav.backEnabled = false
  * nav.onForward {|e| System.print("forward") }

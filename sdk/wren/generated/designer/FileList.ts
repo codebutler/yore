@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const FileListDesign: DesignerControl = {
   widget: "FileList",
-  module: "gui/toolkit",
+  module: "gui/lists",
   file: "sdk/gui/internal/widgets/file-list.ts",
   category: "Lists",
   icon: "wrench-filelist",

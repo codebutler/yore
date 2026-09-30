@@ -28,7 +28,7 @@ export const TabbedPane = defineClass("TabbedPane", {
         ),
         opts: t.optional(
           t.record({
-            variant: t.optional(t.enum(["subtle", "connected", "strip"])),
+            variant: t.optional(t.enum(["connected", "strip", "subtle"])),
             subtle: t.optional(t.bool),
           }),
         ),

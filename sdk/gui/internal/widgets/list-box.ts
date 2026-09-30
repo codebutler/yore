@@ -16,7 +16,7 @@ import { foregroundColor } from "./widget.ts";
  *
  * @example
  * ```wren
- * import "gui/toolkit" for ListBox
+ * import "gui/lists" for ListBox
  * var fruit = ListBox.new(["pear", "apple"]).sorted(true).addOption("fig")
  * fruit.selectedOption = "fig"
  * System.print(fruit.options) //> [apple, fig, pear]

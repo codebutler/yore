@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const TabsDesign: DesignerControl = {
   widget: "Tabs",
-  module: "gui/toolkit",
+  module: "gui/bars",
   file: "sdk/gui/internal/widgets/tabs.ts",
   category: "Bars",
   icon: "tab",

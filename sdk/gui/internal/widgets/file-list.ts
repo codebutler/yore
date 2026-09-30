@@ -15,7 +15,7 @@ import { Widget, foregroundColor } from "./widget.ts";
  *
  * @example
  * ```wren
- * import "gui/toolkit" for FileList
+ * import "gui/lists" for FileList
  * var files = FileList.new("/Home/Documents", "*.txt")
  * files.onChange {|e| System.print("picked %(e.value)") }
  * System.print(files.pattern) //> *.txt

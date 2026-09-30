@@ -233,6 +233,6 @@ export const SAMPLES: readonly SampleEntry[] = [
     file: "memo.wrench",
     title: "Memo",
     description: "Formatted letters: bold, italic, underline and lists, exported as a web page.",
-    icon: "book",
+    icon: "article",
   },
 ];

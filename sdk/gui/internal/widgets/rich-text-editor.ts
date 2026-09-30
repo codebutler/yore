@@ -66,10 +66,10 @@ export interface RichTextContextMenuRequest extends RightClickSample {
  * @wren-category Content
  */
 export class RichTextEditor extends Widget {
-  /** An empty editor with a profile's look and commands (`word-processor`,
-   *  the one there is, when none is given: a Wrench form's editor). */
   readonly #profile: RichTextProfile;
 
+  /** An empty editor with a profile's look and commands (`word-processor`,
+   *  the one there is, when none is given: a Wrench form's editor). */
   constructor(profile: RichTextProfile = "word-processor") {
     super("rich-text-editor");
     this.#profile = profile;

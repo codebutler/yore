@@ -293,7 +293,7 @@ A word processor's page: styled text with headings, lists, links, colours and fl
 - `static new(_)` (Wren) — `new(profile: string?)`. An empty editor with a profile's look and commands (`word-processor`, the one there is, when none is given: a Wrench form's editor).
 - `getHtml()` → `gui/content.RichTextEditor.getHtml` — `getHtml() → string`. The content as HTML (Page's file format; theme colours stay theme colours).
 - `getStandaloneHtml()` → `gui/content.RichTextEditor.getStandaloneHtml` — `getStandaloneHtml() → string`. The markup for a file that leaves the desktop: every theme colour is written as the colour it paints now.
-- `setHtml(_)` → `gui/content.RichTextEditor.setHtml` — `setHtml(html: string)`. Replaces the content with HTML (a Page file's).
+- `setHtml(_)` → `gui/content.RichTextEditor.setHtml` — `setHtml(html: string)`. Replaces the content with HTML (a Page file's). Before the editor is on screen (a form's Load), it is kept and loaded when the editor is.
 - `getDocument()` → `gui/content.RichTextEditor.getDocument` — `getDocument() → StyledDocument`. The content as a styled document (runs, headings, lists, quotes, code, tables). Images and embeds have no styled-document form yet.
 - `setDocument(_)` → `gui/content.RichTextEditor.setDocument` — `setDocument(document: StyledDocument)`. Replace the content with a styled document (markdownDocument(src)…).
 - `plainText()` → `gui/content.RichTextEditor.plainText` — `plainText() → string`. The content's text, without formatting.

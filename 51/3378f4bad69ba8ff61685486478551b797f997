@@ -1,0 +1,30 @@
+sdk/wren/runtime/surface-model.ts
+  s_79a33e3faac997::t_e7d3bf0b49a66a 1-5,13-56,65-85,90-92,95-101
+  s_79a33e3faac997::t_9b868aa795c932 6-12,57-64,86-89,93-94
+scripts/check-public-imports.mjs
+  s_79a33e3faac997::t_9b868aa795c932 55
+apps/wrench/refactor.test.ts
+  s_79a33e3faac997::t_9d0758dd56655b 340-341
+  s_79a33e3faac997::t_31f58abd2a700f 274,332-339,342-375
+  s_79a33e3faac997::t_9420ba3dffedc2 376
+apps/wrench/props.ts
+  s_79a33e3faac997::t_9b868aa795c932 57-62,181-194,459-460,665-671
+scripts/e2e/wrench-samples-smoke.mjs
+  s_79a33e3faac997::t_61c3be9a7e1b13 602-603,607-609,611-616
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "513378f4bad69ba8ff61685486478551b797f997",
+  "prompts": {},
+  "sessions": {
+    "s_79a33e3faac997": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d92a49-3dcc-4292-8714-bc6dcd229a6a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

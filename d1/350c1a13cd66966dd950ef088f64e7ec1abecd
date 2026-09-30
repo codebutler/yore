@@ -1,0 +1,197 @@
+.claude/rules/wren.md
+  s_1b081864709a96::t_508acbb0097857 92-101
+apps/help/sdk-index.json
+  s_1b081864709a96::t_d6bf1e9281803c 1
+apps/text/view.test.ts
+  s_1b081864709a96::t_23cfca068dacfb 59
+apps/wrench/debug-model.test.ts
+  s_1b081864709a96::t_1c62565e40d833 78-100
+apps/wrench/debug-model.ts
+  s_1b081864709a96::t_2f738df09331a1 82-84,93-94,98
+apps/wrench/help.md
+  s_1b081864709a96::t_d5485b3d531501 868-908,1316-1317,1446-1450
+apps/wrench/index.ts
+  s_1b081864709a96::t_3c6f746eddcbba 22-23,25,605-622,702-712,908-931,942-943,1137-1144,1147-1148,1562
+apps/wrench/language-provider.test.ts
+  s_1b081864709a96::t_7a200e7c881c26 552-607
+apps/wrench/language-provider.ts
+  s_1b081864709a96::t_90fb64835286b9 7-9,41-97,362-365,391,470-473
+apps/wrench/library-watch.test.ts
+  s_1b081864709a96::t_8eecb02a6b99cf 1-77
+apps/wrench/library-watch.ts
+  s_1b081864709a96::t_aad2cc61ba8259 1-106
+apps/wrench/sample-catalog.ts
+  s_1b081864709a96::t_012525cfc755c2 24-27,30-32,171-183
+apps/wrench/samples.test.ts
+  s_1b081864709a96::t_22fc320f37d555 41-55,65,72,86,867-910
+apps/wrench/samples/contacts-library.wrench
+  s_1b081864709a96::t_6db8fa16d52f15 1-68
+apps/wrench/samples/phone-book.wrench
+  s_1b081864709a96::t_1a232aa77c9b9d 1-102
+apps/wrench/view.test.ts
+  s_1b081864709a96::t_d172547d6cb806 78-79
+apps/wrench/view.ts
+  s_1b081864709a96::t_e8ae3d99f940fb 82,139-140,195-200,698-703,1394-1403,1509,1531-1536,1542,1899-1921,1924,1966-1976,1990-2001,2008,2014-2016,2057-2058
+blog/2026-09-29-drawing-in-the-programs-thread.md
+  s_1b081864709a96::t_3385bc39669717 212-241
+blog/2026-09-30-completion-inside-a-string.md
+  s_1b081864709a96::t_3d92749ce1c476 1-180
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_1b081864709a96::t_b14c9b218709b8 644-660
+docs/superpowers/plans/2026-09-30-wrench-f12.md
+  s_1b081864709a96::t_c5f50ba13105c6 1-75
+docs/wren-workers.md
+  s_1b081864709a96::t_a9659bb693645a 142-165
+docs/wren/SIGNATURES.md
+  s_1b081864709a96::t_242217844abab0 194
+scripts/check-public-imports.mjs
+  s_1b081864709a96::t_4a4d8d79a833cb 49
+scripts/e2e/wrench-samples-smoke.mjs
+  s_1b081864709a96::t_331a232a2bd289 893-919
+scripts/poc/canvaskit-memory.poc.mjs
+  s_1b081864709a96::t_45f43d898f9a5d 1-174
+scripts/vite-directory-urls.mjs
+  s_1b081864709a96::t_a3a791ef546e02 12-19,37-52
+scripts/vite-directory-urls.test.js
+  s_1b081864709a96::t_e18dd45a043d65 2,30-48
+sdk/gui/content.ts
+  s_1b081864709a96::t_2ed7447fd3d486 55-56
+sdk/gui/internal/widgets/code-editor.ts
+  s_1b081864709a96::t_1a17dce822ffd5 21,59,182-190
+sdk/platform/code-editor-vendor.ts
+  s_1b081864709a96::t_04f6e2d328b320 114,1154,1190,1387,1653-1664,1667-1688,1718-1723,1726,1739-1740,2012-2027
+sdk/platform/code-editor.ts
+  s_1b081864709a96::t_653dbc2fd2d03c 91-93,279
+sdk/platform/drawing/canvaskit-surface.ts
+  s_1b081864709a96::t_b0862ec93d8595 56-58,67-75,91-104,106-108
+sdk/platform/drawing/kit-module.ts
+  s_1b081864709a96::t_c4d01fc27836ef 1-32
+sdk/platform/drawing/painter-worker-host.ts
+  s_1b081864709a96::t_c596d3e589c1ec 19,23-27,85
+sdk/platform/drawing/surface-host.ts
+  s_1b081864709a96::t_ce81eb722de1a3 43
+sdk/platform/drawing/thread.ts
+  s_1b081864709a96::t_c201c3b2814d8b 56-58
+sdk/platform/renderer/code-editor-contract.ts
+  s_1b081864709a96::t_392567c660b91e 94-119,295-297
+sdk/platform/renderer/types.ts
+  s_1b081864709a96::t_87abbf0defa98f 177-178
+sdk/system/scripting/internal/droplet-manifest.test.ts
+  s_1b081864709a96::t_c4261cbd7de305 232-249
+sdk/system/scripting/internal/droplet-manifest.ts
+  s_1b081864709a96::t_4c3e9f134ffbde 299-303,313-314
+sdk/wren/bindings/types.ts
+  s_1b081864709a96::t_83fbc4e06ef0e9 43-44
+sdk/wren/droplets.ts
+  s_1b081864709a96::t_06582d5f87add0 534-538,588-589
+sdk/wren/generated/gui/content/CodeEditor.ts
+  s_1b081864709a96::t_d7bce65acff85f 132-152
+sdk/wren/generated/gui/content/host.ts
+  s_1b081864709a96::t_df04182570c9ba 78-85
+sdk/wren/index.ts
+  s_1b081864709a96::t_021a70921b9abc 180,184
+sdk/wren/language/arguments.test.ts
+  s_1b081864709a96::t_6417dec227dc9c 1-157
+sdk/wren/language/arguments.ts
+  s_1b081864709a96::t_88f49a96e055d3 1-176
+sdk/wren/language/diagnostics.test.ts
+  s_1b081864709a96::t_211a01241d16cf 317-322
+sdk/wren/language/diagnostics.ts
+  s_1b081864709a96::t_0721624d3384d9 22,693-695
+sdk/wren/language/editor.ts
+  s_1b081864709a96::t_8a6c649693be21 260,317-343
+sdk/wren/language/library.ts
+  s_1b081864709a96::t_90a4e0d60cee11 9,278
+sdk/wren/language/service.test.ts
+  s_1b081864709a96::t_05ba56c295f16e 162-233
+sdk/wren/language/service.ts
+  s_1b081864709a96::t_26ff2acc158e83 53-61,140-142,305-310,522,551,567-596,607,616,623,633,1057,1275,1295,1377,1396,1577-1578,1587-1600,1603,1615-1618,1623-1632,1653-1676,1679-1700,1702,1706,1708,1712-1764,1781,1899,2109,2165-2175
+sdk/wren/language/symbols.ts
+  s_1b081864709a96::t_79da99aff66002 673,895
+sdk/wren/language/types.ts
+  s_1b081864709a96::t_77abaaaf977e08 9-10,44-46,87-90,131-144,409-411
+sdk/wren/main.ts
+  s_1b081864709a96::t_16d605a9bb6126 2,52-53,96-100,211,219
+sdk/wren/module-names.test.ts
+  s_1b081864709a96::t_de4a178aaf0c2a 1-47
+sdk/wren/module-names.ts
+  s_1b081864709a96::t_bced2b35c2836b 1-58
+sdk/wren/runtime/libraries.test.ts
+  s_1b081864709a96::t_8399c8abbaaee6 1-174
+sdk/wren/runtime/libraries.ts
+  s_1b081864709a96::t_80b9d918a48d15 1-269
+sdk/wren/runtime/made-app.test.ts
+  s_1b081864709a96::t_3c21bd54b68aad 18-25,67-68,92-93,100-113
+sdk/wren/runtime/made-app.ts
+  s_1b081864709a96::t_df4274afc5cae2 50-53,138-147,237-244,252-256,264-265
+sdk/wren/runtime/run-bridge.test.ts
+  s_1b081864709a96::t_b8911bf3f529f0 9,37-69
+sdk/wren/runtime/run-bridge.ts
+  s_1b081864709a96::t_33c0c06851b453 14,21-30,42-44,50-59,63-64,66-68,71-77,82
+sdk/wren/runtime/runtime.ts
+  s_1b081864709a96::t_3a978e8d5b1dc3 115,161,177-184,248-249,251-252,256-266,328-333,390-398,1464-1475,2235-2236,2241,2243-2252,2267-2276,2295-2300,2307-2311,2314,2406-2408,2465-2475,2481-2482,2540-2541,2543-2544
+sdk/wren/runtime/test-run.ts
+  s_1b081864709a96::t_bb0a56fcad3d9e 41,111-115,513-521,523-524
+sdk/wren/test-vm.ts
+  s_1b081864709a96::t_6bfb69033c33e1 56-59,77-78
+sdk/wren/types.ts
+  s_1b081864709a96::t_96aa20fc0b964d 245-249
+sdk/wren/typing/assign.ts
+  s_1b081864709a96::t_e7ae2df4836329 1-118
+sdk/wren/typing/binding.ts
+  s_1b081864709a96::t_fabf6877dcb367 1-77
+sdk/wren/typing/members.ts
+  s_1b081864709a96::t_e9f2ddbb07cbff 1-129
+sdk/wren/typing/model.ts
+  s_1b081864709a96::t_f1a41c051a2f92 1-160
+sdk/wren/typing/parse.ts
+  s_1b081864709a96::t_c8c4f236e3951b 1-149
+sdk/wren/typing/print.ts
+  s_1b081864709a96::t_71ab9a15dcdff8 1-38
+sdk/wren/typing/typing.test.ts
+  s_1b081864709a96::t_53dc0494844148 1-373
+sdk/wren/vm-worker.ts
+  s_1b081864709a96::t_e56e897a0aeeb5 135
+sdk/wren/worker-client.ts
+  s_1b081864709a96::t_75202de7222348 40-46,67,365,427
+sdk/wren/worker-protocol.ts
+  s_1b081864709a96::t_e6c94e0312ca31 13-14
+vendor/canvaskit/SOURCE.md
+  s_1b081864709a96::t_23d03817d03cd1 3-11,14,18-19
+vendor/canvaskit/build-source.sh
+  s_1b081864709a96::t_cec3a90ee882de 20,22,24
+vendor/canvaskit/canvaskit.cjs
+  s_1b081864709a96::t_84a7726c65bf17 24-26,33,51,78-82,84-85,91,93,160,184,196-197,199,237-244,247-248
+vendor/canvaskit/manifest.json
+  s_1b081864709a96::t_f6c4b12cfa4367 7-10,23-24
+vendor/canvaskit/patches/memory.patch
+  s_1b081864709a96::t_2c9a73caf4db8d 1-21
+vendor/canvaskit/write-source-manifest.mjs
+  s_1b081864709a96::t_37a3be2614d4a5 18-19,32-35
+vendor/wren/SOURCE.md
+  s_1b081864709a96::t_a3c85ec88b8f87 6,17-19
+vendor/wren/build.sh
+  s_1b081864709a96::t_459a7de70b2bc2 123
+vendor/wren/wren.mjs
+  s_1b081864709a96::t_48bcd0314bd631 2
+vendor/wren/wren_host.c
+  s_1b081864709a96::t_8853b66853ef5b 101-111,364-372,400
+vite.config.mts
+  s_1b081864709a96::t_54871531bff174 4,231-232,239-240
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "d1350c1a13cd66966dd950ef088f64e7ec1abecd",
+  "prompts": {},
+  "sessions": {
+    "s_1b081864709a96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ab40a27c-0819-4139-bc5a-3c277dba88e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

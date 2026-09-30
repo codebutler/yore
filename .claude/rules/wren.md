@@ -104,6 +104,12 @@ lookup, and never hand-builds a completion list.
     one per library module (`libraryUnits`) and marks resolver problems on
     the import line (`library-import`); `apps/wrench/library-watch.ts`
     re-resolves when the imports or a library file change.
+  - An app's own Wren module (`import "buzz" for Chat`) comes from its
+    manifest's `wrenModule` thunk, served to its VMs through `createVM`'s
+    `modules` and read by the library into `WrenLibrary.modules` — a
+    namespace of its own, so a class there may share a library class's
+    name (Buzz's `Chat`, net/chat's): a program means the module's class
+    only where it imports it from that module (`appImports`).
   - `handlers(unit)` — the unit's event SLOTS: each object's events
     (`object`, `event`, `own` for the unit's own object — Wrench's form),
     the method the program wires to it (`method`, null for none) and the

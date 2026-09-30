@@ -1,0 +1,418 @@
+apps/wrench/store.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 59,61-63,65,71,115,118,251,253-254,256-264,270,393-394,398-402,404-407,456-458,742-744,747-748,752-805,1463,1470-1477,1480-1488,1501-1502,1505,1509-1514,1683-1693
+sdk/wren/generated/gui/styled-document/Block.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-69
+sdk/wren/generated/gui/content/VideoPlayer.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-25
+sdk/wren/generated/gui/styled-document/StyledDocument.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-41
+apps/wrench/store.test.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 543,546-554,556-567,570,574-576,599-600,603-619,642,647-648,656,661-663,887-888,891-895,897-898,902,904,924-925,930,935,937-940,955
+sdk/wren/generated/gui/content/CodeEditorChangeEvent.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-17
+apps/wrench/samples/bouncing-shapes.wrench
+  s_79a33e3faac997::t_bf87aa3351dbc1 1,13-14,24-26,30,33,67,85,91
+apps/wrench/samples/print-demo.wrench
+  s_79a33e3faac997::t_bf87aa3351dbc1 1,46-47,58-59,77,82,89
+sdk/wren/bindings/lint.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 81-83
+sdk/wren/language/service.test.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 3,278,321,324-325
+sdk/wren/gen/g1-deferred.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 410-429
+sdk/wren/generated/gui/content/RichTextLinkInfo.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-19
+sdk/wren/generated/gui/content/CodeEditorSelection.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-18
+sdk/wren/generated/gui/content/MarkdownView.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-118
+sdk/wren/generated/host.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 8,14,47,53
+apps/wrench/samples/todo-code.wrench
+  s_79a33e3faac997::t_bf87aa3351dbc1 1
+sdk/wren/generated/gui/content/CodeEditorSubmitEvent.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-17
+apps/wrench/samples/buzz-lounge.wrench
+  s_79a33e3faac997::t_bf87aa3351dbc1 1,15-16,57-58,74,76,82,95
+sdk/wren/language/types.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 161-164,166-177,206,214-215,217,230,402-406,453-455
+apps/wrench/samples/chat-room.wrench
+  s_79a33e3faac997::t_bf87aa3351dbc1 1,15-16,46-47,63,66,72,84
+sdk/platform/renderer/code-editor-contract.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 12,14,18,26,28,30,37,39,274,276,278,418,420,422,424
+sdk/wren/generated/designer/index.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 6,14,17,48,57,86,89,94,102,105,136,145,174,177
+apps/wrench/props.test.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 33-36,58,60,343,350-360,372
+sdk/wren/generated/gui/content/MediaPlayerTimeEvent.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-22
+sdk/wren/generated/gui/content/WebViewFormEvent.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-24
+sdk/wren/runtime/run-view.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 200,402
+apps/wrench/help.md
+  s_79a33e3faac997::t_bf87aa3351dbc1 125-127,157-160,226-233,315-316,329,378,381,388-391,393-401,413-417,420-421,424-426,439-440,442,444-446,472-473,487-488,497-500,503,528-533,554-557,563-567,576,638-641,644,657-659,664-666,676,679,683,702-704,707-708,711-713,790-791,794,803-805,809-811,815,817-818,821-823,829,838,841,991-994,1001-1003,1006-1008,1014-1016,1030-1031,1034-1036,1098,1119,1167-1168,1171-1174,1178,1181,1217,1220-1222,1337-1338,1343,1347,1424,1428,1434,1518,1588-1589
+sdk/gui/internal/document-blocks.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 38,77
+sdk/gui/internal/widgets/web-view.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 9-22,24,29,34,39,44,49,60-64,79-83
+sdk/wren/generated/gui/lists/host.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 521,674,718-725,730-733
+sdk/wren/generated/gui/content/CodeEditorHistoryStepEvent.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-21
+sdk/wren/generated/std/font/Font.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 4,79
+apps/wrench/collab-sync.test.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 256,260-261,263-264,309,313,321-325
+apps/wrench/menu-editor.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 61,94
+apps/wrench/refactor.test.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 81,88,97,109,112-113,118-119,122,124-125,225
+apps/wrench/samples/bill-splitter.wrench
+  s_79a33e3faac997::t_bf87aa3351dbc1 1,13-14,61-62,77-78,90-91,233-234,260-261,273-274,468-469,481-482,494-495,507-508,513,522-523,526,545-547,556,559,563,571,616,622,647,658,665,691
+sdk/wren/generated/gui/styled-document/ListItem.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-23
+sdk/wren/language/annotations.test.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 12,191-242
+  s_79a33e3faac997::t_497c4c95478d5c 243
+.claude/rules/wren.md
+  s_79a33e3faac997::t_bf87aa3351dbc1 102-109,175,213-218,269-272,278-282,404-406
+sdk/wren/language/actions.test.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 165,167,170-178,184-185,187-197,199-232
+apps/wrench/view.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 138,142-143,835,1586-1588,1590-1594,1643-1644,1797
+docs/wren/SIGNATURES.md
+  s_79a33e3faac997::t_bf87aa3351dbc1 175-665,1556-1604,2682,2684,2686-2703,2716-2732
+  s_79a33e3faac997::t_e330103cff661e 2733
+sdk/wren/droplets.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 142
+apps/wrench/samples/oscilloscope.wrench
+  s_79a33e3faac997::t_bf87aa3351dbc1 1,12-13,23-25,29,32,37,46,48
+sdk/wren/generated/gui/content/ConsoleEntry.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-24
+sdk/wren/runtime/form-model.test.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 41,456-462,586-592,672-678,943,945-946,949-951,958-965
+  s_79a33e3faac997::t_193676a0741d4f 966-967
+sdk/wren/generated/designer/RichTextEditor.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-222
+sdk/wren/generated/gui/content/CodeEditorCompletionChangeEvent.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-17
+apps/wrench/samples/sketch-pad.wrench
+  s_79a33e3faac997::t_bf87aa3351dbc1 1,13-14,24-28,38-39,50-51,62-63,86-87,92,95,119,129,136,142,144,150-152,154
+sdk/platform/renderer/icon-vectors.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 5069-5085,5101-5117
+sdk/wren/runtime/made-app.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 29
+apps/wrench/samples/contacts-library.wrench
+  s_79a33e3faac997::t_bf87aa3351dbc1 1,13-14,27,31
+apps/wrench/samples/stopwatch.wrench
+  s_79a33e3faac997::t_bf87aa3351dbc1 1,15-16,38-39,51-52,58,64,67,76,81
+sdk/wren/generated/gui/content/AudioPlayer.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-14
+sdk/wren/generated/gui/content/CodeEditorUserEditEvent.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-14
+sdk/wren/runtime/code-model.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 10-11,35-37,39,42-43,46-47,49-53,62-65,76-77,79,84,97-101,134-140,203-210
+apps/omnia/content.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 86-87,89-91,265
+sdk/wren/runtime/prelude.test.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 18-23,130-146,389
+sdk/gui/desktop.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-9
+sdk/wren/runtime/test-run.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 40,178,321-325,581-582
+sdk/wren/runtime/test-wiring.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-56
+apps/wrench/samples/tic-tac-toe.wrench
+  s_79a33e3faac997::t_bf87aa3351dbc1 1,15-16,83-84,98-99,113-114,128-129,143-144,158-159,173-174,188-189,203-204,239-240,245,247,250,254,258-266
+sdk/wren/generated/lib/markdown/host.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 16-17
+sdk/wren/generated/gui/content/CodeEditorHover.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-25
+sdk/wren/generated/std/time/Date.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 4,54
+apps/wrench/samples/drag-and-drop.wrench
+  s_79a33e3faac997::t_bf87aa3351dbc1 1,14-15,35-39,70-74,98-99,142-143,152-153,163-164,180-181,202-203,212,219
+sdk/wren/gen/emit-ts.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 70-113,132,197-203,206-207,269-274,373,384-397,416-421,425-517,521,532-533,535-538,586-589,598-603,640,642-646,734-737,740,880-882,896-897,917-929,1041-1077,1136,1139-1146,1212
+sdk/wren/generated/gui/content/WebView.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-56
+sdk/wren/generated/gui/content/WebViewLoadEvent.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-14
+apps/wrench/samples/address-book.wrench
+  s_79a33e3faac997::t_bf87aa3351dbc1 1,15-16,26-27,38-39,51-52,63-64,79,81-82,85,99,107-112,124,147-148,218-219,231-232,238,240,245-246,253,266
+apps/wrench/samples/phone-book.wrench
+  s_79a33e3faac997::t_bf87aa3351dbc1 1,13-14,46-47,59-60,85,87,92,94,102
+apps/wrench/samples/hello.wrench
+  s_79a33e3faac997::t_bf87aa3351dbc1 1,43-44,52,55
+sdk/wren/generated/gui/content/CodeEditorSelectionRange.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-16
+sdk/wren/generated/gui/drawing/Bounds.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 4,42
+sdk/gui/internal/widgets/markdown-view.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 66,72,76,91,121-129,142-155,159-163,167,171-176,203-204,209-233,253-254,384,447-448,580
+sdk/gui/toolkit.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 45,49
+apps/wrench/samples/beat-box.wrench
+  s_79a33e3faac997::t_bf87aa3351dbc1 1,15-16,26-27,37-38,50-51,62-63,78-79,89,144,186-187,198
+sdk/gui/internal/widgets/rich-text-editor.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 11,27-34,41,43,45,47,49,53-67,69,98,109,128-130,134,139,146,153,160,165,170,182,189,194,201-202,206-207,211,216,221,226,237,244,251,260,269,276,281,286,291,296,305,316-320,334-338,359-364,368-369,380
+sdk/wren/generated/designer/MarkdownView.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-206
+sdk/wren/generated/net/chat/host.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 21,26,31-37,106-113
+sdk/wren/runtime/prelude.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 26,52-54,62,73,76,194,318-322,330,333-337,349,367,508,601,662,667-669,674,676,681,795-804,808,810-811,813-836
+sdk/wren/generated/gui/styled-document/BlockSpacing.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-15
+sdk/platform/renderer/icon-assets.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 155-156
+apps/wrench/samples/analog-clock.wrench
+  s_79a33e3faac997::t_bf87aa3351dbc1 1,15-16,26-27,45,49,53,57
+sdk/platform/renderer/rich-text-contract.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 10,12,14,18,20,24,26,28,30,34,36,38,40,50,52,54,56,58,62-68,70,72,74,76,102,104,106,108,110,112,114,116,118,145,147-149
+sdk/wren/generated/system/notify/host.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 28,52,66
+sdk/platform/renderer/dom-renderer.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 4090
+sdk/wren/generated/designer/AudioPlayer.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-221
+sdk/wren/generated/gui/content/CodeEditorBreakpointsMovedEvent.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-17
+sdk/wren/generated/gui/content/ConsoleHistoryChangeEvent.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-17
+sdk/wren/generated/gui/content/RichTextInputSample.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-26
+sdk/wren/generated/designer/VideoPlayer.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-221
+sdk/wren/generated/gui/drawing/Paint.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 4,149
+sdk/wren/generated/gui/content/MediaPlayer.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-68
+sdk/gui/internal/widgets/media-player.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 6-9,20-21,46,51,56,61,67,91,103,115,120,125,130-134,139-143,148-152
+apps/wrench/samples/minesweeper.wrench
+  s_79a33e3faac997::t_bf87aa3351dbc1 1,14-15,35-36,105-106,117,134
+apps/wrench/language-provider.test.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 18,79,97,99,153,157,166-173,178,181-185,292,303-304,351,355-369,507,516-517
+sdk/wren/generated/designer/Console.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-211
+sdk/gui/content.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-87
+sdk/wren/generated/gui/content/RichTextEditorKeysEvent.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-42
+sdk/wren/generated/gui/content/RichTextContextMenuRequest.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-50
+apps/wrench/samples/note-to-self.wrench
+  s_79a33e3faac997::t_bf87aa3351dbc1 1,15-16,58-59,75,78,84,95
+sdk/wren/generated/std/color/Color.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 4,146
+sdk/wren/bindings/emit-wren.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 870-872
+sdk/wren/language/type-imports.test.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-23
+apps/wrench/samples/two-player-tic-tac-toe.wrench
+  s_79a33e3faac997::t_bf87aa3351dbc1 1,15-16,83-84,98-99,113-114,128-129,143-144,158-159,173-174,188-189,203-204,239-240,251-252,263-264,290,293,301,308,315,328,332-340
+sdk/wren/language/refactor-view.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 304,308
+sdk/gui/internal/widgets/video-player.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 5-16,18,24,29
+.claude/rules/gui-apps.md
+  s_79a33e3faac997::t_bf87aa3351dbc1 634-637
+sdk/wren/outline.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 287-313
+sdk/wren/runtime/project-model.test.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 70,180
+sdk/wren/generated/system/files/host.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 57,117-120,130-136,199-200,222-225,229-232,279-285
+sdk/wren/runtime/runtime.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 13,16,57,82,133,242,420,487-489,739,836,1019-1023,1025-1027,1219-1221,1947,1963,2271,2577,2584,2600
+apps/wrench/references.test.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 3-6,54-55,74-78,85,92,96,116-119,121-124,157,215-216
+sdk/wren/generated/index.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 6,14,50,58
+sdk/wren/runtime/step-into.test.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 3,19-24,46,57
+sdk/wren/members.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 26-32
+apps/omnia/article-document.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 32-34
+sdk/wren/generated/gui/content/RichTextEmbedInfo.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-25
+sdk/wren/generated/gui/content/RichTextEditor.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-263
+sdk/wren/generated/gui/content/index.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-137
+sdk/wren/generated/gui/content/RichTextFormatState.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-44
+scripts/e2e/wrench-samples-smoke.mjs
+  s_79a33e3faac997::t_bf87aa3351dbc1 182-183,186,191-192,195,201,208-212,299,381,548,570,575,580,929
+sdk/wren/generated/gui/content/CodeEditorToggleBreakpointEvent.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-17
+sdk/wren/generated/gui/content/host.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-793
+sdk/wren/runtime/code-model.test.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 10,16,18,137-147,150-152,155-162,164-165,167-170,173-191,196-197,202-203,205,233-234,240
+sdk/wren/runtime/run-menus.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 53-54
+sdk/wren/runtime/shared-handlers.test.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 16,31-33,124,127,129,133-134,137-138,140-145
+sdk/wren/runtime/run-menus.test.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 7-12
+sdk/wren/gen/designer.test.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 32,40,43,74,83,112,115
+apps/wrench/samples/reaction-test.wrench
+  s_79a33e3faac997::t_bf87aa3351dbc1 1,15-17,37-38,53-54,69,72,76,79,84,101,105
+sdk/wren/generated/gui/styled-document/host.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-125
+sdk/gui/styled-document.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 11-31,39-43,45,51-56,58,60,64-68,70-77,80,87,91,95,98-104,107,114,116,118,127,129,137,141-145,147,173,248,291-292
+sdk/wren/generated/gui/content/RichTextEmbedGeometry.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-23
+sdk/wren/generated/designer/WebView.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-216
+apps/wrench/samples/hashtag-wall.wrench
+  s_79a33e3faac997::t_bf87aa3351dbc1 1,15-16,47-48,64,66,73,82
+sdk/wren/generated/gui/content/CodeEditorCodeActionClickEvent.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-24
+sdk/wren/generated/gui/content/RichTextSelection.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-24
+sdk/wren/generated/system/audio/host.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 63-66,104,108
+sdk/gui/internal/widgets/audio-player.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 5-16,18
+sdk/wren/runtime/run-forms.test.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 15-20,124,138,198-199
+sdk/gui/styled-document.test.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 30,148,150,153,158,160-164,166-174
+sdk/gui/internal/widgets/console.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 12,14,16,18,24,26,29-36,38,42,59-60,62-73,110,138,179,216-220,232,238,243,251,271,277,283
+apps/wrench/samples/signature.wrench
+  s_79a33e3faac997::t_bf87aa3351dbc1 1,42-43,84-85,105,112,117
+sdk/wren/generated/gui/content/RichTextHtmlNode.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-39
+blog/2026-09-30-a-handler-is-what-you-wire.md
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-158
+apps/wrench/samples/sticky-notes.wrench
+  s_79a33e3faac997::t_bf87aa3351dbc1 1,30-31,41-42,52-53,68-69,72,79,105,107,127-128,137,159
+sdk/wren/generated/gui/content/Console.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-114
+apps/wrench/language-provider.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 23-25,267-268,330-340,351-357
+sdk/wren/generated/gui/toolkit/host.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 951,1149-1152,1653-1656,1959-1966,1974-1981,2010-2022,2037-2043,2051-2064,2087,2104-2124,2153-2154,2165-2174
+sdk/wren/generated/gui/content/MediaPlayerLoadedEvent.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-14
+sdk/wren/gen/program.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 347-358,401,545-547,551,775-785,1466,1627-1649
+apps/help/store.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 244
+sdk/wren/generated/gui/content/RichTextEmbedClick.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-29
+sdk/wren/generated/gui/drawing/Gradient.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 4,82
+apps/wrench/props.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 36,55,146,219,245-251,263-265,270,273,283-287,289,293,295,306-307,397-398,400,591-593,595
+sdk/gui/internal/widgets/code-editor.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 35-49,77,124,129,134,139,170,323,328,337,342,359,367,403,408,420,425,430,435,459,464,478,483,488,493,498-502,507-511,518-522
+sdk/wren/generated/gui/content/CodeEditorHistory.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-18
+sdk/wren/generated/gui/content/ConsolePromptChangeEvent.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-19
+sdk/wren/generated/gui/content/ConsoleSubmission.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-17
+apps/wrench/samples/resizable-notes.wrench
+  s_79a33e3faac997::t_bf87aa3351dbc1 1,13-16,40-41,54-55,68-69,95-96,148-149,172-173,185,191,197,213,222,231,237,246,248-249,254,261,267,274-280,286,291,296,302,304,312,318,323,330,332,334,338,341
+sdk/wren/generated/gui/toolkit/Length.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 4,44
+sdk/wren/generated/gui/content/CodeEditor.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-459
+sdk/wren/generated/gui/toolkit/ThemeColor.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-53
+sdk/wren/generated/gui/widget-kernel/host.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 39
+sdk/wren/generated/net/rooms/host.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 74-77
+sdk/wren/language/actions.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 17-18,24-25,123-128,208-230,232,283-286,305,308,314-330,334,337,660,686
+sdk/wren/runtime/drag-drop.test.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 12-17,182
+sdk/wren/runtime/form-model.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 92-95,117-122,151-153,374,376-385,387-401,404-405,419,422,1032-1033,1331
+sdk/wren/runtime/project-model.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 6,60
+apps/help/view.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 180-192
+sdk/wren/bindings/define.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 521-529,631-646
+.github/workflows/e2e.yml
+  s_79a33e3faac997::t_bf87aa3351dbc1 265-269
+sdk/wren/language/diagnostics.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 20,30,74-135,248
+sdk/wren/language/symbols.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 306-307,620,638,743,759,768-769,780,926,1046-1047,1057
+shell/screensaver-runner.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 20
+sdk/wren/language/service.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 34-39,81,299-303,309,955-958,961-964,966,1943-1945
+  s_79a33e3faac997::t_f52d7048a65031 33,1946
+apps/wrench/samples/glyph-finder.wrench
+  s_79a33e3faac997::t_bf87aa3351dbc1 1,15-16,36-37,48-49,64,67-68,74,88,102
+sdk/wren/generated/designer/CodeEditor.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-221
+sdk/platform/renderer/types.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 10,156,2002
+shell/preview-stamp.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 5
+sdk/wren/generated/gui/toolkit/index.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 61-62,64-65,162-163,165-166,208,269-270,272-273
+sdk/wren/generated/gui/form/host.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 51-71
+apps/page/driver.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 235,338,350
+sdk/wren/generated/gui/content/CodeEditorHistoryStep.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-17
+apps/wrench/problems.test.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 3-5,19,108,110,113-115,118-129,131-132,169,175-192
+apps/wrench/samples/countdown.wrench
+  s_79a33e3faac997::t_bf87aa3351dbc1 1,36-37,50,53-55,80
+sdk/wren/generated/gui/status/host.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 94-96
+sdk/wren/bindings/types.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 133-136,140-143,168,177,181-185
+  s_79a33e3faac997::t_b86720efb30414 186
+sdk/wren/generated/gui/bars/host.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 208-211,217-225,234-239,253
+sdk/wren/generated/gui/styled-document/index.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-17
+docs/wren/index.md
+  s_79a33e3faac997::t_bf87aa3351dbc1 81-83
+apps/wrench/collab-model.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 259,522-530,558-559,565
+sdk/wren/generated/gui/content/CodeEditorBounds.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-19
+sdk/wren/language/type-imports.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-48
+docs/superpowers/plans/2026-09-29-wren-type-hints.md
+  s_79a33e3faac997::t_bf87aa3351dbc1 3
+sdk/wren/generated/gui/content/MediaPlayerPlayingChangeEvent.ts
+  s_79a33e3faac997::t_bf87aa3351dbc1 1-17
+apps/help/sdk-index.json
+  s_79a33e3faac997::t_9c5d81f75f9f87 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "03f66165cdeea02859ba177f8a5c4f66aaf65bf1",
+  "prompts": {},
+  "sessions": {
+    "s_79a33e3faac997": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d92a49-3dcc-4292-8714-bc6dcd229a6a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -38,13 +38,20 @@ function heading(text: string): Heading {
 /** The form as the designer draws it: its window frame, its colour, and
  *  every control at its place in z-order. */
 function formImage(types: ControlRegistry, doc: FormDoc): Widget {
-  const form = new Box()
-    .relative()
-    .w(doc.form.width)
-    .h(doc.form.height)
-    .clip()
+  const form = surfaceImage(types, doc)
     .background(colorOf(doc.form.backColor) ?? bgWindow())
     .foreground(fg());
+  const frame = new WindowFramePreview(form)
+    .bindLook(signal(formFrameLook(doc.form)))
+    .bindClientSize(signal({ width: doc.form.width, height: doc.form.height }));
+  return new Box().flexRow().items("start").child(frame);
+}
+
+/** A form's (or a UserControl's, F15) surface as the designer draws it:
+ *  every control at its place in z-order, built in design mode, in a box of
+ *  the surface's size. Disposing the box disposes them. */
+export function surfaceImage(types: ControlRegistry, doc: FormDoc): Box {
+  const form = new Box().relative().w(doc.form.width).h(doc.form.height).clip();
   // Each control in its container's box, in that container's frame.
   const parents = parentMap(doc.controls);
   const boxes = new Map<string, Widget>();
@@ -72,10 +79,7 @@ function formImage(types: ControlRegistry, doc: FormDoc): Widget {
     const parent = parents.get(control.id) ?? null;
     (parent ? (layers.get(parent) ?? boxes.get(parent)!) : form).child(boxes.get(control.id)!);
   }
-  const frame = new WindowFramePreview(form)
-    .bindLook(signal(formFrameLook(doc.form)))
-    .bindClientSize(signal({ width: doc.form.width, height: doc.form.height }));
-  return new Box().flexRow().items("start").child(frame);
+  return form;
 }
 
 function listing(text: string): CodeBlock {

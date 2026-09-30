@@ -597,6 +597,16 @@ results.push(
   "minesweeper: a run-time Button.new() board opens safely; Expert (a shared handler) makes 15 x 15",
 );
 
+// ── F15: a UserControl placed twice ──────────────────────────────────────
+await start("star-rating.wrench");
+assert.match(evaluate(runText), /0 \/ 5[\s\S]*0 \/ 5/, "two Ratings, nothing picked");
+// Food's Rating is at (80, 20), Service's at (80, 80); inside each, the stars
+// are 20 px Icons 26 px apart from (8, 10).
+await clickAt(80 + 8 + 2 * 26 + 10, 20 + 10 + 10);
+await clickAt(80 + 8 + 4 * 26 + 10, 80 + 10 + 10);
+await until("each Rating's own score", () => /3 \/ 5[\s\S]*5 \/ 5/.test(window.__smokeRunText()));
+results.push("star-rating: a UserControl placed twice keeps its own stars (3 / 5, then 5 / 5)");
+
 // ── F17: drag and drop ───────────────────────────────────────────────────
 // A pointer drag in form coordinates: press, move in steps with the button
 // held (Draggable starts after 4 px), let go.

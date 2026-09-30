@@ -312,6 +312,89 @@ test("a code-only project: no forms, Main.run() the startup, round-trips and com
   expect(projectSource(p).source).toContain("class Main {");
 });
 
+describe("UserControls (F15.2)", () => {
+  test("round-trip; left out when there are none; names are project-wide", async () => {
+    const pm = await import("./project-model.ts");
+    const { blankForm, renameForm, setFormProp } = await import("./form-model.ts");
+    const plain = pm.blankProject();
+    expect(pm.serializeProject(plain)).not.toContain("userControls");
+    const surface = setFormProp(
+      setFormProp(renameForm(blankForm(), "Rating"), "width", 160),
+      "height",
+      40,
+    );
+    const p = {
+      ...plain,
+      userControls: [{ id: "u_1", doc: { ...surface, code: pm.userControlCode("Rating") } }],
+    };
+    const text = pm.serializeProject(p);
+    expect(text).toContain("userControls:");
+    const back = pm.parseProject(text);
+    expect(back.userControls.map((u) => [u.id, u.doc.form.name, u.doc.code])).toEqual([
+      ["u_1", "Rating", "class Rating is UserControl {\n}\n"],
+    ]);
+    expect(pm.serializeProject(back)).toBe(text);
+    expect(pm.projectNames(back).get("Rating")).toBe("the UserControl Rating");
+    expect(pm.projectSource(back).units.map((u) => u.kind)).toEqual(["usercontrol", "form"]);
+    // A UserControl may not share a name with a form.
+    expect(() => pm.parseProject(text.replace("name: Rating", "name: Form1"))).toThrow(
+      /are named "Form1"/,
+    );
+  });
+
+  test("the file keeps a surface's own spec: no Text, menus or window switches", async () => {
+    const pm = await import("./project-model.ts");
+    const { project, id } = pm.addUserControl(pm.blankProject());
+    expect(project.userControls.map((u) => [u.id, u.doc.form.name])).toEqual([
+      [id, "UserControl1"],
+    ]);
+    const text = pm.serializeProject(project);
+    const section = text.slice(text.indexOf("userControls:"));
+    expect(section).toContain(
+      "    control:\n      name: UserControl1\n      width: 160\n      height: 40\n",
+    );
+    expect(section).not.toContain("menus");
+    expect(section).not.toContain("text:");
+    // A surface may be smaller than a form (FORM_MIN is 100x60).
+    const small = pm.parseProject(text.replace("height: 40", "height: 20"));
+    expect(small.userControls[0]!.doc.form.height).toBe(20);
+    expect(pm.removeUserControl(project, id).userControls).toEqual([]);
+  });
+
+  test("a UserControl placed inside itself, directly or through another", async () => {
+    const pm = await import("./project-model.ts");
+    const place = (type: string, id: string) => ({
+      id,
+      type,
+      name: id,
+      x: 0,
+      y: 0,
+      width: 20,
+      height: 20,
+      tabIndex: 0,
+      props: {},
+    });
+    const a = pm.addUserControl(pm.blankProject(), "u_a");
+    const ab = pm.addUserControl(a.project, "u_b").project;
+    const named = (p: typeof ab, id: string, controls: ReturnType<typeof place>[]) => ({
+      ...p,
+      userControls: p.userControls.map((u) =>
+        u.id === id ? { ...u, doc: { ...u.doc, controls: [...u.doc.controls, ...controls] } } : u,
+      ),
+    });
+    const [nameA, nameB] = ab.userControls.map((u) => u.doc.form.name);
+    expect(pm.selfPlacingUserControl(ab)).toBeNull();
+    // A places B: fine; B cannot then be given A.
+    const aHoldsB = named(ab, "u_a", [place(nameB!, "c_b")]);
+    expect(pm.selfPlacingUserControl(aHoldsB)).toBeNull();
+    expect([...pm.userControlsPlacing(aHoldsB, "u_b")].sort()).toEqual(["u_a", "u_b"]);
+    expect(pm.selfPlacingUserControl(named(aHoldsB, "u_b", [place(nameA!, "c_a")]))?.id).toBe(
+      "u_a",
+    );
+    expect(pm.selfPlacingUserControl(named(ab, "u_a", [place(nameA!, "c_self")]))?.id).toBe("u_a");
+  });
+});
+
 describe("project.typing (T8b, § 5.3)", () => {
   test("round-trips when set, and a Standard project writes nothing", () => {
     const plain = blankProject();

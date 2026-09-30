@@ -30,6 +30,7 @@ import {
   renameForm,
   resizeControl,
   setFormProp,
+  USER_CONTROL_MIN,
   type FormPropKey,
   setProp,
   setTabIndex,
@@ -52,7 +53,7 @@ import {
   anchorValue,
 } from "../../sdk/wren/runtime/layout.ts";
 import { findClass, outline } from "../../sdk/wren/runtime/code-model.ts";
-import { FORM_EVENTS } from "../../sdk/wren/runtime/prelude.ts";
+import { FORM_EVENTS, USER_CONTROL_EVENTS } from "../../sdk/wren/runtime/prelude.ts";
 
 /** The form's own rows: what the designer stores about a form (FormSpec) —
  *  its toolkit Form's title, content size and background, the frame switches
@@ -147,6 +148,32 @@ export const FORM_PROPS: readonly PropSpec[] = [
   },
 ];
 
+/** A UserControl surface's own rows (F15): it is no window, so it has only
+ *  its name and its size. */
+const USER_CONTROL_PROPS: readonly PropSpec[] = [
+  {
+    key: "name",
+    label: "(Name)",
+    kind: "text",
+    description:
+      "The UserControl's class name in code (`class Rating is UserControl`), and the control type a form places. Renaming it renames the class.",
+  },
+  {
+    key: "width",
+    label: "Width",
+    kind: "number",
+    min: USER_CONTROL_MIN.width,
+    description: "Width a placed one starts at, in pixels.",
+  },
+  {
+    key: "height",
+    label: "Height",
+    kind: "number",
+    min: USER_CONTROL_MIN.height,
+    description: "Height a placed one starts at, in pixels.",
+  },
+];
+
 /** The window switches that do nothing without a titlebar. */
 const TITLED_SWITCHES = new Set(["resizable", "closable", "minimizable", "maximizable"]);
 
@@ -220,7 +247,10 @@ export function specsFor(
   ids: readonly string[],
 ): readonly PropSpec[] {
   const controls = selectedControls(doc, ids);
-  if (!controls.length) return [...formSpecs(doc), ...eventRows(doc, FORM_EVENTS)];
+  if (!controls.length)
+    return doc.form.userControl
+      ? [...USER_CONTROL_PROPS, ...eventRows(doc, USER_CONTROL_EVENTS)]
+      : [...formSpecs(doc), ...eventRows(doc, FORM_EVENTS)];
   const kinds = [...new Set(controls.map((c) => c.type))];
   let specs = types.type(kinds[0]!).props;
   for (const type of kinds.slice(1)) {

@@ -335,6 +335,7 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
     const parent = parents.get(spec.id) ?? null;
     const instance = kind.build("run", spec.props, {
       group: `wrench-${doc.form.name}-${parent ?? "form"}`,
+      controlId: spec.id,
     });
     const control: RunControl = {
       spec,

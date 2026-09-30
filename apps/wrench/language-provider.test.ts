@@ -41,7 +41,7 @@ function serviceFor(project: ProjectDoc): WrenLanguageService {
  *  last name the position sits on. */
 function at(project: ProjectDoc, unit: string, lineText: string, expression: string) {
   const source =
-    project.forms.find((f) => f.id === unit)?.doc.code ??
+    [...project.forms, ...project.userControls].find((f) => f.id === unit)?.doc.code ??
     project.modules.find((m) => m.id === unit)!.code;
   const lines = source.split("\n");
   const line = lines.findIndex((l) => l.includes(lineText)) + 1;
@@ -700,5 +700,27 @@ describe("a control whose type nothing provides (F15.1)", () => {
         "gizmo1 is a Gizmo, which no UserControl or imported library of this project provides.",
       ],
     ]);
+  });
+});
+
+describe("Star Rating: a UserControl (F15.2)", () => {
+  test("its code is a unit; its controls are its members; a placed one is its class", async () => {
+    const p = await sample("star-rating.wrench");
+    const svc = serviceFor(p);
+    expect(svc.diagnostics("u_rating")).toEqual([]);
+    expect(svc.diagnostics("f_1")).toEqual([]);
+    // Inside the UserControl, its controls are members of its class.
+    const score = cell(svc, p, "u_rating", 'score.text = "%(n) / 5"', "score");
+    expect(score.hover?.text).toBe("Rating.score: Label");
+    expect(score.definition).toEqual({ kind: "provider", ref: "control:u_rating:c_score" });
+    // The class it is declared on is the object model's UserControl.
+    const base = svc.resolve("u_rating", "UserControl", { line: 7, col: 20 });
+    expect(base?.definition).toEqual({ kind: "declaration", className: "UserControl" });
+    // On the form, a placed Rating is typed by the UserControl's class.
+    const food = svc.resolve("u_rating", "Forms.Form1.food", { line: 1, col: 1 });
+    expect(food?.definition).toEqual({ kind: "provider", ref: "control:f_1:c_rating1" });
+    expect(food?.type).toEqual({ kind: "class", name: "Rating" });
+    // Go to Symbol lists it as a UserControl.
+    expect(svc.workspaceSymbols().find((s) => s.name === "Rating")?.kind).toBe("usercontrol");
   });
 });

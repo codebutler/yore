@@ -251,6 +251,9 @@ export interface ModelRename {
   readonly objectId?: string;
   readonly name?: string;
   readonly method?: { readonly from: string; readonly to: string };
+  /** A UserControl renamed (F15): the controls placing it take its new name
+   *  as their type. */
+  readonly retype?: { readonly from: string; readonly to: string };
 }
 
 /** Every Events-row and menu Handler assignment of `from` repointed to `to`. */
@@ -1025,7 +1028,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     return [
       // A multi-selection is no single object; the selector says so.
       ...(count > 1 ? [{ value: MULTI_OBJECT, label: `(${count} controls)` }] : []),
-      { value: "", label: `${d.form.name}  Form` },
+      { value: "", label: `${d.form.name}  ${d.form.userControl ? "UserControl" : "Form"}` },
       ...d.controls.map((c) => ({
         value: c.id,
         label: `${c.name}  ${controlShape(c.type).label}`,
@@ -1196,9 +1199,11 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       if (change.type === "create") {
         const added = addControl(current, change.token, {
           parent: change.parent ?? null,
+          // A click places it at its type's size (a UserControl's is its
+          // surface's, which only the registry knows).
           rect: change.dragged
             ? { x: change.x, y: change.y, width: change.width, height: change.height }
-            : { x: change.x, y: change.y },
+            : { x: change.x, y: change.y, ...types().type(change.token).defaultSize },
         });
         // Drawn into a Row/Column: at its place among the controls there.
         record(
@@ -1402,7 +1407,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       record(next, `Rename ${old} → ${name}`);
       return null;
     },
-    applyRename({ objectId, name, method }, label) {
+    applyRename({ objectId, name, method, retype }, label) {
       if (readOnly.get()) return "This copy is read only until the host is back.";
       if (running.get()) return "The program is running. End it to edit the form.";
       dropPreview();
@@ -1414,6 +1419,13 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
           else if (menuById(next, objectId)) next = setMenuPropIn(next, objectId, "name", name);
         }
         if (method) next = repointHandlers(next, method.from, method.to);
+        if (retype)
+          next = {
+            ...next,
+            controls: next.controls.map((c) =>
+              c.type === retype.from ? { ...c, type: retype.to } : c,
+            ),
+          };
       } catch (err) {
         return (err as Error).message;
       }
@@ -1552,10 +1564,14 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         .filter((c) => !c.parent)
         .reduce((y, c) => Math.max(y, c.y + c.height), 0);
       const y = bottom + 10;
-      const height = y + controlShape(type).defaultSize.height + 10;
+      const size = types().type(type).defaultSize;
+      const height = y + size.height + 10;
       const base =
         current.form.height < height ? { ...current, form: { ...current.form, height } } : current;
-      const added = addControl(base, type, { rect: { x: 10, y }, ...(name ? { name } : {}) });
+      const added = addControl(base, type, {
+        rect: { x: 10, y, ...size },
+        ...(name ? { name } : {}),
+      });
       record(added.doc, `Add ${added.control.name}`);
       selection.set([added.control.id]);
       return { id: added.control.id, name: added.control.name };

@@ -440,6 +440,7 @@ describe("F3 controls", () => {
       "line1",
       "row1",
       "column1",
+      "documentTabs1",
       "labeledToolButton1",
       "navGroup1",
       "segmented1",
@@ -463,6 +464,8 @@ describe("F3 controls", () => {
       "webView1",
       "artboard1",
       "box1",
+      "designSurface1",
+      "dockLayout1",
       "fieldGroup1",
       "fieldset1",
       "formRow1",
@@ -577,6 +580,7 @@ describe("presentation", () => {
       "Line",
       "Row",
       "Column",
+      "DocumentTabs",
       "LabeledToolButton",
       "NavGroup",
       "Segmented",
@@ -600,6 +604,8 @@ describe("presentation", () => {
       "WebView",
       "Artboard",
       "Box",
+      "DesignSurface",
+      "DockLayout",
       "FieldGroup",
       "Fieldset",
       "FormRow",
@@ -696,6 +702,9 @@ describe("presentation", () => {
       WindowFramePreview: "TitlebarPress",
       PropertyGrid: "Edit",
       ToolPalette: "Pick",
+      DockLayout: "LayoutChange",
+      DesignSurface: "Change",
+      DocumentTabs: "Activate",
     };
     for (const kind of CONTROL_TYPES) {
       const expected = kind.type in defaults ? defaults[kind.type] : "Click";

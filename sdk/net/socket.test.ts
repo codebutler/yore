@@ -6,20 +6,11 @@ import { test, expect, beforeAll, afterEach } from "bun:test";
 import type * as Vnet from "../system/vnet.ts";
 import type * as Socket from "./socket.ts";
 
-// The vendored-bundle node-loader dodge (see sdk/system/vnet/internal/
-// host-connect.test.ts): import the stack with `process.versions.node` unset
-// so tcpip.mjs stays in browser mode.
 let vnet: typeof Vnet;
 let socket: typeof Socket;
 beforeAll(async () => {
-  const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
-  delete (process.versions as { node?: string }).node;
-  try {
-    vnet = await import("../system/vnet.ts");
-    socket = await import("./socket.ts");
-  } finally {
-    if (desc) Object.defineProperty(process.versions, "node", desc);
-  }
+  vnet = await import("../system/vnet.ts");
+  socket = await import("./socket.ts");
 });
 
 afterEach(async () => {

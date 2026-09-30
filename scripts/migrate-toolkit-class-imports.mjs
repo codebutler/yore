@@ -1080,8 +1080,8 @@ function isWidgetSourcePath(path) {
 }
 // Only in-memory fixture programs share the registry: a whole-project program
 // would pin ~2800 parsed trees (and their text) for the life of the process.
-function createProjectLanguageService(sources, { shareLib = false } = {}) {
-  const fileNames = [...sources.keys()];
+function createProjectLanguageService(sources, { shareLib = false, rootPaths = null } = {}) {
+  const fileNames = rootPaths ?? [...sources.keys()];
   const host = {
     getCompilationSettings: () => ({
       target: ts.ScriptTarget.Latest,
@@ -1233,6 +1233,57 @@ function kernelTerminologySources(overrides = new Map(), { tracked = true, paths
   return { sources, selected: paths ? new Set(paths.map((path) => resolve(root, path))) : null };
 }
 
+function moduleSpecifierStems(moduleRenames) {
+  const stems = new Set();
+  for (const from of moduleRenames.keys()) {
+    const base = from
+      .replace(/\.tsx?$/, "")
+      .split(/[\\/]/)
+      .pop();
+    if (base) stems.add(base);
+  }
+  return stems;
+}
+
+// A rename location is always a literal occurrence of the renamed
+// identifier's text, and a rewritten relative import specifier always
+// contains the moved module's basename. So any file that could possibly
+// need an edit contains one of these substrings — a cheap text scan finds
+// every candidate without parsing the ~2800 tracked files that can't
+// possibly match. Building the TypeScript program with only this root set
+// (instead of the whole tracked tree) is what turns a multi-second
+// whole-project parse+bind into a handful of root files; the host still
+// falls back to disk for anything a root file imports, so semantic
+// resolution (declarations, findRenameLocations, alias checks) is
+// unaffected.
+function kernelTerminologyScanPaths(
+  sources,
+  overrides,
+  { renameMap, declarationPaths, moduleRenames },
+) {
+  const scan = new Set();
+  for (const path of overrides.keys()) scan.add(resolve(root, path));
+  // A declaration path may name a file that no longer exists (a stale
+  // MOUNT_API_DECLARATION_PATHS entry pointing past a since-removed module) —
+  // only scan it if it is one of the sources actually on hand, exactly as the
+  // unrestricted scan only ever parsed paths present in `sources`.
+  for (const relPath of declarationPaths.values()) {
+    const path = resolve(root, relPath);
+    if (sources.has(path)) scan.add(path);
+  }
+  const needles = [...renameMap.keys()];
+  const moduleStems = moduleRenames ? [...moduleSpecifierStems(moduleRenames)] : [];
+  for (const [path, text] of sources) {
+    if (scan.has(path)) continue;
+    if (needles.some((needle) => text.includes(needle))) {
+      scan.add(path);
+      continue;
+    }
+    if (moduleStems.some((stem) => text.includes(stem))) scan.add(path);
+  }
+  return scan;
+}
+
 export function migrateKernelTerminologySources(overrides = new Map(), options = {}) {
   const { allowUnsupported = false } = options;
   const renameMap = options.renameMap ?? KERNEL_TERMINOLOGY_RENAMES;
@@ -1240,14 +1291,25 @@ export function migrateKernelTerminologySources(overrides = new Map(), options =
   const moduleRenames = options.moduleRenames ?? null;
   const tracked = options.tracked !== false;
   const { sources, selected } = kernelTerminologySources(overrides, options);
-  const language = createProjectLanguageService(sources, { shareLib: !tracked });
+  // Fixture mode (tracked: false) already hands in a small, hand-curated
+  // source set — scan it in full. A tracked run reads the whole project, so
+  // narrow the program's root files to the ones a match could possibly live
+  // in (see kernelTerminologyScanPaths).
+  const scanPaths = tracked
+    ? kernelTerminologyScanPaths(sources, overrides, { renameMap, declarationPaths, moduleRenames })
+    : new Set(sources.keys());
+  const language = createProjectLanguageService(sources, {
+    shareLib: !tracked,
+    rootPaths: [...scanPaths],
+  });
   const program = language.getProgram();
   if (!program) throw new MigrationError("cannot create TypeScript program for kernel terminology");
   const checker = program.getTypeChecker();
-  // The language service already parses the whole project. Reuse its trees;
+  // The language service already parses the scanned files. Reuse its trees;
   // only parse directly if the compiler omitted a source from the program.
   const parsed = new Map();
-  for (const [path, text] of sources) {
+  for (const path of scanPaths) {
+    const text = sources.get(path);
     parsed.set(
       path,
       program.getSourceFile(path) ??

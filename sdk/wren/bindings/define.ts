@@ -707,7 +707,10 @@ type AllEvents<C, D extends number = 8> = [D] extends [never]
 
 /** `fire.Click({})`, `fire.MouseDown({ button, x, y })`. */
 export type Fire<E> = {
-  readonly [K in keyof E]: E[K] extends EventDesc<infer A> ? (args: ArgsOf<A>) => void : never;
+  // Readonly like a return (`Outgoing`): the binding only reads a sample.
+  readonly [K in keyof E]: E[K] extends EventDesc<infer A>
+    ? (args: Outgoing<ArgsOf<A>>) => void
+    : never;
 };
 
 /** The host members of one record of props. */

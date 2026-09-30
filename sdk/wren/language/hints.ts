@@ -28,7 +28,7 @@
 //     literal (`"…"`, `12`, `[…]`, `{…}`, `true`).
 
 import { printType } from "../typing/print.ts";
-import { className, isStaticType } from "../typing/ops.ts";
+import { className, isStaticType, widenLiterals } from "../typing/ops.ts";
 import type { Token } from "../outline.ts";
 import { positionOf, trailingBlock, type UnitScopes } from "./scopes.ts";
 import { WREN_KEYWORDS, type IndexOccurrence } from "./symbols.ts";
@@ -245,8 +245,10 @@ export function inlayHints(
         // Only a class is worth a hint: `Any` and a type parameter say
         // nothing a reader can use.
         if (!type || isStaticType(type) || !className(type)) continue;
+        // An enum's values are Strings: `List<String>`, not every value.
         // Written in, it is the whole type in the notation (Null included).
-        hint(l.at.end, "type", `: ${host.typeName(type)}`, ` as ${printType(type)}`);
+        const shown = widenLiterals(type);
+        hint(l.at.end, "type", `: ${host.typeName(shown)}`, ` as ${printType(shown)}`);
       }
     }
   });

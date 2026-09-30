@@ -125,7 +125,7 @@ interface TabHeavy {
 }
 
 export function createTerminalDriver(
-  tabs: DocumentTabs<TerminalTab>,
+  tabs: DocumentTabs,
   store: TerminalStore,
   callbacks: TerminalDriverCallbacks,
 ): TerminalDriver {
@@ -135,7 +135,9 @@ export function createTerminalDriver(
   // The tab well hosts each pane: it parents the screen the first time its tab
   // is activated, hides it while another tab is active (the shell keeps
   // running), and disposes it when the id leaves the store's list.
-  tabs.pane((tab) => heavy.get(tab.id)?.screen ?? new Box().absolute().inset(0));
+  tabs.onPaneNeeded((id) =>
+    tabs.paneContent(id, heavy.get(id)?.screen ?? new Box().absolute().inset(0)),
+  );
 
   function killHeavy(rec: TabHeavy): void {
     if (rec.closed) return;

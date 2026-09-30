@@ -322,7 +322,11 @@ platform at boot. The document menu's Undo/Redo rows use them.
 
 - **`DesignSurface`** hosts real inert widgets on a retained artboard, with
   selection, marquee, eight-handle resize, grid snapping and immutable
-  gesture proposals. **Nesting:** an item with `container: true` accepts
+  gesture proposals. Its state is values: `designItems`/`bindDesignItems`,
+  `surfaceSize`, `tool`, `selection` + `onSelectionChange`; each item's
+  widget comes on request (`onItemNeeded(item)` → `itemContent(id,
+  widget)`) and is kept by id while the item's `contentKey` stays (Slide
+  sets it to what its object is; a new key rebuilds the widget). **Nesting:** an item with `container: true` accepts
   others; an item naming it as `parent` has x/y in its frame, is drawn inside
   its wrapper (clipped to it) and moves/hides with it. A click hits the
   innermost item; a create drawn over a container, and a move dropped on one,
@@ -558,17 +562,22 @@ platform at boot. The document menu's Undo/Redo rows use them.
   (`sdk/gui/internal/widgets/dock-layout.ts`) renders a pure, bun-tested arrangement
   value (`sdk/gui/internal/dock-layout-model.ts` — `split | tabs | center`, one fixed
   center that never docks): declare panels once with `.panel({ id, title,
-  icon?, content, headerTools?, menu?, closable?, minWidth? })` and the work area with
+  icon?, content?, headerTools?, menu?, closable?, minWidth? })` and the work area with
   `.center(widget)`; the user drags a panel by its header to a guide compass
   (five zones over a group, four around the center, four outer edges), tabs
   panels together, closes and reopens them. Commands: `show`/`close`/`toggle`/
-  `activatePanel`/`reset`, `isPanelVisible(id)` (a signal), `viewMenuItems()`
+  `activatePanel`/`reset`, `isPanelVisible(id)` (a boolean, reactive when read
+  in a computed), `viewMenuItems()`
   (ready-made View items + Reset Layout, fresh, for an app's own View menu)
   and `viewMenu()` (the same as one live menu — that of `panelsButton()`, the
   Panels▾ button that ends the status bar, see "Panels▾"). `persistKey` stores arrangement,
-  sizes AND visibility under `yore-dock.<key>`. Panel content is built once,
-  lazily (in its own reactive root, so its computeds and effects outlive the
-  render pass that built it), and RE-PARENTED on a re-dock — never rebuilt. The
+  sizes AND visibility under `yore-dock.<key>`. A panel's `content` is a widget
+  given up front; leave it out to build it only when the panel first shows —
+  the layout asks `onPanelNeeded(id)` (in its own reactive root, so the
+  content's computeds and effects outlive the render pass that asked) and
+  `panelContent(id, widget)` answers (Wrench's and Burst's History). Either
+  way it is RE-PARENTED on a re-dock — never rebuilt. `headerTools` are
+  widgets too, owned by the layout. The
   host it lives in is a `thinScrollbarScope()`, so every scroller inside a
   panel (docked, floating or slid out) gets the compact scrollbar with no
   per-panel call. **A panel with options declares a `menu`** (a live
@@ -602,7 +611,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   scroll and half-typed state survive. **Named modes (D1)** are for an app
   whose arrangement genuinely changes with what the user is doing (Wrench's
   design vs run): `modes: { run: layout }` beside `defaultLayout`, then
-  `setMode("run")` / `setMode(DOCK_DEFAULT_MODE)` and the `mode()` signal. Each
+  `mode("run")` / `mode(DOCK_DEFAULT_MODE)` and `getMode()`. Each
   mode keeps its own arrangement, visibility and slide-out sizes
   (`yore-dock.<key>#<mode>`; the default mode keeps `yore-dock.<key>`), and a
   switch moves the live content — never rebuilds it. `reset()` resets the
@@ -611,9 +620,12 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `closePanel(dockLayout(…), "history")` for one that starts closed but
   remembers where View puts it back — Wrench's History).
   Do not invent a mode to have one: Burst has none (its symbol-edit state
-  wants the same panels). **Floating tool windows (D2)** need one line in the
-  app's `index.ts` — `dock.floatHost(floatDockPanel)` (`sdk/system/windows/toolkit-app.ts`; `sdk/gui`
-  cannot mount a window, so the shell supplies one). Then a panel dragged out
+  wants the same panels). **Floating tool windows (D2)** are one call,
+  `dock.floating()` (Burst's view). `sdk/gui` cannot mount a window, so the
+  window system installs the desktop's float host at load
+  (`sdk/system/windows/toolkit-app.ts`'s `floatDockPanel`, through
+  `sdk/gui/internal/dock-float-host.ts`, as it installs the window presenter).
+  Then a panel dragged out
   past the layout's edge, or floated from its header's right-click menu (Float /
   Auto Hide / Close), moves into a utility tool window
   with the SAME live content re-parented in (the DOM renderer adopts the live
@@ -628,12 +640,12 @@ platform at boot. The document menu's Undo/Redo rows use them.
   with it. A float reopened from a saved layout does not take the owner's
   focus; a float the user just asked for does. Pinning, moving to another
   edge, or closing a panel while its tool window is still opening wins over
-  that in-flight float. Without a float host there is no Float row and a drag released
-  outside the layout cancels, exactly as before. The drag guides are a
+  that in-flight float. Without `floating()` (or with no desktop, as in a
+  test) there is no Float row and a drag released outside the layout cancels. The drag guides are a
   body-level surface in the `dockGuide` z-band (`sdk/platform/z-bands.ts` —
   the ONE desktop z table; `css/tokens.css` mirrors it under test), so they
-  paint over floats. `DockPanelFrame` is the titled frame around one dock
-  group — tabs on TOP: a lone panel gets a header band (icon, title, tools,
+  paint over floats. `DockPanelFrame` (internal: DockLayout's own part, not a
+  program widget) is the titled frame around one dock group — tabs on TOP: a lone panel gets a header band (icon, title, tools,
   pushpin, close), several get a `subtle` reorderable tab strip. It replaces
   hand-rolled panel header bands (Burst's old `sectionHead()`); `DockLayout`
   builds it for you. A panel body does not scroll for you: content taller
@@ -747,11 +759,16 @@ platform at boot. The document menu's Undo/Redo rows use them.
   traces it (`[tabs-overflow]`). Wrench's New Project dialog and help's
   Contents/Index are the reference uses — these are FIXED option strips, not
   document/session tabs), `DocumentTabs` (the DYNAMIC tab well
-  `TabbedPane` is NOT: a reorderable strip over an app-owned, identity-
-  retained tab list PLUS the panes it hosts — `bindTabs`/`bindActive`/
-  `pane(tab => Widget)` (built once per id, hidden not disposed when
-  inactive, disposed when the id leaves)/`onClose`/`onReorder`/`onAdopt(fn,
-  mime)`/`onContextMenu`/`onActivate`/`trailing`/`emptyState`, plus
+  `TabbedPane` is NOT: a reorderable strip over an app-owned tab list of
+  plain records (`{ id, title, icon?, dirty?, closable?, tooltip? }`, rows
+  kept by id — a new record for an id updates its row in place, so a live
+  title is a new list, not a signal) PLUS the panes it hosts —
+  `tabs`/`bindTabs`, `activeTab`/`bindActiveTab` with `onActivate` (the
+  strip puts a pressed tab in front itself and reports it; mirror it into
+  your signal), panes built on request (`onPaneNeeded(id)` →
+  `paneContent(id, widget)`: once per id, hidden not disposed when
+  inactive, disposed when the id leaves), `onClose`/`onReorder`/
+  `dragMime(mime)` + `onAdopt`/`onContextMenu`/`trailing`/`emptyState`, plus
   `releaseContent(id)` to hand a LIVE pane to another window. `onClose` is a
   REQUEST — the widget never removes a tab, so dirty-close prompts stay app
   policy. Tabs past the strip's edge go into the shared » menu (above; it
@@ -1509,7 +1526,8 @@ appropriate semantic editor capability for its body.
 ## Document history (the shared History panel)
 
 **Document apps supply LABELED history and get the History panel for free.**
-There is one panel (`HistoryPanel`, `sdk/gui/internal/widgets/history-panel.ts`) and one
+There is one panel (`HistoryPanel`, `sdk/gui/internal/widgets/history-panel.ts`, exported by
+the system-only `sdk/gui/document-history.ts`, not the toolkit or Wren) and one
 host (`sdk/system/documents/internal/document-history.ts`); an app never builds history UI of its own.
 
 The panel has two tiers. **Now**: the start row ("Open", or the `clear()`
@@ -1551,8 +1569,9 @@ label).
   (D2's `floatDockPanel`) OWNED by the document window: above it, hidden while
   it is minimized, closed with it, and moved with it. An app that already has
   dock panels (Burst; Wrench next) declares a `DockLayout` panel
-  `{ id: "history", title: "History", icon: "clock", content: () =>
-  opts.historyPanel(window) }` — index.ts supplies `buildDocumentHistoryPanel`
+  `{ id: "history", title: "History", icon: "clock" }` built on first showing
+  (`onPanelNeeded` → `panelContent("history", opts.historyPanel(window))`) —
+  index.ts supplies `buildDocumentHistoryPanel`
   — starts it CLOSED in its default layout (`closePanel(…, "history")`, so the
   rest render is unchanged), and calls `setDocumentHistoryHost(win, () =>
   dock.show("history"))` so the document menu shows the dock panel instead.
@@ -1581,8 +1600,7 @@ store's history switches engine to `sdk/net/yorelink/internal/y-history.ts`, sam
    `WRENCH_DEFAULT_LAYOUT` as a tab-mate of Properties and include it in the
    `closePanel` reduce so it starts closed; `index.ts` passes
    `historyPanel: (w) => buildDocumentHistoryPanel(w)` and calls
-   `setDocumentHistoryHost(win, () => view.dock.show("history"))` next to
-   `floatHost(floatDockPanel)`.
+   `setDocumentHistoryHost(win, () => view.dock.show("history"))`.
 4. Revert: `_revert.apply` currently ends in `store.load(project)`, which
    clears the history — the Restore step the chrome just recorded would be
    wiped. Add a store method that commits the loaded project WITHOUT clearing

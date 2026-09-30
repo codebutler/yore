@@ -156,14 +156,7 @@ function parseMessageType(data: Uint8Array): number | undefined {
 let createDhcp: (t: unknown) => Promise<{ serve: (o: unknown) => Promise<unknown> }>;
 
 beforeAll(async () => {
-  const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
-  // @ts-expect-error — deleting an optional property for the loader dodge
-  delete process.versions.node;
-  try {
-    ({ createDhcp } = await import("../../../../vendor/tcpip/tcpip.mjs"));
-  } finally {
-    if (desc) Object.defineProperty(process.versions, "node", desc);
-  }
+  ({ createDhcp } = await import("../../../../vendor/tcpip/tcpip.mjs"));
 });
 
 test("DHCP INFORM replies with ACK (no throw) and unicasts to ciaddr", async () => {

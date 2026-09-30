@@ -20,7 +20,8 @@ import { on as busOn, emit as busEmit } from "../bus.ts";
 import { appWindows } from "../apps.ts";
 import { activateWindow, frontmostWindow } from "./internal/index.ts";
 import { floatOwnerFollow } from "./internal/float-owner-follow.ts";
-import type { DockFloatHost, Window } from "../../gui/toolkit.ts";
+import type { Window } from "../../gui/toolkit.ts";
+import { setDockFloatHost, type DockFloatHost } from "../../gui/internal/dock-float-host.ts";
 import { effect, untrack } from "../../std/signal.ts";
 import type { Dispose } from "../../gui/widget-kernel.ts";
 import { windowAt, windowHandle, type WindowHandle } from "../../platform/window.ts";
@@ -550,7 +551,8 @@ export async function presentToolkitWindow(
 // minimized, hidden, or on another desktop, and destroyed when the owner
 // closes. The DockLayout fills the window with the panel's live content and
 // owns everything about its arrangement; this seam knows nothing about which
-// app or panel it is hosting. Wire it with `dock.floatHost(floatDockPanel)`.
+// app or panel it is hosting. It is installed below as the desktop's float
+// host, which a DockLayout with `floating()` uses.
 
 const floatTeardown = new WeakMap<Window, () => void>();
 let floatSerial = 0;
@@ -624,3 +626,4 @@ export const floatDockPanel: DockFloatHost = {
     if (win.lifecycle === "mounted") destroyWindowGroup(win);
   },
 };
+setDockFloatHost(floatDockPanel);

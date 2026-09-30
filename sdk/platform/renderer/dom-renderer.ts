@@ -3691,6 +3691,8 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     };
     const surface = attachRichText(attachment.element, richTextOptions(profile, allowCustomLink));
     attachment.richText = surface;
+    const initialHtml = snapshot.state.content.richTextHtml;
+    if (initialHtml) surface.setHtml(initialHtml);
     attachment.capabilityFocus = () => surface.focus();
     attachment.capabilityDisposers.push(
       surface.onInput((sample) => {

@@ -1168,6 +1168,9 @@ bulk) rather than as its own phase; listed here so the detectors are named.
   and after G3 (`prelude.ts` module assembly). Fork-first for any C-API gap.
 - **F15 — UserControls + Make Component** — after **G2** and **F12**: the
   chrome controls are what a component is made of.
+  Slice plan: [2026-09-30-wrench-f15.md](./2026-09-30-wrench-f15.md). Only
+  F15.6 (container UserControls, a slot) waits on G2; F15.1–F15.5 start
+  after F12.
 - **F16 — reactive data binding + Document view** — after **G2**: the
   `Table` value and `bind(...)` are the P2 answer over generated pushes;
   its consumers (`DataTable`, `VirtualList`, `Tree`, `Sidebar.items`) exist

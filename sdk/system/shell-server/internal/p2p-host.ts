@@ -1,6 +1,6 @@
 // Host side of P2P remote shell: consent on offer, open ash, stream bytes.
 
-import { SELF } from "../../yorenet.ts";
+import { SELF } from "../../yorenet/internal/fabric.ts";
 import { confirmDialog } from "../../dialog.ts";
 import { getActions } from "./lobby.ts";
 import { acceptConnection } from "./sessions.ts";

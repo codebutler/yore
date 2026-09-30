@@ -27,7 +27,7 @@ import {
 import { onCleanup } from "../../sdk/gui/view.ts";
 import {
   networkState,
-  peerStatsProp,
+  peerStats,
   ensureOnline,
   disconnect,
   getRelayCount,
@@ -51,7 +51,7 @@ export interface StatusViewHandle {
 export function buildStatusView(): StatusViewHandle {
   // ── fabric state (live, bus-fed) ──
   const fabricState = signal(networkState.get());
-  const stats = signal(peerStatsProp.get());
+  const stats = signal(peerStats.get());
   const relayCount = signal(getRelayCount());
   onCleanup(
     networkState.on((next) => {
@@ -60,7 +60,7 @@ export function buildStatusView(): StatusViewHandle {
     }),
   );
   onCleanup(
-    peerStatsProp.on((next) => {
+    peerStats.on((next) => {
       stats.set(next);
       relayCount.set(getRelayCount());
     }),

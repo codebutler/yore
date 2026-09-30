@@ -16,11 +16,11 @@ import {
   TOPIC_PRESENCE_CHANGED,
   TOPIC_PEER_JOINED,
   getRoster,
-  adoptLocalPresence,
   isProxyPeerId,
   findPeerByPubkey,
   getByPubkey,
 } from "../../presence.ts";
+import { adoptLocalPresence } from "../../presence/internal/roster.ts";
 import { on as busOn, emit as busEmit } from "../../bus.ts";
 import {
   ensureBuzzService,
@@ -28,7 +28,7 @@ import {
   getLobbyActions,
   resolvePeer,
 } from "../../chat-proxy.ts";
-import { SELF } from "../../yorenet.ts";
+import { SELF } from "../../yorenet/internal/fabric.ts";
 import { current as hostIdentity } from "../../identity/internal/keys.ts";
 import type { PeerTarget } from "../../../net/chat.ts";
 import type { PresencePayload } from "../../../net/chat/internal/protocol.ts";

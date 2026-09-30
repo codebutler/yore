@@ -28,7 +28,8 @@
 // who the packet's from and what it contains. UID 1 = the chocolate-
 // doom server. UID 0 = broadcast.
 
-import { ensureOnline, getTrystero } from "../../sdk/system/yorenet.ts";
+import { ensureOnline } from "../../sdk/system/yorenet.ts";
+import { getTrystero } from "../../sdk/system/yorenet/trystero.ts";
 import { installPresenceProtocol } from "../../sdk/system/presence/internal/protocol.ts";
 import { currentIdentity } from "../../sdk/system/identity.ts";
 import { syncBuzzRoom } from "./buzz-bridge.ts";

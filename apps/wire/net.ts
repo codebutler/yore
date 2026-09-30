@@ -3,7 +3,8 @@
 // correlation, RTT pings. Feature modules (library, transfer, lobby,
 // wishlist) plug in via callbacks passed to start().
 
-import { ensureOnline, getTrystero } from "../../sdk/system/yorenet.ts";
+import { ensureOnline } from "../../sdk/system/yorenet.ts";
+import { getTrystero } from "../../sdk/system/yorenet/trystero.ts";
 import { installPresenceProtocol } from "../../sdk/system/presence/internal/protocol.ts";
 import { publicIdentity as loadIdentity, currentIdentity } from "../../sdk/system/identity.ts";
 

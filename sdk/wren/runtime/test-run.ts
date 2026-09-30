@@ -33,6 +33,11 @@ import type { PrintOptions } from "../../gui/toolkit.ts";
 import { Form } from "../../gui/form.ts";
 import { controlType, type AnyControlInstance, type PropValue } from "./controls/registry.ts";
 import { findClass, handlerName, outline } from "./code-model.ts";
+import {
+  deliverIntent,
+  makeProgram,
+  type ProgramIntent,
+} from "../../system/program/internal/program.ts";
 import { copyDoc, copyFormId, copyObjectId, isDefaultCopy } from "./form-copies.ts";
 import {
   bootSource,
@@ -191,6 +196,9 @@ export interface TestRun {
   /** Names of the forms whose windows are showing. */
   shown(): string[];
   loaded(): string[];
+  /** A launch from the desktop (a file, a URL, a relaunch), as a made app's
+   *  host hands it over; then the blocks it fired. */
+  deliver(intent: ProgramIntent): Promise<number>;
   /** `Apps.tell(app, verb, args)` on the program (runtime.ts's callVerb):
    *  its `Verbs.<verb>(args)`'s answer. */
   tell(verb: string, args?: unknown): Promise<unknown>;
@@ -202,8 +210,9 @@ export interface TestRun {
     readonly loaded: boolean;
     readonly shown: boolean;
   }[];
-  /** The text of control `name` on run form `formId` (a copy's included). */
-  controlOf(formId: string, name: string): PropValue;
+  /** Property `key` (its text by default) of control `name` on run form
+   *  `formId` (a copy's included). */
+  controlOf(formId: string, name: string, key?: string): PropValue;
 }
 
 /** One control of the test run: its instance, built as runtime.ts builds
@@ -356,6 +365,11 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   const clipboard = { text: "" };
   const files = opts.files ?? new Map<string, string>();
   const card = { pubkey: "ab".repeat(32), screenName: opts.screenName ?? "Ada", profile: "" };
+  /** Each path's file type (a folder's "folder"): Files.write, mkdir and list. */
+  const fileTypes = new Map<string, string>(
+    // A seeded file's type is its extension (`Groceries.sticky` is a sticky).
+    [...files.keys()].map((p) => [p, /\.([a-z0-9]+)$/i.exec(p)?.[1] ?? "txt"]),
+  );
   const tones: Record<string, unknown>[] = [];
   const audio = { now: 0 };
   const web = opts.web ?? new Map<string, string>();
@@ -483,6 +497,12 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     };
 
   const stepInto = opts.stepInto;
+  const program = makeProgram({
+    title: p.project.name || (p.forms[0]?.doc.form.name ?? ""),
+    path: "",
+    app: "droplet:Test",
+    end() {},
+  });
   let debug: WrenDebugger | undefined;
   const vm = await createTestVM({
     ...(stepInto
@@ -591,7 +611,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       bindings: [
         // The Files members samples use, typed against the descriptor.
         stub(Files, {
-          exists: ({ path }) => files.has(path),
+          exists: ({ path }) => files.has(path) || fileTypes.has(path),
           readText: ({ path }) => {
             const body = files.get(path);
             if (body === undefined) throw new Error(`ENOENT: ${path}`);
@@ -599,8 +619,36 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
           },
           writeText: ({ path, text }) => {
             files.set(path, text);
+            fileTypes.set(path, "txt");
             return { path, id: "v_1", type: "txt", body: text };
           },
+          // A record written whole (a made app's own file type), a folder,
+          // and a folder's listing: what Sticky Notes uses.
+          write: ({ path, record }) => {
+            const type = record.type ?? "file";
+            files.set(path, typeof record.body === "string" ? record.body : "");
+            fileTypes.set(path, type);
+            return { path, id: `v_${path}`, type, name: path.slice(path.lastIndexOf("/") + 1) };
+          },
+          mkdir: ({ path }) => {
+            fileTypes.set(path, "folder");
+            return {
+              path,
+              id: `v_${path}`,
+              type: "folder",
+              name: path.slice(path.lastIndexOf("/") + 1),
+            };
+          },
+          list: ({ path }) =>
+            [...fileTypes.keys()]
+              .filter((p) => p.slice(0, p.lastIndexOf("/")) === path)
+              .sort()
+              .map((p) => ({
+                path: p,
+                id: `v_${p}`,
+                type: fileTypes.get(p)!,
+                name: p.slice(p.lastIndexOf("/") + 1),
+              })),
         }),
         stub(Clipboard, {
           read: () => clipboard.text,
@@ -689,6 +737,8 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       onBindings: (made) => {
         bindings = made;
       },
+      // The program Program answers for, so a test can hand it launches.
+      caller: () => ({ program }),
       callbacks: {
         fire: (id, json) => {
           const fid = blockForm ?? currentForm;
@@ -1173,6 +1223,10 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     },
     shown: () => p.forms.filter((f) => visible.has(f.id)).map((f) => f.doc.form.name),
     loaded: () => p.forms.filter((f) => loaded.has(f.id)).map((f) => f.doc.form.name),
+    async deliver(intent) {
+      deliverIntent(program, intent);
+      return settled();
+    },
     async tell(verb, args) {
       if (!verbs.has(verb)) throw new Error(`VERB_NOT_IMPLEMENTED: no Verbs.${verb}`);
       const serial = ++verbSerial;
@@ -1192,10 +1246,10 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
           loaded: loaded.has(f.id),
           shown: visible.has(f.id),
         })),
-    controlOf(formId, name) {
+    controlOf(formId, name, key = "text") {
       const spec = forms.get(formId)?.doc.controls.find((c) => c.name === name);
       if (!spec) throw new Error(`no control ${name} on ${formId}`);
-      return all.get(spec.id)!.instance.get("text");
+      return all.get(spec.id)!.instance.get(key);
     },
   };
 }

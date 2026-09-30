@@ -42,7 +42,8 @@ import {
   setScreenName,
 } from "../../sdk/system/identity.ts";
 import { identiconSvg } from "../../sdk/std/identicon.ts";
-import { ensureOnline, networkState, SELF } from "../../sdk/system/yorenet.ts";
+import { ensureOnline, networkState } from "../../sdk/system/yorenet.ts";
+import { SELF } from "../../sdk/system/yorenet/trystero.ts";
 import { autogenScreenName } from "../../sdk/system/identity/internal/screen-names.ts";
 import { screensaverActive } from "../../sdk/system/screensaver.ts";
 import {
@@ -51,11 +52,9 @@ import {
   rejoinLobby as netRejoinLobby,
   newMsgId,
 } from "../../sdk/net/chat.ts";
-import type { LobbyRoom, PeerTarget } from "../../sdk/net/chat.ts";
+import type { PeerTarget } from "../../sdk/net/chat.ts";
 import { ensureBuzzService, releaseBuzzService } from "../../sdk/system/chat-proxy.ts";
 import {
-  start as startPresence,
-  stop as stopPresence,
   broadcastPresence,
   beginAutoAway,
   endAutoAway,
@@ -251,7 +250,7 @@ export function create() {
         (async () => {
           await ensureBuzzService("app");
           const lobby = getLobby();
-          if (lobby) onActionsReady(lobby);
+          if (lobby) onActionsReady();
         })(),
         sleep(SIGNON_PHASE_FLOOR_MS.authing),
       ]);
@@ -706,8 +705,7 @@ export function create() {
 
   // ── net recv handlers ──────────────────────────────────────────────────────
   let signedOnSetupDone = false;
-  function onActionsReady(room: LobbyRoom): void {
-    startPresence(room);
+  function onActionsReady(): void {
     wireLobbyHandlers();
     broadcastPresence();
   }
@@ -923,7 +921,7 @@ export function create() {
     signedOn = true;
     refreshTrayLabel();
     const lobby = getLobby();
-    if (lobby && !signedOnSetupDone) onActionsReady(lobby);
+    if (lobby && !signedOnSetupDone) onActionsReady();
     signedOnSetupDone = false;
     console.log("[Buzz] your signing pubkey is:", currentIdentity()?.pubkey);
     await broadcastPresence();
@@ -1088,10 +1086,8 @@ export function create() {
     reconnectInFlight = (async () => {
       try {
         await ensureOnline();
-        stopPresence();
         await netRejoinLobby({
-          onActionsReady: (room: LobbyRoom) => {
-            startPresence(room);
+          onActionsReady: () => {
             wireLobbyHandlers();
             broadcastPresence();
           },

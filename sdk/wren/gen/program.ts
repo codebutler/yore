@@ -54,6 +54,7 @@ import type {
   ParamIR,
   ProgramIR,
   ServiceIR,
+  ServicePropIR,
   TypeIR,
 } from "./ir.ts";
 import { wrenModulePath, wrenServiceName } from "./module-path.ts";
@@ -312,6 +313,14 @@ export function readProgram(
   function isBytes(type: ts.Type): boolean {
     const name = type.aliasSymbol?.name ?? type.getSymbol()?.name ?? "";
     return BYTE_TYPES.has(name);
+  }
+
+  /** The value type of a bus property (sdk/system/bus.ts's `BusProperty<T>`), or null. */
+  function busPropertyValue(type: ts.Type): ts.Type | null {
+    const sym = type.aliasSymbol ?? type.getSymbol();
+    if (sym?.name !== "BusProperty" || declFile(sym) !== "sdk/system/bus.ts") return null;
+    const args = type.aliasTypeArguments ?? checker.getTypeArguments(type as ts.TypeReference);
+    return args[0] ?? null;
   }
 
   /** An object type that is only a string index signature (`Record<string, T>`). */
@@ -1738,6 +1747,7 @@ export function readProgram(
     const moduleSym = checker.getSymbolAtLocation(sf);
     const functions: FunctionIR[] = [];
     const constants: ConstantIR[] = [];
+    const props: ServicePropIR[] = [];
     for (const exp of moduleSym ? checker.getExportsOfModule(moduleSym) : []) {
       const sym = exp.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exp) : exp;
       const decls = sym.declarations ?? [];
@@ -1793,6 +1803,67 @@ export function readProgram(
       }
       if (ts.isVariableDeclaration(decl)) {
         const t = checker.getTypeAtLocation(decl);
+        const bus = busPropertyValue(t);
+        if (bus) {
+          const name = tags.name ?? exp.name;
+          const doc = documented(docOf(jsDocs(tagNode)), where);
+          const type = mapType(bus, { where, position: "return" });
+          if (!type) continue;
+          const stem = name[0]!.toUpperCase() + name.slice(1);
+          const sample = `${stem}ChangeEvent`;
+          const cls: ClassBuilder = {
+            name: sample,
+            tsName: sample,
+            kind: "value",
+            declaration: "interface",
+            file,
+            module: wrenModulePath(file),
+            description: `What a change of ${serviceName}.${name} carries.`,
+            docs: "",
+            fields: [
+              { name: "value", tsName: "value", type, description: "The new value." },
+              {
+                name: "previous",
+                tsName: "previous",
+                type: { ...type, optional: true },
+                description: "The value before the change.",
+              },
+            ],
+            props: [],
+            methods: [],
+            statics: [],
+            staticProps: [],
+            constructor: null,
+            extends: null,
+            events: [],
+            synthesized: true,
+          };
+          claimName(sample, `${file} (${name})`);
+          synthetic.push(cls);
+          classHome.set(cls, file);
+          props.push({ name, tsName: exp.name, type, ...doc });
+          functions.push({
+            name: `on${stem}Change`,
+            tsName: exp.name,
+            params: [
+              {
+                name: "fn",
+                tsName: "fn",
+                type: {
+                  k: "fn",
+                  params: [{ name: "e", tsName: "e", type: { k: "value", cls: sample } }],
+                },
+              },
+              { name: "signal", tsName: "signal", type: { k: "any" }, context: "signal" },
+            ],
+            returns: { k: "void" },
+            async: false,
+            busChange: exp.name,
+            description: `Fires each time ${name} changes, for as long as the program runs.`,
+            docs: "`e.value` is the new value, `e.previous` the one before.",
+          });
+          continue;
+        }
         if (t.isStringLiteral() || t.isNumberLiteral() || t.flags & ts.TypeFlags.BooleanLiteral) {
           const value =
             t.isStringLiteral() || t.isNumberLiteral()
@@ -1820,12 +1891,13 @@ export function readProgram(
     const homesClass = [...classes.values()].some(
       (c) => c.file !== file && classHome.get(c) === file && c.name === serviceName,
     );
-    if (functions.length || constants.length || namesClass || homesClass) {
+    if (functions.length || constants.length || props.length || namesClass || homesClass) {
       if (!homesClass) claimName(serviceName, file);
       service = {
         name: serviceName,
         functions,
         constants,
+        props,
         ...documented(docOf([mdoc]), `${file} (module JSDoc)`),
       };
     }
@@ -1935,8 +2007,10 @@ export function readProgram(
   for (const m of out.values()) {
     const cls = m.service && m.classes.find((c) => c.name === m.service!.name);
     if (cls && m.service) {
-      if (m.service.constants.length)
-        problems.push(`${m.file}: constants cannot merge into class ${cls.name}.`);
+      if (m.service.constants.length || m.service.props.length)
+        problems.push(
+          `${m.file}: constants and bus properties cannot merge into class ${cls.name}.`,
+        );
       cls.statics.push(...m.service.functions.map((f) => ({ ...f, moduleFunction: true })));
       // The module's JSDoc is the merged class's overview.
       Object.assign(cls, { description: m.service.description, docs: m.service.docs });

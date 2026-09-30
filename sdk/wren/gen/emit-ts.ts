@@ -185,6 +185,9 @@ function serviceFile(m: ModuleIR, s: ServiceIR, classes: Map<string, ClassIR>): 
     s.constants.length
       ? `constants: ${members(s.constants, (c) => `constant(${JSON.stringify(c.value)}, ${str(c.description)})`)},`
       : "",
+    s.props.length
+      ? `props: ${members(s.props, (p) => propCode({ ...p, readOnly: true }, refs))},`
+      : "",
     s.functions.length ? `methods: ${members(s.functions, (f) => methodCode(f, refs))},` : "",
     `});`,
   ]
@@ -194,6 +197,7 @@ function serviceFile(m: ModuleIR, s: ServiceIR, classes: Map<string, ClassIR>): 
     "defineService",
     ...(s.functions.length ? ["method"] : []),
     ...(s.constants.length ? ["constant"] : []),
+    ...(s.props.length ? ["prop"] : []),
   ];
   const head = imports(file, refs, classes, [
     `import { ${used.sort().join(", ")} } from ${str(spec(file, "sdk/wren/bindings/define.ts"))};`,
@@ -612,6 +616,7 @@ function afterHooks(fn: FunctionIR, result: string, cx: HostCx): string {
 /** One function's implementation: `(a, c) => …`. `target` is the callee
  *  (`M.fn`, `o.method`). */
 function implFn(fn: FunctionIR, target: string, cx: HostCx): string {
+  if (fn.busChange) return busChangeFn(fn, cx);
   const call = `${target}(${callArgs(fn, cx)})`;
   const hooks = afterHooks(fn, "r", cx);
   const needsAwait =
@@ -634,6 +639,25 @@ function implFn(fn: FunctionIR, target: string, cx: HostCx): string {
   if (hooks || converted !== "r")
     return `${head} { const r = ${got}; ${hooks} return ${converted}; }`;
   return `${head} ${got}`;
+}
+
+/** `on<Name>Change` over a bus property: every change after the subscribing
+ *  call (the property's immediate bootstrap call is not a change), until the
+ *  caller's lifetime ends. */
+function busChangeFn(fn: FunctionIR, cx: HostCx): string {
+  const e = (fn.params[0]!.type as Extract<TypeIR, { k: "fn" }>).params[0]!;
+  const cls = cx.classes.get((e.type as { cls: string }).cls)!;
+  const [value, previous] = cls.fields;
+  const conv = (x: string, t: TypeIR) => toHost(x, t, cx);
+  cx.helpers.add("nul");
+  return `(a, c) => {
+    let live = false;
+    const off = M.${fn.busChange}.on((next, prev) => {
+      if (live) a.fn({ e: { value: ${conv("next", value!.type)}, previous: nul(${conv("prev", { ...previous!.type, optional: false })}) } });
+    });
+    live = true;
+    c.signal.addEventListener("abort", () => { off(); a.fn.release(); }, { once: true });
+  }`;
 }
 
 /** An event's lazy wiring: subscribe the TypeScript hook, fire `e` with
@@ -668,6 +692,16 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
   if (m.service) {
     const s = m.service;
     const body = s.functions.map((f) => `${str(f.name)}: ${implFn(f, `M.${f.tsName}`, cx)}`);
+    if (s.props.length)
+      body.push(
+        `props: { ${s.props
+          .map((p) => {
+            const converted = toHost("r", p.type, cx);
+            const got = `M.${p.tsName}.get()`;
+            return `${str(p.name)}: { get: () => ${converted === "r" ? got : `{ const r = ${got}; return ${converted}; }`} }`;
+          })
+          .join(", ")} }`,
+      );
     if (body.length) bindings.push(`implement(D.${s.name}, { ${body.join(",\n")} })`);
   }
   for (const c of m.classes) {
@@ -905,6 +939,7 @@ function rootIndexes(program: ProgramIR): [string, string][] {
 function hasHost(m: ModuleIR): boolean {
   return (
     !!m.service?.functions.length ||
+    !!m.service?.props.length ||
     m.classes.some(
       (c) =>
         c.kind === "handle" ||

@@ -4,8 +4,13 @@
 // and then call network.getTrystero() to join rooms.
 
 import { loadOrCreate as loadIdentity } from "../system/identity/internal/keys.ts";
-import { ensureOnline, getTrystero, noteActivity, SELF } from "../system/yorenet.ts";
+import { ensureOnline, noteActivity } from "../system/yorenet.ts";
+import { getTrystero, SELF } from "../system/yorenet/internal/fabric.ts";
 import { sign, verify, newMsgId } from "./chat/internal/protocol.ts";
+import {
+  start as startPresence,
+  stop as stopPresence,
+} from "../system/presence/internal/roster.ts";
 import type {
   PresenceEnvelope,
   ImEnvelope,
@@ -161,6 +166,9 @@ export async function joinLobby({
 
   lobby = room;
   lobbyActions = setupLobbyActions(room);
+  // Presence rides the lobby: the chat service runs it for as long as the
+  // lobby is joined (every app that signs on gets it, none starts it).
+  startPresence(room);
   log(
     "actions registered:",
     Object.keys(lobbyActions).filter((k) => k.startsWith("send")),
@@ -184,6 +192,7 @@ export async function rejoinLobby({
   onActionsReady = null,
 }: { onActionsReady?: OnActionsReady } = {}) {
   log("rejoin: leaving and re-joining lobby", LOBBY_ID);
+  stopPresence();
   if (lobby) {
     try {
       lobby.leave();
@@ -205,6 +214,7 @@ export async function rejoinLobby({
 
   lobby = room;
   lobbyActions = setupLobbyActions(room);
+  startPresence(room);
   if (typeof onActionsReady === "function") {
     try {
       onActionsReady(room, lobbyActions);
@@ -265,6 +275,7 @@ export function signOff() {
     } catch {}
   }
   joinedRooms.clear();
+  stopPresence();
 }
 
 export function getLobby() {

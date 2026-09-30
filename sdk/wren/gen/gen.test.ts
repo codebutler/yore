@@ -236,6 +236,38 @@ export function send(nested: Record<string, string[]>): void {
     expect(found[0]).toContain("a Map's values must be one scalar type");
   });
 
+  test("a bus property is a read-only static property with an on<Name>Change function", () => {
+    const root = fixture({
+      "sdk/system/bus.ts": `export interface BusProperty<T> {
+  get(): T;
+  set(next: T): void;
+  on(fn: (next: T, prev: T) => void): () => boolean;
+}
+export function property<T>(topic: string, initial: T): BusProperty<T> {
+  let v = initial;
+  void topic;
+  return { get: () => v, set: (n) => void (v = n), on: () => () => true };
+}`,
+      "sdk/greeter.ts": service(`import { property } from "./system/bus.ts";
+/** The greeter's mood. */
+export const mood = property<"calm" | "busy">("t.mood", "calm");`),
+    });
+    const m = readProgram(root, findTaggedModules(root)).modules.find(
+      (x) => x.file === "sdk/greeter.ts",
+    )!;
+    expect(m.service!.props.map((p) => [p.name, p.type])).toEqual([
+      ["mood", { k: "enum", options: ["calm", "busy"] }],
+    ]);
+    const change = m.service!.functions.find((f) => f.name === "onMoodChange")!;
+    expect(change.busChange).toBe("mood");
+    expect(change.params.map((p) => p.context ?? p.type.k)).toEqual(["fn", "signal"]);
+    const sample = m.classes.find((c) => c.name === "MoodChangeEvent")!;
+    expect(sample.fields.map((f) => [f.name, !!f.type.optional])).toEqual([
+      ["value", false],
+      ["previous", true],
+    ]);
+  });
+
   test("unknown is not a wire type", () => {
     const found = problems({
       "sdk/greeter.ts": service(`/** Keeps anything. */

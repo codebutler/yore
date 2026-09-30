@@ -38,6 +38,7 @@ import {
   makeProgram,
   type ProgramIntent,
 } from "../../system/program/internal/program.ts";
+import { resolveLibraries } from "./libraries.ts";
 import { copyDoc, copyFormId, copyObjectId, isDefaultCopy } from "./form-copies.ts";
 import {
   bootSource,
@@ -107,6 +108,11 @@ export interface TestRunOptions {
    *  a worker VM with a debugger, the startup interpret armed as a step.
    *  Each stop calls this; it must resume, or the start never returns. */
   readonly stepInto?: (pause: WrenDebugPause, debug: WrenDebugger) => void;
+  /** The project's own file (runtime.ts's RunInfo.file): relative library
+   *  imports resolve against it. */
+  readonly file?: string;
+  /** The library projects its imports may name, by absolute path (F12). */
+  readonly libraries?: ReadonlyMap<string, string>;
 }
 
 /** A dialog loop entry (runtime.ts's ModalEvent). */
@@ -504,7 +510,18 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     end() {},
   });
   let debug: WrenDebugger | undefined;
+  // Its libraries, read as runtime.ts reads them; one that cannot be used
+  // fails the start, as the run refuses it.
+  const resolved = await resolveLibraries(
+    p,
+    opts.file ?? "",
+    async (path) => opts.libraries?.get(path) ?? null,
+  );
+  if (resolved.problems.length)
+    throw new Error(`libraries: ${resolved.problems.map((x) => x.message).join("; ")}`);
   const vm = await createTestVM({
+    modules: resolved.modules,
+    ...(opts.file ? { mainPath: opts.file } : {}),
     ...(stepInto
       ? {
           thread: "worker" as const,

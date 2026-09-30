@@ -4735,8 +4735,8 @@ The user's mailbox: read the folders, write drafts, and send signed letters to o
 - `static send(_,_)` → `system/mail.Mail.send` — `send(letter as { to? as String or Null, toName? as String or Null, subject? as String or Null, body? as String or Null, msgId? as String or Null, kind? as String or Null }, options as { draftId? as String or Null }) as SentMail`. Signs `letter` as the user and queues it in the Outbox; it is delivered when the recipient is on YoreNet.
 - `static connect()` → `system/mail.Mail.connect` — `connect()`. Brings the mail transport online: letters to this desktop arrive, and the Outbox is delivered.
 - `static peers()` → `system/mail.Mail.peers` — `peers() as List(of MailPeer)`. The desktops this one knows a mail address for, from YoreNet and from letters seen.
-- `static addPeer(_)` → `system/mail.Mail.addPeer` — `addPeer(pubkey as String)`. Remembers `pubkey` as a mail address (by `screenName`), so it is offered as a recipient.
-- `static addPeer(_,_)` → `system/mail.Mail.addPeer` — `addPeer(pubkey as String, screenName as String)`. Remembers `pubkey` as a mail address (by `screenName`), so it is offered as a recipient.
+- `static addPeer(_)` → `system/mail.Mail.addPeer` — `addPeer(pubkey as String) as MailPeer`. Remembers `pubkey` as a mail address (by `screenName`), so it is offered as a recipient; answers its entry.
+- `static addPeer(_,_)` → `system/mail.Mail.addPeer` — `addPeer(pubkey as String, screenName as String) as MailPeer`. Remembers `pubkey` as a mail address (by `screenName`), so it is offered as a recipient; answers its entry.
 - `static newMsgId()` → `system/mail.Mail.newMsgId` — `newMsgId() as String`. A new letter id (a random UUID).
 - `static watch(_)` → `system/mail.Mail.watch` — `watch(fn as Fn(MailChange)) as MailWatch`. Calls `fn` with each change to the mailbox: a letter received, one delivered, the Outbox, the known desktops.
 - `static forwardBody(_,_)` → `system/mail.Mail.forwardBody` — `forwardBody(env as { msgId as String, from as String, fromName as String, to as String, toName as String, subject as String, body as String, sentAt as Num, readAt? as Num or Null, kind? as String or Null, attempts as Int }, whenText as String) as String`. A forward's body: a "Forwarded message" header (from, date, subject), then the letter.
@@ -4804,6 +4804,56 @@ A letter: who sent it to whom, its subject and body, and when.
 - `readAt` — `readAt as Num or Null`. When it was first read here, or null while unread.
 - `kind` — `kind as String or Null`. What it is for a program that sent it (Calendar's "calendar-invite"), or null for a letter.
 - `attempts` — `attempts as Int`. How many times delivery has been tried (an Outbox letter; 0 elsewhere).
+
+## Network (service, import "system/network")
+
+The desktop's virtual network: its TCP/IP settings and whether it reaches the Internet.
+
+- `static enabled()` → `system/network.Network.enabled` — `enabled() as Bool`. Whether the virtual network is up.
+- `static setEnabled(_)` → `system/network.Network.setEnabled` — `setEnabled(on as Bool)`. Brings the virtual network up or down (remembered across restarts).
+- `static config()` → `system/network.Network.config` — `config() as NetworkConfig`. The network's TCP/IP settings now.
+- `static checkConfig(_)` → `system/network.Network.checkConfig` — `checkConfig(changes as { gatewayCidr? as String or Null, gatewayCidr6? as String or Null, dhcpServerEnabled? as Bool or Null, routerAdvertisementsEnabled? as Bool or Null, dhcpStart? as String or Null, dhcpEnd? as String or Null, dnsServers? as List(of String) or Null, dnsRecords? as List(of { name as String, ip as String }) or Null }) as String or Null`. What would be wrong with the settings after `changes` ("DHCP range must not include the gateway"), or null when they would work.
+- `static setConfig(_)` → `system/network.Network.setConfig` — `setConfig(changes as { gatewayCidr? as String or Null, gatewayCidr6? as String or Null, dhcpServerEnabled? as Bool or Null, routerAdvertisementsEnabled? as Bool or Null, dhcpStart? as String or Null, dhcpEnd? as String or Null, dnsServers? as List(of String) or Null, dnsRecords? as List(of { name as String, ip as String }) or Null }) as String or Null`. Changes the TCP/IP settings (what `changes` leaves out stays; a running network restarts on them); answers what was wrong, or null when saved.
+- `static internet()` → `system/network.Network.internet` — `internet() as InternetSettings`. Whether the network reaches the Internet now, and through which relay.
+- `static internetProviders()` → `system/network.Network.internetProviders` — `internetProviders() as List(of InternetProvider)`. The relays the network can reach the Internet through.
+- `static setInternet(_)` → `system/network.Network.setInternet` — `setInternet(on as Bool) as String or Null`. Turns the Internet uplink on or off through `provider` (default: the one chosen now); answers what went wrong, or null.
+- `static setInternet(_,_)` → `system/network.Network.setInternet` — `setInternet(on as Bool, provider as String) as String or Null`. Turns the Internet uplink on or off through `provider` (default: the one chosen now); answers what went wrong, or null.
+
+## NetworkConfig (value, import "system/network")
+
+The network's TCP/IP settings.
+
+- `gatewayCidr` — `gatewayCidr as String`. The gateway's address and subnet, as CIDR ("10.0.2.1/24").
+- `gatewayCidr6` — `gatewayCidr6 as String`. The IPv6 gateway's CIDR, or "auto" (derived from this desktop's key).
+- `dhcpServerEnabled` — `dhcpServerEnabled as Bool`. Whether the gateway hands out IPv4 addresses (DHCP).
+- `routerAdvertisementsEnabled` — `routerAdvertisementsEnabled as Bool`. Whether the gateway announces the IPv6 prefix (router advertisements).
+- `dhcpStart` — `dhcpStart as String`. The first address DHCP hands out.
+- `dhcpEnd` — `dhcpEnd as String`. The last address DHCP hands out.
+- `dnsServers` — `dnsServers as List(of String)`. The DNS servers DHCP tells guests to use.
+- `dnsRecords` — `dnsRecords as List(of DnsRecord)`. Names the network's DNS answers itself.
+
+## InternetSettings (value, import "system/network")
+
+Whether the network reaches the Internet, and through which relay.
+
+- `enabled` — `enabled as Bool`. Whether the uplink is on.
+- `provider` — `provider as String`. The relay's id (one of `internetProviders()`).
+
+## InternetProvider (value, import "system/network")
+
+A relay the network can reach the Internet through.
+
+- `id` — `id as String`. Its id.
+- `label` — `label as String`. Its name.
+- `udp` — `udp as String`. Whether it carries UDP: "yes", "no" or "unknown" (without it, QUIC/UDP guest apps fail).
+- `requiresAuth` — `requiresAuth as Bool`. Whether it needs a sign-in token (set one in Settings ▸ Network).
+
+## DnsRecord (value, import "system/network")
+
+A name the network's DNS answers with a fixed address.
+
+- `name` — `name as String`. The name.
+- `ip` — `ip as String`. Its IPv4 address.
 
 ## Nostr (service, import "system/nostr")
 
@@ -5168,6 +5218,55 @@ One thing the user has answered for this program.
 - `action` — `action as String`. What it is: "sign", "mail", "nostr", "nostr-account", "nostr-dms", "nostr-settings", "chat" or "yorelink".
 - `doing` — `doing as String`. What it lets the program do, as the prompt said it ("send mail as you").
 - `value` — `value as String`. "always" or "never".
+
+## Sharing (service, import "system/sharing")
+
+What this desktop shares with its neighbors on YoreNet: its name, its folders, its site and its shell.
+
+- `static fileSharing` → `system/sharing.Sharing.fileSharing` — `fileSharing as Bool (read-only)`. Whether neighbors see this desktop's shared folders under `/Neighbors`.
+- `static sharedFolders` → `system/sharing.Sharing.sharedFolders` — `sharedFolders as List(of String) (read-only)`. The folders this desktop shares with its neighbors.
+- `static webServing` → `system/sharing.Sharing.webServing` — `webServing as Bool (read-only)`. Whether neighbors can browse this desktop's web site (`/Home/Site`).
+- `static shellServing` → `system/sharing.Sharing.shellServing` — `shellServing as Bool (read-only)`. Whether neighbors can open this desktop's shell.
+- `static isReserved(_)` → `system/sharing.Sharing.isReserved` — `isReserved(path as String) as Bool`. Whether `path` may never be shared (the Trash, the Desktop, `/Home/Library`).
+- `static computerName()` → `system/sharing.Sharing.computerName` — `computerName() as String`. This desktop's name as its neighbors see it.
+- `static setComputerName(_)` → `system/sharing.Sharing.setComputerName` — `setComputerName(name as String) as "saved" or "empty"`. Renames this desktop for its neighbors; "empty" when `name` is blank.
+- `static setFileSharing(_)` → `system/sharing.Sharing.setFileSharing` — `setFileSharing(on as Bool)`. Turns file sharing on or off: whether neighbors see this desktop's shared folders.
+- `static shareFolder(_)` → `system/sharing.Sharing.shareFolder` — `shareFolder(path as String) as "added" or "reserved" or "duplicate"`. Shares the folder `path` with neighbors: "added", "reserved" (one that may never be shared) or "duplicate".
+- `static unshareFolder(_)` → `system/sharing.Sharing.unshareFolder` — `unshareFolder(path as String)`. Stops sharing the folder `path` (its files stay).
+- `static setWebServing(_)` → `system/sharing.Sharing.setWebServing` — `setWebServing(on as Bool)`. Serves this desktop's web site to neighbors, or stops.
+- `static setShellServing(_)` → `system/sharing.Sharing.setShellServing` — `setShellServing(on as Bool)`. Lets neighbors open this desktop's shell, or stops.
+- `static onFileSharingChange(_)` → `system/sharing.Sharing.onFileSharingChange` — `onFileSharingChange(fn as Fn(FileSharingChangeEvent))`. Fires each time fileSharing changes, for as long as the program runs.
+- `static onSharedFoldersChange(_)` → `system/sharing.Sharing.onSharedFoldersChange` — `onSharedFoldersChange(fn as Fn(SharedFoldersChangeEvent))`. Fires each time sharedFolders changes, for as long as the program runs.
+- `static onWebServingChange(_)` → `system/sharing.Sharing.onWebServingChange` — `onWebServingChange(fn as Fn(WebServingChangeEvent))`. Fires each time webServing changes, for as long as the program runs.
+- `static onShellServingChange(_)` → `system/sharing.Sharing.onShellServingChange` — `onShellServingChange(fn as Fn(ShellServingChangeEvent))`. Fires each time shellServing changes, for as long as the program runs.
+
+## FileSharingChangeEvent (value, import "system/sharing")
+
+What a change of Sharing.fileSharing carries.
+
+- `value` — `value as Bool`. The new value.
+- `previous` — `previous as Bool or Null`. The value before the change.
+
+## SharedFoldersChangeEvent (value, import "system/sharing")
+
+What a change of Sharing.sharedFolders carries.
+
+- `value` — `value as List(of String)`. The new value.
+- `previous` — `previous as List(of String) or Null`. The value before the change.
+
+## WebServingChangeEvent (value, import "system/sharing")
+
+What a change of Sharing.webServing carries.
+
+- `value` — `value as Bool`. The new value.
+- `previous` — `previous as Bool or Null`. The value before the change.
+
+## ShellServingChangeEvent (value, import "system/sharing")
+
+What a change of Sharing.shellServing carries.
+
+- `value` — `value as Bool`. The new value.
+- `previous` — `previous as Bool or Null`. The value before the change.
 
 ## Speech (service, import "system/speech")
 

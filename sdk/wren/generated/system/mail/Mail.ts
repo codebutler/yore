@@ -85,8 +85,11 @@ export const Mail = defineService("Mail", {
     ),
     addPeer: method(
       { pubkey: t.string, screenName: t.optional(t.string) },
-      t.void,
-      "Remembers `pubkey` as a mail address (by `screenName`), so it is offered as a recipient.",
+      t.value(MailPeer),
+      "Remembers `pubkey` as a mail address (by `screenName`), so it is offered as a recipient; answers its entry.",
+      {
+        docs: "An address already known keeps its entry unchanged: renaming a contact is\nthe address book's job, not a letter's or a program's.",
+      },
     ),
     newMsgId: method({}, t.string, "A new letter id (a random UUID).", {
       docs: '```wren\nimport "system/mail" for Mail\nSystem.print(Mail.newMsgId().count) //> 36\n```',

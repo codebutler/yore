@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const ArtboardDesign: DesignerControl = {
   widget: "Artboard",
-  module: "gui/toolkit",
+  module: "gui/tools",
   file: "sdk/gui/internal/widgets/artboard.ts",
   category: "Layout",
   icon: "clipboard",

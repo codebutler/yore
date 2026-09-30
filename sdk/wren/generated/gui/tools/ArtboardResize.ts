@@ -5,8 +5,8 @@ import { classRef, defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 
 export const ArtboardResize = defineValue("ArtboardResize", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.ArtboardResize",
+  module: "gui/tools",
+  wire: "gui/tools.ArtboardResize",
   description: "A proposed surface size and where the drag is.",
   docs: "",
   typeParams: [{ name: "T", bound: "Artboard" }],

@@ -8,7 +8,7 @@
 //
 // An expression has a Type or it has none: there are no tiers and no
 // confidence. `Null` is a class, and a value that may be null is a union
-// with it (`Contact or Null`). `Int`, `Path`, `Text` and `Bytes` are
+// with it (`Contact or Null`). `Int`, `FilePath`, `Text` and `Bytes` are
 // refinement names (§ 3.7): class-shaped, but checked as Num, String, Any
 // and String (./assign.ts).
 
@@ -49,7 +49,7 @@ export type Type =
 /** The names the notation gives meaning without a class (§ 3.7). */
 export const REFINEMENTS: Readonly<Record<string, string | null>> = {
   Int: "Num",
-  Path: "String",
+  FilePath: "String",
   Bytes: "String",
   Text: null,
 };

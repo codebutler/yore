@@ -295,6 +295,27 @@ export function send(nested: Record<string, string[]>): void {
     expect(found[0]).toContain("a Map's values must be scalars");
   });
 
+  test("a Map of plain values converts each entry", () => {
+    const root = fixture({
+      "sdk/greeter.ts": service(`/** A place. */
+export interface Place {
+  /** Its name. */
+  readonly name: string;
+  /** Its floor, when known. */
+  readonly floor?: number;
+}
+/** Where each person is. */
+export function where(): Record<string, Place> {
+  return {};
+}`),
+    });
+    const ir = readProgram(root, findTaggedModules(root));
+    const fn = ir.modules[0]!.service!.functions[0]!;
+    expect(fn.returns).toEqual({ k: "map", of: { k: "value", cls: "Place" } });
+    const emitted = [...emitProgram(ir).values()].join("\n");
+    expect(emitted).toContain("t.map(t.value(Place))");
+  });
+
   test("a bus property is a read-only static property with an on<Name>Change function", () => {
     const root = fixture({
       "sdk/system/bus.ts": `export interface BusProperty<T> {

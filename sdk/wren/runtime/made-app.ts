@@ -18,8 +18,8 @@
 //                 program's Program.onOpen.
 //   openUrl()     a URL for its scheme: starts it if needed, then
 //                 Program.onUrl.
-//   relaunch      show() while running raises its forms, then
-//                 Program.onLaunch.
+//   relaunch      show() while running shows its forms again (a form closed
+//                 to the tray too), then Program.onLaunch.
 //   onQuit()      end the run (killApp, the registry's last-window sweep).
 //
 // Intents that come before the program listens (the file that launched it,
@@ -35,7 +35,7 @@ import { parseProject, type ProjectDoc } from "./project-model.ts";
 import { pathFor, readById } from "../../system/files.ts";
 import { dropletStem } from "../../system/scripting/internal/droplet-manifest.ts";
 import { quitApp } from "../../system/apps.ts";
-import { hideWindowGroup, showWindowGroup } from "../../system/windows.ts";
+import { hideWindowGroup } from "../../system/windows.ts";
 import { alertDialog } from "../../system/dialog.ts";
 
 export interface MadeAppProgram {
@@ -56,7 +56,6 @@ export interface MadeAppDeps {
   /** Whether an opened entry is the made app itself (its own file or its
    *  registry entry): a launch, not a document. */
   isSelf(entry: { id?: unknown; appId?: unknown }): boolean;
-  showWindow(win: Window): void;
   hideWindow(win: Window): void;
   isShowing(win: Window): boolean;
   alert(message: string, title: string): Promise<void>;
@@ -136,7 +135,7 @@ export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance 
 
   async function show(): Promise<void> {
     if (handle) {
-      for (const win of handle.windows()) deps.showWindow(win);
+      handle.raise();
       handle.deliver({ kind: "launch" });
       return;
     }
@@ -191,7 +190,6 @@ export function madeAppModule(
         load,
         quit: () => void quitApp(id),
         isSelf,
-        showWindow: (win) => showWindowGroup(win),
         hideWindow: (win) => hideWindowGroup(win),
         isShowing: (win) => {
           if (win.lifecycle !== "mounted") return false;

@@ -34,8 +34,8 @@ export function create() {
       id: TRAY_ID,
       label: "Chirp",
       icon: "px-twitter",
-      onClick: show,
     });
+    tray.onClick(TRAY_ID, show);
   }
 
   function updateTrayBadge(): void {

@@ -372,8 +372,7 @@ describe("fromWrenType (§ 4.1)", () => {
         for (const group of groups) {
           for (const member of Object.values(group ?? {})) {
             // A generic method's own parameters are in scope (`each(of T)`).
-            const own =
-              "typeParams" in member ? member.typeParams?.map((p) => p.name) : undefined;
+            const own = "typeParams" in member ? member.typeParams?.map((p) => p.name) : undefined;
             if ("returns" in member) check(member.returns, own);
             if ("params" in member) for (const p of Object.values(member.params)) check(p, own);
             if ("type" in member) check(member.type);

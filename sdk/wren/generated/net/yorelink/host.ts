@@ -161,7 +161,11 @@ export const bindings: readonly ServiceBinding[] = [
       return wrapSession.wrap(r);
     },
     join: async (a, c) => {
-      const r = await M.join(a.invite, { signal: c.signal, program: c.program });
+      const r = await M.join(a.invite, {
+        ...((r) => ({ ...compact(r) }))(a.options),
+        signal: c.signal,
+        program: c.program,
+      });
       return wrapSession.wrap(r);
     },
   }),

@@ -5,6 +5,7 @@ import { defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { DocumentChange } from "./DocumentChange.ts";
 import { DocumentPathChange } from "./DocumentPathChange.ts";
+import { DocumentShare } from "./DocumentShare.ts";
 
 export const Document = defineClass("Document", {
   module: "gui/document",
@@ -21,6 +22,21 @@ export const Document = defineClass("Document", {
     }),
     edited: prop(t.bool, "Whether it has been changed since it opened.", { readOnly: true }),
     value: prop(t.any, "The content: text, or a Map/List for a JSON document.", { readOnly: true }),
+    shareState: prop(
+      t.value(DocumentShare),
+      "Where its YoreLink sharing is: whether it is shared, who hosts it, how many are here.",
+      { readOnly: true },
+    ),
+    sharing: prop(
+      t.bool,
+      "Whether it is shared in a YoreLink session (the title menu's YoreLink…, or `share`).",
+      { readOnly: true },
+    ),
+    editable: prop(
+      t.bool,
+      "Whether `set` may change it now: false for a peer until the host is there, and after they leave.",
+      { readOnly: true },
+    ),
   },
   methods: {
     set: method(
@@ -37,6 +53,24 @@ export const Document = defineClass("Document", {
       "Marks it edited without changing the content (the close prompt then asks).",
     ),
     save: method({}, t.void, "Writes it now, rather than when editing pauses."),
+    share: method(
+      {},
+      t.void,
+      "Shares it: hosts a YoreLink session and shows the invite, as the title menu's YoreLink… does.",
+      {
+        docs: "Everyone who opens the invite gets a window of the document form showing\nit, and every `set` reaches them all. Only a document app whose Project\nProperties ▸ Document allows sharing can.",
+      },
+    ),
+    stopSharing: method(
+      {},
+      t.void,
+      "Ends its YoreLink session (the host), or leaves it (someone it was shared with).",
+    ),
+    showShareInfo: method(
+      {},
+      t.void,
+      "Shows who is here and the invite (a ShareStatus chip's click).",
+    ),
   },
   events: {
     Change: event(
@@ -44,5 +78,9 @@ export const Document = defineClass("Document", {
       "The content changed: by `set` (local), or from elsewhere — Undo, a restored version, a collaborator — when the form should show it.",
     ),
     PathChange: event({ e: t.value(DocumentPathChange) }, "The file was renamed or moved."),
+    ShareChange: event(
+      { e: t.value(DocumentShare) },
+      "Its sharing changed: it was shared or stopped, someone came or went, or the host connected or left — when a form should enable or disable its editing (`e.editable`).",
+    ),
   },
 });

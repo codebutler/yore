@@ -524,6 +524,18 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
           docEdited = true;
         },
         save: async () => {},
+        // Not shared here: document-runtime.test.ts shares over a hub.
+        shareState: () => ({
+          sharing: false,
+          role: "",
+          state: "",
+          editable: true,
+          hostName: "",
+          memberCount: 0,
+        }),
+        share: async () => {},
+        stopSharing: async () => {},
+        showShareInfo: () => {},
       },
       decodeDocument(spec.content, files.get(path) ?? ""),
     );

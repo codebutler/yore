@@ -14,6 +14,11 @@ export const membersDocument = (o: M.WindowDocument): ClassImpl<typeof D.Documen
       isDraft: { get: () => o.isDraft },
       edited: { get: () => o.edited },
       value: { get: () => o.value },
+      shareState: {
+        get: () => (o.shareState == null ? o.shareState : out_DocumentShare(o.shareState)) as never,
+      },
+      sharing: { get: () => o.sharing },
+      editable: { get: () => o.editable },
     },
     methods: {
       set: (a, _c) => {
@@ -24,6 +29,15 @@ export const membersDocument = (o: M.WindowDocument): ClassImpl<typeof D.Documen
       },
       save: async (_a, _c) => {
         await o.save();
+      },
+      share: async (_a, _c) => {
+        await o.share();
+      },
+      stopSharing: async (_a, _c) => {
+        await o.stopSharing();
+      },
+      showShareInfo: (_a, _c) => {
+        o.showShareInfo();
       },
     },
     events: {
@@ -37,10 +51,28 @@ export const membersDocument = (o: M.WindowDocument): ClassImpl<typeof D.Documen
           fire({ e: { path: p0.path } });
         });
       },
+      ShareChange: (fire) => {
+        o.onShareChange((p0) => {
+          fire({
+            e: {
+              sharing: p0.sharing,
+              role: p0.role,
+              state: p0.state,
+              editable: p0.editable,
+              hostName: p0.hostName,
+              memberCount: p0.memberCount,
+            },
+          });
+        });
+      },
     },
   };
 };
 export const wrapDocument = handleClass(D.Document, M.WindowDocument, membersDocument);
+function out_DocumentShare(v: unknown): unknown {
+  const r = v as Record<string, never>;
+  return { ...r, source: r.source == null ? r.source : wrapDocument.wrap(r.source) };
+}
 
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [];

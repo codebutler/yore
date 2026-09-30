@@ -1,8 +1,9 @@
 // Find All References and Rename Symbol over Wrench's shipped samples,
 // through the one Wren language service and Wrench's provider: every symbol
-// kind — a method, a static across a form and a module, a control (with its
-// handlers and `Forms.X.y`), a form and a module class, a field, a local and
-// a closure parameter — plus the refusals M2's naming rules add.
+// kind — a method, a static across a form and a module, a control (and
+// `Forms.X.y`), a form and a module class, a field, a local and a closure
+// parameter — plus the refusals M2's naming rules add. A handler is a method
+// like any other: its name says nothing about the control it handles.
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
@@ -50,8 +51,8 @@ function at(p: ProjectDoc, unit: string, lineText: string, name: string) {
   return { line, col };
 }
 
-const places = (refs: { unit: string; line: number; declaration: boolean; handler: boolean }[]) =>
-  refs.map((r) => `${r.unit}:${r.line}${r.declaration ? "*" : ""}${r.handler ? "h" : ""}`);
+const places = (refs: { unit: string; line: number; declaration: boolean }[]) =>
+  refs.map((r) => `${r.unit}:${r.line}${r.declaration ? "*" : ""}`);
 
 function after(plan: RenamePlan, unit: string): string {
   if (!plan.ok) throw new Error(plan.error);
@@ -70,34 +71,29 @@ describe("Address Book", () => {
     const refs = svc.references("f_book", at(p, "f_book", "  refresh_() {", "refresh_"))!;
     expect(refs.symbol).toMatchObject({ key: "member:Book:i:refresh_", owner: "Book" });
     expect(places([...refs.references])).toEqual([
-      "f_book:7",
-      "f_book:11*",
-      "f_book:24",
-      "f_book:36",
-      "f_book:52",
+      "f_book:9",
+      "f_book:13*",
+      "f_book:26",
+      "f_book:43",
+      "f_book:57",
     ]);
     const plan = svc.rename("f_book", at(p, "f_book", "    refresh_()", "refresh_"), "reload");
     expect(plan).toMatchObject({ ok: true, label: "Rename refresh_ → reload" });
     expect(after(plan, "f_book").match(/reload\(\)/g)).toHaveLength(5);
   });
 
-  test("a control: code uses and its handler, from any form; renaming carries both", () => {
+  test("a control: its code uses; renaming it leaves its handlers' names alone", () => {
     const refs = svc.references("f_book", at(p, "f_book", "names.options =", "names"))!;
     expect(refs.symbol).toMatchObject({
       kind: "object",
       owner: "Book",
       definition: { kind: "provider", ref: "control:f_book:c_names" },
     });
-    expect(places([...refs.references])).toEqual([
-      "f_book:12",
-      "f_book:28",
-      "f_book:39h",
-      "f_book:42",
-    ]);
+    expect(places([...refs.references])).toEqual(["f_book:14", "f_book:35", "f_book:47"]);
     const plan = svc.rename("f_book", at(p, "f_book", "names.options =", "names"), "people");
     const code = after(plan, "f_book");
     expect(code).toContain("people.options = Contacts.all");
-    expect(code).toContain("people_ItemDoubleClick() { this.editButton_Click() }");
+    expect(code).toContain("namesItemDoubleClick(e as ListBoxItemDoubleClickEvent(of ListBox))");
     expect(code).not.toMatch(/\bnames\b/);
   });
 
@@ -117,16 +113,15 @@ describe("Address Book", () => {
     });
   });
 
-  test("a handler is renamed through its control", () => {
-    expect(
-      svc.prepareRename(
-        "f_book",
-        at(p, "f_book", "names_ItemDoubleClick()", "names_ItemDoubleClick"),
-      ),
-    ).toEqual({
-      error:
-        "names_ItemDoubleClick is names's ItemDoubleClick handler: rename names instead, and its handlers follow.",
+  test("a handler is a method: renamed like one", () => {
+    const pos = at(p, "f_book", "namesItemDoubleClick(", "namesItemDoubleClick");
+    expect(svc.prepareRename("f_book", pos)).toMatchObject({
+      symbol: { kind: "method", name: "namesItemDoubleClick" },
     });
+    const plan = svc.rename("f_book", pos, "openContact");
+    expect(after(plan, "f_book")).toContain(
+      "openContact(e as ListBoxItemDoubleClickEvent(of ListBox)) { edit_() }",
+    );
   });
 
   test("a module class and its statics, from the forms", () => {
@@ -159,7 +154,7 @@ describe("Address Book", () => {
   test("a form class through Forms.X, from another form", () => {
     const refs = svc.references("f_book", at(p, "f_book", "Forms.Card.showDialog", "Card"))!;
     expect(refs.symbol.key).toBe("class:Card");
-    expect(places([...refs.references])).toEqual(["f_book:21", "f_book:33", "f_card:4*"]);
+    expect(places([...refs.references])).toEqual(["f_book:23", "f_book:40", "f_card:5*"]);
     const plan = svc.rename("f_book", at(p, "f_book", "Forms.Card.showDialog", "Card"), "Editor");
     expect(after(plan, "f_card")).toMatch(/^class Editor is Form/m);
     expect(after(plan, "f_book")).toContain("Forms.Editor.showDialog");
@@ -217,7 +212,8 @@ describe("Minesweeper", () => {
     expect(control.references.every((r) => r.lineText.includes("mines.text"))).toBe(true);
     const plan = svc.rename(unit, at(p, unit, "newGameButton.left", "newGameButton"), "restart");
     const code = after(plan, unit);
-    expect(code).toContain("restart_Click()");
+    // Its handler keeps its name: a method's name says nothing.
+    expect(code).toContain("newGameButtonClick(e as PressSample(of Button))");
     expect(code).toContain("restart.left = ((this.width - restart.width) / 2).floor");
     // The method newGame is untouched.
     expect(code.match(/newGame\(\)/g)).toHaveLength(4);

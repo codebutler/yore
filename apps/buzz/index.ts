@@ -48,8 +48,8 @@ import {
   rejoinLobby as netRejoinLobby,
   newMsgId,
   selfPeerId,
-} from "../../sdk/net/chat.ts";
-import type { PeerTarget } from "../../sdk/net/chat.ts";
+  type PeerTarget,
+} from "../../sdk/net/chat/lobby.ts";
 import { ensureBuzzService, releaseBuzzService } from "../../sdk/system/chat-proxy.ts";
 import {
   broadcastPresence,
@@ -87,7 +87,7 @@ import { doorOpen, doorSlam, knock } from "../../sdk/net/chat/internal/sounds.ts
 import { log, warn, dbg, shortPub } from "../../sdk/net/chat/internal/debug.ts";
 import { issueWarn, handleIncomingWarn, warnLevel } from "./warnings.ts";
 import { awayMessage, buzzFlag, setAwayMessage, setBuzzFlag } from "./prefs.ts";
-import { isInRoom } from "../../sdk/net/chat.ts";
+import { rooms as chatRooms } from "../../sdk/net/chat.ts";
 import * as buzzScripts from "./scripts/index.ts";
 import type { ScriptsStorage } from "./scripts/index.ts";
 import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
@@ -502,7 +502,7 @@ export function create() {
     });
     if (!slug) return;
     let password: string | null = null;
-    if (!isInRoom(slug)) {
+    if (!chatRooms().includes(slug)) {
       password =
         (await promptDialog("Room password (if any):", {
           parent: from,

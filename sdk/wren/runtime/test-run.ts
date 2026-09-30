@@ -26,6 +26,7 @@ import { Audio } from "../generated/system/audio/Audio.ts";
 import { createTestRoomHub, type TestRoomHub } from "./test-rooms.ts";
 import { createTestMailbox, type TestMailbox } from "./test-mail.ts";
 import { createTestNostr } from "./test-nostr.ts";
+import { createTestChatHub, type TestChatHub } from "./test-chat.ts";
 import { Identity } from "../generated/system/identity/Identity.ts";
 import { Http } from "../generated/net/http/Http.ts";
 import { HttpResponse } from "../generated/net/http/HttpResponse.ts";
@@ -95,6 +96,8 @@ export interface TestRunOptions {
   readonly screenName?: string;
   /** The mailbox Mail reads and sends through (default: an empty one of the user's). */
   readonly mailbox?: TestMailbox;
+  /** The chat network (default: one of its own); two runs sharing one chat with each other. */
+  readonly chat?: TestChatHub;
   /** What Http.fetch finds, by URL (any other URL is a 404). */
   readonly web?: ReadonlyMap<string, string>;
   /** Start as Step Into from design does (runtime.ts's breakAtFirstLine):
@@ -613,6 +616,10 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         (opts.network?.hub ?? createTestRoomHub()).peer(opts.network?.peer ?? "me"),
         (opts.mailbox ?? createTestMailbox(card)).binding,
         createTestNostr(card.pubkey),
+        (opts.chat ?? createTestChatHub()).user({
+          pubkey: card.pubkey,
+          screenName: card.screenName,
+        }),
         // The user, with a fixed key; signing is refused (no key in a test run).
         stub(Identity, {
           me: () => card,

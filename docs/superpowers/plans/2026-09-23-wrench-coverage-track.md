@@ -837,7 +837,7 @@ gone; sample `hashtag-wall.wrench` (its posts show in Chirp and Chirp's on
 the wall). (3b′) Buzz's chat rooms: the room coordinator (history,
 backfill, topic, ops/kick, private rooms, curated rooms, proxy ingest)
 hoisted into `sdk/net/chat/` with the service owning chat history, Buzz's
-wire protocol and stored history kept; then the Wren `ChatRoom` face. (3c) YoreLink as a shared-values
+wire protocol and stored history kept; then the Wren face: `sdk/net/chat.ts` is Wren's `Chat` (`join` → a `ChatRoom` handle — members, topic, ops, `history`, `send`/`echo`/`setTopic`/`kick`/`leave`, `onMessage`/`onJoin`/`onLeave`/`onTopic`/… — gated once per program as `chat:<program>`), the lobby moved to `sdk/net/chat/lobby.ts`, and Buzz's room windows and its scripts' `chat.*` host calls use the same handle; sample `buzz-lounge.wrench` (its lines show in Buzz and Buzz's in the form). (3c) YoreLink as a shared-values
 `Session` (a shared Map/List/Text of JSON values, members, status events)
 that TypeScript apps' Y.Doc route sits beside; G7's document share builds on
 this Session, not a second path; sample: a small collab game. *The original text:* The runtime work is a **typed room API that

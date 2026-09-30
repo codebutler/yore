@@ -11,6 +11,7 @@ import { bindings as m_gui_toolkit } from "./gui/toolkit/host.ts";
 import { bindings as m_gui_widget_kernel } from "./gui/widget-kernel/host.ts";
 import { bindings as m_lib_archive } from "./lib/archive/host.ts";
 import { bindings as m_lib_markdown } from "./lib/markdown/host.ts";
+import { bindings as m_net_chat } from "./net/chat/host.ts";
 import { bindings as m_net_http } from "./net/http/host.ts";
 import { bindings as m_net_rooms } from "./net/rooms/host.ts";
 import { bindings as m_net_socket } from "./net/socket/host.ts";
@@ -41,6 +42,7 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_gui_widget_kernel,
   ...m_lib_archive,
   ...m_lib_markdown,
+  ...m_net_chat,
   ...m_net_http,
   ...m_net_rooms,
   ...m_net_socket,

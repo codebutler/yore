@@ -17,7 +17,7 @@
 // `localStorage["yore.wren.langDebug"]="1"` traces each unit's diagnostics
 // with the time they took (`[wren-lang] diagnostics`).
 
-import { className, isStaticType, label } from "../typing/ops.ts";
+import { className, isStaticType, label, widenLiterals } from "../typing/ops.ts";
 import { findClass, typeEnd, type Token } from "../outline.ts";
 import { parseType } from "../typing/parse.ts";
 import { nonNull } from "../typing/model.ts";
@@ -682,19 +682,32 @@ function mismatch(
     value = { kind: "literal", value: lone.text.slice(1, -1) };
   else if (lone?.kind === "number" && Number.isFinite(Number(lone.text)))
     value = { kind: "literal", value: Number(lone.text) };
-  if (host.assignable(value, declared)) return null;
-  const wanted = nonNull(declared) ?? declared;
-  const literals = wanted.kind === "union" ? wanted.of : [wanted];
-  if (value.kind === "class" && !value.static && literals.some((x) => x.kind === "literal")) {
-    const as =
-      value.name === "String"
-        ? "string"
-        : value.name === "Num" || value.name === "Int"
-          ? "number"
-          : null;
-    if (as && literals.some((x) => x.kind === "literal" && typeof x.value === as)) return null;
-  }
+  // A value that is not a lone literal may be any of its class's values:
+  // it is checked against the literals widened to their classes (a
+  // `List(of String)` fits a `List(of "bold" or "italic")`).
+  const target = unrecorded(value.kind === "literal" ? declared : widenLiterals(declared));
+  if (host.assignable(value, target)) return null;
   return value;
+}
+
+/** `type` with every record shape made `Any`: a record's keys are T9's
+ *  (unknown-key, missing-key), and a value class of the same shape (a
+ *  generated `DesignItem`) crosses where one is declared. */
+function unrecorded(type: Type): Type {
+  switch (type.kind) {
+    case "record":
+      return { kind: "any" };
+    case "union":
+      return { kind: "union", of: type.of.map(unrecorded) };
+    case "class":
+      return type.args?.length ? { ...type, args: type.args.map(unrecorded) } : type;
+    case "fn":
+      return type.returns
+        ? { kind: "fn", params: type.params.map(unrecorded), returns: unrecorded(type.returns) }
+        : { kind: "fn", params: type.params.map(unrecorded) };
+    default:
+      return type;
+  }
 }
 
 function capitalized(text: string): string {

@@ -9,6 +9,8 @@
 // `bun test`. The runtime side (registration, VM, console window) lives
 // in sdk/wren/droplets.js.
 
+import { pascalCaseLabel } from "../dictionary.ts";
+
 export const DROPLETS_DIR = "/Home/Library/Scripts/Droplets";
 
 export const DROPLET_ID_PREFIX = "droplet:";
@@ -115,6 +117,34 @@ export interface MadeAppDecl {
   readonly packages?: readonly string[];
   readonly launch?: "raise" | "new-window";
   readonly closeToTray?: boolean;
+  readonly verbs?: readonly {
+    name: string;
+    description?: string;
+    args?: readonly { name: string; type: string }[];
+    returns?: string;
+  }[];
+  readonly events?: readonly {
+    name: string;
+    description?: string;
+    payload?: readonly { name: string; type: string }[];
+  }[];
+}
+
+/** A made app's event topic: its script class, lowercase, dot the event
+ *  (Memo Pad's `saved` is `memopad.saved`). */
+export function madeAppTopic(label: string, event: string): string {
+  return `${pascalCaseLabel(label, label).toLowerCase()}.${event}`;
+}
+
+/** `[{name, type}]` as a dictionary's `{name: type}`. */
+function paramRecord(v: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const p of Array.isArray(v) ? v : []) {
+    const r = (p && typeof p === "object" ? p : {}) as Record<string, unknown>;
+    if (typeof r.name === "string" && r.name)
+      out[r.name] = typeof r.type === "string" ? r.type : "any";
+  }
+  return out;
 }
 
 const stringList = (v: unknown): string[] =>
@@ -137,12 +167,43 @@ export function madeAppRegistryFields(app: unknown, appId: string) {
   const opens = stringList(d.opens);
   const openExts = stringList(d.openExts);
   const packages = stringList(d.packages);
+  const named = (v: unknown) =>
+    (Array.isArray(v) ? v : []).flatMap((x: unknown) => {
+      const r = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+      return typeof r.name === "string" && r.name ? [r] : [];
+    });
+  const verbs = Object.fromEntries(
+    named(d.verbs).map((v) => [
+      v.name as string,
+      {
+        description: typeof v.description === "string" ? v.description : "",
+        args: paramRecord(v.args),
+        // The program shows what a verb should show; the dispatcher does not
+        // bring its windows forward (one closed to the tray stays there).
+        raises: false,
+        ...(typeof v.returns === "string" && v.returns !== "void" ? { returns: v.returns } : {}),
+      },
+    ]),
+  );
+  const label = appId.startsWith("droplet:") ? appId.slice("droplet:".length) : appId;
+  const events = Object.fromEntries(
+    named(d.events).map((e) => [
+      e.name as string,
+      {
+        description: typeof e.description === "string" ? e.description : "",
+        payload: paramRecord(e.payload),
+        topic: madeAppTopic(label, e.name as string),
+      },
+    ]),
+  );
   return {
     ...(scheme ? { scheme } : {}),
     ...(opens.length ? { opens } : {}),
     ...(openExts.length ? { openExts } : {}),
     ...(creates.length ? { creates } : {}),
     ...(packages.length ? { packages } : {}),
+    ...(Object.keys(verbs).length ? { verbs } : {}),
+    ...(Object.keys(events).length ? { events } : {}),
   };
 }
 

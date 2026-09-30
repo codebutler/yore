@@ -1282,6 +1282,34 @@ class Memos is Form {
 }
 ```
 
+### Verbs and events
+
+**Project Properties ▸ Scripting** declares what other programs may ask the
+made app (**Verbs**) and the topics it sends (**Events**). Arguments and
+payloads are written `name: type` (`text: string, count: int`).
+
+- A verb runs the static method of the same name on a module's
+  `class Verbs`, with the arguments as a Map, between the app's events; what
+  it returns is the answer. `Apps.tell("droplet:Memo Pad", "newMemo",
+  {"text": "Buy milk"})` reaches it from any script, and so does the app's
+  class, `MemoPad.newMemo({"text": "Buy milk"})` (`import "apps" for
+  MemoPad`). The app starts first if it isn't running. A declared verb with
+  no `Verbs` method is marked in the code as you type.
+- An event's topic is the app's class, lowercase, then its name
+  (`memopad.made`). Only the app may send it, with `Bus.emit`; its payload
+  must hold what the declaration says. Any script can `Bus.on` it.
+
+```wren
+import "system/scripting/bus" for Bus
+
+class Verbs {
+  static newMemo(args) {
+    Bus.emit("memopad.made", {"count": 1})
+    return 1
+  }
+}
+```
+
 ## New Project
 
 The **New Project** dialog opens when Wrench starts with no drafts to bring

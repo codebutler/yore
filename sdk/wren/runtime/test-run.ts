@@ -35,6 +35,9 @@ import { copyDoc, copyFormId, copyObjectId, isDefaultCopy } from "./form-copies.
 import {
   bootSource,
   runnableFormCode,
+  verbCallSource,
+  verbMethods,
+  verbsSource,
   formObjects,
   eventSource,
   eventTuple,
@@ -181,6 +184,9 @@ export interface TestRun {
   /** Names of the forms whose windows are showing. */
   shown(): string[];
   loaded(): string[];
+  /** `Apps.tell(app, verb, args)` on the program (runtime.ts's callVerb):
+   *  its `Verbs.<verb>(args)`'s answer. */
+  tell(verb: string, args?: unknown): Promise<unknown>;
   /** The copies of forms their classes made (`Note.new(path)`), in order. */
   copies(): {
     readonly id: string;
@@ -247,6 +253,10 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   /** Each run form's key (`this.key`). */
   const keys = new Map<string, string | null>();
   const copyCount = new Map<string, number>();
+  /** Each verb call's answer, by serial (runtime.ts's verbWaits). */
+  const verbAnswers = new Map<number, unknown>();
+  let verbSerial = 0;
+  const verbs = verbMethods([...p.forms.map((f) => f.doc), ...p.modules]);
   /** A copy of designer form `docId` its class made (runtime.ts's newCopy). */
   function newCopy(docId: string): string {
     const designed = forms.get(docId)!;
@@ -485,6 +495,10 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         return widgetRef(all.get(id)!);
       }),
       "wrench.newInstance": json((docId: string) => newCopy(docId)),
+      "wrench.verbResult": json((serial: number, value: unknown) => {
+        verbAnswers.set(serial, value);
+        return null;
+      }),
       "wrench.place": json((ref: unknown, formId: string | null, parent: unknown) => {
         const c = controlOfRef(ref);
         c.formId = formId;
@@ -872,6 +886,8 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       handlers: [...handlers.get(f.id)!].map(([method, arity]) => ({ method, arity })),
     };
   });
+  if (verbs.size && (await vm.interpret(verbsSource(verbs.values()), { library: true })) !== 0)
+    throw new Error(`verbs failed: ${JSON.stringify(vm.errors())}`);
   if ((await vm.interpret(bootSource(boot), { library: true })) !== 0)
     throw new Error(`boot failed: ${JSON.stringify(vm.errors())}`);
   const started = await vm.interpret(
@@ -1137,6 +1153,15 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     },
     shown: () => p.forms.filter((f) => visible.has(f.id)).map((f) => f.doc.form.name),
     loaded: () => p.forms.filter((f) => loaded.has(f.id)).map((f) => f.doc.form.name),
+    async tell(verb, args) {
+      if (!verbs.has(verb)) throw new Error(`VERB_NOT_IMPLEMENTED: no Verbs.${verb}`);
+      const serial = ++verbSerial;
+      const rc = await vm.interpret(verbCallSource(serial, verb, args), { library: true });
+      await settled();
+      if (rc !== 0 || !verbAnswers.has(serial))
+        throw new Error(`Verbs.${verb} failed: ${JSON.stringify(vm.errors())}`);
+      return verbAnswers.get(serial);
+    },
     copies: () =>
       [...forms.values()]
         .filter((f) => !isDefaultCopy(f.id))

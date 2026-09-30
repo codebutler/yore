@@ -541,6 +541,48 @@ export function bootSource(
   ].join("\n");
 }
 
+/** A verb the program's `Verbs` class answers (G3.4): its static method's
+ *  name and whether it takes the `args` Map. */
+export interface VerbMethod {
+  readonly name: string;
+  readonly takesArgs: boolean;
+}
+
+/** The static methods of every `class Verbs` in the project's forms and
+ *  modules: what `Apps.tell(app, verb, args)` can reach. */
+export function verbMethods(units: readonly { readonly code: string }[]): Map<string, VerbMethod> {
+  const out = new Map<string, VerbMethod>();
+  for (const unit of units) {
+    const cls = findClass(outline(unit.code), "Verbs");
+    for (const m of cls?.members ?? [])
+      if (m.kind === "static" && m.params.length <= 1 && !out.has(m.name))
+        out.set(m.name, { name: m.name, takesArgs: m.params.length === 1 });
+  }
+  return out;
+}
+
+/** The dispatcher a verb call runs through, declared after the project's
+ *  text: one branch per `Verbs` static method, and the answer handed back
+ *  to the host (`wrench.verbResult`) with the call's serial. */
+export function verbsSource(verbs: Iterable<VerbMethod>): string {
+  const lines = [
+    "class WrenchVerbs_ {",
+    "  static call_(serial, name, args) {",
+    "    var result = null",
+  ];
+  for (const v of verbs)
+    lines.push(
+      `    if (name == ${wrenString(v.name)}) result = Verbs.${v.name}(${v.takesArgs ? "args" : ""})`,
+    );
+  lines.push('    Host.callJSON("wrench.verbResult", [serial, result])', "  }", "}");
+  return lines.join("\n");
+}
+
+/** One verb call, as the run's glue. */
+export function verbCallSource(serial: number, verb: string, args: unknown): string {
+  return `WrenchVerbs_.call_(${serial}, ${wrenString(verb)}, ${wrenLiteral(args ?? {})})`;
+}
+
 /** The startup object: show a form (by id), or run `Main.run()`. */
 export function startSource(startup: { readonly form: string } | "main"): string {
   return startup === "main"

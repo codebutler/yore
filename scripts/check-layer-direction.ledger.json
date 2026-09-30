@@ -13,7 +13,6 @@
   "sdk/system/presence/internal/roster.ts -> sdk/net/chat/internal/debug.ts",
   "sdk/system/presence/internal/roster.ts -> sdk/net/chat/internal/protocol.ts",
   "sdk/system/presence/internal/roster.ts -> sdk/net/chat/internal/sounds.ts",
-  "sdk/system/screensaver.ts -> shell/screensaver-runner.ts",
   "sdk/system/scripting/apps.ts -> sdk/wren/app-dispatch.ts",
   "sdk/system/shell-server/internal/sessions.ts -> sdk/lib/sh/internal/ash/sh-session.ts",
   "sdk/system/sync.ts -> shell/tray/sync.ts",

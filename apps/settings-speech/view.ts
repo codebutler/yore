@@ -31,13 +31,13 @@ import {
   RATE_MIN,
   RATE_MAX,
   voiceGroups,
-  type Voice,
-} from "../../sdk/system/speech.ts";
-import {
-  ALERT_PHRASES,
+  alertPhrases,
   alertPrefs,
   setAlertPrefs,
-} from "../../sdk/system/speech/internal/alerts.ts";
+  type Voice,
+} from "../../sdk/system/speech.ts";
+
+const ALERT_PHRASES = alertPhrases();
 
 const SAMPLE_SENTENCE = "This is the system voice. The quick brown fox jumps over the lazy dog.";
 // The classic panel's discrete delay stops, as slider indexes.

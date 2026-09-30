@@ -91,5 +91,11 @@ export const bindings: readonly ServiceBinding[] = [
       const r = M.splitIntoChunks(a.text, opt(a.maxLen));
       return [...r];
     },
+    alertPrefs: (_a, _c) => M.alertPrefs(),
+    setAlertPrefs: (a, _c) => M.setAlertPrefs(((r) => ({ ...compact(r) }))(a.patch)),
+    alertPhrases: (_a, _c) => {
+      const r = M.alertPhrases();
+      return [...r];
+    },
   }),
 ];

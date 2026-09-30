@@ -62,9 +62,11 @@ function sample(type: WrenType): unknown {
     case "list":
       return [sample(type.of!), sample(type.of!)];
     case "record":
-      return type.fields
-        ? Object.fromEntries(Object.entries(type.fields).map(([k, f]) => [k, sample(f)]))
-        : { k: "v", n: 1 };
+      if (type.fields)
+        return Object.fromEntries(Object.entries(type.fields).map(([k, f]) => [k, sample(f)]));
+      // A map of one element type (`t.map(of)`): its values are that type.
+      if (type.of) return { k: sample(type.of), n: sample(type.of) };
+      return { k: "v", n: 1 };
     case "oneOf":
       return sample(type.anyOf!.at(-1)!);
     case "void":

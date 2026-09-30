@@ -15,6 +15,7 @@ onGlobalPointerPosition((position) => {
   y = position.y;
 });
 
+/** Where the pointer is now, in desktop pixels. */
 export function cursorPosition() {
   return { x, y };
 }

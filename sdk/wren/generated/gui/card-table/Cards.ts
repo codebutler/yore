@@ -3,6 +3,7 @@
 
 import { constant, defineService, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { CardSlotPos } from "./CardSlotPos.ts";
 
 export const Cards = defineService("Cards", {
   module: "gui/card-table",
@@ -24,11 +25,14 @@ export const Cards = defineService("Cards", {
   methods: {
     pyramidSlotPos: method(
       {
-        layout: t.record({ clientW: t.num, spacingX: t.num, spacingY: t.num, top: t.num }),
+        layout: t.record(
+          { clientW: t.num, spacingX: t.num, spacingY: t.num, top: t.num },
+          "PyramidLayout",
+        ),
         row: t.num,
         col: t.num,
       },
-      t.record({ x: t.num, y: t.num }),
+      t.value(CardSlotPos),
       "Where the card at (row, col) sits in a centered card pyramid — row r holds r + 1 cards, each straddling the two it covers, so consecutive rows are offset by half a step.",
       {
         docs: "Centering falls out of the column term: row r spans cols 0…r, whose mean is\nr/2, so measuring the column from r/2 puts EVERY row's midpoint on the\nboard's center line — no row is privileged and no row can drift off an\nedge. (Pyramid solitaire used to derive one `startX` from the widest row\nand then apply the half-step shift on top of it, which centered no row at\nall: the apex looked plausible while each lower row marched left until the\nbottom one hung off the board at x = -102 — issue #873.)",

@@ -8,9 +8,18 @@ import { DesignTool } from "./DesignTool.ts";
 import { DesignChange } from "./DesignChange.ts";
 import { DesignFlow } from "./DesignFlow.ts";
 import { DesignSizing } from "./DesignSizing.ts";
-export { DesignSize, DesignItem, DesignTool, DesignChange, DesignFlow, DesignSizing };
+import { DesignPosition } from "./DesignPosition.ts";
+export {
+  DesignSize,
+  DesignItem,
+  DesignTool,
+  DesignChange,
+  DesignFlow,
+  DesignSizing,
+  DesignPosition,
+};
 
-/** `import "gui/design-surface-geom" for DesignSize, DesignItem, DesignTool, DesignChange, DesignFlow, DesignSizing` */
+/** `import "gui/design-surface-geom" for DesignSize, DesignItem, DesignTool, DesignChange, DesignFlow, DesignSizing, DesignPosition` */
 export const MODULE = {
   path: "gui/design-surface-geom",
   file: "sdk/gui/design-surface-geom.ts",
@@ -21,5 +30,6 @@ export const MODULE = {
     DesignChange,
     DesignFlow,
     DesignSizing,
+    DesignPosition,
   ] as readonly AnyDesc[],
 } as const;

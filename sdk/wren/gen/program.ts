@@ -102,6 +102,35 @@ export function findTaggedModules(root: string): string[] {
 
 type Position = "param" | "return" | "field";
 
+/** Every record that crosses to Wren is named (design § 3.5, T9): Wren's
+ *  notation writes a record by its name, and the declaration files declare
+ *  it once. */
+/** The project type a declaration names (`sample: ResizeSample`, `opts?:
+ *  Options | null`): what a record whose type lost its alias is called. A
+ *  library type (`Extract<…>`) names nothing. */
+function writtenTypeName(node: ts.Node | undefined): string | undefined {
+  const type = node && (node as { type?: ts.TypeNode }).type;
+  if (!type) return undefined;
+  const refs: readonly ts.TypeNode[] = ts.isUnionTypeNode(type) ? type.types : [type];
+  const names: string[] = [];
+  for (const t of refs)
+    if (ts.isTypeReferenceNode(t) && ts.isIdentifier(t.typeName)) names.push(t.typeName.text);
+  const name = names.length === 1 ? names[0]! : "";
+  return !name ||
+    /^(Extract|Exclude|Omit|Pick|Partial|Required|Readonly|Record|NonNullable)$/.test(name)
+    ? undefined
+    : name;
+}
+
+/** A declaration of TypeScript's own library (`Omit`, `Partial`): its name
+ *  is not the record's. */
+function isLibDecl(decl: ts.Node): boolean {
+  return /(^|\/)lib\.[^/]*\.d\.ts$/.test(decl.getSourceFile().fileName);
+}
+
+const ANONYMOUS_RECORD =
+  "an anonymous object type crosses to Wren; name it (an exported interface or type alias), so a program can write it as a record.";
+
 /** A ClassIR while it is being read: its lists grow. */
 type ClassBuilder = {
   -readonly [K in keyof ClassIR]: ClassIR[K] extends readonly (infer E)[] ? E[] : ClassIR[K];
@@ -109,6 +138,9 @@ type ClassBuilder = {
 
 interface Ctx {
   readonly where: string;
+  /** The name the declaration wrote for the type (`sample: ResizeSample`),
+   *  for a record whose type lost its alias. */
+  readonly recordName?: string;
   readonly position: Position;
   readonly int?: boolean;
   readonly text?: boolean;
@@ -662,7 +694,15 @@ export function readProgram(
       return fail(
         "caller-supplied fields (Window, AbortSignal, Program, UiEnvironment) belong in a top-level options parameter.",
       );
-    return { k: "record", fields: rec.fields };
+    // Every record that crosses is named: its TypeScript name, or the name
+    // the declaration wrote (a `sample: ResizeSample` whose `Extract<…>`
+    // lost its alias).
+    const recordName =
+      named && !isLibDecl(decl)
+        ? (tagsOf(decl, "class", ctx.where).name ?? decl.name.text)
+        : ctx.recordName;
+    if (!recordName && rec.fields.length) return fail(ANONYMOUS_RECORD);
+    return { k: "record", fields: rec.fields, ...(recordName ? { name: recordName } : {}) };
   }
 
   /** The named type alias whose union covers every one of `objects`: the
@@ -751,7 +791,10 @@ export function readProgram(
       );
     if (numbers.length) {
       const allLiteral = numbers.every((n) => n.isNumberLiteral());
-      const values = allLiteral ? numbers.map((n) => (n as ts.NumberLiteralType).value) : [];
+      // Ascending: TypeScript keeps a union's numbers in the order it met them.
+      const values = allLiteral
+        ? numbers.map((n) => (n as ts.NumberLiteralType).value).sort((a, b) => a - b)
+        : [];
       const ints = !!ctx.int || (allLiteral && values.every(Number.isInteger));
       parts.push({
         k: ints ? "int" : "num",
@@ -846,7 +889,12 @@ export function readProgram(
       return undefined;
     }
     return fields
-      ? { k: "record", fields, union: { ts: alias.name.text, file: rel(alias.getSourceFile()) } }
+      ? {
+          k: "record",
+          fields,
+          name: tagsOf(alias, "class", ctx.where).name ?? alias.name.text,
+          union: { ts: alias.name.text, file: rel(alias.getSourceFile()) },
+        }
       : null;
   }
 
@@ -984,6 +1032,7 @@ export function readProgram(
         {
           where,
           position: ctx.position === "return" ? "return" : "field",
+          ...(writtenTypeName(decl) ? { recordName: writtenTypeName(decl)! } : {}),
           ...(tags?.int ? { int: true } : {}),
           ...(tags?.text ? { text: true } : {}),
           ...(tags?.type ? { typeExpr: tags.type } : {}),
@@ -1021,7 +1070,12 @@ export function readProgram(
     const params: ParamIR[] = [];
     for (const p of sig.parameters) {
       const pt = checker.getTypeOfSymbol(p);
-      const mapped = mapType(pt, { where: `${ctx.where} (${p.name})`, position: "return" });
+      const recordName = writtenTypeName(p.valueDeclaration);
+      const mapped = mapType(pt, {
+        where: `${ctx.where} (${p.name})`,
+        position: "return",
+        ...(recordName ? { recordName } : {}),
+      });
       if (!mapped) return null;
       params.push({ name: p.name, tsName: p.name, type: mapped });
     }
@@ -1577,9 +1631,11 @@ export function readProgram(
         params.push({ name: tsName, tsName, type: { k: "any" }, hidden: true });
         continue;
       }
+      const written = writtenTypeName(p);
       const ctx: Ctx = {
         where: pWhere,
         position: "param",
+        ...(written ? { recordName: written } : {}),
         ...(tags.intParams.has(tsName) ? { int: true } : {}),
         ...(tags.textParams.has(tsName) ? { text: true } : {}),
         ...(tags.paramTypes.has(tsName) ? { typeExpr: tags.paramTypes.get(tsName)! } : {}),
@@ -1608,7 +1664,20 @@ export function readProgram(
         !["Uint8Array", "ArrayBuffer", "Blob"].includes(nonNull[0]!.getSymbol()?.name ?? "")
       ) {
         const rec = mapRecord(nonNull[0]!, ctx, 0);
-        mapped = rec ? { k: "record", fields: rec.fields } : null;
+        const recordDecl =
+          nonNull[0]!.aliasSymbol?.declarations?.[0] ?? nonNull[0]!.getSymbol()?.declarations?.[0];
+        const recordName =
+          recordDecl &&
+          (ts.isInterfaceDeclaration(recordDecl) || ts.isTypeAliasDeclaration(recordDecl)) &&
+          !isLibDecl(recordDecl)
+            ? (tagsOf(recordDecl, "class", pWhere).name ?? recordDecl.name.text)
+            : ctx.recordName;
+        if (rec && !recordName && rec.fields.length)
+          problems.push(`${pWhere}: ${ANONYMOUS_RECORD}`);
+        mapped =
+          rec && (recordName || !rec.fields.length)
+            ? { k: "record", fields: rec.fields, ...(recordName ? { name: recordName } : {}) }
+            : null;
         contextFields = rec?.context ?? [];
         if (mapped && optional) mapped = { ...mapped, optional: true };
       } else {
@@ -1812,7 +1881,13 @@ export function readProgram(
     const params: { name: string; type: TypeIR }[] = [];
     for (const p of sig.parameters) {
       const pt = checker.getTypeOfSymbol(p);
-      const mapped = mapType(pt, { where: `${where} (${p.name})`, position: "return" });
+      // An object sample written in place becomes the event's own class.
+      const written = writtenTypeName(p.valueDeclaration) ?? `${ir.name}${name}Event`;
+      const mapped = mapType(pt, {
+        where: `${where} (${p.name})`,
+        position: "return",
+        recordName: written,
+      });
       if (!mapped) return null;
       params.push({ name: p.name, type: mapped });
     }
@@ -2238,6 +2313,82 @@ export function readProgram(
       problems.push(
         `class ${name}: the name is reserved by the type notation (sdk/wren/typing/model.ts RESERVED_TYPE_NAMES); rename the class with @wren-name.`,
       );
+  // A record's name is global in the notation (`opts as NavGroupOptions`,
+  // no import): one name is one shape, and never a class's or a reserved
+  // type's.
+  // A value class's interface taken as an argument is its record (its
+  // TWIN): one name, the class's, and the same fields — a value of the
+  // class passes where the record is taken (Ensure.map, Refs_.record).
+  const values = new Map(
+    [...classes.values(), ...synthetic]
+      .filter((c) => c.kind === "value")
+      .map((c) => [c.name, c] as const),
+  );
+  // A field's type with a record and its value twin spelled alike; `twin`
+  // also reads a string-literal set as a String (a union's value class
+  // widens its `kind`).
+  const shapeOf = (fields: readonly FieldIR[], twin = false): string =>
+    JSON.stringify(
+      [...fields].map((f) => [f.name, f.type] as const).sort(([a], [b]) => a.localeCompare(b)),
+      (_, v: unknown) => {
+        if (v && typeof v === "object" && !Array.isArray(v)) {
+          const o = v as { k?: unknown; name?: unknown; cls?: unknown };
+          if (o.k === "record" && typeof o.name === "string") return `@${o.name}`;
+          if (o.k === "value" && typeof o.cls === "string") return `@${o.cls}`;
+          if (twin && (o.k === "enum" || (o.k === "string" && "literals" in o))) {
+            const { options: _o, literals: _l, ...rest } = o as Record<string, unknown>;
+            return { ...rest, k: "string" };
+          }
+        }
+        return v;
+      },
+    );
+  const typeNames = new Set([
+    ...[...classes.values(), ...synthetic].map((c) => c.name),
+    ...[...out.values()].flatMap((m) => (m.service ? [m.service.name] : [])),
+  ]);
+  const records = new Map<string, string>();
+  const visit = (node: unknown): void => {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) return node.forEach(visit);
+    const o = node as { k?: unknown; name?: unknown; fields?: unknown };
+    if (o.k === "record" && !o.name && Array.isArray(o.fields) && o.fields.length)
+      problems.push(
+        `record { ${o.fields.map((f: FieldIR) => f.name).join(", ")} }: ${ANONYMOUS_RECORD}`,
+      );
+    if (o.k === "record" && typeof o.name === "string") {
+      const fields = o.fields as readonly FieldIR[];
+      const shape = shapeOf(fields);
+      const seen = records.get(o.name);
+      const twin = values.get(o.name);
+      if (twin) {
+        // The value may carry more (an event sample's `source`), never
+        // anything required the record lacks.
+        const taken = new Set(fields.map((f) => f.name));
+        const agree =
+          shapeOf(
+            twin.fields.filter((f) => taken.has(f.name)),
+            true,
+          ) === shapeOf(fields, true) &&
+          twin.fields.every((f) => taken.has(f.name) || ("optional" in f.type && f.type.optional));
+        if (!agree) {
+          problems.push(
+            `record ${o.name}: its fields differ from the value class ${o.name}'s (a record taken and a value given share a name only as twins); make them agree or rename one.`,
+          );
+        }
+      } else if (typeNames.has(o.name) || RESERVED_TYPE_NAMES.has(o.name))
+        problems.push(
+          `record ${o.name}: a class or a reserved type has that name; rename the TypeScript type or give it @wren-name.`,
+        );
+      else if (seen !== undefined && seen !== shape)
+        problems.push(
+          `record ${o.name}: two different shapes share the name; rename one (a record's name is global in Wren).`,
+        );
+      records.set(o.name, shape);
+    }
+    for (const v of Object.values(node)) visit(v);
+  };
+  visit([...out.values()]);
   for (const d of deferred)
     if (!d.used)
       problems.push(`g1-deferred.ts: "${d.entry}" matches nothing any more; delete the entry.`);

@@ -83,7 +83,7 @@ export const membersHeading = (o: M.Heading): ClassImpl<typeof D.Heading> => {
     methods: {
       ...base.methods,
       level: (a, _c) => {
-        o.level(literal(a.value, [3, 1, 2, 4, 5, 6] as const));
+        o.level(literal(a.value, [1, 2, 3, 4, 5, 6] as const));
       },
       getLevel: (_a, _c) => o.getLevel(),
     },
@@ -2155,7 +2155,7 @@ export const bindings: readonly ServiceBinding[] = [
     new: (a, _c) =>
       wrapHeading.wrap(
         new M.Heading(
-          a.level == null ? undefined : literal(a.level, [3, 1, 2, 4, 5, 6] as const),
+          a.level == null ? undefined : literal(a.level, [1, 2, 3, 4, 5, 6] as const),
           opt(a.text),
         ),
       ),

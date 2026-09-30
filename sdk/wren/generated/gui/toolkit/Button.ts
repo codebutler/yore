@@ -27,7 +27,14 @@ export const Button = defineClass("Button", {
       fluent: true,
     }),
     dialog: method(
-      { opts: t.optional(t.record({ primary: t.optional(t.bool), mobile: t.optional(t.bool) })) },
+      {
+        opts: t.optional(
+          t.record(
+            { primary: t.optional(t.bool), mobile: t.optional(t.bool) },
+            "DialogButtonOptions",
+          ),
+        ),
+      },
       t.void,
       "Gives the button a dialog's button face; `primary` marks the one Enter presses.",
       { fluent: true },

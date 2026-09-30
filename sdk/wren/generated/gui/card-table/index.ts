@@ -3,6 +3,7 @@
 
 import type { AnyDesc } from "../../../bindings/define.ts";
 import { Cards } from "./Cards.ts";
+import { CardSlotPos } from "./CardSlotPos.ts";
 import { CardTableBar } from "./CardTableBar.ts";
 import { CardTableButton } from "./CardTableButton.ts";
 import { CardTable } from "./CardTable.ts";
@@ -13,6 +14,7 @@ import { CardTablePileTapEvent } from "./CardTablePileTapEvent.ts";
 import { CardTableSoundEvent } from "./CardTableSoundEvent.ts";
 export {
   Cards,
+  CardSlotPos,
   CardTableBar,
   CardTableButton,
   CardTable,
@@ -23,12 +25,13 @@ export {
   CardTableSoundEvent,
 };
 
-/** `import "gui/card-table" for Cards, CardTableBar, CardTableButton, CardTable, CardTap, CardMove, CardSpec, CardTablePileTapEvent, CardTableSoundEvent` */
+/** `import "gui/card-table" for Cards, CardSlotPos, CardTableBar, CardTableButton, CardTable, CardTap, CardMove, CardSpec, CardTablePileTapEvent, CardTableSoundEvent` */
 export const MODULE = {
   path: "gui/card-table",
   file: "sdk/gui/card-table.ts",
   descriptors: [
     Cards,
+    CardSlotPos,
     CardTableBar,
     CardTableButton,
     CardTable,

@@ -42,27 +42,30 @@ export const CardTable = defineClass("CardTable", {
     setPiles: method(
       {
         specs: t.list(
-          t.record({
-            id: t.string,
-            type: t.enum([
-              "stock",
-              "waste",
-              "tableau",
-              "foundation",
-              "cell",
-              "pyramid",
-              "hand",
-              "trick",
-            ]),
-            x: t.num,
-            y: t.num,
-            fan: t.optional(t.num),
-            fanX: t.optional(t.num),
-            maxHeight: t.optional(t.num),
-            zBase: t.optional(t.num),
-            label: t.optional(t.string),
-            labelIcon: t.optional(t.string),
-          }),
+          t.record(
+            {
+              id: t.string,
+              type: t.enum([
+                "stock",
+                "waste",
+                "tableau",
+                "foundation",
+                "cell",
+                "pyramid",
+                "hand",
+                "trick",
+              ]),
+              x: t.num,
+              y: t.num,
+              fan: t.optional(t.num),
+              fanX: t.optional(t.num),
+              maxHeight: t.optional(t.num),
+              zBase: t.optional(t.num),
+              label: t.optional(t.string),
+              labelIcon: t.optional(t.string),
+            },
+            "PileSpec",
+          ),
         ),
       },
       t.void,
@@ -77,14 +80,12 @@ export const CardTable = defineClass("CardTable", {
       {
         pileId: t.string,
         cards: t.list(
-          t.record({
-            id: t.string,
-            suit: t.enum(["♠", "♥", "♦", "♣"]),
-            rank: t.num,
-            faceUp: t.bool,
-          }),
+          t.record(
+            { id: t.string, suit: t.enum(["♠", "♥", "♦", "♣"]), rank: t.num, faceUp: t.bool },
+            "CardSpec",
+          ),
         ),
-        opts: t.optional(t.record({ animate: t.optional(t.bool) })),
+        opts: t.optional(t.record({ animate: t.optional(t.bool) }, "CardMotionOptions")),
       },
       t.void,
       "Set a pile's contents authoritatively (create/adopt/re-home cards, apply each spec's faceUp). `animate: true` FLIPs every listed card from its current position to its slot (hearts' pass exchange); default teleports (relayout) — restores, deals, resyncs. Cards previously in this pile but absent from `cards` are orphaned untouched (a multi-pile exchange claims them with subsequent `place` calls).",
@@ -123,7 +124,7 @@ export const CardTable = defineClass("CardTable", {
       {
         cardId: t.string,
         faceUp: t.bool,
-        opts: t.optional(t.record({ animate: t.optional(t.bool) })),
+        opts: t.optional(t.record({ animate: t.optional(t.bool) }, "CardMotionOptions")),
       },
       t.void,
       "Flip a card face-up/down. Animated: the classic two-half rotateY with the face swapped at the midpoint; `animate: false` swaps instantly.",
@@ -149,7 +150,10 @@ export const CardTable = defineClass("CardTable", {
       "Toggle a per-card presentation state class.",
     ),
     removeCards: method(
-      { cardIds: t.list(t.string), opts: t.optional(t.record({ fade: t.optional(t.bool) })) },
+      {
+        cardIds: t.list(t.string),
+        opts: t.optional(t.record({ fade: t.optional(t.bool) }, "CardRemoveOptions")),
+      },
       t.void,
       "Remove cards from the table (spider's completed runs, pyramid's matched pairs — the latter with `fade: true` for the shrink-out).",
     ),

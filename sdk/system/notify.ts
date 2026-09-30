@@ -53,6 +53,9 @@ export interface NotifyOptions {
   actions?: readonly string[];
 }
 
+/** A progress notification's options: it stays until it is dismissed. */
+export type ProgressNotifyOptions = Omit<NotifyOptions, "timeout">;
+
 /** Makes a Notification: assigned by its static block (the constructor is private). */
 let notification: (dismiss: () => void) => Notification;
 
@@ -291,7 +294,7 @@ export function notify(
  */
 export function notifyProgress(
   text: string,
-  opts: Omit<NotifyOptions, "timeout"> = {},
+  opts: ProgressNotifyOptions = {},
   onAction?: (label: string) => void,
 ): ProgressNotification {
   const { toast, body, dismiss } = buildToast(opts);

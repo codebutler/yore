@@ -21,16 +21,24 @@ export const Console = defineClass("Console", {
     new: ctor(
       {
         options: t.optional(
-          t.record({
-            prompt: t.optional(
-              t.record({
-                placeholder: t.optional(t.string),
-                language: t.optional(t.enum(["markdown", "html", "wren", "json", "typescript"])),
-              }),
-            ),
-            appearance: t.optional(t.enum(["code", "transcript"])),
-            maxScrollback: t.optional(t.num),
-          }),
+          t.record(
+            {
+              prompt: t.optional(
+                t.record(
+                  {
+                    placeholder: t.optional(t.string),
+                    language: t.optional(
+                      t.enum(["markdown", "html", "wren", "json", "typescript"]),
+                    ),
+                  },
+                  "ConsolePrompt",
+                ),
+              ),
+              appearance: t.optional(t.enum(["code", "transcript"])),
+              maxScrollback: t.optional(t.num),
+            },
+            "ConsoleOptions",
+          ),
         ),
       },
       "A transcript with a prompt, unless `prompt` is null (a print sink).",
@@ -42,17 +50,23 @@ export const Console = defineClass("Console", {
       {
         entry: t.oneOf(
           t.list(
-            t.record({
+            t.record(
+              {
+                kind: t.enum(["stdout", "result", "error", "input", "info"]),
+                text: t.string,
+                link: t.optional(t.string),
+              },
+              "ConsoleEntry",
+            ),
+          ),
+          t.record(
+            {
               kind: t.enum(["stdout", "result", "error", "input", "info"]),
               text: t.string,
               link: t.optional(t.string),
-            }),
+            },
+            "ConsoleEntry",
           ),
-          t.record({
-            kind: t.enum(["stdout", "result", "error", "input", "info"]),
-            text: t.string,
-            link: t.optional(t.string),
-          }),
         ),
       },
       t.void,

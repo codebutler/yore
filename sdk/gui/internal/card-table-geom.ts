@@ -89,6 +89,14 @@ export interface CardTap {
 
 // ── face constants ──────────────────────────────────────────────────────
 
+/** Where a card sits on the board, in pixels. */
+export interface CardSlotPos {
+  /** Its left edge. */
+  readonly x: number;
+  /** Its top edge. */
+  readonly y: number;
+}
+
 /** A card's width, in pixels. */
 export const CARD_W = 60;
 /** A card's height, in pixels. */
@@ -193,11 +201,7 @@ export interface PyramidLayout {
  *  and then apply the half-step shift on top of it, which centered no row at
  *  all: the apex looked plausible while each lower row marched left until the
  *  bottom one hung off the board at x = -102 — issue #873.) */
-export function pyramidSlotPos(
-  layout: PyramidLayout,
-  row: number,
-  col: number,
-): { x: number; y: number } {
+export function pyramidSlotPos(layout: PyramidLayout, row: number, col: number): CardSlotPos {
   return {
     x: (layout.clientW - CARD_W) / 2 + (col - row / 2) * layout.spacingX,
     y: layout.top + row * layout.spacingY,

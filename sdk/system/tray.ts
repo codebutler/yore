@@ -72,6 +72,9 @@ export interface TrayIconSpec {
   menu?: Menu | null;
 }
 
+/** What changes on an icon: any of its fields but its id. */
+export type TrayIconPatch = Partial<Omit<TrayIconSpec, "id">>;
+
 /** Whose icon it is, and how long it stays. */
 export interface TrayOptions {
   /** The calling program: its icons' ids are its own (supplied for a script). */
@@ -128,11 +131,7 @@ export function has(id: string, options: TrayOptions = {}): boolean {
  * Tray.remove("mail")
  * ```
  */
-export function update(
-  id: string,
-  patch: Partial<Omit<TrayIconSpec, "id">>,
-  options: TrayOptions = {},
-): void {
+export function update(id: string, patch: TrayIconPatch, options: TrayOptions = {}): void {
   patchIcon(trayId(id, options), patch);
 }
 

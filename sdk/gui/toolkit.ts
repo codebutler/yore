@@ -103,7 +103,11 @@ export { PainterWorker } from "./internal/widgets/painter-worker.ts";
 export { VectorCanvas } from "./internal/widgets/vector-canvas.ts";
 export { Checkbox } from "./internal/widgets/checkbox.ts";
 export { CheckControl } from "./internal/widgets/check-control.ts";
-export { TextControl, type TextControlKeySample } from "./internal/widgets/text-control.ts";
+export {
+  TextControl,
+  type TextControlKeySample,
+  type TextRange,
+} from "./internal/widgets/text-control.ts";
 export { CodeBlock } from "./internal/widgets/code-block.ts";
 export { PrintHost } from "./internal/widgets/print-host.ts";
 export { FieldLabel } from "./internal/widgets/field-label.ts";
@@ -152,7 +156,7 @@ export {
   type PropertyFont,
 } from "./property-font.ts";
 export { Paragraph as Para, Paragraph } from "./internal/widgets/paragraph.ts";
-export { SearchField } from "./internal/widgets/search-field.ts";
+export { SearchField, type SearchFieldOptions } from "./internal/widgets/search-field.ts";
 export { SectionHeader } from "./internal/widgets/section-header.ts";
 export type { SelectEntry, SelectHeader, SelectOption } from "./internal/widgets/select-types.ts";
 export { Spacer } from "./internal/widgets/spacer.ts";

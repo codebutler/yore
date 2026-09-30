@@ -61,6 +61,14 @@ export interface BlockSpacing {
   readonly after?: number;
 }
 
+/** An image beside the text on the right: its width, and at most this tall. */
+export interface BlockFloat {
+  /** Its width, in pixels. */
+  readonly width: number;
+  /** The tallest it may be, in pixels; none: its own height. */
+  readonly maxHeight?: number;
+}
+
 /**
  * One block of a styled document; `kind` says which, and which fields it has.
  *
@@ -130,7 +138,7 @@ export type Block =
       readonly caption?: Run;
       /** Beside the text on the right, at this width (and no taller than
        *  maxHeight, scaled to fit), instead of in the flow. */
-      readonly float?: { readonly width: number; readonly maxHeight?: number };
+      readonly float?: BlockFloat;
     }
   | {
       readonly kind: "embed";

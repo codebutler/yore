@@ -95,8 +95,11 @@ export interface WindowFrameClientSize {
   readonly height: number;
 }
 
+/** A frame's look without its title: what decides its flags and insets. */
+export type WindowFrameStyle = Omit<WindowFrameLook, "title">;
+
 /** The window flags (no titlebar, no resize, …) a look means: mount the real window with them. */
-export function windowFrameFlags(look: Omit<WindowFrameLook, "title">): WindowFrameFlags {
+export function windowFrameFlags(look: WindowFrameStyle): WindowFrameFlags {
   const border = look.border ?? "sizable";
   const fixed = border !== "sizable";
   const buttonless = border === "dialog" || border === "tool";
@@ -123,7 +126,7 @@ function frameOptions(look: WindowFrameLook): WindowFrameOptions {
 }
 
 /** A look's frame metrics: how far the chrome reaches past the client on each side. */
-export function windowFrameInsets(look: Omit<WindowFrameLook, "title">): WindowFrameInsets {
+export function windowFrameInsets(look: WindowFrameStyle): WindowFrameInsets {
   const edge = FRAME_EDGE.width;
   const titlebar = windowTitlebarHeight({ name: "", ...windowFrameFlags(look) });
   return { left: edge, top: edge + titlebar, right: edge, bottom: 0 };

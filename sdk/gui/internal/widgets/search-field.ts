@@ -9,6 +9,12 @@ import { Input } from "./input.ts";
 import type { TextControlKeySample } from "./text-control.ts";
 import { Widget, foregroundColor, transparentColor } from "./widget.ts";
 
+/** What a SearchField starts with. */
+export interface SearchFieldOptions {
+  /** The hint shown while it is empty. Default "Find". */
+  readonly placeholder?: string;
+}
+
 /**
  * A search box: a magnifier, a bare text field and a clear button. It keeps
  * its own text (`value`); `onInput` reports every change, the clear button's
@@ -32,7 +38,7 @@ export class SearchField extends Box {
   readonly #onInput: ((value: string) => void)[] = [];
 
   /** An empty search box; `placeholder` is its hint (default "Find"). */
-  constructor(opts: { placeholder?: string } = {}) {
+  constructor(opts: SearchFieldOptions = {}) {
     super();
     const placeholder = opts.placeholder ?? "Find";
     this.flexRow().gap(6).padX(8).padY(4).items("center");

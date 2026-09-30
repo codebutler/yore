@@ -10,6 +10,7 @@ import { TextControlEscapeEvent } from "./TextControlEscapeEvent.ts";
 import { TextControlInputEvent } from "./TextControlInputEvent.ts";
 import { TextControlKeySample } from "./TextControlKeySample.ts";
 import { TextControlValueEvent } from "./TextControlValueEvent.ts";
+import { TextRange } from "./TextRange.ts";
 import { Widget } from "./Widget.ts";
 
 export const TextControl = defineClass("TextControl", {
@@ -100,7 +101,7 @@ export const TextControl = defineClass("TextControl", {
     ),
     getSelection: method(
       {},
-      t.optional(t.record({ from: t.num, to: t.num })),
+      t.optional(t.value(TextRange)),
       "The selected characters, from and to (null when the field has no focus).",
     ),
     setSelectionRange: method(

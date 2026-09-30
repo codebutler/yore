@@ -17,7 +17,10 @@ export const Slider = defineClass("Slider", {
     new: ctor(
       {
         valueOrOpts: t.optional(
-          t.oneOf(t.num, t.record({ min: t.num, max: t.num, step: t.optional(t.num) })),
+          t.oneOf(
+            t.num,
+            t.record({ min: t.num, max: t.num, step: t.optional(t.num) }, "NumericRange"),
+          ),
         ),
         min: t.optional(t.num),
         max: t.optional(t.num),

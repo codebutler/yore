@@ -86,7 +86,7 @@ function baseType(w: WrenType): Type {
     case "list":
       return w.of ? cls("List", [fromWrenType(w.of)]) : cls("List");
     case "record":
-      if (w.fields) return record(fieldsOf(w.fields));
+      if (w.fields) return record(fieldsOf(w.fields), w.recordName);
       return w.of ? cls("Map", [cls("String"), fromWrenType(w.of)]) : cls("Map");
     case "handle":
     case "value":

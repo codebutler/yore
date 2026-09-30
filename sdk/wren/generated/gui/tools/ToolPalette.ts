@@ -23,13 +23,19 @@ export const ToolPalette = defineClass("ToolPalette", {
     new: ctor(
       {
         options: t.optional(
-          t.record({
-            columns: t.optional(t.num),
-            views: t.optional(
-              t.record({ persistKey: t.string, initial: t.optional(t.enum(["icons", "list"])) }),
-            ),
-            label: t.optional(t.string),
-          }),
+          t.record(
+            {
+              columns: t.optional(t.num),
+              views: t.optional(
+                t.record(
+                  { persistKey: t.string, initial: t.optional(t.enum(["icons", "list"])) },
+                  "ToolPaletteViews",
+                ),
+              ),
+              label: t.optional(t.string),
+            },
+            "ToolPaletteOptions",
+          ),
         ),
       },
       "An empty palette; give it `groups`.",
@@ -53,19 +59,25 @@ export const ToolPalette = defineClass("ToolPalette", {
     groups: method(
       {
         list: t.list(
-          t.record({
-            items: t.list(
-              t.record({
-                id: t.string,
-                icon: t.string,
-                label: t.string,
-                shortcut: t.optional(t.string),
-                kind: t.optional(t.enum(["tool", "action", "toggle"])),
-              }),
-            ),
-            id: t.optional(t.string),
-            own: t.optional(t.bool),
-          }),
+          t.record(
+            {
+              items: t.list(
+                t.record(
+                  {
+                    id: t.string,
+                    icon: t.string,
+                    label: t.string,
+                    shortcut: t.optional(t.string),
+                    kind: t.optional(t.enum(["tool", "action", "toggle"])),
+                  },
+                  "ToolPaletteItem",
+                ),
+              ),
+              id: t.optional(t.string),
+              own: t.optional(t.bool),
+            },
+            "ToolPaletteGroup",
+          ),
         ),
       },
       t.void,

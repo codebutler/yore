@@ -18,29 +18,35 @@ export const Glyph = defineClass("Glyph", {
         spec: t.optional(
           t.oneOf(
             t.string,
-            t.record({
-              img: t.optional(t.string),
-              avatarImg: t.optional(t.string),
-              fileImg: t.optional(t.string),
-              base: t.optional(t.string),
-              inside: t.optional(t.string),
-              overlay: t.optional(t.string),
-            }),
+            t.record(
+              {
+                img: t.optional(t.string),
+                avatarImg: t.optional(t.string),
+                fileImg: t.optional(t.string),
+                base: t.optional(t.string),
+                inside: t.optional(t.string),
+                overlay: t.optional(t.string),
+              },
+              "GlyphComposite",
+            ),
           ),
         ),
         options: t.optional(
-          t.record({
-            isAlias: t.optional(t.bool),
-            isShared: t.optional(t.bool),
-            isSyncing: t.optional(t.bool),
-            box: t.num,
-            icon: t.num,
-            overlay: t.optional(t.num),
-            overlayOffset: t.optional(t.num),
-            inside: t.optional(t.num),
-            badge: t.optional(t.num),
-            accent: t.optional(t.num),
-          }),
+          t.record(
+            {
+              isAlias: t.optional(t.bool),
+              isShared: t.optional(t.bool),
+              isSyncing: t.optional(t.bool),
+              box: t.num,
+              icon: t.num,
+              overlay: t.optional(t.num),
+              overlayOffset: t.optional(t.num),
+              inside: t.optional(t.num),
+              badge: t.optional(t.num),
+              accent: t.optional(t.num),
+            },
+            "GlyphOptions",
+          ),
         ),
       },
       "A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px box, a 24px icon by default).",
@@ -50,15 +56,18 @@ export const Glyph = defineClass("Glyph", {
   methods: {
     glyphMetrics: method(
       {
-        metrics: t.record({
-          box: t.num,
-          icon: t.num,
-          overlay: t.optional(t.num),
-          overlayOffset: t.optional(t.num),
-          inside: t.optional(t.num),
-          badge: t.optional(t.num),
-          accent: t.optional(t.num),
-        }),
+        metrics: t.record(
+          {
+            box: t.num,
+            icon: t.num,
+            overlay: t.optional(t.num),
+            overlayOffset: t.optional(t.num),
+            inside: t.optional(t.num),
+            badge: t.optional(t.num),
+            accent: t.optional(t.num),
+          },
+          "GlyphMetrics",
+        ),
       },
       t.void,
       "Sets the glyph's sizes.",
@@ -69,14 +78,17 @@ export const Glyph = defineClass("Glyph", {
         value: t.optional(
           t.oneOf(
             t.string,
-            t.record({
-              img: t.optional(t.string),
-              avatarImg: t.optional(t.string),
-              fileImg: t.optional(t.string),
-              base: t.optional(t.string),
-              inside: t.optional(t.string),
-              overlay: t.optional(t.string),
-            }),
+            t.record(
+              {
+                img: t.optional(t.string),
+                avatarImg: t.optional(t.string),
+                fileImg: t.optional(t.string),
+                base: t.optional(t.string),
+                inside: t.optional(t.string),
+                overlay: t.optional(t.string),
+              },
+              "GlyphComposite",
+            ),
           ),
         ),
       },

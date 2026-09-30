@@ -85,7 +85,7 @@ export type {
   Suit,
 } from "./internal/card-table-geom.ts";
 export { BOARD_PAD, CARD_H, CARD_W, pyramidSlotPos } from "./internal/card-table-geom.ts";
-export type { PyramidLayout } from "./internal/card-table-geom.ts";
+export type { CardSlotPos, PyramidLayout } from "./internal/card-table-geom.ts";
 
 // ── timing (the old anim.ts constants, verbatim) ────────────────────────
 /** The pause between two cards of a deal, in milliseconds. */
@@ -103,6 +103,18 @@ export const MOVE_MS = 200;
 export type CardState = "selected" | "covered" | "raised" | "dragging";
 
 export type CardSoundCue = "place" | "invalid";
+
+/** How `place` and `flip` show a change. */
+export interface CardMotionOptions {
+  /** Animate it (a slide, a flip); default: at once. */
+  readonly animate?: boolean;
+}
+
+/** How `removeCards` takes cards away. */
+export interface CardRemoveOptions {
+  /** Fade them out; default: at once. */
+  readonly fade?: boolean;
+}
 
 /**
  * The strip across the top of a card game, over its table: the game's
@@ -616,7 +628,7 @@ export class CardTable extends Box {
    *  (relayout) — restores, deals, resyncs. Cards previously in this pile but
    *  absent from `cards` are orphaned untouched (a multi-pile exchange claims
    *  them with subsequent `place` calls). */
-  place(pileId: PileId, cards: CardSpec[], opts: { animate?: boolean } = {}): Promise<void> {
+  place(pileId: PileId, cards: CardSpec[], opts: CardMotionOptions = {}): Promise<void> {
     const pile = this.tPiles.get(pileId);
     if (!pile) return Promise.resolve();
     const list: TCard[] = [];
@@ -726,7 +738,7 @@ export class CardTable extends Box {
 
   /** Flip a card face-up/down. Animated: the classic two-half rotateY with the
    *  face swapped at the midpoint; `animate: false` swaps instantly. */
-  flip(cardId: CardId, faceUp: boolean, opts: { animate?: boolean } = {}): Promise<void> {
+  flip(cardId: CardId, faceUp: boolean, opts: CardMotionOptions = {}): Promise<void> {
     const c = this.tCards.get(cardId);
     if (!c) return Promise.resolve();
     const swap = (): void => {
@@ -802,7 +814,7 @@ export class CardTable extends Box {
 
   /** Remove cards from the table (spider's completed runs, pyramid's matched
    *  pairs — the latter with `fade: true` for the shrink-out). */
-  removeCards(cardIds: CardId[], opts: { fade?: boolean } = {}): void {
+  removeCards(cardIds: CardId[], opts: CardRemoveOptions = {}): void {
     const vacated = new Set<TPile>();
     for (const id of cardIds) {
       const c = this.tCards.get(id);

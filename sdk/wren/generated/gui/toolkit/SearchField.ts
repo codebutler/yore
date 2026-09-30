@@ -19,7 +19,7 @@ export const SearchField = defineClass("SearchField", {
   extends: Box,
   constructors: {
     new: ctor(
-      { opts: t.optional(t.record({ placeholder: t.optional(t.string) })) },
+      { opts: t.optional(t.record({ placeholder: t.optional(t.string) }, "SearchFieldOptions")) },
       'An empty search box; `placeholder` is its hint (default "Find").',
       { host: true },
     ),

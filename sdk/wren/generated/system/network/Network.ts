@@ -24,32 +24,38 @@ export const Network = defineService("Network", {
     config: method({}, t.value(NetworkConfig), "The network's TCP/IP settings now."),
     checkConfig: method(
       {
-        changes: t.record({
-          gatewayCidr: t.optional(t.string),
-          gatewayCidr6: t.optional(t.string),
-          dhcpServerEnabled: t.optional(t.bool),
-          routerAdvertisementsEnabled: t.optional(t.bool),
-          dhcpStart: t.optional(t.string),
-          dhcpEnd: t.optional(t.string),
-          dnsServers: t.optional(t.list(t.string)),
-          dnsRecords: t.optional(t.list(t.record({ name: t.string, ip: t.string }))),
-        }),
+        changes: t.record(
+          {
+            gatewayCidr: t.optional(t.string),
+            gatewayCidr6: t.optional(t.string),
+            dhcpServerEnabled: t.optional(t.bool),
+            routerAdvertisementsEnabled: t.optional(t.bool),
+            dhcpStart: t.optional(t.string),
+            dhcpEnd: t.optional(t.string),
+            dnsServers: t.optional(t.list(t.string)),
+            dnsRecords: t.optional(t.list(t.record({ name: t.string, ip: t.string }, "DnsRecord"))),
+          },
+          "NetworkConfigChanges",
+        ),
       },
       t.optional(t.string),
       'What would be wrong with the settings after `changes` ("DHCP range must not include the gateway"), or null when they would work.',
     ),
     setConfig: method(
       {
-        changes: t.record({
-          gatewayCidr: t.optional(t.string),
-          gatewayCidr6: t.optional(t.string),
-          dhcpServerEnabled: t.optional(t.bool),
-          routerAdvertisementsEnabled: t.optional(t.bool),
-          dhcpStart: t.optional(t.string),
-          dhcpEnd: t.optional(t.string),
-          dnsServers: t.optional(t.list(t.string)),
-          dnsRecords: t.optional(t.list(t.record({ name: t.string, ip: t.string }))),
-        }),
+        changes: t.record(
+          {
+            gatewayCidr: t.optional(t.string),
+            gatewayCidr6: t.optional(t.string),
+            dhcpServerEnabled: t.optional(t.bool),
+            routerAdvertisementsEnabled: t.optional(t.bool),
+            dhcpStart: t.optional(t.string),
+            dhcpEnd: t.optional(t.string),
+            dnsServers: t.optional(t.list(t.string)),
+            dnsRecords: t.optional(t.list(t.record({ name: t.string, ip: t.string }, "DnsRecord"))),
+          },
+          "NetworkConfigChanges",
+        ),
       },
       t.optional(t.string),
       "Changes the TCP/IP settings (what `changes` leaves out stays; a running network restarts on them); answers what was wrong, or null when saved.",

@@ -22,7 +22,10 @@ export const RoomChannel = defineClass("RoomChannel", {
       },
     ),
     announce: method(
-      { value: t.any, options: t.optional(t.record({ heartbeatMs: t.optional(t.num) })) },
+      {
+        value: t.any,
+        options: t.optional(t.record({ heartbeatMs: t.optional(t.num) }, "AnnounceOptions")),
+      },
       t.handle(Announcement),
       "Keeps telling the room `value` on this channel: now, to each peer that comes in, and on a heartbeat.",
       { docs: "A null value announces nothing until `update` gives it one." },

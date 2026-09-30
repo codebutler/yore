@@ -13,7 +13,10 @@ export const Chat = defineService("Chat", {
   docs: 'Every line is signed with the user\'s key and every peer checks it. A\nroom remembers what was said (a newcomer is sent the last day\'s lines);\nits founder and ops set the topic and kick. A room with a password is\nprivate: its lines are encrypted with it. The first time a program joins\na room, the user is asked whether it may chat as them. Buzz shows the\nsame rooms.\n\n```wren\nimport "net/chat" for Chat\nvar room = Chat.join("wren-lounge")\nroom.onMessage {|e| System.print("%(e.screenName): %(e.text)") }\nroom.send("hello, room")\n//> Ada: hello, room\n```',
   methods: {
     join: method(
-      { name: t.string, options: t.optional(t.record({ password: t.optional(t.string) })) },
+      {
+        name: t.string,
+        options: t.optional(t.record({ password: t.optional(t.string) }, "ChatJoinOptions")),
+      },
       t.handle(ChatRoom),
       'Joins the room called `name` (made a slug: "Cool Lounge" is "cool-lounge"), coming online first.',
       {

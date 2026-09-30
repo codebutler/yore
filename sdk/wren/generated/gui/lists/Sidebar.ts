@@ -20,20 +20,26 @@ export const Sidebar = defineClass("Sidebar", {
       {
         groups: t.optional(
           t.list(
-            t.record({
-              header: t.optional(t.string),
-              items: t.list(
-                t.record({
-                  id: t.string,
-                  label: t.oneOf(t.string, t.handle(Widget)),
-                  count: t.optional(t.num),
-                  trailing: t.optional(t.handle(Widget)),
-                  disabled: t.optional(t.bool),
-                  stacked: t.optional(t.bool),
-                }),
-              ),
-              extra: t.optional(t.handle(Widget)),
-            }),
+            t.record(
+              {
+                header: t.optional(t.string),
+                items: t.list(
+                  t.record(
+                    {
+                      id: t.string,
+                      label: t.oneOf(t.string, t.handle(Widget)),
+                      count: t.optional(t.num),
+                      trailing: t.optional(t.handle(Widget)),
+                      disabled: t.optional(t.bool),
+                      stacked: t.optional(t.bool),
+                    },
+                    "SidebarItemSpec",
+                  ),
+                ),
+                extra: t.optional(t.handle(Widget)),
+              },
+              "SidebarGroup",
+            ),
           ),
         ),
       },

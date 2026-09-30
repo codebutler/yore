@@ -23,32 +23,38 @@ export const Tools = defineService("Tools", {
   methods: {
     windowFrameFlags: method(
       {
-        look: t.record({
-          active: t.optional(t.bool),
-          border: t.optional(t.enum(["sizable", "fixed", "dialog", "tool", "none"])),
-          utility: t.optional(t.bool),
-          close: t.optional(t.bool),
-          minimize: t.optional(t.bool),
-          maximize: t.optional(t.bool),
-          collapse: t.optional(t.bool),
-          titleMenu: t.optional(t.bool),
-        }),
+        look: t.record(
+          {
+            active: t.optional(t.bool),
+            border: t.optional(t.enum(["sizable", "fixed", "dialog", "tool", "none"])),
+            utility: t.optional(t.bool),
+            close: t.optional(t.bool),
+            minimize: t.optional(t.bool),
+            maximize: t.optional(t.bool),
+            collapse: t.optional(t.bool),
+            titleMenu: t.optional(t.bool),
+          },
+          "WindowFrameStyle",
+        ),
       },
       t.value(WindowFrameFlags),
       "The window flags (no titlebar, no resize, …) a look means: mount the real window with them.",
     ),
     windowFrameInsets: method(
       {
-        look: t.record({
-          active: t.optional(t.bool),
-          border: t.optional(t.enum(["sizable", "fixed", "dialog", "tool", "none"])),
-          utility: t.optional(t.bool),
-          close: t.optional(t.bool),
-          minimize: t.optional(t.bool),
-          maximize: t.optional(t.bool),
-          collapse: t.optional(t.bool),
-          titleMenu: t.optional(t.bool),
-        }),
+        look: t.record(
+          {
+            active: t.optional(t.bool),
+            border: t.optional(t.enum(["sizable", "fixed", "dialog", "tool", "none"])),
+            utility: t.optional(t.bool),
+            close: t.optional(t.bool),
+            minimize: t.optional(t.bool),
+            maximize: t.optional(t.bool),
+            collapse: t.optional(t.bool),
+            titleMenu: t.optional(t.bool),
+          },
+          "WindowFrameStyle",
+        ),
       },
       t.value(WindowFrameInsets),
       "A look's frame metrics: how far the chrome reaches past the client on each side.",
@@ -82,7 +88,7 @@ export const Tools = defineService("Tools", {
       {
         value: t.value(DockLayoutValue),
         panel: t.string,
-        rect: t.record({ x: t.num, y: t.num, width: t.num, height: t.num }),
+        rect: t.record({ x: t.num, y: t.num, width: t.num, height: t.num }, "DockFloatRect"),
       },
       t.value(DockLayoutValue),
       "Float `panel` in a tool window at `rect` (screen pixels). A docked panel remembers its slot, as pinning does, so `dockFloating` without a target returns it there; an auto-hidden one keeps the anchor it was pinned from. A floating panel just moves to `rect` and comes to the front.",

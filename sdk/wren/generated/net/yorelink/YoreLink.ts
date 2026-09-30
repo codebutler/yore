@@ -14,14 +14,19 @@ export const YoreLink = defineService("YoreLink", {
   methods: {
     host: method(
       {
-        options: t.optional(t.record({ name: t.optional(t.string), scheme: t.optional(t.string) })),
+        options: t.optional(
+          t.record({ name: t.optional(t.string), scheme: t.optional(t.string) }, "HostOptions"),
+        ),
       },
       t.handle(Session),
       "Starts a session this program hosts, coming online first; share its `invite` with the people you want in.",
       { docs: "A program is asked once whether it may share as the user." },
     ),
     join: method(
-      { invite: t.string, options: t.optional(t.record({ scheme: t.optional(t.string) })) },
+      {
+        invite: t.string,
+        options: t.optional(t.record({ scheme: t.optional(t.string) }, "SessionJoinOptions")),
+      },
       t.handle(Session),
       "Joins the session `invite` opens, coming online first; it may edit once `waitForHost` says the host is there.",
       { docs: "A program is asked once whether it may share as the user." },

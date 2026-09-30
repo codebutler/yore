@@ -27,28 +27,34 @@ export const Tree = defineClass("Tree", {
     nodes: method(
       {
         value: t.list(
-          t.record({
-            id: t.string,
-            label: t.string,
-            icon: t.optional(t.string),
-            count: t.optional(t.num),
-            children: t.optional(t.list(t.record())),
-            muted: t.optional(t.bool),
-            toggles: t.optional(
-              t.list(
-                t.record({
-                  id: t.string,
-                  icon: t.string,
-                  offIcon: t.optional(t.string),
-                  label: t.string,
-                  on: t.bool,
-                }),
+          t.record(
+            {
+              id: t.string,
+              label: t.string,
+              icon: t.optional(t.string),
+              count: t.optional(t.num),
+              children: t.optional(t.list(t.record())),
+              muted: t.optional(t.bool),
+              toggles: t.optional(
+                t.list(
+                  t.record(
+                    {
+                      id: t.string,
+                      icon: t.string,
+                      offIcon: t.optional(t.string),
+                      label: t.string,
+                      on: t.bool,
+                    },
+                    "TreeNodeToggle",
+                  ),
+                ),
               ),
-            ),
-            renamable: t.optional(t.bool),
-            fixed: t.optional(t.bool),
-            holds: t.optional(t.bool),
-          }),
+              renamable: t.optional(t.bool),
+              fixed: t.optional(t.bool),
+              holds: t.optional(t.bool),
+            },
+            "TreeNode",
+          ),
         ),
       },
       t.void,
@@ -95,7 +101,7 @@ export const Tree = defineClass("Tree", {
       "Start renaming a row (a menu's Rename). False when rename is not enabled, the row is not on screen, or the node opts out.",
     ),
     sortable: method(
-      { options: t.optional(t.record({ topLevel: t.optional(t.bool) })) },
+      { options: t.optional(t.record({ topLevel: t.optional(t.bool) }, "TreeSortOptions")) },
       t.void,
       "Enable drag-to-reorder among siblings: the drop line sits between rows (the lower half of an open branch lands as its first child). A row marked `fixed` does not move; a drop lands only among the children of a row that `holds` (every row, unless it says otherwise), or at the top level when `topLevel` allows. Distinct from `dnd()`, which drops INTO branches and reports through `onMove`.",
       { fluent: true },

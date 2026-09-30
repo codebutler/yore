@@ -24,6 +24,10 @@ import type {
 } from "../../../platform/renderer/types.ts";
 import { Widget, type RightClickSample } from "./widget.ts";
 
+/** A key the rich-text editor reports to its `onKeys` handler (a key-down,
+ *  with the widget's value-event fields). */
+export type RichTextKeyEvent = Extract<WidgetEvent, { type: "key" }>;
+
 /** Where an embed is now (`onEmbedGeometry`). */
 export interface RichTextEmbedGeometry {
   /** The embed's id. */
@@ -387,9 +391,7 @@ export class RichTextEditor extends Widget {
   }
 
   /** A key went down in the editor. */
-  onKeys(
-    handler: (event: Extract<WidgetEvent, { type: "key" }>) => WidgetEventResponse | void,
-  ): this {
+  onKeys(handler: (event: RichTextKeyEvent) => WidgetEventResponse | void): this {
     return this.onKeyEvent((event) => {
       if (event.kind !== "down") return;
       return handler(event);

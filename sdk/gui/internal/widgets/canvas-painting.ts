@@ -28,8 +28,10 @@ import type {
   DrawingSurfaceSize,
   DrawingThread,
 } from "../../../platform/drawing/thread.ts";
+import type { PictureCommand } from "../../../platform/drawing/surfaces.ts";
 import type { Canvas } from "./canvas.ts";
 import { Window } from "./window.ts";
+import { windowDrawing } from "../window-drawing.ts";
 
 /** What a Canvas's Paint event carries. */
 export interface CanvasPaintEvent {
@@ -68,6 +70,9 @@ export class CanvasPainting {
   #window: Window | null = null;
   #cleanups: (() => void)[] = [];
   #warned = false;
+  /** A retained picture drawn whole in the thread instead of Paint events
+   *  (a PictureBox's pen drawing), when set. */
+  #picture: readonly PictureCommand[] | null = null;
 
   constructor(canvas: Canvas) {
     this.#canvas = canvas;
@@ -96,6 +101,26 @@ export class CanvasPainting {
 
   refresh(): void {
     this.#request("paint");
+  }
+
+  /** Whether a drawing thread would take this canvas (its own, or its
+   *  window's program's): a PictureBox draws with its scene otherwise. */
+  hasThread(): boolean {
+    return !!(this.#thread ?? windowDrawing(this.#canvas));
+  }
+
+  /** Show a whole retained picture, drawn in the thread (and again after a
+   *  resize or a theme change, which resolve its colours anew). */
+  picture(commands: readonly PictureCommand[]): void {
+    this.#picture = commands;
+    if (!this.#claim()) this.#sendPicture();
+  }
+
+  #sendPicture(): void {
+    if (this.#surface === null || !this.#picture) return;
+    const frame = ++this.#frame;
+    this.#thread!.picture(this.#surface, frame, this.#picture);
+    dbg(`picture frame=${frame} (${this.#picture.length} steps)`);
   }
 
   /** The canvas's box changed (CSS pixels). */
@@ -139,9 +164,11 @@ export class CanvasPainting {
   /** Hand the surface over once there is a thread, a painter and a size.
    *  True when it did so now. */
   #claim(): boolean {
-    if (this.#surface !== null || !this.#paints.length) return false;
+    if (this.#surface !== null || (!this.#paints.length && !this.#picture)) return false;
     const size = this.#size;
     if (!size || this.#canvas.lifecycle !== "mounted") return false;
+    // The thread the handler came with, else the window's program's.
+    this.#thread ??= windowDrawing(this.#canvas);
     if (!this.#thread) {
       // A program with no thread of its own (a main-thread VM) cannot draw:
       // say so once, where a developer looks, and leave the canvas blank.
@@ -205,6 +232,10 @@ export class CanvasPainting {
 
   #request(want: Want): void {
     if (this.#surface === null) return;
+    if (this.#picture) {
+      this.#sendPicture();
+      return;
+    }
     if (this.#phase !== "idle") {
       if (want === "update" || this.#pending === "none") this.#pending = want;
       dbg(`skip ${want} (frame ${this.#frame} running)`);

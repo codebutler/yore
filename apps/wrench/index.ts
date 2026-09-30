@@ -102,6 +102,7 @@ import {
   projectFromRead,
   projectSource,
   serializeProject,
+  appSpecRecord,
   type ProjectDoc,
   type SourceUnit,
 } from "../../sdk/wren/runtime/project-model.ts";
@@ -1016,13 +1017,16 @@ export function create() {
       entry.store.snapshot(),
       pathLabel(entry.path).replace(/\.wrench$/i, ""),
     );
-    const ok = await customDialog({
+    const pending = customDialog({
       title: "Project Properties",
       body: dialog.body,
       okLabel: "OK",
       cancelLabel: "Cancel",
       parent: entry.win,
-    }).result();
+    });
+    const gate = effect(() => pending.setPrimaryEnabled(dialog.problem.get() === null));
+    const ok = await pending.result();
+    gate();
     if (ok === true) entry.store.setInfo(dialog.value());
   }
 
@@ -1083,6 +1087,7 @@ export function create() {
         icon,
         startMenu: picked.startMenu,
         desktop: picked.desktop,
+        app: appSpecRecord(entry.store.snapshot().project.app),
       });
       entry.view.output({
         kind: "info",

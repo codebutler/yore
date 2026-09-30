@@ -161,7 +161,7 @@ export const Window = defineClass("Window", {
     show: method(
       {},
       t.void,
-      "Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was. Given a lifetime (a script's, supplied for it), the window closes when the lifetime ends.",
+      "Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was. Given a lifetime (a script's, supplied for it), the window closes when the lifetime ends. Its canvases paint in that program's drawing thread (supplied for it).",
       {
         fluent: true,
         docs: '```wren\nimport "gui/toolkit" for Window, Label\nWindow.new().title("Hello").setBodySize(240, 80).children([Label.new("Hi!")]).show()\n```',

@@ -15,7 +15,14 @@
  * @wren-service
  */
 
-import { programSpec, type Program } from "./program/internal/program.ts";
+import {
+  listenForIntents,
+  programSpec,
+  type Program,
+  type ProgramIntent,
+} from "./program/internal/program.ts";
+
+import { YoreError } from "../std/errors.ts";
 
 export { Program } from "./program/internal/program.ts";
 
@@ -57,4 +64,139 @@ export function path(program: Program): string {
  */
 export function end(program: Program): void {
   programSpec(program).end();
+}
+
+/** Which files the desktop asked the program to open. */
+export interface OpenEvent {
+  /** Their paths, in the order they were given. */
+  readonly paths: string[];
+}
+
+/** A URL for the program's scheme (`notes:new`, `notes:open?id=7`). */
+export interface UrlEvent {
+  /** The whole URL, as it was given. */
+  readonly url: string;
+  /** Its scheme, lowercase, without the colon. */
+  readonly scheme: string;
+  /** Everything after `scheme:`. */
+  readonly rest: string;
+}
+
+/** How long a Program listener lasts. */
+export interface ListenOptions {
+  /** Ends it when aborted (the calling program, or its form, ended). */
+  readonly signal?: AbortSignal;
+}
+
+function listen<K extends ProgramIntent["kind"]>(
+  program: Program,
+  kind: K,
+  handler: (intent: Extract<ProgramIntent, { kind: K }>) => void,
+  options: ListenOptions,
+): void {
+  listenForIntents(
+    program,
+    kind,
+    (intent) => handler(intent as Extract<ProgramIntent, { kind: K }>),
+    options.signal,
+  );
+}
+
+/**
+ * Calls handler with each set of files the desktop asks the program to open.
+ *
+ * A made app gets them when one of the file types it opens is
+ * double-clicked or opened with it (Project Properties ▸ App). Files that
+ * came before the program listened — the ones that launched it — arrive as
+ * soon as it does.
+ *
+ * @example
+ * ```wren
+ * import "system/program" for Program
+ * Program.onOpen {|e|
+ *   for (path in e.paths) System.print("open " + path)
+ * }
+ * ```
+ *
+ * @wren-callback handler held
+ */
+export function onOpen(
+  program: Program,
+  handler: (e: OpenEvent) => void,
+  options: ListenOptions = {},
+): void {
+  listen(program, "open", (i) => handler({ paths: [...i.paths] }), options);
+}
+
+/**
+ * Calls handler with each URL of the program's scheme the desktop opens.
+ *
+ * A made app's scheme is its id's, plus the one Project Properties ▸ App
+ * names: `notes:new` typed in Run, clicked in Mail or opened by
+ * `Apps` reaches it here. A URL that launched the program arrives as soon
+ * as it listens.
+ *
+ * @example
+ * ```wren
+ * import "system/program" for Program
+ * Program.onUrl {|e|
+ *   if (e.rest == "new") System.print("a new one")
+ * }
+ * ```
+ *
+ * @wren-callback handler held
+ */
+export function onUrl(
+  program: Program,
+  handler: (e: UrlEvent) => void,
+  options: ListenOptions = {},
+): void {
+  listen(program, "url", (i) => handler({ url: i.url, scheme: i.scheme, rest: i.rest }), options);
+}
+
+/**
+ * Calls handler each time the program is launched again while it runs.
+ *
+ * The Start menu, a shortcut or `Apps.launch` on a made app that is
+ * already running: its windows come forward (or, with Launch set to "New
+ * window", a new copy of its startup form opens), then handler runs.
+ *
+ * @example
+ * ```wren
+ * import "system/program" for Program
+ * Program.onLaunch { System.print("launched again") }
+ * ```
+ *
+ * @wren-callback handler held
+ */
+export function onLaunch(program: Program, handler: () => void, options: ListenOptions = {}): void {
+  listen(program, "launch", () => handler(), options);
+}
+
+/**
+ * Installs a disc package if it is not installed yet, mounts it, and returns where.
+ *
+ * The first time, the user is shown Setup (and may cancel: the call then
+ * aborts with `CANCELLED`); after that it is instant and works offline.
+ * Declare the packages a made app needs in Project Properties ▸ App so
+ * Add/Remove Programs lists them under it.
+ *
+ * @example
+ * ```wren
+ * import "system/program" for Program
+ * import "system/files" for Files
+ * if (false) {
+ *   var root = Program.disc("sample")
+ *   System.print(Files.list(root).count)
+ * }
+ * ```
+ */
+export async function disc(id: string): Promise<string> {
+  const { ensureDisc, CancelError } = await import("./packages.ts");
+  try {
+    return await ensureDisc(id);
+  } catch (error) {
+    if (error instanceof CancelError) throw new YoreError("Setup was cancelled.", "CANCELLED");
+    throw error;
+  }
 }

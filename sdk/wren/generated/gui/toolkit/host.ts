@@ -1656,7 +1656,7 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
         return r == null ? null : wrapMenu.wrap(r);
       },
       show: (_a, c) => {
-        o.show(c.window, c.signal);
+        o.show(c.window, c.signal, c.drawing ?? undefined);
       },
       isActive: (_a, _c) => o.isActive(),
       isMinimized: (_a, _c) => o.isMinimized(),

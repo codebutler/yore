@@ -14,6 +14,7 @@ import { Bounds } from "./Bounds.ts";
 import { Corners } from "./Corners.ts";
 import { Border } from "./Border.ts";
 import { Path } from "./Path.ts";
+import { Bitmap } from "./Bitmap.ts";
 import { Painter } from "./Painter.ts";
 export {
   Gradient,
@@ -28,10 +29,11 @@ export {
   Corners,
   Border,
   Path,
+  Bitmap,
   Painter,
 };
 
-/** `import "gui/drawing" for Gradient, PathEffect, Dash, Corner, Filter, Blur, Shadow, Paint, Bounds, Corners, Border, Path, Painter` */
+/** `import "gui/drawing" for Gradient, PathEffect, Dash, Corner, Filter, Blur, Shadow, Paint, Bounds, Corners, Border, Path, Bitmap, Painter` */
 export const MODULE = {
   path: "gui/drawing",
   file: "sdk/gui/drawing.ts",
@@ -48,6 +50,7 @@ export const MODULE = {
     Corners,
     Border,
     Path,
+    Bitmap,
     Painter,
   ] as readonly AnyDesc[],
 } as const;

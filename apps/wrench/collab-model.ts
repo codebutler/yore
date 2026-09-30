@@ -62,6 +62,9 @@ import {
 import {
   PROJECT_VERSION,
   STARTUP_MAIN,
+  appSpecRecord,
+  parseAppSpec,
+  sameAppSpec,
   type ModuleDoc,
   type ProjectDoc,
   type ProjectForm,
@@ -391,6 +394,9 @@ export function writeProject(
     if (!prev || prev.project !== next.project)
       for (const key of ["name", "description", "startup", "icon"] as const)
         if (!prev || prev.project[key] !== next.project[key]) r.info.set(key, next.project[key]);
+    // The app block is one value (last writer wins), as its text.
+    if (!prev || !sameAppSpec(prev.project.app, next.project.app))
+      r.info.set("app", JSON.stringify(appSpecRecord(next.project.app)));
 
     const forms = new Map((prev?.forms ?? []).map((f) => [f.id, f.doc]));
     for (const f of next.forms) {
@@ -502,6 +508,7 @@ export function readProject(ydoc: Y.Doc): ProjectDoc | null {
         ? startup
         : (forms[0]?.id ?? STARTUP_MAIN),
     icon: text("icon"),
+    app: parseAppSpec(text("app") ? JSON.parse(text("app")) : null),
   };
   return { version: PROJECT_VERSION, project, forms, modules };
 }

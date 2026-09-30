@@ -115,7 +115,11 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
       : null;
   const host: VMHost = {
     ...(local
-      ? { local: (args) => local.call(args), releaseLocal: (id) => local.release(id) }
+      ? {
+          local: (args) => local.call(args),
+          localBinary: (wire) => local.binary(wire),
+          releaseLocal: (id) => local.release(id),
+        }
       : {}),
     write: opts.write ?? (() => {}),
     onError(type, module, line, message) {

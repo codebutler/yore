@@ -48,6 +48,9 @@ type Erased = {
 export interface LocalBindings {
   /** Answer one `LocalHost_.local` call: `args[0]` is the member's wire. */
   call(args: readonly LocalValue[]): LocalValue;
+  /** The slots of member `wire` that carry raw bytes, counting the wire
+   *  and the receiver (wren_host.c copies those instead of decoding text). */
+  binary(wire: string): readonly number[] | null;
   /** A LocalRef_ holding `id` was collected. */
   release(id: number): void;
 }
@@ -63,6 +66,7 @@ const NO_CALLER = new Proxy({} as Caller, {
 
 export function bindLocal(services: readonly ServiceBinding[]): LocalBindings {
   const members = new Map<string, Member>();
+  const binarySlots = new Map<string, readonly number[] | null>();
   const wires = new Map<string, unknown>();
   const objects = new Map<number, { instance: object; refs: number }>();
   const ids = new Map<object, number>();
@@ -101,6 +105,9 @@ export function bindLocal(services: readonly ServiceBinding[]): LocalBindings {
     switch (localSlot(type)) {
       case "scalar":
         return value;
+      case "bytes":
+        if (!(value instanceof Uint8Array)) throw new Error(`${where}: expected bytes.`);
+        return value;
       case "value":
         return fields(String(value));
       case "handle":
@@ -117,6 +124,8 @@ export function bindLocal(services: readonly ServiceBinding[]): LocalBindings {
     switch (localSlot(type)) {
       case "scalar":
         return result as LocalValue;
+      case "bytes":
+        throw new Error("wren bindings: a VM-thread member cannot answer bytes yet.");
       case "value": {
         const text = JSON.stringify(result);
         // Its next use arrives as this text: parse it into this object.
@@ -280,6 +289,19 @@ export function bindLocal(services: readonly ServiceBinding[]): LocalBindings {
       const a: Record<string, unknown> = {};
       for (const [name, type] of member.params) a[name] = decode(args[at++], type, String(wire));
       return encode(member.run(self, a), member.returns);
+    },
+    binary(wire) {
+      if (binarySlots.has(wire)) return binarySlots.get(wire)!;
+      const member = members.get(wire);
+      let slots: number[] | null = null;
+      if (member) {
+        const lead = member.self === "none" ? 1 : 2;
+        member.params.forEach(([, type], i) => {
+          if (localSlot(type) === "bytes") (slots ??= []).push(lead + i);
+        });
+      }
+      binarySlots.set(wire, slots);
+      return slots;
     },
     release(id) {
       const entry = objects.get(id);

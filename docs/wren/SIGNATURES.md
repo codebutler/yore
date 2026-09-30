@@ -311,6 +311,14 @@ An outline made of lines and curves, built up point by point, then drawn, filled
 - `difference(_)` → `gui/drawing.Path.difference` — `difference(other: Path) → Path`. The outline of what is inside this path but not other (frozen).
 - `xor(_)` → `gui/drawing.Path.xor` — `xor(other: Path) → Path`. The outline of what is inside exactly one of the paths (frozen).
 
+## Bitmap (class, import "gui/drawing")
+
+A picture from an image file's bytes (PNG, JPEG, GIF or WebP), for `drawImage`.
+
+- `static new(_)` (Wren) — `new(bytes: bytes)`. The picture these image file bytes hold (an error for bytes that are not a PNG, JPEG, GIF or WebP image).
+- `width` → `gui/drawing.Bitmap.width` — `width: num (read-only)`. The picture's width, in pixels.
+- `height` → `gui/drawing.Bitmap.height` — `height: num (read-only)`. The picture's height, in pixels.
+
 ## Painter (value, import "gui/drawing")
 
 What a Canvas's Paint event draws with: one frame of the canvas's picture.
@@ -332,6 +340,10 @@ What a Canvas's Paint event draws with: one frame of the canvas's picture.
 - `drawQuad(_,_)` → `gui/drawing.Painter.drawQuad` — `drawQuad(bounds: Bounds, radius: num | Corners)`. Draws a box with rounded corners filled with a colour or gradient, and a border inside its edge — one call for most of what a user interface draws.
 - `drawQuad(_,_,_)` → `gui/drawing.Painter.drawQuad` — `drawQuad(bounds: Bounds, radius: num | Corners, fill: (Color | Gradient)?)`. Draws a box with rounded corners filled with a colour or gradient, and a border inside its edge — one call for most of what a user interface draws.
 - `drawQuad(_,_,_,_)` → `gui/drawing.Painter.drawQuad` — `drawQuad(bounds: Bounds, radius: num | Corners, fill: (Color | Gradient)?, border: Border?)`. Draws a box with rounded corners filled with a colour or gradient, and a border inside its edge — one call for most of what a user interface draws.
+- `drawImage(_,_,_)` → `gui/drawing.Painter.drawImage` — `drawImage(bitmap: Bitmap, x: num, y: num)`. Draws a picture with its top-left at x, y, at its own size; a paint gives it an alpha, a blend mode or a filter, and with antialias off keeps pixels square when scaled.
+- `drawImage(_,_,_,_)` → `gui/drawing.Painter.drawImage` — `drawImage(bitmap: Bitmap, x: num, y: num, paint: Paint?)`. Draws a picture with its top-left at x, y, at its own size; a paint gives it an alpha, a blend mode or a filter, and with antialias off keeps pixels square when scaled.
+- `drawImageRect(_,_)` → `gui/drawing.Painter.drawImageRect` — `drawImageRect(bitmap: Bitmap, bounds: Bounds)`. Draws a picture stretched to fill bounds.
+- `drawImageRect(_,_,_)` → `gui/drawing.Painter.drawImageRect` — `drawImageRect(bitmap: Bitmap, bounds: Bounds, paint: Paint?)`. Draws a picture stretched to fill bounds.
 - `drawText(_,_,_,_)` → `gui/drawing.Painter.drawText` — `drawText(text: string, x: num, y: num, paint: Paint)`. Draws text with its baseline starting at x, y, in font (the desktop's UI font unless given).
 - `drawText(_,_,_,_,_)` → `gui/drawing.Painter.drawText` — `drawText(text: string, x: num, y: num, paint: Paint, font: Font?)`. Draws text with its baseline starting at x, y, in font (the desktop's UI font unless given).
 - `measureText(_)` → `gui/drawing.Painter.measureText` — `measureText(text: string) → num`. How wide text is in font (the desktop's UI font unless given), in pixels.
@@ -1917,7 +1929,7 @@ The semantic application window: the program-facing content root, plus the typed
 - `menu()` → `gui/toolkit.Window.menu` — `menu()`. Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.
 - `menu(_)` → `gui/toolkit.Window.menu` — `menu(menu: Menu?)`. Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.
 - `getMenu()` → `gui/toolkit.Window.getMenu` — `getMenu() → Menu?`. The window's titlebar menu, or null.
-- `show()` → `gui/toolkit.Window.show` — `show()`. Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was. Given a lifetime (a script's, supplied for it), the window closes when the lifetime ends.
+- `show()` → `gui/toolkit.Window.show` — `show()`. Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was. Given a lifetime (a script's, supplied for it), the window closes when the lifetime ends. Its canvases paint in that program's drawing thread (supplied for it).
 - `isActive()` → `gui/toolkit.Window.isActive` — `isActive() → bool`. Whether this is the window the user is working in.
 - `isMinimized()` → `gui/toolkit.Window.isMinimized` — `isMinimized() → bool`. Whether the window is minimized to the taskbar.
 - `setVisibility(_)` → `gui/toolkit.Window.setVisibility` — `setVisibility(visible: bool)`. Shows (true) or hides (false) the window, keeping it.
@@ -3181,6 +3193,20 @@ Keeps a script's own values between runs: small settings, a high score, recent f
 - `static remove(_,_)` → `system/prefs.Prefs.remove` — `remove(app: string, key: string)`. Forgets the value stored under key for app.
 - `static keys(_)` → `system/prefs.Prefs.keys` — `keys(app: string) → List<string>`. The keys app has stored values under, sorted.
 
+## OpenEvent (value, import "system/program")
+
+Which files the desktop asked the program to open.
+
+- `paths` — `paths: List<string>`. Their paths, in the order they were given.
+
+## UrlEvent (value, import "system/program")
+
+A URL for the program's scheme (`notes:new`, `notes:open?id=7`).
+
+- `url` — `url: string`. The whole URL, as it was given.
+- `scheme` — `scheme: string`. Its scheme, lowercase, without the colon.
+- `rest` — `rest: string`. Everything after `scheme:`.
+
 ## Program (value, import "system/program")
 
 The running program: the one making the call — a Wrench project, a Scribe script, a droplet, a page's server code.
@@ -3188,6 +3214,10 @@ The running program: the one making the call — a Wrench project, a Scribe scri
 - `static title()` → `system/program.Program.title` — `title() → string`. The program's name: a project's, a script's, a droplet's.
 - `static path()` → `system/program.Program.path` — `path() → string`. The folder the program lives in ("" when it has none).
 - `static end()` → `system/program.Program.end` — `end()`. Ends the program at once. A Wrench program's forms close without their Unload handlers (VB's End); a script stops where it is.
+- `static onOpen(_)` → `system/program.Program.onOpen` — `onOpen(handler: Fn(e))`. Calls handler with each set of files the desktop asks the program to open.
+- `static onUrl(_)` → `system/program.Program.onUrl` — `onUrl(handler: Fn(e))`. Calls handler with each URL of the program's scheme the desktop opens.
+- `static onLaunch(_)` → `system/program.Program.onLaunch` — `onLaunch(handler: Fn())`. Calls handler each time the program is launched again while it runs.
+- `static disc(_)` → `system/program.Program.disc` — `disc(id: string) → string`. Installs a disc package if it is not installed yet, mounts it, and returns where.
 
 ## Screen (service, import "system/screen")
 

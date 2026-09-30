@@ -27,6 +27,7 @@
 //   - a type the line already spells: `var c = Contact.new(…)`, and any
 //     literal (`"…"`, `12`, `[…]`, `{…}`, `true`).
 
+import { className, isStaticType } from "../typing/ops.ts";
 import type { Token } from "../outline.ts";
 import { positionOf, trailingBlock, type UnitScopes } from "./scopes.ts";
 import { WREN_KEYWORDS, type IndexOccurrence } from "./symbols.ts";
@@ -37,7 +38,7 @@ import type {
   LangMember,
   Resolution,
   SourceUnit,
-  TypeRef,
+  Type,
 } from "./types.ts";
 
 /** What the hints need from the language service (a subset of the
@@ -48,14 +49,14 @@ export interface HintsHost {
   /** The unit's index, up to date. Asked before `strict` runs. */
   occurrences(unit: string): readonly IndexOccurrence[];
   strict<T>(fn: () => T): T;
-  valueBefore(unit: SourceUnit, end: number): TypeRef | undefined;
-  receiverAt(unit: SourceUnit, offset: number): TypeRef | null;
+  valueBefore(unit: SourceUnit, end: number): Type | undefined;
+  receiverAt(unit: SourceUnit, offset: number): Type | null;
   resolveAt(unit: SourceUnit, offset: number, parts: readonly string[]): Resolution | null;
-  membersOf(type: TypeRef): readonly { owner: LangClass; member: LangMember }[] | null;
+  membersOf(type: Type): readonly { owner: LangClass; member: LangMember }[] | null;
   arityOf(owner: LangClass, member: LangMember): number | null;
   paramNames(member: LangMember): readonly string[];
   /** A type as hover spells it: `List<Entry>`. */
-  typeName(type: TypeRef): string;
+  typeName(type: Type): string;
 }
 
 const LITERAL_WORDS = new Set(["true", "false", "null"]);
@@ -203,7 +204,11 @@ export function inlayHints(
           const self = r?.kind === "member" && r.member ? host.receiverAt(unit, t.start) : null;
           if (self && r?.member) {
             const onClass = r.member.isStatic || r.member.kind === "constructor";
-            candidates = host.membersOf({ className: self.className, static: onClass });
+            const name = className(self);
+            if (name)
+              candidates = host.membersOf(
+                onClass ? { kind: "class", name, static: true } : { kind: "class", name },
+              );
           }
         }
         const found = candidates?.find(
@@ -236,7 +241,7 @@ export function inlayHints(
         if (l.init && spellsType(tokens, l.init)) continue;
         if (l.iterates && walksRange(tokens, l.iterates)) continue;
         const type = host.resolveAt(unit, l.at.start, [l.name])?.type;
-        if (!type || type.static) continue;
+        if (!type || isStaticType(type)) continue;
         hint(l.at.end, "type", `: ${host.typeName(type)}`);
       }
     }

@@ -53,7 +53,18 @@ import { semanticTokens } from "./semantic.ts";
 import { inlayHints } from "./hints.ts";
 import { codeActionsAt, fixableLines } from "./actions.ts";
 import { importedNames, importInsertion } from "./imports.ts";
-import { annotationRef } from "./annotated.ts";
+import { parseType } from "../typing/parse.ts";
+import { classObject, cls as classType, sameType } from "../typing/model.ts";
+import type { TypeEnv } from "../typing/members.ts";
+import {
+  asSeenFrom,
+  className as classNameOf,
+  isStaticType,
+  iterated as iteratedIn,
+  label,
+  receiverClasses,
+  subscriptElement,
+} from "../typing/ops.ts";
 import {
   MAP_OPENERS,
   argumentOptions,
@@ -89,7 +100,7 @@ import type {
   SignatureInfo,
   SourceUnit,
   SymbolInfo,
-  TypeRef,
+  Type,
   WorkspaceSymbol,
 } from "./types.ts";
 
@@ -270,6 +281,14 @@ function deprecation(attributes: readonly OutlineAttribute[]): string | undefine
   return a ? (a.value ?? "") : undefined;
 }
 
+/** An annotation's type, with the type parameters in scope. */
+function annotationType(
+  text: string,
+  typeParams: ReadonlySet<string> = new Set(),
+): Type | undefined {
+  return parseType(text, { typeParams }) ?? undefined;
+}
+
 /** The type parameters in scope in a member: its class's (for instance
  *  members) and its own. */
 function typeParamsIn(cls: OutlineClass | null | undefined, m: OutlineMember | null | undefined) {
@@ -313,10 +332,10 @@ function outlineMember(
   // class (./annotated.ts).
   const typeParams = typeParamsIn(cls, m);
   const params = m.parameters.map((p): LangParam => {
-    const type = p.type ? annotationRef(p.type.text, typeParams) : undefined;
+    const type = p.type ? annotationType(p.type.text, typeParams) : undefined;
     return type ? { name: p.name, type } : { name: p.name };
   });
-  const returns = m.returns ? annotationRef(m.returns.text, typeParams) : undefined;
+  const returns = m.returns ? annotationType(m.returns.text, typeParams) : undefined;
   return {
     name: m.name,
     kind,
@@ -338,6 +357,15 @@ function fromSource(cls: LangClass): boolean {
 }
 
 function userClass(unit: SourceUnit, scopes: UnitScopes, cls: OutlineClass): LangClass {
+  // Its generics: `class SortedList(of T as Item) is List(of T)`.
+  const own = typeParamsIn(cls, null);
+  const typeParams = cls.typeParams.map((p) => {
+    const bound = p.bound ? annotationType(p.bound.text, own) : undefined;
+    return bound ? { name: p.name, bound } : { name: p.name };
+  });
+  const superclassType = cls.superclassType
+    ? annotationType(cls.superclassType.text, own)
+    : undefined;
   const pos = positionOf(scopes, cls.nameStart);
   const description = leadingComment(scopes, cls.startLine);
   const deprecated = deprecation(cls.attributes);
@@ -346,6 +374,8 @@ function userClass(unit: SourceUnit, scopes: UnitScopes, cls: OutlineClass): Lan
     ...(deprecated !== undefined ? { deprecated } : {}),
     origin: "user",
     superclass: cls.superclass ?? "Object",
+    ...(superclassType ? { superclassType } : {}),
+    ...(typeParams.length ? { typeParams } : {}),
     ...(description ? { description } : {}),
     members: cls.members.map((m) => outlineMember(unit, scopes, cls, m)),
     definition: { kind: "source", unit: unit.id, line: pos.line, col: pos.col },
@@ -354,29 +384,18 @@ function userClass(unit: SourceUnit, scopes: UnitScopes, cls: OutlineClass): Lan
 
 const COMPARISON = new Set(["==", "!=", "<", ">", "<=", ">=", "&&", "||", "is", "?"]);
 
-/** What iterating a value gives: a Map's entries are MapEntries (its
- *  `element` is what a SUBSCRIPT gives, the value); any other sequence's,
- *  its element. */
-function iterated(type: TypeRef | undefined): TypeRef | undefined {
-  if (!type || type.static) return undefined;
-  if (type.className === "Map") return { className: "MapEntry" };
-  return type.element;
-}
-
 /** The one type every item has (a literal's element, § 3.8), or undefined
  *  when they differ or there are none. */
-function oneClass(types: readonly TypeRef[]): TypeRef | undefined {
+function oneClass(types: readonly Type[]): Type | undefined {
   const first = types[0];
   if (!first) return undefined;
-  return types.every((t) => key(t) === key(first)) ? first : undefined;
+  return types.every((t) => sameType(t, first)) ? first : undefined;
 }
 
-/** A type as the service spells it: `List<Control>`. */
-function typeName(type: TypeRef): string {
-  return `${type.className}${type.element ? `<${typeName(type.element)}>` : ""}`;
-}
-function key(type: TypeRef): string {
-  return `${type.static ? "class" : "instance"}:${typeName(type)}`;
+/** A type as the service spells it: `List<Control>` (./typing/ops.ts). */
+const typeName = label;
+function key(type: Type): string {
+  return `${isStaticType(type) ? "class" : "instance"}:${label(type)}`;
 }
 
 /** A core Sequence method whose block is called with the receiver's
@@ -550,9 +569,9 @@ function fixedArity(m: LangMember): number | null {
 export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLanguageService {
   const { provider } = opts;
   // Every type a completion row has named, by key: a `List<Control>` row is
-  // built from its TypeRef when a scope first needs it.
-  const knownTypes = new Map<string, TypeRef>();
-  const typeKey = (type: TypeRef): string => {
+  // built from its Type when a scope first needs it.
+  const knownTypes = new Map<string, Type>();
+  const typeKey = (type: Type): string => {
     const k = key(type);
     if (!knownTypes.has(k)) knownTypes.set(k, type);
     return k;
@@ -571,7 +590,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     globals: Map<string, readonly LangGlobal[]>;
     handlers: Map<string, readonly LangHandler[]>;
     /** Inferred classes of locals and fields, by declaration id. */
-    inferred: Map<string, TypeRef | undefined>;
+    inferred: Map<string, Type | undefined>;
   }
   let memo: QueryMemo | null = null;
   /** Diagnostics ask for types that cannot change under the code
@@ -693,6 +712,21 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     memo?.handlers.set(unit, out);
     return out;
   }
+  /** Generics' view of the classes the service knows (./typing/members.ts):
+   *  their type parameters and the superclass with its arguments. */
+  const env: TypeEnv = {
+    classDecl(name) {
+      const c = classNamed(name);
+      if (!c) return null;
+      const superclass: Type | undefined =
+        c.superclassType ?? (c.superclass ? classType(c.superclass) : undefined);
+      return {
+        name,
+        ...(c.typeParams?.length ? { params: c.typeParams } : {}),
+        ...(superclass ? { superclass } : {}),
+      };
+    },
+  };
   /** A class's own members plus what the provider adds to it — first: they
    *  are the run class's, so they win over the source's namesakes. */
   function ownMembers(cls: LangClass): readonly LangMember[] {
@@ -718,8 +752,29 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     }
     return out;
   }
-  function membersOf(type: TypeRef): { owner: LangClass; member: LangMember }[] {
-    const cached = memo?.members.get(key(type));
+  /** The same class on the other side: its class object for an instance,
+   *  an instance for its class object (Wren's implicit `this` sends). */
+  function otherSide(type: Type): Type | null {
+    const name = classNameOf(type);
+    if (!name) return null;
+    return isStaticType(type) ? classType(name) : classObject(name);
+  }
+  /** The members a value of `type` answers: one class's (Null dropped, a
+   *  refinement its class), or those every alternative of a union has. */
+  function membersOf(type: Type): { owner: LangClass; member: LangMember }[] {
+    const classes = receiverClasses(type);
+    if (!classes) return [];
+    const per = classes.map((c) => classMembers(c.name, c.static));
+    if (per.length === 1) return per[0]!;
+    const rest = per.slice(1).map((l) => new Set(l.map((x) => x.member.name)));
+    return per[0]!.filter((x) => rest.every((names) => names.has(x.member.name)));
+  }
+  function classMembers(
+    className: string,
+    isStatic: boolean,
+  ): { owner: LangClass; member: LangMember }[] {
+    const id = `${isStatic ? "class" : "instance"}:${className}`;
+    const cached = memo?.members.get(id);
     if (cached) return cached;
     const out: { owner: LangClass; member: LangMember }[] = [];
     const seen = new Set<string>();
@@ -729,18 +784,18 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       seen.add(id);
       out.push({ owner, member });
     };
-    for (const cls of lineage(type.className))
+    for (const cls of lineage(className))
       for (const m of ownMembers(cls)) {
         const onClass = m.isStatic || m.kind === "constructor";
-        if (onClass === Boolean(type.static)) add(cls, m);
+        if (onClass === isStatic) add(cls, m);
       }
     // A class object is an instance of Class.
-    if (type.static)
+    if (isStatic)
       for (const cls of lineage("Class")) for (const m of cls.members) if (!m.isStatic) add(cls, m);
-    memo?.members.set(key(type), out);
+    memo?.members.set(id, out);
     return out;
   }
-  function memberOf(type: TypeRef, name: string): { owner: LangClass; member: LangMember } | null {
+  function memberOf(type: Type, name: string): { owner: LangClass; member: LangMember } | null {
     return membersOf(type).find((x) => x.member.name === name) ?? null;
   }
 
@@ -791,7 +846,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   }
 
   /** The class of the value tokens [from, to) produce, when it is plain. */
-  function inferTokens(ctx: Context, from: number, to: number): TypeRef | undefined {
+  function inferTokens(ctx: Context, from: number, to: number): Type | undefined {
     const t = ctx.scopes.tokens;
     const first = t[from];
     if (!first || from >= to) return undefined;
@@ -807,7 +862,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       }
       return k;
     };
-    let base: TypeRef | undefined;
+    let base: Type | undefined;
     let k = from;
     const parts: string[] = [];
     // Which parts were called (`b.text("x")`): a property's fluent setter
@@ -815,21 +870,21 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     const calls: boolean[] = [];
     if (first.kind === "number" && (t[from + 1]?.text === ".." || t[from + 1]?.text === "...")) {
       // `0...n`: a Range of numbers (nothing chains off it unparenthesized).
-      return { className: "Range", element: { className: "Num" } };
+      return { kind: "class", name: "Range", args: [classType("Num")] };
     } else if (first.kind === "string") {
-      base = { className: "String" };
+      base = classType("String");
       k = from + 1;
     } else if (first.kind === "number") {
-      base = { className: "Num" };
+      base = classType("Num");
       k = from + 1;
     } else if (first.text === "true" || first.text === "false") {
-      base = { className: "Bool" };
+      base = classType("Bool");
       k = from + 1;
     } else if (first.text === "[") {
       k = skip(from);
       // A list's element: only when EVERY item is certain and of one class
       // (design § 3.8); a first item says nothing about the others.
-      const items: TypeRef[] = [];
+      const items: Type[] = [];
       let certain = k - 1 > from + 1;
       for (let j = from + 1; certain && j < k - 1; ) {
         const end = itemEnd(j, k - 1);
@@ -839,11 +894,11 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         j = end + 1;
       }
       const element = certain ? oneClass(items) : undefined;
-      base = { className: "List", ...(element ? { element } : {}) };
+      base = element ? { kind: "class", name: "List", args: [element] } : classType("List");
     } else if (first.text === "{") {
       k = skip(from);
       // A map's value type: every entry's value certain and of one class.
-      const values: TypeRef[] = [];
+      const values: Type[] = [];
       let certain = k - 1 > from + 1;
       for (let j = from + 1; certain && j < k - 1; ) {
         const end = itemEnd(j, k - 1);
@@ -863,7 +918,10 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         j = end + 1;
       }
       const element = certain ? oneClass(values) : undefined;
-      base = { className: "Map", ...(element ? { element } : {}) };
+      // Its keys are not read: a Map is spelled and subscripted by its value.
+      base = element
+        ? { kind: "class", name: "Map", args: [{ kind: "any" }, element] }
+        : classType("Map");
     } else if (first.text === "(") {
       k = skip(from);
       base = inferTokens(ctx, from + 1, k - 1);
@@ -904,12 +962,12 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   }
   /** The class after `.a.b` (or `[]`) from a value of class `type`. */
   function walkType(
-    type: TypeRef,
+    type: Type,
     names: readonly string[],
     inferring: Set<string>,
     calls: readonly boolean[] = [],
-  ): TypeRef | undefined {
-    let r: TypeRef | undefined = type;
+  ): Type | undefined {
+    let r: Type | undefined = type;
     for (const [i, name] of names.entries()) {
       if (!r) return undefined;
       r = step(r, name, inferring, calls[i] === true)?.type;
@@ -919,18 +977,25 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   /** One step of a chain from a value of class `via`: a member, or a
    *  subscript (`[]`) into a List's or Map's elements. */
   function step(
-    via: TypeRef,
+    via: Type,
     name: string,
     inferring: Set<string>,
     called = false,
   ): Resolution | null {
     if (name === "[]") {
       const found = memberOf(via, "[]");
-      if (!via.element || via.static) return null;
+      // A List's element, a Map's value (through the ancestors), else what
+      // a class's own `[]` declares it gives.
+      const element =
+        subscriptElement(via, env) ??
+        (found?.member.returns
+          ? asSeenFrom(found.member.returns, via, found.owner.name, env)
+          : undefined);
+      if (!element) return null;
       return {
         kind: "member",
         name,
-        type: via.element,
+        type: element,
         ...(found ? { owner: found.owner, member: found.member } : {}),
         ...(found?.member.definition ? { definition: found.member.definition } : {}),
       };
@@ -943,14 +1008,12 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     // `text("OK")` is the Button, not the Widget that declares it); a
     // property of the same name reads as the property.
     if (m.fluent && (called || m.kind === "method")) return { ...r, type: via };
-    return called && m.callReturns ? { ...r, type: m.callReturns } : r;
+    return called && m.callReturns
+      ? { ...r, type: asSeenFrom(m.callReturns, via, found.owner.name, env) }
+      : r;
   }
   /** Infer once per query: `compute` runs under the cycle guard for `id`. */
-  function inferOnce(
-    ctx: Context,
-    id: string,
-    compute: () => TypeRef | undefined,
-  ): TypeRef | undefined {
+  function inferOnce(ctx: Context, id: string, compute: () => Type | undefined): Type | undefined {
     if (ctx.inferring.has(id)) return undefined;
     if (memo?.inferred.has(id)) return memo.inferred.get(id);
     ctx.inferring.add(id);
@@ -964,11 +1027,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       ctx.inferring.delete(id);
     }
   }
-  function inferInit(
-    ctx: Context,
-    id: string,
-    init?: readonly [number, number],
-  ): TypeRef | undefined {
+  function inferInit(ctx: Context, id: string, init?: readonly [number, number]): Type | undefined {
     if (!init) return undefined;
     return inferOnce(ctx, id, () => inferTokens(ctx, init[0], init[1]));
   }
@@ -1009,15 +1068,18 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
    *  takes the overridden member's declared one (design § 3.9); a block
    *  parameter's is what the callee passes it; a loop variable's is its
    *  sequence's element; else its declaration's value's. */
-  function localType(ctx: Context, l: LocalName): TypeRef | undefined {
+  function localType(ctx: Context, l: LocalName): Type | undefined {
     const id = `${ctx.unit.id}:${l.at.start}`;
-    if (l.annotation) return annotationRef(l.annotation.text, typeParamsIn(ctx.cls, ctx.member));
+    if (l.annotation) return annotationType(l.annotation.text, typeParamsIn(ctx.cls, ctx.member));
     if (l.kind === "param" && !l.block) return overriddenParamType(ctx, l);
     if (l.kind === "param")
       return l.block ? inferOnce(ctx, id, () => blockParamType(ctx, l)) : undefined;
     if (l.iterates) {
       const [a, b] = l.iterates;
-      return inferOnce(ctx, id, () => iterated(inferTokens(ctx, a, b)));
+      return inferOnce(ctx, id, () => {
+        const walked = inferTokens(ctx, a, b);
+        return walked ? iteratedIn(walked, env) : undefined;
+      });
     }
     // Assigned again, its first value may not be its last (§ 3.8).
     if (reassigned(ctx, l.name, l.from, l.to, l.at.start)) return undefined;
@@ -1025,7 +1087,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   }
   /** An unannotated method parameter's class: the overridden member's
    *  declared parameter at its position. */
-  function overriddenParamType(ctx: Context, l: LocalName): TypeRef | undefined {
+  function overriddenParamType(ctx: Context, l: LocalName): Type | undefined {
     const m = ctx.member;
     if (!ctx.cls || !m) return undefined;
     const index = m.parameters.findIndex((p) => p.name === l.name);
@@ -1039,9 +1101,9 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   function fieldType(
     cls: OutlineClass,
     f: { readonly name: string; readonly annotation?: TypeSpan },
-  ): TypeRef | undefined {
+  ): Type | undefined {
     if (!f.annotation) return undefined;
-    return annotationRef(
+    return annotationType(
       f.annotation.text,
       f.name.startsWith("__") ? new Set() : typeParamsIn(cls, null),
     );
@@ -1049,7 +1111,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   /** A block parameter's class: what the member the block is handed to
    *  calls it with — a descriptor's `fn({ e: Event })`, or a core Sequence
    *  method's element (`list.map {|x| … }`). */
-  function blockParamType(ctx: Context, l: LocalName): TypeRef | undefined {
+  function blockParamType(ctx: Context, l: LocalName): Type | undefined {
     if (!l.block) return undefined;
     const t = ctx.scopes.tokens;
     let end = l.block.open - 1;
@@ -1070,7 +1132,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     }
     const name = t[end];
     if (name?.kind !== "ident") return undefined;
-    let via: TypeRef | undefined;
+    let via: Type | undefined;
     if (t[end - 1]?.text === ".") {
       const start = chainStart(t, end - 2);
       via = inferTokens(contextAt(ctx.unit, t[start]!.start, ctx.inferring), start, end - 1);
@@ -1082,37 +1144,39 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       members.find((m) => m.member.params?.some((p) => p.blockParams));
     const block = takes?.member.params?.[args] ?? takes?.member.params?.at(-1);
     const passed = block?.blockParams?.[l.block.index];
-    if (passed) return passed;
+    if (passed && takes) return asSeenFrom(passed, via, takes.owner.name, env);
     const element = ELEMENT_BLOCKS[name.text];
+    const viaClass = classNameOf(via);
     if (
       element?.includes(l.block.index) &&
-      via.element &&
-      lineage(via.className).some((c) => c.name === "Sequence")
+      viaClass &&
+      lineage(viaClass).some((c) => c.name === "Sequence")
     )
-      return iterated(via);
+      return iteratedIn(via, env);
     return undefined;
   }
   /** Every arity of a member, nearest class first. */
-  function overloadsOf(type: TypeRef, name: string): { owner: LangClass; member: LangMember }[] {
+  function overloadsOf(type: Type, name: string): { owner: LangClass; member: LangMember }[] {
     const out: { owner: LangClass; member: LangMember }[] = [];
     const arities = new Set<number>();
-    for (const cls of lineage(type.className))
-      for (const m of ownMembers(cls)) {
-        if (m.name !== name) continue;
-        const onClass = m.isStatic || m.kind === "constructor";
-        if (onClass !== Boolean(type.static)) continue;
-        if (m.kind !== "method" && m.kind !== "constructor") continue;
-        const arity = arityOf(m);
-        if (arities.has(arity)) continue;
-        arities.add(arity);
-        out.push({ owner: cls, member: m });
-      }
+    for (const c of receiverClasses(type) ?? [])
+      for (const cls of lineage(c.name))
+        for (const m of ownMembers(cls)) {
+          if (m.name !== name) continue;
+          const onClass = m.isStatic || m.kind === "constructor";
+          if (onClass !== c.static) continue;
+          if (m.kind !== "method" && m.kind !== "constructor") continue;
+          const arity = arityOf(m);
+          if (arities.has(arity)) continue;
+          arities.add(arity);
+          out.push({ owner: cls, member: m });
+        }
     return out;
   }
-  /** What a user member gives back: a getter's returned expression's class,
-   *  or a method's when it plainly constructs one (`return Book.new(…)`).
-   *  Other methods are not guessed — their results depend on arguments. */
-  function inferMember(owner: LangClass, member: LangMember): TypeRef | undefined {
+  /** What a member gives back as declared: its annotation, a binding's
+   *  result, or (for a user override with none) the overridden member's.
+   *  A body is never read (§ 3.8). */
+  function inferMember(owner: LangClass, member: LangMember): Type | undefined {
     if (member.returns) return member.returns;
     if (!fromSource(owner) || member.definition?.kind !== "source") return undefined;
     // An override says what it returns by what it overrides (§ 3.9); a
@@ -1121,18 +1185,27 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   }
 
   // ── Resolution ───────────────────────────────────────────────────────────
-  function receiverType(ctx: Context): TypeRef | null {
+  function receiverType(ctx: Context): Type | null {
     if (ctx.cls) {
       const onClass = isStaticContext(ctx) && ctx.member?.kind !== "constructor";
-      return { className: ctx.cls.name, ...(onClass ? { static: true } : {}) };
+      return onClass ? classObject(ctx.cls.name) : classType(ctx.cls.name);
     }
     const receiver = provider.receiver?.(ctx.unit.id);
-    return receiver ? { className: receiver } : null;
+    return receiver ? classType(receiver) : null;
   }
-  function asMember(found: { owner: LangClass; member: LangMember }, via: TypeRef): Resolution {
+  function asMember(found: { owner: LangClass; member: LangMember }, via: Type): Resolution {
     const { owner, member } = found;
+    // A constructor makes an instance of the class it is called on; any other
+    // member's declared type is seen from the receiver (its arguments fill
+    // the owner's type parameters: a PressSample(of Button)'s source).
+    const declared = member.kind === "constructor" ? undefined : inferMember(owner, member);
+    const viaClass = classNameOf(via);
     const type =
-      member.kind === "constructor" ? { className: via.className } : inferMember(owner, member);
+      member.kind === "constructor"
+        ? viaClass
+          ? classType(viaClass)
+          : undefined
+        : declared && asSeenFrom(declared, via, owner.name, env);
     return {
       kind: "member",
       name: member.name,
@@ -1151,7 +1224,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       kind: "class",
       name: cls.name,
       cls,
-      type: { className: cls.name, static: true },
+      type: classObject(cls.name),
       definition: cls.definition ?? { kind: "declaration", className: cls.name },
     };
   }
@@ -1159,10 +1232,17 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   function resolveHead(ctx: Context, name: string): Resolution | null {
     if (name === "this" || name === "super") {
       const self = receiverType(ctx);
-      if (!self) return null;
-      const cls = classNamed(self.className);
+      const selfName = self ? classNameOf(self) : undefined;
+      if (!self || !selfName) return null;
+      const cls = classNamed(selfName);
       const type =
-        name === "super" ? (cls?.superclass ? { ...self, className: cls.superclass } : null) : self;
+        name === "super"
+          ? cls?.superclass
+            ? isStaticType(self)
+              ? classObject(cls.superclass)
+              : classType(cls.superclass)
+            : null
+          : self;
       if (!type) return null;
       return {
         kind: "this",
@@ -1202,7 +1282,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     const implicit = (): Resolution | null => {
       if (!self) return null;
       const found =
-        memberOf(self, name) ?? memberOf({ className: self.className, static: !self.static }, name);
+        memberOf(self, name) ?? (otherSide(self) ? memberOf(otherSide(self)!, name) : null);
       return found ? asMember(found, self) : null;
     };
     if (lower) {
@@ -1263,8 +1343,8 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   }
 
   // ── Hover ────────────────────────────────────────────────────────────────
-  function typeLabel(type: TypeRef | undefined): string {
-    return type ? (type.static ? `class ${type.className}` : typeName(type)) : "";
+  function typeLabel(type: Type | undefined): string {
+    return type ? (isStaticType(type) ? `class ${classNameOf(type)}` : typeName(type)) : "";
   }
   function lineOfDef(def: Definition | undefined): string {
     return def?.kind === "source" ? `line ${def.line}` : "";
@@ -1289,7 +1369,8 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
           detail: `${r.name.startsWith("__") ? "A static field" : "A field"}, first assigned on ${lineOfDef(r.definition)}.`,
         };
       case "this": {
-        const cls = r.type ? classNamed(r.type.className) : null;
+        const clsName = r.type ? classNameOf(r.type) : undefined;
+        const cls = clsName ? classNamed(clsName) : null;
         return {
           text: `${r.name}: ${typeLabel(r.type)}`,
           ...(cls?.description ? { detail: cls.description } : {}),
@@ -1331,7 +1412,8 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       }
       case "global": {
         const g = r.global as LangGlobal;
-        const cls = g.type ? classNamed(g.type.className) : null;
+        const clsName = g.type ? classNameOf(g.type) : undefined;
+        const cls = clsName ? classNamed(clsName) : null;
         const text = g.detail ?? (g.type ? `${g.name}: ${typeLabel(g.type)}` : g.name);
         const detail = g.description ?? cls?.description;
         return { text, ...(detail ? { detail } : {}), ...helpOf(cls) };
@@ -1346,13 +1428,22 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   function completionMember(
     owner: LangClass,
     m: LangMember,
-    via: TypeRef,
+    via: Type,
   ): CodeEditorCompletionMember {
+    // A fluent member gives back its receiver (arguments and all); a
+    // constructor an instance; anything else its declared type, seen from
+    // the receiver (./typing/ops.ts asSeenFrom).
+    const viaClass = classNameOf(via);
+    const seen = (t: Type | undefined) => t && asSeenFrom(t, via, owner.name, env);
     const type =
-      m.kind === "constructor" || (m.fluent && m.kind === "method")
-        ? { className: via.className }
-        : inferMember(owner, m);
-    const callType = m.fluent ? { className: via.className } : m.callReturns;
+      m.fluent && m.kind === "method"
+        ? via
+        : m.kind === "constructor"
+          ? viaClass
+            ? classType(viaClass)
+            : undefined
+          : seen(inferMember(owner, m));
+    const callType = m.fluent ? via : seen(m.callReturns);
     return {
       name: m.name,
       kind:
@@ -1369,7 +1460,8 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       ...(callType ? { callType: typeKey(callType) } : {}),
     };
   }
-  function typeRows(type: TypeRef): CodeEditorCompletionType {
+  function typeRows(type: Type): CodeEditorCompletionType {
+    const element = isStaticType(type) ? undefined : subscriptElement(type, env);
     const rows = membersOf(type)
       // Setters complete through their getter; events are handlers, not calls.
       .filter(
@@ -1384,7 +1476,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     return {
       name: typeKey(type),
       members: rows,
-      ...(type.element && !type.static ? { element: typeKey(type.element) } : {}),
+      ...(element ? { element: typeKey(element) } : {}),
     };
   }
   /** Completion rows per class, kept while the classes they come from are
@@ -1394,8 +1486,8 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     string,
     { lineage: readonly LangClass[]; generation: number; rows: CodeEditorCompletionType }
   >();
-  function cachedRows(type: TypeRef): CodeEditorCompletionType {
-    const chain = lineage(type.className);
+  function cachedRows(type: Type): CodeEditorCompletionType {
+    const chain = (receiverClasses(type) ?? []).flatMap((c) => lineage(c.name));
     const generation = chain.some(fromSource) ? userGeneration : -1;
     const hit = rowCache.get(key(type));
     if (
@@ -1421,7 +1513,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
 
     const types = new Map<string, CodeEditorCompletionType>();
     for (const name of all.keys())
-      for (const type of [{ className: name }, { className: name, static: true }])
+      for (const type of [classType(name), classObject(name)])
         types.set(typeKey(type), cachedRows(type));
 
     const symbols: CodeEditorCompletionSymbol[] = [];
@@ -1449,7 +1541,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
           : (cls.library ?? (cls.origin === "user" ? "class" : cls.name)),
         ...(cls.description ? { info: cls.description } : {}),
         members: [],
-        type: typeKey({ className: cls.name, static: true }),
+        type: typeKey(classObject(cls.name)),
         ...(importEdit ? { additionalEdits: importEdit } : {}),
       });
     }
@@ -1473,11 +1565,11 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
           kind: "object",
           detail: receiver,
           members: [],
-          type: typeKey({ className: receiver }),
+          type: typeKey(classType(receiver)),
         });
       for (const cls of scopes.outline.classes) {
         const lines = { from: cls.startLine, to: cls.endLine };
-        const self = { className: cls.name };
+        const self = classType(cls.name);
         symbols.push({
           name: "this",
           kind: "object",
@@ -1489,7 +1581,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         // Wren's implicit this: the class's own methods by bare name.
         for (const m of [
           ...(types.get(typeKey(self))?.members ?? []),
-          ...(types.get(typeKey({ ...self, static: true }))?.members ?? []),
+          ...(types.get(typeKey(classObject(cls.name)))?.members ?? []),
         ])
           if (/^[a-z_]/.test(m.name) && m.name !== "new")
             symbols.push({
@@ -1509,7 +1601,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
               kind: "object",
               detail: `class ${cls.name}`,
               members: [],
-              type: typeKey({ ...self, static: true }),
+              type: typeKey(classObject(cls.name)),
               lines: { from: m.startLine, to: m.endLine },
             });
         for (const f of scopes.fields.get(cls.name) ?? []) {
@@ -1566,8 +1658,8 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
 
   // ── Signature help ───────────────────────────────────────────────────────
   /** The way to call one member, as the popup shows it. */
-  function signatureOf(owner: LangClass, m: LangMember, via: TypeRef): SignatureInfo {
-    const prefix = `${m.kind === "constructor" ? via.className : owner.name}.`;
+  function signatureOf(owner: LangClass, m: LangMember, via: Type): SignatureInfo {
+    const prefix = `${m.kind === "constructor" ? (classNameOf(via) ?? owner.name) : owner.name}.`;
     // A core primitive's display has no parameter names (`insert(_,_)`);
     // its authored page's heading does, and the library keeps them.
     const named =
@@ -1578,8 +1670,11 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     const returned = m.typed
       ? undefined
       : m.kind === "constructor"
-        ? { className: via.className }
-        : inferMember(owner, m);
+        ? classType(classNameOf(via) ?? owner.name)
+        : (() => {
+            const declared = inferMember(owner, m);
+            return declared && asSeenFrom(declared, via, owner.name, env);
+          })();
     const label = `${prefix}${head}${returned ? ` → ${typeLabel(returned)}` : ""}`;
     return {
       label,
@@ -1642,10 +1737,10 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     unit: SourceUnit,
     tokens: readonly Token[],
     open: number,
-  ): { via: TypeRef; found: { owner: LangClass; member: LangMember }[] } | null {
+  ): { via: Type; found: { owner: LangClass; member: LangMember }[] } | null {
     const name = tokens[open - 1];
     if (name?.kind !== "ident" || NOT_CALLS.has(name.text) || name.text === "super") return null;
-    let via: TypeRef | null | undefined;
+    let via: Type | null | undefined;
     let found: { owner: LangClass; member: LangMember }[] = [];
     const ctx = contextAt(unit, name.start);
     if (tokens[open - 2]?.text === ".") {
@@ -1657,7 +1752,8 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       if (r?.kind === "member" && r.owner && r.member) {
         const self = receiverType(ctx);
         const onClass = r.member.isStatic || r.member.kind === "constructor";
-        via = self ? { className: self.className, ...(onClass ? { static: true } : {}) } : null;
+        const selfName = self ? classNameOf(self) : undefined;
+        via = selfName ? (onClass ? classObject(selfName) : classType(selfName)) : null;
         if (via) found = overloadsOf(via, name.text);
       }
     }
@@ -1755,7 +1851,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     if (!callee) return null;
     const { found } = callee;
     const member = found[activeOverload(tokens, call.open, call.argument, found)]!.member;
-    const declared = member.params?.[call.argument]?.declared;
+    const declared = member.params?.[call.argument]?.type;
     if (!declared) return null;
     // Each literal between the call and the caret, outermost first.
     const steps: ArgumentStep[] = [];
@@ -1947,7 +2043,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         }
       });
     },
-    valueBefore(unit: SourceUnit, end: number): TypeRef | undefined {
+    valueBefore(unit: SourceUnit, end: number): Type | undefined {
       const t = analyze(unit.source).tokens;
       if (end < 0 || end >= t.length) return undefined;
       const start = chainStart(t, end);
@@ -1957,7 +2053,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     receiverAt: (unit: SourceUnit, offset: number) => receiverType(contextAt(unit, offset)),
     resolveAt: (unit: SourceUnit, offset: number, parts: readonly string[]) =>
       resolveChain(contextAt(unit, offset), parts),
-    membersOf(type: TypeRef) {
+    membersOf(type: Type) {
       const k = key(type);
       if (everyMember.has(k)) return everyMember.get(k)!;
       const found = allMembersOf(type);
@@ -1973,15 +2069,20 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     arityOf: (owner: LangClass, m: LangMember) => (owner.origin === "app" ? null : fixedArity(m)),
     paramNames,
   };
-  function allMembersOf(type: TypeRef): { owner: LangClass; member: LangMember }[] | null {
-    if (!lineageKnown(type.className)) return null;
+  /** Every member a receiver of ONE class answers, for the diagnostics
+   *  (null: an unknown ancestor, or not one class — a union is never
+   *  checked). */
+  function allMembersOf(type: Type): { owner: LangClass; member: LangMember }[] | null {
+    const name = classNameOf(type);
+    const isStatic = isStaticType(type);
+    if (!name || !lineageKnown(name)) return null;
     const out: { owner: LangClass; member: LangMember }[] = [];
-    for (const cls of lineage(type.className))
+    for (const cls of lineage(name))
       for (const m of ownMembers(cls))
-        if ((m.isStatic || m.kind === "constructor") === Boolean(type.static))
+        if ((m.isStatic || m.kind === "constructor") === isStatic)
           out.push({ owner: cls, member: m });
     // A class object is an instance of Class.
-    if (type.static) {
+    if (isStatic) {
       if (!lineageKnown("Class")) return null;
       for (const cls of lineage("Class"))
         for (const m of cls.members) if (!m.isStatic) out.push({ owner: cls, member: m });

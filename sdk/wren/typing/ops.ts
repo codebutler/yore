@@ -68,6 +68,18 @@ export function receiverClasses(type: Type): { name: string; static: boolean }[]
   return out;
 }
 
+/** The one class a type answers with (Null dropped), or undefined. */
+export function className(type: Type): string | undefined {
+  const classes = receiverClasses(type);
+  return classes?.length === 1 ? classes[0]!.name : undefined;
+}
+
+/** Whether it is a class itself (`Contacts` in `Contacts.load()`), not an
+ *  instance. */
+export function isStaticType(type: Type): boolean {
+  return type.kind === "class" && !!type.static;
+}
+
 /** What `x[i]` gives: a List's, Sequence's or Range's element, a Map's
  *  value — through the ancestors, so a `SortedList(of Edit)` gives Edit. */
 export function subscriptElement(type: Type, env: TypeEnv): Type | undefined {

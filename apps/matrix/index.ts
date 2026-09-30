@@ -7,7 +7,7 @@
 
 import { registerLayer, type GridDrawState } from "../../sdk/system/wallpaper.ts";
 import { pushHandler } from "../../sdk/system/keyboard.ts";
-import { rgbColor } from "../../sdk/gui/toolkit.ts";
+import { colorPaint, rgbColor } from "../../sdk/gui/toolkit.ts";
 
 const TRAIL_MIN = 8;
 const TRAIL_MAX = 22;
@@ -169,13 +169,17 @@ export function create() {
                 type: "text",
                 at: [0, 0],
                 text: ch,
-                color: rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2]),
+                color: colorPaint(
+                  rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2]),
+                ),
                 size: fontSize,
                 family: "mono",
                 align: "center",
                 baseline: "middle",
                 shadow: {
-                  color: rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2]),
+                  color: colorPaint(
+                    rgbColor(theme.crosshair[0], theme.crosshair[1], theme.crosshair[2]),
+                  ),
                   blur: ATLAS_GLOW_BLUR,
                 },
               },

@@ -455,16 +455,22 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     .child(toolBtn("external-link", "Open in Surf", () => void viewInSurf()));
 
   // ── Statusbar ───────────────────────────────────────────────────────
-  const treeToggle = new StatusToggle(treeShown, {
+  const treeToggle = new StatusToggle({
     icon: "sidebar",
     tipOn: "Hide pages",
     tipOff: "Show pages",
-  }).mR(6);
-  const previewToggle = new StatusToggle(previewingSig, {
-    icon: (on) => (on ? "eye" : "eye-off"),
+  })
+    .bindPressed(treeShown)
+    .onToggle((on) => treeShown.set(on))
+    .mR(6);
+  const previewToggle = new StatusToggle({
+    icon: "eye",
+    offIcon: "eye-off",
     tipOn: "Hide preview",
     tipOff: "Show preview",
-  });
+  })
+    .bindPressed(previewingSig)
+    .onToggle((on) => previewingSig.set(on));
   previewToggle.own(
     effect(() => {
       if (previewingSig.get()) void doPreview();

@@ -128,7 +128,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
 
   const muteBtn = miniBtn(new ToolButton())
     .tooltip("Mute")
-    .bindActive(store.muted)
+    .bindPressed(store.muted)
     .child(muteIcon("volume", false))
     .child(muteIcon("volume-x", true))
     .onClick(() => cb.onToggleMute());
@@ -144,7 +144,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
       .tooltip(tip)
       // classic .yore-mini-btn--toggle: dim when the panel is closed
       .bindOpacity(computed(() => (store.panelOpen[id].get() ? 1 : 0.55)))
-      .bindActive(store.panelOpen[id])
+      .bindPressed(store.panelOpen[id])
       .onClick(() => cb.onTogglePanel(id));
 
   const volRow = new Box().flexRow().items("center").gap(4).minW(0).child(muteBtn);
@@ -186,7 +186,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
   const shuffleBtn = new ToolButton()
     .child(new Icon("shuffle"))
     .minW(32)
-    .bindActive(store.shuffle)
+    .bindPressed(store.shuffle)
     .bindTooltip(computed(() => "Shuffle: " + (store.shuffle.get() ? "on" : "off")))
     .onClick(() => cb.onToggleShuffle());
 
@@ -199,7 +199,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .child(new Icon("repeat"))
     .minW(32)
     .child(repeatOne)
-    .bindActive(computed(() => store.repeatMode.get() !== "off"))
+    .bindPressed(computed(() => store.repeatMode.get() !== "off"))
     .bindTooltip(computed(() => "Repeat: " + store.repeatMode.get()))
     .onClick(() => cb.onCycleRepeat());
 
@@ -207,7 +207,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .child(new Icon("cat-pixel"))
     .minW(32)
     .tooltip("Cat Mode")
-    .bindActive(store.isCatMode)
+    .bindPressed(store.isCatMode)
     .bindEnabled(computed(() => !store.audioMode.get()))
     .onClick(() => cb.onToggleCat());
 

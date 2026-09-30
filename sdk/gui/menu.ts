@@ -21,11 +21,12 @@
 // sdk/gui stays decoupled from js/: keyboard handling is a value-only platform
 // capability. Surface style adoption is renderer-owned.
 
+import { Color } from "../std/color.ts";
 import { Box } from "./internal/widgets/box.ts";
 import { Icon } from "./internal/widgets/icon.ts";
 import { Span } from "./internal/widgets/span.ts";
 import { accentColor, em, foregroundColor, type Widget } from "./internal/widgets/widget.ts";
-import type { ThemeColor, WidgetId } from "../platform/renderer/types.ts";
+import type { WidgetId } from "../platform/renderer/types.ts";
 import { MenuIndicator } from "./internal/widgets/menu-indicator.ts";
 import { captionContent, captionText, parseMnemonic } from "./internal/mnemonic.ts";
 
@@ -52,7 +53,7 @@ export interface MenuItem {
   iconName?: string;
   /** A resolved color rendered as a flat chip in the icon slot instead of
    *  `icon` (Stickies' paper picker). */
-  swatch?: ThemeColor;
+  swatch?: Color;
   /** Activated on click/Enter. `run` is accepted as an alias. */
   action?: () => void;
   run?: () => void;
@@ -611,7 +612,7 @@ function mountLevel(opts: MountOpts): void {
     .minW(120)
     .boxBorder()
     .border(accentColor(0.55))
-    .bg({ token: "window" })
+    .bg(Color.window)
     .shadow(accentColor(0.2), 2, 2, 0)
     .font("'VT323', monospace")
     .size(14)

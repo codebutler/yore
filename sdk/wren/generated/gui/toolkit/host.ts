@@ -18,7 +18,6 @@ import { Font as T_Font } from "../../../../std/font.ts";
 import type { AxisSizing as U_AxisSizing } from "../../../../gui/sizing.ts";
 import type { Length as U_Length } from "../../../../platform/renderer/types.ts";
 import type { SelectEntry as U_SelectEntry } from "../../../../gui/internal/widgets/select-types.ts";
-import type { ThemeColor as U_ThemeColor } from "../../../../platform/renderer/types.ts";
 import { membersWidgetNode } from "../widget-kernel/host.ts";
 import { wrapRun } from "../styled-text/host.ts";
 import { wrapWidgetNode } from "../widget-kernel/host.ts";
@@ -48,6 +47,48 @@ export const membersLegend = (o: M.Legend): ClassImpl<typeof D.Legend> => {
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
 };
 export const wrapLegend = handleClass(D.Legend, M.Legend, membersLegend);
+export const membersLabeledToolButton = (
+  o: M.LabeledToolButton,
+): ClassImpl<typeof D.LabeledToolButton> => {
+  const base = membersGhostButton(o);
+  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
+};
+export const wrapLabeledToolButton = handleClass(
+  D.LabeledToolButton,
+  M.LabeledToolButton,
+  membersLabeledToolButton,
+);
+export const membersThrobber = (o: M.Throbber): ClassImpl<typeof D.Throbber> => {
+  const base = membersBox(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      loading: (a, _c) => {
+        o.loading(opt(a.on));
+      },
+      isLoading: (_a, _c) => o.isLoading(),
+    },
+    events: { ...base.events },
+  };
+};
+export const wrapThrobber = handleClass(D.Throbber, M.Throbber, membersThrobber);
+export const membersStatusToggle = (o: M.StatusToggle): ClassImpl<typeof D.StatusToggle> => {
+  const base = membersGhostButton(o);
+  return {
+    props: { ...base.props },
+    methods: { ...base.methods },
+    events: {
+      ...base.events,
+      Toggle: (fire) => {
+        o.onToggle((p0) => {
+          fire({ e: { on: p0 } });
+        });
+      },
+    },
+  };
+};
+export const wrapStatusToggle = handleClass(D.StatusToggle, M.StatusToggle, membersStatusToggle);
 export const membersRadio = (o: M.Radio): ClassImpl<typeof D.Radio> => {
   const base = membersCheckControl(o);
   return {
@@ -62,6 +103,39 @@ export const membersRadio = (o: M.Radio): ClassImpl<typeof D.Radio> => {
   };
 };
 export const wrapRadio = handleClass(D.Radio, M.Radio, membersRadio);
+export const membersNotice = (o: M.Notice): ClassImpl<typeof D.Notice> => {
+  const base = membersBox(o);
+  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
+};
+export const wrapNotice = handleClass(D.Notice, M.Notice, membersNotice);
+export const membersBadge = (o: M.Badge): ClassImpl<typeof D.Badge> => {
+  const base = membersWidget(o);
+  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
+};
+export const wrapBadge = handleClass(D.Badge, M.Badge, membersBadge);
+export const membersDot = (o: M.Dot): ClassImpl<typeof D.Dot> => {
+  const base = membersBox(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      light: (a, _c) => {
+        o.light(revive(T_Color, a.color));
+      },
+      ring: (a, _c) => {
+        o.ring(revive(T_Color, a.color));
+      },
+      glow: (a, _c) => {
+        o.glow(
+          revive(T_Color, a.blurColor),
+          a.ringColor == null ? undefined : revive(T_Color, a.ringColor),
+        );
+      },
+    },
+    events: { ...base.events },
+  };
+};
+export const wrapDot = handleClass(D.Dot, M.Dot, membersDot);
 export const membersProgress = (o: M.Progress): ClassImpl<typeof D.Progress> => {
   const base = membersWidget(o);
   return {
@@ -137,6 +211,22 @@ export const membersSlider = (o: M.Slider): ClassImpl<typeof D.Slider> => {
   };
 };
 export const wrapSlider = handleClass(D.Slider, M.Slider, membersSlider);
+export const membersToolbarSeparator = (
+  o: M.ToolbarSeparator,
+): ClassImpl<typeof D.ToolbarSeparator> => {
+  const base = membersBox(o);
+  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
+};
+export const wrapToolbarSeparator = handleClass(
+  D.ToolbarSeparator,
+  M.ToolbarSeparator,
+  membersToolbarSeparator,
+);
+export const membersEmptyState = (o: M.EmptyState): ClassImpl<typeof D.EmptyState> => {
+  const base = membersLabel(o);
+  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
+};
+export const wrapEmptyState = handleClass(D.EmptyState, M.EmptyState, membersEmptyState);
 export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
   const base = membersWidgetNode(o);
   return {
@@ -355,16 +445,16 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.rounded(a.value);
       },
       border: (a, _c) => {
-        o.border(variant<U_ThemeColor>(compact(a.color)), opt(a.width), opt(a.pattern));
+        o.border(revive(T_Color, a.color), opt(a.width), opt(a.pattern));
       },
       noBorder: (_a, _c) => {
         o.noBorder();
       },
       color: (a, _c) => {
-        o.color(variant<U_ThemeColor>(compact(a.value)));
+        o.color(revive(T_Color, a.value));
       },
       bg: (a, _c) => {
-        o.bg(variant<U_ThemeColor>(compact(a.value)));
+        o.bg(revive(T_Color, a.value));
       },
       opacity: (a, _c) => {
         o.opacity(a.value);
@@ -446,7 +536,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.strike();
       },
       underline: (a, _c) => {
-        o.underline(a.color == null ? undefined : variant<U_ThemeColor>(compact(a.color)));
+        o.underline(a.color == null ? undefined : revive(T_Color, a.color));
       },
       italic: (_a, _c) => {
         o.italic();
@@ -852,6 +942,36 @@ export const membersButton = (o: M.Button): ClassImpl<typeof D.Button> => {
   };
 };
 export const wrapButton = handleClass(D.Button, M.Button, membersButton);
+export const membersCanvas = (o: M.Canvas): ClassImpl<typeof D.Canvas> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      animate: (a, _c) => {
+        o.animate(opt(a.on));
+      },
+      getAnimate: (_a, _c) => o.getAnimate(),
+      refresh: (_a, _c) => {
+        o.refresh();
+      },
+    },
+    events: {
+      ...base.events,
+      Paint: (fire, c) => {
+        o.onPaint((p0) => {
+          fire({ e: { painter: p0.painter } });
+        }, c.drawing ?? undefined);
+      },
+      Update: (fire) => {
+        o.onUpdate((p0) => {
+          fire({ e: { elapsed: p0.elapsed, now: p0.now } });
+        });
+      },
+    },
+  };
+};
+export const wrapCanvas = handleClass(D.Canvas, M.Canvas, membersCanvas);
 export const membersCheckbox = (o: M.Checkbox): ClassImpl<typeof D.Checkbox> => {
   const base = membersCheckControl(o);
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
@@ -998,6 +1118,20 @@ export const membersTextControl = (o: M.TextControl): ClassImpl<typeof D.TextCon
   };
 };
 export const wrapTextControl = handleClass(D.TextControl, M.TextControl, membersTextControl);
+export const membersIcon = (o: M.Icon): ClassImpl<typeof D.Icon> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      name: (a, _c) => {
+        o.name(a.value);
+      },
+    },
+    events: { ...base.events },
+  };
+};
+export const wrapIcon = handleClass(D.Icon, M.Icon, membersIcon);
 export const membersImage = (o: M.Image): ClassImpl<typeof D.Image> => {
   const base = membersWidget(o);
   return {
@@ -1395,15 +1529,45 @@ export const membersShape = (o: M.Shape): ClassImpl<typeof D.Shape> => {
   };
 };
 export const wrapShape = handleClass(D.Shape, M.Shape, membersShape);
+export const membersPanel = (o: M.Panel): ClassImpl<typeof D.Panel> => {
+  const base = membersBox(o);
+  return {
+    props: {
+      ...base.props,
+      titleWidget: { get: () => (o.titleWidget == null ? null : wrapLabel.wrap(o.titleWidget)) },
+    },
+    methods: {
+      ...base.methods,
+      borderless: (_a, _c) => {
+        o.borderless();
+      },
+      headerBand: (a, _c) => {
+        o.headerBand(
+          Array.isArray(a.children)
+            ? a.children.map((x) => wrapWidgetNode.unwrap(x))
+            : typeof a.children === "object" && a.children !== null && !Array.isArray(a.children)
+              ? wrapWidgetNode.unwrap(a.children)
+              : a.children,
+          a.color == null ? undefined : revive(T_Color, a.color),
+        );
+      },
+      section: (a, _c) => {
+        o.section(a.icon, a.title);
+      },
+    },
+    events: { ...base.events },
+  };
+};
+export const wrapPanel = handleClass(D.Panel, M.Panel, membersPanel);
 export const membersStyle = (o: M.Style): ClassImpl<typeof D.Style> => {
   return {
     props: {},
     methods: {
       bg: (a, _c) => {
-        o.bg(variant<U_ThemeColor>(compact(a.value)));
+        o.bg(revive(T_Color, a.value));
       },
       color: (a, _c) => {
-        o.color(variant<U_ThemeColor>(compact(a.value)));
+        o.color(revive(T_Color, a.value));
       },
       opacity: (a, _c) => {
         o.opacity(a.value);
@@ -1412,22 +1576,17 @@ export const membersStyle = (o: M.Style): ClassImpl<typeof D.Style> => {
         o.weight(a.value);
       },
       border: (a, _c) => {
-        o.border(variant<U_ThemeColor>(compact(a.color)), opt(a.width), opt(a.pattern));
+        o.border(revive(T_Color, a.color), opt(a.width), opt(a.pattern));
       },
       borderBottom: (a, _c) => {
-        o.borderBottom(variant<U_ThemeColor>(compact(a.color)), opt(a.width), opt(a.pattern));
+        o.borderBottom(revive(T_Color, a.color), opt(a.width), opt(a.pattern));
       },
       outline: (a, _c) => {
-        o.outline(
-          variant<U_ThemeColor>(compact(a.color)),
-          opt(a.width),
-          opt(a.offset),
-          opt(a.pattern),
-        );
+        o.outline(revive(T_Color, a.color), opt(a.width), opt(a.offset), opt(a.pattern));
       },
       shadow: (a, _c) => {
         o.shadow(
-          variant<U_ThemeColor>(compact(a.color)),
+          revive(T_Color, a.color),
           opt(a.offsetX),
           opt(a.offsetY),
           opt(a.blur),
@@ -1435,7 +1594,7 @@ export const membersStyle = (o: M.Style): ClassImpl<typeof D.Style> => {
         );
       },
       underline: (a, _c) => {
-        o.underline(a.color == null ? undefined : variant<U_ThemeColor>(compact(a.color)));
+        o.underline(a.color == null ? undefined : revive(T_Color, a.color));
       },
       cursor: (a, _c) => {
         o.cursor(a.value);
@@ -1450,6 +1609,24 @@ export const membersParagraph = (o: M.Paragraph): ClassImpl<typeof D.Paragraph> 
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
 };
 export const wrapParagraph = handleClass(D.Paragraph, M.Paragraph, membersParagraph);
+export const membersSectionHeader = (o: M.SectionHeader): ClassImpl<typeof D.SectionHeader> => {
+  const base = membersLabel(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      divider: (a, _c) => {
+        o.divider(a.color == null ? undefined : revive(T_Color, a.color));
+      },
+    },
+    events: { ...base.events },
+  };
+};
+export const wrapSectionHeader = handleClass(
+  D.SectionHeader,
+  M.SectionHeader,
+  membersSectionHeader,
+);
 export const membersSelectList = (o: M.SelectList): ClassImpl<typeof D.SelectList> => {
   const base = membersWidget(o);
   return {
@@ -1555,6 +1732,26 @@ export const membersTextArea = (o: M.TextArea): ClassImpl<typeof D.TextArea> => 
   };
 };
 export const wrapTextArea = handleClass(D.TextArea, M.TextArea, membersTextArea);
+export const membersToolButton = (o: M.ToolButton): ClassImpl<typeof D.ToolButton> => {
+  const base = membersButton(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      shortcut: (a, _c) => {
+        o.shortcut(nul(a.hint));
+      },
+      dropdown: (_a, _c) => {
+        o.dropdown();
+      },
+      noMenuCaret: (_a, _c) => {
+        o.noMenuCaret();
+      },
+    },
+    events: { ...base.events },
+  };
+};
+export const wrapToolButton = handleClass(D.ToolButton, M.ToolButton, membersToolButton);
 export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
   const base = membersWidget(o);
   return {
@@ -1679,6 +1876,11 @@ export const membersSpan = (o: M.Span): ClassImpl<typeof D.Span> => {
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
 };
 export const wrapSpan = handleClass(D.Span, M.Span, membersSpan);
+export const membersGhostButton = (o: M.GhostButton): ClassImpl<typeof D.GhostButton> => {
+  const base = membersButton(o);
+  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
+};
+export const wrapGhostButton = handleClass(D.GhostButton, M.GhostButton, membersGhostButton);
 export const membersInput = (o: M.Input): ClassImpl<typeof D.Input> => {
   const base = membersTextControl(o);
   return {
@@ -1706,6 +1908,38 @@ export const membersInput = (o: M.Input): ClassImpl<typeof D.Input> => {
   };
 };
 export const wrapInput = handleClass(D.Input, M.Input, membersInput);
+export const membersToolbar = (o: M.Toolbar): ClassImpl<typeof D.Toolbar> => {
+  const base = membersBox(o);
+  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
+};
+export const wrapToolbar = handleClass(D.Toolbar, M.Toolbar, membersToolbar);
+export const membersMenuButton = (o: M.MenuButton): ClassImpl<typeof D.MenuButton> => {
+  const base = membersToolButton(o);
+  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
+};
+export const wrapMenuButton = handleClass(D.MenuButton, M.MenuButton, membersMenuButton);
+export const membersIconButton = (o: M.IconButton): ClassImpl<typeof D.IconButton> => {
+  const base = membersGhostButton(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      iconName: (a, _c) => {
+        o.iconName(a.name);
+      },
+      iconSize: (a, _c) => {
+        o.iconSize(a.px);
+      },
+    },
+    events: { ...base.events },
+  };
+};
+export const wrapIconButton = handleClass(D.IconButton, M.IconButton, membersIconButton);
+export const membersStatusBar = (o: M.StatusBar): ClassImpl<typeof D.StatusBar> => {
+  const base = membersBox(o);
+  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
+};
+export const wrapStatusBar = handleClass(D.StatusBar, M.StatusBar, membersStatusBar);
 
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
@@ -1720,7 +1954,17 @@ export const bindings: readonly ServiceBinding[] = [
   }),
   constructorsOf(D.Fieldset, { new: (_a, _c) => wrapFieldset.wrap(new M.Fieldset()) }),
   constructorsOf(D.Legend, { new: (a, _c) => wrapLegend.wrap(new M.Legend(opt(a.text))) }),
+  constructorsOf(D.LabeledToolButton, {
+    new: (a, _c) => wrapLabeledToolButton.wrap(new M.LabeledToolButton(opt(a.icon), opt(a.label))),
+  }),
+  constructorsOf(D.Throbber, { new: (a, _c) => wrapThrobber.wrap(new M.Throbber(opt(a.icon))) }),
+  constructorsOf(D.StatusToggle, {
+    new: (a, _c) => wrapStatusToggle.wrap(new M.StatusToggle(((r) => ({ ...compact(r) }))(a.look))),
+  }),
   constructorsOf(D.Radio, { new: (a, _c) => wrapRadio.wrap(new M.Radio(opt(a.checked))) }),
+  constructorsOf(D.Notice, { new: (a, _c) => wrapNotice.wrap(new M.Notice(opt(a.tone))) }),
+  constructorsOf(D.Badge, { new: (a, _c) => wrapBadge.wrap(new M.Badge(opt(a.text))) }),
+  constructorsOf(D.Dot, { new: (a, _c) => wrapDot.wrap(new M.Dot(opt(a.size))) }),
   constructorsOf(D.Progress, {
     new: (a, _c) => wrapProgress.wrap(new M.Progress(nul(a.value), opt(a.max))),
   }),
@@ -1739,13 +1983,22 @@ export const bindings: readonly ServiceBinding[] = [
         ),
       ),
   }),
+  constructorsOf(D.ToolbarSeparator, {
+    new: (_a, _c) => wrapToolbarSeparator.wrap(new M.ToolbarSeparator()),
+  }),
+  constructorsOf(D.EmptyState, {
+    new: (a, _c) =>
+      wrapEmptyState.wrap(new M.EmptyState(opt(a.text), ((r) => ({ ...compact(r) }))(a.opts))),
+  }),
   constructorsOf(D.Box, { new: (a, _c) => wrapBox.wrap(new M.Box(opt(a.recipe))) }),
   constructorsOf(D.Column, { new: (_a, _c) => wrapColumn.wrap(new M.Column()) }),
   constructorsOf(D.Row, { new: (_a, _c) => wrapRow.wrap(new M.Row()) }),
   constructorsOf(D.Button, { new: (a, _c) => wrapButton.wrap(new M.Button(opt(a.labelOrRecipe))) }),
+  constructorsOf(D.Canvas, { new: (_a, _c) => wrapCanvas.wrap(new M.Canvas()) }),
   constructorsOf(D.Checkbox, {
     new: (a, _c) => wrapCheckbox.wrap(new M.Checkbox(opt(a.label), opt(a.checked))),
   }),
+  constructorsOf(D.Icon, { new: (a, _c) => wrapIcon.wrap(new M.Icon(opt(a.name))) }),
   constructorsOf(D.Image, {
     new: (a, _c) => wrapImage.wrap(new M.Image(opt(a.source), opt(a.alt))),
   }),
@@ -1761,8 +2014,12 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.PictureBox, { new: (_a, _c) => wrapPictureBox.wrap(new M.PictureBox()) }),
   constructorsOf(D.Line, { new: (a, _c) => wrapLine.wrap(new M.Line(opt(a.direction))) }),
   constructorsOf(D.Shape, { new: (a, _c) => wrapShape.wrap(new M.Shape(opt(a.figure))) }),
+  constructorsOf(D.Panel, { new: (a, _c) => wrapPanel.wrap(new M.Panel(opt(a.title))) }),
   constructorsOf(D.Style, { new: (_a, _c) => wrapStyle.wrap(new M.Style()) }),
   constructorsOf(D.Paragraph, { new: (a, _c) => wrapParagraph.wrap(new M.Paragraph(opt(a.text))) }),
+  constructorsOf(D.SectionHeader, {
+    new: (a, _c) => wrapSectionHeader.wrap(new M.SectionHeader(opt(a.text))),
+  }),
   constructorsOf(D.SelectList, {
     new: (a, _c) =>
       wrapSelectList.wrap(
@@ -1788,6 +2045,9 @@ export const bindings: readonly ServiceBinding[] = [
   }),
   constructorsOf(D.Spacer, { new: (_a, _c) => wrapSpacer.wrap(new M.Spacer()) }),
   constructorsOf(D.TextArea, { new: (_a, _c) => wrapTextArea.wrap(new M.TextArea()) }),
+  constructorsOf(D.ToolButton, {
+    new: (a, _c) => wrapToolButton.wrap(new M.ToolButton(opt(a.label))),
+  }),
   constructorsOf(D.Window, {
     new: (a, _c) =>
       wrapWindow.wrap(
@@ -1834,7 +2094,15 @@ export const bindings: readonly ServiceBinding[] = [
         ),
       ),
   }),
+  constructorsOf(D.GhostButton, {
+    new: (a, _c) => wrapGhostButton.wrap(new M.GhostButton(opt(a.label))),
+  }),
   constructorsOf(D.Input, {
     new: (a, _c) => wrapInput.wrap(new M.Input(((r) => ({ ...compact(r) }))(a.opts))),
   }),
+  constructorsOf(D.Toolbar, { new: (_a, _c) => wrapToolbar.wrap(new M.Toolbar()) }),
+  constructorsOf(D.IconButton, {
+    new: (a, _c) => wrapIconButton.wrap(new M.IconButton(opt(a.icon), opt(a.label))),
+  }),
+  constructorsOf(D.StatusBar, { new: (_a, _c) => wrapStatusBar.wrap(new M.StatusBar()) }),
 ];

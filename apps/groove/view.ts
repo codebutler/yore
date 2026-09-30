@@ -110,7 +110,7 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
         .lineHeight(1)
         .bindName(computed(() => (playing.get() ? "stop" : "play"))),
     )
-    .bindActive(playing)
+    .bindPressed(playing)
     .onClick(() => {
       cx.dispatch("toggle-play");
     });

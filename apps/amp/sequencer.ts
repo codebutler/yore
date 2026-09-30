@@ -18,6 +18,7 @@
 // tick() only advances the horizontal scroll position.
 
 import {
+  colorPaint,
   Box,
   Canvas,
   Icon,
@@ -231,7 +232,7 @@ export function mountSequencer(host: Box): SequencerHandle {
           type: "rectangle",
           origin: [0, i * ROW_HEIGHT],
           size: [cssW, ROW_HEIGHT],
-          fill: rgb(0, 0, 0, 0.045),
+          fill: colorPaint(rgb(0, 0, 0, 0.045)),
         });
     }
 
@@ -242,7 +243,7 @@ export function mountSequencer(host: Box): SequencerHandle {
         type: "rectangle",
         origin: [s * PX_PER_SEC, 0],
         size: [1, cssH],
-        fill: rgb(0, 0, 0, 0.06),
+        fill: colorPaint(rgb(0, 0, 0, 0.06)),
       });
     }
 
@@ -258,7 +259,7 @@ export function mountSequencer(host: Box): SequencerHandle {
           type: "rectangle",
           origin: [x, i * ROW_HEIGHT + ROW_GAP],
           size: [w, noteH],
-          fill: { rgb: fill.rgb, opacity: fill.opacity * (isMuted ? 0.2 : 1) },
+          fill: colorPaint(fill, isMuted ? 0.2 : 1),
         });
       }
     }

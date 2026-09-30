@@ -20,7 +20,7 @@ import {
   type PointerSample,
 } from "../../sdk/platform/input.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";
-import { rgbColor } from "../../sdk/gui/toolkit.ts";
+import { colorPaint, rgbColor } from "../../sdk/gui/toolkit.ts";
 
 const CHAR_ANIM_MS = 200;
 const SCALE_ANIM_MS = 180;
@@ -32,7 +32,7 @@ const PULSE_LIFE = 1000;
 const PULSE_SPEED = 0.3;
 
 function rgba(c: number[], a: number) {
-  return rgbColor(c[0], c[1], c[2], a);
+  return colorPaint(rgbColor(c[0], c[1], c[2], a));
 }
 
 function obstacleKey(rect: { left: number; top: number; right: number; bottom: number }) {

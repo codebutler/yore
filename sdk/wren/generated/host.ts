@@ -13,8 +13,6 @@ import { bindings as m_lib_archive } from "./lib/archive/host.ts";
 import { bindings as m_lib_markdown } from "./lib/markdown/host.ts";
 import { bindings as m_net_http } from "./net/http/host.ts";
 import { bindings as m_net_rooms } from "./net/rooms/host.ts";
-import { bindings as m_std_color } from "./std/color/host.ts";
-import { bindings as m_std_font } from "./std/font/host.ts";
 import { bindings as m_std_time } from "./std/time/host.ts";
 import { bindings as m_std_timers } from "./std/timers/host.ts";
 import { bindings as m_system_audio } from "./system/audio/host.ts";
@@ -40,8 +38,6 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_lib_markdown,
   ...m_net_http,
   ...m_net_rooms,
-  ...m_std_color,
-  ...m_std_font,
   ...m_std_time,
   ...m_std_timers,
   ...m_system_audio,

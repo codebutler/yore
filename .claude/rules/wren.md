@@ -710,8 +710,13 @@ or a generated `<Class><Stem>Event` of its scalar parameters, and the hook
 is subscribed LAZILY, the first time a script gives a block (subscribing
 some hooks changes a widget: a press handler makes it the press target).
 Unions: scalars are a `oneOf`; literals the adapter narrows (`literal()`,
-a heading's `1 | 2 | … | 6`); a named union of object types (`Length`,
-`ThemeColor`) is ONE value class (`variant()`); arrays and classes are
+a heading's `1 | 2 | … | 6`); a named union of object types a member
+TAKES is a record of every variant's fields (a Map literal: PropertyGrid's
+specs, Select's entries; the variants' literal kinds an enum, the adapter
+casts to the union), and one a member RETURNS (`Length`, `ThemeColor`) — or
+that contains itself, or says `@wren-value` — is ONE value class
+(`variant()`); a Map's values may be any scalars (`string | number |
+boolean`); arrays and classes are
 alternatives of their own; a rest parameter takes one item or a List
 (`Label.new("hi")`, `Label.new(["a", "b"])`). A record's handle and value
 fields are converted field by field in Wren (`Refs_.record`), so

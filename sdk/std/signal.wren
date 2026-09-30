@@ -121,53 +121,55 @@ class Effect_ is Tracker_ {
 }
 
 // A value that can change: read it (tracked) and set it.
-class Signal {
+class Signal(of T) {
   // signal(initial): a value that can change.
-  construct new(initial) {
+  construct new(initial as T) {
     _value = initial
     _observers = []
   }
   // ReadSignal.get(): the value, tracked by a computed or effect reading it.
-  get {
+  get as T {
     Reactive_.track(this)
     return _value
   }
-  value { get }
+  value as T { get }
   // Signal.set(value): change it; what read it runs again.
-  set(value) {
+  set(value as T) as Null {
     if (value == _value) return
     _value = value
     for (o in _observers.toList) o.stale_()
   }
-  value=(value) { set(value) }
+  value=(value as T) as Null { set(value) }
   observe_(o) { _observers.add(o) }
   unobserve_(o) {
     var i = _observers.indexOf(o)
     if (i >= 0) _observers.removeAt(i)
   }
-  toString { "Signal(%(_value))" }
+  toString as String { "Signal(%(_value))" }
 
   // computed(fn): a value derived from others, worked out again when they change.
-  static computed(fn) { Computed.new_(fn) }
+  static computed(of R)(fn as Fn() as R) as Computed(of R) { Computed.new_(fn) }
   // effect(fn): runs fn now, and again whenever what it read changes. The
   // Fn it returns stops it.
-  static effect(fn) { Effect_.new(fn).stop }
+  static effect(fn as Fn) as Fn { Effect_.new(fn).stop }
   // untrack(fn): reads inside fn do not make the computation around it depend on them.
-  static untrack(fn) { Reactive_.within(null, Reactive_.owner, fn) }
+  static untrack(of R)(fn as Fn() as R) as R { Reactive_.within(null, Reactive_.owner, fn) }
   // root(fn): an ownership scope; fn gets the Fn that disposes everything made in it.
-  static root(fn) {
+  static root(of R)(fn as Fn(Fn) as R) as R {
     var owner = Owner_.new(null)
     var dispose = Fn.new { owner.dispose_() }
     return Reactive_.within(null, owner, Fn.new { fn.arity == 0 ? fn.call() : fn.call(dispose) })
   }
   // onCleanup(fn): runs fn when the scope around it (an effect, a root) is disposed or runs again.
-  static onCleanup(fn) {
+  static onCleanup(fn as Fn) as Null {
     var owner = Reactive_.owner
     if (owner != null) owner.onCleanup_(fn)
   }
   // mapArray(list, map): a keyed list map; an item kept by identity keeps
   // what map made of it, a new one runs map, a removed one's scope is disposed.
-  static mapArray(list, map) { MapArray_.new(list, map).fn }
+  static mapArray(of I, O)(list as Fn() as List(of I), map as Fn(I, Num) as O) as Fn() as List(of O) {
+    return MapArray_.new(list, map).fn
+  }
 
   // A widget property following a signal (or a Fn): `label.bindText(s)`.
   static bind_(widget, source, apply) {
@@ -206,8 +208,8 @@ class Signal {
 }
 
 // A read-only value derived from others (the value computed returns).
-class Computed {
-  construct new_(fn) {
+class Computed(of T) {
+  construct new_(fn as Fn() as T) {
     _fn = fn
     _observers = []
     _dirty = true
@@ -215,7 +217,7 @@ class Computed {
     _tracker.target_ = this
   }
   // ReadSignal.get(): the value, worked out again if what it read changed.
-  get {
+  get as T {
     Reactive_.track(this)
     if (_dirty) {
       _tracker.untrackAll_()
@@ -225,7 +227,7 @@ class Computed {
     }
     return _value
   }
-  value { get }
+  value as T { get }
   depend_(node) { _tracker.depend_(node) }
   stale_() {
     if (_dirty) return
@@ -237,7 +239,7 @@ class Computed {
     var i = _observers.indexOf(o)
     if (i >= 0) _observers.removeAt(i)
   }
-  toString { "Computed(%(get))" }
+  toString as String { "Computed(%(get))" }
 }
 
 class MapArray_ {

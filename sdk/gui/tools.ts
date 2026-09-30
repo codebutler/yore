@@ -3,7 +3,7 @@
 // TypeScript imports them from toolkit.ts, which re-exports this file.
 
 /**
- * The widgets an editor or designer is built from: `PropertyGrid`, `ToolPalette`, `Artboard`, `WindowFramePreview`…
+ * The widgets an editor or designer is built from: `PropertyGrid`, `ToolPalette`, `DockLayout`, `Artboard`, `WindowFramePreview`…
  *
  * They are widgets like any other (`gui/toolkit`'s `Widget` is their base);
  * this module only groups them. Each sits in its Toolbox group (Lists,
@@ -81,3 +81,41 @@ export {
   type WindowFrameInsets,
   type WindowFrameLook,
 } from "./internal/widgets/window-frame-preview.ts";
+export {
+  DOCK_DEFAULT_MODE,
+  DockLayout,
+  type DockLayoutOptions,
+  type DockPanelSpec,
+} from "./internal/widgets/dock-layout.ts";
+export {
+  closePanel,
+  dockCenter,
+  dockLayout,
+  dockSplit,
+  dockTabs,
+  floatPanel,
+  pinPanel,
+  type DockAnchor,
+  type DockAutoHide,
+  type DockAxis,
+  type DockCenter,
+  type DockFloating,
+  type DockFloatRect,
+  type DockLayoutValue,
+  type DockSide,
+  type DockSplit,
+  type DockTabs,
+  type DockTree,
+} from "./internal/dock-layout-model.ts";
+export { DesignSurface } from "./internal/widgets/design-surface.ts";
+export { DocumentTabs, type DocumentTab } from "./internal/widgets/document-tabs.ts";
+export type {
+  DesignItem,
+  DesignSize,
+  DesignRect,
+  DesignTool,
+  DesignChange,
+  DesignHandle,
+  DesignContextMenu,
+  DesignHandleDoubleClick,
+} from "./internal/widgets/design-surface.ts";

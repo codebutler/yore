@@ -19,7 +19,7 @@ export const Img = defineClass("Img", {
       "Shows the picture at `value` (null: none).",
       { fluent: true },
     ),
-    bindSrc: method({ signal: t.any }, t.void, "`src()` that follows a signal.", {
+    bindSrc: method({ signal: t.follows(t.string) }, t.void, "`src()` that follows a signal.", {
       wren: "Signal.bind_(this, signal) {|v| this.src(v) }\nreturn this",
       fluent: true,
     }),

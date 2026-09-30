@@ -114,33 +114,35 @@ describe("chains through subscripts, loops, blocks and declared results", () => 
 
   test("a declared result types a chain, through a subscript", () => {
     expect(hoverOf("Contacts.all[0].name", "Contacts.all")).toBe(
-      "static Contacts.all → List<Contact>",
+      "static Contacts.all as List(of Contact)",
     );
     // `name` declares its result.
     expect(hoverOf("System.print(Contacts.all[0].name)", "Contacts.all[0].name")).toBe(
-      "Contact.name → String",
+      "Contact.name as String",
     );
-    expect(hoverOf("var first = Contacts.all[0]", "first")).toBe("(variable) first: Contact");
+    expect(hoverOf("var first = Contacts.all[0]", "first")).toBe("(variable) first as Contact");
   });
 
   test("a method's declared result types it", () => {
-    expect(hoverOf("var made = Contacts.make", "made")).toBe("(variable) made: Contact");
+    expect(hoverOf("var made = Contacts.make", "made")).toBe("(variable) made as Contact");
     const named = svc.resolve("contacts", "Contacts.named", pos(CONTACTS, "static named", "named"));
     expect(named?.type).toEqual({ kind: "class", name: "Contact" });
   });
 
   test("loop variables and block parameters take their sequence's element", () => {
-    expect(hoverOf("for (c in Contacts.all)", "c")).toBe("(variable) c: Contact");
-    expect(hoverOf("for (i in 0...3)", "i")).toBe("(variable) i: Num");
-    expect(hoverOf("{|c| c.call()", "c")).toBe("(parameter) c: Contact");
-    expect(hoverOf("(0...4).map {|n|", "n")).toBe("(parameter) n: Num");
-    expect(hoverOf('var names = ["Ada"', "names")).toBe("(variable) names: List<String>");
-    expect(hoverOf("var counts = {", "counts")).toBe("(variable) counts: Map<Contact>");
+    expect(hoverOf("for (c in Contacts.all)", "c")).toBe("(variable) c as Contact");
+    expect(hoverOf("for (i in 0...3)", "i")).toBe("(variable) i as Num");
+    expect(hoverOf("{|c| c.call()", "c")).toBe("(parameter) c as Contact");
+    expect(hoverOf("(0...4).map {|n|", "n")).toBe("(parameter) n as Num");
+    expect(hoverOf('var names = ["Ada"', "names")).toBe("(variable) names as List(of String)");
+    expect(hoverOf("var counts = {", "counts")).toBe(
+      "(variable) counts as Map(of String, Contact)",
+    );
   });
 
   test("descriptor returns type a chain: Timers.every → TimerHandle", () => {
-    expect(hoverOf("var timer = Timers.every", "timer")).toBe("(variable) timer: TimerHandle");
-    expect(hoverOf("var text = Files.readText", "text")).toBe("(variable) text: String");
+    expect(hoverOf("var timer = Timers.every", "timer")).toBe("(variable) timer as TimerHandle");
+    expect(hoverOf("var text = Files.readText", "text")).toBe("(variable) text as String");
   });
 
   test("completion walks a subscript to the element's members", () => {
@@ -178,10 +180,10 @@ System.print(c.call())
 
   test("a user constructor: its parameters from the source, the one being typed marked", () => {
     expect(shown(help('var c = Contact.new("Ada", "555")', "("))).toBe(
-      "Contact.new([name], phone) → Contact",
+      "Contact.new([name], phone)",
     );
     expect(shown(help('var c = Contact.new("Ada", "555")', ", "))).toBe(
-      "Contact.new(name, [phone]) → Contact",
+      "Contact.new(name, [phone])",
     );
   });
 
@@ -196,7 +198,7 @@ System.print(c.call())
 
   test("a stdlib method: typed parameters and the descriptor's documentation", () => {
     const every = help('Timers.every(1000) { System.print("tick") }', "(");
-    expect(shown(every)).toBe("Timers.every([ms: num], fn: Fn()) → TimerHandle");
+    expect(shown(every)).toBe("Timers.every([ms as Num], fn as Fn()) as TimerHandle");
     expect(every?.signatures[every.active]?.documentation).toContain("every ms milliseconds");
     const open = help('Dialog.openFile({"title": "Open"})', "(");
     expect(open?.signatures.length).toBeGreaterThan(0);
@@ -204,7 +206,9 @@ System.print(c.call())
   });
 
   test("a core method; an argument that is itself a list", () => {
-    expect(shown(help("list.insert(0, [3, 4])", "[3, "))).toBe("List.insert(index, [item])");
+    expect(shown(help("list.insert(0, [3, 4])", "[3, "))).toBe(
+      "List.insert(index as Num, [item as Num]) as Num",
+    );
   });
 
   test("an empty argument after a comma; not a call; after the call", () => {

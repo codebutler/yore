@@ -27,10 +27,12 @@ export const MarkdownView = defineClass("MarkdownView", {
     document: method({ document: t.value(StyledDocument) }, t.void, "The document to show.", {
       fluent: true,
     }),
-    bindDocument: method({ signal: t.any }, t.void, "`document()` that follows a signal.", {
-      wren: "Signal.bind_(this, signal) {|v| this.document(v) }\nreturn this",
-      fluent: true,
-    }),
+    bindDocument: method(
+      { signal: t.follows(t.value(StyledDocument)) },
+      t.void,
+      "`document()` that follows a signal.",
+      { wren: "Signal.bind_(this, signal) {|v| this.document(v) }\nreturn this", fluent: true },
+    ),
     look: method(
       {
         look: t.record({

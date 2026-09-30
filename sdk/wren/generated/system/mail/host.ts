@@ -46,9 +46,7 @@ export const bindings: readonly ServiceBinding[] = [
       const r = M.peers();
       return [...r];
     },
-    addPeer: (a, _c) => {
-      M.addPeer(a.pubkey, opt(a.screenName));
-    },
+    addPeer: (a, _c) => M.addPeer(a.pubkey, opt(a.screenName)),
     newMsgId: (_a, _c) => M.newMsgId(),
     watch: (a, c) => {
       const r = M.watch(

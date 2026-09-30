@@ -64,6 +64,9 @@ export interface LangMember {
   readonly fluent?: boolean;
   /** Its parameters, for a method, constructor or setter (this arity). */
   readonly params?: readonly LangParam[];
+  /** A generic method's own type parameters (`map(of U)(fn)`): bound at a
+   *  call from what it is given (sdk/wren/typing/infer.ts). */
+  readonly typeParams?: readonly { readonly name: string; readonly bound?: Type }[];
   /** Where it is written; a library member's is its declaration. */
   readonly definition?: Definition;
   /** Declared `foreign`: its body is the host's. */
@@ -439,7 +442,24 @@ export type DiagnosticCode =
    *  add the import). */
   | "not-imported"
   /** An `import` of a module that does not exist, or of a name it lacks. */
-  | "missing-import";
+  | "missing-import"
+  /** A member sent to a local whose type may be Null, with no guard before
+   *  it (§ 5.2 narrowing). */
+  | "possibly-null"
+  /** A value that does not fit where it goes: an argument, an annotated
+   *  variable or field, a `return` of an annotated member. */
+  | "type-mismatch"
+  /** A block that declares more parameters than the callee's `Fn(…)`
+   *  gives it. */
+  | "not-callable"
+  /** A parameter, field or public method result with no type (Strict). */
+  | "untyped";
+
+/** How much a program's types are checked (design § 5.3): Standard, the
+ *  default; Strict (mismatches are errors, possibly-null a warning, and
+ *  untyped declarations are reported); Off (no type diagnostics at all —
+ *  completion and hover are unchanged). No level blocks a Run. */
+export type TypingLevel = "standard" | "strict" | "off";
 
 /** A text that probably is what was meant: replacing the diagnostic's span
  *  with it is the quick fix. */
@@ -475,7 +495,20 @@ export type DiagnosticRepair =
       readonly pure: boolean;
     }
   /** An event wired to a method nobody wrote: write it, taking the event. */
-  | { readonly kind: "handler-stub"; readonly method: string; readonly sample: string | null };
+  | { readonly kind: "handler-stub"; readonly method: string; readonly sample: string | null }
+  /** Fixes the rule spelled out itself: each a title and the text spans it
+   *  replaces (a guard to insert, an annotation to change, a value to wrap). */
+  | {
+      readonly kind: "edits";
+      readonly fixes: readonly {
+        readonly title: string;
+        readonly spans: readonly {
+          readonly start: number;
+          readonly end: number;
+          readonly text: string;
+        }[];
+      }[];
+    };
 
 /** One problem in one unit: a span on one line, 1-based, end exclusive. */
 export interface LangDiagnostic {
@@ -563,7 +596,7 @@ export type SemanticTokenType =
   /** Something the provider defines (Wrench's controls). */
   | "object"
   /** A name that exists only in types: a record, a type parameter, `Any`,
-   *  `Int`, `FilePath`, `Text`, `Bytes`. */
+   *  `Int`, `FilePath`, `Printable`, `Bytes`. */
   | "type"
   /** An import's module path (`"system/files"`). */
   | "module";
@@ -609,4 +642,7 @@ export interface InlayHint {
   readonly col: number;
   readonly kind: "parameter" | "type";
   readonly label: string;
+  /** What writing the hint into the text inserts at its place: a type
+   *  hint's annotation (` as Contact or Null`). */
+  readonly insert?: string;
 }

@@ -179,6 +179,12 @@ describe("generics", () => {
       P("Registry(of String, Widget)"),
     );
     expect(instantiate(cls("Unknown"), env)).toEqual(cls("Unknown"));
+    // A given argument is the caller's, even when it names a parameter the
+    // class's own shares a name with (T8: `each(of T)` takes a
+    // `Signal(of List(of T))`, and Signal's parameter is also T).
+    expect(instantiate(P("List(of List(of T))", ["T"]), env)).toEqual(
+      P("List(of List(of T))", ["T"]),
+    );
   });
 
   test("ancestors pass arguments on", () => {
@@ -213,7 +219,7 @@ describe("assignable", () => {
     ["Button or Label", "Widget"],
     ["Any", "Button"],
     ["Button", "Any"],
-    ["Num", "Text"],
+    ["Num", "Printable"],
     ["Button", "Mystery"], // a class the env does not know is lenient
     ["Mystery", "Button"],
     ['"left"', '"left" or "right"'],
@@ -306,7 +312,7 @@ describe("fromWrenType (§ 4.1)", () => {
     [t.bool, "Bool"],
     [t.int, "Int"],
     [t.path, "FilePath"],
-    [t.text, "Text"],
+    [t.text, "Printable"],
     [t.bytes, "Bytes"],
     [t.any, "Any"],
     [t.void, "Null"],
@@ -355,12 +361,12 @@ describe("fromWrenType (§ 4.1)", () => {
 
   test("every generated descriptor maps, and what it prints parses back", () => {
     let seen = 0;
-    const check = (w: WrenType) => {
+    const check = (w: WrenType, typeParams?: string[]) => {
       const type = fromWrenType(w);
       seen++;
       const text = printType(type);
       // An unnamed record has no annotation spelling; everything else does.
-      if (!text.includes("{")) expect(sameType(P(text), type)).toBe(true);
+      if (!text.includes("{")) expect(sameType(P(text, typeParams), type)).toBe(true);
     };
     for (const mod of GENERATED_MODULES) {
       for (const desc of mod.descriptors) {
@@ -371,8 +377,10 @@ describe("fromWrenType (§ 4.1)", () => {
         ];
         for (const group of groups) {
           for (const member of Object.values(group ?? {})) {
-            if ("returns" in member) check(member.returns);
-            if ("params" in member) for (const p of Object.values(member.params)) check(p);
+            // A generic method's own parameters are in scope (`each(of T)`).
+            const own = "typeParams" in member ? member.typeParams?.map((p) => p.name) : undefined;
+            if ("returns" in member) check(member.returns, own);
+            if ("params" in member) for (const p of Object.values(member.params)) check(p, own);
             if ("type" in member) check(member.type);
           }
         }
@@ -380,4 +388,13 @@ describe("fromWrenType (§ 4.1)", () => {
     }
     expect(seen).toBeGreaterThan(500);
   });
+});
+
+test("widenLiterals: an enum's values are Strings, inside a List too", async () => {
+  const { widenLiterals, label } = await import("./ops.ts");
+  const { cls, literal } = await import("./model.ts");
+  const bold = { kind: "union", of: [literal("bold"), literal("italic")] } as const;
+  expect(label(widenLiterals(cls("List", [bold])))).toBe("List(of String)");
+  expect(label(widenLiterals(literal(3)))).toBe("Num");
+  expect(label(widenLiterals(cls("Button")))).toBe("Button");
 });

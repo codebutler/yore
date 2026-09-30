@@ -29,6 +29,7 @@ import { createTestNostr } from "./test-nostr.ts";
 import { createTestChatHub, type TestChatHub } from "./test-chat.ts";
 import { createTestSessionHub, type TestSessionHub } from "./test-session.ts";
 import { createTestShelf, type TestShelf } from "./test-shelf.ts";
+import { createTestSharing, type TestSharing } from "./test-sharing.ts";
 import { Identity } from "../generated/system/identity/Identity.ts";
 import { Apps as AppsDesc } from "../generated/system/scripting/apps/Apps.ts";
 import { attachDocument, makeDocument, type WindowDocument } from "../../gui/internal/document.ts";
@@ -82,6 +83,7 @@ import { menuRows, type Menu } from "../../gui/internal/menu-tree.ts";
 import { setWindowPresenter, type WindowShowRequest } from "../../gui/internal/window-presenter.ts";
 import type { Window } from "../../gui/internal/widgets/window.ts";
 import type { WidgetEvent } from "../../platform/renderer/types.ts";
+import type { RichTextEmbedClick } from "../../platform/renderer/rich-text-contract.ts";
 
 /** One moment's local date and time, as the Date value's fields. */
 function localFields(ms: number) {
@@ -120,6 +122,8 @@ export interface TestRunOptions {
   readonly sessions?: TestSessionHub;
   /** The package catalog and synced folders (default: a shelf of its own). */
   readonly shelf?: TestShelf;
+  /** What the desktop shares with its neighbors (default: a record of its own). */
+  readonly sharing?: TestSharing;
   /** What Http.fetch finds, by URL (any other URL is a 404). */
   readonly web?: ReadonlyMap<string, string>;
   /** Start as Step Into from design does (runtime.ts's breakAtFirstLine):
@@ -811,6 +815,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
           screenName: card.screenName,
         }),
         ...(opts.shelf ?? createTestShelf()).bindings,
+        (opts.sharing ?? createTestSharing()).binding,
         // The user, with a fixed key; signing is refused (no key in a test run).
         stub(Identity, {
           me: () => card,
@@ -1017,6 +1022,17 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       case "Focus":
       case "Blur":
         tree.inputs.observeFocus({ id: w.id, focused: event === "Focus" });
+        return true;
+      case "EmbedClick":
+        // A rich-text page's click: on an embed ({ embed }), or on none (null).
+        renderer.emit(
+          {
+            type: "rich-text-embed",
+            id: w.id,
+            embed: (data.embed ?? null) as RichTextEmbedClick | null,
+          },
+          tree,
+        );
         return true;
       case "Paint":
         if (w instanceof PictureBox) {

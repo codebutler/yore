@@ -75,6 +75,8 @@ class Form1 is Form {
 `;
     expect(problems(form(code))).toEqual([
       "3:3 warning hidden-member entries is a ListBox on Form1; this member is hidden by it and never runs.",
+      // Wren calls each's block with one value; two parameters fail at run.
+      "7:18 warning not-callable each calls its block with 1 value; this block takes 2.",
       "8:5 error unknown-name Form1 has no member named status; this line fails when it runs.",
       "11:21 error unknown-name Form1 has no member named missing; this line fails when it runs.",
     ]);

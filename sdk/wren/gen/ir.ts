@@ -20,6 +20,9 @@ export type TypeIR = {
       /** A template-literal string (`px-${string}`): the text it must start
        *  with; the adapter checks it. */
       readonly prefix?: string;
+      /** `any` on the wire that follows changes to this (a VM rule's
+       *  `bind`/`each` argument): `t.follows`, for the editor's types. */
+      readonly follows?: TypeIR;
     }
   /** Raw bytes; `native` is the shape the TypeScript API speaks. */
   | { readonly k: "bytes"; readonly native: "Uint8Array" | "Blob" | "ArrayBuffer" }
@@ -118,6 +121,9 @@ export interface MethodIR extends FunctionIR {
   readonly vm?:
     | { readonly kind: "bind"; readonly setter: string; readonly negate?: boolean }
     | { readonly kind: "each" };
+  /** Its own type parameters (`each(of T)`), named by `param` in its
+   *  params' types. */
+  readonly typeParams?: readonly { readonly name: string; readonly bound?: string }[];
 }
 
 export interface PropIR extends DocIR {

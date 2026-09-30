@@ -111,7 +111,77 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       { fluent: true },
     ),
     bindSections: method(
-      { signal: t.any },
+      {
+        signal: t.follows(
+          t.list(
+            t.record({
+              id: t.string,
+              label: t.optional(t.string),
+              tools: t.optional(t.list(t.handle(Widget))),
+              specs: t.optional(
+                t.list(
+                  t.record({
+                    kind: t.enum([
+                      "number",
+                      "size",
+                      "segmented",
+                      "enum",
+                      "color",
+                      "text",
+                      "multiline",
+                      "boolean",
+                      "readonly",
+                      "font",
+                      "list",
+                      "path",
+                    ]),
+                    min: t.optional(t.num),
+                    max: t.optional(t.num),
+                    step: t.optional(t.num),
+                    key: t.string,
+                    label: t.string,
+                    description: t.optional(t.string),
+                    modeKey: t.optional(t.string),
+                    modes: t.optional(
+                      t.list(
+                        t.record({
+                          value: t.string,
+                          label: t.string,
+                          trailingIcon: t.optional(t.string),
+                        }),
+                      ),
+                    ),
+                    fixedMode: t.optional(t.string),
+                    options: t.optional(
+                      t.list(
+                        t.record({
+                          icon: t.optional(t.string),
+                          value: t.string,
+                          label: t.string,
+                          trailingIcon: t.optional(t.string),
+                        }),
+                      ),
+                    ),
+                    unset: t.optional(t.string),
+                    families: t.optional(
+                      t.list(
+                        t.record({
+                          value: t.string,
+                          label: t.string,
+                          trailingIcon: t.optional(t.string),
+                        }),
+                      ),
+                    ),
+                    minSize: t.optional(t.num),
+                    maxSize: t.optional(t.num),
+                  }),
+                ),
+              ),
+              content: t.optional(t.list(t.handle(Widget))),
+            }),
+          ),
+        ),
+      },
       t.void,
       "Follows a signal of sections (see `sections`).",
       { wren: "Signal.bind_(this, signal) {|v| this.sections(v) }\nreturn this", fluent: true },
@@ -122,10 +192,12 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       "The value of each row, by its spec's key. A key the map leaves out shows empty. Every editor updates in place; the rows are not rebuilt.",
       { fluent: true },
     ),
-    bindValues: method({ signal: t.any }, t.void, "Follows a signal of values (see `values`).", {
-      wren: "Signal.bind_(this, signal) {|v| this.values(v) }\nreturn this",
-      fluent: true,
-    }),
+    bindValues: method(
+      { signal: t.follows(t.map(t.oneOf(t.string, t.num, t.bool))) },
+      t.void,
+      "Follows a signal of values (see `values`).",
+      { wren: "Signal.bind_(this, signal) {|v| this.values(v) }\nreturn this", fluent: true },
+    ),
     defaults: method(
       { values: t.optional(t.map(t.oneOf(t.string, t.num, t.bool))) },
       t.void,
@@ -133,7 +205,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       { fluent: true },
     ),
     bindDefaults: method(
-      { signal: t.any },
+      { signal: t.follows(t.map(t.oneOf(t.string, t.num, t.bool))) },
       t.void,
       "Follows a signal of defaults (see `defaults`).",
       { wren: "Signal.bind_(this, signal) {|v| this.defaults(v) }\nreturn this", fluent: true },
@@ -150,10 +222,12 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       "Keys whose rows render blank because the selection disagrees on them. An edit to a blank row still emits normally, so the caller can apply it to every selected object.",
       { fluent: true },
     ),
-    bindMixed: method({ signal: t.any }, t.void, "Follows a signal of mixed keys (see `mixed`).", {
-      wren: "Signal.bind_(this, signal) {|v| this.mixed(v) }\nreturn this",
-      fluent: true,
-    }),
+    bindMixed: method(
+      { signal: t.follows(t.list(t.string)) },
+      t.void,
+      "Follows a signal of mixed keys (see `mixed`).",
+      { wren: "Signal.bind_(this, signal) {|v| this.mixed(v) }\nreturn this", fluent: true },
+    ),
     selectedKey: method(
       { key: t.optional(t.string) },
       t.void,
@@ -162,7 +236,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
     ),
     getSelectedKey: method({}, t.optional(t.string), "The key of the selected row, or null."),
     bindSelectedKey: method(
-      { signal: t.any },
+      { signal: t.follows(t.string) },
       t.void,
       "Follows a signal of the selected key (see `selectedKey`). Pair it with `onSelect` to keep the signal following the user.",
       { wren: "Signal.bind_(this, signal) {|v| this.selectedKey(v) }\nreturn this", fluent: true },

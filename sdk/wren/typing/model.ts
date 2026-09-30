@@ -8,7 +8,7 @@
 //
 // An expression has a Type or it has none: there are no tiers and no
 // confidence. `Null` is a class, and a value that may be null is a union
-// with it (`Contact or Null`). `Int`, `FilePath`, `Text` and `Bytes` are
+// with it (`Contact or Null`). `Int`, `FilePath`, `Printable` and `Bytes` are
 // refinement names (§ 3.7): class-shaped, but checked as Num, String, Any
 // and String (./assign.ts).
 
@@ -51,8 +51,17 @@ export const REFINEMENTS: Readonly<Record<string, string | null>> = {
   Int: "Num",
   FilePath: "String",
   Bytes: "String",
-  Text: null,
+  Printable: null,
 };
+
+/** The notation's own names, which are no class: `Any` and the
+ *  refinements. No class anywhere may be called one of them — in an
+ *  annotation the name would mean this, not the class (T5c's `Path`, T6's
+ *  `Text`) — which the generator and `typing/reserved.test.ts` enforce. */
+export const RESERVED_TYPE_NAMES: ReadonlySet<string> = new Set([
+  "Any",
+  ...Object.keys(REFINEMENTS),
+]);
 
 export const ANY: Type = { kind: "any" };
 export const NULL: Type = { kind: "class", name: "Null" };

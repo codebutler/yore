@@ -5,7 +5,7 @@
 // off. Writes flow through sdk/system/neighbors/identity.ts (sharing) and
 // sdk/system/shell-server/config.ts (remote shell); a folder add/remove re-
 // broadcasts hello + invalidates /Neighbors exactly like the retired app.
-// Model ops live in ./sharing-store.ts; this file is widgets + signals only.
+// Model ops live in sdk/system/sharing.ts; this file is widgets + signals only.
 
 import { signal, computed, type ReadSignal } from "../../sdk/std/signal.ts";
 import {
@@ -38,7 +38,10 @@ import {
   setServingEnabled as setShellServing,
   servingEnabledProp as shellServingEnabledProp,
 } from "../../sdk/system/shell-server/config.ts";
-import { addSharedFolder, removeSharedFolder } from "./sharing-store.ts";
+import {
+  shareFolder as addSharedFolder,
+  unshareFolder as removeSharedFolder,
+} from "../../sdk/system/sharing.ts";
 import { openFolderDialog } from "../../sdk/system/dialog.ts";
 
 export interface SharingTabsHandle {

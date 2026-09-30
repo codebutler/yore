@@ -22,10 +22,12 @@ export const MediaPlayer = defineClass("MediaPlayer", {
       "Plays from this address (null: nothing loaded).",
       { fluent: true },
     ),
-    bindSource: method({ signal: t.any }, t.void, "Follows a signal with the source address.", {
-      wren: "Signal.bind_(this, signal) {|v| this.source(v) }\nreturn this",
-      fluent: true,
-    }),
+    bindSource: method(
+      { signal: t.follows(t.string) },
+      t.void,
+      "Follows a signal with the source address.",
+      { wren: "Signal.bind_(this, signal) {|v| this.source(v) }\nreturn this", fluent: true },
+    ),
     controls: method(
       { value: t.optional(t.bool) },
       t.void,

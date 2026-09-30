@@ -212,12 +212,40 @@ export function current(): Size {
     expect(
       problems({
         "sdk/greeter.ts": service(`/** Reads something.
- *  @wren-type key=text */
+ *  @wren-type key = Printable */
 export function read(key: string | number): string {
   return String(key);
 }`),
       }),
     ).toEqual([]);
+  });
+
+  test("@wren-type speaks the annotation notation (T7)", () => {
+    const root = fixture({
+      "sdk/greeter.ts": service(`/** Reads something.
+ *  @wren-type side = "left" or "right"
+ *  @wren-type counts = Map(of String, Int)
+ *  @wren-type keys = List(of Printable) or Null */
+export function read(side: unknown, counts: unknown, keys: unknown): string {
+  return String(keys) + String(side) + String(counts);
+}`),
+    });
+    const fn = readProgram(root, findTaggedModules(root)).modules[0]!.service!.functions[0]!;
+    expect(fn.params.map((p) => p.type)).toEqual([
+      { k: "enum", options: ["left", "right"] },
+      { k: "map", of: { k: "int" } },
+      { k: "list", of: { k: "text" }, optional: true },
+    ]);
+    // The retired t.* mini-language is refused, naming the notation.
+    expect(
+      problems({
+        "sdk/greeter.ts": service(`/** Reads something.
+ *  @wren-type key = list(num) */
+export function read(key: unknown): string {
+  return String(key);
+}`),
+      }).join(),
+    ).toContain("is not a type in the annotation notation");
   });
 
   test("an enum's options follow the source, not TypeScript's literal-creation order", () => {
@@ -265,6 +293,27 @@ export function send(nested: Record<string, string[]>): void {
     });
     expect(found.length).toBe(1);
     expect(found[0]).toContain("a Map's values must be scalars");
+  });
+
+  test("a Map of plain values converts each entry", () => {
+    const root = fixture({
+      "sdk/greeter.ts": service(`/** A place. */
+export interface Place {
+  /** Its name. */
+  readonly name: string;
+  /** Its floor, when known. */
+  readonly floor?: number;
+}
+/** Where each person is. */
+export function where(): Record<string, Place> {
+  return {};
+}`),
+    });
+    const ir = readProgram(root, findTaggedModules(root));
+    const fn = ir.modules[0]!.service!.functions[0]!;
+    expect(fn.returns).toEqual({ k: "map", of: { k: "value", cls: "Place" } });
+    const emitted = [...emitProgram(ir).values()].join("\n");
+    expect(emitted).toContain("t.map(t.value(Place))");
   });
 
   test("a bus property is a read-only static property with an on<Name>Change function", () => {

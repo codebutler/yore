@@ -80,7 +80,7 @@ export const ToolPalette = defineClass("ToolPalette", {
     ),
     getValue: method({}, t.optional(t.string), "The palette's active tool, or null."),
     bindValue: method(
-      { signal: t.any },
+      { signal: t.follows(t.string) },
       t.void,
       "Follows a signal of the active tool (see `value`).",
       { wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this", fluent: true },
@@ -93,7 +93,7 @@ export const ToolPalette = defineClass("ToolPalette", {
     ),
     getLocked: method({}, t.optional(t.string), "The tool shown as locked, or null."),
     bindLocked: method(
-      { signal: t.any },
+      { signal: t.follows(t.string) },
       t.void,
       "Follows a signal of the locked tool (see `locked`).",
       { wren: "Signal.bind_(this, signal) {|v| this.locked(v) }\nreturn this", fluent: true },
@@ -146,7 +146,7 @@ export const ToolPalette = defineClass("ToolPalette", {
       "Whether the options area is shown (when it has content).",
     ),
     bindOptionsVisible: method(
-      { signal: t.any },
+      { signal: t.follows(t.bool) },
       t.void,
       "Follows a signal of the options area's visibility (see `optionsVisible`).",
       {

@@ -60,6 +60,7 @@ import {
 } from "../../sdk/system/scripting.ts";
 import { APPS } from "../../sdk/system/apps.ts";
 import { createWrenLanguageService } from "../../sdk/wren/language/service.ts";
+import { wrenEditorPrefs } from "../../sdk/wren/language/editor-prefs.ts";
 import {
   FIND_REFERENCES_CHORD,
   NEXT_PROBLEM_CHORD,
@@ -378,6 +379,8 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   // language effects (the prompt asks the service itself).
   let replSource = "";
   const language = createWrenLanguageService({
+    // Code ▸ Type Checking, the desktop's setting for scripts.
+    typing: () => wrenEditorPrefs().typing.get(),
     library: () => wrenLibrary().get(),
     provider: {
       units: () => [

@@ -22,10 +22,12 @@ export const WebView = defineClass("WebView", {
       "Shows the page at an address (null: nothing).",
       { fluent: true },
     ),
-    bindSource: method({ signal: t.any }, t.void, "Follows a signal with the address.", {
-      wren: "Signal.bind_(this, signal) {|v| this.source(v) }\nreturn this",
-      fluent: true,
-    }),
+    bindSource: method(
+      { signal: t.follows(t.string) },
+      t.void,
+      "Follows a signal with the address.",
+      { wren: "Signal.bind_(this, signal) {|v| this.source(v) }\nreturn this", fluent: true },
+    ),
     document: method(
       { value: t.string },
       t.void,

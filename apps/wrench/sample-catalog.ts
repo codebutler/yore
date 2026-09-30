@@ -163,6 +163,12 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "buzz",
   },
   {
+    file: "front-porch.wrench",
+    title: "Front Porch",
+    description: "What your neighbors see: your name, shared folders, web site, shell.",
+    icon: "home",
+  },
+  {
     file: "shelf.wrench",
     title: "Shelf",
     description: "Packages and synced folders: install, remove, pause, copy an invite.",
@@ -228,5 +234,11 @@ export const SAMPLES: readonly SampleEntry[] = [
     title: "Jotter",
     description: "A document app: a window per .jot file, with drafts, Save…, recents and Undo.",
     icon: "notebook",
+  },
+  {
+    file: "memo.wrench",
+    title: "Memo",
+    description: "Formatted letters: bold, italic, underline and lists, exported as a web page.",
+    icon: "article",
   },
 ];

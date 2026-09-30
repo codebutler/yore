@@ -138,6 +138,8 @@ function typeCode(t: TypeIR, refs: Refs): string {
         return `t.fn({ ${t.params.map((p) => `${str(p.name)}: ${typeCode(p.type, refs)}`).join(", ")} })`;
       case "oneOf":
         return `t.oneOf(${t.of.map((x) => typeCode(x, refs)).join(", ")})`;
+      case "any":
+        return t.follows ? `t.follows(${typeCode(t.follows, refs)})` : "t.any";
       default:
         return `t.${t.k}`;
     }
@@ -175,7 +177,11 @@ function vmBody(fn: MethodIR): string | null {
 function methodCode(fn: MethodIR, refs: Refs): string {
   const body = vmBody(fn);
   if (body) refs.signal = true;
-  const opts = [...(body ? [`wren: ${str(body)}`] : []), ...(fn.fluent ? ["fluent: true"] : [])];
+  const opts = [
+    ...(body ? [`wren: ${str(body)}`] : []),
+    ...(fn.fluent ? ["fluent: true"] : []),
+    ...(fn.typeParams?.length ? [`typeParams: ${JSON.stringify(fn.typeParams)}`] : []),
+  ];
   return `method(${paramsCode(fn.params, refs)}, ${typeCode(fn.returns, refs)}, ${str(fn.description)}${docsOpt(fn.docs, opts)})`;
 }
 
@@ -479,6 +485,7 @@ function carriesHandle(t: TypeIR, cx: HostCx, seen = new Set<string>()): boolean
     case "handle":
       return true;
     case "list":
+    case "map":
       return carriesHandle(t.of, cx, seen);
     case "record":
       return t.fields.some((f) => carriesHandle(f.type, cx, seen));
@@ -549,6 +556,7 @@ function coded(t: TypeIR, cx: HostCx, seen = new Set<string>()): boolean {
     case "oneOf":
       return t.of.some((x) => x.k === "record" || coded(x, cx));
     case "list":
+    case "map":
       return coded(t.of, cx);
     case "record":
       // A nested record is compacted too (its Wren nulls dropped).
@@ -622,7 +630,9 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
           ? `${e}.map((x) => ${toTs("x", { ...t.of, optional: false }, cx)})`
           : `[...${e}]`;
       case "map":
-        return `{ ...${e} }`;
+        return coded(t.of, cx)
+          ? `Object.fromEntries(Object.entries(${e} as Record<string, never>).map(([k, x]) => [k, ${toTs("x", { ...t.of, optional: false }, cx)}]))`
+          : `{ ...${e} }`;
       case "self":
         cx.helpers.add("nested");
         cx.selfTypes?.set(t.ts, t.file);
@@ -884,8 +894,14 @@ function busChangeFn(fn: FunctionIR, cx: HostCx): string {
 function eventWire(e: EventIR, cx: HostCx): string {
   const cls = cx.classes.get(e.sample)!;
   const names = e.params.map((_p, i) => `p${i}`);
+  // A union sample (a DesignChange) has each field on some variants only:
+  // read them off the sample as a record.
   const src = (f: FieldIR) =>
-    e.spread ? `p${e.params.findIndex((p) => p.name === f.tsName)}` : `p0.${f.tsName}`;
+    e.spread
+      ? `p${e.params.findIndex((p) => p.name === f.tsName)}`
+      : cls.union
+        ? `(p0 as unknown as Readonly<Record<string, never>>).${f.tsName}`
+        : `p0.${f.tsName}`;
   // `source` is the bindings' to fill in (the object whose event it is).
   const fields = cls.fields
     .filter((f) => !(f.type.k === "handle" && f.type.byName))

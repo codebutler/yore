@@ -177,7 +177,7 @@ export function readTags(
         const eq = /^([A-Za-z_]\w*)\s*=\s*(.+)$/.exec(text);
         if (eq && site === "member") paramTypes.set(eq[1]!, eq[2]!.trim());
         else if (text) t.type = text;
-        else fail(`needs a type expression (t.* vocabulary without the "t.").`);
+        else fail(`needs a type in the annotation notation ("List(of Num)", "Printable or Null").`);
         break;
       }
       case "wren-int":

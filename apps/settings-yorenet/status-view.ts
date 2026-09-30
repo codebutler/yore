@@ -35,7 +35,7 @@ import {
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { randomHostname } from "../../sdk/system/neighbors/hostnames.ts";
 import { loadIdentity, formatBytes } from "./store.ts";
-import { saveComputerName } from "./sharing-store.ts";
+import { setComputerName as saveComputerName } from "../../sdk/system/sharing.ts";
 
 export interface StatusViewHandle {
   widget: Box;

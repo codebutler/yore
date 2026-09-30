@@ -44,7 +44,7 @@ var total as Num = 0
 var stack as Stack(of Num) = Stack.new()
 stack.push(1)
 for (n as Num in [1, 2]) total = total + n
-var doubled = [1, 2].map {|n as Num or Null, i| n * 2 }
+var doubled = [1, 2].reduce(0) {|n as Num or Null, i| n * 2 + i }
 var named as String = "Ada"
 var again as Stack(of Num) = stack
 var plain = stack
@@ -153,7 +153,7 @@ describe("the service", () => {
     expect(hints.filter((h) => annotated.includes(h.line))).toEqual([]);
     // Without an annotation the same value is hinted.
     expect(hints.filter((h) => h.line === lineOf("var plain")).map((h) => h.label)).toEqual([
-      ": Stack<Num>",
+      ": Stack(of Num)",
     ]);
   });
 
@@ -220,7 +220,7 @@ describe("annotated parameters are typed", () => {
       "Int",
       "Any",
       "Button or Num",
-      "Text",
+      "Printable",
     ])
       expect(typed(`f(e as ${text})`)?.type).toEqual(T(text));
   });
@@ -478,8 +478,12 @@ for (entry in m) {
 }
 m.each {|e| /*block*/ }
 `;
-    expect(typeAt(source, "/*loop*/", "entry")).toEqual({ kind: "class", name: "MapEntry" });
-    expect(typeAt(source, "/*block*/", "e")).toEqual({ kind: "class", name: "MapEntry" });
+    // core.wren: a Map is a Sequence of its entries, so an entry knows its
+    // key's and value's classes (a literal's keys are read like its values).
+    const entry = parseType("MapEntry(of String, String)");
+    expect(typeAt(source, "/*loop*/", "entry")).toEqual(entry);
+    expect(typeAt(source, "/*block*/", "e")).toEqual(entry);
+    expect(typeAt(source, "/*loop*/", "entry.value")).toEqual({ kind: "class", name: "String" });
     expect(typeAt(source, "/*loop*/", 'm["paul"]')).toEqual({ kind: "class", name: "String" });
   });
 
@@ -700,5 +704,353 @@ class Book {
       .filter((t) => t.type === "type")
       .map((t) => SOURCE_T.slice(t.start, t.end));
     expect(typed).toEqual(["Contact", "T", "T", "T", "Contact", "Int", "Any"]);
+  });
+});
+
+// T5d part 2: writing types — completion of type names, Add annotation, and
+// a type hint written into the text.
+describe("writing types (T5d)", () => {
+  const svcOf = (source: string) =>
+    createWrenLanguageService({
+      library: () => library,
+      provider: { units: () => [{ id: "u", source }] },
+    });
+  const caret = (source: string) => {
+    const before = source.slice(0, source.indexOf("|")).split("\n");
+    return {
+      source: source.replace("|", ""),
+      at: { line: before.length, col: before.at(-1)!.length + 1 },
+    };
+  };
+  const typeLabels = (text: string) => {
+    const { source, at } = caret(text);
+    return (
+      svcOf(source)
+        .argumentCompletions("u", at)
+        ?.options.map((o) => o.label) ?? null
+    );
+  };
+
+  test("after `as`, `(of` and a type's `or`: type names, the nearest first", () => {
+    const text = `record Contact { name as String }
+class Stack(of T) {
+  push(item as |) {}
+}
+`;
+    const names = typeLabels(text)!;
+    expect(names[0]).toBe("T");
+    expect(names).toEqual(expect.arrayContaining(["Contact", "Any", "Int", "Stack", "List"]));
+    expect(typeLabels("class F {\n  f(a as List(of |)) {}\n}\n")).toContain("String");
+    expect(typeLabels("class F {\n  f(a as Num or N|) {}\n}\n")).toContain("Null");
+  });
+
+  test("never after an import's as, nor an `or` outside a type", () => {
+    expect(typeLabels('import "std/json" for JSON as |')).toBeNull();
+    expect(typeLabels("var a = true\nvar b = a or |")).toBeNull();
+  });
+
+  test("Add annotation writes a var's certain type", () => {
+    const source = "class Item {\n  construct new() {}\n}\nvar item = Item.new()\n";
+    const actions = svcOf(source).codeActions("u", {
+      from: { line: 4, col: 6 },
+      to: { line: 4, col: 6 },
+    });
+    const add = actions.find((a) => a.title.startsWith("Add annotation"));
+    expect(add?.title).toBe("Add annotation: as Item");
+    expect(add?.edit?.units[0]?.after).toContain("var item as Item = Item.new()");
+    // A name with nothing certain to write offers nothing.
+    const plain = svcOf("var x = null\nx = 3\n").codeActions("u", {
+      from: { line: 1, col: 6 },
+      to: { line: 1, col: 6 },
+    });
+    expect(plain.some((a) => a.title.startsWith("Add annotation"))).toBe(false);
+  });
+
+  test("a type hint carries the annotation to write", () => {
+    const source =
+      "class Item {\n  construct new() {}\n  static make() as Item or Null { null }\n}\nvar item = Item.make()\n";
+    const hint = svcOf(source)
+      .inlayHints("u", { parameters: false, types: true })
+      .find((h) => h.kind === "type");
+    expect(hint).toMatchObject({ label: ": Item", insert: " as Item or Null" });
+  });
+});
+
+// T6: the library's sources are typed — the core by core.wren, std/signal by
+// its own annotations — and a generic's arguments come from what a call is
+// given (design § 3.4).
+describe("library sources (T6)", () => {
+  const typeAt = (source: string, marker: string, expression: string) => {
+    const before = source.slice(0, source.indexOf(marker)).split("\n");
+    return createWrenLanguageService({
+      library: () => library,
+      provider: { units: () => [{ id: "u", source }] },
+    }).resolve("u", expression, { line: before.length, col: before.at(-1)!.length + 1 })?.type;
+  };
+  const T = (text: string) => parseType(text);
+
+  test("the core's results come from core.wren", () => {
+    const source = `var s = "a,b"
+var n = 3.7
+/*here*/
+`;
+    expect(typeAt(source, "/*here*/", "s.split")).toEqual(T("List(of String)"));
+    expect(typeAt(source, "/*here*/", "s.bytes")).toEqual(T("Sequence(of Num)"));
+    expect(typeAt(source, "/*here*/", "n.round")).toEqual(T("Num"));
+    expect(typeAt(source, "/*here*/", "Num.fromString")).toEqual(T("Num or Null"));
+  });
+
+  test("a constructor's class arguments come from what it is given", () => {
+    const source = `import "std/signal" for Signal
+var count = Signal.new(0)
+var entry = MapEntry.new("a", 1)
+var names = List.filled(3, "x")
+class Stack(of T) {
+  construct new() {}
+}
+var stack = Stack.new()
+/*here*/
+`;
+    expect(typeAt(source, "/*here*/", "count")).toEqual(T("Signal(of Num)"));
+    expect(typeAt(source, "/*here*/", "count.value")).toEqual(T("Num"));
+    expect(typeAt(source, "/*here*/", "entry")).toEqual(T("MapEntry(of String, Num)"));
+    expect(typeAt(source, "/*here*/", "names")).toEqual(T("List(of String)"));
+    // Given nothing, a generic stays bare (§ 3.4).
+    expect(typeAt(source, "/*here*/", "stack")).toEqual(T("Stack"));
+  });
+
+  test("a block's parameters from its declared Fn, its result from its body", () => {
+    const source = `import "std/signal" for Signal
+var names as Signal(of List(of String)) = Signal.new([])
+var count = Signal.computed { names.value.count }
+var lengths = names.value.map {|n| n.count }
+var total = [1, 2].reduce(0) {|sum, x| sum + x }
+names.value.each {|name| /*each*/ }
+[1, 2].reduce(0) {|sum, x| /*reduce*/ }
+Signal.root {|dispose| /*root*/ }
+/*here*/
+`;
+    expect(typeAt(source, "/*here*/", "count")).toEqual(T("Computed(of Num)"));
+    expect(typeAt(source, "/*here*/", "count.value")).toEqual(T("Num"));
+    expect(typeAt(source, "/*here*/", "lengths")).toEqual(T("Sequence(of Num)"));
+    expect(typeAt(source, "/*here*/", "total")).toEqual(T("Num"));
+    expect(typeAt(source, "/*each*/", "name")).toEqual(T("String"));
+    expect(typeAt(source, "/*reduce*/", "sum")).toEqual(T("Num"));
+    expect(typeAt(source, "/*reduce*/", "x")).toEqual(T("Num"));
+    expect(typeAt(source, "/*root*/", "dispose")).toEqual(T("Fn"));
+  });
+
+  test("only what is certain: a disagreement or an unknown binds nothing", () => {
+    const source = `import "std/signal" for Signal
+import "std/json" for JSON
+var told = Signal.new(JSON.parse("1"))
+var many = [1, 2].map {|x|
+  return x
+}
+/*here*/
+`;
+    // Any says nothing; a block on several lines gives what its return
+    // says, which is not read.
+    expect(typeAt(source, "/*here*/", "JSON.parse")).toEqual(T("Any"));
+    expect(typeAt(source, "/*here*/", "told")).toEqual(T("Signal"));
+    expect(typeAt(source, "/*here*/", "many")).toEqual(T("Sequence"));
+  });
+});
+
+// T6b: the generated VM rules say what they take — `each` is generic in its
+// item, `bind<X>` follows a Signal of what the setter takes.
+describe("generated VM rules (T6b)", () => {
+  const svcOf = (source: string) =>
+    createWrenLanguageService({
+      library: () => library,
+      provider: { units: () => [{ id: "u", source }] },
+    });
+  const typeAt = (source: string, marker: string, expression: string) => {
+    const before = source.slice(0, source.indexOf(marker)).split("\n");
+    return svcOf(source).resolve("u", expression, {
+      line: before.length,
+      col: before.at(-1)!.length + 1,
+    })?.type;
+  };
+
+  test("each's block gets what the followed list holds", () => {
+    const source = `import "gui/toolkit" for Column, Label
+import "std/signal" for Signal
+var names = Signal.new(["Ada", "Grace"])
+var shown = Signal.computed { names.value.map {|n| n.count }.toList }
+Column.new().each(names) {|name| /*signal*/ }
+Column.new().each(shown) {|length| /*computed*/ }
+Column.new().each(Signal.new([])) {|item| /*unknown*/ }
+`;
+    expect(typeAt(source, "/*signal*/", "name")).toEqual(parseType("String"));
+    expect(typeAt(source, "/*computed*/", "length")).toEqual(parseType("Num"));
+    // An empty list says nothing about its items (§ 8.2).
+    expect(typeAt(source, "/*unknown*/", "item")).toBeUndefined();
+  });
+
+  test("bind<X> takes a Signal, a Computed or a block of what the setter takes", () => {
+    const member = library.classes.get("Widget")!.members.find((m) => m.name === "bindTooltip")!;
+    expect(member.params?.[0]?.type).toEqual(
+      parseType("Signal(of String) or Computed(of String) or Fn() as String"),
+    );
+  });
+});
+
+// T8: checking. Narrowing (§ 5.2) makes the guarded code the samples
+// already write quiet; what is left is a real gap.
+describe("checking (T8)", () => {
+  const svcOf = (source: string) =>
+    createWrenLanguageService({
+      library: () => library,
+      provider: { units: () => [{ id: "u", source }] },
+    });
+  const codes = (source: string, code: string) =>
+    svcOf(source)
+      .diagnostics("u")
+      .filter((d) => d.code === code)
+      .map((d) => `${d.line}:${d.col} ${d.message}`);
+  const CONTACT = `class Contact {
+  construct new() {}
+  name as String { "Ada" }
+  static find(n as String) as Contact or Null { null }
+}
+`;
+
+  test("possibly-null: a local that may be null, with no guard before the send", () => {
+    const source = `${CONTACT}class Book {
+  construct new() {}
+  show(n as String) {
+    var c = Contact.find(n)
+    System.print(c.name)
+    if (c == null) return
+    System.print(c.name)
+    System.print(c.toString)
+  }
+  other(c as Contact or Null) {
+    if (c != null) System.print(c.name)
+    var ok = c != null && c.name == "Ada"
+  }
+}
+var top = Contact.find("x")
+System.print(top.name)
+`;
+    // Only the first send: after the guard it is a Contact; toString is
+    // Null's too; a module variable is never reported.
+    expect(codes(source, "possibly-null")).toEqual([
+      "10:20 c may be null here: its type is Contact or Null.",
+    ]);
+    const actions = svcOf(source).codeActions("u", {
+      from: { line: 10, col: 20 },
+      to: { line: 10, col: 20 },
+    });
+    const guard = actions.find((a) => a.title === "Add if (c == null) return");
+    expect(guard?.edit?.units[0]?.after.split("\n").slice(9, 11)).toEqual([
+      "    if (c == null) return",
+      "    System.print(c.name)",
+    ]);
+  });
+
+  test("type-mismatch: arguments, annotated variables and fields, and results", () => {
+    const source = `${CONTACT}import "system/files" for Files
+class Book {
+  construct new() {}
+  count as Num { 1 }
+  label() as String {
+    return count
+  }
+  each() as Num {
+    [1].each {|x| return "fine: a block's own" }
+    return 2
+  }
+  field() {
+    _n = "one"
+  }
+  _n as Num
+}
+var n = 3
+Files.readText(n)
+Files.readText("a" + "b")
+var total as Num = "zero"
+total = 4
+var maybe = Contact.find("x")
+var who as Contact = maybe
+`;
+    expect(codes(source, "type-mismatch")).toEqual([
+      "11:12 A Num does not fit label's result, which is a String.",
+      "18:10 A String does not fit _n, which is a Num.",
+      "23:16 A Num does not fit readText's path, which is a String.",
+      "25:20 A String does not fit total, which is a Num.",
+    ]);
+    // The Num given where a String goes converts; an annotation can change.
+    const at = (line: number, col: number) =>
+      svcOf(source)
+        .codeActions("u", { from: { line, col }, to: { line, col } })
+        .map((a) => a.title);
+    expect(at(23, 16)).toContain("Convert with .toString");
+    expect(at(25, 20)).toContain("Change the annotation to String");
+  });
+
+  test("type-mismatch leaves alone what it cannot settle", () => {
+    const source = `import "gui/toolkit" for Label
+var side = "left"
+Label.new("x").textAlign(side)
+Label.new("x").textAlign("center")
+`;
+    // A String variable may be one of the literals; a literal that is one fits.
+    expect(codes(source, "type-mismatch")).toEqual([]);
+    expect(
+      codes(
+        `import "gui/toolkit" for Label\nLabel.new("x").textAlign("middel")\n`,
+        "type-mismatch",
+      ),
+    ).toHaveLength(1);
+  });
+
+  test("not-callable: a block that takes more than it is given", () => {
+    const source = `var list = [1, 2]
+list.each {|a, b| System.print(a) }
+list.map {|x| x }
+var m = {"a": 1}
+m.each {|e as MapEntry(of String, Num)| System.print(e.key) }
+`;
+    expect(codes(source, "not-callable")).toEqual([
+      "2:12 each calls its block with 1 value; this block takes 2.",
+    ]);
+    const fix = svcOf(source)
+      .codeActions("u", { from: { line: 2, col: 12 }, to: { line: 2, col: 12 } })
+      .find((a) => a.title === "Keep |a|");
+    expect(fix?.edit?.units[0]?.after.split("\n")[1]).toBe("list.each {|a| System.print(a) }");
+  });
+
+  test("levels (§ 5.3): Off drops the type rules, Strict raises them and adds untyped", () => {
+    const source = `${CONTACT}class Book {
+  construct new() {}
+  show(n) {
+    var c = Contact.find("x")
+    System.print(c.name)
+    var total as Num = "zero"
+  }
+  private_(n) {}
+}
+`;
+    const at = (typing: "standard" | "strict" | "off") =>
+      createWrenLanguageService({
+        typing: () => typing,
+        library: () => library,
+        provider: { units: () => [{ id: "u", source }] },
+      })
+        .diagnostics("u")
+        .filter((d) =>
+          ["type-mismatch", "possibly-null", "untyped", "not-callable"].includes(d.code),
+        )
+        .map((d) => `${d.code}:${d.severity}${d.code === "untyped" ? ` ${d.message}` : ""}`);
+    expect(at("standard")).toEqual(["possibly-null:info", "type-mismatch:warning"]);
+    expect(at("off")).toEqual([]);
+    expect(at("strict")).toEqual([
+      "untyped:info show's result has no type.",
+      "untyped:info Parameter n has no type.",
+      "possibly-null:warning",
+      "type-mismatch:error",
+    ]);
   });
 });

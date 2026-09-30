@@ -128,7 +128,7 @@ export function createTestMailbox(me: { pubkey: string; screenName: string }): T
     },
     connect: () => {},
     peers: () => [{ pubkey: me.pubkey, screenName: me.screenName, lastSeen: 0 }],
-    addPeer: () => {},
+    addPeer: ({ pubkey, screenName }) => ({ pubkey, screenName: screenName ?? "", lastSeen: 0 }),
     watch: ({ fn }) => {
       let active = true;
       const fire: ChangeFire = (change) => fn({ change });

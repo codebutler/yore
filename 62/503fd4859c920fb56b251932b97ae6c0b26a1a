@@ -1,0 +1,267 @@
+apps/help/store.ts
+  s_1b081864709a96::t_0f799cf7d4555c 244
+apps/help/view.ts
+  s_1b081864709a96::t_6db32442b20429 180-192
+apps/omnia/article-document.ts
+  s_1b081864709a96::t_0157f51027b104 32-34
+apps/omnia/content.ts
+  s_1b081864709a96::t_a72ce901d94147 86-87,89-91,265
+apps/page/driver.ts
+  s_1b081864709a96::t_65cd20c67e1fd1 235,338,350
+apps/wrench/view.ts
+  s_1b081864709a96::t_3c4b06c1655e39 1765
+docs/wren/SIGNATURES.md
+  s_1b081864709a96::t_f42528a6d8ccdc 175-664,1524-1572,2649,2651,2653-2670,2683-2700
+sdk/gui/content.ts
+  s_1b081864709a96::t_2e2c18acf540e2 1-85
+sdk/gui/internal/document-blocks.ts
+  s_1b081864709a96::t_770663dbcec2be 38,77
+sdk/gui/internal/widgets/audio-player.ts
+  s_1b081864709a96::t_1290fce87d71b1 5-16,18
+sdk/gui/internal/widgets/code-editor.ts
+  s_1b081864709a96::t_98308858dd5124 34-48,75,122,127,132,137,168,312,317,326,331,348,356,392,397,409,414,419,424,448,453,467,472,477,482,487,492,499
+sdk/gui/internal/widgets/console.ts
+  s_1b081864709a96::t_d79b9b4cd4ef78 12,14,16,18,24,26,29-36,38,42,59-60,62-73,110,138,179,216,228,234,239,247,267,273,279
+sdk/gui/internal/widgets/markdown-view.ts
+  s_1b081864709a96::t_bce9fb884cbd06 66,72,76,91,121-129,142-155,159-163,167,171-176,203-204,209-233,253-254,384,447-448,580
+sdk/gui/internal/widgets/media-player.ts
+  s_1b081864709a96::t_8e4b4e48ea4cca 6-9,20-21,46,51,56,61,67,91,103,115,120,125,130,135,140
+sdk/gui/internal/widgets/rich-text-editor.ts
+  s_1b081864709a96::t_071c5d57a59387 11,27-34,41,43,45,47,49,53-67,69,98,109,128-130,134,139,146,153,160,165,170,182,189,194,201-202,206-207,211,216,221,226,237,244,251,260,269,276,281,286,291,296,305,316,330,351-352,356-357,368
+sdk/gui/internal/widgets/video-player.ts
+  s_1b081864709a96::t_d10cbe532c22cf 5-16,18,24,29
+sdk/gui/internal/widgets/web-view.ts
+  s_79a33e3faac997::t_69a4573e934192 9-22,24,29,34,39,44,49,60,75
+sdk/gui/styled-document.test.ts
+  s_1b081864709a96::t_51c00fa483bf28 30,148,150,153,158,160-164,166-174
+sdk/gui/styled-document.ts
+  s_1b081864709a96::t_97de7b51961104 11-31,39-43,45,51-56,58,60,64-68,70-77,80,87,91,95,98-104,107,114,116,118,127,129,137,141-145,147,173,248,291-292
+sdk/gui/toolkit.ts
+  s_1b081864709a96::t_7b6b8855af51bb 45,49
+sdk/platform/renderer/code-editor-contract.ts
+  s_1b081864709a96::t_b48110ed2be2d8 12,14,18,26,28,30,37,39,248,250,252,389,391,393,395
+sdk/platform/renderer/dom-renderer.ts
+  s_1b081864709a96::t_45364c0d34c1fc 4090
+sdk/platform/renderer/icon-assets.ts
+  s_79a33e3faac997::t_88728261e53bfe 155-156
+sdk/platform/renderer/rich-text-contract.ts
+  s_1b081864709a96::t_5e4822a887faf6 10,12,14,18,20,24,26,28,30,34,36,38,40,50,52,54,56,58,62-68,70,72,74,76,102,104,106,108,110,112,114,116,118,145,147-149
+sdk/platform/renderer/types.ts
+  s_1b081864709a96::t_3fe761c998a02b 10,156,2000
+sdk/wren/bindings/define.ts
+  s_1b081864709a96::t_026438f880093c 521-529,631-646
+sdk/wren/bindings/emit-wren.ts
+  s_1b081864709a96::t_d2f79f881f1549 870-872
+sdk/wren/bindings/lint.ts
+  s_1b081864709a96::t_f934b2fd4d10fd 81-83
+sdk/wren/bindings/types.ts
+  s_1b081864709a96::t_6ed8f8dd0afd20 131-134,138-141,166,175,179-184
+sdk/wren/droplets.ts
+  s_1b081864709a96::t_dfc9835c78b470 142
+sdk/wren/gen/designer.test.ts
+  s_1b081864709a96::t_c21f2ae9e8f910 32,40,43,74,83,112,115
+sdk/wren/gen/emit-ts.ts
+  s_1b081864709a96::t_dad9c0b494eff3 70-113,132,197-203,206-207,269-274,373,384-397,416-421,425-517,521,532-533,535-538,586-589,598-603,633,635-639,727-730,733,873-875,889-890,910-922,1034-1070,1129,1132-1139,1205
+sdk/wren/gen/g1-deferred.ts
+  s_1b081864709a96::t_35a44aaa1f41b2 410-429
+sdk/wren/gen/program.ts
+  s_1b081864709a96::t_9c7f51b5c1d319 347-358,401,545-547,551,775-785,1466,1627-1649
+sdk/wren/generated/designer/AudioPlayer.ts
+  s_79a33e3faac997::t_44605003264ada 1-206
+sdk/wren/generated/designer/CodeEditor.ts
+  s_79a33e3faac997::t_875031f28a9eca 1-206
+sdk/wren/generated/designer/Console.ts
+  s_79a33e3faac997::t_09a493ed19bf22 1-206
+sdk/wren/generated/designer/MarkdownView.ts
+  s_79a33e3faac997::t_cc73802c03001b 1-206
+sdk/wren/generated/designer/RichTextEditor.ts
+  s_79a33e3faac997::t_1637e089233114 1-206
+sdk/wren/generated/designer/VideoPlayer.ts
+  s_79a33e3faac997::t_9b48f27a2ff5a2 1-206
+sdk/wren/generated/designer/WebView.ts
+  s_79a33e3faac997::t_a7faae10ec07ce 1-206
+sdk/wren/generated/designer/index.ts
+  s_79a33e3faac997::t_0fcedbd1f49532 6,14,17,48,57,86,89,94,102,105,136,145,174,177
+sdk/wren/generated/gui/bars/host.ts
+  s_d855e559231b49::t_beb30c2967e495 208-211,217-225,234-239,253
+sdk/wren/generated/gui/content/AudioPlayer.ts
+  s_79a33e3faac997::t_dd0b01c65e40fd 1-14
+sdk/wren/generated/gui/content/CodeEditor.ts
+  s_1b081864709a96::t_550d3989096703 1-438
+sdk/wren/generated/gui/content/CodeEditorBounds.ts
+  s_1b081864709a96::t_a773b24ae81ed8 1-19
+sdk/wren/generated/gui/content/CodeEditorBreakpointsMovedEvent.ts
+  s_79a33e3faac997::t_da7160a064adbf 1-17
+sdk/wren/generated/gui/content/CodeEditorChangeEvent.ts
+  s_79a33e3faac997::t_b45f8de97868db 1-17
+sdk/wren/generated/gui/content/CodeEditorCodeActionClickEvent.ts
+  s_15775b112ea861::t_a4c573d3bde7fa 1-24
+sdk/wren/generated/gui/content/CodeEditorCompletionChangeEvent.ts
+  s_79a33e3faac997::t_64fd0c5c030944 1-17
+sdk/wren/generated/gui/content/CodeEditorHistory.ts
+  s_15775b112ea861::t_4297285f63d343 1-18
+sdk/wren/generated/gui/content/CodeEditorHistoryStep.ts
+  s_1b081864709a96::t_3d2fbc4e54936b 1-17
+sdk/wren/generated/gui/content/CodeEditorHistoryStepEvent.ts
+  s_79a33e3faac997::t_a7d7f7bd15111a 1-21
+sdk/wren/generated/gui/content/CodeEditorHover.ts
+  s_1b081864709a96::t_eb6b9deaefe683 1-25
+sdk/wren/generated/gui/content/CodeEditorSelection.ts
+  s_1b081864709a96::t_38474cb76b033f 1-18
+sdk/wren/generated/gui/content/CodeEditorSelectionRange.ts
+  s_1b081864709a96::t_6fe60c7b47cc8a 1-16
+sdk/wren/generated/gui/content/CodeEditorSubmitEvent.ts
+  s_79a33e3faac997::t_fd3c8b0db6954f 1-17
+sdk/wren/generated/gui/content/CodeEditorToggleBreakpointEvent.ts
+  s_79a33e3faac997::t_60a1fa9aa605da 1-17
+sdk/wren/generated/gui/content/CodeEditorUserEditEvent.ts
+  s_79a33e3faac997::t_2ae3007f50a16e 1-14
+sdk/wren/generated/gui/content/Console.ts
+  s_15775b112ea861::t_11536d0d2b026e 1-114
+sdk/wren/generated/gui/content/ConsoleEntry.ts
+  s_1b081864709a96::t_54f6497b91a7e2 1-24
+sdk/wren/generated/gui/content/ConsoleHistoryChangeEvent.ts
+  s_79a33e3faac997::t_b960ecd66e1524 1-17
+sdk/wren/generated/gui/content/ConsolePromptChangeEvent.ts
+  s_79a33e3faac997::t_36e70cb902951c 1-19
+sdk/wren/generated/gui/content/ConsoleSubmission.ts
+  s_79a33e3faac997::t_6a5920b00ce3da 1-17
+sdk/wren/generated/gui/content/MarkdownView.ts
+  s_1b081864709a96::t_38e7e47da9c314 1-118
+sdk/wren/generated/gui/content/MediaPlayer.ts
+  s_15775b112ea861::t_5e11b3484229c1 1-68
+sdk/wren/generated/gui/content/MediaPlayerLoadedEvent.ts
+  s_79a33e3faac997::t_f60bf2666e2bb6 1-14
+sdk/wren/generated/gui/content/MediaPlayerPlayingChangeEvent.ts
+  s_79a33e3faac997::t_fcd5a9acc80eaf 1-17
+sdk/wren/generated/gui/content/MediaPlayerTimeEvent.ts
+  s_79a33e3faac997::t_6c7688a05e163e 1-22
+sdk/wren/generated/gui/content/RichTextContextMenuRequest.ts
+  s_1b081864709a96::t_5df10217e19981 1-50
+sdk/wren/generated/gui/content/RichTextEditor.ts
+  s_1b081864709a96::t_29c6d3a363c355 1-263
+sdk/wren/generated/gui/content/RichTextEditorKeysEvent.ts
+  s_15775b112ea861::t_cdeea78cb618c9 1-42
+sdk/wren/generated/gui/content/RichTextEmbedClick.ts
+  s_1b081864709a96::t_d89fea7017cd84 1-29
+sdk/wren/generated/gui/content/RichTextEmbedGeometry.ts
+  s_1b081864709a96::t_04bc6f7a8316cf 1-23
+sdk/wren/generated/gui/content/RichTextEmbedInfo.ts
+  s_1b081864709a96::t_8c271d18587fdc 1-25
+sdk/wren/generated/gui/content/RichTextFormatState.ts
+  s_1b081864709a96::t_aecb9f7187a888 1-44
+sdk/wren/generated/gui/content/RichTextHtmlNode.ts
+  s_1b081864709a96::t_a823e8f29d887c 1-39
+sdk/wren/generated/gui/content/RichTextInputSample.ts
+  s_1b081864709a96::t_d24d19f5560298 1-26
+sdk/wren/generated/gui/content/RichTextLinkInfo.ts
+  s_1b081864709a96::t_32df932bd16dea 1-19
+sdk/wren/generated/gui/content/RichTextSelection.ts
+  s_1b081864709a96::t_7a67e1e1bb60e1 1-24
+sdk/wren/generated/gui/content/VideoPlayer.ts
+  s_79a33e3faac997::t_04359eef83d271 1-25
+sdk/wren/generated/gui/content/WebView.ts
+  s_15775b112ea861::t_c034a0685301ec 1-56
+sdk/wren/generated/gui/content/WebViewFormEvent.ts
+  s_79a33e3faac997::t_404837786e92fa 1-24
+sdk/wren/generated/gui/content/WebViewLoadEvent.ts
+  s_79a33e3faac997::t_6c2ed9b6dc2154 1-14
+sdk/wren/generated/gui/content/host.ts
+  s_1b081864709a96::t_db11e81eb19d9a 1-785
+sdk/wren/generated/gui/content/index.ts
+  s_1b081864709a96::t_00aa1a3f7008ee 1-137
+sdk/wren/generated/gui/drawing/Bounds.ts
+  s_15775b112ea861::t_c63f77b4860ed8 4,42
+sdk/wren/generated/gui/drawing/Gradient.ts
+  s_15775b112ea861::t_34190ffd570349 4,82
+sdk/wren/generated/gui/drawing/Paint.ts
+  s_15775b112ea861::t_7e2378ab20a5d7 4,149
+sdk/wren/generated/gui/form/host.ts
+  s_d855e559231b49::t_60d03bd4d9bd50 51-71
+sdk/wren/generated/gui/lists/host.ts
+  s_d855e559231b49::t_ac931b99516e89 521,674,718-725,730-733
+sdk/wren/generated/gui/status/host.ts
+  s_1b081864709a96::t_c09d14866e3867 94-96
+sdk/wren/generated/gui/styled-document/Block.ts
+  s_1b081864709a96::t_9b9a17591d3322 1-69
+sdk/wren/generated/gui/styled-document/BlockSpacing.ts
+  s_1b081864709a96::t_7c170eeff77e62 1-15
+sdk/wren/generated/gui/styled-document/ListItem.ts
+  s_1b081864709a96::t_82d99e8b5de589 1-23
+sdk/wren/generated/gui/styled-document/StyledDocument.ts
+  s_1b081864709a96::t_319f679be29ffd 1-41
+sdk/wren/generated/gui/styled-document/host.ts
+  s_1b081864709a96::t_08b70f4fe39607 1-125
+sdk/wren/generated/gui/styled-document/index.ts
+  s_15775b112ea861::t_c025261c035c4a 1-17
+sdk/wren/generated/gui/toolkit/Length.ts
+  s_15775b112ea861::t_09127f6c434ad6 4,44
+sdk/wren/generated/gui/toolkit/ThemeColor.ts
+  s_15775b112ea861::t_3686ac5bba439f 1-53
+sdk/wren/generated/gui/toolkit/host.ts
+  s_1b081864709a96::t_b9e45f5d6a3a52 950,1148-1151,1649-1652,1955-1962,1970-1977,2006-2018,2033-2039,2047-2060,2083,2100-2120,2149-2150,2161-2170
+sdk/wren/generated/gui/toolkit/index.ts
+  s_79a33e3faac997::t_d7c772fc50e2c6 61-62,64-65,162-163,165-166,208,269-270,272-273
+sdk/wren/generated/gui/widget-kernel/host.ts
+  s_1b081864709a96::t_730a27f396eccf 39
+sdk/wren/generated/host.ts
+  s_1b081864709a96::t_90fe03b038bcef 8,13,41,46
+sdk/wren/generated/index.ts
+  s_79a33e3faac997::t_1b10a8145b2fbe 6,13,43,50
+sdk/wren/generated/lib/markdown/host.ts
+  s_1b081864709a96::t_b9d55f7061d267 16-17
+sdk/wren/generated/net/rooms/host.ts
+  s_1b081864709a96::t_f1bd8eb3db61ff 74-77
+sdk/wren/generated/std/color/Color.ts
+  s_15775b112ea861::t_45eae348924685 4,146
+sdk/wren/generated/std/font/Font.ts
+  s_15775b112ea861::t_21b0137d08f133 4,79
+sdk/wren/generated/std/time/Date.ts
+  s_15775b112ea861::t_638ebff0f0f3ba 4,54
+sdk/wren/generated/system/audio/host.ts
+  s_1b081864709a96::t_abf3d4b4876c6a 63-66,104,108
+sdk/wren/generated/system/files/host.ts
+  s_d855e559231b49::t_6781ce1e9cc70f 57,117-120,130-136,199-200,222-225,229-232,279-285
+sdk/wren/generated/system/notify/host.ts
+  s_1b081864709a96::t_36677dcb6ee72e 28,52,66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "62503fd4859c920fb56b251932b97ae6c0b26a1a",
+  "prompts": {},
+  "sessions": {
+    "s_15775b112ea861": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07ae071e-d27e-4549-9428-ed00409ef078",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_1b081864709a96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ab40a27c-0819-4139-bc5a-3c277dba88e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_79a33e3faac997": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d92a49-3dcc-4292-8714-bc6dcd229a6a",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_d855e559231b49": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "80cfea47-cbe8-4b86-9fb4-a883140b9e70",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

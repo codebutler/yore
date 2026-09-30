@@ -1,0 +1,26 @@
+apps/wrench/project-store.ts
+  s_79a33e3faac997::t_cc17c926806c00 331,353,487
+  s_79a33e3faac997::t_16f545a6557da4 180-181,212
+apps/wrench/collab-model.ts
+  s_79a33e3faac997::t_16f545a6557da4 22-24,111,121,176-179,182-194,383-384,395,438-453,528-532,556
+sdk/wren/runtime/project-model.test.ts
+  s_79a33e3faac997::t_6b74d923b16b2f 314-344
+sdk/wren/runtime/project-model.ts
+  s_79a33e3faac997::t_c8173cd7d2d26e 25-31,486-489,497-505,518,555,565-568,580-581,715,743,776-778,817-823,867-873,886,941-960
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "5127252e87a56fb2fa8d094ca5d2f5439c986207",
+  "prompts": {},
+  "sessions": {
+    "s_79a33e3faac997": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d92a49-3dcc-4292-8714-bc6dcd229a6a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

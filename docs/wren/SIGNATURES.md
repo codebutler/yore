@@ -3342,6 +3342,103 @@ A letter: who sent it to whom, its subject and body, and when.
 - `kind` — `kind: string?`. What it is for a program that sent it (Calendar's "calendar-invite"), or null for a letter.
 - `attempts` — `attempts: int`. How many times delivery has been tried (an Outbox letter; 0 elsewhere).
 
+## Nostr (service, import "system/nostr")
+
+Nostr, as the user: publish notes signed with their key, read and follow what the relays carry, send direct messages.
+
+- `static defaultRelays()` → `system/nostr.Nostr.defaultRelays` — `defaultRelays() → List<string>`. The relays a new account starts with (what "reset" restores).
+- `static defaultBlossomServers()` → `system/nostr.Nostr.defaultBlossomServers` — `defaultBlossomServers() → List<string>`. The Blossom servers a new account starts with.
+- `static account()` → `system/nostr.Nostr.account` — `account() → NostrAccount`. The user's Nostr account: public key, npub, and whether the network is the in-memory one.
+- `static publish(_)` → `system/nostr.Nostr.publish` — `publish(event: {kind: int, content: string?, tags: List<List<string>>?, createdAt: int?}) → NostrNote`. Signs `event` as the user and publishes it to their relays; returns it as published.
+- `static query(_)` → `system/nostr.Nostr.query` — `query(filters: List<{kinds: List<num>?, authors: List<string>?, ids: List<string>?, since: int?, until: int?, limit: int?, taggedPubkeys: List<string>?, taggedEvents: List<string>?, hashtags: List<string>?, search: string?}>) → List<NostrNote>`. The stored events matching any of `filters`, from the user's relays (it waits a few seconds at most).
+- `static subscribe(_,_)` → `system/nostr.Nostr.subscribe` — `subscribe(filters: List<{kinds: List<num>?, authors: List<string>?, ids: List<string>?, since: int?, until: int?, limit: int?, taggedPubkeys: List<string>?, taggedEvents: List<string>?, hashtags: List<string>?, search: string?}>, fn: Fn(note)) → NostrSubscription`. Calls `fn` with each event matching any of `filters`: the stored ones, then new ones as they arrive.
+- `static sendDm(_,_)` → `system/nostr.Nostr.sendDm` — `sendDm(to: string, text: string) → DirectMessage`. Sends `text` to `to` (a public key) as a direct message from the user.
+- `static directMessages()` → `system/nostr.Nostr.directMessages` — `directMessages() → List<DirectMessage>`. The direct messages this session has sent (and, on the in-memory network, received), with `withPubkey` only when given.
+- `static directMessages(_)` → `system/nostr.Nostr.directMessages` — `directMessages(withPubkey: string?) → List<DirectMessage>`. The direct messages this session has sent (and, on the in-memory network, received), with `withPubkey` only when given.
+- `static watchDms(_)` → `system/nostr.Nostr.watchDms` — `watchDms(fn: Fn(message)) → NostrSubscription`. Calls `fn` with each direct message sent or received from now on.
+- `static blossomUpload(_)` → `system/nostr.Nostr.blossomUpload` — `blossomUpload(bytes: bytes) → NostrUpload`. Uploads `bytes` to the first Blossom server that takes them; returns the upload (its `url` is where it is served).
+- `static blossomUpload(_,_)` → `system/nostr.Nostr.blossomUpload` — `blossomUpload(bytes: bytes, options: {mime: string?, servers: List<string>?, sourceApp: string?}?) → NostrUpload`. Uploads `bytes` to the first Blossom server that takes them; returns the upload (its `url` is where it is served).
+- `static deleteUpload(_)` → `system/nostr.Nostr.deleteUpload` — `deleteUpload(id: string)`. Deletes the upload `id` (from `uploads`) from its server, and marks it deleted.
+- `static setUserRelays(_)` → `system/nostr.Nostr.setUserRelays` — `setUserRelays(urls: List<string>)`. Sets the relays the user's account reads and publishes through (the defaults when empty).
+- `static setBlossomServers(_)` → `system/nostr.Nostr.setBlossomServers` — `setBlossomServers(urls: List<string>)`. Sets the Blossom servers media is uploaded to, in the order to try them (the defaults when empty).
+- `static uploads()` → `system/nostr.Nostr.uploads` — `uploads() → List<NostrUpload>`. The media this desktop has uploaded to Blossom servers, newest first; deleted ones only when asked.
+- `static uploads(_)` → `system/nostr.Nostr.uploads` — `uploads(includeDeleted: bool?) → List<NostrUpload>`. The media this desktop has uploaded to Blossom servers, newest first; deleted ones only when asked.
+- `static encodeNpub(_)` → `system/nostr.Nostr.encodeNpub` — `encodeNpub(pubkeyHex: string) → string`. A public key (hex) as an npub (NIP-19).
+- `static decodeNpubOrHex(_)` → `system/nostr.Nostr.decodeNpubOrHex` — `decodeNpubOrHex(input: string) → string?`. The hex public key an npub, nprofile or hex key names, or null when `input` is none of them.
+- `static parseNostrUri(_)` → `system/nostr.Nostr.parseNostrUri` — `parseNostrUri(raw: string) → NostrUri?`. What a NIP-21 `nostr:` link (or a bare npub/note/nprofile/nevent) names, or null when it names nothing.
+- `static blossomServers()` → `system/nostr.Nostr.blossomServers` — `blossomServers() → List<string>`. The Blossom servers media is uploaded to, in the order tried.
+- `static mediaProxyUrl(_)` → `system/nostr.Nostr.mediaProxyUrl` — `mediaProxyUrl(remoteUrl: string) → string`. Build the SW media-proxy URL for an https remote. Relative to page base.
+- `static resolveMediaDisplayUrl(_)` → `system/nostr.Nostr.resolveMediaDisplayUrl` — `resolveMediaDisplayUrl(remoteUrl: string) → string`. Resolve a displayable same-origin URL for remote media. Tries CORS fetch → blob:; falls back to SW proxy URL (no fetch yet — the <img>/<video> src hits the SW).
+- `static userRelays()` → `system/nostr.Nostr.userRelays` — `userRelays() → List<string>`. The relays the user's account reads and publishes through (Chirp also publishes them as a kind-10002 list).
+- `static normalizeRelayUrl(_)` → `system/nostr.Nostr.normalizeRelayUrl` — `normalizeRelayUrl(raw: string) → string?`. A relay address as typed, made usable: a bare host gets `wss://`; null when it is not a ws(s):// URL.
+- `static verifyNip05(_,_)` → `system/nostr.Nostr.verifyNip05` — `verifyNip05(pubkey: string, nip05: string) → "unknown" | "verified" | "failed"`. Whether the NIP-05 address `nip05` names `pubkey`, checked at `https://<domain>/.well-known/nostr.json`.
+- `static parseNip05(_)` → `system/nostr.Nostr.parseNip05` — `parseNip05(fullname: string) → Nip05Address?`. A NIP-05 address ("ada@example.com", or a bare domain) split into its name and domain, or null when it is not one.
+
+## NostrAccount (value, import "system/nostr")
+
+The user's account on Nostr.
+
+- `pubkey` — `pubkey: string`. Its public key (hex).
+- `npub` — `npub: string`. The same key as an npub (NIP-19).
+- `mock` — `mock: bool`. Whether this desktop runs the in-memory network (?mocknostr=1), not real relays.
+
+## NostrNote (value, import "system/nostr")
+
+A signed event from a relay (or published here).
+
+- `id` — `id: string`. Its id: the hex SHA-256 of its signed fields.
+- `pubkey` — `pubkey: string`. The author's public key.
+- `createdAt` — `createdAt: int`. When it was made, in seconds since 1970 (Nostr counts seconds).
+- `kind` — `kind: int`. What it is: 1 a text note, 0 a profile, 3 a follow list, 7 a reaction…
+- `tags` — `tags: List<List<string>>`. Its tags: lists whose first item names the tag ("p", "e", "t"…).
+- `content` — `content: string`. Its content.
+- `sig` — `sig: string`. The author's signature.
+
+## NostrSubscription (class, import "system/nostr")
+
+A live subscription that `subscribe` or `watchDms` made: `cancel` stops it.
+
+- `active` → `system/nostr.NostrSubscription.active` — `active: bool (read-only)`. Whether it is still live.
+- `cancel()` → `system/nostr.NostrSubscription.cancel` — `cancel()`. Stops it.
+
+## DirectMessage (value, import "system/nostr")
+
+A direct message (NIP-17).
+
+- `id` — `id: string`. Its id.
+- `from` — `from: string`. The sender's public key.
+- `to` — `to: string`. The recipient's public key.
+- `text` — `text: string`. The text.
+- `ts` — `ts: num`. When it was sent, in milliseconds since 1970.
+
+## NostrUpload (value, import "system/nostr")
+
+A file uploaded to a Blossom server.
+
+- `id` — `id: string`. The upload's row id in the list of uploads.
+- `sha256` — `sha256: string`. The bytes' SHA-256 (hex): its name on every Blossom server.
+- `url` — `url: string`. Where it can be fetched.
+- `server` — `server: string`. The server that took it.
+- `mime` — `mime: string`. Its type.
+- `size` — `size: int`. Its size in bytes.
+- `uploadedAt` — `uploadedAt: num`. When it was uploaded, in milliseconds since 1970.
+- `sourceApp` — `sourceApp: string`. Who uploaded it.
+- `deletedAt` — `deletedAt: num?`. When it was deleted from its server, or null.
+
+## NostrUri (value, import "system/nostr")
+
+What a `nostr:` link names: a person or a note.
+
+- `pubkey` — `pubkey: string?`. The person's public key (hex), when it names one.
+- `noteId` — `noteId: string?`. The note's id (hex), when it names one.
+
+## Nip05Address (value, import "system/nostr")
+
+A NIP-05 address split in two.
+
+- `name` — `name: string`. The name before the "@" ("_" for a bare domain).
+- `domain` — `domain: string`. The domain.
+
 ## Notify (service, import "system/notify")
 
 Shows a small notice in the corner of the desktop that goes away by itself.
@@ -3695,7 +3792,7 @@ YoreNet, the desktop's peer-to-peer network: whether it is online, coming online
 - `static noteActivity(_)` → `system/yorenet.YoreNet.noteActivity` — `noteActivity(direction: string?)`. Flashes the tray's traffic glyph: data just moved ("tx" or "rx"; at most ten flashes a second).
 - `static getRelayCount()` → `system/yorenet.YoreNet.getRelayCount` — `getRelayCount() → num`. How many of the relays that introduce peers to each other are connected (0 offline).
 - `static getConnections()` → `system/yorenet.YoreNet.getConnections` — `getConnections() → List<JoinedRoom>`. Every room the desktop is in now, with its peers (Internals' Network tab).
-- `static getMessageLog()` → `system/yorenet.YoreNet.getMessageLog` — `getMessageLog() → List<NetworkMessage>`. The last 500 messages the desktop sent and received on YoreNet, oldest first.
+- `static getMessageLog()` → `system/yorenet.YoreNet.getMessageLog` — `getMessageLog() → List<NetworkMessage>`. The last 500 messages the desktop sent and received on YoreNet, oldest first (a program sees no payloads).
 - `static clearMessageLog()` → `system/yorenet.YoreNet.clearMessageLog` — `clearMessageLog()`. Empties the message log.
 
 ## PeerStats (value, import "system/yorenet")
@@ -3736,7 +3833,7 @@ One message the desktop sent or received on YoreNet.
 - `peerId` — `peerId: string?`. Who sent it (received messages), or null.
 - `target` — `target: string?`. Who it was sent to (null: everyone in the room).
 - `size` — `size: num`. Its approximate size in bytes.
-- `payload` — `payload: any`. What it carried, as a value (bytes are shown as "<n bytes>").
+- `payload` — `payload: any`. What it carried, as a value (bytes are shown as "<n bytes>"); null for a program, which sees traffic, not content.
 
 ## NetworkStateChangeEvent (value, import "system/yorenet")
 

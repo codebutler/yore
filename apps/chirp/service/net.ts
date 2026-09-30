@@ -1,4 +1,4 @@
-// apps/chirp/service/net.ts — Chirp networking via sdk/system/nostr/internal/ (NDK or ?mocknostr=1).
+// apps/chirp/service/net.ts — Chirp networking over the system Nostr service (NDK or ?mocknostr=1).
 // No Trystero. Maps NIP-01 ↔ ChirpEvent for the existing UI store.
 
 import {
@@ -6,13 +6,15 @@ import {
   currentIdentity as current,
 } from "../../../sdk/system/identity.ts";
 import {
-  ensureNostr,
+  blossomUpload as uploadMedia,
+  publish,
+  query,
+  resolveMediaDisplayUrl,
+  setUserRelays,
+  subscribe,
   type NostrFilter,
-  type NostrHandle,
   type NostrNote,
-} from "../../../sdk/system/nostr/internal/ensure.ts";
-import { blossomUpload } from "../../../sdk/system/nostr/internal/blossom.ts";
-import { resolveMediaDisplayUrl } from "../../../sdk/system/nostr/internal/media-url.ts";
+} from "../../../sdk/system/nostr.ts";
 import { now } from "../../../sdk/std/time.ts";
 import {
   putSeen,
@@ -43,7 +45,11 @@ import {
 import { sanitizeProfile } from "./protocol.ts";
 import type { ChirpEvent, ProfileEvent, RosterEntry } from "../store.js";
 import type { MediaRec } from "./store.ts";
-import { setUserRelays } from "../../../sdk/system/nostr/internal/relays.ts";
+
+/** A stored media blob's bytes, as the Nostr service uploads them. */
+async function bytesOf(blob: Blob): Promise<Uint8Array> {
+  return new Uint8Array(await blob.arrayBuffer());
+}
 
 /** Cap on public Network sample events accepted per session start. */
 const NETWORK_SAMPLE_CAP = 40;
@@ -55,7 +61,6 @@ export interface NetHooks {
   onDm?: (ev: NostrNote) => void;
 }
 
-let handle: NostrHandle | null = null;
 let unsubs: Array<() => void> = [];
 let hooks: NetHooks | null = null;
 let started = false;
@@ -107,7 +112,7 @@ async function ingestNote(note: NostrNote, run = lifecycle): Promise<void> {
       id: note.id,
       kind: "delete",
       author: note.pubkey,
-      ts: note.created_at * 1000,
+      ts: note.createdAt * 1000,
       targets: ids,
     } as ChirpEvent);
     return;
@@ -130,9 +135,6 @@ export async function start(h: NetHooks): Promise<void> {
   const run = ++lifecycle;
   await loadOrCreate();
   if (run !== lifecycle) return;
-  const nextHandle = await ensureNostr();
-  if (run !== lifecycle) return;
-  handle = nextHandle;
   const me = current()!;
   const follows = await getFollows();
   if (run !== lifecycle) return;
@@ -155,7 +157,7 @@ export async function start(h: NetHooks): Promise<void> {
       ],
       limit: 200,
     },
-    { "#p": [me.pubkey], kinds: [NIP.TEXT, NIP.REPOST, NIP.REACTION], limit: 100 },
+    { taggedPubkeys: [me.pubkey], kinds: [NIP.TEXT, NIP.REPOST, NIP.REACTION], limit: 100 },
   ];
   if (followPks.length) {
     baseFilters.push({
@@ -164,22 +166,24 @@ export async function start(h: NetHooks): Promise<void> {
       limit: 300,
     });
   }
-  unsubs.push(handle.subscribe(baseFilters, (ev) => void ingestNote(ev, run)));
+  const own = await subscribe(baseFilters, (ev) => void ingestNote(ev, run));
+  if (run !== lifecycle) return own.cancel();
+  unsubs.push(() => own.cancel());
 
   // Network sample — separate throttled public kind:1 subscription.
   let networkLeft = NETWORK_SAMPLE_CAP;
   const followSet = new Set(followPks);
-  unsubs.push(
-    handle.subscribe([{ kinds: [NIP.TEXT], limit: NETWORK_SAMPLE_CAP }], (ev) => {
-      if (followSet.has(ev.pubkey) || ev.pubkey === me.pubkey) {
-        void ingestNote(ev, run);
-        return;
-      }
-      if (networkLeft <= 0) return;
-      networkLeft -= 1;
+  const sample = await subscribe([{ kinds: [NIP.TEXT], limit: NETWORK_SAMPLE_CAP }], (ev) => {
+    if (followSet.has(ev.pubkey) || ev.pubkey === me.pubkey) {
       void ingestNote(ev, run);
-    }),
-  );
+      return;
+    }
+    if (networkLeft <= 0) return;
+    networkLeft -= 1;
+    void ingestNote(ev, run);
+  });
+  if (run !== lifecycle) return sample.cancel();
+  unsubs.push(() => sample.cancel());
 
   // Seed roster from follows (Nostr has no live presence).
   h.onRoster?.(follows.map((f) => ({ pubkey: f.pubkey, screenName: f.screenName })));
@@ -203,7 +207,6 @@ export function stop(): void {
   unsubs = [];
   hooks = null;
   started = false;
-  handle = null;
 }
 
 export async function post(
@@ -211,7 +214,6 @@ export async function post(
   media?: { hash: string; mime: string; w?: number; h?: number },
 ): Promise<ChirpEvent> {
   await loadOrCreate();
-  if (!handle) handle = await ensureNostr();
   let mediaUrl: string | undefined;
   let mediaHash = media?.hash;
   let mediaMime = media?.mime;
@@ -220,7 +222,10 @@ export async function post(
   if (media?.hash) {
     const local = await getMedia(media.hash);
     if (local) {
-      const up = await blossomUpload(local.blob, { sourceApp: "chirp", mime: media.mime });
+      const up = await uploadMedia(await bytesOf(local.blob), {
+        sourceApp: "chirp",
+        mime: media.mime,
+      });
       mediaUrl = up.url;
       mediaHash = up.sha256;
     }
@@ -233,7 +238,7 @@ export async function post(
     mediaW,
     mediaH,
   });
-  const note = await handle.publish(partial);
+  const note = await publish(partial);
   const ev = noteToChirpEvent(note)!;
   await putMyEvent(ev);
   await putSeen(ev);
@@ -247,10 +252,9 @@ export async function reply(
   _parentAuthor: string,
 ): Promise<ChirpEvent> {
   await loadOrCreate();
-  if (!handle) handle = await ensureNostr();
   // Look up root from known parent if we have it in seen — fall back to parentId.
   const partial = buildTextNote({ text, replyTo: parentId, rootId: parentId });
-  const note = await handle.publish(partial);
+  const note = await publish(partial);
   const ev = noteToChirpEvent(note)!;
   await putMyEvent(ev);
   await putSeen(ev);
@@ -268,8 +272,7 @@ export async function react(
   targetAuthor: string,
   content = "+",
 ): Promise<ChirpEvent> {
-  if (!handle) handle = await ensureNostr();
-  const note = await handle.publish(buildReaction(targetId, targetAuthor, content));
+  const note = await publish(buildReaction(targetId, targetAuthor, content));
   const ev = noteToChirpEvent(note)!;
   await putMyEvent(ev);
   await putSeen(ev);
@@ -282,8 +285,7 @@ export async function repost(
   targetAuthor: string,
   comment = "",
 ): Promise<ChirpEvent> {
-  if (!handle) handle = await ensureNostr();
-  const note = await handle.publish(buildRepost(targetId, targetAuthor, comment));
+  const note = await publish(buildRepost(targetId, targetAuthor, comment));
   const ev = noteToChirpEvent(note)!;
   await putMyEvent(ev);
   await putSeen(ev);
@@ -309,8 +311,7 @@ export async function search(
 }
 
 export async function deleteNote(ids: string[], reason = ""): Promise<void> {
-  if (!handle) handle = await ensureNostr();
-  await handle.publish(buildDelete(ids, reason));
+  await publish(buildDelete(ids, reason));
 }
 
 export async function publishProfile(raw: {
@@ -323,10 +324,9 @@ export async function publishProfile(raw: {
   avatarBlob?: Blob;
   avatar?: { hash: string; mime?: string };
 }): Promise<ProfileEvent> {
-  if (!handle) handle = await ensureNostr();
   let picture = raw.picture;
   if (raw.avatarBlob) {
-    const up = await blossomUpload(raw.avatarBlob, {
+    const up = await uploadMedia(await bytesOf(raw.avatarBlob), {
       sourceApp: "chirp",
       mime: raw.avatarBlob.type,
     });
@@ -334,7 +334,7 @@ export async function publishProfile(raw: {
   } else if (raw.avatar?.hash) {
     const local = await getMedia(raw.avatar.hash);
     if (local?.blob) {
-      const up = await blossomUpload(local.blob, {
+      const up = await uploadMedia(await bytesOf(local.blob), {
         sourceApp: "chirp",
         mime: raw.avatar.mime || local.mime,
       });
@@ -347,7 +347,7 @@ export async function publishProfile(raw: {
     bio: raw.bio,
     links: raw.links || (website ? [website] : []),
   });
-  const note = await handle.publish(
+  const note = await publish(
     buildMetadata({
       name: sanitized.name,
       bio: sanitized.bio,
@@ -363,26 +363,22 @@ export async function publishProfile(raw: {
 }
 
 export async function publishFollows(pubkeys: string[]): Promise<void> {
-  if (!handle) handle = await ensureNostr();
-  await handle.publish(buildContacts(pubkeys));
+  await publish(buildContacts(pubkeys));
   await setFollows(pubkeys.map((pubkey) => ({ pubkey })));
 }
 
 export async function publishMutes(pubkeys: string[]): Promise<void> {
-  if (!handle) handle = await ensureNostr();
-  await handle.publish(buildMuteList(pubkeys));
+  await publish(buildMuteList(pubkeys));
 }
 
 export async function publishBookmarks(eventIds: string[]): Promise<void> {
-  if (!handle) handle = await ensureNostr();
-  await handle.publish(buildBookmarkList(eventIds));
+  await publish(buildBookmarkList(eventIds));
 }
 
 /** Publish NIP-65 kind 10002 and persist local bootstrap override. */
 export async function publishRelayList(urls: string[]): Promise<void> {
-  setUserRelays(urls);
-  if (!handle) handle = await ensureNostr();
-  await handle.publish(buildRelayList(urls));
+  await setUserRelays(urls);
+  await publish(buildRelayList(urls));
 }
 
 /** Resolve media for display — local IDB blob, else remote URL via COEP proxy. */
@@ -452,9 +448,8 @@ export async function searchNetwork(
   q: string,
   onResult?: (e: ChirpEvent) => void,
 ): Promise<ChirpEvent[]> {
-  if (!handle) handle = await ensureNostr();
   try {
-    const notes = await handle.query([{ kinds: [NIP.TEXT], search: q, limit: 50 }]);
+    const notes = await query([{ kinds: [NIP.TEXT], search: q, limit: 50 }]);
     const out: ChirpEvent[] = [];
     for (const n of notes) {
       const ev = noteToChirpEvent(n);

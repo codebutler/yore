@@ -32,6 +32,7 @@
  */
 
 import type { JsonValue } from "../std/json-value.ts";
+import type { Program } from "../system/program/internal/program.ts";
 import { ensureOnline } from "../system/yorenet.ts";
 import { getTrystero, SELF } from "../system/yorenet/internal/fabric.ts";
 
@@ -51,6 +52,10 @@ export interface JoinOptions {
   readonly password?: string;
   /** Leaves the room when aborted (its program ended). */
   readonly signal?: AbortSignal;
+  /** The program joining (the caller supplies it): a program may not use
+   *  another `yore-` namespace than its own `yore-rooms` (those are the
+   *  desktop's apps' rooms: Buzz, Mail, Beacon…). */
+  readonly program?: Program;
 }
 
 /** A message a peer sent on a channel. */
@@ -450,11 +455,16 @@ export class Room {
  */
 export async function join(name: string, options: JoinOptions = {}): Promise<Room> {
   if (!name) throw new Error("Rooms.join needs a room name.");
+  const app = options.app || PROGRAM_APP;
+  if (options.program && app !== PROGRAM_APP && app.startsWith("yore-"))
+    throw new Error(
+      `Rooms.join: "${app}" belongs to the desktop; a program's app may not start with "yore-".`,
+    );
   await ensureOnline();
   const trystero = getTrystero();
   const native = trystero.joinRoom(
     {
-      appId: options.app || PROGRAM_APP,
+      appId: app,
       ...(options.password ? { password: options.password } : {}),
     },
     name,

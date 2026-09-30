@@ -47,7 +47,12 @@ import type {
   DesignSize,
   DesignTool,
 } from "../../sdk/gui/design-surface-geom.ts";
-import type { PropertyEdit, PropertySection, PropertyValues } from "../../sdk/gui/toolkit.ts";
+import type {
+  PropertyEdit,
+  PropertySection,
+  PropertyValue,
+  PropertyValues,
+} from "../../sdk/gui/toolkit.ts";
 import { createHistory, type HistoryLabel, type HistoryTimeline } from "../../sdk/lib/history.ts";
 import { FORMAT_COMMANDS } from "./format.ts";
 import {
@@ -391,6 +396,15 @@ export interface WrenchStore {
    *  other controls (one step, "Add <name>"). The message to show when the
    *  name is refused, or null. */
   addNamedControl(type: string, name: string): string | null;
+  /** The same for a script (`Wrench.addControl`): `name` may be left out
+   *  (the Toolbox's next name, `button3`). The control's id and name, or the
+   *  message to show when refused. */
+  addControlBelow(type: string, name?: string): { id: string; name: string } | { error: string };
+  /** Set one property of the form ("") or a control, as the Properties
+   *  window's commit does (the same checks, one named step), without
+   *  touching the selection. `name` renames through the rename engine. The
+   *  refusal, or null. */
+  setObjectProperty(id: string, key: string, value: PropertyValue): string | null;
   /** Tab-order view: give a control the next place in the Tab order (one
    *  undo step). */
   setTabIndex(id: string, index: number): boolean;
@@ -1434,12 +1448,16 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       return { caret: edit.caret };
     },
     addNamedControl(type, name) {
+      const added = this.addControlBelow(type, name);
+      return "error" in added ? added.error : null;
+    },
+    addControlBelow(type, name) {
       if (readOnly.get() || running.get())
-        return "The program is running. End it to edit the form.";
+        return { error: "The program is running. End it to edit the form." };
       dropPreview();
       const current = doc.get();
-      const refused = validateControlName(current, name);
-      if (refused) return refused;
+      const refused = name === undefined ? null : validateControlName(current, name);
+      if (refused) return { error: refused };
       // Below every control on the form itself, at the grid's first column;
       // the form grows to hold it.
       const bottom = current.controls
@@ -1449,9 +1467,39 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       const height = y + controlType(type).defaultSize.height + 10;
       const base =
         current.form.height < height ? { ...current, form: { ...current.form, height } } : current;
-      const added = addControl(base, type, { rect: { x: 10, y }, name });
-      record(added.doc, `Add ${name}`);
+      const added = addControl(base, type, { rect: { x: 10, y }, ...(name ? { name } : {}) });
+      record(added.doc, `Add ${added.control.name}`);
       selection.set([added.control.id]);
+      return { id: added.control.id, name: added.control.name };
+    },
+    setObjectProperty(id, key, value) {
+      if (readOnly.get() || running.get())
+        return "The program is running. End it to edit the form.";
+      if (key === "name") return this.renameObject(id, String(value));
+      dropPreview();
+      const base = doc.get();
+      const ids = id ? [id] : [];
+      const spec = specsFor(base, ids).find((p) => p.key === key);
+      if (!spec) {
+        const keys = specsFor(base, ids).map((p) => p.key);
+        return `${id ? (base.controls.find((c) => c.id === id)?.name ?? id) : base.form.name} has no property ${key}. Its properties are ${keys.join(", ")}.`;
+      }
+      let next: FormDoc;
+      try {
+        next = applyPropertyEdit(
+          base,
+          ids,
+          key,
+          value,
+          "commit",
+          reservedNames,
+          elsewhere(),
+          laidOut,
+        );
+      } catch (err) {
+        return (err as Error).message;
+      }
+      record(next, propertyStepName(spec, value));
       return null;
     },
     addProcedure(kind, name, params = []) {

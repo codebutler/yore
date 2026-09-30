@@ -14,6 +14,7 @@ import { APP_TABLE } from "../../../shell/app-table.ts";
 import { wrenchLanguageProvider } from "../../../apps/wrench/language-provider.ts";
 import type { AppsRegistry } from "../../system/scripting/internal/dictionary-model.ts";
 import {
+  buzzDocExamples,
   buzzSeeds,
   docExamples,
   helpExamples,
@@ -78,6 +79,13 @@ describe("every shipped Wren text imports what it uses", () => {
     const texts = [...helpExamples(), ...docExamples()].filter((t) => !t.error);
     expect(texts.length).toBeGreaterThan(400);
     expect(texts.flatMap((t) => importProblems(t))).toEqual([]);
+  });
+
+  test("the Buzz scripting guide's examples, over Buzz's prelude", () => {
+    const prelude = [{ id: "buzz-prelude", source: BUZZ_PRELUDE }];
+    const texts = buzzDocExamples().filter((t) => !t.error);
+    expect(texts.length).toBeGreaterThan(3);
+    expect(texts.flatMap((t) => importProblems(t, prelude))).toEqual([]);
   });
 
   test("every Wrench sample, every unit", () => {

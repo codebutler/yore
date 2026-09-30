@@ -1,0 +1,19 @@
+blog/2026-09-30-a-grammar-that-leaves-no-trace.md
+  s_1a5e6f788db575::t_0e124578f5afe3 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "9ad86f8bdde6bd3ac3dbc2fc6deb273aaf195997",
+  "prompts": {},
+  "sessions": {
+    "s_1a5e6f788db575": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f024959d-9f51-4986-a315-37a15523d936",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

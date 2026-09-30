@@ -3,7 +3,9 @@
 
 import { classRef, ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { Color } from "../../std/color/Color.ts";
 import { MenuClickEvent } from "./MenuClickEvent.ts";
+import { MenuOpenEvent } from "./MenuOpenEvent.ts";
 
 const self = classRef("Menu");
 export const Menu = defineClass("Menu", {
@@ -27,6 +29,14 @@ export const Menu = defineClass("Menu", {
     checked: prop(t.bool, "Shows or clears the item's check mark.", {
       wren: { get: "return this.isChecked()", set: "this.checked(value)" },
     }),
+    indicator: prop(
+      t.optional(t.enum(["check", "radio"])),
+      "Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.",
+      {
+        wren: { get: "return this.getIndicator()", set: "this.indicator(value)" },
+        docs: '```wren\nimport "gui/toolkit" for Menu\nvar dark = Menu.new("Dark").indicator("radio").checked(true)\nSystem.print(dark.indicator) //> radio\n```',
+      },
+    ),
     enabled: prop(t.bool, "Lets the item be picked, or greys it out (its shortcut does nothing).", {
       wren: { get: "return this.isEnabled()", set: "this.enabled(value)" },
     }),
@@ -35,6 +45,35 @@ export const Menu = defineClass("Menu", {
       "Puts the item in its menu, or leaves it out. A hidden menu can still pop up its own items.",
       { wren: { get: "return this.isVisible()", set: "this.visible(value)" } },
     ),
+    icon: prop(
+      t.optional(t.string),
+      'Sets the glyph before the item\'s text (an icon name, "save"); null for none.',
+      { wren: { get: "return this.getIcon()", set: "this.icon(value)" } },
+    ),
+    trailingIcon: prop(
+      t.optional(t.string),
+      "Sets a dim glyph at the item's end (a star on the default choice); null for none.",
+      { wren: { get: "return this.getTrailingIcon()", set: "this.trailingIcon(value)" } },
+    ),
+    swatch: prop(
+      t.optional(t.value(Color)),
+      "Shows a colour chip before the item's text (a colour choice) in place of a glyph; null for none.",
+      { wren: { get: "return this.getSwatch()", set: "this.swatch(value)" } },
+    ),
+    keepOpen: prop(
+      t.bool,
+      "Keeps the menu open when the item is picked (a setting to try in place).",
+      { wren: { get: "return this.isKeepOpen()", set: "this.keepOpen(value)" } },
+    ),
+    header: prop(t.bool, "Makes the item a caption heading the items under it (not pickable).", {
+      wren: { get: "return this.isHeader()", set: "this.header(value)" },
+      docs: '```wren\nimport "gui/toolkit" for Menu\nvar m = Menu.new().add(Menu.new("Appearance").header()).add(Menu.new("Light"))\nSystem.print(m.items()[0].isHeader()) //> true\n```',
+    }),
+    inCommandPalette: prop(
+      t.bool,
+      "Lists the item (and its submenu) in a window's command palette, or leaves it out (true by default; a Recent Files submenu is data, not commands).",
+      { wren: { get: "return this.isInCommandPalette()", set: "this.inCommandPalette(value)" } },
+    ),
     shortcut: prop(
       t.optional(t.string),
       'Sets the key that picks the item while its window has the focus: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window\'s text boxes need the rest).',
@@ -42,6 +81,11 @@ export const Menu = defineClass("Menu", {
         wren: { get: "return this.getShortcut()", set: "this.shortcut(value)" },
         docs: '```wren\nimport "gui/toolkit" for Menu\nSystem.print(Menu.new("Save").shortcut("ctrl+s").shortcut) //> Ctrl+S\n```',
       },
+    ),
+    shortcutHint: prop(
+      t.optional(t.string),
+      'Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window\'s keymap), not by the item. `shortcut()` binds one.',
+      { wren: { get: "return this.getShortcutHint()", set: "this.shortcutHint(value)" } },
     ),
     tag: prop(t.any, "Keeps any value with the item (a file's path on a Recent item).", {
       wren: { get: "return this.getTag()", set: "this.tag(value)" },
@@ -55,10 +99,36 @@ export const Menu = defineClass("Menu", {
   methods: {
     text: method({ value: t.text }, t.void, "Sets what the item shows.", { fluent: true }),
     getText: method({}, t.string, "What the item shows."),
+    bindText: method(
+      { signal: t.any },
+      t.void,
+      "`text()` that follows a signal (for as long as the code that made the item lives — a view's bindings end with the view).",
+      { wren: "Signal.bind_(this, signal) {|v| this.text(v) }\nreturn this", fluent: true },
+    ),
     checked: method({ value: t.bool }, t.void, "Shows or clears the item's check mark.", {
       fluent: true,
     }),
     isChecked: method({}, t.bool, "Whether the item shows a check mark."),
+    bindChecked: method(
+      { signal: t.any },
+      t.void,
+      "`checked()` that follows a signal: an open menu shows the change.",
+      { wren: "Signal.bind_(this, signal) {|v| this.checked(v) }\nreturn this", fluent: true },
+    ),
+    indicator: method(
+      { value: t.optional(t.enum(["check", "radio"])) },
+      t.void,
+      "Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.",
+      {
+        fluent: true,
+        docs: '```wren\nimport "gui/toolkit" for Menu\nvar dark = Menu.new("Dark").indicator("radio").checked(true)\nSystem.print(dark.indicator) //> radio\n```',
+      },
+    ),
+    getIndicator: method(
+      {},
+      t.optional(t.enum(["check", "radio"])),
+      "How the item shows its state, or null.",
+    ),
     enabled: method(
       { value: t.bool },
       t.void,
@@ -66,6 +136,10 @@ export const Menu = defineClass("Menu", {
       { fluent: true },
     ),
     isEnabled: method({}, t.bool, "Whether the item can be picked."),
+    bindEnabled: method({ signal: t.any }, t.void, "`enabled()` that follows a signal.", {
+      wren: "Signal.bind_(this, signal) {|v| this.enabled(v) }\nreturn this",
+      fluent: true,
+    }),
     visible: method(
       { value: t.bool },
       t.void,
@@ -73,6 +147,55 @@ export const Menu = defineClass("Menu", {
       { fluent: true },
     ),
     isVisible: method({}, t.bool, "Whether the item is in its menu."),
+    bindVisible: method({ signal: t.any }, t.void, "`visible()` that follows a signal.", {
+      wren: "Signal.bind_(this, signal) {|v| this.visible(v) }\nreturn this",
+      fluent: true,
+    }),
+    icon: method(
+      { name: t.optional(t.string) },
+      t.void,
+      'Sets the glyph before the item\'s text (an icon name, "save"); null for none.',
+      { fluent: true },
+    ),
+    getIcon: method({}, t.optional(t.string), "The glyph before the item's text, or null."),
+    trailingIcon: method(
+      { name: t.optional(t.string) },
+      t.void,
+      "Sets a dim glyph at the item's end (a star on the default choice); null for none.",
+      { fluent: true },
+    ),
+    getTrailingIcon: method({}, t.optional(t.string), "The glyph at the item's end, or null."),
+    swatch: method(
+      { color: t.optional(t.value(Color)) },
+      t.void,
+      "Shows a colour chip before the item's text (a colour choice) in place of a glyph; null for none.",
+      { fluent: true },
+    ),
+    getSwatch: method({}, t.optional(t.value(Color)), "The item's colour chip, or null."),
+    keepOpen: method(
+      { on: t.optional(t.bool) },
+      t.void,
+      "Keeps the menu open when the item is picked (a setting to try in place).",
+      { fluent: true },
+    ),
+    isKeepOpen: method({}, t.bool, "Whether picking the item leaves the menu open."),
+    header: method(
+      { on: t.optional(t.bool) },
+      t.void,
+      "Makes the item a caption heading the items under it (not pickable).",
+      {
+        fluent: true,
+        docs: '```wren\nimport "gui/toolkit" for Menu\nvar m = Menu.new().add(Menu.new("Appearance").header()).add(Menu.new("Light"))\nSystem.print(m.items()[0].isHeader()) //> true\n```',
+      },
+    ),
+    isHeader: method({}, t.bool, "Whether the item is a caption."),
+    inCommandPalette: method(
+      { on: t.bool },
+      t.void,
+      "Lists the item (and its submenu) in a window's command palette, or leaves it out (true by default; a Recent Files submenu is data, not commands).",
+      { fluent: true },
+    ),
+    isInCommandPalette: method({}, t.bool, "Whether the item is listed in a command palette."),
     shortcut: method(
       { value: t.optional(t.string) },
       t.void,
@@ -83,6 +206,13 @@ export const Menu = defineClass("Menu", {
       },
     ),
     getShortcut: method({}, t.optional(t.string), 'The item\'s shortcut ("Ctrl+S"), or null.'),
+    shortcutHint: method(
+      { hint: t.optional(t.string) },
+      t.void,
+      'Shows a key that runs the same command, as display text ("⇧⌘Z", "Ctrl+Shift+F8") — a hint only: the key is bound where the command is (a window\'s keymap), not by the item. `shortcut()` binds one.',
+      { fluent: true },
+    ),
+    getShortcutHint: method({}, t.optional(t.string), "The item's shortcut hint, or null."),
     tag: method(
       { value: t.any },
       t.void,
@@ -108,11 +238,28 @@ export const Menu = defineClass("Menu", {
       fluent: true,
     }),
     clear: method({}, t.void, "Empties this item's submenu.", { fluent: true }),
+    replaceItems: method(
+      { items: t.list(t.handle(self)) },
+      t.void,
+      "Makes `items` this item's submenu, in order (taking each from wherever it was) — what an `onOpen` that rebuilds its menu calls.",
+      {
+        fluent: true,
+        docs: '```wren\nimport "gui/toolkit" for Menu\nvar m = Menu.new().replaceItems([Menu.new("Cut"), Menu.new("Copy")])\nSystem.print(m.items().count) //> 2\n```',
+      },
+    ),
     click: method({}, t.void, "Picks the item from code: its Click handlers run.", {
       fluent: true,
     }),
   },
   events: {
+    Open: event(
+      { e: t.value(MenuOpenEvent) },
+      "The item's submenu is about to show (or the menu, when it is the one a button or `popupMenu` opens): fill or update it now. A change made here — or at any time while the menu is open — shows at once.",
+      {
+        docs: '```wren\nimport "gui/toolkit" for Menu\nvar recent = Menu.new("Recent")\nrecent.onOpen {|e|\n  recent.clear()\n  recent.add(Menu.new("notes.txt"))\n}\n```',
+      },
+    ),
     Click: event({ e: t.value(MenuClickEvent) }, "The item was picked, or its shortcut pressed."),
   },
+  wrenImports: { "std/signal": ["Signal"] },
 });

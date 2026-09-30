@@ -23,6 +23,7 @@ import {
   Segmented,
   Select,
   Spacer,
+  Menu,
   Toolbar,
   ToolButton,
   ToolbarSeparator,
@@ -334,6 +335,22 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
       .shortcut(opts.shortcut(command))
       .onClick(() => opts.command(command));
   const paused = store.debug?.paused;
+  /** Toggle, then Next / Previous / Clear All — which need a bookmark. */
+  const bookmarkMenu = new Menu();
+  bookmarkMenu.onOpen(() => {
+    const none = editor.bookmarkCount() === 0;
+    bookmarkMenu.replaceItems(
+      bookmarkCommands(editor).map((c, i) =>
+        new Menu(c.label)
+          .icon(c.icon)
+          .enabled(!(i > 0 && none))
+          .onClick(() => {
+            c.run();
+            editor.focus();
+          }),
+      ),
+    );
+  });
   const header = new Toolbar()
     .flexNone()
     .ariaLabel("Code")
@@ -357,7 +374,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
         .icon("bookmark")
         .tooltip("Bookmarks")
         .ariaLabel("Bookmarks")
-        .menu(() => bookmarkMenuItems()),
+        .menu(bookmarkMenu),
     ]);
   /** A menu row that runs an editor command and hands the editor back the
    *  keyboard. */
@@ -390,13 +407,8 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
         readOnly.get(),
       ),
       { separator: true },
-      { label: "Bookmarks", iconName: "bookmark", items: bookmarkMenuItems },
+      { label: "Bookmarks", iconName: "bookmark", items: bookmarkMenu },
     ];
-  }
-  /** Toggle, then Next / Previous / Clear All — which need a bookmark. */
-  function bookmarkMenuItems(): MenuItem[] {
-    const none = editor.bookmarkCount() === 0;
-    return bookmarkCommands(editor).map((c, i) => editRow(c, i > 0 && none));
   }
 
   // ── Text ⇄ store ────────────────────────────────────────────────────────

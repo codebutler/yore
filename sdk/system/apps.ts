@@ -313,11 +313,15 @@ export function registerDynamicApp(
         hide: () => void;
         isVisible: () => boolean;
         openFile(entry: unknown): Promise<void>;
+        openUrl?(url: string | URL, params?: unknown): unknown;
         onQuit: () => void;
       };
     }>;
     contextItems?: () => readonly AppContextItem[];
-  },
+  } & Pick<
+    AppManifest,
+    "scheme" | "opens" | "openExts" | "creates" | "packages" | "verbs" | "events" | "scripting"
+  >,
 ) {
   if (!id || !manifest) throw new Error("registerDynamicApp: id and manifest required");
   if (APPS[id] && !APPS[id]._dynamic) {

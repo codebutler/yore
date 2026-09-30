@@ -199,6 +199,14 @@ export const PROGRAM_ACTIONS = {
   },
   chat: { title: "Chat as You", doing: "chat in rooms as you" },
   yorelink: { title: "Share as You", doing: "share live sessions as you" },
+  sync: {
+    title: "Pair Folders",
+    doing: "sync your folders with other desktops, and read their invites",
+  },
+  packages: {
+    title: "Install Programs",
+    doing: "install and remove packages (large downloads and their data)",
+  },
 } as const;
 
 /** A way a program may act as the user (a `PROGRAM_ACTIONS` key). */

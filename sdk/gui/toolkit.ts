@@ -79,7 +79,6 @@ export { Radio } from "./internal/widgets/radio.ts";
 export { InlineCode } from "./internal/widgets/inline-code.ts";
 export { Progress } from "./internal/widgets/progress.ts";
 export { Slider } from "./internal/widgets/slider.ts";
-export { ShareStatus, type ShareStatusInfo } from "./internal/widgets/share-status.ts";
 export { bindKeyed } from "./internal/bind-keyed.ts";
 export { bindWidget } from "./internal/bind-widget.ts";
 export { each } from "./each.ts";

@@ -672,12 +672,19 @@ The document a window shows: its file, and its content as one value.
 - `isDraft` → `gui/document.Document.isDraft` — `isDraft: bool (read-only)`. Whether it is still an unsaved draft (Save… or a rename keeps it).
 - `edited` → `gui/document.Document.edited` — `edited: bool (read-only)`. Whether it has been changed since it opened.
 - `value` → `gui/document.Document.value` — `value: any (read-only)`. The content: text, or a Map/List for a JSON document.
+- `shareState` → `gui/document.Document.shareState` — `shareState: DocumentShare (read-only)`. Where its YoreLink sharing is: whether it is shared, who hosts it, how many are here.
+- `sharing` → `gui/document.Document.sharing` — `sharing: bool (read-only)`. Whether it is shared in a YoreLink session (the title menu's YoreLink…, or `share`).
+- `editable` → `gui/document.Document.editable` — `editable: bool (read-only)`. Whether `set` may change it now: false for a peer until the host is there, and after they leave.
 - `set(_)` → `gui/document.Document.set` — `set(value: any)`. Replaces the content, as one step of Undo named `label`; marks the document edited and saves it.
 - `set(_,_)` → `gui/document.Document.set` — `set(value: any, label: string?)`. Replaces the content, as one step of Undo named `label`; marks the document edited and saves it.
 - `markEdited()` → `gui/document.Document.markEdited` — `markEdited()`. Marks it edited without changing the content (the close prompt then asks).
 - `save()` → `gui/document.Document.save` — `save()`. Writes it now, rather than when editing pauses.
+- `share()` → `gui/document.Document.share` — `share()`. Shares it: hosts a YoreLink session and shows the invite, as the title menu's YoreLink… does.
+- `stopSharing()` → `gui/document.Document.stopSharing` — `stopSharing()`. Ends its YoreLink session (the host), or leaves it (someone it was shared with).
+- `showShareInfo()` → `gui/document.Document.showShareInfo` — `showShareInfo()`. Shows who is here and the invite (a ShareStatus chip's click).
 - `onChange(_)` → `gui/document.Document.onChange` — `onChange(fn: Fn(e))`. The content changed: by `set` (local), or from elsewhere — Undo, a restored version, a collaborator — when the form should show it.
 - `onPathChange(_)` → `gui/document.Document.onPathChange` — `onPathChange(fn: Fn(e))`. The file was renamed or moved.
+- `onShareChange(_)` → `gui/document.Document.onShareChange` — `onShareChange(fn: Fn(e))`. Its sharing changed: it was shared or stopped, someone came or went, or the host connected or left — when a form should enable or disable its editing (`e.editable`).
 
 ## DocumentChange (value, import "gui/document")
 
@@ -692,6 +699,18 @@ The value changed, and whether this program changed it.
 The document's file moved or was renamed.
 
 - `path` — `path: string`. Its path now.
+- `source` — `source: Document?`. The object the event happened to: the one whose handler or block it is.
+
+## DocumentShare (value, import "gui/document")
+
+Where a document's YoreLink sharing is.
+
+- `sharing` — `sharing: bool`. Whether it is in a YoreLink session.
+- `role` — `role: string`. "host" (this user shares it), "peer" (someone shared it with them) or "" (not shared).
+- `state` — `state: string`. "connecting" (a peer waiting for the host), "connected", "disconnected" (the host left) or "".
+- `editable` — `editable: bool`. Whether `set` may change it now: false for a peer until the host is there.
+- `hostName` — `hostName: string`. The host's screen name, once they have proved who they are ("" before).
+- `memberCount` — `memberCount: num`. How many people are in the session, the user included (0 when not shared).
 - `source` — `source: Document?`. The object the event happened to: the one whose handler or block it is.
 
 ## Gradient (value, import "gui/drawing")
@@ -1534,6 +1553,15 @@ A round status light — online, busy, off.
 - `bindRing(_)` (Wren) — `bindRing(signal: any)`. `ring()` that follows a signal.
 - `glow(_)` → `gui/status.Dot.glow` — `glow(blurColor: Color)`. Makes the dot glow: a soft halo in `blurColor` and a 2px ring.
 - `glow(_,_)` → `gui/status.Dot.glow` — `glow(blurColor: Color, ringColor: Color?)`. Makes the dot glow: a soft halo in `blurColor` and a 2px ring.
+
+## ShareStatus (class is Box, import "gui/status")
+
+The YoreLink chip: while a document is shared, who hosts it and how many are here.
+
+- `static new()` (Wren) — `new()`. A YoreLink chip, hidden until something is shared.
+- `document(_)` → `gui/status.ShareStatus.document` — `document(document: Document)`. Follows `document`'s sharing: shown while it is shared, hidden when it is not, and a click opens its share sheet.
+- `show(_)` → `gui/status.ShareStatus.show` — `show(info: {role: ("host" | "peer")?, state: string?, memberCount: num?, hostName: string?})`. Shows the chip for a session as `info` describes it.
+- `clear()` → `gui/status.ShareStatus.clear` — `clear()`. Hides the chip (nothing is shared).
 
 ## EmptyState (class is Label, import "gui/status")
 
@@ -3819,8 +3847,9 @@ A datagram that arrived on a UDP listener.
 YoreLink: share live values with other people — host a session, send the invite, edit together.
 
 - `static host()` → `net/yorelink.YoreLink.host` — `host() → Session`. Starts a session this program hosts, coming online first; share its `invite` with the people you want in.
-- `static host(_)` → `net/yorelink.YoreLink.host` — `host(options: {name: string?}?) → Session`. Starts a session this program hosts, coming online first; share its `invite` with the people you want in.
+- `static host(_)` → `net/yorelink.YoreLink.host` — `host(options: {name: string?, scheme: string?}?) → Session`. Starts a session this program hosts, coming online first; share its `invite` with the people you want in.
 - `static join(_)` → `net/yorelink.YoreLink.join` — `join(invite: string) → Session`. Joins the session `invite` opens, coming online first; it may edit once `waitForHost` says the host is there.
+- `static join(_,_)` → `net/yorelink.YoreLink.join` — `join(invite: string, options: {scheme: string?}?) → Session`. Joins the session `invite` opens, coming online first; it may edit once `waitForHost` says the host is there.
 
 ## Session (class, import "net/yorelink")
 
@@ -4651,6 +4680,33 @@ A notification with a progress bar, for a job that takes a while.
 - `done(_)` → `system/notify.ProgressNotification.done` — `done(text: string?)`. The job is over: shows text (if given), drops the bar and goes two seconds later.
 - `dismiss()` → `system/notify.ProgressNotification.dismiss` — `dismiss()`. Takes it away now.
 
+## Packages (service, import "system/packages")
+
+Packages: the heavy content apps fetch on demand — encyclopedias, maps, guest systems, language models.
+
+- `static packages()` → `system/packages.Packages.packages` — `packages() → List<PackageInfo>`. Every package the desktop offers, with what is installed (a channel package's live version when online).
+- `static install(_)` → `system/packages.Packages.install` — `install(id: string) → bool`. Installs or updates the package `id` through the Setup wizard; false when the user cancels it.
+- `static remove(_)` → `system/packages.Packages.remove` — `remove(id: string) → bool`. Removes the package `id` (its disc to the Trash, or its cached files), shutting down the app using it first; false when that app would not stop or nothing was installed.
+- `static ensureDisc(_)` → `system/packages.Packages.ensureDisc` — `ensureDisc(id: string) → string`. Makes sure the disc `id` is installed and mounted (the Setup wizard runs only when it must fetch); answers its `/Discs` path.
+- `static ensurePackage(_)` → `system/packages.Packages.ensurePackage` — `ensurePackage(id: string) → string?`. Makes sure the package `id` of either kind is installed; answers a disc's `/Discs` path, or null for cached files.
+- `static ensureApp(_)` → `system/packages.Packages.ensureApp` — `ensureApp(appId: string) → Map<string>`. Makes sure every package the app `appId` declares is installed (a checklist when it has optional ones); answers each disc's path by package id.
+
+## PackageInfo (value, import "system/packages")
+
+A package the desktop offers, and whether it is installed.
+
+- `id` — `id: string`. Its id (what `install`, `remove` and `ensureDisc` take).
+- `title` — `title: string`. Its name.
+- `icon` — `icon: string`. Its glyph (a `px-` icon name).
+- `kind` — `kind: string`. "disc" (a mounted image) or "files" (cached files).
+- `bytes` — `bytes: num`. How much it downloads, in bytes (0 when unknown).
+- `version` — `version: string`. The version the catalog offers.
+- `state` — `state: string`. "missing", "current" or "stale" (an update is available).
+- `installedVersion` — `installedVersion: string?`. The version installed, or null when none is.
+- `owner` — `owner: string?`. The app that uses it (an app id), or null.
+- `ownerTitle` — `ownerTitle: string`. That app's name ("—" when none).
+- `running` — `running: bool`. Whether that app is running now (removing the package shuts it down first).
+
 ## Prefs (service, import "system/prefs")
 
 Keeps a script's own values between runs: small settings, a high score, recent files.
@@ -4950,6 +5006,31 @@ What a Voice's Start event carries.
 What a Voice's End event carries.
 
 - `source` — `source: Voice?`. The object the event happened to: the one whose handler or block it is.
+
+## Sync (service, import "system/sync")
+
+Folder sync: folders this desktop keeps in step with other desktops over YoreNet.
+
+- `static shares()` → `system/sync.Sync.shares` — `shares() → List<SyncShare>`. The folders this desktop syncs.
+- `static createShare(_)` → `system/sync.Sync.createShare` — `createShare(name: string) → SyncShare`. Starts syncing a folder called `name`; share its `invite` with the desktops you want in.
+- `static createShare(_,_)` → `system/sync.Sync.createShare` — `createShare(name: string, options: {localRoot: string?}?) → SyncShare`. Starts syncing a folder called `name`; share its `invite` with the desktops you want in.
+- `static joinShare(_)` → `system/sync.Sync.joinShare` — `joinShare(invite: string) → SyncShare`. Joins the share `invite` opens (a `sync:join?…` link); joining one this desktop is already in answers that one.
+- `static joinShare(_,_)` → `system/sync.Sync.joinShare` — `joinShare(invite: string, options: {localRoot: string?}?) → SyncShare`. Joins the share `invite` opens (a `sync:join?…` link); joining one this desktop is already in answers that one.
+- `static invite(_)` → `system/sync.Sync.invite` — `invite(id: string) → string`. The invite that joins the share `id`: whoever holds it can join and read the folder.
+- `static leaveShare(_)` → `system/sync.Sync.leaveShare` — `leaveShare(id: string)`. Stops syncing the share `id` here (the folder's files stay).
+- `static setSharePaused(_,_)` → `system/sync.Sync.setSharePaused` — `setSharePaused(id: string, paused: bool)`. Pauses or resumes syncing the share `id` on this desktop.
+- `static pathState(_)` → `system/sync.Sync.pathState` — `pathState(path: string) → string`. Whether `path` is syncing now: "idle", "syncing-up" or "syncing-down".
+
+## SyncShare (value, import "system/sync")
+
+A folder this desktop syncs.
+
+- `id` — `id: string`. Its id (what `invite`, `leaveShare` and `setSharePaused` take).
+- `name` — `name: string`. Its name.
+- `localRoot` — `localRoot: string`. The folder kept in step.
+- `paused` — `paused: bool`. Whether syncing is paused here.
+- `lastSyncAt` — `lastSyncAt: num?`. When it last synced, in milliseconds since 1970, or null.
+- `isOwner` — `isOwner: bool`. Whether this desktop started it.
 
 ## Tray (service, import "system/tray")
 

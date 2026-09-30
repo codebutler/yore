@@ -192,7 +192,8 @@ export function onLaunch(program: Program, handler: () => void, options: ListenO
  * ```
  */
 export async function disc(id: string): Promise<string> {
-  const { ensureDisc, CancelError } = await import("./packages.ts");
+  const { ensureDisc } = await import("./packages.ts");
+  const { CancelError } = await import("./packages/cancel.ts");
   try {
     return await ensureDisc(id);
   } catch (error) {

@@ -14,7 +14,7 @@ import {
   windowColor,
   type PopoverHandle,
 } from "../../sdk/gui/toolkit.ts";
-import { CancelError } from "../../sdk/system/packages.ts";
+import { CancelError } from "../../sdk/system/packages/cancel.ts";
 import { readURL } from "../../sdk/system/files.ts";
 import { corpusBase, imagesBase, imagesInstalled } from "./sections.ts";
 import { articleDocument, type OmniaArticle, type ReaderResource } from "./article-document.ts";

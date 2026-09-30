@@ -1512,6 +1512,22 @@ mark and the "Delete this draft?" prompt.
   returns the file's text. A text document is its own plain text, Markdown
   and PDF; a PDF lays out `Exports.pdf`'s text, else `Exports.txt`'s.
   A format nothing answers is a problem in the Problems panel.
+- **YoreLink** in Project Properties ▸ Document lets people share a
+  document live: **YoreLink…** in its title menu (or `document.share()`)
+  hosts a session and shows the invite, a `<scheme>:join?…` link in the
+  app's own **URL scheme** (App ▸ Scheme, which sharing needs). Whoever opens
+  it in the made app gets a window of the document form showing the same
+  document, read only until your copy is connected; every `document.set`
+  reaches everyone, and the form hears the others' changes through
+  `onChange` (local false). The host keeps the file and saves what anyone
+  types. Undo and Revert are off while it is shared. **Stop YoreLink** (or
+  `document.stopSharing()`) ends it.
+- `document.sharing`, `document.editable` and `document.shareState` say
+  where the sharing is, and `document.onShareChange {|e| … }` hears it
+  change — a form turns its editing off while `e.editable` is false. A
+  **ShareStatus** chip (Toolbox ▸ Status) given the document
+  (`shareChip.document(document)`) shows who is here; a click opens the
+  share sheet.
 
 ```wren
 import "gui/form" for Form
@@ -1585,7 +1601,7 @@ searches its address book; opening it puts the library in
 add-in: pick a project, and it adds a signed label and a comment to it
 through Wrench's own verbs), and **Jotter** (a document app: a window per
 `.jot` file, with drafts, Save…, recent files, the close prompt, Undo and
-History, and Export ▸ Markdown, Web Page and PDF).
+History, Export ▸ Markdown, Web Page and PDF, and YoreLink sharing).
 
 ## Panels
 

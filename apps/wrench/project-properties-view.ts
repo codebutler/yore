@@ -512,6 +512,14 @@ export function projectPropertiesBody(
           }),
       ),
     );
+  // The document menu's YoreLink… row: a document shared live (G7.3).
+  const docShare = new Checkbox(
+    "Share documents live: YoreLink… in the title menu, and this.document.share()",
+    current.app.document?.share ?? false,
+  )
+    .m(0)
+    .bindEnabled(hasDoc)
+    .onChange((on) => setDoc({ share: on }));
   const documentTab = new Box()
     .flexCol()
     .gap(10)
@@ -531,8 +539,12 @@ export function projectPropertiesBody(
         "this.document.value is the file's text, or a Map or List; this.document.set(value, label) replaces it as one Undo step and saves it.",
       ),
       row("Export", docExports),
+      row("YoreLink", docShare),
       note(
         "Each format is a row of the document menu's Export. A class Exports answers it: static html(value) returns the file's text. A text document is its own plain text, Markdown and PDF.",
+      ),
+      note(
+        "A shared document's invite opens with the app's URL scheme (App ▸ Scheme). Everyone who opens it gets a window of the document form; theirs is read only until you are connected.",
       ),
       new Label("")
         .size(12)

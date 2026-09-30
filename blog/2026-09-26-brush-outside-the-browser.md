@@ -290,3 +290,18 @@ acceptance test. The useful outcome is a common desktop flow with a real native
 rendering boundary, measured fixes for two expensive paths, and owners that can
 actually finish shutting down. The next performance claim should come from
 another trace of that complete desktop, not from assuming the GPU solved it.
+
+## Removing the migration scaffolding
+
+The final cleanup removed the provisional CPU shell launcher and the implicit
+service defaults it needed. Production startup now supplies a complete set of
+services to the one shared component assembly. Headless component tests declare
+their own fixture services; they cannot accidentally become a second desktop
+startup path. The older Calculator transport and fresh-process Brush persistence
+probes remain because they test distinct contracts.
+
+Window actions now accept semantic windows only. Browser and guest adapters
+resolve their frame handles before entering that policy. Animation and snap
+state have one semantic owner, with the browser's legacy markers retained as
+projections. The browser and native preference adapters also use the same accent
+and palette interpretation while retaining their different observation mechanisms.

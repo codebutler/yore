@@ -1638,6 +1638,7 @@
             "registerSemanticWindow",
             "semanticWindowHandle",
             "semanticWindowForHandle",
+            "requireSemanticWindow",
             "frameStateFor",
             "applyFrameStateFor",
             "captureFrameStateFor",

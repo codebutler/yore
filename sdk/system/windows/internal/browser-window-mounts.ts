@@ -307,10 +307,6 @@ interface BrowserWindowMountState {
       onRevealed?: () => void;
     }
   >;
-  readonly normalRecords: WeakMap<
-    SemanticWindow,
-    { frame: NonNullable<ReturnType<typeof semanticWindowHandle>> }
-  >;
   normalMounts: SemanticWindowMounts | null;
   cascadeIndex: number;
   disposed: boolean;
@@ -445,7 +441,6 @@ export function createDesktopWindowMounts(
     cache,
     mountedWindows,
     fontReadyWindows: new Map(),
-    normalRecords: new WeakMap(),
     normalMounts: null,
     cascadeIndex: 0,
     disposed: false,
@@ -456,12 +451,9 @@ export function createDesktopWindowMounts(
       mountWindow: async (appWindow: SemanticWindow) => {
         const mounted = await dependencies.root.mountWindow(appWindow);
         state.mountedWindows.add(appWindow);
-        const frame = semanticWindowHandle(appWindow);
-        if (frame) state.normalRecords.set(appWindow, { frame });
         appWindow.own(() => {
           state.mountedWindows.delete(appWindow);
           state.fontReadyWindows.delete(appWindow);
-          state.normalRecords.delete(appWindow);
         });
         return mounted;
       },
@@ -1089,7 +1081,7 @@ async function doMountSpecialWindow(
     // tilt in reverse (window-actions.playRevealEffect).
     const onRevealed = manifest.sheet
       ? () => void sheetAppear?.()
-      : () => playRevealEffect([frame]);
+      : () => playRevealEffect([appWindow]);
     if (desktopFontsLoaded()) {
       appWindow.reveal(!!manifest.sheet);
       onRevealed();
@@ -1104,7 +1096,7 @@ async function doMountSpecialWindow(
     // the screen, and floating utility popovers on a phone read as broken
     // (small, off-center, no way to dismiss without precision tapping).
     if (isMobile()) {
-      maximizeWindow(frame);
+      maximizeWindow(appWindow);
     }
     if (typeof manifest.setup === "function") {
       await manifest.setup(appWindow);

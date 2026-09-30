@@ -1,4 +1,3 @@
-import { createDesktopSession } from "../../shell/desktop-session.ts";
 import type { CanvasKit, Surface } from "../../vendor/canvaskit/canvaskit.cjs";
 import type { Dispose } from "../../sdk/gui/widget-kernel.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
@@ -146,7 +145,6 @@ export interface NativeDesktopCatalogChildOptions {
     offer: NativeDesktopSurfaceOffer,
     role: "bootstrap" | "offered",
   ) => NativeDesktopAllocatedSurface | Promise<NativeDesktopAllocatedSurface>;
-  readonly shell?: boolean;
   readonly fixture?: Readonly<{
     appId: string;
     instances: number;
@@ -323,7 +321,6 @@ export class NativeDesktopCatalogChild {
   #mounts: SemanticWindowMounts | null = null;
   #runtime: DesktopRuntime | null = null;
   #releaseRuntimeBinding: Dispose | null = null;
-  #shell: ReturnType<typeof createDesktopSession> | null = null;
   #runtimeScheduler: RuntimeScheduler | null = null;
   #router: DesktopInputRouter | null = null;
   #adapter: NativeDesktopValueAdapter | null = null;
@@ -342,7 +339,6 @@ export class NativeDesktopCatalogChild {
   #textTransferred = false;
   #servicesTransferred = false;
   #fixtureInstancesOpened = 0;
-  #shellBootstrapFinished = false;
   #capturedCheckpoint: PendingCatalogCheckpoint | null = null;
   #pendingCheckpoint: PendingCatalogCheckpoint | null = null;
   readonly #confirmedCheckpointStages = new Set<1 | 2 | 4>();
@@ -749,10 +745,6 @@ export class NativeDesktopCatalogChild {
       this.#pendingRejections.add(offer.generation);
       return;
     }
-    if (!this.#shellBootstrapFinished) {
-      this.#shellBootstrapFinished = true;
-      this.#shell?.finishBootstrap();
-    }
     this.#blockedOffer = offered;
     await this.#retryBlockedOffer();
     this.#assertLifetime(lifetime);
@@ -801,7 +793,6 @@ export class NativeDesktopCatalogChild {
     let releaseRuntimeBinding: Dispose | null = null;
     let router: DesktopInputRouter | null = null;
     let adapter: NativeDesktopValueAdapter | null = null;
-    let shell: ReturnType<typeof createDesktopSession> | null = null;
     this.#textTransferred = true;
     this.#servicesTransferred = true;
     try {
@@ -834,7 +825,7 @@ export class NativeDesktopCatalogChild {
           throw new AggregateError(failures, "Native accepted-close callbacks failed");
       };
       windows = new DesktopWindowSystem(this.#options.scheduler, {
-        windowsChanged: () => shell?.refresh(),
+        windowsChanged: () => {},
         windowOpened: () => {},
         windowClosing: publishBeforeClose,
         windowClosed: (settlement) => {
@@ -899,13 +890,6 @@ export class NativeDesktopCatalogChild {
         },
       });
       releaseRuntimeBinding = bindAppRuntime(runtime);
-      if (this.#options.shell)
-        shell = createDesktopSession({
-          environment: host.environment,
-          runtime,
-          windows,
-          vfs: this.#options.vfs,
-        });
       router = new DesktopInputRouter(
         host.inputRoots,
         windows,
@@ -927,7 +911,6 @@ export class NativeDesktopCatalogChild {
       this.#mounts = mounts;
       this.#runtime = runtime;
       this.#releaseRuntimeBinding = releaseRuntimeBinding;
-      this.#shell = shell;
       this.#router = router;
       this.#adapter = adapter;
     } catch (error) {
@@ -940,7 +923,6 @@ export class NativeDesktopCatalogChild {
           failures.push(cleanupError);
         }
       };
-      await attempt(shell ? () => shell!.dispose() : null);
       await attempt(adapter ? () => adapter!.dispose() : null);
       await attempt(runtime ? () => runtime!.dispose() : null);
       await attempt(releaseRuntimeBinding);
@@ -1423,8 +1405,6 @@ export class NativeDesktopCatalogChild {
         failures.push(error);
       }
     };
-    const shell = this.#shell;
-    this.#shell = null;
     const adapter = this.#adapter;
     const runtime = this.#runtime;
     const releaseRuntimeBinding = this.#releaseRuntimeBinding;
@@ -1446,7 +1426,6 @@ export class NativeDesktopCatalogChild {
     this.#activeIdentity = null;
     this.#closedListeners.clear();
     this.#beforeClose.clear();
-    await attempt(shell ? () => shell.dispose() : null);
     await attempt(adapter ? () => adapter.dispose() : null);
     await attempt(runtime ? () => runtime.dispose() : null);
     await attempt(releaseRuntimeBinding);

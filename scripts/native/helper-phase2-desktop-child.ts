@@ -72,7 +72,6 @@ interface ChildOptions {
 
 type AcceptanceFixture =
   | Readonly<{ kind: "calc" }>
-  | Readonly<{ kind: "desktop"; vfsRoot: string }>
   | Readonly<{
       kind: "brush";
       mode: "draw" | "reopen";
@@ -121,15 +120,8 @@ assert.equal(typeof document, "undefined");
 
 const startedAt = performance.now();
 const resources = resolve(import.meta.dir, "..");
-const developmentRoot = process.env.YORE_NATIVE_DEVELOPMENT_ROOT;
-if (developmentRoot) {
-  assert.ok(isAbsolute(developmentRoot), "Development root must be absolute");
-  assert.equal(resolve(developmentRoot, "scripts/native"), import.meta.dir);
-}
-const canvasKitDirectory = developmentRoot
-  ? resolve(developmentRoot, "vendor/canvaskit")
-  : resolve(resources, "canvaskit");
-const assetDirectory = developmentRoot ?? resolve(resources, "assets");
+const canvasKitDirectory = resolve(resources, "canvaskit");
+const assetDirectory = resolve(resources, "assets");
 const maximumCanvasKitBytes = 96 * 1024 * 1024;
 const maximumSnapshotBytes = 48 * 1024 * 1024;
 const desktopInputAcceptance = process.env.YORE_NATIVE_HELPER_PHASE2_DESKTOP_INPUT === "1";
@@ -185,11 +177,11 @@ async function readAcceptanceFixture(evidencePath: string): Promise<AcceptanceFi
     throw error;
   }
   const value = JSON.parse(source) as Record<string, unknown>;
-  if (value.schema === 1 && (value.kind === "manual" || value.kind === "desktop")) {
+  if (value.schema === 1 && value.kind === "manual") {
     const profileRoot = resolve(homedir(), "Library/Application Support/Yore Native Test");
     if (
-      (value.kind === "manual" &&
-        (typeof value.appId !== "string" || !Object.hasOwn(APPS, value.appId))) ||
+      typeof value.appId !== "string" ||
+      !Object.hasOwn(APPS, value.appId) ||
       typeof value.vfsRoot !== "string" ||
       !isAbsolute(value.vfsRoot)
     )
@@ -201,8 +193,6 @@ async function readAcceptanceFixture(evidencePath: string): Promise<AcceptanceFi
       isAbsolute(fromProfileRoot)
     )
       throw new TypeError("Native desktop manual profile escaped Yore Native Test");
-    if (value.kind === "desktop")
-      return Object.freeze({ kind: "desktop", vfsRoot: resolve(value.vfsRoot) });
     return Object.freeze({
       kind: "manual",
       appId: value.appId as keyof typeof APPS,
@@ -358,9 +348,7 @@ try {
   // evidence. Native profile policy is intentionally not guessed here.
   nativeVfs = createNativeVfs({
     rootDirectory:
-      acceptanceFixture.kind === "brush" ||
-      acceptanceFixture.kind === "manual" ||
-      acceptanceFixture.kind === "desktop"
+      acceptanceFixture.kind === "brush" || acceptanceFixture.kind === "manual"
         ? acceptanceFixture.vfsRoot
         : resolve(dirname(options.evidence), "vfs"),
     catalog: APPS,
@@ -416,106 +404,98 @@ try {
         freePixels: (pixels) => kit.Free(pixels),
       });
     },
-    shell: acceptanceFixture.kind === "desktop",
     fixture:
-      acceptanceFixture.kind === "desktop"
-        ? undefined
-        : acceptanceFixture.kind === "calc"
+      acceptanceFixture.kind === "calc"
+        ? {
+            appId: "calc",
+            instances: 2,
+            arrange: (windows) => {
+              windows[0]?.setGeometry({ left: 20, top: 20 });
+              windows[1]?.setGeometry({ left: 500, top: 20 });
+            },
+            checkpoint: desktopInputAcceptance
+              ? (windows) =>
+                  catalogFixtureCheckpointForDisplays(inspectNativeDesktopCalcDisplays(windows))
+              : undefined,
+          }
+        : acceptanceFixture.kind === "brush"
           ? {
-              appId: "calc",
-              instances: 2,
-              arrange: (windows) => {
-                windows[0]?.setGeometry({ left: 20, top: 20 });
-                windows[1]?.setGeometry({ left: 500, top: 20 });
+              appId: "brush",
+              instances: 1,
+              arrange: (windows) => windows[0]?.setGeometry({ left: 20, top: 20 }),
+              afterOpen: async (context: NativeDesktopCatalogAcceptanceContext) => {
+                const before = snapshotBrushCanvas(context);
+                let routeResults: readonly boolean[] = Object.freeze([]);
+                if (acceptanceFixture.kind === "brush" && acceptanceFixture.mode === "draw") {
+                  const startX = before.rect.left + Math.min(30, before.rect.width / 4);
+                  const startY = before.rect.top + Math.min(30, before.rect.height / 4);
+                  const endX = before.rect.left + Math.min(100, before.rect.width / 2);
+                  const endY = before.rect.top + Math.min(70, before.rect.height / 2);
+                  routeResults = context.routePointer([
+                    Object.freeze({
+                      type: "down" as const,
+                      x: startX,
+                      y: startY,
+                      pointerId: 41,
+                      button: 0,
+                      buttons: 1,
+                      pointerType: "mouse" as const,
+                      primary: true,
+                    }),
+                    Object.freeze({
+                      type: "move" as const,
+                      x: endX,
+                      y: endY,
+                      pointerId: 41,
+                      button: 0,
+                      buttons: 1,
+                      pointerType: "mouse" as const,
+                      primary: true,
+                    }),
+                    Object.freeze({
+                      type: "up" as const,
+                      x: endX,
+                      y: endY,
+                      pointerId: 41,
+                      button: 0,
+                      buttons: 0,
+                      pointerType: "mouse" as const,
+                      primary: true,
+                    }),
+                  ]);
+                }
+                const after = snapshotBrushCanvas(context);
+                if (
+                  acceptanceFixture.kind === "brush" &&
+                  acceptanceFixture.mode === "draw" &&
+                  before.pngSha256 === after.pngSha256
+                )
+                  throw new Error(
+                    "Native Brush synthetic router stroke changed no CanvasKit pixels",
+                  );
+                brushAcceptance = Object.freeze({
+                  mode: acceptanceFixture.mode,
+                  pointerClassification:
+                    acceptanceFixture.mode === "draw" ? "synthetic-router" : "none",
+                  canvasCount: after.canvasCount,
+                  beforeCanvasPngSha256: before.pngSha256,
+                  canvasPngSha256: after.pngSha256,
+                  routeResults,
+                });
               },
-              checkpoint: desktopInputAcceptance
-                ? (windows) =>
-                    catalogFixtureCheckpointForDisplays(inspectNativeDesktopCalcDisplays(windows))
-                : undefined,
             }
-          : acceptanceFixture.kind === "brush"
-            ? {
-                appId: "brush",
-                instances: 1,
-                arrange: (windows) => windows[0]?.setGeometry({ left: 20, top: 20 }),
-                afterOpen: async (context: NativeDesktopCatalogAcceptanceContext) => {
-                  const before = snapshotBrushCanvas(context);
-                  let routeResults: readonly boolean[] = Object.freeze([]);
-                  if (acceptanceFixture.kind === "brush" && acceptanceFixture.mode === "draw") {
-                    const startX = before.rect.left + Math.min(30, before.rect.width / 4);
-                    const startY = before.rect.top + Math.min(30, before.rect.height / 4);
-                    const endX = before.rect.left + Math.min(100, before.rect.width / 2);
-                    const endY = before.rect.top + Math.min(70, before.rect.height / 2);
-                    routeResults = context.routePointer([
-                      Object.freeze({
-                        type: "down" as const,
-                        x: startX,
-                        y: startY,
-                        pointerId: 41,
-                        button: 0,
-                        buttons: 1,
-                        pointerType: "mouse" as const,
-                        primary: true,
-                      }),
-                      Object.freeze({
-                        type: "move" as const,
-                        x: endX,
-                        y: endY,
-                        pointerId: 41,
-                        button: 0,
-                        buttons: 1,
-                        pointerType: "mouse" as const,
-                        primary: true,
-                      }),
-                      Object.freeze({
-                        type: "up" as const,
-                        x: endX,
-                        y: endY,
-                        pointerId: 41,
-                        button: 0,
-                        buttons: 0,
-                        pointerType: "mouse" as const,
-                        primary: true,
-                      }),
-                    ]);
-                  }
-                  const after = snapshotBrushCanvas(context);
-                  if (
-                    acceptanceFixture.kind === "brush" &&
-                    acceptanceFixture.mode === "draw" &&
-                    before.pngSha256 === after.pngSha256
-                  )
-                    throw new Error(
-                      "Native Brush synthetic router stroke changed no CanvasKit pixels",
-                    );
-                  brushAcceptance = Object.freeze({
-                    mode: acceptanceFixture.mode,
-                    pointerClassification:
-                      acceptanceFixture.mode === "draw" ? "synthetic-router" : "none",
-                    canvasCount: after.canvasCount,
-                    beforeCanvasPngSha256: before.pngSha256,
-                    canvasPngSha256: after.pngSha256,
-                    routeResults,
-                  });
-                },
-              }
-            : {
-                appId: acceptanceFixture.appId,
-                instances: 1,
-                arrange: (windows) => windows[0]?.setGeometry({ left: 20, top: 20 }),
-              },
+          : {
+              appId: acceptanceFixture.appId,
+              instances: 1,
+              arrange: (windows) => windows[0]?.setGeometry({ left: 20, top: 20 }),
+            },
   });
   resourcesTransferred = true;
 
   const deadline = startedAt + 12_000;
   let lastSchedulerAt = performance.now();
   let done = false;
-  while (
-    !done &&
-    (acceptanceFixture.kind === "manual" ||
-      acceptanceFixture.kind === "desktop" ||
-      performance.now() < deadline)
-  ) {
+  while (!done && (acceptanceFixture.kind === "manual" || performance.now() < deadline)) {
     const rawEvents = transport.poll();
     pollCalls++;
     if (rawEvents.length) pollBatches++;
@@ -605,7 +585,7 @@ try {
       // (including awaited app onQuit saves) and the instance-owned VFS have
       // both drained. Automated fixtures retain their established evidence
       // ordering and perform VFS cleanup in the common finally block.
-      if (acceptanceFixture.kind === "manual" || acceptanceFixture.kind === "desktop") {
+      if (acceptanceFixture.kind === "manual") {
         await nativeVfs.dispose();
         nativeVfs = null;
         vfsDisposedBeforeShutdownAck = true;
@@ -651,18 +631,16 @@ try {
     catalog: {
       composition: "APPS/createDesktopAppRuntime semantic multi-root",
       acceptanceFixture:
-        acceptanceFixture.kind === "desktop"
-          ? { mode: "desktop", vfsRoot: acceptanceFixture.vfsRoot }
-          : acceptanceFixture.kind === "calc"
-            ? { appId: "calc", instances: 2 }
-            : acceptanceFixture.kind === "brush"
-              ? { appId: "brush", instances: 1, mode: acceptanceFixture.mode }
-              : {
-                  appId: acceptanceFixture.appId,
-                  instances: 1,
-                  mode: "manual",
-                  vfsRoot: acceptanceFixture.vfsRoot,
-                },
+        acceptanceFixture.kind === "calc"
+          ? { appId: "calc", instances: 2 }
+          : acceptanceFixture.kind === "brush"
+            ? { appId: "brush", instances: 1, mode: acceptanceFixture.mode }
+            : {
+                appId: acceptanceFixture.appId,
+                instances: 1,
+                mode: "manual",
+                vfsRoot: acceptanceFixture.vfsRoot,
+              },
       directAppImport: false,
       directCalculatorImport: false,
       brushAcceptance,

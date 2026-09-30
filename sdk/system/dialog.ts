@@ -31,7 +31,7 @@
  * @wren-service
  */
 
-import { semanticWindowHandle } from "./windows/internal/semantic-window.ts";
+import { semanticWindowHandle, requireSemanticWindow } from "./windows/internal/semantic-window.ts";
 
 import { Color } from "../std/color.ts";
 import type { WindowHandle } from "../platform/window.ts";
@@ -416,7 +416,7 @@ export function progressDialog(
 
   Promise.all([import("./windows/mount.ts"), import("./windows.ts"), loadToolkit()]).then(
     ([{ mountWindow }, { destroyWindowGroup }, tk]) => {
-      destroyFn = (frame) => destroyWindowGroup(frame);
+      destroyFn = (frame) => destroyWindowGroup(requireSemanticWindow(frame));
       const { Box, Label, Button, Progress } = tk;
       const mobile = isMobile();
 

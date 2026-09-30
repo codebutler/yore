@@ -13,9 +13,7 @@ import { trayDependencies } from "./tray.ts";
 import { initVolume } from "./volume.ts";
 import { hostsEnabled, setHostedTaskbarDock } from "../../sdk/platform/compositor.ts";
 import { createDesktopSession, type DesktopSessionOptions } from "../desktop-session.ts";
-export function createDesktopShell(
-  options: Pick<DesktopSessionOptions, "environment" | "runtime" | "windows" | "vfs">,
-) {
+export function createDesktopShell(options: Omit<DesktopSessionOptions, "services">) {
   const session = createDesktopSession({
     ...options,
     services: {

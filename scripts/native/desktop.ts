@@ -15,7 +15,7 @@ import type { IdentityRecord } from "../../sdk/system/identity/internal/identity
 import type { NetFsIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { resolve, relative, sep } from "node:path";
 import { type KeyValueStorage, type StorageHost } from "../../sdk/platform/storage-host.ts";
-import { themePalette, ACCENT_IDS } from "../../sdk/platform/theme-palette.ts";
+import { themeAccent, themePreferences } from "../../sdk/platform/theme-palette.ts";
 
 /** Owns the actual native event timer and awaited teardown. A failed pump
  * stops admission immediately and remains a failure after resources close. */
@@ -93,17 +93,9 @@ export function createNativePreferences(
   let disposed = false;
   let dark = initial.dark;
   let reducedMotion = initial.reducedMotion;
-  const readAccent = () => {
-    const saved = storage.local.getItem("yore.accent");
-    return ACCENT_IDS.find((id) => id === saved) ?? "blue";
-  };
+  const readAccent = () => themeAccent(storage.local.getItem("yore.accent"));
   let accent = readAccent();
-  const snapshot = (): ReturnType<UiEnvironmentServices["preferences"]["read"]> =>
-    Object.freeze({
-      palette: themePalette(dark ? "dark" : "light", accent),
-      colorScheme: dark ? "dark" : "light",
-      reducedMotion,
-    });
+  const snapshot = () => themePreferences(dark, reducedMotion, accent);
   let current = snapshot();
   const publish = () => {
     current = snapshot();

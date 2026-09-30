@@ -23,7 +23,7 @@ test("the actual Mail tray producer reaches the shared desktop and its real runt
     import { trayIcons, has } from "./sdk/system/tray.ts";
     import { createMailTray } from "./apps/mail/tray.ts";
     import { APP_TABLE } from "./shell/app-table.ts";
-    import { createDesktopSession } from "./shell/desktop-session.ts";
+    import { desktopSessionFixture } from "./shell/desktop-session-fixture.test.ts";
 
     const host = recordingEnvironment(1024, false);
     const directory = await mkdtemp(join(tmpdir(), "yore-tray-desktop-"));
@@ -47,7 +47,7 @@ test("the actual Mail tray producer reaches the shared desktop and its real runt
       loadDevelopmentHost: async () => { throw Error("No development host"); },
     });
     const unbind = bindAppRuntime(runtime);
-    const desktop = createDesktopSession({ environment: host.environment, runtime, windows, vfs: applicationVfs(vfs) });
+    const desktop = desktopSessionFixture({ environment: host.environment, runtime, windows, vfs: applicationVfs(vfs) });
     let clicks = 0;
     let producer = createMailTray({ onClick: () => { clicks++; } });
     const nodes = (root) => [root, ...root.childNodes.flatMap(nodes)];

@@ -34,7 +34,7 @@ import type { Window } from "../sdk/gui/toolkit.ts";
 import { applicationVfs } from "../sdk/system/files/internal/vfs-instance.ts";
 import { createNativeVfs } from "../sdk/system/files/internal/native-vfs.ts";
 import { installSemanticDocumentPolicy } from "../sdk/system/documents/model.ts";
-import { createDesktopSession } from "./desktop-session.ts";
+import { desktopSessionFixture } from "./desktop-session-fixture.test.ts";
 
 type RuntimeTimer = ReturnType<typeof setTimeout>;
 
@@ -169,7 +169,7 @@ test("desktop menu launches the full catalog and taskbar switches, hides and res
     catalog: APPS,
   });
   await vfs.init();
-  let shell: ReturnType<typeof createDesktopSession> | null = null;
+  let shell: ReturnType<typeof desktopSessionFixture> | null = null;
   const closed = new Set<(settlement: WindowClosedSettlement) => void>();
   const beforeClose = new Map<Window, Set<() => void>>();
   const windowSystem = new DesktopWindowSystem(scheduler, {
@@ -247,7 +247,7 @@ test("desktop menu launches the full catalog and taskbar switches, hides and res
     windowSystem,
     DESKTOP_KEYBOARD_INGRESS_UNAVAILABLE,
   );
-  shell = createDesktopSession({
+  shell = desktopSessionFixture({
     environment: host.environment,
     runtime,
     windows: windowSystem,
@@ -447,22 +447,12 @@ test("desktop menu launches the full catalog and taskbar switches, hides and res
     await settle(() => hasControl("quick-launch-pin-/Home/Library/Launcher/Home"));
     scheduler.advance(500);
     click("quick-launch-pin-/Home/Library/Launcher/Home");
-    await settle(() => hasControl("desktop-error-message"));
-    expect(
-      find("desktop-error-message").tree.scene.get(find("desktop-error-message").id).state.content
-        .text,
-    ).toContain("not available");
-    click("desktop-error-dismiss");
-
+    await settle(() => shell!.errors.length === 1);
+    expect(shell.errors[0]).toBeInstanceOf(Error);
     await selectApp("help");
-    await settle(() => hasControl("desktop-error-message"));
-    expect(
-      find("desktop-error-message").tree.scene.get(find("desktop-error-message").id).state.content
-        .text,
-    ).toBeTruthy();
+    await settle(() => shell!.errors.length === 2);
+    expect(shell.errors[1]).toBeInstanceOf(Error);
     expect(windowSystem.windows()).toHaveLength(5);
-    await capture("unsupported-app");
-    click("desktop-error-dismiss");
     const quit = runtime.quitApp("reversi");
     await sleep(0);
     scheduler.advance(500);

@@ -9,8 +9,8 @@ import { isMobile } from "../../environment/internal/mobile.ts";
 import { emit as busEmit } from "../../bus.ts";
 import { closeEffect, cyberFx, fxEnabled } from "../../appearance/internal/window-effects.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
-import { WindowHandle } from "../../../platform/window.ts";
-import { semanticWindowHandle, semanticWindowForHandle } from "./semantic-window.ts";
+import type { WindowHandle } from "../../../platform/window.ts";
+import { semanticWindowHandle } from "./semantic-window.ts";
 import { clearWindowAnimationState, windowAnimationState } from "./window-state.ts";
 import {
   getWindowClosePrompt,
@@ -36,16 +36,7 @@ const FADE_MS = 150;
  *  WINDOW_FADE_OUT_MS and the frame CSS); the frame is removed when it ends. */
 const CLOSE_MS = 250;
 
-type WindowIdentity = WindowHandle | Window;
-
 export function createWindowActions(windowSystem: DesktopWindowSystem) {
-  function semantic(value: WindowIdentity): Window {
-    if (!(value instanceof WindowHandle)) return value;
-    const win = semanticWindowForHandle(value);
-    if (!win) throw new Error("Window handle has no semantic Window");
-    return win;
-  }
-
   function clusterMembers(win: Window): readonly Window[] {
     return windowSystem.members(win);
   }
@@ -55,7 +46,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
   }
 
   function animating(win: Window): boolean {
-    return semanticWindowHandle(win)?.flag("animating") ?? animationState(win).animating;
+    return animationState(win).animating;
   }
 
   function setAnimating(win: Window, value: boolean): void {
@@ -64,12 +55,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
   }
 
   function snapRegion(win: Window): string | null {
-    const frame = semanticWindowHandle(win);
-    return frame
-      ? frame.flag("snapped")
-        ? frame.snapRegion()
-        : null
-      : animationState(win).snapRegion;
+    return animationState(win).snapRegion;
   }
 
   function setSnapRegion(win: Window, region: string | null): void {
@@ -107,13 +93,9 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     }
   }
 
-  function showWindowGroup(
-    value: WindowIdentity,
-    { bringToFront: shouldBringToFront = true } = {},
-  ): void {
-    const lead = semantic(value);
-    const semanticLead = lead;
-    const shown = windowSystem.show(semanticLead, { bringToFront: shouldBringToFront });
+  function showWindowGroup(value: Window, { bringToFront: shouldBringToFront = true } = {}): void {
+    const lead = value;
+    const shown = windowSystem.show(lead, { bringToFront: shouldBringToFront });
     playRevealEffect(shown);
     const group = lead.group();
     if (group) import("./cluster.ts").then((module) => module.reflowCluster(group));
@@ -127,7 +109,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
    * already draws the plain arrival, so this is a no-op.
    * Sheets and genie restores own their own arrival and must not call this.
    */
-  function playRevealEffect(values: readonly WindowIdentity[]): void {
+  function playRevealEffect(values: readonly Window[]): void {
     if (values.length) busEmit(TOPIC_WINDOW_REVEALED, values);
     if (!values.length || isMobile()) {
       if (values.length) revealDbg("policy-skip", { mobile: isMobile() });
@@ -139,17 +121,17 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       return;
     }
     revealDbg("policy-play", { n: values.length });
-    void host.reveal(effectMembers(values.map(semantic)), cyberFx() ? "interlace" : "fade");
+    void host.reveal(effectMembers(values), cyberFx() ? "interlace" : "fade");
   }
 
-  function requestAttention(value: WindowIdentity): void {
-    const win = semantic(value);
+  function requestAttention(value: Window): void {
+    const win = value;
     if (win.frameState().active && !win.frameState().minimized) return;
     win.applyFrameState({ attention: true });
   }
 
-  function setWindowDirty(value: WindowIdentity, dirty = true): void {
-    const win = semantic(value);
+  function setWindowDirty(value: Window, dirty = true): void {
+    const win = value;
     setWindowDocumentEdited(win, dirty);
     semanticWindowHandle(win)?.setFlags({ dirty });
   }
@@ -172,8 +154,8 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     }).then((value) => value === true);
   }
 
-  function hideWindowGroup(value: WindowIdentity, opts: { skipDirtyCheck?: boolean } = {}): void {
-    const win = semantic(value);
+  function hideWindowGroup(value: Window, opts: { skipDirtyCheck?: boolean } = {}): void {
+    const win = value;
     const semanticWindow = win;
     const registration = windowSystem.registration(semanticWindow);
     if (!registration) return;
@@ -240,10 +222,10 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
   }
 
   function destroyWindowGroup(
-    value: WindowIdentity,
+    value: Window,
     opts: { origin?: WindowEffectRect | null } = {},
   ): void {
-    const win = semantic(value);
+    const win = value;
     const semanticWindow = win;
     if (animating(win)) return;
     const frame = semanticWindowHandle(win);
@@ -258,10 +240,10 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
    * for the close (viewport px) — the close effect starts from it.
    */
   function closeWindow(
-    value: WindowIdentity,
+    value: Window,
     opts: { origin?: WindowEffectRect | null } = {},
   ): Promise<boolean> {
-    const win = semantic(value);
+    const win = value;
     if (animating(win)) return Promise.resolve(false);
     const finish = async () => {
       // Special browser-only surfaces still own a native dismissal action.
@@ -288,16 +270,16 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     return finish();
   }
 
-  function hideSingleWindow(value: WindowIdentity): void {
-    const win = semantic(value);
+  function hideSingleWindow(value: Window): void {
+    const win = value;
     if (!windowSystem.hideMember(win, FADE_MS)) return;
     semanticWindowHandle(win)?.setFlags({ userClosed: true });
     const group = win.group();
     if (group) saveClusterOpenState(group);
   }
 
-  function showSingleWindow(value: WindowIdentity): void {
-    const win = semantic(value);
+  function showSingleWindow(value: Window): void {
+    const win = value;
     if (!windowSystem.showMember(win)) return;
     semanticWindowHandle(win)?.setFlags({ userClosed: false });
     playRevealEffect([win]);
@@ -312,8 +294,8 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     }
   }
 
-  function minimizeWindow(value: WindowIdentity): void {
-    const win = semantic(value);
+  function minimizeWindow(value: Window): void {
+    const win = value;
     if (animating(win)) return;
     {
       const host = effects();
@@ -361,14 +343,14 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     }
   }
 
-  function restoreWindow(value: string | WindowIdentity): void {
+  function restoreWindow(value: string | Window): void {
     const win =
       typeof value === "string"
         ? windowSystem
             .windows()
             .filter((win) => win.lifecycle === "mounted")
             .find((candidate) => semanticWindowHandle(candidate)?.minId() === value)
-        : semantic(value);
+        : value;
     if (!win || animating(win)) return;
     busEmit(TOPIC_WINDOW_RESTORED, win);
     {
@@ -409,15 +391,15 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     }
   }
 
-  function toggleMaximize(value: WindowIdentity): void {
-    const win = semantic(value);
+  function toggleMaximize(value: Window): void {
+    const win = value;
     if (animating(win) || !win.canMaximize()) return;
     if (win.frameState().maximized) unmaximizeWindow(win);
     else maximizeWindow(win);
   }
 
-  function maximizeWindow(value: WindowIdentity): void {
-    const win = semantic(value);
+  function maximizeWindow(value: Window): void {
+    const win = value;
     if (win.frameState().maximized || !win.canMaximize()) return;
     if (snapRegion(win) === null) {
       const { left, top, width, height } = win.authoredGeometry();
@@ -442,8 +424,8 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     }
   }
 
-  function unmaximizeWindow(value: WindowIdentity): void {
-    const win = semantic(value);
+  function unmaximizeWindow(value: Window): void {
+    const win = value;
     if (!win.frameState().maximized) return;
     const apply = () => {
       restoreWindowRect(win);
@@ -457,8 +439,8 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     }
   }
 
-  function snapWindow(value: WindowIdentity, region: string): void {
-    const win = semantic(value);
+  function snapWindow(value: Window, region: string): void {
+    const win = value;
     if (animating(win) || !win.canMaximize()) return;
     const rect = snapRectFor(region, workingArea());
     if (!rect) return;

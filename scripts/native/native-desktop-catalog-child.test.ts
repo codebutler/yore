@@ -182,13 +182,9 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-const unusedAppVfs = Object.freeze({
-  list: async () => [],
-  watch: () => ({ cancel() {} }),
-}) as unknown as AppVfs;
+const unusedAppVfs = Object.freeze({}) as AppVfs;
 
 interface HarnessOptions {
-  readonly shell?: boolean;
   readonly fontReady?: () => Promise<void>;
   readonly beforeAllocate?: (
     role: "bootstrap" | "offered",
@@ -220,7 +216,6 @@ async function harness(options: HarnessOptions = {}) {
     scheduler,
     transport,
     vfs: unusedAppVfs,
-    shell: options.shell,
     maximumCanvasKitBytes: 2 * maximumWidth * 500 * 4,
     maximumSnapshotBytes: maximumWidth * 500 * 4,
     text: {
@@ -295,22 +290,20 @@ async function harness(options: HarnessOptions = {}) {
         },
       };
     },
-    fixture: options.shell
-      ? undefined
-      : {
-          appId: "calc",
-          instances: 2,
-          arrange: (windows) => {
-            if (options.arrange) options.arrange(windows);
-            else {
-              windows[0]?.setGeometry({ left: 20, top: 20 });
-              windows[1]?.setGeometry({ left: 350, top: 20 });
-            }
-          },
-          open: options.openFixture,
-          afterOpen: options.afterOpen,
-          checkpoint: options.checkpoint,
-        },
+    fixture: {
+      appId: "calc",
+      instances: 2,
+      arrange: (windows) => {
+        if (options.arrange) options.arrange(windows);
+        else {
+          windows[0]?.setGeometry({ left: 20, top: 20 });
+          windows[1]?.setGeometry({ left: 350, top: 20 });
+        }
+      },
+      open: options.openFixture,
+      afterOpen: options.afterOpen,
+      checkpoint: options.checkpoint,
+    },
   });
   return {
     child,
@@ -345,24 +338,6 @@ function precompositionLoss(revision: bigint, width = 700) {
 }
 
 describe("native desktop catalog child composition", () => {
-  test("desktop composition owns shell roots across geometry replacement and shutdown", async () => {
-    const fixture = await harness({ shell: true });
-    fixture.child.enqueue([offer(1n, 1n), inputBatch({ kind: 1, ...geometryValue(1n, 0n) })]);
-    await fixture.child.drain();
-    expect(fixture.child.failure).toBeUndefined();
-    expect(fixture.child.evidence.failed).toBe(false);
-    expect(fixture.child.evidence.roots).toBe(2);
-    expect(fixture.child.evidence.windows).toBe(0);
-    expect(listRunningProcesses()).toEqual([]);
-    fixture.child.enqueue([offer(2n, 2n), inputBatch({ kind: 1, ...geometryValue(2n, 0n) })]);
-    await fixture.child.drain();
-    expect(fixture.child.evidence.roots).toBe(2);
-    await fixture.child.dispose();
-    expect(fixture.child.evidence.roots).toBe(0);
-    expect(() => listRunningProcesses()).toThrow("Application runtime has not been composed");
-    expect(fixture.child.evidence.currentCanvasKitBytes).toBe(0);
-  });
-
   test("runs the private acceptance callback against real catalog roots before offered publication", async () => {
     const routed: boolean[][] = [];
     let afterOpenCalls = 0;

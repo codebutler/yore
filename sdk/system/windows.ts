@@ -4,7 +4,6 @@ import { createWindowActions } from "./windows/internal/window-actions.ts";
 function desktopWindowActions() {
   return createWindowActions(desktopWindowSystem());
 }
-import type { WindowHandle } from "../platform/window.ts";
 import type { Window } from "../gui/toolkit.ts";
 import type { WindowEffectRect } from "../platform/renderer/window-effects.ts";
 export {
@@ -16,10 +15,8 @@ export {
 export { TOPIC_WINDOW_CLOSED } from "./windows/internal/window-close-events.ts";
 export const SHOW_HIDE_MS = 500;
 
-type WindowIdentity = WindowHandle | Window;
-
 export function showWindowGroup(
-  value: WindowIdentity,
+  value: Window,
   { bringToFront: shouldBringToFront = true } = {},
 ): void {
   return desktopWindowActions().showWindowGroup(value, { bringToFront: shouldBringToFront });
@@ -33,27 +30,24 @@ export function showWindowGroup(
  * already draws the plain arrival, so this is a no-op.
  * Sheets and genie restores own their own arrival and must not call this.
  */
-export function playRevealEffect(values: readonly WindowIdentity[]): void {
+export function playRevealEffect(values: readonly Window[]): void {
   return desktopWindowActions().playRevealEffect(values);
 }
 
-export function requestAttention(value: WindowIdentity): void {
+export function requestAttention(value: Window): void {
   return desktopWindowActions().requestAttention(value);
 }
 
-export function setWindowDirty(value: WindowIdentity, dirty = true): void {
+export function setWindowDirty(value: Window, dirty = true): void {
   return desktopWindowActions().setWindowDirty(value, dirty);
 }
 
-export function hideWindowGroup(
-  value: WindowIdentity,
-  opts: { skipDirtyCheck?: boolean } = {},
-): void {
+export function hideWindowGroup(value: Window, opts: { skipDirtyCheck?: boolean } = {}): void {
   return desktopWindowActions().hideWindowGroup(value, opts);
 }
 
 export function destroyWindowGroup(
-  value: WindowIdentity,
+  value: Window,
   opts: { origin?: WindowEffectRect | null } = {},
 ): void {
   return desktopWindowActions().destroyWindowGroup(value, opts);
@@ -64,21 +58,21 @@ export function destroyWindowGroup(
  * for the close (viewport px) — the close effect starts from it.
  */
 export function closeWindow(
-  value: WindowIdentity,
+  value: Window,
   opts: { origin?: WindowEffectRect | null } = {},
 ): Promise<boolean> {
   return desktopWindowActions().closeWindow(value, opts);
 }
 
-export function hideSingleWindow(value: WindowIdentity): void {
+export function hideSingleWindow(value: Window): void {
   return desktopWindowActions().hideSingleWindow(value);
 }
 
-export function showSingleWindow(value: WindowIdentity): void {
+export function showSingleWindow(value: Window): void {
   return desktopWindowActions().showSingleWindow(value);
 }
 
-export function minimizeWindow(value: WindowIdentity): void {
+export function minimizeWindow(value: Window): void {
   return desktopWindowActions().minimizeWindow(value);
 }
 
@@ -87,23 +81,23 @@ export function minimizeAllWindows(): void {
   return desktopWindowActions().minimizeAllWindows();
 }
 
-export function restoreWindow(value: string | WindowIdentity): void {
+export function restoreWindow(value: string | Window): void {
   return desktopWindowActions().restoreWindow(value);
 }
 
-export function toggleMaximize(value: WindowIdentity): void {
+export function toggleMaximize(value: Window): void {
   return desktopWindowActions().toggleMaximize(value);
 }
 
-export function maximizeWindow(value: WindowIdentity): void {
+export function maximizeWindow(value: Window): void {
   return desktopWindowActions().maximizeWindow(value);
 }
 
-export function unmaximizeWindow(value: WindowIdentity): void {
+export function unmaximizeWindow(value: Window): void {
   return desktopWindowActions().unmaximizeWindow(value);
 }
 
-export function snapWindow(value: WindowIdentity, region: string): void {
+export function snapWindow(value: Window, region: string): void {
   return desktopWindowActions().snapWindow(value, region);
 }
 

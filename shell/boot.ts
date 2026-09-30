@@ -29,14 +29,19 @@ import {
   prepareGridHighlightTitles,
 } from "../sdk/platform/renderer/desktop-bootstrap.ts";
 import type * as VirtualNetwork from "../sdk/system/vnet.ts";
-import type { DesktopSessionOptions } from "./desktop-session.ts";
+import type { UiEnvironment } from "../sdk/platform/ui-environment.ts";
+import type { AppRuntime } from "../sdk/system/apps/internal/app-runtime.ts";
+import type { AppVfs } from "../sdk/system/files/internal/vfs-instance.ts";
+import type { DesktopWindowSystem } from "../sdk/system/windows/internal/desktop-window-system.ts";
 
 /** One actual desktop feature sequence. Host bootstrap supplies the initialized
  * renderer, storage, and application/window owners; it never assembles features. */
-export type DesktopBootOptions = Pick<
-  DesktopSessionOptions,
-  "environment" | "runtime" | "windows" | "vfs"
->;
+export interface DesktopBootOptions {
+  environment: UiEnvironment;
+  runtime: AppRuntime;
+  windows: DesktopWindowSystem;
+  vfs: AppVfs;
+}
 
 export interface DesktopBoot {
   dispose(): Promise<void>;

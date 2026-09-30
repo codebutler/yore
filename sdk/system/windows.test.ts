@@ -196,7 +196,7 @@ function semanticFrame(
 test("minimize preserves a dirty window without entering close policy", () => {
   const frame = semanticFrame(windowHandle(fakeDirtyWindow()));
 
-  minimizeWindow(frame);
+  minimizeWindow(semanticWindowForHandle(frame)!);
 
   expect(frameStateFor(frame)).toMatchObject({
     minimized: true,
@@ -217,7 +217,7 @@ test("showSingleWindow does not reopen a window closed by its phase-one observer
     }
   });
 
-  showSingleWindow(frame);
+  showSingleWindow(semanticWindowForHandle(frame)!);
 
   expect(frameStateFor(frame)).toMatchObject({ closed: true, visible: false });
 });
@@ -228,7 +228,7 @@ test("showSingleWindow stops when activation disposes its exact registration", (
     if (patch.active === true) unregisterWindow(frame);
   });
 
-  expect(() => showSingleWindow(frame)).not.toThrow();
+  expect(() => showSingleWindow(semanticWindowForHandle(frame)!)).not.toThrow();
   expect(listWindowHandles()).not.toContain(frame);
 });
 
@@ -239,12 +239,12 @@ test("browser close publishes its semantic close event only after the shared pro
   const stop = on(TOPIC_BEFORE_CLOSE, (value) => closing.push(value));
   try {
     setWindowClosePrompt(semantic, async () => false);
-    expect(await closeWindow(frame)).toBe(false);
+    expect(await closeWindow(semanticWindowForHandle(frame)!)).toBe(false);
     expect(closing).toEqual([]);
     expect(frame.isConnected()).toBe(true);
 
     setWindowClosePrompt(semantic, async () => true);
-    expect(await closeWindow(frame)).toBe(true);
+    expect(await closeWindow(semanticWindowForHandle(frame)!)).toBe(true);
     expect(closing).toEqual([semantic]);
     expect(frame.isConnected()).toBe(true);
   } finally {
@@ -264,9 +264,9 @@ test("an accepted native dismissal action reuses low-level detach without prompt
       prompts++;
       return true;
     });
-    frame.setCloseAction(() => destroyWindowGroup(frame));
+    frame.setCloseAction(() => destroyWindowGroup(semanticWindowForHandle(frame)!));
 
-    expect(await closeWindow(frame)).toBe(true);
+    expect(await closeWindow(semanticWindowForHandle(frame)!)).toBe(true);
     expect(prompts).toBe(1);
     expect(closing).toEqual([semantic]);
   } finally {
@@ -283,9 +283,9 @@ test("a reopened window suppresses the old hide completion while a current hide 
     closed.push(settlement),
   );
   try {
-    hideWindowGroup(current, { skipDirtyCheck: true });
-    hideWindowGroup(reopened, { skipDirtyCheck: true });
-    showWindowGroup(reopened, { bringToFront: false });
+    hideWindowGroup(semanticWindowForHandle(current)!, { skipDirtyCheck: true });
+    hideWindowGroup(semanticWindowForHandle(reopened)!, { skipDirtyCheck: true });
+    showWindowGroup(semanticWindowForHandle(reopened)!, { bringToFront: false });
     await Bun.sleep(550);
     expect(frameStateFor(current)).toMatchObject({ closed: true, minimized: true });
     expect(frameStateFor(reopened)).toMatchObject({
@@ -305,7 +305,7 @@ test("a hide completion preserves a replacement timer installed by its observer"
   frame = semanticFrame(windowHandle(fakeDirtyWindow()), (patch) => {
     if (patch.minimized && !replaced) {
       replaced = true;
-      hideWindowGroup(frame, { skipDirtyCheck: true });
+      hideWindowGroup(semanticWindowForHandle(frame)!, { skipDirtyCheck: true });
     }
   });
   const closed: WindowClosedSettlement[] = [];
@@ -313,9 +313,9 @@ test("a hide completion preserves a replacement timer installed by its observer"
     closed.push(settlement),
   );
   try {
-    hideWindowGroup(frame, { skipDirtyCheck: true });
+    hideWindowGroup(semanticWindowForHandle(frame)!, { skipDirtyCheck: true });
     await Bun.sleep(525);
-    showWindowGroup(frame, { bringToFront: false });
+    showWindowGroup(semanticWindowForHandle(frame)!, { bringToFront: false });
     await Bun.sleep(525);
     expect(replaced).toBe(true);
     expect(frameStateFor(frame)).toMatchObject({
@@ -345,7 +345,7 @@ test("adapter destroy settles once after semantic disposal and terminal roster r
     });
   });
   try {
-    destroyWindowGroup(frame);
+    destroyWindowGroup(semanticWindowForHandle(frame)!);
     await Bun.sleep(300);
 
     expect(observed).toEqual([]);
@@ -372,9 +372,9 @@ test("destroy removes and notifies only a wholly current group operation", async
     closed.push(settlement),
   );
   try {
-    destroyWindowGroup(current);
-    destroyWindowGroup(reopened);
-    showWindowGroup(reopened, { bringToFront: false });
+    destroyWindowGroup(semanticWindowForHandle(current)!);
+    destroyWindowGroup(semanticWindowForHandle(reopened)!);
+    showWindowGroup(semanticWindowForHandle(reopened)!, { bringToFront: false });
     await Bun.sleep(550);
     expect(current.isConnected()).toBe(false);
     expect(reopened.isConnected()).toBe(true);

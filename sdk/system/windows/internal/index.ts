@@ -247,11 +247,10 @@ export function clampToViewport(
 function clampAllWindows(): void {
   const wa = workingArea();
   for (const m of listSemanticWindows()) {
-    const frame = semanticWindowHandle(m);
     if (
       m.frameState().minimized ||
       m.frameState().maximized ||
-      (frame?.flag("snapped") ?? windowAnimationState(m).snapRegion !== null)
+      windowAnimationState(m).snapRegion !== null
     )
       continue;
     const f = m.frame(),
@@ -269,11 +268,7 @@ function reapplyMaximized(): void {
       m.setGeometry({ left: wa.left, top: wa.top, width: wa.width, height: wa.height });
       if (!isMobile()) frame?.applyHeight(wa.height);
     }
-    const snapped = frame
-      ? frame.flag("snapped")
-        ? frame.snapRegion()
-        : null
-      : windowAnimationState(m).snapRegion;
+    const snapped = windowAnimationState(m).snapRegion;
     if (snapped) {
       const r = snapRectFor(snapped, wa);
       if (r) {

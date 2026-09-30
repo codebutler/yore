@@ -48,7 +48,7 @@ export const Nostr = defineService("Nostr", {
       t.value(NostrNote),
       "Signs `event` as the user and publishes it to their relays; returns it as published.",
       {
-        docs: "A program is asked once whether it may post to Nostr as the user; a\nrefusal is a `PERMISSION_DENIED` error.",
+        docs: "A program is asked once whether it may post to Nostr as the user, and\nseparately before it changes the account itself (the profile, kind 0;\nfollows, 3; deletions, 5; lists, 10000–19999). It may not sign\ncredentials (kinds 22242, 24242, 27235). A refusal is a\n`PERMISSION_DENIED` error.",
       },
     ),
     query: method(
@@ -109,13 +109,14 @@ export const Nostr = defineService("Nostr", {
       t.list(t.value(DirectMessage)),
       "The direct messages this session has sent (and, on the in-memory network, received), with `withPubkey` only when given.",
       {
-        docs: '```wren\nimport "system/nostr" for Nostr\nvar me = Nostr.account().pubkey\nNostr.sendDm(me, "note to self")\nSystem.print(Nostr.directMessages(me)[-1].text) //> note to self\n```',
+        docs: 'A program is asked once whether it may read the user\'s direct messages.\n\n```wren\nimport "system/nostr" for Nostr\nvar me = Nostr.account().pubkey\nNostr.sendDm(me, "note to self")\nSystem.print(Nostr.directMessages(me)[-1].text) //> note to self\n```',
       },
     ),
     watchDms: method(
       { fn: t.fn({ message: t.value(DirectMessage) }) },
       t.handle(NostrSubscription),
       "Calls `fn` with each direct message sent or received from now on.",
+      { docs: "A program is asked once whether it may read the user's direct messages." },
     ),
     blossomUpload: method(
       {
@@ -138,7 +139,23 @@ export const Nostr = defineService("Nostr", {
       { id: t.string },
       t.void,
       "Deletes the upload `id` (from `uploads`) from its server, and marks it deleted.",
-      { docs: "A program is asked once whether it may post to Nostr as the user." },
+      { docs: "A program is asked once whether it may change the user's Nostr account." },
+    ),
+    setUserRelays: method(
+      { urls: t.list(t.string) },
+      t.void,
+      "Sets the relays the user's account reads and publishes through (the defaults when empty).",
+      {
+        docs: "A program is asked once whether it may change the account's relays and\nmedia servers.",
+      },
+    ),
+    setBlossomServers: method(
+      { urls: t.list(t.string) },
+      t.void,
+      "Sets the Blossom servers media is uploaded to, in the order to try them (the defaults when empty).",
+      {
+        docs: "A program is asked once whether it may change the account's relays and\nmedia servers.",
+      },
     ),
     uploads: method(
       { includeDeleted: t.optional(t.bool) },
@@ -171,11 +188,6 @@ export const Nostr = defineService("Nostr", {
       t.list(t.string),
       "The Blossom servers media is uploaded to, in the order tried.",
     ),
-    setBlossomServers: method(
-      { urls: t.list(t.string) },
-      t.void,
-      "Sets the Blossom servers, in the order to try them (the defaults when empty).",
-    ),
     mediaProxyUrl: method(
       { remoteUrl: t.string },
       t.string,
@@ -190,11 +202,6 @@ export const Nostr = defineService("Nostr", {
       {},
       t.list(t.string),
       "The relays the user's account reads and publishes through (Chirp also publishes them as a kind-10002 list).",
-    ),
-    setUserRelays: method(
-      { urls: t.list(t.string) },
-      t.void,
-      "Sets the relays the user's account reads and publishes through (the defaults when empty).",
     ),
     normalizeRelayUrl: method(
       { raw: t.string },

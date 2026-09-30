@@ -2281,17 +2281,17 @@ Nostr, as the user: publish notes signed with their key, read and follow what th
 - `static blossomUpload(_)` → `system/nostr.Nostr.blossomUpload` — `blossomUpload(bytes: bytes) → NostrUpload`. Uploads `bytes` to the first Blossom server that takes them; returns the upload (its `url` is where it is served).
 - `static blossomUpload(_,_)` → `system/nostr.Nostr.blossomUpload` — `blossomUpload(bytes: bytes, options: {mime: string?, servers: List<string>?, sourceApp: string?}?) → NostrUpload`. Uploads `bytes` to the first Blossom server that takes them; returns the upload (its `url` is where it is served).
 - `static deleteUpload(_)` → `system/nostr.Nostr.deleteUpload` — `deleteUpload(id: string)`. Deletes the upload `id` (from `uploads`) from its server, and marks it deleted.
+- `static setUserRelays(_)` → `system/nostr.Nostr.setUserRelays` — `setUserRelays(urls: List<string>)`. Sets the relays the user's account reads and publishes through (the defaults when empty).
+- `static setBlossomServers(_)` → `system/nostr.Nostr.setBlossomServers` — `setBlossomServers(urls: List<string>)`. Sets the Blossom servers media is uploaded to, in the order to try them (the defaults when empty).
 - `static uploads()` → `system/nostr.Nostr.uploads` — `uploads() → List<NostrUpload>`. The media this desktop has uploaded to Blossom servers, newest first; deleted ones only when asked.
 - `static uploads(_)` → `system/nostr.Nostr.uploads` — `uploads(includeDeleted: bool?) → List<NostrUpload>`. The media this desktop has uploaded to Blossom servers, newest first; deleted ones only when asked.
 - `static encodeNpub(_)` → `system/nostr.Nostr.encodeNpub` — `encodeNpub(pubkeyHex: string) → string`. A public key (hex) as an npub (NIP-19).
 - `static decodeNpubOrHex(_)` → `system/nostr.Nostr.decodeNpubOrHex` — `decodeNpubOrHex(input: string) → string?`. The hex public key an npub, nprofile or hex key names, or null when `input` is none of them.
 - `static parseNostrUri(_)` → `system/nostr.Nostr.parseNostrUri` — `parseNostrUri(raw: string) → NostrUri?`. What a NIP-21 `nostr:` link (or a bare npub/note/nprofile/nevent) names, or null when it names nothing.
 - `static blossomServers()` → `system/nostr.Nostr.blossomServers` — `blossomServers() → List<string>`. The Blossom servers media is uploaded to, in the order tried.
-- `static setBlossomServers(_)` → `system/nostr.Nostr.setBlossomServers` — `setBlossomServers(urls: List<string>)`. Sets the Blossom servers, in the order to try them (the defaults when empty).
 - `static mediaProxyUrl(_)` → `system/nostr.Nostr.mediaProxyUrl` — `mediaProxyUrl(remoteUrl: string) → string`. Build the SW media-proxy URL for an https remote. Relative to page base.
 - `static resolveMediaDisplayUrl(_)` → `system/nostr.Nostr.resolveMediaDisplayUrl` — `resolveMediaDisplayUrl(remoteUrl: string) → string`. Resolve a displayable same-origin URL for remote media. Tries CORS fetch → blob:; falls back to SW proxy URL (no fetch yet — the <img>/<video> src hits the SW).
 - `static userRelays()` → `system/nostr.Nostr.userRelays` — `userRelays() → List<string>`. The relays the user's account reads and publishes through (Chirp also publishes them as a kind-10002 list).
-- `static setUserRelays(_)` → `system/nostr.Nostr.setUserRelays` — `setUserRelays(urls: List<string>)`. Sets the relays the user's account reads and publishes through (the defaults when empty).
 - `static normalizeRelayUrl(_)` → `system/nostr.Nostr.normalizeRelayUrl` — `normalizeRelayUrl(raw: string) → string?`. A relay address as typed, made usable: a bare host gets `wss://`; null when it is not a ws(s):// URL.
 - `static verifyNip05(_,_)` → `system/nostr.Nostr.verifyNip05` — `verifyNip05(pubkey: string, nip05: string) → "unknown" | "verified" | "failed"`. Whether the NIP-05 address `nip05` names `pubkey`, checked at `https://<domain>/.well-known/nostr.json`.
 - `static parseNip05(_)` → `system/nostr.Nostr.parseNip05` — `parseNip05(fullname: string) → Nip05Address?`. A NIP-05 address ("ada@example.com", or a bare domain) split into its name and domain, or null when it is not one.
@@ -2628,7 +2628,7 @@ YoreNet, the desktop's peer-to-peer network: whether it is online, coming online
 - `static noteActivity(_)` → `system/yorenet.YoreNet.noteActivity` — `noteActivity(direction: string?)`. Flashes the tray's traffic glyph: data just moved ("tx" or "rx"; at most ten flashes a second).
 - `static getRelayCount()` → `system/yorenet.YoreNet.getRelayCount` — `getRelayCount() → num`. How many of the relays that introduce peers to each other are connected (0 offline).
 - `static getConnections()` → `system/yorenet.YoreNet.getConnections` — `getConnections() → List<JoinedRoom>`. Every room the desktop is in now, with its peers (Internals' Network tab).
-- `static getMessageLog()` → `system/yorenet.YoreNet.getMessageLog` — `getMessageLog() → List<NetworkMessage>`. The last 500 messages the desktop sent and received on YoreNet, oldest first.
+- `static getMessageLog()` → `system/yorenet.YoreNet.getMessageLog` — `getMessageLog() → List<NetworkMessage>`. The last 500 messages the desktop sent and received on YoreNet, oldest first (a program sees no payloads).
 - `static clearMessageLog()` → `system/yorenet.YoreNet.clearMessageLog` — `clearMessageLog()`. Empties the message log.
 
 ## PeerStats (value, import "system/yorenet")
@@ -2669,7 +2669,7 @@ One message the desktop sent or received on YoreNet.
 - `peerId` — `peerId: string?`. Who sent it (received messages), or null.
 - `target` — `target: string?`. Who it was sent to (null: everyone in the room).
 - `size` — `size: num`. Its approximate size in bytes.
-- `payload` — `payload: any`. What it carried, as a value (bytes are shown as "<n bytes>").
+- `payload` — `payload: any`. What it carried, as a value (bytes are shown as "<n bytes>"); null for a program, which sees traffic, not content.
 
 ## NetworkStateChangeEvent (value, import "system/yorenet")
 

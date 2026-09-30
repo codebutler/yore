@@ -29,6 +29,7 @@
 
 import { property as busProperty, emit as busEmit } from "../../bus.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
+import type { Program } from "../../program/internal/program.ts";
 import * as trystero from "../../../../vendor/trystero/trystero.mjs";
 import { probeWebRtcConnectivity } from "../../../platform/network-probe.ts";
 
@@ -530,8 +531,16 @@ export interface NetworkMessage {
   readonly target: string | null;
   /** Its approximate size in bytes. */
   readonly size: number;
-  /** What it carried, as a value (bytes are shown as "<n bytes>"). */
+  /** What it carried, as a value (bytes are shown as "<n bytes>"); null for a program, which sees traffic, not content. */
   readonly payload: JsonValue;
+}
+
+/** Who asks for the message log (the caller supplies it). */
+export interface MessageLogOptions {
+  /** The program asking: a program is shown every message but none of
+   *  their payloads (other apps' IMs and letters travel here). The
+   *  desktop's own code (Internals) passes none and sees everything. */
+  readonly program?: Program;
 }
 
 // A payload as a plain value: bytes and other non-JSON things as text.
@@ -549,8 +558,9 @@ function jsonSafe(v: unknown, depth = 0): JsonValue {
   return String(v);
 }
 
-/** The last 500 messages the desktop sent and received on YoreNet, oldest first. */
-export function getMessageLog(): NetworkMessage[] {
+/** The last 500 messages the desktop sent and received on YoreNet, oldest first (a program sees no payloads). */
+export function getMessageLog(options: MessageLogOptions = {}): NetworkMessage[] {
+  const withPayload = !options.program;
   return messageLog.map((m) => ({
     id: m.id ?? 0,
     ts: m.ts ?? 0,
@@ -560,7 +570,7 @@ export function getMessageLog(): NetworkMessage[] {
     peerId: m.peerId,
     target: typeof m.target === "string" ? m.target : m.target === SELF ? "(self)" : null,
     size: m.size,
-    payload: jsonSafe(m.payload),
+    payload: withPayload ? jsonSafe(m.payload) : null,
   }));
 }
 

@@ -593,6 +593,8 @@ T4 can run in parallel with T1–T3. T3 is the first slice a user sees.
 
 **As built (T7a):** the printer is everywhere the editor shows a type — hover (`name as Type`), signature help, member hover, declaration tabs (real annotated Wren from the members' own types, every overload), `typed` and `SIGNATURES.md`. A map literal's keys are inferred like its values, so `{"a": 1}` is `Map(of String, Num)`. Declaration files, the round-trip gate, `@wren-type` in the notation and annotated runtime heads are T7b.
 
+**As built (T7b):** `@wren-type` takes the notation (`@wren-type keys = List(of Printable) or Null`, a string-literal union, `Map(of String, Int)`, a generated class); the `t.*` mini-language is refused with a message naming the notation. **Annotated runtime heads were measured and dropped**, as § 6.3 allows: alternating A/B on 2026-09-30 (host load average 12–25), emitting every generated module cold went from a median 21.6 ms to 29 ms (+35%, ten fresh processes each), and compiling all 47 modules on the VM from ~66 to ~68 ms (+2.5%, 30 alternating rounds) — about +11% on the stdlib's cold boot against a 5% budget. Precomputing the annotation strings into the generated descriptors would move the cost to build time; it is not done. The measurement also found that `printType` writes a number-literal union (`1 or 2 or 3`, a heading level) that the fork's grammar rejects while pc's parser accepts it: either the fork learns number literals or the printer and parser stop at string literals — open question 8. **Declaration files and their round-trip gate moved to T9** (decision 2026-09-30): the bindings' unnamed option records get real record names there, designed with records.
+
 ### Risks
 
 | Risk | Mitigation |
@@ -745,6 +747,7 @@ System.print(contacts[0]["phone"].count)                        // possibly-null
 5. **`record`**: erased description of a Map (this design), or a real class with getters so `c.name` works? The second is a bigger language change and meets F16's `Table`.
 6. **Default handler names.** With names meaningless, what should Wrench suggest: `addButtonClick`, `addButton_Click` (familiar, but looks like the old convention), or ask for a verb (`addContact`)?
 7. **How much inference to delete at once.** § 3.8 removes five paths that type things today. T5 does it in one PR with the samples annotated alongside. The alternative is one path per PR.
+8. **Number literal types** (found in T7b). pc's parser and printer accept `1 or 2 or 3`; the fork's compiler rejects it. Teach the fork number literals (the heading-level parameter `1 | 2 | … | 6` wants them), or keep types to string literals and widen numbers to `Num` everywhere?
 
 ## 10. Decisions (Eric, 2026-09-29)
 

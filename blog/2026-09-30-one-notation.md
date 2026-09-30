@@ -89,3 +89,25 @@ gets its index.
 - **A new rendering is a new test.** The declaration view had been dropping
   overloads and subscript indices all along. Showing real types was what
   made that visible.
+
+## T7b: the tag, and a measurement that said no
+
+`@wren-type`, the generator's last-resort tag, had its own small language,
+`list(num)` and `optional(path)`. It now takes the notation too
+(`@wren-type keys = List(of Printable) or Null`), and the old spelling is
+refused with a message pointing at the new one.
+
+The design also asked for annotated heads in the Wren the VM compiles at
+boot, with a condition attached: drop them if the stdlib's load time moves
+by more than 5%. The first measurement was not a measurement at all. Both
+modes failed to compile, because `createTestVM` caches the stdlib's
+modules, so the "plain" runs were compiling the annotated source. The error
+also turned up a real gap: the printer writes a heading level as
+`1 or 2 or 3`, which pc's parser accepts and the fork's compiler rejects.
+
+With the cache bypassed and the two modes alternated, compiling all 47
+modules cost about 2.5% more. Emitting them cold, which is what a page
+actually does once, cost 35% more: a median of 21.6 ms became 29 ms, over
+ten fresh processes each. That is about 11% on the stdlib's cold boot, over
+the budget, so the annotated heads were dropped. A warm benchmark would
+have said yes. The cold one is the number that describes the user's boot.

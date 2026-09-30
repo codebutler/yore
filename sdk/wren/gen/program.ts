@@ -58,7 +58,8 @@ import type {
   TypeIR,
 } from "./ir.ts";
 import { wrenModulePath, wrenServiceName } from "./module-path.ts";
-import { RESERVED_TYPE_NAMES } from "../typing/model.ts";
+import { RESERVED_TYPE_NAMES, type Type } from "../typing/model.ts";
+import { parseType } from "../typing/parse.ts";
 import { readTags, type RawTag, type TagSite, type Tags } from "./tags.ts";
 
 export class GenerationError extends Error {
@@ -378,22 +379,85 @@ export function readProgram(
     return null;
   }
 
+  /** `@wren-type`'s expression, in the annotation notation (T7:
+   *  `Printable`, `List(of Num)`, `Button or Null`, `"left" or "right"`,
+   *  `Fn(Item)`) — the one way types are written, in Wren and in tags. */
   function parseTypeExpr(expr: string, where: string): TypeIR | null {
-    const e = expr.trim();
-    const opt = /^optional\((.+)\)$/.exec(e);
-    if (opt) {
-      const inner = parseTypeExpr(opt[1]!, where);
-      return inner ? { ...inner, optional: true } : null;
-    }
-    const list = /^list\((.+)\)$/.exec(e);
-    if (list) {
-      const inner = parseTypeExpr(list[1]!, where);
-      return inner ? { k: "list", of: inner } : null;
-    }
-    if (e === "bytes") return { k: "bytes", native: "Uint8Array" };
-    if (/^(string|int|num|bool|any|text|path)$/.test(e)) return { k: e as "string" };
-    problems.push(`${where}: @wren-type "${expr}" is not a t.* type expression.`);
-    return null;
+    const fail = (why: string): null => {
+      problems.push(`${where}: @wren-type "${expr}" ${why}`);
+      return null;
+    };
+    const type = parseType(expr.trim());
+    if (!type)
+      return fail(
+        "is not a type in the annotation notation (`List(of Num)`, `Printable or Null`).",
+      );
+    const ir = (t: Type): TypeIR | null => {
+      switch (t.kind) {
+        case "any":
+          return { k: "any" };
+        case "class": {
+          if (t.static) return fail("names a class object; a type is its instances.");
+          const of = (i: number) => (t.args?.[i] ? ir(t.args[i]!) : { k: "any" as const });
+          switch (t.name) {
+            case "String":
+              return { k: "string" };
+            case "Num":
+              return { k: "num" };
+            case "Bool":
+              return { k: "bool" };
+            case "Int":
+              return { k: "int" };
+            case "FilePath":
+              return { k: "path" };
+            case "Printable":
+              return { k: "text" };
+            case "Bytes":
+              return { k: "bytes", native: "Uint8Array" };
+            case "List": {
+              const item = of(0);
+              return item && { k: "list", of: item };
+            }
+            case "Map": {
+              const key = t.args?.[0];
+              if (key && !(key.kind === "class" && key.name === "String"))
+                return fail("has a Map whose keys are not Strings; the wire carries String keys.");
+              const value = of(1);
+              return value && { k: "map", of: value };
+            }
+          }
+          // (Read directly: `classByName` is declared further down this body.)
+          const cls = [...classes.values()].find((c) => c.name === t.name);
+          if (!cls)
+            return fail(`names ${t.name}, which is no generated class (or one not read yet).`);
+          return { k: cls.kind === "value" ? "value" : "handle", cls: t.name, byName: true };
+        }
+        case "union": {
+          const rest = t.of.filter((x) => !(x.kind === "class" && x.name === "Null"));
+          if (rest.length < t.of.length) {
+            const inner = ir(rest.length === 1 ? rest[0]! : { kind: "union", of: rest });
+            return inner && { ...inner, optional: true };
+          }
+          if (rest.every((x) => x.kind === "literal" && typeof x.value === "string"))
+            return { k: "enum", options: rest.map((x) => String((x as { value: string }).value)) };
+          const parts = rest.map(ir);
+          return parts.every(Boolean) ? { k: "oneOf", of: parts as TypeIR[] } : null;
+        }
+        case "fn": {
+          if (t.returns) return fail("gives its block a result; a block cannot answer the host.");
+          const params = t.params.map((p, i) => ({
+            name: `arg${i + 1}`,
+            tsName: `arg${i + 1}`,
+            type: ir(p),
+          }));
+          if (params.some((p) => !p.type)) return null;
+          return { k: "fn", params: params as ParamIR[] };
+        }
+        default:
+          return fail(`has no wire type (${t.kind}); write a class, a union or a List.`);
+      }
+    };
+    return ir(type);
   }
 
   function mapType(type: ts.Type, ctx: Ctx, depth = 0): TypeIR | null {

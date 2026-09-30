@@ -29,6 +29,20 @@ export type EmbedUserControl = (
   context: BuildContext,
 ) => AnyControlInstance;
 
+/** The rows a placed UserControl has before it exposes any of its own
+ *  (F15.3): where it is, its size and its Tab place — what the form, not the
+ *  UserControl, decides. */
+const PLACEMENT = new Set([
+  "name",
+  "left",
+  "top",
+  "width",
+  "height",
+  "widthSizing",
+  "heightSizing",
+  "tabIndex",
+]);
+
 /** An instance whose widget is `widget` and whose values are its stored
  *  ones (a UserControl exposes none of its own yet: F15.3). */
 export function surfaceInstance(
@@ -72,10 +86,13 @@ export function userControlType(
     namePrefix: name,
     defaultSize: size,
     minSize: { width: 16, height: 16 },
-    props: [],
+    props: box.props.filter((p) => PLACEMENT.has(p.key)),
     events: [],
     container: false,
-    defaultProps: () => ({}),
+    defaultProps: (controlName) =>
+      Object.fromEntries(
+        Object.entries(box.defaultProps(controlName)).filter(([k]) => PLACEMENT.has(k)),
+      ),
     build(mode, props, context = {}) {
       if (mode === "run") {
         if (!embed) throw new Error(`${name} runs only in a program.`);

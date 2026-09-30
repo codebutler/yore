@@ -306,6 +306,10 @@ describe("UserControls (F15.2)", () => {
       width: 200,
       height: 40,
     });
+    // Its rows are the form's say over it: name, place, size, Tab order.
+    const keys = form.sections.get().flatMap((sec) => sec.specs?.map((p) => p.key) ?? []);
+    for (const key of ["name", "left", "top", "width", "height", "tabIndex"])
+      expect(keys).toContain(key);
   });
 
   test("an edit to a form keeps the project's control registry", async () => {

@@ -137,4 +137,10 @@ export const SAMPLES: readonly SampleEntry[] = [
     description: "No designed form: Main.run() builds its window in code; signals keep it current.",
     icon: "checkbox-on",
   },
+  {
+    file: "sticky-notes.wrench",
+    title: "Sticky Notes",
+    description: "Make it an app: a window per note, a tray icon, New ▸ Sticky Note, a verb.",
+    icon: "sticker",
+  },
 ];

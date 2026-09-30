@@ -138,6 +138,9 @@ import {
   formBaseSource,
   newCopySource,
   runnableFormCode,
+  verbCallSource,
+  verbMethods,
+  verbsSource,
   formObjects,
   eventSource,
   eventTuple,
@@ -349,6 +352,9 @@ export interface RunHandle {
   raise(): void;
   /** A relaunch with Launch "new window": a new copy of the startup form. */
   newWindow(): void;
+  /** `Apps.tell(app, verb, args)`: the program's `Verbs.<verb>(args)`, run
+   *  between events; resolves with what it returned. */
+  callVerb(verb: string, args: unknown): Promise<unknown>;
 }
 
 /** `localStorage["yore.wrench.runDebug"] = "1"` logs every input the run
@@ -564,6 +570,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     formLifetimes.clear();
     blocks.clear();
     for (const m of modals.splice(0)) m.finish();
+    for (const waiting of verbWaits.values()) waiting.reject(new Error("The app has ended."));
+    startupDone();
+    verbWaits.clear();
     dragStarts.clear();
     vm?.dispose();
     vm = null;
@@ -757,6 +766,58 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   function closesToTray(f: RunForm): boolean {
     return project.project.app.closeToTray && !f.modal && proc.record.tray.size > 0;
+  }
+
+  // ── Verbs (G3.4): Apps.tell(app, verb, args) on a made app ────────────
+  const verbs = verbMethods([...project.forms.map((f) => f.doc), ...project.modules]);
+  let verbSerial = 0;
+  /** Settles once the startup object is queued (or the run could not
+   *  start): verb calls queue behind it. */
+  let startupDone: () => void = () => {};
+  const startupQueued = new Promise<void>((resolve) => (startupDone = resolve));
+  const verbWaits = new Map<
+    number,
+    { resolve: (value: unknown) => void; reject: (error: Error) => void }
+  >();
+
+  /** Run `Verbs.<verb>(args)` in the program, between events, and answer
+   *  what it returned. */
+  function callVerb(verb: string, args: unknown): Promise<unknown> {
+    if (over()) return Promise.reject(new Error("The app has ended."));
+    if (!verbs.has(verb))
+      return Promise.reject(
+        Object.assign(new Error(`its Verbs class has no static ${verb}(args)`), {
+          code: "VERB_NOT_IMPLEMENTED",
+        }),
+      );
+    const serial = ++verbSerial;
+    return new Promise((resolve, reject) => {
+      verbWaits.set(serial, { resolve, reject });
+      // A verb that starts the app runs after its startup object (the
+      // startup form's Form_Load), as the first event would.
+      void startupQueued.then(() =>
+        enqueue(async () => {
+          if (state !== "running") {
+            verbWaits.delete(serial);
+            reject(new Error("The app has ended."));
+            return;
+          }
+          current = null;
+          runningHandler = `Verbs.${verb}`;
+          try {
+            const { reports } = await interpret(verbCallSource(serial, verb, args), true);
+            const waiting = verbWaits.get(serial);
+            if (!waiting) return;
+            verbWaits.delete(serial);
+            const runtime = reports.find((r) => r.kind === "runtime");
+            waiting.reject(new Error(runtime?.message ?? `Verbs.${verb} did not answer.`));
+            if (runtime) await runtimeError(runtime, ` in Verbs.${verb}`);
+          } finally {
+            runningHandler = null;
+          }
+        }),
+      );
+    });
   }
 
   /** A relaunch with Launch set to "new window": a new copy of the startup
@@ -1303,6 +1364,13 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // The held block a waiting dialog's entries run through (listen_).
     "wrench.dispatcher": json((id: unknown) => {
       dispatcher = typeof id === "number" ? id : null;
+      return null;
+    }),
+    // A verb's answer (WrenchVerbs_.call_).
+    "wrench.verbResult": json((serial: number, value: unknown) => {
+      const waiting = verbWaits.get(serial);
+      verbWaits.delete(serial);
+      waiting?.resolve(value);
       return null;
     }),
     // Watches read an expression's value through here.
@@ -2382,6 +2450,16 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return;
     }
 
+    // The Verbs class's statics, reachable by Apps.tell (G3.4).
+    if (verbs.size) {
+      const declared = await interpret(verbsSource(verbs.values()), true);
+      if (over()) return;
+      if (declared.rc !== 0) {
+        cb.output({ kind: "error", text: "The run could not reach its Verbs class." });
+        end();
+        return;
+      }
+    }
     const booted = await interpret(bootSource(boot), true);
     if (over()) return;
     if (booted.rc !== 0) {
@@ -2407,6 +2485,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // Main.run(). A pause() cannot do it: requested between interprets, the
     // next one discards it, and nothing reads it before the first line.
     stepPending = debugging && info.breakAtFirstLine === true;
+    // Verb calls made while the run started wait for this, then queue.
+    queueMicrotask(() => startupDone());
     // The startup object runs as the first step: the startup form's show()
     // (Form_Load, then its window), or Main.run(). A program that has no
     // form loaded once it returns has ended.
@@ -2449,5 +2529,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     },
     raise,
     newWindow,
+    callVerb,
   };
 }

@@ -344,3 +344,38 @@ class Note is Form {
     ]);
   });
 });
+
+describe("verbs (G3.4)", () => {
+  test("Apps.tell reaches Verbs.<verb>(args) in the program, and answers what it returns", async () => {
+    let p = project(
+      `import "gui/form" for Form
+class Form1 is Form {
+  button1_Click() {}
+}
+`,
+      `import "gui/form" for Form
+class Form2 is Form {}
+`,
+      `class Verbs {
+  static addNote(args) {
+    Notes.all.add(args["text"])
+    return Notes.all.count
+  }
+  static count() { Notes.all.count }
+}
+class Notes {
+  static all {
+    if (__all == null) __all = []
+    return __all
+  }
+}
+`,
+    );
+    p = setProjectInfo(p, {});
+    const run = await startTestRun(p);
+    expect(await run.tell("addNote", { text: "milk" })).toBe(1);
+    expect(await run.tell("addNote", { text: "eggs" })).toBe(2);
+    expect(await run.tell("count")).toBe(2);
+    await expect(run.tell("missing")).rejects.toThrow("VERB_NOT_IMPLEMENTED");
+  });
+});

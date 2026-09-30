@@ -21,6 +21,8 @@
 //   relaunch      show() while running shows its forms again (a form closed
 //                 to the tray too) — or, with Launch set to "New window", a
 //                 new copy of its startup form — then Program.onLaunch.
+//   callVerb()    a verb another program told it (Apps.tell): starts it if
+//                 needed, then the program's Verbs.<verb>(args), in its queue.
 //   onQuit()      end the run (killApp, the registry's last-window sweep).
 //
 // Intents that come before the program listens (the file that launched it,
@@ -68,6 +70,9 @@ export interface MadeAppInstance {
   isVisible(): boolean;
   openFile(entry: unknown): Promise<void>;
   openUrl(url: string | URL, parsed?: unknown): Promise<void>;
+  /** `Apps.tell(app, verb, args)`: starts the app if it is not running,
+   *  then runs its `Verbs.<verb>(args)` and answers what it returned. */
+  callVerb(verb: string, args: unknown): Promise<unknown>;
   onQuit(): void;
 }
 
@@ -163,8 +168,15 @@ export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance 
     (await ensureStarted())?.deliver({ kind: "url", url: raw, scheme: scheme.toLowerCase(), rest });
   }
 
+  async function callVerb(verb: string, args: unknown): Promise<unknown> {
+    const run = await ensureStarted();
+    if (!run) throw new Error("The app could not start.");
+    return run.callVerb(verb, args);
+  }
+
   return {
     show,
+    callVerb,
     hide() {
       for (const win of handle?.windows() ?? []) deps.hideWindow(win);
     },

@@ -1,0 +1,19 @@
+scripts/wrench-coverage/detectors.test.ts
+  s_ca9a7794700a95::t_b74c8d2d8045a9 17-20,23-25,34-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "04d4baa59f1bbec8d6c798bf0b84c34c3d0a769d",
+  "prompts": {},
+  "sessions": {
+    "s_ca9a7794700a95": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "96a5162d-c689-4f28-9db7-d87d2cc9400b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

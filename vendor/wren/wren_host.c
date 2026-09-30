@@ -98,6 +98,17 @@ EM_JS(char*, host_load_module, (int id, const char* name), {
   return source == null ? 0 : stringToNewUTF8(String(source));
 });
 
+// An import's canonical module name (a `.wrench` library's absolute path), or
+// 0 to keep the name as written. Wren frees the returned string with its
+// allocator, which is this module's malloc.
+EM_JS(char*, host_resolve_module, (int id, const char* importer, const char* name), {
+  const hosts = globalThis.__wrenHosts;
+  const resolved = hosts.resolveModule
+    ? hosts.resolveModule(id, UTF8ToString(importer), UTF8ToString(name))
+    : null;
+  return resolved == null ? 0 : stringToNewUTF8(String(resolved));
+});
+
 // Nonzero while code runs nested inside a stop (see host_call_sync).
 static int g_nested;
 
@@ -350,6 +361,13 @@ static WrenLoadModuleResult loadModuleFn(WrenVM* vm, const char* name) {
   return result;
 }
 
+// The host canonicalizes an import (a relative `.wrench` path against the
+// importing file); returning `name` itself keeps it unchanged.
+static const char* resolveModuleFn(WrenVM* vm, const char* importer, const char* name) {
+  char* resolved = host_resolve_module((int)(intptr_t)wrenGetUserData(vm), importer, name);
+  return resolved != NULL ? resolved : name;
+}
+
 static void writeFn(WrenVM* vm, const char* text) {
   host_write((int)(intptr_t)wrenGetUserData(vm), text);
 }
@@ -377,6 +395,7 @@ int wren_vm_new(void) {
       config.bindForeignMethodFn = bindMethod;
       config.bindForeignClassFn = bindForeignClass;
       config.loadModuleFn = loadModuleFn;
+      config.resolveModuleFn = resolveModuleFn;
       WrenVM* vm = wrenNewVM(&config);
       wrenSetUserData(vm, (void*)(intptr_t)id);
       g_vms[id] = vm;

@@ -894,6 +894,30 @@ export function create() {
     return { action: "cancel" };
   }
 
+  /** A shipped sample's project text. */
+  async function sampleText(file: string): Promise<string> {
+    const response = await fetch(new URL(`./samples/${file}`, import.meta.url));
+    if (!response.ok) throw new Error(`${file}: HTTP ${response.status}`);
+    return response.text();
+  }
+
+  /** Put the libraries a sample imports where its imports name them, unless
+   *  a file is already there (it is the user's: an edited library stays). */
+  async function installSampleLibraries(file: string): Promise<void> {
+    const { SAMPLES } = await import("./sample-catalog.ts");
+    const libraries = SAMPLES.find((s) => s.file === file)?.libraries ?? {};
+    const { exists, mkdir, write } = await import("../../sdk/system/files.ts");
+    for (const [path, sample] of Object.entries(libraries)) {
+      if (await exists(path)) continue;
+      const parts = path.split("/").slice(1, -1);
+      for (let i = 2; i <= parts.length; i++) {
+        const folder = "/" + parts.slice(0, i).join("/");
+        if (!(await exists(folder))) await mkdir(folder);
+      }
+      await write(path, { ...WRENCH_RECORD, body: await sampleText(sample) });
+    }
+  }
+
   /** Open what the dialog chose: a template or a sample as a new draft (the
    *  shipped sample is only read), or a saved project in place. Resolves
    *  whether a window opened. */
@@ -904,9 +928,8 @@ export function create() {
     if (choice.kind === "template" && choice.id === "code")
       body = serializeProject(codeOnlyProject());
     if (choice.kind === "sample") {
-      const response = await fetch(new URL(`./samples/${choice.file}`, import.meta.url));
-      if (!response.ok) throw new Error(`${choice.file}: HTTP ${response.status}`);
-      body = await response.text();
+      body = await sampleText(choice.file);
+      await installSampleLibraries(choice.file);
     }
     const { createDraft } = await import("../../sdk/system/documents.ts");
     const target = await createDraft({
@@ -1100,8 +1123,18 @@ export function create() {
       const icon = picked.icon === "wrench" ? "" : picked.icon;
       // The name and icon are the project's own; the app is built from the
       // project as it is now, saved or not.
+      // The libraries it imports go with it, as they are now.
+      const { snapshotLibraries } = await import("../../sdk/wren/runtime/libraries.ts");
+      const { readText } = await import("../../sdk/system/files.ts");
+      const libraries = await snapshotLibraries(project, entry.path, (p) =>
+        readText(p).catch(() => null),
+      );
+      const problem = libraries.problems[0];
+      if (problem) throw new Error(`The app could not be made: ${problem.message}`);
       entry.store.setInfo({ name: picked.name === fileTitle ? "" : picked.name, icon });
       const { updated } = await droplets.makeApp({
+        sourcePath: entry.path,
+        libraries: libraries.texts,
         sourceId: entry.id,
         name: picked.name,
         body: serializeProject(entry.store.snapshot()),
@@ -1515,6 +1548,7 @@ export function create() {
         mode: "ide",
         title,
         path: folder,
+        file: entry.path,
         placeKey: entry.id,
         page: settings.get().page,
         ...(breakAtFirstLine ? { breakAtFirstLine: true } : {}),

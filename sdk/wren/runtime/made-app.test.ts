@@ -15,7 +15,14 @@ interface FakeRun {
   intents: ProgramIntent[];
 }
 
-function harness(opts: { endAtStart?: string; launch?: "raise" | "new-window" } = {}) {
+function harness(
+  opts: {
+    endAtStart?: string;
+    launch?: "raise" | "new-window";
+    file?: string;
+    libraries?: Record<string, string>;
+  } = {},
+) {
   const runs: FakeRun[] = [];
   const log: string[] = [];
   const showing = new Set<Window>();
@@ -57,6 +64,8 @@ function harness(opts: { endAtStart?: string; launch?: "raise" | "new-window" } 
         project: { ...project, project: { ...project.project, app } },
         title: "Clock",
         path: "/Home/Library",
+        ...(opts.file ? { file: opts.file } : {}),
+        ...(opts.libraries ? { libraries: opts.libraries } : {}),
       };
     },
     quit: () => log.push("quit"),
@@ -80,13 +89,28 @@ describe("made app lifecycle", () => {
     const h = harness();
     await h.app.show();
     expect(h.runs).toHaveLength(1);
-    expect(h.runs[0]!.info).toEqual({
+    const { readLibrary, ...info } = h.runs[0]!.info;
+    expect(info).toEqual({
       app: "droplet:Clock",
       mode: "app",
       title: "Clock",
       path: "/Home/Library",
       placeKey: "droplet:Clock",
     });
+    expect(await readLibrary!("/Home/Lib/x.wrench")).toBeNull();
+  });
+
+  test("the run reads only the libraries the app was made with", async () => {
+    const h = harness({
+      file: "/Home/Documents/Clock.wrench",
+      libraries: { "/Home/Lib/time.wrench": "version: 8" },
+    });
+    await h.app.show();
+    const info = h.runs[0]!.info;
+    // Relative imports resolve against the project's file, not the Droplets copy.
+    expect(info.file).toBe("/Home/Documents/Clock.wrench");
+    expect(await info.readLibrary!("/Home/Lib/time.wrench")).toBe("version: 8");
+    expect(await info.readLibrary!("/Home/Lib/other.wrench")).toBeNull();
   });
 
   test("a second launch while running raises the forms instead of a second run", async () => {

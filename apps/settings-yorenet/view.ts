@@ -40,7 +40,7 @@ interface Hooks {
 // label (mirrors settings-sharing's `led()` recipe).
 function tabLed(on: ReadSignal<boolean>): Dot {
   return new Dot(8)
-    .bindColor(computed(() => (on.get() ? success(0.9) : transparent())))
+    .bindLight(computed(() => (on.get() ? success(0.9) : transparent())))
     .bindShadows(
       computed(() =>
         on.get()
@@ -104,9 +104,10 @@ function yoreNetSettingsView(
       { value: "web", label: "Web Site", trailing: tabLed(serverTab.webOn) },
       { value: "shell", label: "Remote Shell", trailing: tabLed(sharingTabs.shellOn) },
     ],
-    current,
     { variant: "connected" },
   )
+    .bindValue(current)
+    .onChange((value) => current.set(value))
     .flexNone()
     .pane("status", status.widget)
     .pane("sharing", sharingTabs.fileSharingWidget)

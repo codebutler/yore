@@ -9,19 +9,19 @@
 import { CELL } from "../../sdk/system/windows/internal/state.ts";
 import type { ObstacleRect, ToyHost } from "../../sdk/lib/toy-shell/internal/types.ts";
 import type { KeySample, PointerSample } from "../../sdk/platform/input.ts";
-import { rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
+import { colorPaint, rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
 
 const GCELL = CELL * 4;
 const MINE_DENSITY = 0.12;
 
 function parseColor(value: string) {
   const match = value.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
-  if (match) return rgbColor(+match[1], +match[2], +match[3], match[4] ? +match[4] : 1);
+  if (match) return colorPaint(rgbColor(+match[1], +match[2], +match[3], match[4] ? +match[4] : 1));
   if (value.startsWith("#")) {
     const n = Number.parseInt(value.slice(1), 16);
-    return rgbColor((n >> 16) & 255, (n >> 8) & 255, n & 255);
+    return colorPaint(rgbColor((n >> 16) & 255, (n >> 8) & 255, n & 255));
   }
-  return rgbColor(0, 0, 0);
+  return colorPaint(rgbColor(0, 0, 0));
 }
 
 interface MinesCell {
@@ -277,7 +277,7 @@ export function createGame(
     sizePx: number,
     bold: boolean,
   ) {
-    const value = color ? parseColor(color) : rgbColor(0, 0, 0);
+    const value = color ? parseColor(color) : colorPaint(rgbColor(0, 0, 0));
     primitives.push({
       type: "text",
       at: [cx, cy],
@@ -373,7 +373,10 @@ export function createGame(
               type: "rectangle",
               origin: [x, y],
               size: [GCELL, GCELL],
-              fill: idx(c, r) === state!.losingIdx ? parseColor(mineHitFill) : unrevealedFill,
+              fill:
+                idx(c, r) === state!.losingIdx
+                  ? parseColor(mineHitFill)
+                  : colorPaint(unrevealedFill),
             });
             drawPixelBomb(primitives, x + GCELL / 2, y + GCELL / 2, 22, textColor);
           } else {
@@ -381,7 +384,7 @@ export function createGame(
               type: "rectangle",
               origin: [x, y],
               size: [GCELL, GCELL],
-              fill: revealedFill,
+              fill: colorPaint(revealedFill),
             });
             if (cell.n > 0) {
               drawGlyph(
@@ -400,14 +403,14 @@ export function createGame(
             type: "rectangle",
             origin: [x, y],
             size: [GCELL, GCELL],
-            fill: unrevealedFill,
+            fill: colorPaint(unrevealedFill),
           });
           primitives.push({
             type: "rectangle",
             origin: [x, y],
             size: [GCELL - 1, GCELL - 1],
-            fill: rgbColor(0, 0, 0, 0),
-            stroke: unrevealedStroke,
+            fill: colorPaint(rgbColor(0, 0, 0, 0)),
+            stroke: colorPaint(unrevealedStroke),
           });
           if (cell.flagged) {
             drawPixelFlag(primitives, x + GCELL / 2, y + GCELL / 2, 22, flagColor);
@@ -429,8 +432,8 @@ export function createGame(
         type: "rectangle",
         origin: [20, 20],
         size: [w, 36],
-        fill: panelBg,
-        stroke: panelBorder,
+        fill: colorPaint(panelBg),
+        stroke: colorPaint(panelBorder),
       });
       primitives.push({
         type: "text",
@@ -452,7 +455,7 @@ export function createGame(
         type: "rectangle",
         origin: [0, 0],
         size: [W, H],
-        fill: dark ? rgbColor(0, 0, 0, 0.55) : rgbColor(255, 255, 255, 0.55),
+        fill: colorPaint(dark ? rgbColor(0, 0, 0, 0.55) : rgbColor(255, 255, 255, 0.55)),
       });
       primitives.push({
         type: "text",

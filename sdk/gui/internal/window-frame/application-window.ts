@@ -2,7 +2,8 @@ import {
   accentColor,
   buttonColor,
   foregroundColor,
-  mixColor,
+  mixPaint,
+  colorPaint,
   percent,
   px,
   rgbColor,
@@ -121,7 +122,11 @@ function buildTitlebar(
     .h(compact ? 12 : 18)
     .lineHeight(compact ? "12px" : "18px")
     .color(isPaper ? accentColor() : foregroundColor(0.75))
-    .bg(isPaper ? mixColor(accentColor(), 0.22, rgbColor(255, 255, 255)) : buttonColor())
+    .paint({
+      background: isPaper
+        ? mixPaint(accentColor(), 0.22, rgbColor(255, 255, 255))
+        : colorPaint(buttonColor()),
+    })
     .maxW(isPaper ? "calc(100% - 32px)" : "calc(100% - 100px)");
   if (isPaper) {
     title.absolute().left("50%").noPointer();

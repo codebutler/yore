@@ -1,3 +1,4 @@
+import { colorPaint } from "../../toolkit.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Canvas } from "./canvas.ts";
@@ -18,9 +19,9 @@ test("Canvas retains sectors, ordered dither, and text as closed scene data", ()
         outerRadius: 96,
         startAngle: 0,
         endAngle: Math.PI / 2,
-        fill: ink,
-        dither: { density: 0.625, surface: paper },
-        stroke: paper,
+        fill: colorPaint(ink),
+        dither: { density: 0.625, surface: colorPaint(paper) },
+        stroke: colorPaint(paper),
         strokeWidth: 1.5,
         fillOpacity: 0.45,
       },
@@ -28,15 +29,15 @@ test("Canvas retains sectors, ordered dither, and text as closed scene data", ()
         type: "rectangle",
         origin: [20, 20],
         size: [240, 36],
-        fill: paper,
-        stroke: ink,
+        fill: colorPaint(paper),
+        stroke: colorPaint(ink),
         strokeWidth: 1,
       },
       {
         type: "text",
         at: [160, 120],
         text: "Documents",
-        color: ink,
+        color: colorPaint(ink),
         size: 14,
         family: "display",
         weight: "bold",
@@ -80,7 +81,9 @@ test("device-resolution scenes keep CSS backing and scene size in one content sn
   const canvas = new Canvas()
     .resolution("device")
     .backing(320, 240)
-    .scene([{ type: "circle", center: [160, 120], radius: 40, fill: rgbColor(0, 0, 0) }]);
+    .scene([
+      { type: "circle", center: [160, 120], radius: 40, fill: colorPaint(rgbColor(0, 0, 0)) },
+    ]);
 
   expect(canvas.snapshot().state.content).toMatchObject({
     canvasScene: { width: 320, height: 240, resolution: "device" },
@@ -194,7 +197,7 @@ test("Canvas routes text metrics and camera overlays through closed commands", (
   canvas.mount(renderer, "semantic-canvas");
 
   expect(canvas.measureText("MINES", 20, "display", "bold")).toBe(137.25);
-  canvas.cameraSurface().overlay(accentColor(0.35), "screen", { step: 2, height: 1 });
+  canvas.cameraSurface().overlay(colorPaint(accentColor(0.35)), "screen", { step: 2, height: 1 });
   expect(renderer.commands.map((command) => command.action)).toEqual([
     {
       type: "measure-text",

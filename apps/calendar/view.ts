@@ -58,9 +58,11 @@ function calendarView(window: Window, opts: CalendarViewOpts): Omit<CalendarView
   // signal on click and mirrors that into the app action via onChange.
   const tabs = new Segmented<string>(
     VIEW_NAMES.map((v) => ({ value: v, label: VIEW_LABELS[v] })),
-    viewSig,
-    { variant: "pill", onChange: (value) => opts.onSelectView(value as ViewName) },
+    { variant: "pill" },
   )
+    .bindValue(viewSig)
+    .onChange((value) => viewSig.set(value))
+    .onChange((value) => opts.onSelectView(value as ViewName))
     // Fixed width so the four pill segments render equal (they `.grow()`),
     // and a hair of left margin so the strip isn't flush against the frame.
     .w(300)

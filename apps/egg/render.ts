@@ -2,7 +2,12 @@
 // retained Canvas primitives; no drawing context or native canvas crosses the
 // capability boundary.
 
-import { rgbColor as rgb, type CanvasPrimitive, type LcdDevice } from "../../sdk/gui/toolkit.ts";
+import {
+  colorPaint,
+  rgbColor as rgb,
+  type CanvasPrimitive,
+  type LcdDevice,
+} from "../../sdk/gui/toolkit.ts";
 import { ICONS, spriteFor, SPR_POOP } from "./sprites.ts";
 import { displayHunger, displayHappy, type EggState } from "./state.ts";
 import { getMenu } from "./menu.ts";
@@ -30,7 +35,7 @@ function sceneWriter(): SceneWriter {
         type: "rectangle",
         origin: [x, y],
         size: [width, height],
-        fill: INK,
+        fill: colorPaint(INK),
       });
     },
   };

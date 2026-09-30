@@ -267,9 +267,8 @@ function surfView(
     return {
       id: value,
       label: new Span(label).ellipsis().maxW(percent(100)),
-      // Server rows stack name-over-host (classic flex-direction override on
-      // the light-DOM host element).
-      configure: (w) => void w.flexCol().items("start").gap(0),
+      // Server rows stack name-over-host.
+      stacked: true,
     };
   }
 
@@ -304,9 +303,10 @@ function surfView(
           : undefined,
     });
 
-    return new Sidebar(groups, activeValue, {
-      onChange: (value) => void navigate("yore://" + value + "/"),
-    })
+    return new Sidebar(groups)
+      .bindValue(activeValue)
+      .onChange((value) => activeValue.set(value))
+      .onChange((value) => void navigate("yore://" + value + "/"))
       .wFull()
       .h(percent(100));
   });
@@ -318,11 +318,14 @@ function surfView(
     return servers().filter((s) => !s.isSelf).length;
   });
 
-  const toggleBtn = new StatusToggle(sidebarShown, {
+  const toggleBtn = new StatusToggle({
     icon: "sidebar",
     tipOn: "Hide sidebar",
     tipOff: "Show sidebar",
-  }).mR(6);
+  })
+    .bindPressed(sidebarShown)
+    .onToggle((on) => sidebarShown.set(on))
+    .mR(6);
 
   // ── Loading ─────────────────────────────────────────────────────────
 
@@ -686,11 +689,11 @@ function surfView(
   // Standard icon tool buttons (the shared .yore-toolbar-btn--icon face).
   const navBtn = (icon: string, tip: string) => new ToolButton().icon(icon).tooltip(tip);
 
-  const navGroup = new NavGroup({
-    variant: "icon",
-    back: { tooltip: "Back", enabled: canBack, onClick: () => void goBack() },
-    forward: { tooltip: "Forward", enabled: canForward, onClick: () => void goForward() },
-  });
+  const navGroup = new NavGroup({ variant: "icon" })
+    .bindBackEnabled(canBack)
+    .bindForwardEnabled(canForward)
+    .onBack(() => void goBack())
+    .onForward(() => void goForward());
   const reloadBtn = navBtn("reload", "Reload").onClick(() => {
     if (useEngine.get() && isGeckoEnabled()) {
       void engineView.reload();
@@ -759,7 +762,10 @@ function surfView(
     defaultPx: 168,
     min: 120,
     max: 360,
-  }).bindShowA(sidebarShown, { persist: true, legacyKey: SIDEBAR_SHOWN_KEY });
+    persistShown: true,
+  });
+  sidebarShown.set(content.storedShown("a", SIDEBAR_SHOWN_KEY) ?? sidebarShown.get());
+  content.bindShowA(sidebarShown);
 
   const root = cx.window;
   root.fill().minW(320).minH(220).child(content).child(status);

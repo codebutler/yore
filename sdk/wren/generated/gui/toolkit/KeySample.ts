@@ -11,7 +11,7 @@ export const KeySample = defineValue("KeySample", {
     "A key going down or up on a widget (or inside it), and what the handler asks of it.",
   docs: "",
   fields: {
-    kind: t.enum(["down", "up"]),
+    kind: t.enum(["up", "down"]),
     key: t.string,
     code: t.string,
     keyCode: t.num,

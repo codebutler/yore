@@ -6,7 +6,7 @@
 //
 import { registerLayer, type GridDrawState, fillObstacleMask } from "../../sdk/system/wallpaper.ts";
 import { pushHandler } from "../../sdk/system/keyboard.ts";
-import { rgbColor } from "../../sdk/gui/toolkit.ts";
+import { colorPaint, rgbColor } from "../../sdk/gui/toolkit.ts";
 
 const STEP_MS = 110; // ~9 generations/sec
 const INIT_DENSITY = 0.32;
@@ -147,7 +147,7 @@ export function create() {
             type: "rectangle" as const,
             origin: [x * CELL + 1, yPx] as [number, number],
             size: [CELL - 2, CELL - 2] as [number, number],
-            fill: rgbColor(theme.fill[0], theme.fill[1], theme.fill[2], CELL_ALPHA),
+            fill: colorPaint(rgbColor(theme.fill[0], theme.fill[1], theme.fill[2], CELL_ALPHA)),
           });
         }
       }

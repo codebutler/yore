@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
 import { createGame } from "./game.ts";
 import { createTheme, renderFrame, renderRadar } from "./render.ts";
-import { accentColor, foregroundColor } from "../../sdk/gui/toolkit.ts";
+import { colorPaint, accentColor, foregroundColor } from "../../sdk/gui/toolkit.ts";
 
 test("Chopper emits a closed battlefield scene", () => {
   const game = createGame({ difficulty: "tutorial" });
-  const theme = createTheme(foregroundColor(), accentColor());
+  const theme = createTheme(colorPaint(foregroundColor()), accentColor());
   const scene = renderFrame(game, { x: 0, w: 640, h: 360 }, theme, "player");
 
   expect(scene.length).toBeGreaterThan(0);
@@ -39,7 +39,7 @@ test("Chopper preserves scaled world geometry and animated details", () => {
 
 test("Chopper radar is a semantic scene value", () => {
   const game = createGame({ difficulty: "tutorial" });
-  const theme = createTheme(foregroundColor(), accentColor());
+  const theme = createTheme(colorPaint(foregroundColor()), accentColor());
   const radar = renderRadar(game, { x: 0, w: 640 }, theme);
 
   expect(radar.at(-1)?.type).toBe("path");

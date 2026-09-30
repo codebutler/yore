@@ -9,7 +9,7 @@
 // calls regardless of segment count.
 //
 import { registerLayer, type GridDrawState } from "../../sdk/system/wallpaper.ts";
-import { rgbColor } from "../../sdk/gui/toolkit.ts";
+import { colorPaint, rgbColor } from "../../sdk/gui/toolkit.ts";
 
 const STEP_HZ = 14;
 const MAX_PIPES = 5;
@@ -218,10 +218,10 @@ export function create() {
           type: "line" as const,
           from: [cx1, cy1] as [number, number],
           to: [cx2, cy2] as [number, number],
-          color: rgbColor(color[0], color[1], color[2]),
+          color: colorPaint(rgbColor(color[0], color[1], color[2])),
           width: CELL * PIPE_WIDTH_RATIO,
           cap: "butt" as const,
-          shadow: { color: rgbColor(color[0], color[1], color[2]), blur: 6 },
+          shadow: { color: colorPaint(rgbColor(color[0], color[1], color[2])), blur: 6 },
         });
       }
       add(...lines);

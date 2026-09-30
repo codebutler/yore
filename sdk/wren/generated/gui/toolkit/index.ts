@@ -2,13 +2,19 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import type { AnyDesc } from "../../../bindings/define.ts";
+import { FieldGroup } from "./FieldGroup.ts";
+import { Grid } from "./Grid.ts";
 import { Heading } from "./Heading.ts";
 import { Fieldset } from "./Fieldset.ts";
 import { Legend } from "./Legend.ts";
+import { Article } from "./Article.ts";
 import { Radio } from "./Radio.ts";
+import { InlineCode } from "./InlineCode.ts";
 import { Progress } from "./Progress.ts";
 import { Slider } from "./Slider.ts";
 import { Widget } from "./Widget.ts";
+import { Surface } from "./Surface.ts";
+import { Overlay } from "./Overlay.ts";
 import { Box } from "./Box.ts";
 import { Column } from "./Column.ts";
 import { Row } from "./Row.ts";
@@ -17,30 +23,45 @@ import { Canvas } from "./Canvas.ts";
 import { Checkbox } from "./Checkbox.ts";
 import { CheckControl } from "./CheckControl.ts";
 import { TextControl } from "./TextControl.ts";
+import { CodeBlock } from "./CodeBlock.ts";
+import { PrintHost } from "./PrintHost.ts";
+import { FieldLabel } from "./FieldLabel.ts";
+import { FormRow } from "./FormRow.ts";
+import { Icon } from "./Icon.ts";
 import { Image } from "./Image.ts";
-import { ComboBox } from "./ComboBox.ts";
-import { FileList } from "./FileList.ts";
-import { FolderList } from "./FolderList.ts";
 import { GroupBox } from "./GroupBox.ts";
-import { ListBox } from "./ListBox.ts";
 import { PictureBox } from "./PictureBox.ts";
 import { Line } from "./Line.ts";
 import { Shape } from "./Shape.ts";
+import { Img } from "./Img.ts";
+import { Link } from "./Link.ts";
+import { ListDetail } from "./ListDetail.ts";
+import { Panel } from "./Panel.ts";
 import { Style } from "./Style.ts";
 import { Paragraph } from "./Paragraph.ts";
-import { SelectList } from "./SelectList.ts";
-import { Select } from "./Select.ts";
+import { SectionHeader } from "./SectionHeader.ts";
 import { Spacer } from "./Spacer.ts";
+import { TabbedPane } from "./TabbedPane.ts";
+import { Table } from "./Table.ts";
+import { TableBody } from "./TableBody.ts";
+import { TableCell } from "./TableCell.ts";
+import { TableHead } from "./TableHead.ts";
+import { TableHeaderCell } from "./TableHeaderCell.ts";
+import { TableRow } from "./TableRow.ts";
 import { TextArea } from "./TextArea.ts";
 import { Window } from "./Window.ts";
 import { Menu } from "./Menu.ts";
 import { Label } from "./Label.ts";
 import { Span } from "./Span.ts";
+import { GhostButton } from "./GhostButton.ts";
 import { Input } from "./Input.ts";
+import { IconButton } from "./IconButton.ts";
+import { SplitView } from "./SplitView.ts";
+import { Bold } from "./Bold.ts";
+import { SelectEntry } from "./SelectEntry.ts";
 import { Rect } from "./Rect.ts";
 import { WordSample } from "./WordSample.ts";
 import { Length } from "./Length.ts";
-import { ThemeColor } from "./ThemeColor.ts";
 import { DragStartSample } from "./DragStartSample.ts";
 import { DragOverSample } from "./DragOverSample.ts";
 import { DropSample } from "./DropSample.ts";
@@ -55,8 +76,8 @@ import { EventModifiers } from "./EventModifiers.ts";
 import { CanvasPaintEvent } from "./CanvasPaintEvent.ts";
 import { CanvasUpdateEvent } from "./CanvasUpdateEvent.ts";
 import { TextControlKeySample } from "./TextControlKeySample.ts";
-import { SelectEntry } from "./SelectEntry.ts";
 import { PageSetup } from "./PageSetup.ts";
+import { FieldGroupSubmitEvent } from "./FieldGroupSubmitEvent.ts";
 import { SliderInputEvent } from "./SliderInputEvent.ts";
 import { WidgetLinkEvent } from "./WidgetLinkEvent.ts";
 import { WidgetFocusEvent } from "./WidgetFocusEvent.ts";
@@ -65,6 +86,7 @@ import { WidgetFocusChangeEvent } from "./WidgetFocusChangeEvent.ts";
 import { WidgetHoverChangeEvent } from "./WidgetHoverChangeEvent.ts";
 import { WidgetWheelEvent } from "./WidgetWheelEvent.ts";
 import { WidgetResizeEvent } from "./WidgetResizeEvent.ts";
+import { OverlayDismissEvent } from "./OverlayDismissEvent.ts";
 import { CheckControlChangeEvent } from "./CheckControlChangeEvent.ts";
 import { TextControlValueEvent } from "./TextControlValueEvent.ts";
 import { TextControlInputEvent } from "./TextControlInputEvent.ts";
@@ -74,27 +96,24 @@ import { TextControlCommitEvent } from "./TextControlCommitEvent.ts";
 import { TextControlBlurValueEvent } from "./TextControlBlurValueEvent.ts";
 import { ImageLoadEvent } from "./ImageLoadEvent.ts";
 import { ImageErrorEvent } from "./ImageErrorEvent.ts";
-import { ComboBoxChangeEvent } from "./ComboBoxChangeEvent.ts";
-import { FileListChangeEvent } from "./FileListChangeEvent.ts";
-import { FileListItemDoubleClickEvent } from "./FileListItemDoubleClickEvent.ts";
-import { FileListLoadEvent } from "./FileListLoadEvent.ts";
-import { FolderListChangeEvent } from "./FolderListChangeEvent.ts";
-import { ListBoxItemDoubleClickEvent } from "./ListBoxItemDoubleClickEvent.ts";
-import { ListBoxChangeEvent } from "./ListBoxChangeEvent.ts";
 import { PictureBoxPaintEvent } from "./PictureBoxPaintEvent.ts";
-import { SelectListChangeEvent } from "./SelectListChangeEvent.ts";
-import { SelectListItemDoubleClickEvent } from "./SelectListItemDoubleClickEvent.ts";
-import { SelectChangeEvent } from "./SelectChangeEvent.ts";
+import { TabbedPaneChangeEvent } from "./TabbedPaneChangeEvent.ts";
 import { WindowCloseRequestEvent } from "./WindowCloseRequestEvent.ts";
 import { MenuClickEvent } from "./MenuClickEvent.ts";
 export {
+  FieldGroup,
+  Grid,
   Heading,
   Fieldset,
   Legend,
+  Article,
   Radio,
+  InlineCode,
   Progress,
   Slider,
   Widget,
+  Surface,
+  Overlay,
   Box,
   Column,
   Row,
@@ -103,30 +122,45 @@ export {
   Checkbox,
   CheckControl,
   TextControl,
+  CodeBlock,
+  PrintHost,
+  FieldLabel,
+  FormRow,
+  Icon,
   Image,
-  ComboBox,
-  FileList,
-  FolderList,
   GroupBox,
-  ListBox,
   PictureBox,
   Line,
   Shape,
+  Img,
+  Link,
+  ListDetail,
+  Panel,
   Style,
   Paragraph,
-  SelectList,
-  Select,
+  SectionHeader,
   Spacer,
+  TabbedPane,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeaderCell,
+  TableRow,
   TextArea,
   Window,
   Menu,
   Label,
   Span,
+  GhostButton,
   Input,
+  IconButton,
+  SplitView,
+  Bold,
+  SelectEntry,
   Rect,
   WordSample,
   Length,
-  ThemeColor,
   DragStartSample,
   DragOverSample,
   DropSample,
@@ -141,8 +175,8 @@ export {
   CanvasPaintEvent,
   CanvasUpdateEvent,
   TextControlKeySample,
-  SelectEntry,
   PageSetup,
+  FieldGroupSubmitEvent,
   SliderInputEvent,
   WidgetLinkEvent,
   WidgetFocusEvent,
@@ -151,6 +185,7 @@ export {
   WidgetHoverChangeEvent,
   WidgetWheelEvent,
   WidgetResizeEvent,
+  OverlayDismissEvent,
   CheckControlChangeEvent,
   TextControlValueEvent,
   TextControlInputEvent,
@@ -160,33 +195,30 @@ export {
   TextControlBlurValueEvent,
   ImageLoadEvent,
   ImageErrorEvent,
-  ComboBoxChangeEvent,
-  FileListChangeEvent,
-  FileListItemDoubleClickEvent,
-  FileListLoadEvent,
-  FolderListChangeEvent,
-  ListBoxItemDoubleClickEvent,
-  ListBoxChangeEvent,
   PictureBoxPaintEvent,
-  SelectListChangeEvent,
-  SelectListItemDoubleClickEvent,
-  SelectChangeEvent,
+  TabbedPaneChangeEvent,
   WindowCloseRequestEvent,
   MenuClickEvent,
 };
 
-/** `import "gui/toolkit" for Heading, Fieldset, Legend, Radio, Progress, Slider, Widget, Box, Column, Row, Button, Canvas, Checkbox, CheckControl, TextControl, Image, ComboBox, FileList, FolderList, GroupBox, ListBox, PictureBox, Line, Shape, Style, Paragraph, SelectList, Select, Spacer, TextArea, Window, Menu, Label, Span, Input, Rect, WordSample, Length, ThemeColor, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, EventModifiers, CanvasPaintEvent, CanvasUpdateEvent, TextControlKeySample, SelectEntry, PageSetup, SliderInputEvent, WidgetLinkEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, ImageLoadEvent, ImageErrorEvent, ComboBoxChangeEvent, FileListChangeEvent, FileListItemDoubleClickEvent, FileListLoadEvent, FolderListChangeEvent, ListBoxItemDoubleClickEvent, ListBoxChangeEvent, PictureBoxPaintEvent, SelectListChangeEvent, SelectListItemDoubleClickEvent, SelectChangeEvent, WindowCloseRequestEvent, MenuClickEvent` */
+/** `import "gui/toolkit" for FieldGroup, Grid, Heading, Fieldset, Legend, Article, Radio, InlineCode, Progress, Slider, Widget, Surface, Overlay, Box, Column, Row, Button, Canvas, Checkbox, CheckControl, TextControl, CodeBlock, PrintHost, FieldLabel, FormRow, Icon, Image, GroupBox, PictureBox, Line, Shape, Img, Link, ListDetail, Panel, Style, Paragraph, SectionHeader, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Label, Span, GhostButton, Input, IconButton, SplitView, Bold, SelectEntry, Rect, WordSample, Length, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, EventModifiers, CanvasPaintEvent, CanvasUpdateEvent, TextControlKeySample, PageSetup, FieldGroupSubmitEvent, SliderInputEvent, WidgetLinkEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, OverlayDismissEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, ImageLoadEvent, ImageErrorEvent, PictureBoxPaintEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, MenuClickEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
   descriptors: [
+    FieldGroup,
+    Grid,
     Heading,
     Fieldset,
     Legend,
+    Article,
     Radio,
+    InlineCode,
     Progress,
     Slider,
     Widget,
+    Surface,
+    Overlay,
     Box,
     Column,
     Row,
@@ -195,30 +227,45 @@ export const MODULE = {
     Checkbox,
     CheckControl,
     TextControl,
+    CodeBlock,
+    PrintHost,
+    FieldLabel,
+    FormRow,
+    Icon,
     Image,
-    ComboBox,
-    FileList,
-    FolderList,
     GroupBox,
-    ListBox,
     PictureBox,
     Line,
     Shape,
+    Img,
+    Link,
+    ListDetail,
+    Panel,
     Style,
     Paragraph,
-    SelectList,
-    Select,
+    SectionHeader,
     Spacer,
+    TabbedPane,
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeaderCell,
+    TableRow,
     TextArea,
     Window,
     Menu,
     Label,
     Span,
+    GhostButton,
     Input,
+    IconButton,
+    SplitView,
+    Bold,
+    SelectEntry,
     Rect,
     WordSample,
     Length,
-    ThemeColor,
     DragStartSample,
     DragOverSample,
     DropSample,
@@ -233,8 +280,8 @@ export const MODULE = {
     CanvasPaintEvent,
     CanvasUpdateEvent,
     TextControlKeySample,
-    SelectEntry,
     PageSetup,
+    FieldGroupSubmitEvent,
     SliderInputEvent,
     WidgetLinkEvent,
     WidgetFocusEvent,
@@ -243,6 +290,7 @@ export const MODULE = {
     WidgetHoverChangeEvent,
     WidgetWheelEvent,
     WidgetResizeEvent,
+    OverlayDismissEvent,
     CheckControlChangeEvent,
     TextControlValueEvent,
     TextControlInputEvent,
@@ -252,17 +300,8 @@ export const MODULE = {
     TextControlBlurValueEvent,
     ImageLoadEvent,
     ImageErrorEvent,
-    ComboBoxChangeEvent,
-    FileListChangeEvent,
-    FileListItemDoubleClickEvent,
-    FileListLoadEvent,
-    FolderListChangeEvent,
-    ListBoxItemDoubleClickEvent,
-    ListBoxChangeEvent,
     PictureBoxPaintEvent,
-    SelectListChangeEvent,
-    SelectListItemDoubleClickEvent,
-    SelectChangeEvent,
+    TabbedPaneChangeEvent,
     WindowCloseRequestEvent,
     MenuClickEvent,
   ] as readonly AnyDesc[],

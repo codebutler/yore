@@ -68,7 +68,12 @@ export async function loadStdlibSource(): Promise<string> {
   if (cachedSource) return cachedSource;
   const parts = await Promise.all(STDLIB_FILES.map(fetchText));
   const modules = `class RuntimeModules_ {\n  static list { ${JSON.stringify(stdlibModuleNames())} }\n}\n`;
-  cachedSource = [hostSource(true), ...parts, bindingRuntimeSource(), modules].join("\n");
+  const classModules: Record<string, string> = {};
+  for (const m of GENERATED_MODULES)
+    for (const d of m.descriptors) if (d.kind !== "topic") classModules[d.name] = m.path;
+  cachedSource = [hostSource(true), ...parts, bindingRuntimeSource(classModules), modules].join(
+    "\n",
+  );
   if (bindingsDebug()) console.debug(`[wren-bindings] bootstrap\n${debugDump(cachedSource)}`);
   return cachedSource;
 }

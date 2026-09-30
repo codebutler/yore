@@ -3,9 +3,10 @@
 // generator or the runtime moved and docs/wrench/app-coverage.json needs a
 // look, which is the point. The FALSE/"not generated" cases deliberately use
 // synthetic names that can never become real, never a genuine widget/module
-// another phase is scheduled to generate — a real name here breaks the
-// moment an unrelated phase closes that exact gap (hit once already: an
-// in-flight phase generated a widget this file used as a "not yet" example).
+// another phase is scheduled to generate (LcdDevice, CardTable, Sheet, …
+// were used here before #1306 generated one of them out from under this
+// file — see docs/wrench/app-coverage.json's gap list for what's still
+// open; this file must never assume any of it stays open).
 import { describe, expect, test } from "bun:test";
 import { createDetectors } from "./detectors.mjs";
 

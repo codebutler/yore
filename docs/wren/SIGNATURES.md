@@ -4855,6 +4855,39 @@ A letter: who sent it to whom, its subject and body, and when.
 - `kind` — `kind as String or Null`. What it is for a program that sent it (Calendar's "calendar-invite"), or null for a letter.
 - `attempts` — `attempts as Int`. How many times delivery has been tried (an Outbox letter; 0 elsewhere).
 
+## Midi (service, import "system/midi")
+
+A MIDI file's own tracks and notes, read without playing it.
+
+- `static parse(_)` → `system/midi.Midi.parse` — `parse(bytes as Bytes) as MidiFile`. Reads a Standard MIDI File's tracks and notes, without playing it.
+
+## MidiFile (value, import "system/midi")
+
+A parsed Standard MIDI File: its tracks and their notes.
+
+- `tracks` — `tracks as List(of MidiTrack)`. Its tracks.
+- `duration` — `duration as Num`. Its length in seconds.
+
+## MidiTrack (value, import "system/midi")
+
+One instrument's notes inside a MIDI file.
+
+- `name` — `name as String`. Its name, or "" with none.
+- `instrument` — `instrument as Num`. Its General MIDI instrument (0 to 127; 0 is piano) — see `Synth.program` (sdk/system/audio.ts).
+- `instrumentName` — `instrumentName as String`. The instrument's name ("Acoustic Grand Piano"), or "" with none.
+- `percussion` — `percussion as Bool`. Whether this is the drum kit (channel 9): its notes are drums, not pitches.
+- `notes` — `notes as List(of MidiNote)`. Its notes, earliest first.
+
+## MidiNote (value, import "system/midi")
+
+One played note inside a MIDI track.
+
+- `time` — `time as Num`. When it starts, in seconds from the song's beginning.
+- `duration` — `duration as Num`. How long it sounds, in seconds.
+- `note` — `note as Num`. The note number (0 to 127; 60 is middle C) — see `Synth.noteOn` (sdk/system/audio.ts).
+- `name` — `name as String`. Its name ("C4").
+- `velocity` — `velocity as Num`. How hard it was struck, 0 to 1.
+
 ## Network (service, import "system/network")
 
 The desktop's virtual network: its TCP/IP settings and whether it reaches the Internet.

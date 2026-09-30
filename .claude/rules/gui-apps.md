@@ -322,7 +322,11 @@ platform at boot. The document menu's Undo/Redo rows use them.
 
 - **`DesignSurface`** hosts real inert widgets on a retained artboard, with
   selection, marquee, eight-handle resize, grid snapping and immutable
-  gesture proposals. **Nesting:** an item with `container: true` accepts
+  gesture proposals. Its state is values: `designItems`/`bindDesignItems`,
+  `surfaceSize`, `tool`, `selection` + `onSelectionChange`; each item's
+  widget comes on request (`onItemNeeded(item)` → `itemContent(id,
+  widget)`) and is kept by id while the item's `contentKey` stays (Slide
+  sets it to what its object is; a new key rebuilds the widget). **Nesting:** an item with `container: true` accepts
   others; an item naming it as `parent` has x/y in its frame, is drawn inside
   its wrapper (clipped to it) and moves/hides with it. A click hits the
   innermost item; a create drawn over a container, and a move dropped on one,
@@ -755,11 +759,16 @@ platform at boot. The document menu's Undo/Redo rows use them.
   traces it (`[tabs-overflow]`). Wrench's New Project dialog and help's
   Contents/Index are the reference uses — these are FIXED option strips, not
   document/session tabs), `DocumentTabs` (the DYNAMIC tab well
-  `TabbedPane` is NOT: a reorderable strip over an app-owned, identity-
-  retained tab list PLUS the panes it hosts — `bindTabs`/`bindActive`/
-  `pane(tab => Widget)` (built once per id, hidden not disposed when
-  inactive, disposed when the id leaves)/`onClose`/`onReorder`/`onAdopt(fn,
-  mime)`/`onContextMenu`/`onActivate`/`trailing`/`emptyState`, plus
+  `TabbedPane` is NOT: a reorderable strip over an app-owned tab list of
+  plain records (`{ id, title, icon?, dirty?, closable?, tooltip? }`, rows
+  kept by id — a new record for an id updates its row in place, so a live
+  title is a new list, not a signal) PLUS the panes it hosts —
+  `tabs`/`bindTabs`, `activeTab`/`bindActiveTab` with `onActivate` (the
+  strip puts a pressed tab in front itself and reports it; mirror it into
+  your signal), panes built on request (`onPaneNeeded(id)` →
+  `paneContent(id, widget)`: once per id, hidden not disposed when
+  inactive, disposed when the id leaves), `onClose`/`onReorder`/
+  `dragMime(mime)` + `onAdopt`/`onContextMenu`/`trailing`/`emptyState`, plus
   `releaseContent(id)` to hand a LIVE pane to another window. `onClose` is a
   REQUEST — the widget never removes a tab, so dirty-close prompts stay app
   policy. Tabs past the strip's edge go into the shared » menu (above; it
@@ -1517,7 +1526,8 @@ appropriate semantic editor capability for its body.
 ## Document history (the shared History panel)
 
 **Document apps supply LABELED history and get the History panel for free.**
-There is one panel (`HistoryPanel`, `sdk/gui/internal/widgets/history-panel.ts`) and one
+There is one panel (`HistoryPanel`, `sdk/gui/internal/widgets/history-panel.ts`, exported by
+the system-only `sdk/gui/document-history.ts`, not the toolkit or Wren) and one
 host (`sdk/system/documents/internal/document-history.ts`); an app never builds history UI of its own.
 
 The panel has two tiers. **Now**: the start row ("Open", or the `clear()`

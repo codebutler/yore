@@ -10,6 +10,7 @@ import {
 import { compact, handleClass, nul, opt, variant } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/tools.ts";
 import * as D from "./index.ts";
+import type { DesignTool as S_DesignTool } from "../../../../gui/design-surface-geom.ts";
 import type { PropertySpec as S_PropertySpec } from "../../../../gui/internal/widgets/property-grid.ts";
 import type { DockAnchor as U_DockAnchor } from "../../../../gui/internal/dock-layout-model.ts";
 import type { DockTree as U_DockTree } from "../../../../gui/internal/dock-layout-model.ts";
@@ -442,6 +443,242 @@ export const membersDockLayout = (o: M.DockLayout): ClassImpl<typeof D.DockLayou
   };
 };
 export const wrapDockLayout = handleClass(D.DockLayout, M.DockLayout, membersDockLayout);
+export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.DesignSurface> => {
+  const base = membersBox(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      surfaceSize: (a, _c) => {
+        o.surfaceSize(compact(a.size));
+      },
+      getSurfaceSize: (_a, _c) => o.getSurfaceSize(),
+      grid: (a, _c) => {
+        o.grid(a.step);
+      },
+      snap: (a, _c) => {
+        o.snap(a.enabled);
+      },
+      showGrid: (a, _c) => {
+        o.showGrid(a.show);
+      },
+      minItemSize: (a, _c) => {
+        o.minItemSize(a.size);
+      },
+      designItems: (a, _c) => {
+        o.designItems(
+          a.list.map((x) =>
+            ((r) => ({
+              ...compact(r),
+              flow: r?.flow == null ? undefined : compact(r.flow),
+              sizing: r?.sizing == null ? undefined : compact(r.sizing),
+            }))(x),
+          ),
+        );
+      },
+      getDesignItems: (_a, _c) => {
+        const r = o.getDesignItems();
+        return r.map((x) => (x == null ? x : out_DesignItem(x)) as never);
+      },
+      itemContent: (a, _c) => {
+        o.itemContent(a.id, wrapWidget.unwrap(a.widget));
+      },
+      selection: (a, _c) => {
+        o.selection([...a.ids]);
+      },
+      getSelection: (_a, _c) => {
+        const r = o.getSelection();
+        return [...r];
+      },
+      tool: (a, _c) => {
+        o.tool(((r) => ({ ...compact(r) }))(a.next) as S_DesignTool);
+      },
+      getTool: (_a, _c) => o.getTool(),
+      placed: (_a, _c) => {
+        const r = o.placed();
+        return r.map((x) => (x == null ? x : out_DesignItem(x)) as never);
+      },
+      overlay: (a, _c) => {
+        o.overlay(a.widget == null ? null : wrapWidget.unwrap(a.widget));
+      },
+    },
+    events: {
+      ...base.events,
+      HandleDoubleClick: (fire) => {
+        o.onHandleDoubleClick((p0) => {
+          fire({ e: { id: p0.id, handle: p0.handle, width: p0.width, height: p0.height } });
+        });
+      },
+      ItemNeeded: (fire) => {
+        o.onItemNeeded((p0) => {
+          fire({
+            e: {
+              id: p0.id,
+              contentKey: nul(p0.contentKey),
+              minWidth: nul(p0.minWidth),
+              minHeight: nul(p0.minHeight),
+              resizable: nul(p0.resizable),
+              selectable: nul(p0.selectable),
+              locked: nul(p0.locked),
+              hidden: nul(p0.hidden),
+              parent: nul(p0.parent),
+              container: nul(p0.container),
+              flow: nul(p0.flow),
+              sizing: nul(p0.sizing),
+              x: p0.x,
+              y: p0.y,
+              width: p0.width,
+              height: p0.height,
+            },
+          });
+        });
+      },
+      SelectionChange: (fire) => {
+        o.onSelectionChange((p0) => {
+          fire({ e: { ids: [...p0] } });
+        });
+      },
+      Change: (fire) => {
+        o.onChange((p0) => {
+          fire({
+            e: {
+              type: (p0 as unknown as Readonly<Record<string, never>>).type,
+              token: nul((p0 as unknown as Readonly<Record<string, never>>).token),
+              dragged: nul((p0 as unknown as Readonly<Record<string, never>>).dragged),
+              parent: nul((p0 as unknown as Readonly<Record<string, never>>).parent),
+              index: nul((p0 as unknown as Readonly<Record<string, never>>).index),
+              x: nul((p0 as unknown as Readonly<Record<string, never>>).x),
+              y: nul((p0 as unknown as Readonly<Record<string, never>>).y),
+              width: nul((p0 as unknown as Readonly<Record<string, never>>).width),
+              height: nul((p0 as unknown as Readonly<Record<string, never>>).height),
+              ids:
+                (p0 as unknown as Readonly<Record<string, never>>).ids == null
+                  ? null
+                  : [...(p0 as unknown as Readonly<Record<string, never>>).ids],
+              dx: nul((p0 as unknown as Readonly<Record<string, never>>).dx),
+              dy: nul((p0 as unknown as Readonly<Record<string, never>>).dy),
+              positions:
+                (p0 as unknown as Readonly<Record<string, never>>).positions == null
+                  ? null
+                  : [...(p0 as unknown as Readonly<Record<string, never>>).positions],
+              id: nul((p0 as unknown as Readonly<Record<string, never>>).id),
+              handle: nul((p0 as unknown as Readonly<Record<string, never>>).handle),
+            },
+          });
+        });
+      },
+      Activate: (fire) => {
+        o.onActivate((p0) => {
+          fire({ e: { id: nul(p0) } });
+        });
+      },
+      Dismiss: (fire) => {
+        o.onDismiss(() => {
+          fire({ e: {} });
+        });
+      },
+      Gesture: (fire) => {
+        o.onGesture((p0) => {
+          fire({ e: { phase: p0 } });
+        });
+      },
+      ContextMenu: (fire) => {
+        o.onContextMenu((p0) => {
+          fire({
+            e: {
+              itemId: nul(p0.itemId),
+              x: p0.x,
+              y: p0.y,
+              left: p0.left,
+              top: p0.top,
+              right: p0.right,
+              bottom: p0.bottom,
+              bounds: p0.bounds,
+              modifiers: p0.modifiers,
+            },
+          });
+        });
+      },
+    },
+  };
+};
+export const wrapDesignSurface = handleClass(
+  D.DesignSurface,
+  M.DesignSurface,
+  membersDesignSurface,
+);
+export const membersDocumentTabs = (o: M.DocumentTabs): ClassImpl<typeof D.DocumentTabs> => {
+  const base = membersBox(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      tabs: (a, _c) => {
+        o.tabs(a.list.map((x) => ((r) => ({ ...compact(r) }))(x)));
+      },
+      getTabs: (_a, _c) => {
+        const r = o.getTabs();
+        return r.map((x) => x);
+      },
+      activeTab: (a, _c) => {
+        o.activeTab(nul(a.id));
+      },
+      getActiveTab: (_a, _c) => {
+        const r = o.getActiveTab();
+        return nul(r);
+      },
+      paneContent: (a, _c) => {
+        o.paneContent(a.id, wrapWidget.unwrap(a.widget));
+      },
+      emptyState: (a, _c) => {
+        o.emptyState(wrapWidget.unwrap(a.widget));
+      },
+      trailing: (a, _c) => {
+        o.trailing(a.widget == null ? undefined : wrapWidget.unwrap(a.widget));
+      },
+      dragMime: (a, _c) => {
+        o.dragMime(a.mime);
+      },
+      releaseContent: (a, _c) => {
+        const r = o.releaseContent(a.id);
+        return r == null ? null : wrapWidget.wrap(r);
+      },
+      paneFor: (a, _c) => {
+        const r = o.paneFor(a.id);
+        return r == null ? null : wrapWidget.wrap(r);
+      },
+    },
+    events: {
+      ...base.events,
+      PaneNeeded: (fire) => {
+        o.onPaneNeeded((p0) => {
+          fire({ e: { id: p0 } });
+        });
+      },
+      Close: (fire) => {
+        o.onClose((p0) => {
+          fire({ e: { id: p0 } });
+        });
+      },
+      Reorder: (fire) => {
+        o.onReorder((p0, p1, p2) => {
+          fire({ e: { srcId: p0, targetId: p1, after: p2 } });
+        });
+      },
+      Adopt: (fire) => {
+        o.onAdopt((p0, p1, p2) => {
+          fire({ e: { srcId: p0, targetId: nul(p1), after: p2 } });
+        });
+      },
+      Activate: (fire) => {
+        o.onActivate((p0) => {
+          fire({ e: { id: p0 } });
+        });
+      },
+    },
+  };
+};
+export const wrapDocumentTabs = handleClass(D.DocumentTabs, M.DocumentTabs, membersDocumentTabs);
 function in_DockLayoutValue(v: unknown): unknown {
   const r = v as Record<string, never>;
   return compact({
@@ -458,6 +695,10 @@ function in_DockLayoutValue(v: unknown): unknown {
           ),
     source: r.source == null ? undefined : wrapDockLayout.unwrap(r.source),
   });
+}
+function out_DesignItem(v: unknown): unknown {
+  const r = v as Record<string, never>;
+  return { ...r, source: r.source == null ? r.source : wrapDesignSurface.wrap(r.source) };
 }
 function out_DockLayoutValue(v: unknown): unknown {
   const r = v as Record<string, never>;
@@ -554,4 +795,8 @@ export const bindings: readonly ServiceBinding[] = [
         ),
       ),
   }),
+  constructorsOf(D.DesignSurface, {
+    new: (_a, _c) => wrapDesignSurface.wrap(new M.DesignSurface()),
+  }),
+  constructorsOf(D.DocumentTabs, { new: (_a, _c) => wrapDocumentTabs.wrap(new M.DocumentTabs()) }),
 ];

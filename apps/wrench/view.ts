@@ -78,7 +78,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { commandItems } from "../../sdk/gui/commands.ts";
 import { windowCommands } from "../../sdk/system/command-palette.ts";
-import { onCleanup, root as reactiveRoot } from "../../sdk/std/signal.ts";
+import { onCleanup } from "../../sdk/std/signal.ts";
 import type { LibraryWatch } from "./library-watch.ts";
 import { createLinkedSteps, lastStepId } from "../../sdk/lib/history/linked.ts";
 import { notify } from "../../sdk/system/notify.ts";
@@ -245,7 +245,7 @@ export interface WrenchViewHandle {
   root: Window;
   dock: DockLayout;
   /** The active form's designer surface, while its Design tab is built. */
-  surface(): DesignSurface | null;
+  surface(): DesignSurface<WrenchDesignItem> | null;
   tabs: DocumentTabs;
   grid: PropertyGrid;
   /** Output panel: one line (errors carry their clickable source line). */
@@ -1056,19 +1056,23 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // back. ─────────────────────────────────────────────────────────────────
   // Popups ride the window's own environment (the owner the menu belongs to).
   const environment = () => window.requireEnvironment();
-  const designers = new Map<string, DesignSurface>();
+  const designers = new Map<string, DesignSurface<WrenchDesignItem>>();
   function buildDesigner(formId: string, form: WrenchStore): Box {
     const resizing = signal<DesignSize | null>(null);
     const formSize = computed(() => resizing.get() ?? form.formSize.get());
     // Every control built so far, by id: a Label's access key underlines
     // once it is pointed at the control after it in Tab order.
     const built = new Map<string, AnyControlInstance>();
-    const surface = new DesignSurface()
+    const surface = new DesignSurface<WrenchDesignItem>()
       .minItemSize(10)
-      .bindSize(formSize)
+      .bindSurfaceSize(formSize)
       .bindSelection(form.selection)
-      .bindTool(form.tool)
-      .bindItems(form.items, (item: WrenchDesignItem) => {
+      .onSelectionChange((ids) => form.selection.set([...ids]))
+      .bindTool(form.tool);
+    surface
+      // Each control's own widget, built when it is placed (in its own
+      // reactive scope, which the surface ends when the control goes).
+      .onItemNeeded((item) => {
         const kind = controlType(item.control.type);
         const instance = kind.build("design", item.control.props);
         // The surface's wrapper carries the item's size (Fixed, or Hug to
@@ -1081,8 +1085,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           if (!control) return;
           for (const [key, value] of Object.entries(control.props)) instance.set(key, value);
         });
-        return instance.widget;
+        surface.itemContent(item.id, instance.widget);
       })
+      .bindDesignItems(form.items)
       .onChange((change) => form.applyChange(change))
       // Figma: double-clicking a resize handle makes those axes Hug.
       .onHandleDoubleClick((sample) =>
@@ -1719,56 +1724,43 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   });
   effect(() => opts.onWindowHistory(history.get()));
 
-  // One DocumentTab object per tab id, so the strip retains its rows.
-  const tabObjects = new Map<string, DocumentTab>();
+  // One record per tab: the strip keeps each row by id and follows its title.
   const tabList = computed<readonly DocumentTab[]>(() =>
-    project.tabs.get().map((tab) => {
-      let entry = tabObjects.get(tab.id);
-      if (!entry) {
-        const isModule = !project.storeOf(tab.unit);
-        entry = {
-          id: tab.id,
-          title: computed(() =>
-            tab.kind === "decl"
-              ? `${tab.unit} [Declaration]`
-              : `${unitName(tab.unit)} [${tab.kind === "design" ? "Design" : "Code"}]`,
-          ),
-          icon:
-            tab.kind === "design"
-              ? "wrench"
-              : tab.kind === "decl"
-                ? "book"
-                : isModule
-                  ? "file-text"
-                  : "script",
-          closable: true,
-        };
-        tabObjects.set(tab.id, entry);
-      }
-      return entry;
-    }),
+    project.tabs.get().map((tab) => ({
+      id: tab.id,
+      title:
+        tab.kind === "decl"
+          ? `${tab.unit} [Declaration]`
+          : `${unitName(tab.unit)} [${tab.kind === "design" ? "Design" : "Code"}]`,
+      icon:
+        tab.kind === "design"
+          ? "wrench"
+          : tab.kind === "decl"
+            ? "book"
+            : !project.storeOf(tab.unit)
+              ? "file-text"
+              : "script",
+      closable: true,
+    })),
   );
-  const tabs = new DocumentTabs()
+  const tabs: DocumentTabs = new DocumentTabs()
     .grow()
     .minH(0)
     .bindTabs(tabList)
-    .bindActive(project.activeTab)
-    .pane((tab) =>
-      untrack(() =>
-        reactiveRoot((dispose) => {
-          const info = parseTabId(tab.id)!;
-          const form = project.storeOf(info.unit);
-          const pane: Widget =
-            info.kind === "design" && form
-              ? buildDesigner(info.unit, form)
-              : info.kind === "decl"
-                ? buildDeclaration(info.unit)
-                : buildCode(info.unit).pane;
-          pane.own(dispose);
-          return pane;
-        }),
-      ),
-    )
+    .bindActiveTab(project.activeTab)
+    .onActivate((id) => project.activeTab.set(id))
+    .onPaneNeeded((id) => {
+      const info = parseTabId(id)!;
+      const form = project.storeOf(info.unit);
+      tabs.paneContent(
+        id,
+        info.kind === "design" && form
+          ? buildDesigner(info.unit, form)
+          : info.kind === "decl"
+            ? buildDeclaration(info.unit)
+            : buildCode(info.unit).pane,
+      );
+    })
     .emptyState(
       new Box()
         .flexCol()
@@ -1784,10 +1776,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           ).bindVisible(noForms),
         ),
     )
-    .onClose((id) => {
-      project.closeTab(id);
-      tabObjects.delete(id);
-    })
+    .onClose((id) => project.closeTab(id))
     .onReorder((source, target, after) => {
       const ids = project.tabs.get().map((t) => t.id);
       const from = ids.indexOf(source);

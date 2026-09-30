@@ -154,6 +154,8 @@ class Refs_ {
   }
   // A Map literal with some fields converted (a record's handles, values).
   static record(m, fns) {
+    // A generated value standing for the record: its fields, as they cross.
+    if (m is Value_) return m.toMap_
     if (!(m is Map)) return m
     var out = {}
     for (k in m.keys) out[k] = fns.containsKey(k) && m[k] != null ? fns[k].call(m[k]) : m[k]

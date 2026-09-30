@@ -388,7 +388,7 @@ test("widenLiterals: an enum's values are Strings, inside a List too", async () 
   const { widenLiterals, label } = await import("./ops.ts");
   const { cls, literal } = await import("./model.ts");
   const bold = { kind: "union", of: [literal("bold"), literal("italic")] } as const;
-  expect(label(widenLiterals(cls("List", [bold])))).toBe("List<String>");
+  expect(label(widenLiterals(cls("List", [bold])))).toBe("List(of String)");
   expect(label(widenLiterals(literal(3)))).toBe("Num");
   expect(label(widenLiterals(cls("Button")))).toBe("Button");
 });

@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const SelectDesign: DesignerControl = {
   widget: "Select",
-  module: "gui/toolkit",
+  module: "gui/lists",
   file: "sdk/gui/internal/widgets/select.ts",
   category: "Lists",
   icon: "chevron-down",

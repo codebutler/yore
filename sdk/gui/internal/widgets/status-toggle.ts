@@ -25,7 +25,7 @@ export interface StatusToggleLook {
  *
  * @example
  * ```wren
- * import "gui/toolkit" for StatusToggle
+ * import "gui/bars" for StatusToggle
  * var sidebar = StatusToggle.new({"icon": "sidebar", "tipOn": "Hide sidebar", "tipOff": "Show sidebar"})
  * sidebar.pressed = true
  * System.print(sidebar.pressed) //> true

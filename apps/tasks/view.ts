@@ -194,10 +194,9 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
     ]),
   );
 
-  const filterBar = new Segmented(
-    FILTERS.map(({ id, label }) => ({ value: id, label })),
-    filter,
-  );
+  const filterBar = new Segmented<Filter>(FILTERS.map(({ id, label }) => ({ value: id, label })))
+    .bindValue(filter)
+    .onChange((value) => filter.set(value));
 
   const rows = bindKeyed(
     new Box(),

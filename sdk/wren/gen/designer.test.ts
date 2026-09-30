@@ -8,7 +8,7 @@ import { describe, expect, test } from "bun:test";
 import { lineage, type ClassDesc } from "../bindings/define.ts";
 import type { DesignValue } from "../bindings/designer.ts";
 import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
-import * as TK from "../generated/gui/toolkit/index.ts";
+import { GENERATED_MODULES } from "../generated/index.ts";
 import * as Toolkit from "../../gui/toolkit.ts";
 import { Color } from "../../std/color.ts";
 import { Font } from "../../std/font.ts";
@@ -52,6 +52,8 @@ describe("designer metadata", () => {
       "Legend",
       "Line",
       "ListBox",
+      "ListRow",
+      "NavGroup",
       "Notice",
       "Panel",
       "Paragraph",
@@ -60,19 +62,25 @@ describe("designer metadata", () => {
       "Radio",
       "Row",
       "SectionHeader",
+      "Segmented",
       "Select",
       "SelectList",
       "Shape",
+      "Sidebar",
       "Slider",
       "Spacer",
       "Span",
+      "StatTile",
       "StatusBar",
       "StatusToggle",
+      "TabbedPane",
+      "Tabs",
       "TextArea",
       "Throbber",
       "Toolbar",
       "ToolbarSeparator",
       "ToolButton",
+      "ViewToggle",
     ]);
   });
 
@@ -94,7 +102,9 @@ describe("designer metadata", () => {
 
   for (const control of DESIGNER_CONTROLS)
     test(`${control.widget}: every row and event is a member of the generated class`, () => {
-      const desc = (TK as unknown as Record<string, ClassDesc>)[control.widget]!;
+      const desc = GENERATED_MODULES.flatMap((m) => m.descriptors).find(
+        (d) => d.kind !== "topic" && d.name === control.widget,
+      ) as ClassDesc;
       const props = new Set(lineage(desc).flatMap((c) => Object.keys(c.props)));
       const events = new Set(lineage(desc).flatMap((c) => Object.keys(c.events ?? {})));
       for (const row of control.rows)

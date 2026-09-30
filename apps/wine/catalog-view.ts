@@ -70,16 +70,15 @@ function demosView(window: Window, opts: DemosViewOpts): Omit<DemosViewHandle, "
     () => filtered.get().find((r) => r.demo.id === selectedId.get()) ?? null,
   );
 
-  const sidebar = new Sidebar(
-    [
-      { items: [{ id: ALL, label: "All Programs" }] },
-      {
-        header: "Categories",
-        items: opts.groups.map((g) => ({ id: g, label: g })),
-      },
-    ],
-    group,
-  );
+  const sidebar = new Sidebar([
+    { items: [{ id: ALL, label: "All Programs" }] },
+    {
+      header: "Categories",
+      items: opts.groups.map((g) => ({ id: g, label: g })),
+    },
+  ])
+    .bindValue(group)
+    .onChange((value) => group.set(value));
 
   const openBtn = new ToolButton("Open…")
     .tooltip("Run a Windows program (.exe or .scr) from your files")

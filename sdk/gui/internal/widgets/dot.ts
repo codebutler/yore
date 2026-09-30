@@ -9,7 +9,7 @@ import { Box } from "./box.ts";
  *
  * @example
  * ```wren
- * import "gui/toolkit" for Dot
+ * import "gui/status" for Dot
  * import "std/color" for Color
  * var online = Dot.new(10).light(Color.success)
  * ```

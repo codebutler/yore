@@ -159,20 +159,17 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
   // disposal like every other child.
   topbar.child(pathBar);
 
-  const viewToggle = new ViewToggle(
-    [
-      { value: "list", icon: "bulletlist", label: "List view" },
-      { value: "icons", icon: "grid-2x2", label: "Icon view" },
-      { value: "columns", icon: "view-columns", label: "Column view" },
-    ],
-    viewModeSig,
-    {
-      onChange: (v) => {
-        saveView(v);
-        view.setViewMode(v);
-      },
-    },
-  );
+  const viewToggle = new ViewToggle<FolderViewMode>([
+    { value: "list", icon: "bulletlist", label: "List view" },
+    { value: "icons", icon: "grid-2x2", label: "Icon view" },
+    { value: "columns", icon: "view-columns", label: "Column view" },
+  ])
+    .bindValue(viewModeSig)
+    .onChange((value) => viewModeSig.set(value))
+    .onChange((v) => {
+      saveView(v);
+      view.setViewMode(v);
+    });
   topbar.child(viewToggle);
 
   const view = createFolderView({

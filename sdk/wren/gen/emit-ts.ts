@@ -881,13 +881,18 @@ function rootIndexes(program: ProgramIR): [string, string][] {
   ];
   const localLines = [
     BANNER("every @wren-thread vm module"),
-    `// The host bindings answered in the VM's own thread (@wren-thread vm):`,
-    `// loaded by the worker (and a main-thread VM) itself, so they import only`,
-    `// thread-safe TypeScript — no DOM, no page services.`,
-    `import type { ServiceBinding } from "../bindings/define.ts";`,
-    ...local.map((m) => `import { bindings as ${alias(m)} } from "./${m.module}/host.ts";`),
+    `// The host bindings answered in the VM's own thread (@wren-thread vm),`,
+    `// each loaded by the thread that runs the VM on the module's first call`,
+    `// (sdk/wren/local-loader.ts). They import only thread-safe TypeScript —`,
+    `// no DOM, no page services.`,
+    `import type { LocalModules } from "../local-loader.ts";`,
     "",
-    `export const GENERATED_LOCAL_BINDINGS: readonly ServiceBinding[] = [${local.map((m) => `...${alias(m)}`).join(", ")}];`,
+    `export const GENERATED_LOCAL_MODULES: LocalModules = {`,
+    ...local.map(
+      (m) =>
+        `  ${JSON.stringify(m.module)}: async () => (await import("./${m.module}/host.ts")).bindings,`,
+    ),
+    `};`,
     "",
   ];
   return [

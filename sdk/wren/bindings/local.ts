@@ -53,6 +53,8 @@ export interface LocalBindings {
   binary(wire: string): readonly number[] | null;
   /** A LocalRef_ holding `id` was collected. */
   release(id: number): void;
+  /** Bind more services (a module loaded on its first call). */
+  add(services: readonly ServiceBinding[]): void;
 }
 
 /** A caller for VM-thread members: they have no window or program. The
@@ -265,15 +267,19 @@ export function bindLocal(services: readonly ServiceBinding[]): LocalBindings {
   }
 
   const seenClasses = new Set<ClassDesc>();
-  for (const b of services) {
-    if (b.desc.kind === "class" && !seenClasses.has(b.desc)) {
-      seenClasses.add(b.desc);
-      bindClass(b.desc);
+  const bindAll = (list: readonly ServiceBinding[]) => {
+    for (const b of list) {
+      if (b.desc.kind === "class" && !seenClasses.has(b.desc)) {
+        seenClasses.add(b.desc);
+        bindClass(b.desc);
+      }
+      bindValueOrService(b);
     }
-    bindValueOrService(b);
-  }
+  };
+  bindAll(services);
 
   return {
+    add: bindAll,
     call(args) {
       const wire = args[0];
       const member = typeof wire === "string" ? members.get(wire) : undefined;
@@ -293,13 +299,13 @@ export function bindLocal(services: readonly ServiceBinding[]): LocalBindings {
     binary(wire) {
       if (binarySlots.has(wire)) return binarySlots.get(wire)!;
       const member = members.get(wire);
+      // Not bound yet (its module still to load): ask again next time.
+      if (!member) return null;
       let slots: number[] | null = null;
-      if (member) {
-        const lead = member.self === "none" ? 1 : 2;
-        member.params.forEach(([, type], i) => {
-          if (localSlot(type) === "bytes") (slots ??= []).push(lead + i);
-        });
-      }
+      const lead = member.self === "none" ? 1 : 2;
+      member.params.forEach(([, type], i) => {
+        if (localSlot(type) === "bytes") (slots ??= []).push(lead + i);
+      });
       binarySlots.set(wire, slots);
       return slots;
     },

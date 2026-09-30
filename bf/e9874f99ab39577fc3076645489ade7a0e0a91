@@ -1,0 +1,21 @@
+package.json
+  s_86a9f31578a0da::t_1b34b9f1b39065 21
+scripts/migrate-toolkit-class-imports.mjs
+  s_86a9f31578a0da::t_5c7dcf9df4d599 205-217,219-222,224-239,241,259-263,266-296,301-322
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "bfe9874f99ab39577fc3076645489ade7a0e0a91",
+  "prompts": {},
+  "sessions": {
+    "s_86a9f31578a0da": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8bbe74fb-c911-473f-9f00-970fe03ccb6a",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

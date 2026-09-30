@@ -108,6 +108,7 @@ import type {
   SymbolInfo,
   Type,
   WorkspaceSymbol,
+  TypingLevel,
 } from "./types.ts";
 
 export function langDebug(...args: unknown[]): void {
@@ -190,6 +191,9 @@ export interface WrenLanguageService {
 }
 
 export interface LanguageServiceOptions {
+  /** How much the program's types are checked (§ 5.3): Wrench's project
+   *  setting, else the desktop's (./editor-prefs.ts); Standard when absent. */
+  readonly typing?: () => TypingLevel;
   /** The library (read on each query, so a late load just takes effect). */
   readonly library: () => WrenLibrary | null;
   readonly provider: LanguageProvider;
@@ -2370,6 +2374,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       return p && asSeenFrom(p, via, found.owner.name, env);
     },
     assignable: (from: Type, to: Type) => assignable(from, to, env),
+    typing: () => opts.typing?.() ?? "standard",
     valueBefore(unit: SourceUnit, end: number): Type | undefined {
       const t = analyze(unit.source).tokens;
       if (end < 0 || end >= t.length) return undefined;

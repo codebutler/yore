@@ -44,7 +44,7 @@ var total as Num = 0
 var stack as Stack(of Num) = Stack.new()
 stack.push(1)
 for (n as Num in [1, 2]) total = total + n
-var doubled = [1, 2].map {|n as Num or Null, i| n * 2 }
+var doubled = [1, 2].reduce(0) {|n as Num or Null, i| n * 2 + i }
 var named as String = "Ada"
 var again as Stack(of Num) = stack
 var plain = stack
@@ -1004,5 +1004,53 @@ Label.new("x").textAlign("center")
         "type-mismatch",
       ),
     ).toHaveLength(1);
+  });
+
+  test("not-callable: a block that takes more than it is given", () => {
+    const source = `var list = [1, 2]
+list.each {|a, b| System.print(a) }
+list.map {|x| x }
+var m = {"a": 1}
+m.each {|e as MapEntry(of String, Num)| System.print(e.key) }
+`;
+    expect(codes(source, "not-callable")).toEqual([
+      "2:12 each calls its block with 1 value; this block takes 2.",
+    ]);
+    const fix = svcOf(source)
+      .codeActions("u", { from: { line: 2, col: 12 }, to: { line: 2, col: 12 } })
+      .find((a) => a.title === "Keep |a|");
+    expect(fix?.edit?.units[0]?.after.split("\n")[1]).toBe("list.each {|a| System.print(a) }");
+  });
+
+  test("levels (§ 5.3): Off drops the type rules, Strict raises them and adds untyped", () => {
+    const source = `${CONTACT}class Book {
+  construct new() {}
+  show(n) {
+    var c = Contact.find("x")
+    System.print(c.name)
+    var total as Num = "zero"
+  }
+  private_(n) {}
+}
+`;
+    const at = (typing: "standard" | "strict" | "off") =>
+      createWrenLanguageService({
+        typing: () => typing,
+        library: () => library,
+        provider: { units: () => [{ id: "u", source }] },
+      })
+        .diagnostics("u")
+        .filter((d) =>
+          ["type-mismatch", "possibly-null", "untyped", "not-callable"].includes(d.code),
+        )
+        .map((d) => `${d.code}:${d.severity}${d.code === "untyped" ? ` ${d.message}` : ""}`);
+    expect(at("standard")).toEqual(["possibly-null:info", "type-mismatch:warning"]);
+    expect(at("off")).toEqual([]);
+    expect(at("strict")).toEqual([
+      "untyped:info show's result has no type.",
+      "untyped:info Parameter n has no type.",
+      "possibly-null:warning",
+      "type-mismatch:error",
+    ]);
   });
 });

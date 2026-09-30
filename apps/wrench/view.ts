@@ -124,6 +124,7 @@ import {
   type CodeView,
 } from "./code-view.ts";
 import { createWrenLanguageService } from "../../sdk/wren/language/service.ts";
+import type { TypingLevel } from "../../sdk/wren/language/types.ts";
 import { wireCodeLanguage } from "../../sdk/wren/language/editor.ts";
 import {
   buildDeclarationView,
@@ -1411,7 +1412,14 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     () => project.project.get(),
     () => libraries.get(),
   );
+  // The project's own type checking level (Code ▸ Type Checking in any of
+  // its editors sets it; saved in the project, one undo step).
+  const typing = {
+    get: () => project.project.get().project.typing ?? ("standard" as const),
+    set: (level: TypingLevel) => project.setInfo({ typing: level }),
+  };
   const language = createWrenLanguageService({
+    typing: typing.get,
     library: () => opts.library.get(),
     provider: {
       ...projectProvider,
@@ -1608,6 +1616,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   function buildCode(unit: string): CodeView {
     const form = project.storeOf(unit);
     const code = buildCodeView(form ? formSource(form, unit) : moduleSource(unit), {
+      typing,
       language,
       window,
       onShow: () => project.openCode(unit),
@@ -1814,6 +1823,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // every class), hover, signature help and diagnostics.
   const immediateEditor = immediate.promptEditor()!;
   const immediateLanguage = wireCodeLanguage(immediateEditor, {
+    typing,
     service: language,
     unit: IMMEDIATE_UNIT,
     window,

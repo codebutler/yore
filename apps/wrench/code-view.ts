@@ -55,6 +55,7 @@ import {
 import { foldRegions } from "./code-nav.ts";
 import { wireCodeLanguage } from "../../sdk/wren/language/editor.ts";
 import type { WrenLanguageService } from "../../sdk/wren/language/service.ts";
+import type { TypingLevel } from "../../sdk/wren/language/types.ts";
 import type {
   Definition,
   HelpRef,
@@ -209,6 +210,8 @@ export interface CodeViewOpts {
   readonly runCommand: (command: CodeActionCommand) => string | null;
   /** Wrench's Format on Save option. */
   readonly formatOnSave: ReadSignal<boolean>;
+  /** The project's type checking level (Code ▸ Type Checking). */
+  readonly typing: { get(): TypingLevel; set(level: TypingLevel): void };
 }
 
 export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
@@ -455,6 +458,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
   // Always on: at design time a hover answers from the language service; in
   // break mode the debugger's value wins and the docs are the fallback.
   const language = wireCodeLanguage(editor, {
+    typing: opts.typing,
     service: opts.language,
     unit: opts.unit,
     window: opts.window,

@@ -30,6 +30,7 @@ import { isLibraryImport } from "../module-names.ts";
 import { positionOf, trailingBlock, type UnitScopes } from "./scopes.ts";
 import { WREN_KEYWORDS, type IndexOccurrence } from "./symbols.ts";
 import type {
+  TypingLevel,
   DiagnosticCode,
   DiagnosticRepair,
   DiagnosticSeverity,
@@ -97,6 +98,28 @@ export interface DiagnosticsHost {
   /** Whether a value of `from` may go where `to` is declared (lenient
    *  wherever the types cannot settle it: typing/assign.ts). */
   assignable(from: Type, to: Type): boolean;
+  /** How much the program's types are checked (§ 5.3). */
+  typing(): TypingLevel;
+}
+
+/** The rules a typing level governs (§ 5.3); the rest are always on. */
+const TYPE_CODES: ReadonlySet<DiagnosticCode> = new Set([
+  "type-mismatch",
+  "possibly-null",
+  "not-callable",
+  "untyped",
+]);
+
+/** A finding at the program's level: Off drops the type rules; Strict makes
+ *  a mismatch an error and possibly-null a warning, and reports untyped
+ *  declarations; Standard leaves untyped out. */
+function atLevel(d: LangDiagnostic, level: TypingLevel): LangDiagnostic | null {
+  if (!TYPE_CODES.has(d.code)) return d;
+  if (level === "off") return null;
+  if (level === "standard") return d.code === "untyped" ? null : d;
+  if (d.code === "type-mismatch") return { ...d, severity: "error" };
+  if (d.code === "possibly-null") return { ...d, severity: "warning" };
+  return d;
 }
 
 /** A name in a type position that no class, record, type parameter or
@@ -303,7 +326,9 @@ export function unitDiagnostics(host: DiagnosticsHost, unitId: string): LangDiag
     unknownTypeRule(host, unit, scopes, report);
     handlerRule(host, unitId, scopes, report);
     assignRule(host, unit, scopes, report);
-    return found;
+    if (host.typing() === "strict") untypedRule(scopes, report);
+    const level = host.typing();
+    return found.flatMap((d) => atLevel(d, level) ?? []);
   });
   out.push(...(host.provider.diagnostics?.(unitId) ?? []));
   out.sort((a, b) => a.start - b.start || a.end - b.end);
@@ -523,8 +548,7 @@ function memberRules(
     named: readonly { owner: LangClass; member: LangMember }[],
     use: Use,
   ): void => {
-    if (use.kind !== "call" || use.open === undefined || use.close === undefined) return;
-    if (!className(via)) return;
+    if (use.kind !== "call" || !className(via)) return;
     const fits = named.filter(
       (x) =>
         (x.member.kind === "method" || x.member.kind === "constructor") &&
@@ -532,6 +556,16 @@ function memberRules(
     );
     if (fits.length !== 1) return;
     const found = fits[0]!;
+    // A trailing block (`list.each {|a, b| … }`) against the Fn it is
+    // given: more parameters than it is called with is not-callable.
+    const block =
+      use.close !== undefined
+        ? trailingBlock(tokens, use.close)
+          ? use.close + 1
+          : -1
+        : tokens.indexOf(at) + 1;
+    if (block > 0 && tokens[block]?.text === "{") checkBlock(at, found, via, use.args - 1, block);
+    if (use.open === undefined || use.close === undefined) return;
     const names = host.paramNames(found.member);
     argumentSpans(tokens, use.open, use.close).forEach(([from, to], i) => {
       const declared = host.paramType(found, via, i);
@@ -549,6 +583,61 @@ function memberRules(
         report,
       );
     });
+  };
+
+  /** A block literal at `open` passed as parameter `index` of `found`. */
+  const checkBlock = (
+    at: Token,
+    found: { owner: LangClass; member: LangMember },
+    via: Type,
+    index: number,
+    open: number,
+  ): void => {
+    if (tokens[open + 1]?.text !== "|") return;
+    // Each parameter is the first name after `|` or a `,` (an annotation's
+    // words — `n as Num or Null` — are not parameters).
+    const names: Token[] = [];
+    let close = open + 2;
+    let expecting = true;
+    let depth = 0;
+    for (; close < tokens.length && tokens[close]!.text !== "|"; close++) {
+      const x = tokens[close]!;
+      if (x.text === "(") depth++;
+      else if (x.text === ")") depth--;
+      else if (x.text === "," && depth === 0) expecting = true;
+      else if (expecting && x.kind === "ident") {
+        names.push(x);
+        expecting = false;
+      }
+    }
+    const declared = host.paramType(found, via, index);
+    const fn = declared && (nonNull(declared) ?? declared);
+    if (fn?.kind !== "fn" || names.length <= fn.params.length) return;
+    const given = fn.params.length;
+    const kept = names.slice(0, given).map((n) => n.text);
+    report(
+      tokens[open + 1]!.start,
+      tokens[close]!.end,
+      "warning",
+      "not-callable",
+      `${at.text} calls its block with ${given === 0 ? "nothing" : `${given} value${given === 1 ? "" : "s"}`}; this block takes ${names.length}.`,
+      [],
+      {
+        kind: "edits",
+        fixes: [
+          {
+            title: given === 0 ? "Remove the block's parameters" : `Keep |${kept.join(", ")}|`,
+            spans: [
+              {
+                start: tokens[open + 1]!.start,
+                end: tokens[close]!.end,
+                text: given === 0 ? "" : `|${kept.join(", ")}|`,
+              },
+            ],
+          },
+        ],
+      },
+    );
   };
 
   for (let k = 0; k < tokens.length; k++) {
@@ -919,6 +1008,63 @@ function assignRule(
 
 /** The named members a null answers: Object's (`toString`, `type`, `is`). */
 const NULL_MEMBERS = new Set(["toString", "type", "is"]);
+
+/** Strict (§ 5.3): a method's parameter, a field, or a public method's or
+ *  getter's result with no type written. Each is info with Add annotation:
+ *  ` as ` where the type goes (type completion opens after `as `). An
+ *  override's are its overridden member's (§ 3.9), a setter's result and
+ *  a constructor's are not results, and a `_`-private member is its
+ *  class's business. */
+function untypedRule(scopes: UnitScopes, report: Report): void {
+  const add = (at: number, name: string, what: string) =>
+    report(at, at + name.length, "info", "untyped", `${what} has no type.`, [], {
+      kind: "edits",
+      fixes: [
+        {
+          title: "Add annotation…",
+          spans: [{ start: at + name.length, end: at + name.length, text: " as " }],
+        },
+      ],
+    });
+  for (const cls of scopes.outline.classes) {
+    for (const m of cls.members) {
+      if (m.name.replace(/=$/, "").endsWith("_")) continue;
+      for (const p of m.parameters) if (!p.type) add(p.start, p.name, `Parameter ${p.name}`);
+      const result =
+        m.kind === "method" ||
+        m.kind === "getter" ||
+        (m.kind === "static" && !m.name.endsWith("="));
+      if (result && !m.returns && m.bodyStart !== null) {
+        // After the head: the parameter list's close, or the name.
+        const head = scopes.tokens.find(
+          (t) => t.start >= m.start && t.text === m.name.replace(/=$/, ""),
+        );
+        if (!head) continue;
+        let end = scopes.tokens.indexOf(head);
+        if (scopes.tokens[end + 1]?.text === "(") {
+          let depth = 0;
+          for (let j = end + 1; j < scopes.tokens.length; j++) {
+            const x = scopes.tokens[j]!.text;
+            if (x === "(") depth++;
+            else if (x === ")" && --depth === 0) {
+              end = j;
+              break;
+            }
+          }
+        }
+        const tok = scopes.tokens[end]!;
+        report(head.start, head.end, "info", "untyped", `${m.name}'s result has no type.`, [], {
+          kind: "edits",
+          fixes: [
+            { title: "Add annotation…", spans: [{ start: tok.end, end: tok.end, text: " as " }] },
+          ],
+        });
+      }
+    }
+    for (const f of scopes.fields.get(cls.name) ?? [])
+      if (!f.annotation && !f.name.endsWith("_")) add(f.at.start, f.name, `Field ${f.name}`);
+  }
+}
 
 /** Tokens that end a line in the middle of a statement: the next line
  *  continues it, so no guard can be put before it. */

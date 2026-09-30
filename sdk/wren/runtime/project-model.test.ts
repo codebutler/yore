@@ -306,3 +306,16 @@ test("a code-only project: no forms, Main.run() the startup, round-trips and com
   expect(parseProject(serializeProject(p))).toEqual(p);
   expect(projectSource(p).source).toContain("class Main {");
 });
+
+describe("project.typing (T8b, § 5.3)", () => {
+  test("round-trips when set, and a Standard project writes nothing", () => {
+    const plain = blankProject();
+    expect(serializeProject(plain)).not.toContain("typing");
+    const strict = setProjectInfo(plain, { typing: "strict" });
+    expect(parseProject(serializeProject(strict)).project.typing).toBe("strict");
+    expect(setProjectInfo(strict, { typing: "strict" })).toBe(strict);
+    expect(serializeProject(setProjectInfo(strict, { typing: "standard" }))).not.toContain(
+      "typing",
+    );
+  });
+});

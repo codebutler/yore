@@ -43,11 +43,11 @@ describe("services", () => {
   });
 
   test("false for a module with no @wren-service tag", () => {
-    expect(d.services("sdk/system/midi.ts")).toBe(false);
+    expect(d.services("sdk/system/environment.ts")).toBe(false);
   });
 
   test("requires every named file when given several", () => {
-    expect(d.services("sdk/system/audio.ts", "sdk/system/midi.ts")).toBe(false);
+    expect(d.services("sdk/system/audio.ts", "sdk/system/environment.ts")).toBe(false);
   });
 });
 
@@ -61,7 +61,9 @@ describe("serviceMember", () => {
   });
 
   test("throws for a file that was never generated", () => {
-    expect(() => d.serviceMember("sdk/system/midi.ts", "anything")).toThrow(/is not generated/);
+    expect(() => d.serviceMember("sdk/system/environment.ts", "anything")).toThrow(
+      /is not generated/,
+    );
   });
 });
 

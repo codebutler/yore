@@ -1,117 +1,107 @@
-// Shared MIDI playback helpers. Used by both the Amp app and the
-// Tetris in-window music.
-//
-// Three pieces every consumer needs and Amp had inlined:
-//   1. Unwrap RIFF/RMID containers — FluidSynth's SMF reader expects the
-//      raw 'MThd' header.
-//   2. Compute a "skip to first audible note" offset — many MIDIs have
-//      several seconds of CC / program-change setup before any note
-//      actually plays. Without skipping, playback feels broken.
-//   3. End-of-track detection via a requestAnimationFrame poll (NOT
-//      setTimeout — that drifts and fires unreliably when the tab is
-//      backgrounded). Amp branches on repeat mode; Tetris always
-//      restarts the same track.
-//
-// The runtime `Midi` parser from @tonejs/midi is loaded via <script> in
-// index.html. Its shape is local to this integration instead of augmenting
-// every Window in the project.
+// A MIDI file's own structure — tracks and notes — read without playing it,
+// for a visualizer or an inspector: this is what Amp's canvas visualizer
+// wants and a Wren program can now have too. Playing a song is
+// `Audio.synth().playSong` (sdk/system/audio.ts), which unwraps the same
+// RIFF/RMID container this module does before parsing. Amp's own
+// file-loading and scrub-bar plumbing (used only by its TypeScript player
+// UI, not by Wren) stays in sdk/system/midi-playback.ts.
 
-import { scheduleFrame } from "../platform/scheduling.ts";
-import { parseMidi, type MidiFile } from "../platform/vendors/midi-parser.ts";
+/**
+ * A MIDI file's own tracks and notes, read without playing it.
+ *
+ * @example
+ * ```wren
+ * import "system/files" for Files
+ * import "system/midi" for Midi
+ * var song = Midi.parse(Files.readBlob("/Home/Music/theme.mid"))
+ * System.print(song.tracks.count > 0) //> true
+ * ```
+ *
+ * @wren-service
+ */
 
-export type { MidiFile, MidiNote, MidiTrack } from "../platform/vendors/midi-parser.ts";
+import { parseMidi } from "../platform/vendors/midi-parser.ts";
+import { unwrapRiffMidi } from "./midi-playback.ts";
 
-export function unwrapRiffMidi(buffer: ArrayBuffer) {
-  const view = new DataView(buffer);
-  if (view.byteLength < 20) return buffer;
-  if (view.getUint32(0, false) !== 0x52494646 /* 'RIFF' */) return buffer;
-  let i = 12; // skip 'RIFF' + size + 'RMID'
-  while (i + 8 < view.byteLength) {
-    const tag = String.fromCharCode(
-      view.getUint8(i),
-      view.getUint8(i + 1),
-      view.getUint8(i + 2),
-      view.getUint8(i + 3),
-    );
-    const size = view.getUint32(i + 4, true);
-    if (tag === "data") return buffer.slice(i + 8, i + 8 + size);
-    i += 8 + size;
-  }
-  return buffer;
+/** One played note inside a MIDI track. */
+export interface MidiNote {
+  /** When it starts, in seconds from the song's beginning. */
+  readonly time: number;
+  /** How long it sounds, in seconds. */
+  readonly duration: number;
+  /** The note number (0 to 127; 60 is middle C) — see `Synth.noteOn`
+   *  (sdk/system/audio.ts). */
+  readonly note: number;
+  /** Its name ("C4"). */
+  readonly name: string;
+  /** How hard it was struck, 0 to 1. */
+  readonly velocity: number;
 }
 
-// Quarter-second lead-in: we land just before the first note rather than
-// exactly on it, so the synth has a beat to settle.
-const SKIP_LEAD_SEC = 0.25;
-
-export function firstNoteSec(midi: MidiFile) {
-  let first = Infinity;
-  for (const t of midi.tracks) {
-    if (t.notes.length && t.notes[0].time < first) first = t.notes[0].time;
-  }
-  return first === Infinity ? 0 : Math.max(0, first - SKIP_LEAD_SEC);
+/** One instrument's notes inside a MIDI file. */
+export interface MidiTrack {
+  /** Its name, or "" with none. */
+  readonly name: string;
+  /** Its General MIDI instrument (0 to 127; 0 is piano) — see
+   *  `Synth.program` (sdk/system/audio.ts). */
+  readonly instrument: number;
+  /** The instrument's name ("Acoustic Grand Piano"), or "" with none. */
+  readonly instrumentName: string;
+  /** Whether this is the drum kit (channel 9): its notes are drums, not
+   *  pitches. */
+  readonly percussion: boolean;
+  /** Its notes, earliest first. */
+  readonly notes: readonly MidiNote[];
 }
 
-// Fetch a MIDI URL, unwrap RIFF if present, parse with @tonejs/midi, and
-// return the bundle every backend needs to start playback. Throws on
-// network or parse failure — callers should surface a user-visible error.
-export async function loadMidiFile(url: URL | RequestInfo) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error("MIDI fetch failed: " + res.status + " " + url);
-  const buffer = unwrapRiffMidi(await res.arrayBuffer());
-  const midi = parseMidi(buffer);
-  return { midi, buffer, skipToSec: firstNoteSec(midi) };
+/** A parsed Standard MIDI File: its tracks and their notes. */
+export interface MidiFile {
+  /** Its tracks. */
+  readonly tracks: readonly MidiTrack[];
+  /** Its length in seconds. */
+  readonly duration: number;
 }
 
-// Drive a rAF-paced poll loop over a playing backend, firing onTick each
-// frame and onEnd once when the play head reaches the MIDI's duration.
-// Returns an opaque handle with .stop() — call it from pause/stop/destroy
-// paths so the loop doesn't keep ticking on a backend that's no longer
-// playing.
-//
-// rAF (not setTimeout) is essential: setTimeout drifts, fires sluggishly
-// under load, and pauses in backgrounded tabs — onEnd would miss the end
-// and looping would stall.
-export function startPlaybackLoop({
-  backend,
-  midi,
-  onTick,
-  onEnd,
-}: {
-  backend: { playing: boolean; getPositionSec: () => number };
-  midi: { duration: number };
-  onTick?: (pos: number) => void;
-  onEnd?: () => void;
-}) {
-  let cancelFrame: (() => void) | null = null;
-  let stopped = false;
-  let ended = false;
-  function tick() {
-    if (stopped) return;
-    // Backend stopped externally (pause/stop/seek-then-pause): bail out
-    // without firing onEnd — that's reserved for natural track end.
-    if (!backend.playing) {
-      cancelFrame = null;
-      return;
-    }
-    const pos = backend.getPositionSec();
-    if (pos >= midi.duration) {
-      cancelFrame = null;
-      if (!ended) {
-        ended = true;
-        onEnd?.();
-      }
-      return;
-    }
-    onTick?.(pos);
-    cancelFrame = scheduleFrame(tick);
-  }
-  cancelFrame = scheduleFrame(tick);
+/**
+ * Reads a Standard MIDI File's tracks and notes, without playing it.
+ *
+ * Unwraps a RIFF/RMID container first, exactly like `Audio.synth().playSong`
+ * does before it plays the same bytes — parsing and playing the same file
+ * see the same notes.
+ *
+ * @example
+ * ```wren
+ * import "system/files" for Files
+ * import "system/midi" for Midi
+ * var song = Midi.parse(Files.readBlob("/Home/Music/theme.mid"))
+ * var first = song.tracks[0].notes[0]
+ * System.print(first.note >= 0 && first.note <= 127) //> true
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { parse } from "../../sdk/system/midi.ts";
+ * declare const bytes: Uint8Array;
+ * const song = parse(bytes);
+ * for (const track of song.tracks) console.log(track.name, track.notes.length);
+ * ```
+ */
+export function parse(bytes: Uint8Array): MidiFile {
+  const parsed = parseMidi(unwrapRiffMidi(new Uint8Array(bytes).buffer));
   return {
-    stop() {
-      stopped = true;
-      cancelFrame?.();
-      cancelFrame = null;
-    },
+    duration: parsed.duration,
+    tracks: parsed.tracks.map((track) => ({
+      name: track.name ?? "",
+      instrument: track.instrument.number,
+      instrumentName: track.instrument.name ?? "",
+      percussion: track.instrument.percussion ?? false,
+      notes: track.notes.map((note) => ({
+        time: note.time,
+        duration: note.duration,
+        note: note.midi,
+        name: note.name,
+        velocity: note.velocity,
+      })),
+    })),
   };
 }

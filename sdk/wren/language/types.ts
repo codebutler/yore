@@ -605,4 +605,7 @@ export interface InlayHint {
   readonly col: number;
   readonly kind: "parameter" | "type";
   readonly label: string;
+  /** What writing the hint into the text inserts at its place: a type
+   *  hint's annotation (` as Contact or Null`). */
+  readonly insert?: string;
 }

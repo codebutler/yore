@@ -702,3 +702,67 @@ class Book {
     expect(typed).toEqual(["Contact", "T", "T", "T", "Contact", "Int", "Any"]);
   });
 });
+
+// T5d part 2: writing types — completion of type names, Add annotation, and
+// a type hint written into the text.
+describe("writing types (T5d)", () => {
+  const svcOf = (source: string) =>
+    createWrenLanguageService({
+      library: () => library,
+      provider: { units: () => [{ id: "u", source }] },
+    });
+  const caret = (source: string) => {
+    const before = source.slice(0, source.indexOf("|")).split("\n");
+    return {
+      source: source.replace("|", ""),
+      at: { line: before.length, col: before.at(-1)!.length + 1 },
+    };
+  };
+  const typeLabels = (text: string) => {
+    const { source, at } = caret(text);
+    return svcOf(source).argumentCompletions("u", at)?.options.map((o) => o.label) ?? null;
+  };
+
+  test("after `as`, `(of` and a type's `or`: type names, the nearest first", () => {
+    const text = `record Contact { name as String }
+class Stack(of T) {
+  push(item as |) {}
+}
+`;
+    const names = typeLabels(text)!;
+    expect(names[0]).toBe("T");
+    expect(names).toEqual(expect.arrayContaining(["Contact", "Any", "Int", "Stack", "List"]));
+    expect(typeLabels("class F {\n  f(a as List(of |)) {}\n}\n")).toContain("String");
+    expect(typeLabels("class F {\n  f(a as Num or N|) {}\n}\n")).toContain("Null");
+  });
+
+  test("never after an import's as, nor an `or` outside a type", () => {
+    expect(typeLabels('import "std/json" for JSON as |')).toBeNull();
+    expect(typeLabels("var a = true\nvar b = a or |")).toBeNull();
+  });
+
+  test("Add annotation writes a var's certain type", () => {
+    const source = "class Item {\n  construct new() {}\n}\nvar item = Item.new()\n";
+    const actions = svcOf(source).codeActions("u", {
+      from: { line: 4, col: 6 },
+      to: { line: 4, col: 6 },
+    });
+    const add = actions.find((a) => a.title.startsWith("Add annotation"));
+    expect(add?.title).toBe("Add annotation: as Item");
+    expect(add?.edit?.units[0]?.after).toContain("var item as Item = Item.new()");
+    // A name with nothing certain to write offers nothing.
+    const plain = svcOf("var x = null\nx = 3\n").codeActions("u", {
+      from: { line: 1, col: 6 },
+      to: { line: 1, col: 6 },
+    });
+    expect(plain.some((a) => a.title.startsWith("Add annotation"))).toBe(false);
+  });
+
+  test("a type hint carries the annotation to write", () => {
+    const source = "class Item {\n  construct new() {}\n  static make() as Item or Null { null }\n}\nvar item = Item.make()\n";
+    const hint = svcOf(source)
+      .inlayHints("u", { parameters: false, types: true })
+      .find((h) => h.kind === "type");
+    expect(hint).toMatchObject({ label: ": Item", insert: " as Item or Null" });
+  });
+});

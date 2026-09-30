@@ -1920,12 +1920,68 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   /** The values an argument of a binding call takes, where the caret is:
    *  an enum's literals, a record's keys (and, inside a record, its
    *  fields' values), through list and map literals. Null anywhere else. */
+  /** The names a type can be, where the caret starts or is typing one:
+   *  after `as` in a declaration, after `of` in `(of`, after `or` in a type
+   *  — type parameters in scope first, then records, the notation's own
+   *  names, and classes. Null anywhere else. */
+  function typeNameCompletions(
+    unit: SourceUnit,
+    scopes: UnitScopes,
+    offset: number,
+  ): ArgumentCompletions | null {
+    const tokens = scopes.tokens;
+    let k = tokenBefore(tokens, offset);
+    let from = offset;
+    const word = tokens[k];
+    if (word?.kind === "ident" && word.end === offset && !/^(as|of|or)$/.test(word.text)) {
+      from = word.start;
+      k--;
+    }
+    const prev = tokens[k];
+    if (prev?.kind !== "ident" || !/^(as|of|or)$/.test(prev.text)) return null;
+    let first = k;
+    while (first > 0 && tokens[first - 1]!.line === prev.line) first--;
+    if (tokens[first]?.text === "import") return null;
+    if (prev.text === "of" && tokens[k - 1]?.text !== "(") return null;
+    if (prev.text === "or") {
+      let typed = false;
+      for (let j = first; j < k; j++) if (tokens[j]!.text === "as") typed = true;
+      if (!typed) return null;
+    }
+    const options: ArgumentCompletions["options"][number][] = [];
+    const seen = new Set<string>();
+    const add = (label: string, detail: string) => {
+      if (seen.has(label) || label.endsWith("_")) return;
+      seen.add(label);
+      options.push({ label, kind: "value", detail });
+    };
+    const c = scopes.outline.classes.find((x) => offset >= x.start && offset <= x.end);
+    const m = c?.members.find((x) => offset >= x.start && offset <= x.end);
+    for (const p of m?.typeParams ?? []) add(p.name, "type parameter");
+    if (c && !m?.isStatic) for (const p of c.typeParams) add(p.name, "type parameter");
+    for (const r of scopes.outline.records)
+      if (offset >= r.start && offset <= r.end)
+        for (const p of r.typeParams) add(p.name, "type parameter");
+    for (const u of provider.units())
+      for (const r of (u.id === unit.id ? scopes : analyze(u.source)).outline.records)
+        add(r.name, "record");
+    for (const name of Object.keys(BUILTIN_TYPES)) add(name, "type");
+    for (const [name] of userClasses()) add(name, "class");
+    for (const [name] of projectClasses()) add(name, "class");
+    for (const [name] of providerClasses()) add(name, "class");
+    for (const [name] of opts.library()?.classes ?? []) add(name, "class");
+    const pos = positionOf(scopes, from);
+    return { line: pos.line, col: pos.col, inString: false, exclusive: true, options };
+  }
+
   function argumentCompletions(unitId: string, at: Position): ArgumentCompletions | null {
     const unit = unitNamed(unitId);
     if (!unit) return null;
     const scopes = analyze(unit.source);
     const tokens = scopes.tokens;
     const offset = offsetOf(scopes, at.line, at.col);
+    const typed = typeNameCompletions(unit, scopes, offset);
+    if (typed) return typed;
     const here = contextAt(unit, offset);
     const floor = here.member?.bodyStart ?? (here.cls ? here.cls.open + 1 : 0);
     let k = tokenBefore(tokens, offset);
@@ -2236,6 +2292,12 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
 
   // ── Code actions (./actions.ts) and symbols ──────────────────────────────
   const actionsHost = {
+    declaredTypeAt: (unit: SourceUnit, offset: number) =>
+      diagnosticsHost.strict(() => {
+        const tokens = analyze(unit.source).tokens;
+        const t = tokens[tokenIndexFrom(tokens, offset)];
+        return t ? diagnosticsHost.resolveAt(unit, t.start, [t.text])?.type : undefined;
+      }),
     provider,
     classModule: (name: string) => inQuery(() => classModule(name)),
     unitNamed,

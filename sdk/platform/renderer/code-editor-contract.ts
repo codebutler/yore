@@ -228,6 +228,10 @@ export interface CodeEditorInlayHint {
   readonly col: number;
   readonly kind: "parameter" | "type";
   readonly label: string;
+  /** Double-clicking the hint writes this into the text at its place, as
+   *  one ordinary edit (a type hint's annotation); absent, the hint is only
+   *  drawn. */
+  readonly insert?: string;
 }
 
 /** A replacement of one span of the document, 1-BASED lines and columns

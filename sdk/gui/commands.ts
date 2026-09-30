@@ -6,6 +6,7 @@
 // (`commandItems`), and `sdk/system/command-palette.ts` gathers a window's set.
 
 import type { MenuItem } from "./menu.ts";
+import { sourceRows } from "./internal/menu-tree.ts";
 import type { QuickOpenItem } from "./internal/widgets/quick-open.ts";
 
 export interface Command {
@@ -20,9 +21,7 @@ export interface Command {
 
 /** A submenu's rows, however the menu declares them. */
 async function rowsOf(item: MenuItem): Promise<readonly MenuItem[]> {
-  const items = item.items;
-  if (!items) return [];
-  return typeof items === "function" ? await items() : items;
+  return item.items ? sourceRows(item.items) : [];
 }
 
 /** Every row of `items` that runs something, submenus walked (their rows

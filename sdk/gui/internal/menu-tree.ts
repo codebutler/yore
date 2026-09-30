@@ -14,7 +14,7 @@
 import type { Color } from "../../std/color.ts";
 import type { JsonValue } from "../../std/json-value.ts";
 import { effect, type ReadSignal } from "../../std/signal.ts";
-import type { MenuItem } from "../menu.ts";
+import type { MenuItem, MenuSource } from "../menu.ts";
 import { parseShortcut, strokeShortcut, type ShortcutStroke } from "./menu-shortcut.ts";
 
 let rowsOf: (menu: Menu) => MenuItem[];
@@ -61,6 +61,7 @@ export class Menu {
   #enabled = true;
   #visible = true;
   #shortcut: string | null = null;
+  #hint: string | null = null;
   #tag: JsonValue = null;
   #separator = false;
   #header = false;
@@ -297,6 +298,21 @@ export class Menu {
     return this.#shortcut;
   }
 
+  /** Shows a key that runs the same command, as display text ("⇧⌘Z",
+   *  "Ctrl+Shift+F8") — a hint only: the key is bound where the command is
+   *  (a window's keymap), not by the item. `shortcut()` binds one. */
+  shortcutHint(hint: string | null): this {
+    this.#own("shortcutHint");
+    this.#hint = hint || null;
+    this.#changed();
+    return this;
+  }
+
+  /** The item's shortcut hint, or null. */
+  getShortcutHint(): string | null {
+    return this.#hint;
+  }
+
   /** Keeps any value with the item (a file's path on a Recent item). */
   tag(value: JsonValue): this {
     this.#tag = value;
@@ -354,6 +370,23 @@ export class Menu {
   /** Empties this item's submenu. */
   clear(): this {
     for (const item of this.#items.slice()) item.#detach();
+    return this;
+  }
+
+  /**
+   * Makes `items` this item's submenu, in order (taking each from wherever
+   * it was) — what an `onOpen` that rebuilds its menu calls.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Menu
+   * var m = Menu.new().replaceItems([Menu.new("Cut"), Menu.new("Copy")])
+   * System.print(m.items().count) //> 2
+   * ```
+   */
+  replaceItems(items: readonly Menu[]): this {
+    this.clear();
+    for (const item of items) this.add(item);
     return this;
   }
 
@@ -418,18 +451,20 @@ export class Menu {
 
   // An item's own look changed: the menu it sits in redraws its row.
   #changed(): void {
-    this.#parent?.#notify();
+    const parent = this.#parent;
+    if (parent) parent.#notify();
   }
 
   // Its items changed: its open submenu redraws, and so does its row (it may
   // have become, or stopped being, a submenu).
   #listChanged(): void {
     this.#notify();
-    this.#parent?.#notify();
+    const parent = this.#parent;
+    if (parent) parent.#notify();
   }
 
   #notify(): void {
-    for (const fn of [...this.#watchers]) fn();
+    for (const fn of this.#watchers) fn();
   }
 
   // Menu rows for this item's items: hidden items left out, separators tidied
@@ -463,7 +498,7 @@ export class Menu {
           ...look,
           ...(item.#checked ? { current: true } : {}),
           ...(item.#indicator ? { indicator: item.#indicator } : {}),
-          ...(item.#shortcut ? { shortcut: item.#shortcut } : {}),
+          ...(item.#shortcut || item.#hint ? { shortcut: item.#shortcut ?? item.#hint! } : {}),
           ...(item.#keepOpen ? { keepOpen: true } : {}),
           action: () => item.click(),
         });
@@ -511,4 +546,14 @@ export function menuInPalette(menu: Menu): boolean {
 export function menuForShortcut(menu: Menu, stroke: ShortcutStroke): Menu | null {
   const pressed = strokeShortcut(stroke);
   return pressed ? shortcutIn(menu, pressed) : null;
+}
+
+/** The rows any menu source gives as it opens (a tree's Open handlers run
+ *  first) — the command palette's walk, and tests. */
+export async function sourceRows(source: MenuSource): Promise<MenuItem[]> {
+  if (source instanceof Menu) {
+    menuOpening(source);
+    return menuRows(source);
+  }
+  return typeof source === "function" ? await source() : source;
 }

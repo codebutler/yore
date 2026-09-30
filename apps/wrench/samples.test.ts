@@ -15,6 +15,7 @@ import { startTestRun, type TestRunOptions } from "../../sdk/wren/runtime/test-r
 import type { FormDoc } from "../../sdk/wren/runtime/form-model.ts";
 import { formArg } from "../../sdk/wren/runtime/prelude.ts";
 import { Button, Checkbox, Input, Label } from "../../sdk/gui/toolkit.ts";
+import { menuRows, type Menu } from "../../sdk/gui/internal/menu-tree.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 
 const DIR = new URL("./samples/", import.meta.url);
@@ -489,8 +490,7 @@ describe("Resizable Notes", () => {
     const project = loadProject("resizable-notes.wrench");
     const sample = await run(project, { files, answers: ["/Home/Documents/Todo.txt"] });
     const rows = () => sample.menuRows();
-    const sub = (label: string) =>
-      (rows().find((r) => r.label === label)!.items as () => ReturnType<typeof rows>)();
+    const sub = (label: string) => menuRows(rows().find((r) => r.label === label)!.items as Menu);
     // Edit is hidden: only File and View are in the title's menu.
     expect(rows().map((r) => r.label)).toEqual(["File", "View"]);
     expect(sub("File").map((r) => (r.separator ? "-" : r.label))).toEqual([
@@ -508,7 +508,7 @@ describe("Resizable Notes", () => {
     expect(await sample.menu("fileOpen")).toBe(0);
     expect(sample.get("body", "value")).toBe("buy milk");
     const recent = sub("File").find((r) => r.label === "Recent")!;
-    expect((recent.items as () => ReturnType<typeof rows>)().map((r) => r.label)).toEqual([
+    expect(menuRows(recent.items as Menu).map((r) => r.label)).toEqual([
       "/Home/Documents/Todo.txt",
     ]);
     // Save writes it back.

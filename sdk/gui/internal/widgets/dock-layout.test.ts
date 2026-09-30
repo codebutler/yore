@@ -24,13 +24,15 @@ import { Box } from "./box.ts";
 import {
   DOCK_DEFAULT_MODE,
   DockLayout,
+  dockPanelMenuRows,
   type DockFloatHost,
   type DockFloatRequest,
 } from "./dock-layout.ts";
 import { Window } from "./window.ts";
 import { DockPanelFrame } from "./dock-panel-frame.ts";
-import { ToolButton } from "./tool-button.ts";
+import { ToolButton, toolButtonMenuRow } from "./tool-button.ts";
 import type { MenuItem } from "../../menu.ts";
+import { Menu, sourceRows } from "../menu-tree.ts";
 import { shellViewport } from "../../../platform/viewport.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
@@ -504,17 +506,17 @@ test("viewMenuItems lists panels with checkmarks, then Reset Layout", () => {
   const { dock } = fixture();
   dock.close("layers");
   const items = dock.viewMenuItems();
-  expect(items.map((item) => item.label ?? "-")).toEqual([
+  expect(items.map((item) => (item.isSeparator() ? "-" : item.getText()))).toEqual([
     "Properties",
     "Layers",
     "-",
     "Reset Layout",
   ]);
-  expect(items.map((item) => item.current)).toEqual([true, false, undefined, undefined]);
-  items[1]!.action!();
+  expect(items.map((item) => item.isChecked())).toEqual([true, false, false, false]);
+  items[1]!.click();
   expect(dock.isPanelVisible("layers").get()).toBe(true);
   dock.close("props");
-  items[3]!.action!();
+  items[3]!.click();
   expect(dock.isPanelVisible("props").get()).toBe(true);
 });
 
@@ -1104,7 +1106,8 @@ test("float moves the live content into a tool window owned by the layout's wind
   expect(built).toEqual({ props: 1, layers: 1, tools: 1 });
   expect(dock.isPanelVisible("layers").get()).toBe(true);
   expect(dock.isFloating("layers").get()).toBe(true);
-  expect(dock.viewMenuItems()[1]).toMatchObject({ label: "Layers", current: true });
+  expect(dock.viewMenuItems()[1]!.getText()).toBe("Layers");
+  expect(dock.viewMenuItems()[1]!.isChecked()).toBe(true);
 });
 
 test("a second float is not cancelled by the first panel leaving the tree", async () => {
@@ -1435,9 +1438,12 @@ test("a restored float outside the viewport is clamped and the correction is sav
 
 test("the header menu offers Float only once a float host is set", () => {
   const { dock } = fixture();
-  expect(dock.panelMenuItems("props").map((item) => item.label)).toEqual(["Auto Hide", "Close"]);
+  expect(dockPanelMenuRows(dock, "props").map((item) => item.label)).toEqual([
+    "Auto Hide",
+    "Close",
+  ]);
   dock.floatHost({ open: () => new Promise(() => {}), close: () => {} });
-  expect(dock.panelMenuItems("props").map((item) => item.label)).toEqual([
+  expect(dockPanelMenuRows(dock, "props").map((item) => item.label)).toEqual([
     "Float",
     "Auto Hide",
     "Close",
@@ -1445,27 +1451,27 @@ test("the header menu offers Float only once a float host is set", () => {
 });
 
 test("a panel's own menu rows lead its header menu, above the standard ones", () => {
-  let view = "icons";
+  const view = signal("icons");
   const dock = new DockLayout({ defaultLayout: burstDefault() })
     .panel({
       id: "props",
       title: "Properties",
       content: () => new Box(),
-      menuItems: () => [
-        { label: "Icons", indicator: "radio", current: view === "icons" },
-        { label: "List", indicator: "radio", current: view === "list" },
-      ],
+      menu: new Menu().replaceItems([
+        new Menu("Icons").indicator("radio").bindChecked(computed(() => view.get() === "icons")),
+        new Menu("List").indicator("radio").bindChecked(computed(() => view.get() === "list")),
+      ]),
     })
     .panel({ id: "layers", title: "Layers", content: () => new Box() })
     .center(new Box());
   const rows = (panel: string) =>
-    dock.panelMenuItems(panel).map((item) => (item.separator ? "—" : item.label));
+    dockPanelMenuRows(dock, panel).map((item) => (item.separator ? "—" : item.label));
   expect(rows("props")).toEqual(["Icons", "List", "—", "Auto Hide", "Close"]);
   expect(rows("layers")).toEqual(["Auto Hide", "Close"]);
-  // Read on every open: the marks follow the panel's state.
-  view = "list";
-  expect(dock.panelMenuItems("props").map((item) => item.current)).toEqual([
-    false,
+  // The marks follow the panel's state.
+  view.set("list");
+  expect(dockPanelMenuRows(dock, "props").map((item) => item.current)).toEqual([
+    undefined,
     true,
     undefined,
     undefined,
@@ -1479,7 +1485,7 @@ test("only a panel with its own rows gets a ⋯, and it holds only those rows", 
       id: "props",
       title: "Properties",
       content: () => new Box(),
-      menuItems: () => [{ label: "Icons", indicator: "radio", current: true }],
+      menu: new Menu().add(new Menu("Icons").indicator("radio").checked(true)),
     })
     .panel({ id: "layers", title: "Layers", content: () => new Box() })
     .center(new Box());
@@ -1492,7 +1498,7 @@ test("only a panel with its own rows gets a ⋯, and it holds only those rows", 
   expect(more.state.semantics.hasPopup).toBe("menu");
   // The ellipsis says "menu": no corner caret.
   expect(more.state.paint.menuCaret).toBe("none");
-  const rows = await (more.asMenuRow().items as () => Promise<MenuItem[]>)();
+  const rows = await sourceRows(toolButtonMenuRow(more).items!);
   expect(rows.map((row) => row.label)).toEqual(["Icons"]);
 });
 
@@ -1506,7 +1512,7 @@ test("a tab strip shows the ⋯ only while a panel with rows is active", () => {
       id: "props",
       title: "Properties",
       content: () => new Box(),
-      menuItems: () => [{ label: "Icons" }],
+      menu: new Menu().add(new Menu("Icons")),
     })
     .panel({ id: "layers", title: "Layers", content: () => new Box() })
     .center(new Box());

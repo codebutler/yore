@@ -660,19 +660,16 @@ function mountLevel(opts: MountOpts): void {
   });
   if (opts.attachTo) opts.attachTo.parentCtrl.child = { item: opts.attachTo.item, ctrl };
   const openedAt = opts.environment.services.scheduler.now();
-  const kbItems = fillLevel(ctrl, opts.items, openedAt);
+  // A tree is read again now: an Open handler may have changed it while
+  // its rows were on their way here.
+  const kbItems = fillLevel(ctrl, opts.source ? menuRows(opts.source) : opts.items, openedAt);
 
   // Keyboard ownership starts with semantic mounting, before fonts/styles
   // finish. A fast Enter after ArrowRight must reach the new submenu.
-  ctrl.keyboard = wireMenuKeyboard(
-    ctrl.environment,
-    kbItems,
-    () => stack.closeFrom(ctrl.depth),
-    {
-      onLeft: ctrl.depth > 0 ? () => stack.closeFrom(ctrl.depth) : undefined,
-      onActivateClose: () => closeAllMenus(ctrl.environment),
-    },
-  );
+  ctrl.keyboard = wireMenuKeyboard(ctrl.environment, kbItems, () => stack.closeFrom(ctrl.depth), {
+    onLeft: ctrl.depth > 0 ? () => stack.closeFrom(ctrl.depth) : undefined,
+    onActivateClose: () => closeAllMenus(ctrl.environment),
+  });
 
   // A Menu tree is live: a change while the level is open redraws it (once
   // per turn, however many changes the turn made).

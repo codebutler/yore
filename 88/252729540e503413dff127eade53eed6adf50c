@@ -1,0 +1,255 @@
+blog/2026-09-30-a-document-is-a-value.md
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-160
+sdk/gui/internal/dock-layout-model.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 32,34,40,42,44,46,48,52,54,56,58,62,64,68,77-87,91,99,101,103,105,107,109,113-129,131,133,135,137,140,168-169,174-175,179-180,185,189,396
+sdk/system/vnet/internal/recycle-delivery.test.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 18
+sdk/system/vnet/internal/bridge-unicast.test.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 25
+sdk/wren/generated/gui/tools/DocumentTabs.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-153
+sdk/gui/document-history.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-25
+apps/terminal/terminal-window.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 128,138-140
+sdk/wren/bindings/define.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 710-713
+sdk/platform/renderer/icon-assets.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 141
+sdk/wren/gen/gen.test.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 270-290
+sdk/wren/generated/gui/tools/DocumentTabsActivateEvent.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-21
+sdk/gui/internal/widgets/design-surface.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 3,55,57,59,61,64,66,130-160,167-168,170-177,201,251-254,256-257,260-288,301,313,319,324-329,331-334,336-397,399-525,527-543,548-549,554-555,560-561,566-567,587-588,597-604,756-758,933,966,971,978,1170
+sdk/wren/generated/index.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 7,57
+apps/terminal/view.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 11,19,45,70,73-85,93-94
+sdk/wren/generated/gui/tools/DesignSurfaceSelectionChangeEvent.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-21
+sdk/wren/generated/designer/index.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 22-24,120-122
+sdk/wren/generated/gui/tools/DocumentTabsReorderEvent.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-28
+sdk/wren/generated/gui/tools/host.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 10,13,15-16,19,339-706,720-743,772-801
+sdk/wren/bindings/bindings.test.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 236-247
+sdk/wren/generated/gui/tools/DockTree.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-35
+apps/wrench/help.md
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1604-1607
+sdk/system/vnet/internal/host-connect.test.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 16-17
+apps/settings-network/store.test.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1,13-16,18-37
+docs/superpowers/plans/2026-09-19-wrench-visual-basic-app.md
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 726-729
+sdk/wren/generated/gui/tools/DockFloating.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-20
+sdk/wren/bindings/emit-wren.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 135-140,157-158,237-238,256-257,289
+sdk/gui/internal/widgets/document-tabs.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 21,28,38-40,42,44-45,48-49,53,57-78,89-90,92-97,105,109-112,126,157,160-166,172-176,181-227,231-240,267-269,275-286,290-296,336-341,343-345,430-431,436-446,449,452-457,466
+sdk/wren/generated/gui/tools/DesignSurfaceActivateEvent.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-21
+apps/wrench/samples.test.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 84,1210-1223
+  s_1a5e6f788db575::t_dcd8a4583aa7e4 1224-1227
+sdk/gui/internal/dock-float-host.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-51
+sdk/gui/internal/widgets/dock-layout.test.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 24,26-33,74,79-85,87,93,179,203,280,284-285,333,337-338,450,469-470,485,493-500,519,522,684,689,704,716,718,723,741,747,756,758,762,765,773,783,786,792,796,809,814,829,883,925,953-961,978,983,985,1017,1022,1029-1030,1037,1041,1047,1049-1051,1084,1114-1116,1273-1274,1278,1300,1325-1326,1332,1342,1346,1356,1382,1453,1467,1473,1495,1498,1522,1525,1553-1554,1577,1582-1587,1589-1590,1594,1610-1625
+  s_1a5e6f788db575::t_5105c3e2071715 1626
+sdk/wren/generated/designer/DesignSurface.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-212
+sdk/wren/generated/gui/design-surface-geom/DesignSizing.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-14
+sdk/wren/generated/gui/tools/DesignContextMenu.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-39
+sdk/wren/generated/gui/tools/DocumentTabsAdoptEvent.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-28
+sdk/wren/generated/gui/tools/DockLayoutPanelNeededEvent.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-18
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1171-1173
+sdk/system/vnet/internal/addr-learn-status.test.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 18
+sdk/wren/generated/gui/tools/DockAnchor.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-30
+sdk/system/vnet/internal/wan/dns-delivery.test.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 41
+sdk/wren/runtime/test-run.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 84,1020-1029
+  s_1a5e6f788db575::t_6732d68d0e966c 1030
+sdk/wren/generated/gui/tools/DocumentTabsPaneNeededEvent.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-21
+sdk/net/socket.test.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 12-13
+apps/burst/view.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 193,196,201-202,210-215
+sdk/wren/generated/gui/content/RichTextEditor.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 30-31,46-51
+apps/wrench/sample-catalog.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 232-237
+docs/superpowers/plans/2026-09-25-wrench-g1.md
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 760-784
+sdk/gui/design-surface-geom.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 8,10,12,16,18,20,24,26,28-32,34,36,38,40,64,66,68,70,72,76,78,80,84,86-104,119-120,122,124,126-127,129,133-134,136,138,140,142-143,145,147,151-152,154
+sdk/wren/generated/gui/design-surface-geom/DesignFlow.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-26
+sdk/system/windows/toolkit-app.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 23-24,554-555,629
+sdk/wren/generated/gui/tools/index.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 12-16,22-27,33-42,51-55,61-66,72-81,84,96-100,106-111,117-126
+sdk/wren/generated/gui/tools/DocumentTab.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-30
+docs/wren/SIGNATURES.md
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 292-293,296,667-741,3242,3244,3247-3256,3386-3518,3560-3626,3662-3733
+  s_1a5e6f788db575::t_e09ab5b3964695 3734
+sdk/wren/generated/gui/tools/DockLayoutValue.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-39
+sdk/system/vnet.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 157-158,616-619
+  s_1a5e6f788db575::t_13f671b8d2f923 620
+sdk/wren/generated/gui/content/host.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 787-789
+sdk/platform/renderer/types.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1304-1306
+sdk/system/vnet/internal/wan/udp-egress.test.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 8-9,24
+docs/superpowers/plans/2026-09-30-g1-handoff.md
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 51-52,58-59,83-90
+sdk/system/vnet/internal/wan/forward-checksum.test.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 15,56
+sdk/wren/typing/ops.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 202-221
+apps/slide/slide-adapter.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 308-310
+sdk/system/vnet/internal/dns-no-hijack.test.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 22
+sdk/wren/bindings/dispatch.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 233-235,472-480,513-521
+apps/wrench/view.test.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 539
+apps/wrench/samples/memo.wrench
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-181
+sdk/platform/renderer/dom-renderer.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 3694-3695
+sdk/system/vnet/internal/host-loopback.test.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 10
+sdk/system/vnet/internal/tap-pool.test.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 29
+sdk/wren/gen/designer.test.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 48-50
+sdk/gui/tools.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 6,84-121
+sdk/wren/generated/gui/tools/Tools.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 4,6-7,15,17-22,56-98
+sdk/wren/generated/designer/DocumentTabs.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-212
+sdk/gui/internal/widgets/tab-strip-overflow.test.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 164-167
+sdk/wren/generated/gui/tools/DesignSurface.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-294
+sdk/wren/gen/emit-ts.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 488,559,633-635,897-898,900-904
+sdk/wren/generated/gui/tools/DockAutoHide.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-24
+apps/slide/slide-design-view.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 21,62,66,75-101,105-115,117-120
+sdk/system/vnet/internal/enable-reentry.test.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 21-22
+sdk/system/vnet/internal/services.test.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 34
+sdk/wren/generated/gui/tools/DesignHandleDoubleClick.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-28
+sdk/wren/runtime/form-model.test.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 443,467-468,583,607-608,705-707
+sdk/wren/typing/typing.test.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 386-394
+sdk/gui/internal/widgets/document-tabs.test.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 49,60,62-63,88,90-91,118-121,123-128,155-157,159-164,183-185,187-192,212-215,247-251,264-275
+  s_1a5e6f788db575::t_5060fb68da10a7 276-277
+sdk/system/documents/internal/document-history.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 18,26
+apps/wrench/view.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 81,248,688,1059,1066,1068,1070-1075,1088,1090,1727,1729-1744,1746,1750-1763,1779,2166-2169,2177,2184,2191,2198,2205,2212,2219,2226,2233,2240,2253-2257
+sdk/system/vnet/internal/wan/integration.test.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 8,69
+sdk/gui/internal/widgets/design-surface.test.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 26-28,31,33,35,37,232-235,315-317,320-321,585-587,590,592-593,761-795
+sdk/gui/internal/widgets/dock-layout.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 36-37,58,62,80,82,84,86,88-92,94,96,98-100,108,113-115,130,132-134,324-340,342-356,366,369-370,412-413,417-418,421,488-489,507,513,520-525,531-556,561-570,587,592,597,614,632-633,651,660-662,665-667,671-672,941-958,961,963-965
+docs/superpowers/plans/2026-09-30-wrench-f15.md
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-217
+sdk/system/vnet/internal/pool-exhaustion.test.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 13
+sdk/wren/generated/gui/tools/DockLayout.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-170
+sdk/wren/generated/gui/design-surface-geom/index.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-25
+sdk/wren/generated/gui/design-surface-geom/DesignChange.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-50
+sdk/wren/generated/gui/design-surface-geom/DesignTool.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-18
+.claude/rules/gui-apps.md
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 325-329,565,569-570,574-580,614,623-628,643-644,647-648,762-771,1529-1530,1572-1574,1603
+sdk/wren/generated/gui/tools/DocumentTabsCloseEvent.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-21
+sdk/wren/generated/gui/design-surface-geom/DesignSize.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-14
+sdk/system/vnet/internal/wan/ipv6-ra.test.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 5,49
+sdk/wren/generated/designer/DockLayout.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-212
+sdk/wren/generated/gui/tools/DesignSurfaceGestureEvent.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-21
+scripts/migrate-toolkit-class-imports.test.js
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 752-770,775-816
+sdk/system/vnet/internal/wan/ipv6-ra-late-join.test.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 45
+sdk/wren/language/hints.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 31,248,250-251
+sdk/wren/stdlib/ensure.wren
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 32-33
+sdk/wren/gen/program.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 527-530,532
+sdk/system/vnet/internal/dhcp-inform.test.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 159
+scripts/migrate-toolkit-class-imports.mjs
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1083-1084,1236-1286,1294-1304,1308,1311-1312
+sdk/gui/internal/widgets/rich-text-editor.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 69-73,75,104-105,115-116,118-119
+sdk/wren/generated/gui/tools/DesignSurfaceDismissEvent.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-15
+sdk/wren/generated/gui/design-surface-geom/DesignItem.ts
+  s_1a5e6f788db575::t_e4f6466ecbf2b2 1-57
+apps/help/sdk-index.json
+  s_1a5e6f788db575::t_d8adec6d4a6d75 1
+vendor/tcpip/JS-PATCH.md
+  s_1a5e6f788db575::t_b3eda65ecba576 8
+vendor/tcpip/SOURCE.md
+  s_1a5e6f788db575::t_510d8b842d6e54 3
+vendor/tcpip/build-js.sh
+  s_1a5e6f788db575::t_bc9b4d566438a4 12
+vendor/tcpip/tcpip.mjs
+  s_1a5e6f788db575::t_27265057b8e618 2-3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "88252729540e503413dff127eade53eed6adf50c",
+  "prompts": {},
+  "sessions": {
+    "s_1a5e6f788db575": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f024959d-9f51-4986-a315-37a15523d936",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

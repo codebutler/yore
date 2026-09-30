@@ -362,7 +362,9 @@ static WrenLoadModuleResult loadModuleFn(WrenVM* vm, const char* name) {
 }
 
 // The host canonicalizes an import (a relative `.wrench` path against the
-// importing file); returning `name` itself keeps it unchanged.
+// importing file); returning `name` itself keeps it unchanged. The VM frees a
+// returned string through its reallocateFn, which this shim leaves as the
+// default (realloc/free), so stringToNewUTF8's malloc matches it.
 static const char* resolveModuleFn(WrenVM* vm, const char* importer, const char* name) {
   char* resolved = host_resolve_module((int)(intptr_t)wrenGetUserData(vm), importer, name);
   return resolved != NULL ? resolved : name;

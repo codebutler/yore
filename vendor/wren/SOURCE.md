@@ -14,7 +14,7 @@ The embedder shim `wren_host.c` IS source — edit it, then rebuild.
 - Builder:  emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 6.0.10-git
 
 Artifacts:
-- wren_host.c  — embedder shim (foreign-function bridge, method replacement, debugger and watchdog surface for js/wren/)
+- wren_host.c  — embedder shim (foreign-function bridge, module loading and resolution, method replacement, debugger and watchdog surface for js/wren/)
 - wren.mjs     (23820 bytes) — Emscripten ES6 glue
 - wren.wasm    (338826 bytes) — VM + shim
 - LICENSE      — Wren (MIT), from the fork

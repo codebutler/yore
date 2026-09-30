@@ -1,0 +1,130 @@
+sdk/gui/internal/widgets/tool-palette.test.ts
+  s_1b081864709a96::t_5ebcd7f826a048 358-361
+  s_1b081864709a96::t_0d7f9176411c59 362-363,373,418,420
+sdk/wren/generated/gui/toolkit/index.ts
+  s_1b081864709a96::t_3dbedcd96a85ab 102,202,206,308
+sdk/wren/generated/gui/toolkit/MenuOpenEvent.ts
+  s_1b081864709a96::t_3dbedcd96a85ab 1-14
+apps/retro/retro-window.ts
+  s_1b081864709a96::t_7ba76e150cc24d 49-53,94,266-269,271-278,280-314,316-328
+  s_1b081864709a96::t_99012c8ad0734b 20
+apps/retro/view.ts
+  s_1b081864709a96::t_7ba76e150cc24d 23-25,42-44
+  s_1b081864709a96::t_a59c380f81d294 11
+apps/burst/view.ts
+  s_1b081864709a96::t_59be5f1e7b1af2 204
+sdk/gui/commands.ts
+  s_1b081864709a96::t_9e9c7251f930e2 9,24
+sdk/gui/internal/widgets/tool-palette.ts
+  s_1b081864709a96::t_21fa41b9ba39dd 286-290,292-305
+  s_1b081864709a96::t_07d2631f353ea4 24,42,101,121
+sdk/gui/environment-overlays.test.ts
+  s_1b081864709a96::t_4cd177ddaddde7 9,292-322
+  s_1b081864709a96::t_a34c7a33a7fa22 323-327
+sdk/gui/internal/widgets/dock-panel-frame.ts
+  s_1b081864709a96::t_f6aa3f8e84722b 3,134,394
+  s_1b081864709a96::t_4f63879a238c4c 41-42
+  s_1b081864709a96::t_ab10a0e76c5a2f 22-23
+  s_1b081864709a96::t_21fa41b9ba39dd 24,43,53
+apps/wrench/view.test.ts
+  s_1b081864709a96::t_9e9c7251f930e2 555,673
+  s_1b081864709a96::t_5ebcd7f826a048 9-10,254,522-527,531,594,821
+  s_1b081864709a96::t_29a38fe2d6a5e3 11
+apps/wrench/view.ts
+  s_1b081864709a96::t_fab365e64dd654 76,277,773-784,2567
+  s_1b081864709a96::t_0ba3fd508bd9b9 623-640,1280,1285,1301,1316-1320,1325-1332,2135,2235,2240-2246,2248-2257,2264,2357-2363,2376,2382,2385-2386,2406,2564
+sdk/wren/runtime/run-menus.test.ts
+  s_1b081864709a96::t_29a38fe2d6a5e3 6,125
+  s_1b081864709a96::t_9e9c7251f930e2 116,119,126
+sdk/gui/internal/widgets/dock-layout.ts
+  s_1b081864709a96::t_07d2631f353ea4 648
+  s_1b081864709a96::t_21fa41b9ba39dd 4,98-102,371,640-642,644,658,906,1218,1690,1693-1694,1696,1699-1700,1912
+  s_1b081864709a96::t_fab365e64dd654 620-624,626-639,643
+  s_1b081864709a96::t_15ec34c791f4ad 338-345,368-370
+apps/retro/index.ts
+  s_1b081864709a96::t_7ba76e150cc24d 9,29-36
+sdk/gui/internal/widgets/toolbar.test.ts
+  s_1b081864709a96::t_29a38fe2d6a5e3 5,8
+  s_1b081864709a96::t_9e9c7251f930e2 91-92,139,181,193,208,210
+apps/flash/index.ts
+  s_1b081864709a96::t_9df6cdd84abcff 7,24-25,30
+apps/burst/index.ts
+  s_1b081864709a96::t_59be5f1e7b1af2 166
+  s_1b081864709a96::t_5e1d345df0c81a 288
+sdk/gui/internal/menu-tree.ts
+  s_1b081864709a96::t_d48f2457c260b5 454-455,462-463
+  s_1b081864709a96::t_9e9c7251f930e2 17,391,550-558
+  s_1b081864709a96::t_e2a4c75678e236 64,301-315,376-390,501
+  s_1b081864709a96::t_d96dd6fa4c4b9a 467
+  s_1b081864709a96::t_f9adef73c1d618 392,559
+sdk/gui/internal/widgets/tool-button.ts
+  s_1b081864709a96::t_02c7fd8af106b3 5,107
+  s_1b081864709a96::t_46cb6963e7a99a 12,15-20,45-46,52,56,95-106,108-111,113,130-132,169,178,189,197-198
+  s_1b081864709a96::t_f6aa3f8e84722b 13,21-27,47-51,57,112,114-118,128,168,191
+  s_1b081864709a96::t_80126326edd65e 14,129
+sdk/gui/internal/widgets/dock-layout.test.ts
+  s_1b081864709a96::t_5ebcd7f826a048 1441-1444
+  s_1b081864709a96::t_15ec34c791f4ad 35,509,515-516,519,1109-1110,1446,1454,1460-1463,1468,1471-1473,1488,1515
+  s_1b081864709a96::t_0d7f9176411c59 27
+  s_1b081864709a96::t_29a38fe2d6a5e3 33
+  s_1b081864709a96::t_2c8878b4238f96 1474
+  s_1b081864709a96::t_9e9c7251f930e2 1501
+sdk/gui/menu.ts
+  s_1b081864709a96::t_d3aea0ce94270c 663-665
+  s_1b081864709a96::t_26198e7464bc38 669-672
+apps/flash/flash-window.ts
+  s_1b081864709a96::t_9df6cdd84abcff 6
+  s_1b081864709a96::t_0efe516e3f3196 17-21,60,129-133,135-167,174
+sdk/wren/generated/gui/toolkit/host.ts
+  s_1b081864709a96::t_3dbedcd96a85ab 1686-1692,1701-1733,1741-1747,1769-1771,1777-1781
+sdk/gui/internal/menu-tree.test.ts
+  s_1b081864709a96::t_26198e7464bc38 5-7,112-189
+  s_1b081864709a96::t_6a09714b9443a9 32
+apps/wrench/index.ts
+  s_1b081864709a96::t_fab365e64dd654 399
+sdk/wren/generated/gui/bars/host.ts
+  s_1b081864709a96::t_3dbedcd96a85ab 11,146-152
+sdk/gui/internal/widgets/tab-strip-overflow.test.ts
+  s_1b081864709a96::t_29a38fe2d6a5e3 8,13
+  s_1b081864709a96::t_9e9c7251f930e2 63,68,186
+sdk/gui/internal/widgets/toolbar.ts
+  s_1b081864709a96::t_932c375b0e58b6 26
+  s_1b081864709a96::t_ab10a0e76c5a2f 122-125,230
+docs/wren/SIGNATURES.md
+  s_1b081864709a96::t_3dbedcd96a85ab 90-91,94-95,1794-1795,1800-1811,1814-1815,1822,1825-1828,1831,1834-1851,1855-1857,1868,1870,2346-2350
+  s_1b081864709a96::t_528640b7764bb6 2351
+sdk/wren/generated/gui/bars/ToolButton.ts
+  s_1b081864709a96::t_3dbedcd96a85ab 4,7,23-32,40-49
+shell/file-manager/version-history.ts
+  s_1b081864709a96::t_59be5f1e7b1af2 244-249
+apps/flash/view.ts
+  s_1b081864709a96::t_9df6cdd84abcff 12,22-24,40-42
+sdk/gui/internal/widgets/tab-strip-overflow.ts
+  s_1b081864709a96::t_ab10a0e76c5a2f 142-150
+  s_1b081864709a96::t_932c375b0e58b6 20
+apps/wrench/samples.test.ts
+  s_1b081864709a96::t_29a38fe2d6a5e3 18,493
+  s_1b081864709a96::t_9e9c7251f930e2 511
+sdk/wren/generated/gui/toolkit/Menu.ts
+  s_1b081864709a96::t_3dbedcd96a85ab 6,8,32-39,48-76,85-89,102-107,112-131,139-142,150-198,209-215,241-249,255-261,264
+apps/wrench/code-view.ts
+  s_1b081864709a96::t_7cefddb57890ff 338-353
+  s_1b081864709a96::t_f9cedf944d6daf 26
+  s_1b081864709a96::t_59be5f1e7b1af2 377,410
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "e6d93de667fd124450f15e229b953bc5eb714db2",
+  "prompts": {},
+  "sessions": {
+    "s_1b081864709a96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ab40a27c-0819-4139-bc5a-3c277dba88e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

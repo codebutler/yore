@@ -150,9 +150,12 @@ function fakeDesktop() {
   // A window an example builds and shows goes nowhere: there is no desktop.
   setWindowPresenter({ present: () => {} });
   const enc = new TextEncoder();
-  // cat.png/dot.png are just a PNG signature and an IHDR chunk header —
-  // enough for examples that look at bytes.
-  const png = () => new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]);
+  // cat.png/dot.png are just a PNG signature and the start of a 16 × 16
+  // IHDR chunk — enough for examples that look at bytes or a Bitmap's size.
+  const png = () =>
+    new Uint8Array([
+      137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 16, 0, 0, 0, 16,
+    ]);
   const entries = new Map<string, FakeEntry>();
   // A burst of writes keeps no version in the fake; checkpoints keep one.
   type FakeVersion = { vid: number; ts: number; size: number; type: string; label: string | null };

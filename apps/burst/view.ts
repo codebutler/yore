@@ -201,7 +201,7 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
       title: "Tools",
       minWidth: TOOLS_COLUMN_PX,
       content: () => new Box().flexCol().grow().minH(0).child(toolbox),
-      menuItems: () => toolbox.viewMenuItems(),
+      menu: toolbox.viewMenu(),
     })
     .panel({ id: "props", title: "Properties", minWidth: 150, content: () => propsHost })
     .panel({

@@ -1,0 +1,143 @@
+version: 8
+project:
+  name: ""
+  description: ""
+  startup: f_1
+forms:
+  - id: f_1
+    form:
+      name: SketchPad
+      text: Sketch Pad
+      width: 460
+      height: 360
+    controls:
+      - id: c_pad
+        type: Canvas
+        name: pad
+        x: 0
+        y: 0
+        width: 460
+        height: 316
+        tabIndex: 0
+        props: {}
+      - id: c_ink
+        type: Button
+        name: ink
+        x: 10
+        y: 324
+        width: 70
+        height: 28
+        tabIndex: 1
+        props:
+          text: "&Ink"
+      - id: c_accent
+        type: Button
+        name: accent
+        x: 86
+        y: 324
+        width: 70
+        height: 28
+        tabIndex: 2
+        props:
+          text: "&Accent"
+      - id: c_red
+        type: Button
+        name: red
+        x: 162
+        y: 324
+        width: 70
+        height: 28
+        tabIndex: 3
+        props:
+          text: "&Red"
+      - id: c_width
+        type: Slider
+        name: thickness
+        x: 244
+        y: 328
+        width: 120
+        height: 20
+        tabIndex: 4
+        props:
+          value: 3
+          max: 16
+          min: 1
+      - id: c_clear
+        type: Button
+        name: clear
+        x: 380
+        y: 324
+        width: 70
+        height: 28
+        tabIndex: 5
+        props:
+          text: "&Clear"
+    menus: []
+    code: |
+      import "gui/form" for Form
+      import "gui/drawing" for Paint
+      import "std/color" for Color
+
+      // One stroke of the pen: its points, and the paint it was drawn with.
+      class Stroke {
+        construct new(x, y, paint) {
+          _points = [x, y]
+          _paint = paint
+        }
+        add(x, y) {
+          _points.add(x)
+          _points.add(y)
+        }
+        draw(p) {
+          if (_points.count == 2) {
+            p.drawPoints("points", _points, _paint)
+          } else {
+            p.drawPoints("polygon", _points, _paint)
+          }
+        }
+      }
+
+      class SketchPad is Form {
+        // The strokes are the picture: Paint draws them all, every time, so
+        // a resize or a theme change redraws the same sketch in new colours.
+        Form_Load() {
+          _strokes = []
+          _current = null
+          _color = Color.foreground
+        }
+
+        pen_ {
+          return Paint.new().stroke(thickness.value).color(_color).cap("round").join("round")
+        }
+
+        pad_MouseDown(e) {
+          if (e.button != "left") return
+          _current = Stroke.new(e.x, e.y, pen_)
+          _strokes.add(_current)
+          pad.refresh()
+        }
+
+        pad_MouseMove(e) {
+          if (_current == null) return
+          _current.add(e.x, e.y)
+          pad.refresh()
+        }
+
+        pad_MouseUp(e) { _current = null }
+
+        pad_Paint(e) {
+          var p = e.painter
+          p.clear(Color.window)
+          for (s in _strokes) s.draw(p)
+        }
+
+        ink_Click() { _color = Color.foreground }
+        accent_Click() { _color = Color.accent }
+        red_Click() { _color = Color.danger }
+
+        clear_Click() {
+          _strokes = []
+          pad.refresh()
+        }
+      }
+modules: []

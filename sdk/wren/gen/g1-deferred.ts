@@ -270,10 +270,6 @@ export const G1_DEFERRED: readonly string[] = [
   "Widget.onPointerPress",
   "Widget.observeVisibility",
   "Widget.onDrag",
-  // G1.6 (menus): a menu button's items are a callback that returns them
-  // (read on every open); Wren needs a value shape — the Menu handle tree.
-  "ToolButton.menu",
-  "ToolButton.asMenuRow",
   // G1.6: bindings of members not generated yet (or with no fluent setter:
   // the kernel's semantic slots, style refinements).
   "Widget.bindCheckedState",

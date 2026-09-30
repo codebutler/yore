@@ -2,6 +2,7 @@
 // are delivered synchronously by the client before it dispatches a host call.
 import type { DebugMessage } from "./debug-engine.ts";
 import type { DrawingAppearance, DrawingSurfaceSize } from "../platform/drawing/thread.ts";
+import type { PictureCommand } from "../platform/drawing/surfaces.ts";
 
 export type Request =
   | {
@@ -46,6 +47,13 @@ export type Request =
   | { type: "surface"; op: "resize"; surface: number; size: DrawingSurfaceSize }
   | { type: "surface"; op: "appearance"; surface: number; appearance: DrawingAppearance }
   | { type: "surface"; op: "detach"; surface: number }
+  | {
+      type: "surface";
+      op: "picture";
+      surface: number;
+      frame: number;
+      picture: readonly PictureCommand[];
+    }
   | { type: "reply"; id: number; result: string | Uint8Array }
   | { type: "reply"; id: number; error: string };
 
@@ -65,6 +73,8 @@ export type Response =
   | { type: "write"; text: string }
   // A drawing trace line (yore.wrench.frameDebug), for the page's console.
   | { type: "drawTrace"; text: string }
+  // A picture (Request "surface" op "picture") reached its surface.
+  | { type: "pictureDrawn"; surface: number }
   | { type: "error"; kind: number; module: string; line: number; message: string }
   | { type: "call"; id: number; name: string; arg: string }
   | { type: "callBin"; id: number; name: string; arg: Uint8Array }

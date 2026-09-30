@@ -19,6 +19,7 @@ import type {
   Canvas as KitCanvas,
   CanvasKit,
   Font as KitFont,
+  Image as KitImage,
   ImageFilter,
   Paint as KitPaint,
   Path as KitPath,
@@ -32,6 +33,8 @@ import type { DrawingAppearance, DrawingSurfaceSize } from "./thread.ts";
 import {
   PATH_VERBS,
   registerSurface,
+  replayPicture,
+  type PictureCommand,
   unregisterSurface,
   type BlendModeName,
   type CornerRadii,
@@ -130,6 +133,8 @@ export class KitSurface implements DrawingSurface, DrawingBackend {
   readonly #paintKeys = new WeakMap<PaintSpec, string>();
   /** CanvasKit paths by their (frozen) spec. */
   readonly #paths = new Map<PathSpec, KitPath>();
+  /** Decoded pictures by their bytes (one Bitmap, one object). */
+  readonly #images = new Map<Uint8Array, KitImage | null>();
   readonly #kitFonts = new Map<string, KitFont>();
   #surface: KitSurfaceHandle;
   #size: DrawingSurfaceSize;
@@ -230,6 +235,8 @@ export class KitSurface implements DrawingSurface, DrawingBackend {
     this.#dropPaints();
     for (const p of this.#paths.values()) p.delete();
     this.#paths.clear();
+    for (const i of this.#images.values()) i?.delete();
+    this.#images.clear();
     for (const f of this.#kitFonts.values()) f.delete();
     this.#kitFonts.clear();
     this.#surface.delete();
@@ -595,8 +602,50 @@ export class KitSurface implements DrawingSurface, DrawingBackend {
     }
   }
 
+  drawImage(
+    bytes: Uint8Array,
+    x: number,
+    y: number,
+    width: number | null,
+    height: number | null,
+    paint: PaintSpec | null,
+  ): void {
+    const image = this.#image(bytes);
+    if (!image) return;
+    const kit = this.#kit;
+    const p = paint ? this.#paint(paint) : null;
+    const sampling =
+      paint && !paint.antialias
+        ? { filter: kit.FilterMode.Nearest, mipmap: kit.MipmapMode.None }
+        : { filter: kit.FilterMode.Linear, mipmap: kit.MipmapMode.None };
+    const src = kit.XYWHRect(0, 0, image.width(), image.height());
+    const dst = kit.XYWHRect(x, y, width ?? image.width(), height ?? image.height());
+    this.#c.drawImageRectOptions(image, src, dst, sampling.filter, sampling.mipmap, p);
+  }
+
+  #image(bytes: Uint8Array): KitImage | null {
+    if (this.#images.has(bytes)) {
+      const had = this.#images.get(bytes)!;
+      this.#images.delete(bytes);
+      this.#images.set(bytes, had);
+      return had;
+    }
+    const image = this.#kit.MakeImageFromEncoded(bytes);
+    this.#images.set(bytes, image);
+    if (this.#images.size > IMAGE_CACHE) {
+      const [oldest, gone] = this.#images.entries().next().value!;
+      this.#images.delete(oldest);
+      gone?.delete();
+    }
+    return image;
+  }
+
   drawText(text: string, x: number, y: number, paint: PaintSpec, font: FontSpec | null): void {
     this.#c.drawText(text, x, y, this.#paint(paint), this.#font(font));
+  }
+
+  textAscent(font: FontSpec | null): number {
+    return -this.#font(font).getMetrics().ascent;
   }
 
   measureText(text: string, font: FontSpec | null): number {
@@ -670,6 +719,7 @@ export class KitSurface implements DrawingSurface, DrawingBackend {
 
 const PAINT_CACHE = 256;
 const PATH_CACHE = 256;
+const IMAGE_CACHE = 32;
 
 /** Our blend mode names as CanvasKit's. */
 const BLEND = {
@@ -771,6 +821,19 @@ export function resizeSurface(id: number, size: DrawingSurfaceSize): void {
 
 export function setSurfaceAppearance(id: number, appearance: DrawingAppearance): void {
   surfaces.get(id)?.appearance(appearance);
+}
+
+/** Draw a whole picture as one frame of a surface (a PictureBox's pen
+ *  drawing) and show it. True when it drew. */
+export function drawPicture(
+  id: number,
+  frame: number,
+  picture: readonly PictureCommand[],
+): boolean {
+  const surface = surfaces.get(id);
+  if (!surface) return false;
+  replayPicture(surface.begin(frame), picture);
+  return surface.flush();
 }
 
 export function detachSurface(id: number): void {

@@ -66,6 +66,7 @@ import {
   findMadeApp,
   madeAppRecord,
   type DropletRecord,
+  type MadeAppDecl,
 } from "../system/scripting/internal/droplet-manifest.ts";
 
 // The slice of a VFS entry this module reads (list/stat rows and the
@@ -327,7 +328,10 @@ function registerDropletFile(entry: VfsEntryLike, { hidden = false } = {}) {
       // A re-made app keeps its id; its row (icon, Start menu) follows the file.
       const now = dropletRegistration(entry, hidden);
       const app = APPS[prior];
-      if (app && (app.icon !== now.icon || app.category !== now.category))
+      if (
+        app &&
+        (app.icon !== now.icon || app.category !== now.category || claimsChanged(app, now))
+      )
         registerAs(prior, entry, hidden);
       return prior;
     }
@@ -338,6 +342,16 @@ function registerDropletFile(entry: VfsEntryLike, { hidden = false } = {}) {
   while (APPS[id]) id = dropletIdForStem(`${stem}-${n++}`);
   registerAs(id, entry, hidden);
   return id;
+}
+
+/** Whether a re-made app's declarations (file types, scheme, New ▸ rows,
+ *  packages) differ from its registered row's. */
+function claimsChanged(app: object, now: object): boolean {
+  const claims = (row: object) => {
+    const r = row as Record<string, unknown>;
+    return JSON.stringify([r.scheme, r.opens, r.openExts, r.creates, r.packages]);
+  };
+  return claims(app) !== claims(now);
 }
 
 function unregisterDroplet(id: string) {
@@ -484,6 +498,10 @@ export interface MakeAppRequest {
   readonly icon: string;
   readonly startMenu: boolean;
   readonly desktop: boolean;
+  /** The project's app block as stored (project-model's appSpecRecord,
+   *  validated there; null: every default): its file types, scheme, New ▸
+   *  rows and packages, stamped on the record for registration to read. */
+  readonly app: object | null;
 }
 
 async function madeAppEntry(sourceId: string): Promise<VfsEntryLike | null> {
@@ -532,6 +550,7 @@ export async function makeApp(req: MakeAppRequest): Promise<{ id: string; update
     icon: req.icon,
     startMenu: req.startMenu,
     sourceId: req.sourceId,
+    app: req.app as MadeAppDecl | null,
   });
   const path = `${DROPLETS_DIR}/${fileName}`;
   let inode: string;

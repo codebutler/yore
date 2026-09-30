@@ -142,13 +142,37 @@ came back empty, so each round loaded the whole suite, filtered to the two
 tests by name. A guard on an empty list, which I'd already had to add once
 today, belongs on every command built from a computed list.
 
-## What's left for T6b
+## T6b: the generated rules
 
-`list.each(names) {|name| … }` on a widget still gives `name` no type. The
-generated `each` takes `items: t.any, render: t.fn({ item: t.any })`, and no
-inference in the service can recover a type the declaration threw away.
-Typing it means method-level type parameters in the generator, and that is
-the next slice, along with `bind<X>` and the Buzz and Slide preludes.
+`list.each(names) {|name| … }` on a widget still gave `name` no type after
+T6a. The generated `each` took `items: t.any, render: t.fn({ item: t.any })`,
+and no inference in the service can recover a type the declaration threw
+away. So the fix had to be in the generator.
+
+It needed two small additions to the bindings vocabulary. The first is
+`t.follows(of)`: `any` on the wire, because the VM member passes it straight
+to std/signal, but to the editor `Signal(of X) or Computed(of X) or Fn() as
+X`. The second is a method's own `typeParams`. With them, the generated
+`each` is generic in its item. The generator also types every `bind<X>` by
+what its TypeScript `ReadSignal<T>` holds. `bindTooltip` takes a Signal of a
+String, and `bindText` a Signal of a String, a Run or a list of them. The
+same `unify` from T6a then does the rest. `names` is a
+`Signal(of List(of String))`, the only alternative of `each`'s union it fits
+is the Signal, so `T` is String:
+
+![Scribe: inside Column.new().each(names)'s block, n.tr completes String's trim members](assets/2026-09-30-the-core-learns-its-types/each.png)
+
+The annotations stay out of `SIGNATURES.md` for now: its printer still
+spells the wire type (`any`). T7 switches it to the notation.
+
+The preludes found one more name collision. Buzz's `Chat.msg(chan, text)`
+takes any value, so its first annotation said `text as Text`, the notation's
+"any value, shown as text". The import gate answered with
+`not-imported Text is in module "apps"`: the Text app's scripting class is
+called `Text`. It's the same problem as `Path` in T5c, a reserved word that
+something in the library already uses. The preludes say `Any` for now, which
+checks identically. Whether the refinement gets a new name is a decision for
+the notation's owner.
 
 ## Lessons
 

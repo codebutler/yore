@@ -112,7 +112,10 @@ export const bindings: readonly ServiceBinding[] = [
       });
       return wrapChatRoom.wrap(r);
     },
-    rooms: (_a, _c) => M.rooms(),
+    rooms: (_a, _c) => {
+      const r = M.rooms();
+      return [...r];
+    },
     slugifyRoomName: (a, _c) => M.slugifyRoomName(a.name),
     curatedRooms: (_a, _c) => {
       const r = M.curatedRooms();

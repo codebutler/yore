@@ -463,6 +463,7 @@ describe("F3 controls", () => {
       "webView1",
       "artboard1",
       "box1",
+      "dockLayout1",
       "fieldGroup1",
       "fieldset1",
       "formRow1",
@@ -600,6 +601,7 @@ describe("presentation", () => {
       "WebView",
       "Artboard",
       "Box",
+      "DockLayout",
       "FieldGroup",
       "Fieldset",
       "FormRow",
@@ -696,6 +698,7 @@ describe("presentation", () => {
       WindowFramePreview: "TitlebarPress",
       PropertyGrid: "Edit",
       ToolPalette: "Pick",
+      DockLayout: "LayoutChange",
     };
     for (const kind of CONTROL_TYPES) {
       const expected = kind.type in defaults ? defaults[kind.type] : "Click";

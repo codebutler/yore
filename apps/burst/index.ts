@@ -23,7 +23,6 @@ import { followById } from "../../sdk/system/files/follow.ts";
 import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
 import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
 import {
-  floatDockPanel,
   mountToolkitInstanceWindow,
   mountToolkitWindow,
   onAppWindowClose,
@@ -278,7 +277,6 @@ export function create() {
         ),
     );
     const view = value as BurstViewHandle;
-    view.dock.floatHost(floatDockPanel);
     // History is a dock panel here: the document menu shows it in place.
     setDocumentHistoryHost(win, () => view.dock.show("history"));
     const entry = newEntry(null, win, view);
@@ -390,8 +388,6 @@ export function create() {
         ),
     );
     const mountedWin = win;
-    // Properties and Layers can float in tool windows owned by this one.
-    view.dock.floatHost(floatDockPanel);
     // History is a dock panel here: the document menu shows it in place.
     setDocumentHistoryHost(win, () => view.dock.show("history"));
     if (!getWindowInstance(mountedWin, burstWindowInstanceKey)) {

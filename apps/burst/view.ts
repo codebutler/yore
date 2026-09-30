@@ -190,24 +190,29 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
       id: "tools",
       title: "Tools",
       minWidth: TOOLS_COLUMN_PX,
-      content: () => new Box().flexCol().grow().minH(0).child(toolbox),
+      content: new Box().flexCol().grow().minH(0).child(toolbox),
       menu: toolbox.viewMenu(),
     })
-    .panel({ id: "props", title: "Properties", minWidth: 150, content: () => propsHost })
+    .panel({ id: "props", title: "Properties", minWidth: 150, content: propsHost })
     .panel({
       id: "layers",
       title: "Layers",
       minWidth: 150,
-      content: () => layersHost,
-      headerTools: () => [layerToolsHost],
+      content: layersHost,
+      headerTools: [layerToolsHost],
     })
     .panel({
       id: "history",
       title: "History",
       icon: "clock",
       minWidth: 150,
-      content: () => opts.historyPanel(window),
     })
+    // Built when first shown: it follows the document's versions.
+    .onPanelNeeded((id) => {
+      if (id === "history") dock.panelContent(id, opts.historyPanel(window));
+    })
+    // Properties and Layers can float in tool windows owned by this one.
+    .floating()
     .center(artboard)
     .grow()
     .minW(0)

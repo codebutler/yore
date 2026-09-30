@@ -466,7 +466,15 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         return (value as unknown[]).map((v) => toWire(v, ty.of!));
       case "value":
       case "record":
-        if (!ty.fields) return value;
+        if (!ty.fields)
+          return ty.of
+            ? Object.fromEntries(
+                Object.entries(value as Record<string, unknown>).map(([k, v]) => [
+                  k,
+                  toWire(v, ty.of!),
+                ]),
+              )
+            : value;
         return Object.fromEntries(
           Object.entries(value as Record<string, unknown>).map(([k, v]) => {
             const f = ty.fields![k];
@@ -499,7 +507,15 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         return value instanceof Uint8Array ? value : textBytes(String(value));
       case "value":
       case "record":
-        if (!ty.fields) return value;
+        if (!ty.fields)
+          return ty.of
+            ? Object.fromEntries(
+                Object.entries(value as Record<string, unknown>).map(([k, v]) => [
+                  k,
+                  fromWire(v, ty.of!, where),
+                ]),
+              )
+            : value;
         return Object.fromEntries(
           Object.entries(value as Record<string, unknown>).map(([k, v]) => {
             const f = ty.fields![k];

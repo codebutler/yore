@@ -888,8 +888,14 @@ function busChangeFn(fn: FunctionIR, cx: HostCx): string {
 function eventWire(e: EventIR, cx: HostCx): string {
   const cls = cx.classes.get(e.sample)!;
   const names = e.params.map((_p, i) => `p${i}`);
+  // A union sample (a DesignChange) has each field on some variants only:
+  // read them off the sample as a record.
   const src = (f: FieldIR) =>
-    e.spread ? `p${e.params.findIndex((p) => p.name === f.tsName)}` : `p0.${f.tsName}`;
+    e.spread
+      ? `p${e.params.findIndex((p) => p.name === f.tsName)}`
+      : cls.union
+        ? `(p0 as unknown as Readonly<Record<string, never>>).${f.tsName}`
+        : `p0.${f.tsName}`;
   // `source` is the bindings' to fill in (the object whose event it is).
   const fields = cls.fields
     .filter((f) => !(f.type.k === "handle" && f.type.byName))

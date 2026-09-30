@@ -150,23 +150,6 @@ export {
   parsePropertyFont,
   type PropertyFont,
 } from "./property-font.ts";
-export {
-  EMPTY_HISTORY_SAVED,
-  HISTORY_BASE_LABEL,
-  HistoryPanel,
-  type HistoryPanelOptions,
-  type HistoryPanelSaved,
-  type HistoryPanelSession,
-  type HistoryPanelVersion,
-} from "./internal/widgets/history-panel.ts";
-export {
-  EMPTY_HISTORY_TIMELINE,
-  UNLABELED_HISTORY_STEP,
-  historyLabelParts,
-  type HistoryLabel,
-  type HistoryTimeline,
-  type HistoryTimelineStep,
-} from "./internal/history-timeline.ts";
 export { Paragraph as Para, Paragraph } from "./internal/widgets/paragraph.ts";
 export { SearchField } from "./internal/widgets/search-field.ts";
 export { SectionHeader } from "./internal/widgets/section-header.ts";
@@ -179,7 +162,6 @@ export { TableCell } from "./internal/widgets/table-cell.ts";
 export { TableHead } from "./internal/widgets/table-head.ts";
 export { TableHeaderCell } from "./internal/widgets/table-header-cell.ts";
 export { TableRow } from "./internal/widgets/table-row.ts";
-export { DocumentTabs, type DocumentTab } from "./internal/widgets/document-tabs.ts";
 export { TextArea } from "./internal/widgets/text-area.ts";
 export { Window, type PageSetup, type WindowOptions } from "./internal/widgets/window.ts";
 export { Menu } from "./internal/menu-tree.ts";
@@ -389,16 +371,6 @@ export type { PrintOptions } from "../platform/renderer/types.ts";
 export { applyReorder } from "./drag-reorder.ts";
 export type { ReorderableOpts } from "./drag-reorder.ts";
 
-export { DesignSurface } from "./internal/widgets/design-surface.ts";
-export type {
-  DesignItem,
-  DesignSize,
-  DesignRect,
-  DesignTool,
-  DesignChange,
-  DesignHandle,
-  DesignContextMenu,
-} from "./internal/widgets/design-surface.ts";
 export { SlideObjectView } from "./internal/widgets/slide-object-view.ts";
 export { nudge as nudgeDesignItems } from "./design-surface-geom.ts";
 export { SlidePaintLayer } from "./internal/widgets/slide-paint-layer.ts";

@@ -663,6 +663,81 @@ What a MediaPlayer's PlayingChange event carries.
 - `playing` — `playing: bool`. Playback started or stopped.
 - `source` — `source: MediaPlayer?`. The object the event happened to: the one whose handler or block it is.
 
+## DesignSize (value, import "gui/design-surface-geom")
+
+A size, in pixels.
+
+- `width` — `width: num`. The width, in pixels.
+- `height` — `height: num`. The height, in pixels.
+
+## DesignItem (value, import "gui/design-surface-geom")
+
+One item on a design surface: where it is and how it may be edited.
+
+- `id` — `id: string`. The item's id: what the surface's events report.
+- `contentKey` — `contentKey: string?`. What the item's widget was built from, when that can change: a new key (a different object in the slot) asks for a new widget; the same key keeps the widget while the item moves and resizes.
+- `minWidth` — `minWidth: num?`. The narrowest a resize may make it.
+- `minHeight` — `minHeight: num?`. The shortest a resize may make it.
+- `resizable` — `resizable: bool?`. Whether it shows resize handles. Default true.
+- `selectable` — `selectable: bool?`. Whether a click or a marquee selects it. Default true.
+- `locked` — `locked: bool?`. Selectable but never moved or resized.
+- `hidden` — `hidden: bool?`. Not drawn, not hit and never edited on the surface, yet it may stay in the selection: another view (an outline) can still select it.
+- `parent` — `parent: string?`. The container item this one sits in. Its x/y are then relative to that item's top-left, it is drawn inside it (clipped to it), and it moves and hides with it. A missing, unknown or cyclic parent means the surface.
+- `container` — `container: bool?`. Items can be drawn into this one and dropped onto it (a frame).
+- `flow` — `flow: DesignFlow?`. A container whose children FLOW (a row or column box) instead of sitting at their x/y. Needs `container`.
+- `sizing` — `sizing: DesignSizing?`. How each axis is sized (sdk/gui/sizing.ts): Fixed uses width/height; Hug is the content's size, measured; Fill takes its flow container's space (a share along the flow, stretched across it). A positioned item that Fills has its stretched rectangle as width/height already — its host keeps the margins. Absent = Fixed on both axes.
+- `x` — `x: num`. The left edge.
+- `y` — `y: num`. The top edge.
+- `width` — `width: num`. The width, in pixels.
+- `height` — `height: num`. The height, in pixels.
+- `source` — `source: DesignSurface?`. The object the event happened to: the one whose handler or block it is.
+
+## DesignTool (value, import "gui/design-surface-geom")
+
+What a press on a design surface does.
+
+- `kind` — `kind: string`. `pointer`: select and move; `create`: draw a new item; `interact`: the pointer goes to one item's widget.
+- `token` — `token: string?`. What to create, reported in the `create` change.
+- `id` — `id: string?`. The item whose widget takes the pointer.
+
+## DesignChange (value, import "gui/design-surface-geom")
+
+Geometry is in the frame of the item's parent (the surface when it has none). A `create` or `move` that carries `parent` lands in that container (`null` = the surface): a create's rect and a move's dx/dy are then in the NEW parent's frame (new x = old x + dx). Without `parent`, nothing changes container — the shape a flat surface (Slide) always receives.
+
+- `type` — `type: string`. What the gesture proposes: `create` a new item (its rect), `move` items (by dx/dy), or `resize` one (its new rect).
+- `token` — `token: string?`. The create tool's token (what to make).
+- `dragged` — `dragged: bool?`. Drawn by a drag (false: a click, the default size).
+- `parent` — `parent: string?`. The container it lands in (null: the surface); absent when it stays where it is.
+- `index` — `index: num?`. Its place among a flow container's children.
+- `x` — `x: num?`. The left edge.
+- `y` — `y: num?`. The top edge.
+- `width` — `width: num?`. The width, in pixels.
+- `height` — `height: num?`. The height, in pixels.
+- `ids` — `ids: List<string>?`. The items moved.
+- `dx` — `dx: num?`. How far right they move.
+- `dy` — `dy: num?`. How far down they move.
+- `positions` — `positions: List<{id: string, x: num, y: num}>?`. Where each item lands, when it leaves a flow container.
+- `id` — `id: string?`. The item resized.
+- `handle` — `handle: ("nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w")?`. The handle dragged: which axes the user sized (e/w width, n/s height, a corner both).
+- `source` — `source: DesignSurface?`. The object the event happened to: the one whose handler or block it is.
+
+## DesignFlow (value, import "gui/design-surface-geom")
+
+A flow container's layout — the toolkit's row/column box, closed.
+
+- `direction` — `direction: "row" | "column"`. Children side by side (`row`) or stacked (`column`).
+- `gap` — `gap: num`. The space between children, in pixels.
+- `padding` — `padding: num`. The space inside the container's edge, in pixels.
+- `justify` — `justify: "start" | "center" | "end" | "between" | "around"`. Where the children sit along the flow.
+- `align` — `align: "start" | "center" | "end" | "stretch" | "baseline"`. Where the children sit across the flow.
+
+## DesignSizing (value, import "gui/design-surface-geom")
+
+How each axis of an item is sized.
+
+- `width` — `width: "fixed" | "hug" | "fill"`. The width's mode.
+- `height` — `height: "fixed" | "hug" | "fill"`. The height's mode.
+
 ## Document (class, import "gui/document")
 
 The document a window shows: its file, and its content as one value.
@@ -3369,6 +3444,77 @@ One node of a dock arrangement: a split, a tab group, or the center.
 - `panels` — `panels: List<string>?`. The panels' ids, in tab order.
 - `active` — `active: string?`. The id of the panel in front.
 
+## DesignSurface (class is Box, import "gui/tools")
+
+An artboard of real widgets, one per item, that the user selects, moves, resizes, draws new items on and drops into containers — a designer's surface. The app owns the items: every gesture is reported as an `onChange` proposal, and the app commits it by giving new `designItems`. Each item's widget is asked for when the item first appears (`onItemNeeded` → `itemContent`) and kept while the item's id and `contentKey` stay.
+
+- `static new()` (Wren) — `new()`. An empty 640×400 surface: give it `designItems`.
+- `surfaceSize` (Wren) — `surfaceSize: {width: num, height: num}`. The artboard's size, in pixels.
+- `surfaceSize=(_)` (Wren) — `surfaceSize=(value: {width: num, height: num})`. The artboard's size, in pixels.
+- `designItems` (Wren) — `designItems: List<{id: string, contentKey: string?, minWidth: num?, minHeight: num?, resizable: bool?, selectable: bool?, locked: bool?, hidden: bool?, parent: string?, container: bool?, flow: {direction: "row" | "column", gap: num, padding: num, justify: "start" | "center" | "end" | "between" | "around", align: "start" | "center" | "end" | "stretch" | "baseline"}?, sizing: {width: "fixed" | "hug" | "fill", height: "fixed" | "hug" | "fill"}?, x: num, y: num, width: num, height: num}>`. The items: one widget each, placed by its rectangle. Give a new list to commit a change; an item keeps its widget while its id and `contentKey` stay.
+- `designItems=(_)` (Wren) — `designItems=(value: List<{id: string, contentKey: string?, minWidth: num?, minHeight: num?, resizable: bool?, selectable: bool?, locked: bool?, hidden: bool?, parent: string?, container: bool?, flow: {direction: "row" | "column", gap: num, padding: num, justify: "start" | "center" | "end" | "between" | "around", align: "start" | "center" | "end" | "stretch" | "baseline"}?, sizing: {width: "fixed" | "hug" | "fill", height: "fixed" | "hug" | "fill"}?, x: num, y: num, width: num, height: num}>)`. The items: one widget each, placed by its rectangle. Give a new list to commit a change; an item keeps its widget while its id and `contentKey` stay.
+- `selection` (Wren) — `selection: List<string>`. Selects the items with these ids (without reporting it).
+- `selection=(_)` (Wren) — `selection=(value: List<string>)`. Selects the items with these ids (without reporting it).
+- `tool` (Wren) — `tool: {kind: "pointer" | "create" | "interact", token: string?, id: string?}`. What a press does: select and move (`pointer`), draw a new item (`create`), or hand the pointer to one item's widget (`interact`).
+- `tool=(_)` (Wren) — `tool=(value: {kind: "pointer" | "create" | "interact", token: string?, id: string?})`. What a press does: select and move (`pointer`), draw a new item (`create`), or hand the pointer to one item's widget (`interact`).
+- `surfaceSize(_)` → `gui/tools.DesignSurface.surfaceSize` — `surfaceSize(size: {width: num, height: num})`. The artboard's size, in pixels.
+- `getSurfaceSize()` → `gui/tools.DesignSurface.getSurfaceSize` — `getSurfaceSize() → DesignSize`. The artboard's size.
+- `bindSurfaceSize(_)` (Wren) — `bindSurfaceSize(signal: any)`. Follows a signal of the artboard's size (see `surfaceSize`).
+- `grid(_)` → `gui/tools.DesignSurface.grid` — `grid(step: num)`. The grid step, in pixels, that gestures snap to (1: none).
+- `snap(_)` → `gui/tools.DesignSurface.snap` — `snap(enabled: bool)`. Whether gestures snap to the grid step (Alt still bypasses it). Off, the dots can stay visible while moves and resizes land on any pixel.
+- `showGrid(_)` → `gui/tools.DesignSurface.showGrid` — `showGrid(show: bool)`. Draws the grid's dots.
+- `minItemSize(_)` → `gui/tools.DesignSurface.minItemSize` — `minItemSize(size: num)`. The smallest a resize or a new item may make an item, in pixels.
+- `designItems(_)` → `gui/tools.DesignSurface.designItems` — `designItems(list: List<{id: string, contentKey: string?, minWidth: num?, minHeight: num?, resizable: bool?, selectable: bool?, locked: bool?, hidden: bool?, parent: string?, container: bool?, flow: {direction: "row" | "column", gap: num, padding: num, justify: "start" | "center" | "end" | "between" | "around", align: "start" | "center" | "end" | "stretch" | "baseline"}?, sizing: {width: "fixed" | "hug" | "fill", height: "fixed" | "hug" | "fill"}?, x: num, y: num, width: num, height: num}>)`. The items: one widget each, placed by its rectangle. Give a new list to commit a change; an item keeps its widget while its id and `contentKey` stay.
+- `getDesignItems()` → `gui/tools.DesignSurface.getDesignItems` — `getDesignItems() → List<DesignItem>`. The items shown.
+- `bindDesignItems(_)` (Wren) — `bindDesignItems(signal: any)`. Follows a signal of the items (see `designItems`).
+- `itemContent(_,_)` → `gui/tools.DesignSurface.itemContent` — `itemContent(id: string, widget: Widget)`. The widget of item `id` (the answer to `onItemNeeded`), replacing the one it had. It fills the item's rectangle.
+- `selection(_)` → `gui/tools.DesignSurface.selection` — `selection(ids: List<string>)`. Selects the items with these ids (without reporting it).
+- `getSelection()` → `gui/tools.DesignSurface.getSelection` — `getSelection() → List<string>`. The selected items' ids, in picking order.
+- `bindSelection(_)` (Wren) — `bindSelection(signal: any)`. Follows a signal of the selection (see `selection`). Pair it with `onSelectionChange` to keep the signal following the user.
+- `tool(_)` → `gui/tools.DesignSurface.tool` — `tool(next: {kind: "pointer" | "create" | "interact", token: string?, id: string?})`. What a press does: select and move (`pointer`), draw a new item (`create`), or hand the pointer to one item's widget (`interact`).
+- `getTool()` → `gui/tools.DesignSurface.getTool` — `getTool() → DesignTool`. The current tool.
+- `bindTool(_)` (Wren) — `bindTool(signal: any)`. Follows a signal of the tool (see `tool`).
+- `placed()` → `gui/tools.DesignSurface.placed` — `placed() → List<DesignItem>`. Items as laid out. A child of a flow container carries the rectangle its container measured, in that container's frame; every other item is unchanged. An overlay that hit-tests or positions against the artboard (tab order) uses this — a flowed child's stored x/y is not where it sits.
+- `overlay()` → `gui/tools.DesignSurface.overlay` — `overlay()`. A layer over the surface that takes every press (a designer mode, a tab-order view); null removes it, disposing it.
+- `overlay(_)` → `gui/tools.DesignSurface.overlay` — `overlay(widget: Widget?)`. A layer over the surface that takes every press (a designer mode, a tab-order view); null removes it, disposing it.
+- `onHandleDoubleClick(_)` → `gui/tools.DesignSurface.onHandleDoubleClick` — `onHandleDoubleClick(fn: Fn(e))`. A selected item's resize handle was double-clicked (size to content).
+- `onItemNeeded(_)` → `gui/tools.DesignSurface.onItemNeeded` — `onItemNeeded(fn: Fn(e))`. An item appeared (or its `contentKey` changed) and has no widget: build it and hand it over with `itemContent(item.id, widget)`.
+- `onSelectionChange(_)` → `gui/tools.DesignSurface.onSelectionChange` — `onSelectionChange(fn: Fn(e))`. The user changed the selection (a click, a Shift-click, a marquee), or an item left and took its id out of it.
+- `onChange(_)` → `gui/tools.DesignSurface.onChange` — `onChange(fn: Fn(e))`. A gesture proposes a change — a move, a resize, a new item, a drop into a container. Nothing moves until the app gives new `designItems`.
+- `onActivate(_)` → `gui/tools.DesignSurface.onActivate` — `onActivate(fn: Fn(e))`. An item was double-clicked (null: the empty surface).
+- `onDismiss(_)` → `gui/tools.DesignSurface.onDismiss` — `onDismiss(fn: Fn(e))`. A press landed outside the `interact` item: leave it.
+- `onGesture(_)` → `gui/tools.DesignSurface.onGesture` — `onGesture(fn: Fn(e))`. A drag gesture began or ended (an app batches its undo steps).
+- `onContextMenu(_)` → `gui/tools.DesignSurface.onContextMenu` — `onContextMenu(fn: Fn(e))`. The surface was right-clicked, over an item or not.
+
+## DocumentTabs (class is Box, import "gui/tools")
+
+A strip of document tabs over the panes they show, as in an editor: the app owns the list (`tabs`), the strip reports presses, closes and drags as requests, and each tab's pane is built the first time it is in front (`onPaneNeeded` → `paneContent`), then kept while it is hidden.
+
+- `static new()` (Wren) — `new()`. An empty strip: give it `tabs`.
+- `tabs` (Wren) — `tabs: List<{id: string, title: string, icon: string?, dirty: bool?, closable: bool?, tooltip: string?}>`. The app's tab list. Rows are kept by id, so a new list with a changed record for an id updates that tab in place.
+- `tabs=(_)` (Wren) — `tabs=(value: List<{id: string, title: string, icon: string?, dirty: bool?, closable: bool?, tooltip: string?}>)`. The app's tab list. Rows are kept by id, so a new list with a changed record for an id updates that tab in place.
+- `activeTab` (Wren) — `activeTab: string?`. Puts the tab `id` in front (null: none), showing its pane.
+- `activeTab=(_)` (Wren) — `activeTab=(value: string?)`. Puts the tab `id` in front (null: none), showing its pane.
+- `tabs(_)` → `gui/tools.DocumentTabs.tabs` — `tabs(list: List<{id: string, title: string, icon: string?, dirty: bool?, closable: bool?, tooltip: string?}>)`. The app's tab list. Rows are kept by id, so a new list with a changed record for an id updates that tab in place.
+- `getTabs()` → `gui/tools.DocumentTabs.getTabs` — `getTabs() → List<DocumentTab>`. The tabs shown.
+- `bindTabs(_)` (Wren) — `bindTabs(signal: any)`. Follows a signal of the tab list (see `tabs`).
+- `activeTab()` → `gui/tools.DocumentTabs.activeTab` — `activeTab()`. Puts the tab `id` in front (null: none), showing its pane.
+- `activeTab(_)` → `gui/tools.DocumentTabs.activeTab` — `activeTab(id: string?)`. Puts the tab `id` in front (null: none), showing its pane.
+- `getActiveTab()` → `gui/tools.DocumentTabs.getActiveTab` — `getActiveTab() → string?`. The id of the tab in front, or null.
+- `bindActiveTab(_)` (Wren) — `bindActiveTab(signal: any)`. Follows a signal of the tab in front (see `activeTab`). Pair it with `onActivate` to keep the signal following the user.
+- `paneContent(_,_)` → `gui/tools.DocumentTabs.paneContent` — `paneContent(id: string, widget: Widget)`. The pane of the tab `id` (the answer to `onPaneNeeded`), replacing the one it had. (Named `pane…`, not `content`: `Widget.content` is the retained content patch every widget already has.)
+- `emptyState(_)` → `gui/tools.DocumentTabs.emptyState` — `emptyState(widget: Widget)`. Shown in the pane area while the tab list is empty.
+- `trailing()` → `gui/tools.DocumentTabs.trailing` — `trailing()`. A widget pinned at the right end of the bar (Terminal's "+").
+- `trailing(_)` → `gui/tools.DocumentTabs.trailing` — `trailing(widget: Widget?)`. A widget pinned at the right end of the bar (Terminal's "+").
+- `dragMime(_)` → `gui/tools.DocumentTabs.dragMime` — `dragMime(mime: string)`. Lets tabs be dragged between strips that share `mime` (Terminal's windows). A strip with no `onAdopt` still rejects foreign drags.
+- `releaseContent(_)` → `gui/tools.DocumentTabs.releaseContent` — `releaseContent(id: string) → Widget?`. Hand a live pane back to the app WITHOUT disposing it: the widget forgets the id, unparents the pane and returns it. The cross-window move ("lift this tab out alive") calls this before the tab leaves the list; the receiving strip's `pane()` factory returns that same widget.
+- `paneFor(_)` → `gui/tools.DocumentTabs.paneFor` — `paneFor(id: string) → Widget?`. The live pane for a tab id, if one has been built.
+- `onPaneNeeded(_)` → `gui/tools.DocumentTabs.onPaneNeeded` — `onPaneNeeded(fn: Fn(e))`. The tab `id` is in front for the first time and has no pane yet: build it and hand it over with `paneContent(id, widget)`. The strip hides it while another tab is in front and disposes it when the id leaves the list.
+- `onClose(_)` → `gui/tools.DocumentTabs.onClose` — `onClose(fn: Fn(e))`. A close REQUEST — the widget never removes the tab itself.
+- `onReorder(_)` → `gui/tools.DocumentTabs.onReorder` — `onReorder(fn: Fn(e))`. A tab was dragged to another place in the strip: move `srcId` before `targetId` (after it when `after`). A request — the strip does not reorder itself (see applyReorder).
+- `onAdopt(_)` → `gui/tools.DocumentTabs.onAdopt` — `onAdopt(fn: Fn(e))`. A tab dragged in from ANOTHER strip sharing the `dragMime` was dropped here, before `targetId` (after it when `after`; null: past the last tab). Without it, foreign drags are rejected.
+- `onActivate(_)` → `gui/tools.DocumentTabs.onActivate` — `onActivate(fn: Fn(e))`. The user put a tab in front (a press, Enter or the » menu). Reported after its pane is shown — the moment an engine or editor can measure and focus itself.
+
 ## PropertyEdit (value, import "gui/tools")
 
 `preview` fires continuously while a value is being dragged or typed; `commit` fires once when the gesture ends (blur, Enter, a picked option); `cancel` fires when an editor that can be abandoned was (Escape in a text field, the colour or "…" popover dismissed) and carries the value the gesture STARTED with, so a caller that has been applying previews can restore it.
@@ -3441,6 +3587,42 @@ A panel floating in a tool window, and where.
 - `width` — `width: num`. The window's width, in pixels.
 - `height` — `height: num`. The window's height, in pixels.
 
+## DesignHandleDoubleClick (value, import "gui/tools")
+
+A double-click on a selected item's resize handle — Figma's "size to content" gesture — for the axes that handle sizes.
+
+- `id` — `id: string`. The item's id.
+- `handle` — `handle: "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w"`. The handle double-clicked.
+- `width` — `width: bool`. Whether the handle sizes the width.
+- `height` — `height: bool`. Whether the handle sizes the height.
+- `source` — `source: DesignSurface?`. The object the event happened to: the one whose handler or block it is.
+
+## DesignContextMenu (value, import "gui/tools")
+
+A right-click on a design surface.
+
+- `itemId` — `itemId: string?`. The item under the pointer, or null for the empty surface.
+- `x` — `x: num`. Where the pointer was, in pixels from the left of the window.
+- `y` — `y: num`. Where the pointer was, in pixels from the top of the window.
+- `left` — `left: num`. The left edge, in pixels.
+- `top` — `top: num`. The top edge, in pixels.
+- `right` — `right: num`. The right edge, in pixels.
+- `bottom` — `bottom: num`. The bottom edge, in pixels.
+- `bounds` — `bounds: Rect`. The widget's rectangle when it happened.
+- `modifiers` — `modifiers: EventModifiers`. The modifier keys held.
+- `source` — `source: DesignSurface?`. The object the event happened to: the one whose handler or block it is.
+
+## DocumentTab (value, import "gui/tools")
+
+One tab of a `DocumentTabs` strip. Rows are kept by `id`: a new list with a changed record for the same id (a shell's OSC title, an editor's dirty bit) updates that row in place, and any drag in flight survives.
+
+- `id` — `id: string`. The tab's id: what every event reports.
+- `title` — `title: string`. The tab's label.
+- `icon` — `icon: string?`. `px-` icon name (bare names work too, like every Icon consumer).
+- `dirty` — `dirty: bool?`. Shows the unsaved-changes dot.
+- `closable` — `closable: bool?`. Default true. A non-closable tab shows no close affordance and ignores middle-click.
+- `tooltip` — `tooltip: string?`. Shown when the pointer rests on the tab.
+
 ## PropertyGridSelectEvent (value, import "gui/tools")
 
 What a PropertyGrid's Select event carries.
@@ -3482,6 +3664,72 @@ What a DockLayout's PanelNeeded event carries.
 
 - `id` — `id: string`. A panel without `content` is showing for the first time: build it and hand it over with `panelContent(id, widget)`.
 - `source` — `source: DockLayout?`. The object the event happened to: the one whose handler or block it is.
+
+## DesignSurfaceSelectionChangeEvent (value, import "gui/tools")
+
+What a DesignSurface's SelectionChange event carries.
+
+- `ids` — `ids: List<string>`. The user changed the selection (a click, a Shift-click, a marquee), or an item left and took its id out of it.
+- `source` — `source: DesignSurface?`. The object the event happened to: the one whose handler or block it is.
+
+## DesignSurfaceActivateEvent (value, import "gui/tools")
+
+What a DesignSurface's Activate event carries.
+
+- `id` — `id: string?`. An item was double-clicked (null: the empty surface).
+- `source` — `source: DesignSurface?`. The object the event happened to: the one whose handler or block it is.
+
+## DesignSurfaceDismissEvent (value, import "gui/tools")
+
+What a DesignSurface's Dismiss event carries.
+
+- `source` — `source: DesignSurface?`. The object the event happened to: the one whose handler or block it is.
+
+## DesignSurfaceGestureEvent (value, import "gui/tools")
+
+What a DesignSurface's Gesture event carries.
+
+- `phase` — `phase: "begin" | "end"`. A drag gesture began or ended (an app batches its undo steps).
+- `source` — `source: DesignSurface?`. The object the event happened to: the one whose handler or block it is.
+
+## DocumentTabsPaneNeededEvent (value, import "gui/tools")
+
+What a DocumentTabs's PaneNeeded event carries.
+
+- `id` — `id: string`. The tab `id` is in front for the first time and has no pane yet: build it and hand it over with `paneContent(id, widget)`. The strip hides it while another tab is in front and disposes it when the id leaves the list.
+- `source` — `source: DocumentTabs?`. The object the event happened to: the one whose handler or block it is.
+
+## DocumentTabsCloseEvent (value, import "gui/tools")
+
+What a DocumentTabs's Close event carries.
+
+- `id` — `id: string`. A close REQUEST — the widget never removes the tab itself.
+- `source` — `source: DocumentTabs?`. The object the event happened to: the one whose handler or block it is.
+
+## DocumentTabsReorderEvent (value, import "gui/tools")
+
+What a DocumentTabs's Reorder event carries.
+
+- `srcId` — `srcId: string`. A tab was dragged to another place in the strip: move `srcId` before `targetId` (after it when `after`). A request — the strip does not reorder itself (see applyReorder).
+- `targetId` — `targetId: string`. A tab was dragged to another place in the strip: move `srcId` before `targetId` (after it when `after`). A request — the strip does not reorder itself (see applyReorder).
+- `after` — `after: bool`. A tab was dragged to another place in the strip: move `srcId` before `targetId` (after it when `after`). A request — the strip does not reorder itself (see applyReorder).
+- `source` — `source: DocumentTabs?`. The object the event happened to: the one whose handler or block it is.
+
+## DocumentTabsAdoptEvent (value, import "gui/tools")
+
+What a DocumentTabs's Adopt event carries.
+
+- `srcId` — `srcId: string`. A tab dragged in from ANOTHER strip sharing the `dragMime` was dropped here, before `targetId` (after it when `after`; null: past the last tab). Without it, foreign drags are rejected.
+- `targetId` — `targetId: string?`. A tab dragged in from ANOTHER strip sharing the `dragMime` was dropped here, before `targetId` (after it when `after`; null: past the last tab). Without it, foreign drags are rejected.
+- `after` — `after: bool`. A tab dragged in from ANOTHER strip sharing the `dragMime` was dropped here, before `targetId` (after it when `after`; null: past the last tab). Without it, foreign drags are rejected.
+- `source` — `source: DocumentTabs?`. The object the event happened to: the one whose handler or block it is.
+
+## DocumentTabsActivateEvent (value, import "gui/tools")
+
+What a DocumentTabs's Activate event carries.
+
+- `id` — `id: string`. The user put a tab in front (a press, Enter or the » menu). Reported after its pane is shown — the moment an engine or editor can measure and focus itself.
+- `source` — `source: DocumentTabs?`. The object the event happened to: the one whose handler or block it is.
 
 ## WidgetNode (class, import "gui/widget-kernel")
 

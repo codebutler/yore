@@ -697,10 +697,11 @@ const baseTheme = EditorView.theme({
   },
   ".cm-sem-field": { color: "color-mix(in srgb, rgb(var(--c-share)) 70%, rgb(var(--c-fg)))" },
   // A name that exists only in types (a record, a type parameter, Any):
-  // the class hue, paler, since there is no class behind it.
+  // the class hue, in italic — no class name is italic, so it reads as a
+  // type with no class behind it.
   ".cm-sem-type": {
-    color:
-      "color-mix(in srgb, color-mix(in srgb, rgb(var(--c-accent)) 50%, rgb(var(--c-danger))) 60%, rgb(var(--c-fg)))",
+    color: "color-mix(in srgb, rgb(var(--c-accent)) 50%, rgb(var(--c-danger)))",
+    fontStyle: "italic",
   },
   ".cm-sem-parameter, .cm-sem-static": { fontStyle: "italic" },
   ".cm-sem-declaration.cm-sem-class, .cm-sem-declaration.cm-sem-method, .cm-sem-declaration.cm-sem-property":

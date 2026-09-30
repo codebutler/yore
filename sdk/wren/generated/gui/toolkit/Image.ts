@@ -28,7 +28,7 @@ export const Image = defineClass("Image", {
       wren: { get: "return this.getFile()", set: "this.file(value)" },
     }),
     fit: prop(
-      t.enum(["fill", "contain", "cover"]),
+      t.enum(["contain", "cover", "fill"]),
       'Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).',
       { wren: { get: "return this.getFit()", set: "this.fit(value)" } },
     ),
@@ -52,14 +52,14 @@ export const Image = defineClass("Image", {
       fluent: true,
     }),
     fit: method(
-      { value: t.enum(["fill", "contain", "cover"]) },
+      { value: t.enum(["contain", "cover", "fill"]) },
       t.void,
       'Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).',
       { fluent: true },
     ),
     getFit: method(
       {},
-      t.enum(["fill", "contain", "cover"]),
+      t.enum(["contain", "cover", "fill"]),
       'How the picture fills the widget ("contain" where none was set).',
     ),
     bindFit: method(

@@ -135,6 +135,42 @@ export function readProgram(
   );
   const checker = program.getTypeChecker();
   const problems: string[] = [];
+  // TypeScript interns string-literal types, so a union's members come in
+  // type-creation order: whichever file first made "overlay" puts it first,
+  // and a branch that adds a file reorders an enum it never touched. So an
+  // enum's options follow the source instead: the first union of exactly
+  // those literals written anywhere (files by path, then position).
+  let literalOrders: Map<string, string[]> | null = null;
+  const literalKey = (values: readonly string[]) => [...values].sort().join("\u0000");
+  function writtenOrder(values: readonly string[]): string[] {
+    if (!literalOrders) {
+      literalOrders = new Map();
+      const orders = literalOrders;
+      const files = program
+        .getSourceFiles()
+        .filter((f) => !f.isDeclarationFile && !f.fileName.includes("/node_modules/"))
+        .sort((a, b) => (a.fileName < b.fileName ? -1 : a.fileName > b.fileName ? 1 : 0));
+      const visit = (node: ts.Node): void => {
+        if (ts.isUnionTypeNode(node)) {
+          const written: string[] = [];
+          for (const member of node.types) {
+            if (ts.isLiteralTypeNode(member) && ts.isStringLiteral(member.literal))
+              written.push(member.literal.text);
+            else if (
+              member.kind !== ts.SyntaxKind.UndefinedKeyword &&
+              !(ts.isLiteralTypeNode(member) && member.literal.kind === ts.SyntaxKind.NullKeyword)
+            )
+              return ts.forEachChild(node, visit);
+          }
+          const key = literalKey(written);
+          if (written.length >= 2 && !orders.has(key)) orders.set(key, written);
+        }
+        ts.forEachChild(node, visit);
+      };
+      for (const f of files) visit(f);
+    }
+    return literalOrders.get(literalKey(values)) ?? [...values];
+  }
   const deferred = (options.deferred ?? []).map((entry) => ({
     entry,
     re: new RegExp(`^${entry.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`),
@@ -607,7 +643,7 @@ export function readProgram(
     else if (literals.length)
       parts.push(
         literals.length >= 2
-          ? { k: "enum", options: literals.map((l) => l.value) }
+          ? { k: "enum", options: writtenOrder(literals.map((l) => l.value)) }
           : {
               k: "string",
               ...(ctx.position !== "return" ? { literals: [literals[0]!.value] } : {}),
@@ -653,8 +689,16 @@ export function readProgram(
       }
     }
     if (parts.length === 1) return parts[0]!;
+    // Two values (or handles) of different classes are told apart by class
+    // (`fill is Gradient`), so a class is its own alternative.
     const kinds = parts.map((p) =>
-      p.k === "enum" || p.k === "text" ? "string" : p.k === "int" ? "num" : p.k,
+      p.k === "enum" || p.k === "text"
+        ? "string"
+        : p.k === "int"
+          ? "num"
+          : p.k === "value" || p.k === "handle"
+            ? `${p.k}:${p.cls}`
+            : p.k,
     );
     if (new Set(kinds).size !== kinds.length)
       return fail(

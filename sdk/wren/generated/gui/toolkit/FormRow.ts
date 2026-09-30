@@ -22,7 +22,7 @@ export const FormRow = defineClass("FormRow", {
           t.record({
             labelWidth: t.optional(t.oneOf(t.string, t.num)),
             gap: t.optional(t.num),
-            align: t.optional(t.enum(["start", "center"])),
+            align: t.optional(t.enum(["center", "start"])),
             justify: t.optional(t.string),
             labelAlign: t.optional(t.enum(["left", "right"])),
           }),

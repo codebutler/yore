@@ -22,8 +22,14 @@ import { createTestChatHub } from "../../sdk/wren/runtime/test-chat.ts";
 import { createTestSessionHub } from "../../sdk/wren/runtime/test-session.ts";
 import { createTestRoomHub } from "../../sdk/wren/runtime/test-rooms.ts";
 import { tick } from "../../sdk/wren/test-vm.ts";
+import { APPS, registerApps, type AppManifest } from "../../sdk/system/apps.ts";
+import { manifest as wrenchManifest } from "./manifest.ts";
 
 const DIR = new URL("./samples/", import.meta.url);
+
+// Signature tells Wrench what to do (`import "apps" for Wrench`): the
+// program's "apps" module is made from the roster, which boot fills.
+if (!APPS.wrench) registerApps({ wrench: wrenchManifest as AppManifest });
 
 function loadProject(file: string): ProjectDoc {
   return parseProject(readFileSync(new URL(file, DIR), "utf8"));
@@ -79,6 +85,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "print-demo.wrench",
     "reaction-test.wrench",
     "resizable-notes.wrench",
+    "signature.wrench",
     "sketch-pad.wrench",
     "sticky-notes.wrench",
     "stopwatch.wrench",
@@ -1059,5 +1066,65 @@ describe("Contacts library and Phone Book", () => {
     await expect(
       run(loadProject("phone-book.wrench"), { file: "/Home/Documents/Phone Book.wrench" }),
     ).rejects.toThrow("There is no project at /Home/Library/Wrench/Libraries/Contacts.wrench");
+  });
+});
+
+describe("Signature (an add-in, F12.3)", () => {
+  test("signs another project through Wrench's verbs: open, add, set, insert, run", async () => {
+    const { createProjectStore } = await import("./project-store.ts");
+    const verbs = await import("./verbs.ts");
+    const target = createProjectStore(parseProject(""));
+    const told: string[] = [];
+    const sample = await run(loadProject("signature.wrench"), {
+      apps: (app, verb, args) => {
+        const a = args as Record<string, never>;
+        told.push(`${app}.${verb}`);
+        if (app !== "wrench") throw new Error(`UNKNOWN_APP: ${app}`);
+        if (verb === "open") return a.path;
+        if (verb === "addControl") return verbs.addControl(target, a);
+        if (verb === "setProperty") return verbs.setProperty(target, a);
+        if (verb === "insertCode") return verbs.insertCode(target, a);
+        if (verb === "run") return null;
+        throw new Error(`UNKNOWN_VERB: ${verb}`);
+      },
+    });
+    expect(sample.vm.errors()).toEqual([]);
+    // Nothing chosen: it says so and tells Wrench nothing.
+    expect(await sample.fire("signButton", "Click")).toBe(0);
+    expect(sample.get("status", "text")).toBe("Choose a project to sign.");
+    expect(told).toEqual([]);
+
+    sample.type("pathText", "value", "/Home/Documents/Book.wrench");
+    sample.type("authorText", "value", "Ada");
+    expect(await sample.fire("signButton", "Click")).toBe(0);
+    expect(told).toEqual([
+      "wrench.open",
+      "wrench.addControl",
+      "wrench.setProperty",
+      "wrench.setProperty",
+      "wrench.insertCode",
+    ]);
+    expect(sample.get("status", "text")).toBe("Signed.");
+    const form = target.storeOf(target.forms.get()[0]!.id)!;
+    const label = form.doc.get().controls[0]!;
+    expect(label.name).toBe("label1");
+    expect(label.props.text).toBe("Made by Ada on 2003-09-23");
+    expect(label.width).toBe(300);
+    expect(form.code.get().split("\n")[0]).toBe("// Made by Ada on 2003-09-23.");
+    // Each is a step of that project's own history.
+    expect(form.history.timeline().steps.map((s) => s.label)).toContain("Add label1");
+    sample.vm.dispose();
+  });
+
+  test("a refusal from Wrench is shown, not thrown", async () => {
+    const sample = await run(loadProject("signature.wrench"), {
+      apps: () => {
+        throw new Error("BAD_ARGS: There is no project at /nope.wrench.");
+      },
+    });
+    sample.type("pathText", "value", "/nope.wrench");
+    expect(await sample.fire("signButton", "Click")).toBe(0);
+    expect(String(sample.get("status", "text"))).toContain("There is no project at /nope.wrench.");
+    sample.vm.dispose();
   });
 });

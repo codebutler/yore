@@ -58,6 +58,7 @@ import type {
   RenamePlan,
   WorkspaceSymbol,
   WorkspaceSymbolKind,
+  TypingLevel,
 } from "./types.ts";
 
 /** Find All References' key in every Wren editor. */
@@ -88,6 +89,10 @@ export interface CodeLanguageOpts {
   /** Items after Go to Definition / Open in Help in the right-click menu,
    *  made fresh as it opens. */
   readonly moreMenuItems?: () => Menu[];
+  /** The type checking level the Code menu's Type Checking rows show and
+   *  set: a Wrench project's own; else the desktop's (./editor-prefs.ts),
+   *  which Scribe's and Slide's services read. */
+  readonly typing?: { get(): TypingLevel; set(level: TypingLevel): void };
   /** Find All References: show the result (a References panel). Absent: the
    *  command is not offered. */
   readonly showReferences?: (result: ReferencesResult) => void;
@@ -309,6 +314,10 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
       }
     });
   }
+  function lineBeforeCaret(): string {
+    const line = editor.getValue().split("\n")[caret.line - 1] ?? "";
+    return line.slice(0, caret.col - 1);
+  }
   function charBeforeCaret(): string {
     const line = editor.getValue().split("\n")[caret.line - 1] ?? "";
     return line
@@ -335,7 +344,10 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     argumentsQueued = true;
     queueMicrotask(() => {
       argumentsQueued = false;
-      const trigger = argumentsTyped && /[(,"{:[]/.test(charBeforeCaret());
+      // A type starts after `as`, `(of` or a type's `or` too.
+      const trigger =
+        argumentsTyped &&
+        (/[(,"{:[]/.test(charBeforeCaret()) || /\b(as|of|or) $/.test(lineBeforeCaret()));
       argumentsTyped = false;
       if (!argumentsPlaced && !trigger) return;
       const found = service.argumentCompletions(unit, caret);
@@ -427,18 +439,24 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     };
     if (hints.parameters || hints.types || hinted) {
       editor.inlayHints(
-        service
-          .inlayHints(unit, hints)
-          .map(({ line, col, kind, label }) => ({ line, col, kind, label })),
+        service.inlayHints(unit, hints).map(({ line, col, kind, label, insert }) => ({
+          line,
+          col,
+          kind,
+          label,
+          ...(insert ? { insert } : {}),
+        })),
       );
       hinted = hints.parameters || hints.types;
     }
   }
   // A toggle (in this editor or another) takes effect at once.
+  const typing = opts.typing ?? prefs.typing;
   effect(() => {
     prefs.semanticColors.get();
     prefs.parameterHints.get();
     prefs.typeHints.get();
+    typing.get();
     scheduleDiagnostics(0);
   });
   editor.onChange(() => scheduleDiagnostics());
@@ -699,11 +717,25 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
         .indicator("check")
         .checked(flag.get())
         .onClick(() => flag.set(!flag.get()));
+    // How much the types are checked (§ 5.3): no level blocks a Run.
+    const levels = new Menu("Type Checking").icon("shield");
+    for (const [value, label] of [
+      ["standard", "Standard"],
+      ["strict", "Strict"],
+      ["off", "Off"],
+    ] as const)
+      levels.add(
+        new Menu(label)
+          .indicator("radio")
+          .checked(typing.get() === value)
+          .onClick(() => typing.set(value)),
+      );
     const view: Menu[] = [
       new Menu().separator(),
       toggle("Semantic Colors", "colors-swatch", prefs.semanticColors),
       toggle("Parameter Name Hints", "wrench-label", prefs.parameterHints),
       toggle("Type Hints", "info-box", prefs.typeHints),
+      levels,
     ];
     // A prompt keeps its quick fixes (no refactorings) and the project's
     // symbols; it shows colours, never hints.

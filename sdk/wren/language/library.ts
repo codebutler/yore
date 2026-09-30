@@ -3,7 +3,8 @@
 // stdlib sources and binding descriptors) and the scriptable apps' classes
 // (Calc). Member LISTS come from source exactly as Help's reference builds
 // them (sdk/wren/reference.ts); DESCRIPTIONS from the same authored pages
-// under docs/wren/. Pure: `buildWrenLibrary` takes strings; `loadWrenLibrary`
+// under docs/wren/; TYPES from annotations — the core's from its declaration
+// file, sdk/wren/typing/core.wren, a library module's from its own source. Pure: `buildWrenLibrary` takes strings; `loadWrenLibrary`
 // fetches them through an injected `fetchText`, so nothing loads at import.
 
 import { classDeclOf, fromWrenType } from "../typing/binding.ts";
@@ -29,6 +30,7 @@ import { eventMethodName } from "../bindings/emit-wren.ts";
 import type { WrenType } from "../bindings/types.ts";
 import { listDictionaries } from "../../system/scripting/dictionary.ts";
 import type { LangClass, LangMember, LangMemberKind, LangParam, Type } from "./types.ts";
+import { declaredTypes, type DeclaredClass } from "./declared.ts";
 
 /** The module the scriptable apps' classes are imported from
  *  (`import "apps" for Calc`), assembled at boot (sdk/wren/stdlib.ts). */
@@ -51,6 +53,8 @@ export interface LibrarySources {
   readonly core: CoreSources;
   /** sdk/wren/stdlib/*.wren, in STDLIB_FILES order. */
   readonly stdlib: readonly string[];
+  /** sdk/wren/typing/core.wren: the core's types. */
+  readonly coreTypes?: string;
   /** Authored pages by class name: docs/wren/core/*.md, docs/wren/desktop/*.md. */
   readonly docs: ReadonlyMap<string, string>;
   /** The app registry: every app with `verbs` has a class. */
@@ -85,14 +89,19 @@ export function memberName(display: string): string {
 /** The parameter names a display spells: `insert(index, item)` → index,
  *  item; a getter has none. */
 export function displayParams(display: string): string[] {
-  const open = display.indexOf("(");
-  const close = display.lastIndexOf(")");
-  if (open < 0 || close < open) return [];
-  return display
-    .slice(open + 1, close)
-    .split(",")
-    .map((p) => p.trim())
-    .filter(Boolean);
+  const list = (inner: string) =>
+    inner
+      .split(",")
+      .map((p) => p.trim())
+      .filter(Boolean);
+  // A subscript's index comes first: `[index]`, `[index]=(value)`.
+  const bare = display.replace(/^static /, "");
+  const index = bare.startsWith("[") ? list(bare.slice(1, bare.indexOf("]"))) : [];
+  const rest = bare.startsWith("[") ? bare.slice(bare.indexOf("]") + 1) : bare;
+  const open = rest.indexOf("(");
+  const close = rest.lastIndexOf(")");
+  if (open < 0 || close < open) return index;
+  return [...index, ...list(rest.slice(open + 1, close))];
 }
 
 function wrenMemberKind(m: WrenMember): LangMemberKind {
@@ -108,82 +117,17 @@ function wrenMemberKind(m: WrenMember): LangMemberKind {
   }
 }
 
-/** What the core's members return, where it is always one class — the VM's
- *  source declares no types, so this is the one table of them. A chain like
- *  `text.trim().split(",")` walks through it. */
-const CORE_RETURNS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  Object: { toString: "String", type: "Class", is: "Bool" },
-  Class: { name: "String", supertype: "Class" },
-  Bool: { toString: "String" },
-  Num: {
-    toString: "String",
-    abs: "Num",
-    ceil: "Num",
-    floor: "Num",
-    round: "Num",
-    truncate: "Num",
-    sqrt: "Num",
-    min: "Num",
-    max: "Num",
-    clamp: "Num",
-    fraction: "Num",
-    sign: "Num",
-    isInteger: "Bool",
-    isNan: "Bool",
-    isInfinity: "Bool",
-    fromString: "Num",
-  },
-  String: {
-    count: "Num",
-    trim: "String",
-    trimStart: "String",
-    trimEnd: "String",
-    replace: "String",
-    split: "List",
-    indexOf: "Num",
-    contains: "Bool",
-    startsWith: "Bool",
-    endsWith: "Bool",
-    toString: "String",
-    bytes: "Sequence",
-    codePoints: "Sequence",
-    fromCodePoint: "String",
-    fromByte: "String",
-    isEmpty: "Bool",
-  },
-  Sequence: {
-    count: "Num",
-    isEmpty: "Bool",
-    contains: "Bool",
-    all: "Bool",
-    any: "Bool",
-    join: "String",
-    map: "Sequence",
-    where: "Sequence",
-    skip: "Sequence",
-    take: "Sequence",
-    toList: "List",
-  },
-  List: {
-    count: "Num",
-    indexOf: "Num",
-    filled: "List",
-    sort: "List",
-    swap: "List",
-  },
-  Map: { count: "Num", containsKey: "Bool", keys: "Sequence", values: "Sequence" },
-  Range: { from: "Num", to: "Num", min: "Num", max: "Num", isInclusive: "Bool" },
-  Fiber: { isDone: "Bool", current: "Fiber" },
-  Fn: { arity: "Num" },
-};
-
 function fromWrenClass(
   cls: WrenClass,
   origin: LangClass["origin"],
   doc: ClassDoc | null,
   library: string,
+  declared?: DeclaredClass,
 ): LangClass {
   const members = cls.members.map((m): LangMember => {
+    // What its annotations say (the core's from core.wren), matched by
+    // Wren's signature so each overload gets its own.
+    const typed = declared?.members.get(m.signature);
     const name = memberName(m.display);
     const authored = doc?.members.get(m.signature);
     const description = docSummary(authored?.body);
@@ -200,12 +144,16 @@ function fromWrenClass(
       isStatic: m.isStatic,
       display: m.display,
       ...(description ? { description } : {}),
-      params: params.map((n) => ({ name: n })),
+      params: params.map((n, i) => {
+        const type = typed?.params[i];
+        return type ? { name: n, type } : { name: n };
+      }),
       ...(constructs
-        ? { returns: { kind: "class", name: cls.name } }
-        : CORE_RETURNS[cls.name]?.[name] && origin === "core"
-          ? { returns: { kind: "class", name: CORE_RETURNS[cls.name]![name]! } }
+        ? { returns: typed?.returns ?? { kind: "class", name: cls.name } }
+        : typed?.returns
+          ? { returns: typed.returns }
           : {}),
+      ...(typed?.typeParams ? { typeParams: typed.typeParams } : {}),
       definition: { kind: "declaration", className: cls.name, member: name, isStatic: m.isStatic },
     };
   });
@@ -214,6 +162,8 @@ function fromWrenClass(
     name: cls.name,
     origin,
     superclass: cls.superclass ?? (cls.name === "Object" ? null : "Object"),
+    ...(declared?.typeParams.length ? { typeParams: declared.typeParams } : {}),
+    ...(declared?.superclassType ? { superclassType: declared.superclassType } : {}),
     ...(description ? { description } : {}),
     members,
     help: { wrenClass: cls.name },
@@ -257,6 +207,16 @@ function paramOf(name: string, type: WrenType | undefined): LangParam {
     name,
     type: fromWrenType(type),
     ...(block ? { blockParams: block.map((b) => b ?? null) } : {}),
+  };
+}
+
+/** A generic method's own type parameters (`each(of T)`). */
+function methodTypeParams(m: MethodDesc | undefined): { typeParams?: LangMember["typeParams"] } {
+  if (!m?.typeParams?.length) return {};
+  return {
+    typeParams: m.typeParams.map((p) =>
+      p.bound ? { name: p.name, bound: { kind: "class", name: p.bound } } : { name: p.name },
+    ),
   };
 }
 
@@ -335,6 +295,7 @@ export function bindingLangClass(
       ...(returns ? { returns } : {}),
       ...(callReturns ? { callReturns } : {}),
       ...(fluent && !s.isStatic && s.kind !== "constructor" ? { fluent } : {}),
+      ...methodTypeParams(methodDesc(desc, name, s.isStatic)),
       params: bindingParams(desc, s),
       definition: { kind: "declaration", className: desc.name, member: name, isStatic: s.isStatic },
     };
@@ -399,19 +360,30 @@ export function buildWrenLibrary(src: LibrarySources): WrenLibrary {
     const md = src.docs.get(name);
     return md ? parseClassDoc(md) : null;
   };
+  const coreTypes = src.coreTypes ? declaredTypes(src.coreTypes) : new Map();
   for (const [name, cls] of coreClasses(src.core)) {
     const optional = (OPTIONAL_CLASSES as readonly string[]).includes(name);
-    const lang = fromWrenClass(cls, "core", doc(name), "Wren core library");
+    const lang = fromWrenClass(cls, "core", doc(name), "Wren core library", coreTypes.get(name));
     classes.set(name, optional ? { ...lang, module: name.toLowerCase() } : lang);
   }
   const desktop = new Map(DESKTOP_CLASSES.map((c) => [c.name, c]));
-  for (const source of src.stdlib)
+  for (const source of src.stdlib) {
+    // Its own annotations type it (std/signal's `Signal(of T)`).
+    let declared: Map<string, DeclaredClass> | undefined;
     for (const cls of parseWrenClasses(source)) {
       const entry = desktop.get(cls.name);
       if (!entry) continue;
-      const lang = fromWrenClass(cls, "desktop", doc(cls.name), "Desktop library");
+      declared ??= declaredTypes(source);
+      const lang = fromWrenClass(
+        cls,
+        "desktop",
+        doc(cls.name),
+        "Desktop library",
+        declared.get(cls.name),
+      );
       classes.set(cls.name, entry.module ? { ...lang, module: entry.module } : lang);
     }
+  }
   // Every class generated from the TypeScript source: its members, docs
   // and module from its descriptor.
   for (const m of GENERATED_MODULES)
@@ -430,6 +402,7 @@ export function buildWrenLibrary(src: LibrarySources): WrenLibrary {
 /** Every file `loadWrenLibrary` reads, relative to the site root. */
 export function librarySourcePaths(): {
   core: { c: string; wren: string; optional: string[] };
+  coreTypes: string;
   stdlib: string[];
   docs: Map<string, string>;
 } {
@@ -448,6 +421,7 @@ export function librarySourcePaths(): {
         "vendor/wren-docs/src/wren_opt_meta.wren",
       ],
     },
+    coreTypes: "sdk/wren/typing/core.wren",
     stdlib: [...STDLIB_FILES, ...Object.values(STDLIB_MODULE_FILES)],
     docs,
   };
@@ -460,10 +434,11 @@ export async function loadWrenLibrary(
   apps: Record<string, LibraryApp> = {},
 ): Promise<WrenLibrary> {
   const paths = librarySourcePaths();
-  const [c, wren, optional, stdlib, docs] = await Promise.all([
+  const [c, wren, optional, coreTypes, stdlib, docs] = await Promise.all([
     fetchText(paths.core.c),
     fetchText(paths.core.wren),
     Promise.all(paths.core.optional.map(fetchText)),
+    fetchText(paths.coreTypes),
     Promise.all(paths.stdlib.map(fetchText)),
     Promise.all(
       [...paths.docs].map(async ([name, path]) => {
@@ -477,6 +452,7 @@ export async function loadWrenLibrary(
   ]);
   return buildWrenLibrary({
     core: { c, wren, optional },
+    coreTypes,
     stdlib,
     docs: new Map(docs.filter((d): d is readonly [string, string] => d !== null)),
     apps,

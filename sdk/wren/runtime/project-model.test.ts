@@ -394,3 +394,16 @@ describe("UserControls (F15.2)", () => {
     expect(pm.selfPlacingUserControl(named(ab, "u_a", [place(nameA!, "c_self")]))?.id).toBe("u_a");
   });
 });
+
+describe("project.typing (T8b, § 5.3)", () => {
+  test("round-trips when set, and a Standard project writes nothing", () => {
+    const plain = blankProject();
+    expect(serializeProject(plain)).not.toContain("typing");
+    const strict = setProjectInfo(plain, { typing: "strict" });
+    expect(parseProject(serializeProject(strict)).project.typing).toBe("strict");
+    expect(setProjectInfo(strict, { typing: "strict" })).toBe(strict);
+    expect(serializeProject(setProjectInfo(strict, { typing: "standard" }))).not.toContain(
+      "typing",
+    );
+  });
+});

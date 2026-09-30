@@ -26,10 +26,12 @@ export const Throbber = defineClass("Throbber", {
       fluent: true,
     }),
     isLoading: method({}, t.bool, "Whether it is marked busy."),
-    bindLoading: method({ signal: t.any }, t.void, "`loading()` that follows a signal.", {
-      wren: "Signal.bind_(this, signal) {|v| this.loading(v) }\nreturn this",
-      fluent: true,
-    }),
+    bindLoading: method(
+      { signal: t.follows(t.bool) },
+      t.void,
+      "`loading()` that follows a signal.",
+      { wren: "Signal.bind_(this, signal) {|v| this.loading(v) }\nreturn this", fluent: true },
+    ),
   },
   wrenImports: { "std/signal": ["Signal"] },
 });

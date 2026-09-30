@@ -1601,7 +1601,10 @@ searches its address book; opening it puts the library in
 add-in: pick a project, and it adds a signed label and a comment to it
 through Wrench's own verbs), and **Jotter** (a document app: a window per
 `.jot` file, with drafts, Save…, recent files, the close prompt, Undo and
-History, Export ▸ Markdown, Web Page and PDF, and YoreLink sharing).
+History, Export ▸ Markdown, Web Page and PDF, and YoreLink sharing), and
+**Memo** (a rich-text document app: a RichTextEditor page whose HTML is the
+document, a toolbar of bold, italic, underline and lists that holds down what
+is on at the caret, and Export ▸ Web Page).
 
 ## Panels
 

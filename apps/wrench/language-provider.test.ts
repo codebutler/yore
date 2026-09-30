@@ -152,7 +152,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
 
   test("this is the form; its methods and a Form member are found through it", () => {
     const self = cell(svc, p, "f_card", "this.title = arg", "this");
-    expect(self.hover?.text).toBe("this: Card");
+    expect(self.hover?.text).toBe("this as Card");
     expect(self.members).toEqual(
       expect.arrayContaining(["formLoad", "close", "title", "showDialog", "controls"]),
     );
@@ -176,14 +176,14 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
   test("locals and parameters go to their declaration", () => {
     const contact = cell(svc, p, "f_book", "Contacts.add(contact)", "contact");
     expect(contact.definition).toMatchObject({ kind: "source", unit: "f_book", line: 23 });
-    expect(contact.hover?.text).toBe("(variable) contact: Any");
+    expect(contact.hover?.text).toBe("(variable) contact as Any");
     const arg = cell(svc, p, "f_card", "nameText.value = arg", "arg");
     expect(arg.definition).toEqual({ kind: "source", unit: "f_card", line: 9, col: 9 });
     // FormLoadEvent.arg is any value the opener passed.
-    expect(arg.hover?.text).toBe("(variable) arg: Any");
+    expect(arg.hover?.text).toBe("(variable) arg as Any");
     // The Load handler's parameter is its annotated event.
     const e = cell(svc, p, "f_card", "var arg = e.arg", "e");
-    expect(e.hover?.text).toBe("(parameter) e: FormLoadEvent");
+    expect(e.hover?.text).toBe("(parameter) e as FormLoadEvent");
   });
 
   test("module → its own statics, a static field, the stdlib and the core", () => {
@@ -191,7 +191,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
     expect(sort.definition).toMatchObject({ kind: "source", unit: "m_contacts", line: 44 });
     const field = cell(svc, p, "m_contacts", "__all.add(contact)", "__all");
     // Declared on its own line, where Go to Definition lands.
-    expect(field.hover?.text).toBe("(field) __all: List<Map>");
+    expect(field.hover?.text).toBe("(field) __all as List(of Map)");
     expect(field.definition).toMatchObject({ kind: "source", unit: "m_contacts", line: 7 });
     const add = cell(svc, p, "m_contacts", "__all.add(contact)", "__all.add");
     expect(add.definition).toEqual({
@@ -208,7 +208,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
       member: "readText",
       isStatic: true,
     });
-    expect(read.hover?.text).toBe("static Files.readText(path: string) → string");
+    expect(read.hover?.text).toBe("static Files.readText(path as String) as String");
     // Files.readText returns a String: `Files.readText(path).` completes String's members.
     expect(read.members).toEqual(expect.arrayContaining(["trim", "split", "count"]));
     const json = cell(svc, p, "m_contacts", "JSON.parse(Files", "JSON.parse");
@@ -269,7 +269,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
   test("a declaration names each member on its own line, and F12 works inside it", () => {
     const decl = svc.declaration("Files")!;
     const line = decl.lineOf("read", true)!;
-    expect(decl.source.split("\n")[line - 1]).toBe("  static read(path)");
+    expect(decl.source.split("\n")[line - 1]).toBe("  static read(path as String) as FileEntry");
     // Inside the declaration, a bare member is the class's own.
     expect(svc.definition(decl.unit, "write", { line, col: 10 })).toMatchObject({
       kind: "declaration",
@@ -277,8 +277,12 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
       member: "write",
     });
     const list = svc.declaration("List")!;
-    expect(list.source).toContain("class List is Sequence {");
-    expect(svc.definition(list.unit, "Sequence", { line: 3, col: 16 })).toEqual({
+    // Real annotated Wren (T7): the class's parameter and its superclass's.
+    expect(list.source).toContain("class List(of T) is Sequence(of T) {");
+    const lines = list.source.split("\n");
+    const head = lines.findIndex((l) => l.startsWith("class List"));
+    const col = lines[head]!.indexOf("Sequence") + 1;
+    expect(svc.definition(list.unit, "Sequence", { line: head + 1, col })).toEqual({
       kind: "declaration",
       className: "Sequence",
     });
@@ -323,7 +327,7 @@ describe("Bill Splitter: fields, closures and handler events", () => {
 
   test("a field is typed by its declaration: _bill as Bill", () => {
     const bill = cell(svc, p, "f_1", "_bill = Bill.new()", "_bill");
-    expect(bill.hover?.text).toBe("(field) _bill: Bill");
+    expect(bill.hover?.text).toBe("(field) _bill as Bill");
     expect(bill.members).toEqual(
       expect.arrayContaining(["addPerson", "split", "summary", "people"]),
     );
@@ -331,12 +335,12 @@ describe("Bill Splitter: fields, closures and handler events", () => {
     expect(add.definition).toEqual({ kind: "source", unit: "m_1", line: 42, col: 3 });
     // A getter's declared result types what it gives.
     const people = cell(svc, p, "f_1", "var people = _bill.people", "people");
-    expect(people.hover?.text).toBe("(variable) people: List<String>");
+    expect(people.hover?.text).toBe("(variable) people as List(of String)");
   });
 
   test("closures see the enclosing names; block parameters are locals", () => {
     const f = cell(svc, p, "f_1", "var f = Fiber.new(fn)", "f");
-    expect(f.hover?.text).toBe("(variable) f: Fiber");
+    expect(f.hover?.text).toBe("(variable) f as Fiber");
     const s = cell(svc, p, "f_1", '|s| "%(s[', "s");
     expect(s.hover?.text).toBe("(parameter) s");
     // `_bill` inside a closure body is still the form's field.
@@ -352,7 +356,7 @@ describe("Bill Splitter: fields, closures and handler events", () => {
 
   test("a handler's parameter is the class its annotation says: e. completes", () => {
     const e = cell(svc, p, "f_1", "if (e.key ==", "e");
-    expect(e.hover?.text).toBe("(parameter) e: KeySample<Input>");
+    expect(e.hover?.text).toBe("(parameter) e as KeySample(of Input)");
     expect(e.members).toEqual(expect.arrayContaining(["key", "preventDefault", "shift"]));
   });
 
@@ -468,7 +472,7 @@ describe("signature help, highlights and inferred chains over the samples", () =
   test("a stdlib method: Timers.every with its typed parameters and returned handle", () => {
     const svc = serviceFor(clock);
     expect(signatureAt(svc, clock, "f_1", "Timers.every(1000)", "Timers.every(")).toBe(
-      "Timers.every([ms: num], fn: Fn()) → TimerHandle",
+      "Timers.every([ms as Num], fn as Fn()) as TimerHandle",
     );
   });
 
@@ -483,9 +487,9 @@ describe("signature help, highlights and inferred chains over the samples", () =
   test("loop variables, block parameters and declared results are typed", () => {
     const svc = serviceFor(bill);
     const name = cell(svc, bill, "f_1", 'for (name in ["Ada", "Grace", "Linus"])', "name");
-    expect(name.hover?.text).toBe("(variable) name: String");
+    expect(name.hover?.text).toBe("(variable) name as String");
     const i = cell(svc, bill, "f_1", "(0...people.count).map {|i| i == who", "i");
-    expect(i.hover?.text).toBe("(parameter) i: Num");
+    expect(i.hover?.text).toBe("(parameter) i as Num");
     // fromJson declares its result: `static fromJson(text) as Bill`.
     const fromJson = svc.resolve(
       "m_1",

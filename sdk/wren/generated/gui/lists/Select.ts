@@ -67,7 +67,18 @@ export const Select = defineClass("Select", {
       { fluent: true },
     ),
     bindOptions: method(
-      { signal: t.any },
+      {
+        signal: t.follows(
+          t.list(
+            t.record({
+              value: t.optional(t.string),
+              label: t.optional(t.string),
+              trailingIcon: t.optional(t.string),
+              header: t.optional(t.string),
+            }),
+          ),
+        ),
+      },
       t.void,
       "Follows a signal with the options the list offers.",
       { wren: "Signal.bind_(this, signal) {|v| this.options(v) }\nreturn this", fluent: true },
@@ -75,10 +86,12 @@ export const Select = defineClass("Select", {
     value: method({ value: t.string }, t.void, "Picks the option with this value.", {
       fluent: true,
     }),
-    bindValue: method({ signal: t.any }, t.void, "Follows a signal with the picked option.", {
-      wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this",
-      fluent: true,
-    }),
+    bindValue: method(
+      { signal: t.follows(t.string) },
+      t.void,
+      "Follows a signal with the picked option.",
+      { wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this", fluent: true },
+    ),
     getValue: method({}, t.string, "The picked option's value."),
   },
   events: {

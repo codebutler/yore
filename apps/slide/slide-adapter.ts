@@ -305,7 +305,9 @@ export function createSlideItemsOf(): (
       // tore down the live canvas to load that bitmap back in.
       const key = slideItemIdentity(item);
       const old = previous.get(item.id);
-      const entry = old?.key === key ? old : { key, item };
+      // The key is the item's content key too: the surface keeps an item's
+      // widget while it stays, and asks for a new one when it changes.
+      const entry = old?.key === key ? old : { key, item: { ...item, contentKey: key } };
       if (entry === old && item.kind === "paint" && entry.item.kind === "paint") {
         writePaint(entry.item, item.paint);
       }

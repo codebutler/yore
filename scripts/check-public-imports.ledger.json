@@ -230,8 +230,6 @@
   "apps/settings-network/store.ts -> sdk/system/vnet/internal/wan/providers.ts",
   "apps/settings-network/view.ts -> sdk/system/vnet/internal/config.ts",
   "apps/settings-yorenet/manifest.ts -> sdk/system/web/internal/proxy.ts",
-  "apps/settings-yorenet/sharing-store.ts -> sdk/system/files/internal/changes.ts",
-  "apps/settings-yorenet/sharing-store.ts -> sdk/system/neighbors/internal/lobby.ts",
   "apps/sheet/index.ts -> sdk/platform/lifecycle.ts",
   "apps/sheet/index.ts -> sdk/platform/vendors/pdf-export.ts",
   "apps/sheet/index.ts -> sdk/system/windows/internal/window-instance.ts",

@@ -21,7 +21,7 @@ export const Icon = defineClass("Icon", {
   },
   methods: {
     name: method({ value: t.string }, t.void, "Shows another glyph.", { fluent: true }),
-    bindName: method({ signal: t.any }, t.void, "`name()` that follows a signal.", {
+    bindName: method({ signal: t.follows(t.string) }, t.void, "`name()` that follows a signal.", {
       wren: "Signal.bind_(this, signal) {|v| this.name(v) }\nreturn this",
       fluent: true,
     }),

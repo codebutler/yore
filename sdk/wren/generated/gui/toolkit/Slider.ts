@@ -89,10 +89,12 @@ export const Slider = defineClass("Slider", {
     ),
     value: method({ value: t.num }, t.void, "Moves the thumb to a value.", { fluent: true }),
     getValue: method({}, t.num, "The value the slider shows."),
-    bindValue: method({ signal: t.any }, t.void, "Follows a signal with the slider's value.", {
-      wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this",
-      fluent: true,
-    }),
+    bindValue: method(
+      { signal: t.follows(t.num) },
+      t.void,
+      "Follows a signal with the slider's value.",
+      { wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this", fluent: true },
+    ),
   },
   events: {
     Input: event({ e: t.value(SliderInputEvent) }, "The user moved the thumb: the new value."),

@@ -80,7 +80,7 @@ export const Tree = defineClass("Tree", {
       { fluent: true },
     ),
     bindValues: method(
-      { signal: t.any },
+      { signal: t.follows(t.list(t.string)) },
       t.void,
       "Shows a signal's ids as the selection (see `values`).",
       { wren: "Signal.bind_(this, signal) {|v| this.values(v) }\nreturn this", fluent: true },

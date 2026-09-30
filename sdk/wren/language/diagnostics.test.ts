@@ -59,6 +59,10 @@ const MEANT: Readonly<Record<string, readonly string[]>> = {
   "docs/wren/core/fiber.md:184": ["2:7-16 unknown-member Num has no member named badMethod."],
   "docs/wren/core/fiber.md:287": ["2:7-16 unknown-member Num has no member named badMethod."],
   "docs/wren/guide/values.md:102": ["2:7-13 unused-variable unused is never used."],
+  // Ensure's argument check, shown failing: the checker sees it first (T8).
+  "docs/wren/guide/errors.md:103": [
+    "3:40-42 type-mismatch A Num does not fit readText's path, which is a String.",
+  ],
 };
 
 describe("the shipped texts are clean", () => {

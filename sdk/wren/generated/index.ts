@@ -4,6 +4,7 @@
 // The generated Wren modules, one per tagged TypeScript module. Pure.
 import { MODULE as m_gui_bars } from "./gui/bars/index.ts";
 import { MODULE as m_gui_content } from "./gui/content/index.ts";
+import { MODULE as m_gui_design_surface_geom } from "./gui/design-surface-geom/index.ts";
 import { MODULE as m_gui_document } from "./gui/document/index.ts";
 import { MODULE as m_gui_drawing } from "./gui/drawing/index.ts";
 import { MODULE as m_gui_form } from "./gui/form/index.ts";
@@ -34,6 +35,7 @@ import { MODULE as m_system_dialog } from "./system/dialog/index.ts";
 import { MODULE as m_system_files } from "./system/files/index.ts";
 import { MODULE as m_system_identity } from "./system/identity/index.ts";
 import { MODULE as m_system_mail } from "./system/mail/index.ts";
+import { MODULE as m_system_network } from "./system/network/index.ts";
 import { MODULE as m_system_nostr } from "./system/nostr/index.ts";
 import { MODULE as m_system_notify } from "./system/notify/index.ts";
 import { MODULE as m_system_packages } from "./system/packages/index.ts";
@@ -45,6 +47,7 @@ import { MODULE as m_system_screensaver } from "./system/screensaver/index.ts";
 import { MODULE as m_system_scripting_apps } from "./system/scripting/apps/index.ts";
 import { MODULE as m_system_scripting_bus } from "./system/scripting/bus/index.ts";
 import { MODULE as m_system_security } from "./system/security/index.ts";
+import { MODULE as m_system_sharing } from "./system/sharing/index.ts";
 import { MODULE as m_system_speech } from "./system/speech/index.ts";
 import { MODULE as m_system_sync } from "./system/sync/index.ts";
 import { MODULE as m_system_tray } from "./system/tray/index.ts";
@@ -53,6 +56,7 @@ import { MODULE as m_system_yorenet } from "./system/yorenet/index.ts";
 export const GENERATED_MODULES = [
   m_gui_bars,
   m_gui_content,
+  m_gui_design_surface_geom,
   m_gui_document,
   m_gui_drawing,
   m_gui_form,
@@ -83,6 +87,7 @@ export const GENERATED_MODULES = [
   m_system_files,
   m_system_identity,
   m_system_mail,
+  m_system_network,
   m_system_nostr,
   m_system_notify,
   m_system_packages,
@@ -94,6 +99,7 @@ export const GENERATED_MODULES = [
   m_system_scripting_apps,
   m_system_scripting_bus,
   m_system_security,
+  m_system_sharing,
   m_system_speech,
   m_system_sync,
   m_system_tray,

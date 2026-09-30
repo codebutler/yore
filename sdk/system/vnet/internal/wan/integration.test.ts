@@ -5,7 +5,7 @@
 // slirp, and re-originated over (a faked) Wisp — and the reply, written back to
 // the TUN, is routed through the bridge to the guest. Both directions run on
 // the real stack; only the Wisp hop is faked (no relay in the sandbox — real
-// end-to-end egress is a deploy check). Same node-loader dodge as tap-pool.test.
+// end-to-end egress is a deploy check).
 //
 // This is the regression proof for the bug #710 root-caused: the bridge does
 // NOT switch unicast tap→tap, so a slirp on a bridged tap could never receive
@@ -66,14 +66,7 @@ let tcpip: {
 };
 
 beforeAll(async () => {
-  const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
-  // @ts-expect-error — deleting an optional property for the loader dodge
-  delete process.versions.node;
-  try {
-    tcpip = await import("../../../../../vendor/tcpip/tcpip.mjs");
-  } finally {
-    if (desc) Object.defineProperty(process.versions, "node", desc);
-  }
+  tcpip = await import("../../../../../vendor/tcpip/tcpip.mjs");
 });
 
 class FakeStream implements WispStream {

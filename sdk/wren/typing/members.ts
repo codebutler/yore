@@ -71,12 +71,16 @@ export function instantiate(type: Type, env: TypeEnv): Type {
   if (type.kind !== "class" || type.static) return type;
   const params = env.classDecl(type.name)?.params;
   if (!params?.length) return type;
-  const args = params.map((p, i) => type.args?.[i] ?? defaultArgument(p));
-  // A bound may name an earlier parameter (`(of K, V as List(of K))`).
+  const given = type.args ?? [];
+  const args = params.map((p, i) => given[i] ?? defaultArgument(p));
+  // A bound may name an earlier parameter (`(of K, V as List(of K))`): only
+  // a filled-in default is substituted. A given argument is the caller's
+  // and may name a parameter of the caller's own that shares a name with
+  // this class's (`Signal(of List(of T))` in a method generic in T).
   const bindings = bindingsFor(params, args);
   return cls(
     type.name,
-    args.map((a) => substitute(a, bindings)),
+    args.map((a, i) => (given[i] ? a : substitute(a, bindings))),
   );
 }
 

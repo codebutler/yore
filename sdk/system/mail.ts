@@ -277,9 +277,17 @@ export function peers(): MailPeer[] {
   }));
 }
 
-/** Remembers `pubkey` as a mail address (by `screenName`), so it is offered as a recipient. */
-export function addPeer(pubkey: string, screenName = ""): void {
+/**
+ * Remembers `pubkey` as a mail address (by `screenName`), so it is offered as a recipient; answers its entry.
+ *
+ * An address already known keeps its entry unchanged: renaming a contact is
+ * the address book's job, not a letter's or a program's.
+ */
+export function addPeer(pubkey: string, screenName = ""): MailPeer {
+  const known = peers().find((p) => p.pubkey === pubkey);
+  if (known) return known;
   registerKnownPeer(pubkey, screenName);
+  return peers().find((p) => p.pubkey === pubkey) ?? { pubkey, screenName, lastSeen: 0 };
 }
 
 /**

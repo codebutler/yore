@@ -21,6 +21,7 @@ import { createTestMailbox } from "../../sdk/wren/runtime/test-mail.ts";
 import { createTestChatHub } from "../../sdk/wren/runtime/test-chat.ts";
 import { createTestSessionHub } from "../../sdk/wren/runtime/test-session.ts";
 import { createTestShelf } from "../../sdk/wren/runtime/test-shelf.ts";
+import { createTestSharing } from "../../sdk/wren/runtime/test-sharing.ts";
 import { createTestRoomHub } from "../../sdk/wren/runtime/test-rooms.ts";
 import { tick } from "../../sdk/wren/test-vm.ts";
 import { APPS, registerApps, type AppManifest } from "../../sdk/system/apps.ts";
@@ -77,10 +78,12 @@ test("every sample parses, and its prelude and code compile", async () => {
     "countdown.wrench",
     "desk-setup.wrench",
     "drag-and-drop.wrench",
+    "front-porch.wrench",
     "glyph-finder.wrench",
     "hashtag-wall.wrench",
     "hello.wrench",
     "jotter.wrench",
+    "memo.wrench",
     "minesweeper.wrench",
     "note-to-self.wrench",
     "oscilloscope.wrench",
@@ -328,6 +331,39 @@ describe("Note to Self", () => {
     expect(note.get("status", "text")).toBe("Nothing saved (Once, or never asked).");
     expect(note.vm.errors()).toEqual([]);
     note.vm.dispose();
+  });
+});
+
+describe("Front Porch", () => {
+  test("renames the desktop, shares and unshares a folder, and follows the lines", async () => {
+    const sharing = createTestSharing();
+    const sample = await run(loadProject("front-porch.wrench"), { sharing });
+    const settle = async () => {
+      for (let i = 0; i < 4; i++) await tick();
+    };
+    await settle();
+    expect(sample.get("nameBox", "value")).toBe("Ada's Desk");
+    expect(sample.get("sharingBox", "checked")).toBe(true);
+    expect(sample.get("folderList", "options")).toBe("/Shared");
+    expect(String(sample.get("netLabel", "text"))).toContain("Internet: off");
+
+    sample.type("nameBox", "value", "  Porch  ");
+    await sample.fire("renameButton", "Click");
+    expect(sharing.name).toBe("Porch");
+    expect(sample.get("status", "text")).toBe("Neighbors now see Porch.");
+
+    sample.type("sharingBox", "checked", false);
+    await sample.fire("sharingBox", "Click");
+    await settle();
+    expect(sample.get("sharingBox", "checked")).toBe(false);
+
+    sample.type("folderList", "selectedIndex", 0);
+    await sample.fire("removeButton", "Click");
+    await settle();
+    expect(sample.get("status", "text")).toBe("Stopped sharing /Shared.");
+    expect(sample.get("folderList", "options")).toBe("(nothing shared)");
+    expect(sample.vm.errors()).toEqual([]);
+    sample.vm.dispose();
   });
 });
 
@@ -1293,6 +1329,24 @@ describe("Signature (an add-in, F12.3)", () => {
     sample.type("pathText", "value", "/nope.wrench");
     expect(await sample.fire("signButton", "Click")).toBe(0);
     expect(String(sample.get("status", "text"))).toContain("There is no project at /nope.wrench.");
+    sample.vm.dispose();
+  });
+});
+
+describe("Memo (a rich-text document app, G7.4)", () => {
+  test("the page shows the file's HTML; an edit sets the document; Export writes a page", async () => {
+    const { replaceDocumentValue } = await import("../../sdk/gui/internal/document.ts");
+    const PATH = "/Home/Documents/Memo/Letter.memo";
+    const files = new Map([[PATH, "<p>Dear Ada,</p>"]]);
+    const sample = await run(loadProject("memo.wrench"), { files, documentPath: PATH });
+    expect(sample.vm.errors()).toEqual([]);
+    const doc = sample.document()!;
+    expect(doc.value).toBe("<p>Dear Ada,</p>");
+    replaceDocumentValue(doc, "<p>Dear Bob,</p>");
+    await tick();
+    expect(await sample.exportAs("html", "<p>Hi</p>")).toBe(
+      '<!doctype html>\n<meta charset="utf-8">\n<title>Memo</title>\n<p>Hi</p>\n',
+    );
     sample.vm.dispose();
   });
 });

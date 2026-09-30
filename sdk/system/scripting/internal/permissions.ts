@@ -199,6 +199,10 @@ export const PROGRAM_ACTIONS = {
   },
   chat: { title: "Chat as You", doing: "chat in rooms as you" },
   yorelink: { title: "Share as You", doing: "share live sessions as you" },
+  network: {
+    title: "Change Network Settings",
+    doing: "change your network settings and what this desktop shares",
+  },
   sync: {
     title: "Pair Folders",
     doing: "sync your folders with other desktops, and read their invites",

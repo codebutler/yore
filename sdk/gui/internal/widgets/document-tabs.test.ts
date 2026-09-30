@@ -46,7 +46,7 @@ function pressTab(
   } as never);
 }
 
-function stripRows(tabs: DocumentTabs<Tab>): Box[] {
+function stripRows(tabs: DocumentTabs): Box[] {
   // bar → strip → rows
   const bar = tabs.childNodes[0] as Box;
   const strip = bar.childNodes[0] as Box;
@@ -57,9 +57,10 @@ test("DocumentTabs renders one retained row per tab and activates on press", () 
   const list = signal<readonly Tab[]>([tab("a"), tab("b")]);
   const active = signal<string | null>("a");
   const activated: string[] = [];
-  const tabs = new DocumentTabs<Tab>()
+  const tabs = new DocumentTabs()
     .bindTabs(list)
-    .bindActive(active)
+    .bindActiveTab(active)
+    .onActivate((id) => active.set(id))
     .onActivate((id) => activated.push(id));
 
   const renderer = new RecordingRenderer();
@@ -84,9 +85,10 @@ test("DocumentTabs close and middle-click are requests, not removals", () => {
   const list = signal<readonly Tab[]>([tab("a"), tab("b")]);
   const active = signal<string | null>("a");
   const closed: string[] = [];
-  const tabs = new DocumentTabs<Tab>()
+  const tabs = new DocumentTabs()
     .bindTabs(list)
-    .bindActive(active)
+    .bindActiveTab(active)
+    .onActivate((id) => active.set(id))
     .onClose((id) => closed.push(id));
 
   const renderer = new RecordingRenderer();
@@ -113,15 +115,17 @@ test("DocumentTabs builds a pane once per id and hides rather than disposes it",
   const active = signal<string | null>("a");
   const built: string[] = [];
   const panes = new Map<string, Box>();
-  const tabs = new DocumentTabs<Tab>()
-    .bindTabs(list)
-    .bindActive(active)
-    .pane((value) => {
-      built.push(value.id);
+  const tabs = new DocumentTabs();
+  tabs
+    .onPaneNeeded((id) => {
+      built.push(id);
       const pane = new Box();
-      panes.set(value.id, pane);
-      return pane;
-    });
+      panes.set(id, pane);
+      tabs.paneContent(id, pane);
+    })
+    .bindTabs(list)
+    .bindActiveTab(active)
+    .onActivate((id) => active.set(id));
 
   const renderer = new RecordingRenderer();
   const mounted = tabs.mount(renderer, "root");
@@ -148,14 +152,16 @@ test("DocumentTabs disposes a pane when its id leaves the list", () => {
   const list = signal<readonly Tab[]>([tab("a"), tab("b")]);
   const active = signal<string | null>("a");
   const panes = new Map<string, Box>();
-  const tabs = new DocumentTabs<Tab>()
-    .bindTabs(list)
-    .bindActive(active)
-    .pane((value) => {
+  const tabs = new DocumentTabs();
+  tabs
+    .onPaneNeeded((id) => {
       const pane = new Box();
-      panes.set(value.id, pane);
-      return pane;
-    });
+      panes.set(id, pane);
+      tabs.paneContent(id, pane);
+    })
+    .bindTabs(list)
+    .bindActiveTab(active)
+    .onActivate((id) => active.set(id));
 
   const renderer = new RecordingRenderer();
   const mounted = tabs.mount(renderer, "root");
@@ -174,14 +180,16 @@ test("DocumentTabs releaseContent hands a live pane back without disposing it", 
   const list = signal<readonly Tab[]>([tab("a"), tab("b")]);
   const active = signal<string | null>("a");
   const panes = new Map<string, Box>();
-  const tabs = new DocumentTabs<Tab>()
-    .bindTabs(list)
-    .bindActive(active)
-    .pane((value) => {
+  const tabs = new DocumentTabs();
+  tabs
+    .onPaneNeeded((id) => {
       const pane = new Box();
-      panes.set(value.id, pane);
-      return pane;
-    });
+      panes.set(id, pane);
+      tabs.paneContent(id, pane);
+    })
+    .bindTabs(list)
+    .bindActiveTab(active)
+    .onActivate((id) => active.set(id));
 
   const renderer = new RecordingRenderer();
   const mounted = tabs.mount(renderer, "root");
@@ -201,7 +209,10 @@ test("DocumentTabs releaseContent hands a live pane back without disposing it", 
 test("bindActive after bindTabs still updates the selected tab", () => {
   const list = signal<readonly Tab[]>([tab("a"), tab("b")]);
   const active = signal<string | null>("a");
-  const tabs = new DocumentTabs<Tab>().bindTabs(list).bindActive(active);
+  const tabs = new DocumentTabs()
+    .bindTabs(list)
+    .bindActiveTab(active)
+    .onActivate((id) => active.set(id));
   const renderer = new RecordingRenderer();
   const mounted = tabs.mount(renderer, "root");
   const rows = stripRows(tabs);
@@ -233,7 +244,11 @@ test("DocumentTabs shows its empty state only while the list is empty", () => {
   const list = signal<readonly Tab[]>([]);
   const active = signal<string | null>(null);
   const empty = new Box();
-  const tabs = new DocumentTabs<Tab>().bindTabs(list).bindActive(active).emptyState(empty);
+  const tabs = new DocumentTabs()
+    .bindTabs(list)
+    .bindActiveTab(active)
+    .onActivate((id) => active.set(id))
+    .emptyState(empty);
 
   const renderer = new RecordingRenderer();
   const mounted = tabs.mount(renderer, "root");
@@ -244,5 +259,19 @@ test("DocumentTabs shows its empty state only while the list is empty", () => {
 
   list.set([]);
   expect(empty.isHidden()).toBe(false);
+  mounted.dispose();
+});
+
+test("a new record for a tab id updates its row in place", () => {
+  const list = signal<readonly DocumentTab[]>([{ id: "a", title: "One" }]);
+  const tabs = new DocumentTabs().bindTabs(list);
+  const mounted = tabs.mount(new RecordingRenderer(), "root");
+  const row = stripRows(tabs)[0];
+  const texts = () =>
+    row.childNodes.map((node) => node.state.content.text).filter((text) => !!text);
+  expect(texts()).toContain("One");
+  list.set([{ id: "a", title: "Renamed", dirty: true }]);
+  expect(stripRows(tabs)[0]).toBe(row);
+  expect(texts()).toContain("Renamed");
   mounted.dispose();
 });

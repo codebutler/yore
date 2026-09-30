@@ -35,48 +35,38 @@ export function buildProcessesTab(): Box {
   refresh();
   const empty = computed(() => rows.get().length === 0);
 
-  const table = new DataTable<ProcessRow>()
+  const table = new DataTable()
     .persist("internals.processes")
     .columns([
-      {
-        id: "label",
-        header: "App",
-        accessor: (r) => r.label,
-        cell: labelCell,
-        sortable: true,
-        width: 280,
-        minWidth: 120,
-      },
-      {
-        id: "windows",
-        header: "Windows",
-        accessor: (r) => (r.isVisual || r.isService ? -1 : r.windowCount),
-        cell: (r) => (r.isVisual || r.isService ? "—" : String(r.windowCount)),
-        align: "right",
-        sortable: true,
-        width: 100,
-      },
-      {
-        id: "tray",
-        header: "Tray",
-        accessor: (r) => (r.isVisual || r.isService ? -1 : r.hasTray ? 1 : 0),
-        cell: (r) => (r.isVisual || r.isService ? "—" : r.hasTray ? "yes" : "—"),
-        align: "right",
-        sortable: true,
-        width: 80,
-      },
+      { id: "label", header: "App", sortable: true, width: 280, minWidth: 120 },
+      { id: "windows", header: "Windows", align: "right", sortable: true, width: 100 },
+      { id: "tray", header: "Tray", align: "right", sortable: true, width: 80 },
       {
         id: "actions",
         header: "Actions",
-        accessor: () => "",
-        cell: actionsCell,
         sortable: false,
         resizable: false,
         align: "right",
         width: 140,
       },
     ])
-    .bindData(rows)
+    .bindData(
+      computed(() =>
+        rows.get().map((r) => {
+          const quiet = r.isVisual || r.isService;
+          return {
+            id: r.id,
+            cells: [
+              labelCell(r),
+              quiet ? "—" : String(r.windowCount),
+              quiet ? "—" : r.hasTray ? "yes" : "—",
+              actionsCell(r),
+            ],
+            sortKeys: [r.label, quiet ? -1 : r.windowCount, quiet ? -1 : r.hasTray ? 1 : 0, ""],
+          };
+        }),
+      ),
+    )
     .bindVisible(computed(() => !empty.get()));
 
   const emptyEl = new EmptyState("Nothing running.").bindVisible(empty);

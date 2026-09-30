@@ -475,9 +475,12 @@ display; its pen methods become sugar over a `Painter`.
   leaves `p` alone), so a value's encoded form and CanvasKit object are
   cached per value.
 - **`Path`** — a value, built incrementally in the VM and frozen on its
-  first draw (a later verb yields a new path): `moveTo`/`lineTo`/`quadTo`/`cubicTo`/`conicTo`/
-  `arcTo`/`addRect`/`addRRect`/`addOval`/`addCircle`/`close`, fill type,
-  bounds, and the path ops (union/intersect/difference/xor).
+  first draw (a later verb is an error that says to `copy()` it):
+  `moveTo`/`lineTo`/`quadTo`/`cubicTo`/`conicTo`/`arcTo`/`arc`/`addRect`/
+  `addRoundRect`/`addOval`/`addCircle`/`close`, `fillRule`, and the path ops
+  (union/intersect/difference/xor → a new, frozen path). As built it is a
+  VM-thread HANDLE (built in place in the worker, one call per verb, freed
+  by its `LocalRef_`), not a value.
 - **Shaders:** `Gradient.linear`/`radial`/`sweep`/`twoPointConical` (stops
   are `Color`s), image shaders. **Path effects:** `Dash`, `Corner`.
   **Filters:** `Blur` (usable as a paint's mask or image filter, e.g.
@@ -683,14 +686,36 @@ worker.
    `Canvas` as a Wrench control with `animate`/`Update`/`Paint(e.painter)`
    over the transferred surface; frame pacing both ways; the benchmark
    numbers in the PR body.
-2. **The full vocabulary.** `Path` + ops, `drawQuad` with per-corner radii,
-   `drawRRect`/`drawOval`/`drawArc`/`drawImage`, clips, `saveLayer`,
-   `concat`, gradients, `Dash`/`Corner`, `Blur`/`Shadow`, blend modes; the
-   appearance snapshot + Paint-on-theme-change.
+2. **The full vocabulary.** `Path` + ops, `drawQuad(bounds, radius, fill,
+   border)` with per-corner radii (`Bounds`, `Corners`, `Border` values;
+   fill a `Color` or a `Gradient`), `drawRoundRect`/`drawOval`/`drawArc`/
+   `drawPoints`/`drawPaint`, `measureText`, clips (rect, round rect, path;
+   inside or outside), `saveLayer`, `skew`/`concat`, gradients (linear,
+   radial, sweep, conical), `Dash`/`Corner`, `Blur`/`Shadow`, all 29 blend
+   modes, the miter limit; the Oscilloscope sample above. As built: a
+   union of two value classes is allowed (told apart by a field only one
+   has), value classes may extend value classes (`Dash is PathEffect`), a
+   value's storage and wire cache live once in `Value_`. CanvasKit 0.42 has
+   no path-effect composition, so dashes and rounded corners do not
+   combine. `drawImage` moves to slice 3: it needs raw bytes across
+   `LocalHost_.local`, which has no binary slot yet.
 3. **PictureBox's pen API over Canvas + samples + blog post.** Analog Clock
    compared against the pre-G4 render; **Sketch Pad** (mouse drawing into a
-   canvas); the animated oscilloscope/bouncing-shapes toy above on frame
-   callbacks; a Scribe script example; Help pages.
+   canvas); `drawImage` (a bytes slot); a Scribe script example; Help pages.
+   As built: `LocalHost_.local` carries raw bytes (the host names the byte
+   slots of a wire; the C bridge copies them out of the heap), so `Bitmap`
+   (an encoded image's bytes, sized from its header) is a VM-thread handle
+   and `drawImage`/`drawImageRect` draw it. A PictureBox's pen drawing stays
+   the retained list it was and is sent WHOLE to the program's drawing
+   thread as a picture (`DrawingThread.picture`), replayed through the same
+   CanvasKit backend a Painter draws with — again on a resize or a theme
+   change, which resolve its colours anew. A control needs no handler of its
+   own for that: the program's drawing thread is recorded on the window it
+   shows (`Window.show(…, drawing)`, the runtime's form host), and a canvas
+   finds it there. A program with no thread (a main-thread VM: Help's
+   examples) keeps the page-side scene route. Analog Clock measured against
+   the pre-G4 render: mean difference 0.75/255 over the dial, 52 of 18 380
+   pixels differ by more than 64 (antialiasing on the hands' edges).
 4. **TypeScript placement (committed follow-up, right after G4).** The
    toolkit `Canvas`'s `onUpdate`/`onPaint(e.painter)` for TypeScript apps,
    drawing in an app-owned worker; a TypeScript sample; the TS examples
@@ -796,7 +821,20 @@ carries a Blob inside a value, which the wire cannot. Reference sample:
 the Glyphs rebuild itself waits on G1's `IconGrid`/`SearchField`/`Sidebar`.
 **Size: S** (one PR).
 
-**G6b — YoreNet.** Gap S2. The runtime work is a **typed room API that
+**G6b — YoreNet.** Gap S2. *As built so far (Eric's split, three PRs):*
+(1) **`sdk/net/rooms.ts`** — `Rooms.join(name, { app, password })` → a
+`Room` (`peerId`, `peers()`, `joined`, `channel(name)`, `onJoin`/`onLeave`,
+`leave`) whose named channels (`RoomChannel`: `send(data, to?)`,
+`onMessage`) are Trystero actions, so a shipped app keeps its wire protocol
+when it moves onto it; `to: room.peerId` is the SELF loopback; the room is
+left when the program ends. Beacon is its first TypeScript consumer;
+`chat-room.wrench` the sample (two test runs on one in-memory hub,
+`sdk/wren/runtime/test-rooms.ts`, talk to each other). Channels carry JSON
+values only: a bytes path (Wire's chunk transfer) is a follow-up. (2)
+`yorenet.ts` + `presence.ts` tagged, with the generator learning bus
+properties (a Wren property plus a `<Name>Change` event, § 5.6 of the
+bindings plan) and every app moved off `getTrystero`/`SELF`. (3) Buzz's
+chat rooms, YoreLink sessions, sockets, Nostr, Post. *The original text:* The runtime work is a **typed room API that
 does not exist today**: `js/network/rooms.ts` (`joinRoom(name)` → a `Room`
 class with `send`/`on`/`peers`/`onJoin`/`onLeave`/`leave`, bytes over
 `callBin`, TURN from the central proxy, presence through

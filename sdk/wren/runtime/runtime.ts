@@ -94,6 +94,7 @@
 // unloads, and ticks through the dispatch queue (or a dialog's loop) like an
 // event; Program answers for the project.
 
+import { setWindowDrawing } from "../../gui/internal/window-drawing.ts";
 import type { KeyStrokeSample, Widget, Window } from "../../gui/toolkit.ts";
 import { Label } from "../../gui/toolkit.ts";
 import { getProc } from "../../system/apps.ts";
@@ -638,6 +639,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       // its handle here, as a control's event has it.
       .onDragOver((e) => dragEvent(f, null, "DragOver", { e: withHandle(e) }))
       .onDrop((e) => dragEvent(f, null, "Drop", { e: withHandle(e) }));
+    // Its canvases and picture boxes draw in the program's own thread.
+    setWindowDrawing(host, vm?.drawing ?? null);
     f.host = host;
     return host;
   }

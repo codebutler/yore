@@ -28,26 +28,58 @@ import {
 
 /** A small on/off button at the end of a row (a layer's lock or eye). */
 export interface TreeNodeToggle {
+  /** The toggle's id (what `onRowToggle` reports). */
   readonly id: string;
   /** Shown while on. */
   readonly icon: string;
   /** Shown, dimmed, while off; defaults to `icon`. */
   readonly offIcon?: string;
+  /** Its tooltip and accessible name. */
   readonly label: string;
+  /** Whether it is on. */
   readonly on: boolean;
 }
 
+/** One row of a tree, with its own rows under it (a branch) or none (a leaf). */
 export interface TreeNode {
+  /** The row's id (what selection and events report). */
   readonly id: string;
+  /** The row's text. */
   readonly label: string;
+  /** A glyph before the label. */
   readonly icon?: string;
+  /** A dim count after the label. */
   readonly count?: number;
+  /** The rows under this one. Present (even empty) makes it a branch. */
   readonly children?: TreeNode[];
   /** Drawn dimmed (a hidden layer). */
   readonly muted?: boolean;
+  /** On/off buttons at the row's end. */
   readonly toggles?: readonly TreeNodeToggle[];
   /** Opt this row out of rename when the tree has `onRename`. */
   readonly renamable?: boolean;
+  /** A `sortable` tree cannot drag this row. */
+  readonly fixed?: boolean;
+  /** Whether a `sortable` drop may land among this row's children (true by default). */
+  readonly holds?: boolean;
+}
+
+/** What a sortable tree allows (see `sortable`). */
+export interface TreeSortOptions {
+  /** Rows may be dropped at the top level (true by default). */
+  readonly topLevel?: boolean;
+}
+
+/** A key pressed while the tree has focus, before its own navigation. */
+export interface TreeKey {
+  /** The key ("Delete", "F2", "a"…). */
+  readonly key: string;
+  /**
+   * Takes the key: the tree does not act on it.
+   *
+   * @wren-local
+   */
+  preventDefault(): void;
 }
 
 /** Where a sibling reorder drop lands: under `parent` (null = the top
@@ -56,9 +88,13 @@ export interface TreeNode {
  *  moves with it, in tree order — just `[id]` unless a multi-select tree
  *  dragged a selected row, when it is the selected siblings of that row. */
 export interface TreeReorder {
+  /** The row the drag started on. */
   readonly id: string;
+  /** Every row that moves, in tree order. */
   readonly ids: readonly string[];
+  /** The new parent's id; null for the top level. */
   readonly parent: string | null;
+  /** The place among that parent's children, once the moving rows are out. */
   readonly index: number;
 }
 
@@ -69,8 +105,11 @@ export interface TreeReorder {
  *  next Shift range starts. The tree shows what `values()` says, so an app
  *  that refuses or rewrites a proposal simply writes back something else. */
 export interface TreeSelection {
+  /** The selected rows, in the order they were picked. */
   readonly values: readonly string[];
+  /** The row the gesture acted on. */
   readonly focus: string;
+  /** Where the next Shift range starts. */
   readonly anchor: string;
 }
 
@@ -98,7 +137,17 @@ export const TREE_SELECT_DEBUG = "yore.tree.selectDebug";
 const dbg = (...values: unknown[]) => flagLog(TREE_SELECT_DEBUG, "tree-select", ...values);
 const NO_KEY_MODIFIERS = { shift: false, alt: false, ctrl: false, meta: false } as const;
 type KeyNavigationSample = Parameters<typeof listNavigationKey>[0];
-type TreeContext = { kind: "branch" | "leaf" | "root"; id: string; x: number; y: number };
+/** A right-click on a row (or on the tree's empty area: "root"), and where. */
+export interface TreeContext {
+  /** What was clicked: a branch, a leaf, or the empty area. */
+  readonly kind: "branch" | "leaf" | "root";
+  /** The row's id ("" for the empty area). */
+  readonly id: string;
+  /** The pointer's x on the page. */
+  readonly x: number;
+  /** The pointer's y on the page. */
+  readonly y: number;
+}
 
 interface TreeRowActions {
   select(id: string, modifiers: TreePressModifiers): WidgetEventResponse;
@@ -309,6 +358,27 @@ class TreeRow extends Box {
   }
 }
 
+/**
+ * A tree of rows: branches open and close, one row (or, with
+ * `multiSelect`, several) is selected, and the keyboard walks the visible
+ * rows. Rows are `TreeNode` values; the selection and what is open are the
+ * program's, shown with `value`/`values` and `expanded`.
+ *
+ * @example
+ * ```wren
+ * import "gui/lists" for Tree
+ * var tree = Tree.new()
+ * tree.nodes([
+ *   {"id": "docs", "label": "Documents", "children": [
+ *     {"id": "a", "label": "a.txt"},
+ *   ]},
+ * ])
+ * tree.onSelect {|e| System.print(e.id) }
+ * ```
+ *
+ * @wren-control icon=tree-view size=180x200 min=40x40 event=Select
+ * @wren-category Lists
+ */
 export class Tree extends Widget {
   #nodes: readonly TreeNode[] = [];
   #expanded = new Set<string>();
@@ -351,13 +421,14 @@ export class Tree extends Widget {
   #moveCallbacks: Array<
     (sourceId: string, targetId: string | null, ids: readonly string[]) => void
   > = [];
-  #keyCallbacks: Array<(key: string, preventDefault: () => void) => void> = [];
+  #keyCallbacks: Array<(key: TreeKey) => void> = [];
   #renameCallbacks: Array<(id: string, name: string) => void> = [];
   #activateCallbacks: Array<(id: string) => void> = [];
   #rowToggleCallbacks: Array<(id: string, toggle: string, on: boolean) => void> = [];
   #reorderCallbacks: Array<(move: TreeReorder) => void> = [];
   #selectionCallbacks: Array<(selection: TreeSelection) => void> = [];
 
+  /** An empty tree. */
   constructor() {
     super("tree", "scroll-region");
     this.scroll()
@@ -382,8 +453,8 @@ export class Tree extends Widget {
         // A row's rename field owns its keys (Enter/Escape it consumes).
         if (this.#renaming()) return;
         let prevented = false;
-        for (const callback of this.#keyCallbacks)
-          callback(event.key, () => void (prevented = true));
+        const sample: TreeKey = { key: event.key, preventDefault: () => void (prevented = true) };
+        for (const callback of this.#keyCallbacks) callback(sample);
         if (prevented) return { type: "prevent-default" };
         if (event.composing) return;
         const { shift, alt, ctrl, meta } = event.modifiers;
@@ -409,6 +480,7 @@ export class Tree extends Widget {
     });
   }
 
+  /** The top-level rows (each with its own `children`). */
   nodes(value: readonly TreeNode[]): this {
     this.#nodes = value;
     this.#render();
@@ -417,7 +489,8 @@ export class Tree extends Widget {
     return this;
   }
 
-  expanded(value: Iterable<string>): this {
+  /** The branches that are open (and no others). */
+  expanded(value: readonly string[]): this {
     this.#expanded = new Set(value);
     this.#render();
     this.#keepSelectionVisible();
@@ -513,27 +586,36 @@ export class Tree extends Widget {
     return this;
   }
 
+  /** Shows a signal's ids as the selection (see `values`). */
   bindValues(source: ReadSignal<readonly string[]>): this {
     return this.own(
       effect(() => {
-        const ids = source.get();
-        dbg("bound values fired", ids.join(","));
-        untrack(() => this.values(ids));
+        // Tracks the source only: what `values()` reads while it renders
+        // must not re-run this effect.
+        dbg("bound values fired", source.get().join(","));
+        untrack(() => this.values(source.get()));
       }),
     );
   }
 
+  /**
+   * A multi-select tree's proposed selection (a click or key): show it with `values`.
+   *
+   * @wren-design
+   */
   onSelectionChange(callback: (selection: TreeSelection) => void): this {
     this.#selectionCallbacks.push(callback);
     return this;
   }
 
+  /** Lets rows be dragged INTO a branch (reported by `onMove`). */
   dnd(): this {
     this.#dndEnabled = true;
     this.#render();
     return this;
   }
 
+  /** Opens one branch. */
   expand(id: string): this {
     if (this.#expanded.has(id)) return this;
     this.#expanded.add(id);
@@ -541,16 +623,31 @@ export class Tree extends Widget {
     return this;
   }
 
+  /**
+   * A row was selected (single-select): its id, and whether it is a branch.
+   *
+   * @wren-design
+   */
   onSelect(callback: (id: string, kind: "branch" | "leaf") => void): this {
     this.#selectCallbacks.push(callback);
     return this;
   }
 
+  /**
+   * A branch was opened or closed.
+   *
+   * @wren-design
+   */
   onToggle(callback: (id: string, expanded: boolean) => void): this {
     this.#toggleCallbacks.push(callback);
     return this;
   }
 
+  /**
+   * A row, or the empty area, was right-clicked.
+   *
+   * @wren-design
+   */
   onContext(callback: (detail: TreeContext) => void): this {
     this.#contextCallbacks.push(callback);
     return this;
@@ -569,7 +666,9 @@ export class Tree extends Widget {
     return this;
   }
 
-  onKeys(callback: (key: string, preventDefault: () => void) => void): this {
+  /** Runs for each key pressed while the tree has focus, before its own
+   *  navigation; `preventDefault()` takes the key. */
+  onKeys(callback: (key: TreeKey) => void): this {
     this.#keyCallbacks.push(callback);
     return this;
   }
@@ -619,15 +718,25 @@ export class Tree extends Widget {
   }
 
   /** Enable drag-to-reorder among siblings: the drop line sits between rows
-   *  (the lower half of an open branch lands as its first child). `accept`
-   *  vetoes a landing before it is drawn. Distinct from `dnd()`, which drops
-   *  INTO branches and reports through `onMove`. */
-  sortable(accept: (move: TreeReorder) => boolean = () => true): this {
-    this.#reorder = accept;
+   *  (the lower half of an open branch lands as its first child). A row
+   *  marked `fixed` does not move; a drop lands only among the children of a
+   *  row that `holds` (every row, unless it says otherwise), or at the top
+   *  level when `topLevel` allows. Distinct from `dnd()`, which drops INTO
+   *  branches and reports through `onMove`. */
+  sortable(options: TreeSortOptions = {}): this {
+    const topLevel = options.topLevel ?? true;
+    this.#reorder = (move) =>
+      !move.ids.some((id) => this.#find(id)?.fixed) &&
+      (move.parent === null ? topLevel : this.#find(move.parent)?.holds !== false);
     this.#render();
     return this;
   }
 
+  /**
+   * A `sortable` drag landed: the rows, their new parent and place.
+   *
+   * @wren-design
+   */
   onReorder(callback: (move: TreeReorder) => void): this {
     this.#reorderCallbacks.push(callback);
     return this;

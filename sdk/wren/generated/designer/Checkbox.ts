@@ -155,12 +155,12 @@ export const CheckboxDesign: DesignerControl = {
           label: "Top",
         },
         {
-          value: "bottom",
-          label: "Bottom",
-        },
-        {
           value: "middle",
           label: "Middle",
+        },
+        {
+          value: "bottom",
+          label: "Bottom",
         },
       ],
       setter: "verticalAlignment",

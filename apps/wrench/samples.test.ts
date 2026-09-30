@@ -15,7 +15,10 @@ import { startTestRun, type TestRunOptions } from "../../sdk/wren/runtime/test-r
 import type { FormDoc } from "../../sdk/wren/runtime/form-model.ts";
 import { formArg } from "../../sdk/wren/runtime/prelude.ts";
 import { Button, Checkbox, Input, Label } from "../../sdk/gui/toolkit.ts";
+import { menuRows, type Menu } from "../../sdk/gui/internal/menu-tree.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import { createTestRoomHub } from "../../sdk/wren/runtime/test-rooms.ts";
+import { tick } from "../../sdk/wren/test-vm.ts";
 
 const DIR = new URL("./samples/", import.meta.url);
 
@@ -43,14 +46,17 @@ test("every sample parses, and its prelude and code compile", async () => {
     "beat-box.wrench",
     "bill-splitter.wrench",
     "bouncing-shapes.wrench",
+    "chat-room.wrench",
     "countdown.wrench",
     "drag-and-drop.wrench",
     "glyph-finder.wrench",
     "hello.wrench",
     "minesweeper.wrench",
+    "oscilloscope.wrench",
     "print-demo.wrench",
     "reaction-test.wrench",
     "resizable-notes.wrench",
+    "sketch-pad.wrench",
     "stopwatch.wrench",
     "tic-tac-toe.wrench",
     "todo-code.wrench",
@@ -230,6 +236,57 @@ describe("Glyph Finder", () => {
     expect(sample.get("status", "text")).toBe("No catalogue (HTTP 404).");
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
+  });
+});
+
+describe("Chat Room", () => {
+  test("two programs in one room: a line sent reaches both logs; peers come and go", async () => {
+    const hub = createTestRoomHub();
+    const ada = await run(loadProject("chat-room.wrench"), {
+      network: { hub, peer: "peer-ada" },
+      screenName: "Ada",
+    });
+    const settle = async () => {
+      for (let i = 0; i < 4; i++) await tick();
+    };
+    await settle();
+    expect(ada.get("status", "text")).toBe("Nobody else is here yet.");
+    const grace = await run(loadProject("chat-room.wrench"), {
+      network: { hub, peer: "peer-grace" },
+      screenName: "Grace",
+    });
+    await settle();
+    expect(ada.get("status", "text")).toBe("1 other person here");
+    expect(grace.get("status", "text")).toBe("1 other person here");
+
+    ada.type("message", "value", "hello, room");
+    await ada.fire("sendButton", "Click");
+    await settle();
+    expect(ada.get("log", "options")).toBe("Ada: hello, room");
+    expect(grace.get("log", "options")).toBe("Ada: hello, room");
+    expect(ada.get("message", "value")).toBe("");
+    // One send to the room, one back to itself.
+    expect(hub.sent.map(([, channel, from, to]) => [channel, from, to])).toEqual([
+      ["chat", "peer-ada", null],
+      ["chat", "peer-ada", "peer-ada"],
+    ]);
+
+    grace.type("message", "value", "hi Ada");
+    await grace.fire("sendButton", "Click");
+    await settle();
+    expect(String(ada.get("log", "options")).split("\n")).toEqual([
+      "Ada: hello, room",
+      "Grace: hi Ada",
+    ]);
+
+    // An empty line sends nothing; ending a run leaves the room.
+    ada.type("message", "value", "   ");
+    await ada.fire("sendButton", "Click");
+    expect(hub.sent).toHaveLength(4);
+    grace.vm.dispose();
+    await settle();
+    expect(ada.vm.errors()).toEqual([]);
+    ada.vm.dispose();
   });
 });
 
@@ -489,8 +546,7 @@ describe("Resizable Notes", () => {
     const project = loadProject("resizable-notes.wrench");
     const sample = await run(project, { files, answers: ["/Home/Documents/Todo.txt"] });
     const rows = () => sample.menuRows();
-    const sub = (label: string) =>
-      (rows().find((r) => r.label === label)!.items as () => ReturnType<typeof rows>)();
+    const sub = (label: string) => menuRows(rows().find((r) => r.label === label)!.items as Menu);
     // Edit is hidden: only File and View are in the title's menu.
     expect(rows().map((r) => r.label)).toEqual(["File", "View"]);
     expect(sub("File").map((r) => (r.separator ? "-" : r.label))).toEqual([
@@ -508,7 +564,7 @@ describe("Resizable Notes", () => {
     expect(await sample.menu("fileOpen")).toBe(0);
     expect(sample.get("body", "value")).toBe("buy milk");
     const recent = sub("File").find((r) => r.label === "Recent")!;
-    expect((recent.items as () => ReturnType<typeof rows>)().map((r) => r.label)).toEqual([
+    expect(menuRows(recent.items as Menu).map((r) => r.label)).toEqual([
       "/Home/Documents/Todo.txt",
     ]);
     // Save writes it back.

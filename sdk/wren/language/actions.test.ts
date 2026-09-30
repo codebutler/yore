@@ -113,6 +113,17 @@ describe("quick fixes, one per rule", () => {
     expect(applied(list[0])).toContain('    Dialog.prompt("x")\n');
   });
 
+  test("unused variable: an annotation goes with it, value and all", () => {
+    const src =
+      "class A {\n  construct new() {\n    var n as List(of Num) = [1, 2]\n    var m as Num or Null\n    System.print(1)\n  }\n}\n";
+    expect(applied(actionsAt(src, at(src, "n as"))[0])).toBe(
+      "class A {\n  construct new() {\n    var m as Num or Null\n    System.print(1)\n  }\n}\n",
+    );
+    expect(applied(actionsAt(src, at(src, "m as"))[0])).toBe(
+      "class A {\n  construct new() {\n    var n as List(of Num) = [1, 2]\n    System.print(1)\n  }\n}\n",
+    );
+  });
+
   test("hidden member: the Rename prompt, at the member", () => {
     const src = "class Book {\n  construct new() {}\n  names() { 1 }\n}\n";
     const list = actionsAt(src, at(src, "names"), at(src, "names"), {

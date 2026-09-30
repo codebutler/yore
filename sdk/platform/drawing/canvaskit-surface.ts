@@ -19,19 +19,34 @@ import type {
   Canvas as KitCanvas,
   CanvasKit,
   Font as KitFont,
+  Image as KitImage,
+  ImageFilter,
   Paint as KitPaint,
+  Path as KitPath,
+  PathEffect as KitPathEffect,
+  Shader as KitShader,
   Surface as KitSurfaceHandle,
   Typeface,
 } from "../../../vendor/canvaskit/canvaskit.cjs";
 import { CORE_FONT_FACES } from "../font-assets.ts";
 import type { DrawingAppearance, DrawingSurfaceSize } from "./thread.ts";
 import {
+  PATH_VERBS,
   registerSurface,
+  replayPicture,
+  type PictureCommand,
   unregisterSurface,
+  type BlendModeName,
+  type CornerRadii,
   type DrawingBackend,
   type DrawingSurface,
+  type FilterSpec,
   type FontSpec,
   type PaintSpec,
+  type PathEffectSpec,
+  type PathSpec,
+  type ShaderSpec,
+  type TileModeName,
 } from "./surfaces.ts";
 
 /** Where this thread fetches CanvasKit and fonts from: the site's root URL
@@ -112,7 +127,14 @@ export class KitSurface implements DrawingSurface, DrawingBackend {
   readonly #kit: CanvasKit;
   readonly #makeSurface: SurfaceMaker;
   readonly #fonts = new Map<string, Typeface | null>();
-  readonly #paints = new Map<PaintSpec, KitPaint>();
+  /** CanvasKit paints by their spec's text (most recently used last), and
+   *  each spec object's text, so a reused Paint skips the encoding. */
+  readonly #paints = new Map<string, KitPaint>();
+  readonly #paintKeys = new WeakMap<PaintSpec, string>();
+  /** CanvasKit paths by their (frozen) spec. */
+  readonly #paths = new Map<PathSpec, KitPath>();
+  /** Decoded pictures by their bytes (one Bitmap, one object). */
+  readonly #images = new Map<Uint8Array, KitImage | null>();
   readonly #kitFonts = new Map<string, KitFont>();
   #surface: KitSurfaceHandle;
   #size: DrawingSurfaceSize;
@@ -211,6 +233,10 @@ export class KitSurface implements DrawingSurface, DrawingBackend {
 
   dispose(): void {
     this.#dropPaints();
+    for (const p of this.#paths.values()) p.delete();
+    this.#paths.clear();
+    for (const i of this.#images.values()) i?.delete();
+    this.#images.clear();
     for (const f of this.#kitFonts.values()) f.delete();
     this.#kitFonts.clear();
     this.#surface.delete();
@@ -246,14 +272,24 @@ export class KitSurface implements DrawingSurface, DrawingBackend {
   }
 
   #paint(spec: PaintSpec): KitPaint {
-    const had = this.#paints.get(spec);
-    if (had) return had;
+    let key = this.#paintKeys.get(spec);
+    if (key === undefined) {
+      key = JSON.stringify(spec);
+      this.#paintKeys.set(spec, key);
+    }
+    const had = this.#paints.get(key);
+    if (had) {
+      this.#paints.delete(key);
+      this.#paints.set(key, had);
+      return had;
+    }
     const kit = this.#kit;
     const p = new kit.Paint();
     p.setColor(this.#color(spec.color, spec.alpha));
     p.setAntiAlias(spec.antialias);
     p.setStyle(spec.mode === "stroke" ? kit.PaintStyle.Stroke : kit.PaintStyle.Fill);
     p.setStrokeWidth(spec.strokeWidth);
+    p.setStrokeMiter(spec.miter);
     p.setStrokeCap(
       spec.cap === "round"
         ? kit.StrokeCap.Round
@@ -268,13 +304,190 @@ export class KitSurface implements DrawingSurface, DrawingBackend {
           ? kit.StrokeJoin.Bevel
           : kit.StrokeJoin.Miter,
     );
-    this.#paints.set(spec, p);
+    p.setBlendMode(kit.BlendMode[BLEND[spec.blend]]);
+    // The paint keeps its own reference to each; ours is dropped at once.
+    if (spec.shader) owned(p.setShader.bind(p), this.#shader(spec.shader, spec.alpha));
+    if (spec.pathEffect) owned(p.setPathEffect.bind(p), this.#effect(spec.pathEffect));
+    if (spec.maskFilter?.kind === "blur")
+      owned(
+        p.setMaskFilter.bind(p),
+        kit.MaskFilter.MakeBlur(kit.BlurStyle.Normal, spec.maskFilter.sigma, true),
+      );
+    if (spec.imageFilter) owned(p.setImageFilter.bind(p), this.#filter(spec.imageFilter));
+    this.#paints.set(key, p);
     if (this.#paints.size > PAINT_CACHE) {
       const [oldest, paint] = this.#paints.entries().next().value!;
       this.#paints.delete(oldest);
       paint.delete();
     }
     return p;
+  }
+
+  #shader(spec: ShaderSpec, alpha: number): KitShader {
+    const kit = this.#kit;
+    const colors = spec.colors.map((c) => this.#color(c, alpha));
+    const stops = spec.stops ? [...spec.stops] : null;
+    const tile = kit.TileMode[TILE[spec.tile]];
+    switch (spec.kind) {
+      case "linear":
+        return kit.Shader.MakeLinearGradient(
+          [spec.x0, spec.y0],
+          [spec.x1, spec.y1],
+          colors,
+          stops,
+          tile,
+        );
+      case "radial":
+        return kit.Shader.MakeRadialGradient([spec.cx, spec.cy], spec.radius, colors, stops, tile);
+      case "sweep":
+        return kit.Shader.MakeSweepGradient(
+          spec.cx,
+          spec.cy,
+          colors,
+          stops,
+          tile,
+          null,
+          0,
+          spec.start,
+          spec.end,
+        );
+      case "conical":
+        return kit.Shader.MakeTwoPointConicalGradient(
+          [spec.x0, spec.y0],
+          spec.r0,
+          [spec.x1, spec.y1],
+          spec.r1,
+          colors,
+          stops,
+          tile,
+        );
+    }
+  }
+
+  #effect(spec: PathEffectSpec): KitPathEffect | null {
+    const kit = this.#kit;
+    switch (spec.kind) {
+      case "dash":
+        return kit.PathEffect.MakeDash([...spec.intervals], spec.phase);
+      case "corner":
+        return kit.PathEffect.MakeCorner(spec.radius);
+    }
+  }
+
+  #filter(spec: FilterSpec): ImageFilter {
+    const kit = this.#kit;
+    if (spec.kind === "blur")
+      return kit.ImageFilter.MakeBlur(spec.sigma, spec.sigma, kit.TileMode.Decal, null);
+    const make = spec.only ? kit.ImageFilter.MakeDropShadowOnly : kit.ImageFilter.MakeDropShadow;
+    return make(spec.dx, spec.dy, spec.sigma, spec.sigma, this.#color(spec.color), null);
+  }
+
+  #path(spec: PathSpec): KitPath {
+    const had = this.#paths.get(spec);
+    if (had) return had;
+    const path = this.#buildPath(spec);
+    this.#paths.set(spec, path);
+    if (this.#paths.size > PATH_CACHE) {
+      const [oldest, gone] = this.#paths.entries().next().value!;
+      this.#paths.delete(oldest);
+      gone.delete();
+    }
+    return path;
+  }
+
+  #buildPath(spec: PathSpec): KitPath {
+    const kit = this.#kit;
+    const fill = spec.fill === "evenOdd" ? kit.FillType.EvenOdd : kit.FillType.Winding;
+    if (spec.kind === "op") {
+      const a = this.#buildPath(spec.a);
+      const b = this.#buildPath(spec.b);
+      try {
+        const out = kit.Path.MakeFromOp(a, b, kit.PathOp[OPS[spec.op]]) ?? new kit.Path();
+        out.setFillType(fill);
+        return out;
+      } finally {
+        a.delete();
+        b.delete();
+      }
+    }
+    const b = new kit.PathBuilder();
+    try {
+      b.setFillType(fill);
+      const v = spec.verbs;
+      for (let i = 0; i < v.length; ) {
+        const op = v[i++];
+        const n = (count: number) => {
+          const args = v.slice(i, i + count) as number[];
+          i += count;
+          return args;
+        };
+        switch (op) {
+          case PATH_VERBS.moveTo: {
+            const [x, y] = n(2);
+            b.moveTo(x!, y!);
+            break;
+          }
+          case PATH_VERBS.lineTo: {
+            const [x, y] = n(2);
+            b.lineTo(x!, y!);
+            break;
+          }
+          case PATH_VERBS.quadTo: {
+            const [x1, y1, x, y] = n(4);
+            b.quadTo(x1!, y1!, x!, y!);
+            break;
+          }
+          case PATH_VERBS.cubicTo: {
+            const [x1, y1, x2, y2, x, y] = n(6);
+            b.cubicTo(x1!, y1!, x2!, y2!, x!, y!);
+            break;
+          }
+          case PATH_VERBS.conicTo: {
+            const [x1, y1, x, y, w] = n(5);
+            b.conicTo(x1!, y1!, x!, y!, w!);
+            break;
+          }
+          case PATH_VERBS.close:
+            b.close();
+            break;
+          case PATH_VERBS.arcTo: {
+            const [x1, y1, x2, y2, r] = n(5);
+            b.arcToTangent(x1!, y1!, x2!, y2!, r!);
+            break;
+          }
+          case PATH_VERBS.addRect: {
+            const [x, y, w, h] = n(4);
+            b.addRect(kit.XYWHRect(x!, y!, w!, h!));
+            break;
+          }
+          case PATH_VERBS.addOval: {
+            const [x, y, w, h] = n(4);
+            b.addOval(kit.XYWHRect(x!, y!, w!, h!));
+            break;
+          }
+          case PATH_VERBS.addCircle: {
+            const [x, y, r] = n(3);
+            b.addCircle(x!, y!, r!);
+            break;
+          }
+          case PATH_VERBS.addRRect: {
+            const [x, y, w, h, tl, tr, br, bl] = n(8);
+            b.addRRect(rrect(x!, y!, w!, h!, [tl!, tr!, br!, bl!]));
+            break;
+          }
+          case PATH_VERBS.arc: {
+            const [x, y, w, h, start, sweep] = n(6);
+            b.addArc(kit.XYWHRect(x!, y!, w!, h!), start!, sweep!);
+            break;
+          }
+          default:
+            throw new Error(`Path: unknown verb ${op}`);
+        }
+      }
+      return b.detach();
+    } finally {
+      b.delete();
+    }
   }
 
   #dropPaints(): void {
@@ -314,13 +527,174 @@ export class KitSurface implements DrawingSurface, DrawingBackend {
     this.#c.drawLine(x0, y0, x1, y1, this.#paint(paint));
   }
 
+  drawPaint(paint: PaintSpec): void {
+    this.#c.drawPaint(this.#paint(paint));
+  }
+
+  drawRRect(
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    radii: CornerRadii,
+    paint: PaintSpec,
+  ): void {
+    this.#c.drawRRect(rrect(x, y, w, h, radii), this.#paint(paint));
+  }
+
+  drawOval(x: number, y: number, width: number, height: number, paint: PaintSpec): void {
+    this.#c.drawOval(this.#kit.XYWHRect(x, y, width, height), this.#paint(paint));
+  }
+
+  drawArc(
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    start: number,
+    sweep: number,
+    center: boolean,
+    paint: PaintSpec,
+  ): void {
+    this.#c.drawArc(
+      this.#kit.XYWHRect(x, y, width, height),
+      start,
+      sweep,
+      center,
+      this.#paint(paint),
+    );
+  }
+
+  drawPoints(mode: "points" | "lines" | "polygon", xy: readonly number[], paint: PaintSpec): void {
+    const kit = this.#kit;
+    const m =
+      mode === "lines"
+        ? kit.PointMode.Lines
+        : mode === "polygon"
+          ? kit.PointMode.Polygon
+          : kit.PointMode.Points;
+    this.#c.drawPoints(m, Float32Array.from(xy), this.#paint(paint));
+  }
+
+  drawPath(path: PathSpec, paint: PaintSpec): void {
+    this.#c.drawPath(this.#path(path), this.#paint(paint));
+  }
+
+  drawQuad(
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    radii: CornerRadii,
+    fill: PaintSpec | null,
+    border: { readonly width: number; readonly paint: PaintSpec } | null,
+  ): void {
+    if (fill) this.#c.drawRRect(rrect(x, y, w, h, radii), this.#paint(fill));
+    if (border) {
+      // Inside the edge: the stroke's centre line is half its width in.
+      const d = border.width / 2;
+      const less = (r: number) => Math.max(0, r - d);
+      const inner: CornerRadii = [less(radii[0]), less(radii[1]), less(radii[2]), less(radii[3])];
+      this.#c.drawRRect(
+        rrect(x + d, y + d, w - 2 * d, h - 2 * d, inner),
+        this.#paint(border.paint),
+      );
+    }
+  }
+
+  drawImage(
+    bytes: Uint8Array,
+    x: number,
+    y: number,
+    width: number | null,
+    height: number | null,
+    paint: PaintSpec | null,
+  ): void {
+    const image = this.#image(bytes);
+    if (!image) return;
+    const kit = this.#kit;
+    const p = paint ? this.#paint(paint) : null;
+    const sampling =
+      paint && !paint.antialias
+        ? { filter: kit.FilterMode.Nearest, mipmap: kit.MipmapMode.None }
+        : { filter: kit.FilterMode.Linear, mipmap: kit.MipmapMode.None };
+    const src = kit.XYWHRect(0, 0, image.width(), image.height());
+    const dst = kit.XYWHRect(x, y, width ?? image.width(), height ?? image.height());
+    this.#c.drawImageRectOptions(image, src, dst, sampling.filter, sampling.mipmap, p);
+  }
+
+  #image(bytes: Uint8Array): KitImage | null {
+    if (this.#images.has(bytes)) {
+      const had = this.#images.get(bytes)!;
+      this.#images.delete(bytes);
+      this.#images.set(bytes, had);
+      return had;
+    }
+    const image = this.#kit.MakeImageFromEncoded(bytes);
+    this.#images.set(bytes, image);
+    if (this.#images.size > IMAGE_CACHE) {
+      const [oldest, gone] = this.#images.entries().next().value!;
+      this.#images.delete(oldest);
+      gone?.delete();
+    }
+    return image;
+  }
+
   drawText(text: string, x: number, y: number, paint: PaintSpec, font: FontSpec | null): void {
     this.#c.drawText(text, x, y, this.#paint(paint), this.#font(font));
+  }
+
+  textAscent(font: FontSpec | null): number {
+    return -this.#font(font).getMetrics().ascent;
+  }
+
+  measureText(text: string, font: FontSpec | null): number {
+    const f = this.#font(font);
+    const ids = f.getGlyphIDs(text);
+    let width = 0;
+    for (const w of f.getGlyphWidths(ids)) width += w;
+    return width;
   }
 
   save(): void {
     this.#c.save();
     this.#depth++;
+  }
+
+  saveLayer(paint: PaintSpec | null): void {
+    if (paint) this.#c.saveLayer(this.#paint(paint));
+    else this.#c.saveLayer();
+    this.#depth++;
+  }
+
+  skew(sx: number, sy: number): void {
+    this.#c.skew(sx, sy);
+  }
+
+  concat(a: number, b: number, c: number, d: number, e: number, f: number): void {
+    this.#c.concat([a, c, e, b, d, f, 0, 0, 1]);
+  }
+
+  clipRect(x: number, y: number, width: number, height: number, subtract: boolean): void {
+    const kit = this.#kit;
+    this.#c.clipRect(
+      kit.XYWHRect(x, y, width, height),
+      subtract ? kit.ClipOp.Difference : kit.ClipOp.Intersect,
+      true,
+    );
+  }
+
+  clipRRect(x: number, y: number, w: number, h: number, radii: CornerRadii): void {
+    this.#c.clipRRect(rrect(x, y, w, h, radii), this.#kit.ClipOp.Intersect, true);
+  }
+
+  clipPath(path: PathSpec, subtract: boolean): void {
+    const kit = this.#kit;
+    this.#c.clipPath(
+      this.#path(path),
+      subtract ? kit.ClipOp.Difference : kit.ClipOp.Intersect,
+      true,
+    );
   }
 
   restore(): void {
@@ -344,6 +718,69 @@ export class KitSurface implements DrawingSurface, DrawingBackend {
 }
 
 const PAINT_CACHE = 256;
+const PATH_CACHE = 256;
+const IMAGE_CACHE = 32;
+
+/** Our blend mode names as CanvasKit's. */
+const BLEND = {
+  clear: "Clear",
+  source: "Src",
+  destination: "Dst",
+  sourceOver: "SrcOver",
+  destinationOver: "DstOver",
+  sourceIn: "SrcIn",
+  destinationIn: "DstIn",
+  sourceOut: "SrcOut",
+  destinationOut: "DstOut",
+  sourceAtop: "SrcATop",
+  destinationAtop: "DstATop",
+  xor: "Xor",
+  plus: "Plus",
+  modulate: "Modulate",
+  screen: "Screen",
+  overlay: "Overlay",
+  darken: "Darken",
+  lighten: "Lighten",
+  colorDodge: "ColorDodge",
+  colorBurn: "ColorBurn",
+  hardLight: "HardLight",
+  softLight: "SoftLight",
+  difference: "Difference",
+  exclusion: "Exclusion",
+  multiply: "Multiply",
+  hue: "Hue",
+  saturation: "Saturation",
+  color: "Color",
+  luminosity: "Luminosity",
+} as const satisfies Record<BlendModeName, string>;
+
+const TILE = {
+  clamp: "Clamp",
+  repeat: "Repeat",
+  mirror: "Mirror",
+  decal: "Decal",
+} as const satisfies Record<TileModeName, string>;
+
+const OPS = {
+  union: "Union",
+  intersect: "Intersect",
+  difference: "Difference",
+  xor: "XOR",
+} as const;
+
+/** A CanvasKit rounded rect: the box, then each corner's x and y radius. */
+function rrect(x: number, y: number, w: number, h: number, radii: CornerRadii): Float32Array {
+  const [tl, tr, br, bl] = radii;
+  return Float32Array.of(x, y, x + w, y + h, tl, tl, tr, tr, br, br, bl, bl);
+}
+
+/** Hand a CanvasKit object to a paint (which keeps its own reference) and
+ *  drop ours. */
+function owned<T extends { delete(): void }>(set: (value: T) => void, value: T | null): void {
+  if (!value) return;
+  set(value);
+  value.delete();
+}
 
 function fontKey(name: string): string {
   return name === "code" || name === "classic-mono" || name === "technical"
@@ -384,6 +821,19 @@ export function resizeSurface(id: number, size: DrawingSurfaceSize): void {
 
 export function setSurfaceAppearance(id: number, appearance: DrawingAppearance): void {
   surfaces.get(id)?.appearance(appearance);
+}
+
+/** Draw a whole picture as one frame of a surface (a PictureBox's pen
+ *  drawing) and show it. True when it drew. */
+export function drawPicture(
+  id: number,
+  frame: number,
+  picture: readonly PictureCommand[],
+): boolean {
+  const surface = surfaces.get(id);
+  if (!surface) return false;
+  replayPicture(surface.begin(frame), picture);
+  return surface.flush();
 }
 
 export function detachSurface(id: number): void {

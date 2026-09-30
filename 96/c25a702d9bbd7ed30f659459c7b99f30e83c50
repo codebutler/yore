@@ -1,0 +1,70 @@
+apps/wrench/samples/tic-tac-toe.wrench
+  s_1a5e6f788db575::t_ab1cb25c6f3000 245,247
+apps/wrench/samples/sticky-notes.wrench
+  s_1a5e6f788db575::t_ab1cb25c6f3000 68-69,72,137
+apps/wrench/samples/bill-splitter.wrench
+  s_1a5e6f788db575::t_ab1cb25c6f3000 513,522-523
+apps/wrench/samples/glyph-finder.wrench
+  s_1a5e6f788db575::t_ab1cb25c6f3000 64,67-68
+apps/wrench/samples/bouncing-shapes.wrench
+  s_1a5e6f788db575::t_ab1cb25c6f3000 30,33
+apps/wrench/samples/drag-and-drop.wrench
+  s_1a5e6f788db575::t_ab1cb25c6f3000 142-143
+sdk/wren/language/actions.test.ts
+  s_1a5e6f788db575::t_cb6d5f87ac36ff 194
+  s_1a5e6f788db575::t_ff46ab956d05eb 165,167,170-178,184-185,187-189,191-193,195-197,199-210,215-227,229
+  s_1a5e6f788db575::t_af3f87a5856397 190,211-214
+  s_1a5e6f788db575::t_1b4f1d56d606c9 228,230-232
+apps/wrench/samples/print-demo.wrench
+  s_1a5e6f788db575::t_ab1cb25c6f3000 77
+sdk/wren/language/type-imports.test.ts
+  s_1a5e6f788db575::t_ffbcb7454ed2ff 1-23
+sdk/wren/language/service.test.ts
+  s_1a5e6f788db575::t_ff46ab956d05eb 3,206,249,252-253
+sdk/wren/language/type-imports.ts
+  s_1a5e6f788db575::t_ffbcb7454ed2ff 1-48
+apps/wrench/samples/oscilloscope.wrench
+  s_1a5e6f788db575::t_ab1cb25c6f3000 29,32
+apps/wrench/samples/minesweeper.wrench
+  s_1a5e6f788db575::t_ab1cb25c6f3000 105-106
+apps/wrench/samples/stopwatch.wrench
+  s_1a5e6f788db575::t_ab1cb25c6f3000 58,64
+apps/wrench/store.ts
+  s_1a5e6f788db575::t_0fe166d346aa7b 66,760-775,1458,1462,1470,1499,1620,1626
+apps/wrench/samples/address-book.wrench
+  s_1a5e6f788db575::t_ab1cb25c6f3000 79,81-82,238,240
+apps/wrench/samples/beat-box.wrench
+  s_1a5e6f788db575::t_ab1cb25c6f3000 78-79
+apps/wrench/samples/resizable-notes.wrench
+  s_1a5e6f788db575::t_ab1cb25c6f3000 248-249
+apps/wrench/samples/sketch-pad.wrench
+  s_1a5e6f788db575::t_ab1cb25c6f3000 92,95
+apps/wrench/samples/chat-room.wrench
+  s_1a5e6f788db575::t_ab1cb25c6f3000 63,66
+apps/wrench/samples/analog-clock.wrench
+  s_1a5e6f788db575::t_ab1cb25c6f3000 45,49
+apps/wrench/samples/countdown.wrench
+  s_1a5e6f788db575::t_ab1cb25c6f3000 50
+apps/wrench/samples/hello.wrench
+  s_1a5e6f788db575::t_ab1cb25c6f3000 52
+apps/wrench/samples/reaction-test.wrench
+  s_1a5e6f788db575::t_ab1cb25c6f3000 69,76
+sdk/wren/language/actions.ts
+  s_1a5e6f788db575::t_6fe920b43c9002 24,213-214,329-330
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "96c25a702d9bbd7ed30f659459c7b99f30e83c50",
+  "prompts": {},
+  "sessions": {
+    "s_1a5e6f788db575": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f024959d-9f51-4986-a315-37a15523d936",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

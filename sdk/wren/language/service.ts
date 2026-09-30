@@ -31,7 +31,13 @@ import type {
   CodeEditorCompletionSymbol,
   CodeEditorCompletionType,
 } from "../../gui/toolkit.ts";
-import type { OutlineAttribute, OutlineClass, OutlineMember, Token } from "../outline.ts";
+import {
+  annotatedClass,
+  type OutlineAttribute,
+  type OutlineClass,
+  type OutlineMember,
+  type Token,
+} from "../outline.ts";
 import {
   analyzeUnit,
   constructedReturn,
@@ -64,6 +70,7 @@ import type {
   LangGlobal,
   LangHandler,
   LangMember,
+  LangParam,
   LanguageProvider,
   Position,
   Range,
@@ -278,11 +285,17 @@ function outlineMember(unit: SourceUnit, scopes: UnitScopes, m: OutlineMember): 
   const pos = positionOf(scopes, nameTok?.start ?? m.start);
   const description = leadingComment(scopes, m.startLine);
   const deprecated = deprecation(m.attributes);
+  // Its parameters, each typed when its annotation names a class.
+  const params = m.parameters.map((p): LangParam => {
+    const className = p.type ? annotatedClass(p.type.text) : null;
+    return className ? { name: p.name, type: { className } } : { name: p.name };
+  });
   return {
     name: m.name,
     kind,
     isStatic: m.isStatic,
     display,
+    ...(params.length ? { params } : {}),
     ...(description ? { description } : {}),
     definition: { kind: "source", unit: unit.id, line: pos.line, col: pos.col },
     ...(m.foreign ? { foreign: true } : {}),
@@ -890,11 +903,16 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       (at) => at !== declared && at >= from && at < to,
     );
   }
-  /** A local's class: a loop variable's is its sequence's element, a block
-   *  parameter's what the callee passes it, a handler parameter's what the
-   *  runtime passes it; else its declaration's value's. */
+  /** A local's class: a parameter annotated with a class is that class
+   *  (`e as PressSample(of Button)`); a loop variable's is its sequence's
+   *  element, a block parameter's what the callee passes it, a handler
+   *  parameter's what the runtime passes it; else its declaration's value's. */
   function localType(ctx: Context, l: LocalName): TypeRef | undefined {
     const id = `${ctx.unit.id}:${l.at.start}`;
+    if (l.kind === "param" && l.annotation) {
+      const className = annotatedClass(l.annotation.text);
+      return className ? { className } : undefined;
+    }
     if (l.kind === "param")
       return l.block
         ? inferOnce(ctx, id, () => blockParamType(ctx, l))

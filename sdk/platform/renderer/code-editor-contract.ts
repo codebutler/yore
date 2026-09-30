@@ -195,7 +195,8 @@ export type CodeEditorSemanticType =
   | "parameter"
   | "variable"
   | "object"
-  | "module";
+  | "module"
+  | "type";
 
 /** How a classified name is drawn beyond its type: its declaration, the
  *  class side, the library's, the host's (a generated binding, a `foreign`

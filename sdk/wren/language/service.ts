@@ -1233,7 +1233,87 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     };
   }
 
+  /** The names the notation gives meaning without a class (design § 3.3,
+   *  § 3.7). */
+  const BUILTIN_TYPES: Readonly<Record<string, string>> = {
+    Any: "Any value, written deliberately: nothing about it is checked.",
+    Int: "A Num that is whole. Checked as Num; a literal like 1.5 is not an Int.",
+    FilePath: "A String naming a file. Checked as String.",
+    Text: "Any value, shown as text.",
+    Bytes: "A String used as bytes. Checked as String.",
+  };
+  /** A name in a type position that is not a class: a type parameter in
+   *  scope, a record the program declares, or a built-in type name. */
+  function typeNameAt(ctx: Context, name: string): Resolution | null {
+    const tok = ctx.scopes.tokens[tokenIndexFrom(ctx.scopes.tokens, ctx.offset)];
+    const at =
+      tok && tok.start <= ctx.offset && ctx.offset <= tok.end && tok.text === name
+        ? tok.start
+        : ctx.offset;
+    if (!ctx.scopes.typeNames.has(at)) return null;
+    const outline = ctx.scopes.outline;
+    const source = (start: number): Definition => {
+      const pos = positionOf(ctx.scopes, start);
+      return { kind: "source", unit: ctx.unit.id, line: pos.line, col: pos.col };
+    };
+    const paramType = (
+      p: { name: string; start: number; bound: TypeSpan | null },
+      owner: string,
+      inScope: ReadonlySet<string>,
+    ): Resolution => {
+      const bound = p.bound ? annotationType(p.bound.text, inScope) : undefined;
+      return {
+        kind: "type",
+        name,
+        definition: source(p.start),
+        typeName: { kind: "param", owner, ...(bound ? { bound } : {}) },
+      };
+    };
+    // A type parameter: the member's own, then its class's (instance side),
+    // then a record's — the nearest declaration wins.
+    for (const c of outline.classes) {
+      if (at < c.start || at > c.end) continue;
+      const m = c.members.find((x) => at >= x.start && at <= x.end);
+      const inScope = typeParamsIn(c, m);
+      const own = m?.typeParams.find((p) => p.name === name);
+      if (own && m) return paramType(own, `${c.name}.${m.name}`, inScope);
+      const cp = c.typeParams.find((p) => p.name === name);
+      if (cp && !m?.isStatic) return paramType(cp, c.name, inScope);
+    }
+    for (const r of outline.records) {
+      if (at < r.start || at > r.end) continue;
+      const rp = r.typeParams.find((p) => p.name === name);
+      if (rp) return paramType(rp, r.name, new Set(r.typeParams.map((p) => p.name)));
+    }
+    // A record, in any unit of the program.
+    for (const unit of provider.units()) {
+      const scopes = unit.id === ctx.unit.id ? ctx.scopes : analyze(unit.source);
+      const rec = scopes.outline.records.find((r) => r.name === name);
+      if (!rec) continue;
+      const pos = positionOf(scopes, rec.nameStart);
+      return {
+        kind: "type",
+        name,
+        definition: { kind: "source", unit: unit.id, line: pos.line, col: pos.col },
+        typeName: {
+          kind: "record",
+          fields: rec.fields
+            .map((f) => (f.type ? `${f.name} as ${f.type.text}` : f.name))
+            .join(", "),
+        },
+      };
+    }
+    const builtin = BUILTIN_TYPES[name];
+    if (builtin && !classNamed(name))
+      return { kind: "type", name, typeName: { kind: "builtin", description: builtin } };
+    return null;
+  }
+
   function resolveHead(ctx: Context, name: string): Resolution | null {
+    if (/^[A-Z]/.test(name)) {
+      const type = typeNameAt(ctx, name);
+      if (type) return type;
+    }
     if (name === "this" || name === "super") {
       const self = receiverType(ctx);
       const selfName = self ? classNameOf(self) : undefined;
@@ -1359,6 +1439,20 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   function hoverOf(r: Resolution): HoverDoc | null {
     const typed = r.type ? `: ${typeLabel(r.type)}` : "";
     switch (r.kind) {
+      case "type": {
+        const t = r.typeName;
+        if (!t) return null;
+        if (t.kind === "builtin") return { text: `(type) ${r.name}`, detail: t.description ?? "" };
+        if (t.kind === "record")
+          return {
+            text: `record ${r.name} { ${t.fields ?? ""} }`,
+            detail: `A Map with these keys; declared on ${lineOfDef(r.definition)}.`,
+          };
+        return {
+          text: `(type parameter) ${r.name}${t.bound ? ` as ${typeLabel(t.bound)}` : ""}`,
+          detail: `Of ${t.owner ?? "its declaration"}; declared on ${lineOfDef(r.definition)}.`,
+        };
+      }
       case "local":
       case "param": {
         const what = r.kind === "param" ? "parameter" : "variable";
@@ -2065,6 +2159,16 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       return found;
     },
     handlers: (unit: string) => handlersOf(unit),
+    typeNames(): readonly string[] {
+      const names = new Set<string>(Object.keys(BUILTIN_TYPES));
+      for (const [n] of opts.library()?.classes ?? []) names.add(n);
+      for (const [n] of projectClasses()) names.add(n);
+      for (const [n] of providerClasses()) names.add(n);
+      for (const [n] of userClasses()) names.add(n);
+      for (const unit of provider.units())
+        for (const r of analyze(unit.source).outline.records) names.add(r.name);
+      return [...names].filter((n) => !n.endsWith("_"));
+    },
     ancestry(className: string): readonly string[] | null {
       return lineageKnown(className) ? lineage(className).map((c) => c.name) : null;
     },

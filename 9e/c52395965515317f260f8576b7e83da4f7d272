@@ -1,0 +1,57 @@
+docs/wren/declarations/gui/toolkit.wren
+  s_4086329d1bda4c::t_6bd93071e1ba81 3430-3437,3462-3468
+  s_4086329d1bda4c::t_e683929c8ad783 3469
+apps/wrench/sample-catalog.ts
+  s_4086329d1bda4c::t_7f5247e7e91a2c 98-102
+  s_4086329d1bda4c::t_67d85b4b95a716 97
+apps/wrench/samples/card-file.wrench
+  s_4086329d1bda4c::t_5c3b4b445c0514 1-24,26-62,64,66-78,81-94,96-108,111-119,122-187
+  s_4086329d1bda4c::t_f3184e921e2281 25,63,65,79-80,95,109-110,120-121
+.claude/rules/wren.md
+  s_4086329d1bda4c::t_8117aab43c2714 931
+sdk/wren/generated/gui/toolkit/host.ts
+  s_4086329d1bda4c::t_6bd93071e1ba81 2410-2416
+apps/wrench/samples.test.ts
+  s_4086329d1bda4c::t_7f5247e7e91a2c 88
+  s_4086329d1bda4c::t_f830859c0dfcb8 745-768
+sdk/gui/internal/widgets/design-surface.ts
+  s_4086329d1bda4c::t_d289fa84955492 1234-1235,1239,1241-1250
+sdk/wren/runtime/controls/widget-control.ts
+  s_4086329d1bda4c::t_176baac04bb2c3 546-547
+sdk/wren/generated/designer/SplitView.ts
+  s_4086329d1bda4c::t_6bd93071e1ba81 127-136
+  s_4086329d1bda4c::t_7cda5ef285bdcb 126
+sdk/wren/generated/gui/toolkit/SplitView.ts
+  s_4086329d1bda4c::t_6bd93071e1ba81 57-61,86-96
+docs/wren/SIGNATURES.md
+  s_4086329d1bda4c::t_6bd93071e1ba81 3891-3892,3901-3902
+.claude/rules/gui-apps.md
+  s_4086329d1bda4c::t_8117aab43c2714 351-362
+sdk/wren/generated/designer/ListDetail.ts
+  s_4086329d1bda4c::t_6bd93071e1ba81 127-136
+  s_4086329d1bda4c::t_365fc1409e45aa 126
+sdk/gui/internal/widgets/design-surface.test.ts
+  s_4086329d1bda4c::t_3994e09dd1233b 988,998-999,1002,1004-1021
+  s_4086329d1bda4c::t_8117aab43c2714 990-995
+  s_4086329d1bda4c::t_07a85c3f70d1ef 944-971,989,1000-1001,1003,1022-1024
+  s_4086329d1bda4c::t_785d73278baa9c 972-987,996-997
+sdk/gui/internal/widgets/split-view.ts
+  s_4086329d1bda4c::t_176baac04bb2c3 199-215
+  s_4086329d1bda4c::t_db5aa9852ba407 198
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "9ec52395965515317f260f8576b7e83da4f7d272",
+  "prompts": {},
+  "sessions": {
+    "s_4086329d1bda4c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f6cb0132-d760-4e8f-8fc5-e292f1aacf22",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

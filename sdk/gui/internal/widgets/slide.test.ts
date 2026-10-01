@@ -33,11 +33,7 @@ test("Slide routes play events as values", () => {
   renderer.emit({ type: "slide-play-link", id: slide.id, link: playLink });
   renderer.emit({ type: "slide-play-navigation", id: slide.id, navigation: { card: 1 } });
   renderer.emit({ type: "slide-play-stop", id: slide.id, stop: {} });
-  expect(seen).toEqual([
-    ["play-link", playLink],
-    ["play-navigation", { card: 1 }],
-    ["play-stop"],
-  ]);
+  expect(seen).toEqual([["play-link", playLink], ["play-navigation", { card: 1 }], ["play-stop"]]);
   mounted.dispose();
 });
 

@@ -1,0 +1,1301 @@
+docs/superpowers/specs/2026-08-14-627-delete-the-coercion-seams.md
+  s_49bd0ea9b4af48::t_fffb8ff130a855 257,339,362
+apps/egg/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 2,23,25
+apps/installer/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 12,22,24
+scripts/native/helper-phase1-worker.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-12
+sdk/system/awareness/internal/game-activity.ts
+  s_49bd0ea9b4af48::t_ead9c730c92954 3,25
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-2,4-24,26-61
+sdk/system/documents/internal/document-close-lifecycle.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-21
+sdk/gui/test-environment.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-4,44-87
+  s_49bd0ea9b4af48::t_101184e4d6319c 88
+apps/brush/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 4,15,35-40,50,57,76-77,102-103,107-109,111,118-123,178,191,213,233-245,248-251,257,269,272-273,285,288-298,300,312,318,320,324-325,330-344,347-349,351-352,356,358,360,368,378,386-387,395-397,413-414,418-426,428-431,435-437,439-440
+sdk/platform/renderer/dom-fonts.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 5-7,14
+apps/walls/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 15
+sdk/system/windows/internal/window-state.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 2,4-5,9-11,15,17-18,20-21,26-27,29-30
+apps/mail/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 2,14-15,66,95
+docs/native-desktop-inventory-review.json
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-104
+scripts/renderer/native-desktop-inventory-core.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-1040
+sdk/system/files/internal/browser-files.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-82
+shell/taskbar/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1,4,6,8-12,15-52
+scripts/native/native-desktop-input-acceptance.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-171
+apps/executor/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 375-382,399-409,419-436,442-452,454
+apps/tama/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 5,9,11
+sdk/platform/font-assets.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 4-9,41-45,54,58-70
+  s_49bd0ea9b4af48::t_43d9ea927122f4 71-72
+sdk/platform/renderer/skia-capability-admission.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-196
+sdk/platform/renderer/skia-host-input-cancellation.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-1052
+apps/settings-display/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 5,9,11
+sdk/platform/native/macos-helper/desktop-catalog-input-fixture.cc
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-150
+sdk/platform/renderer/skia-canvas-surface.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-128
+apps/executor/executor-window.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 224,699-708
+sdk/system/files/follow.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-140
+scripts/native/package-macos-helper-phase1.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-153
+sdk/system/environment/internal/ui-environment.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 16,18-19
+shell/run-dialog.ts
+  s_49bd0ea9b4af48::t_f3b8a7176e7711 17,423
+  s_49bd0ea9b4af48::t_fffb8ff130a855 96,324,527-528,565
+sdk/system/desktops.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 14,113,125,134,142,146,164,167-169,171-173,177,181,188,190,207,211,214-216,220,224-231,234,295-297,300-303
+sdk/platform/native/macos-helper/phase2-appkit-surface.mm
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-552
+apps/viewer/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 7,17,19
+sdk/platform/font-assets.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 15-20,29-30,33,35-41,51-63
+  s_49bd0ea9b4af48::t_5d09e69685419e 64
+shell/taskbar/show-desktop.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1,3
+apps/machines/backends/v86.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 241
+sdk/platform/renderer/glyph-painter.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 3,14-18,23
+sdk/system/identity/internal/identity-persistence.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-101
+apps/internals/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 8,12,14
+sdk/lib/emulator/internal/guest-ctl/protocol.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 37-43,130-135,142,146,190-191,193-198
+sdk/platform/keyboard.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-2,4-5,7-11,13-19
+sdk/system/windows/internal/window-mount-contract.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-72
+shell/taskbar/task-buttons-instance.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-761
+sdk/platform/native/macos-host/addon.mm
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-1408
+sdk/platform/native/macos-helper/native-input-integration.cc
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-87
+sdk/platform/storage-test-fixture.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-28
+sdk/platform/native/macos-helper/transport-core.cc
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-821
+shell/desktop/wallpaper.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 31,69,74,79
+sdk/system/apps-binding.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-49
+shell/boot.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-12,23-103,123-225,232-246
+  s_49bd0ea9b4af48::t_6c34df0597feec 13-22,104-105,107-122,226-231
+  s_49bd0ea9b4af48::t_3576b6ab8306be 106
+apps/scummvm/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 13,18,27
+scripts/native/native-desktop-input-acceptance.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-149
+apps/brush/share.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 69-75
+sdk/platform/renderer/renderer-admission.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-18
+sdk/platform/display.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1,14-32,34,41
+sdk/gui/widget-kernel.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 12,20,23,32-33,101,391-392,523-524,1287-1288,1323-1324,1335-1336,1342-1344,1385-1392,1827-1828,1831,1849-1851,1956-1957,1964-1977,1981,1986-1989,1994,2002-2005,2012-2013,2019,2050-2052,2113,2173,2249,2258,2273-2287,2586,2597-2599,3259-3285,3291-3324,3337-3345,3347-3368,3370-3377,3695,3752,3819,3868,3987-4109,4172,4199-4205,4210-4215,4422-4432,4434-4435,4447,4452,4470,4509-4522
+apps/calc/skia-renderer.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 7,9,15,177-254
+  s_49bd0ea9b4af48::t_2ca3625c639aad 255
+sdk/system/files.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 52,54-67,76,120,133,162,171,200,225,247,304,322,338,362,384,399,459,480,490,510,519,544,661,675,682,696,701,710,719,730,749,754,777,782,798,803,819,841,850,869,874,892,907,930,937,960,971,992,1015,1020,1025,1047
+sdk/platform/native/macos-helper/native-input-state.cc
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-853
+sdk/system/awareness/internal/activity.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 2,8
+sdk/system/apps/internal/app-registry-types.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-174,179-187
+  s_49bd0ea9b4af48::t_738a0ad0d0bd83 175-178
+shell/bootstrap-identity.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-9
+apps/settings-network/store.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-3,20-22,24-25
+sdk/platform/desktop-input-routing.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-118
+apps/wine/worker/guest-main.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 154-155,258-259,269-271,356-377,632,652,718-728,764,1263-1268
+  s_49bd0ea9b4af48::t_af357d6bf2bc6a 1269
+scripts/native/native-desktop-entry-ownership.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-117
+scripts/native/test-calc-frame-queue.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-124
+shell/desktop-session-tray.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-102
+apps/chopper/view.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 143
+sdk/platform/native/macos-helper/helper-process.h
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-21
+sdk/system/windows/internal/desktop-input-router-skia.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-131
+sdk/system/windows/mount.ts
+  s_49bd0ea9b4af48::t_6b757fb0690a09 40-43,45
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-17,20-22,24,26-27,29-31,48-53,56-61,63-64,67-68,71-73,75-77
+sdk/gui/internal/input-routing-scope.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 4-9,11-12,17,131-368
+sdk/platform/native/macos-helper/native-input-test.cc
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-871
+sdk/system/windows/internal/window-instance.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 2,11-13,17,19-20,22-23,27,33-34,36-40
+shell/taskbar/semantic-shell.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 4-10,20
+sdk/gui/internal/widgets/icon-grid-label.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 70,79-84,86
+  s_49bd0ea9b4af48::t_41fc4ee8272416 19-29,31-34,51,85
+shell/taskbar/tray-instance.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-330
+sdk/system/identity/internal/browser-identity-persistence.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-106
+apps/chomp/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 20
+sdk/system/windows/internal/semantic-window-mounts.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-440
+sdk/platform/ui-keyboard.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 2,4,6-7,10-15,17-77,82-85,90-101,106-190,192,194-195,198-200,203-208,210-384,386,388,390-394,402-403,407-629,631-661,663-680,682,684-694
+shell/taskbar/surface.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-41
+sdk/system/appearance/internal/window-effects.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-2,6-12
+sdk/system/clipboard/internal/clipboard.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 29-30
+scripts/native/native-desktop-brush-cpu.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-106
+sdk/platform/renderer/canvas-surface.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-61
+sdk/platform/renderer/canvas-presentation.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 3-38,45,51-52,103
+sdk/system/documents/internal/document-policy.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-269
+sdk/system/files/internal/file-watch.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-35
+shell/desktop/surface-renderer.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-116
+blog/2026-09-25-wine-assembly-catches-up.md
+  s_49bd0ea9b4af48::t_fffb8ff130a855 640-824,829-834,890-913
+scripts/native/probe-host-lifecycle.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-95
+scripts/native/probe-macos-host.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-127
+sdk/platform/native/macos-helper/helper-sdl-main.cc
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-460
+apps/cam/view.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 126
+sdk/platform/compositor.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 125-127,129
+sdk/platform/native/macos-helper/phase2-pattern.h
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-85
+sdk/system/files/internal/vfs-instance.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-1604
+shell/boot.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-126
+apps/tic80/index.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 11,54,63,70,78
+scripts/native/native-sqlite-user-fs-child.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-232
+sdk/gui/internal/window-presenter.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 44,46-51
+sdk/system/windows/toolkit-app.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 3-5,7-8,17-18,25,29,40,42-47,124-125,130,141-143,171,213,215,225-226,232,309-310,314,394
+  s_49bd0ea9b4af48::t_ed5564c60a0ddd 22,328-329
+shell/bootstrap-ui.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1,3-11,13-74
+shell/desktop-runtime.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-163
+sdk/platform/renderer/skia-canvas-scene.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-673
+sdk/platform/keyboard.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 3-4,31-42,45-84,93-97,99-103,106-110,113-115
+sdk/net/chat/internal/rooms.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 29,774-780
+scripts/e2e/fixtures/canvas-pointer-cleanup.html
+  s_49bd0ea9b4af48::t_fffb8ff130a855 5,7-8
+sdk/lib/linux/internal/wayland-window-body-size.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 3,9-13
+sdk/system/icons/policy.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-92
+apps/glider/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 10,18,25
+package.json
+  s_49bd0ea9b4af48::t_fffb8ff130a855 7-8
+scripts/native/native-desktop-brush-cpu-child.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-438
+sdk/system/apps/internal/desktop-runtime-skia.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-371
+docs/terminal-vi-plan.md
+  s_49bd0ea9b4af48::t_fffb8ff130a855 8
+apps/settings-packages/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 5,9,11
+sdk/platform/native/macos-helper/phase2-sdl-cocoa.h
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-29
+scripts/check-workflow-paths.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 28
+sdk/system/windows/internal/browser-window-mounts.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-237,239-976,981-1106,1110-1147,1161
+  s_49bd0ea9b4af48::t_07b25109637269 977-980,1107-1109,1148-1160
+  s_49bd0ea9b4af48::t_12652cca68cccb 238
+sdk/system/vnet/internal/proxy/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 7
+apps/invaders/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 20
+sdk/system/apps/internal/app-runtime.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1,3-8,10-239,241-243,249-630,632-649,656-1071,1074-1088,1090-1168,1170-1205,1207-1823
+  s_49bd0ea9b4af48::t_738a0ad0d0bd83 240,244-248,650-655
+  s_49bd0ea9b4af48::t_ae693305d2a8bf 2
+  s_49bd0ea9b4af48::t_5f6c26e8e1ec9b 9,631,1072-1073,1089,1169,1206
+shell/taskbar/composition.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-255
+docs/native-desktop-progress.md
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-446
+sdk/system/windows/internal/toolkit-app.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-2,5-68,70-104,106-152
+  s_49bd0ea9b4af48::t_ed5564c60a0ddd 3-4,69,105
+sdk/system/documents/model.ts
+  s_49bd0ea9b4af48::t_c1760f5f294d7a 6-7,41-43,257
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-5,8-40,44-256,258-319
+sdk/system/windows/internal/desktop-window-binding.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-145
+sdk/platform/lifecycle.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 5-22,35,45,51
+sdk/system/apps/internal/desktop-runtime-skia-reversi.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-403
+apps/tips/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 10,15,17
+sdk/lib/toy-shell.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 165-170,267-272
+sdk/platform/renderer/dialog-host.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 3,235-250,254-257,260-266,283-385,387-389
+scripts/native/build-macos-helper-phase1.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-268
+sdk/platform/renderer/skia-images.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-2,5-7,14,23-24,38,42,64,66-91,102
+sdk/system/apps-lifecycle.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 5-37,44,48,65-90,133-137,151,154,208-209
+scripts/e2e/retained-canvas.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1,26,30,33,42,44-60,64,91
+sdk/platform/native/macos-helper/phase2-pattern-test.cc
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-238
+sdk/platform/native/macos-helper/phase2-pattern-addon.h
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-12
+sdk/system/identity/internal/keys.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-4,52-60,92-93,103,123,142-143,145,147,156-157,159,162,169,175
+scripts/native/build-macos-helper-phase2-sdl.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-234
+apps/groove/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 8,12,14
+scripts/e2e/fixtures/user-fs-indexeddb-lifecycle.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-180
+sdk/platform/browser-storage.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-31
+sdk/platform/native/macos-helper/phase2-codec.cc
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-616
+sdk/platform/native/macos-helper/protocol-test.cc
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-322
+sdk/platform/ui-environment.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 139,142,146,176-253
+  s_49bd0ea9b4af48::t_4fd6169dbc82b0 254-255
+apps/mines/app.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 4,27,31
+apps/reversi/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 6,11,18
+shell/taskbar/quick-launch-instance.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-590
+sdk/system/windows/internal/window-policy-state.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-2,32-35,41-42,47-48,50-51,57-58,62,67-68,76-77,86-87,90-91,94-95,98-115,118-119,122-123,126-127,131,134,137-138,141-142
+sdk/platform/renderer/scene-layout.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 55-60,111,122-125,185,230,236-240,253,375-379,460-464,466-503,590-599,601-608,620-648,750,826,1017-1018
+  s_49bd0ea9b4af48::t_1d2be5b2f390e7 465,600
+scripts/visual/capture-shell.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 59,61,344,650,653,667
+sdk/platform/renderer/window-frame-contract.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 15,308-309
+sdk/system/identity/internal/identity-storage.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-6,18-21,37-42
+sdk/system/windows/internal/window-mount-bridge.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-34
+sdk/platform/native/macos-helper/helper-main.mm
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-593
+scripts/render-calc.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 5,152,164
+sdk/platform/renderer/canvas-ui-environment.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 8,33,61-64,90-108,110-118,134-138,187,380-390,399-407,409-412,414,416-424
+apps/help/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 8,15,17
+sdk/system/windows/internal/index.ts
+  s_49bd0ea9b4af48::t_84484b83818434 335
+  s_49bd0ea9b4af48::t_fffb8ff130a855 5-6,15,31-33,36-37,39,125-135,142,145,148-155,158-160,163-166,172-180,184,186-190,193-205,208,211-215,218-219,225,228-229,232-233,236,249-255,259,264-269,271-273,275-276,282-290,298,354,356,360-361,363-364,368-383,387-389,392,395-399
+sdk/system/files/internal/file-session.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-51
+shell/bootstrap-meta.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-3
+sdk/platform/native/macos-helper/native-input-sdl.h
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-21
+shell/taskbar/start-menu-instance.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-1064
+scripts/native/lifecycle-child.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-118
+sdk/platform/renderer/skia-paragraph.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 68,83-104,113,266,270,275,281
+shell/taskbar/quick-launch.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1,3,5-6,10-39,42-52
+apps/pinball/pinball-window.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 166
+sdk/gui/internal/widgets/icon-grid-label.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 41-59
+shell/desktop-runtime.ts
+  s_49bd0ea9b4af48::t_12652cca68cccb 14,167,179-182,187-194,199
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-13,15-166,168-178,183-186,195-198,200-256
+scripts/native/bundle-probe-runner.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-52
+sdk/platform/renderer/skia-api.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-404
+apps/butler/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1,20-21,70,82
+sdk/system/windows/internal/desktop-window-system.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-891
+sdk/platform/storage.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-2,24,38,48,57,66,75,85,94,103,130-131,133,144-152
+apps/sheet/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 398,450-451
+scripts/visual/shoot-windows.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1011
+shell/taskbar/clock-instance.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-113
+scripts/e2e/yoreui-dom-public-api-removal.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 560,585
+sdk/platform/renderer/canvas-values-contract.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 9,38-41,65-78
+  s_49bd0ea9b4af48::t_75601df8ea6d53 79-80
+sdk/platform/renderer/skia-painter.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 14,17-22,36,80,101-105,108-115,152-164,166,813-833,865-867
+shell/taskbar/quick-launch-instance.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-414
+sdk/platform/native/macos-helper/desktop-catalog-input-fixture-test.cc
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-115
+scripts/e2e/fixtures/float-flow.html
+  s_49bd0ea9b4af48::t_8f0a1803e61b5a 16,20
+sdk/platform/renderer/skia-icons.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 2-7
+sdk/system/wallpaper/internal/canvas-grid.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 10-13,45-50,57-105,107-135,137-148,150-189,191-218,220-252,255,258,261
+  s_49bd0ea9b4af48::t_a2eb9454385b08 15-19,51-56,106,136,149
+apps/cards/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 7,20,22
+scripts/e2e/tinyemu-9p.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 42,54-55
+sdk/gui/internal/widgets/surface.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 16-17
+scripts/native/helper-phase2-calc-child.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-653
+sdk/system/files/internal/browser-file-operations.ts
+  s_49bd0ea9b4af48::t_e5ec12fbc5b733 42,1948-1953
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-41,43-1947,1954-1955
+sdk/system/windows/internal/window-mount-cache.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-210
+shell/desktop/surface.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-124
+sdk/system/files/internal/backends/native-sqlite-user-fs.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-533
+sdk/gui/internal/focus-scope.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 19-23,31,41-51,63,74,76,87,100-108
+  s_49bd0ea9b4af48::t_a9a82738eda451 109
+sdk/gui/internal/widgets/canvas.ts
+  s_49bd0ea9b4af48::t_16f892939ecb3f 10,14-19,22,54-66,91-92,173,194-195,282-316,318-342,380-390,400-420,430-431,437-438,454,469,516-531,533,607,666-681,684,692,697-705,709
+  s_49bd0ea9b4af48::t_099901a2028986 378-379
+sdk/lib/wasm-fs/internal/vfs-backing.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1,10
+apps/clock/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 4,9,11
+scripts/typecheck.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 79
+sdk/platform/renderer/skia-desktop-environment.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-1610
+sdk/platform/renderer/skia-text.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1,47-51,53,103-104,106-124,126-131,164-176
+  s_49bd0ea9b4af48::t_554ce7fec925ee 105,125
+sdk/system/windows/internal/window-close-events.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-10
+shell/desktop-session.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-473
+apps/settings-yorenet/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 3,7,9
+sdk/platform/native/macos-helper/desktop-catalog-checkpoint.h
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-163
+sdk/platform/renderer/dom-fonts.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 51
+shell/meta-tracker.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-175
+shell/system-defaults.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-2,551,558,571-572,574,594,611,632,634,655,657,682,684,880,889-892
+apps/asteroids/app.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 4,28,32
+sdk/platform/native/macos-helper/transport-core.h
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-267
+scripts/native/native-desktop-package-record.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-179
+scripts/native/desktop.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-932
+sdk/gui/environment-overlays.test.ts
+  s_49bd0ea9b4af48::t_7e17813bb4180f 101
+  s_49bd0ea9b4af48::t_fffb8ff130a855 28-29,51,53,109,130,135,155,213,217
+apps/atlas/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 13,17,19
+sdk/system/scripting/apps.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 39-41,102-106
+apps/atlas/map-canvas.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 149
+sdk/platform/renderer/canvas-surface-contract.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-67
+scripts/e2e/fixtures/canvas-host.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 19-33,35-37,40-42,51,57,72-74,100,118-121,163,166-167,264-268,287-289,301-305,322-324,330-334,367,388-390,397-401,416-419,427-429,434-438,452-454,458-462,468,496-498,505-509,521-524,528,533-536,563-565,570-574,607-609,614-618,629,649
+  s_49bd0ea9b4af48::t_8f0a1803e61b5a 475-477,481-485,491
+sdk/wren/generated/gui/toolkit/Box.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 60
+apps/wrench/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1,1280
+sdk/platform/native/macos-helper/desktop-catalog-input-fixture.h
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-71
+sdk/system/tray.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 6-7
+.claude/rules/wine.md
+  s_49bd0ea9b4af48::t_fffb8ff130a855 21-26,43-52
+docs/native-desktop-completion-plan.md
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-1097
+shell/browser-rollback.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-191
+sdk/platform/renderer/desktop-icon-contract.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-50
+sdk/platform/native/skia/metal.mm
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-436
+sdk/system/windows/internal/window-state.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-42
+sdk/system/icons.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 46-47,51-57,60
+sdk/platform/renderer/window-frame-renderer.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 237-243
+sdk/system/identity/internal/identity-persistence.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-41
+blog/2026-09-26-brush-outside-the-browser.md
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-307
+apps/solitaire/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 9,40,136
+apps/wine/wine-worker-shell.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 28-34,74-79,196-197,375,454,491,542,791-795,1101-1111,1320
+scripts/native/build-skia-dependencies.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-204
+apps/tetris/app.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 4,39,43
+apps/settings-speech/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 6,10,12
+scripts/native/probe-macos-helper-phase1.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-682
+scripts/renderer/check-native-desktop-inventory.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-148
+sdk/system/awareness/internal/game-activity.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-73
+sdk/system/windows.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-6,8-15,19,22,33-34,37-38,41-42,45-46,50,53,61,64,67-68,71-72,75-76,81,84-85,88-89,92-93,96-97,100-101,104-105
+sdk/system/documents/internal/document-close-lifecycle.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-85
+docs/renderer-capability-matrix.md
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-444
+scripts/e2e/fixtures/canvas-host.html
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-29
+sdk/platform/renderer/skia-text.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 6,8,103,105,385,392,396,546-662
+apps/classicube/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1,17,22,27
+apps/executor/mac-volume-servicer.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 75
+sdk/platform/renderer/dom-renderer.ts
+  s_49bd0ea9b4af48::t_1d2be5b2f390e7 9
+  s_49bd0ea9b4af48::t_fffb8ff130a855 98-99,110,124-125,149,280-298,744,772,1438,2675-2679,2814-2821,2824-2827,2829,3075-3076,3124,3222-3227,3235,3640,3649,4372-4382,4397,4749,4751-4755,4777-4778,4789,4791,4796-4797,4800-4805,4817,4824,4826,4831-4832,4835-4841,4850,4872,5511,5562,5585-5601,6181,6425-6426
+apps/doom/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 14,19,28
+sdk/platform/theme-palette.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 109-118
+sdk/platform/clipboard.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-61
+sdk/platform/native/macos-helper/phase2-sdl-surface.cc
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-1815
+sdk/wren/gen/not-generated.ts
+  s_49bd0ea9b4af48::t_c625f1adcea847 55-58
+  s_49bd0ea9b4af48::t_11972701bd266f 54
+sdk/system/apps/internal/app-runtime.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-1489
+apps/hearts/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 6,15,29
+apps/glyphs/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 8,12,14
+scripts/check-canvas-capability-declarations.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-87
+scripts/e2e/v86-mouse-abs.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 72,83-84
+apps/calendar/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 8-10,60,78
+scripts/native/build-macos-host.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-88
+sdk/system/vnet/wan/config.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-2,17-23
+sdk/platform/renderer/desktop-bootstrap.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-23
+shell/taskbar/task-buttons.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1,16,21-52
+sdk/platform/native/macos-helper/README.md
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-409
+sdk/system/appearance/internal/cursor.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 13-30
+scripts/native/probe-macos-helper-phase2-calc.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-310
+sdk/platform/display.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-47
+apps/wine/worker/protocol.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 105-106,331-340,522
+sdk/platform/canvas.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 2,51-62
+  s_49bd0ea9b4af48::t_6d36d724260269 63-64
+shell/desktop/surface.ts
+  s_49bd0ea9b4af48::t_8a999b4efc3389 402-405
+  s_49bd0ea9b4af48::t_251a891f074ea1 14
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-13,15-401,406-416
+apps/wasm4/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 11,16,24
+sdk/system/windows/internal/window-mount-cache.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-191
+apps/surf/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 7,13,16
+scripts/native/native-desktop-entry-ownership.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-90
+shell/bootstrap-files.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-23
+shell/taskbar/show-desktop-instance.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-124
+scripts/e2e/v86-vsock.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 55,65-66
+scripts/native/helper-phase1-fault-fixture.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-29
+scripts/native/native-desktop-frame-publisher.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-192
+docs/renderer-recovery-status.md
+  s_49bd0ea9b4af48::t_fffb8ff130a855 3-8
+sdk/platform/local-storage.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-2,10,20,24,28,33
+sdk/system/windows/internal/semantic-window.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 5,16,27-33,36-37,45-46,53-54
+sdk/platform/native/native-desktop-value-adapter.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-830
+shell/bootstrap-storage.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-5
+shell/app-table.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 17,131,242
+apps/slide/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 441,553-554
+sdk/system/windows/internal/detach-settlement.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-70
+scripts/wasm-worker-spike.html
+  s_49bd0ea9b4af48::t_fffb8ff130a855 7
+fonts/licenses/Share-Tech-Mono-OFL.txt
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-93
+apps/mines/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 21
+apps/settings-sync/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1,6,8
+apps/arkanoid/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 20
+shell/screensaver-runner.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 8-14,19-20,36-53
+  s_49bd0ea9b4af48::t_6ce3e7d6f2840e 54-55
+shell/taskbar/tray.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1,6-9,17-25,39,78,83,95,100,119,122-149
+  s_49bd0ea9b4af48::t_7ff86ca8c849b8 51-56,110-114
+  s_49bd0ea9b4af48::t_86bdebe52b2d90 150
+scripts/native/package-native-probe-app.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-214
+apps/stickies/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 377,746-747
+sdk/gui/semantic-key-routing.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-399
+sdk/system/dialog/internal/file-picker-browse.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 59,61-66
+sdk/system/files/internal/vfs-instance.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-187
+scripts/e2e/wine-ws2-surface.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 66,73-76
+scripts/native/build-macos-helper-input-slice1.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-184
+scripts/native/native-desktop-development.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-81
+sdk/platform/renderer/skia-button-input.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 31
+sdk/gui/internal/focus-scope.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 53-71
+scripts/e2e/tinyemu-ctl.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 36-37,40,43,53-54
+apps/tama/README.md
+  s_49bd0ea9b4af48::t_fffb8ff130a855 8
+apps/wine/settings.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 40-55
+sdk/platform/native/skia/ffi.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-1233
+sdk/system/apps/internal/app-service-test-fixture.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-22
+sdk/platform/native/macos-helper/transport-core-test.cc
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-532
+apps/chomp/app.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 4,26,30
+apps/usage/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 4,9,11
+sdk/platform/renderer/skia-slider.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 332
+scripts/native/lifecycle-worker.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-13
+shell/taskbar/tray.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1,5-10
+sdk/platform/canvas.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 126-134,137-138
+apps/settings-network/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 7,11,13
+scripts/native/native-desktop-package-record.test.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-181
+sdk/platform/storage-host.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-80
+shell/desktop/drag.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-42
+shell/desktop/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 48,51,54,144-197,199,207,209-214,216-218,220-236,238-254,256,258-272,274-300,303-306,308-318,328-332,334-347,359-375,377,379-388,392-425,427-430,434-449,451-461,463-474,476-489,491-509,511-520,523-570,572-576,578-637,639-650,652-655
+  s_49bd0ea9b4af48::t_c4e23c38487af9 71,319-327,348-358
+apps/dosbox/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 12,17,29
+sdk/platform/native/macos-helper/phase2-pattern-helper.cc
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-2270
+sdk/system/dialog/internal/open-dialog.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-4,408,411-412
+sdk/system/documents.ts
+  s_49bd0ea9b4af48::t_c1760f5f294d7a 42,128
+  s_49bd0ea9b4af48::t_fffb8ff130a855 29-31,63,65-81,91-92,109-110,116,123-126,150-153,225,311-313,324-326,340-342,513-516,519-526,529,546,548,563,589-590,592,596-598,610,614-615,618,620,622,631,636,646,665,671-673,675-676,680,682-693,696,741,743,752,756,772-778,805,811,821,841,845-846,853,867,877
+  s_49bd0ea9b4af48::t_2ac5a07dfbabc6 200-202,243-245,355,697,702-708
+sdk/platform/renderer/window-effects-contract.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 3,7-19,30,32,34-36,72-74,76-82
+scripts/e2e/keyed-lan-cross-pc.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 43-44
+sdk/platform/native/macos-host/README.md
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-111
+sdk/platform/renderer/skia-window-context.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-261
+sdk/system/files/internal/open-write.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 134-135,140-141,143,148-151,164,237,248,252
+scripts/native/skia-dependencies.test.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-170
+blog/2026-09-26-wallops-crosses-the-bridge.md
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-102
+sdk/platform/renderer/skia-window-collapse-text.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-138
+sdk/platform/ui-keyboard-sequence.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-1462
+sdk/system/scripting/internal/system-events.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 19-21,25,92,94-96,111-127,129-133,135-140,142-155
+sdk/system/windows/internal/window-system-events.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-7
+sdk/platform/renderer/browser-keyboard-composition.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-215
+shell/desktop-ui-disposal.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-40
+docs/superpowers/specs/2026-08-14-retained-ui-kernel-design.md
+  s_49bd0ea9b4af48::t_fffb8ff130a855 30
+apps/clock/view.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 113
+scripts/native/native-desktop-catalog-child.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-947
+shell/desktop/marquee.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-50
+sdk/gui/internal/widgets/canvas.test.ts
+  s_49bd0ea9b4af48::t_3d0250b7d5699f 6,13-14,351-440
+sdk/platform/renderer/dom-ui-environment.ts
+  s_49bd0ea9b4af48::t_16abd03e1be33b 60
+  s_49bd0ea9b4af48::t_fffb8ff130a855 2-3,13-16,20-45,47-59,61-70,74-75
+sdk/system/chat-proxy/internal/chat-bridge.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 226-246
+apps/burst/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 414,474-475
+scripts/native/native-desktop-development.test.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-100
+sdk/system/files/internal/broadcast.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 11,13-15,19,22-24,26-46
+shell/awareness.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-68
+apps/groove/store.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-2,5,7-13
+scripts/native/build-macos-sdl3.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-123
+sdk/platform/native/macos-helper/native-input-codec.h
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-226
+apps/brush/brush-window.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 2-4,12,24,26-37,52-55,86,93-96,130,134,139,145-179,202-215,221,223,237,239-244,247,264-278,280-282,284,286-290,292-312,314-334,336-352,354,361,363-364,372,378-379,381-384,389-395,399,403-464,466,469-470,475-481,492,503,510-511,525-526,530,533,541,545,550,552,557,560-569,590,596-608,616-625,627-636,638-647,649-650,654-662,666-676,686-703,754,757,760-762,764-765,775,818,823,852-855,858-860,863,865
+  s_49bd0ea9b4af48::t_c88c5502628adf 15,17-22,182-183,185-187,200-201,279,283,285,291,313,335,770,774,856-857
+apps/snake/app.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 4,26,30
+apps/tic80/tic80-window.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 236
+scripts/native/package-macos-helper-phase2-pattern.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-146
+apps/tasks/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 8,16,19
+sdk/system/files/internal/user-fs-conformance.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-139
+sdk/platform/native/macos-helper/phase2-codec.h
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-197
+sdk/system/files/internal/broadcast.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 9-11,15-21,26,31-38
+apps/filer/filer-window.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 115,473-474
+sdk/platform/renderer/skia-pointer.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 421,458,485-486,508-510,540,584-735,741,889,901-1343
+shell/file-manager/properties-window.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 21,24,302,368,380,382-383
+docs/renderer-step5-remaining-audit.md
+  s_49bd0ea9b4af48::t_fffb8ff130a855 3-8
+sdk/gui/internal/mounted-slider-input.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 73-76,103,110,316,359
+apps/machines/backends/qemu.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 249
+apps/flash/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 8,13,17
+sdk/platform/native/macos-helper/helper-process.cc
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-166
+sdk/platform/renderer/dom-bootstrap.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 8-10,12-18,22-46,49-50,52-70
+sdk/system/windows/internal/window-policy-state.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 2,6,12,20-21,31-33,35-37,41-42,48-53,55-60,64,67-68,72-73,75-76
+apps/calc/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 6,11,13
+docs/native-desktop-manual.md
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-92
+sdk/platform/native/macos-helper/native-input-state.h
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-188
+sdk/lib/toy-shell/internal/types.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 88
+sdk/platform/renderer/skia-paragraph.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 2-4,6-8,138-152,166-167,193-194,221-222,304-305,327-340,342-343,345,358,386,388-390,392-400,402,487-518,525,532,544-554,659-687,689-725,731,735-743,1089-1097
+  s_49bd0ea9b4af48::t_d0cc4ea1a7da54 824-825,902-903
+  s_49bd0ea9b4af48::t_8d1a1f5ae063a1 223-225,467-468,594-595,623,639,643,657,688
+sdk/system/files/internal/files-binding.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-45
+sdk/system/screensaver/internal/policy.ts
+  s_49bd0ea9b4af48::t_dad764311f14c0 169-170,174-181,201,208-211
+apps/dosbox/dosbox-window.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 123
+apps/brush/strokes.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 7-8,22-26,39-225,228,237,240-246,250-256,259-268,272-281,285,288,292-298
+sdk/platform/renderer/skia-checkbox.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 259
+apps/retro/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 10,15,22
+sdk/system/apps/internal/desktop-runtime-context.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-600
+shell/awareness.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 7-10,40,47-48,78-86,88-105,107-116,118-123,125-128,130-138,144-151,157
+sdk/platform/window.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 283-287,296-302,371-373,387-389,410-412,415-416,604-702
+scripts/native/build-macos-helper-phase2-slice1.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-231
+sdk/platform/native/macos-helper/native-input-integration.h
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-87
+sdk/system/neighbors/identity.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 21-25,44-51,55-59,62-66,77,82,84,86,112,127,132,144,153,158,174,180,185
+scripts/native/probe-macos-helper-phase2-pattern.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-838
+sdk/platform/native/macos-helper/phase2-presentation.h
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-183
+apps/scribe/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 325,376-377
+sdk/platform/native/macos-helper/phase2-appkit-surface.h
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-30
+sdk/wren/generated/gui/toolkit/host.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 2021-2022
+scripts/e2e/retained-dom-renderer.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 29-79,563,565,643,664,671,673,788,1366,1368,1390,1393,1552-1553,1585,1630,1632,1663,1676,1679,1747,1751,1754,1822,1826,1829,1846,1865,1868,1981,1984,1987,1991,1993,1996,2068
+scripts/native/helper-phase1-child.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-175
+scripts/native/probe-macos-helper-phase2-desktop.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-564
+shell/screensaver-runner.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 21,25-28,45-49,53-55,65-69,73-75,98-103,123-125,132-133,137-139,142,148,151-155,158-173,175-199,201-207,209-214,216-245,247-319,329-335,343-345,349-356,363-366,371-376,378-386,388
+apps/settings-security/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 5,9,11
+apps/amp/amp-window.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 274
+apps/tic80/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 16,21,31
+sdk/system/windows/internal/desktop-input-router.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-578
+sdk/wren/generated/system/files/FileSession.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1
+sdk/platform/renderer/browser-ui-services.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 2,4,13,88,99,131-141,143-148,153-155
+  s_49bd0ea9b4af48::t_339c65e09c972b 61-63,149-150
+sdk/platform/renderer/skia-radio.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 56
+sdk/system/files/internal/user-fs-core.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-375
+sdk/platform/files.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 55-59
+shell/desktop/drag.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-54
+shell/tray/yorenet-status.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 17,283-285,329
+sdk/gui/widget-kernel.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 24-32,40-50,541-711,943-966,1217-1401
+  s_49bd0ea9b4af48::t_e31e8b07fb0aaa 1402
+apps/executor/wallops-package.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-13
+shell/desktop-session.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-129
+shell/taskbar/start-menu.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1,5-6,22,24-61,63,67
+sdk/platform/native/macos-helper/desktop-catalog-input-sdl.cc
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-184
+scripts/native/helper-phase2-pattern-child.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-595
+sdk/system/files/internal/backends/native-sqlite-user-fs.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-943
+shell/taskbar/clock.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1,6-16
+shell/meta-tracker.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 42,44-66,69-121,123-134
+sdk/platform/renderer/skia-renderer.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 5,10,32-37,54,57,78,81-82,102,115,128-148,151-197,232-236,238,249-250,255,259-260,280,295-297,347-355,431-469,498-499,877,879-904,917,943-944,973-991,1115,1122,1225-1227,1229-1232,1240-1241,1243-1244,1246-1251,1410,1428-1447,1449-1456,1460,1463,1465-1466,1468-1469,1474-1489,1520-1523,1546-1583,1638-1662,1671-1728,1730-1738,1744-1756,1798,1918-1921,1925,1941-2007,2278-2279,2330-2331,2504,2569-2797,2799-2800,2802,2804-2812,2817-2839,2847,2850,2854-3260,3268,3271-3277,3282-3283,3286-3297,3307-3325,3327-3330,3359-3360,3365-3368,3370,3375,3379,3384,3389,3393,3422-3540,3548-3555,3574,3592-3595,3603,3609,3613,3625,3650-3654,3679-3680,4106-4107,4118,4123,4142-4155,4157-4158,4177,4190
+docs/superpowers/specs/2026-08-12-627-window-mechanics-policy-split.md
+  s_49bd0ea9b4af48::t_fffb8ff130a855 59,591,878,1071,1209
+fonts/core-renderer-metadata.json
+  s_49bd0ea9b4af48::t_fffb8ff130a855 46-56
+sdk/platform/renderer/skia-canvas-scene.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-541
+shell/desktop-session-fixture.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-183
+sdk/gui/canvas-surface.ts
+  s_49bd0ea9b4af48::t_2a8cb0b325918c 32
+  s_49bd0ea9b4af48::t_0856048fad5682 3-4,20,126-142
+  s_49bd0ea9b4af48::t_1588d0aab1fd06 143
+scripts/native/input-values.test.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-17
+apps/walls/app.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 4,28,32
+shell/taskbar/show-desktop.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 4
+apps/snake/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 22
+sdk/platform/renderer/native-font-collection.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-4
+sdk/platform/storage-host.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-35
+scripts/e2e/fixtures/canvas-keyboard-owner.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-51
+sdk/system/identity/internal/browser-identity-persistence.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-62
+sdk/platform/native/macos-helper/phase2-presentation.cc
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-127
+sdk/platform/native/skia/ffi.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-262
+apps/wine/wine-common.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 198-203
+sdk/platform/renderer/skia-capability-admission.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-75
+scripts/native/run-native-calc.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-507
+sdk/lib/linux/internal/wayland-window-host.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 13-14,82,103-105,110-112,114-117
+sdk/system/apps/internal/app-runtime-events.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-2
+sdk/platform/renderer/skia-paragraph-cache.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-470
+sdk/system/documents/internal/document-history.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1,196-198
+sdk/platform/renderer/scene-layout.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 626-864
+sdk/system/files/follow.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1,9,16,21,40,45-49,52-54,56,61-64,68-77
+sdk/system/windows/internal/window-system-constants.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-14
+sdk/system/files/internal/file-creator.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 23
+shell/main.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-5,20-21,29,32,34,39-75,78-96,98
+sdk/platform/native/native-sdl-shortcut-key.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-393
+docs/native-desktop-inventory.json
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-3158
+sdk/gui/internal/mounted-slider-controller.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 151,180-186,307-309
+  s_49bd0ea9b4af48::t_abfe1c22617850 310-311
+scripts/native/desktop.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-383
+sdk/platform/renderer/skia-file-drag.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-581
+sdk/platform/native/macos-helper/native-input-sdl.cc
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-117
+sdk/platform/native/skia/bindings.cc
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-992
+docs/run-dialog-special-cases-audit.md
+  s_49bd0ea9b4af48::t_fffb8ff130a855 3-9
+apps/machines/backends/minivmac.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 62
+sdk/gui/internal/widgets/window.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 297,300,302-304,398-401,701,718,720-723,725-727,776,781,786-789,792,990-991,996,998-1004,1019-1022
+  s_49bd0ea9b4af48::t_c625f1adcea847 38,162-165,170-171,258-259,262,719,724,785,1018
+sdk/platform/renderer/window-effects.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 12,14-20,36-46,50
+shell/taskbar/start-menu-instance.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-102
+shell/taskbar/task-preview.ts
+  s_49bd0ea9b4af48::t_7ff86ca8c849b8 82,92,102,137,156
+  s_49bd0ea9b4af48::t_fffb8ff130a855 97
+docs/superpowers/specs/2026-07-25-vfs-large-files-and-app-storage.md
+  s_49bd0ea9b4af48::t_fffb8ff130a855 75
+apps/tuxracer/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 10,15,23
+scripts/e2e/v86-clipboard.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 64,74-75
+shell/window-shortcuts.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 13,15,21,24-25,38
+scripts/native/verify-macos-helper-phase2-brush.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-78
+sdk/platform/native/macos-helper/desktop-catalog-checkpoint.cc
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-361
+sdk/platform/native/macos-helper/phase2-pattern.cc
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-369
+sdk/platform/native/macos-helper/protocol.h
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-125
+sdk/platform/native/macos-helper/phase2-test.cc
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-849
+shell/screensaver-runner-ownership.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-230
+docs/renderer-correction-plan.md
+  s_49bd0ea9b4af48::t_fffb8ff130a855 3-8
+sdk/wren/generated/system/files/FileWatch.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1
+scripts/native/skia-brush.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-58
+apps/chirp/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 6,24,67
+sdk/platform/native/macos-helper/phase2-surface-session.h
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-151
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-839
+sdk/platform/input.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 12,46-69,71-74,85-88,94-113,125,136-140,191,245,270,283,295,343
+  s_49bd0ea9b4af48::t_e49f958b8abec5 255
+apps/turing/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 14
+sdk/platform/renderer/skia-canvas.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-231
+sdk/system/windows/internal/activation.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 2-7,9,11-24,26-28,31,33-49,51-61,63-73,75-79,81-84,86-89,91-94,96-103,107-114,117-130,132-160,163-169,171-174,176,180-206,209-229,232-266,269-287,290-314,317-364,368-384,388-402,405-415,417-458,460-506
+scripts/renderer/native-desktop-inventory.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-428
+scripts/e2e/fixtures/styled-text.html
+  s_49bd0ea9b4af48::t_8f0a1803e61b5a 13,17
+sdk/platform/renderer/dom-window-effects.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 29,538,541-545,574-575
+sdk/platform/native/macos-helper/protocol.cc
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-230
+sdk/platform/renderer/window-frame-renderer.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 42-62
+sdk/system/files/internal/changes.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-130
+sdk/system/vnet.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 233-234,398-414,417,419-421,435,444,455,490,492,602,623,630,643-645,650-657,660-683,688,690-691
+shell/startup.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 17
+apps/chopper/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 11,16,25
+sdk/platform/renderer/canvas-surface-contract.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-31,35-41,58-66,68-111
+  s_49bd0ea9b4af48::t_7da966993b381a 32-34,42-57,67
+sdk/system/apps/internal/app-catalog.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-148
+apps/brush/brush-window-skia.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-490
+sdk/system/dialog.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 45-46,481,527-528
+apps/executor/rootless-window.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 27,33-37,300,400-408,412,465,486-490,594-603,724,741-756,785-787,1170-1193,1198-1210,1228
+apps/cam/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 2,19,21
+sdk/system/files/internal/user-fs-core.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-221
+sdk/system/windows/internal/window-actions.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-27,29-469,472-504,511,523-573
+  s_49bd0ea9b4af48::t_d35f31ac86f353 28,470-471,505-510,512-522
+sdk/system/windows/internal/window-instance.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-3,15,22,25-27,31,35,38,45-46,50,53,56
+sdk/gui/internal/button-behavior.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 153-170
+sdk/platform/native/macos-helper/phase2-pattern-helper.h
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-20
+apps/butler/store.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-2,12-17,20
+  s_49bd0ea9b4af48::t_29ad6d6c3c557b 21
+sdk/system/apps.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-18,21-50,60-67,79-92,105-106,118-155,157-158,160-161
+docs/superpowers/specs/2026-07-27-machines-basiliskii-backend-design.md
+  s_49bd0ea9b4af48::t_fffb8ff130a855 6,35,70
+scripts/native/native-desktop-value-adapter.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-1034
+sdk/gui/internal/mounted-check-input.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 45,96,98,103-108
+sdk/platform/native/macos-helper/phase2-sdl-surface.h
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-70
+sdk/platform/renderer/canvas-surface.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 5-11,68-75,96,98-100,108,124-125,129,204-206,218-220,224,229-230,242,521-522,541-568,578-619
+  s_49bd0ea9b4af48::t_bd8fee0726fcf9 404
+  s_49bd0ea9b4af48::t_b1a0344500222b 13,62-67,102-103,110-123,130-137
+  s_49bd0ea9b4af48::t_1ea255e6410f44 620
+docs/superpowers/specs/2026-06-21-machines-vm-app-design.md
+  s_49bd0ea9b4af48::t_fffb8ff130a855 172
+sdk/system/files/internal/user-fs-contract.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-92
+docs/renderer-reorientation-20260919.md
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-351
+shell/desktop-ui-disposal.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-67
+apps/invaders/app.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 4,26,30
+sdk/platform/renderer/color-scheme-preview.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 10,28
+apps/brush/strokes.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 2-4,6-12,14-31,33-38,57-74,76-79,81-125,127-135
+sdk/system/apps/internal/desktop-runtime-composition.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-268
+apps/omnia/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 5,9,11
+apps/beacon/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 4,8,10
+sdk/platform/renderer/desktop-bootstrap.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 5-6,16-18
+sdk/system/vnet/internal/guest-services.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-16
+apps/spin/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 7,11,13
+scripts/native/launch-macos-native-desktop.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-119
+sdk/platform/native/macos-helper/desktop-catalog-checkpoint-test.cc
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-371
+sdk/gui/internal/input-routing-scope.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-6,8-18,35,46-67,81-93,99-100,119-120,124,127,129-343,349-352,354-355,358,362-365,377,380-385,396-399,430,438
+docs/native-brush-manual.md
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-45
+sdk/platform/native/macos-helper/phase2-state.h
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-248
+apps/pinball/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 8,16,23
+sdk/platform/renderer/browser-keyboard-composition.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-529
+fonts/CORE-RENDERER-SOURCE.md
+  s_49bd0ea9b4af48::t_fffb8ff130a855 12,14,82-92
+sdk/platform/renderer/glyph-layout.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1,67,71
+apps/settings-screensaver/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 5,9,11
+apps/arkanoid/app.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 4,26,30
+scripts/e2e/v86-audio.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 50,61-62
+scripts/native/native-desktop-manual-launch.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-120
+sdk/system/files/internal/files-binding.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-46
+sdk/system/vnet/internal/services.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 12-15,424-434
+sdk/system/windows/internal/desktop-window-binding.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-40
+sdk/platform/native/macos-helper/native-input-codec.cc
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-564
+sdk/system/apps/internal/app-window-context.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-74
+apps/page/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 395,448-449
+apps/text/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 411,855-856
+shell/system-defaults.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-105
+sdk/platform/renderer/glyph-contract.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 3-4,12-13
+scripts/native/native-sdl-shortcut-key.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-370
+apps/machines/backends/basiliskii.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 144
+sdk/system/apps/internal/desktop-runtime-composition.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-293
+sdk/system/files/internal/changes.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 10-11,19-35,51,61,67
+apps/teapot/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 6,23,33
+shell/boot-session.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 28,30,148-151,221,323,337,458,461,534,542
+shell/screensaver-keyboard-shield.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-159
+apps/slide/slide-window.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-24
+sdk/platform/native/macos-helper/phase2-state.cc
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-696
+scripts/native/calc-frame-queue.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-65
+apps/flick/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 7,11,13
+sdk/platform/renderer/file-transfer-contract.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 15-16,36,38-44
+apps/scummvm/scummvm-window.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 215
+shell/tray/yorenet.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 16,207-208,210-226
+  s_49bd0ea9b4af48::t_f3b8a7176e7711 209
+scripts/native/probe-native-sqlite-user-fs.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-461
+scripts/native/build-macos-helper-phase2-pattern.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-137
+sdk/system/vnet/internal/guest-services.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 23-24,73-76,92-94,103-108,111-115
+shell/desktop/context-menu.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 70-71,73,87-90
+sdk/system/windows/internal/desktop-input-router.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-953
+shell/desktop/marquee.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-56
+sdk/platform/native/skia/abi.h
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-351
+sdk/platform/native/macos-helper/transport-addon.cc
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-534
+scripts/native/package-macos-helper-phase2-sdl.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-352
+sdk/system/vnet/internal/lifecycle-disposal.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-137
+scripts/native/native-desktop-frame-publisher.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-154
+apps/machines/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 16,22,111,1085,1142-1143
+sdk/platform/clipboard.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-16,21,32,78-81
+apps/mandelbrot/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 129
+sdk/system/documents/internal/document-files.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-100
+sdk/system/windows/internal/semantic-window-mounts.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-471
+sdk/gui/internal/widgets/lcd-device.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 21
+sdk/system/files/internal/native-vfs.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-21
+sdk/platform/renderer/dialog-host.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 2-218
+sdk/platform/native/macos-helper/phase2-pattern-addon.cc
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-1710
+scripts/native/build-skia-ffi.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-121
+sdk/platform/ui-environment.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 2,37-38
+scripts/native/probe-appkit-tracking.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-173
+sdk/platform/native/macos-helper/phase2-sdl-cocoa.mm
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-102
+sdk/system/windows/internal/window-placement.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-130
+apps/executor/settings.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-2,14-20,23
+  s_49bd0ea9b4af48::t_3241a77e04e36d 24
+sdk/platform/native/macos-helper/desktop-catalog-input-sdl.h
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-25
+scripts/native/input-values.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-8
+sdk/system/windows.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-6,10,16,19-23,25-67,69-83,89-105,107,122,124-126,130,138-139,152-192,197,199,212-218,220,225-277,281-284,286-289,296,308,311-314,316-319,332-365,369-373,375-378,381
+scripts/native/native-desktop-manual-launch.test.mjs
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-163
+sdk/system/scripting/internal/system-events.test.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-98
+scripts/native/native-desktop-catalog-child.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-1456
+sdk/platform/renderer/types.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 58-62,108,117,821,823-826,964,1182,1377,1895,2019-2020,2023,2030,2499,2613-2620,2629-2630,2646-2649
+  s_49bd0ea9b4af48::t_bd8fee0726fcf9 809-820
+scripts/native/helper-phase2-desktop-child.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-695
+apps/wire/index.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 2,30,107
+shell/screensaver-keyboard-shield.ts
+  s_49bd0ea9b4af48::t_fffb8ff130a855 1-81
+vendor/executor/SOURCE.md
+  s_49bd0ea9b4af48::t_fa20d33b1ea78d 35
+vendor/executor/apps/customize-wallops.mjs
+  s_49bd0ea9b4af48::t_29a23f8794bad7 1-45
+vendor/executor/executor.mjs
+  s_49bd0ea9b4af48::t_cc51cea6fa2c27 2-23
+vendor/skia/LICENSE
+  s_49bd0ea9b4af48::t_37ec4034da9b28 1-29
+vendor/skia/SOURCE.md
+  s_49bd0ea9b4af48::t_ebc049d143fad6 1-72
+vendor/skia/manifest.json
+  s_49bd0ea9b4af48::t_e389f5707f44e1 1-46
+vendor/skia/native.gn
+  s_49bd0ea9b4af48::t_a5b1fbed903279 1-39
+vendor/tcpip/SOURCE.md
+  s_49bd0ea9b4af48::t_6022116ee6d410 3
+vendor/tcpip/build-js.sh
+  s_49bd0ea9b4af48::t_870a040a21592e 12
+vendor/tcpip/build-wasm.sh
+  s_49bd0ea9b4af48::t_8fc3791a68104e 13
+vendor/wine-assembly/SOURCE.md
+  s_49bd0ea9b4af48::t_6c96f3e763fab5 12,33,211-261,272,275-278
+vendor/wine-assembly/fetch.sh
+  s_49bd0ea9b4af48::t_175037630404c9 19,54-55,64-65
+vendor/wine-assembly/host.js
+  s_49bd0ea9b4af48::t_ddbde13a2369fd 1903-1907
+vendor/wine-assembly/icons/system/UPSTREAM.md
+  s_49bd0ea9b4af48::t_bab4cac72bd831 1-25
+vendor/wine-assembly/lib/hlp-parser.js
+  s_49bd0ea9b4af48::t_5fc555e7c1d838 366
+vendor/wine-assembly/lib/host-imports.js
+  s_49bd0ea9b4af48::t_bc9bec1319b9a3 1643-1649
+vendor/wine-assembly/lib/process-boot.js
+  s_49bd0ea9b4af48::t_9d9da9a777a34c 29-36,463
+vendor/wine-assembly/lib/region-map.generated.js
+  s_49bd0ea9b4af48::t_fa9dfb7f9e8201 49-52,89-95,271
+vendor/wine-assembly/lib/renderer-input.js
+  s_49bd0ea9b4af48::t_6c65829e722b32 1662-1673,1927,1929,1933-1940,1962,1965,1979,1997-1998,2256-2262,2593-2598,3264-3265,3326-3341
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "cb8fbc863590432297015de7e44914de968fe086",
+  "prompts": {},
+  "sessions": {
+    "s_49bd0ea9b4af48": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56662c3c-7764-4970-9978-bf90b9093f02",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

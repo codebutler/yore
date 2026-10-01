@@ -2,7 +2,7 @@
 // show/hide/isVisible/openFile/onQuit onto one Wrench run in "app" mode.
 import { describe, expect, test } from "bun:test";
 import type { Window } from "../../gui/toolkit.ts";
-import { madeAppInstance, type MadeAppDeps } from "./made-app.ts";
+import { madeAppInstance, madeVisualInstance, type MadeAppDeps } from "./made-app.ts";
 import { blankProject } from "./project-model.ts";
 import type { RunCallbacks, RunHandle, RunInfo, RunState } from "./runtime.ts";
 import type { ProgramIntent } from "../../system/program/internal/program.ts";
@@ -79,7 +79,13 @@ function harness(
       log.push(`alert:${message}`);
     },
   };
-  return { runs, log, showing, app: madeAppInstance("droplet:Clock", deps) };
+  return {
+    runs,
+    log,
+    showing,
+    deps,
+    app: madeAppInstance("droplet:Clock", deps),
+  };
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -192,5 +198,55 @@ describe("made app lifecycle", () => {
     await h.app.show();
     expect(h.log).toEqual(["new window"]);
     expect(h.runs[0]!.intents).toEqual([{ kind: "launch" }]);
+  });
+});
+
+describe("made visual lifecycle (G5)", () => {
+  test("start is active at once and starts one run shown full-desktop as its kind", async () => {
+    const h = harness();
+    const game = madeVisualInstance("droplet:Clock", "game", h.deps);
+    game.start();
+    // Before the project has even loaded: a second start and the
+    // wallpaper picker's poll see it running.
+    expect(game.isActive()).toBe(true);
+    game.start();
+    await flush();
+    expect(h.runs).toHaveLength(1);
+    const desktop = h.runs[0]!.info.desktop!;
+    expect(desktop.kind).toBe("game");
+    // Escape leaves through the registry (quitApp), which stops it.
+    desktop.onExit();
+    expect(h.log).toEqual(["quit"]);
+  });
+
+  test("stop ends the run once; the registry's stop after it is a no-op", async () => {
+    const h = harness();
+    const saver = madeVisualInstance("droplet:Clock", "saver", h.deps);
+    saver.start();
+    await flush();
+    saver.stop();
+    saver.stop();
+    expect(saver.isActive()).toBe(false);
+    expect(h.log).toEqual(["end"]);
+  });
+
+  test("the run ending by itself quits the app", async () => {
+    const h = harness();
+    const wallpaper = madeVisualInstance("droplet:Clock", "wallpaper", h.deps);
+    wallpaper.start();
+    await flush();
+    h.runs[0]!.cb.state("ended");
+    await flush();
+    expect(wallpaper.isActive()).toBe(false);
+    expect(h.log).toEqual(["quit"]);
+  });
+
+  test("stopped before the project loads, it never starts a run", async () => {
+    const h = harness();
+    const game = madeVisualInstance("droplet:Clock", "game", h.deps);
+    game.start();
+    game.stop();
+    await flush();
+    expect(h.runs).toHaveLength(0);
   });
 });

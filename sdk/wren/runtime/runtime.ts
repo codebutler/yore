@@ -96,8 +96,13 @@
 
 import type { JsonValue } from "../../std/json-value.ts";
 import { setWindowDrawing } from "../../gui/internal/window-drawing.ts";
+import {
+  mountDesktopLayer,
+  type DesktopLayer,
+  type DesktopLayerKind,
+} from "../../system/wallpaper/internal/desktop-layer.ts";
 import type { KeyStrokeSample, Widget, Window } from "../../gui/toolkit.ts";
-import { Label } from "../../gui/toolkit.ts";
+import { Box, Label } from "../../gui/toolkit.ts";
 import { getProc } from "../../system/apps.ts";
 import { presentToolkitWindow } from "../../system/windows/toolkit-app.ts";
 import { onKeptWindowClosed, windowsKeptOpen } from "../../gui/internal/window-presenter.ts";
@@ -385,6 +390,11 @@ export interface RunInfo {
   /** Reads a library's text (F12); the VFS by default. A made app reads the
    *  copies Make App kept first. */
   readonly readLibrary?: LibraryReader;
+  /** A made game, wallpaper or screensaver (G5): the first form shown is
+   *  put full-desktop as that kind's layer instead of in a window, sized to
+   *  the desktop (its anchored controls follow). `onExit` is the user
+   *  leaving it (a game's Escape). Other forms show in windows. */
+  readonly desktop?: { readonly kind: DesktopLayerKind; readonly onExit: () => void };
 }
 
 /** What one Edit and Continue apply did. */
@@ -502,6 +512,8 @@ interface RunForm {
   host: Form | null;
   /** Its window, while it is on the desktop (shown, or hidden by hide()). */
   win: Window | null;
+  /** The full-desktop layer it shows in instead (a made visual, G5). */
+  layer: DesktopLayer | null;
   /** hide() put it away: still loaded, its window kept. */
   hidden: boolean;
   /** Wrench itself is dropping the window (a hide or unload): its close
@@ -608,6 +620,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       hidden: false,
       dropping: false,
       lastFrame: null,
+      layer: null,
       modal: false,
       focusedId: null,
       keyFrom: null,
@@ -1177,6 +1190,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  blocks it. */
   async function showForm(f: RunForm, modal: boolean, ownerId: string | null): Promise<void> {
     loadForm(f);
+    if (info.desktop && !f.win && (f.layer || ![...forms.values()].some((g) => g.layer))) {
+      showOnDesktop(f, info.desktop);
+      return;
+    }
     if (f.win) {
       if (modal && !f.modal)
         throw new Error(`${f.form.name} is already showing; hide it before showing it modally.`);
@@ -1260,6 +1277,32 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     else view.focusForm();
   }
 
+  /** Put form `f` full-desktop as a made visual's layer (G5): no window,
+   *  the desktop's size, its controls anchored as in a resized window. */
+  function showOnDesktop(f: RunForm, desktop: NonNullable<RunInfo["desktop"]>): void {
+    if (f.layer) {
+      f.hidden = false;
+      f.layer.root.hidden(false);
+      return;
+    }
+    const view = f.view!;
+    const host = new Box().widthSizing("fill").heightSizing("fill");
+    // Its canvases and picture boxes draw in the program's own thread.
+    setWindowDrawing(host, vm?.drawing ?? null);
+    view.attach(host);
+    f.layer = mountDesktopLayer(host, { kind: desktop.kind, onExit: desktop.onExit });
+    f.hidden = false;
+    host.onResize(({ id, width, height }) => {
+      if (id === host.id && width > 0 && height > 0) view.setFormSize(width, height);
+    });
+    dbg("show on desktop", f.form.name, desktop.kind);
+    // A game takes the keys: the first control in Tab order, else the form.
+    if (desktop.kind !== "game") return;
+    const first = [...view.controls.values()].find(canFocus);
+    if (first) first.instance.focus();
+    else view.focusForm();
+  }
+
   /** Where a copy cascades to: 24px down and right of the last shown
    *  window of its design (the default copy included), or null. */
   function cascadeFrom(f: RunForm): { left: number; top: number } | null {
@@ -1274,6 +1317,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
 
   function dropWindow(f: RunForm): void {
+    if (f.layer) {
+      f.view?.detach();
+      f.layer.dispose();
+      f.layer = null;
+    }
     const win = f.win;
     if (!win) return;
     f.win = null;
@@ -1383,6 +1431,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   function raise(): void {
     if (over()) return;
     for (const f of forms.values()) {
+      if (f.layer) f.layer.root.hidden(false);
       if (!f.win) continue;
       f.hidden = false;
       showWindowGroup(f.win);
@@ -1393,6 +1442,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (f.modal)
       throw new Error(`${f.form.name} is a dialog: it ends with close(result), not hide().`);
     dbg("hide", f.form.name);
+    if (f.layer && !f.hidden) {
+      f.hidden = true;
+      f.layer.root.hidden(true);
+      return;
+    }
     if (!f.win || f.hidden) return;
     f.hidden = true;
     hideWindowGroup(f.win);
@@ -1771,7 +1825,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         unloadForm(f);
         return null;
       case "visible":
-        return f.win !== null && !f.hidden;
+        return (f.win !== null || f.layer !== null) && !f.hidden;
       case "key":
         f.key = arg === null || arg === undefined ? null : String(arg);
         return null;

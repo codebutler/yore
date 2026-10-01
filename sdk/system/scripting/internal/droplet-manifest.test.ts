@@ -210,6 +210,22 @@ describe("dropletRegistration", () => {
     );
     expect(row).toMatchObject({ category: "droplet", icon: MADE_APP_ICON });
   });
+  test("a made game, wallpaper or screensaver is that kind, listed where its kind is (G5)", () => {
+    for (const kind of ["game", "wallpaper", "saver"] as const) {
+      const row = dropletRegistration(
+        { type: "wrench", name: "Bouncer.wrench", app: { kind } },
+        false,
+      );
+      expect(row).toMatchObject({ appKind: kind, category: kind });
+    }
+    // Anything else, or an ad-hoc run, is an app in windows.
+    expect(
+      dropletRegistration({ type: "wrench", name: "B.wrench", app: { kind: "x" } }, false),
+    ).toMatchObject({ appKind: "app", category: "app" });
+    expect(
+      dropletRegistration({ type: "wrench", name: "B.wrench", app: { kind: "game" } }, true),
+    ).toMatchObject({ appKind: "app", category: "shell" });
+  });
   test("an ad-hoc run is hidden either way", () => {
     expect(dropletRegistration({ type: "wrench", name: "C.wrench" }, true).category).toBe("shell");
     expect(dropletRegistration({ type: "wren", name: "C.wren" }, true).category).toBe("shell");

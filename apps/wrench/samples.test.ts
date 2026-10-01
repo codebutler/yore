@@ -85,6 +85,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "beat-box.wrench",
     "bill-splitter.wrench",
     "booking.wrench",
+    "bouncer.wrench",
     "bouncing-shapes.wrench",
     "buzz-lounge.wrench",
     "card-file.wrench",
@@ -843,6 +844,17 @@ describe("Tic-Tac-Toe", () => {
     await sample.fire("newButton", "Click");
     expect(sample.get("cell0", "text")).toBe("");
     expect(sample.get("banner", "borderColor")).toBeNull();
+    sample.vm.dispose();
+  });
+});
+
+describe("Bouncer (a made game, G5)", () => {
+  test("its app is a game; in the IDE it loads like any form", async () => {
+    const project = loadProject("bouncer.wrench");
+    expect(project.project.app.kind).toBe("game");
+    const sample = await run(project);
+    expect(sample.vm.errors()).toEqual([]);
+    expect(sample.get("field", "animate")).toBe(true);
     sample.vm.dispose();
   });
 });

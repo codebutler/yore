@@ -110,6 +110,8 @@ export interface DropletRecord {
  *  block (sdk/wren/runtime/project-model.ts AppSpec, validated there): the
  *  registry fields the desktop offers without loading the runtime. */
 export interface MadeAppDecl {
+  /** What it is to the desktop (G5): absent is an app in windows. */
+  readonly kind?: "app" | "game" | "wallpaper" | "saver";
   readonly scheme?: string;
   readonly opens?: readonly string[];
   readonly openExts?: readonly string[];
@@ -229,10 +231,21 @@ export function dropletRegistration(entry: DropletRecord, hidden: boolean) {
   const label = dropletStem(entry.name);
   if (kind === "wrench") {
     const icon = iconBase(entry.icon) || MADE_APP_ICON;
+    // A hidden (ad-hoc) run is always an app in windows.
+    const appKind = hidden ? "app" : madeAppKind(entry.app);
     return {
       kind,
+      appKind,
       label,
-      category: hidden ? "shell" : entry.startMenu === false ? "droplet" : "app",
+      // A visual lists where its kind does: Games, the wallpaper picker, the
+      // screensaver pool (G5).
+      category: hidden
+        ? "shell"
+        : appKind !== "app"
+          ? appKind
+          : entry.startMenu === false
+            ? "droplet"
+            : "app",
       icon,
       fileIcon: icon,
       description: `Made with Wrench (${entry.name})`,
@@ -258,6 +271,13 @@ function iconBase(icon: unknown): string {
   if (typeof icon === "string") return icon;
   const base = icon && typeof icon === "object" ? (icon as { base?: unknown }).base : null;
   return typeof base === "string" ? base : "";
+}
+
+/** What a made app's stamp says it is to the desktop (G5): its `kind`, or
+ *  an app in windows when it says nothing it means. */
+export function madeAppKind(app: unknown): "app" | "game" | "wallpaper" | "saver" {
+  const kind = app && typeof app === "object" ? (app as { kind?: unknown }).kind : undefined;
+  return kind === "game" || kind === "wallpaper" || kind === "saver" ? kind : "app";
 }
 
 /** A made app with no icon of its own wears Wrench's. */

@@ -7,6 +7,8 @@ import {
   STARTUP_MAIN,
   WRONG_VERSION,
   DEFAULT_APP_SPEC,
+  appSpecRecord,
+  parseAppSpec,
   addForm,
   appSpecProblem,
   shareProject,
@@ -187,6 +189,15 @@ describe("blank project / parse / serialize", () => {
       ].join("\n");
     expect(() => parseProject(bad("scheme: 9lives"))).toThrow("is not a URL scheme");
     expect(() => parseProject(bad("launch: sideways"))).toThrow("raise or new-window");
+    expect(() => parseProject(bad("kind: widget"))).toThrow("app, game, wallpaper, saver");
+    expect(parseAppSpec({ kind: "saver" }).kind).toBe("saver");
+    // An app says nothing; a visual says what it is.
+    expect(appSpecRecord(DEFAULT_APP_SPEC)).toBeNull();
+    expect(appSpecRecord({ ...DEFAULT_APP_SPEC, kind: "game" })).toEqual({ kind: "game" });
+    const doc = parseAppSpec({ document: { form: "f_1", label: "Notes", type: "note" } }).document;
+    expect(appSpecProblem({ ...DEFAULT_APP_SPEC, kind: "wallpaper", document: doc })).toContain(
+      "Type must be App",
+    );
     expect(() => parseProject(bad("opens: note"))).toThrow("list of strings");
     expect(appSpecProblem({ ...DEFAULT_APP_SPEC, openExts: [".txt"] })).toContain("extension");
     expect(splitExts(".txt, md")).toEqual(["txt", "md"]);

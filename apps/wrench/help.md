@@ -903,8 +903,14 @@ import "/Home/Library/Wrench/Libraries/Contacts.wrench" for Contacts
 - The import line is the reference: there is no list of libraries anywhere
   else. Delete the line and the project no longer uses the library.
 - A library is an ordinary project. What it shares is the classes in its
-  **modules**; its forms are for running it on its own (a form to try it
-  out) and are not imported.
+  **modules** and its **UserControls**; its forms are for running it on its
+  own (a form to try it out) and are not imported.
+- A library's UserControls are controls of every project that imports it.
+  The Toolbox shows them under the library's name, after the project's
+  own, and a form places one as it places any control: its Properties
+  rows, its Events rows and its members are the ones the library gave it.
+  Its controls stay the library's; to change it, open the library. When a
+  project has a UserControl of the same name, the project's wins.
 - The path is the library's file. It can be relative to the importing
   file (`import "Contacts.wrench"`, `import "../Libraries/Contacts.wrench"`),
   and a library's own imports are relative to the library. A project that
@@ -921,7 +927,7 @@ import "/Home/Library/Wrench/Libraries/Contacts.wrench" for Contacts
   (F12) opens the library in its own Wrench window at that line. A library
   class cannot be renamed from here; open the library to rename it.
 - The Project Explorer lists the libraries under **Libraries**, each with
-  its modules; double-click one, or right-click ▸ **Open in Wrench**, to
+  its modules and UserControls; double-click one, or right-click ▸ **Open in Wrench**, to
   edit it. A library that cannot be read is dimmed. When the library is
   saved in another window, this project sees the change at once.
 - In the Call Stack a frame inside a library is its own row

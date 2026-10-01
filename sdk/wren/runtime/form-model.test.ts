@@ -1117,3 +1117,21 @@ describe("slots (@wren-slot)", () => {
     expect(controlById(out, "a")!.parent).toBeUndefined();
   });
 });
+
+describe("controls a container lays out (Row, Column, Toolbar)", () => {
+  test("are saved without Left/Top, and read back at 0, 0 whatever the file says", () => {
+    let doc = blankForm();
+    doc = addControl(doc, "Toolbar", {
+      rect: { x: 0, y: 0, width: 300, height: 30 },
+      id: "bar",
+    }).doc;
+    doc = addControl(doc, "ToolButton", { rect: { x: 40, y: 3 }, id: "b1", parent: "bar" }).doc;
+    const text = serializeForm(doc);
+    const record = text.slice(text.indexOf("id: b1"));
+    expect(record.slice(0, record.indexOf("props"))).not.toMatch(/\n\s+[xy]: /);
+    expect(controlById(parseForm(text), "b1")).toMatchObject({ x: 0, y: 0 });
+    const indent = /id: b1\n(\s+)type/.exec(text)![1];
+    const stale = text.replace("id: b1\n", `id: b1\n${indent}x: 88\n${indent}y: 7\n`);
+    expect(controlById(parseForm(stale), "b1")).toMatchObject({ x: 0, y: 0 });
+  });
+});

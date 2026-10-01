@@ -414,6 +414,41 @@ results.push(
   "card-file: a Toolbar's New adds a card to the SplitView's list; the StatusBar counts",
 );
 
+// Memo: its Toolbar lays its ToolButtons out itself (own flow): every
+// button shows, in the file's order, side by side on one row inside the bar.
+function toolbarButtons() {
+  const win = document.querySelector('.yore-window[name^="wrench-run"]');
+  const found = [];
+  const walk = (node) => {
+    for (const child of node.children ?? []) {
+      if (child.getAttribute?.("data-yore-recipe") === "tool-button") {
+        const rect = child.getBoundingClientRect();
+        found.push({
+          label: child.getAttribute("aria-label") ?? child.getAttribute("title") ?? "",
+          left: rect.left,
+          top: rect.top,
+        });
+      }
+      walk(child);
+      if (child.shadowRoot) walk(child.shadowRoot);
+    }
+  };
+  if (win) walk(win);
+  return found;
+}
+await start("memo.wrench");
+const memoButtons = evaluate(toolbarButtons);
+assert.deepEqual(
+  memoButtons.map((b) => b.label),
+  ["Bold", "Italic", "Underline", "Bulleted list", "Numbered list"],
+  `the Toolbar's buttons: ${JSON.stringify(memoButtons)}`,
+);
+for (let i = 1; i < memoButtons.length; i++) {
+  assert.ok(memoButtons[i].left > memoButtons[i - 1].left, "left to right, in file order");
+  assert.equal(memoButtons[i].top, memoButtons[0].top, "on one row");
+}
+results.push("memo: the Toolbar lays out its five ToolButtons in order on one row");
+
 // Print Demo: printing is HELD (yore.print.hold) so the browser's print dialog
 // never opens under automation; the held print document is inspected, then
 // released.

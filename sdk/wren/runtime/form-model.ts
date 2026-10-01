@@ -1268,15 +1268,16 @@ export function changedProps(
 }
 
 /** One control as the file writes it: identity, type, name, geometry and
- *  Tab order always; design-time flags, container and shared handlers only
- *  when set; `props` only the values that differ from the defaults. */
-export function controlRecord(c: ControlSpec): YamlRecord {
+ *  Tab order always (no Left/Top when its container lays it out: `flowed`,
+ *  where they would mean nothing); design-time flags, container and shared
+ *  handlers only when set; `props` only the values that differ from the
+ *  defaults. */
+export function controlRecord(c: ControlSpec, flowed = false): YamlRecord {
   return {
     id: c.id,
     type: c.type,
     name: c.name,
-    x: c.x,
-    y: c.y,
+    ...(flowed ? {} : { x: c.x, y: c.y }),
     width: c.width,
     height: c.height,
     tabIndex: c.tabIndex,
@@ -1308,7 +1309,7 @@ function yamlProps(c: ControlSpec): YamlRecord {
 export function formRecord(doc: FormDoc): YamlRecord {
   return {
     form: formSpecRecord(doc.form),
-    controls: doc.controls.map(controlRecord),
+    controls: doc.controls.map((c) => controlRecord(c, isFlowed(doc, c.id))),
     menus: doc.menus.map(menuRecord),
     code: doc.code,
   };
@@ -1402,8 +1403,9 @@ function parseControl(raw: unknown, index: number): ControlSpec {
     id: str(raw.id, `${at}.id`),
     type,
     name,
-    x: num(raw.x, `${at}.x`),
-    y: num(raw.y, `${at}.y`),
+    // A control its container lays out (a Toolbar's button) has none.
+    x: raw.x === undefined ? 0 : num(raw.x, `${at}.x`),
+    y: raw.y === undefined ? 0 : num(raw.y, `${at}.y`),
     width: num(raw.width, `${at}.width`),
     height: num(raw.height, `${at}.height`),
     tabIndex: typeof raw.tabIndex === "number" ? raw.tabIndex : index,
@@ -1533,10 +1535,13 @@ export function parseFormRecord(
       const { parent: _dropped, slot: _slot, ...rest } = c;
       return rest;
     }
-    // A slot its container does not have is its container's first.
-    const slot = slotOf(byId.get(c.parent), c.slot);
-    if ((c.slot ?? null) === slot) return c;
-    const { slot: _slot, ...rest } = c;
+    // A slot its container does not have is its container's first; a
+    // control its container lays out has no Left/Top of its own.
+    const container = byId.get(c.parent);
+    const placed = flowOfControl(container) ? { ...c, x: 0, y: 0 } : c;
+    const slot = slotOf(container, c.slot);
+    if ((c.slot ?? null) === slot) return placed;
+    const { slot: _slot, ...rest } = placed;
     return slot === null ? rest : { ...rest, slot };
   });
   const rawMenus = raw.menus ?? [];

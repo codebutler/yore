@@ -29,8 +29,6 @@ forms:
       - id: c_peoplerow
         type: Row
         name: peopleRow
-        x: 0
-        y: 0
         width: 760
         height: 30
         tabIndex: 1
@@ -41,8 +39,6 @@ forms:
       - id: c_peoplelabel
         type: Label
         name: peopleLabel
-        x: 0
-        y: 0
         width: 60
         height: 24
         tabIndex: 2
@@ -52,8 +48,6 @@ forms:
       - id: c_personname
         type: Input
         name: personName
-        x: 0
-        y: 0
         width: 120
         height: 26
         tabIndex: 3
@@ -68,8 +62,6 @@ forms:
       - id: c_addpersonbutton
         type: Button
         name: addPersonButton
-        x: 0
-        y: 0
         width: 120
         height: 28
         tabIndex: 4
@@ -81,8 +73,6 @@ forms:
       - id: c_removepersonbutton
         type: Button
         name: removePersonButton
-        x: 0
-        y: 0
         width: 100
         height: 28
         tabIndex: 5
@@ -94,8 +84,6 @@ forms:
       - id: c_lists
         type: Row
         name: lists
-        x: 0
-        y: 0
         width: 760
         height: 100
         tabIndex: 6
@@ -108,8 +96,6 @@ forms:
       - id: c_left
         type: Column
         name: whoColumn
-        x: 0
-        y: 0
         width: 240
         height: 100
         tabIndex: 7
@@ -121,8 +107,6 @@ forms:
       - id: c_wholabel
         type: Label
         name: whoLabel
-        x: 0
-        y: 0
         width: 100
         height: 20
         tabIndex: 8
@@ -133,8 +117,6 @@ forms:
       - id: c_totals
         type: ListBox
         name: totals
-        x: 0
-        y: 0
         width: 120
         height: 100
         tabIndex: 9
@@ -146,8 +128,6 @@ forms:
       - id: c_right
         type: Column
         name: itemsColumn
-        x: 0
-        y: 0
         width: 400
         height: 100
         tabIndex: 10
@@ -160,8 +140,6 @@ forms:
       - id: c_itemslabel
         type: Label
         name: itemsLabel
-        x: 0
-        y: 0
         width: 100
         height: 20
         tabIndex: 11
@@ -172,8 +150,6 @@ forms:
       - id: c_items
         type: ListBox
         name: itemList
-        x: 0
-        y: 0
         width: 120
         height: 100
         tabIndex: 12
@@ -185,8 +161,6 @@ forms:
       - id: c_itemrow
         type: Row
         name: itemRow
-        x: 0
-        y: 0
         width: 760
         height: 30
         tabIndex: 13
@@ -197,8 +171,6 @@ forms:
       - id: c_itemname
         type: Input
         name: itemName
-        x: 0
-        y: 0
         width: 120
         height: 26
         tabIndex: 14
@@ -211,8 +183,6 @@ forms:
       - id: c_itemamount
         type: Input
         name: itemAmount
-        x: 0
-        y: 0
         width: 80
         height: 26
         tabIndex: 15
@@ -224,8 +194,6 @@ forms:
       - id: c_splitmode
         type: ComboBox
         name: splitMode
-        x: 0
-        y: 0
         width: 150
         height: 26
         tabIndex: 16
@@ -238,8 +206,6 @@ forms:
       - id: c_splitparts
         type: Input
         name: splitParts
-        x: 0
-        y: 0
         width: 140
         height: 26
         tabIndex: 17
@@ -251,8 +217,6 @@ forms:
       - id: c_additembutton
         type: Button
         name: addItemButton
-        x: 0
-        y: 0
         width: 100
         height: 28
         tabIndex: 18
@@ -264,8 +228,6 @@ forms:
       - id: c_removeitembutton
         type: Button
         name: removeItemButton
-        x: 0
-        y: 0
         width: 120
         height: 28
         tabIndex: 19
@@ -277,8 +239,6 @@ forms:
       - id: c_taxrow
         type: Row
         name: taxRow
-        x: 0
-        y: 0
         width: 760
         height: 30
         tabIndex: 20
@@ -289,8 +249,6 @@ forms:
       - id: c_taxlabel
         type: Label
         name: taxLabel
-        x: 0
-        y: 0
         width: 34
         height: 24
         tabIndex: 21
@@ -300,8 +258,6 @@ forms:
       - id: c_taxvalue
         type: Input
         name: taxValue
-        x: 0
-        y: 0
         width: 70
         height: 26
         tabIndex: 22
@@ -314,8 +270,6 @@ forms:
       - id: c_taxmode
         type: ComboBox
         name: taxMode
-        x: 0
-        y: 0
         width: 56
         height: 26
         tabIndex: 23
@@ -327,8 +281,6 @@ forms:
       - id: c_tiplabel
         type: Label
         name: tipLabel
-        x: 0
-        y: 0
         width: 50
         height: 24
         tabIndex: 24
@@ -339,8 +291,6 @@ forms:
       - id: c_tip15
         type: Radio
         name: tip15
-        x: 0
-        y: 0
         width: 64
         height: 24
         tabIndex: 25
@@ -352,8 +302,6 @@ forms:
       - id: c_tip18
         type: Radio
         name: tip18
-        x: 0
-        y: 0
         width: 64
         height: 24
         tabIndex: 26
@@ -365,8 +313,6 @@ forms:
       - id: c_tip20
         type: Radio
         name: tip20
-        x: 0
-        y: 0
         width: 64
         height: 24
         tabIndex: 27
@@ -378,8 +324,6 @@ forms:
       - id: c_tipcustom
         type: Radio
         name: tipCustom
-        x: 0
-        y: 0
         width: 80
         height: 24
         tabIndex: 28
@@ -391,8 +335,6 @@ forms:
       - id: c_tipcustomvalue
         type: Input
         name: tipCustomValue
-        x: 0
-        y: 0
         width: 50
         height: 26
         tabIndex: 29
@@ -406,8 +348,6 @@ forms:
       - id: c_tipaftertax
         type: Checkbox
         name: tipAfterTax
-        x: 0
-        y: 0
         width: 130
         height: 24
         tabIndex: 30
@@ -420,8 +360,6 @@ forms:
       - id: c_summary
         type: Label
         name: summary
-        x: 0
-        y: 0
         width: 100
         height: 24
         tabIndex: 31
@@ -433,8 +371,6 @@ forms:
       - id: c_status
         type: Label
         name: status
-        x: 0
-        y: 0
         width: 100
         height: 22
         tabIndex: 32
@@ -446,8 +382,6 @@ forms:
       - id: c_actions
         type: Row
         name: actions
-        x: 0
-        y: 0
         width: 760
         height: 32
         tabIndex: 33
@@ -459,8 +393,6 @@ forms:
       - id: c_newbutton
         type: Button
         name: newButton
-        x: 0
-        y: 0
         width: 80
         height: 28
         tabIndex: 34
@@ -472,8 +404,6 @@ forms:
       - id: c_openbutton
         type: Button
         name: openButton
-        x: 0
-        y: 0
         width: 90
         height: 28
         tabIndex: 35
@@ -485,8 +415,6 @@ forms:
       - id: c_savebutton
         type: Button
         name: saveButton
-        x: 0
-        y: 0
         width: 90
         height: 28
         tabIndex: 36
@@ -498,8 +426,6 @@ forms:
       - id: c_copybutton
         type: Button
         name: copyButton
-        x: 0
-        y: 0
         width: 140
         height: 28
         tabIndex: 37

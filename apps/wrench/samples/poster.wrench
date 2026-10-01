@@ -39,8 +39,6 @@ forms:
       - id: c_pointer
         type: ToolButton
         name: pointerButton
-        x: 4
-        y: 0
         width: 24
         height: 22
         tabIndex: 1
@@ -55,8 +53,6 @@ forms:
       - id: c_rect
         type: ToolButton
         name: rectButton
-        x: 32
-        y: 0
         width: 24
         height: 22
         tabIndex: 2
@@ -71,8 +67,6 @@ forms:
       - id: c_ellipse
         type: ToolButton
         name: ellipseButton
-        x: 60
-        y: 0
         width: 24
         height: 22
         tabIndex: 3
@@ -87,8 +81,6 @@ forms:
       - id: c_text
         type: ToolButton
         name: textButton
-        x: 88
-        y: 0
         width: 24
         height: 22
         tabIndex: 4
@@ -103,8 +95,6 @@ forms:
       - id: c_swatch
         type: ColorPicker
         name: swatch
-        x: 124
-        y: 0
         width: 32
         height: 22
         tabIndex: 5

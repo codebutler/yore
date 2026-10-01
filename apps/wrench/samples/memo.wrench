@@ -38,8 +38,6 @@ forms:
       - id: c_bold
         type: ToolButton
         name: boldButton
-        x: 4
-        y: 0
         width: 24
         height: 22
         tabIndex: 1
@@ -54,8 +52,6 @@ forms:
       - id: c_italic
         type: ToolButton
         name: italicButton
-        x: 32
-        y: 0
         width: 24
         height: 22
         tabIndex: 2
@@ -70,8 +66,6 @@ forms:
       - id: c_under
         type: ToolButton
         name: underlineButton
-        x: 60
-        y: 0
         width: 24
         height: 22
         tabIndex: 3
@@ -86,8 +80,6 @@ forms:
       - id: c_bullets
         type: ToolButton
         name: bulletsButton
-        x: 88
-        y: 0
         width: 24
         height: 22
         tabIndex: 4
@@ -102,8 +94,6 @@ forms:
       - id: c_numbers
         type: ToolButton
         name: numbersButton
-        x: 116
-        y: 0
         width: 24
         height: 22
         tabIndex: 5

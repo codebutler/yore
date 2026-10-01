@@ -7,9 +7,17 @@ import type { PainterWorkerHost } from "../../platform/drawing/thread.ts";
 
 let spawner: ((url: URL | string) => PainterWorkerHost) | null = null;
 
-/** Install the desktop's painter-worker spawner (the shell does, once). */
-export function providePainterWorkers(spawn: (url: URL | string) => PainterWorkerHost): void {
+/** Install the desktop's painter-worker spawner (the shell does, once; a
+ *  test that installed a fake passes null to take it out again). */
+export function providePainterWorkers(
+  spawn: ((url: URL | string) => PainterWorkerHost) | null,
+): void {
   spawner = spawn;
+}
+
+/** Whether the desktop has installed a spawner (a headless test has none). */
+export function canSpawnPainterWorkers(): boolean {
+  return spawner !== null;
 }
 
 /** Start the painter worker `url` names. */

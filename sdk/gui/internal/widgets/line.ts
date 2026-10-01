@@ -2,11 +2,9 @@
 // (shape-geom.ts's pure geometry).
 
 import { Color } from "../../../std/color.ts";
-import type { CanvasPrimitive } from "../../../platform/renderer/types.ts";
 import type { PictureCommand } from "../../../platform/drawing/surfaces.ts";
-import { linePicture, lineScene, type LineDirection } from "../shape-geom.ts";
+import { linePicture, type LineDirection } from "../shape-geom.ts";
 import { Drawn } from "./drawn.ts";
-import { colorPaint } from "./widget.ts";
 
 export type { LineDirection } from "../shape-geom.ts";
 
@@ -84,14 +82,6 @@ export class Line extends Drawn {
   protected picture(width: number, height: number): PictureCommand[] {
     return linePicture(
       { direction: this.#direction, color: this.#stroke.toString(), width: this.#strokeWidth },
-      width,
-      height,
-    );
-  }
-
-  protected scene(width: number, height: number): CanvasPrimitive[] {
-    return lineScene(
-      { direction: this.#direction, color: colorPaint(this.#stroke), width: this.#strokeWidth },
       width,
       height,
     );

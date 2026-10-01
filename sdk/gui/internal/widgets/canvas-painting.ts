@@ -33,6 +33,7 @@ import { canvasModes, type Canvas } from "./canvas.ts";
 
 import { Window } from "./window.ts";
 import { windowDrawing } from "../window-drawing.ts";
+import { pictureThread } from "../picture-thread.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** What a Canvas's Paint event carries. */
@@ -133,17 +134,18 @@ export class CanvasPainting {
     this.#request("paint");
   }
 
-  /** Whether a drawing thread would take this canvas (its own, or its
-   *  window's program's): a PictureBox draws with its scene otherwise. */
-  hasThread(): boolean {
-    return !!(this.#thread ?? windowDrawing(this.#canvas));
-  }
-
   /** Show a whole retained picture, drawn in the thread (and again after a
-   *  resize or a theme change, which resolve its colours anew). */
+   *  resize or a theme change, which resolve its colours anew). With no
+   *  thread of its own or its window's program's (design time, a
+   *  main-thread VM), the desktop's shared picture worker draws it. */
   picture(commands: readonly PictureCommand[]): void {
     this.#picture = commands;
     if (!this.#claim()) this.#sendPicture();
+  }
+
+  /** The retained picture shown (or about to be), if any (test harnesses). */
+  shownPicture(): readonly PictureCommand[] | null {
+    return this.#picture;
   }
 
   #sendPicture(): void {
@@ -207,8 +209,11 @@ export class CanvasPainting {
       return false;
     const size = this.#size;
     if (!size || this.#canvas.lifecycle !== "mounted") return false;
-    // The thread the handler came with, else the window's program's.
-    this.#thread ??= windowDrawing(this.#canvas);
+    // The thread the handler came with, else the window's program's; a
+    // picture with neither is drawn by the desktop's shared picture worker.
+    this.#thread ??=
+      windowDrawing(this.#canvas) ??
+      (this.#picture && !this.#paints.length ? pictureThread() : null);
     if (!this.#thread) {
       // A program with no thread of its own (a main-thread VM) cannot draw:
       // say so once, where a developer looks, and leave the canvas blank.
@@ -222,14 +227,23 @@ export class CanvasPainting {
       Math.max(1, Math.round(size.height * size.density)),
     );
     this.#displayPaced = transfer.displayPaced;
-    this.#surface = this.#thread.attach(transfer, size, this.#appearance(), {
-      committed: () => {
-        this.#committed = true;
-        // The browser presents a self-paced surface itself: nothing to report.
-        if (this.#displayPaced) canvasModes(this.#canvas).workerFrameCommitted();
+    // A canvas that only shows a retained picture is drawn in software: no
+    // WebGL context of its own (thread.ts's DrawingSurfaceOptions).
+    const software = !!this.#picture && !this.#paints.length && !this.#remote;
+    this.#surface = this.#thread.attach(
+      transfer,
+      size,
+      this.#appearance(),
+      {
+        committed: () => {
+          this.#committed = true;
+          // The browser presents a self-paced surface itself: nothing to report.
+          if (this.#displayPaced) canvasModes(this.#canvas).workerFrameCommitted();
+        },
+        idle: () => this.#idle(),
       },
-      idle: () => this.#idle(),
-    });
+      { software },
+    );
     const prefs = widgetKernel(this.#canvas).environment?.services.preferences;
     if (prefs)
       this.#cleanups.push(

@@ -42,6 +42,7 @@ export function createSurfaceHost(events: SurfaceHostEvents): SurfaceHost {
             root: data.root,
             ...(data.kitModule ? { kitModule: data.kitModule } : {}),
             ...(data.trace ? { trace: (text: string) => events.trace(text) } : {}),
+            ...(data.software ? { software: true } : {}),
           });
         else if (data.op === "resize") s.resizeSurface(data.surface, data.size);
         else if (data.op === "appearance") s.setSurfaceAppearance(data.surface, data.appearance);

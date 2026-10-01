@@ -1,0 +1,19 @@
+docs/superpowers/plans/2026-09-30-g1-handoff.md
+  s_03f55032fe79e5::t_1420dd8723b1b0 51-65,75,79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "75f898bf4e61f1358e9cfec7a4149c622b775864",
+  "prompts": {},
+  "sessions": {
+    "s_03f55032fe79e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a4aab00d-93b6-43b2-84e8-39b6e83f181d",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

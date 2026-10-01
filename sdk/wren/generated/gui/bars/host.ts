@@ -15,7 +15,21 @@ export const membersLabeledToolButton = (
   o: M.LabeledToolButton,
 ): ClassImpl<typeof D.LabeledToolButton> => {
   const base = membersGhostButton(o);
-  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      iconName: (a, _c) => {
+        o.iconName(a.name);
+      },
+      getIconName: (_a, _c) => o.getIconName(),
+      label: (a, _c) => {
+        o.label(a.text);
+      },
+      getLabel: (_a, _c) => o.getLabel(),
+    },
+    events: { ...base.events },
+  };
 };
 export const wrapLabeledToolButton = handleClass(
   D.LabeledToolButton,
@@ -148,6 +162,10 @@ export const membersToolButton = (o: M.ToolButton): ClassImpl<typeof D.ToolButto
     props: { ...base.props },
     methods: {
       ...base.methods,
+      iconName: (a, _c) => {
+        o.iconName(a.name);
+      },
+      getIconName: (_a, _c) => o.getIconName(),
       shortcut: (a, _c) => {
         o.shortcut(nul(a.hint));
       },

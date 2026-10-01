@@ -10,7 +10,7 @@ export const GhostButtonDesign: DesignerControl = {
   category: "Common",
   icon: "mouse",
   size: {
-    width: 60,
+    width: 90,
     height: 22,
   },
   min: {

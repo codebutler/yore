@@ -116,6 +116,18 @@ export const IconGridLabelDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "text",
+      label: "Text",
+      description:
+        'The widget\'s text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.',
+      kind: "text",
+      setter: "text",
+      reader: "getText",
+      default: {
+        name: true,
+      },
+    },
+    {
       key: "tooltip",
       label: "Tooltip",
       description: "Sets the text shown when the pointer rests on the widget.",

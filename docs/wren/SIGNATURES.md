@@ -13,6 +13,14 @@ A toolbar button with its icon over its label — Archiver's Open/Extract strip,
 - `static new()` (Wren) — `new()`. Makes a button showing the glyph `icon` over `label`.
 - `static new(_)` (Wren) — `new(icon as String)`. Makes a button showing the glyph `icon` over `label`.
 - `static new(_,_)` (Wren) — `new(icon as String, label as String)`. Makes a button showing the glyph `icon` over `label`.
+- `iconName` (Wren) — `iconName as String`. The glyph over the label.
+- `iconName=(_)` (Wren) — `iconName=(value as String)`. The glyph over the label.
+- `label` (Wren) — `label as String`. The label under the glyph (also its tooltip and accessible name).
+- `label=(_)` (Wren) — `label=(value as String)`. The label under the glyph (also its tooltip and accessible name).
+- `iconName(_)` → `gui/bars.LabeledToolButton.iconName` — `iconName(name as String)`. The glyph over the label.
+- `getIconName()` → `gui/bars.LabeledToolButton.getIconName` — `getIconName() as String`. The glyph over the label.
+- `label(_)` → `gui/bars.LabeledToolButton.label` — `label(text as String)`. The label under the glyph (also its tooltip and accessible name).
+- `getLabel()` → `gui/bars.LabeledToolButton.getLabel` — `getLabel() as String`. The label under the glyph.
 
 ## StatusToggle (class is GhostButton, import "gui/bars")
 
@@ -97,8 +105,12 @@ A toolbar button. `icon(name)` makes it the borderless icon face; a menu makes p
 
 - `static new()` (Wren) — `new()`. Makes a toolbar button, with a text label if one is given.
 - `static new(_)` (Wren) — `new(label as String)`. Makes a toolbar button, with a text label if one is given.
+- `iconName` (Wren) — `iconName as String`. The glyph it shows, on the borderless icon face ("" for none). Unlike `icon`, it leaves the button's size alone.
+- `iconName=(_)` (Wren) — `iconName=(value as String)`. The glyph it shows, on the borderless icon face ("" for none). Unlike `icon`, it leaves the button's size alone.
 - `menu` (Wren) — `menu as Menu`. Pressing the button (click, Enter, Space or Down) opens this menu's items, anchored under it; pressing it again closes it. The menu is live: bind its items' state, or fill it from its `onOpen`, and the open menu shows the change.
 - `menu=(_)` (Wren) — `menu=(value as Menu)`. Pressing the button (click, Enter, Space or Down) opens this menu's items, anchored under it; pressing it again closes it. The menu is live: bind its items' state, or fill it from its `onOpen`, and the open menu shows the change.
+- `iconName(_)` → `gui/bars.ToolButton.iconName` — `iconName(name as String)`. The glyph it shows, on the borderless icon face ("" for none). Unlike `icon`, it leaves the button's size alone.
+- `getIconName()` → `gui/bars.ToolButton.getIconName` — `getIconName() as String`. The glyph it shows ("" for none).
 - `shortcut()` → `gui/bars.ToolButton.shortcut` — `shortcut()`. The keyboard shortcut that runs the same command, as display text ("F5", "Ctrl+Shift+F8") — derive it from the app's keymap rather than writing it by hand. The tooltip reads "Start (F5)"; the accessible name stays the bare label. A hint only: the key is bound by the keymap.
 - `shortcut(_)` → `gui/bars.ToolButton.shortcut` — `shortcut(hint as String)`. The keyboard shortcut that runs the same command, as display text ("F5", "Ctrl+Shift+F8") — derive it from the app's keymap rather than writing it by hand. The tooltip reads "Start (F5)"; the accessible name stays the bare label. A hint only: the key is bound by the keymap.
 - `menu(_)` → `gui/bars.ToolButton.menu` — `menu(menu as Menu)`. Pressing the button (click, Enter, Space or Down) opens this menu's items, anchored under it; pressing it again closes it. The menu is live: bind its items' state, or fill it from its `onOpen`, and the open menu shows the change.
@@ -403,7 +415,11 @@ A styled document, rendered: headings, lists, tables, code, quotes and images, i
 
 - `static new()` (Wren) — `new()`. A view of a document (none: empty until `document`).
 - `static new(_)` (Wren) — `new(document as StyledDocument)`. A view of a document (none: empty until `document`).
+- `markdown` (Wren) — `markdown as String`. Shows Markdown text — headings, lists, emphasis, code, links, tables — as the document.
+- `markdown=(_)` (Wren) — `markdown=(value as String)`. Shows Markdown text — headings, lists, emphasis, code, links, tables — as the document.
 - `document(_)` → `gui/content.MarkdownView.document` — `document(document as StyledDocument)`. The document to show.
+- `markdown(_)` → `gui/content.MarkdownView.markdown` — `markdown(text as String)`. Shows Markdown text — headings, lists, emphasis, code, links, tables — as the document.
+- `getMarkdown()` → `gui/content.MarkdownView.getMarkdown` — `getMarkdown() as String`. The Markdown text given to `markdown` ("" once a document is given instead).
 - `bindDocument(_)` (Wren) — `bindDocument(signal as Signal(of StyledDocument) or Computed(of StyledDocument) or (Fn() as StyledDocument))`. `document()` that follows a signal.
 - `look(_)` → `gui/content.MarkdownView.look` — `look(look as DocumentLookOverrides)`. Change the look; unspecified fields keep the default document look.
 - `resources(_)` → `gui/content.MarkdownView.resources` — `resources(resources as List(of DocumentResource))`. Resolve resource-keyed images: a ready source shows, loading and hidden images take no space, a missing one says so.

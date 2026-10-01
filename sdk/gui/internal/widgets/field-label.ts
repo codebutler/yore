@@ -11,7 +11,7 @@ import { Widget } from "./widget.ts";
  * var caption = FieldLabel.new("Name")
  * ```
  *
- * @wren-control icon=pencil size=80x20 min=16x12 event=Click
+ * @wren-control icon=pencil size=80x20 min=16x12 rows=text event=Click
  * @wren-category Text
  */
 export class FieldLabel extends Widget {

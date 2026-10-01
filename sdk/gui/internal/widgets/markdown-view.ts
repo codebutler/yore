@@ -25,7 +25,12 @@
 import { Color } from "../../../std/color.ts";
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import type { Length } from "../../../platform/renderer/types.ts";
-import type { Block, ListItem, StyledDocument } from "../../styled-document.ts";
+import {
+  markdownDocument,
+  type Block,
+  type ListItem,
+  type StyledDocument,
+} from "../../styled-document.ts";
 import { run, type Run, type RunFont } from "../../styled-text.ts";
 import { Box } from "./box.ts";
 import { Checkbox } from "./checkbox.ts";
@@ -168,6 +173,8 @@ export class MarkdownView extends Box {
   /** Rebuilt images, by resource key, so a resource change patches in place. */
   #images = new Map<string, { image: Image; frame: Box; missing: Label | null }[]>();
 
+  #markdown = "";
+
   /** A view of a document (none: empty until `document`). */
   constructor(document?: StyledDocument) {
     super();
@@ -185,8 +192,27 @@ export class MarkdownView extends Box {
   /** The document to show. */
   document(document: StyledDocument): this {
     this.#document = document;
+    this.#markdown = "";
     this.#rebuild();
     return this;
+  }
+
+  /**
+   * Shows Markdown text — headings, lists, emphasis, code, links, tables — as
+   * the document.
+   *
+   * @wren-design label=Markdown row=multiline
+   * @wren-default NAME
+   */
+  markdown(text: string): this {
+    this.document(markdownDocument(text));
+    this.#markdown = text;
+    return this;
+  }
+
+  /** The Markdown text given to `markdown` ("" once a document is given instead). */
+  getMarkdown(): string {
+    return this.#markdown;
   }
 
   /** `document()` that follows a signal. */

@@ -970,7 +970,9 @@ the UserControl's class, with its own controls and fields.
 - **Make UserControl…** turns the selected controls (one container's) into
   a new UserControl placed where they were, in one undo step. The handlers
   wired to their events move with them when they use nothing the form
-  keeps, and so do the form's methods only those handlers call. The form's code that reads or writes a moved control's property
+  keeps, and so do the form's methods only those handlers call. The
+  dialog names each forwarded property after its control and property
+  (`label1Text`); type another name in its field to use that instead. The form's code that reads or writes a moved control's property
   goes through a forwarded property instead. A handler that also uses
   something the form keeps, or a call to a moved control's method, stops
   the command, which names it.

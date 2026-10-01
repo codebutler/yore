@@ -15,8 +15,11 @@
 // control itself around, is refused.
 
 import { findClass, outline, tokenize } from "../../sdk/wren/runtime/code-model.ts";
+import { WREN_KEYWORDS } from "../../sdk/wren/language/symbols.ts";
+import { PLACED_MEMBERS } from "../../sdk/wren/runtime/prelude.ts";
 import {
   CLASS_NAME_RE,
+  HANDLER_RE,
   newControlId,
   nextName,
   parentMap,
@@ -42,8 +45,14 @@ export interface MakeUserControlPlan {
   readonly controls: readonly string[];
   /** The handlers that move, and the helpers only they use. */
   readonly handlers: readonly string[];
-  /** The form's code that now goes through the placed one. */
-  readonly forwarded: readonly { readonly name: string; readonly target: string }[];
+  /** The form's code that now goes through the placed one: each forwarded
+   *  property's key (for `names`), its name, and the control property it
+   *  forwards (`label1.text`). */
+  readonly forwarded: readonly {
+    readonly key: string;
+    readonly name: string;
+    readonly target: string;
+  }[];
   /** The project with the change made. */
   readonly project: ProjectDoc;
 }
@@ -54,13 +63,27 @@ export type MakeUserControlResult =
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** Plan Make UserControl `name` from `ids` on form `formId`. */
+/** The members a UserControl's base class gives every one: a forwarded
+ *  property may not take their names (prelude.ts userControlBaseSource). */
+const BASE_MEMBERS: ReadonlySet<string> = new Set([
+  ...PLACED_MEMBERS,
+  "raise",
+  "controls",
+  "group",
+  "load",
+  "toString",
+]);
+
+/** Plan Make UserControl `name` from `ids` on form `formId`. `names`
+ *  renames forwarded properties by their key (the dialog's fields); a name
+ *  that cannot be a member of the new class is refused. */
 export function planMakeUserControl(
   types: ControlRegistry,
   project: ProjectDoc,
   formId: string,
   ids: readonly string[],
   name: string,
+  names: Readonly<Record<string, string>> = {},
 ): MakeUserControlResult {
   const form = project.forms.find((f) => f.id === formId);
   if (!form) return { ok: false, reasons: ["That form is not in the project."] };
@@ -206,13 +229,35 @@ export function planMakeUserControl(
     const key = `${control.id}.${prop.text}`;
     let entry = forwarded.get(key);
     if (!entry) {
-      entry = {
-        name: `${control.name}${cap(prop.text)}`,
-        exposed: { name: `${control.name}${cap(prop.text)}`, control: control.id, prop: prop.text },
-      };
+      const given = names[key]?.trim();
+      const as = given || `${control.name}${cap(prop.text)}`;
+      entry = { name: as, exposed: { name: as, control: control.id, prop: prop.text } };
       forwarded.set(key, entry);
     }
     rewrites.push({ start, end: prop.end, text: `${instanceName}.${entry.name}` });
+  }
+  // ── The forwarded properties' names: members of the new class ──
+  const seen = new Set<string>();
+  for (const [key, e] of forwarded) {
+    const target = `${moved.find((c) => c.id === key.split(".")[0])!.name}.${key.split(".")[1]}`;
+    const why =
+      !HANDLER_RE.test(e.name) || !/^[a-z]/.test(e.name)
+        ? "is not a property name: start it with a lowercase letter, then letters, digits or _"
+        : e.name.endsWith("_")
+          ? "ends in _, which makes it private: a form could not use it"
+          : WREN_KEYWORDS.has(e.name)
+            ? "is a Wren keyword"
+            : BASE_MEMBERS.has(e.name)
+              ? `is a member every UserControl has`
+              : movedNames.has(e.name)
+                ? `is one of ${name}'s controls`
+                : movingNames.has(e.name)
+                  ? `is a member that moves to ${name}`
+                  : seen.has(e.name)
+                    ? "is another forwarded property's name"
+                    : null;
+    if (why) reasons.push(`${e.name} (for ${target}) ${why}.`);
+    seen.add(e.name);
   }
   if (reasons.length) return { ok: false, reasons };
 
@@ -299,6 +344,7 @@ export function planMakeUserControl(
       controls: moved.map((c) => c.name),
       handlers: methods.map((m) => m.name),
       forwarded: [...forwarded.entries()].map(([key, e]) => ({
+        key,
         name: e.name,
         target: `${moved.find((c) => c.id === key.split(".")[0])!.name}.${key.split(".")[1]}`,
       })),

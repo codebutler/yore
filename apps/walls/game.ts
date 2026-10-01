@@ -11,7 +11,8 @@
 
 import type { ToyHost, CreateGameOpts } from "../../sdk/lib/toy-shell/internal/types.ts";
 import type { KeySample, PointerSample } from "../../sdk/platform/input.ts";
-import { colorPaint, rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
+import { rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
+import { colorPaint } from "../../sdk/gui/canvas-surface.ts";
 
 const CELL = 10;
 const BALL_R = 6;

@@ -7,7 +7,7 @@
 
 import type { MenuItem } from "./internal/menu-engine.ts";
 import { sourceRows, type Menu } from "./internal/menu-tree.ts";
-import type { QuickOpenItem } from "./internal/widgets/quick-open.ts";
+import type { QuickOpenItem, QuickOpenMode } from "./internal/widgets/quick-open.ts";
 
 export interface Command {
   /** The row's text ("Step Into"). */
@@ -79,12 +79,30 @@ export function mergeCommands(...lists: readonly (readonly Command[])[]): Comman
   return out;
 }
 
+/** A palette row that does something when picked. */
+export interface QuickOpenAction extends QuickOpenItem {
+  /** What a pick of the row runs. */
+  readonly run: () => void;
+}
+
+/** A palette mode whose rows do something when picked. */
+export interface QuickOpenActionMode extends QuickOpenMode {
+  /** The mode's rows. */
+  readonly items: readonly QuickOpenAction[];
+}
+
+/** Runs the action a palette pick names (by its row's id), if there is one. */
+export function runQuickOpenPick(actions: readonly QuickOpenAction[], id: string): void {
+  actions.find((action) => action.id === id)?.run();
+}
+
 /** Commands as palette rows: the label matched, the menu path as detail,
- *  the key hint at the end. The id is what a pick runs, so a palette can mix
- *  them with other rows of the same shape (symbols that go somewhere). */
-export function commandItems(commands: readonly Command[]): QuickOpenItem<() => void>[] {
-  return commands.map((command) => ({
-    id: () => command.run(),
+ *  the key hint at the end, and what a pick runs. Ids are `command:<n>`, so
+ *  a palette can mix them with other rows (symbols that go somewhere). */
+export function commandItems(commands: readonly Command[]): QuickOpenAction[] {
+  return commands.map((command, index) => ({
+    id: `command:${index}`,
+    run: () => command.run(),
     label: command.label,
     ...(command.path ? { detail: command.path } : {}),
     ...(command.shortcut ? { shortcut: command.shortcut } : {}),

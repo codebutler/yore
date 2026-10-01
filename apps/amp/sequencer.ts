@@ -18,7 +18,6 @@
 // tick() only advances the horizontal scroll position.
 
 import {
-  colorPaint,
   Box,
   Canvas,
   Icon,
@@ -29,7 +28,7 @@ import {
   transparentColor as transparent,
 } from "../../sdk/gui/toolkit.ts";
 import type { CanvasPrimitive } from "../../sdk/platform/renderer/types.ts";
-import { canvasResolution, canvasScene } from "../../sdk/gui/canvas-surface.ts";
+import { canvasResolution, canvasScene, colorPaint } from "../../sdk/gui/canvas-surface.ts";
 
 const PX_PER_SEC = 60;
 const PLAYHEAD_FRAC = 0.5;

@@ -28,7 +28,6 @@ import {
   autoLength,
   fr,
   each,
-  bindWidget,
   Style,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, type Signal, type ReadSignal } from "../../sdk/std/signal.ts";
@@ -37,6 +36,7 @@ import { mountView } from "../../sdk/gui/view.ts";
 import { BACKEND_LABELS } from "./backends/registry.ts";
 import { fmtMem, bootSource, mergeVmConfig } from "./store.ts";
 import type { VmNetInfo } from "./net-info.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 // Catalog `icon` fields carry the full "px-foo" class (as stored in the
 // backend catalogs); the Icon widget's constructor prepends "px-" itself,

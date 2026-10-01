@@ -45,11 +45,11 @@ export const Tray = defineService("Tray", {
           {
             label: t.optional(t.string),
             icon: t.optional(t.string),
+            menu: t.optional(t.handle(Menu)),
             color: t.optional(t.value(Color)),
             attention: t.optional(t.bool),
             playing: t.optional(t.bool),
             equalizer: t.optional(t.list(t.num)),
-            menu: t.optional(t.handle(Menu)),
           },
           "TrayIconPatch",
         ),

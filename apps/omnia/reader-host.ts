@@ -12,7 +12,7 @@ import {
   accentColor,
   foregroundColor,
   windowColor,
-  type PopoverHandle,
+  type Popover,
 } from "../../sdk/gui/toolkit.ts";
 import { CancelError } from "../../sdk/system/packages/cancel.ts";
 import { readURL } from "../../sdk/system/files.ts";
@@ -32,7 +32,7 @@ export function createReaderHost(
   },
 ) {
   let active: OmniaArticle | null = null;
-  let popover: PopoverHandle | null = null;
+  let popover: Popover | null = null;
 
   const publish = (document: OmniaArticle): void => {
     if (active === document) view.setResources(new Map(document.state));
@@ -170,12 +170,11 @@ export function createReaderHost(
       {
         anchor: { left: x, top: y, right: x, bottom: y + 14 },
         content,
-        onDismiss: () => {
-          popover = null;
-        },
       },
       environment,
-    );
+    ).onDismiss(() => {
+      popover = null;
+    });
   });
 
   return {

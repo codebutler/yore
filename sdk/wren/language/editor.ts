@@ -16,6 +16,11 @@
 // what the service answered (`[wren-lang]`).
 
 import {
+  runQuickOpenPick,
+  type QuickOpenAction,
+  type QuickOpenActionMode,
+} from "../../gui/commands.ts";
+import {
   computed,
   effect,
   openQuickOpen,
@@ -24,9 +29,7 @@ import {
   type CodeEditor,
   type CodeEditorDiagnostic,
   type CodeEditorTextEdit,
-  type PopoverHandle,
-  type QuickOpenItem,
-  type QuickOpenMode,
+  type Popover,
   type Window,
 } from "../../gui/toolkit.ts";
 import type { UiEnvironment } from "../../platform/ui-environment.ts";
@@ -200,9 +203,10 @@ export function symbolItems(opts: {
   readonly scope: "project" | "file";
   readonly unitLabel?: (unit: string) => string;
   readonly goTo: (definition: Definition) => void;
-}): QuickOpenItem<() => void>[] {
-  return opts.symbols.map((s) => ({
-    id: () => opts.goTo(s.definition),
+}): QuickOpenAction[] {
+  return opts.symbols.map((s, index) => ({
+    id: `symbol:${index}`,
+    run: () => opts.goTo(s.definition),
     label: s.name,
     icon: SYMBOL_ICONS[s.kind],
     detail: [
@@ -230,26 +234,28 @@ export function symbolPalette(opts: {
   readonly goTo: (definition: Definition) => void;
   readonly onClose?: () => void;
   readonly placeholder?: string;
-  readonly modes?: readonly QuickOpenMode<() => void>[];
+  readonly modes?: readonly QuickOpenActionMode[];
   readonly query?: string;
-}): PopoverHandle {
+}): Popover {
   const { symbols } = opts;
   langDebug("editor goToSymbol", { scope: opts.scope, count: symbols.length });
-  return openQuickOpen(
+  const items = symbolItems(opts);
+  const actions = [...items, ...(opts.modes ?? []).flatMap((mode) => mode.items)];
+  const palette = openQuickOpen(
     {
       anchor: opts.anchor,
       placeholder:
         opts.placeholder ??
         (opts.scope === "file" ? "Go to symbol in this file" : "Go to symbol in project"),
       empty: symbols.length ? "No symbol matches" : "No symbols",
-      items: symbolItems(opts),
-      onPick: (run) => run(),
-      ...(opts.onClose ? { onClose: opts.onClose } : {}),
+      items,
       ...(opts.modes ? { modes: opts.modes } : {}),
       ...(opts.query !== undefined ? { query: opts.query } : {}),
     },
     opts.environment,
-  );
+  ).onPick(({ id }) => runQuickOpenPick(actions, id));
+  if (opts.onClose) palette.onDismiss(opts.onClose);
+  return palette;
 }
 
 /** How long the caret rests before its symbol's occurrences are marked. */
@@ -489,7 +495,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     ].sort((a, b) => a.line - b.line || (a.col ?? 0) - (b.col ?? 0)),
   );
   effect(() => void editor.diagnostics(problems.get()));
-  let note: PopoverHandle | null = null;
+  let note: Popover | null = null;
   function goToProblem(forward: boolean): boolean {
     const list = problems.get();
     if (list.length === 0) return false;

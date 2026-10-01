@@ -27,7 +27,6 @@ import {
   Menu,
   Box,
   Button,
-  colorPaint,
   type Color,
   FieldLabel,
   Input,
@@ -48,6 +47,7 @@ import {
   readTimeLabel,
   sanitizeLinkUrl as modelSanitizeLinkUrl,
 } from "./page-model.ts";
+import { colorPaint } from "../../sdk/gui/canvas-surface.ts";
 
 /** The yore-window handle as this app uses it. `DocWin` is the document-window
  *  layer's own typed shape — document history/version policy is installed by

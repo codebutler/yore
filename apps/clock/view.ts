@@ -15,7 +15,6 @@ import {
   Canvas,
   Icon,
   Grid,
-  bindWidget,
   accentColor as accent,
   foregroundColor as fg,
   viewportWidth,
@@ -27,6 +26,7 @@ import { buildMonthGrid } from "./month-grid.ts";
 import { now } from "../../sdk/std/time.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
 import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 const MONTHS = [
   "January",

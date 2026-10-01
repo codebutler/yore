@@ -66,8 +66,6 @@ export { Radio } from "./internal/widgets/radio.ts";
 export { InlineCode } from "./internal/widgets/inline-code.ts";
 export { Progress } from "./internal/widgets/progress.ts";
 export { Slider } from "./internal/widgets/slider.ts";
-export { bindKeyed } from "./internal/bind-keyed.ts";
-export { bindWidget } from "./internal/bind-widget.ts";
 export { each } from "./each.ts";
 export { Widget } from "./internal/widgets/widget.ts";
 export { Sizing, effectiveMode } from "./sizing.ts";
@@ -185,28 +183,21 @@ export { Input } from "./internal/widgets/input.ts";
 export {
   Listbox,
   openListbox,
-  type ListboxAnchor,
-  type ListboxDismissPoint,
-  type ListboxHandle,
+  type ListboxDismissRequest,
   type ListboxOptions,
+  type ListboxRowSample,
 } from "./internal/widgets/listbox.ts";
 export {
+  QuickOpen,
   openQuickOpen,
+  type QuickOpenPick,
   type QuickOpenItem,
   type QuickOpenMode,
   type QuickOpenOptions,
 } from "./internal/widgets/quick-open.ts";
 export { fuzzyFilter, fuzzyMatch, type FuzzyMatch } from "../std/fuzzy.ts";
+export { Popover, openPopover, type PopoverOptions } from "./internal/widgets/popover.ts";
 export {
-  Popover,
-  openPopover,
-  type PopoverHandle,
-  type PopoverOptions,
-} from "./internal/widgets/popover.ts";
-export {
-  EDGE_MARGIN,
-  Z_BANDS,
-  computePlacement,
   type Bounds,
   type Placement,
   type Viewport,
@@ -232,7 +223,6 @@ export {
   accentColor,
   backgroundColor,
   buttonColor,
-  colorPaint,
   dangerColor,
   foregroundColor,
   hexColor,

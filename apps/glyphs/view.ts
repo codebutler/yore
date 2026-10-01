@@ -24,7 +24,6 @@ import {
   Toolbar,
   EmptyState,
   each,
-  bindWidget,
   signal,
   computed,
   effect,
@@ -49,6 +48,7 @@ import {
   type GlyphData,
   type Pair,
 } from "./store.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 interface Selection {
   setId: string;

@@ -14,7 +14,8 @@ import type {
   ObstacleRect,
 } from "../../sdk/lib/toy-shell/internal/types.ts";
 import type { PointerSample } from "../../sdk/platform/input.ts";
-import { colorPaint, rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
+import { rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
+import { colorPaint } from "../../sdk/gui/canvas-surface.ts";
 
 // Wallpaper mode narrows obstacles to windows only so the fleet can march
 // across the dock/watermark. The windowed host scopes pointer events to its

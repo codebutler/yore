@@ -2,18 +2,13 @@
 // retained Canvas primitives; no drawing context or native canvas crosses the
 // capability boundary.
 
-import {
-  colorPaint,
-  rgbColor as rgb,
-  type CanvasPrimitive,
-  type LcdDevice,
-} from "../../sdk/gui/toolkit.ts";
+import { rgbColor as rgb, type CanvasPrimitive, type LcdDevice } from "../../sdk/gui/toolkit.ts";
 import { ICONS, spriteFor, SPR_POOP } from "./sprites.ts";
 import { displayHunger, displayHappy, type EggState } from "./state.ts";
 import { getMenu } from "./menu.ts";
 import { getMinigame } from "./minigame.ts";
 import { drawGraveyardScreen, type PixelWriter } from "./graveyard.ts";
-import { lcdDeviceScene } from "../../sdk/gui/canvas-surface.ts";
+import { colorPaint, lcdDeviceScene } from "../../sdk/gui/canvas-surface.ts";
 
 function px(rows: string[]): number[][] {
   return rows.map((row) => row.split("").map((cell) => (cell === "#" ? 1 : 0)));

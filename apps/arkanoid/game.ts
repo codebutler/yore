@@ -20,7 +20,8 @@ import type {
   ObstacleRect,
 } from "../../sdk/lib/toy-shell/internal/types.ts";
 import type { PointerSample } from "../../sdk/platform/input.ts";
-import { colorPaint, rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
+import { rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
+import { colorPaint } from "../../sdk/gui/canvas-surface.ts";
 
 type Brick = { left: number; top: number; right: number; bottom: number; row: number };
 type Ball = {

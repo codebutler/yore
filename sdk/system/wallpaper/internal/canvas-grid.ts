@@ -8,7 +8,7 @@
 
 import { CELL } from "../../windows/internal/state.ts";
 import { measureCanvasText, renderCanvasScene } from "../../../platform/renderer/dom-renderer.ts";
-import { colorPaint, hexColor } from "../../../gui/toolkit.ts";
+import { hexColor } from "../../../gui/toolkit.ts";
 import type {
   CanvasPrimitive,
   CanvasSceneState,
@@ -24,6 +24,7 @@ import {
 } from "../../../platform/preferences.ts";
 import { scheduleFrame } from "../../../platform/scheduling.ts";
 import { verticalScrollOffset, viewport } from "../../../platform/viewport.ts";
+import { colorPaint } from "../../../gui/canvas-surface.ts";
 
 let W: number, H: number, cols: number, rows: number;
 let lastDrawTime = 0;

@@ -1,10 +1,10 @@
-import { colorPaint } from "../../toolkit.ts";
 import { recordingEnvironment } from "../../test-environment.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { accentColor, fr, maxContentLength, px } from "./widget.ts";
+import { colorPaint } from "../../canvas-surface.ts";
 
 const bounds = { left: 0, top: 0, right: 40, bottom: 30, width: 40, height: 30 };
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };

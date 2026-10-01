@@ -10,7 +10,6 @@ import {
   DataTable,
   TabbedPane,
   ListDetail,
-  bindWidget,
   each,
   accentColor as accent,
   foregroundColor as fg,
@@ -36,6 +35,7 @@ import {
 import { monToolbar, monToggleIconBtn, monIconBtn, monFilterInput, detailPanel } from "./chrome.ts";
 import { networkStatus, onNetworkChange } from "./sys-driver.ts";
 import { buildNetworkLogList } from "./network-log-view.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 const NET_LOG_CAP = 500;
 

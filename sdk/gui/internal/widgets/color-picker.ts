@@ -160,25 +160,24 @@ export class ColorPicker extends Button {
       {
         anchor: anchor ?? this.measure(),
         content: panel,
-        anchorId: this.id,
+        trigger: this,
         placement: "bottom-start",
         // The `menu` band, not the popover default: a colour swatch lives in
         // dialogs (Slide's Shape editor) and docked panels alike, and the
         // picker must paint over both — the same reasoning that puts
         // `openMenu` above the dialog host.
         band: "menu",
-        onDismiss: () => {
-          // Escape and an outside press both land here. `#finish` cancels
-          // before it closes the popover, and that close re-enters here —
-          // the panel is already settled, so dismissing must not cancel a
-          // second time, and must not dispose the panel before the report.
-          if (this.#closing) return;
-          if (!panel.settled) panel.cancel();
-          if (generation === this.#generation) this.#release(true);
-        },
       },
       environment,
-    );
+    ).onDismiss(() => {
+      // Escape and an outside press both land here. `#finish` cancels
+      // before it closes the popover, and that close re-enters here —
+      // the panel is already settled, so dismissing must not cancel a
+      // second time, and must not dispose the panel before the report.
+      if (this.#closing) return;
+      if (!panel.settled) panel.cancel();
+      if (generation === this.#generation) this.#release(true);
+    });
     if (generation !== this.#generation) {
       handle.close();
       return;

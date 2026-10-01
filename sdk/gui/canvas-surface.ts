@@ -29,6 +29,14 @@ import { cameraFrameOf, type CameraSource } from "./internal/widgets/camera-sour
 
 export type { CanvasBlitTarget, PainterWorker };
 
+/**
+ * The paint for a `Color` in a retained scene (a primitive's fill or
+ * stroke): a theme colour stays its token, an adaptive one its light/dark
+ * pair, so the scene repaints with the accent and mode. Scenes retire with
+ * G5, and this with them.
+ */
+export { colorPaint } from "./internal/widgets/widget.ts";
+
 // ── Retained scenes (retired by G5) ──────────────────────────────────────
 
 /** Shows a retained scene of primitives, sized `width`×`height` (the

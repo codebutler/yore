@@ -50,6 +50,6 @@ test("palette rows carry the path as detail and the key hint; a pick runs it", (
     { label: "Start", path: "Debug", shortcut: "F5", icon: "play", run: () => log.push("start") },
   ]);
   expect(row).toMatchObject({ label: "Start", detail: "Debug", shortcut: "F5", icon: "play" });
-  row!.id();
+  row!.run();
   expect(log).toEqual(["start"]);
 });

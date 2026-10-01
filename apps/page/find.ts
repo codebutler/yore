@@ -143,15 +143,17 @@ function mountPanel(entry: PageEntry): FindState {
     caseSensitive.set(on);
     runSearch(entry, state);
   });
-  search.onKey((k) => {
+  search.onKeys((k) => {
     if (k.kind !== "down") return;
     if (k.key === "Enter") {
       step(entry, state, k.modifiers.shift ? -1 : 1);
-      return { type: "consume" };
+      k.consume();
+      return;
     } else if (k.key === "Escape") {
       closeFind(entry);
       entry.surface?.focus();
-      return { type: "consume" };
+      k.consume();
+      return;
     }
   });
   replace.onEscape(() => {

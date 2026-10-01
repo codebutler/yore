@@ -96,16 +96,18 @@ function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
     .bindEnabled(store.inputEnabled)
     .bindReadOnly(store.inputReadOnly)
     .focusStyle(new Style().outline(transparent(), 0))
-    .onKey((event) => {
+    .onKeys((event) => {
       if (event.kind !== "down") return;
       if (event.key === "Enter" && !event.modifiers.shift) {
         if (store.inputReadOnly.get()) return; // a turn is in flight
         opts.onSend(input.getValue());
-        return { type: "consume" };
+        event.consume();
+        return;
       }
       if (event.key === "Escape") {
         opts.onEscape();
-        return { type: "consume" };
+        event.consume();
+        return;
       }
     });
 

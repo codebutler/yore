@@ -8,7 +8,8 @@
 
 import { registerLayer, type GridDrawState } from "../../sdk/system/wallpaper.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
-import { colorPaint, rgbColor } from "../../sdk/gui/toolkit.ts";
+import { rgbColor } from "../../sdk/gui/toolkit.ts";
+import { colorPaint } from "../../sdk/gui/canvas-surface.ts";
 
 const FONT_PX = 64;
 const SPEED = 80; // px/sec on both axes

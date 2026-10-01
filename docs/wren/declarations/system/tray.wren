@@ -6,11 +6,11 @@
 record TrayIconPatch {
   label as String or Null
   icon as String or Null
+  menu as Menu or Null
   color as Color or Null
   attention as Bool or Null
   playing as Bool or Null
   equalizer as List(of Num) or Null
-  menu as Menu or Null
 }
 
 record TrayIconSpec {

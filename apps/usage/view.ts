@@ -5,7 +5,6 @@
 // usage-model.ts; this file only wires widgets to signals.
 
 import {
-  colorPaint,
   Box,
   Span,
   Label,
@@ -52,7 +51,7 @@ import {
   scan,
 } from "./store.ts";
 import { now } from "../../sdk/std/time.ts";
-import { bindCanvasScene, canvasResolution } from "../../sdk/gui/canvas-surface.ts";
+import { bindCanvasScene, canvasResolution, colorPaint } from "../../sdk/gui/canvas-surface.ts";
 
 const MAX_DEPTH = 5;
 

@@ -1,4 +1,3 @@
-import { colorPaint } from "../../toolkit.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Canvas } from "./canvas.ts";
@@ -6,12 +5,13 @@ import { accentColor, rgbColor } from "./widget.ts";
 import type { CanvasPixels } from "../../../platform/renderer/canvas-values-contract.ts";
 import {
   canvasBlitTarget,
-  canvasScene,
   canvasCameraSurface,
   canvasClientBox,
   canvasMeasureText,
   canvasPixelEditor,
   canvasResolution,
+  canvasScene,
+  colorPaint,
   commitCanvasWorkerFrame,
   mirrorWindowOnCanvas,
   onCanvasWorkerFrameDue,

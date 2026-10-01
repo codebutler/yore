@@ -27,8 +27,8 @@ export const bindings: readonly ServiceBinding[] = [
         a.id,
         ((r) => ({
           ...compact(r),
-          color: r?.color == null ? undefined : revive(T_Color, r.color),
           menu: r?.menu == null ? undefined : wrapMenu.unwrap(r.menu),
+          color: r?.color == null ? undefined : revive(T_Color, r.color),
         }))(a.patch),
         { program: c.program, signal: c.signal },
       );

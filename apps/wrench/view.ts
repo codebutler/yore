@@ -74,7 +74,7 @@ import {
   type Widget,
   type ShareStatusInfo,
   type PrintOptions,
-  type PopoverHandle,
+  type Popover,
   type Window,
   Menu,
   Style,
@@ -732,7 +732,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // a `>` every command the window offers — its titlebar menu's rows and
   // the labeled actions below (sdk/system/command-palette.ts). Commands are read
   // on each open, so their enablement and key hints are current.
-  let palette: PopoverHandle | null = null;
+  let palette: Popover | null = null;
   let paletteRequest = 0;
   /** What was typed into the toolbar's field while the commands load: the
    *  field keeps taking keys until the palette opens with all of them. */
@@ -745,7 +745,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     query = typedAhead || query;
     typedAhead = "";
     searchText.set("");
-    const handle: PopoverHandle = symbolPalette({
+    const handle: Popover = symbolPalette({
       symbols: language.workspaceSymbols(),
       scope: "project",
       anchor: window.measure(),

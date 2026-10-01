@@ -6,7 +6,6 @@
 // receives plain sample objects and draws them via the Canvas widget.
 
 import {
-  colorPaint,
   Box,
   Label,
   StatusBar,
@@ -24,7 +23,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { formatBytes, PERF_FRAME_BUF, type PerfSample, type PerfNumbers } from "./store.ts";
 import { startPerfMonitor } from "./sys-driver.ts";
-import { bindCanvasScene } from "../../sdk/gui/canvas-surface.ts";
+import { bindCanvasScene, colorPaint } from "../../sdk/gui/canvas-surface.ts";
 
 const FRAME_BUF = PERF_FRAME_BUF;
 const CPU_MAX_MS = 50;

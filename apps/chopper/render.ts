@@ -1,10 +1,5 @@
 // Chopper scene renderer. Every frame is a closed semantic scene value.
-import {
-  colorPaint,
-  rgbColor,
-  type CanvasPrimitive,
-  type ThemeColor,
-} from "../../sdk/gui/toolkit.ts";
+import { rgbColor, type CanvasPrimitive, type ThemeColor } from "../../sdk/gui/toolkit.ts";
 import {
   WORLD_W,
   GROUND_LINE,
@@ -16,6 +11,7 @@ import {
 } from "./game.ts";
 import { UNITS } from "./units.ts";
 import { HELICOPTER_RIGHT, HELICOPTER_LEFT, PARACHUTE, type Sprite } from "./sprites.ts";
+import { colorPaint } from "../../sdk/gui/canvas-surface.ts";
 
 type Bullet = { x: number; y: number; side: string };
 type Bomb = { x: number; y: number };

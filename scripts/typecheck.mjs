@@ -9,6 +9,7 @@
 // sub-second and several share walk-the-tree work that isn't worth forking.
 
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { availableParallelism, totalmem } from "node:os";
 
 /** @param {string} cmd @param {string[]} args */
@@ -87,12 +88,33 @@ const light = [
 
 // availableParallelism() honours container CPU quotas and affinity; cpus()
 // lists every CPU on the host, which ran 8 tsc processes inside a 1.5-CPU CI
-// runner. Also bounded by memory: each tsc over this tree peaks around 1.5 GB,
+// runner. Also bounded by memory: each tsc over this tree peaks around 1.8 GB,
 // and on 2026-10-01 four of them at once on a ~4.5 GB CI runner got the big one
-// SIGKILLed by the kernel's OOM killer (printed only as "exited 1"). Override
-// with TYPECHECK_CONCURRENCY.
-const TSC_PEAK_BYTES = 1.5 * 1024 ** 3;
-const byMemory = Math.max(1, Math.floor(totalmem() / TSC_PEAK_BYTES) - 1);
+// SIGKILLed by the kernel's OOM killer (printed only as "exited 1"); once
+// the whole job died with exit 137 because orphaned tscs held the cgroup full.
+// Override with TYPECHECK_CONCURRENCY.
+const TSC_PEAK_BYTES = 1.8 * 1024 ** 3;
+const HEADROOM_BYTES = 0.7 * 1024 ** 3;
+
+/**
+ * The memory this process may actually use. Inside a container, `totalmem()`
+ * reports the whole VM (13 GB on the lima runner) while the job's cgroup is
+ * capped at 4.5 GB (RUNNER_MEMORY), so read the cgroup limit when there is one.
+ */
+function memoryBudget() {
+  for (const path of ["/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"]) {
+    try {
+      const raw = readFileSync(path, "utf8").trim();
+      const limit = Number(raw);
+      if (raw !== "max" && Number.isFinite(limit) && limit > 0 && limit < totalmem()) return limit;
+    } catch {
+      // Not on Linux, or no cgroup limit at this path.
+    }
+  }
+  return totalmem();
+}
+
+const byMemory = Math.max(1, Math.floor((memoryBudget() - HEADROOM_BYTES) / TSC_PEAK_BYTES));
 const concurrency =
   Number(process.env.TYPECHECK_CONCURRENCY) ||
   Math.max(1, Math.min(availableParallelism(), 4, byMemory));

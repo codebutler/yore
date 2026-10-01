@@ -1,6 +1,6 @@
 # Wrench F16 — reactive data binding: design
 
-**Status:** design, for Eric's review. Nothing here is implemented.
+**Status:** approved (Eric, 2026-10-01): every recommendation in § 18 accepted as written — § 19 records the decisions. Implementation follows § 17's slices, each a PR against `wrench-integration` stacked on the one before, starting from this doc's branch.
 **Date:** 2026-10-01
 **Branch of record:** `wrench-integration` (read at `a139c4163`).
 **Replaces:** the F16 paragraph of
@@ -1407,6 +1407,7 @@ else is a chain.
 ## 18. Open questions for Eric
 
 Each with a recommendation; the design above assumes the recommendation.
+**Every one was accepted as recommended (Eric, 2026-10-01) — see § 19.**
 
 1. **How do `Signal` and `Computed` reach the tray catalog?** They have no
    TypeScript class to tag. (a) a `#tray` Wren attribute on their classes in
@@ -1472,3 +1473,28 @@ Each with a recommendation; the design above assumes the recommendation.
     (UserControls)"; F15 decision 1 reserved "component" for tray items.
     **Recommend keeping UserControls** for the visual kind and "component"
     for the tray, as F15 decided.
+
+## 19. Decisions (Eric, 2026-10-01)
+
+Eric accepted every recommendation of § 18 as written and said to build it.
+Recorded per question so the slices can cite them:
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Signal/Computed in the tray catalog | **Accepted as recommended:** a `#tray` Wren attribute on their classes in `signal.wren`, read by the library loader into the one `TrayKind` list beside `@wren-tray`. |
+| 2 | `live` as a form method; a setter given a reactive value binds it | **Accepted as recommended:** both; `bind<Prop>` stays for explicit code; the widened setter types are accepted. |
+| 3 | Record fields | **Accepted as recommended:** cells (`Signal(of T)`; `todo.done.value`). |
+| 4 | Type-hints question 5 | **Accepted as recommended:** a Record generates both the class (cells, rules, identity) and the erased `<Name>Data` T9 record (wire shape); `from`/`data` convert. |
+| 5 | Repeater events | **Accepted as recommended:** the item and index as extra handler parameters (`removeClick(e, item, index)`), not `e.item`. |
+| 6 | Show-all cords key | **Accepted as recommended:** Alt held, plus View ▸ Show Bindings (Ctrl+Alt+B) and the status-bar toggle. |
+| 7 | Document view | **Accepted as recommended:** split into its own plan after F16.5; the widget contract in § 13 stands. |
+| 8 | Where Store lives | **Accepted as recommended:** a Wren library module, `lib/store`, over `Files` and `Session`. |
+| 9 | Design-time look of a bound text row | **Accepted as recommended:** the formula in muted italics for text-shaped rows, the default otherwise. |
+| 10 | Which rows may bind | **Accepted as recommended:** every row but (Name), Tab Index, the design-only flags and the form's frame switches. |
+| 11 | Creation popup default direction | **Accepted as recommended:** `↔` ranks first when a cell lands on an input control. |
+| 12 | Records in collab | **Accepted as recommended:** `fields`/`rules` as JSON arrays on the Record's Y.Map, last-writer-wins; revisit if it bites. |
+| 13 | `Class(of T)` | **Accepted as recommended:** added to the type model. |
+| 14 | History panel on a running form with a Store | **Accepted as recommended:** IDE runs and made apps both. |
+| 15 | Project Explorer wording | **Accepted as recommended:** UserControls for the visual kind, component for tray items. |
+
+Build order: § 17 as written. The release PR (`wrench-integration` → `main`, #1384) lands first; the F16 stack is merged bottom-up after it and ships to `main` as its own release.

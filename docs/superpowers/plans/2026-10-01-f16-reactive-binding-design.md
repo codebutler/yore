@@ -70,8 +70,8 @@ work off the main thread.
    Look's renderers from `shell/` down to where a toolkit widget may reach
    them, which is a layering slice of its own and shares nothing with
    binding.
-10. **Ten slices** (§ 17), the engine first, cords last; the Todo (Form)
-    sample ships with the Repeater slice.
+10. **Ten slices** (§ 17), the engine first, cords and shared stores last;
+    the Todo (Form) sample ships with the Repeater slice.
 
 **Departures from the collected direction**, each argued where it lands and
 listed in § 18: template events carry the item as handler *parameters*, not
@@ -122,6 +122,9 @@ so inside a form `label.text = live { "%(left.value) left" }` is Wren as it
 stands today: a bare lowercase name with a block argument is a method call
 on `this`. A module with no form writes `Signal.computed { … }`; the two are
 the same object. Typing: `live(of R)(fn as Fn() as R) as Computed(of R)`.
+`live` joins `RESERVED_NAMES` and `FORM_MEMBER_NAMES`, so no control, tray
+item or user method may shadow it (the other base members F16 adds end in
+`_` and are reserved already).
 
 **Assigning a reactive value binds it.** A generated property setter given a
 `Signal`, a `Computed` or a `Fn` binds instead of setting — the VM side of
@@ -854,22 +857,30 @@ cords only.
 
 ### 8.2 Layer
 
-Cords live in `DesignSurface.overlay(…)`, a layer above the chrome and
-capture layers. The overlay is a `Canvas` with `noPointer()` (the surface
-underneath keeps every gesture) painted by `canvasPainterWorker` — the
-physics and the paint run in the cords' own module worker
-(`apps/wrench/cords-worker.ts`, DOM-free app code, the Clock-face pattern).
-Labels and end grips are small positioned widgets on the main thread (so
-they are real text: hover, click, accessibility), moved when the worker
-posts settled midpoints (every frame while a cord is awake, coalesced to one
-message per frame; none while asleep).
+Cords are not drawn in `DesignSurface.overlay(…)`: that layer is
+`absolute().inset(0)` inside the surface, so it is clipped to the form's box
+and scrolls with the Artboard's stage, while a tray cord must reach the
+strip below the Artboard. The cords layer is instead a `Canvas` of
+Wrench's own view, absolutely positioned over the whole Design-tab work
+area — the Artboard's viewport **and** the tray strip — above both, with
+`noPointer()` (the surface and the strip keep every gesture), painted by
+`canvasPainterWorker`: the physics and the paint run in the cords' own
+module worker (`apps/wrench/cords-worker.ts`, DOM-free app code, the
+Clock-face pattern). Labels and end grips are small positioned widgets on
+the main thread (so they are real text: hover, click, accessibility),
+moved when the worker posts settled midpoints (every frame while a cord is
+awake, coalesced to one message per frame; none while asleep).
 
-The worker receives: anchor points per cord (surface coordinates, from
-`placed()` and the tray chips' measured rects), the show set, states
-(cycle/failed), pulses, the reduced-motion flag, and the display scale; it
-posts settled midpoints and sleep/wake transitions. Anchors update on every
-`DesignChange` and on resize (`onResize` bubbles), so a dragged control's
-cords follow it live.
+The worker receives: anchor points per cord in the layer's coordinates — a
+control's rect from `placed()` translated by the surface's offset within
+the Artboard and the Artboard's scroll position, a chip's rect measured in
+the strip — the show set, states (cycle/failed), pulses, the reduced-motion
+flag, and the display scale; it posts settled midpoints and sleep/wake
+transitions. Anchors are re-sent on every `DesignChange`, on resize
+(`onResize` bubbles) and on the Artboard's scroll, so a dragged control's
+cords follow it live and a scrolled form keeps its cords attached. A cord
+whose control end is scrolled out of the Artboard's viewport is clipped at
+the viewport's edge, as the control is.
 
 ### 8.3 Physics
 
@@ -889,9 +900,9 @@ Verlet integration with fixed-length segments, pinned ends.
 | Recoil | on cancel the free end springs back to the source over 180 ms (ζ = 0.6), then the cord is removed |
 | Pulse | a highlight 40 px long travelling source → target at 600 px/s; pulses on one cord coalesce to one per 100 ms |
 
-**Reduced motion** (the environment's `preferences.read().reducedMotion`,
-`sdk/platform/ui-environment.ts`, read through `environmentOf(canvas)`): no
-simulation. Each cord is a catenary `y = a·cosh(x/a)` fitted to the same
+**Reduced motion** (the canvas's environment's preferences —
+`reducedMotion` in `sdk/platform/ui-environment.ts`, reached through
+`environmentOf(canvas)`): no simulation. Each cord is a catenary `y = a·cosh(x/a)` fitted to the same
 slack between its anchors, recomputed only when an anchor moves; a pulse is
 a 150 ms brightness blink; creation attaches without a bounce; cancel
 removes without a recoil.
@@ -1107,6 +1118,11 @@ lacks today (the tag only makes the Wren return type `void`):
   "flush", phase: "begin" }` and `"end"`; the page queues the posts between
   them and applies them inside one kernel flush, so a form repaints once
   per reactive turn, with every bound property consistent.
+- A waited call issued between the markers (an effect that reads a file, a
+  dialog opened from an effect) applies the pending posts first — the
+  channel is one FIFO, so order is already kept — and the page never holds
+  a half-applied batch across a park. Formulas cannot wait (§ 2.6); plain
+  effects may, at the cost of ending the batch early.
 
 Budget, measured in F16.1's PR body against G1.2's numbers: one bound push
 ≤ 1 ms end to end; a flush of 100 pushes ≤ 1 frame; 200 Repeater rows
@@ -1359,7 +1375,7 @@ a Computed over a cell and a list.
 | 10 | language service | `expressionType(unit)`; `not-linkable`, `formula-waits`, `binding-cycle`; `handler-mismatch` allows the Repeater's extra parameters; `Class(of T)` | the checks a formula row needs (§ 11.2) |
 | 11 | run bridge (`runtime.ts`) | Repeater row diff/build over `embedPart`; `StoreHistory` mirror → `setWindowHistory` | rows are host widgets over VM identities; History is main-thread |
 | 12 | `project-model.ts` / `form-model.ts` / `collab-model.ts` | `records`, `tray`, `binds` (version 9 additions) | § 9 |
-| 13 | prelude | `live`, `tray_()`, `bindings_()`, `rowBindings_()`, Record classes, `WrenchTray_`, `WrenchRepeat_` | § 2.8 |
+| 13 | prelude | `live` (reserved in `RESERVED_NAMES`/`FORM_MEMBER_NAMES`), `tray_()`, `bindings_()`, `rowBindings_()`, Record classes, `WrenchTray_`, `WrenchRepeat_` | § 2.8 |
 
 Deleted: `TimerHandle`; the old F16 text's `Table`, `bindItems(list,
 "field")`, `bind(prop, source, "path")`, the `validate` block (never built).

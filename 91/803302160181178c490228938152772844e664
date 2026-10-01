@@ -1,0 +1,23 @@
+sdk/platform/renderer/window-effects-contract.test.ts
+  s_03f55032fe79e5::t_0fcd28fbd8f3b0 45
+shell/taskbar/show-desktop.test.ts
+  s_03f55032fe79e5::t_0fcd28fbd8f3b0 21
+shell/taskbar/semantic-shell.test.ts
+  s_03f55032fe79e5::t_0fcd28fbd8f3b0 18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "91803302160181178c490228938152772844e664",
+  "prompts": {},
+  "sessions": {
+    "s_03f55032fe79e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a4aab00d-93b6-43b2-84e8-39b6e83f181d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

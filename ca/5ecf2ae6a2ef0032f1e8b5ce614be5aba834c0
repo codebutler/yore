@@ -1,0 +1,63 @@
+sdk/gui/drawing.ts
+  s_1bf12a3f7f4521::t_92c1fad307b870 110,231-252
+  s_1bf12a3f7f4521::t_4fae84203dd06b 253-254
+sdk/std/pixel.test.ts
+  s_1bf12a3f7f4521::t_46df0e3f4a65c3 30-42,45-63
+  s_1bf12a3f7f4521::t_c27963ebf2a4e0 43-44
+sdk/wren/generated/gui/drawing/Gradient.ts
+  s_1bf12a3f7f4521::t_ca61cc7cb02e63 12,19,80-86
+  s_1bf12a3f7f4521::t_6be87a71a19a5b 87
+apps/usage/chart-frame.ts
+  s_1bf12a3f7f4521::t_42e74dff46d033 1-3,5-21,23-28,30-66,71
+  s_1bf12a3f7f4521::t_dff31d2a5850f2 4,22,29,67
+  s_1bf12a3f7f4521::t_99964b44df5d68 68-70
+apps/usage/view.ts
+  s_1bf12a3f7f4521::t_6bb6516dc10b40 25,52-53,267-269,271-288,290
+docs/wren/declarations/gui/drawing.wren
+  s_1bf12a3f7f4521::t_ca61cc7cb02e63 6-7,54-63
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_1bf12a3f7f4521::t_5dc4a1a81362f0 1240-1250
+sdk/platform/drawing/surfaces.ts
+  s_1bf12a3f7f4521::t_5760223d777e72 88-96
+docs/wren/SIGNATURES.md
+  s_1bf12a3f7f4521::t_ca61cc7cb02e63 1143,1158-1159
+sdk/std/pixel.ts
+  s_1bf12a3f7f4521::t_5760223d777e72 169-182
+  s_1bf12a3f7f4521::t_46df0e3f4a65c3 201-208,217-225,227,229-231,233,238,240-247
+sdk/wren/generated/gui/drawing/host.ts
+  s_1bf12a3f7f4521::t_ca61cc7cb02e63 146-151
+sdk/gui/internal/widgets/design-surface.ts
+  s_1bf12a3f7f4521::t_dd99c352c387aa 31,40,186,908-910,912-913,915-923,926-937
+apps/internals/view-performance.ts
+  s_1bf12a3f7f4521::t_4ff654fc2a1be8 193,195,201-206
+  s_1bf12a3f7f4521::t_addfd8bf512c72 265-266
+  s_1bf12a3f7f4521::t_c64b8680d31716 6-8,23,28-29,153-154,157-160,163-166,182-192,194,196-200,207-209,230-231,233-236,239,241,251-252,255,264,268
+sdk/platform/drawing/canvaskit-surface.test.ts
+  s_1bf12a3f7f4521::t_fcbb639d501442 236-268
+  s_1bf12a3f7f4521::t_c96043d20154d8 269-284
+apps/usage/chart-frame.test.ts
+  s_1bf12a3f7f4521::t_6aaa1fed79cb6f 1-56
+apps/usage/chart-worker.ts
+  s_1bf12a3f7f4521::t_f2037906cf9531 1-73,75-89
+  s_1bf12a3f7f4521::t_addfd8bf512c72 74
+sdk/platform/drawing/canvaskit-surface.ts
+  s_1bf12a3f7f4521::t_c96043d20154d8 336-338,355,357-358,399,401-402
+  s_1bf12a3f7f4521::t_92c1fad307b870 32,397-398,400,403-431
+  s_1bf12a3f7f4521::t_ed935000a50289 432-434
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "ca5ecf2ae6a2ef0032f1e8b5ce614be5aba834c0",
+  "prompts": {},
+  "sessions": {
+    "s_1bf12a3f7f4521": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2b839075-3abe-4bd0-a82d-50f1412c9607",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

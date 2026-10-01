@@ -10,7 +10,6 @@
 
 import { YoreError } from "../../sdk/std/errors.ts";
 import type { ControlRegistry } from "../../sdk/wren/runtime/controls/registry.ts";
-import { projectControls } from "../../sdk/wren/runtime/controls/project-controls.ts";
 import type { ProjectStore } from "./project-store.ts";
 import type { WrenchStore } from "./store.ts";
 
@@ -66,7 +65,7 @@ export function addControl(
   editable(project);
   const form = formNamed(project, args.form);
   const added = form.store.addControlBelow(
-    controlTypeNamed(projectControls(project.project.get()), args.type),
+    controlTypeNamed(project.controls.get(), args.type),
     args.name || undefined,
   );
   if ("error" in added) throw bad(added.error);

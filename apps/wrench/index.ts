@@ -22,7 +22,7 @@ import {
   readText as vfsReadText,
   watch as vfsWatch,
 } from "../../sdk/system/files.ts";
-import { watchLibraries } from "./library-watch.ts";
+import { CONTROLS_FOLDER, watchControlPacks, watchLibraries } from "./library-watch.ts";
 import * as verbs from "./verbs.ts";
 import { madeVersionLabel } from "./made-version.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
@@ -523,6 +523,7 @@ export function create() {
         reservedNames: appClasses,
         grid: () => settings.get().gridSize,
         snap: () => settings.get().snapToGrid,
+        filePath: () => pathSignal.get(),
       });
     const pathSignal = cached?.pathSignal ?? signal(startPath);
     let winRef: WinHandle | null = null;
@@ -709,6 +710,18 @@ export function create() {
           read: (p) => vfsReadText(p).catch(() => null),
           watch: (p, changed) => {
             const w = vfsWatch(p, () => changed());
+            return () => w.cancel();
+          },
+        }),
+      watchControlPacks: () =>
+        watchControlPacks({
+          list: async () =>
+            (await vfsList(CONTROLS_FOLDER).catch(() => [])).flatMap((e) =>
+              e.path && /\.wrench$/i.test(e.path) ? [e.path] : [],
+            ),
+          read: (p) => vfsReadText(p).catch(() => null),
+          watch: (changed) => {
+            const w = vfsWatch(CONTROLS_FOLDER, () => changed());
             return () => w.cancel();
           },
         }),

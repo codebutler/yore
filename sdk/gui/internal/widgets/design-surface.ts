@@ -26,7 +26,7 @@ import {
 import { perfPhase } from "../../../platform/perf-debug.ts";
 import { Sizing, type AxisSizing, type SizingMode } from "../../sizing.ts";
 import { Box } from "./box.ts";
-import { Canvas } from "./canvas.ts";
+import { Canvas, canvasModes } from "./canvas.ts";
 import { Label } from "./label.ts";
 import { SelectionMarquee } from "./selection-marquee.ts";
 import {
@@ -922,8 +922,8 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
       .w(this.#size.width)
       .h(this.#size.height)
       .backing(this.#size.width, this.#size.height)
-      .scene(primitives)
       .hidden(!this.#showGrid);
+    canvasModes(this.#gridView).scene(primitives);
   }
   #cancel(): void {
     const gesture = this.#gesture;

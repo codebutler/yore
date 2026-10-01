@@ -91,12 +91,18 @@ HTMLElement — using it fails the gate). What you use instead:
   context, bitmap, pattern, or transferable. Add a reusable primitive when the
   closed vocabulary is missing one—do not mirror a native 2D context behind a
   renamed interface. A picture drawn every frame, or one with real work in it,
-  is drawn off the page's thread: `canvas.painterWorker(new URL("./x.ts",
-  import.meta.url))` runs the canvas's Update/Paint in the app's own worker,
+  is drawn off the page's thread: `canvasPainterWorker(canvas, new
+  URL("./x.ts", import.meta.url))` (`sdk/gui/canvas-surface.ts`) runs the
+  canvas's Update/Paint in the app's own worker,
   where `workerCanvas().onPaint(({ painter }) => …)` draws with the
   `sdk/gui/drawing.ts` Painter (theme `Color`s resolve there); send it state
   with `post` and ask for a frame with `refresh()`. Clock's face is the
   reference (`apps/clock/face-worker.ts`). The worker is app code: DOM-free.
+  A Canvas's other surface modes — a retained scene, pixel blits, Brush's
+  pixel editor, Cam's camera surface, an engine worker's transfer, a window
+  mirror — are TypeScript-only functions in `sdk/gui/canvas-surface.ts`
+  (in Wren every Canvas is a Painter canvas). Scenes retire with G5: draw
+  new pictures with `onPaint`, never `canvasScene`.
 - **Native/vendor behavior** → a first-class capability widget with a narrow
   domain contract. Rich text, code editing, media, web views, cameras,
   spreadsheets, slides, engines/emulators, PDF, and similar integrations are

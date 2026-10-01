@@ -772,8 +772,11 @@ need G5. **Size: M–L** (three PRs above, then the TypeScript placement PR).
 
 **Kind:** runtime/platform work (registration plumbing, a new full-desktop
 Canvas mount, a parity-checked migration of every existing TypeScript
-wallpaper/saver/game-takeover onto it, and the retirement of the pipeline
-they migrate off) + a small `AppSpec`/generator surface addition.
+wallpaper/saver/game-takeover onto it, a parity-checked migration of every
+*other* remaining `Canvas.scene`/`bindScene` caller onto `onPaint`/`Painter`,
+and the deletion of both the wallpaper pipeline and `scene`/`bindScene`/
+`CanvasPrimitive` themselves) + a small `AppSpec`/generator surface
+addition.
 
 **Gaps:** L6.
 
@@ -783,10 +786,13 @@ G6a–G6d, G7.1–G7.4, and the subsequent G1.6 engine batch (#1306) — current
 the 2026-09-23 sketch, which predated the reorg (`js/wrench-runtime/` →
 `sdk/wren/runtime/`) and G4's landed drawing API (`<name>_Update(e)` /
 `<name>_Paint(e.painter)`, not the single `canvas_Frame(e)` event the old
-sketch imagined). **Eric has answered the open design questions** (below);
-this is still planning only — nothing in this section is built yet. Eric
-put G5 last, right before the release PR; the orchestrator will say when to
-start the implementation slices.
+sketch imagined). **Eric has answered the open design questions** (below)
+and **widened the scope on 2026-10-02**: G5 now also retires
+`Canvas.scene`/`bindScene`/`CanvasPrimitive` everywhere in the tree, not
+only in the wallpaper layer, so exactly one drawing model ships by the
+release (§ "Stage 3" below). This is still planning only — nothing in this
+section is built yet. Eric put G5 last, right before the release PR; the
+orchestrator will say when to start the implementation slices.
 
 **Decisions (Eric, 2026-10-01), superseding this plan's own "recommended"
 framing below with a larger scope than (A) alone:**
@@ -811,6 +817,18 @@ framing below with a larger scope than (A) alone:**
    below. A "Type" row in Project Properties ▸ App (next to "Launched
    again"). The secondary Start-menu sub-category (`"game-beta"`) stays
    **deferred**, as recommended.
+4. **(2026-10-02 widening) Retire `Canvas.scene`/`bindScene`/`CanvasPrimitive`
+   entirely, not just the wallpaper layer's use of them.** Every remaining
+   caller across the tree — not only the 18 wallpaper/saver/toy-shell apps
+   above — ports onto `onPaint`/`Painter`, with the same before/after
+   parity-screenshot discipline as decision 2, so exactly one drawing model
+   (G4's) ships by the release. **Concurrent, separate track (not G5's
+   work):** G1 is moving `scene`/`bindScene` into a TS-only module now, so
+   they stop being part of the generated-for-Wren `Canvas` surface — this
+   doesn't change what G5 has to port (every caller found below is
+   TypeScript, none of them Wren), it just means a Wren script could never
+   reach the old API in the first place. § "Scene retirement" below is the
+   full survey, batching and slice list for this widened scope.
 
 **Design (Decision 2, unchanged): no layer project kind and no code-only
 project kind.** A **game** (the full-screen-takeover kind, `kind: "game"` in
@@ -1051,19 +1069,37 @@ not just from a made app's Wren runtime), samples (`conway.wrench`,
 `apps/{conway,crosshair,hud-grid,mandelbrot,matrix,snow,sonar,turing}/`,
 `apps/{bouncing-logo,flying-toasters,pipes,starfield}/`, the wallpaper-mode
 half of `apps/{snake,arkanoid,chomp,invaders,mines,walls}/` (their
-`appManifest`/windowed half is untouched). Deleted (end of stage 2):
-`sdk/system/wallpaper/internal/canvas-grid.ts` (and `registerLayer`/
-`GridDrawState` from `sdk/system/wallpaper.ts`'s public surface),
-`sdk/lib/toy-shell.ts`'s `makeWallpaperHost`.
+`appManifest`/windowed half is untouched) — see the correction on slice 5
+above: this is a drawing port, not just a mount repoint. Migrated (stage 3,
+the scene retirement — full list and batching below): the windowed half of
+the same 6 toy-shell twins, `apps/{asteroids,tetris}/` (toy-shell games with
+no wallpaper twin), `apps/{amp,atlas,brush,burst,cam,chopper,egg,glider,
+internals,machines,pinball,tama,usage}/`, `sdk/gui/internal/widgets/
+{drawn,picture-box,lcd-device,design-surface}.ts`, `sdk/lib/fancytext.ts`,
+`shell/taskbar/tray.ts`. Deleted (end of stage 2): `sdk/system/wallpaper/
+internal/canvas-grid.ts` (and `registerLayer`/`GridDrawState` from
+`sdk/system/wallpaper.ts`'s public surface), `sdk/lib/toy-shell.ts`'s
+`makeWallpaperHost`. Deleted (end of stage 3, once stage 2 AND stage 3 both
+show zero remaining callers): `Canvas.scene`/`bindScene` from `sdk/gui/
+internal/widgets/canvas.ts`, `CanvasPrimitive` and its sibling primitive
+types from `sdk/platform/renderer/types.ts`, `renderCanvasScene` from
+`sdk/platform/renderer/dom-renderer.ts` if nothing else calls it.
 
-**Apps: needs 18 / unlocks 18** (all 8 wallpapers, 4 savers, 6 toy-shell
-wallpaper-twin games — the corrected, exact set; see the ledger fix above).
-**Size: L** (the mount + Make App slices are a few PRs; the TypeScript
-migration is the bulk of the work — 18 apps' worth of visual-parity-checked
-ports, batched below).
+**Apps: needs 18 / unlocks 18** for the Wrench-coverage gap `L6` (all 8
+wallpapers, 4 savers, 6 toy-shell wallpaper-twin games — the corrected,
+exact set; see the ledger fix above). **Stage 3's scene retirement is a
+separate axis, not a coverage number** — it reaches apps the ledger doesn't
+count at all (`cam`, `machines`, `tama`, `internals` are "impossible in
+principle" / "out of scope by design" per § 1.1 and will never be
+Wrench-buildable; `asteroids`/`tetris` have no `L6` gap after the ledger fix
+in this plan). It's purely "one drawing model ships," motivated by the
+release, not by closing a gap — so it's listed here as work, not as apps
+unlocked. **Size: L** overall (the mount + Make App slices are a few PRs;
+stage 2's migration and stage 3's broader retirement are each their own
+multi-PR body of visual-parity-checked ports, batched below).
 
 **Slices (PR-sized, against `wrench-integration`, each with a sample and,
-for stage 2, before/after parity screenshots):**
+for stages 2 and 3, before/after parity screenshots):**
 
 **Stage 1 — the mount, the Wren-facing kinds, and Make App (no TypeScript
 migration yet; this is what unblocks the 18 apps' Wren coverage and proves
@@ -1107,10 +1143,24 @@ UI). Grouped by shared risk/complexity, not alphabetically:**
    have no interaction to preserve beyond "looks the same, stops on input."
 5. **The 6 toy-shell wallpaper-twins** (`snake`, `arkanoid`, `chomp`,
    `invaders`, `mines`, `walls` — the `wallpaperManifest`/`kind: "game"`
-   half only). Lower risk than the 8 wallpapers below: these already draw
-   through the toolkit `Canvas` widget via `createGame`/`ToyHost` (confirmed
-   above); the change is repointing `makeWallpaperHost`'s mount/obstacle
-   wiring onto the new shared mount, not porting a different drawing API.
+   half only). **Correction (2026-10-02):** these are *not* lower risk than
+   the wallpapers below after all — each game's `game.ts` calls
+   `host.surface.scene(primitives, …)` directly (confirmed,
+   `apps/snake/game.ts`), so this batch ports the same
+   `add(...primitives)`/`CanvasPrimitive` drawing to `onPaint`/`Painter` as
+   every other batch here, *and* repoints `makeWallpaperHost`'s mount onto
+   the new shared mount — two changes landing together, not one. Still
+   ordered early because `ToyHost.surface` is one shared abstraction
+   (`sdk/lib/toy-shell.ts`): porting its own implementation once benefits
+   all 6 games' wallpaper mode in the same slice, and (per the widened scope
+   below) the exact same port covers their windowed `-app` twins' drawing
+   too, so this batch's real yield is 12 app registrations (6 wallpaper +
+   6 windowed) from one `ToyHost` port, not 6. **`asteroids` and `tetris`
+   ride along in this same slice for free**: they share the identical
+   `ToyHost`/`game.ts` scaffolding (confirmed, `sdk/lib/toy-shell.ts`'s own
+   header names all 9 toy games) but have no wallpaper twin, so porting
+   `ToyHost` once also finishes their one windowed registration each — no
+   separate batch needed for them.
 6. **4 of the 8 wallpapers** (`hud-grid`, `matrix`, `snow`, `sonar` — the
    simpler, grid-pattern-only ones with no interactive state). First batch
    whose drawing genuinely moves off `registerLayer`'s
@@ -1121,17 +1171,100 @@ UI). Grouped by shared risk/complexity, not alphabetically:**
    the riskiest single port here), `mandelbrot`, `turing`). Last functional
    batch; `crosshair` especially needs its own careful before/after pass
    given its pointer-tracking behaviour.
-8. **Delete the old pipeline**: `sdk/system/wallpaper/internal/canvas-grid.ts`
-   (`registerLayer`, `GridDrawState`, the shared `CanvasSceneState`/
-   `renderCanvasScene("grid", …)` path) and `sdk/lib/toy-shell.ts`'s
-   `makeWallpaperHost`, once `grep`-confirmed nothing references them. **Give
-   the desktop's permanent blueprint-grid background (drawn by the same file
-   today, independent of any wallpaper) a new, explicit home first** — this
-   is not wallpaper content and must not silently disappear when
-   `canvas-grid.ts` goes; fold it into the new mount as its own always-on
-   base layer, or wherever else already owns the desktop background, and
-   screenshot the empty desktop (no wallpaper/saver active) before and after
-   to prove it didn't change.
+8. **Delete the wallpaper-specific pipeline** (not `Canvas.scene`/
+   `CanvasPrimitive` themselves — stage 3 still has live callers of those):
+   `sdk/system/wallpaper/internal/canvas-grid.ts` (`registerLayer`,
+   `GridDrawState`, the shared `CanvasSceneState`/`renderCanvasScene("grid",
+   …)` path) and `sdk/lib/toy-shell.ts`'s `makeWallpaperHost`, once
+   `grep`-confirmed nothing references them. **Give the desktop's permanent
+   blueprint-grid background (drawn by the same file today, independent of
+   any wallpaper) a new, explicit home first** — this is not wallpaper
+   content and must not silently disappear when `canvas-grid.ts` goes; fold
+   it into the new mount as its own always-on base layer, or wherever else
+   already owns the desktop background, and screenshot the empty desktop (no
+   wallpaper/saver active) before and after to prove it didn't change.
+
+**Stage 3 — retire `Canvas.scene`/`bindScene`/`CanvasPrimitive` everywhere
+else (2026-10-02 widening, Eric).** The full survey, re-derived from source
+(`grep -rln '\.scene(\|bindScene(' apps/ sdk/ shell/`), not estimated: **~22
+remaining call sites** across TypeScript app views, four toolkit widget
+implementations, one lib helper and the taskbar — every one of them, plus
+stage 2's own wallpaper/toy-shell callers above, is what lets the type
+itself be deleted at the end. Same parity-screenshot discipline as stage 2
+(a reference `wrench-integration` build, before/after per app), batched by
+risk — static/trivial first, continuously-animated/interactive last:
+
+**Names after G1 engines part 3a:** the scene API is no longer a Canvas
+method. It is TypeScript-only in `sdk/gui/canvas-surface.ts` — `canvasScene`,
+`bindCanvasScene`, `canvasResolution`, `lcdDeviceScene`, plus the
+scene-sizing reads `canvasMeasureText`/`canvasClientBox`/`canvasDpr`/
+`fitCanvasBacking` — toy-shell's `surfaceOf` adapts it to the games'
+`CanvasSurface.scene`, and toolkit internals call `canvasModes(canvas).scene`.
+Re-list callers with `git grep -n 'canvasScene\|bindCanvasScene\|lcdDeviceScene\|canvasModes(.*)\.scene\|surface\.scene('`.
+Deleting the scene path also deletes those functions and `canvasModes`'
+scene members.
+
+9. **Trivial, static or one-shot scenes — lowest risk, shrinks the caller
+   count fast.** `shell/taskbar/tray.ts` (one tray-icon pixel blit),
+   `sdk/lib/fancytext.ts` (a static text-style preview), `sdk/gui/internal/
+   widgets/drawn.ts` (`Shape`/`Line` — foundational but genuinely static, no
+   `animate`), `apps/machines/backends/mock.ts` (a Playwright-only static
+   test fixture, not user-facing — no parity screenshot needed beyond its
+   own existing e2e scenario still passing). **Note:** `apps/turing/game.ts`
+   looks like a toy-shell game that should be here but **isn't** — it
+   already draws through `CanvasSurface.blitPixels` (a separate, direct
+   pixel path, confirmed not implemented over `.scene()`), so it needs
+   nothing from this stage.
+10. **Static-ish displays — low/moderate risk.** `apps/egg/render.ts` (the
+    LCD scene builder — already named by Eric), `sdk/gui/internal/widgets/
+    lcd-device.ts` (the `LcdDevice` widget itself — also named by Eric;
+    porting the widget once covers every app placing one), `apps/tama/
+    view.ts` (its own fixed-backing LCD canvas, reactive off a signal, not
+    through the shared `LcdDevice` widget — ported separately), `apps/
+    brush/share.ts` (a narrow share-status indicator, not Brush's main
+    canvas).
+11. **Periodic/interactive, not continuously animated — moderate risk.**
+    `apps/internals/view-performance.ts` (a sampling graph, rAF-driven but
+    simple bars), `apps/usage/view.ts` (the sunburst treemap, redraws on
+    scan/hover, not continuous), `apps/burst/burst-window.ts` (a secondary
+    preview canvas — confirmed distinct from `VectorCanvas`'s own SVG scene,
+    which this stage does not touch), `sdk/gui/internal/widgets/
+    design-surface.ts` (`DesignSurface`'s own overlay — Slide's and
+    Wrench's designer both sit on this widget, so its before/after pass
+    needs both consumers screenshotted, not just one).
+12. **Continuously animated or real-time — highest risk, last.** `apps/
+    atlas/map-canvas.ts` (pan/zoom tile rendering), `apps/amp/amp-window.ts`
+    + `apps/amp/sequencer.ts` (the audio-reactive visualizer and
+    per-track sequencer — four call sites, one app, do together), `apps/
+    chopper/chopper-window.ts` (the real-time multiplayer battlefield **and**
+    radar — two call sites, networked, the single riskiest port in this
+    stage), `apps/cam/filters.ts` (per-frame webcam filter compositing),
+    `apps/glider/glider-window.ts` and `apps/pinball/pinball-window.ts`
+    (continuous-animation platformer/physics playfields — toy-shell-adjacent
+    in spirit but not on `ToyHost`, so each ports on its own).
+    **`sdk/gui/internal/widgets/picture-box.ts` needs investigation, not an
+    assumed port**: G4's own slice 3 already moved `PictureBox`'s primary
+    pen-drawing path onto the same CanvasKit backend a Painter draws with
+    ("sent WHOLE to the program's drawing thread as a picture... replayed
+    through the same CanvasKit backend"); the `.scene()` call still in this
+    file today may be the documented fallback for "a program with no
+    thread (a main-thread VM: Help's examples)," which can't use the
+    worker-placed Painter path at all — confirm what that call site is for
+    before assuming it needs the exact same port as everything else in this
+    batch; it may need a different, smaller fix (a synchronous main-thread
+    drawing path), not a worker-based one.
+13. **Delete `scene`/`bindScene`/`CanvasPrimitive`**, once slices 4–12 (every
+    wallpaper/saver/toy-shell app in stage 2 AND every remaining caller in
+    stage 3) are confirmed by `grep` to be the last ones — `Canvas.scene`/
+    `bindScene` from `sdk/gui/internal/widgets/canvas.ts`,
+    `CanvasPrimitive` and its sibling primitive types from `sdk/platform/
+    renderer/types.ts`, `renderCanvasScene` from `sdk/platform/renderer/
+    dom-renderer.ts` if nothing else calls it. This is the slice that makes
+    "one drawing model ships" true, not aspirational. Coordinate with G1's
+    concurrent move of `scene`/`bindScene` into a TS-only module (so they
+    stop generating for Wren) — that move should already have landed by the
+    time this slice runs, since it's on a separate, earlier track; if it
+    hasn't, this slice's deletion subsumes it.
 
 ### G6 — services II (four sub-phases, in this order)
 

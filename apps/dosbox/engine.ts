@@ -30,6 +30,7 @@ import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import type { Canvas } from "../../sdk/gui/toolkit.ts";
 import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
 import { BootCancelledError, createBootGate, type BootAttempt } from "../../sdk/lib/emscripten.ts";
+import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
 
 // The VFS folder that backs the persistent C: drive.
 const DOS_DIR = "/Home/Library/DOS";
@@ -95,7 +96,7 @@ export async function bootEngine({
     // backend renders directly into the transferred OffscreenCanvas — this
     // engine never draws a frame itself, so it needs the canvas only for
     // input coordinates/focus, not a 2d context.
-    const transfer = host.transferToWorker(640, 400);
+    const transfer = transferCanvasToWorker(host, 640, 400);
     const worker = new Worker(WORKER_URL);
     const cleanups: Dispose[] = [];
 
@@ -181,7 +182,7 @@ export async function bootEngine({
           bootResolve();
           break;
         case "frame":
-          host.workerFrameCommitted();
+          commitCanvasWorkerFrame(host);
           break;
         case "audio":
           if (m.sampleRate != null && m.channels) playPCM(m.sampleRate, m.channels);

@@ -1102,7 +1102,7 @@ What a Canvas's Paint event draws with: one frame of the canvas's picture.
 
 ## EngineSurface (class is Widget, import "gui/engines")
 
-A game or browser engine running in a box: DOOM, ClassiCube, Tux Racer, or the Gecko web browser. Choose it with `engine`, then `load` an address; the engine starts on the first load and runs until the surface is disposed.
+A game or browser engine running in a box: DOOM, ClassiCube, Tux Racer, or the Gecko web browser. Choose it with `engine`, then `load` an address; the engine starts on the first load and runs until the surface is disposed. DOOM and ClassiCube cannot run beside another such engine (theirs share the browser's globals): a load while one runs tells the user to quit it first and reports `onBusy`.
 
 - `static new()` (Wren) — `new()`. A surface for an engine (Tux Racer if none is given).
 - `static new(_)` (Wren) — `new(kind as "doom" or "classicube" or "tuxracer" or "gecko")`. A surface for an engine (Tux Racer if none is given).
@@ -1117,6 +1117,7 @@ A game or browser engine running in a box: DOOM, ClassiCube, Tux Racer, or the G
 - `park()` → `gui/engines.EngineSurface.park` — `park()`. Hides the surface and pauses its drawing; the engine keeps its state.
 - `unpark()` → `gui/engines.EngineSurface.unpark` — `unpark()`. Shows a parked surface again.
 - `onStatus(_)` → `gui/engines.EngineSurface.onStatus` — `onStatus(fn as Fn(EngineSurfaceStatusEvent))`. The engine reports what it is doing ("Loading…", "Ready", "Idle", "Error: …").
+- `onBusy(_)` → `gui/engines.EngineSurface.onBusy` — `onBusy(fn as Fn(EngineSurfaceBusySample))`. The engine could not start: another engine is running (the user is told to quit it).
 - `onLocation(_)` → `gui/engines.EngineSurface.onLocation` — `onLocation(fn as Fn(EngineSurfaceLocationSample))`. The page's location changed (Gecko).
 - `onTitle(_)` → `gui/engines.EngineSurface.onTitle` — `onTitle(fn as Fn(EngineSurfaceTitleEvent))`. The page's title changed (Gecko).
 - `onNewWindow(_)` → `gui/engines.EngineSurface.onNewWindow` — `onNewWindow(fn as Fn(EngineSurfaceNewWindowEvent))`. The page asked for a new window with this address (Gecko).
@@ -1177,6 +1178,14 @@ A Flash player: its catalog of movies, then the movie. Give it a `.swf` file's b
 - `onOpenFileRequested(_)` → `gui/engines.FlashConsole.onOpenFileRequested` — `onOpenFileRequested(fn as Fn(FlashConsoleOpenFileRequestedEvent))`. The Open button was pressed: pick a movie and `loadMovie` it.
 - `onStatus(_)` → `gui/engines.FlashConsole.onStatus` — `onStatus(fn as Fn(FlashConsoleStatusEvent))`. The player reports what it is doing.
 - `onState(_)` → `gui/engines.FlashConsole.onState` — `onState(fn as Fn(FlashConsoleState))`. The player opened a movie, started it, or went back to the catalog.
+
+## EngineSurfaceBusySample (value, import "gui/engines")
+
+An engine could not start because another one is running.
+
+- `engine` — `engine as String`. The engine that could not start ("DOOM").
+- `holder` — `holder as String`. The engine that is running ("ClassiCube").
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## EngineSurfaceLocationSample (value, import "gui/engines")
 
@@ -2562,8 +2571,17 @@ A surface a program draws on, one frame at a time.
 - `animate(_)` → `gui/toolkit.Canvas.animate` — `animate(on as Bool)`. Asks for a new frame every display frame — an Update, then a Paint — or, given false, only when the picture needs drawing again.
 - `getAnimate()` → `gui/toolkit.Canvas.getAnimate` — `getAnimate() as Bool`. Whether the canvas asks for a frame every display frame.
 - `refresh()` → `gui/toolkit.Canvas.refresh` — `refresh()`. Asks for the picture again (a Paint, with no Update).
+- `backing(_,_)` → `gui/toolkit.Canvas.backing` — `backing(width as Num, height as Num)`. Draws at a fixed `width`×`height` pixels, scaled to the canvas's laid-out size (pixel art: pair it with `pixelated`). Without it the picture is as big as the canvas, at the screen's resolution.
+- `opaque()` → `gui/toolkit.Canvas.opaque` — `opaque()`. Promise that every pixel this canvas presents is fully opaque — a WebGL context created with `alpha: false`, an emulator framebuffer. By default a canvas is assumed to have transparent pixels, so a window containing one never counts as covering the windows behind it. Only declare what is true: a false claim freezes windows that are still visible.
+- `opaque(_)` → `gui/toolkit.Canvas.opaque` — `opaque(value as Bool)`. Promise that every pixel this canvas presents is fully opaque — a WebGL context created with `alpha: false`, an emulator framebuffer. By default a canvas is assumed to have transparent pixels, so a window containing one never counts as covering the windows behind it. Only declare what is true: a false claim freezes windows that are still visible.
+- `keepFocused()` → `gui/toolkit.Canvas.keepFocused` — `keepFocused()`. Keeps the keyboard on the canvas when its window's frame is clicked (a game's).
+- `keepFocused(_)` → `gui/toolkit.Canvas.keepFocused` — `keepFocused(value as Bool)`. Keeps the keyboard on the canvas when its window's frame is clicked (a game's).
+- `requestPointerLock()` → `gui/toolkit.Canvas.requestPointerLock` — `requestPointerLock()`. Captures the pointer: it disappears and moves report how far it moved (a game's mouselook). Escape gives it back.
+- `exitPointerLock()` → `gui/toolkit.Canvas.exitPointerLock` — `exitPointerLock()`. Gives a captured pointer back.
+- `isPointerLocked()` → `gui/toolkit.Canvas.isPointerLocked` — `isPointerLocked() as Bool`. Whether the canvas has captured the pointer.
 - `onPaint(_)` → `gui/toolkit.Canvas.onPaint` — `onPaint(fn as Fn(CanvasPaintEvent))`. The canvas needs its picture: draw all of it with `e.painter`.
 - `onUpdate(_)` → `gui/toolkit.Canvas.onUpdate` — `onUpdate(fn as Fn(CanvasUpdateEvent))`. A new frame is starting while the canvas animates: move things on by `e.elapsed` seconds (Paint follows).
+- `onPointerLockChange(_)` → `gui/toolkit.Canvas.onPointerLockChange` — `onPointerLockChange(fn as Fn(CanvasPointerLockChangeEvent))`. The canvas captured the pointer, or gave it back.
 
 ## Checkbox (class is CheckControl, import "gui/toolkit")
 
@@ -3590,6 +3608,13 @@ What a Widget's Resize event carries.
 
 What a Overlay's Dismiss event carries.
 
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## CanvasPointerLockChangeEvent (value, import "gui/toolkit")
+
+What a Canvas's PointerLockChange event carries.
+
+- `locked` — `locked as Bool`. The canvas captured the pointer, or gave it back.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## CheckControlChangeEvent (value, import "gui/toolkit")

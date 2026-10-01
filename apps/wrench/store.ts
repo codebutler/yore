@@ -69,6 +69,8 @@ import {
 } from "../../sdk/wren/runtime/code-model.ts";
 import { eventObjects } from "../../sdk/wren/runtime/prelude.ts";
 import { ensureImports, typeClassNames } from "../../sdk/wren/language/type-imports.ts";
+import { importInsertion } from "../../sdk/wren/language/imports.ts";
+import { tokenize } from "../../sdk/wren/outline.ts";
 import {
   BUILTIN_CONTROLS,
   controlShape,
@@ -242,6 +244,11 @@ export interface WrenchStoreOptions {
   /** The control types the project can use (F15): read at edit time. The
    *  project store always gives it; absent, the Toolbox's alone. */
   readonly controls?: () => ControlRegistry;
+  /** The import a placed `type` needs in this form's code (F15.5: one from
+   *  a Controls pack or a library the form does not import for it yet), or
+   *  null; placing it adds the import to the code. Like a handler stub's,
+   *  the line is code: undoing the placement leaves it. */
+  readonly libraryImport?: (type: string) => { path: string; name: string } | null;
 }
 
 /** The designer's half of a rename the engine planned and has already
@@ -829,6 +836,14 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   const clipboard = options.clipboard ?? memoryClipboard();
   const gridStep = options.grid ?? (() => GRID);
   const types = options.controls ?? (() => BUILTIN_CONTROLS);
+  /** `next` (a control of `type` just added) with the import it needs. */
+  const withImport = (next: FormDoc, type: string): FormDoc => {
+    const needed = options.libraryImport?.(type);
+    if (!needed) return next;
+    const code = next.code;
+    const at = importInsertion(code, tokenize(code), needed.path, needed.name);
+    return { ...next, code: code.slice(0, at.start) + at.text + code.slice(at.end) };
+  };
   const snapOn = options.snap ?? (() => true);
   const reservedNames = options.reservedNames;
   /** The project's other form and module names: what renaming the form
@@ -1206,10 +1221,15 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
             : { x: change.x, y: change.y, ...types().type(change.token).defaultSize },
         });
         // Drawn into a Row/Column: at its place among the controls there.
+        // A UserControl from a pack it does not import yet brings its import
+        // (F15.5).
         record(
-          change.index === undefined
-            ? added.doc
-            : placeInStack(added.doc, [added.control.id], change.index),
+          withImport(
+            change.index === undefined
+              ? added.doc
+              : placeInStack(added.doc, [added.control.id], change.index),
+            change.token,
+          ),
           `Add ${added.control.name}`,
         );
         selection.set([added.control.id]);
@@ -1572,7 +1592,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         rect: { x: 10, y, ...size },
         ...(name ? { name } : {}),
       });
-      record(added.doc, `Add ${added.control.name}`);
+      record(withImport(added.doc, type), `Add ${added.control.name}`);
       selection.set([added.control.id]);
       return { id: added.control.id, name: added.control.name };
     },

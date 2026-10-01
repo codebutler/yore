@@ -37,7 +37,10 @@ import { initRunDialog } from "./run-dialog.ts";
 import { providePickerBrowseView } from "../sdk/system/dialog/internal/file-picker-browse.ts";
 import { providePainterWorkers } from "../sdk/gui/internal/painter-workers.ts";
 import { spawnPainterWorker } from "../sdk/platform/drawing/painter-worker-host.ts";
-import { provideGeckoServices } from "../sdk/gui/internal/engine-services.ts";
+import {
+  provideEngineBusyNotice,
+  provideGeckoServices,
+} from "../sdk/gui/internal/engine-services.ts";
 import { createGeckoController } from "../sdk/lib/gecko/controller.ts";
 import { runStartupItems } from "./startup.ts";
 import { installAppTable } from "./app-table.ts";
@@ -110,6 +113,17 @@ async function startSession() {
   // A Gecko EngineSurface's disc, network and prompts (a program supplies
   // none of them). Each loads the first time a surface asks.
   provideGeckoServices(createGeckoController);
+  // An EngineSurface that cannot start because another classic-glue engine
+  // holds the emscripten slot: a centred alert, gone with the surface.
+  provideEngineBusyNotice(({ engine, holder, signal }) => {
+    void import("../sdk/system/dialog.ts").then(({ alertDialog }) =>
+      alertDialog(`Only one game engine can run at a time. Quit ${holder} first.`, {
+        title: `Can't start ${engine}`,
+        parent: null,
+        signal,
+      }),
+    );
+  });
   // The file picker (a system dialog) shows the file manager's browse view,
   // which is shell chrome; hand it over here instead of the picker importing
   // it. Loaded the first time a picker opens.

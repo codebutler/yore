@@ -27,6 +27,7 @@
  */
 export {
   EngineSurface,
+  type EngineSurfaceBusySample,
   type EngineSurfaceLocationSample,
 } from "./internal/widgets/engine-surface.ts";
 export type {

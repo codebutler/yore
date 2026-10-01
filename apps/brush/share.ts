@@ -24,6 +24,7 @@ import { createYoreLink } from "../../sdk/net/yorelink/internal/yorelink-doc.ts"
 import { applyStroke, newStrokeId, type StrokeEnvelope } from "./strokes.ts";
 import { currentIdentity } from "../../sdk/system/identity.ts";
 import { cursorColorForPubkey } from "../../sdk/system/appearance.ts";
+import { canvasScene } from "../../sdk/gui/canvas-surface.ts";
 
 // Cursor pulses: ~20 fps is smooth enough and keeps the network from being
 // flooded by hundreds of pointermoves a second.
@@ -138,14 +139,14 @@ export function stopCursorLoop(entry: BrushShareEntry, cursors: Canvas): void {
   const share = shareState(entry);
   if (share?.rafId) cancelAnimationFrame(share.rafId);
   if (share) share.rafId = null;
-  cursors.scene([]);
+  canvasScene(cursors, []);
 }
 
 function renderCursors(entry: BrushShareEntry, cursors: Canvas): void {
   const primitives: CanvasPrimitive[] = [];
   const share = shareState(entry);
   if (!share) {
-    cursors.scene([]);
+    canvasScene(cursors, []);
     return;
   }
   const awareness = share.awareness;
@@ -188,5 +189,5 @@ function renderCursors(entry: BrushShareEntry, cursors: Canvas): void {
       );
     }
   }
-  cursors.scene(primitives);
+  canvasScene(cursors, primitives);
 }

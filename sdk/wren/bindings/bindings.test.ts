@@ -94,6 +94,33 @@ describe("compile gate", () => {
     vm.dispose();
   });
 
+  // A module imports only the modules it names classes from (a superclass, a
+  // VM member's library class); everything else loads on its first use. So
+  // each one is a program's first import on its own: gui/widget-kernel's
+  // former import of gui/toolkit ran toolkit before WidgetNode existed.
+  test("every generated module imports first, on its own", async () => {
+    const failed: string[] = [];
+    for (const m of GENERATED_MODULES) {
+      const errors: string[] = [];
+      const vm = await createVM({
+        stdlib: true,
+        onError: (type, module, line, message) => errors.push(`${module}:${line} ${message}`),
+      });
+      if ((await vm.interpret(`import "${m.path}"`)) !== 0)
+        failed.push(`${m.path}: ${errors.join("; ")}`);
+      vm.dispose();
+    }
+    expect(failed).toEqual([]);
+  });
+
+  test("no module imports one it names nothing from", async () => {
+    const modules = await loadStdlibModules();
+    const bare = Object.entries(modules).flatMap(([name, source]) =>
+      [...source.matchAll(/^import ("[^"]+")$/gm)].map((line) => `${name}: import ${line[1]}`),
+    );
+    expect(bare).toEqual([]);
+  });
+
   test(`bootstrap within ${BOOTSTRAP_LINE_BUDGET} lines, each module within ${MODULE_LINE_BUDGET}`, async () => {
     const source = await loadStdlibSource();
     const modules = await loadStdlibModules();
@@ -124,17 +151,21 @@ describe("compile gate", () => {
     const emitMs = (performance.now() - started) / emitRuns;
 
     /** Median of the samples: a VM, and (`all`) a first interpret that
-     *  imports every generated module. */
+     *  imports every generated module. Each sample starts once the last
+     *  one's worker has exited: Bun tears a terminated worker down on its
+     *  own thread, and a boot beside that teardown measured 148–190 ms
+     *  against 66–72 ms after it (2026-09-30). A page boots a program's
+     *  worker long after the last run's is gone. */
     const boot = async (thread: "main" | "worker", all: boolean) => {
       const times: number[] = [];
       // One warm-up: the first VM in the process pays wasm instantiation.
-      if (ASSERT_BOOT_TIME) (await createVM({ stdlib: true, thread })).dispose();
+      if (ASSERT_BOOT_TIME) await (await createVM({ stdlib: true, thread })).dispose();
       for (let i = 0; i < SAMPLES; i++) {
         const t0 = performance.now();
         const vm = await createVM({ stdlib: true, thread });
         if (all) expect(await vm.interpret(IMPORT_ALL)).toBe(0);
         times.push(performance.now() - t0);
-        vm.dispose();
+        await vm.dispose();
       }
       return times.sort((a, b) => a - b)[Math.floor(SAMPLES / 2)]!;
     };

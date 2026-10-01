@@ -3454,6 +3454,9 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
           url,
         });
       },
+      onBusy: (engine, holder) => {
+        tree.events({ type: "engine-surface-busy", id: attachment.id, engine, holder });
+      },
     });
     attachment.engineSurface = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());

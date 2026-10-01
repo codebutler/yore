@@ -30,6 +30,10 @@ export interface SampleEntry {
 /** Where the samples keep the libraries they import. */
 export const SAMPLE_LIBRARIES = "/Home/Library/Wrench/Libraries";
 
+/** The Controls folder (F15.5): every project's Toolbox offers the
+ *  UserControls of the packs in it. */
+export const SAMPLE_CONTROLS = "/Home/Library/Wrench/Controls";
+
 /** The New tab: a blank project (one empty Form1), or a project of code
  *  only (no forms; Main.run() builds its window). */
 export const TEMPLATES: readonly TemplateEntry[] = [
@@ -131,6 +135,19 @@ export const SAMPLES: readonly SampleEntry[] = [
     title: "Star Rating",
     description: "A UserControl: five stars and a score, placed twice; each keeps its own.",
     icon: "star-solid",
+  },
+  {
+    file: "review-controls.wrench",
+    title: "Review Controls",
+    description: "A Controls pack: Rating and Scale, offered in every project's Toolbox.",
+    icon: "package",
+  },
+  {
+    file: "dinner-review.wrench",
+    title: "Dinner Review",
+    description: "Places Rating and Scale from the Review Controls pack.",
+    icon: "smile",
+    libraries: { [`${SAMPLE_CONTROLS}/Review Controls.wrench`]: "review-controls.wrench" },
   },
   {
     file: "minesweeper.wrench",

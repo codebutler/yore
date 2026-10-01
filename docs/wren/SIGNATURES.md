@@ -1102,7 +1102,7 @@ What a Canvas's Paint event draws with: one frame of the canvas's picture.
 
 ## EngineSurface (class is Widget, import "gui/engines")
 
-A game or browser engine running in a box: DOOM, ClassiCube, Tux Racer, or the Gecko web browser. Choose it with `engine`, then `load` an address; the engine starts on the first load and runs until the surface is disposed.
+A game or browser engine running in a box: DOOM, ClassiCube, Tux Racer, or the Gecko web browser. Choose it with `engine`, then `load` an address; the engine starts on the first load and runs until the surface is disposed. DOOM and ClassiCube cannot run beside another such engine (theirs share the browser's globals): a load while one runs tells the user to quit it first and reports `onBusy`.
 
 - `static new()` (Wren) — `new()`. A surface for an engine (Tux Racer if none is given).
 - `static new(_)` (Wren) — `new(kind as "doom" or "classicube" or "tuxracer" or "gecko")`. A surface for an engine (Tux Racer if none is given).
@@ -1117,6 +1117,7 @@ A game or browser engine running in a box: DOOM, ClassiCube, Tux Racer, or the G
 - `park()` → `gui/engines.EngineSurface.park` — `park()`. Hides the surface and pauses its drawing; the engine keeps its state.
 - `unpark()` → `gui/engines.EngineSurface.unpark` — `unpark()`. Shows a parked surface again.
 - `onStatus(_)` → `gui/engines.EngineSurface.onStatus` — `onStatus(fn as Fn(EngineSurfaceStatusEvent))`. The engine reports what it is doing ("Loading…", "Ready", "Idle", "Error: …").
+- `onBusy(_)` → `gui/engines.EngineSurface.onBusy` — `onBusy(fn as Fn(EngineSurfaceBusySample))`. The engine could not start: another engine is running (the user is told to quit it).
 - `onLocation(_)` → `gui/engines.EngineSurface.onLocation` — `onLocation(fn as Fn(EngineSurfaceLocationSample))`. The page's location changed (Gecko).
 - `onTitle(_)` → `gui/engines.EngineSurface.onTitle` — `onTitle(fn as Fn(EngineSurfaceTitleEvent))`. The page's title changed (Gecko).
 - `onNewWindow(_)` → `gui/engines.EngineSurface.onNewWindow` — `onNewWindow(fn as Fn(EngineSurfaceNewWindowEvent))`. The page asked for a new window with this address (Gecko).
@@ -1177,6 +1178,14 @@ A Flash player: its catalog of movies, then the movie. Give it a `.swf` file's b
 - `onOpenFileRequested(_)` → `gui/engines.FlashConsole.onOpenFileRequested` — `onOpenFileRequested(fn as Fn(FlashConsoleOpenFileRequestedEvent))`. The Open button was pressed: pick a movie and `loadMovie` it.
 - `onStatus(_)` → `gui/engines.FlashConsole.onStatus` — `onStatus(fn as Fn(FlashConsoleStatusEvent))`. The player reports what it is doing.
 - `onState(_)` → `gui/engines.FlashConsole.onState` — `onState(fn as Fn(FlashConsoleState))`. The player opened a movie, started it, or went back to the catalog.
+
+## EngineSurfaceBusySample (value, import "gui/engines")
+
+An engine could not start because another one is running.
+
+- `engine` — `engine as String`. The engine that could not start ("DOOM").
+- `holder` — `holder as String`. The engine that is running ("ClassiCube").
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## EngineSurfaceLocationSample (value, import "gui/engines")
 

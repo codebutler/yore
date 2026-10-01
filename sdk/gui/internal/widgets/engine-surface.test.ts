@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
-import { provideGeckoServices } from "../engine-services.ts";
+import {
+  provideEngineBusyNotice,
+  provideGeckoServices,
+  type EngineBusyNotice,
+} from "../engine-services.ts";
 import type { GeckoSurfaceController } from "../../../platform/renderer/engine-surface-contract.ts";
 import { EngineSurface } from "./engine-surface.ts";
 import { Window } from "./window.ts";
@@ -97,4 +101,30 @@ test("a Gecko surface on a desktop with no Gecko services carries none", () => {
   expect(
     new EngineSurface("gecko").snapshot().state.content.engineSurface?.controller,
   ).toBeUndefined();
+});
+
+test("a busy engine reports onBusy and has the desktop tell the user, until the surface goes", () => {
+  const notices: EngineBusyNotice[] = [];
+  provideEngineBusyNotice((notice) => notices.push(notice));
+  try {
+    const renderer = new RecordingRenderer();
+    const busy: unknown[] = [];
+    const surface = new EngineSurface("doom").onBusy((sample) => busy.push(sample));
+    surface.mount(renderer, "doom");
+    renderer.emit({
+      type: "engine-surface-busy",
+      id: surface.id,
+      engine: "DOOM",
+      holder: "ClassiCube",
+    });
+    expect(busy).toEqual([{ engine: "DOOM", holder: "ClassiCube" }]);
+    expect(notices.map(({ engine, holder }) => ({ engine, holder }))).toEqual([
+      { engine: "DOOM", holder: "ClassiCube" },
+    ]);
+    expect(notices[0]!.signal.aborted).toBe(false);
+    surface.dispose();
+    expect(notices[0]!.signal.aborted).toBe(true);
+  } finally {
+    provideEngineBusyNotice(null);
+  }
 });

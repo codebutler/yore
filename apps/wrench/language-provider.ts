@@ -23,10 +23,16 @@ import {
 import { findClass, outline } from "../../sdk/wren/runtime/code-model.ts";
 import { eventObjects, menuObjects, verbMethods } from "../../sdk/wren/runtime/prelude.ts";
 import { MENU_DESCRIPTION, controlShape } from "../../sdk/wren/runtime/controls/registry.ts";
-import { projectControls } from "../../sdk/wren/runtime/controls/project-controls.ts";
+import {
+  libraryControlsOf,
+  projectControls,
+  registryUserControls,
+} from "../../sdk/wren/runtime/controls/project-controls.ts";
+import type { ControlRegistry } from "../../sdk/wren/runtime/controls/registry.ts";
 import {
   forwardedTarget,
   userControlEventClass,
+  type UserControlUnit,
 } from "../../sdk/wren/runtime/controls/user-control.ts";
 import type { ParamType } from "../../sdk/wren/runtime/params.ts";
 import { codeProperties } from "../../sdk/wren/runtime/controls/code-properties.ts";
@@ -36,31 +42,37 @@ import {
   projectNames,
   type ProjectDoc,
 } from "../../sdk/wren/runtime/project-model.ts";
-import type { ResolvedLibraries } from "../../sdk/wren/runtime/libraries.ts";
+import {
+  libraryUnitId,
+  parseLibraryUnit,
+  type ResolvedLibraries,
+} from "../../sdk/wren/runtime/libraries.ts";
 
-/** A library module's unit id: `lib:<library path>#<module id>`. */
-export function libraryUnitId(path: string, moduleId: string): string {
-  return `lib:${path}#${moduleId}`;
-}
+/** A library unit's id, and the library and unit one names (libraries.ts). */
+export { libraryUnitId, parseLibraryUnit };
 
-/** The library and module a unit id names, or null for the project's own. */
-export function parseLibraryUnit(unit: string): { path: string; moduleId: string } | null {
-  if (!unit.startsWith("lib:")) return null;
-  const hash = unit.lastIndexOf("#");
-  return hash < 0 ? null : { path: unit.slice(4, hash), moduleId: unit.slice(hash + 1) };
-}
-
-/** Every module of every library as a unit of another module. */
+/** Every module and UserControl of every library as a unit of another
+ *  module. */
 export function libraryUnits(resolved: ResolvedLibraries | null): SourceUnit[] {
   const out: SourceUnit[] = [];
-  for (const lib of resolved?.libraries.values() ?? [])
+  for (const lib of resolved?.libraries.values() ?? []) {
+    const imported = { module: lib.path, library: `the ${lib.title} library` };
     for (const m of lib.project.modules)
       out.push({
         id: libraryUnitId(lib.path, m.id),
         source: m.code,
         label: `${lib.title} › ${m.name}`,
-        imported: { module: lib.path, library: `the ${lib.title} library` },
+        imported,
       });
+    // Its UserControls' classes too (F15.5), under the ids the run uses.
+    for (const u of lib.controls)
+      out.push({
+        id: u.id,
+        source: u.doc.code,
+        label: `${lib.title} › ${u.doc.form.name}`,
+        imported,
+      });
+  }
   return out;
 }
 
@@ -282,8 +294,8 @@ function rowClass(kind: string): Type | undefined {
 
 /** Each event a UserControl raises, as the class its handler's e is
  *  (`RatingChangedEvent`: source, then the fields it carries). */
-function userControlEventClasses(project: ProjectDoc): LangClass[] {
-  return project.userControls.flatMap((u) =>
+function userControlEventClasses(units: readonly UserControlUnit[]): LangClass[] {
+  return units.flatMap((u) =>
     (u.doc.form.raises ?? []).map(
       (e): LangClass => ({
         name: userControlEventClass(u.doc.form.name, e.name),
@@ -435,8 +447,13 @@ export function wrenchLanguageProvider(
   project: () => ProjectDoc,
   libraries: () => ResolvedLibraries | null = () => null,
 ): LanguageProvider {
-  // A control's hover: its class's description.
-  const types = () => projectControls(project());
+  // A control's hover: its class's description. The library UserControls
+  // (F15.5) are control types like the project's own.
+  const libraryControls = () => libraryControlsOf(libraries());
+  const types = () => projectControls(project(), libraryControls());
+  /** Every UserControl a form can place: the project's, then its
+   *  libraries' (registryUserControls). */
+  const userControls = () => registryUserControls(project(), libraryControls());
   const controlDescription = (type: string, _name: string) => types().type(type).desc.description;
   const menuDescription = MENU_DESCRIPTION;
   return {
@@ -449,19 +466,31 @@ export function wrenchLanguageProvider(
         ...libraryUnits(libraries()),
       ];
     },
-    classes: () => [
-      formsClass(project()),
-      ...(project().userControls.length ? [userControlClass()] : []),
-      ...userControlEventClasses(project()),
-    ],
+    classes: () => {
+      const units = userControls();
+      return [
+        formsClass(project()),
+        ...(units.length ? [userControlClass()] : []),
+        ...userControlEventClasses(units),
+      ];
+    },
     // A form's controls and menu items are members of its class (the run
     // class's getters), so `this.names`, bare `names` inside the form and
     // `Forms.Book.names` resolve through the form — and only that form's.
     // A UserControl's controls are members of its class the same way; they
     // are private to it (F15 Decision 6): no other class reaches them.
     classMembers(className): LangMember[] {
-      const form = designed(project()).find((f) => f.doc.form.name === className);
+      const form = [...project().forms, ...userControls()].find(
+        (f) => f.doc.form.name === className,
+      );
       if (!form) return [];
+      // A library's UserControl is designed in its own project: its
+      // controls have no designer here to go to.
+      const inLibrary = parseLibraryUnit(form.id) !== null;
+      const controlDefinition = (id: string) =>
+        inLibrary
+          ? {}
+          : { definition: { kind: "provider" as const, ref: controlRef(form.id, id) } };
       return [
         ...(form.doc.form.userControl ? [] : formRunMembers()),
         ...form.doc.controls.map((c): LangMember => {
@@ -474,7 +503,7 @@ export function wrenchLanguageProvider(
             typed: `${c.name}: ${type}`,
             description: controlDescription(c.type, c.name),
             returns: { kind: "class", name: type },
-            definition: { kind: "provider", ref: controlRef(form.id, c.id) },
+            ...controlDefinition(c.id),
           };
         }),
         ...menuObjects(form.doc.menus).map(
@@ -486,7 +515,7 @@ export function wrenchLanguageProvider(
             typed: `${m.name}: Menu`,
             description: menuDescription,
             returns: { kind: "class", name: "Menu" },
-            definition: { kind: "provider", ref: controlRef(form.id, m.id) },
+            ...controlDefinition(m.id),
           }),
         ),
         // A UserControl's forwarded properties (F15.3), typed by the row of
@@ -496,7 +525,7 @@ export function wrenchLanguageProvider(
           if (!target) return [];
           const returns = rowClass(target.spec.kind);
           const about = `${target.control.name}.${target.spec.label}, forwarded: ${target.spec.description}`;
-          const ref = { kind: "provider" as const, ref: controlRef(form.id, target.control.id) };
+          const ref = controlDefinition(target.control.id);
           return [
             {
               name: e.name,
@@ -506,7 +535,7 @@ export function wrenchLanguageProvider(
               typed: `${e.name}: ${returns?.kind === "class" ? returns.name : "any"}`,
               description: about,
               ...(returns ? { returns } : {}),
-              definition: ref,
+              ...ref,
             },
             {
               name: e.name,
@@ -516,7 +545,7 @@ export function wrenchLanguageProvider(
               typed: `${e.name}=(value)`,
               description: about,
               params: [{ name: "value" }],
-              definition: ref,
+              ...ref,
             },
           ];
         }),
@@ -556,7 +585,7 @@ export function wrenchLanguageProvider(
     classRole(className) {
       const p = project();
       if (p.forms.some((f) => f.doc.form.name === className)) return "form";
-      if (p.userControls.some((u) => u.doc.form.name === className)) return "usercontrol";
+      if (userControls().some((u) => u.doc.form.name === className)) return "usercontrol";
       return p.modules.some((m) => m.name === className) ? "module" : null;
     },
     // Wrench's own rules: a verb the project declares that nothing answers,
@@ -566,8 +595,8 @@ export function wrenchLanguageProvider(
       ...unansweredVerbs(project(), unit),
       ...unansweredExports(project(), unit),
       ...libraryImportProblems(project(), libraries(), unit),
-      ...unknownControlTypes(project(), unit),
-      ...userControlProblems(project(), unit),
+      ...unknownControlTypes(project(), unit, types()),
+      ...userControlProblems(project(), unit, types()),
     ],
   };
 }
@@ -656,10 +685,13 @@ function unansweredStatics(
 /** A form's controls whose type the project cannot provide (F15.1): marked
  *  on the form class's name in its code. The designer draws each as a
  *  placeholder, and Start refuses to build it. */
-export function unknownControlTypes(project: ProjectDoc, unit: string): LangDiagnostic[] {
+export function unknownControlTypes(
+  project: ProjectDoc,
+  unit: string,
+  types: ControlRegistry = projectControls(project),
+): LangDiagnostic[] {
   const form = designed(project).find((f) => f.id === unit);
   if (!form) return [];
-  const types = projectControls(project);
   const missing = form.doc.controls.filter((c) => !types.has(c.type));
   if (!missing.length) return [];
   const code = form.doc.code;
@@ -687,7 +719,11 @@ export function unknownControlTypes(project: ProjectDoc, unit: string): LangDiag
 /** A UserControl's own problems (F15.3), marked on its class's name: a
  *  getter/setter pair a form cannot set (no usable annotation — a hint) and
  *  a forwarded property whose control or property is gone. */
-export function userControlProblems(project: ProjectDoc, unit: string): LangDiagnostic[] {
+export function userControlProblems(
+  project: ProjectDoc,
+  unit: string,
+  types: ControlRegistry = projectControls(project),
+): LangDiagnostic[] {
   const u = project.userControls.find((x) => x.id === unit);
   if (!u) return [];
   const doc = u.doc;
@@ -713,7 +749,6 @@ export function userControlProblems(project: ProjectDoc, unit: string): LangDiag
     code,
     message,
   });
-  const types = projectControls(project);
   return [
     ...codeProperties(doc).unannotated.map((name) =>
       mark(

@@ -11,6 +11,8 @@ import { SEED_SCRIPTS } from "../../apps/buzz/scripts/seed.ts";
 import { SLIDE_PRELUDE } from "../../apps/slide/script-prelude.ts";
 import { starterIndex } from "../../apps/spin/store.ts";
 import { parseProject, type ProjectDoc } from "./runtime/project-model.ts";
+import { resolveLibraries, type ResolvedLibraries } from "./runtime/libraries.ts";
+import { SAMPLES } from "../../apps/wrench/sample-catalog.ts";
 import { generatedDocs } from "./reference.ts";
 
 export const ROOT = join(import.meta.dir, "../..");
@@ -71,6 +73,23 @@ export function wrenchSamples(): { file: string; project: ProjectDoc }[] {
   return readdirSync(dir)
     .filter((f) => f.endsWith(".wrench"))
     .map((file) => ({ file, project: parseProject(readFileSync(join(dir, file), "utf8")) }));
+}
+
+/** The libraries a Wrench sample imports (Phone Book's Contacts, Dinner
+ *  Review's Controls pack), resolved from the sample files the catalog puts
+ *  at those paths; null for a sample that imports none. */
+export async function wrenchSampleLibraries(
+  file: string,
+  project: ProjectDoc,
+): Promise<ResolvedLibraries | null> {
+  const entry = SAMPLES.find((s) => s.file === file);
+  if (!entry?.libraries) return null;
+  const dir = join(ROOT, "apps", "wrench", "samples");
+  const at = (path: string) => entry.libraries?.[path];
+  return resolveLibraries(project, `/Home/Documents/${file}`, async (path) => {
+    const sample = at(path);
+    return sample ? readFileSync(join(dir, sample), "utf8") : null;
+  });
 }
 
 /** Every form's and module's code in the Wrench samples. */

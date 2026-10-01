@@ -388,6 +388,7 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "engine-surface-location") return "engineSurfaceLocation";
   if (type === "engine-surface-title") return "engineSurfaceTitle";
   if (type === "engine-surface-new-window") return "engineSurfaceNewWindow";
+  if (type === "engine-surface-busy") return "engineSurfaceBusy";
   if (type === "terminal-data") return "terminalData";
   if (type === "terminal-resize") return "terminalResize";
   if (type === "terminal-ready") return "terminalReady";
@@ -842,6 +843,13 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("engine-surface-new-window", handler, phase);
+  }
+
+  onEngineSurfaceBusyEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "engine-surface-busy" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("engine-surface-busy", handler, phase);
   }
 
   onTerminalDataEvent(

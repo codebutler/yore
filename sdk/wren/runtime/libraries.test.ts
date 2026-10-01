@@ -122,7 +122,7 @@ describe("resolveLibraries", () => {
     expect(messages[0]).toBe("There is no project at /L/gone.wrench.");
     expect(messages[1]).toStartWith("/L/junk.wrench is not a Wrench project");
     // A library without a project name goes by its file name.
-    expect(messages[2]).toBe("ok has no Nope: it declares Ok in its modules.");
+    expect(messages[2]).toBe("ok has no Nope: it exports Ok.");
     expect(messages[3]).toBe("A project cannot import itself.");
     // What could be read still resolves.
     expect(Object.keys(resolved.modules)).toEqual(["/L/ok.wrench"]);

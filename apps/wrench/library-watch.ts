@@ -11,8 +11,10 @@
 import { computed, effect, signal, untrack, type ReadSignal } from "../../sdk/std/signal.ts";
 import {
   libraryImports,
+  parseLibrary,
   resolveLibraries,
   resolveLibraryPath,
+  type Library,
   type LibraryReader,
   type ResolvedLibraries,
 } from "../../sdk/wren/runtime/libraries.ts";
@@ -103,4 +105,96 @@ export function watchLibraries(deps: LibraryWatchDeps): LibraryWatch {
       unwatch();
     },
   };
+}
+
+// ── Controls packs (F15.5) ──────────────────────────────────────────────
+// Every `.wrench` file in the Controls folder is a library whose
+// UserControls the Toolbox offers to every project, imported or not; placing
+// one adds its import (packImport). The folder is read again whenever
+// anything in it changes.
+
+/** Where the Controls packs are. */
+export { SAMPLE_CONTROLS as CONTROLS_FOLDER } from "./sample-catalog.ts";
+
+export interface ControlPacksDeps {
+  /** The `.wrench` files in the folder, as paths ([] when there is none). */
+  readonly list: () => Promise<readonly string[]>;
+  readonly read: LibraryReader;
+  /** Call `changed` when anything in the folder changes; returns the stop. */
+  readonly watch: (changed: () => void) => () => void;
+  readonly delayMs?: number;
+}
+
+export interface ControlPacks {
+  /** The packs that have UserControls, by file name; [] before the first
+   *  read. A file that is not a project is left out. */
+  readonly packs: ReadSignal<readonly Library[]>;
+  readonly dispose: () => void;
+}
+
+/** Follow the Controls folder until `dispose`. */
+export function watchControlPacks(deps: ControlPacksDeps): ControlPacks {
+  const packs = signal<readonly Library[]>([]);
+  let generation = 0;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let disposed = false;
+  async function load(mine: number): Promise<void> {
+    const out: Library[] = [];
+    for (const path of [...(await deps.list())].sort()) {
+      const text = await deps.read(path);
+      const lib = text === null ? null : parseLibrary(path, text);
+      if (lib && !("error" in lib) && lib.controls.length) out.push(lib);
+    }
+    if (!disposed && mine === generation) packs.set(out);
+  }
+  const reload = () => {
+    const mine = ++generation;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      void load(mine);
+    }, deps.delayMs ?? DEFAULT_DELAY_MS);
+  };
+  void load(++generation);
+  const stop = deps.watch(reload);
+  return {
+    packs,
+    dispose() {
+      disposed = true;
+      if (timer) clearTimeout(timer);
+      stop();
+    },
+  };
+}
+
+/**
+ * The import placing a `type` control on form `formId` needs (F15.5): its
+ * library's path and the name to add, or null when it needs none — a
+ * Toolbox control, the project's own UserControl, or one from a library the
+ * form's code already imports for it. A library some other unit imports gets
+ * no new line, unless this form's code imports it too, without the name.
+ */
+export function packImport(
+  project: ProjectDoc,
+  path: string,
+  formId: string,
+  type: string,
+  libraries: readonly Library[],
+): { path: string; name: string } | null {
+  if (project.userControls.some((u) => u.doc.form.name === type)) return null;
+  const lib = libraries.find((l) => l.controls.some((u) => u.doc.form.name === type));
+  if (!lib) return null;
+  let imported = false;
+  for (const unit of [...project.forms, ...project.userControls]) {
+    for (const imp of libraryImports(unit.doc.code)) {
+      if (resolveLibraryPath(path, imp.name) !== lib.path) continue;
+      if (unit.id === formId)
+        return imp.names.includes(type) ? null : { path: lib.path, name: type };
+      imported = true;
+    }
+  }
+  for (const m of project.modules)
+    if (libraryImports(m.code).some((imp) => resolveLibraryPath(path, imp.name) === lib.path))
+      imported = true;
+  return imported ? null : { path: lib.path, name: type };
 }

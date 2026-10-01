@@ -38,6 +38,9 @@ record TerminalSurfaceOptions {
 // A game or browser engine running in a box: DOOM, ClassiCube, Tux Racer, or
 // the Gecko web browser. Choose it with `engine`, then `load` an address; the
 // engine starts on the first load and runs until the surface is disposed.
+// DOOM and ClassiCube cannot run beside another such engine (theirs share the
+// browser's globals): a load while one runs tells the user to quit it first
+// and reports `onBusy`.
 class EngineSurface is Widget {
   // A surface for an engine (Tux Racer if none is given).
   construct new()
@@ -83,6 +86,10 @@ class EngineSurface is Widget {
   // The engine reports what it is doing ("Loading…", "Ready", "Idle", "Error:
   // …").
   onStatus(fn as Fn(EngineSurfaceStatusEvent))
+
+  // The engine could not start: another engine is running (the user is told
+  // to quit it).
+  onBusy(fn as Fn(EngineSurfaceBusySample))
 
   // The page's location changed (Gecko).
   onLocation(fn as Fn(EngineSurfaceLocationSample))
@@ -225,6 +232,18 @@ class FlashConsole is Widget {
 
   // The player opened a movie, started it, or went back to the catalog.
   onState(fn as Fn(FlashConsoleState))
+}
+
+// An engine could not start because another one is running.
+class EngineSurfaceBusySample(of T as EngineSurface) {
+  // The engine that could not start ("DOOM").
+  engine as String
+
+  // The engine that is running ("ClassiCube").
+  holder as String
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
 }
 
 // Where an engine's page went, and how it got there.

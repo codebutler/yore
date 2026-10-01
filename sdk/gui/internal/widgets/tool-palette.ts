@@ -47,6 +47,7 @@ import {
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
 import { Label } from "./label.ts";
+import { SectionHeader } from "./section-header.ts";
 import { Menu } from "../menu-tree.ts";
 import type { WidgetEventResponse } from "../../../platform/renderer/types.ts";
 import {
@@ -87,6 +88,9 @@ export interface ToolPaletteGroup {
    *  belong to one tool, like Slide's paint tools under Paint: pressed
    *  against `groupValue(id)` and reported by `onGroupPick`. Needs an `id`. */
   readonly own?: boolean;
+  /** A caption over its buttons, under the rule: whose tools these are
+   *  (Wrench's Toolbox names each library's UserControls by its pack). */
+  readonly label?: string;
 }
 
 /** A tool of an `own` group was picked (`onGroupPick`). */
@@ -290,7 +294,15 @@ export class ToolPalette<T extends string = string> extends Box {
       this.#runs.push(run);
       const grid = this.#grid();
       for (const item of group.items) grid.child(this.#cell(item, run));
-      const host = hosts.length === 0 ? grid : ToolPalette.#rule(grid);
+      const body = group.label
+        ? new Box()
+            .flexCol()
+            .gap(4)
+            .minW(0)
+            .child(new SectionHeader(group.label).nowrap().ellipsis().minW(0).tooltip(group.label))
+            .child(grid)
+        : grid;
+      const host = hosts.length === 0 ? body : ToolPalette.#rule(body);
       if (id !== null) host.bindVisible(this.#groupShownSignal(id));
       hosts.push(host);
     }

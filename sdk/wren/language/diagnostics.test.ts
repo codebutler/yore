@@ -10,7 +10,13 @@ import { join } from "node:path";
 import { APP_TABLE } from "../../../shell/app-table.ts";
 import { formRunMembers, wrenchLanguageProvider } from "../../../apps/wrench/language-provider.ts";
 import type { AppsRegistry } from "../../system/scripting/internal/dictionary-model.ts";
-import { buzzSeeds, helpExamples, ROOT, wrenchSamples } from "../corpus.test.ts";
+import {
+  buzzSeeds,
+  helpExamples,
+  ROOT,
+  wrenchSampleLibraries,
+  wrenchSamples,
+} from "../corpus.test.ts";
 import { compileErrorSpan } from "../diagnostics.ts";
 import { closestNames, editDistance } from "./diagnostics.ts";
 import { loadWrenLibrary, type WrenLibrary } from "./library.ts";
@@ -65,15 +71,20 @@ const MEANT: Readonly<Record<string, readonly string[]>> = {
 };
 
 describe("the shipped texts are clean", () => {
-  test("every Wrench sample, every unit", () => {
+  test("every Wrench sample, every unit", async () => {
     const files = wrenchSamples();
     expect(files.length).toBeGreaterThan(10);
     const found: string[] = [];
     let units = 0;
     for (const { file, project } of files) {
+      // With the libraries it imports, as Wrench resolves them.
+      const libraries = await wrenchSampleLibraries(file, project);
       const svc = createWrenLanguageService({
         library: () => library,
-        provider: wrenchLanguageProvider(() => project),
+        provider: wrenchLanguageProvider(
+          () => project,
+          () => libraries,
+        ),
       });
       for (const [unit, list] of svc.problems()) {
         units++;

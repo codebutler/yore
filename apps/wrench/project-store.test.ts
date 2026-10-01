@@ -176,3 +176,40 @@ test("a tab picked in the well is remembered behind a module's tab", () => {
   store.activeTab.set(codeTabId(mod));
   expect(store.activeForm.get()).toBe(two);
 });
+
+describe("Controls packs (F15.5)", () => {
+  test("a pack's UserControl is in the Toolbox; placing it adds its import", async () => {
+    const { parseLibrary } = await import("../../sdk/wren/runtime/libraries.ts");
+    const STARS = "/Home/Library/Wrench/Controls/Stars.wrench";
+    const stars = parseProject(
+      await Bun.file(new URL("./samples/star-rating.wrench", import.meta.url)).text(),
+    );
+    const pack = parseLibrary(
+      STARS,
+      serializeProject({ ...stars, project: { ...stars.project, name: "Stars" }, forms: [] }),
+    );
+    if ("error" in pack) throw new Error(pack.error);
+    const store = createProjectStore(blankProject(), {
+      filePath: () => "/Home/Documents/Dinner.wrench",
+    });
+    expect(store.controls.get().has("Rating")).toBe(false);
+    store.packs.set([pack]);
+    expect(store.controls.get().has("Rating")).toBe(true);
+    const before = store.follow.doc.get().code;
+    store.follow.applyChange({ type: "create", token: "Rating", x: 10, y: 10, dragged: false });
+    const after = store.follow.doc.get();
+    expect(after.controls.map((c) => [c.type, c.name])).toEqual([["Rating", "rating1"]]);
+    expect(after.code).toContain(`import "${STARS}" for Rating\n`);
+    // A second one needs nothing more.
+    store.follow.applyChange({ type: "create", token: "Rating", x: 10, y: 60, dragged: false });
+    expect(store.follow.doc.get().code.split(STARS).length).toBe(2);
+    // Undo takes the controls away. The import is code, whose undo is the
+    // code editor's (as a handler stub's is): it stays, unused.
+    store.follow.history.undo();
+    store.follow.history.undo();
+    expect(store.follow.doc.get().controls).toEqual([]);
+    expect(store.follow.doc.get().code).toBe(
+      before.replace("for Form\n", `for Form\nimport "${STARS}" for Rating\n`),
+    );
+  });
+});

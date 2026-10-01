@@ -1,0 +1,86 @@
+sdk/gui/internal/widgets/sheet.test.ts
+  s_03f55032fe79e5::t_8c141329759a0d 65-67,89,99,104-122
+  s_03f55032fe79e5::t_506f0be0efc49f 79
+  s_03f55032fe79e5::t_54d2d6e857d5b0 123
+docs/wren/declarations/gui/sheet.wren
+  s_03f55032fe79e5::t_506f0be0efc49f 1-290
+sdk/wren/gen/designer.test.ts
+  s_03f55032fe79e5::t_990755776b43e5 108
+sdk/gui/internal/widgets/sheet.ts
+  s_03f55032fe79e5::t_0a6bb7d243b00a 16,41-52,61,88-108,112,149,154-160,164-169,174-179,184-193,198-203,209,214-219,224,229,234,239,244-255
+  s_03f55032fe79e5::t_12d549ffd20f5a 25
+sdk/wren/generated/gui/sheet/SheetImage.ts
+  s_03f55032fe79e5::t_506f0be0efc49f 1-33
+sdk/wren/generated/gui/sheet/SheetCell.ts
+  s_03f55032fe79e5::t_506f0be0efc49f 1-28
+sdk/wren/generated/gui/sheet/SheetDocument.ts
+  s_03f55032fe79e5::t_506f0be0efc49f 1-29
+sdk/wren/generated/gui/sheet/index.ts
+  s_03f55032fe79e5::t_506f0be0efc49f 1-53
+sdk/platform/sheet-surface.ts
+  s_03f55032fe79e5::t_506f0be0efc49f 649
+  s_03f55032fe79e5::t_0a6bb7d243b00a 701
+sdk/wren/generated/gui/sheet/SheetImageAction.ts
+  s_03f55032fe79e5::t_506f0be0efc49f 1-31
+sdk/wren/gen/emit-ts.ts
+  s_03f55032fe79e5::t_0874be5a0ec066 632-634,636,638
+sdk/wren/generated/gui/sheet/SheetFill.ts
+  s_03f55032fe79e5::t_506f0be0efc49f 1-25
+sdk/wren/generated/gui/sheet/SheetResize.ts
+  s_03f55032fe79e5::t_506f0be0efc49f 1-25
+apps/sheet/sheet-window.ts
+  s_03f55032fe79e5::t_0a6bb7d243b00a 534-536,538
+  s_03f55032fe79e5::t_506f0be0efc49f 574
+sdk/gui/toolkit.ts
+  s_03f55032fe79e5::t_12d549ffd20f5a 54
+sdk/wren/runtime/form-model.test.ts
+  s_03f55032fe79e5::t_990755776b43e5 527,681,756
+sdk/wren/generated/gui/sheet/SheetClear.ts
+  s_03f55032fe79e5::t_506f0be0efc49f 1-22
+sdk/wren/generated/host.ts
+  s_03f55032fe79e5::t_506f0be0efc49f 15,67
+sdk/platform/renderer/sheet-contract.ts
+  s_03f55032fe79e5::t_0d16995316f187 8,11,13,15,17,19,21,23,29,31,33,35,39,41,43,50,52,54,56,58,60,62,71,75,77,79,81,83,85,99-100,102,104,106,110,112,118,120,122,124,128,130,134,136,138,142,144-155,160,162
+  s_03f55032fe79e5::t_506f0be0efc49f 137
+sdk/wren/generated/designer/index.ts
+  s_03f55032fe79e5::t_506f0be0efc49f 82,194
+sdk/wren/generated/gui/sheet/SheetCellCommit.ts
+  s_03f55032fe79e5::t_506f0be0efc49f 1-24
+sdk/wren/generated/gui/sheet/SheetSelectionChange.ts
+  s_03f55032fe79e5::t_506f0be0efc49f 1-25
+sdk/wren/generated/gui/sheet/Sheet.ts
+  s_03f55032fe79e5::t_506f0be0efc49f 1-269
+sdk/wren/generated/gui/sheet/SheetSelection.ts
+  s_03f55032fe79e5::t_506f0be0efc49f 1-18
+sdk/wren/generated/gui/sheet/host.ts
+  s_03f55032fe79e5::t_506f0be0efc49f 1-21,23-127,131-142
+  s_03f55032fe79e5::t_0874be5a0ec066 22,128-130
+sdk/wren/generated/gui/sheet/SheetPosition.ts
+  s_03f55032fe79e5::t_506f0be0efc49f 1-19
+sdk/gui/sheet.ts
+  s_03f55032fe79e5::t_12d549ffd20f5a 1-40
+docs/wren/SIGNATURES.md
+  s_03f55032fe79e5::t_506f0be0efc49f 1958-2101
+sdk/wren/generated/designer/Sheet.ts
+  s_03f55032fe79e5::t_506f0be0efc49f 1-221
+sdk/wren/generated/index.ts
+  s_03f55032fe79e5::t_506f0be0efc49f 15,72
+sdk/wren/generated/gui/sheet/SheetHistoryRequest.ts
+  s_03f55032fe79e5::t_506f0be0efc49f 1-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "2ce7ca2569e002e033a04c3a5dfcd73bd57f7ecc",
+  "prompts": {},
+  "sessions": {
+    "s_03f55032fe79e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a4aab00d-93b6-43b2-84e8-39b6e83f181d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

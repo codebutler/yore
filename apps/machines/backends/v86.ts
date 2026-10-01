@@ -53,6 +53,7 @@ import type {
 import type { CanvasPixels } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
 import { packFromV86State, unpackToV86State } from "../../../sdk/lib/emulator/disk-overlay.ts";
 import { canvasBlitTarget } from "../../../sdk/gui/canvas-surface.ts";
+import { pointerStream } from "../../../sdk/gui/pointer-stream.ts";
 
 // Distinct tap-port MAC per booted v86 guest, in the project's
 // 52:54:00:cb:00:NN range (the Linux guest owns :02). Incremented per boot so
@@ -716,7 +717,7 @@ export const v86Backend: Backend = {
     // and keydown/keyup (SDL-style broad capture, gated by isActive()
     // inside the handler — see the module header). Document-scoped:
     // pointerlockchange (`pl.onChange`).
-    cv.onPointerStream({
+    pointerStream(cv, {
       capture: true,
       onMove,
       onDown,

@@ -9,6 +9,8 @@ import { DragOverSample } from "./DragOverSample.ts";
 import { DragStartSample } from "./DragStartSample.ts";
 import { DropSample } from "./DropSample.ts";
 import { Font } from "../../std/font/Font.ts";
+import { ItemAdopt } from "../drag-reorder/ItemAdopt.ts";
+import { ItemReorder } from "../drag-reorder/ItemReorder.ts";
 import { KeySample } from "./KeySample.ts";
 import { KeyStrokeSample } from "./KeyStrokeSample.ts";
 import { Length } from "./Length.ts";
@@ -304,6 +306,18 @@ export const Widget = defineClass("Widget", {
     radioControl: method({}, t.void, "Tells screen readers the widget is a radio button.", {
       fluent: true,
     }),
+    checkedState: method(
+      { on: t.bool },
+      t.void,
+      "Tells screen readers the widget is checked (a toggle drawn by hand).",
+      { fluent: true },
+    ),
+    bindCheckedState: method(
+      { signal: t.follows(t.bool) },
+      t.void,
+      "Follows a signal with whether screen readers hear the widget as checked.",
+      { wren: "Signal.bind_(this, signal) {|v| this.checkedState(v) }\nreturn this", fluent: true },
+    ),
     flexRow: method(
       {},
       t.void,
@@ -904,22 +918,28 @@ export const Widget = defineClass("Widget", {
     ),
     borderRight: method(
       {
-        color: t.value(Color),
+        color: t.optional(t.value(Color)),
         width: t.optional(t.num),
         pattern: t.optional(t.enum(["solid", "dashed", "dotted"])),
       },
       t.void,
-      "A border along the right edge: its colour, width and pattern.",
+      "A border along the right edge: its colour (null: none), width and pattern.",
       { fluent: true },
+    ),
+    bindBorderRight: method(
+      { signal: t.follows(t.value(Color)) },
+      t.void,
+      "Follows a signal with the right border's colour (null: none).",
+      { wren: "Signal.bind_(this, signal) {|v| this.borderRight(v) }\nreturn this", fluent: true },
     ),
     borderBottom: method(
       {
-        color: t.value(Color),
+        color: t.optional(t.value(Color)),
         width: t.optional(t.num),
         pattern: t.optional(t.enum(["solid", "dashed", "dotted"])),
       },
       t.void,
-      "A border along the bottom edge: its colour, width and pattern.",
+      "A border along the bottom edge: its colour (null: none), width and pattern.",
       { fluent: true },
     ),
     borderLeft: method(
@@ -944,6 +964,61 @@ export const Widget = defineClass("Widget", {
       { fluent: true },
     ),
     noOutline: method({}, t.void, "Removes the outline (a focus ring included).", { fluent: true }),
+    shadow: method(
+      {
+        color: t.value(Color),
+        offsetX: t.optional(t.num),
+        offsetY: t.optional(t.num),
+        blur: t.optional(t.num),
+        spread: t.optional(t.num),
+        insetShadow: t.optional(t.bool),
+      },
+      t.void,
+      "A shadow of the box: its colour, offset, blur and spread in pixels, and whether it falls inside.",
+      { fluent: true },
+    ),
+    shadows: method(
+      {
+        value: t.list(
+          t.record(
+            {
+              color: t.value(Color),
+              offsetX: t.num,
+              offsetY: t.num,
+              blur: t.num,
+              spread: t.num,
+              inset: t.optional(t.bool),
+            },
+            "BoxShadow",
+          ),
+        ),
+      },
+      t.void,
+      "Several shadows of the box at once, the first on top.",
+      { fluent: true },
+    ),
+    bindShadows: method(
+      {
+        signal: t.follows(
+          t.list(
+            t.record(
+              {
+                color: t.value(Color),
+                offsetX: t.num,
+                offsetY: t.num,
+                blur: t.num,
+                spread: t.num,
+                inset: t.optional(t.bool),
+              },
+              "BoxShadow",
+            ),
+          ),
+        ),
+      },
+      t.void,
+      "Follows a signal with the box's shadows.",
+      { wren: "Signal.bind_(this, signal) {|v| this.shadows(v) }\nreturn this", fluent: true },
+    ),
     translate: method(
       { x: t.oneOf(t.num, t.value(Length)), y: t.oneOf(t.num, t.value(Length)) },
       t.void,
@@ -1027,6 +1102,27 @@ export const Widget = defineClass("Widget", {
       "Pulses the widget to draw the eye (a taskbar button asking for attention).",
       { fluent: true },
     ),
+    pulseColors: method(
+      { from: t.value(Color), to: t.value(Color), durationMs: t.optional(t.num) },
+      t.void,
+      "The two colours the background pulses between, and how long one pulse takes.",
+      { fluent: true },
+    ),
+    backgroundPulse: method(
+      { on: t.bool },
+      t.void,
+      "Pulses the background between its `pulseColors` (on), or stops (off).",
+      { fluent: true },
+    ),
+    bindBackgroundPulse: method(
+      { signal: t.follows(t.bool) },
+      t.void,
+      "Follows a signal with whether the background pulses (see `backgroundPulse`).",
+      {
+        wren: "Signal.bind_(this, signal) {|v| this.backgroundPulse(v) }\nreturn this",
+        fluent: true,
+      },
+    ),
     feltSurface: method({}, t.void, "Paints the widget's background as card-table felt.", {
       fluent: true,
     }),
@@ -1034,6 +1130,44 @@ export const Widget = defineClass("Widget", {
       {},
       t.void,
       "Paints the widget's background as a transparency checkerboard.",
+      { fluent: true },
+    ),
+    linearGradient: method(
+      {
+        angleDegrees: t.num,
+        stops: t.list(
+          t.record({ color: t.value(Color), position: t.optional(t.num) }, "GradientStop"),
+        ),
+      },
+      t.void,
+      "Fills the background with a gradient at an angle (degrees; 90 runs left to right).",
+      { fluent: true },
+    ),
+    repeatingLinearGradient: method(
+      {
+        angleDegrees: t.num,
+        stops: t.list(
+          t.record(
+            { color: t.value(Color), position: t.optional(t.value(Length)) },
+            "RepeatingGradientStop",
+          ),
+        ),
+      },
+      t.void,
+      "Fills the background with a gradient that repeats every last stop's length (stripes).",
+      { fluent: true },
+    ),
+    radialGradient: method(
+      {
+        shape: t.enum(["circle", "ellipse"]),
+        centerX: t.num,
+        centerY: t.num,
+        stops: t.list(
+          t.record({ color: t.value(Color), position: t.optional(t.num) }, "GradientStop"),
+        ),
+      },
+      t.void,
+      "Fills the background with a gradient out from a centre (percent across and down).",
       { fluent: true },
     ),
     opacity: method(
@@ -1060,6 +1194,39 @@ export const Widget = defineClass("Widget", {
       'Hides the widget ("hidden") while keeping its space, or shows it ("visible").',
       { fluent: true },
     ),
+    enter: method(
+      {
+        from: t.record(
+          {
+            opacity: t.optional(t.num),
+            scale: t.optional(t.num),
+            translateX: t.optional(t.value(Length)),
+            translateY: t.optional(t.value(Length)),
+          },
+          "MotionFrame",
+        ),
+        durationMs: t.optional(t.num),
+      },
+      t.void,
+      "Animates the widget in from a pose (faded, scaled, moved) to how it rests, over `durationMs`.",
+      { fluent: true },
+    ),
+    exit: method(
+      {
+        to: t.record(
+          {
+            opacity: t.optional(t.num),
+            scale: t.optional(t.num),
+            translateX: t.optional(t.value(Length)),
+            translateY: t.optional(t.value(Length)),
+          },
+          "MotionFrame",
+        ),
+        durationMs: t.optional(t.num),
+      },
+      t.void,
+      "Animates the widget out to a pose over `durationMs`; finishes when it is there.",
+    ),
     bindOpacity: method(
       { signal: t.follows(t.num) },
       t.void,
@@ -1071,6 +1238,12 @@ export const Widget = defineClass("Widget", {
       t.void,
       "Brightens (above 1) or darkens (below 1) how the widget is drawn.",
       { fluent: true },
+    ),
+    bindBrightness: method(
+      { signal: t.follows(t.num) },
+      t.void,
+      "Follows a signal with the brightness.",
+      { wren: "Signal.bind_(this, signal) {|v| this.brightness(v) }\nreturn this", fluent: true },
     ),
     backdropBlur: method(
       { value: t.num },
@@ -1297,15 +1470,32 @@ export const Widget = defineClass("Widget", {
     }),
     strike: method({}, t.void, "Draws a line through the widget's text.", { fluent: true }),
     underline: method(
-      { color: t.optional(t.value(Color)) },
+      { on: t.optional(t.bool), color: t.optional(t.value(Color)) },
       t.void,
-      "Underlines the widget's text, in a colour if one is given.",
+      "Underlines the text (on), in a colour of its own if given; off removes it.",
       { fluent: true },
+    ),
+    bindUnderline: method(
+      { signal: t.follows(t.bool) },
+      t.void,
+      "Follows a signal with whether the text is underlined.",
+      { wren: "Signal.bind_(this, signal) {|v| this.underline(v) }\nreturn this", fluent: true },
     ),
     wrapAnywhere: method({}, t.void, "Lets the text wrap inside any word when it must.", {
       fluent: true,
     }),
-    italic: method({}, t.void, "Makes the widget's text italic.", { fluent: true }),
+    italic: method(
+      { on: t.optional(t.bool) },
+      t.void,
+      "Slants the text (on), or sets it upright.",
+      { fluent: true },
+    ),
+    bindItalic: method(
+      { signal: t.follows(t.bool) },
+      t.void,
+      "Follows a signal with whether the text is italic.",
+      { wren: "Signal.bind_(this, signal) {|v| this.italic(v) }\nreturn this", fluent: true },
+    ),
     cursor: method(
       {
         value: t.enum([
@@ -1360,16 +1550,29 @@ export const Widget = defineClass("Widget", {
       { fluent: true },
     ),
     noSelect: method({}, t.void, "Stops the user selecting the widget's text.", { fluent: true }),
+    reorderable: method(
+      {
+        options: t.optional(
+          t.record(
+            { axis: t.optional(t.enum(["x", "y"])), mime: t.optional(t.string) },
+            "ReorderableOptions",
+          ),
+        ),
+      },
+      t.void,
+      "Makes the widget a strip whose items (`reorderItem`) the user drags into a new order. The strip never reorders itself: `onItemReorder` reports each drop and the program moves the item.",
+      { fluent: true },
+    ),
     reorderItem: method(
       { id: t.string },
       t.void,
-      "Mark this widget as one stable item inside its nearest reorderable host.",
+      "Makes this widget one item, with a stable id, of the reorderable strip around it.",
       { fluent: true },
     ),
     noDrag: method(
       {},
       t.void,
-      "Prevent a nested affordance (for example a tab close button) from starting its ancestor reorder item's drag stream.",
+      "Keeps a press on this widget (a tab's close button) from dragging the reorder item around it.",
       { fluent: true },
     ),
     selectable: method({}, t.void, "Lets the user select and copy the widget's text.", {
@@ -1414,6 +1617,33 @@ export const Widget = defineClass("Widget", {
     hideScrollbar: method({}, t.void, "Hides the widget's scrollbars (it still scrolls).", {
       fluent: true,
     }),
+    pointerEnabled: method(
+      { on: t.bool },
+      t.void,
+      "Whether the widget takes presses (on) or lets them through to what is under it.",
+      { fluent: true },
+    ),
+    bindPointerEnabled: method(
+      { signal: t.follows(t.bool) },
+      t.void,
+      "Follows a signal with whether the widget takes presses.",
+      {
+        wren: "Signal.bind_(this, signal) {|v| this.pointerEnabled(v) }\nreturn this",
+        fluent: true,
+      },
+    ),
+    outsidePress: method(
+      { on: t.bool },
+      t.void,
+      "Whether the widget hears presses outside it (`onOutsidePress`): a popup that closes on them.",
+      { fluent: true },
+    ),
+    bindOutsidePress: method(
+      { signal: t.follows(t.bool) },
+      t.void,
+      "Follows a signal with whether the widget hears presses outside it.",
+      { wren: "Signal.bind_(this, signal) {|v| this.outsidePress(v) }\nreturn this", fluent: true },
+    ),
     bindVisible: method(
       { signal: t.follows(t.bool) },
       t.void,
@@ -1586,6 +1816,14 @@ export const Widget = defineClass("Widget", {
     Link: event(
       { e: t.value(WidgetLinkEvent) },
       "Handle a click on a link in this widget's content. Without a handler a styled-text link opens through the desktop's URL handler.",
+    ),
+    ItemReorder: event(
+      { e: t.value(ItemReorder) },
+      "An item of this strip was dropped at another place in it (see `reorderable`).",
+    ),
+    ItemAdopt: event(
+      { e: t.value(ItemAdopt) },
+      "An item dragged from another strip of the same `mime` was dropped here. A strip with no handler refuses such drags.",
     ),
     DragStart: event(
       { e: t.value(DragStartSample) },

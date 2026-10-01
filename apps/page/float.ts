@@ -158,10 +158,9 @@ function ensurePopover(entry: PageEntry): FloatState {
     });
   }
 
-  popover.bindOutsidePress(
-    computed(() => !hidden.get()),
-    () => dismiss(entry, state),
-  );
+  popover
+    .onOutsidePress(() => dismiss(entry, state))
+    .bindOutsidePress(computed(() => !hidden.get()));
 
   entry.view.mountFloat(popover);
   return state;

@@ -60,11 +60,10 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
   const decoratePlaceholder = (placeholder: Box): Box =>
     placeholder
       .background(hex("#00050a"))
-      .radialGradient(
-        "ellipse",
-        [50, 50],
-        [{ color: rgb(28, 48, 80, 0.5) }, { color: rgb(0, 0, 0, 0.85), position: 65 }],
-      );
+      .radialGradient("ellipse", 50, 50, [
+        { color: rgb(28, 48, 80, 0.5) },
+        { color: rgb(0, 0, 0, 0.85), position: 65 },
+      ]);
   const readmeHint = new Box().mT(10).size(14).opacity(0.5).child(new Span("See "));
   readmeHint.child(
     new InlineCode("vendor/scummvm/README.md")

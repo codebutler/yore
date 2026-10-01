@@ -90,6 +90,7 @@ import type {
   MakeWallpaperHostOpts,
   MakeWindowedHostOpts,
 } from "./toy-shell/internal/types.ts";
+import { pointerStream } from "../gui/pointer-stream.ts";
 
 // Builds the windowed-game scaffold as ordinary YoreUI widgets. Callers
 // populate the toolbar/statusbar with widgets and pass `area` into
@@ -324,7 +325,7 @@ export function makeWindowedHost({
     addPointer(opts: PointerStreamOpts): Dispose {
       // Scoped to the canvas, not document — clicks on the window chrome
       // (titlebar, resize handle) go to the window frame and not the game.
-      canvas.onPointerStream(opts);
+      pointerStream(canvas, opts);
       return () => {};
     },
     isDark: () => prefersDark(canvas.requireEnvironment()),

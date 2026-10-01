@@ -50,7 +50,7 @@ test("background pulse remains typed and reactive", () => {
   const active = signal(false);
   const from = accentColor(0.1);
   const to = accentColor(0.4);
-  const box = new Box().bindBackgroundPulse(active, from, to, 1400);
+  const box = new Box().pulseColors(from, to, 1400).bindBackgroundPulse(active);
 
   expect(box.state.paint.animation).toBeUndefined();
   active.set(true);

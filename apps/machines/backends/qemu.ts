@@ -58,6 +58,7 @@ import type {
 } from "./backend-types.ts";
 import type { CanvasPixels } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
 import { canvasBlitTarget } from "../../../sdk/gui/canvas-surface.ts";
+import { pointerStream } from "../../../sdk/gui/pointer-stream.ts";
 
 const MB = 1024 * 1024;
 const MEMORY_CHOICES = [256, 512, 1024].map((n) => n * MB);
@@ -771,7 +772,7 @@ export const qemuBackend: Backend = {
       if (!locked) releaseHeldKeys();
     };
 
-    cv.onPointerStream({
+    pointerStream(cv, {
       capture: true,
       onMove,
       onDown,

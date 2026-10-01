@@ -691,17 +691,10 @@ function buildStylesSection(
       .h(12)
       .border(foregroundColor(0.3))
       .background(swatchColor ?? transparent());
-    const chip = new GhostButton()
-      .inlineFlex()
-      .gap(4)
-      .padX(6)
-      .padY(2)
-      .border(foregroundColor(0.25))
-      .background(input())
-      .cursor("pointer")
-      .when(obj.styleRef === st.name, (b) =>
-        b.border(accentColor(0.8)).background(accentColor(0.15)),
-      )
+    const chip = new GhostButton().inlineFlex().gap(4).padX(6).padY(2).cursor("pointer");
+    if (obj.styleRef === st.name) chip.border(accentColor(0.8)).background(accentColor(0.15));
+    else chip.border(foregroundColor(0.25)).background(input());
+    chip
       .child(swatch)
       .child(new Span(st.name))
       .onClick(() => cb.applyStyle(st));
@@ -777,11 +770,11 @@ function buildLayers(
       .padX(6)
       .padY(2)
       .cursor("pointer")
-      .when(layer.id === activeLayerId, (b) => b.background(accent(0.18)))
       .child(vis)
       .child(lock)
       .child(name)
       .onClick(() => cb.activateLayer(layer.id));
+    if (layer.id === activeLayerId) head.background(accent(0.18));
     container.child(head);
 
     for (const o of [...layer.objects].reverse()) {
@@ -793,9 +786,9 @@ function buildLayers(
         .padL(30)
         .cursor("pointer")
         .hover(new Style().background(fg(0.06)))
-        .when(isSelected, (b) => b.background(accent(0.2)))
         .text(o.name || o.kind)
         .onClick(() => cb.onSelect(o.id));
+      if (isSelected) objRow.background(accent(0.2));
       container.child(objRow);
     }
   }

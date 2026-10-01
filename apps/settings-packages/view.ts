@@ -120,11 +120,11 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
 
   // Standard Button face; danger rows tint the label accent.
   function actionBtn(label: string, onClick: () => void, danger = false): Button {
-    return new Button()
+    const button = new Button()
       .text(label)
-      .when(danger, (b) => b.foreground(accent(1)))
       .bindEnabled(computed(() => !busy.get()))
       .onClick(onClick);
+    return danger ? button.foreground(accent(1)) : button;
   }
 
   function buildRow(pkg: PackageInfo): Box {

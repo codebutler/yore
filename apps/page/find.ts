@@ -75,8 +75,7 @@ export function closeFind(entry: PageEntry): void {
 const fieldStyle = (i: Input) => i.grow().minW(80).h(22).padX(6).padY(0).codeFont().size(12);
 
 const panelButton = (label?: string) =>
-  new Button()
-    .when(label !== undefined, (button) => button.text(label ?? ""))
+  (label === undefined ? new Button() : new Button().text(label))
     .minW(0)
     .h(22)
     .padX(8)

@@ -93,6 +93,7 @@ import {
   type WorkerToMain,
 } from "./worker/protocol.ts";
 import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
+import { pointerStream } from "../../sdk/gui/pointer-stream.ts";
 
 // Each guest's tray ids are "wine:<driver>:<hwnd>:<id>" — the "wine:" prefix
 // makes them the Wine app's icons in the process registry.
@@ -712,7 +713,7 @@ export function createWineWorkerDriver(
       },
     });
 
-    cv.onPointerStream({
+    pointerStream(cv, {
       onDown: (e) => {
         cv.focus();
         mouse("down", e); // worker applies modal blocking + guest z-raise
@@ -794,7 +795,7 @@ export function createWineWorkerDriver(
       p.preventDefault();
       post({ type: "input", hwnd: 0, kind: "up", ...local(p), button: p.button });
     };
-    canvas.onPointerStream({ onMove, onDown, onUp, onContextMenu: (p) => p.preventDefault() });
+    pointerStream(canvas, { onMove, onDown, onUp, onContextMenu: (p) => p.preventDefault() });
     dropdown = {
       host,
       canvas,

@@ -203,11 +203,11 @@ function makeTaskButton(model: TaskModel, narrowViewport: Signal<boolean>): Box 
       { color: accentColor(0.04), position: px(2) },
     ])
     .overflow("hidden")
-    .bindBackgroundPulse(model.attention, accentColor(0.1), accentColor(0.4), 1400)
+    .pulseColors(accentColor(0.1), accentColor(0.4), 1400)
+    .bindBackgroundPulse(model.attention)
     .bindOpacity(computed(() => (model.minimized.get() ? 0.7 : 1)))
     .cursor("pointer")
     .ariaLabel(model.title.get())
-    .when(!canPreview(), (button) => button.bindTooltip(model.title))
     .controlId(taskButtonControlId(model.win))
     .reorderItem(model.identity)
     .bindPressed(model.pressed)
@@ -217,6 +217,7 @@ function makeTaskButton(model: TaskModel, narrowViewport: Signal<boolean>): Box 
     .child(glyph)
     .child(title)
     .motion(["opacity", "border", "background"], 140, "ease-out");
+  if (!canPreview()) button.bindTooltip(model.title);
   button.own(
     effect(() => {
       const vertical = isVertical(taskbarEdge.get());
@@ -323,19 +324,16 @@ export function createTaskButtons(): Box {
       .minW(0)
       .grow()
       .bindVisible(computed(() => !mobileState.get()))
-      .reorderable({
-        axis: isVertical(edge) ? "y" : "x",
-        mime: "application/x-yore-task-reorder",
-        onReorder: (src, target, after) => {
-          const ids = order.get().slice();
-          const from = ids.indexOf(src);
-          if (from < 0) return;
-          const [item] = ids.splice(from, 1);
-          const at = ids.indexOf(target);
-          if (at < 0) return;
-          ids.splice(at + (after ? 1 : 0), 0, item);
-          order.set(ids);
-        },
+      .reorderable({ axis: isVertical(edge) ? "y" : "x", mime: "application/x-yore-task-reorder" })
+      .onItemReorder(({ item: source, target, after }) => {
+        const ids = order.get().slice();
+        const from = ids.indexOf(source);
+        if (from < 0) return;
+        const [item] = ids.splice(from, 1);
+        const at = ids.indexOf(target);
+        if (at < 0) return;
+        ids.splice(at + (after ? 1 : 0), 0, item);
+        order.set(ids);
       });
     strip.own(
       effect(() => strip.layout({ mode: isVertical(taskbarEdge.get()) ? "column" : "row" })),
@@ -450,7 +448,7 @@ export function createTaskButtons(): Box {
     drawer = null;
     if (current)
       void current.surface
-        .exit({ opacity: 0, translateY: -4 }, 140)
+        .exit({ opacity: 0, translateY: px(-4) }, 140)
         .then(() => current.surface.dispose());
   };
   const renderDrawer = (wins: Window[]) => {
@@ -577,7 +575,7 @@ export function createTaskButtons(): Box {
       .open(desktopEnvironment());
     drawer = { surface, items };
     drawerOpen.set(true);
-    surface.enter({ opacity: 0, translateY: -4 }, 140);
+    surface.enter({ opacity: 0, translateY: px(-4) }, 140);
   };
   switcher.onClick(() => openDrawer());
 

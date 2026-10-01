@@ -48,7 +48,8 @@ export function radialGradientFixture(entry: (typeof radialGradientCases)[number
     .background(Color.rgb(255, 255, 255))
     .radialGradient(
       entry.shape,
-      entry.center,
+      entry.center[0],
+      entry.center[1],
       entry.red
         ? [{ color: Color.rgb(255, 0, 0) }, { color: Color.rgb(0, 0, 255).withOpacity(0) }]
         : [{ color: Color.rgb(0, 0, 0) }, { color: Color.rgb(255, 255, 255) }],

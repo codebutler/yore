@@ -176,11 +176,10 @@ export function createPinballDriver(container: Box, sink: PinballSink): PinballD
     .w(PF_W)
     .h(PF_H)
     .background(fg(0.03))
-    .radialGradient(
-      "circle",
-      [50, 35],
-      [{ color: accent(0.1) }, { color: accent(0.02), position: 70 }],
-    );
+    .radialGradient("circle", 50, 35, [
+      { color: accent(0.1) },
+      { color: accent(0.02), position: 70 },
+    ]);
   stage.child(canvasEl);
   canvasEl.backing(PF_W, PF_H);
 

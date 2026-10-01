@@ -16,6 +16,7 @@ import { effect, type ReadSignal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import type { PointerSample } from "../../../platform/renderer/pointer-stream-contract.ts";
 import { type Widget, accentColor, foregroundColor, windowColor } from "./widget.ts";
+import { pointerStream } from "../../pointer-stream.ts";
 
 /** A surface size, in pixels. */
 export interface ArtboardSize {
@@ -146,7 +147,7 @@ export class Artboard extends Box {
       .setHidden(true);
     this.children([this.#stage, this.#outline]);
 
-    this.onPointerStream({
+    pointerStream(this, {
       onMove: (p) => {
         if (this.#drag) return;
         for (const { widget } of this.#handles) {
@@ -316,7 +317,7 @@ export class Artboard extends Box {
       const size = phase === "commit" ? drag : drag.start;
       this.#onResize?.({ width: size.width, height: size.height, phase });
     };
-    widget.onPointerStream({
+    pointerStream(widget, {
       capture: true,
       onDown: (p) => {
         if (this.#drag) return;

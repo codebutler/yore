@@ -100,7 +100,7 @@ function launchCell(r: CatalogAppRow): Widget {
     .background(transparent())
     .size(15)
     .foreground(accent(0.95))
-    .underline(accent(0.4))
+    .underline(true, accent(0.4))
     .hover(new Style().background(transparent()).underline(accent(0.95)))
     .active(new Style().background(transparent()))
     .tooltip(`Launch ${r.id}`)

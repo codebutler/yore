@@ -144,14 +144,13 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
       new Label().bindText(matchTitle).serif().weight(400).size(30).letterSpacing(0.02).padB(12),
     )
     .child(
-      each(matchRows, (row) =>
-        new Box()
+      each(matchRows, (row) => {
+        const line = new Box()
           .flexRow()
           .gap(8)
           .padY(4)
           .padX(6)
           .size(18)
-          .when(row.winner, (w) => w.background(accent(0.16)).weight(600))
           .child(
             new Label()
               .w(24)
@@ -159,8 +158,9 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
               .text(String(row.place) + "."),
           )
           .child(new Label().grow().text(row.seat))
-          .child(new Label().flexNone().text(String(row.score))),
-      ),
+          .child(new Label().flexNone().text(String(row.score)));
+        return row.winner ? line.background(accent(0.16)).weight(600) : line;
+      }),
     )
     .child(
       new Box()

@@ -69,8 +69,8 @@ export interface RefClass {
   readonly doc: string;
   readonly wrenDoc?: string;
   readonly members: readonly RefMember[];
-  /** Not generated for Wren yet (G1's deferral list). */
-  readonly pending?: true;
+  /** Why Wren does not have it (sdk/wren/gen/not-generated.ts). */
+  readonly notInWren?: NotInWren;
 }
 
 export type RefMemberKind =
@@ -106,9 +106,16 @@ export interface RefMember {
   readonly wrenDoc?: string;
   /** Text of a `@deprecated` tag. */
   readonly deprecated?: string;
-  /** TypeScript-only for now: on G1's list of members still to generate
-   *  (sdk/wren/gen/g1-deferred.ts), so Wren gets it in a later slice. */
-  readonly pending?: true;
+  /** Why Wren does not have it (sdk/wren/gen/not-generated.ts). */
+  readonly notInWren?: NotInWren;
+}
+
+/** Why a TypeScript member or class has no Wren counterpart. */
+export interface NotInWren {
+  /** Scheduled for after the release, or TypeScript only by design. */
+  readonly kind: "after-release" | "ts-only";
+  /** The reason, a sentence. */
+  readonly reason: string;
 }
 
 export interface ReferenceCatalog {

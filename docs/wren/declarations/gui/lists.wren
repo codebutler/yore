@@ -648,6 +648,16 @@ class Select is Box {
   // Makes a drop-down list of options.
   construct new(entries as List(of SelectEntry))
 
+  // Shows the disclosure chevron (true, the default) or hides it. A dense
+  // inspector (PropertyGrid) shows it on the row the user is on and nowhere
+  // else.
+  caretVisible as Bool
+
+  // Shows the disclosure chevron (true, the default) or hides it. A dense
+  // inspector (PropertyGrid) shows it on the row the user is on and nowhere
+  // else.
+  caretVisible=(value as Bool)
+
   // Picks the option with this value.
   value as String
 
@@ -656,6 +666,17 @@ class Select is Box {
 
   // Open 11px disclosure chevron used by low-emphasis form selectors.
   subtleCaret() as Select
+
+  // Shows the disclosure chevron (true, the default) or hides it. A dense
+  // inspector (PropertyGrid) shows it on the row the user is on and nowhere
+  // else.
+  caretVisible(on as Bool) as Select
+
+  // Whether the disclosure chevron shows.
+  isCaretVisible() as Bool
+
+  // Follows a signal with whether the disclosure chevron shows.
+  bindCaretVisible(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Select
 
   // Preserve controls whose historical dropdown used the context-menu
   // presentation.

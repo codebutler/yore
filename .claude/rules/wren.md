@@ -888,13 +888,19 @@ system installs (`sdk/gui/internal/window-presenter.ts` →
 `sdk/system/windows/mount.ts`), as a window of the calling program (its
 `Caller` window's app: Scribe passes its own window).
 
-**Not generated yet: `sdk/wren/gen/g1-deferred.ts`.** G1 generates every
-toolkit widget's whole public API slice by slice; what a slice has not
-reached is listed there (`Name`, `Class.member`, `*` globs), not tagged.
-An entry that matches nothing is a generation error, so the list only
-shrinks; a deferred class drops out of any union that names it (so
-`Widget.text` widens to runs when `Run` leaves the list). G1's last slice
-deletes the file.
+**Not generated: `sdk/wren/gen/not-generated.ts`.** G1 generated every
+toolkit widget's whole public API. What the bindings still leave out of a
+service module is listed there, each entry (`Name`, `Class.member`, `*`
+globs) with its reason, in one of two categories: `AFTER_RELEASE` (work
+scheduled for later — Slide's authoring surfaces) and `TS_ONLY` (a member
+Wren cannot have by design: a handler whose answer is due while the browser
+event is still running, a live Yjs binding, transferred buffers). Help's API
+Reference shows the reason on the Wren page. An entry that matches nothing
+is a generation error, and `not-generated.test.ts` pins both lists, so adding
+an entry is a review question. The module form of `TS_ONLY` is a public
+module that is not a Wren service (`sdk/gui/canvas-surface.ts`,
+`sdk/gui/environment.ts`, `sdk/gui/pointer-stream.ts`): what a Wren program
+gets another way.
 
 **Caller context.** A parameter, or a field of a top-level options
 parameter, typed `Window` (the semantic `sdk/gui` window) or `AbortSignal`

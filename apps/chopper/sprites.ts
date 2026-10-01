@@ -1,8 +1,6 @@
 // Hand-pixeled 1-bit sprites. Each sprite is { w, h, pixels } where
-// pixels is a w*h Uint8Array, 1 = filled, 0 = transparent. drawSprite
-// expands the small bitmap into semantic scene rectangles.
-//
-import type { CanvasPrimitive, RgbColor } from "../../sdk/platform/renderer/types.ts";
+// pixels is a w*h Uint8Array, 1 = filled, 0 = transparent. The battlefield
+// worker turns each into a path of its pixels.
 
 // A hand-pixeled 1-bit sprite: w×h, pixels is a w*h Uint8Array (1 = filled).
 export interface Sprite {
@@ -76,32 +74,3 @@ export const PARACHUTE = bitmap(16, 14, [
   ".......####.....",
   ".......####.....",
 ]);
-
-export function drawSprite(
-  ctx: CanvasPrimitive[],
-  sprite: Sprite,
-  x: number,
-  y: number,
-  color: RgbColor,
-) {
-  const { w, h, pixels } = sprite;
-  for (let py = 0; py < h; py++) {
-    for (let px = 0; px < w; px++) {
-      if (pixels[py * w + px])
-        ctx.push({ type: "rectangle", origin: [x + px, y + py], size: [1, 1], fill: color });
-    }
-  }
-}
-
-// Rotor disc — represented as a semantic circle so it can animate by
-// oscillating its radius each frame.
-export function drawRotor(
-  ctx: CanvasPrimitive[],
-  cx: number,
-  cy: number,
-  halfW: number,
-  halfH: number,
-  color: RgbColor,
-) {
-  ctx.push({ type: "circle", center: [cx, cy], radius: Math.max(halfW, halfH), fill: color });
-}

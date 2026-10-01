@@ -148,12 +148,13 @@ interface Ctx {
 }
 
 export interface ReadOptions {
-  /** Exports and members not generated yet (sdk/wren/gen/g1-deferred.ts):
-   *  `Name` (an export of a tagged module), `Class.member` (a member TS
-   *  declares on class `Class`, or a field of a value interface), with `*`
-   *  matching any run of characters. An entry that matches nothing is a
-   *  generation error, so the list cannot outlive its reasons. */
-  readonly deferred?: readonly string[];
+  /** Exports and members left out (sdk/wren/gen/not-generated.ts: after
+   *  the release, or TypeScript only by design): `Name` (an export of a
+   *  tagged module), `Class.member` (a member TS declares on class `Class`,
+   *  or a field of a value interface), with `*` matching any run of
+   *  characters. An entry that matches nothing is a generation error, so
+   *  the lists cannot outlive their reasons. */
+  readonly notGenerated?: readonly string[];
 }
 
 /** Read `files` (repo-relative) into the IR. Throws GenerationError. */
@@ -206,7 +207,7 @@ export function readProgram(
     }
     return literalOrders.get(literalKey(values)) ?? [...values];
   }
-  const deferred = (options.deferred ?? []).map((entry) => ({
+  const deferred = (options.notGenerated ?? []).map((entry) => ({
     entry,
     re: new RegExp(`^${entry.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`),
     used: false,
@@ -803,7 +804,7 @@ export function readProgram(
     }
     if (bools.length) parts.push({ k: "bool" });
     // Arrays and classes are alternatives of their own (`string | Run |
-    // (string | Run)[]`); a class not generated yet (g1-deferred.ts) drops
+    // (string | Run)[]`); a class not generated (not-generated.ts) drops
     // out, so the union widens when its class lands.
     const isClassType = (t: ts.Type) =>
       !!(t.getSymbol()?.declarations ?? []).some((d) => ts.isClassDeclaration(d));
@@ -1123,7 +1124,7 @@ export function readProgram(
     }
     if (isDeferred(tsName)) {
       problems.push(
-        `${where}: a member's type reaches this deferred class (g1-deferred.ts); defer the member too.`,
+        `${where}: a member's type reaches this class that is not generated (not-generated.ts); list the member too.`,
       );
       return null;
     }
@@ -2392,7 +2393,7 @@ export function readProgram(
   visit([...out.values()]);
   for (const d of deferred)
     if (!d.used)
-      problems.push(`g1-deferred.ts: "${d.entry}" matches nothing any more; delete the entry.`);
+      problems.push(`not-generated.ts: "${d.entry}" matches nothing any more; delete the entry.`);
   if (problems.length) throw new GenerationError([...new Set(problems)]);
   return {
     modules: [...out.values()].sort((a, b) => a.module.localeCompare(b.module)),

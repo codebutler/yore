@@ -561,6 +561,9 @@ export const membersWebView = (o: M.WebView): ClassImpl<typeof D.WebView> => {
       referrerPolicy: (a, _c) => {
         o.referrerPolicy(literal(a.value, ["no-referrer"] as const));
       },
+      postMessage: (a, _c) => {
+        o.postMessage(a.message);
+      },
     },
     events: {
       ...base.events,
@@ -572,6 +575,11 @@ export const membersWebView = (o: M.WebView): ClassImpl<typeof D.WebView> => {
       Load: (fire) => {
         o.onLoad(() => {
           fire({ e: {} });
+        });
+      },
+      Message: (fire) => {
+        o.onMessage((p0) => {
+          fire({ e: { message: p0 } });
         });
       },
     },

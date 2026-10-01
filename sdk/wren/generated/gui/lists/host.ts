@@ -452,6 +452,10 @@ export const membersSelect = (o: M.Select): ClassImpl<typeof D.Select> => {
       subtleCaret: (_a, _c) => {
         o.subtleCaret();
       },
+      caretVisible: (a, _c) => {
+        o.caretVisible(a.on);
+      },
+      isCaretVisible: (_a, _c) => o.isCaretVisible(),
       popupStyle: (a, _c) => {
         o.popupStyle(a.value);
       },

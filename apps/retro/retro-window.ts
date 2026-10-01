@@ -25,7 +25,7 @@ import {
   rgbColor as rgb,
   type Window,
 } from "../../sdk/gui/toolkit.ts";
-import type { WebViewMessage } from "../../sdk/platform/renderer/types.ts";
+import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 
 // One row of manifest.js's SYSTEMS table (checkJs:false — typed at the seam).
@@ -35,9 +35,7 @@ interface SystemDef {
   exts: string[];
 }
 
-function isMessageRecord(
-  value: WebViewMessage,
-): value is { readonly [key: string]: WebViewMessage } {
+function isMessageRecord(value: JsonValue): value is { readonly [key: string]: JsonValue } {
   return (
     typeof value === "object" &&
     value !== null &&
@@ -140,7 +138,7 @@ export function createRetroDriver(
     frame = null;
   }
 
-  function bootFrame(src: string, onMessage: (message: WebViewMessage) => void): WebView {
+  function bootFrame(src: string, onMessage: (message: JsonValue) => void): WebView {
     clearFrame();
     const next = new WebView()
       .absolute()
@@ -169,7 +167,7 @@ export function createRetroDriver(
     }
   }
 
-  function post(msg: WebViewMessage): void {
+  function post(msg: JsonValue): void {
     frame?.postMessage(msg);
   }
 
@@ -222,7 +220,7 @@ export function createRetroDriver(
     const thisFrame = bootFrame("sdk/platform/vendors/emulatorjs/player.html", (data) => {
       if (!isMessageRecord(data)) return;
       if (data.type === "player-ready") {
-        thisFrame.postMessage(
+        thisFrame.postMessageWithTransfer(
           { cmd: "load", core: thisGame.system, name: thisGame.name, rom: buf },
           [buf],
         );

@@ -33,14 +33,13 @@ import {
   rgbColor as rgb,
   transparentColor as transparent,
   Style,
+  type DoomBootPolicy,
 } from "../../sdk/gui/toolkit.ts";
 import { setDevHook } from "../../sdk/platform/dev-hooks.ts";
 import { readVfsTree } from "../../sdk/lib/wasm-fs.ts";
-import type {
-  DoomBootPolicy,
-  DoomMode,
-} from "../../sdk/platform/renderer/engine-surface-contract.ts";
 import * as net from "./net.ts";
+
+type DoomMode = "sp" | "host" | "join";
 
 // One lobby match row (net.js is checkJs:false — typed at the seam).
 interface LobbyMatch {
@@ -69,9 +68,7 @@ export function createDoomDriver(container: Box): DoomDriver {
     .items("center")
     .justify("center");
   container.child(stage);
-  const engineSurface = new EngineSurface("doom", {
-    doom: { prepare: bootEngineWhenReady, shutdown: async () => {} },
-  })
+  const engineSurface = new EngineSurface("doom")
     .absolute()
     .inset(0)
     .park()
@@ -275,7 +272,10 @@ export function createDoomDriver(container: Box): DoomDriver {
   }
 
   function startEngine(mode: DoomMode): void {
-    engineSurface.unpark().load({ url: `doom://${mode}` });
+    void bootEngineWhenReady(mode).then((policy) => {
+      if (policy) engineSurface.unpark().load({ url: `doom://${mode}`, doom: policy });
+      else engineSurface.park();
+    });
   }
 
   // Begin live-listing matches while on the join sub-screen. The user can Back

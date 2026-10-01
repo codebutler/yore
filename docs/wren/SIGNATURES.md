@@ -294,8 +294,8 @@ A code editor: syntax colouring, bracket closing, find and replace, folding, boo
 - `readOnly(_)` → `gui/content.CodeEditor.readOnly` — `readOnly(readOnly as Bool)`. Whether the text can be edited.
 - `lineNumbers()` → `gui/content.CodeEditor.lineNumbers` — `lineNumbers()`. Shows line numbers in a gutter.
 - `lineNumbers(_)` → `gui/content.CodeEditor.lineNumbers` — `lineNumbers(lineNumbers as Bool)`. Shows line numbers in a gutter.
-- `commandLine()` → `gui/content.CodeEditor.commandLine` — `commandLine()`. A command line (a REPL prompt): Enter reports `onSubmit` (Shift+Enter breaks the line), and Up on the first line or Down on the last reports `onHistoryStep`. An open completion list keeps those keys.
-- `commandLine(_)` → `gui/content.CodeEditor.commandLine` — `commandLine(on as Bool)`. A command line (a REPL prompt): Enter reports `onSubmit` (Shift+Enter breaks the line), and Up on the first line or Down on the last reports `onHistoryStep`. An open completion list keeps those keys.
+- `commandLine()` → `gui/content.CodeEditor.commandLine` — `commandLine()`. A command line (a REPL prompt, a watch's expression): Enter reports `onSubmit` (Shift+Enter breaks the line), and Up on the first line or Down on the last reports `onHistoryStep`. An open completion list keeps those keys. It wears the text field's face (a thin accent border, an outline while focused) and is as tall as its lines, up to six.
+- `commandLine(_)` → `gui/content.CodeEditor.commandLine` — `commandLine(on as Bool)`. A command line (a REPL prompt, a watch's expression): Enter reports `onSubmit` (Shift+Enter breaks the line), and Up on the first line or Down on the last reports `onHistoryStep`. An open completion list keeps those keys. It wears the text field's face (a thin accent border, an outline while focused) and is as tall as its lines, up to six.
 - `placeholder()` → `gui/content.CodeEditor.placeholder` — `placeholder()`. Text shown while the document is empty; null for none.
 - `placeholder(_)` → `gui/content.CodeEditor.placeholder` — `placeholder(text as String)`. Text shown while the document is empty; null for none.
 - `fitContent()` → `gui/content.CodeEditor.fitContent` — `fitContent()`. A code sample in a page (Help's examples): as tall as its document, in a thin frame, so nothing scrolls up and down and the page's own scroll carries it. The height follows the document; long lines still scroll sideways. Pair it with `readOnly(true)` for a sample nobody edits.
@@ -1099,6 +1099,250 @@ What a Canvas's Paint event draws with: one frame of the canvas's picture.
 - `clipRoundRect(_,_,_,_,_)` → `gui/drawing.Painter.clipRoundRect` — `clipRoundRect(x as Num, y as Num, width as Num, height as Num, radius as Num or Corners)`. Draws only inside the rounded rectangle from now on, until the matching `restore`.
 - `clipPath(_)` → `gui/drawing.Painter.clipPath` — `clipPath(path as Path)`. Draws only inside the path from now on (or, with outside, only outside it), until the matching `restore`; the path freezes.
 - `clipPath(_,_)` → `gui/drawing.Painter.clipPath` — `clipPath(path as Path, outside as Bool)`. Draws only inside the path from now on (or, with outside, only outside it), until the matching `restore`; the path freezes.
+
+## EngineSurface (class is Widget, import "gui/engines")
+
+A game or browser engine running in a box: DOOM, ClassiCube, Tux Racer, or the Gecko web browser. Choose it with `engine`, then `load` an address; the engine starts on the first load and runs until the surface is disposed.
+
+- `static new()` (Wren) — `new()`. A surface for an engine (Tux Racer if none is given).
+- `static new(_)` (Wren) — `new(kind as "doom" or "classicube" or "tuxracer" or "gecko")`. A surface for an engine (Tux Racer if none is given).
+- `engine` (Wren) — `engine as "doom" or "classicube" or "tuxracer" or "gecko"`. Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can change only until the first `load`.
+- `engine=(_)` (Wren) — `engine=(value as "doom" or "classicube" or "tuxracer" or "gecko")`. Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can change only until the first `load`.
+- `engine(_)` → `gui/engines.EngineSurface.engine` — `engine(value as "doom" or "classicube" or "tuxracer" or "gecko")`. Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can change only until the first `load`.
+- `getEngine()` → `gui/engines.EngineSurface.getEngine` — `getEngine() as "doom" or "classicube" or "tuxracer" or "gecko"`. Which engine runs.
+- `load(_)` → `gui/engines.EngineSurface.load` — `load(options as EngineSurfaceLoad)`. Loads an address: `doom://sp`, `classicube://game`, `tuxracer://game`, or a web or YoreNet page for Gecko. The first load starts the engine. DOOM runs once: a later load is ignored.
+- `reload()` → `gui/engines.EngineSurface.reload` — `reload()`. Loads the current address again.
+- `back()` → `gui/engines.EngineSurface.back` — `back()`. Goes back a page (Gecko).
+- `forward()` → `gui/engines.EngineSurface.forward` — `forward()`. Goes forward a page (Gecko).
+- `park()` → `gui/engines.EngineSurface.park` — `park()`. Hides the surface and pauses its drawing; the engine keeps its state.
+- `unpark()` → `gui/engines.EngineSurface.unpark` — `unpark()`. Shows a parked surface again.
+- `onStatus(_)` → `gui/engines.EngineSurface.onStatus` — `onStatus(fn as Fn(EngineSurfaceStatusEvent))`. The engine reports what it is doing ("Loading…", "Ready", "Idle", "Error: …").
+- `onLocation(_)` → `gui/engines.EngineSurface.onLocation` — `onLocation(fn as Fn(EngineSurfaceLocationSample))`. The page's location changed (Gecko).
+- `onTitle(_)` → `gui/engines.EngineSurface.onTitle` — `onTitle(fn as Fn(EngineSurfaceTitleEvent))`. The page's title changed (Gecko).
+- `onNewWindow(_)` → `gui/engines.EngineSurface.onNewWindow` — `onNewWindow(fn as Fn(EngineSurfaceNewWindowEvent))`. The page asked for a new window with this address (Gecko).
+
+## TerminalSurface (class is Widget, import "gui/engines")
+
+A terminal: bytes in, bytes out. `write` shows a program's output (escape sequences and all); what the user types arrives as `onData`. Connect the two to a shell, a serial line or a guest machine's console.
+
+- `static new()` (Wren) — `new()`. A terminal; an interactive xterm one if no options are given.
+- `static new(_)` (Wren) — `new(options as TerminalSurfaceOptions)`. A terminal; an interactive xterm one if no options are given.
+- `write(_)` → `gui/engines.TerminalSurface.write` — `write(bytes as Bytes)`. Shows a program's output: text and escape sequences.
+- `fit()` → `gui/engines.TerminalSurface.fit` — `fit() as TerminalSurfaceSize`. Fits the rows and columns to the surface's size and returns them.
+- `focusTerminal()` → `gui/engines.TerminalSurface.focusTerminal` — `focusTerminal()`. Puts the keyboard focus in the terminal.
+- `marks()` → `gui/engines.TerminalSurface.marks` — `marks() as List(of TerminalMark)`. The shell prompts the terminal has marked, oldest first.
+- `viewport()` → `gui/engines.TerminalSurface.viewport` — `viewport() as TerminalViewport`. Which buffer lines show.
+- `scrollToLine(_)` → `gui/engines.TerminalSurface.scrollToLine` — `scrollToLine(line as Num)`. Scrolls so a buffer line is at the top.
+- `onData(_)` → `gui/engines.TerminalSurface.onData` — `onData(fn as Fn(TerminalSurfaceDataEvent))`. The user typed (or pasted): the bytes to send to the program.
+- `onTerminalResize(_)` → `gui/engines.TerminalSurface.onTerminalResize` — `onTerminalResize(fn as Fn(TerminalSurfaceSize))`. The terminal's rows and columns changed.
+- `onReady(_)` → `gui/engines.TerminalSurface.onReady` — `onReady(fn as Fn(TerminalSurfaceSize))`. The terminal is ready, at this size.
+- `onError(_)` → `gui/engines.TerminalSurface.onError` — `onError(fn as Fn(TerminalSurfaceErrorEvent))`. The terminal could not start.
+- `onTitle(_)` → `gui/engines.TerminalSurface.onTitle` — `onTitle(fn as Fn(TerminalSurfaceTitleEvent))`. The program set the window title.
+- `onBell(_)` → `gui/engines.TerminalSurface.onBell` — `onBell(fn as Fn(TerminalSurfaceBellEvent))`. The program rang the bell.
+- `onCwd(_)` → `gui/engines.TerminalSurface.onCwd` — `onCwd(fn as Fn(TerminalSurfaceCwdEvent))`. The program reported its working directory.
+- `onClipboardRequest(_)` → `gui/engines.TerminalSurface.onClipboardRequest` — `onClipboardRequest(fn as Fn(TerminalSurfaceClipboardRequestEvent))`. The program asked to copy text to the clipboard.
+- `onNotification(_)` → `gui/engines.TerminalSurface.onNotification` — `onNotification(fn as Fn(TerminalNotification))`. The program asked for a desktop notification.
+- `onMarksChange(_)` → `gui/engines.TerminalSurface.onMarksChange` — `onMarksChange(fn as Fn(TerminalSurfaceMarksChangeEvent))`. The marked prompts changed.
+- `onViewportChange(_)` → `gui/engines.TerminalSurface.onViewportChange` — `onViewportChange(fn as Fn(TerminalViewport))`. The terminal scrolled or resized.
+- `onKey(_)` → `gui/engines.TerminalSurface.onKey` — `onKey(fn as Fn(TerminalKeySample))`. A key was pressed or released; `consume()` keeps it from the program.
+
+## CameraSource (class is Widget, import "gui/engines")
+
+The computer's camera, live. `start()` asks the user for the camera and shows what it sees; `stop()` lets it go.
+
+- `static new()` (Wren) — `new()`. A camera view, not started.
+- `start()` → `gui/engines.CameraSource.start` — `start()`. Starts the camera, asking the user first. Fails with the browser's reason (`NotAllowedError`, `NotFoundError`, `MediaUnsupportedError`…).
+- `start(_)` → `gui/engines.CameraSource.start` — `start(constraints as CameraConstraints)`. Starts the camera, asking the user first. Fails with the browser's reason (`NotAllowedError`, `NotFoundError`, `MediaUnsupportedError`…).
+- `stop()` → `gui/engines.CameraSource.stop` — `stop()`. Stops the camera.
+
+## Wasm4Console (class is Widget, import "gui/engines")
+
+A WASM-4 fantasy console: its cartridge launcher, then the game. Give it a cart's bytes with `openCart`; its launcher's Open button asks with `onOpenFileRequested`.
+
+- `static new()` (Wren) — `new()`. The console, showing its launcher.
+- `openCart(_,_)` → `gui/engines.Wasm4Console.openCart` — `openCart(bytes as Bytes, diskName as String)`. Runs a cartridge (a `.wasm` file's bytes); `diskName` is its save disk's name.
+- `showError(_)` → `gui/engines.Wasm4Console.showError` — `showError(message as String)`. Shows an error in the launcher.
+- `onOpenFileRequested(_)` → `gui/engines.Wasm4Console.onOpenFileRequested` — `onOpenFileRequested(fn as Fn(Wasm4ConsoleOpenFileRequestedEvent))`. The launcher's Open button was pressed: pick a cart and `openCart` it.
+
+## FlashConsole (class is Widget, import "gui/engines")
+
+A Flash player: its catalog of movies, then the movie. Give it a `.swf` file's bytes with `loadMovie`; its Open button asks with `onOpenFileRequested`.
+
+- `static new()` (Wren) — `new()`. The player, showing its catalog.
+- `loadMovie(_,_)` → `gui/engines.FlashConsole.loadMovie` — `loadMovie(bytes as Bytes, name as String)`. Plays a movie (a `.swf` file's bytes) called `name`.
+- `backToCatalog()` → `gui/engines.FlashConsole.backToCatalog` — `backToCatalog()`. Stops the movie and shows the catalog.
+- `rewind()` → `gui/engines.FlashConsole.rewind` — `rewind()`. Starts the movie over.
+- `play()` → `gui/engines.FlashConsole.play` — `play()`. Plays the movie.
+- `pause()` → `gui/engines.FlashConsole.pause` — `pause()`. Pauses the movie.
+- `onOpenFileRequested(_)` → `gui/engines.FlashConsole.onOpenFileRequested` — `onOpenFileRequested(fn as Fn(FlashConsoleOpenFileRequestedEvent))`. The Open button was pressed: pick a movie and `loadMovie` it.
+- `onStatus(_)` → `gui/engines.FlashConsole.onStatus` — `onStatus(fn as Fn(FlashConsoleStatusEvent))`. The player reports what it is doing.
+- `onState(_)` → `gui/engines.FlashConsole.onState` — `onState(fn as Fn(FlashConsoleState))`. The player opened a movie, started it, or went back to the catalog.
+
+## EngineSurfaceLocationSample (value, import "gui/engines")
+
+Where an engine's page went, and how it got there.
+
+- `location` — `location as EngineSurfaceLocation`. The page's location.
+- `change` — `change as "same" or "redirect" or "navigate" or "seed"`. How the engine got there: "same", "redirect", "navigate" or "seed".
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## TerminalSurfaceSize (value, import "gui/engines")
+
+A terminal's size in character cells.
+
+- `cols` — `cols as Num`. The number of columns.
+- `rows` — `rows as Num`. The number of rows.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## TerminalMark (value, import "gui/engines")
+
+A shell prompt the terminal marked (OSC 133): where a command started and how it ended.
+
+- `line` — `line as Num`. The buffer line the prompt is on.
+- `exit` — `exit as Num or Null`. The command's exit status, once it has finished.
+- `running` — `running as Bool or Null`. The command is still running.
+
+## TerminalViewport (value, import "gui/engines")
+
+Which buffer lines show.
+
+- `top` — `top as Num`. The first buffer line on screen.
+- `rows` — `rows as Num`. The number of rows on screen.
+- `cellHeight` — `cellHeight as Num`. The height of one row, in pixels.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## TerminalNotification (value, import "gui/engines")
+
+A desktop notification the program in the terminal asked for (OSC 9 / 777).
+
+- `title` — `title as String or Null`. The notification's title.
+- `body` — `body as String or Null`. The notification's text.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## TerminalKeySample (value, import "gui/engines")
+
+A key pressed or released in a terminal.
+
+- `kind` — `kind as "up" or "down"`. "down" when the key is pressed, "up" when it is released.
+- `key` — `key as String`. The key's value ("a", "Enter", "ArrowUp"…).
+- `code` — `code as String`. The physical key ("KeyA", "Enter"…).
+- `keyCode` — `keyCode as Num`. The key's legacy numeric code (0 when the platform has none).
+- `location` — `location as Num`. Where the key is on the keyboard: 0 standard, 1 left, 2 right, 3 numeric keypad.
+- `repeat` — `repeat as Bool`. The key is repeating because it is held down.
+- `shift` — `shift as Bool`. Shift is held.
+- `alt` — `alt as Bool`. Alt (Option) is held.
+- `ctrl` — `ctrl as Bool`. Control is held.
+- `meta` — `meta as Bool`. Command (or the Windows key) is held.
+- `inText` — `inText as Bool`. Focus is in a text field.
+- `composing` — `composing as Bool`. The key is part of an input-method composition.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+- `consume()` (Wren) — `consume()`. Takes the key: the terminal does not send it to its program.
+
+## FlashConsoleState (value, import "gui/engines")
+
+What a Flash player is showing.
+
+- `name` — `name as String or Null`. The movie's name; null while the catalog shows.
+- `started` — `started as Bool`. The movie has started playing.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## EngineSurfaceLocation (value, import "gui/engines")
+
+Where an engine's page is: a YoreNet site (`yore`), a desktop file (`file`), the web (`http`) or something else (`unknown`).
+
+- `kind` — `kind as String`. What kind of place it is: "yore", "file", "http" or "unknown".
+- `url` — `url as String`. The address as the desktop writes it.
+- `hostname` — `hostname as String or Null`. A YoreNet site's name.
+- `path` — `path as String or Null`. The path within the site, or the desktop file's path.
+- `pubkey` — `pubkey as String or Null`. A YoreNet site's owner.
+
+## EngineSurfaceStatusEvent (value, import "gui/engines")
+
+What a EngineSurface's Status event carries.
+
+- `message` — `message as String`. The engine reports what it is doing ("Loading…", "Ready", "Idle", "Error: …").
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## EngineSurfaceTitleEvent (value, import "gui/engines")
+
+What a EngineSurface's Title event carries.
+
+- `title` — `title as String`. The page's title changed (Gecko).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## EngineSurfaceNewWindowEvent (value, import "gui/engines")
+
+What a EngineSurface's NewWindow event carries.
+
+- `url` — `url as String`. The page asked for a new window with this address (Gecko).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## TerminalSurfaceDataEvent (value, import "gui/engines")
+
+What a TerminalSurface's Data event carries.
+
+- `bytes` — `bytes as Bytes`. The user typed (or pasted): the bytes to send to the program.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## TerminalSurfaceErrorEvent (value, import "gui/engines")
+
+What a TerminalSurface's Error event carries.
+
+- `message` — `message as String`. The terminal could not start.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## TerminalSurfaceTitleEvent (value, import "gui/engines")
+
+What a TerminalSurface's Title event carries.
+
+- `title` — `title as String`. The program set the window title.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## TerminalSurfaceBellEvent (value, import "gui/engines")
+
+What a TerminalSurface's Bell event carries.
+
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## TerminalSurfaceCwdEvent (value, import "gui/engines")
+
+What a TerminalSurface's Cwd event carries.
+
+- `path` — `path as String`. The program reported its working directory.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## TerminalSurfaceClipboardRequestEvent (value, import "gui/engines")
+
+What a TerminalSurface's ClipboardRequest event carries.
+
+- `text` — `text as String`. The program asked to copy text to the clipboard.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## TerminalSurfaceMarksChangeEvent (value, import "gui/engines")
+
+What a TerminalSurface's MarksChange event carries.
+
+- `marks` — `marks as List(of TerminalMark)`. The marked prompts changed.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## Wasm4ConsoleOpenFileRequestedEvent (value, import "gui/engines")
+
+What a Wasm4Console's OpenFileRequested event carries.
+
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## FlashConsoleOpenFileRequestedEvent (value, import "gui/engines")
+
+What a FlashConsole's OpenFileRequested event carries.
+
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## FlashConsoleStatusEvent (value, import "gui/engines")
+
+What a FlashConsole's Status event carries.
+
+- `message` — `message as String`. The player reports what it is doing.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## Form (class is Window, import "gui/form")
 

@@ -50,31 +50,19 @@ export * from "./lists.ts";
 export * from "./content.ts";
 export * from "./tools.ts";
 export * from "./card-table.ts";
+export * from "./engines.ts";
 export { prefersDark } from "./color-scheme.ts";
 export { prefersReducedMotion } from "./internal/motion-preference.ts";
 export { Sheet } from "./internal/widgets/sheet.ts";
 export { Slide } from "./internal/widgets/slide.ts";
-export { EngineSurface } from "./internal/widgets/engine-surface.ts";
 export { AssistantCharacter } from "./internal/widgets/assistant-character.ts";
 export { FieldGroup } from "./internal/widgets/field-group.ts";
 export { Grid } from "./internal/widgets/grid.ts";
 export { Heading } from "./internal/widgets/heading.ts";
 export { Fieldset } from "./internal/widgets/fieldset.ts";
 export { Legend } from "./internal/widgets/legend.ts";
-export { CameraSource } from "./internal/widgets/camera-source.ts";
-export { Wasm4Console } from "./internal/widgets/wasm4-console.ts";
-export { FlashConsole, type FlashConsoleState } from "./internal/widgets/flash-console.ts";
 export { PdfPages, PDF_THUMB_WIDTH } from "./internal/widgets/pdf-pages.ts";
 export { PdfThumbnails } from "./internal/widgets/pdf-thumbnails.ts";
-export {
-  TerminalSurface,
-  type TerminalKey,
-  type TerminalMark,
-  type TerminalNotification,
-  type TerminalSurfaceOptions,
-  type TerminalSurfaceSize,
-  type TerminalViewport,
-} from "./internal/widgets/terminal-surface.ts";
 export { Article } from "./internal/widgets/article.ts";
 export { Radio } from "./internal/widgets/radio.ts";
 export { InlineCode } from "./internal/widgets/inline-code.ts";
@@ -314,22 +302,6 @@ export type {
   VectorCanvasTextEdit,
   VectorCanvasTextEditor,
   VectorCanvasTransform,
-  DoomBootPolicy,
-  DoomMode,
-  DoomSurfaceController,
-  EngineSurfaceController,
-  EngineSurfaceKind,
-  EngineSurfaceLoad,
-  EngineSurfaceLocation,
-  EngineSurfaceLocationChange,
-  GeckoPromptReply,
-  GeckoPromptRequest,
-  GeckoContextMenuActions,
-  GeckoContextMenuFlags,
-  GeckoContextMenuInfo,
-  GeckoContextMenuRequest,
-  GeckoSocket,
-  GeckoSurfaceController,
   SheetAction,
   SheetCell,
   SheetCellCommit,

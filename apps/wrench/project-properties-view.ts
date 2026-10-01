@@ -127,6 +127,14 @@ export function projectPropertiesBody(
       startup.set(value);
       current = { ...current, startup: value };
     });
+  const checkTypes = new Checkbox(
+    "Check types while running in Wrench",
+    current.checkTypes === true,
+  )
+    .m(0)
+    .onChange((on) => {
+      current = { ...current, checkTypes: on };
+    });
   const general = new Box()
     .flexCol()
     .gap(10)
@@ -138,6 +146,10 @@ export function projectPropertiesBody(
         mainReady
           ? "Main.run() starts the program from a module; it shows a form, or builds its windows in code."
           : "To start from code instead of a form, add a module that declares class Main with static run().",
+      ),
+      checkTypes,
+      note(
+        "Each annotated parameter and result is tested as the program runs (as Contact, as List(of Item)): a value that does not fit stops it with a TypeError at that call. A made app never checks.",
       ),
     ]);
 

@@ -25,9 +25,9 @@ import {
   Badge,
   Box,
   Button,
+  CodeEditor,
   Console,
   GhostButton,
-  Input,
   ListRow,
   Notice,
   ShareStatus,
@@ -141,7 +141,12 @@ import {
   type DeclarationView,
 } from "../../sdk/wren/language/declaration-view.ts";
 import type { WrenLibrary } from "../../sdk/wren/language/library.ts";
-import type { CodeActionCommand, Definition, HelpRef } from "../../sdk/wren/language/types.ts";
+import type {
+  CodeActionCommand,
+  Definition,
+  HelpRef,
+  LangGlobal,
+} from "../../sdk/wren/language/types.ts";
 import { symbolPalette } from "../../sdk/wren/language/editor.ts";
 import {
   libraryUnitId,
@@ -154,14 +159,20 @@ import { FORM_OBJECT, suggestedHandlerName } from "../../sdk/wren/runtime/code-m
 import { navDebug } from "./code-nav.ts";
 import { codeOutlineTree as codeOutlineTreeOf } from "../../sdk/wren/code-outline-view.ts";
 import { parseTabId, type ProjectStore } from "./project-store.ts";
-import type { RunOutput, RunPause, RunState } from "../../sdk/wren/runtime/runtime.ts";
+import type { RunOutput, RunPause, RunState, WatchValue } from "../../sdk/wren/runtime/runtime.ts";
 import type {
   WrenDebugAction,
   WrenDebugVariable,
   WrenEvaluation,
   WrenValueRef,
 } from "../../sdk/wren/index.ts";
-import { firstUserFrame, type BreakpointMap, type BreakpointStore } from "./debug-model.ts";
+import {
+  firstUserFrame,
+  programClassName,
+  typedValue,
+  type BreakpointMap,
+  type BreakpointStore,
+} from "./debug-model.ts";
 import { buildCallStackPanel, buildLocalsPanel, openQuickWatch } from "./debug-view.ts";
 import { buildMenuEditor } from "./menu-editor.ts";
 import { menuTree, type MenuNode } from "../../sdk/wren/runtime/menu-model.ts";
@@ -270,7 +281,7 @@ export interface WrenchViewHandle {
   printProject(what: PrintWhat, projectName: string, options: PrintOptions): void;
   /** Watches: the expressions, and their values once evaluated. */
   watchExpressions(): readonly string[];
-  setWatchValues(values: readonly string[]): void;
+  setWatchValues(values: readonly WatchValue[]): void;
   /** Editor marks per form/module id (live compile checks, a Run's errors). */
   setDiagnostics(byUnit: ReadonlyMap<string, readonly CodeEditorDiagnostic[]>): void;
   /** Show Code: that form's or module's Code tab at a line. */
@@ -358,6 +369,10 @@ const WRENCH_DEFAULT_LAYOUT = [
 const PROBLEMS_DELAY_MS = 600;
 /** The language service's id for the Immediate window's prompt. */
 const IMMEDIATE_UNIT = "*immediate";
+/** The Watches panel's expression line, and Quick Watch's: scratch units
+ *  like Immediate's, on the same language service. */
+const WATCH_UNIT = "*watch";
+const QUICK_WATCH_UNIT = "*quickwatch";
 
 /** The Outline's root row: the form. Control ids are `c_…`; this cannot be one. */
 const OUTLINE_FORM = "*form";
@@ -776,6 +791,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       expression: codeCaret()?.view.expression() ?? "",
       evaluate: (source) => opts.debug.evaluate(source, selectedFrame.get()),
       children: (ref) => opts.debug.children(ref),
+      wire: (editor) => {
+        quickWatchSource = editor.getValue();
+        editor.onChange((text) => (quickWatchSource = text));
+        scratchLanguage(editor, QUICK_WATCH_UNIT);
+      },
     }).then((expr) => {
       if (!expr) return;
       watches.set([...watches.get(), expr]);
@@ -1566,7 +1586,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       async tip(expression) {
         if (!paused.get()) return null;
         const r = await opts.debug.evaluate(expression, selectedFrame.get());
-        return r.ok ? `${expression} = ${r.value.value}` : null;
+        return r.ok ? `${expression} ${typedValue(r.value.type, r.value.value)}` : null;
       },
     };
   }
@@ -1592,6 +1612,35 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // signal: typing in Immediate must not re-run every Code tab's language
   // effects (the prompt asks the service itself).
   let immediateSource = "";
+  let watchSource = "";
+  let quickWatchSource = "";
+  // While the program is stopped, a scratch line sees the selected frame's
+  // locals, typed by the class each value has (design § 4.5): a fact about
+  // a value that exists, which never reaches the Code tabs.
+  const SCRATCH_UNITS: ReadonlySet<string> = new Set([
+    IMMEDIATE_UNIT,
+    WATCH_UNIT,
+    QUICK_WATCH_UNIT,
+  ]);
+  function frameGlobals(unit: string): LangGlobal[] {
+    const pause = opts.pause.get();
+    if (!pause || !SCRATCH_UNITS.has(unit)) return [];
+    const frame = pause.frames.find((f) => f.index === selectedFrame.get());
+    return (frame?.variables ?? [])
+      .filter((v) => /^[a-z_][A-Za-z0-9_]*$/.test(v.name) && v.name !== "this")
+      .map((v) => ({
+        name: v.name,
+        // A class object's type is the class itself (static).
+        ...(v.type === "Class"
+          ? { type: { kind: "class", name: programClassName(v.value), static: true } as const }
+          : v.type && v.type !== "Null"
+            ? { type: { kind: "class", name: programClassName(v.type) } as const }
+            : {}),
+        detail: `${v.name} ${typedValue(v.type, v.value)}`,
+        description: "A local of the stopped frame.",
+        kind: "variable" as const,
+      }));
+  }
   // The projects this one imports: their modules are units of other modules
   // (completion, hover and Go to Definition reach them), and a problem with
   // an import is marked on its line.
@@ -1622,7 +1671,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       units: () => [
         ...projectProvider.units(),
         { id: IMMEDIATE_UNIT, source: immediateSource, label: "Immediate", scratch: true },
+        { id: WATCH_UNIT, source: watchSource, label: "Watch", scratch: true },
+        { id: QUICK_WATCH_UNIT, source: quickWatchSource, label: "Quick Watch", scratch: true },
       ],
+      globals: (unit) => [...(projectProvider.globals?.(unit) ?? []), ...frameGlobals(unit)],
     },
   });
   // ── Find All References and Rename Symbol ──────────────────────────────
@@ -2038,6 +2090,27 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       ? { type: "consume" }
       : undefined,
   );
+  /** A scratch command line (a watch's expression, Quick Watch's) on the
+   *  project's language service, like the Immediate prompt. */
+  function scratchLanguage(editor: CodeEditor, unit: string): void {
+    const code = wireCodeLanguage(editor, {
+      typing,
+      service: language,
+      unit,
+      window,
+      goTo: (definition) =>
+        definition.kind === "source" && definition.unit === unit
+          ? editor.setSelection({ line: definition.line, col: definition.col })
+          : showDefinition(definition, unit),
+      openHelp: opts.onHelpClass,
+      commandLine: true,
+    });
+    editor.onKeyStroke((key) =>
+      key.kind === "down" && !key.composing && code.handleKey(key)
+        ? { type: "consume" }
+        : undefined,
+    );
+  }
   immediate.onPromptChange((text, replaced) => {
     immediateSource = text;
     if (replaced) immediateLanguage.documentReplaced();
@@ -2046,25 +2119,37 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // ── Watches: expressions re-evaluated after each event handler finishes
   // (no debugger needed: the values are read between events). ────────────
   const watches = signal<readonly string[]>([]);
-  const watchValues = signal<readonly string[]>([]);
+  const watchValues = signal<readonly WatchValue[]>([]);
   const watchRows = computed(() =>
-    watches.get().map((expr, index) => ({ expr, index, value: watchValues.get()[index] ?? "" })),
+    watches.get().map((expr, index) => {
+      const v = watchValues.get()[index];
+      // `as Contact = Contact(Ada)`: the value's class, then its text.
+      const value = !v ? "" : v.type ? typedValue(v.type, v.value) : v.value;
+      return { expr, index, value };
+    }),
   );
-  const watchInput = new Input()
+  // A code editor's command line on its own scratch unit: completion and
+  // hover over the project (and the stopped frame's locals), Enter adds.
+  const watchInput = new CodeEditor()
+    .language("wren")
+    .commandLine()
     .placeholder("Add a watch: a Wren expression, then Enter")
     .flexNone()
     .m(6)
-    .onEnter((value) => {
-      const expr = value.trim();
+    .onChange((text) => (watchSource = text))
+    .onSubmit((text) => {
+      const expr = text.trim();
       if (!expr) return;
       watches.set([...watches.get(), expr]);
-      watchInput.clearValue();
+      watchInput.setValue("");
+      watchSource = "";
       opts.onWatchesChanged();
     });
+  scratchLanguage(watchInput, WATCH_UNIT);
   const watchList = each(watchRows, (row) =>
     new ListRow()
       .child(new Label(row.expr).codeFont().size(13).grow().minW(0).ellipsis())
-      .child(new Label(row.value).codeFont().size(13).foreground(fg(0.7)).ellipsis().maxW(220))
+      .child(new Label(row.value).codeFont().size(13).foreground(fg(0.7)).ellipsis().maxW(260))
       .child(
         new GhostButton()
           .icon("close")
@@ -2885,7 +2970,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     debugMenuItems,
     selectedFrame: () => selectedFrame.get(),
     watchExpressions: () => watches.get(),
-    setWatchValues(values: readonly string[]) {
+    setWatchValues(values: readonly WatchValue[]) {
       watchValues.set(values);
     },
     setDiagnostics(byUnit: ReadonlyMap<string, readonly CodeEditorDiagnostic[]>) {

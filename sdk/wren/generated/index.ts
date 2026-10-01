@@ -8,6 +8,7 @@ import { MODULE as m_gui_content } from "./gui/content/index.ts";
 import { MODULE as m_gui_design_surface_geom } from "./gui/design-surface-geom/index.ts";
 import { MODULE as m_gui_document } from "./gui/document/index.ts";
 import { MODULE as m_gui_drawing } from "./gui/drawing/index.ts";
+import { MODULE as m_gui_engines } from "./gui/engines/index.ts";
 import { MODULE as m_gui_form } from "./gui/form/index.ts";
 import { MODULE as m_gui_lists } from "./gui/lists/index.ts";
 import { MODULE as m_gui_printer } from "./gui/printer/index.ts";
@@ -62,6 +63,7 @@ export const GENERATED_MODULES = [
   m_gui_design_surface_geom,
   m_gui_document,
   m_gui_drawing,
+  m_gui_engines,
   m_gui_form,
   m_gui_lists,
   m_gui_printer,

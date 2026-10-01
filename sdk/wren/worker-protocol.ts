@@ -12,6 +12,8 @@ export type Request =
       modules?: Record<string, string>;
       /** The program's own file: relative library imports resolve against it. */
       mainPath?: string;
+      /** Test annotated parameters and results at run time (VMOptions). */
+      checkAnnotations?: boolean;
       /** The control block (debug-protocol.ts), present with debug or watchdog. */
       control?: SharedArrayBuffer;
       /** The debugger's mailbox, present with debug. */

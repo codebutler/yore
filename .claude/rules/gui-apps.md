@@ -804,9 +804,10 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `Select`, `TextArea`, `Link`, `Image`, `Img`, `Icon`, `Glyph` (a host-painted glyph
   whose constructor requires explicit `{ box, icon }` metrics), `Input`,
   `MediaPlayer`/`AudioPlayer`/`VideoPlayer` (chrome'd `<audio>`/`<video>` —
-  groove/flick), `CameraSource` (renderer-owned camera acquisition; exposes
-  only a drawable frame capability with live dimensions, never a video node or
-  MediaStream — Cam), `Wasm4Console` (renderer-owned WASM-4 launcher/player;
+  groove/flick), `CameraSource` (renderer-owned camera acquisition; shows the
+  live picture, and `frame()` is a drawable frame capability with live
+  dimensions, never a video node or MediaStream — Cam hides the source and
+  draws filtered frames), `Wasm4Console` (renderer-owned WASM-4 launcher/player;
   accepts cart bytes and emits an open-file request without exposing its
   vendored custom element or native catalog DOM), `FlashConsole`
   (renderer-owned Flash catalog/player; accepts movie bytes and exposes only
@@ -1017,11 +1018,14 @@ platform at boot. The document menu's Undo/Redo rows use them.
   article, a help page — is a `StyledDocument` here, never HTML: there is no
   in-process HTML host, and art such as Omnia's Home splash is composed from
   widgets and glyphs),
-  `WebView` (a real browser-engine surface — injected `createGeckoEngine`
-  factory, canvas + boot overlay, `.load({url,pubkey?})`/`.reload()`/
-  `.park()`/`.unpark()`/`.disposeEngine()`; sdk must not import apps/, so the
-  engine supply is always injected — Surf's experimental Gecko mode, #875),
-  `EngineSurface` (renderer-owned injected engine lifecycle and navigation).
+  `EngineSurface` (DOOM, ClassiCube, Tux Racer or the Gecko browser in a box:
+  `engine(kind)` until the first `load({ url, pubkey?, zone?, doom? })`, then
+  `reload`/`back`/`forward`/`park`/`unpark` and value events; the program
+  supplies no engine plumbing — DOOM's arguments and WADs ride `load`'s `doom`
+  policy, and Gecko's disc, sockets and prompts are desktop services the shell
+  installs (`sdk/gui/internal/engine-services.ts` ← `sdk/lib/gecko/
+  controller.ts`) — Surf's Gecko mode, Doom, ClassiCube, Tux Racer). The
+  engine widgets are Wren's `gui/engines` module.
   **Unification-pass primitives (audit #420):** `ListRow` (the one
   selectable-row recipe — leading/trailing slots, baked hover+selected+pointer;
   the ~8-app row hand-roll), `ListDetail` (a `SplitView`-based master/detail
@@ -1060,9 +1064,11 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `"json"`, `"typescript"` (a small highlighter for showing code), or `null`. **Every surface that edits code is a `CodeEditor`** —
   never a `TextArea` or an `Input` (Slide's button script, Internals' registry
   values and the REPL prompts were converted). `.commandLine()` makes one a
-  REPL prompt — Enter reports `onSubmit(document)`, Shift+Enter breaks the
+  REPL prompt or a one-line code field (Wrench's watch line, Quick Watch) —
+  Enter reports `onSubmit(document)`, Shift+Enter breaks the
   line, Up on the first line / Down on the last report `onHistoryStep`, and an
-  open completion list keeps those keys; its popups use the space of the pane
+  open completion list keeps those keys; it wears the text field's face and
+  is as tall as its lines, up to six, so a caller sets no height or border; its popups use the space of the pane
   that clips it — and `.placeholder(text)` shows text while it is empty; the Wren structure (folds, separators, the code Outline
   tree) comes from `sdk/wren/outline.ts` + `sdk/wren/code-outline-view.ts`, and
   the fold/bookmark/find command set from `sdk/gui/code-editor-commands.ts`, so

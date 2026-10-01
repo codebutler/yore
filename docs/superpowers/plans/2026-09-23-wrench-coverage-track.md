@@ -770,54 +770,368 @@ need G5. **Size: M–L** (three PRs above, then the TypeScript placement PR).
 
 ### G5 — wallpapers, screensavers, games
 
-**Kind:** runtime/platform work (registration plumbing, layer hosting).
+**Kind:** runtime/platform work (registration plumbing, a new full-desktop
+Canvas mount, a parity-checked migration of every existing TypeScript
+wallpaper/saver/game-takeover onto it, and the retirement of the pipeline
+they migrate off) + a small `AppSpec`/generator surface addition.
 
 **Gaps:** L6.
 
-**Design (Decision 2).** There is **no layer project kind and no code-only
-project kind**. A **game** is an ordinary form project with a `Canvas`
-control in the normal designer; the registry's `game` category is Make App
-metadata (Project Properties ▸ App ▸ Category, stamped on the record, so
-the app lists under Start ▸ Games). A **wallpaper or screensaver** is a
-project with one form whose content is a full-desktop `Canvas` (the
-designer shows the form as usual; Make App as "Wallpaper" or
-"Screensaver" runs that canvas behind or over the desktop). The runtime
-work is the hosting: `layer-run.ts` registers a `start/stop/isActive`
-module for the wallpaper/saver kinds (the second module shape
-`registerDynamicApp` accepts, mirrored from static visual apps), mounts the
-startup form's drawing surface onto the desktop grid layer through
-`registerLayer` (the same in-worker surface G4 transfers to the program's
-VM worker — no second vocabulary), raises the same Update/Paint events
-with the grid's `e.cell` and `e.obstacles` (window rects from
-`desktop-obstacles.ts`), and applies the orchestrator's rules (a saver
-ends on any input; Escape ends a game before the program sees the key; a
-wallpaper opts into pointer events with `canvas.pointer = true`). In the
-IDE, Run shows the form windowed as any form; Make App is where it becomes
-the desktop thing.
+**Status:** re-surveyed 2026-09-30 against the tree as it stands after G0–G4,
+G6a–G6d, G7.1–G7.4, and the subsequent G1.6 engine batch (#1306) — currently
+**43 of 65** apps covered (`bun run report:wrench-coverage`). This rewrites
+the 2026-09-23 sketch, which predated the reorg (`js/wrench-runtime/` →
+`sdk/wren/runtime/`) and G4's landed drawing API (`<name>_Update(e)` /
+`<name>_Paint(e.painter)`, not the single `canvas_Frame(e)` event the old
+sketch imagined). **Eric has answered the open design questions** (below);
+this is still planning only — nothing in this section is built yet. Eric
+put G5 last, right before the release PR; the orchestrator will say when to
+start the implementation slices.
 
-**What the author writes** — Conway (wallpaper, § 4.1):
+**Decisions (Eric, 2026-10-01), superseding this plan's own "recommended"
+framing below with a larger scope than (A) alone:**
+
+1. **Rendering: build the new full-desktop Canvas mount (recommendation A),
+   AND migrate every existing TypeScript wallpaper, saver and
+   toy-shell game-takeover onto it, retiring `registerLayer`'s shared
+   primitive-scene pipeline entirely.** Not two systems side by side — Eric
+   reads the migration as a cleanup opportunity, not scope creep to avoid.
+   `sdk/system/wallpaper/internal/canvas-grid.ts` (`registerLayer`,
+   `GridDrawState`, the shared "grid" `CanvasSceneState`) and
+   `sdk/lib/toy-shell.ts`'s ad hoc `makeWallpaperHost` mount both go away by
+   the end of G5, folded into the one mount every kind (Wren-authored or
+   TypeScript) uses.
+2. **Every migrated TypeScript layer gets before/after visual-parity
+   screenshots**, per CLAUDE.md's standing rule for changes to existing UI —
+   a reference build of `wrench-integration` (pre-migration) on a second
+   `dev-server.py` port, screenshotted side by side with the migrated
+   version, in the PR that migrates it.
+3. **`AppSpec.kind: "app" | "game" | "wallpaper" | "saver"`**, `"saver"` its
+   own value (not a sub-mode of `"wallpaper"`) — confirms Design question 4
+   below. A "Type" row in Project Properties ▸ App (next to "Launched
+   again"). The secondary Start-menu sub-category (`"game-beta"`) stays
+   **deferred**, as recommended.
+
+**Design (Decision 2, unchanged): no layer project kind and no code-only
+project kind.** A **game** (the full-screen-takeover kind, `kind: "game"` in
+the registry — not to be confused with a plain windowed game, which is
+already just an ordinary Wrench project with a `Canvas` control today, no
+G5 needed) is a form project with a full-viewport `Canvas`; the registry's
+`kind`/`category` are Make App metadata (Project Properties ▸ App ▸
+Category, stamped on the record — the app then lists under Start ▸ Games,
+the wallpaper picker, or the saver pool, whichever it claims, purely by
+being a matching row in the same `APPS` table every picker already scans:
+`shell/desktop/wallpaper.ts` filters `APPS` by `kind==='wallpaper' ||
+category==='wallpaper'`, `eligibleSaverIds()` in `sdk/system/apps.ts`
+filters by `kind==='saver'`, no separate registration calls). A **wallpaper
+or screensaver** is a project whose one form's content is a full-desktop
+`Canvas`. In the IDE, Run always shows the form windowed like any other
+form (the special full-desktop mount only happens for the *made app*); Make
+App is where the category makes it the desktop thing.
+
+**What's actually missing, precisely (re-derived from the current source,
+not assumed):**
+
+1. **`AppSpec` has no kind/category field at all.** `sdk/wren/runtime/project-model.ts`'s
+   `AppSpec` (`scheme`, `opens`, `openExts`, `creates`, `packages`, `launch`,
+   `closeToTray`, `verbs`, `events`, `document`) carries nothing for this;
+   Project Properties' App tab (`apps/wrench/project-properties-view.ts`) has
+   no row for it. This is the smallest, least ambiguous piece — resolved as
+   § Design question 3 below.
+2. **`sdk/wren/droplets.ts`'s `registerAs` hardcodes `kind: "app"`** — a made
+   app can never become `"game"`/`"wallpaper"`/`"saver"` today, whatever
+   `AppSpec` says. Needs to read the new field and, for a visual kind,
+   register the *other* module shape `sdk/system/apps.ts`'s `VISUAL_KINDS`
+   set expects: `{ start(), stop(), isActive() }`, not
+   `{ show, hide, isVisible, openFile, onQuit }`.
+3. **`sdk/wren/runtime/made-app.ts` has only the windowed instance shape**
+   (`MadeAppInstance`: `show`/`hide`/`isVisible`/`openFile`/`openUrl`/
+   `callVerb`/`onQuit`). It needs a sibling — a `madeVisualInstance()` (or
+   equivalent) returning `{ start, stop, isActive }` that parses the project,
+   builds a VM in a mode with no windows to show, and mounts the startup
+   form's `Canvas` full-desktop instead of in a `mountToolkitInstanceWindow`.
+4. **The `Canvas` control has no desktop-grid awareness, and no full-desktop
+   mount mode, and neither is a small gap.** Confirmed by reading
+   `sdk/gui/internal/widgets/canvas.ts`/`canvas-painting.ts` directly: `Canvas`
+   exposes `onUpdate`/`onPaint`/`onWorkerFrameDue`/`onPointerLockChange`/
+   `onPointerMove`/`onPointerLeave` and nothing about cell size or obstacle
+   rects, and there is no "mount behind windows" flag or API on it anywhere —
+   every existing Canvas use lives inside an ordinary window's content box.
+   The existing full-desktop mount is assembled ad hoc, once, by
+   `sdk/lib/toy-shell.ts`'s `makeWallpaperHost` (`.fixed().inset().w("100vw")
+   .h("100vh").z(10000)` + `desktopEnvironment().mount(canvas)`) for the toy
+   games' TypeScript wallpaper twins — not a Canvas API, not reusable as-is
+   from a made app (which doesn't build TypeScript widgets, only a Wren
+   `Canvas` control).
+5. **`registerLayer`'s shared "grid" canvas is a completely different
+   rendering pipeline than G4's per-`Canvas` CanvasKit-in-worker surface**
+   — this was the one genuinely open architecture question; resolved as
+   § Design question 1 below (migrate everything, delete this pipeline).
+   `sdk/system/wallpaper/internal/canvas-grid.ts` runs ONE
+   host-owned `requestAnimationFrame` loop that calls every registered
+   layer's plain callback once a frame with a `GridDrawState`
+   (`add(...primitives)`, `theme`, `now`, `dt`, `CELL`, `oY`, `cols`, `rows`)
+   and merges everyone's `CanvasPrimitive`s into one `CanvasSceneState`
+   rendered via the DOM renderer's `renderCanvasScene` — the pre-G4 scene
+   route G4's own doc explicitly moved the toolkit's `Canvas` *away* from.
+   `registerLayer` has no lifecycle of its own (no start/stop/isActive); that
+   lives one level up, at the `kind` the app-manifest system already has (§
+   3 above). Obstacles (`sdk/system/wallpaper/internal/desktop-obstacles.ts`'s
+   `getObstacleRects`/`fillObstacleMask`, matching
+   `.yore-window:not(.minimized)` / `#yore-taskbar` / `.yore-desktop-icon`)
+   are a **pull** API a layer calls when it wants them, not something pushed
+   into every frame's state automatically.
+6. **T3 (the "no magic naming" ruling,
+   `docs/superpowers/plans/2026-09-29-wren-type-hints.md` § 10 ruling 2) is
+   already handled — no new work.** A control's events are wired explicitly
+   in the project file (`handlers: { Paint: stagePaint, Update: stageUpdate
+   }` on the control entry — confirmed against a real shipped sample,
+   `apps/wrench/samples/bouncing-shapes.wrench`), not found by parsing a
+   method name at runtime. Since `Canvas` is already an ordinary Wrench
+   control (G1) with `Update`/`Paint` events, wiring a wallpaper/saver/game's
+   handlers costs nothing new — the designer's existing event-wiring UI and
+   the language service's existing handler typing
+   (`.claude/rules/wren.md`'s `handlers(unit)`) already cover it.
+
+**Corrected app-kind facts** (re-checked against the actual `apps/*/manifest.ts`
+files, not carried forward from the 2026-09-23 doc unchecked; **the ledger
+fix below is now applied in this PR**): every one of the 7 toy-shell games
+that still ships a wallpaper twin (Snake, Arkanoid, Chomp, Invaders, Mines,
+Walls — confirmed by `manifest.ts` exporting both `wallpaperManifest`
+(`kind: "game"`) and `appManifest` (`kind: "app"`, registered under a
+*second* id, `<name>-app`, in `shell/app-table.ts`) does so via this exact
+mechanism — G5 targets the `wallpaperManifest`/`kind: "game"` row (and, per
+Eric's migration decision above, replaces its TypeScript implementation's
+mount), not the windowed twin, which needs nothing from G5 at all and is
+untouched. Turing is `kind: "wallpaper"` with no windowed twin. **Asteroids
+and Tetris are app-only today — no wallpaper twin exists in either
+manifest.ts, each says so in a comment.** The 2026-09-23 gap analysis (and
+this ledger, inheriting it) assigned both `L6` anyway; that was stale for a
+plain windowed game, which is already fully buildable in Wrench (G3 + G4
+alone) — **fixed in this PR**: `L6` dropped from both apps'
+`docs/wrench/app-coverage.json` rows. `bun run report:wrench-coverage` now
+reports **43 of 65** (up from 41 before this fix), and names exactly **18**
+apps still needing `L6` — the real, corrected scope of this phase: all 8
+wallpapers, all 4 savers, and the 6 toy-shell games that still have a
+wallpaper twin (Snake, Arkanoid, Chomp, Invaders, Mines, Walls). The report
+confirms G5 is now a clean "needs 18 / unlocks 18" — every one of the 18
+becomes fully covered the moment G5 lands, no stragglers blocked on
+anything else. `sdk/lib/toy-shell.ts`'s own header comment lists **9** names
+(not "8" as it says) — Tetris and Asteroids do share the same
+`createGame`/`ToyHost` scaffolding as the other 7, they just never had (or
+lost) a wallpaper manifest, which is why they're untouched by the migration
+in § "Files"/"Slices" below.
+
+**Per-kind behaviour** (the one shared full-desktop mount, parameterized —
+this table is what the runtime work in § "Files" below has to implement, for
+every kind, Wren-authored or TypeScript, now that both converge on it):
+
+| | wallpaper | saver | game |
+|---|---|---|---|
+| Composites | behind windows | full-screen, over everything | full-screen, over everything |
+| Pointer | `pointer-events: none` unless the project opts in | n/a (dismiss-on-any-input owns input) | `auto` (the game needs it) |
+| Stops on | never (until switched) | **any** input (key or pointer) | **Escape**, consumed before the program's own key handler sees it |
+| Obstacles | window/taskbar/icon rects available (pull) | not meaningful (nothing else is visible) | available (pull), same as wallpaper |
+| Registered via | `kind: "wallpaper"` | `kind: "saver"` | `kind: "game"` |
+
+**What the author writes** — Conway (wallpaper), corrected to the real,
+landed G4 API (Update/Paint, not the old sketch's `canvas_Frame`):
 
 ```wren
+import "gui/drawing" for Paint
+import "std/color" for Color
+import "gui/toolkit" for Canvas, CanvasUpdateEvent, CanvasPaintEvent
+
 class Main is Form {
   Form_Load(e) { canvas.animate = true }
-  canvas_Frame(e) {
-    if (_cells == null || _cells.cols != e.cols) _cells = Life.new(e.cols, e.rows)
-    _cells.mark(e.obstacles, e.cell)
-    if (e.now - _last > 110) { _cells.step(); _last = e.now }
-    canvas.draw { |d| for (c in _cells.alive) d.rect(c.x * e.cell, c.y * e.cell, e.cell, e.cell, Color.theme("accent", 0.5)) }
+  canvas_Update(e) {
+    if (_life == null) _life = Life.new(canvas.gridCols, canvas.gridRows)
+    _life.markObstacles(canvas.obstacles)
+    if (e.now - (_last || 0) > 110) { _life.step(); _last = e.now }
+  }
+  canvas_Paint(e) {
+    var p = e.painter
+    var fill = Paint.new().color(Color.accent).alpha(0.5)
+    for (c in _life.alive) p.drawRect(c.x * canvas.gridCell, c.y * canvas.gridCell, canvas.gridCell, canvas.gridCell, fill)
   }
 }
 ```
 
-**Files.** `js/wrench-runtime/{layer-run,made-app,project-model}.ts`,
-`sdk/wren/droplets.ts` (`kind`/category from the stamp),
-`sdk/system/apps.ts` (visual-module shape), `apps/wrench/
-{project-properties-view,make-app-view}.ts`, samples (`conway.wrench`,
-`starfield.wrench`, `snake.wrench` new), `help.md`.
+`canvas.gridCell`/`gridCols`/`gridRows`/`obstacles` above are a *sketch* of
+the pull-shaped API — properties on the `Canvas` control when it's mounted
+full-desktop, vs. a separate `Screen`/`Desktop`-style service call is still
+an implementation-time detail, not yet real; the exact shape is for the
+first slice below to settle, not a question for Eric (the mount's existence
+and behaviour are decided — only its member names are open).
 
-**Apps:** needs 20 / unlocks 19 (all 8 wallpapers, 4 savers, 6 games, plus
-asteroids; tetris waits for G6c's audio). **Size: S–M** (one PR, two if the saver pool needs
-its own).
+**Design questions — resolved (Eric, 2026-10-01).** Recorded here with the
+original reasoning kept, since the "why" still matters for whoever
+implements it:
+
+1. **How does a Wren-driven wallpaper/saver/game composite, given
+   `registerLayer`'s shared-scene pipeline and G4's per-Canvas
+   worker-transfer pipeline are two different rendering systems?**
+   **Resolved: build the new full-desktop mount (as recommendation (A)
+   below described), then migrate everything onto it and delete the old
+   pipeline — not (A) left standing beside the old system indefinitely, and
+   not (B) (bridging Wren's drawing into `registerLayer`'s existing scene,
+   the way G4 slice 3 bridges `PictureBox`'s picture into the same CanvasKit
+   backend a Painter draws with — rejected: it would have coupled a
+   shared/generic layer, `canvas-grid.ts`, to Wren's picture format, which
+   the project's own rule against app/VM-aware shared layers forbids
+   outright, worse than this plan's own original framing gave it credit
+   for).
+   - **The mount itself (A's mechanism, unchanged):** the made app's visual
+     instance mounts the form's `Canvas` the way `makeWallpaperHost` mounts a
+     TypeScript wallpaper's canvas today (fixed, full-viewport, z-ordered
+     behind windows or above everything per kind), running G4's *existing*
+     worker-transfer/CanvasKit path unchanged. Grid cell size and obstacle
+     rects are exposed as a small **pull** API the program calls from
+     Update/Paint when it wants them (mirroring `ToyHost`'s
+     `getObstacleRects`/`fillObstacleMask`, already pull, not push) — not new
+     fields jammed onto `CanvasUpdateEvent`, which every *ordinary windowed*
+     Canvas also receives.
+   - **What's now additionally in scope:** every one of the 18 apps listed
+     above (8 wallpapers, 4 savers, 6 toy-shell wallpaper-twin games) has its
+     TypeScript implementation ported onto this same mount — repointing its
+     drawing from `registerLayer`'s `add(...primitives)`/`CanvasPrimitive`
+     calls (or, for the toy-shell twins, from their already-toolkit `Canvas`
+     but ad hoc `makeWallpaperHost` positioning) onto the new mount's
+     `Canvas`/Painter — and, once nothing references them,
+     `sdk/system/wallpaper/internal/canvas-grid.ts` (`registerLayer`,
+     `GridDrawState`) and `sdk/lib/toy-shell.ts`'s `makeWallpaperHost` are
+     deleted. **One real wrinkle the migration has to solve, not just the
+     wallpapers:** `canvas-grid.ts`'s `draw()` *also* paints the desktop's
+     own permanent blueprint-grid background (the faint grid lines visible
+     with zero wallpapers active) — that isn't wallpaper content, so
+     deleting the file needs a new, small home for "always draw the
+     blueprint grid" first (its own minimal layer on the new mount, or
+     folded into whatever already owns the desktop background), not a
+     silent loss of the base desktop look.
+
+2. **The 8 existing TypeScript wallpapers (plus the 4 savers and 6 toy-shell
+   twins): migrate, or stay on `registerLayer` indefinitely?**
+   **Resolved: migrate, with before/after visual-parity screenshots per
+   migrated app** (a reference build of pre-migration `wrench-integration`
+   on a second `dev-server.py` port, per CLAUDE.md's standing rule for
+   changes to existing UI) — superseding this plan's original "stay, note it
+   as a follow-up" recommendation, which Eric read as leaving avoidable
+   duplicate infrastructure in place rather than as the lower-risk choice it
+   was framed as.
+
+3. **The new `AppSpec` field's name and shape.**
+   **Resolved: `kind: "app" | "game" | "wallpaper" | "saver"`** on `AppSpec`
+   (default `"app"`), read directly by `droplets.ts`'s `registerAs` and
+   stamped onto the registered `APPS` row's own `kind` — matching the
+   registry's field name exactly, so there's no translation table to keep in
+   sync. The UI label in Project Properties' App tab is "Type" (a `Select`
+   row next to "Launched again", the pattern `launchChoice` already uses).
+   The secondary `category: "game-beta"` string some TS games also set (for
+   Start-menu grouping under Games ▸ Beta) **stays deferred** to a follow-up
+   polish pass, as recommended — a made game defaults to no sub-category and
+   still lists under Start ▸ Games via `kind` alone.
+
+4. **Should "Screensaver" be its own `kind` value distinct from
+   "Wallpaper"?** **Resolved: yes** — `kind: "saver"` is its own value, not a
+   sub-mode of `"wallpaper"`, matching the registry's existing distinct
+   values and the per-kind behaviour table above.
+
+**Files** (updated for the post-reorg tree; nothing here has been touched
+yet). New/changed: `sdk/wren/runtime/project-model.ts` (`AppSpec.kind`),
+`sdk/wren/droplets.ts` (`registerAs` reads it, builds the visual module shape
+for a visual kind), `sdk/wren/runtime/made-app.ts` (the new
+`{start,stop,isActive}` instance), `sdk/system/apps.ts` (nothing new if the
+existing `VISUAL_KINDS`/module-shape contract is reused as-is — check before
+assuming), `apps/wrench/project-properties-view.ts` (the new App-tab "Type"
+row), a new full-desktop Canvas mount (home: likely a small public
+`sdk/gui`/`sdk/system` addition, not `sdk/wren/runtime/`-local, since stage 2
+needs the *same* mount reachable from ordinary TypeScript wallpapers/savers —
+not just from a made app's Wren runtime), samples (`conway.wrench`,
+`starfield.wrench`, `snake.wrench` — new), `help.md`. Migrated (stage 2):
+`apps/{conway,crosshair,hud-grid,mandelbrot,matrix,snow,sonar,turing}/`,
+`apps/{bouncing-logo,flying-toasters,pipes,starfield}/`, the wallpaper-mode
+half of `apps/{snake,arkanoid,chomp,invaders,mines,walls}/` (their
+`appManifest`/windowed half is untouched). Deleted (end of stage 2):
+`sdk/system/wallpaper/internal/canvas-grid.ts` (and `registerLayer`/
+`GridDrawState` from `sdk/system/wallpaper.ts`'s public surface),
+`sdk/lib/toy-shell.ts`'s `makeWallpaperHost`.
+
+**Apps: needs 18 / unlocks 18** (all 8 wallpapers, 4 savers, 6 toy-shell
+wallpaper-twin games — the corrected, exact set; see the ledger fix above).
+**Size: L** (the mount + Make App slices are a few PRs; the TypeScript
+migration is the bulk of the work — 18 apps' worth of visual-parity-checked
+ports, batched below).
+
+**Slices (PR-sized, against `wrench-integration`, each with a sample and,
+for stage 2, before/after parity screenshots):**
+
+**Stage 1 — the mount, the Wren-facing kinds, and Make App (no TypeScript
+migration yet; this is what unblocks the 18 apps' Wren coverage and proves
+the mount before anything is deleted).**
+
+1. **The `AppSpec.kind` field + Project Properties "Type" row +
+   `registerAs`/`made-app.ts` wiring + the new full-desktop Canvas mount,
+   proven on the simplest case: a `kind: "game"` made app mounted
+   full-viewport with no grid/obstacle awareness yet** (just `Escape` stops
+   it, pointer `auto`). A trivial "moving square, bounces off the edges"
+   project is enough to prove Make App → a real `kind: "game"` row → the
+   runtime's `start()` mounting a full-desktop `Canvas` → `stop()` tearing it
+   down. This is the load-bearing slice — stage 2 reuses this exact mount
+   unchanged for every migrated app, so get its shape right here, including
+   making it reachable from plain TypeScript (not just the Wren runtime),
+   since stage 2 needs that.
+2. **Obstacles + grid cell size (the pull API), wallpaper mode
+   (pointer-events none, no stop-on-input), and the saver kind
+   (stop-on-any-input).** Sample: **Conway** (wallpaper, Wren) — proves
+   obstacles; **Starfield** (saver, Wren) — proves any-input-stop and the
+   saver pool/preview/lock integration (`Settings ▸ Screensaver`, already
+   generated per G6d — this slice is the registration path into it, not new
+   service work).
+3. **Start ▸ Games integration + the wallpaper-picker/saver-pool listing
+   verified for a MADE app specifically** (not just a static one — confirm
+   `shell/desktop/wallpaper.ts` and `eligibleSaverIds()` really do pick up a
+   `registerDynamicApp` row with no code changes, as this plan's survey
+   above concludes, or fix the gap if they don't). Sample: **Snake** (game
+   kind, Wren) — the CLAUDE.md reference app.
+
+**Stage 2 — migrate every existing TypeScript layer onto the same mount, in
+parity-checked batches, each with before/after screenshots from a reference
+`wrench-integration` build (CLAUDE.md's standing rule for changing existing
+UI). Grouped by shared risk/complexity, not alphabetically:**
+
+4. **The 4 savers** (`bouncing-logo`, `flying-toasters`, `pipes`,
+   `starfield`'s own TypeScript app — distinct from the Wren sample above,
+   which is a new project, not this migration): one coherent batch since
+   they share the saver-specific behaviour (full-screen, stop-on-any-input)
+   proven in slice 2. Smallest/lowest-risk batch to go first, since savers
+   have no interaction to preserve beyond "looks the same, stops on input."
+5. **The 6 toy-shell wallpaper-twins** (`snake`, `arkanoid`, `chomp`,
+   `invaders`, `mines`, `walls` — the `wallpaperManifest`/`kind: "game"`
+   half only). Lower risk than the 8 wallpapers below: these already draw
+   through the toolkit `Canvas` widget via `createGame`/`ToyHost` (confirmed
+   above); the change is repointing `makeWallpaperHost`'s mount/obstacle
+   wiring onto the new shared mount, not porting a different drawing API.
+6. **4 of the 8 wallpapers** (`hud-grid`, `matrix`, `snow`, `sonar` — the
+   simpler, grid-pattern-only ones with no interactive state). First batch
+   whose drawing genuinely moves off `registerLayer`'s
+   `add(...primitives)`/`CanvasPrimitive` calls onto the mount's
+   `Canvas`/Painter.
+7. **The remaining 4 wallpapers** (`conway`'s own TypeScript app — distinct
+   from the Wren sample above — `crosshair` (interactive, cursor-following;
+   the riskiest single port here), `mandelbrot`, `turing`). Last functional
+   batch; `crosshair` especially needs its own careful before/after pass
+   given its pointer-tracking behaviour.
+8. **Delete the old pipeline**: `sdk/system/wallpaper/internal/canvas-grid.ts`
+   (`registerLayer`, `GridDrawState`, the shared `CanvasSceneState`/
+   `renderCanvasScene("grid", …)` path) and `sdk/lib/toy-shell.ts`'s
+   `makeWallpaperHost`, once `grep`-confirmed nothing references them. **Give
+   the desktop's permanent blueprint-grid background (drawn by the same file
+   today, independent of any wallpaper) a new, explicit home first** — this
+   is not wallpaper content and must not silently disappear when
+   `canvas-grid.ts` goes; fold it into the new mount as its own always-on
+   base layer, or wherever else already owns the desktop background, and
+   screenshot the empty desktop (no wallpaper/saver active) before and after
+   to prove it didn't change.
 
 ### G6 — services II (four sub-phases, in this order)
 

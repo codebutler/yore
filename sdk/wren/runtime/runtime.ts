@@ -415,7 +415,7 @@ export interface RunHandle {
   evaluate(line: string, frame?: number): void;
   /** Watches: each expression's value (or error) after the queue settles —
    *  or, in break mode, evaluated in stack frame `frame` at once. */
-  watch(expressions: readonly string[], frame?: number): Promise<readonly string[]>;
+  watch(expressions: readonly string[], frame?: number): Promise<readonly WatchValue[]>;
   readonly debug: RunDebug;
   /** Resolves when the run has ended, however it ended. */
   readonly ended: Promise<void>;
@@ -437,6 +437,13 @@ export interface RunHandle {
   /** `Apps.tell(app, verb, args)`: the program's `Verbs.<verb>(args)`, run
    *  between events; resolves with what it returned. */
   callVerb(verb: string, args: unknown): Promise<unknown>;
+}
+
+/** A watch's value as the program has it: its text, and its class (null
+ *  when the expression failed). */
+export interface WatchValue {
+  readonly value: string;
+  readonly type: string | null;
 }
 
 /** A library read from the VFS; null when there is no such file. */
@@ -2561,32 +2568,43 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (result.value.type !== "Null") cb.print({ kind: "result", text: result.value.value });
   }
 
-  function watch(expressions: readonly string[], frame = 0): Promise<readonly string[]> {
+  function watch(expressions: readonly string[], frame = 0): Promise<readonly WatchValue[]> {
     const stopped = pause ? vm?.debugger : undefined;
     if (stopped) {
       return (async () => {
-        const values: string[] = [];
+        const values: WatchValue[] = [];
         for (const expr of expressions) {
           const r = await stopped.evaluate(expr, { frame }).catch(() => null);
-          values.push(!r ? "" : r.ok ? r.value.value : `<${r.message}>`);
+          values.push(
+            !r
+              ? { value: "", type: null }
+              : r.ok
+                ? { value: r.value.value, type: r.value.type }
+                : { value: `<${r.message}>`, type: null },
+          );
         }
         return values;
       })();
     }
     return new Promise((resolve) => {
       if (state !== "running" || !expressions.length) {
-        resolve(expressions.map(() => ""));
+        resolve(expressions.map(() => ({ value: "", type: null })));
         return;
       }
-      const values: string[] = [];
+      const values: WatchValue[] = [];
       enqueue(async () => {
         for (const expr of expressions) {
           if (state !== "running") break;
           captured = [];
-          // A Fiber keeps a failing expression from aborting the others.
-          const src = `Fiber.new {\n  Host.callJSON("wrench.watch", (${expr}).toString)\n}.try()`;
+          // A Fiber keeps a failing expression from aborting the others. The
+          // value's class is a fact about a value that exists (§ 4.5).
+          const src = `Fiber.new {\n  var value_ = (${expr})\n  Host.callJSON("wrench.watch", value_.toString)\n  Host.callJSON("wrench.watch", value_.type.name)\n}.try()`;
           const { rc } = await interpret(src, true, false);
-          values.push(rc === 0 && captured.length ? captured[0]! : "<error>");
+          values.push(
+            rc === 0 && captured.length
+              ? { value: captured[0]!, type: captured[1] ?? null }
+              : { value: "<error>", type: null },
+          );
           captured = null;
         }
       }, false);
@@ -3031,6 +3049,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         thread: "worker",
         stdlib: true,
         modules: resolved.modules,
+        // The project's run-time type checks: an IDE run only, never a made app.
+        ...(debugging && project.project.checkTypes ? { checkAnnotations: true } : {}),
         ...(info.file ? { mainPath: info.file } : {}),
         library: preludeSource(preludeForms(project.forms), preludeForms(project.userControls)),
         methods,

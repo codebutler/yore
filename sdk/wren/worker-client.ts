@@ -65,6 +65,7 @@ export async function createWorkerVM(
   watchdogOpts?: WrenWatchdogOptions,
   modules: Readonly<Record<string, string>> = {},
   mainPath?: string,
+  checkAnnotations = false,
 ): Promise<WrenEngine> {
   // GitHub Pages serves the worker script through sw.js. Chromium blocks that
   // reconstructed top-level module worker (ERR_BLOCKED_BY_RESPONSE); the Blob
@@ -425,6 +426,7 @@ export async function createWorkerVM(
       bootstrap,
       modules: { ...modules },
       ...(mainPath ? { mainPath } : {}),
+      ...(checkAnnotations ? { checkAnnotations: true } : {}),
       local: true,
       ...(readLocalStorage("yore.wren.localDebug") === "1" ? { localTrace: true } : {}),
       ...(control ? { control } : {}),

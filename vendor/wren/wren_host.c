@@ -386,12 +386,15 @@ static void errorFn(WrenVM* vm, WrenErrorType type, const char* module,
 #define MAX_VMS 256
 static WrenVM* g_vms[MAX_VMS];
 
+// [checkAnnotations]: the fork's run-time type checks (WrenConfiguration
+// .checkAnnotations), for a debug run that asks for them.
 EMSCRIPTEN_KEEPALIVE
-int wren_vm_new(void) {
+int wren_vm_new(int checkAnnotations) {
   for (int id = 0; id < MAX_VMS; id++) {
     if (g_vms[id] == NULL) {
       WrenConfiguration config;
       wrenInitConfiguration(&config);
+      config.checkAnnotations = checkAnnotations != 0;
       config.writeFn = writeFn;
       config.errorFn = errorFn;
       config.bindForeignMethodFn = bindMethod;

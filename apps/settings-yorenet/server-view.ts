@@ -29,7 +29,6 @@ import {
   TableCell,
   StatTile,
   EmptyState,
-  bindWidget,
   accentColor as accent,
   foregroundColor as fg,
   windowColor as bgWindow,
@@ -69,6 +68,7 @@ import {
 import { KIND_INFO, KIND_GET, KIND_POST } from "../../sdk/system/web/protocol.ts";
 import { buildFileNodes, loadKvRows } from "./server-store.ts";
 import { serviceHeader } from "./sharing-view.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 export interface ServerTabHandle {
   widget: Box;

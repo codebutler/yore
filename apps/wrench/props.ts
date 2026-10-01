@@ -31,7 +31,9 @@ import {
   renameForm,
   resizeControl,
   setFormProp,
+  USER_CONTROL_ICONS,
   USER_CONTROL_MIN,
+  userControlIcon,
   type FormPropKey,
   setProp,
   setTabIndex,
@@ -178,6 +180,14 @@ const USER_CONTROL_PROPS: readonly PropSpec[] = [
     kind: "number",
     min: USER_CONTROL_MIN.height,
     description: "Height a placed one starts at, in pixels.",
+  },
+  {
+    key: "icon",
+    label: "Icon",
+    kind: "enum",
+    options: USER_CONTROL_ICONS.map((icon) => ({ value: icon, label: icon, trailingIcon: icon })),
+    description:
+      "Its glyph in the Toolbox and the Project Explorer. Give each UserControl its own, so the Toolbox tells them apart.",
   },
   {
     key: "exposed",
@@ -459,6 +469,7 @@ export function readProp(doc: FormDoc, control: ControlSpec | null, key: string)
   if (!control && event !== null) return doc.form.handlers?.[event] ?? "";
   if (!control && doc.form.userControl && key === "exposed") return formatExposed(doc);
   if (!control && doc.form.userControl && key === "raises") return formatRaises(doc);
+  if (!control && doc.form.userControl && key === "icon") return userControlIcon(doc.form);
   if (!control) {
     // Every other form row is the FormSpec field of the same name.
     const form = doc.form as unknown as Readonly<Record<string, PropValue | undefined>>;

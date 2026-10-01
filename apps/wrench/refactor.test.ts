@@ -271,7 +271,16 @@ describe("UserControls (F15.2)", () => {
       .storeOf(id)!
       .sections.get()
       .flatMap((s) => s.specs?.map((p) => p.key) ?? []);
-    expect(keys).toEqual(["name", "exposed", "height", "raises", "width", "on:Load", "on:Unload"]);
+    expect(keys).toEqual([
+      "name",
+      "exposed",
+      "height",
+      "icon",
+      "raises",
+      "width",
+      "on:Load",
+      "on:Unload",
+    ]);
     // A surface may be smaller than a form.
     project.storeOf(id)!.resizeForm(40, 20);
     expect(project.project.get().userControls[1]!.doc.form).toMatchObject({

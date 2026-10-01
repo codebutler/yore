@@ -629,10 +629,13 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
         return coded(t.of, cx)
           ? `${e}.map((x) => ${toTs("x", { ...t.of, optional: false }, cx)})`
           : `[...${e}]`;
-      case "map":
+      case "map": {
+        // A Map of records hands each entry over as a record (spreadable).
+        const entry = t.of.k === "record" ? "Record<string, never>" : "never";
         return coded(t.of, cx)
-          ? `Object.fromEntries(Object.entries(${e} as Record<string, never>).map(([k, x]) => [k, ${toTs("x", { ...t.of, optional: false }, cx)}]))`
+          ? `Object.fromEntries(Object.entries(${e} as Record<string, ${entry}>).map(([k, x]) => [k, ${toTs("x", { ...t.of, optional: false }, cx)}]))`
           : `{ ...${e} }`;
+      }
       case "self":
         cx.helpers.add("nested");
         cx.selfTypes?.set(t.ts, t.file);

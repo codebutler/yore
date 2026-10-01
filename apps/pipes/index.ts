@@ -9,7 +9,8 @@
 // calls regardless of segment count.
 //
 import { registerLayer, type GridDrawState } from "../../sdk/system/wallpaper.ts";
-import { colorPaint, rgbColor } from "../../sdk/gui/toolkit.ts";
+import { rgbColor } from "../../sdk/gui/toolkit.ts";
+import { colorPaint } from "../../sdk/gui/canvas-surface.ts";
 
 const STEP_HZ = 14;
 const MAX_PIPES = 5;

@@ -15,7 +15,8 @@ import type {
   ObstacleRect,
 } from "../../sdk/lib/toy-shell/internal/types.ts";
 import type { KeySample } from "../../sdk/platform/input.ts";
-import { colorPaint, rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
+import { rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
+import { colorPaint } from "../../sdk/gui/canvas-surface.ts";
 
 const GCELL = CELL * 4;
 const CHOMPER_SPEED = 180;

@@ -35,7 +35,10 @@ import {
   DockLayout,
   DocumentTabs,
   EmptyState,
+  FormRow,
+  Input,
   Label,
+  dangerColor,
   PropertyGrid,
   SearchField,
   Select,
@@ -71,7 +74,7 @@ import {
   type Widget,
   type ShareStatusInfo,
   type PrintOptions,
-  type PopoverHandle,
+  type Popover,
   type Window,
   Menu,
   Style,
@@ -116,7 +119,7 @@ import {
   userControlsPlacing,
   validateModuleName,
 } from "../../sdk/wren/runtime/project-model.ts";
-import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
+import { alertDialog, customDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { planMakeUserControl } from "./make-usercontrol.ts";
 import {
   wrenchKeyCommand,
@@ -178,7 +181,7 @@ import { buildMenuEditor } from "./menu-editor.ts";
 import { menuTree, type MenuNode } from "../../sdk/wren/runtime/menu-model.ts";
 import type { PrintWhat } from "../../sdk/wren/runtime/print-model.ts";
 import { printJob } from "../../sdk/wren/runtime/print-view.ts";
-import { tabOrder } from "../../sdk/wren/runtime/form-model.ts";
+import { tabOrder, userControlIcon } from "../../sdk/wren/runtime/form-model.ts";
 import { absoluteRect, hitItem } from "../../sdk/gui/design-surface-geom.ts";
 
 export interface WrenchViewOpts {
@@ -571,20 +574,66 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       });
       return;
     }
-    const { plan } = result;
+    const formName = p.forms.find((f) => f.id === formId)?.doc.form.name ?? "The form";
     const lines = [
-      `${plan.name} gets ${plan.controls.join(", ")}.`,
-      plan.handlers.length ? `Its handlers move with them: ${plan.handlers.join(", ")}.` : "",
-      plan.forwarded.length
-        ? `${p.forms.find((f) => f.id === formId)?.doc.form.name ?? "The form"}'s code goes through ${plan.instanceName}: ${plan.forwarded.map((f) => `${f.target} → ${plan.instanceName}.${f.name}`).join(", ")}.`
+      `${result.plan.name} gets ${result.plan.controls.join(", ")}.`,
+      result.plan.handlers.length
+        ? `Its handlers, and what only they use, move with them: ${result.plan.handlers.join(", ")}.`
+        : "",
+      result.plan.forwarded.length
+        ? `${formName}'s code goes through ${result.plan.instanceName}, by these properties (rename any of them):`
         : "",
     ].filter(Boolean);
-    const ok = await confirmDialog(lines.join("\n\n"), {
+    // Each forwarded property's name is a field: the plan is made again as
+    // it is typed, so a name the class cannot have says why and Make waits.
+    let plan = result.plan;
+    const names: Record<string, string> = {};
+    const problem = signal("");
+    const replan = () => {
+      const next = planMakeUserControl(
+        untrack(() => types.get()),
+        p,
+        formId,
+        ids,
+        name.trim(),
+        names,
+      );
+      if (next.ok) plan = next.plan;
+      problem.set(next.ok ? "" : next.reasons[0]!);
+      dialog.setPrimaryEnabled(next.ok);
+    };
+    const fields = plan.forwarded.map(
+      (f) =>
+        new FormRow(
+          `${f.target} →`,
+          new Input()
+            .value(f.name)
+            .ariaLabel(`Property for ${f.target}`)
+            .onInput((value) => {
+              names[f.key] = value;
+              replan();
+            })
+            .grow(),
+          { labelWidth: 140 },
+        ),
+    );
+    const dialog = customDialog({
       title: "Make UserControl",
+      body: new Box()
+        .flexCol()
+        .gap(8)
+        .children([
+          ...lines.map((line) => new Label(line).minW(0)),
+          ...fields,
+          new Label("")
+            .bindText(problem)
+            .bindVisible(computed(() => problem.get() !== ""))
+            .foreground(dangerColor()),
+        ]),
       okLabel: "Make",
       parent: window,
     });
-    if (!ok) return;
+    if ((await dialog.result()) !== true) return;
     const label = `Make UserControl ${plan.name}`;
     const codeBefore = untrack(() => store.doc.get().code);
     const codeAfter = plan.project.forms.find((f) => f.id === formId)!.doc.code;
@@ -683,7 +732,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // a `>` every command the window offers — its titlebar menu's rows and
   // the labeled actions below (sdk/system/command-palette.ts). Commands are read
   // on each open, so their enablement and key hints are current.
-  let palette: PopoverHandle | null = null;
+  let palette: Popover | null = null;
   let paletteRequest = 0;
   /** What was typed into the toolbar's field while the commands load: the
    *  field keeps taking keys until the palette opens with all of them. */
@@ -696,7 +745,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     query = typedAhead || query;
     typedAhead = "";
     searchText.set("");
-    const handle: PopoverHandle = symbolPalette({
+    const handle: Popover = symbolPalette({
       symbols: language.workspaceSymbols(),
       scope: "project",
       anchor: window.measure(),
@@ -1078,7 +1127,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     {
       id: OUTLINE_FORM,
       label: store.formName.get(),
-      icon: store.doc.get().form.userControl ? "package" : "window-frame",
+      icon: store.doc.get().form.userControl
+        ? userControlIcon(store.doc.get().form)
+        : "window-frame",
       fixed: true,
       // The form row's lock is Format ▸ Lock Controls (every control).
       toggles: [
@@ -2211,7 +2262,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           ...(lib?.controls ?? []).map((u) => ({
             id: u.id,
             label: u.doc.form.name,
-            icon: "package",
+            icon: userControlIcon(u.doc.form),
             renamable: false,
           })),
         ],
@@ -2272,7 +2323,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                   children: p.userControls.map((u) => ({
                     id: u.id,
                     label: u.doc.form.name,
-                    icon: "package",
+                    icon: userControlIcon(u.doc.form),
                   })),
                 },
               ]

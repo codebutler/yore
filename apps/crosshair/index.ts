@@ -20,7 +20,8 @@ import {
   type PointerSample,
 } from "../../sdk/platform/input.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";
-import { colorPaint, rgbColor } from "../../sdk/gui/toolkit.ts";
+import { rgbColor } from "../../sdk/gui/toolkit.ts";
+import { colorPaint } from "../../sdk/gui/canvas-surface.ts";
 
 const CHAR_ANIM_MS = 200;
 const SCALE_ANIM_MS = 180;

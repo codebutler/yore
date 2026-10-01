@@ -16,8 +16,6 @@ import {
   ListRow,
   Segmented,
   StatusBar,
-  bindKeyed,
-  bindWidget,
   accentColor as accent,
   foregroundColor as fg,
   transparentColor as transparent,
@@ -43,6 +41,7 @@ import { toDateStr, addDays, formatDue, dueClass } from "./dates.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import { promptDate } from "../../sdk/system/dialog.ts";
 import { now } from "../../sdk/std/time.ts";
+import { bindKeyed, bindWidget } from "../../sdk/gui/reactive.ts";
 
 type Filter = "all" | "active" | "done";
 const FILTERS: ReadonlyArray<{ id: Filter; label: string }> = [

@@ -1,10 +1,10 @@
-import { colorPaint } from "../../toolkit.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import type { Rect, WidgetEvent, WidgetId } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import { IconGrid } from "./icon-grid.ts";
 import { type Widget, accentColor, transparentColor } from "./widget.ts";
+import { colorPaint } from "../../canvas-surface.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
 

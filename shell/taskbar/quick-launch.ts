@@ -34,10 +34,10 @@ import {
   effect,
   foregroundColor as fg,
   signal,
-  bindWidget,
   type Signal,
   Style,
 } from "../../sdk/gui/toolkit.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 function openContextMenu(x: number, y: number, menu: Menu) {
   import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, menu, desktopEnvironment()));

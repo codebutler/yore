@@ -494,6 +494,76 @@ Plays a video, scaled to fit its box, with the player's own controls.
 - `static new()` (Wren) — `new()`. A player with nothing loaded; the picture fits inside its box.
 - `fit(_)` → `gui/content.VideoPlayer.fit` — `fit(value as "contain" or "cover" or "fill")`. How the picture fills the box: all of it inside (`contain`), the box covered (`cover`, cropping), or stretched (`fill`).
 
+## PdfPages (class is Widget, import "gui/content")
+
+A PDF document's pages, one under another on a grey desk, each drawn as it scrolls into view. Give it a file's bytes with `open`; it reports the document (`onLoad`: its pages and table of contents), the page in view (`onPageChange`), the zoom in effect (`onZoomChange`) and what `find` finds (`onFindResults`). A `PdfThumbnails` beside it shows the same pages small.
+
+- `static new()` (Wren) — `new()`. Pages with no document, fitted to their width.
+- `fit` (Wren) — `fit as "width" or "page"`. Fits the pages to the view: `"width"` (a page's width) or `"page"` (all of a page). The scale follows the view's size.
+- `fit=(_)` (Wren) — `fit=(value as "width" or "page")`. Fits the pages to the view: `"width"` (a page's width) or `"page"` (all of a page). The scale follows the view's size.
+- `zoom` (Wren) — `zoom as Num`. Shows the pages at a zoom (1 is 100%; 0.1 to 10).
+- `zoom=(_)` (Wren) — `zoom=(value as Num)`. Shows the pages at a zoom (1 is 100%; 0.1 to 10).
+- `page` (Wren) — `page as Num`. Scrolls smoothly to a page (0 is the first).
+- `page=(_)` (Wren) — `page=(value as Num)`. Scrolls smoothly to a page (0 is the first).
+- `open(_)` → `gui/content.PdfPages.open` — `open(bytes as Bytes)`. Opens a document: a `.pdf` file's bytes.
+- `close()` → `gui/content.PdfPages.close` — `close()`. Closes the document.
+- `password(_)` → `gui/content.PdfPages.password` — `password(value as String)`. Answers `onPasswordRequest` with the document's password.
+- `cancelPassword()` → `gui/content.PdfPages.cancelPassword` — `cancelPassword()`. Answers `onPasswordRequest` with no password: the document does not open, and `onLoadError` says why (`reason` "password").
+- `fit(_)` → `gui/content.PdfPages.fit` — `fit(mode as "width" or "page")`. Fits the pages to the view: `"width"` (a page's width) or `"page"` (all of a page). The scale follows the view's size.
+- `getFit()` → `gui/content.PdfPages.getFit` — `getFit() as "width" or "page" or Null`. How the zoom fits the pages to the view, or null for a fixed scale.
+- `zoom(_)` → `gui/content.PdfPages.zoom` — `zoom(value as Num)`. Shows the pages at a zoom (1 is 100%; 0.1 to 10).
+- `getZoom()` → `gui/content.PdfPages.getZoom` — `getZoom() as Num`. The zoom the pages show at (a fit's, for a fit; 1 is 100%).
+- `page(_)` → `gui/content.PdfPages.page` — `page(index as Num)`. Scrolls smoothly to a page (0 is the first).
+- `getPage()` → `gui/content.PdfPages.getPage` — `getPage() as Num`. The page in view (0 is the first).
+- `jumpToPage(_)` → `gui/content.PdfPages.jumpToPage` — `jumpToPage(index as Num)`. Shows a page at once (0 is the first), without scrolling to it.
+- `pageCount()` → `gui/content.PdfPages.pageCount` — `pageCount() as Num`. How many pages the open document has (0 before it opens).
+- `find(_)` → `gui/content.PdfPages.find` — `find(query as String)`. Finds text in every page and marks it (case ignored; "" finds nothing). `onFindResults` lists what it found, and the first is shown.
+- `showMatch(_)` → `gui/content.PdfPages.showMatch` — `showMatch(index as Num)`. Shows a match `onFindResults` listed (its index) and marks it current.
+- `onLoad(_)` → `gui/content.PdfPages.onLoad` — `onLoad(fn as Fn(PdfDocumentInfo))`. The document opened: how many pages it has and its table of contents.
+- `onLoadError(_)` → `gui/content.PdfPages.onLoadError` — `onLoadError(fn as Fn(PdfLoadError))`. The document did not open.
+- `onPasswordRequest(_)` → `gui/content.PdfPages.onPasswordRequest` — `onPasswordRequest(fn as Fn(PdfPasswordRequest))`. The document wants a password: answer with `password` or `cancelPassword`.
+- `onPageChange(_)` → `gui/content.PdfPages.onPageChange` — `onPageChange(fn as Fn(PdfPagesPageChangeEvent))`. Another page came into view (0 is the first).
+- `onZoomChange(_)` → `gui/content.PdfPages.onZoomChange` — `onZoomChange(fn as Fn(PdfPagesZoomChangeEvent))`. The zoom changed (1 is 100%): a new fit or zoom, or a fit's zoom after the view changed size. `fit` is null for a fixed zoom.
+- `onFindResults(_)` → `gui/content.PdfPages.onFindResults` — `onFindResults(fn as Fn(PdfFindResults))`. `find` finished looking.
+
+## PdfThumbnails (class is Widget, import "gui/content")
+
+The pages of a `PdfPages`, small, one under another: the page in view is marked, and pressing one scrolls the pages to it.
+
+- `static new()` (Wren) — `new()`. A strip of thumbnails showing no pages yet.
+- `pages` (Wren) — `pages as PdfPages or Null`. Shows the pages of a `PdfPages` (null: none).
+- `pages=(_)` (Wren) — `pages=(value as PdfPages)`. Shows the pages of a `PdfPages` (null: none).
+- `pages()` → `gui/content.PdfThumbnails.pages` — `pages()`. Shows the pages of a `PdfPages` (null: none).
+- `pages(_)` → `gui/content.PdfThumbnails.pages` — `pages(pages as PdfPages)`. Shows the pages of a `PdfPages` (null: none).
+- `getPages()` → `gui/content.PdfThumbnails.getPages` — `getPages() as PdfPages or Null`. The `PdfPages` whose pages it shows.
+
+## Slide (class is Widget, import "gui/content")
+
+A card stack's player: shows a `SlideDocument`'s cards, plays it in the window (`mode("present")`: buttons follow their links and `onPlayLink`/`onPlayNavigation` report them), presents it full screen and exports it as a PDF. Authoring a stack is Slide's own designer, not this player.
+
+- `static new()` (Wren) — `new()`. A player showing `document` (an empty 640×400 stack when none).
+- `static new(_)` (Wren) — `new(document as SlideDocument)`. A player showing `document` (an empty 640×400 stack when none).
+- `document` (Wren) — `document as SlideDocument`. Shows a stack: its size, backgrounds and cards.
+- `document=(_)` (Wren) — `document=(value as SlideDocument)`. Shows a stack: its size, backgrounds and cards.
+- `activeCard` (Wren) — `activeCard as Num`. Shows a card (0 is the first; kept within the stack).
+- `activeCard=(_)` (Wren) — `activeCard=(value as Num)`. Shows a card (0 is the first; kept within the stack).
+- `mode` (Wren) — `mode as "author" or "present"`. `"present"` plays the stack in the window (buttons follow their links); `"author"` shows the card still.
+- `mode=(_)` (Wren) — `mode=(value as "author" or "present")`. `"present"` plays the stack in the window (buttons follow their links); `"author"` shows the card still.
+- `document(_)` → `gui/content.Slide.document` — `document(document as SlideDocument)`. Shows a stack: its size, backgrounds and cards.
+- `getDocument()` → `gui/content.Slide.getDocument` — `getDocument() as SlideDocument`. The stack it shows.
+- `activeCard(_)` → `gui/content.Slide.activeCard` — `activeCard(card as Num)`. Shows a card (0 is the first; kept within the stack).
+- `getActiveCard()` → `gui/content.Slide.getActiveCard` — `getActiveCard() as Num`. The card it shows (0 is the first).
+- `mode(_)` → `gui/content.Slide.mode` — `mode(mode as "author" or "present")`. `"present"` plays the stack in the window (buttons follow their links); `"author"` shows the card still.
+- `getMode()` → `gui/content.Slide.getMode` — `getMode() as "author" or "present"`. Whether it plays the stack or shows a card still.
+- `startPresentation(_)` → `gui/content.Slide.startPresentation` — `startPresentation(document as SlideDocument)`. Presents a stack full screen, from a card (0 is the first): arrows and clicks move through it, and Escape ends it (`onPlayStop`).
+- `startPresentation(_,_)` → `gui/content.Slide.startPresentation` — `startPresentation(document as SlideDocument, card as Num)`. Presents a stack full screen, from a card (0 is the first): arrows and clicks move through it, and Escape ends it (`onPlayStop`).
+- `navigatePresentation(_)` → `gui/content.Slide.navigatePresentation` — `navigatePresentation(card as Num)`. Moves the presentation to a card (0 is the first).
+- `stopPresentation()` → `gui/content.Slide.stopPresentation` — `stopPresentation()`. Ends the presentation.
+- `exportPdf(_)` → `gui/content.Slide.exportPdf` — `exportPdf(document as SlideDocument) as Bytes`. A stack as a PDF file's bytes, one page per card.
+- `onPlayLink(_)` → `gui/content.Slide.onPlayLink` — `onPlayLink(fn as Fn(SlidePlayLink))`. A button with a link was pressed while the stack plays or presents: which object (its id and layer). The program decides where it goes.
+- `onPlayNavigation(_)` → `gui/content.Slide.onPlayNavigation` — `onPlayNavigation(fn as Fn(SlidePlayNavigation))`. The presentation moved to another card (arrows or a click).
+- `onPlayStop(_)` → `gui/content.Slide.onPlayStop` — `onPlayStop(fn as Fn(SlidePlayStopEvent))`. The presentation or play asked to end (Escape).
+
 ## CodeEditorSelection (value, import "gui/content")
 
 A place in the text: a line and column, 1-based.
@@ -644,12 +714,133 @@ Where an embed is now (`onEmbedGeometry`).
 - `rect` — `rect as Rect`. Where it is on screen.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## PdfDocumentInfo (value, import "gui/content")
+
+A document that opened.
+
+- `pages` — `pages as Num`. How many pages it has.
+- `outline` — `outline as List(of PdfOutlineEntry)`. Its table of contents (empty when it has none).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## PdfLoadError (value, import "gui/content")
+
+Why a document did not open: it wanted a password nobody gave, or it could not be read (`message` says what pdf.js found wrong).
+
+- `reason` — `reason as "password" or "invalid"`. "password": no password was given; "invalid": the file is not a PDF it can read.
+- `message` — `message as String`. What went wrong, when it was "invalid" ("" otherwise).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## PdfPasswordRequest (value, import "gui/content")
+
+The document asked for its password.
+
+- `retry` — `retry as Bool`. The last password given was wrong.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## PdfFindResults (value, import "gui/content")
+
+What Find found, in page order.
+
+- `query` — `query as String`. What was looked for.
+- `matches` — `matches as List(of PdfFindMatch)`. Every place it was found.
+- `current` — `current as Num`. The match shown as current (-1 when there are none).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SlideDocument (value, import "gui/content")
+
+A stack of cards: what a Slide shows.
+
+- `version` — `version as Num`. The format's version (1).
+- `width` — `width as Num`. A card's width, px.
+- `height` — `height as Num`. A card's height, px.
+- `backgrounds` — `backgrounds as List(of SlideBackground)`. The backgrounds cards are drawn over.
+- `cards` — `cards as List(of SlideCard)`. The cards, in order.
+
+## SlidePlayLink (value, import "gui/content")
+
+A linked object pressed while the stack plays.
+
+- `id` — `id as String`. The object's id.
+- `layer` — `layer as "card" or "background"`. Whether it is on the card or its background.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SlidePlayNavigation (value, import "gui/content")
+
+The presentation moved.
+
+- `card` — `card as Num`. The card it shows now (0 is the first).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## CodeEditorHistoryStep (value, import "gui/content")
 
 One named step of the editor's undo history (the History panel).
 
 - `id` — `id as Num`. The step's id (what `jumpTo` names).
 - `label` — `label as String`. What the step did ("Typing", "Paste", a rename).
+
+## PdfOutlineEntry (value, import "gui/content")
+
+One entry of a document's table of contents.
+
+- `title` — `title as String`. What the entry says.
+- `page` — `page as Num or Null`. The page it goes to (0-based), or null when it names none.
+- `children` — `children as List(of PdfOutlineEntry)`. The entries under it.
+
+## PdfFindMatch (value, import "gui/content")
+
+One place Find found the query.
+
+- `page` — `page as Num`. The page (0-based).
+- `before` — `before as String`. The text just before it ("…" first when it goes on).
+- `match` — `match as String`. The text found, as the page spells it.
+- `after` — `after as String`. The text just after it ("…" last when it goes on).
+
+## SlideBackground (value, import "gui/content")
+
+What several cards share, drawn under them.
+
+- `id` — `id as String`. What cards name it by.
+- `paint` — `paint as String or Null`. Its painting, as a PNG data URL (none: blank).
+- `objects` — `objects as List(of SlideObject)`. Its objects, back to front.
+
+## SlideCard (value, import "gui/content")
+
+One card of a stack.
+
+- `id` — `id as String`. Unique in the stack.
+- `backgroundId` — `backgroundId as String`. The background it is drawn over.
+- `paint` — `paint as String or Null`. Its painting, as a PNG data URL (none: blank).
+- `transition` — `transition as String`. How it comes in when played ("none", "dissolve", "wipe-left"…).
+- `objects` — `objects as List(of SlideObject)`. Its objects, back to front.
+
+## SlideObject (value, import "gui/content")
+
+One thing on a card or background: text, a button, an image or a shape (`kind` says which).
+
+- `id` — `id as String`. Unique on its card or background.
+- `x` — `x as Num`. Its left edge on the card, px.
+- `y` — `y as Num`. Its top edge on the card, px.
+- `width` — `width as Num`. Its width, px.
+- `height` — `height as Num`. Its height, px.
+- `kind` — `kind as String`. What it is: "text", "button", "image" or "shape".
+- `text` — `text as String or Null`. Its text, plain.
+- `runs` — `runs as List(of SlideTextRun) or Null`. Its text in styled stretches (none: all plain).
+- `label` — `label as String or Null`. What the button says.
+- `src` — `src as String or Null`. The picture's URL (a data URL or a file's).
+- `alt` — `alt as String or Null`. What the picture shows, for whoever cannot see it.
+- `shape` — `shape as "rect" or "ellipse" or "line" or Null`. Which shape.
+- `stroke` — `stroke as String or Null`. `Color` text (`accent`, `#336699`, `#336699/#88aadd`); a theme colour or a pair stays live, following the accent and mode.
+- `strokeWidth` — `strokeWidth as Num or Null`. The outline's width, px.
+- `fill` — `fill as String or Null`. `Color` text, or `none`.
+
+## SlideTextRun (value, import "gui/content")
+
+A stretch of a text object's text in one style.
+
+- `text` — `text as String`. The characters.
+- `bold` — `bold as Bool or Null`. Bold.
+- `italic` — `italic as Bool or Null`. Italic.
+- `underline` — `underline as Bool or Null`. Underlined.
 
 ## CodeEditorChangeEvent (value, import "gui/content")
 
@@ -773,6 +964,27 @@ What a MediaPlayer's Time event carries.
 What a MediaPlayer's PlayingChange event carries.
 
 - `playing` — `playing as Bool`. Playback started or stopped.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## PdfPagesPageChangeEvent (value, import "gui/content")
+
+What a PdfPages's PageChange event carries.
+
+- `page` — `page as Num`. Another page came into view (0 is the first).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## PdfPagesZoomChangeEvent (value, import "gui/content")
+
+What a PdfPages's ZoomChange event carries.
+
+- `zoom` — `zoom as Num`. The zoom changed (1 is 100%): a new fit or zoom, or a fit's zoom after the view changed size. `fit` is null for a fixed zoom.
+- `fit` — `fit as "width" or "page" or Null`. The zoom changed (1 is 100%): a new fit or zoom, or a fit's zoom after the view changed size. `fit` is null for a fixed zoom.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SlidePlayStopEvent (value, import "gui/content")
+
+What a Slide's PlayStop event carries.
+
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## DesignSize (value, import "gui/design-surface-geom")
@@ -1383,6 +1595,12 @@ What a Form's Unload event carries.
 
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## Lists (service, import "gui/lists")
+
+Lists, pickers and trees: `ListBox`, `ComboBox`, `Select`, `SelectList`, `Sidebar`, `FileList`… — the Toolbox's Lists group.
+
+- `static treeBranchIds(_)` → `gui/lists.Lists.treeBranchIds` — `treeBranchIds(nodes as List(of TreeNode)) as List(of String)`. The ids of every node with children, at any depth (for a tree opened all the way).
+
 ## DataTable (class is Box, import "gui/lists")
 
 A table of rows under sortable, resizable, reorderable column headers — Filer's list view, Mail's message list. Rows are values (`data`): an id and cells. The app keeps the selection (a row's `selected`); clicks and the arrow keys report a row through `onRowClick`, Enter and a double-click through `onRowDblClick`. `persist(key)` remembers the columns' order, widths and sorting.
@@ -1955,6 +2173,150 @@ One line of a PrintDocument: its text and the Font it prints in.
 - `text` — `text as String`. The line's text.
 - `font` — `font as Font`. The Font it prints in.
 
+## Sheet (class is Widget, import "gui/sheet")
+
+A spreadsheet grid: `Sheet`, which shows a document of cells, column widths, row heights and images, and reports edits, selection, fills and image actions for the program to apply.
+
+- `static new()` (Wren) — `new()`. A sheet showing a document (an empty one if none is given).
+- `static new(_)` (Wren) — `new(document as SheetDocument)`. A sheet showing a document (an empty one if none is given).
+- `document` (Wren) — `document as SheetDocument`. Shows a document: its cells, column widths, row heights and images.
+- `document=(_)` (Wren) — `document=(value as SheetDocument)`. Shows a document: its cells, column widths, row heights and images.
+- `activeCell` (Wren) — `activeCell as SheetPosition`. Moves the active cell.
+- `activeCell=(_)` (Wren) — `activeCell=(value as SheetPosition)`. Moves the active cell.
+- `selection` (Wren) — `selection as SheetSelection`. Selects a block of cells (null: just the active cell).
+- `selection=(_)` (Wren) — `selection=(value as SheetSelection)`. Selects a block of cells (null: just the active cell).
+- `selectedImage` (Wren) — `selectedImage as String or Null`. Selects an image by id (null: none).
+- `selectedImage=(_)` (Wren) — `selectedImage=(value as String)`. Selects an image by id (null: none).
+- `editable` (Wren) — `editable as Bool`. Lets the user edit cells and move images (a read-only sheet only selects).
+- `editable=(_)` (Wren) — `editable=(value as Bool)`. Lets the user edit cells and move images (a read-only sheet only selects).
+- `document(_)` → `gui/sheet.Sheet.document` — `document(document as SheetDocument)`. Shows a document: its cells, column widths, row heights and images.
+- `getDocument()` → `gui/sheet.Sheet.getDocument` — `getDocument() as SheetDocument`. The document showing.
+- `activeCell(_)` → `gui/sheet.Sheet.activeCell` — `activeCell(position as SheetPosition)`. Moves the active cell.
+- `getActiveCell()` → `gui/sheet.Sheet.getActiveCell` — `getActiveCell() as SheetPosition`. The active cell.
+- `selection(_)` → `gui/sheet.Sheet.selection` — `selection(selection as SheetSelection)`. Selects a block of cells (null: just the active cell).
+- `getSelection()` → `gui/sheet.Sheet.getSelection` — `getSelection() as SheetSelection or Null`. The selected block, or null.
+- `selectedImage()` → `gui/sheet.Sheet.selectedImage` — `selectedImage()`. Selects an image by id (null: none).
+- `selectedImage(_)` → `gui/sheet.Sheet.selectedImage` — `selectedImage(imageId as String)`. Selects an image by id (null: none).
+- `getSelectedImage()` → `gui/sheet.Sheet.getSelectedImage` — `getSelectedImage() as String or Null`. The selected image's id, or null.
+- `editable(_)` → `gui/sheet.Sheet.editable` — `editable(editable as Bool)`. Lets the user edit cells and move images (a read-only sheet only selects).
+- `isEditable()` → `gui/sheet.Sheet.isEditable` — `isEditable() as Bool`. Whether the user can edit the sheet.
+- `onSelectionChange(_)` → `gui/sheet.Sheet.onSelectionChange` — `onSelectionChange(fn as Fn(SheetSelectionChange))`. The active cell or the selection moved (the sheet keeps it already).
+- `onCellCommit(_)` → `gui/sheet.Sheet.onCellCommit` — `onCellCommit(fn as Fn(SheetCellCommit))`. A cell was edited: its position and the text typed. Parse it, compute what depends on it, and show the new document.
+- `onCellResize(_)` → `gui/sheet.Sheet.onCellResize` — `onCellResize(fn as Fn(SheetResize))`. A column or row was dragged to a new size.
+- `onImageAction(_)` → `gui/sheet.Sheet.onImageAction` — `onImageAction(fn as Fn(SheetImageAction))`. An image was selected, moved, resized, deleted, or double-clicked to edit.
+- `onClear(_)` → `gui/sheet.Sheet.onClear` — `onClear(fn as Fn(SheetClear))`. The selected cells were cleared (Delete).
+- `onFill(_)` → `gui/sheet.Sheet.onFill` — `onFill(fn as Fn(SheetFill))`. The fill handle was dragged across cells.
+- `onHistory(_)` → `gui/sheet.Sheet.onHistory` — `onHistory(fn as Fn(SheetHistoryRequest))`. Undo or redo was pressed in the sheet; `preventDefault()` when the program did it.
+
+## SheetDocument (value, import "gui/sheet")
+
+A spreadsheet: its cells by address, its column widths and row heights, and its images.
+
+- `version` — `version as Num`. The document format's version (1).
+- `cells` — `cells as Map(of String, SheetCell)`. The cells that have something in them, by address ("A1").
+- `cols` — `cols as Map(of String, Num)`. Column widths in pixels, by column number; others are the default.
+- `rows` — `rows as Map(of String, Num)`. Row heights in pixels, by row number; others are the default.
+- `images` — `images as List(of SheetImage)`. Images floating over the cells.
+
+## SheetPosition (value, import "gui/sheet")
+
+A cell coordinate, optionally with a pixel offset for an anchored image.
+
+- `col` — `col as Num`. The column, from 1 (A).
+- `row` — `row as Num`. The row, from 1.
+- `dx` — `dx as Num or Null`. An image's offset into the cell, across, in pixels.
+- `dy` — `dy as Num or Null`. An image's offset into the cell, down, in pixels.
+
+## SheetSelection (value, import "gui/sheet")
+
+A block of cells, from one corner to the opposite one.
+
+- `start` — `start as SheetPosition`. Where the selection started (the anchor).
+- `end` — `end as SheetPosition`. Where it ends (the active cell's corner).
+
+## SheetSelectionChange (value, import "gui/sheet")
+
+The active cell or the selection moved.
+
+- `active` — `active as SheetPosition`. The active cell.
+- `selection` — `selection as SheetSelection or Null`. The selected block, or null for just the active cell.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SheetCellCommit (value, import "gui/sheet")
+
+A cell was edited.
+
+- `position` — `position as SheetPosition`. The cell.
+- `text` — `text as String`. Raw editor text; formula parsing and value coercion belong to the app.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SheetResize (value, import "gui/sheet")
+
+A column or row was dragged to a new size.
+
+- `axis` — `axis as "row" or "column"`. "column" or "row".
+- `index` — `index as Num`. Its number, from 1.
+- `size` — `size as Num`. Its new size, in pixels.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SheetImageAction (value, import "gui/sheet")
+
+The user did something to an image: selected, moved, resized, deleted, or asked to edit it.
+
+- `type` — `type as String`. "select", "move", "resize", "delete" or "edit-request".
+- `imageId` — `imageId as String or Null`. The image (null: a select that selected none).
+- `anchor` — `anchor as SheetPosition or Null`. A move's or resize's new anchor.
+- `w` — `w as Num or Null`. A resize's new width.
+- `h` — `h as Num or Null`. A resize's new height.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SheetClear (value, import "gui/sheet")
+
+The selected cells were cleared (Delete).
+
+- `selection` — `selection as SheetSelection`. The cells to clear.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SheetFill (value, import "gui/sheet")
+
+The fill handle was dragged: copy the source cell across the selection.
+
+- `origin` — `origin as SheetPosition`. The cell to copy (and continue a series from).
+- `selection` — `selection as SheetSelection`. The cells to fill.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SheetHistoryRequest (value, import "gui/sheet")
+
+Undo or redo was asked for with its key in the sheet.
+
+- `action` — `action as "undo" or "redo"`. "undo" or "redo".
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+- `preventDefault()` (Wren) — `preventDefault()`. The program did it: the cell editor's own undo does not run.
+
+## SheetCell (value, import "gui/sheet")
+
+One cell: its formula or value and its look.
+
+- `f` — `f as String or Null`. The cell's formula as typed (`=A1+B1`), if it has one.
+- `v` — `v as String or Num or Bool or Null`. The value the cell shows (a formula's result, or what was typed).
+- `bold` — `bold as Bool or Null`. The cell's text is bold.
+- `italic` — `italic as Bool or Null`. The cell's text is italic.
+- `align` — `align as "left" or "right" or "center" or Null`. How the cell's text is aligned: "left", "center" or "right".
+- `fmt` — `fmt as "number" or "currency" or "percent" or Null`. How a number shows: "number", "currency" or "percent".
+
+## SheetImage (value, import "gui/sheet")
+
+A closed, renderer-ready image description.
+
+- `id` — `id as String`. The image's id (its actions name it).
+- `kind` — `kind as String`. "image" (a picture by address) or "markup" (drawn from SVG markup).
+- `anchor` — `anchor as SheetPosition`. The cell its top-left corner is pinned to, and the offset into it.
+- `w` — `w as Num`. The image's width, in pixels.
+- `h` — `h as Num`. The image's height, in pixels.
+- `src` — `src as String or Null`. A picture's address.
+- `alt` — `alt as String or Null`. A picture's description, for screen readers.
+- `markup` — `markup as String or Null`. A drawing's SVG markup.
+
 ## Throbber (class is Box, import "gui/status")
 
 A small activity glyph that says something is loading while it is busy.
@@ -2124,8 +2486,44 @@ A piece of styled text: immutable, composed like a widget.
 
 The toolkit's widgets: build a window's content from the same fluent classes a TypeScript app uses.
 
+- `static prefersReducedMotion()` → `gui/toolkit.Toolkit.prefersReducedMotion` — `prefersReducedMotion() as Bool`. Whether the user asked for less motion: animate nothing that only decorates. (It reads the selected host's preference; GUI code never selects a browser adapter.)
 - `static recentColors()` → `gui/toolkit.Toolkit.recentColors` — `recentColors() as List(of Color)`. The most recently committed custom colours, newest first. Theme colours are never recents — the Theme row already offers every one.
 - `static resolveColorHex(_)` → `gui/toolkit.Toolkit.resolveColorHex` — `resolveColorHex(color as Color) as String`. The hex a colour paints right now, in the environment's current accent and mode. For formats that cannot carry a token or a pair — an exported image, an HTML file for another program. Never store the result in place of the `Color`: it is frozen, and stops following the theme. A hex has no alpha, so the colour's opacity is dropped.
+- `static openListbox(_)` → `gui/toolkit.Toolkit.openListbox` — `openListbox(options as ListboxOptions) as Listbox`. Opens a listbox on the desktop's floating layer, above its anchor by default, at most 60% of the screen tall.
+- `static openQuickOpen(_)` → `gui/toolkit.Toolkit.openQuickOpen` — `openQuickOpen(options as QuickOpenOptions) as QuickOpen`. Opens a quick-open palette on the desktop's floating layer.
+- `static openPopover(_)` → `gui/toolkit.Toolkit.openPopover` — `openPopover(options as PopoverOptions) as Popover`. Opens a popover on the desktop's floating layer.
+- `static autoLength()` → `gui/toolkit.Toolkit.autoLength` — `autoLength() as Length`. The length the layout picks ("auto").
+- `static contentLength()` → `gui/toolkit.Toolkit.contentLength` — `contentLength() as Length`. As long as the content needs, wrapping allowed.
+- `static em(_)` → `gui/toolkit.Toolkit.em` — `em(value as Num) as Length`. A length in multiples of the text size.
+- `static fr(_)` → `gui/toolkit.Toolkit.fr` — `fr(value as Num) as Length`. A grid track's share of the free space (`fr(1)`).
+- `static maxContentLength()` → `gui/toolkit.Toolkit.maxContentLength` — `maxContentLength() as Length`. As long as the content is unwrapped.
+- `static percent(_)` → `gui/toolkit.Toolkit.percent` — `percent(value as Num) as Length`. A length as a percentage of the container's.
+- `static px(_)` → `gui/toolkit.Toolkit.px` — `px(value as Num) as Length`. A length in pixels.
+- `static viewportHeight(_)` → `gui/toolkit.Toolkit.viewportHeight` — `viewportHeight(value as Num) as Length`. A length as a percentage of the screen's height.
+- `static viewportWidth(_)` → `gui/toolkit.Toolkit.viewportWidth` — `viewportWidth(value as Num) as Length`. A length as a percentage of the screen's width.
+- `static accentColor()` → `gui/toolkit.Toolkit.accentColor` — `accentColor() as Color`. The user's accent colour, at an opacity from 0 to 1 (1 by default).
+- `static accentColor(_)` → `gui/toolkit.Toolkit.accentColor` — `accentColor(opacity as Num) as Color`. The user's accent colour, at an opacity from 0 to 1 (1 by default).
+- `static backgroundColor()` → `gui/toolkit.Toolkit.backgroundColor` — `backgroundColor() as Color`. The desktop's background colour, at an opacity.
+- `static backgroundColor(_)` → `gui/toolkit.Toolkit.backgroundColor` — `backgroundColor(opacity as Num) as Color`. The desktop's background colour, at an opacity.
+- `static buttonColor()` → `gui/toolkit.Toolkit.buttonColor` — `buttonColor() as Color`. A button's face colour.
+- `static dangerColor()` → `gui/toolkit.Toolkit.dangerColor` — `dangerColor() as Color`. The danger colour (red), at an opacity.
+- `static dangerColor(_)` → `gui/toolkit.Toolkit.dangerColor` — `dangerColor(opacity as Num) as Color`. The danger colour (red), at an opacity.
+- `static foregroundColor()` → `gui/toolkit.Toolkit.foregroundColor` — `foregroundColor() as Color`. The text colour, at an opacity (`foregroundColor(0.6)` for dim text).
+- `static foregroundColor(_)` → `gui/toolkit.Toolkit.foregroundColor` — `foregroundColor(opacity as Num) as Color`. The text colour, at an opacity (`foregroundColor(0.6)` for dim text).
+- `static hexColor(_)` → `gui/toolkit.Toolkit.hexColor` — `hexColor(value as String) as Color`. A fixed colour from `#rrggbb` (or `#rgb`), at an opacity.
+- `static hexColor(_,_)` → `gui/toolkit.Toolkit.hexColor` — `hexColor(value as String, opacity as Num) as Color`. A fixed colour from `#rrggbb` (or `#rgb`), at an opacity.
+- `static inputColor()` → `gui/toolkit.Toolkit.inputColor` — `inputColor() as Color`. A text field's background colour.
+- `static rgbColor(_,_,_)` → `gui/toolkit.Toolkit.rgbColor` — `rgbColor(red as Num, green as Num, blue as Num) as Color`. A fixed colour from red, green and blue (0–255 each), at an opacity.
+- `static rgbColor(_,_,_,_)` → `gui/toolkit.Toolkit.rgbColor` — `rgbColor(red as Num, green as Num, blue as Num, opacity as Num) as Color`. A fixed colour from red, green and blue (0–255 each), at an opacity.
+- `static shareColor()` → `gui/toolkit.Toolkit.shareColor` — `shareColor() as Color`. The sharing colour (a live YoreLink session's), at an opacity.
+- `static shareColor(_)` → `gui/toolkit.Toolkit.shareColor` — `shareColor(opacity as Num) as Color`. The sharing colour (a live YoreLink session's), at an opacity.
+- `static ch(_)` → `gui/toolkit.Toolkit.ch` — `ch(value as Num) as Length`. A length in character widths (of the text's "0").
+- `static successColor()` → `gui/toolkit.Toolkit.successColor` — `successColor() as Color`. The success colour (green), at an opacity.
+- `static successColor(_)` → `gui/toolkit.Toolkit.successColor` — `successColor(opacity as Num) as Color`. The success colour (green), at an opacity.
+- `static transparentColor()` → `gui/toolkit.Toolkit.transparentColor` — `transparentColor() as Color`. No colour: black at opacity 0.
+- `static warningColor()` → `gui/toolkit.Toolkit.warningColor` — `warningColor() as Color`. The warning colour (amber), at an opacity.
+- `static warningColor(_)` → `gui/toolkit.Toolkit.warningColor` — `warningColor(opacity as Num) as Color`. The warning colour (amber), at an opacity.
+- `static windowColor()` → `gui/toolkit.Toolkit.windowColor` — `windowColor() as Color`. A window's background colour.
 
 ## AssistantCharacter (class is Widget, import "gui/toolkit")
 
@@ -2642,7 +3040,7 @@ The base of Input and TextArea: an editable text value, with its editing events.
 - `onInput(_)` → `gui/toolkit.TextControl.onInput` — `onInput(fn as Fn(TextControlInputEvent))`. The user typed or deleted something: the new text.
 - `onEnter(_)` → `gui/toolkit.TextControl.onEnter` — `onEnter(fn as Fn(TextControlEnterEvent))`. The user pressed Enter: the text.
 - `onEscape(_)` → `gui/toolkit.TextControl.onEscape` — `onEscape(fn as Fn(TextControlEscapeEvent))`. The user pressed Escape.
-- `onKeys(_)` → `gui/toolkit.TextControl.onKeys` — `onKeys(fn as Fn(TextControlKeySample))`. Compatibility key sample for fields that need imperative consume / preventDefault hooks. New code can use onKey() and return a retained event response directly.
+- `onKeys(_)` → `gui/toolkit.TextControl.onKeys` — `onKeys(fn as Fn(TextControlKeySample))`. A key went down or up in the field: `preventDefault()` stops what it does by default, `consume()` keeps it from the widgets around.
 - `onCommit(_)` → `gui/toolkit.TextControl.onCommit` — `onCommit(fn as Fn(TextControlCommitEvent))`. Commit a native editing gesture (`change`), distinct from live input.
 - `onBlurValue(_)` → `gui/toolkit.TextControl.onBlurValue` — `onBlurValue(fn as Fn(TextControlBlurValueEvent))`. The field lost the focus: its text.
 
@@ -3224,6 +3622,35 @@ A one-line text field.
 - `numericBounds(_)` → `gui/toolkit.Input.numericBounds` — `numericBounds(opts as NumericBounds)`. Sets the smallest and largest number the field takes, and its step.
 - `flat()` → `gui/toolkit.Input.flat` — `flat()`. The historical flat-input class lost its transparent resting face to the more-specific global input rule. Preserve what main actually paints: standard input chrome at rest, with the class's hover/focus refinements.
 
+## Listbox (class is Widget, import "gui/toolkit")
+
+A floating list of rows hung from a widget — a completion or suggestion popup. The program gives the rows (`rows`) and which one is highlighted (`highlight`); the listbox reports a pressed row (`onActivate`), a hovered one (`onHover`), and its dismissal by an outside press (`onDismissRequest` first, which may keep it open, then `onDismiss`). Keys stay with the field that opened it. Open it with `openOverlay()`.
+
+- `static new(_)` (Wren) — `new(options as ListboxOptions)`. A listbox hung from `options.anchor`, with no rows yet.
+- `openOverlay()` → `gui/toolkit.Listbox.openOverlay` — `openOverlay()`. Opens the listbox on the desktop's floating layer (it must not be in a tree).
+- `rows(_)` → `gui/toolkit.Listbox.rows` — `rows(rows as List(of Widget))`. The rows to show, top to bottom (the listbox owns them until the next call).
+- `highlight(_)` → `gui/toolkit.Listbox.highlight` — `highlight(index as Num)`. Highlights a row (-1: none) and scrolls it into view.
+- `close()` → `gui/toolkit.Listbox.close` — `close()`. Closes the listbox.
+- `onActivate(_)` → `gui/toolkit.Listbox.onActivate` — `onActivate(fn as Fn(ListboxRowSample))`. A row was pressed.
+- `onHover(_)` → `gui/toolkit.Listbox.onHover` — `onHover(fn as Fn(ListboxRowSample))`. The pointer moved onto a row.
+- `onDismissRequest(_)` → `gui/toolkit.Listbox.onDismissRequest` — `onDismissRequest(fn as Fn(ListboxDismissRequest))`. A press outside would dismiss the listbox; `preventDefault()` keeps it open.
+- `onDismiss(_)` → `gui/toolkit.Listbox.onDismiss` — `onDismiss(fn as Fn(ListboxDismissEvent))`. An outside press dismissed the listbox (it closes next).
+
+## QuickOpen (class is Popover, import "gui/toolkit")
+
+A quick-open palette: a query field over a list that narrows as it is typed (fuzzy, best first), hung from the top of a box. Picking a row closes it and reports `onPick`; Escape or a press outside closes it too (`onDismiss`, after a pick as well). Open one with `openQuickOpen`.
+
+- `onPick(_)` → `gui/toolkit.QuickOpen.onPick` — `onPick(fn as Fn(QuickOpenPick))`. A row was picked (Enter, or a click): its id. The palette has closed.
+
+## Popover (class is Widget, import "gui/toolkit")
+
+A floating panel hung from a rectangle — a picker, a note, a small form. It closes on Escape and on a press outside it, and reports that with `onDismiss`. Open it with `openOverlay()` (or `openPopover`).
+
+- `static new(_)` (Wren) — `new(options as PopoverOptions)`. A popover showing `options.content`, hung from `options.anchor`.
+- `openOverlay()` → `gui/toolkit.Popover.openOverlay` — `openOverlay()`. Opens the popover on the desktop's floating layer (it must not be in a tree).
+- `close()` → `gui/toolkit.Popover.close` — `close()`. Closes the popover.
+- `onDismiss(_)` → `gui/toolkit.Popover.onDismiss` — `onDismiss(fn as Fn(PopoverDismissEvent))`. The popover closed: Escape, a press outside it, or `close()`.
+
 ## IconButton (class is GhostButton, import "gui/toolkit")
 
 A standalone icon-only button, outside a toolbar.
@@ -3270,15 +3697,6 @@ Bold text inside a line of text.
 - `static new()` (Wren) — `new()`. Makes bold text from its text (or runs).
 - `static new(_)` (Wren) — `new(parts as String or Run or List(of String or Run))`. Makes bold text from its text (or runs).
 
-## ScreenBounds (value, import "gui/toolkit")
-
-A box on the screen by its edges, in desktop pixels: where a menu or popover hangs from, where the caret is.
-
-- `left` — `left as Num`. The left edge, in client pixels.
-- `top` — `top as Num`. The top edge, in client pixels.
-- `right` — `right as Num`. The right edge, in client pixels.
-- `bottom` — `bottom as Num`. The bottom edge, in client pixels.
-
 ## Length (value, import "gui/toolkit")
 
 A length: pixels, ems, characters, a percentage of the parent, a share of the viewport, a fraction of a grid, or a keyword (auto, fill, content).
@@ -3289,6 +3707,15 @@ A length: pixels, ems, characters, a percentage of the parent, a share of the vi
 - `operator` — `operator as "add" or "subtract" or Null`. A calculation's "add" or "subtract".
 - `right` — `right as Length or Null`. A calculation's second length.
 - `name` — `name as "safe-area-inset-top" or "safe-area-inset-right" or "safe-area-inset-bottom" or "safe-area-inset-left" or Null`. The safe-area inset an environment length names.
+
+## ScreenBounds (value, import "gui/toolkit")
+
+A box on the screen by its edges, in desktop pixels: where a menu or popover hangs from, where the caret is.
+
+- `left` — `left as Num`. The left edge, in client pixels.
+- `top` — `top as Num`. The top edge, in client pixels.
+- `right` — `right as Num`. The right edge, in client pixels.
+- `bottom` — `bottom as Num`. The bottom edge, in client pixels.
 
 ## ThemeColor (value, import "gui/toolkit")
 
@@ -3532,6 +3959,29 @@ The page a window's prints start from (`Window.pageSetup`).
 - `orientation` — `orientation as "portrait" or "landscape" or Null`. Portrait (the default) or landscape.
 - `margin` — `margin as "normal" or "narrow" or "none" or Null`. The page margin: the browser's normal one, narrow, or none.
 
+## ListboxRowSample (value, import "gui/toolkit")
+
+A row of a listbox, by its index.
+
+- `index` — `index as Num`. The row's index, from 0.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## ListboxDismissRequest (value, import "gui/toolkit")
+
+A press outside an open listbox, where it would dismiss it.
+
+- `x` — `x as Num`. Where, across the screen.
+- `y` — `y as Num`. Where, down the screen.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+- `preventDefault()` (Wren) — `preventDefault()`. Keeps the listbox open: the press does not dismiss it.
+
+## QuickOpenPick (value, import "gui/toolkit")
+
+A row of a quick-open palette was picked.
+
+- `id` — `id as String`. The row's id.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## FieldGroupSubmitEvent (value, import "gui/toolkit")
 
 What a FieldGroup's Submit event carries.
@@ -3738,6 +4188,18 @@ What a Menu's Open event carries.
 ## MenuClickEvent (value, import "gui/toolkit")
 
 What a Menu's Click event carries.
+
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## ListboxDismissEvent (value, import "gui/toolkit")
+
+What a Listbox's Dismiss event carries.
+
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## PopoverDismissEvent (value, import "gui/toolkit")
+
+What a Popover's Dismiss event carries.
 
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
@@ -4235,6 +4697,230 @@ What a DocumentTabs's Activate event carries.
 
 - `id` — `id as String`. The user put a tab in front (a press, Enter or the » menu). Reported after its pane is shown — the moment an engine or editor can measure and focus itself.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## VectorCanvas (class is Widget, import "gui/vector")
+
+A vector drawing: rectangles, ellipses, lines, paths, images and text, given as a scene of values and drawn crisp at any size. An overlay of outlines and handles sits above the artwork, presses report the shape or handle under the pointer, and the artwork exports as SVG or PNG. Burst is built on it.
+
+- `static new()` (Wren) — `new()`. A canvas showing a scene (an empty 640×480 one if none is given).
+- `static new(_)` (Wren) — `new(state as VectorCanvasState)`. A canvas showing a scene (an empty 640×480 one if none is given).
+- `scene` (Wren) — `scene as VectorCanvasState`. Shows a scene: its size, artwork, overlay, cursor and any open text field.
+- `scene=(_)` (Wren) — `scene=(value as VectorCanvasState)`. Shows a scene: its size, artwork, overlay, cursor and any open text field.
+- `scene(_)` → `gui/vector.VectorCanvas.scene` — `scene(state as VectorCanvasState)`. Shows a scene: its size, artwork, overlay, cursor and any open text field.
+- `getScene()` → `gui/vector.VectorCanvas.getScene` — `getScene() as VectorCanvasState`. The scene showing.
+- `measureNode(_)` → `gui/vector.VectorCanvas.measureNode` — `measureNode(key as String) as VectorCanvasBounds or Null`. Where the shape with this key is drawn, in scene units (null: no such shape, or not shown).
+- `exportSvg()` → `gui/vector.VectorCanvas.exportSvg` — `exportSvg() as String`. The artwork as an SVG document (theme colours written as they paint now).
+- `exportPng()` → `gui/vector.VectorCanvas.exportPng` — `exportPng() as String`. The artwork as a PNG `data:` URL, at `scale` pixels per unit, optionally one region of it.
+- `exportPng(_)` → `gui/vector.VectorCanvas.exportPng` — `exportPng(options as VectorCanvasPngOptions) as String`. The artwork as a PNG `data:` URL, at `scale` pixels per unit, optionally one region of it.
+- `onVectorPointer(_)` → `gui/vector.VectorCanvas.onVectorPointer` — `onVectorPointer(fn as Fn(VectorCanvasPointerSample))`. A pointer went down, moved, came up or was lost over the scene: where, which buttons and modifiers, and the overlay handle under it.
+- `onVectorDoubleClick(_)` → `gui/vector.VectorCanvas.onVectorDoubleClick` — `onVectorDoubleClick(fn as Fn(VectorCanvasDoubleClick))`. The scene was double-clicked.
+- `onTextEdit(_)` → `gui/vector.VectorCanvas.onTextEdit` — `onTextEdit(fn as Fn(VectorCanvasTextEdit))`. The open text field closed: the shape's key, its text, and how the edit ended.
+
+## VectorCanvasNode (value, import "gui/vector")
+
+One shape of a vector scene.
+
+- `kind` — `kind as String`. The node's kind: "group", "rectangle", "ellipse", "line", "path", "image" or "text".
+- `children` — `children as List(of VectorCanvasNode) or Null`. A group's shapes, back to front.
+- `key` — `key as String or Null`. A key of the caller's: pointer samples and `measureNode` name the shape by it.
+- `hit` — `hit as VectorCanvasHit or Null`. A handle the shape stands for (a selection handle in an overlay).
+- `paint` — `paint as VectorCanvasPaint or Null`. How the shape is filled.
+- `stroke` — `stroke as VectorCanvasStroke or Null`. The shape's outline.
+- `effects` — `effects as List(of VectorCanvasEffect) or Null`. Effects on the shape, in order.
+- `opacity` — `opacity as Num or Null`. How opaque the shape is, 0 to 1.
+- `transform` — `transform as VectorCanvasTransform or Null`. The shape's transform.
+- `x` — `x as Num or Null`. The left edge (a rectangle's or an image's), or a text's anchor x.
+- `y` — `y as Num or Null`. The top edge (a rectangle's or an image's), or a text's baseline y.
+- `width` — `width as Num or Null`. A rectangle's or an image's width.
+- `height` — `height as Num or Null`. A rectangle's or an image's height.
+- `radius` — `radius as Num or Null`. A rectangle's corner radius.
+- `cx` — `cx as Num or Null`. An ellipse's centre, x.
+- `cy` — `cy as Num or Null`. An ellipse's centre, y.
+- `radiusX` — `radiusX as Num or Null`. An ellipse's horizontal radius.
+- `radiusY` — `radiusY as Num or Null`. An ellipse's vertical radius.
+- `x1` — `x1 as Num or Null`. A line's start, x.
+- `y1` — `y1 as Num or Null`. A line's start, y.
+- `x2` — `x2 as Num or Null`. A line's end, x.
+- `y2` — `y2 as Num or Null`. A line's end, y.
+- `points` — `points as List(of VectorCanvasPathPoint) or Null`. A path's points, with their curve handles.
+- `rings` — `rings as List(of List(of VectorCanvasPoint)) or Null`. A path's straight-edged rings (each closed).
+- `closed` — `closed as Bool or Null`. The path's last point joins its first.
+- `evenOdd` — `evenOdd as Bool or Null`. Overlapping parts are filled by the even-odd rule (holes) instead of nonzero.
+- `source` — `source as String or Null`. An image's address (a data: URL, or one the desktop serves).
+- `value` — `value as String or Null`. A text's words (a newline starts a line).
+- `fontFamily` — `fontFamily as String or Null`. A text's font family (CSS).
+- `fontSize` — `fontSize as Num or Null`. A text's size, in scene units.
+- `fontWeight` — `fontWeight as Num or Null`. A text's weight (400 normal, 700 bold).
+- `alignment` — `alignment as "left" or "right" or "center" or Null`. How a text sits on its anchor: "left" (default), "center" or "right".
+- `lineHeight` — `lineHeight as Num or Null`. A text's line height, as a multiple of its size.
+
+## VectorCanvasState (value, import "gui/vector")
+
+A vector scene: its size, its shapes, an overlay of handles, and an open text field.
+
+- `width` — `width as Num`. The scene's width, in pixels.
+- `height` — `height as Num`. The scene's height, in pixels.
+- `viewBox` — `viewBox as VectorCanvasBounds or Null`. Optional logical coordinates independent of the painted pixel size.
+- `content` — `content as List(of VectorCanvasNode)`. The artwork, back to front (export writes it).
+- `overlay` — `overlay as List(of VectorCanvasNode)`. Selection outlines and handles, drawn above the artwork (never exported).
+- `cursor` — `cursor as "default" or "crosshair" or Null`. The pointer's look over the scene: "default" or "crosshair".
+- `textEditor` — `textEditor as VectorCanvasTextEditor or Null`. A text field editing a text shape in place.
+- `appearance` — `appearance as "plain" or "checker" or Null`. `checker` (default): the artwork at its own size on a transparency checkerboard, flush at the widget's top-left — the host supplies any backdrop and scrolling (Burst hosts it on an `Artboard`). `plain`: no checkerboard, stretched to the widget.
+
+## VectorCanvasBounds (value, import "gui/vector")
+
+A rectangle in scene units.
+
+- `x` — `x as Num`. Its left edge.
+- `y` — `y as Num`. Its top edge.
+- `width` — `width as Num`. Its width.
+- `height` — `height as Num`. Its height.
+
+## VectorCanvasPointerSample (value, import "gui/vector")
+
+A pointer pressed, moved, released or lost over the scene, in scene units.
+
+- `phase` — `phase as "down" or "move" or "up" or "cancel"`. "down", "move", "up" or "cancel".
+- `x` — `x as Num`. Where, x (scene units).
+- `y` — `y as Num`. Where, y (scene units).
+- `pointerId` — `pointerId as Num`. Which pointer (one per finger or pen).
+- `pointerType` — `pointerType as "mouse" or "touch" or "pen" or "unknown"`. "mouse", "touch", "pen" or "unknown".
+- `button` — `button as Num`. The button that changed: 0 primary, 1 middle, 2 secondary.
+- `buttons` — `buttons as Num`. The buttons held, as bits (1 primary, 2 secondary, 4 middle).
+- `pressure` — `pressure as Num`. A pen's pressure, 0 to 1.
+- `modifiers` — `modifiers as VectorCanvasModifiers`. The modifier keys held.
+- `hit` — `hit as VectorCanvasHit or Null`. The overlay hit target under the pointer, or null.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## VectorCanvasDoubleClick (value, import "gui/vector")
+
+A double-click on the scene, in scene units.
+
+- `x` — `x as Num`. Where, x (scene units).
+- `y` — `y as Num`. Where, y (scene units).
+- `button` — `button as Num`. The button: 0 primary.
+- `modifiers` — `modifiers as VectorCanvasModifiers`. The modifier keys held.
+- `hit` — `hit as VectorCanvasHit or Null`. The overlay hit target under the pointer, or null.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## VectorCanvasTextEdit (value, import "gui/vector")
+
+An in-place text edit ended.
+
+- `key` — `key as String`. The edited text shape's key.
+- `text` — `text as String`. The text as the user left it.
+- `reason` — `reason as "enter" or "escape" or "blur"`. How it ended: "enter" (commit), "escape" (cancel) or "blur" (a click elsewhere).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## VectorCanvasHit (value, import "gui/vector")
+
+A hit target an overlay shape stands for: what a press on it grabs.
+
+- `key` — `key as String`. The target's key (a handle's name, "nw", "rotate"…).
+- `kind` — `kind as "rotate" or "handle" or "anchor" or "control"`. What the target is.
+- `hpt` — `hpt as VectorCanvasHandleRef or Null`. A curve control point's handle.
+- `anchor` — `anchor as Num or Null`. A path anchor's index.
+
+## VectorCanvasPaint (value, import "gui/vector")
+
+How a vector shape is filled: one colour (`solid`), a gradient along an angle (`linear-gradient`) or out from its centre (`radial-gradient`), or not at all (`none`). A theme colour stays live: it follows the accent and the colour scheme without the scene being rebuilt, and export (SVG/PNG) writes the colour it paints now.
+
+- `type` — `type as String`. "solid", "linear-gradient", "radial-gradient" or "none".
+- `color` — `color as Color or Null`. A solid fill's colour.
+- `angle` — `angle as Num or Null`. A linear gradient's direction, in degrees (90: left to right).
+- `stops` — `stops as List(of VectorCanvasColorStop) or Null`. A gradient's colours, by offset.
+
+## VectorCanvasStroke (value, import "gui/vector")
+
+A shape's outline.
+
+- `color` — `color as Color`. The outline's colour.
+- `width` — `width as Num`. Its width, in scene units.
+- `alignment` — `alignment as "center" or "inside" or "outside" or Null`. Where it sits on the shape's edge: "center" (default), "inside" or "outside".
+- `cap` — `cap as "butt" or "round" or "square" or Null`. How open ends finish: "butt" (default), "round" or "square".
+- `join` — `join as "miter" or "round" or "bevel" or Null`. How corners join: "miter" (default), "round" or "bevel".
+- `dash` — `dash as List(of Num) or Null`. Dash and gap lengths, repeating (none: a solid line).
+
+## VectorCanvasEffect (value, import "gui/vector")
+
+A visual effect on a shape: a drop shadow, a glow, a blur, or a colour adjustment.
+
+- `type` — `type as String`. "shadow", "glow", "blur" or "adjust".
+- `color` — `color as Color or Null`. A shadow's or glow's colour.
+- `blur` — `blur as Num or Null`. How far a shadow or glow spreads, or a blur's radius.
+- `dx` — `dx as Num or Null`. A shadow's horizontal offset.
+- `dy` — `dy as Num or Null`. A shadow's vertical offset.
+- `amount` — `amount as Num or Null`. A blur's radius.
+- `brightness` — `brightness as Num or Null`. An adjustment's brightness (1: unchanged).
+- `saturation` — `saturation as Num or Null`. An adjustment's saturation (1: unchanged).
+
+## VectorCanvasTransform (value, import "gui/vector")
+
+A shape's transform: a rotation about a point, or a scale from one.
+
+- `type` — `type as String`. "rotate" or "scale".
+- `degrees` — `degrees as Num or Null`. A rotation's angle, in degrees clockwise.
+- `cx` — `cx as Num or Null`. The rotation's centre, x.
+- `cy` — `cy as Num or Null`. The rotation's centre, y.
+- `x` — `x as Num or Null`. The point a scale is from, x.
+- `y` — `y as Num or Null`. The point a scale is from, y.
+- `sx` — `sx as Num or Null`. The horizontal factor.
+- `sy` — `sy as Num or Null`. The vertical factor.
+
+## VectorCanvasPathPoint (value, import "gui/vector")
+
+A point of a path, with its curve handles (relative to the point).
+
+- `x` — `x as Num`. The point's x.
+- `y` — `y as Num`. The point's y.
+- `handleIn` — `handleIn as List(of Num) or Null`. The handle the curve arrives along, as [dx, dy].
+- `handleOut` — `handleOut as List(of Num) or Null`. The handle the curve leaves along, as [dx, dy].
+
+## VectorCanvasPoint (value, import "gui/vector")
+
+A point of a polygon ring.
+
+- `x` — `x as Num`. The point's x.
+- `y` — `y as Num`. The point's y.
+
+## VectorCanvasTextEditor (value, import "gui/vector")
+
+An in-place text field over the scene, editing a text shape.
+
+- `key` — `key as String`. The text shape's key (the edit reports it).
+- `value` — `value as String`. The text to start from.
+- `x` — `x as Num`. The field's left edge (scene units).
+- `y` — `y as Num`. The field's top edge.
+- `width` — `width as Num`. The field's width.
+- `height` — `height as Num`. The field's height.
+- `multiline` — `multiline as Bool or Null`. Enter breaks a line (Escape or a click elsewhere ends the edit).
+- `fontFamily` — `fontFamily as String or Null`. The text's font family (CSS).
+- `fontSize` — `fontSize as Num or Null`. The text's size.
+- `lineHeight` — `lineHeight as Num or Null`. The text's line height.
+- `color` — `color as Color or Null`. The text's colour.
+
+## VectorCanvasModifiers (value, import "gui/vector")
+
+The modifier keys held.
+
+- `shift` — `shift as Bool`. Shift is held.
+- `alt` — `alt as Bool`. Alt (Option) is held.
+- `ctrl` — `ctrl as Bool`. Control is held.
+- `meta` — `meta as Bool`. Command (or the Windows key) is held.
+
+## VectorCanvasHandleRef (value, import "gui/vector")
+
+Which curve handle of a path point: the point's index and 1 (in) or 2 (out).
+
+- `index` — `index as Num`. The path point's index.
+- `which` — `which as Int`. 1: the handle the curve arrives along; 2: the one it leaves along.
+
+## VectorCanvasColorStop (value, import "gui/vector")
+
+One colour of a gradient.
+
+- `offset` — `offset as Num`. Where the colour sits along the gradient, 0 to 1.
+- `color` — `color as Color`. The colour.
 
 ## WidgetNode (class, import "gui/widget-kernel")
 

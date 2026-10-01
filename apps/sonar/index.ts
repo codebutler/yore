@@ -9,8 +9,9 @@
 //
 import { registerLayer, type GridDrawState, getObstacleRects } from "../../sdk/system/wallpaper.ts";
 import { pushHandler } from "../../sdk/system/keyboard.ts";
-import { colorPaint, rgbColor } from "../../sdk/gui/toolkit.ts";
+import { rgbColor } from "../../sdk/gui/toolkit.ts";
 import type { CanvasConicGradientValue } from "../../sdk/gui/toolkit.ts";
+import { colorPaint } from "../../sdk/gui/canvas-surface.ts";
 
 const SWEEP_PERIOD_S = 4; // seconds per full rotation
 const WAKE_ARC_RAD = Math.PI / 3; // 60° of glowing wake behind the ray

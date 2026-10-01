@@ -113,6 +113,38 @@ export interface FormSpec {
   readonly exposed?: readonly ExposedProp[];
   /** The events a UserControl raises (F15.3), and what each carries. */
   readonly raises?: readonly RaisedEvent[];
+  /** A UserControl's glyph in the Toolbox and the Project Explorer (one of
+   *  USER_CONTROL_ICONS); absent, `package`. */
+  readonly icon?: string;
+}
+
+/** The glyphs a UserControl may wear: none is a Toolbox control's, so a
+ *  placed one never looks like a built-in control. */
+export const USER_CONTROL_ICONS: readonly string[] = [
+  "package",
+  "star",
+  "calendar",
+  "clock",
+  "user",
+  "users",
+  "flag",
+  "pin",
+  "lock",
+  "moon",
+  "cloud",
+  "home",
+  "trophy",
+  "chart",
+  "contact",
+  "mail",
+  "shield",
+  "eye",
+  "book",
+];
+
+/** A UserControl's glyph: its own, or `package`. */
+export function userControlIcon(form: FormSpec): string {
+  return form.icon ?? "package";
 }
 
 /** A UserControl property that forwards to one of its controls (F15.3):
@@ -1088,15 +1120,17 @@ export function surfaceRecord(form: FormSpec): Record<string, YamlValue> {
       name: e.name,
       ...(e.params.length ? { params: e.params.map((p) => ({ name: p.name, type: p.type })) } : {}),
     }));
+  if (form.icon) out.icon = form.icon;
   return out;
 }
 
-/** A UserControl's `exposed` and `raises` off its spec's record. */
+/** A UserControl's `exposed`, `raises` and `icon` off its spec's record. */
 function parseSurface(
   raw: Record<string, unknown>,
   at: string,
-): { exposed?: ExposedProp[]; raises?: RaisedEvent[] } {
-  const out: { exposed?: ExposedProp[]; raises?: RaisedEvent[] } = {};
+): { exposed?: ExposedProp[]; raises?: RaisedEvent[]; icon?: string } {
+  const out: { exposed?: ExposedProp[]; raises?: RaisedEvent[]; icon?: string } = {};
+  if (raw.icon !== undefined) out.icon = str(raw.icon, `${at}icon`);
   const list = (v: unknown, what: string): unknown[] => {
     if (v === undefined) return [];
     if (!Array.isArray(v)) throw new FormParseError(`${at}${what} must be a list.`);

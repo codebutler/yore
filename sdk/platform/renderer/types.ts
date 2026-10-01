@@ -43,7 +43,16 @@ import type {
 } from "./slider-control-contract.ts";
 import type { Wasm4ConsoleAction } from "./wasm4-console-contract.ts";
 import type { FlashConsoleAction, FlashConsoleState } from "./flash-console-contract.ts";
-import type { PdfViewerSurface } from "./pdf-viewer-contract.ts";
+import type {
+  PdfDocumentInfo,
+  PdfFindResults,
+  PdfLoadError,
+  PdfPagesAction,
+  PdfPagesState,
+  PdfPasswordRequest,
+  PdfThumbnailsState,
+  PdfZoom,
+} from "./pdf-viewer-contract.ts";
 import type { GlyphSpec } from "./glyph-contract.ts";
 import type { WebViewMessage } from "./web-view-contract.ts";
 import type {
@@ -244,7 +253,6 @@ export type {
   VectorCanvasEffect,
   VectorCanvasHit,
   VectorCanvasHitKind,
-  VectorCanvasColor,
   VectorCanvasModifiers,
   VectorCanvasNode,
   VectorCanvasPointerSample,
@@ -1311,6 +1319,8 @@ export interface ContentState {
   readonly canvasScene?: CanvasSceneState;
   readonly canvasSurface?: CanvasSurfaceState;
   readonly assistantCharacter?: AssistantCharacterState;
+  readonly pdfPages?: PdfPagesState;
+  readonly pdfThumbnails?: PdfThumbnailsState;
   readonly sheet?: SheetState;
   readonly slide?: SlideState;
   readonly slideObject?: SlideObjectViewState;
@@ -1570,6 +1580,12 @@ export interface InteractionState {
   readonly flashOpenFile?: boolean;
   readonly flashStatus?: boolean;
   readonly flashState?: boolean;
+  readonly pdfLoad?: boolean;
+  readonly pdfLoadError?: boolean;
+  readonly pdfPassword?: boolean;
+  readonly pdfPage?: boolean;
+  readonly pdfZoom?: boolean;
+  readonly pdfFind?: boolean;
   readonly canvasPointerLock?: boolean;
   readonly canvasWorkerFrame?: boolean;
   readonly sheetSelectionChange?: boolean;
@@ -1779,9 +1795,9 @@ export type RenderCommand =
       readonly action: FlashConsoleAction;
     }
   | {
-      readonly type: "pdf-viewer-surface";
+      readonly type: "pdf-pages";
       readonly id: WidgetId;
-      readonly thumbnailsId: WidgetId;
+      readonly action: PdfPagesAction;
     }
   | {
       readonly type: "canvas-surface";
@@ -1837,8 +1853,7 @@ export type RenderResult =
     }
   | { readonly type: "vector-canvas-svg"; readonly source: string }
   | { readonly type: "vector-canvas-png"; readonly dataUrl: Promise<string> }
-  | { readonly type: "slide"; readonly result: SlideResult }
-  | { readonly type: "pdf-viewer-surface"; readonly surface: PdfViewerSurface };
+  | { readonly type: "slide"; readonly result: SlideResult };
 
 /** The modifier keys held during an event: shift, ctrl, alt and meta. */
 export interface EventModifiers {
@@ -2220,6 +2235,12 @@ export type WidgetEvent =
       readonly id: WidgetId;
       readonly state: FlashConsoleState;
     }
+  | { readonly type: "pdf-load"; readonly id: WidgetId; readonly document: PdfDocumentInfo }
+  | { readonly type: "pdf-load-error"; readonly id: WidgetId; readonly error: PdfLoadError }
+  | { readonly type: "pdf-password"; readonly id: WidgetId; readonly request: PdfPasswordRequest }
+  | { readonly type: "pdf-page"; readonly id: WidgetId; readonly page: number }
+  | { readonly type: "pdf-zoom"; readonly id: WidgetId; readonly zoom: PdfZoom }
+  | { readonly type: "pdf-find"; readonly id: WidgetId; readonly results: PdfFindResults }
   | {
       readonly type: "canvas-pointer-lock";
       readonly id: WidgetId;

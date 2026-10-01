@@ -15,7 +15,6 @@ import {
   Icon,
   Progress,
   ListRow,
-  bindWidget,
   accentColor as accent,
   foregroundColor as fg,
   inputColor as bgInput,
@@ -24,6 +23,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 class InstallerPage extends Box {
   constructor(kind: "welcome" | "finish" | "progress" | "components") {

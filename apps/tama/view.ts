@@ -5,7 +5,6 @@
 // plus keyboard taps via the keymap. All logic lives in store.ts.
 
 import {
-  colorPaint,
   Box,
   Button,
   Canvas,
@@ -24,7 +23,7 @@ import { computed, effect } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { TamaStore, type TamaFrame } from "./store.ts";
-import { bindCanvasScene } from "../../sdk/gui/canvas-surface.ts";
+import { bindCanvasScene, colorPaint } from "../../sdk/gui/canvas-surface.ts";
 
 // ── LCD geometry (backing pixels; CSS shows it at 2×) ─────────────
 const CELL = 5; // LCD pixel pitch (4px pixel + 1px gap)

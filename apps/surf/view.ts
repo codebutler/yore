@@ -42,7 +42,6 @@ import {
   EmptyState,
   type SidebarGroup,
   type SidebarItemSpec,
-  bindWidget,
   accentColor as accent,
   foregroundColor as fg,
   windowColor as bgWindow,
@@ -80,6 +79,7 @@ import {
   type ServerInfo,
   type NetError,
 } from "./store.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 // srcdoc content gets allow-same-origin (but NOT allow-scripts) so the page
 // can't run JS yet we can still read its DOM to intercept in-page link

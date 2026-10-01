@@ -40,7 +40,6 @@ import {
   type PropertyValues,
   type Widget,
   signal,
-  bindWidget,
   accentColor,
   foregroundColor,
   accentColor as accent,
@@ -75,6 +74,7 @@ import type {
   BurstStroke,
   BurstStyle,
 } from "./burst-types.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 export type {
   BurstDoc,
   BurstEffect,

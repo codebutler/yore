@@ -4,13 +4,7 @@
 // unsubscribe the moment they're not visible, matching the classic app's
 // explicit mount/unmount tab controllers.
 
-import {
-  Tabs,
-  signal,
-  bindWidget,
-  foregroundColor as fg,
-  type Window,
-} from "../../sdk/gui/toolkit.ts";
+import { Tabs, signal, foregroundColor as fg, type Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { buildProcessesTab } from "./view-processes.ts";
 import { buildPerformanceTab } from "./view-performance.ts";
@@ -19,6 +13,7 @@ import { buildBusTab } from "./view-bus.ts";
 import { buildNetworkTab } from "./view-network.ts";
 import { buildCatalogTab } from "./view-catalog.ts";
 import { buildRegistryTab } from "./view-registry.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 const TABS: ReadonlyArray<{ value: string; label: string }> = [
   { value: "processes", label: "Processes" },

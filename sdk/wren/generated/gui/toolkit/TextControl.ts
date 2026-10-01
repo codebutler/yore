@@ -134,7 +134,7 @@ export const TextControl = defineClass("TextControl", {
     Escape: event({ e: t.value(TextControlEscapeEvent) }, "The user pressed Escape."),
     Keys: event(
       { e: t.value(TextControlKeySample) },
-      "Compatibility key sample for fields that need imperative consume / preventDefault hooks. New code can use onKey() and return a retained event response directly.",
+      "A key went down or up in the field: `preventDefault()` stops what it does by default, `consume()` keeps it from the widgets around.",
     ),
     Commit: event(
       { e: t.value(TextControlCommitEvent) },

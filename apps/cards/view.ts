@@ -135,10 +135,11 @@ function cardsView(cx: ViewCx): {
       const hit = jumpToLetter(ch);
       if (hit) selectCard(hit);
     });
-  jumpInput.onKey((event) => {
+  jumpInput.onKeys((event) => {
     if (event.kind === "down" && event.key === "Enter") {
       jumpInput.clear();
-      return { type: "prevent-default" };
+      event.preventDefault();
+      return;
     }
   });
   const toolbar = new Toolbar()

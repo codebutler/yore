@@ -23,7 +23,6 @@ import {
   DataTable,
   StatusBar,
   EmptyState,
-  bindWidget,
   foregroundColor as fg,
   dangerColor as danger,
   successColor as success,
@@ -39,6 +38,7 @@ import {
   type CompatEntry,
   type CompatRating,
 } from "./compat-store.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 export interface CompatViewHandle {
   root: Box;

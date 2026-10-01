@@ -12,11 +12,13 @@ import { bindings as m_gui_engines } from "./gui/engines/host.ts";
 import { bindings as m_gui_form } from "./gui/form/host.ts";
 import { bindings as m_gui_lists } from "./gui/lists/host.ts";
 import { bindings as m_gui_printer } from "./gui/printer/host.ts";
+import { bindings as m_gui_sheet } from "./gui/sheet/host.ts";
 import { bindings as m_gui_status } from "./gui/status/host.ts";
 import { bindings as m_gui_styled_document } from "./gui/styled-document/host.ts";
 import { bindings as m_gui_styled_text } from "./gui/styled-text/host.ts";
 import { bindings as m_gui_toolkit } from "./gui/toolkit/host.ts";
 import { bindings as m_gui_tools } from "./gui/tools/host.ts";
+import { bindings as m_gui_vector } from "./gui/vector/host.ts";
 import { bindings as m_gui_widget_kernel } from "./gui/widget-kernel/host.ts";
 import { bindings as m_lib_archive } from "./lib/archive/host.ts";
 import { bindings as m_lib_markdown } from "./lib/markdown/host.ts";
@@ -62,11 +64,13 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_gui_form,
   ...m_gui_lists,
   ...m_gui_printer,
+  ...m_gui_sheet,
   ...m_gui_status,
   ...m_gui_styled_document,
   ...m_gui_styled_text,
   ...m_gui_toolkit,
   ...m_gui_tools,
+  ...m_gui_vector,
   ...m_gui_widget_kernel,
   ...m_lib_archive,
   ...m_lib_markdown,

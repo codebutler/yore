@@ -63,7 +63,9 @@ describe("Make UserControl (F15.4)", () => {
     const { plan } = result;
     expect(plan.controls).toEqual(["label1", "button1"]);
     expect(plan.handlers).toEqual(["plusClick"]);
-    expect(plan.forwarded).toEqual([{ name: "label1Text", target: "label1.text" }]);
+    expect(plan.forwarded).toEqual([
+      { key: "c_count.text", name: "label1Text", target: "label1.text" },
+    ]);
     const form = plan.project.forms[0]!.doc;
     expect(form.controls.map((c) => [c.type, c.name])).toEqual([
       ["Counter", "counter1"],
@@ -156,8 +158,106 @@ describe("Make UserControl (F15.4)", () => {
     const r = planMakeUserControl(projectControls(p), p, "f_1", ["c_peoplerow"], "People");
     expect(r.ok).toBe(false);
     if (!r.ok) {
-      expect(r.reasons.some((x) => x.startsWith("addPersonButtonClick uses "))).toBe(true);
+      // Its helper addPerson_ would move with it, but uses the form's state.
+      expect(r.reasons.some((x) => x.startsWith("addPerson_ uses "))).toBe(true);
       expect(r.reasons.join("\n")).toContain("which stay on BillSplitter");
     }
+  });
+
+  test("a helper only the moving handler uses moves with it; one the form uses too does not", async () => {
+    const p = counterForm();
+    const form = p.forms[0]!;
+    const withHelper = (extra: string) => ({
+      ...p,
+      forms: [
+        {
+          ...form,
+          doc: setCode(
+            form.doc,
+            form.doc.code
+              .replace(
+                "label1.text = (Num.fromString(label1.text) + 1).toString",
+                "label1.text = next_.toString",
+              )
+              .replace(
+                "\n}\n",
+                `\n  next_ { step_(Num.fromString(label1.text)) }\n  step_(n) { n + 1 }\n${extra}}\n`,
+              ),
+          ),
+        },
+      ],
+    });
+    const moving = planMakeUserControl(
+      projectControls(p),
+      withHelper(""),
+      form.id,
+      ["c_count", "c_plus"],
+      "Counter",
+    );
+    expect(moving.ok).toBe(true);
+    if (!moving.ok) return;
+    // Both helpers go, the one the other calls included.
+    expect(moving.plan.handlers).toEqual(["plusClick", "next_", "step_"]);
+    const uc = moving.plan.project.userControls.find((u) => u.id === moving.plan.unitId)!;
+    expect(uc.doc.code).toContain("step_(n) { n + 1 }");
+    const left = moving.plan.project.forms[0]!.doc.code;
+    expect(left).not.toContain("step_");
+    const sample = await startTestRun(moving.plan.project);
+    expect(sample.vm.errors()).toEqual([]);
+    sample.vm.dispose();
+    // A helper the form's own code also calls stays, so the handler cannot go.
+    const shared = planMakeUserControl(
+      projectControls(p),
+      withHelper("  twice_ { step_(step_(0)) }\n"),
+      form.id,
+      ["c_count", "c_plus"],
+      "Counter",
+    );
+    expect(shared.ok).toBe(false);
+    if (!shared.ok)
+      expect(shared.reasons).toEqual([
+        "next_ uses step_, which stays on Form1: it cannot move with the controls.",
+      ]);
+  });
+
+  test("the dialog's names rename a forwarded property; one the class cannot have is refused", async () => {
+    const p = counterForm();
+    const make = (count: string) =>
+      planMakeUserControl(projectControls(p), p, p.forms[0]!.id, ["c_count", "c_plus"], "Counter", {
+        "c_count.text": count,
+      });
+    const renamed = make("count");
+    if (!renamed.ok) throw new Error(renamed.reasons.join("; "));
+    expect(renamed.plan.forwarded).toEqual([
+      { key: "c_count.text", name: "count", target: "label1.text" },
+    ]);
+    expect(renamed.plan.project.forms[0]!.doc.code).toContain('counter1.count = "5"');
+    const unit = renamed.plan.project.userControls[0]!.doc;
+    expect(unit.form.exposed).toEqual([{ name: "count", control: "c_count", prop: "text" }]);
+    const run = await startTestRun(renamed.plan.project);
+    expect(run.vm.errors()).toEqual([]);
+    expect(run.controlOf(`${renamed.plan.unitId}~${renamed.plan.instanceId}`, "label1")).toBe("5");
+    run.vm.dispose();
+    // An empty field keeps the generated name.
+    const blank = make("  ");
+    expect(blank.ok && blank.plan.forwarded[0]!.name).toBe("label1Text");
+    const refused = (count: string) => {
+      const r = make(count);
+      return r.ok ? null : r.reasons;
+    };
+    expect(refused("Count")).toEqual([
+      "Count (for label1.text) is not a property name: start it with a lowercase letter, then letters, digits or _.",
+    ]);
+    expect(refused("count_")).toEqual([
+      "count_ (for label1.text) ends in _, which makes it private: a form could not use it.",
+    ]);
+    expect(refused("while")).toEqual(["while (for label1.text) is a Wren keyword."]);
+    expect(refused("visible")).toEqual([
+      "visible (for label1.text) is a member every UserControl has.",
+    ]);
+    expect(refused("button1")).toEqual(["button1 (for label1.text) is one of Counter's controls."]);
+    expect(refused("plusClick")).toEqual([
+      "plusClick (for label1.text) is a member that moves to Counter.",
+    ]);
   });
 });

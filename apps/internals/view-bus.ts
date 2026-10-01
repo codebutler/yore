@@ -13,7 +13,6 @@ import {
   ListDetail,
   signal,
   computed,
-  bindWidget,
   each,
   accentColor as accent,
   foregroundColor as fg,
@@ -40,6 +39,7 @@ import {
   monSelectableRow,
   detailPanel,
 } from "./chrome.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 // Both Bus sub-splits pair a scrollable log/list (pane A) with a fixed-width
 // payload pane (pane B, clamped 220-320px — the classic `.yore-detail-split`

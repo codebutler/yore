@@ -11,8 +11,6 @@
 // Grouped by the slice that removes them.
 
 export const G1_DEFERRED: readonly string[] = [
-  // G1.6 (menus and popovers): an anchored completion popup.
-  "Listbox",
   // G1.x (the kernel): WidgetNode's public members are the renderer's kernel
   // mixed with the app-facing API (the child list, focus, measure, dispose:
   // generated). The rest waits on a kernel slice that makes plumbing
@@ -96,6 +94,12 @@ export const G1_DEFERRED: readonly string[] = [
   "WidgetNode.onWasm4OpenFileEvent",
   "WidgetNode.onFlashOpenFileEvent",
   "WidgetNode.onFlashStatusEvent",
+  "WidgetNode.onPdfLoadEvent",
+  "WidgetNode.onPdfLoadErrorEvent",
+  "WidgetNode.onPdfPasswordEvent",
+  "WidgetNode.onPdfPageEvent",
+  "WidgetNode.onPdfZoomEvent",
+  "WidgetNode.onPdfFindEvent",
   "WidgetNode.onFlashStateEvent",
   "WidgetNode.onCanvasWorkerFrameEvent",
   "WidgetNode.onCanvasPointerLockEvent",
@@ -142,9 +146,6 @@ export const G1_DEFERRED: readonly string[] = [
   // MarkdownView renders styled documents (styled-document.ts): its look
   // and resources are records the generator cannot map yet (a Map, a
   // Length-or-number union, an embed callback).
-  // G1.3: an event's synchronous reply (Wrench's KeyDown/MouseDown
-  // preventDefault already replays; the toolkit's needs a value shape).
-  "TextControl.onKey",
   // G1.6: the rest of Widget's layout, paint and input members.
   "Widget.controlId",
   "Widget.capturesInput",
@@ -350,12 +351,8 @@ export const G1_DEFERRED: readonly string[] = [
   "Widget.onPointerStream",
   "Widget.reorderable",
   // G1.6…: the rest of the toolkit's widgets, by family.
-  "Popover",
-  "Sheet",
-  "Slide",
   "SlideObjectView",
   "SlidePaintLayer",
-  "VectorCanvas",
   // A shared-editing session's id (YoreLink): a script has no session to
   // bind a CodeEditor to yet.
   "CodeEditor.collaboration",
@@ -370,46 +367,4 @@ export const G1_DEFERRED: readonly string[] = [
   // message shape with the bytes beside the record.
   "WebView.postMessage",
   "WebView.onMessage",
-  // PDF: PdfPages.connect() hands out PdfViewerSurface, a mechanism facade
-  // over pdf.js (page slots, canvases, `unknown` pages). It needs a closed
-  // document/page contract of its own before it can cross to Wren.
-  "PdfPages",
-  "PdfThumbnails",
-  "PDF_THUMB_WIDTH",
-  // G1.6…: the toolkit's functions (lengths, colours, dock layouts, popovers).
-  "prefersReducedMotion",
-  "bindKeyed",
-  "bindWidget",
-  "treeBranchIds",
-  "openListbox",
-  "openQuickOpen",
-  "openPopover",
-  "computePlacement",
-  "autoLength",
-  "contentLength",
-  "em",
-  "fr",
-  "maxContentLength",
-  "percent",
-  "px",
-  "viewportHeight",
-  "viewportWidth",
-  "accentColor",
-  "backgroundColor",
-  "buttonColor",
-  "colorPaint",
-  "dangerColor",
-  "foregroundColor",
-  "hexColor",
-  "inputColor",
-  "rgbColor",
-  "shareColor",
-  "ch",
-  "successColor",
-  "transparentColor",
-  "warningColor",
-  "windowColor",
-  // G1.6…: the toolkit's constants.
-  "EDGE_MARGIN",
-  "Z_BANDS",
 ];

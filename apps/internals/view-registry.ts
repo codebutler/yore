@@ -14,7 +14,6 @@ import {
   signal,
   computed,
   effect,
-  bindWidget,
   accentColor as accent,
   buttonColor as bgButton,
   foregroundColor as fg,
@@ -36,6 +35,7 @@ import {
   REGISTRY_LARGE_THRESHOLD,
 } from "./store.ts";
 import { monBtn, monToolbar } from "./chrome.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 type Selection = { kind: "leaf"; key: string } | { kind: "branch"; path: string } | null;
 

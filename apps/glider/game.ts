@@ -38,7 +38,8 @@ import {
   pickupHitbox,
 } from "./entities.ts";
 import { ROOMS, START_ROOM_ID, spawnFor } from "./rooms.ts";
-import { colorPaint, rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
+import { rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
+import { colorPaint } from "../../sdk/gui/canvas-surface.ts";
 
 // ── Types ──────────────────────────────────────────────────────────
 // One shared shape for the game state — every step/render helper takes

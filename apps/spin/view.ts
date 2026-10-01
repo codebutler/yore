@@ -47,7 +47,6 @@ import {
   Button,
   EmptyState,
   CodeEditor,
-  bindWidget,
   accentColor as accent,
   foregroundColor as fg,
   windowColor as bgWindow,
@@ -87,6 +86,7 @@ import {
   type ConsoleEntry,
   type FileEntry,
 } from "./store.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 const PREVIEW_DEBOUNCE_MS = 250;
 // Pre-widget key: the split now persists tree visibility itself and reads

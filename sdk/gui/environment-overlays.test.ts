@@ -62,16 +62,18 @@ test("surfaces and popovers mount and dismiss within the explicitly selected env
 test("listbox placement and highlight jobs use their owner and stop on disposal", () => {
   const host = recordingEnvironment(100);
   try {
-    const listbox = new Listbox<number>({
-      anchor: { left: 95, right: 100, top: 10, bottom: 20 },
-      renderRow: (item) => new Box().text(String(item)),
-      onActivate() {},
-    }).openOverlay(host.environment);
-    host.renderer.commandResults.push({
-      type: "rect",
-      rect: { left: 0, top: 0, right: 60, bottom: 30, width: 60, height: 30 },
-    });
-    listbox.setItems([1, 2]).highlight(0).highlight(1);
+    const anchor = new Box();
+    host.environment.mount(anchor);
+    const listbox = new Listbox({ anchor }).openOverlay(host.environment);
+    host.renderer.commandResults.push(
+      // The anchor, measured where the list is placed; then the list.
+      { type: "rect", rect: { left: 95, top: 10, right: 100, bottom: 20, width: 5, height: 10 } },
+      { type: "rect", rect: { left: 0, top: 0, right: 60, bottom: 30, width: 60, height: 30 } },
+    );
+    listbox
+      .rows([1, 2].map((item) => new Box().text(String(item))))
+      .highlight(0)
+      .highlight(1);
     expect(listbox.state.layout.left).toEqual({ unit: "px", value: 32 });
     host.scheduler.flush();
     expect(

@@ -214,15 +214,8 @@ export class TextControl extends Widget {
     });
   }
 
-  onKey(
-    handler: (event: Extract<WidgetEvent, { type: "key" }>) => WidgetEventResponse | void,
-  ): this {
-    return this.onKeyEvent(handler);
-  }
-
-  /** Compatibility key sample for fields that need imperative consume /
-   * preventDefault hooks. New code can use onKey() and return a retained
-   * event response directly. */
+  /** A key went down or up in the field: `preventDefault()` stops what it
+   *  does by default, `consume()` keeps it from the widgets around. */
   onKeys(handler: (event: TextControlKeySample) => void): this {
     return this.onKeyEvent((event) => {
       let requested: WidgetEventResponse | undefined;

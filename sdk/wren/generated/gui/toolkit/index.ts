@@ -62,11 +62,14 @@ import { Label } from "./Label.ts";
 import { Span } from "./Span.ts";
 import { GhostButton } from "./GhostButton.ts";
 import { Input } from "./Input.ts";
+import { Listbox } from "./Listbox.ts";
+import { QuickOpen } from "./QuickOpen.ts";
+import { Popover } from "./Popover.ts";
 import { IconButton } from "./IconButton.ts";
 import { SplitView } from "./SplitView.ts";
 import { Bold } from "./Bold.ts";
-import { ScreenBounds } from "./ScreenBounds.ts";
 import { Length } from "./Length.ts";
+import { ScreenBounds } from "./ScreenBounds.ts";
 import { ThemeColor } from "./ThemeColor.ts";
 import { Rect } from "./Rect.ts";
 import { EventModifiers } from "./EventModifiers.ts";
@@ -87,6 +90,9 @@ import { TextRange } from "./TextRange.ts";
 import { TextControlKeySample } from "./TextControlKeySample.ts";
 import { ColorChange } from "./ColorChange.ts";
 import { PageSetup } from "./PageSetup.ts";
+import { ListboxRowSample } from "./ListboxRowSample.ts";
+import { ListboxDismissRequest } from "./ListboxDismissRequest.ts";
+import { QuickOpenPick } from "./QuickOpenPick.ts";
 import { FieldGroupSubmitEvent } from "./FieldGroupSubmitEvent.ts";
 import { SliderInputEvent } from "./SliderInputEvent.ts";
 import { WidgetLinkEvent } from "./WidgetLinkEvent.ts";
@@ -117,6 +123,8 @@ import { TabbedPaneChangeEvent } from "./TabbedPaneChangeEvent.ts";
 import { WindowCloseRequestEvent } from "./WindowCloseRequestEvent.ts";
 import { MenuOpenEvent } from "./MenuOpenEvent.ts";
 import { MenuClickEvent } from "./MenuClickEvent.ts";
+import { ListboxDismissEvent } from "./ListboxDismissEvent.ts";
+import { PopoverDismissEvent } from "./PopoverDismissEvent.ts";
 export {
   Toolkit,
   AssistantCharacter,
@@ -178,11 +186,14 @@ export {
   Span,
   GhostButton,
   Input,
+  Listbox,
+  QuickOpen,
+  Popover,
   IconButton,
   SplitView,
   Bold,
-  ScreenBounds,
   Length,
+  ScreenBounds,
   ThemeColor,
   Rect,
   EventModifiers,
@@ -203,6 +214,9 @@ export {
   TextControlKeySample,
   ColorChange,
   PageSetup,
+  ListboxRowSample,
+  ListboxDismissRequest,
+  QuickOpenPick,
   FieldGroupSubmitEvent,
   SliderInputEvent,
   WidgetLinkEvent,
@@ -233,9 +247,11 @@ export {
   WindowCloseRequestEvent,
   MenuOpenEvent,
   MenuClickEvent,
+  ListboxDismissEvent,
+  PopoverDismissEvent,
 };
 
-/** `import "gui/toolkit" for Toolkit, AssistantCharacter, FieldGroup, Grid, Heading, Fieldset, Legend, Article, Radio, InlineCode, Progress, Slider, Widget, Surface, Overlay, Box, Column, Row, Button, Canvas, Checkbox, CheckControl, TextControl, CodeBlock, PrintHost, FieldLabel, FormRow, Glyph, Icon, Image, GroupBox, PictureBox, Line, Shape, Img, Link, LcdDevice, ListDetail, Panel, Style, ColorPicker, ColorPickerPanel, Paragraph, SearchField, SectionHeader, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Label, Span, GhostButton, Input, IconButton, SplitView, Bold, ScreenBounds, Length, ThemeColor, Rect, EventModifiers, WordSample, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, CanvasPaintEvent, CanvasUpdateEvent, TextRange, TextControlKeySample, ColorChange, PageSetup, FieldGroupSubmitEvent, SliderInputEvent, WidgetLinkEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, OverlayDismissEvent, CanvasPointerLockChangeEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, ImageLoadEvent, ImageErrorEvent, PictureBoxPaintEvent, LcdDeviceActionEvent, ColorPickerOpenEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, MenuOpenEvent, MenuClickEvent` */
+/** `import "gui/toolkit" for Toolkit, AssistantCharacter, FieldGroup, Grid, Heading, Fieldset, Legend, Article, Radio, InlineCode, Progress, Slider, Widget, Surface, Overlay, Box, Column, Row, Button, Canvas, Checkbox, CheckControl, TextControl, CodeBlock, PrintHost, FieldLabel, FormRow, Glyph, Icon, Image, GroupBox, PictureBox, Line, Shape, Img, Link, LcdDevice, ListDetail, Panel, Style, ColorPicker, ColorPickerPanel, Paragraph, SearchField, SectionHeader, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Label, Span, GhostButton, Input, Listbox, QuickOpen, Popover, IconButton, SplitView, Bold, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, WordSample, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, CanvasPaintEvent, CanvasUpdateEvent, TextRange, TextControlKeySample, ColorChange, PageSetup, ListboxRowSample, ListboxDismissRequest, QuickOpenPick, FieldGroupSubmitEvent, SliderInputEvent, WidgetLinkEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, OverlayDismissEvent, CanvasPointerLockChangeEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, ImageLoadEvent, ImageErrorEvent, PictureBoxPaintEvent, LcdDeviceActionEvent, ColorPickerOpenEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent, PopoverDismissEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
@@ -300,11 +316,14 @@ export const MODULE = {
     Span,
     GhostButton,
     Input,
+    Listbox,
+    QuickOpen,
+    Popover,
     IconButton,
     SplitView,
     Bold,
-    ScreenBounds,
     Length,
+    ScreenBounds,
     ThemeColor,
     Rect,
     EventModifiers,
@@ -325,6 +344,9 @@ export const MODULE = {
     TextControlKeySample,
     ColorChange,
     PageSetup,
+    ListboxRowSample,
+    ListboxDismissRequest,
+    QuickOpenPick,
     FieldGroupSubmitEvent,
     SliderInputEvent,
     WidgetLinkEvent,
@@ -355,5 +377,7 @@ export const MODULE = {
     WindowCloseRequestEvent,
     MenuOpenEvent,
     MenuClickEvent,
+    ListboxDismissEvent,
+    PopoverDismissEvent,
   ] as readonly AnyDesc[],
 } as const;

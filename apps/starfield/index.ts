@@ -6,7 +6,8 @@
 // the desktop.
 //
 import { registerLayer, type GridDrawState } from "../../sdk/system/wallpaper.ts";
-import { colorPaint, rgbColor } from "../../sdk/gui/toolkit.ts";
+import { rgbColor } from "../../sdk/gui/toolkit.ts";
+import { colorPaint } from "../../sdk/gui/canvas-surface.ts";
 
 const STAR_COUNT = 220;
 const SPEED = 0.45; // depth units / sec (smaller = slower warp)

@@ -3,7 +3,7 @@
 // TypeScript imports them from toolkit.ts, which re-exports this file.
 
 /**
- * Editors, documents and media: `CodeEditor`, `RichTextEditor`, `Console`, `MarkdownView`, `WebView`, `AudioPlayer`, `VideoPlayer`… — the Toolbox's Content group.
+ * Editors, documents and media: `CodeEditor`, `RichTextEditor`, `Console`, `MarkdownView`, `WebView`, `PdfPages`, `AudioPlayer`, `VideoPlayer`… — the Toolbox's Content group.
  *
  * They are widgets like any other (`gui/toolkit`'s `Widget` is their base);
  * this module only groups them.
@@ -46,6 +46,29 @@ export { WebView, type WebViewMessage } from "./internal/widgets/web-view.ts";
 export { MediaPlayer } from "./internal/widgets/media-player.ts";
 export { AudioPlayer } from "./internal/widgets/audio-player.ts";
 export { VideoPlayer } from "./internal/widgets/video-player.ts";
+export {
+  PdfPages,
+  type PdfDocumentInfo,
+  type PdfFindMatch,
+  type PdfFindResults,
+  type PdfFit,
+  type PdfLoadError,
+  type PdfOutlineEntry,
+  type PdfPasswordRequest,
+} from "./internal/widgets/pdf-pages.ts";
+export { PdfThumbnails } from "./internal/widgets/pdf-thumbnails.ts";
+export {
+  Slide,
+  type SlideBackground,
+  type SlideCard,
+  type SlideDocument,
+  type SlideLayer,
+  type SlideMode,
+  type SlideObject,
+  type SlidePlayLink,
+  type SlidePlayNavigation,
+  type SlideTextRun,
+} from "./internal/widgets/slide.ts";
 export type {
   CodeEditorBounds,
   CodeEditorCollaborationId,

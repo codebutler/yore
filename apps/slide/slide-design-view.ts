@@ -20,12 +20,12 @@ import {
   type ReadSignal,
   type Widget,
   Color,
-  colorPaint,
 } from "../../sdk/gui/toolkit.ts";
 import type { SlideDesignItem } from "./slide-adapter.ts";
 import { STACK_MAX, STACK_MIN, STACK_SNAP } from "./slide-model.ts";
 
 import { perfPhase, perfTrace } from "../../sdk/platform/perf-debug.ts";
+import { colorPaint } from "../../sdk/gui/canvas-surface.ts";
 
 interface AuthorState {
   readonly size: DesignSize;

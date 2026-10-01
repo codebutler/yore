@@ -50,26 +50,22 @@ export * from "./lists.ts";
 export * from "./content.ts";
 export * from "./tools.ts";
 export * from "./card-table.ts";
+export * from "./vector.ts";
+export * from "./sheet.ts";
 export * from "./engines.ts";
 export { prefersDark } from "./color-scheme.ts";
 export { prefersReducedMotion } from "./internal/motion-preference.ts";
-export { Sheet } from "./internal/widgets/sheet.ts";
-export { Slide } from "./internal/widgets/slide.ts";
 export { AssistantCharacter } from "./internal/widgets/assistant-character.ts";
 export { FieldGroup } from "./internal/widgets/field-group.ts";
 export { Grid } from "./internal/widgets/grid.ts";
 export { Heading } from "./internal/widgets/heading.ts";
 export { Fieldset } from "./internal/widgets/fieldset.ts";
 export { Legend } from "./internal/widgets/legend.ts";
-export { PdfPages, PDF_THUMB_WIDTH } from "./internal/widgets/pdf-pages.ts";
-export { PdfThumbnails } from "./internal/widgets/pdf-thumbnails.ts";
 export { Article } from "./internal/widgets/article.ts";
 export { Radio } from "./internal/widgets/radio.ts";
 export { InlineCode } from "./internal/widgets/inline-code.ts";
 export { Progress } from "./internal/widgets/progress.ts";
 export { Slider } from "./internal/widgets/slider.ts";
-export { bindKeyed } from "./internal/bind-keyed.ts";
-export { bindWidget } from "./internal/bind-widget.ts";
 export { each } from "./each.ts";
 export { Widget } from "./internal/widgets/widget.ts";
 export { Sizing, effectiveMode } from "./sizing.ts";
@@ -85,7 +81,6 @@ export {
   type CanvasPaintEvent,
   type CanvasUpdateEvent,
 } from "./internal/widgets/canvas.ts";
-export { VectorCanvas } from "./internal/widgets/vector-canvas.ts";
 export { Checkbox } from "./internal/widgets/checkbox.ts";
 export { CheckControl } from "./internal/widgets/check-control.ts";
 export {
@@ -188,28 +183,21 @@ export { Input } from "./internal/widgets/input.ts";
 export {
   Listbox,
   openListbox,
-  type ListboxAnchor,
-  type ListboxDismissPoint,
-  type ListboxHandle,
+  type ListboxDismissRequest,
   type ListboxOptions,
+  type ListboxRowSample,
 } from "./internal/widgets/listbox.ts";
 export {
+  QuickOpen,
   openQuickOpen,
+  type QuickOpenPick,
   type QuickOpenItem,
   type QuickOpenMode,
   type QuickOpenOptions,
 } from "./internal/widgets/quick-open.ts";
 export { fuzzyFilter, fuzzyMatch, type FuzzyMatch } from "../std/fuzzy.ts";
+export { Popover, openPopover, type PopoverOptions } from "./internal/widgets/popover.ts";
 export {
-  Popover,
-  openPopover,
-  type PopoverHandle,
-  type PopoverOptions,
-} from "./internal/widgets/popover.ts";
-export {
-  EDGE_MARGIN,
-  Z_BANDS,
-  computePlacement,
   type Bounds,
   type Placement,
   type Viewport,
@@ -235,7 +223,6 @@ export {
   accentColor,
   backgroundColor,
   buttonColor,
-  colorPaint,
   dangerColor,
   foregroundColor,
   hexColor,
@@ -282,51 +269,12 @@ export type {
   CanvasTransform,
   CanvasShadow,
   CanvasPrimitive,
-  VectorCanvasAction,
-  VectorCanvasBounds,
-  VectorCanvasColor,
-  VectorCanvasColorStop,
-  VectorCanvasDoubleClick,
-  VectorCanvasEffect,
-  VectorCanvasHit,
-  VectorCanvasModifiers,
-  VectorCanvasNode,
-  VectorCanvasPointerSample,
-  VectorCanvasPaint,
-  VectorCanvasPathPoint,
-  VectorCanvasState,
-  VectorCanvasStroke,
-  VectorCanvasTextEdit,
-  VectorCanvasTextEditor,
-  VectorCanvasTransform,
-  SheetAction,
-  SheetCell,
-  SheetCellCommit,
-  SheetCellValue,
-  SheetClear,
-  SheetDocument,
-  SheetFill,
-  SheetImage,
-  SheetImageAction,
-  SheetHistoryAction,
-  SheetPosition,
-  SheetResize,
-  SheetSelection,
-  SheetSelectionChange,
-  SheetState,
   SlideAction,
-  SlideBackground,
-  SlideCard,
-  SlideDocument,
-  SlideLayer,
-  SlideMode,
-  SlideObject,
   SlidePaintChange,
   SlidePaintTool,
   SlideResult,
   SlideState,
   SlideTextEdit,
-  SlideTextRun,
   ExternalDropFile,
   FileDragExport,
   FileDragSource,

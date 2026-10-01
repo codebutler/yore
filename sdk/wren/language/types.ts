@@ -74,6 +74,10 @@ export interface LangMember {
   /** Marked `#deprecated` (the attribute's text, or ""): still works, but
    *  code should move off it. */
   readonly deprecated?: string;
+  /** Reached only from inside its own class (a UserControl's controls,
+   *  F15 Decision 6): completion offers it there alone, and a send from
+   *  anywhere else is the `private-member` error. */
+  readonly private?: true;
 }
 
 /** Who defined a class. "project" is another project the program imports
@@ -405,6 +409,9 @@ export type DiagnosticSeverity = "error" | "warning" | "info";
 export type DiagnosticCode =
   /** A typed receiver's class has no member by that name. */
   | "unknown-member"
+  /** A member only its own class reaches (`LangMember.private`), sent from
+   *  outside that class. */
+  | "private-member"
   /** A name in a type position that no class, record, type parameter or
    *  built-in type answers. */
   | "unknown-type"

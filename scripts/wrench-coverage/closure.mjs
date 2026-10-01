@@ -10,7 +10,7 @@
 // gaps are still open.
 
 /**
- * @typedef {{ id: string, phase: string, detector: string, args?: readonly string[] }} GapDef
+ * @typedef {{ id: string, phase: string, detector: string, args?: readonly string[], note?: string }} GapDef
  * @typedef {{ app: string, kind: string, bucket: "in-scope" | "impossible" | "out-of-scope", gaps: readonly string[] }} AppRow
  * @typedef {{ gaps: readonly GapDef[], apps: readonly AppRow[] }} Ledger
  */

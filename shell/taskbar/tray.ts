@@ -22,7 +22,6 @@ import {
   Canvas,
   Glyph,
   accentColor,
-  bindWidget,
   computed,
   each,
   effect,
@@ -36,6 +35,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { prefersReducedMotion } from "../../sdk/gui/internal/motion-preference.ts";
 import { blitCanvasPixels } from "../../sdk/gui/canvas-surface.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 type TrayView = {
   readonly icon: TrayIcon;

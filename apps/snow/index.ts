@@ -16,8 +16,9 @@
 // type surface stays local to Snow below.
 
 import { registerLayer, type GridDrawState, getObstacleRects } from "../../sdk/system/wallpaper.ts";
-import { colorPaint, rgbColor } from "../../sdk/gui/toolkit.ts";
+import { rgbColor } from "../../sdk/gui/toolkit.ts";
 import { pushHandler } from "../../sdk/system/keyboard.ts";
+import { colorPaint } from "../../sdk/gui/canvas-surface.ts";
 
 interface MatterVector {
   x: number;

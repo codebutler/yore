@@ -7,7 +7,8 @@
 
 import { registerLayer, type GridDrawState } from "../../sdk/system/wallpaper.ts";
 import { pushHandler } from "../../sdk/system/keyboard.ts";
-import { colorPaint, rgbColor } from "../../sdk/gui/toolkit.ts";
+import { rgbColor } from "../../sdk/gui/toolkit.ts";
+import { colorPaint } from "../../sdk/gui/canvas-surface.ts";
 
 const TRAIL_MIN = 8;
 const TRAIL_MAX = 22;

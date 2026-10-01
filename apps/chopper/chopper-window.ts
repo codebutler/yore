@@ -23,8 +23,13 @@ import {
   onPeerLeft,
 } from "./net.ts";
 import type { ChopperMenuAction, ChopperView } from "./view.ts";
-import { colorPaint, accentColor, foregroundColor } from "../../sdk/gui/toolkit.ts";
-import { canvasClientBox, canvasScene, fitCanvasBacking } from "../../sdk/gui/canvas-surface.ts";
+import { accentColor, foregroundColor } from "../../sdk/gui/toolkit.ts";
+import {
+  canvasClientBox,
+  canvasScene,
+  colorPaint,
+  fitCanvasBacking,
+} from "../../sdk/gui/canvas-surface.ts";
 
 const STATE_HZ = 20;
 

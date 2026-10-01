@@ -1,4 +1,3 @@
-import { colorPaint } from "../../gui/toolkit.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -15,6 +14,7 @@ import { themePalette } from "../theme-palette.ts";
 import { CORE_FONT_ASSETS } from "../font-assets.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
+import { colorPaint } from "../../gui/canvas-surface.ts";
 
 const kit = await init({
   locateFile: (name) =>

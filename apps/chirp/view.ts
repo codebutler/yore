@@ -25,7 +25,6 @@ import {
   TextArea,
   VideoPlayer,
   AudioPlayer,
-  bindWidget,
   each,
   em,
   accentColor as accent,
@@ -102,6 +101,7 @@ import {
   openChirpSettings,
 } from "./chirp-window.ts";
 import type { ChirpEvent, ChirpStore, Notification } from "./store.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 const TABS = [
   { value: "following", label: "Following" },

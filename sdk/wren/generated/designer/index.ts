@@ -65,6 +65,8 @@ import { NavGroupDesign } from "./NavGroup.ts";
 import { NoticeDesign } from "./Notice.ts";
 import { PanelDesign } from "./Panel.ts";
 import { ParagraphDesign } from "./Paragraph.ts";
+import { PdfPagesDesign } from "./PdfPages.ts";
+import { PdfThumbnailsDesign } from "./PdfThumbnails.ts";
 import { PictureBoxDesign } from "./PictureBox.ts";
 import { PrintHostDesign } from "./PrintHost.ts";
 import { ProgressDesign } from "./Progress.ts";
@@ -79,7 +81,9 @@ import { SelectDesign } from "./Select.ts";
 import { SelectListDesign } from "./SelectList.ts";
 import { ShapeDesign } from "./Shape.ts";
 import { ShareStatusDesign } from "./ShareStatus.ts";
+import { SheetDesign } from "./Sheet.ts";
 import { SidebarDesign } from "./Sidebar.ts";
+import { SlideDesign } from "./Slide.ts";
 import { SliderDesign } from "./Slider.ts";
 import { SpacerDesign } from "./Spacer.ts";
 import { SpanDesign } from "./Span.ts";
@@ -103,6 +107,7 @@ import { ToolbarSeparatorDesign } from "./ToolbarSeparator.ts";
 import { ToolButtonDesign } from "./ToolButton.ts";
 import { ToolPaletteDesign } from "./ToolPalette.ts";
 import { TreeDesign } from "./Tree.ts";
+import { VectorCanvasDesign } from "./VectorCanvas.ts";
 import { VideoPlayerDesign } from "./VideoPlayer.ts";
 import { ViewToggleDesign } from "./ViewToggle.ts";
 import { VirtualListDesign } from "./VirtualList.ts";
@@ -175,6 +180,8 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   NoticeDesign,
   PanelDesign,
   ParagraphDesign,
+  PdfPagesDesign,
+  PdfThumbnailsDesign,
   PictureBoxDesign,
   PrintHostDesign,
   ProgressDesign,
@@ -189,7 +196,9 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   SelectListDesign,
   ShapeDesign,
   ShareStatusDesign,
+  SheetDesign,
   SidebarDesign,
+  SlideDesign,
   SliderDesign,
   SpacerDesign,
   SpanDesign,
@@ -213,6 +222,7 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   ToolButtonDesign,
   ToolPaletteDesign,
   TreeDesign,
+  VectorCanvasDesign,
   VideoPlayerDesign,
   ViewToggleDesign,
   VirtualListDesign,

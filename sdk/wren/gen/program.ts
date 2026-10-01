@@ -2253,10 +2253,11 @@ export function readProgram(
       c.constructor !== null &&
       isA(c, "Widget") &&
       // A window, and a floating surface over the desktop (Surface, Overlay,
-      // Popover), is a root a program opens, not a control on a form.
+      // Popover, Listbox), is a root a program opens, not a control on a form.
       !isA(c, "Window") &&
       !isA(c, "Surface") &&
-      !isA(c, "Popover");
+      !isA(c, "Popover") &&
+      !isA(c, "Listbox");
     if (placeable && !c.control) c.control = { spec: "", category: "General" };
     else if (!placeable && c.control)
       problems.push(

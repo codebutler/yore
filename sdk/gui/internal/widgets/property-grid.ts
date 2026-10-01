@@ -1245,19 +1245,18 @@ export class PropertyGrid extends Box {
           {
             anchor: sample.bounds,
             content: body,
-            anchorId: open.id,
+            trigger: open,
             placement: "bottom-end",
             band: "menu",
             // Escape and a click away land here: abandon, unless OK already
             // settled it. `current` differs from `start` only if previews ran.
-            onDismiss: () => {
-              if (!settled && current !== start) finish("cancel");
-              settled = true;
-              close = null;
-            },
           },
           open.requireEnvironment(),
-        );
+        ).onDismiss(() => {
+          if (!settled && current !== start) finish("cancel");
+          settled = true;
+          close = null;
+        });
         close = () => handle.close();
         built.focus();
       });

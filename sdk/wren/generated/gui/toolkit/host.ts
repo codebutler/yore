@@ -2106,6 +2106,91 @@ export const membersInput = (o: M.Input): ClassImpl<typeof D.Input> => {
   };
 };
 export const wrapInput = handleClass(D.Input, M.Input, membersInput);
+export const membersListbox = (o: M.Listbox): ClassImpl<typeof D.Listbox> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      openOverlay: (_a, c) => {
+        o.openOverlay(c.environment);
+      },
+      rows: (a, _c) => {
+        o.rows(a.rows.map((x) => wrapWidget.unwrap(x)));
+      },
+      highlight: (a, _c) => {
+        o.highlight(a.index);
+      },
+      close: (_a, _c) => {
+        o.close();
+      },
+    },
+    events: {
+      ...base.events,
+      Activate: (fire) => {
+        o.onActivate((p0) => {
+          fire({ e: { index: p0.index } });
+        });
+      },
+      Hover: (fire) => {
+        o.onHover((p0) => {
+          fire({ e: { index: p0.index } });
+        });
+      },
+      DismissRequest: (fire) => {
+        o.onDismissRequest((p0) => {
+          fire({ e: { x: p0.x, y: p0.y } });
+        });
+      },
+      Dismiss: (fire) => {
+        o.onDismiss(() => {
+          fire({ e: {} });
+        });
+      },
+    },
+  };
+};
+export const wrapListbox = handleClass(D.Listbox, M.Listbox, membersListbox);
+export const membersQuickOpen = (o: M.QuickOpen): ClassImpl<typeof D.QuickOpen> => {
+  const base = membersPopover(o);
+  return {
+    props: { ...base.props },
+    methods: { ...base.methods },
+    events: {
+      ...base.events,
+      Pick: (fire) => {
+        o.onPick((p0) => {
+          fire({ e: { id: p0.id } });
+        });
+      },
+    },
+  };
+};
+export const wrapQuickOpen = handleClass(D.QuickOpen, M.QuickOpen, membersQuickOpen);
+export const membersPopover = (o: M.Popover): ClassImpl<typeof D.Popover> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      openOverlay: (_a, c) => {
+        o.openOverlay(c.environment);
+      },
+      close: (_a, _c) => {
+        o.close();
+      },
+    },
+    events: {
+      ...base.events,
+      Dismiss: (fire) => {
+        o.onDismiss(() => {
+          fire({ e: {} });
+        });
+      },
+    },
+  };
+};
+export const wrapPopover = handleClass(D.Popover, M.Popover, membersPopover);
 export const membersIconButton = (o: M.IconButton): ClassImpl<typeof D.IconButton> => {
   const base = membersGhostButton(o);
   return {
@@ -2161,11 +2246,74 @@ export const wrapBold = handleClass(D.Bold, M.Bold, membersBold);
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
   implement(D.Toolkit, {
+    prefersReducedMotion: (_a, c) => M.prefersReducedMotion(c.environment),
     recentColors: (_a, _c) => {
       const r = M.recentColors();
       return r.map((x) => x);
     },
     resolveColorHex: (a, c) => M.resolveColorHex(revive(T_Color, a.color), c.environment),
+    openListbox: (a, c) => {
+      const r = M.openListbox(
+        ((r) => ({ ...compact(r), anchor: wrapWidget.unwrap(r.anchor) }))(a.options),
+        c.environment,
+      );
+      return wrapListbox.wrap(r);
+    },
+    openQuickOpen: (a, c) => {
+      const r = M.openQuickOpen(
+        ((r) => ({
+          ...compact(r),
+          anchor: compact(r.anchor),
+          items: r.items.map((x) => ((r) => ({ ...compact(r) }))(x)),
+          modes:
+            r?.modes == null
+              ? undefined
+              : r.modes.map((x) =>
+                  ((r) => ({
+                    ...compact(r),
+                    items: r.items.map((x) => ((r) => ({ ...compact(r) }))(x)),
+                  }))(x),
+                ),
+        }))(a.options),
+        c.environment,
+      );
+      return wrapQuickOpen.wrap(r);
+    },
+    openPopover: (a, c) => {
+      const r = M.openPopover(
+        ((r) => ({
+          ...compact(r),
+          anchor: compact(r.anchor),
+          content: wrapWidget.unwrap(r.content),
+          trigger: r?.trigger == null ? undefined : wrapWidget.unwrap(r.trigger),
+        }))(a.options),
+        c.environment,
+      );
+      return wrapPopover.wrap(r);
+    },
+    autoLength: (_a, _c) => M.autoLength(),
+    contentLength: (_a, _c) => M.contentLength(),
+    em: (a, _c) => M.em(a.value),
+    fr: (a, _c) => M.fr(a.value),
+    maxContentLength: (_a, _c) => M.maxContentLength(),
+    percent: (a, _c) => M.percent(a.value),
+    px: (a, _c) => M.px(a.value),
+    viewportHeight: (a, _c) => M.viewportHeight(a.value),
+    viewportWidth: (a, _c) => M.viewportWidth(a.value),
+    accentColor: (a, _c) => M.accentColor(opt(a.opacity)),
+    backgroundColor: (a, _c) => M.backgroundColor(opt(a.opacity)),
+    buttonColor: (_a, _c) => M.buttonColor(),
+    dangerColor: (a, _c) => M.dangerColor(opt(a.opacity)),
+    foregroundColor: (a, _c) => M.foregroundColor(opt(a.opacity)),
+    hexColor: (a, _c) => M.hexColor(a.value, opt(a.opacity)),
+    inputColor: (_a, _c) => M.inputColor(),
+    rgbColor: (a, _c) => M.rgbColor(a.red, a.green, a.blue, opt(a.opacity)),
+    shareColor: (a, _c) => M.shareColor(opt(a.opacity)),
+    ch: (a, _c) => M.ch(a.value),
+    successColor: (a, _c) => M.successColor(opt(a.opacity)),
+    transparentColor: (_a, _c) => M.transparentColor(),
+    warningColor: (a, _c) => M.warningColor(opt(a.opacity)),
+    windowColor: (_a, _c) => M.windowColor(),
   }),
   constructorsOf(D.AssistantCharacter, {
     new: (_a, _c) => wrapAssistantCharacter.wrap(new M.AssistantCharacter()),
@@ -2458,6 +2606,25 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.Input, {
     new: (a, _c) =>
       wrapInput.wrap(new M.Input(((r) => (r == null ? undefined : { ...compact(r) }))(a.opts))),
+  }),
+  constructorsOf(D.Listbox, {
+    new: (a, _c) =>
+      wrapListbox.wrap(
+        new M.Listbox(((r) => ({ ...compact(r), anchor: wrapWidget.unwrap(r.anchor) }))(a.options)),
+      ),
+  }),
+  constructorsOf(D.Popover, {
+    new: (a, _c) =>
+      wrapPopover.wrap(
+        new M.Popover(
+          ((r) => ({
+            ...compact(r),
+            anchor: compact(r.anchor),
+            content: wrapWidget.unwrap(r.content),
+            trigger: r?.trigger == null ? undefined : wrapWidget.unwrap(r.trigger),
+          }))(a.options),
+        ),
+      ),
   }),
   constructorsOf(D.IconButton, {
     new: (a, _c) => wrapIconButton.wrap(new M.IconButton(opt(a.icon), opt(a.label))),

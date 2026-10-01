@@ -2574,7 +2574,7 @@ A spreadsheet: its cells by address, its column widths and row heights, and its 
 
 - `version` — `version as Num`. The document format's version (1).
 - `cells` — `cells as Map(of String, SheetCell)`. The cells that have something in them, by address ("A1").
-- `cols` — `cols as Map(of String, Num)`. Column widths in pixels, by column number; others are the default.
+- `cols` — `cols as Map(of String, Num)`. Column widths in pixels, by column letter ("A"); others are the default.
 - `rows` — `rows as Map(of String, Num)`. Row heights in pixels, by row number; others are the default.
 - `images` — `images as List(of SheetImage)`. Images floating over the cells.
 

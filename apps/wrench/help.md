@@ -1723,7 +1723,10 @@ History, Export ▸ Markdown, Web Page and PDF, and YoreLink sharing), and
 document, a toolbar of bold, italic, underline and lists that holds down what
 is on at the caret, and Export ▸ Web Page), **Star Rating** (a UserControl
 placed twice, each keeping its own stars, raising Changed to the form),
-**Review Controls** (a Controls pack: Rating and Scale) and **Dinner Review**
+**Ledger** (a budget in a Sheet: a JSON document of what was typed in
+each cell, its formulas, `=SUM(B2:B5)` and the like, worked out by a Wren
+module, shared cell by cell, exported as CSV), **Review Controls** (a
+Controls pack: Rating and Scale) and **Dinner Review**
 (places them from the pack; opening it puts the pack in
 `Library/Wrench/Controls` if it is not there yet).
 

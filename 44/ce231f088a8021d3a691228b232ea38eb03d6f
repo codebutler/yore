@@ -1,0 +1,88 @@
+sdk/wren/generated/designer/CodeBlock.ts
+  s_4086329d1bda4c::t_a25645c9a68686 119-129
+  s_4086329d1bda4c::t_707656ee104250 118
+sdk/wren/generated/designer/FieldLabel.ts
+  s_4086329d1bda4c::t_a25645c9a68686 119-129
+  s_4086329d1bda4c::t_3f22c5a3736984 118
+sdk/wren/generated/designer/Bold.ts
+  s_4086329d1bda4c::t_a25645c9a68686 119-129
+  s_4086329d1bda4c::t_c1b239e93091a7 118
+sdk/gui/internal/widgets/status-toggle.ts
+  s_4086329d1bda4c::t_d1ee67ec2c2d73 44
+sdk/wren/generated/designer/LabeledToolButton.ts
+  s_4086329d1bda4c::t_a25645c9a68686 109-126
+sdk/gui/internal/widgets/icon-grid-label.ts
+  s_4086329d1bda4c::t_d7de7bedbebe08 16
+sdk/wren/generated/designer/GhostButton.ts
+  s_4086329d1bda4c::t_a25645c9a68686 13
+sdk/gui/internal/widgets/field-label.ts
+  s_4086329d1bda4c::t_d7de7bedbebe08 14
+sdk/gui/card-table.ts
+  s_4086329d1bda4c::t_d1ee67ec2c2d73 149
+sdk/gui/internal/widgets/ghost-button.ts
+  s_4086329d1bda4c::t_d1ee67ec2c2d73 9
+docs/wren/SIGNATURES.md
+  s_4086329d1bda4c::t_a25645c9a68686 16-23,108-109,112-113,418-419,421-422
+sdk/gui/internal/widgets/code-block.ts
+  s_4086329d1bda4c::t_d7de7bedbebe08 14
+sdk/wren/generated/gui/bars/ToolButton.ts
+  s_4086329d1bda4c::t_a25645c9a68686 24-28,39-45
+sdk/gui/internal/widgets/inline-code.ts
+  s_4086329d1bda4c::t_d7de7bedbebe08 16
+sdk/wren/generated/designer/MarkdownView.ts
+  s_4086329d1bda4c::t_a25645c9a68686 110-120
+  s_4086329d1bda4c::t_bc2d566d85a6e3 109
+sdk/wren/generated/gui/bars/LabeledToolButton.ts
+  s_4086329d1bda4c::t_a25645c9a68686 4,22-40
+sdk/wren/generated/designer/InlineCode.ts
+  s_4086329d1bda4c::t_a25645c9a68686 119-129
+  s_4086329d1bda4c::t_626a1f59f08cdc 118
+sdk/wren/generated/gui/content/host.ts
+  s_4086329d1bda4c::t_a25645c9a68686 345-348
+sdk/wren/generated/designer/CardTableButton.ts
+  s_4086329d1bda4c::t_a25645c9a68686 13
+sdk/gui/internal/widgets/labeled-tool-button.ts
+  s_4086329d1bda4c::t_d1ee67ec2c2d73 20,24-28,32-35,51-84
+sdk/gui/internal/widgets/markdown-view.ts
+  s_4086329d1bda4c::t_a25645c9a68686 28-33
+  s_4086329d1bda4c::t_d0a5e3058679b2 176-177,195,200-216
+  s_4086329d1bda4c::t_310a6b168b5389 217
+sdk/gui/internal/widgets/bold.ts
+  s_4086329d1bda4c::t_d7de7bedbebe08 15
+sdk/gui/internal/widgets/tool-button.ts
+  s_4086329d1bda4c::t_3d0cf8b2155f21 41,56,70-91,100-105
+docs/wren/declarations/gui/content.wren
+  s_4086329d1bda4c::t_a25645c9a68686 552-559,563-569
+  s_4086329d1bda4c::t_4fb23938e9c5a8 570
+docs/wren/declarations/gui/bars.wren
+  s_4086329d1bda4c::t_a25645c9a68686 63-86,284-291,304-309
+  s_4086329d1bda4c::t_41a65bd1364222 310
+sdk/wren/generated/designer/IconGridLabel.ts
+  s_4086329d1bda4c::t_a25645c9a68686 119-129
+  s_4086329d1bda4c::t_0ddd18230bd864 118
+sdk/platform/renderer/dom-styled-text.ts
+  s_4086329d1bda4c::t_55f9b04b73d02f 129-139
+sdk/wren/generated/gui/bars/host.ts
+  s_4086329d1bda4c::t_a25645c9a68686 18-32,165-168
+sdk/wren/generated/gui/content/MarkdownView.ts
+  s_4086329d1bda4c::t_a25645c9a68686 4,26-32,37-47
+sdk/wren/generated/designer/ToolButton.ts
+  s_4086329d1bda4c::t_a25645c9a68686 13,109-117
+  s_4086329d1bda4c::t_7043c572272e19 118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "44ce231f088a8021d3a691228b232ea38eb03d6f",
+  "prompts": {},
+  "sessions": {
+    "s_4086329d1bda4c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f6cb0132-d760-4e8f-8fc5-e292f1aacf22",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

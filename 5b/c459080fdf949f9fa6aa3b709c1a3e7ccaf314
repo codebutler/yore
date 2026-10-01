@@ -1,0 +1,95 @@
+apps/wrench/project-properties-view.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 591
+sdk/wren/gen/program.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 1386-1410
+sdk/wren/bindings/designer.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 65-75
+docs/wren/SIGNATURES.md
+  s_5565e106dc5a2c::t_88ecdd57026ef8 3637,3639-3643,3648-3649,3655-3656
+apps/spin/view.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 393,395
+sdk/wren/gen/tags.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 29-32,37,220-233
+sdk/gui/internal/widgets/tabbed-pane.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 10,12,14-17,19-24,26-32,36,44,47-50,64,67-68,72-73,77,122-127,134-139,141
+apps/settings-network/view.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 916
+apps/scribe/view.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 750-751
+sdk/gui/internal/widgets/tab-strip-overflow.test.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 80,84,87,91,93
+.claude/rules/wren.md
+  s_5565e106dc5a2c::t_88ecdd57026ef8 931
+sdk/wren/generated/designer/TabbedPane.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 20,22-34,130-139
+sdk/wren/runtime/run-view.test.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 207-243
+sdk/wren/runtime/controls/registry.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 87-88,110
+.claude/rules/gui-apps.md
+  s_5565e106dc5a2c::t_88ecdd57026ef8 742-752,760-763
+apps/wrench/new-project-view.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 353
+sdk/wren/generated/gui/toolkit/TabbedPane.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 14-15,38,43,46,57-64,66,92-98
+apps/help/view.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 449
+apps/internals/view-bus.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 12,55
+apps/executor/hub-view.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 247
+apps/wrench/view.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 113-114,1339-1350,1356,1359-1360
+sdk/gui/internal/widgets/design-surface.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 471-473
+sdk/gui/internal/widgets/tabbed-pane.test.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 25-26,32,51,65-66,81,96-97,110,127-128
+sdk/wren/runtime/form-model.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 548-561
+sdk/wren/gen/gen.test.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 140,148-157
+  s_5565e106dc5a2c::t_eec1a74e0d5d6a 158-159
+sdk/wren/generated/gui/toolkit/host.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 1831-1835
+sdk/wren/runtime/run-view.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 45,335
+apps/viewer/view.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 267
+sdk/wren/runtime/controls/types.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 146-148
+apps/internals/view-network.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 11,64
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 194-206
+apps/internals/view-catalog.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 10,32
+docs/wren/declarations/gui/toolkit.wren
+  s_5565e106dc5a2c::t_88ecdd57026ef8 2520,2522-2523,2526-2527,2530-2531,2534-2538,2557-2558,2561-2562,2582-2583,2586-2587
+sdk/platform/renderer/skia-connected-tabs.test.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 41,69-70
+sdk/wren/gen/ir.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 194-202
+apps/settings-yorenet/view.ts
+  s_5565e106dc5a2c::t_88ecdd57026ef8 121
+sdk/wren/runtime/controls/widget-control.ts
+  s_5565e106dc5a2c::t_c62b77091ae7c7 578-580
+  s_5565e106dc5a2c::t_88ecdd57026ef8 377-380,546,571-577,581-584,605-610,612
+apps/help/sdk-index.json
+  s_5565e106dc5a2c::t_8531a4fdb2bd58 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "5bc459080fdf949f9fa6aa3b709c1a3e7ccaf314",
+  "prompts": {},
+  "sessions": {
+    "s_5565e106dc5a2c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a0e43aa6-460b-46b2-bc2e-26b68e2db4b2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

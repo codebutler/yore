@@ -247,7 +247,9 @@ function encode(expr: string, type: WrenType): string {
     case "bytes":
       return `Refs_.byteText(${expr})`;
     case "value":
-      return `(${expr} == null ? null : ${expr}.toMap_)`;
+      // A Map literal may stand for a value (an item of a scene's list): it
+      // crosses as it is, any values inside it written by their fields.
+      return `(${expr} is Value_ ? ${expr}.toMap_ : ${expr})`;
     case "fn":
       return `(${expr} == null ? null : Callbacks_.add(${expr}, ${fnDecoder(type.params ?? {})}))`;
     case "list":

@@ -50,6 +50,7 @@ export * from "./lists.ts";
 export * from "./content.ts";
 export * from "./tools.ts";
 export * from "./card-table.ts";
+export * from "./vector.ts";
 export * from "./engines.ts";
 export { prefersDark } from "./color-scheme.ts";
 export { prefersReducedMotion } from "./internal/motion-preference.ts";
@@ -88,7 +89,6 @@ export {
   type CanvasUpdateEvent,
 } from "./internal/widgets/canvas.ts";
 export { PainterWorker } from "./internal/widgets/painter-worker.ts";
-export { VectorCanvas } from "./internal/widgets/vector-canvas.ts";
 export { Checkbox } from "./internal/widgets/checkbox.ts";
 export { CheckControl } from "./internal/widgets/check-control.ts";
 export {
@@ -285,23 +285,6 @@ export type {
   CanvasTransform,
   CanvasShadow,
   CanvasPrimitive,
-  VectorCanvasAction,
-  VectorCanvasBounds,
-  VectorCanvasColor,
-  VectorCanvasColorStop,
-  VectorCanvasDoubleClick,
-  VectorCanvasEffect,
-  VectorCanvasHit,
-  VectorCanvasModifiers,
-  VectorCanvasNode,
-  VectorCanvasPointerSample,
-  VectorCanvasPaint,
-  VectorCanvasPathPoint,
-  VectorCanvasState,
-  VectorCanvasStroke,
-  VectorCanvasTextEdit,
-  VectorCanvasTextEditor,
-  VectorCanvasTransform,
   SheetAction,
   SheetCell,
   SheetCellCommit,

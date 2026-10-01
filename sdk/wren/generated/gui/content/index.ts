@@ -10,6 +10,7 @@ import { WebView } from "./WebView.ts";
 import { MediaPlayer } from "./MediaPlayer.ts";
 import { AudioPlayer } from "./AudioPlayer.ts";
 import { VideoPlayer } from "./VideoPlayer.ts";
+import { Slide } from "./Slide.ts";
 import { CodeEditorSelection } from "./CodeEditorSelection.ts";
 import { CodeEditorSelectionRange } from "./CodeEditorSelectionRange.ts";
 import { CodeEditorHistory } from "./CodeEditorHistory.ts";
@@ -26,7 +27,14 @@ import { RichTextInputSample } from "./RichTextInputSample.ts";
 import { RichTextContextMenuRequest } from "./RichTextContextMenuRequest.ts";
 import { RichTextEmbedClick } from "./RichTextEmbedClick.ts";
 import { RichTextEmbedGeometry } from "./RichTextEmbedGeometry.ts";
+import { SlideDocument } from "./SlideDocument.ts";
+import { SlidePlayLink } from "./SlidePlayLink.ts";
+import { SlidePlayNavigation } from "./SlidePlayNavigation.ts";
 import { CodeEditorHistoryStep } from "./CodeEditorHistoryStep.ts";
+import { SlideBackground } from "./SlideBackground.ts";
+import { SlideCard } from "./SlideCard.ts";
+import { SlideObject } from "./SlideObject.ts";
+import { SlideTextRun } from "./SlideTextRun.ts";
 import { CodeEditorChangeEvent } from "./CodeEditorChangeEvent.ts";
 import { CodeEditorUserEditEvent } from "./CodeEditorUserEditEvent.ts";
 import { CodeEditorToggleBreakpointEvent } from "./CodeEditorToggleBreakpointEvent.ts";
@@ -43,6 +51,7 @@ import { WebViewLoadEvent } from "./WebViewLoadEvent.ts";
 import { MediaPlayerLoadedEvent } from "./MediaPlayerLoadedEvent.ts";
 import { MediaPlayerTimeEvent } from "./MediaPlayerTimeEvent.ts";
 import { MediaPlayerPlayingChangeEvent } from "./MediaPlayerPlayingChangeEvent.ts";
+import { SlidePlayStopEvent } from "./SlidePlayStopEvent.ts";
 export {
   CodeEditor,
   Console,
@@ -52,6 +61,7 @@ export {
   MediaPlayer,
   AudioPlayer,
   VideoPlayer,
+  Slide,
   CodeEditorSelection,
   CodeEditorSelectionRange,
   CodeEditorHistory,
@@ -68,7 +78,14 @@ export {
   RichTextContextMenuRequest,
   RichTextEmbedClick,
   RichTextEmbedGeometry,
+  SlideDocument,
+  SlidePlayLink,
+  SlidePlayNavigation,
   CodeEditorHistoryStep,
+  SlideBackground,
+  SlideCard,
+  SlideObject,
+  SlideTextRun,
   CodeEditorChangeEvent,
   CodeEditorUserEditEvent,
   CodeEditorToggleBreakpointEvent,
@@ -85,9 +102,10 @@ export {
   MediaPlayerLoadedEvent,
   MediaPlayerTimeEvent,
   MediaPlayerPlayingChangeEvent,
+  SlidePlayStopEvent,
 };
 
-/** `import "gui/content" for CodeEditor, Console, MarkdownView, RichTextEditor, WebView, MediaPlayer, AudioPlayer, VideoPlayer, CodeEditorSelection, CodeEditorSelectionRange, CodeEditorHistory, CodeEditorHover, CodeEditorBounds, ConsoleSubmission, ConsoleEntry, RichTextHtmlNode, RichTextSelection, RichTextFormatState, RichTextLinkInfo, RichTextEmbedInfo, RichTextInputSample, RichTextContextMenuRequest, RichTextEmbedClick, RichTextEmbedGeometry, CodeEditorHistoryStep, CodeEditorChangeEvent, CodeEditorUserEditEvent, CodeEditorToggleBreakpointEvent, CodeEditorBreakpointsMovedEvent, CodeEditorSubmitEvent, CodeEditorHistoryStepEvent, CodeEditorCompletionChangeEvent, CodeEditorCodeActionClickEvent, ConsoleHistoryChangeEvent, ConsolePromptChangeEvent, RichTextEditorKeysEvent, WebViewFormEvent, WebViewLoadEvent, MediaPlayerLoadedEvent, MediaPlayerTimeEvent, MediaPlayerPlayingChangeEvent` */
+/** `import "gui/content" for CodeEditor, Console, MarkdownView, RichTextEditor, WebView, MediaPlayer, AudioPlayer, VideoPlayer, Slide, CodeEditorSelection, CodeEditorSelectionRange, CodeEditorHistory, CodeEditorHover, CodeEditorBounds, ConsoleSubmission, ConsoleEntry, RichTextHtmlNode, RichTextSelection, RichTextFormatState, RichTextLinkInfo, RichTextEmbedInfo, RichTextInputSample, RichTextContextMenuRequest, RichTextEmbedClick, RichTextEmbedGeometry, SlideDocument, SlidePlayLink, SlidePlayNavigation, CodeEditorHistoryStep, SlideBackground, SlideCard, SlideObject, SlideTextRun, CodeEditorChangeEvent, CodeEditorUserEditEvent, CodeEditorToggleBreakpointEvent, CodeEditorBreakpointsMovedEvent, CodeEditorSubmitEvent, CodeEditorHistoryStepEvent, CodeEditorCompletionChangeEvent, CodeEditorCodeActionClickEvent, ConsoleHistoryChangeEvent, ConsolePromptChangeEvent, RichTextEditorKeysEvent, WebViewFormEvent, WebViewLoadEvent, MediaPlayerLoadedEvent, MediaPlayerTimeEvent, MediaPlayerPlayingChangeEvent, SlidePlayStopEvent` */
 export const MODULE = {
   path: "gui/content",
   file: "sdk/gui/content.ts",
@@ -100,6 +118,7 @@ export const MODULE = {
     MediaPlayer,
     AudioPlayer,
     VideoPlayer,
+    Slide,
     CodeEditorSelection,
     CodeEditorSelectionRange,
     CodeEditorHistory,
@@ -116,7 +135,14 @@ export const MODULE = {
     RichTextContextMenuRequest,
     RichTextEmbedClick,
     RichTextEmbedGeometry,
+    SlideDocument,
+    SlidePlayLink,
+    SlidePlayNavigation,
     CodeEditorHistoryStep,
+    SlideBackground,
+    SlideCard,
+    SlideObject,
+    SlideTextRun,
     CodeEditorChangeEvent,
     CodeEditorUserEditEvent,
     CodeEditorToggleBreakpointEvent,
@@ -133,5 +159,6 @@ export const MODULE = {
     MediaPlayerLoadedEvent,
     MediaPlayerTimeEvent,
     MediaPlayerPlayingChangeEvent,
+    SlidePlayStopEvent,
   ] as readonly AnyDesc[],
 } as const;

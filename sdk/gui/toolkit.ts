@@ -55,7 +55,6 @@ export * from "./engines.ts";
 export { prefersDark } from "./color-scheme.ts";
 export { prefersReducedMotion } from "./internal/motion-preference.ts";
 export { Sheet } from "./internal/widgets/sheet.ts";
-export { Slide } from "./internal/widgets/slide.ts";
 export { AssistantCharacter } from "./internal/widgets/assistant-character.ts";
 export { FieldGroup } from "./internal/widgets/field-group.ts";
 export { Grid } from "./internal/widgets/grid.ts";
@@ -298,18 +297,11 @@ export type {
   SheetSelectionChange,
   SheetState,
   SlideAction,
-  SlideBackground,
-  SlideCard,
-  SlideDocument,
-  SlideLayer,
-  SlideMode,
-  SlideObject,
   SlidePaintChange,
   SlidePaintTool,
   SlideResult,
   SlideState,
   SlideTextEdit,
-  SlideTextRun,
   ExternalDropFile,
   FileDragExport,
   FileDragSource,

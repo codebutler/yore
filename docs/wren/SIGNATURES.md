@@ -494,6 +494,33 @@ Plays a video, scaled to fit its box, with the player's own controls.
 - `static new()` (Wren) — `new()`. A player with nothing loaded; the picture fits inside its box.
 - `fit(_)` → `gui/content.VideoPlayer.fit` — `fit(value as "contain" or "cover" or "fill")`. How the picture fills the box: all of it inside (`contain`), the box covered (`cover`, cropping), or stretched (`fill`).
 
+## Slide (class is Widget, import "gui/content")
+
+A card stack's player: shows a `SlideDocument`'s cards, plays it in the window (`mode("present")`: buttons follow their links and `onPlayLink`/`onPlayNavigation` report them), presents it full screen and exports it as a PDF. Authoring a stack is Slide's own designer, not this player.
+
+- `static new()` (Wren) — `new()`. A player showing `document` (an empty 640×400 stack when none).
+- `static new(_)` (Wren) — `new(document as SlideDocument)`. A player showing `document` (an empty 640×400 stack when none).
+- `document` (Wren) — `document as SlideDocument`. Shows a stack: its size, backgrounds and cards.
+- `document=(_)` (Wren) — `document=(value as SlideDocument)`. Shows a stack: its size, backgrounds and cards.
+- `activeCard` (Wren) — `activeCard as Num`. Shows a card (0 is the first; kept within the stack).
+- `activeCard=(_)` (Wren) — `activeCard=(value as Num)`. Shows a card (0 is the first; kept within the stack).
+- `mode` (Wren) — `mode as "author" or "present"`. `"present"` plays the stack in the window (buttons follow their links); `"author"` shows the card still.
+- `mode=(_)` (Wren) — `mode=(value as "author" or "present")`. `"present"` plays the stack in the window (buttons follow their links); `"author"` shows the card still.
+- `document(_)` → `gui/content.Slide.document` — `document(document as SlideDocument)`. Shows a stack: its size, backgrounds and cards.
+- `getDocument()` → `gui/content.Slide.getDocument` — `getDocument() as SlideDocument`. The stack it shows.
+- `activeCard(_)` → `gui/content.Slide.activeCard` — `activeCard(card as Num)`. Shows a card (0 is the first; kept within the stack).
+- `getActiveCard()` → `gui/content.Slide.getActiveCard` — `getActiveCard() as Num`. The card it shows (0 is the first).
+- `mode(_)` → `gui/content.Slide.mode` — `mode(mode as "author" or "present")`. `"present"` plays the stack in the window (buttons follow their links); `"author"` shows the card still.
+- `getMode()` → `gui/content.Slide.getMode` — `getMode() as "author" or "present"`. Whether it plays the stack or shows a card still.
+- `startPresentation(_)` → `gui/content.Slide.startPresentation` — `startPresentation(document as SlideDocument)`. Presents a stack full screen, from a card (0 is the first): arrows and clicks move through it, and Escape ends it (`onPlayStop`).
+- `startPresentation(_,_)` → `gui/content.Slide.startPresentation` — `startPresentation(document as SlideDocument, card as Num)`. Presents a stack full screen, from a card (0 is the first): arrows and clicks move through it, and Escape ends it (`onPlayStop`).
+- `navigatePresentation(_)` → `gui/content.Slide.navigatePresentation` — `navigatePresentation(card as Num)`. Moves the presentation to a card (0 is the first).
+- `stopPresentation()` → `gui/content.Slide.stopPresentation` — `stopPresentation()`. Ends the presentation.
+- `exportPdf(_)` → `gui/content.Slide.exportPdf` — `exportPdf(document as SlideDocument) as Bytes`. A stack as a PDF file's bytes, one page per card.
+- `onPlayLink(_)` → `gui/content.Slide.onPlayLink` — `onPlayLink(fn as Fn(SlidePlayLink))`. A button with a link was pressed while the stack plays or presents: which object (its id and layer). The program decides where it goes.
+- `onPlayNavigation(_)` → `gui/content.Slide.onPlayNavigation` — `onPlayNavigation(fn as Fn(SlidePlayNavigation))`. The presentation moved to another card (arrows or a click).
+- `onPlayStop(_)` → `gui/content.Slide.onPlayStop` — `onPlayStop(fn as Fn(SlidePlayStopEvent))`. The presentation or play asked to end (Escape).
+
 ## CodeEditorSelection (value, import "gui/content")
 
 A place in the text: a line and column, 1-based.
@@ -644,12 +671,84 @@ Where an embed is now (`onEmbedGeometry`).
 - `rect` — `rect as Rect`. Where it is on screen.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## SlideDocument (value, import "gui/content")
+
+A stack of cards: what a Slide shows.
+
+- `version` — `version as Num`. The format's version (1).
+- `width` — `width as Num`. A card's width, px.
+- `height` — `height as Num`. A card's height, px.
+- `backgrounds` — `backgrounds as List(of SlideBackground)`. The backgrounds cards are drawn over.
+- `cards` — `cards as List(of SlideCard)`. The cards, in order.
+
+## SlidePlayLink (value, import "gui/content")
+
+A linked object pressed while the stack plays.
+
+- `id` — `id as String`. The object's id.
+- `layer` — `layer as "card" or "background"`. Whether it is on the card or its background.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SlidePlayNavigation (value, import "gui/content")
+
+The presentation moved.
+
+- `card` — `card as Num`. The card it shows now (0 is the first).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## CodeEditorHistoryStep (value, import "gui/content")
 
 One named step of the editor's undo history (the History panel).
 
 - `id` — `id as Num`. The step's id (what `jumpTo` names).
 - `label` — `label as String`. What the step did ("Typing", "Paste", a rename).
+
+## SlideBackground (value, import "gui/content")
+
+What several cards share, drawn under them.
+
+- `id` — `id as String`. What cards name it by.
+- `paint` — `paint as String or Null`. Its painting, as a PNG data URL (none: blank).
+- `objects` — `objects as List(of SlideObject)`. Its objects, back to front.
+
+## SlideCard (value, import "gui/content")
+
+One card of a stack.
+
+- `id` — `id as String`. Unique in the stack.
+- `backgroundId` — `backgroundId as String`. The background it is drawn over.
+- `paint` — `paint as String or Null`. Its painting, as a PNG data URL (none: blank).
+- `transition` — `transition as String`. How it comes in when played ("none", "dissolve", "wipe-left"…).
+- `objects` — `objects as List(of SlideObject)`. Its objects, back to front.
+
+## SlideObject (value, import "gui/content")
+
+One thing on a card or background: text, a button, an image or a shape (`kind` says which).
+
+- `id` — `id as String`. Unique on its card or background.
+- `x` — `x as Num`. Its left edge on the card, px.
+- `y` — `y as Num`. Its top edge on the card, px.
+- `width` — `width as Num`. Its width, px.
+- `height` — `height as Num`. Its height, px.
+- `kind` — `kind as String`.
+- `text` — `text as String or Null`. Its text, plain.
+- `runs` — `runs as List(of SlideTextRun) or Null`. Its text in styled stretches (none: all plain).
+- `label` — `label as String or Null`. What the button says.
+- `src` — `src as String or Null`. The picture's URL (a data URL or a file's).
+- `alt` — `alt as String or Null`. What the picture shows, for whoever cannot see it.
+- `shape` — `shape as "rect" or "ellipse" or "line" or Null`. Which shape.
+- `stroke` — `stroke as String or Null`. `Color` text (`accent`, `#336699`, `#336699/#88aadd`); a theme colour or a pair stays live, following the accent and mode.
+- `strokeWidth` — `strokeWidth as Num or Null`. The outline's width, px.
+- `fill` — `fill as String or Null`. `Color` text, or `none`.
+
+## SlideTextRun (value, import "gui/content")
+
+A stretch of a text object's text in one style.
+
+- `text` — `text as String`. The characters.
+- `bold` — `bold as Bool or Null`. Bold.
+- `italic` — `italic as Bool or Null`. Italic.
+- `underline` — `underline as Bool or Null`. Underlined.
 
 ## CodeEditorChangeEvent (value, import "gui/content")
 
@@ -773,6 +872,12 @@ What a MediaPlayer's Time event carries.
 What a MediaPlayer's PlayingChange event carries.
 
 - `playing` — `playing as Bool`. Playback started or stopped.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SlidePlayStopEvent (value, import "gui/content")
+
+What a Slide's PlayStop event carries.
+
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## DesignSize (value, import "gui/design-surface-geom")

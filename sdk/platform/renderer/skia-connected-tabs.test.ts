@@ -38,7 +38,7 @@ for (const scheme of ["light", "dark"] as const) {
       .bindValue(current)
       .onChange((value) => current.set(value))
       .pane("a", new Box().h(40));
-    const root = new Column().w(W).h(H).p(8).background(Color.window).children([tabs, tabs.panes]);
+    const root = new Column().w(W).h(H).p(8).background(Color.window).children([tabs]);
     const surface = kit.MakeSurface(W, H)!;
     const text = new SkiaText(kit, { ui: uiFont, mono: uiFont });
     const renderer = new SkiaWidgetRenderer();
@@ -66,8 +66,8 @@ for (const scheme of ["light", "dark"] as const) {
       tree.flush();
       renderer.draw(tree);
       const rect = (id: string) => tree.layout.get(id)!.rect;
-      const [first, second] = tabs.childNodes;
-      const strip = rect(tabs.id);
+      const [first, second] = tabs.strip.childNodes;
+      const strip = rect(tabs.strip.id);
       const selected = rect(first.id);
       const other = rect(second.id);
       // Selected: two pixels taller and one pixel over the rule.

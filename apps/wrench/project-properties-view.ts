@@ -588,6 +588,6 @@ export function projectPropertiesBody(
   // their content's, at least the taller (App) tab's, so switching tabs
   // does not resize the sheet.
   tabs.panes.p(10).flexNone().minH(PANES_HEIGHT);
-  const body = new Box().flexCol().minW(600).children([tabs, tabs.panes]);
+  const body = new Box().flexCol().minW(600).children([tabs]);
   return { body, value: () => current, problem };
 }

@@ -374,6 +374,10 @@ export function widgetControlType(design: DesignerControl): ControlType {
   const desc = GENERATED_CLASSES.get(design.widget) as ClassDesc | undefined;
   if (!desc) throw new Error(`Wrench: no generated class for ${design.widget}.`);
   const own = wrenchRows(design);
+  /** A keyed slot's making (a TabbedPane's pages), if it has one. */
+  const keyedVia = design.slots
+    .map((s) => s.via)
+    .find((via): via is Extract<typeof via, { kind: "keyed" }> => via.kind === "keyed");
   const rows = new Map<string, DesignRow>(design.rows.map((row) => [row.key, row]));
   const rowSpec = (row: DesignRow): PropSpec => {
     const base = {
@@ -539,6 +543,7 @@ export function widgetControlType(design: DesignerControl): ControlType {
     context?: BuildContext,
   ): AnyControlInstance => {
     if (!design.slots.length) return control(new Cls(), mode, props, context);
+    const keyed = keyedVia;
     // Each slot (`@wren-slot`) is a fresh container the form's controls go
     // in: placed children sit in it at Left/Top, clipped to it.
     const slots = new Map<string, Widget>();
@@ -563,7 +568,20 @@ export function widgetControlType(design: DesignerControl): ControlType {
           widget,
           slotBox(s.name, false),
         );
-    return { ...control(widget, mode, props, context), slot: (name) => slots.get(name) ?? null };
+    // A keyed slot (a TabbedPane's page) is made the first time it is asked
+    // for: its names are a property's values, which may change.
+    const slot = (name: string): Widget | null => {
+      const known = slots.get(name);
+      if (known || !keyed || name === "") return known ?? null;
+      const args: unknown[] = [];
+      args[keyed.keyIndex] = name;
+      // A page goes in the widget's own pane host (a flex column), as a
+      // constructor's part does.
+      args[keyed.widgetIndex] = slotBox(name, true);
+      (widget as unknown as Record<string, (...a: unknown[]) => unknown>)[keyed.member]!(...args);
+      return slots.get(name)!;
+    };
+    return { ...control(widget, mode, props, context), slot };
   };
   const adopt = (widget: Widget, context?: BuildContext): AnyControlInstance => {
     const own: Record<string, PropValue> = {};
@@ -584,9 +602,14 @@ export function widgetControlType(design: DesignerControl): ControlType {
     ...(design.container ? { container: true } : {}),
     ...(design.flow ? { flow: design.flow.direction } : {}),
     ...(design.flow?.own ? { ownFlow: true } : {}),
-    ...(design.slots.length
-      ? { slots: design.slots.map((s) => ({ name: s.name, label: s.label })) }
+    ...(design.slots.some((s) => s.via.kind !== "keyed")
+      ? {
+          slots: design.slots
+            .filter((s) => s.via.kind !== "keyed")
+            .map((s) => ({ name: s.name, label: s.label })),
+        }
       : {}),
+    ...(keyedVia ? { slotList: keyedVia.list } : {}),
     defaultProps,
     build,
     adopt,

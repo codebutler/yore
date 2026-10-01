@@ -350,10 +350,7 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
     startup = checked;
   });
 
-  // The strip and its panes touch (a gap would open the join); the gap is
-  // only above the checkbox.
-  const sheet = new Box().flexCol().grow().minH(0).children([tabs, tabs.panes]);
-  const body = new Box().flexCol().grow().minH(0).gap(8).children([sheet, startupBox]);
+  const body = new Box().flexCol().grow().minH(0).gap(8).children([tabs, startupBox]);
 
   const stop = effect(() => opts.onChoiceChange(current.get()));
   let first = true;

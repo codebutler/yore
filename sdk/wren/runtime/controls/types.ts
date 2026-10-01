@@ -143,6 +143,9 @@ export interface ControlType {
   /** Its named child containers (a SplitView's panes, `@wren-slot`): a
    *  child sits in one of them, its first by default. Needs `container`. */
   readonly slots?: readonly ControlSlot[];
+  /** A control with one slot per value of a list property (a TabbedPane's
+   *  pages, one per tab): that property's key. Needs `container`. */
+  readonly slotList?: string;
   /** The stored values a new control named `name` starts with. */
   defaultProps(name: string): Record<string, PropValue>;
   build(

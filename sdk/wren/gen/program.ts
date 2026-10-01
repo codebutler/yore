@@ -1383,6 +1383,31 @@ export function readProgram(
           problems.push(`${where}: @wren-slot ${slot.param} — not a Widget parameter.`);
           continue;
         }
+        if (slot.keyed) {
+          const keyIndex = m.parameters.findIndex((p) => p.name.getText() === slot.keyed!.param);
+          if (setter === null || keyIndex < 0 || m.parameters.length !== 2) {
+            problems.push(
+              `${where}: a keyed @wren-slot needs a method of the key and the widget (pane(value, widget)).`,
+            );
+            continue;
+          }
+          if (slots.some((s) => s.via.kind === "keyed")) {
+            problems.push(`${where}: a control has one keyed @wren-slot at most.`);
+            continue;
+          }
+          slots.push({
+            name: "",
+            label: slot.label,
+            via: {
+              kind: "keyed",
+              member: setter,
+              keyIndex,
+              widgetIndex: index,
+              list: slot.keyed.list,
+            },
+          });
+          continue;
+        }
         if (
           setter !== null &&
           (m.parameters.length !== 1 || !isThisReturn(m as ts.MethodDeclaration))

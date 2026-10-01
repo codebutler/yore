@@ -17,9 +17,21 @@ export const TabbedPaneDesign: DesignerControl = {
     width: 60,
     height: 40,
   },
-  container: null,
+  container: "place",
   flow: null,
-  slots: [],
+  slots: [
+    {
+      name: "",
+      label: "Page",
+      via: {
+        kind: "keyed",
+        member: "pane",
+        keyIndex: 0,
+        widgetIndex: 1,
+        list: "tabLabels",
+      },
+    },
+  ],
   rows: [
     {
       key: "allowDrop",
@@ -114,6 +126,16 @@ export const TabbedPaneDesign: DesignerControl = {
       setter: "foreground",
       reader: "getForeground",
       default: null,
+    },
+    {
+      key: "value",
+      label: "Selected Tab",
+      description:
+        'Selects the tab whose value is `value` (in a designer, the page shown); "" selects the first.',
+      kind: "text",
+      setter: "value",
+      reader: "getValue",
+      default: "",
     },
     {
       key: "tabLabels",

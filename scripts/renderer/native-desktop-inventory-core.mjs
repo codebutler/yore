@@ -4,7 +4,7 @@ import { extname, posix } from "node:path";
 
 export const BASELINE = "2a6d519589d6537fe5e5e89f8d09ab6853d8dc44";
 export const REGISTRY_PATH = "shell/app-table.ts";
-export const EXPECTED_STATIC_APPS = 94;
+export const EXPECTED_STATIC_APPS = 93;
 
 const MANIFEST_FIELDS = [
   "opens",

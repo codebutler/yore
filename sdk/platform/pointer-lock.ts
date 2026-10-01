@@ -1,7 +1,7 @@
 // sdk/platform/pointer-lock.ts — the Pointer Lock capability (#627 Phase 3 §1).
 //
-// One of the primitives the driver-survey flagged (5 files: chopper/doom-
-// adjacent) — an engine or a mouse-look game needs to confine + hide the
+// One of the primitives the driver-survey flagged (5 files, doom-adjacent)
+// — an engine or a mouse-look game needs to confine + hide the
 // cursor and read raw relative motion (`movementX`/`movementY`) instead of
 // absolute position. Small enough to be its own module rather than another
 // export off `dom.ts`: an element in, a typed pointer-lock capability out.

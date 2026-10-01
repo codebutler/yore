@@ -1366,9 +1366,9 @@ function rgbColor(value: RgbColor): string {
  * (a window closing, a minimized window). The old fallback returned the raw
  * `rgb(var(--c-accent) / 0.1)`: `fillStyle` ignores an unparseable string, but
  * `CanvasGradient.addColorStop` THROWS on one, which blue-screened the desktop
- * (seen closing Chopper, whose scene uses accent gradients). Fall back to the
- * document root's tokens, and to transparent rather than to a string the
- * canvas cannot parse. */
+ * (seen closing Chopper — a since-removed game — whose scene used accent
+ * gradients). Fall back to the document root's tokens, and to transparent
+ * rather than to a string the canvas cannot parse. */
 function resolvedCanvasColor(element: HTMLCanvasElement, value: ThemeColor): string {
   if ("rgb" in value) return rgbColor(value);
   if ("light" in value)
@@ -3033,7 +3033,13 @@ function applyInteractions(
         if (width > 0 && height > 0)
           tree.events({ type: "resize", id: attachment.id, width, height });
       };
-      emit();
+      // The first sample waits for a microtask, not this call: this runs
+      // inside the toolkit's flush, and a resize handler that claims a
+      // surface and then commands it (a painting Canvas handing its surface
+      // to a worker) needs its own patch applied first, which a nested flush
+      // cannot do. Emitting here broke every desktop toy game whose host
+      // measured its new layer (G5).
+      queueMicrotask(emit);
       requestAnimationFrame(emit);
     } else tree.resizeObserver.unobserve(attachment.element);
   }

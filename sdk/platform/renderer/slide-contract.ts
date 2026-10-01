@@ -42,6 +42,7 @@ interface SlideObjectBase {
  *  (`kind` says which). */
 export type SlideObject =
   | (SlideObjectBase & {
+      /** What it is: "text", "button", "image" or "shape". */
       readonly kind: "text";
       /** Its text, plain. */
       readonly text: string;
@@ -49,11 +50,13 @@ export type SlideObject =
       readonly runs?: readonly SlideTextRun[];
     })
   | (SlideObjectBase & {
+      /** What it is: "text", "button", "image" or "shape". */
       readonly kind: "button";
       /** What the button says. */
       readonly label: string;
     })
   | (SlideObjectBase & {
+      /** What it is: "text", "button", "image" or "shape". */
       readonly kind: "image";
       /** The picture's URL (a data URL or a file's). */
       readonly src: string;
@@ -61,6 +64,7 @@ export type SlideObject =
       readonly alt: string;
     })
   | (SlideObjectBase & {
+      /** What it is: "text", "button", "image" or "shape". */
       readonly kind: "shape";
       /** Which shape. */
       readonly shape: "rect" | "ellipse" | "line";

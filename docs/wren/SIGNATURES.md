@@ -822,7 +822,7 @@ One thing on a card or background: text, a button, an image or a shape (`kind` s
 - `y` — `y as Num`. Its top edge on the card, px.
 - `width` — `width as Num`. Its width, px.
 - `height` — `height as Num`. Its height, px.
-- `kind` — `kind as String`.
+- `kind` — `kind as String`. What it is: "text", "button", "image" or "shape".
 - `text` — `text as String or Null`. Its text, plain.
 - `runs` — `runs as List(of SlideTextRun) or Null`. Its text in styled stretches (none: all plain).
 - `label` — `label as String or Null`. What the button says.

@@ -34,6 +34,7 @@ export const SlideObject = defineValue("SlideObject", {
     y: "Its top edge on the card, px.",
     width: "Its width, px.",
     height: "Its height, px.",
+    kind: 'What it is: "text", "button", "image" or "shape".',
     text: "Its text, plain.",
     runs: "Its text in styled stretches (none: all plain).",
     label: "What the button says.",

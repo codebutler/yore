@@ -1476,6 +1476,7 @@ class SlideObject {
   // Its height, px.
   height as Num
 
+  // What it is: "text", "button", "image" or "shape".
   kind as String
 
   // Its text, plain.

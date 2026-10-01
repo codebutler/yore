@@ -1,0 +1,97 @@
+.claude/rules/wren.md
+  s_4086329d1bda4c::t_0e843bb6470217 931
+sdk/gui/internal/widgets/tabbed-pane.ts
+  s_4086329d1bda4c::t_9ae5a448b112e2 10,72,135-136,141
+  s_4086329d1bda4c::t_be855879d44c2c 12,14-17,19-24,26-32,36,44,47-50,64,67-68,73,77,122-127,134,137-139
+apps/settings-network/view.ts
+  s_4086329d1bda4c::t_a9e8b9c1f2204b 916
+apps/viewer/view.ts
+  s_4086329d1bda4c::t_a9e8b9c1f2204b 267
+apps/internals/view-catalog.ts
+  s_4086329d1bda4c::t_634f6f20fb39b7 32
+  s_4086329d1bda4c::t_1921a53bc4a377 10
+apps/scribe/view.ts
+  s_4086329d1bda4c::t_a9e8b9c1f2204b 750-751
+.claude/rules/gui-apps.md
+  s_4086329d1bda4c::t_28102355db18ec 742-752,760-763
+sdk/wren/runtime/form-model.ts
+  s_4086329d1bda4c::t_9b215c0e82495d 548-561
+sdk/wren/runtime/run-view.test.ts
+  s_4086329d1bda4c::t_e099590d2d41c0 207-243
+apps/executor/hub-view.ts
+  s_4086329d1bda4c::t_a9e8b9c1f2204b 247
+sdk/wren/gen/ir.ts
+  s_4086329d1bda4c::t_30c44b8fb83413 194-202
+sdk/gui/internal/widgets/tab-strip-overflow.test.ts
+  s_4086329d1bda4c::t_51ac6531270966 80,84,87,91,93
+apps/wrench/project-properties-view.ts
+  s_4086329d1bda4c::t_a9e8b9c1f2204b 591
+apps/help/view.ts
+  s_4086329d1bda4c::t_1921a53bc4a377 449
+sdk/platform/renderer/skia-connected-tabs.test.ts
+  s_4086329d1bda4c::t_51ac6531270966 41,69-70
+sdk/wren/runtime/run-view.ts
+  s_4086329d1bda4c::t_9b215c0e82495d 45,335
+sdk/gui/internal/widgets/tabbed-pane.test.ts
+  s_4086329d1bda4c::t_a541005c3031c4 25-26,32,51,65-66,81,96-97,110,127-128
+apps/wrench/view.ts
+  s_4086329d1bda4c::t_1135dc88bac5ea 113-114,1339-1350,1356,1359-1360
+sdk/wren/runtime/controls/types.ts
+  s_4086329d1bda4c::t_5cd0f3ac52e02f 146-148
+sdk/wren/runtime/controls/registry.ts
+  s_4086329d1bda4c::t_5cd0f3ac52e02f 87-88,110
+sdk/wren/generated/designer/TabbedPane.ts
+  s_4086329d1bda4c::t_90b7a53900270d 20,22-34,130-139
+sdk/wren/gen/tags.ts
+  s_4086329d1bda4c::t_30c44b8fb83413 29-32,37,220-233
+sdk/wren/generated/gui/toolkit/host.ts
+  s_4086329d1bda4c::t_90b7a53900270d 1831-1835
+apps/settings-yorenet/view.ts
+  s_4086329d1bda4c::t_a9e8b9c1f2204b 121
+apps/wrench/new-project-view.ts
+  s_4086329d1bda4c::t_a9e8b9c1f2204b 353
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_4086329d1bda4c::t_e099590d2d41c0 176-188
+sdk/wren/runtime/controls/widget-control.ts
+  s_4086329d1bda4c::t_f220dc3712c8c6 377-380,546,570,605
+  s_4086329d1bda4c::t_5cd0f3ac52e02f 566-569,571-577,598-603
+apps/spin/view.ts
+  s_4086329d1bda4c::t_a9e8b9c1f2204b 393,395
+sdk/wren/generated/gui/toolkit/TabbedPane.ts
+  s_4086329d1bda4c::t_90b7a53900270d 14-15,38,43,46,57-64,66,92-98
+apps/internals/view-bus.ts
+  s_4086329d1bda4c::t_1921a53bc4a377 12
+  s_4086329d1bda4c::t_634f6f20fb39b7 55
+docs/wren/SIGNATURES.md
+  s_4086329d1bda4c::t_90b7a53900270d 3637,3639-3643,3648-3649,3655-3656
+sdk/wren/bindings/designer.ts
+  s_4086329d1bda4c::t_30c44b8fb83413 65-75
+sdk/wren/gen/program.ts
+  s_4086329d1bda4c::t_30c44b8fb83413 1386-1410
+sdk/gui/internal/widgets/design-surface.ts
+  s_4086329d1bda4c::t_90b7a53900270d 471-473
+apps/internals/view-network.ts
+  s_4086329d1bda4c::t_634f6f20fb39b7 64
+  s_4086329d1bda4c::t_1921a53bc4a377 11
+docs/wren/declarations/gui/toolkit.wren
+  s_4086329d1bda4c::t_90b7a53900270d 2520,2522-2523,2526-2527,2530-2531,2534-2538,2557-2558,2561-2562,2582-2583,2586-2587
+sdk/wren/gen/gen.test.ts
+  s_4086329d1bda4c::t_51ac6531270966 140
+  s_4086329d1bda4c::t_3bb186404e6415 148-159
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "d1ffdc81557506a992cdfc18d2025f6d32263e89",
+  "prompts": {},
+  "sessions": {
+    "s_4086329d1bda4c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f6cb0132-d760-4e8f-8fc5-e292f1aacf22",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

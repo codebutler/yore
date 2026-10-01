@@ -1,0 +1,19 @@
+docs/superpowers/plans/2026-10-01-g5-stage3-handoff.md
+  s_4e16279521f17f::t_67185f54e4f50e 1-272
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "497a8875fbf11dda3880d2e605ab34bff189d9c6",
+  "prompts": {},
+  "sessions": {
+    "s_4e16279521f17f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "85976841-8636-4966-be7f-87ac67e259f4",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

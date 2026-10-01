@@ -1,0 +1,66 @@
+sdk/wren/gen/program.ts
+  s_03f55032fe79e5::t_3e2728225c18aa 151-157,210,807,1127,2396
+docs/wren/declarations/gui/content.wren
+  s_03f55032fe79e5::t_e82adf38f36bd0 768-771,777-781,1696-1702
+  s_03f55032fe79e5::t_1afc5d50a6e1ea 1703-1706
+apps/help/reference-catalog.ts
+  s_03f55032fe79e5::t_3e2728225c18aa 72-73,109-118
+docs/wren/declarations/gui/lists.wren
+  s_03f55032fe79e5::t_e82adf38f36bd0 651-660,670-679
+  s_03f55032fe79e5::t_bac741fa14f3bf 680
+docs/wren/SIGNATURES.md
+  s_03f55032fe79e5::t_e82adf38f36bd0 461,464,950-956,1827-1828,1832-1834
+sdk/wren/generated/gui/lists/host.ts
+  s_03f55032fe79e5::t_e82adf38f36bd0 455-458
+sdk/wren/generated/gui/lists/Select.ts
+  s_03f55032fe79e5::t_e82adf38f36bd0 37-41,56-68
+sdk/wren/gen/not-generated.test.ts
+  s_03f55032fe79e5::t_8efdeb1cbc8347 1-28
+sdk/gui/internal/widgets/web-view.ts
+  s_03f55032fe79e5::t_59b8f1722d9ef4 5,8-29,111-125,128-132
+sdk/wren/generated/gui/content/WebViewMessageEvent.ts
+  s_03f55032fe79e5::t_e82adf38f36bd0 1-19
+sdk/wren/gen/not-generated.ts
+  s_03f55032fe79e5::t_e82adf38f36bd0 82
+  s_03f55032fe79e5::t_06df373103de43 1-81
+sdk/wren/gen/gen.test.ts
+  s_03f55032fe79e5::t_ab8d7feb9c6257 518-519,522
+apps/retro/retro-window.ts
+  s_03f55032fe79e5::t_59b8f1722d9ef4 28,38,141,170,223
+scripts/help-reference.ts
+  s_03f55032fe79e5::t_e82adf38f36bd0 20-25,43
+  s_03f55032fe79e5::t_3e2728225c18aa 709-716,729-730,732,796-797,854-858,871-874
+.claude/rules/wren.md
+  s_03f55032fe79e5::t_c7748f0beced43 891-903
+sdk/wren/generated/gui/content/index.ts
+  s_03f55032fe79e5::t_e82adf38f36bd0 59,121,130,189
+sdk/wren/generated/gui/content/host.ts
+  s_03f55032fe79e5::t_e82adf38f36bd0 564-566,580-582,584
+  s_03f55032fe79e5::t_3cd2721c556b08 583
+sdk/wren/generated/gui/content/WebView.ts
+  s_03f55032fe79e5::t_e82adf38f36bd0 8,50-55,63-66
+sdk/gui/internal/widgets/select.ts
+  s_03f55032fe79e5::t_91851e09a73a48 87-93,97-105
+  s_03f55032fe79e5::t_a87a8cb7578572 106
+scripts/build-wren-bindings.mjs
+  s_03f55032fe79e5::t_3e2728225c18aa 35,88
+apps/help/reference.ts
+  s_03f55032fe79e5::t_e82adf38f36bd0 15
+  s_03f55032fe79e5::t_3e2728225c18aa 303-307,311-312,320,387,442-443
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "b5175edb990fa5943ba2b9fb3a5dffd4b1815a97",
+  "prompts": {},
+  "sessions": {
+    "s_03f55032fe79e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a4aab00d-93b6-43b2-84e8-39b6e83f181d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

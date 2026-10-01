@@ -1,0 +1,181 @@
+sdk/wren/generated/gui/values/ColorPicker.ts
+  s_03f55032fe79e5::t_69973e983d0c30 1-75
+apps/chirp/view.ts
+  s_03f55032fe79e5::t_81f2d30ca5cd03 1531
+sdk/wren/generated/gui/toolkit/WindowFrameRect.ts
+  s_03f55032fe79e5::t_2e92839b7e5832 1-27
+sdk/wren/generated/gui/toolkit/WindowSuspendedChangeEvent.ts
+  s_03f55032fe79e5::t_2e92839b7e5832 1-18
+apps/filer/filer-window.ts
+  s_03f55032fe79e5::t_cad7728b4b8d02 384-385,392-393,400-401,410-411,430
+  s_03f55032fe79e5::t_83a341e5f10aa7 387,395,404
+apps/chopper/index.ts
+  s_03f55032fe79e5::t_81f2d30ca5cd03 38
+apps/glider/index.ts
+  s_03f55032fe79e5::t_81f2d30ca5cd03 43
+apps/stickies/stickies-window.ts
+  s_03f55032fe79e5::t_83260b44cd298b 41,199-202,207-209,220
+sdk/wren/generated/designer/Progress.ts
+  s_03f55032fe79e5::t_69973e983d0c30 8
+sdk/wren/generated/gui/toolkit/WindowShowingChangeEvent.ts
+  s_03f55032fe79e5::t_2e92839b7e5832 1-18
+sdk/wren/generated/gui/values/ColorChange.ts
+  s_03f55032fe79e5::t_69973e983d0c30 1-25
+apps/burst/burst-window.ts
+  s_03f55032fe79e5::t_60b340e6c69cb9 210-212
+sdk/wren/generated/host.ts
+  s_03f55032fe79e5::t_69973e983d0c30 22,76
+sdk/wren/generated/gui/values/ColorPickerPanel.ts
+  s_03f55032fe79e5::t_69973e983d0c30 1-83
+sdk/wren/generated/gui/values/SliderInputEvent.ts
+  s_03f55032fe79e5::t_69973e983d0c30 1-18
+apps/pinball/view.ts
+  s_03f55032fe79e5::t_60b340e6c69cb9 55-57
+sdk/lib/toy-shell.ts
+  s_03f55032fe79e5::t_cad7728b4b8d02 310-311,324-325,327-328
+  s_03f55032fe79e5::t_997774f2eaec4e 69-76
+  s_03f55032fe79e5::t_7b2355bc9a7010 68
+apps/wrench/view.ts
+  s_03f55032fe79e5::t_60b340e6c69cb9 2905-2906
+  s_03f55032fe79e5::t_cad7728b4b8d02 2899-2900,2910
+sdk/system/windows.ts
+  s_03f55032fe79e5::t_83260b44cd298b 36,509-510
+sdk/wren/generated/gui/values/Slider.ts
+  s_03f55032fe79e5::t_69973e983d0c30 1-106
+sdk/wren/generated/gui/values/ColorPickerOpenEvent.ts
+  s_03f55032fe79e5::t_69973e983d0c30 1-15
+sdk/wren/generated/designer/Slider.ts
+  s_03f55032fe79e5::t_69973e983d0c30 8
+sdk/wren/generated/designer/ColorPickerPanel.ts
+  s_03f55032fe79e5::t_69973e983d0c30 8
+sdk/gui/internal/widgets/dock-layout.ts
+  s_03f55032fe79e5::t_cad7728b4b8d02 2044
+sdk/net/yorelink/share.ts
+  s_03f55032fe79e5::t_cad7728b4b8d02 195-196
+sdk/wren/generated/gui/toolkit/Window.ts
+  s_03f55032fe79e5::t_40ffd74ea47f9f 305
+  s_03f55032fe79e5::t_2e92839b7e5832 12-16,199-253,255,257-304,306-349,356-372,379-399,406-425
+sdk/wren/generated/designer/ColorPicker.ts
+  s_03f55032fe79e5::t_69973e983d0c30 8
+docs/wren/declarations/gui/values.wren
+  s_03f55032fe79e5::t_69973e983d0c30 1-317
+apps/slide/slide-window.ts
+  s_03f55032fe79e5::t_cad7728b4b8d02 563-564,569-570,617
+docs/wren/declarations/gui/toolkit.wren
+  s_03f55032fe79e5::t_40ffd74ea47f9f 2837-2838
+  s_03f55032fe79e5::t_2e92839b7e5832 151-155,181-214,2741-2798,2802-2804,2808-2836,2839-2857,2861-2864,2868-2878,2884-2901,4076-4152,4496-4512
+  s_03f55032fe79e5::t_7c783999caeea3 4513
+sdk/wren/generated/gui/values/Progress.ts
+  s_03f55032fe79e5::t_69973e983d0c30 1-65
+sdk/wren/generated/gui/toolkit/host.ts
+  s_03f55032fe79e5::t_0411858c081925 2021-2025
+  s_03f55032fe79e5::t_2e92839b7e5832 1962-1989,1991,1993-2020,2026-2037,2041-2043,2047-2055,2064-2099,2408-2411
+apps/chopper/chopper-window.ts
+  s_03f55032fe79e5::t_60b340e6c69cb9 517-519
+sdk/wren/generated/index.ts
+  s_03f55032fe79e5::t_69973e983d0c30 23,83
+sdk/gui/internal/widgets/window.ts
+  s_03f55032fe79e5::t_13f147496563ab 9,58-120,181-182,221,225,536-579,584,589,606,638,643,648,657,662,667,686,694,699-723,741,755,770-774,806-812,822,827,850-854,865,874,879-880,883,889,945,954-956,959,964,970-979,994-1007,1063,1088
+  s_03f55032fe79e5::t_60b340e6c69cb9 143-146
+  s_03f55032fe79e5::t_33aafdea1fcf10 139-142,147,176-179
+  s_03f55032fe79e5::t_40ffd74ea47f9f 881-882
+apps/pinball/index.ts
+  s_03f55032fe79e5::t_81f2d30ca5cd03 40
+sdk/platform/renderer/window-frame-contract.ts
+  s_03f55032fe79e5::t_40ffd74ea47f9f 287,289,291,293,295,297,299,301,303,305,307
+  s_03f55032fe79e5::t_2e92839b7e5832 19,21,23,25,27
+apps/buzz/im-window-view.ts
+  s_03f55032fe79e5::t_81f2d30ca5cd03 334
+apps/omnia/view.ts
+  s_03f55032fe79e5::t_cad7728b4b8d02 514-515
+  s_03f55032fe79e5::t_83a341e5f10aa7 517
+  s_03f55032fe79e5::t_60b340e6c69cb9 516,518-528
+  s_03f55032fe79e5::t_81f2d30ca5cd03 539
+sdk/gui/internal/widgets/color-picker.ts
+  s_03f55032fe79e5::t_69973e983d0c30 30
+sdk/wren/gen/emit-ts.ts
+  s_03f55032fe79e5::t_0411858c081925 651-656
+apps/teapot/view.ts
+  s_03f55032fe79e5::t_81f2d30ca5cd03 71
+apps/amp/index.ts
+  s_03f55032fe79e5::t_60b340e6c69cb9 756-758
+apps/clock/view.ts
+  s_03f55032fe79e5::t_ebb89e99ee2b3f 87
+  s_03f55032fe79e5::t_81f2d30ca5cd03 97
+sdk/wren/generated/gui/toolkit/WindowKeySample.ts
+  s_03f55032fe79e5::t_2e92839b7e5832 1-61
+sdk/gui/values.ts
+  s_03f55032fe79e5::t_69973e983d0c30 14,20
+  s_03f55032fe79e5::t_241e7a8ad1ff29 1-13,15-19,21-34
+sdk/wren/generated/gui/values/index.ts
+  s_03f55032fe79e5::t_69973e983d0c30 1-35
+sdk/system/windows/internal/deferred-window-reveals.test.ts
+  s_03f55032fe79e5::t_3f459f4d9ea7df 20
+sdk/wren/generated/gui/toolkit/WindowContextSample.ts
+  s_03f55032fe79e5::t_2e92839b7e5832 1-38
+.claude/rules/workers.md
+  s_03f55032fe79e5::t_8cf215eb36c79a 171
+sdk/gui/internal/widgets/window.test.ts
+  s_03f55032fe79e5::t_a1f953a52a3fef 299,305,665,667,735,758,766
+  s_03f55032fe79e5::t_a8b70296ef04b4 381,418,432,640,648,778
+apps/glider/view.ts
+  s_03f55032fe79e5::t_60b340e6c69cb9 57-59
+apps/machines/screen-host.ts
+  s_03f55032fe79e5::t_81f2d30ca5cd03 87
+sdk/platform/renderer/types.ts
+  s_03f55032fe79e5::t_40ffd74ea47f9f 524,526,528,530,532,534,538,540,542
+sdk/wren/generated/gui/toolkit/index.ts
+  s_03f55032fe79e5::t_69973e983d0c30 222
+  s_03f55032fe79e5::t_2e92839b7e5832 77-79,106-107,185-187,214-215,299-301,328-329
+docs/wren/SIGNATURES.md
+  s_03f55032fe79e5::t_2e92839b7e5832 3640-3654,3656,3658-3665,3667-3671,3673,3675-3677,3679-3683,4161-4195,4414-4425
+  s_03f55032fe79e5::t_69973e983d0c30 4426,4947-5067
+  s_03f55032fe79e5::t_40ffd74ea47f9f 3666
+  s_03f55032fe79e5::t_71ca74d3e600d6 4427,5068
+sdk/system/windows/toolkit-app.ts
+  s_03f55032fe79e5::t_81f2d30ca5cd03 590
+apps/viewer/engine.ts
+  s_03f55032fe79e5::t_83a341e5f10aa7 288,294,306
+  s_03f55032fe79e5::t_cad7728b4b8d02 291-292,298-299,303-304,312-313,316-317,321-322,326-327,330-331,334-335
+sdk/gui/toolkit.ts
+  s_03f55032fe79e5::t_241e7a8ad1ff29 57,99
+  s_03f55032fe79e5::t_997774f2eaec4e 121-129
+sdk/wren/language/annotations.test.ts
+  s_03f55032fe79e5::t_69973e983d0c30 1166
+apps/beacon/view.ts
+  s_03f55032fe79e5::t_81f2d30ca5cd03 253,981
+apps/egg/view.ts
+  s_03f55032fe79e5::t_83a341e5f10aa7 53
+  s_03f55032fe79e5::t_cad7728b4b8d02 55
+sdk/gui/internal/widgets/canvas-painting.ts
+  s_03f55032fe79e5::t_81f2d30ca5cd03 246,343,348
+sdk/wren/widgets-vm.test.ts
+  s_03f55032fe79e5::t_69973e983d0c30 69-70,173-174
+apps/brush/brush-window.ts
+  s_03f55032fe79e5::t_60b340e6c69cb9 534-554
+apps/calendar/editor-view.ts
+  s_03f55032fe79e5::t_cad7728b4b8d02 55-56
+sdk/wren/generated/gui/values/host.ts
+  s_03f55032fe79e5::t_69973e983d0c30 1-210
+sdk/gui/view.ts
+  s_03f55032fe79e5::t_8486c332868bc1 180
+  s_03f55032fe79e5::t_60b340e6c69cb9 182-185
+apps/wrench/samples/review-controls.wrench
+  s_03f55032fe79e5::t_3f459f4d9ea7df 201
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "bacdedaee8989b4292060aa60cb36e34f1cdfdf4",
+  "prompts": {},
+  "sessions": {
+    "s_03f55032fe79e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a4aab00d-93b6-43b2-84e8-39b6e83f181d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

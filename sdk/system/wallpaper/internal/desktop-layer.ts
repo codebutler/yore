@@ -11,6 +11,10 @@
 // | saver     | over everything       | none    | any input (the saver runner) |
 // | game      | over everything       | its own | Escape, before the game sees it |
 //
+// A game owns the keyboard while it is up: every key reaches `onKey`
+// through the keyboard broker, whatever has the focus (a body-mounted layer
+// is no window, so nothing in it is focused by being shown).
+//
 // A screensaver's dismiss-on-input is the shell's saver runner's (it owns the
 // input shield and the idle timer); the layer only places it.
 //
@@ -21,7 +25,7 @@ import type { Widget } from "../../../gui/toolkit.ts";
 import { Z_LAYERS } from "../../../platform/z-bands.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
 import { desktopEnvironment } from "../../environment/internal/ui-environment.ts";
-import { pushHandler } from "../../keyboard.ts";
+import type { KeySample } from "../../../platform/input.ts";
 
 /** What a desktop layer is: where it sits and what ends it. */
 export type DesktopLayerKind = "wallpaper" | "saver" | "game";
@@ -31,6 +35,10 @@ export interface DesktopLayerOptions {
   /** The user asked to leave (a game's Escape). The owner stops: the layer
    *  does not dispose itself. */
   readonly onExit?: () => void;
+  /** A game's keys, down and up: while its layer is up it owns the
+   *  keyboard, wherever the focus is — except a key typed into a text field
+   *  (the game's own name entry). Return true for a key it used. */
+  readonly onKey?: (key: KeySample) => boolean;
 }
 
 export interface DesktopLayer {
@@ -68,14 +76,17 @@ export function mountDesktopLayer(content: Widget, options: DesktopLayerOptions)
   const mount = desktopEnvironment().mount(root);
   const cleanups: (() => void)[] = [];
   if (kind === "game") {
-    // Escape is the desktop's, never the game's: it is consumed before any
-    // key handler of the game's own sees it.
+    // Escape is the desktop's, never the game's: it is consumed before the
+    // game hears it. Every other key is the game's while it is up.
     cleanups.push(
-      pushHandler("desktop-layer", (e) => {
-        if (e.key !== "Escape") return false;
-        dbg("escape");
-        options.onExit?.();
-        return true;
+      desktopEnvironment().services.keyboard.push("desktop-layer", (e) => {
+        if (e.kind === "down" && e.key === "Escape") {
+          dbg("escape");
+          options.onExit?.();
+          return true;
+        }
+        if (e.key === "Escape" || e.inText) return false;
+        return options.onKey?.(e) ?? false;
       }),
     );
   }

@@ -1292,17 +1292,17 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     setWindowDrawing(host, vm?.drawing ?? null);
     // A wallpaper or screensaver lets the desktop show where it draws nothing.
     view.attach(host, { seeThrough: desktop.kind !== "game" });
-    f.layer = mountDesktopLayer(host, { kind: desktop.kind, onExit: desktop.onExit });
+    f.layer = mountDesktopLayer(host, {
+      kind: desktop.kind,
+      onExit: desktop.onExit,
+      // A game hears every key as its form's KeyDown and KeyUp.
+      onKey: (sample) => onWindowKey(f, sample),
+    });
     f.hidden = false;
     host.onResize(({ id, width, height }) => {
       if (id === host.id && width > 0 && height > 0) view.setFormSize(width, height);
     });
     dbg("show on desktop", f.form.name, desktop.kind);
-    // A game takes the keys: the first control in Tab order, else the form.
-    if (desktop.kind !== "game") return;
-    const first = [...view.controls.values()].find(canFocus);
-    if (first) first.instance.focus();
-    else view.focusForm();
   }
 
   /** Where a copy cascades to: 24px down and right of the last shown

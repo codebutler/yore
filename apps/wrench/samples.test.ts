@@ -135,6 +135,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "reaction-test.wrench",
     "resizable-notes.wrench",
     "review-controls.wrench",
+    "serpent.wrench",
     "shelf.wrench",
     "signature.wrench",
     "sketch-pad.wrench",
@@ -873,6 +874,19 @@ describe("Bouncer (a made game, G5)", () => {
     const sample = await run(project);
     expect(sample.vm.errors()).toEqual([]);
     expect(sample.get("field", "animate")).toBe(true);
+    sample.vm.dispose();
+  });
+});
+
+describe("Serpent (a made game that takes the keyboard, G5)", () => {
+  test("a game; its form hears the keys, and Space pauses", async () => {
+    const project = loadProject("serpent.wrench");
+    expect(project.project.app.kind).toBe("game");
+    const sample = await run(project);
+    expect(sample.vm.errors()).toEqual([]);
+    expect(await sample.fire("Form", "KeyDown", { key: "ArrowUp" })).toBe(0);
+    expect(await sample.fire("Form", "KeyDown", { key: " " })).toBe(0);
+    expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });
 });

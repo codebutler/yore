@@ -27,7 +27,6 @@
   "apps/asteroids/game.ts -> sdk/platform/renderer/types.ts",
   "apps/atlas/data-source.ts -> sdk/platform/storage.ts",
   "apps/atlas/data-source.ts -> sdk/system/packages/internal/gz.ts",
-  "apps/atlas/map-canvas.ts -> sdk/platform/renderer/types.ts",
   "apps/brush/brush-window.ts -> sdk/platform/canvas.ts",
   "apps/brush/brush-window.ts -> sdk/platform/input.ts",
   "apps/brush/brush-window.ts -> sdk/platform/renderer/canvas-values-contract.ts",

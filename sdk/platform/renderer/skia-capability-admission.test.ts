@@ -58,7 +58,7 @@ test("every bounded unsupported domain kind has a closed disposition", () => {
   }
 });
 
-test("Skia admits only the explicitly claimed fixed CanvasKit surface profile", () => {
+test("Skia admits scene values and fixed Skia surfaces, while rejecting other profiles", () => {
   const pixels = new Canvas("skia").backing(8, 6);
   expect(admitSkiaSnapshots([pixels.snapshot()], "initial-snapshot")).toEqual({
     type: "admitted-for-current-checks",
@@ -67,6 +67,9 @@ test("Skia admits only the explicitly claimed fixed CanvasKit surface profile", 
   const scene = new Canvas("scene").scene([]);
   const blit = new Canvas("blit");
   const unfixedPixels = new Canvas("skia");
-  for (const canvas of [scene, blit, unfixedPixels])
+  expect(admitSkiaSnapshots([scene.snapshot()], "initial-snapshot").type).toBe(
+    "admitted-for-current-checks",
+  );
+  for (const canvas of [blit, unfixedPixels])
     expect(admitSkiaSnapshots([canvas.snapshot()], "initial-snapshot").type).toBe("rejected");
 });

@@ -1,4 +1,4 @@
-import type { CanvasKit, Canvas, Paint } from "../../../vendor/canvaskit/canvaskit.cjs";
+import type { SkiaApi as CanvasKit, SkiaCanvas as Canvas, SkiaPaint as Paint } from "./skia-api.ts";
 import {
   SkiaParagraphText,
   type StyledParagraph,
@@ -43,9 +43,13 @@ export class SkiaText {
   }
 
   /** Intrinsic text contributions for layout engines, measured with native shaping. */
-  intrinsic(value: string, style: TypographyState): { minWidth: number; maxWidth: number } {
+  intrinsic(
+    value: string,
+    style: TypographyState,
+    styled: StyledParagraph | null = null,
+  ): { minWidth: number; maxWidth: number } {
     if (this.#disposed) throw new Error("Text renderer is disposed");
-    const metrics = this.#paragraph.measure(value, style);
+    const metrics = this.#paragraph.measure(value, style, undefined, styled);
     return { minWidth: metrics.minContentWidth, maxWidth: metrics.maxContentWidth };
   }
 
@@ -91,6 +95,34 @@ export class SkiaText {
     return { width: metrics.width, height: metrics.height, baseline: metrics.baseline };
   }
 
+  /** Canvas2D replaces ASCII whitespace with spaces without collapsing advances. */
+  measureCanvas(value: string, style: TypographyState): TextMetrics {
+    return this.#paragraph.measure(value, style, undefined, null, true);
+  }
+
+  drawCanvas(
+    canvas: Canvas,
+    value: string,
+    style: TypographyState,
+    x: number,
+    top: number,
+    width: number,
+    paint: Paint,
+  ): TextMetrics {
+    return this.#paragraph.draw(
+      canvas,
+      value,
+      style,
+      x,
+      top,
+      width,
+      paint.getColor(),
+      null,
+      null,
+      true,
+    );
+  }
+
   /** The index of the styled-text link under (x, y), relative to the text
    *  box's top-left, or null. */
   linkAt(
@@ -121,7 +153,18 @@ export class SkiaText {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
-    this.#paragraph.dispose();
-    this.#fonts.dispose();
+    const errors: unknown[] = [];
+    try {
+      this.#paragraph.dispose();
+    } catch (error) {
+      errors.push(error);
+    }
+    try {
+      this.#fonts.dispose();
+    } catch (error) {
+      errors.push(error);
+    }
+    if (errors.length === 1) throw errors[0];
+    if (errors.length > 1) throw new AggregateError(errors, "Text renderer disposal failed");
   }
 }

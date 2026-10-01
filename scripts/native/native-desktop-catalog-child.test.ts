@@ -17,6 +17,7 @@ import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import type { AppVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
 import { APP_TABLE as APPS } from "../../shell/app-table.ts";
+import { listRunningProcesses } from "../../sdk/system/apps.ts";
 import {
   NATIVE_DESKTOP_ACCEPTANCE_POINTS,
   inspectNativeDesktopCalcAcceptance,
@@ -343,6 +344,7 @@ describe("native desktop catalog child composition", () => {
     const fixture = await harness({
       afterOpen: (context) => {
         afterOpenCalls++;
+        expect(listRunningProcesses()).toEqual(fixture.child.evidence.processes);
         for (const [index, window] of context.windows.entries()) {
           let control: WidgetNode | null = null;
           const visit = (node: WidgetNode) => {
@@ -924,6 +926,7 @@ describe("native desktop catalog child composition", () => {
     expect(commitFixture.child.failed).toBe(true);
     expect(commitFixture.child.evidence).toMatchObject({ windows: 0, roots: 0, failed: true });
     await commitFixture.child.dispose();
+    expect(() => listRunningProcesses()).toThrow("Application runtime has not been composed");
     expect(commitFixture.child.evidence).toMatchObject({ windows: 0, roots: 0, failed: true });
     expect(commitFixture.counts().released).toBe(commitFixture.counts().allocated);
 

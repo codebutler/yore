@@ -11,7 +11,10 @@ export class IconGridLabel extends Widget {
   }
 
   /** Temporarily replace this label with a toolkit input for name editing. */
-  beginRename({ onCommit }: { onCommit?: (next: string) => void | Promise<void> } = {}): void {
+  beginRename({
+    onCommit,
+    width: editWidth,
+  }: { onCommit?: (next: string) => void | Promise<void>; width?: number } = {}): void {
     const parent = this.parent;
     if (!parent || this.lifecycle === "disposed") return;
     const index = parent.childNodes.indexOf(this);
@@ -32,7 +35,7 @@ export class IconGridLabel extends Widget {
     try {
       const rect = this.measure();
       const maxWidth = this.state.layout.maxWidth;
-      const width = maxWidth?.unit === "px" ? maxWidth.value : rect.width;
+      const width = editWidth ?? (maxWidth?.unit === "px" ? maxWidth.value : rect.width);
       input.w(width).maxW(width).h(rect.height).lineHeight(rect.height);
     } catch {
       // Detached / recording renderers may not provide measurements.
@@ -41,6 +44,13 @@ export class IconGridLabel extends Widget {
     parent.insert(input, index);
 
     let finished = false;
+    // The label is detached while its editor is mounted. Retiring that editor
+    // must also retire the label, without committing or resurrecting its parent.
+    input.own(() => {
+      if (finished) return;
+      finished = true;
+      this.dispose();
+    });
     const finish = (commit: boolean) => {
       if (finished) return;
       finished = true;

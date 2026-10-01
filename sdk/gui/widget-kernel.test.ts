@@ -1214,6 +1214,192 @@ describe("widget kernel", () => {
     expect(ancestorDrops).toEqual([]);
   });
 
+  test("pathless file-drag identity, hover coordinates and leave preserve the actual gesture", () => {
+    const renderer = new RecordingRenderer();
+    const calls: unknown[] = [];
+    const source = new WidgetNode("box").fileDragSource({
+      paths: () => [],
+      itemId: "desktop-furniture",
+      onEnd: () => calls.push("end"),
+    });
+    const target = new WidgetNode("box").fileDropTarget({
+      accepts: (paths, itemId) => paths.length === 0 && itemId === "desktop-furniture",
+      dropEffect: "move",
+      onOver: (paths, point, itemId) => calls.push(["over", paths, point, itemId]),
+      onLeave: () => calls.push("leave"),
+      onDrop: (paths, point, itemId) => calls.push(["drop", paths, point, itemId]),
+    });
+    new WidgetNode("column").append(source).append(target).mount(renderer, "desktop");
+    expect(renderer.emit({ type: "file-drag-start", id: source.id })).toMatchObject({
+      type: "file-drag-start",
+      paths: [],
+      itemId: "desktop-furniture",
+    });
+    const hover = {
+      type: "file-drop-over",
+      id: target.id,
+      paths: [],
+      itemId: "desktop-furniture",
+      point: { x: 40, y: 70 },
+      external: false,
+    } as const;
+    expect(renderer.emit(hover)).toEqual({
+      type: "file-drop-over",
+      accepted: true,
+      effect: "move",
+    });
+    renderer.emit({ type: "file-drop-leave", id: target.id });
+    renderer.emit({ type: "file-drag-end", id: source.id });
+    expect(calls).toEqual([["over", [], { x: 40, y: 70 }, "desktop-furniture"], "leave", "end"]);
+    // Ending a cancelled gesture never invents a drop.
+    expect(renderer.emit({ ...hover, itemId: "unknown" })).toEqual({
+      type: "file-drop-over",
+      accepted: false,
+      effect: "none",
+    });
+    renderer.emit({
+      type: "file-drop",
+      id: target.id,
+      point: { x: 50, y: 80 },
+      drop: { type: "internal", paths: [], itemId: "desktop-furniture" },
+    });
+    expect(calls.at(-1)).toEqual(["drop", [], { x: 50, y: 80 }, "desktop-furniture"]);
+  });
+
+  test("file-drag start rejects sources replaced or disposed while producing the payload", () => {
+    for (const phase of ["paths", "start"] as const) {
+      for (const mutation of ["replace", "dispose"] as const) {
+        const renderer = new RecordingRenderer();
+        const calls: string[] = [];
+        const source = new WidgetNode("box");
+        const retire = () => {
+          if (mutation === "dispose") source.dispose();
+          else
+            source.fileDragSource({
+              paths: () => ["/Home/new"],
+              onEnd: () => calls.push("new end"),
+            });
+        };
+        source
+          .fileDragSource({
+            paths: () => {
+              calls.push("paths");
+              if (phase === "paths") retire();
+              return ["/Home/old"];
+            },
+            onStart: () => {
+              calls.push("start");
+              if (phase === "start") retire();
+            },
+          })
+          .mount(renderer, "desktop");
+        expect(renderer.emit({ type: "file-drag-start", id: source.id })).toEqual({
+          type: "ignored",
+        });
+        expect(calls).toEqual(phase === "paths" ? ["paths"] : ["paths", "start"]);
+      }
+    }
+  });
+
+  test("file-drag end belongs only to the source that successfully started", () => {
+    const renderer = new RecordingRenderer();
+    const calls: string[] = [];
+    const node = new WidgetNode("box").fileDragSource({
+      paths: () => ["/Home/old"],
+      onEnd: () => calls.push("old end"),
+    });
+    node.mount(renderer, "desktop");
+    renderer.emit({ type: "file-drag-start", id: node.id });
+    node.fileDragSource({ paths: () => ["/Home/new"], onEnd: () => calls.push("new end") });
+    renderer.emit({ type: "file-drag-end", id: node.id });
+    expect(calls).toEqual([]);
+    renderer.emit({ type: "file-drag-start", id: node.id });
+    renderer.emit({ type: "file-drag-end", id: node.id });
+    renderer.emit({ type: "file-drag-end", id: node.id });
+    expect(calls).toEqual(["new end"]);
+  });
+
+  test("file-drag end clears its owner before callbacks and preserves a reentrant start", () => {
+    const renderer = new RecordingRenderer();
+    let ends = 0;
+    const node = new WidgetNode("box").fileDragSource({
+      paths: () => [],
+      itemId: "furniture",
+      onEnd: () => {
+        ends++;
+        if (ends !== 1) return;
+        expect(renderer.emit({ type: "file-drag-end", id: node.id })).toEqual({ type: "ignored" });
+        expect(renderer.emit({ type: "file-drag-start", id: node.id })).toMatchObject({
+          type: "file-drag-start",
+        });
+      },
+    });
+    node.mount(renderer, "desktop");
+    renderer.emit({ type: "file-drag-start", id: node.id });
+    renderer.emit({ type: "file-drag-end", id: node.id });
+    expect(ends).toBe(1);
+    renderer.emit({ type: "file-drag-end", id: node.id });
+    expect(ends).toBe(2);
+  });
+
+  test("reentrant file-drag start supersedes the outer acquisition", () => {
+    const renderer = new RecordingRenderer();
+    let starts = 0,
+      ends = 0;
+    const node = new WidgetNode("box").fileDragSource({
+      paths: () => [],
+      itemId: "furniture",
+      onStart: () => {
+        if (++starts === 1)
+          expect(renderer.emit({ type: "file-drag-start", id: node.id })).toMatchObject({
+            type: "file-drag-start",
+          });
+      },
+      onEnd: () => {
+        ends++;
+      },
+    });
+    node.mount(renderer, "desktop");
+    expect(renderer.emit({ type: "file-drag-start", id: node.id })).toEqual({ type: "ignored" });
+    renderer.emit({ type: "file-drag-end", id: node.id });
+    expect(starts).toBe(2);
+    expect(ends).toBe(1);
+  });
+
+  test("file-drop hover cannot accept a target replaced or disposed by its callbacks", () => {
+    for (const phase of ["accepts", "over"] as const) {
+      const renderer = new RecordingRenderer();
+      const calls: string[] = [];
+      const target = new WidgetNode("box");
+      target
+        .fileDropTarget({
+          accepts: () => {
+            calls.push("accepts");
+            if (phase === "accepts") target.fileDropTarget({ onDrop: () => {} });
+            return true;
+          },
+          onOver: () => {
+            calls.push("over");
+            target.dispose();
+          },
+          onDrop: () => {
+            throw new Error("no drop occurred");
+          },
+        })
+        .mount(renderer, "desktop");
+      expect(
+        renderer.emit({
+          type: "file-drop-over",
+          id: target.id,
+          paths: ["/Home/a"],
+          point: { x: 1, y: 2 },
+          external: false,
+        }),
+      ).toEqual({ type: "ignored" });
+      expect(calls).toEqual(phase === "accepts" ? ["accepts"] : ["accepts", "over"]);
+    }
+  });
+
   test("stop-propagation halts widget bubbling without implying prevent-default", () => {
     const renderer = new RecordingRenderer();
     const calls: string[] = [];

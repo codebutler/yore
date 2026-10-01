@@ -1,0 +1,261 @@
+import { expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
+import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import { Box } from "../../gui/internal/widgets/box.ts";
+import { Window } from "../../gui/internal/widgets/window.ts";
+import { windowFrameNode } from "../../gui/internal/window-frame/frame-node.ts";
+import { themePalette } from "../theme-palette.ts";
+import { SkiaText } from "./skia-text.ts";
+import { SkiaWidgetRenderer, type SkiaPointerSample } from "./skia-renderer.ts";
+
+const kit = await init({
+  locateFile: (name) =>
+    fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+function fixture() {
+  const surface = kit.MakeSurface(80, 80)!;
+  const text = new SkiaText(kit, {});
+  const renderer = new SkiaWidgetRenderer();
+  const root = new Window({
+    frame: { name: "context", noTitlebar: true, noResize: true, width: 80, height: 80 },
+  });
+  const child = new Box().w(40).h(40);
+  root.child(child);
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    reducedMotion: true,
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: 80,
+        viewportHeight: 80,
+        containingWidth: 80,
+        containingHeight: 80,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  root.reveal(false);
+  root.setActive(true);
+  const tree = renderer.tree(root.frameId());
+  let serial = 0;
+  const pointer = (extra: Partial<SkiaPointerSample> = {}) =>
+    renderer.pointer(tree, {
+      type: "down",
+      pointerId: ++serial,
+      x: 10,
+      y: 10,
+      button: 2,
+      buttons: 2,
+      pointerType: "mouse",
+      primary: true,
+      ...extra,
+    });
+  return {
+    root,
+    child,
+    tree,
+    renderer,
+    pointer,
+    mounted,
+    dispose() {
+      mounted.dispose();
+      text.dispose();
+      surface.dispose();
+    },
+  };
+}
+
+test("Window context menu receives secondary coordinates and owns native-default disposition", () => {
+  const f = fixture();
+  const samples: number[][] = [];
+  try {
+    const off = f.root.onContextMenu((sample) => {
+      samples.push([sample.clientX, sample.clientY]);
+      sample.preventDefault();
+    });
+    expect(f.pointer().nativeDefault).toBe("suppress");
+    expect(samples).toEqual([[10, 10]]);
+    off();
+    off();
+    f.pointer();
+    expect(samples).toHaveLength(1);
+    expect(f.tree.contextMenuListeners.size).toBe(0);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("primary, middle, touch and detached window input do not deliver frame context menus", () => {
+  const f = fixture();
+  let calls = 0;
+  try {
+    f.root.onContextMenu(() => calls++);
+    f.pointer({ button: 0, buttons: 1 });
+    f.pointer({ button: 1, buttons: 4 });
+    f.pointer({ pointerType: "touch" });
+    expect(calls).toBe(0);
+    f.pointer({ pointerType: "pen" });
+    expect(calls).toBe(1);
+    f.mounted.dispose();
+    expect(f.tree.contextMenuListeners.size).toBe(0);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("frame registration removed or added during semantic context press observes exact delivery snapshot", () => {
+  const f = fixture();
+  const calls: string[] = [];
+  try {
+    let off = f.root.onContextMenu(() => calls.push("old"));
+    let replace = true;
+    f.child.onRightClick(() => {
+      if (!replace) return;
+      replace = false;
+      off();
+      off = f.root.onContextMenu(() => calls.push("new"));
+    });
+    f.root.flush();
+    f.pointer();
+    expect(calls).toEqual([]);
+    f.root.flush();
+    f.pointer();
+    expect(calls).toEqual(["new"]);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("sibling frame listeners honor disposal and exclude reentrant registration until next gesture", () => {
+  const f = fixture();
+  const calls: string[] = [];
+  try {
+    let offNext = () => {};
+    const offFirst = f.root.onContextMenu(() => {
+      calls.push("first");
+      offNext();
+      f.root.onContextMenu(() => calls.push("replacement"));
+    });
+    offNext = f.root.onContextMenu(() => calls.push("retired"));
+    f.pointer();
+    expect(calls).toEqual(["first"]);
+    offFirst();
+    f.pointer();
+    expect(calls).toEqual(["first", "replacement"]);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("reentrant pointer move cancels remaining frame listeners and stale preventDefault", () => {
+  const f = fixture();
+  const calls: string[] = [];
+  try {
+    f.root.onContextMenu((sample) => {
+      calls.push("first");
+      f.renderer.pointer(f.tree, {
+        type: "move",
+        pointerId: 1,
+        x: 12,
+        y: 12,
+        button: -1,
+        buttons: 2,
+        pointerType: "mouse",
+        primary: true,
+      });
+      sample.preventDefault();
+    });
+    f.root.onContextMenu(() => calls.push("stale"));
+    const result = f.pointer();
+    expect(calls).toEqual(["first"]);
+    expect(result.nativeDefault).toBe("allow");
+    expect(f.tree.pointerPresentation?.x).toBe(12);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("disposing the window inside its context menu cancels remaining exact-owner callbacks", () => {
+  const f = fixture();
+  const calls: string[] = [];
+  try {
+    f.root.onContextMenu(() => {
+      calls.push("first");
+      f.root.dispose();
+    });
+    f.root.onContextMenu(() => calls.push("stale"));
+    f.pointer();
+    expect(calls).toEqual(["first"]);
+    f.mounted.dispose();
+    expect(f.tree.stopped).toBe(true);
+    expect(f.tree.contextMenuListeners.size).toBe(0);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("throwing frame listener cannot cancel a replacement pointer acquired by its callback", () => {
+  const f = fixture();
+  let replacement = false;
+  try {
+    f.root.onContextMenu(() => {
+      if (replacement) return;
+      replacement = true;
+      f.renderer.cancelHostInput(f.tree, { type: "pointer", pointerId: 1 });
+      f.pointer({ pointerId: 1, x: 14, y: 14 });
+      throw new Error("context callback failed");
+    });
+    expect(() => f.pointer()).toThrow("context callback failed");
+    expect(f.tree.pointerLifetimes.has(1)).toBe(true);
+    expect(f.tree.pointerPresentation?.x).toBe(14);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("unmount and remount of the same frame id cannot deliver stale frame callbacks", () => {
+  const f = fixture();
+  const calls: string[] = [];
+  let next: typeof f.tree | undefined;
+  try {
+    const snapshot = windowFrameNode(f.root).snapshot();
+    f.root.onContextMenu(() => {
+      calls.push("old");
+      f.mounted.dispose();
+      next = f.renderer.mount(snapshot, f.tree.target, () => ({ type: "ignored" }), {
+        ...f.tree.inputs,
+        userInteractionEligible: () => true,
+      });
+      f.renderer.command(next, {
+        type: "window-frame",
+        id: snapshot.id,
+        command: { type: "on-context-menu", handler: () => calls.push("new") },
+      });
+    });
+    f.root.onContextMenu(() => calls.push("stale"));
+    f.pointer();
+    expect(calls).toEqual(["old"]);
+    expect(f.renderer.tree(snapshot.id)).toBe(next);
+    f.renderer.pointer(next!, {
+      type: "down",
+      pointerId: 9,
+      x: 10,
+      y: 10,
+      button: 2,
+      buttons: 2,
+      pointerType: "mouse",
+      primary: true,
+    });
+    expect(calls).toEqual(["old", "new"]);
+  } finally {
+    if (next) f.renderer.unmount(next);
+    f.dispose();
+  }
+});

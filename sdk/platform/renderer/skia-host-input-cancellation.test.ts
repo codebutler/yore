@@ -188,7 +188,9 @@ test("pointer loss keeps the first chord owner and leaves focus and unrelated st
     host.renderer.cancelHostInput(host.tree, { type: "pointer", pointerId: 7 });
 
     expect(
-      events.map(({ owner, event }) => [owner, event.phase, event.clientX, event.clientY]),
+      events
+        .filter(({ event }) => event.phase !== "enter" && event.phase !== "leave")
+        .map(({ owner, event }) => [owner, event.phase, event.clientX, event.clientY]),
     ).toEqual([
       ["first", "down", 5, 5],
       ["second", "down", 5, 25],
@@ -213,7 +215,7 @@ test("intermediate chord releases preserve capture and lifetime in either releas
     const target = new Column().w(40).h(20);
     const phases: string[] = [];
     target.onPointerEvent((event) => {
-      phases.push(event.phase);
+      if (event.phase !== "enter" && event.phase !== "leave") phases.push(event.phase);
       if (event.phase === "down" && event.button === 0) target.capturePointer(event.pointerId);
     });
     const host = fixture(new Column().child(target));
@@ -277,7 +279,7 @@ test("host cancellation retires shared Button, check, and Slider pointer coordin
   for (const control of [button, check, slider])
     control.onPointerEvent((event) => {
       const current = phases.get(event.pointerId) ?? [];
-      current.push(event.phase);
+      if (event.phase !== "enter" && event.phase !== "leave") current.push(event.phase);
       phases.set(event.pointerId, current);
     });
   const host = fixture(new Column().children([button, check, slider]));
@@ -358,8 +360,14 @@ test("invalidation can replace the retiring pointer without stale sample writes"
   const first = new Column().w(40).h(20);
   const second = new Column().w(40).h(20);
   const phases: string[] = [];
-  first.onPointerEvent((event) => phases.push(`first:${event.phase}`));
-  second.onPointerEvent((event) => phases.push(`second:${event.phase}`));
+  first.onPointerEvent(
+    (event) =>
+      event.phase !== "enter" && event.phase !== "leave" && phases.push(`first:${event.phase}`),
+  );
+  second.onPointerEvent(
+    (event) =>
+      event.phase !== "enter" && event.phase !== "leave" && phases.push(`second:${event.phase}`),
+  );
   let replaceOnInvalidate = false;
   let replaced = false;
   let host!: ReturnType<typeof fixture>;
@@ -404,7 +412,9 @@ test("invalidation can replace the retiring pointer without stale sample writes"
 test("invalidation disposal cannot repopulate a stopped pointer ledger", () => {
   const target = new Column().w(40).h(20);
   const phases: string[] = [];
-  target.onPointerEvent((event) => phases.push(event.phase));
+  target.onPointerEvent(
+    (event) => event.phase !== "enter" && event.phase !== "leave" && phases.push(event.phase),
+  );
   let disposeOnInvalidate = false;
   let host!: ReturnType<typeof fixture>;
   host = fixture(new Column().child(target), 160, 120, {
@@ -722,7 +732,9 @@ test("session cancellation continues after callback failures and is safe after d
       throw new Error("scripted cancellation failure");
     }
   });
-  second.onPointerEvent((event) => phases.push(event.phase));
+  second.onPointerEvent(
+    (event) => event.phase !== "enter" && event.phase !== "leave" && phases.push(event.phase),
+  );
   const host = fixture(new Column().children([first, second]));
   try {
     second.focus();
@@ -974,6 +986,67 @@ test("batch session cancellation deduplicates roots and continues through callba
     ).not.toThrow();
     expect(cancels).toEqual([1, 1, 1]);
   } finally {
+    host.dispose();
+  }
+});
+
+test("hover-only batch cancellation preserves a later root's same-widget observation identity", () => {
+  const first = new Column().w(40).h(20);
+  const second = new Column().w(40).h(20);
+  const host = multiFixture([new Column().child(first), new Column().child(second)]);
+  const [a, b] = host.mounted;
+  const changes: boolean[] = [];
+  second.onHoverChange((hovered) => changes.push(hovered));
+  first.onHoverChange((hovered) => {
+    if (!hovered) host.renderer.pointer(b!.tree, { type: "move", x: 6, y: 6, pointerId: 82 });
+  });
+  try {
+    first.flush();
+    second.flush();
+    host.renderer.pointer(a!.tree, { type: "move", x: 5, y: 5, pointerId: 81 });
+    host.renderer.pointer(b!.tree, { type: "move", x: 5, y: 5, pointerId: 82 });
+    const old = b!.tree.pointerPresentation;
+    host.renderer.cancelHostInputSession([a!.tree, b!.tree]);
+    expect(changes).toEqual([true]);
+    expect(b!.tree.pointerPresentation).not.toBe(old);
+    expect(b!.tree.hover).toBe(second.id);
+    expect(b!.tree.presentationPath).toEqual([second.id, b!.tree.scene.rootId]);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("hover cancellation uses retained geometry and continues leaves after callback errors", () => {
+  const child = new Column().w(40).h(20);
+  const root = new Column().child(child);
+  const changes: string[] = [];
+  let rejectGeometry = false;
+  const host = fixture(root, 160, 120, {
+    geometryRead: () => {
+      if (rejectGeometry) throw new Error("cancellation read host geometry");
+    },
+  });
+  child.onHoverChange((hovered) => {
+    if (!hovered) {
+      changes.push("child");
+      throw new Error("leave failed");
+    }
+  });
+  root.onHoverChange((hovered) => {
+    if (!hovered) changes.push("root");
+  });
+  try {
+    root.flush();
+    host.renderer.pointer(host.tree, { type: "move", x: 5, y: 5 });
+    rejectGeometry = true;
+    expect(() => host.renderer.cancelHostInput(host.tree, { type: "session" })).toThrow(
+      "leave failed",
+    );
+    expect(changes).toEqual(["child", "root"]);
+    expect(host.tree.pointerPresentation).toBeNull();
+    expect(host.tree.hover).toBeNull();
+  } finally {
+    rejectGeometry = false;
     host.dispose();
   }
 });

@@ -1,3 +1,27 @@
+import { beforeEach as beforeFilesTest, afterEach as afterFilesTest } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createNativeVfs } from "../../sdk/system/files/internal/native-vfs.ts";
+import { applicationVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
+import { bindFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
+let releaseFiles = () => {};
+let fixtureVfs: ReturnType<typeof createNativeVfs>;
+let fixtureDirectory: string;
+beforeFilesTest(async () => {
+  fixtureDirectory = await mkdtemp(join(tmpdir(), "yore-bound-files-test-"));
+  fixtureVfs = createNativeVfs({ rootDirectory: fixtureDirectory, catalog: {} });
+  await fixtureVfs.init();
+  releaseFiles = bindFileSystem({
+    ...applicationVfs(fixtureVfs),
+    invalidate: fixtureVfs.invalidate,
+  });
+});
+afterFilesTest(async () => {
+  releaseFiles();
+  await fixtureVfs.dispose();
+  await rm(fixtureDirectory, { recursive: true, force: true });
+});
 import { expect, test } from "bun:test";
 import { signal } from "../../sdk/std/signal.ts";
 import type { ArtboardResize, DesignChange, Slide, SlideTextEdit } from "../../sdk/gui/toolkit.ts";

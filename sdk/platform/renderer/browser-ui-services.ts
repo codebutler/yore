@@ -1,5 +1,5 @@
 import type { UiEnvironmentServices } from "../ui-environment.ts";
-import { ACCENT_IDS, themePalette, type AccentId } from "../theme-palette.ts";
+import { themeAccent, themePreferences } from "../theme-palette.ts";
 import { DomUiScheduler } from "./dom-ui-scheduler.ts";
 import type { BrowserKeyboardBinding } from "./browser-keyboard-composition.ts";
 import { openLink } from "../link-opener.ts";
@@ -75,12 +75,7 @@ export function createBrowserUiServices(
         read: () => {
           assertLive();
           const selected = document.documentElement.getAttribute("data-accent");
-          const accent = ACCENT_IDS.find((id: AccentId) => id === selected) ?? "blue";
-          return {
-            palette: themePalette(dark.matches ? "dark" : "light", accent),
-            colorScheme: dark.matches ? "dark" : "light",
-            reducedMotion: motion.matches,
-          };
+          return themePreferences(dark.matches, motion.matches, themeAccent(selected));
         },
         subscribe: (listener) => {
           assertLive();

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { Box, Window } from "../../../gui/toolkit.ts";
-import { recordingEnvironment } from "../../../gui/test-environment.ts";
+import { recordingWindowEnvironment as recordingEnvironment } from "../../../gui/test-environment.ts";
 import { toolkitApp } from "./toolkit-app.ts";
 import { createAppWindowContext } from "../../apps/internal/app-window-context.ts";
 import type { AppFactoryContext, AppProcessScope } from "../../apps/internal/app-registry-types.ts";
@@ -179,9 +179,9 @@ test("normal admission rejects unknown and unavailable host semantics before bod
       host.mounts.mountWindow(
         {
           app: "probe",
-          title: "Persistence",
+          title: "Renderer styling",
           singleton: true,
-          rememberGeom: true,
+          classNames: "custom-frame",
           body: () => {
             bodies++;
             return new Box();
@@ -189,7 +189,7 @@ test("normal admission rejects unknown and unavailable host semantics before bod
         },
         owner.scope,
       ),
-    ).rejects.toThrow("Desktop window composition does not provide: rememberGeom");
+    ).rejects.toThrow("Desktop window composition does not provide: classNames");
     await expect(
       host.mounts.mountWindow(
         {

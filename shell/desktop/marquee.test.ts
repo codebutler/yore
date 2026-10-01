@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { isDesktopBackgroundTarget } from "../input.ts";
-import { desktopMarqueeRect, desktopMarqueeSelection } from "./desktop-marquee.ts";
+import { isDesktopBackgroundTarget } from "../../sdk/platform/input.ts";
+import { desktopMarqueeRect, desktopMarqueeSelection } from "./marquee.ts";
 
 test("desktop marquee snaps in either drag direction", () => {
   expect(desktopMarqueeRect({ x: 403, y: 302 }, { x: 998, y: 647 })).toEqual({

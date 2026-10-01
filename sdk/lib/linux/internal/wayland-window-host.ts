@@ -11,6 +11,7 @@ import {
   applyFrameStateFor,
   frameStateFor,
   semanticWindowHandle,
+  requireSemanticWindow,
 } from "../../../system/windows/internal/semantic-window.ts";
 import { getResizingWindow } from "../../../system/windows/internal/state.ts";
 import { setWaylandWindowBodySize } from "./wayland-window-body-size.ts";
@@ -108,10 +109,10 @@ export const waylandWindowHost: WaylandWindowHost = {
     if (!nativeWindow) throw new Error("Wayland window has no native host peer");
     return mounted ?? { window: nativeWindow, surface };
   },
-  maximize: maximizeWindow,
-  unmaximize: unmaximizeWindow,
-  minimize: minimizeWindow,
-  close: closeWindow,
+  maximize: (frame) => maximizeWindow(requireSemanticWindow(frame)),
+  unmaximize: (frame) => unmaximizeWindow(requireSemanticWindow(frame)),
+  minimize: (frame) => minimizeWindow(requireSemanticWindow(frame)),
+  close: (frame) => closeWindow(requireSemanticWindow(frame)),
   setBodySize: setWaylandWindowBodySize,
   setTaskButtonHidden: (handle, hidden) => {
     applyFrameStateFor(handle, { taskButtonHidden: hidden });

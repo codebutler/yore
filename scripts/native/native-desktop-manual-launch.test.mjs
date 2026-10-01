@@ -1,97 +1,163 @@
-import { describe, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
+import { parseNativeDesktopManualArguments } from "./native-desktop-manual-launch.mjs";
 
-import {
-  nativeDesktopManualFixture,
-  parseNativeDesktopManualArguments,
-  buildNativeDesktopForLaunch,
-} from "./native-desktop-manual-launch.mjs";
+test("native launcher defaults to shared desktop with a separate durable profile", () => {
+  const values = parseNativeDesktopManualArguments([], "/Users/tester");
+  expect(values.appId).toBeUndefined();
+  expect(values.profile).toBe(
+    "/Users/tester/Library/Application Support/Yore Native Test/desktop-profile",
+  );
+  expect(values.cache).toBe("/Users/tester/Library/Caches/Yore Native/skia");
+  expect(parseNativeDesktopManualArguments(["--desktop"], "/Users/tester")).toEqual(values);
+});
 
-describe("native desktop manual launcher values", () => {
-  test("always rebuilds native sources before packaging the complete app graph", async () => {
-    const calls = [];
-    const options = {
-      sdlBuild: "/private/tmp/sdl",
-      bundle: "/private/tmp/yore-native-helper-phase2-sdl/Fresh.app",
-      run: async (args) => calls.push(args),
-    };
-    await buildNativeDesktopForLaunch(options);
-    await buildNativeDesktopForLaunch(options);
-    expect(calls).toEqual([
-      ["scripts/native/build-macos-helper-phase2-sdl.mjs", "--sdl-build", options.sdlBuild],
-      [
-        "scripts/native/package-macos-helper-phase2-sdl.mjs",
-        "--catalog-desktop",
-        "--bundle",
-        options.bundle,
-      ],
-      ["scripts/native/build-macos-helper-phase2-sdl.mjs", "--sdl-build", options.sdlBuild],
-      [
-        "scripts/native/package-macos-helper-phase2-sdl.mjs",
-        "--catalog-desktop",
-        "--bundle",
-        options.bundle,
-      ],
-    ]);
-  });
+test("optional app selection keeps explicit build inputs and durable profile separate", () => {
+  const values = parseNativeDesktopManualArguments(
+    [
+      "--app",
+      "brush",
+      "--skia-cache",
+      "/private/tmp/skia",
+      "--sdl",
+      "/private/tmp/sdl/install",
+      "--trace",
+      "/private/tmp/trace.json",
+    ],
+    "/Users/tester",
+  );
+  expect(values.appId).toBe("brush");
+  expect(values.profile).toEndWith("/brush-profile");
+  expect(values.cache).toBe("/private/tmp/skia");
+  expect(values.sdl).toBe("/private/tmp/sdl/install");
+  expect(values.trace).toBe("/private/tmp/trace.json");
+});
 
-  test("build failure cannot fall back to an older package", async () => {
-    const calls = [];
-    await expect(
-      buildNativeDesktopForLaunch({
-        sdlBuild: "/private/tmp/sdl",
-        bundle: "/private/tmp/yore-native-helper-phase2-sdl/Fresh.app",
-        run: async (args) => {
-          calls.push(args);
-          throw new Error("compile failed");
-        },
-      }),
-    ).rejects.toThrow("compile failed");
-    expect(calls).toHaveLength(1);
+test("rejects profile escapes, incomplete inputs and ambiguous app identifiers", () => {
+  for (const profile of [
+    "/private/tmp/not-a-yore-profile",
+    "/Users/tester/Library/Application Support/Yore Native Test",
+    "/Users/tester/Library/Application Support/Yore Native Test/../real-data",
+  ])
     expect(() =>
-      parseNativeDesktopManualArguments(["--package-record", "/tmp/old.json"], "/Users/tester"),
-    ).toThrow("Unknown");
-    expect(
-      parseNativeDesktopManualArguments(["--sdl-build", "/private/tmp/sdl"], "/Users/tester")
-        .sdlBuild,
-    ).toBe("/private/tmp/sdl");
-  });
-
-  test("selects the durable named Brush test profile", () => {
-    const values = parseNativeDesktopManualArguments(["--app", "brush"], "/Users/tester");
-    expect(values.profile).toBe(
-      "/Users/tester/Library/Application Support/Yore Native Test/brush-profile",
-    );
-    expect(nativeDesktopManualFixture(values.appId, values.profile)).toEqual({
-      schema: 1,
-      kind: "manual",
-      appId: "brush",
-      vfsRoot: values.profile,
-    });
-  });
-
-  test("rejects profiles outside the named test directory", () => {
-    expect(() =>
-      parseNativeDesktopManualArguments(
-        ["--profile", "/private/tmp/not-a-yore-profile"],
-        "/Users/tester",
-      ),
+      parseNativeDesktopManualArguments(["--profile", profile], "/Users/tester"),
     ).toThrow(/named child/);
-  });
+  expect(() => parseNativeDesktopManualArguments(["--app", "../brush"], "/Users/tester")).toThrow(
+    /App id/,
+  );
+  expect(() => parseNativeDesktopManualArguments(["--sdl"], "/Users/tester")).toThrow(/incomplete/);
+  expect(() => parseNativeDesktopManualArguments(["--old-cpu-mode"], "/Users/tester")).toThrow(
+    /Unknown/,
+  );
+  expect(
+    parseNativeDesktopManualArguments(
+      ["--profile", "/Users/tester/Library/Application Support/Yore Native Test/Paint Work"],
+      "/Users/tester",
+    ).profile,
+  ).toEndWith("/Paint Work");
+});
 
-  test("accepts an explicit named child and rejects ambiguous app ids", () => {
-    expect(
-      parseNativeDesktopManualArguments(
-        [
-          "--app",
-          "brush",
-          "--profile",
-          "/Users/tester/Library/Application Support/Yore Native Test/Paint Work",
-        ],
-        "/Users/tester",
-      ).profile,
-    ).toEndWith("/Yore Native Test/Paint Work");
-    expect(() => parseNativeDesktopManualArguments(["--app", "../brush"], "/Users/tester")).toThrow(
-      /App id/,
-    );
-  });
+// Setup checks use real files but never invoke a build or load a native library.
+import { afterEach } from "bun:test";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { resolveNativeDesktopSetup } from "./native-desktop-manual-launch.mjs";
+const setups = [];
+afterEach(async () => {
+  for (const directory of setups.splice(0)) await rm(directory, { recursive: true, force: true });
+});
+async function setup() {
+  const home = await mkdtemp(join(tmpdir(), "yore-launch-setup-"));
+  setups.push(home);
+  const launch = parseNativeDesktopManualArguments([], home);
+  await mkdir(launch.cache, { recursive: true });
+  await writeFile(join(launch.cache, "verified-manifest.json"), "{}");
+  return { home, launch, sdl: join(home, "Library/Caches/Yore Native/sdl3-3.4.16/install") };
+}
+async function installSdl(sdl) {
+  await mkdir(join(sdl, "include/SDL3"), { recursive: true });
+  await mkdir(join(sdl, "lib"), { recursive: true });
+  await writeFile(join(sdl, "include/SDL3/SDL.h"), "// header");
+  await writeFile(
+    join(sdl, "include/SDL3/SDL_version.h"),
+    "#define SDL_MAJOR_VERSION 3\n#define SDL_MINOR_VERSION 4\n#define SDL_MICRO_VERSION 16\n",
+  );
+  await writeFile(join(sdl, "lib/libSDL3.dylib"), "test SDL library bytes");
+  await writeFile(
+    resolve(sdl, "../build.json"),
+    JSON.stringify({
+      classification: "pinned-sdl3-source-build",
+      version: "3.4.16",
+      library: { sha256: createHash("sha256").update("test SDL library bytes").digest("hex") },
+    }),
+  );
+}
+async function rememberSdl(cache, sdl) {
+  await mkdir(join(cache, "ffi"), { recursive: true });
+  await writeFile(
+    join(cache, "ffi/manifest.json"),
+    JSON.stringify({ sdl: { path: join(sdl, "lib/libSDL3.dylib") } }),
+  );
+}
+
+test("plain launch discovers a completed verified default SDL install without an FFI manifest", async () => {
+  const { home, launch, sdl } = await setup();
+  await installSdl(sdl);
+  expect(await resolveNativeDesktopSetup(launch, home)).toEqual({ sdl, skiaManifest: {} });
+  expect(await readdir(launch.cache)).toEqual(["verified-manifest.json"]);
+});
+
+test("partial Skia and SDL builds are both reported without mutation or inferred completion", async () => {
+  const { home, launch, sdl } = await setup();
+  await rm(join(launch.cache, "verified-manifest.json"));
+  await mkdir(join(launch.cache, "skia/out/NativeMetal"), { recursive: true });
+  await mkdir(resolve(sdl, "../build"), { recursive: true });
+  const sentinel = join(launch.cache, "skia/out/NativeMetal/.ninja_log");
+  await writeFile(sentinel, "partial build");
+  const error = await resolveNativeDesktopSetup(launch, home).catch((error) => error);
+  expect(error).toBeInstanceOf(Error);
+  expect(error.message).toContain("Skia setup is incomplete");
+  expect(error.message).toContain("SDL setup is incomplete or invalid");
+  expect(error.message).toContain("if it stopped, resume");
+  expect(error.message).toContain("No build was started");
+  expect(await readFile(sentinel, "utf8")).toBe("partial build");
+  expect(await readdir(launch.cache)).toEqual(["skia"]);
+});
+
+test("explicit SDL overrides remembered/default selection; invalid explicit input never falls back", async () => {
+  const { home, launch, sdl } = await setup();
+  await installSdl(sdl);
+  await rememberSdl(launch.cache, join(home, "missing-remembered"));
+  const explicit = join(home, "explicit/install");
+  await installSdl(explicit);
+  expect((await resolveNativeDesktopSetup({ ...launch, sdl: explicit }, home)).sdl).toBe(explicit);
+  await expect(
+    resolveNativeDesktopSetup({ ...launch, sdl: join(home, "missing-explicit") }, home),
+  ).rejects.toThrow("explicit --sdl");
+  await expect(resolveNativeDesktopSetup(launch, home)).rejects.toThrow("previous native build");
+  await rememberSdl(launch.cache, explicit);
+  expect((await resolveNativeDesktopSetup(launch, home)).sdl).toBe(explicit);
+});
+
+test("default discovery rejects changed library bytes, mismatched headers and incomplete install records", async () => {
+  const { home, launch, sdl } = await setup();
+  await installSdl(sdl);
+  await writeFile(join(sdl, "lib/libSDL3.dylib"), "tampered");
+  await expect(resolveNativeDesktopSetup(launch, home)).rejects.toThrow("record does not match");
+  await installSdl(sdl);
+  await writeFile(join(sdl, "include/SDL3/SDL_version.h"), "#define SDL_MAJOR_VERSION 2");
+  await expect(resolveNativeDesktopSetup(launch, home)).rejects.toThrow("pinned version 3.4.16");
+  await installSdl(sdl);
+  await rm(resolve(sdl, "../build.json"));
+  await expect(resolveNativeDesktopSetup(launch, home)).rejects.toThrow("SDL setup is incomplete");
+});
+
+test("corrupt remembered manifests do not silently select another installation", async () => {
+  const { home, launch, sdl } = await setup();
+  await installSdl(sdl);
+  await mkdir(join(launch.cache, "ffi"));
+  await writeFile(join(launch.cache, "ffi/manifest.json"), "not json");
+  await expect(resolveNativeDesktopSetup(launch, home)).rejects.toThrow("supply --sdl");
+  expect((await resolveNativeDesktopSetup({ ...launch, sdl }, home)).sdl).toBe(sdl);
 });

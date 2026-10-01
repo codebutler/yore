@@ -1,0 +1,105 @@
+import { expect, test } from "bun:test";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { bindStorageHost, type KeyValueStorage } from "../sdk/platform/storage-host.ts";
+import { createNativeVfs } from "../sdk/system/files/internal/native-vfs.ts";
+import { applicationVfs } from "../sdk/system/files/internal/vfs-instance.ts";
+import { bindFileSystem } from "../sdk/system/files/internal/files-binding.ts";
+import { bindIdentityPersistence } from "../sdk/system/identity/internal/identity-persistence.ts";
+import type { IdentityRecord } from "../sdk/system/identity/internal/identity-storage.ts";
+import type { NetFsIdentity } from "../sdk/system/neighbors/identity.ts";
+import { recordingEnvironment } from "../sdk/gui/test-environment.ts";
+import { createDesktopRuntime } from "./desktop-runtime.ts";
+import { APP_TABLE } from "./app-table.ts";
+import { seedSystemDefaults } from "./system-defaults.ts";
+
+function store(): KeyValueStorage {
+  const values = new Map<string, string>();
+  return {
+    get length() {
+      return values.size;
+    },
+    key: (index) => [...values.keys()][index] ?? null,
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => {
+      values.set(key, value);
+    },
+    removeItem: (key) => {
+      values.delete(key);
+    },
+    clear: () => values.clear(),
+  };
+}
+
+test("original default manifests use host assets, retry failed reads and preserve existing user records", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "yore-defaults-assets-"));
+  const local = store();
+  const releaseStorage = bindStorageHost({
+    local,
+    session: store(),
+    onLocalChange: () => () => {},
+    resetDatabases: async () => {},
+  });
+  let identity: IdentityRecord | null = null;
+  let neighbor: NetFsIdentity | null = null;
+  const releaseIdentity = bindIdentityPersistence({
+    getIdentity: async () => identity,
+    setIdentity: async (record) => {
+      identity = record;
+    },
+    readNeighborIdentity: async () => neighbor,
+    writeNeighborIdentity: async (record) => {
+      neighbor = record;
+    },
+  });
+  const instance = createNativeVfs({ rootDirectory: directory, catalog: APP_TABLE });
+  await instance.init();
+  const vfs = applicationVfs(instance);
+  const releaseFiles = bindFileSystem({ ...vfs, invalidate: instance.invalidate });
+  const host = recordingEnvironment();
+  const owner = await createDesktopRuntime({
+    environment: host.environment,
+    vfs,
+    onSuspend: () => () => {},
+  });
+  const reads: string[] = [];
+  let failMovies = true;
+  const assets = {
+    read: async (path: string) => {
+      reads.push(path);
+      if (path === "movies/manifest.json" && failMovies)
+        throw new Error("Asset temporarily unavailable");
+      return new Uint8Array(await readFile(resolve(import.meta.dir, "..", path)));
+    },
+  };
+  try {
+    await seedSystemDefaults(assets);
+    expect(reads).toEqual([
+      "music/manifest.json",
+      "movies/manifest.json",
+      "documents/manifest.json",
+      "roms/manifest.json",
+    ]);
+    expect(local.getItem("yore.movies-seed-version")).toBeNull();
+    for (const path of ["/Home/Music", "/Home/Documents", "/Home/Games"])
+      expect((await vfs.list(path)).length).toBeGreaterThan(0);
+    const first = (await vfs.list("/Home/Music"))[0]!;
+    await vfs.patch(first.path!, { title: "User title" });
+    failMovies = false;
+    reads.length = 0;
+    await seedSystemDefaults(assets);
+    expect(reads).toEqual(["movies/manifest.json"]);
+    expect((await vfs.list("/Home/Movies")).length).toBeGreaterThan(0);
+    expect(local.getItem("yore.movies-seed-version")).toBe("1");
+    expect((await vfs.stat(first.path!))?.title).toBe("User title");
+  } finally {
+    await owner.dispose();
+    host.environment.dispose();
+    releaseFiles();
+    await instance.dispose();
+    releaseIdentity();
+    releaseStorage();
+    await rm(directory, { recursive: true, force: true });
+  }
+});

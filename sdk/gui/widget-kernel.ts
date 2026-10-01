@@ -386,7 +386,8 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "web-view-message") return "webViewMessage";
   if (type === "image-load") return "imageLoad";
   if (type === "image-error") return "imageError";
-  if (type === "file-drop" || type === "file-drop-over") return "fileDropTarget";
+  if (type === "file-drop" || type === "file-drop-over" || type === "file-drop-leave")
+    return "fileDropTarget";
   if (type === "file-drag-prepare" || type === "file-drag-start" || type === "file-drag-end")
     return "fileDragSource";
   if (type === "html-intent") return "htmlIntent";
@@ -465,6 +466,8 @@ export class WidgetNode {
   #fileDragPrepared = false;
   #fileDragPreparing = false;
   #fileDragGeneration = 0;
+  #fileDragRevision = 0;
+  #fileDragOwner: FileDragSource | null = null;
   /** Per-axis sizing (sizing.ts): resolved against the container whenever
    *  either changes, so it survives a re-parent or a direction change. */
   #sizing: WidgetSizing | null = null;
@@ -1191,6 +1194,8 @@ export class WidgetNode {
   fileDragSource(source: FileDragSource | null): this {
     if (!live(this)) return this;
     this.#fileDragSource = source;
+    this.#fileDragOwner = null;
+    this.#fileDragRevision++;
     this.#fileDragExport = null;
     this.#fileDragPrepared = false;
     this.#fileDragPreparing = false;
@@ -1694,6 +1699,9 @@ export class WidgetNode {
    */
   dispose(): void {
     if (this.lifecycle === "disposed") return;
+    this.#fileDragOwner = null;
+    this.#fileDragRevision++;
+    this.#fileDragGeneration++;
     const root = this._root ?? this._detachedRoot;
     if (this.parent) {
       const parent = this.parent;
@@ -1798,26 +1806,45 @@ export class WidgetNode {
       } else if (event.type === "file-drag-start") {
         const source = this.#fileDragSource;
         if (source) {
+          const revision = ++this.#fileDragRevision;
+          this.#fileDragOwner = null;
           let paths: readonly string[] = [];
           try {
             paths = [...source.paths()];
           } catch {
             paths = [];
           }
+          if (
+            !isCurrent() ||
+            this.#fileDragSource !== source ||
+            this.#fileDragRevision !== revision
+          )
+            return response;
+          source.onStart?.(paths);
+          if (
+            !isCurrent() ||
+            this.#fileDragSource !== source ||
+            this.#fileDragRevision !== revision
+          )
+            return response;
+          this.#fileDragOwner = source;
           response = strongerEventResponse(response, {
             type: "file-drag-start",
             paths,
+            ...(source.itemId ? { itemId: source.itemId } : {}),
             export: this.#fileDragExport,
           });
-          source.onStart?.(paths);
         }
       } else if (event.type === "file-drag-end") {
-        if (this.#fileDragSource) {
-          this.#fileDragSource.onEnd?.();
+        const source = this.#fileDragOwner;
+        this.#fileDragOwner = null;
+        this.#fileDragRevision++;
+        if (source && this.#fileDragSource === source) {
           this.#fileDragExport = null;
           this.#fileDragPrepared = false;
           this.#fileDragPreparing = false;
           this.#fileDragGeneration++;
+          source.onEnd?.();
           response = strongerEventResponse(response, { type: "stop-propagation" });
         }
       } else if (event.type === "file-drop-over") {
@@ -1825,19 +1852,24 @@ export class WidgetNode {
         if (target) {
           const accepted = event.external
             ? Boolean(target.onExternalDrop)
-            : (target.accepts?.(event.paths) ?? event.paths.length > 0);
+            : (target.accepts?.(event.paths, event.itemId) ?? event.paths.length > 0);
+          if (!isCurrent() || this.#fileDropTarget !== target) return response;
+          if (accepted && event.point) target.onOver?.(event.paths, event.point, event.itemId);
+          if (!isCurrent() || this.#fileDropTarget !== target) return response;
           response = strongerEventResponse(response, {
             type: "file-drop-over",
             accepted,
             effect: accepted ? (target.dropEffect ?? "copy") : "none",
           });
         }
+      } else if (event.type === "file-drop-leave") {
+        this.#fileDropTarget?.onLeave?.();
       } else if (event.type === "file-drop") {
         const target = this.#fileDropTarget;
         if (target) {
           const result =
             event.drop.type === "internal"
-              ? target.onDrop(event.drop.paths, event.point)
+              ? target.onDrop(event.drop.paths, event.point, event.drop.itemId)
               : target.onExternalDrop?.(event.drop.files, event.point);
           if (result instanceof Promise) void result.catch((error: unknown) => console.warn(error));
           response = strongerEventResponse(response, { type: "stop-propagation" });

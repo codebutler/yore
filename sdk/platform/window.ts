@@ -280,6 +280,11 @@ function policyState(handle: WindowHandle): WindowPolicyState {
   return state;
 }
 
+export interface WindowTransientState {
+  animating: boolean;
+  snapRegion: string | null;
+}
+
 /**
  * One mounted desktop window, as everything above `sdk/platform/` sees it.
  *
@@ -288,6 +293,13 @@ function policyState(handle: WindowHandle): WindowPolicyState {
  * exactly as the element-keyed code they replace.
  */
 export class WindowHandle {
+  #transientState: (() => WindowTransientState) | null = null;
+
+  /** Share policy state with the semantic owner; DOM markers are projections. */
+  bindTransientState(read: () => WindowTransientState): void {
+    this.#transientState = read;
+  }
+
   /** @internal — construct via `windowHandle()`, never directly: a second
    *  handle for the same window would break every identity-keyed collection. */
   private constructor(private readonly win: HTMLElement) {}
@@ -356,6 +368,9 @@ export class WindowHandle {
 
   /** One flag, without materializing the whole record. */
   flag(name: keyof WindowFlags): boolean {
+    const state = this.#transientState?.();
+    if (state && name === "animating") return state.animating;
+    if (state && name === "snapped") return state.snapRegion !== null;
     const spec = FLAG_STORAGE[name];
     if (spec.kind === "class") return this.win.classList.contains(spec.key);
     if (spec.kind === "data") return !!this.win.dataset[spec.key];
@@ -369,6 +384,9 @@ export class WindowHandle {
     for (const k of Object.keys(patch) as Array<keyof WindowDeferredFlagPatch>) {
       const v = patch[k];
       if (v === undefined) continue;
+      const state = this.#transientState?.();
+      if (state && k === "animating") state.animating = v;
+      if (state && k === "snapped" && !v) state.snapRegion = null;
       const spec = FLAG_STORAGE[k];
       if (spec.kind === "class") this.win.classList.toggle(spec.key, v);
       else if (spec.kind === "data") {
@@ -389,9 +407,13 @@ export class WindowHandle {
    * booleans-only.
    */
   snapRegion(): string | null {
-    return this.win.dataset.snapRegion || null;
+    return this.#transientState
+      ? this.#transientState().snapRegion
+      : this.win.dataset.snapRegion || null;
   }
   setSnapRegion(region: string | null): void {
+    const state = this.#transientState?.();
+    if (state) state.snapRegion = region;
     if (region == null) delete this.win.dataset.snapRegion;
     else this.win.dataset.snapRegion = region;
   }

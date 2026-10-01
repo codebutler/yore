@@ -1,11 +1,11 @@
 import type {
-  CanvasKit,
-  Canvas,
-  Paragraph,
+  SkiaApi as CanvasKit,
+  SkiaCanvas as Canvas,
+  SkiaParagraph as Paragraph,
   InputColor,
-  ParagraphBuilder,
-  TextStyle,
-} from "../../../vendor/canvaskit/canvaskit.cjs";
+  SkiaParagraphBuilder as ParagraphBuilder,
+  SkiaTextStyle as TextStyle,
+} from "./skia-api.ts";
 import { NativeFontCollection } from "./native-font-collection.ts";
 import type {
   StyledTextState,
@@ -104,6 +104,21 @@ export interface ParagraphMetrics {
  * a log) can't grow it without limit.
  */
 const MEASURE_CACHE_LIMIT = 4096;
+// Plain paint reuses shaped paragraphs, not just their metrics. The native
+// handles and retained text/key storage are both bounded; large documents stay
+// transient. Styled paragraphs keep their live range-color/placeholder path.
+const DRAW_CACHE_LIMIT = 256;
+const DRAW_CACHE_CODE_UNITS = 65_536;
+interface DrawEntry {
+  readonly paragraph: Paragraph;
+  readonly metrics: ParagraphMetrics;
+  readonly cost: number;
+}
+
+function throwFailures(errors: readonly unknown[], message: string): void {
+  if (errors.length === 1) throw errors[0];
+  if (errors.length > 1) throw new AggregateError(errors, message);
+}
 
 function numericWeight(weight: "normal" | "medium" | "bold" | number | undefined): number {
   if (typeof weight === "number") return weight;
@@ -117,6 +132,8 @@ export class SkiaParagraphText {
   #disposed = false;
   #paragraphs = 0;
   readonly #measured = new Map<string, ParagraphMetrics>();
+  readonly #drawn = new Map<string, DrawEntry>();
+  #drawnCodeUnits = 0;
 
   constructor(kit: CanvasKit, fonts: NativeFontCollection) {
     this.kit = kit;
@@ -142,6 +159,8 @@ export class SkiaParagraphText {
     paintEllipsis = false,
     styled: StyledParagraph | null = null,
     paint: StyledParagraphPaint | null = null,
+    canvasText = false,
+    retain?: (paragraph: Paragraph, metrics: ParagraphMetrics) => boolean,
   ): ParagraphMetrics {
     if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
     const family = style.family ?? "ui",
@@ -163,9 +182,11 @@ export class SkiaParagraphText {
     const pieces = styled ? collapsePieces(styled.state, style.uppercase === true) : null;
     const content = pieces
       ? pieces.map((piece) => piece.text).join("")
-      : (style.uppercase ? value.toUpperCase() : value)
-          .replace(/[\t\n\f\r ]+/g, " ")
-          .replace(/^ +| +$/g, "");
+      : canvasText
+        ? value.replace(/[\t\n\f\r]/g, " ")
+        : (style.uppercase ? value.toUpperCase() : value)
+            .replace(/[\t\n\f\r ]+/g, " ")
+            .replace(/^ +| +$/g, "");
     // DOM lowers ellipsis to white-space: nowrap; intrinsic and measure keep
     // that natural single-line contribution even though draw may truncate it.
     const singleLine = style.nowrap || style.ellipsis;
@@ -243,6 +264,8 @@ export class SkiaParagraphText {
       this.fonts.provider,
     );
     let paragraph: Paragraph | undefined;
+    let retained = false;
+    const errors: unknown[] = [];
     try {
       if (pieces) this.#addPieces(builder, pieces, baseTextStyle, style, styled, paint);
       else builder.addText(content);
@@ -264,10 +287,25 @@ export class SkiaParagraphText {
         !unbreakable &&
         inlineWidth !== undefined &&
         inlineWidth + 0.001 < minContentWidth
-      )
+      ) {
+        const diagnostic = {
+          text: value,
+          content,
+          style,
+          width,
+          inlineWidth,
+          minContentWidth,
+          maxContentWidth,
+          styled: styled?.state ?? null,
+          canvasText,
+        };
+        // Native error printers may omit an object's cause. Keep the exact
+        // rejected layout inputs in the message as well as structured data.
         throw new Error(
-          "Paragraph overflow below min-content requires explicit line-break lowering",
+          `Paragraph overflow below min-content requires explicit line-break lowering: ${JSON.stringify(diagnostic)}`,
+          { cause: diagnostic },
         );
+      }
       paragraph.layout(
         paintEllipsis
           ? (inlineWidth ?? maxContentWidth)
@@ -280,7 +318,7 @@ export class SkiaParagraphText {
       const longestLine = content.length === 0 ? 0 : paragraph.getLongestLine();
       if (!Number.isFinite(longestLine) || longestLine < 0)
         throw new Error("Paragraph returned an invalid line width");
-      const lineWidth = paintEllipsis ? maxContentWidth : longestLine;
+      const lineWidth = paintEllipsis || canvasText ? maxContentWidth : longestLine;
       const lineHeight = paragraph.getHeight();
       const baseline = paragraph.getAlphabeticBaseline();
       // One clockwise quarter-turn: advance runs downward, the line box
@@ -308,14 +346,56 @@ export class SkiaParagraphText {
         pieces ? pieces.filter((piece) => piece.kind !== "text") : [],
         content,
       );
+      retained = retain?.(paragraph, metrics) ?? false;
       return metrics;
+    } catch (error) {
+      errors.push(error);
+      throw error;
     } finally {
-      if (paragraph) {
-        paragraph.delete();
-        this.#paragraphs--;
+      try {
+        if (paragraph && !retained) this.#deleteParagraph(paragraph);
+      } catch (error) {
+        errors.push(error);
       }
-      builder.delete();
+      try {
+        builder.delete();
+      } catch (error) {
+        errors.push(error);
+      }
+      throwFailures(errors, "Paragraph layout and cleanup failed");
     }
+  }
+
+  #deleteParagraph(paragraph: Paragraph): void {
+    try {
+      paragraph.delete();
+    } finally {
+      this.#paragraphs--;
+    }
+  }
+
+  #retainDraw(key: string, entry: DrawEntry): boolean {
+    if (this.#disposed || entry.cost > DRAW_CACHE_CODE_UNITS) return false;
+    // A recursive draw may have populated the same key while this paragraph
+    // was borrowed. Only entries in the map may be deleted or evicted.
+    const replaced = this.#drawn.get(key);
+    if (replaced) this.#evictDraw(key, replaced);
+    while (
+      this.#drawn.size >= DRAW_CACHE_LIMIT ||
+      this.#drawnCodeUnits + entry.cost > DRAW_CACHE_CODE_UNITS
+    ) {
+      const [oldKey, oldEntry] = this.#drawn.entries().next().value!;
+      this.#evictDraw(oldKey, oldEntry);
+    }
+    this.#drawn.set(key, entry);
+    this.#drawnCodeUnits += entry.cost;
+    return true;
+  }
+
+  #evictDraw(key: string, entry: DrawEntry): void {
+    this.#drawn.delete(key);
+    this.#drawnCodeUnits -= entry.cost;
+    this.#deleteParagraph(entry.paragraph);
   }
 
   measure(
@@ -323,11 +403,12 @@ export class SkiaParagraphText {
     style: TypographyState,
     width?: number,
     styled: StyledParagraph | null = null,
+    canvasText = false,
   ): ParagraphMetrics {
     if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
     // Every TypographyState field is a primitive or a plain value, so JSON is a
     // faithful key; differing key order only costs a miss, never a wrong hit.
-    const key = `${width ?? ""}\u0000${value}\u0000${JSON.stringify(style)}${
+    const key = `${canvasText ? "canvas" : "css"}\u0000${width ?? ""}\u0000${value}\u0000${JSON.stringify(style)}${
       styled ? `\u0000${JSON.stringify(styled.state.ranges)}` : ""
     }`;
     const hit = this.#measured.get(key);
@@ -339,7 +420,17 @@ export class SkiaParagraphText {
     }
     // Failures throw out of #layout and are never cached, so a style that is
     // rejected stays rejected on every call.
-    const metrics = this.#layout(value, style, width, this.kit.BLACK, () => {}, false, styled);
+    const metrics = this.#layout(
+      value,
+      style,
+      width,
+      this.kit.BLACK,
+      () => {},
+      false,
+      styled,
+      null,
+      canvasText,
+    );
     if (this.#measured.size >= MEASURE_CACHE_LIMIT)
       this.#measured.delete(this.#measured.keys().next().value as string);
     // Frozen: every caller that asks for this key shares the one object.
@@ -357,39 +448,93 @@ export class SkiaParagraphText {
     color: InputColor,
     styled: StyledParagraph | null = null,
     paint: StyledParagraphPaint | null = null,
+    canvasText = false,
   ): ParagraphMetrics {
+    if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
+    const render = (paragraph: Paragraph, metrics: ParagraphMetrics, boxes: readonly Piece[]) => {
+      if (style.vertical) {
+        canvas.save();
+        // Local +x (the line) becomes device +y. The line box sits just
+        // left of the translated origin, so the label starts at `x`.
+        canvas.translate(x + metrics.width, y);
+        canvas.rotate(90, 0, 0);
+        canvas.drawParagraph(paragraph, 0, 0);
+        canvas.restore();
+        return;
+      }
+      const offset =
+        !style.ellipsis &&
+        (style.nowrap || (metrics.lines === 1 && width < metrics.minContentWidth))
+          ? style.align === "right"
+            ? width - metrics.width
+            : style.align === "center"
+              ? (width - metrics.width) / 2
+              : 0
+          : 0;
+      canvas.drawParagraph(paragraph, x + offset, y);
+      if (boxes.length && paint)
+        this.#drawBoxes(canvas, paragraph, boxes, style, color, styled, paint, x + offset, y);
+    };
+    // Paint color is baked into a paragraph; location and the current canvas
+    // transform/clip are not. Keep all authored typography in the key.
+    let cacheable = !styled && Number.isFinite(width) && value.length <= DRAW_CACHE_CODE_UNITS;
+    const key = cacheable
+      ? JSON.stringify([canvasText, value, style, width, Array.from(color)], (_key, part) => {
+          // JSON maps non-finite numbers to null. Never let an invalid input
+          // hit a valid entry and bypass the existing layout validation.
+          if (typeof part === "number" && !Number.isFinite(part)) cacheable = false;
+          return part;
+        })
+      : null;
+    const cost = key === null ? 0 : key.length + value.length;
+    const cacheKey = cacheable && cost <= DRAW_CACHE_CODE_UNITS ? key : null;
+    const hit = cacheKey === null ? undefined : this.#drawn.get(cacheKey);
+    if (hit && cacheKey !== null) {
+      this.fonts.familiesFor(style.family ?? "ui");
+      // Borrow exclusively: recursive paint, eviction, or disposal cannot
+      // delete a paragraph while the current canvas is using it.
+      this.#drawn.delete(cacheKey);
+      this.#drawnCodeUnits -= hit.cost;
+      const errors: unknown[] = [];
+      try {
+        render(hit.paragraph, hit.metrics, []);
+        return hit.metrics;
+      } catch (error) {
+        errors.push(error);
+        throw error;
+      } finally {
+        let retained = false;
+        try {
+          retained = this.#retainDraw(cacheKey, hit);
+        } catch (error) {
+          errors.push(error);
+        }
+        try {
+          if (!retained) this.#deleteParagraph(hit.paragraph);
+        } catch (error) {
+          errors.push(error);
+        }
+        throwFailures(errors, "Paragraph paint and cleanup failed");
+      }
+    }
     return this.#layout(
       value,
       style,
       width,
       color,
-      (paragraph, metrics, boxes) => {
-        if (style.vertical) {
-          canvas.save();
-          // Local +x (the line) becomes device +y. The line box sits just
-          // left of the translated origin, so the label starts at `x`.
-          canvas.translate(x + metrics.width, y);
-          canvas.rotate(90, 0, 0);
-          canvas.drawParagraph(paragraph, 0, 0);
-          canvas.restore();
-          return;
-        }
-        const offset =
-          !style.ellipsis &&
-          (style.nowrap || (metrics.lines === 1 && width < metrics.minContentWidth))
-            ? style.align === "right"
-              ? width - metrics.width
-              : style.align === "center"
-                ? (width - metrics.width) / 2
-                : 0
-            : 0;
-        canvas.drawParagraph(paragraph, x + offset, y);
-        if (boxes.length && paint)
-          this.#drawBoxes(canvas, paragraph, boxes, style, color, styled, paint, x + offset, y);
-      },
+      render,
       style.ellipsis,
       styled,
       paint,
+      canvasText,
+      cacheKey === null
+        ? undefined
+        : (paragraph, metrics) =>
+            this.#retainDraw(cacheKey, {
+              paragraph,
+              metrics: Object.freeze(metrics),
+              cost,
+            }),
     );
   }
 
@@ -674,5 +819,14 @@ export class SkiaParagraphText {
     if (this.#disposed) return;
     this.#disposed = true;
     this.#measured.clear();
+    const errors: unknown[] = [];
+    for (const [key, entry] of this.#drawn) {
+      try {
+        this.#evictDraw(key, entry);
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    throwFailures(errors, "Paragraph cache disposal failed");
   }
 }

@@ -3,8 +3,9 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Box } from "../../gui/internal/widgets/box.ts";
+import { Span } from "../../gui/internal/widgets/span.ts";
 import { RetainedScene } from "./retained-scene.ts";
-import { SceneLayout } from "./scene-layout.ts";
+import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { SkiaText } from "./skia-text.ts";
 
 const kit = await init({
@@ -99,9 +100,9 @@ test("text measurement and painting share glyph positions, spacing and baseline"
         expect(y).toBeLessThan(40);
       }
     expect(lit).toBeGreaterThan(50);
-    expect(text.resourceCount).toBe(1); // One owned paragraph font provider.
+    expect(text.resourceCount).toBe(2); // Font provider plus the retained paint paragraph.
     text.measure("99", style);
-    expect(text.resourceCount).toBe(1);
+    expect(text.resourceCount).toBe(2);
   } finally {
     image?.delete();
     paint.delete();
@@ -381,18 +382,18 @@ test("ellipsis preserves natural metrics and uses native aligned truncation", ()
     expect(text.draw(surface.getCanvas(), value, styled, 10, 10, 40, paint)).toEqual(
       text.measure(value, styled),
     );
-    expect(text.resourceCount).toBe(1);
+    expect(text.resourceCount).toBe(15);
     expect(text.draw(surface.getCanvas(), "", base, 0, 0, 40, paint)).toEqual(
       text.measure("", base),
     );
     expect(text.draw(surface.getCanvas(), "\u00a0", base, 0, 0, 40, paint)).toEqual(
       text.measure("\u00a0", base),
     );
-    expect(text.resourceCount).toBe(1);
+    expect(text.resourceCount).toBe(17);
     expect(() => text.draw(surface.getCanvas(), "alpha beta 🙂", base, 0, 0, 40, paint)).toThrow(
       "Missing glyph",
     );
-    expect(text.resourceCount).toBe(1);
+    expect(text.resourceCount).toBe(17);
 
     surface.getCanvas().clear(kit.BLACK);
     surface.getCanvas().save();
@@ -539,6 +540,123 @@ test("ellipsis draw preserves intrinsic width and whole-input admission beyond d
   } finally {
     paint.delete();
     surface.dispose();
+    text.dispose();
+  }
+});
+
+test("zero-basis menu text keeps its automatic minimum and matches the browser's final box", () => {
+  const text = new SkiaText(kit, { ui: face });
+  const label = new Span("Pin to Taskbar").grow();
+  const row = new Box().flexRow().gap(8).padX(10).padY(6).child(label);
+  const root = new Box()
+    .flexCol()
+    .minW(120)
+    .boxBorder()
+    .border({ token: "foreground" }, 1)
+    .padY(2)
+    .child(row);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  const typography = { family: "ui" as const, size: 14, letterSpacing: 0.03 };
+  const widths: (number | undefined)[] = [];
+  try {
+    expect(text.intrinsic("Pin to Taskbar", typography)).toEqual({
+      minWidth: 42.139827728271484,
+      maxWidth: 84.27965545654297,
+    });
+    layout.flush(scene, {
+      typography,
+      intrinsicText: (value, style, styled) =>
+        text.intrinsic(value, style, styled ? { state: styled } : null),
+      measureText: (value, style, width, styled) => {
+        widths.push(width);
+        return text.measure(value, style, width, styled ? { state: styled } : null);
+      },
+      metrics: {
+        viewportWidth: 320,
+        viewportHeight: 480,
+        containingWidth: 320,
+        containingHeight: 480,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { top: 0, left: 0, right: 0, bottom: 0 },
+      },
+    });
+    expect(widths).not.toContain(0);
+    // Real browser task-menu measurement: row 118x26, text box 98x14,
+    // with 10px/6px row padding. Absolute placement belongs to its Surface.
+    expect(layout.get(root.id).rect.width).toBe(120);
+    expect(layout.get(row.id).rect).toMatchObject({ width: 118, height: 26 });
+    expect(layout.get(label.id).rect).toMatchObject({ width: 98, height: 14 });
+    expect(layout.get(label.id).rect.left - layout.get(row.id).rect.left).toBe(10);
+    expect(layout.get(label.id).rect.top - layout.get(row.id).rect.top).toBe(6);
+  } finally {
+    layout.dispose();
+    scene.dispose();
+    text.dispose();
+  }
+});
+
+test("zero-basis row text wraps at available width without shrinking below its word minimum", () => {
+  const text = new SkiaText(kit, { ui: face });
+  const label = new Span("one two three").grow();
+  const root = new Box().flexRow().w(70).child(label);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  const typography = {
+    family: "ui" as const,
+    size: 20,
+    lineHeight: { unit: "px" as const, value: 20 },
+  };
+  const environment: SceneLayoutEnvironment = {
+    typography,
+    measureText: (value, style, width) => text.measure(value, style, width),
+    intrinsicText: (value, style) => text.intrinsic(value, style),
+    metrics: {
+      viewportWidth: 100,
+      viewportHeight: 100,
+      containingWidth: 100,
+      containingHeight: 100,
+      fontSize: 20,
+      characterWidth: 10,
+      safeArea: { top: 0, left: 0, right: 0, bottom: 0 },
+    },
+  };
+  try {
+    layout.flush(scene, environment);
+    expect(layout.get(label.id).rect).toMatchObject({ width: 70, height: 40 });
+    scene.apply([{ type: "layout", id: root.id, changes: { width: { unit: "px", value: 20 } } }]);
+    layout.flush(scene, environment);
+    const minimum = text.intrinsic("one two three", typography).minWidth;
+    expect(layout.get(label.id).rect.width).toBe(minimum);
+    expect(layout.get(label.id).rect.height).toBe(60);
+    expect(layout.get(root.id).rect.width).toBe(20);
+    const styled = {
+      state: {
+        text: "one two three",
+        ranges: [{ start: 8, end: 13, format: { scale: 2 } }],
+        links: [],
+      },
+    };
+    expect(text.intrinsic("one two three", typography, styled).minWidth).toBeGreaterThan(minimum);
+  } finally {
+    layout.dispose();
+    scene.dispose();
+    text.dispose();
+  }
+});
+
+test("Canvas text preserves space advances while UI text keeps CSS whitespace collapse", () => {
+  const text = new SkiaText(kit, { ui: face });
+  const style = { family: "ui", size: 20, nowrap: true } as const;
+  try {
+    const cell = text.measureCanvas("A", style).width;
+    expect(text.measureCanvas(" A  B ", style).width).toBe(cell * 6);
+    expect(text.measureCanvas("\tA\n\fB\r", style).width).toBe(cell * 6);
+    expect(text.measureCanvas("   ", style).width).toBe(cell * 3);
+    expect(text.measure(" A  B ", style).width).toBe(cell * 3);
+    expect(text.measureCanvas("", style).width).toBe(0);
+  } finally {
     text.dispose();
   }
 });

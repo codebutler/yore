@@ -1,5 +1,51 @@
 # Native desktop implementation evidence
 
+Full-effort checklist: [master epic #1264](https://github.com/codebutler/pc/issues/1264).
+PR #1221 is the shared GPU desktop foundation milestone; remaining application
+and OS parity is tracked separately in that epic.
+
+## Shared GPU desktop checkpoint — 2026-09-29
+
+The current branch uses one `shell/desktop-runtime.ts` owner and one
+`shell/boot.ts` feature sequence in browser and native. The native host uses
+compiled pinned Skia through Bun FFI and SDL3/Metal. Normal frames do not use
+CanvasKit, CPU frame transport, or GPU readback. The browser remains on its
+existing rendering path. Shared drawing callers retain their used API and Brush
+straight-RGBA semantics.
+
+Verified integration includes all nine desktop icons, original grid, categorized
+Start menu, Quick Launch, task buttons, tray, clock, and Show Desktop. AppKit
+OS-queued input through SDL opened Start → Accessories → Calculator and produced
+`7 + 2 = 9`. This is not physical HID acceptance. Diagnostic screenshots are
+explicit GPU-frame captures, not WindowServer screenshots.
+
+Two measured costs were corrected: native preference reads no longer perform
+SQLite/SDL work per color lookup, and shared plain paragraph painting retains a
+bounded set of shaped paragraphs. The unchanged 60-second CPU shell scenario
+passed in 29.9 seconds. One contended sequential native A/B measured Calculator
+paint at 18.8 → 4.0 ms and Calculator plus Sticky at 25.3 → 5.5 ms; pixels matched
+outside the clock. These measurements are not a quiet-machine latency baseline.
+
+Three final fresh-process runs at 1024×720 logical / 2048×1440 backing paired
+48 input-to-present frames per mode. Calculator median/p95 was 28.70/35.09 ms
+with 3.20 ms median paint; Calculator plus Sticky was 28.31/36.13 ms with
+4.01 ms median paint. All three exited naturally with zero resources. External
+VM and other-worktree load remained high, so these are explicitly contended,
+tracing-enabled measurements, not a quiet baseline or physical HID test.
+
+Real common-boot shutdown now disposes VNet's TCP/IP stack and the browser-owned
+file broadcast channel. A native correctness run exited naturally with status 0
+and empty tracked timer/channel/resource/handle sets. No forced exit, unref, or
+blanket timer cleanup is used.
+
+Native IME, selection clipboard, accessibility, and modal/sheet/document/cluster
+presentation parity remain incomplete. An actual current `--app brush` launch
+rejects at document-window admission; Brush byte tests pass independently.
+Existing catalog inventory and historical
+Brush acceptance below do not establish every application's current GPU-host
+compatibility. See the current [desktop manual](./native-desktop-manual.md) for
+launch requirements and supported verification.
+
 ## Integration update — 2026-09-26
 
 [PR #1219](https://github.com/codebutler/pc/pull/1219) integrates the native

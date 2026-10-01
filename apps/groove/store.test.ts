@@ -1,15 +1,16 @@
+import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
+import { beforeEach as beforeStorageTest, afterEach as afterStorageTest } from "bun:test";
 import { test, expect, beforeEach } from "bun:test";
 
-// storage.getJson/setJson (sdk/system/prefs/app-state.js) reads/writes the `localStorage`
-// global lazily (inside try/catch, per-call) rather than at module load, so
-// a minimal in-memory stand-in installed here — before importing the store —
-// is enough to exercise real persistence under plain `bun test` (no DOM).
+// Bind the same preference storage seam used by each desktop host.
 const memStore = new Map<string, string>();
-(globalThis as { localStorage?: unknown }).localStorage = {
-  getItem: (k: string) => (memStore.has(k) ? memStore.get(k)! : null),
-  setItem: (k: string, v: string) => void memStore.set(k, v),
-  removeItem: (k: string) => void memStore.delete(k),
-};
+let releaseStorage = () => {};
+beforeStorageTest(() => {
+  releaseStorage = bindTestStorage(memStore);
+});
+afterStorageTest(() => {
+  releaseStorage();
+});
 
 const { clampBpm, blankPattern, loadState, saveState, STEP_COUNT } = await import("./store.ts");
 const { VOICES } = await import("./drums.ts");

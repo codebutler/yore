@@ -1,0 +1,581 @@
+import { expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
+import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import { Box } from "../../gui/internal/widgets/box.ts";
+import { SkiaText } from "./skia-text.ts";
+import { SkiaWidgetRenderer, type SkiaTree, type SkiaPointerSample } from "./skia-renderer.ts";
+import { themePalette } from "../theme-palette.ts";
+
+const kit = await init({
+  locateFile: (name) =>
+    fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+function fixture(blocked = false) {
+  const surface = kit.MakeSurface(300, 100)!;
+  const text = new SkiaText(kit, {});
+  const trees: SkiaTree[] = [];
+  const renderer = new SkiaWidgetRenderer("direct", () => [...trees].reverse());
+  const source = new Box().w(100).h(100);
+  const target = new Box().w(100).h(100);
+  const events: string[] = [];
+  source.fileDragSource({
+    paths: () => [],
+    itemId: "furniture",
+    onStart: () => {
+      events.push("start");
+    },
+    onEnd: () => {
+      events.push("end");
+    },
+  });
+  target.fileDropTarget({
+    accepts: (paths, itemId) => paths.length > 0 || itemId === "furniture",
+    dropEffect: "move",
+    onOver: (paths, point, itemId) => {
+      events.push(`over:${itemId}:${paths.join(",")}:${point.x},${point.y}`);
+    },
+    onLeave: () => {
+      events.push("leave");
+    },
+    onDrop: (paths, point, itemId) => {
+      events.push(`drop:${itemId}:${paths.join(",")}:${point.x},${point.y}`);
+    },
+  });
+  const roots = blocked ? [source, target, new Box().w(100).h(100)] : [source, target];
+  const mounts = roots.map((root, index) => {
+    const mount = root.mount(renderer, {
+      kit,
+      surface,
+      text,
+      scale: 1,
+      left: Math.min(index, 1) * 100,
+      palette: themePalette("light"),
+      environment: {
+        typography: { family: "ui", size: 14 },
+        metrics: {
+          viewportWidth: 300,
+          viewportHeight: 100,
+          containingWidth: 100,
+          containingHeight: 100,
+          fontSize: 14,
+          characterWidth: 7,
+          safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+        },
+      },
+    });
+    trees.push(renderer.tree(root.id));
+    return mount;
+  });
+  const pointer = (
+    type: SkiaPointerSample["type"],
+    x: number,
+    y = 20,
+    extra: Partial<SkiaPointerSample> = {},
+  ) =>
+    renderer.pointer(trees[0], {
+      type,
+      x,
+      y,
+      pointerId: 1,
+      pointerType: "mouse",
+      primary: true,
+      button: 0,
+      buttons: type === "up" || type === "cancel" ? 0 : 1,
+      ...extra,
+    });
+  return {
+    source,
+    target,
+    trees,
+    renderer,
+    mounts,
+    events,
+    pointer,
+    dispose() {
+      for (const mount of mounts) mount.dispose();
+      text.dispose();
+      surface.dispose();
+    },
+  };
+}
+
+test("retained file drag preserves pathless identity, client point and ordering across roots", () => {
+  const app = fixture();
+  try {
+    app.pointer("down", 20);
+    app.pointer("move", 22);
+    expect(app.events).toEqual([]);
+    app.pointer("move", 140);
+    app.pointer("up", 160, 35);
+    expect(app.events).toEqual([
+      "start",
+      "over:furniture::140,20",
+      "over:furniture::160,35",
+      "drop:furniture::160,35",
+      "end",
+    ]);
+    expect(app.trees[0].pointerLifetimes.size).toBe(0);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("release outside every target sends leave/end and no drop", () => {
+  const app = fixture();
+  try {
+    app.pointer("down", 20);
+    app.pointer("move", 140);
+    app.pointer("move", 240);
+    app.pointer("up", 240);
+    expect(app.events).toEqual(["start", "over:furniture::140,20", "leave", "end"]);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("file paths are copied at drag start and rechecked at release", () => {
+  const app = fixture();
+  const paths = ["/Home/a", "/Home/b"];
+  try {
+    app.source.fileDragSource({
+      paths: () => paths,
+      onEnd: () => {
+        app.events.push("end");
+      },
+    });
+    app.pointer("down", 20);
+    app.pointer("move", 140);
+    paths[0] = "/Home/replaced";
+    app.pointer("up", 150);
+    expect(app.events).toEqual([
+      "over:undefined:/Home/a,/Home/b:140,20",
+      "over:undefined:/Home/a,/Home/b:150,20",
+      "drop:undefined:/Home/a,/Home/b:150,20",
+      "end",
+    ]);
+  } finally {
+    app.dispose();
+  }
+});
+
+for (const ending of ["pointer", "session", "cancel", "capture-loss"] as const)
+  test(`active file drag cancels on ${ending} without dropping`, () => {
+    const app = fixture();
+    try {
+      app.pointer("down", 20);
+      app.pointer("move", 140);
+      if (ending === "pointer")
+        app.renderer.cancelHostInput(app.trees[0], { type: "pointer", pointerId: 1 });
+      else if (ending === "session") app.renderer.cancelHostInputSession(app.trees);
+      else
+        app.pointer("cancel", 140, 20, ending === "capture-loss" ? { streamCapture: "lost" } : {});
+      expect(app.events).toEqual(["start", "over:furniture::140,20", "leave", "end"]);
+      app.pointer("up", 140);
+      expect(app.events).toHaveLength(4);
+    } finally {
+      app.dispose();
+    }
+  });
+
+for (const mode of ["right", "middle", "touch", "secondary", "chord"] as const)
+  test(`${mode} input does not start retained file drag`, () => {
+    const app = fixture();
+    try {
+      const extra: Partial<SkiaPointerSample> =
+        mode === "right"
+          ? { button: 2, buttons: 2 }
+          : mode === "middle"
+            ? { button: 1, buttons: 4 }
+            : mode === "touch"
+              ? { pointerType: "touch" }
+              : mode === "secondary"
+                ? { primary: false }
+                : { buttons: 3 };
+      app.pointer("down", 20, 20, extra);
+      app.pointer("move", 140, 20, extra);
+      app.pointer("up", 140, 20, { ...extra, buttons: 0 });
+      expect(app.events).toEqual([]);
+    } finally {
+      app.dispose();
+    }
+  });
+
+test("target rejection at release never drops stale accepted payload", () => {
+  const app = fixture();
+  let accepted = true;
+  try {
+    app.target.fileDropTarget({
+      accepts: () => accepted,
+      onOver: () => {
+        app.events.push("over");
+      },
+      onLeave: () => {
+        app.events.push("leave");
+      },
+      onDrop: () => {
+        app.events.push("drop");
+      },
+    });
+    app.pointer("down", 20);
+    app.pointer("move", 140);
+    accepted = false;
+    app.pointer("up", 140);
+    expect(app.events).toEqual(["start", "over", "leave", "end"]);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("onOver replacement cannot drop or leave the replacement target for an old visit", () => {
+  const app = fixture();
+  try {
+    app.target.fileDropTarget({
+      accepts: () => true,
+      onOver: () => {
+        app.target.fileDropTarget({
+          accepts: () => true,
+          onDrop: () => {
+            app.events.push("replacement-drop");
+          },
+          onLeave: () => {
+            app.events.push("replacement-leave");
+          },
+        });
+      },
+      onDrop: () => {
+        app.events.push("old-drop");
+      },
+    });
+    app.pointer("down", 20);
+    app.pointer("move", 25);
+    app.pointer("up", 140);
+    expect(app.events).toEqual(["start", "end"]);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("source replacement during start cannot complete on the new source callback", () => {
+  const app = fixture();
+  try {
+    app.source.fileDragSource({
+      paths: () => [],
+      itemId: "furniture",
+      onStart: () => {
+        app.events.push("old-start");
+        app.source.fileDragSource({
+          paths: () => [],
+          itemId: "replacement",
+          onEnd: () => {
+            app.events.push("replacement-end");
+          },
+        });
+      },
+      onEnd: () => {
+        app.events.push("old-end");
+      },
+    });
+    app.pointer("down", 20);
+    app.pointer("move", 140);
+    app.pointer("up", 140);
+    expect(app.events).toEqual(["old-start"]);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("removed target root never receives a stale drop", () => {
+  const app = fixture();
+  try {
+    app.pointer("down", 20);
+    app.pointer("move", 140);
+    app.mounts[1].dispose();
+    app.pointer("up", 140);
+    expect(app.events).toEqual(["start", "over:furniture::140,20", "end"]);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("reentrant movement from onOver supersedes the original drop observation", () => {
+  const app = fixture();
+  let reenter = false;
+  try {
+    app.target.fileDropTarget({
+      accepts: () => true,
+      onOver: () => {
+        app.events.push("over");
+        if (reenter) app.pointer("move", 240);
+      },
+      onLeave: () => {
+        app.events.push("leave");
+      },
+      onDrop: () => {
+        app.events.push("drop");
+      },
+    });
+    app.pointer("down", 20);
+    app.pointer("move", 140);
+    reenter = true;
+    app.pointer("up", 140);
+    expect(app.events).toEqual(["start", "over", "over", "leave", "end"]);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("throwing drop still ends exactly once and preserves the original error", () => {
+  const app = fixture();
+  const failure = new Error("drop failed");
+  try {
+    app.target.fileDropTarget({
+      accepts: () => true,
+      onDrop: () => {
+        throw failure;
+      },
+    });
+    app.pointer("down", 20);
+    app.pointer("move", 140);
+    expect(() => app.pointer("up", 140)).toThrow(failure);
+    expect(app.events).toEqual(["start", "end"]);
+    expect(app.trees[0].pointerLifetimes.size).toBe(0);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("a recognized drag suppresses ordinary click activation", () => {
+  const app = fixture();
+  let presses = 0;
+  try {
+    app.source
+      .onPress(() => {
+        presses++;
+      })
+      .flush();
+    app.pointer("down", 20);
+    app.pointer("move", 30);
+    app.pointer("up", 20);
+    expect(presses).toBe(0);
+    app.pointer("down", 20);
+    app.pointer("up", 20);
+    expect(presses).toBe(1);
+  } finally {
+    app.dispose();
+  }
+});
+
+for (const completion of ["drop", "end", "session"] as const)
+  test(`${completion} callback replacement pointer survives old drag completion`, () => {
+    const app = fixture();
+    let presses = 0;
+    let replacement = false;
+    try {
+      app.source
+        .onPress(() => {
+          presses++;
+        })
+        .flush();
+      const acquire = () => {
+        replacement = true;
+        app.pointer("down", 20);
+      };
+      if (completion === "drop")
+        app.target.fileDropTarget({ accepts: () => true, onDrop: acquire });
+      else app.source.fileDragSource({ paths: () => [], itemId: "furniture", onEnd: acquire });
+      app.pointer("down", 20);
+      app.pointer("move", 140);
+      if (completion === "session") app.renderer.cancelHostInputSession(app.trees);
+      else app.pointer("up", 140);
+      expect(replacement).toBe(true);
+      expect(app.trees[0].pointerLifetimes.size).toBe(1);
+      app.pointer("up", 20);
+      expect(presses).toBe(1);
+      expect(app.trees[0].pointerLifetimes.size).toBe(0);
+    } finally {
+      app.dispose();
+    }
+  });
+
+test("invalidated drag start cancels its original click acquisition", () => {
+  const app = fixture();
+  let presses = 0;
+  try {
+    app.source
+      .onPress(() => {
+        presses++;
+      })
+      .fileDragSource({
+        paths: () => [],
+        itemId: "furniture",
+        onStart: () => {
+          app.source.fileDragSource({ paths: () => [], itemId: "replacement" });
+        },
+      })
+      .flush();
+    app.pointer("down", 20);
+    app.pointer("move", 30);
+    app.pointer("up", 20);
+    expect(presses).toBe(0);
+    expect(app.trees[0].pointerLifetimes.size).toBe(0);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("drop cannot send old drag end to a replaced source callback", () => {
+  const app = fixture();
+  try {
+    app.target.fileDropTarget({
+      accepts: () => true,
+      onDrop: () => {
+        app.events.push("drop");
+        app.source.fileDragSource({
+          paths: () => [],
+          itemId: "replacement",
+          onEnd: () => {
+            app.events.push("replacement-end");
+          },
+        });
+      },
+    });
+    app.pointer("down", 20);
+    app.pointer("move", 140);
+    app.pointer("up", 140);
+    expect(app.events).toEqual(["start", "drop"]);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("throwing target over cancels the exact drag and propagates its failure", () => {
+  const app = fixture();
+  const failure = new Error("over failed");
+  try {
+    app.target.fileDropTarget({
+      accepts: () => true,
+      onOver: () => {
+        throw failure;
+      },
+      onLeave: () => {
+        app.events.push("leave");
+      },
+    });
+    app.pointer("down", 20);
+    expect(() => app.pointer("move", 140)).toThrow(failure);
+    expect(app.events).toEqual(["start", "leave", "end"]);
+    expect(app.trees[0].pointerLifetimes.size).toBe(0);
+    app.pointer("up", 140);
+    expect(app.events).toHaveLength(3);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("source removal during over retires the drag without dropping", () => {
+  const app = fixture();
+  try {
+    app.target.fileDropTarget({
+      accepts: () => true,
+      onOver: () => {
+        app.mounts[0].dispose();
+      },
+      onLeave: () => {
+        app.events.push("leave");
+      },
+      onDrop: () => {
+        app.events.push("drop");
+      },
+    });
+    app.pointer("down", 20);
+    app.pointer("move", 140);
+    expect(app.events).toEqual(["start", "leave"]);
+    expect(app.trees[0].pointerLifetimes.size).toBe(0);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("drop callback can acquire another drag on the same source", () => {
+  const app = fixture();
+  let reacquired = false;
+  try {
+    app.target.fileDropTarget({
+      accepts: () => true,
+      onDrop: () => {
+        app.events.push("drop");
+        if (!reacquired) {
+          reacquired = true;
+          app.pointer("down", 20);
+          app.pointer("move", 140);
+        }
+      },
+    });
+    app.pointer("down", 20);
+    app.pointer("move", 140);
+    app.pointer("up", 140);
+    expect(app.events).toEqual(["start", "drop", "start"]);
+    expect(app.trees[0].pointerLifetimes.size).toBe(1);
+    app.pointer("up", 140);
+    expect(app.events).toEqual(["start", "drop", "start", "drop", "end"]);
+    expect(app.trees[0].pointerLifetimes.size).toBe(0);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("secondary button release does not finish a primary file drag", () => {
+  const app = fixture();
+  try {
+    app.pointer("down", 20);
+    app.pointer("move", 140);
+    app.pointer("up", 140, 20, { button: 2, buttons: 1 });
+    expect(app.events).toEqual(["start", "over:furniture::140,20", "over:furniture::140,20"]);
+    app.pointer("up", 140);
+    expect(app.events.slice(-2)).toEqual(["drop:furniture::140,20", "end"]);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("a higher non-target root occludes the lower file drop target", () => {
+  const app = fixture(true);
+  try {
+    app.pointer("down", 20);
+    app.pointer("move", 140);
+    app.pointer("up", 140);
+    expect(app.events).toEqual(["start", "end"]);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("drag leave during source unmount cannot retire its replacement root", () => {
+  const app = fixture();
+  const original = app.trees[0];
+  let replacement: SkiaTree | undefined;
+  try {
+    app.target.fileDropTarget({
+      accepts: () => true,
+      onLeave: () => {
+        app.renderer.unmount(original);
+        replacement = app.renderer.mount(
+          app.source.snapshot(),
+          original.target,
+          original.events,
+          original.inputs,
+        );
+      },
+    });
+    app.pointer("down", 20);
+    app.pointer("move", 140);
+    app.mounts[0].unmount();
+    expect(original.stopped).toBe(true);
+    expect(replacement).toBeDefined();
+    expect(app.renderer.tree(app.source.id)).toBe(replacement!);
+    expect(replacement!.stopped).toBe(false);
+  } finally {
+    if (replacement) app.renderer.unmount(replacement);
+    app.dispose();
+  }
+});

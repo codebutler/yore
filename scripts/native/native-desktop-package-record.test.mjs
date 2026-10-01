@@ -19,6 +19,7 @@ const files = new Map([
   [`${bundle}/Contents/Resources/runtime/chunks/app-one.js`, Buffer.from("chunk")],
   [`${bundle}/Contents/Resources/canvaskit/canvaskit.wasm`, Buffer.from("canvaskit")],
   [`${bundle}/Contents/Resources/assets/fonts/gf-22.woff2`, Buffer.from("ui")],
+  [`${bundle}/Contents/Resources/assets/fonts/gf-19.woff2`, Buffer.from("technical")],
   [`${bundle}/Contents/Resources/assets/fonts/MonaspaceKryptonVar.woff2`, Buffer.from("krypton")],
   [`${bundle}/Contents/Resources/assets/fonts/gf-02.woff2`, Buffer.from("mono")],
   [`${bundle}/Contents/Resources/assets/fonts/NotoSansSymbols-Regular.ttf`, Buffer.from("display")],
@@ -49,6 +50,7 @@ function packageRecord(overrides = {}) {
         "MonaspaceKryptonVar.woff2": digest(
           files.get(`${bundle}/Contents/Resources/assets/fonts/MonaspaceKryptonVar.woff2`),
         ),
+        "gf-19.woff2": digest(files.get(`${bundle}/Contents/Resources/assets/fonts/gf-19.woff2`)),
         "gf-22.woff2": digest(files.get(`${bundle}/Contents/Resources/assets/fonts/gf-22.woff2`)),
         "gf-02.woff2": digest(files.get(`${bundle}/Contents/Resources/assets/fonts/gf-02.woff2`)),
         "NotoSansSymbols-Regular.ttf": digest(

@@ -33,6 +33,9 @@ bool RequireKeycodeOptionsPolicy(const char *stage) {
 
 struct Options {
   std::string childEvidence;
+  std::string developmentRoot;
+  std::string developmentBun;
+  std::string developmentAddon;
   std::string capturePath;
   uint64_t deadlineMilliseconds = 8000;
   uint64_t childTerminalHoldMilliseconds = 0;
@@ -65,7 +68,13 @@ bool ParseUnsigned(const char *text, uint64_t *value) {
 bool ParseOptions(int argc, char **argv, Options *options, std::string *error) {
   for (int index = 1; index < argc; index++) {
     std::string argument = argv[index];
-    if (argument == "--child-evidence" && index + 1 < argc) {
+    if (argument == "--development-root" && index + 1 < argc) {
+      options->developmentRoot = argv[++index];
+    } else if (argument == "--development-bun" && index + 1 < argc) {
+      options->developmentBun = argv[++index];
+    } else if (argument == "--development-addon" && index + 1 < argc) {
+      options->developmentAddon = argv[++index];
+    } else if (argument == "--child-evidence" && index + 1 < argc) {
       options->childEvidence = argv[++index];
     } else if (argument == "--deadline-ms" && index + 1 < argc) {
       if (!ParseUnsigned(argv[++index], &options->deadlineMilliseconds) ||
@@ -154,6 +163,16 @@ bool ParseOptions(int argc, char **argv, Options *options, std::string *error) {
   if (options->childEvidence.empty()) {
     *error = "--child-evidence is required";
     return false;
+  }
+  if (!options->developmentRoot.empty() || !options->developmentBun.empty() ||
+      !options->developmentAddon.empty()) {
+    if (!options->phase2Desktop ||
+        !std::filesystem::path(options->developmentRoot).is_absolute() ||
+        !std::filesystem::path(options->developmentBun).is_absolute() ||
+        !std::filesystem::path(options->developmentAddon).is_absolute()) {
+      *error = "Development launch requires desktop mode and absolute root, Bun, and addon paths";
+      return false;
+    }
   }
   if (options->desktopCatalogInputFixture && !options->phase2Desktop) {
     *error = "--phase2-desktop-input-fixture requires --phase2-desktop";
@@ -290,6 +309,19 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
           .string();
   std::string addonPath =
       (resources / "native" / "macos-helper-transport.node").string();
+  if (!state->options.developmentRoot.empty()) {
+    bunPath = state->options.developmentBun;
+    addonPath = state->options.developmentAddon;
+    scriptPath = (std::filesystem::path(state->options.developmentRoot) /
+                  "scripts/native/helper-phase2-desktop-child.ts").string();
+    if (setenv("YORE_NATIVE_DEVELOPMENT_ROOT",
+               state->options.developmentRoot.c_str(), 1) != 0) {
+      std::fputs("Could not configure development source root\n", stderr);
+      return SDL_APP_FAILURE;
+    }
+  } else {
+    unsetenv("YORE_NATIVE_DEVELOPMENT_ROOT");
+  }
   if (state->options.capturePath.empty())
     state->options.capturePath =
         state->options.childEvidence + ".sdl-window-surface.bmp";

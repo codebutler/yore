@@ -26,8 +26,8 @@ export interface ExporterCfg {
 }
 
 export interface DocumentCfg {
-  /** Browser compatibility may supply its composition-owned VFS at the
-   * adapter boundary. Renderer-neutral/native installation requires this. */
+  /** Public document helpers default to the selected desktop filesystem.
+   * Direct model callers supply their composition-owned VFS explicitly. */
   vfs?: AppVfs;
   type?: string;
   appLabel: string;

@@ -40,7 +40,6 @@
   "apps/brush/index.ts -> sdk/system/windows/internal/window-instance.ts",
   "apps/brush/index.ts -> sdk/system/windows/internal/window-policy-state.ts",
   "apps/brush/share.ts -> sdk/net/yorelink/internal/yorelink-doc.ts",
-  "apps/brush/strokes.ts -> sdk/platform/renderer/canvas-values-contract.ts",
   "apps/burst/burst-window.ts -> sdk/platform/canvas.ts",
   "apps/burst/burst-window.ts -> sdk/platform/renderer/vector-canvas-contract.ts",
   "apps/burst/burst-window.ts -> sdk/system/windows/internal/window-instance.ts",

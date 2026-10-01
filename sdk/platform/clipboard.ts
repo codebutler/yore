@@ -1,8 +1,24 @@
-// Browser clipboard operations exposed as value-level capabilities.
+// OS clipboard operations, with browser selection realization below.
+export interface ClipboardHost {
+  readText(): Promise<string | null>;
+  writeText(text: string): Promise<boolean>;
+}
+let clipboardHost: ClipboardHost | null = null;
+export function bindClipboardHost(host: ClipboardHost): () => void {
+  if (clipboardHost) throw new Error("Clipboard host is already bound");
+  clipboardHost = host;
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    if (clipboardHost === host) clipboardHost = null;
+  };
+}
 
 /** Write plain text to the system clipboard, reporting permission failures. */
 export async function writeClipboardText(text: string): Promise<boolean> {
   try {
+    if (clipboardHost) return await clipboardHost.writeText(text);
     await navigator.clipboard.writeText(text);
     return true;
   } catch {
@@ -13,6 +29,7 @@ export async function writeClipboardText(text: string): Promise<boolean> {
 /** Read plain text from the system clipboard when permission permits. */
 export async function readClipboardText(): Promise<string | null> {
   try {
+    if (clipboardHost) return await clipboardHost.readText();
     return (await navigator.clipboard?.readText()) ?? null;
   } catch {
     return null;
@@ -28,6 +45,10 @@ export interface PortableLinkClipboardPolicy {
 
 /** Install the PC↔system portable-link copy/paste transform. */
 export function installPortableLinkClipboard(policy: PortableLinkClipboardPolicy): () => void {
+  // These events realize DOM selection and native browser editing. Retained
+  // editing hosts have no DOM selection or ClipboardEvent to intercept;
+  // public clipboard calls still use their supplied OS clipboard capability.
+  if (typeof document === "undefined") return () => {};
   const copy = (event: ClipboardEvent): void => {
     const selected = String(window.getSelection?.() ?? "").trim();
     if (selected) policy.onCopied(selected);

@@ -1,12 +1,20 @@
 # Native desktop completion plan
 
-Status: authoritative expanded implementation plan
+Status: full-effort acceptance plan; current status is tracked in
+[master epic #1264](https://github.com/codebutler/pc/issues/1264).
 
-Baseline: `origin/main` / `6fe6311af71d3d4efd64d452409b8ba7cf7c9bf2`
+The original evidence and milestone inventory below started at the historical
+baseline. Architecture decisions in this update supersede its early host
+proposals; historical evidence is not a statement of today's remaining work.
+[PR #1221](https://github.com/codebutler/pc/pull/1221) delivers the shared desktop
+and native GPU foundation, not completion of this entire plan. Review/merge of
+that bounded PR and later application/OS parity are separate epic milestones.
 
-First target: macOS, one native AppKit surface, Bun runtime
+Historical baseline: `origin/main` / `6fe6311af71d3d4efd64d452409b8ba7cf7c9bf2`
 
-Objective: **Complete the entire plan and open a PR.**
+First target: macOS arm64, one SDL3 window with Metal presentation, Bun runtime
+
+Objective: **Complete the full native desktop effort through reviewed milestones tracked by the epic.**
 
 Accepted checkpoints and remaining verification limits are tracked in
 [implementation evidence](./native-desktop-progress.md).
@@ -29,11 +37,13 @@ left on a browser-only path. Scope reduction requires the user's explicit
 decision; absence of time, a difficult dependency, or a typed “unsupported”
 result is not scope reduction.
 
-The static roster is frozen to the 92 `APPS` entries in `sdk/system/apps.ts` at
+The original static roster was frozen to the 92 `APPS` entries in `sdk/system/apps.ts` at
 `6fe6311af`. Work added to main after that baseline is reconciled once, just
 before the PR is opened: classify and test changed/new entries or obtain an
 explicit scope decision. This gives the work a finite target without letting
-the final branch regress changes that landed meanwhile. Runtime-generated Wren
+the final branch regress changes that landed meanwhile. The reviewed integration
+inventory now contains 94 apps; the original 92-row matrix below remains a
+historical starting point, not a reason to omit the integrated additions. Runtime-generated Wren
 droplets are not extra frozen roster entries, but their registration, launch,
 persistence, and teardown behavior is part of the shell acceptance suite.
 
@@ -79,10 +89,11 @@ live input, editing, accessibility, persistence, workers, or any other app.
   are follow-up targets unless a frozen-roster requirement forces a portable
   implementation earlier.
 
-## Verified current evidence and gaps
+## Historical baseline evidence and gaps
 
-These statements were checked against the working tree rather than inferred
-from the green aggregate suite:
+These statements describe the original baseline, not the current branch. Use
+[implementation evidence](./native-desktop-progress.md) and the epic for current
+completion status. Retained requirements still apply unless explicitly replaced:
 
 | Area | Current evidence | Consequence for this plan |
 |---|---|---|
@@ -135,54 +146,28 @@ scheduling, keyboard, assets, and fonts. Persistence for `SplitView`,
 mount/session-owned persistence scope rather than the current module-global
 store, but that does not make arbitrary databases part of the renderer.
 
-The native host boundary is also narrow. This sketch is **proposed and not an
-existing API**:
+The implemented native boundary is `sdk/platform/native/skia/`: Bun FFI calls a
+closed C ABI whose C++/Objective-C++ implementation owns Skia and SDL/Metal
+resources. `scripts/native/desktop.ts` supplies host capabilities to the same
+`shell/desktop-runtime.ts` and `shell/boot.ts` used by the browser. AppKit objects
+remain private; the host does not assemble an alternate shell.
 
-```ts
-// PROPOSED — the Objective-C++ addon privately owns all AppKit objects.
-type NativeDesktopEvent =
-  | { type: "viewport"; width: number; height: number; scale: number }
-  | { type: "pointer"; sample: PointerValue }
-  | { type: "key"; sample: KeyValue }
-  | { type: "focus"; focused: boolean }
-  | { type: "close-request" }
-  | { type: "frame-due"; timestampMs: number }
-  | { type: "editing"; observation: EditingObservationValue }
-  | { type: "drop"; files: readonly DroppedFileValue[] };
+### Selected macOS realization
 
-interface NativeDesktopSession {
-  drainEvents(): readonly NativeDesktopEvent[];
-  present(frame: PixelFrameValue): PresentResult;
-  updateIme(state: ImeStateValue): ImeUpdateResult;
-  updateAccessibility(tree: AccessibilityValueTree): AccessibilityUpdateResult;
-  dispose(): void;
-}
-```
+Native rendering uses compiled Skia Ganesh Metal with an exact drawable/frame
+receipt. The shared environment acquires the surface only while drawing,
+presents only successfully completed work with current geometry, and releases
+on every path. Normal presentation has no CPU readback; explicit screenshots
+and exports are separate operations. Browser rendering retains CanvasKit and
+Yoga remains WASM. The Node-API/JSI candidate and its proof dependencies were
+removed; Bun FFI is the production direction, not a disposable-only probe.
 
-Every value type above must become a closed repository contract before use;
-the illustrative names are not permission for `unknown`, `any`, generic
-payloads, or handle lookup. The semantic desktop consumes raw host events and
-decides focus, activation, modality, ordering, dismissal, and routing. AppKit
-does not maintain a parallel desktop policy.
-
-### Recommended macOS realization, subject to an early gate
-
-The production-directed candidate is an Objective-C++ Node-API addon loaded by
-Bun. It privately owns `NSApplication`, one `NSWindow`, a custom `NSView`, the
-presentation layer, `NSTextInputClient`, pasteboard/drop adapters, and
-`NSAccessibility` peers. CanvasKit initially draws a BGRA premultiplied CPU
-`MakeRasterDirectSurface`; the addon synchronously uploads the current WASM
-allocation to CoreGraphics or Metal. The JS view is reacquired for each
-present, because WASM growth can invalidate a cached typed view. This avoids a
-JS `readPixels` copy but does not claim end-to-end zero copy.
-
-This recommendation is not proven. Bun/AppKit event-loop coexistence,
-main-thread rules, Node-API callback reentrancy, buffer lifetime, actual IME,
-accessibility, and packaged-addon loading are Milestone 1 gates. `bun:ffi` is
-allowed only for a disposable probe; Bun documents it as experimental. SDL3 is
-a useful secondary bring-up adapter, but its Homebrew installation cannot be a
-release dependency and its text events do not by themselves prove the editing
-contract.
+Native source/dependency checkouts and compiled libraries stay in an external
+verified cache. Development loads TypeScript and assets directly from the
+checkout without bundling or copying application code. Release packaging is a
+separate milestone. SDL text events alone do not establish editing/IME parity;
+editing, accessibility, host clipboard, and packaging gates remain open where
+not specifically verified.
 
 Yore's application windows remain semantic roots composed inside the one
 native surface. Turning each one into an `NSWindow` is not the first target and
@@ -241,34 +226,31 @@ Exit gates:
 Do this before committing to extensive worker, storage, media, or networking
 dependency choices.
 
-1. Build a minimal Objective-C++ Node-API addon with the installed Apple
-   toolchain. Load it in `/opt/homebrew/bin/bun`; assert AppKit calls occur on
-   the main thread.
+1. Build the pinned Skia C ABI/Objective-C++ library with the Apple toolchain.
+   Load it through Bun FFI; assert SDL/AppKit calls occur on the main thread.
 2. Create one `NSApplication`/`NSWindow`/`NSView`, integrate AppKit event
    pumping with Bun tasks, and exchange only closed resize, scale, focus,
    pointer, key, close-request, and frame-due values.
-3. Initialize the repository's exact CanvasKit and fonts, create a BGRA
-   premultiplied raster-direct surface, mount the unchanged Calculator tree,
-   and present it. Reallocate safely across logical resize and backing-scale
-   changes; dispose the old buffer only after presentation completes.
+3. Initialize the pinned native Skia and shared fonts, acquire a Metal surface,
+   mount the unchanged Calculator tree, and present it. Preserve exact frame
+   ownership across logical resize and backing-scale changes.
 4. Exercise native pointer/key input and deterministic close/teardown. Inject
-   addon-load, window-create, surface-allocation, and present failures and make
+   FFI-library-load, window-create, surface-allocation, and present failures and make
    each observable.
 5. Perform bounded `NSTextInputClient` and `NSAccessibility` feasibility probes
    to establish that the view can become first responder and publish a private
    accessibility element. These probes do not claim editing or accessibility
    completion.
-6. Prove the addon loads from a minimal self-contained app-bundle layout, not
+6. Prove the FFI library loads from a minimal self-contained app-bundle layout, not
    only the repository and not through an unbundled Homebrew dylib.
 
 Exit gate: a fresh Bun process opens a real native window, renders the complete
 unchanged Calculator, handles pointer/key/resize/scale/close, continues running
 Bun timers while AppKit events flow, tears down repeatedly without late
 callbacks, and reports every forced failure. Record `native-real` artifacts.
-If this gate fails, compare an SDL3 Node-API adapter and an isolated AppKit
-helper process against the same value contract; select a replacement with a
-written decision before later dependencies are chosen. Do not pretend the
-Objective-C++ path is already proven.
+The shared GPU development host has bounded launch/input/teardown evidence.
+Keep real IME, accessibility and clean-machine packaging acceptance separate;
+those are not established by the successful Calculator path.
 
 ### Milestone 2 — Build a native runtime and artifact graph
 
@@ -917,8 +899,9 @@ existing install/provision workflow and still allow the app shell to launch.
 #### Reproducible packaging
 
 1. Produce a signed macOS `.app` with the native launcher, pinned Bun runtime,
-   Node-API addon, compiled JS/worker graph, source maps for diagnostics,
-   CanvasKit/Yoga artifacts, required fonts/assets/engine runtimes, and the
+   Bun FFI/Skia library, SDL3, application/worker sources or an explicitly chosen
+   release artifact graph, diagnostics metadata, Yoga artifacts, required
+   fonts/assets/engine runtimes, and the
    versioned asset/package manifest. Optional disc/ROM/media remains governed
    by the existing install/user-content policy.
 2. Pin every native/compiler/package input with license, source revision,
@@ -926,7 +909,7 @@ existing install/provision workflow and still allow the app shell to launch.
    Build the first required Apple Silicon artifact from a clean checkout. Add
    Intel/universal output only after declaring it supported and running the
    same native gates; do not make host architecture leak into semantic code.
-3. Codesign the launcher, Bun runtime, addon, frameworks/helpers/content peers,
+3. Codesign the launcher, Bun runtime, FFI library, frameworks/helpers/content peers,
    and nested executables consistently; enable hardened runtime and notarize.
    Verify Gatekeeper launch from a downloaded/quarantined artifact.
 4. Keep application code/resources immutable and user data in the versioned
@@ -977,7 +960,7 @@ existing install/provision workflow and still allow the app shell to launch.
 
 #### Security and host-file boundaries
 
-1. Validate every native addon argument and length; use generation/lifetime
+1. Validate every native C ABI argument and length; use generation/lifetime
    checks; make disposal idempotent; fuzz malformed event/pixel/editing/a11y
    records; reject integer overflow and stale buffers.
 2. Root-confine packaged assets and application data. Resolve symlinks and
@@ -986,7 +969,7 @@ existing install/provision workflow and still allow the app shell to launch.
    get VFS values/streams, not ambient host filesystem access.
 3. Enforce network scheme/domain/redirect/size/credential policies. TLS errors
    fail closed. Content peers are sandboxed, site/process isolated as selected,
-   resource-limited, and unable to load shell code or call native addon APIs.
+   resource-limited, and unable to load shell code or call native C ABI APIs.
 4. Give workers/engines the minimum filesystem/network/audio privileges their
    protocol requires. Validate guest paths, archive extraction, downloads,
    forks, shared-memory bounds, and IPC messages.

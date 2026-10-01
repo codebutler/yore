@@ -7,7 +7,7 @@
 // again when the accent changes.
 
 import { onAccentChange } from "../preferences.ts";
-import { ACCENT_IDS, themePalette, themeSurfaces, type AccentId } from "../theme-palette.ts";
+import { themeAccent, themePalette, themeSurfaces, type AccentId } from "../theme-palette.ts";
 import { themeChannelVar, type ChannelToken } from "./theme-channel.ts";
 
 const CHANNELS: readonly ChannelToken[] = [
@@ -25,7 +25,7 @@ let unwatch: (() => void) | null = null;
 
 function accentId(element: HTMLElement): AccentId {
   const selected = element.ownerDocument.documentElement.getAttribute("data-accent");
-  return ACCENT_IDS.find((id) => id === selected) ?? "blue";
+  return themeAccent(selected);
 }
 
 const hex = (rgb: readonly number[]) =>

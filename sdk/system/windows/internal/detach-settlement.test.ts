@@ -1,3 +1,4 @@
+import { bindDesktopWindowSystem, createDesktopWindowSystem } from "./desktop-window-binding.ts";
 import { expect, test } from "bun:test";
 import { Window } from "../../../gui/toolkit.ts";
 import { recordingEnvironment } from "../../../gui/test-environment.ts";
@@ -27,7 +28,9 @@ test("adapter disconnect simulation settles once after the Recording mount is di
   const elementState = { isConnected: true };
   const element = elementState as unknown as HTMLElement;
   const frame = windowHandle(element);
-  const { environment, renderer } = recordingEnvironment();
+  const { environment, renderer, scheduler } = recordingEnvironment();
+  const windows = createDesktopWindowSystem(scheduler);
+  const releaseWindows = bindDesktopWindowSystem(windows);
   const appWindow = new Window({ frame: { name: "Probe" } });
   const mounted = environment.mount(appWindow);
   appWindow.configure({ app: "probe" });
@@ -55,6 +58,8 @@ test("adapter disconnect simulation settles once after the Recording mount is di
     expect(settlements).toEqual([{ lifecycle: "disposed", roots: 0, unmounts: 1 }]);
   } finally {
     stop();
+    windows.dispose();
+    releaseWindows();
     environment.dispose();
     if (documentDescriptor) Object.defineProperty(globalThis, "document", documentDescriptor);
     else Reflect.deleteProperty(globalThis, "document");

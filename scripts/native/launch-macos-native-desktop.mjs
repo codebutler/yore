@@ -1,89 +1,119 @@
 #!/usr/bin/env bun
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
-
-import { APP_TABLE as APPS } from "../../shell/app-table.ts";
+import { APP_TABLE } from "../../shell/app-table.ts";
 import {
-  nativeDesktopManualFixture,
   parseNativeDesktopManualArguments,
-  buildNativeDesktopForLaunch,
+  resolveNativeDesktopSetup,
 } from "./native-desktop-manual-launch.mjs";
-import { selectVerifiedNativeDesktopPackage } from "./native-desktop-package-record.mjs";
+import {
+  nativeDesktopBuildFingerprint,
+  prepareNativeDesktopDevelopment,
+} from "./native-desktop-development.mjs";
+import { buildSkiaFfi } from "./build-skia-ffi.mjs";
+import { verifyNativeSource, verifyArtifacts } from "./build-skia-dependencies.mjs";
 
-assert.equal(process.platform, "darwin", "The native desktop launcher currently supports macOS");
+assert.ok(
+  process.platform === "darwin" && process.arch === "arm64",
+  "Native Metal desktop requires macOS arm64",
+);
 const launch = parseNativeDesktopManualArguments(process.argv.slice(2), homedir());
-assert.ok(Object.hasOwn(APPS, launch.appId), `Unknown catalog app: ${launch.appId}`);
-
+if (launch.appId)
+  assert.ok(Object.hasOwn(APP_TABLE, launch.appId), `Unknown catalog app: ${launch.appId}`);
 const repository = resolve(import.meta.dir, "../..");
-const outputDirectory = "/private/tmp/yore-native-helper-phase2-sdl";
-const launchId = `${Date.now()}-${randomUUID()}`;
-const bundle = resolve(outputDirectory, `YoreNativeManual-${launchId}.app`);
-let sdlBuild = launch.sdlBuild;
-if (!sdlBuild) {
-  const previousBuild = JSON.parse(await readFile(resolve(outputDirectory, "build.json"), "utf8"));
-  assert.equal(previousBuild.sdl.classification, "pinned-sdl3-source-build");
-  // Reuse only the pinned SDL dependency; all project native and Bun code is rebuilt.
-  sdlBuild = resolve(previousBuild.sdl.library.path, "../../..");
+const outputDirectory = resolve(launch.cache, "ffi");
+const { sdl, skiaManifest } = await resolveNativeDesktopSetup(launch, homedir());
+try {
+  verifyNativeSource(resolve(launch.cache, "skia"));
+  verifyArtifacts(launch.cache, skiaManifest);
+} catch (error) {
+  throw new Error(
+    `Native Skia cache is missing or changed. Build/verify it using scripts/native/build-skia-dependencies.mjs --cache "${launch.cache}" --build. See docs/native-desktop-manual.md.`,
+    { cause: error },
+  );
 }
-console.log("Building the native helper and app bundle from this checkout…");
-await buildNativeDesktopForLaunch({
-  sdlBuild,
-  bundle,
-  run: async (args) => {
-    const child = Bun.spawn([process.execPath, ...args], {
-      cwd: repository,
-      stdin: "inherit",
-      stdout: "inherit",
-      stderr: "inherit",
-    });
-    assert.equal(await child.exited, 0, `Native build failed: ${args[0]}`);
+const toolchain = [
+  ["/usr/bin/xcrun", "clang++", "--version"],
+  ["/usr/bin/xcrun", "--sdk", "macosx", "--show-sdk-path"],
+  ["/usr/bin/xcrun", "--sdk", "macosx", "--show-sdk-version"],
+].map((command) => {
+  const result = Bun.spawnSync(command, { stdout: "pipe", stderr: "pipe" });
+  assert.equal(result.exitCode, 0, result.stderr.toString());
+  return result.stdout.toString();
+});
+const inputs = { repository, cache: launch.cache, sdl, toolchain };
+const fingerprint = await nativeDesktopBuildFingerprint(inputs);
+const native = await prepareNativeDesktopDevelopment({
+  fingerprint,
+  outputDirectory,
+  build: async () => {
+    console.log("Native inputs changed; compiling the Skia FFI library…");
+    const result = buildSkiaFfi({ cache: launch.cache, sdl, output: outputDirectory });
+    assert.equal(
+      await nativeDesktopBuildFingerprint(inputs),
+      fingerprint,
+      "Native inputs changed during compilation; run again",
+    );
+    return result;
   },
 });
-const selected = await selectVerifiedNativeDesktopPackage({
-  packageEvidencePath: resolve(outputDirectory, "package-catalog.json"),
-  bundleOverride: bundle,
-});
-
-await mkdir(launch.profile, { recursive: true });
-const evidenceDirectory = resolve("/private/tmp/yore-native-manual-launch");
-await mkdir(evidenceDirectory, { recursive: true });
-const childEvidence = resolve(evidenceDirectory, `${launchId}-desktop-child.json`);
-await writeFile(
-  `${childEvidence}.fixture.json`,
-  `${JSON.stringify(nativeDesktopManualFixture(launch.appId, launch.profile), null, 2)}\n`,
-);
-
-console.log(`Yore native app: ${launch.appId}`);
-console.log(`Persistent test profile: ${launch.profile}`);
-console.log(`Verified package: ${selected.bundle}`);
-console.log("Use the red macOS window close button for an awaited clean shutdown.");
 console.log(
-  "The in-desktop document close is separate; dirty-draft confirmation is unavailable natively and fails closed.",
+  native.rebuilt ? "Native compilation complete." : "Using verified native Skia FFI library.",
 );
-console.log("Pointer and wheel input are live. Keyboard and IME input are not available yet.");
-
-const helper = Bun.spawn(
-  [
-    selected.paths.helper,
-    "--phase2-desktop",
-    "--phase2-desktop-interactive",
-    "--child-evidence",
-    childEvidence,
-    "--deadline-ms",
-    "15000",
-  ],
-  { stdin: "inherit", stdout: "inherit", stderr: "inherit", env: process.env },
-);
-const exitCode = await helper.exited;
-assert.equal(exitCode, 0, `Native desktop helper exited ${exitCode}`);
-const evidence = JSON.parse(await readFile(childEvidence, "utf8"));
-assert.equal(evidence.classification, "graceful-native-catalog-shutdown");
-assert.equal(evidence.cleanupComplete, true, "Native desktop cleanup was incomplete");
-assert.equal(evidence.catalog.acceptanceFixture.appId, launch.appId);
-assert.equal(evidence.catalog.acceptanceFixture.mode, "manual");
-assert.equal(evidence.catalog.acceptanceFixture.vfsRoot, launch.profile);
+console.log(`Yore native GPU desktop${launch.appId ? ` — opening ${launch.appId}` : ""}`);
+console.log(`Persistent test profile: ${launch.profile}`);
+console.log(`Loading TypeScript and assets directly from ${repository}`);
+console.log("Close the outer macOS window to save and await shutdown.");
+const records = [];
+let dropped = 0;
+const trace = launch.trace
+  ? (record) => {
+      if (records.length >= 20000) {
+        records.shift();
+        dropped++;
+      }
+      records.push(record);
+    }
+  : undefined;
+const { startNativeDesktop } = await import("./desktop.ts");
+const desktop = await startNativeDesktop({
+  library: native.library.path,
+  profile: launch.profile,
+  repository,
+  trace,
+});
+const failures = [];
+try {
+  if (launch.appId) await desktop.owner.runtime.openApp(launch.appId);
+  await desktop.closed;
+} catch (error) {
+  failures.push(error);
+}
+try {
+  await desktop.dispose();
+} catch (error) {
+  if (!failures.includes(error)) failures.push(error);
+}
+try {
+  if (launch.trace) {
+    await mkdir(resolve(launch.trace, ".."), { recursive: true });
+    await writeFile(
+      launch.trace,
+      JSON.stringify({
+        schema: 1,
+        backend: "native-skia-metal",
+        library: native.library,
+        repository,
+        dropped,
+        records,
+      }) + "\n",
+    );
+  }
+} catch (error) {
+  failures.push(error);
+}
+if (failures.length === 1) throw failures[0];
+if (failures.length) throw new AggregateError(failures, "Native launch/shutdown failed");
 console.log(`Clean shutdown complete. Persistent profile retained at ${launch.profile}`);
-console.log(`Launch evidence: ${childEvidence}`);

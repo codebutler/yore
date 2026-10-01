@@ -4,6 +4,7 @@
 // The ordinary toolkitApp lifecycle is renderer-neutral in toolkit-app.ts;
 // these remaining helpers still adapt browser-only window mechanics.
 
+import { desktopWindowSystem } from "./internal/desktop-window-binding.ts";
 import type { WindowManifest } from "./internal/browser-window-mounts.ts";
 import type { DocumentCfg } from "../documents.ts";
 import {
@@ -14,13 +15,12 @@ import {
 } from "../windows.ts";
 import { on as busOn, emit as busEmit } from "../bus.ts";
 import { captureProcessScope } from "../apps.ts";
-import { activateWindow, frontmostWindow } from "./internal/index.ts";
+import { activateWindow } from "./internal/index.ts";
 import { floatOwnerFollow } from "./internal/float-owner-follow.ts";
 import type { DockFloatHost, Window } from "../../gui/toolkit.ts";
 import { effect, untrack } from "../../std/signal.ts";
 import type { Dispose } from "../../gui/widget-kernel.ts";
-import { windowAt } from "../../platform/window.ts";
-import { semanticWindowHandle, semanticWindowForHandle } from "./internal/semantic-window.ts";
+import { semanticWindowHandle } from "./internal/semantic-window.ts";
 import { clearWindowInstances } from "./internal/window-instance.ts";
 import { browserPersistentValueStore } from "../../platform/renderer/browser-persistent-storage.ts";
 import { setPersistentValueStore } from "../../platform/renderer/persistent-storage.ts";
@@ -166,8 +166,7 @@ export function releaseInstanceWindowForDevelopment(appWindow: Window): void {
   // closing the frame: the editors register flush / unfollow / share-stop
   // through onAppWindowClose (a TOPIC_BEFORE_CLOSE subscription filtered by
   // app), and onWindowClose's per-window hook rides the same signal.
-  const handle = semanticWindowHandle(appWindow);
-  if (handle) busEmit(TOPIC_BEFORE_CLOSE, handle);
+  busEmit(TOPIC_BEFORE_CLOSE, appWindow);
   instanceGenerations.get(appWindow)?.();
   instanceGenerations.delete(appWindow);
   instanceValues.delete(appWindow);
@@ -209,10 +208,9 @@ const closeWired = new WeakMap<Window, { off: () => void; fn: (win: Window) => v
 
 export function onWindowClose(win: Window, fn: (win: Window) => void): void {
   if (closeWired.has(win)) return;
-  const target = semanticWindowHandle(win);
-  if (!target) throw new Error("onWindowClose: window is not mounted");
+  if (win.lifecycle !== "mounted") throw new Error("onWindowClose: window is not mounted");
   const off = busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
-    if (windowAt(closingWin) !== target) return;
+    if (closingWin !== win) return;
     off();
     closeWired.delete(win);
     fn(win);
@@ -222,17 +220,14 @@ export function onWindowClose(win: Window, fn: (win: Window) => void): void {
 
 /** Subscribe to semantic close events for every mounted window of one app. */
 export function onAppWindowClose(app: string, fn: (win: Window) => void): () => void {
-  return busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
-    const handle = windowAt(closingWin);
-    const semantic = handle ? semanticWindowForHandle(handle) : null;
-    if (semantic?.app() === app) fn(semantic);
+  return busOn<Window>(TOPIC_BEFORE_CLOSE, (win) => {
+    if (win.app() === app) fn(win);
   });
 }
 
 /** The most recently focused semantic window for an app, including minimized windows. */
 export function frontmostAppWindow(app: string): Window | null {
-  const handle = frontmostWindow(app);
-  return handle ? semanticWindowForHandle(handle) : null;
+  return desktopWindowSystem().frontmost(app);
 }
 
 // A generic semantic-window mount for AD-HOC / sheet / secondary
@@ -379,7 +374,7 @@ export const floatDockPanel: DockFloatHost = {
       });
     });
     const stopOwnerClose = busOn(TOPIC_BEFORE_CLOSE, (closing: unknown) => {
-      if (!(ownerHandle && windowAt(closing) === ownerHandle)) return;
+      if (closing !== owner) return;
       // Owner teardown destroys this window without going through the
       // DockLayout's float close. Drop the shell first so the close action
       // cannot dock the panel and persist that.

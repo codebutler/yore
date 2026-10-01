@@ -1,4 +1,8 @@
-import type { CanvasKit, Image, Surface } from "../../../vendor/canvaskit/canvaskit.cjs";
+import type {
+  SkiaApi as CanvasKit,
+  SkiaImage as Image,
+  SkiaSurface as Surface,
+} from "./skia-api.ts";
 import type { CanvasKitSurfaceReceipt } from "./canvas-values-contract.ts";
 import { CanvasBackingCommittedError } from "./canvas-surface-contract.ts";
 

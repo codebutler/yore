@@ -1,0 +1,100 @@
+import { expect, test } from "bun:test";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  nativeDesktopBuildFingerprint,
+  prepareNativeDesktopDevelopment,
+} from "./native-desktop-development.mjs";
+const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+test("native cache tracks compiler, native sources, SDL headers and verified libraries; app source stays live", async () => {
+  const repository = await mkdtemp(join(tmpdir(), "yore-native-inputs-"));
+  try {
+    const source = join(repository, "sdk/platform/native/skia");
+    const helper = join(repository, "sdk/platform/native/macos-helper");
+    const scripts = join(repository, "scripts/native");
+    const sdl = join(repository, "sdl");
+    const cache = join(repository, "cache");
+    for (const directory of [
+      source,
+      helper,
+      scripts,
+      join(sdl, "include"),
+      join(sdl, "lib"),
+      join(cache, "skia"),
+      join(repository, "vendor/skia"),
+    ])
+      await mkdir(directory, { recursive: true });
+    for (const name of ["native-input-sdl.cc", "native-input-sdl.h", "native-input-codec.h"])
+      await writeFile(join(helper, name), name);
+    for (const name of [
+      "build-skia-ffi.mjs",
+      "build-skia-dependencies.mjs",
+      "native-desktop-development.mjs",
+    ])
+      await writeFile(join(scripts, name), name);
+    await writeFile(join(repository, "vendor/skia/manifest.json"), "{}");
+    await writeFile(join(cache, "skia/libskia.a"), "Skia");
+    await writeFile(
+      join(cache, "verified-manifest.json"),
+      JSON.stringify({ artifacts: [{ path: "skia/libskia.a", sha256: hash("Skia") }] }),
+    );
+    await writeFile(join(sdl, "lib/libSDL3.dylib"), "SDL");
+    await writeFile(join(sdl, "include/SDL.h"), "header");
+    await writeFile(join(source, "metal.mm"), "native first");
+    const options = { repository, cache, sdl, toolchain: "compiler one" };
+    const first = await nativeDesktopBuildFingerprint(options);
+    await writeFile(join(repository, "app.ts"), "changed app");
+    expect(await nativeDesktopBuildFingerprint(options)).toBe(first);
+    await writeFile(join(source, "metal.mm"), "native changed");
+    const second = await nativeDesktopBuildFingerprint(options);
+    expect(second).not.toBe(first);
+    expect(await nativeDesktopBuildFingerprint({ ...options, toolchain: "compiler two" })).not.toBe(
+      second,
+    );
+    await writeFile(join(sdl, "include/SDL.h"), "header changed");
+    expect(await nativeDesktopBuildFingerprint(options)).not.toBe(second);
+    await writeFile(join(cache, "skia/libskia.a"), "modified");
+    await expect(nativeDesktopBuildFingerprint(options)).rejects.toThrow("Native archive changed");
+  } finally {
+    await rm(repository, { recursive: true, force: true });
+  }
+});
+
+test("launch cache reuses exact FFI output and retains record across failed or corrupt rebuild", async () => {
+  const outputDirectory = await mkdtemp(join(tmpdir(), "yore-native-development-"));
+  try {
+    let builds = 0;
+    const build = async () => {
+      const bytes = `library-${++builds}`;
+      const path = join(outputDirectory, "libyore-skia.dylib");
+      await writeFile(path, bytes);
+      return { library: { path, sha256: hash(bytes) } };
+    };
+    const prepare = (fingerprint, builder = build) =>
+      prepareNativeDesktopDevelopment({ fingerprint, outputDirectory, build: builder });
+    expect((await prepare("native-1")).rebuilt).toBe(true);
+    expect((await prepare("native-1")).rebuilt).toBe(false);
+    expect(builds).toBe(1);
+    expect((await prepare("native-2")).rebuilt).toBe(true);
+    await writeFile(join(outputDirectory, "libyore-skia.dylib"), "changed by another build");
+    expect((await prepare("native-2")).rebuilt).toBe(true);
+    const cache = await readFile(join(outputDirectory, "development-build.json"), "utf8");
+    await expect(
+      prepare("native-3", async () => {
+        throw new Error("compiler failed");
+      }),
+    ).rejects.toThrow("compiler failed");
+    await expect(
+      prepare("native-3", async () => ({
+        library: { path: join(outputDirectory, "libyore-skia.dylib"), sha256: "wrong" },
+      })),
+    ).rejects.toThrow("verified library");
+    expect(await readFile(join(outputDirectory, "development-build.json"), "utf8")).toBe(cache);
+    expect(builds).toBe(3);
+  } finally {
+    await rm(outputDirectory, { recursive: true, force: true });
+  }
+});

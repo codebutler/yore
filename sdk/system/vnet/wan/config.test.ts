@@ -1,3 +1,5 @@
+import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
+import { beforeEach as beforeStorageTest, afterEach as afterStorageTest } from "bun:test";
 import { test, expect, beforeEach } from "bun:test";
 import {
   loadWanPrefs,
@@ -12,14 +14,13 @@ import { DEFAULT_PROVIDER_ID } from "../internal/wan/providers.ts";
 
 // Minimal localStorage stub (bun test has no DOM).
 const store = new Map<string, string>();
-(globalThis as unknown as { localStorage: Storage }).localStorage = {
-  getItem: (k: string) => store.get(k) ?? null,
-  setItem: (k: string, v: string) => void store.set(k, v),
-  removeItem: (k: string) => void store.delete(k),
-  clear: () => store.clear(),
-  key: () => null,
-  length: 0,
-} as Storage;
+let releaseStorage = () => {};
+beforeStorageTest(() => {
+  releaseStorage = bindTestStorage(store);
+});
+afterStorageTest(() => {
+  releaseStorage();
+});
 
 beforeEach(() => store.clear());
 

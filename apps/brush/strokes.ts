@@ -19,11 +19,11 @@
 //                            host's pre-share artwork, seeded once at start)
 
 import type { BrushDraft } from "./brush-window.ts";
-import type { CanvasKit, Image, Paint } from "../../vendor/canvaskit/canvaskit.cjs";
-import type {
-  CanvasKitSurfaceReceipt,
-  CanvasPixels,
-} from "../../sdk/platform/renderer/canvas-values-contract.ts";
+import type { CanvasKitSurfaceReceipt, CanvasPixels } from "../../sdk/gui/toolkit.ts";
+
+type CanvasKit = CanvasKitSurfaceReceipt["kit"];
+type Image = ReturnType<CanvasKitSurfaceReceipt["surface"]["makeImageSnapshot"]>;
+type Paint = InstanceType<CanvasKit["Paint"]>;
 
 const ERASER_COLOR = "#ffffff";
 

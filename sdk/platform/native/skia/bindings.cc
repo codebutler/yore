@@ -1,0 +1,992 @@
+#include "abi.h"
+#include "include/gpu/ganesh/SkSurfaceGanesh.h"
+#include "include/ports/SkFontMgr_empty.h"
+#include "modules/skunicode/include/SkUnicode_icu.h"
+using namespace yore::skia;
+namespace yore::skia {
+thread_local std::array<char, 512> error{};
+std::unordered_map<uint32_t, std::shared_ptr<Object>> handles;
+uint32_t nextHandle = 1;
+} // namespace yore::skia
+YORE_EXPORT const char *ys_error() noexcept { return error.data(); }
+YORE_EXPORT uint32_t ys_version() noexcept { return 1; }
+YORE_EXPORT uint32_t ys_live() noexcept {
+  return boundary<uint32_t>(UINT32_MAX,
+                            [] { return uint32_t(handles.size()); });
+}
+YORE_EXPORT int ys_release(uint32_t h) noexcept {
+  return boundary<int>(-1, [&] {
+    auto it = handles.find(h);
+    if (it == handles.end())
+      return 0;
+    require(!std::dynamic_pointer_cast<Host>(it->second),
+            "use host_close for host");
+    if (auto s = std::dynamic_pointer_cast<Surface>(it->second); s && s->frame)
+      s->end();
+    handles.erase(it);
+    return 1;
+  });
+}
+YORE_EXPORT uint32_t ys_surface_raster(int w, int h) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    auto s = std::make_shared<Surface>();
+    s->surface = SkSurfaces::Raster(rgba(w, h));
+    require(bool(s->surface), "raster allocation failed");
+    return put(s);
+  });
+}
+YORE_EXPORT uint32_t ys_surface_gpu(uint32_t h, int w, int ht) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    auto s = std::make_shared<Surface>();
+    s->host = get<Host>(h);
+    auto info = rgba(w, ht).makeAlphaType(kPremul_SkAlphaType);
+    s->surface =
+        SkSurfaces::RenderTarget(s->host->gpu(), skgpu::Budgeted::kYes, info);
+    require(bool(s->surface), "GPU allocation failed");
+    return put(s);
+  });
+}
+YORE_EXPORT uint32_t ys_surface_canvas(uint32_t h) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    auto c = std::make_shared<Canvas>();
+    c->owner = get<Surface>(h);
+    c->owner->canvas();
+    return put(c);
+  });
+}
+YORE_EXPORT uint32_t ys_surface_snapshot(uint32_t h) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    auto s = get<Surface>(h);
+    s->canvas();
+    auto image = std::make_shared<Image>();
+    image->host = s->host;
+    image->image = s->surface->makeImageSnapshot();
+    require(bool(image->image), "snapshot failed");
+    return put(image);
+  });
+}
+YORE_EXPORT int ys_pixels_write(uint32_t h, const uint8_t *data, size_t length,
+                                int w, int ht, size_t stride) noexcept {
+  return boundary<int>(-1, [&] {
+    span(data, length, w, ht, stride);
+    auto s = get<Surface>(h);
+    s->canvas();
+    require(!s->host, "exact document write requires Unpremul raster surface");
+    require(s->surface->width() == w && s->surface->height() == ht,
+            "pixel dimensions differ");
+    s->surface->writePixels(SkPixmap(rgba(w, ht), data, stride), 0, 0);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_pixels_read(uint32_t h, uint8_t *data, size_t length, int w,
+                               int ht, size_t stride) noexcept {
+  return boundary<int>(-1, [&] {
+    span(data, length, w, ht, stride);
+    auto s = get<Surface>(h);
+    s->canvas();
+    require(!s->host, "proof forbids GPU readback");
+    require(s->surface->readPixels(rgba(w, ht), data, stride, 0, 0),
+            "read failed");
+    return 1;
+  });
+}
+YORE_EXPORT uint32_t ys_paint_create() noexcept {
+  return boundary<uint32_t>(0, [] { return put(std::make_shared<Paint>()); });
+}
+YORE_EXPORT int ys_paint_alpha(uint32_t h, float alpha) noexcept {
+  return boundary<int>(-1, [&] {
+    require(std::isfinite(alpha) && alpha >= 0 && alpha <= 1, "invalid alpha");
+    get<Paint>(h)->paint.setAlphaf(alpha);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_paint_color(uint32_t h, float r, float g, float b,
+                               float a) noexcept {
+  return boundary<int>(-1, [&] {
+    auto p = get<Paint>(h);
+    p->paint.setColor4f({r, g, b, a}, SkColorSpace::MakeSRGB().get());
+    return 1;
+  });
+}
+YORE_EXPORT int ys_canvas_clear(uint32_t h, float r, float g, float b,
+                                float a) noexcept {
+  return boundary<int>(-1, [&] {
+    canvas(h)->clear(SkColor4f{r, g, b, a});
+    return 1;
+  });
+}
+YORE_EXPORT int ys_canvas_circle(uint32_t h, float x, float y, float radius,
+                                 uint32_t p) noexcept {
+  return boundary<int>(-1, [&] {
+    canvas(h)->drawCircle(x, y, radius, get<Paint>(p)->paint);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_canvas_image(uint32_t h, uint32_t image, float x,
+                                float y) noexcept {
+  return boundary<int>(-1, [&] {
+    canvas(h)->drawImage(get<Image>(image)->image, x, y);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_builder_text(uint32_t h, const uint8_t *text,
+                                size_t length) noexcept {
+  return boundary<int>(-1, [&] {
+    require(text || !length, "invalid text span");
+    get<Builder>(h)->builder->addText(reinterpret_cast<const char *>(text),
+                                      length);
+    return 1;
+  });
+}
+YORE_EXPORT uint32_t ys_builder_build(uint32_t h) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    auto p = std::make_shared<Text>();
+    p->paragraph = get<Builder>(h)->builder->Build();
+    require(bool(p->paragraph), "paragraph build failed");
+    return put(p);
+  });
+}
+YORE_EXPORT int ys_paragraph_layout(uint32_t h, float width, double *out,
+                                    size_t bytes) noexcept {
+  return boundary<int>(-1, [&] {
+    require(bytes >= 5 * sizeof(double), "short paragraph result");
+    auto &p = get<Text>(h)->paragraph;
+    p->layout(width);
+    out[0] = p->getHeight();
+    out[1] = p->getAlphabeticBaseline();
+    out[2] = p->getLongestLine();
+    out[3] = p->unresolvedCodepoints().size();
+    out[4] = p->getRectsForRange(0, 4, RectHeightStyle::kTight,
+                                 RectWidthStyle::kTight)
+                 .size();
+    return 1;
+  });
+}
+YORE_EXPORT int ys_paragraph_paint(uint32_t h, uint32_t c, float x,
+                                   float y) noexcept {
+  return boundary<int>(-1, [&] {
+    get<Text>(h)->paragraph->paint(canvas(c), x, y);
+    return 1;
+  });
+}
+
+#include "include/codec/SkCodec.h"
+#include "include/core/SkFontArguments.h"
+#include "include/core/SkMatrix.h"
+#include "include/core/SkStream.h"
+#include "include/effects/SkColorMatrix.h"
+#include "include/effects/SkDashPathEffect.h"
+#include "include/effects/SkGradient.h"
+#include "include/effects/SkImageFilters.h"
+#include "include/effects/SkLumaColorFilter.h"
+#include "include/encode/SkPngEncoder.h"
+#include "include/utils/SkParsePath.h"
+#include <cstring>
+namespace {
+void floats(const float *p, size_t bytes, size_t count) {
+  require(p && bytes >= count * sizeof(float), "short float span");
+  for (size_t i = 0; i < count; i++)
+    require(std::isfinite(p[i]), "nonfinite drawing value");
+}
+SkRect rect(const float *p, size_t n) {
+  floats(p, n, 4);
+  return SkRect::MakeLTRB(p[0], p[1], p[2], p[3]);
+}
+SkRRect rrect(const float *p, size_t n) {
+  floats(p, n, 12);
+  SkRRect out;
+  SkVector radii[4] = {
+      {p[4], p[5]}, {p[6], p[7]}, {p[8], p[9]}, {p[10], p[11]}};
+  out.setRectRadii(rect(p, n), radii);
+  return out;
+}
+SkMatrix matrix(const float *p, size_t n) {
+  floats(p, n, 9);
+  SkMatrix out;
+  out.set9(p);
+  return out;
+}
+SkColor4f color(const float *p, size_t n) {
+  floats(p, n, 4);
+  return {p[0], p[1], p[2], p[3]};
+}
+template <class T>
+uint32_t reference(sk_sp<T> value,
+                   std::vector<std::shared_ptr<Object>> owners = {}) {
+  require(bool(value), "Skia factory returned null");
+  auto p = std::make_shared<Ref<T>>();
+  p->value = std::move(value);
+  p->owners = std::move(owners);
+  return put(p);
+}
+template <class T> sk_sp<T> ref(uint32_t h) {
+  return h ? get<Ref<T>>(h)->value : nullptr;
+}
+const SkPaint *optionalPaint(uint32_t h) {
+  return h ? &get<Paint>(h)->paint : nullptr;
+}
+std::vector<SkString> families(const uint8_t *bytes, size_t length) {
+  std::vector<SkString> result;
+  size_t start = 0;
+  for (size_t i = 0; i < length; i++)
+    if (bytes[i] == 0) {
+      result.emplace_back(reinterpret_cast<const char *>(bytes + start),
+                          i - start);
+      start = i + 1;
+    }
+  require(start == length, "unterminated font family span");
+  return result;
+}
+} // namespace
+YORE_EXPORT double ys_surface_width(uint32_t h) noexcept {
+  return boundary<double>(NAN, [&] {
+    auto s = get<Surface>(h);
+    s->canvas();
+    return double(s->surface->width());
+  });
+}
+YORE_EXPORT double ys_surface_height(uint32_t h) noexcept {
+  return boundary<double>(NAN, [&] {
+    auto s = get<Surface>(h);
+    s->canvas();
+    return double(s->surface->height());
+  });
+}
+YORE_EXPORT int ys_surface_flush(uint32_t h) noexcept {
+  return boundary<int>(-1, [&] {
+    auto s = get<Surface>(h);
+    s->canvas();
+    if (s->host)
+      s->host->flush(s->surface.get());
+    return 1;
+  });
+}
+YORE_EXPORT int ys_canvas_read(uint32_t h, int x, int y, int w, int ht,
+                               uint8_t *pixels, size_t length) noexcept {
+  return boundary<int>(-1, [&] {
+    span(pixels, length, w, ht, size_t(w) * 4);
+    return canvas(h)->readPixels(rgba(w, ht), pixels, size_t(w) * 4, x, y) ? 1
+                                                                           : 0;
+  });
+}
+YORE_EXPORT int ys_canvas_write(uint32_t h, int x, int y, int w, int ht,
+                                const uint8_t *pixels, size_t length) noexcept {
+  return boundary<int>(-1, [&] {
+    span(pixels, length, w, ht, size_t(w) * 4);
+    return canvas(h)->writePixels(rgba(w, ht), pixels, size_t(w) * 4, x, y) ? 1
+                                                                            : 0;
+  });
+}
+YORE_EXPORT int ys_paint_get_color(uint32_t h, float *values,
+                                   size_t n) noexcept {
+  return boundary<int>(-1, [&] {
+    require(n >= 16, "short color result");
+    auto c = get<Paint>(h)->paint.getColor4f();
+    values[0] = c.fR;
+    values[1] = c.fG;
+    values[2] = c.fB;
+    values[3] = c.fA;
+    return 1;
+  });
+}
+YORE_EXPORT int ys_paint_antialias(uint32_t h, int v) noexcept {
+  return boundary<int>(-1, [&] {
+    get<Paint>(h)->paint.setAntiAlias(v != 0);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_paint_style(uint32_t h, int v) noexcept {
+  return boundary<int>(-1, [&] {
+    require(v >= 0 && v <= 2, "invalid paint style");
+    get<Paint>(h)->paint.setStyle(SkPaint::Style(v));
+    return 1;
+  });
+}
+YORE_EXPORT int ys_paint_stroke_width(uint32_t h, float v) noexcept {
+  return boundary<int>(-1, [&] {
+    require(std::isfinite(v) && v >= 0, "invalid stroke width");
+    get<Paint>(h)->paint.setStrokeWidth(v);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_paint_stroke_miter(uint32_t h, float v) noexcept {
+  return boundary<int>(-1, [&] {
+    require(std::isfinite(v) && v >= 0, "invalid stroke miter");
+    get<Paint>(h)->paint.setStrokeMiter(v);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_paint_cap(uint32_t h, int v) noexcept {
+  return boundary<int>(-1, [&] {
+    require(v >= 0 && v <= 2, "invalid cap");
+    get<Paint>(h)->paint.setStrokeCap(SkPaint::Cap(v));
+    return 1;
+  });
+}
+YORE_EXPORT int ys_paint_join(uint32_t h, int v) noexcept {
+  return boundary<int>(-1, [&] {
+    require(v >= 0 && v <= 2, "invalid join");
+    get<Paint>(h)->paint.setStrokeJoin(SkPaint::Join(v));
+    return 1;
+  });
+}
+YORE_EXPORT int ys_paint_shader(uint32_t h, uint32_t v) noexcept {
+  return boundary<int>(-1, [&] {
+    auto p = get<Paint>(h);
+    p->paint.setShader(ref<SkShader>(v));
+    p->attachments[0] = v ? get<Ref<SkShader>>(v) : nullptr;
+    return 1;
+  });
+}
+YORE_EXPORT int ys_paint_color_filter(uint32_t h, uint32_t v) noexcept {
+  return boundary<int>(-1, [&] {
+    auto p = get<Paint>(h);
+    p->paint.setColorFilter(ref<SkColorFilter>(v));
+    p->attachments[1] = v ? get<Ref<SkColorFilter>>(v) : nullptr;
+    return 1;
+  });
+}
+YORE_EXPORT int ys_paint_image_filter(uint32_t h, uint32_t v) noexcept {
+  return boundary<int>(-1, [&] {
+    auto p = get<Paint>(h);
+    p->paint.setImageFilter(ref<SkImageFilter>(v));
+    p->attachments[2] = v ? get<Ref<SkImageFilter>>(v) : nullptr;
+    return 1;
+  });
+}
+YORE_EXPORT int ys_paint_mask_filter(uint32_t h, uint32_t v) noexcept {
+  return boundary<int>(-1, [&] {
+    auto p = get<Paint>(h);
+    p->paint.setMaskFilter(ref<SkMaskFilter>(v));
+    p->attachments[3] = v ? get<Ref<SkMaskFilter>>(v) : nullptr;
+    return 1;
+  });
+}
+YORE_EXPORT int ys_paint_path_effect(uint32_t h, uint32_t v) noexcept {
+  return boundary<int>(-1, [&] {
+    auto p = get<Paint>(h);
+    p->paint.setPathEffect(ref<SkPathEffect>(v));
+    p->attachments[4] = v ? get<Ref<SkPathEffect>>(v) : nullptr;
+    return 1;
+  });
+}
+YORE_EXPORT int ys_canvas_save(uint32_t h) noexcept {
+  return boundary<int>(-1, [&] { return canvas(h)->save(); });
+}
+YORE_EXPORT int ys_canvas_restore(uint32_t h) noexcept {
+  return boundary<int>(-1, [&] {
+    canvas(h)->restore();
+    return 1;
+  });
+}
+YORE_EXPORT int ys_canvas_save_layer(uint32_t h, uint32_t p,
+                                     const float *bounds, size_t n,
+                                     uint32_t backdrop, uint32_t flags,
+                                     int tile) noexcept {
+  return boundary<int>(-1, [&] {
+    SkRect b;
+    if (n)
+      b = rect(bounds, n);
+    auto filter = ref<SkImageFilter>(backdrop);
+    SkCanvas::SaveLayerRec rec(n ? &b : nullptr, optionalPaint(p), filter.get(),
+                               flags);
+    rec.fBackdropTileMode = SkTileMode(tile);
+    return canvas(h)->saveLayer(rec);
+  });
+}
+YORE_EXPORT int ys_canvas_translate(uint32_t h, float x, float y) noexcept {
+  return boundary<int>(-1, [&] {
+    canvas(h)->translate(x, y);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_canvas_scale(uint32_t h, float x, float y) noexcept {
+  return boundary<int>(-1, [&] {
+    canvas(h)->scale(x, y);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_canvas_rotate(uint32_t h, float angle, float x,
+                                 float y) noexcept {
+  return boundary<int>(-1, [&] {
+    canvas(h)->rotate(angle, x, y);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_canvas_concat(uint32_t h, const float *p,
+                                 size_t n) noexcept {
+  return boundary<int>(-1, [&] {
+    canvas(h)->concat(matrix(p, n));
+    return 1;
+  });
+}
+YORE_EXPORT int ys_canvas_rect(uint32_t h, const float *p, size_t n,
+                               uint32_t paint) noexcept {
+  return boundary<int>(-1, [&] {
+    canvas(h)->drawRect(rect(p, n), get<Paint>(paint)->paint);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_canvas_oval(uint32_t h, const float *p, size_t n,
+                               uint32_t paint) noexcept {
+  return boundary<int>(-1, [&] {
+    canvas(h)->drawOval(rect(p, n), get<Paint>(paint)->paint);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_canvas_rrect(uint32_t h, const float *p, size_t n,
+                                uint32_t paint) noexcept {
+  return boundary<int>(-1, [&] {
+    canvas(h)->drawRRect(rrect(p, n), get<Paint>(paint)->paint);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_canvas_drrect(uint32_t h, const float *o, size_t on,
+                                 const float *i, size_t in,
+                                 uint32_t paint) noexcept {
+  return boundary<int>(-1, [&] {
+    canvas(h)->drawDRRect(rrect(o, on), rrect(i, in), get<Paint>(paint)->paint);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_canvas_line(uint32_t h, float x, float y, float x2, float y2,
+                               uint32_t paint) noexcept {
+  return boundary<int>(-1, [&] {
+    canvas(h)->drawLine(x, y, x2, y2, get<Paint>(paint)->paint);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_canvas_path(uint32_t h, uint32_t path,
+                               uint32_t paint) noexcept {
+  return boundary<int>(-1, [&] {
+    canvas(h)->drawPath(get<Path>(path)->path, get<Paint>(paint)->paint);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_clip_rect(uint32_t h, const float *p, size_t n, int op,
+                             int aa) noexcept {
+  return boundary<int>(-1, [&] {
+    require(op == 0 || op == 1, "invalid clip operation");
+    canvas(h)->clipRect(rect(p, n), SkClipOp(op), aa);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_clip_rrect(uint32_t h, const float *p, size_t n, int op,
+                              int aa) noexcept {
+  return boundary<int>(-1, [&] {
+    require(op == 0 || op == 1, "invalid clip operation");
+    canvas(h)->clipRRect(rrect(p, n), SkClipOp(op), aa);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_clip_path(uint32_t h, uint32_t p, int op, int aa) noexcept {
+  return boundary<int>(-1, [&] {
+    require(op == 0 || op == 1, "invalid clip operation");
+    canvas(h)->clipPath(get<Path>(p)->path, SkClipOp(op), aa);
+    return 1;
+  });
+}
+YORE_EXPORT uint32_t ys_path_svg(const char *svg) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    require(svg, "missing SVG path");
+    auto path = std::make_shared<Path>();
+    auto parsed = SkParsePath::FromSVGString(svg);
+    require(bool(parsed), "invalid SVG path");
+    path->path = *parsed;
+    return put(path);
+  });
+}
+YORE_EXPORT int ys_path_fill(uint32_t h, int type) noexcept {
+  return boundary<int>(-1, [&] {
+    require(type >= 0 && type <= 3, "invalid fill type");
+    get<Path>(h)->path.setFillType(SkPathFillType(type));
+    return 1;
+  });
+}
+YORE_EXPORT uint32_t ys_path_builder() noexcept {
+  return boundary<uint32_t>(
+      0, [] { return put(std::make_shared<PathBuilder>()); });
+}
+YORE_EXPORT int ys_path_move(uint32_t h, float x, float y) noexcept {
+  return boundary<int>(-1, [&] {
+    get<PathBuilder>(h)->builder.moveTo(x, y);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_path_line(uint32_t h, float x, float y) noexcept {
+  return boundary<int>(-1, [&] {
+    get<PathBuilder>(h)->builder.lineTo(x, y);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_path_close(uint32_t h) noexcept {
+  return boundary<int>(-1, [&] {
+    get<PathBuilder>(h)->builder.close();
+    return 1;
+  });
+}
+YORE_EXPORT uint32_t ys_path_detach(uint32_t h) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    auto p = std::make_shared<Path>();
+    p->path = get<PathBuilder>(h)->builder.detach();
+    return put(p);
+  });
+}
+YORE_EXPORT uint32_t ys_filter_luma() noexcept {
+  return boundary<uint32_t>(
+      0, [] { return reference(SkLumaColorFilter::Make()); });
+}
+YORE_EXPORT uint32_t ys_filter_matrix(const float *p, size_t n) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    floats(p, n, 20);
+    return reference(SkColorFilters::Matrix(p));
+  });
+}
+YORE_EXPORT uint32_t ys_filter_blend(const float *p, size_t n,
+                                     int mode) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    require(mode >= 0 && mode <= int(SkBlendMode::kLastMode),
+            "invalid blend mode");
+    return reference(SkColorFilters::Blend(
+        color(p, n), SkColorSpace::MakeSRGB(), SkBlendMode(mode)));
+  });
+}
+YORE_EXPORT uint32_t ys_filter_compose(uint32_t outer,
+                                       uint32_t inner) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    return reference(SkColorFilters::Compose(ref<SkColorFilter>(outer),
+                                             ref<SkColorFilter>(inner)));
+  });
+}
+YORE_EXPORT uint32_t ys_filter_shadow(float x, float y, float sx, float sy,
+                                      const float *p, size_t n,
+                                      uint32_t input) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    return reference(SkImageFilters::DropShadow(x, y, sx, sy, color(p, n),
+                                                SkColorSpace::MakeSRGB(),
+                                                ref<SkImageFilter>(input)));
+  });
+}
+YORE_EXPORT uint32_t ys_mask_blur(int style, float sigma,
+                                  int respect) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    require(style >= 0 && style <= 3, "invalid blur style");
+    return reference(
+        SkMaskFilter::MakeBlur(SkBlurStyle(style), sigma, respect));
+  });
+}
+YORE_EXPORT uint32_t ys_dash(const float *p, size_t n, float phase) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    require(n % sizeof(float) == 0, "invalid dash span");
+    floats(p, n, n / sizeof(float));
+    return reference(SkDashPathEffect::Make(
+        SkSpan<const float>(p, n / sizeof(float)), phase));
+  });
+}
+YORE_EXPORT uint32_t ys_gradient_linear(const float *xy, size_t xyn,
+                                        const float *colors, size_t cn,
+                                        const float *positions, size_t pn,
+                                        int mode, const float *transform,
+                                        size_t tn, int flags) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    floats(xy, xyn, 4);
+    require(cn >= 32 && cn % 16 == 0, "invalid gradient colors");
+    floats(colors, cn, cn / 4);
+    const int count = int(cn / 16);
+    require(pn == 0 || pn == size_t(count) * 4, "gradient stop mismatch");
+    if (pn)
+      floats(positions, pn, count);
+    auto m = matrix(transform, tn);
+    SkPoint points[2] = {{xy[0], xy[1]}, {xy[2], xy[3]}};
+    return reference(SkShaders::LinearGradient(
+        points,
+        SkGradient(
+            SkGradient::Colors(
+                SkSpan(reinterpret_cast<const SkColor4f *>(colors), count),
+                SkSpan(positions, pn / 4), SkTileMode(mode),
+                SkColorSpace::MakeSRGB()),
+            SkGradient::Interpolation::FromFlags(flags)),
+        &m));
+  });
+}
+YORE_EXPORT uint32_t ys_gradient_radial(float x, float y, float radius,
+                                        const float *colors, size_t cn,
+                                        const float *positions, size_t pn,
+                                        int mode, const float *transform,
+                                        size_t tn, int flags) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    require(cn >= 32 && cn % 16 == 0, "invalid gradient colors");
+    floats(colors, cn, cn / 4);
+    const int count = int(cn / 16);
+    require(pn == 0 || pn == size_t(count) * 4, "gradient stop mismatch");
+    if (pn)
+      floats(positions, pn, count);
+    auto m = matrix(transform, tn);
+    return reference(SkShaders::RadialGradient(
+        {x, y}, radius,
+        SkGradient(
+            SkGradient::Colors(
+                SkSpan(reinterpret_cast<const SkColor4f *>(colors), count),
+                SkSpan(positions, pn / 4), SkTileMode(mode),
+                SkColorSpace::MakeSRGB()),
+            SkGradient::Interpolation::FromFlags(flags)),
+        &m));
+  });
+}
+YORE_EXPORT uint32_t ys_image_decode(const uint8_t *bytes, size_t n) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    require(bytes && n, "empty image");
+    auto p = std::make_shared<Image>();
+    p->image =
+        SkImages::DeferredFromEncodedData(SkData::MakeWithCopy(bytes, n));
+    require(bool(p->image), "image decode failed");
+    rgba(p->image->width(), p->image->height());
+    return put(p);
+  });
+}
+YORE_EXPORT uint32_t ys_image_pixels(int w, int h, const uint8_t *bytes,
+                                     size_t n, size_t stride) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    span(bytes, n, w, h, stride);
+    auto p = std::make_shared<Image>();
+    p->image =
+        SkImages::RasterFromPixmapCopy(SkPixmap(rgba(w, h), bytes, stride));
+    require(bool(p->image), "image copy failed");
+    return put(p);
+  });
+}
+YORE_EXPORT double ys_image_width(uint32_t h) noexcept {
+  return boundary<double>(
+      NAN, [&] { return double(get<Image>(h)->image->width()); });
+}
+YORE_EXPORT double ys_image_height(uint32_t h) noexcept {
+  return boundary<double>(
+      NAN, [&] { return double(get<Image>(h)->image->height()); });
+}
+YORE_EXPORT uint32_t ys_image_png(uint32_t h) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    auto image = get<Image>(h);
+    auto data = SkPngEncoder::Encode(image->host ? image->host->gpu() : nullptr,
+                                     image->image.get(), {});
+    require(bool(data), "PNG encoding failed");
+    auto b = std::make_shared<Bytes>();
+    b->data = std::move(data);
+    return put(b);
+  });
+}
+YORE_EXPORT double ys_bytes_size(uint32_t h) noexcept {
+  return boundary<double>(NAN,
+                          [&] { return double(get<Bytes>(h)->data->size()); });
+}
+YORE_EXPORT int ys_bytes_copy(uint32_t h, uint8_t *bytes, size_t n) noexcept {
+  return boundary<int>(-1, [&] {
+    auto d = get<Bytes>(h)->data;
+    require(bytes && n >= d->size(), "short byte result");
+    memcpy(bytes, d->data(), d->size());
+    return 1;
+  });
+}
+YORE_EXPORT uint32_t ys_image_shader(uint32_t h, int tx, int ty, int filter,
+                                     int mip, const float *transform,
+                                     size_t tn) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    auto image = get<Image>(h);
+    auto m = matrix(transform, tn);
+    return reference(
+        image->image->makeShader(
+            SkTileMode(tx), SkTileMode(ty),
+            SkSamplingOptions(SkFilterMode(filter), SkMipmapMode(mip)), &m),
+        {image});
+  });
+}
+YORE_EXPORT int ys_canvas_draw_image(uint32_t h, uint32_t image, float x,
+                                     float y, uint32_t paint) noexcept {
+  return boundary<int>(-1, [&] {
+    canvas(h)->drawImage(get<Image>(image)->image, x, y, SkSamplingOptions(),
+                         optionalPaint(paint));
+    return 1;
+  });
+}
+YORE_EXPORT int ys_canvas_image_rect(uint32_t h, uint32_t image,
+                                     const float *source, size_t sn,
+                                     const float *dest, size_t dn, int filter,
+                                     int mip, uint32_t paint) noexcept {
+  return boundary<int>(-1, [&] {
+    canvas(h)->drawImageRect(
+        get<Image>(image)->image, rect(source, sn), rect(dest, dn),
+        SkSamplingOptions(SkFilterMode(filter), SkMipmapMode(mip)),
+        optionalPaint(paint), SkCanvas::kFast_SrcRectConstraint);
+    return 1;
+  });
+}
+
+// Text-style record: size,weight,width,slant,height-or-NaN,halfLeading,
+// letterSpacing,decoration,decorationStyle,thickness,hasBackground,
+// color[4],decorationColor[4],backgroundColor[4]. Families are NUL-delimited
+// UTF-8; variations are pairs [big-endian 4-byte axis tag, numeric value] in
+// doubles.
+YORE_EXPORT uint32_t ys_text_style(const double *v, size_t vn,
+                                   const uint8_t *names, size_t nn,
+                                   const double *variations,
+                                   size_t an) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    require(v && vn == 23 * sizeof(double), "invalid text-style record");
+    require(an % (2 * sizeof(double)) == 0, "invalid variation span");
+    auto p = std::make_shared<Style>();
+    auto &t = p->style;
+    t.setFontSize(v[0]);
+    t.setFontStyle(
+        SkFontStyle(int(v[1]), int(v[2]), SkFontStyle::Slant(int(v[3]))));
+    t.setFontFamilies(families(names, nn));
+    if (std::isfinite(v[4])) {
+      t.setHeight(v[4]);
+      t.setHeightOverride(true);
+    }
+    t.setHalfLeading(v[5]);
+    t.setLetterSpacing(v[6]);
+    t.setDecoration(TextDecoration(int(v[7])));
+    t.setDecorationStyle(TextDecorationStyle(int(v[8])));
+    t.setDecorationThicknessMultiplier(v[9]);
+    t.setColor(SkColor4f{float(v[11]), float(v[12]), float(v[13]), float(v[14])}
+                   .toSkColor());
+    t.setDecorationColor(
+        SkColor4f{float(v[15]), float(v[16]), float(v[17]), float(v[18])}
+            .toSkColor());
+    if (v[10]) {
+      SkPaint paint;
+      paint.setColor4f(
+          {float(v[19]), float(v[20]), float(v[21]), float(v[22])});
+      t.setBackgroundPaint(paint);
+    }
+    std::vector<SkFontArguments::VariationPosition::Coordinate> axes;
+    for (size_t i = 0; i < an / sizeof(double); i += 2)
+      axes.push_back({uint32_t(variations[i]), float(variations[i + 1])});
+    if (!axes.empty()) {
+      SkFontArguments args;
+      args.setVariationDesignPosition({axes.data(), int(axes.size())});
+      t.setFontArguments(args);
+    }
+    return put(p);
+  });
+}
+YORE_EXPORT uint32_t ys_fonts_create() noexcept {
+  return boundary<uint32_t>(0, [] { return put(std::make_shared<Fonts>()); });
+}
+YORE_EXPORT int ys_fonts_register(uint32_t h, const uint8_t *bytes, size_t n,
+                                  const char *family) noexcept {
+  return boundary<int>(-1, [&] {
+    require(bytes && n && family && *family, "invalid font input");
+    auto ft = SkFontMgr_New_Custom_Empty();
+    auto face = ft->makeFromData(SkData::MakeWithCopy(bytes, n));
+    require(bool(face), "FreeType font decode failed");
+    get<Fonts>(h)->provider->registerTypeface(face, SkString(family));
+    return 1;
+  });
+}
+YORE_EXPORT int ys_fonts_count(uint32_t h) noexcept {
+  return boundary<int>(
+      -1, [&] { return get<Fonts>(h)->provider->countFamilies(); });
+}
+// Paragraph record: disableHinting,rounding,maxLines
+// (negative=unlimited),align,
+// strutEnabled,forceStrut,size,weight,width,slant,height-or-NaN,cssHeight-or-NaN.
+YORE_EXPORT uint32_t ys_builder_create(uint32_t fonts, uint32_t text,
+                                       const double *v, size_t n,
+                                       const uint8_t *names, size_t nn,
+                                       const uint8_t *ellipsis,
+                                       size_t en) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    require(v && n == 12 * sizeof(double), "invalid paragraph-style record");
+    ParagraphStyle style;
+    style.setTextStyle(get<Style>(text)->style);
+    if (v[0])
+      style.turnHintingOff();
+    style.setApplyRoundingHack(v[1]);
+    if (v[2] >= 0)
+      style.setMaxLines(size_t(v[2]));
+    style.setTextAlign(TextAlign(int(v[3])));
+    if (en)
+      style.setEllipsis(SkString(reinterpret_cast<const char *>(ellipsis), en));
+    StrutStyle strut;
+    strut.setStrutEnabled(v[4]);
+    strut.setForceStrutHeight(v[5]);
+    strut.setFontSize(v[6]);
+    strut.setFontStyle(
+        SkFontStyle(int(v[7]), int(v[8]), SkFontStyle::Slant(int(v[9]))));
+    strut.setFontFamilies(families(names, nn));
+    if (std::isfinite(v[10])) {
+      strut.setHeight(v[10]);
+      strut.setHeightOverride(true);
+    }
+    if (std::isfinite(v[11]))
+      strut.setCSSLineHeight(v[11]);
+    style.setStrutStyle(strut);
+    auto b = std::make_shared<Builder>();
+    b->builder = ParagraphBuilder::make(style, get<Fonts>(fonts)->collection,
+                                        SkUnicodes::ICU::Make());
+    require(bool(b->builder), "paragraph builder failed");
+    return put(b);
+  });
+}
+YORE_EXPORT int ys_builder_push(uint32_t h, uint32_t style) noexcept {
+  return boundary<int>(-1, [&] {
+    get<Builder>(h)->builder->pushStyle(get<Style>(style)->style);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_builder_pop(uint32_t h) noexcept {
+  return boundary<int>(-1, [&] {
+    get<Builder>(h)->builder->pop();
+    return 1;
+  });
+}
+YORE_EXPORT int ys_builder_placeholder(uint32_t h, float width, float height,
+                                       int alignment, int baseline,
+                                       float offset) noexcept {
+  return boundary<int>(-1, [&] {
+    get<Builder>(h)->builder->addPlaceholder(
+        PlaceholderStyle(width, height, PlaceholderAlignment(alignment),
+                         TextBaseline(baseline), offset));
+    return 1;
+  });
+}
+YORE_EXPORT int ys_paragraph_metrics(uint32_t h, double *v, size_t n) noexcept {
+  return boundary<int>(-1, [&] {
+    require(v && n >= 7 * sizeof(double), "short paragraph metrics");
+    auto &p = get<Text>(h)->paragraph;
+    v[0] = p->getHeight();
+    v[1] = p->getAlphabeticBaseline();
+    v[2] = p->getLongestLine();
+    v[3] = p->getMinIntrinsicWidth();
+    v[4] = p->getMaxIntrinsicWidth();
+    std::vector<LineMetrics> lines;
+    p->getLineMetrics(lines);
+    v[5] = lines.size();
+    v[6] = p->unresolvedCodepoints().size();
+    return 1;
+  });
+}
+YORE_EXPORT int ys_paragraph_missing(uint32_t h, uint32_t *values,
+                                     size_t n) noexcept {
+  return boundary<int>(-1, [&] {
+    auto missing = get<Text>(h)->paragraph->unresolvedCodepoints();
+    if (!n)
+      return int(missing.size());
+    require(values && n >= missing.size() * sizeof(uint32_t),
+            "short missing glyph result");
+    size_t i = 0;
+    for (auto c : missing)
+      values[i++] = c;
+    return int(i);
+  });
+}
+YORE_EXPORT int ys_paragraph_glyph(uint32_t h, float x, float y,
+                                   uint32_t *values, size_t n) noexcept {
+  return boundary<int>(-1, [&] {
+    require(values && n >= 2 * sizeof(uint32_t), "short glyph result");
+    auto pos = get<Text>(h)->paragraph->getGlyphPositionAtCoordinate(x, y);
+    values[0] = pos.position;
+    values[1] = uint32_t(pos.affinity);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_paragraph_rects(uint32_t h, int placeholders, uint32_t start,
+                                   uint32_t end, int heightStyle,
+                                   int widthStyle, float *values,
+                                   size_t n) noexcept {
+  return boundary<int>(-1, [&] {
+    auto &p = get<Text>(h)->paragraph;
+    auto boxes =
+        placeholders
+            ? p->getRectsForPlaceholders()
+            : p->getRectsForRange(start, end, RectHeightStyle(heightStyle),
+                                  RectWidthStyle(widthStyle));
+    if (!n)
+      return int(boxes.size());
+    require(values && n >= boxes.size() * 5 * sizeof(float),
+            "short paragraph rect result");
+    size_t i = 0;
+    for (const auto &box : boxes) {
+      values[i++] = box.rect.fLeft;
+      values[i++] = box.rect.fTop;
+      values[i++] = box.rect.fRight;
+      values[i++] = box.rect.fBottom;
+      values[i++] = int(box.direction);
+    }
+    return int(boxes.size());
+  });
+}
+
+YORE_EXPORT uint32_t ys_surface_snapshot_rect(uint32_t h, const int32_t *bounds,
+                                              size_t n) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    require(bounds && n == 16, "invalid snapshot bounds");
+    auto s = get<Surface>(h);
+    s->canvas();
+    auto p = std::make_shared<Image>();
+    p->host = s->host;
+    p->image = s->surface->makeImageSnapshot(
+        SkIRect::MakeLTRB(bounds[0], bounds[1], bounds[2], bounds[3]));
+    require(bool(p->image), "snapshot failed");
+    return put(p);
+  });
+}
+YORE_EXPORT uint32_t ys_canvas_surface(uint32_t h, int w, int height,
+                                       int alpha) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    require(alpha == 2 || alpha == 3, "invalid alpha type");
+    auto parent = get<Canvas>(h)->owner;
+    auto result = std::make_shared<Surface>();
+    result->host = parent->host;
+    result->surface = parent->canvas()->makeSurface(
+        rgba(w, height).makeAlphaType(SkAlphaType(alpha)));
+    require(bool(result->surface), "compatible surface allocation failed");
+    return put(result);
+  });
+}
+YORE_EXPORT int ys_path_quad(uint32_t h, float x1, float y1, float x2,
+                             float y2) noexcept {
+  return boundary<int>(-1, [&] {
+    get<PathBuilder>(h)->builder.quadTo(x1, y1, x2, y2);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_path_cubic(uint32_t h, float x1, float y1, float x2,
+                              float y2, float x, float y) noexcept {
+  return boundary<int>(-1, [&] {
+    get<PathBuilder>(h)->builder.cubicTo(x1, y1, x2, y2, x, y);
+    return 1;
+  });
+}
+YORE_EXPORT int ys_path_arc(uint32_t h, const float *oval, size_t n,
+                            float start, float sweep, int move) noexcept {
+  return boundary<int>(-1, [&] {
+    get<PathBuilder>(h)->builder.arcTo(rect(oval, n), start, sweep, move);
+    return 1;
+  });
+}
+YORE_EXPORT uint32_t ys_gradient_sweep(float x, float y, const float *colors,
+                                       size_t cn, const float *positions,
+                                       size_t pn, int mode,
+                                       const float *transform, size_t tn,
+                                       int flags, float start,
+                                       float end) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    require(cn >= 32 && cn % 16 == 0, "invalid gradient colors");
+    floats(colors, cn, cn / 4);
+    const int count = int(cn / 16);
+    require(pn == 0 || pn == size_t(count) * 4, "gradient stop mismatch");
+    if (pn)
+      floats(positions, pn, count);
+    auto m = matrix(transform, tn);
+    return reference(SkShaders::SweepGradient(
+        {x, y}, start, end,
+        SkGradient(
+            SkGradient::Colors(
+                SkSpan(reinterpret_cast<const SkColor4f *>(colors), count),
+                SkSpan(positions, pn / 4), SkTileMode(mode),
+                SkColorSpace::MakeSRGB()),
+            SkGradient::Interpolation::FromFlags(flags)),
+        &m));
+  });
+}

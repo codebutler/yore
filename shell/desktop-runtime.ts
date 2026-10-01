@@ -1,0 +1,243 @@
+import { shellViewport } from "../sdk/platform/viewport.ts";
+import { bindWindowMounts } from "../sdk/system/windows/mount.ts";
+import { setWindowPresenter } from "../sdk/gui/internal/window-presenter.ts";
+import { bindAppRuntime, registerAppProvider } from "../sdk/system/apps.ts";
+// The desktop entry point chooses its renderer before launching any UI.
+// Library imports cannot install or replace the desktop's environment.
+import { APP_TABLE as STATIC_APPS } from "./app-table.ts";
+import {
+  TOPIC_PROCESSES_CHANGED,
+  TOPIC_SERVICES_CHANGED,
+} from "../sdk/system/apps/internal/app-runtime-events.ts";
+import {
+  createDesktopWindowMounts,
+  type DesktopWindowMountDependencies,
+} from "../sdk/system/windows/internal/browser-window-mounts.ts";
+import { emit as busEmit, on as busOn } from "../sdk/system/bus.ts";
+import { createDesktopAppRuntime } from "../sdk/system/apps/internal/desktop-runtime-composition.ts";
+import { createDesktopUiDisposer } from "./desktop-ui-disposal.ts";
+import { installDesktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
+import { loadGeom, saveGeom } from "../sdk/system/windows/internal/window-geom-store.ts";
+import {
+  closeWindow,
+  hideWindowGroup,
+  SHOW_HIDE_MS,
+  showWindowGroup,
+  TOPIC_BEFORE_CLOSE,
+} from "../sdk/system/windows.ts";
+import {
+  TOPIC_WINDOW_CLOSED,
+  type WindowClosedSettlement,
+} from "../sdk/system/windows/internal/window-close-events.ts";
+import {
+  createDesktopWindowSystem,
+  bindDesktopWindowSystem,
+} from "../sdk/system/windows/internal/desktop-window-binding.ts";
+import type { UiEnvironment } from "../sdk/platform/ui-environment.ts";
+import type { AppVfs } from "../sdk/system/files/internal/vfs-instance.ts";
+import type { DesktopRootHost } from "../sdk/system/windows/internal/semantic-window-mounts.ts";
+import { semanticWindowForHandle } from "../sdk/system/windows/internal/semantic-window.ts";
+import type { AppUrlIntentResult } from "../sdk/system/apps/internal/app-registry-types.ts";
+
+export interface DesktopRuntimeOptions {
+  readonly environment: UiEnvironment;
+  readonly vfs: AppVfs;
+  readonly scrollY?: () => number;
+  readonly onSuspend: (callback: () => void) => () => void;
+  readonly root?: DesktopRootHost;
+  readonly browserPresentation?: DesktopWindowMountDependencies["browserPresentation"];
+}
+
+/** The original application/window construction, shared by every desktop host.
+ * Storage, identity, VFS and rendering capabilities are bound by the host first.
+ * This owner releases its bindings after applications finish shutting down;
+ * it does not dispose host-owned storage or the rendering environment. */
+export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
+  const cleanup: Array<() => void | Promise<void>> = [];
+  const rollback = async () => {
+    const errors: unknown[] = [];
+    for (const stop of cleanup.splice(0)) {
+      try {
+        await stop();
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    if (errors.length) throw new AggregateError(errors, "Desktop runtime cleanup failed");
+  };
+  try {
+    const uninstall = installDesktopEnvironment(options.environment);
+    cleanup.push(uninstall);
+    const releaseViewport = shellViewport.install({
+      read: () => options.environment.services.geometry.read(),
+      subscribe: (listener) => options.environment.services.geometry.subscribe(listener),
+      scrollY: options.scrollY ?? (() => 0),
+    });
+    cleanup.unshift(releaseViewport);
+    const desktopWindows = createDesktopWindowSystem(options.environment.services.scheduler);
+    cleanup.unshift(() => desktopWindows.dispose());
+    const unbindWindows = bindDesktopWindowSystem(desktopWindows);
+    cleanup.splice(1, 0, unbindWindows);
+    const windowMounts = createDesktopWindowMounts({
+      environment: options.environment,
+      windowSystem: desktopWindows,
+      geometry: { load: loadGeom, save: saveGeom },
+      root: options.root ?? { mountWindow: (win) => options.environment.mount(win) },
+      browserPresentation: options.browserPresentation,
+    });
+    cleanup.unshift(windowMounts.dispose);
+    const runtime = createDesktopAppRuntime({
+      catalog: STATIC_APPS,
+      vfs: options.vfs,
+      events: {
+        processesChanged: () => busEmit(TOPIC_PROCESSES_CHANGED),
+        servicesChanged: () => busEmit(TOPIC_SERVICES_CHANGED),
+        onWindowClosed: (handler) => busOn<WindowClosedSettlement>(TOPIC_WINDOW_CLOSED, handler),
+      },
+      scheduling: {
+        setTimeout: (callback, milliseconds) => globalThis.setTimeout(callback, milliseconds),
+        clearTimeout: (timer) => globalThis.clearTimeout(timer),
+        setInterval: (callback, milliseconds) => globalThis.setInterval(callback, milliseconds),
+        clearInterval: (timer) => globalThis.clearInterval(timer),
+        scheduleFrame: (callback) => options.environment.services.scheduler.frame(callback),
+      },
+      windows: {
+        showHideMilliseconds: SHOW_HIDE_MS,
+        close: closeWindow,
+      },
+      appContext: {
+        assets: options.environment.services.assets,
+        openHttp: async (url: string): Promise<AppUrlIntentResult> => {
+          await runtime.openApp("surf", { url });
+          return Object.freeze({ disposition: "opened", target: "in-process-content" });
+        },
+        onSuspend: options.onSuspend,
+      },
+      appWindows: {
+        mounts: windowMounts,
+        windowSystem: desktopWindows,
+        show: showWindowGroup,
+        hide: hideWindowGroup,
+        close: closeWindow,
+        onBeforeClose: (appWindow, callback) => {
+          let active = true;
+          const off = busOn(TOPIC_BEFORE_CLOSE, (closing: unknown) => {
+            if (!active || closing !== appWindow) return;
+            active = false;
+            off();
+            callback();
+          });
+          return () => {
+            if (!active) return;
+            active = false;
+            off();
+          };
+        },
+      },
+      loadDevelopmentHost: async () => {
+        const [guiApp, documentWindow, vfs, windowManager, windowActions] = await Promise.all([
+          import("../sdk/system/windows/toolkit-app.ts"),
+          import("../sdk/system/documents.ts"),
+          import("../sdk/system/files.ts"),
+          import("../sdk/system/windows/internal/index.ts"),
+          import("../sdk/system/windows.ts"),
+        ]);
+        return {
+          isInstanceWindow: guiApp.isInstanceWindow,
+          currentPath: documentWindow.currentPath,
+          stat: vfs.stat,
+          activeWindow: () => {
+            const handle = windowManager.activeWindow();
+            return handle ? semanticWindowForHandle(handle) : null;
+          },
+          minimizeWindow: windowActions.minimizeWindow,
+          showWindowGroup: windowActions.showWindowGroup,
+          releaseInstanceWindow: guiApp.releaseInstanceWindowForDevelopment,
+          instanceWindowRebuilt: guiApp.instanceWindowRebuilt,
+        };
+      },
+    });
+    cleanup.unshift(runtime.dispose);
+    const unbindAppRuntime = bindAppRuntime(runtime);
+    cleanup.splice(1, 0, unbindAppRuntime);
+    const unbindMounts = bindWindowMounts(windowMounts);
+    cleanup.splice(2, 0, unbindMounts);
+    const unsetPresenter = setWindowPresenter({
+      present(win, { owner, title, bodySize }) {
+        const app = owner?.app() ?? "system";
+        void windowMounts
+          .mountExistingWindow(
+            win,
+            {
+              app,
+              title: win.name(),
+              label: title,
+              ...(bodySize
+                ? { contentWidth: bodySize.width, contentHeight: bodySize.height }
+                : { width: 600, height: 420 }),
+            },
+            runtime.captureProcessScope(app),
+          )
+          .then(
+            () => win.title(win.getTitle()),
+            (error: unknown) =>
+              console.warn("[mountWindow] a window built in code failed to show:", error),
+          );
+      },
+    });
+    cleanup.splice(2, 0, unsetPresenter);
+    const unregisterProvider = registerAppProvider(() =>
+      import("../sdk/wren/droplets.ts").then(({ restoreDroplets }) => restoreDroplets()),
+    );
+
+    cleanup.splice(2, 0, unregisterProvider);
+
+    const shellStops: Array<() => void | Promise<void>> = [];
+    const disposeShell = async () => {
+      const failures: unknown[] = [];
+      for (const stop of shellStops.splice(0).reverse()) {
+        try {
+          await stop();
+        } catch (error) {
+          failures.push(error);
+        }
+      }
+      if (failures.length === 1) throw failures[0];
+      if (failures.length) throw new AggregateError(failures, "Desktop shell cleanup failed");
+    };
+    let terminal = false;
+    const disposeOwners = createDesktopUiDisposer({
+      disposeShell: () => disposeShell(),
+      disposeApplications: rollback,
+      disposeWindowMounts: () => {},
+      disposeWindowSystem: () => {},
+      uninstallEnvironment: () => {},
+      disposeHost: () => {},
+    });
+    return {
+      environment: options.environment,
+      vfs: options.vfs,
+      runtime,
+      windows: desktopWindows,
+      windowMounts,
+      dispose() {
+        terminal = true;
+        return disposeOwners();
+      },
+      ownShell(stop: () => void | Promise<void>) {
+        if (terminal) return stop();
+        shellStops.push(stop);
+      },
+    };
+  } catch (error) {
+    try {
+      await rollback();
+    } catch (cleanupError) {
+      throw new AggregateError(
+        [error, cleanupError],
+        "Desktop runtime construction and rollback failed",
+      );
+    }
+    throw error;
+  }
+}

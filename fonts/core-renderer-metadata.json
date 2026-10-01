@@ -43,5 +43,16 @@
       "13": "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://scripts.sil.org/OFL",
       "14": "https://scripts.sil.org/OFL"
     }
+  },
+  {
+    "path": "fonts/gf-19.woff2",
+    "sha256": "41e6b9f297f7d9a2df2aaa274092f76d2f72711a15ca455f7f4f4f92caf16b72",
+    "names": {
+      "0": "Copyright (c) 2012, Carrois Type Design, Ralph du Carrois (post@carrois.com www.carrois.com), with Reserved Font Name 'Share'",
+      "1": "Share Tech Mono",
+      "5": "Version 1.003",
+      "13": null,
+      "14": "http://scripts.sil.org/OFL"
+    }
   }
 ]

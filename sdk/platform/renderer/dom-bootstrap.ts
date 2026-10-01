@@ -4,16 +4,16 @@ import {
   adoptStartMenuRendererStyles,
   adoptTaskbarRendererStyles,
 } from "./shell-styles.ts";
-import { shellViewport } from "../viewport.ts";
 import type { UiEnvironment } from "../ui-environment.ts";
 import { installDomWindowEffects } from "./dom-window-effects.ts";
 import { BrowserKeyboardComposition } from "./browser-keyboard-composition.ts";
 import { createBrowserCanvasKitLoader, type CanvasKitLoader } from "./canvas-presentation.ts";
 
-/** Browser startup only. Viewport compatibility goes away as shell callers migrate. */
+/** Browser-owned rendering/input realization; shared runtime owns viewport policy binding. */
 export function bootstrapDomUi(): {
   environment: UiEnvironment;
   loadCanvasKit: CanvasKitLoader;
+  scrollY(): number;
   dispose(): void;
 } {
   adoptDesktopRendererStyles();
@@ -44,21 +44,12 @@ export function bootstrapDomUi(): {
   }
   const keyboardOwner = keyboard;
   const loadCanvasKit = createBrowserCanvasKitLoader(document);
-  const restoreViewport = shellViewport.install({
-    read: () => environment.services.geometry.read(),
-    subscribe: (listener) => environment.services.geometry.subscribe(listener),
-    scrollY: () => window.scrollY,
-  });
   return {
     environment,
     loadCanvasKit,
+    scrollY: () => window.scrollY,
     dispose() {
       const failures: unknown[] = [];
-      try {
-        restoreViewport();
-      } catch (error) {
-        failures.push(error);
-      }
       try {
         environment.dispose();
       } catch (error) {

@@ -87,6 +87,8 @@ export interface DesktopInputFrameReceipt {
  * callbacks run, while cancellation remains available through the roots port. */
 export interface DesktopInputRootReceipt {
   readonly rootId: WidgetId;
+  /** Only renderer-owned Surface roots bypass semantic Window activation. */
+  readonly role: "window" | "surface";
   current(): boolean;
   measure(): DesktopInputFrameReceipt;
   /** On failure the implementation must retire only the failed mechanical

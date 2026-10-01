@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
-const source = readFileSync(new URL("./show-desktop.ts", import.meta.url), "utf8");
+const source = readFileSync(new URL("./show-desktop-instance.ts", import.meta.url), "utf8");
 
 test("Show Desktop is built on semantic windows and typed motion", () => {
   for (const forbidden of [

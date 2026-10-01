@@ -1,4 +1,6 @@
 export interface DesktopUiOwners {
+  readonly disposeShell?: () => void | Promise<void>;
+  readonly unbindApplications?: () => void | Promise<void>;
   readonly disposeApplications: () => void | Promise<void>;
   readonly disposeWindowMounts: () => void | Promise<void>;
   readonly disposeWindowSystem: () => void | Promise<void>;
@@ -6,7 +8,7 @@ export interface DesktopUiOwners {
   readonly disposeHost: () => void | Promise<void>;
 }
 
-/** One-shot shutdown for the concrete browser composition. The promise is
+/** One-shot shutdown for the concrete desktop composition. The promise is
  * published before any owner callback runs so synchronous lifecycle reentry
  * observes the same shutdown rather than starting a second teardown. */
 export function createDesktopUiDisposer(owners: DesktopUiOwners): () => Promise<void> {
@@ -16,7 +18,9 @@ export function createDesktopUiDisposer(owners: DesktopUiOwners): () => Promise<
     disposal = Promise.resolve().then(async () => {
       const failures: unknown[] = [];
       for (const teardown of [
+        owners.disposeShell ?? (() => {}),
         owners.disposeApplications,
+        owners.unbindApplications ?? (() => {}),
         owners.disposeWindowMounts,
         owners.disposeWindowSystem,
         owners.uninstallEnvironment,

@@ -2,6 +2,7 @@ import { Style } from "../style.ts";
 import { Widget } from "../widgets/widget.ts";
 import { WidgetNode } from "../../widget-kernel.ts";
 import type { WidgetId, WidgetKind } from "../../../platform/renderer/types.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 const WINDOW_CONTROL_KINDS = new Set<WidgetKind>([
   "window-close",
@@ -22,7 +23,11 @@ export class WindowTitleBar extends Widget {
   onCollapseDoubleClick(fn: () => void): this {
     return this.onDoubleClick(({ id }) => {
       for (let target = this.#find(id); target && target !== this; target = target.parent) {
-        if (WINDOW_CONTROL_KINDS.has(target.kind) || target.state.content.documentTitle) return;
+        if (
+          WINDOW_CONTROL_KINDS.has(target.kind) ||
+          widgetKernel(target).state.content.documentTitle
+        )
+          return;
       }
       fn();
     });

@@ -336,7 +336,7 @@ test("Window keeps geometry motion inside the closed frame protocol", async () =
 test("accepted Window availability gates shared descendant input and preserves collapsed chrome", () => {
   const renderer = new RecordingRenderer();
   let presses = 0;
-  const button = new Button("Run").onPress(() => presses++);
+  const button = new Button("Run").onPressEvent(() => presses++);
   const root = new Window({ frame: { name: "availability" } }).child(button);
   const mounted = root.mount(renderer, "desktop");
   const pointer = (operation: number, phase: "down" | "up") => ({

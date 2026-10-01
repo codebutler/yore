@@ -66,6 +66,7 @@ import {
   openDialog,
   type DialogParent,
 } from "./dialog/internal/open-dialog.ts";
+import { widgetKernel } from "../gui/internal/widget-kernel-access.ts";
 export { CustomDialog, customDialog } from "./dialog/internal/open-dialog.ts";
 export type {
   DialogExtraButton,
@@ -248,7 +249,9 @@ export async function colorDialog(
   const start = color ?? Color.hex("#000000");
   const parent = opts.parent;
   const environment =
-    parent && "requireEnvironment" in parent ? parent.requireEnvironment() : desktopEnvironment();
+    parent && "requireEnvironment" in parent
+      ? widgetKernel(parent).requireEnvironment()
+      : desktopEnvironment();
   let current = start;
   const panel = new ColorPickerPanel({ value: start, environment }).onChange(
     (change: ColorChange) => {

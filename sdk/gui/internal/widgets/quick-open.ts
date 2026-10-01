@@ -135,6 +135,7 @@ export class QuickOpen extends Popover {
  * @example
  * ```ts
  * import { Label, openQuickOpen } from "../../sdk/gui/toolkit.ts";
+ * import { environmentOf } from "../../sdk/gui/environment.ts";
  * const anchor = new Label("Here");
  * openQuickOpen(
  *   {
@@ -142,7 +143,7 @@ export class QuickOpen extends Popover {
  *     placeholder: "Go to…",
  *     items: [{ id: "a", label: "Apples" }, { id: "b", label: "Bananas" }],
  *   },
- *   anchor.requireEnvironment(),
+ *   environmentOf(anchor),
  * ).onPick(({ id }) => console.log(id));
  * ```
  */

@@ -78,7 +78,7 @@ test("outside presses identify non-interactive content and semantic ancestors", 
   try {
     const sibling = new Column().w(20).h(20).controlId("yore-context-menu-forged");
     app.root.child(sibling);
-    app.child.onOutsidePress((event) => {
+    app.child.onOutsidePressEvent((event) => {
       outside.push(event);
     });
     app.root.flush();
@@ -101,7 +101,7 @@ test("generic presses retain disabled physical geometry and revalidate after poi
   const app = fixture();
   let presses = 0;
   try {
-    app.root.onPress(() => presses++);
+    app.root.onPressEvent(() => presses++);
     app.child.control({ enabled: false });
     app.root.flush();
 
@@ -328,7 +328,7 @@ test("a reentrant outside-press pointer observation supersedes the older hover",
     const sibling = new Column().w(20).h(20);
     app.root.child(sibling);
     app.child.onPointer(() => {});
-    app.child.onOutsidePress(() => {
+    app.child.onOutsidePressEvent(() => {
       app.renderer.pointer(app.tree, { type: "move", x: 5, y: 5, pointerId: 42 });
     });
     app.root.flush();
@@ -351,12 +351,12 @@ test("outside-press removal invalidates the captured physical press path", () =>
     const sibling = new Column()
       .w(20)
       .h(20)
-      .onOutsidePress(() => {
+      .onOutsidePressEvent(() => {
         app.root.remove(app.child);
         app.root.flush();
       });
     app.root.child(sibling);
-    app.child.onPress(() => presses++);
+    app.child.onPressEvent(() => presses++);
     app.root.flush();
 
     expect(() =>
@@ -395,11 +395,11 @@ test("a non-interactive foreground box blocks a covered button until pointer pas
 test("outside-press teardown stops further callbacks and pointer delivery", () => {
   const app = fixture();
   const calls: string[] = [];
-  app.root.onOutsidePress(() => {
+  app.root.onOutsidePressEvent(() => {
     calls.push("root");
     app.mounted.dispose();
   });
-  app.child.onOutsidePress(() => {
+  app.child.onOutsidePressEvent(() => {
     calls.push("child");
   });
   try {

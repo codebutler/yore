@@ -4,6 +4,7 @@ import { effect, root as ownerRoot, type ReadSignal } from "../../../std/signal.
 import { KeyedChildren, WidgetNode } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
 import { ScrollView } from "./scroll-view.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** How a virtual list sizes its rows. */
 export interface VirtualListOptions {
@@ -291,10 +292,10 @@ export class VirtualList extends ScrollView {
               .left(0)
               .right(0)
               .top(this.#offset(item.index))
-              .layout({
-                height: this.#measureRows ? undefined : { unit: "px", value: this.#estimateSize },
-              })
-              .semantics({ role: "listitem" });
+              .role("listitem");
+            widgetKernel(row).layout({
+              height: this.#measureRows ? undefined : { unit: "px", value: this.#estimateSize },
+            });
             this.#nodes.set(key, row);
             // Asked inside the row's own reactive root: whatever the answer
             // builds (a computed selection wash) lives exactly as long as it.

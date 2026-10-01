@@ -73,7 +73,7 @@ class IconGridTile extends Widget {
     this.semantics({ role: "gridcell", selected: false, disabled: dimmed })
       .noDrag()
       .onClick((event) => actions.press(this.itemId, event))
-      .onContextPress((event) => actions.context(this.itemId, event))
+      .onContextPressEvent((event) => actions.context(this.itemId, event))
       .child(content);
     if (dimmed) this.opacity(0.45).cursor("default");
   }
@@ -164,7 +164,7 @@ export class IconGrid extends Widget {
         this.#applySelection(new Set(), true);
         return { type: "consume" };
       })
-      .onContextPress((event) => {
+      .onContextPressEvent((event) => {
         if (event.id !== this.id) return;
         for (const callback of this.#emptyContextCallbacks) {
           callback({ x: event.clientX, y: event.clientY });

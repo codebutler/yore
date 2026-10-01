@@ -1125,7 +1125,7 @@ test("a reentrant pointer observation supersedes an older Slider hover correctio
 test("a reentrant outside press supersedes hover before an outer Slider down", () => {
   const host = fixture();
   const second = host.sliders[1];
-  second.onOutsidePress(() => {
+  second.onOutsidePressEvent(() => {
     host.renderer.pointer(host.tree, { type: "move", x: 67.5, y: 35, pointerId: 42 });
   });
   host.root.flush();

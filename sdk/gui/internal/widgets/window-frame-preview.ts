@@ -32,6 +32,7 @@ import {
   type WindowChrome,
 } from "../window-frame/application-window.ts";
 import { WindowTitleLabel } from "../window-frame/title-label.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** The frame a window wears. `sizable` is the ordinary resizable window;
  *  `fixed` cannot be resized or maximized; `dialog` also has no minimize or
@@ -178,12 +179,7 @@ export class WindowFramePreview extends Box {
     this.layout(FRAME_DEFAULTS.layout).paint(FRAME_DEFAULTS.paint).flexCol().relative().flexNone();
     // The window's bottom rule: an overlay on the client's last row, above
     // full-bleed content, exactly where a window body draws it.
-    this.#edge = new Box()
-      .absolute()
-      .left(0)
-      .right(0)
-      .bottom(0)
-      .h(FRAME_EDGE.width)
+    this.#edge = widgetKernel(new Box().absolute().left(0).right(0).bottom(0).h(FRAME_EDGE.width))
       .paint({ background: FRAME_EDGE.color })
       .noPointer()
       .z(1);
@@ -266,11 +262,12 @@ export class WindowFramePreview extends Box {
         if (part instanceof WindowTitleLabel) this.#label = part;
         // Caption buttons are pictures: presses fall through to the titlebar.
         if (CONTROL_KINDS.has(part.kind)) part.noPointer();
-        if (look.active === false && part.kind === "window-title") part.paint(FRAME_INACTIVE_PAINT);
+        if (look.active === false && part.kind === "window-title")
+          widgetKernel(part).paint(FRAME_INACTIVE_PAINT);
         if (look.titleMenu && part.kind === "window-title")
           part.cursor("pointer").onClick((sample) => this.#onTitlePress?.(sample));
       }
-      if (look.active === false) titlebar.paint(FRAME_INACTIVE_PAINT);
+      if (look.active === false) widgetKernel(titlebar).paint(FRAME_INACTIVE_PAINT);
       titlebar.onClick((sample) => this.#onTitlebarPress?.(sample));
     }
     resizeHandle?.noPointer();

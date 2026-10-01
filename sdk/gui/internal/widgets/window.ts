@@ -46,6 +46,7 @@ import { keepWindow, windowPresenter } from "../window-presenter.ts";
 import { setWindowDrawing } from "../window-drawing.ts";
 import { documentOf, type WindowDocument } from "../document.ts";
 import type { DrawingThread } from "../../../platform/drawing/thread.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** The page a window's prints start from (`Window.pageSetup`). */
 export interface PageSetup {
@@ -327,17 +328,17 @@ export class Window extends WindowBody {
     this.#policy = new WindowFramePolicyController({
       command: (command) => this.#frame.sendCommand(command),
     });
-    this.#frame.onWindowFrameEvent(({ event }) => this.#policy.emit(event));
+    widgetKernel(this.#frame).onWindowFrameEvent(({ event }) => this.#policy.emit(event));
   }
 
   /** The renderer mounts the frame; the Window itself is its content child. */
-  override mount<TTarget, TTree>(
+  protected override mount<TTarget, TTree>(
     renderer: WidgetRenderer<TTarget, TTree>,
     target: TTarget,
     environment?: UiEnvironment,
     options: WidgetMountOptions = {},
   ): MountedWidgetTree<TTarget, TTree> {
-    return this.#frame.mount(renderer, target, environment, options);
+    return widgetKernel(this.#frame).mount(renderer, target, environment, options);
   }
 
   override _mountableAsRoot(): boolean {
@@ -366,7 +367,7 @@ export class Window extends WindowBody {
 
   /** Observe pointers anywhere on the window, titlebar and resize grip included. */
   private onFramePointerEvent(...args: Parameters<WindowFrameNode["onPointerEvent"]>): this {
-    this.#frame.onPointerEvent(...args);
+    widgetKernel(this.#frame).onPointerEvent(...args);
     return this;
   }
 
@@ -839,7 +840,7 @@ export class Window extends WindowBody {
 
   /** Host window/group policy selects which semantic root receives shortcuts. */
   private selectInputLead(selected: boolean): this {
-    this.#frame.setInputRouteLead(selected);
+    widgetKernel(this.#frame).setInputRouteLead(selected);
     return this;
   }
 
@@ -1040,7 +1041,7 @@ export class Window extends WindowBody {
 
   /** Sets the paper a `paperSkin` window is drawn on: its colour's id and palette (null: none). */
   setPaperAppearance(appearance: WindowFramePaperAppearance | undefined): this {
-    this.#frame.content({
+    widgetKernel(this.#frame).content({
       windowPaper:
         appearance === undefined ? undefined : copyWindowFramePaperAppearance(appearance),
     });
@@ -1049,7 +1050,7 @@ export class Window extends WindowBody {
 
   /** The id of the window's paper colour, or null when it has none. */
   paperColorId(): string | null {
-    return this.#frame.state.content.windowPaper?.colorId ?? null;
+    return widgetKernel(this.#frame).state.content.windowPaper?.colorId ?? null;
   }
 
   /** Whether the window is pinned to the desktop (it stays put, under the others, off the taskbar). */
@@ -1189,7 +1190,7 @@ export class Window extends WindowBody {
 
   /** Draws the window as a sheet of paper (a sticky note's look); its colour is `setPaperAppearance`'s. */
   paperSkin(): this {
-    this.#frame.paint({ recipe: "paper-window" });
+    widgetKernel(this.#frame).paint({ recipe: "paper-window" });
     return this;
   }
 

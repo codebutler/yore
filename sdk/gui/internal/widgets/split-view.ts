@@ -9,6 +9,7 @@ import { effect, signal, type ReadSignal, type Signal } from "../../../std/signa
 import { createSplitDivider, type SplitDivider, type SplitDividerKey } from "../split-divider.ts";
 import { Box } from "./box.ts";
 import { Widget, percent, px, accentColor } from "./widget.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** How a split sizes its panes, what it remembers, and how its divider looks. */
 export interface SplitViewOptions {
@@ -127,7 +128,7 @@ export class SplitView extends Box {
     this.divider = this.#separator.handle;
 
     if (this.#mode === "ratio") {
-      paneA.layout({ grow: 1, shrink: 1, basis: px(0) });
+      widgetKernel(paneA).layout({ grow: 1, shrink: 1, basis: px(0) });
       this.#applyRatio(this.#storedRatio());
     } else {
       this.#applyPx(this.#storedPx());
@@ -249,7 +250,7 @@ export class SplitView extends Box {
     const next = this.#clampPx(value);
     this.#currentPx = next;
     const pane = this.#fixedPane();
-    pane.layout({
+    widgetKernel(pane).layout({
       grow: 0,
       shrink: 0,
       basis: px(next),
@@ -265,7 +266,7 @@ export class SplitView extends Box {
   #applyRatio(value: number): void {
     const next = this.#clampRatio(value);
     this.#currentRatio = next;
-    this.paneA.layout({ grow: 0, shrink: 0, basis: percent(next * 100) });
+    widgetKernel(this.paneA).layout({ grow: 0, shrink: 0, basis: percent(next * 100) });
     this.#separator.value(
       Math.round(next * 100),
       Math.round((this.#opts.min ?? 0) * 100),
@@ -274,7 +275,7 @@ export class SplitView extends Box {
   }
 
   #clearRatio(): void {
-    this.paneA.layout({ grow: 1, shrink: 1, basis: px(0) });
+    widgetKernel(this.paneA).layout({ grow: 1, shrink: 1, basis: px(0) });
   }
 
   #axisSize(widget: Widget): number {

@@ -5,6 +5,7 @@ import { Box } from "./box.ts";
 import { Button } from "./button.ts";
 import { Canvas } from "./canvas.ts";
 import { Label } from "./label.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** One of an LcdDevice's three buttons. */
 export type LcdDeviceAction = "A" | "B" | "C";
@@ -29,7 +30,7 @@ export class LcdDevice extends Box {
     const controls = new Box().flexRow().gap(16).mT(4);
     for (const action of ["A", "B", "C"] as const) {
       controls.child(
-        new Button()
+        widgetKernel(new Button())
           .paint({ recipe: "lcd-button" })
           .ariaLabel(action)
           .text(action)
@@ -41,7 +42,7 @@ export class LcdDevice extends Box {
       new Box("lcd-device-shell")
         .child(bezel)
         .child(controls)
-        .child(new Label("tama-cb").paint({ recipe: "lcd-brand" })),
+        .child(widgetKernel(new Label("tama-cb")).paint({ recipe: "lcd-brand" })),
     );
   }
 

@@ -98,6 +98,7 @@ import type {
   MakeWindowedHostOpts,
 } from "./toy-shell/internal/types.ts";
 import { pointerStream } from "../gui/pointer-stream.ts";
+import { widgetKernel } from "../gui/internal/widget-kernel-access.ts";
 
 // Builds the windowed-game scaffold as ordinary YoreUI widgets. Callers
 // populate the toolbar/statusbar with widgets and pass `area` into
@@ -228,7 +229,7 @@ export function makeWallpaperHost({ id, pointerEvents = "none" }: MakeWallpaperH
       cleanups.push(off);
       return off;
     },
-    isDark: () => prefersDark(canvas.requireEnvironment()),
+    isDark: () => prefersDark(widgetKernel(canvas).requireEnvironment()),
     onQuit(fn: () => void) {
       cleanups.push(fn);
     },
@@ -337,7 +338,7 @@ export function makeWindowedHost({
       pointerStream(canvas, opts);
       return () => {};
     },
-    isDark: () => prefersDark(canvas.requireEnvironment()),
+    isDark: () => prefersDark(widgetKernel(canvas).requireEnvironment()),
     onQuit(fn: () => void) {
       cleanups.push(fn);
     },

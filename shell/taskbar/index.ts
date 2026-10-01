@@ -36,6 +36,7 @@ import { createTray } from "./tray.ts";
 import { initVolume } from "./volume.ts";
 import { installDomStyles } from "../../sdk/platform/renderer/dom-styles.ts";
 import { hostsEnabled, setHostedTaskbarDock } from "../../sdk/platform/compositor.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 
 installDomStyles();
 
@@ -77,7 +78,7 @@ export function initTaskbar(): Widget {
         const thickness = mobile ? 40 : upright ? 132 : 28;
         setHostedTaskbarDock(mobile ? "top" : taskbarEdge.get(), thickness);
       }
-      root
+      widgetKernel(root)
         .layout({
           position: hosted ? "absolute" : "fixed",
           mode: upright ? "column" : "row",
@@ -129,7 +130,7 @@ export function initTaskbar(): Widget {
   start.own(
     effect(() => {
       const upright = vertical.get();
-      start
+      widgetKernel(start)
         .layout({
           padding: {
             top: upright ? 8 : 0,
@@ -217,7 +218,7 @@ export function initTaskbar(): Widget {
         if (edge !== getEdge()) applyEdge(edge, { persist: false });
         return;
       }
-      root.paint({ cursor: undefined });
+      widgetKernel(root).paint({ cursor: undefined });
       if (event.phase === "end" || event.phase === "cancel") {
         if (!dragging) return;
         dragging = false;

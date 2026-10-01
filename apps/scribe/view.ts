@@ -233,7 +233,7 @@ function debugButton(icon: string, tip: string, onClick: () => void): ToolButton
   return new ToolButton()
     .child(new Icon(icon))
     .tooltip(tip)
-    .semantics({ label: tip })
+    .ariaLabel(tip)
     .onClick(() => onClick());
 }
 

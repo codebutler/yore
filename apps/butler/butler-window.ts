@@ -303,13 +303,11 @@ export function createButlerDriver(
 
   // ── wiring ────────────────────────────────────────────────────────────────
   character.onClick(() => opts.onCharacterClick());
-  character.onContextPress((event) => {
-    opts.onSettingsMenu(event.clientX, event.clientY);
-    return { type: "prevent-default" };
+  character.onRightClick((event) => {
+    opts.onSettingsMenu(event.x, event.y);
   });
-  replyHost.onContextPress((event) => {
-    opts.onSettingsMenu(event.clientX, event.clientY);
-    return { type: "prevent-default" };
+  replyHost.onRightClick((event) => {
+    opts.onSettingsMenu(event.x, event.y);
   });
 
   // Asleep window (dim sprite + zZz) tracks store.asleep. Owned by the view's

@@ -2,6 +2,7 @@
 
 import { Input } from "./input.ts";
 import { Widget, accentColor, INHERIT_PAINT, transparentColor, windowColor } from "./widget.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 /**
  * The name under an icon grid tile, editable in place.
@@ -38,9 +39,7 @@ export class IconGridLabel extends Widget {
     const index = parent.childNodes.indexOf(this);
     if (index < 0) return done(null);
     const original = this.state.content.text ?? "";
-    const input = new Input({ bare: true })
-      .value(original)
-      .font("inherit")
+    const input = widgetKernel(new Input({ bare: true }).value(original).font("inherit"))
       .paint({ foreground: INHERIT_PAINT })
       .background(windowColor())
       .border(transparentColor(), 0)

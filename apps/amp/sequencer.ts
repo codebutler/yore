@@ -168,8 +168,7 @@ export function mountSequencer(host: Box): SequencerHandle {
   // once at mount time — no re-init-time rebind hazard (the classic
   // root+querySelector shape guarded this with a dataset flag; here the
   // listener is simply only ever attached once).
-  scroll.onScrollEvent((event) => {
-    const { top } = event;
+  scroll.onScroll(({ top }) => {
     scrollTop = top;
     if (st) labelsInner.translate(0, -top);
   });

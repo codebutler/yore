@@ -251,8 +251,8 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
     );
 
     row.onDoubleClick(() => cb.onOpenIm(target.pubkey));
-    row.onContextPress((e) => {
-      cb.onBuddyContext(target, { x: e.clientX, y: e.clientY });
+    row.onRightClick((e) => {
+      cb.onBuddyContext(target, { x: e.x, y: e.y });
     });
     row.onClick(() => selected.set(target.pubkey));
     return row;

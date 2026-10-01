@@ -12,6 +12,7 @@ import { frameStateFor, nativeWindowHandle } from "../../windows/internal/semant
 import { isMobile } from "../../environment/internal/mobile.ts";
 import type { WidgetNode } from "../../../gui/widget-kernel.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 
 /**
  * A user-resizable dialog: the frame's resize grip, opening at `width` ×
@@ -82,7 +83,7 @@ function focusFirstDialogField(semanticBody: WidgetNode | null): boolean {
   if (field) {
     field.focus();
     if (field.kind === "text-field" || field.kind === "text-area") {
-      const value = field.state.control.value ?? "";
+      const value = widgetKernel(field).state.control.value ?? "";
       field.setTextSelection({ start: 0, end: value.length });
     }
     return true;

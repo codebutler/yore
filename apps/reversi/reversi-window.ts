@@ -47,7 +47,8 @@ export function createReversiDriver(container: Box, callbacks: ReversiCallbacks)
     .border(fg(0.6), 2)
     .background(accent(0.1))
     .shadow(fg(0.2), 0, 0, 0, 1, true)
-    .semantics({ role: "grid", label: "Reversi board" });
+    .role("grid")
+    .ariaLabel("Reversi board");
   container.child(board);
 
   const state = {
@@ -83,7 +84,8 @@ export function createReversiDriver(container: Box, callbacks: ReversiCallbacks)
       .justify("center")
       .relative()
       .background(accent(0.05))
-      .semantics({ role: "gridcell", label: `Square ${i + 1}` })
+      .role("gridcell")
+      .ariaLabel(`Square ${i + 1}`)
       .onClick(() => onCellClick(i))
       .child(disc)
       .child(legalDot);

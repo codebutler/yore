@@ -10,7 +10,7 @@
 // annotated — applied at run, never previewed: no code runs in the designer)
 // and the events it RAISES, each delivered as a `<Name><Event>Event`.
 
-import type { Widget } from "../../../gui/toolkit.ts";
+import { Box, type Widget } from "../../../gui/toolkit.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
 import {
   userControlIcon,
@@ -94,18 +94,31 @@ export function placedMember(
 }
 
 /** A running placed UserControl: its surface, whose Visible and Enabled are
- *  the Box's it is (and follow the form's stored values). */
+ *  the Box's it is (and follow the form's stored values); `slot` gives the
+ *  container of each of its slots (F15.6). */
 export function placedSurface(
   widget: Widget,
   props: Readonly<Record<string, PropValue>>,
   dispose: () => void,
+  slot?: (name: string) => Widget | null,
 ): AnyControlInstance {
   const inner = builtinControlType("Box")!.adopt(widget);
   for (const prop of SURFACE_PROPS)
     if (props[prop] !== undefined && props[prop] !== null) inner.set(prop, props[prop]!);
-  return surfaceInstance(widget, props, dispose, (prop, value) => {
-    if (SURFACE_PROPS.has(prop)) inner.set(prop, value);
-  });
+  return surfaceInstance(
+    widget,
+    props,
+    dispose,
+    (prop, value) => {
+      if (SURFACE_PROPS.has(prop)) inner.set(prop, value);
+    },
+    slot,
+  );
+}
+
+/** The id of the UserControl's own container its slot `name` is, or null. */
+export function slotControl(doc: FormDoc, name: string): string | null {
+  return (doc.form.slots ?? []).find((x) => x.name === name)?.control ?? null;
 }
 
 /** The class a UserControl event's `e` is: `RatingChangedEvent`. */
@@ -144,10 +157,12 @@ export function surfaceInstance(
   props: Readonly<Record<string, PropValue>>,
   dispose: () => void,
   forward: (prop: string, value: PropValue) => void = () => {},
+  slot?: (name: string) => Widget | null,
 ): AnyControlInstance {
   const values: Record<string, PropValue> = { ...props };
   return {
     widget,
+    ...(slot ? { slot } : {}),
     set(prop, value) {
       values[prop] = value;
       forward(prop, value);
@@ -238,7 +253,11 @@ export function userControlType(
       return props();
     },
     events: raisedEvents(name, doc.form.raises ?? []),
-    container: false,
+    // With slots it holds the controls a form places in them (F15.6).
+    container: (doc.form.slots ?? []).length > 0,
+    ...((doc.form.slots ?? []).length
+      ? { slots: doc.form.slots!.map((x) => ({ name: x.name, label: x.name })) }
+      : {}),
     exactSample: true,
     defaultProps: (controlName) => {
       const out: Record<string, PropValue> = Object.fromEntries(
@@ -271,7 +290,24 @@ export function userControlType(
           if (e) instances.get(e.control)?.set(e.prop, value);
         };
         for (const [prop, value] of Object.entries(props)) preview(prop, value);
-        return surfaceInstance(image, props, () => image.dispose(), preview);
+        // A slot is a layer over its container in the image, where the
+        // designer draws the form's controls placed in it (F15.6). A layer
+        // of its own, not the container: the designer keeps a slot's own
+        // children, and a GroupBox's children are its frame, not its content.
+        const layers = new Map<string, Widget>();
+        const slot = (slotName: string) => {
+          const id = slotControl(doc, slotName);
+          const container = id === null ? undefined : instances.get(id)?.widget;
+          if (!container) return null;
+          let layer = layers.get(slotName);
+          if (!layer) {
+            layer = new Box().absolute().inset(0);
+            container.append(layer);
+            layers.set(slotName, layer);
+          }
+          return layer;
+        };
+        return surfaceInstance(image, props, () => image.dispose(), preview, slot);
       } finally {
         building = false;
       }

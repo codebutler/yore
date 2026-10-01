@@ -1290,27 +1290,30 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     // once it is pointed at the control after it in Tab order.
     const built = new Map<string, AnyControlInstance>();
     /** A placed UserControl's design image (F15): its surface's controls,
-     *  built again whenever the project's UserControls change, its forwarded
-     *  properties previewed as Properties edits them (F15.3). */
-    const placedImage = (id: string, type: string): Widget => {
-      const host = new Box().relative().clip().widthSizing("fill").heightSizing("fill");
-      host.own(
+     *  built again whenever the project's UserControls change (each build
+     *  handed to `place`), its forwarded properties previewed as Properties
+     *  edits them (F15.3). Runs in the item's own reactive scope. */
+    const placedImage = (
+      id: string,
+      type: string,
+      place: (image: Widget, instance: AnyControlInstance) => void,
+    ): void => {
+      effect(() => {
+        const props = untrack(() => controlById(form.doc.get(), id)?.props ?? {});
+        const instance = types.get().type(type).build("design", props);
+        const image = new Box()
+          .relative()
+          .clip()
+          .widthSizing("fill")
+          .heightSizing("fill")
+          .child(instance.widget);
+        untrack(() => place(image, instance));
         effect(() => {
-          const props = untrack(() => controlById(form.doc.get(), id)?.props ?? {});
-          const instance = types.get().type(type).build("design", props);
-          untrack(() => {
-            const old = [...host.childNodes];
-            host.replaceChildren([instance.widget]);
-            for (const node of old) node.dispose();
-          });
-          effect(() => {
-            const control = controlById(form.doc.get(), id);
-            if (!control) return;
-            for (const [key, value] of Object.entries(control.props)) instance.set(key, value);
-          });
-        }),
-      );
-      return host;
+          const control = controlById(form.doc.get(), id);
+          if (!control) return;
+          for (const [key, value] of Object.entries(control.props)) instance.set(key, value);
+        });
+      });
     };
     // A UserControl's surface is designed as it is placed: no window frame.
     const isSurface = untrack(() => form.doc.get().form.userControl === true);
@@ -1327,7 +1330,16 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         // A placed UserControl draws its surface as it is now: its image is
         // built again whenever the project's UserControls change.
         if (!builtinControlType(item.control.type)) {
-          surface.itemContent(item.id, placedImage(item.id, item.control.type));
+          // A new image replaces the old (which the surface disposes, once
+          // it has taken out the controls placed in its slots).
+          placedImage(item.id, item.control.type, (image, instance) => {
+            surface.itemContent(item.id, image);
+            // Its slots (F15.6) hold the form's controls placed in them.
+            for (const slot of types.get().type(item.control.type).slots ?? []) {
+              const box = instance.slot?.(slot.name);
+              if (box) surface.itemSlot(item.id, slot.name, box);
+            }
+          });
           return;
         }
         const kind = types.get().type(item.control.type);

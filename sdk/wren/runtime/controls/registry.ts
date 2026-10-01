@@ -72,7 +72,9 @@ export function builtinControlType(type: string): ControlType | null {
 /** What the form model needs to know about a control of `type` without the
  *  project around it: its name stem, sizes and whether it holds others. A
  *  Toolbox control's come from its type; any other type (a UserControl,
- *  F15, or one no library provides) is a plain box that holds nothing. */
+ *  F15, or one no library provides) is a plain box the form cannot see
+ *  into (`open`): the controls placed in it keep the parent and slot they
+ *  store, and the project's registry decides placement (F15.6). */
 export interface ControlShape {
   readonly label: string;
   readonly namePrefix: string;
@@ -86,6 +88,10 @@ export interface ControlShape {
   readonly slots: readonly ControlSlot[];
   /** One slot per value of this list property (a TabbedPane's tabs). */
   readonly slotList?: string;
+  /** A type only the project knows (a UserControl, F15.6): whether it holds
+   *  others, and in which slots, is its registry's to say, so the form keeps
+   *  the parent and slot its controls store. */
+  readonly open?: true;
 }
 
 const OTHER_SHAPE = {
@@ -93,6 +99,7 @@ const OTHER_SHAPE = {
   minSize: { width: 16, height: 16 },
   container: false,
   slots: [],
+  open: true,
 } as const;
 
 export function controlShape(type: string): ControlShape {

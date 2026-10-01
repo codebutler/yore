@@ -120,3 +120,73 @@ describe("a UserControl's icon", () => {
     expect(parseProject(starred).userControls[0]!.doc.form.icon).toBe("star");
   });
 });
+
+describe("a UserControl with slots (F15.6)", () => {
+  test("its slots name its own containers; with them it is a container", async () => {
+    const { parseSlots, formatSlots } = await import("../surface-model.ts");
+    const { parentMap, slotOf } = await import("../form-model.ts");
+    const { parseProject, serializeProject } = await import("../project-model.ts");
+    const added = addUserControl(blankProject());
+    const unit = added.project.userControls[0]!;
+    let doc: FormDoc = unit.doc;
+    doc = addControl(doc, "GroupBox", {
+      rect: { x: 0, y: 0, width: 100, height: 60 },
+      id: "c_box",
+    }).doc;
+    doc = addControl(doc, "Label", {
+      rect: { x: 0, y: 70, width: 100, height: 20 },
+      id: "c_lbl",
+    }).doc;
+    const box = doc.controls.find((c) => c.id === "c_box")!.name;
+    const lbl = doc.controls.find((c) => c.id === "c_lbl")!.name;
+    expect(parseSlots(doc, `body = ${box}`)).toEqual([{ name: "body", control: "c_box" }]);
+    expect(parseSlots(doc, `body = ${lbl}`)).toMatch(/cannot be a slot/);
+    expect(parseSlots(doc, "body = nothing")).toMatch(/has no control named nothing/);
+    doc = setFormProp(doc, "slots", [{ name: "body", control: "c_box" }]);
+    expect(formatSlots(doc)).toBe(`body = ${box}`);
+    const p = { ...added.project, userControls: [{ ...unit, doc }] };
+    // Kept in the file.
+    expect(parseProject(serializeProject(p)).userControls[0]!.doc.form.slots).toEqual([
+      { name: "body", control: "c_box" },
+    ]);
+    // The registry makes it a container with that slot.
+    const type = projectControls(p).type(doc.form.name);
+    expect(type.container).toBe(true);
+    expect(type.slots).toEqual([{ name: "body", label: "body" }]);
+    // The form model, which cannot know it, keeps a placed control's parent
+    // and slot as stored.
+    const placed = [
+      {
+        id: "c_card",
+        type: doc.form.name,
+        name: "card1",
+        x: 0,
+        y: 0,
+        width: 160,
+        height: 40,
+        tabIndex: 0,
+        props: {},
+      },
+      {
+        id: "c_in",
+        type: "Input",
+        name: "input1",
+        x: 4,
+        y: 4,
+        width: 80,
+        height: 24,
+        tabIndex: 1,
+        parent: "c_card",
+        slot: "body",
+        props: {},
+      },
+    ];
+    expect(parentMap(placed).get("c_in")).toBe("c_card");
+    expect(slotOf(placed[0], "body")).toBe("body");
+    // Its design image gives the slot's container.
+    const image = type.build("design", type.defaultProps("card1"));
+    expect(image.slot?.("body")).toBeTruthy();
+    expect(image.slot?.("nowhere")).toBeNull();
+    image.dispose();
+  });
+});

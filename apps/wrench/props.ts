@@ -59,8 +59,10 @@ import { findClass, outline } from "../../sdk/wren/runtime/code-model.ts";
 import { FORM_EVENTS, USER_CONTROL_EVENTS } from "../../sdk/wren/runtime/prelude.ts";
 import {
   formatExposed,
+  formatSlots,
   formatRaises,
   parseExposed,
+  parseSlots,
   parseRaises,
 } from "../../sdk/wren/runtime/surface-model.ts";
 
@@ -195,6 +197,13 @@ const USER_CONTROL_PROPS: readonly PropSpec[] = [
     kind: "list",
     description:
       "What a form that places it can set, each forwarding to one of its controls' properties: one per line, name = control.property (color = score.foreground). Its controls themselves stay its own. A property its code declares with an annotated setter (value=(n as Num)) is exposed without a line here.",
+  },
+  {
+    key: "slots",
+    label: "Slots",
+    kind: "list",
+    description:
+      "Where a form that places it can put its own controls, one per line: name = container (body = panel1). The controls placed there are the form's — its names, its handlers — drawn inside this UserControl's container.",
   },
   {
     key: "raises",
@@ -469,6 +478,7 @@ export function readProp(doc: FormDoc, control: ControlSpec | null, key: string)
   if (!control && event !== null) return doc.form.handlers?.[event] ?? "";
   if (!control && doc.form.userControl && key === "exposed") return formatExposed(doc);
   if (!control && doc.form.userControl && key === "raises") return formatRaises(doc);
+  if (!control && doc.form.userControl && key === "slots") return formatSlots(doc);
   if (!control && doc.form.userControl && key === "icon") return userControlIcon(doc.form);
   if (!control) {
     // Every other form row is the FormSpec field of the same name.
@@ -683,11 +693,15 @@ export function applyPropertyEdit(
     if (event !== null) return setFormHandler(doc, event, next === "" ? null : String(next));
     if (key === "name") return renameForm(doc, String(next), reserved, elsewhere);
     // A UserControl's public face (F15.3): its text form, checked.
-    if (doc.form.userControl && (key === "exposed" || key === "raises")) {
+    if (doc.form.userControl && (key === "exposed" || key === "raises" || key === "slots")) {
       const parsed =
-        key === "exposed" ? parseExposed(types, doc, String(next)) : parseRaises(String(next));
+        key === "exposed"
+          ? parseExposed(types, doc, String(next))
+          : key === "raises"
+            ? parseRaises(String(next))
+            : parseSlots(doc, String(next));
       if (typeof parsed === "string") throw new PropertyEditError(parsed);
-      return setFormProp(doc, key, parsed);
+      return setFormProp(doc, key, parsed as never);
     }
     // Every other form row is the FormSpec field of the same name; `coerce`
     // has checked the value against its row (an enum's options, a colour).

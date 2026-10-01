@@ -52,7 +52,8 @@ async function until(what, fn, ms = 120_000) {
 const PROGRAM = (i, draw) =>
   draw
     ? `
-import "gui/toolkit" for Window, Canvas
+import "gui/toolkit" for Window
+import "gui/pictures" for Canvas
 import "gui/drawing" for Paint
 import "std/color" for Color
 var ink = Paint.new().stroke(3).color(Color.accent)

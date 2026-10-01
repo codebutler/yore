@@ -4,14 +4,14 @@
 import { ctor, defineClass, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { Color } from "../../std/color/Color.ts";
-import { Widget } from "./Widget.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const Line = defineClass("Line", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.Line",
+  module: "gui/pictures",
+  wire: "gui/pictures.Line",
   description:
     "A line across the widget's box: horizontal, vertical, or diagonal down (top left to bottom right) or up (bottom left to top right).",
-  docs: '```wren\nimport "gui/toolkit" for Line\nvar rule = Line.new("horizontal").strokeWidth(2)\nSystem.print(rule.direction) //> horizontal\n```',
+  docs: '```wren\nimport "gui/pictures" for Line\nvar rule = Line.new("horizontal").strokeWidth(2)\nSystem.print(rule.direction) //> horizontal\n```',
   extends: Widget,
   constructors: {
     new: ctor(

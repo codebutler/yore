@@ -61,7 +61,7 @@ export function buildVfsTab(): Box {
   const storagePanel = new Panel("Storage usage")
     .flexNone()
     .gap(4)
-    .borderNone()
+    .noBorder()
     .borderBottom(accent(0.3))
     .padY(8)
     .padX(12)

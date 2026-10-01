@@ -3,14 +3,14 @@
 
 import { ctor, defineClass, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Widget } from "./Widget.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const AssistantCharacter = defineClass("AssistantCharacter", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.AssistantCharacter",
+  module: "gui/pictures",
+  wire: "gui/pictures.AssistantCharacter",
   description:
     "The desktop assistant's animated character: a 64×64 sprite that plays gestures, dozes off, and moves its mouth to a speaking waveform (Butler).",
-  docs: '```wren\nimport "gui/toolkit" for AssistantCharacter\nvar buddy = AssistantCharacter.new()\nbuddy.gesture("wave")\nbuddy.asleep = true\nSystem.print(buddy.asleep) //> true\n```',
+  docs: '```wren\nimport "gui/pictures" for AssistantCharacter\nvar buddy = AssistantCharacter.new()\nbuddy.gesture("wave")\nbuddy.asleep = true\nSystem.print(buddy.asleep) //> true\n```',
   extends: Widget,
   constructors: { new: ctor({}, "The character, awake and still.", { host: true }) },
   props: {

@@ -288,7 +288,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     const canvas = new Canvas()
       .cursor("pointer")
       .fill()
-      .borderNone()
+      .noBorder()
       .background(accent(isMobile() ? 0.18 : 0.05))
       .foreground(accent(0.9))
       .pixelated();

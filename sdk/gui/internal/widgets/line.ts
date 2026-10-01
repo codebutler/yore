@@ -16,7 +16,7 @@ export type LineDirection = LineLook["direction"];
  *
  * @example
  * ```wren
- * import "gui/toolkit" for Line
+ * import "gui/pictures" for Line
  * var rule = Line.new("horizontal").strokeWidth(2)
  * System.print(rule.direction) //> horizontal
  * ```

@@ -5,8 +5,8 @@ import { classRef, defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 
 export const CanvasPointerLockChangeEvent = defineValue("CanvasPointerLockChangeEvent", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.CanvasPointerLockChangeEvent",
+  module: "gui/pictures",
+  wire: "gui/pictures.CanvasPointerLockChangeEvent",
   description: "What a Canvas's PointerLockChange event carries.",
   docs: "",
   typeParams: [{ name: "T", bound: "Canvas" }],

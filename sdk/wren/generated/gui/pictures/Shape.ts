@@ -4,14 +4,14 @@
 import { ctor, defineClass, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { Color } from "../../std/color/Color.ts";
-import { Widget } from "./Widget.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const Shape = defineClass("Shape", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.Shape",
+  module: "gui/pictures",
+  wire: "gui/pictures.Shape",
   description:
     "A drawn figure — rectangle, square, oval, circle, or a rounded rectangle or square — with a fill and an outline. The square kinds are centred in the widget's box; the outline is drawn inside it.",
-  docs: '```wren\nimport "gui/toolkit" for Shape\nimport "std/color" for Color\nvar dot = Shape.new("circle").fillColor(Color.accent).strokeWidth(2)\nSystem.print(dot.figure) //> circle\n```',
+  docs: '```wren\nimport "gui/pictures" for Shape\nimport "std/color" for Color\nvar dot = Shape.new("circle").fillColor(Color.accent).strokeWidth(2)\nSystem.print(dot.figure) //> circle\n```',
   extends: Widget,
   constructors: {
     new: ctor(

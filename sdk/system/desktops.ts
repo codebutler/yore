@@ -222,7 +222,7 @@ export function initVirtualDesktops() {
 export function createDesktopBuzz(): Box {
   const active = Array.from({ length: NUM_DESKTOPS }, (_, i) => signal(i === current));
   const label = signal(`Desktop ${current + 1} of ${NUM_DESKTOPS}`);
-  const grid = new Box().cols(2).gap(2).w(16).h(16).radioGroup();
+  const grid = new Box().gridCols(2).gap(2).w(16).h(16).radioGroup();
   for (let i = 0; i < NUM_DESKTOPS; i++) {
     const hovered = signal(false);
     const cell = new Box()

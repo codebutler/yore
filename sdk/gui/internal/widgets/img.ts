@@ -8,7 +8,7 @@ import { Image } from "./image.ts";
  *
  * @example
  * ```wren
- * import "gui/toolkit" for Img
+ * import "gui/pictures" for Img
  * var logo = Img.new().src("img/icons/yore/wrench.svg")
  * ```
  *

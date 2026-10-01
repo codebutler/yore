@@ -88,14 +88,14 @@ class Form1 is Form {
   button1_Click() {
     button1.txet = "Go"
     entries.itms = ["a"]
-    Forms.Form1.button1.caption = "x"
+    Forms.Form1.button1.subtitle = "x"
   }
 }
 `;
     expect(problems(form(code))).toEqual([
       "4:13 error unknown-member Button has no member named txet. Did you mean text?",
       "5:13 error unknown-member ListBox has no member named itms. Did you mean items?",
-      "6:25 error unknown-member Button has no member named caption.",
+      "6:25 error unknown-member Button has no member named subtitle.",
     ]);
     // Renamed in the designer, the code still says button1.
     const renamed = form(

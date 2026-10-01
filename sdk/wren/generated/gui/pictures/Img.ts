@@ -6,10 +6,10 @@ import { t } from "../../../bindings/types.ts";
 import { Image } from "./Image.ts";
 
 export const Img = defineClass("Img", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.Img",
+  module: "gui/pictures",
+  wire: "gui/pictures.Img",
   description: "A lazily loaded picture that fits its box (pixel art stays crisp).",
-  docs: '```wren\nimport "gui/toolkit" for Img\nvar logo = Img.new().src("img/icons/yore/wrench.svg")\n```',
+  docs: '```wren\nimport "gui/pictures" for Img\nvar logo = Img.new().src("img/icons/yore/wrench.svg")\n```',
   extends: Image,
   constructors: { new: ctor({}, "Makes an empty picture.", { host: true }) },
   methods: {

@@ -2143,6 +2143,259 @@ What a Sidebar's Change event carries.
 - `value` — `value as String`. Runs when the user picks a row — the one already picked included — with its id.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## Canvas (class is Widget, import "gui/pictures")
+
+A surface a program draws on, one frame at a time.
+
+- `static new()` (Wren) — `new()`. Makes an empty canvas.
+- `animate` (Wren) — `animate as Bool`. Asks for a new frame every display frame — an Update, then a Paint — or, given false, only when the picture needs drawing again.
+- `animate=(_)` (Wren) — `animate=(value as Bool)`. Asks for a new frame every display frame — an Update, then a Paint — or, given false, only when the picture needs drawing again.
+- `animate()` → `gui/pictures.Canvas.animate` — `animate()`. Asks for a new frame every display frame — an Update, then a Paint — or, given false, only when the picture needs drawing again.
+- `animate(_)` → `gui/pictures.Canvas.animate` — `animate(on as Bool)`. Asks for a new frame every display frame — an Update, then a Paint — or, given false, only when the picture needs drawing again.
+- `getAnimate()` → `gui/pictures.Canvas.getAnimate` — `getAnimate() as Bool`. Whether the canvas asks for a frame every display frame.
+- `refresh()` → `gui/pictures.Canvas.refresh` — `refresh()`. Asks for the picture again (a Paint, with no Update).
+- `backing(_,_)` → `gui/pictures.Canvas.backing` — `backing(width as Num, height as Num)`. Draws at a fixed `width`×`height` pixels, scaled to the canvas's laid-out size (pixel art: pair it with `pixelated`). Without it the picture is as big as the canvas, at the screen's resolution.
+- `opaque()` → `gui/pictures.Canvas.opaque` — `opaque()`. Promise that every pixel this canvas presents is fully opaque — a WebGL context created with `alpha: false`, an emulator framebuffer. By default a canvas is assumed to have transparent pixels, so a window containing one never counts as covering the windows behind it. Only declare what is true: a false claim freezes windows that are still visible.
+- `opaque(_)` → `gui/pictures.Canvas.opaque` — `opaque(value as Bool)`. Promise that every pixel this canvas presents is fully opaque — a WebGL context created with `alpha: false`, an emulator framebuffer. By default a canvas is assumed to have transparent pixels, so a window containing one never counts as covering the windows behind it. Only declare what is true: a false claim freezes windows that are still visible.
+- `keepFocused()` → `gui/pictures.Canvas.keepFocused` — `keepFocused()`. Keeps the keyboard on the canvas when its window's frame is clicked (a game's).
+- `keepFocused(_)` → `gui/pictures.Canvas.keepFocused` — `keepFocused(value as Bool)`. Keeps the keyboard on the canvas when its window's frame is clicked (a game's).
+- `requestPointerLock()` → `gui/pictures.Canvas.requestPointerLock` — `requestPointerLock()`. Captures the pointer: it disappears and moves report how far it moved (a game's mouselook). Escape gives it back.
+- `exitPointerLock()` → `gui/pictures.Canvas.exitPointerLock` — `exitPointerLock()`. Gives a captured pointer back.
+- `isPointerLocked()` → `gui/pictures.Canvas.isPointerLocked` — `isPointerLocked() as Bool`. Whether the canvas has captured the pointer.
+- `onPaint(_)` → `gui/pictures.Canvas.onPaint` — `onPaint(fn as Fn(CanvasPaintEvent))`. The canvas needs its picture: draw all of it with `e.painter`.
+- `onUpdate(_)` → `gui/pictures.Canvas.onUpdate` — `onUpdate(fn as Fn(CanvasUpdateEvent))`. A new frame is starting while the canvas animates: move things on by `e.elapsed` seconds (Paint follows).
+- `onPointerLockChange(_)` → `gui/pictures.Canvas.onPointerLockChange` — `onPointerLockChange(fn as Fn(CanvasPointerLockChangeEvent))`. The canvas captured the pointer, or gave it back.
+
+## Glyph (class is Widget, import "gui/pictures")
+
+A file's or an app's picture, drawn by the host from a spec (an icon, an image, a composite) at explicit sizes, with its alias, shared and syncing badges. Filer's and the desktop's icons are Glyphs.
+
+- `static new()` (Wren) — `new()`. A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px box, a 24px icon by default).
+- `static new(_)` (Wren) — `new(spec as String or GlyphComposite)`. A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px box, a 24px icon by default).
+- `static new(_,_)` (Wren) — `new(spec as String or GlyphComposite, options as GlyphOptions)`. A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px box, a 24px icon by default).
+- `glyphMetrics(_)` → `gui/pictures.Glyph.glyphMetrics` — `glyphMetrics(metrics as GlyphMetrics)`. Sets the glyph's sizes.
+- `spec()` → `gui/pictures.Glyph.spec` — `spec()`. Shows another picture (null: none).
+- `spec(_)` → `gui/pictures.Glyph.spec` — `spec(value as String or GlyphComposite)`. Shows another picture (null: none).
+- `inheritForeground()` → `gui/pictures.Glyph.inheritForeground` — `inheritForeground()`. Tints a monochrome icon in the text colour around it.
+- `inheritForeground(_)` → `gui/pictures.Glyph.inheritForeground` — `inheritForeground(value as Bool)`. Tints a monochrome icon in the text colour around it.
+- `syncing(_)` → `gui/pictures.Glyph.syncing` — `syncing(value as Bool)`. Shows or hides the syncing badge.
+
+## Icon (class is Widget, import "gui/pictures")
+
+A pixel icon from the desktop's glyph set ("folder", "play", …), tinted in the text colour.
+
+- `static new()` (Wren) — `new()`. Makes an icon showing the glyph `name` (a star when none is given).
+- `static new(_)` (Wren) — `new(name as String)`. Makes an icon showing the glyph `name` (a star when none is given).
+- `name(_)` → `gui/pictures.Icon.name` — `name(value as String)`. Shows another glyph.
+- `bindName(_)` (Wren) — `bindName(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `name()` that follows a signal.
+
+## Image (class is Widget, import "gui/pictures")
+
+A picture, from an address (a `/Home/…` path's URL, or a data: URL).
+
+- `static new()` (Wren) — `new()`. Makes an image from an address, with the text that describes it.
+- `static new(_)` (Wren) — `new(source as String)`. Makes an image from an address, with the text that describes it.
+- `static new(_,_)` (Wren) — `new(source as String, alt as String)`. Makes an image from an address, with the text that describes it.
+- `source` (Wren) — `source as String or Null`. Sets the picture's address (null: none).
+- `source=(_)` (Wren) — `source=(value as String)`. Sets the picture's address (null: none).
+- `file` (Wren) — `file as String or Null`. Shows a picture file (a `/Home/…` path; null: none).
+- `file=(_)` (Wren) — `file=(value as String)`. Shows a picture file (a `/Home/…` path; null: none).
+- `fit` (Wren) — `fit as "contain" or "cover" or "fill"`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
+- `fit=(_)` (Wren) — `fit=(value as "contain" or "cover" or "fill")`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
+- `source()` → `gui/pictures.Image.source` — `source()`. Sets the picture's address (null: none).
+- `source(_)` → `gui/pictures.Image.source` — `source(value as String)`. Sets the picture's address (null: none).
+- `getSource()` → `gui/pictures.Image.getSource` — `getSource() as String or Null`. The picture's address (null: none).
+- `file()` → `gui/pictures.Image.file` — `file()`. Shows a picture file (a `/Home/…` path; null: none).
+- `file(_)` → `gui/pictures.Image.file` — `file(path as String)`. Shows a picture file (a `/Home/…` path; null: none).
+- `getFile()` → `gui/pictures.Image.getFile` — `getFile() as String or Null`. The picture file shown, or null.
+- `alt(_)` → `gui/pictures.Image.alt` — `alt(value as String)`. Sets the text that describes the picture.
+- `fit(_)` → `gui/pictures.Image.fit` — `fit(value as "contain" or "cover" or "fill")`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
+- `getFit()` → `gui/pictures.Image.getFit` — `getFit() as "contain" or "cover" or "fill"`. How the picture fills the widget ("contain" where none was set).
+- `bindFit(_)` (Wren) — `bindFit(signal as Signal(of "contain" or "cover" or "fill") or Computed(of "contain" or "cover" or "fill") or (Fn() as "contain" or "cover" or "fill"))`. Follows a signal with how the picture fills the widget.
+- `bindSource(_)` (Wren) — `bindSource(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the picture's address.
+- `onLoad(_)` → `gui/pictures.Image.onLoad` — `onLoad(fn as Fn(ImageLoadEvent))`. The picture finished loading.
+- `onError(_)` → `gui/pictures.Image.onError` — `onError(fn as Fn(ImageErrorEvent))`. The picture could not be loaded.
+
+## Img (class is Image, import "gui/pictures")
+
+A lazily loaded picture that fits its box (pixel art stays crisp).
+
+- `static new()` (Wren) — `new()`. Makes an empty picture.
+- `src()` → `gui/pictures.Img.src` — `src()`. Shows the picture at `value` (null: none).
+- `src(_)` → `gui/pictures.Img.src` — `src(value as String)`. Shows the picture at `value` (null: none).
+- `bindSrc(_)` (Wren) — `bindSrc(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `src()` that follows a signal.
+
+## PictureBox (class is Widget, import "gui/pictures")
+
+A picture, a surface to draw on and a container for other widgets. The drawing calls use the pen (`penColor`, `penWidth`, `textSize`) unless given a colour; `drawText` writes at the pen's position and moves it a line down. `onPaint` asks for the drawing when the box is first laid out, whenever it changes size, and on `refresh()`.
+
+- `static new()` (Wren) — `new()`. Makes an empty picture box with a border.
+- `picture` (Wren) — `picture as String or Null`. Shows a picture file behind the drawing (a `/Home/…` path; null: none).
+- `picture=(_)` (Wren) — `picture=(value as String)`. Shows a picture file behind the drawing (a `/Home/…` path; null: none).
+- `bordered` (Wren) — `bordered as Bool`. Draws a border around the box (or, given false, none).
+- `bordered=(_)` (Wren) — `bordered=(value as Bool)`. Draws a border around the box (or, given false, none).
+- `penColor` (Wren) — `penColor as Color or Null`. Sets the pen's colour (null: the theme's foreground).
+- `penColor=(_)` (Wren) — `penColor=(value as Color)`. Sets the pen's colour (null: the theme's foreground).
+- `penWidth` (Wren) — `penWidth as Num`. Sets how wide lines, boxes and circles draw, in pixels (at least 1).
+- `penWidth=(_)` (Wren) — `penWidth=(value as Num)`. Sets how wide lines, boxes and circles draw, in pixels (at least 1).
+- `textSize` (Wren) — `textSize as Num`. Sets the size `drawText` writes at, in pixels (at least 6).
+- `textSize=(_)` (Wren) — `textSize=(value as Num)`. Sets the size `drawText` writes at, in pixels (at least 6).
+- `penX` (Wren) — `penX as Num`. Sets where the next text goes, from the left, in pixels.
+- `penX=(_)` (Wren) — `penX=(value as Num)`. Sets where the next text goes, from the left, in pixels.
+- `penY` (Wren) — `penY as Num`. Sets where the next text goes, from the top, in pixels.
+- `penY=(_)` (Wren) — `penY=(value as Num)`. Sets where the next text goes, from the top, in pixels.
+- `picture()` → `gui/pictures.PictureBox.picture` — `picture()`. Shows a picture file behind the drawing (a `/Home/…` path; null: none).
+- `picture(_)` → `gui/pictures.PictureBox.picture` — `picture(path as String)`. Shows a picture file behind the drawing (a `/Home/…` path; null: none).
+- `getPicture()` → `gui/pictures.PictureBox.getPicture` — `getPicture() as String or Null`. The picture file shown, or null.
+- `stretch()` → `gui/pictures.PictureBox.stretch` — `stretch()`. Stretches the picture to fill the box (or, given false, fits it inside).
+- `stretch(_)` → `gui/pictures.PictureBox.stretch` — `stretch(value as Bool)`. Stretches the picture to fill the box (or, given false, fits it inside).
+- `isStretched()` → `gui/pictures.PictureBox.isStretched` — `isStretched() as Bool`. Whether the picture is stretched to fill the box.
+- `bordered()` → `gui/pictures.PictureBox.bordered` — `bordered()`. Draws a border around the box (or, given false, none).
+- `bordered(_)` → `gui/pictures.PictureBox.bordered` — `bordered(value as Bool)`. Draws a border around the box (or, given false, none).
+- `isBordered()` → `gui/pictures.PictureBox.isBordered` — `isBordered() as Bool`. Whether the box has a border.
+- `penColor()` → `gui/pictures.PictureBox.penColor` — `penColor()`. Sets the pen's colour (null: the theme's foreground).
+- `penColor(_)` → `gui/pictures.PictureBox.penColor` — `penColor(value as Color)`. Sets the pen's colour (null: the theme's foreground).
+- `getPenColor()` → `gui/pictures.PictureBox.getPenColor` — `getPenColor() as Color or Null`. The pen's colour, or null for the theme's foreground.
+- `penWidth(_)` → `gui/pictures.PictureBox.penWidth` — `penWidth(value as Num)`. Sets how wide lines, boxes and circles draw, in pixels (at least 1).
+- `getPenWidth()` → `gui/pictures.PictureBox.getPenWidth` — `getPenWidth() as Num`. How wide lines, boxes and circles draw, in pixels.
+- `textSize(_)` → `gui/pictures.PictureBox.textSize` — `textSize(value as Num)`. Sets the size `drawText` writes at, in pixels (at least 6).
+- `getTextSize()` → `gui/pictures.PictureBox.getTextSize` — `getTextSize() as Num`. The size `drawText` writes at, in pixels.
+- `penX(_)` → `gui/pictures.PictureBox.penX` — `penX(value as Num)`. Sets where the next text goes, from the left, in pixels.
+- `getPenX()` → `gui/pictures.PictureBox.getPenX` — `getPenX() as Num`. Where the next text goes, from the left, in pixels.
+- `penY(_)` → `gui/pictures.PictureBox.penY` — `penY(value as Num)`. Sets where the next text goes, from the top, in pixels.
+- `getPenY()` → `gui/pictures.PictureBox.getPenY` — `getPenY() as Num`. Where the next text goes, from the top, in pixels.
+- `clear()` → `gui/pictures.PictureBox.clear` — `clear()`. Clears everything drawn; the pen goes back to 0, 0.
+- `line(_,_,_,_)` → `gui/pictures.PictureBox.line` — `line(x1 as Num, y1 as Num, x2 as Num, y2 as Num)`. Draws a line (in the pen's colour, or the colour given); the pen moves to its end.
+- `line(_,_,_,_,_)` → `gui/pictures.PictureBox.line` — `line(x1 as Num, y1 as Num, x2 as Num, y2 as Num, color as Color)`. Draws a line (in the pen's colour, or the colour given); the pen moves to its end.
+- `box(_,_,_,_)` → `gui/pictures.PictureBox.box` — `box(x as Num, y as Num, width as Num, height as Num)`. Draws a rectangle's outline (in the pen's colour, or the colour given).
+- `box(_,_,_,_,_)` → `gui/pictures.PictureBox.box` — `box(x as Num, y as Num, width as Num, height as Num, color as Color)`. Draws a rectangle's outline (in the pen's colour, or the colour given).
+- `fillBox(_,_,_,_)` → `gui/pictures.PictureBox.fillBox` — `fillBox(x as Num, y as Num, width as Num, height as Num)`. Fills a rectangle (in the pen's colour, or the colour given).
+- `fillBox(_,_,_,_,_)` → `gui/pictures.PictureBox.fillBox` — `fillBox(x as Num, y as Num, width as Num, height as Num, color as Color)`. Fills a rectangle (in the pen's colour, or the colour given).
+- `circle(_,_,_)` → `gui/pictures.PictureBox.circle` — `circle(x as Num, y as Num, radius as Num)`. Draws a circle's outline around (x, y) (in the pen's colour, or the colour given).
+- `circle(_,_,_,_)` → `gui/pictures.PictureBox.circle` — `circle(x as Num, y as Num, radius as Num, color as Color)`. Draws a circle's outline around (x, y) (in the pen's colour, or the colour given).
+- `fillCircle(_,_,_)` → `gui/pictures.PictureBox.fillCircle` — `fillCircle(x as Num, y as Num, radius as Num)`. Fills a circle around (x, y) (in the pen's colour, or the colour given).
+- `fillCircle(_,_,_,_)` → `gui/pictures.PictureBox.fillCircle` — `fillCircle(x as Num, y as Num, radius as Num, color as Color)`. Fills a circle around (x, y) (in the pen's colour, or the colour given).
+- `point(_,_)` → `gui/pictures.PictureBox.point` — `point(x as Num, y as Num)`. Sets one pixel (in the pen's colour, or the colour given); the pen moves there.
+- `point(_,_,_)` → `gui/pictures.PictureBox.point` — `point(x as Num, y as Num, color as Color)`. Sets one pixel (in the pen's colour, or the colour given); the pen moves there.
+- `drawText(_)` → `gui/pictures.PictureBox.drawText` — `drawText(text as String)`. Writes text at the pen's position; the pen moves to the start of the next line.
+- `refresh()` → `gui/pictures.PictureBox.refresh` — `refresh()`. Asks for the drawing again (`onPaint`).
+- `onPaint(_)` → `gui/pictures.PictureBox.onPaint` — `onPaint(fn as Fn(PictureBoxPaintEvent))`. The box needs its drawing: it was first laid out, changed size, or `refresh()` was called.
+
+## Line (class is Widget, import "gui/pictures")
+
+A line across the widget's box: horizontal, vertical, or diagonal down (top left to bottom right) or up (bottom left to top right).
+
+- `static new()` (Wren) — `new()`. Makes a line that crosses its box that way (horizontally by default).
+- `static new(_)` (Wren) — `new(direction as "horizontal" or "vertical" or "down" or "up")`. Makes a line that crosses its box that way (horizontally by default).
+- `direction` (Wren) — `direction as "horizontal" or "vertical" or "down" or "up"`. Sets which way the line crosses its box.
+- `direction=(_)` (Wren) — `direction=(value as "horizontal" or "vertical" or "down" or "up")`. Sets which way the line crosses its box.
+- `strokeColor` (Wren) — `strokeColor as Color`. Sets the line's colour.
+- `strokeColor=(_)` (Wren) — `strokeColor=(value as Color)`. Sets the line's colour.
+- `strokeWidth` (Wren) — `strokeWidth as Num`. Sets the line's width, in pixels (at least 1).
+- `strokeWidth=(_)` (Wren) — `strokeWidth=(value as Num)`. Sets the line's width, in pixels (at least 1).
+- `direction(_)` → `gui/pictures.Line.direction` — `direction(value as "horizontal" or "vertical" or "down" or "up")`. Sets which way the line crosses its box.
+- `getDirection()` → `gui/pictures.Line.getDirection` — `getDirection() as "horizontal" or "vertical" or "down" or "up"`. Which way the line crosses its box.
+- `strokeColor(_)` → `gui/pictures.Line.strokeColor` — `strokeColor(value as Color)`. Sets the line's colour.
+- `getStrokeColor()` → `gui/pictures.Line.getStrokeColor` — `getStrokeColor() as Color`. The line's colour.
+- `strokeWidth(_)` → `gui/pictures.Line.strokeWidth` — `strokeWidth(value as Num)`. Sets the line's width, in pixels (at least 1).
+- `getStrokeWidth()` → `gui/pictures.Line.getStrokeWidth` — `getStrokeWidth() as Num`. The line's width, in pixels.
+
+## Shape (class is Widget, import "gui/pictures")
+
+A drawn figure — rectangle, square, oval, circle, or a rounded rectangle or square — with a fill and an outline. The square kinds are centred in the widget's box; the outline is drawn inside it.
+
+- `static new()` (Wren) — `new()`. Makes a shape of that figure (a rectangle by default).
+- `static new(_)` (Wren) — `new(figure as "rectangle" or "square" or "oval" or "circle" or "roundedRectangle" or "roundedSquare")`. Makes a shape of that figure (a rectangle by default).
+- `figure` (Wren) — `figure as "rectangle" or "square" or "oval" or "circle" or "roundedRectangle" or "roundedSquare"`. Sets the figure drawn.
+- `figure=(_)` (Wren) — `figure=(value as "rectangle" or "square" or "oval" or "circle" or "roundedRectangle" or "roundedSquare")`. Sets the figure drawn.
+- `fillColor` (Wren) — `fillColor as Color or Null`. Fills the inside with a colour (null: the inside stays transparent).
+- `fillColor=(_)` (Wren) — `fillColor=(value as Color)`. Fills the inside with a colour (null: the inside stays transparent).
+- `strokeColor` (Wren) — `strokeColor as Color or Null`. Sets the outline's colour (null: no outline).
+- `strokeColor=(_)` (Wren) — `strokeColor=(value as Color)`. Sets the outline's colour (null: no outline).
+- `strokeWidth` (Wren) — `strokeWidth as Num`. Sets the outline's width, in pixels (at least 1).
+- `strokeWidth=(_)` (Wren) — `strokeWidth=(value as Num)`. Sets the outline's width, in pixels (at least 1).
+- `figure(_)` → `gui/pictures.Shape.figure` — `figure(value as "rectangle" or "square" or "oval" or "circle" or "roundedRectangle" or "roundedSquare")`. Sets the figure drawn.
+- `getFigure()` → `gui/pictures.Shape.getFigure` — `getFigure() as "rectangle" or "square" or "oval" or "circle" or "roundedRectangle" or "roundedSquare"`. The figure drawn.
+- `fillColor()` → `gui/pictures.Shape.fillColor` — `fillColor()`. Fills the inside with a colour (null: the inside stays transparent).
+- `fillColor(_)` → `gui/pictures.Shape.fillColor` — `fillColor(value as Color)`. Fills the inside with a colour (null: the inside stays transparent).
+- `getFillColor()` → `gui/pictures.Shape.getFillColor` — `getFillColor() as Color or Null`. The inside's colour, or null when it is transparent.
+- `strokeColor()` → `gui/pictures.Shape.strokeColor` — `strokeColor()`. Sets the outline's colour (null: no outline).
+- `strokeColor(_)` → `gui/pictures.Shape.strokeColor` — `strokeColor(value as Color)`. Sets the outline's colour (null: no outline).
+- `getStrokeColor()` → `gui/pictures.Shape.getStrokeColor` — `getStrokeColor() as Color or Null`. The outline's colour, or null when there is none.
+- `strokeWidth(_)` → `gui/pictures.Shape.strokeWidth` — `strokeWidth(value as Num)`. Sets the outline's width, in pixels (at least 1).
+- `getStrokeWidth()` → `gui/pictures.Shape.getStrokeWidth` — `getStrokeWidth() as Num`. The outline's width, in pixels.
+
+## LcdDevice (class is Box, import "gui/pictures")
+
+A handheld toy with a 48×32 LCD and three buttons, A, B and C (Tama). Draw on its `screen` — a Canvas — and hear its buttons with `onAction`.
+
+- `static new()` (Wren) — `new()`. The device, its screen blank.
+- `screen()` → `gui/pictures.LcdDevice.screen` — `screen() as Canvas`. The 48×32 screen: a pixelated Canvas to draw on.
+- `onAction(_)` → `gui/pictures.LcdDevice.onAction` — `onAction(fn as Fn(LcdDeviceActionEvent))`. A button was pressed: "A", "B" or "C".
+
+## AssistantCharacter (class is Widget, import "gui/pictures")
+
+The desktop assistant's animated character: a 64×64 sprite that plays gestures, dozes off, and moves its mouth to a speaking waveform (Butler).
+
+- `static new()` (Wren) — `new()`. The character, awake and still.
+- `asleep` (Wren) — `asleep as Bool`. Dozes off (true) or wakes up (false).
+- `asleep=(_)` (Wren) — `asleep=(value as Bool)`. Dozes off (true) or wakes up (false).
+- `asleep()` → `gui/pictures.AssistantCharacter.asleep` — `asleep()`. Dozes off (true) or wakes up (false).
+- `asleep(_)` → `gui/pictures.AssistantCharacter.asleep` — `asleep(value as Bool)`. Dozes off (true) or wakes up (false).
+- `isAsleep()` → `gui/pictures.AssistantCharacter.isAsleep` — `isAsleep() as Bool`. Whether it is asleep.
+- `bindAsleep(_)` (Wren) — `bindAsleep(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal of whether it is asleep (see `asleep`).
+- `gesture()` → `gui/pictures.AssistantCharacter.gesture` — `gesture()`. Plays a gesture ("wave", "think", …; null: none). Re-applying the same gesture restarts its animation.
+- `gesture(_)` → `gui/pictures.AssistantCharacter.gesture` — `gesture(value as String)`. Plays a gesture ("wave", "think", …; null: none). Re-applying the same gesture restarts its animation.
+- `waveform()` → `gui/pictures.AssistantCharacter.waveform` — `waveform()`. The speech waveform its mouth follows, as levels (null: silent).
+- `waveform(_)` → `gui/pictures.AssistantCharacter.waveform` — `waveform(value as List(of Num))`. The speech waveform its mouth follows, as levels (null: silent).
+
+## CanvasPaintEvent (value, import "gui/pictures")
+
+What a Canvas's Paint event carries.
+
+- `painter` — `painter as Painter`. Draws this frame of the canvas's picture (only during this event).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## CanvasUpdateEvent (value, import "gui/pictures")
+
+What a Canvas's Update event carries.
+
+- `elapsed` — `elapsed as Num`. Seconds since the last Update (0 the first time).
+- `now` — `now as Num`. When this frame started, in milliseconds on the desktop's clock.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## CanvasPointerLockChangeEvent (value, import "gui/pictures")
+
+What a Canvas's PointerLockChange event carries.
+
+- `locked` — `locked as Bool`. The canvas captured the pointer, or gave it back.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## ImageLoadEvent (value, import "gui/pictures")
+
+What a Image's Load event carries.
+
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## ImageErrorEvent (value, import "gui/pictures")
+
+What a Image's Error event carries.
+
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## PictureBoxPaintEvent (value, import "gui/pictures")
+
+What a PictureBox's Paint event carries.
+
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## LcdDeviceActionEvent (value, import "gui/pictures")
+
+What a LcdDevice's Action event carries.
+
+- `action` — `action as "A" or "B" or "C"`. A button was pressed: "A", "B" or "C".
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## Printer (service, import "gui/printer")
 
 Prints documents built in code, line by line and page by page, from the program's window.
@@ -2525,22 +2778,6 @@ The toolkit's widgets: build a window's content from the same fluent classes a T
 - `static warningColor(_)` → `gui/toolkit.Toolkit.warningColor` — `warningColor(opacity as Num) as Color`. The warning colour (amber), at an opacity.
 - `static windowColor()` → `gui/toolkit.Toolkit.windowColor` — `windowColor() as Color`. A window's background colour.
 
-## AssistantCharacter (class is Widget, import "gui/toolkit")
-
-The desktop assistant's animated character: a 64×64 sprite that plays gestures, dozes off, and moves its mouth to a speaking waveform (Butler).
-
-- `static new()` (Wren) — `new()`. The character, awake and still.
-- `asleep` (Wren) — `asleep as Bool`. Dozes off (true) or wakes up (false).
-- `asleep=(_)` (Wren) — `asleep=(value as Bool)`. Dozes off (true) or wakes up (false).
-- `asleep()` → `gui/toolkit.AssistantCharacter.asleep` — `asleep()`. Dozes off (true) or wakes up (false).
-- `asleep(_)` → `gui/toolkit.AssistantCharacter.asleep` — `asleep(value as Bool)`. Dozes off (true) or wakes up (false).
-- `isAsleep()` → `gui/toolkit.AssistantCharacter.isAsleep` — `isAsleep() as Bool`. Whether it is asleep.
-- `bindAsleep(_)` (Wren) — `bindAsleep(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal of whether it is asleep (see `asleep`).
-- `gesture()` → `gui/toolkit.AssistantCharacter.gesture` — `gesture()`. Plays a gesture ("wave", "think", …; null: none). Re-applying the same gesture restarts its animation.
-- `gesture(_)` → `gui/toolkit.AssistantCharacter.gesture` — `gesture(value as String)`. Plays a gesture ("wave", "think", …; null: none). Re-applying the same gesture restarts its animation.
-- `waveform()` → `gui/toolkit.AssistantCharacter.waveform` — `waveform()`. The speech waveform its mouth follows, as levels (null: silent).
-- `waveform(_)` → `gui/toolkit.AssistantCharacter.waveform` — `waveform(value as List(of Num))`. The speech waveform its mouth follows, as levels (null: silent).
-
 ## FieldGroup (class is Widget, import "gui/toolkit")
 
 Fields that submit together: Enter in one of them raises onSubmit.
@@ -2728,18 +2965,38 @@ The base of every widget: its text, children, layout, colours and input events.
 - `bindText(_)` (Wren) — `bindText(signal as Signal(of String or Run or List(of String or Run)) or Computed(of String or Run or List(of String or Run)) or (Fn() as String or Run or List(of String or Run)))`. `text()` that follows a signal: `bindText(computed(() => [run(n).bold(), " left"]))`.
 - `tooltip(_)` → `gui/toolkit.Widget.tooltip` — `tooltip(value as String)`. Sets the text shown when the pointer rests on the widget.
 - `getTooltip()` → `gui/toolkit.Widget.getTooltip` — `getTooltip() as String`. The tooltip text ("" for none).
+- `controlId(_)` → `gui/toolkit.Widget.controlId` — `controlId(value as String)`. Gives the widget an id the desktop's own scripts and tests can find it by.
+- `capturesInput()` → `gui/toolkit.Widget.capturesInput` — `capturesInput()`. Marks the widget as taking the keyboard for itself (a game, a terminal): window shortcuts stand down while it has focus.
+- `capturesInput(_)` → `gui/toolkit.Widget.capturesInput` — `capturesInput(value as Bool)`. Marks the widget as taking the keyboard for itself (a game, a terminal): window shortcuts stand down while it has focus.
 - `tabKey(_)` → `gui/toolkit.Widget.tabKey` — `tabKey(mode as "traverse" or "input")`. Declare who executes an unmodified Tab / Shift+Tab press while this control holds focus.
 - `focusStop()` → `gui/toolkit.Widget.focusStop` — `focusStop()`. Declare this widget a sequential focus stop: Tab / Shift+Tab reach it in document order like any form control. For capability widgets (code and rich-text editors, terminals) whose focusable native peer lives inside the renderer — the renderer forwards the focus there and reports it back, so the widget, not its internals, is the stop.
 - `bindTooltip(_)` (Wren) — `bindTooltip(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the widget's tooltip.
 - `ariaLabel(_)` → `gui/toolkit.Widget.ariaLabel` — `ariaLabel(value as String)`. Sets the name a screen reader says for the widget.
+- `ariaHidden()` → `gui/toolkit.Widget.ariaHidden` — `ariaHidden()`. Hides the widget from screen readers (it still shows).
+- `ariaHidden(_)` → `gui/toolkit.Widget.ariaHidden` — `ariaHidden(value as Bool)`. Hides the widget from screen readers (it still shows).
 - `dialogNote()` → `gui/toolkit.Widget.dialogNote` — `dialogNote()`. Secondary explainer text under a dialog's primary message.
+- `toolbarRegion()` → `gui/toolkit.Widget.toolbarRegion` — `toolbarRegion()`. Tells screen readers the widget is a toolbar.
+- `searchRegion()` → `gui/toolkit.Widget.searchRegion` — `searchRegion()`. Tells screen readers the widget is a search area.
+- `statusRegion()` → `gui/toolkit.Widget.statusRegion` — `statusRegion()`. Tells screen readers the widget is a status line whose changes they announce.
+- `dialogRegion()` → `gui/toolkit.Widget.dialogRegion` — `dialogRegion()`. Tells screen readers the widget is a dialog.
+- `radioGroup()` → `gui/toolkit.Widget.radioGroup` — `radioGroup()`. Tells screen readers the widget groups radio buttons (one may be chosen).
+- `radioControl()` → `gui/toolkit.Widget.radioControl` — `radioControl()`. Tells screen readers the widget is a radio button.
 - `flexRow()` → `gui/toolkit.Widget.flexRow` — `flexRow()`. Lays the widget's children out left to right, centred vertically.
+- `inlineFlex()` → `gui/toolkit.Widget.inlineFlex` — `inlineFlex()`. Lays the children out left to right, centred vertically, with the widget itself flowing inline like text.
 - `flexCol()` → `gui/toolkit.Widget.flexCol` — `flexCol()`. Lays the widget's children out top to bottom.
+- `block()` → `gui/toolkit.Widget.block` — `block()`. Lays the children out top to bottom as blocks (no flex).
+- `inlineBlock()` → `gui/toolkit.Widget.inlineBlock` — `inlineBlock()`. Like `block`, but the widget flows inline like text.
+- `flow()` → `gui/toolkit.Widget.flow` — `flow()`. Lays the children out top to bottom as a document: a child given `floatSide` sits against that side, the text of the children after it wraps beside it and runs the full width below it, and any other child beside it is narrowed to the room left. The box's height includes its floats. Give each gap between children one margin (a renderer may not collapse two).
+- `floatSide()` → `gui/toolkit.Widget.floatSide` — `floatSide()`. In a `flow()` container: sit against this side, out of the flow, with the text after it wrapping beside it; null puts it back in the flow.
+- `floatSide(_)` → `gui/toolkit.Widget.floatSide` — `floatSide(side as "left" or "right")`. In a `flow()` container: sit against this side, out of the flow, with the text after it wrapping beside it; null puts it back in the flow.
+- `clearFloats()` → `gui/toolkit.Widget.clearFloats` — `clearFloats()`. In a `flow()` container: start below the earlier floats on these sides; null clears nothing. A float that clears its own side stacks under the float before it instead of beside it.
+- `clearFloats(_)` → `gui/toolkit.Widget.clearFloats` — `clearFloats(side as "left" or "right" or "both")`. In a `flow()` container: start below the earlier floats on these sides; null clears nothing. A float that clears its own side stacks under the float before it instead of beside it.
 - `items(_)` → `gui/toolkit.Widget.items` — `items(value as "start" or "center" or "end" or "stretch" or "baseline")`. Sets how the children line up across the row or column: "start", "center", "end", "stretch" or "baseline".
 - `getItems()` → `gui/toolkit.Widget.getItems` — `getItems() as "start" or "center" or "end" or "stretch" or "baseline"`. How the children line up across the row or column ("stretch" where none was set).
 - `alignSelf(_)` → `gui/toolkit.Widget.alignSelf` — `alignSelf(value as "auto" or "start" or "center" or "end" or "stretch" or "baseline")`. Sets how this widget lines up across its parent's row or column, overriding the parent's `items`.
 - `justify(_)` → `gui/toolkit.Widget.justify` — `justify(value as "start" or "center" or "end" or "between" or "around")`. Sets how the children share the space along the row or column: "start", "center", "end", "between" or "around".
 - `getJustify()` → `gui/toolkit.Widget.getJustify` — `getJustify() as "start" or "center" or "end" or "between" or "around"`. How the children share the space along the row or column ("start" where none was set).
+- `alignContent(_)` → `gui/toolkit.Widget.alignContent` — `alignContent(value as "start" or "center" or "end" or "stretch" or "between" or "around")`. How wrapped rows (or grid tracks) share the cross-axis space: "start", "center", "end", "stretch", "between" or "around".
 - `fill()` → `gui/toolkit.Widget.fill` — `fill()`. Makes the widget fill its parent's width and height.
 - `widthSizing(_)` → `gui/toolkit.Widget.widthSizing` — `widthSizing(value as "fill" or "hug" or AxisSizing)`. How wide this widget is, Figma-style: `Sizing.fixed(120)`, `"hug"` (its content's width) or `"fill"` (its container's space — a share of the free space along a row, stretched across a column, between its left/right offsets when positioned). The value is resolved against the container again whenever either changes (sdk/gui/sizing.ts).
 - `heightSizing(_)` → `gui/toolkit.Widget.heightSizing` — `heightSizing(value as "fill" or "hug" or AxisSizing)`. How tall this widget is — see `widthSizing`.
@@ -2747,14 +3004,29 @@ The base of every widget: its text, children, layout, colours and input events.
 - `bindHeightSizing(_)` (Wren) — `bindHeightSizing(signal as Signal(of "fill" or "hug" or AxisSizing) or Computed(of "fill" or "hug" or AxisSizing) or (Fn() as "fill" or "hug" or AxisSizing))`. Follows a signal with how the height is decided.
 - `grow()` → `gui/toolkit.Widget.grow` — `grow()`. Lets the widget grow to take a share of its row's or column's free space (2 takes twice what 1 takes).
 - `grow(_)` → `gui/toolkit.Widget.grow` — `grow(value as Num)`. Lets the widget grow to take a share of its row's or column's free space (2 takes twice what 1 takes).
+- `growAuto()` → `gui/toolkit.Widget.growAuto` — `growAuto()`. Grows into free space from its content's size (flex-basis auto), and may shrink.
+- `growAuto(_)` → `gui/toolkit.Widget.growAuto` — `growAuto(value as Num)`. Grows into free space from its content's size (flex-basis auto), and may shrink.
 - `shrink()` → `gui/toolkit.Widget.shrink` — `shrink()`. Lets the widget shrink when its row or column is too small (0: never).
 - `shrink(_)` → `gui/toolkit.Widget.shrink` — `shrink(value as Num)`. Lets the widget shrink when its row or column is too small (0: never).
 - `flexNone()` → `gui/toolkit.Widget.flexNone` — `flexNone()`. Keeps the widget at its own size: it neither grows nor shrinks.
+- `overflow(_)` → `gui/toolkit.Widget.overflow` — `overflow(value as "visible" or "hidden" or "auto" or "scroll")`. What happens to content that does not fit, both ways: "visible", "hidden", "auto" (scrolls when needed) or "scroll".
+- `overflowY(_)` → `gui/toolkit.Widget.overflowY` — `overflowY(value as "visible" or "hidden" or "auto" or "scroll")`. What happens to content taller than the widget: "visible", "hidden", "auto" or "scroll".
 - `flex(_)` → `gui/toolkit.Widget.flex` — `flex(value as String)`. CSS-compatible shorthand kept at the semantic API boundary for existing fluent app code. The renderer still receives closed layout values.
+- `relative()` → `gui/toolkit.Widget.relative` — `relative()`. Positions the widget where it flows, and makes it the frame its absolutely placed children use.
+- `fixed()` → `gui/toolkit.Widget.fixed` — `fixed()`. Places the widget against the screen, out of the flow (`left`/`top`/`right`/`bottom`).
+- `boxBorder()` → `gui/toolkit.Widget.boxBorder` — `boxBorder()`. Counts padding and border inside the widget's width and height.
+- `boxContent()` → `gui/toolkit.Widget.boxContent` — `boxContent()`. Counts only the content in the widget's width and height (padding and border add to it).
+- `absolute()` → `gui/toolkit.Widget.absolute` — `absolute()`. Places the widget against its nearest positioned ancestor, out of the flow (`left`/`top`/`right`/`bottom`).
+- `inset()` → `gui/toolkit.Widget.inset` — `inset()`. Puts all four edges this far in from the frame a placed widget uses (0: fills it).
+- `inset(_)` → `gui/toolkit.Widget.inset` — `inset(value as Num)`. Puts all four edges this far in from the frame a placed widget uses (0: fills it).
 - `top(_)` → `gui/toolkit.Widget.top` — `top(value as String or Num or Length)`. Sets the top offset (which places a positioned widget): pixels, or a Length.
+- `right(_)` → `gui/toolkit.Widget.right` — `right(value as String or Num or Length)`. How far a placed widget's right edge is from its frame's.
+- `bottom(_)` → `gui/toolkit.Widget.bottom` — `bottom(value as String or Num or Length)`. How far a placed widget's bottom edge is from its frame's.
 - `left(_)` → `gui/toolkit.Widget.left` — `left(value as String or Num or Length)`. Sets the left offset (which places a positioned widget): pixels, or a Length.
 - `w(_)` → `gui/toolkit.Widget.w` — `w(value as String or Num or Length)`. Sets the width: a number of pixels, or a Length.
 - `bindWidth(_)` (Wren) — `bindWidth(signal as Signal(of String or Num or Length) or Computed(of String or Num or Length) or (Fn() as String or Num or Length))`. Follows a signal with the width.
+- `wFull()` → `gui/toolkit.Widget.wFull` — `wFull()`. Makes the widget as wide as its container.
+- `hFull()` → `gui/toolkit.Widget.hFull` — `hFull()`. Makes the widget as tall as its container.
 - `h(_)` → `gui/toolkit.Widget.h` — `h(value as String or Num or Length)`. Sets the height: a number of pixels, or a Length.
 - `move(_,_)` → `gui/toolkit.Widget.move` — `move(x as Num, y as Num)`. Places the widget at x, y in its container — its left and top offsets, which place a positioned (absolute) widget — and, given a width or height, makes that axis Fixed at it.
 - `move(_,_,_)` → `gui/toolkit.Widget.move` — `move(x as Num, y as Num, width as Num)`. Places the widget at x, y in its container — its left and top offsets, which place a positioned (absolute) widget — and, given a width or height, makes that axis Fixed at it.
@@ -2767,27 +3039,57 @@ The base of every widget: its text, children, layout, colours and input events.
 - `getHeight()` → `gui/toolkit.Widget.getHeight` — `getHeight() as Num`. The height, in pixels: a Fixed height, else as laid out on screen (0 until it is).
 - `bringToFront()` → `gui/toolkit.Widget.bringToFront` — `bringToFront()`. Paints the widget in front of every other widget in its container.
 - `sendToBack()` → `gui/toolkit.Widget.sendToBack` — `sendToBack()`. Paints the widget behind every other widget in its container. (Its container should be a stacking context — `z(0)` — so the widget stays in front of the container's own background.)
+- `display(_)` → `gui/toolkit.Widget.display` — `display(value as "" or "none" or "block" or "flex" or "inline-flex" or "grid" or "contents")`. How the widget lays out its children: "block", "flex", "inline-flex", "grid", "contents", "none" (hidden) or "" (its default).
 - `minW(_)` → `gui/toolkit.Widget.minW` — `minW(value as String or Num or Length)`. Sets the smallest width the widget may have.
 - `minH(_)` → `gui/toolkit.Widget.minH` — `minH(value as String or Num or Length)`. Sets the smallest height the widget may have.
 - `maxW(_)` → `gui/toolkit.Widget.maxW` — `maxW(value as String or Num or Length)`. Sets the largest width the widget may have.
 - `maxH(_)` → `gui/toolkit.Widget.maxH` — `maxH(value as String or Num or Length)`. Sets the largest height the widget may have.
 - `gap(_)` → `gui/toolkit.Widget.gap` — `gap(value as Num)`. Sets the space between the children, in pixels.
 - `getGap()` → `gui/toolkit.Widget.getGap` — `getGap() as Num`. The space between the children, in pixels.
+- `gaps(_,_)` → `gui/toolkit.Widget.gaps` — `gaps(row as Num, column as Num)`. The space between rows and between columns of children, in pixels.
 - `p(_)` → `gui/toolkit.Widget.p` — `p(value as Num)`. Sets the padding on all four sides, in pixels.
 - `padding(_)` → `gui/toolkit.Widget.padding` — `padding(value as Num)`. Sets the padding on all four sides, in pixels (the same as p).
 - `getPadding()` → `gui/toolkit.Widget.getPadding` — `getPadding() as Num`. The padding, in pixels (the top side's, where the sides differ).
 - `padX(_)` → `gui/toolkit.Widget.padX` — `padX(value as Num)`. Sets the padding on the left and right, in pixels.
 - `padY(_)` → `gui/toolkit.Widget.padY` — `padY(value as Num)`. Sets the padding on the top and bottom, in pixels.
+- `padT(_)` → `gui/toolkit.Widget.padT` — `padT(value as Num)`. The padding above the content, in pixels.
+- `padTSafeArea()` → `gui/toolkit.Widget.padTSafeArea` — `padTSafeArea()`. The padding above the content plus the screen's top safe area (a phone's notch).
+- `padTSafeArea(_)` → `gui/toolkit.Widget.padTSafeArea` — `padTSafeArea(value as Num)`. The padding above the content plus the screen's top safe area (a phone's notch).
+- `padB(_)` → `gui/toolkit.Widget.padB` — `padB(value as Num)`. The padding below the content, in pixels.
+- `padBSafeArea(_)` → `gui/toolkit.Widget.padBSafeArea` — `padBSafeArea(value as Num)`. The padding below the content plus the screen's bottom safe area.
+- `padL(_)` → `gui/toolkit.Widget.padL` — `padL(value as Num)`. The padding left of the content, in pixels.
+- `padR(_)` → `gui/toolkit.Widget.padR` — `padR(value as Num)`. The padding right of the content, in pixels.
 - `m(_)` → `gui/toolkit.Widget.m` — `m(value as Num)`. Sets the margin on all four sides, in pixels.
 - `margin(_)` → `gui/toolkit.Widget.margin` — `margin(value as Num)`. Sets the margin on all four sides, in pixels (the same as m).
 - `marginX(_)` → `gui/toolkit.Widget.marginX` — `marginX(value as Num)`. Sets the margin on the left and right, in pixels.
 - `marginY(_)` → `gui/toolkit.Widget.marginY` — `marginY(value as Num)`. Sets the margin on the top and bottom, in pixels.
+- `mT(_)` → `gui/toolkit.Widget.mT` — `mT(value as Num)`. The margin above the widget, in pixels.
+- `mR(_)` → `gui/toolkit.Widget.mR` — `mR(value as String or Num or Length)`. The margin right of the widget (pixels, or a length).
+- `mL(_)` → `gui/toolkit.Widget.mL` — `mL(value as String or Num or Length)`. The margin left of the widget (pixels, or a length).
+- `mB(_)` → `gui/toolkit.Widget.mB` — `mB(value as Num)`. The margin below the widget, in pixels.
 - `wrap()` → `gui/toolkit.Widget.wrap` — `wrap()`. Lets a row's children wrap onto more lines when they do not fit.
+- `gridCols(_)` → `gui/toolkit.Widget.gridCols` — `gridCols(value as Num)`. Lays the children out in a grid of this many equal columns.
+- `gridAutoColumns(_)` → `gui/toolkit.Widget.gridAutoColumns` — `gridAutoColumns(minWidth as Num)`. Lays the children out in a grid of as many columns as fit, each at least this wide.
+- `gridAutoFill(_)` → `gui/toolkit.Widget.gridAutoFill` — `gridAutoFill(columnWidth as Num)`. Lays the children out in a grid of as many fixed-width columns as fit.
+- `gridTracks(_)` → `gui/toolkit.Widget.gridTracks` — `gridTracks(tracks as List(of Length))`. Lays the children out in a grid with these column widths (`fr(1)`, `px(80)`…).
+- `subgridColumns()` → `gui/toolkit.Widget.subgridColumns` — `subgridColumns()`. Lines the children up on the parent grid's columns.
+- `bindGridTracks(_)` (Wren) — `bindGridTracks(signal as Signal(of List(of Length)) or Computed(of List(of Length)) or (Fn() as List(of Length)))`. Follows a signal with the grid's column widths.
+- `gridRows(_)` → `gui/toolkit.Widget.gridRows` — `gridRows(tracks as List(of Length))`. The grid's row heights (`px(24)`, `fr(1)`…).
+- `gridAutoRows(_)` → `gui/toolkit.Widget.gridAutoRows` — `gridAutoRows(value as String or Num or Length)`. The height of rows the grid makes as it needs them.
+- `colSpan(_)` → `gui/toolkit.Widget.colSpan` — `colSpan(value as Num)`. How many grid columns the widget spans.
 - `scrollX()` → `gui/toolkit.Widget.scrollX` — `scrollX()`. Scrolls the widget's content sideways when it is wider than the widget.
 - `scrollY()` → `gui/toolkit.Widget.scrollY` — `scrollY()`. Scrolls the widget's content up and down when it is taller than the widget.
 - `scroll()` → `gui/toolkit.Widget.scroll` — `scroll()`. Scrolls the widget's content both ways when it does not fit.
+- `clip()` → `gui/toolkit.Widget.clip` — `clip()`. Hides whatever overflows the widget's box.
+- `contentVisibility(_,_)` → `gui/toolkit.Widget.contentVisibility` — `contentVisibility(width as Num, height as Num)`. Skips laying out and drawing the widget while it is off screen, reserving this size for it (long lists).
+- `containLayout()` → `gui/toolkit.Widget.containLayout` — `containLayout()`. Keeps the widget's layout from affecting the rest of the page (a performance hint).
 - `pageBreakBefore()` → `gui/toolkit.Widget.pageBreakBefore` — `pageBreakBefore()`. When this widget is printed as part of a larger subtree, start it on a new page. Fragmentation only — nothing changes on screen.
 - `pageBreakBefore(_)` → `gui/toolkit.Widget.pageBreakBefore` — `pageBreakBefore(on as Bool)`. When this widget is printed as part of a larger subtree, start it on a new page. Fragmentation only — nothing changes on screen.
+- `resize(_)` → `gui/toolkit.Widget.resize` — `resize(value as "both" or "horizontal" or "vertical" or "none")`. Lets the user drag the widget's corner to resize it: "none", "horizontal", "vertical" or "both".
+- `aspectRatio(_)` → `gui/toolkit.Widget.aspectRatio` — `aspectRatio(value as Num)`. Keeps the widget's width divided by its height at this ratio.
+- `z(_)` → `gui/toolkit.Widget.z` — `z(value as Num)`. The widget's stacking order among its siblings (higher draws on top).
+- `sticky()` → `gui/toolkit.Widget.sticky` — `sticky()`. Keeps the widget stuck this far from the top of its scrolling container as it scrolls.
+- `sticky(_)` → `gui/toolkit.Widget.sticky` — `sticky(top as Num)`. Keeps the widget stuck this far from the top of its scrolling container as it scrolls.
 - `lineAlign(_)` → `gui/toolkit.Widget.lineAlign` — `lineAlign(value as "top" or "middle" or "bottom" or Num)`. Where this inline box sits on its line, or a table cell's content in its row (an em number shifts a baseline-tuned glyph). To place a box's own text between its top and bottom, use `verticalAlignment`.
 - `verticalAlignment(_)` → `gui/toolkit.Widget.verticalAlignment` — `verticalAlignment(value as "top" or "middle" or "bottom")`. Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.
 - `getVerticalAlignment()` → `gui/toolkit.Widget.getVerticalAlignment` — `getVerticalAlignment() as "top" or "middle" or "bottom"`. Where the content sits between the top and bottom edges ("top" where none was set).
@@ -2796,22 +3098,74 @@ The base of every widget: its text, children, layout, colours and input events.
 - `border(_,_)` → `gui/toolkit.Widget.border` — `border(color as Color, width as Num)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
 - `border(_,_,_)` → `gui/toolkit.Widget.border` — `border(color as Color, width as Num, pattern as "solid" or "dashed" or "dotted")`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
 - `noBorder()` → `gui/toolkit.Widget.noBorder` — `noBorder()`. Removes the widget's border.
+- `flexWrap(_)` → `gui/toolkit.Widget.flexWrap` — `flexWrap(value as "wrap" or "nowrap")`. Whether the children wrap onto more rows ("wrap") or stay on one ("nowrap").
+- `borderTop(_)` → `gui/toolkit.Widget.borderTop` — `borderTop(color as Color)`. A border along the top edge: its colour, width and pattern ("solid", "dashed" or "dotted").
+- `borderTop(_,_)` → `gui/toolkit.Widget.borderTop` — `borderTop(color as Color, width as Num)`. A border along the top edge: its colour, width and pattern ("solid", "dashed" or "dotted").
+- `borderTop(_,_,_)` → `gui/toolkit.Widget.borderTop` — `borderTop(color as Color, width as Num, pattern as "solid" or "dashed" or "dotted")`. A border along the top edge: its colour, width and pattern ("solid", "dashed" or "dotted").
+- `borderRight(_)` → `gui/toolkit.Widget.borderRight` — `borderRight(color as Color)`. A border along the right edge: its colour, width and pattern.
+- `borderRight(_,_)` → `gui/toolkit.Widget.borderRight` — `borderRight(color as Color, width as Num)`. A border along the right edge: its colour, width and pattern.
+- `borderRight(_,_,_)` → `gui/toolkit.Widget.borderRight` — `borderRight(color as Color, width as Num, pattern as "solid" or "dashed" or "dotted")`. A border along the right edge: its colour, width and pattern.
+- `borderBottom(_)` → `gui/toolkit.Widget.borderBottom` — `borderBottom(color as Color)`. A border along the bottom edge: its colour, width and pattern.
+- `borderBottom(_,_)` → `gui/toolkit.Widget.borderBottom` — `borderBottom(color as Color, width as Num)`. A border along the bottom edge: its colour, width and pattern.
+- `borderBottom(_,_,_)` → `gui/toolkit.Widget.borderBottom` — `borderBottom(color as Color, width as Num, pattern as "solid" or "dashed" or "dotted")`. A border along the bottom edge: its colour, width and pattern.
+- `borderLeft(_)` → `gui/toolkit.Widget.borderLeft` — `borderLeft(color as Color)`. A border along the left edge: its colour, width and pattern.
+- `borderLeft(_,_)` → `gui/toolkit.Widget.borderLeft` — `borderLeft(color as Color, width as Num)`. A border along the left edge: its colour, width and pattern.
+- `borderLeft(_,_,_)` → `gui/toolkit.Widget.borderLeft` — `borderLeft(color as Color, width as Num, pattern as "solid" or "dashed" or "dotted")`. A border along the left edge: its colour, width and pattern.
+- `outline(_)` → `gui/toolkit.Widget.outline` — `outline(color as Color)`. An outline outside the border (not taking space): its colour, width, offset and pattern.
+- `outline(_,_)` → `gui/toolkit.Widget.outline` — `outline(color as Color, width as Num)`. An outline outside the border (not taking space): its colour, width, offset and pattern.
+- `outline(_,_,_)` → `gui/toolkit.Widget.outline` — `outline(color as Color, width as Num, offset as Num)`. An outline outside the border (not taking space): its colour, width, offset and pattern.
+- `outline(_,_,_,_)` → `gui/toolkit.Widget.outline` — `outline(color as Color, width as Num, offset as Num, pattern as "solid" or "dashed" or "dotted")`. An outline outside the border (not taking space): its colour, width, offset and pattern.
+- `noOutline()` → `gui/toolkit.Widget.noOutline` — `noOutline()`. Removes the outline (a focus ring included).
+- `translate(_,_)` → `gui/toolkit.Widget.translate` — `translate(x as Num or Length, y as Num or Length)`. Moves the widget by this much as it is drawn (pixels or lengths), without changing its layout.
+- `transformOrigin(_,_)` → `gui/toolkit.Widget.transformOrigin` — `transformOrigin(x as "left" or "right" or "center", y as "top" or "center" or "bottom")`. The point the widget scales and rotates about.
+- `scale(_)` → `gui/toolkit.Widget.scale` — `scale(x as Num)`. Scales the widget as it is drawn (1: its size), without changing its layout.
+- `scale(_,_)` → `gui/toolkit.Widget.scale` — `scale(x as Num, y as Num)`. Scales the widget as it is drawn (1: its size), without changing its layout.
+- `rotate(_)` → `gui/toolkit.Widget.rotate` — `rotate(degrees as Num)`. Rotates the widget as it is drawn, in degrees clockwise.
+- `rotateY(_)` → `gui/toolkit.Widget.rotateY` — `rotateY(degrees as Num)`. Turns the widget about its vertical axis, in degrees (a card flip).
+- `motion(_,_)` → `gui/toolkit.Widget.motion` — `motion(properties as List(of "width" or "height" or "minWidth" or "minHeight" or "maxWidth" or "maxHeight" or "padding" or "margin" or "marginLeft" or "marginRight" or "opacity" or "brightness" or "transform" or "background" or "foreground" or "border" or "borderTop" or "borderRight" or "borderBottom" or "borderLeft" or "shadow"), durationMs as Num)`. Animates changes to these properties over `durationMs`, with an easing.
+- `motion(_,_,_)` → `gui/toolkit.Widget.motion` — `motion(properties as List(of "width" or "height" or "minWidth" or "minHeight" or "maxWidth" or "maxHeight" or "padding" or "margin" or "marginLeft" or "marginRight" or "opacity" or "brightness" or "transform" or "background" or "foreground" or "border" or "borderTop" or "borderRight" or "borderBottom" or "borderLeft" or "shadow"), durationMs as Num, easing as "linear" or "ease" or "ease-in" or "ease-out" or "ease-in-out")`. Animates changes to these properties over `durationMs`, with an easing.
+- `motion(_,_,_,_)` → `gui/toolkit.Widget.motion` — `motion(properties as List(of "width" or "height" or "minWidth" or "minHeight" or "maxWidth" or "maxHeight" or "padding" or "margin" or "marginLeft" or "marginRight" or "opacity" or "brightness" or "transform" or "background" or "foreground" or "border" or "borderTop" or "borderRight" or "borderBottom" or "borderLeft" or "shadow"), durationMs as Num, easing as "linear" or "ease" or "ease-in" or "ease-out" or "ease-in-out", delayMs as Num)`. Animates changes to these properties over `durationMs`, with an easing.
+- `marquee(_,_)` → `gui/toolkit.Widget.marquee` — `marquee(durationMs as Num, steps as Num)`. Scrolls the widget's content sideways in a loop, in `steps` jumps per `durationMs`.
+- `pulse()` → `gui/toolkit.Widget.pulse` — `pulse()`. Fades the widget in and out in a loop (a waiting light).
+- `pulse(_)` → `gui/toolkit.Widget.pulse` — `pulse(durationMs as Num)`. Fades the widget in and out in a loop (a waiting light).
+- `attentionPulse()` → `gui/toolkit.Widget.attentionPulse` — `attentionPulse()`. Pulses the widget to draw the eye (a taskbar button asking for attention).
+- `attentionPulse(_)` → `gui/toolkit.Widget.attentionPulse` — `attentionPulse(durationMs as Num)`. Pulses the widget to draw the eye (a taskbar button asking for attention).
+- `feltSurface()` → `gui/toolkit.Widget.feltSurface` — `feltSurface()`. Paints the widget's background as card-table felt.
+- `checkerboardSurface()` → `gui/toolkit.Widget.checkerboardSurface` — `checkerboardSurface()`. Paints the widget's background as a transparency checkerboard.
 - `opacity(_)` → `gui/toolkit.Widget.opacity` — `opacity(value as Num)`. Sets how opaque the widget is, from 0 (invisible) to 1.
 - `colorScheme()` → `gui/toolkit.Widget.colorScheme` — `colorScheme()`. Paint this subtree as the desktop would in light or dark mode — theme colours and light/dark pairs resolve for that mode, in the user's current accent — whatever mode the desktop is in; null follows the desktop. For previews (Wrench's designer), not for app chrome.
 - `colorScheme(_)` → `gui/toolkit.Widget.colorScheme` — `colorScheme(mode as "light" or "dark")`. Paint this subtree as the desktop would in light or dark mode — theme colours and light/dark pairs resolve for that mode, in the user's current accent — whatever mode the desktop is in; null follows the desktop. For previews (Wrench's designer), not for app chrome.
+- `bindColorScheme(_)` (Wren) — `bindColorScheme(signal as Signal(of "light" or "dark") or Computed(of "light" or "dark") or (Fn() as "light" or "dark"))`. Follows a signal with the colour scheme the widget paints in (see `colorScheme`).
+- `visibility(_)` → `gui/toolkit.Widget.visibility` — `visibility(value as "visible" or "hidden")`. Hides the widget ("hidden") while keeping its space, or shows it ("visible").
 - `bindOpacity(_)` (Wren) — `bindOpacity(signal as Signal(of Num) or Computed(of Num) or (Fn() as Num))`. Follows a signal with how opaque the widget is.
+- `brightness(_)` → `gui/toolkit.Widget.brightness` — `brightness(value as Num)`. Brightens (above 1) or darkens (below 1) how the widget is drawn.
+- `backdropBlur(_)` → `gui/toolkit.Widget.backdropBlur` — `backdropBlur(value as Num)`. Blurs what shows through behind the widget, by this many pixels (frosted glass).
 - `bindBackground(_)` (Wren) — `bindBackground(signal as Signal(of Color) or Computed(of Color) or (Fn() as Color))`. Follows a signal with the background colour.
 - `bindForeground(_)` (Wren) — `bindForeground(signal as Signal(of Color) or Computed(of Color) or (Fn() as Color))`. Follows a signal with the text colour.
 - `size(_)` → `gui/toolkit.Widget.size` — `size(value as "inherit" or Num or Length)`. Sets the text size: pixels, a Length, or "inherit".
 - `weight(_)` → `gui/toolkit.Widget.weight` — `weight(value as "normal" or "bold" or "medium" or Num)`. Sets the text weight: "normal", "medium", "bold" or a number (100 to 900).
 - `bindWeight(_)` (Wren) — `bindWeight(signal as Signal(of "normal" or "bold" or "medium" or Num) or Computed(of "normal" or "bold" or "medium" or Num) or (Fn() as "normal" or "bold" or "medium" or Num))`. Follows a signal with the text weight.
+- `uiFont()` → `gui/toolkit.Widget.uiFont` — `uiFont()`. Sets the text in the desktop's UI face.
 - `mono()` → `gui/toolkit.Widget.mono` — `mono()`. The system monospace face, untracked: the desktop's inherited letter-spacing would break column alignment and makes the browser drop the font's contextual alternates (Monaspace's texture healing). A `.letterSpacing()` after this still applies.
 - `codeFont()` → `gui/toolkit.Widget.codeFont` — `codeFont()`. `mono()` for program text; the same face and tracking.
 - `font(_)` → `gui/toolkit.Widget.font` — `font(value as String or Font)`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
 - `getFont()` → `gui/toolkit.Widget.getFont` — `getFont() as Font`. The font, as a `Font` value (the default face at 14 pixels where none was set).
+- `classicMono()` → `gui/toolkit.Widget.classicMono` — `classicMono()`. Sets the text in the classic monospace face.
+- `serif()` → `gui/toolkit.Widget.serif` — `serif()`. Sets the text in the serif face.
+- `displayFont()` → `gui/toolkit.Widget.displayFont` — `displayFont()`. Sets the text in the display face (headlines).
+- `workbenchFont()` → `gui/toolkit.Widget.workbenchFont` — `workbenchFont()`. Sets the text in the Workbench face.
+- `technicalFont()` → `gui/toolkit.Widget.technicalFont` — `technicalFont()`. Sets the text in the technical face.
+- `chatFont()` → `gui/toolkit.Widget.chatFont` — `chatFont()`. Sets the text in the chat face.
+- `textShadow(_)` → `gui/toolkit.Widget.textShadow` — `textShadow(color as Color)`. A shadow behind the text: its colour, offset and blur, in pixels.
+- `textShadow(_,_)` → `gui/toolkit.Widget.textShadow` — `textShadow(color as Color, offsetX as Num)`. A shadow behind the text: its colour, offset and blur, in pixels.
+- `textShadow(_,_,_)` → `gui/toolkit.Widget.textShadow` — `textShadow(color as Color, offsetX as Num, offsetY as Num)`. A shadow behind the text: its colour, offset and blur, in pixels.
+- `textShadow(_,_,_,_)` → `gui/toolkit.Widget.textShadow` — `textShadow(color as Color, offsetX as Num, offsetY as Num, blur as Num)`. A shadow behind the text: its colour, offset and blur, in pixels.
+- `handwritingFont()` → `gui/toolkit.Widget.handwritingFont` — `handwritingFont()`. Sets the text in the handwriting face.
 - `textAlign(_)` → `gui/toolkit.Widget.textAlign` — `textAlign(value as "left" or "center" or "right" or "justify")`. Sets how the text lines up: "left", "center", "right" or "justify".
 - `getTextAlign()` → `gui/toolkit.Widget.getTextAlign` — `getTextAlign() as "left" or "center" or "right" or "justify"`. How the text lines up ("left" where none was set).
 - `align(_)` → `gui/toolkit.Widget.align` — `align(value as "left" or "center" or "right" or "justify")`. Sets how the text lines up (the same as textAlign).
+- `uppercase()` → `gui/toolkit.Widget.uppercase` — `uppercase()`. Shows the text in capitals.
+- `letterSpacing(_)` → `gui/toolkit.Widget.letterSpacing` — `letterSpacing(value as "inherit" or Num)`. Extra space between letters, in multiples of the text size ("inherit": the parent's).
 - `ellipsis()` → `gui/toolkit.Widget.ellipsis` — `ellipsis()`. Ends text that does not fit with an ellipsis (…) instead of wrapping it.
 - `hover(_)` → `gui/toolkit.Widget.hover` — `hover(style as Style)`. Sets how the widget looks while the pointer is over it (what `style` sets; the rest stays).
 - `parentHover(_)` → `gui/toolkit.Widget.parentHover` — `parentHover(style as Style)`. Sets how the widget looks while the pointer is over its parent (a row's buttons showing on the row's hover).
@@ -2829,15 +3183,41 @@ The base of every widget: its text, children, layout, colours and input events.
 - `bindPressed(_)` (Wren) — `bindPressed(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `pressed()` that follows a signal.
 - `focusStyle(_)` → `gui/toolkit.Widget.focusStyle` — `focusStyle(style as Style)`. Sets how the widget looks while it has the keyboard focus.
 - `focusWithin(_)` → `gui/toolkit.Widget.focusWithin` — `focusWithin(style as Style)`. Sets how the widget looks while it or anything inside it has the keyboard focus.
+- `lineHeight(_)` → `gui/toolkit.Widget.lineHeight` — `lineHeight(value as String or Num or Length)`. The height of a line of text: a multiple of the text size, a length, or a CSS value.
 - `nowrap()` → `gui/toolkit.Widget.nowrap` — `nowrap()`. Keeps the widget's text on one line.
 - `normalWhitespace()` → `gui/toolkit.Widget.normalWhitespace` — `normalWhitespace()`. Explicitly use ordinary whitespace, overriding an inherited pre mode.
+- `pre()` → `gui/toolkit.Widget.pre` — `pre()`. Keeps the text's spaces and line breaks, and does not wrap it.
+- `preLine()` → `gui/toolkit.Widget.preLine` — `preLine()`. Keeps the text's line breaks but runs of spaces collapse; it wraps.
+- `preWrap()` → `gui/toolkit.Widget.preWrap` — `preWrap()`. Keeps the text's spaces and line breaks, and wraps it.
+- `wordBreak(_)` → `gui/toolkit.Widget.wordBreak` — `wordBreak(value as "normal" or "break-all" or "break-word")`. How long words break at the edge: "normal", "break-all" or "break-word".
 - `verticalText()` → `gui/toolkit.Widget.verticalText` — `verticalText()`. Set text top to bottom — a sideways label on a vertical tab strip.
+- `tabularNums()` → `gui/toolkit.Widget.tabularNums` — `tabularNums()`. Draws digits at one width, so columns of numbers line up.
 - `strike()` → `gui/toolkit.Widget.strike` — `strike()`. Draws a line through the widget's text.
 - `underline()` → `gui/toolkit.Widget.underline` — `underline()`. Underlines the widget's text, in a colour if one is given.
 - `underline(_)` → `gui/toolkit.Widget.underline` — `underline(color as Color)`. Underlines the widget's text, in a colour if one is given.
+- `wrapAnywhere()` → `gui/toolkit.Widget.wrapAnywhere` — `wrapAnywhere()`. Lets the text wrap inside any word when it must.
 - `italic()` → `gui/toolkit.Widget.italic` — `italic()`. Makes the widget's text italic.
+- `cursor(_)` → `gui/toolkit.Widget.cursor` — `cursor(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize")`. The pointer's look over the widget.
+- `cursorImage(_)` → `gui/toolkit.Widget.cursorImage` — `cursorImage(image as String)`. A pointer drawn from an image over the widget: its address, the hotspot (the pixel that points) and a fallback look.
+- `cursorImage(_,_)` → `gui/toolkit.Widget.cursorImage` — `cursorImage(image as String, hotspotX as Num)`. A pointer drawn from an image over the widget: its address, the hotspot (the pixel that points) and a fallback look.
+- `cursorImage(_,_,_)` → `gui/toolkit.Widget.cursorImage` — `cursorImage(image as String, hotspotX as Num, hotspotY as Num)`. A pointer drawn from an image over the widget: its address, the hotspot (the pixel that points) and a fallback look.
+- `cursorImage(_,_,_,_)` → `gui/toolkit.Widget.cursorImage` — `cursorImage(image as String, hotspotX as Num, hotspotY as Num, fallback as "default" or "pointer")`. A pointer drawn from an image over the widget: its address, the hotspot (the pixel that points) and a fallback look.
+- `noPointer()` → `gui/toolkit.Widget.noPointer` — `noPointer()`. Lets presses pass through the widget to what is under it.
+- `pointerEvents(_)` → `gui/toolkit.Widget.pointerEvents` — `pointerEvents(value as "auto" or "none")`. Whether the widget takes presses ("auto") or lets them through ("none").
+- `touchAction(_)` → `gui/toolkit.Widget.touchAction` — `touchAction(value as "auto" or "none" or "manipulation")`. What a finger on the widget does by itself: "auto" (scroll and zoom), "none" (nothing: the widget handles it) or "manipulation" (scroll, no zoom).
+- `noSelect()` → `gui/toolkit.Widget.noSelect` — `noSelect()`. Stops the user selecting the widget's text.
 - `reorderItem(_)` → `gui/toolkit.Widget.reorderItem` — `reorderItem(id as String)`. Mark this widget as one stable item inside its nearest reorderable host.
 - `noDrag()` → `gui/toolkit.Widget.noDrag` — `noDrag()`. Prevent a nested affordance (for example a tab close button) from starting its ancestor reorder item's drag stream.
+- `selectable()` → `gui/toolkit.Widget.selectable` — `selectable()`. Lets the user select and copy the widget's text.
+- `pixelated()` → `gui/toolkit.Widget.pixelated` — `pixelated()`. Scales the widget's pictures up in sharp pixels.
+- `imageRendering(_)` → `gui/toolkit.Widget.imageRendering` — `imageRendering(value as "auto" or "pixelated" or "crisp-edges")`. How pictures scale: "auto" (smoothly), "pixelated" or "crisp-edges".
+- `objectFit(_)` → `gui/toolkit.Widget.objectFit` — `objectFit(value as "contain" or "cover" or "fill" or "none" or "scale-down")`. How a picture fits its box: "contain", "cover", "fill", "none" or "scale-down".
+- `willChange(_)` → `gui/toolkit.Widget.willChange` — `willChange(value as "transform")`. Hints that the widget's transform will animate, so it is drawn on its own layer.
+- `mask()` → `gui/toolkit.Widget.mask` — `mask()`. Shows the widget only where this image is opaque (null: no mask).
+- `mask(_)` → `gui/toolkit.Widget.mask` — `mask(url as String)`. Shows the widget only where this image is opaque (null: no mask).
+- `thinScrollbar()` → `gui/toolkit.Widget.thinScrollbar` — `thinScrollbar()`. Gives the widget's scrollbars the thin look.
+- `thinScrollbarScope()` → `gui/toolkit.Widget.thinScrollbarScope` — `thinScrollbarScope()`. Every scroller in this subtree, this box included, uses the thin scrollbar — for dense chrome whose content the caller does not build (a dock panel's body). `thinScrollbar()` is one scroller's own.
+- `hideScrollbar()` → `gui/toolkit.Widget.hideScrollbar` — `hideScrollbar()`. Hides the widget's scrollbars (it still scrolls).
 - `bindVisible(_)` (Wren) — `bindVisible(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal with whether the widget shows (true) or is hidden.
 - `bindHidden(_)` (Wren) — `bindHidden(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal with whether the widget is hidden.
 - `hidden()` → `gui/toolkit.Widget.hidden` — `hidden()`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
@@ -2856,6 +3236,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `isHidden()` → `gui/toolkit.Widget.isHidden` — `isHidden() as Bool`. Whether the widget is hidden.
 - `inert()` → `gui/toolkit.Widget.inert` — `inert()`. Exclude this entire subtree from focus, interaction and accessibility, without changing its appearance or descendants' own enabled state.
 - `inert(_)` → `gui/toolkit.Widget.inert` — `inert(on as Bool)`. Exclude this entire subtree from focus, interaction and accessibility, without changing its appearance or descendants' own enabled state.
+- `bindInert(_)` (Wren) — `bindInert(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal with whether the widget is inert (see `inert`).
 - `enabled()` → `gui/toolkit.Widget.enabled` — `enabled()`. Lets the user use the widget (or, given false, stops them): a disabled control greys out, and a disabled widget and everything inside it take no clicks, keys or focus.
 - `enabled(_)` → `gui/toolkit.Widget.enabled` — `enabled(value as Bool)`. Lets the user use the widget (or, given false, stops them): a disabled control greys out, and a disabled widget and everything inside it take no clicks, keys or focus.
 - `isEnabled()` → `gui/toolkit.Widget.isEnabled` — `isEnabled() as Bool`. Whether the widget is enabled (its own setting: a disabled container around it stops it too).
@@ -2874,6 +3255,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `getDropFilter()` → `gui/toolkit.Widget.getDropFilter` — `getDropFilter() as "any" or "widgets" or "files"`. What the widget takes when it allows drops.
 - `cancelDrag()` → `gui/toolkit.Widget.cancelDrag` — `cancelDrag()`. Stops a drag of this widget, if one runs: its target hears it leave, and DragEnd says it was not dropped.
 - `tabIndex(_)` → `gui/toolkit.Widget.tabIndex` — `tabIndex(value as Num)`. Sets the widget's place in the Tab order; -1 takes it out.
+- `observeVisibility(_,_,_,_)` → `gui/toolkit.Widget.observeVisibility` — `observeVisibility(root as Widget, marginPx as Num, onShow as Fn(), onHide as Fn())`. Calls `onShow` when the widget scrolls into view within `root` (by `marginPx`) and `onHide` when it leaves.
 - `each(_,_)` (Wren) — `each(of T)(items as Signal(of List(of T)) or Computed(of List(of T)) or (Fn() as List(of T)), render as Fn(T))`. Keeps one child per item of a Signal (or a Fn) holding a List: render makes an item's widget, and an item kept by identity keeps it.
 - `onWordDoubleClick(_)` → `gui/toolkit.Widget.onWordDoubleClick` — `onWordDoubleClick(fn as Fn(WordSample))`. The word under a double-click in this widget's text (or any text inside it), with the pointer's position for a popover.
 - `onLink(_)` → `gui/toolkit.Widget.onLink` — `onLink(fn as Fn(WidgetLinkEvent))`. Handle a click on a link in this widget's content. Without a handler a styled-text link opens through the desktop's URL handler.
@@ -2884,6 +3266,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `onClick(_)` → `gui/toolkit.Widget.onClick` — `onClick(fn as Fn(PressSample))`. The user clicked the widget (or pressed Enter or Space on it).
 - `onDoubleClick(_)` → `gui/toolkit.Widget.onDoubleClick` — `onDoubleClick(fn as Fn(PressSample))`. The user double-clicked the widget.
 - `onRightClick(_)` → `gui/toolkit.Widget.onRightClick` — `onRightClick(fn as Fn(RightClickSample))`. The user right-clicked the widget (or pressed the menu key on it).
+- `onPointer(_)` → `gui/toolkit.Widget.onPointer` — `onPointer(fn as Fn(WidgetPointerEvent))`. A pointer entered, moved over, pressed, released or left the widget.
 - `onKeyStroke(_)` → `gui/toolkit.Widget.onKeyStroke` — `onKeyStroke(fn as Fn(KeyStrokeSample))`. Key strokes on this widget or anything inside it (keys bubble from the focused widget), as immutable values. Return a response to consume.
 - `onKeyDown(_)` → `gui/toolkit.Widget.onKeyDown` — `onKeyDown(fn as Fn(KeySample))`. A key went down on this widget or one inside it.
 - `onKeyUp(_)` → `gui/toolkit.Widget.onKeyUp` — `onKeyUp(fn as Fn(KeySample))`. A key came up on this widget or one inside it.
@@ -2894,8 +3277,10 @@ The base of every widget: its text, children, layout, colours and input events.
 - `onBlur(_)` → `gui/toolkit.Widget.onBlur` — `onBlur(fn as Fn(WidgetBlurEvent))`. The focus left this widget (or one inside it).
 - `onFocusChange(_)` → `gui/toolkit.Widget.onFocusChange` — `onFocusChange(fn as Fn(WidgetFocusChangeEvent))`. Focus entering (true) or leaving (false) this widget or a descendant.
 - `onHoverChange(_)` → `gui/toolkit.Widget.onHoverChange` — `onHoverChange(fn as Fn(WidgetHoverChangeEvent))`. Report entry and exit without exposing the renderer's native event.
+- `onPointerPress(_)` → `gui/toolkit.Widget.onPointerPress` — `onPointerPress(fn as Fn(PointerPressSample))`. A pointer pressed the widget: which button, where, and the modifier keys.
 - `onWheel(_)` → `gui/toolkit.Widget.onWheel` — `onWheel(fn as Fn(WidgetWheelEvent))`. The user turned the mouse wheel (or scrolled a trackpad) over the widget.
 - `onResize(_)` → `gui/toolkit.Widget.onResize` — `onResize(fn as Fn(WidgetResizeEvent))`. The widget's laid-out size changed — or, since the event bubbles, the size of a descendant that is watched too: the sample's `id` says whose.
+- `onDrag(_)` → `gui/toolkit.Widget.onDrag` — `onDrag(fn as Fn(WidgetDragEvent))`. Something is being dragged over the widget, or was dropped on it.
 
 ## Surface (class is Widget, import "gui/toolkit")
 
@@ -2957,29 +3342,6 @@ A push button: the user clicks it (or presses Enter or Space on it) to act.
 - `dialog(_)` → `gui/toolkit.Button.dialog` — `dialog(opts as DialogButtonOptions)`. Gives the button a dialog's button face; `primary` marks the one Enter presses.
 - `icon(_)` → `gui/toolkit.Button.icon` — `icon(name as String)`. Puts an icon (and a label, if given) on the button.
 - `icon(_,_)` → `gui/toolkit.Button.icon` — `icon(name as String, label as String)`. Puts an icon (and a label, if given) on the button.
-
-## Canvas (class is Widget, import "gui/toolkit")
-
-A surface a program draws on, one frame at a time.
-
-- `static new()` (Wren) — `new()`. Makes an empty canvas.
-- `animate` (Wren) — `animate as Bool`. Asks for a new frame every display frame — an Update, then a Paint — or, given false, only when the picture needs drawing again.
-- `animate=(_)` (Wren) — `animate=(value as Bool)`. Asks for a new frame every display frame — an Update, then a Paint — or, given false, only when the picture needs drawing again.
-- `animate()` → `gui/toolkit.Canvas.animate` — `animate()`. Asks for a new frame every display frame — an Update, then a Paint — or, given false, only when the picture needs drawing again.
-- `animate(_)` → `gui/toolkit.Canvas.animate` — `animate(on as Bool)`. Asks for a new frame every display frame — an Update, then a Paint — or, given false, only when the picture needs drawing again.
-- `getAnimate()` → `gui/toolkit.Canvas.getAnimate` — `getAnimate() as Bool`. Whether the canvas asks for a frame every display frame.
-- `refresh()` → `gui/toolkit.Canvas.refresh` — `refresh()`. Asks for the picture again (a Paint, with no Update).
-- `backing(_,_)` → `gui/toolkit.Canvas.backing` — `backing(width as Num, height as Num)`. Draws at a fixed `width`×`height` pixels, scaled to the canvas's laid-out size (pixel art: pair it with `pixelated`). Without it the picture is as big as the canvas, at the screen's resolution.
-- `opaque()` → `gui/toolkit.Canvas.opaque` — `opaque()`. Promise that every pixel this canvas presents is fully opaque — a WebGL context created with `alpha: false`, an emulator framebuffer. By default a canvas is assumed to have transparent pixels, so a window containing one never counts as covering the windows behind it. Only declare what is true: a false claim freezes windows that are still visible.
-- `opaque(_)` → `gui/toolkit.Canvas.opaque` — `opaque(value as Bool)`. Promise that every pixel this canvas presents is fully opaque — a WebGL context created with `alpha: false`, an emulator framebuffer. By default a canvas is assumed to have transparent pixels, so a window containing one never counts as covering the windows behind it. Only declare what is true: a false claim freezes windows that are still visible.
-- `keepFocused()` → `gui/toolkit.Canvas.keepFocused` — `keepFocused()`. Keeps the keyboard on the canvas when its window's frame is clicked (a game's).
-- `keepFocused(_)` → `gui/toolkit.Canvas.keepFocused` — `keepFocused(value as Bool)`. Keeps the keyboard on the canvas when its window's frame is clicked (a game's).
-- `requestPointerLock()` → `gui/toolkit.Canvas.requestPointerLock` — `requestPointerLock()`. Captures the pointer: it disappears and moves report how far it moved (a game's mouselook). Escape gives it back.
-- `exitPointerLock()` → `gui/toolkit.Canvas.exitPointerLock` — `exitPointerLock()`. Gives a captured pointer back.
-- `isPointerLocked()` → `gui/toolkit.Canvas.isPointerLocked` — `isPointerLocked() as Bool`. Whether the canvas has captured the pointer.
-- `onPaint(_)` → `gui/toolkit.Canvas.onPaint` — `onPaint(fn as Fn(CanvasPaintEvent))`. The canvas needs its picture: draw all of it with `e.painter`.
-- `onUpdate(_)` → `gui/toolkit.Canvas.onUpdate` — `onUpdate(fn as Fn(CanvasUpdateEvent))`. A new frame is starting while the canvas animates: move things on by `e.elapsed` seconds (Paint follows).
-- `onPointerLockChange(_)` → `gui/toolkit.Canvas.onPointerLockChange` — `onPointerLockChange(fn as Fn(CanvasPointerLockChangeEvent))`. The canvas captured the pointer, or gave it back.
 
 ## Checkbox (class is CheckControl, import "gui/toolkit")
 
@@ -3077,56 +3439,6 @@ A form row: a fixed-width, right-aligned label beside one or more controls.
 - `static new(_,_,_)` (Wren) — `new(labelText as String, control as WidgetNode or List(of WidgetNode), opts as FormRowOptions)`. Makes a row of `labelText` beside the control (or controls).
 - `labelWidget` → `gui/toolkit.FormRow.labelWidget` — `labelWidget as Label (read-only)`. The row's label, for styling it.
 
-## Glyph (class is Widget, import "gui/toolkit")
-
-A file's or an app's picture, drawn by the host from a spec (an icon, an image, a composite) at explicit sizes, with its alias, shared and syncing badges. Filer's and the desktop's icons are Glyphs.
-
-- `static new()` (Wren) — `new()`. A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px box, a 24px icon by default).
-- `static new(_)` (Wren) — `new(spec as String or GlyphComposite)`. A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px box, a 24px icon by default).
-- `static new(_,_)` (Wren) — `new(spec as String or GlyphComposite, options as GlyphOptions)`. A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px box, a 24px icon by default).
-- `glyphMetrics(_)` → `gui/toolkit.Glyph.glyphMetrics` — `glyphMetrics(metrics as GlyphMetrics)`. Sets the glyph's sizes.
-- `spec()` → `gui/toolkit.Glyph.spec` — `spec()`. Shows another picture (null: none).
-- `spec(_)` → `gui/toolkit.Glyph.spec` — `spec(value as String or GlyphComposite)`. Shows another picture (null: none).
-- `inheritForeground()` → `gui/toolkit.Glyph.inheritForeground` — `inheritForeground()`. Tints a monochrome icon in the text colour around it.
-- `inheritForeground(_)` → `gui/toolkit.Glyph.inheritForeground` — `inheritForeground(value as Bool)`. Tints a monochrome icon in the text colour around it.
-- `syncing(_)` → `gui/toolkit.Glyph.syncing` — `syncing(value as Bool)`. Shows or hides the syncing badge.
-
-## Icon (class is Widget, import "gui/toolkit")
-
-A pixel icon from the desktop's glyph set ("folder", "play", …), tinted in the text colour.
-
-- `static new()` (Wren) — `new()`. Makes an icon showing the glyph `name` (a star when none is given).
-- `static new(_)` (Wren) — `new(name as String)`. Makes an icon showing the glyph `name` (a star when none is given).
-- `name(_)` → `gui/toolkit.Icon.name` — `name(value as String)`. Shows another glyph.
-- `bindName(_)` (Wren) — `bindName(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `name()` that follows a signal.
-
-## Image (class is Widget, import "gui/toolkit")
-
-A picture, from an address (a `/Home/…` path's URL, or a data: URL).
-
-- `static new()` (Wren) — `new()`. Makes an image from an address, with the text that describes it.
-- `static new(_)` (Wren) — `new(source as String)`. Makes an image from an address, with the text that describes it.
-- `static new(_,_)` (Wren) — `new(source as String, alt as String)`. Makes an image from an address, with the text that describes it.
-- `source` (Wren) — `source as String or Null`. Sets the picture's address (null: none).
-- `source=(_)` (Wren) — `source=(value as String)`. Sets the picture's address (null: none).
-- `file` (Wren) — `file as String or Null`. Shows a picture file (a `/Home/…` path; null: none).
-- `file=(_)` (Wren) — `file=(value as String)`. Shows a picture file (a `/Home/…` path; null: none).
-- `fit` (Wren) — `fit as "contain" or "cover" or "fill"`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
-- `fit=(_)` (Wren) — `fit=(value as "contain" or "cover" or "fill")`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
-- `source()` → `gui/toolkit.Image.source` — `source()`. Sets the picture's address (null: none).
-- `source(_)` → `gui/toolkit.Image.source` — `source(value as String)`. Sets the picture's address (null: none).
-- `getSource()` → `gui/toolkit.Image.getSource` — `getSource() as String or Null`. The picture's address (null: none).
-- `file()` → `gui/toolkit.Image.file` — `file()`. Shows a picture file (a `/Home/…` path; null: none).
-- `file(_)` → `gui/toolkit.Image.file` — `file(path as String)`. Shows a picture file (a `/Home/…` path; null: none).
-- `getFile()` → `gui/toolkit.Image.getFile` — `getFile() as String or Null`. The picture file shown, or null.
-- `alt(_)` → `gui/toolkit.Image.alt` — `alt(value as String)`. Sets the text that describes the picture.
-- `fit(_)` → `gui/toolkit.Image.fit` — `fit(value as "contain" or "cover" or "fill")`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
-- `getFit()` → `gui/toolkit.Image.getFit` — `getFit() as "contain" or "cover" or "fill"`. How the picture fills the widget ("contain" where none was set).
-- `bindFit(_)` (Wren) — `bindFit(signal as Signal(of "contain" or "cover" or "fill") or Computed(of "contain" or "cover" or "fill") or (Fn() as "contain" or "cover" or "fill"))`. Follows a signal with how the picture fills the widget.
-- `bindSource(_)` (Wren) — `bindSource(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the picture's address.
-- `onLoad(_)` → `gui/toolkit.Image.onLoad` — `onLoad(fn as Fn(ImageLoadEvent))`. The picture finished loading.
-- `onError(_)` → `gui/toolkit.Image.onError` — `onError(fn as Fn(ImageErrorEvent))`. The picture could not be loaded.
-
 ## GroupBox (class is Widget, import "gui/toolkit")
 
 A titled frame around related widgets. What it holds flows inside the frame, below the title; a child placed at x, y measures from the group box's top-left corner. A disabled group box greys its frame, and nothing inside it takes clicks, keys or focus.
@@ -3138,115 +3450,6 @@ A titled frame around related widgets. What it holds flows inside the frame, bel
 - `title(_)` → `gui/toolkit.GroupBox.title` — `title(value as String)`. Sets the title shown in the frame.
 - `getTitle()` → `gui/toolkit.GroupBox.getTitle` — `getTitle() as String`. The title shown in the frame.
 
-## PictureBox (class is Widget, import "gui/toolkit")
-
-A picture, a surface to draw on and a container for other widgets. The drawing calls use the pen (`penColor`, `penWidth`, `textSize`) unless given a colour; `drawText` writes at the pen's position and moves it a line down. `onPaint` asks for the drawing when the box is first laid out, whenever it changes size, and on `refresh()`.
-
-- `static new()` (Wren) — `new()`. Makes an empty picture box with a border.
-- `picture` (Wren) — `picture as String or Null`. Shows a picture file behind the drawing (a `/Home/…` path; null: none).
-- `picture=(_)` (Wren) — `picture=(value as String)`. Shows a picture file behind the drawing (a `/Home/…` path; null: none).
-- `bordered` (Wren) — `bordered as Bool`. Draws a border around the box (or, given false, none).
-- `bordered=(_)` (Wren) — `bordered=(value as Bool)`. Draws a border around the box (or, given false, none).
-- `penColor` (Wren) — `penColor as Color or Null`. Sets the pen's colour (null: the theme's foreground).
-- `penColor=(_)` (Wren) — `penColor=(value as Color)`. Sets the pen's colour (null: the theme's foreground).
-- `penWidth` (Wren) — `penWidth as Num`. Sets how wide lines, boxes and circles draw, in pixels (at least 1).
-- `penWidth=(_)` (Wren) — `penWidth=(value as Num)`. Sets how wide lines, boxes and circles draw, in pixels (at least 1).
-- `textSize` (Wren) — `textSize as Num`. Sets the size `drawText` writes at, in pixels (at least 6).
-- `textSize=(_)` (Wren) — `textSize=(value as Num)`. Sets the size `drawText` writes at, in pixels (at least 6).
-- `penX` (Wren) — `penX as Num`. Sets where the next text goes, from the left, in pixels.
-- `penX=(_)` (Wren) — `penX=(value as Num)`. Sets where the next text goes, from the left, in pixels.
-- `penY` (Wren) — `penY as Num`. Sets where the next text goes, from the top, in pixels.
-- `penY=(_)` (Wren) — `penY=(value as Num)`. Sets where the next text goes, from the top, in pixels.
-- `picture()` → `gui/toolkit.PictureBox.picture` — `picture()`. Shows a picture file behind the drawing (a `/Home/…` path; null: none).
-- `picture(_)` → `gui/toolkit.PictureBox.picture` — `picture(path as String)`. Shows a picture file behind the drawing (a `/Home/…` path; null: none).
-- `getPicture()` → `gui/toolkit.PictureBox.getPicture` — `getPicture() as String or Null`. The picture file shown, or null.
-- `stretch()` → `gui/toolkit.PictureBox.stretch` — `stretch()`. Stretches the picture to fill the box (or, given false, fits it inside).
-- `stretch(_)` → `gui/toolkit.PictureBox.stretch` — `stretch(value as Bool)`. Stretches the picture to fill the box (or, given false, fits it inside).
-- `isStretched()` → `gui/toolkit.PictureBox.isStretched` — `isStretched() as Bool`. Whether the picture is stretched to fill the box.
-- `bordered()` → `gui/toolkit.PictureBox.bordered` — `bordered()`. Draws a border around the box (or, given false, none).
-- `bordered(_)` → `gui/toolkit.PictureBox.bordered` — `bordered(value as Bool)`. Draws a border around the box (or, given false, none).
-- `isBordered()` → `gui/toolkit.PictureBox.isBordered` — `isBordered() as Bool`. Whether the box has a border.
-- `penColor()` → `gui/toolkit.PictureBox.penColor` — `penColor()`. Sets the pen's colour (null: the theme's foreground).
-- `penColor(_)` → `gui/toolkit.PictureBox.penColor` — `penColor(value as Color)`. Sets the pen's colour (null: the theme's foreground).
-- `getPenColor()` → `gui/toolkit.PictureBox.getPenColor` — `getPenColor() as Color or Null`. The pen's colour, or null for the theme's foreground.
-- `penWidth(_)` → `gui/toolkit.PictureBox.penWidth` — `penWidth(value as Num)`. Sets how wide lines, boxes and circles draw, in pixels (at least 1).
-- `getPenWidth()` → `gui/toolkit.PictureBox.getPenWidth` — `getPenWidth() as Num`. How wide lines, boxes and circles draw, in pixels.
-- `textSize(_)` → `gui/toolkit.PictureBox.textSize` — `textSize(value as Num)`. Sets the size `drawText` writes at, in pixels (at least 6).
-- `getTextSize()` → `gui/toolkit.PictureBox.getTextSize` — `getTextSize() as Num`. The size `drawText` writes at, in pixels.
-- `penX(_)` → `gui/toolkit.PictureBox.penX` — `penX(value as Num)`. Sets where the next text goes, from the left, in pixels.
-- `getPenX()` → `gui/toolkit.PictureBox.getPenX` — `getPenX() as Num`. Where the next text goes, from the left, in pixels.
-- `penY(_)` → `gui/toolkit.PictureBox.penY` — `penY(value as Num)`. Sets where the next text goes, from the top, in pixels.
-- `getPenY()` → `gui/toolkit.PictureBox.getPenY` — `getPenY() as Num`. Where the next text goes, from the top, in pixels.
-- `clear()` → `gui/toolkit.PictureBox.clear` — `clear()`. Clears everything drawn; the pen goes back to 0, 0.
-- `line(_,_,_,_)` → `gui/toolkit.PictureBox.line` — `line(x1 as Num, y1 as Num, x2 as Num, y2 as Num)`. Draws a line (in the pen's colour, or the colour given); the pen moves to its end.
-- `line(_,_,_,_,_)` → `gui/toolkit.PictureBox.line` — `line(x1 as Num, y1 as Num, x2 as Num, y2 as Num, color as Color)`. Draws a line (in the pen's colour, or the colour given); the pen moves to its end.
-- `box(_,_,_,_)` → `gui/toolkit.PictureBox.box` — `box(x as Num, y as Num, width as Num, height as Num)`. Draws a rectangle's outline (in the pen's colour, or the colour given).
-- `box(_,_,_,_,_)` → `gui/toolkit.PictureBox.box` — `box(x as Num, y as Num, width as Num, height as Num, color as Color)`. Draws a rectangle's outline (in the pen's colour, or the colour given).
-- `fillBox(_,_,_,_)` → `gui/toolkit.PictureBox.fillBox` — `fillBox(x as Num, y as Num, width as Num, height as Num)`. Fills a rectangle (in the pen's colour, or the colour given).
-- `fillBox(_,_,_,_,_)` → `gui/toolkit.PictureBox.fillBox` — `fillBox(x as Num, y as Num, width as Num, height as Num, color as Color)`. Fills a rectangle (in the pen's colour, or the colour given).
-- `circle(_,_,_)` → `gui/toolkit.PictureBox.circle` — `circle(x as Num, y as Num, radius as Num)`. Draws a circle's outline around (x, y) (in the pen's colour, or the colour given).
-- `circle(_,_,_,_)` → `gui/toolkit.PictureBox.circle` — `circle(x as Num, y as Num, radius as Num, color as Color)`. Draws a circle's outline around (x, y) (in the pen's colour, or the colour given).
-- `fillCircle(_,_,_)` → `gui/toolkit.PictureBox.fillCircle` — `fillCircle(x as Num, y as Num, radius as Num)`. Fills a circle around (x, y) (in the pen's colour, or the colour given).
-- `fillCircle(_,_,_,_)` → `gui/toolkit.PictureBox.fillCircle` — `fillCircle(x as Num, y as Num, radius as Num, color as Color)`. Fills a circle around (x, y) (in the pen's colour, or the colour given).
-- `point(_,_)` → `gui/toolkit.PictureBox.point` — `point(x as Num, y as Num)`. Sets one pixel (in the pen's colour, or the colour given); the pen moves there.
-- `point(_,_,_)` → `gui/toolkit.PictureBox.point` — `point(x as Num, y as Num, color as Color)`. Sets one pixel (in the pen's colour, or the colour given); the pen moves there.
-- `drawText(_)` → `gui/toolkit.PictureBox.drawText` — `drawText(text as String)`. Writes text at the pen's position; the pen moves to the start of the next line.
-- `refresh()` → `gui/toolkit.PictureBox.refresh` — `refresh()`. Asks for the drawing again (`onPaint`).
-- `onPaint(_)` → `gui/toolkit.PictureBox.onPaint` — `onPaint(fn as Fn(PictureBoxPaintEvent))`. The box needs its drawing: it was first laid out, changed size, or `refresh()` was called.
-
-## Line (class is Widget, import "gui/toolkit")
-
-A line across the widget's box: horizontal, vertical, or diagonal down (top left to bottom right) or up (bottom left to top right).
-
-- `static new()` (Wren) — `new()`. Makes a line that crosses its box that way (horizontally by default).
-- `static new(_)` (Wren) — `new(direction as "horizontal" or "vertical" or "down" or "up")`. Makes a line that crosses its box that way (horizontally by default).
-- `direction` (Wren) — `direction as "horizontal" or "vertical" or "down" or "up"`. Sets which way the line crosses its box.
-- `direction=(_)` (Wren) — `direction=(value as "horizontal" or "vertical" or "down" or "up")`. Sets which way the line crosses its box.
-- `strokeColor` (Wren) — `strokeColor as Color`. Sets the line's colour.
-- `strokeColor=(_)` (Wren) — `strokeColor=(value as Color)`. Sets the line's colour.
-- `strokeWidth` (Wren) — `strokeWidth as Num`. Sets the line's width, in pixels (at least 1).
-- `strokeWidth=(_)` (Wren) — `strokeWidth=(value as Num)`. Sets the line's width, in pixels (at least 1).
-- `direction(_)` → `gui/toolkit.Line.direction` — `direction(value as "horizontal" or "vertical" or "down" or "up")`. Sets which way the line crosses its box.
-- `getDirection()` → `gui/toolkit.Line.getDirection` — `getDirection() as "horizontal" or "vertical" or "down" or "up"`. Which way the line crosses its box.
-- `strokeColor(_)` → `gui/toolkit.Line.strokeColor` — `strokeColor(value as Color)`. Sets the line's colour.
-- `getStrokeColor()` → `gui/toolkit.Line.getStrokeColor` — `getStrokeColor() as Color`. The line's colour.
-- `strokeWidth(_)` → `gui/toolkit.Line.strokeWidth` — `strokeWidth(value as Num)`. Sets the line's width, in pixels (at least 1).
-- `getStrokeWidth()` → `gui/toolkit.Line.getStrokeWidth` — `getStrokeWidth() as Num`. The line's width, in pixels.
-
-## Shape (class is Widget, import "gui/toolkit")
-
-A drawn figure — rectangle, square, oval, circle, or a rounded rectangle or square — with a fill and an outline. The square kinds are centred in the widget's box; the outline is drawn inside it.
-
-- `static new()` (Wren) — `new()`. Makes a shape of that figure (a rectangle by default).
-- `static new(_)` (Wren) — `new(figure as "rectangle" or "square" or "oval" or "circle" or "roundedRectangle" or "roundedSquare")`. Makes a shape of that figure (a rectangle by default).
-- `figure` (Wren) — `figure as "rectangle" or "square" or "oval" or "circle" or "roundedRectangle" or "roundedSquare"`. Sets the figure drawn.
-- `figure=(_)` (Wren) — `figure=(value as "rectangle" or "square" or "oval" or "circle" or "roundedRectangle" or "roundedSquare")`. Sets the figure drawn.
-- `fillColor` (Wren) — `fillColor as Color or Null`. Fills the inside with a colour (null: the inside stays transparent).
-- `fillColor=(_)` (Wren) — `fillColor=(value as Color)`. Fills the inside with a colour (null: the inside stays transparent).
-- `strokeColor` (Wren) — `strokeColor as Color or Null`. Sets the outline's colour (null: no outline).
-- `strokeColor=(_)` (Wren) — `strokeColor=(value as Color)`. Sets the outline's colour (null: no outline).
-- `strokeWidth` (Wren) — `strokeWidth as Num`. Sets the outline's width, in pixels (at least 1).
-- `strokeWidth=(_)` (Wren) — `strokeWidth=(value as Num)`. Sets the outline's width, in pixels (at least 1).
-- `figure(_)` → `gui/toolkit.Shape.figure` — `figure(value as "rectangle" or "square" or "oval" or "circle" or "roundedRectangle" or "roundedSquare")`. Sets the figure drawn.
-- `getFigure()` → `gui/toolkit.Shape.getFigure` — `getFigure() as "rectangle" or "square" or "oval" or "circle" or "roundedRectangle" or "roundedSquare"`. The figure drawn.
-- `fillColor()` → `gui/toolkit.Shape.fillColor` — `fillColor()`. Fills the inside with a colour (null: the inside stays transparent).
-- `fillColor(_)` → `gui/toolkit.Shape.fillColor` — `fillColor(value as Color)`. Fills the inside with a colour (null: the inside stays transparent).
-- `getFillColor()` → `gui/toolkit.Shape.getFillColor` — `getFillColor() as Color or Null`. The inside's colour, or null when it is transparent.
-- `strokeColor()` → `gui/toolkit.Shape.strokeColor` — `strokeColor()`. Sets the outline's colour (null: no outline).
-- `strokeColor(_)` → `gui/toolkit.Shape.strokeColor` — `strokeColor(value as Color)`. Sets the outline's colour (null: no outline).
-- `getStrokeColor()` → `gui/toolkit.Shape.getStrokeColor` — `getStrokeColor() as Color or Null`. The outline's colour, or null when there is none.
-- `strokeWidth(_)` → `gui/toolkit.Shape.strokeWidth` — `strokeWidth(value as Num)`. Sets the outline's width, in pixels (at least 1).
-- `getStrokeWidth()` → `gui/toolkit.Shape.getStrokeWidth` — `getStrokeWidth() as Num`. The outline's width, in pixels.
-
-## Img (class is Image, import "gui/toolkit")
-
-A lazily loaded picture that fits its box (pixel art stays crisp).
-
-- `static new()` (Wren) — `new()`. Makes an empty picture.
-- `src()` → `gui/toolkit.Img.src` — `src()`. Shows the picture at `value` (null: none).
-- `src(_)` → `gui/toolkit.Img.src` — `src(value as String)`. Shows the picture at `value` (null: none).
-- `bindSrc(_)` (Wren) — `bindSrc(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `src()` that follows a signal.
-
 ## Link (class is Widget, import "gui/toolkit")
 
 A link that opens an address (a web page, a yore: address) when clicked.
@@ -3255,14 +3458,6 @@ A link that opens an address (a web page, a yore: address) when clicked.
 - `static new(_)` (Wren) — `new(href as String)`. Makes a link to `href` showing `text`.
 - `static new(_,_)` (Wren) — `new(href as String, text as String)`. Makes a link to `href` showing `text`.
 - `static new(_,_,_)` (Wren) — `new(href as String, text as String, options as LinkOptions)`. Makes a link to `href` showing `text`.
-
-## LcdDevice (class is Box, import "gui/toolkit")
-
-A handheld toy with a 48×32 LCD and three buttons, A, B and C (Tama). Draw on its `screen` — a Canvas — and hear its buttons with `onAction`.
-
-- `static new()` (Wren) — `new()`. The device, its screen blank.
-- `screen()` → `gui/toolkit.LcdDevice.screen` — `screen() as Canvas`. The 48×32 screen: a pixelated Canvas to draw on.
-- `onAction(_)` → `gui/toolkit.LcdDevice.onAction` — `onAction(fn as Fn(LcdDeviceActionEvent))`. A button was pressed: "A", "B" or "C".
 
 ## ListDetail (class is SplitView, import "gui/toolkit")
 
@@ -3899,20 +4094,39 @@ Where the pointer was when it entered or left a widget (x, y).
 - `x` — `x as Num`. Where the pointer was, in pixels from the left of the window.
 - `y` — `y as Num`. Where the pointer was, in pixels from the top of the window.
 
-## CanvasPaintEvent (value, import "gui/toolkit")
+## PointerPressSample (value, import "gui/toolkit")
 
-What a Canvas's Paint event carries.
+A press on a widget: the pointer's details, the widget's box, and the modifier keys held.
 
-- `painter` — `painter as Painter`. Draws this frame of the canvas's picture (only during this event).
+- `type` — `type as String`. The kind of event.
+- `id` — `id as Num`. The widget's id.
+- `phase` — `phase as "down" or "move" or "up" or "cancel" or "enter" or "leave"`. "down", "move", "up", "cancel", "enter" or "leave".
+- `pointerId` — `pointerId as Num`. Which pointer (one per finger or pen).
+- `pointerType` — `pointerType as "mouse" or "touch" or "pen" or "unknown"`. "mouse", "touch", "pen" or "unknown".
+- `primary` — `primary as Bool`. It is the primary pointer (the mouse, or the first finger).
+- `button` — `button as Num`. The button that changed: 0 primary, 1 middle, 2 secondary.
+- `buttons` — `buttons as Num`. The buttons held, as bits (1 primary, 2 secondary, 4 middle).
+- `detail` — `detail as Num or Null`. The click count (2 for a double-click), where the platform has one.
+- `clientX` — `clientX as Num`. Where the pointer was, in pixels from the left of the window.
+- `clientY` — `clientY as Num`. Where the pointer was, in pixels from the top of the window.
+- `movementX` — `movementX as Num`. How far it moved across since the last event.
+- `movementY` — `movementY as Num`. How far it moved down since the last event.
+- `pressure` — `pressure as Num`. A pen's pressure, 0 to 1.
+- `bounds` — `bounds as Rect`. The widget's rectangle when it happened.
+- `modifiers` — `modifiers as EventModifiers`. The modifier keys held.
+- `left` — `left as Num`. The left edge, in pixels.
+- `top` — `top as Num`. The top edge, in pixels.
+- `right` — `right as Num`. The right edge, in pixels.
+- `bottom` — `bottom as Num`. The bottom edge, in pixels.
+- `width` — `width as Num`. The width, in pixels.
+- `height` — `height as Num`. The height, in pixels.
+- `ctrl` — `ctrl as Bool`. Control is held.
+- `meta` — `meta as Bool`. Command (or the Windows key) is held.
+- `alt` — `alt as Bool`. Alt (Option) is held.
+- `shift` — `shift as Bool`. Shift is held.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## CanvasUpdateEvent (value, import "gui/toolkit")
-
-What a Canvas's Update event carries.
-
-- `elapsed` — `elapsed as Num`. Seconds since the last Update (0 the first time).
-- `now` — `now as Num`. When this frame started, in milliseconds on the desktop's clock.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+- `preventDefault()` (Wren) — `preventDefault()`. Stops what the event does by default (a key's typing, a click's action). From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
+- `consume()` (Wren) — `consume()`. Stops the event reaching the widgets around this one. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
 
 ## TextRange (value, import "gui/toolkit")
 
@@ -4002,6 +4216,28 @@ What a Widget's Link event carries.
 - `href` — `href as String`. Handle a click on a link in this widget's content. Without a handler a styled-text link opens through the desktop's URL handler.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## WidgetPointerEvent (value, import "gui/toolkit")
+
+What a Widget's Pointer event carries.
+
+- `type` — `type as String`. The kind of event.
+- `id` — `id as Num`. The widget's id.
+- `phase` — `phase as "down" or "move" or "up" or "cancel" or "enter" or "leave"`. "down", "move", "up", "cancel", "enter" or "leave".
+- `pointerId` — `pointerId as Num`. Which pointer (one per finger or pen).
+- `pointerType` — `pointerType as "mouse" or "touch" or "pen" or "unknown"`. "mouse", "touch", "pen" or "unknown".
+- `primary` — `primary as Bool`. It is the primary pointer (the mouse, or the first finger).
+- `button` — `button as Num`. The button that changed: 0 primary, 1 middle, 2 secondary.
+- `buttons` — `buttons as Num`. The buttons held, as bits (1 primary, 2 secondary, 4 middle).
+- `detail` — `detail as Num or Null`. The click count (2 for a double-click), where the platform has one.
+- `clientX` — `clientX as Num`. Where the pointer was, in pixels from the left of the window.
+- `clientY` — `clientY as Num`. Where the pointer was, in pixels from the top of the window.
+- `movementX` — `movementX as Num`. How far it moved across since the last event.
+- `movementY` — `movementY as Num`. How far it moved down since the last event.
+- `pressure` — `pressure as Num`. A pen's pressure, 0 to 1.
+- `bounds` — `bounds as Rect`. The widget's rectangle when it happened.
+- `modifiers` — `modifiers as EventModifiers`. The modifier keys held.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## WidgetFocusEvent (value, import "gui/toolkit")
 
 What a Widget's Focus event carries.
@@ -4054,17 +4290,31 @@ What a Widget's Resize event carries.
 - `height` — `height as Num`. The height, in pixels.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## WidgetDragEvent (value, import "gui/toolkit")
+
+What a Widget's Drag event carries.
+
+- `type` — `type as String`. The kind of event.
+- `id` — `id as Num`. The widget's id.
+- `phase` — `phase as "start" or "move" or "end" or "cancel"`. "start", "move", "end" or "cancel".
+- `pointerId` — `pointerId as Num`. Which pointer (one per finger or pen).
+- `pointerType` — `pointerType as "mouse" or "touch" or "pen" or "unknown"`. "mouse", "touch", "pen" or "unknown".
+- `startX` — `startX as Num`. Where the drag started, across the window.
+- `startY` — `startY as Num`. Where the drag started, down the window.
+- `clientX` — `clientX as Num`. Where the pointer is, across the window.
+- `clientY` — `clientY as Num`. Where the pointer is, down the window.
+- `deltaX` — `deltaX as Num`. How far it has moved across since the start.
+- `deltaY` — `deltaY as Num`. How far it has moved down since the start.
+- `stepX` — `stepX as Num`. How far it moved across since the last event.
+- `stepY` — `stepY as Num`. How far it moved down since the last event.
+- `bounds` — `bounds as Rect`. The widget's rectangle when it happened.
+- `modifiers` — `modifiers as EventModifiers`. The modifier keys held.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## OverlayDismissEvent (value, import "gui/toolkit")
 
 What a Overlay's Dismiss event carries.
 
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## CanvasPointerLockChangeEvent (value, import "gui/toolkit")
-
-What a Canvas's PointerLockChange event carries.
-
-- `locked` — `locked as Bool`. The canvas captured the pointer, or gave it back.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## CheckControlChangeEvent (value, import "gui/toolkit")
@@ -4113,31 +4363,6 @@ What a TextControl's Commit event carries.
 What a TextControl's BlurValue event carries.
 
 - `value` — `value as String`. The field lost the focus: its text.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## ImageLoadEvent (value, import "gui/toolkit")
-
-What a Image's Load event carries.
-
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## ImageErrorEvent (value, import "gui/toolkit")
-
-What a Image's Error event carries.
-
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## PictureBoxPaintEvent (value, import "gui/toolkit")
-
-What a PictureBox's Paint event carries.
-
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## LcdDeviceActionEvent (value, import "gui/toolkit")
-
-What a LcdDevice's Action event carries.
-
-- `action` — `action as "A" or "B" or "C"`. A button was pressed: "A", "B" or "C".
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## ColorPickerOpenEvent (value, import "gui/toolkit")

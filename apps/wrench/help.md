@@ -1457,7 +1457,7 @@ event's `painter` (import what you draw with from `gui/drawing`). With
 ```wren
 import "gui/form" for Form
 import "gui/drawing" for Paint, Bounds, Border
-import "gui/toolkit" for CanvasPaintEvent, Canvas
+import "gui/pictures" for CanvasPaintEvent, Canvas
 import "std/color" for Color
 
 class Form1 is Form {

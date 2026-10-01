@@ -881,7 +881,7 @@ export class Painter {
    *
    * @example
    * ```wren
-   * import "gui/toolkit" for Canvas
+   * import "gui/pictures" for Canvas
    * import "std/color" for Color
    * var canvas = Canvas.new()
    * canvas.onPaint {|e| e.painter.clear(Color.window) }
@@ -937,7 +937,7 @@ export class Painter {
    *
    * @example
    * ```wren
-   * import "gui/toolkit" for Canvas
+   * import "gui/pictures" for Canvas
    * import "gui/drawing" for Paint
    * import "std/color" for Color
    * var dot = Paint.new().color(Color.accent)
@@ -964,7 +964,7 @@ export class Painter {
    *
    * @example
    * ```wren
-   * import "gui/toolkit" for Canvas
+   * import "gui/pictures" for Canvas
    * import "gui/drawing" for Paint, Path
    * var star = Path.new().moveTo(50, 0).lineTo(61, 35).lineTo(98, 35).lineTo(68, 57).lineTo(79, 91).lineTo(50, 70).lineTo(21, 91).lineTo(32, 57).lineTo(2, 35).lineTo(39, 35).close()
    * Canvas.new().onPaint {|e| e.painter.drawPath(star, Paint.new()) }
@@ -982,7 +982,7 @@ export class Painter {
    *
    * @example
    * ```wren
-   * import "gui/toolkit" for Canvas
+   * import "gui/pictures" for Canvas
    * import "gui/drawing" for Border, Bounds
    * import "std/color" for Color
    * Canvas.new().onPaint {|e|
@@ -1030,7 +1030,7 @@ export class Painter {
    *
    * @example
    * ```wren
-   * import "gui/toolkit" for Canvas
+   * import "gui/pictures" for Canvas
    * import "gui/drawing" for Bitmap
    * import "system/files" for Files
    * var dot = Bitmap.new(Files.readBlob("/Home/Pictures/dot.png"))

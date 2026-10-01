@@ -103,7 +103,8 @@ Set `animate` and an Update event comes before each Paint: move things on in
 Update, draw them in Paint.
 
 ```wren
-import "gui/toolkit" for Window, Canvas
+import "gui/toolkit" for Window
+import "gui/pictures" for Canvas
 import "gui/drawing" for Paint, Path
 import "std/color" for Color
 

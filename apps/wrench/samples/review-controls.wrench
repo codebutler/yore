@@ -126,7 +126,8 @@ userControls:
         props:
           text: "0 / 5"
     code: |
-      import "gui/toolkit" for PressSample, Icon
+      import "gui/toolkit" for PressSample
+      import "gui/pictures" for Icon
       import "std/color" for Color
 
       // A row of five stars and the score they add up to. The stars share one

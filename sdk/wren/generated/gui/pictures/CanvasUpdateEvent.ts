@@ -5,8 +5,8 @@ import { classRef, defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 
 export const CanvasUpdateEvent = defineValue("CanvasUpdateEvent", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.CanvasUpdateEvent",
+  module: "gui/pictures",
+  wire: "gui/pictures.CanvasUpdateEvent",
   description: "What a Canvas's Update event carries.",
   docs: "",
   typeParams: [{ name: "T", bound: "Canvas" }],

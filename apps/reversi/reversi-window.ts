@@ -42,7 +42,7 @@ export interface ReversiDriver {
 
 export function createReversiDriver(container: Box, callbacks: ReversiCallbacks): ReversiDriver {
   const board = new Box()
-    .cols(8)
+    .gridCols(8)
     .gap(0)
     .border(fg(0.6), 2)
     .background(accent(0.1))

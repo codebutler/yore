@@ -2352,23 +2352,37 @@ export type WidgetEvent =
       readonly visible: boolean;
     }
   | {
+      /** The kind of event. */
       readonly type: "pointer";
+      /** The widget's id. */
       readonly id: WidgetId;
+      /** "down", "move", "up", "cancel", "enter" or "leave". */
       readonly phase: "down" | "move" | "up" | "cancel" | "enter" | "leave";
+      /** Which pointer (one per finger or pen). */
       readonly pointerId: number;
+      /** "mouse", "touch", "pen" or "unknown". */
       readonly pointerType: "mouse" | "touch" | "pen" | "unknown";
+      /** It is the primary pointer (the mouse, or the first finger). */
       readonly primary: boolean;
+      /** The button that changed: 0 primary, 1 middle, 2 secondary. */
       readonly button: number;
+      /** The buttons held, as bits (1 primary, 2 secondary, 4 middle). */
       readonly buttons: number;
-      /** Native click count for popup/guest protocols that distinguish
-       * single and multiple presses. */
+      /** The click count (2 for a double-click), where the platform has one. */
       readonly detail?: number;
+      /** Where the pointer was, in pixels from the left of the window. */
       readonly clientX: number;
+      /** Where the pointer was, in pixels from the top of the window. */
       readonly clientY: number;
+      /** How far it moved across since the last event. */
       readonly movementX: number;
+      /** How far it moved down since the last event. */
       readonly movementY: number;
+      /** A pen's pressure, 0 to 1. */
       readonly pressure: number;
+      /** The widget's rectangle when it happened. */
       readonly bounds: Rect;
+      /** The modifier keys held. */
       readonly modifiers: EventModifiers;
     }
   | {
@@ -2392,20 +2406,35 @@ export type WidgetEvent =
       readonly modifiers: EventModifiers;
     }
   | {
+      /** The kind of event. */
       readonly type: "drag";
+      /** The widget's id. */
       readonly id: WidgetId;
+      /** "start", "move", "end" or "cancel". */
       readonly phase: "start" | "move" | "end" | "cancel";
+      /** Which pointer (one per finger or pen). */
       readonly pointerId: number;
+      /** "mouse", "touch", "pen" or "unknown". */
       readonly pointerType: "mouse" | "touch" | "pen" | "unknown";
+      /** Where the drag started, across the window. */
       readonly startX: number;
+      /** Where the drag started, down the window. */
       readonly startY: number;
+      /** Where the pointer is, across the window. */
       readonly clientX: number;
+      /** Where the pointer is, down the window. */
       readonly clientY: number;
+      /** How far it has moved across since the start. */
       readonly deltaX: number;
+      /** How far it has moved down since the start. */
       readonly deltaY: number;
+      /** How far it moved across since the last event. */
       readonly stepX: number;
+      /** How far it moved down since the last event. */
       readonly stepY: number;
+      /** The widget's rectangle when it happened. */
       readonly bounds: Rect;
+      /** The modifier keys held. */
       readonly modifiers: EventModifiers;
     };
 

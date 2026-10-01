@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const ImgDesign: DesignerControl = {
   widget: "Img",
-  module: "gui/toolkit",
+  module: "gui/pictures",
   file: "sdk/gui/internal/widgets/img.ts",
   category: "Pictures",
   icon: "images",

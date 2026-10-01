@@ -3,14 +3,14 @@
 
 import { ctor, defineClass, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Widget } from "./Widget.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const Icon = defineClass("Icon", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.Icon",
+  module: "gui/pictures",
+  wire: "gui/pictures.Icon",
   description:
     'A pixel icon from the desktop\'s glyph set ("folder", "play", …), tinted in the text colour.',
-  docs: '```wren\nimport "gui/toolkit" for Icon\nvar glyph = Icon.new("folder")\nglyph.name("folder-open")\n```',
+  docs: '```wren\nimport "gui/pictures" for Icon\nvar glyph = Icon.new("folder")\nglyph.name("folder-open")\n```',
   extends: Widget,
   constructors: {
     new: ctor(

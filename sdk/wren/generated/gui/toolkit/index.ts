@@ -3,7 +3,6 @@
 
 import type { AnyDesc } from "../../../bindings/define.ts";
 import { Toolkit } from "./Toolkit.ts";
-import { AssistantCharacter } from "./AssistantCharacter.ts";
 import { FieldGroup } from "./FieldGroup.ts";
 import { Grid } from "./Grid.ts";
 import { Heading } from "./Heading.ts";
@@ -21,7 +20,6 @@ import { Box } from "./Box.ts";
 import { Column } from "./Column.ts";
 import { Row } from "./Row.ts";
 import { Button } from "./Button.ts";
-import { Canvas } from "./Canvas.ts";
 import { Checkbox } from "./Checkbox.ts";
 import { CheckControl } from "./CheckControl.ts";
 import { TextControl } from "./TextControl.ts";
@@ -29,16 +27,8 @@ import { CodeBlock } from "./CodeBlock.ts";
 import { PrintHost } from "./PrintHost.ts";
 import { FieldLabel } from "./FieldLabel.ts";
 import { FormRow } from "./FormRow.ts";
-import { Glyph } from "./Glyph.ts";
-import { Icon } from "./Icon.ts";
-import { Image } from "./Image.ts";
 import { GroupBox } from "./GroupBox.ts";
-import { PictureBox } from "./PictureBox.ts";
-import { Line } from "./Line.ts";
-import { Shape } from "./Shape.ts";
-import { Img } from "./Img.ts";
 import { Link } from "./Link.ts";
-import { LcdDevice } from "./LcdDevice.ts";
 import { ListDetail } from "./ListDetail.ts";
 import { Panel } from "./Panel.ts";
 import { Style } from "./Style.ts";
@@ -84,8 +74,7 @@ import { KeyStrokeSample } from "./KeyStrokeSample.ts";
 import { KeySample } from "./KeySample.ts";
 import { MouseSample } from "./MouseSample.ts";
 import { HoverSample } from "./HoverSample.ts";
-import { CanvasPaintEvent } from "./CanvasPaintEvent.ts";
-import { CanvasUpdateEvent } from "./CanvasUpdateEvent.ts";
+import { PointerPressSample } from "./PointerPressSample.ts";
 import { TextRange } from "./TextRange.ts";
 import { TextControlKeySample } from "./TextControlKeySample.ts";
 import { ColorChange } from "./ColorChange.ts";
@@ -96,14 +85,15 @@ import { QuickOpenPick } from "./QuickOpenPick.ts";
 import { FieldGroupSubmitEvent } from "./FieldGroupSubmitEvent.ts";
 import { SliderInputEvent } from "./SliderInputEvent.ts";
 import { WidgetLinkEvent } from "./WidgetLinkEvent.ts";
+import { WidgetPointerEvent } from "./WidgetPointerEvent.ts";
 import { WidgetFocusEvent } from "./WidgetFocusEvent.ts";
 import { WidgetBlurEvent } from "./WidgetBlurEvent.ts";
 import { WidgetFocusChangeEvent } from "./WidgetFocusChangeEvent.ts";
 import { WidgetHoverChangeEvent } from "./WidgetHoverChangeEvent.ts";
 import { WidgetWheelEvent } from "./WidgetWheelEvent.ts";
 import { WidgetResizeEvent } from "./WidgetResizeEvent.ts";
+import { WidgetDragEvent } from "./WidgetDragEvent.ts";
 import { OverlayDismissEvent } from "./OverlayDismissEvent.ts";
-import { CanvasPointerLockChangeEvent } from "./CanvasPointerLockChangeEvent.ts";
 import { CheckControlChangeEvent } from "./CheckControlChangeEvent.ts";
 import { TextControlValueEvent } from "./TextControlValueEvent.ts";
 import { TextControlInputEvent } from "./TextControlInputEvent.ts";
@@ -111,10 +101,6 @@ import { TextControlEnterEvent } from "./TextControlEnterEvent.ts";
 import { TextControlEscapeEvent } from "./TextControlEscapeEvent.ts";
 import { TextControlCommitEvent } from "./TextControlCommitEvent.ts";
 import { TextControlBlurValueEvent } from "./TextControlBlurValueEvent.ts";
-import { ImageLoadEvent } from "./ImageLoadEvent.ts";
-import { ImageErrorEvent } from "./ImageErrorEvent.ts";
-import { PictureBoxPaintEvent } from "./PictureBoxPaintEvent.ts";
-import { LcdDeviceActionEvent } from "./LcdDeviceActionEvent.ts";
 import { ColorPickerOpenEvent } from "./ColorPickerOpenEvent.ts";
 import { SearchFieldInputEvent } from "./SearchFieldInputEvent.ts";
 import { SearchFieldEnterEvent } from "./SearchFieldEnterEvent.ts";
@@ -127,7 +113,6 @@ import { ListboxDismissEvent } from "./ListboxDismissEvent.ts";
 import { PopoverDismissEvent } from "./PopoverDismissEvent.ts";
 export {
   Toolkit,
-  AssistantCharacter,
   FieldGroup,
   Grid,
   Heading,
@@ -145,7 +130,6 @@ export {
   Column,
   Row,
   Button,
-  Canvas,
   Checkbox,
   CheckControl,
   TextControl,
@@ -153,16 +137,8 @@ export {
   PrintHost,
   FieldLabel,
   FormRow,
-  Glyph,
-  Icon,
-  Image,
   GroupBox,
-  PictureBox,
-  Line,
-  Shape,
-  Img,
   Link,
-  LcdDevice,
   ListDetail,
   Panel,
   Style,
@@ -208,8 +184,7 @@ export {
   KeySample,
   MouseSample,
   HoverSample,
-  CanvasPaintEvent,
-  CanvasUpdateEvent,
+  PointerPressSample,
   TextRange,
   TextControlKeySample,
   ColorChange,
@@ -220,14 +195,15 @@ export {
   FieldGroupSubmitEvent,
   SliderInputEvent,
   WidgetLinkEvent,
+  WidgetPointerEvent,
   WidgetFocusEvent,
   WidgetBlurEvent,
   WidgetFocusChangeEvent,
   WidgetHoverChangeEvent,
   WidgetWheelEvent,
   WidgetResizeEvent,
+  WidgetDragEvent,
   OverlayDismissEvent,
-  CanvasPointerLockChangeEvent,
   CheckControlChangeEvent,
   TextControlValueEvent,
   TextControlInputEvent,
@@ -235,10 +211,6 @@ export {
   TextControlEscapeEvent,
   TextControlCommitEvent,
   TextControlBlurValueEvent,
-  ImageLoadEvent,
-  ImageErrorEvent,
-  PictureBoxPaintEvent,
-  LcdDeviceActionEvent,
   ColorPickerOpenEvent,
   SearchFieldInputEvent,
   SearchFieldEnterEvent,
@@ -251,13 +223,12 @@ export {
   PopoverDismissEvent,
 };
 
-/** `import "gui/toolkit" for Toolkit, AssistantCharacter, FieldGroup, Grid, Heading, Fieldset, Legend, Article, Radio, InlineCode, Progress, Slider, Widget, Surface, Overlay, Box, Column, Row, Button, Canvas, Checkbox, CheckControl, TextControl, CodeBlock, PrintHost, FieldLabel, FormRow, Glyph, Icon, Image, GroupBox, PictureBox, Line, Shape, Img, Link, LcdDevice, ListDetail, Panel, Style, ColorPicker, ColorPickerPanel, Paragraph, SearchField, SectionHeader, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Label, Span, GhostButton, Input, Listbox, QuickOpen, Popover, IconButton, SplitView, Bold, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, WordSample, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, CanvasPaintEvent, CanvasUpdateEvent, TextRange, TextControlKeySample, ColorChange, PageSetup, ListboxRowSample, ListboxDismissRequest, QuickOpenPick, FieldGroupSubmitEvent, SliderInputEvent, WidgetLinkEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, OverlayDismissEvent, CanvasPointerLockChangeEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, ImageLoadEvent, ImageErrorEvent, PictureBoxPaintEvent, LcdDeviceActionEvent, ColorPickerOpenEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent, PopoverDismissEvent` */
+/** `import "gui/toolkit" for Toolkit, FieldGroup, Grid, Heading, Fieldset, Legend, Article, Radio, InlineCode, Progress, Slider, Widget, Surface, Overlay, Box, Column, Row, Button, Checkbox, CheckControl, TextControl, CodeBlock, PrintHost, FieldLabel, FormRow, GroupBox, Link, ListDetail, Panel, Style, ColorPicker, ColorPickerPanel, Paragraph, SearchField, SectionHeader, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Label, Span, GhostButton, Input, Listbox, QuickOpen, Popover, IconButton, SplitView, Bold, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, WordSample, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, PointerPressSample, TextRange, TextControlKeySample, ColorChange, PageSetup, ListboxRowSample, ListboxDismissRequest, QuickOpenPick, FieldGroupSubmitEvent, SliderInputEvent, WidgetLinkEvent, WidgetPointerEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, WidgetDragEvent, OverlayDismissEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, ColorPickerOpenEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent, PopoverDismissEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
   descriptors: [
     Toolkit,
-    AssistantCharacter,
     FieldGroup,
     Grid,
     Heading,
@@ -275,7 +246,6 @@ export const MODULE = {
     Column,
     Row,
     Button,
-    Canvas,
     Checkbox,
     CheckControl,
     TextControl,
@@ -283,16 +253,8 @@ export const MODULE = {
     PrintHost,
     FieldLabel,
     FormRow,
-    Glyph,
-    Icon,
-    Image,
     GroupBox,
-    PictureBox,
-    Line,
-    Shape,
-    Img,
     Link,
-    LcdDevice,
     ListDetail,
     Panel,
     Style,
@@ -338,8 +300,7 @@ export const MODULE = {
     KeySample,
     MouseSample,
     HoverSample,
-    CanvasPaintEvent,
-    CanvasUpdateEvent,
+    PointerPressSample,
     TextRange,
     TextControlKeySample,
     ColorChange,
@@ -350,14 +311,15 @@ export const MODULE = {
     FieldGroupSubmitEvent,
     SliderInputEvent,
     WidgetLinkEvent,
+    WidgetPointerEvent,
     WidgetFocusEvent,
     WidgetBlurEvent,
     WidgetFocusChangeEvent,
     WidgetHoverChangeEvent,
     WidgetWheelEvent,
     WidgetResizeEvent,
+    WidgetDragEvent,
     OverlayDismissEvent,
-    CanvasPointerLockChangeEvent,
     CheckControlChangeEvent,
     TextControlValueEvent,
     TextControlInputEvent,
@@ -365,10 +327,6 @@ export const MODULE = {
     TextControlEscapeEvent,
     TextControlCommitEvent,
     TextControlBlurValueEvent,
-    ImageLoadEvent,
-    ImageErrorEvent,
-    PictureBoxPaintEvent,
-    LcdDeviceActionEvent,
     ColorPickerOpenEvent,
     SearchFieldInputEvent,
     SearchFieldEnterEvent,

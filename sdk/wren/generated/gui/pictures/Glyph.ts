@@ -3,11 +3,11 @@
 
 import { ctor, defineClass, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Widget } from "./Widget.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const Glyph = defineClass("Glyph", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.Glyph",
+  module: "gui/pictures",
+  wire: "gui/pictures.Glyph",
   description:
     "A file's or an app's picture, drawn by the host from a spec (an icon, an image, a composite) at explicit sizes, with its alias, shared and syncing badges. Filer's and the desktop's icons are Glyphs.",
   docs: "",

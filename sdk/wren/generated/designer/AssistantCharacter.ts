@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const AssistantCharacterDesign: DesignerControl = {
   widget: "AssistantCharacter",
-  module: "gui/toolkit",
+  module: "gui/pictures",
   file: "sdk/gui/internal/widgets/assistant-character.ts",
   category: "Pictures",
   icon: "robot-face-happy",

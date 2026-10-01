@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const CanvasDesign: DesignerControl = {
   widget: "Canvas",
-  module: "gui/toolkit",
+  module: "gui/pictures",
   file: "sdk/gui/internal/widgets/canvas.ts",
   category: "Pictures",
   icon: "paint-brush",

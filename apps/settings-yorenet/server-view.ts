@@ -269,14 +269,14 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
 
     return panel(
       new Box()
-        .cols(2)
+        .gridCols(2)
         .gaps(4, 16)
         .size(13)
         .child(identityTile("Hostname", hostname))
         .child(pubkeyTile)
         .child(identityTile("Docroot", "/Home/Library/Web/Public")),
       new Box()
-        .cols(2)
+        .gridCols(2)
         .gaps(4, 16)
         .size(13)
         .child(

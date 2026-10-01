@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const ShapeDesign: DesignerControl = {
   widget: "Shape",
-  module: "gui/toolkit",
+  module: "gui/pictures",
   file: "sdk/gui/internal/widgets/shape.ts",
   category: "Pictures",
   icon: "wrench-shape",

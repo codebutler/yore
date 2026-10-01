@@ -287,6 +287,23 @@ export type PictureCommand =
       readonly paint: PaintSpec;
     }
   | {
+      readonly op: "oval";
+      readonly x: number;
+      readonly y: number;
+      readonly width: number;
+      readonly height: number;
+      readonly paint: PaintSpec;
+    }
+  | {
+      readonly op: "rrect";
+      readonly x: number;
+      readonly y: number;
+      readonly width: number;
+      readonly height: number;
+      readonly radii: CornerRadii;
+      readonly paint: PaintSpec;
+    }
+  | {
       /** Text whose TOP (not baseline) is at x, y. */
       readonly op: "text";
       readonly x: number;
@@ -308,6 +325,12 @@ export function replayPicture(backend: DrawingBackend, picture: readonly Picture
         break;
       case "circle":
         backend.drawCircle(c.x, c.y, c.radius, c.paint);
+        break;
+      case "oval":
+        backend.drawOval(c.x, c.y, c.width, c.height, c.paint);
+        break;
+      case "rrect":
+        backend.drawRRect(c.x, c.y, c.width, c.height, c.radii, c.paint);
         break;
       case "text":
         backend.drawText(c.text, c.x, c.y + backend.textAscent(c.font), c.paint, c.font);

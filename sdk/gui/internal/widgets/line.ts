@@ -1,14 +1,14 @@
-// Line — a line across the widget's box, painted as a closed Canvas scene
-// (shape-geom.ts) at the widget's own size.
+// Line — a line across the widget's box, painted at the widget's own size
+// (shape-geom.ts's pure geometry).
 
 import { Color } from "../../../std/color.ts";
 import type { CanvasPrimitive } from "../../../platform/renderer/types.ts";
-import { lineScene, type LineLook } from "../shape-geom.ts";
+import type { PictureCommand } from "../../../platform/drawing/surfaces.ts";
+import { linePicture, lineScene, type LineDirection } from "../shape-geom.ts";
 import { Drawn } from "./drawn.ts";
 import { colorPaint } from "./widget.ts";
 
-/** Which way a Line crosses its box. */
-export type LineDirection = LineLook["direction"];
+export type { LineDirection } from "../shape-geom.ts";
 
 /**
  * A line across the widget's box: horizontal, vertical, or diagonal down
@@ -79,6 +79,14 @@ export class Line extends Drawn {
   /** The line's width, in pixels. */
   getStrokeWidth(): number {
     return this.#strokeWidth;
+  }
+
+  protected picture(width: number, height: number): PictureCommand[] {
+    return linePicture(
+      { direction: this.#direction, color: this.#stroke.toString(), width: this.#strokeWidth },
+      width,
+      height,
+    );
   }
 
   protected scene(width: number, height: number): CanvasPrimitive[] {

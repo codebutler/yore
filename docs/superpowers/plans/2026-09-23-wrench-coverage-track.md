@@ -1206,7 +1206,7 @@ scene members.
 
 9. **Trivial, static or one-shot scenes — lowest risk, shrinks the caller
    count fast.** `shell/taskbar/tray.ts` (one tray-icon pixel blit),
-   `sdk/lib/fancytext.ts` (a static text-style preview), `sdk/gui/internal/
+   `sdk/gui/internal/
    widgets/drawn.ts` (`Shape`/`Line` — foundational but genuinely static, no
    `animate`), `apps/machines/backends/mock.ts` (a Playwright-only static
    test fixture, not user-facing — no parity screenshot needed beyond its
@@ -1214,7 +1214,12 @@ scene members.
    looks like a toy-shell game that should be here but **isn't** — it
    already draws through `CanvasSurface.blitPixels` (a separate, direct
    pixel path, confirmed not implemented over `.scene()`), so it needs
-   nothing from this stage.
+   nothing from this stage. **Note:** `sdk/lib/fancytext.ts` also looked like
+   a match (it calls `.scene(...)`) but **isn't** — it's `VectorCanvas.scene()`,
+   an unrelated SVG-node API (`VectorCanvasState`, not `CanvasPrimitive[]`)
+   on a different widget that merely shares the method name; confirmed via
+   the grep this stage's survey was built from (`'\.scene(\|bindScene('`)
+   being too broad. Nothing to migrate there.
 10. **Static-ish displays — low/moderate risk.** `apps/egg/render.ts` (the
     LCD scene builder — already named by Eric), `sdk/gui/internal/widgets/
     lcd-device.ts` (the `LcdDevice` widget itself — also named by Eric;
@@ -1253,7 +1258,29 @@ scene members.
     before assuming it needs the exact same port as everything else in this
     batch; it may need a different, smaller fix (a synchronous main-thread
     drawing path), not a worker-based one.
-13. **Delete `scene`/`bindScene`/`CanvasPrimitive`**, once slices 4–12 (every
+13. **Give design time a drawing thread, before the delete.** Batch 9 ported
+    `Shape`/`Line` (`sdk/gui/internal/widgets/drawn.ts`) to PictureBox's own
+    dual-route pattern: a `PictureCommand[]` picture in a program's drawing
+    thread when one exists, falling back to a `CanvasPrimitive[]` scene when
+    it doesn't — confirmed as exactly Wrench's and Slide's **design-time
+    preview**, since `setWindowDrawing` is only ever called from `hostForm`/
+    `Window.show` (i.e. only once a program is actually RUNNING; see
+    `sdk/gui/internal/window-drawing.ts`). `PictureBox`'s pen-drawing has the
+    identical fallback for the same reason (slice 12's note above). Slice 14
+    cannot delete `scene`/`bindScene`/`CanvasPrimitive` while this fallback is
+    still their last real caller. Before that slice: give the **design
+    surface itself** a drawing thread — one shared painter worker for the
+    designer (not one per Shape/Line/PictureBox instance; the same "single
+    shared system painter worker hosting many small canvases" idea batch 9
+    considered for tray/mock, scaled to one-per-design-surface-window instead
+    of one-per-widget), registered via `setWindowDrawing` on the design
+    window the same way `hostForm` registers the run window's. Once that
+    lands, `Drawn`/`PictureBox`'s `scene` branch has no remaining caller and
+    can be deleted in the SAME PR as this slice (not left for 14) — confirm
+    with `hasThread()` returning true at design time before removing it, and
+    re-run both the design-time and run-time visual-parity checks batch 9
+    used (Wrench's `tic-tac-toe.wrench` sample, Slide's author view).
+14. **Delete `scene`/`bindScene`/`CanvasPrimitive`**, once slices 4–13 (every
     wallpaper/saver/toy-shell app in stage 2 AND every remaining caller in
     stage 3) are confirmed by `grep` to be the last ones — `Canvas.scene`/
     `bindScene` from `sdk/gui/internal/widgets/canvas.ts`,

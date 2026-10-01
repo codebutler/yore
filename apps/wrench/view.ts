@@ -574,7 +574,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const { plan } = result;
     const lines = [
       `${plan.name} gets ${plan.controls.join(", ")}.`,
-      plan.handlers.length ? `Its handlers move with them: ${plan.handlers.join(", ")}.` : "",
+      plan.handlers.length
+        ? `Its handlers, and what only they use, move with them: ${plan.handlers.join(", ")}.`
+        : "",
       plan.forwarded.length
         ? `${p.forms.find((f) => f.id === formId)?.doc.form.name ?? "The form"}'s code goes through ${plan.instanceName}: ${plan.forwarded.map((f) => `${f.target} → ${plan.instanceName}.${f.name}`).join(", ")}.`
         : "",

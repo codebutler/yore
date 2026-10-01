@@ -156,8 +156,65 @@ describe("Make UserControl (F15.4)", () => {
     const r = planMakeUserControl(projectControls(p), p, "f_1", ["c_peoplerow"], "People");
     expect(r.ok).toBe(false);
     if (!r.ok) {
-      expect(r.reasons.some((x) => x.startsWith("addPersonButtonClick uses "))).toBe(true);
+      // Its helper addPerson_ would move with it, but uses the form's state.
+      expect(r.reasons.some((x) => x.startsWith("addPerson_ uses "))).toBe(true);
       expect(r.reasons.join("\n")).toContain("which stay on BillSplitter");
     }
+  });
+
+  test("a helper only the moving handler uses moves with it; one the form uses too does not", async () => {
+    const p = counterForm();
+    const form = p.forms[0]!;
+    const withHelper = (extra: string) => ({
+      ...p,
+      forms: [
+        {
+          ...form,
+          doc: setCode(
+            form.doc,
+            form.doc.code
+              .replace(
+                "label1.text = (Num.fromString(label1.text) + 1).toString",
+                "label1.text = next_.toString",
+              )
+              .replace(
+                "\n}\n",
+                `\n  next_ { step_(Num.fromString(label1.text)) }\n  step_(n) { n + 1 }\n${extra}}\n`,
+              ),
+          ),
+        },
+      ],
+    });
+    const moving = planMakeUserControl(
+      projectControls(p),
+      withHelper(""),
+      form.id,
+      ["c_count", "c_plus"],
+      "Counter",
+    );
+    expect(moving.ok).toBe(true);
+    if (!moving.ok) return;
+    // Both helpers go, the one the other calls included.
+    expect(moving.plan.handlers).toEqual(["plusClick", "next_", "step_"]);
+    const uc = moving.plan.project.userControls.find((u) => u.id === moving.plan.unitId)!;
+    expect(uc.doc.code).toContain("step_(n) { n + 1 }");
+    const left = moving.plan.project.forms[0]!.doc.code;
+    expect(left).not.toContain("step_");
+    const sample = await startTestRun(moving.plan.project);
+    expect(sample.vm.errors()).toEqual([]);
+    sample.vm.dispose();
+    // A helper the form's own code also calls stays, so the handler cannot go.
+    const shared = planMakeUserControl(
+      projectControls(p),
+      withHelper("  twice_ { step_(step_(0)) }\n"),
+      form.id,
+      ["c_count", "c_plus"],
+      "Counter",
+    );
+    expect(shared.ok).toBe(false);
+    if (!shared.ok)
+      expect(shared.reasons).toEqual([
+        "next_ uses step_, which stays on Form1: it cannot move with the controls.",
+      ]);
   });
 });

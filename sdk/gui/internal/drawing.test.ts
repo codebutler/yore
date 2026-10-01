@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Color } from "../../std/color.ts";
-import { EMPTY_DRAWING, draw, drawingScene, type DrawCall, type Drawing } from "./drawing.ts";
-import { foregroundColor } from "./widgets/widget.ts";
+import { EMPTY_DRAWING, draw, type DrawCall, type Drawing } from "./drawing.ts";
 
 const pen = { color: null, width: 2, textSize: 10 };
 const red = Color.parse("#ff0000")!;
@@ -33,8 +32,6 @@ describe("PictureBox drawing", () => {
     expect(d.ops[1]).toMatchObject({ color: red, width: 2, filled: false });
     // A colour left out is the pen's (null: the foreground at paint time).
     expect(d.ops[0]).toMatchObject({ color: null });
-    const scene = drawingScene(d, (c) => (c ? { hex: c.toString() } : foregroundColor()) as never);
-    expect(scene.map((p) => p.type)).toEqual(["line", "circle", "rectangle", "text", "rectangle"]);
     expect(draw(d, { kind: "clear" }, pen)).toBe(EMPTY_DRAWING);
   });
 

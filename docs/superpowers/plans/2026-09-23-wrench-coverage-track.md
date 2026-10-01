@@ -1258,7 +1258,9 @@ scene members.
     per-track sequencer — four call sites, one app, do together), `apps/
     chopper/chopper-window.ts` (the real-time multiplayer battlefield **and**
     radar — two call sites, networked, the single riskiest port in this
-    stage), `apps/cam/filters.ts` (per-frame webcam filter compositing),
+    stage; **done in 12d**: the battlefield draws in a painter worker from a
+    per-frame snapshot of the shown state, `chopperFrame`; the radar is a
+    `VectorCanvas`; the game, AI and network stay on the page untouched), `apps/cam/filters.ts` (per-frame webcam filter compositing),
     `apps/glider/glider-window.ts` and `apps/pinball/pinball-window.ts`
     (continuous-animation platformer/physics playfields — toy-shell-adjacent
     in spirit but not on `ToyHost`, so each ports on its own).
@@ -1309,6 +1311,15 @@ scene members.
     with `hasThread()` returning true at design time before removing it, and
     re-run both the design-time and run-time visual-parity checks batch 9
     used (Wrench's `tic-tac-toe.wrench` sample, Slide's author view).
+    **Done:** one page-wide picture worker (`picture-worker.ts` +
+    `gui/internal/picture-thread.ts`, documented in `.claude/rules/workers.md`)
+    draws every picture canvas with no program thread; `Drawn`/`PictureBox`
+    lost their scene route (`shapeScene`/`lineScene`/`drawingScene` deleted).
+    Verifying it found that picture-only surfaces must be software ones: one
+    WebGL context per Line ran into the browser's live-context cap, which
+    drops the oldest silently (the run window was already losing
+    tic-tac-toe's first grid line). Slide's author view has no
+    Shape/Line/PictureBox, so it is untouched.
 14. **Delete `scene`/`bindScene`/`CanvasPrimitive`**, once slices 4–13 (every
     wallpaper/saver/toy-shell app in stage 2 AND every remaining caller in
     stage 3) are confirmed by `grep` to be the last ones — `Canvas.scene`/

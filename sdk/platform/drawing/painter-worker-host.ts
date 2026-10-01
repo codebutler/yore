@@ -71,7 +71,7 @@ export function spawnPainterWorker(url: URL | string): PainterWorkerHost {
   };
 
   const thread: DrawingThread = {
-    attach(transfer, size, appearance, events) {
+    attach(transfer, size, appearance, events, options) {
       const surface = ++nextSurface;
       surfaces.set(surface, events);
       if (!dead)
@@ -84,6 +84,7 @@ export function spawnPainterWorker(url: URL | string): PainterWorkerHost {
           root: SITE_ROOT,
           ...withKit(),
           trace: readLocalStorage(FRAME_DEBUG) === "1",
+          ...(options?.software ? { software: true } : {}),
         });
       return surface;
     },

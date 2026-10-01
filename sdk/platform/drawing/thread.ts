@@ -56,6 +56,8 @@ export type SurfaceRequest =
       /** CanvasKit as the page compiled it (kit-module.ts), when it has: the
        *  worker instantiates it rather than fetching and compiling its own. */
       readonly kitModule?: WebAssembly.Module;
+      /** Draw it in software (`DrawingSurfaceOptions.software`). */
+      readonly software?: boolean;
     }
   | {
       readonly type: "surface";
@@ -78,6 +80,15 @@ export type SurfaceRequest =
       readonly picture: readonly PictureCommand[];
     };
 
+/** How a surface is drawn. */
+export interface DrawingSurfaceOptions {
+  /** Draw in software, with no WebGL context: for a surface that only ever
+   *  shows a retained picture (a Shape, a Line, a PictureBox's pen drawing).
+   *  A browser keeps only so many WebGL contexts alive and silently loses the
+   *  oldest past that, so a form of many small pictures cannot each have one. */
+  readonly software?: boolean;
+}
+
 export interface DrawingThread {
   /** Hand a canvas's surface to the thread. Returns the id its painters name. */
   attach(
@@ -85,6 +96,7 @@ export interface DrawingThread {
     size: DrawingSurfaceSize,
     appearance: DrawingAppearance,
     events: DrawingSurfaceEvents,
+    options?: DrawingSurfaceOptions,
   ): number;
   resize(surface: number, size: DrawingSurfaceSize): void;
   /** Draw a whole retained picture as frame `frame` of the surface (a

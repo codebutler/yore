@@ -6,19 +6,12 @@
 // MAX_LATENCY_MS while a long loop draws, so a redraw never shows half-done.
 
 import { Color } from "../../../std/color.ts";
-import {
-  EMPTY_DRAWING,
-  draw,
-  drawingPicture,
-  drawingScene,
-  type DrawCall,
-  type Drawing,
-} from "../drawing.ts";
+import { EMPTY_DRAWING, draw, drawingPicture, type DrawCall, type Drawing } from "../drawing.ts";
 import { Box } from "./box.ts";
-import { Canvas, canvasModes, canvasPainting } from "./canvas.ts";
+import { Canvas, canvasPainting } from "./canvas.ts";
 import { Image } from "./image.ts";
 import { Framed } from "./framed.ts";
-import { colorPaint, foregroundColor } from "./widget.ts";
+import { foregroundColor } from "./widget.ts";
 
 const PAUSE_MS = 16;
 const MAX_LATENCY_MS = 100;
@@ -57,12 +50,14 @@ export class PictureBox extends Framed {
   #paint: (() => void)[] = [];
   #pending: ReturnType<typeof setTimeout> | null = null;
   #since = 0;
-  #route: "unset" | "picture" | "scene" = "unset";
+  /** A picture has been handed to a drawing thread (an empty box never
+   *  starts one). */
+  #drawn = false;
 
   /** Makes an empty picture box with a border. */
   constructor() {
     const picture = new Image().absolute().inset(0).fill().hidden(true);
-    const canvas = canvasModes(new Canvas().absolute().inset(0).fill()).resolution("device");
+    const canvas = new Canvas().absolute().inset(0).fill();
     const face = new Box().absolute().inset(0).boxBorder().noPointer().children([picture, canvas]);
     super(face, new Box());
     this.#picture = picture;
@@ -285,20 +280,11 @@ export class PictureBox extends Framed {
     this.#pending = null;
     this.#since = 0;
     if (this.lifecycle === "disposed") return;
-    // In a program with a drawing thread the pen's drawing is a picture that
-    // thread draws with its Painter; the choice is made once, mounted.
-    if (this.#route === "unset" && this.#canvas.lifecycle === "mounted")
-      this.#route = canvasPainting(this.#canvas).hasThread() ? "picture" : "scene";
-    if (this.#route === "picture") {
-      canvasPainting(this.#canvas).picture(drawingPicture(this.#drawing));
-      return;
-    }
-    if (this.#route === "unset") return;
-    const { width, height } = this.#size;
-    canvasModes(this.#canvas).scene(
-      drawingScene(this.#drawing, (c) => colorPaint(c ?? foregroundColor())),
-      width,
-      height,
-    );
+    // The pen's drawing is a picture, drawn in the program's drawing thread
+    // or, with none (design time, a main-thread VM), the desktop's shared
+    // picture worker.
+    if (!this.#drawn && this.#drawing.ops.length === 0) return;
+    this.#drawn = true;
+    canvasPainting(this.#canvas).picture(drawingPicture(this.#drawing));
   }
 }

@@ -3,11 +3,9 @@
 // so it looks the same wherever it is laid out, printed or previewed.
 
 import { Color } from "../../../std/color.ts";
-import type { CanvasPrimitive } from "../../../platform/renderer/types.ts";
 import type { PictureCommand } from "../../../platform/drawing/surfaces.ts";
-import { shapePicture, shapeScene, type ShapeFigure } from "../shape-geom.ts";
+import { shapePicture, type ShapeFigure } from "../shape-geom.ts";
 import { Drawn } from "./drawn.ts";
-import { colorPaint } from "./widget.ts";
 
 export type { ShapeFigure } from "../shape-geom.ts";
 
@@ -106,19 +104,6 @@ export class Shape extends Drawn {
         shape: this.#figure,
         fill: this.#fill?.toString() ?? null,
         border: this.#stroke?.toString() ?? null,
-        borderWidth: this.#strokeWidth,
-      },
-      width,
-      height,
-    );
-  }
-
-  protected scene(width: number, height: number): CanvasPrimitive[] {
-    return shapeScene(
-      {
-        shape: this.#figure,
-        fill: this.#fill ? colorPaint(this.#fill) : null,
-        border: this.#stroke ? colorPaint(this.#stroke) : null,
         borderWidth: this.#strokeWidth,
       },
       width,

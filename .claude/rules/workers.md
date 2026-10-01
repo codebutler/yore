@@ -73,6 +73,23 @@ Machines' v86 — and all three were dead on production for two weeks.
   on CanvasKit, paced by the canvas (Clock's face is the reference). Reach for
   this before hand-rolling a canvas worker.
 
+- The desktop's **picture worker** (`sdk/platform/drawing/picture-worker.ts`,
+  page side `sdk/gui/internal/picture-thread.ts`) — ONE painter worker for the
+  whole page that draws every retained picture (`PictureCommand[]`: a Shape,
+  a Line, a PictureBox's pen drawing) whose canvas has no program thread of
+  its own (design time in Wrench, a main-thread VM). `CanvasPainting.picture`
+  uses it automatically; it starts on the first such canvas and ends 30 s
+  after the last one goes. Never start a worker per small surface for this.
+
+**A picture-only surface is drawn in software.** Each WebGL context is a
+real GPU resource and Chrome keeps only so many alive: past the cap it
+silently loses the OLDEST, and that surface draws "successfully" forever
+without showing a pixel (a designer with four Lines lost its first; the run
+window did too). `CanvasPainting` attaches a canvas that only shows a
+retained picture with `{ software: true }` (`DrawingSurfaceOptions`), and
+the thread makes a CanvasKit raster surface for it. Animated Paint surfaces
+keep WebGL.
+
 ## A worker that draws into a canvas must COMMIT, and be paced by the display
 
 A worker's draws into a transferred canvas are invisible to the main thread.

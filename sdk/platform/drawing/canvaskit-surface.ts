@@ -60,6 +60,8 @@ export interface DrawingAssets {
   /** Where trace lines go (the page's frameDebug flag): the thread has no
    *  console the page sees, so its host forwards them. */
   readonly trace?: (line: string) => void;
+  /** Draw this surface in software (thread.ts's DrawingSurfaceOptions). */
+  readonly software?: boolean;
 }
 
 let tracing: ((line: string) => void) | null = null;
@@ -141,11 +143,17 @@ function channel(value: number): number {
  *  transferred OffscreenCanvas in the thread, a raster one in a test. */
 export type SurfaceMaker = (width: number, height: number) => KitSurfaceHandle | null;
 
-/** An OffscreenCanvas's surface: WebGL when the thread has it, else raster. */
-export function offscreenSurfaces(kit: CanvasKit, canvas: OffscreenCanvas): SurfaceMaker {
+/** An OffscreenCanvas's surface: WebGL when the thread has it (and the
+ *  surface is not a software one), else raster. */
+export function offscreenSurfaces(
+  kit: CanvasKit,
+  canvas: OffscreenCanvas,
+  software = false,
+): SurfaceMaker {
   return (width, height) => {
     canvas.width = width;
     canvas.height = height;
+    if (software) return kit.MakeSWCanvasSurface(canvas);
     return kit.MakeWebGLCanvasSurface(canvas) ?? kit.MakeSWCanvasSurface(canvas);
   };
 }
@@ -875,7 +883,13 @@ export async function attachSurface(
   // The three faces a Font's name maps to, loaded before the first frame.
   const fonts = new Map<string, Typeface | null>();
   for (const name of ["", "code", "display"]) fonts.set(name, await faceFor(kit, assets, name));
-  const surface = new KitSurface(kit, offscreenSurfaces(kit, canvas), size, appearance, fonts);
+  const surface = new KitSurface(
+    kit,
+    offscreenSurfaces(kit, canvas, assets.software),
+    size,
+    appearance,
+    fonts,
+  );
   surfaces.set(id, surface);
   registerSurface(id, surface);
   trace(

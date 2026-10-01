@@ -87,8 +87,9 @@ import {
   type ProjectDoc,
 } from "./project-model.ts";
 import type { ControlSpec, FormDoc } from "./form-model.ts";
-import type { CanvasPrimitive } from "../../gui/toolkit.ts";
-import { Box, PictureBox, type Widget } from "../../gui/toolkit.ts";
+import { Box, Canvas, PictureBox, type Widget } from "../../gui/toolkit.ts";
+import { canvasPainting } from "../../gui/internal/widgets/canvas.ts";
+import type { PictureCommand } from "../../platform/drawing/surfaces.ts";
 import { RecordingRenderer, type WidgetNode } from "../../gui/widget-kernel.ts";
 import type { HostBindings } from "../bindings/dispatch.ts";
 import { wrapMenu, wrapWidget } from "../generated/gui/toolkit/host.ts";
@@ -200,10 +201,10 @@ export interface TestRun {
   }[];
   /** One tick of timer `id` (as its timeout firing would): runs its block. */
   tick(id: number): Promise<number>;
-  /** A PictureBox's picture as it last painted (its canvas scene), by
-   *  control name: its drawing is committed a moment after the last draw
-   *  call, so this waits for it. */
-  scene(name: string): Promise<readonly CanvasPrimitive[]>;
+  /** A PictureBox's picture as it last committed it (the PictureCommand[]
+   *  its canvas shows), by control name: its drawing is committed a moment
+   *  after the last draw call, so this waits for it. */
+  picture(name: string): Promise<readonly PictureCommand[]>;
   /** Run one event (on the form a control belongs to, or `Form` of a form
    *  named `form` — the first form when none is named) the way runtime.ts
    *  does: the form's method for it (the designer's pick, else the
@@ -1281,12 +1282,14 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     tones,
     audio,
     printedForms: () => formPrints.slice(),
-    async scene(name) {
+    async picture(name) {
       const widget = all.get(idOf(name))!.instance.widget;
       if (!(widget instanceof PictureBox)) throw new Error(`${name} is not a PictureBox`);
-      const find = (node: WidgetNode): readonly CanvasPrimitive[] | null => {
-        const scene = widgetKernel(node).state.content.canvasScene;
-        if (scene) return scene.primitives;
+      const find = (node: WidgetNode): readonly PictureCommand[] | null => {
+        if (node instanceof Canvas) {
+          const picture = canvasPainting(node).shownPicture();
+          if (picture) return picture;
+        }
         for (const child of node.childNodes) {
           const found = find(child);
           if (found) return found;
@@ -1295,7 +1298,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       };
       // The box commits its drawing a moment after the last draw call (and
       // within 100 ms of the first): wait until what it shows stops changing.
-      let last: readonly CanvasPrimitive[] | null = null;
+      let last: readonly PictureCommand[] | null = null;
       for (let waited = 0; waited < 3000; waited += 25) {
         await new Promise((resolve) => setTimeout(resolve, 25));
         const now = find(widget);

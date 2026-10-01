@@ -7,6 +7,13 @@ twin included. This document covers only the capabilities those rewrites
 need: what exists, what is missing, and the order to build the missing
 pieces. **It does not plan or schedule the rewrites themselves.**
 
+Decisions taken so far are listed in §5:
+- twins are one project with two entries;
+- Hearts and Solitaire merge into one Cards app that takes over both ids;
+- Escape in a windowed toy game quits;
+- the gaps are built after the post-G5 release PR;
+- resources live beside the project.
+
 **Scope.** These 15 games: arkanoid, asteroids, chomp, chopper, egg, glider,
 hearts, invaders, mines, pinball, reversi, snake, solitaire, tetris and
 walls. Six of them have a wallpaper twin: snake, arkanoid, chomp, invaders,
@@ -86,6 +93,8 @@ ToolButtons, a canvas area, and a StatusBar of accent-tinted Spans.
 **Lifecycle.**
 - In a window, Escape only **hides** the window. The game is not
   destroyed: its loop keeps running and reopening resumes the same state.
+  **Intentional change in the rewrites:** Escape quits, like closing the
+  window (decision 3, §5).
 - No game pauses on blur. Only Tetris stops its music on hide.
 - Resizing resets every game except Asteroids and Tetris.
 
@@ -191,6 +200,10 @@ close hides).
   restitution, a capsule flipper kick, and a stuck-ball nudge.
 
 ### 1.3 Widget games (hearts, solitaire, reversi, egg)
+
+Hearts and Solitaire will become **one made Cards app** that replaces
+both ids (decision 2, §5). Their inventories stay separate here because
+each is parity the Cards app must match.
 
 None has a twin, networking, verbs, scheme or file types, and none has a
 titlebar menu.
@@ -311,12 +324,13 @@ committed) built a one-form project with `parseProject` and ran it through
 
 **Per-game reading of the matrix.**
 - With gaps A1 and B1–B3 in place:
-  - Reversi, Hearts, Solitaire, Snake, Glider and Pinball need nothing else.
+  - Reversi, Cards (Hearts + Solitaire, minus sfx), Snake, Glider and
+    Pinball need nothing else.
   - The windowed halves of the toy games, and Asteroids, need nothing else.
 - Some games are blocked by a specific gap:
   - Tetris: resources (B4).
   - Twin halves: pointer pass-through (B5) and obstacle identity/shade (B6).
-  - Chopper, the card games and Egg: audio voices (B7).
+  - Chopper, Cards and Egg: audio voices (B7).
   - Chopper's networking: the room namespace part of B1.
 
 ---
@@ -331,7 +345,7 @@ gives:
 - **Benefits:** who else gains;
 - **Size:** S ≤ 1 day, M a few days, L about a week+.
 
-### A1. A headless Painter in `startTestRun` — **first, no G5 dependency**
+### A1. A headless Painter in `startTestRun` — **first slice, no G5 dependency**
 
 - **Need:** every rewrite. The probe proved `e.painter` is null for a
   Canvas Paint in a test run, and `TestRun.picture()` only reads
@@ -353,88 +367,131 @@ gives:
 
 ### B1. Built-in made apps: a system app whose source is a Wrench project — **keystone**
 
-- **Need:** all 15 (full replacement).
+- **Need:** all 15 (full replacement). The TS ids, schemes, Start-menu
+  places and saved data must carry over to the made app, and one made app
+  may take over **several** old ids. The Cards app replaces both `hearts`
+  and `solitaire` (decision 2, §5).
 - **Today:** a made app is a `droplet:<stem>` record the user owns under
   `/Home/Library/Scripts/Droplets/`. Its category is derived from its kind
   (G5: game→`game`, wallpaper→`wallpaper`, app→`app`). It cannot take an
-  existing id, sit in Games ▸ Beta, or carry help.
-- **Design:** a registry entry can be backed by a project shipped in the
-  repo:
-  - Example: `apps/<id>/manifest.ts` has `wrench: () =>
-    fetchText("./<id>.wrench")`, next to the usual label, icon, category,
-    scheme, help and keywords.
-  - The registry entry stays lazy: the project is fetched on first launch.
+  existing id, sit in Games ▸ Beta, carry help, or answer to more than one
+  id.
+- **Design:** a registry manifest can be backed by a project shipped in the
+  repo.
+  - Example: `apps/<project>/manifest.ts` has `wrench: () =>
+    fetchText("./<project>.wrench")`.
+  - It also carries the usual label, icon, help and keywords, plus the
+    project's **entries** (B2). Each entry is one registry row with a
+    fixed id.
+  - Registration stays lazy: the rows exist at boot from manifest data,
+    and the project is fetched on first launch.
   - The made-app runtime (`sdk/wren/runtime/made-app.ts`,
-    `madeVisualInstance`) runs it exactly as it runs a droplet, under the
-    manifest's **fixed id**.
-- **What the registration carries (data, no special cases):**
-  - The **category** (`game-beta`, `wallpaper`), overriding G5's
-    kind→category rule within the categories a kind may use.
-  - The **scheme**.
-  - The **help** path.
-  - **Window defaults** (size, min size, flags), which a project can
-    already declare per form.
+    `madeVisualInstance`) runs the project exactly as it runs a droplet.
+- **What each entry row carries (data, no special cases):**
+  - its **id** — an old TS id keeps resolving for `Apps.launch/exists/tell`
+    and for its implicit `<id>:` URL scheme;
+  - its **category** (`game-beta`, `wallpaper`), overriding G5's
+    kind→category rule within the categories a kind may use;
+  - its **label**, and an extra **scheme** (`snake` for `snake-app`);
+  - **`listed`**: whether it appears in Start and in `/Apps` listings
+    (see below).
+- **Project-level data:**
+  - the **help** path;
+  - **imports** (B3);
+  - the **storage namespace**: the first entry's id unless named.
+    `Prefs` namespaces are per project, so every entry of the project
+    shares its saved data.
+- **Unlisted entries keep resolving everywhere.** An entry with `listed:
+  false` disappears from Start and from `/Apps` *listings*, but its `/Apps`
+  path (`/Apps/Games/Beta/Hearts.app`) still `stat`s and launches. That
+  way a desktop alias the user made to the old app keeps working (aliases
+  target `/Apps/...` paths, `user-fs.ts`). `Apps.list()` reports the row
+  with `listed: false`.
 - **Source is read-only.** "Open in Wrench" opens a copy under
   `/Home/Library/Wrench/`, the same as opening a sample.
 - **Room namespace (fold-in).** A built-in app may join rooms in its own
-  `yore-<id>` namespace. `sdk/net/rooms.ts:458-462` refuses a *program*
-  any `yore-*` app id today. Chopper's lobby/match rooms are
-  `yore-chopper-*`. The rule becomes "a program may use its own app id's
-  namespace", which is generic, not a Chopper carve-out.
-- **Already expressible (checked).** `WindowFrameOptions` has `minimized`,
-  `noTaskButton`, `noResize`, `noMaximize`, `minWidth/minHeight`.
-  `AppSpec.closeToTray` covers Egg's hide-on-close.
-- **Benefits:** every future TS→Wrench migration on the coverage track
-  (65 apps). Samples could become installable the same way.
+  `yore-<id>` namespace.
+  - `sdk/net/rooms.ts:458-462` refuses a *program* any `yore-*` app id
+    today, and Chopper's lobby/match rooms are `yore-chopper-*`.
+  - The rule becomes "a program may use the namespace of any of its own
+    entry ids". That is generic, not a Chopper carve-out.
+- **Already expressible (checked).**
+  - `WindowFrameOptions` has `minimized`, `noTaskButton`, `noResize`,
+    `noMaximize` and `minWidth/minHeight`.
+  - `AppSpec.closeToTray` covers Egg's hide-on-close.
+- **Benefits:** every future TS→Wrench migration on the coverage track (65
+  apps), and any later merge of apps. Samples could become installable the
+  same way.
 - **Size:** L.
 
-### B2. Twin registration: one project, two entries
+### B2. Entries: one project, several ids (twins and merged apps)
 
-- **Need:** snake, arkanoid, chomp, invaders, mines and walls. Each must
-  keep **two** ids (`snake` as a desktop-layer game in the wallpaper
-  picker, `snake-app` as a window in Games ▸ Beta) with shared rules.
-- **Design (recommended):** `AppSpec.entries: [{ id, kind, category,
-  startup }]`.
-  - Each entry registers separately through B1 and starts its own startup
-    form.
-  - The program learns which entry launched it from `Program.entry()`,
-    or simply from which form starts.
-  - Make App writes every entry. Project Properties ▸ App lists them.
-- **Alternative:** two projects sharing an F12 library (no new mechanism
-  beyond libraries resolving for read-only built-in projects). Rejected as
-  the default because one game would be three files that must be released
-  together. See open question 1.
+- **Need:**
+  - **Twins** (snake, arkanoid, chomp, invaders, mines, walls): one project
+    keeps **two** ids with different kinds. `snake` is a desktop-layer game
+    in the wallpaper picker; `snake-app` is a window in Games ▸ Beta.
+    Decided: one project, two entries (decision 1).
+  - **Merges** (Cards): one project answers to **several app-kind ids**
+    that all open the same app on a different game: the new Cards id,
+    `hearts` and `solitaire`.
+- **Design:** `AppSpec.entries: [{ id, label, kind, category, startup,
+  arg?, scheme?, listed? }]`, registered through B1.
+  - **Visual entries** (`game`, `wallpaper`, `saver`) each run as their
+    own instance on the desktop layer, as G5 runs them. A twin's game half
+    and its window half can run at the same time, as the TS twins do
+    today.
+  - **App entries share the project's one running app** (`launch:
+    "raise"`).
+    - The first launch starts the entry's `startup` form.
+    - A launch of any app entry while the app runs raises it and
+      delivers the entry.
+  - **The program learns which entry launched it.**
+    - `Program.entry()` returns `{ id, arg }` for the first launch.
+    - `Program.onLaunch` receives a `LaunchEvent { entry, arg }`; today it
+      is a no-argument block. The shape changes outright (no shim).
+    - `UrlEvent` already says the `scheme` (`hearts:` vs `solitaire:`), so
+      URL launches need nothing new.
+  - Make App writes every entry. Project Properties ▸ App lists them as a
+    table.
 - **Benefits:** any made app with a desktop face and a windowed face (a
-  clock with a wallpaper, a visualizer and its saver).
+  clock with a wallpaper, a visualizer and its saver), and any future
+  merge of apps.
 - **Size:** M (after B1).
 
 ### B3. One-time import of a replaced app's saved data
 
 - **Need:** the games that stored anything:
-  - Hearts and Solitaire: `yore-cards-meta`, `yore-cards-state`,
+  - Hearts and Solitaire → Cards: `yore-cards-meta`, `yore-cards-state`,
     `yore-cards-muted`.
   - Egg: `yore-tama-state`, `yore-tama-graveyard`.
   - Chopper: `yore.chopper.mute`.
-- **Already preserved by keeping the ids (B1):** `yore.window-geoms`,
-  `yore.wallpaper` and awareness.
-- **Design:** a declarative `imports: { "<legacyKey>": "<prefsKey>" }` on
-  the built-in registration (B1).
-  - On first launch, the system copies each present legacy key into
-    `Prefs` for that app id (`yore.app.<id>.<key>`), parsing JSON where
-    the old value was JSON, then deletes the legacy key.
-  - It is data on the app's own manifest. The mapping is deleted with the
-    import once enough releases have passed.
-- **Hearts and Solitaire share keys**, so a per-app import must split
-  `yore-cards-meta.stats` by game and give `lastGame`/`spiderSuits` to
-  Solitaire. Either the import grows a JSON-path selector (`"yore-cards-meta#stats.hearts"`),
-  or both apps read one shared namespace. See open question 2.
+- **Already preserved by keeping the ids (B1):** `yore.wallpaper` (twin
+  id), awareness, and `yore.window-geoms` for an app whose window id stays
+  the same.
+  - Cards' window is a new id, so the two old `hearts`/`solitaire`
+    geometries are dropped. The app opens at its own size per game.
+- **Design:** a declarative project-level `imports: { "<legacyKey>":
+  "<prefsKey>" }` on the built-in manifest (B1).
+  - On the first launch of any entry, the system copies each present
+    legacy key into the project's storage namespace
+    (`yore.app.<namespace>.<key>`), parsing JSON where the old value was
+    JSON. Then it deletes the legacy key.
+  - It runs once per project, not once per entry. Launching `hearts` and
+    then `solitaire` imports `yore-cards-*` once.
+  - It is data on the app's own manifest. The mapping is deleted once
+    enough releases have passed.
+- **Cards needs no split.** One app with one namespace takes the three
+  `yore-cards-*` keys whole.
+  - `meta.stats` is already per game (`hearts`, `klondike`, …).
+  - `state` is already keyed by game.
+  - Mute was already shared.
 - **No value changes needed.** `CardSpec` savegames are already the
   generated value shape (documented as "unchanged from the pre-widget
   format").
 - **Benefits:** every TS→Wrench migration that has user data.
-- **Size:** S–M.
+- **Size:** S.
 
-### B4. Project resources: bytes shipped with a project
+### B4. Project resources: files shipped beside a project
 
 - **Need:** Tetris (`music/tetris-theme-a.mid`). It is the only one of the
   15 that loads a file; every sprite in the other games is inline code
@@ -442,11 +499,13 @@ gives:
 - **Today:** `Program.path()` + `Files.readBlob` works only when the
   project has a folder of its own. A made app is a single record, so Make
   App carries no resource files.
-- **Design:** a project `resources:` table (name → stored bytes, kept as
-  separate VFS records beside the project so the YAML stays text), and
+- **Design (decided: separate files, not embedded):** a project
+  `resources:` table that lists names. The bytes are **separate VFS files
+  beside the project**, so the YAML stays text. A program reads them with
   `Program.resource(name) as Bytes`.
   - A built-in app (B1) resolves names against its repo folder.
-  - A user's made app carries them in its record.
+  - Make App copies the files into the made app's folder beside its
+    record.
   - Wrench gets a Resources panel (add a file, rename, remove).
 - **Benefits:** every image- or sound-bearing made app (Bitmap sprites,
   `Audio.play` sfx, PictureBox pictures); much of the coverage track.
@@ -561,33 +620,32 @@ gives:
 
 ## 4. Build order (PRs to `wrench-integration`)
 
-**G5 status.** G5 holds these files until its slices land: slice 1 is #1367
-(open); slices 2–5 are branches `g5-2-wallpaper` … `g5-5a-toys`, stacked
-on it.
-- `sdk/system/screen.ts`, `sdk/system/wallpaper.ts`,
-  `sdk/system/wallpaper/internal/desktop-layer.ts`
+**Timing (decided).** The wrench-integration→main release PR opens right
+after G5. **Every gap slice below is built after that**, on the
+post-release `wrench-integration`. So G5 (#1367 and the stacked `g5-2` …
+`g5-5a` branches) will have landed, and its files no longer conflict.
+#1368 (main→integration sync) has already merged.
+
+**Files G5 changes, which these slices build on:**
+- `sdk/system/screen.ts`, `wallpaper.ts`, `wallpaper/internal/desktop-layer.ts`
 - `sdk/system/apps.ts`
-- `sdk/system/scripting/internal/droplet-manifest.ts`, `sdk/wren/droplets.ts`
+- `scripting/internal/droplet-manifest.ts`, `sdk/wren/droplets.ts`
 - `sdk/wren/runtime/{made-app,runtime,run-view,project-model}.ts`
 - `apps/wrench/project-properties-view.ts`
-- `sdk/lib/toy-shell.ts` and `sdk/lib/toy-shell/**`
-- all eight toy game directories (`apps/{snake,arkanoid,chomp,invaders,mines,walls,asteroids,tetris}/`)
-- the four savers
-- `sdk/gui/internal/window-drawing.ts`, `sdk/platform/z-bands.ts`
+- toy-shell and the eight toy game directories
 
-**#1368** (main→integration sync, Canvas/Brush/shell) has already merged
-(base of this survey).
+Read those files as landed, not as the branch diffs this survey read.
 
-| # | Slice | Depends on | Touches (conflict risk) |
+| # | Slice | Depends on | Touches |
 |---|---|---|---|
-| 1 | **A1** headless Painter in `startTestRun` | nothing | `sdk/wren/runtime/test-run.ts` only. Safe to start now, in parallel with G5. |
+| 1 | **A1** headless Painter in `startTestRun` | nothing | `sdk/wren/runtime/test-run.ts` only |
 | 2 | **C5 + C4** checks (harness announce; browser held-key/blur check) | nothing | test files only; may produce no code |
-| 3 | **B1** built-in made apps (+ room namespace rule, + C1 help) | G5 slices 1 and 3 merged (`made-app.ts`, `droplet-manifest.ts`, `apps.ts`, `AppSpec.kind`) | `sdk/system/apps.ts`, `droplet-manifest.ts`, `made-app.ts`, `project-model.ts`, `sdk/net/rooms.ts`. Prove it on a sample, not a game. |
-| 4 | **B3** legacy data import | B1 | registry/boot path only |
-| 5 | **B2** twin entries | B1; G5 slice 2 (wallpaper kind) | `project-model.ts`, `droplet-manifest.ts`, Project Properties |
+| 3 | **B1** built-in made apps (fixed ids, categories, listed/unlisted rows that still resolve, project storage namespace, room-namespace rule, C1 help) | G5 | `sdk/system/apps.ts`, `droplet-manifest.ts`, `made-app.ts`, `project-model.ts`, `sdk/system/files/internal/entries.ts` (`/Apps` listing vs resolving), `sdk/net/rooms.ts`. Prove it on a sample, not a game. |
+| 4 | **B2** entries (visual entries as own instances; app entries share one app; `Program.entry()`, `LaunchEvent`) | B1 | `project-model.ts`, `droplet-manifest.ts`, `made-app.ts`, the `system/program` binding, Project Properties |
+| 5 | **B3** legacy data import (once per project) | B1 | registry/boot path only |
 | 6 | **B6** obstacle identity + window shade | G5 slice 2 (`screen.ts`) | `sdk/system/screen.ts`, `sdk/system/scripting/apps.ts`, regenerated bindings |
-| 7 | **B5** desktop pointer pass-through + `Screen.onPointer` | G5 slices 1 and 5 (`desktop-layer.ts`, toy-shell pointer path) | `desktop-layer.ts`, `screen.ts`, `project-model.ts` |
-| 8 | **B4** project resources | B1 (built-in resolution) | `project-model.ts`, `made-app.ts`, Make App, Wrench Resources panel |
+| 7 | **B5** desktop pointer pass-through + `Screen.onPointer` | G5 slices 1 and 5 | `desktop-layer.ts`, `screen.ts`, `project-model.ts` |
+| 8 | **B4** project resources (separate files beside the project) | B1 (built-in resolution) | `project-model.ts`, `made-app.ts`, Make App, Wrench Resources panel |
 | 9 | **B7** audio voices | nothing technically; scheduled after the replacement path | `sdk/system/audio.ts`, `sdk/platform/audio.ts`, regenerated bindings |
 | 10 | **C2, C3** | B1 for C2's made-app path; nothing for C3 | small |
 
@@ -596,8 +654,8 @@ rewrite schedule is implied.
 
 | Game(s) | Needs |
 |---|---|
-| Reversi, Hearts (minus sfx), Solitaire (minus sfx), Glider, Pinball, Snake-app, Asteroids | A1, B1 |
-| Card games' sfx and saved games | B3, B7 |
+| Reversi, Glider, Pinball, Snake-app, Asteroids | A1, B1 |
+| Cards (Hearts + Solitaire) | A1, B1, B2 (three app entries), B3, B7 (sfx) |
 | Toy twins | B2, B5, B6 |
 | Tetris | B4 |
 | Chopper | B1 (namespace), B7 |
@@ -605,30 +663,83 @@ rewrite schedule is implied.
 
 ---
 
-## 5. Open questions for Eric
+## 5. Decisions and open questions
 
-1. **Twin shape.** Should a twin be one project with two `entries` (the
-   recommendation in B2) or two projects sharing an F12 library?
-2. **Hearts and Solitaire data.** They already share the generated
-   `gui/card-table` API, so the widget is not the question. The question is
-   their *project and storage*:
-   - one shared "Cards" library for the deck, sfx and stats code;
-   - one shared Prefs namespace (`cards`) versus each app importing its
-     own slice of `yore-cards-*` (B3's split).
-3. **Known TS bugs: reproduce or fix?**
-   - Spider resets `completed` on resume, so the game can't be won.
-   - Hearts' AI checks for rank 14 although aces are low.
-   - Physics is frame-rate dependent in Glider, Pinball and Chopper.
-   - Chopper's joiner can't order units.
-   - Chopper bypasses the master volume.
-   - Invaders' status goes stale after a click restart.
+### Decided (2026-10-01)
 
-   The recommendation is to fix them all and record each fix in the
-   rewrite's parity checklist, so the reference screenshots are compared
-   knowingly.
-4. **Escape in a windowed toy game.** It only hides the window and leaves
-   the game running. Is that parity, or should the rewrite quit or pause
-   (closer to how every other window behaves)?
-5. **Resources storage (B4).** Should resources be separate VFS records
-   beside the project (recommended; keeps the YAML text), or embedded in
-   the `.wrench` file?
+1. **Twins:** one project, two entries (B2).
+2. **Hearts and Solitaire become one Cards app.**
+   - One made app holds Hearts and Solitaire's four variants.
+   - It replaces both the `hearts` and `solitaire` ids, which keep
+     resolving (B1, B2).
+   - It has one storage namespace, and `yore-cards-*` is imported once
+     (B3).
+   - What else this needs is listed under "The Cards merge" below.
+3. **Escape in a windowed toy game quits** the app, like closing its
+   window. This is an **intentional behaviour change**: the TS games only
+   hid the window and left the loop running (§1.1). No capability is
+   needed, because a form's KeyDown can end the program (`Program.end()`
+   or closing the form). The parity checklist records it as a deliberate
+   difference. The desktop twins already quit on Escape after G5.
+4. **Release timing:** the release PR opens right after G5; the gaps are
+   built after it (§4).
+5. **Resources:** separate files beside the project (B4).
+
+### Known TS bugs: default is fix, each one listed
+
+Eric has not decided yet. **The default is to fix every one** and record
+each fix in the rewrite's parity checklist, so reference screenshots are
+compared knowingly:
+- Spider resets `completed` on resume, so a resumed game can't be won.
+- Hearts' AI checks for rank 14 although aces are low.
+- Physics is frame-rate dependent in Glider, Pinball and Chopper.
+- Chopper's joiner can't order units.
+- Chopper's sound bypasses the master volume.
+- Invaders' status goes stale after a click restart.
+
+### The Cards merge: what it needs beyond B1–B3
+
+- **Three app entries in one project** (B2):
+  - the new Cards id (listed);
+  - `hearts` with `arg: "hearts"`;
+  - `solitaire` with no arg, meaning the last variant played.
+  - All share one running app. `hearts:` and `solitaire:` keep working
+    through the entries' implicit schemes. The program reads `UrlEvent.scheme`
+    or `LaunchEvent.arg` and switches game, including while it is running.
+- **Old `/Apps` paths must keep resolving** even if the old entries are
+  unlisted, so desktop aliases to `/Apps/Games/Beta/Hearts.app` and
+  `Solitaire.app` still launch (B1's listed-vs-resolving split).
+- **`lastGame` must now include Hearts.** Today `yore-cards-meta.lastGame`
+  only ever names a Solitaire variant. This is the program's logic, not a
+  capability; the imported value stays valid.
+- **The stats popover gains Hearts.** `stats.hearts` was recorded but never
+  shown. This is program-side only.
+- **Old window geometries are dropped** (B3). The window resizes per game,
+  as Solitaire already does per variant (Hearts' board is 720×500, Spider's
+  708×500).
+- **One help page** covering both games (C1).
+- **No new widget.** `gui/card-table` already covers both games, and the
+  probe built a table in code.
+
+### Open questions
+
+1. **Bug copy:** confirm the default above (fix, listed), or name the bugs
+   to keep.
+2. **Cards' id and name.** The id `cards` and the label "Cards" are taken
+   by the address-book app (`apps/cards/`: category `personal`, `cards:`
+   scheme, opens `card` files, verbs `openContact`/`addContact`).
+   - Candidates for the game: `card-games` / "Card Games", or a new name.
+   - Alternatively, rename the address book (e.g. "Contacts").
+   - Which do you prefer?
+3. **Start-menu placement for the merged app.**
+   - Option (a): list only Cards in Games ▸ Beta, with `hearts` and
+     `solitaire` unlisted but resolving.
+   - Option (b): keep Hearts and Solitaire listed as shortcuts into Cards.
+   - My suggestion is (a).
+4. **Cards' launch default and keys.**
+   - What should a plain launch open: the last game played (suggested) or
+     a picker?
+   - Solitaire uses `1`–`4` to switch variants. Should Hearts get `5`, or
+     should switching be a menu or bar choice only?
+5. **Cards' icon.** Reuse `px-spade` (Solitaire's) or `px-heart`, or draw
+   a new one in `img/icons/yore/`?

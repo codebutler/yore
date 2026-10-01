@@ -1,0 +1,256 @@
+// Shared taskbar composition: one widget tree and docking behavior for every host.
+import {
+  Box,
+  Icon,
+  type Surface,
+  accentColor,
+  computed,
+  effect,
+  foregroundColor,
+  percent,
+  px,
+} from "../../sdk/gui/toolkit.ts";
+import { createTaskbarSurface } from "./surface.ts";
+import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
+import type { ReadSignal, Dispose } from "../../sdk/std/signal.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
+export interface TaskbarDependencies {
+  desktopEnvironment: () => UiEnvironment;
+  isMobile: () => boolean;
+  taskbarEdge: ReadSignal<"top" | "bottom" | "left" | "right">;
+  isVertical: (edge: string) => boolean;
+  hostsEnabled: () => boolean;
+  setHostedTaskbarDock: (edge: "top" | "bottom" | "left" | "right", thickness: number) => void;
+  closeStartMenu: () => void;
+  initStartMenu: (trigger: Box) => Dispose;
+  positionQuickLaunchRoot: (root: Box) => Dispose;
+  startMenuOpen: ReadSignal<boolean>;
+  toggleStartMenu: () => Promise<void>;
+  createQuickLaunch: ((close: () => void) => Box) | null;
+  createTaskButtons: () => Box;
+  createTray: (() => Box) | null;
+  createClock: () => Box;
+  createDesktopPager: (() => Box) | null;
+  createShowDesktop: (() => Box) | null;
+  initEdge: (root: Surface) => Dispose;
+  initTaskbarContextMenu: (root: Surface) => void;
+  initVolume: () => Dispose;
+  edgeForPoint: (x: number, y: number) => "top" | "bottom" | "left" | "right";
+  getEdge: () => "top" | "bottom" | "left" | "right";
+  applyEdge: ((edge: string, options: { persist: boolean }) => void) | null;
+}
+export function createTaskbar(dependencies: TaskbarDependencies) {
+  const {
+    desktopEnvironment,
+    isMobile,
+    taskbarEdge,
+    isVertical,
+    hostsEnabled,
+    setHostedTaskbarDock,
+    closeStartMenu,
+    initStartMenu,
+    positionQuickLaunchRoot,
+    startMenuOpen,
+    toggleStartMenu,
+    createQuickLaunch,
+    createTaskButtons,
+    createTray,
+    createClock,
+    createDesktopPager,
+    createShowDesktop,
+    initEdge,
+    initTaskbarContextMenu,
+    initVolume,
+    edgeForPoint,
+    getEdge,
+    applyEdge,
+  } = dependencies;
+  const mobile = isMobile();
+  const vertical = computed(() => !mobile && isVertical(taskbarEdge.get()));
+  const atTop = computed(() => mobile || taskbarEdge.get() === "top");
+  const atBottom = computed(() => !mobile && taskbarEdge.get() === "bottom");
+  const atLeft = computed(() => !mobile && taskbarEdge.get() === "left");
+  const atRight = computed(() => !mobile && taskbarEdge.get() === "right");
+
+  const root = createTaskbarSurface();
+  try {
+    // Hosted surfaces fill their compositor-owned target.
+    if (hostsEnabled()) root.absolute();
+    else root.fixed();
+    root.size(mobile ? 18 : 15);
+    if (mobile) root.padTSafeArea();
+    root.own(
+      effect(() => {
+        const upright = vertical.get();
+        const hosted = hostsEnabled();
+        if (hosted) {
+          const thickness = mobile ? 40 : upright ? 132 : 28;
+          setHostedTaskbarDock(mobile ? "top" : taskbarEdge.get(), thickness);
+        }
+        widgetKernel(root)
+          .layout({
+            position: hosted ? "absolute" : "fixed",
+            mode: upright ? "column" : "row",
+            top: hosted || atTop.get() || upright ? px(0) : undefined,
+            right: hosted ? px(0) : atRight.get() ? px(0) : upright ? undefined : px(0),
+            bottom: hosted || atBottom.get() || upright ? px(0) : undefined,
+            left: hosted ? px(0) : atLeft.get() ? px(0) : upright ? undefined : px(0),
+          })
+          .w(hosted ? percent(100) : upright ? 132 : percent(100))
+          .h(
+            hosted
+              ? percent(100)
+              : mobile
+                ? "calc(40px + env(safe-area-inset-top))"
+                : upright
+                  ? percent(100)
+                  : 28,
+          )
+          .borderTop(
+            atBottom.get() ? accentColor(0.55) : foregroundColor(0.85),
+            atBottom.get() ? 1 : 0,
+          )
+          .borderBottom(
+            atTop.get() ? accentColor(0.55) : foregroundColor(0.85),
+            atTop.get() ? 1 : 0,
+          )
+          .borderLeft(
+            atRight.get() ? accentColor(0.55) : foregroundColor(0.85),
+            atRight.get() ? 1 : 0,
+          )
+          .borderRight(
+            atLeft.get() ? accentColor(0.55) : foregroundColor(0.85),
+            atLeft.get() ? 1 : 0,
+          );
+      }),
+    );
+
+    const start = new Box("taskbar-start")
+      .controlId("yore-start-button")
+      .inlineFlex()
+      .flexNone()
+      .items("center")
+      .justify("center")
+      .foreground(foregroundColor(0.85))
+      .cursor("pointer")
+      .noDrag()
+      .ariaLabel("Start menu")
+      .tooltip("Start menu")
+      .bindPressed(startMenuOpen)
+      .child(new Icon("command").w(mobile ? 22 : 16).h(mobile ? 22 : 16))
+      .onClick(() => void toggleStartMenu());
+    start.own(
+      effect(() => {
+        const upright = vertical.get();
+        widgetKernel(start)
+          .layout({
+            padding: {
+              top: upright ? 8 : 0,
+              right: upright ? 0 : mobile ? 14 : 28,
+              bottom: upright ? 8 : 0,
+              left: upright ? 0 : mobile ? 14 : 28,
+            },
+          })
+          .borderRight(upright ? foregroundColor(0.85) : accentColor(0.35), upright ? 0 : 1)
+          .borderBottom(upright ? accentColor(0.35) : foregroundColor(0.85), upright ? 1 : 0);
+      }),
+    );
+
+    const quickLaunch = createQuickLaunch?.(closeStartMenu);
+    quickLaunch?.own(positionQuickLaunchRoot(quickLaunch));
+    const tasks = createTaskButtons();
+    const tray = createTray?.();
+    const clock = createClock().controlId("yore-clock");
+    clock.own(
+      effect(() => {
+        const upright = vertical.get();
+        if (mobile || upright) clock.flexCol();
+        else clock.flexRow();
+        clock
+          .items(mobile ? "end" : "center")
+          .justify(mobile ? "center" : "start")
+          .gap(mobile || upright ? 0 : 8)
+          .padY(upright ? 4 : 0)
+          .padX(upright ? 0 : mobile ? 12 : 10)
+          .borderLeft(upright ? foregroundColor(0.85) : accentColor(0.35), upright ? 0 : 1)
+          .borderTop(upright ? accentColor(0.35) : foregroundColor(0.85), upright ? 1 : 0);
+      }),
+    );
+    const pager = createDesktopPager?.().controlId("yore-desktop-pager");
+    if (pager) {
+      if (mobile) pager.hidden();
+      else pager.inlineFlex();
+      pager.own(
+        effect(() => {
+          const upright = vertical.get();
+          pager
+            .padY(upright ? 9 : 0)
+            .padX(upright ? 0 : 9)
+            .borderLeft(upright ? foregroundColor(0.85) : accentColor(0.35), upright ? 0 : 1)
+            .borderTop(upright ? accentColor(0.35) : foregroundColor(0.85), upright ? 1 : 0);
+        }),
+      );
+    }
+    const showDesktop = createShowDesktop?.().controlId("yore-show-desktop");
+    if (showDesktop) {
+      if (mobile) showDesktop.hidden();
+      else showDesktop.inlineFlex();
+      showDesktop.own(
+        effect(() => {
+          const upright = vertical.get();
+          showDesktop
+            .padY(upright ? 8 : 0)
+            .padX(upright ? 0 : 8)
+            .borderLeft(upright ? foregroundColor(0.85) : accentColor(0.35), upright ? 0 : 1)
+            .borderTop(upright ? accentColor(0.35) : foregroundColor(0.85), upright ? 1 : 0);
+        }),
+      );
+    }
+    root.children(
+      [
+        start,
+        quickLaunch,
+        tasks,
+        tray?.noDrag(),
+        clock.noDrag(),
+        pager?.noDrag(),
+        showDesktop?.noDrag(),
+      ].filter((widget): widget is Box => !!widget),
+    );
+    root.open(desktopEnvironment());
+    root.own(initStartMenu(start));
+    root.own(initEdge(root));
+    initTaskbarContextMenu(root);
+    root.own(initVolume());
+
+    if (!mobile && applyEdge) {
+      let dragging = false;
+      root.onDrag((event) => {
+        if (event.phase === "start") return;
+        if (event.phase === "move") {
+          if (!dragging && Math.hypot(event.deltaX, event.deltaY) < 12) return;
+          dragging = true;
+          root.cursor("grabbing");
+          const edge = edgeForPoint(event.clientX, event.clientY);
+          if (edge !== getEdge()) applyEdge(edge, { persist: false });
+          return;
+        }
+        widgetKernel(root).paint({ cursor: undefined });
+        if (event.phase === "end" || event.phase === "cancel") {
+          if (!dragging) return;
+          dragging = false;
+          applyEdge(getEdge(), { persist: true });
+        }
+      });
+    }
+
+    return root;
+  } catch (error) {
+    try {
+      root.dispose();
+    } catch (cleanup) {
+      throw new AggregateError([error, cleanup], "Taskbar setup failed");
+    }
+    throw error;
+  }
+}

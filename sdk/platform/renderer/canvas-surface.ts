@@ -2,9 +2,15 @@
 // Native canvas objects never cross this boundary.
 
 import type { CanvasSurfaceAction, CanvasSurfaceState, RenderResult, ThemeColor } from "./types.ts";
-import type { CanvasImage } from "./canvas-values-contract.ts";
+import type { CanvasImage, CanvasKitSurfaceReceipt } from "./canvas-values-contract.ts";
+import { createCanvasPresentation, type CanvasKitLoader } from "./canvas-presentation.ts";
+import {
+  CanvasBackingCommittedError,
+  validateCanvasSurfaceAction,
+  validateCanvasSurfaceState,
+} from "./canvas-surface-contract.ts";
 import { registerCanvasWorkerTransfer } from "../canvas.ts";
-import { MONO_FONT_STACK } from "../font-assets.ts";
+import { coreFontStackNames, MONO_FONT_STACK } from "../font-assets.ts";
 import { schemeAt } from "./computed-color.ts";
 import { themeChannelVar } from "./theme-channel.ts";
 import {
@@ -53,6 +59,20 @@ export class DomCanvasSurface {
   readonly #pointerLockChange: () => void;
   readonly #workerFrameDue: () => void;
   readonly #resolveWindow: (frameId: number) => HTMLElement | null;
+  /** The realization family. A surface mounted "unclaimed" takes its profile
+   *  once, on the first update that names one (the toolkit Canvas claims its
+   *  mode lazily: a worker transfer or a window mirror can only be claimed
+   *  after mount); after that it never changes. */
+  #profile: CanvasSurfaceState["profile"];
+  readonly #loadCanvasKit: CanvasKitLoader | undefined;
+  #disposed = false;
+  #skiaGeneration = 0;
+  #skia: {
+    readonly generation: number;
+    readonly kit: Awaited<ReturnType<CanvasKitLoader>>;
+    readonly presentation: ReturnType<typeof createCanvasPresentation>;
+  } | null = null;
+  #skiaReady: Promise<void> | null = null;
   #frameCallbackRaf = 0;
   #lastFrameDue = 0;
   #trailingResampleRaf = 0;
@@ -73,17 +93,48 @@ export class DomCanvasSurface {
     onPointerLockChange: (locked: boolean) => void = () => {},
     onWorkerFrameDue: () => void = () => {},
     resolveWindow: (frameId: number) => HTMLElement | null = () => null,
+    loadCanvasKit?: CanvasKitLoader,
   ) {
+    validateCanvasSurfaceState(state);
+    if (state.profile === "skia" && !loadCanvasKit)
+      throw new Error("Skia Canvas requires an explicit CanvasKit loader");
     this.#element = element;
+    this.#profile = state.profile;
+    this.#loadCanvasKit = loadCanvasKit;
     this.#workerFrameDue = onWorkerFrameDue;
     this.#resolveWindow = resolveWindow;
     element.addEventListener(HOST_PRESENTED_EVENT, this.#onPresented);
     this.#pointerLockChange = () => onPointerLockChange(this.#isPointerLocked());
-    document.addEventListener("pointerlockchange", this.#pointerLockChange);
+    element.ownerDocument.addEventListener("pointerlockchange", this.#pointerLockChange);
     this.update(state);
+    if (this.profile === "skia") this.#startSkia();
+  }
+
+  get profile(): CanvasSurfaceState["profile"] {
+    return this.#profile;
+  }
+
+  #startSkia(): void {
+    const load = this.#loadCanvasKit;
+    if (!load) throw new Error("Skia Canvas requires an explicit CanvasKit loader");
+    this.#skiaReady = this.#initializeSkia(load);
+    this.#skiaReady.catch(() => {});
+  }
+
+  whenReady(): Promise<void> {
+    return this.#skiaReady ?? Promise.resolve();
   }
 
   update(state: CanvasSurfaceState): void {
+    validateCanvasSurfaceState(state);
+    if (state.profile !== this.#profile) {
+      if (this.#profile !== "unclaimed")
+        throw new Error("Canvas: mounted surface profile cannot change");
+      if (state.profile === "skia" && !this.#loadCanvasKit)
+        throw new Error("Skia Canvas requires an explicit CanvasKit loader");
+      this.#profile = state.profile;
+      if (state.profile === "skia") this.#startSkia();
+    }
     setCanvasDeclaredOpaque(this.#element, state.opaque === true);
     this.#element.style.display = "block";
     this.#element.style.imageRendering = state.pixelated ? "pixelated" : "auto";
@@ -150,6 +201,9 @@ export class DomCanvasSurface {
   }
 
   dispose(): void {
+    if (this.#disposed) return;
+    this.#disposed = true;
+    this.#skiaGeneration++;
     if (this.#frameCallbackRaf) cancelAnimationFrame(this.#frameCallbackRaf);
     this.#frameCallbackRaf = 0;
     if (this.#trailingResampleRaf) cancelAnimationFrame(this.#trailingResampleRaf);
@@ -161,14 +215,19 @@ export class DomCanvasSurface {
     this.#refocusDispose?.();
     this.#refocusDispose = null;
     this.#refocusPending = false;
-    document.removeEventListener("pointerlockchange", this.#pointerLockChange);
+    this.#element.ownerDocument.removeEventListener("pointerlockchange", this.#pointerLockChange);
+    this.#skia?.presentation.dispose();
+    this.#skia = null;
   }
 
   command(action: CanvasSurfaceAction): RenderResult {
+    validateCanvasSurfaceAction(this.profile, action);
     switch (action.type) {
       case "set-backing":
         this.#setBacking(action.width, action.height);
         return { type: "none" };
+      case "borrow-skia-surface":
+        return { type: "canvas-skia-surface", receipt: this.#borrowSkiaSurface() };
       case "fit-backing": {
         const box = this.#clientBox();
         if (box.width > 0 && box.height > 0) {
@@ -180,12 +239,7 @@ export class DomCanvasSurface {
         return { type: "canvas-client-box", box: this.#clientBox() };
       case "measure-text": {
         const context = this.#ensureNativeContext();
-        const family =
-          action.family === "mono"
-            ? MONO_FONT_STACK
-            : action.family === "display"
-              ? "'VT323', monospace"
-              : "system-ui, sans-serif";
+        const family = coreFontStackNames(action.family ?? "ui");
         context.font = `${action.weight ?? "normal"} ${action.size}px ${family}`;
         return { type: "canvas-text-width", width: context.measureText(action.text).width };
       }
@@ -347,7 +401,7 @@ export class DomCanvasSurface {
       }
       case "pixel-overlay": {
         const context = this.#ensureNativeContext();
-        const overlay = document.createElement("canvas");
+        const overlay = this.#element.ownerDocument.createElement("canvas");
         overlay.width = action.pixels.width;
         overlay.height = action.pixels.height;
         const overlayContext = overlay.getContext("2d");
@@ -464,6 +518,8 @@ export class DomCanvasSurface {
   }
 
   #ensureNativeContext(): CanvasRenderingContext2D {
+    if (this.profile === "skia")
+      throw new Error("Skia Canvas drawing requires its CanvasKit surface receipt");
     if (this.#offscreen || this.#workerOwned) {
       throw new Error("Canvas: rendering control was already claimed");
     }
@@ -482,6 +538,34 @@ export class DomCanvasSurface {
   #setBacking(width: number, height: number): void {
     const nextWidth = Math.max(1, Math.floor(width));
     const nextHeight = Math.max(1, Math.floor(height));
+    if (this.profile === "skia" && this.#skia) {
+      if (
+        this.#skia.presentation.surface.width() === nextWidth &&
+        this.#skia.presentation.surface.height() === nextHeight
+      )
+        return;
+      const candidate = createCanvasPresentation(
+        this.#element,
+        this.#skia.kit,
+        "software",
+        { lost: () => {}, restored: () => {} },
+        { width: nextWidth, height: nextHeight },
+      );
+      const previous = this.#skia;
+      this.#element.width = nextWidth;
+      this.#element.height = nextHeight;
+      this.#skia = {
+        generation: ++this.#skiaGeneration,
+        kit: previous.kit,
+        presentation: candidate,
+      };
+      try {
+        previous.presentation.dispose();
+      } catch (error) {
+        throw new CanvasBackingCommittedError(nextWidth, nextHeight, error);
+      }
+      return;
+    }
     if (this.#offscreen) {
       if (this.#offscreen.width !== nextWidth) this.#offscreen.width = nextWidth;
       if (this.#offscreen.height !== nextHeight) this.#offscreen.height = nextHeight;
@@ -489,6 +573,49 @@ export class DomCanvasSurface {
     }
     if (this.#element.width !== nextWidth) this.#element.width = nextWidth;
     if (this.#element.height !== nextHeight) this.#element.height = nextHeight;
+  }
+
+  async #initializeSkia(load: CanvasKitLoader): Promise<void> {
+    const kit = await load();
+    if (this.#disposed) throw new Error("Skia Canvas was disposed during initialization");
+    const presentation = createCanvasPresentation(
+      this.#element,
+      kit,
+      "software",
+      { lost: () => {}, restored: () => {} },
+      { width: this.#element.width, height: this.#element.height },
+    );
+    if (this.#disposed || this.#skia) {
+      presentation.dispose();
+      if (this.#disposed) throw new Error("Skia Canvas was disposed during initialization");
+      throw new Error("Skia Canvas surface was initialized twice");
+    }
+    this.#skia = {
+      generation: ++this.#skiaGeneration,
+      kit,
+      presentation,
+    };
+  }
+
+  #borrowSkiaSurface(): CanvasKitSurfaceReceipt {
+    if (this.profile !== "skia") throw new Error("Canvas is not a Skia surface");
+    const record = this.#skia;
+    if (!record) throw new Error("Skia Canvas surface is not ready");
+    const current = () => !this.#disposed && this.#skia === record;
+    return Object.freeze({
+      type: "canvaskit-surface" as const,
+      kit: record.kit,
+      surface: record.presentation.surface,
+      current,
+      present: () => {
+        if (!current()) throw new Error("CanvasKit surface receipt is stale");
+        record.presentation.surface.flush();
+        if (!current())
+          throw new Error("CanvasKit surface receipt became stale during presentation");
+        record.presentation.present();
+        invalidateHostedDescendant(this.#element);
+      },
+    });
   }
 
   #clientBox(): { width: number; height: number; dpr: number } {

@@ -1,7 +1,21 @@
-import type { KeyInput } from "../../platform/keyboard.ts";
+import type {
+  KeyInput,
+  KeySequenceRoute,
+  KeySequenceRouteLease,
+  RouteAwareKeyboardBroker,
+} from "../../platform/keyboard.ts";
 import type { WidgetEventResponse } from "../../platform/renderer/types.ts";
-import { FocusScope, type FocusOwner } from "./focus-scope.ts";
-import { keyDbg } from "../../platform/tab-routing-debug.ts";
+import { FocusScope, type FocusOwner, type FocusReceipt } from "./focus-scope.ts";
+
+export interface KeyOperationReceipt {
+  current(): boolean;
+  cancel(): void;
+}
+
+/** Stack-scoped acquisition sink supplied only while one exact key route delivers. */
+export interface KeyOperationJournal {
+  own(receipt: KeyOperationReceipt): void;
+}
 
 export interface RootKeyRoute {
   readonly alive: () => boolean;
@@ -18,6 +32,7 @@ export interface RootKeyRoute {
     input: KeyInput,
     response: WidgetEventResponse,
     shortcutConsumed: boolean,
+    journal: KeyOperationJournal,
   ) => KeyRoutingResult;
   readonly noFocusDefault: (input: KeyInput, response: WidgetEventResponse) => KeyRoutingResult;
 }
@@ -26,6 +41,28 @@ export interface KeyRoutingResult {
   readonly handled: boolean;
   readonly response: WidgetEventResponse;
   readonly nativeDefault: "allow" | "suppress";
+}
+
+interface LeadReceipt {
+  readonly root: RootKeyRoute | null;
+  current(): boolean;
+}
+
+interface CapturedRoute {
+  readonly focus: FocusReceipt<RootKeyRoute>;
+  readonly focusAttachment: (() => boolean) | null;
+  readonly lead: LeadReceipt;
+}
+
+interface SequenceRoute extends CapturedRoute {
+  readonly lease: KeySequenceRouteLease;
+  readonly operations: Set<KeyOperationReceipt>;
+  journal: KeyOperationJournal;
+  valid: boolean;
+  deliveryDepth: number;
+  retirementPending: boolean;
+  terminalPending: boolean;
+  completed: boolean;
 }
 
 const suppressesDefault = (response: WidgetEventResponse): boolean =>
@@ -41,11 +78,26 @@ const mergeResponse = (
   return { type: "consume" };
 };
 
+const stale = (): KeyRoutingResult => ({
+  handled: false,
+  response: { type: "ignored" },
+  nativeDefault: "suppress",
+});
+
+const noJournal: KeyOperationJournal = Object.freeze({ own() {} });
+
+const aggregate = (primary: unknown, cleanup: readonly unknown[], message: string): never => {
+  if (cleanup.length === 0) throw primary;
+  throw new AggregateError([primary, ...cleanup], message);
+};
+
 /** One environment keyboard route: focused public event, selected group-lead
  * shortcut, then the focused renderer's closed legacy default. */
 export class InputRoutingScope {
   readonly focus = new FocusScope<RootKeyRoute>();
   #lead: RootKeyRoute | null = null;
+  #leadRevision = 0;
+  readonly #routes = new Set<SequenceRoute>();
   #delivery: "broker" | "direct" | null = null;
 
   /** Record how physical keys enter this scope. A scope has exactly ONE
@@ -64,49 +116,253 @@ export class InputRoutingScope {
 
   selectLead(root: RootKeyRoute, selected = true): void {
     if (selected) {
-      if (root.alive()) this.#lead = root;
-    } else if (this.#lead === root) this.#lead = null;
+      if (root.alive()) this.#setLead(root);
+    } else if (this.#lead === root) this.#setLead(null);
   }
 
   selectLeadIfNone(root: RootKeyRoute): void {
-    if (!this.#lead && root.alive()) this.#lead = root;
+    if (!this.#lead && root.alive()) this.#setLead(root);
   }
 
+  /** Transitional per-event route for renderers that still deliver directly. */
   dispatch(input: KeyInput): KeyRoutingResult {
-    const owner = this.focus.current();
+    const route = this.#capture();
+    return this.#dispatchCaptured(route, input, noJournal, () => this.#capturedCurrent(route));
+  }
+
+  /** Capture one broker-owned semantic route. Repeat and terminal samples never
+   * resolve a later focus owner, lead, registration, or attachment. */
+  captureSequence(lease: KeySequenceRouteLease): KeySequenceRoute {
+    const captured = this.#capture();
+    const record: SequenceRoute = {
+      ...captured,
+      lease,
+      operations: new Set(),
+      journal: noJournal,
+      valid: true,
+      deliveryDepth: 0,
+      retirementPending: false,
+      terminalPending: false,
+      completed: false,
+    };
+    record.journal = Object.freeze({
+      own: (receipt: KeyOperationReceipt) => {
+        if (record.deliveryDepth === 0)
+          throw new Error("Keyboard operations may only be journaled during route delivery");
+        // Admission has already committed the operation before it reaches this
+        // pure insertion point. Keep its exact receipt even when an earlier
+        // callback invalidated the route; outermost retirement owns cleanup.
+        record.operations.add(receipt);
+      },
+    });
+    this.#routes.add(record);
+
+    return {
+      deliver: (input) => this.#deliver(record, input),
+      cancel: () => this.#cancel(record),
+    };
+  }
+
+  /** Mark every stale captured route before focus lifecycle callbacks run.
+   * The returned finisher retires only that entry snapshot. */
+  invalidateStaleRoutes(): () => readonly unknown[] {
+    const staleRoutes = Object.freeze(
+      Array.from(this.#routes).filter((route) => {
+        if (!route.valid || route.completed || this.#capturedCurrent(route)) return false;
+        route.valid = false;
+        route.retirementPending = true;
+        return true;
+      }),
+    );
+    return () => this.#retireInvalid(staleRoutes);
+  }
+
+  remove(root: RootKeyRoute): void {
+    this.focus.removeRoot(root);
+    if (this.#lead === root) {
+      this.#lead = null;
+      this.#leadRevision++;
+    }
+    const finish = this.invalidateStaleRoutes();
+    const failures = finish();
+    if (failures.length) throw new AggregateError(failures, "Input route removal failed");
+  }
+
+  #setLead(root: RootKeyRoute | null): void {
+    if (this.#lead === root) return;
+    this.#lead = root;
+    this.#leadRevision++;
+    const finish = this.invalidateStaleRoutes();
+    const failures = finish();
+    if (failures.length) throw new AggregateError(failures, "Input lead transition failed");
+  }
+
+  #capture(): CapturedRoute {
+    const focus = this.focus.capture();
+    return {
+      focus,
+      focusAttachment: focus.owner?.root.captureRoute(focus.owner.id) ?? null,
+      lead: this.#captureLead(),
+    };
+  }
+
+  #captureLead(): LeadReceipt {
+    const root = this.#lead;
+    const revision = this.#leadRevision;
+    return Object.freeze({
+      root,
+      current: () => revision === this.#leadRevision && root === this.#lead,
+    });
+  }
+
+  #capturedCurrent(route: CapturedRoute): boolean {
+    const owner = route.focus.owner;
+    if (!route.focus.current()) return false;
+    if (
+      owner &&
+      (!route.focusAttachment?.() || !owner.root.alive() || !owner.root.ownsFocus(owner.id))
+    )
+      return false;
+    return route.lead.current() && (!route.lead.root || route.lead.root.alive());
+  }
+
+  #deliver(record: SequenceRoute, input: KeyInput): boolean | void {
+    if (record.completed) return;
+    record.deliveryDepth++;
+    let failed = false;
+    let primary: unknown;
+    try {
+      if (!record.valid || !this.#capturedCurrent(record)) {
+        record.valid = false;
+        record.retirementPending = true;
+        this.#applyResult(input, stale());
+      } else {
+        const result = this.#dispatchCaptured(
+          record,
+          input,
+          record.journal,
+          () => record.valid && this.#capturedCurrent(record),
+        );
+        this.#applyResult(input, result);
+        if (!this.#capturedCurrent(record)) {
+          record.valid = false;
+          record.retirementPending = true;
+        }
+      }
+    } catch (error) {
+      failed = true;
+      primary = error;
+    } finally {
+      record.deliveryDepth--;
+    }
+
+    if (!failed && input.kind === "up") record.terminalPending = true;
+    if (record.deliveryDepth > 0) {
+      if (failed) throw primary;
+      return;
+    }
+
+    const cleanup: unknown[] = [];
+    if (record.completed) {
+      cleanup.push(...this.#cancelOperations(record));
+    } else if (record.retirementPending) {
+      try {
+        record.lease.retire();
+      } catch (error) {
+        cleanup.push(error);
+      }
+      // A nested terminal sample may already have completed the broker route,
+      // making its lease inert while this outer delivery still owns newly
+      // admitted operations. Finalize that local ownership synchronously.
+      if (!record.completed) cleanup.push(...this.#completeRecord(record));
+    } else if (record.terminalPending) {
+      cleanup.push(...this.#completeRecord(record));
+    }
+    if (failed) return aggregate(primary, cleanup, "Semantic keyboard delivery failed");
+    if (cleanup.length === 1) throw cleanup[0];
+    if (cleanup.length > 1)
+      throw new AggregateError(cleanup, "Semantic keyboard route retirement failed");
+  }
+
+  #completeRecord(record: SequenceRoute): unknown[] {
+    if (!record.completed) {
+      record.completed = true;
+      record.valid = false;
+      record.retirementPending = false;
+      record.terminalPending = false;
+      this.#routes.delete(record);
+    }
+    return this.#cancelOperations(record);
+  }
+
+  #cancel(record: SequenceRoute): void {
+    if (record.completed) return;
+    record.valid = false;
+    record.retirementPending = false;
+    record.completed = true;
+    this.#routes.delete(record);
+    const failures = this.#cancelOperations(record);
+    if (failures.length)
+      throw new AggregateError(failures, "Semantic keyboard operation cancellation failed");
+  }
+
+  #cancelOperations(record: SequenceRoute): unknown[] {
+    const operations = Object.freeze([...record.operations]);
+    record.operations.clear();
+    const failures: unknown[] = [];
+    for (const operation of operations) {
+      try {
+        if (operation.current()) operation.cancel();
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    return failures;
+  }
+
+  #retireInvalid(routes: readonly SequenceRoute[]): unknown[] {
+    const failures: unknown[] = [];
+    for (const route of routes) {
+      if (route.completed || !route.retirementPending || route.deliveryDepth > 0) continue;
+      try {
+        route.lease.retire();
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    return failures;
+  }
+
+  #dispatchCaptured(
+    route: CapturedRoute,
+    input: KeyInput,
+    journal: KeyOperationJournal,
+    current: () => boolean,
+  ): KeyRoutingResult {
+    if (!current()) return stale();
+    const owner = route.focus.owner;
     const routedInput =
       owner && owner.root.localKeyContext?.(owner.id, input)
         ? { ...input, inLocalControl: true }
         : input;
-    const capturedRoute = owner?.root.captureRoute(owner.id);
     let response: WidgetEventResponse = { type: "ignored" };
-    const current = (): boolean =>
-      this.focus.current()?.root === owner?.root &&
-      this.focus.current()?.id === owner?.id &&
-      Boolean(owner?.root.alive() && owner.root.ownsFocus(owner.id));
-    const routeCurrent = (): boolean => current() && Boolean(capturedRoute?.());
-    if (owner && routeCurrent()) response = owner.root.publicKey(owner.id, routedInput);
-    if (owner && !routeCurrent())
-      return {
-        handled: response.type !== "ignored",
-        response,
-        nativeDefault: "suppress",
-      };
+    if (owner) response = owner.root.publicKey(owner.id, routedInput);
+    if (!current()) return { ...stale(), handled: response.type !== "ignored", response };
+
+    const lead = route.lead.root;
     const shortcutResponse =
-      response.type === "ignored" && routedInput.kind === "down" && this.#lead?.alive()
-        ? this.#lead.shortcut(routedInput)
+      response.type === "ignored" && routedInput.kind === "down" && lead
+        ? lead.shortcut(routedInput)
         : ({ type: "ignored" } as const);
     response = mergeResponse(response, shortcutResponse);
+    if (!current()) return { ...stale(), handled: response.type !== "ignored", response };
     if (!owner && suppressesDefault(shortcutResponse))
       return { handled: true, response, nativeDefault: "suppress" };
-    if (owner && !routeCurrent())
-      return {
-        handled: response.type !== "ignored",
-        response,
-        nativeDefault: "suppress",
-      };
     if (!owner) {
-      if (this.#lead?.alive()) return this.#lead.noFocusDefault(routedInput, response);
+      if (lead) {
+        const result = lead.noFocusDefault(routedInput, response);
+        return current() ? result : { ...result, nativeDefault: "suppress" };
+      }
       return {
         handled: response.type !== "ignored",
         response,
@@ -118,8 +374,15 @@ export class InputRoutingScope {
       routedInput,
       response,
       suppressesDefault(shortcutResponse),
+      journal,
     );
     response = mergeResponse(response, defaultResult.response);
+    if (!current())
+      return {
+        handled: defaultResult.handled || response.type !== "ignored",
+        response,
+        nativeDefault: "suppress",
+      };
     return {
       handled: defaultResult.handled || response.type !== "ignored",
       response,
@@ -130,9 +393,10 @@ export class InputRoutingScope {
     };
   }
 
-  remove(root: RootKeyRoute): void {
-    this.focus.removeRoot(root);
-    if (this.#lead === root) this.#lead = null;
+  #applyResult(input: KeyInput, result: KeyRoutingResult): void {
+    if (result.nativeDefault === "suppress") input.preventDefault();
+    if (result.response.type === "stop-propagation") input.stopPropagation?.();
+    if (result.response.type === "consume") input.consume();
   }
 }
 
@@ -163,11 +427,7 @@ export function inputRoutingScopeFor(environment: object): InputRoutingScope {
 
 export function installInputRouting(
   environment: object,
-  register: (
-    name: string,
-    handler: (input: KeyInput) => boolean | void,
-    options?: { readonly tier?: "global" | "semantic" | "transient" },
-  ) => () => void,
+  register: RouteAwareKeyboardBroker,
   own: (dispose: () => void) => void,
 ): InputRoutingScope {
   const scope = inputRoutingScopeFor(environment);
@@ -175,14 +435,7 @@ export function installInputRouting(
   installedScopes.add(environment);
   const dispose = register(
     "semantic-widget-input",
-    (input) => {
-      const routed = scope.dispatch(input);
-      keyDbg("broker", routeTrace(input, routed));
-      if (routed.nativeDefault === "suppress") input.preventDefault();
-      if (routed.response.type === "stop-propagation") input.stopPropagation?.();
-      if (routed.response.type === "consume") input.consume();
-      return;
-    },
+    (_identity, lease) => scope.captureSequence(lease),
     { tier: "semantic" },
   );
   own(() => {

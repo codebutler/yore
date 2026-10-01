@@ -872,6 +872,12 @@ class PdfPages is Widget {
   // Pages with no document, fitted to their width.
   construct new()
 
+  // The note shown while it has no document ("" shows none).
+  empty as String
+
+  // The note shown while it has no document ("" shows none).
+  empty=(value as String)
+
   // Fits the pages to the view: `"width"` (a page's width) or `"page"` (all
   // of a page). The scale follows the view's size.
   fit as "width" or "page"
@@ -897,6 +903,19 @@ class PdfPages is Widget {
 
   // Closes the document.
   close() as PdfPages
+
+  // Whether a document is open (from `open` until `close`).
+  hasDocument() as Bool
+
+  // The note shown while it has no document ("" shows none).
+  empty(text as String) as PdfPages
+
+  // The note shown while it has no document.
+  getEmpty() as String
+
+  // Follows a signal of the note shown while it has no document (see
+  // `empty`).
+  bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as PdfPages
 
   // Answers `onPasswordRequest` with the document's password.
   password(value as String) as PdfPages
@@ -970,6 +989,12 @@ class PdfThumbnails is Widget {
   // Shows the pages of a `PdfPages` (null: none).
   pages=(value as PdfPages)
 
+  // The note shown while it has no document ("" shows none).
+  empty as String
+
+  // The note shown while it has no document ("" shows none).
+  empty=(value as String)
+
   // Shows the pages of a `PdfPages` (null: none).
   pages() as PdfThumbnails
 
@@ -978,6 +1003,16 @@ class PdfThumbnails is Widget {
 
   // The `PdfPages` whose pages it shows.
   getPages() as PdfPages or Null
+
+  // The note shown while it has no document ("" shows none).
+  empty(text as String) as PdfThumbnails
+
+  // The note shown while it has no document.
+  getEmpty() as String
+
+  // Follows a signal of the note shown while it has no document (see
+  // `empty`).
+  bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as PdfThumbnails
 }
 
 // A card stack's player: shows a `SlideDocument`'s cards, plays it in the

@@ -1,0 +1,120 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { access, readFile, stat } from "node:fs/promises";
+import { isAbsolute, relative, resolve, sep } from "node:path";
+
+async function exists(path) {
+  try {
+    await access(path);
+    return true;
+  } catch (error) {
+    if (error.code === "ENOENT") return false;
+    throw error;
+  }
+}
+
+/** Inspect completed dependency artifacts only. Never start or repair a build. */
+export async function resolveNativeDesktopSetup(launch, homeDirectory) {
+  const problems = [];
+  const skiaManifestPath = resolve(launch.cache, "verified-manifest.json");
+  let skiaManifest;
+  try {
+    skiaManifest = JSON.parse(await readFile(skiaManifestPath, "utf8"));
+  } catch (error) {
+    if (error.code !== "ENOENT")
+      throw new Error(`Cannot read Skia build manifest: ${skiaManifestPath}`, { cause: error });
+    const started = await exists(resolve(launch.cache, "skia"));
+    problems.push(
+      `Skia setup ${started ? "is incomplete" : "has not been built"}: ${skiaManifestPath} is missing. ${started ? "Wait for an active build to finish; if it stopped, resume" : "Build it with"}: bun scripts/native/build-skia-dependencies.mjs --cache ${JSON.stringify(launch.cache)} ${started ? "" : "--fetch "}--build.`,
+    );
+  }
+  let sdl = launch.sdl;
+  let selection = "explicit --sdl";
+  if (!sdl) {
+    const ffiManifestPath = resolve(launch.cache, "ffi/manifest.json");
+    try {
+      const previous = JSON.parse(await readFile(ffiManifestPath, "utf8"));
+      if (typeof previous.sdl?.path !== "string" || !isAbsolute(previous.sdl.path))
+        throw new Error("SDL library path must be absolute");
+      sdl = resolve(previous.sdl.path, "../..");
+      selection = "previous native build";
+    } catch (error) {
+      if (error.code !== "ENOENT")
+        throw new Error(
+          `Cannot read SDL selection from ${ffiManifestPath}; supply --sdl <installation> explicitly.`,
+          { cause: error },
+        );
+      sdl = resolve(homeDirectory, "Library/Caches/Yore Native/sdl3-3.4.16/install");
+      selection = "documented default";
+    }
+  }
+  try {
+    for (const name of ["include/SDL3/SDL.h", "include/SDL3/SDL_version.h", "lib/libSDL3.dylib"])
+      if (!(await stat(resolve(sdl, name))).isFile())
+        throw new Error(`Not an installed file: ${name}`);
+    const version = await readFile(resolve(sdl, "include/SDL3/SDL_version.h"), "utf8");
+    for (const [part, value] of [
+      ["MAJOR", 3],
+      ["MINOR", 4],
+      ["MICRO", 16],
+    ])
+      if (!new RegExp(`#define\\s+SDL_${part}_VERSION\\s+${value}\\b`).test(version))
+        throw new Error("SDL headers must match pinned version 3.4.16");
+    const recordPath = resolve(sdl, "../build.json");
+    if (selection === "documented default" || (await exists(recordPath))) {
+      const record = JSON.parse(await readFile(recordPath, "utf8"));
+      const digest = createHash("sha256")
+        .update(await readFile(resolve(sdl, "lib/libSDL3.dylib")))
+        .digest("hex");
+      if (
+        record.classification !== "pinned-sdl3-source-build" ||
+        record.version !== "3.4.16" ||
+        record.library?.sha256 !== digest
+      )
+        throw new Error("SDL build record does not match the installed library");
+    }
+  } catch (error) {
+    problems.push(
+      `SDL setup is incomplete or invalid (${selection}): ${sdl}. ${error.message} Finish the pinned SDL recipe in docs/native-desktop-manual.md, or pass --sdl <completed-installation>. A source/build directory is not an installation.`,
+    );
+  }
+  if (problems.length)
+    throw new Error(
+      `Native dependencies are not ready:\n${problems.join("\n")}\nNo build was started and no cache was changed.`,
+    );
+  return { sdl, skiaManifest };
+}
+
+export function nativeDesktopTestProfileRoot(homeDirectory) {
+  assert.ok(isAbsolute(homeDirectory), "Home directory must be absolute");
+  return resolve(homeDirectory, "Library/Application Support/Yore Native Test");
+}
+
+export function parseNativeDesktopManualArguments(args, homeDirectory) {
+  const testRoot = nativeDesktopTestProfileRoot(homeDirectory);
+  let appId;
+  let profile;
+  let cache = resolve(homeDirectory, "Library/Caches/Yore Native/skia");
+  let sdl;
+  let trace;
+  for (let index = 0; index < args.length; index++) {
+    if (args[index] === "--desktop") continue;
+    if (args[index] === "--app" && args[index + 1]) appId = args[++index];
+    else if (args[index] === "--profile" && args[index + 1]) profile = resolve(args[++index]);
+    else if (args[index] === "--skia-cache" && args[index + 1]) cache = resolve(args[++index]);
+    else if (args[index] === "--sdl" && args[index + 1]) sdl = resolve(args[++index]);
+    else if (args[index] === "--trace" && args[index + 1]) trace = resolve(args[++index]);
+    else throw new Error(`Unknown or incomplete option: ${args[index]}`);
+  }
+  if (appId !== undefined) assert.match(appId, /^[a-z0-9][a-z0-9-]*$/, "App id is invalid");
+  profile ??= resolve(testRoot, `${appId ?? "desktop"}-profile`);
+  const fromTestRoot = relative(testRoot, profile);
+  assert.ok(
+    fromTestRoot !== "" &&
+      fromTestRoot !== ".." &&
+      !fromTestRoot.startsWith(`..${sep}`) &&
+      !isAbsolute(fromTestRoot),
+    `Profile must be a named child of ${testRoot}`,
+  );
+  return Object.freeze({ appId, profile, cache, sdl, trace, testRoot });
+}

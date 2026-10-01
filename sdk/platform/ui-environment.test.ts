@@ -136,14 +136,14 @@ test("environment keyboard stacks are independent and consume once", () => {
     calls.push("other");
     return true;
   });
-  expect(a.dispatch(sample)).toBe(true);
+  expect(a.dispatch(sample)).toEqual({ nativeDefault: "suppress", propagation: "stop" });
   expect(calls).toEqual(["top"]);
   expect(consumed).toBe(1);
-  expect(b.dispatch(sample)).toBe(true);
+  expect(b.dispatch(sample)).toEqual({ nativeDefault: "suppress", propagation: "stop" });
   expect(calls).toEqual(["top", "other"]);
   a.dispose();
   b.dispose();
-  expect(a.dispatch(sample)).toBe(false);
+  expect(a.dispatch(sample)).toEqual({ nativeDefault: "allow", propagation: "continue" });
   expect(() => a.push("late", () => {})).toThrow("disposed");
 });
 
@@ -171,6 +171,86 @@ test("keyboard tiers preserve transient, semantic, global priority independent o
   keyboard.push("global-late", () => void calls.push("global"), { tier: "global" });
   keyboard.dispatch(sample);
   expect(calls).toEqual(["transient", "semantic", "global"]);
+});
+
+test("keyboard dispatch reports native default and propagation independently", () => {
+  const counts = { prevented: 0, stopped: 0, consumed: 0 };
+  const sample: KeyInput = {
+    kind: "down",
+    key: "x",
+    code: "KeyX",
+    keyCode: 88,
+    location: 0,
+    repeat: false,
+    shift: false,
+    alt: false,
+    ctrl: false,
+    meta: false,
+    inText: false,
+    composing: false,
+    preventDefault: () => void counts.prevented++,
+    stopPropagation: () => void counts.stopped++,
+    consume: () => void counts.consumed++,
+  };
+  const preventing = new UiKeyboard();
+  preventing.push("prevent", (event) => {
+    event.preventDefault();
+    event.preventDefault();
+  });
+  expect(preventing.dispatch(sample)).toEqual({
+    nativeDefault: "suppress",
+    propagation: "continue",
+  });
+  expect(counts).toEqual({ prevented: 2, stopped: 0, consumed: 0 });
+
+  const stopping = new UiKeyboard();
+  stopping.push("stop", (event) => {
+    event.stopPropagation?.();
+    event.stopPropagation?.();
+  });
+  expect(stopping.dispatch(sample)).toEqual({ nativeDefault: "allow", propagation: "stop" });
+  expect(counts).toEqual({ prevented: 2, stopped: 2, consumed: 0 });
+
+  const keyboard = new UiKeyboard();
+  const calls: string[] = [];
+  keyboard.push("bottom", () => void calls.push("bottom"));
+  keyboard.push("stop", (event) => {
+    calls.push("stop");
+    event.stopPropagation?.();
+    event.stopPropagation?.();
+  });
+  keyboard.push("prevent", (event) => {
+    calls.push("prevent");
+    event.preventDefault();
+    event.preventDefault();
+  });
+
+  expect(keyboard.dispatch(sample)).toEqual({
+    nativeDefault: "suppress",
+    propagation: "stop",
+  });
+  expect(calls).toEqual(["prevent", "stop"]);
+  expect(counts).toEqual({ prevented: 4, stopped: 4, consumed: 0 });
+
+  const consuming = new UiKeyboard();
+  consuming.push("consume", (event) => {
+    event.consume();
+    event.consume();
+    return true;
+  });
+  expect(consuming.dispatch(sample)).toEqual({
+    nativeDefault: "suppress",
+    propagation: "stop",
+  });
+  expect(counts.consumed).toBe(1);
+
+  const returned = new UiKeyboard();
+  returned.push("return-true", () => true);
+  expect(returned.dispatch(sample)).toEqual({
+    nativeDefault: "suppress",
+    propagation: "stop",
+  });
+  expect(counts.consumed).toBe(2);
 });
 
 test("keyboard tier snapshot honors removal and defers reentrant registration", () => {

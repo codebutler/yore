@@ -20,7 +20,7 @@ import {
 } from "../../files.ts";
 import type { AppCreateSpec } from "../../apps.ts";
 
-// js/vfs's mkdir/patch signatures are mid-conversion (required/over-narrow
+// sdk/system/files/internal's mkdir/patch signatures are mid-conversion (required/over-narrow
 // params) — retype to the intended contracts.
 const mkdir = vfsMkdir as (path: string, opts?: { icon?: unknown }) => Promise<unknown>;
 const patch = vfsPatch as (path: string, partial: Record<string, unknown>) => Promise<unknown>;

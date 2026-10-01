@@ -34,7 +34,6 @@ forms:
         height: 30
         tabIndex: 1
         props:
-          value: ""
           placeholder: "Say something #yore"
       - id: c_post
         type: Button

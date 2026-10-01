@@ -372,7 +372,14 @@ function createManager() {
   // `bpp` is a per-app boot override consulted when the Screen depth pref is
   // "auto": MacPaint is a B&W screen-smasher that needs the screen-backed
   // 1-bit path (#792) rather than the color default.
-  const BUNDLED_APPS: { name: string; bin: string; seedKey: string; bpp?: "1" | "32" }[] = [
+  const BUNDLED_APPS: {
+    name: string;
+    bin: string;
+    seedKey: string;
+    bpp?: "1" | "32";
+    previousSeedKey?: string;
+    upgradeFromRsrcSha256?: string;
+  }[] = [
     {
       name: "TeachText",
       bin: "TeachText.bin",
@@ -389,8 +396,17 @@ function createManager() {
     },
     { name: "Geomys", bin: "Geomys.bin", seedKey: "yore.executor.seed.Geomys" },
     // Wallops — IRC client (https://jcs.org/wallops); MacTCP IRC showcase.
-    // ISC. Seed packaging only — no engine/host app-specific carve-outs.
-    { name: "Wallops", bin: "Wallops.bin", seedKey: "yore.executor.seed.Wallops" },
+    // ISC. The Yore package defaults to the Buzz gateway instead of Libera.
+    // Upgrade the exact prior seed in place, but preserve a deletion or a
+    // user-supplied app with the same name. This is package migration metadata,
+    // not an engine/host runtime carve-out.
+    {
+      name: "Wallops",
+      bin: "Wallops.bin",
+      seedKey: "yore.executor.seed.WallopsBuzz",
+      previousSeedKey: "yore.executor.seed.Wallops",
+      upgradeFromRsrcSha256: "a7332c039677e14ea756e390cef9db84a54ea916ede32ddef65f64e2215903f3",
+    },
   ];
 
   /** The manifest's screen-depth override for the app being launched (by its
@@ -400,22 +416,42 @@ function createManager() {
     const name = appNameFromPath(startupApp);
     return BUNDLED_APPS.find((a) => a.name === name)?.bpp ?? null;
   }
+
+  async function bundledRecord(app: (typeof BUNDLED_APPS)[number]) {
+    const url = new URL(`../../vendor/executor/apps/${app.bin}`, import.meta.url);
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`fetch ${res.status}`);
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    const { foldIngest } =
+      await import("../../sdk/system/files/internal/plugins/classic-mac/index.ts");
+    const plan = foldIngest(app.name, bytes);
+    if (!plan) throw new Error("not MacBinary");
+    return plan.record;
+  }
+
+  async function blobSha256(blob: Blob): Promise<string> {
+    const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+    return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
   async function seedOneApp(vfs: VfsMod, app: (typeof BUNDLED_APPS)[number]): Promise<void> {
     const stored = readLocalStorageResult(app.seedKey);
     if (!stored.available || stored.value === "1") return;
     try {
       const dst = MAC_DIR + "/" + app.name;
-      if (!(await vfs.stat(dst).catch(() => null))) {
-        const url = new URL(`../../vendor/executor/apps/${app.bin}`, import.meta.url);
-        const res = await fetch(url);
-        if (!res.ok) throw new Error(`fetch ${res.status}`);
-        const bytes = new Uint8Array(await res.arrayBuffer());
-        const { foldIngest } =
-          await import("../../sdk/system/files/internal/plugins/classic-mac/index.ts");
-        const plan = foldIngest(app.name, bytes);
-        if (!plan) throw new Error("not MacBinary");
+      const existing = await vfs.stat(dst).catch(() => null);
+      const previousSeeded = app.previousSeedKey
+        ? readLocalStorageResult(app.previousSeedKey).value === "1"
+        : false;
+
+      if (existing && previousSeeded && app.upgradeFromRsrcSha256) {
+        const fork = await vfs.readFork(dst, "rsrc");
+        if (fork && (await blobSha256(fork)) === app.upgradeFromRsrcSha256) {
+          await vfs.write(dst, await bundledRecord(app));
+        }
+      } else if (!existing && !previousSeeded) {
         for (const dir of ["/Home/Library", MAC_DIR]) await vfs.mkdir(dir).catch(() => {});
-        await vfs.write(dst, plan.record);
+        await vfs.write(dst, await bundledRecord(app));
       }
       writeLocalStorage(app.seedKey, "1");
     } catch (e) {

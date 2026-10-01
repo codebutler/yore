@@ -1,3 +1,4 @@
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // index.ts — Butler's DOM-free orchestrator (toolkit). Owns the app lifecycle
 // (a tray-resident singleton companion window), the persisted-for-context
@@ -16,7 +17,8 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // worker.js are shared DOM-free service modules, imported unchanged. No
 // module-level mutable state — create() builds a fresh instance per launch.
 
-import { toolkitApp, mountToolkitWindow } from "../../sdk/system/windows/toolkit-app.ts";
+import { mountToolkitWindow } from "../../sdk/system/windows/toolkit-app.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import * as tray from "../../sdk/system/tray.ts";
@@ -65,7 +67,7 @@ function proactiveDebug(...args: unknown[]): void {
   }
 }
 
-export function create() {
+export function create(context: AppFactoryContext) {
   const store = createButlerStore();
   let driver: ButlerDriver | null = null;
   let viewHandle: (ButlerViewHandle & { dispose?: () => void }) | null = null;
@@ -77,6 +79,7 @@ export function create() {
   let settingsPromise: Promise<void> | null = null;
 
   const app = toolkitApp(
+    context,
     {
       app: "butler",
       title: "B.U.T.L.E.R.",

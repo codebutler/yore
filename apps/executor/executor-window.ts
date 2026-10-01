@@ -696,6 +696,16 @@ export function createExecutorDriver(
     // Latch `exited` so a late guest-exit message can't re-enter
     // handleGuestExit after we've torn down.
     exited = true;
+    // The app registry removes Executor's Yore windows synchronously, while
+    // the worker gets up to three seconds below to flush IDBFS and stop its
+    // pthreads.  Stop the rootless compositor before that wait: otherwise its
+    // next animation frame can observe the guest's still-live window table and
+    // call rect()/setVisibility() on host widgets the registry has already
+    // disposed, escalating an ordinary mode switch or Kill into a desktop
+    // BSOD.  The Mac volume/TCP servicers deliberately remain alive until the
+    // worker has quit so an in-flight guest syscall can still finish.
+    compositor?.dispose();
+    compositor = null;
     if (!w) {
       pageTeardown();
       return;

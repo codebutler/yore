@@ -1,9 +1,11 @@
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildSyncView, type SyncView } from "./view.ts";
 import { joinShare } from "../../sdk/system/sync.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   const app = toolkitApp<SyncView>(
+    context,
     {
       app: "settings-sync",
       title: "Sync",

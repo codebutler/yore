@@ -22,6 +22,7 @@
 // apps), typed against the generated descriptors so it cannot drift.
 
 import { describe, expect, test } from "bun:test";
+import "../../sdk/system/apps/internal/app-service-test-fixture.ts";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { createTestVM, tick } from "../../sdk/wren/test-vm.ts";

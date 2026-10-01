@@ -4,6 +4,7 @@
 // toolkitApp, everything else through store.ts (see the no-DOM gate,
 // tsconfig.nodom.json).
 
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 import { buildCardsView, type CardsView } from "./view.ts";
@@ -16,8 +17,9 @@ import {
   flushSave,
 } from "./store.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   const win = toolkitApp<CardsView>(
+    context,
     {
       app: "cards",
       title: "Cards",

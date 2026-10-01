@@ -14,6 +14,8 @@ import {
   type PdfPasswordRequest,
 } from "../../../platform/renderer/pdf-viewer-contract.ts";
 import { Widget, foregroundColor } from "./widget.ts";
+import { EmptyNote } from "./empty-note.ts";
+import { effect, signal, type ReadSignal } from "../../../std/signal.ts";
 
 export type {
   PdfDocumentInfo,
@@ -59,6 +61,14 @@ export class PdfPages extends Widget {
   /** The scale a fit last came to (the renderer works it out). */
   #zoomScale = 1;
 
+  /** Whether a document is open. */
+  readonly #open = signal(false);
+  /** "No document" while none is open. */
+  readonly #emptyNote = new EmptyNote(
+    () => !this.#open.get(),
+    (note) => this.child(note),
+  );
+
   /** Pages with no document, fitted to their width. */
   constructor() {
     super("pdf-pages");
@@ -91,6 +101,7 @@ export class PdfPages extends Widget {
   open(bytes: Uint8Array): this {
     this.#page = 0;
     this.#pageCount = 0;
+    this.#open.set(true);
     return this.#commit({ document: { bytes, revision: ++this.#revision } });
   }
 
@@ -98,7 +109,34 @@ export class PdfPages extends Widget {
   close(): this {
     this.#page = 0;
     this.#pageCount = 0;
+    this.#open.set(false);
     return this.#commit({ document: null });
+  }
+
+  /** Whether a document is open (from `open` until `close`). */
+  hasDocument(): boolean {
+    return this.#open.get();
+  }
+
+  /**
+   * The note shown while it has no document ("" shows none).
+   *
+   * @wren-design label=Empty_Text
+   * @wren-default "No document"
+   */
+  empty(text: string): this {
+    this.#emptyNote.set(text);
+    return this;
+  }
+
+  /** The note shown while it has no document. */
+  getEmpty(): string {
+    return this.#emptyNote.get();
+  }
+
+  /** Follows a signal of the note shown while it has no document (see `empty`). */
+  bindEmpty(text: ReadSignal<string>): this {
+    return this.own(effect(() => this.empty(text.get())));
   }
 
   /** Answers `onPasswordRequest` with the document's password. */

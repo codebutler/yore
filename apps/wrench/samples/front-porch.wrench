@@ -33,8 +33,7 @@ forms:
         width: 190
         height: 30
         tabIndex: 1
-        props:
-          value: ""
+        props: {}
       - id: c_rename
         type: Button
         name: renameButton

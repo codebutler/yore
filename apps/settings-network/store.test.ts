@@ -1,4 +1,6 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
+import { beforeEach as beforeStorageTest, afterEach as afterStorageTest } from "bun:test";
+import { describe, test, expect } from "bun:test";
 import {
   fieldsToConfig,
   configToFields,
@@ -15,25 +17,12 @@ import {
 // the WAN prefs saveWan wrote — would be what the next file's vnet stack reads.
 // Install it for these tests, empty it after each, and put back what was there.
 const memStore = new Map<string, string>();
-const scope = globalThis as unknown as { localStorage?: Storage };
-let previous: Storage | undefined;
-let hadStorage = false;
-beforeAll(() => {
-  hadStorage = "localStorage" in scope;
-  previous = scope.localStorage;
-  scope.localStorage = {
-    getItem: (k: string) => memStore.get(k) ?? null,
-    setItem: (k: string, v: string) => void memStore.set(k, v),
-    removeItem: (k: string) => void memStore.delete(k),
-    clear: () => memStore.clear(),
-    key: () => null,
-    length: 0,
-  } as Storage;
+let releaseStorage = () => {};
+beforeStorageTest(() => {
+  releaseStorage = bindTestStorage(memStore);
 });
-afterEach(() => memStore.clear());
-afterAll(() => {
-  if (hadStorage) scope.localStorage = previous;
-  else delete scope.localStorage;
+afterStorageTest(() => {
+  releaseStorage();
 });
 
 const fields: NetFormFields = {

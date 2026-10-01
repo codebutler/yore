@@ -1,3 +1,7 @@
+import {
+  semanticWindowHandle,
+  semanticWindowForHandle,
+} from "../../windows/internal/semantic-window.ts";
 // The system dialog machinery: one window per dialog (a centered screen
 // modal, or a sheet on its parent), buttons, Enter/Escape, the per-target
 // concurrency slots, and withdrawal when the owner's signal aborts. The public
@@ -401,10 +405,11 @@ export function openDialog({
         // `.yore-dialog-btn.primary` rule (also unlayered, but more specific
         // than base.css's bare `button{}`) coincidentally won that fight.
         // Deleting that file exposed the gap (epic #420 dialogs PR4).
-        ...(parentWin ? { sheet: parentWin } : { modal: true }),
+        ...(parentWin ? { sheet: semanticWindowForHandle(parentWin)! } : { modal: true }),
         body: [bodyBox, btnsBox],
       }).then((w) => {
-        win = w;
+        win = semanticWindowHandle(w);
+        if (!win) throw new Error("Dialog mount has no browser frame");
         if (settled) {
           // Open was cancelled before mount finished — tear down chrome, then
           // drop widgets (same dispose-after-teardown order as resolveWith).

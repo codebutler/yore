@@ -374,7 +374,7 @@ export function create() {
         if (isActive) scheduleFocusSave(entry);
       },
     });
-    entry.unfollow = followById(entry.id, {
+    entry.unfollow = followById(browserVfs, entry.id, {
       onPath: (newPath) => {
         if (newPath == null) return; // move events always carry `to`
         if (!newPath.startsWith(STICKIES_DIR + "/")) return;
@@ -743,3 +743,5 @@ export function create() {
     notes,
   };
 }
+
+import * as browserVfs from "../../sdk/system/files.ts";

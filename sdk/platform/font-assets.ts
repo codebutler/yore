@@ -12,6 +12,12 @@ export const CORE_FONT_FACES = {
     path: "fonts/gf-02.woff2",
     probe: "Error",
   },
+  technical: {
+    id: "core-share-tech-mono",
+    family: "Share Tech Mono",
+    path: "fonts/gf-19.woff2",
+    probe: "hostname",
+  },
   symbols: {
     id: "core-noto-symbols",
     family: "Noto Sans Symbols",
@@ -20,11 +26,19 @@ export const CORE_FONT_FACES = {
   },
 } as const;
 
+// Krypton also covers geometric symbols (including the shell submenu arrow U+25B8)
+// absent from VT323 and Noto Sans Symbols. Keep it last so existing glyphs retain their face.
 /** Core stacks mirrored by css/fonts.css; hosts load each unique face once. */
 export const CORE_FONT_ASSETS = {
-  ui: [CORE_FONT_FACES.vt323, CORE_FONT_FACES.symbols],
+  ui: [CORE_FONT_FACES.vt323, CORE_FONT_FACES.symbols, CORE_FONT_FACES.krypton],
   mono: [CORE_FONT_FACES.krypton, CORE_FONT_FACES.symbols],
-  display: [CORE_FONT_FACES.bitcount, CORE_FONT_FACES.vt323, CORE_FONT_FACES.symbols],
+  technical: [CORE_FONT_FACES.technical, CORE_FONT_FACES.vt323],
+  display: [
+    CORE_FONT_FACES.bitcount,
+    CORE_FONT_FACES.vt323,
+    CORE_FONT_FACES.symbols,
+    CORE_FONT_FACES.krypton,
+  ],
 } as const;
 
 export type CoreFontRole = keyof typeof CORE_FONT_ASSETS;
@@ -33,6 +47,20 @@ export interface NativeFontAssets<Family extends string = string> {
   readonly stacks: Readonly<Partial<Record<Family, readonly string[]>>>;
 }
 export type LoadedCoreFonts = NativeFontAssets<CoreFontRole>;
+
+/**
+ * Assert that an already-loaded native manifest advertises every role a host
+ * requires. NativeFontCollection remains the authority for validating stacks,
+ * registering physical faces, and rejecting font-provider failures.
+ */
+export function requireNativeFontRoles<Family extends string>(
+  fonts: Pick<NativeFontAssets<Family>, "stacks">,
+  families: readonly Family[],
+): void {
+  for (const family of families) {
+    if (!fonts.stacks[family]) throw new Error(`Font ${family} is unavailable in this host`);
+  }
+}
 
 export function coreFontStackNames(role: CoreFontRole): string {
   return CORE_FONT_ASSETS[role].map(({ family }) => `'${family}'`).join(",");

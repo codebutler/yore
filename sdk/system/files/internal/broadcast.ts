@@ -8,20 +8,42 @@ export type BroadcastVfsEvent = {
   toId?: string;
 };
 
-type Channel = {
+export type VfsBroadcastChannel = {
   postMessage(value: BroadcastVfsEvent): void;
-  addEventListener(type: "message", fn: (event: MessageEvent<unknown>) => void): void;
+  addEventListener(type: "message", fn: (event: { data: unknown }) => void): void;
+  removeEventListener(type: "message", fn: (event: { data: unknown }) => void): void;
+  close(): void;
 };
 
 export function createVfsBroadcast(
-  channel: Channel | null,
+  channel: VfsBroadcastChannel | null,
   receive: (event: BroadcastVfsEvent) => void,
 ) {
-  channel?.addEventListener("message", ({ data }) => {
-    if (!isBroadcastVfsEvent(data)) return;
+  let active = true;
+  const listener = ({ data }: { data: unknown }) => {
+    if (!active || !isBroadcastVfsEvent(data)) return;
     receive(data);
-  });
-  return (event: BroadcastVfsEvent) => channel?.postMessage(event);
+  };
+  try {
+    channel?.addEventListener("message", listener);
+  } catch (error) {
+    channel?.close();
+    throw error;
+  }
+  return {
+    post(event: BroadcastVfsEvent) {
+      if (active) channel?.postMessage(event);
+    },
+    dispose() {
+      if (!active) return;
+      active = false;
+      try {
+        channel?.removeEventListener("message", listener);
+      } finally {
+        channel?.close();
+      }
+    },
+  };
 }
 
 function isBroadcastVfsEvent(value: unknown): value is BroadcastVfsEvent {

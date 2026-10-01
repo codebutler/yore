@@ -1,13 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { windowHandle } from "../../../platform/window.ts";
+import { Window } from "../../../gui/toolkit.ts";
 import {
   applyWindowDocumentDirty,
   clearWindowPolicyState,
+  getWindowCloseAction,
   getWindowClosePrompt,
   getWindowHistory,
   getWindowRevert,
   isWindowDocumentEdited,
   setWindowClosePrompt,
+  setWindowCloseAction,
   setWindowDocumentDirtyApplier,
   setWindowDocumentEdited,
   setWindowHistory,
@@ -15,8 +17,8 @@ import {
 } from "./window-policy-state.ts";
 
 describe("window policy state", () => {
-  test("stores document policies by opaque window handle", () => {
-    const handle = windowHandle({});
+  test("stores document policies by semantic window identity", () => {
+    const window = new Window({ frame: { name: "document" } });
     const history = {
       canUndo: () => true,
       undo: () => {},
@@ -26,50 +28,51 @@ describe("window policy state", () => {
     const revert = { enabled: () => true };
     const prompt = async () => true;
 
-    setWindowHistory(handle, history);
-    setWindowRevert(handle, revert);
-    setWindowClosePrompt(handle, prompt);
+    setWindowHistory(window, history);
+    setWindowRevert(window, revert);
+    setWindowClosePrompt(window, prompt);
 
-    expect(getWindowHistory(handle)).toBe(history);
-    expect(getWindowRevert(handle)).toBe(revert);
-    expect(getWindowClosePrompt(handle)).toBe(prompt);
+    expect(getWindowHistory(window)).toBe(history);
+    expect(getWindowRevert(window)).toBe(revert);
+    expect(getWindowClosePrompt(window)).toBe(prompt);
   });
 
   test("clearing policy state drops every document policy", () => {
-    const handle = windowHandle({});
-    setWindowHistory(handle, {
+    const window = new Window({ frame: { name: "document" } });
+    setWindowHistory(window, {
       canUndo: () => true,
       undo: () => {},
       canRedo: () => false,
       redo: () => {},
     });
-    setWindowRevert(handle, { enabled: () => true });
-    setWindowClosePrompt(handle, async () => true);
-    setWindowDocumentEdited(handle, true);
-    setWindowDocumentDirtyApplier(handle, async () => undefined);
-    clearWindowPolicyState(handle);
+    setWindowRevert(window, { enabled: () => true });
+    setWindowClosePrompt(window, async () => true);
+    setWindowCloseAction(window, () => {});
+    setWindowDocumentEdited(window, true);
+    setWindowDocumentDirtyApplier(window, async () => undefined);
+    clearWindowPolicyState(window);
 
-    expect(getWindowHistory(handle)).toBeNull();
-    expect(getWindowRevert(handle)).toBeNull();
-    expect(getWindowClosePrompt(handle)).toBeNull();
-    expect(isWindowDocumentEdited(handle)).toBe(false);
-    expect(applyWindowDocumentDirty(handle)).toBeNull();
+    expect(getWindowHistory(window)).toBeNull();
+    expect(getWindowRevert(window)).toBeNull();
+    expect(getWindowClosePrompt(window)).toBeNull();
+    expect(getWindowCloseAction(window)).toBeNull();
+    expect(isWindowDocumentEdited(window)).toBe(false);
+    expect(applyWindowDocumentDirty(window)).toBeNull();
   });
 
   test("keeps document dirty bookkeeping off the renderer-owned window", async () => {
-    const nativeWindow = {};
-    const handle = windowHandle(nativeWindow);
+    const window = new Window({ frame: { name: "document" } });
     let applied = 0;
 
-    setWindowDocumentEdited(handle, true);
-    setWindowDocumentDirtyApplier(handle, async () => {
+    setWindowDocumentEdited(window, true);
+    setWindowDocumentDirtyApplier(window, async () => {
       applied++;
     });
 
-    expect(isWindowDocumentEdited(handle)).toBe(true);
-    await applyWindowDocumentDirty(handle);
+    expect(isWindowDocumentEdited(window)).toBe(true);
+    await applyWindowDocumentDirty(window);
     expect(applied).toBe(1);
-    expect(nativeWindow).not.toHaveProperty("_documentEdited");
-    expect(nativeWindow).not.toHaveProperty("_documentApplyDirty");
+    expect(window).not.toHaveProperty("_documentEdited");
+    expect(window).not.toHaveProperty("_documentApplyDirty");
   });
 });

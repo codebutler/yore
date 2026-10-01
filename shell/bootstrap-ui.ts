@@ -1,14 +1,74 @@
-// The desktop entry point chooses its renderer before launching any UI.
-// Library imports cannot install or replace the desktop's environment.
+// Browser-owned realization. Application and window policy live in the common owner.
 import { bootstrapDomUi } from "../sdk/platform/renderer/dom-bootstrap.ts";
-import { installDesktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
+import { installDomStyles } from "../sdk/platform/renderer/dom-styles.ts";
+import { desktopRoot } from "../sdk/platform/window.ts";
+import { browserWindowRoot } from "../sdk/system/windows/internal/browser-window-mounts.ts";
+import { vfs } from "../sdk/system/files/internal/browser-files.ts";
+import { onPageHide } from "../sdk/platform/lifecycle.ts";
+import { createDesktopRuntime } from "./desktop-runtime.ts";
+import { releaseBrowserFiles } from "./bootstrap-files.ts";
+import { disposeIdentityPersistence } from "./bootstrap-identity.ts";
+import { releaseBrowserStorage } from "./bootstrap-storage.ts";
 
-const host = bootstrapDomUi();
-const uninstall = installDesktopEnvironment(host.environment);
-export const desktopUi = {
-  environment: host.environment,
-  dispose() {
-    uninstall();
-    host.dispose();
-  },
-};
+async function bootstrapBrowserUi() {
+  let host: ReturnType<typeof bootstrapDomUi> | null = null;
+  try {
+    host = bootstrapDomUi();
+    installDomStyles();
+    const presentation = { desktopRoot, loadCanvasKit: host.loadCanvasKit };
+    const owner = await createDesktopRuntime({
+      environment: host.environment,
+      vfs,
+      onSuspend: onPageHide,
+      scrollY: host.scrollY,
+      root: browserWindowRoot(host.environment, presentation),
+      browserPresentation: presentation,
+    });
+    const ownedHost = host;
+    let disposal: Promise<void> | null = null;
+    return {
+      ...owner,
+      apps: owner.runtime,
+      dispose(): Promise<void> {
+        if (disposal) return disposal;
+        disposal = Promise.resolve().then(async () => {
+          const failures: unknown[] = [];
+          for (const stop of [
+            owner.dispose,
+            disposeIdentityPersistence,
+            releaseBrowserStorage,
+            releaseBrowserFiles,
+            () => ownedHost.dispose(),
+          ]) {
+            try {
+              await stop();
+            } catch (error) {
+              failures.push(error);
+            }
+          }
+          if (failures.length === 1) throw failures[0];
+          if (failures.length) throw new AggregateError(failures, "Browser desktop cleanup failed");
+        });
+        return disposal;
+      },
+    };
+  } catch (error) {
+    const failures: unknown[] = [error];
+    for (const stop of [
+      disposeIdentityPersistence,
+      releaseBrowserStorage,
+      releaseBrowserFiles,
+      () => host?.dispose(),
+    ]) {
+      try {
+        await stop();
+      } catch (cleanupError) {
+        failures.push(cleanupError);
+      }
+    }
+    if (failures.length === 1) throw error;
+    throw new AggregateError(failures, "Browser desktop acquisition and rollback failed");
+  }
+}
+
+export const desktopUi = await bootstrapBrowserUi();

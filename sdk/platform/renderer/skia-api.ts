@@ -1,0 +1,416 @@
+/** The Skia operations used by the shared renderer and Brush.
+ * Browser CanvasKit satisfies this contract directly. Native bindings expose
+ * these same Skia calls; this file provides no drawing implementation.
+ * Resources belong to their creating backend. Arrays are ordinary JS views,
+ * never Wasm heap handles. Raster document surfaces retain straight RGBA bytes.
+ */
+
+export interface SkiaEnum {
+  readonly value: number;
+}
+/** Backend-owned color space identity. */
+export type SkiaColorSpace = object;
+export interface SkiaColorFilter {
+  delete(): void;
+}
+export interface SkiaImageFilter {
+  delete(): void;
+}
+export interface SkiaMaskFilter {
+  delete(): void;
+}
+export interface SkiaPathEffect {
+  delete(): void;
+}
+export interface SkiaShader {
+  delete(): void;
+}
+export interface SkiaImageInfo {
+  width: number;
+  height: number;
+  colorType: SkiaEnum;
+  alphaType: SkiaEnum;
+  colorSpace: SkiaColorSpace;
+}
+export interface SkiaTextStyle {
+  color?: InputColor;
+  backgroundColor?: InputColor;
+  decoration?: number;
+  decorationColor?: InputColor;
+  decorationThickness?: number;
+  decorationStyle?: SkiaEnum;
+  fontFamilies?: string[];
+  fontSize?: number;
+  fontStyle?: { weight?: SkiaEnum; width?: SkiaEnum; slant?: SkiaEnum };
+  fontVariations?: { axis: string; value: number }[];
+  heightMultiplier?: number;
+  halfLeading?: boolean;
+  letterSpacing?: number;
+  /** Text shadows (a 1px offset copy is the faux bold of a face with no bold
+   *  cut). CanvasKit draws them; the native binding ignores them for now. */
+  shadows?: { color?: InputColor; offset?: number[]; blurRadius?: number }[];
+}
+export interface SkiaStrutStyle {
+  strutEnabled?: boolean;
+  forceStrutHeight?: boolean;
+  fontFamilies?: string[];
+  fontSize?: number;
+  fontStyle?: SkiaTextStyle["fontStyle"];
+  heightMultiplier?: number;
+  /** Absolute CSS line box height, including zero. Requires the pinned Skia CSS patch. */
+  cssLineHeight?: number;
+}
+export interface SkiaParagraphStyle {
+  disableHinting?: boolean;
+  applyRoundingHack?: boolean;
+  maxLines?: number;
+  ellipsis?: string;
+  textAlign?: SkiaEnum;
+  textStyle?: SkiaTextStyle;
+  strutStyle?: SkiaStrutStyle;
+}
+
+export type Color = Float32Array;
+export type Rect = Float32Array;
+export type InputRect = Float32Array | number[];
+export type RRect = Float32Array;
+export type InputColor = Float32Array | number[];
+export type ClipOp = SkiaEnum;
+export type InputRRect = Float32Array | number[];
+export type InputMatrix = Float32Array | number[];
+export type FilterMode = SkiaEnum;
+export type MipmapMode = SkiaEnum;
+export type AlphaType = SkiaEnum;
+export type ColorType = SkiaEnum;
+export type AngleInDegrees = number;
+export type SaveLayerFlag = number;
+export type TileMode = SkiaEnum;
+export type InputIRect = Int32Array | number[];
+export type StrokeCap = SkiaEnum;
+export type StrokeJoin = SkiaEnum;
+export type PaintStyle = SkiaEnum;
+export type FillType = SkiaEnum;
+export type EncodedImageFormat = SkiaEnum;
+export interface PositionWithAffinity {
+  pos: number;
+  affinity: SkiaEnum;
+}
+export interface RectWithDirection {
+  rect: Rect;
+  dir: SkiaEnum;
+}
+export type RectHeightStyle = SkiaEnum;
+export type RectWidthStyle = SkiaEnum;
+export type PlaceholderAlignment = SkiaEnum;
+export type TextBaseline = SkiaEnum;
+export type BlendMode = SkiaEnum;
+export type InputColorMatrix = Float32Array | number[];
+export type BlurStyle = SkiaEnum;
+export type InputPoint = Float32Array | number[];
+export type InputFlexibleColorArray = Float32Array | Uint32Array | Float32Array[];
+
+export interface SkiaApi {
+  PaintStyle: { Stroke: SkiaEnum; Fill: SkiaEnum };
+  TileMode: { Repeat: SkiaEnum; Clamp: SkiaEnum };
+  FilterMode: { Linear: SkiaEnum; Nearest: SkiaEnum };
+  MipmapMode: { None: SkiaEnum };
+  BlendMode: { SrcIn: SkiaEnum };
+  ClipOp: { Intersect: SkiaEnum; Difference: SkiaEnum };
+  BlurStyle: { Normal: SkiaEnum };
+  ColorType: { RGBA_8888: SkiaEnum };
+  AlphaType: { Unpremul: SkiaEnum; Premul: SkiaEnum };
+  ColorSpace: { SRGB: SkiaColorSpace };
+  ImageFormat: { PNG: SkiaEnum };
+  StrokeCap: { Square: SkiaEnum; Round: SkiaEnum; Butt: SkiaEnum };
+  StrokeJoin: { Miter: SkiaEnum; Round: SkiaEnum; Bevel: SkiaEnum };
+  FillType: { EvenOdd: SkiaEnum; Winding: SkiaEnum };
+  FontSlant: { Italic: SkiaEnum; Upright: SkiaEnum };
+  FontWeight: { Bold: SkiaEnum; Normal: SkiaEnum };
+  TextAlign: { Right: SkiaEnum; Center: SkiaEnum; Justify: SkiaEnum; Left: SkiaEnum };
+  RectHeightStyle: { Max: SkiaEnum };
+  RectWidthStyle: { Tight: SkiaEnum };
+  DecorationStyle: { Dotted: SkiaEnum };
+  PlaceholderAlignment: { Baseline: SkiaEnum };
+  TextBaseline: { Alphabetic: SkiaEnum };
+  Paint: { new (): SkiaPaint };
+  PathBuilder: { new (): SkiaPathBuilder };
+  /** Constructor-normalized style values are passed through without inspection. */
+  ParagraphStyle: { new (style: SkiaParagraphStyle): object };
+  TextStyle: { new (style: SkiaTextStyle): object };
+  Path: SkiaPathConstructorAndFactory;
+  ColorFilter: SkiaColorFilterFactory;
+  ImageFilter: SkiaImageFilterFactory;
+  MaskFilter: SkiaMaskFilterFactory;
+  PathEffect: SkiaPathEffectFactory;
+  Shader: SkiaShaderFactory;
+  ParagraphBuilder: SkiaParagraphBuilderFactory;
+  TypefaceFontProvider: SkiaTypefaceFontProviderFactory;
+  UnderlineDecoration: number;
+  LineThroughDecoration: number;
+  TRANSPARENT: Float32Array;
+  BLACK: Float32Array;
+  WHITE: Float32Array;
+  Color(r: number, g: number, b: number, a?: number): Color;
+  Color4f(r: number, g: number, b: number, a?: number): Color;
+  parseColorString(color: string, colorMap?: Record<string, Color>): Color;
+  LTRBRect(left: number, top: number, right: number, bottom: number): Rect;
+  XYWHRect(x: number, y: number, width: number, height: number): Rect;
+  RRectXY(rect: InputRect, rx: number, ry: number): RRect;
+  /** Raster document surface: RGBA_8888, Unpremul, sRGB. GPU frame surfaces
+   * are acquired separately by the host and never change document storage. */
+  MakeSurface(width: number, height: number): SkiaSurface | null;
+  MakeImage(
+    info: SkiaImageInfo,
+    bytes: number[] | Uint8Array | Uint8ClampedArray,
+    bytesPerRow: number,
+  ): SkiaImage | null;
+  MakeImageFromEncoded(bytes: Uint8Array | ArrayBuffer): SkiaImage | null;
+}
+
+export interface SkiaCanvas {
+  /** Compatible scene backing: GPU frames create GPU surfaces, never raster fallbacks. */
+  makeSurface(info: SkiaImageInfo): SkiaSurface | null;
+  clear(color: InputColor): void;
+  clipPath(path: SkiaPath, op: ClipOp, doAntiAlias: boolean): void;
+  clipRect(rect: InputRect, op: ClipOp, doAntiAlias: boolean): void;
+  clipRRect(rrect: InputRRect, op: ClipOp, doAntiAlias: boolean): void;
+  concat(m: InputMatrix): void;
+  drawCircle(cx: number, cy: number, radius: number, paint: SkiaPaint): void;
+  drawDRRect(outer: InputRRect, inner: InputRRect, paint: SkiaPaint): void;
+  drawImage(img: SkiaImage, left: number, top: number, paint?: SkiaPaint | null): void;
+  drawImageRectOptions(
+    img: SkiaImage,
+    src: InputRect,
+    dest: InputRect,
+    fm: FilterMode,
+    mm: MipmapMode,
+    paint?: SkiaPaint | null,
+  ): void;
+  drawLine(x0: number, y0: number, x1: number, y1: number, paint: SkiaPaint): void;
+  drawOval(oval: InputRect, paint: SkiaPaint): void;
+  drawParagraph(p: SkiaParagraph, x: number, y: number): void;
+  drawPath(path: SkiaPath, paint: SkiaPaint): void;
+  drawRect(rect: InputRect, paint: SkiaPaint): void;
+  drawRRect(rrect: InputRRect, paint: SkiaPaint): void;
+  readPixels(
+    srcX: number,
+    srcY: number,
+    imageInfo: SkiaImageInfo,
+  ): Float32Array | Uint8Array | null;
+  /** Copy the exact input view span as straight RGBA by default, including
+   * hidden RGB under zero alpha. Document/undo storage is not premultiplied. */
+  writePixels(
+    pixels: Uint8Array | number[],
+    srcWidth: number,
+    srcHeight: number,
+    destX: number,
+    destY: number,
+    alphaType?: AlphaType,
+    colorType?: ColorType,
+    colorSpace?: SkiaColorSpace,
+  ): boolean;
+  restore(): void;
+  rotate(rot: AngleInDegrees, rx: number, ry: number): void;
+  save(): number;
+  saveLayer(
+    paint?: SkiaPaint,
+    bounds?: InputRect | null,
+    backdrop?: SkiaImageFilter | null,
+    flags?: SaveLayerFlag,
+    backdropFilterTileMode?: TileMode,
+  ): number;
+  scale(sx: number, sy: number): void;
+  translate(dx: number, dy: number): void;
+}
+
+export interface SkiaSurface {
+  dispose(): void;
+  flush(): void;
+  getCanvas(): SkiaCanvas;
+  height(): number;
+  width(): number;
+  makeImageSnapshot(bounds?: InputIRect): SkiaImage;
+}
+
+export interface SkiaPaint {
+  getColor(): Color;
+  setAlphaf(alpha: number): void;
+  setAntiAlias(aa: boolean): void;
+  setColor(color: InputColor, colorSpace?: SkiaColorSpace): void;
+  setColorFilter(filter: SkiaColorFilter | null): void;
+  setImageFilter(filter: SkiaImageFilter | null): void;
+  setMaskFilter(filter: SkiaMaskFilter | null): void;
+  setPathEffect(effect: SkiaPathEffect | null): void;
+  setShader(shader: SkiaShader | null): void;
+  setStrokeCap(cap: StrokeCap): void;
+  setStrokeJoin(join: StrokeJoin): void;
+  setStrokeMiter(limit: number): void;
+  setStrokeWidth(width: number): void;
+  setStyle(style: PaintStyle): void;
+  delete(): void;
+}
+
+export interface SkiaPath {
+  setFillType(fill: FillType): void;
+  delete(): void;
+}
+
+export interface SkiaPathBuilder {
+  quadTo(x1: number, y1: number, x2: number, y2: number): SkiaPathBuilder;
+  cubicTo(
+    cx1: number,
+    cy1: number,
+    cx2: number,
+    cy2: number,
+    x: number,
+    y: number,
+  ): SkiaPathBuilder;
+  arcToOval(
+    oval: InputRect,
+    startAngle: number,
+    sweepAngle: number,
+    forceMoveTo: boolean,
+  ): SkiaPathBuilder;
+  close(): void;
+  detachAndDelete(): SkiaPath;
+  lineTo(x: number, y: number): SkiaPathBuilder;
+  moveTo(x: number, y: number): SkiaPathBuilder;
+  delete(): void;
+}
+
+export interface SkiaImage {
+  encodeToBytes(fmt?: EncodedImageFormat, quality?: number): Uint8Array | null;
+  height(): number;
+  width(): number;
+  makeShaderOptions(
+    tx: TileMode,
+    ty: TileMode,
+    fm: FilterMode,
+    mm: MipmapMode,
+    localMatrix?: InputMatrix,
+  ): SkiaShader;
+  delete(): void;
+}
+
+export interface SkiaLineMetrics {
+  readonly startIndex: number;
+  readonly endIndex: number;
+  readonly height: number;
+}
+
+export interface SkiaParagraph {
+  getAlphabeticBaseline(): number;
+  getGlyphPositionAtCoordinate(dx: number, dy: number): PositionWithAffinity;
+  getHeight(): number;
+  getLongestLine(): number;
+  getMaxIntrinsicWidth(): number;
+  getMinIntrinsicWidth(): number;
+  getNumberOfLines(): number;
+  /** Per-line metrics (float-wrap segmenting). CanvasKit has it; the native
+   *  binding does not yet, and callers fall back to one line. */
+  getLineMetrics?(): readonly SkiaLineMetrics[];
+  getRectsForPlaceholders(): RectWithDirection[];
+  getRectsForRange(
+    start: number,
+    end: number,
+    hStyle: RectHeightStyle,
+    wStyle: RectWidthStyle,
+  ): RectWithDirection[];
+  layout(width: number): void;
+  unresolvedCodepoints(): number[];
+  delete(): void;
+}
+
+export interface SkiaParagraphBuilder {
+  addPlaceholder(
+    width?: number,
+    height?: number,
+    alignment?: PlaceholderAlignment,
+    baseline?: TextBaseline,
+    offset?: number,
+  ): void;
+  addText(str: string): void;
+  build(): SkiaParagraph;
+  pop(): void;
+  pushStyle(text: object): void;
+  delete(): void;
+}
+
+export interface SkiaTypefaceFontProvider {
+  registerFont(bytes: ArrayBuffer | Uint8Array, family: string): void;
+  delete(): void;
+  countFamilies(): number;
+}
+
+export interface SkiaPathConstructorAndFactory {
+  MakeFromSVGString(str: string): SkiaPath | null;
+}
+
+export interface SkiaColorFilterFactory {
+  MakeBlend(color: InputColor, mode: BlendMode, colorSpace?: SkiaColorSpace): SkiaColorFilter;
+  MakeCompose(outer: SkiaColorFilter, inner: SkiaColorFilter): SkiaColorFilter;
+  MakeLuma(): SkiaColorFilter;
+  MakeMatrix(cMatrix: InputColorMatrix): SkiaColorFilter;
+}
+
+export interface SkiaImageFilterFactory {
+  MakeDropShadow(
+    dx: number,
+    dy: number,
+    sigmaX: number,
+    sigmaY: number,
+    color: Color,
+    input: SkiaImageFilter | null,
+  ): SkiaImageFilter;
+}
+
+export interface SkiaMaskFilterFactory {
+  MakeBlur(style: BlurStyle, sigma: number, respectCTM: boolean): SkiaMaskFilter;
+}
+
+export interface SkiaPathEffectFactory {
+  MakeDash(intervals: number[], phase?: number): SkiaPathEffect;
+}
+
+export interface SkiaShaderFactory {
+  MakeSweepGradient(
+    cx: number,
+    cy: number,
+    colors: InputFlexibleColorArray,
+    pos: number[] | null,
+    mode: TileMode,
+    localMatrix?: InputMatrix | null,
+    flags?: number,
+    startAngle?: number,
+    endAngle?: number,
+    colorSpace?: SkiaColorSpace,
+  ): SkiaShader;
+  MakeLinearGradient(
+    start: InputPoint,
+    end: InputPoint,
+    colors: InputFlexibleColorArray,
+    pos: number[] | null,
+    mode: TileMode,
+    localMatrix?: InputMatrix,
+    flags?: number,
+    colorSpace?: SkiaColorSpace,
+  ): SkiaShader;
+  MakeRadialGradient(
+    center: InputPoint,
+    radius: number,
+    colors: InputFlexibleColorArray,
+    pos: number[] | null,
+    mode: TileMode,
+    localMatrix?: InputMatrix,
+    flags?: number,
+    colorSpace?: SkiaColorSpace,
+  ): SkiaShader;
+}
+
+export interface SkiaParagraphBuilderFactory {
+  MakeFromFontProvider(style: object, fontSrc: SkiaTypefaceFontProvider): SkiaParagraphBuilder;
+}
+
+export interface SkiaTypefaceFontProviderFactory {
+  Make(): SkiaTypefaceFontProvider;
+}

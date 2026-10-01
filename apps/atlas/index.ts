@@ -10,11 +10,13 @@
 // menu installs on first pick — see data-source.js. Nothing here forces an
 // install on launch.
 
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildAtlasView, type AtlasViewHandle } from "./view.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   return toolkitApp<AtlasViewHandle>(
+    context,
     { app: "atlas", title: "Atlas", singleton: true, width: 820, height: 580 },
     (window) => buildAtlasView(window),
     {

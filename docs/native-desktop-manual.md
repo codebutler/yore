@@ -1,0 +1,92 @@
+# Try the native desktop on macOS
+
+The native development launcher uses Bun FFI, compiled Skia Ganesh Metal and an
+SDL3 window in one process. Browser and native use the same desktop startup,
+shell, apps and drawing calls. Native frames stay on the GPU through presentation;
+CPU readback occurs only for an explicitly requested screenshot/export.
+
+## First setup
+
+macOS arm64, Xcode command-line tools, CMake, Ninja, Python 3 and Bun are required.
+Build the pinned native dependencies into an external cache:
+
+```sh
+bun scripts/native/build-skia-dependencies.mjs \
+  --cache "$HOME/Library/Caches/Yore Native/skia" --fetch --build
+curl -fL https://github.com/libsdl-org/SDL/releases/download/release-3.4.16/SDL3-3.4.16.tar.gz \
+  -o /private/tmp/SDL3-3.4.16.tar.gz
+bun scripts/native/build-macos-sdl3.mjs \
+  --source-tar /private/tmp/SDL3-3.4.16.tar.gz \
+  --output "$HOME/Library/Caches/Yore Native/sdl3-3.4.16"
+```
+
+The Skia recipe verifies the exact source commit, CSS line-height patch, build
+flags and resulting archives. It builds native Skia for the Bun FFI host.
+Fetching is explicit and build-time only. Runtime requires no
+network downloads. See [native source provenance](../vendor/skia/SOURCE.md).
+
+The SDL recipe verifies its pinned tarball hash and requires a new output
+directory. With that installation available:
+
+```sh
+bun run native:desktop
+```
+
+Use `--skia-cache /absolute/path/to/cache` for a different verified Skia cache.
+An explicit `--sdl /absolute/path/to/install` takes precedence. Otherwise the
+launcher uses the SDL location recorded by its previous native build, or checks
+the documented default installation on first use. Default discovery verifies
+installed headers, the pinned version, and library bytes against the completed
+SDL build record. It never selects a partial source/build tree.
+
+Both dependency recipes must finish before launch. If setup was interrupted, the
+launcher identifies missing Skia and SDL artifacts separately without changing
+the cache or starting another build. An active build should be allowed to finish.
+A stopped Skia build can be resumed with the same `--cache ... --build` command.
+The SDL recipe requires a new output directory; preserve an incomplete directory
+when diagnosing it, and choose another output directory for a deliberate retry.
+Pass that retry's completed `install` directory with `--sdl`.
+The launcher verifies cached outputs and recompiles the FFI library when native
+source, headers, dependencies or toolchain change. It never bundles/copies app
+TypeScript or assets. Checkout edits take effect on the next launch; development
+is restart-based. The earlier CPU helper/package probes are not the launcher.
+
+## Use and quit
+
+Click Start, hover a category, then select an app. The same desktop startup
+provides icons, wallpaper, taskbar, tray, startup items and window policy on both
+hosts. Unsupported native host services fail explicitly; inclusion in the app
+catalog is not a claim that every application is supported.
+
+Close the **outer macOS window** and wait for `Clean shutdown complete` before
+relaunching. Shutdown awaits application and shared service cleanup before
+releasing the GPU context, filesystem and storage. There is no forced process
+exit. The profile persists separately from browser data:
+
+```text
+~/Library/Application Support/Yore Native Test/desktop-profile
+```
+
+Choose another named profile without deleting existing data:
+
+```sh
+bun run native:desktop --profile "$HOME/Library/Application Support/Yore Native Test/desktop-trial"
+```
+
+`bun run native:brush` boots the same desktop and requests Brush using its
+separate `brush-profile`. Its document presentation is currently rejected by the
+native host; see the [Brush status](native-brush-manual.md). Byte-level integration
+tests preserve straight RGBA document/history data, but do not prove a working
+Brush GUI or document mount.
+
+## Diagnostics and limits
+
+`--trace /private/tmp/native-trace.json` records bounded host input, draw and
+Metal presentation diagnostics at shutdown. Tracing does not capture pixels or
+perform per-frame readback. A GPU submission timestamp alone is not display
+latency; measurements pair actual input timestamps with Metal presented times.
+
+IME and native text-selection clipboard integration remain unfinished. Modal,
+sheet and document presentation services that require browser realization can
+still reject. This launcher is a development path, not a distributable app
+bundle or a claim of complete native host parity.

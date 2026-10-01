@@ -102,6 +102,8 @@ export interface BootMessage {
   runtimeDllBase: string;
   /** Narrate the cursor pipeline to the console (settings.ts wineCursorDebug). */
   cursorDebug?: boolean;
+  /** Input-routing and USER trace categories (settings.ts wineUserTrace); 0 = off. */
+  userTrace?: number;
   /** The dropdown-menu float surface (transferred). */
   dropdownCanvas: OffscreenCanvas;
   verbose?: boolean;
@@ -326,6 +328,16 @@ export interface ViewTitleMessage {
   title: string;
 }
 
+/** The guest window's own icon changed (WM_SETICON, or first seen): 16×16
+ *  straight RGBA for its taskbar button, or null for none (the app's glyph). */
+export interface ViewIconMessage {
+  type: "view-icon";
+  hwnd: number;
+  width: number;
+  height: number;
+  rgba: ArrayBuffer | null;
+}
+
 /** Native mode: guest window moved (program move, caption drag) — main moves
  *  the Yore window to these guest==desktop coords. */
 export interface ViewPositionMessage {
@@ -507,6 +519,7 @@ export type WorkerToMain =
   | ViewOpenMessage
   | ViewGeomMessage
   | ViewTitleMessage
+  | ViewIconMessage
   | ViewPositionMessage
   | ViewCloseMessage
   | ViewRebindMessage

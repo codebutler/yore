@@ -50,4 +50,23 @@ describe("FocusScope", () => {
     expect(scope.current()).toBeNull();
     expect(scope.requested()).toBeNull();
   });
+
+  test("confirmed-focus receipts distinguish duplicate observation from blur/refocus ABA", () => {
+    const root = {};
+    const owner = { root, id: 1 };
+    const scope = new FocusScope<object>();
+    const absent = scope.capture();
+    scope.observe(owner, true);
+    const first = scope.capture();
+    expect(absent.current()).toBe(false);
+    expect(first.current()).toBe(true);
+
+    scope.observe(owner, true);
+    expect(first.current()).toBe(true);
+    scope.observe(owner, false);
+    scope.observe(owner, true);
+
+    expect(first.current()).toBe(false);
+    expect(scope.capture().current()).toBe(true);
+  });
 });

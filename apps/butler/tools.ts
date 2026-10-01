@@ -53,7 +53,7 @@ export const TOOLS = {
           const windows = appWindows(p.id).map((w) => ({
             id: ensureWindowId(w),
             title: w.label() || w.name() || p.label,
-            minimized: w.frameState().minimized,
+            minimized: w.isMinimized(),
           }));
           return { app: p.id, label: p.label, windows };
         });

@@ -153,33 +153,6 @@ export const G1_DEFERRED: readonly string[] = [
   // G1.6: bindings of members not generated yet (or with no fluent setter:
   // the kernel's semantic slots, style refinements).
   "Select.bindCaretVisible",
-  // G1.6: the rest of Window's frame API (G1.2 generated what a window
-  // built in code needs: new, title, show, setBodySize, activate, the
-  // visible/active/minimized reads).
-  "Window.frameId",
-  "Window.onFramePointerEvent",
-  "Window.group",
-  "Window.isGroupLead",
-  "Window.showsInTaskbar",
-  "Window.isDocument",
-  "Window.iconImage",
-  "Window.isOnCurrentWorkspace",
-  "Window.instanceKey",
-  "Window.selectInputLead",
-  "Window.authoredGeometry",
-  "Window.beginTitleEdit",
-  "Window.onFrameEvent",
-  "Window.configure",
-  "Window.setIconImage",
-  "Window.frameState",
-  "Window.frameStateRevision",
-  "Window.applyFrameState",
-  "Window.deferReveal",
-  "Window.captureFrameTransition",
-  "Window.reveal",
-  "Window.toggleCollapse",
-  "Window.setDragClamp",
-  "Window.setSnapToGrid",
   // G1.5: builder callbacks (`when(cond) { |w| … }`) and option objects of
   // gesture callbacks become values too.
   // G1.6…: the rest of the toolkit's widgets, by family.

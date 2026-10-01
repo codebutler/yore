@@ -376,10 +376,11 @@ platform at boot. The document menu's Undo/Redo rows use them.
   - **The one sharp edge:** inherited widget methods act on CONTENT
     (`hidden()`, `bindVisible()`, `opacity()`, `onPointerEvent()`,
     `measure()`), while the NAMED frame methods act on the WINDOW
-    (`setVisibility()`, `rect()`, `setGeometry()`, `title()`, `onKey()`,
-    `onFramePointerEvent()`). If you need pointers anywhere on the window —
-    titlebar included, the way Show Desktop's restore guard does — use
-    `onFramePointerEvent`; the inherited route stops at the content.
+    (`setVisibility()`, `rect()`, `setGeometry()`, `title()`, `onKey()`).
+    The window system's own half — frame state, reveal, identity in the
+    desktop's policy, pointers on the whole frame (Show Desktop's restore
+    guard) — is `windowSystem(win)` (`sdk/gui/internal/window-system.ts`),
+    for sdk/system and shell only: programs and Wren never see it.
   - **Never hand-add a chrome allowance to a window size.** `width`/`height`
     (manifest and `setGeometry`) are FRAME dimensions, so `stack.height + 44`
     style arithmetic bakes today's titlebar/border metrics into app code and

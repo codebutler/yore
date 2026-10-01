@@ -363,6 +363,7 @@ import { frameStateFor, semanticWindowForHandle } from "./windows/internal/seman
 import { scheduleFrame } from "../platform/scheduling.ts";
 
 import { TOPIC_WINDOW_CLOSED, closeWindow, SHOW_HIDE_MS } from "./windows.ts";
+import { windowSystem } from "../gui/internal/widgets/window.ts";
 
 export const TOPIC_PROCESSES_CHANGED = "yore.processes.changed";
 export const TOPIC_SERVICES_CHANGED = "yore.services.changed";
@@ -594,7 +595,7 @@ export function appWindows(id: string): Window[] {
 /** True when the app has at least one open (connected, not closed) window
  *  that isn't minimized. */
 export function isAppWindowVisible(id: string): boolean {
-  return appWindows(id).some((w) => !w.frameState().minimized);
+  return appWindows(id).some((w) => !windowSystem(w).frameState().minimized);
 }
 
 export function registerTrayIcon(trayId: string, token: object, onOwnerTeardown?: () => void) {
@@ -901,8 +902,8 @@ export async function replaceAppModuleForDevelopment(id: string, nextModule: App
   // the instanceKey cache and rebuilds into the same frame (sdk/system/windows/toolkit-app.ts
   // releaseInstanceWindowForDevelopment). Any other instance-keyed window
   // (folders, notes, IM peers) has no generic open verb: full reload.
-  if (windows.length > 0 && windows.every((win) => win.instanceKey() != null)) {
-    if (!windows.every((win) => win.isDocument())) return false;
+  if (windows.length > 0 && windows.every((win) => windowSystem(win).instanceKey() != null)) {
+    if (!windows.every((win) => windowSystem(win).isDocument())) return false;
     const { isInstanceWindow } = await import("./windows/toolkit-app.ts");
     if (!windows.every(isInstanceWindow)) return false;
     const { currentPath } = await import("./documents.ts");
@@ -914,7 +915,7 @@ export async function replaceAppModuleForDevelopment(id: string, nextModule: App
       const path = await currentPath(win);
       const entry = path ? await stat(path).catch(() => null) : null;
       if (!entry) return false;
-      targets.push({ win, entry, minimized: win.frameState().minimized });
+      targets.push({ win, entry, minimized: windowSystem(win).frameState().minimized });
     }
     const activeBefore = activeWindow();
     const next: AppInstance = nextModule.create();
@@ -976,7 +977,8 @@ export async function replaceAppModuleForDevelopment(id: string, nextModule: App
     return true;
   }
 
-  if (windows.length > 1 || windows.some((win) => win.instanceKey() != null)) return false;
+  if (windows.length > 1 || windows.some((win) => windowSystem(win).instanceKey() != null))
+    return false;
 
   const previousSeam = developmentSeamOf(previous);
   let probed: AppInstance | null = null;
@@ -1003,7 +1005,7 @@ export async function replaceAppModuleForDevelopment(id: string, nextModule: App
     }
   }
 
-  const wasVisible = windows.some((win) => !win.frameState().minimized);
+  const wasVisible = windows.some((win) => !windowSystem(win).frameState().minimized);
   const frameRect = windows[0]?.frame() ?? null;
   const hadAppFootprint = windows.length > 0 || rec.tray.size > 0;
   const wasVisualActive = VISUAL_KINDS.has(entry.kind) && Boolean(rec.instance.isActive?.());

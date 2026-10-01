@@ -27,6 +27,7 @@ import { write as vfsWrite, stat as vfsStat, pathFor as vfsPathFor } from "../..
 import type { DocWin, DocumentCfg } from "../../documents.ts";
 import { Menu } from "../../../gui/toolkit.ts";
 import { recordFor, type ExportFormatMeta } from "./doc-export-record.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 
 // `record` tells the VFS writer how to store the payload:
 //   'file'  → binary/opaque blob record (PDF, HTML, CSV)
@@ -58,7 +59,7 @@ function stripExt(name: string) {
 // Current path of the document this window shows — resolved live from the
 // inode so it tracks renames/moves (same approach as document-window.js).
 async function currentPath(win: DocWin): Promise<string | null> {
-  const id = win.instanceKey();
+  const id = windowSystem(win).instanceKey();
   if (typeof id !== "string" || id.length === 0) return null;
   try {
     return await vfsPathFor(id);

@@ -3670,7 +3670,7 @@ The semantic application window: the program-facing content root, plus the typed
 - `setPaperAppearance(_)` → `gui/toolkit.Window.setPaperAppearance` — `setPaperAppearance(appearance as WindowFramePaperAppearance)`. Sets the paper a `paperSkin` window is drawn on: its colour's id and palette (null: none).
 - `paperColorId()` → `gui/toolkit.Window.paperColorId` — `paperColorId() as String or Null`. The id of the window's paper colour, or null when it has none.
 - `isPinned()` → `gui/toolkit.Window.isPinned` — `isPinned() as Bool`. Whether the window is pinned to the desktop (it stays put, under the others, off the taskbar).
-- `setPinned(_)` → `gui/toolkit.Window.setPinned` — `setPinned(pinned as Bool)`. Pins the window to the desktop (true) or lets it go (false).
+- `setPinned(_)` → `gui/toolkit.Window.setPinned` — `setPinned(pinned as Bool)`. Pins the window to the desktop (true) or lets it go (false). A pinned window leaves the taskbar and the window switcher; an unpinned one returns to them.
 - `setVisibility(_)` → `gui/toolkit.Window.setVisibility` — `setVisibility(visible as Bool)`. Shows (true) or hides (false) the window, keeping it.
 - `setGeometry(_)` → `gui/toolkit.Window.setGeometry` — `setGeometry(geometry as WindowGeometry)`. Moves and sizes the window frame, in pixels; a field left out stays as it is.
 - `setBodySize(_,_)` → `gui/toolkit.Window.setBodySize` — `setBodySize(width as Num, height as Num)`. Sizes the window so its content area is width × height pixels.

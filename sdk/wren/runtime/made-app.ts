@@ -40,6 +40,7 @@ import { dropletStem } from "../../system/scripting/internal/droplet-manifest.ts
 import { quitApp } from "../../system/apps.ts";
 import { hideWindowGroup } from "../../system/windows.ts";
 import { alertDialog } from "../../system/dialog.ts";
+import { windowSystem } from "../../gui/internal/widgets/window.ts";
 
 export interface MadeAppProgram {
   readonly project: ProjectDoc;
@@ -223,7 +224,7 @@ export function madeAppModule(
         hideWindow: (win) => hideWindowGroup(win),
         isShowing: (win) => {
           if (win.lifecycle !== "mounted") return false;
-          const state = win.frameState();
+          const state = windowSystem(win).frameState();
           return !state.closed && !state.minimized;
         },
         alert: async (message, title) => {

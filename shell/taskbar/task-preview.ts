@@ -20,6 +20,7 @@ import { viewport } from "../../sdk/platform/viewport.ts";
 import { taskbarEdge } from "./edge.ts";
 import { previewCaptureEnabled } from "../../sdk/system/windows/internal/window-preview.ts";
 import { mirrorWindowOnCanvas, stopCanvasMirror } from "../../sdk/gui/canvas-surface.ts";
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 
 const HOVER_DELAY = 320;
 const MAX_W = 240;
@@ -135,7 +136,7 @@ export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null
       if (!win || win.lifecycle !== "mounted") return;
       ensurePopover();
       if (!popover || !title || !thumbnail) return;
-      if (!mirrorWindowOnCanvas(thumbnail, win.frameId(), MAX_W, MAX_H)) return;
+      if (!mirrorWindowOnCanvas(thumbnail, windowSystem(win).frameId(), MAX_W, MAX_H)) return;
       title.text(win.taskLabel() || win.label() || win.name() || "Window");
       popover.opacity(1).translate(0, 0).ariaHidden(false);
       scheduleFrame(() => {

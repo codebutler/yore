@@ -22,8 +22,8 @@ function recordingWindow(target = "test-window"): { root: Window; renderer: Reco
   const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
   const mounted = environment.mount(root);
   root.own(() => mounted.unmount());
-  root.reveal(false);
-  root.selectInputLead(true);
+  windowSystem(root).reveal(false);
+  windowSystem(root).selectInputLead(true);
   return { root, renderer };
 }
 
@@ -397,6 +397,7 @@ test("dispose empties the window and leaves the frame mounted", () => {
 // ── F2: Properties panel, grid edits → history, type-to-edit, key gating ──
 
 import { Input, MenuButton, Select, StatusBar, TextArea } from "../../sdk/gui/toolkit.ts";
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 
 function gridEditor(s: ReturnType<typeof setup>, label: string): WidgetNode | undefined {
   const row = descendants(s.view.grid).find(

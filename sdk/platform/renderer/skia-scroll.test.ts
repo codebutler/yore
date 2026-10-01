@@ -19,6 +19,7 @@ import { Window } from "../../gui/internal/widgets/window.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";
+import { windowSystem } from "../../gui/internal/widgets/window.ts";
 const kit = await init({
   locateFile: (name) =>
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
@@ -59,9 +60,9 @@ test("WindowBody scroll commands use authored content while its public viewport 
       },
     },
   });
-  const tree = renderer.tree(root.frameId());
+  const tree = renderer.tree(windowSystem(root).frameId());
   try {
-    root.reveal(false);
+    windowSystem(root).reveal(false);
     mounted.flush();
     const viewport = root.measureLayout();
     const initialChildTop = tree.rect(child.id).top;

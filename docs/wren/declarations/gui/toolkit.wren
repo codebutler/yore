@@ -2852,7 +2852,9 @@ class Window is Widget {
   // others, off the taskbar).
   isPinned() as Bool
 
-  // Pins the window to the desktop (true) or lets it go (false).
+  // Pins the window to the desktop (true) or lets it go (false). A pinned
+  // window leaves the taskbar and the window switcher; an unpinned one
+  // returns to them.
   setPinned(pinned as Bool) as Window
 
   // Shows (true) or hides (false) the window, keeping it.

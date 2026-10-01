@@ -995,7 +995,8 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `beginRename()` resolves with the new name, or null. Filer's icon mode and Wrench's New Project
   Existing tab draw it — use it for any file grid instead of re-spelling the
   28/24 glyph + 76px label recipe),
-  `SearchField` (the toolbar/rail search input — atlas/filer), `SelectList` (the
+  `SearchField` (the toolbar/rail search input — atlas/filer; it keeps its
+  own text: `value`/`bindValue` + `onInput`), `SelectList` (the
   scrolling single-select list — cards, terminal's remote picker; one Tab
   stop whose rows never take focus: a click focuses the list, and the same
   navigation keys as `Tree` move the selection through `onChange`; an item's
@@ -1170,14 +1171,20 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `CardTable` — the retained card scene (pile frames, card faces, the
   pointer-capture stack drag, FLIP/deal/flip/waterfall animations, the
   bottom-center status line) as ONE widget; the pure slot/fan/hit math lives
-  in `card-table-geom.ts` (bun-tested). Rules go in as pure predicates
-  (`canDrag`/`canDrop` over card ids), gestures come out as value events
-  (`onMove`/`onTap`/`onDoubleTap`/`onPress`/`onPileTap`), the widget holds
-  the authoritative pile model behind typed reads (`cardsIn`/`topCardOf`/
-  `card`/`snapshot` — snapshot IS the persisted-savegame shape) and commands
-  (`place`/`moveCards`/`flip`/`dealAnimate`/`removeCards`/`setCardState`/
-  `shake`/`winWaterfall`). On a legal drop it does NOT self-mutate — it emits
-  `onMove` and the game commits via `moveCards` (undo snapshot first).
+  in `card-table-geom.ts` (bun-tested). The rules stay the game's, asked as
+  requests a Wren script can answer too: a press asks `onDragRequest(tap)`
+  and the game answers `dragCards(ids)` (no answer: a tap; a late answer
+  lifts the cards where the pointer is), and a drop on another pile is an
+  `onMove` PROPOSAL — the cards wait where they were dropped until the game
+  commits it with `moveCards` (undo snapshot first; the "place" cue) or
+  refuses it with `rejectMove()` (snap back, shake, "invalid"). Other
+  gestures are value events (`onTap`/`onDoubleTap`/`onCardPress`/
+  `onPileTap`, cues through `onSound`); the widget holds the authoritative
+  pile model behind typed reads (`cardsIn`/`topCardOf`/`card`/
+  `pileSnapshot` — the persisted-savegame shape) and commands (`place`/
+  `moveCards`/`flip`/`dealAnimate` (a promise; `cancelDeal()`)/
+  `removeCards`/`setCardState`/`shake`/`winWaterfall`). In Wren it is
+  `import "gui/card-table" for CardTable`.
   Overlay chrome (hearts' pass button/score/match-over) mounts via `.child()`
   positioned absolutely in board coordinates and survives `setPiles`
   rebuilds. Solitaire's four variants + hearts are the consumers (pure rule

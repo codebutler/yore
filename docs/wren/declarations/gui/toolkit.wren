@@ -29,6 +29,29 @@ record FormRowOptions {
   labelAlign as "left" or "right" or Null
 }
 
+record GlyphMetrics {
+  box as Num
+  icon as Num
+  overlay as Num or Null
+  overlayOffset as Num or Null
+  inside as Num or Null
+  badge as Num or Null
+  accent as Num or Null
+}
+
+record GlyphOptions {
+  isAlias as Bool or Null
+  isShared as Bool or Null
+  isSyncing as Bool or Null
+  box as Num
+  icon as Num
+  overlay as Num or Null
+  overlayOffset as Num or Null
+  inside as Num or Null
+  badge as Num or Null
+  accent as Num or Null
+}
+
 record InputOptions {
   bare as Bool or Null
 }
@@ -80,6 +103,10 @@ record PrintOptions {
   margin as "normal" or "narrow" or "none" or Null
 }
 
+record SearchFieldOptions {
+  placeholder as String or Null
+}
+
 record SplitViewOptions {
   mode as "px" or "ratio" or Null
   axis as "x" or "y" or Null
@@ -114,6 +141,45 @@ class Toolkit {
   // of the `Color`: it is frozen, and stops following the theme. A hex has no
   // alpha, so the colour's opacity is dropped.
   static resolveColorHex(color as Color) as String
+}
+
+// The desktop assistant's animated character: a 64×64 sprite that plays
+// gestures, dozes off, and moves its mouth to a speaking waveform (Butler).
+class AssistantCharacter is Widget {
+  // The character, awake and still.
+  construct new()
+
+  // Dozes off (true) or wakes up (false).
+  asleep as Bool
+
+  // Dozes off (true) or wakes up (false).
+  asleep=(value as Bool)
+
+  // Dozes off (true) or wakes up (false).
+  asleep() as AssistantCharacter
+
+  // Dozes off (true) or wakes up (false).
+  asleep(value as Bool) as AssistantCharacter
+
+  // Whether it is asleep.
+  isAsleep() as Bool
+
+  // Follows a signal of whether it is asleep (see `asleep`).
+  bindAsleep(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as AssistantCharacter
+
+  // Plays a gesture ("wave", "think", …; null: none). Re-applying the same
+  // gesture restarts its animation.
+  gesture() as AssistantCharacter
+
+  // Plays a gesture ("wave", "think", …; null: none). Re-applying the same
+  // gesture restarts its animation.
+  gesture(value as String) as AssistantCharacter
+
+  // The speech waveform its mouth follows, as levels (null: silent).
+  waveform() as AssistantCharacter
+
+  // The speech waveform its mouth follows, as levels (null: silent).
+  waveform(value as List(of Num)) as AssistantCharacter
 }
 
 // Fields that submit together: Enter in one of them raises onSubmit.
@@ -1601,6 +1667,41 @@ class FormRow is Box {
   labelWidget as Label // read-only
 }
 
+// A file's or an app's picture, drawn by the host from a spec (an icon, an
+// image, a composite) at explicit sizes, with its alias, shared and syncing
+// badges. Filer's and the desktop's icons are Glyphs.
+class Glyph is Widget {
+  // A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px
+  // box, a 24px icon by default).
+  construct new()
+
+  // A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px
+  // box, a 24px icon by default).
+  construct new(spec as String or GlyphComposite)
+
+  // A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px
+  // box, a 24px icon by default).
+  construct new(spec as String or GlyphComposite, options as GlyphOptions)
+
+  // Sets the glyph's sizes.
+  glyphMetrics(metrics as GlyphMetrics) as Glyph
+
+  // Shows another picture (null: none).
+  spec() as Glyph
+
+  // Shows another picture (null: none).
+  spec(value as String or GlyphComposite) as Glyph
+
+  // Tints a monochrome icon in the text colour around it.
+  inheritForeground() as Glyph
+
+  // Tints a monochrome icon in the text colour around it.
+  inheritForeground(value as Bool) as Glyph
+
+  // Shows or hides the syncing badge.
+  syncing(value as Bool) as Glyph
+}
+
 // A pixel icon from the desktop's glyph set ("folder", "play", …), tinted in
 // the text colour.
 class Icon is Widget {
@@ -2022,6 +2123,19 @@ class Link is Widget {
   construct new(href as String, text as String, options as LinkOptions)
 }
 
+// A handheld toy with a 48×32 LCD and three buttons, A, B and C (Tama). Draw
+// on its `screen` — a Canvas — and hear its buttons with `onAction`.
+class LcdDevice is Box {
+  // The device, its screen blank.
+  construct new()
+
+  // The 48×32 screen: a pixelated Canvas to draw on.
+  screen() as Canvas
+
+  // A button was pressed: "A", "B" or "C".
+  onAction(fn as Fn(LcdDeviceActionEvent))
+}
+
 // A master/detail split: a list pane and a detail pane with a draggable
 // divider, each with an optional header band.
 class ListDetail is SplitView {
@@ -2254,6 +2368,52 @@ class Paragraph is Widget {
 
   // Makes a paragraph with its text.
   construct new(text as String)
+}
+
+// A search box: a magnifier, a bare text field and a clear button. It keeps
+// its own text (`value`); `onInput` reports every change, the clear button's
+// included.
+class SearchField is Box {
+  // An empty search box; `placeholder` is its hint (default "Find").
+  construct new()
+
+  // An empty search box; `placeholder` is its hint (default "Find").
+  construct new(opts as SearchFieldOptions)
+
+  // Sets the text (without reporting it).
+  value as String
+
+  // Sets the text (without reporting it).
+  value=(value as String)
+
+  // Sets the text (without reporting it).
+  value(text as String) as SearchField
+
+  // The text in the box.
+  getValue() as String
+
+  // Follows a signal of the text (see `value`). Pair it with `onInput` to
+  // keep the signal following the user.
+  bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as SearchField
+
+  // Turns the browser's spell checking on or off.
+  spellcheck(value as Bool) as SearchField
+
+  // A widget after the clear button (a count, a filter menu).
+  trailing(widget as Widget) as SearchField
+
+  // The user typed, deleted or cleared: the new text.
+  onInput(fn as Fn(SearchFieldInputEvent))
+
+  // The user pressed Enter: the text.
+  onEnter(fn as Fn(SearchFieldEnterEvent))
+
+  // The user pressed Escape.
+  onEscape(fn as Fn(SearchFieldEscapeEvent))
+
+  // A key went down or up in the box; the sample's `preventDefault` stops
+  // what it would do, `consume` stops it reaching the widgets around.
+  onKeys(fn as Fn(TextControlKeySample))
 }
 
 // The small uppercase caption over a group, a list or a panel section.
@@ -3492,7 +3652,7 @@ class TextRange {
 
 // A key stroke in a text field: the key, its code, and the modifier keys
 // held.
-class TextControlKeySample(of T as TextControl) {
+class TextControlKeySample(of T as Widget) {
   // The kind of event.
   type as String
 
@@ -3768,8 +3928,41 @@ class PictureBoxPaintEvent(of T as PictureBox) {
   source as T or Null
 }
 
+// What a LcdDevice's Action event carries.
+class LcdDeviceActionEvent(of T as LcdDevice) {
+  // A button was pressed: "A", "B" or "C".
+  action as "A" or "B" or "C"
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
 // What a ColorPicker's Open event carries.
 class ColorPickerOpenEvent(of T as ColorPicker) {
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a SearchField's Input event carries.
+class SearchFieldInputEvent(of T as SearchField) {
+  // The user typed, deleted or cleared: the new text.
+  value as String
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a SearchField's Enter event carries.
+class SearchFieldEnterEvent(of T as SearchField) {
+  // The user pressed Enter: the text.
+  value as String
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a SearchField's Escape event carries.
+class SearchFieldEscapeEvent(of T as SearchField) {
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }

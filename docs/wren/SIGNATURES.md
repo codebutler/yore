@@ -172,6 +172,117 @@ What a ViewToggle's Change event carries.
 - `value` — `value as String`. Runs when the user selects another view, with its value.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## Cards (service, import "gui/card-table")
+
+Card games' table: `CardTable`, the retained scene of piles and cards with drag, deal, flip and win animations, and its `CardTableBar` of commands. The game's rules stay the game's: a press asks which cards lift, a drop proposes a move, and the game commits or refuses it.
+
+- `static BOARD_PAD` (Wren) — `BOARD_PAD = 14`. The board's own padding (the classic `.solitaire-board { padding: 14px }`), exported so a game centering on the board's client width (Pyramid) can compute it deterministically instead of reading layout.
+- `static CARD_H` (Wren) — `CARD_H = 84`. A card's height, in pixels.
+- `static CARD_W` (Wren) — `CARD_W = 60`. A card's width, in pixels.
+- `static DEAL_STAGGER_MS` (Wren) — `DEAL_STAGGER_MS = 35`. The pause between two cards of a deal, in milliseconds.
+- `static FLIP_MS` (Wren) — `FLIP_MS = 180`. How long a card's flip takes, in milliseconds.
+- `static MOVE_MS` (Wren) — `MOVE_MS = 200`. How long a card's move takes, in milliseconds.
+- `static pyramidSlotPos(_,_,_)` → `gui/card-table.Cards.pyramidSlotPos` — `pyramidSlotPos(layout as PyramidLayout, row as Num, col as Num) as CardSlotPos`. Where the card at (row, col) sits in a centered card pyramid — row r holds r + 1 cards, each straddling the two it covers, so consecutive rows are offset by half a step.
+
+## CardSlotPos (value, import "gui/card-table")
+
+Where a card sits on the board, in pixels.
+
+- `x` — `x as Num`. Its left edge.
+- `y` — `y as Num`. Its top edge.
+
+## CardTableBar (class is Box, import "gui/card-table")
+
+The strip across the top of a card game, over its table: the game's title or game buttons, a Spacer, then its commands (CardTableButton).
+
+- `static new()` (Wren) — `new()`. An empty bar: give it children.
+
+## CardTableButton (class is Button, import "gui/card-table")
+
+A command on a card game's CardTableBar (New, Undo, Mute): a compact button with an accent border, larger text than a dialog's, the standard hover and press washes.
+
+- `static new()` (Wren) — `new()`. A command button reading `label`.
+- `static new(_)` (Wren) — `new(label as String)`. A command button reading `label`.
+
+## CardTable (class is Box, import "gui/card-table")
+
+A card game's table: piles, cards on them, and the gestures and motion of a card game — drag between piles, deal, flip, shake, the win waterfall. The table holds where every card is; the game decides what may move: a press asks `onDragRequest` which cards lift (`dragCards`), a drop proposes `onMove`, and the game commits it with `moveCards` or refuses it with `rejectMove`.
+
+- `static new()` (Wren) — `new()`. An empty table: give it `setPiles`, then `place` its cards.
+- `felt()` → `gui/card-table.CardTable.felt` — `felt()`. Paints the table as green felt.
+- `dragCards(_)` → `gui/card-table.CardTable.dragCards` — `dragCards(ids as List(of String))`. The answer to `onDragRequest`: these cards lift with the pointer.
+- `rejectMove()` → `gui/card-table.CardTable.rejectMove` — `rejectMove()`. Refuses the move `onMove` proposed: the cards snap back with a shake and the "invalid" cue.
+- `reset()` → `gui/card-table.CardTable.reset` — `reset()`. Clear the whole table for a fresh game mount: piles, cards, handlers, sounds, status. Widget children (overlay panels) survive.
+- `setPiles(_)` → `gui/card-table.CardTable.setPiles` — `setPiles(specs as List(of PileSpec))`. (Re)build the pile layout. Removes existing piles AND cards (a new deal starts clean) — but never the widget's other children.
+- `clearCards()` → `gui/card-table.CardTable.clearCards` — `clearCards()`. Remove every card element and empty every pile — piles/handlers stay (hearts' new hand re-deals into the same table).
+- `place(_,_)` → `gui/card-table.CardTable.place` — `place(pileId as String, cards as List(of CardSpec))`. Set a pile's contents authoritatively (create/adopt/re-home cards, apply each spec's faceUp). `animate: true` FLIPs every listed card from its current position to its slot (hearts' pass exchange); default teleports (relayout) — restores, deals, resyncs. Cards previously in this pile but absent from `cards` are orphaned untouched (a multi-pile exchange claims them with subsequent `place` calls).
+- `place(_,_,_)` → `gui/card-table.CardTable.place` — `place(pileId as String, cards as List(of CardSpec), opts as CardMotionOptions)`. Set a pile's contents authoritatively (create/adopt/re-home cards, apply each spec's faceUp). `animate: true` FLIPs every listed card from its current position to its slot (hearts' pass exchange); default teleports (relayout) — restores, deals, resyncs. Cards previously in this pile but absent from `cards` are orphaned untouched (a multi-pile exchange claims them with subsequent `place` calls).
+- `card(_)` → `gui/card-table.CardTable.card` — `card(id as String) as CardSpec or Null`. The card `id` as it is now, or null.
+- `cardsIn(_)` → `gui/card-table.CardTable.cardsIn` — `cardsIn(pileId as String) as List(of CardSpec)`. The cards on a pile, bottom first.
+- `topCardOf(_)` → `gui/card-table.CardTable.topCardOf` — `topCardOf(pileId as String) as CardSpec or Null`. The card on top of a pile, or null when it is empty.
+- `allCards()` → `gui/card-table.CardTable.allCards` — `allCards() as List(of String)`. Every card currently on the table, in creation order (pyramid's win waterfall sweeps them all, stock and waste included).
+- `pileSnapshot()` → `gui/card-table.CardTable.pileSnapshot` — `pileSnapshot() as Map(of String, List(of CardSpec))`. The exact persisted-savegame shape: every pile's cards as plain specs.
+- `moveCards(_,_)` → `gui/card-table.CardTable.moveCards` — `moveCards(cardIds as List(of String), toPile as String)`. Move cards (in order) onto `toPile`: splice from their current piles, append, FLIP each to its new slot, relayout the vacated source piles. Resolves when the motion settles. No sound — the widget's own "place" cue belongs to the drag gesture, not to programmatic moves.
+- `flip(_,_)` → `gui/card-table.CardTable.flip` — `flip(cardId as String, faceUp as Bool)`. Flip a card face-up/down. Animated: the classic two-half rotateY with the face swapped at the midpoint; `animate: false` swaps instantly.
+- `flip(_,_,_)` → `gui/card-table.CardTable.flip` — `flip(cardId as String, faceUp as Bool, opts as CardMotionOptions)`. Flip a card face-up/down. Animated: the classic two-half rotateY with the face swapped at the midpoint; `animate: false` swaps instantly.
+- `dealAnimate(_,_)` → `gui/card-table.CardTable.dealAnimate` — `dealAnimate(originPile as String, cardIds as List(of String))`. Stagger-animate already-placed cards from `originPile`'s spot to their slots — the deal. Cards are parked at the origin (z 999) first; each step then FLIPs one card home. Returns a cancel fn. Under reduced motion the whole deal settles immediately.
+- `dealAnimate(_,_,_)` → `gui/card-table.CardTable.dealAnimate` — `dealAnimate(originPile as String, cardIds as List(of String), staggerMs as Num)`. Stagger-animate already-placed cards from `originPile`'s spot to their slots — the deal. Cards are parked at the origin (z 999) first; each step then FLIPs one card home. Returns a cancel fn. Under reduced motion the whole deal settles immediately.
+- `cancelDeal()` → `gui/card-table.CardTable.cancelDeal` — `cancelDeal()`. Stops a deal `dealAnimate` started; the cards not dealt yet stay at the origin until the next layout.
+- `setCardState(_,_,_)` → `gui/card-table.CardTable.setCardState` — `setCardState(cardId as String, state as "selected" or "covered" or "raised" or "dragging", on as Bool)`. Toggle a per-card presentation state class.
+- `removeCards(_)` → `gui/card-table.CardTable.removeCards` — `removeCards(cardIds as List(of String))`. Remove cards from the table (spider's completed runs, pyramid's matched pairs — the latter with `fade: true` for the shrink-out).
+- `removeCards(_,_)` → `gui/card-table.CardTable.removeCards` — `removeCards(cardIds as List(of String), opts as CardRemoveOptions)`. Remove cards from the table (spider's completed runs, pyramid's matched pairs — the latter with `fade: true` for the shrink-out).
+- `shake(_)` → `gui/card-table.CardTable.shake` — `shake(cardId as String)`. The invalid-drop wiggle (also used by spider's refused stock deal? no — games trigger it explicitly where the classic engine did).
+- `winWaterfall(_)` → `gui/card-table.CardTable.winWaterfall` — `winWaterfall(cardIds as List(of String))`. The classic Windows-Solitaire winning waterfall: cards launch with random horizontal velocity, fall under gravity, bounce off the board's bottom edge, roll offscreen. rAF-driven (per-frame trajectories).
+- `setStatus(_)` → `gui/card-table.CardTable.setStatus` — `setStatus(text as String)`. The board's bottom-center status line (pyramid's win/lose text, hearts' turn prompt). Empty string hides nothing — it's just empty text.
+- `onDragRequest(_)` → `gui/card-table.CardTable.onDragRequest` — `onDragRequest(fn as Fn(CardTap))`. A card was pressed: which cards does it lift? Answer with `dragCards(ids)` (the card and those above it that move with it), or not at all — then the press is only a tap. Without a handler no card drags.
+- `onMove(_)` → `gui/card-table.CardTable.onMove` — `onMove(fn as Fn(CardMove))`. Cards were dropped on another pile: a proposal. The game commits it — its undo snapshot first, then `moveCards(move.cards, move.to)` — or refuses it with `rejectMove()`, and the cards go back. Nothing has moved in the model when this fires.
+- `onTap(_)` → `gui/card-table.CardTable.onTap` — `onTap(fn as Fn(CardTap))`. A card was tapped (pressed and released without a drag).
+- `onDoubleTap(_)` → `gui/card-table.CardTable.onDoubleTap` — `onDoubleTap(fn as Fn(CardTap))`. A card was tapped twice in quick succession.
+- `onPileTap(_)` → `gui/card-table.CardTable.onPileTap` — `onPileTap(fn as Fn(CardTablePileTapEvent))`. A press on a pile's empty frame (below its cards) — stock clicks.
+- `onCardPress(_)` → `gui/card-table.CardTable.onCardPress` — `onCardPress(fn as Fn(CardTap))`. A pointerdown on a card, fired immediately (before any drag/tap resolution) — hearts and pyramid act on press, not release.
+- `onSound(_)` → `gui/card-table.CardTable.onSound` — `onSound(fn as Fn(CardTableSoundEvent))`. The widget's own gesture cues ("place" on a committed drop, "invalid" on a rejected one) — the game plays its sound for each.
+
+## CardTap (value, import "gui/card-table")
+
+A pointer landing on a card — the value shape `canDrag`/`onTap`/`onPress` receive. `index` is the card's position in its pile at press time.
+
+- `card` — `card as String`. The card pressed.
+- `pile` — `pile as String`. The pile it is on.
+- `index` — `index as Num`. Its place in that pile, bottom first.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## CardMove (value, import "gui/card-table")
+
+A committed drag-drop between piles, as the value event the widget emits.
+
+- `cards` — `cards as List(of String)`. The cards dropped, bottom first.
+- `from` — `from as String`. The pile they came from.
+- `to` — `to as String`. The pile they were dropped on.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## CardSpec (value, import "gui/card-table")
+
+One card, as pure data — the shared model AND serialization shape (games' saved-state snapshots are `Record<PileId, CardSpec[]>`, unchanged from the pre-widget format). `id` is stable ("spade-1-0") so undo/restore can target the same rendered card across state swaps. rank: 1..13 (A, …, J, Q, K).
+
+- `id` — `id as String`. The card's stable id.
+- `suit` — `suit as "♠" or "♥" or "♦" or "♣"`. Its suit: ♠ ♥ ♦ or ♣.
+- `rank` — `rank as Num`. Its rank, 1 (ace) to 13 (king).
+- `faceUp` — `faceUp as Bool`. Whether its face shows.
+
+## CardTablePileTapEvent (value, import "gui/card-table")
+
+What a CardTable's PileTap event carries.
+
+- `pile` — `pile as String`. A press on a pile's empty frame (below its cards) — stock clicks.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## CardTableSoundEvent (value, import "gui/card-table")
+
+What a CardTable's Sound event carries.
+
+- `cue` — `cue as "place" or "invalid"`. The widget's own gesture cues ("place" on a committed drop, "invalid" on a rejected one) — the game plays its sound for each.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## CodeEditor (class is Widget, import "gui/content")
 
 A code editor: syntax colouring, bracket closing, find and replace, folding, bookmarks and completion, in the desktop's code face. Every field that edits code is one.
@@ -1763,6 +1874,22 @@ The toolkit's widgets: build a window's content from the same fluent classes a T
 - `static recentColors()` → `gui/toolkit.Toolkit.recentColors` — `recentColors() as List(of Color)`. The most recently committed custom colours, newest first. Theme colours are never recents — the Theme row already offers every one.
 - `static resolveColorHex(_)` → `gui/toolkit.Toolkit.resolveColorHex` — `resolveColorHex(color as Color) as String`. The hex a colour paints right now, in the environment's current accent and mode. For formats that cannot carry a token or a pair — an exported image, an HTML file for another program. Never store the result in place of the `Color`: it is frozen, and stops following the theme. A hex has no alpha, so the colour's opacity is dropped.
 
+## AssistantCharacter (class is Widget, import "gui/toolkit")
+
+The desktop assistant's animated character: a 64×64 sprite that plays gestures, dozes off, and moves its mouth to a speaking waveform (Butler).
+
+- `static new()` (Wren) — `new()`. The character, awake and still.
+- `asleep` (Wren) — `asleep as Bool`. Dozes off (true) or wakes up (false).
+- `asleep=(_)` (Wren) — `asleep=(value as Bool)`. Dozes off (true) or wakes up (false).
+- `asleep()` → `gui/toolkit.AssistantCharacter.asleep` — `asleep()`. Dozes off (true) or wakes up (false).
+- `asleep(_)` → `gui/toolkit.AssistantCharacter.asleep` — `asleep(value as Bool)`. Dozes off (true) or wakes up (false).
+- `isAsleep()` → `gui/toolkit.AssistantCharacter.isAsleep` — `isAsleep() as Bool`. Whether it is asleep.
+- `bindAsleep(_)` (Wren) — `bindAsleep(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal of whether it is asleep (see `asleep`).
+- `gesture()` → `gui/toolkit.AssistantCharacter.gesture` — `gesture()`. Plays a gesture ("wave", "think", …; null: none). Re-applying the same gesture restarts its animation.
+- `gesture(_)` → `gui/toolkit.AssistantCharacter.gesture` — `gesture(value as String)`. Plays a gesture ("wave", "think", …; null: none). Re-applying the same gesture restarts its animation.
+- `waveform()` → `gui/toolkit.AssistantCharacter.waveform` — `waveform()`. The speech waveform its mouth follows, as levels (null: silent).
+- `waveform(_)` → `gui/toolkit.AssistantCharacter.waveform` — `waveform(value as List(of Num))`. The speech waveform its mouth follows, as levels (null: silent).
+
 ## FieldGroup (class is Widget, import "gui/toolkit")
 
 Fields that submit together: Enter in one of them raises onSubmit.
@@ -2290,6 +2417,20 @@ A form row: a fixed-width, right-aligned label beside one or more controls.
 - `static new(_,_,_)` (Wren) — `new(labelText as String, control as WidgetNode or List(of WidgetNode), opts as FormRowOptions)`. Makes a row of `labelText` beside the control (or controls).
 - `labelWidget` → `gui/toolkit.FormRow.labelWidget` — `labelWidget as Label (read-only)`. The row's label, for styling it.
 
+## Glyph (class is Widget, import "gui/toolkit")
+
+A file's or an app's picture, drawn by the host from a spec (an icon, an image, a composite) at explicit sizes, with its alias, shared and syncing badges. Filer's and the desktop's icons are Glyphs.
+
+- `static new()` (Wren) — `new()`. A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px box, a 24px icon by default).
+- `static new(_)` (Wren) — `new(spec as String or GlyphComposite)`. A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px box, a 24px icon by default).
+- `static new(_,_)` (Wren) — `new(spec as String or GlyphComposite, options as GlyphOptions)`. A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px box, a 24px icon by default).
+- `glyphMetrics(_)` → `gui/toolkit.Glyph.glyphMetrics` — `glyphMetrics(metrics as GlyphMetrics)`. Sets the glyph's sizes.
+- `spec()` → `gui/toolkit.Glyph.spec` — `spec()`. Shows another picture (null: none).
+- `spec(_)` → `gui/toolkit.Glyph.spec` — `spec(value as String or GlyphComposite)`. Shows another picture (null: none).
+- `inheritForeground()` → `gui/toolkit.Glyph.inheritForeground` — `inheritForeground()`. Tints a monochrome icon in the text colour around it.
+- `inheritForeground(_)` → `gui/toolkit.Glyph.inheritForeground` — `inheritForeground(value as Bool)`. Tints a monochrome icon in the text colour around it.
+- `syncing(_)` → `gui/toolkit.Glyph.syncing` — `syncing(value as Bool)`. Shows or hides the syncing badge.
+
 ## Icon (class is Widget, import "gui/toolkit")
 
 A pixel icon from the desktop's glyph set ("folder", "play", …), tinted in the text colour.
@@ -2455,6 +2596,14 @@ A link that opens an address (a web page, a yore: address) when clicked.
 - `static new(_,_)` (Wren) — `new(href as String, text as String)`. Makes a link to `href` showing `text`.
 - `static new(_,_,_)` (Wren) — `new(href as String, text as String, options as LinkOptions)`. Makes a link to `href` showing `text`.
 
+## LcdDevice (class is Box, import "gui/toolkit")
+
+A handheld toy with a 48×32 LCD and three buttons, A, B and C (Tama). Draw on its `screen` — a Canvas — and hear its buttons with `onAction`.
+
+- `static new()` (Wren) — `new()`. The device, its screen blank.
+- `screen()` → `gui/toolkit.LcdDevice.screen` — `screen() as Canvas`. The 48×32 screen: a pixelated Canvas to draw on.
+- `onAction(_)` → `gui/toolkit.LcdDevice.onAction` — `onAction(fn as Fn(LcdDeviceActionEvent))`. A button was pressed: "A", "B" or "C".
+
 ## ListDetail (class is SplitView, import "gui/toolkit")
 
 A master/detail split: a list pane and a detail pane with a draggable divider, each with an optional header band.
@@ -2548,6 +2697,24 @@ A paragraph of text.
 
 - `static new()` (Wren) — `new()`. Makes a paragraph with its text.
 - `static new(_)` (Wren) — `new(text as String)`. Makes a paragraph with its text.
+
+## SearchField (class is Box, import "gui/toolkit")
+
+A search box: a magnifier, a bare text field and a clear button. It keeps its own text (`value`); `onInput` reports every change, the clear button's included.
+
+- `static new()` (Wren) — `new()`. An empty search box; `placeholder` is its hint (default "Find").
+- `static new(_)` (Wren) — `new(opts as SearchFieldOptions)`. An empty search box; `placeholder` is its hint (default "Find").
+- `value` (Wren) — `value as String`. Sets the text (without reporting it).
+- `value=(_)` (Wren) — `value=(value as String)`. Sets the text (without reporting it).
+- `value(_)` → `gui/toolkit.SearchField.value` — `value(text as String)`. Sets the text (without reporting it).
+- `getValue()` → `gui/toolkit.SearchField.getValue` — `getValue() as String`. The text in the box.
+- `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the text (see `value`). Pair it with `onInput` to keep the signal following the user.
+- `spellcheck(_)` → `gui/toolkit.SearchField.spellcheck` — `spellcheck(value as Bool)`. Turns the browser's spell checking on or off.
+- `trailing(_)` → `gui/toolkit.SearchField.trailing` — `trailing(widget as Widget)`. A widget after the clear button (a count, a filter menu).
+- `onInput(_)` → `gui/toolkit.SearchField.onInput` — `onInput(fn as Fn(SearchFieldInputEvent))`. The user typed, deleted or cleared: the new text.
+- `onEnter(_)` → `gui/toolkit.SearchField.onEnter` — `onEnter(fn as Fn(SearchFieldEnterEvent))`. The user pressed Enter: the text.
+- `onEscape(_)` → `gui/toolkit.SearchField.onEscape` — `onEscape(fn as Fn(SearchFieldEscapeEvent))`. The user pressed Escape.
+- `onKeys(_)` → `gui/toolkit.SearchField.onKeys` — `onKeys(fn as Fn(TextControlKeySample))`. A key went down or up in the box; the sample's `preventDefault` stops what it would do, `consume` stops it reaching the widgets around.
 
 ## SectionHeader (class is Label, import "gui/toolkit")
 
@@ -3247,9 +3414,36 @@ What a PictureBox's Paint event carries.
 
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## LcdDeviceActionEvent (value, import "gui/toolkit")
+
+What a LcdDevice's Action event carries.
+
+- `action` — `action as "A" or "B" or "C"`. A button was pressed: "A", "B" or "C".
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## ColorPickerOpenEvent (value, import "gui/toolkit")
 
 What a ColorPicker's Open event carries.
+
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SearchFieldInputEvent (value, import "gui/toolkit")
+
+What a SearchField's Input event carries.
+
+- `value` — `value as String`. The user typed, deleted or cleared: the new text.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SearchFieldEnterEvent (value, import "gui/toolkit")
+
+What a SearchField's Enter event carries.
+
+- `value` — `value as String`. The user pressed Enter: the text.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SearchFieldEscapeEvent (value, import "gui/toolkit")
+
+What a SearchField's Escape event carries.
 
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
@@ -4463,6 +4657,8 @@ Reads and replaces the text on the system clipboard, the one Copy and Paste use 
 - `static read()` → `system/clipboard.Clipboard.read` — `read() as String or Null`. The text on the system clipboard, or null when the browser will not give it up.
 - `static writeRaw(_)` → `system/clipboard.Clipboard.writeRaw` — `writeRaw(text as String)`. Replaces the clipboard's contents with text exactly as given.
 - `static write(_)` → `system/clipboard.Clipboard.write` — `write(text as String)`. Replaces the clipboard's contents with text.
+- `static writeImage(_)` → `system/clipboard.Clipboard.writeImage` — `writeImage(png as Bytes)`. Replaces the clipboard's contents with a PNG image.
+- `static readImage()` → `system/clipboard.Clipboard.readImage` — `readImage() as Bytes or Null`. A PNG image on the system clipboard, or null when there isn't one.
 
 ## Dialog (service, import "system/dialog")
 

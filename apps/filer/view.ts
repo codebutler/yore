@@ -149,7 +149,10 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     .flexNone()
     .nowrap()
     .bindText(findCountText);
-  const findField = new SearchField(findQuery, { placeholder: "Find" }).grow();
+  const findField = new SearchField({ placeholder: "Find" })
+    .bindValue(findQuery)
+    .onInput((value) => findQuery.set(value))
+    .grow();
   // The find band is a standard yore-toolbar strip too (padding/border/tint
   // from the widget), toggled by findVisible.
   const findBar = new Toolbar()

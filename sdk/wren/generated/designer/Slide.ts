@@ -154,6 +154,22 @@ export const SlideDesign: DesignerControl = {
   ],
   events: [
     {
+      name: "PlayLink",
+      description:
+        "A button with a link was pressed while the stack plays or presents: which object (its id and layer). The program decides where it goes.",
+      sample: "SlidePlayLink",
+    },
+    {
+      name: "PlayNavigation",
+      description: "The presentation moved to another card (arrows or a click).",
+      sample: "SlidePlayNavigation",
+    },
+    {
+      name: "PlayStop",
+      description: "The presentation or play asked to end (Escape).",
+      sample: "SlidePlayStopEvent",
+    },
+    {
       name: "DragStart",
       description:
         "A drag of the widget began (it was pressed and moved). Set its dragData here; e.preventDefault() stops the drag.",

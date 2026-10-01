@@ -95,7 +95,7 @@ function copyObject<T extends SlideState["document"]["cards"][number]["objects"]
  * deck.onPlayNavigation((navigation) => console.log(navigation.card));
  * ```
  *
- * @wren-control icon=presentation size=320x200 min=80x50
+ * @wren-control icon=presentation size=320x200 min=80x50 event=PlayLink
  * @wren-category Content
  */
 export class Slide extends Widget {
@@ -199,18 +199,30 @@ export class Slide extends Widget {
     return result.value;
   }
 
-  /** A button with a link was pressed while the stack plays or presents:
-   *  which object (its id and layer). The program decides where it goes. */
+  /**
+   * A button with a link was pressed while the stack plays or presents:
+   * which object (its id and layer). The program decides where it goes.
+   *
+   * @wren-design
+   */
   onPlayLink(handler: (link: SlidePlayLink) => void): this {
     return this.onSlidePlayLinkEvent((event) => handler(event.link));
   }
 
-  /** The presentation moved to another card (arrows or a click). */
+  /**
+   * The presentation moved to another card (arrows or a click).
+   *
+   * @wren-design
+   */
   onPlayNavigation(handler: (navigation: SlidePlayNavigation) => void): this {
     return this.onSlidePlayNavigationEvent((event) => handler(event.navigation));
   }
 
-  /** The presentation or play asked to end (Escape). */
+  /**
+   * The presentation or play asked to end (Escape).
+   *
+   * @wren-design
+   */
   onPlayStop(handler: () => void): this {
     return this.onSlidePlayStopEvent(() => handler());
   }

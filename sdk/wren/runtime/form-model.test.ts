@@ -478,6 +478,7 @@ describe("F3 controls", () => {
       "console1",
       "markdownView1",
       "richTextEditor1",
+      "slide1",
       "videoPlayer1",
       "webView1",
       "cameraSource1",
@@ -631,6 +632,7 @@ describe("presentation", () => {
       "Console",
       "MarkdownView",
       "RichTextEditor",
+      "Slide",
       "VideoPlayer",
       "WebView",
       "CameraSource",
@@ -754,6 +756,7 @@ describe("presentation", () => {
       CameraSource: "DragStart",
       EngineSurface: "Status",
       FlashConsole: "OpenFileRequested",
+      Slide: "PlayLink",
       TerminalSurface: "Data",
       Wasm4Console: "OpenFileRequested",
     };

@@ -1,0 +1,68 @@
+sdk/wren/language/diagnostics.test.ts
+  s_5565e106dc5a2c::t_f21a350676c988 13-19,74,80-81,84-87
+apps/wrench/view.ts
+  s_5565e106dc5a2c::t_d45b070a74af6e 208-209,897,911,917-919,1601-1602,1604-1606
+  s_5565e106dc5a2c::t_7a69faea66c07b 82
+apps/wrench/project-store.test.ts
+  s_5565e106dc5a2c::t_5dcb9f452eca36 179-180,182-205,208-210,214-215
+  s_5565e106dc5a2c::t_f4d6c3486f400e 181,206-207,211-213
+apps/wrench/samples/dinner-review.wrench
+  s_5565e106dc5a2c::t_9d83207c11b294 1-96
+apps/wrench/library-watch.ts
+  s_5565e106dc5a2c::t_c07e2d830d4ac9 191-192
+  s_5565e106dc5a2c::t_83375d78de95ae 14,17,109-116,118-190,193-200
+  s_5565e106dc5a2c::t_890a8960445b5f 117
+apps/wrench/project-store.ts
+  s_5565e106dc5a2c::t_5e7a37d6e2f64b 24-25,116-121,217-222,225,281-295,314-322,462-463
+scripts/e2e/wrench-samples-smoke.mjs
+  s_5565e106dc5a2c::t_9a3ee027fd89d3 952-974
+apps/wrench/help.md
+  s_5565e106dc5a2c::t_c07e2d830d4ac9 915-923
+apps/wrench/store.ts
+  s_5565e106dc5a2c::t_bde05d13f39961 72-73
+  s_5565e106dc5a2c::t_55c335c74dc0b5 247-248,251,839-846,1224,1227-1232,1595
+  s_5565e106dc5a2c::t_f4d6c3486f400e 249-250,1225
+sdk/wren/corpus.test.ts
+  s_5565e106dc5a2c::t_f21a350676c988 14-15
+  s_5565e106dc5a2c::t_626484ca0e6606 78-94
+apps/wrench/sample-catalog.ts
+  s_5565e106dc5a2c::t_890a8960445b5f 33-36,139-151
+apps/wrench/library-watch.test.ts
+  s_5565e106dc5a2c::t_760370b59133c1 78-134,146-147,150-151
+  s_5565e106dc5a2c::t_c07e2d830d4ac9 135-145
+  s_5565e106dc5a2c::t_25bb75dde0b1c4 148-149
+apps/wrench/index.ts
+  s_5565e106dc5a2c::t_351b6a4ca1cb73 719-721
+  s_5565e106dc5a2c::t_7a69faea66c07b 25,526,716-718,722-724
+  s_5565e106dc5a2c::t_f52a6431e142e9 725-727
+apps/wrench/samples/review-controls.wrench
+  s_5565e106dc5a2c::t_9d83207c11b294 1-166,168-214
+  s_5565e106dc5a2c::t_29d999a1f5361e 167
+apps/wrench/samples.test.ts
+  s_5565e106dc5a2c::t_c07e2d830d4ac9 826
+  s_5565e106dc5a2c::t_d9aa8643e3abe0 56-61,63-69,92,107,819-825,827-834
+  s_5565e106dc5a2c::t_4bf47dd99f9ca7 835-838
+apps/wrench/view.test.ts
+  s_5565e106dc5a2c::t_0bb922c2609157 79
+sdk/wren/runtime/libraries.ts
+  s_5565e106dc5a2c::t_36e830dc74206a 269-288,352
+  s_5565e106dc5a2c::t_f36d040ce58089 345-346,348,351
+docs/superpowers/plans/2026-09-30-wrench-f15.md
+  s_5565e106dc5a2c::t_f700a910da9132 228-229,255-266
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "0fb5621e1a4ccdfd4eeb31a50b7a83a8c55a6717",
+  "prompts": {},
+  "sessions": {
+    "s_5565e106dc5a2c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a0e43aa6-460b-46b2-bc2e-26b68e2db4b2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

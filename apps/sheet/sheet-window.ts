@@ -531,11 +531,11 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     // existing mutation-driven cadence as well.
     syncToolbar();
   });
-  sheet.onHistory((action) => {
-    if (!entry.history?.isEnabled()) return false;
-    if (action.type === "undo") entry.history.undo();
+  sheet.onHistory((request) => {
+    if (!entry.history?.isEnabled()) return;
+    if (request.action === "undo") entry.history.undo();
     else entry.history.redo();
-    return true;
+    request.preventDefault();
   });
   sheet.onCellCommit((commit) =>
     setCellValue(commit.position.col, commit.position.row, commit.text),
@@ -571,7 +571,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
   });
   sheet.onImageAction(applyImageAction);
   sheet.onClear(clearCells);
-  sheet.onFill((fill) => fillCells(fill.source, fill.selection));
+  sheet.onFill((fill) => fillCells(fill.origin, fill.selection));
   formula.onKeys((key) => {
     if (key.kind !== "down") return;
     if (key.key === "Enter") {

@@ -79,6 +79,7 @@ import { SelectDesign } from "./Select.ts";
 import { SelectListDesign } from "./SelectList.ts";
 import { ShapeDesign } from "./Shape.ts";
 import { ShareStatusDesign } from "./ShareStatus.ts";
+import { SheetDesign } from "./Sheet.ts";
 import { SidebarDesign } from "./Sidebar.ts";
 import { SliderDesign } from "./Slider.ts";
 import { SpacerDesign } from "./Spacer.ts";
@@ -190,6 +191,7 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   SelectListDesign,
   ShapeDesign,
   ShareStatusDesign,
+  SheetDesign,
   SidebarDesign,
   SliderDesign,
   SpacerDesign,

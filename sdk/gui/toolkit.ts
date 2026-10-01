@@ -51,10 +51,10 @@ export * from "./content.ts";
 export * from "./tools.ts";
 export * from "./card-table.ts";
 export * from "./vector.ts";
+export * from "./sheet.ts";
 export * from "./engines.ts";
 export { prefersDark } from "./color-scheme.ts";
 export { prefersReducedMotion } from "./internal/motion-preference.ts";
-export { Sheet } from "./internal/widgets/sheet.ts";
 export { Slide } from "./internal/widgets/slide.ts";
 export { AssistantCharacter } from "./internal/widgets/assistant-character.ts";
 export { FieldGroup } from "./internal/widgets/field-group.ts";
@@ -282,21 +282,6 @@ export type {
   CanvasTransform,
   CanvasShadow,
   CanvasPrimitive,
-  SheetAction,
-  SheetCell,
-  SheetCellCommit,
-  SheetCellValue,
-  SheetClear,
-  SheetDocument,
-  SheetFill,
-  SheetImage,
-  SheetImageAction,
-  SheetHistoryAction,
-  SheetPosition,
-  SheetResize,
-  SheetSelection,
-  SheetSelectionChange,
-  SheetState,
   SlideAction,
   SlideBackground,
   SlideCard,

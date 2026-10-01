@@ -1,0 +1,61 @@
+.claude/rules/gui-apps.md
+  s_2647159260be61::t_25228e08e770f7 101-108,874
+CLAUDE.md
+  s_2647159260be61::t_8d1ee0b7020c83 49,99
+apps/teapot/index.ts
+  s_2647159260be61::t_d3d45df0492031 10-12,16-18,55,66-67,72-73,90
+scripts/e2e/retained-canvas.mjs
+  s_2647159260be61::t_5c77ae00698278 63-64,89
+sdk/gui/canvas-surface.ts
+  s_2647159260be61::t_7d85f7e87bdec0 2-5,10-12,30-32
+sdk/gui/internal/widgets/canvas-painting.test.ts
+  s_2647159260be61::t_8ca368a16ef409 35-41,43,59-62,164,180-183,243-246
+sdk/gui/internal/widgets/canvas-painting.ts
+  s_2647159260be61::t_8f4832c038b13f 33,199
+sdk/gui/internal/widgets/canvas.test.ts
+  s_2647159260be61::t_6099ab8ed6e3b8 4,46,113,116
+sdk/gui/internal/widgets/canvas.ts
+  s_2647159260be61::t_6639864cc97882 2,50,65-67
+sdk/gui/internal/widgets/lcd-device.test.ts
+  s_2647159260be61::t_b60e3ff79ec186 14,19,22
+sdk/gui/toolkit.ts
+  s_2647159260be61::t_0bdf270a072478 246-248
+sdk/lib/toy-shell/internal/types.ts
+  s_2647159260be61::t_ad6ef7129fe9f1 10
+sdk/platform/canvas.ts
+  s_2647159260be61::t_a3c825b7c79eb7 3
+sdk/platform/renderer/canvas-surface-contract.test.ts
+  s_2647159260be61::t_e8f8930082647d 10,19,38-41,47
+sdk/platform/renderer/canvas-surface-contract.ts
+  s_2647159260be61::t_af62135ebef97a 1,25-28
+sdk/platform/renderer/canvas-surface.ts
+  s_2647159260be61::t_918834b5870449 13
+sdk/platform/renderer/dom-renderer.ts
+  s_2647159260be61::t_05d9144420ea16 9
+sdk/platform/renderer/skia-canvas.test.ts
+  s_2647159260be61::t_33806436f41bf4 7,19,21
+sdk/platform/renderer/skia-capability-admission.test.ts
+  s_2647159260be61::t_21008e331440db 2,61,67,71
+sdk/platform/renderer/skia-capability-admission.ts
+  s_2647159260be61::t_15fa027727f5e9 2,129-130
+sdk/platform/renderer/skia-painter.ts
+  s_2647159260be61::t_412d104d68f3a8 786
+sdk/platform/renderer/skia-renderer.ts
+  s_2647159260be61::t_f4059e144e40fb 967
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "7be23c6da2777aa75488e13121c0fa4bbba3ecee",
+  "prompts": {},
+  "sessions": {
+    "s_2647159260be61": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1721439a-8af6-4417-924a-f41ae70eae0d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

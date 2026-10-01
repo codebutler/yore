@@ -1,0 +1,42 @@
+apps/tama/view.ts
+  s_4e16279521f17f::t_73ab5393d88224 61,66,71,77-78,84,87,96-101,105,109-132,134
+  s_4e16279521f17f::t_9cb6d255111320 25-26
+apps/egg/render.ts
+  s_4e16279521f17f::t_4a69d815101cdd 97,101
+  s_4e16279521f17f::t_5ea22916f2c2b6 1-4,6,12-13,20,25,29,31,33
+  s_4e16279521f17f::t_59d1f296a2fdc0 55,64,69,74
+apps/brush/brush-window.ts
+  s_4e16279521f17f::t_15e756d48abee6 486-488
+  s_4e16279521f17f::t_2a92dda8637881 214
+  s_4e16279521f17f::t_5792fc82fc3e60 147-156
+  s_4e16279521f17f::t_c6e54b5db8215b 58-59
+  s_4e16279521f17f::t_9d65d3a484760d 14
+apps/brush/share.ts
+  s_4e16279521f17f::t_1539581bc25e42 199-204
+  s_4e16279521f17f::t_16c4c705e45f8b 21-26
+  s_4e16279521f17f::t_03e11b1dd8fc56 125-130,147,151,154-155,158,169-177,179,184-185,187-190,192-193,198
+  s_4e16279521f17f::t_a728fc69de0af9 191
+sdk/std/pixel.test.ts
+  s_4e16279521f17f::t_f58eae1fd8b8a8 1-37
+sdk/std/pixel.ts
+  s_4e16279521f17f::t_91dd92757f8753 168-221
+  s_4e16279521f17f::t_e89e5fcc855302 13-14
+apps/egg/render.test.ts
+  s_4e16279521f17f::t_845ba376e221e3 4,6-8,12-17,31-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "be43ae97b3dc5ab16e50e824ca8425ab17d342fd",
+  "prompts": {},
+  "sessions": {
+    "s_4e16279521f17f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "85976841-8636-4966-be7f-87ac67e259f4",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

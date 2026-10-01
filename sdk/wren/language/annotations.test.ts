@@ -1095,6 +1095,18 @@ var text = c["name"]
     expect(typeAt(source, "text")).toEqual(parseType("String"));
   });
 
+  test("a record returned where its result says the record (or Null) fits", () => {
+    const source = `${RECORD}class Book {
+  _contacts as List(of Contact)
+  find(name as String) as Contact or Null {
+    for (c in _contacts) if (c["name"] == name) return c
+    return null
+  }
+}
+`;
+    expect(found(source, "type-mismatch")).toEqual([]);
+  });
+
   test("unknown-key and missing-key, with did you mean and Add", () => {
     const source = `${RECORD}var a as Contact = {"name": "Ada", "phnoe": "1"}
 var b as Contact = {"phone": null}

@@ -646,6 +646,45 @@ called anything.
   caret's line, jump to the next or previous (wrapping around), and clear
   them all. They follow the text as you edit.
 
+### Types
+
+Write what a name holds after `as` — a parameter, a method's result, a
+`var`, a field — and Wrench uses it: completion knows what follows a `.`,
+hover says what a name is, and a value given where it doesn't fit is
+marked. The program runs the same with or without the annotations.
+
+```wren
+import "gui/form" for Form
+import "gui/toolkit" for PressSample, Button
+
+record Contact { name as String, phone as String or Null }
+
+class Form1 is Form {
+  _contacts as List(of Contact)
+
+  addButtonClick(e as PressSample(of Button)) {
+    var c as Contact = {"name": nameText.value, "phone": null}
+    _contacts.add(c)
+  }
+  find(name as String) as Contact or Null {
+    for (c in _contacts) if (c["name"] == name) return c
+    return null
+  }
+}
+```
+
+- **Code ▸ Type Checking** sets how strict the project is: **Standard**
+  (mismatches are warnings), **Strict** (they are errors, and a parameter,
+  field or result with no type is marked too) or **Off**. The choice is
+  saved in the project.
+- A **record** names the keys of a Map (`c["nmae"]` is marked as a
+  misspelling of `"name"`), and an option map the desktop takes has a name
+  you can write the same way (`opts as MessageBoxOptions`).
+- After `if (c == null) return`, `c` is no longer `or Null`.
+- The language guide's [Types](help://wren:guide:types) page has the whole
+  notation: `or`, `List(of T)`, `Fn(T) as U`, literals, generic classes and
+  methods.
+
 ### Shared handlers and groups
 
 One method can handle the events of many controls — a keypad's buttons, a
@@ -1080,7 +1119,8 @@ right-click.
 - **Watches**: add a Wren expression (`Forms.Form1.input1.value.count`) and
   it is re-read after every event while the program runs, and at every stop
   in break mode (where the stopped form's controls are members: `input1`). A
-  mistake shows `<error>`.
+  mistake shows `<error>`. Each value says its class (`count as Num = 3`),
+  and the line you type a watch into is a Wren editor like Immediate's.
 - **Edit and Continue.** While a program runs, the form and its controls
   are locked, but the code is not: change a handler and the next event runs
   the new code. The running form keeps its state — what you typed into it,
@@ -1132,7 +1172,8 @@ right-click.
   (skip what is between). It stays in the same procedure, and it can't move
   into a loop or a `{}` block you are not in. After a run-time error it
   also clears the error: fix the line (below), set it as next, Continue.
-- **Locals** shows the stopped procedure's variables — `this` is the form,
+- **Locals** shows the stopped procedure's variables with the class of
+  each value (`title as String = "Ada"`) — `this` is the form,
   and a handler's `e` expands to its fields (`key`, `x`, `shift` …) —
   then the project's own **Globals** (not the temporary classes an edit
   while running compiles). Lists, maps and objects expand: an
@@ -1141,9 +1182,19 @@ right-click.
   pick one to see its line and its variables in Locals.
 - **Looking at values.** Rest the pointer on a name in the code (`title`,
   `input1.value`, `_count`) to see its value; **Quick Watch** (Shift+F9)
-  shows the expression at the caret with its fields, and **Add Watch**
-  (Enter) keeps it in Watches. The Immediate window runs lines in the
-  stopped procedure: `count = 0` changes its variable.
+  shows the expression at the caret with its fields — change it and press
+  Enter to read the new one — and **Add Watch** keeps it in Watches. The
+  Immediate window runs lines in the stopped procedure: `count = 0` changes
+  its variable. While stopped, completion in Immediate, Quick Watch and the
+  watch line knows the stopped procedure's variables and their classes:
+  `contact.` offers a Contact's members.
+- **Check types while running.** Annotations never change what a program
+  does, unless you ask: **Project Properties ▸ Check types while running in
+  Wrench** tests each annotated parameter as its method is called and each
+  annotated result as it returns, and a value that doesn't fit stops the
+  run there like any error (`TypeError: expected String for 'who', got
+  Num`). Only classes are tested — `List(of String)` is checked to be a
+  List — and a made app never checks (see Types).
 - **Evaluating runs code.** A data tip, Quick Watch, a watch or an
   Immediate line that calls a method or reads a property really calls it —
   `input1.value` asks the control, and `list.removeAt(0)` removes an item. Code

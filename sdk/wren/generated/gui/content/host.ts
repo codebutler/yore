@@ -14,6 +14,7 @@ import {
 import * as M from "../../../../gui/content.ts";
 import * as D from "./index.ts";
 import { Color as T_Color } from "../../../../std/color.ts";
+import type { SlideObject as S_SlideObject } from "../../../../platform/renderer/slide-contract.ts";
 import type { Block as U_Block } from "../../../../gui/styled-document.ts";
 import type { Length as U_Length } from "../../../../platform/renderer/types.ts";
 import type { ThemeColor as U_ThemeColor } from "../../../../platform/renderer/types.ts";
@@ -747,6 +748,160 @@ export const wrapPdfThumbnails = handleClass(
   M.PdfThumbnails,
   membersPdfThumbnails,
 );
+export const membersSlide = (o: M.Slide): ClassImpl<typeof D.Slide> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      document: (a, _c) => {
+        o.document(
+          ((r) => ({
+            ...compact(r),
+            backgrounds: r.backgrounds.map((x) =>
+              ((r) => ({
+                ...compact(r),
+                objects: r.objects.map(
+                  (x) =>
+                    ((r) => ({
+                      ...compact(r),
+                      runs:
+                        r?.runs == null
+                          ? undefined
+                          : r.runs.map((x) => ((r) => ({ ...compact(r) }))(x)),
+                    }))(x) as S_SlideObject,
+                ),
+              }))(x),
+            ),
+            cards: r.cards.map((x) =>
+              ((r) => ({
+                ...compact(r),
+                objects: r.objects.map(
+                  (x) =>
+                    ((r) => ({
+                      ...compact(r),
+                      runs:
+                        r?.runs == null
+                          ? undefined
+                          : r.runs.map((x) => ((r) => ({ ...compact(r) }))(x)),
+                    }))(x) as S_SlideObject,
+                ),
+              }))(x),
+            ),
+          }))(a.document),
+        );
+      },
+      getDocument: (_a, _c) => o.getDocument(),
+      activeCard: (a, _c) => {
+        o.activeCard(a.card);
+      },
+      getActiveCard: (_a, _c) => o.getActiveCard(),
+      mode: (a, _c) => {
+        o.mode(a.mode);
+      },
+      getMode: (_a, _c) => o.getMode(),
+      startPresentation: (a, _c) => {
+        o.startPresentation(
+          ((r) => ({
+            ...compact(r),
+            backgrounds: r.backgrounds.map((x) =>
+              ((r) => ({
+                ...compact(r),
+                objects: r.objects.map(
+                  (x) =>
+                    ((r) => ({
+                      ...compact(r),
+                      runs:
+                        r?.runs == null
+                          ? undefined
+                          : r.runs.map((x) => ((r) => ({ ...compact(r) }))(x)),
+                    }))(x) as S_SlideObject,
+                ),
+              }))(x),
+            ),
+            cards: r.cards.map((x) =>
+              ((r) => ({
+                ...compact(r),
+                objects: r.objects.map(
+                  (x) =>
+                    ((r) => ({
+                      ...compact(r),
+                      runs:
+                        r?.runs == null
+                          ? undefined
+                          : r.runs.map((x) => ((r) => ({ ...compact(r) }))(x)),
+                    }))(x) as S_SlideObject,
+                ),
+              }))(x),
+            ),
+          }))(a.document),
+          opt(a.card),
+        );
+      },
+      navigatePresentation: (a, _c) => {
+        o.navigatePresentation(a.card);
+      },
+      stopPresentation: (_a, _c) => {
+        o.stopPresentation();
+      },
+      exportPdf: async (a, _c) =>
+        await o.exportPdf(
+          ((r) => ({
+            ...compact(r),
+            backgrounds: r.backgrounds.map((x) =>
+              ((r) => ({
+                ...compact(r),
+                objects: r.objects.map(
+                  (x) =>
+                    ((r) => ({
+                      ...compact(r),
+                      runs:
+                        r?.runs == null
+                          ? undefined
+                          : r.runs.map((x) => ((r) => ({ ...compact(r) }))(x)),
+                    }))(x) as S_SlideObject,
+                ),
+              }))(x),
+            ),
+            cards: r.cards.map((x) =>
+              ((r) => ({
+                ...compact(r),
+                objects: r.objects.map(
+                  (x) =>
+                    ((r) => ({
+                      ...compact(r),
+                      runs:
+                        r?.runs == null
+                          ? undefined
+                          : r.runs.map((x) => ((r) => ({ ...compact(r) }))(x)),
+                    }))(x) as S_SlideObject,
+                ),
+              }))(x),
+            ),
+          }))(a.document),
+        ),
+    },
+    events: {
+      ...base.events,
+      PlayLink: (fire) => {
+        o.onPlayLink((p0) => {
+          fire({ e: { id: p0.id, layer: p0.layer } });
+        });
+      },
+      PlayNavigation: (fire) => {
+        o.onPlayNavigation((p0) => {
+          fire({ e: { card: p0.card } });
+        });
+      },
+      PlayStop: (fire) => {
+        o.onPlayStop(() => {
+          fire({ e: {} });
+        });
+      },
+    },
+  };
+};
+export const wrapSlide = handleClass(D.Slide, M.Slide, membersSlide);
 function in_Block(v: unknown): unknown {
   const r = v as Record<string, never>;
   return variant<U_Block>(
@@ -897,5 +1052,48 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.PdfPages, { new: (_a, _c) => wrapPdfPages.wrap(new M.PdfPages()) }),
   constructorsOf(D.PdfThumbnails, {
     new: (_a, _c) => wrapPdfThumbnails.wrap(new M.PdfThumbnails()),
+  }),
+  constructorsOf(D.Slide, {
+    new: (a, _c) =>
+      wrapSlide.wrap(
+        new M.Slide(
+          ((r) =>
+            r == null
+              ? undefined
+              : {
+                  ...compact(r),
+                  backgrounds: r.backgrounds.map((x) =>
+                    ((r) => ({
+                      ...compact(r),
+                      objects: r.objects.map(
+                        (x) =>
+                          ((r) => ({
+                            ...compact(r),
+                            runs:
+                              r?.runs == null
+                                ? undefined
+                                : r.runs.map((x) => ((r) => ({ ...compact(r) }))(x)),
+                          }))(x) as S_SlideObject,
+                      ),
+                    }))(x),
+                  ),
+                  cards: r.cards.map((x) =>
+                    ((r) => ({
+                      ...compact(r),
+                      objects: r.objects.map(
+                        (x) =>
+                          ((r) => ({
+                            ...compact(r),
+                            runs:
+                              r?.runs == null
+                                ? undefined
+                                : r.runs.map((x) => ((r) => ({ ...compact(r) }))(x)),
+                          }))(x) as S_SlideObject,
+                      ),
+                    }))(x),
+                  ),
+                })(a.document),
+        ),
+      ),
   }),
 ];

@@ -256,7 +256,15 @@
       "phase": "G7",
       "detector": "generatedClasses",
       "args": [
-        "Slide",
+        "Slide"
+      ]
+    },
+    {
+      "id": "C10-slide-authoring",
+      "phase": "after-release",
+      "note": "Out of scope for this release: Eric decided (2026-10-01) that made-app authoring surfaces (SlideObjectView, SlidePaintLayer) come after the release; the player (C10-slide) is what G7.8 needs.",
+      "detector": "generatedClasses",
+      "args": [
         "SlideObjectView",
         "SlidePaintLayer"
       ]
@@ -955,6 +963,7 @@
         "L4",
         "L7",
         "C10-slide",
+        "C10-slide-authoring",
         "S5"
       ]
     },

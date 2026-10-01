@@ -83,6 +83,7 @@ import { ShapeDesign } from "./Shape.ts";
 import { ShareStatusDesign } from "./ShareStatus.ts";
 import { SheetDesign } from "./Sheet.ts";
 import { SidebarDesign } from "./Sidebar.ts";
+import { SlideDesign } from "./Slide.ts";
 import { SliderDesign } from "./Slider.ts";
 import { SpacerDesign } from "./Spacer.ts";
 import { SpanDesign } from "./Span.ts";
@@ -197,6 +198,7 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   ShareStatusDesign,
   SheetDesign,
   SidebarDesign,
+  SlideDesign,
   SliderDesign,
   SpacerDesign,
   SpanDesign,

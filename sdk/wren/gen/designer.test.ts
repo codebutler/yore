@@ -109,6 +109,7 @@ describe("designer metadata", () => {
       "ShareStatus",
       "Sheet",
       "Sidebar",
+      "Slide",
       "Slider",
       "Spacer",
       "Span",

@@ -357,7 +357,6 @@ export const G1_DEFERRED: readonly string[] = [
   "Widget.reorderable",
   // G1.6…: the rest of the toolkit's widgets, by family.
   "Popover",
-  "Slide",
   "SlideObjectView",
   "SlidePaintLayer",
   // A shared-editing session's id (YoreLink): a script has no session to

@@ -9,7 +9,7 @@ import {
   Label,
   StatusBar,
   EmptyState,
-  TabbedPane,
+  Tabs,
   ListDetail,
   signal,
   computed,
@@ -52,7 +52,7 @@ const LOG_CAP = 500;
 
 export function buildBusTab(): Box {
   const sub = signal("events");
-  const subTabs = new TabbedPane(
+  const subTabs = new Tabs(
     [
       { value: "events", label: "Events" },
       { value: "properties", label: "Properties" },

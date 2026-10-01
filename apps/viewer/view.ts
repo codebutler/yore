@@ -264,7 +264,7 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
   // one is ever in flow, so a plain flex column (not the classic's
   // absolute-inset stack) is enough; ordinary layout, no positioning needed.
 
-  const sidebar = new Box().flexCol().minH(0).child(tabbedPane).child(tabbedPane.panes);
+  const sidebar = new Box().flexCol().minH(0).child(tabbedPane);
 
   // ── Page scroll area ────────────────────────────────────────────────
   const emptyOverlay = new Box()

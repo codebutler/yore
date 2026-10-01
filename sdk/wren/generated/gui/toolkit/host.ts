@@ -1828,7 +1828,11 @@ export const wrapSpacer = handleClass(D.Spacer, M.Spacer, membersSpacer);
 export const membersTabbedPane = (o: M.TabbedPane): ClassImpl<typeof D.TabbedPane> => {
   const base = membersBox(o);
   return {
-    props: { ...base.props, panes: { get: () => wrapBox.wrap(o.panes) } },
+    props: {
+      ...base.props,
+      strip: { get: () => wrapBox.wrap(o.strip) },
+      panes: { get: () => wrapBox.wrap(o.panes) },
+    },
     methods: {
       ...base.methods,
       tabLabels: (a, _c) => {

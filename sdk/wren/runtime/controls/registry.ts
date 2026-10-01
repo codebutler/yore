@@ -84,6 +84,8 @@ export interface ControlShape {
   readonly ownFlow?: boolean;
   /** Its named child containers, in order (none: it is the one container). */
   readonly slots: readonly ControlSlot[];
+  /** One slot per value of this list property (a TabbedPane's tabs). */
+  readonly slotList?: string;
 }
 
 const OTHER_SHAPE = {
@@ -105,6 +107,7 @@ export function controlShape(type: string): ControlShape {
     ...(builtin.flow ? { flow: builtin.flow } : {}),
     ...(builtin.ownFlow ? { ownFlow: true } : {}),
     slots: builtin.slots ?? [],
+    ...(builtin.slotList ? { slotList: builtin.slotList } : {}),
   };
 }
 

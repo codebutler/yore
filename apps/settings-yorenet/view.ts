@@ -108,7 +108,6 @@ function yoreNetSettingsView(
   )
     .bindValue(current)
     .onChange((value) => current.set(value))
-    .flexNone()
     .pane("status", status.widget)
     .pane("sharing", sharingTabs.fileSharingWidget)
     .pane("web", serverTab.widget)
@@ -119,7 +118,7 @@ function yoreNetSettingsView(
   root
     // Inset from the window edge, so the tab frame does not double the
     // window's own border (a classic property sheet).
-    .child(new Box().flexCol().grow().minH(0).p(8).child(tabs).child(tabs.panes))
+    .child(new Box().flexCol().grow().minH(0).p(8).child(tabs))
     .child(
       new StatusBar().flexNone().wFull().selectable().child(new Span().bindText(statusBarText)),
     );

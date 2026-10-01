@@ -173,6 +173,19 @@ describe("slots (@wren-slot)", () => {
       }
   });
 
+  test("a TabbedPane has one slot per tab: its Tabs row names them", () => {
+    const kind = CONTROL_TYPES.find((k) => k.type === "TabbedPane")!;
+    expect(kind.slotList).toBe("tabLabels");
+    expect(kind.container).toBe(true);
+    const instance = kind.build("run", { ...kind.defaultProps("tabs1"), tabLabels: "A\nB" });
+    const page = instance.slot!("B")!;
+    expect(instance.slot!("B")).toBe(page);
+    let up = page.parent;
+    while (up && up !== instance.widget) up = up.parent;
+    expect(up).toBe(instance.widget);
+    instance.dispose();
+  });
+
   test("a container whose widget lays out its own children says so", () => {
     const own = CONTROL_TYPES.filter((k) => k.ownFlow).map((k) => k.type);
     expect(own.sort()).toEqual(["StatusBar", "Toolbar"]);

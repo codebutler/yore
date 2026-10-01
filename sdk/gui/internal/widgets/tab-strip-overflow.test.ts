@@ -77,20 +77,20 @@ function mountPane() {
     .onChange((value) => current.set(value))
     .onChange((value) => changes.push(value));
   const renderer = new RowRenderer();
-  renderer.strip = pane;
+  renderer.strip = pane.strip;
   pane.mount(renderer, "root");
   const resize = (width: number) => {
     renderer.width = width;
-    renderer.emit({ type: "resize", id: pane.id, width, height: 30 });
+    renderer.emit({ type: "resize", id: pane.strip.id, width, height: 30 });
   };
   const button = () =>
-    (pane.childNodes as Widget[]).find((node) => node instanceof ToolButton) as
+    (pane.strip.childNodes as Widget[]).find((node) => node instanceof ToolButton) as
       | ToolButton
       | undefined;
   const shown = () =>
-    (pane.childNodes as Widget[])
+    (pane.strip.childNodes as Widget[])
       .filter((node) => !(node instanceof ToolButton) && !node.isHidden())
-      .map((node) => names[(pane.childNodes as Widget[]).indexOf(node)]);
+      .map((node) => names[(pane.strip.childNodes as Widget[]).indexOf(node)]);
   return { current, changes, pane, renderer, resize, button, shown };
 }
 

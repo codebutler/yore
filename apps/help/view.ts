@@ -442,17 +442,11 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
   ])
     .bindValue(pane)
     .onChange((value) => pane.set(value))
-    .flexNone()
     .pane("contents", new Box().grow().minH(0).scrollY().thinScrollbar().child(tree))
     .pane("index", indexPane)
     .pane("search", searchPane);
 
-  const leftPane = new Box()
-    .flexCol()
-    .minH(0)
-    .background(accent(0.04))
-    .child(paneTabs)
-    .child(paneTabs.panes);
+  const leftPane = new Box().flexCol().minH(0).background(accent(0.04)).child(paneTabs);
 
   // ── Assembly ────────────────────────────────────────────────────────
   // `slotPx` is the rail's border-box width including the divider. 224 fits

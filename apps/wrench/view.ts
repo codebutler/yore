@@ -110,6 +110,8 @@ import {
   USER_CONTROL_MIN,
   controlById,
   flowOfControl,
+  slotNames,
+  type ControlSpec,
   type OutlineEntry,
 } from "../../sdk/wren/runtime/form-model.ts";
 import { formFrameLook } from "../../sdk/wren/runtime/form-chrome.ts";
@@ -1334,21 +1336,28 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         // its content); the control fills it — Fill in a Hugging box Hugs.
         instance.widget.widthSizing("fill").heightSizing("fill");
         built.set(item.id, instance);
+        // Its slots (a SplitView's panes, a TabbedPane's pages — one per tab,
+        // so again whenever its Tabs change) hold the controls placed in
+        // them; a Toolbar lays its controls out itself, in its own widget.
+        let placed = false;
+        const registerSlots = (control: ControlSpec) => {
+          for (const name of slotNames(control)) {
+            const box = instance.slot?.(name);
+            if (box) surface.itemSlot(item.id, name, box);
+          }
+          if (kind.ownFlow)
+            surface.itemSlot(item.id, "", instance.widget, flowOfControl(control) ?? undefined);
+        };
         // Push live prop edits (the Properties window) into the retained widget.
         effect(() => {
           const control = controlById(form.doc.get(), item.id);
           if (!control) return;
           for (const [key, value] of Object.entries(control.props)) instance.set(key, value);
+          if (placed) untrack(() => registerSlots(control));
         });
         surface.itemContent(item.id, instance.widget);
-        // Its slots (a SplitView's panes) hold the controls placed in them;
-        // a Toolbar lays its controls out itself, in its own widget.
-        for (const { name } of kind.slots ?? []) {
-          const box = instance.slot?.(name);
-          if (box) surface.itemSlot(item.id, name, box);
-        }
-        if (kind.ownFlow)
-          surface.itemSlot(item.id, "", instance.widget, flowOfControl(item.control) ?? undefined);
+        placed = true;
+        registerSlots(item.control);
       })
       .bindDesignItems(form.items)
       .onChange((change) => form.applyChange(change))

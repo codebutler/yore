@@ -744,13 +744,11 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   )
     .bindValue(bottomTab)
     .onChange((value) => bottomTab.set(value))
-    .flexNone()
-    .borderTop(fg(0.15))
-    .bindVisible(referencesUsed)
     .pane("console", replPane.grow().minH(0))
     .pane("references", references.root.background(bgInput()))
     .pane("problems", problemsView.root.background(bgInput()));
-  const bottomPane = new Box().flexCol().grow().minH(60).child(bottomTabs).child(bottomTabs.panes);
+  bottomTabs.strip.borderTop(fg(0.15)).bindVisible(referencesUsed);
+  const bottomPane = new Box().flexCol().grow().minH(60).child(bottomTabs);
 
   const verticalSplit = new SplitView(editorArea, bottomPane, {
     axis: "y",

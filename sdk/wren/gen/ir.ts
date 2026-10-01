@@ -191,7 +191,15 @@ export interface SlotIR {
   readonly label: string;
   readonly via:
     | { readonly kind: "constructor"; readonly index: number }
-    | { readonly kind: "setter"; readonly member: string };
+    | { readonly kind: "setter"; readonly member: string }
+    | {
+        readonly kind: "keyed";
+        readonly member: string;
+        readonly keyIndex: number;
+        readonly widgetIndex: number;
+        /** The list property whose values name the slots. */
+        readonly list: string;
+      };
 }
 
 export interface ClassIR extends DocIR {

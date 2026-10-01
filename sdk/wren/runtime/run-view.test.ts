@@ -204,3 +204,40 @@ describe("run view slots and own flow", () => {
     mounted.dispose();
   });
 });
+
+describe("run view keyed slots (TabbedPane pages)", () => {
+  test("a control goes in the page of its tab; an unknown tab is the first", () => {
+    let doc = blankForm();
+    doc = addControl(doc, "TabbedPane", {
+      rect: { x: 0, y: 0, width: 300, height: 200 },
+      id: "c_tabs",
+    }).doc;
+    doc = {
+      ...doc,
+      controls: doc.controls.map((c) =>
+        c.id === "c_tabs" ? { ...c, props: { ...c.props, tabLabels: "One\nTwo" } } : c,
+      ),
+    };
+    doc = addControl(doc, "Button", {
+      rect: { x: 4, y: 4, width: 60, height: 24 },
+      id: "c_two",
+      parent: "c_tabs",
+      slot: "Two",
+    }).doc;
+    doc = addControl(doc, "Button", {
+      rect: { x: 4, y: 4, width: 60, height: 24 },
+      id: "c_one",
+      parent: "c_tabs",
+      slot: "Gone",
+    }).doc;
+    expect(doc.controls.find((c) => c.id === "c_one")!.slot).toBe("One");
+    const view = buildRunView(BUILTIN_CONTROLS, doc);
+    const tabs = view.controls.get("c_tabs")!.instance;
+    const two = tabs.slot!("Two")!;
+    expect(view.controls.get("c_two")!.instance.widget.parent).toBe(two);
+    expect(view.controls.get("c_one")!.instance.widget.parent).toBe(tabs.slot!("One"));
+    // Only the selected tab's page shows.
+    expect(two.isVisible()).toBe(false);
+    expect(tabs.slot!("One")!.isVisible()).toBe(true);
+  });
+});

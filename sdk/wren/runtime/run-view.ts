@@ -42,6 +42,7 @@ import {
   controlById,
   flowOfControl,
   parentMap,
+  slotNames,
   slotOf,
   type ControlSpec,
   type FormDoc,
@@ -331,7 +332,7 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
     }
     // Each slot (a SplitView's pane) carries its anchored controls as its
     // layout resizes it.
-    for (const { name } of kind.slots) {
+    for (const name of slotNames(spec)) {
       const box = instance.slot?.(name);
       box?.onResize(({ id, width, height }) => {
         if (id === box.id && width > 0 && height > 0)

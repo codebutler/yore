@@ -8,7 +8,7 @@ import {
   StatusBar,
   EmptyState,
   DataTable,
-  TabbedPane,
+  Tabs,
   ListDetail,
   each,
   accentColor as accent,
@@ -61,7 +61,7 @@ interface Conn {
 
 export function buildNetworkTab(): Box {
   const sub = signal("status");
-  const subTabs = new TabbedPane(
+  const subTabs = new Tabs(
     [
       { value: "status", label: "Status" },
       { value: "messages", label: "Messages" },

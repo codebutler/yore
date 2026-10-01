@@ -52,6 +52,7 @@ import type {
 } from "./backend-types.ts";
 import type { CanvasPixels } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
 import { packFromV86State, unpackToV86State } from "../../../sdk/lib/emulator/disk-overlay.ts";
+import { canvasBlitTarget } from "../../../sdk/gui/canvas-surface.ts";
 
 // Distinct tap-port MAC per booted v86 guest, in the project's
 // 52:54:00:cb:00:NN range (the Linux guest owns :02). Incremented per boot so
@@ -241,9 +242,9 @@ export const v86Backend: Backend = {
     // frame; the worker reports the real resolution on the first ImageBitmap.
     let curW = 720;
     let curH = 400;
-    cv.setBacking(curW, curH).tabIndex(0);
+    cv.backing(curW, curH).tabIndex(0);
     const screen = mountGuestScreen(container, cv, { width: curW, height: curH });
-    const blit = cv.blitTarget();
+    const blit = canvasBlitTarget(cv);
 
     // The worker runs as a Blob URL (not the http-served script directly) so it
     // inherits THIS document's referrer policy — index.html's <meta
@@ -381,7 +382,7 @@ export const v86Backend: Backend = {
             // resolution change.
             curW = pixels.width;
             curH = pixels.height;
-            cv.setBacking(curW, curH);
+            cv.backing(curW, curH);
             screen.setSize(curW, curH);
           }
           blit.blitPixels(pixels, 0, 0);

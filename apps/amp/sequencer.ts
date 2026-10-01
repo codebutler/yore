@@ -29,6 +29,7 @@ import {
   transparentColor as transparent,
 } from "../../sdk/gui/toolkit.ts";
 import type { CanvasPrimitive } from "../../sdk/platform/renderer/types.ts";
+import { canvasResolution, canvasScene } from "../../sdk/gui/canvas-surface.ts";
 
 const PX_PER_SEC = 60;
 const PLAYHEAD_FRAC = 0.5;
@@ -228,7 +229,7 @@ export function mountSequencer(host: Box): SequencerHandle {
     // 1:1 with note rows even when the scroll pane is taller (extra space
     // shows as background below the last row).
     const cssH = Math.max(ROW_HEIGHT, tracks.length * ROW_HEIGHT);
-    canvas.w(cssW).h(cssH).resolution("device");
+    canvasResolution(canvas.w(cssW).h(cssH), "device");
     const primitives: CanvasPrimitive[] = [];
 
     // Row striping for legibility.
@@ -269,7 +270,7 @@ export function mountSequencer(host: Box): SequencerHandle {
         });
       }
     }
-    canvas.scene(primitives, cssW, cssH);
+    canvasScene(canvas, primitives, cssW, cssH);
   }
 
   // Place the playhead overlay at PLAYHEAD_FRAC across the scroll pane.

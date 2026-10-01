@@ -3,12 +3,12 @@
 // through to the widget.
 
 import type { CanvasPrimitive } from "../../../platform/renderer/types.ts";
-import { Canvas } from "./canvas.ts";
+import { Canvas, canvasModes } from "./canvas.ts";
 import { Widget } from "./widget.ts";
 
 /** A widget that paints one scene at whatever size it is laid out. */
 export abstract class Drawn extends Widget {
-  #canvas = new Canvas().fill().resolution("device").noPointer();
+  #canvas = canvasModes(new Canvas().fill().noPointer()).resolution("device");
   #size = { width: 1, height: 1 };
 
   protected constructor() {
@@ -28,7 +28,7 @@ export abstract class Drawn extends Widget {
 
   protected repaint(): this {
     const { width, height } = this.#size;
-    this.#canvas.scene(this.scene(width, height), width, height);
+    canvasModes(this.#canvas).scene(this.scene(width, height), width, height);
     return this;
   }
 }

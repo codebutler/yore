@@ -4,6 +4,7 @@ import type { RenderSnapshot } from "../../../platform/renderer/types.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { LcdDevice } from "./lcd-device.ts";
 import { rgbColor } from "./widget.ts";
+import { lcdDeviceScene } from "../../canvas-surface.ts";
 
 function find(snapshot: RenderSnapshot, kind: RenderSnapshot["kind"]): RenderSnapshot[] {
   return [
@@ -13,7 +14,7 @@ function find(snapshot: RenderSnapshot, kind: RenderSnapshot["kind"]): RenderSna
 }
 
 test("LcdDevice composes one closed retained shell and screen", () => {
-  const device = new LcdDevice().scene([
+  const device = lcdDeviceScene(new LcdDevice(), [
     {
       type: "rectangle",
       origin: [2, 3],

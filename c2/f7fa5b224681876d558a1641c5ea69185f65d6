@@ -1,0 +1,19 @@
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_5565e106dc5a2c::t_4400a48627ac9a 1250-1261
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c2f7fa5b224681876d558a1641c5ea69185f65d6",
+  "prompts": {},
+  "sessions": {
+    "s_5565e106dc5a2c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a0e43aa6-460b-46b2-bc2e-26b68e2db4b2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

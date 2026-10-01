@@ -9,7 +9,9 @@ import {
   type FormDoc,
   type ExposedProp,
   type RaisedEvent,
+  type UserControlSlot,
 } from "./form-model.ts";
+import { controlShape } from "./controls/registry.ts";
 import { formatParams, parseParams } from "./params.ts";
 import type { ControlRegistry } from "./controls/registry.ts";
 import { codeProperties } from "./controls/code-properties.ts";
@@ -38,6 +40,38 @@ export function formatExposed(doc: FormDoc): string {
       return `${e.name} = ${control?.name ?? e.control}.${e.prop}`;
     })
     .join("\n");
+}
+
+/** The Slots row's text: `name = container` per line (a container that is
+ *  gone shows its id). */
+export function formatSlots(doc: FormDoc): string {
+  return (doc.form.slots ?? [])
+    .map((x) => `${x.name} = ${doc.controls.find((c) => c.id === x.control)?.name ?? x.control}`)
+    .join("\n");
+}
+
+/** The Slots list `text` says, or why it cannot be: each line names one of
+ *  the UserControl's own containers that takes placed controls itself (not
+ *  one with panes of its own, nor one laid out in a row or column). */
+export function parseSlots(doc: FormDoc, text: string): UserControlSlot[] | string {
+  const out: UserControlSlot[] = [];
+  for (const line of text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)) {
+    const m = /^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([A-Za-z_][A-Za-z0-9_]*)$/.exec(line);
+    if (!m) return `"${line}" is not name = container (like body = panel1).`;
+    const [, name, controlName] = m as unknown as [string, string, string];
+    if (out.some((x) => x.name === name)) return `${name} is a slot twice.`;
+    const control = doc.controls.find((c) => c.name === controlName);
+    if (!control) return `${doc.form.name} has no control named ${controlName}.`;
+    const shape = controlShape(control.type);
+    if (!shape.container || shape.slots.length || shape.slotList || shape.flow)
+      return `${controlName} (a ${control.type}) cannot be a slot: use a container that takes placed controls itself, like a Box, GroupBox or PictureBox.`;
+    if (out.some((x) => x.control === control.id)) return `${controlName} is a slot twice.`;
+    out.push({ name, control: control.id });
+  }
+  return out;
 }
 
 /** The Raises row's text: `Changed(value: num)` per line. */

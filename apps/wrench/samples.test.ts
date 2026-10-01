@@ -84,6 +84,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "analog-clock.wrench",
     "beat-box.wrench",
     "bill-splitter.wrench",
+    "booking.wrench",
     "bouncing-shapes.wrench",
     "buzz-lounge.wrench",
     "card-file.wrench",
@@ -842,6 +843,27 @@ describe("Tic-Tac-Toe", () => {
     await sample.fire("newButton", "Click");
     expect(sample.get("cell0", "text")).toBe("");
     expect(sample.get("banner", "borderColor")).toBeNull();
+    sample.vm.dispose();
+  });
+});
+
+describe("Booking (a UserControl with a slot, F15.6)", () => {
+  test("the controls placed in a Card's body are the form's, drawn inside the card", async () => {
+    const project = loadProject("booking.wrench");
+    const sample = await run(project);
+    expect(sample.vm.errors()).toEqual([]);
+    // The cards' titles reached their frames before Load.
+    expect(sample.controlOf("u_card~c_who", "box", "title")).toBe("Who");
+    expect(sample.controlOf("u_card~c_when", "box", "title")).toBe("Seats");
+    expect(sample.get("summary", "text")).toBe("Someone: 2 seats");
+    // nameText lives in whoCard's slot, yet is the form's control.
+    sample.type("nameText", "value", "Ada");
+    expect(await sample.fire("nameText", "Input")).toBe(0);
+    expect(sample.get("summary", "text")).toBe("Ada: 2 seats");
+    sample.type("seats", "value", 3);
+    expect(await sample.fire("seats", "Input")).toBe(0);
+    expect(sample.get("seatsLabel", "text")).toBe("3 seats");
+    expect(sample.get("summary", "text")).toBe("Ada: 3 seats");
     sample.vm.dispose();
   });
 });

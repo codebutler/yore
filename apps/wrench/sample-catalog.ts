@@ -156,6 +156,12 @@ export const SAMPLES: readonly SampleEntry[] = [
     libraries: { [`${SAMPLE_CONTROLS}/Review Controls.wrench`]: "review-controls.wrench" },
   },
   {
+    file: "booking.wrench",
+    title: "Booking",
+    description: "A UserControl with a slot: titled Cards holding the form's own controls.",
+    icon: "calendar",
+  },
+  {
     file: "minesweeper.wrench",
     title: "Minesweeper",
     description: "The board is built at run time: one Button.new() per square.",

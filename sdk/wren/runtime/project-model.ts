@@ -515,6 +515,7 @@ function parseUserControlRecord(raw: Record<string, unknown>, at: string): FormD
         ...(spec.exposed === undefined ? {} : { exposed: spec.exposed }),
         ...(spec.raises === undefined ? {} : { raises: spec.raises }),
         ...(spec.icon === undefined ? {} : { icon: spec.icon }),
+        ...(spec.slots === undefined ? {} : { slots: spec.slots }),
       },
       controls: raw.controls ?? [],
       code: raw.code ?? userControlCode(name),

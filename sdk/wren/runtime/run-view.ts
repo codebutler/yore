@@ -271,7 +271,12 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
   const parents = parentMap(doc.controls);
   const specOf = (id: string): ControlSpec | undefined =>
     controls.get(id)?.spec ?? controlById(doc, id) ?? undefined;
-  /** The slot of its container control `id` sits in (null: none). */
+  /** A container's slots: its own, or — a UserControl's, which only the
+   *  project knows (F15.6) — its registry type's. */
+  const slotsOf = (spec: ControlSpec): string[] => {
+    const own = slotNames(spec);
+    return own.length ? own : (types.type(spec.type).slots ?? []).map((x) => x.name);
+  };
   /** The slot code put a control in (`this.add(c, split, "b")`). */
   const slotGiven = new Map<string, string>();
   /** A container's slots now: a TabbedPane's are its live tabs (code may
@@ -281,7 +286,7 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
     if (!spec) return [];
     const list = controlShape(spec.type).slotList;
     const instance = controls.get(id)?.instance;
-    if (!list || !instance) return slotNames(spec);
+    if (!list || !instance) return slotsOf(spec);
     const value = instance.get(list);
     return typeof value === "string" ? value.split("\n").filter((name) => name !== "") : [];
   };

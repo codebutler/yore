@@ -1896,7 +1896,9 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       ...(callType ? { callType: typeKey(callType) } : {}),
     };
   }
-  function typeRows(type: Type): CodeEditorCompletionType {
+  /** A type's completion rows; its private members only for `own` rows
+   *  (`this` inside its own class). */
+  function typeRows(type: Type, own = false): CodeEditorCompletionType {
     const element = isStaticType(type) ? undefined : subscriptElement(type, env);
     const rows = membersOf(type)
       // Setters complete through their getter; events are handlers, not calls.
@@ -1906,11 +1908,12 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
           member.kind !== "event" &&
           member.name !== "[]" &&
           member.name !== "[]=" &&
-          /^[A-Za-z_]/.test(member.name),
+          /^[A-Za-z_]/.test(member.name) &&
+          (own || !member.private),
       )
       .map(({ owner, member }) => completionMember(owner, member, type));
     return {
-      name: typeKey(type),
+      name: own ? ownTypeKey(type) : typeKey(type),
       members: rows,
       ...(element ? { element: typeKey(element) } : {}),
     };
@@ -1937,6 +1940,9 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     rowCache.set(key(type), { lineage: chain, generation, rows });
     return rows;
   }
+
+  /** The completion key of a class's rows as its own code sees them. */
+  const ownTypeKey = (type: Type) => `${typeKey(type)} (own)`;
 
   function completionScope(unitId: string): CodeEditorCompletionScope {
     const unit = unitNamed(unitId);
@@ -2006,17 +2012,21 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       for (const cls of scopes.outline.classes) {
         const lines = { from: cls.startLine, to: cls.endLine };
         const self = classType(cls.name);
+        // Inside its own class, `this` reaches its private members too.
+        const hasPrivate = membersOf(self).some((x) => x.member.private);
+        if (hasPrivate) types.set(ownTypeKey(self), typeRows(self, true));
+        const selfKey = hasPrivate ? ownTypeKey(self) : typeKey(self);
         symbols.push({
           name: "this",
           kind: "object",
           detail: cls.name,
           members: [],
-          type: typeKey(self),
+          type: selfKey,
           lines,
         });
         // Wren's implicit this: the class's own methods by bare name.
         for (const m of [
-          ...(types.get(typeKey(self))?.members ?? []),
+          ...(types.get(selfKey)?.members ?? []),
           ...(types.get(typeKey(classObject(cls.name)))?.members ?? []),
         ])
           if (/^[a-z_]/.test(m.name) && m.name !== "new")

@@ -98,9 +98,17 @@ describe("a UserControl's icon", () => {
 
   test("it is kept in the file, and absent means package", async () => {
     const { parseProject, serializeProject } = await import("../project-model.ts");
+    const { userControlIcon } = await import("../form-model.ts");
     const p = addUserControl(blankProject()).project;
-    const back = parseProject(serializeProject(p));
-    expect(back.userControls[0]!.doc.form.icon).toBe("package");
+    const { icon: _, ...bare } = p.userControls[0]!.doc.form;
+    const text = serializeProject({
+      ...p,
+      userControls: [{ ...p.userControls[0]!, doc: { ...p.userControls[0]!.doc, form: bare } }],
+    });
+    expect(text).not.toContain("icon:");
+    const back = parseProject(text).userControls[0]!.doc.form;
+    expect(back.icon).toBeUndefined();
+    expect(userControlIcon(back)).toBe("package");
     const starred = serializeProject({
       ...p,
       userControls: p.userControls.map((u) => ({

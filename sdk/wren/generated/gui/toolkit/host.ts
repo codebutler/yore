@@ -2026,8 +2026,6 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       setGeometryPersistenceKey: (a, _c) => {
         o.setGeometryPersistenceKey(nul(a.key));
       },
-      isAlwaysOnTop: (_a, _c) => o.isAlwaysOnTop(),
-      usesIndependentStack: (_a, _c) => o.usesIndependentStack(),
       isActive: (_a, _c) => o.isActive(),
       isClosed: (_a, _c) => o.isClosed(),
       isMinimized: (_a, _c) => o.isMinimized(),
@@ -2558,31 +2556,13 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.Surface, {
     new: (a, _c) =>
       wrapSurface.wrap(
-        new M.Surface(
-          ((r) =>
-            r == null
-              ? undefined
-              : {
-                  ...compact(r),
-                  marker:
-                    r.marker == null ? undefined : literal(r.marker, ["context-menu"] as const),
-                })(a.options),
-        ),
+        new M.Surface(((r) => (r == null ? undefined : { ...compact(r) }))(a.options)),
       ),
   }),
   constructorsOf(D.Overlay, {
     new: (a, _c) =>
       wrapOverlay.wrap(
-        new M.Overlay(
-          ((r) =>
-            r == null
-              ? undefined
-              : {
-                  ...compact(r),
-                  marker:
-                    r.marker == null ? undefined : literal(r.marker, ["context-menu"] as const),
-                })(a.options),
-        ),
+        new M.Overlay(((r) => (r == null ? undefined : { ...compact(r) }))(a.options)),
       ),
   }),
   constructorsOf(D.Box, { new: (a, _c) => wrapBox.wrap(new M.Box(opt(a.recipe))) }),

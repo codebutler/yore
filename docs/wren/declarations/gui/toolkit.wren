@@ -96,7 +96,7 @@ record NumericRange {
 record OverlayOptions {
   dismissOnEscape as Bool or Null
   shadow as Bool or Null
-  marker as "context-menu" or Null
+  marker as "context-menu" or "desktop" or Null
 }
 
 record PopoverOptions {
@@ -175,7 +175,7 @@ record SplitViewOptions {
 
 record SurfaceOptions {
   shadow as Bool or Null
-  marker as "context-menu" or Null
+  marker as "context-menu" or "desktop" or Null
 }
 
 record WindowFrameAppearance {
@@ -1986,7 +1986,7 @@ class Box is Widget {
   construct new()
 
   // Makes an empty box.
-  construct new(recipe as "plain" or "link" or "window" or "toolbar" or "tool-button" or "button" or "tint-button" or "ghost-button" or "input" or "bare-input" or "select" or "listbox" or "list-row" or "scroll-region" or "data-table-header" or "data-table-header-sortable" or "segmented-bar" or "segmented-item" or "segmented-pill-bar" or "segmented-pill-item" or "tabs" or "tab" or "tabs-subtle" or "tab-subtle" or "tabs-connected" or "tab-connected" or "tab-panel" or "taskbar-start" or "status-bar" or "throbber" or "progress" or "progress-chunky" or "paper-window" or "ruled-note" or "empty-state" or "card-table-scene" or "card-table-felt" or "card-pile" or "card-pile-clear" or "icon-grid" or "icon-grid-tile" or "playing-card" or "playing-card-back" or "card-status" or "lcd-device-shell" or "lcd-bezel" or "lcd-glow" or "lcd-button" or "lcd-brand")
+  construct new(recipe as "plain" or "link" or "window" or "toolbar" or "tool-button" or "button" or "tint-button" or "ghost-button" or "input" or "bare-input" or "select" or "listbox" or "list-row" or "scroll-region" or "data-table-header" or "data-table-header-sortable" or "segmented-bar" or "segmented-item" or "segmented-pill-bar" or "segmented-pill-item" or "tabs" or "tab" or "tabs-subtle" or "tab-subtle" or "tabs-connected" or "tab-connected" or "tab-panel" or "taskbar-start" or "status-bar" or "throbber" or "progress" or "progress-chunky" or "paper-window" or "ruled-note" or "empty-state" or "card-table-scene" or "card-table-felt" or "card-pile" or "card-pile-clear" or "icon-grid" or "icon-grid-tile" or "desktop-icon" or "playing-card" or "playing-card-back" or "card-status" or "lcd-device-shell" or "lcd-bezel" or "lcd-glow" or "lcd-button" or "lcd-brand")
 }
 
 // A container that lays its children out top to bottom.

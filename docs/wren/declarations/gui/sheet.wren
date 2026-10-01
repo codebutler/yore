@@ -38,11 +38,11 @@ class Sheet is Widget {
   selectedImage=(value as String)
 
   // Lets the user edit cells and move images (a read-only sheet only
-  // selects).
+  // selects). A dropped Sheet is editable.
   editable as Bool
 
   // Lets the user edit cells and move images (a read-only sheet only
-  // selects).
+  // selects). A dropped Sheet is editable.
   editable=(value as Bool)
 
   // Shows a document: its cells, column widths, row heights and images.
@@ -73,7 +73,7 @@ class Sheet is Widget {
   getSelectedImage() as String or Null
 
   // Lets the user edit cells and move images (a read-only sheet only
-  // selects).
+  // selects). A dropped Sheet is editable.
   editable(editable as Bool) as Sheet
 
   // Whether the user can edit the sheet.

@@ -1445,14 +1445,19 @@ A terminal: bytes in, bytes out. `write` shows a program's output (escape sequen
 - `onViewportChange(_)` → `gui/engines.TerminalSurface.onViewportChange` — `onViewportChange(fn as Fn(TerminalViewport))`. The terminal scrolled or resized.
 - `onKey(_)` → `gui/engines.TerminalSurface.onKey` — `onKey(fn as Fn(TerminalKeySample))`. A key was pressed or released; `consume()` keeps it from the program.
 
-## CameraSource (class is Widget, import "gui/engines")
+## CameraSource (class is Box, import "gui/engines")
 
-The computer's camera, live. `start()` asks the user for the camera and shows what it sees; `stop()` lets it go.
+The computer's camera, live. `start()` asks the user for the camera and shows what it sees; `stop()` lets it go. Until it runs it can show a note (`empty`).
 
 - `static new()` (Wren) — `new()`. A camera view, not started.
+- `empty` (Wren) — `empty as String`. The note shown while the camera is not running ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while the camera is not running ("" shows none).
 - `start()` → `gui/engines.CameraSource.start` — `start()`. Starts the camera, asking the user first. Fails with the browser's reason (`NotAllowedError`, `NotFoundError`, `MediaUnsupportedError`…).
 - `start(_)` → `gui/engines.CameraSource.start` — `start(constraints as CameraConstraints)`. Starts the camera, asking the user first. Fails with the browser's reason (`NotAllowedError`, `NotFoundError`, `MediaUnsupportedError`…).
 - `stop()` → `gui/engines.CameraSource.stop` — `stop()`. Stops the camera.
+- `empty(_)` → `gui/engines.CameraSource.empty` — `empty(text as String)`. The note shown while the camera is not running ("" shows none).
+- `getEmpty()` → `gui/engines.CameraSource.getEmpty` — `getEmpty() as String`. The note shown while the camera is not running.
+- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while the camera is not running (see `empty`).
 
 ## Wasm4Console (class is Widget, import "gui/engines")
 
@@ -2571,8 +2576,8 @@ A spreadsheet grid: `Sheet`, which shows a document of cells, column widths, row
 - `selection=(_)` (Wren) — `selection=(value as SheetSelection)`. Selects a block of cells (null: just the active cell).
 - `selectedImage` (Wren) — `selectedImage as String or Null`. Selects an image by id (null: none).
 - `selectedImage=(_)` (Wren) — `selectedImage=(value as String)`. Selects an image by id (null: none).
-- `editable` (Wren) — `editable as Bool`. Lets the user edit cells and move images (a read-only sheet only selects).
-- `editable=(_)` (Wren) — `editable=(value as Bool)`. Lets the user edit cells and move images (a read-only sheet only selects).
+- `editable` (Wren) — `editable as Bool`. Lets the user edit cells and move images (a read-only sheet only selects). A dropped Sheet is editable.
+- `editable=(_)` (Wren) — `editable=(value as Bool)`. Lets the user edit cells and move images (a read-only sheet only selects). A dropped Sheet is editable.
 - `document(_)` → `gui/sheet.Sheet.document` — `document(document as SheetDocument)`. Shows a document: its cells, column widths, row heights and images.
 - `getDocument()` → `gui/sheet.Sheet.getDocument` — `getDocument() as SheetDocument`. The document showing.
 - `activeCell(_)` → `gui/sheet.Sheet.activeCell` — `activeCell(position as SheetPosition)`. Moves the active cell.
@@ -2582,7 +2587,7 @@ A spreadsheet grid: `Sheet`, which shows a document of cells, column widths, row
 - `selectedImage()` → `gui/sheet.Sheet.selectedImage` — `selectedImage()`. Selects an image by id (null: none).
 - `selectedImage(_)` → `gui/sheet.Sheet.selectedImage` — `selectedImage(imageId as String)`. Selects an image by id (null: none).
 - `getSelectedImage()` → `gui/sheet.Sheet.getSelectedImage` — `getSelectedImage() as String or Null`. The selected image's id, or null.
-- `editable(_)` → `gui/sheet.Sheet.editable` — `editable(editable as Bool)`. Lets the user edit cells and move images (a read-only sheet only selects).
+- `editable(_)` → `gui/sheet.Sheet.editable` — `editable(editable as Bool)`. Lets the user edit cells and move images (a read-only sheet only selects). A dropped Sheet is editable.
 - `isEditable()` → `gui/sheet.Sheet.isEditable` — `isEditable() as Bool`. Whether the user can edit the sheet.
 - `onSelectionChange(_)` → `gui/sheet.Sheet.onSelectionChange` — `onSelectionChange(fn as Fn(SheetSelectionChange))`. The active cell or the selection moved (the sheet keeps it already).
 - `onCellCommit(_)` → `gui/sheet.Sheet.onCellCommit` — `onCellCommit(fn as Fn(SheetCellCommit))`. A cell was edited: its position and the text typed. Parse it, compute what depends on it, and show the new document.
@@ -3474,15 +3479,15 @@ The base of Checkbox and Radio: a box the user turns on and off, with a caption.
 
 The base of Input and TextArea: an editable text value, with its editing events.
 
-- `value` (Wren) — `value as String`. Sets the text in the field.
-- `value=(_)` (Wren) — `value=(value as String)`. Sets the text in the field.
+- `value` (Wren) — `value as String`. Sets the text in the field (a dropped field starts empty).
+- `value=(_)` (Wren) — `value=(value as String)`. Sets the text in the field (a dropped field starts empty).
 - `placeholder` (Wren) — `placeholder as String`. Sets the grey text shown while the field is empty.
 - `placeholder=(_)` (Wren) — `placeholder=(value as String)`. Sets the grey text shown while the field is empty.
 - `maxLen` (Wren) — `maxLen as Num`. Sets the most characters the field takes (0: no limit).
 - `maxLen=(_)` (Wren) — `maxLen=(value as Num)`. Sets the most characters the field takes (0: no limit).
 - `readOnly` (Wren) — `readOnly as Bool`. Makes the text read-only (or, given false, editable again).
 - `readOnly=(_)` (Wren) — `readOnly=(value as Bool)`. Makes the text read-only (or, given false, editable again).
-- `value(_)` → `gui/toolkit.TextControl.value` — `value(value as String)`. Sets the text in the field.
+- `value(_)` → `gui/toolkit.TextControl.value` — `value(value as String)`. Sets the text in the field (a dropped field starts empty).
 - `setValue(_)` → `gui/toolkit.TextControl.setValue` — `setValue(value as String)`. Sets the text in the field (the same as value).
 - `getValue()` → `gui/toolkit.TextControl.getValue` — `getValue() as String`. The text in the field.
 - `placeholder(_)` → `gui/toolkit.TextControl.placeholder` — `placeholder(value as String)`. Sets the grey text shown while the field is empty.
@@ -3575,6 +3580,8 @@ A master/detail split: a list pane and a detail pane with a draggable divider, e
 - `static new(_)` (Wren) — `new(list as Widget)`. Makes the split of `list` beside `detail`.
 - `static new(_,_)` (Wren) — `new(list as Widget, detail as Widget)`. Makes the split of `list` beside `detail`.
 - `static new(_,_,_)` (Wren) — `new(list as Widget, detail as Widget, opts as ListDetailOptions)`. Makes the split of `list` beside `detail`.
+- `list` → `gui/toolkit.ListDetail.list` — `list as Widget (read-only)`. The list (under its header, if it has one).
+- `detail` → `gui/toolkit.ListDetail.detail` — `detail as Widget (read-only)`. The detail (under its header, if it has one).
 
 ## Panel (class is Box, import "gui/toolkit")
 

@@ -39,7 +39,6 @@ forms:
         handlers:
           CellCommit: cellCommit
         props:
-          editable: true
           widthSizing: fill
       - id: c_status
         type: Label

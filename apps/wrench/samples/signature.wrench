@@ -29,7 +29,6 @@ forms:
         height: 26
         tabIndex: 1
         props:
-          value: ""
           placeholder: "/Home/Documents/…wrench"
       - id: c_browse
         type: Button

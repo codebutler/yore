@@ -15,6 +15,7 @@ import { Sidebar } from "./sidebar.ts";
 import { PdfPages } from "./pdf-pages.ts";
 import { PdfThumbnails } from "./pdf-thumbnails.ts";
 import { EngineSurface } from "./engine-surface.ts";
+import { CameraSource } from "./camera-source.ts";
 import { TabbedPane } from "./tabbed-pane.ts";
 import { Tabs } from "./tabs.ts";
 import { ToolPalette } from "./tool-palette.ts";
@@ -59,6 +60,7 @@ describe("a record-driven widget's empty note", () => {
       new PdfPages(),
       new PdfThumbnails(),
       new EngineSurface(),
+      new CameraSource(),
     ]) {
       expect(notes(widget)).toEqual([]);
       expect(widget.getEmpty()).toBe("");

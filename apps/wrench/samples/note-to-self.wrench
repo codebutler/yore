@@ -34,7 +34,6 @@ forms:
         height: 30
         tabIndex: 1
         props:
-          value: ""
           placeholder: Subject
       - id: c_body
         type: Input
@@ -45,7 +44,6 @@ forms:
         height: 30
         tabIndex: 2
         props:
-          value: ""
           placeholder: Note
       - id: c_send
         type: Button

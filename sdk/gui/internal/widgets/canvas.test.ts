@@ -3,12 +3,15 @@ import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Canvas } from "./canvas.ts";
 import { accentColor, rgbColor } from "./widget.ts";
 import type { CanvasPixels } from "../../../platform/renderer/canvas-values-contract.ts";
+import { CanvasBackingCommittedError } from "../../../platform/renderer/canvas-surface-contract.ts";
 import {
   canvasBlitTarget,
   canvasCameraSurface,
   canvasClientBox,
   canvasMeasureText,
   canvasPixelEditor,
+  canvasSkiaSurface,
+  claimCanvasSkia,
   canvasResolution,
   canvasScene,
   colorPaint,
@@ -344,4 +347,94 @@ test("Canvas declares itself opaque as retained surface state", () => {
   expect(canvas.state.content.canvasSurface).toMatchObject({ opaque: true });
   canvas.opaque(false);
   expect(canvas.state.content.canvasSurface).toMatchObject({ opaque: false });
+});
+
+test("Canvas borrows an exact host-owned CanvasKit surface receipt", () => {
+  const renderer = new RecordingRenderer();
+  const receipt = Object.freeze({
+    type: "canvaskit-surface" as const,
+    kit: {} as never,
+    surface: {} as never,
+    current: () => true,
+    present: () => {},
+  });
+  const canvas = claimCanvasSkia(new Canvas().backing(32, 24));
+  renderer.commandResults.push({ type: "canvas-skia-surface", receipt });
+  canvas.mount(renderer, "skia-surface");
+  expect(canvas.state.content.canvasSurface?.profile).toBe("skia");
+  expect(canvasSkiaSurface(canvas)).toBe(receipt);
+  expect(renderer.commands.at(-1)).toEqual({
+    type: "canvas-surface",
+    id: canvas.id,
+    action: { type: "borrow-skia-surface" },
+  });
+  canvas.dispose();
+});
+
+test("Canvas retains dimensions when renderer cleanup fails after backing commit", () => {
+  const renderer = new RecordingRenderer();
+  const originalCommand = renderer.command.bind(renderer);
+  renderer.command = (tree, command) => {
+    if (command.type === "canvas-surface" && command.action.type === "set-backing") {
+      throw new CanvasBackingCommittedError(
+        command.action.width,
+        command.action.height,
+        new Error("old surface cleanup failed"),
+      );
+    }
+    return originalCommand(tree, command);
+  };
+  const canvas = claimCanvasSkia(new Canvas().backing(4, 3));
+  canvas.mount(renderer, "committed-backing-cleanup-failure");
+
+  expect(() => canvas.backing(8, 6)).toThrow(CanvasBackingCommittedError);
+  expect(canvas.state.content.canvasSurface).toMatchObject({
+    width: 8,
+    height: 6,
+    fixed: true,
+  });
+  canvas.dispose();
+});
+
+test("Canvas rolls its backing back when the renderer rejects an allocation", () => {
+  const renderer = new RecordingRenderer();
+  const originalCommand = renderer.command.bind(renderer);
+  renderer.command = (tree, command) => {
+    if (command.type === "canvas-surface" && command.action.type === "set-backing")
+      throw new Error("allocation failed");
+    return originalCommand(tree, command);
+  };
+  const canvas = new Canvas().backing(4, 3);
+  canvasBlitTarget(canvas);
+  canvas.mount(renderer, "rejected-backing");
+
+  expect(() => canvas.backing(8, 6)).toThrow("allocation failed");
+  expect(canvas.state.content.canvasSurface).toMatchObject({ width: 4, height: 3, fixed: true });
+  canvas.dispose();
+});
+
+test("an unclaimed canvas takes one profile, lazily, and keeps it", () => {
+  const canvas = new Canvas();
+  expect(canvas.state.content.canvasSurface?.profile).toBe("unclaimed");
+  canvasPixelEditor(canvas);
+  expect(canvas.state.content.canvasSurface?.profile).toBe("pixel");
+  expect(() => canvasBlitTarget(canvas)).toThrow("already claimed");
+  expect(() => claimCanvasSkia(canvas)).toThrow("already claimed");
+  canvas.dispose();
+});
+
+test("Canvas fails an uncertain worker transfer closed", () => {
+  const renderer = new RecordingRenderer();
+  const worker = new Canvas();
+  worker.mount(renderer, "failed-worker-claim");
+  expect(() => transferCanvasToWorker(worker, 4, 4)).toThrow("no canvas transfer");
+  expect(worker.state.content.canvasSurface).toMatchObject({
+    profile: "worker",
+    fixed: true,
+    width: 4,
+    height: 4,
+  });
+  expect(() => transferCanvasToWorker(worker, 4, 4)).toThrow("already claimed");
+  expect(() => worker.backing(8, 8)).toThrow("owned by the worker");
+  worker.dispose();
 });

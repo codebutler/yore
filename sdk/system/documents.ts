@@ -26,23 +26,11 @@ import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
 // the app to push updates here — followById on the app side keeps the
 // label fresh, and pathFor keeps menu actions correct.
 
+import { appFolderIcon } from "./files.ts";
+import { boundFileSystem } from "./files/internal/files-binding.ts";
+import type { AppVfs } from "./files/internal/vfs-instance.ts";
 import { standardShortcut } from "../gui/shortcuts.ts";
 import {
-  stat as vfsStat,
-  mkdir as vfsMkdir,
-  appFolderIcon,
-  write as vfsWrite,
-  move as vfsMove,
-  copy as vfsCopy,
-  pathFor as vfsPathFor,
-  list as vfsList,
-  read as vfsRead,
-  remove as vfsRemove,
-  moveToTrash as vfsMoveToTrash,
-  uniqueName as vfsUniqueName,
-  isWritablePath,
-  listVersionsById,
-  restoreVersionById,
   beginSessionById,
   checkpointById,
   labelVersionById,
@@ -51,7 +39,7 @@ import {
 } from "./files.ts";
 import { closeAllMenus, literalCaption, liveMenu, openMenu } from "../gui/menu.ts";
 import { Menu } from "../gui/toolkit.ts";
-import { windowHandle, WindowHandle, type WindowTitleRect } from "../platform/window.ts";
+import { WindowHandle, type WindowTitleRect } from "../platform/window.ts";
 import type { Window as SemanticWindow } from "../gui/toolkit.ts";
 import {
   semanticWindowForHandle,
@@ -63,18 +51,34 @@ import { destroyWindowGroup, setWindowDirty } from "./windows.ts";
 import { followById } from "./files/follow.ts";
 import { getInstanceWindow } from "./windows/mount.ts";
 import { buildExportMenuItem } from "./documents/internal/doc-export.ts";
-import { openEach } from "./documents/internal/document-restore.ts";
 import { readLocalStorage, writeLocalStorage } from "../platform/storage.ts";
 import {
   getWindowHistory,
   getWindowRevert,
-  applyWindowDocumentDirty,
   isWindowDocumentEdited,
   setWindowDocumentDirtyApplier,
   setWindowDocumentEdited,
   setWindowClosePrompt,
 } from "./windows/internal/window-policy-state.ts";
+import { authorizeDocumentClose } from "./documents/internal/document-close-lifecycle.ts";
 import { windowSystem } from "../gui/internal/widgets/window.ts";
+import {
+  consumeRestoredDocumentEdited,
+  createDraft as createPolicyDraft,
+  currentPath as policyCurrentPath,
+  DOCUMENT_LIBRARY_ROOT,
+  draftsDir,
+  ensureDraftsDir as ensurePolicyDraftsDir,
+  isDraftPath as policyIsDraftPath,
+  markDocumentEdited as markPolicyDocumentEdited,
+  nextDraftName as nextPolicyDraftName,
+  removeDocumentDraft,
+  restoreDrafts as restorePolicyDrafts,
+  type DocWin,
+  type DocumentCfg,
+} from "./documents/model.ts";
+
+export type { DocWin, DocumentCfg, ExporterCfg } from "./documents/model.ts";
 
 // Shared structural shape of the yore-window/yore-window handle every document
 // app (Page, Sheet, Text, Paint, …) passes through this module. Each app's
@@ -82,37 +86,10 @@ import { windowSystem } from "../gui/internal/widgets/window.ts";
 // touches the fields below, so a single loose interface (rather than a
 // per-app one like page/driver.ts's PageWin) is the right level of typing
 // here: this module is app-agnostic plumbing, not a Page-specific driver.
-export type DocWin = SemanticWindow;
 type WindowIdentity = DocWin | WindowHandle;
 
-// Optional export catalogue (see sdk/system/documents/internal/doc-export.ts's file header for the
-// full opt-in contract) — `formats` lists the format ids to offer (or
-// computes them per-window), `build` produces the payload for one of them:
-// a Blob (pdf), a data: URL string (png), or plain text (md/html/csv/…).
-export interface ExporterCfg {
-  formats: string[] | ((win: DocWin) => string[]);
-  build: (win: DocWin, formatId: string) => Promise<unknown>;
-}
-
-// Shared shape of the `document:` manifest field apps pass to mountWindow
-// (see the file header comment above). One type used by every function in
-// this module, instead of a per-function structural fragment.
-export interface DocumentCfg {
-  type?: string;
-  appLabel: string;
-  fileIcon?: string;
-  folderIcon?: string;
-  draftBody?: unknown | (() => unknown);
-  /** Open `path` in a window. Resolving `false` reports that no window
-   *  opened (restoreDrafts then does not count it). */
-  open: (path: string) => unknown;
-  /** The app's own New flow (Wrench's New Project dialog). When set, the
-   *  menu's row reads "New…" and calls this instead of making a blank draft. */
-  newDocument?: (win: DocWin) => unknown;
-  exporter?: ExporterCfg;
-  /** The app's own items after the built-in ones, made fresh as the menu
-   *  opens (a Card ▸ submenu, Print…). */
-  extraMenuItems?: (win: DocWin) => Menu[];
+function documentVfs(documentCfg: DocumentCfg): AppVfs {
+  return documentCfg.vfs ?? boundFileSystem();
 }
 
 function basename(p: string) {
@@ -125,104 +102,30 @@ function dirname(p: string) {
   return i <= 0 ? "/" : p.slice(0, i);
 }
 
-const LIBRARY_ROOT = "/Home/Library";
-
-// js/vfs's mkdir/list/pathFor signatures are still mid-conversion (junk
-// call-site unions, required opts) — retype the ones this module calls
-// to their intended contracts.
-const mkdir = vfsMkdir as (path: string, opts?: { icon?: unknown }) => Promise<unknown>;
-const listDir = vfsList as (path: string) => Promise<VfsListEntry[]>;
-const pathForId = vfsPathFor as (id: string) => Promise<string | null>;
-
-// Minimal shape of a VFS directory-listing row this module reads (js/vfs's
-// list() is an untyped .js export, so the real element type is inferred
-// per call site — see places-tree.ts for the same convention).
-interface VfsListEntry {
-  type: string;
-  name: string;
-}
-
-function draftsDir(appLabel: string) {
-  return `${LIBRARY_ROOT}/${appLabel}/Drafts`;
-}
-
-// mkdir each segment of /Home/Library/<appLabel>/Drafts/. mkdir returns
-// silently when the path already exists as a folder; the catch is the
-// project-wide idiom (matches ensureParentFolders in doc/sheet/text) for
-// the rare case a backend signals already-exists via err.code.
-//
-// The folderIcon (if the documentCfg provides one) is stamped onto the
-// /Home/Library/<appLabel> segment so Filer + the desktop show the
-// composited "folder containing app X" icon. mkdir backfills the xattr
-// onto pre-existing icon-less folders, so existing users pick it up
-// the first time the document app launches after this lands.
-async function ensureDraftsDir(documentCfg: DocumentCfg) {
-  const { appLabel, folderIcon } = documentCfg;
-  const segments = ["Home", "Library", appLabel, "Drafts"];
-  const iconedIndex = segments.length - 2; // /Home/Library/<appLabel>
-  let cur = "";
-  for (let i = 0; i < segments.length; i++) {
-    cur += "/" + segments[i];
-    if (cur === "/Home") continue;
-    const opts = folderIcon && i === iconedIndex ? { icon: appFolderIcon(folderIcon) } : undefined;
-    try {
-      await mkdir(cur, opts);
-    } catch (err) {
-      const code = (err as { code?: string } | undefined)?.code;
-      if (code !== "EEXIST" && code !== "EISDIR") throw err;
-    }
-  }
-  return draftsDir(appLabel);
-}
-
 // Next unused "Draft" / "Draft 2" / "Draft 3" basename in the drafts dir.
 // Walks the directory listing once; picks the smallest N ≥ 1 such that
 // "Draft" (N=1) or "Draft N" (N≥2) is unused. Skipped names (user
 // deleted Draft 3 while Draft 2 and 4 remain) get reclaimed.
-export async function nextDraftName(appLabel: string) {
-  const dir = draftsDir(appLabel);
-  let entries: VfsListEntry[] = [];
-  try {
-    entries = await listDir(dir);
-  } catch {
-    entries = [];
-  }
-  const used = new Set(entries.map((e) => e.name));
-  if (!used.has("Draft")) return "Draft";
-  for (let n = 2; n < 10000; n++) {
-    const candidate = `Draft ${n}`;
-    if (!used.has(candidate)) return candidate;
-  }
-  // Cosmically unreachable.
-  return `Draft ${Date.now()}`;
+export async function nextDraftName(appLabel: string, vfs: AppVfs = boundFileSystem()) {
+  return nextPolicyDraftName(appLabel, vfs);
 }
 
 // Allocate a draft path + write the initial record. Returns the
 // absolute path of the newly-created draft.
 export async function createDraft(documentCfg: DocumentCfg) {
-  await ensureDraftsDir(documentCfg);
-  const dir = draftsDir(documentCfg.appLabel);
-  const name = await nextDraftName(documentCfg.appLabel);
-  const path = `${dir}/${name}`;
-  const body =
-    typeof documentCfg.draftBody === "function" ? documentCfg.draftBody() : documentCfg.draftBody;
-  await vfsWrite(path, body);
-  return path;
+  return createPolicyDraft({ ...documentCfg, vfs: documentVfs(documentCfg) });
 }
 
 // Returns the current absolute path of the document this yore-window is
 // showing. Reads dataset.instanceKey (the inode) and resolves to a
 // path via vfs.pathFor — survives renames/moves without callbacks.
 // Returns null if the window has no instanceKey or the inode is gone.
-export async function currentPath(win: WindowIdentity): Promise<string | null> {
+export async function currentPath(
+  win: WindowIdentity,
+  vfs: Pick<AppVfs, "pathFor"> = boundFileSystem(),
+): Promise<string | null> {
   // A WindowHandle is a frame; the semantic Window's key is the window system's.
-  const id = win instanceof WindowHandle ? win.instanceKey() : windowSystem(win).instanceKey();
-  if (!id) return null;
-  try {
-    return await pathForId(String(id));
-  } catch {
-    return null;
-  }
+  return policyCurrentPath(win instanceof WindowHandle ? win : windowSystem(win), vfs);
 }
 
 // Opens the document-window menu anchored to the clicked title region.
@@ -244,8 +147,10 @@ export async function openDocumentMenu(
 /** The document menu as it is now (built on every open; `titleMenu` hands
  *  it to a command palette). */
 export async function documentMenu(win: DocWin, documentCfg: DocumentCfg): Promise<Menu> {
-  const path = await currentPath(win);
-  const writable = path ? isWritablePath(path) : false;
+  const vfs = documentVfs(documentCfg);
+  const path = await currentPath(win, vfs);
+  const writable = path ? vfs.isWritablePath(path) : false;
+
   const draft = isDraftPath(documentCfg, path);
   // Only recents that still exist: `open` on a moved or deleted path would
   // write a blank document there.
@@ -292,7 +197,9 @@ export async function documentMenu(win: DocWin, documentCfg: DocumentCfg): Promi
   if (draft) {
     items.push(new Menu("Save…").enabled(!!path).onClick(() => void doSave(win, documentCfg)));
   } else {
-    items.push(new Menu("Move…").enabled(!!path && writable).onClick(() => void doMove(win)));
+    items.push(
+      new Menu("Move…").enabled(!!path && writable).onClick(() => void doMove(win, documentCfg)),
+    );
   }
   // Export (PDF + per-app formats) — saves a converted copy into the VFS.
   // Apps opt in via documentCfg.exporter; absent it, no item is added.
@@ -315,7 +222,7 @@ export async function documentMenu(win: DocWin, documentCfg: DocumentCfg): Promi
     let versions: VersionRow[] = [];
     if (inode) {
       try {
-        versions = await listVersionsById(String(inode));
+        versions = await vfs.listVersionsById(String(inode));
       } catch {}
     }
     const revertEnabled = revert.enabled ? !!revert.enabled() : true;
@@ -333,7 +240,9 @@ export async function documentMenu(win: DocWin, documentCfg: DocumentCfg): Promi
                 v.label
                   ? `${v.label} — ${new Date(v.ts).toLocaleString()}`
                   : new Date(v.ts).toLocaleString(),
-              ).onClick(() => void doRevert(win, inode as string, v.vid, v.ts, v.label)),
+              ).onClick(
+                () => void doRevert(win, documentCfg, inode as string, v.vid, v.ts, v.label),
+              ),
             ),
         ),
     );
@@ -399,6 +308,9 @@ export function installDocumentWindow(
 ): void {
   const win = semanticWindowForHandle(handle);
   if (!win) throw new Error("document window is not mounted");
+  // A mounted document retains its filesystem even if the desktop binding
+  // is subsequently retired or replaced.
+  documentCfg = { ...documentCfg, vfs: documentVfs(documentCfg) };
   if (documentCfgs.has(handle)) {
     documentCfgs.set(handle, documentCfg);
     return;
@@ -408,6 +320,9 @@ export function installDocumentWindow(
   const live: DocumentCfg = {
     get type() {
       return current().type;
+    },
+    get vfs() {
+      return documentVfs(current());
     },
     get appLabel() {
       return current().appLabel;
@@ -422,6 +337,9 @@ export function installDocumentWindow(
       return current().draftBody;
     },
     open: (path) => current().open(path),
+    get beforeClose() {
+      return current().beforeClose;
+    },
     get newDocument() {
       return current().newDocument;
     },
@@ -434,7 +352,7 @@ export function installDocumentWindow(
   };
   let menuRequest = 0;
   windowCfgs.set(win, live);
-  installDocumentClose(handle, live, options.ownerClose);
+  installDocumentClose(handle, win, live, options.ownerClose);
   installDocumentRename(handle, live, () => {
     menuRequest++;
     closeAllMenus(desktopEnvironment());
@@ -592,13 +510,23 @@ export async function restoreDocumentVersion(
 ) {
   const inode = windowSystem(win).instanceKey();
   if (!inode) return;
-  await doRevert(win, String(inode), vid, ts, name);
+  const handle = semanticWindowHandle(win);
+  const cfg = handle ? documentCfgs.get(handle) : undefined;
+  if (!cfg) throw new Error("Document policy is not installed");
+  await doRevert(win, cfg, String(inode), vid, ts, name);
 }
 
-async function doRevert(win: DocWin, inode: string, vid: number, ts: number, name?: string | null) {
+async function doRevert(
+  win: DocWin,
+  documentCfg: DocumentCfg,
+  inode: string,
+  vid: number,
+  ts: number,
+  name?: string | null,
+) {
   try {
     await getWindowRevert(win)?.flush?.();
-    await restoreVersionById(inode, vid, { window: win });
+    await documentVfs(documentCfg).restoreVersionById(inode, vid);
     getWindowHistory(win)?.record?.(restoreStepLabel(ts, name));
     await getWindowRevert(win)?.apply?.();
     // Reverted content is user-chosen content — an untouched draft that
@@ -615,9 +543,9 @@ async function doNew(documentCfg: DocumentCfg) {
 }
 
 async function doOpen(documentCfg: DocumentCfg) {
-  let start = `${LIBRARY_ROOT}/${documentCfg.appLabel}/Drafts`;
+  let start = `${DOCUMENT_LIBRARY_ROOT}/${documentCfg.appLabel}/Drafts`;
   try {
-    await ensureDraftsDir(documentCfg);
+    await ensurePolicyDraftsDir({ ...documentCfg, vfs: documentVfs(documentCfg) });
   } catch {
     start = "/Home";
   }
@@ -632,8 +560,7 @@ async function doOpen(documentCfg: DocumentCfg) {
 }
 
 async function doSave(win: DocWin, documentCfg: DocumentCfg) {
-  // Save As / bad-name are questions about THIS document's window — sheets.
-  const path = await currentPath(win);
+  const path = await currentPath(win, documentVfs(documentCfg));
   if (!path || !isDraftPath(documentCfg, path)) return;
   const next = await promptDialog("Save as:", { parent: win, title: "Save", okLabel: "Save" });
   if (next == null) return;
@@ -659,14 +586,16 @@ async function promoteDraftToDocuments(
   basename: string,
 ) {
   const docDir = await ensureDocumentsDir(documentCfg);
-  const unique = await vfsUniqueName(docDir, basename);
+  const vfs = documentVfs(documentCfg);
+  const unique = await vfs.uniqueName(docDir, basename);
   const target = `${docDir}/${unique}`;
-  await vfsMove(srcPath, target);
+  await vfs.move(srcPath, target);
   return target;
 }
 
-async function doMove(win: DocWin) {
-  const path = await currentPath(win);
+async function doMove(win: DocWin, documentCfg: DocumentCfg) {
+  const vfs = documentVfs(documentCfg);
+  const path = await currentPath(win, vfs);
   if (!path) return;
   const picked = await pickPath({
     title: `Move ${basename(path)}`,
@@ -678,18 +607,19 @@ async function doMove(win: DocWin) {
   if (picked === dirname(path)) return;
   const name = basename(path);
   const target = `${picked === "/" ? "" : picked}/${name}`;
-  await vfsMove(path, target);
+  await vfs.move(path, target);
 }
 
 async function doDuplicate(win: DocWin, documentCfg: DocumentCfg) {
-  const path = await currentPath(win);
+  const vfs = documentVfs(documentCfg);
+  const path = await currentPath(win, vfs);
   if (!path) return;
   // Duplicate always lands in the drafts folder with a Draft-N name.
-  await ensureDraftsDir(documentCfg);
+  await ensurePolicyDraftsDir({ ...documentCfg, vfs: documentVfs(documentCfg) });
   const dir = draftsDir(documentCfg.appLabel);
-  const name = await nextDraftName(documentCfg.appLabel);
+  const name = await nextDraftName(documentCfg.appLabel, vfs);
   const target = `${dir}/${name}`;
-  await vfsCopy(path, target);
+  await vfs.copy(path, target);
   await documentCfg.open(target);
   // If the source was dirty (an edited draft), the duplicate inherits
   // unsaved-looking content and closing it should prompt + trash like
@@ -698,13 +628,12 @@ async function doDuplicate(win: DocWin, documentCfg: DocumentCfg) {
   // nothing to lose on close.
   if (!isWindowDocumentEdited(win)) return;
   try {
-    const s = await vfsStat(target);
+    const s = await vfs.stat(target);
     const appId = win.app() ?? "";
     // s is never null here (the duplicate was just written); the assertion
     // keeps the pre-conversion throw-into-catch behavior for the impossible case.
     const newWin = getInstanceWindow(appId, s!.id);
-    const semantic = newWin ? semanticWindowForHandle(windowHandle(newWin)) : null;
-    if (semantic) markDocumentEdited(semantic);
+    if (newWin) markDocumentEdited(newWin);
   } catch (e) {
     console.warn("[document] mark duplicate edited failed:", e);
   }
@@ -714,9 +643,7 @@ async function doDuplicate(win: DocWin, documentCfg: DocumentCfg) {
 // A file Moved out of the drafts folder (e.g. into /Home/Documents) is no
 // longer a draft — close goes through the default hide flow.
 export function isDraftPath(documentCfg: DocumentCfg, path: string | null): path is string {
-  if (!path || !documentCfg?.appLabel) return false;
-  const prefix = `${LIBRARY_ROOT}/${documentCfg.appLabel}/Drafts/`;
-  return path.startsWith(prefix);
+  return policyIsDraftPath(documentCfg, path);
 }
 
 // Open every persisted draft for this app as its own window. Returns the
@@ -734,91 +661,51 @@ export function isDraftPath(documentCfg: DocumentCfg, path: string | null): path
 // default draftBody.body. Differences mean the user edited it before
 // the restart — record the inode id here so installDocumentDirtyTracking
 // can restore the edited flag after the window mounts.
-const pendingRestoredEdited = new Set();
-
-function defaultDraftBody(documentCfg: DocumentCfg) {
-  const b =
-    typeof documentCfg.draftBody === "function" ? documentCfg.draftBody() : documentCfg.draftBody;
-  return b?.body;
-}
-
 export async function restoreDrafts(documentCfg: DocumentCfg) {
-  const dir = `${LIBRARY_ROOT}/${documentCfg.appLabel}/Drafts`;
-  let entries: VfsListEntry[] = [];
-  try {
-    entries = await listDir(dir);
-  } catch {
-    return 0;
-  }
-  const defaultBody = defaultDraftBody(documentCfg);
-  const paths: string[] = [];
-  for (const e of entries) {
-    if (e.type === "folder") continue;
-    const path = `${dir}/${e.name}`;
-    try {
-      const rec = await vfsRead(path);
-      if (rec?.id && rec.body !== defaultBody) pendingRestoredEdited.add(rec.id);
-    } catch (err) {
-      // If we can't read the record we err on the side of "edited" —
-      // better to prompt for delete than to silently lose unknowable
-      // content. Use the path as a fallback key; the dirty-tracking
-      // hook only checks inode id, so this branch is a no-op there
-      // and the worst case is "untouched draft on restore got silent
-      // delete" which matches today's behavior.
-      console.warn("[document] restoreDrafts read failed:", err);
-    }
-    paths.push(path);
-  }
-  // Await the opens and count only the ones that mounted a window: a draft the
-  // app could not load (its open resolves `false`) must not stop the caller
-  // from creating a fresh draft.
-  return openEach(paths, documentCfg.open);
+  return restorePolicyDrafts({ ...documentCfg, vfs: documentVfs(documentCfg) });
 }
 
 // Wire the draft-close prompt + delete action onto a yore-window. When the
 // user clicks X on a window whose current path is still inside the drafts
 // folder, ask before deleting — Cancel aborts the close, OK deletes the
-// file and proceeds with the normal hide. For windows whose document has
-// been Moved out of the drafts folder, both hooks are no-ops so the
-// default close behavior applies.
+// file and proceeds with the normal hide. Every accepted close also awaits
+// the app's optional beforeClose persistence hook before editor resources are
+// released; windows moved out of Drafts skip only the delete prompt/action.
 export function installDocumentClose(
-  win: WindowHandle,
+  handle: WindowHandle,
+  win: SemanticWindow,
   documentCfg: DocumentCfg,
   ownerClose?: (handle: WindowHandle) => void | Promise<void>,
 ) {
+  const vfs = documentVfs(documentCfg);
   setWindowClosePrompt(win, async () => {
-    const path = await currentPath(win);
-    if (!isDraftPath(documentCfg, path)) return true;
-    // Untouched draft → silently delete on close. The user never typed
-    // anything; nothing to lose.
-    if (!isWindowDocumentEdited(win)) return true;
-    // The close prompt belongs to the window being closed — a sheet on it.
-    const ok = await confirmDialog("Delete this draft?", {
-      parent: win,
-      title: "Close Draft",
-      okLabel: "Delete",
-      cancelLabel: "Cancel",
+    const path = await currentPath(win, vfs);
+    return authorizeDocumentClose({
+      draft: isDraftPath(documentCfg, path),
+      edited: isWindowDocumentEdited(win),
+      confirmDelete: async () =>
+        !!(await confirmDialog("Delete this draft?", {
+          parent: win,
+          title: "Close Draft",
+          okLabel: "Delete",
+          cancelLabel: "Cancel",
+        })),
+      beforeClose: () => documentCfg.beforeClose?.(win),
     });
-    return !!ok;
   });
-  win.setCloseAction(async () => {
-    if (ownerClose) await ownerClose(win);
+  handle.setCloseAction(async () => {
+    if (ownerClose) await ownerClose(handle);
     else await discardAndDestroy(win, documentCfg);
   });
 }
 
-async function discardAndDestroy(win: WindowIdentity, documentCfg: DocumentCfg): Promise<void> {
-  const path = await currentPath(win);
-  if (isDraftPath(documentCfg, path)) {
-    try {
-      // Untouched drafts had nothing in them — hard-delete keeps the
-      // trash clean. Edited drafts go to /Trash/ so the user can
-      // recover from an accidental Delete.
-      if (isWindowDocumentEdited(win)) await vfsMoveToTrash(path);
-      else await vfsRemove(path);
-    } catch (e) {
-      console.warn("[document] delete failed:", e);
-    }
+async function discardAndDestroy(win: DocWin, documentCfg: DocumentCfg): Promise<void> {
+  try {
+    await removeDocumentDraft(win, { ...documentCfg, vfs: documentVfs(documentCfg) });
+  } catch (e) {
+    // Preserve the established browser adapter behavior. Native semantic
+    // policy propagates this failure and therefore refuses default detach.
+    console.warn("[document] delete failed:", e);
   }
   // closeWindow already ran the draft-delete prompt and
   // fired TOPIC_BEFORE_CLOSE (where the app stops collab + destroys its
@@ -851,8 +738,9 @@ export async function closeDocumentWindow(win: DocWin): Promise<void> {
 export function installDocumentDirtyTracking(win: DocWin, documentCfg: DocumentCfg) {
   const id = windowSystem(win).instanceKey();
   if (!id) return;
+  const vfs = documentVfs(documentCfg);
   const apply = async () => {
-    const path = await currentPath(win);
+    const path = await currentPath(win, vfs);
     const dirty = isDraftPath(documentCfg, path) && isWindowDocumentEdited(win);
     setWindowDirty(win, dirty);
     noteRecent(documentCfg, path);
@@ -861,12 +749,11 @@ export function installDocumentDirtyTracking(win: DocWin, documentCfg: DocumentC
   // Any draft restored with user-typed content (see restoreDrafts) gets
   // its edited flag back on so close still prompts instead of silently
   // hard-deleting work that survived the reload.
-  if (pendingRestoredEdited.has(String(id))) {
-    pendingRestoredEdited.delete(String(id));
+  if (consumeRestoredDocumentEdited({ ...documentCfg, vfs }, String(id))) {
     setWindowDocumentEdited(win, true);
   }
   apply();
-  followById(String(id), {
+  followById(vfs, String(id), {
     onPath: apply,
     onGone: () => setWindowDirty(win, false),
   });
@@ -882,7 +769,13 @@ function recentsKey(documentCfg: DocumentCfg) {
  *  left out but stays stored, so one on an unmounted volume returns with it. */
 export async function presentRecents(documentCfg: DocumentCfg): Promise<string[]> {
   const recents = loadRecents(documentCfg);
-  const present = await Promise.all(recents.map((p) => vfsStat(p).then(Boolean, () => false)));
+  const present = await Promise.all(
+    recents.map((p) =>
+      documentVfs(documentCfg)
+        .stat(p)
+        .then(Boolean, () => false),
+    ),
+  );
   return recents.filter((_, i) => present[i]);
 }
 function loadRecents(documentCfg: DocumentCfg): string[] {
@@ -909,14 +802,13 @@ function noteRecent(documentCfg: DocumentCfg, path: string | null) {
 // data-dirty. Subsequent calls are no-ops, so wiring it into a hot
 // input handler is fine.
 export function markDocumentEdited(win: DocWin) {
-  if (!win || isWindowDocumentEdited(win)) return;
-  setWindowDocumentEdited(win, true);
-  void applyWindowDocumentDirty(win);
+  markPolicyDocumentEdited(win);
 }
 
 const DOCUMENTS_ROOT = "/Home/Documents";
 
 async function ensureDocumentsDir(documentCfg: DocumentCfg) {
+  const vfs = documentVfs(documentCfg);
   const { appLabel, folderIcon } = documentCfg;
   const segments = ["Home", "Documents", appLabel];
   const iconedIndex = segments.length - 1; // /Home/Documents/<appLabel>
@@ -926,7 +818,7 @@ async function ensureDocumentsDir(documentCfg: DocumentCfg) {
     if (cur === "/Home") continue;
     const opts = folderIcon && i === iconedIndex ? { icon: appFolderIcon(folderIcon) } : undefined;
     try {
-      await mkdir(cur, opts);
+      await vfs.mkdir(cur, opts);
     } catch (err) {
       const code = (err as { code?: string } | undefined)?.code;
       if (code !== "EEXIST" && code !== "EISDIR") throw err;
@@ -946,17 +838,19 @@ export function installDocumentRename(
   documentCfg: DocumentCfg,
   onStart: () => void = () => undefined,
 ) {
+  const vfs = documentVfs(documentCfg);
   win.onTitleDoubleClick(() => {
     onStart();
     void (async () => {
-      const renamePath = await currentPath(win);
-      if (!renamePath || !isWritablePath(renamePath)) return;
+      const renamePath = await currentPath(win, vfs);
+      if (!renamePath || !vfs.isWritablePath(renamePath)) return;
       beginRename(win, documentCfg);
     })();
   });
 }
 
 function beginRename(win: WindowHandle, documentCfg: DocumentCfg) {
+  const vfs = documentVfs(documentCfg);
   const originalText = win.label();
   // Strip the leading dirty marker ("• ") so the user edits the bare
   // filename. The app's own updateTitle re-adds the marker if needed
@@ -970,7 +864,7 @@ function beginRename(win: WindowHandle, documentCfg: DocumentCfg) {
         win.setTitle(originalText);
         return;
       }
-      const path = await currentPath(win);
+      const path = await currentPath(win, vfs);
       if (!path) {
         win.setTitle(originalText);
         return;
@@ -980,7 +874,7 @@ function beginRename(win: WindowHandle, documentCfg: DocumentCfg) {
           await promoteDraftToDocuments(documentCfg, path, next);
         } else {
           const parent = dirname(path);
-          await vfsMove(path, `${parent === "/" ? "" : parent}/${next}`);
+          await vfs.move(path, `${parent === "/" ? "" : parent}/${next}`);
         }
         // followById in the app fires updateTitle, which rewrites the
         // label. No manual textContent set needed here.

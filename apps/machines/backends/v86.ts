@@ -238,7 +238,7 @@ export const v86Backend: Backend = {
     ];
   },
   async boot(container: Box, profile, savedState, onProgress, diskOverlay): Promise<VmHandle> {
-    const cv = new Canvas();
+    const cv = new Canvas("blit");
     // Seed an initial size so fitWindowToGuest has dimensions before the first
     // frame; the worker reports the real resolution on the first ImageBitmap.
     let curW = 720;

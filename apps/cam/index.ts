@@ -1,4 +1,5 @@
 import { Menu } from "../../sdk/gui/toolkit.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Cam — webcam piped through a selectable retro filter. Single-instance
 // window. DOM-free (#627 Phase 3 §4): the view (view.ts) builds the toolkit
@@ -15,8 +16,9 @@ import { FILTERS } from "./filters.ts";
 import { buildCamView } from "./view.ts";
 import { createCamDriver, type CamDriver } from "./cam-window.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   return toolkitApp(
+    context,
     {
       app: "cam",
       title: "Cam",

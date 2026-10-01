@@ -10,6 +10,8 @@ import { workingArea } from "../../../system/windows/internal/index.ts";
 import {
   applyFrameStateFor,
   frameStateFor,
+  semanticWindowHandle,
+  requireSemanticWindow,
 } from "../../../system/windows/internal/semantic-window.ts";
 import { getResizingWindow } from "../../../system/windows/internal/state.ts";
 import { setWaylandWindowBodySize } from "./wayland-window-body-size.ts";
@@ -77,7 +79,7 @@ function surfaceFor(canvas: Canvas): WaylandSurfaceView {
 
 export const waylandWindowHost: WaylandWindowHost = {
   async mountToplevel(options): Promise<WaylandMountedWindow> {
-    const canvas = new Canvas()
+    const canvas = new Canvas("blit")
       .backing(1, 1)
       .display("block")
       .pixelated()
@@ -98,17 +100,21 @@ export const waylandWindowHost: WaylandWindowHost = {
       noResize: options.clientDecorated,
       noTaskButton: options.hideFromTaskbar,
       body: canvas,
-      setup(win) {
+      setup(appWindow) {
+        const win = semanticWindowHandle(appWindow);
+        if (!win) throw new Error("Wayland window has no native host peer");
         win.setClientDecorated(options.clientDecorated);
         mounted = { window: win, surface };
       },
     });
-    return mounted ?? { window: mountedWindow, surface };
+    const nativeWindow = semanticWindowHandle(mountedWindow);
+    if (!nativeWindow) throw new Error("Wayland window has no native host peer");
+    return mounted ?? { window: nativeWindow, surface };
   },
-  maximize: maximizeWindow,
-  unmaximize: unmaximizeWindow,
-  minimize: minimizeWindow,
-  close: closeWindow,
+  maximize: (frame) => maximizeWindow(requireSemanticWindow(frame)),
+  unmaximize: (frame) => unmaximizeWindow(requireSemanticWindow(frame)),
+  minimize: (frame) => minimizeWindow(requireSemanticWindow(frame)),
+  close: (frame) => closeWindow(requireSemanticWindow(frame)),
   setBodySize: setWaylandWindowBodySize,
   setTaskButtonHidden: (handle, hidden) => {
     applyFrameStateFor(handle, { taskButtonHidden: hidden });

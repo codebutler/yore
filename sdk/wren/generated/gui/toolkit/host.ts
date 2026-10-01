@@ -2026,6 +2026,8 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       setGeometryPersistenceKey: (a, _c) => {
         o.setGeometryPersistenceKey(nul(a.key));
       },
+      isAlwaysOnTop: (_a, _c) => o.isAlwaysOnTop(),
+      usesIndependentStack: (_a, _c) => o.usesIndependentStack(),
       isActive: (_a, _c) => o.isActive(),
       isClosed: (_a, _c) => o.isClosed(),
       isMinimized: (_a, _c) => o.isMinimized(),

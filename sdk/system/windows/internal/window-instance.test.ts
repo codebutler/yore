@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { windowHandle } from "../../../platform/window.ts";
+import { Window } from "../../../gui/toolkit.ts";
 import {
   createWindowInstanceKey,
   deleteWindowInstance,
@@ -8,35 +8,35 @@ import {
 } from "./window-instance.ts";
 
 describe("window instance registry", () => {
-  test("stores records by interned window handle", () => {
-    const element = {};
-    const handle = windowHandle(element);
+  test("stores records by semantic window identity", () => {
+    const window = new Window({ frame: { name: "editor" } });
+    const other = new Window({ frame: { name: "other" } });
     const record = { name: "editor", count: 1 };
     const key = createWindowInstanceKey<typeof record>("editor");
 
-    setWindowInstance(handle, key, record);
+    setWindowInstance(window, key, record);
 
-    expect(getWindowInstance(windowHandle(element), key)).toBe(record);
-    expect(getWindowInstance(windowHandle({}), key)).toBeUndefined();
+    expect(getWindowInstance(window, key)).toBe(record);
+    expect(getWindowInstance(other, key)).toBeUndefined();
 
-    deleteWindowInstance(handle, key);
-    expect(getWindowInstance(handle, key)).toBeUndefined();
+    deleteWindowInstance(window, key);
+    expect(getWindowInstance(window, key)).toBeUndefined();
   });
 
   test("isolates records stored under different keys", () => {
-    const handle = windowHandle({});
+    const window = new Window({ frame: { name: "editor" } });
     const textKey = createWindowInstanceKey<{ text: string }>("text");
     const paintKey = createWindowInstanceKey<{ pixels: number }>("paint");
     const text = { text: "hello" };
     const paint = { pixels: 4 };
 
-    setWindowInstance(handle, textKey, text);
-    setWindowInstance(handle, paintKey, paint);
+    setWindowInstance(window, textKey, text);
+    setWindowInstance(window, paintKey, paint);
 
-    expect(getWindowInstance(handle, textKey)).toBe(text);
-    expect(getWindowInstance(handle, paintKey)).toBe(paint);
-    deleteWindowInstance(handle, textKey);
-    expect(getWindowInstance(handle, textKey)).toBeUndefined();
-    expect(getWindowInstance(handle, paintKey)).toBe(paint);
+    expect(getWindowInstance(window, textKey)).toBe(text);
+    expect(getWindowInstance(window, paintKey)).toBe(paint);
+    deleteWindowInstance(window, textKey);
+    expect(getWindowInstance(window, textKey)).toBeUndefined();
+    expect(getWindowInstance(window, paintKey)).toBe(paint);
   });
 });

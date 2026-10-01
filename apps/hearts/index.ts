@@ -3,6 +3,7 @@
 // the view builds (the old hearts-window.ts DOM driver is absorbed); this
 // file wires the game to the view's overlay window and owns persistence.
 
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { makeHistory } from "../../sdk/lib/cards/history.ts";
 import { play as sfx } from "../../sdk/lib/cards/sfx.ts";
@@ -11,7 +12,7 @@ import { GAME_ID, muted, toggleMuted } from "./store.ts";
 import * as hearts from "./hearts.ts";
 import { buildHeartsView, type HeartsView } from "./view.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   let view: HeartsView | null = null;
   let handle: hearts.HeartsHandle | null = null;
 
@@ -25,6 +26,7 @@ export function create() {
   }
 
   return toolkitApp<HeartsView>(
+    context,
     {
       app: "hearts",
       title: "Hearts",

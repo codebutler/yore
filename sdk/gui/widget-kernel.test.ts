@@ -21,12 +21,32 @@ import { createSemanticGroupScope } from "./internal/semantic-group-scope.ts";
 import { recordingEnvironment } from "./test-environment.ts";
 import { Grid } from "./internal/widgets/grid.ts";
 import { px } from "./internal/widgets/widget.ts";
+import {
+  RENDERER_SNAPSHOT_ADMISSION,
+  type RendererSnapshotAdmission,
+} from "../platform/renderer/renderer-admission.ts";
+import { RENDERER_ROOT_RETIREMENT } from "../platform/desktop-input-routing.ts";
+import {
+  requireSkiaSnapshots,
+  SkiaCapabilityAdmissionError,
+} from "../platform/renderer/skia-capability-admission.ts";
 
 beforeEach(() => resetWidgetIdsForTest());
 const sharedCheckExecutor = {
   checkbox: { pointer: "shared", key: "shared", programmatic: "shared" },
   radio: { pointer: "shared", key: "shared", programmatic: "shared", arrows: "shared" },
 } as const;
+
+class DomainAdmissionRecordingRenderer extends RecordingRenderer<string> {
+  [RENDERER_SNAPSHOT_ADMISSION](
+    request: RendererSnapshotAdmission<string, RecordingTree<string>>,
+  ): void {
+    requireSkiaSnapshots(
+      request.type === "initial-snapshot" ? [request.root] : request.subtrees,
+      request.type === "initial-snapshot" ? "initial-snapshot" : "inserted-subtree",
+    );
+  }
+}
 
 describe("widget kernel", () => {
   test("a children patch realizes the children as they are at flush, not when it was queued", () => {
@@ -518,6 +538,177 @@ describe("widget kernel", () => {
     mounted.unmount();
   });
 
+  test("renderers without admission do not add an insertion snapshot traversal", () => {
+    class SnapshotCountingNode extends WidgetNode {
+      snapshots = 0;
+      override snapshot(): RenderSnapshot {
+        this.snapshots++;
+        return super.snapshot();
+      }
+    }
+    const renderer = new RecordingRenderer();
+    const root = new WidgetNode("column");
+    const mounted = root.mount(renderer, "desktop");
+    const child = new SnapshotCountingNode("row").append(new WidgetNode("label"));
+
+    root.append(child);
+
+    mounted.flush();
+    expect(child.snapshots).toBe(1);
+    mounted.dispose();
+  });
+
+  test("initial renderer admission precedes mount ownership and remains retryable", () => {
+    const rejectedHost = recordingEnvironment();
+    const acceptedHost = recordingEnvironment();
+    const scope = createSemanticGroupScope();
+    const renderer = new DomainAdmissionRecordingRenderer();
+    const editor = new WidgetNode("code-editor");
+    try {
+      expect(() =>
+        editor.mount(renderer, "rejected", rejectedHost.environment, {
+          semanticGroupScope: scope,
+        }),
+      ).toThrow(SkiaCapabilityAdmissionError);
+      expect(renderer.mounts).toEqual([]);
+      expect(editor.lifecycle).toBe("detached");
+      expect(editor.environment).toBeNull();
+
+      const retryRenderer = new RecordingRenderer();
+      const mounted = editor.mount(retryRenderer, "accepted", acceptedHost.environment, {
+        semanticGroupScope: scope,
+      });
+      expect(editor.lifecycle).toBe("mounted");
+      expect(editor.environment).toBe(acceptedHost.environment);
+      mounted.dispose();
+    } finally {
+      rejectedHost.environment.dispose();
+      acceptedHost.environment.dispose();
+    }
+  });
+
+  test("cross-root rejection occurs before focused input cancellation or parent mutation", () => {
+    const sourceRenderer = new RecordingRenderer();
+    const destinationRenderer = new DomainAdmissionRecordingRenderer();
+    const focus: boolean[] = [];
+    const editor = new WidgetNode("code-editor").onFocusEvent((event) => focus.push(event.focused));
+    const source = new WidgetNode("column").append(editor);
+    const destination = new WidgetNode("column");
+    const sourceMount = source.mount(sourceRenderer, "source");
+    const destinationMount = destination.mount(destinationRenderer, "destination");
+    sourceRenderer.mounts[0].inputs.observeFocus({ id: editor.id, focused: true });
+    sourceRenderer.batches.length = 0;
+    destinationRenderer.batches.length = 0;
+
+    expect(() => destination.append(editor)).toThrow(SkiaCapabilityAdmissionError);
+
+    expect(focus).toEqual([true]);
+    expect(editor.parent).toBe(source);
+    expect(editor.lifecycle).toBe("mounted");
+    expect(source.childNodes).toEqual([editor]);
+    expect(destination.childNodes).toEqual([]);
+    expect(sourceRenderer.batches).toEqual([]);
+    expect(destinationRenderer.batches).toEqual([]);
+    destinationMount.dispose();
+    sourceMount.dispose();
+  });
+
+  test("post-cancel admission preserves callback subtree changes but rejects transfer", () => {
+    const sourceRenderer = new RecordingRenderer();
+    const destinationRenderer = new DomainAdmissionRecordingRenderer();
+    const inserted = new WidgetNode("web-view");
+    const focus: boolean[] = [];
+    const incoming = new WidgetNode("button").onFocusEvent((event) => {
+      focus.push(event.focused);
+      if (!event.focused && inserted.parent === null) incoming.append(inserted);
+    });
+    const source = new WidgetNode("column").append(incoming);
+    const destination = new WidgetNode("column");
+    const sourceMount = source.mount(sourceRenderer, "source");
+    const destinationMount = destination.mount(destinationRenderer, "destination");
+    sourceRenderer.mounts[0].inputs.observeFocus({ id: incoming.id, focused: true });
+    sourceRenderer.batches.length = 0;
+    destinationRenderer.batches.length = 0;
+
+    expect(() => destination.append(incoming)).toThrow(SkiaCapabilityAdmissionError);
+
+    expect(focus).toEqual([true, false]);
+    expect(incoming.parent).toBe(source);
+    expect(incoming.childNodes).toEqual([inserted]);
+    expect(inserted.parent).toBe(incoming);
+    expect(destination.childNodes).toEqual([]);
+    sourceMount.flush();
+    expect(sourceRenderer.batches.flat()).not.toContainEqual(
+      expect.objectContaining({ type: "release", id: incoming.id }),
+    );
+    expect(destinationRenderer.batches).toEqual([]);
+    destinationMount.dispose();
+    sourceMount.dispose();
+  });
+
+  test("post-cancel destination reparent preserves callback intent and abandons stale transfer", () => {
+    const sourceRenderer = new RecordingRenderer();
+    const firstDestinationRenderer = new DomainAdmissionRecordingRenderer();
+    const secondDestinationRenderer = new RecordingRenderer();
+    const destination = new WidgetNode("column");
+    const firstDestinationRoot = new WidgetNode("column").append(destination);
+    const secondDestinationRoot = new WidgetNode("column");
+    const incoming = new WidgetNode("button").onFocusEvent((event) => {
+      if (!event.focused) secondDestinationRoot.append(destination);
+    });
+    const source = new WidgetNode("column").append(incoming);
+    const sourceMount = source.mount(sourceRenderer, "source");
+    const firstDestinationMount = firstDestinationRoot.mount(
+      firstDestinationRenderer,
+      "first-destination",
+    );
+    const secondDestinationMount = secondDestinationRoot.mount(
+      secondDestinationRenderer,
+      "second-destination",
+    );
+    sourceRenderer.mounts[0].inputs.observeFocus({ id: incoming.id, focused: true });
+    sourceRenderer.batches.length = 0;
+
+    expect(() => destination.append(incoming)).not.toThrow();
+
+    expect(destination.parent).toBe(secondDestinationRoot);
+    expect(firstDestinationRoot.childNodes).toEqual([]);
+    expect(secondDestinationRoot.childNodes).toEqual([destination]);
+    expect(destination.childNodes).toEqual([]);
+    expect(incoming.parent).toBe(source);
+    expect(source.childNodes).toEqual([incoming]);
+    sourceMount.flush();
+    expect(sourceRenderer.batches.flat()).not.toContainEqual(
+      expect.objectContaining({ type: "release", id: incoming.id }),
+    );
+    secondDestinationMount.dispose();
+    firstDestinationMount.dispose();
+    sourceMount.dispose();
+  });
+
+  test("replaceChildren preflights every incoming subtree before removing old children", () => {
+    const renderer = new DomainAdmissionRecordingRenderer();
+    const first = new WidgetNode("label");
+    const second = new WidgetNode("button");
+    const root = new WidgetNode("column").append(first).append(second);
+    const mounted = root.mount(renderer, "destination");
+    renderer.batches.length = 0;
+    const supported = new WidgetNode("row");
+    const unsupported = new WidgetNode("web-view");
+
+    expect(() => root.replaceChildren([supported, unsupported])).toThrow(
+      SkiaCapabilityAdmissionError,
+    );
+
+    expect(root.childNodes).toEqual([first, second]);
+    expect(first.lifecycle).toBe("mounted");
+    expect(second.lifecycle).toBe("mounted");
+    expect(supported.parent).toBeNull();
+    expect(unsupported.parent).toBeNull();
+    expect(renderer.batches).toEqual([]);
+    mounted.dispose();
+  });
+
   test("coalesces typed state by area and flushes before commands", () => {
     const renderer = new RecordingRenderer();
     const field = new WidgetNode("text-field");
@@ -747,6 +938,30 @@ describe("widget kernel", () => {
     expect(() => mounted.unmount()).toThrow("final flush failed");
     expect(renderer.unmounts).toHaveLength(1);
     expect(field.lifecycle).toBe("detached");
+  });
+
+  test("root retirement runs before disposal and cannot prevent exact renderer teardown", () => {
+    const field = new WidgetNode("label");
+    let mounted: ReturnType<typeof field.mount>;
+    const calls: string[] = [];
+    class RetirementRenderer extends RecordingRenderer {
+      [RENDERER_ROOT_RETIREMENT](): void {
+        calls.push(`retire:${field.lifecycle}`);
+        mounted.unmount();
+        throw new Error("retirement failed");
+      }
+      override unmount(tree: (typeof this.mounts)[number]): void {
+        calls.push("unmount");
+        super.unmount(tree);
+      }
+    }
+    const renderer = new RetirementRenderer();
+    mounted = field.mount(renderer, "desktop");
+
+    expect(() => mounted.dispose()).toThrow("retirement failed");
+    expect(calls).toEqual(["retire:mounted", "unmount"]);
+    expect(renderer.unmounts).toHaveLength(1);
+    expect(field.lifecycle).toBe("disposed");
   });
 
   test("typed widget capabilities flush and issue semantic renderer commands", () => {
@@ -997,6 +1212,192 @@ describe("widget kernel", () => {
     expect(external).toHaveLength(1);
     expect([...external[0]]).toEqual([7, 8]);
     expect(ancestorDrops).toEqual([]);
+  });
+
+  test("pathless file-drag identity, hover coordinates and leave preserve the actual gesture", () => {
+    const renderer = new RecordingRenderer();
+    const calls: unknown[] = [];
+    const source = new WidgetNode("box").fileDragSource({
+      paths: () => [],
+      itemId: "desktop-furniture",
+      onEnd: () => calls.push("end"),
+    });
+    const target = new WidgetNode("box").fileDropTarget({
+      accepts: (paths, itemId) => paths.length === 0 && itemId === "desktop-furniture",
+      dropEffect: "move",
+      onOver: (paths, point, itemId) => calls.push(["over", paths, point, itemId]),
+      onLeave: () => calls.push("leave"),
+      onDrop: (paths, point, itemId) => calls.push(["drop", paths, point, itemId]),
+    });
+    new WidgetNode("column").append(source).append(target).mount(renderer, "desktop");
+    expect(renderer.emit({ type: "file-drag-start", id: source.id })).toMatchObject({
+      type: "file-drag-start",
+      paths: [],
+      itemId: "desktop-furniture",
+    });
+    const hover = {
+      type: "file-drop-over",
+      id: target.id,
+      paths: [],
+      itemId: "desktop-furniture",
+      point: { x: 40, y: 70 },
+      external: false,
+    } as const;
+    expect(renderer.emit(hover)).toEqual({
+      type: "file-drop-over",
+      accepted: true,
+      effect: "move",
+    });
+    renderer.emit({ type: "file-drop-leave", id: target.id });
+    renderer.emit({ type: "file-drag-end", id: source.id });
+    expect(calls).toEqual([["over", [], { x: 40, y: 70 }, "desktop-furniture"], "leave", "end"]);
+    // Ending a cancelled gesture never invents a drop.
+    expect(renderer.emit({ ...hover, itemId: "unknown" })).toEqual({
+      type: "file-drop-over",
+      accepted: false,
+      effect: "none",
+    });
+    renderer.emit({
+      type: "file-drop",
+      id: target.id,
+      point: { x: 50, y: 80 },
+      drop: { type: "internal", paths: [], itemId: "desktop-furniture" },
+    });
+    expect(calls.at(-1)).toEqual(["drop", [], { x: 50, y: 80 }, "desktop-furniture"]);
+  });
+
+  test("file-drag start rejects sources replaced or disposed while producing the payload", () => {
+    for (const phase of ["paths", "start"] as const) {
+      for (const mutation of ["replace", "dispose"] as const) {
+        const renderer = new RecordingRenderer();
+        const calls: string[] = [];
+        const source = new WidgetNode("box");
+        const retire = () => {
+          if (mutation === "dispose") source.dispose();
+          else
+            source.fileDragSource({
+              paths: () => ["/Home/new"],
+              onEnd: () => calls.push("new end"),
+            });
+        };
+        source
+          .fileDragSource({
+            paths: () => {
+              calls.push("paths");
+              if (phase === "paths") retire();
+              return ["/Home/old"];
+            },
+            onStart: () => {
+              calls.push("start");
+              if (phase === "start") retire();
+            },
+          })
+          .mount(renderer, "desktop");
+        expect(renderer.emit({ type: "file-drag-start", id: source.id })).toEqual({
+          type: "ignored",
+        });
+        expect(calls).toEqual(phase === "paths" ? ["paths"] : ["paths", "start"]);
+      }
+    }
+  });
+
+  test("file-drag end belongs only to the source that successfully started", () => {
+    const renderer = new RecordingRenderer();
+    const calls: string[] = [];
+    const node = new WidgetNode("box").fileDragSource({
+      paths: () => ["/Home/old"],
+      onEnd: () => calls.push("old end"),
+    });
+    node.mount(renderer, "desktop");
+    renderer.emit({ type: "file-drag-start", id: node.id });
+    node.fileDragSource({ paths: () => ["/Home/new"], onEnd: () => calls.push("new end") });
+    renderer.emit({ type: "file-drag-end", id: node.id });
+    expect(calls).toEqual([]);
+    renderer.emit({ type: "file-drag-start", id: node.id });
+    renderer.emit({ type: "file-drag-end", id: node.id });
+    renderer.emit({ type: "file-drag-end", id: node.id });
+    expect(calls).toEqual(["new end"]);
+  });
+
+  test("file-drag end clears its owner before callbacks and preserves a reentrant start", () => {
+    const renderer = new RecordingRenderer();
+    let ends = 0;
+    const node = new WidgetNode("box").fileDragSource({
+      paths: () => [],
+      itemId: "furniture",
+      onEnd: () => {
+        ends++;
+        if (ends !== 1) return;
+        expect(renderer.emit({ type: "file-drag-end", id: node.id })).toEqual({ type: "ignored" });
+        expect(renderer.emit({ type: "file-drag-start", id: node.id })).toMatchObject({
+          type: "file-drag-start",
+        });
+      },
+    });
+    node.mount(renderer, "desktop");
+    renderer.emit({ type: "file-drag-start", id: node.id });
+    renderer.emit({ type: "file-drag-end", id: node.id });
+    expect(ends).toBe(1);
+    renderer.emit({ type: "file-drag-end", id: node.id });
+    expect(ends).toBe(2);
+  });
+
+  test("reentrant file-drag start supersedes the outer acquisition", () => {
+    const renderer = new RecordingRenderer();
+    let starts = 0,
+      ends = 0;
+    const node = new WidgetNode("box").fileDragSource({
+      paths: () => [],
+      itemId: "furniture",
+      onStart: () => {
+        if (++starts === 1)
+          expect(renderer.emit({ type: "file-drag-start", id: node.id })).toMatchObject({
+            type: "file-drag-start",
+          });
+      },
+      onEnd: () => {
+        ends++;
+      },
+    });
+    node.mount(renderer, "desktop");
+    expect(renderer.emit({ type: "file-drag-start", id: node.id })).toEqual({ type: "ignored" });
+    renderer.emit({ type: "file-drag-end", id: node.id });
+    expect(starts).toBe(2);
+    expect(ends).toBe(1);
+  });
+
+  test("file-drop hover cannot accept a target replaced or disposed by its callbacks", () => {
+    for (const phase of ["accepts", "over"] as const) {
+      const renderer = new RecordingRenderer();
+      const calls: string[] = [];
+      const target = new WidgetNode("box");
+      target
+        .fileDropTarget({
+          accepts: () => {
+            calls.push("accepts");
+            if (phase === "accepts") target.fileDropTarget({ onDrop: () => {} });
+            return true;
+          },
+          onOver: () => {
+            calls.push("over");
+            target.dispose();
+          },
+          onDrop: () => {
+            throw new Error("no drop occurred");
+          },
+        })
+        .mount(renderer, "desktop");
+      expect(
+        renderer.emit({
+          type: "file-drop-over",
+          id: target.id,
+          paths: ["/Home/a"],
+          point: { x: 1, y: 2 },
+          external: false,
+        }),
+      ).toEqual({ type: "ignored" });
+      expect(calls).toEqual(phase === "accepts" ? ["accepts"] : ["accepts", "over"]);
+    }
   });
 
   test("stop-propagation halts widget bubbling without implying prevent-default", () => {

@@ -85,6 +85,7 @@ export interface ToyShellFrame {
 
 export interface MakeWallpaperHostOpts {
   id: string;
+  profile: "scene" | "blit";
   pointerEvents?: "auto" | "none";
 }
 

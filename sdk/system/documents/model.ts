@@ -1,0 +1,319 @@
+// Renderer-neutral document identity, draft, dirty-state, and close policy.
+// Browser title menus, file pickers, dialogs, recents, rename controls, and
+// export presentation remain in document-window.ts.
+
+import type { Dispose } from "../../gui/widget-kernel.ts";
+import type { Menu, Window } from "../../gui/toolkit.ts";
+import { windowSystem } from "../../gui/internal/widgets/window.ts";
+import { authorizeDocumentClose } from "./internal/document-close-lifecycle.ts";
+import { followById } from "../files/follow.ts";
+import type { AppVfs } from "../files/internal/vfs-instance.ts";
+import { appFolderIcon } from "../files/internal/vfs-instance.ts";
+import {
+  applyWindowDocumentDirty,
+  isWindowDocumentEdited,
+  setWindowCloseAction,
+  setWindowClosePrompt,
+  setWindowDocumentDirtyApplier,
+  setWindowDocumentEdited,
+} from "../windows/internal/window-policy-state.ts";
+
+export type DocWin = Window;
+
+export interface ExporterCfg {
+  formats: string[] | ((win: DocWin) => string[]);
+  build: (win: DocWin, formatId: string) => Promise<unknown>;
+}
+
+export interface DocumentCfg {
+  /** Public document helpers default to the selected desktop filesystem.
+   * Direct model callers supply their composition-owned VFS explicitly. */
+  vfs?: AppVfs;
+  type?: string;
+  appLabel: string;
+  fileIcon?: string;
+  folderIcon?: string;
+  draftBody?: unknown | (() => unknown);
+  open: (path: string) => unknown;
+  beforeClose?: (win: DocWin) => void | Promise<void>;
+  newDocument?: (win: DocWin) => unknown;
+  exporter?: ExporterCfg;
+  /** The app's own items after the built-in ones, made fresh as the menu
+   *  opens (a Card ▸ submenu, Print…). */
+  extraMenuItems?: (win: DocWin) => Menu[];
+}
+
+interface VfsListEntry {
+  id?: string;
+  type: string;
+  name: string;
+}
+
+export type DocumentDraftConfirmation = "confirmed" | "canceled" | "unavailable";
+
+export interface SemanticDocumentPolicyServices {
+  /** Native destructive confirmation is an explicit semantic capability.
+   * `unavailable` fails closed and never means confirmation. */
+  confirmDeleteDraft(input: {
+    readonly appLabel: string;
+    readonly path: string;
+    readonly edited: boolean;
+  }): Promise<DocumentDraftConfirmation>;
+  setDirty?(win: Window, dirty: boolean): void;
+  notePath?(path: string | null): void;
+  reportError(error: unknown): void;
+}
+
+export const DOCUMENT_LIBRARY_ROOT = "/Home/Library";
+const pendingRestoredEdited = new WeakMap<AppVfs, Map<string, Set<string>>>();
+
+function restoredEditedIds(documentCfg: DocumentCfg, create: boolean): Set<string> | null {
+  const vfs = requiredVfs(documentCfg);
+  let byApp = pendingRestoredEdited.get(vfs);
+  if (!byApp && create) {
+    byApp = new Map();
+    pendingRestoredEdited.set(vfs, byApp);
+  }
+  let ids = byApp?.get(documentCfg.appLabel);
+  if (!ids && create) {
+    ids = new Set();
+    byApp!.set(documentCfg.appLabel, ids);
+  }
+  return ids ?? null;
+}
+
+export function consumeRestoredDocumentEdited(documentCfg: DocumentCfg, id: string): boolean {
+  const ids = restoredEditedIds(documentCfg, false);
+  if (!ids?.delete(id)) return false;
+  discardEmptyRestoredEditedScope(documentCfg, ids);
+  return true;
+}
+
+function discardEmptyRestoredEditedScope(documentCfg: DocumentCfg, ids: Set<string>): void {
+  if (ids.size !== 0) return;
+  const vfs = requiredVfs(documentCfg);
+  const byApp = pendingRestoredEdited.get(vfs);
+  byApp?.delete(documentCfg.appLabel);
+  if (byApp?.size === 0) pendingRestoredEdited.delete(vfs);
+}
+
+function requiredVfs(documentCfg: DocumentCfg): AppVfs {
+  if (!documentCfg.vfs) throw new Error("Document policy requires an instance-owned VFS");
+  return documentCfg.vfs;
+}
+
+export function draftsDir(appLabel: string): string {
+  return `${DOCUMENT_LIBRARY_ROOT}/${appLabel}/Drafts`;
+}
+
+export async function ensureDraftsDir(documentCfg: DocumentCfg): Promise<string> {
+  const vfs = requiredVfs(documentCfg);
+  const { appLabel, folderIcon } = documentCfg;
+  const segments = ["Home", "Library", appLabel, "Drafts"];
+  const iconedIndex = segments.length - 2;
+  let current = "";
+  for (let index = 0; index < segments.length; index++) {
+    current += `/${segments[index]}`;
+    if (current === "/Home") continue;
+    const options =
+      folderIcon && index === iconedIndex ? { icon: appFolderIcon(folderIcon) } : undefined;
+    try {
+      await vfs.mkdir(current, options);
+    } catch (error) {
+      const code = (error as { code?: string } | undefined)?.code;
+      if (code !== "EEXIST" && code !== "EISDIR") throw error;
+    }
+  }
+  return draftsDir(appLabel);
+}
+
+export async function nextDraftName(appLabel: string, vfs: AppVfs): Promise<string> {
+  let entries: VfsListEntry[] = [];
+  try {
+    entries = (await vfs.list(draftsDir(appLabel))) as VfsListEntry[];
+  } catch {
+    entries = [];
+  }
+  const used = new Set(entries.map((entry) => entry.name));
+  if (!used.has("Draft")) return "Draft";
+  for (let number = 2; number < 10_000; number++) {
+    const candidate = `Draft ${number}`;
+    if (!used.has(candidate)) return candidate;
+  }
+  return `Draft ${Date.now()}`;
+}
+
+export async function createDraft(documentCfg: DocumentCfg): Promise<string> {
+  const vfs = requiredVfs(documentCfg);
+  const directory = await ensureDraftsDir(documentCfg);
+  const name = await nextDraftName(documentCfg.appLabel, vfs);
+  const path = `${directory}/${name}`;
+  const body =
+    typeof documentCfg.draftBody === "function" ? documentCfg.draftBody() : documentCfg.draftBody;
+  await vfs.write(path, body as object);
+  return path;
+}
+
+export async function currentPath(
+  win: { instanceKey(): string | number | null | undefined },
+  vfs: Pick<AppVfs, "pathFor">,
+): Promise<string | null> {
+  const id = win.instanceKey();
+  if (!id) return null;
+  try {
+    return await vfs.pathFor(String(id));
+  } catch {
+    return null;
+  }
+}
+
+export function isDraftPath(
+  documentCfg: Pick<DocumentCfg, "appLabel">,
+  path: string | null,
+): path is string {
+  if (!path || !documentCfg.appLabel) return false;
+  return path.startsWith(`${draftsDir(documentCfg.appLabel)}/`);
+}
+
+function defaultDraftBody(documentCfg: DocumentCfg): unknown {
+  const body =
+    typeof documentCfg.draftBody === "function" ? documentCfg.draftBody() : documentCfg.draftBody;
+  return (body as { body?: unknown } | null | undefined)?.body;
+}
+
+export async function restoreDrafts(documentCfg: DocumentCfg): Promise<number> {
+  const vfs = requiredVfs(documentCfg);
+  const directory = draftsDir(documentCfg.appLabel);
+  let entries: VfsListEntry[];
+  try {
+    entries = (await vfs.list(directory)) as VfsListEntry[];
+  } catch {
+    return 0;
+  }
+  const initialBody = defaultDraftBody(documentCfg);
+  let opened = 0;
+  for (const entry of entries) {
+    if (entry.type === "folder") continue;
+    const path = `${directory}/${entry.name}`;
+    let restoredId: string | null = null;
+    try {
+      const record = (await vfs.read(path)) as { id?: string; body?: unknown };
+      if (record.id && record.body !== initialBody) {
+        restoredId = record.id;
+        restoredEditedIds(documentCfg, true)!.add(record.id);
+      }
+    } catch (error) {
+      // Preserve the browser policy: an unreadable row remains present and is
+      // opened, while the read failure is diagnostic rather than fabricated
+      // content or identity.
+      console.warn("[document] restoreDrafts read failed:", error);
+    }
+    try {
+      await documentCfg.open(path);
+      opened++;
+    } catch (error) {
+      if (restoredId) {
+        const ids = restoredEditedIds(documentCfg, false);
+        ids?.delete(restoredId);
+        if (ids) discardEmptyRestoredEditedScope(documentCfg, ids);
+      }
+      throw error;
+    }
+  }
+  return opened;
+}
+
+export function markDocumentEdited(win: DocWin): void {
+  if (isWindowDocumentEdited(win)) return;
+  setWindowDocumentEdited(win, true);
+  void applyWindowDocumentDirty(win);
+}
+
+/** Apply the shared accepted-close draft disposition. Confirmation and the
+ * concrete window teardown remain composition-owned. */
+export async function removeDocumentDraft(
+  win: Window,
+  documentCfg: DocumentCfg,
+  current: () => boolean = () => true,
+): Promise<boolean> {
+  if (!current()) return false;
+  const vfs = requiredVfs(documentCfg);
+  const path = await currentPath(win, vfs);
+  if (!current()) return false;
+  if (!isDraftPath(documentCfg, path)) return false;
+  if (isWindowDocumentEdited(win)) await vfs.moveToTrash(path);
+  else await vfs.remove(path);
+  return true;
+}
+
+/** Install finite document policy on one semantic window. The host owns only
+ * confirmation presentation; draft/path/save/delete policy stays shared. */
+export function installSemanticDocumentPolicy(
+  win: Window,
+  documentCfg: DocumentCfg,
+  services: SemanticDocumentPolicyServices,
+): Dispose {
+  const vfs = requiredVfs(documentCfg);
+  const id = windowSystem(win).instanceKey();
+  if (!id) throw new Error("Document window requires an inode instance key");
+  let active = true;
+  let latestApply: object | null = null;
+
+  const applyDirty = async () => {
+    if (!active) return;
+    const receipt = {};
+    latestApply = receipt;
+    const path = await currentPath(win, vfs);
+    if (!active || latestApply !== receipt) return;
+    services.setDirty?.(win, isDraftPath(documentCfg, path) && isWindowDocumentEdited(win));
+    services.notePath?.(path);
+  };
+  const applyDirtyObserved = () => void applyDirty().catch(services.reportError);
+
+  if (consumeRestoredDocumentEdited(documentCfg, String(id))) setWindowDocumentEdited(win, true);
+  setWindowDocumentDirtyApplier(win, applyDirty);
+  setWindowClosePrompt(win, async () => {
+    const path = await currentPath(win, vfs);
+    const draft = isDraftPath(documentCfg, path);
+    const edited = isWindowDocumentEdited(win);
+    return authorizeDocumentClose({
+      draft,
+      // Unlike the browser's established untouched-draft behavior, a native
+      // composition must explicitly confirm every destructive draft removal.
+      edited: draft || edited,
+      confirmDelete: async () =>
+        !!path &&
+        (await services.confirmDeleteDraft({ appLabel: documentCfg.appLabel, path, edited })) ===
+          "confirmed",
+      beforeClose: () => documentCfg.beforeClose?.(win),
+      current: () => active,
+    });
+  });
+  setWindowCloseAction(win, async () => {
+    if (!active) return "handled" as const;
+    await removeDocumentDraft(win, documentCfg, () => active);
+    if (!active) return "handled" as const;
+    return "continue-default" as const;
+  });
+
+  const unfollow = followById(vfs, String(id), {
+    onPath: applyDirtyObserved,
+    onGone: () => {
+      if (!active) return;
+      latestApply = null;
+      services.setDirty?.(win, false);
+      services.notePath?.(null);
+    },
+  });
+  applyDirtyObserved();
+
+  return () => {
+    if (!active) return;
+    active = false;
+    latestApply = null;
+    unfollow();
+    setWindowDocumentDirtyApplier(win, null);
+    setWindowClosePrompt(win, null);
+    setWindowCloseAction(win, null);
+  };
+}

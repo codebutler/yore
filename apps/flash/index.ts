@@ -5,14 +5,16 @@
 // realization stay renderer-private. The app driver owns only VFS and menus.
 
 import { Menu } from "../../sdk/gui/toolkit.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildFlashView, type FlashView } from "./view.ts";
 import { createFlashDriver, type FlashDriver } from "./flash-window.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   let driver: FlashDriver | null = null;
 
   const app = toolkitApp<FlashView>(
+    context,
     {
       app: "flash",
       title: "Flash",

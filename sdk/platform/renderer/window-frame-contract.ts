@@ -12,6 +12,7 @@ import type {
   WidgetKind,
   WindowFramePaperAppearance,
 } from "./types.ts";
+import type { CanvasPixels } from "./canvas-values-contract.ts";
 export type { WindowFramePaperAppearance, WindowFramePaperPalette } from "./types.ts";
 
 export type WindowFrameDispose = () => void;
@@ -304,6 +305,8 @@ export interface WindowFrameAppearance {
   readonly icon?: string | null;
   /** An image to use as its icon, by URL (null: none). */
   readonly iconImage?: string | null;
+  /** The window's own icon as pixels (a guest program's), shown where `iconImage` would be. */
+  readonly iconPixels?: CanvasPixels | null;
   /** What its taskbar button says (null: its title). */
   readonly taskLabel?: string | null;
 }

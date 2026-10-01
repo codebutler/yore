@@ -1,0 +1,130 @@
+import type { Window } from "../../../gui/toolkit.ts";
+import type { NormalWindowPresentationRequest } from "./semantic-window-mounts.ts";
+import { planInitialWindowSize } from "./window-size-plan.ts";
+import { CELL } from "./state.ts";
+
+export const DEFAULT_WIDTH = 600;
+export const DEFAULT_HEIGHT = 420;
+const snap = (value: number) => Math.round(value / CELL) * CELL;
+
+/** Original cascade policy; the mount owner supplies its own counter. */
+export function cascadePosition(index: number): { left: number; top: number } {
+  const step = index % 8;
+  return { left: snap(120 + step * 30), top: snap(80 + step * 30) };
+}
+
+type Geometry = { left: number; top: number; width: number; height: number };
+export interface WindowPlacementHost {
+  readonly mobile: boolean;
+  current(): boolean;
+  size(): { width: number; height: number };
+  observeSize(listener: (width: number, height: number) => void): () => void;
+  microtask(callback: () => void): void;
+  viewport(): { width: number; height: number };
+  nextPosition(): { left: number; top: number };
+  geometryKey(): string | null;
+  isSnapped(): boolean;
+  onGeometrySettled(listener: () => void): () => void;
+  readonly geometry: {
+    load(key: string): Geometry | null;
+    save(key: string, value: Geometry): void;
+  };
+}
+
+/** Original frame/content sizing and saved-size precedence. */
+export function initializeWindowSize(
+  appWindow: Window,
+  request: NormalWindowPresentationRequest,
+  host: WindowPlacementHost,
+): void {
+  const sizePlan = planInitialWindowSize(
+    { ...request, aspectBody: request.aspectBody ? "exact" : undefined },
+    snap,
+  );
+  if (sizePlan.frame) appWindow.setGeometry(sizePlan.frame);
+  let restoredSize = false;
+  if (request.geometryKey && !host.mobile) {
+    const saved = host.geometry.load(request.geometryKey);
+    if (saved) {
+      const geometry: Partial<Geometry> = {};
+      if (Number.isFinite(saved.left)) geometry.left = saved.left;
+      if (Number.isFinite(saved.top)) geometry.top = saved.top;
+      if (!request.noResize) {
+        if (Number.isFinite(saved.width)) geometry.width = saved.width;
+        if (Number.isFinite(saved.height)) geometry.height = saved.height;
+      }
+      appWindow.setGeometry(geometry);
+      restoredSize = geometry.width !== undefined || geometry.height !== undefined;
+    }
+  }
+  if (sizePlan.content && !restoredSize) {
+    const content = sizePlan.content;
+    const apply = () => {
+      if (host.current() && !host.mobile) appWindow.setBodySize(content.width, content.height);
+    };
+    const size = host.size();
+    if (size.width > 0 && size.height > 0) apply();
+    else {
+      const stop = host.observeSize((width, height) => {
+        if (width && height) {
+          stop();
+          apply();
+        }
+      });
+      appWindow.own(stop);
+    }
+  }
+  if (sizePlan.defaultFallback && !host.mobile && !request.noResize) {
+    host.microtask(() => {
+      if (!host.current()) return;
+      const authored = appWindow.authoredGeometry();
+      if (authored.width === null && authored.height === null) {
+        appWindow.setGeometry({ width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT });
+        console.warn(
+          `[mountWindow] "${request.app}/${request.title}" has no width/height — using ${DEFAULT_WIDTH}x${DEFAULT_HEIGHT} fallback. Pass {width, height} to the manifest.`,
+        );
+      }
+    });
+  }
+}
+
+/** Original saved-position, center and cascade ordering. */
+export function placeWindow(
+  appWindow: Window,
+  request: NormalWindowPresentationRequest,
+  host: WindowPlacementHost,
+): void {
+  const key = request.geometryKey;
+  if (key && !host.mobile)
+    appWindow.own(
+      host.onGeometrySettled(() => {
+        if (!host.current() || appWindow.frameState().maximized || host.isSnapped()) return;
+        const saveKey = host.geometryKey() || key;
+        const frame = appWindow.frame();
+        const size = host.size();
+        host.geometry.save(saveKey, {
+          left: frame.left,
+          top: frame.top,
+          width: frame.width || size.width,
+          height: frame.height || size.height,
+        });
+      }),
+    );
+  const placed = appWindow.authoredGeometry();
+  if (placed.left === null && placed.top === null) {
+    const seed = host.nextPosition();
+    appWindow.setGeometry(seed);
+    if (request.center) {
+      const stop = host.observeSize((width, height) => {
+        if (!width || !height || !host.current()) return;
+        const screen = host.viewport();
+        appWindow.setGeometry({
+          left: snap(Math.max(0, (screen.width - width) / 2)),
+          top: snap(Math.max(0, (screen.height - height) / 2)),
+        });
+        stop();
+      });
+      appWindow.own(stop);
+    }
+  }
+}

@@ -52,6 +52,11 @@ export const AFTER_RELEASE: readonly NotGenerated[] = [
  */
 export const TS_ONLY: readonly NotGenerated[] = [
   {
+    entry: "Window.setIconPixels",
+    reason:
+      "A window icon as raw pixels is for programs that produce pixels themselves (an emulator's guest windows); a Wren program names its icon with setIcon.",
+  },
+  {
     entry: "RichTextEditor.onPaste",
     reason:
       "The paste verdict must be answered while the browser's paste is still happening; a script's block runs on the program's own thread and answers too late.",

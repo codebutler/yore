@@ -120,7 +120,7 @@ export function createDosboxDriver(host: Box, window: Window): DosboxDriver {
     errorOverlay.display("none");
 
     try {
-      const canvas = new Canvas()
+      const canvas = new Canvas("worker")
         // The DOS framebuffer has no alpha (measured: min alpha 255).
         .opaque()
         .fill()

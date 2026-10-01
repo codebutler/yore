@@ -1,4 +1,7 @@
-import type { CanvasKit, TypefaceFontProvider } from "../../../vendor/canvaskit/canvaskit.cjs";
+import type {
+  SkiaApi as CanvasKit,
+  SkiaTypefaceFontProvider as TypefaceFontProvider,
+} from "./skia-api.ts";
 import type { NativeFontAssets } from "../font-assets.ts";
 import type { TypographyState } from "./types.ts";
 

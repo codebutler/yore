@@ -13,6 +13,7 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 
 import {
   add as addTray,
+  remove as removeTray,
   update as updateTray,
   flashActivity as flashTrayActivity,
   onClick as onTrayClick,
@@ -203,8 +204,24 @@ export function initNetwork() {
   onTrayClick(TRAY_ID, trayClick);
   onTrayContextMenu(TRAY_ID, trayContext);
   updateTray(TRAY_ID, { color: TRAY_COLOR.offline });
-  networkState.on((next: string) => onStateChange(next));
-  peerStats.on(() => updateTrayForState());
-  busOn<NetworkProgress>(TOPIC_NETWORK_PROGRESS, onProgress);
-  busOn(TOPIC_NETWORK_ACTIVITY, () => flashTrayActivity(TRAY_ID));
+  const stops = [
+    networkState.on((next: string) => onStateChange(next)),
+    peerStats.on(() => updateTrayForState()),
+    busOn<NetworkProgress>(TOPIC_NETWORK_PROGRESS, onProgress),
+    busOn(TOPIC_NETWORK_ACTIVITY, () => flashTrayActivity(TRAY_ID)),
+  ];
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    const failures: unknown[] = [];
+    for (const stop of [...stops.reverse(), dismissConnectToast, () => removeTray(TRAY_ID)]) {
+      try {
+        stop();
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    if (failures.length) throw new AggregateError(failures, "Network tray disposal failed");
+  };
 }

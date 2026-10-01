@@ -1,0 +1,1610 @@
+import { expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
+import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import { createSemanticGroupScope } from "../../gui/internal/semantic-group-scope.ts";
+import { recordingEnvironment } from "../../gui/test-environment.ts";
+import { WidgetNode } from "../../gui/widget-kernel.ts";
+import { Box } from "../../gui/internal/widgets/box.ts";
+import { Button } from "../../gui/internal/widgets/button.ts";
+import { Progress } from "../../gui/internal/widgets/progress.ts";
+import { Window } from "../../gui/internal/widgets/window.ts";
+import type { KeyInput, KeyboardRegistrationPort } from "../keyboard.ts";
+import { UiKeyboard } from "../ui-keyboard.ts";
+import type { UiEnvironmentServices } from "../ui-environment.ts";
+import { ManualUiScheduler } from "../ui-scheduler.ts";
+import { themePalette } from "../theme-palette.ts";
+import {
+  createSkiaDesktopEnvironment,
+  type SkiaDesktopEnvironmentOptions,
+} from "./skia-desktop-environment.ts";
+import { SkiaText } from "./skia-text.ts";
+
+const kit = await init({
+  locateFile: (name) =>
+    fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+
+function serviceFixture(
+  options: {
+    readonly width?: number;
+    readonly height?: number;
+    readonly scale?: number;
+    readonly surfacePixelWidth?: number;
+    readonly surfacePixelHeight?: number;
+    readonly reducedMotion?: boolean;
+    readonly preferencesRead?: () => void;
+    readonly preferencesSubscribe?: () => void;
+    readonly fontReady?: (roles: readonly ("ui" | "mono" | "display")[]) => Promise<void>;
+  } = {},
+) {
+  const scheduler = new ManualUiScheduler();
+  const keyboard = new UiKeyboard();
+  let keyboardRegistrations = 0;
+  let keyboardRegistrationDisposals = 0;
+  const keyboardServices: KeyboardRegistrationPort = {
+    push: keyboard.push,
+    pushRoute: (name, factory, registrationOptions) => {
+      keyboardRegistrations++;
+      const dispose = keyboard.pushRoute(name, factory, registrationOptions);
+      let disposed = false;
+      return () => {
+        if (disposed) return;
+        disposed = true;
+        keyboardRegistrationDisposals++;
+        dispose();
+      };
+    },
+  };
+  const services: Omit<UiEnvironmentServices, "geometry"> = {
+    preferences: {
+      read: () => {
+        options.preferencesRead?.();
+        return {
+          palette: themePalette("light"),
+          colorScheme: "light" as const,
+          reducedMotion: options.reducedMotion ?? true,
+        };
+      },
+      subscribe: () => {
+        options.preferencesSubscribe?.();
+        return () => {};
+      },
+    },
+    scheduler,
+    keyboard: keyboardServices,
+    assets: { read: async () => new Uint8Array() },
+    fonts: { ready: options.fontReady ?? (async () => {}) },
+  };
+  return {
+    services,
+    scheduler,
+    keyboard,
+    keyboardRegistrationCount: () => keyboardRegistrations,
+    keyboardRegistrationDisposalCount: () => keyboardRegistrationDisposals,
+  };
+}
+
+function key(
+  kind: "down" | "up",
+  value: string,
+  code: string,
+  options: Partial<Pick<KeyInput, "repeat" | "inText" | "inLocalControl">> = {},
+): KeyInput {
+  return {
+    kind,
+    key: value,
+    code,
+    keyCode: 0,
+    location: 0,
+    repeat: options.repeat ?? false,
+    shift: false,
+    alt: false,
+    ctrl: false,
+    meta: false,
+    inText: options.inText ?? false,
+    inLocalControl: options.inLocalControl,
+    composing: false,
+    preventDefault() {},
+    stopPropagation() {},
+    consume() {},
+  };
+}
+
+async function hostFixture(
+  serviceOptions: Parameters<typeof serviceFixture>[0] = {},
+  ownership: "owned" | "supplied" = "owned",
+  postDraw?: SkiaDesktopEnvironmentOptions["postDraw"],
+) {
+  const serviceHost = serviceFixture(serviceOptions);
+  const surfaceWidth =
+    serviceOptions.surfacePixelWidth ??
+    Math.ceil((serviceOptions.width ?? 12) * (serviceOptions.scale ?? 1));
+  const surfaceHeight =
+    serviceOptions.surfacePixelHeight ??
+    Math.ceil((serviceOptions.height ?? 8) * (serviceOptions.scale ?? 1));
+  const surface = kit.MakeSurface(surfaceWidth, surfaceHeight)!;
+  let surfaceReads = 0;
+  const hostSurface = {
+    getCanvas: () => {
+      surfaceReads++;
+      return surface.getCanvas();
+    },
+    flush: () => surface.flush(),
+    width: () => surface.width(),
+    height: () => surface.height(),
+  } as unknown as typeof surface;
+  const text = new SkiaText(kit, {});
+  const disposed: string[] = [];
+  const resource = <T>(value: T, name: string, dispose: () => void) =>
+    ownership === "owned"
+      ? ({
+          ownership,
+          value,
+          dispose: () => {
+            disposed.push(name);
+            dispose();
+          },
+        } as const)
+      : ({ ownership, value } as const);
+  const options: SkiaDesktopEnvironmentOptions = {
+    kit,
+    frame: {
+      surface: resource(hostSurface, "surface", () => surface.dispose()),
+      surfacePixels: { width: surfaceWidth, height: surfaceHeight },
+      geometry: {
+        width: serviceOptions.width ?? 12,
+        height: serviceOptions.height ?? 8,
+        scale: serviceOptions.scale ?? 1,
+      },
+    },
+    text: resource(text, "text", () => text.dispose()),
+    services: resource(serviceHost.services, "services", () => {
+      serviceHost.scheduler.dispose();
+      serviceHost.keyboard.dispose();
+    }),
+    postDraw,
+  };
+  const host = await createSkiaDesktopEnvironment(options);
+  return { ...serviceHost, surface, text, disposed, host, surfaceReads: () => surfaceReads };
+}
+
+function frameFixture(
+  {
+    width = 12,
+    height = 8,
+    scale = 1,
+    pixelWidth = Math.ceil(width * scale),
+    pixelHeight = Math.ceil(height * scale),
+  }: {
+    width?: number;
+    height?: number;
+    scale?: number;
+    pixelWidth?: number;
+    pixelHeight?: number;
+  } = {},
+  ownership: "owned" | "supplied" = "owned",
+) {
+  const surface = kit.MakeSurface(pixelWidth, pixelHeight)!;
+  let disposals = 0;
+  return {
+    surface,
+    target: {
+      surface:
+        ownership === "owned"
+          ? {
+              ownership,
+              value: surface,
+              dispose: () => {
+                disposals++;
+                surface.dispose();
+              },
+            }
+          : { ownership, value: surface },
+      surfacePixels: { width: pixelWidth, height: pixelHeight },
+      geometry: { width, height, scale },
+    } satisfies SkiaDesktopEnvironmentOptions["frame"],
+    disposals: () => disposals,
+  };
+}
+
+function pixel(surface: ReturnType<typeof kit.MakeSurface>, x: number, y = 4) {
+  const image = surface!.makeImageSnapshot();
+  try {
+    return Array.from(
+      image.readPixels(x, y, {
+        width: 1,
+        height: 1,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      })!,
+    );
+  } finally {
+    image.delete();
+  }
+}
+
+test("multi-root host composes authored z, preserves mount options, and clears retired roots", async () => {
+  const current = await hostFixture();
+  const lower = new Box()
+    .w(8)
+    .h(8)
+    .bg({ rgb: [255, 0, 0], opacity: 1 });
+  const upper = new Box()
+    .w(8)
+    .h(8)
+    .bg({ rgb: [0, 0, 255], opacity: 1 });
+  const scope = createSemanticGroupScope();
+  const lowerMount = current.host.environment.mount(lower, {
+    semanticGroupScope: scope,
+  });
+  const upperMount = current.host.environment.mount(upper);
+  const lowerTree = current.host.renderer.tree(lower.id);
+  const upperTree = current.host.renderer.tree(upper.id);
+  const other = recordingEnvironment();
+  try {
+    expect(() => other.environment.mount(new Box(), { semanticGroupScope: scope })).toThrow(
+      "another input-routing domain",
+    );
+    current.host.renderer.command(upperTree, {
+      type: "window-frame",
+      id: upper.id,
+      command: { type: "set-geometry", geometry: { left: 4 } },
+    });
+    expect(current.scheduler.pending).toBe(1);
+    current.scheduler.advance(0);
+    expect(pixel(current.surface, 1)).toEqual([255, 0, 0, 255]);
+    expect(pixel(current.surface, 5)).toEqual([0, 0, 255, 255]);
+    expect(current.scheduler.pending).toBe(0);
+
+    current.host.renderer.command(lowerTree, {
+      type: "window-frame",
+      id: lower.id,
+      command: { type: "set-geometry", geometry: { zIndex: 2 } },
+    });
+    current.scheduler.advance(0);
+    expect(pixel(current.surface, 5)).toEqual([255, 0, 0, 255]);
+    expect(
+      current.host.renderer.command(lowerTree, {
+        type: "window-frame",
+        id: lower.id,
+        command: { type: "read-authored-geometry" },
+      }),
+    ).toMatchObject({
+      type: "window-frame",
+      result: { type: "authored-geometry", geometry: { zIndex: 2 } },
+    });
+
+    current.host.renderer.command(lowerTree, {
+      type: "window-frame",
+      id: lower.id,
+      command: { type: "set-geometry", geometry: { zIndex: null } },
+    });
+    current.scheduler.advance(0);
+    expect(pixel(current.surface, 5)).toEqual([0, 0, 255, 255]);
+
+    upperMount.dispose();
+    current.scheduler.advance(0);
+    expect(pixel(current.surface, 10)).toEqual([...themePalette("light").background.rgb, 255]);
+    lowerMount.dispose();
+    current.scheduler.advance(0);
+    expect(pixel(current.surface, 1)).toEqual([...themePalette("light").background.rgb, 255]);
+    expect(current.host.rootCount).toBe(0);
+  } finally {
+    other.environment.dispose();
+    current.host.dispose();
+  }
+  expect(current.disposed).toEqual(["surface", "text", "services"]);
+});
+
+test("desktop Skia broker owns one semantic route across roots and rejects direct key ingress", async () => {
+  const current = await hostFixture({ width: 240, height: 160 });
+  const firstButton = new Button().w(40).h(24);
+  const secondButton = new Button().w(40).h(24);
+  const firstWindow = new Window({
+    frame: {
+      name: "first-broker-window",
+      width: 100,
+      height: 80,
+      noTitlebar: true,
+      noResize: true,
+    },
+  }).child(firstButton);
+  const secondWindow = new Window({
+    frame: {
+      name: "second-broker-window",
+      width: 100,
+      height: 80,
+      noTitlebar: true,
+      noResize: true,
+    },
+  }).child(secondButton);
+  let firstPresses = 0;
+  let firstShortcuts = 0;
+  let secondShortcuts = 0;
+  firstButton.onPress(() => {
+    firstPresses++;
+  });
+  let disposed = false;
+  try {
+    expect(current.host.renderer.inputConfig.keyboardDelivery).toBe("broker");
+    expect(current.keyboardRegistrationCount()).toBe(0);
+    const firstMount = current.host.environment.mount(firstWindow);
+    const secondMount = current.host.environment.mount(secondWindow);
+    expect(current.keyboardRegistrationCount()).toBe(1);
+    firstWindow.onKey((event) => {
+      if (event.key !== "1") return false;
+      firstShortcuts++;
+      return true;
+    });
+    secondWindow.onKey((event) => {
+      if (event.key !== "2") return false;
+      secondShortcuts++;
+      return true;
+    });
+
+    firstWindow.reveal(false).selectInputLead(true);
+    secondWindow.reveal(false).selectInputLead(false);
+    firstButton.focus();
+    const firstTree = current.host.renderer.tree(firstWindow.frameId());
+    expect(firstTree.focus).toBe(firstButton.id);
+
+    expect(() => current.host.renderer.key(firstTree, " ")).toThrow(
+      "Broker Skia keyboard input must be delivered through UiKeyboard",
+    );
+    expect(() =>
+      current.host.renderer.keySample(firstTree, {
+        kind: "down",
+        key: " ",
+        code: "Space",
+        repeat: false,
+        composing: false,
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      }),
+    ).toThrow("Broker Skia keyboard input must be delivered through UiKeyboard");
+    expect(firstTree.focus).toBe(firstButton.id);
+    expect(firstTree.keyPressed).toBeNull();
+    expect(firstPresses).toBe(0);
+
+    current.keyboard.dispatch(key("down", " ", "Space"));
+    expect(firstTree.keyPressed).toBe(firstButton.id);
+    current.keyboard.dispatch(key("up", " ", "Space"));
+    expect(firstTree.keyPressed).toBeNull();
+    expect(firstPresses).toBe(1);
+
+    firstWindow.selectInputLead(false);
+    secondWindow.selectInputLead(true);
+    current.keyboard.dispatch(key("down", "2", "Digit2"));
+    current.keyboard.dispatch(key("up", "2", "Digit2"));
+    expect(firstShortcuts).toBe(0);
+    expect(secondShortcuts).toBe(1);
+    expect(firstTree.focus).toBe(firstButton.id);
+
+    secondMount.dispose();
+    firstMount.dispose();
+    expect(current.keyboardRegistrationDisposalCount()).toBe(0);
+    current.host.dispose();
+    disposed = true;
+    expect(current.keyboardRegistrationDisposalCount()).toBe(1);
+  } finally {
+    if (!disposed) current.host.dispose();
+  }
+});
+
+test("desktop input roots expose exact reverse paint revisions and cancel while retiring", async () => {
+  const current = await hostFixture({ width: 40, height: 20 });
+  const lower = new Box().w(20).h(20);
+  const upper = new Box().w(20).h(20);
+  const phases: string[] = [];
+  upper.onPointerEvent((event) => phases.push(event.phase));
+  const lowerMount = current.host.environment.mount(lower);
+  const upperMount = current.host.environment.mount(upper);
+  const lowerTree = current.host.renderer.tree(lower.id);
+  const upperTree = current.host.renderer.tree(upper.id);
+  try {
+    const initial = current.host.inputRoots.snapshot();
+    expect(initial.roots.map((root) => root.rootId)).toEqual([upper.id, lower.id]);
+    const upperReceipt = initial.roots[0]!;
+    const frame = upperReceipt.measure();
+    expect(frame.current()).toBe(true);
+
+    current.host.renderer.command(lowerTree, {
+      type: "window-frame",
+      id: lower.id,
+      command: { type: "set-geometry", geometry: { zIndex: 3 } },
+    });
+    expect(initial.current()).toBe(false);
+    expect(frame.current()).toBe(false);
+    expect(current.host.inputRoots.snapshot().roots.map((root) => root.rootId)).toEqual([
+      lower.id,
+      upper.id,
+    ]);
+    const visibilitySnapshot = current.host.inputRoots.snapshot();
+    upperTree.visible = false;
+    upperTree.target.invalidate?.();
+    expect(visibilitySnapshot.current()).toBe(false);
+    expect(
+      current.host.inputRoots
+        .snapshot()
+        .roots.find((root) => root.rootId === upper.id)
+        ?.measure().visible,
+    ).toBe(false);
+    upperTree.visible = true;
+    upperTree.target.invalidate?.();
+
+    upperReceipt.pointer({
+      type: "down",
+      x: 2,
+      y: 2,
+      pointerId: 4,
+      button: 0,
+      buttons: 1,
+      streamCapture: "confirmed",
+    });
+    expect(phases).toEqual(["enter", "down"]);
+    expect(upperTree.presentationPath).toEqual([upper.id]);
+    expect(upperTree.pointerLifetimes.has(4)).toBe(true);
+    const release = current.host.inputRoots.onRootRetiring((root) => {
+      if (root !== upperReceipt) return;
+      expect(root.current()).toBe(false);
+      expect(root.pointer({ type: "move", x: 2, y: 2, pointerId: 4, buttons: 1 })).toBe(false);
+      current.host.inputRoots.cancelPointer(root, 4);
+      expect(upperTree.presentationPath).toEqual([]);
+      expect(upperTree.pointerPresentation).toBeNull();
+      expect(upperTree.pointerLifetimes.has(4)).toBe(false);
+      throw new Error("retirement observer failed");
+    });
+    expect(() => upperMount.dispose()).toThrow("retirement observer failed");
+    release();
+    expect(phases).toEqual(["enter", "down", "leave", "cancel"]);
+    expect(current.host.rootCount).toBe(1);
+    expect(() => current.host.renderer.tree(upper.id)).toThrow();
+  } finally {
+    lowerMount.dispose();
+    current.host.dispose();
+  }
+});
+
+test("Skia window metadata and z geometry are closed and transactional", async () => {
+  const current = await hostFixture();
+  const root = new Box().w(4).h(4);
+  const mount = current.host.environment.mount(root);
+  const tree = current.host.renderer.tree(root.id);
+  try {
+    expect(() =>
+      current.host.renderer.command(tree, {
+        type: "window-frame",
+        id: root.id,
+        command: {
+          type: "set-geometry",
+          geometry: { left: 3, zIndex: 1.5 },
+        },
+      }),
+    ).toThrow("finite integer");
+    expect(
+      current.host.renderer.command(tree, {
+        type: "window-frame",
+        id: root.id,
+        command: { type: "read-authored-geometry" },
+      }),
+    ).toMatchObject({
+      type: "window-frame",
+      result: {
+        type: "authored-geometry",
+        geometry: { left: null, zIndex: null },
+      },
+    });
+    for (const identity of [
+      { app: "calc", classNames: "native-looking" },
+      { app: "calc", trayId: "tray-calc" },
+      { app: "calc", startClosed: true },
+      { app: "calc", userClosed: true },
+      { app: "calc", startClosed: "yes" as unknown as boolean },
+      { app: "calc", userClosed: 1 as unknown as boolean },
+      { app: "calc", nativeRole: "dialog" },
+    ])
+      expect(() =>
+        current.host.renderer.command(tree, {
+          type: "window-frame",
+          id: root.id,
+          command: { type: "configure", identity },
+        }),
+      ).toThrow();
+    expect(tree.identity).toBeNull();
+    current.host.renderer.command(tree, {
+      type: "window-frame",
+      id: root.id,
+      command: {
+        type: "configure",
+        identity: {
+          app: "calc",
+          instanceKey: 2,
+          classNames: "",
+          startClosed: false,
+        },
+      },
+    });
+    expect(tree.identity).toEqual({ app: "calc", instanceKey: 2 });
+
+    let nested = false;
+    root.onWindowFrameEvent((event) => {
+      if (event.event.type !== "geometry-settled" || nested) return;
+      nested = true;
+      current.host.renderer.command(tree, {
+        type: "window-frame",
+        id: root.id,
+        command: { type: "set-geometry", geometry: { zIndex: 7 } },
+      });
+    });
+    current.host.renderer.command(tree, {
+      type: "window-frame",
+      id: root.id,
+      command: { type: "set-geometry", geometry: { left: 2, zIndex: 3 } },
+    });
+    expect(
+      current.host.renderer.command(tree, {
+        type: "window-frame",
+        id: root.id,
+        command: { type: "read-authored-geometry" },
+      }),
+    ).toMatchObject({
+      type: "window-frame",
+      result: {
+        type: "authored-geometry",
+        geometry: { left: 2, zIndex: 7 },
+      },
+    });
+    expect(current.scheduler.pending).toBeGreaterThan(0);
+    current.scheduler.advance(0);
+    expect(current.scheduler.pending).toBe(0);
+  } finally {
+    mount.dispose();
+    current.host.dispose();
+  }
+});
+
+test("drawing-time root replacement aborts the stale frame and schedules the replacement", async () => {
+  let duringRead: (() => void) | null = null;
+  const current = await hostFixture({
+    reducedMotion: false,
+    preferencesRead: () => duringRead?.(),
+  });
+  const animated = new Box().w(12).h(8).child(new Progress());
+  const firstMount = current.host.environment.mount(animated);
+  let replacementMount: ReturnType<typeof current.host.environment.mount> | null = null;
+  duringRead = () => {
+    duringRead = null;
+    firstMount.dispose();
+    replacementMount = current.host.environment.mount(
+      new Box()
+        .w(12)
+        .h(8)
+        .bg({ rgb: [30, 60, 90], opacity: 1 }),
+    );
+  };
+  try {
+    expect(() => current.scheduler.advance(0)).toThrow(
+      "composition changed during frame observation",
+    );
+    expect(current.host.rootCount).toBe(1);
+    expect(current.scheduler.pending).toBe(1);
+    current.scheduler.advance(0);
+    expect(pixel(current.surface, 1)).toEqual([30, 60, 90, 255]);
+    expect(current.scheduler.pending).toBe(0);
+  } finally {
+    replacementMount?.dispose();
+    current.host.dispose();
+  }
+});
+
+test("a callback removing a later root is rejected before that stale root is observed", async () => {
+  let duringRead: (() => void) | null = null;
+  let reads = 0;
+  const current = await hostFixture({
+    reducedMotion: false,
+    preferencesRead: () => {
+      reads++;
+      duringRead?.();
+    },
+  });
+  const firstMount = current.host.environment.mount(new Box().w(6).h(8).child(new Progress()));
+  const laterMount = current.host.environment.mount(new Box().w(6).h(8).child(new Progress()));
+  reads = 0;
+  duringRead = () => {
+    duringRead = null;
+    laterMount.dispose();
+  };
+  try {
+    expect(() => current.scheduler.advance(0)).toThrow(
+      "composition changed during frame observation",
+    );
+    expect(reads).toBe(1);
+    expect(current.host.rootCount).toBe(1);
+    expect(current.scheduler.pending).toBe(1);
+  } finally {
+    firstMount.dispose();
+    current.host.dispose();
+  }
+});
+
+test("recursive drawing is rejected and disposal during observation defers native cleanup", async () => {
+  let duringRead: (() => void) | null = null;
+  const recursive = await hostFixture({
+    reducedMotion: false,
+    preferencesRead: () => duringRead?.(),
+  });
+  const recursiveMount = recursive.host.environment.mount(
+    new Box().w(12).h(8).child(new Progress()),
+  );
+  duringRead = () => {
+    duringRead = null;
+    recursive.host.drawNow();
+  };
+  try {
+    expect(() => recursive.scheduler.advance(0)).toThrow("drawing is already in progress");
+    expect(recursive.surfaceReads()).toBe(0);
+    recursive.host.drawNow();
+    expect(recursive.surfaceReads()).toBe(1);
+  } finally {
+    recursiveMount.dispose();
+    recursive.host.dispose();
+  }
+
+  let disposeDuringRead: (() => void) | null = null;
+  const disposed = await hostFixture({
+    reducedMotion: false,
+    preferencesRead: () => disposeDuringRead?.(),
+  });
+  disposed.host.environment.mount(new Box().w(12).h(8).child(new Progress()));
+  disposeDuringRead = () => {
+    disposeDuringRead = null;
+    disposed.host.dispose();
+  };
+  expect(() => disposed.scheduler.advance(0)).toThrow("environment is disposed");
+  expect(disposed.surfaceReads()).toBe(0);
+  expect(disposed.disposed).toEqual(["surface", "text", "services"]);
+  disposed.host.dispose();
+});
+
+test("replacement admission disposal rejects before ownership transfer", async () => {
+  const current = await hostFixture();
+  const candidate = frameFixture();
+  const target = {
+    ...candidate.target,
+    surface: {
+      ownership: "owned" as const,
+      get value() {
+        current.host.dispose();
+        return candidate.surface;
+      },
+      dispose: () => {
+        if (candidate.target.surface.ownership === "owned") candidate.target.surface.dispose();
+      },
+    },
+  };
+  const result = current.host.replaceFrameTarget(target);
+  expect(result.status).toBe("rejected");
+  expect(candidate.disposals()).toBe(0);
+  target.surface.dispose();
+  expect(candidate.disposals()).toBe(1);
+  expect(current.disposed).toEqual(["surface", "text", "services"]);
+});
+
+test("frame replacement publishes one authoritative geometry and rejects overflow before transfer", async () => {
+  const current = await hostFixture({
+    width: 12,
+    height: 8,
+    scale: 1,
+    surfacePixelWidth: 24,
+    surfacePixelHeight: 16,
+  });
+  const root = new Box()
+    .w({ unit: "viewport-width", value: 100 })
+    .h({ unit: "viewport-height", value: 100 })
+    .bg({ rgb: [12, 34, 56], opacity: 1 });
+  const mount = current.host.environment.mount(root);
+  const tree = current.host.renderer.tree(root.id);
+  const publications: Array<{ width: number; height: number; scale: number }> = [];
+  const unsubscribe = current.host.environment.services.geometry.subscribe(() => {
+    publications.push(current.host.environment.services.geometry.read());
+  });
+  const next = frameFixture({ width: 10, height: 8, scale: 2, pixelWidth: 24, pixelHeight: 16 });
+  const invalid = frameFixture({
+    width: 13,
+    height: 8,
+    scale: 2,
+    pixelWidth: 24,
+    pixelHeight: 16,
+  });
+  try {
+    current.scheduler.advance(0);
+    const beforeReads = current.surfaceReads();
+    expect(tree.rect(root.id)).toMatchObject({ width: 12, height: 8 });
+
+    const installed = current.host.replaceFrameTarget(next.target);
+    expect(installed.status).toBe("installed");
+    if (installed.status !== "installed") throw installed.error;
+    expect(installed.terminalError).toBeUndefined();
+    expect(installed.receipt.current()).toBe(true);
+    expect(publications).toEqual([{ width: 10, height: 8, scale: 2 }]);
+    expect(current.disposed).toEqual(["surface"]);
+    expect(current.scheduler.pending).toBe(1);
+    expect(tree.rect(root.id)).toMatchObject({ width: 10, height: 8 });
+    current.scheduler.advance(0);
+    expect(current.surfaceReads()).toBe(beforeReads);
+    expect(pixel(next.surface, 19)).toEqual([12, 34, 56, 255]);
+    expect(pixel(next.surface, 21)).toEqual([...themePalette("light").background.rgb, 255]);
+
+    const rejected = current.host.replaceFrameTarget(invalid.target);
+    expect(rejected.status).toBe("rejected");
+    if (rejected.status !== "rejected") throw new Error("overflow unexpectedly installed");
+    expect(String(rejected.error)).toContain("requires 26x16 pixels; surface capacity is 24x16");
+    expect(invalid.disposals()).toBe(0);
+    invalid.surface.dispose();
+    expect(tree.rect(root.id)).toMatchObject({ width: 10, height: 8 });
+    expect(current.scheduler.pending).toBe(0);
+  } finally {
+    unsubscribe();
+    mount.dispose();
+    current.host.dispose();
+  }
+  expect(next.disposals()).toBe(1);
+});
+
+test("frame receipts identify the exact post-draw target and stale after replacement or disposal", async () => {
+  const receipts: Parameters<NonNullable<SkiaDesktopEnvironmentOptions["postDraw"]>>[0][] = [];
+  const current = await hostFixture({}, "owned", (receipt) => receipts.push(receipt));
+  const mount = current.host.environment.mount(
+    new Box()
+      .w(12)
+      .h(8)
+      .bg({ rgb: [70, 80, 90], opacity: 1 }),
+  );
+  const next = frameFixture();
+  try {
+    current.scheduler.advance(0);
+    expect(receipts).toHaveLength(1);
+    expect(receipts[0].current()).toBe(true);
+    expect(receipts[0].frame.surface).not.toBe(next.surface);
+
+    const installed = current.host.replaceFrameTarget(next.target);
+    expect(installed.status).toBe("installed");
+    if (installed.status !== "installed") throw installed.error;
+    expect(receipts[0].current()).toBe(false);
+    expect(installed.receipt.current()).toBe(true);
+    current.scheduler.advance(0);
+    expect(receipts.at(-1)).toBe(installed.receipt);
+    expect(receipts.at(-1)?.frame.surface).toBe(next.surface);
+
+    current.host.dispose();
+    expect(installed.receipt.current()).toBe(false);
+    expect(next.disposals()).toBe(1);
+  } finally {
+    mount.dispose();
+    current.host.dispose();
+  }
+});
+
+test("two roots continue on a replacement target without a second lifecycle owner", async () => {
+  const current = await hostFixture();
+  const left = current.host.environment.mount(
+    new Box()
+      .w(6)
+      .h(8)
+      .bg({ rgb: [120, 20, 30], opacity: 1 }),
+  );
+  const rightRoot = new Box()
+    .w(6)
+    .h(8)
+    .bg({ rgb: [20, 30, 120], opacity: 1 });
+  const right = current.host.environment.mount(rightRoot);
+  current.host.renderer.command(current.host.renderer.tree(rightRoot.id), {
+    type: "window-frame",
+    id: rightRoot.id,
+    command: { type: "set-geometry", geometry: { left: 6 } },
+  });
+  current.scheduler.advance(0);
+  const next = frameFixture();
+  const result = current.host.replaceFrameTarget(next.target);
+  expect(result.status).toBe("installed");
+  expect(current.host.rootCount).toBe(2);
+  current.scheduler.advance(0);
+  expect(pixel(next.surface, 2)).toEqual([120, 20, 30, 255]);
+  expect(pixel(next.surface, 9)).toEqual([20, 30, 120, 255]);
+  right.dispose();
+  left.dispose();
+  current.scheduler.advance(0);
+  expect(current.host.rootCount).toBe(0);
+  expect(current.scheduler.pending).toBe(0);
+  current.host.dispose();
+  expect(next.disposals()).toBe(1);
+});
+
+test("replacement and native cleanup are rejected during post-draw while disposal retains the frame", async () => {
+  const rejected = frameFixture();
+  let disposalState: string[] = [];
+  let replacement: ReturnType<
+    Awaited<ReturnType<typeof hostFixture>>["host"]["replaceFrameTarget"]
+  > | null = null;
+  let current!: Awaited<ReturnType<typeof hostFixture>>;
+  current = await hostFixture({}, "owned", (receipt) => {
+    expect(receipt.current()).toBe(true);
+    replacement = current.host.replaceFrameTarget(rejected.target);
+    expect(replacement.status).toBe("rejected");
+    current.host.dispose();
+    disposalState = [...current.disposed];
+    expect(receipt.frame.surface.getCanvas()).toBeDefined();
+  });
+  current.host.environment.mount(new Box().w(12).h(8));
+  current.scheduler.advance(0);
+  expect(replacement?.status).toBe("rejected");
+  expect(disposalState).toEqual([]);
+  expect(current.disposed).toEqual(["surface", "text", "services"]);
+  expect(rejected.disposals()).toBe(0);
+  if (rejected.target.surface.ownership === "owned") rejected.target.surface.dispose();
+  expect(rejected.disposals()).toBe(1);
+});
+
+test("post-draw failure closes the installed owner and reports cleanup without ambiguity", async () => {
+  let fail = false;
+  const current = await hostFixture({}, "owned", () => {
+    if (fail) throw new Error("post-draw failed");
+  });
+  current.host.environment.mount(new Box().w(12).h(8));
+  current.scheduler.advance(0);
+  const next = frameFixture();
+  const installed = current.host.replaceFrameTarget(next.target);
+  expect(installed.status).toBe("installed");
+  if (installed.status !== "installed") throw installed.error;
+  fail = true;
+  expect(() => current.scheduler.advance(0)).toThrow("post-draw failed");
+  expect(installed.receipt.current()).toBe(false);
+  expect(next.disposals()).toBe(1);
+  expect(current.disposed).toEqual(["surface", "text", "services"]);
+  expect(() => current.host.dispose()).not.toThrow();
+  expect(next.disposals()).toBe(1);
+});
+
+test("geometry publication owns the candidate before callbacks and is terminal on failure", async () => {
+  const throwing = await hostFixture();
+  const candidate = frameFixture({ width: 10, height: 7, pixelWidth: 10, pixelHeight: 7 });
+  const failure = new Error("geometry subscriber failed");
+  throwing.host.environment.services.geometry.subscribe(() => {
+    expect(throwing.host.environment.services.geometry.read()).toEqual({
+      width: 10,
+      height: 7,
+      scale: 1,
+    });
+    throw failure;
+  });
+  const result = throwing.host.replaceFrameTarget(candidate.target);
+  expect(result.status).toBe("installed");
+  if (result.status !== "installed") throw result.error;
+  expect(result.terminalError).toBe(failure);
+  expect(result.receipt.current()).toBe(false);
+  expect(candidate.disposals()).toBe(1);
+  expect(throwing.disposed).toEqual(["surface", "text", "services"]);
+  expect(() => throwing.host.drawNow()).toThrow("environment is disposed");
+
+  const disposing = await hostFixture();
+  const nested = frameFixture();
+  const installed = frameFixture({ width: 11, height: 8, pixelWidth: 11, pixelHeight: 8 });
+  let nestedResult: ReturnType<typeof disposing.host.replaceFrameTarget> | null = null;
+  let duringPublication: string[] = [];
+  disposing.host.environment.services.geometry.subscribe(() => {
+    nestedResult = disposing.host.replaceFrameTarget(nested.target);
+    disposing.host.dispose();
+    duringPublication = [...disposing.disposed];
+  });
+  const disposedResult = disposing.host.replaceFrameTarget(installed.target);
+  expect(disposedResult.status).toBe("installed");
+  expect(nestedResult?.status).toBe("rejected");
+  expect(duringPublication).toEqual([]);
+  expect(disposing.disposed).toEqual(["surface", "text", "services"]);
+  expect(installed.disposals()).toBe(1);
+  expect(nested.disposals()).toBe(0);
+  if (nested.target.surface.ownership === "owned") nested.target.surface.dispose();
+});
+
+test("geometry publication skips removed listeners, reaches later listeners, and rejects drawing", async () => {
+  const current = await hostFixture();
+  const calls: string[] = [];
+  let unsubscribeSecond = () => {};
+  current.host.environment.services.geometry.subscribe(() => {
+    calls.push("first");
+    unsubscribeSecond();
+    expect(() => current.host.drawNow()).toThrow(
+      "Skia desktop drawing is not allowed during host callbacks",
+    );
+  });
+  unsubscribeSecond = current.host.environment.services.geometry.subscribe(() => {
+    calls.push("removed");
+  });
+  current.host.environment.services.geometry.subscribe(() => {
+    calls.push("last");
+    expect(current.host.environment.services.geometry.read()).toEqual({
+      width: 10,
+      height: 7,
+      scale: 1,
+    });
+  });
+
+  const candidate = frameFixture({ width: 10, height: 7, pixelWidth: 10, pixelHeight: 7 });
+  const result = current.host.replaceFrameTarget(candidate.target);
+  expect(result.status).toBe("installed");
+  if (result.status !== "installed") throw result.error;
+  expect(result.terminalError).toBeUndefined();
+  expect(calls).toEqual(["first", "last"]);
+  expect(result.receipt.current()).toBe(true);
+
+  current.host.dispose();
+  expect(candidate.disposals()).toBe(1);
+});
+
+test("old cleanup failure is terminal, attempts every new owner, and never double-disposes", async () => {
+  const fixture = serviceFixture({ width: 12, height: 8 });
+  const initial = kit.MakeSurface(12, 8)!;
+  const text = new SkiaText(kit, {});
+  const retired: string[] = [];
+  const host = await createSkiaDesktopEnvironment({
+    kit,
+    frame: {
+      surface: {
+        ownership: "owned",
+        value: initial,
+        dispose: () => {
+          retired.push("old");
+          initial.dispose();
+          throw new Error("old cleanup failed");
+        },
+      },
+      surfacePixels: { width: 12, height: 8 },
+      geometry: { width: 12, height: 8, scale: 1 },
+    },
+    text: {
+      ownership: "owned",
+      value: text,
+      dispose: () => {
+        retired.push("text");
+        text.dispose();
+      },
+    },
+    services: {
+      ownership: "owned",
+      value: fixture.services,
+      dispose: () => {
+        retired.push("services");
+        fixture.scheduler.dispose();
+        fixture.keyboard.dispose();
+      },
+    },
+  });
+  const candidate = frameFixture();
+  const result = host.replaceFrameTarget(candidate.target);
+  expect(result.status).toBe("installed");
+  if (result.status !== "installed") throw result.error;
+  expect(result.terminalError).toBeInstanceOf(Error);
+  expect(retired).toEqual(["old", "text", "services"]);
+  expect(candidate.disposals()).toBe(1);
+  expect(() => host.dispose()).not.toThrow();
+  expect(retired).toEqual(["old", "text", "services"]);
+  expect(candidate.disposals()).toBe(1);
+});
+
+test("actual extent mismatch and allocation failure preserve the live target and caller ownership", async () => {
+  const current = await hostFixture();
+  const root = new Box()
+    .w(12)
+    .h(8)
+    .bg({ rgb: [11, 22, 33], opacity: 1 });
+  current.host.environment.mount(root);
+  current.scheduler.advance(0);
+  const before = pixel(current.surface, 1);
+
+  const mismatched = frameFixture({ pixelWidth: 12, pixelHeight: 8 });
+  const mismatch = current.host.replaceFrameTarget({
+    ...mismatched.target,
+    surfacePixels: { width: 11, height: 8 },
+    geometry: { width: 11, height: 8, scale: 1 },
+  });
+  expect(mismatch.status).toBe("rejected");
+  expect(String(mismatch.status === "rejected" ? mismatch.error : "")).toContain(
+    "does not match actual surface 12x8",
+  );
+  expect(mismatched.disposals()).toBe(0);
+
+  const unavailable = kit.MakeSurface(12, 8)!;
+  let unavailableDisposals = 0;
+  const unavailableTarget: SkiaDesktopEnvironmentOptions["frame"] = {
+    surface: {
+      ownership: "owned",
+      get value() {
+        throw new Error("allocation failed");
+      },
+      dispose: () => {
+        unavailableDisposals++;
+        unavailable.dispose();
+      },
+    },
+    surfacePixels: { width: 12, height: 8 },
+    geometry: { width: 12, height: 8, scale: 1 },
+  };
+  const allocationFailure = current.host.replaceFrameTarget(unavailableTarget);
+  expect(allocationFailure.status).toBe("rejected");
+  expect(String(allocationFailure.status === "rejected" ? allocationFailure.error : "")).toContain(
+    "allocation failed",
+  );
+  expect(unavailableDisposals).toBe(0);
+  current.host.drawNow();
+  expect(pixel(current.surface, 1)).toEqual(before);
+  expect(current.host.rootCount).toBe(1);
+
+  if (mismatched.target.surface.ownership === "owned") mismatched.target.surface.dispose();
+  if (unavailableTarget.surface.ownership === "owned") unavailableTarget.surface.dispose();
+  expect(unavailableDisposals).toBe(1);
+  current.host.dispose();
+});
+
+test("a supplied replacement is never disposed by the host", async () => {
+  const current = await hostFixture();
+  const supplied = frameFixture({}, "supplied");
+  const result = current.host.replaceFrameTarget(supplied.target);
+  expect(result.status).toBe("installed");
+  current.host.dispose();
+  expect(supplied.disposals()).toBe(0);
+  expect(supplied.surface.getCanvas()).toBeDefined();
+  supplied.surface.dispose();
+});
+
+test("invalid initial target fails before mount and still retires every acquired owner", async () => {
+  const fixture = serviceFixture();
+  const surface = kit.MakeSurface(12, 8)!;
+  const text = new SkiaText(kit, {});
+  const retired: string[] = [];
+  await expect(
+    createSkiaDesktopEnvironment({
+      kit,
+      frame: {
+        surface: {
+          ownership: "owned",
+          value: surface,
+          dispose: () => {
+            retired.push("surface");
+            surface.dispose();
+          },
+        },
+        surfacePixels: { width: 11, height: 8 },
+        geometry: { width: 11, height: 8, scale: 1 },
+      },
+      text: {
+        ownership: "owned",
+        value: text,
+        dispose: () => {
+          retired.push("text");
+          text.dispose();
+        },
+      },
+      services: {
+        ownership: "owned",
+        value: fixture.services,
+        dispose: () => {
+          retired.push("services");
+          fixture.scheduler.dispose();
+          fixture.keyboard.dispose();
+        },
+      },
+    }),
+  ).rejects.toThrow("does not match actual surface 12x8");
+  expect(retired).toEqual(["surface", "text", "services"]);
+});
+
+test("visible painter animation schedules frames and hidden or retired roots become idle", async () => {
+  const current = await hostFixture({ reducedMotion: false });
+  const root = new Box().w(12).h(8).child(new Progress());
+  const mount = current.host.environment.mount(root);
+  const tree = current.host.renderer.tree(root.id);
+  try {
+    current.scheduler.advance(0);
+    expect(current.scheduler.pending).toBe(1);
+    current.scheduler.advance(16);
+    expect(current.scheduler.pending).toBe(1);
+
+    tree.visible = false;
+    root.opacity(0.9).flush();
+    current.scheduler.advance(0);
+    expect(current.scheduler.pending).toBe(0);
+
+    tree.visible = true;
+    root.opacity(0.8).flush();
+    expect(current.scheduler.pending).toBe(1);
+    current.scheduler.advance(0);
+    expect(current.scheduler.pending).toBe(1);
+
+    mount.dispose();
+    current.scheduler.advance(0);
+    expect(current.scheduler.pending).toBe(0);
+  } finally {
+    current.host.dispose();
+  }
+});
+
+test("font/setup failure unwinds every owned resource while supplied resources survive disposal", async () => {
+  const roles: string[][] = [];
+  const failedServices = serviceFixture({
+    fontReady: async (required) => {
+      roles.push([...required]);
+    },
+    preferencesSubscribe: () => {
+      throw new Error("subscription failed");
+    },
+  });
+  const failedSurface = kit.MakeSurface(12, 8)!;
+  const failedText = new SkiaText(kit, {});
+  const disposed: string[] = [];
+  await expect(
+    createSkiaDesktopEnvironment({
+      kit,
+      frame: {
+        surface: {
+          ownership: "owned",
+          value: failedSurface,
+          dispose: () => {
+            disposed.push("surface");
+            failedSurface.dispose();
+            throw new Error("surface cleanup failed");
+          },
+        },
+        surfacePixels: { width: 12, height: 8 },
+        geometry: { width: 12, height: 8, scale: 1 },
+      },
+      text: {
+        ownership: "owned",
+        value: failedText,
+        dispose: () => {
+          disposed.push("text");
+          failedText.dispose();
+        },
+      },
+      services: {
+        ownership: "owned",
+        value: failedServices.services,
+        dispose: () => {
+          disposed.push("services");
+          failedServices.scheduler.dispose();
+          failedServices.keyboard.dispose();
+        },
+      },
+    }),
+  ).rejects.toBeInstanceOf(AggregateError);
+  expect(roles).toEqual([["ui", "mono", "display"]]);
+  expect(disposed).toEqual(["surface", "text", "services"]);
+
+  const supplied = await hostFixture({}, "supplied");
+  supplied.host.dispose();
+  supplied.host.dispose();
+  expect(supplied.disposed).toEqual([]);
+  expect(supplied.surface.getCanvas()).toBeDefined();
+  supplied.surface.dispose();
+  supplied.text.dispose();
+  supplied.scheduler.dispose();
+  supplied.keyboard.dispose();
+});
+
+test("failed root admission leaves the host reusable and disposal errors retire every owner once", async () => {
+  const reusable = await hostFixture();
+  expect(() => reusable.host.environment.mount(new WidgetNode("web-view"))).toThrow(
+    "rejected initial-snapshot widget",
+  );
+  expect(reusable.host.rootCount).toBe(0);
+  expect(reusable.scheduler.pending).toBe(0);
+  const accepted = reusable.host.environment.mount(new Box().w(2).h(2));
+  expect(reusable.host.rootCount).toBe(1);
+  accepted.dispose();
+  reusable.host.dispose();
+
+  const services = serviceFixture({ width: 4, height: 4 });
+  const surface = kit.MakeSurface(4, 4)!;
+  const text = new SkiaText(kit, {});
+  const retired: string[] = [];
+  const host = await createSkiaDesktopEnvironment({
+    kit,
+    frame: {
+      surface: {
+        ownership: "owned",
+        value: surface,
+        dispose: () => {
+          retired.push("surface");
+          surface.dispose();
+          throw new Error("surface teardown failed");
+        },
+      },
+      surfacePixels: { width: 4, height: 4 },
+      geometry: { width: 4, height: 4, scale: 1 },
+    },
+    text: {
+      ownership: "owned",
+      value: text,
+      dispose: () => {
+        retired.push("text");
+        text.dispose();
+        throw new Error("text teardown failed");
+      },
+    },
+    services: {
+      ownership: "owned",
+      value: services.services,
+      dispose: () => {
+        retired.push("services");
+        services.scheduler.dispose();
+        services.keyboard.dispose();
+      },
+    },
+  });
+  expect(() => host.dispose()).toThrow(AggregateError);
+  expect(retired).toEqual(["surface", "text", "services"]);
+  expect(() => host.dispose()).not.toThrow();
+  expect(retired).toEqual(["surface", "text", "services"]);
+});
+
+async function acquiredHostFixture(
+  hooks: {
+    acquire?: () => void;
+    present?: () => void;
+    release?: () => void;
+    postDraw?: SkiaDesktopEnvironmentOptions["postDraw"];
+  } = {},
+) {
+  const services = serviceFixture();
+  const text = new SkiaText(kit, {});
+  const events: string[] = [];
+  const surfaces: ReturnType<typeof kit.MakeSurface>[] = [];
+  const host = await createSkiaDesktopEnvironment({
+    kit,
+    text: { ownership: "owned", value: text, dispose: () => text.dispose() },
+    services: { ownership: "supplied", value: services.services },
+    presentation: {
+      geometry: {
+        surfacePixels: { width: 12, height: 8 },
+        geometry: { width: 12, height: 8, scale: 1 },
+      },
+      acquireFrame(geometry) {
+        const id = surfaces.length;
+        events.push(`acquire:${id}`);
+        const surface = kit.MakeSurface(
+          geometry.surfacePixels.width,
+          geometry.surfacePixels.height,
+        )!;
+        surfaces.push(surface);
+        try {
+          hooks.acquire?.();
+        } catch (error) {
+          surface.dispose();
+          throw error;
+        }
+        return {
+          surface,
+          present() {
+            events.push(`present:${id}`);
+            hooks.present?.();
+          },
+          release() {
+            events.push(`release:${id}`);
+            surface.dispose();
+            hooks.release?.();
+          },
+        };
+      },
+    },
+    postDraw: hooks.postDraw,
+  });
+  return {
+    ...services,
+    host,
+    events,
+    surfaces,
+    dispose() {
+      host.dispose();
+      services.scheduler.dispose();
+      services.keyboard.dispose();
+    },
+  };
+}
+
+test("frame-local acquisition paints fresh surfaces and releases exact receipts without idle acquisitions", async () => {
+  const receipts: Parameters<NonNullable<SkiaDesktopEnvironmentOptions["postDraw"]>>[0][] = [];
+  const painted: number[][] = [];
+  const current = await acquiredHostFixture({
+    postDraw: (receipt) => {
+      receipts.push(receipt);
+      painted.push(pixel(receipt.frame.surface, 2));
+    },
+  });
+  try {
+    const root = new Box()
+      .w(12)
+      .h(8)
+      .bg({ rgb: [12, 34, 56], opacity: 1 });
+    current.host.environment.mount(root);
+    current.host.inputRoots.snapshot().roots[0].measure();
+    expect(current.events).toEqual([]);
+    current.scheduler.advance(0);
+    expect(current.events).toEqual(["acquire:0", "present:0", "release:0"]);
+    expect(receipts[0].current()).toBe(false);
+    expect(receipts[0].frame.surface).toBe(current.surfaces[0]!);
+    current.scheduler.advance(0);
+    expect(current.events).toHaveLength(3);
+    root.w(10);
+    current.scheduler.advance(0);
+    expect(current.events).toEqual([
+      "acquire:0",
+      "present:0",
+      "release:0",
+      "acquire:1",
+      "present:1",
+      "release:1",
+    ]);
+    expect(receipts[1].frame.surface).not.toBe(receipts[0].frame.surface);
+    expect(receipts[1].current()).toBe(false);
+    expect(painted).toEqual([
+      [12, 34, 56, 255],
+      [12, 34, 56, 255],
+    ]);
+  } finally {
+    current.dispose();
+  }
+});
+
+test("acquired frame release runs immediately after paint failure without presenting", async () => {
+  const failure = new Error("paint failed");
+  const current = await acquiredHostFixture();
+  try {
+    current.host.renderer.drawSurface = () => {
+      throw failure;
+    };
+    expect(() => current.host.drawNow()).toThrow(failure);
+    expect(current.events).toEqual(["acquire:0", "release:0"]);
+  } finally {
+    current.dispose();
+  }
+});
+
+test("acquisition remains guarded against recursive draws and geometry mutation", async () => {
+  let current!: Awaited<ReturnType<typeof acquiredHostFixture>>;
+  current = await acquiredHostFixture({
+    acquire: () => {
+      expect(() => current.host.drawNow()).toThrow("drawing is already in progress");
+      expect(() =>
+        current.host.updateGeometry({
+          geometry: { width: 4, height: 4, scale: 1 },
+          surfacePixels: { width: 4, height: 4 },
+        }),
+      ).toThrow("geometry update is not allowed during host callbacks");
+    },
+  });
+  try {
+    current.host.drawNow();
+    expect(current.events).toEqual(["acquire:0", "present:0", "release:0"]);
+  } finally {
+    current.dispose();
+  }
+});
+
+test("disposal during acquisition releases returned frame without painting or presenting", async () => {
+  let current!: Awaited<ReturnType<typeof acquiredHostFixture>>;
+  let paints = 0;
+  current = await acquiredHostFixture({ acquire: () => current.host.dispose() });
+  current.host.renderer.drawSurface = () => {
+    paints++;
+  };
+  try {
+    expect(() => current.host.drawNow()).toThrow("disposed during acquisition");
+    expect(paints).toBe(0);
+    expect(current.events).toEqual(["acquire:0", "release:0"]);
+  } finally {
+    current.dispose();
+  }
+});
+
+test("post-paint disposal cancels presentation but releases the exact frame", async () => {
+  let current!: Awaited<ReturnType<typeof acquiredHostFixture>>;
+  current = await acquiredHostFixture({ postDraw: () => current.host.dispose() });
+  try {
+    current.host.drawNow();
+    expect(current.events).toEqual(["acquire:0", "release:0"]);
+  } finally {
+    current.dispose();
+  }
+});
+
+test("present failure still releases and retires the host", async () => {
+  const failure = new Error("native geometry revision changed");
+  const current = await acquiredHostFixture({
+    present: () => {
+      throw failure;
+    },
+  });
+  try {
+    expect(() => current.host.drawNow()).toThrow(failure);
+    expect(current.events).toEqual(["acquire:0", "present:0", "release:0"]);
+    expect(() => current.host.drawNow()).toThrow("disposed");
+  } finally {
+    current.dispose();
+  }
+});
+
+test("paint and release failures retain both errors and release only once", async () => {
+  const paint = new Error("paint failed");
+  const release = new Error("release failed");
+  const current = await acquiredHostFixture({
+    release: () => {
+      throw release;
+    },
+  });
+  current.host.renderer.drawSurface = () => {
+    throw paint;
+  };
+  try {
+    let failure: unknown;
+    try {
+      current.host.drawNow();
+    } catch (error) {
+      failure = error;
+    }
+    expect(failure).toBeInstanceOf(AggregateError);
+    expect((failure as AggregateError).errors).toEqual([paint, release]);
+    expect(current.events).toEqual(["acquire:0", "release:0"]);
+    current.host.dispose();
+    expect(current.events).toHaveLength(2);
+  } finally {
+    current.dispose();
+  }
+});
+
+test("persistent geometry updates require no drawable and unchanged geometry does not redraw", async () => {
+  const current = await acquiredHostFixture();
+  try {
+    const next = {
+      geometry: { width: 10, height: 6, scale: 2 },
+      surfacePixels: { width: 20, height: 12 },
+    };
+    let notifications = 0;
+    current.host.environment.services.geometry.subscribe(() => notifications++);
+    current.host.updateGeometry(next);
+    expect(current.events).toEqual([]);
+    expect(notifications).toBe(1);
+    expect(current.host.environment.services.geometry.read()).toEqual(next.geometry);
+    current.scheduler.advance(0);
+    expect(current.events).toEqual(["acquire:0", "present:0", "release:0"]);
+    current.host.updateGeometry(next);
+    current.scheduler.advance(0);
+    expect(notifications).toBe(1);
+    expect(current.events).toHaveLength(3);
+  } finally {
+    current.dispose();
+  }
+});
+
+test("failed acquisition owns no renderer receipt and never attempts presentation", async () => {
+  const failure = new Error("acquire failed before returning a receipt");
+  const current = await acquiredHostFixture({
+    acquire: () => {
+      throw failure;
+    },
+  });
+  let paints = 0;
+  current.host.renderer.drawSurface = () => {
+    paints++;
+  };
+  try {
+    expect(() => current.host.drawNow()).toThrow(failure);
+    expect(current.events).toEqual(["acquire:0"]);
+    expect(paints).toBe(0);
+  } finally {
+    current.dispose();
+  }
+});
+
+test("release remains guarded and cannot recursively acquire another drawable", async () => {
+  let current!: Awaited<ReturnType<typeof acquiredHostFixture>>;
+  current = await acquiredHostFixture({
+    release: () => {
+      expect(() => current.host.drawNow()).toThrow("drawing is already in progress");
+    },
+  });
+  try {
+    current.host.drawNow();
+    expect(current.events).toEqual(["acquire:0", "present:0", "release:0"]);
+  } finally {
+    current.dispose();
+  }
+});
+
+test("static frame replacement still rejects the same supplied surface identity", async () => {
+  let receipt: Parameters<NonNullable<SkiaDesktopEnvironmentOptions["postDraw"]>>[0] | undefined;
+  const current = await hostFixture({}, "supplied", (value) => {
+    receipt = value;
+  });
+  try {
+    current.host.drawNow();
+    const original = receipt!;
+    const result = current.host.replaceFrameTarget({
+      ...original.frame,
+      surface: { ownership: "supplied", value: original.frame.surface },
+    });
+    expect(result.status).toBe("rejected");
+    if (result.status !== "rejected") throw new Error("same identity unexpectedly installed");
+    expect(String(result.error)).toContain("requires a distinct surface");
+    expect(original.current()).toBe(true);
+  } finally {
+    current.host.dispose();
+    current.surface.dispose();
+    current.text.dispose();
+    current.scheduler.dispose();
+    current.keyboard.dispose();
+  }
+});
+
+test("post-draw failure releases the exact acquired frame without presentation", async () => {
+  const failure = new Error("post-draw failed before native presentation");
+  const current = await acquiredHostFixture({
+    postDraw: () => {
+      throw failure;
+    },
+  });
+  try {
+    expect(() => current.host.drawNow()).toThrow(failure);
+    expect(current.events).toEqual(["acquire:0", "release:0"]);
+    expect(() => current.host.drawNow()).toThrow("disposed");
+  } finally {
+    current.dispose();
+  }
+});
+
+test("acquired surface capacity mismatch releases before touching its canvas", async () => {
+  const services = serviceFixture();
+  const text = new SkiaText(kit, {});
+  let releases = 0;
+  let canvasReads = 0;
+  let presentations = 0;
+  const host = await createSkiaDesktopEnvironment({
+    kit,
+    text: { ownership: "owned", value: text, dispose: () => text.dispose() },
+    services: { ownership: "supplied", value: services.services },
+    presentation: {
+      geometry: {
+        surfacePixels: { width: 12, height: 8 },
+        geometry: { width: 12, height: 8, scale: 1 },
+      },
+      acquireFrame() {
+        const surface = kit.MakeSurface(10, 8)!;
+        return {
+          surface: {
+            width: () => surface.width(),
+            height: () => surface.height(),
+            getCanvas: () => {
+              canvasReads++;
+              return surface.getCanvas();
+            },
+          } as typeof surface,
+          present: () => {
+            presentations++;
+          },
+          release: () => {
+            releases++;
+            surface.dispose();
+          },
+        };
+      },
+    },
+  });
+  try {
+    expect(() => host.drawNow()).toThrow("does not match actual surface 10x8");
+    expect(releases).toBe(1);
+    expect(canvasReads).toBe(0);
+    expect(presentations).toBe(0);
+  } finally {
+    host.dispose();
+    services.scheduler.dispose();
+    services.keyboard.dispose();
+  }
+});

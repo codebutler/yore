@@ -13,7 +13,10 @@ export function installDesktopEnvironment(environment: UiEnvironment): () => voi
   if (selected) throw new Error("Desktop UI is already initialized");
   if (environment.disposed) throw new Error("Cannot install a disposed UI environment");
   selected = environment;
+  let active = true;
   return () => {
+    if (!active) return;
+    active = false;
     if (selected === environment) selected = null;
   };
 }

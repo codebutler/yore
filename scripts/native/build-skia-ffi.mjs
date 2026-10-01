@@ -1,0 +1,121 @@
+// Native build tooling only. Runtime loads the verified local dylib offline.
+import { mkdirSync, readFileSync, writeFileSync, renameSync, rmSync } from "node:fs";
+import { resolve, join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { verifyArtifacts, verifyNativeSource } from "./build-skia-dependencies.mjs";
+const repository = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const hash = (path) => createHash("sha256").update(readFileSync(path)).digest("hex");
+export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi") }) {
+  if (process.platform !== "darwin" || process.arch !== "arm64")
+    throw new Error("The native Metal binding currently requires macOS arm64");
+  cache = resolve(cache);
+  sdl = resolve(sdl);
+  output = resolve(output);
+  const source = join(cache, "skia");
+  verifyNativeSource(source);
+  const manifest = JSON.parse(readFileSync(join(cache, "verified-manifest.json"), "utf8"));
+  verifyArtifacts(cache, manifest);
+  const pin = JSON.parse(readFileSync(join(repository, "vendor/skia/manifest.json"), "utf8"));
+  if (manifest.sourceCommit !== pin.commit || manifest.patchSha256 !== pin.patch.sha256)
+    throw new Error("Native Skia build provenance differs from the repository pin");
+  const archives = manifest.artifacts.filter(
+    (entry) => entry.path.startsWith("skia/") && entry.path.endsWith(".a"),
+  );
+  if (!archives.some((entry) => entry.path.endsWith("/libskia.a")))
+    throw new Error("Missing Skia library");
+  for (const entry of archives)
+    if (hash(join(cache, entry.path)) !== entry.sha256)
+      throw new Error(`Changed native archive: ${entry.path}`);
+  const native = join(repository, "sdk/platform/native/skia");
+  const inputs = [
+    "abi.h",
+    "bindings.cc",
+    "metal.mm",
+    "../macos-helper/native-input-sdl.cc",
+    "../macos-helper/native-input-sdl.h",
+    "../macos-helper/native-input-codec.h",
+  ].map((name) => join(native, name));
+  const inputHashes = Object.fromEntries(inputs.map((path) => [path, hash(path)]));
+  mkdirSync(output, { recursive: true });
+  const library = join(output, "libyore-skia.dylib");
+  const temporaryLibrary = join(output, `libyore-skia.${process.pid}.tmp.dylib`);
+  const args = [
+    "clang++",
+    "-std=c++20",
+    "-O2",
+    "-DNDEBUG",
+    "-fPIC",
+    "-dynamiclib",
+    "-fobjc-arc",
+    "-fvisibility=hidden",
+    "-DSK_GANESH",
+    "-DSK_METAL",
+    "-DSK_UNICODE_ICU_IMPLEMENTATION",
+    "-mmacosx-version-min=14.0",
+    "-I" + source,
+    "-I" + join(sdl, "include"),
+    join(native, "bindings.cc"),
+    join(native, "metal.mm"),
+    join(native, "../macos-helper/native-input-sdl.cc"),
+    ...archives.map((entry) => join(cache, entry.path)),
+    "-L" + join(sdl, "lib"),
+    "-lSDL3",
+    "-Wl,-rpath," + join(sdl, "lib"),
+  ];
+  for (const framework of [
+    "Metal",
+    "MetalKit",
+    "QuartzCore",
+    "Cocoa",
+    "CoreFoundation",
+    "CoreGraphics",
+    "CoreText",
+    "ImageIO",
+  ])
+    args.push("-framework", framework);
+  args.push("-Wl,-install_name," + library, "-o", temporaryLibrary);
+  writeFileSync(
+    join(output, "build-command.json"),
+    JSON.stringify(["xcrun", ...args], null, 2) + "\n",
+  );
+  const result = spawnSync("xcrun", args, { encoding: "utf8" });
+  writeFileSync(join(output, "build.log"), result.stdout + result.stderr);
+  if (result.status !== 0) {
+    rmSync(temporaryLibrary, { force: true });
+    throw new Error(result.stderr || String(result.error));
+  }
+  for (const [path, before] of Object.entries(inputHashes))
+    if (hash(path) !== before) {
+      rmSync(temporaryLibrary, { force: true });
+      throw new Error(`Native source changed during compilation: ${path}`);
+    }
+  renameSync(temporaryLibrary, library);
+  const provenance = {
+    schema: 1,
+    abi: 1,
+    skia: manifest.sourceCommit,
+    patch: manifest.patchSha256,
+    inputs: inputHashes,
+    archives,
+    sdl: { path: join(sdl, "lib/libSDL3.dylib"), sha256: hash(join(sdl, "lib/libSDL3.dylib")) },
+    library: { path: library, sha256: hash(library) },
+  };
+  writeFileSync(join(output, "manifest.json"), JSON.stringify(provenance, null, 2) + "\n");
+  return provenance;
+}
+if (import.meta.main) {
+  const args = process.argv.slice(2);
+  const option = (name) => {
+    const index = args.indexOf(name);
+    return index < 0 ? undefined : args[index + 1];
+  };
+  const cache = option("--cache"),
+    sdl = option("--sdl");
+  if (!cache || !sdl)
+    throw new Error(
+      "Usage: bun scripts/native/build-skia-ffi.mjs --cache <verified-native-cache> --sdl <SDL-install> [--output <directory>]",
+    );
+  console.log(JSON.stringify(buildSkiaFfi({ cache, sdl, output: option("--output") }), null, 2));
+}

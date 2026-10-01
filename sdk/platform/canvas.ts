@@ -123,8 +123,19 @@ export function dataUrlFromPixels(data: CanvasPixels): string {
   return scratch.toDataURL();
 }
 
+const pixelUrls = new WeakMap<CanvasPixels, string>();
+/** `dataUrlFromPixels`, encoded once per pixels value (a glyph repaints often;
+ *  a program that changes its image hands over a new value). */
+export function cachedDataUrlFromPixels(data: CanvasPixels): string {
+  let url = pixelUrls.get(data);
+  if (url === undefined) pixelUrls.set(data, (url = dataUrlFromPixels(data)));
+  return url;
+}
+
 /** Decode an image source into a renderer-neutral image value. */
 export function decodeImage(src: string): Promise<CanvasImage> {
+  if (typeof Image === "undefined")
+    return Promise.reject(new Error("decodeImage: source requires a browser image decoder"));
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () =>

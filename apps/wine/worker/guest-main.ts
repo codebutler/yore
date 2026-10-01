@@ -151,6 +151,8 @@ interface Renderer {
   _paintResizeOutline(): void;
   invalidate(hwnd: number): void;
   handleMouseDown(x: number, y: number, button: number, opts?: { doubleClick?: boolean }): void;
+  /** Receives one line per routing decision the renderer makes for a press. */
+  onInputTrace?: (what: string) => void;
   /** The guest owner of a top-level window (GWL_HWNDPARENT), or 0. */
   _windowOwnerHwnd?(win: GuestWin): number;
   handleMouseMove(x: number, y: number): void;
@@ -253,6 +255,8 @@ interface View {
   /** The transferred bitmap has been sized at least once. */
   sized: boolean;
   lastTitle: string | null;
+  /** The HICON last narrated as this window's taskbar icon (0 = none). */
+  lastIcon: number | null;
   lastX: number | null;
   lastY: number | null;
   /** The guest window is minimized (its Yore window is in the taskbar). Kept so
@@ -261,6 +265,9 @@ interface View {
   /** The renderer surface over `canvas`, built on first paint. */
   surface?: CanvasSurface;
 }
+
+/** A taskbar button's icon size (Win98's small icon). */
+const SHELL_ICON_PX = 16;
 
 export function createGuestMain(scope: unknown): (data: unknown) => void {
   const ws = scope as WorkerScope;
@@ -345,6 +352,28 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   let uplink: Uplink | null = null;
 
   const exports = (): WineExports | null => wine?.instance?.exports ?? null;
+
+  // A guest HICON as SHELL_ICON_PX² straight RGBA (a fresh, transferable
+  // buffer), rasterized by the engine into one scratch block of guest memory.
+  let iconScratch = 0;
+  function rasterizeIcon(hIcon: number): ArrayBuffer | null {
+    const ex = exports();
+    const mem = wine?.memory;
+    if (
+      !ex?.icon_rasterize_rgba ||
+      !ex.guest_alloc ||
+      !ex.get_image_base ||
+      !ex.get_guest_base ||
+      !mem
+    )
+      return null;
+    const bytes = SHELL_ICON_PX * SHELL_ICON_PX * 4;
+    if (!iconScratch) iconScratch = ex.guest_alloc(bytes) >>> 0;
+    if (!iconScratch) return null;
+    const wa = (iconScratch - ex.get_image_base() + ex.get_guest_base()) >>> 0;
+    if (!ex.icon_rasterize_rgba(hIcon, SHELL_ICON_PX, wa)) return null;
+    return new Uint8Array(mem.buffer, wa, bytes).slice().buffer;
+  }
 
   // Clipboard bridge (worker half). The system EDIT control keeps ONE in-guest
   // plaintext buffer (patches/clipboard-exports.patch exposes it) shared by
@@ -600,6 +629,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           zombiePrimary.hwnd = win.hwnd;
           zombiePrimary.sized = false;
           zombiePrimary.lastTitle = null;
+          zombiePrimary.lastIcon = null;
           zombiePrimary.lastX = null;
           zombiePrimary.lastY = null;
           zombiePrimary.crop = contentCrop(win, mode);
@@ -619,6 +649,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
             crop,
             sized: false,
             lastTitle: null,
+            lastIcon: null,
             lastX: null,
             lastY: null,
             minimized: false,
@@ -684,6 +715,17 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         view.lastTitle = t;
         post({ type: "view-title", hwnd: win.hwnd, title: t });
       }
+      // The taskbar button shows the window's own icon, as Win98's does. The
+      // HICON changes when the program sets a new one, so compare handles.
+      const icon = exports()?.window_shell_icon?.(win.hwnd) ?? 0;
+      if (icon !== view.lastIcon) {
+        view.lastIcon = icon;
+        const rgba = icon ? rasterizeIcon(icon) : null;
+        post(
+          { type: "view-icon", hwnd: win.hwnd, width: SHELL_ICON_PX, height: SHELL_ICON_PX, rgba },
+          rgba ? [rgba] : undefined,
+        );
+      }
 
       paintView(r, win, view, crop);
     }
@@ -719,6 +761,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           view.hwnd = successor.hwnd;
           view.sized = false;
           view.lastTitle = null;
+          view.lastIcon = null;
           view.lastX = null;
           view.lastY = null;
           views.set(view.hwnd, view);
@@ -1216,6 +1259,13 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       w.renderer = r; // set before init so it won't create its own
       post({ type: "status", text: "Booting…" });
       await w.init(undefined);
+
+      // localStorage["yore.wine.userTrace"] (settings.ts wineUserTrace): the
+      // renderer's routing of each press, then USER's handling of it.
+      if (msg.userTrace) {
+        r.onInputTrace = (what) => console.log("[wine-input]", what);
+        w.instance?.exports.set_user_trace?.(msg.userTrace);
+      }
 
       post({ type: "status", text: "Loading PE…" });
       importSiblings(w, msg.siblings);

@@ -110,7 +110,7 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
   }
 
   // ── Analog face ──────────────────────────────────────────────────────
-  const face = new Canvas()
+  const face = new Canvas("scene")
     .backing(140, 140)
     .pixelated()
     .w(mobile ? viewportWidth(78) : 180)

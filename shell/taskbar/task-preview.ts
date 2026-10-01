@@ -19,8 +19,6 @@ import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";
 import { taskbarEdge } from "./edge.ts";
 import { previewCaptureEnabled } from "../../sdk/system/windows/internal/window-preview.ts";
-import { mirrorWindowOnCanvas, stopCanvasMirror } from "../../sdk/gui/canvas-surface.ts";
-import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 
 const HOVER_DELAY = 320;
 const MAX_W = 240;
@@ -81,7 +79,7 @@ export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null
 
   const hide = () => {
     // Release first: the mirror is what keeps a minimized window laid out.
-    if (thumbnail) stopCanvasMirror(thumbnail);
+    thumbnail?.stopMirror();
     if (!popover) return;
     popover.opacity(0).translate(0, 4).ariaHidden();
   };
@@ -91,17 +89,17 @@ export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null
     const titleWidget = new Span()
       .size(13)
       .lineHeight(1.1)
-      .foreground(foregroundColor(0.85))
+      .color(foregroundColor(0.85))
       .maxW(MAX_W)
       .clip()
       .ellipsis();
     title = titleWidget;
-    thumbnail = new Canvas().border(foregroundColor(0.15)).background(windowColor());
+    thumbnail = new Canvas("mirror").border(foregroundColor(0.15)).bg(windowColor());
     popover = new PreviewSurface()
       .flexCol()
       .gap(6)
       .p(8)
-      .background(windowColor())
+      .bg(windowColor())
       .border(foregroundColor(0.25))
       .shadow(rgbColor(0, 0, 0, 0.28), 0, 6, 22)
       .noPointer()
@@ -136,7 +134,7 @@ export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null
       if (!win || win.lifecycle !== "mounted") return;
       ensurePopover();
       if (!popover || !title || !thumbnail) return;
-      if (!mirrorWindowOnCanvas(thumbnail, windowSystem(win).frameId(), MAX_W, MAX_H)) return;
+      if (!thumbnail.mirrorWindow(win.frameId(), MAX_W, MAX_H)) return;
       title.text(win.taskLabel() || win.label() || win.name() || "Window");
       popover.opacity(1).translate(0, 0).ariaHidden(false);
       scheduleFrame(() => {
@@ -155,7 +153,7 @@ export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null
     if (hideTimer !== undefined) clearTimeout(hideTimer);
     // Explicit, though disposing the thumbnail would release it too: a held
     // mirror keeps a minimized window laid out and drawing.
-    if (thumbnail) stopCanvasMirror(thumbnail);
+    thumbnail?.stopMirror();
     popover?.dispose();
     popover = null;
   });

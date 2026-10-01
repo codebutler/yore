@@ -55,6 +55,11 @@ import type {
 } from "./pdf-viewer-contract.ts";
 import type { GlyphSpec } from "./glyph-contract.ts";
 import type { WebViewMessage } from "./web-view-contract.ts";
+import {
+  RENDERER_SNAPSHOT_ADMISSION,
+  type RendererSnapshotAdmission,
+} from "./renderer-admission.ts";
+import { RENDERER_ROOT_RETIREMENT } from "../desktop-input-routing.ts";
 import type {
   TerminalKey,
   TerminalMark,
@@ -100,6 +105,7 @@ import type { WindowFrameOptions, WindowFrameRendererContract } from "./window-f
 import type { KeyInput } from "../keyboard.ts";
 import type {
   CanvasImage,
+  CanvasKitSurfaceReceipt,
   CanvasPixels,
   CanvasTextGrid,
   CanvasWorkerTransfer,
@@ -108,6 +114,7 @@ export type {
   CanvasDither,
   CanvasCameraSurface,
   CanvasImage,
+  CanvasKitSurfaceReceipt,
   CanvasPixels,
   CanvasPixelEditor,
   CanvasTextGrid,
@@ -799,7 +806,24 @@ export interface CanvasSceneState {
 /** Native-canvas configuration that stays value-only in retained state. The
  * renderer owns the actual element and drawing surface; imperative callers
  * request that surface through CanvasSurfaceAction. */
+/** `unclaimed` is a canvas whose mode is not chosen yet (the toolkit Canvas
+ * claims lazily); a renderer lets it take one profile, once. `pixel` is the
+ * renderer-owned pixel editor (Sketchbook, Wren's `Canvas.pixelEditor`). */
+export type CanvasSurfaceProfile =
+  | "unclaimed"
+  | "scene"
+  | "blit"
+  | "pixel"
+  | "skia"
+  | "worker"
+  | "mirror"
+  | "camera";
+
 export interface CanvasSurfaceState {
+  /** Closed realization family claimed before the widget enters a renderer.
+   * A backend may admit individual profiles without claiming Canvas/WebGL
+   * parity. */
+  readonly profile: CanvasSurfaceProfile;
   readonly width?: number;
   readonly height?: number;
   readonly fixed: boolean;
@@ -937,6 +961,7 @@ export type CanvasSurfaceAction =
   | { readonly type: "pixel-read" }
   | { readonly type: "pixel-overlay"; readonly pixels: CanvasPixels }
   | { readonly type: "pixel-snapshot" }
+  | { readonly type: "borrow-skia-surface" }
   | { readonly type: "request-pointer-lock" }
   | { readonly type: "exit-pointer-lock" };
 
@@ -1154,6 +1179,7 @@ export type PaintRecipe =
   | "card-pile-clear"
   | "icon-grid"
   | "icon-grid-tile"
+  | "desktop-icon"
   | "playing-card"
   | "playing-card-back"
   | "card-status"
@@ -1348,7 +1374,7 @@ export interface SurfaceState {
   /** Keep the surface contents isolated from document CSS. */
   readonly shadow: boolean;
   /** Optional finite compatibility marker stamped by the renderer. */
-  readonly marker?: "context-menu";
+  readonly marker?: "context-menu" | "desktop";
   /** Theme-aware backdrop opacity, expressed as light/dark values. */
   readonly backdrop?: { readonly light: number; readonly dark: number };
 }
@@ -1866,6 +1892,7 @@ export type RenderResult =
   | { readonly type: "canvas-pixels"; readonly pixels: CanvasPixels }
   | { readonly type: "canvas-color"; readonly color: string }
   | { readonly type: "canvas-image"; readonly image: CanvasImage }
+  | { readonly type: "canvas-skia-surface"; readonly receipt: CanvasKitSurfaceReceipt }
   | { readonly type: "camera-frame"; readonly frame: CameraFrame }
   | {
       readonly type: "vector-canvas-measure";
@@ -1989,15 +2016,18 @@ export type WidgetEvent =
       readonly type: "file-drop-over";
       readonly id: WidgetId;
       readonly paths: readonly string[];
+      readonly itemId?: string;
+      readonly point?: { readonly x: number; readonly y: number };
       readonly external: boolean;
     }
+  | { readonly type: "file-drop-leave"; readonly id: WidgetId }
   | {
       readonly type: "file-drop";
       readonly id: WidgetId;
       /** Where it was dropped, in client coordinates. */
       readonly point: { readonly x: number; readonly y: number };
       readonly drop:
-        | { readonly type: "internal"; readonly paths: readonly string[] }
+        | { readonly type: "internal"; readonly paths: readonly string[]; readonly itemId?: string }
         | {
             readonly type: "external";
             readonly files: readonly ExternalDropFile[];
@@ -2466,6 +2496,7 @@ export type WidgetEventResponse =
   | {
       readonly type: "file-drag-start";
       readonly paths: readonly string[];
+      readonly itemId?: string;
       readonly export: FileDragExport | null;
     }
   | {
@@ -2579,6 +2610,14 @@ export interface NativeButtonKeyCorrelation {
   readonly phase: "down" | "up" | "cancel";
 }
 
+/** @internal Read-only identity of a held keyboard operation accepted by the shared
+ * mounted coordinator. Values are snapshots; renderers must not infer key
+ * policy from them. */
+export interface HeldKeyOperationReceipt {
+  readonly coordinator: "button" | "check" | "slider";
+  readonly operation: number;
+}
+
 export interface WidgetHostInputSink extends CheckHostInputContract, SliderHostInputContract {
   event(event: WidgetEvent): WidgetEventResponse;
   /** Tests a current physical retained path before a host performs a user
@@ -2587,6 +2626,8 @@ export interface WidgetHostInputSink extends CheckHostInputContract, SliderHostI
   observeFocus(observation: FocusObservation): void;
   resolveFocus(token: number, confirmed: boolean): void;
   key(sample: KeyInput): KeyDeliveryResult;
+  /** @internal Pure snapshot of the mounted coordinator's live ownership. */
+  heldKeyOperations(id: WidgetId): readonly HeldKeyOperationReceipt[];
   button(input: ButtonControlInput): ButtonControlResult;
   beginButtonOperation(
     id: WidgetId,
@@ -2602,6 +2643,10 @@ export interface WidgetRenderer<TTarget, TTree>
     SliderRendererContract<TTree>,
     WindowFrameRendererContract<TTree> {
   readonly inputConfig: RendererInputConfig;
+  /** @internal Pure preflight before initial ownership or subtree insertion effects. */
+  [RENDERER_SNAPSHOT_ADMISSION]?(request: RendererSnapshotAdmission<TTarget, TTree>): void;
+  /** @internal Last cancellation opportunity before shared input coordinators stop. */
+  [RENDERER_ROOT_RETIREMENT]?(tree: TTree): void;
   mount(
     root: RenderSnapshot,
     target: TTarget,

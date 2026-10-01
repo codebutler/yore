@@ -1,0 +1,139 @@
+import { describe, expect, test } from "bun:test";
+
+import type { UserFsBackend } from "./user-fs-contract.ts";
+
+export function defineUserFsConformance(label: string, createBackend: () => UserFsBackend) {
+  describe(`${label} userFS conformance`, () => {
+    test("keeps stable inode identity across overwrite and move", async () => {
+      const fs = createBackend();
+      try {
+        await fs.init();
+        await fs.mkdir("/Documents");
+        const created = await fs.write("/Documents/note.txt", {
+          type: "file",
+          body: "one",
+        });
+        const overwritten = await fs.write("/Documents/note.txt", {
+          type: "file",
+          body: "two",
+        });
+        expect(overwritten.id).toBe(created.id);
+        const moved = await fs.move("/Documents/note.txt", "/Documents/renamed.txt");
+        expect(moved.id).toBe(created.id);
+        expect(await fs.pathFor(created.id)).toBe("/Documents/renamed.txt");
+        expect((await fs.readById(created.id)).body).toBe("two");
+      } finally {
+        await fs.dispose();
+      }
+    });
+
+    test("preserves Blob parts and named forks in live and version records", async () => {
+      const fs = createBackend();
+      try {
+        await fs.init();
+        await fs.mkdir("/Files");
+        const created = await fs.write("/Files/classic.bin", {
+          type: "file",
+          blobs: [
+            new Blob([new Uint8Array([1, 2])], { type: "application/octet-stream" }),
+            new Blob([new Uint8Array([3])], { type: "application/octet-stream" }),
+          ],
+          forks: {
+            rsrc: new Blob([new Uint8Array([4, 5])], {
+              type: "application/x-mac-resource-fork",
+            }),
+          },
+          mime: "application/octet-stream",
+          size: 3,
+        });
+        await fs.patchById(created.id, {
+          blobs: [new Blob([new Uint8Array([9])])],
+        });
+        const versions = await fs.listVersionsById(created.id);
+        expect(versions).toHaveLength(1);
+        const prior = await fs.readVersionById(created.id, versions[0].vid);
+        const parts = prior?.snapshot.blobs as Blob[];
+        const forks = prior?.snapshot.forks as Record<string, Blob>;
+        expect(parts).toHaveLength(2);
+        expect([...new Uint8Array(await new Blob(parts).arrayBuffer())]).toEqual([1, 2, 3]);
+        expect(forks.rsrc.type).toBe("application/x-mac-resource-fork");
+        expect([...new Uint8Array(await forks.rsrc.arrayBuffer())]).toEqual([4, 5]);
+      } finally {
+        await fs.dispose();
+      }
+    });
+
+    test("restores content without moving the live inode", async () => {
+      const fs = createBackend();
+      try {
+        await fs.init();
+        await fs.mkdir("/Documents");
+        const created = await fs.write("/Documents/a.txt", { type: "file", body: "a" });
+        await fs.writeById(created.id, { type: "file", body: "b" });
+        await fs.renameById(created.id, { name: "b.txt" });
+        const [version] = await fs.listVersionsById(created.id);
+        const restored = await fs.restoreVersionById(created.id, version.vid);
+        expect(restored.id).toBe(created.id);
+        expect(restored.path).toBe("/Documents/b.txt");
+        expect(restored.body).toBe("a");
+        expect(await fs.listVersionsById(created.id)).toHaveLength(2);
+      } finally {
+        await fs.dispose();
+      }
+    });
+
+    test("clobber purges the replaced inode and its versions", async () => {
+      const fs = createBackend();
+      try {
+        await fs.init();
+        await fs.mkdir("/A");
+        const source = await fs.write("/A/source", { type: "file", body: "source" });
+        const destination = await fs.write("/A/destination", {
+          type: "file",
+          body: "old",
+        });
+        await fs.writeById(destination.id, { type: "file", body: "new" });
+        expect(await fs.listVersionsById(destination.id)).toHaveLength(1);
+        const moved = await fs.move("/A/source", "/A/destination");
+        expect(moved.id).toBe(source.id);
+        expect(await fs.statById(destination.id)).toBeNull();
+        expect(await fs.listVersionsById(destination.id)).toEqual([]);
+      } finally {
+        await fs.dispose();
+      }
+    });
+
+    test("rejects invalid destination without changing the source", async () => {
+      const fs = createBackend();
+      try {
+        await fs.init();
+        await fs.mkdir("/A");
+        const source = await fs.write("/A/source", { type: "file", body: "source" });
+        await expect(fs.move("/A/source", "/missing/destination")).rejects.toThrow(
+          "ENOENT: dst parent not found",
+        );
+        expect((await fs.stat("/A/source"))?.id).toBe(source.id);
+      } finally {
+        await fs.dispose();
+      }
+    });
+
+    test("does not version metadata-only or opted-out writes", async () => {
+      const fs = createBackend();
+      try {
+        await fs.init();
+        const record = await fs.write("/file", { type: "file", body: "same" });
+        await fs.patchById(record.id, { x: 12, y: 8 });
+        expect(await fs.listVersionsById(record.id)).toEqual([]);
+        await fs.writeById(record.id, {
+          type: "file",
+          body: "changed",
+          versioning: false,
+        });
+        expect(await fs.listVersionsById(record.id)).toEqual([]);
+      } finally {
+        await fs.dispose();
+      }
+    });
+  });
+}

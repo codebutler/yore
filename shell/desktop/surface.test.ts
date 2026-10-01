@@ -1,0 +1,124 @@
+import { expect, test } from "bun:test";
+import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
+import type { DesktopIconModel } from "../../sdk/platform/renderer/desktop-icon-contract.ts";
+import { desktopIconSurface } from "./surface.ts";
+
+const area = { left: 0, top: 0, right: 800, bottom: 500, width: 800, height: 500 };
+const bounds = { left: 672, top: 40, right: 760, bottom: 95, width: 88, height: 55 };
+const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
+function fixture() {
+  const host = recordingEnvironment(800);
+  const calls: unknown[] = [];
+  const surface = desktopIconSurface(host.environment, {
+    workingArea: () => area,
+    clampPosition: (p) => p,
+    onDesktopDrop: (paths, point) => {
+      calls.push(["import", paths, point]);
+    },
+  });
+  const model: DesktopIconModel = {
+    id: "computer",
+    name: "Computer",
+    glyph: "px-computer",
+    isAlias: false,
+    isBuiltin: true,
+    position: { x: 40, y: 40 },
+    onOpen: () => calls.push("open"),
+    onContextMenu: (point) => calls.push(["context", point]),
+    onReposition: (point) => calls.push(["position", point]),
+  };
+  surface.render([model]);
+  surface.root.flush();
+  const tile = surface.root.childNodes.find((node) => node.state.paint.recipe === "desktop-icon")!;
+  return { ...host, surface, tile, calls, model };
+}
+
+test("shared desktop single selection does not consume its double-click open handler", () => {
+  const f = fixture();
+  const press = {
+    type: "press",
+    id: f.tile.id,
+    button: 0,
+    clientX: 700,
+    clientY: 60,
+    clickCount: 1,
+    pointerType: "mouse",
+    bounds,
+    modifiers,
+  } as const;
+  f.renderer.emit(press);
+  expect(f.surface.selectedId()).toBe("computer");
+  expect(f.calls).toEqual([]);
+  f.renderer.emit({ ...press, clickCount: 2 });
+  expect(f.calls).toEqual(["open"]);
+  f.renderer.commandResults.push({ type: "rect", rect: bounds });
+  f.renderer.emit({
+    type: "context-press",
+    id: f.tile.id,
+    clientX: 710,
+    clientY: 70,
+    bounds,
+    modifiers,
+  });
+  expect(f.calls.at(-1)).toEqual(["context", { x: 710, y: 70 }]);
+  f.surface.dispose();
+  f.environment.dispose();
+});
+
+test("shared desktop commits furniture placement only after an actual accepted drop", () => {
+  const f = fixture();
+  const begin = () => {
+    f.renderer.commandResults.push({ type: "rect", rect: bounds });
+    return f.renderer.emit({ type: "file-drag-start", id: f.tile.id });
+  };
+  expect(begin()).toMatchObject({ type: "file-drag-start", paths: [], itemId: "computer" });
+  f.renderer.emit({ type: "file-drag-end", id: f.tile.id });
+  expect(f.calls).toEqual([]);
+  begin();
+  f.renderer.emit({
+    type: "file-drop-over",
+    id: f.surface.root.id,
+    paths: [],
+    itemId: "computer",
+    point: { x: 600, y: 120 },
+    external: false,
+  });
+  const slot = f.surface.root.childNodes[0].childNodes[0];
+  expect(slot.lifecycle).not.toBe("disposed");
+  f.renderer.emit({ type: "file-drop-leave", id: f.surface.root.id });
+  expect(slot.lifecycle).toBe("disposed");
+  f.renderer.emit({
+    type: "file-drop",
+    id: f.surface.root.id,
+    point: { x: 600, y: 120 },
+    drop: { type: "internal", paths: [], itemId: "computer" },
+  });
+  f.renderer.emit({ type: "file-drag-end", id: f.tile.id });
+  expect(f.calls).toEqual([["position", { x: 112, y: 120 }]]);
+  f.surface.dispose();
+  f.environment.dispose();
+});
+
+test("shared desktop imports real non-desktop paths and invalidates pending placement on disposal", () => {
+  const f = fixture();
+  f.renderer.emit({
+    type: "file-drop",
+    id: f.surface.root.id,
+    point: { x: 100, y: 200 },
+    drop: { type: "internal", paths: ["/Home/Documents/Notes"] },
+  });
+  expect(f.calls).toEqual([["import", ["/Home/Documents/Notes"], { x: 100, y: 200 }]]);
+  f.renderer.commandResults.push({ type: "rect", rect: bounds });
+  f.renderer.emit({ type: "file-drag-start", id: f.tile.id });
+  f.renderer.emit({
+    type: "file-drop",
+    id: f.surface.root.id,
+    point: { x: 600, y: 120 },
+    drop: { type: "internal", paths: [], itemId: "computer" },
+  });
+  f.surface.dispose();
+  f.renderer.emit({ type: "file-drag-end", id: f.tile.id });
+  expect(f.calls).toHaveLength(1);
+  expect(f.environment.mountedRoots).toBe(0);
+  f.environment.dispose();
+});

@@ -1,11 +1,12 @@
+import "../../sdk/system/apps/internal/app-service-test-fixture.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import type { Rect, WidgetId } from "../../sdk/platform/renderer/types.ts";
-import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
 import { Box } from "../../sdk/gui/toolkit.ts";
-import { installDesktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
-import { add, onContextMenu, remove, setPixels } from "../../sdk/system/tray.ts";
-import { createTray } from "./tray.ts";
+import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
+import { signal } from "../../sdk/std/signal.ts";
+import { add, remove, flashActivity } from "../../sdk/system/tray.ts";
+import { createTrayInstance } from "./tray-instance.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
 
@@ -13,15 +14,15 @@ function measured(rect: Rect) {
   return { type: "rect" as const, rect };
 }
 
-function installStub() {
-  return installDesktopEnvironment({
-    disposed: false,
-    services: {
-      preferences: {
-        read: () => ({ reducedMotion: true }),
-      },
-    },
-  } as unknown as UiEnvironment);
+function setup() {
+  const host = recordingEnvironment(1024, false);
+  const instance = createTrayInstance({
+    desktopEnvironment: () => host.environment,
+    isMobile: () => false,
+    isVertical: (edge) => edge === "left" || edge === "right",
+    taskbarEdge: signal("bottom"),
+  });
+  return { ...host, ...instance };
 }
 
 function contextPress(id: WidgetId) {
@@ -35,7 +36,7 @@ function contextPress(id: WidgetId) {
 }
 
 test("a tray icon with its own menu consumes the right-click before the taskbar menu", () => {
-  const uninstall = installStub();
+  const { createTray, environment } = setup();
   const parentHits: string[] = [];
   const iconHits: string[] = [];
   const parent = new Box().onRightClick(() => {
@@ -47,9 +48,12 @@ test("a tray icon with its own menu consumes the right-click before the taskbar 
   const mounted = parent.mount(renderer, "tray-menu");
   const bounds = { left: 0, top: 0, right: 18, bottom: 18, width: 18, height: 18 };
   try {
-    add({ id: "tray-menu-test", label: "Volume" });
-    onContextMenu("tray-menu-test", (sample) => {
-      iconHits.push(`${sample.x},${sample.y}`);
+    add({
+      id: "tray-menu-test",
+      label: "Volume",
+      onContextMenu: (sample) => {
+        iconHits.push(`${sample.x},${sample.y}`);
+      },
     });
     add({
       id: "tray-plain-test",
@@ -71,12 +75,12 @@ test("a tray icon with its own menu consumes the right-click before the taskbar 
     mounted.dispose();
     remove("tray-menu-test");
     remove("tray-plain-test");
-    uninstall();
+    environment.dispose();
   }
 });
 
 test("an icon re-added while it fades out replaces its old row at once", () => {
-  const uninstall = installStub();
+  const { createTray, environment } = setup();
   const tray = createTray();
   const mounted = tray.mount(new RecordingRenderer(), "tray-readd");
   try {
@@ -88,12 +92,12 @@ test("an icon re-added while it fades out replaces its old row at once", () => {
   } finally {
     mounted.dispose();
     remove("tray-readd-test");
-    uninstall();
+    environment.dispose();
   }
 });
 
 test("a raster tray icon renders its pixels on a canvas", () => {
-  const uninstall = installStub();
+  const { createTray, environment } = setup();
   const tray = createTray();
   const renderer = new RecordingRenderer();
   const mounted = tray.mount(renderer, "tray-pixels");
@@ -103,12 +107,44 @@ test("a raster tray icon renders its pixels on a canvas", () => {
   ];
   try {
     // A guest's notification icon (Wine's Shell_NotifyIcon) arrives as pixels.
-    add({ id: "tray-pixels-test", label: "mIRC" });
-    setPixels("tray-pixels-test", 2, 2, new Uint8Array(16).fill(255));
+    add({
+      id: "tray-pixels-test",
+      label: "mIRC",
+      pixels: { width: 2, height: 2, data: new Uint8ClampedArray(16).fill(255) },
+    });
     expect(kinds(tray)).toContain("canvas");
   } finally {
     mounted.dispose();
     remove("tray-pixels-test");
-    uninstall();
+    environment.dispose();
   }
+});
+
+test("tray teardown cancels bootstrap, activity, entrance and exit work without losing the shared model", () => {
+  const host = setup();
+  const tray = host.createTray();
+  const mounted = tray.mount(host.renderer, "tray-lifetime");
+  add({ id: "tray-lifetime", icon: "px-mail" });
+  host.finishBootstrap();
+  host.scheduler.advance(16);
+  expect(host.scheduler.pending).toBe(1);
+  mounted.dispose();
+  expect(host.scheduler.pending).toBe(0);
+  const rebuilt = host.createTray();
+  const mountedAgain = rebuilt.mount(host.renderer, "tray-rebuilt");
+  expect(rebuilt.childNodes.length).toBe(1);
+  host.finishBootstrap();
+  host.scheduler.advance(16);
+  host.scheduler.advance(16);
+  flashActivity("tray-lifetime");
+  add({ id: "tray-enter", icon: "px-mail" });
+  remove("tray-lifetime");
+  expect(host.scheduler.pending).toBe(3);
+  mountedAgain.dispose();
+  expect(host.scheduler.pending).toBe(0);
+  const patches = host.renderer.batches.length;
+  host.scheduler.advance(500);
+  expect(host.renderer.batches.length).toBe(patches);
+  remove("tray-enter");
+  host.environment.dispose();
 });

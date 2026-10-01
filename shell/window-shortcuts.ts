@@ -10,20 +10,19 @@ import { desktopEnvironment } from "../sdk/system/environment/internal/ui-enviro
 // menus push above this, so they only see the keys we don't claim.
 
 import { pushHandler, isTextInput } from "../sdk/system/keyboard.ts";
-import { activateWindow, listWindowHandles } from "../sdk/system/windows/internal/index.ts";
-import { frameStateFor } from "../sdk/system/windows/internal/semantic-window.ts";
+import { activateWindow, listSemanticWindows } from "../sdk/system/windows/internal/index.ts";
 import { minimizeWindow } from "../sdk/system/windows.ts";
-import type { WindowHandle } from "../sdk/platform/window.ts";
+import type { Window } from "../sdk/gui/toolkit.ts";
 
 function activeWindow() {
   // Read the active presentation flag, matching the old `.active` query.
   // `activeWindowHandle()` intentionally follows focus history and may still
   // return a window after a desktop click has stripped its active marker.
-  return listWindowHandles().find((w) => frameStateFor(w).active) ?? null;
+  return listSemanticWindows().find((w) => w.frameState().active) ?? null;
 }
 
-function visibleWindows(): WindowHandle[] {
-  return listWindowHandles().filter((w) => !frameStateFor(w).minimized);
+function visibleWindows(): Window[] {
+  return listSemanticWindows().filter((w) => !w.frameState().minimized);
 }
 
 function cycleWindow(direction: number) {
@@ -36,7 +35,7 @@ function cycleWindow(direction: number) {
 }
 
 export function initWindowShortcuts() {
-  pushHandler(
+  return pushHandler(
     "window-shortcuts",
     (e) => {
       // Cmd (mac) or Ctrl (linux/win) modifies the shortcut keys. We never

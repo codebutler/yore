@@ -280,6 +280,11 @@ function policyState(handle: WindowHandle): WindowPolicyState {
   return state;
 }
 
+export interface WindowTransientState {
+  animating: boolean;
+  snapRegion: string | null;
+}
+
 /**
  * One mounted desktop window, as everything above `sdk/platform/` sees it.
  *
@@ -288,6 +293,13 @@ function policyState(handle: WindowHandle): WindowPolicyState {
  * exactly as the element-keyed code they replace.
  */
 export class WindowHandle {
+  #transientState: (() => WindowTransientState) | null = null;
+
+  /** Share policy state with the semantic owner; DOM markers are projections. */
+  bindTransientState(read: () => WindowTransientState): void {
+    this.#transientState = read;
+  }
+
   /** @internal — construct via `windowHandle()`, never directly: a second
    *  handle for the same window would break every identity-keyed collection. */
   private constructor(private readonly win: HTMLElement) {}
@@ -356,6 +368,9 @@ export class WindowHandle {
 
   /** One flag, without materializing the whole record. */
   flag(name: keyof WindowFlags): boolean {
+    const state = this.#transientState?.();
+    if (state && name === "animating") return state.animating;
+    if (state && name === "snapped") return state.snapRegion !== null;
     const spec = FLAG_STORAGE[name];
     if (spec.kind === "class") return this.win.classList.contains(spec.key);
     if (spec.kind === "data") return !!this.win.dataset[spec.key];
@@ -369,6 +384,9 @@ export class WindowHandle {
     for (const k of Object.keys(patch) as Array<keyof WindowDeferredFlagPatch>) {
       const v = patch[k];
       if (v === undefined) continue;
+      const state = this.#transientState?.();
+      if (state && k === "animating") state.animating = v;
+      if (state && k === "snapped" && !v) state.snapRegion = null;
       const spec = FLAG_STORAGE[k];
       if (spec.kind === "class") this.win.classList.toggle(spec.key, v);
       else if (spec.kind === "data") {
@@ -389,9 +407,13 @@ export class WindowHandle {
    * booleans-only.
    */
   snapRegion(): string | null {
-    return this.win.dataset.snapRegion || null;
+    return this.#transientState
+      ? this.#transientState().snapRegion
+      : this.win.dataset.snapRegion || null;
   }
   setSnapRegion(region: string | null): void {
+    const state = this.#transientState?.();
+    if (state) state.snapRegion = region;
     if (region == null) delete this.win.dataset.snapRegion;
     else this.win.dataset.snapRegion = region;
   }
@@ -578,6 +600,105 @@ export class WindowHandle {
         this.applyTransition("");
         resolve();
       }, spec.durationMs);
+    });
+  }
+
+  /**
+   * Animate a frame to geometry authored by `apply`, keeping the real window
+   * live throughout. Width and height transition on both the outer host and
+   * its DOM child, so content reflows and canvas surfaces repaint instead of
+   * stretching a frozen snapshot during maximize/restore.
+   */
+  runFrameResizeAnimation(apply: () => void, durationMs: number): Promise<void> {
+    if (durationMs <= 0) {
+      apply();
+      return Promise.resolve();
+    }
+
+    const frame = this.frameEl();
+    const hosted = frame !== this.win;
+    const property = (element: HTMLElement, name: string) => ({
+      value: element.style.getPropertyValue(name),
+      priority: element.style.getPropertyPriority(name),
+    });
+    const restore = (
+      element: HTMLElement,
+      name: string,
+      snapshot: { readonly value: string; readonly priority: string },
+    ) => {
+      if (snapshot.value) element.style.setProperty(name, snapshot.value, snapshot.priority);
+      else element.style.removeProperty(name);
+    };
+    const computedGeometry = (element: HTMLElement) => {
+      const style = getComputedStyle(element);
+      const rect = element.getBoundingClientRect();
+      return {
+        left: style.left === "auto" ? `${rect.left}px` : style.left,
+        top: style.top === "auto" ? `${rect.top}px` : style.top,
+        width: `${rect.width}px`,
+        height: `${rect.height}px`,
+      };
+    };
+
+    const startFrame = computedGeometry(frame);
+    const startWindow = hosted ? computedGeometry(this.win) : null;
+    const oldFrameTransition = property(frame, "transition");
+    const oldWindowTransition = hosted ? property(this.win, "transition") : null;
+
+    apply();
+
+    const targetFrame = computedGeometry(frame);
+    const targetWindow = hosted ? computedGeometry(this.win) : null;
+    const authoredFrame = Object.fromEntries(
+      ["left", "top", "width", "height"].map((name) => [name, property(frame, name)]),
+    ) as Record<string, { readonly value: string; readonly priority: string }>;
+    const authoredWindow = hosted
+      ? (Object.fromEntries(
+          ["width", "height"].map((name) => [name, property(this.win, name)]),
+        ) as Record<string, { readonly value: string; readonly priority: string }>)
+      : null;
+
+    frame.style.transition = "none";
+    for (const name of ["left", "top", "width", "height"] as const)
+      frame.style.setProperty(name, startFrame[name]);
+    if (hosted && startWindow) {
+      this.win.style.transition = "none";
+      this.win.style.width = startWindow.width;
+      this.win.style.height = startWindow.height;
+    }
+    this.forceFrameLayout();
+
+    const easing = "cubic-bezier(0.2, 0.85, 0.3, 1)";
+    frame.style.transition = ["left", "top", "width", "height"]
+      .map((name) => `${name} ${durationMs}ms ${easing}`)
+      .join(", ");
+    if (hosted)
+      this.win.style.transition = ["width", "height"]
+        .map((name) => `${name} ${durationMs}ms ${easing}`)
+        .join(", ");
+    for (const name of ["left", "top", "width", "height"] as const)
+      frame.style.setProperty(name, targetFrame[name]);
+    if (hosted && targetWindow) {
+      this.win.style.width = targetWindow.width;
+      this.win.style.height = targetWindow.height;
+    }
+
+    return new Promise((resolve) => {
+      setTimeout(() => {
+        frame.style.transition = "none";
+        if (hosted) this.win.style.transition = "none";
+        for (const name of ["left", "top", "width", "height"])
+          restore(frame, name, authoredFrame[name]!);
+        if (hosted && authoredWindow) {
+          restore(this.win, "width", authoredWindow.width!);
+          restore(this.win, "height", authoredWindow.height!);
+        }
+        this.forceFrameLayout();
+        restore(frame, "transition", oldFrameTransition);
+        if (hosted && oldWindowTransition) restore(this.win, "transition", oldWindowTransition);
+        if (frame instanceof HTMLCanvasElement) requestHostPaints(frame);
+        resolve();
+      }, durationMs);
     });
   }
 

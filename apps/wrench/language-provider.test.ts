@@ -657,8 +657,49 @@ describe("a project that imports a library (Phone Book → Contacts, F12)", () =
     const { svc, unit } = await withLibrary((c) => c.replace("for Contacts", "for Contacts, Card"));
     const marks = svc.diagnostics(unit).filter((d) => d.code === "library-import");
     expect(marks.map((d) => [d.line, d.message])).toEqual([
-      [2, "Contacts has no Card: it declares Contacts in its modules."],
+      [2, "Contacts has no Card: it exports Contacts."],
     ]);
+  });
+});
+
+describe("a form that places a library's UserControl (F15.5)", () => {
+  const LIB = "/Home/Library/Wrench/Controls/Stars.wrench";
+  async function withLibrary() {
+    const { resolveLibraries, libraryUnitId } = await import("../../sdk/wren/runtime/libraries.ts");
+    const { serializeProject } = await import("../../sdk/wren/runtime/project-model.ts");
+    const stars = await sample("star-rating.wrench");
+    const lib = { ...stars, forms: [], project: { ...stars.project, startup: "main" } };
+    const p: ProjectDoc = {
+      ...stars,
+      userControls: [],
+      forms: stars.forms.map((f) => ({
+        ...f,
+        doc: { ...f.doc, code: `import "${LIB}" for Rating\n${f.doc.code}` },
+      })),
+    };
+    const resolved = await resolveLibraries(p, "/Home/Documents/Dinner.wrench", async (path) =>
+      path === LIB ? serializeProject(lib) : null,
+    );
+    const svc = createWrenLanguageService({
+      library: () => library,
+      provider: wrenchLanguageProvider(
+        () => p,
+        () => resolved,
+      ),
+    });
+    return { p, svc, unit: p.forms[0]!.id, ratingUnit: libraryUnitId(LIB, "u_rating") };
+  }
+
+  test("its class, its event class and its members resolve; nothing is marked", async () => {
+    const { p, svc, unit, ratingUnit } = await withLibrary();
+    expect(svc.diagnostics(unit)).toEqual([]);
+    // e is the library's RatingChangedEvent, whose value is its field.
+    expect(svc.hover(unit, "e.value", at(p, unit, "%(e.value)", "e.value"))?.detail).toBe(
+      "The value it carries.",
+    );
+    // Go to Definition on the class lands in the library's UserControl.
+    const imp = at(p, unit, "for Rating", "Rating");
+    expect(svc.definition(unit, "Rating", imp)).toMatchObject({ kind: "source", unit: ratingUnit });
   });
 });
 

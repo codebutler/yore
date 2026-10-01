@@ -75,6 +75,7 @@ export const ToolPalette = defineClass("ToolPalette", {
               ),
               id: t.optional(t.string),
               own: t.optional(t.bool),
+              label: t.optional(t.string),
             },
             "ToolPaletteGroup",
           ),

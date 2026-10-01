@@ -17,7 +17,12 @@
 // follow a VACANT store (a blank form no one edits, read only) and show
 // their empty states, which read `hasForms`.
 
-import { projectControls } from "../../sdk/wren/runtime/controls/project-controls.ts";
+import {
+  libraryControlsOf,
+  projectControls,
+} from "../../sdk/wren/runtime/controls/project-controls.ts";
+import type { ResolvedLibraries } from "../../sdk/wren/runtime/libraries.ts";
+import type { ControlRegistry } from "../../sdk/wren/runtime/controls/registry.ts";
 import { computed, signal, untrack, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import {
   ensureMember,
@@ -104,6 +109,12 @@ export interface ProjectStore {
   readonly userControls: ReadSignal<readonly FormEntry[]>;
   readonly modules: ReadSignal<readonly ModuleDoc[]>;
   readonly info: ReadSignal<ProjectInfo>;
+  /** The project's libraries as the library watch last resolved them
+   *  (F15.5: their UserControls are control types); the view sets it. */
+  readonly libraries: Signal<ResolvedLibraries | null>;
+  /** The control types the project can use (F15): the Toolbox's, its
+   *  UserControls and its libraries'. */
+  readonly controls: ReadSignal<ControlRegistry>;
   /** A form's or UserControl's store. */
   storeOf(formId: string): WrenchStore | undefined;
   /** The form (or UserControl) the panels show: the last one whose tab was
@@ -253,6 +264,10 @@ export function createProjectStore(
   }
   // Reads every form store's document, so it follows each commit.
   const project = computed(assemble);
+  const libraries = signal<ResolvedLibraries | null>(null);
+  const controls = computed(() =>
+    projectControls(project.get(), libraryControlsOf(libraries.get())),
+  );
 
   function emit(kind: EditInfo = {}): void {
     const next = untrack(assemble);
@@ -270,7 +285,7 @@ export function createProjectStore(
       // controls, and the modules are taken.
       projectNames: () => projectNames(untrack(assemble), id),
       // The control types the project can use (F15).
-      controls: () => projectControls(untrack(assemble)),
+      controls: () => untrack(() => controls.get()),
       rename: () => {
         const engine = renameEngine;
         return engine ? (objectId, name) => engine.renameObject(id, objectId, name) : null;
@@ -409,6 +424,8 @@ export function createProjectStore(
     userControls: userControlEntries,
     modules,
     info,
+    libraries,
+    controls,
     storeOf,
     activeForm,
     active,

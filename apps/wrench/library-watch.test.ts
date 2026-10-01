@@ -63,7 +63,7 @@ test("resolves, reads again when the imports or a library file change, and stops
   project.set(program(`import "${LIB}" for Contacts, Card`));
   await tick();
   expect(watch.resolved.get()?.problems.map((p) => p.message)).toEqual([
-    "Contacts has no Card: it declares Contacts in its modules.",
+    "Contacts has no Card: it exports Contacts.",
   ]);
 
   // Another window saves the library: it is read again.

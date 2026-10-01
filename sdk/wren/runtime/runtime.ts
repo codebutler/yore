@@ -153,7 +153,12 @@ import { WATCHDOG_MESSAGE } from "../debug-protocol.ts";
 import { notRespondingSheet } from "../not-responding.ts";
 import type { WrenErrorRecord } from "../diagnostics.ts";
 import { controlShape, type PropValue } from "./controls/registry.ts";
-import { projectControls, runControls } from "./controls/project-controls.ts";
+import {
+  libraryControlsOf,
+  projectControls,
+  runControls,
+  type LibraryControls,
+} from "./controls/project-controls.ts";
 import {
   SURFACE_PROPS,
   codeValues,
@@ -553,8 +558,12 @@ function handlerTable(doc: FormDoc, code: string): Map<string, number> {
 
 export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): RunHandle {
   const proc = getProc(info.app);
-  /** The control types the project can use (F15). */
-  const types = projectControls(project);
+  /** The UserControls the project's libraries export (F15.5): known once
+   *  they are read, at start. */
+  let libraryUnits: LibraryControls = [];
+  /** The control types the project can use (F15), its libraries' included
+   *  once they are read. */
+  let types = projectControls(project);
   const debugging = runDebugs(info.mode);
   const serial = ++runSerial;
   let state: RunState = "starting";
@@ -1008,7 +1017,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** The registry a form's controls are built with: its UserControls are
    *  embedded as parts of it. */
   function formControls(f: RunForm) {
-    return runControls(project, (unit, props, context) => embedPart(f, unit, props, context));
+    return runControls(
+      project,
+      (unit, props, context) => embedPart(f, unit, props, context),
+      libraryUnits,
+    );
   }
   /** Build the UserControl `unit` placed on `host` as control
    *  `context.controlId`: its run form (id `<unit>~<control>`, its controls'
@@ -3003,6 +3016,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // synchronously. One that cannot be used stops the run at its import.
     resolved = await resolveLibraries(project, info.file ?? "", info.readLibrary ?? readVfsText);
     if (over()) return;
+    libraryUnits = libraryControlsOf(resolved);
+    types = projectControls(project, libraryUnits);
     const bad = resolved.problems[0];
     if (bad) {
       const lib = bad.from ? resolved.libraries.get(bad.from) : null;

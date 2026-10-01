@@ -11,6 +11,7 @@ import {
   Artboard,
   Box,
   Canvas,
+  VectorCanvas,
   signal,
   type ArtboardResize,
   type CanvasPixelEditor,
@@ -55,8 +56,8 @@ export interface BrushShareModule {
   broadcastStroke(entry: BrushEntry, stroke: BrushDraft): Promise<void>;
   broadcastCursor(entry: BrushEntry, x: number, y: number): void;
   stopSharing(entry: BrushEntry): Promise<void>;
-  startCursorLoop(entry: BrushEntry, cursors: Canvas): void;
-  stopCursorLoop(entry: BrushEntry, cursors: Canvas): void;
+  startCursorLoop(entry: BrushEntry, cursors: VectorCanvas): void;
+  stopCursorLoop(entry: BrushEntry, cursors: VectorCanvas): void;
 }
 export interface BrushShareInfo {
   open(): void;
@@ -144,7 +145,16 @@ export function createBrushDriver(wrap: Artboard, entry: BrushEntry): BrushDrive
     new Canvas().backing(480, 320).w(480).h(320).absolute().top(0).left(0).pixelated();
   const base = mkCanvas().cursor("crosshair").touchAction("none");
   const preview = mkCanvas().pointerEvents("none");
-  const cursors = mkCanvas().pointerEvents("none").setHidden(true);
+  // Peer cursors: shapes + name tags, not pixels — a VectorCanvas, not a
+  // bitmap one, so share.ts never needs a drawing thread to paint them.
+  const cursors = new VectorCanvas({ width: 480, height: 320, content: [], overlay: [] })
+    .w(480)
+    .h(320)
+    .absolute()
+    .top(0)
+    .left(0)
+    .pointerEvents("none")
+    .setHidden(true);
 
   // The artwork's size, in pixels (1 backing px == 1 CSS px). The artboard
   // positions its handles from it; a handle drag proposes a new one, applied
@@ -202,7 +212,7 @@ export function createBrushDriver(wrap: Artboard, entry: BrushEntry): BrushDrive
     // bitmap, so a same-size write must stay a no-op — the classic guards).
     baseEditor.resize(w, h);
     previewEditor.resize(w, h);
-    cursors.backing(w, h);
+    cursors.scene({ width: w, height: h, content: [], overlay: [] });
     setCanvasBox(w, h);
     if (resized) entry.history?.clear(reason);
     artSize.set({ width: w, height: h });
@@ -474,7 +484,9 @@ export function createBrushDriver(wrap: Artboard, entry: BrushEntry): BrushDrive
     setBg("#ffffff");
     // Re-assert (and clear) the cursor layer at the board size; its CSS box is
     // already the board's, set by the resizeCanvas above via setCanvasBox.
-    cursors.backing(baseEditor.width, baseEditor.height).setHidden(false);
+    cursors
+      .scene({ width: baseEditor.width, height: baseEditor.height, content: [], overlay: [] })
+      .setHidden(false);
   }
 
   function onShareStart(mod: BrushShareModule): void {

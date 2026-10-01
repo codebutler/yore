@@ -1,0 +1,19 @@
+scripts/typecheck.mjs
+  s_1be064f89bff0a::t_99143778dba42d 12,91,93-117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "ea188e455d4b09aee2b155e73868c461a5ff1e79",
+  "prompts": {},
+  "sessions": {
+    "s_1be064f89bff0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "77f755de-3715-4ac9-8ca7-487aa4319518",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

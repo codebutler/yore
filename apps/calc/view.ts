@@ -31,7 +31,7 @@ export const CALC_FRAME_OPTIONS = { name: "Calc", noResize: true, noMaximize: tr
 // action through the ViewContext (GPUI actions + cx.listener) — the same action
 // the keymap fires on keydown — instead of calling the engine directly.
 function keyView(eng: Engine, k: Key, cx: ViewCx): Button {
-  return new Button()
+  const key = new Button()
     .text(k.label)
     .ariaLabel(k.label)
     .size(18)
@@ -39,24 +39,26 @@ function keyView(eng: Engine, k: Key, cx: ViewCx): Button {
     .minW(0) // grid tracks own the width — no dialog minimum
     .padX(0)
     .padY(8)
-    .onClick(cx.listener(() => cx.dispatch(k.label)))
-    .when(k.label === "=", (b) =>
-      b
-        .background(accent(0.18))
-        .weight("bold")
-        .hover(new Style().background(accent(0.28)))
-        .active(new Style().background(accent(0.28))),
-    )
-    .whenSome(k.op, (b, op) =>
-      b
-        .background(accent(0.07))
-        .weight("bold")
-        .hover(new Style().background(accent(0.16)))
-        .active(new Style().background(accent(0.16)))
-        .bindSelected(computed(() => eng.pending.get() === op))
-        .selectedStyle(new Style().background(accent(0.28)).foreground(fg(1))),
-    )
-    .whenSome(k.span, (b, span) => b.colSpan(span));
+    .onClick(cx.listener(() => cx.dispatch(k.label)));
+  if (k.label === "=") {
+    key
+      .background(accent(0.18))
+      .weight("bold")
+      .hover(new Style().background(accent(0.28)))
+      .active(new Style().background(accent(0.28)));
+  }
+  const op = k.op;
+  if (op != null) {
+    key
+      .background(accent(0.07))
+      .weight("bold")
+      .hover(new Style().background(accent(0.16)))
+      .active(new Style().background(accent(0.16)))
+      .bindSelected(computed(() => eng.pending.get() === op))
+      .selectedStyle(new Style().background(accent(0.28)).foreground(fg(1)));
+  }
+  if (k.span != null) key.colSpan(k.span);
+  return key;
 }
 
 // Calc as a GPUI-shaped View (a setup function, run once under the View's

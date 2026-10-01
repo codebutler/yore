@@ -35,15 +35,13 @@ export function createClock(): Box {
   const stopNarrowViewport = onMediaConditionChange("(max-width: 640px)", (matches) =>
     narrowViewport.set(matches),
   );
-  const time = new Span()
-    .nowrap()
-    .weight(500)
-    .when(mobile, (time) => time.size(16));
+  const time = new Span().nowrap().weight(500);
+  if (mobile) time.size(16);
   const date = new Span()
     .nowrap()
     .foreground(fg(0.55))
-    .bindVisible(computed(() => mobile || !narrowViewport.get()))
-    .when(mobile, (date) => date.size(11));
+    .bindVisible(computed(() => mobile || !narrowViewport.get()));
+  if (mobile) date.size(11);
   const clock = new Box()
     .inlineFlex()
     .flexNone()
@@ -53,7 +51,6 @@ export function createClock(): Box {
     .borderLeft(accent(0.35))
     .foreground(fg(0.85))
     .nowrap()
-    .when(mobile, (clock) => clock.lineHeight(1.05))
     .cursor("pointer")
     .semantics({ role: "button", focusable: true, tabIndex: 0 })
     .ariaLabel("Clock")
@@ -66,6 +63,7 @@ export function createClock(): Box {
       toggleAppVisibility("clock");
       return { type: "consume" };
     });
+  if (mobile) clock.lineHeight(1.05);
   clock.own(stopNarrowViewport);
 
   let timer: ReturnType<typeof setInterval> | null = null;

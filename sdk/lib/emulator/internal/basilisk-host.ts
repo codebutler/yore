@@ -18,6 +18,7 @@ import { CD_CTRL, CD_CTRL_BYTES, CD_MAX_BYTES, CD_OP } from "./basilisk-cd-mailb
 import { copyText, getClipboardText as getPcClipboardText } from "../../../system/clipboard.ts";
 import type { Canvas } from "../../../gui/toolkit.ts";
 import { blitCanvasPixels } from "../../../gui/canvas-surface.ts";
+import { pointerStream } from "../../../gui/pointer-stream.ts";
 
 export interface BasiliskDirtyBlock {
   index: number;
@@ -329,7 +330,7 @@ export async function startBasiliskEngine({
   // Bare `none` is intentional: the guest owns the cursor, so the pixelart
   // cursor-var rule doesn't apply (see qemu.ts).
   canvas.cursor("none");
-  canvas.onPointerStream({
+  pointerStream(canvas, {
     capture: true,
     onMove: (event) => onMove(event.clientX, event.clientY),
     onDown: (event) => {

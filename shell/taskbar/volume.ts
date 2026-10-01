@@ -33,6 +33,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import type { Dispose } from "../../sdk/std/signal.ts";
 import { viewport } from "../../sdk/platform/dom.ts";
+import { pointerStream } from "../../sdk/gui/pointer-stream.ts";
 
 function openContextMenu(x: number, y: number, menu: Menu) {
   import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, menu, desktopEnvironment()));
@@ -98,7 +99,7 @@ function makeSlider() {
   }
 
   let dragging = false;
-  track.onPointerStream({
+  pointerStream(track, {
     capture: true,
     onDown: (e) => {
       e.preventDefault();

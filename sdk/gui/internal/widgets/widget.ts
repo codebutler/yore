@@ -16,10 +16,6 @@ import type {
   TypographyState,
   WidgetKind,
 } from "../../../platform/renderer/types.ts";
-import type {
-  PointerSample as StreamPointerSample,
-  PointerStreamOpts,
-} from "../../../platform/renderer/pointer-stream-contract.ts";
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import { Color } from "../../../std/color.ts";
 import { Font } from "../../../std/font.ts";
@@ -31,7 +27,7 @@ import type { StyledContent } from "../../styled-text.ts";
 import { lowerStyledText } from "../styled-text-state.ts";
 import { WidgetNode } from "../../widget-kernel.ts";
 import { Style, styleRefinement } from "../style.ts";
-import type { ReorderableOpts } from "../../drag-reorder.ts";
+import type { ItemAdopt, ItemReorder, ReorderableOptions } from "../../drag-reorder.ts";
 import { Sizing, type AxisSizing } from "../../sizing.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
 import {
@@ -223,11 +219,16 @@ export type ResizeSample = Extract<WidgetEvent, { type: "resize" }>;
 export type DragSample = Extract<WidgetEvent, { type: "drag" }>;
 export type LengthValue = number | Length | string;
 
+/** A pose a widget animates from (`enter`) or to (`exit`). */
 export interface MotionFrame {
+  /** How opaque, 0 to 1. */
   readonly opacity?: number;
+  /** How big, 1 being its size. */
   readonly scale?: number;
-  readonly translateX?: number | Length;
-  readonly translateY?: number | Length;
+  /** How far across it is moved (`px(-8)`, `percent(100)`). */
+  readonly translateX?: Length;
+  /** How far down it is moved. */
+  readonly translateY?: Length;
 }
 
 /** A right-click: where it happened (x, y), the widget's bounds, and the modifier keys held. */
@@ -346,16 +347,39 @@ export const mixPaint = (first: Color, ratio: number, second: Color): ThemeColor
 export const INHERIT_PAINT: ThemeColor = { token: "inherit" };
 
 /** A drop shadow (or, with `inset`, an inner one): its colour, offset, blur and spread in pixels. */
-export interface Shadow {
+/** One shadow of a widget's box (`shadows`): its colour, offset, blur and spread in pixels. */
+export interface BoxShadow {
+  /** The shadow's colour. */
   readonly color: Color;
+  /** How far across it is cast. */
   readonly offsetX: number;
+  /** How far down it is cast. */
   readonly offsetY: number;
+  /** How soft its edge is. */
   readonly blur: number;
+  /** How far it grows past the box. */
   readonly spread: number;
+  /** It falls inside the box, not outside. */
   readonly inset?: boolean;
 }
 
-const shadowPaint = (shadows: readonly Shadow[]): ShadowState[] =>
+/** One colour of a gradient, at a position from 0 to 100 (percent) along it. */
+export interface GradientStop {
+  /** The colour. */
+  readonly color: Color;
+  /** Where it sits, 0 to 100 (spread evenly when left out). */
+  readonly position?: number;
+}
+
+/** One colour of a repeating gradient, at a length along it. */
+export interface RepeatingGradientStop {
+  /** The colour. */
+  readonly color: Color;
+  /** Where it sits along one repeat (`px(4)`). */
+  readonly position?: Length;
+}
+
+const shadowPaint = (shadows: readonly BoxShadow[]): ShadowState[] =>
   shadows.map((shadow) => ({ ...shadow, color: colorPaint(shadow.color) }));
 
 const stopPaint = <P>(stops: readonly { readonly color: Color; readonly position?: P }[]) =>
@@ -457,12 +481,19 @@ export const length = (value: LengthValue): Length => {
  * A widget is made with its own class (`Button.new("OK")`, `Column.new()`); these members are every widget's. Setters return the widget, so a tree reads as one chain.
  */
 export class Widget extends WidgetNode {
+  #pulse: { from: Color; to: Color; durationMs: number; on?: boolean } = {
+    from: Color.accent.withOpacity(0.1),
+    to: Color.accent.withOpacity(0.4),
+    durationMs: 1400,
+  };
   #cancelMotion: (() => void) | null = null;
   static readonly #reorderHosts = new Set<Widget>();
   static #reorderMimeSequence = 0;
   static #reorderActive: ReorderActive | null = null;
 
-  #reorderOpts: ReorderableOpts | null = null;
+  #reorderOptions: ReorderableOptions | null = null;
+  readonly #itemReorderHandlers: Array<(move: ItemReorder) => void> = [];
+  readonly #itemAdoptHandlers: Array<(move: ItemAdopt) => void> = [];
   #reorderMime: string | null = null;
   #reorderItemId: string | null = null;
   #reorderRegistered = false;
@@ -500,16 +531,6 @@ export class Widget extends WidgetNode {
    */
   children(children: readonly WidgetNode[]): this {
     return this.addChildren(children);
-  }
-
-  when(condition: boolean, apply: (widget: this) => void): this {
-    if (condition) apply(this);
-    return this;
-  }
-
-  whenSome<T>(value: T | null | undefined, apply: (widget: this, value: T) => void): this {
-    if (value != null) apply(this, value);
-    return this;
   }
 
   /**
@@ -662,8 +683,14 @@ export class Widget extends WidgetNode {
     return this.semantics({ role: "radio" });
   }
 
+  /** Tells screen readers the widget is checked (a toggle drawn by hand). */
+  checkedState(on: boolean): this {
+    return this.semantics({ checked: on });
+  }
+
+  /** Follows a signal with whether screen readers hear the widget as checked. */
   bindCheckedState(value: ReadSignal<boolean>): this {
-    return this.own(effect(() => this.semantics({ checked: value.get() })));
+    return this.own(effect(() => this.checkedState(value.get())));
   }
 
   /** Lays the widget's children out left to right, centred vertically. */
@@ -1329,29 +1356,31 @@ export class Widget extends WidgetNode {
     return this.paint({ borderTop: { color: colorPaint(color), width, pattern } });
   }
 
-  /** A border along the right edge: its colour, width and pattern. */
-  borderRight(color: Color, width = 1, pattern: "solid" | "dashed" | "dotted" = "solid"): this {
-    return this.paint({ borderRight: { color: colorPaint(color), width, pattern } });
-  }
-
-  bindBorderRight(
-    color: ReadSignal<Color | null>,
+  /** A border along the right edge: its colour (null: none), width and pattern. */
+  borderRight(
+    color: Color | null,
     width = 1,
     pattern: "solid" | "dashed" | "dotted" = "solid",
   ): this {
-    return this.own(
-      effect(() => {
-        const value = color.get();
-        this.paint({
-          borderRight: value ? { color: colorPaint(value), width, pattern } : undefined,
-        });
-      }),
-    );
+    return this.paint({
+      borderRight: color ? { color: colorPaint(color), width, pattern } : undefined,
+    });
   }
 
-  /** A border along the bottom edge: its colour, width and pattern. */
-  borderBottom(color: Color, width = 1, pattern: "solid" | "dashed" | "dotted" = "solid"): this {
-    return this.paint({ borderBottom: { color: colorPaint(color), width, pattern } });
+  /** Follows a signal with the right border's colour (null: none). */
+  bindBorderRight(color: ReadSignal<Color | null>): this {
+    return this.own(effect(() => this.borderRight(color.get())));
+  }
+
+  /** A border along the bottom edge: its colour (null: none), width and pattern. */
+  borderBottom(
+    color: Color | null,
+    width = 1,
+    pattern: "solid" | "dashed" | "dotted" = "solid",
+  ): this {
+    return this.paint({
+      borderBottom: color ? { color: colorPaint(color), width, pattern } : undefined,
+    });
   }
 
   /** A border along the left edge: its colour, width and pattern. */
@@ -1374,24 +1403,29 @@ export class Widget extends WidgetNode {
     return this.paint({ outline: "none" });
   }
 
+  /** A shadow of the box: its colour, offset, blur and spread in pixels, and whether it falls inside. */
   shadow(color: Color, offsetX = 0, offsetY = 2, blur = 8, spread = 0, insetShadow = false): this {
     return this.paint({
       shadow: { color: colorPaint(color), offsetX, offsetY, blur, spread, inset: insetShadow },
     });
   }
 
-  shadows(value: readonly Shadow[]): this {
+  /** Several shadows of the box at once, the first on top. */
+  shadows(value: readonly BoxShadow[]): this {
     return this.paint({ shadows: shadowPaint(value) });
   }
 
-  bindShadows(value: ReadSignal<readonly Shadow[]>): this {
-    return this.own(effect(() => this.paint({ shadows: shadowPaint(value.get()) })));
+  /** Follows a signal with the box's shadows. */
+  bindShadows(value: ReadSignal<readonly BoxShadow[]>): this {
+    return this.own(effect(() => this.shadows(value.get())));
   }
 
   /** Moves the widget by this much as it is drawn (pixels or lengths), without changing its layout. */
   translate(x: number | Length, y: number | Length): this {
+    // A pixel length is kept as its number, the form the renderers read first.
+    const plain = (v: number | Length) => (typeof v === "object" && v.unit === "px" ? v.value : v);
     return this.paint({
-      transform: { ...this.state.paint.transform, translateX: x, translateY: y },
+      transform: { ...this.state.paint.transform, translateX: plain(x), translateY: plain(y) },
     });
   }
 
@@ -1446,25 +1480,32 @@ export class Widget extends WidgetNode {
     return this.paint({ animation: { kind: "attention", durationMs } });
   }
 
-  bindBackgroundPulse(
-    active: ReadSignal<boolean>,
-    from: Color,
-    to: Color,
-    durationMs = 1400,
-  ): this {
-    const pulse = {
-      kind: "background-pulse" as const,
-      durationMs,
-      from: colorPaint(from),
-      to: colorPaint(to),
-    };
-    return this.own(
-      effect(() =>
-        this.paint({
-          animation: active.get() ? pulse : undefined,
-        }),
-      ),
-    );
+  /** The two colours the background pulses between, and how long one pulse takes. */
+  pulseColors(from: Color, to: Color, durationMs = 1400): this {
+    const on = this.#pulse.on === true;
+    this.#pulse = { from, to, durationMs, on };
+    return on ? this.backgroundPulse(true) : this;
+  }
+
+  /** Pulses the background between its `pulseColors` (on), or stops (off). */
+  backgroundPulse(on: boolean): this {
+    const pulse = this.#pulse;
+    pulse.on = on;
+    return this.paint({
+      animation: on
+        ? {
+            kind: "background-pulse",
+            durationMs: pulse.durationMs,
+            from: colorPaint(pulse.from),
+            to: colorPaint(pulse.to),
+          }
+        : undefined,
+    });
+  }
+
+  /** Follows a signal with whether the background pulses (see `backgroundPulse`). */
+  bindBackgroundPulse(active: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.backgroundPulse(active.get())));
   }
 
   /** A widget's own text colour (its look, set as it builds or changes
@@ -1489,26 +1530,26 @@ export class Widget extends WidgetNode {
     return this.paint({ texture: "checkerboard" });
   }
 
-  linearGradient(
-    angleDegrees: number,
-    stops: readonly { color: Color; position?: number }[],
-  ): this {
+  /** Fills the background with a gradient at an angle (degrees; 90 runs left to right). */
+  linearGradient(angleDegrees: number, stops: readonly GradientStop[]): this {
     return this.paint({ linearGradient: { angleDegrees, stops: stopPaint(stops) } });
   }
 
-  repeatingLinearGradient(
-    angleDegrees: number,
-    stops: readonly { color: Color; position?: Length }[],
-  ): this {
+  /** Fills the background with a gradient that repeats every last stop's length (stripes). */
+  repeatingLinearGradient(angleDegrees: number, stops: readonly RepeatingGradientStop[]): this {
     return this.paint({ repeatingLinearGradient: { angleDegrees, stops: stopPaint(stops) } });
   }
 
+  /** Fills the background with a gradient out from a centre (percent across and down). */
   radialGradient(
     shape: "circle" | "ellipse",
-    center: readonly [number, number],
-    stops: readonly { readonly color: Color; readonly position?: number }[],
+    centerX: number,
+    centerY: number,
+    stops: readonly GradientStop[],
   ): this {
-    return this.paint({ radialGradient: { shape, center, stops: stopPaint(stops) } });
+    return this.paint({
+      radialGradient: { shape, center: [centerX, centerY], stops: stopPaint(stops) },
+    });
   }
 
   /** Sets how opaque the widget is, from 0 (invisible) to 1. */
@@ -1534,6 +1575,7 @@ export class Widget extends WidgetNode {
     return this.paint({ visibility: value });
   }
 
+  /** Animates the widget in from a pose (faded, scaled, moved) to how it rests, over `durationMs`. */
   enter(from: MotionFrame, durationMs = 200): this {
     this.#cancelMotion?.();
     this.#cancelMotion = null;
@@ -1587,6 +1629,7 @@ export class Widget extends WidgetNode {
     return this;
   }
 
+  /** Animates the widget out to a pose over `durationMs`; finishes when it is there. */
   exit(to: MotionFrame, durationMs = 200): Promise<void> {
     this.#cancelMotion?.();
     this.#cancelMotion = null;
@@ -1641,8 +1684,9 @@ export class Widget extends WidgetNode {
     return this.paint({ brightness: value });
   }
 
+  /** Follows a signal with the brightness. */
   bindBrightness(value: ReadSignal<number>): this {
-    return this.own(effect(() => this.paint({ brightness: value.get() })));
+    return this.own(effect(() => this.brightness(value.get())));
   }
 
   /** Blurs what shows through behind the widget, by this many pixels (frosted glass). */
@@ -1965,24 +2009,20 @@ export class Widget extends WidgetNode {
   }
 
   /** Underlines the widget's text, in a colour if one is given. */
-  underline(color?: Color): this {
+  /** Underlines the text (on), in a colour of its own if given; off removes it. */
+  underline(on = true, color?: Color): this {
     return this.paint({
       typography: {
         ...this.state.paint.typography,
-        underline: true,
-        underlineColor: color ? colorPaint(color) : undefined,
+        underline: on,
+        underlineColor: on && color ? colorPaint(color) : undefined,
       },
     });
   }
 
+  /** Follows a signal with whether the text is underlined. */
   bindUnderline(value: ReadSignal<boolean>): this {
-    return this.own(
-      effect(() =>
-        this.paint({
-          typography: { ...this.state.paint.typography, underline: value.get() },
-        }),
-      ),
-    );
+    return this.own(effect(() => this.underline(value.get())));
   }
 
   /** Lets the text wrap inside any word when it must. */
@@ -1991,18 +2031,14 @@ export class Widget extends WidgetNode {
   }
 
   /** Makes the widget's text italic. */
-  italic(): this {
-    return this.paint({ typography: { ...this.state.paint.typography, italic: true } });
+  /** Slants the text (on), or sets it upright. */
+  italic(on = true): this {
+    return this.paint({ typography: { ...this.state.paint.typography, italic: on } });
   }
 
+  /** Follows a signal with whether the text is italic. */
   bindItalic(value: ReadSignal<boolean>): this {
-    return this.own(
-      effect(() =>
-        this.paint({
-          typography: { ...this.state.paint.typography, italic: value.get() },
-        }),
-      ),
-    );
+    return this.own(effect(() => this.italic(value.get())));
   }
 
   /** The pointer's look over the widget. */
@@ -2060,13 +2096,15 @@ export class Widget extends WidgetNode {
     return this.paint({ userSelect: "none" });
   }
 
-  /** Make this widget a typed drag-to-reorder strip host. Item identity and
-   * geometry stay in the retained tree; no native drag payload crosses the
-   * renderer boundary. A shared mime permits cross-strip adoption. */
-  reorderable(opts: ReorderableOpts): this {
-    this.#reorderOpts = opts;
+  /**
+   * Makes the widget a strip whose items (`reorderItem`) the user drags into
+   * a new order. The strip never reorders itself: `onItemReorder` reports
+   * each drop and the program moves the item.
+   */
+  reorderable(options: ReorderableOptions = {}): this {
+    this.#reorderOptions = options;
     this.#reorderMime =
-      opts.mime ??
+      options.mime ??
       this.#reorderMime ??
       `application/x-yore-retained-reorder-${++Widget.#reorderMimeSequence}`;
     if (!this.#reorderRegistered) {
@@ -2083,7 +2121,22 @@ export class Widget extends WidgetNode {
     return this;
   }
 
-  /** Mark this widget as one stable item inside its nearest reorderable host. */
+  /** An item of this strip was dropped at another place in it (see `reorderable`). */
+  onItemReorder(handler: (move: ItemReorder) => void): this {
+    this.#itemReorderHandlers.push(handler);
+    return this;
+  }
+
+  /**
+   * An item dragged from another strip of the same `mime` was dropped here.
+   * A strip with no handler refuses such drags.
+   */
+  onItemAdopt(handler: (move: ItemAdopt) => void): this {
+    this.#itemAdoptHandlers.push(handler);
+    return this;
+  }
+
+  /** Makes this widget one item, with a stable id, of the reorderable strip around it. */
   reorderItem(id: string): this {
     this.#reorderItemId = id;
     if (!this.#reorderDragWired) {
@@ -2099,8 +2152,7 @@ export class Widget extends WidgetNode {
     return this.touchAction("none").noSelect();
   }
 
-  /** Prevent a nested affordance (for example a tab close button) from
-   * starting its ancestor reorder item's drag stream. */
+  /** Keeps a press on this widget (a tab's close button) from dragging the reorder item around it. */
   noDrag(): this {
     return this.interactions({ dragBlock: true });
   }
@@ -2152,16 +2204,24 @@ export class Widget extends WidgetNode {
     return this.paint({ scrollbar: "none" });
   }
 
-  bindPointerEnabled(value: ReadSignal<boolean>): this {
-    return this.own(effect(() => this.paint({ pointerEvents: value.get() ? "auto" : "none" })));
+  /** Whether the widget takes presses (on) or lets them through to what is under it. */
+  pointerEnabled(on: boolean): this {
+    return this.pointerEvents(on ? "auto" : "none");
   }
 
-  bindOutsidePress(
-    value: ReadSignal<boolean>,
-    handler: (event: Extract<WidgetEvent, { type: "outside-press" }>) => void,
-  ): this {
-    this.onOutsidePress(handler);
-    return this.own(effect(() => this.interactions({ outsidePress: value.get() })));
+  /** Follows a signal with whether the widget takes presses. */
+  bindPointerEnabled(value: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.pointerEnabled(value.get())));
+  }
+
+  /** Whether the widget hears presses outside it (`onOutsidePress`): a popup that closes on them. */
+  outsidePress(on: boolean): this {
+    return this.interactions({ outsidePress: on });
+  }
+
+  /** Follows a signal with whether the widget hears presses outside it. */
+  bindOutsidePress(value: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.outsidePress(value.get())));
   }
 
   /** Follows a signal with whether the widget shows (true) or is hidden. */
@@ -2714,101 +2774,6 @@ export class Widget extends WidgetNode {
     });
   }
 
-  /** Compatibility shape for gesture owners while routing through retained
-   * pointer events and renderer commands. Native pointer capture never leaves
-   * the renderer boundary. */
-  onPointerStream(options: PointerStreamOpts): this {
-    const sample = (
-      event: PointerSample,
-      request: (response: WidgetEventResponse) => void,
-    ): StreamPointerSample => ({
-      pointerId: event.pointerId,
-      button: event.button,
-      clientX: event.clientX,
-      clientY: event.clientY,
-      movementX: event.movementX,
-      movementY: event.movementY,
-      shift: event.modifiers.shift,
-      alt: event.modifiers.alt,
-      ctrl: event.modifiers.ctrl,
-      meta: event.modifiers.meta,
-      detail: event.detail ?? 1,
-      pointerType: event.pointerType === "unknown" ? "mouse" : event.pointerType,
-      overInteractiveChrome: false,
-      preventDefault: () => request({ type: "prevent-default" }),
-      consume: () => request({ type: "consume" }),
-    });
-    this.onPointer((event) => {
-      let response: WidgetEventResponse | undefined;
-      const pointer = sample(event, (next) => {
-        response = next;
-      });
-      if (event.phase === "down") {
-        if (options.capture) this.capturePointer(event.pointerId);
-        options.onDown?.(pointer, { capture: () => this.capturePointer(event.pointerId) });
-      } else if (event.phase === "move") options.onMove?.(pointer);
-      else if (event.phase === "up") options.onUp?.(pointer);
-      else if (event.phase === "cancel") options.onCancel?.(pointer);
-      return response;
-    });
-    if (options.onClick) {
-      this.onClick((event) => {
-        let response: WidgetEventResponse | undefined;
-        options.onClick?.({
-          pointerId: 0,
-          button: 0,
-          clientX: event.x,
-          clientY: event.y,
-          movementX: 0,
-          movementY: 0,
-          shift: event.shift,
-          alt: event.alt,
-          ctrl: event.ctrl,
-          meta: event.meta,
-          detail: 1,
-          pointerType: "mouse",
-          overInteractiveChrome: false,
-          preventDefault: () => {
-            response = { type: "prevent-default" };
-          },
-          consume: () => {
-            response = { type: "consume" };
-          },
-        });
-        if (response?.type === "prevent-default") event.preventDefault();
-        if (response?.type === "consume") event.consume();
-      });
-    }
-    if (options.onContextMenu) {
-      this.onRightClick((event) => {
-        let response: WidgetEventResponse | undefined;
-        options.onContextMenu?.({
-          pointerId: 0,
-          button: 2,
-          clientX: event.x,
-          clientY: event.y,
-          movementX: 0,
-          movementY: 0,
-          shift: event.modifiers.shift,
-          alt: event.modifiers.alt,
-          ctrl: event.modifiers.ctrl,
-          meta: event.modifiers.meta,
-          detail: 1,
-          pointerType: "mouse",
-          overInteractiveChrome: false,
-          preventDefault: () => {
-            response = { type: "prevent-default" };
-          },
-          consume: () => {
-            response = { type: "consume" };
-          },
-        });
-        return response ?? { type: "prevent-default" };
-      });
-    }
-    return this;
-  }
-
   /** A pointer pressed the widget: which button, where, and the modifier keys. */
   onPointerPress(
     handler: (sample: PointerPressSample) => WidgetEventResponse | void | Promise<void>,
@@ -2869,7 +2834,7 @@ export class Widget extends WidgetNode {
   #handleReorderDrag(event: DragSample): WidgetEventResponse {
     if (event.phase === "start") {
       const host = this.#nearestReorderHost();
-      if (!host || !host.#reorderOpts || !host.#reorderMime || !this.#reorderItemId) {
+      if (!host || !host.#reorderOptions || !host.#reorderMime || !this.#reorderItemId) {
         return { type: "ignored" };
       }
       if (Widget.#reorderActive) Widget.#finishReorder(Widget.#reorderActive);
@@ -2908,21 +2873,23 @@ export class Widget extends WidgetNode {
 
     Widget.#finishReorder(active);
     if (!drop) return { type: "consume" };
-    const opts = drop.host.#reorderOpts;
-    if (!opts) return { type: "consume" };
-    if (drop.host === active.sourceHost) {
+    const host = drop.host;
+    if (!host.#reorderOptions) return { type: "consume" };
+    if (host === active.sourceHost) {
       if (drop.id && drop.id !== active.sourceId) {
-        opts.onReorder(active.sourceId, drop.id, drop.after);
+        const move = { item: active.sourceId, target: drop.id, after: drop.after };
+        for (const handler of host.#itemReorderHandlers.slice()) handler(move);
       }
     } else {
-      opts.onAdopt?.(active.sourceId, drop.id, drop.after);
+      const move = { item: active.sourceId, target: drop.id, after: drop.after };
+      for (const handler of host.#itemAdoptHandlers.slice()) handler(move);
     }
     return { type: "consume" };
   }
 
   #nearestReorderHost(): Widget | null {
     for (let current = this.parent; current; current = current.parent) {
-      if (current instanceof Widget && current.#reorderOpts) return current;
+      if (current instanceof Widget && current.#reorderOptions) return current;
     }
     return null;
   }
@@ -2931,7 +2898,7 @@ export class Widget extends WidgetNode {
     const hosts: Widget[] = [];
     for (const host of Widget.#reorderHosts) {
       if (host.lifecycle !== "mounted" || host.#reorderMime !== active.mime) continue;
-      if (host !== active.sourceHost && !host.#reorderOpts?.onAdopt) continue;
+      if (host !== active.sourceHost && host.#itemAdoptHandlers.length === 0) continue;
       const bounds = host.measure();
       if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) continue;
       hosts.push(host);
@@ -2941,7 +2908,7 @@ export class Widget extends WidgetNode {
       for (const item of host.#reorderItems()) {
         const bounds = item.measure();
         if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) continue;
-        const axis = host.#reorderOpts?.axis ?? "x";
+        const axis = host.#reorderOptions?.axis ?? "x";
         const after =
           axis === "y" ? y >= bounds.top + bounds.height / 2 : x >= bounds.left + bounds.width / 2;
         return { host, item, id: item.#reorderItemId, after };
@@ -2955,7 +2922,7 @@ export class Widget extends WidgetNode {
     const visit = (node: WidgetNode): void => {
       for (const child of node.childNodes) {
         if (!(child instanceof Widget)) continue;
-        if (child !== this && child.#reorderOpts) continue;
+        if (child !== this && child.#reorderOptions) continue;
         if (child.#reorderItemId !== null) items.push(child);
         else visit(child);
       }
@@ -2969,7 +2936,7 @@ export class Widget extends WidgetNode {
       active.visual &&
       drop?.item === active.visual.item &&
       drop.after === active.visual.after &&
-      (drop.host.#reorderOpts?.axis ?? "x") === active.visual.axis
+      (drop.host.#reorderOptions?.axis ?? "x") === active.visual.axis
     ) {
       active.drop = drop;
       return;
@@ -2978,7 +2945,7 @@ export class Widget extends WidgetNode {
     active.drop = drop;
     if (!drop?.item) return;
     const item = drop.item;
-    const axis = drop.host.#reorderOpts?.axis ?? "x";
+    const axis = drop.host.#reorderOptions?.axis ?? "x";
     const restore: ReorderBorders = {
       borderTop: item.state.paint.borderTop,
       borderRight: item.state.paint.borderRight,

@@ -195,7 +195,7 @@ export function wireStickyWindowEvents(winEl: Window, handlers: StickyWindowHand
   // contextmenu-with-coordinates read (see atlas/chopper) — it delivers a
   // `PointerSample`, never a raw MouseEvent, with its own `preventDefault()`,
   // and registers exactly the one `contextmenu` listener the pre-port file
-  // had (unlike `onPointerStream`, which also wires pointerdown/move/up/cancel).
+  // had (unlike `pointerStream`, which also wires pointerdown/move/up/cancel).
   const unlistenContextMenu = winEl.onContextMenu((p) => {
     if (!handlers.canOpenMenu()) return;
     p.preventDefault();

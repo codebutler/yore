@@ -250,6 +250,9 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       radioControl: (_a, _c) => {
         o.radioControl();
       },
+      checkedState: (a, _c) => {
+        o.checkedState(a.on);
+      },
       flexRow: (_a, _c) => {
         o.flexRow();
       },
@@ -599,10 +602,18 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.borderTop(revive(T_Color, a.color), opt(a.width), opt(a.pattern));
       },
       borderRight: (a, _c) => {
-        o.borderRight(revive(T_Color, a.color), opt(a.width), opt(a.pattern));
+        o.borderRight(
+          a.color == null ? null : revive(T_Color, a.color),
+          opt(a.width),
+          opt(a.pattern),
+        );
       },
       borderBottom: (a, _c) => {
-        o.borderBottom(revive(T_Color, a.color), opt(a.width), opt(a.pattern));
+        o.borderBottom(
+          a.color == null ? null : revive(T_Color, a.color),
+          opt(a.width),
+          opt(a.pattern),
+        );
       },
       borderLeft: (a, _c) => {
         o.borderLeft(revive(T_Color, a.color), opt(a.width), opt(a.pattern));
@@ -612,6 +623,21 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       },
       noOutline: (_a, _c) => {
         o.noOutline();
+      },
+      shadow: (a, _c) => {
+        o.shadow(
+          revive(T_Color, a.color),
+          opt(a.offsetX),
+          opt(a.offsetY),
+          opt(a.blur),
+          opt(a.spread),
+          opt(a.insetShadow),
+        );
+      },
+      shadows: (a, _c) => {
+        o.shadows(
+          a.value.map((x) => ((r) => ({ ...compact(r), color: revive(T_Color, r.color) }))(x)),
+        );
       },
       translate: (a, _c) => {
         o.translate(
@@ -643,11 +669,43 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       attentionPulse: (a, _c) => {
         o.attentionPulse(opt(a.durationMs));
       },
+      pulseColors: (a, _c) => {
+        o.pulseColors(revive(T_Color, a.from), revive(T_Color, a.to), opt(a.durationMs));
+      },
+      backgroundPulse: (a, _c) => {
+        o.backgroundPulse(a.on);
+      },
       feltSurface: (_a, _c) => {
         o.feltSurface();
       },
       checkerboardSurface: (_a, _c) => {
         o.checkerboardSurface();
+      },
+      linearGradient: (a, _c) => {
+        o.linearGradient(
+          a.angleDegrees,
+          a.stops.map((x) => ((r) => ({ ...compact(r), color: revive(T_Color, r.color) }))(x)),
+        );
+      },
+      repeatingLinearGradient: (a, _c) => {
+        o.repeatingLinearGradient(
+          a.angleDegrees,
+          a.stops.map((x) =>
+            ((r) => ({
+              ...compact(r),
+              color: revive(T_Color, r.color),
+              position: r?.position == null ? undefined : variant<U_Length>(compact(r.position)),
+            }))(x),
+          ),
+        );
+      },
+      radialGradient: (a, _c) => {
+        o.radialGradient(
+          a.shape,
+          a.centerX,
+          a.centerY,
+          a.stops.map((x) => ((r) => ({ ...compact(r), color: revive(T_Color, r.color) }))(x)),
+        );
       },
       opacity: (a, _c) => {
         o.opacity(a.value);
@@ -657,6 +715,30 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       },
       visibility: (a, _c) => {
         o.visibility(a.value);
+      },
+      enter: (a, _c) => {
+        o.enter(
+          ((r) => ({
+            ...compact(r),
+            translateX:
+              r?.translateX == null ? undefined : variant<U_Length>(compact(r.translateX)),
+            translateY:
+              r?.translateY == null ? undefined : variant<U_Length>(compact(r.translateY)),
+          }))(a.from),
+          opt(a.durationMs),
+        );
+      },
+      exit: async (a, _c) => {
+        await o.exit(
+          ((r) => ({
+            ...compact(r),
+            translateX:
+              r?.translateX == null ? undefined : variant<U_Length>(compact(r.translateX)),
+            translateY:
+              r?.translateY == null ? undefined : variant<U_Length>(compact(r.translateY)),
+          }))(a.to),
+          opt(a.durationMs),
+        );
       },
       brightness: (a, _c) => {
         o.brightness(a.value);
@@ -795,13 +877,13 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.strike();
       },
       underline: (a, _c) => {
-        o.underline(a.color == null ? undefined : revive(T_Color, a.color));
+        o.underline(opt(a.on), a.color == null ? undefined : revive(T_Color, a.color));
       },
       wrapAnywhere: (_a, _c) => {
         o.wrapAnywhere();
       },
-      italic: (_a, _c) => {
-        o.italic();
+      italic: (a, _c) => {
+        o.italic(opt(a.on));
       },
       cursor: (a, _c) => {
         o.cursor(a.value);
@@ -820,6 +902,9 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       },
       noSelect: (_a, _c) => {
         o.noSelect();
+      },
+      reorderable: (a, _c) => {
+        o.reorderable(((r) => (r == null ? undefined : { ...compact(r) }))(a.options));
       },
       reorderItem: (a, _c) => {
         o.reorderItem(a.id);
@@ -853,6 +938,12 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       },
       hideScrollbar: (_a, _c) => {
         o.hideScrollbar();
+      },
+      pointerEnabled: (a, _c) => {
+        o.pointerEnabled(a.on);
+      },
+      outsidePress: (a, _c) => {
+        o.outsidePress(a.on);
       },
       hidden: (a, _c) => {
         o.hidden(opt(a.value));
@@ -935,6 +1026,16 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       Link: (fire) => {
         o.onLink((p0) => {
           fire({ e: { href: p0 } });
+        });
+      },
+      ItemReorder: (fire) => {
+        o.onItemReorder((p0) => {
+          fire({ e: { item: p0.item, target: p0.target, after: p0.after } });
+        });
+      },
+      ItemAdopt: (fire) => {
+        o.onItemAdopt((p0) => {
+          fire({ e: { item: p0.item, target: nul(p0.target), after: p0.after } });
         });
       },
       DragStart: (fire) => {

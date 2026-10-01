@@ -2,7 +2,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // map-canvas.ts — Atlas's one DOM-owning module: the <canvas>, pan/zoom
 // pointer handling, the road/tile/overlay renderer, pushpin persistence, city
 // search, and the edition/layers menu. This is the "map-rendering machinery"
-// that stays in platform per #627 Phase 3 (uses CanvasSurface + onPointerStream
+// that stays in platform per #627 Phase 3 (uses CanvasSurface + pointerStream
 // + onWheel capability seams); the toolbar/search/statusbar CHROME lives in
 // view.ts as real widgets, and drives/reads this engine only through the plain
 // functions below plus the reactive `AtlasState` signals it writes into (store.ts).
@@ -66,6 +66,7 @@ import {
   colorPaint,
   fitCanvasBacking,
 } from "../../sdk/gui/canvas-surface.ts";
+import { pointerStream } from "../../sdk/gui/pointer-stream.ts";
 
 const PINS_PATH = "/Home/Documents/Atlas Pushpins.json";
 
@@ -615,7 +616,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     let lastX = 0;
     let lastY = 0;
 
-    canvasEl.onPointerStream({
+    pointerStream(canvasEl, {
       capture: true,
       onDown: (p) => {
         dragging = true;

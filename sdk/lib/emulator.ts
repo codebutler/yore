@@ -7,6 +7,7 @@ import { toMacKeyCode } from "./emulator/internal/keymap.ts";
 import { createAudioBridge } from "./emulator/internal/audio-bridge.ts";
 import type { Canvas } from "../gui/toolkit.ts";
 import { blitCanvasPixels } from "../gui/canvas-surface.ts";
+import { pointerStream } from "../gui/pointer-stream.ts";
 
 /**
  * Starts the emulator harness on the main thread.
@@ -176,7 +177,7 @@ export async function startEngine({
     withLock(() => Atomics.store(control, INPUT.mouseButtonState, down ? 1 : 0));
   };
 
-  canvas.onPointerStream({
+  pointerStream(canvas, {
     capture: true,
     onMove: (event) => onMove(event.clientX, event.clientY),
     onDown: (event) => {

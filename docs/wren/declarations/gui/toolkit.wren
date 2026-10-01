@@ -11,6 +11,15 @@ record AxisSizing {
   share as Num or Null
 }
 
+record BoxShadow {
+  color as Color
+  offsetX as Num
+  offsetY as Num
+  blur as Num
+  spread as Num
+  inset as Bool or Null
+}
+
 record ColorPickerPanelOptions {
   value as Color or Null
   transaction as "once" or "repeat" or Null
@@ -27,6 +36,11 @@ record FormRowOptions {
   align as "center" or "start" or Null
   justify as "between" or Null
   labelAlign as "left" or "right" or Null
+}
+
+record GradientStop {
+  color as Color
+  position as Num or Null
 }
 
 record InputOptions {
@@ -63,6 +77,13 @@ record ListDetailOptions {
   dividerColor as Color or Null
   dividerHoverColor as Color or Null
   fixedPane as "a" or "b" or Null
+}
+
+record MotionFrame {
+  opacity as Num or Null
+  scale as Num or Null
+  translateX as Length or Null
+  translateY as Length or Null
 }
 
 record NumericBounds {
@@ -120,6 +141,16 @@ record QuickOpenOptions {
   width as Num or Null
   modes as List(of QuickOpenMode) or Null
   query as String or Null
+}
+
+record ReorderableOptions {
+  axis as "x" or "y" or Null
+  mime as String or Null
+}
+
+record RepeatingGradientStop {
+  color as Color
+  position as Length or Null
 }
 
 record SearchFieldOptions {
@@ -839,6 +870,12 @@ class Widget is WidgetNode {
   // Tells screen readers the widget is a radio button.
   radioControl() as Widget
 
+  // Tells screen readers the widget is checked (a toggle drawn by hand).
+  checkedState(on as Bool) as Widget
+
+  // Follows a signal with whether screen readers hear the widget as checked.
+  bindCheckedState(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Widget
+
   // Lays the widget's children out left to right, centred vertically.
   flexRow() as Widget
 
@@ -1274,22 +1311,39 @@ class Widget is WidgetNode {
   // "dashed" or "dotted").
   borderTop(color as Color, width as Num, pattern as "solid" or "dashed" or "dotted") as Widget
 
-  // A border along the right edge: its colour, width and pattern.
+  // A border along the right edge: its colour (null: none), width and
+  // pattern.
+  borderRight() as Widget
+
+  // A border along the right edge: its colour (null: none), width and
+  // pattern.
   borderRight(color as Color) as Widget
 
-  // A border along the right edge: its colour, width and pattern.
+  // A border along the right edge: its colour (null: none), width and
+  // pattern.
   borderRight(color as Color, width as Num) as Widget
 
-  // A border along the right edge: its colour, width and pattern.
+  // A border along the right edge: its colour (null: none), width and
+  // pattern.
   borderRight(color as Color, width as Num, pattern as "solid" or "dashed" or "dotted") as Widget
 
-  // A border along the bottom edge: its colour, width and pattern.
+  // Follows a signal with the right border's colour (null: none).
+  bindBorderRight(signal as Signal(of Color) or Computed(of Color) or (Fn() as Color)) as Widget
+
+  // A border along the bottom edge: its colour (null: none), width and
+  // pattern.
+  borderBottom() as Widget
+
+  // A border along the bottom edge: its colour (null: none), width and
+  // pattern.
   borderBottom(color as Color) as Widget
 
-  // A border along the bottom edge: its colour, width and pattern.
+  // A border along the bottom edge: its colour (null: none), width and
+  // pattern.
   borderBottom(color as Color, width as Num) as Widget
 
-  // A border along the bottom edge: its colour, width and pattern.
+  // A border along the bottom edge: its colour (null: none), width and
+  // pattern.
   borderBottom(color as Color, width as Num, pattern as "solid" or "dashed" or "dotted") as Widget
 
   // A border along the left edge: its colour, width and pattern.
@@ -1319,6 +1373,36 @@ class Widget is WidgetNode {
 
   // Removes the outline (a focus ring included).
   noOutline() as Widget
+
+  // A shadow of the box: its colour, offset, blur and spread in pixels, and
+  // whether it falls inside.
+  shadow(color as Color) as Widget
+
+  // A shadow of the box: its colour, offset, blur and spread in pixels, and
+  // whether it falls inside.
+  shadow(color as Color, offsetX as Num) as Widget
+
+  // A shadow of the box: its colour, offset, blur and spread in pixels, and
+  // whether it falls inside.
+  shadow(color as Color, offsetX as Num, offsetY as Num) as Widget
+
+  // A shadow of the box: its colour, offset, blur and spread in pixels, and
+  // whether it falls inside.
+  shadow(color as Color, offsetX as Num, offsetY as Num, blur as Num) as Widget
+
+  // A shadow of the box: its colour, offset, blur and spread in pixels, and
+  // whether it falls inside.
+  shadow(color as Color, offsetX as Num, offsetY as Num, blur as Num, spread as Num) as Widget
+
+  // A shadow of the box: its colour, offset, blur and spread in pixels, and
+  // whether it falls inside.
+  shadow(color as Color, offsetX as Num, offsetY as Num, blur as Num, spread as Num, insetShadow as Bool) as Widget
+
+  // Several shadows of the box at once, the first on top.
+  shadows(value as List(of BoxShadow)) as Widget
+
+  // Follows a signal with the box's shadows.
+  bindShadows(signal as Signal(of List(of BoxShadow)) or Computed(of List(of BoxShadow)) or (Fn() as List(of BoxShadow))) as Widget
 
   // Moves the widget by this much as it is drawn (pixels or lengths), without
   // changing its layout.
@@ -1368,11 +1452,38 @@ class Widget is WidgetNode {
   // attention).
   attentionPulse(durationMs as Num) as Widget
 
+  // The two colours the background pulses between, and how long one pulse
+  // takes.
+  pulseColors(from as Color, to as Color) as Widget
+
+  // The two colours the background pulses between, and how long one pulse
+  // takes.
+  pulseColors(from as Color, to as Color, durationMs as Num) as Widget
+
+  // Pulses the background between its `pulseColors` (on), or stops (off).
+  backgroundPulse(on as Bool) as Widget
+
+  // Follows a signal with whether the background pulses (see
+  // `backgroundPulse`).
+  bindBackgroundPulse(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Widget
+
   // Paints the widget's background as card-table felt.
   feltSurface() as Widget
 
   // Paints the widget's background as a transparency checkerboard.
   checkerboardSurface() as Widget
+
+  // Fills the background with a gradient at an angle (degrees; 90 runs left
+  // to right).
+  linearGradient(angleDegrees as Num, stops as List(of GradientStop)) as Widget
+
+  // Fills the background with a gradient that repeats every last stop's
+  // length (stripes).
+  repeatingLinearGradient(angleDegrees as Num, stops as List(of RepeatingGradientStop)) as Widget
+
+  // Fills the background with a gradient out from a centre (percent across
+  // and down).
+  radialGradient(shape as "circle" or "ellipse", centerX as Num, centerY as Num, stops as List(of GradientStop)) as Widget
 
   // Sets how opaque the widget is, from 0 (invisible) to 1.
   opacity(value as Num) as Widget
@@ -1397,11 +1508,30 @@ class Widget is WidgetNode {
   // ("visible").
   visibility(value as "visible" or "hidden") as Widget
 
+  // Animates the widget in from a pose (faded, scaled, moved) to how it
+  // rests, over `durationMs`.
+  enter(from as MotionFrame) as Widget
+
+  // Animates the widget in from a pose (faded, scaled, moved) to how it
+  // rests, over `durationMs`.
+  enter(from as MotionFrame, durationMs as Num) as Widget
+
+  // Animates the widget out to a pose over `durationMs`; finishes when it is
+  // there.
+  exit(to as MotionFrame)
+
+  // Animates the widget out to a pose over `durationMs`; finishes when it is
+  // there.
+  exit(to as MotionFrame, durationMs as Num)
+
   // Follows a signal with how opaque the widget is.
   bindOpacity(signal as Signal(of Num) or Computed(of Num) or (Fn() as Num)) as Widget
 
   // Brightens (above 1) or darkens (below 1) how the widget is drawn.
   brightness(value as Num) as Widget
+
+  // Follows a signal with the brightness.
+  bindBrightness(signal as Signal(of Num) or Computed(of Num) or (Fn() as Num)) as Widget
 
   // Blurs what shows through behind the widget, by this many pixels (frosted
   // glass).
@@ -1585,17 +1715,32 @@ class Widget is WidgetNode {
   // Draws a line through the widget's text.
   strike() as Widget
 
-  // Underlines the widget's text, in a colour if one is given.
+  // Underlines the text (on), in a colour of its own if given; off removes
+  // it.
   underline() as Widget
 
-  // Underlines the widget's text, in a colour if one is given.
-  underline(color as Color) as Widget
+  // Underlines the text (on), in a colour of its own if given; off removes
+  // it.
+  underline(on as Bool) as Widget
+
+  // Underlines the text (on), in a colour of its own if given; off removes
+  // it.
+  underline(on as Bool, color as Color) as Widget
+
+  // Follows a signal with whether the text is underlined.
+  bindUnderline(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Widget
 
   // Lets the text wrap inside any word when it must.
   wrapAnywhere() as Widget
 
-  // Makes the widget's text italic.
+  // Slants the text (on), or sets it upright.
   italic() as Widget
+
+  // Slants the text (on), or sets it upright.
+  italic(on as Bool) as Widget
+
+  // Follows a signal with whether the text is italic.
+  bindItalic(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Widget
 
   // The pointer's look over the widget.
   cursor(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize") as Widget
@@ -1630,11 +1775,22 @@ class Widget is WidgetNode {
   // Stops the user selecting the widget's text.
   noSelect() as Widget
 
-  // Mark this widget as one stable item inside its nearest reorderable host.
+  // Makes the widget a strip whose items (`reorderItem`) the user drags into
+  // a new order. The strip never reorders itself: `onItemReorder` reports
+  // each drop and the program moves the item.
+  reorderable() as Widget
+
+  // Makes the widget a strip whose items (`reorderItem`) the user drags into
+  // a new order. The strip never reorders itself: `onItemReorder` reports
+  // each drop and the program moves the item.
+  reorderable(options as ReorderableOptions) as Widget
+
+  // Makes this widget one item, with a stable id, of the reorderable strip
+  // around it.
   reorderItem(id as String) as Widget
 
-  // Prevent a nested affordance (for example a tab close button) from
-  // starting its ancestor reorder item's drag stream.
+  // Keeps a press on this widget (a tab's close button) from dragging the
+  // reorder item around it.
   noDrag() as Widget
 
   // Lets the user select and copy the widget's text.
@@ -1670,6 +1826,20 @@ class Widget is WidgetNode {
 
   // Hides the widget's scrollbars (it still scrolls).
   hideScrollbar() as Widget
+
+  // Whether the widget takes presses (on) or lets them through to what is
+  // under it.
+  pointerEnabled(on as Bool) as Widget
+
+  // Follows a signal with whether the widget takes presses.
+  bindPointerEnabled(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Widget
+
+  // Whether the widget hears presses outside it (`onOutsidePress`): a popup
+  // that closes on them.
+  outsidePress(on as Bool) as Widget
+
+  // Follows a signal with whether the widget hears presses outside it.
+  bindOutsidePress(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Widget
 
   // Follows a signal with whether the widget shows (true) or is hidden.
   bindVisible(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Widget
@@ -1822,6 +1992,14 @@ class Widget is WidgetNode {
   // Handle a click on a link in this widget's content. Without a handler a
   // styled-text link opens through the desktop's URL handler.
   onLink(fn as Fn(WidgetLinkEvent))
+
+  // An item of this strip was dropped at another place in it (see
+  // `reorderable`).
+  onItemReorder(fn as Fn(ItemReorder))
+
+  // An item dragged from another strip of the same `mime` was dropped here. A
+  // strip with no handler refuses such drags.
+  onItemAdopt(fn as Fn(ItemAdopt))
 
   // A drag of the widget began (it was pressed and moved). Set its dragData
   // here; e.preventDefault() stops the drag.

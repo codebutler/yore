@@ -69,6 +69,7 @@ import { Surface } from "./surface.ts";
 import { ToolButton } from "./tool-button.ts";
 import { Window } from "./window.ts";
 import {
+  type MotionFrame,
   type Widget,
   accentColor,
   buttonColor,
@@ -1486,12 +1487,12 @@ export class DockLayout extends Box {
     if (how === "key" || how === "command") shell.container.focus();
   }
 
-  #offstage(shell: PinnedShell): { translateX?: number; translateY?: number } {
+  #offstage(shell: PinnedShell): MotionFrame {
     const distance = shell.extent + 8;
-    if (shell.side === "left") return { translateX: -distance };
-    if (shell.side === "right") return { translateX: distance };
-    if (shell.side === "top") return { translateY: -distance };
-    return { translateY: distance };
+    if (shell.side === "left") return { translateX: px(-distance) };
+    if (shell.side === "right") return { translateX: px(distance) };
+    if (shell.side === "top") return { translateY: px(-distance) };
+    return { translateY: px(distance) };
   }
 
   #closeFlyout(options: { animate?: boolean; restoreFocus?: boolean } = {}): void {

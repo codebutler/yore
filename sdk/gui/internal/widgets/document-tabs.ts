@@ -100,6 +100,8 @@ export class DocumentTabs extends Box {
   #closeHandler: ((id: string) => void) | null = null;
   #reorderHandler: ((srcId: string, targetId: string, after: boolean) => void) | null = null;
   #adoptHandler: ((srcId: string, targetId: string | null, after: boolean) => void) | null = null;
+  #reorderWired = false;
+  #adoptWired = false;
   #activateHandlers: Array<(id: string) => void> = [];
 
   /** An empty strip: give it `tabs`. */
@@ -320,16 +322,19 @@ export class DocumentTabs extends Box {
   }
 
   #wireReorder(): this {
-    this.#strip.reorderable({
-      mime: this.#mime,
-      onReorder: (srcId, targetId, after) => this.#reorderHandler?.(srcId, targetId, after),
-      ...(this.#adoptHandler
-        ? {
-            onAdopt: (srcId: string, targetId: string | null, after: boolean) =>
-              this.#adoptHandler?.(srcId, targetId, after),
-          }
-        : {}),
-    });
+    this.#strip.reorderable({ mime: this.#mime });
+    if (!this.#reorderWired) {
+      this.#reorderWired = true;
+      this.#strip.onItemReorder(({ item: source, target, after }) =>
+        this.#reorderHandler?.(source, target, after),
+      );
+    }
+    if (this.#adoptHandler && !this.#adoptWired) {
+      this.#adoptWired = true;
+      this.#strip.onItemAdopt(({ item: source, target, after }) =>
+        this.#adoptHandler?.(source, target, after),
+      );
+    }
     return this;
   }
 

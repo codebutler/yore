@@ -401,11 +401,8 @@ export function createQuickLaunch(onLaunch: () => void): Box {
       .flexRow()
       .items("center")
       .gap(isMobile() ? 10 : 2)
-      .reorderable({
-        axis: vertical ? "y" : "x",
-        mime: REORDER_MIME,
-        onReorder: (srcPath, refPath, after) => void reorder(srcPath, refPath, after),
-      });
+      .reorderable({ axis: vertical ? "y" : "x", mime: REORDER_MIME })
+      .onItemReorder(({ item: source, target, after }) => void reorder(source, target, after));
     return each(models, pinWidget, strip);
   });
   stripHost.own(

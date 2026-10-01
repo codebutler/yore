@@ -646,6 +646,45 @@ called anything.
   caret's line, jump to the next or previous (wrapping around), and clear
   them all. They follow the text as you edit.
 
+### Types
+
+Write what a name holds after `as` — a parameter, a method's result, a
+`var`, a field — and Wrench uses it: completion knows what follows a `.`,
+hover says what a name is, and a value given where it doesn't fit is
+marked. The program runs the same with or without the annotations.
+
+```wren
+import "gui/form" for Form
+import "gui/toolkit" for PressSample, Button
+
+record Contact { name as String, phone as String or Null }
+
+class Form1 is Form {
+  _contacts as List(of Contact)
+
+  addButtonClick(e as PressSample(of Button)) {
+    var c as Contact = {"name": nameText.value, "phone": null}
+    _contacts.add(c)
+  }
+  find(name as String) as Contact or Null {
+    for (c in _contacts) if (c["name"] == name) return c
+    return null
+  }
+}
+```
+
+- **Code ▸ Type Checking** sets how strict the project is: **Standard**
+  (mismatches are warnings), **Strict** (they are errors, and a parameter,
+  field or result with no type is marked too) or **Off**. The choice is
+  saved in the project.
+- A **record** names the keys of a Map (`c["nmae"]` is marked as a
+  misspelling of `"name"`), and an option map the desktop takes has a name
+  you can write the same way (`opts as MessageBoxOptions`).
+- After `if (c == null) return`, `c` is no longer `or Null`.
+- The language guide's [Types](help://wren:guide:types) page has the whole
+  notation: `or`, `List(of T)`, `Fn(T) as U`, literals, generic classes and
+  methods.
+
 ### Shared handlers and groups
 
 One method can handle the events of many controls — a keypad's buttons, a

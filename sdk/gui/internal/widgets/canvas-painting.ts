@@ -29,7 +29,7 @@ import type {
   DrawingThread,
 } from "../../../platform/drawing/thread.ts";
 import type { PictureCommand } from "../../../platform/drawing/surfaces.ts";
-import type { Canvas } from "./canvas.ts";
+import { canvasModes, type Canvas } from "./canvas.ts";
 
 import { Window } from "./window.ts";
 import { windowDrawing } from "../window-drawing.ts";
@@ -193,7 +193,7 @@ export class CanvasPainting {
 
   #density(): number {
     try {
-      return this.#canvas.dpr() || 1;
+      return canvasModes(this.#canvas).dpr() || 1;
     } catch {
       return 1;
     }
@@ -216,7 +216,7 @@ export class CanvasPainting {
       this.#warned = true;
       return false;
     }
-    const transfer = this.#canvas.transferToWorker(
+    const transfer = canvasModes(this.#canvas).transferToWorker(
       Math.max(1, Math.round(size.width * size.density)),
       Math.max(1, Math.round(size.height * size.density)),
     );
@@ -225,7 +225,7 @@ export class CanvasPainting {
       committed: () => {
         this.#committed = true;
         // The browser presents a self-paced surface itself: nothing to report.
-        if (this.#displayPaced) this.#canvas.workerFrameCommitted();
+        if (this.#displayPaced) canvasModes(this.#canvas).workerFrameCommitted();
       },
       idle: () => this.#idle(),
     });

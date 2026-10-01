@@ -1,4 +1,4 @@
-import { createModuleWorker } from "../platform/make-worker.ts";
+import { createModuleWorker, terminateWorker } from "../platform/make-worker.ts";
 import { postCanvasToWorker } from "../platform/canvas.ts";
 import type { DrawingSurfaceEvents, DrawingThread } from "../platform/drawing/thread.ts";
 
@@ -100,13 +100,15 @@ export async function createWorkerVM(
         })
       : null;
 
+  /** Settles when the terminated worker's thread has exited. */
+  let exited = Promise.resolve();
   function die(error: Error) {
     if (!worker) return;
     alive = false;
     paused = false;
     clock?.dispose();
     death = error;
-    worker.terminate();
+    exited = terminateWorker(worker);
     worker = null;
     for (const job of pending.values()) job.reject(error);
     pending.clear();
@@ -415,7 +417,10 @@ export async function createWorkerVM(
         detail: settled.detail ?? "",
       })),
     alive: () => alive,
-    dispose: () => die(new Error("wren: VM disposed")),
+    dispose: () => {
+      die(new Error("wren: VM disposed"));
+      return exited;
+    },
     ...(debuggerControl ? { debugger: debuggerControl } : {}),
     ...(watchdogControl ? { watchdog: watchdogControl } : {}),
   };

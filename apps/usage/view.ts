@@ -52,6 +52,7 @@ import {
   scan,
 } from "./store.ts";
 import { now } from "../../sdk/std/time.ts";
+import { bindCanvasScene, canvasResolution } from "../../sdk/gui/canvas-surface.ts";
 
 const MAX_DEPTH = 5;
 
@@ -333,17 +334,14 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
     );
     return primitives;
   });
-  const chart = new Canvas()
-    .grow()
-    .minH(0)
-    .minW(0)
-    .resolution("device")
-    .bindScene(chartScene)
-    .onResize(({ width, height }) => {
-      const next = { w: Math.max(1, Math.round(width)), h: Math.max(1, Math.round(height)) };
-      chart.backing(next.w, next.h);
-      chartSize.set(next);
-    });
+  const chart = bindCanvasScene(
+    canvasResolution(new Canvas().grow().minH(0).minW(0), "device"),
+    chartScene,
+  ).onResize(({ width, height }) => {
+    const next = { w: Math.max(1, Math.round(width)), h: Math.max(1, Math.round(height)) };
+    chart.backing(next.w, next.h);
+    chartSize.set(next);
+  });
 
   function chartHit(x: number, y: number): SunburstArc | "hub" | null {
     const size = chartSize.get();

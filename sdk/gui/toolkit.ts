@@ -84,11 +84,8 @@ export { Button } from "./internal/widgets/button.ts";
 export {
   Canvas,
   type CanvasPaintEvent,
-  type CanvasPointer,
-  type CanvasSize,
   type CanvasUpdateEvent,
 } from "./internal/widgets/canvas.ts";
-export { PainterWorker } from "./internal/widgets/painter-worker.ts";
 export { Checkbox } from "./internal/widgets/checkbox.ts";
 export { CheckControl } from "./internal/widgets/check-control.ts";
 export {

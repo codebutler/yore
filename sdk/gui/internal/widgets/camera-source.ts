@@ -5,6 +5,14 @@
 import type { CameraConstraints, CameraFrame } from "../../../platform/renderer/types.ts";
 import { Widget } from "./widget.ts";
 
+let frameOf: (source: CameraSource) => CameraFrame;
+
+/** A camera's live picture, for a Canvas's camera surface to draw (internal:
+ *  programs use sdk/gui/canvas-surface.ts's `cameraSourceFrame`). */
+export function cameraFrameOf(source: CameraSource): CameraFrame {
+  return frameOf(source);
+}
+
 /**
  * The computer's camera, live. `start()` asks the user for the camera and
  * shows what it sees; `stop()` lets it go.
@@ -28,6 +36,10 @@ import { Widget } from "./widget.ts";
  * @wren-category Engines
  */
 export class CameraSource extends Widget {
+  static {
+    frameOf = (source) => source.#frame();
+  }
+
   #requestSequence = 0;
   readonly #requests = new Map<number, { resolve: () => void; reject: (error: Error) => void }>();
 
@@ -94,8 +106,7 @@ export class CameraSource extends Widget {
     return this;
   }
 
-  /** The live picture, for a Canvas's camera surface to draw. */
-  frame(): CameraFrame {
+  #frame(): CameraFrame {
     if (this.lifecycle !== "mounted") throw new Error("camera source is not mounted");
     const result = this.invokeRendererResult({
       type: "camera-source",

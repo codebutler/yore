@@ -4,6 +4,7 @@
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { CanvasPaintEvent } from "./CanvasPaintEvent.ts";
+import { CanvasPointerLockChangeEvent } from "./CanvasPointerLockChangeEvent.ts";
 import { CanvasUpdateEvent } from "./CanvasUpdateEvent.ts";
 import { Widget } from "./Widget.ts";
 
@@ -32,6 +33,32 @@ export const Canvas = defineClass("Canvas", {
     refresh: method({}, t.void, "Asks for the picture again (a Paint, with no Update).", {
       fluent: true,
     }),
+    backing: method(
+      { width: t.num, height: t.num },
+      t.void,
+      "Draws at a fixed `width`×`height` pixels, scaled to the canvas's laid-out size (pixel art: pair it with `pixelated`). Without it the picture is as big as the canvas, at the screen's resolution.",
+      { fluent: true },
+    ),
+    opaque: method(
+      { value: t.optional(t.bool) },
+      t.void,
+      "Promise that every pixel this canvas presents is fully opaque — a WebGL context created with `alpha: false`, an emulator framebuffer. By default a canvas is assumed to have transparent pixels, so a window containing one never counts as covering the windows behind it. Only declare what is true: a false claim freezes windows that are still visible.",
+      { fluent: true },
+    ),
+    keepFocused: method(
+      { value: t.optional(t.bool) },
+      t.void,
+      "Keeps the keyboard on the canvas when its window's frame is clicked (a game's).",
+      { fluent: true },
+    ),
+    requestPointerLock: method(
+      {},
+      t.void,
+      "Captures the pointer: it disappears and moves report how far it moved (a game's mouselook). Escape gives it back.",
+      { fluent: true },
+    ),
+    exitPointerLock: method({}, t.void, "Gives a captured pointer back.", { fluent: true }),
+    isPointerLocked: method({}, t.bool, "Whether the canvas has captured the pointer."),
   },
   events: {
     Paint: event(
@@ -41,6 +68,10 @@ export const Canvas = defineClass("Canvas", {
     Update: event(
       { e: t.value(CanvasUpdateEvent) },
       "A new frame is starting while the canvas animates: move things on by `e.elapsed` seconds (Paint follows).",
+    ),
+    PointerLockChange: event(
+      { e: t.value(CanvasPointerLockChangeEvent) },
+      "The canvas captured the pointer, or gave it back.",
     ),
   },
 });

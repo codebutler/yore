@@ -1,0 +1,109 @@
+sdk/platform/renderer/dom-styled-text.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 129-139
+docs/wren/SIGNATURES.md
+  s_5565e106dc5a2c::t_f27872ef79d6ea 16-23,108-109,112-113,418-419,421-422,2565
+sdk/wren/generated/gui/bars/ToolButton.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 24-28,39-45
+sdk/wren/generated/gui/bars/LabeledToolButton.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 4,22-40
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_5565e106dc5a2c::t_f27872ef79d6ea 1661-1671
+  s_5565e106dc5a2c::t_9905821be956ec 1672
+sdk/gui/internal/widgets/bold.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 15
+apps/wrench/samples/ledger.wrench
+  s_5565e106dc5a2c::t_f27872ef79d6ea 1-398
+sdk/gui/internal/widgets/labeled-tool-button.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 20,24-28,32-35,51-84
+sdk/gui/internal/widgets/inline-code.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 16
+sdk/wren/generated/designer/CodeBlock.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 119-129
+  s_5565e106dc5a2c::t_06895d4e1b4eb1 118
+sdk/wren/generated/designer/CardTableButton.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 13
+sdk/wren/generated/designer/InlineCode.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 13,118-128
+  s_5565e106dc5a2c::t_f5482c3ddc2b2b 129
+docs/wren/declarations/gui/sheet.wren
+  s_5565e106dc5a2c::t_f27872ef79d6ea 116
+sdk/gui/internal/widgets/markdown-view.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 28-33,176-177,195,200-216
+  s_5565e106dc5a2c::t_83a1a6a86862c3 217
+sdk/wren/generated/designer/LabeledToolButton.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 109-126
+sdk/gui/internal/widgets/ghost-button.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 9
+sdk/gui/internal/widgets/code-block.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 14
+sdk/gui/internal/widgets/field-label.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 14
+sdk/wren/generated/designer/IconGridLabel.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 119-129
+  s_5565e106dc5a2c::t_14905a6c1c80f4 118
+sdk/gui/internal/widgets/status-toggle.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 44
+docs/wren/declarations/gui/content.wren
+  s_5565e106dc5a2c::t_f27872ef79d6ea 552-559,563-569
+  s_5565e106dc5a2c::t_c7ee7b4f8f6463 570
+sdk/wren/generated/designer/Bold.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 119-129
+  s_5565e106dc5a2c::t_b3fb3a27621538 118
+sdk/gui/card-table.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 149
+sdk/wren/generated/designer/MarkdownView.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 110-120
+  s_5565e106dc5a2c::t_a45d194b315e41 109
+sdk/wren/generated/gui/bars/host.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 18-32,165-168
+sdk/wren/generated/gui/content/MarkdownView.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 4,26-32,37-47
+sdk/gui/internal/widgets/tool-button.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 41,56,70-91,100-105
+apps/wrench/sample-catalog.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 274-277
+  s_5565e106dc5a2c::t_9905821be956ec 278
+  s_5565e106dc5a2c::t_622c69d7d9691b 273
+apps/wrench/help.md
+  s_5565e106dc5a2c::t_f27872ef79d6ea 1729-1732
+sdk/gui/internal/widgets/icon-grid-label.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 16
+sdk/platform/renderer/sheet-contract.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 81
+sdk/wren/generated/gui/content/host.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 345-348
+sdk/wren/generated/designer/FieldLabel.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 119-129
+  s_5565e106dc5a2c::t_28395aaa215d51 118
+sdk/wren/generated/designer/ToolButton.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 13,109-117
+  s_5565e106dc5a2c::t_28d1e842eff830 118
+docs/wren/declarations/gui/bars.wren
+  s_5565e106dc5a2c::t_f27872ef79d6ea 63-86,284-291,304-309
+  s_5565e106dc5a2c::t_0d4cd823e9abf2 310
+sdk/wren/generated/designer/GhostButton.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 13
+sdk/wren/generated/gui/sheet/SheetDocument.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 25
+apps/wrench/samples.test.ts
+  s_5565e106dc5a2c::t_f27872ef79d6ea 101,1451-1503
+  s_5565e106dc5a2c::t_9905821be956ec 1504-1506
+apps/help/sdk-index.json
+  s_5565e106dc5a2c::t_f80eb308a9a96d 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "1763f8ec0b809516f8792b1be6615a6dad9dd47c",
+  "prompts": {},
+  "sessions": {
+    "s_5565e106dc5a2c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a0e43aa6-460b-46b2-bc2e-26b68e2db4b2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

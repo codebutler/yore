@@ -1,25 +1,74 @@
 // Retained injected-engine canvas. Native canvas, overlay, resize, and engine
-// lifetime are owned by the renderer-private capability.
+// lifetime are owned by the renderer-private capability; the desktop services
+// an engine needs (Gecko's disc, sockets and prompts) come from the shell
+// (../engine-services.ts), never from the program.
 
 import type {
   EngineSurfaceAction,
-  EngineSurfaceController,
   EngineSurfaceKind,
   EngineSurfaceLoad,
   EngineSurfaceLocation,
   EngineSurfaceLocationChange,
   EngineSurfaceState,
 } from "../../../platform/renderer/types.ts";
+import { geckoServices } from "../engine-services.ts";
 import { Widget } from "./widget.ts";
+import { Window } from "./window.ts";
 
+/** Where an engine's page went, and how it got there. */
+export interface EngineSurfaceLocationSample {
+  /** The page's location. */
+  readonly location: EngineSurfaceLocation;
+  /** How the engine got there: "same", "redirect", "navigate" or "seed". */
+  readonly change: EngineSurfaceLocationChange;
+}
+
+/**
+ * A game or browser engine running in a box: DOOM, ClassiCube, Tux Racer, or
+ * the Gecko web browser. Choose it with `engine`, then `load` an
+ * address; the engine starts on the first load and runs until the surface is
+ * disposed.
+ *
+ * @example
+ * ```wren
+ * import "gui/engines" for EngineSurface
+ * var game = EngineSurface.new("tuxracer")
+ * game.onStatus {|e| System.print(e.message) }
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { EngineSurface } from "../../sdk/gui/toolkit.ts";
+ * const browser = new EngineSurface("gecko").onTitle((title) => window.title(title));
+ * browser.load({ url: "https://example.com" });
+ * ```
+ *
+ * @wren-control icon=cpu size=320x240 min=80x60 event=Status
+ * @wren-category Engines
+ */
 export class EngineSurface extends Widget {
   #state: EngineSurfaceState;
 
-  constructor(kind: EngineSurfaceKind, controller?: EngineSurfaceController) {
+  /** A surface for an engine (Tux Racer if none is given). */
+  constructor(kind: EngineSurfaceKind = "tuxracer") {
     super("engine-surface");
-    this.#state = { kind, parked: false, ...(controller ? { controller } : {}) };
+    this.#state = this.#withKind({ kind, parked: false });
     this.content({ engineSurface: this.#state });
     this.grow().minW(0).minH(0).relative().clip();
+  }
+
+  #withKind(state: EngineSurfaceState): EngineSurfaceState {
+    const { controller: _, ...rest } = state;
+    if (state.kind !== "gecko") return rest;
+    const gecko = geckoServices(() => this.#ownerWindow());
+    return gecko ? { ...rest, controller: { gecko } } : rest;
+  }
+
+  #ownerWindow(): Window | null {
+    for (let node = this.parent; node; node = node.parent) {
+      if (node instanceof Window) return node;
+    }
+    return null;
   }
 
   #setState(changes: Partial<EngineSurfaceState>): this {
@@ -38,44 +87,86 @@ export class EngineSurface extends Widget {
     return this;
   }
 
+  /**
+   * Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can
+   * change only until the first `load`.
+   *
+   * @wren-design
+   */
+  engine(value: EngineSurfaceKind): this {
+    if (value === this.#state.kind) return this;
+    this.#state = this.#withKind({ ...this.#state, kind: value });
+    return this.content({ engineSurface: this.#state });
+  }
+
+  /** Which engine runs. */
+  getEngine(): EngineSurfaceKind {
+    return this.#state.kind;
+  }
+
+  /**
+   * Loads an address: `doom://sp`, `classicube://game`, `tuxracer://game`,
+   * or a web or YoreNet page for Gecko. The first load starts the engine.
+   * DOOM runs once: a later load is ignored.
+   *
+   * @example
+   * ```ts
+   * import { EngineSurface } from "../../sdk/gui/toolkit.ts";
+   * new EngineSurface("doom").load({ url: "doom://sp", doom: { extraArgs: ["-skill", "2"] } });
+   * ```
+   */
   load(options: EngineSurfaceLoad): this {
     return this.#write({ type: "load", options });
   }
 
+  /** Loads the current address again. */
   reload(): this {
     return this.#write({ type: "reload" });
   }
 
+  /** Goes back a page (Gecko). */
   back(): this {
     return this.#write({ type: "back" });
   }
 
+  /** Goes forward a page (Gecko). */
   forward(): this {
     return this.#write({ type: "forward" });
   }
 
+  /** Hides the surface and pauses its drawing; the engine keeps its state. */
   park(): this {
     return this.#setState({ parked: true });
   }
 
+  /** Shows a parked surface again. */
   unpark(): this {
     return this.#setState({ parked: false });
   }
 
+  /**
+   * The engine reports what it is doing ("Loading…", "Ready", "Idle",
+   * "Error: …").
+   *
+   * @wren-design
+   */
   onStatus(handler: (message: string) => void): this {
     return this.onEngineSurfaceStatusEvent((event) => handler(event.message));
   }
 
-  onLocation(
-    handler: (location: EngineSurfaceLocation, change: EngineSurfaceLocationChange) => void,
-  ): this {
-    return this.onEngineSurfaceLocationEvent((event) => handler(event.location, event.change));
+  /** The page's location changed (Gecko). */
+  onLocation(handler: (sample: EngineSurfaceLocationSample) => void): this {
+    return this.onEngineSurfaceLocationEvent((event) =>
+      handler({ location: event.location, change: event.change }),
+    );
   }
 
+  /** The page's title changed (Gecko). */
   onTitle(handler: (title: string) => void): this {
     return this.onEngineSurfaceTitleEvent((event) => handler(event.title));
   }
 
+  /** The page asked for a new window with this address (Gecko). */
   onNewWindow(handler: (url: string) => void): this {
     return this.onEngineSurfaceNewWindowEvent((event) => handler(event.url));
   }

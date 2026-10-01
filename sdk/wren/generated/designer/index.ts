@@ -10,6 +10,7 @@ import { BadgeDesign } from "./Badge.ts";
 import { BoldDesign } from "./Bold.ts";
 import { BoxDesign } from "./Box.ts";
 import { ButtonDesign } from "./Button.ts";
+import { CameraSourceDesign } from "./CameraSource.ts";
 import { CanvasDesign } from "./Canvas.ts";
 import { CardTableDesign } from "./CardTable.ts";
 import { CardTableBarDesign } from "./CardTableBar.ts";
@@ -28,11 +29,13 @@ import { DockLayoutDesign } from "./DockLayout.ts";
 import { DocumentTabsDesign } from "./DocumentTabs.ts";
 import { DotDesign } from "./Dot.ts";
 import { EmptyStateDesign } from "./EmptyState.ts";
+import { EngineSurfaceDesign } from "./EngineSurface.ts";
 import { FieldGroupDesign } from "./FieldGroup.ts";
 import { FieldLabelDesign } from "./FieldLabel.ts";
 import { FieldsetDesign } from "./Fieldset.ts";
 import { FileListDesign } from "./FileList.ts";
 import { FileTileDesign } from "./FileTile.ts";
+import { FlashConsoleDesign } from "./FlashConsole.ts";
 import { FolderListDesign } from "./FolderList.ts";
 import { FormRowDesign } from "./FormRow.ts";
 import { GhostButtonDesign } from "./GhostButton.ts";
@@ -92,6 +95,7 @@ import { TableHeadDesign } from "./TableHead.ts";
 import { TableHeaderCellDesign } from "./TableHeaderCell.ts";
 import { TableRowDesign } from "./TableRow.ts";
 import { TabsDesign } from "./Tabs.ts";
+import { TerminalSurfaceDesign } from "./TerminalSurface.ts";
 import { TextAreaDesign } from "./TextArea.ts";
 import { ThrobberDesign } from "./Throbber.ts";
 import { ToolbarDesign } from "./Toolbar.ts";
@@ -102,6 +106,7 @@ import { TreeDesign } from "./Tree.ts";
 import { VideoPlayerDesign } from "./VideoPlayer.ts";
 import { ViewToggleDesign } from "./ViewToggle.ts";
 import { VirtualListDesign } from "./VirtualList.ts";
+import { Wasm4ConsoleDesign } from "./Wasm4Console.ts";
 import { WebViewDesign } from "./WebView.ts";
 import { WindowFramePreviewDesign } from "./WindowFramePreview.ts";
 
@@ -115,6 +120,7 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   BoldDesign,
   BoxDesign,
   ButtonDesign,
+  CameraSourceDesign,
   CanvasDesign,
   CardTableDesign,
   CardTableBarDesign,
@@ -133,11 +139,13 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   DocumentTabsDesign,
   DotDesign,
   EmptyStateDesign,
+  EngineSurfaceDesign,
   FieldGroupDesign,
   FieldLabelDesign,
   FieldsetDesign,
   FileListDesign,
   FileTileDesign,
+  FlashConsoleDesign,
   FolderListDesign,
   FormRowDesign,
   GhostButtonDesign,
@@ -197,6 +205,7 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   TableHeaderCellDesign,
   TableRowDesign,
   TabsDesign,
+  TerminalSurfaceDesign,
   TextAreaDesign,
   ThrobberDesign,
   ToolbarDesign,
@@ -207,6 +216,7 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   VideoPlayerDesign,
   ViewToggleDesign,
   VirtualListDesign,
+  Wasm4ConsoleDesign,
   WebViewDesign,
   WindowFramePreviewDesign,
 ];

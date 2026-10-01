@@ -5,20 +5,42 @@
 import type { CameraConstraints, CameraFrame } from "../../../platform/renderer/types.ts";
 import { Widget } from "./widget.ts";
 
+/**
+ * The computer's camera, live. `start()` asks the user for the camera and
+ * shows what it sees; `stop()` lets it go.
+ *
+ * @example
+ * ```wren
+ * import "gui/engines" for CameraSource
+ * var camera = CameraSource.new()
+ * // camera.start() once it is in a window: the user is asked first.
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { CameraSource } from "../../sdk/gui/toolkit.ts";
+ * const camera = new CameraSource();
+ * // Once mounted: rejects with NotAllowedError when the user says no.
+ * await camera.start({ idealWidth: 320, idealHeight: 240 });
+ * ```
+ *
+ * @wren-control icon=camera size=320x240 min=40x30
+ * @wren-category Engines
+ */
 export class CameraSource extends Widget {
   #requestSequence = 0;
   readonly #requests = new Map<number, { resolve: () => void; reject: (error: Error) => void }>();
 
+  /** A camera view, not started. */
   constructor() {
     super("media-player");
     this.content({ mediaType: "video", mediaControls: false, cameraSource: true });
-    this.absolute().inset().opacity(0).noPointer();
     this.onCameraStartResultEvent((event) => {
       const request = this.#requests.get(event.requestId);
       if (!request) return;
       this.#requests.delete(event.requestId);
       if (event.error) {
-        const error = new Error(event.error.message);
+        const error = Object.assign(new Error(event.error.message), { code: event.error.name });
         error.name = event.error.name;
         request.reject(error);
       } else {
@@ -33,6 +55,10 @@ export class CameraSource extends Widget {
     });
   }
 
+  /**
+   * Starts the camera, asking the user first. Fails with the browser's
+   * reason (`NotAllowedError`, `NotFoundError`, `MediaUnsupportedError`…).
+   */
   start(constraints: CameraConstraints = {}): Promise<void> {
     if (this.lifecycle !== "mounted") {
       return Promise.reject(new Error("camera source is not mounted"));
@@ -56,6 +82,7 @@ export class CameraSource extends Widget {
     });
   }
 
+  /** Stops the camera. */
   stop(): this {
     if (this.lifecycle !== "mounted") return this;
     const result = this.invokeRenderer({
@@ -67,6 +94,7 @@ export class CameraSource extends Widget {
     return this;
   }
 
+  /** The live picture, for a Canvas's camera surface to draw. */
   frame(): CameraFrame {
     if (this.lifecycle !== "mounted") throw new Error("camera source is not mounted");
     const result = this.invokeRendererResult({

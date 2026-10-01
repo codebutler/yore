@@ -349,7 +349,6 @@ export const G1_DEFERRED: readonly string[] = [
   "Widget.onPointerStream",
   "Widget.reorderable",
   // G1.6…: the rest of the toolkit's widgets, by family.
-  "CameraSource",
   // Canvas's painting (animate, Update, Paint, refresh) is generated (G4);
   // its renderer-facing surface modes wait for their family's slice.
   "Canvas.backing",
@@ -362,6 +361,9 @@ export const G1_DEFERRED: readonly string[] = [
   "Canvas.scene",
   // Its screen's scene is Canvas.scene's (above); `screen()` is generated.
   "LcdDevice.scene",
+  // The camera's live picture is a capability only Canvas.cameraSurface
+  // (above) draws: it crosses with it.
+  "CameraSource.frame",
   "Canvas.bindScene",
   "Canvas.transferToWorker",
   "Canvas.workerFrameCommitted",
@@ -383,16 +385,12 @@ export const G1_DEFERRED: readonly string[] = [
   "Canvas.fitBackingToClientBox",
   "Canvas.onPointerMove",
   "Canvas.onPointerLeave",
-  "EngineSurface",
-  "FlashConsole",
   "Popover",
   "Sheet",
   "Slide",
   "SlideObjectView",
   "SlidePaintLayer",
-  "TerminalSurface",
   "VectorCanvas",
-  "Wasm4Console",
   // A shared-editing session's id (YoreLink): a script has no session to
   // bind a CodeEditor to yet.
   "CodeEditor.collaboration",

@@ -82,7 +82,9 @@ export class EngineSurface {
     overlay.style.background = "var(--bg-window)";
     overlay.style.pointerEvents = "none";
     overlay.style.whiteSpace = "pre-wrap";
-    overlay.textContent = "Starting…";
+    // Blank until the engine reports progress: an unloaded surface (one just
+    // placed on a form) has nothing to say.
+    overlay.textContent = "";
     host.append(overlay);
     this.#overlay = overlay;
 
@@ -98,8 +100,8 @@ export class EngineSurface {
   }
 
   update(state: EngineSurfaceState): void {
-    if (state.kind !== this.#state.kind) {
-      throw new Error("an engine-surface kind cannot change after realization");
+    if (state.kind !== this.#state.kind && this.#engine) {
+      throw new Error("an engine-surface kind cannot change once its engine has started");
     }
     const parkedChanged = state.parked !== this.#state.parked;
     this.#state = state;

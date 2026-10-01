@@ -51,7 +51,6 @@ import {
 import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
-import { createGeckoController } from "../../sdk/lib/gecko/controller.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
 import { escapeHtml, wrapPageDoc } from "../../sdk/lib/markdown.ts";
 import { getServers, onServersChanged, onReady } from "../../sdk/system/web.ts";
@@ -606,7 +605,7 @@ function surfView(
   // Gecko engine surface (#875). Injected factory keeps sdk/ free of js/ imports.
   // Absolute-fill pageSurface (same as the iframe) so the canvas isn't sized
   // to an intrinsic stub height. Starts parked; loadInEngine unparks.
-  const engineView = new EngineSurface("gecko", { gecko: createGeckoController(cx.window) })
+  const engineView = new EngineSurface("gecko")
     .absolute()
     .inset(0)
     .onStatus((msg) => {
@@ -619,9 +618,7 @@ function surfView(
         setLabel(cur?.hostname || cur?.url || "Surf");
       }
     })
-    .onLocation((info, kind) => {
-      recordEngineLocation(info, kind);
-    })
+    .onLocation(({ location, change }) => recordEngineLocation(location, change))
     .onTitle((title) => {
       if (title) setLabel(title);
     })

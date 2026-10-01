@@ -1670,6 +1670,20 @@ and a placed `Sheet` is read-only until its Editable row is set (the
 designer default is False). **For G2:** a Sheet dropped from the Toolbox
 should probably start Editable.
 
+**As built (G7.6, Sketchbook).** The slice's `Canvas.pixelEditor()` is not
+Wren's: since 2026-10-01 every Wren Canvas is a Painter canvas
+(`sdk/gui/canvas-surface.ts`), so Sketchbook draws its JSON strokes in
+`onPaint` and its Fill fills the paper (no flood fill without pixel reads).
+The value is the page (`size`, `paper`) and one key per stroke (`"k4"`), so
+G7.3 shares it stroke by stroke. The page is an `Artboard` (G2's slot: the
+Canvas sits in its `surface`); a handle drag previews the size and the
+release is one Undo step. **Export** is Export ▸ SVG, written in Wren
+(`Pages.svg`): there is no PNG, because a Painter canvas reads no pixels back
+and `Exports` answers text. **Found:** a setter slot's box (`Artboard.surface`)
+used `grow()`, which sizes nothing in a block box, so a control placed there
+had no size and took no clicks; a setter slot now fills its box and a
+constructor slot (a SplitView's pane) keeps `grow()`.
+
 **Deliberately not in G7.**
 - `DocumentTabs` (a tabbed multi-document window) is G2 Decision 6: a
   made document app is one window per document here.

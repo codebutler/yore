@@ -111,6 +111,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "shelf.wrench",
     "signature.wrench",
     "sketch-pad.wrench",
+    "sketchbook.wrench",
     "star-rating.wrench",
     "sticky-notes.wrench",
     "stopwatch.wrench",
@@ -1500,6 +1501,38 @@ describe("Ledger (a Sheet document app, G7.5)", () => {
     });
     expect(csv).toBe('Item,Amount\n"Rent, flat",5\n,10\n');
     ledger.vm.dispose();
+  });
+});
+
+describe("Sketchbook (an Artboard and a Painter canvas, G7.6)", () => {
+  test("a stroke is one step of the document; Fill is the paper; Export ▸ SVG", async () => {
+    const PATH = "/Home/Library/Sketchbook/Drafts/Untitled sketch.sketch";
+    const files = new Map([[PATH, ""]]);
+    const sample = await run(loadProject("sketchbook.wrench"), { files, documentPath: PATH });
+    expect(sample.vm.errors()).toEqual([]);
+    const doc = sample.document()!;
+    const value = () => doc.value as Record<string, Record<string, unknown>>;
+    expect(value().page).toEqual({ width: 400, height: 280, paper: "#fffdf7" });
+    expect(sample.get("status", "text")).toBe("400 × 280, 0 strokes");
+    const mouse = (event: string, x: number, y: number) =>
+      sample.fire("pad", event, { button: "left", x, y });
+    // (A press and a release: a one-point stroke. A synthetic move would
+    // reach the Artboard's handle check, which measures the real layout.)
+    expect(await mouse("MouseDown", 10, 10)).toBe(0);
+    expect(await mouse("MouseUp", 10, 10)).toBe(0);
+    expect(value().k1).toMatchObject({ color: "#1d3557", width: 3, points: [10, 10] });
+    expect(sample.get("status", "text")).toBe("400 × 280, 1 stroke");
+    // The fill tool fills the paper.
+    expect(await sample.fire("fillButton", "Click")).toBe(0);
+    expect(await mouse("MouseDown", 50, 50)).toBe(0);
+    expect(value().page!.paper).toBe("#1d3557");
+    expect(await sample.exportAs("svg", value())).toBe(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="280" viewBox="0 0 400 280">\n' +
+        '<rect width="100%" height="100%" fill="#1d3557"/>\n' +
+        '<polyline points="10,10" fill="none" stroke="#1d3557" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>\n' +
+        "</svg>\n",
+    );
+    sample.vm.dispose();
   });
 });
 

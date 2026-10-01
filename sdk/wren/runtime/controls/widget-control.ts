@@ -542,21 +542,26 @@ export function widgetControlType(design: DesignerControl): ControlType {
     // Each slot (`@wren-slot`) is a fresh container the form's controls go
     // in: placed children sit in it at Left/Top, clipped to it.
     const slots = new Map<string, Widget>();
-    const slotBox = (name: string) => {
-      // It takes the room its widget gives it (a split's other pane grows).
-      const box = new Box().relative().overflow("hidden").grow().minW(0).minH(0);
+    const slotBox = (name: string, part: boolean) => {
+      // A constructor's slot is one of the widget's own parts (a split's
+      // pane, a flex child): it takes the room the widget gives it, and the
+      // other pane grows. A setter's is content the widget puts in a box it
+      // sizes itself (an Artboard's surface, a block box): it fills that box.
+      const box = new Box().relative().overflow("hidden");
+      if (part) box.grow().minW(0).minH(0);
+      else box.widthSizing("fill").heightSizing("fill");
       slots.set(name, box);
       return box;
     };
     const args: (Widget | undefined)[] = [];
     for (const s of design.slots)
-      if (s.via.kind === "constructor") args[s.via.index] = slotBox(s.name);
+      if (s.via.kind === "constructor") args[s.via.index] = slotBox(s.name, true);
     const widget = new (Cls as new (...a: (Widget | undefined)[]) => Widget)(...args);
     for (const s of design.slots)
       if (s.via.kind === "setter")
         (widget as unknown as Record<string, (w: Widget) => unknown>)[s.via.member]!.call(
           widget,
-          slotBox(s.name),
+          slotBox(s.name, false),
         );
     return { ...control(widget, mode, props, context), slot: (name) => slots.get(name) ?? null };
   };

@@ -1,0 +1,154 @@
+apps/machines/backends/qemu.ts
+  s_03f55032fe79e5::t_067ee0a699ecab 60,251,253,399
+sdk/gui/canvas-surface.ts
+  s_03f55032fe79e5::t_e9233f3c285dd1 1-24,26,28-58,64-194
+  s_03f55032fe79e5::t_8ddb74e4e1f360 25,59-62
+  s_03f55032fe79e5::t_d10e2e79f39141 27,63
+sdk/gui/internal/widgets/drawn.ts
+  s_03f55032fe79e5::t_c56e84228adf3a 31
+  s_03f55032fe79e5::t_d460f3d7af4af6 6,11
+apps/scummvm/engine.ts
+  s_03f55032fe79e5::t_067ee0a699ecab 51,141,201
+shell/taskbar/semantic-shell.test.ts
+  s_03f55032fe79e5::t_d66413ea6e4043 18
+apps/glider/glider-window.ts
+  s_03f55032fe79e5::t_067ee0a699ecab 27,64
+  s_03f55032fe79e5::t_8ddb74e4e1f360 196-201
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_03f55032fe79e5::t_1c69b443f7e076 1135-1151
+.claude/rules/gui-apps.md
+  s_03f55032fe79e5::t_37e0a822d14f44 94-96,101-105
+apps/chopper/input.ts
+  s_03f55032fe79e5::t_067ee0a699ecab 7,46,62
+sdk/gui/internal/widgets/canvas.ts
+  s_03f55032fe79e5::t_cb8e1419b3e6f0 227,246,302,313-314,317,333,339,364,370,374,424,462,490,507,519,528-529,532,538,549
+  s_03f55032fe79e5::t_4d086f1fe5b236 1-4,251-255,271,296,468,474,480,523
+  s_03f55032fe79e5::t_78cab741b43e01 50-95,160-176,178-179,280
+  s_03f55032fe79e5::t_8ddb74e4e1f360 177
+shell/taskbar/tray.ts
+  s_03f55032fe79e5::t_8ddb74e4e1f360 66-68
+  s_03f55032fe79e5::t_067ee0a699ecab 38
+apps/pinball/pinball-window.ts
+  s_03f55032fe79e5::t_067ee0a699ecab 34,186,556
+sdk/gui/internal/widgets/camera-source.ts
+  s_03f55032fe79e5::t_d10e2e79f39141 8-15,39-42,109
+apps/cam/cam-window.ts
+  s_03f55032fe79e5::t_cd577df6b9970a 68
+  s_03f55032fe79e5::t_067ee0a699ecab 13,49,55,95
+apps/machines/backends/v86.ts
+  s_03f55032fe79e5::t_067ee0a699ecab 55,245,247,385
+apps/teapot/index.ts
+  s_03f55032fe79e5::t_067ee0a699ecab 53,64,76
+  s_03f55032fe79e5::t_8ddb74e4e1f360 9-14,67-68
+apps/executor/executor-window.ts
+  s_03f55032fe79e5::t_cd577df6b9970a 610,659
+  s_03f55032fe79e5::t_067ee0a699ecab 64,661
+apps/teapot/view.ts
+  s_03f55032fe79e5::t_8ddb74e4e1f360 31-59
+  s_03f55032fe79e5::t_067ee0a699ecab 8
+shell/taskbar/task-preview.ts
+  s_03f55032fe79e5::t_62beccc80b8610 83,157
+  s_03f55032fe79e5::t_067ee0a699ecab 22,138
+apps/brush/share.ts
+  s_03f55032fe79e5::t_067ee0a699ecab 27,142,149,192
+sdk/gui/internal/widgets/lcd-device.ts
+  s_03f55032fe79e5::t_d10e2e79f39141 2
+sdk/gui/internal/widgets/canvas.test.ts
+  s_03f55032fe79e5::t_8ddb74e4e1f360 7-20,25-57,92-94,208-211
+  s_03f55032fe79e5::t_df3469db68c86c 135-137,179,207,271,273-274,287,307,313,316
+apps/dosbox/engine.ts
+  s_03f55032fe79e5::t_067ee0a699ecab 33,99,185
+.claude/rules/workers.md
+  s_03f55032fe79e5::t_37e0a822d14f44 70-71,81-82,85,87,102
+apps/amp/amp-window.ts
+  s_03f55032fe79e5::t_067ee0a699ecab 30,308-309,321,326-327,337,449,470-471
+sdk/wren/generated/gui/toolkit/Canvas.ts
+  s_03f55032fe79e5::t_7e634d078811a1 7,36-61,72-75
+sdk/wren/generated/gui/toolkit/host.ts
+  s_03f55032fe79e5::t_7e634d078811a1 1001-1016,1030-1032,1034
+  s_03f55032fe79e5::t_2ff98d5f0201d0 1033
+docs/superpowers/plans/2026-09-30-g1-handoff.md
+  s_03f55032fe79e5::t_1c69b443f7e076 66-77,88-89,102-109
+apps/egg/render.ts
+  s_03f55032fe79e5::t_067ee0a699ecab 16,108
+apps/tama/view.ts
+  s_03f55032fe79e5::t_067ee0a699ecab 27
+  s_03f55032fe79e5::t_8ddb74e4e1f360 116-125
+apps/tic80/engine.ts
+  s_03f55032fe79e5::t_067ee0a699ecab 51,94,180
+sdk/wren/generated/gui/toolkit/CanvasPointerLockChangeEvent.ts
+  s_03f55032fe79e5::t_7e634d078811a1 1-18
+apps/atlas/map-canvas.ts
+  s_03f55032fe79e5::t_8ddb74e4e1f360 63-68
+  s_03f55032fe79e5::t_067ee0a699ecab 188,196,206,237,348,399,416,464,603,629,652,659,837
+apps/mandelbrot/index.ts
+  s_03f55032fe79e5::t_067ee0a699ecab 152-153
+  s_03f55032fe79e5::t_a5e31197a05df3 33
+  s_03f55032fe79e5::t_cd577df6b9970a 73
+apps/chopper/chopper-window.ts
+  s_03f55032fe79e5::t_067ee0a699ecab 27,88-89,458-459,461
+  s_03f55032fe79e5::t_8ddb74e4e1f360 445-446,451-452,462
+apps/internals/view-performance.ts
+  s_03f55032fe79e5::t_8ddb74e4e1f360 155-174
+  s_03f55032fe79e5::t_067ee0a699ecab 27
+sdk/lib/emulator.ts
+  s_03f55032fe79e5::t_067ee0a699ecab 9,95,132
+apps/machines/backends/mock.ts
+  s_03f55032fe79e5::t_067ee0a699ecab 15,44,61
+docs/wren/declarations/gui/toolkit.wren
+  s_03f55032fe79e5::t_7e634d078811a1 1447-1483,1490-1492,3893-3897
+  s_03f55032fe79e5::t_ec47d1cac638c4 3898-3901
+sdk/lib/emulator/internal/basilisk-host.ts
+  s_03f55032fe79e5::t_067ee0a699ecab 20,132,224
+sdk/lib/linux/internal/wayland-window-host.ts
+  s_03f55032fe79e5::t_a5e31197a05df3 24
+  s_03f55032fe79e5::t_cd577df6b9970a 29
+  s_03f55032fe79e5::t_067ee0a699ecab 41
+sdk/gui/internal/widgets/design-surface.ts
+  s_03f55032fe79e5::t_d460f3d7af4af6 926
+  s_03f55032fe79e5::t_c56e84228adf3a 29
+apps/wine/wine-worker-shell.ts
+  s_03f55032fe79e5::t_067ee0a699ecab 95,377,675,779,805,823
+  s_03f55032fe79e5::t_cd577df6b9970a 1105-1107,1109
+sdk/lib/toy-shell.ts
+  s_03f55032fe79e5::t_cd577df6b9970a 69-76,110-125,166,168,174,180,256,258,265,272
+sdk/gui/internal/widgets/picture-box.ts
+  s_03f55032fe79e5::t_c56e84228adf3a 18
+  s_03f55032fe79e5::t_d460f3d7af4af6 65,298
+apps/brush/brush-window.ts
+  s_03f55032fe79e5::t_067ee0a699ecab 42,172-173,204
+sdk/gui/internal/widgets/lcd-device.test.ts
+  s_03f55032fe79e5::t_df3469db68c86c 7,17
+apps/executor/rootless-window.ts
+  s_03f55032fe79e5::t_067ee0a699ecab 39,460,615,704,759,867,875,1046
+docs/wren/SIGNATURES.md
+  s_03f55032fe79e5::t_7e634d078811a1 2565-2572,2575,3604-3608
+  s_03f55032fe79e5::t_3aa1fbde1468b9 3609-3610
+apps/clock/view.ts
+  s_03f55032fe79e5::t_067ee0a699ecab 29,124
+sdk/wren/generated/gui/toolkit/index.ts
+  s_03f55032fe79e5::t_7e634d078811a1 100,216,238,338
+apps/usage/view.ts
+  s_03f55032fe79e5::t_8ddb74e4e1f360 337-344
+  s_03f55032fe79e5::t_067ee0a699ecab 55
+apps/amp/sequencer.ts
+  s_03f55032fe79e5::t_067ee0a699ecab 32,232,273
+sdk/gui/internal/widgets/canvas-painting.ts
+  s_03f55032fe79e5::t_d460f3d7af4af6 32,196,219,228
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c25f38712bdda360946a60d69f54412e140f00ca",
+  "prompts": {},
+  "sessions": {
+    "s_03f55032fe79e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a4aab00d-93b6-43b2-84e8-39b6e83f181d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

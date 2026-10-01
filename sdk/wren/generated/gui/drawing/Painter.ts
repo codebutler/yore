@@ -147,6 +147,14 @@ export const Painter = defineValue("Painter", {
       t.num,
       "How wide text is in font (the desktop's UI font unless given), in pixels.",
     ),
+    textAscent: method(
+      { font: t.optional(t.value(Font)) },
+      t.num,
+      "How far font's letters rise above their baseline, in pixels (the desktop's UI font unless given): text drawn at y + this has its top at y.",
+      {
+        docs: '```wren\nimport "gui/pictures" for Canvas\nimport "gui/drawing" for Paint\nimport "std/font" for Font\nvar canvas = Canvas.new()\ncanvas.onPaint {|e|\n  var font = Font.new("display", 32)\n  e.painter.drawText("Top", 10, 10 + e.painter.textAscent(font), Paint.new(), font)\n}\n```',
+      },
+    ),
     save: method(
       {},
       t.void,

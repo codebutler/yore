@@ -23,7 +23,6 @@
 import { onGlobalKeys, type KeySample } from "../../sdk/platform/input.ts";
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import {
-  colorPaint,
   Box,
   Canvas,
   Label,
@@ -31,7 +30,7 @@ import {
   foregroundColor as fg,
 } from "../../sdk/gui/toolkit.ts";
 import type { CanvasPrimitive, ThemeColor } from "../../sdk/platform/renderer/types.ts";
-import { canvasScene } from "../../sdk/gui/canvas-surface.ts";
+import { canvasScene, colorPaint } from "../../sdk/gui/canvas-surface.ts";
 
 // ── Geometry / tuning ──────────────────────────────────────────────
 const PF_W = 360;

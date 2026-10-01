@@ -1,7 +1,7 @@
-import { colorPaint } from "../../toolkit.ts";
 import { expect, test } from "bun:test";
 import { MenuRow } from "./menu-row.ts";
 import { accentColor } from "./widget.ts";
+import { colorPaint } from "../../canvas-surface.ts";
 
 test("an open submenu keeps the original open background while highlighted", () => {
   const row = new MenuRow(false, undefined);

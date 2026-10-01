@@ -8,8 +8,9 @@ import { on as busOn } from "../../sdk/system/bus.ts";
 import { TOPIC_EDGE } from "../../shell/taskbar/edge.ts";
 import { onGlobalPointerStream, type PointerSample } from "../../sdk/platform/input.ts";
 import { onViewportResize } from "../../sdk/platform/viewport.ts";
-import { colorPaint, rgbColor } from "../../sdk/gui/toolkit.ts";
+import { rgbColor } from "../../sdk/gui/toolkit.ts";
 import { bracketPaths, edgeTicks, makeDrift, stepDrift, type Drift } from "./layer.ts";
+import { colorPaint } from "../../sdk/gui/canvas-surface.ts";
 
 const DRIFT_COUNT = 12;
 

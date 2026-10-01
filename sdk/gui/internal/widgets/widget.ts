@@ -293,20 +293,33 @@ export const insets = (top: number, right = top, bottom = top, left = right) => 
 // colour type of the public API. `accentColor(0.12)` is
 // `Color.accent.withOpacity(0.12)`: still the accent, so it follows the
 // user's accent and dark mode when it is painted.
+/** The user's accent colour, at an opacity from 0 to 1 (1 by default). */
 export const accentColor = (opacity = 1): Color => Color.accent.withOpacity(opacity);
+/** The desktop's background colour, at an opacity. */
 export const backgroundColor = (opacity = 1): Color => Color.background.withOpacity(opacity);
+/** The text colour, at an opacity (`foregroundColor(0.6)` for dim text). */
 export const foregroundColor = (opacity = 1): Color => Color.foreground.withOpacity(opacity);
+/** The warning colour (amber), at an opacity. */
 export const warningColor = (opacity = 1): Color => Color.warning.withOpacity(opacity);
+/** The success colour (green), at an opacity. */
 export const successColor = (opacity = 1): Color => Color.success.withOpacity(opacity);
+/** The danger colour (red), at an opacity. */
 export const dangerColor = (opacity = 1): Color => Color.danger.withOpacity(opacity);
+/** The sharing colour (a live YoreLink session's), at an opacity. */
 export const shareColor = (opacity = 1): Color => Color.share.withOpacity(opacity);
+/** A window's background colour. */
 export const windowColor = (): Color => Color.window;
+/** A button's face colour. */
 export const buttonColor = (): Color => Color.button;
+/** A text field's background colour. */
 export const inputColor = (): Color => Color.input;
+/** A fixed colour from red, green and blue (0–255 each), at an opacity. */
 export const rgbColor = (red: number, green: number, blue: number, opacity = 1): Color =>
   Color.rgb(red, green, blue).withOpacity(opacity);
+/** A fixed colour from `#rrggbb` (or `#rgb`), at an opacity. */
 export const hexColor = (value: string, opacity = 1): Color =>
   Color.hex(value).withOpacity(opacity);
+/** No colour: black at opacity 0. */
 export const transparentColor = (): Color => Color.transparent;
 /**
  * The paint for a `Color` value (sdk/std/color.ts). A theme colour stays its
@@ -343,20 +356,31 @@ const shadowPaint = (shadows: readonly Shadow[]): ShadowState[] =>
 const stopPaint = <P>(stops: readonly { readonly color: Color; readonly position?: P }[]) =>
   stops.map((stop) => ({ ...stop, color: colorPaint(stop.color) }));
 
+/** A length in pixels. */
 export const px = (value: number): Length => ({ unit: "px", value });
+/** A length in multiples of the text size. */
 export const em = (value: number): Length => ({ unit: "em", value });
+/** A length in character widths (of the text's "0"). */
 export const ch = (value: number): Length => ({ unit: "character", value });
+/** A length as a percentage of the container's. */
 export const percent = (value: number): Length => ({ unit: "percent", value });
+/** A length as a percentage of the screen's width. */
 export const viewportWidth = (value: number): Length => ({ unit: "viewport-width", value });
+/** A length as a percentage of the screen's height. */
 export const viewportHeight = (value: number): Length => ({ unit: "viewport-height", value });
+/** A grid track's share of the free space (`fr(1)`). */
 export const fr = (value: number): Length => ({ unit: "fraction", value });
+/** The length the layout picks ("auto"). */
 export const autoLength = (): Length => ({ unit: "auto" });
+/** The whole of the space there is. */
 export const fillLength = (): Length => ({ unit: "fill" });
 
 function axisSizing(value: AxisSizing | "hug" | "fill"): AxisSizing {
   return value === "hug" ? Sizing.hug() : value === "fill" ? Sizing.fill() : value;
 }
+/** As long as the content needs, wrapping allowed. */
 export const contentLength = (): Length => ({ unit: "content" });
+/** As long as the content is unwrapped. */
 export const maxContentLength = (): Length => ({ unit: "max-content" });
 
 const calculatedLength = (left: Length, operator: "add" | "subtract", right: Length): Length => ({

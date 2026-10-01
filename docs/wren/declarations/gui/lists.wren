@@ -121,6 +121,14 @@ record VirtualListOptions {
   measureRows as Bool or Null
 }
 
+// Lists, pickers and trees: `ListBox`, `ComboBox`, `Select`, `SelectList`,
+// `Sidebar`, `FileList`… — the Toolbox's Lists group.
+class Lists {
+  // The ids of every node with children, at any depth (for a tree opened all
+  // the way).
+  static treeBranchIds(nodes as List(of TreeNode)) as List(of String)
+}
+
 // A table of rows under sortable, resizable, reorderable column headers —
 // Filer's list view, Mail's message list. Rows are values (`data`): an id and
 // cells. The app keeps the selection (a row's `selected`); clicks and the

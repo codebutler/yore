@@ -21,7 +21,6 @@ import * as vfs from "../../sdk/system/files.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import {
   Menu,
-  colorPaint,
   accentColor,
   Box,
   Canvas,
@@ -64,6 +63,7 @@ import {
   canvasClientBox,
   canvasMeasureText,
   canvasScene,
+  colorPaint,
   fitCanvasBacking,
 } from "../../sdk/gui/canvas-surface.ts";
 

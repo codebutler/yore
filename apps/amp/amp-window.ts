@@ -7,7 +7,6 @@
 
 import { fontsReady } from "../../sdk/platform/fonts.ts";
 import {
-  colorPaint,
   Box,
   Canvas,
   Icon,
@@ -27,7 +26,12 @@ import { mountSequencer, type SequencerHandle } from "./sequencer.ts";
 import type { AmpStore, VizMode } from "./store.ts";
 import type { Track } from "./amp-model.ts";
 import type { AmpMidi } from "./backend.ts";
-import { canvasClientBox, canvasResolution, canvasScene } from "../../sdk/gui/canvas-surface.ts";
+import {
+  canvasClientBox,
+  canvasResolution,
+  canvasScene,
+  colorPaint,
+} from "../../sdk/gui/canvas-surface.ts";
 
 const NOW_PLAYING_SEPARATOR = "   •   ";
 const STEP_MS = 350;

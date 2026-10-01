@@ -9,7 +9,8 @@
 // motion is at sub-pixel precision so it stays smooth.
 //
 import { registerLayer, type GridDrawState } from "../../sdk/system/wallpaper.ts";
-import { colorPaint, hexColor, rgbColor } from "../../sdk/gui/toolkit.ts";
+import { hexColor, rgbColor } from "../../sdk/gui/toolkit.ts";
+import { colorPaint } from "../../sdk/gui/canvas-surface.ts";
 
 const SPAWN_RATE_HZ = 0.9; // expected items per second
 const MAX_ITEMS = 14;

@@ -15,7 +15,6 @@ import {
   SectionHeader,
   Spacer,
   signal,
-  bindWidget,
   accentColor as accent,
   foregroundColor as fg,
   hexColor as hex,
@@ -26,6 +25,7 @@ import {
 import { mountView } from "../../sdk/gui/view.ts";
 import { CATEGORIES } from "./categories.ts";
 import { VIEW_NAMES, VIEW_LABELS, type ViewName } from "./calendar-model.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 export interface CalendarViewOpts {
   miniMonth: Widget;

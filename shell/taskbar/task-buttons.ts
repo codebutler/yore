@@ -20,7 +20,6 @@ import {
   transparentColor,
   windowColor,
   each,
-  bindWidget,
   Box as IconStroke,
   signal,
   Style,
@@ -56,6 +55,7 @@ import { toggleShowDesktop } from "./show-desktop.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";
 import { onWindowResize } from "../../sdk/platform/display.ts";
 import { scheduleFrame, type Dispose } from "../../sdk/platform/scheduling.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 type TaskModel = {
   readonly identity: string;

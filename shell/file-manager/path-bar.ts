@@ -75,7 +75,7 @@ function initializePathBar(
   let offEdit: (() => void) | null = null;
   let fieldWidget: Input | null = null;
   let scrollWidget: Box | null = null;
-  let listbox: Listbox<Completion> | null = null;
+  let listbox: Listbox | null = null;
   let completions: Completion[] = [];
   let highlightIndex = -1;
   let completionToken = 0;
@@ -152,7 +152,7 @@ function initializePathBar(
     current.close();
   }
 
-  function dismissCompletions(handle: Listbox<Completion>): void {
+  function dismissCompletions(handle: Listbox): void {
     if (listbox !== handle) return;
     listbox = null;
     completions = [];
@@ -182,23 +182,21 @@ function initializePathBar(
       return;
     }
     if (!listbox) {
-      let handle: Listbox<Completion>;
-      handle = new Listbox<Completion>({
-        anchor: fieldWidget,
-        matchWidth: true,
-        renderRow: completionRow,
-        onActivate: (item) => acceptCompletion(item),
-        onHover: (_item, index) => {
+      const handle: Listbox = new Listbox({ anchor: fieldWidget, matchWidth: true })
+        .onActivate(({ index }) => {
+          const item = completions[index];
+          if (item) acceptCompletion(item);
+        })
+        .onHover(({ index }) => {
           if (highlightIndex === index) return;
           highlightIndex = index;
           listbox?.highlight(index);
-        },
-        onDismiss: () => dismissCompletions(handle),
-      });
+        })
+        .onDismiss(() => dismissCompletions(handle));
       listbox = handle;
       root.child(handle);
     }
-    listbox.setItems(completions).highlight(highlightIndex);
+    listbox.rows(completions.map(completionRow)).highlight(highlightIndex);
   }
 
   async function updateCompletions(): Promise<void> {

@@ -31,8 +31,8 @@ import {
   resolveColorHex,
   windowColor as bgWindow,
   type Bounds,
-  type ListboxHandle,
-  type PopoverHandle,
+  type Listbox,
+  type Popover,
   Style,
 } from "../../sdk/gui/toolkit.ts";
 import {
@@ -49,8 +49,8 @@ interface MentionCandidate {
 }
 
 type ActiveFloater =
-  | { kind: "smiley"; handle: PopoverHandle }
-  | { kind: "mention"; handle: ListboxHandle<MentionCandidate> }
+  | { kind: "smiley"; handle: Popover }
+  | { kind: "mention"; handle: Listbox }
   | null;
 let activeFloater: ActiveFloater = null;
 
@@ -182,7 +182,7 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
   let activeIndex = 0;
   let candidates: MentionCandidate[] = [];
 
-  function activeMention(): ListboxHandle<MentionCandidate> | null {
+  function activeMention(): Listbox | null {
     return activeFloater?.kind === "mention" ? activeFloater.handle : null;
   }
 
@@ -200,24 +200,17 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
     mentionCtxStart = ctxStart;
     if (activeMention()) return; // already open — just tracking a new ctxStart
     closeActiveFloater(); // single-active-popover: closes an open smiley grid
-    const handle = openListbox<MentionCandidate>(
-      {
-        anchor: () => {
-          const r = textarea.rect();
-          return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
-        },
-        placement: "top-start",
-        maxHeight: 200,
-        renderRow: buildMentionRow,
-        onActivate: (_c, i) => pickCandidate(i),
-        onDismiss: () => {
-          if (activeFloater?.kind === "mention" && activeFloater.handle === handle) {
-            activeFloater = null;
-          }
-        },
-      },
+    const handle = openListbox(
+      { anchor: textarea, placement: "top-start", maxHeight: 200 },
       textarea.requireEnvironment(),
-    );
+    )
+      .onActivate(({ index }) => pickCandidate(index))
+      .onDismiss(() => {
+        if (activeFloater?.kind === "mention" && activeFloater.handle === handle) {
+          activeFloater = null;
+        }
+      });
+    activeFloater = { kind: "mention", handle };
   }
 
   function pickCandidate(i: number): void {
@@ -251,8 +244,8 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
     ensureMentionOpen(ctx.start);
     const handle = activeMention();
     if (!handle) return;
-    handle.setItems(candidates);
-    handle.setHighlight(activeIndex);
+    handle.rows(candidates.map(buildMentionRow));
+    handle.highlight(activeIndex);
   }
 
   // Merges what used to be TWO keydown listeners (a capture-phase mention-
@@ -268,12 +261,12 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
       if (k.key === "ArrowDown") {
         k.preventDefault();
         activeIndex = (activeIndex + 1) % candidates.length;
-        handle.setHighlight(activeIndex);
+        handle.highlight(activeIndex);
         return true;
       } else if (k.key === "ArrowUp") {
         k.preventDefault();
         activeIndex = (activeIndex - 1 + candidates.length) % candidates.length;
-        handle.setHighlight(activeIndex);
+        handle.highlight(activeIndex);
         return true;
       } else if (k.key === "Enter" || k.key === "Tab") {
         k.preventDefault();
@@ -350,12 +343,11 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
         anchor: bounds,
         content,
         placement: "top-start",
-        onDismiss: () => {
-          if (activeFloater?.kind === "smiley") activeFloater = null;
-        },
       },
       textarea.requireEnvironment(),
-    );
+    ).onDismiss(() => {
+      if (activeFloater?.kind === "smiley") activeFloater = null;
+    });
     activeFloater = { kind: "smiley", handle };
   }
 

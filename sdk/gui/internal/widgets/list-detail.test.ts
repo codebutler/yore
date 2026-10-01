@@ -1,9 +1,9 @@
-import { colorPaint } from "../../toolkit.ts";
 import { expect, test } from "bun:test";
 import { Box } from "./box.ts";
 import { Label } from "./label.ts";
 import { ListDetail } from "./list-detail.ts";
 import { accentColor } from "./widget.ts";
+import { colorPaint } from "../../canvas-surface.ts";
 
 test("ListDetail defaults to a pixel-width, untinted detail pane", () => {
   const panes = new ListDetail(new Box(), new Box(), { defaultPx: 220 });

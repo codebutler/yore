@@ -129,8 +129,8 @@ record WindowFrameLook {
 }
 
 record WindowFrameStyle {
-  active as Bool or Null
   border as "sizable" or "fixed" or "dialog" or "tool" or "none" or Null
+  active as Bool or Null
   utility as Bool or Null
   close as Bool or Null
   minimize as Bool or Null

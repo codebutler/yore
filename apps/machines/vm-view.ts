@@ -35,7 +35,6 @@ import {
   SplitView,
   StatusBar,
   Toolbar,
-  bindWidget,
   accentColor as accent,
   foregroundColor as fg,
   hexColor as hex,
@@ -47,6 +46,7 @@ import {
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import { TOOLS_DISCS } from "./tools-discs.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 /** One piece of the guest's virtual hardware (mirrors backend-types.ts's
  *  MachineDevice) — rendered as a small VirtualBox-style status-bar glyph. */

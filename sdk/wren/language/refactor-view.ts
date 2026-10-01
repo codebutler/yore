@@ -18,7 +18,6 @@ import {
   Label,
   Span,
   Tree,
-  bindWidget,
   computed,
   dangerColor,
   effect,
@@ -26,12 +25,13 @@ import {
   openPopover,
   signal,
   windowColor,
-  type PopoverHandle,
+  type Popover,
   type TreeNode,
 } from "../../gui/toolkit.ts";
 import type { UiEnvironment } from "../../platform/ui-environment.ts";
 import { pushHandler } from "../../system/keyboard.ts";
 import type { ReferencesResult, RenamePlan, SymbolInfo, SymbolReference } from "./types.ts";
+import { bindWidget } from "../../gui/reactive.ts";
 
 const KIND_WORD: Readonly<Record<SymbolInfo["kind"], string>> = {
   class: "class",
@@ -69,12 +69,12 @@ function previewLine(plan: Extract<RenamePlan, { ok: true }>, unit: string, line
   return (u.after.split("\n")[line - 1] ?? "").trim();
 }
 
-export function renamePrompt(opts: RenamePromptOptions): PopoverHandle {
+export function renamePrompt(opts: RenamePromptOptions): Popover {
   const { symbol } = opts;
   const name = signal(symbol.name);
   const result = computed(() => opts.plan(name.get()));
   const error = signal<string | null>(null);
-  let handle: PopoverHandle | null = null;
+  let handle: Popover | null = null;
 
   const input = new Input()
     .value(symbol.name)
@@ -184,13 +184,12 @@ export function renamePrompt(opts: RenamePromptOptions): PopoverHandle {
       content,
       placement: "bottom-start",
       band: "menu",
-      onDismiss: () => {
-        offKeys();
-        opts.onClose?.();
-      },
     },
     opts.environment,
-  );
+  ).onDismiss(() => {
+    offKeys();
+    opts.onClose?.();
+  });
   input.focus();
   input.selectAll();
   return handle;
@@ -203,7 +202,7 @@ export function notePopover(opts: {
   environment: UiEnvironment;
   text: string;
   onClose?(): void;
-}): PopoverHandle {
+}): Popover {
   const content = new Box()
     .p(8)
     .maxW(420)
@@ -223,13 +222,12 @@ export function notePopover(opts: {
       content,
       placement: "bottom-start",
       band: "menu",
-      onDismiss: () => {
-        offKeys();
-        opts.onClose?.();
-      },
     },
     opts.environment,
-  );
+  ).onDismiss(() => {
+    offKeys();
+    opts.onClose?.();
+  });
   setTimeout(() => handle.close(), 4000);
   return handle;
 }
@@ -389,8 +387,8 @@ export function referencesPopover(opts: {
   unitLabel: (unit: string) => string;
   reveal(reference: SymbolReference, focus: boolean): void;
   onClose?(): void;
-}): PopoverHandle {
-  let handle: PopoverHandle | null = null;
+}): Popover {
+  let handle: Popover | null = null;
   const view = createReferencesView({
     unitLabel: opts.unitLabel,
     reveal(ref, focus) {
@@ -423,12 +421,11 @@ export function referencesPopover(opts: {
       content,
       placement: "bottom-start",
       band: "menu",
-      onDismiss: () => {
-        offKeys();
-        opts.onClose?.();
-      },
     },
     opts.environment,
-  );
+  ).onDismiss(() => {
+    offKeys();
+    opts.onClose?.();
+  });
   return handle;
 }

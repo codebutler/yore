@@ -60,6 +60,15 @@ record LinkOptions {
   accented as Bool or Null
 }
 
+record ListboxOptions {
+  anchor as Widget
+  placement as "bottom-start" or "bottom-end" or "top-start" or "right-start" or "left-start" or "center" or Null
+  gap as Num or Null
+  matchWidth as Bool or Null
+  maxHeight as Num or Null
+  band as "desktop" or "sticky" or "windowBase" or "alwaysOnTop" or "dockGuide" or "modal" or "taskbar" or "dialog" or "menu" or Null
+}
+
 record ListDetailOptions {
   listHeader as Widget or Null
   detailHeader as Widget or Null
@@ -97,10 +106,43 @@ record OverlayOptions {
   marker as "context-menu" or Null
 }
 
+record PopoverOptions {
+  anchor as ScreenBounds
+  content as Widget
+  placement as "bottom-start" or "bottom-end" or "top-start" or "right-start" or "left-start" or "center" or Null
+  matchWidth as Bool or Null
+  band as "desktop" or "sticky" or "windowBase" or "alwaysOnTop" or "dockGuide" or "modal" or "taskbar" or "dialog" or "menu" or Null
+  trigger as Widget or Null
+}
+
 record PrintOptions {
   title as String or Null
   orientation as "portrait" or "landscape" or Null
   margin as "normal" or "narrow" or "none" or Null
+}
+
+record QuickOpenItem {
+  id as String
+  label as String
+  detail as String or Null
+  icon as String or Null
+  shortcut as String or Null
+}
+
+record QuickOpenMode {
+  prefix as String
+  items as List(of QuickOpenItem)
+  empty as String or Null
+}
+
+record QuickOpenOptions {
+  anchor as ScreenBounds
+  items as List(of QuickOpenItem)
+  placeholder as String
+  empty as String or Null
+  width as Num or Null
+  modes as List(of QuickOpenMode) or Null
+  query as String or Null
 }
 
 record SearchFieldOptions {
@@ -131,6 +173,11 @@ record SurfaceOptions {
 // The toolkit's widgets: build a window's content from the same fluent
 // classes a TypeScript app uses.
 class Toolkit {
+  // Whether the user asked for less motion: animate nothing that only
+  // decorates. (It reads the selected host's preference; GUI code never
+  // selects a browser adapter.)
+  static prefersReducedMotion() as Bool
+
   // The most recently committed custom colours, newest first. Theme colours
   // are never recents — the Theme row already offers every one.
   static recentColors() as List(of Color)
@@ -141,6 +188,112 @@ class Toolkit {
   // of the `Color`: it is frozen, and stops following the theme. A hex has no
   // alpha, so the colour's opacity is dropped.
   static resolveColorHex(color as Color) as String
+
+  // Opens a listbox on the desktop's floating layer, above its anchor by
+  // default, at most 60% of the screen tall.
+  static openListbox(options as ListboxOptions) as Listbox
+
+  // Opens a quick-open palette on the desktop's floating layer.
+  static openQuickOpen(options as QuickOpenOptions) as QuickOpen
+
+  // Opens a popover on the desktop's floating layer.
+  static openPopover(options as PopoverOptions) as Popover
+
+  // The length the layout picks ("auto").
+  static autoLength() as Length
+
+  // As long as the content needs, wrapping allowed.
+  static contentLength() as Length
+
+  // A length in multiples of the text size.
+  static em(value as Num) as Length
+
+  // A grid track's share of the free space (`fr(1)`).
+  static fr(value as Num) as Length
+
+  // As long as the content is unwrapped.
+  static maxContentLength() as Length
+
+  // A length as a percentage of the container's.
+  static percent(value as Num) as Length
+
+  // A length in pixels.
+  static px(value as Num) as Length
+
+  // A length as a percentage of the screen's height.
+  static viewportHeight(value as Num) as Length
+
+  // A length as a percentage of the screen's width.
+  static viewportWidth(value as Num) as Length
+
+  // The user's accent colour, at an opacity from 0 to 1 (1 by default).
+  static accentColor() as Color
+
+  // The user's accent colour, at an opacity from 0 to 1 (1 by default).
+  static accentColor(opacity as Num) as Color
+
+  // The desktop's background colour, at an opacity.
+  static backgroundColor() as Color
+
+  // The desktop's background colour, at an opacity.
+  static backgroundColor(opacity as Num) as Color
+
+  // A button's face colour.
+  static buttonColor() as Color
+
+  // The danger colour (red), at an opacity.
+  static dangerColor() as Color
+
+  // The danger colour (red), at an opacity.
+  static dangerColor(opacity as Num) as Color
+
+  // The text colour, at an opacity (`foregroundColor(0.6)` for dim text).
+  static foregroundColor() as Color
+
+  // The text colour, at an opacity (`foregroundColor(0.6)` for dim text).
+  static foregroundColor(opacity as Num) as Color
+
+  // A fixed colour from `#rrggbb` (or `#rgb`), at an opacity.
+  static hexColor(value as String) as Color
+
+  // A fixed colour from `#rrggbb` (or `#rgb`), at an opacity.
+  static hexColor(value as String, opacity as Num) as Color
+
+  // A text field's background colour.
+  static inputColor() as Color
+
+  // A fixed colour from red, green and blue (0–255 each), at an opacity.
+  static rgbColor(red as Num, green as Num, blue as Num) as Color
+
+  // A fixed colour from red, green and blue (0–255 each), at an opacity.
+  static rgbColor(red as Num, green as Num, blue as Num, opacity as Num) as Color
+
+  // The sharing colour (a live YoreLink session's), at an opacity.
+  static shareColor() as Color
+
+  // The sharing colour (a live YoreLink session's), at an opacity.
+  static shareColor(opacity as Num) as Color
+
+  // A length in character widths (of the text's "0").
+  static ch(value as Num) as Length
+
+  // The success colour (green), at an opacity.
+  static successColor() as Color
+
+  // The success colour (green), at an opacity.
+  static successColor(opacity as Num) as Color
+
+  // No colour: black at opacity 0.
+  static transparentColor() as Color
+
+  // The warning colour (amber), at an opacity.
+  static warningColor() as Color
+
+  // The warning colour (amber), at an opacity.
+  static warningColor(opacity as Num) as Color
+
+  // A window's background colour.
+  static windowColor() as Color
 }
 
 // The desktop assistant's animated character: a 64×64 sprite that plays
@@ -1640,9 +1793,8 @@ class TextControl is Widget {
   // The user pressed Escape.
   onEscape(fn as Fn(TextControlEscapeEvent))
 
-  // Compatibility key sample for fields that need imperative consume /
-  // preventDefault hooks. New code can use onKey() and return a retained
-  // event response directly.
+  // A key went down or up in the field: `preventDefault()` stops what it does
+  // by default, `consume()` keeps it from the widgets around.
   onKeys(fn as Fn(TextControlKeySample))
 
   // Commit a native editing gesture (`change`), distinct from live input.
@@ -3108,6 +3260,71 @@ class Input is TextControl {
   flat() as Input
 }
 
+// A floating list of rows hung from a widget — a completion or suggestion
+// popup. The program gives the rows (`rows`) and which one is highlighted
+// (`highlight`); the listbox reports a pressed row (`onActivate`), a hovered
+// one (`onHover`), and its dismissal by an outside press (`onDismissRequest`
+// first, which may keep it open, then `onDismiss`). Keys stay with the field
+// that opened it. Open it with `openOverlay()`.
+class Listbox is Widget {
+  // A listbox hung from `options.anchor`, with no rows yet.
+  construct new(options as ListboxOptions)
+
+  // Opens the listbox on the desktop's floating layer (it must not be in a
+  // tree).
+  openOverlay() as Listbox
+
+  // The rows to show, top to bottom (the listbox owns them until the next
+  // call).
+  rows(rows as List(of Widget)) as Listbox
+
+  // Highlights a row (-1: none) and scrolls it into view.
+  highlight(index as Num) as Listbox
+
+  // Closes the listbox.
+  close()
+
+  // A row was pressed.
+  onActivate(fn as Fn(ListboxRowSample))
+
+  // The pointer moved onto a row.
+  onHover(fn as Fn(ListboxRowSample))
+
+  // A press outside would dismiss the listbox; `preventDefault()` keeps it
+  // open.
+  onDismissRequest(fn as Fn(ListboxDismissRequest))
+
+  // An outside press dismissed the listbox (it closes next).
+  onDismiss(fn as Fn(ListboxDismissEvent))
+}
+
+// A quick-open palette: a query field over a list that narrows as it is typed
+// (fuzzy, best first), hung from the top of a box. Picking a row closes it
+// and reports `onPick`; Escape or a press outside closes it too (`onDismiss`,
+// after a pick as well). Open one with `openQuickOpen`.
+class QuickOpen is Popover {
+  // A row was picked (Enter, or a click): its id. The palette has closed.
+  onPick(fn as Fn(QuickOpenPick))
+}
+
+// A floating panel hung from a rectangle — a picker, a note, a small form. It
+// closes on Escape and on a press outside it, and reports that with
+// `onDismiss`. Open it with `openOverlay()` (or `openPopover`).
+class Popover is Widget {
+  // A popover showing `options.content`, hung from `options.anchor`.
+  construct new(options as PopoverOptions)
+
+  // Opens the popover on the desktop's floating layer (it must not be in a
+  // tree).
+  openOverlay() as Popover
+
+  // Closes the popover.
+  close()
+
+  // The popover closed: Escape, a press outside it, or `close()`.
+  onDismiss(fn as Fn(PopoverDismissEvent))
+}
+
 // A standalone icon-only button, outside a toolbar.
 class IconButton is GhostButton {
   // Makes a button showing the glyph `icon`; `label` is its tooltip and
@@ -3222,22 +3439,6 @@ class Bold is Widget {
   construct new(parts as String or Run or List(of String or Run))
 }
 
-// A box on the screen by its edges, in desktop pixels: where a menu or
-// popover hangs from, where the caret is.
-class ScreenBounds {
-  // The left edge, in client pixels.
-  left as Num
-
-  // The top edge, in client pixels.
-  top as Num
-
-  // The right edge, in client pixels.
-  right as Num
-
-  // The bottom edge, in client pixels.
-  bottom as Num
-}
-
 // A length: pixels, ems, characters, a percentage of the parent, a share of
 // the viewport, a fraction of a grid, or a keyword (auto, fill, content).
 class Length {
@@ -3258,6 +3459,22 @@ class Length {
 
   // The safe-area inset an environment length names.
   name as "safe-area-inset-top" or "safe-area-inset-right" or "safe-area-inset-bottom" or "safe-area-inset-left" or Null
+}
+
+// A box on the screen by its edges, in desktop pixels: where a menu or
+// popover hangs from, where the caret is.
+class ScreenBounds {
+  // The left edge, in client pixels.
+  left as Num
+
+  // The top edge, in client pixels.
+  top as Num
+
+  // The right edge, in client pixels.
+  right as Num
+
+  // The bottom edge, in client pixels.
+  bottom as Num
 }
 
 // A colour a widget paints: a theme token (accent, foreground…, with an
@@ -3775,6 +3992,39 @@ class PageSetup {
   margin as "normal" or "narrow" or "none" or Null
 }
 
+// A row of a listbox, by its index.
+class ListboxRowSample(of T as Listbox) {
+  // The row's index, from 0.
+  index as Num
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// A press outside an open listbox, where it would dismiss it.
+class ListboxDismissRequest(of T as Listbox) {
+  // Where, across the screen.
+  x as Num
+
+  // Where, down the screen.
+  y as Num
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+
+  // Keeps the listbox open: the press does not dismiss it.
+  preventDefault()
+}
+
+// A row of a quick-open palette was picked.
+class QuickOpenPick(of T as QuickOpen) {
+  // The row's id.
+  id as String
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
 // What a FieldGroup's Submit event carries.
 class FieldGroupSubmitEvent(of T as FieldGroup) {
   // The object the event happened to: the one whose handler or block it is.
@@ -4039,6 +4289,18 @@ class MenuOpenEvent(of T as Menu) {
 
 // What a Menu's Click event carries.
 class MenuClickEvent(of T as Menu) {
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a Listbox's Dismiss event carries.
+class ListboxDismissEvent(of T as Listbox) {
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a Popover's Dismiss event carries.
+class PopoverDismissEvent(of T as Popover) {
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }

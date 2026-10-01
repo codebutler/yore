@@ -148,10 +148,11 @@ class IpInput {
         .maxLen(3)
         .inputMode("numeric")
         .ariaLabel(`octet ${i + 1}`)
-        .onKey((event) => {
+        .onKeys((event) => {
           if (event.kind === "down" && event.key === ".") {
             this.octets[i + 1]?.focus();
-            return { type: "consume" };
+            event.consume();
+            return;
           }
         })
         .onInput((v) => {

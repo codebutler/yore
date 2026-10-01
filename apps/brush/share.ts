@@ -18,13 +18,13 @@
 // the binding closure — can reach them.
 
 import { type Y, type awarenessProtocol } from "../../vendor/yjs/yjs.mjs";
-import { colorPaint, hexColor, type Canvas, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
+import { hexColor, type Canvas, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
 import type { BrushDraft, BrushEntry } from "./brush-window.ts";
 import { createYoreLink } from "../../sdk/net/yorelink/internal/yorelink-doc.ts";
 import { applyStroke, newStrokeId, type StrokeEnvelope } from "./strokes.ts";
 import { currentIdentity } from "../../sdk/system/identity.ts";
 import { cursorColorForPubkey } from "../../sdk/system/appearance.ts";
-import { canvasScene } from "../../sdk/gui/canvas-surface.ts";
+import { canvasScene, colorPaint } from "../../sdk/gui/canvas-surface.ts";
 
 // Cursor pulses: ~20 fps is smooth enough and keeps the network from being
 // flooded by hundreds of pointermoves a second.

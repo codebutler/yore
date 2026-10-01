@@ -44,7 +44,6 @@ import {
   type SidebarItemContext,
   type SidebarItemSpec,
   Widget,
-  bindWidget,
   each,
   accentColor as accent,
   foregroundColor as fg,
@@ -119,6 +118,7 @@ const TRAY_ID = "beacon";
 const ARTICLE_SANDBOX = "allow-same-origin";
 
 import type { BeaconEvent } from "./service/feed-store.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 interface RosterPeer {
   pubkey: string;
   screenName?: string;

@@ -6,7 +6,8 @@
 //
 import { registerLayer, type GridDrawState, fillObstacleMask } from "../../sdk/system/wallpaper.ts";
 import { pushHandler } from "../../sdk/system/keyboard.ts";
-import { colorPaint, rgbColor } from "../../sdk/gui/toolkit.ts";
+import { rgbColor } from "../../sdk/gui/toolkit.ts";
+import { colorPaint } from "../../sdk/gui/canvas-surface.ts";
 
 const STEP_MS = 110; // ~9 generations/sec
 const INIT_DENSITY = 0.32;

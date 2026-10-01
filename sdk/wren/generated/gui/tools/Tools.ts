@@ -25,8 +25,8 @@ export const Tools = defineService("Tools", {
       {
         look: t.record(
           {
-            active: t.optional(t.bool),
             border: t.optional(t.enum(["sizable", "fixed", "dialog", "tool", "none"])),
+            active: t.optional(t.bool),
             utility: t.optional(t.bool),
             close: t.optional(t.bool),
             minimize: t.optional(t.bool),
@@ -44,8 +44,8 @@ export const Tools = defineService("Tools", {
       {
         look: t.record(
           {
-            active: t.optional(t.bool),
             border: t.optional(t.enum(["sizable", "fixed", "dialog", "tool", "none"])),
+            active: t.optional(t.bool),
             utility: t.optional(t.bool),
             close: t.optional(t.bool),
             minimize: t.optional(t.bool),

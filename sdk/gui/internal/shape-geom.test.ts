@@ -1,7 +1,7 @@
-import { colorPaint } from "../toolkit.ts";
 import { describe, expect, test } from "bun:test";
 import { foregroundColor } from "./widgets/widget.ts";
 import { lineScene, shapeBox, shapeScene } from "./shape-geom.ts";
+import { colorPaint } from "../canvas-surface.ts";
 
 describe("Shape and Line geometry", () => {
   test("square kinds centre their square; strokes stay inside", () => {

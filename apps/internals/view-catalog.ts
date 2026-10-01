@@ -9,7 +9,6 @@ import {
   DataTable,
   TabbedPane,
   signal,
-  bindWidget,
   Button,
   Icon,
   accentColor as accent,
@@ -26,6 +25,7 @@ import {
   catalogFooter,
   type CatalogAppRow,
 } from "./catalog.ts";
+import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 export function buildCatalogTab(): Box {
   const sub = signal("apps");

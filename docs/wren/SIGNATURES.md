@@ -1383,6 +1383,12 @@ What a Form's Unload event carries.
 
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## Lists (service, import "gui/lists")
+
+Lists, pickers and trees: `ListBox`, `ComboBox`, `Select`, `SelectList`, `Sidebar`, `FileList`… — the Toolbox's Lists group.
+
+- `static treeBranchIds(_)` → `gui/lists.Lists.treeBranchIds` — `treeBranchIds(nodes as List(of TreeNode)) as List(of String)`. The ids of every node with children, at any depth (for a tree opened all the way).
+
 ## DataTable (class is Box, import "gui/lists")
 
 A table of rows under sortable, resizable, reorderable column headers — Filer's list view, Mail's message list. Rows are values (`data`): an id and cells. The app keeps the selection (a row's `selected`); clicks and the arrow keys report a row through `onRowClick`, Enter and a double-click through `onRowDblClick`. `persist(key)` remembers the columns' order, widths and sorting.
@@ -2268,8 +2274,44 @@ A piece of styled text: immutable, composed like a widget.
 
 The toolkit's widgets: build a window's content from the same fluent classes a TypeScript app uses.
 
+- `static prefersReducedMotion()` → `gui/toolkit.Toolkit.prefersReducedMotion` — `prefersReducedMotion() as Bool`. Whether the user asked for less motion: animate nothing that only decorates. (It reads the selected host's preference; GUI code never selects a browser adapter.)
 - `static recentColors()` → `gui/toolkit.Toolkit.recentColors` — `recentColors() as List(of Color)`. The most recently committed custom colours, newest first. Theme colours are never recents — the Theme row already offers every one.
 - `static resolveColorHex(_)` → `gui/toolkit.Toolkit.resolveColorHex` — `resolveColorHex(color as Color) as String`. The hex a colour paints right now, in the environment's current accent and mode. For formats that cannot carry a token or a pair — an exported image, an HTML file for another program. Never store the result in place of the `Color`: it is frozen, and stops following the theme. A hex has no alpha, so the colour's opacity is dropped.
+- `static openListbox(_)` → `gui/toolkit.Toolkit.openListbox` — `openListbox(options as ListboxOptions) as Listbox`. Opens a listbox on the desktop's floating layer, above its anchor by default, at most 60% of the screen tall.
+- `static openQuickOpen(_)` → `gui/toolkit.Toolkit.openQuickOpen` — `openQuickOpen(options as QuickOpenOptions) as QuickOpen`. Opens a quick-open palette on the desktop's floating layer.
+- `static openPopover(_)` → `gui/toolkit.Toolkit.openPopover` — `openPopover(options as PopoverOptions) as Popover`. Opens a popover on the desktop's floating layer.
+- `static autoLength()` → `gui/toolkit.Toolkit.autoLength` — `autoLength() as Length`. The length the layout picks ("auto").
+- `static contentLength()` → `gui/toolkit.Toolkit.contentLength` — `contentLength() as Length`. As long as the content needs, wrapping allowed.
+- `static em(_)` → `gui/toolkit.Toolkit.em` — `em(value as Num) as Length`. A length in multiples of the text size.
+- `static fr(_)` → `gui/toolkit.Toolkit.fr` — `fr(value as Num) as Length`. A grid track's share of the free space (`fr(1)`).
+- `static maxContentLength()` → `gui/toolkit.Toolkit.maxContentLength` — `maxContentLength() as Length`. As long as the content is unwrapped.
+- `static percent(_)` → `gui/toolkit.Toolkit.percent` — `percent(value as Num) as Length`. A length as a percentage of the container's.
+- `static px(_)` → `gui/toolkit.Toolkit.px` — `px(value as Num) as Length`. A length in pixels.
+- `static viewportHeight(_)` → `gui/toolkit.Toolkit.viewportHeight` — `viewportHeight(value as Num) as Length`. A length as a percentage of the screen's height.
+- `static viewportWidth(_)` → `gui/toolkit.Toolkit.viewportWidth` — `viewportWidth(value as Num) as Length`. A length as a percentage of the screen's width.
+- `static accentColor()` → `gui/toolkit.Toolkit.accentColor` — `accentColor() as Color`. The user's accent colour, at an opacity from 0 to 1 (1 by default).
+- `static accentColor(_)` → `gui/toolkit.Toolkit.accentColor` — `accentColor(opacity as Num) as Color`. The user's accent colour, at an opacity from 0 to 1 (1 by default).
+- `static backgroundColor()` → `gui/toolkit.Toolkit.backgroundColor` — `backgroundColor() as Color`. The desktop's background colour, at an opacity.
+- `static backgroundColor(_)` → `gui/toolkit.Toolkit.backgroundColor` — `backgroundColor(opacity as Num) as Color`. The desktop's background colour, at an opacity.
+- `static buttonColor()` → `gui/toolkit.Toolkit.buttonColor` — `buttonColor() as Color`. A button's face colour.
+- `static dangerColor()` → `gui/toolkit.Toolkit.dangerColor` — `dangerColor() as Color`. The danger colour (red), at an opacity.
+- `static dangerColor(_)` → `gui/toolkit.Toolkit.dangerColor` — `dangerColor(opacity as Num) as Color`. The danger colour (red), at an opacity.
+- `static foregroundColor()` → `gui/toolkit.Toolkit.foregroundColor` — `foregroundColor() as Color`. The text colour, at an opacity (`foregroundColor(0.6)` for dim text).
+- `static foregroundColor(_)` → `gui/toolkit.Toolkit.foregroundColor` — `foregroundColor(opacity as Num) as Color`. The text colour, at an opacity (`foregroundColor(0.6)` for dim text).
+- `static hexColor(_)` → `gui/toolkit.Toolkit.hexColor` — `hexColor(value as String) as Color`. A fixed colour from `#rrggbb` (or `#rgb`), at an opacity.
+- `static hexColor(_,_)` → `gui/toolkit.Toolkit.hexColor` — `hexColor(value as String, opacity as Num) as Color`. A fixed colour from `#rrggbb` (or `#rgb`), at an opacity.
+- `static inputColor()` → `gui/toolkit.Toolkit.inputColor` — `inputColor() as Color`. A text field's background colour.
+- `static rgbColor(_,_,_)` → `gui/toolkit.Toolkit.rgbColor` — `rgbColor(red as Num, green as Num, blue as Num) as Color`. A fixed colour from red, green and blue (0–255 each), at an opacity.
+- `static rgbColor(_,_,_,_)` → `gui/toolkit.Toolkit.rgbColor` — `rgbColor(red as Num, green as Num, blue as Num, opacity as Num) as Color`. A fixed colour from red, green and blue (0–255 each), at an opacity.
+- `static shareColor()` → `gui/toolkit.Toolkit.shareColor` — `shareColor() as Color`. The sharing colour (a live YoreLink session's), at an opacity.
+- `static shareColor(_)` → `gui/toolkit.Toolkit.shareColor` — `shareColor(opacity as Num) as Color`. The sharing colour (a live YoreLink session's), at an opacity.
+- `static ch(_)` → `gui/toolkit.Toolkit.ch` — `ch(value as Num) as Length`. A length in character widths (of the text's "0").
+- `static successColor()` → `gui/toolkit.Toolkit.successColor` — `successColor() as Color`. The success colour (green), at an opacity.
+- `static successColor(_)` → `gui/toolkit.Toolkit.successColor` — `successColor(opacity as Num) as Color`. The success colour (green), at an opacity.
+- `static transparentColor()` → `gui/toolkit.Toolkit.transparentColor` — `transparentColor() as Color`. No colour: black at opacity 0.
+- `static warningColor()` → `gui/toolkit.Toolkit.warningColor` — `warningColor() as Color`. The warning colour (amber), at an opacity.
+- `static warningColor(_)` → `gui/toolkit.Toolkit.warningColor` — `warningColor(opacity as Num) as Color`. The warning colour (amber), at an opacity.
+- `static windowColor()` → `gui/toolkit.Toolkit.windowColor` — `windowColor() as Color`. A window's background colour.
 
 ## AssistantCharacter (class is Widget, import "gui/toolkit")
 
@@ -2786,7 +2828,7 @@ The base of Input and TextArea: an editable text value, with its editing events.
 - `onInput(_)` → `gui/toolkit.TextControl.onInput` — `onInput(fn as Fn(TextControlInputEvent))`. The user typed or deleted something: the new text.
 - `onEnter(_)` → `gui/toolkit.TextControl.onEnter` — `onEnter(fn as Fn(TextControlEnterEvent))`. The user pressed Enter: the text.
 - `onEscape(_)` → `gui/toolkit.TextControl.onEscape` — `onEscape(fn as Fn(TextControlEscapeEvent))`. The user pressed Escape.
-- `onKeys(_)` → `gui/toolkit.TextControl.onKeys` — `onKeys(fn as Fn(TextControlKeySample))`. Compatibility key sample for fields that need imperative consume / preventDefault hooks. New code can use onKey() and return a retained event response directly.
+- `onKeys(_)` → `gui/toolkit.TextControl.onKeys` — `onKeys(fn as Fn(TextControlKeySample))`. A key went down or up in the field: `preventDefault()` stops what it does by default, `consume()` keeps it from the widgets around.
 - `onCommit(_)` → `gui/toolkit.TextControl.onCommit` — `onCommit(fn as Fn(TextControlCommitEvent))`. Commit a native editing gesture (`change`), distinct from live input.
 - `onBlurValue(_)` → `gui/toolkit.TextControl.onBlurValue` — `onBlurValue(fn as Fn(TextControlBlurValueEvent))`. The field lost the focus: its text.
 
@@ -3368,6 +3410,35 @@ A one-line text field.
 - `numericBounds(_)` → `gui/toolkit.Input.numericBounds` — `numericBounds(opts as NumericBounds)`. Sets the smallest and largest number the field takes, and its step.
 - `flat()` → `gui/toolkit.Input.flat` — `flat()`. The historical flat-input class lost its transparent resting face to the more-specific global input rule. Preserve what main actually paints: standard input chrome at rest, with the class's hover/focus refinements.
 
+## Listbox (class is Widget, import "gui/toolkit")
+
+A floating list of rows hung from a widget — a completion or suggestion popup. The program gives the rows (`rows`) and which one is highlighted (`highlight`); the listbox reports a pressed row (`onActivate`), a hovered one (`onHover`), and its dismissal by an outside press (`onDismissRequest` first, which may keep it open, then `onDismiss`). Keys stay with the field that opened it. Open it with `openOverlay()`.
+
+- `static new(_)` (Wren) — `new(options as ListboxOptions)`. A listbox hung from `options.anchor`, with no rows yet.
+- `openOverlay()` → `gui/toolkit.Listbox.openOverlay` — `openOverlay()`. Opens the listbox on the desktop's floating layer (it must not be in a tree).
+- `rows(_)` → `gui/toolkit.Listbox.rows` — `rows(rows as List(of Widget))`. The rows to show, top to bottom (the listbox owns them until the next call).
+- `highlight(_)` → `gui/toolkit.Listbox.highlight` — `highlight(index as Num)`. Highlights a row (-1: none) and scrolls it into view.
+- `close()` → `gui/toolkit.Listbox.close` — `close()`. Closes the listbox.
+- `onActivate(_)` → `gui/toolkit.Listbox.onActivate` — `onActivate(fn as Fn(ListboxRowSample))`. A row was pressed.
+- `onHover(_)` → `gui/toolkit.Listbox.onHover` — `onHover(fn as Fn(ListboxRowSample))`. The pointer moved onto a row.
+- `onDismissRequest(_)` → `gui/toolkit.Listbox.onDismissRequest` — `onDismissRequest(fn as Fn(ListboxDismissRequest))`. A press outside would dismiss the listbox; `preventDefault()` keeps it open.
+- `onDismiss(_)` → `gui/toolkit.Listbox.onDismiss` — `onDismiss(fn as Fn(ListboxDismissEvent))`. An outside press dismissed the listbox (it closes next).
+
+## QuickOpen (class is Popover, import "gui/toolkit")
+
+A quick-open palette: a query field over a list that narrows as it is typed (fuzzy, best first), hung from the top of a box. Picking a row closes it and reports `onPick`; Escape or a press outside closes it too (`onDismiss`, after a pick as well). Open one with `openQuickOpen`.
+
+- `onPick(_)` → `gui/toolkit.QuickOpen.onPick` — `onPick(fn as Fn(QuickOpenPick))`. A row was picked (Enter, or a click): its id. The palette has closed.
+
+## Popover (class is Widget, import "gui/toolkit")
+
+A floating panel hung from a rectangle — a picker, a note, a small form. It closes on Escape and on a press outside it, and reports that with `onDismiss`. Open it with `openOverlay()` (or `openPopover`).
+
+- `static new(_)` (Wren) — `new(options as PopoverOptions)`. A popover showing `options.content`, hung from `options.anchor`.
+- `openOverlay()` → `gui/toolkit.Popover.openOverlay` — `openOverlay()`. Opens the popover on the desktop's floating layer (it must not be in a tree).
+- `close()` → `gui/toolkit.Popover.close` — `close()`. Closes the popover.
+- `onDismiss(_)` → `gui/toolkit.Popover.onDismiss` — `onDismiss(fn as Fn(PopoverDismissEvent))`. The popover closed: Escape, a press outside it, or `close()`.
+
 ## IconButton (class is GhostButton, import "gui/toolkit")
 
 A standalone icon-only button, outside a toolbar.
@@ -3414,15 +3485,6 @@ Bold text inside a line of text.
 - `static new()` (Wren) — `new()`. Makes bold text from its text (or runs).
 - `static new(_)` (Wren) — `new(parts as String or Run or List(of String or Run))`. Makes bold text from its text (or runs).
 
-## ScreenBounds (value, import "gui/toolkit")
-
-A box on the screen by its edges, in desktop pixels: where a menu or popover hangs from, where the caret is.
-
-- `left` — `left as Num`. The left edge, in client pixels.
-- `top` — `top as Num`. The top edge, in client pixels.
-- `right` — `right as Num`. The right edge, in client pixels.
-- `bottom` — `bottom as Num`. The bottom edge, in client pixels.
-
 ## Length (value, import "gui/toolkit")
 
 A length: pixels, ems, characters, a percentage of the parent, a share of the viewport, a fraction of a grid, or a keyword (auto, fill, content).
@@ -3433,6 +3495,15 @@ A length: pixels, ems, characters, a percentage of the parent, a share of the vi
 - `operator` — `operator as "add" or "subtract" or Null`. A calculation's "add" or "subtract".
 - `right` — `right as Length or Null`. A calculation's second length.
 - `name` — `name as "safe-area-inset-top" or "safe-area-inset-right" or "safe-area-inset-bottom" or "safe-area-inset-left" or Null`. The safe-area inset an environment length names.
+
+## ScreenBounds (value, import "gui/toolkit")
+
+A box on the screen by its edges, in desktop pixels: where a menu or popover hangs from, where the caret is.
+
+- `left` — `left as Num`. The left edge, in client pixels.
+- `top` — `top as Num`. The top edge, in client pixels.
+- `right` — `right as Num`. The right edge, in client pixels.
+- `bottom` — `bottom as Num`. The bottom edge, in client pixels.
 
 ## ThemeColor (value, import "gui/toolkit")
 
@@ -3676,6 +3747,29 @@ The page a window's prints start from (`Window.pageSetup`).
 - `orientation` — `orientation as "portrait" or "landscape" or Null`. Portrait (the default) or landscape.
 - `margin` — `margin as "normal" or "narrow" or "none" or Null`. The page margin: the browser's normal one, narrow, or none.
 
+## ListboxRowSample (value, import "gui/toolkit")
+
+A row of a listbox, by its index.
+
+- `index` — `index as Num`. The row's index, from 0.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## ListboxDismissRequest (value, import "gui/toolkit")
+
+A press outside an open listbox, where it would dismiss it.
+
+- `x` — `x as Num`. Where, across the screen.
+- `y` — `y as Num`. Where, down the screen.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+- `preventDefault()` (Wren) — `preventDefault()`. Keeps the listbox open: the press does not dismiss it.
+
+## QuickOpenPick (value, import "gui/toolkit")
+
+A row of a quick-open palette was picked.
+
+- `id` — `id as String`. The row's id.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## FieldGroupSubmitEvent (value, import "gui/toolkit")
 
 What a FieldGroup's Submit event carries.
@@ -3882,6 +3976,18 @@ What a Menu's Open event carries.
 ## MenuClickEvent (value, import "gui/toolkit")
 
 What a Menu's Click event carries.
+
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## ListboxDismissEvent (value, import "gui/toolkit")
+
+What a Listbox's Dismiss event carries.
+
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## PopoverDismissEvent (value, import "gui/toolkit")
+
+What a Popover's Dismiss event carries.
 
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 

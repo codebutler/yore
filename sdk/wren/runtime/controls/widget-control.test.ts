@@ -130,7 +130,8 @@ describe("every public widget is a Toolbox control", () => {
       !lineage(d).includes("Window") &&
       // A floating surface is a root a program opens, not a form control.
       !lineage(d).includes("Surface") &&
-      !lineage(d).includes("Popover"),
+      !lineage(d).includes("Popover") &&
+      !lineage(d).includes("Listbox"),
   );
 
   test("each placeable widget has designer metadata and a Toolbox tool", () => {

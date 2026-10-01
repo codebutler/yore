@@ -120,6 +120,7 @@ interface TreePressModifiers {
   readonly range: boolean;
 }
 
+/** The ids of every node with children, at any depth (for a tree opened all the way). */
 export function treeBranchIds(nodes: readonly TreeNode[]): string[] {
   const result: string[] = [];
   for (const node of nodes) {

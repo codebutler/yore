@@ -15,7 +15,7 @@ import { semanticWindowForHandle } from "../sdk/system/windows/internal/semantic
 
 import { pushHandler, isTextInput } from "../sdk/system/keyboard.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
-import type { ListboxHandle } from "../sdk/gui/toolkit.ts";
+import type { Listbox } from "../sdk/gui/toolkit.ts";
 import type {
   GlyphIcon,
   GlyphSpec,
@@ -97,7 +97,7 @@ function loadPopupEngine() {
 type RunWin = WindowHandle;
 
 let activeWin: RunWin | null = null;
-let activeListbox: ListboxHandle<Suggestion> | null = null; // once open
+let activeListbox: Listbox | null = null; // once open
 let activeInput: InputWidget | null = null;
 let activeKeyUnregister: (() => void) | null = null;
 
@@ -401,50 +401,46 @@ export async function openRunDialog(initialValue = "") {
       return;
     }
     if (!activeListbox) {
-      const handle = engine.openListbox(
-        {
-          // A function, not a captured rect: Run's window can be dragged while
+      const handle = engine
+        .openListbox(
+          // The widget, not a captured rect: Run's window can be dragged while
           // the popup is open, so the anchor is re-measured on every render —
           // matches the classic popup's per-render getBoundingClientRect().
-          anchor: () => input.rect(),
-          placement: "top-start",
-          matchWidth: true,
-          renderRow: buildSuggestionRow,
-          onActivate: (s, i) => {
-            state.selectedIndex = i;
-            activate(state);
-          },
-          onHover: (s, i) => {
-            if (state.selectedIndex !== i) {
-              state.selectedIndex = i;
-              activeListbox?.setHighlight(i);
-            }
-          },
-          canDismissOutside: ({ x, y }) => {
-            if (hasOpenModalLayer()) return false;
-            const rect = activeWin?.screenRect();
-            return (
-              !rect ||
-              x < rect.left ||
-              x > rect.left + rect.width ||
-              y < rect.top ||
-              y > rect.top + rect.height
-            );
-          },
-          onDismiss: () => {
-            if (activeListbox === handle) activeListbox = null;
-          },
-        },
-        input.requireEnvironment(),
-      );
+          { anchor: input, placement: "top-start", matchWidth: true },
+          input.requireEnvironment(),
+        )
+        .onActivate(({ index }) => {
+          state.selectedIndex = index;
+          activate(state);
+        })
+        .onHover(({ index }) => {
+          if (state.selectedIndex !== index) {
+            state.selectedIndex = index;
+            activeListbox?.highlight(index);
+          }
+        })
+        .onDismissRequest((request) => {
+          // A press on a modal above, or inside the Run window, keeps it open.
+          const rect = activeWin?.screenRect();
+          const inside =
+            !!rect &&
+            request.x >= rect.left &&
+            request.x <= rect.left + rect.width &&
+            request.y >= rect.top &&
+            request.y <= rect.top + rect.height;
+          if (hasOpenModalLayer() || inside) request.preventDefault();
+        })
+        .onDismiss(() => {
+          if (activeListbox === handle) activeListbox = null;
+        });
       activeListbox = handle;
     }
-    activeListbox.setItems(state.suggestions);
-    activeListbox.setHighlight(state.selectedIndex);
+    activeListbox.rows(state.suggestions.map(buildSuggestionRow));
+    activeListbox.highlight(state.selectedIndex);
   }
 
   function updateHighlight() {
-    activeListbox?.setHighlight(state.selectedIndex);
+    activeListbox?.highlight(state.selectedIndex);
   }
 
   let updateToken = 0;
@@ -473,31 +469,35 @@ export async function openRunDialog(initialValue = "") {
   }
 
   input.onInput(() => updateSuggestions());
-  input.onKey((event) => {
+  input.onKeys((event) => {
     if (event.kind !== "down") return;
     if (event.key === "Enter") {
       activate(state);
-      return { type: "consume" };
+      event.consume();
+      return;
     }
     if (event.key === "ArrowDown") {
       if (state.suggestions.length === 0) return;
       state.selectedIndex = (state.selectedIndex + 1) % state.suggestions.length;
       updateHighlight();
-      return { type: "consume" };
+      event.consume();
+      return;
     }
     if (event.key === "ArrowUp") {
       if (state.suggestions.length === 0) return;
       state.selectedIndex =
         (state.selectedIndex - 1 + state.suggestions.length) % state.suggestions.length;
       updateHighlight();
-      return { type: "consume" };
+      event.consume();
+      return;
     }
     if (event.key === "Tab") {
       const sel = state.suggestions[state.selectedIndex];
       if (!sel) return;
       input.value((sel.kind === "path" ? sel.entry.path : sel.label) ?? "");
       updateSuggestions();
-      return { type: "consume" };
+      event.consume();
+      return;
     }
   });
 

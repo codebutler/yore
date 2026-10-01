@@ -12,11 +12,11 @@
     "sha256": "58d77a33a17130b37aad5b7ad09b8f64b173ee099b71ec4b969eea00bfe6602f"
   },
   "summary": {
-    "review": "Main → wrench-integration sync baseline (94-app catalog)",
+    "review": "Main \u2192 wrench-integration sync baseline (94-app catalog)",
     "exactAppDeltas": 0,
     "unexpectedDeltas": 0,
     "migrationTypes": [],
-    "provenance": "Rebaselined after the main→wrench-integration sync (merge 2a6d519589d6537fe5e5e89f8d09ab6853d8dc44). Integration's Wrench-era changes are recorded as dependency evidence only, not native capability acceptance. The 80028e2182f99ca4bee4b6fce7b864b3a45e8869 baseline and its reviews remain in git history."
+    "provenance": "Rebaselined after the main\u2192wrench-integration sync (merge 2a6d519589d6537fe5e5e89f8d09ab6853d8dc44). Integration's Wrench-era changes are recorded as dependency evidence only, not native capability acceptance. The 80028e2182f99ca4bee4b6fce7b864b3a45e8869 baseline and its reviews remain in git history. Refrozen again for each G5 slice that moves a wallpaper, screensaver or toy game onto painter workers on the desktop layer; dependency evidence only."
   },
   "reviews": []
 }

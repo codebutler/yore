@@ -686,7 +686,10 @@ export class SkiaParagraphText {
     };
     // Paint color is baked into a paragraph; location and the current canvas
     // transform/clip are not. Keep all authored typography in the key.
-    let cacheable = !styled && Number.isFinite(width) && value.length <= DRAW_CACHE_CODE_UNITS;
+    // A wrap segment (range) is laid out once per draw of its paragraph and
+    // never cached: only whole paragraphs are worth retaining.
+    let cacheable =
+      !styled && range === null && Number.isFinite(width) && value.length <= DRAW_CACHE_CODE_UNITS;
     const key = cacheable
       ? JSON.stringify(
           [canvasText, value, style, width, Array.from(color), range],

@@ -126,7 +126,10 @@ export function admitSkiaSnapshots(
       snapshot.kind === "canvas" &&
       (!validCanvasState ||
         !canvas ||
+        // An unclaimed canvas (the toolkit claims a mode lazily) draws nothing
+        // until it claims one, so it is admitted like an empty scene.
         (canvas.profile !== "scene" &&
+          canvas.profile !== "unclaimed" &&
           (canvas.profile !== "skia" ||
             canvas.fixed !== true ||
             !Number.isInteger(canvas.width) ||

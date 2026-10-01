@@ -2,6 +2,7 @@
 // menu, answer clicks through a block, and leave with the program.
 
 import { expect, test } from "bun:test";
+import "../system/apps/internal/app-service-test-fixture.ts";
 import { createTestVM, tick } from "./test-vm.ts";
 import { makeProgram } from "../system/program/internal/program.ts";
 import { trayIcons } from "../system/tray/internal/model.ts";

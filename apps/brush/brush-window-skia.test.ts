@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { canvasSkiaSurface } from "../../sdk/gui/canvas-surface.ts";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -260,11 +261,15 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
     const id = pointerId++;
     pointer("down", [40, 180], id, 0, 1);
     pointer("move", [100, 230], id, 0, 1);
-    expect(readBrushPixels(preview.skiaSurface()).data.some((value) => value !== 0)).toBe(true);
+    expect(readBrushPixels(canvasSkiaSurface(preview)).data.some((value) => value !== 0)).toBe(
+      true,
+    );
     renderer.cancelHostInput(tree, { type: "pointer", pointerId: id });
     expect(entry.drawing).toBe(false);
     expect(readBrushPixels(entry.baseSurface!).data).toEqual(beforeCancel);
-    expect(readBrushPixels(preview.skiaSurface()).data.every((value) => value === 0)).toBe(true);
+    expect(readBrushPixels(canvasSkiaSurface(preview)).data.every((value) => value === 0)).toBe(
+      true,
+    );
   }
 
   const outline = canvasHost.childNodes[1]!;

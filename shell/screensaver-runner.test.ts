@@ -5,9 +5,9 @@ const input = await Bun.file(new URL("../sdk/platform/input.ts", import.meta.url
 const focus = await Bun.file(new URL("../sdk/platform/focus.ts", import.meta.url)).text();
 const shell = await Bun.file(new URL("../sdk/platform/shell-state.ts", import.meta.url)).text();
 const ledger = await Bun.file(new URL("../scripts/check-sharedjs-dom.mjs", import.meta.url)).text();
-const orchestrator = await Bun.file(
-  new URL("../sdk/system/screensaver.ts", import.meta.url),
-).text();
+// The screensaver policy is handed its runner at boot; the shell's boot wires
+// the keyboard broker into that runner.
+const orchestrator = await Bun.file(new URL("./boot.ts", import.meta.url)).text();
 const shellKeyboard = await Bun.file(new URL("../sdk/system/keyboard.ts", import.meta.url)).text();
 const keyboardContract = await Bun.file(
   new URL("../sdk/platform/keyboard.ts", import.meta.url),
@@ -34,7 +34,7 @@ test("screensaver runner uses semantic takeover capabilities", () => {
 });
 
 test("screensaver receives the shell broker explicitly without a pending global adapter", () => {
-  expect(orchestrator).toContain('import { pushHandler } from "./keyboard.ts"');
+  expect(orchestrator).toContain('import { pushHandler } from "../sdk/system/keyboard.ts"');
   expect(orchestrator).toContain("keyboard: pushHandler");
   expect(orchestrator).not.toContain("bootstrap-ui");
   expect(runner).toContain("run.keyboardShield.acquire(keyboard, dismissSaverFromKeyboard)");

@@ -283,9 +283,9 @@ test("a menu row's &x chooses it; a letter several rows mark takes turns", async
     );
     await settle();
     // Two rows mark S: the key highlights, Enter chooses.
-    expect(host.keyboard.dispatch(key("s"))).toBe(true);
+    expect(host.keyboard.dispatch(key("s"))).toEqual(consumedKey);
     expect(activated).toEqual([]);
-    expect(host.keyboard.dispatch(key("x"))).toBe(true);
+    expect(host.keyboard.dispatch(key("x"))).toEqual(consumedKey);
     await settle();
     expect(activated).toEqual(["exit"]);
     expect(host.environment.mountedRoots).toBe(0);
@@ -311,9 +311,9 @@ test("an open Menu follows its tree: items filled late, and a change above an op
     openMenu({ items: file }, host.environment);
     await settle();
     // The rows arrived after the menu opened; the keys reach them.
-    expect(host.keyboard.dispatch(key("End"))).toBe(true);
+    expect(host.keyboard.dispatch(key("End"))).toEqual(consumedKey);
     host.renderer.commandResults.push({ type: "none" }, rectangle, rectangle, rectangle, rectangle);
-    expect(host.keyboard.dispatch(key("ArrowRight"))).toBe(true);
+    expect(host.keyboard.dispatch(key("ArrowRight"))).toEqual(consumedKey);
     await settle();
     expect(host.environment.mountedRoots).toBe(2);
     // A change to the level above redraws it; the open submenu stays open
@@ -321,7 +321,7 @@ test("an open Menu follows its tree: items filled late, and a change above an op
     file.items()[0]!.text("New File");
     await settle();
     expect(host.environment.mountedRoots).toBe(2);
-    expect(host.keyboard.dispatch(key("Enter"))).toBe(true);
+    expect(host.keyboard.dispatch(key("Enter"))).toEqual(consumedKey);
     await settle();
     expect(picked).toEqual(["a"]);
     expect(host.environment.mountedRoots).toBe(0);

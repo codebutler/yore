@@ -183,6 +183,8 @@ export interface WindowSystem {
   beginTitleEdit(edit: WindowFrameTitleEdit): Dispose;
   /** Hears the frame's events (geometry settled, close requested…). */
   onFrameEvent(event: WindowFrameEventSink): Dispose;
+  /** Hears right-clicks on the frame until the returned disposer runs. */
+  onFrameContextMenu(handler: (sample: WindowContextSample) => void): Dispose;
   /** Sets the window's identity in the desktop's policy: its app and instance. */
   configure(identity: WindowFrameIdentity): Window;
   /** Sets an image, by URL, as the window's icon (null: none). */
@@ -267,6 +269,7 @@ export class Window extends WindowBody {
         setFrameGeometry: (geometry) => w.#setFrameGeometry(geometry),
         beginTitleEdit: (edit) => w.beginTitleEdit(edit),
         onFrameEvent: (event) => w.onFrameEvent(event),
+        onFrameContextMenu: (handler) => w.#frameContextMenu(handler),
         configure: (identity) => w.configure(identity),
         setIconImage: (imageUrl) => w.setIconImage(imageUrl),
         frameState: () => w.frameState(),
@@ -1124,6 +1127,10 @@ export class Window extends WindowBody {
 
   /** The user right-clicked the window's frame: where; `preventDefault()` keeps the desktop's menu away. */
   onContextMenu(handler: (sample: WindowContextSample) => void): this {
+    return this.own(this.#frameContextMenu(handler));
+  }
+
+  #frameContextMenu(handler: (sample: WindowContextSample) => void): Dispose {
     const sink = (sample: WindowFrameContextSample) =>
       handler({
         clientX: sample.clientX,
@@ -1131,7 +1138,7 @@ export class Window extends WindowBody {
         preventDefault: () => sample.preventDefault(),
       });
     const result = this.#command({ type: "on-context-menu", handler: sink });
-    return result.type === "dispose" ? this.own(result.dispose) : this;
+    return result.type === "dispose" ? result.dispose : () => {};
   }
 
   /** Shows (true) or hides (false) the window, keeping it. */

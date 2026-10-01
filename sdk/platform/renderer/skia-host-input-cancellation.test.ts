@@ -9,6 +9,7 @@ import type { WidgetEvent } from "./types.ts";
 import { themePalette } from "../theme-palette.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -327,7 +328,7 @@ test("recursive cancellation cannot redeliver and preserves a same-id replacemen
       buttons: 1,
     });
   });
-  second.onPress(() => presses++);
+  widgetKernel(second).onPressEvent(() => presses++);
   try {
     host.renderer.pointer(host.tree, {
       type: "down",
@@ -477,7 +478,7 @@ test("ordinary session loss clears a focused Button's pointer and Space operatio
   const button = new Button("Go").w(80).h(20);
   const host = fixture(new Column().child(button));
   let presses = 0;
-  button.onPress(() => presses++);
+  widgetKernel(button).onPressEvent(() => presses++);
   try {
     button.focus();
     host.renderer.pointer(host.tree, {
@@ -590,7 +591,7 @@ test("a key acquired and released inside pointer cancellation does not retain fo
   const button = new Button("Go").w(80).h(20);
   const host = fixture(new Column().child(button));
   let presses = 0;
-  button.onPress(() => presses++);
+  widgetKernel(button).onPressEvent(() => presses++);
   button.onPointerEvent((event) => {
     if (event.phase !== "cancel") return;
     host.renderer.keySample(host.tree, spaceDown);

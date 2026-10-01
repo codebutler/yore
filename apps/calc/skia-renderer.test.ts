@@ -16,6 +16,7 @@ import { SkiaCapabilityAdmissionError } from "../../sdk/platform/renderer/skia-c
 import type { ThemePalette } from "../../sdk/platform/renderer/skia-painter.ts";
 import { windowFrameNode as frameOf } from "../../sdk/gui/internal/window-frame/frame-node.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 
 // Real CanvasKit software rendering, one shared kit per file. Measured on a
 // loaded laptop (load avg ~35) at up to 4.3s for the heaviest case; the
@@ -202,7 +203,7 @@ test("Skia rejects unsupported domain surfaces without poisoning later valid con
     expect(app.invalidations()).toBe(invalidations);
 
     let presses = 0;
-    const later = new Button("Later valid").onPress(() => presses++);
+    const later = widgetKernel(new Button("Later valid")).onPressEvent(() => presses++);
     app.root.append(later).flush();
     later.activate();
     expect(presses).toBe(1);

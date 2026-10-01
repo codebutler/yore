@@ -9,6 +9,7 @@ import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";
 import type { WidgetEvent } from "./types.ts";
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -1015,10 +1016,10 @@ test("secondary context press follows down before up through the shared context 
       if (event.phase === "down" || event.phase === "up") order.push(event.phase);
       return { type: "prevent-default" };
     });
-    app.child.onPress(() => {
+    widgetKernel(app.child).onPressEvent(() => {
       order.push("press");
     });
-    app.root.onContextPress((event) => {
+    widgetKernel(app.root).onContextPressEvent((event) => {
       order.push("capture");
       contexts.push(event);
     }, "capture");
@@ -1029,7 +1030,7 @@ test("secondary context press follows down before up through the shared context 
       expect(event.bounds).toEqual(app.tree.visualRect(app.child.id));
       expect(event.modifiers).toEqual(keys);
     });
-    app.root.onContextPress(() => {
+    widgetKernel(app.root).onContextPressEvent(() => {
       order.push("bubble");
     });
     app.root.flush();

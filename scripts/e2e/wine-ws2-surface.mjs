@@ -63,13 +63,17 @@ page.on("console", (m) => {
 });
 
 console.log("[e2e] boot pc…");
-await page.goto(BASE + "/?user=E2E");
+await page.goto(BASE + "/?user=E2E&saver=0&welcome=0");
 await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, {
   timeout: 60000,
 });
 
 // A known hostname so the gethostname assertion is deterministic.
 await page.evaluate(async () => {
+  // SW control permits TypeScript imports; it does not mean the desktop's
+  // host services are bound. Await the same startup module as boot.js before
+  // using identity, files, or app services. Startup failures must propagate.
+  await import("/shell/main.ts");
   const id = await import("/sdk/system/neighbors/identity.ts");
   await id.getIdentity();
   await id.setHostname("BUTTERCUP");

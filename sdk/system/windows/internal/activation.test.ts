@@ -61,6 +61,7 @@ function fakeWindow(options: {
       return lifecycle;
     },
     app: () => options.app,
+    canMinimize: () => true,
     group: () => options.group ?? null,
     isGroupLead: () => options.lead === true,
     isAlwaysOnTop: () => options.alwaysOnTop === true,
@@ -481,4 +482,26 @@ describe("DesktopWindowSystem", () => {
     system.dispose();
     scheduler.dispose();
   });
+});
+
+test("taskbar minimize retains registration and process without emitting hidden-close settlement", () => {
+  const scheduler = new ManualUiScheduler();
+  const events = callbacks();
+  const system = new DesktopWindowSystem(scheduler, events.value);
+  const a = fakeWindow({ app: "a" });
+  const b = fakeWindow({ app: "b" });
+  system.register(a.window);
+  system.register(b.window);
+  system.bringToFront(a.window);
+  system.bringToFront(b.window);
+  system.minimize(b.window);
+  scheduler.advance(1000);
+  expect(b.window.frameState()).toMatchObject({ minimized: true, closed: false, active: false });
+  expect(a.window.frameState().active).toBe(true);
+  expect(system.windows()).toHaveLength(2);
+  expect(events.closed).toEqual([]);
+  system.show(b.window);
+  expect(b.window.frameState()).toMatchObject({ minimized: false, closed: false, active: true });
+  system.dispose();
+  scheduler.dispose();
 });

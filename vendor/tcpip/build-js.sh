@@ -9,7 +9,7 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 TCPIP_REPO="${TCPIP_REPO:-https://github.com/codebutler/tcpip.js.git}"
-TCPIP_REF="d4fd734b619fab2c19151187e813c8a3629186f7"
+TCPIP_REF="02dd1d04f8d8cf5a0fbbd1b7c0f5018bfbc369c7"
 PNPM="bunx --bun pnpm@10.33.0"
 NO_BUNDLE=0
 

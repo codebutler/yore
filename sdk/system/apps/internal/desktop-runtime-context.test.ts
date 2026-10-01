@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
-import { recordingEnvironment } from "../../../gui/test-environment.ts";
+import { recordingWindowEnvironment as recordingEnvironment } from "../../../gui/test-environment.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type {
   AppFactoryContext,

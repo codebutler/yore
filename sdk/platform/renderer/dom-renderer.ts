@@ -6,7 +6,7 @@ import { WINDOW_BODY_LAYOUT } from "./frame-defaults.ts";
 import { domFontFamily } from "./dom-fonts.ts";
 import { renderStyledText, STYLED_TEXT_CSS } from "./dom-styled-text.ts";
 import { documentHtml, readDocument } from "./rich-text-document.ts";
-import { MONO_FONT_STACK } from "../font-assets.ts";
+import { coreFontStackNames } from "../font-assets.ts";
 import { themeChannelVar } from "./theme-channel.ts";
 import { cssColor as color } from "./css-color.ts";
 import { schemeAt } from "./computed-color.ts";
@@ -109,6 +109,7 @@ import { createWasm4ConsoleSurface, type Wasm4ConsoleSurface } from "../vendors/
 import { createFlashConsoleSurface, type FlashConsoleSurface } from "../vendors/flash.ts";
 import { createPdfPageHost } from "../vendors/pdfjs.ts";
 import type { PdfViewerSurface } from "./pdf-viewer-contract.ts";
+import { isDesktopBackgroundTarget } from "../input.ts";
 import { eventInText, wordAtPoint } from "../dom.ts";
 import { tabDbg } from "../tab-routing-debug.ts";
 import { installDomStyles } from "./dom-styles.ts";
@@ -122,6 +123,8 @@ import {
 } from "./window-frame-renderer.ts";
 import {
   SURFACE_HOST_CLASS,
+  DESKTOP_HOST_CLASS,
+  DESKTOP_ICON_HOST_CLASS,
   WINDOW_BODY_HOST_CLASS,
   WINDOW_FRAME_HOST_CLASS,
   windowFrameHostClass,
@@ -281,6 +284,25 @@ interface DragTrack {
 // Native drag details are deliberately confined to this renderer. The
 // semantic contract carries paths and bytes, never MIME/DataTransfer objects.
 const FILE_PATHS_TYPE = "application/x-grid-path";
+const FILE_ITEM_TYPE = "application/x-yore-item-id";
+// HTML dragover protects DataTransfer values. Keep only the current native
+// gesture's payload so another root can negotiate that same real drop.
+const activeFileDrags = new WeakMap<
+  Document,
+  {
+    source: Attachment;
+    paths: readonly string[];
+    itemId?: string;
+  }
+>();
+function fileDragPayload(data: DataTransfer | null, document: Document) {
+  const active = activeFileDrags.get(document);
+  const types = Array.from(data?.types ?? []);
+  if (active && (types.includes(FILE_PATHS_TYPE) || types.includes(FILE_ITEM_TYPE)))
+    return { paths: active.paths, itemId: active.itemId };
+  return { paths: filePaths(data), itemId: data?.getData(FILE_ITEM_TYPE) || undefined };
+}
+
 const DOWNLOAD_URL_TYPE = "DownloadURL";
 
 function filePaths(data: DataTransfer | null): readonly string[] {
@@ -1415,9 +1437,7 @@ function canvasDither(
 }
 
 function canvasFont(family: "ui" | "mono" | "display" | undefined): string {
-  if (family === "mono") return MONO_FONT_STACK;
-  if (family === "display") return "'VT323', monospace";
-  return "system-ui, sans-serif";
+  return coreFontStackNames(family ?? "ui");
 }
 
 const hostedScenes = new WeakMap<HTMLCanvasElement, CanvasSceneState | undefined>();
@@ -3100,6 +3120,8 @@ function applyFileDragSource(tree: DomTree, attachment: Attachment, enabled: boo
   if (Boolean(attachment.fileDragDisposer) === enabled) return;
   attachment.fileDragDisposer?.();
   attachment.fileDragDisposer = null;
+  if (activeFileDrags.get(attachment.element.ownerDocument)?.source === attachment)
+    activeFileDrags.delete(attachment.element.ownerDocument);
   if (!enabled) return;
   attachment.element.draggable = true;
   const prepare = () => {
@@ -3245,7 +3267,12 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   if (snapshot.kind in WINDOW_FRAME_HOST_CLASS)
     element.classList.add(windowFrameHostClass(snapshot.kind as WindowFrameHostKind));
   if (snapshot.kind === "window-resize") paintResizeGrip(element);
-  if (snapshot.kind === "surface") element.classList.add(SURFACE_HOST_CLASS);
+  const desktopSurface =
+    snapshot.kind === "surface" && snapshot.state.content.surface?.marker === "desktop";
+  if (snapshot.kind === "surface")
+    element.classList.add(desktopSurface ? DESKTOP_HOST_CLASS : SURFACE_HOST_CLASS);
+  if (snapshot.state.paint.recipe === "desktop-icon")
+    element.classList.add(DESKTOP_ICON_HOST_CLASS);
   if (snapshot.kind === "screensaver-backdrop") element.id = "saver-backdrop";
   if (snapshot.kind === "preview-stamp") element.id = "preview-stamp";
   if (snapshot.kind === "desktop-icon-label") element.dataset.role = "name";
@@ -3253,7 +3280,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   if (snapshot.kind === "selection-marquee") element.dataset.yoreSystem = "selection-marquee";
   if (snapshot.kind === "popover") element.classList.add("yore-popup");
   const surface = snapshot.kind === "surface" ? snapshot.state.content.surface : undefined;
-  if (snapshot.kind === "surface") {
+  if (snapshot.kind === "surface" && !desktopSurface) {
     element.classList.add("yore-popup");
     if (surface?.marker === "context-menu") element.classList.add("yore-context-menu");
   }
@@ -4353,7 +4380,17 @@ function interactionAttachment(
     const candidate = tree.attachments.get(id);
     if (candidate?.interactions[interaction]) return candidate;
   }
-  return null;
+  return interaction === "drag" || interaction === "pointer"
+    ? desktopBackgroundAttachment(tree, event)
+    : null;
+}
+
+function desktopBackgroundAttachment(tree: DomTree, event: Event): Attachment | null {
+  const root = tree.attachments.get(tree.rootId);
+  return root?.element.classList.contains(DESKTOP_HOST_CLASS) &&
+    isDesktopBackgroundTarget(event.target)
+    ? root
+    : null;
 }
 
 function capabilityAttachment(
@@ -4368,7 +4405,7 @@ function capabilityAttachment(
     const candidate = tree.attachments.get(id);
     if (candidate?.interactions[capability]) return candidate;
   }
-  return null;
+  return capability === "fileDropTarget" ? desktopBackgroundAttachment(tree, event) : null;
 }
 
 function pathAttachment(tree: DomTree, event: Event): Attachment | null {
@@ -4748,7 +4785,13 @@ function installEventRouting(
     if (!source || !data) return;
     const result = tree.events({ type: "file-drag-start", id: source.id });
     if (result.type !== "file-drag-start") return;
+    if (tree.attachments.get(source.id) !== source) return;
     const paths = result.paths;
+    activeFileDrags.set(source.element.ownerDocument, { source, paths, itemId: result.itemId });
+    if (result.itemId) {
+      data.effectAllowed = paths.length ? "copyMove" : "move";
+      data.setData(FILE_ITEM_TYPE, result.itemId);
+    }
     if (paths.length) {
       data.effectAllowed = "copyMove";
       data.setData(FILE_PATHS_TYPE, paths.join("\n"));
@@ -4770,6 +4813,8 @@ function installEventRouting(
   listen(tree, root, "dragend", (nativeEvent) => {
     const source = capabilityAttachment(tree, nativeEvent, "fileDragSource");
     if (!source) return;
+    if (activeFileDrags.get(source.element.ownerDocument)?.source === source)
+      activeFileDrags.delete(source.element.ownerDocument);
     tree.events({ type: "file-drag-end", id: source.id });
     if (source.fileDragBlobUrl) {
       const url = source.fileDragBlobUrl;
@@ -4780,16 +4825,23 @@ function installEventRouting(
   listen(tree, root, "dragover", (nativeEvent) => {
     const event = nativeEvent as DragEvent;
     const target = capabilityAttachment(tree, event, "fileDropTarget");
-    const paths = filePaths(event.dataTransfer);
+    const { paths, itemId } = fileDragPayload(event.dataTransfer, root.ownerDocument);
     const external = paths.length === 0 && hasFiles(event.dataTransfer);
-    if (!target || (!paths.length && !external)) return;
+    if (!target || (!paths.length && !itemId && !external)) return;
     const response = tree.events({
       type: "file-drop-over",
       id: target.id,
       paths,
+      itemId,
+      point: { x: event.clientX, y: event.clientY },
       external,
     });
-    if (response.type !== "file-drop-over" || !response.accepted) return;
+    if (
+      response.type !== "file-drop-over" ||
+      !response.accepted ||
+      tree.attachments.get(target.id) !== target
+    )
+      return;
     event.preventDefault();
     event.dataTransfer!.dropEffect = response.effect;
     target.element.dataset.yoreFileDropActive = "";
@@ -4801,23 +4853,31 @@ function installEventRouting(
     const related = event.relatedTarget;
     if (related instanceof Node && target.element.contains(related)) return;
     delete target.element.dataset.yoreFileDropActive;
+    tree.events({ type: "file-drop-leave", id: target.id });
   });
   listen(tree, root, "drop", (nativeEvent) => {
     const event = nativeEvent as DragEvent;
     const target = capabilityAttachment(tree, event, "fileDropTarget");
     if (!target) return;
     delete target.element.dataset.yoreFileDropActive;
-    const paths = filePaths(event.dataTransfer);
+    const { paths, itemId } = fileDragPayload(event.dataTransfer, root.ownerDocument);
     const external = paths.length === 0 && hasFiles(event.dataTransfer);
-    if (!paths.length && !external) return;
+    if (!paths.length && !itemId && !external) return;
     const over = tree.events({
       type: "file-drop-over",
       id: target.id,
       paths,
+      itemId,
+      point: { x: event.clientX, y: event.clientY },
       external,
     });
-    if (over.type !== "file-drop-over" || !over.accepted) return;
-    if (paths.length) {
+    if (
+      over.type !== "file-drop-over" ||
+      !over.accepted ||
+      tree.attachments.get(target.id) !== target
+    )
+      return;
+    if (paths.length || itemId) {
       event.preventDefault();
       event.stopPropagation();
       respond(
@@ -4826,7 +4886,7 @@ function installEventRouting(
           type: "file-drop",
           id: target.id,
           point: { x: event.clientX, y: event.clientY },
-          drop: { type: "internal", paths },
+          drop: { type: "internal", paths, itemId },
         }),
       );
       return;
@@ -4848,7 +4908,7 @@ function installEventRouting(
           console.warn("[file-drop] could not read external file", file.name, error);
         }
       }
-      if (files.length) {
+      if (files.length && tree.attachments.get(target.id) === target) {
         tree.events({
           type: "file-drop",
           id: target.id,
@@ -5561,8 +5621,23 @@ export class DomWidgetRenderer
           }),
         );
       }
-      nativeTarget.append(rootAttachment.element);
-      installEventRouting(tree, rootAttachment.element);
+      // The desktop precedes the window container at the same authored layer,
+      // as the original static desktop did. Keep it inside the capturable screen.
+      const desktopContent =
+        admittedRoot.state.content.surface?.marker === "desktop"
+          ? nativeTarget.ownerDocument?.getElementById("content")
+          : null;
+      if (desktopContent?.parentNode) desktopContent.before(rootAttachment.element);
+      else nativeTarget.append(rootAttachment.element);
+      // Permanent html-canvas hosts pass background input through the desktop.
+      // Keep the original document-level desktop input ownership while routing
+      // it to the same semantic root used by every host.
+      installEventRouting(
+        tree,
+        admittedRoot.state.content.surface?.marker === "desktop"
+          ? rootAttachment.element.ownerDocument.body
+          : rootAttachment.element,
+      );
       mountedTrees.add(tree);
       this.#trees.set(admittedRoot.id, tree);
       return tree;

@@ -15,8 +15,8 @@ import { DesktopWindowSystem } from "./desktop-window-system.ts";
 const MAX_HIT_RESTARTS = 8;
 
 interface InputTarget {
-  readonly window: Window;
-  readonly registration: DesktopWindowRegistration;
+  readonly window: Window | null;
+  readonly registration: DesktopWindowRegistration | null;
   readonly root: DesktopInputRootReceipt;
 }
 
@@ -368,9 +368,9 @@ export class DesktopInputRouter {
       return false;
     const target = hit.status === "hit" ? hit.target : null;
     if (target) {
-      const activation = this.#windows.bringToFront(target.window);
+      const activation = target.window ? this.#windows.bringToFront(target.window) : null;
       if (
-        !activation?.current() ||
+        (target.window !== null && !activation?.current()) ||
         !this.#targetCurrent(target) ||
         !admission.current() ||
         this.#blocked ||
@@ -491,10 +491,10 @@ export class DesktopInputRouter {
       );
       let restart = false;
       for (const root of snapshot.roots) {
-        const semanticWindow = semanticWindows.get(root.rootId);
-        if (!semanticWindow) continue;
-        const registration = this.#windows.registration(semanticWindow);
-        if (!registration?.current() || !root.current()) {
+        const semanticWindow = root.role === "surface" ? null : semanticWindows.get(root.rootId);
+        if (semanticWindow === undefined) continue;
+        const registration = semanticWindow ? this.#windows.registration(semanticWindow) : null;
+        if ((semanticWindow && !registration?.current()) || !root.current()) {
           restart = true;
           break;
         }
@@ -505,7 +505,7 @@ export class DesktopInputRouter {
           if (
             !snapshot.current() ||
             !root.current() ||
-            !registration.current() ||
+            (registration !== null && !registration.current()) ||
             !admission.current() ||
             !ownsOperation()
           ) {
@@ -518,7 +518,7 @@ export class DesktopInputRouter {
           !snapshot.current() ||
           !frame.current() ||
           !root.current() ||
-          !registration.current() ||
+          (registration !== null && !registration.current()) ||
           !admission.current() ||
           !ownsOperation()
         ) {
@@ -542,8 +542,10 @@ export class DesktopInputRouter {
       !this.#disposed &&
       !this.#blocked &&
       target.root.current() &&
-      target.registration.current() &&
-      this.#windows.registration(target.window)?.generation === target.registration.generation
+      (target.window === null
+        ? target.root.role === "surface"
+        : target.registration?.current() === true &&
+          this.#windows.registration(target.window)?.generation === target.registration.generation)
     );
   }
 

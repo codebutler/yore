@@ -75,8 +75,10 @@ function newItems() {
 }
 
 export function initDesktopContextMenu() {
-  onDesktopContextRequest(({ x, y }) => {
+  let active = true;
+  const stop = onDesktopContextRequest(({ x, y }) => {
     import("../../sdk/gui/menu.ts").then(({ openMenu }) => {
+      if (!active) return;
       openMenu(
         {
           x,
@@ -90,4 +92,8 @@ export function initDesktopContextMenu() {
       );
     });
   });
+  return () => {
+    active = false;
+    stop();
+  };
 }

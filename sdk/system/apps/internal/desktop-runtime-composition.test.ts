@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { recordingEnvironment } from "../../../gui/test-environment.ts";
+import { recordingWindowEnvironment as recordingEnvironment } from "../../../gui/test-environment.ts";
 import type { WidgetNode } from "../../../gui/widget-kernel.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { UiScheduler } from "../../../platform/ui-environment.ts";

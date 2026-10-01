@@ -38,7 +38,11 @@ test("core font bytes match the inspected provenance record", () => {
 });
 
 test("core roles expose explicit ordered fallback stacks", () => {
-  expect(CORE_FONT_ASSETS.ui.map(({ id }) => id)).toEqual(["core-vt323", "core-noto-symbols"]);
+  expect(CORE_FONT_ASSETS.ui.map(({ id }) => id)).toEqual([
+    "core-vt323",
+    "core-noto-symbols",
+    "core-monaspace-krypton",
+  ]);
   expect(CORE_FONT_ASSETS.mono.map(({ id }) => id)).toEqual([
     "core-monaspace-krypton",
     "core-noto-symbols",
@@ -47,6 +51,7 @@ test("core roles expose explicit ordered fallback stacks", () => {
     "core-bitcount",
     "core-vt323",
     "core-noto-symbols",
+    "core-monaspace-krypton",
   ]);
 });
 

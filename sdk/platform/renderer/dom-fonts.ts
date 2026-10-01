@@ -22,7 +22,7 @@ export function domFontFamily(
     case "workbench":
       return "'Workbench',monospace";
     case "technical":
-      return "'Share Tech Mono','VT323',monospace";
+      return `${coreFontStackNames("technical")},monospace`;
     case "chat":
       return `'Cairo','${CORE_FONT_FACES.krypton.family}',sans-serif`;
     case "prose":

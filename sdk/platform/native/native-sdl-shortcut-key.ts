@@ -14,7 +14,10 @@ import type { NativeInputObservation } from "./native-desktop-value-adapter.ts";
  * parity. Text, composition, and IME input require the editing-session path.
  */
 
-export type NativeNumericKeyObservation = Extract<NativeInputObservation, { kind: 5 }>;
+export type NativeNumericKeyObservation = Pick<
+  Extract<NativeInputObservation, { kind: 5 }>,
+  "phase" | "location" | "scancode" | "keycode" | "raw" | "modifiers" | "repeat"
+>;
 
 /** Private SDL modifier diagnostics. Lock and Mode values are retained here;
  * this does not add them to the shared keyboard modifier contract. */

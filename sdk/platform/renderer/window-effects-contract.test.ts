@@ -69,12 +69,17 @@ describe("window-effects platform seam", () => {
     expect(stamp).toBeLessThan(revealBody.indexOf("runFade"));
     expect(stamp).toBeLessThan(revealBody.indexOf("runInterlace"));
     expect(revealBody.slice(0, stamp)).not.toContain("shadow: true");
-    const actions = readFileSync(new URL("../../system/windows.ts", import.meta.url), "utf8");
-    const showSingle = actions.slice(actions.indexOf("export function showSingleWindow"));
-    expect(showSingle.indexOf("playRevealEffect([win])")).toBeGreaterThan(-1);
-    expect(showSingle.indexOf("playRevealEffect([win])")).toBeLessThan(
-      showSingle.indexOf("bringToFront(win)"),
+    const actions = readFileSync(
+      new URL("../../system/windows/internal/window-actions.ts", import.meta.url),
+      "utf8",
     );
+    const start = actions.indexOf("function showSingleWindow");
+    expect(start).toBeGreaterThan(-1);
+    const showSingle = actions.slice(start, actions.indexOf("function minimizeWindow", start));
+    const show = showSingle.indexOf("if (!windowSystem.showMember(win)) return;");
+    const play = showSingle.indexOf("playRevealEffect([win])");
+    expect(show).toBeGreaterThan(-1);
+    expect(play).toBeGreaterThan(show);
   });
 
   test("window-manager policy starts wobble on drag and resize", () => {

@@ -1,3 +1,4 @@
+import { bindFileSystem } from "./files-binding.ts";
 import { notifyChange } from "./changes.ts";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -82,27 +83,30 @@ test("two native VFS instances isolate mounts, records, subscriptions, and dispo
   }
 });
 
-test("browser compatibility exports remain bound to the permanent browser instance", async () => {
+test("public exports use the explicitly bound original browser instance", async () => {
   const browser = { ...(await import("../../files.ts")), ...(await import("./browser-files.ts")) };
-  expect(browser.list).toBe(browser.vfs.list);
-  expect(browser.writeById).toBe(browser.vfs.writeById);
-  expect({
-    frozen: Object.isFrozen(browser.vfs),
-    hasInit: "init" in browser.vfs,
-    hasDispose: "dispose" in browser.vfs,
-    statIdentity: browser.vfs.stat === browser.vfs.stat,
-  }).toEqual({ frozen: true, hasInit: false, hasDispose: false, statIdentity: true });
-  expect(browser.listMounts()).toEqual([
-    { path: "/Home", backend: "userFS", writable: "yes" },
-    { path: "/Apps", backend: "staticFs", writable: "no" },
-    { path: "/System", backend: "staticFs", writable: "no" },
-    { path: "/Neighbors", backend: "netFS", writable: "partial" },
-  ]);
-  const events: unknown[] = [];
-  const unsubscribe = browser.watch("/Home", (event) => events.push(event));
-  notifyChange("/Home/Desktop", { kind: "browser-regression" });
-  unsubscribe.cancel();
-  expect(events).toEqual([{ path: "/Home/Desktop", kind: "browser-regression" }]);
+  const release = bindFileSystem(await import("./browser-file-operations.ts"));
+  try {
+    expect({
+      frozen: Object.isFrozen(browser.vfs),
+      hasInit: "init" in browser.vfs,
+      hasDispose: "dispose" in browser.vfs,
+      statIdentity: browser.vfs.stat === browser.vfs.stat,
+    }).toEqual({ frozen: true, hasInit: false, hasDispose: false, statIdentity: true });
+    expect(browser.listMounts()).toEqual([
+      { path: "/Home", backend: "userFS", writable: "yes" },
+      { path: "/Apps", backend: "staticFs", writable: "no" },
+      { path: "/System", backend: "staticFs", writable: "no" },
+      { path: "/Neighbors", backend: "netFS", writable: "partial" },
+    ]);
+    const events: unknown[] = [];
+    const unsubscribe = browser.watch("/Home", (event) => events.push(event));
+    notifyChange("/Home/Desktop", { kind: "browser-regression" });
+    unsubscribe.cancel();
+    expect(events).toEqual([{ path: "/Home/Desktop", kind: "browser-regression" }]);
+  } finally {
+    release();
+  }
 });
 
 test("dispose drains an admitted readURL before revoking its late object URL", async () => {

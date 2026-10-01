@@ -57,6 +57,7 @@ export const Box = defineClass("Box", {
             "card-pile-clear",
             "icon-grid",
             "icon-grid-tile",
+            "desktop-icon",
             "playing-card",
             "playing-card-back",
             "card-status",

@@ -13,15 +13,18 @@
   },
   "summary": {
     "review": "Current SDK tree and 94-app catalog integration baseline",
-    "exactAppDeltas": 1,
+    "exactAppDeltas": 2,
     "unexpectedDeltas": 0,
     "migrationTypes": [
       {
         "type": "integrate-main-executor-input-and-teardown",
         "count": 1,
-        "apps": [
-          "executor"
-        ]
+        "apps": ["executor"]
+      },
+      {
+        "type": "brush-public-toolkit-surface-types",
+        "count": 1,
+        "apps": ["brush"]
       }
     ],
     "provenance": "Rebaselined after the repository-wide apps/sdk/shell migration at 80028e2182f99ca4bee4b6fce7b864b3a45e8869. The previous 92-app snapshot and its reviews remain in git history. This records dependency evidence, not native capability acceptance."
@@ -68,6 +71,31 @@
           "typeOnlyEdges": {
             "before": 10,
             "after": 9
+          }
+        }
+      ]
+    },
+    {
+      "id": "native-pr-1221-brush-public-toolkit-types",
+      "status": "reviewed",
+      "owner": "shared-renderer:source-review",
+      "reason": "PR #1221 derives Brush CanvasKit, Image, and Paint types from the public GUI CanvasKitSurfaceReceipt and imports CanvasPixels through the same public toolkit export. This removes the separate vendor CanvasKit type-only import and replaces the private renderer receipt import with the public toolkit edge. The app graph has exactly one fewer type-only edge (12 -> 11), with no added or removed runtime dependency evidence. This is type-boundary review, not native capability acceptance or a change to Brush pixel storage semantics.",
+      "apps": [
+        {
+          "id": "brush",
+          "migrationType": "brush-public-toolkit-surface-types",
+          "source": {
+            "path": "apps/brush/strokes.ts",
+            "beforeSha256": "391bb1c91d3fa65de8862576818da330a3c07cbcee1c2bc069e686f938562fcb",
+            "afterSha256": "a2452803bf329ddd4aa7446f57d6425c0f84b301e8fbb8d253f59aedc146bafd"
+          },
+          "evidence": {
+            "added": [],
+            "removed": []
+          },
+          "typeOnlyEdges": {
+            "before": 12,
+            "after": 11
           }
         }
       ]

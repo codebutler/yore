@@ -562,7 +562,7 @@ export function initRunDialog() {
   // The GLOBAL tier: a desktop shortcut yields to the focused widget, so a
   // control that gives F2 a meaning of its own (PropertyGrid's "edit value")
   // keeps it; F2 anywhere else still opens Run.
-  pushHandler(
+  return pushHandler(
     "run-dialog-launcher",
     (e) => {
       if (e.key !== "F2") return false;

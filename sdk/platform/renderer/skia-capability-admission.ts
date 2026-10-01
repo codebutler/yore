@@ -1,5 +1,5 @@
 import type { RenderSnapshot, WidgetId, WidgetKind } from "./types.ts";
-import { validateCanvasSurfaceState } from "./canvas-surface-contract.ts";
+import { validateCanvasSurfaceState, validateCanvasSceneState } from "./canvas-surface-contract.ts";
 
 export type SkiaUnsupportedDomainKind =
   | "assistant-character"
@@ -125,19 +125,22 @@ export function admitSkiaSnapshots(
     if (snapshot.kind === "canvas" && canvas)
       try {
         validateCanvasSurfaceState(canvas);
+        validateCanvasSceneState(canvas.profile, snapshot.state.content.canvasScene);
       } catch {
         validCanvasState = false;
       }
     if (
       snapshot.kind === "canvas" &&
       (!validCanvasState ||
-        canvas?.profile !== "skia" ||
-        canvas.fixed !== true ||
-        !Number.isInteger(canvas.width) ||
-        !Number.isInteger(canvas.height) ||
-        (canvas?.width ?? 0) < 1 ||
-        (canvas?.height ?? 0) < 1 ||
-        !Number.isSafeInteger(canvasBytes))
+        !canvas ||
+        (canvas.profile !== "scene" &&
+          (canvas.profile !== "skia" ||
+            canvas.fixed !== true ||
+            !Number.isInteger(canvas.width) ||
+            !Number.isInteger(canvas.height) ||
+            (canvas.width ?? 0) < 1 ||
+            (canvas.height ?? 0) < 1 ||
+            !Number.isSafeInteger(canvasBytes))))
     )
       return {
         type: "unsupported-renderer-capability",

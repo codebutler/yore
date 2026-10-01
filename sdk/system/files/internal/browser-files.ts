@@ -37,7 +37,7 @@ import {
   readVersionById,
   restoreVersionById,
   deleteVersionById,
-} from "../../files.ts";
+} from "./browser-file-operations.ts";
 
 /** Browser-owned filesystem operations supplied to application factories. */
 export const vfs = Object.freeze({

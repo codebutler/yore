@@ -1,0 +1,1233 @@
+// Browser typechecking intentionally omits Bun ambient declarations, like the
+// existing native SQLite leaf. This private boundary describes only the actual
+// bun:ffi dlopen surface used here.
+// @ts-expect-error -- bun:ffi is provided only by the pinned native runtime.
+import { dlopen as runtimeDlopen } from "bun:ffi";
+import type * as API from "../../renderer/skia-api.ts";
+import type {
+  SkiaDesktopGeometry,
+  SkiaDesktopAcquiredFrame,
+} from "../../renderer/skia-desktop-environment.ts";
+
+// Descriptors mirror the C ABI. Buffers are passed twice so Bun samples each
+// view's address and length together; native code never retains a JS pointer.
+const symbols = {
+  ys_canvas_surface: { args: ["u32", "i32", "i32", "i32"], returns: "u32" },
+  ys_path_quad: { args: ["u32", "f32", "f32", "f32", "f32"], returns: "i32" },
+  ys_path_cubic: { args: ["u32", "f32", "f32", "f32", "f32", "f32", "f32"], returns: "i32" },
+  ys_path_arc: { args: ["u32", "buffer", "buffer_length", "f32", "f32", "i32"], returns: "i32" },
+  ys_gradient_sweep: {
+    args: [
+      "f32",
+      "f32",
+      "buffer",
+      "buffer_length",
+      "buffer",
+      "buffer_length",
+      "i32",
+      "buffer",
+      "buffer_length",
+      "i32",
+      "f32",
+      "f32",
+    ],
+    returns: "u32",
+  },
+  ys_error: { args: [], returns: "cstring" },
+  ys_version: { args: [], returns: "u32" },
+  ys_live: { args: [], returns: "u32" },
+  ys_release: { args: ["u32"], returns: "i32" },
+  ys_surface_raster: { args: ["i32", "i32"], returns: "u32" },
+  ys_surface_gpu: { args: ["u32", "i32", "i32"], returns: "u32" },
+  ys_surface_canvas: { args: ["u32"], returns: "u32" },
+  ys_surface_snapshot: { args: ["u32"], returns: "u32" },
+  ys_pixels_write: {
+    args: ["u32", "buffer", "buffer_length", "i32", "i32", "u64_fast"],
+    returns: "i32",
+  },
+  ys_pixels_read: {
+    args: ["u32", "buffer", "buffer_length", "i32", "i32", "u64_fast"],
+    returns: "i32",
+  },
+  ys_paint_create: { args: [], returns: "u32" },
+  ys_paint_alpha: { args: ["u32", "f32"], returns: "i32" },
+  ys_paint_color: { args: ["u32", "f32", "f32", "f32", "f32"], returns: "i32" },
+  ys_canvas_clear: { args: ["u32", "f32", "f32", "f32", "f32"], returns: "i32" },
+  ys_canvas_circle: { args: ["u32", "f32", "f32", "f32", "u32"], returns: "i32" },
+  ys_canvas_image: { args: ["u32", "u32", "f32", "f32"], returns: "i32" },
+  ys_builder_text: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_builder_build: { args: ["u32"], returns: "u32" },
+  ys_paragraph_layout: { args: ["u32", "f32", "buffer", "buffer_length"], returns: "i32" },
+  ys_paragraph_paint: { args: ["u32", "u32", "f32", "f32"], returns: "i32" },
+  ys_surface_width: { args: ["u32"], returns: "f64" },
+  ys_surface_height: { args: ["u32"], returns: "f64" },
+  ys_surface_flush: { args: ["u32"], returns: "i32" },
+  ys_canvas_read: {
+    args: ["u32", "i32", "i32", "i32", "i32", "buffer", "buffer_length"],
+    returns: "i32",
+  },
+  ys_canvas_write: {
+    args: ["u32", "i32", "i32", "i32", "i32", "buffer", "buffer_length"],
+    returns: "i32",
+  },
+  ys_paint_get_color: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_paint_antialias: { args: ["u32", "i32"], returns: "i32" },
+  ys_paint_style: { args: ["u32", "i32"], returns: "i32" },
+  ys_paint_stroke_width: { args: ["u32", "f32"], returns: "i32" },
+  ys_paint_stroke_miter: { args: ["u32", "f32"], returns: "i32" },
+  ys_paint_cap: { args: ["u32", "i32"], returns: "i32" },
+  ys_paint_join: { args: ["u32", "i32"], returns: "i32" },
+  ys_paint_shader: { args: ["u32", "u32"], returns: "i32" },
+  ys_paint_color_filter: { args: ["u32", "u32"], returns: "i32" },
+  ys_paint_image_filter: { args: ["u32", "u32"], returns: "i32" },
+  ys_paint_mask_filter: { args: ["u32", "u32"], returns: "i32" },
+  ys_paint_path_effect: { args: ["u32", "u32"], returns: "i32" },
+  ys_canvas_save: { args: ["u32"], returns: "i32" },
+  ys_canvas_restore: { args: ["u32"], returns: "i32" },
+  ys_canvas_save_layer: {
+    args: ["u32", "u32", "buffer", "buffer_length", "u32", "u32", "i32"],
+    returns: "i32",
+  },
+  ys_canvas_translate: { args: ["u32", "f32", "f32"], returns: "i32" },
+  ys_canvas_scale: { args: ["u32", "f32", "f32"], returns: "i32" },
+  ys_canvas_rotate: { args: ["u32", "f32", "f32", "f32"], returns: "i32" },
+  ys_canvas_concat: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_canvas_rect: { args: ["u32", "buffer", "buffer_length", "u32"], returns: "i32" },
+  ys_canvas_oval: { args: ["u32", "buffer", "buffer_length", "u32"], returns: "i32" },
+  ys_canvas_rrect: { args: ["u32", "buffer", "buffer_length", "u32"], returns: "i32" },
+  ys_canvas_drrect: {
+    args: ["u32", "buffer", "buffer_length", "buffer", "buffer_length", "u32"],
+    returns: "i32",
+  },
+  ys_canvas_line: { args: ["u32", "f32", "f32", "f32", "f32", "u32"], returns: "i32" },
+  ys_canvas_path: { args: ["u32", "u32", "u32"], returns: "i32" },
+  ys_clip_rect: { args: ["u32", "buffer", "buffer_length", "i32", "i32"], returns: "i32" },
+  ys_clip_rrect: { args: ["u32", "buffer", "buffer_length", "i32", "i32"], returns: "i32" },
+  ys_clip_path: { args: ["u32", "u32", "i32", "i32"], returns: "i32" },
+  ys_path_svg: { args: ["cstring"], returns: "u32" },
+  ys_path_fill: { args: ["u32", "i32"], returns: "i32" },
+  ys_path_builder: { args: [], returns: "u32" },
+  ys_path_move: { args: ["u32", "f32", "f32"], returns: "i32" },
+  ys_path_line: { args: ["u32", "f32", "f32"], returns: "i32" },
+  ys_path_close: { args: ["u32"], returns: "i32" },
+  ys_path_detach: { args: ["u32"], returns: "u32" },
+  ys_filter_luma: { args: [], returns: "u32" },
+  ys_filter_matrix: { args: ["buffer", "buffer_length"], returns: "u32" },
+  ys_filter_blend: { args: ["buffer", "buffer_length", "i32"], returns: "u32" },
+  ys_filter_compose: { args: ["u32", "u32"], returns: "u32" },
+  ys_filter_shadow: {
+    args: ["f32", "f32", "f32", "f32", "buffer", "buffer_length", "u32"],
+    returns: "u32",
+  },
+  ys_mask_blur: { args: ["i32", "f32", "i32"], returns: "u32" },
+  ys_dash: { args: ["buffer", "buffer_length", "f32"], returns: "u32" },
+  ys_gradient_linear: {
+    args: [
+      "buffer",
+      "buffer_length",
+      "buffer",
+      "buffer_length",
+      "buffer",
+      "buffer_length",
+      "i32",
+      "buffer",
+      "buffer_length",
+      "i32",
+    ],
+    returns: "u32",
+  },
+  ys_gradient_radial: {
+    args: [
+      "f32",
+      "f32",
+      "f32",
+      "buffer",
+      "buffer_length",
+      "buffer",
+      "buffer_length",
+      "i32",
+      "buffer",
+      "buffer_length",
+      "i32",
+    ],
+    returns: "u32",
+  },
+  ys_image_decode: { args: ["buffer", "buffer_length"], returns: "u32" },
+  ys_image_pixels: { args: ["i32", "i32", "buffer", "buffer_length", "u64_fast"], returns: "u32" },
+  ys_image_width: { args: ["u32"], returns: "f64" },
+  ys_image_height: { args: ["u32"], returns: "f64" },
+  ys_image_png: { args: ["u32"], returns: "u32" },
+  ys_bytes_size: { args: ["u32"], returns: "f64" },
+  ys_bytes_copy: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_image_shader: {
+    args: ["u32", "i32", "i32", "i32", "i32", "buffer", "buffer_length"],
+    returns: "u32",
+  },
+  ys_canvas_draw_image: { args: ["u32", "u32", "f32", "f32", "u32"], returns: "i32" },
+  ys_canvas_image_rect: {
+    args: ["u32", "u32", "buffer", "buffer_length", "buffer", "buffer_length", "i32", "i32", "u32"],
+    returns: "i32",
+  },
+  ys_text_style: {
+    args: ["buffer", "buffer_length", "buffer", "buffer_length", "buffer", "buffer_length"],
+    returns: "u32",
+  },
+  ys_fonts_create: { args: [], returns: "u32" },
+  ys_fonts_register: { args: ["u32", "buffer", "buffer_length", "cstring"], returns: "i32" },
+  ys_fonts_count: { args: ["u32"], returns: "i32" },
+  ys_builder_create: {
+    args: [
+      "u32",
+      "u32",
+      "buffer",
+      "buffer_length",
+      "buffer",
+      "buffer_length",
+      "buffer",
+      "buffer_length",
+    ],
+    returns: "u32",
+  },
+  ys_builder_push: { args: ["u32", "u32"], returns: "i32" },
+  ys_builder_pop: { args: ["u32"], returns: "i32" },
+  ys_builder_placeholder: { args: ["u32", "f32", "f32", "i32", "i32", "f32"], returns: "i32" },
+  ys_paragraph_metrics: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_paragraph_missing: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_paragraph_glyph: { args: ["u32", "f32", "f32", "buffer", "buffer_length"], returns: "i32" },
+  ys_paragraph_rects: {
+    args: ["u32", "i32", "u32", "u32", "i32", "i32", "buffer", "buffer_length"],
+    returns: "i32",
+  },
+  ys_surface_snapshot_rect: { args: ["u32", "buffer", "buffer_length"], returns: "u32" },
+  ys_host_create: { args: ["i32", "i32", "i32"], returns: "u32" },
+  ys_host_poll: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_host_event: {
+    args: ["u32", "buffer", "buffer_length", "buffer", "buffer_length"],
+    returns: "i32",
+  },
+  ys_host_resize: { args: ["u32", "i32", "i32"], returns: "i32" },
+  ys_host_capture: { args: ["u32", "i32"], returns: "i32" },
+  ys_host_window_info: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_host_clipboard_read: { args: ["u32"], returns: "u32" },
+  ys_host_clipboard_write: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_host_close: { args: ["u32"], returns: "i32" },
+  ys_frame_acquire: { args: ["u32", "u32"], returns: "u32" },
+  ys_frame_present: { args: ["u32"], returns: "i32" },
+} as const;
+type Argument<T> = T extends "buffer" | "buffer_length"
+  ? ArrayBufferView
+  : T extends "cstring"
+    ? string
+    : number;
+type Arguments<T extends readonly string[]> = { -readonly [K in keyof T]: Argument<T[K]> };
+type NativeSymbols = {
+  [K in keyof typeof symbols]: (
+    ...args: Arguments<(typeof symbols)[K]["args"]>
+  ) => (typeof symbols)[K]["returns"] extends "cstring" ? string : number;
+};
+const dlopen: (path: string, descriptors: typeof symbols) => { symbols: NativeSymbols } =
+  runtimeDlopen;
+function openLibrary(path: string) {
+  return dlopen(path, symbols);
+}
+const libraries = new Map<string, ReturnType<typeof openLibrary>>();
+
+const identity = Float32Array.of(1, 0, 0, 0, 1, 0, 0, 0, 1);
+const empty = new Uint8Array();
+const emptyFloats = new Float32Array();
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+const enumeration = (value: number): API.SkiaEnum => Object.freeze({ value });
+function floats(values: ArrayLike<number>, length?: number): Float32Array {
+  if (length !== undefined && values.length !== length)
+    throw new Error("Invalid Skia value length");
+  const result = values instanceof Float32Array ? values : Float32Array.from(values);
+  if (!result.every(Number.isFinite)) throw new Error("Nonfinite Skia value");
+  return result;
+}
+function byteView(bytes: ArrayBuffer | Uint8Array | Uint8ClampedArray | number[]): Uint8Array {
+  if (bytes instanceof ArrayBuffer) return new Uint8Array(bytes);
+  if (ArrayBuffer.isView(bytes))
+    return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return Uint8Array.from(bytes);
+}
+function colors(values: API.InputFlexibleColorArray): Float32Array {
+  if (values instanceof Float32Array) return floats(values);
+  if (values instanceof Uint32Array)
+    return Float32Array.from(
+      Array.from(values).flatMap((c) => [
+        ((c >>> 16) & 255) / 255,
+        ((c >>> 8) & 255) / 255,
+        (c & 255) / 255,
+        (c >>> 24) / 255,
+      ]),
+    );
+  return Float32Array.from(values.flatMap((c) => Array.from(c)));
+}
+function familyBytes(names: string[] = []): Uint8Array {
+  if (names.some((name) => name.includes("\0"))) throw new Error("Font family contains NUL");
+  return encoder.encode(names.map((name) => name + "\0").join(""));
+}
+export interface NativeSkiaStatus {
+  geometry: SkiaDesktopGeometry;
+  revision: number;
+  submitted: number;
+  completed: number;
+  inFlight: number;
+  presentedAt: number;
+  presentedFrame: number;
+  nativeNow: number;
+  dark: boolean;
+  reducedMotion: boolean;
+  hidden: boolean;
+  focused: boolean;
+}
+export interface NativeSkiaEvent {
+  readonly values: Float64Array;
+  readonly text: string;
+}
+export interface NativeSkiaAcquiredFrame extends SkiaDesktopAcquiredFrame {
+  readonly id: number;
+}
+export interface NativeSkiaWindow {
+  poll(): NativeSkiaStatus;
+  events(): NativeSkiaEvent[];
+  acquireFrame(geometry: SkiaDesktopGeometry): NativeSkiaAcquiredFrame;
+  resize(width: number, height: number): void;
+  capture(value: boolean): void;
+  windowInfo(): { id: number; left: number; top: number };
+  readClipboardText(): string | null;
+  writeClipboardText(text: string): boolean;
+  dispose(): void;
+}
+
+/** Native Skia's direct used object API. The dylib stays loaded for process
+ * lifetime; resource/window disposal is explicit and independent of dlclose. */
+export function createNativeSkia(
+  path: string,
+  diagnostic?: (operation: string, duration: number) => void,
+) {
+  let library = libraries.get(path);
+  if (!library) {
+    library = openLibrary(path);
+    libraries.set(path, library);
+  }
+  const s = library.symbols;
+  if (s.ys_version() !== 1) throw new Error("Unsupported native Skia ABI");
+  let disposed = false;
+  const resources = new Set<Resource>();
+  const windows = new Set<NativeSkiaWindow>();
+  const srgb = Object.freeze({ nativeSkiaColorSpace: "sRGB" });
+  function error(): Error {
+    return new Error(String(s.ys_error()));
+  }
+  function status(value: number): number {
+    if (value < 0 || !Number.isFinite(value)) throw error();
+    return value;
+  }
+  function allocated(value: number): number {
+    if (!value) throw error();
+    return value;
+  }
+  function timed<T>(operation: string, call: () => T): T {
+    if (!diagnostic) return call();
+    const begin = performance.now();
+    try {
+      return call();
+    } finally {
+      diagnostic(operation, performance.now() - begin);
+    }
+  }
+  function live(): void {
+    if (disposed) throw new Error("Native Skia owner disposed");
+  }
+  function colorSpace(space: API.SkiaColorSpace = srgb): void {
+    if (space !== srgb) throw new Error("Foreign or unsupported native color space");
+  }
+  function imageInfo(info: API.SkiaImageInfo): void {
+    colorSpace(info.colorSpace);
+    if (info.colorType.value !== 4 || info.alphaType.value !== 3)
+      throw new Error("Expected RGBA_8888/Unpremul/sRGB pixel metadata");
+    if (
+      !Number.isSafeInteger(info.width) ||
+      !Number.isSafeInteger(info.height) ||
+      info.width < 1 ||
+      info.height < 1 ||
+      info.width > 16384 ||
+      info.height > 16384
+    )
+      throw new Error("Invalid image dimensions");
+  }
+  class Resource {
+    #handle: number;
+    constructor(handle: number) {
+      if (disposed) {
+        if (handle) status(s.ys_release(handle));
+        throw new Error("Native Skia owner disposed");
+      }
+      this.#handle = allocated(handle);
+      resources.add(this);
+    }
+    get handle(): number {
+      live();
+      if (!this.#handle) throw new Error("Native Skia resource disposed");
+      return this.#handle;
+    }
+    assertLive(): void {
+      live();
+      if (!this.#handle) throw new Error("Native Skia resource disposed");
+    }
+    delete(): void {
+      if (!this.#handle) return;
+      const h = this.#handle;
+      status(s.ys_release(h));
+      this.#handle = 0;
+      resources.delete(this);
+    }
+  }
+  function handle(value: object | null | undefined): number {
+    if (value == null) return 0;
+    if (!(value instanceof Resource)) throw new Error("Foreign Skia resource");
+    return value.handle;
+  }
+  class Paint extends Resource implements API.SkiaPaint {
+    constructor() {
+      super(s.ys_paint_create());
+    }
+    getColor() {
+      const out = new Float32Array(4);
+      status(s.ys_paint_get_color(this.handle, out, out));
+      return out;
+    }
+    setColor(value: API.InputColor, space?: API.SkiaColorSpace) {
+      colorSpace(space);
+      const c = floats(value, 4);
+      status(s.ys_paint_color(this.handle, c[0], c[1], c[2], c[3]));
+    }
+    setAlphaf(value: number) {
+      status(s.ys_paint_alpha(this.handle, value));
+    }
+    setAntiAlias(value: boolean) {
+      status(s.ys_paint_antialias(this.handle, +value));
+    }
+    setStyle(value: API.PaintStyle) {
+      status(s.ys_paint_style(this.handle, value.value));
+    }
+    setStrokeWidth(value: number) {
+      status(s.ys_paint_stroke_width(this.handle, value));
+    }
+    setStrokeMiter(value: number) {
+      status(s.ys_paint_stroke_miter(this.handle, value));
+    }
+    setStrokeCap(value: API.StrokeCap) {
+      status(s.ys_paint_cap(this.handle, value.value));
+    }
+    setStrokeJoin(value: API.StrokeJoin) {
+      status(s.ys_paint_join(this.handle, value.value));
+    }
+    setShader(value: API.SkiaShader | null) {
+      status(s.ys_paint_shader(this.handle, handle(value)));
+    }
+    setColorFilter(value: API.SkiaColorFilter | null) {
+      status(s.ys_paint_color_filter(this.handle, handle(value)));
+    }
+    setImageFilter(value: API.SkiaImageFilter | null) {
+      status(s.ys_paint_image_filter(this.handle, handle(value)));
+    }
+    setMaskFilter(value: API.SkiaMaskFilter | null) {
+      status(s.ys_paint_mask_filter(this.handle, handle(value)));
+    }
+    setPathEffect(value: API.SkiaPathEffect | null) {
+      status(s.ys_paint_path_effect(this.handle, handle(value)));
+    }
+  }
+  class Path extends Resource implements API.SkiaPath {
+    setFillType(value: API.FillType) {
+      status(s.ys_path_fill(this.handle, value.value));
+    }
+  }
+  class PathBuilder extends Resource implements API.SkiaPathBuilder {
+    constructor() {
+      super(s.ys_path_builder());
+    }
+    moveTo(x: number, y: number) {
+      status(s.ys_path_move(this.handle, x, y));
+      return this;
+    }
+    lineTo(x: number, y: number) {
+      status(s.ys_path_line(this.handle, x, y));
+      return this;
+    }
+    close() {
+      status(s.ys_path_close(this.handle));
+    }
+    quadTo(x1: number, y1: number, x2: number, y2: number) {
+      status(s.ys_path_quad(this.handle, x1, y1, x2, y2));
+      return this;
+    }
+    cubicTo(x1: number, y1: number, x2: number, y2: number, x: number, y: number) {
+      status(s.ys_path_cubic(this.handle, x1, y1, x2, y2, x, y));
+      return this;
+    }
+    arcToOval(oval: API.InputRect, start: number, sweep: number, move: boolean) {
+      const r = floats(oval, 4);
+      status(s.ys_path_arc(this.handle, r, r, start, sweep, +move));
+      return this;
+    }
+    detachAndDelete() {
+      const result = new Path(s.ys_path_detach(this.handle));
+      this.delete();
+      return result;
+    }
+  }
+  class Image extends Resource implements API.SkiaImage {
+    width() {
+      return status(s.ys_image_width(this.handle));
+    }
+    height() {
+      return status(s.ys_image_height(this.handle));
+    }
+    makeShaderOptions(
+      tx: API.TileMode,
+      ty: API.TileMode,
+      filter: API.FilterMode,
+      mip: API.MipmapMode,
+      local: API.InputMatrix = identity,
+    ) {
+      const m = floats(local, 9);
+      return new Resource(
+        s.ys_image_shader(this.handle, tx.value, ty.value, filter.value, mip.value, m, m),
+      );
+    }
+    encodeToBytes(format?: API.EncodedImageFormat, _quality?: number) {
+      if (format && format.value !== 4)
+        throw new Error("Native image encoding currently supports PNG");
+      const h = s.ys_image_png(this.handle);
+      if (!h) return null;
+      const data = new Resource(h);
+      try {
+        const bytes = new Uint8Array(status(s.ys_bytes_size(data.handle)));
+        status(s.ys_bytes_copy(data.handle, bytes, bytes));
+        return bytes;
+      } finally {
+        data.delete();
+      }
+    }
+  }
+  class Canvas extends Resource implements API.SkiaCanvas {
+    makeSurface(info: API.SkiaImageInfo) {
+      colorSpace(info.colorSpace);
+      if (info.colorType.value !== 4) throw new Error("Expected RGBA surface");
+      const h = s.ys_canvas_surface(this.handle, info.width, info.height, info.alphaType.value);
+      return h ? new Surface(h) : null;
+    }
+    clear(value: API.InputColor) {
+      const c = floats(value, 4);
+      status(s.ys_canvas_clear(this.handle, c[0], c[1], c[2], c[3]));
+    }
+    save() {
+      return status(s.ys_canvas_save(this.handle));
+    }
+    restore() {
+      status(s.ys_canvas_restore(this.handle));
+    }
+    saveLayer(
+      paint?: API.SkiaPaint,
+      bounds?: API.InputRect | null,
+      backdrop?: API.SkiaImageFilter | null,
+      flags = 0,
+      tile: API.TileMode = enumeration(0),
+    ) {
+      const b = bounds ? floats(bounds, 4) : emptyFloats;
+      return status(
+        s.ys_canvas_save_layer(
+          this.handle,
+          handle(paint),
+          b,
+          b,
+          handle(backdrop),
+          flags,
+          tile.value,
+        ),
+      );
+    }
+    translate(x: number, y: number) {
+      status(s.ys_canvas_translate(this.handle, x, y));
+    }
+    scale(x: number, y: number) {
+      status(s.ys_canvas_scale(this.handle, x, y));
+    }
+    rotate(angle: number, x: number, y: number) {
+      status(s.ys_canvas_rotate(this.handle, angle, x, y));
+    }
+    concat(value: API.InputMatrix) {
+      const m = floats(value, 9);
+      status(s.ys_canvas_concat(this.handle, m, m));
+    }
+    clipRect(value: API.InputRect, op: API.ClipOp, aa: boolean) {
+      const r = floats(value, 4);
+      status(s.ys_clip_rect(this.handle, r, r, op.value, +aa));
+    }
+    clipRRect(value: API.InputRRect, op: API.ClipOp, aa: boolean) {
+      const r = floats(value, 12);
+      status(s.ys_clip_rrect(this.handle, r, r, op.value, +aa));
+    }
+    clipPath(path: API.SkiaPath, op: API.ClipOp, aa: boolean) {
+      status(s.ys_clip_path(this.handle, handle(path), op.value, +aa));
+    }
+    drawRect(value: API.InputRect, paint: API.SkiaPaint) {
+      const r = floats(value, 4);
+      status(s.ys_canvas_rect(this.handle, r, r, handle(paint)));
+    }
+    drawOval(value: API.InputRect, paint: API.SkiaPaint) {
+      const r = floats(value, 4);
+      status(s.ys_canvas_oval(this.handle, r, r, handle(paint)));
+    }
+    drawRRect(value: API.InputRRect, paint: API.SkiaPaint) {
+      const r = floats(value, 12);
+      status(s.ys_canvas_rrect(this.handle, r, r, handle(paint)));
+    }
+    drawDRRect(outer: API.InputRRect, inner: API.InputRRect, paint: API.SkiaPaint) {
+      const a = floats(outer, 12),
+        b = floats(inner, 12);
+      status(s.ys_canvas_drrect(this.handle, a, a, b, b, handle(paint)));
+    }
+    drawCircle(x: number, y: number, radius: number, paint: API.SkiaPaint) {
+      status(s.ys_canvas_circle(this.handle, x, y, radius, handle(paint)));
+    }
+    drawLine(x: number, y: number, x2: number, y2: number, paint: API.SkiaPaint) {
+      status(s.ys_canvas_line(this.handle, x, y, x2, y2, handle(paint)));
+    }
+    drawPath(path: API.SkiaPath, paint: API.SkiaPaint) {
+      status(s.ys_canvas_path(this.handle, handle(path), handle(paint)));
+    }
+    drawParagraph(paragraph: API.SkiaParagraph, x: number, y: number) {
+      status(s.ys_paragraph_paint(handle(paragraph), this.handle, x, y));
+    }
+    drawImage(image: API.SkiaImage, x: number, y: number, paint?: API.SkiaPaint | null) {
+      status(s.ys_canvas_draw_image(this.handle, handle(image), x, y, handle(paint)));
+    }
+    drawImageRectOptions(
+      image: API.SkiaImage,
+      source: API.InputRect,
+      dest: API.InputRect,
+      filter: API.FilterMode,
+      mip: API.MipmapMode,
+      paint?: API.SkiaPaint | null,
+    ) {
+      const a = floats(source, 4),
+        b = floats(dest, 4);
+      status(
+        s.ys_canvas_image_rect(
+          this.handle,
+          handle(image),
+          a,
+          a,
+          b,
+          b,
+          filter.value,
+          mip.value,
+          handle(paint),
+        ),
+      );
+    }
+    readPixels(x: number, y: number, info: API.SkiaImageInfo) {
+      imageInfo(info);
+      const out = new Uint8Array(info.width * info.height * 4);
+      return status(s.ys_canvas_read(this.handle, x, y, info.width, info.height, out, out))
+        ? out
+        : null;
+    }
+    writePixels(
+      pixels: Uint8Array | number[],
+      width: number,
+      height: number,
+      x: number,
+      y: number,
+      alpha = enumeration(3),
+      color = enumeration(4),
+      space: API.SkiaColorSpace = srgb,
+    ) {
+      imageInfo({ width, height, colorType: color, alphaType: alpha, colorSpace: space });
+      const bytes = byteView(pixels);
+      return !!status(s.ys_canvas_write(this.handle, x, y, width, height, bytes, bytes));
+    }
+  }
+  class Surface extends Resource implements API.SkiaSurface {
+    #canvas: Canvas | undefined;
+    width() {
+      return status(s.ys_surface_width(this.handle));
+    }
+    height() {
+      return status(s.ys_surface_height(this.handle));
+    }
+    getCanvas() {
+      this.assertLive();
+      return (this.#canvas ??= new Canvas(s.ys_surface_canvas(this.handle)));
+    }
+    flush() {
+      timed("surface.flush", () => status(s.ys_surface_flush(this.handle)));
+    }
+    makeImageSnapshot(bounds?: API.InputIRect) {
+      if (!bounds) return new Image(s.ys_surface_snapshot(this.handle));
+      if (bounds.length !== 4) throw new Error("Invalid snapshot bounds");
+      const rect = Int32Array.from(bounds);
+      return new Image(s.ys_surface_snapshot_rect(this.handle, rect, rect));
+    }
+    override delete() {
+      this.#canvas?.delete();
+      super.delete();
+    }
+    dispose() {
+      this.delete();
+    }
+  }
+  class TextStyle {
+    readonly value: API.SkiaTextStyle;
+    constructor(value: API.SkiaTextStyle) {
+      this.value = structuredClone(value);
+    }
+  }
+  class ParagraphStyle {
+    readonly value: API.SkiaParagraphStyle;
+    constructor(value: API.SkiaParagraphStyle) {
+      this.value = structuredClone(value);
+    }
+  }
+  function textStyle(value: API.SkiaTextStyle): Resource {
+    const black = [0, 0, 0, 1];
+    const values = Float64Array.from([
+      value.fontSize ?? 14,
+      value.fontStyle?.weight?.value ?? 400,
+      value.fontStyle?.width?.value ?? 5,
+      value.fontStyle?.slant?.value ?? 0,
+      value.heightMultiplier ?? NaN,
+      +(value.halfLeading ?? false),
+      value.letterSpacing ?? 0,
+      value.decoration ?? 0,
+      value.decorationStyle?.value ?? 0,
+      value.decorationThickness ?? 1,
+      +(value.backgroundColor !== undefined),
+      ...floats(value.color ?? black, 4),
+      ...floats(value.decorationColor ?? black, 4),
+      ...floats(value.backgroundColor ?? black, 4),
+    ]);
+    const names = familyBytes(value.fontFamilies);
+    const axes = Float64Array.from(
+      (value.fontVariations ?? []).flatMap(({ axis, value }) => {
+        if (!/^[\x20-\x7e]{4}$/.test(axis)) throw new Error("Invalid font variation tag");
+        return [
+          ((axis.charCodeAt(0) << 24) |
+            (axis.charCodeAt(1) << 16) |
+            (axis.charCodeAt(2) << 8) |
+            axis.charCodeAt(3)) >>>
+            0,
+          value,
+        ];
+      }),
+    );
+    return new Resource(s.ys_text_style(values, values, names, names, axes, axes));
+  }
+  class Fonts extends Resource implements API.SkiaTypefaceFontProvider {
+    constructor() {
+      super(s.ys_fonts_create());
+    }
+    registerFont(input: ArrayBuffer | Uint8Array, family: string) {
+      if (family.includes("\0")) throw new Error("Invalid font family");
+      const bytes = byteView(input);
+      status(s.ys_fonts_register(this.handle, bytes, bytes, family));
+    }
+    countFamilies() {
+      return status(s.ys_fonts_count(this.handle));
+    }
+  }
+  class Paragraph extends Resource implements API.SkiaParagraph {
+    #metrics = new Float64Array(7);
+    layout(width: number) {
+      const scratch = new Float64Array(5);
+      timed("paragraph.layout", () =>
+        status(s.ys_paragraph_layout(this.handle, width, scratch, scratch)),
+      );
+      status(s.ys_paragraph_metrics(this.handle, this.#metrics, this.#metrics));
+    }
+    getHeight() {
+      this.assertLive();
+      return this.#metrics[0];
+    }
+    getAlphabeticBaseline() {
+      this.assertLive();
+      return this.#metrics[1];
+    }
+    getLongestLine() {
+      this.assertLive();
+      return this.#metrics[2];
+    }
+    getMinIntrinsicWidth() {
+      this.assertLive();
+      return this.#metrics[3];
+    }
+    getMaxIntrinsicWidth() {
+      this.assertLive();
+      return this.#metrics[4];
+    }
+    getNumberOfLines() {
+      this.assertLive();
+      return this.#metrics[5];
+    }
+    unresolvedCodepoints() {
+      const count = status(s.ys_paragraph_missing(this.handle, empty, empty));
+      const result = new Uint32Array(count);
+      if (count) status(s.ys_paragraph_missing(this.handle, result, result));
+      return Array.from(result);
+    }
+    getGlyphPositionAtCoordinate(x: number, y: number) {
+      const result = new Uint32Array(2);
+      status(s.ys_paragraph_glyph(this.handle, x, y, result, result));
+      return { pos: result[0], affinity: enumeration(result[1]) };
+    }
+    #rects(placeholders: boolean, start: number, end: number, height: number, width: number) {
+      const count = status(
+        s.ys_paragraph_rects(this.handle, +placeholders, start, end, height, width, empty, empty),
+      );
+      const out = new Float32Array(count * 5);
+      if (count)
+        status(
+          s.ys_paragraph_rects(this.handle, +placeholders, start, end, height, width, out, out),
+        );
+      return Array.from({ length: count }, (_, i) => ({
+        rect: out.slice(i * 5, i * 5 + 4),
+        dir: enumeration(out[i * 5 + 4]),
+      }));
+    }
+    getRectsForPlaceholders() {
+      return this.#rects(true, 0, 0, 0, 0);
+    }
+    getRectsForRange(
+      start: number,
+      end: number,
+      height: API.RectHeightStyle,
+      width: API.RectWidthStyle,
+    ) {
+      return this.#rects(false, start, end, height.value, width.value);
+    }
+  }
+  class Builder extends Resource implements API.SkiaParagraphBuilder {
+    addText(text: string) {
+      const bytes = encoder.encode(text);
+      status(s.ys_builder_text(this.handle, bytes, bytes));
+    }
+    build() {
+      return new Paragraph(timed("paragraph.build", () => s.ys_builder_build(this.handle)));
+    }
+    pop() {
+      status(s.ys_builder_pop(this.handle));
+    }
+    pushStyle(value: object) {
+      if (!(value instanceof TextStyle)) throw new Error("Foreign text style");
+      const style = textStyle(value.value);
+      try {
+        status(s.ys_builder_push(this.handle, style.handle));
+      } finally {
+        style.delete();
+      }
+    }
+    addPlaceholder(
+      width = 0,
+      height = 0,
+      alignment = enumeration(0),
+      baseline = enumeration(0),
+      offset = 0,
+    ) {
+      status(
+        s.ys_builder_placeholder(
+          this.handle,
+          width,
+          height,
+          alignment.value,
+          baseline.value,
+          offset,
+        ),
+      );
+    }
+  }
+  const kit: API.SkiaApi = {
+    Paint,
+    PathBuilder,
+    TextStyle,
+    ParagraphStyle,
+    PaintStyle: { Fill: enumeration(0), Stroke: enumeration(1) },
+    TileMode: { Clamp: enumeration(0), Repeat: enumeration(1) },
+    FilterMode: { Nearest: enumeration(0), Linear: enumeration(1) },
+    MipmapMode: { None: enumeration(0) },
+    BlendMode: { SrcIn: enumeration(5) },
+    ClipOp: { Difference: enumeration(0), Intersect: enumeration(1) },
+    BlurStyle: { Normal: enumeration(0) },
+    ColorType: { RGBA_8888: enumeration(4) },
+    AlphaType: { Unpremul: enumeration(3), Premul: enumeration(2) },
+    ColorSpace: { SRGB: srgb },
+    ImageFormat: { PNG: enumeration(4) },
+    StrokeCap: { Butt: enumeration(0), Round: enumeration(1), Square: enumeration(2) },
+    StrokeJoin: { Miter: enumeration(0), Round: enumeration(1), Bevel: enumeration(2) },
+    FillType: { Winding: enumeration(0), EvenOdd: enumeration(1) },
+    FontSlant: { Upright: enumeration(0), Italic: enumeration(1) },
+    FontWeight: { Normal: enumeration(400), Bold: enumeration(700) },
+    TextAlign: {
+      Left: enumeration(0),
+      Right: enumeration(1),
+      Center: enumeration(2),
+      Justify: enumeration(3),
+    },
+    RectHeightStyle: { Max: enumeration(1) },
+    RectWidthStyle: { Tight: enumeration(0) },
+    DecorationStyle: { Dotted: enumeration(2) },
+    PlaceholderAlignment: { Baseline: enumeration(0) },
+    TextBaseline: { Alphabetic: enumeration(0) },
+    UnderlineDecoration: 1,
+    LineThroughDecoration: 4,
+    get TRANSPARENT() {
+      return Float32Array.of(0, 0, 0, 0);
+    },
+    get BLACK() {
+      return Float32Array.of(0, 0, 0, 1);
+    },
+    get WHITE() {
+      return Float32Array.of(1, 1, 1, 1);
+    },
+    Color(r, g, b, a = 1) {
+      const clamp = (v: number) => Math.min(255, Math.max(0, Math.round(v)));
+      return Float32Array.of(clamp(r) / 255, clamp(g) / 255, clamp(b) / 255, a);
+    },
+    Color4f(r, g, b, a = 1) {
+      return Float32Array.of(r, g, b, a);
+    },
+    parseColorString(input, map) {
+      const text = input.toLowerCase();
+      if (/^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/.test(text)) {
+        let hex = text.slice(1);
+        if (hex.length <= 4)
+          hex = Array.from(hex)
+            .map((x) => x + x)
+            .join("");
+        return kit.Color(
+          parseInt(hex.slice(0, 2), 16),
+          parseInt(hex.slice(2, 4), 16),
+          parseInt(hex.slice(4, 6), 16),
+          hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1,
+        );
+      }
+      const rgb = /^rgba?\(([^)]+)\)$/.exec(text);
+      if (rgb) {
+        const v = rgb[1].split(",");
+        const alpha = v[3]?.trim();
+        return kit.Color(
+          +v[0],
+          +v[1],
+          +v[2],
+          alpha === undefined ? 1 : alpha.endsWith("%") ? parseFloat(alpha) / 100 : +alpha,
+        );
+      }
+      return map?.[text] ?? kit.BLACK;
+    },
+    LTRBRect(left, top, right, bottom) {
+      return Float32Array.of(left, top, right, bottom);
+    },
+    XYWHRect(x, y, width, height) {
+      return Float32Array.of(x, y, x + width, y + height);
+    },
+    RRectXY(rect, rx, ry) {
+      return Float32Array.of(...floats(rect, 4), rx, ry, rx, ry, rx, ry, rx, ry);
+    },
+    MakeSurface(width, height) {
+      const h = s.ys_surface_raster(width, height);
+      return h ? new Surface(h) : null;
+    },
+    MakeImage(info, input, stride) {
+      imageInfo(info);
+      const bytes = byteView(input);
+      const h = s.ys_image_pixels(info.width, info.height, bytes, bytes, stride);
+      return h ? new Image(h) : null;
+    },
+    MakeImageFromEncoded(input) {
+      const bytes = byteView(input);
+      const h = s.ys_image_decode(bytes, bytes);
+      return h ? new Image(h) : null;
+    },
+    Path: {
+      MakeFromSVGString(text) {
+        const h = s.ys_path_svg(text);
+        return h ? new Path(h) : null;
+      },
+    },
+    ColorFilter: {
+      MakeLuma: () => new Resource(s.ys_filter_luma()),
+      MakeBlend(value, mode, space) {
+        colorSpace(space);
+        const c = floats(value, 4);
+        return new Resource(s.ys_filter_blend(c, c, mode.value));
+      },
+      MakeCompose: (outer, inner) =>
+        new Resource(s.ys_filter_compose(handle(outer), handle(inner))),
+      MakeMatrix(value) {
+        const m = floats(value, 20);
+        return new Resource(s.ys_filter_matrix(m, m));
+      },
+    },
+    ImageFilter: {
+      MakeDropShadow(x, y, sx, sy, value, input) {
+        const c = floats(value, 4);
+        return new Resource(s.ys_filter_shadow(x, y, sx, sy, c, c, handle(input)));
+      },
+    },
+    MaskFilter: {
+      MakeBlur: (style, sigma, respect) =>
+        new Resource(s.ys_mask_blur(style.value, sigma, +respect)),
+    },
+    PathEffect: {
+      MakeDash(value, phase = 0) {
+        const p = floats(value);
+        return new Resource(s.ys_dash(p, p, phase));
+      },
+    },
+    Shader: {
+      MakeLinearGradient(start, end, value, positions, mode, local, flags = 0, space) {
+        colorSpace(space);
+        const points = Float32Array.of(...floats(start, 2), ...floats(end, 2)),
+          c = colors(value),
+          p = positions ? floats(positions) : emptyFloats,
+          m = floats(local ?? identity, 9);
+        return new Resource(
+          s.ys_gradient_linear(points, points, c, c, p, p, mode.value, m, m, flags),
+        );
+      },
+      MakeRadialGradient(center, radius, value, positions, mode, local, flags = 0, space) {
+        colorSpace(space);
+        const point = floats(center, 2),
+          c = colors(value),
+          p = positions ? floats(positions) : emptyFloats,
+          m = floats(local ?? identity, 9);
+        return new Resource(
+          s.ys_gradient_radial(point[0], point[1], radius, c, c, p, p, mode.value, m, m, flags),
+        );
+      },
+      MakeSweepGradient(
+        x,
+        y,
+        value,
+        positions,
+        mode,
+        local,
+        flags = 0,
+        start = 0,
+        end = 360,
+        space,
+      ) {
+        colorSpace(space);
+        const c = colors(value),
+          p = positions ? floats(positions) : emptyFloats,
+          m = floats(local ?? identity, 9);
+        return new Resource(
+          s.ys_gradient_sweep(x, y, c, c, p, p, mode.value, m, m, flags, start, end),
+        );
+      },
+    },
+    TypefaceFontProvider: { Make: () => new Fonts() },
+    ParagraphBuilder: {
+      MakeFromFontProvider(input, fonts) {
+        if (!(input instanceof ParagraphStyle)) throw new Error("Foreign paragraph style");
+        const value = input.value,
+          strut = value.strutStyle,
+          text = textStyle(value.textStyle ?? {});
+        const values = Float64Array.from([
+          +(value.disableHinting ?? false),
+          +(value.applyRoundingHack ?? true),
+          value.maxLines ?? -1,
+          value.textAlign?.value ?? 0,
+          +(strut?.strutEnabled ?? false),
+          +(strut?.forceStrutHeight ?? false),
+          strut?.fontSize ?? 14,
+          strut?.fontStyle?.weight?.value ?? 400,
+          strut?.fontStyle?.width?.value ?? 5,
+          strut?.fontStyle?.slant?.value ?? 0,
+          strut?.heightMultiplier ?? NaN,
+          strut?.cssLineHeight ?? NaN,
+        ]);
+        const names = familyBytes(strut?.fontFamilies),
+          ellipsis = encoder.encode(value.ellipsis ?? "");
+        try {
+          return new Builder(
+            s.ys_builder_create(
+              handle(fonts),
+              text.handle,
+              values,
+              values,
+              names,
+              names,
+              ellipsis,
+              ellipsis,
+            ),
+          );
+        } finally {
+          text.delete();
+        }
+      },
+    },
+  };
+  function createWindow(width = 1024, height = 720, failureStage = 0): NativeSkiaWindow {
+    live();
+    let h = allocated(s.ys_host_create(width, height, failureStage));
+    let latest: NativeSkiaStatus;
+    function assertWindow() {
+      live();
+      if (!h) throw new Error("Native window disposed");
+    }
+    const window: NativeSkiaWindow = {
+      poll() {
+        assertWindow();
+        const v = new Float64Array(15);
+        status(s.ys_host_poll(h, v, v));
+        const scale = v[6] > 0 ? v[0] / v[6] : 1;
+        latest = {
+          geometry: {
+            surfacePixels: { width: v[0], height: v[1] },
+            geometry: { width: v[6], height: v[7], scale },
+          },
+          revision: v[2],
+          submitted: v[3],
+          completed: v[4],
+          inFlight: v[5],
+          presentedAt: v[8],
+          presentedFrame: v[9],
+          nativeNow: v[10],
+          dark: v[11] !== 0,
+          reducedMotion: v[12] !== 0,
+          hidden: v[13] !== 0,
+          focused: v[14] !== 0,
+        };
+        return latest;
+      },
+      events() {
+        assertWindow();
+        const events: NativeSkiaEvent[] = [];
+        while (true) {
+          const values = new Float64Array(16);
+          let text = new Uint8Array(256);
+          let result = status(s.ys_host_event(h, values, values, text, text));
+          if (!result) break;
+          if (result === 2) {
+            text = new Uint8Array(values[12]);
+            result = status(s.ys_host_event(h, values, values, text, text));
+          }
+          if (result !== 1) throw new Error("Native event changed during transfer");
+          events.push({ values, text: decoder.decode(text.subarray(0, values[12])) });
+        }
+        return events;
+      },
+      acquireFrame(expected) {
+        assertWindow();
+        const now = window.poll();
+        if (
+          expected.surfacePixels.width !== now.geometry.surfacePixels.width ||
+          expected.surfacePixels.height !== now.geometry.surfacePixels.height ||
+          expected.geometry.width !== now.geometry.geometry.width ||
+          expected.geometry.height !== now.geometry.geometry.height ||
+          expected.geometry.scale !== now.geometry.geometry.scale
+        )
+          throw new Error("Native frame geometry changed before acquisition");
+        const surface = new Surface(s.ys_frame_acquire(h, now.revision));
+        let released = false;
+        return Object.freeze({
+          id: surface.handle,
+          surface,
+          present() {
+            if (released) throw new Error("Frame released");
+            status(s.ys_frame_present(surface.handle));
+          },
+          release() {
+            if (released) return;
+            surface.dispose();
+            released = true;
+          },
+        });
+      },
+      resize(w, height) {
+        assertWindow();
+        status(s.ys_host_resize(h, w, height));
+      },
+      windowInfo() {
+        assertWindow();
+        const result = new Float64Array(3);
+        status(s.ys_host_window_info(h, result, result));
+        return { id: result[0], left: result[1], top: result[2] };
+      },
+      readClipboardText() {
+        assertWindow();
+        const dataHandle = s.ys_host_clipboard_read(h);
+        if (!dataHandle) return null;
+        const data = new Resource(dataHandle);
+        try {
+          const bytes = new Uint8Array(status(s.ys_bytes_size(data.handle)));
+          if (bytes.length) status(s.ys_bytes_copy(data.handle, bytes, bytes));
+          return decoder.decode(bytes);
+        } finally {
+          data.delete();
+        }
+      },
+      writeClipboardText(text) {
+        assertWindow();
+        if (text.includes("\0")) throw new Error("Clipboard text contains NUL");
+        const bytes = encoder.encode(text + "\0");
+        return status(s.ys_host_clipboard_write(h, bytes, bytes)) === 1;
+      },
+      capture(value) {
+        assertWindow();
+        status(s.ys_host_capture(h, +value));
+      },
+      dispose() {
+        if (!h) return;
+        status(s.ys_host_close(h));
+        h = 0;
+        windows.delete(window);
+      },
+    };
+    windows.add(window);
+    try {
+      window.poll();
+      return window;
+    } catch (initializationError) {
+      try {
+        window.dispose();
+      } catch (cleanupError) {
+        throw new AggregateError(
+          [initializationError, cleanupError],
+          "Native window initialization and rollback failed",
+        );
+      }
+      throw initializationError;
+    }
+  }
+  return {
+    kit,
+    createWindow,
+    get resources() {
+      return resources.size;
+    },
+    dispose() {
+      if (disposed) return;
+      const errors: unknown[] = [];
+      for (const resource of resources)
+        try {
+          resource.delete();
+        } catch (error) {
+          errors.push(error);
+        }
+      for (const window of windows)
+        try {
+          window.dispose();
+        } catch (error) {
+          errors.push(error);
+        }
+      if (errors.length) throw new AggregateError(errors, "Native Skia cleanup failed");
+      disposed = true;
+    },
+  };
+}

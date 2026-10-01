@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Column } from "../../gui/internal/widgets/column.ts";
@@ -14,11 +15,13 @@ const kit = await init({
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
 });
 
-function fixture() {
-  const canvas = new Canvas("skia").backing(4, 3).w(4).h(3).pixelated();
+function fixture(profile: "skia" | "scene" = "skia") {
+  const canvas = new Canvas(profile).backing(4, 3).w(4).h(3).pixelated();
   const root = new Column().w(4).h(3).child(canvas);
   const surface = kit.MakeSurface(4, 3)!;
-  const text = new SkiaText(kit, {});
+  const text = new SkiaText(kit, {
+    ui: new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", import.meta.url))).buffer,
+  });
   const renderer = new SkiaWidgetRenderer();
   let invalidations = 0;
   const mounted = root.mount(renderer, {
@@ -50,6 +53,7 @@ function fixture() {
     mounted,
     invalidations: () => invalidations,
     frame() {
+      root.flush();
       renderer.draw(tree);
       const image = surface.makeImageSnapshot();
       try {
@@ -155,4 +159,73 @@ test("unsupported commands fail without claiming a Skia Canvas surface", () => {
   ).toThrow("does not support request-pointer-lock");
   expect(current.tree.canvasSurfaces.size).toBe(owned);
   current.dispose();
+});
+
+test("scene Canvas admission, presentation and measurement use the existing widget contract", () => {
+  const current = fixture("scene");
+  try {
+    const empty = current.frame();
+    current.canvas.scene(
+      [
+        {
+          type: "rectangle",
+          origin: [0, 0],
+          size: [4, 3],
+          fill: { rgb: [204, 34, 68], opacity: 1 },
+        },
+      ],
+      4,
+      3,
+    );
+    const frame = current.frame();
+    for (let offset = 0; offset < frame.length; offset += 4)
+      expect(frame.slice(offset, offset + 4)).toEqual([204, 34, 68, 255]);
+    expect(current.canvas.clientBox()).toEqual({ width: 4, height: 3, dpr: 1 });
+    expect(current.canvas.fitBackingToClientBox()).toEqual({ width: 4, height: 3, dpr: 1 });
+    expect(current.canvas.measureText("AB", 10)).toBe(8);
+    expect(current.tree.canvasSurfaces.size).toBe(0);
+    expect(() => current.canvas.skiaSurface()).toThrow("scene surface cannot be used as skia");
+    current.canvas.scene([], 4, 3);
+    expect(current.frame()).toEqual(empty);
+  } finally {
+    current.dispose();
+  }
+});
+
+test("invalid scene updates reject before replacing accepted retained content", () => {
+  const current = fixture("scene");
+  try {
+    current.canvas.scene(
+      [{ type: "rectangle", origin: [0, 0], size: [4, 3], fill: { rgb: [255, 0, 0], opacity: 1 } }],
+      4,
+      3,
+    );
+    const before = current.frame();
+    expect(() =>
+      current.renderer.apply(current.tree, [
+        {
+          type: "content",
+          id: current.canvas.id,
+          changes: { canvasScene: { width: 0, height: 3, primitives: [] } },
+        },
+      ]),
+    ).toThrow("canvas-surface");
+    expect(current.frame()).toEqual(before);
+  } finally {
+    current.dispose();
+  }
+});
+
+test("scene measurement resolves inherited Canvas letter spacing at the element font size", () => {
+  const f = fixture("scene");
+  try {
+    f.root.size(20).letterSpacing(0.1);
+    f.root.flush();
+    expect(f.canvas.measureText(" A  B ", 10)).toBeCloseTo(36, 3);
+    f.canvas.letterSpacing(0);
+    f.root.flush();
+    expect(f.canvas.measureText(" A  B ", 10)).toBeCloseTo(24, 3);
+  } finally {
+    f.dispose();
+  }
 });

@@ -25,6 +25,7 @@ import {
   type NativeInputBatch,
 } from "../../sdk/platform/native/native-desktop-value-adapter.ts";
 import { APP_TABLE as APPS } from "../../shell/app-table.ts";
+import { bindAppRuntime } from "../../sdk/system/apps.ts";
 import type { AppRuntimeScheduling } from "../../sdk/system/apps/internal/app-runtime.ts";
 import { createDesktopAppRuntime } from "../../sdk/system/apps/internal/desktop-runtime-composition.ts";
 import { installSemanticDocumentPolicy } from "../../sdk/system/documents/model.ts";
@@ -36,6 +37,7 @@ import {
 import type { WindowClosedSettlement } from "../../sdk/system/windows/internal/window-close-events.ts";
 import { DesktopInputRouter } from "../../sdk/system/windows/internal/desktop-input-router.ts";
 import { DesktopWindowSystem } from "../../sdk/system/windows/internal/desktop-window-system.ts";
+import { bindDesktopWindowSystem } from "../../sdk/system/windows/internal/desktop-window-binding.ts";
 import type { AppVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
 import {
   NativeDesktopFramePublisher,
@@ -315,8 +317,10 @@ export class NativeDesktopCatalogChild {
   #blockedOffer: AllocatedFrame | null = null;
   #host: SkiaDesktopEnvironment | null = null;
   #windows: DesktopWindowSystem | null = null;
+  #releaseWindowBinding: Dispose | null = null;
   #mounts: SemanticWindowMounts | null = null;
   #runtime: DesktopRuntime | null = null;
+  #releaseRuntimeBinding: Dispose | null = null;
   #runtimeScheduler: RuntimeScheduler | null = null;
   #router: DesktopInputRouter | null = null;
   #adapter: NativeDesktopValueAdapter | null = null;
@@ -783,8 +787,10 @@ export class NativeDesktopCatalogChild {
     let host: SkiaDesktopEnvironment | null = null;
     let runtimeScheduler: RuntimeScheduler | null = null;
     let windows: DesktopWindowSystem | null = null;
+    let releaseWindowBinding: Dispose | null = null;
     let mounts: SemanticWindowMounts | null = null;
     let runtime: DesktopRuntime | null = null;
+    let releaseRuntimeBinding: Dispose | null = null;
     let router: DesktopInputRouter | null = null;
     let adapter: NativeDesktopValueAdapter | null = null;
     this.#textTransferred = true;
@@ -826,6 +832,7 @@ export class NativeDesktopCatalogChild {
           for (const callback of this.#closedListeners) callback(settlement);
         },
       });
+      releaseWindowBinding = bindDesktopWindowSystem(windows);
       mounts = createSemanticWindowMounts(
         environmentDesktopWindowComposition(host.environment, {
           install: (window, config) =>
@@ -882,6 +889,7 @@ export class NativeDesktopCatalogChild {
           throw new Error("Native desktop catalog composition has no development host");
         },
       });
+      releaseRuntimeBinding = bindAppRuntime(runtime);
       router = new DesktopInputRouter(
         host.inputRoots,
         windows,
@@ -899,8 +907,10 @@ export class NativeDesktopCatalogChild {
       this.#host = host;
       this.#runtimeScheduler = runtimeScheduler;
       this.#windows = windows;
+      this.#releaseWindowBinding = releaseWindowBinding;
       this.#mounts = mounts;
       this.#runtime = runtime;
+      this.#releaseRuntimeBinding = releaseRuntimeBinding;
       this.#router = router;
       this.#adapter = adapter;
     } catch (error) {
@@ -915,6 +925,8 @@ export class NativeDesktopCatalogChild {
       };
       await attempt(adapter ? () => adapter!.dispose() : null);
       await attempt(runtime ? () => runtime!.dispose() : null);
+      await attempt(releaseRuntimeBinding);
+      await attempt(releaseWindowBinding);
       await attempt(mounts ? () => mounts!.dispose() : null);
       await attempt(router ? () => router!.dispose() : null);
       await attempt(windows ? () => windows!.dispose() : null);
@@ -1395,16 +1407,20 @@ export class NativeDesktopCatalogChild {
     };
     const adapter = this.#adapter;
     const runtime = this.#runtime;
+    const releaseRuntimeBinding = this.#releaseRuntimeBinding;
     const mounts = this.#mounts;
     const router = this.#router;
     const windows = this.#windows;
     const runtimeScheduler = this.#runtimeScheduler;
+    const releaseWindowBinding = this.#releaseWindowBinding;
     const host = this.#host;
     this.#adapter = null;
     this.#runtime = null;
+    this.#releaseRuntimeBinding = null;
     this.#mounts = null;
     this.#router = null;
     this.#windows = null;
+    this.#releaseWindowBinding = null;
     this.#runtimeScheduler = null;
     this.#host = null;
     this.#activeIdentity = null;
@@ -1412,6 +1428,8 @@ export class NativeDesktopCatalogChild {
     this.#beforeClose.clear();
     await attempt(adapter ? () => adapter.dispose() : null);
     await attempt(runtime ? () => runtime.dispose() : null);
+    await attempt(releaseRuntimeBinding);
+    await attempt(releaseWindowBinding);
     await attempt(mounts ? () => mounts.dispose() : null);
     await attempt(router ? () => router.dispose() : null);
     await attempt(windows ? () => windows.dispose() : null);

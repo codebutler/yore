@@ -99,6 +99,7 @@ class Roots implements DesktopInputRoots {
     this.order = order;
     this.root = Object.freeze({
       rootId: id,
+      role: "window",
       current: () => this.live,
       measure: () =>
         Object.freeze({

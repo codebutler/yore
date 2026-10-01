@@ -1,13 +1,10 @@
 import { expect, test } from "bun:test";
 import {
-  DESKTOP_FILE_DRAG_TYPE,
-  DESKTOP_ICON_DRAG_TYPE,
   desktopIconDropSlots,
   desktopIconPositionFromDrop,
-  isDesktopGridDrag,
   isDesktopVfsPath,
   shouldRepositionUncaughtDesktopDrop,
-} from "./desktop-icons.ts";
+} from "./drag.ts";
 
 test("desktop VFS paths are only entries sitting on /Home/Desktop", () => {
   expect(isDesktopVfsPath("/Home/Desktop/Notes")).toBe(true);
@@ -16,27 +13,11 @@ test("desktop VFS paths are only entries sitting on /Home/Desktop", () => {
   expect(isDesktopVfsPath("/")).toBe(false);
 });
 
-test("grid drags include both file and furniture MIME types", () => {
-  expect(isDesktopGridDrag([DESKTOP_FILE_DRAG_TYPE])).toBe(true);
-  expect(isDesktopGridDrag([DESKTOP_ICON_DRAG_TYPE])).toBe(true);
-  expect(isDesktopGridDrag(["Files"])).toBe(false);
-  expect(isDesktopGridDrag(null)).toBe(false);
-});
-
 test("uncaught desktop-icon drops reposition; Filer imports do not", () => {
-  expect(
-    shouldRepositionUncaughtDesktopDrop([DESKTOP_FILE_DRAG_TYPE], ["/Home/Desktop/Notes"]),
-  ).toBe(true);
-  expect(shouldRepositionUncaughtDesktopDrop([DESKTOP_ICON_DRAG_TYPE], [])).toBe(true);
-  expect(
-    shouldRepositionUncaughtDesktopDrop([DESKTOP_FILE_DRAG_TYPE], ["/Home/Documents/Notes"]),
-  ).toBe(false);
-  expect(
-    shouldRepositionUncaughtDesktopDrop(
-      [DESKTOP_FILE_DRAG_TYPE],
-      ["/Home/Desktop/A", "/Home/Documents/B"],
-    ),
-  ).toBe(false);
+  expect(shouldRepositionUncaughtDesktopDrop(["/Home/Desktop/Notes"])).toBe(true);
+  expect(shouldRepositionUncaughtDesktopDrop([], "computer")).toBe(true);
+  expect(shouldRepositionUncaughtDesktopDrop(["/Home/Documents/Notes"])).toBe(false);
+  expect(shouldRepositionUncaughtDesktopDrop(["/Home/Desktop/A", "/Home/Documents/B"])).toBe(false);
 });
 
 test("desktop icon drop math uses the top-right anchor", () => {

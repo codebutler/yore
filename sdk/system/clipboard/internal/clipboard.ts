@@ -26,8 +26,8 @@ export function rememberCopied(text: string): void {
 }
 
 /** Installs the copy/paste link transform (boot only). */
-export function initClipboard(): void {
-  installPortableLinkClipboard({
+export function initClipboard(): () => void {
+  return installPortableLinkClipboard({
     isInternal: isInternalUrl,
     toExternal: toExternalLink,
     fromExternal: fromExternalLink,

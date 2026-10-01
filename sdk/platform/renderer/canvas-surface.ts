@@ -10,7 +10,7 @@ import {
   validateCanvasSurfaceState,
 } from "./canvas-surface-contract.ts";
 import { registerCanvasWorkerTransfer } from "../canvas.ts";
-import { MONO_FONT_STACK } from "../font-assets.ts";
+import { coreFontStackNames } from "../font-assets.ts";
 import { schemeAt } from "./computed-color.ts";
 import { themeChannelVar } from "./theme-channel.ts";
 import {
@@ -218,12 +218,7 @@ export class DomCanvasSurface {
         return { type: "canvas-client-box", box: this.#clientBox() };
       case "measure-text": {
         const context = this.#ensureNativeContext();
-        const family =
-          action.family === "mono"
-            ? MONO_FONT_STACK
-            : action.family === "display"
-              ? "'VT323', monospace"
-              : "system-ui, sans-serif";
+        const family = coreFontStackNames(action.family ?? "ui");
         context.font = `${action.weight ?? "normal"} ${action.size}px ${family}`;
         return { type: "canvas-text-width", width: context.measureText(action.text).width };
       }

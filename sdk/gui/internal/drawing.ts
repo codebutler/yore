@@ -6,7 +6,6 @@
 // time so it follows dark mode and the accent.
 
 import type { Color } from "../../std/color.ts";
-import type { CanvasPrimitive, ThemeColor } from "../../platform/renderer/types.ts";
 import type { PaintSpec, PictureCommand } from "../../platform/drawing/surfaces.ts";
 
 export type DrawOp =
@@ -159,68 +158,6 @@ export function draw(drawing: Drawing, call: DrawCall, pen: Pen): Drawing {
       );
     }
   }
-}
-
-/** The drawing as the Canvas's closed primitives; `paint` turns an op's
- *  colour (null: the foreground) into a painted colour. */
-export function drawingScene(
-  drawing: Drawing,
-  paint: (color: Color | null) => ThemeColor,
-): CanvasPrimitive[] {
-  return drawing.ops.map((op): CanvasPrimitive => {
-    switch (op.kind) {
-      case "line":
-        return {
-          type: "line",
-          from: op.from,
-          to: op.to,
-          color: paint(op.color),
-          width: op.width,
-          cap: "round",
-        };
-      case "box":
-        return op.filled
-          ? {
-              type: "rectangle",
-              origin: [op.x, op.y],
-              size: [op.width, op.height],
-              fill: paint(op.color),
-            }
-          : {
-              type: "path",
-              commands: [
-                { type: "move", to: [op.x, op.y] },
-                { type: "line", to: [op.x + op.width, op.y] },
-                { type: "line", to: [op.x + op.width, op.y + op.height] },
-                { type: "line", to: [op.x, op.y + op.height] },
-                { type: "close" },
-              ],
-              stroke: paint(op.color),
-              strokeWidth: op.lineWidth,
-            };
-      case "circle":
-        return op.filled
-          ? { type: "circle", center: [op.x, op.y], radius: op.radius, fill: paint(op.color) }
-          : {
-              type: "circle",
-              center: [op.x, op.y],
-              radius: op.radius,
-              stroke: paint(op.color),
-              strokeWidth: op.width,
-            };
-      case "point":
-        return { type: "rectangle", origin: [op.x, op.y], size: [1, 1], fill: paint(op.color) };
-      case "text":
-        return {
-          type: "text",
-          at: [op.x, op.y],
-          text: op.text,
-          color: paint(op.color),
-          size: op.size,
-          baseline: "top",
-        };
-    }
-  });
 }
 
 const PEN: PaintSpec = {

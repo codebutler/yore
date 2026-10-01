@@ -211,3 +211,50 @@ test("a fixed backing keeps its pixels: the painter draws in them at density 1",
   expect(t.log).toEqual(["attach 140x140@1 light"]);
   canvas.dispose();
 });
+
+test("a picture with no program thread goes to the desktop's one picture worker, in software", async () => {
+  const { canvasPainting } = await import("./canvas.ts");
+  const { providePainterWorkers } = await import("../painter-workers.ts");
+  const spawned: string[] = [];
+  const t = fakeThread();
+  const options: unknown[] = [];
+  providePainterWorkers((url) => {
+    spawned.push(String(url));
+    return {
+      thread: {
+        ...t.thread,
+        attach(transfer, size, appearance, events, opts) {
+          options.push(opts);
+          return t.thread.attach(transfer, size, appearance, events, opts);
+        },
+      },
+      post() {},
+      onMessage: () => () => {},
+      onError: () => () => {},
+      terminate() {},
+    };
+  });
+  const host = recordingEnvironment();
+  const canvases = [new Canvas(), new Canvas()];
+  for (const canvas of canvases) {
+    canvasPainting(canvas).picture([{ op: "circle", x: 5, y: 5, radius: 3, paint: {} as never }]);
+    canvas.mount(host.renderer, "painting", host.environment);
+    host.renderer.commandResults.push(
+      { type: "canvas-client-box", box: { width: 20, height: 20, dpr: 1 } },
+      {
+        type: "canvas-transfer",
+        transfer: { type: "canvas-worker-transfer", width: 20, height: 20, displayPaced: false },
+      },
+    );
+    host.renderer.emit({ type: "resize", id: canvas.id, width: 20, height: 20 });
+  }
+  expect(spawned).toHaveLength(1);
+  expect(spawned[0]).toContain("picture-worker.ts");
+  expect(options).toEqual([{ software: true }, { software: true }]);
+  expect(t.log.filter((line) => line.startsWith("picture"))).toEqual([
+    "picture 7 frame=1 steps=1",
+    "picture 7 frame=1 steps=1",
+  ]);
+  for (const canvas of canvases) canvas.dispose();
+  providePainterWorkers(null);
+});

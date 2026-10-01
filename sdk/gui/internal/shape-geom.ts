@@ -1,10 +1,8 @@
 // Shape and Line geometry — pure, bun-tested: a look + the widget's size →
-// what a drawing thread's picture draws (PictureCommand[], a program's own
-// thread) or, with none, what the renderer composites as a scene
-// (CanvasPrimitive[]). Strokes sit INSIDE the rectangle (inset by half the
-// width), so a thick border never clips at the control's edge.
+// the picture a drawing thread draws (PictureCommand[]). Strokes sit INSIDE
+// the rectangle (inset by half the width), so a thick border never clips at
+// the control's edge.
 
-import type { CanvasPrimitive, ThemeColor } from "../../platform/renderer/types.ts";
 import type { CornerRadii, PaintSpec, PictureCommand } from "../../platform/drawing/surfaces.ts";
 
 export type ShapeFigure =
@@ -81,113 +79,9 @@ export function lineEndpoints(
 
 const ROUND_DIVISOR = 6;
 
-/** A rounded corner's radius for a box that size (matches the old scene's). */
+/** A rounded corner's radius for a box that size . */
 function roundedRadius(width: number, height: number): number {
   return Math.min(width, height) / ROUND_DIVISOR;
-}
-
-// --- Scene route: no drawing thread (design time), composited by the
-// renderer with no program code running. ---
-
-export interface ShapeLook {
-  readonly shape: ShapeFigure;
-  /** null = transparent inside. */
-  readonly fill: ThemeColor | null;
-  /** null = no outline. */
-  readonly border: ThemeColor | null;
-  readonly borderWidth: number;
-}
-
-export interface LineLook {
-  readonly direction: LineDirection;
-  readonly color: ThemeColor;
-  readonly width: number;
-}
-
-export function shapeScene(look: ShapeLook, width: number, height: number): CanvasPrimitive[] {
-  if (!look.fill && !look.border) return [];
-  const box = look.border
-    ? shapeStrokeBox(look.shape, width, height, look.borderWidth)
-    : shapeBox(look.shape, width, height);
-  const paint = {
-    ...(look.fill ? { fill: look.fill } : {}),
-    ...(look.border ? { stroke: look.border, strokeWidth: look.borderWidth } : {}),
-  };
-  if (look.shape === "oval" || look.shape === "circle") {
-    return [
-      {
-        type: "ellipse",
-        center: [box.x + box.width / 2, box.y + box.height / 2],
-        radius: [box.width / 2, box.height / 2],
-        ...paint,
-      },
-    ];
-  }
-  if (look.shape === "roundedRectangle" || look.shape === "roundedSquare") {
-    const r = roundedRadius(box.width, box.height);
-    const { x, y, width: w, height: h } = box;
-    return [
-      {
-        type: "path",
-        commands: [
-          { type: "move", to: [x + r, y] },
-          { type: "line", to: [x + w - r, y] },
-          {
-            type: "arc",
-            center: [x + w - r, y + r],
-            radius: r,
-            startAngle: -Math.PI / 2,
-            endAngle: 0,
-          },
-          { type: "line", to: [x + w, y + h - r] },
-          {
-            type: "arc",
-            center: [x + w - r, y + h - r],
-            radius: r,
-            startAngle: 0,
-            endAngle: Math.PI / 2,
-          },
-          { type: "line", to: [x + r, y + h] },
-          {
-            type: "arc",
-            center: [x + r, y + h - r],
-            radius: r,
-            startAngle: Math.PI / 2,
-            endAngle: Math.PI,
-          },
-          { type: "line", to: [x, y + r] },
-          {
-            type: "arc",
-            center: [x + r, y + r],
-            radius: r,
-            startAngle: Math.PI,
-            endAngle: (3 * Math.PI) / 2,
-          },
-          { type: "close" },
-        ],
-        ...paint,
-      },
-    ];
-  }
-  const { x, y, width: w, height: h } = box;
-  return [
-    {
-      type: "path",
-      commands: [
-        { type: "move", to: [x, y] },
-        { type: "line", to: [x + w, y] },
-        { type: "line", to: [x + w, y + h] },
-        { type: "line", to: [x, y + h] },
-        { type: "close" },
-      ],
-      ...paint,
-    },
-  ];
-}
-
-export function lineScene(look: LineLook, width: number, height: number): CanvasPrimitive[] {
-  const { from, to } = lineEndpoints(look.direction, width, height, look.width);
-  return [{ type: "line", from, to, color: look.color, width: look.width, cap: "butt" }];
 }
 
 // --- Picture route: a program's own drawing thread (a Wren program running,

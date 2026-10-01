@@ -2,10 +2,8 @@ import { describe, expect, test } from "bun:test";
 import {
   lineEndpoints,
   linePicture,
-  lineScene,
   shapeBox,
   shapePicture,
-  shapeScene,
   shapeStrokeBox,
 } from "./shape-geom.ts";
 
@@ -29,10 +27,9 @@ describe("Shape and Line geometry", () => {
     expect(lineEndpoints("down", 100, 10, 2)).toEqual({ from: [1, 1], to: [99, 9] });
   });
 
-  test("an unfilled, unstroked shape draws nothing, in either route", () => {
+  test("an unfilled, unstroked shape draws nothing", () => {
     const look = { shape: "rectangle" as const, fill: null, border: null, borderWidth: 1 };
     expect(shapePicture(look, 10, 10)).toEqual([]);
-    expect(shapeScene(look, 10, 10)).toEqual([]);
   });
 
   test("a filled oval picture is one 'oval' command at the shape's box", () => {
@@ -83,37 +80,6 @@ describe("Shape and Line geometry", () => {
         x1: 100,
         y1: 5,
         paint: expect.objectContaining({ color: "foreground", mode: "stroke", strokeWidth: 2 }),
-      },
-    ]);
-  });
-
-  test("the scene route draws the same shapes as CanvasPrimitives", () => {
-    const ellipse = shapeScene(
-      { shape: "oval", fill: { token: "accent", opacity: 1 }, border: null, borderWidth: 1 },
-      100,
-      60,
-    );
-    expect(ellipse).toEqual([
-      {
-        type: "ellipse",
-        center: [50, 30],
-        radius: [50, 30],
-        fill: { token: "accent", opacity: 1 },
-      },
-    ]);
-    const line = lineScene(
-      { direction: "vertical", color: { token: "foreground", opacity: 1 }, width: 2 },
-      100,
-      10,
-    );
-    expect(line).toEqual([
-      {
-        type: "line",
-        from: [50, 0],
-        to: [50, 10],
-        color: { token: "foreground", opacity: 1 },
-        width: 2,
-        cap: "butt",
       },
     ]);
   });

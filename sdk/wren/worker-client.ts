@@ -354,7 +354,7 @@ export async function createWorkerVM(
     }
   };
   const drawing: DrawingThread = {
-    attach(transfer, size, appearance, events) {
+    attach(transfer, size, appearance, events, options) {
       const surface = ++nextSurface;
       surfaceEvents.set(surface, events);
       if (worker)
@@ -367,6 +367,7 @@ export async function createWorkerVM(
           root: SITE_ROOT,
           ...withKit(),
           trace: readLocalStorage(FRAME_DEBUG) === "1",
+          ...(options?.software ? { software: true } : {}),
         });
       return surface;
     },

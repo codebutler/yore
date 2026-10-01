@@ -6,6 +6,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
+import { Color } from "../../sdk/std/color.ts";
 import {
   parseProject,
   serializeProject,
@@ -770,18 +771,18 @@ describe("Analog Clock", () => {
     const sample = await run(project);
     const painted = await sample.fire("face", "Paint");
     expect([painted, sample.vm.errors()]).toEqual([0, []]);
-    const scene = await sample.scene("face");
-    const kinds = scene.map((op) => op.type);
+    const picture = await sample.picture("face");
+    const kinds = picture.map((op) => op.op);
     // One circle, 60 ticks, three hands, the hub.
     expect(kinds.filter((k) => k === "line")).toHaveLength(63);
     expect(kinds.filter((k) => k === "circle")).toHaveLength(2);
     // The harness's clock reads 10:08:30; the second hand points straight down.
     expect(sample.get("digital", "text")).toBe("10:08:30");
-    const second = scene.filter((op) => op.type === "line").at(-1)!;
-    if (second.type !== "line") throw new Error("not a line");
-    expect(second.color).toEqual({ rgb: [255, 0, 0], opacity: 1 });
-    expect(Math.round(second.to[0])).toBe(120);
-    expect(second.to[1]).toBeGreaterThan(200);
+    const second = picture.filter((op) => op.op === "line").at(-1)!;
+    if (second.op !== "line") throw new Error("not a line");
+    expect(second.paint.color).toBe(Color.rgb(255, 0, 0).toString());
+    expect(Math.round(second.x1)).toBe(120);
+    expect(second.y1).toBeGreaterThan(200);
     // Form_Load's Timers.every asks the PictureBox to repaint once a second.
     const [tick] = sample.timers();
     expect(tick).toMatchObject({ kind: "every", ms: 1000, enabled: true, formId: "f_1" });

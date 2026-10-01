@@ -909,8 +909,9 @@ import "/Home/Library/Wrench/Libraries/Contacts.wrench" for Contacts
   The Toolbox shows them under the library's name, after the project's
   own, and a form places one as it places any control: its Properties
   rows, its Events rows and its members are the ones the library gave it.
-  Its controls stay the library's; to change it, open the library. When a
-  project has a UserControl of the same name, the project's wins.
+  Its controls stay the library's; to change it, open the library. A
+  library UserControl named like the project's own, or like another
+  library's, is marked on its import line and stops Start there.
 - The path is the library's file. It can be relative to the importing
   file (`import "Contacts.wrench"`, `import "../Libraries/Contacts.wrench"`),
   and a library's own imports are relative to the library. A project that

@@ -84,6 +84,14 @@ describe("library UserControls", () => {
     ]);
   });
 
+  test("a library UserControl another one already names is a problem at the import", async () => {
+    const own = { ...program, userControls: STAR_RATING.userControls };
+    const resolved = await resolveLibraries(own, FILE, read);
+    expect(resolved.problems.map((p) => [p.line, p.message])).toEqual([
+      [1, "Stars's Rating has the name of this project's own UserControl."],
+    ]);
+  });
+
   test("placed from a library, each Rating is its own object and the form hears it", async () => {
     const sample = await startTestRun(program, {
       file: FILE,

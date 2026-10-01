@@ -341,6 +341,20 @@ export async function resolveLibraries(
         controls: libraryControls(parsed, target),
       };
       libraries.set(target, lib);
+      // A UserControl another already names cannot be placed (the
+      // registry keeps the first: the project's own, then the libraries in
+      // the order they were reached), so the name is a problem, not a guess.
+      for (const u of parsed.userControls) {
+        const name = u.doc.form.name;
+        if (project.userControls.some((x) => x.doc.form.name === name))
+          problem(w, `${lib.title}'s ${name} has the name of this project's own UserControl.`);
+        else {
+          const first = [...libraries.values()].find(
+            (other) => other !== lib && other.controls.some((x) => x.doc.form.name === name),
+          );
+          if (first) problem(w, `${lib.title}'s ${name} has the name of ${first.title}'s.`);
+        }
+      }
       // A UserControl whose class is not on its base class cannot compile:
       // say which, at the import that brought the library in.
       for (const u of parsed.userControls)

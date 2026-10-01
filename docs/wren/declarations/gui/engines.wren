@@ -56,6 +56,12 @@ class EngineSurface is Widget {
   // change only until the first `load`.
   engine=(value as "doom" or "classicube" or "tuxracer" or "gecko")
 
+  // The note shown while it has no program ("" shows none).
+  empty as String
+
+  // The note shown while it has no program ("" shows none).
+  empty=(value as String)
+
   // Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can
   // change only until the first `load`.
   engine(value as "doom" or "classicube" or "tuxracer" or "gecko") as EngineSurface
@@ -67,6 +73,15 @@ class EngineSurface is Widget {
   // a web or YoreNet page for Gecko. The first load starts the engine. DOOM
   // runs once: a later load is ignored.
   load(options as EngineSurfaceLoad) as EngineSurface
+
+  // The note shown while it has no program ("" shows none).
+  empty(text as String) as EngineSurface
+
+  // The note shown while it has no program.
+  getEmpty() as String
+
+  // Follows a signal of the note shown while it has no program (see `empty`).
+  bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as EngineSurface
 
   // Loads the current address again.
   reload() as EngineSurface

@@ -37,6 +37,10 @@ export const membersEngineSurface = (o: M.EngineSurface): ClassImpl<typeof D.Eng
           }))(a.options),
         );
       },
+      empty: (a, _c) => {
+        o.empty(a.text);
+      },
+      getEmpty: (_a, _c) => o.getEmpty(),
       reload: (_a, _c) => {
         o.reload();
       },

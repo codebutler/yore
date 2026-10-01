@@ -88,7 +88,9 @@ export class VectorCanvas extends Widget {
     super("vector-canvas");
     this.#state = state;
     this.content({ vectorCanvas: state });
-    this.grow().flexCol().minW(0).minH(0);
+    // A scene bigger than the box (the empty 640×480 one, in a small box)
+    // is cut at the box's edge rather than drawn over its neighbours.
+    this.grow().flexCol().minW(0).minH(0).clip();
   }
 
   /** Shows a scene: its size, artwork, overlay, cursor and any open text field. */

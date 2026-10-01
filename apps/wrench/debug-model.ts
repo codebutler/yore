@@ -138,8 +138,29 @@ export function refOfKey(key: string): WrenValueRef | null {
   return null;
 }
 
+/** The program's class for a class the runtime reports: a form's run class
+ *  (`Form1__Run_`), its base (`Form1__Form_`) and an Edit and Continue swap
+ *  (`Form1__Swap2`) are the form's class, `Form1`. */
+export function programClassName(type: string): string {
+  return type.replace(/__(?:Run_|Form_|Swap\d+)$/, "");
+}
+
+/** A value as the debugger shows it after its name: `as Contact =
+ *  Contact(Ada)`, its class as a program would write it. A class object has
+ *  no type a program writes, so it is `= Contacts`. */
+export function typedValue(type: string | null, value: string): string {
+  // The VM writes an object as `instance of <its class>`: the run class too.
+  const text = value.replace(
+    /^instance of (\w+)$/,
+    (_, cls: string) => `instance of ${programClassName(cls)}`,
+  );
+  return type && type !== "Class" && !type.endsWith(" metaclass")
+    ? `as ${programClassName(type)} = ${text}`
+    : `= ${text}`;
+}
+
 export function variableLabel(v: WrenDebugVariable): string {
-  return `${v.name} = ${v.value}`;
+  return `${v.name} ${typedValue(v.type, v.value)}`;
 }
 
 /** A value's node; its children come from `loaded` once expanded (until

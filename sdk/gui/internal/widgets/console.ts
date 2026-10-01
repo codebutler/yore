@@ -38,7 +38,7 @@ export interface ConsoleOptions {
   /** null: a read-only print sink, with no prompt, history keys or focus target.
    *  The prompt is a one-line `CodeEditor` command line in `language`:
    *  Enter submits, Shift+Enter breaks the line, Up/Down on the first/last
-   *  line walk the history. It never wraps and grows to `PROMPT_MAX_ROWS`. */
+   *  line walk the history. It never wraps and grows to six lines. */
   readonly prompt?: ConsolePrompt | null;
   /** Code uses the monospace face; transcript uses the desktop UI face. */
   readonly appearance?: "code" | "transcript";
@@ -49,12 +49,6 @@ export interface ConsoleOptions {
 const BATCH_SIZE = 128;
 const VIRTUAL_THRESHOLD = 256;
 const ROW_ESTIMATE = 19.5;
-/** The prompt's line box (13px at line-height 1.5) and its padding, from the
- *  code editor's command-line face; it grows with its lines up to this many,
- *  then scrolls. */
-const PROMPT_LINE = 19.5;
-const PROMPT_PAD = 6 + 2; // + the 1px border, top and bottom
-const PROMPT_MAX_ROWS = 6;
 
 /**
  * An output transcript and an optional command line. Evaluation, continuation
@@ -141,14 +135,11 @@ export class Console extends Box {
     if (prompt && promptOptions) {
       prompt
         .language(promptOptions.language ?? null)
+        // The command line's own face and height (CodeEditor.commandLine).
         .commandLine()
         .placeholder(promptOptions.placeholder ?? "Enter a command…")
         .grow()
         .minW(0)
-        .h(this.#promptHeight(1))
-        // The text field's face it replaced: a thin accent border.
-        .border(accentColor(0.4))
-        .focusStyle(new Style().outline(accentColor(0.6), 1, -1))
         .onSubmit((line) => this.#submit(line))
         .onHistoryStep((direction) => this.#recall(direction))
         .onChange((text) => this.#setPromptText(text, false));
@@ -315,18 +306,13 @@ export class Console extends Box {
     }
   }
 
-  /** Record the prompt's text and size it to its lines; `replace` also puts
-   *  the text in the editor (a recall, a submit's clear). */
+  /** Record the prompt's text; `replace` also puts the text in the editor
+   *  (a recall, a submit's clear). The editor sizes itself to its lines. */
   #setPromptText(text: string, replace: boolean): void {
     const prompt = this.#prompt!;
     this.#promptText = text;
     if (replace) prompt.setValue(text);
-    prompt.h(this.#promptHeight(text.split("\n").length));
     for (const handler of this.#promptSubscribers) handler(text, replace);
-  }
-
-  #promptHeight(lines: number): number {
-    return Math.ceil(Math.min(Math.max(1, lines), PROMPT_MAX_ROWS) * PROMPT_LINE + PROMPT_PAD);
   }
 
   /** Up on the prompt's first line / Down on its last: the history entry

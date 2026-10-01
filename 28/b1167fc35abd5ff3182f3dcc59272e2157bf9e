@@ -1,0 +1,24 @@
+docs/superpowers/plans/2026-10-01-f16-reactive-binding-design.md
+  s_a3e416f5011688::t_890dfac88ef75b 1378
+  s_a3e416f5011688::t_953a0171478997 73-74
+  s_a3e416f5011688::t_fbb8925d0d38c9 125-127
+  s_a3e416f5011688::t_642bd784e409e0 1121-1125
+  s_a3e416f5011688::t_870b87a4ad4af5 860-883
+  s_a3e416f5011688::t_fa0201688a045b 903-905
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "28b1167fc35abd5ff3182f3dcc59272e2157bf9e",
+  "prompts": {},
+  "sessions": {
+    "s_a3e416f5011688": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "716a1520-9408-4f08-b277-d5597a8a7dce",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

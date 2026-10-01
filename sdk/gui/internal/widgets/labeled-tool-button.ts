@@ -17,13 +17,22 @@ import { accentColor, foregroundColor } from "./widget.ts";
  * open.onClick {|e| System.print("open") }
  * ```
  *
- * @wren-control icon=card-text size=56x48 min=40x36 event=Click
+ * @wren-control icon=card-text size=56x48 min=40x36 omit=text event=Click
  * @wren-category Bars
  */
 export class LabeledToolButton extends GhostButton {
+  readonly #icon: Icon;
+  readonly #label: Label;
+  #iconName: string;
+  #labelText: string;
+
   /** Makes a button showing the glyph `icon` over `label`. */
   constructor(icon = "star", label = "Button") {
     super();
+    this.#iconName = icon;
+    this.#labelText = label;
+    this.#icon = new Icon(icon).w(22).h(22);
+    this.#label = new Label(label).size(12);
     this.flexCol()
       .items("center")
       .justify("center")
@@ -39,7 +48,39 @@ export class LabeledToolButton extends GhostButton {
       .active(new Style().background(accentColor(0.18)).border(accentColor(0.4)))
       .tooltip(label)
       .ariaLabel(label)
-      .child(new Icon(icon).w(22).h(22))
-      .child(new Label(label).size(12));
+      .child(this.#icon)
+      .child(this.#label);
+  }
+
+  /**
+   * The glyph over the label.
+   *
+   * @wren-design label=Icon
+   */
+  iconName(name: string): this {
+    this.#iconName = name;
+    this.#icon.name(name);
+    return this;
+  }
+
+  /** The glyph over the label. */
+  getIconName(): string {
+    return this.#iconName;
+  }
+
+  /**
+   * The label under the glyph (also its tooltip and accessible name).
+   *
+   * @wren-design
+   */
+  label(text: string): this {
+    this.#labelText = text;
+    this.#label.text(text);
+    return this.tooltip(text).ariaLabel(text);
+  }
+
+  /** The label under the glyph. */
+  getLabel(): string {
+    return this.#labelText;
   }
 }

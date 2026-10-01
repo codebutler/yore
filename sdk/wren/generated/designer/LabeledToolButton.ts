@@ -107,6 +107,24 @@ export const LabeledToolButtonDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "iconName",
+      label: "Icon",
+      description: "The glyph over the label.",
+      kind: "text",
+      setter: "iconName",
+      reader: "getIconName",
+      default: "star",
+    },
+    {
+      key: "label",
+      label: "Label",
+      description: "The label under the glyph (also its tooltip and accessible name).",
+      kind: "text",
+      setter: "label",
+      reader: "getLabel",
+      default: "Button",
+    },
+    {
       key: "tag",
       label: "Tag",
       description: "Keeps a value of your own with the widget (the toolkit never reads it).",
@@ -114,18 +132,6 @@ export const LabeledToolButtonDesign: DesignerControl = {
       setter: "tag",
       reader: "getTag",
       default: null,
-    },
-    {
-      key: "text",
-      label: "Text",
-      description:
-        "Sets the button's caption. An `&` before a letter or digit makes it the access key: `&Save` shows Save with the S underlined, and Alt+S presses the button. `&&` is an ampersand.",
-      kind: "text",
-      setter: "text",
-      reader: "getText",
-      default: {
-        name: true,
-      },
     },
     {
       key: "tooltip",

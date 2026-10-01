@@ -13,7 +13,7 @@ import { widgetKernel } from "../widget-kernel-access.ts";
  * var label = IconGridLabel.new("Notes.txt")
  * ```
  *
- * @wren-control icon=text-cursor size=76x18 min=20x12
+ * @wren-control icon=text-cursor size=76x18 min=20x12 rows=text
  * @wren-category Lists
  */
 export class IconGridLabel extends Widget {

@@ -12,7 +12,7 @@ import type { Run } from "../../styled-text.ts";
  * var b = Bold.new("Warning:")
  * ```
  *
- * @wren-control icon=bold-solid size=80x20 min=16x12 event=Click
+ * @wren-control icon=bold-solid size=80x20 min=16x12 rows=text event=Click
  * @wren-category Text
  */
 export class Bold extends InlineText {

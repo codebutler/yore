@@ -21,6 +21,11 @@ export const ToolButton = defineClass("ToolButton", {
     ),
   },
   props: {
+    iconName: prop(
+      t.string,
+      'The glyph it shows, on the borderless icon face ("" for none). Unlike `icon`, it leaves the button\'s size alone.',
+      { wren: { get: "return this.getIconName()", set: "this.iconName(value)" } },
+    ),
     menu: prop(
       t.handle(Menu),
       "Pressing the button (click, Enter, Space or Down) opens this menu's items, anchored under it; pressing it again closes it. The menu is live: bind its items' state, or fill it from its `onOpen`, and the open menu shows the change.",
@@ -31,6 +36,13 @@ export const ToolButton = defineClass("ToolButton", {
     ),
   },
   methods: {
+    iconName: method(
+      { name: t.string },
+      t.void,
+      'The glyph it shows, on the borderless icon face ("" for none). Unlike `icon`, it leaves the button\'s size alone.',
+      { fluent: true },
+    ),
+    getIconName: method({}, t.string, 'The glyph it shows ("" for none).'),
     shortcut: method(
       { hint: t.optional(t.string) },
       t.void,

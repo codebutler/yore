@@ -60,6 +60,30 @@ class LabeledToolButton is GhostButton {
 
   // Makes a button showing the glyph `icon` over `label`.
   construct new(icon as String, label as String)
+
+  // The glyph over the label.
+  iconName as String
+
+  // The glyph over the label.
+  iconName=(value as String)
+
+  // The label under the glyph (also its tooltip and accessible name).
+  label as String
+
+  // The label under the glyph (also its tooltip and accessible name).
+  label=(value as String)
+
+  // The glyph over the label.
+  iconName(name as String) as LabeledToolButton
+
+  // The glyph over the label.
+  getIconName() as String
+
+  // The label under the glyph (also its tooltip and accessible name).
+  label(text as String) as LabeledToolButton
+
+  // The label under the glyph.
+  getLabel() as String
 }
 
 // A small icon toggle for a status bar — show or hide a sidebar, mute. A
@@ -257,6 +281,14 @@ class ToolButton is Button {
   // Makes a toolbar button, with a text label if one is given.
   construct new(label as String)
 
+  // The glyph it shows, on the borderless icon face ("" for none). Unlike
+  // `icon`, it leaves the button's size alone.
+  iconName as String
+
+  // The glyph it shows, on the borderless icon face ("" for none). Unlike
+  // `icon`, it leaves the button's size alone.
+  iconName=(value as String)
+
   // Pressing the button (click, Enter, Space or Down) opens this menu's
   // items, anchored under it; pressing it again closes it. The menu is live:
   // bind its items' state, or fill it from its `onOpen`, and the open menu
@@ -268,6 +300,13 @@ class ToolButton is Button {
   // bind its items' state, or fill it from its `onOpen`, and the open menu
   // shows the change.
   menu=(value as Menu)
+
+  // The glyph it shows, on the borderless icon face ("" for none). Unlike
+  // `icon`, it leaves the button's size alone.
+  iconName(name as String) as ToolButton
+
+  // The glyph it shows ("" for none).
+  getIconName() as String
 
   // The keyboard shortcut that runs the same command, as display text ("F5",
   // "Ctrl+Shift+F8") — derive it from the app's keymap rather than writing it

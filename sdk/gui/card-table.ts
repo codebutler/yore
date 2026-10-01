@@ -146,7 +146,7 @@ export class CardTableBar extends Box {
  * button with an accent border, larger text than a dialog's, the standard
  * hover and press washes.
  *
- * @wren-control icon=heart size=64x26 min=24x20 event=Click
+ * @wren-control icon=heart size=128x26 min=24x20 event=Click
  * @wren-category Bars
  */
 export class CardTableButton extends Button {

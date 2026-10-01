@@ -10,7 +10,7 @@ export const CardTableButtonDesign: DesignerControl = {
   category: "Bars",
   icon: "heart",
   size: {
-    width: 64,
+    width: 128,
     height: 26,
   },
   min: {

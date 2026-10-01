@@ -549,8 +549,24 @@ class MarkdownView is Box {
   // A view of a document (none: empty until `document`).
   construct new(document as StyledDocument)
 
+  // Shows Markdown text — headings, lists, emphasis, code, links, tables — as
+  // the document.
+  markdown as String
+
+  // Shows Markdown text — headings, lists, emphasis, code, links, tables — as
+  // the document.
+  markdown=(value as String)
+
   // The document to show.
   document(document as StyledDocument) as MarkdownView
+
+  // Shows Markdown text — headings, lists, emphasis, code, links, tables — as
+  // the document.
+  markdown(text as String) as MarkdownView
+
+  // The Markdown text given to `markdown` ("" once a document is given
+  // instead).
+  getMarkdown() as String
 
   // `document()` that follows a signal.
   bindDocument(signal as Signal(of StyledDocument) or Computed(of StyledDocument) or (Fn() as StyledDocument)) as MarkdownView

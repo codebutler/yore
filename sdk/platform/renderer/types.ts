@@ -1547,6 +1547,7 @@ export interface InteractionState {
   readonly engineSurfaceLocation?: boolean;
   readonly engineSurfaceTitle?: boolean;
   readonly engineSurfaceNewWindow?: boolean;
+  readonly engineSurfaceBusy?: boolean;
   readonly terminalData?: boolean;
   readonly terminalResize?: boolean;
   readonly terminalReady?: boolean;
@@ -2110,6 +2111,14 @@ export type WidgetEvent =
       readonly type: "engine-surface-new-window";
       readonly id: WidgetId;
       readonly url: string;
+    }
+  | {
+      /** The engine could not start: another engine holds the emscripten
+       *  slot. `engine` and `holder` are display names ("DOOM"). */
+      readonly type: "engine-surface-busy";
+      readonly id: WidgetId;
+      readonly engine: string;
+      readonly holder: string;
     }
   | {
       readonly type: "terminal-data";

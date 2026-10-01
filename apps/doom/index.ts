@@ -9,7 +9,7 @@
 // network connection only fires when the user clicks Host/Join (or enters the
 // join sub-screen). Single-player never touches the network. The classic-script
 // SDL glue is shared with ScummVM/TIC-80, so boot claims the emscripten slot
-// (see sdk/lib/emscripten/internal/emscripten-slot.js) — enforced in the driver.
+// (see sdk/platform/emscripten-slot.ts) — enforced by its EngineSurface.
 
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildDoomView } from "./view.ts";

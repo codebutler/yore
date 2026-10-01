@@ -3,6 +3,7 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { EngineSurfaceBusySample } from "./EngineSurfaceBusySample.ts";
 import { EngineSurfaceLocationSample } from "./EngineSurfaceLocationSample.ts";
 import { EngineSurfaceNewWindowEvent } from "./EngineSurfaceNewWindowEvent.ts";
 import { EngineSurfaceStatusEvent } from "./EngineSurfaceStatusEvent.ts";
@@ -13,7 +14,7 @@ export const EngineSurface = defineClass("EngineSurface", {
   module: "gui/engines",
   wire: "gui/engines.EngineSurface",
   description:
-    "A game or browser engine running in a box: DOOM, ClassiCube, Tux Racer, or the Gecko web browser. Choose it with `engine`, then `load` an address; the engine starts on the first load and runs until the surface is disposed.",
+    "A game or browser engine running in a box: DOOM, ClassiCube, Tux Racer, or the Gecko web browser. Choose it with `engine`, then `load` an address; the engine starts on the first load and runs until the surface is disposed. DOOM and ClassiCube cannot run beside another such engine (theirs share the browser's globals): a load while one runs tells the user to quit it first and reports `onBusy`.",
   docs: '```wren\nimport "gui/engines" for EngineSurface\nvar game = EngineSurface.new("tuxracer")\ngame.onStatus {|e| System.print(e.message) }\n```',
   extends: Widget,
   constructors: {
@@ -84,6 +85,10 @@ export const EngineSurface = defineClass("EngineSurface", {
     Status: event(
       { e: t.value(EngineSurfaceStatusEvent) },
       'The engine reports what it is doing ("Loading…", "Ready", "Idle", "Error: …").',
+    ),
+    Busy: event(
+      { e: t.value(EngineSurfaceBusySample) },
+      "The engine could not start: another engine is running (the user is told to quit it).",
     ),
     Location: event(
       { e: t.value(EngineSurfaceLocationSample) },

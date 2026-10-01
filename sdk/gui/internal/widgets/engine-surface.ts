@@ -11,7 +11,7 @@ import type {
   EngineSurfaceLocationChange,
   EngineSurfaceState,
 } from "../../../platform/renderer/types.ts";
-import { geckoServices } from "../engine-services.ts";
+import { geckoServices, noticeEngineBusy } from "../engine-services.ts";
 import { Widget } from "./widget.ts";
 import { Window } from "./window.ts";
 
@@ -23,11 +23,21 @@ export interface EngineSurfaceLocationSample {
   readonly change: EngineSurfaceLocationChange;
 }
 
+/** An engine could not start because another one is running. */
+export interface EngineSurfaceBusySample {
+  /** The engine that could not start ("DOOM"). */
+  readonly engine: string;
+  /** The engine that is running ("ClassiCube"). */
+  readonly holder: string;
+}
+
 /**
  * A game or browser engine running in a box: DOOM, ClassiCube, Tux Racer, or
  * the Gecko web browser. Choose it with `engine`, then `load` an
  * address; the engine starts on the first load and runs until the surface is
- * disposed.
+ * disposed. DOOM and ClassiCube cannot run beside another such engine (theirs
+ * share the browser's globals): a load while one runs tells the user to quit
+ * it first and reports `onBusy`.
  *
  * @example
  * ```wren
@@ -55,6 +65,11 @@ export class EngineSurface extends Widget {
     this.#state = this.#withKind({ kind, parked: false });
     this.content({ engineSurface: this.#state });
     this.grow().minW(0).minH(0).relative().clip();
+    const gone = new AbortController();
+    this.own(() => gone.abort());
+    this.onEngineSurfaceBusyEvent((event) =>
+      noticeEngineBusy({ engine: event.engine, holder: event.holder, signal: gone.signal }),
+    );
   }
 
   #withKind(state: EngineSurfaceState): EngineSurfaceState {
@@ -152,6 +167,13 @@ export class EngineSurface extends Widget {
    */
   onStatus(handler: (message: string) => void): this {
     return this.onEngineSurfaceStatusEvent((event) => handler(event.message));
+  }
+
+  /** The engine could not start: another engine is running (the user is told to quit it). */
+  onBusy(handler: (sample: EngineSurfaceBusySample) => void): this {
+    return this.onEngineSurfaceBusyEvent((event) =>
+      handler({ engine: event.engine, holder: event.holder }),
+    );
   }
 
   /** The page's location changed (Gecko). */

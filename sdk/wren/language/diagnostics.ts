@@ -103,6 +103,8 @@ export interface DiagnosticsHost {
   /** A record type's fields (a named record's read from its declaration),
    *  or null when the type is no record. */
   recordFields(type: Type): Readonly<Record<string, Field>> | null;
+  /** What a name in an annotation means other than a class: a record. */
+  named(name: string): Type | null;
 }
 
 /** The rules a typing level governs (§ 5.3); the rest are always on. */
@@ -1173,7 +1175,7 @@ function assignRule(
     if (inBlock) continue;
     const [from, to] = valueToLineEnd(tokens, k + 1);
     if (from >= to || tokens[from]!.line !== t.line) continue;
-    const declared = memberTypes(cls, m).returns;
+    const declared = memberTypes(cls, m, (name) => host.named(name)).returns;
     if (declared && mapLiteralFor(host, unit, tokens, from, to, declared, report)) continue;
     const found = declared && host.valueIn(unit, from, to);
     const actual = found && mismatch(host, tokens, from, to, found, declared!);

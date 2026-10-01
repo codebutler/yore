@@ -118,6 +118,20 @@ export const WREN_GUIDE: readonly { slug: string; title: string; keywords: strin
     title: "Modules and Imports",
     keywords: ["import", "modules", "random module", "meta module"],
   },
+  {
+    slug: "types",
+    title: "Types",
+    keywords: [
+      "annotations",
+      "as",
+      "type checking",
+      "generics",
+      "records",
+      "or Null",
+      "narrowing",
+      "TypeError",
+    ],
+  },
 ];
 
 export interface WrenOutlineNode {

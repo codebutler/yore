@@ -10,6 +10,10 @@
 // selector string, crashing with:
 //   Failed to execute 'querySelector': The provided selector is empty.
 //
+// The engines an app hosts itself (ScummVM, TIC-80, Machines' Basilisk II and
+// Mini vMac) claim it through sdk/lib/emscripten.ts; an EngineSurface claims
+// it for the kinds engine-slots.ts names, so a program never does.
+//
 // Only one of these engines can run at a time, so the slot enforces
 // mutual exclusion by REFUSING a second engine rather than evicting the
 // first (which would leave a dead window behind). The whole point is

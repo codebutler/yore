@@ -2557,6 +2557,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     assignable: (from: Type, to: Type) => assignable(from, to, env),
     typing: () => opts.typing?.() ?? "standard",
     recordFields: (type: Type) => recordFields(type),
+    named: (name: string) => shallowRecord(name),
     valueBefore(unit: SourceUnit, end: number): Type | undefined {
       const t = analyze(unit.source).tokens;
       if (end < 0 || end >= t.length) return undefined;

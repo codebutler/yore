@@ -20,9 +20,6 @@
 // fires when the user clicks Host/Join (or enters the join sub-screen,
 // which begins scanning). Single-player never touches the network.
 
-import { getProc } from "../../sdk/system/apps.ts";
-import { alertDialog } from "../../sdk/system/dialog.ts";
-import { acquireSlot, releaseSlot, EngineBusyError } from "../../sdk/lib/emscripten.ts";
 import {
   Box,
   Button,
@@ -74,6 +71,15 @@ export function createDoomDriver(container: Box): DoomDriver {
     .park()
     .onStatus((message) => {
       if (message === "Idle") engineSurface.park();
+    })
+    // Another classic-glue engine is running (the surface has told the user
+    // to quit it): back to the mode picker, out of any match.
+    .onBusy(() => {
+      const mode = bootMode;
+      bootStarted = false;
+      bootMode = null;
+      showPicker();
+      if (mode === "host" || mode === "join") void net.leaveMatch?.();
     });
   stage.child(engineSurface);
 
@@ -362,29 +368,10 @@ export function createDoomDriver(container: Box): DoomDriver {
 
   async function bootEngineWhenReady(mode: DoomMode): Promise<DoomBootPolicy | null> {
     if (bootStarted) return null;
-    // Only one classic-script SDL engine (DOOM/ScummVM/TIC-80) can run at a
-    // time — they share emscripten's window globals. Claim the slot
-    // synchronously so a concurrent launch is refused, not booted over us.
-    try {
-      acquireSlot("doom", "DOOM");
-    } catch (e) {
-      if (e instanceof EngineBusyError) {
-        await alertDialog(`Only one emulator can run at a time. Quit ${e.holderLabel} first.`, {
-          title: "Can't start DOOM",
-          parent: null, // centered screen modal, not a sheet on the running emulator
-          // Goes with the app when it is killed or quit.
-          signal: getProc("doom").signal,
-        });
-        return null;
-      }
-      throw e;
-    }
-
     bootStarted = true;
     bootMode = mode;
-    // Hold the slot only while the engine is actually running; on any bail-out
-    // reset boot state and release. A live engine is released later by
-    // teardown → shutdownEngine.
+    // On any bail-out before the engine loads, reset the boot state. The
+    // engine surface holds the emscripten slot while DOOM runs.
     let running = false;
     try {
       stopJoinScan();
@@ -423,17 +410,15 @@ export function createDoomDriver(container: Box): DoomDriver {
       if (!running) {
         bootStarted = false;
         bootMode = null;
-        releaseSlot("doom");
       }
     }
   }
 
   async function teardown(): Promise<void> {
     stopJoinScan();
-    // The platform owns native engine teardown; app policy only releases its
-    // slot and leaves the network session.
+    // The platform owns native engine teardown and the emscripten slot; app
+    // policy only leaves the network session.
     engineSurface.dispose();
-    releaseSlot("doom");
     await net.leaveLobby?.();
     await net.leaveMatch?.();
     net.uninstallPolyfill?.();

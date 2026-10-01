@@ -1249,7 +1249,11 @@ scene members.
     was a false positive**, like fancytext: `entry.view.canvas` is a
     `VectorCanvas`.
 12. **Continuously animated or real-time — highest risk, last.** `apps/
-    atlas/map-canvas.ts` (pan/zoom tile rendering), `apps/amp/amp-window.ts`
+    atlas/map-canvas.ts` (pan/zoom tile rendering — **done in 12c**: the page
+    keeps the datasets, projection and tile streaming and posts each draw as
+    a list of steps in screen pixels, `map-frame.ts`; the map's painter
+    worker replays them and places the city labels, since only it can
+    measure text), `apps/amp/amp-window.ts`
     + `apps/amp/sequencer.ts` (the audio-reactive visualizer and
     per-track sequencer — four call sites, one app, do together), `apps/
     chopper/chopper-window.ts` (the real-time multiplayer battlefield **and**

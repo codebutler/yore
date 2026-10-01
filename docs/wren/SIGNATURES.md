@@ -1377,6 +1377,8 @@ What a Canvas's Paint event draws with: one frame of the canvas's picture.
 - `drawText(_,_,_,_,_)` → `gui/drawing.Painter.drawText` — `drawText(text as String, x as Num, y as Num, paint as Paint, font as Font)`. Draws text with its baseline starting at x, y, in font (the desktop's UI font unless given).
 - `measureText(_)` → `gui/drawing.Painter.measureText` — `measureText(text as String) as Num`. How wide text is in font (the desktop's UI font unless given), in pixels.
 - `measureText(_,_)` → `gui/drawing.Painter.measureText` — `measureText(text as String, font as Font) as Num`. How wide text is in font (the desktop's UI font unless given), in pixels.
+- `textAscent()` → `gui/drawing.Painter.textAscent` — `textAscent() as Num`. How far font's letters rise above their baseline, in pixels (the desktop's UI font unless given): text drawn at y + this has its top at y.
+- `textAscent(_)` → `gui/drawing.Painter.textAscent` — `textAscent(font as Font) as Num`. How far font's letters rise above their baseline, in pixels (the desktop's UI font unless given): text drawn at y + this has its top at y.
 - `save()` → `gui/drawing.Painter.save` — `save()`. Remembers the current transform and clip, until the matching `restore`.
 - `saveLayer()` → `gui/drawing.Painter.saveLayer` — `saveLayer()`. Like `save`, and draws everything until the matching `restore` on a layer of its own, which is then put down through paint (its alpha, blend mode, filter) — or plainly when given none.
 - `saveLayer(_)` → `gui/drawing.Painter.saveLayer` — `saveLayer(paint as Paint)`. Like `save`, and draws everything until the matching `restore` on a layer of its own, which is then put down through paint (its alpha, blend mode, filter) — or plainly when given none.

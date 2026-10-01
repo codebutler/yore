@@ -49,7 +49,12 @@ export function create(context: AppFactoryContext) {
       value.score = new Span("SCORE 0");
       statusbar.child(value.score);
       window.child(wrapper);
-      value.host = makeWindowedHost({ area, win: window, pointerEvents: "auto" });
+      value.host = makeWindowedHost({
+        area,
+        win: window,
+        pointerEvents: "auto",
+        painter: new URL("./arkanoid-worker.ts", import.meta.url),
+      });
       value.game = null;
       return value;
     },

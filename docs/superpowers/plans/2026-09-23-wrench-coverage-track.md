@@ -1202,6 +1202,19 @@ UI). Grouped by shared risk/complexity, not alphabetically:**
    they share the saver-specific behaviour (full-screen, stop-on-any-input)
    proven in slice 2. Smallest/lowest-risk batch to go first, since savers
    have no interaction to preserve beyond "looks the same, stops on input."
+   **Done (slice 4).** Each saver is now `desktopVisual({ kind: "saver",
+   worker })` (`sdk/system/wallpaper.ts`): a Fill `Canvas` on the desktop
+   layer whose painter worker runs the whole saver — Update moves it, Paint
+   draws it — one worker per running saver, ended with it. The four
+   `index.ts` files are a few lines each; the drawing moved verbatim into
+   `<name>-worker.ts`. Two Painter-shaped translations: a scene `shadow`
+   glow is `imageFilter(new Shadow(0, 0, blur / 2, color))`, and Pipes
+   strokes one path per colour. Bouncing Logo needed the font's ascent to
+   keep its top-left placement, so the Painter gained `textAscent(font)`
+   (generated for Wren too). Its old scene's "display" family was VT323
+   (the scene renderer's own mapping), so the port draws VT323, not the
+   desktop's "display" Font (Bitcount). The saver's black is still the
+   lifted grid's (saver mode), which slice 8 must keep when the grid goes.
 5. **The 6 toy-shell wallpaper-twins** (`snake`, `arkanoid`, `chomp`,
    `invaders`, `mines`, `walls` — the `wallpaperManifest`/`kind: "game"`
    half only). **Correction (2026-10-02):** these are *not* lower risk than
@@ -1222,11 +1235,39 @@ UI). Grouped by shared risk/complexity, not alphabetically:**
    header names all 9 toy games) but have no wallpaper twin, so porting
    `ToyHost` once also finishes their one windowed registration each — no
    separate batch needed for them.
+   **Done (slice 5).** `ToyHost` paints through each game's own painter
+   worker: `host.paint(frame)` posts the game's plain-JSON frame and asks
+   for a Paint, and `<game>-worker.ts` draws it with the Painter
+   (`drawToyFrames` and the toys' helpers in `sdk/lib/toy-shell/draw.ts`:
+   `fillRgb`, `toyRect` — the old scene's rectangle, stroke offset
+   included — and `toyText`/`toyTextWidth`, VT323 as the scene's "display"
+   family was). The simulation, input and sound stay on the page; the frame
+   is each game's own snapshot (Mines its cells as one number each, Walls
+   its captured cells as row runs, Asteroids its rocks already rotated),
+   not a shared drawing vocabulary. `host.surface` keeps only what survives
+   slice 14 — pixel blits, `setBacking`, `clientRect` (Turing) — and the
+   size comes from the canvas's own `onResize` and `measureLayout`. The
+   desktop twins mount on the desktop layer as games (`pointer` override:
+   the pointer stays the windows' beneath unless a game asks for it; Escape
+   asks the game to quit). Walls' HUD arrows (↕/↔) are drawn as vectors:
+   VT323 has neither, and the worker's font has no fallback face.
 6. **4 of the 8 wallpapers** (`hud-grid`, `matrix`, `snow`, `sonar` — the
    simpler, grid-pattern-only ones with no interactive state). First batch
    whose drawing genuinely moves off `registerLayer`'s
    `add(...primitives)`/`CanvasPrimitive` calls onto the mount's
    `Canvas`/Painter.
+   **Done (slice 6).** Each is `desktopVisual({ kind: "wallpaper", … })`,
+   its simulation and drawing in `<name>-worker.ts`. `desktopVisual` grew
+   what wallpapers need from the page: `obstacles: true` (the obstacle
+   rects posted to the worker when they change, checked 10×/s), `onKey`
+   (Escape stops, Space pauses — the old pushHandler keys) and
+   `onStart`/`onStop` for page-only inputs (HUD Grid's pointer, working
+   area and taskbar edge). Theme colours are the live accent and
+   foreground tokens. Snow keeps Matter.js on the page (the page already
+   loads it; a worker must not load vendor code itself) and posts the
+   occupied cells each frame. Known differences: obstacle-driven reactions
+   can trail a dragged window by up to 100 ms, and the old `oY` scroll
+   phase is 0 (the desktop does not scroll).
 7. **The remaining 4 wallpapers** (`conway`'s own TypeScript app — distinct
    from the Wren sample above — `crosshair` (interactive, cursor-following;
    the riskiest single port here), `mandelbrot`, `turing`). Last functional

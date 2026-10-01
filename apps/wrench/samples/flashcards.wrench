@@ -39,8 +39,6 @@ forms:
       - id: c_new
         type: ToolButton
         name: newButton
-        x: 4
-        y: 0
         width: 24
         height: 22
         tabIndex: 1
@@ -53,8 +51,6 @@ forms:
       - id: c_delete
         type: ToolButton
         name: deleteButton
-        x: 32
-        y: 0
         width: 24
         height: 22
         tabIndex: 2
@@ -67,8 +63,6 @@ forms:
       - id: c_present
         type: ToolButton
         name: presentButton
-        x: 60
-        y: 0
         width: 24
         height: 22
         tabIndex: 3

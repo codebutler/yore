@@ -26,8 +26,6 @@ forms:
       - id: c_new
         type: ToolButton
         name: newButton
-        x: 0
-        y: 0
         width: 48
         height: 22
         tabIndex: 1
@@ -40,8 +38,6 @@ forms:
       - id: c_delete
         type: ToolButton
         name: deleteButton
-        x: 0
-        y: 0
         width: 60
         height: 22
         tabIndex: 2
@@ -122,8 +118,6 @@ forms:
       - id: c_status
         type: Label
         name: status
-        x: 0
-        y: 0
         width: 200
         height: 18
         tabIndex: 8

@@ -277,8 +277,9 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
       },
       alive: () => engine.alive(),
       dispose() {
-        engine.dispose();
+        const exited = engine.dispose();
         cleanup();
+        return exited;
       },
       ...(engine.debugger ? { debugger: engine.debugger } : {}),
       ...(engine.watchdog ? { watchdog: engine.watchdog } : {}),

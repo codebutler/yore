@@ -65,6 +65,8 @@ import { NavGroupDesign } from "./NavGroup.ts";
 import { NoticeDesign } from "./Notice.ts";
 import { PanelDesign } from "./Panel.ts";
 import { ParagraphDesign } from "./Paragraph.ts";
+import { PdfPagesDesign } from "./PdfPages.ts";
+import { PdfThumbnailsDesign } from "./PdfThumbnails.ts";
 import { PictureBoxDesign } from "./PictureBox.ts";
 import { PrintHostDesign } from "./PrintHost.ts";
 import { ProgressDesign } from "./Progress.ts";
@@ -177,6 +179,8 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   NoticeDesign,
   PanelDesign,
   ParagraphDesign,
+  PdfPagesDesign,
+  PdfThumbnailsDesign,
   PictureBoxDesign,
   PrintHostDesign,
   ProgressDesign,

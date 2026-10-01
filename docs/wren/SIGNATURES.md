@@ -494,6 +494,49 @@ Plays a video, scaled to fit its box, with the player's own controls.
 - `static new()` (Wren) — `new()`. A player with nothing loaded; the picture fits inside its box.
 - `fit(_)` → `gui/content.VideoPlayer.fit` — `fit(value as "contain" or "cover" or "fill")`. How the picture fills the box: all of it inside (`contain`), the box covered (`cover`, cropping), or stretched (`fill`).
 
+## PdfPages (class is Widget, import "gui/content")
+
+A PDF document's pages, one under another on a grey desk, each drawn as it scrolls into view. Give it a file's bytes with `open`; it reports the document (`onLoad`: its pages and table of contents), the page in view (`onPageChange`), the zoom in effect (`onZoomChange`) and what `find` finds (`onFindResults`). A `PdfThumbnails` beside it shows the same pages small.
+
+- `static new()` (Wren) — `new()`. Pages with no document, fitted to their width.
+- `fit` (Wren) — `fit as "width" or "page"`. Fits the pages to the view: `"width"` (a page's width) or `"page"` (all of a page). The scale follows the view's size.
+- `fit=(_)` (Wren) — `fit=(value as "width" or "page")`. Fits the pages to the view: `"width"` (a page's width) or `"page"` (all of a page). The scale follows the view's size.
+- `zoom` (Wren) — `zoom as Num`. Shows the pages at a zoom (1 is 100%; 0.1 to 10).
+- `zoom=(_)` (Wren) — `zoom=(value as Num)`. Shows the pages at a zoom (1 is 100%; 0.1 to 10).
+- `page` (Wren) — `page as Num`. Scrolls smoothly to a page (0 is the first).
+- `page=(_)` (Wren) — `page=(value as Num)`. Scrolls smoothly to a page (0 is the first).
+- `open(_)` → `gui/content.PdfPages.open` — `open(bytes as Bytes)`. Opens a document: a `.pdf` file's bytes.
+- `close()` → `gui/content.PdfPages.close` — `close()`. Closes the document.
+- `password(_)` → `gui/content.PdfPages.password` — `password(value as String)`. Answers `onPasswordRequest` with the document's password.
+- `cancelPassword()` → `gui/content.PdfPages.cancelPassword` — `cancelPassword()`. Answers `onPasswordRequest` with no password: the document does not open, and `onLoadError` says why (`reason` "password").
+- `fit(_)` → `gui/content.PdfPages.fit` — `fit(mode as "width" or "page")`. Fits the pages to the view: `"width"` (a page's width) or `"page"` (all of a page). The scale follows the view's size.
+- `getFit()` → `gui/content.PdfPages.getFit` — `getFit() as "width" or "page" or Null`. How the zoom fits the pages to the view, or null for a fixed scale.
+- `zoom(_)` → `gui/content.PdfPages.zoom` — `zoom(value as Num)`. Shows the pages at a zoom (1 is 100%; 0.1 to 10).
+- `getZoom()` → `gui/content.PdfPages.getZoom` — `getZoom() as Num`. The zoom the pages show at (a fit's, for a fit; 1 is 100%).
+- `page(_)` → `gui/content.PdfPages.page` — `page(index as Num)`. Scrolls smoothly to a page (0 is the first).
+- `getPage()` → `gui/content.PdfPages.getPage` — `getPage() as Num`. The page in view (0 is the first).
+- `jumpToPage(_)` → `gui/content.PdfPages.jumpToPage` — `jumpToPage(index as Num)`. Shows a page at once (0 is the first), without scrolling to it.
+- `pageCount()` → `gui/content.PdfPages.pageCount` — `pageCount() as Num`. How many pages the open document has (0 before it opens).
+- `find(_)` → `gui/content.PdfPages.find` — `find(query as String)`. Finds text in every page and marks it (case ignored; "" finds nothing). `onFindResults` lists what it found, and the first is shown.
+- `showMatch(_)` → `gui/content.PdfPages.showMatch` — `showMatch(index as Num)`. Shows a match `onFindResults` listed (its index) and marks it current.
+- `onLoad(_)` → `gui/content.PdfPages.onLoad` — `onLoad(fn as Fn(PdfDocumentInfo))`. The document opened: how many pages it has and its table of contents.
+- `onLoadError(_)` → `gui/content.PdfPages.onLoadError` — `onLoadError(fn as Fn(PdfLoadError))`. The document did not open.
+- `onPasswordRequest(_)` → `gui/content.PdfPages.onPasswordRequest` — `onPasswordRequest(fn as Fn(PdfPasswordRequest))`. The document wants a password: answer with `password` or `cancelPassword`.
+- `onPageChange(_)` → `gui/content.PdfPages.onPageChange` — `onPageChange(fn as Fn(PdfPagesPageChangeEvent))`. Another page came into view (0 is the first).
+- `onZoomChange(_)` → `gui/content.PdfPages.onZoomChange` — `onZoomChange(fn as Fn(PdfPagesZoomChangeEvent))`. The zoom changed (1 is 100%): a new fit or zoom, or a fit's zoom after the view changed size. `fit` is null for a fixed zoom.
+- `onFindResults(_)` → `gui/content.PdfPages.onFindResults` — `onFindResults(fn as Fn(PdfFindResults))`. `find` finished looking.
+
+## PdfThumbnails (class is Widget, import "gui/content")
+
+The pages of a `PdfPages`, small, one under another: the page in view is marked, and pressing one scrolls the pages to it.
+
+- `static new()` (Wren) — `new()`. A strip of thumbnails showing no pages yet.
+- `pages` (Wren) — `pages as PdfPages or Null`. Shows the pages of a `PdfPages` (null: none).
+- `pages=(_)` (Wren) — `pages=(value as PdfPages)`. Shows the pages of a `PdfPages` (null: none).
+- `pages()` → `gui/content.PdfThumbnails.pages` — `pages()`. Shows the pages of a `PdfPages` (null: none).
+- `pages(_)` → `gui/content.PdfThumbnails.pages` — `pages(pages as PdfPages)`. Shows the pages of a `PdfPages` (null: none).
+- `getPages()` → `gui/content.PdfThumbnails.getPages` — `getPages() as PdfPages or Null`. The `PdfPages` whose pages it shows.
+
 ## CodeEditorSelection (value, import "gui/content")
 
 A place in the text: a line and column, 1-based.
@@ -644,12 +687,61 @@ Where an embed is now (`onEmbedGeometry`).
 - `rect` — `rect as Rect`. Where it is on screen.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## PdfDocumentInfo (value, import "gui/content")
+
+A document that opened.
+
+- `pages` — `pages as Num`. How many pages it has.
+- `outline` — `outline as List(of PdfOutlineEntry)`. Its table of contents (empty when it has none).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## PdfLoadError (value, import "gui/content")
+
+Why a document did not open: it wanted a password nobody gave, or it could not be read (`message` says what pdf.js found wrong).
+
+- `reason` — `reason as "password" or "invalid"`. "password": no password was given; "invalid": the file is not a PDF it can read.
+- `message` — `message as String`. What went wrong, when it was "invalid" ("" otherwise).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## PdfPasswordRequest (value, import "gui/content")
+
+The document asked for its password.
+
+- `retry` — `retry as Bool`. The last password given was wrong.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## PdfFindResults (value, import "gui/content")
+
+What Find found, in page order.
+
+- `query` — `query as String`. What was looked for.
+- `matches` — `matches as List(of PdfFindMatch)`. Every place it was found.
+- `current` — `current as Num`. The match shown as current (-1 when there are none).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## CodeEditorHistoryStep (value, import "gui/content")
 
 One named step of the editor's undo history (the History panel).
 
 - `id` — `id as Num`. The step's id (what `jumpTo` names).
 - `label` — `label as String`. What the step did ("Typing", "Paste", a rename).
+
+## PdfOutlineEntry (value, import "gui/content")
+
+One entry of a document's table of contents.
+
+- `title` — `title as String`. What the entry says.
+- `page` — `page as Num or Null`. The page it goes to (0-based), or null when it names none.
+- `children` — `children as List(of PdfOutlineEntry)`. The entries under it.
+
+## PdfFindMatch (value, import "gui/content")
+
+One place Find found the query.
+
+- `page` — `page as Num`. The page (0-based).
+- `before` — `before as String`. The text just before it ("…" first when it goes on).
+- `match` — `match as String`. The text found, as the page spells it.
+- `after` — `after as String`. The text just after it ("…" last when it goes on).
 
 ## CodeEditorChangeEvent (value, import "gui/content")
 
@@ -773,6 +865,21 @@ What a MediaPlayer's Time event carries.
 What a MediaPlayer's PlayingChange event carries.
 
 - `playing` — `playing as Bool`. Playback started or stopped.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## PdfPagesPageChangeEvent (value, import "gui/content")
+
+What a PdfPages's PageChange event carries.
+
+- `page` — `page as Num`. Another page came into view (0 is the first).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## PdfPagesZoomChangeEvent (value, import "gui/content")
+
+What a PdfPages's ZoomChange event carries.
+
+- `zoom` — `zoom as Num`. The zoom changed (1 is 100%): a new fit or zoom, or a fit's zoom after the view changed size. `fit` is null for a fixed zoom.
+- `fit` — `fit as "width" or "page" or Null`. The zoom changed (1 is 100%): a new fit or zoom, or a fit's zoom after the view changed size. `fit` is null for a fixed zoom.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## DesignSize (value, import "gui/design-surface-geom")

@@ -838,6 +838,123 @@ class VideoPlayer is MediaPlayer {
   fit(value as "contain" or "cover" or "fill") as VideoPlayer
 }
 
+// A PDF document's pages, one under another on a grey desk, each drawn as it
+// scrolls into view. Give it a file's bytes with `open`; it reports the
+// document (`onLoad`: its pages and table of contents), the page in view
+// (`onPageChange`), the zoom in effect (`onZoomChange`) and what `find` finds
+// (`onFindResults`). A `PdfThumbnails` beside it shows the same pages small.
+class PdfPages is Widget {
+  // Pages with no document, fitted to their width.
+  construct new()
+
+  // Fits the pages to the view: `"width"` (a page's width) or `"page"` (all
+  // of a page). The scale follows the view's size.
+  fit as "width" or "page"
+
+  // Fits the pages to the view: `"width"` (a page's width) or `"page"` (all
+  // of a page). The scale follows the view's size.
+  fit=(value as "width" or "page")
+
+  // Shows the pages at a zoom (1 is 100%; 0.1 to 10).
+  zoom as Num
+
+  // Shows the pages at a zoom (1 is 100%; 0.1 to 10).
+  zoom=(value as Num)
+
+  // Scrolls smoothly to a page (0 is the first).
+  page as Num
+
+  // Scrolls smoothly to a page (0 is the first).
+  page=(value as Num)
+
+  // Opens a document: a `.pdf` file's bytes.
+  open(bytes as Bytes) as PdfPages
+
+  // Closes the document.
+  close() as PdfPages
+
+  // Answers `onPasswordRequest` with the document's password.
+  password(value as String) as PdfPages
+
+  // Answers `onPasswordRequest` with no password: the document does not open,
+  // and `onLoadError` says why (`reason` "password").
+  cancelPassword() as PdfPages
+
+  // Fits the pages to the view: `"width"` (a page's width) or `"page"` (all
+  // of a page). The scale follows the view's size.
+  fit(mode as "width" or "page") as PdfPages
+
+  // How the zoom fits the pages to the view, or null for a fixed scale.
+  getFit() as "width" or "page" or Null
+
+  // Shows the pages at a zoom (1 is 100%; 0.1 to 10).
+  zoom(value as Num) as PdfPages
+
+  // The zoom the pages show at (a fit's, for a fit; 1 is 100%).
+  getZoom() as Num
+
+  // Scrolls smoothly to a page (0 is the first).
+  page(index as Num) as PdfPages
+
+  // The page in view (0 is the first).
+  getPage() as Num
+
+  // Shows a page at once (0 is the first), without scrolling to it.
+  jumpToPage(index as Num) as PdfPages
+
+  // How many pages the open document has (0 before it opens).
+  pageCount() as Num
+
+  // Finds text in every page and marks it (case ignored; "" finds nothing).
+  // `onFindResults` lists what it found, and the first is shown.
+  find(query as String) as PdfPages
+
+  // Shows a match `onFindResults` listed (its index) and marks it current.
+  showMatch(index as Num) as PdfPages
+
+  // The document opened: how many pages it has and its table of contents.
+  onLoad(fn as Fn(PdfDocumentInfo))
+
+  // The document did not open.
+  onLoadError(fn as Fn(PdfLoadError))
+
+  // The document wants a password: answer with `password` or
+  // `cancelPassword`.
+  onPasswordRequest(fn as Fn(PdfPasswordRequest))
+
+  // Another page came into view (0 is the first).
+  onPageChange(fn as Fn(PdfPagesPageChangeEvent))
+
+  // The zoom changed (1 is 100%): a new fit or zoom, or a fit's zoom after
+  // the view changed size. `fit` is null for a fixed zoom.
+  onZoomChange(fn as Fn(PdfPagesZoomChangeEvent))
+
+  // `find` finished looking.
+  onFindResults(fn as Fn(PdfFindResults))
+}
+
+// The pages of a `PdfPages`, small, one under another: the page in view is
+// marked, and pressing one scrolls the pages to it.
+class PdfThumbnails is Widget {
+  // A strip of thumbnails showing no pages yet.
+  construct new()
+
+  // Shows the pages of a `PdfPages` (null: none).
+  pages as PdfPages or Null
+
+  // Shows the pages of a `PdfPages` (null: none).
+  pages=(value as PdfPages)
+
+  // Shows the pages of a `PdfPages` (null: none).
+  pages() as PdfThumbnails
+
+  // Shows the pages of a `PdfPages` (null: none).
+  pages(pages as PdfPages) as PdfThumbnails
+
+  // The `PdfPages` whose pages it shows.
+  getPages() as PdfPages or Null
+}
+
 // A place in the text: a line and column, 1-based.
 class CodeEditorSelection(of T as CodeEditor) {
   // The line, from 1.
@@ -1107,6 +1224,56 @@ class RichTextEmbedGeometry(of T as RichTextEditor) {
   source as T or Null
 }
 
+// A document that opened.
+class PdfDocumentInfo(of T as PdfPages) {
+  // How many pages it has.
+  pages as Num
+
+  // Its table of contents (empty when it has none).
+  outline as List(of PdfOutlineEntry)
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// Why a document did not open: it wanted a password nobody gave, or it could
+// not be read (`message` says what pdf.js found wrong).
+class PdfLoadError(of T as PdfPages) {
+  // "password": no password was given; "invalid": the file is not a PDF it
+  // can read.
+  reason as "password" or "invalid"
+
+  // What went wrong, when it was "invalid" ("" otherwise).
+  message as String
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// The document asked for its password.
+class PdfPasswordRequest(of T as PdfPages) {
+  // The last password given was wrong.
+  retry as Bool
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What Find found, in page order.
+class PdfFindResults(of T as PdfPages) {
+  // What was looked for.
+  query as String
+
+  // Every place it was found.
+  matches as List(of PdfFindMatch)
+
+  // The match shown as current (-1 when there are none).
+  current as Num
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
 // One named step of the editor's undo history (the History panel).
 class CodeEditorHistoryStep {
   // The step's id (what `jumpTo` names).
@@ -1114,6 +1281,33 @@ class CodeEditorHistoryStep {
 
   // What the step did ("Typing", "Paste", a rename).
   label as String
+}
+
+// One entry of a document's table of contents.
+class PdfOutlineEntry {
+  // What the entry says.
+  title as String
+
+  // The page it goes to (0-based), or null when it names none.
+  page as Num or Null
+
+  // The entries under it.
+  children as List(of PdfOutlineEntry)
+}
+
+// One place Find found the query.
+class PdfFindMatch {
+  // The page (0-based).
+  page as Num
+
+  // The text just before it ("…" first when it goes on).
+  before as String
+
+  // The text found, as the page spells it.
+  match as String
+
+  // The text just after it ("…" last when it goes on).
+  after as String
 }
 
 // What a CodeEditor's Change event carries.
@@ -1299,6 +1493,29 @@ class MediaPlayerTimeEvent(of T as MediaPlayer) {
 class MediaPlayerPlayingChangeEvent(of T as MediaPlayer) {
   // Playback started or stopped.
   playing as Bool
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a PdfPages's PageChange event carries.
+class PdfPagesPageChangeEvent(of T as PdfPages) {
+  // Another page came into view (0 is the first).
+  page as Num
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a PdfPages's ZoomChange event carries.
+class PdfPagesZoomChangeEvent(of T as PdfPages) {
+  // The zoom changed (1 is 100%): a new fit or zoom, or a fit's zoom after
+  // the view changed size. `fit` is null for a fixed zoom.
+  zoom as Num
+
+  // The zoom changed (1 is 100%): a new fit or zoom, or a fit's zoom after
+  // the view changed size. `fit` is null for a fixed zoom.
+  fit as "width" or "page" or Null
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

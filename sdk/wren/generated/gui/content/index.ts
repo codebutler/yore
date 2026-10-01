@@ -10,6 +10,8 @@ import { WebView } from "./WebView.ts";
 import { MediaPlayer } from "./MediaPlayer.ts";
 import { AudioPlayer } from "./AudioPlayer.ts";
 import { VideoPlayer } from "./VideoPlayer.ts";
+import { PdfPages } from "./PdfPages.ts";
+import { PdfThumbnails } from "./PdfThumbnails.ts";
 import { CodeEditorSelection } from "./CodeEditorSelection.ts";
 import { CodeEditorSelectionRange } from "./CodeEditorSelectionRange.ts";
 import { CodeEditorHistory } from "./CodeEditorHistory.ts";
@@ -26,7 +28,13 @@ import { RichTextInputSample } from "./RichTextInputSample.ts";
 import { RichTextContextMenuRequest } from "./RichTextContextMenuRequest.ts";
 import { RichTextEmbedClick } from "./RichTextEmbedClick.ts";
 import { RichTextEmbedGeometry } from "./RichTextEmbedGeometry.ts";
+import { PdfDocumentInfo } from "./PdfDocumentInfo.ts";
+import { PdfLoadError } from "./PdfLoadError.ts";
+import { PdfPasswordRequest } from "./PdfPasswordRequest.ts";
+import { PdfFindResults } from "./PdfFindResults.ts";
 import { CodeEditorHistoryStep } from "./CodeEditorHistoryStep.ts";
+import { PdfOutlineEntry } from "./PdfOutlineEntry.ts";
+import { PdfFindMatch } from "./PdfFindMatch.ts";
 import { CodeEditorChangeEvent } from "./CodeEditorChangeEvent.ts";
 import { CodeEditorUserEditEvent } from "./CodeEditorUserEditEvent.ts";
 import { CodeEditorToggleBreakpointEvent } from "./CodeEditorToggleBreakpointEvent.ts";
@@ -43,6 +51,8 @@ import { WebViewLoadEvent } from "./WebViewLoadEvent.ts";
 import { MediaPlayerLoadedEvent } from "./MediaPlayerLoadedEvent.ts";
 import { MediaPlayerTimeEvent } from "./MediaPlayerTimeEvent.ts";
 import { MediaPlayerPlayingChangeEvent } from "./MediaPlayerPlayingChangeEvent.ts";
+import { PdfPagesPageChangeEvent } from "./PdfPagesPageChangeEvent.ts";
+import { PdfPagesZoomChangeEvent } from "./PdfPagesZoomChangeEvent.ts";
 export {
   CodeEditor,
   Console,
@@ -52,6 +62,8 @@ export {
   MediaPlayer,
   AudioPlayer,
   VideoPlayer,
+  PdfPages,
+  PdfThumbnails,
   CodeEditorSelection,
   CodeEditorSelectionRange,
   CodeEditorHistory,
@@ -68,7 +80,13 @@ export {
   RichTextContextMenuRequest,
   RichTextEmbedClick,
   RichTextEmbedGeometry,
+  PdfDocumentInfo,
+  PdfLoadError,
+  PdfPasswordRequest,
+  PdfFindResults,
   CodeEditorHistoryStep,
+  PdfOutlineEntry,
+  PdfFindMatch,
   CodeEditorChangeEvent,
   CodeEditorUserEditEvent,
   CodeEditorToggleBreakpointEvent,
@@ -85,9 +103,11 @@ export {
   MediaPlayerLoadedEvent,
   MediaPlayerTimeEvent,
   MediaPlayerPlayingChangeEvent,
+  PdfPagesPageChangeEvent,
+  PdfPagesZoomChangeEvent,
 };
 
-/** `import "gui/content" for CodeEditor, Console, MarkdownView, RichTextEditor, WebView, MediaPlayer, AudioPlayer, VideoPlayer, CodeEditorSelection, CodeEditorSelectionRange, CodeEditorHistory, CodeEditorHover, CodeEditorBounds, ConsoleSubmission, ConsoleEntry, RichTextHtmlNode, RichTextSelection, RichTextFormatState, RichTextLinkInfo, RichTextEmbedInfo, RichTextInputSample, RichTextContextMenuRequest, RichTextEmbedClick, RichTextEmbedGeometry, CodeEditorHistoryStep, CodeEditorChangeEvent, CodeEditorUserEditEvent, CodeEditorToggleBreakpointEvent, CodeEditorBreakpointsMovedEvent, CodeEditorSubmitEvent, CodeEditorHistoryStepEvent, CodeEditorCompletionChangeEvent, CodeEditorCodeActionClickEvent, ConsoleHistoryChangeEvent, ConsolePromptChangeEvent, RichTextEditorKeysEvent, WebViewFormEvent, WebViewLoadEvent, MediaPlayerLoadedEvent, MediaPlayerTimeEvent, MediaPlayerPlayingChangeEvent` */
+/** `import "gui/content" for CodeEditor, Console, MarkdownView, RichTextEditor, WebView, MediaPlayer, AudioPlayer, VideoPlayer, PdfPages, PdfThumbnails, CodeEditorSelection, CodeEditorSelectionRange, CodeEditorHistory, CodeEditorHover, CodeEditorBounds, ConsoleSubmission, ConsoleEntry, RichTextHtmlNode, RichTextSelection, RichTextFormatState, RichTextLinkInfo, RichTextEmbedInfo, RichTextInputSample, RichTextContextMenuRequest, RichTextEmbedClick, RichTextEmbedGeometry, PdfDocumentInfo, PdfLoadError, PdfPasswordRequest, PdfFindResults, CodeEditorHistoryStep, PdfOutlineEntry, PdfFindMatch, CodeEditorChangeEvent, CodeEditorUserEditEvent, CodeEditorToggleBreakpointEvent, CodeEditorBreakpointsMovedEvent, CodeEditorSubmitEvent, CodeEditorHistoryStepEvent, CodeEditorCompletionChangeEvent, CodeEditorCodeActionClickEvent, ConsoleHistoryChangeEvent, ConsolePromptChangeEvent, RichTextEditorKeysEvent, WebViewFormEvent, WebViewLoadEvent, MediaPlayerLoadedEvent, MediaPlayerTimeEvent, MediaPlayerPlayingChangeEvent, PdfPagesPageChangeEvent, PdfPagesZoomChangeEvent` */
 export const MODULE = {
   path: "gui/content",
   file: "sdk/gui/content.ts",
@@ -100,6 +120,8 @@ export const MODULE = {
     MediaPlayer,
     AudioPlayer,
     VideoPlayer,
+    PdfPages,
+    PdfThumbnails,
     CodeEditorSelection,
     CodeEditorSelectionRange,
     CodeEditorHistory,
@@ -116,7 +138,13 @@ export const MODULE = {
     RichTextContextMenuRequest,
     RichTextEmbedClick,
     RichTextEmbedGeometry,
+    PdfDocumentInfo,
+    PdfLoadError,
+    PdfPasswordRequest,
+    PdfFindResults,
     CodeEditorHistoryStep,
+    PdfOutlineEntry,
+    PdfFindMatch,
     CodeEditorChangeEvent,
     CodeEditorUserEditEvent,
     CodeEditorToggleBreakpointEvent,
@@ -133,5 +161,7 @@ export const MODULE = {
     MediaPlayerLoadedEvent,
     MediaPlayerTimeEvent,
     MediaPlayerPlayingChangeEvent,
+    PdfPagesPageChangeEvent,
+    PdfPagesZoomChangeEvent,
   ] as readonly AnyDesc[],
 } as const;

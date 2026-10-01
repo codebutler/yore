@@ -1,14 +1,5 @@
 import { test, expect } from "bun:test";
-import {
-  clampScale,
-  nextZoom,
-  parsePageInput,
-  findMatches,
-  snippet,
-  formatZoom,
-  MIN_SCALE,
-  MAX_SCALE,
-} from "./store.ts";
+import { clampScale, nextZoom, parsePageInput, formatZoom, MIN_SCALE, MAX_SCALE } from "./store.ts";
 
 test("clampScale bounds the scale and tolerates garbage", () => {
   expect(clampScale(1)).toBe(1);
@@ -40,30 +31,6 @@ test("parsePageInput clamps to [1, numPages]", () => {
   expect(parsePageInput("  3  ", 10)).toBe(3);
   expect(parsePageInput("abc", 10)).toBeNull();
   expect(parsePageInput("", 10)).toBeNull();
-});
-
-test("findMatches finds non-overlapping, case-insensitive occurrences", () => {
-  expect(findMatches("the cat sat on the mat", "the")).toEqual([0, 15]);
-  expect(findMatches("AbAbAb", "ab")).toEqual([0, 2, 4]);
-  expect(findMatches("aaaa", "aa")).toEqual([0, 2]); // non-overlapping
-  expect(findMatches("nothing here", "xyz")).toEqual([]);
-  expect(findMatches("", "x")).toEqual([]);
-  expect(findMatches("x", "")).toEqual([]);
-});
-
-test("snippet windows the match with ellipses", () => {
-  const text = "a".repeat(50) + "NEEDLE" + "b".repeat(50);
-  const s = snippet(text, 50, 6, 10);
-  expect(s.match).toBe("NEEDLE");
-  expect(s.before.startsWith("…")).toBe(true);
-  expect(s.after.endsWith("…")).toBe(true);
-});
-
-test("snippet without truncation omits ellipses", () => {
-  const s = snippet("hello world", 6, 5, 32);
-  expect(s.before).toBe("hello ");
-  expect(s.match).toBe("world");
-  expect(s.after).toBe("");
 });
 
 test("formatZoom renders a percentage", () => {

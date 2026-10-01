@@ -35,7 +35,6 @@ forms:
         handlers:
           Input: nameInput
         props:
-          value: ""
           placeholder: Name
       - id: c_member
         type: Checkbox

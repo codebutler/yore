@@ -1,0 +1,155 @@
+apps/amp/amp-window.ts
+  s_49bd0ea9b4af48::t_9e5e1fb68fba13 274
+apps/arkanoid/index.ts
+  s_49bd0ea9b4af48::t_0cb66e818aa741 20
+apps/atlas/map-canvas.ts
+  s_49bd0ea9b4af48::t_7622b772aeee93 149
+apps/brush/brush-window.ts
+  s_49bd0ea9b4af48::t_f1232cd7745da7 19,856
+apps/brush/share.ts
+  s_49bd0ea9b4af48::t_92bd2fb4591872 131-137,139,210
+apps/brush/strokes.ts
+  s_49bd0ea9b4af48::t_7ceb975c74752c 22-23
+apps/cam/view.ts
+  s_49bd0ea9b4af48::t_910733939f6e25 126
+apps/chomp/index.ts
+  s_49bd0ea9b4af48::t_cb6e8b1e44e203 20
+apps/chopper/view.ts
+  s_49bd0ea9b4af48::t_aa0c57ef0d2881 143
+apps/clock/view.ts
+  s_49bd0ea9b4af48::t_38a0690a2a40da 113
+apps/dosbox/dosbox-window.ts
+  s_49bd0ea9b4af48::t_d4937f6a3cdf24 123
+apps/executor/executor-window.ts
+  s_49bd0ea9b4af48::t_31797e76dd5fca 224
+apps/executor/rootless-window.ts
+  s_49bd0ea9b4af48::t_e5b979fe1a4045 465,724
+apps/invaders/index.ts
+  s_49bd0ea9b4af48::t_b06af59c8fade1 20
+apps/machines/backends/basiliskii.ts
+  s_49bd0ea9b4af48::t_6ee22944214bd0 144
+apps/machines/backends/minivmac.ts
+  s_49bd0ea9b4af48::t_9b038a54ba5cd6 62
+apps/machines/backends/qemu.ts
+  s_49bd0ea9b4af48::t_eb9e9879280457 249
+apps/machines/backends/v86.ts
+  s_49bd0ea9b4af48::t_c48583747b9f60 241
+apps/mandelbrot/index.ts
+  s_49bd0ea9b4af48::t_959cce11bef4e9 129
+apps/mines/index.ts
+  s_49bd0ea9b4af48::t_4cc634bf0c1c8d 21
+apps/pinball/pinball-window.ts
+  s_49bd0ea9b4af48::t_2e8b4bcfc0bb66 166
+apps/scummvm/scummvm-window.ts
+  s_49bd0ea9b4af48::t_ad4672558333aa 215
+apps/snake/index.ts
+  s_49bd0ea9b4af48::t_c98eb9d88b0374 22
+apps/tic80/tic80-window.ts
+  s_49bd0ea9b4af48::t_cc6c89bc1944ba 236
+apps/turing/index.ts
+  s_49bd0ea9b4af48::t_054f0b8d8c299b 14
+apps/walls/index.ts
+  s_49bd0ea9b4af48::t_3f33dca096d6bd 15
+apps/wine/wine-worker-shell.ts
+  s_49bd0ea9b4af48::t_9faac455b53150 375,791
+scripts/check-canvas-capability-declarations.mjs
+  s_49bd0ea9b4af48::t_29b3c1831aad31 47-48,78
+sdk/gui/canvas-surface.ts
+  s_49bd0ea9b4af48::t_c399006abcdb32 135-140
+sdk/gui/desktop.ts
+  s_49bd0ea9b4af48::t_9caf3fae38c1a4 2-3,11-12
+sdk/gui/internal/widgets/canvas.ts
+  s_49bd0ea9b4af48::t_0c629c159cb6ab 93,197
+sdk/gui/internal/widgets/icon-grid-label.ts
+  s_49bd0ea9b4af48::t_98473d2cebafea 7-17
+sdk/gui/internal/widgets/lcd-device.ts
+  s_49bd0ea9b4af48::t_346283eff48ff2 21
+sdk/gui/widget-kernel.ts
+  s_49bd0ea9b4af48::t_ee27a76370305c 2280
+sdk/lib/linux/internal/wayland-window-host.ts
+  s_49bd0ea9b4af48::t_44633bfebbe817 82
+sdk/lib/toy-shell.ts
+  s_49bd0ea9b4af48::t_1b623d5b55648a 165-166,263
+sdk/net/chat/internal/rooms.ts
+  s_49bd0ea9b4af48::t_ba9edeb250247b 779
+sdk/platform/renderer/dom-renderer.ts
+  s_49bd0ea9b4af48::t_fc278622dba55f 9
+sdk/platform/renderer/skia-api.ts
+  s_49bd0ea9b4af48::t_33003223b6173c 49-51,295-300,309-311
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_49bd0ea9b4af48::t_ab444c443b49dc 659
+sdk/platform/renderer/skia-paragraph.ts
+  s_49bd0ea9b4af48::t_976e8dc2d34738 458-465,691-699
+sdk/system/apps/internal/app-runtime.ts
+  s_49bd0ea9b4af48::t_e94593c3198ad4 839-841,1171-1172
+sdk/system/documents/model.ts
+  s_49bd0ea9b4af48::t_7ab2364b7e64ae 241,266,276
+sdk/system/scripting/internal/system-events.ts
+  s_49bd0ea9b4af48::t_19c702033441b6 26,97,120
+sdk/system/windows/internal/browser-window-mounts.ts
+  s_49bd0ea9b4af48::t_1638ffd02a3ba3 262-266,540,542,571,586-590,595,609,613,718,721,726,807,823,828,840,916-918,923,932,936-943,995-999,1058,1108,1112,1166
+sdk/system/windows/internal/desktop-input-router.ts
+  s_49bd0ea9b4af48::t_241d8b9bbb316d 14,491-493
+sdk/system/windows/internal/desktop-window-system.ts
+  s_49bd0ea9b4af48::t_952e139816926a 12,153-156,189,220,222,237,275-277,287,289,307,314-315,326-330,347,354,372,399-400,412-416,425,437-441,447,458-462,464,513,551,625-626,649,871,876,888-889,894,897,904
+sdk/system/windows/internal/index.ts
+  s_49bd0ea9b4af48::t_7d4ffe17183c2b 33,203,252-253,266,268,290-291,299,336-337,363
+sdk/system/windows/internal/semantic-window-mounts.ts
+  s_49bd0ea9b4af48::t_0b84442af471c7 25,117,133-136,363
+sdk/system/windows/internal/semantic-window.ts
+  s_49bd0ea9b4af48::t_c0c9e45d56b1c5 9,38,47,55
+sdk/system/windows/internal/toolkit-app.ts
+  s_49bd0ea9b4af48::t_8de41d7dfb9b81 105-107
+sdk/system/windows/internal/window-actions.ts
+  s_49bd0ea9b4af48::t_cbec15c6dc0679 91,100,129-130,277,286,291,316-318,322-325,347,369,378-379,388-389,404,410,412,415,436,439,459-460,463,509,535,542
+sdk/system/windows/internal/window-placement.ts
+  s_49bd0ea9b4af48::t_958b7f1f774e96 5,81,102-103,115
+sdk/wren/gen/not-generated.ts
+  s_49bd0ea9b4af48::t_e646f74b0e06e3 54-63
+sdk/wren/runtime/runtime.ts
+  s_49bd0ea9b4af48::t_2b45c3de96d257 122,699
+shell/awareness.ts
+  s_49bd0ea9b4af48::t_be6b13ef02ed53 18,48
+shell/desktop/index.ts
+  s_49bd0ea9b4af48::t_a11001ac832a44 74,592
+shell/desktop/surface.ts
+  s_49bd0ea9b4af48::t_d6b0b095964f60 12,27,60-62,132,156,226,255,285,291
+shell/taskbar/clock-instance.ts
+  s_49bd0ea9b4af48::t_e2e78dd7c81255 6,47-48,51-80
+shell/taskbar/composition.ts
+  s_49bd0ea9b4af48::t_0376565ff752ad 16,90,134,139,145,238
+shell/taskbar/quick-launch-instance.ts
+  s_49bd0ea9b4af48::t_26a42cb726cf7a 11-13,47-48,103-104,284,286-288,336,345,347-348,357-359,361-362,364-365,486-491
+shell/taskbar/show-desktop-instance.ts
+  s_49bd0ea9b4af48::t_3a25fa75b0232a 4-12,24,68,106-129
+shell/taskbar/start-menu-instance.ts
+  s_49bd0ea9b4af48::t_9c4df10e1f7582 25-26,35-37,39,311,326,520,528,566,598,606,610-611,693,707,709-711,721,758,760-776,778-779,782-784,837,843-845,851,866,880
+shell/taskbar/surface.ts
+  s_49bd0ea9b4af48::t_2141c9ddc8e0c5 18,27,39
+shell/taskbar/task-buttons-instance.ts
+  s_49bd0ea9b4af48::t_6ee845174e2f13 28-29,31,39-40,123,125,131,133,139,146-156,158-175,177-179,183,205,220,244,252-253,259-262,266,328,331,347-351,380-389,392-394,413-415,434-435,437,462,473,482,508,534,558,579-581,583,595,627-628,635,690
+shell/taskbar/task-preview.ts
+  s_49bd0ea9b4af48::t_f1e24cb5b5ff6a 9,23,84,94,99,104,139,158
+shell/taskbar/tray-instance.ts
+  s_49bd0ea9b4af48::t_4f9f05a5e1cdae 3-4,10-16,32,35-36,82,93-97,128,134,168,171-173,176-181,184-188,213-217
+shell/tray/yorenet-status.ts
+  s_49bd0ea9b4af48::t_a23a7e082829e1 34,330
+shell/window-shortcuts.ts
+  s_49bd0ea9b4af48::t_b1221e709ceb82 16,22,26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "e4121ca40094cdd5be54c98fc40c947d968f6729",
+  "prompts": {},
+  "sessions": {
+    "s_49bd0ea9b4af48": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56662c3c-7764-4970-9978-bf90b9093f02",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

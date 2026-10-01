@@ -60,6 +60,12 @@ import {
   disableOverlay,
   CancelError,
 } from "./data-source.ts";
+import {
+  canvasClientBox,
+  canvasMeasureText,
+  canvasScene,
+  fitCanvasBacking,
+} from "../../sdk/gui/canvas-surface.ts";
 
 const PINS_PATH = "/Home/Documents/Atlas Pushpins.json";
 
@@ -179,7 +185,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
 
   // ---- projection <-> screen ------------------------------------------------
   function project(lon: number, lat: number): [number, number] {
-    const { width: W, height: H } = canvasEl.clientBox();
+    const { width: W, height: H } = canvasClientBox(canvasEl);
     return [
       (worldX(lon) - view.cx) * view.scale + W / 2,
       (worldY(lat) - view.cy) * view.scale + H / 2,
@@ -187,7 +193,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
   }
   function unproject(sx: number, sy: number): [number, number] {
     const K = Math.cos((38 * Math.PI) / 180);
-    const { width: W, height: H } = canvasEl.clientBox();
+    const { width: W, height: H } = canvasClientBox(canvasEl);
     const wx = (sx - W / 2) / view.scale + view.cx;
     const wy = (sy - H / 2) / view.scale + view.cy;
     return [wx / K, -wy];
@@ -197,7 +203,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     const [minLon, minLat, maxLon, maxLat] = data!.bbox;
     const w = worldX(maxLon) - worldX(minLon);
     const h = worldY(minLat) - worldY(maxLat);
-    const box = canvasEl.clientBox();
+    const box = canvasClientBox(canvasEl);
     const W = box.width || 800;
     const H = box.height || 500;
     view.scale = Math.min(W / w, H / h) * 0.96;
@@ -228,7 +234,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
   function draw(): void {
     if (!data) return;
     const d = data;
-    const { width: W, height: H } = canvasEl.clientBox();
+    const { width: W, height: H } = canvasClientBox(canvasEl);
     scene = [];
 
     // Tiled editions (PMTiles): refresh the visible-tile set for this view —
@@ -339,7 +345,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     drawCities(colorPaint(ink));
     drawPins(colorPaint(ink));
     drawRouteEndpoints();
-    canvasEl.scene(scene, W, H);
+    canvasScene(canvasEl, scene, W, H);
   }
 
   function drawRings(
@@ -390,7 +396,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
   }
 
   function drawCities(ink: ThemeColor): void {
-    const { width: W, height: H } = canvasEl.clientBox();
+    const { width: W, height: H } = canvasClientBox(canvasEl);
     // declutter: walk biggest-first, keep labels that don't overlap
     const occupied: [number, number, number, number][] = [];
     // label budget grows with zoom, capped so the O(n²) declutter stays cheap
@@ -407,7 +413,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
         scene.push({ type: "circle", center: [sx, sy], radius: 5, stroke: ink, strokeWidth: 1 });
       }
       if (labeled >= budget) continue;
-      const tw = canvasEl.measureText(c.name, 13, "display");
+      const tw = canvasMeasureText(canvasEl, c.name, 13, "display");
       const lx = sx + 5;
       const ly = sy - 7;
       const rect: [number, number, number, number] = [lx, ly - 7, tw, 14];
@@ -455,7 +461,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
         fill: colorPaint(rgbColor(210, 59, 59)),
       });
       if (p.label) {
-        const tw = canvasEl.measureText(p.label, 13, "display");
+        const tw = canvasMeasureText(canvasEl, p.label, 13, "display");
         scene.push({
           type: "rectangle",
           origin: [sx + 3, sy - 2],
@@ -594,7 +600,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
   }
 
   function resize(): void {
-    canvasEl.fitBackingToClientBox();
+    fitCanvasBacking(canvasEl);
     if (!data) return;
     if (fitPending) {
       fitPending = false;
@@ -620,7 +626,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
       },
       onMove: (p) => {
         if (data) {
-          const r = canvasEl.clientRect();
+          const r = canvasEl.measure();
           const [lon, lat] = unproject(p.clientX - r.left, p.clientY - r.top);
           setCoords(lon, lat);
         }
@@ -643,14 +649,14 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
         dragging = false;
         if (mode() === "pan") canvasEl.cursor("grab");
         if (!moved) {
-          const r = canvasEl.clientRect();
+          const r = canvasEl.measure();
           handleClick(p.clientX - r.left, p.clientY - r.top);
         }
       },
     });
 
     canvasEl.onWheel((s) => {
-      const r = canvasEl.clientRect();
+      const r = canvasEl.measure();
       zoomAt(s.clientX - r.left, s.clientY - r.top, s.deltaY < 0 ? 1.15 : 1 / 1.15);
       return { type: "consume" };
     });
@@ -828,7 +834,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
   return {
     setMode,
     zoomAt: (dir: "in" | "out") => {
-      const box = canvasEl.clientBox();
+      const box = canvasClientBox(canvasEl);
       zoomAt(box.width / 2, box.height / 2, dir === "in" ? 1.4 : 1 / 1.4);
     },
     clearAll,

@@ -1,12 +1,13 @@
-// Canvas widget (#950). Declarative scenes remain closed value data; pixel
-// editing goes through a renderer-owned bitmap capability.
+// Canvas widget (#950). A program paints it (onPaint/Painter, in a worker);
+// its other surface modes — a retained scene, pixel blits, the pixel editor,
+// the camera surface, a worker transfer, a window mirror — are private here
+// and reached through sdk/gui/canvas-surface.ts, TypeScript only.
 
 import type {
   CanvasClientBox,
   CanvasPrimitive,
   CanvasSurfaceAction,
   CanvasSurfaceState,
-  Rect,
   RenderResult,
 } from "../../../platform/renderer/types.ts";
 import type {
@@ -31,16 +32,6 @@ import { Widget } from "./widget.ts";
 
 export type { CanvasPaintEvent, CanvasUpdateEvent };
 
-export interface CanvasSize {
-  readonly w: number;
-  readonly h: number;
-}
-
-export interface CanvasPointer {
-  readonly x: number;
-  readonly y: number;
-}
-
 export interface CanvasBlitTarget {
   blitPixels(
     data: CanvasPixels,
@@ -55,6 +46,52 @@ export interface CanvasBlitTarget {
 type CanvasMode = "unset" | "scene" | "blit" | "pixel" | "worker" | "mirror";
 
 let paintingOf: (canvas: Canvas) => CanvasPainting;
+
+/** A canvas's surface modes besides painting: a retained scene, pixel
+ *  blits, the pixel editor, the camera surface, a worker or painter-worker
+ *  transfer, a window mirror, and the scene-sizing reads. Internal: programs
+ *  reach them through sdk/gui/canvas-surface.ts (TypeScript only — in Wren
+ *  every canvas is a Painter canvas). */
+export interface CanvasModes {
+  painterWorker(url: URL | string): PainterWorker;
+  resolution(value: "fixed" | "device"): Canvas;
+  scene(primitives: readonly CanvasPrimitive[], width?: number, height?: number): Canvas;
+  bindScene(primitives: ReadSignal<readonly CanvasPrimitive[]>): Canvas;
+  transferToWorker(width: number, height: number): CanvasWorkerTransfer;
+  workerFrameCommitted(): void;
+  onWorkerFrameDue(handler: () => void): Canvas;
+  blitTarget(): CanvasBlitTarget;
+  blitPixels(
+    data: CanvasPixels,
+    x: number,
+    y: number,
+    dirty?: readonly [number, number, number, number],
+  ): void;
+  pixelEditor(): CanvasPixelEditor;
+  cameraSurface(): CanvasCameraSurface;
+  mirrorWindow(
+    frameId: WidgetId,
+    maxWidth: number,
+    maxHeight: number,
+  ): { width: number; height: number } | null;
+  stopMirror(): void;
+  dpr(): number;
+  clientBox(): CanvasClientBox;
+  measureText(
+    text: string,
+    size: number,
+    family?: "ui" | "mono" | "display",
+    weight?: "normal" | "bold" | number,
+  ): number;
+  fitBackingToClientBox(): CanvasClientBox;
+}
+
+let modesOf: (canvas: Canvas) => CanvasModes;
+
+/** A canvas's surface modes (internal; see `CanvasModes`). */
+export function canvasModes(canvas: Canvas): CanvasModes {
+  return modesOf(canvas);
+}
 
 /** A canvas's painting (internal: a PictureBox draws its pen picture
  *  through it). */
@@ -120,6 +157,26 @@ export class Canvas extends Widget {
         ? { width: canvas.#width, height: canvas.#height }
         : null,
     );
+    modesOf = (canvas) => ({
+      painterWorker: (url) => canvas.#painterWorker(url),
+      resolution: (value) => canvas.#setResolution(value),
+      scene: (primitives, width, height) => canvas.#scene(primitives, width, height),
+      bindScene: (primitives) => canvas.#bindScene(primitives),
+      transferToWorker: (width, height) => canvas.#transferToWorker(width, height),
+      workerFrameCommitted: () => canvas.#workerFrameCommitted(),
+      onWorkerFrameDue: (handler) => canvas.#onWorkerFrameDue(handler),
+      blitTarget: () => canvas.#blitTarget(),
+      blitPixels: (data, x, y, dirty) => canvas.#blitPixels(data, x, y, dirty),
+      pixelEditor: () => canvas.#pixelEditor(),
+      cameraSurface: () => canvas.#cameraSurface(),
+      mirrorWindow: (frameId, maxWidth, maxHeight) =>
+        canvas.#mirrorWindow(frameId, maxWidth, maxHeight),
+      stopMirror: () => canvas.#stopMirror(),
+      dpr: () => canvas.#dpr(),
+      clientBox: () => canvas.#clientBox(),
+      measureText: (text, size, family, weight) => canvas.#measureText(text, size, family, weight),
+      fitBackingToClientBox: () => canvas.#fitBackingToClientBox(),
+    });
   }
 
   /** Makes an empty canvas. */
@@ -167,24 +224,7 @@ export class Canvas extends Widget {
     return this;
   }
 
-  /**
-   * Runs this canvas's Update and Paint in a module worker of the app's:
-   * `url` names a module that registers them with `workerCanvas()`
-   * (`sdk/gui/drawing-worker.ts`). The surface goes to that worker and its
-   * Painter draws there; the page only paces the frames. Send the worker
-   * what to draw with the returned `PainterWorker`'s `post`, then
-   * `refresh()`. The worker ends with the canvas.
-   *
-   * @example
-   * ```ts
-   * import { Canvas } from "../../sdk/gui/toolkit.ts";
-   * const face = new Canvas().w(180).h(180);
-   * const worker = face.painterWorker(new URL("./face-worker.ts", import.meta.url));
-   * worker.post(Math.PI / 2);
-   * face.refresh();
-   * ```
-   */
-  painterWorker(url: URL | string): PainterWorker {
+  #painterWorker(url: URL | string): PainterWorker {
     const host = spawnPainterWorker(url);
     this.#paintingOf().remote(host.thread, () => host.terminate());
     return painterWorkerOf(host);
@@ -203,11 +243,16 @@ export class Canvas extends Widget {
     this.onResize(({ id, width, height }) => {
       if (id === this.id) painting.resized(width, height);
     });
-    this.onWorkerFrameDue(() => painting.frameDue());
+    this.#onWorkerFrameDue(() => painting.frameDue());
     this.own(() => painting.dispose());
     return painting;
   }
 
+  /**
+   * Draws at a fixed `width`×`height` pixels, scaled to the canvas's laid-out
+   * size (pixel art: pair it with `pixelated`). Without it the picture is as
+   * big as the canvas, at the screen's resolution.
+   */
   backing(width: number, height: number): this {
     this.#width = Math.max(1, Math.floor(width));
     this.#height = Math.max(1, Math.floor(height));
@@ -223,10 +268,7 @@ export class Canvas extends Widget {
     return this;
   }
 
-  setBacking(width: number, height: number): this {
-    return this.backing(width, height);
-  }
-
+  /** Scales a fixed backing up in sharp pixels instead of smoothing it. */
   override pixelated(value = true): this {
     this.#pixelated = value;
     this.imageRendering(value ? "pixelated" : "auto");
@@ -235,7 +277,7 @@ export class Canvas extends Widget {
     return this;
   }
 
-  resolution(value: "fixed" | "device"): this {
+  #setResolution(value: "fixed" | "device"): this {
     this.#resolution = value;
     if (this.#mode === "scene") this.#commitScene();
     return this;
@@ -251,12 +293,13 @@ export class Canvas extends Widget {
     return this.#commitSurface();
   }
 
+  /** Keeps the keyboard on the canvas when its window's frame is clicked (a game's). */
   keepFocused(value = true): this {
     this.#refocusWithinWindow = value;
     return this.#commitSurface();
   }
 
-  scene(primitives: readonly CanvasPrimitive[], width = this.#width, height = this.#height): this {
+  #scene(primitives: readonly CanvasPrimitive[], width = this.#width, height = this.#height): this {
     if (this.#mode === "blit" || this.#mode === "worker") {
       throw new Error("Canvas: a pixel or worker surface cannot become a retained scene");
     }
@@ -267,11 +310,11 @@ export class Canvas extends Widget {
     return this.#commitScene();
   }
 
-  bindScene(primitives: ReadSignal<readonly CanvasPrimitive[]>): this {
-    return this.own(effect(() => this.scene(primitives.get())));
+  #bindScene(primitives: ReadSignal<readonly CanvasPrimitive[]>): this {
+    return this.own(effect(() => this.#scene(primitives.get())));
   }
 
-  transferToWorker(width: number, height: number): CanvasWorkerTransfer {
+  #transferToWorker(width: number, height: number): CanvasWorkerTransfer {
     if (this.#mode !== "unset") throw new Error("Canvas: rendering control was already claimed");
     const result = this.#write({ type: "transfer-to-worker", width, height });
     if (result.type !== "canvas-transfer") throw new Error("renderer returned no canvas transfer");
@@ -287,13 +330,13 @@ export class Canvas extends Widget {
    *  the one signal that lets a compositing renderer resample the picture. No
    *  polling stands in for it — a worker that draws nothing costs nothing.
    *  A late report from a worker outliving its unmounted canvas is dropped. */
-  workerFrameCommitted(): void {
+  #workerFrameCommitted(): void {
     if (this.#mode !== "worker") throw new Error("Canvas: not a worker surface");
     if (this.lifecycle !== "mounted") return;
     this.#expectNone(this.#write({ type: "worker-frame-committed" }));
   }
 
-  blitTarget(): CanvasBlitTarget {
+  #blitTarget(): CanvasBlitTarget {
     if (this.#mode !== "unset" && this.#mode !== "blit") {
       throw new Error("Canvas: rendering control was already claimed");
     }
@@ -318,17 +361,17 @@ export class Canvas extends Widget {
   }
 
   /** Write a complete semantic pixel frame without exposing a drawing API. */
-  blitPixels(
+  #blitPixels(
     data: CanvasPixels,
     x: number,
     y: number,
     dirty?: readonly [number, number, number, number],
   ): void {
-    (this.#blit ??= this.blitTarget()).blitPixels(data, x, y, dirty);
+    (this.#blit ??= this.#blitTarget()).blitPixels(data, x, y, dirty);
   }
 
   /** Claim a renderer-owned pixel editor for semantic brush operations. */
-  pixelEditor(): CanvasPixelEditor {
+  #pixelEditor(): CanvasPixelEditor {
     if (this.#mode !== "unset" && this.#mode !== "pixel")
       throw new Error("Canvas: rendering control was already claimed");
     this.#mode = "pixel";
@@ -378,7 +421,7 @@ export class Canvas extends Widget {
     return this.#pixel;
   }
 
-  cameraSurface(): CanvasCameraSurface {
+  #cameraSurface(): CanvasCameraSurface {
     if (this.#mode === "worker" || this.#mode === "blit")
       throw new Error("Canvas: rendering control was already claimed");
     const width = () => this.#width;
@@ -416,22 +459,25 @@ export class Canvas extends Widget {
         this.#expectNone(this.#write({ type: "camera-mask", mask }));
       },
       scene: (primitives, width, height) => {
-        this.scene(primitives, width, height);
+        this.#scene(primitives, width, height);
       },
     };
     return this.#camera;
   }
 
+  /** Captures the pointer: it disappears and moves report how far it moved (a game's mouselook). Escape gives it back. */
   requestPointerLock(): this {
     this.#expectNone(this.#write({ type: "request-pointer-lock" }));
     return this;
   }
 
+  /** Gives a captured pointer back. */
   exitPointerLock(): this {
     this.#expectNone(this.#write({ type: "exit-pointer-lock" }));
     return this;
   }
 
+  /** Whether the canvas has captured the pointer. */
   isPointerLocked(): boolean {
     return this.#pointerLocked;
   }
@@ -441,7 +487,7 @@ export class Canvas extends Widget {
    *  it is mirrored, minimized or not, and repaints this canvas only when the
    *  window's picture changes. Returns the CSS size the picture took (already
    *  applied), or null when the window cannot be mirrored. */
-  mirrorWindow(
+  #mirrorWindow(
     frameId: WidgetId,
     maxWidth: number,
     maxHeight: number,
@@ -458,7 +504,7 @@ export class Canvas extends Widget {
   }
 
   /** Release the mirrored window. A minimized one drops out of layout again. */
-  stopMirror(): void {
+  #stopMirror(): void {
     if (this.#mode !== "mirror" || this.lifecycle !== "mounted") return;
     this.#expectNone(this.#write({ type: "stop-mirror" }));
   }
@@ -470,29 +516,26 @@ export class Canvas extends Widget {
    *  its own clock commits twice in some display frames and not at all in
    *  others (measured on a busy desktop: 60 commits/s, 43 shown). No callback
    *  arrives while the page is not producing frames, so drawing stops too. */
-  onWorkerFrameDue(handler: () => void): this {
+  #onWorkerFrameDue(handler: () => void): this {
     return this.onCanvasWorkerFrameEvent(() => handler());
   }
 
+  /** The canvas captured the pointer, or gave it back. */
   onPointerLockChange(handler: (locked: boolean) => void): this {
     return this.onCanvasPointerLockEvent((event) => handler(event.locked));
   }
 
-  dpr(): number {
-    return this.clientBox().dpr;
+  #dpr(): number {
+    return this.#clientBox().dpr;
   }
 
-  clientBox(): CanvasClientBox {
+  #clientBox(): CanvasClientBox {
     const result = this.#write({ type: "client-box" });
     if (result.type !== "canvas-client-box") throw new Error("renderer returned no canvas box");
     return result.box;
   }
 
-  clientRect(): Rect {
-    return this.measure();
-  }
-
-  measureText(
+  #measureText(
     text: string,
     size: number,
     family: "ui" | "mono" | "display" = "ui",
@@ -503,25 +546,12 @@ export class Canvas extends Widget {
     return result.width;
   }
 
-  fitBackingToClientBox(): CanvasClientBox {
+  #fitBackingToClientBox(): CanvasClientBox {
     this.#fixed = false;
     this.#commitSurface();
     const result = this.#write({ type: "fit-backing" });
     if (result.type !== "canvas-client-box") throw new Error("renderer returned no canvas box");
     return result.box;
-  }
-
-  onPointerMove(fn: (point: CanvasPointer) => void): this {
-    return this.onPointer((event) => {
-      if (event.phase !== "move") return;
-      fn({ x: event.clientX - event.bounds.left, y: event.clientY - event.bounds.top });
-    });
-  }
-
-  onPointerLeave(fn: () => void): this {
-    return this.onPointer((event) => {
-      if (event.phase === "leave") fn();
-    });
   }
 
   #commitSurface(): this {

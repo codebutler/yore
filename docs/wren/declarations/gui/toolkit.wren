@@ -1444,12 +1444,52 @@ class Canvas is Widget {
   // Asks for the picture again (a Paint, with no Update).
   refresh() as Canvas
 
+  // Draws at a fixed `width`×`height` pixels, scaled to the canvas's laid-out
+  // size (pixel art: pair it with `pixelated`). Without it the picture is as
+  // big as the canvas, at the screen's resolution.
+  backing(width as Num, height as Num) as Canvas
+
+  // Promise that every pixel this canvas presents is fully opaque — a WebGL
+  // context created with `alpha: false`, an emulator framebuffer. By default
+  // a canvas is assumed to have transparent pixels, so a window containing
+  // one never counts as covering the windows behind it. Only declare what is
+  // true: a false claim freezes windows that are still visible.
+  opaque() as Canvas
+
+  // Promise that every pixel this canvas presents is fully opaque — a WebGL
+  // context created with `alpha: false`, an emulator framebuffer. By default
+  // a canvas is assumed to have transparent pixels, so a window containing
+  // one never counts as covering the windows behind it. Only declare what is
+  // true: a false claim freezes windows that are still visible.
+  opaque(value as Bool) as Canvas
+
+  // Keeps the keyboard on the canvas when its window's frame is clicked (a
+  // game's).
+  keepFocused() as Canvas
+
+  // Keeps the keyboard on the canvas when its window's frame is clicked (a
+  // game's).
+  keepFocused(value as Bool) as Canvas
+
+  // Captures the pointer: it disappears and moves report how far it moved (a
+  // game's mouselook). Escape gives it back.
+  requestPointerLock() as Canvas
+
+  // Gives a captured pointer back.
+  exitPointerLock() as Canvas
+
+  // Whether the canvas has captured the pointer.
+  isPointerLocked() as Bool
+
   // The canvas needs its picture: draw all of it with `e.painter`.
   onPaint(fn as Fn(CanvasPaintEvent))
 
   // A new frame is starting while the canvas animates: move things on by
   // `e.elapsed` seconds (Paint follows).
   onUpdate(fn as Fn(CanvasUpdateEvent))
+
+  // The canvas captured the pointer, or gave it back.
+  onPointerLockChange(fn as Fn(CanvasPointerLockChangeEvent))
 }
 
 // A box the user ticks and unticks, with a caption.
@@ -3846,6 +3886,15 @@ class WidgetResizeEvent(of T as Widget) {
 
 // What a Overlay's Dismiss event carries.
 class OverlayDismissEvent(of T as Overlay) {
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a Canvas's PointerLockChange event carries.
+class CanvasPointerLockChangeEvent(of T as Canvas) {
+  // The canvas captured the pointer, or gave it back.
+  locked as Bool
+
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }

@@ -6,6 +6,12 @@
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
 import { buildTeapotView, type TeapotViewHandle } from "./view.ts";
+import {
+  canvasClientBox,
+  canvasDpr,
+  commitCanvasWorkerFrame,
+  transferCanvasToWorker,
+} from "../../sdk/gui/canvas-surface.ts";
 
 const WORKER_URL = new URL("./teapot-worker.ts", import.meta.url);
 
@@ -44,7 +50,7 @@ export function create() {
         onFrameDue: () => post({ type: "frame-due" }),
         onResize: (width, height) => {
           if (!view) return;
-          post({ type: "resize", width, height, dpr: view.canvas.dpr() });
+          post({ type: "resize", width, height, dpr: canvasDpr(view.canvas) });
         },
       });
       return { view };
@@ -55,10 +61,11 @@ export function create() {
           post({ type: "run", running: true });
           return;
         }
-        const box = inst.view.canvas.clientBox();
+        const box = canvasClientBox(inst.view.canvas);
         const width = Math.max(1, box.width);
         const height = Math.max(1, box.height);
-        const transfer = inst.view.canvas.transferToWorker(
+        const transfer = transferCanvasToWorker(
+          inst.view.canvas,
           Math.round(width * box.dpr),
           Math.round(height * box.dpr),
         );
@@ -66,7 +73,7 @@ export function create() {
         worker.onmessage = (
           ev: MessageEvent<{ type: "error"; message: string } | { type: "frame" }>,
         ) => {
-          if (ev.data?.type === "frame") inst.view.canvas.workerFrameCommitted();
+          if (ev.data?.type === "frame") commitCanvasWorkerFrame(inst.view.canvas);
           else if (ev.data?.type === "error") inst.view.setError(ev.data.message);
         };
         worker.onerror = (ev) => {

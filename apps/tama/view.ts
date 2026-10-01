@@ -24,6 +24,7 @@ import { computed, effect } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { TamaStore, type TamaFrame } from "./store.ts";
+import { bindCanvasScene } from "../../sdk/gui/canvas-surface.ts";
 
 // ── LCD geometry (backing pixels; CSS shows it at 2×) ─────────────
 const CELL = 5; // LCD pixel pitch (4px pixel + 1px gap)
@@ -112,14 +113,16 @@ function lcdScene(frame: TamaFrame | null): readonly CanvasPrimitive[] {
 }
 
 function lcdView(store: TamaStore): Canvas {
-  return new Canvas()
-    .backing(BW, BH)
-    .pixelated()
-    .w(BW * 2)
-    .h(BH * 2)
-    .rounded(6)
-    .ariaLabel("Tama LCD")
-    .bindScene(computed(() => lcdScene(store.frame.get())));
+  return bindCanvasScene(
+    new Canvas()
+      .backing(BW, BH)
+      .pixelated()
+      .w(BW * 2)
+      .h(BH * 2)
+      .rounded(6)
+      .ariaLabel("Tama LCD"),
+    computed(() => lcdScene(store.frame.get())),
+  );
 }
 
 function deviceButton(store: TamaStore, label: string, btn: 0 | 1 | 2): Button {

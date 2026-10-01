@@ -61,6 +61,7 @@ import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import { Box, Canvas, hexColor as hex } from "../../sdk/gui/toolkit.ts";
 import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
+import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
 
 // The /yore futex ring's data region — the per-round read/write chunk cap for
 // the standalone SAB the worker's VFSFS root mount blocks on (the worker
@@ -606,7 +607,7 @@ export function createExecutorDriver(
             w.postMessage({ type: "servicers-ready" });
             break;
           case "frame":
-            canvasEl?.workerFrameCommitted();
+            if (canvasEl) commitCanvasWorkerFrame(canvasEl);
             break;
           case "ready":
             if (rootless) {
@@ -655,9 +656,9 @@ export function createExecutorDriver(
         vfsDebug: debugFlag("yore.executor.vfsDebug"),
         scrapText: getClipboardText(),
       };
-      let canvasTransfer: ReturnType<Canvas["transferToWorker"]> | null = null;
+      let canvasTransfer: ReturnType<typeof transferCanvasToWorker> | null = null;
       if (canvasEl) {
-        canvasTransfer = canvasEl.transferToWorker(SCREEN_W, SCREEN_H);
+        canvasTransfer = transferCanvasToWorker(canvasEl, SCREEN_W, SCREEN_H);
       }
       if (canvasTransfer) bootMsg.displayPaced = canvasTransfer.displayPaced;
       if (canvasTransfer) postCanvasToWorker(w, canvasTransfer, bootMsg);

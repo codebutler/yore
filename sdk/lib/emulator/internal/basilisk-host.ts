@@ -17,6 +17,7 @@ import { CLIPBOARD_BUFFER_SIZE, writeClipboardBuffer } from "./basilisk-clipboar
 import { CD_CTRL, CD_CTRL_BYTES, CD_MAX_BYTES, CD_OP } from "./basilisk-cd-mailbox.ts";
 import { copyText, getClipboardText as getPcClipboardText } from "../../../system/clipboard.ts";
 import type { Canvas } from "../../../gui/toolkit.ts";
+import { blitCanvasPixels } from "../../../gui/canvas-surface.ts";
 
 export interface BasiliskDirtyBlock {
   index: number;
@@ -128,7 +129,7 @@ export async function startBasiliskEngine({
     if (m.type === "video") {
       screenW = m.w;
       screenH = m.h;
-      canvas.setBacking(m.w, m.h);
+      canvas.backing(m.w, m.h);
     } else if (m.type === "exit") {
       alive = false;
     } else if (m.type === "disk-activity") {
@@ -220,7 +221,7 @@ export async function startBasiliskEngine({
         const pixelCount = screenW * screenH * 4;
         pixelBuf.set(frame.subarray(0, pixelCount));
         const img = new ImageData(pixelBuf.subarray(0, pixelCount), screenW, screenH);
-        canvas.blitPixels(img, 0, 0);
+        blitCanvasPixels(canvas, img, 0, 0);
       }
     }
     raf = requestAnimationFrame(tick);

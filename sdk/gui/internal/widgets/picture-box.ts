@@ -15,7 +15,7 @@ import {
   type Drawing,
 } from "../drawing.ts";
 import { Box } from "./box.ts";
-import { Canvas, canvasPainting } from "./canvas.ts";
+import { Canvas, canvasModes, canvasPainting } from "./canvas.ts";
 import { Image } from "./image.ts";
 import { Framed } from "./framed.ts";
 import { colorPaint, foregroundColor } from "./widget.ts";
@@ -62,7 +62,7 @@ export class PictureBox extends Framed {
   /** Makes an empty picture box with a border. */
   constructor() {
     const picture = new Image().absolute().inset(0).fill().hidden(true);
-    const canvas = new Canvas().absolute().inset(0).fill().resolution("device");
+    const canvas = canvasModes(new Canvas().absolute().inset(0).fill()).resolution("device");
     const face = new Box().absolute().inset(0).boxBorder().noPointer().children([picture, canvas]);
     super(face, new Box());
     this.#picture = picture;
@@ -295,7 +295,7 @@ export class PictureBox extends Framed {
     }
     if (this.#route === "unset") return;
     const { width, height } = this.#size;
-    this.#canvas.scene(
+    canvasModes(this.#canvas).scene(
       drawingScene(this.#drawing, (c) => colorPaint(c ?? foregroundColor())),
       width,
       height,

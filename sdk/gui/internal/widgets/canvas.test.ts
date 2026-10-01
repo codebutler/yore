@@ -4,46 +4,57 @@ import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Canvas } from "./canvas.ts";
 import { accentColor, rgbColor } from "./widget.ts";
 import type { CanvasPixels } from "../../../platform/renderer/canvas-values-contract.ts";
+import {
+  canvasBlitTarget,
+  canvasScene,
+  canvasCameraSurface,
+  canvasClientBox,
+  canvasMeasureText,
+  canvasPixelEditor,
+  canvasResolution,
+  commitCanvasWorkerFrame,
+  mirrorWindowOnCanvas,
+  onCanvasWorkerFrameDue,
+  stopCanvasMirror,
+  transferCanvasToWorker,
+} from "../../canvas-surface.ts";
 
 test("Canvas retains sectors, ordered dither, and text as closed scene data", () => {
   const ink = accentColor(0.8);
   const paper = rgbColor(250, 250, 248);
-  const canvas = new Canvas()
-    .backing(320, 240)
-    .resolution("device")
-    .scene([
-      {
-        type: "sector",
-        center: [160, 120],
-        innerRadius: 32,
-        outerRadius: 96,
-        startAngle: 0,
-        endAngle: Math.PI / 2,
-        fill: colorPaint(ink),
-        dither: { density: 0.625, surface: colorPaint(paper) },
-        stroke: colorPaint(paper),
-        strokeWidth: 1.5,
-        fillOpacity: 0.45,
-      },
-      {
-        type: "rectangle",
-        origin: [20, 20],
-        size: [240, 36],
-        fill: colorPaint(paper),
-        stroke: colorPaint(ink),
-        strokeWidth: 1,
-      },
-      {
-        type: "text",
-        at: [160, 120],
-        text: "Documents",
-        color: colorPaint(ink),
-        size: 14,
-        family: "display",
-        weight: "bold",
-        align: "center",
-      },
-    ]);
+  const canvas = canvasScene(canvasResolution(new Canvas().backing(320, 240), "device"), [
+    {
+      type: "sector",
+      center: [160, 120],
+      innerRadius: 32,
+      outerRadius: 96,
+      startAngle: 0,
+      endAngle: Math.PI / 2,
+      fill: colorPaint(ink),
+      dither: { density: 0.625, surface: colorPaint(paper) },
+      stroke: colorPaint(paper),
+      strokeWidth: 1.5,
+      fillOpacity: 0.45,
+    },
+    {
+      type: "rectangle",
+      origin: [20, 20],
+      size: [240, 36],
+      fill: colorPaint(paper),
+      stroke: colorPaint(ink),
+      strokeWidth: 1,
+    },
+    {
+      type: "text",
+      at: [160, 120],
+      text: "Documents",
+      color: colorPaint(ink),
+      size: 14,
+      family: "display",
+      weight: "bold",
+      align: "center",
+    },
+  ]);
 
   expect(canvas.snapshot()).toMatchObject({
     kind: "canvas",
@@ -78,12 +89,9 @@ test("Canvas retains sectors, ordered dither, and text as closed scene data", ()
 });
 
 test("device-resolution scenes keep CSS backing and scene size in one content snapshot", () => {
-  const canvas = new Canvas()
-    .resolution("device")
-    .backing(320, 240)
-    .scene([
-      { type: "circle", center: [160, 120], radius: 40, fill: colorPaint(rgbColor(0, 0, 0)) },
-    ]);
+  const canvas = canvasScene(canvasResolution(new Canvas(), "device").backing(320, 240), [
+    { type: "circle", center: [160, 120], radius: 40, fill: colorPaint(rgbColor(0, 0, 0)) },
+  ]);
 
   expect(canvas.snapshot().state.content).toMatchObject({
     canvasScene: { width: 320, height: 240, resolution: "device" },
@@ -124,9 +132,9 @@ test("Canvas claims narrow pixel blitting through renderer commands", () => {
   );
   canvas.mount(renderer, "imperative-canvas");
 
-  canvas.blitTarget().blitPixels(pixels, 0, 0);
-  canvas.blitTarget().blitPixels(pixels, 0, 0, undefined, { width: 320, height: 180 });
-  expect(canvas.clientBox()).toEqual({ width: 320, height: 180, dpr: 2 });
+  canvasBlitTarget(canvas).blitPixels(pixels, 0, 0);
+  canvasBlitTarget(canvas).blitPixels(pixels, 0, 0, undefined, { width: 320, height: 180 });
+  expect(canvasClientBox(canvas)).toEqual({ width: 320, height: 180, dpr: 2 });
   expect(renderer.commands).toEqual([
     {
       type: "canvas-surface",
@@ -168,7 +176,7 @@ test("Canvas exposes Paint operations as a closed pixel-editor capability", () =
     },
   );
   canvas.mount(renderer, "pixel-editor");
-  const editor = canvas.pixelEditor();
+  const editor = canvasPixelEditor(canvas);
   editor.fill("#ffffff");
   editor.stampLine(1, 2, 3, 4, "#000000", 1);
   editor.strokeRect(1, 2, 3, 4, "#000000", 1);
@@ -196,8 +204,11 @@ test("Canvas routes text metrics and camera overlays through closed commands", (
   renderer.commandResults.push({ type: "canvas-text-width", width: 137.25 }, { type: "none" });
   canvas.mount(renderer, "semantic-canvas");
 
-  expect(canvas.measureText("MINES", 20, "display", "bold")).toBe(137.25);
-  canvas.cameraSurface().overlay(colorPaint(accentColor(0.35)), "screen", { step: 2, height: 1 });
+  expect(canvasMeasureText(canvas, "MINES", 20, "display", "bold")).toBe(137.25);
+  canvasCameraSurface(canvas).overlay(colorPaint(accentColor(0.35)), "screen", {
+    step: 2,
+    height: 1,
+  });
   expect(renderer.commands.map((command) => command.action)).toEqual([
     {
       type: "measure-text",
@@ -257,10 +268,10 @@ test("Canvas reports a worker-drawn frame as a commit the renderer can resample"
   canvas.mount(renderer, "worker-canvas");
 
   // Only a worker surface has frames the main thread cannot see.
-  expect(() => canvas.workerFrameCommitted()).toThrow();
+  expect(() => commitCanvasWorkerFrame(canvas)).toThrow();
 
-  canvas.transferToWorker(64, 48);
-  canvas.workerFrameCommitted();
+  transferCanvasToWorker(canvas, 64, 48);
+  commitCanvasWorkerFrame(canvas);
   expect(renderer.commands.at(-1)).toEqual({
     type: "canvas-surface",
     id: canvas.id,
@@ -273,7 +284,7 @@ test("Canvas forwards each renderer frame callback to onWorkerFrameDue", () => {
   const renderer = new RecordingRenderer();
   const canvas = new Canvas();
   let due = 0;
-  canvas.onWorkerFrameDue(() => due++);
+  onCanvasWorkerFrameDue(canvas, () => due++);
   canvas.mount(renderer, "worker-frame-callback");
 
   renderer.emit({ type: "canvas-worker-frame", id: canvas.id });
@@ -293,16 +304,16 @@ test("Canvas mirrors another window by frame identity and releases it", () => {
   );
   canvas.mount(renderer, "window-mirror");
 
-  expect(canvas.mirrorWindow(7 as never, 240, 160)).toEqual({ width: 240, height: 120 });
+  expect(mirrorWindowOnCanvas(canvas, 7 as never, 240, 160)).toEqual({ width: 240, height: 120 });
   expect(renderer.commands.at(-1)).toEqual({
     type: "canvas-surface",
     id: canvas.id,
     action: { type: "mirror-window", frameId: 7, maxWidth: 240, maxHeight: 160 },
   });
-  canvas.stopMirror();
+  stopCanvasMirror(canvas);
   expect(renderer.commands.at(-1)).toMatchObject({ action: { type: "stop-mirror" } });
   // A window the renderer cannot mirror (hosts off, gone) reports null.
-  expect(canvas.mirrorWindow(7 as never, 240, 160)).toBeNull();
+  expect(mirrorWindowOnCanvas(canvas, 7 as never, 240, 160)).toBeNull();
   canvas.dispose();
 });
 

@@ -27,6 +27,7 @@ import { mountSequencer, type SequencerHandle } from "./sequencer.ts";
 import type { AmpStore, VizMode } from "./store.ts";
 import type { Track } from "./amp-model.ts";
 import type { AmpMidi } from "./backend.ts";
+import { canvasClientBox, canvasResolution, canvasScene } from "../../sdk/gui/canvas-surface.ts";
 
 const NOW_PLAYING_SEPARATOR = "   •   ";
 const STEP_MS = 350;
@@ -304,8 +305,8 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     vizTrail = [];
     const canvas = vizCanvas;
     if (canvas) {
-      const box = canvas.clientBox();
-      if (box.width > 0 && box.height > 0) canvas.scene([], box.width, box.height);
+      const box = canvasClientBox(canvas);
+      if (box.width > 0 && box.height > 0) canvasScene(canvas, [], box.width, box.height);
     }
     if (barPeaks && barPeakVel && barPeakHold) {
       barPeaks.fill(0);
@@ -317,13 +318,13 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   function ensureVizCanvas(): void {
     const canvas = vizCanvas;
     if (!canvas) return;
-    const box = canvas.clientBox();
+    const box = canvasClientBox(canvas);
     if (box.width === 0) return;
     const wantW = Math.round(box.width * box.dpr);
     const wantH = Math.round(box.height * box.dpr);
     if (wantW === vizBackingW && wantH === vizBackingH) return;
-    canvas.setBacking(wantW, wantH);
-    canvas.resolution("device");
+    canvas.backing(wantW, wantH);
+    canvasResolution(canvas, "device");
     vizBackingW = wantW;
     vizBackingH = wantH;
     // Scene coordinates are CSS pixels; the renderer owns device-pixel backing.
@@ -333,7 +334,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     const canvas = vizCanvas;
     if (!canvas || !hasAnalysers()) return;
     ensureVizCanvas();
-    const box = canvas.clientBox();
+    const box = canvasClientBox(canvas);
     const W = box.width;
     const H = box.height;
     const drawColor = rgbColor(40, 70, 140, 0.85);
@@ -445,7 +446,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
         ...vizTrail.map((item) => ({ ...item, age: item.age + 1 })),
       ].slice(0, 60);
     }
-    canvas.scene(primitives, W, H);
+    canvasScene(canvas, primitives, W, H);
   }
 
   function startViz(): void {
@@ -466,8 +467,8 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     vizTrail = [];
     const canvas = vizCanvas;
     if (canvas) {
-      const box = canvas.clientBox();
-      if (box.width > 0 && box.height > 0) canvas.scene([], box.width, box.height);
+      const box = canvasClientBox(canvas);
+      if (box.width > 0 && box.height > 0) canvasScene(canvas, [], box.width, box.height);
     }
   }
 

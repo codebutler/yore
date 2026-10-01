@@ -5,6 +5,7 @@
 import { Canvas, EmptyState, windowColor, type Window } from "../../sdk/gui/toolkit.ts";
 import { effect } from "../../sdk/std/signal.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { onCanvasWorkerFrameDue } from "../../sdk/gui/canvas-surface.ts";
 
 export interface TeapotViewOpts {
   /** A left-button drag moved by (dx, dy) CSS pixels. */
@@ -27,33 +28,35 @@ export interface TeapotViewHandle {
 
 function teapotView(cx: ViewCx, opts: TeapotViewOpts): TeapotViewHandle {
   let dragging = false;
-  const canvas = new Canvas()
-    .fill()
-    .display("block")
-    .tabIndex(-1)
-    .noOutline()
-    // The worker's GL context is created with alpha: false.
-    .opaque()
-    .cursor("grab")
-    .onPointerStream({
-      capture: true,
-      onDown: (s) => {
-        if (s.button !== 0) return;
-        dragging = true;
-        s.preventDefault();
-      },
-      onMove: (s) => {
-        if (dragging) opts.onOrbit(s.movementX, s.movementY);
-      },
-      onUp: () => {
-        dragging = false;
-      },
-      onCancel: () => {
-        dragging = false;
-      },
-    })
-    .onResize(({ width, height }) => opts.onResize(width, height))
-    .onWorkerFrameDue(opts.onFrameDue);
+  const canvas = onCanvasWorkerFrameDue(
+    new Canvas()
+      .fill()
+      .display("block")
+      .tabIndex(-1)
+      .noOutline()
+      // The worker's GL context is created with alpha: false.
+      .opaque()
+      .cursor("grab")
+      .onPointerStream({
+        capture: true,
+        onDown: (s) => {
+          if (s.button !== 0) return;
+          dragging = true;
+          s.preventDefault();
+        },
+        onMove: (s) => {
+          if (dragging) opts.onOrbit(s.movementX, s.movementY);
+        },
+        onUp: () => {
+          dragging = false;
+        },
+        onCancel: () => {
+          dragging = false;
+        },
+      })
+      .onResize(({ width, height }) => opts.onResize(width, height)),
+    opts.onFrameDue,
+  );
 
   const error = new EmptyState().hidden();
   const root = cx.window;

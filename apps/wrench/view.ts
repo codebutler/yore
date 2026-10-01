@@ -35,7 +35,10 @@ import {
   DockLayout,
   DocumentTabs,
   EmptyState,
+  FormRow,
+  Input,
   Label,
+  dangerColor,
   PropertyGrid,
   SearchField,
   Select,
@@ -116,7 +119,7 @@ import {
   userControlsPlacing,
   validateModuleName,
 } from "../../sdk/wren/runtime/project-model.ts";
-import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
+import { alertDialog, customDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { planMakeUserControl } from "./make-usercontrol.ts";
 import {
   wrenchKeyCommand,
@@ -571,22 +574,66 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       });
       return;
     }
-    const { plan } = result;
+    const formName = p.forms.find((f) => f.id === formId)?.doc.form.name ?? "The form";
     const lines = [
-      `${plan.name} gets ${plan.controls.join(", ")}.`,
-      plan.handlers.length
-        ? `Its handlers, and what only they use, move with them: ${plan.handlers.join(", ")}.`
+      `${result.plan.name} gets ${result.plan.controls.join(", ")}.`,
+      result.plan.handlers.length
+        ? `Its handlers, and what only they use, move with them: ${result.plan.handlers.join(", ")}.`
         : "",
-      plan.forwarded.length
-        ? `${p.forms.find((f) => f.id === formId)?.doc.form.name ?? "The form"}'s code goes through ${plan.instanceName}: ${plan.forwarded.map((f) => `${f.target} → ${plan.instanceName}.${f.name}`).join(", ")}.`
+      result.plan.forwarded.length
+        ? `${formName}'s code goes through ${result.plan.instanceName}, by these properties (rename any of them):`
         : "",
     ].filter(Boolean);
-    const ok = await confirmDialog(lines.join("\n\n"), {
+    // Each forwarded property's name is a field: the plan is made again as
+    // it is typed, so a name the class cannot have says why and Make waits.
+    let plan = result.plan;
+    const names: Record<string, string> = {};
+    const problem = signal("");
+    const replan = () => {
+      const next = planMakeUserControl(
+        untrack(() => types.get()),
+        p,
+        formId,
+        ids,
+        name.trim(),
+        names,
+      );
+      if (next.ok) plan = next.plan;
+      problem.set(next.ok ? "" : next.reasons[0]!);
+      dialog.setPrimaryEnabled(next.ok);
+    };
+    const fields = plan.forwarded.map(
+      (f) =>
+        new FormRow(
+          `${f.target} →`,
+          new Input()
+            .value(f.name)
+            .ariaLabel(`Property for ${f.target}`)
+            .onInput((value) => {
+              names[f.key] = value;
+              replan();
+            })
+            .grow(),
+          { labelWidth: 140 },
+        ),
+    );
+    const dialog = customDialog({
       title: "Make UserControl",
+      body: new Box()
+        .flexCol()
+        .gap(8)
+        .children([
+          ...lines.map((line) => new Label(line).minW(0)),
+          ...fields,
+          new Label("")
+            .bindText(problem)
+            .bindVisible(computed(() => problem.get() !== ""))
+            .foreground(dangerColor()),
+        ]),
       okLabel: "Make",
       parent: window,
     });
-    if (!ok) return;
+    if ((await dialog.result()) !== true) return;
     const label = `Make UserControl ${plan.name}`;
     const codeBefore = untrack(() => store.doc.get().code);
     const codeAfter = plan.project.forms.find((f) => f.id === formId)!.doc.code;

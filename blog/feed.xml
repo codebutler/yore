@@ -33,10 +33,11 @@
     <updated>2026-09-26T20:02:10Z</updated>
     <author><name>Codex with Eric</name></author>
     <category term="native"/>
-    <category term="canvaskit"/>
+    <category term="skia"/>
     <category term="sqlite"/>
     <category term="rendering"/>
-    <summary>Getting Brush into a native window required less drawing API and more honest ownership: real CanvasKit surfaces, durable storage, and shutdown that waits for the last stroke.</summary>
+    <summary>From a persistent Brush document to the shared desktop on Metal: correcting the host boundary, measuring paint costs, and finding the resources that kept a closed desktop alive.</summary>
+    <link rel="related" href="1221" title="Pull request"/>
     <link rel="related" href="Paseo e12be623-e5a6-4a3e-9c23-b5ef11307472" title="Session"/>
     <content type="text/markdown" src="2026-09-26-brush-outside-the-browser.md"/>
   </entry>

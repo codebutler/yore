@@ -1,0 +1,46 @@
+apps/wrench/language-provider.ts
+  s_4086329d1bda4c::t_64df537f082a5f 446-453
+  s_4086329d1bda4c::t_cd2932e9a76b25 454
+sdk/wren/gen/program.ts
+  s_4086329d1bda4c::t_ea7f3c816c5009 1426-1428
+sdk/wren/bindings/designer.ts
+  s_4086329d1bda4c::t_ea7f3c816c5009 64-66
+sdk/wren/runtime/controls/widget-control.ts
+  s_4086329d1bda4c::t_7fdb31d26887d4 540-572,579-580,583-587,589-590,596-599
+sdk/wren/runtime/prelude.ts
+  s_4086329d1bda4c::t_64df537f082a5f 276-279,281,1014
+sdk/wren/runtime/run-view.ts
+  s_4086329d1bda4c::t_cd2932e9a76b25 294-298
+  s_4086329d1bda4c::t_5c6a5907f61f90 124,275-288,291-293,355,598,600-601
+sdk/wren/generated/designer/ListDetail.ts
+  s_4086329d1bda4c::t_b486ecd3f5752d 29,38
+sdk/wren/runtime/test-run.ts
+  s_4086329d1bda4c::t_cd2932e9a76b25 737-754
+sdk/wren/runtime/shared-handlers.test.ts
+  s_4086329d1bda4c::t_3d5577de68cf40 242-261
+sdk/wren/gen/ir.ts
+  s_4086329d1bda4c::t_ea7f3c816c5009 193-195
+sdk/wren/runtime/runtime.ts
+  s_4086329d1bda4c::t_64df537f082a5f 1642-1650,1674-1676,1681,1912-1914
+sdk/wren/generated/designer/SplitView.ts
+  s_4086329d1bda4c::t_b486ecd3f5752d 29,38
+sdk/wren/runtime/run-view.test.ts
+  s_4086329d1bda4c::t_b3cf11d19736da 9,245-282
+  s_4086329d1bda4c::t_8c046d55ba1da2 283-284
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "fed6ab68dce7ff0f900c46c004eb32a5edfec765",
+  "prompts": {},
+  "sessions": {
+    "s_4086329d1bda4c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f6cb0132-d760-4e8f-8fc5-e292f1aacf22",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

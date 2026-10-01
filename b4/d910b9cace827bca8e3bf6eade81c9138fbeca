@@ -1,0 +1,22 @@
+docs/superpowers/plans/2026-10-01-document-layout-phase1-split-core.md
+  s_c4b48ba8b8282d::t_2a268990689d93 1-1377
+  s_c4b48ba8b8282d::t_c2c5dbd95453fa 1378-1401
+docs/superpowers/specs/2026-10-01-document-layout-design.md
+  s_c4b48ba8b8282d::t_1707e9359ed423 48,59,61,351
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "b4d910b9cace827bca8e3bf6eade81c9138fbeca",
+  "prompts": {},
+  "sessions": {
+    "s_c4b48ba8b8282d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35ce4a2d-c7af-4e97-af81-8e1ad377de96",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

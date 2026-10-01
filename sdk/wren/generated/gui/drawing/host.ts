@@ -143,6 +143,12 @@ export const bindings: readonly ServiceBinding[] = [
           opt(a.stops),
           opt(a.tile),
         ),
+      halftone: (a, _c) =>
+        M.Gradient.halftone(
+          revive(T_Color, a.color),
+          a.density,
+          a.surface == null ? undefined : revive(T_Color, a.surface),
+        ),
     },
   }),
   implement(D.Dash, {

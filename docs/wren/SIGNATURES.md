@@ -1140,7 +1140,7 @@ An item from ANOTHER strip of the same kind dropped here: before `target` (after
 
 ## Gradient (value, import "gui/drawing")
 
-Colours blended along a line, around a centre or across a circle: a paint's shader (`paint.shader(…)`).
+Colours blended along a line, around a centre or across a circle, or mixed in a halftone: a paint's shader (`paint.shader(…)`).
 
 - `static linear(_,_,_,_,_)` → `gui/drawing.Gradient.linear` — `linear(x0 as Num, y0 as Num, x1 as Num, y1 as Num, colors as List(of Color)) as Gradient`. Colours along the line from x0, y0 to x1, y1.
 - `static linear(_,_,_,_,_,_)` → `gui/drawing.Gradient.linear` — `linear(x0 as Num, y0 as Num, x1 as Num, y1 as Num, colors as List(of Color), stops as List(of Num)) as Gradient`. Colours along the line from x0, y0 to x1, y1.
@@ -1155,6 +1155,8 @@ Colours blended along a line, around a centre or across a circle: a paint's shad
 - `static conical(_,_,_,_,_,_,_)` → `gui/drawing.Gradient.conical` — `conical(x0 as Num, y0 as Num, r0 as Num, x1 as Num, y1 as Num, r1 as Num, colors as List(of Color)) as Gradient`. Colours between two circles: the one at x0, y0 of radius r0 and the one at x1, y1 of radius r1.
 - `static conical(_,_,_,_,_,_,_,_)` → `gui/drawing.Gradient.conical` — `conical(x0 as Num, y0 as Num, r0 as Num, x1 as Num, y1 as Num, r1 as Num, colors as List(of Color), stops as List(of Num)) as Gradient`. Colours between two circles: the one at x0, y0 of radius r0 and the one at x1, y1 of radius r1.
 - `static conical(_,_,_,_,_,_,_,_,_)` → `gui/drawing.Gradient.conical` — `conical(x0 as Num, y0 as Num, r0 as Num, x1 as Num, y1 as Num, r1 as Num, colors as List(of Color), stops as List(of Num), tile as "clamp" or "repeat" or "mirror" or "decal") as Gradient`. Colours between two circles: the one at x0, y0 of radius r0 and the one at x1, y1 of radius r1.
+- `static halftone(_,_)` → `gui/drawing.Gradient.halftone` — `halftone(color as Color, density as Num) as Gradient`. Two colours mixed in a 4×4 ordered-dither halftone: `color` on `density` (0 to 1) of the pixels, `surface` (clear unless given) on the rest, one cell per pixel.
+- `static halftone(_,_,_)` → `gui/drawing.Gradient.halftone` — `halftone(color as Color, density as Num, surface as Color) as Gradient`. Two colours mixed in a 4×4 ordered-dither halftone: `color` on `density` (0 to 1) of the pixels, `surface` (clear unless given) on the rest, one cell per pixel.
 
 ## PathEffect (value, import "gui/drawing")
 

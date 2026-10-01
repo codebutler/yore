@@ -107,7 +107,7 @@ let gradientSpec: (g: Gradient) => ShaderSpec;
 let gradientOf: (spec: ShaderSpec) => Gradient;
 
 /**
- * Colours blended along a line, around a centre or across a circle: a paint's shader (`paint.shader(…)`).
+ * Colours blended along a line, around a centre or across a circle, or mixed in a halftone: a paint's shader (`paint.shader(…)`).
  *
  * `stops` are where each colour sits, 0 to 1 (spread evenly when not
  * given); `tile` says what happens past the ends.
@@ -226,6 +226,30 @@ export class Gradient {
       r1: finite(r1, "r1"),
       ...stopsOf(colors, stops),
       tile,
+    });
+  }
+
+  /**
+   * Two colours mixed in a 4×4 ordered-dither halftone: `color` on `density` (0 to 1) of the pixels, `surface` (clear unless given) on the rest, one cell per pixel.
+   *
+   * The pattern is the classic Bayer halftone of a one-bit screen, fixed to
+   * the canvas's pixels rather than to the shape, so neighbouring shapes'
+   * dots line up.
+   *
+   * @example
+   * ```wren
+   * import "gui/drawing" for Gradient, Paint
+   * import "std/color" for Color
+   * var shade = Paint.new().shader(Gradient.halftone(Color.accent, 0.5, Color.window))
+   * System.print(shade.getAlpha()) //> 1
+   * ```
+   */
+  static halftone(color: Color, density: number, surface?: Color): Gradient {
+    return gradientOf({
+      kind: "halftone",
+      color: color.toString(),
+      surface: surface ? surface.toString() : null,
+      density: Math.max(0, Math.min(1, finite(density, "density"))),
     });
   }
 }

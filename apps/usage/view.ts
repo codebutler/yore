@@ -21,10 +21,8 @@ import {
   accentColor as accent,
   foregroundColor as fg,
   windowColor as bgWindow,
-  rgbColor as rgb,
-  type CanvasPrimitive,
 } from "../../sdk/gui/toolkit.ts";
-import { signal, computed } from "../../sdk/std/signal.ts";
+import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import { prefersDark } from "../../sdk/gui/color-scheme.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
@@ -51,7 +49,8 @@ import {
   scan,
 } from "./store.ts";
 import { now } from "../../sdk/std/time.ts";
-import { bindCanvasScene, canvasResolution, colorPaint } from "../../sdk/gui/canvas-surface.ts";
+import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
+import { chartFrame } from "./chart-frame.ts";
 
 const MAX_DEPTH = 5;
 
@@ -265,81 +264,30 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
     .relative();
 
   // ── sunburst ──
+  // The rings draw in the chart's painter worker (chart-worker.ts): post it
+  // a frame whenever what it shows changes, and ask for a Paint. Its size is
+  // kept here only for hit testing, in the same CSS pixels it draws in.
   const chartSize = signal({ w: 1, h: 1 });
-  const chartScene = computed<readonly CanvasPrimitive[]>(() => {
-    const size = chartSize.get();
-    const list = arcs.get();
-    const focus = focusNode.get();
-    const hov = hovered.get();
-    const sel = selected.get();
-    const dark = prefersDark(cx.window.requireEnvironment());
-    if (!focus) return [];
-    const geom = sunburstGeom(size.w, size.h, MAX_DEPTH);
-    const gapColor = dark ? rgb(28, 28, 28) : rgb(255, 255, 255);
-    const primitives: CanvasPrimitive[] = [];
-    for (const a of list) {
-      const [red, green, blue] = a.color;
-      const rIn = geom.r0 + (a.ring - 1) * geom.ringW;
-      const rOut = rIn + geom.ringW - 1;
-      const isHov = hov != null && (a.node.path === hov || a.node.path.startsWith(hov + "/"));
-      const isSel =
-        sel != null &&
-        sel !== focus.path &&
-        (a.node.path === sel || a.node.path.startsWith(sel + "/"));
-      primitives.push({
-        type: "sector",
-        center: [geom.cx, geom.cy],
-        innerRadius: rIn,
-        outerRadius: rOut,
-        startAngle: a.a0,
-        endAngle: a.a1,
-        fill: colorPaint(rgb(red, green, blue)),
-        dither: { density: a.density, surface: colorPaint(gapColor) },
-        stroke: colorPaint(isSel ? (dark ? rgb(255, 255, 255) : rgb(0, 0, 0)) : gapColor),
-        strokeWidth: isSel ? 1.5 : 1,
-        fillOpacity: hov == null || isHov ? 1 : 0.45,
-      });
-    }
-    // Hub: the focus total (click to go back up).
-    const name = focus.name || focus.path;
-    const ink = dark ? rgb(238, 238, 238) : rgb(34, 34, 34);
-    primitives.push(
-      {
-        type: "circle",
-        center: [geom.cx, geom.cy],
-        radius: geom.r0 - 2,
-        fill: colorPaint(dark ? rgb(42, 42, 42) : rgb(244, 244, 244)),
-        stroke: colorPaint(dark ? rgb(85, 85, 85) : rgb(200, 200, 200)),
-        strokeWidth: 1,
-      },
-      {
-        type: "text",
-        at: [geom.cx, geom.cy - 3],
-        text: name.length > 18 ? name.slice(0, 17) + "…" : name,
-        color: colorPaint(ink),
-        size: 14,
-        family: "display",
-        align: "center",
-      },
-      {
-        type: "text",
-        at: [geom.cx, geom.cy + 12],
-        text: formatBytes(focus.size),
-        color: colorPaint(ink),
-        size: 13,
-        family: "display",
-        align: "center",
-      },
+  const chart = new Canvas()
+    .grow()
+    .minH(0)
+    .minW(0)
+    .onResize(({ width, height }) => {
+      chartSize.set({ w: Math.max(1, Math.round(width)), h: Math.max(1, Math.round(height)) });
+    });
+  const chartWorker = canvasPainterWorker(chart, new URL("./chart-worker.ts", import.meta.url));
+  effect(() => {
+    chartWorker.post(
+      chartFrame(
+        arcs.get(),
+        focusNode.get(),
+        hovered.get(),
+        selected.get(),
+        prefersDark(cx.window.requireEnvironment()),
+        MAX_DEPTH,
+      ),
     );
-    return primitives;
-  });
-  const chart = bindCanvasScene(
-    canvasResolution(new Canvas().grow().minH(0).minW(0), "device"),
-    chartScene,
-  ).onResize(({ width, height }) => {
-    const next = { w: Math.max(1, Math.round(width)), h: Math.max(1, Math.round(height)) };
-    chart.backing(next.w, next.h);
-    chartSize.set(next);
+    chart.refresh();
   });
 
   function chartHit(x: number, y: number): SunburstArc | "hub" | null {

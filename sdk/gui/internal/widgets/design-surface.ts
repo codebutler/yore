@@ -26,19 +26,18 @@ import {
 import { perfPhase } from "../../../platform/perf-debug.ts";
 import { Sizing, type AxisSizing, type SizingMode } from "../../sizing.ts";
 import { Box } from "./box.ts";
-import { Canvas, canvasModes } from "./canvas.ts";
 import { Label } from "./label.ts";
 import { SelectionMarquee } from "./selection-marquee.ts";
+import { VectorCanvas } from "./vector-canvas.ts";
 import {
   Widget,
   accentColor,
   foregroundColor,
-  colorPaint,
   windowColor,
   type PointerSample,
   type RightClickSample,
 } from "./widget.ts";
-import type { CanvasPrimitive } from "../../../platform/renderer/types.ts";
+import type { VectorCanvasPoint } from "../../../platform/renderer/vector-canvas-contract.ts";
 
 export type {
   DesignItem,
@@ -184,7 +183,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
   #parents: Map<string, string | null> = new Map();
   /** The items with flowed ones at their laid-out place (see #view). */
   #viewCache: readonly DesignItem[] | null = null;
-  #gridView = new Canvas().absolute().left(0).top(0).noPointer();
+  #gridView = new VectorCanvas().absolute().left(0).top(0).noPointer();
   #itemsView = new Box().absolute().inset(0);
   #chrome = new Box().absolute().inset(0).z(1).noPointer();
   #capture = new Box().absolute().inset(0).z(2).touchAction("none");
@@ -906,24 +905,36 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
         );
     }
   }
+  // The dots are one path (a 1×1 square each) on a vector canvas: a single
+  // node, and the theme colour stays a token the renderer resolves, so a
+  // dark-mode or accent change repaints them.
   #paintGrid(): void {
-    const primitives: CanvasPrimitive[] = [];
+    const { width, height } = this.#size;
+    const dots: (readonly VectorCanvasPoint[])[] = [];
     if (this.#showGrid && this.#grid > 0) {
-      for (let y = 0; y < this.#size.height; y += Math.max(2, this.#grid))
-        for (let x = 0; x < this.#size.width; x += Math.max(2, this.#grid))
-          primitives.push({
-            type: "rectangle",
-            origin: [x, y],
-            size: [1, 1],
-            fill: colorPaint(foregroundColor(0.25)),
-          });
+      const step = Math.max(2, this.#grid);
+      for (let y = 0; y < height; y += step)
+        for (let x = 0; x < width; x += step)
+          dots.push([
+            { x, y },
+            { x: x + 1, y },
+            { x: x + 1, y: y + 1 },
+            { x, y: y + 1 },
+          ]);
     }
     this.#gridView
-      .w(this.#size.width)
-      .h(this.#size.height)
-      .backing(this.#size.width, this.#size.height)
-      .hidden(!this.#showGrid);
-    canvasModes(this.#gridView).scene(primitives);
+      .w(width)
+      .h(height)
+      .hidden(!this.#showGrid)
+      .scene({
+        width,
+        height,
+        appearance: "plain",
+        content: dots.length
+          ? [{ kind: "path", rings: dots, paint: { type: "solid", color: foregroundColor(0.25) } }]
+          : [],
+        overlay: [],
+      });
   }
   #cancel(): void {
     const gesture = this.#gesture;

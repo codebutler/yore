@@ -10,7 +10,7 @@ pieces. **It does not plan or schedule the rewrites themselves.**
 Decisions are listed in §5. In short:
 - There is no launcher or data back-compat.
 - Twins are one project with two entries.
-- Hearts and Solitaire are replaced by one new Card Games app.
+- Hearts and Solitaire are replaced by one new Shuffle app.
 - Escape in a windowed toy game quits.
 - Known bugs are fixed and listed.
 - The gaps are built after the post-G5 release PR.
@@ -192,9 +192,9 @@ close hides).
 
 ### 1.3 Widget games (hearts, solitaire, reversi, egg)
 
-Hearts and Solitaire are removed. A new **Card Games** app
-(`card-games`) holds both games (decision 3, §5). Their inventories stay
-separate because each is behaviour Card Games must match. The storage keys
+Hearts and Solitaire are removed. A new **Shuffle** app
+(`shuffle`) holds both games (decision 3, §5). Their inventories stay
+separate because each is behaviour Shuffle must match. The storage keys
 listed below are facts about the TS apps; nothing is imported from them.
 
 None has a twin, networking, verbs, scheme or file types, and none has a
@@ -322,7 +322,7 @@ committed) built a one-form project with `parseProject` and ran it through
   - Tetris: resources (B3).
   - Twin halves: B2, plus pointer pass-through (B4) and obstacle
     identity/shade (B5).
-  - Chopper, Card Games and Egg: audio voices (B6).
+  - Chopper, Shuffle and Egg: audio voices (B6).
   - Chopper's networking: the room namespace part of B1.
 
 ---
@@ -416,7 +416,7 @@ size: S ≤ 1 day, M a few days.
 
 - **Need:**
   - Chopper's rotor: a looped noise whose gain and cutoff follow speed.
-  - Filtered or pink noise one-shots for Card Games, Chopper and Glider.
+  - Filtered or pink noise one-shots for Shuffle, Chopper and Glider.
 - **Design:**
   - `ToneOptions` gains `filter: { type, freq, endFreq, q }` and `noise:
     "white" | "pink"`.
@@ -466,7 +466,7 @@ rewrite schedule.
 | Game(s) | Needs |
 |---|---|
 | Reversi, Glider, Pinball, Asteroids, the windowed toy games | A1, B1 |
-| Card Games (`card-games`) | A1, B1, B6 |
+| Shuffle (`shuffle`) | A1, B1, B6 |
 | Toy twins | B2, B4, B5 |
 | Tetris | B3 |
 | Chopper | B1 (namespace), B6 |
@@ -485,8 +485,8 @@ rewrite schedule.
      format migrations rule.
 2. **Twins:** one project, two entries (B2). Desktop and window are two
    faces of one app.
-3. **Hearts and Solitaire are removed.** A single new **Card Games** app
-   (`card-games` / "Card Games") holds Hearts and Solitaire's four variants
+3. **Hearts and Solitaire are removed.** A single new **Shuffle** app
+   (`shuffle` / "Shuffle") holds Hearts and Solitaire's four variants
    and opens the last game played. `cards` stays the address book. It needs
    no gap beyond A1, B1 and B6: `gui/card-table` covers both games.
 4. **Escape in a windowed toy game quits** the app, like closing its

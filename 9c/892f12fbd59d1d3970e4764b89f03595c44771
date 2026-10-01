@@ -1,0 +1,32 @@
+apps/wrench/sample-catalog.ts
+  s_5565e106dc5a2c::t_3fbebc57c58fb5 274-276,278
+  s_5565e106dc5a2c::t_1b032df13b805b 273
+  s_5565e106dc5a2c::t_960b8c66c18e5d 277
+apps/wrench/samples.test.ts
+  s_5565e106dc5a2c::t_3fbebc57c58fb5 96
+  s_5565e106dc5a2c::t_4def026ff065cb 1534-1556
+apps/wrench/samples/flashcards.wrench
+  s_5565e106dc5a2c::t_c4627afd2c3a92 1-5,7-16,18-178,180-184,196-246,248-325
+  s_5565e106dc5a2c::t_ebe7e4748600fd 179,185-195,247
+  s_5565e106dc5a2c::t_960b8c66c18e5d 6,17
+apps/wrench/help.md
+  s_5565e106dc5a2c::t_29370a1205ac67 1729-1731
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_5565e106dc5a2c::t_42f0fc0a0990d3 1685-1696
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "9c892f12fbd59d1d3970e4764b89f03595c44771",
+  "prompts": {},
+  "sessions": {
+    "s_5565e106dc5a2c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a0e43aa6-460b-46b2-bc2e-26b68e2db4b2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

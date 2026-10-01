@@ -1,0 +1,34 @@
+sdk/wren/runtime/project-model.test.ts
+  s_03cc592746b2a9::t_4726f45ca0519a 207-226
+shell/built-in-apps.test.ts
+  s_03cc592746b2a9::t_6907b5a9bbfb45 85-93
+  s_03cc592746b2a9::t_4726f45ca0519a 55-84,94-101,106
+sdk/wren/runtime/project-model.ts
+  s_03cc592746b2a9::t_5fde248d8462c0 150-169,264,267-269,298-306,386-393,484-500,502,513
+sdk/wren/runtime/made-app.ts
+  s_03cc592746b2a9::t_9b5ea4a9ce215d 371-372,377,382-389
+sdk/wren/runtime/made-app.test.ts
+  s_03cc592746b2a9::t_4726f45ca0519a 272-281
+shell/built-in-apps.ts
+  s_03cc592746b2a9::t_9b5ea4a9ce215d 67,86-88,92,98-111,114-119,125
+  s_03cc592746b2a9::t_6907b5a9bbfb45 112-113
+test-fixtures/built-in-app/twins.wrench
+  s_03cc592746b2a9::t_6d61378e0b7288 24-34,47-57
+  s_03cc592746b2a9::t_4726f45ca0519a 1-23,35-46,58-64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "2fd1e2a40a68e3e0eeeac47f2e590b6d973b7dd4",
+  "prompts": {},
+  "sessions": {
+    "s_03cc592746b2a9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "607b2513-1ccf-4954-a2f1-76a38da15612",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

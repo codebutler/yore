@@ -5,6 +5,7 @@
 
 import { Box, type Widget } from "../../gui/toolkit.ts";
 import { hostSizing, placedSizing, type ControlModes, type FlowProps } from "./layout.ts";
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 
 /** Put `flow` onto a box (a new layer, or one already on screen). */
 export function applyFlow<W extends Widget>(layer: W, flow: FlowProps): W {
@@ -29,13 +30,9 @@ export function flowHost(
   size: { readonly width: number; readonly height: number },
   modes: ControlModes,
 ): Widget {
-  return widget
-    .relative()
-    .left("auto")
-    .top("auto")
-    .right("auto")
-    .bottom("auto")
-    .sizing(hostSizing(modes, size));
+  return widgetKernel(
+    widget.relative().left("auto").top("auto").right("auto").bottom("auto"),
+  ).sizing(hostSizing(modes, size));
 }
 
 /** A placed control at its rectangle: Fixed and Fill axes at the
@@ -45,10 +42,7 @@ export function placedHost(
   rect: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
   modes: ControlModes,
 ): Widget {
-  return widget
-    .absolute()
-    .right("auto")
-    .bottom("auto")
-    .move(rect.x, rect.y)
-    .sizing(placedSizing(modes, rect));
+  return widgetKernel(widget.absolute().right("auto").bottom("auto").move(rect.x, rect.y)).sizing(
+    placedSizing(modes, rect),
+  );
 }

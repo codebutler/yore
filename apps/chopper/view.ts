@@ -238,8 +238,8 @@ export function buildChopperView(window: Window): ChopperView {
       .uiFont()
       .child(menuCard);
 
-    const peers = new Box().h(120).scrollY().border(fg(0.15)).semantics({ role: "list" });
-    const matches = new Box().h(120).scrollY().border(fg(0.15)).semantics({ role: "list" });
+    const peers = new Box().h(120).scrollY().border(fg(0.15)).role("list");
+    const matches = new Box().h(120).scrollY().border(fg(0.15)).role("list");
     const lobbyStatus = new Span().size(12).align("center").foreground(fg(0.6));
     const lobbyAction = (label: string, run: () => void) =>
       new Button(label)

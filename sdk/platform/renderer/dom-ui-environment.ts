@@ -39,7 +39,7 @@ export function createDomUiEnvironment(target: HTMLElement): UiEnvironment {
   const renderer = new DomWidgetRenderer(target, "broker", browser.services.preferences);
   return new UiEnvironment(
     browser.services,
-    (root, environment, options) => root.mount(renderer, target, environment, options),
+    (root, environment, options) => root._mountAsRoot(renderer, target, environment, options),
     browser.dispose,
   );
 }

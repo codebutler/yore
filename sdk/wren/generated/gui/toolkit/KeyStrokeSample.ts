@@ -7,8 +7,7 @@ import { t } from "../../../bindings/types.ts";
 export const KeyStrokeSample = defineValue("KeyStrokeSample", {
   module: "gui/toolkit",
   wire: "gui/toolkit.KeyStrokeSample",
-  description:
-    "One key stroke on this widget or a descendant, as values: which key, its legacy numeric code (0 when the platform has none), and the modifiers held. `inText` is true while a text field has the input.",
+  description: "A key going down or up on a widget or inside it (`Widget.onKeyStroke`).",
   docs: "",
   typeParams: [{ name: "T", bound: "Widget" }],
   fields: {
@@ -16,6 +15,7 @@ export const KeyStrokeSample = defineValue("KeyStrokeSample", {
     key: t.string,
     code: t.string,
     keyCode: t.num,
+    location: t.num,
     repeat: t.bool,
     composing: t.bool,
     inText: t.bool,
@@ -30,6 +30,8 @@ export const KeyStrokeSample = defineValue("KeyStrokeSample", {
     key: 'The key\'s value ("a", "Enter", "ArrowUp").',
     code: 'The physical key ("KeyA", "Enter"), whatever the layout.',
     keyCode: "The key's number (65 for A), 0 when the platform has none.",
+    location:
+      "Which of a pair of keys (left or right Shift): 0 standard, 1 left, 2 right, 3 keypad.",
     repeat: "Whether the key is repeating because it is held down.",
     composing: "Whether an input method is composing text.",
     inText: "Whether the focus is in a text field.",

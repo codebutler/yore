@@ -151,6 +151,9 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       ariaLabel: (a, _c) => {
         o.ariaLabel(a.value);
       },
+      role: (a, _c) => {
+        o.role(a.role);
+      },
       ariaHidden: (a, _c) => {
         o.ariaHidden(opt(a.value));
       },
@@ -963,6 +966,11 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
           fire({ e: { item: p0.item, target: nul(p0.target), after: p0.after } });
         });
       },
+      OutsidePress: (fire) => {
+        o.onOutsidePress((p0) => {
+          fire({ e: { x: p0.x, y: p0.y, targets: [...p0.targets] } });
+        });
+      },
       DragStart: (fire) => {
         o.onDragStart((p0) => {
           fire({ e: { x: p0.x, y: p0.y } });
@@ -1078,6 +1086,11 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
           });
         });
       },
+      Scroll: (fire) => {
+        o.onScroll((p0) => {
+          fire({ e: { left: p0.left, top: p0.top, width: p0.width, height: p0.height } });
+        });
+      },
       Pointer: (fire) => {
         o.onPointer((p0) => {
           fire({
@@ -1110,6 +1123,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
               key: p0.key,
               code: p0.code,
               keyCode: p0.keyCode,
+              location: p0.location,
               repeat: p0.repeat,
               composing: p0.composing,
               inText: p0.inText,
@@ -1129,6 +1143,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
               key: p0.key,
               code: p0.code,
               keyCode: p0.keyCode,
+              location: p0.location,
               repeat: p0.repeat,
               composing: p0.composing,
               inText: p0.inText,
@@ -1148,6 +1163,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
               key: p0.key,
               code: p0.code,
               keyCode: p0.keyCode,
+              location: p0.location,
               repeat: p0.repeat,
               composing: p0.composing,
               inText: p0.inText,

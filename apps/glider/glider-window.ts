@@ -25,6 +25,7 @@ import { prefersDark } from "../../sdk/gui/color-scheme.ts";
 import { createGame, stepGame, renderGame } from "./game.ts";
 import { play as playFx } from "./sounds.ts";
 import { canvasScene } from "../../sdk/gui/canvas-surface.ts";
+import { environmentOf } from "../../sdk/gui/environment.ts";
 
 const W = 512;
 const H = 342;
@@ -193,12 +194,7 @@ export function createGliderDriver(container: Box, sink: GliderSink): GliderDriv
     lastT = now;
     if (!game) return;
     if (!paused) stepGame(game, dt, input, onPhaseChange, playFx);
-    canvasScene(
-      canvasEl,
-      renderGame(game, W, H, prefersDark(container.requireEnvironment())),
-      W,
-      H,
-    );
+    canvasScene(canvasEl, renderGame(game, W, H, prefersDark(environmentOf(container))), W, H);
     syncHud();
   }
 

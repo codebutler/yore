@@ -102,17 +102,20 @@ let nextTrayDriver = 1;
 // Keys the browser/OS keeps even while the guest has focus (close tab, reload,
 // devtools, zoom, PrintScreen) — trimmed port of upstream's keepForBrowser.
 function keepForBrowser(e: {
-  keyCode?: number;
+  keyCode: number;
   key: string;
-  modifiers: { meta: boolean; ctrl: boolean; alt: boolean; shift: boolean };
+  meta: boolean;
+  ctrl: boolean;
+  alt: boolean;
+  shift: boolean;
 }): boolean {
-  const vk = e.keyCode ?? 0;
-  if (e.modifiers.meta) return true;
+  const vk = e.keyCode;
+  if (e.meta) return true;
   if (vk === 44 || vk === 116 || vk === 122 || vk === 123) return true; // PrtScr F5 F11 F12
-  if (e.modifiers.ctrl && (vk === 82 || vk === 87 || vk === 84 || vk === 9)) return true; // R W T Tab
-  if (e.modifiers.ctrl && e.modifiers.shift && (vk === 73 || vk === 74 || vk === 67)) return true; // devtools
-  if (e.modifiers.ctrl && (vk === 187 || vk === 189 || vk === 48)) return true; // zoom
-  if (e.modifiers.alt && vk === 115) return true; // Alt+F4
+  if (e.ctrl && (vk === 82 || vk === 87 || vk === 84 || vk === 9)) return true; // R W T Tab
+  if (e.ctrl && e.shift && (vk === 73 || vk === 74 || vk === 67)) return true; // devtools
+  if (e.ctrl && (vk === 187 || vk === 189 || vk === 48)) return true; // zoom
+  if (e.alt && vk === 115) return true; // Alt+F4
   return false;
 }
 
@@ -731,9 +734,9 @@ export function createWineWorkerDriver(
       });
       return { type: "prevent-default" };
     });
-    cv.onKeyEvent((e) => {
-      const vk = e.keyCode ?? 0;
-      const mods = { shift: e.modifiers.shift, ctrl: e.modifiers.ctrl, alt: e.modifiers.alt };
+    cv.onKeyStroke((e) => {
+      const vk = e.keyCode;
+      const mods = { shift: e.shift, ctrl: e.ctrl, alt: e.alt };
       if (e.kind === "up") {
         post({ type: "input", hwnd, kind: "keyup", vk, mods });
         if (!keepForBrowser(e)) return { type: "prevent-default" };
@@ -745,7 +748,7 @@ export function createWineWorkerDriver(
       // it only to a thread that translates (TranslateMessage), so a program
       // that runs ToAsciiEx on WM_KEYDOWN itself (PuTTY) sees each key once.
       const ch =
-        !e.modifiers.ctrl && !e.modifiers.alt && !e.modifiers.meta && e.key.length === 1
+        !e.ctrl && !e.alt && !e.meta && e.key.length === 1
           ? e.key.charCodeAt(0)
           : e.key === "Enter"
             ? 13

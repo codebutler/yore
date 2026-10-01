@@ -34,6 +34,7 @@ import { Icon } from "./icon.ts";
 import { Label } from "./label.ts";
 import { TabStripOverflow } from "./tab-strip-overflow.ts";
 import { Widget, buttonColor, ch, foregroundColor, INHERIT_PAINT, inputColor } from "./widget.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** One tab of a `DocumentTabs` strip. Rows are kept by `id`: a new list with
  *  a changed record for the same id (a shell's OSC title, an editor's dirty
@@ -113,7 +114,9 @@ export class DocumentTabs extends Box {
       this.#scopes.clear();
     });
 
-    this.#strip = new Box().flexRow().grow().minW(0).clip().semantics({ role: "tablist" });
+    this.#strip = widgetKernel(new Box().flexRow().grow().minW(0).clip()).semantics({
+      role: "tablist",
+    });
 
     // Tabs past the strip's edge are listed in a » menu; the active tab
     // always shows (tab-strip-overflow.ts).
@@ -237,7 +240,7 @@ export class DocumentTabs extends Box {
     this.#asked.delete(id);
     const old = this.#contents.get(id);
     if (old && old !== widget && old.lifecycle !== "disposed") old.dispose();
-    widget.absolute().inset(0).semantics({ role: "tabpanel" });
+    widgetKernel(widget.absolute().inset(0)).semantics({ role: "tabpanel" });
     this.#contents.set(id, widget);
     if (widget.parent !== this.#panes) this.#panes.child(widget);
     this.#applyPaneVisibility();
@@ -350,18 +353,19 @@ export class DocumentTabs extends Box {
     const dirty = computed(() => !!current.get().dirty);
     const closable = tab.closable !== false;
 
-    const row = new Box()
-      .reorderItem(tab.id)
-      .flexRow()
-      .gap(6)
-      .padL(10)
-      .padR(8)
-      .padY(4)
-      .flexNone()
-      .borderRight(foregroundColor(0.15))
-      .foreground(foregroundColor(0.55))
-      .cursor("pointer")
-      .semantics({ role: "tab", focusable: true });
+    const row = widgetKernel(
+      new Box()
+        .reorderItem(tab.id)
+        .flexRow()
+        .gap(6)
+        .padL(10)
+        .padR(8)
+        .padY(4)
+        .flexNone()
+        .borderRight(foregroundColor(0.15))
+        .foreground(foregroundColor(0.55))
+        .cursor("pointer"),
+    ).semantics({ role: "tab", focusable: true });
     if (tab.tooltip) row.tooltip(tab.tooltip);
     if (tab.icon) row.child(new Icon(tab.icon).size(13).opacity(0.7));
     row.child(new Label().bindText(title).size(15).maxW(ch(16)).ellipsis());
@@ -372,11 +376,13 @@ export class DocumentTabs extends Box {
         .lineAlign("middle"),
     );
     if (closable) row.child(this.#closeButton(tab.id));
-    row
-      .hover(new Style().foreground(foregroundColor(0.85)).background(foregroundColor(0.05)))
-      .bindSelected(active)
-      .selectedStyle(new Style().foreground(foregroundColor(1)).background(inputColor()))
-      .onClick(() => this.#activate(tab.id))
+    widgetKernel(
+      row
+        .hover(new Style().foreground(foregroundColor(0.85)).background(foregroundColor(0.05)))
+        .bindSelected(active)
+        .selectedStyle(new Style().foreground(foregroundColor(1)).background(inputColor()))
+        .onClick(() => this.#activate(tab.id)),
+    )
       .onKeyEvent((event) => {
         if (event.kind !== "down" || (event.key !== "Enter" && event.key !== " ")) return;
         this.#activate(tab.id);
@@ -407,13 +413,7 @@ export class DocumentTabs extends Box {
 
   #closeButton(id: string): GhostButton {
     return (
-      new GhostButton()
-        .w(16)
-        .h(16)
-        .padX(0)
-        .rounded(3)
-        .inlineFlex()
-        .justify("center")
+      widgetKernel(new GhostButton().w(16).h(16).padX(0).rounded(3).inlineFlex().justify("center"))
         .paint({ foreground: INHERIT_PAINT })
         .opacity(0.55)
         .hover(new Style().opacity(1).background(foregroundColor(0.15)))

@@ -11,6 +11,7 @@ import {
 import { workingArea, listSemanticWindows } from "../../sdk/system/windows/internal/index.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 
 const FLOAT_MS = 300;
 const PEEK = 28;
@@ -104,27 +105,30 @@ export function createShowDesktop(): Box {
   };
   toggleCurrent = toggle;
 
-  const button = new Box()
-    .inlineFlex()
-    .flexNone()
-    .items("center")
-    .justify("center")
-    .padX(8)
-    .borderLeft(accent(0.35))
-    .foreground(fg(0.85))
-    .cursor("pointer")
-    .hover(new Style().background(accent(0.08)))
-    .active(new Style().background(accent(0.18)))
-    .semantics({ role: "button", focusable: true, tabIndex: 0 })
-    .ariaLabel("Show desktop")
-    .tooltip("Show desktop")
-    .child(new Icon("grid-2x2").w(16).h(16))
-    .onClick(toggle)
-    .onKeyEvent((event) => {
-      if (event.kind !== "down" || (event.key !== " " && event.key !== "Enter")) return;
-      toggle();
-      return { type: "consume" };
-    });
+  const button = widgetKernel(
+    widgetKernel(
+      new Box()
+        .inlineFlex()
+        .flexNone()
+        .items("center")
+        .justify("center")
+        .padX(8)
+        .borderLeft(accent(0.35))
+        .foreground(fg(0.85))
+        .cursor("pointer")
+        .hover(new Style().background(accent(0.08)))
+        .active(new Style().background(accent(0.18))),
+    )
+      .semantics({ role: "button", focusable: true, tabIndex: 0 })
+      .ariaLabel("Show desktop")
+      .tooltip("Show desktop")
+      .child(new Icon("grid-2x2").w(16).h(16))
+      .onClick(toggle),
+  ).onKeyEvent((event) => {
+    if (event.kind !== "down" || (event.key !== " " && event.key !== "Enter")) return;
+    toggle();
+    return { type: "consume" };
+  });
 
   button.own(() => {
     if (toggleCurrent === toggle) toggleCurrent = null;

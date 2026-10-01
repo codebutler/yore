@@ -12,6 +12,6 @@ export class WindowTitle extends Widget {
       .cursor("pointer")
       .hover(new Style().background(accentColor(0.15)))
       .active(new Style().background(accentColor(0.25)))
-      .onPress(() => undefined);
+      .onPressEvent(() => undefined);
   }
 }

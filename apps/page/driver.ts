@@ -48,6 +48,7 @@ import {
   sanitizeLinkUrl as modelSanitizeLinkUrl,
 } from "./page-model.ts";
 import { colorPaint } from "../../sdk/gui/canvas-surface.ts";
+import { environmentOf } from "../../sdk/gui/environment.ts";
 
 /** The yore-window handle as this app uses it. `DocWin` is the document-window
  *  layer's own typed shape — document history/version policy is installed by
@@ -523,7 +524,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
   }
 
   surface.onContextMenu((request) => {
-    openContextMenu(request.x, request.y, contextMenu(request), surface.requireEnvironment());
+    openContextMenu(request.x, request.y, contextMenu(request), environmentOf(surface));
   });
 
   // Registered BEFORE onEmbedClick: a consumed link click stops the embed

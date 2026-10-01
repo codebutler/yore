@@ -51,6 +51,7 @@ import {
 import { now } from "../../sdk/std/time.ts";
 import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
 import { chartFrame } from "./chart-frame.ts";
+import { environmentOf } from "../../sdk/gui/environment.ts";
 
 const MAX_DEPTH = 5;
 
@@ -90,7 +91,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
     return focus
       ? layoutSunburst(focus, {
           maxDepth: MAX_DEPTH,
-          dark: prefersDark(cx.window.requireEnvironment()),
+          dark: prefersDark(environmentOf(cx.window)),
         })
       : [];
   });
@@ -283,7 +284,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
         focusNode.get(),
         hovered.get(),
         selected.get(),
-        prefersDark(cx.window.requireEnvironment()),
+        prefersDark(environmentOf(cx.window)),
         MAX_DEPTH,
       ),
     );

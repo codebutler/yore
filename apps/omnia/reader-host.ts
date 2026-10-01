@@ -18,6 +18,7 @@ import { CancelError } from "../../sdk/system/packages/cancel.ts";
 import { readURL } from "../../sdk/system/files.ts";
 import { corpusBase, imagesBase, imagesInstalled } from "./sections.ts";
 import { articleDocument, type OmniaArticle, type ReaderResource } from "./article-document.ts";
+import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 
 export function createReaderHost(
   view: {
@@ -132,7 +133,7 @@ export function createReaderHost(
     const document = active;
     if (!document) return;
     const result = await hooks.lookup(word);
-    const environment = view.article.environment;
+    const environment = mountedEnvironmentOf(view.article);
     if (active !== document || hooks.isHome() || !environment) return;
     closePopover();
     // Webster's definitions, set tight at 14px like the reader's own.

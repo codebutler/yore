@@ -47,6 +47,7 @@ import { Icon } from "./icon.ts";
 import { Input } from "./input.ts";
 import { SectionHeader } from "./section-header.ts";
 import { Widget, accentColor, foregroundColor, fr, inputColor, px, windowColor } from "./widget.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** Provisional, final, or abandoned — see the header. */
 export type ColorPickerPhase = "preview" | "commit" | "cancel";
@@ -303,31 +304,31 @@ export class ColorPickerPanel extends Box {
       );
     }
 
-    this.#hex = new Input({ bare: true })
-      .mono()
-      .size(13)
-      .grow()
-      .minW(0)
-      .h(20)
-      .padX(4)
-      .padY(0)
-      .boxBorder()
-      .background(inputColor())
-      .border(foregroundColor(0.3))
-      .foreground(foregroundColor(0.9))
-      .value(this.#fieldText(this.#initial))
-      .placeholder("#rrggbb")
-      .semantics({ label: "Hex color" });
+    this.#hex = widgetKernel(
+      new Input({ bare: true })
+        .mono()
+        .size(13)
+        .grow()
+        .minW(0)
+        .h(20)
+        .padX(4)
+        .padY(0)
+        .boxBorder()
+        .background(inputColor())
+        .border(foregroundColor(0.3))
+        .foreground(foregroundColor(0.9))
+        .value(this.#fieldText(this.#initial))
+        .placeholder("#rrggbb"),
+    ).semantics({ label: "Hex color" });
     this.#hex.onInput((raw) => {
       const typed = this.#typed(raw);
       if (typed) this.#apply(typed, "preview", { echoToField: false });
     });
     this.child(new Box().flexRow().items("center").gap(4).child(this.#preview()).child(this.#hex));
 
-    const split = new Checkbox("Different in dark mode")
-      .size(12)
-      .bindChecked(this.#split)
-      .semantics({ label: "Different in dark mode" });
+    const split = widgetKernel(
+      new Checkbox("Different in dark mode").size(12).bindChecked(this.#split),
+    ).semantics({ label: "Different in dark mode" });
     split.onChange((checked) => this.setSplit(checked));
     const done = new Button("Done")
       .size(12)
@@ -597,16 +598,18 @@ export class ColorPickerPanel extends Box {
   }
 
   #halfButton(half: ColorMode, label: string): Button {
-    const button = new Button("ghost-button")
-      .w(HALF_WIDTH)
-      .h(20)
-      .minW(0)
-      .padX(0)
-      .padY(0)
-      .rounded(0)
-      .boxBorder()
-      .cursor("pointer")
-      .tooltip(`${label} mode`)
+    const button = widgetKernel(
+      new Button("ghost-button")
+        .w(HALF_WIDTH)
+        .h(20)
+        .minW(0)
+        .padX(0)
+        .padY(0)
+        .rounded(0)
+        .boxBorder()
+        .cursor("pointer")
+        .tooltip(`${label} mode`),
+    )
       .semantics({ label: `${label} mode color` })
       .hover(new Style().border(accentColor(0.85), 2))
       .onClick(() => this.editHalf(half));
@@ -616,7 +619,7 @@ export class ColorPickerPanel extends Box {
         if (this.#split.get()) button.background(Color.hex(this.#hexIn(color, half)));
         const active = this.#half.get() === half;
         button.border(active ? accentColor(0.95) : foregroundColor(0.35), active ? 2 : 1);
-        button.semantics({ pressed: active });
+        widgetKernel(button).semantics({ pressed: active });
       }),
     );
     return button;
@@ -646,25 +649,26 @@ export class ColorPickerPanel extends Box {
   }
 
   #swatch(entry: SwatchEntry, index: number): Widget {
-    const check = new Icon("check")
-      .size(11)
-      .foreground(foregroundColor())
-      .semantics({ focusable: false });
-    const button = new Button("ghost-button")
-      .h(SWATCH_HEIGHT)
-      .minW(0)
-      .padX(0)
-      .padY(0)
-      .rounded(0)
-      .inlineFlex()
-      .items("center")
-      .justify("center")
-      .boxBorder()
-      // The swatch is painted from the value itself: a theme swatch follows
-      // the theme, an adaptive recent follows the mode.
-      .background(entry.color)
-      .cursor("pointer")
-      .tooltip(entry.label)
+    const check = widgetKernel(new Icon("check").size(11).foreground(foregroundColor())).semantics({
+      focusable: false,
+    });
+    const button = widgetKernel(
+      new Button("ghost-button")
+        .h(SWATCH_HEIGHT)
+        .minW(0)
+        .padX(0)
+        .padY(0)
+        .rounded(0)
+        .inlineFlex()
+        .items("center")
+        .justify("center")
+        .boxBorder()
+        // The swatch is painted from the value itself: a theme swatch follows
+        // the theme, an adaptive recent follows the mode.
+        .background(entry.color)
+        .cursor("pointer")
+        .tooltip(entry.label),
+    )
       .semantics({ label: entry.label })
       // Border only — the swatch's background IS the colour it offers, so the
       // usual button hover wash would misreport what you are about to pick.

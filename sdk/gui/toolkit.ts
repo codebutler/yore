@@ -127,6 +127,7 @@ export {
   type WindowOptions,
 } from "./internal/widgets/window.ts";
 export type { WindowFrameRect } from "../platform/renderer/window-frame-contract.ts";
+export type { TextSelection } from "../platform/renderer/types.ts";
 export { Menu } from "./internal/menu-tree.ts";
 export type {
   DragEndSample,
@@ -217,6 +218,8 @@ export {
   type DragSample,
   type HoverSample,
   type KeyStrokeSample,
+  type OutsidePressSample,
+  type ScrollSample,
   type KeySample,
   type MouseButtonName,
   type MouseSample,

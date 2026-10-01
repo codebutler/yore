@@ -16,6 +16,7 @@ export const KeySample = defineValue("KeySample", {
     key: t.string,
     code: t.string,
     keyCode: t.num,
+    location: t.num,
     repeat: t.bool,
     composing: t.bool,
     inText: t.bool,
@@ -30,6 +31,8 @@ export const KeySample = defineValue("KeySample", {
     key: 'The key\'s value ("a", "Enter", "ArrowUp").',
     code: 'The physical key ("KeyA", "Enter"), whatever the layout.',
     keyCode: "The key's number (65 for A), 0 when the platform has none.",
+    location:
+      "Which of a pair of keys (left or right Shift): 0 standard, 1 left, 2 right, 3 keypad.",
     repeat: "Whether the key is repeating because it is held down.",
     composing: "Whether an input method is composing text.",
     inText: "Whether the focus is in a text field.",

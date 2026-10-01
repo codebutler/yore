@@ -259,6 +259,7 @@ import {
 } from "./internal/semantic-window.ts";
 import { drainPendingWindowReveals } from "./internal/deferred-window-reveals.ts";
 import { windowSystem, type WindowFrameTransition } from "../../gui/internal/widgets/window.ts";
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 
 const fontReadyWindows = new Map<
   SemanticWindow,
@@ -583,7 +584,7 @@ async function doMountWindow(manifest: WindowManifest, built?: SemanticWindow) {
   );
   const mounted = environment.ownMount(
     appWindow,
-    appWindow.mount(renderer, modalHost ?? desktopRoot(), environment),
+    widgetKernel(appWindow).mount(renderer, modalHost ?? desktopRoot(), environment),
   );
   const frame = renderer.applicationWindow(windowSystem(appWindow).frameId());
   // Every mounted frame has one semantic identity, including system-owned

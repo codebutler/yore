@@ -27,6 +27,7 @@ import { scheduleIdle } from "../platform/dom.ts";
 import { computed, effect, signal, type Signal } from "../std/signal.ts";
 import { Box, Menu, accentColor as accent, foregroundColor as fg } from "../gui/toolkit.ts";
 import { applyFrameStateFor } from "./windows/internal/semantic-window.ts";
+import { widgetKernel } from "../gui/internal/widget-kernel-access.ts";
 
 export const NUM_DESKTOPS = 4;
 
@@ -225,35 +226,36 @@ export function createDesktopBuzz(): Box {
   const grid = new Box().gridCols(2).gap(2).w(16).h(16).radioGroup();
   for (let i = 0; i < NUM_DESKTOPS; i++) {
     const hovered = signal(false);
-    const cell = new Box()
-      .rounded(1)
-      .foreground(fg(0.9))
-      .size(14)
-      .letterSpacing(0.05)
-      .lineHeight("18px")
-      .cursor("pointer")
-      .ariaLabel(`Desktop ${i + 1}`)
-      .radioControl()
-      .bindCheckedState(active[i])
-      .tabIndex(0)
-      .bindBackground(
-        computed(() =>
-          active[i].get() ? accent(hovered.get() ? 1 : 0.95) : fg(hovered.get() ? 0.45 : 0.25),
-        ),
-      )
-      .onPointer((event) => {
-        if (event.phase === "enter") hovered.set(true);
-        if (event.phase === "leave") hovered.set(false);
-      })
-      .onClick((event) => {
-        event.consume();
-        switchToDesktop(i);
-      })
-      .onKeyEvent((event) => {
-        if (event.kind !== "down" || (event.key !== " " && event.key !== "Enter")) return;
-        void switchToDesktop(i);
-        return { type: "consume" };
-      });
+    const cell = widgetKernel(
+      new Box()
+        .rounded(1)
+        .foreground(fg(0.9))
+        .size(14)
+        .letterSpacing(0.05)
+        .lineHeight("18px")
+        .cursor("pointer")
+        .ariaLabel(`Desktop ${i + 1}`)
+        .radioControl()
+        .bindCheckedState(active[i])
+        .tabIndex(0)
+        .bindBackground(
+          computed(() =>
+            active[i].get() ? accent(hovered.get() ? 1 : 0.95) : fg(hovered.get() ? 0.45 : 0.25),
+          ),
+        )
+        .onPointer((event) => {
+          if (event.phase === "enter") hovered.set(true);
+          if (event.phase === "leave") hovered.set(false);
+        })
+        .onClick((event) => {
+          event.consume();
+          switchToDesktop(i);
+        }),
+    ).onKeyEvent((event) => {
+      if (event.kind !== "down" || (event.key !== " " && event.key !== "Enter")) return;
+      void switchToDesktop(i);
+      return { type: "consume" };
+    });
     grid.child(cell);
   }
   const root = new Box()

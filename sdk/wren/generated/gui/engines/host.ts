@@ -60,6 +60,11 @@ export const membersEngineSurface = (o: M.EngineSurface): ClassImpl<typeof D.Eng
           fire({ e: { message: p0 } });
         });
       },
+      Busy: (fire) => {
+        o.onBusy((p0) => {
+          fire({ e: { engine: p0.engine, holder: p0.holder } });
+        });
+      },
       Location: (fire) => {
         o.onLocation((p0) => {
           fire({ e: { location: p0.location, change: p0.change } });

@@ -74,6 +74,7 @@ export const G1_DEFERRED: readonly string[] = [
   "WidgetNode.onEngineSurfaceLocationEvent",
   "WidgetNode.onEngineSurfaceTitleEvent",
   "WidgetNode.onEngineSurfaceNewWindowEvent",
+  "WidgetNode.onEngineSurfaceBusyEvent",
   "WidgetNode.onTerminalDataEvent",
   "WidgetNode.onTerminalResizeEvent",
   "WidgetNode.onTerminalReadyEvent",

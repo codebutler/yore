@@ -1,0 +1,19 @@
+apps/help/sdk-index.json
+  s_1bf12a3f7f4521::t_cdaebad11d6ba7 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "43ca98d713f5b8fd8ae907772832153b5fa3a0fa",
+  "prompts": {},
+  "sessions": {
+    "s_1bf12a3f7f4521": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2b839075-3abe-4bd0-a82d-50f1412c9607",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

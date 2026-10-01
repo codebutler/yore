@@ -1,0 +1,122 @@
+apps/tetris/game.ts
+  s_5565e106dc5a2c::t_5bd3baa1570fc0 12,20-21,493,495-518,520
+apps/snake/index.ts
+  s_5565e106dc5a2c::t_62668170550fb6 22-25
+apps/snake/game.ts
+  s_5565e106dc5a2c::t_5772496b7672ca 11,145,147-160
+sdk/lib/toy-shell/internal/types.ts
+  s_5565e106dc5a2c::t_e27da6d842dd14 24-25,43-57,59-65,109-111,119-120
+apps/arkanoid/app.ts
+  s_5565e106dc5a2c::t_a669eb41f302c9 50-55
+apps/asteroids/game.ts
+  s_5565e106dc5a2c::t_3435bd4ed8bb8e 563,565-576,578-581,583-584,586,588-589,594,600,603-618,620
+  s_5565e106dc5a2c::t_96d5abb1d86148 14
+apps/walls/app.ts
+  s_5565e106dc5a2c::t_902a737ab369db 56-61
+apps/invaders/app.ts
+  s_5565e106dc5a2c::t_feb00d69510b18 50-55
+apps/tetris/tetris-worker.ts
+  s_5565e106dc5a2c::t_b8124ea663b097 1-221
+apps/mines/app.ts
+  s_5565e106dc5a2c::t_fbd09cac3c508b 54-59
+apps/snake/app.ts
+  s_5565e106dc5a2c::t_62668170550fb6 50-55
+apps/mines/mines-worker.ts
+  s_5565e106dc5a2c::t_761952515c115c 1-9,11-114,126-140
+  s_5565e106dc5a2c::t_10a0603ea31bb0 10,115-125
+apps/mines/index.ts
+  s_5565e106dc5a2c::t_fbd09cac3c508b 21-24
+apps/chomp/index.ts
+  s_5565e106dc5a2c::t_050f74bbe148fc 20-23
+apps/tetris/tetris-frame.ts
+  s_5565e106dc5a2c::t_54555ed3dd8c33 1-43
+apps/mines/game.ts
+  s_5565e106dc5a2c::t_761952515c115c 12,238-239,243-259
+apps/walls/walls-frame.ts
+  s_5565e106dc5a2c::t_0583d22825e2b8 1-31
+apps/chomp/chomp-frame.ts
+  s_5565e106dc5a2c::t_050f74bbe148fc 1-30
+apps/invaders/invaders-worker.ts
+  s_5565e106dc5a2c::t_ac4a65b8a3b845 11
+  s_5565e106dc5a2c::t_14e138ac0812f4 1-10,12-133
+sdk/system/wallpaper/internal/desktop-layer.ts
+  s_5565e106dc5a2c::t_f96f0dc0febd89 42-44,77
+apps/asteroids/app.ts
+  s_5565e106dc5a2c::t_29079caca3ac46 56-61
+apps/arkanoid/game.ts
+  s_5565e106dc5a2c::t_14afe503db5ec5 14,23,35-39,41,330,333-335,337-353
+  s_5565e106dc5a2c::t_bb504d6f8c6577 40
+apps/walls/walls-worker.ts
+  s_5565e106dc5a2c::t_824f384b1f8ee2 1-91,99-150
+  s_5565e106dc5a2c::t_902a737ab369db 92-98
+sdk/lib/toy-shell.ts
+  s_5565e106dc5a2c::t_f96f0dc0febd89 78-80,91,116-119,127-143,169-173,178-185,187,189,194-196,198,202,257,275,280,282,286-290,295
+  s_5565e106dc5a2c::t_62668170550fb6 176-177
+  s_5565e106dc5a2c::t_afa99b9462da35 19-20,32-36,165
+apps/invaders/invaders-frame.ts
+  s_5565e106dc5a2c::t_3c9d98e25645f0 1-35
+apps/arkanoid/index.ts
+  s_5565e106dc5a2c::t_fa156dab07f7eb 2,20-23
+apps/asteroids/asteroids-worker.ts
+  s_5565e106dc5a2c::t_902a737ab369db 3,145-146
+  s_5565e106dc5a2c::t_7d4a6ac4e316e1 1-2,4-105,107-144,147-156
+  s_5565e106dc5a2c::t_1754b736dd3606 106
+apps/arkanoid/arkanoid-worker.ts
+  s_5565e106dc5a2c::t_19ef3b835c90da 1-8,10-70
+  s_5565e106dc5a2c::t_f3484b08974d2a 9
+apps/chomp/chomp-worker.ts
+  s_5565e106dc5a2c::t_050f74bbe148fc 1-67
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_5565e106dc5a2c::t_5db4c7d4c1c15f 1229-1244
+apps/tetris/app.ts
+  s_5565e106dc5a2c::t_edf729fb9ef880 80-85
+apps/walls/index.ts
+  s_5565e106dc5a2c::t_902a737ab369db 15-18
+sdk/lib/toy-shell/draw.ts
+  s_5565e106dc5a2c::t_761952515c115c 74-75
+  s_5565e106dc5a2c::t_10a0603ea31bb0 81-88,98
+  s_5565e106dc5a2c::t_fbd09cac3c508b 64
+  s_5565e106dc5a2c::t_62668170550fb6 44-47,100-101
+  s_5565e106dc5a2c::t_015f6c3565fadf 1-43,48-49,67-73,76,78-80,89-97,99,102-110
+  s_5565e106dc5a2c::t_a1909a3e7d61f6 50-52
+  s_5565e106dc5a2c::t_d284fead553d8e 53-63,65-66,77
+apps/walls/game.ts
+  s_5565e106dc5a2c::t_38b33f3c5aeccc 14,413-415,419-422,426,428-429,431-434,437-445,447-467
+apps/snake/snake-frame.ts
+  s_5565e106dc5a2c::t_5772496b7672ca 1-2,5-17
+  s_5565e106dc5a2c::t_16c626cfded0d6 3-4,18
+apps/asteroids/asteroids-frame.ts
+  s_5565e106dc5a2c::t_6d23d13c3124e4 1-35
+apps/mines/mines-frame.ts
+  s_5565e106dc5a2c::t_761952515c115c 1-38
+apps/invaders/game.ts
+  s_5565e106dc5a2c::t_b375ff7ac23bec 17-25,290,296,298,301-317
+apps/invaders/index.ts
+  s_5565e106dc5a2c::t_feb00d69510b18 20-23
+apps/arkanoid/arkanoid-frame.ts
+  s_5565e106dc5a2c::t_19ef3b835c90da 1-24
+apps/snake/snake-worker.ts
+  s_5565e106dc5a2c::t_d284fead553d8e 3-9,40-41,46
+  s_5565e106dc5a2c::t_62668170550fb6 29-35
+  s_5565e106dc5a2c::t_5772496b7672ca 1-2,10-28,36-39,42-45,47-72
+apps/chomp/app.ts
+  s_5565e106dc5a2c::t_050f74bbe148fc 50-55
+apps/chomp/game.ts
+  s_5565e106dc5a2c::t_050f74bbe148fc 18,433,436,442,444-460
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "f29bef584a90c439206ee41a5034c3c64081ac71",
+  "prompts": {},
+  "sessions": {
+    "s_5565e106dc5a2c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a0e43aa6-460b-46b2-bc2e-26b68e2db4b2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

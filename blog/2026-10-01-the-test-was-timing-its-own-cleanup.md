@@ -3,6 +3,7 @@ title: "The test was timing its own cleanup"
 date: 2026-10-01T02:23:18Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
+pr: https://github.com/codebutler/pc/pull/1329
 tags: [wren, performance, testing, bun, workers]
 summary: >
   The Wren worker-boot budget (100 ms) had been failing locally for days.
@@ -52,7 +53,7 @@ for (int i = 0; i < symbols->count; i++)
 The compiler calls it at every method declaration and every call site, and
 `vm->methodNames` holds every signature any module has used. More generated
 classes means more names to search on every lookup, and more lookups to do.
-codebutler/wren#14 gives the symbol table an open-addressing index beside its
+codebutler/wren#14 (vendored in #1330) gives the symbol table an open-addressing index beside its
 ordered names, so a lookup is a hash and a probe. Every reader of `data` and
 `count` is unchanged. On a synthetic 240-class program, compiling went from
 1.74 s to 0.95 s. In pc, a warm VM importing everything went from about 59 to

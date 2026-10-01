@@ -1,0 +1,71 @@
+blog/2026-10-01-the-player-was-already-values.md
+  s_03f55032fe79e5::t_cfb683d3553153 1-57
+sdk/platform/renderer/slide-contract.ts
+  s_03f55032fe79e5::t_cfb683d3553153 10,12,16,18,20,22,24,29,31,33,35,37,41-42,45,47,49,53-67,69,74,80,82,84,86,90,92,94,96,98,100,104,106,108,110,112,114,152,154,156,160,162
+sdk/wren/generated/gui/content/SlidePlayStopEvent.ts
+  s_03f55032fe79e5::t_cfb683d3553153 1-15
+sdk/wren/generated/gui/content/SlideObject.ts
+  s_03f55032fe79e5::t_cfb683d3553153 1-49
+scripts/wrench-coverage/closure.mjs
+  s_03f55032fe79e5::t_cfb683d3553153 13
+sdk/wren/generated/designer/index.ts
+  s_03f55032fe79e5::t_cfb683d3553153 86,201
+sdk/wren/gen/designer.test.ts
+  s_03f55032fe79e5::t_cfb683d3553153 112
+docs/wren/declarations/gui/content.wren
+  s_03f55032fe79e5::t_cfb683d3553153 958-1036,1356-1394,1431-1525,1736-1741
+docs/wren/SIGNATURES.md
+  s_03f55032fe79e5::t_cfb683d3553153 540-566,749-773,798-844,984-988
+  s_03f55032fe79e5::t_f42535d1c2928e 989
+scripts/report-wrench-app-coverage.mjs
+  s_03f55032fe79e5::t_cfb683d3553153 103-106
+sdk/gui/internal/widgets/slide.ts
+  s_03f55032fe79e5::t_cfb683d3553153 70-100,104,128-130,139-144,151-161,166-170,176-177,183,189,195,202-207,212-216,221-227
+sdk/wren/generated/gui/content/SlideCard.ts
+  s_03f55032fe79e5::t_cfb683d3553153 1-27
+sdk/wren/generated/gui/content/SlidePlayNavigation.ts
+  s_03f55032fe79e5::t_cfb683d3553153 1-18
+sdk/wren/generated/gui/content/index.ts
+  s_03f55032fe79e5::t_cfb683d3553153 15,36-38,42-45,64,76,97-99,103-106,125,128,143,164-166,170-173,192
+sdk/gui/content.ts
+  s_03f55032fe79e5::t_cfb683d3553153 60-71
+docs/wrench/app-coverage.json
+  s_03f55032fe79e5::t_cfb683d3553153 259-267,966
+sdk/wren/generated/designer/Slide.ts
+  s_03f55032fe79e5::t_cfb683d3553153 1-242
+sdk/wren/generated/gui/content/Slide.ts
+  s_03f55032fe79e5::t_cfb683d3553153 1-586
+sdk/wren/generated/gui/content/SlideTextRun.ts
+  s_03f55032fe79e5::t_cfb683d3553153 1-24
+sdk/gui/internal/widgets/slide.test.ts
+  s_03f55032fe79e5::t_cfb683d3553153 30,36
+sdk/wren/generated/gui/content/SlideDocument.ts
+  s_03f55032fe79e5::t_cfb683d3553153 1-28
+sdk/wren/runtime/form-model.test.ts
+  s_03f55032fe79e5::t_cfb683d3553153 483,640,768
+sdk/wren/generated/gui/content/host.ts
+  s_03f55032fe79e5::t_cfb683d3553153 17,751-904,1056-1097
+  s_03f55032fe79e5::t_f39d2e744a8e79 1098
+sdk/wren/generated/gui/content/SlidePlayLink.ts
+  s_03f55032fe79e5::t_cfb683d3553153 1-23
+sdk/wren/generated/gui/content/SlideBackground.ts
+  s_03f55032fe79e5::t_cfb683d3553153 1-19
+apps/help/sdk-index.json
+  s_03f55032fe79e5::t_0e1a344d404e99 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "715fa8a6ac0349c4a7aa1786e1c5289a04226750",
+  "prompts": {},
+  "sessions": {
+    "s_03f55032fe79e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a4aab00d-93b6-43b2-84e8-39b6e83f181d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

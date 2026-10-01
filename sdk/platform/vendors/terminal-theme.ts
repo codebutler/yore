@@ -1,5 +1,5 @@
-// sdk/platform/renderer/dom/vendors/terminal-theme.ts — the terminal theme, derived from
-// the desktop theme tokens (sdk/platform/renderer/dom/styles/tokens.css) so terminals follow the OS
+// sdk/platform/vendors/terminal-theme.ts — the terminal theme, derived from
+// the desktop theme tokens (css/tokens.css) so terminals follow the OS
 // light/dark flip like every other app (§6.1 of docs/terminal.md). Both
 // renderer vendor wrappers (xterm-terminal.ts / ghostty-terminal.ts) build
 // their startup theme from `currentTheme()` and re-apply on

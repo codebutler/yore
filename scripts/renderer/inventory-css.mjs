@@ -4,7 +4,12 @@ import ts from "typescript-api";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve, posix } from "node:path";
-import { DOM_BACKEND, CONTENT_SOURCES, productionFiles } from "../check-dom-css-boundary.mjs";
+import {
+  DOM_BACKEND,
+  DEFERRED_VENDOR_ADAPTERS,
+  CONTENT_SOURCES,
+  productionFiles,
+} from "../check-dom-css-boundary.mjs";
 
 const MEMBERS = new Map([
   ...["style", "cssText", "setProperty", "removeProperty"].map((s) => [s, "style-property"]),
@@ -179,11 +184,13 @@ export function inventory(root) {
     if (!Object.keys(findings).length && !path.startsWith(DOM_BACKEND)) continue;
     const owner = path.startsWith(DOM_BACKEND)
       ? "dom-backend"
-      : CONTENT_SOURCES.has(path)
-        ? "isolated-document"
-        : path.endsWith(".html")
-          ? "entry-or-isolated-page"
-          : "shared-policy-or-data";
+      : path.startsWith(DEFERRED_VENDOR_ADAPTERS)
+        ? "deferred-vendor-adapter"
+        : CONTENT_SOURCES.has(path)
+          ? "isolated-document"
+          : path.endsWith(".html")
+            ? "entry-or-isolated-page"
+            : "shared-policy-or-data";
     rows.push({ path, owner, findings, literalConsumers: [...(incoming.get(path) ?? [])].sort() });
   }
   return {

@@ -1,8 +1,10 @@
 # Desktop CSS belongs to the DOM renderer
 
-Epic [#1264](https://github.com/codebutler/pc/issues/1264), CSS-containment milestone.
+Epic [#1264](https://github.com/codebutler/pc/issues/1264), CSS-containment work.
 
-The source boundary is **`sdk/platform/renderer/dom/`**. First-party desktop stylesheets, stylesheet construction/adoption, CSS values and selectors, class projection, computed-style reads and DOM geometry measurements live here. This includes browser peers for editors, Canvas, terminals, engines, document previews, window effects, and desktop composition. It does not move browser input, storage, networking or OS observations merely because they use browser APIs.
+**Scope correction:** `sdk/platform/vendors/` is deferred at the user's direction and requires separate handling. Its 21 relocated adapter/test files are restored to their original paths, with CSS/DOM and behavior preserved. Only import references to the retained DOM moves change. The third-party `vendor/` tree is unchanged. This PR does not claim the full CSS-containment milestone complete while that integration work remains.
+
+The source boundary is **`sdk/platform/renderer/dom/`**. Within the checked scope, first-party desktop stylesheets, stylesheet construction/adoption, CSS values and selectors, class projection, computed-style reads and DOM geometry measurements live here. This includes browser peers for editors, Canvas, terminal and engine surfaces, document previews, window effects, and desktop composition. It does not move browser input, storage, networking or OS observations merely because they use browser APIs.
 
 Apps, shell and toolkit code express layout and paint as toolkit values and interaction as shared state. A DOM peer may project those values to CSS; it may not own a different feature sequence. Native Skia consumes the same retained widget state. `index.html` loads backend-owned stylesheets; early JavaScript boot failure presentation is also backend-owned and does not require service-worker TypeScript control.
 
@@ -25,7 +27,7 @@ bun scripts/renderer/inventory-css.mjs --out docs/dom-css-inventory.json
 | Window and desktop presentation | `window`, `window-frame-renderer`, `dialog-host`, `compositor`, `desktop-bootstrap`, `desktop-obstacles`, `dom-window-effects`, `window-effects-*`, `host-classes`, `screen-ambience`, `frame-grip` | Semantic window mounts/actions and shared frame state; effects contracts remain outside the DOM directory |
 | Browser observations and peers | `chrome-hit`, `document-state`, `theme-observations`, `theme`, `file-picker-peer`, `dom`, `browser-ui-services` | Platform input/display/mobile/preferences/files/shell-state modules; these receive values, dispositions or explicit domain operations, not CSS strings |
 | Editor/document realization | `code-editor*`, `rich-text*`, `sheet-surface`, `slide-*`, `pdf-raster`, `print*`, `iframe-host`, `web-view-navigation`, `color-scheme-preview`, `widget-preview-stamp` | Retained CodeEditor/RichText/Sheet/Slide/HtmlView/WebView contracts, print/export services; DOM, editor vendor and document isolation remain private |
-| Canvas/engine/terminal realization | `canvas-surface`, `canvas-ui-environment`, `vector-canvas-surface`, `engine-host`, `engine-surface`, `terminal-surface`, `vendors/` | Canvas and engine surface commands, terminal/Wayland protocols; vendor worker and OS/network code stays in its existing owner |
+| Canvas/engine/terminal realization | `canvas-surface`, `canvas-ui-environment`, `vector-canvas-surface`, `engine-host`, `engine-surface`, `terminal-surface` | Canvas and engine surface commands, terminal/Wayland protocols; vendor integrations remain under `sdk/platform/vendors/` for separate handling |
 
 The existing public-import and layer-direction ledgers have only path translations for moved peers. The GUI concrete-realization gate now rejects the entire DOM backend directory, including transitive runtime imports. The frozen native app inventory is unchanged; exact moved-edge/source-hash reviews live in `native-desktop-inventory-review.json` and do not imply new native app support.
 
@@ -43,7 +45,7 @@ Removed dead source files: `css/clipart.css`, `css/yore-shareinfo.css`, `sdk/sys
 
 ## Reviewed exclusions
 
-These are content/ownership exclusions, not grandfathered desktop violations. No migration ledger permits a new desktop styling dependency.
+The vendor-adapter directory is an explicitly deferred integration area. The other exclusions below distinguish content and development tooling from desktop styling.
 
 | Path | Purpose and isolation |
 | --- | --- |
@@ -60,14 +62,15 @@ These are content/ownership exclusions, not grandfathered desktop violations. No
 | `sdk/platform/vendors/flash/player.html` | Independently loaded Flash player document |
 | `sdk/platform/vendors/emulatorjs/player.html` | Independently loaded emulator player document |
 | `tracker-check.html` | Standalone tracker diagnostic page; not loaded by desktop boot |
-| `vendor/` | Pinned third-party sources and styles; stylesheet adoption and first-party wrappers belong to the backend |
+| `sdk/platform/vendors/` | Deferred vendor integrations, retaining their existing CSS/DOM unchanged; only imports follow the retained DOM moves |
+| `vendor/` | Pinned third-party sources and styles, unchanged; their repo-owned adapters remain separately deferred |
 | `docs/`, `blog/` | Static documentation and published articles, not runtime desktop presentation |
 | `scripts/` except `scripts/native/` and `scripts/build-theme-colors.mjs` | Development, browser probes and test fixtures; not shipped desktop UI. The native production host and theme build entry **are checked** |
 | `*.test.*`, `*.spec.*`, `*.fixture.*`, `fixtures/` | Isolated test markup and negative cases, never application styling sources |
 | `sdk/wren/generated/` | Generated bindings; generated from checked public toolkit sources, not a desktop CSS source |
 | Hidden directories and `node_modules/` | Git metadata, other worktrees, local tooling and installed dependencies |
 
-The ten content modules are exempt only from CSS **literal** checks. Selectors, style writes, stylesheet injection and DOM measurement remain forbidden there. The two independent player HTML documents and tracker page are exact-path exclusions. The vendored stylesheet paths are `vendor/xterm/xterm.css`, `vendor/wasm4/wasm4.css`, and `vendor/emulatorjs/data/emulator.css`. Vendor CSS is not copied into a new first-party stylesheet: the existing backend peer adopts the vendor-owned resources.
+The ten content modules are exempt only from CSS **literal** checks. Selectors, style writes, stylesheet injection and DOM measurement remain forbidden there. The two independent player HTML documents and tracker page are exact-path exclusions. The vendored stylesheet paths are `vendor/xterm/xterm.css`, `vendor/wasm4/wasm4.css`, and `vendor/emulatorjs/data/emulator.css`. Vendor CSS is not copied into a new first-party stylesheet: the existing integration adopts the vendor-owned resources.
 
 ## Enforcement
 
@@ -79,7 +82,7 @@ bun run typecheck
 
 `typecheck` runs the boundary gate in CI, and the configured full test command runs its negative fixtures. It scans TypeScript/JavaScript and HTML as well as `.css`, including new untracked production files. It rejects inline styles, class toggles/attributes, constructed/adopted/injected stylesheets, CSS references outside the backend, selector calls, computed-style reads, DOM dimensions and geometry, CSS length expressions, and imported CSS authoring helpers. TypeScript symbol declarations distinguish DOM members from semantic data with the same names; structural checks also catch common untyped and bracket-access patterns. HTML entry points may link only backend-owned stylesheets. Comments are not code.
 
-This is an architectural guard, not an adversarial JavaScript information-flow proof: computed property names or intentionally concealed code require ordinary source review. There are no grandfathered first-party desktop violations.
+This is an architectural guard, not an adversarial JavaScript information-flow proof: computed property names or intentionally concealed code require ordinary source review. The checked scope has no violation ledger; vendor-adapter styling is explicitly outside this PR’s enforcement scope and remains visible in the inventory as `deferred-vendor-adapter`.
 
 ## Verification
 
@@ -126,10 +129,15 @@ bun scripts/build-theme-colors.mjs --check
 
 Final local gates (macOS arm64, Bun 1.4.2):
 
-- `bun run lint`, `bun run format:check`, and `bun run typecheck`: pass. The final boundary gate reports zero violations; its five negative-fixture tests pass 37 assertions.
+- `bun run lint`, `bun run format:check`, and `bun run typecheck`: pass. The initial boundary gate reported zero violations; after scope correction it explicitly excludes vendor adapters and reports that deferral.
 - `bun run test`: 6,422 pass, 8 optional skips, 3 timing failures (Wren worker startup/prelude and Minesweeper's existing 5-second timeout) while other worktrees were active.
 - `bun run test --parallel=1`: 6,424 pass, 8 optional skips, 1 timing failure; Wren all-module startup measured 149.9 ms against the unchanged 100 ms limit. This aggregate run is **not claimed green**.
 - `bun test sdk/wren/bindings/bindings.test.ts` in fresh isolated processes: reference 129 pass (worker 30.5 ms, all modules 47.1 ms); changed 130 pass (worker 41.8 ms, all modules 63.5 ms). Both pass the original budgets. The additional JSX negative fixture was also rerun after the aggregate suite. No test timeout, performance budget or CI flag was changed.
 - Native command above: **18 pass, 191 assertions**, no skip, including actual Metal presentation and exact mobile raster comparison.
 
 The checked-in test and comparison commands reproduce the evidence; temporary screenshots and local caches are not required handoff inputs. Native document/modal/sheet admission, IME, OS drag/drop, media and accessibility remain the separately tracked epic milestones. Containing CSS neither admits those capabilities nor claims full catalog acceptance.
+
+
+## Vendor-adapter scope correction
+
+The adapter rollback restores original paths and code, including all existing CSS/DOM. An AST comparison against `8c0c369fd` verifies that changed adapter sources differ only in import specifiers required by the retained DOM relocation; original comments are restored. No third-party dependency pins, generated vendor bundles, worker behavior, engine lifecycle or styling implementation changes are included. The source-move inventory now contains 96 retained moves. The earlier browser/native evidence above records the CSS/DOM implementation; the correction passes lint, formatting, configured typecheck and the full single-worker suite (6,427 pass, 8 optional skips, zero failures, 88,096 assertions). The boundary test now also verifies the explicit vendor-adapter deferral.

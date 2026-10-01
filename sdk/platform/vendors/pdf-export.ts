@@ -18,7 +18,7 @@
 // return the Blob synchronously; the html2canvas-backed helpers
 // (pdfFromElementPages, pdfFromTallElement, pdfFromHost) return Promise<Blob>.
 
-import { jsPDF, html2canvas } from "../../../../../vendor/pdf/pdf.mjs";
+import { jsPDF, html2canvas } from "../../../vendor/pdf/pdf.mjs";
 
 // The vendored bundle ships with `// @ts-nocheck`, so its exports carry no
 // usable type info — describe the slice of the jsPDF/html2canvas surface

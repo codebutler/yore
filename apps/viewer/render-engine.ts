@@ -4,7 +4,7 @@
 // text-layer search-highlight walk are genuinely DOM/pdf.js-bound, but per
 // the epic's import-gate rule ("vendored DOM libs may only be imported from
 // sdk/platform/vendors/**") that DOM/pdf.js glue itself lives in
-// sdk/platform/renderer/dom/vendors/pdfjs.ts now, not here — this file is DOM-FREE
+// sdk/platform/vendors/pdfjs.ts now, not here — this file is DOM-FREE
 // (tsconfig.nodom.json), orchestrating scale/search/outline/navigation state
 // and driving the vendor wrapper's `PdfPageHost` contract purely with page
 // indices, scale numbers, and the same worker-proxied `PdfDoc`/`PdfPage`
@@ -33,7 +33,7 @@ const ZOOM_PRESETS = [0.5, 0.75, 1, 1.25, 1.5, 2, 4];
 // ── structural slices of the pdf.js surface (pdf-engine.js, checkJs:false) ──
 // DOM-free on purpose: only the members this file itself reads/calls. The
 // `.render()` call and the real `CanvasRenderingContext2D` it needs live in
-// sdk/platform/renderer/dom/vendors/pdfjs.ts, which this file never names.
+// sdk/platform/vendors/pdfjs.ts, which this file never names.
 interface PdfViewport {
   width: number;
   height: number;

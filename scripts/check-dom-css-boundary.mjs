@@ -1,11 +1,12 @@
 // #1264: desktop CSS and DOM styling are private to the DOM backend.
-// This is a zero-ledger gate. Content exclusions permit only CSS literals,
-// never DOM styling operations or stylesheet injection into the desktop.
+// Vendor adapters are explicitly deferred for separate handling. Within the
+// checked scope, content exclusions permit literals, never desktop DOM operations.
 import ts from "typescript-api";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve, relative } from "node:path";
 
 export const DOM_BACKEND = "sdk/platform/renderer/dom/";
+export const DEFERRED_VENDOR_ADAPTERS = "sdk/platform/vendors/";
 export const CONTENT_SOURCES = new Map([
   ["apps/beacon/service/rss.ts", "RSS article metadata markup in isolated reader content"],
   ["apps/omnia/content.ts", "HtmlView-isolated encyclopedia article styles"],
@@ -124,6 +125,9 @@ export function productionFiles(root) {
 /** Scanner also works without a checker for negative fixtures. */
 export function cssViolations(path, source, checker) {
   if (path.startsWith(DOM_BACKEND)) return [];
+  // User-requested scope: preserve these integrations, including their current
+  // CSS/DOM code. Their styling remains inventoried, but is not migrated here.
+  if (path.startsWith(DEFERRED_VENDOR_ADAPTERS)) return [];
   // Independently opened diagnostic page, never imported by desktop boot.
   if (path === "tracker-check.html") return [];
   if (
@@ -275,6 +279,5 @@ if (import.meta.main) {
   for (const failure of failures)
     console.error(`${failure.path}:${failure.line}: ${failure.reason}`);
   if (failures.length) process.exitCode = 1;
-  else
-    console.log("✓ DOM CSS boundary: zero desktop styling violations; no grandfathering ledger.");
+  else console.log("✓ DOM CSS boundary: checked scope clean; sdk/platform/vendors/ deferred.");
 }

@@ -38,6 +38,12 @@ test("allows semantic toolkit composition and ignores comments", () => {
   ).toEqual([]);
 });
 
+test("vendor adapters retain their CSS/DOM for separate handling", () => {
+  const styling = 'canvas.style.width = "100%"; canvas.classList.add("engine");';
+  expect(check(styling, "sdk/platform/vendors/example.ts")).toEqual([]);
+  expect(check(styling, "apps/example/view.ts").length).toBeGreaterThan(0);
+});
+
 test("rejects JSX style objects and styling classes", () => {
   for (const text of [
     'const view = <div style={{ color: "red" }} />;',

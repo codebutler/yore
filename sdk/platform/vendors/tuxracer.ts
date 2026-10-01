@@ -5,9 +5,9 @@
 // adoption, and the engine-host wiring the vendor requires. No native node or
 // DOM type crosses back into apps/tuxracer.
 
-import { adoptElementWhenRooted } from "../dom.ts";
-import { createEngineHostOnCanvas } from "../engine-host.ts";
-import type { EngineSurfaceEngine, EngineSurfaceHandlers } from "../engine-surface.ts";
+import { adoptElementWhenRooted } from "../renderer/dom/dom.ts";
+import { createEngineHostOnCanvas } from "../renderer/dom/engine-host.ts";
+import type { EngineSurfaceEngine, EngineSurfaceHandlers } from "../renderer/dom/engine-surface.ts";
 
 const STAGE_CSS = `
 .tuxracer-game-canvas {
@@ -138,7 +138,7 @@ export function createTuxRacerEngine(
       // that first vendor resize exactly as the old default 300x150 canvas did.
       canvas.width = 1;
       canvas.height = 1;
-      const { startGame } = await import("../../../../../vendor/tuxracer/tuxracer.mjs");
+      const { startGame } = await import("../../../vendor/tuxracer/tuxracer.mjs");
       game = (await startGame({ assetBase: "vendor/tuxracer/" })) as TuxRacerHandle;
       if (disposed) {
         game.stop();

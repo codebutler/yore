@@ -16,8 +16,12 @@ import {
   whenElementDefined,
   type Dispose,
   adoptElementWhenRooted,
-} from "../dom.ts";
-import { loadClassicScript, adoptDocumentCss, serveBootFetch } from "../engine-host.ts";
+} from "../renderer/dom/dom.ts";
+import {
+  loadClassicScript,
+  adoptDocumentCss,
+  serveBootFetch,
+} from "../renderer/dom/engine-host.ts";
 
 // One row of vendor/wasm4/catalog.json.
 interface CatalogGame {

@@ -1,6 +1,6 @@
 // Renderer-private xterm.js/Ghostty capability for the TerminalSurface widget.
 
-import { createRawXtermTerminal, createXtermRenderer } from "./vendors/xterm-terminal.ts";
+import { createRawXtermTerminal, createXtermRenderer } from "../../vendors/xterm-terminal.ts";
 import { MONO_FONT_STACK, TERMINAL_FONT_SIZE } from "../../font-assets.ts";
 import type { KeySample } from "./dom.ts";
 import type { TerminalRenderer } from "../../vendors/term/renderer-types.ts";
@@ -82,7 +82,7 @@ export class TerminalSurface {
 
     const faceReady = monoFaceReady();
     if ("renderer" in state && state.renderer === "ghostty") {
-      void Promise.all([import("./vendors/ghostty-terminal.ts"), faceReady])
+      void Promise.all([import("../../vendors/ghostty-terminal.ts"), faceReady])
         .then(([{ createGhosttyRenderer }]) => createGhosttyRenderer())
         .then((terminal) => this.#openInteractive(terminal))
         .catch((error) => this.#fail(error));

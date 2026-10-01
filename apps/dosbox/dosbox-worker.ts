@@ -2,7 +2,7 @@ import type {
   DosboxCanvasTransfer,
   DosboxCommandInterface,
   DosboxFileSystem,
-} from "../../sdk/platform/renderer/dom/vendors/dosbox-worker-host.ts";
+} from "../../sdk/platform/vendors/dosbox-worker-host.ts";
 // dosbox-worker.js — runs the single-threaded `wdosbox` DOSBox build OFF the
 // browser main thread, inside this dedicated Web Worker (#660, the DOSBox leg
 // of the sync-VFS substrate). Same harness as scummvm-worker.ts; the pieces
@@ -30,7 +30,7 @@ import type {
 // Load the ESM platform adapter dynamically so the classic worker parser never
 // sees a runtime import declaration.
 const hostReady = import(
-  new URL("../../sdk/platform/renderer/dom/vendors/dosbox-worker-host.ts", self.location.href).href
+  new URL("../../sdk/platform/vendors/dosbox-worker-host.ts", self.location.href).href
 ).then(({ installDosboxWorkerHost }) => installDosboxWorkerHost());
 
 interface InputMessage {

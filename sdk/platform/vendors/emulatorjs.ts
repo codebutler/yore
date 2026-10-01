@@ -7,7 +7,7 @@
 //
 // Same posture as mediapipe.ts: `window`/`document`/the untyped upstream
 // surface are named ONCE here, behind a DOM-free `EmulatorJsHandle` the guest
-// script drives (`sdk/platform/renderer/dom/iframe-host.ts` covers the other half of that
+// script drives (`sdk/platform/iframe-host.ts` covers the other half of that
 // document — the postMessage bridge and the block-remote-requests guard).
 //
 // `bootEmulatorJs` is single-shot by construction: the Retro app swaps in a

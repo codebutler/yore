@@ -13,23 +13,17 @@
   },
   "summary": {
     "review": "DOM backend source boundary and retained foundation deltas",
-    "exactAppDeltas": 10,
+    "exactAppDeltas": 4,
     "unexpectedDeltas": 0,
     "migrationTypes": [
       {
         "type": "dom-backend-containment",
-        "count": 10,
+        "count": 4,
         "apps": [
           "surf",
-          "text",
-          "sheet",
           "brush",
           "settings-display",
-          "wine",
-          "executor",
-          "dosbox",
-          "scummvm",
-          "tic80"
+          "executor"
         ]
       }
     ],
@@ -78,104 +72,6 @@
           }
         },
         {
-          "id": "text",
-          "migrationType": "dom-backend-containment",
-          "sources": [
-            {
-              "path": "apps/text/index.ts",
-              "beforeSha256": "83255cd697a5a28d0690a598b8bc8ea59e8fe4613fcc87b479563604fd1777f4",
-              "afterSha256": "ed34515b30b311a69255a7c1a84242df07e6c32f16378b53d62e598d5431c03c"
-            }
-          ],
-          "evidence": {
-            "added": [
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/text/index.ts",
-                "target": "sdk/platform/renderer/dom/vendors/pdf-export.ts",
-                "expression": ""
-              },
-              {
-                "type": "static-dynamic-import",
-                "name": "../../sdk/platform/renderer/dom/vendors/pdf-export.ts",
-                "path": "apps/text/index.ts",
-                "target": "sdk/platform/renderer/dom/vendors/pdf-export.ts",
-                "expression": ""
-              }
-            ],
-            "removed": [
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/text/index.ts",
-                "target": "sdk/platform/vendors/pdf-export.ts",
-                "expression": ""
-              },
-              {
-                "type": "static-dynamic-import",
-                "name": "../../sdk/platform/vendors/pdf-export.ts",
-                "path": "apps/text/index.ts",
-                "target": "sdk/platform/vendors/pdf-export.ts",
-                "expression": ""
-              }
-            ]
-          },
-          "typeOnlyEdges": {
-            "before": 5,
-            "after": 5
-          }
-        },
-        {
-          "id": "sheet",
-          "migrationType": "dom-backend-containment",
-          "sources": [
-            {
-              "path": "apps/sheet/index.ts",
-              "beforeSha256": "443d93d3759f563ea3c8335809add3bb0a197dcaf2f3d729bf48058508ed4362",
-              "afterSha256": "0ee371976715f25bbca76303f4a2c05ebb9329271f4944275ad23f24bc40b366"
-            }
-          ],
-          "evidence": {
-            "added": [
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/sheet/index.ts",
-                "target": "sdk/platform/renderer/dom/vendors/pdf-export.ts",
-                "expression": ""
-              },
-              {
-                "type": "static-dynamic-import",
-                "name": "../../sdk/platform/renderer/dom/vendors/pdf-export.ts",
-                "path": "apps/sheet/index.ts",
-                "target": "sdk/platform/renderer/dom/vendors/pdf-export.ts",
-                "expression": ""
-              }
-            ],
-            "removed": [
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/sheet/index.ts",
-                "target": "sdk/platform/vendors/pdf-export.ts",
-                "expression": ""
-              },
-              {
-                "type": "static-dynamic-import",
-                "name": "../../sdk/platform/vendors/pdf-export.ts",
-                "path": "apps/sheet/index.ts",
-                "target": "sdk/platform/vendors/pdf-export.ts",
-                "expression": ""
-              }
-            ]
-          },
-          "typeOnlyEdges": {
-            "before": 8,
-            "after": 8
-          }
-        },
-        {
           "id": "brush",
           "migrationType": "dom-backend-containment",
           "sources": [
@@ -187,42 +83,12 @@
             {
               "path": "apps/brush/index.ts",
               "beforeSha256": "529d0bc1e67871cbcb284f91bfb6dc51e2e0a38defb03a8388e37183c7fbe0a6",
-              "afterSha256": "89715b1542c3b43d872ba4aaaf5491a57e80262cea075124afb42bac5408fd44"
+              "afterSha256": "529d0bc1e67871cbcb284f91bfb6dc51e2e0a38defb03a8388e37183c7fbe0a6"
             }
           ],
           "evidence": {
-            "added": [
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/brush/index.ts",
-                "target": "sdk/platform/renderer/dom/vendors/pdf-export.ts",
-                "expression": ""
-              },
-              {
-                "type": "static-dynamic-import",
-                "name": "../../sdk/platform/renderer/dom/vendors/pdf-export.ts",
-                "path": "apps/brush/index.ts",
-                "target": "sdk/platform/renderer/dom/vendors/pdf-export.ts",
-                "expression": ""
-              }
-            ],
-            "removed": [
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/brush/index.ts",
-                "target": "sdk/platform/vendors/pdf-export.ts",
-                "expression": ""
-              },
-              {
-                "type": "static-dynamic-import",
-                "name": "../../sdk/platform/vendors/pdf-export.ts",
-                "path": "apps/brush/index.ts",
-                "target": "sdk/platform/vendors/pdf-export.ts",
-                "expression": ""
-              }
-            ]
+            "added": [],
+            "removed": []
           },
           "typeOnlyEdges": {
             "before": 12,
@@ -265,41 +131,6 @@
           }
         },
         {
-          "id": "wine",
-          "migrationType": "dom-backend-containment",
-          "sources": [
-            {
-              "path": "apps/wine/worker/shim.ts",
-              "beforeSha256": "991b8174b992a37bd4e472eaa846d04bb21daf6a9853f10a29dfbcb7d9c96a5b",
-              "afterSha256": "91af0709fc44f00eddb5689b132cd78f1ded0344abd5e8b85142e41b8e42f122"
-            }
-          ],
-          "evidence": {
-            "added": [
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/wine/worker/shim.ts",
-                "target": "sdk/platform/renderer/dom/vendors/wine-worker-shim-host.ts",
-                "expression": ""
-              }
-            ],
-            "removed": [
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/wine/worker/shim.ts",
-                "target": "sdk/platform/vendors/wine-worker-shim-host.ts",
-                "expression": ""
-              }
-            ]
-          },
-          "typeOnlyEdges": {
-            "before": 14,
-            "after": 14
-          }
-        },
-        {
           "id": "executor",
           "migrationType": "dom-backend-containment",
           "sources": [
@@ -321,200 +152,24 @@
             {
               "path": "apps/executor/executor-worker.ts",
               "beforeSha256": "d6c04d8df821713533f2a86521a7dab17430412926f61f3977cd3ac800a929c3",
-              "afterSha256": "090db857bdd33391645216fc47527f4bcee94bf93543ecaaaf4e5f466056d24f"
+              "afterSha256": "d6c04d8df821713533f2a86521a7dab17430412926f61f3977cd3ac800a929c3"
             }
           ],
           "evidence": {
             "added": [
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/executor/executor-worker.ts",
-                "target": "sdk/platform/renderer/dom/vendors/executor-worker-host.ts",
-                "expression": ""
-              },
               {
                 "type": "graph-boundary",
                 "name": "shared source outside the app entry directory",
                 "path": "apps/executor/rootless-window.ts",
                 "target": "sdk/platform/input.ts",
                 "expression": ""
-              },
-              {
-                "type": "service-import-candidate",
-                "name": "worker",
-                "path": "apps/executor/executor-worker.ts",
-                "target": "../../sdk/platform/renderer/dom/vendors/executor-worker-host.ts",
-                "expression": ""
               }
             ],
-            "removed": [
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/executor/executor-worker.ts",
-                "target": "sdk/platform/vendors/executor-worker-host.ts",
-                "expression": ""
-              },
-              {
-                "type": "service-import-candidate",
-                "name": "worker",
-                "path": "apps/executor/executor-worker.ts",
-                "target": "../../sdk/platform/vendors/executor-worker-host.ts",
-                "expression": ""
-              }
-            ]
+            "removed": []
           },
           "typeOnlyEdges": {
             "before": 10,
             "after": 9
-          }
-        },
-        {
-          "id": "dosbox",
-          "migrationType": "dom-backend-containment",
-          "sources": [
-            {
-              "path": "apps/dosbox/dosbox-worker.ts",
-              "beforeSha256": "a796a95f72e9ef3d46461b5b05ed668129a16c599b767942b2ab266f2106a159",
-              "afterSha256": "4fdf20f360fc4d5cd6f53403163a6e52f2157e3ef7dd04f76931d6898f7cb3da"
-            }
-          ],
-          "evidence": {
-            "added": [
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/dosbox/dosbox-worker.ts",
-                "target": "sdk/platform/renderer/dom/vendors/dosbox-worker-host.ts",
-                "expression": ""
-              },
-              {
-                "type": "static-dynamic-import",
-                "name": "../../sdk/platform/renderer/dom/vendors/dosbox-worker-host.ts",
-                "path": "apps/dosbox/dosbox-worker.ts",
-                "target": "sdk/platform/renderer/dom/vendors/dosbox-worker-host.ts",
-                "expression": ""
-              }
-            ],
-            "removed": [
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/dosbox/dosbox-worker.ts",
-                "target": "sdk/platform/vendors/dosbox-worker-host.ts",
-                "expression": ""
-              },
-              {
-                "type": "static-dynamic-import",
-                "name": "../../sdk/platform/vendors/dosbox-worker-host.ts",
-                "path": "apps/dosbox/dosbox-worker.ts",
-                "target": "sdk/platform/vendors/dosbox-worker-host.ts",
-                "expression": ""
-              }
-            ]
-          },
-          "typeOnlyEdges": {
-            "before": 5,
-            "after": 5
-          }
-        },
-        {
-          "id": "scummvm",
-          "migrationType": "dom-backend-containment",
-          "sources": [
-            {
-              "path": "apps/scummvm/scummvm-worker.ts",
-              "beforeSha256": "86f468bce04da68b13a7a1158644a143b41dd746f466b4045d12fb04b0bd1a06",
-              "afterSha256": "1be7f7bec92de89b01f15177523a9e9f4596d70da454bc6235245aae43cfe2fc"
-            }
-          ],
-          "evidence": {
-            "added": [
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/scummvm/scummvm-worker.ts",
-                "target": "sdk/platform/renderer/dom/vendors/scummvm-worker-host.ts",
-                "expression": ""
-              },
-              {
-                "type": "static-dynamic-import",
-                "name": "../../sdk/platform/renderer/dom/vendors/scummvm-worker-host.ts",
-                "path": "apps/scummvm/scummvm-worker.ts",
-                "target": "sdk/platform/renderer/dom/vendors/scummvm-worker-host.ts",
-                "expression": ""
-              }
-            ],
-            "removed": [
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/scummvm/scummvm-worker.ts",
-                "target": "sdk/platform/vendors/scummvm-worker-host.ts",
-                "expression": ""
-              },
-              {
-                "type": "static-dynamic-import",
-                "name": "../../sdk/platform/vendors/scummvm-worker-host.ts",
-                "path": "apps/scummvm/scummvm-worker.ts",
-                "target": "sdk/platform/vendors/scummvm-worker-host.ts",
-                "expression": ""
-              }
-            ]
-          },
-          "typeOnlyEdges": {
-            "before": 4,
-            "after": 4
-          }
-        },
-        {
-          "id": "tic80",
-          "migrationType": "dom-backend-containment",
-          "sources": [
-            {
-              "path": "apps/tic80/tic80-worker.ts",
-              "beforeSha256": "6aa865b76a6481a9215d1d552bb0442b269c9e7d5263ad641704730e6ad9ee8f",
-              "afterSha256": "6780936d1b66ec93bdf3e038ed2ce4d950354937b80f0bfa07b2016377cef086"
-            }
-          ],
-          "evidence": {
-            "added": [
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/tic80/tic80-worker.ts",
-                "target": "sdk/platform/renderer/dom/vendors/tic80-worker-host.ts",
-                "expression": ""
-              },
-              {
-                "type": "static-dynamic-import",
-                "name": "../../sdk/platform/renderer/dom/vendors/tic80-worker-host.ts",
-                "path": "apps/tic80/tic80-worker.ts",
-                "target": "sdk/platform/renderer/dom/vendors/tic80-worker-host.ts",
-                "expression": ""
-              }
-            ],
-            "removed": [
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/tic80/tic80-worker.ts",
-                "target": "sdk/platform/vendors/tic80-worker-host.ts",
-                "expression": ""
-              },
-              {
-                "type": "static-dynamic-import",
-                "name": "../../sdk/platform/vendors/tic80-worker-host.ts",
-                "path": "apps/tic80/tic80-worker.ts",
-                "target": "sdk/platform/vendors/tic80-worker-host.ts",
-                "expression": ""
-              }
-            ]
-          },
-          "typeOnlyEdges": {
-            "before": 4,
-            "after": 4
           }
         }
       ]

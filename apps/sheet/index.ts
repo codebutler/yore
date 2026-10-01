@@ -131,8 +131,7 @@ export function create() {
         const entry = getWindowInstance(win, sheetWindowInstanceKey);
         if (!entry?.driver) return null;
         if (format === "csv") return toCsv(entry.state);
-        const { pdfFromSheet } =
-          await import("../../sdk/platform/renderer/dom/vendors/pdf-export.ts");
+        const { pdfFromSheet } = await import("../../sdk/platform/vendors/pdf-export.ts");
         return pdfFromSheet(entry.state, { background: "#ffffff" });
       },
     },

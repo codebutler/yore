@@ -1560,7 +1560,7 @@
         "sdk/net/chat/internal/debug.ts",
         "sdk/platform/renderer/dom/dom.ts",
         "sdk/platform/renderer/dom/print.ts",
-        "sdk/platform/renderer/dom/vendors/wayland/compositor.ts",
+        "sdk/platform/vendors/wayland/compositor.ts",
         "sdk/system/appearance/internal/accent-prefs.ts",
         "sdk/system/appearance/internal/anim-speed.ts",
         "sdk/system/appearance/internal/window-effects.ts",
@@ -1598,7 +1598,8 @@
         "scripts/native/desktop.ts",
         "scripts/native/skia-brush.test.ts",
         "sdk/platform/native/skia/ffi.test.ts",
-        "sdk/platform/renderer/skia-canvas-scene.test.ts"
+        "sdk/platform/renderer/skia-canvas-scene.test.ts",
+        "sdk/platform/renderer/skia-dialog-presentation.test.ts"
       ]
     },
     {
@@ -3140,18 +3141,18 @@
         "sdk/platform/renderer/dom/iframe-host.ts",
         "sdk/platform/renderer/dom/rich-text.ts",
         "sdk/platform/renderer/dom/terminal-surface.ts",
-        "sdk/platform/renderer/dom/vendors/flash.ts",
-        "sdk/platform/renderer/dom/vendors/gecko-popup-host.ts",
-        "sdk/platform/renderer/dom/vendors/ghostty-terminal.ts",
-        "sdk/platform/renderer/dom/vendors/pdfjs.ts",
-        "sdk/platform/renderer/dom/vendors/tuxracer.ts",
-        "sdk/platform/renderer/dom/vendors/wasm4.ts",
-        "sdk/platform/renderer/dom/vendors/xterm-terminal.ts",
         "sdk/platform/renderer/dom/window.ts",
         "sdk/platform/tab.ts",
         "sdk/platform/text-input.ts",
+        "sdk/platform/vendors/flash.ts",
+        "sdk/platform/vendors/gecko-popup-host.ts",
+        "sdk/platform/vendors/ghostty-terminal.ts",
+        "sdk/platform/vendors/pdfjs.ts",
         "sdk/platform/vendors/term/renderer-types.ts",
+        "sdk/platform/vendors/tuxracer.ts",
+        "sdk/platform/vendors/wasm4.ts",
         "sdk/platform/vendors/wayland/contract.ts",
+        "sdk/platform/vendors/xterm-terminal.ts",
         "sdk/system/desktops.ts",
         "shell/taskbar/volume.ts"
       ]
@@ -3194,11 +3195,11 @@
         ]
       },
       "literalConsumers": [
-        "sdk/platform/renderer/dom/vendors/classicube.ts",
-        "sdk/platform/renderer/dom/vendors/doom.ts",
-        "sdk/platform/renderer/dom/vendors/tuxracer.ts",
-        "sdk/platform/renderer/dom/vendors/wasm4.ts",
-        "sdk/platform/vendors/doom-engine.ts"
+        "sdk/platform/vendors/classicube.ts",
+        "sdk/platform/vendors/doom-engine.ts",
+        "sdk/platform/vendors/doom.ts",
+        "sdk/platform/vendors/tuxracer.ts",
+        "sdk/platform/vendors/wasm4.ts"
       ]
     },
     {
@@ -3257,10 +3258,10 @@
       },
       "literalConsumers": [
         "sdk/platform/renderer/dom/dom-renderer.ts",
-        "sdk/platform/renderer/dom/vendors/classicube.ts",
-        "sdk/platform/renderer/dom/vendors/doom.ts",
-        "sdk/platform/renderer/dom/vendors/gecko.ts",
-        "sdk/platform/renderer/dom/vendors/tuxracer.ts"
+        "sdk/platform/vendors/classicube.ts",
+        "sdk/platform/vendors/doom.ts",
+        "sdk/platform/vendors/gecko.ts",
+        "sdk/platform/vendors/tuxracer.ts"
       ]
     },
     {
@@ -3351,8 +3352,8 @@
         ]
       },
       "literalConsumers": [
-        "sdk/platform/renderer/dom/vendors/flash.ts",
-        "sdk/platform/vendors/emulatorjs/player.ts"
+        "sdk/platform/vendors/emulatorjs/player.ts",
+        "sdk/platform/vendors/flash.ts"
       ]
     },
     {
@@ -4114,590 +4115,6 @@
       ]
     },
     {
-      "path": "sdk/platform/renderer/dom/vendors/classicube.ts",
-      "owner": "dom-backend",
-      "findings": {
-        "dom-measurement": [
-          59
-        ],
-        "style-property": [
-          18,
-          19,
-          20,
-          21,
-          22
-        ]
-      },
-      "literalConsumers": [
-        "sdk/platform/renderer/dom/engine-surface.ts"
-      ]
-    },
-    {
-      "path": "sdk/platform/renderer/dom/vendors/doom.ts",
-      "owner": "dom-backend",
-      "findings": {
-        "style-property": [
-          33,
-          34,
-          35,
-          36,
-          37,
-          38
-        ]
-      },
-      "literalConsumers": [
-        "sdk/platform/renderer/dom/engine-surface.ts"
-      ]
-    },
-    {
-      "path": "sdk/platform/renderer/dom/vendors/dosbox-worker-host.ts",
-      "owner": "dom-backend",
-      "findings": {
-        "computed-style": [
-          286
-        ],
-        "dom-measurement": [
-          37
-        ],
-        "selector": [
-          262,
-          263,
-          285
-        ],
-        "style-property": [
-          14,
-          15,
-          20,
-          35,
-          36,
-          266,
-          268,
-          269,
-          298
-        ]
-      },
-      "literalConsumers": [
-        "apps/dosbox/dosbox-worker.ts"
-      ]
-    },
-    {
-      "path": "sdk/platform/renderer/dom/vendors/executor-worker-host.ts",
-      "owner": "dom-backend",
-      "findings": {
-        "computed-style": [
-          250
-        ],
-        "dom-measurement": [
-          38
-        ],
-        "selector": [
-          229,
-          230,
-          249
-        ],
-        "style-property": [
-          16,
-          17,
-          37,
-          234,
-          235,
-          236
-        ]
-      },
-      "literalConsumers": [
-        "apps/executor/executor-worker.test.ts",
-        "apps/executor/executor-worker.ts"
-      ]
-    },
-    {
-      "path": "sdk/platform/renderer/dom/vendors/flash.ts",
-      "owner": "dom-backend",
-      "findings": {
-        "class-policy": [
-          111,
-          132,
-          136,
-          139,
-          140,
-          143,
-          149,
-          150,
-          159,
-          166,
-          168,
-          174,
-          177,
-          178,
-          179,
-          181,
-          187,
-          189,
-          190,
-          191,
-          193,
-          195,
-          267,
-          347,
-          352,
-          365,
-          377
-        ],
-        "css-rule": [
-          30
-        ],
-        "css-value": [
-          30
-        ],
-        "dom-measurement": [
-          385
-        ],
-        "style-property": [
-          349
-        ]
-      },
-      "literalConsumers": [
-        "sdk/platform/renderer/dom/dom-renderer.ts"
-      ]
-    },
-    {
-      "path": "sdk/platform/renderer/dom/vendors/gecko-popup-host.ts",
-      "owner": "dom-backend",
-      "findings": {
-        "dom-measurement": [
-          110,
-          127,
-          235
-        ],
-        "style-property": [
-          118,
-          119,
-          120,
-          121,
-          202,
-          203,
-          204,
-          205,
-          206,
-          207,
-          208,
-          212,
-          213,
-          214,
-          215
-        ]
-      },
-      "literalConsumers": [
-        "scripts/e2e/yoreui-dom-public-api-removal.mjs",
-        "sdk/platform/renderer/dom/vendors/gecko.ts",
-        "sdk/platform/z-bands.test.ts"
-      ]
-    },
-    {
-      "path": "sdk/platform/renderer/dom/vendors/gecko.ts",
-      "owner": "dom-backend",
-      "findings": {
-        "dom-measurement": [
-          109,
-          110,
-          165,
-          166,
-          258,
-          259,
-          263
-        ]
-      },
-      "literalConsumers": [
-        "sdk/platform/renderer/dom/engine-surface.ts"
-      ]
-    },
-    {
-      "path": "sdk/platform/renderer/dom/vendors/ghostty-terminal.ts",
-      "owner": "dom-backend",
-      "findings": {
-        "dom-measurement": [
-          130,
-          131,
-          173,
-          187,
-          216,
-          444,
-          601
-        ],
-        "selector": [
-          136,
-          443,
-          600
-        ],
-        "style-property": [
-          138,
-          139,
-          204,
-          205,
-          470,
-          471
-        ]
-      },
-      "literalConsumers": [
-        "sdk/platform/renderer/dom/terminal-surface.ts"
-      ]
-    },
-    {
-      "path": "sdk/platform/renderer/dom/vendors/pdf-export.ts",
-      "owner": "dom-backend",
-      "findings": {
-        "selector": [
-          379
-        ],
-        "style-property": [
-          207,
-          291,
-          359
-        ]
-      },
-      "literalConsumers": [
-        "apps/brush/index.ts",
-        "apps/sheet/index.ts",
-        "apps/text/index.ts"
-      ]
-    },
-    {
-      "path": "sdk/platform/renderer/dom/vendors/pdfjs.ts",
-      "owner": "dom-backend",
-      "findings": {
-        "class-policy": [
-          281,
-          494,
-          516
-        ],
-        "css-rule": [
-          61
-        ],
-        "css-value": [
-          61,
-          355,
-          362,
-          407,
-          408,
-          411,
-          496,
-          517
-        ],
-        "dom-measurement": [
-          152,
-          162,
-          230,
-          233,
-          241,
-          246
-        ],
-        "selector": [
-          421,
-          431,
-          510,
-          521
-        ],
-        "style-property": [
-          136,
-          186,
-          215,
-          216,
-          266,
-          269,
-          270,
-          282,
-          284,
-          285,
-          286,
-          287,
-          354,
-          362,
-          364,
-          405,
-          407,
-          408,
-          410,
-          411,
-          495,
-          517
-        ],
-        "stylesheet": [
-          131
-        ]
-      },
-      "literalConsumers": [
-        "sdk/platform/renderer/dom/dom-renderer.ts"
-      ]
-    },
-    {
-      "path": "sdk/platform/renderer/dom/vendors/scummvm-worker-host.ts",
-      "owner": "dom-backend",
-      "findings": {
-        "computed-style": [
-          272
-        ],
-        "dom-measurement": [
-          29
-        ],
-        "selector": [
-          248,
-          249,
-          271
-        ],
-        "style-property": [
-          16,
-          17,
-          22,
-          27,
-          28,
-          250,
-          251,
-          252
-        ]
-      },
-      "literalConsumers": [
-        "apps/scummvm/scummvm-worker.test.ts",
-        "apps/scummvm/scummvm-worker.ts"
-      ]
-    },
-    {
-      "path": "sdk/platform/renderer/dom/vendors/terminal-theme.ts",
-      "owner": "dom-backend",
-      "findings": {
-        "computed-style": [
-          86
-        ],
-        "selector": [
-          85
-        ]
-      },
-      "literalConsumers": [
-        "sdk/platform/renderer/dom/vendors/ghostty-terminal.ts",
-        "sdk/platform/renderer/dom/vendors/xterm-terminal.ts"
-      ]
-    },
-    {
-      "path": "sdk/platform/renderer/dom/vendors/tic80-worker-host.ts",
-      "owner": "dom-backend",
-      "findings": {
-        "computed-style": [
-          231
-        ],
-        "dom-measurement": [
-          260
-        ],
-        "selector": [
-          204,
-          205,
-          206,
-          230
-        ],
-        "style-property": [
-          210,
-          211,
-          259,
-          324
-        ]
-      },
-      "literalConsumers": [
-        "apps/tic80/tic80-worker.ts",
-        "sdk/platform/renderer/dom/vendors/tic80-worker-host.test.ts"
-      ]
-    },
-    {
-      "path": "sdk/platform/renderer/dom/vendors/tuxracer.ts",
-      "owner": "dom-backend",
-      "findings": {
-        "class-policy": [
-          59,
-          68,
-          74,
-          77,
-          90,
-          93
-        ],
-        "css-rule": [
-          12
-        ]
-      },
-      "literalConsumers": [
-        "sdk/platform/renderer/dom/engine-surface.ts"
-      ]
-    },
-    {
-      "path": "sdk/platform/renderer/dom/vendors/v86-worker-host.ts",
-      "owner": "dom-backend",
-      "findings": {
-        "class-policy": [
-          24,
-          60
-        ],
-        "computed-style": [
-          255
-        ],
-        "dom-measurement": [
-          39,
-          67,
-          215,
-          216,
-          217,
-          218
-        ],
-        "selector": [
-          261
-        ],
-        "style-property": [
-          23,
-          45,
-          59,
-          214
-        ]
-      },
-      "literalConsumers": [
-        "apps/machines/backends/v86-worker.test.ts",
-        "apps/machines/backends/v86-worker.ts",
-        "apps/machines/backends/v86.ts"
-      ]
-    },
-    {
-      "path": "sdk/platform/renderer/dom/vendors/wasm4.ts",
-      "owner": "dom-backend",
-      "findings": {
-        "class-policy": [
-          166,
-          171,
-          175,
-          179,
-          187,
-          188,
-          191,
-          192,
-          198,
-          202,
-          206,
-          210,
-          211,
-          217,
-          220,
-          221,
-          222,
-          225,
-          231,
-          233,
-          234,
-          235,
-          238,
-          241,
-          292,
-          297,
-          311,
-          326
-        ],
-        "css-rule": [
-          71
-        ],
-        "css-value": [
-          71
-        ],
-        "style-property": [
-          294
-        ],
-        "stylesheet-reference": [
-          38
-        ]
-      },
-      "literalConsumers": [
-        "sdk/platform/renderer/dom/dom-renderer.ts"
-      ]
-    },
-    {
-      "path": "sdk/platform/renderer/dom/vendors/wayland/compositor.ts",
-      "owner": "dom-backend",
-      "findings": {
-        "class-policy": [
-          746
-        ],
-        "dom-measurement": [
-          663,
-          774
-        ],
-        "style-property": [
-          224,
-          733,
-          831,
-          832,
-          871,
-          872,
-          1465,
-          1466,
-          1467,
-          1468,
-          1469,
-          1470,
-          1532,
-          1533,
-          1534,
-          1535,
-          1536,
-          1537
-        ]
-      },
-      "literalConsumers": [
-        "scripts/4d-terminal-autostart-validate.mjs",
-        "scripts/wayland-smoke.mjs",
-        "scripts/weston-flowers-drive.mjs",
-        "scripts/wl-eyes-cursor-diag.mjs",
-        "scripts/wl-eyes-drive.mjs",
-        "scripts/wl-phase2-handshake.mjs",
-        "scripts/wl-phase3-drive.mjs",
-        "scripts/wl-phase3-track.mjs",
-        "sdk/lib/linux.ts",
-        "sdk/lib/linux/internal/xwayland-client-lifetime.test.ts"
-      ]
-    },
-    {
-      "path": "sdk/platform/renderer/dom/vendors/wine-worker-shim-host.ts",
-      "owner": "dom-backend",
-      "findings": {
-        "class-policy": [
-          42
-        ],
-        "style-property": [
-          20
-        ]
-      },
-      "literalConsumers": [
-        "apps/wine/worker/shim.test.ts",
-        "apps/wine/worker/shim.ts"
-      ]
-    },
-    {
-      "path": "sdk/platform/renderer/dom/vendors/xterm-terminal.ts",
-      "owner": "dom-backend",
-      "findings": {
-        "dom-measurement": [
-          451
-        ],
-        "selector": [
-          450
-        ],
-        "stylesheet": [
-          142,
-          143,
-          148,
-          165,
-          166
-        ],
-        "stylesheet-reference": [
-          145,
-          147,
-          170
-        ]
-      },
-      "literalConsumers": [
-        "sdk/platform/renderer/dom/terminal-surface.ts"
-      ]
-    },
-    {
       "path": "sdk/platform/renderer/dom/web-view-navigation.ts",
       "owner": "dom-backend",
       "findings": {
@@ -5177,11 +4594,11 @@
         "sdk/platform/renderer/dom/dom-window-effects.ts",
         "sdk/platform/renderer/dom/dom.ts",
         "sdk/platform/renderer/dom/engine-host.ts",
-        "sdk/platform/renderer/dom/vendors/wayland/compositor.ts",
         "sdk/platform/renderer/dom/window-effects-wobbly.ts",
         "sdk/platform/renderer/dom/window-frame-renderer.ts",
         "sdk/platform/renderer/dom/window.test.ts",
         "sdk/platform/renderer/window-effects-contract.ts",
+        "sdk/platform/vendors/wayland/compositor.ts",
         "sdk/platform/vendors/wayland/contract.ts",
         "sdk/system/desktops.ts",
         "sdk/system/dialog.ts",
@@ -5256,6 +4673,7 @@
         "sdk/platform/renderer/skia-canvas-scene.ts",
         "sdk/platform/renderer/skia-canvas-surface.ts",
         "sdk/platform/renderer/skia-desktop-environment.ts",
+        "sdk/platform/renderer/skia-dialog-presentation.test.ts",
         "sdk/platform/renderer/skia-icons.ts",
         "sdk/platform/renderer/skia-images.ts",
         "sdk/platform/renderer/skia-painter.ts",
@@ -5384,6 +4802,7 @@
         "sdk/platform/renderer/skia-connected-tabs.test.ts",
         "sdk/platform/renderer/skia-corner-border.test.ts",
         "sdk/platform/renderer/skia-desktop-environment.ts",
+        "sdk/platform/renderer/skia-dialog-presentation.test.ts",
         "sdk/platform/renderer/skia-file-drag.test.ts",
         "sdk/platform/renderer/skia-grid.test.ts",
         "sdk/platform/renderer/skia-host-input-cancellation.test.ts",
@@ -5449,6 +4868,7 @@
         "sdk/platform/renderer/skia-corner-border.test.ts",
         "sdk/platform/renderer/skia-desktop-environment.test.ts",
         "sdk/platform/renderer/skia-desktop-environment.ts",
+        "sdk/platform/renderer/skia-dialog-presentation.test.ts",
         "sdk/platform/renderer/skia-file-drag.test.ts",
         "sdk/platform/renderer/skia-font-fallback.test.ts",
         "sdk/platform/renderer/skia-grid.test.ts",
@@ -5497,8 +4917,75 @@
       ]
     },
     {
+      "path": "sdk/platform/vendors/classicube.ts",
+      "owner": "deferred-vendor-adapter",
+      "findings": {
+        "dom-measurement": [
+          59
+        ],
+        "style-property": [
+          18,
+          19,
+          20,
+          21,
+          22
+        ]
+      },
+      "literalConsumers": [
+        "sdk/platform/renderer/dom/engine-surface.ts"
+      ]
+    },
+    {
+      "path": "sdk/platform/vendors/doom.ts",
+      "owner": "deferred-vendor-adapter",
+      "findings": {
+        "style-property": [
+          33,
+          34,
+          35,
+          36,
+          37,
+          38
+        ]
+      },
+      "literalConsumers": [
+        "sdk/platform/renderer/dom/engine-surface.ts"
+      ]
+    },
+    {
+      "path": "sdk/platform/vendors/dosbox-worker-host.ts",
+      "owner": "deferred-vendor-adapter",
+      "findings": {
+        "computed-style": [
+          286
+        ],
+        "dom-measurement": [
+          37
+        ],
+        "selector": [
+          262,
+          263,
+          285
+        ],
+        "style-property": [
+          14,
+          15,
+          20,
+          35,
+          36,
+          266,
+          268,
+          269,
+          298
+        ]
+      },
+      "literalConsumers": [
+        "apps/dosbox/dosbox-worker.ts"
+      ]
+    },
+    {
       "path": "sdk/platform/vendors/emulatorjs/player.html",
-      "owner": "entry-or-isolated-page",
+      "owner": "deferred-vendor-adapter",
       "findings": {
         "inline-markup-style": [
           9
@@ -5509,15 +4996,532 @@
       ]
     },
     {
+      "path": "sdk/platform/vendors/executor-worker-host.ts",
+      "owner": "deferred-vendor-adapter",
+      "findings": {
+        "computed-style": [
+          250
+        ],
+        "dom-measurement": [
+          38
+        ],
+        "selector": [
+          229,
+          230,
+          249
+        ],
+        "style-property": [
+          16,
+          17,
+          37,
+          234,
+          235,
+          236
+        ]
+      },
+      "literalConsumers": [
+        "apps/executor/executor-worker.test.ts",
+        "apps/executor/executor-worker.ts"
+      ]
+    },
+    {
+      "path": "sdk/platform/vendors/flash.ts",
+      "owner": "deferred-vendor-adapter",
+      "findings": {
+        "class-policy": [
+          106,
+          127,
+          131,
+          134,
+          135,
+          138,
+          144,
+          145,
+          154,
+          161,
+          163,
+          169,
+          172,
+          173,
+          174,
+          176,
+          182,
+          184,
+          185,
+          186,
+          188,
+          190,
+          262,
+          342,
+          347,
+          360,
+          372
+        ],
+        "css-rule": [
+          25
+        ],
+        "css-value": [
+          25
+        ],
+        "dom-measurement": [
+          380
+        ],
+        "style-property": [
+          344
+        ]
+      },
+      "literalConsumers": [
+        "sdk/platform/renderer/dom/dom-renderer.ts"
+      ]
+    },
+    {
       "path": "sdk/platform/vendors/flash/player.html",
-      "owner": "entry-or-isolated-page",
+      "owner": "deferred-vendor-adapter",
       "findings": {
         "inline-markup-style": [
           9
         ]
       },
       "literalConsumers": [
-        "sdk/platform/renderer/dom/vendors/flash-player.test.ts"
+        "sdk/platform/vendors/flash-player.test.ts"
+      ]
+    },
+    {
+      "path": "sdk/platform/vendors/gecko-popup-host.ts",
+      "owner": "deferred-vendor-adapter",
+      "findings": {
+        "dom-measurement": [
+          110,
+          127,
+          235
+        ],
+        "style-property": [
+          118,
+          119,
+          120,
+          121,
+          202,
+          203,
+          204,
+          205,
+          206,
+          207,
+          208,
+          212,
+          213,
+          214,
+          215
+        ]
+      },
+      "literalConsumers": [
+        "scripts/e2e/yoreui-dom-public-api-removal.mjs",
+        "sdk/platform/vendors/gecko.ts",
+        "sdk/platform/z-bands.test.ts"
+      ]
+    },
+    {
+      "path": "sdk/platform/vendors/gecko.ts",
+      "owner": "deferred-vendor-adapter",
+      "findings": {
+        "dom-measurement": [
+          109,
+          110,
+          165,
+          166,
+          258,
+          259,
+          263
+        ]
+      },
+      "literalConsumers": [
+        "sdk/platform/renderer/dom/engine-surface.ts"
+      ]
+    },
+    {
+      "path": "sdk/platform/vendors/ghostty-terminal.ts",
+      "owner": "deferred-vendor-adapter",
+      "findings": {
+        "dom-measurement": [
+          130,
+          131,
+          173,
+          187,
+          216,
+          444,
+          601
+        ],
+        "selector": [
+          136,
+          443,
+          600
+        ],
+        "style-property": [
+          138,
+          139,
+          204,
+          205,
+          470,
+          471
+        ]
+      },
+      "literalConsumers": [
+        "sdk/platform/renderer/dom/terminal-surface.ts"
+      ]
+    },
+    {
+      "path": "sdk/platform/vendors/pdf-export.ts",
+      "owner": "deferred-vendor-adapter",
+      "findings": {
+        "selector": [
+          379
+        ],
+        "style-property": [
+          207,
+          291,
+          359
+        ]
+      },
+      "literalConsumers": [
+        "apps/brush/index.ts",
+        "apps/sheet/index.ts",
+        "apps/text/index.ts"
+      ]
+    },
+    {
+      "path": "sdk/platform/vendors/pdfjs.ts",
+      "owner": "deferred-vendor-adapter",
+      "findings": {
+        "class-policy": [
+          281,
+          494,
+          516
+        ],
+        "css-rule": [
+          61
+        ],
+        "css-value": [
+          61,
+          355,
+          362,
+          407,
+          408,
+          411,
+          496,
+          517
+        ],
+        "dom-measurement": [
+          152,
+          162,
+          230,
+          233,
+          241,
+          246
+        ],
+        "selector": [
+          421,
+          431,
+          510,
+          521
+        ],
+        "style-property": [
+          136,
+          186,
+          215,
+          216,
+          266,
+          269,
+          270,
+          282,
+          284,
+          285,
+          286,
+          287,
+          354,
+          362,
+          364,
+          405,
+          407,
+          408,
+          410,
+          411,
+          495,
+          517
+        ],
+        "stylesheet": [
+          131
+        ]
+      },
+      "literalConsumers": [
+        "sdk/platform/renderer/dom/dom-renderer.ts"
+      ]
+    },
+    {
+      "path": "sdk/platform/vendors/scummvm-worker-host.ts",
+      "owner": "deferred-vendor-adapter",
+      "findings": {
+        "computed-style": [
+          272
+        ],
+        "dom-measurement": [
+          29
+        ],
+        "selector": [
+          248,
+          249,
+          271
+        ],
+        "style-property": [
+          16,
+          17,
+          22,
+          27,
+          28,
+          250,
+          251,
+          252
+        ]
+      },
+      "literalConsumers": [
+        "apps/scummvm/scummvm-worker.test.ts",
+        "apps/scummvm/scummvm-worker.ts"
+      ]
+    },
+    {
+      "path": "sdk/platform/vendors/terminal-theme.ts",
+      "owner": "deferred-vendor-adapter",
+      "findings": {
+        "computed-style": [
+          86
+        ],
+        "selector": [
+          85
+        ]
+      },
+      "literalConsumers": [
+        "sdk/platform/vendors/ghostty-terminal.ts",
+        "sdk/platform/vendors/xterm-terminal.ts"
+      ]
+    },
+    {
+      "path": "sdk/platform/vendors/tic80-worker-host.ts",
+      "owner": "deferred-vendor-adapter",
+      "findings": {
+        "computed-style": [
+          231
+        ],
+        "dom-measurement": [
+          260
+        ],
+        "selector": [
+          204,
+          205,
+          206,
+          230
+        ],
+        "style-property": [
+          210,
+          211,
+          259,
+          324
+        ]
+      },
+      "literalConsumers": [
+        "apps/tic80/tic80-worker.ts",
+        "sdk/platform/vendors/tic80-worker-host.test.ts"
+      ]
+    },
+    {
+      "path": "sdk/platform/vendors/tuxracer.ts",
+      "owner": "deferred-vendor-adapter",
+      "findings": {
+        "class-policy": [
+          59,
+          68,
+          74,
+          77,
+          90,
+          93
+        ],
+        "css-rule": [
+          12
+        ]
+      },
+      "literalConsumers": [
+        "sdk/platform/renderer/dom/engine-surface.ts"
+      ]
+    },
+    {
+      "path": "sdk/platform/vendors/v86-worker-host.ts",
+      "owner": "deferred-vendor-adapter",
+      "findings": {
+        "class-policy": [
+          24,
+          60
+        ],
+        "computed-style": [
+          255
+        ],
+        "dom-measurement": [
+          39,
+          67,
+          215,
+          216,
+          217,
+          218
+        ],
+        "selector": [
+          261
+        ],
+        "style-property": [
+          23,
+          45,
+          59,
+          214
+        ]
+      },
+      "literalConsumers": [
+        "apps/machines/backends/v86-worker.test.ts",
+        "apps/machines/backends/v86-worker.ts",
+        "apps/machines/backends/v86.ts"
+      ]
+    },
+    {
+      "path": "sdk/platform/vendors/wasm4.ts",
+      "owner": "deferred-vendor-adapter",
+      "findings": {
+        "class-policy": [
+          170,
+          175,
+          179,
+          183,
+          191,
+          192,
+          195,
+          196,
+          202,
+          206,
+          210,
+          214,
+          215,
+          221,
+          224,
+          225,
+          226,
+          229,
+          235,
+          237,
+          238,
+          239,
+          242,
+          245,
+          296,
+          301,
+          315,
+          330
+        ],
+        "css-rule": [
+          75
+        ],
+        "css-value": [
+          75
+        ],
+        "style-property": [
+          298
+        ],
+        "stylesheet-reference": [
+          42
+        ]
+      },
+      "literalConsumers": [
+        "sdk/platform/renderer/dom/dom-renderer.ts"
+      ]
+    },
+    {
+      "path": "sdk/platform/vendors/wayland/compositor.ts",
+      "owner": "deferred-vendor-adapter",
+      "findings": {
+        "class-policy": [
+          743
+        ],
+        "dom-measurement": [
+          660,
+          771
+        ],
+        "style-property": [
+          221,
+          730,
+          828,
+          829,
+          868,
+          869,
+          1462,
+          1463,
+          1464,
+          1465,
+          1466,
+          1467,
+          1529,
+          1530,
+          1531,
+          1532,
+          1533,
+          1534
+        ]
+      },
+      "literalConsumers": [
+        "scripts/4d-terminal-autostart-validate.mjs",
+        "scripts/wayland-smoke.mjs",
+        "scripts/weston-flowers-drive.mjs",
+        "scripts/wl-eyes-cursor-diag.mjs",
+        "scripts/wl-eyes-drive.mjs",
+        "scripts/wl-phase2-handshake.mjs",
+        "scripts/wl-phase3-drive.mjs",
+        "scripts/wl-phase3-track.mjs",
+        "sdk/lib/linux.ts",
+        "sdk/lib/linux/internal/xwayland-client-lifetime.test.ts"
+      ]
+    },
+    {
+      "path": "sdk/platform/vendors/wine-worker-shim-host.ts",
+      "owner": "deferred-vendor-adapter",
+      "findings": {
+        "class-policy": [
+          42
+        ],
+        "style-property": [
+          20
+        ]
+      },
+      "literalConsumers": [
+        "apps/wine/worker/shim.test.ts",
+        "apps/wine/worker/shim.ts"
+      ]
+    },
+    {
+      "path": "sdk/platform/vendors/xterm-terminal.ts",
+      "owner": "deferred-vendor-adapter",
+      "findings": {
+        "dom-measurement": [
+          451
+        ],
+        "selector": [
+          450
+        ],
+        "stylesheet": [
+          142,
+          143,
+          148,
+          165,
+          166
+        ],
+        "stylesheet-reference": [
+          145,
+          147,
+          170
+        ]
+      },
+      "literalConsumers": [
+        "sdk/platform/renderer/dom/terminal-surface.ts"
       ]
     },
     {

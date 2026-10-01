@@ -1,4 +1,4 @@
-// sdk/platform/renderer/dom/vendors/xterm-terminal.ts — the xterm.js renderer (the "+"
+// sdk/platform/vendors/xterm-terminal.ts — the xterm.js renderer (the "+"
 // menu's alternative to the default Ghostty one). Wraps xterm.js in the
 // byte-duplex interface (write bytes in → glyphs; keys → bytes out; resize)
 // that the Terminal app and session speak. ghostty-terminal.ts implements the
@@ -41,20 +41,20 @@
 import {
   Terminal as TerminalCtorUntyped,
   FitAddon as FitAddonCtorUntyped,
-} from "../../../../../vendor/xterm/xterm.mjs";
+} from "../../../vendor/xterm/xterm.mjs";
 import {
   createOscScanner,
   pathFromOsc7,
   textFromOsc52,
   parseSimpleNotification,
   createKittyNotifications,
-} from "../../../vendors/term/term-protocol.ts";
-import { createDynamicColors } from "../../../vendors/term/term-colors.ts";
-import { MONO_FONT_STACK, TERMINAL_FONT_SIZE } from "../../../font-assets.ts";
-import { parseOsc133 } from "../../../vendors/term/term-marks.ts";
+} from "./term/term-protocol.ts";
+import { createDynamicColors } from "./term/term-colors.ts";
+import { MONO_FONT_STACK, TERMINAL_FONT_SIZE } from "../font-assets.ts";
+import { parseOsc133 } from "./term/term-marks.ts";
 import { currentTheme, onThemeChange } from "./terminal-theme.ts";
-import { keySampleFrom, type KeySample } from "../dom.ts";
-import type { TerminalRenderer, PromptMark } from "../../../vendors/term/renderer-types.ts";
+import { keySampleFrom, type KeySample } from "../renderer/dom/dom.ts";
+import type { TerminalRenderer, PromptMark } from "./term/renderer-types.ts";
 
 const enc = new TextEncoder();
 
@@ -142,7 +142,7 @@ const RawTerminal = TerminalCtorUntyped as unknown as RawXtermTerminalCtor;
 let xtermCssPromise: Promise<CSSStyleSheet> | null = null;
 function loadXtermCss(): Promise<CSSStyleSheet> {
   return (xtermCssPromise ??= (async () => {
-    const url = new URL("../../../../../vendor/xterm/xterm.css", import.meta.url).href;
+    const url = new URL("../../../vendor/xterm/xterm.css", import.meta.url).href;
     const res = await fetch(url);
     if (!res.ok) throw new Error(`xterm-terminal: xterm.css fetch failed (${res.status})`);
     const sheet = new CSSStyleSheet();

@@ -709,8 +709,7 @@ try {
       });
       document.body.appendChild(canvas);
       window.__yoreGeckoProbe = { rollups: 0 };
-      const { createPopupHost } =
-        await import("/sdk/platform/renderer/dom/vendors/gecko-popup-host.ts");
+      const { createPopupHost } = await import("/sdk/platform/vendors/gecko-popup-host.ts");
       const host = createPopupHost({
         canvas,
         engineSize: () => ({ w: 400, h: 300 }),

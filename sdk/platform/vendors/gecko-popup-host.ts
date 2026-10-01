@@ -4,9 +4,9 @@
 // vendor never hands a canvas or a widget to sdk/gui or to an application;
 // only semantic input and lifecycle callbacks cross this boundary.
 
-import { onGlobalPointerStream } from "../dom.ts";
-import { Z_LAYERS } from "../../../z-bands.ts";
-import type { GeckoPopup } from "../../../vendors/gecko-chrome.ts";
+import { onGlobalPointerStream } from "../renderer/dom/dom.ts";
+import { Z_LAYERS } from "../z-bands.ts";
+import type { GeckoPopup } from "./gecko-chrome.ts";
 
 function dbg(...args: unknown[]): void {
   if (globalThis.localStorage?.getItem("yore.gecko.chromeDebug") === "1") {

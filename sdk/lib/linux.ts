@@ -21,7 +21,7 @@ import { syncGuestFilesystems } from "./linux/internal/guest-sync.ts";
 import {
   getWaylandCompositor,
   type WaylandCompositor,
-} from "../platform/renderer/dom/vendors/wayland/compositor.ts";
+} from "../platform/vendors/wayland/compositor.ts";
 import { waylandWindowHost } from "./linux/internal/wayland-window-host.ts";
 import * as vfs from "../system/files.ts";
 import { mount as mountBackend } from "../system/files/internal/mount-table.ts";

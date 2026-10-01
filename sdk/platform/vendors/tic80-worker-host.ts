@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck — native compatibility adapter for the vendored TIC-80 build.
 
-import { watchCanvasCommits } from "../../../worker-canvas-commits.ts";
+import { watchCanvasCommits } from "../worker-canvas-commits.ts";
 
 const noop = () => {};
 const AUDIO_SAMPLE_RATE = 44100;

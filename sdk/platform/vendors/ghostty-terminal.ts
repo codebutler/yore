@@ -1,4 +1,4 @@
-// sdk/platform/renderer/dom/vendors/ghostty-terminal.ts — the default Ghostty renderer.
+// sdk/platform/vendors/ghostty-terminal.ts — the default Ghostty renderer.
 // Wraps ghostty-web (Ghostty's VT100 parser compiled to WASM + a Canvas
 // renderer) in the exact same byte-duplex interface as xterm-terminal.ts, so
 // the Terminal app and session are renderer-agnostic — only the "+" menu
@@ -43,7 +43,7 @@ import {
   init,
   Terminal as TerminalCtorUntyped,
   FitAddon as FitAddonCtorUntyped,
-} from "../../../../../vendor/ghostty/ghostty.mjs";
+} from "../../../vendor/ghostty/ghostty.mjs";
 import {
   createOscScanner,
   pathFromOsc7,
@@ -52,13 +52,13 @@ import {
   createKittyNotifications,
   encodeMouse,
   mouseTrackingMode,
-} from "../../../vendors/term/term-protocol.ts";
-import { ANSI_KEYS, createDynamicColors } from "../../../vendors/term/term-colors.ts";
-import { MONO_FONT_STACK, TERMINAL_FONT_SIZE } from "../../../font-assets.ts";
-import { createPromptMarks, parseOsc133 } from "../../../vendors/term/term-marks.ts";
+} from "./term/term-protocol.ts";
+import { ANSI_KEYS, createDynamicColors } from "./term/term-colors.ts";
+import { MONO_FONT_STACK, TERMINAL_FONT_SIZE } from "../font-assets.ts";
+import { createPromptMarks, parseOsc133 } from "./term/term-marks.ts";
 import { currentTheme, onThemeChange } from "./terminal-theme.ts";
-import { keySampleFrom, type KeySample } from "../dom.ts";
-import type { TerminalRenderer, PromptMark } from "../../../vendors/term/renderer-types.ts";
+import { keySampleFrom, type KeySample } from "../renderer/dom/dom.ts";
+import type { TerminalRenderer, PromptMark } from "./term/renderer-types.ts";
 
 const enc = new TextEncoder();
 

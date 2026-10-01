@@ -7,7 +7,7 @@
 // @ts-nocheck — the vendored Emscripten runtime asks for browser globals in a
 // Worker. Keep this implementation isolated here, below the app boundary.
 
-import { watchCanvasCommits } from "../../../worker-canvas-commits.ts";
+import { watchCanvasCommits } from "../worker-canvas-commits.ts";
 
 const noop = () => {};
 

@@ -7,7 +7,7 @@ import { getProc } from "../../sdk/system/apps.ts";
 // MEMFS, so there's no VFS mirror here.
 //
 // This is a fully retained sdk/gui app. engine.ts composes EngineSurface into
-// the view; sdk/platform/renderer/dom/vendors/classicube.ts owns all native engine details.
+// the view; sdk/platform/vendors/classicube.ts owns all native engine details.
 //
 // The app holds the shared emscripten emulator slot (only one classic-glue
 // SDL/emscripten engine — DOOM/ScummVM/TIC-80/ClassiCube — can run at a time;

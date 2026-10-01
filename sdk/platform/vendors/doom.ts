@@ -1,10 +1,10 @@
 // Renderer-injected native surface for the vendored DOOM engine. The app owns
 // mode/network policy; this adapter owns the SDL canvas and EngineHost.
 
-import { createEngineHostOnCanvas } from "../engine-host.ts";
-import type { EngineSurfaceEngine, EngineSurfaceHandlers } from "../engine-surface.ts";
-import { bootEngine, shutdownEngine } from "../../../vendors/doom-engine.ts";
-import type { DoomBootPolicy, DoomMode } from "../../engine-surface-contract.ts";
+import { createEngineHostOnCanvas } from "../renderer/dom/engine-host.ts";
+import type { EngineSurfaceEngine, EngineSurfaceHandlers } from "../renderer/dom/engine-surface.ts";
+import { bootEngine, shutdownEngine } from "./doom-engine.ts";
+import type { DoomBootPolicy, DoomMode } from "../renderer/engine-surface-contract.ts";
 
 export interface DoomEngineController {
   prepare(mode: DoomMode): Promise<DoomBootPolicy | null>;

@@ -3,15 +3,10 @@
 // adapter owns the catalog DOM, the per-movie Ruffle iframe, postMessage
 // handshake, styles, browser events, and native teardown.
 
-import { adoptElementWhenRooted } from "../dom.ts";
-import { createPlayerFrameHost, type FramePost } from "../iframe-host.ts";
-import {
-  searchGames,
-  resolveSwf,
-  thumbUrl,
-  type CatalogGame,
-} from "../../../vendors/flash-catalog.ts";
-import type { FlashConsoleAction, FlashConsoleState } from "../../flash-console-contract.ts";
+import { adoptElementWhenRooted } from "../renderer/dom/dom.ts";
+import { createPlayerFrameHost, type FramePost } from "../renderer/dom/iframe-host.ts";
+import { searchGames, resolveSwf, thumbUrl, type CatalogGame } from "./flash-catalog.ts";
+import type { FlashConsoleAction, FlashConsoleState } from "../renderer/flash-console-contract.ts";
 
 // Tile accent colors, looped for visual variety behind missing thumbnails.
 const TILE_COLORS = [

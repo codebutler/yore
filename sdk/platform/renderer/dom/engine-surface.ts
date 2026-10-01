@@ -1,9 +1,9 @@
 // Renderer-private native realization for the retained EngineSurface widget.
 
-import { createClassicubeEngine } from "./vendors/classicube.ts";
-import { createDoomEngine } from "./vendors/doom.ts";
-import { createGeckoEngine } from "./vendors/gecko.ts";
-import { createTuxRacerEngine } from "./vendors/tuxracer.ts";
+import { createClassicubeEngine } from "../../vendors/classicube.ts";
+import { createDoomEngine } from "../../vendors/doom.ts";
+import { createGeckoEngine } from "../../vendors/gecko.ts";
+import { createTuxRacerEngine } from "../../vendors/tuxracer.ts";
 import type {
   EngineSurfaceAction,
   EngineSurfaceController,

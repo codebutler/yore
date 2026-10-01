@@ -4,7 +4,7 @@
 // load/reload, resize, location/title polling, dispose. Apps select the
 // semantic EngineSurface kind; they never see this factory or a native host.
 
-import { bootGecko, type GeckoInstance } from "../../../vendors/gecko-boot.ts";
+import { bootGecko, type GeckoInstance } from "./gecko-boot.ts";
 import {
   classifyLocationChange,
   createPollState,
@@ -14,8 +14,8 @@ import {
   noteLoadStarted,
   noteTitle,
   type LocationChangeKind,
-} from "../../../vendors/gecko-poller.ts";
-import { fromEngineUrl, toEngineUrl, type ReverseUrl } from "../../../vendors/gecko-url.ts";
+} from "./gecko-poller.ts";
+import { fromEngineUrl, toEngineUrl, type ReverseUrl } from "./gecko-url.ts";
 import {
   dbg,
   decodePopupProtocol,
@@ -25,10 +25,10 @@ import {
   type GeckoChromeActions,
   type GeckoContextMenuInfo,
   type GeckoPromptReq,
-} from "../../../vendors/gecko-chrome.ts";
+} from "./gecko-chrome.ts";
 import { createPopupHost } from "./gecko-popup-host.ts";
-import type { EngineSurfaceEngine, EngineSurfaceHandlers } from "../engine-surface.ts";
-import type { GeckoSurfaceController } from "../../engine-surface-contract.ts";
+import type { EngineSurfaceEngine, EngineSurfaceHandlers } from "../renderer/dom/engine-surface.ts";
+import type { GeckoSurfaceController } from "../renderer/engine-surface-contract.ts";
 
 export {
   toEngineUrl,
@@ -36,8 +36,8 @@ export {
   parseDisplayUrl,
   yoreToEngineUrl,
   fileToEngineUrl,
-} from "../../../vendors/gecko-url.ts";
-export { GECKO_PKG } from "../../../vendors/gecko-boot.ts";
+} from "./gecko-url.ts";
+export { GECKO_PKG } from "./gecko-boot.ts";
 
 export interface GeckoEngineHandlers {
   onStatus?: (msg: string) => void;

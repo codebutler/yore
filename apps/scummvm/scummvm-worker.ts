@@ -3,7 +3,7 @@ import type {
   ScummModuleConfig,
   ScummRuntime,
   ScummInput,
-} from "../../sdk/platform/renderer/dom/vendors/scummvm-worker-host.ts";
+} from "../../sdk/platform/vendors/scummvm-worker-host.ts";
 // scummvm-worker.js — runs the stock single-threaded ASYNCIFY ScummVM build
 // OFF the browser main thread, inside this dedicated Web Worker (issue #280).
 //
@@ -32,7 +32,7 @@ import type {
 // Load the ESM platform adapter dynamically so the classic worker parser never
 // sees a runtime import declaration.
 const hostReady = import(
-  new URL("../../sdk/platform/renderer/dom/vendors/scummvm-worker-host.ts", self.location.href).href
+  new URL("../../sdk/platform/vendors/scummvm-worker-host.ts", self.location.href).href
 ).then(({ installScummWorkerHost }) => installScummWorkerHost());
 
 interface GameSpec {

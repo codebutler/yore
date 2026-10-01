@@ -1,4 +1,4 @@
-// sdk/platform/renderer/dom/vendors/pdfjs.ts — pdf.js's DOM-owning rendering glue (#627
+// sdk/platform/vendors/pdfjs.ts — pdf.js's DOM-owning rendering glue (#627
 // Phase 3 §5, the viewer port). pdf.js is a vendored, third-party DOM surface
 // for two reasons that don't fit `sdk/platform/canvas.ts`'s transfer-based
 // the GUI `Canvas` Widget: (1) `TextLayer.render()` builds its own live child `<span>`
@@ -36,13 +36,13 @@
 // teardown, including the final one at engine disposal) tears the observers
 // down; the next `buildPageSlots()`/`buildThumbs()` call replaces them.
 
-import type { Dispose } from "../dom.ts";
+import type { Dispose } from "../renderer/dom/dom.ts";
 import {
   PDF_THUMB_WIDTH,
   type PdfPageDims,
   type PdfPageSlotState as PageSlotState,
   type PdfViewerSurface,
-} from "../../pdf-viewer-contract.ts";
+} from "../renderer/pdf-viewer-contract.ts";
 
 /** Thumbnails render at this CSS width, px. */
 export const THUMB_WIDTH = PDF_THUMB_WIDTH;
@@ -297,7 +297,7 @@ export function createPdfPageHost(scroll: HTMLElement, thumbsWrap: HTMLElement):
     // pdf.js initializes DOMMatrix-backed rendering globals at module
     // evaluation time. Load it only for the browser-only operation that needs
     // it so the retained renderer remains importable in Bun/headless tests.
-    const { TextLayer } = await import("../../../../../vendor/pdfjs/pdfjs.mjs");
+    const { TextLayer } = await import("../../../vendor/pdfjs/pdfjs.mjs");
     const TextLayerCtor = TextLayer as unknown as new (o: {
       textContentSource: PdfTextContentLike;
       container: HTMLElement;

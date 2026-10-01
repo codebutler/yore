@@ -3,7 +3,7 @@ import type {
   Tic80FileSystem,
   Tic80Input,
   Tic80ModuleConfig,
-} from "../../sdk/platform/renderer/dom/vendors/tic80-worker-host.ts";
+} from "../../sdk/platform/vendors/tic80-worker-host.ts";
 
 // tic80-worker.ts — runs the prebuilt TIC-80 (vendor/tic80/tic80.js) off the
 // browser main thread, inside this dedicated Web Worker (issue #280).
@@ -24,7 +24,7 @@ import type {
 // Load the ESM platform adapter dynamically so the classic worker parser never
 // sees a runtime import declaration.
 const hostReady = import(
-  new URL("../../sdk/platform/renderer/dom/vendors/tic80-worker-host.ts", self.location.href).href
+  new URL("../../sdk/platform/vendors/tic80-worker-host.ts", self.location.href).href
 ).then(({ installTic80WorkerHost }) => installTic80WorkerHost());
 
 interface BootMessage {

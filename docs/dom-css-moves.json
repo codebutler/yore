@@ -327,90 +327,6 @@
       "to": "sdk/platform/renderer/dom/vector-canvas-surface.ts"
     },
     {
-      "from": "sdk/platform/vendors/classicube.ts",
-      "to": "sdk/platform/renderer/dom/vendors/classicube.ts"
-    },
-    {
-      "from": "sdk/platform/vendors/doom.ts",
-      "to": "sdk/platform/renderer/dom/vendors/doom.ts"
-    },
-    {
-      "from": "sdk/platform/vendors/dosbox-worker-host.ts",
-      "to": "sdk/platform/renderer/dom/vendors/dosbox-worker-host.ts"
-    },
-    {
-      "from": "sdk/platform/vendors/executor-worker-host.ts",
-      "to": "sdk/platform/renderer/dom/vendors/executor-worker-host.ts"
-    },
-    {
-      "from": "sdk/platform/vendors/flash-player.test.ts",
-      "to": "sdk/platform/renderer/dom/vendors/flash-player.test.ts"
-    },
-    {
-      "from": "sdk/platform/vendors/flash.ts",
-      "to": "sdk/platform/renderer/dom/vendors/flash.ts"
-    },
-    {
-      "from": "sdk/platform/vendors/gecko-popup-host.ts",
-      "to": "sdk/platform/renderer/dom/vendors/gecko-popup-host.ts"
-    },
-    {
-      "from": "sdk/platform/vendors/gecko.ts",
-      "to": "sdk/platform/renderer/dom/vendors/gecko.ts"
-    },
-    {
-      "from": "sdk/platform/vendors/ghostty-terminal.ts",
-      "to": "sdk/platform/renderer/dom/vendors/ghostty-terminal.ts"
-    },
-    {
-      "from": "sdk/platform/vendors/pdf-export.ts",
-      "to": "sdk/platform/renderer/dom/vendors/pdf-export.ts"
-    },
-    {
-      "from": "sdk/platform/vendors/pdfjs.ts",
-      "to": "sdk/platform/renderer/dom/vendors/pdfjs.ts"
-    },
-    {
-      "from": "sdk/platform/vendors/scummvm-worker-host.ts",
-      "to": "sdk/platform/renderer/dom/vendors/scummvm-worker-host.ts"
-    },
-    {
-      "from": "sdk/platform/vendors/terminal-theme.ts",
-      "to": "sdk/platform/renderer/dom/vendors/terminal-theme.ts"
-    },
-    {
-      "from": "sdk/platform/vendors/tic80-worker-host.test.ts",
-      "to": "sdk/platform/renderer/dom/vendors/tic80-worker-host.test.ts"
-    },
-    {
-      "from": "sdk/platform/vendors/tic80-worker-host.ts",
-      "to": "sdk/platform/renderer/dom/vendors/tic80-worker-host.ts"
-    },
-    {
-      "from": "sdk/platform/vendors/tuxracer.ts",
-      "to": "sdk/platform/renderer/dom/vendors/tuxracer.ts"
-    },
-    {
-      "from": "sdk/platform/vendors/v86-worker-host.ts",
-      "to": "sdk/platform/renderer/dom/vendors/v86-worker-host.ts"
-    },
-    {
-      "from": "sdk/platform/vendors/wasm4.ts",
-      "to": "sdk/platform/renderer/dom/vendors/wasm4.ts"
-    },
-    {
-      "from": "sdk/platform/vendors/wayland/compositor.ts",
-      "to": "sdk/platform/renderer/dom/vendors/wayland/compositor.ts"
-    },
-    {
-      "from": "sdk/platform/vendors/wine-worker-shim-host.ts",
-      "to": "sdk/platform/renderer/dom/vendors/wine-worker-shim-host.ts"
-    },
-    {
-      "from": "sdk/platform/vendors/xterm-terminal.ts",
-      "to": "sdk/platform/renderer/dom/vendors/xterm-terminal.ts"
-    },
-    {
       "from": "sdk/platform/web-view-navigation.ts",
       "to": "sdk/platform/renderer/dom/web-view-navigation.ts"
     },
@@ -476,5 +392,9 @@
     "css/yore-file-picker-dialog.css",
     "css/yore-shareinfo.css",
     "sdk/system/scripting/internal/droplet-console.css"
-  ]
+  ],
+  "deferred": {
+    "path": "sdk/platform/vendors/",
+    "reason": "User-requested separate handling; adapters remain at their original paths with existing CSS/DOM and behavior. Only import references to retained DOM moves change."
+  }
 }

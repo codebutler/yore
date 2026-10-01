@@ -1,4 +1,4 @@
-// sdk/platform/renderer/dom/vendors/wayland/compositor.ts — host-side Greenfield Wayland compositor (Phase 2, sub-step 2a).
+// sdk/platform/vendors/wayland/compositor.ts — host-side Greenfield Wayland compositor (Phase 2, sub-step 2a).
 //
 // Boots the vendored Greenfield compositor (vendor/greenfield/greenfield.mjs)
 // in "DOM-windows" mode: instead of compositing every Wayland surface onto a
@@ -35,28 +35,25 @@ import {
   initWasm,
   createCompositorSession,
   createAppLauncher,
-} from "../../../../../../vendor/greenfield/greenfield.mjs";
+} from "../../../../vendor/greenfield/greenfield.mjs";
 import type {
   CompositorSurface,
   CompositorSession,
   AppContext,
-} from "../../../../../../vendor/greenfield/greenfield.d.mts";
-import type { CanvasPixels } from "../../../canvas-values-contract.ts";
-import type { WindowHandle } from "../../window.ts";
-import { computeResizeGeometry, type ResizeLimit } from "../../../../vendors/wayland/resize.ts";
+} from "../../../../vendor/greenfield/greenfield.d.mts";
+import type { CanvasPixels } from "../../renderer/canvas-values-contract.ts";
+import type { WindowHandle } from "../../renderer/dom/window.ts";
+import { computeResizeGeometry, type ResizeLimit } from "./resize.ts";
 import {
   clientDisplayTitle,
   clientDrawsDecorations,
   hideFromTaskbar,
   shouldMapToplevel,
-} from "../../../../vendors/wayland/map-policy.ts";
-import type { WindowGeometry } from "../../../../vendors/wayland/map-policy.ts";
-import { getDevHook } from "../../../../dev-hooks.ts";
-import type {
-  WaylandSurfaceView,
-  WaylandWindowHost,
-} from "../../../../vendors/wayland/contract.ts";
-import { applyWaylandBodySize } from "../../../../vendors/wayland/window-body-size.ts";
+} from "./map-policy.ts";
+import type { WindowGeometry } from "./map-policy.ts";
+import { getDevHook } from "../../dev-hooks.ts";
+import type { WaylandSurfaceView, WaylandWindowHost } from "./contract.ts";
+import { applyWaylandBodySize } from "./window-body-size.ts";
 
 // Module-level guard: a Greenfield session owns process-global state (the single
 // window `message` listener for web-app frames, the wasm libs). Only one

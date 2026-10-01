@@ -5,7 +5,7 @@
 /* eslint-disable */
 // @ts-nocheck — this is the native compatibility adapter for vendored SDL1.
 
-import { watchCanvasCommits } from "../../../worker-canvas-commits.ts";
+import { watchCanvasCommits } from "../worker-canvas-commits.ts";
 
 const noop = () => {};
 

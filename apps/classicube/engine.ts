@@ -1,5 +1,5 @@
 // ClassiCube's DOM-free retained driver. The app composes an EngineSurface;
-// sdk/platform/renderer/dom/vendors/classicube.ts owns the native canvas, Emscripten host,
+// sdk/platform/vendors/classicube.ts owns the native canvas, Emscripten host,
 // resize wiring, and vendored engine lifecycle.
 
 import { Box, EngineSurface, hexColor as hex } from "../../sdk/gui/toolkit.ts";

@@ -125,7 +125,7 @@ const libv86Url = new URL("../../../vendor/v86/libv86.js", import.meta.url).href
 // The worker is a Blob worker with no usable base URL; it loads its platform
 // adapter from this absolute URL (see v86-worker.ts `loadHost`).
 const v86WorkerHostUrl = new URL(
-  "../../../sdk/platform/renderer/dom/vendors/v86-worker-host.ts",
+  "../../../sdk/platform/vendors/v86-worker-host.ts",
   import.meta.url,
 ).href;
 const wasmPath = new URL("../../../vendor/v86/v86.wasm", import.meta.url).href;

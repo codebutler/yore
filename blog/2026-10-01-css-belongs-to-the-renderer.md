@@ -16,7 +16,7 @@ Skia. That makes a scattered stylesheet more than a housekeeping problem. A
 rule that hides a window button, sizes a dialog, or removes the taskbar during a
 screensaver can quietly become application behavior that only one host knows.
 
-The next step in the native desktop epic was to put first-party desktop CSS in
+The next step in the native desktop epic was to put desktop CSS in
 one source boundary: `sdk/platform/renderer/dom/`. The useful part of the work
 was finding out what needed to stay out of that directory.
 
@@ -80,7 +80,7 @@ have a style. Wren has class names. Pixel matchers are not selector queries.
 The enforcement gate combines syntax checks with TypeScript declaration
 information so those ordinary data structures do not become migration debt.
 
-The gate has no grandfathering ledger. Its negative fixtures cover inline
+The checked scope has no grandfathering ledger; vendor integrations are explicitly deferred. Its negative fixtures cover inline
 styles, injected and adopted sheets, class operations, selectors, measurements
 and HTML entry points. Isolated web documents have explicit path-and-purpose
 exclusions; those exclusions permit document CSS literals, not desktop DOM
@@ -98,3 +98,8 @@ The durable handoff is the [boundary document](../docs/dom-css-boundary.md), its
 path inventory, and the tests. Keeping CSS together is the easy rule to state.
 The harder rule is that the host must receive a decision the shared program has
 already made.
+
+
+## Keeping vendor integration out of this change
+
+The first revision moved entire repo-owned vendor adapters along with their styling. Eric pointed out that those integrations need special handling. Moving worker and engine adapters wholesale was too broad for this change. They are back under `sdk/platform/vendors/`, with their original CSS/DOM and behavior preserved; only imports follow the retained DOM moves. The gate and inventory now name that deferred area explicitly. The third-party `vendor/` sources were never moved or modified, and the full epic milestone remains open.

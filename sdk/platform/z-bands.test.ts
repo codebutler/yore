@@ -52,7 +52,7 @@ test("no z-band number is re-declared outside the table", () => {
     "../system/windows/internal/index.ts",
     "./renderer/dom/window-frame-renderer.ts",
     "./renderer/dom/dom-renderer.ts",
-    "./renderer/dom/vendors/gecko-popup-host.ts",
+    "./vendors/gecko-popup-host.ts",
   ];
   for (const file of files) {
     const source = readFileSync(new URL(file, import.meta.url), "utf8");

@@ -21,10 +21,9 @@
 import { onGlobalKeys, type KeySample } from "../../sdk/platform/input.ts";
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import { Box, Canvas, Label, hexColor as hex, rgbColor as rgb } from "../../sdk/gui/toolkit.ts";
-import { prefersDark } from "../../sdk/gui/color-scheme.ts";
 import { createGame, stepGame, renderGame } from "./game.ts";
 import { play as playFx } from "./sounds.ts";
-import { canvasScene } from "../../sdk/gui/canvas-surface.ts";
+import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
 
 const W = 512;
 const H = 342;
@@ -62,7 +61,9 @@ export function createGliderDriver(container: Box, sink: GliderSink): GliderDriv
   const canvasEl = new Canvas().w(W).h(H).pixelated().background(hex("#fff"));
   stage.child(canvasEl);
   canvasEl.backing(W, H);
-  // Rendering is retained by game.ts; no native canvas capability crosses this driver.
+  // The playfield draws in its painter worker (playfield-worker.ts), at the
+  // 512×342 backing pixels: each frame posts game.ts's picture of it.
+  const painter = canvasPainterWorker(canvasEl, new URL("./playfield-worker.ts", import.meta.url));
 
   const overlay = new Box()
     .absolute()
@@ -193,12 +194,8 @@ export function createGliderDriver(container: Box, sink: GliderSink): GliderDriv
     lastT = now;
     if (!game) return;
     if (!paused) stepGame(game, dt, input, onPhaseChange, playFx);
-    canvasScene(
-      canvasEl,
-      renderGame(game, W, H, prefersDark(container.requireEnvironment())),
-      W,
-      H,
-    );
+    painter.post(renderGame(game, W, H));
+    canvasEl.refresh();
     syncHud();
   }
 

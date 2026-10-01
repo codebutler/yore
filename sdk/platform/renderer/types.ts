@@ -98,13 +98,19 @@ import type {
 } from "./vector-canvas-contract.ts";
 import type { WindowFrameOptions, WindowFrameRendererContract } from "./window-frame-contract.ts";
 import type { KeyInput } from "../keyboard.ts";
-import type { CanvasImage, CanvasPixels, CanvasWorkerTransfer } from "./canvas-values-contract.ts";
+import type {
+  CanvasImage,
+  CanvasPixels,
+  CanvasTextGrid,
+  CanvasWorkerTransfer,
+} from "./canvas-values-contract.ts";
 export type {
   CanvasDither,
   CanvasCameraSurface,
   CanvasImage,
   CanvasPixels,
   CanvasPixelEditor,
+  CanvasTextGrid,
   CanvasWorkerTransfer,
 } from "./canvas-values-contract.ts";
 import type {
@@ -880,6 +886,7 @@ export type CanvasSurfaceAction =
       readonly composite?: "source-over" | "screen";
       readonly scanlines?: { readonly step: number; readonly height: number };
     }
+  | { readonly type: "camera-text"; readonly grid: CanvasTextGrid }
   | { readonly type: "camera-snapshot" }
   | { readonly type: "camera-mask"; readonly mask: DrawableFrame }
   | {

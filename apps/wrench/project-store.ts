@@ -133,6 +133,17 @@ export interface ProjectStore {
   addForm(): string;
   addModule(): string;
   addUserControl(): string;
+  /** Make UserControl (F15.4): the planned project — form `formId`'s new
+   *  document recorded as one step `label` in its history, and UserControl
+   *  `unitId` added. Refused (a message) as removeForm is. */
+  applyMadeUserControl(
+    next: ProjectDoc,
+    formId: string,
+    unitId: string,
+    label: string,
+  ): string | null;
+  /** Put a UserControl back with its document (an undone removal, a redo). */
+  putUserControl(unitId: string, doc: ProjectDoc["userControls"][number]["doc"]): void;
   /** Refused (a message) while the program runs or the copy is read only. */
   removeForm(formId: string): string | null;
   removeModule(moduleId: string): void;
@@ -439,6 +450,29 @@ export function createProjectStore(
       emit();
       open({ id: designTabId(id), kind: "design", unit: id });
       return id;
+    },
+    applyMadeUserControl(next, formId, unitId, label) {
+      if (readOnlyFlag.get()) return READ_ONLY;
+      if (runningFlag.get()) return "The program is running. End it to change the project.";
+      const store = storeOf(formId);
+      const formDoc = next.forms.find((f) => f.id === formId)?.doc;
+      const unit = next.userControls.find((u) => u.id === unitId);
+      if (!store || !formDoc || !unit) return "That form or UserControl is not in the plan.";
+      batching = true;
+      try {
+        entries.set([...entries.get(), makeStore(unitId, unit.doc, "usercontrol")]);
+        store.history.record(label);
+        store.restore(formDoc);
+      } finally {
+        batching = false;
+      }
+      emit();
+      return null;
+    },
+    putUserControl(unitId, doc) {
+      if (entries.get().some((e) => e.id === unitId)) return;
+      entries.set([...entries.get(), makeStore(unitId, doc, "usercontrol")]);
+      emit();
     },
     removeUserControl(id) {
       if (readOnlyFlag.get()) return READ_ONLY;

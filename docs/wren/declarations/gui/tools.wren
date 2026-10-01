@@ -89,6 +89,7 @@ record ToolPaletteGroup {
   items as List(of ToolPaletteItem)
   id as String or Null
   own as Bool or Null
+  label as String or Null
 }
 
 record ToolPaletteItem {

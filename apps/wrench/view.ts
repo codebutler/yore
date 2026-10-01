@@ -79,7 +79,7 @@ import {
 import { commandItems } from "../../sdk/gui/commands.ts";
 import { windowCommands } from "../../sdk/system/command-palette.ts";
 import { onCleanup } from "../../sdk/std/signal.ts";
-import type { LibraryWatch } from "./library-watch.ts";
+import type { ControlPacks, LibraryWatch } from "./library-watch.ts";
 import { createLinkedSteps, lastStepId } from "../../sdk/lib/history/linked.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import { createReferencesView } from "../../sdk/wren/language/refactor-view.ts";
@@ -100,7 +100,6 @@ import {
   controlShape,
   type AnyControlInstance,
 } from "../../sdk/wren/runtime/controls/registry.ts";
-import { projectControls } from "../../sdk/wren/runtime/controls/project-controls.ts";
 import { pointLabels } from "../../sdk/wren/runtime/label-targets.ts";
 import {
   FORM_MIN,
@@ -217,6 +216,8 @@ export interface WrenchViewOpts {
   /** Follow the projects this one imports (F12): called once, under the
    *  view's owner; the view disposes it with itself. */
   watchLibraries: () => LibraryWatch;
+  /** The Controls folder's packs (F15.5), followed until disposed. */
+  watchControlPacks: () => ControlPacks;
   /** Open an imported project in Wrench — at a module's line when given
    *  (Go to Definition into a library). */
   onOpenLibrary: (path: string, at?: { moduleId: string; line: number; col: number }) => void;
@@ -400,7 +401,7 @@ function designMenuRows(nodes: readonly MenuNode[], open: (id: string) => void):
 function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   /** The control types the project can use (F15): the Toolbox, the
    *  designer's builds, Properties and Events rows. */
-  const types = computed(() => projectControls(project.project.get()));
+  const types = project.controls;
   const window = cx.window;
   // The panels (Toolbox, Properties, Outline, the edit and
   // Format commands) act on the ACTIVE form: this store follows it.
@@ -913,6 +914,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // The project's UserControls follow the Toolbox's own controls, a rule
   // apart. None that places the surface being designed is offered on it: it
   // would be inside itself.
+  // Each library's and Controls pack's (F15.5) follow under its title.
   const toolboxKinds = computed(() => {
     const p = project.project.get();
     const active = project.activeForm.get();
@@ -926,7 +928,25 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         !builtinControlType(kind.type) &&
         !p.userControls.some((u) => u.doc.form.name === kind.type && placing.has(u.id)),
     );
-    return { own, made, key: made.map((kind) => kind.type).join("\n") };
+    const libraries = project.placeable.get();
+    const packs: { label: string; kinds: typeof made }[] = [
+      { label: p.project.name || "This Project", kinds: [] },
+    ];
+    for (const kind of made) {
+      const own = p.userControls.some((u) => u.doc.form.name === kind.type);
+      const from = own
+        ? null
+        : libraries.find((l) => l.controls.some((u) => u.doc.form.name === kind.type));
+      const label = from ? from.title : packs[0]!.label;
+      let pack = packs.find((x) => x.label === label);
+      if (!pack) packs.push((pack = { label, kinds: [] }));
+      pack.kinds.push(kind);
+    }
+    return {
+      own,
+      packs: packs.filter((x) => x.kinds.length),
+      key: packs.map((x) => `${x.label}:${x.kinds.map((k) => k.type).join(",")}`).join("\n"),
+    };
   });
   const toolboxKey = computed(() => toolboxKinds.get().key);
   const toolbox = new ToolPalette({ label: "Toolbox", views: { persistKey: "wrench.toolbox" } })
@@ -944,10 +964,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   toolbox.own(
     effect(() => {
       toolboxKey.get();
-      const { own, made } = untrack(() => toolboxKinds.get());
+      const { own, packs } = untrack(() => toolboxKinds.get());
       toolbox.groups([
         { items: [{ id: "pointer", icon: "cursor", label: "Pointer" }, ...toolItems(own)] },
-        { items: toolItems(made) },
+        ...packs.map((pack) => ({ label: pack.label, items: toolItems(pack.kinds) })),
       ]);
     }),
   );
@@ -1627,6 +1647,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const libraryWatch = opts.watchLibraries();
   onCleanup(libraryWatch.dispose);
   const libraries = libraryWatch.resolved;
+  // Their UserControls are control types of the project's forms (F15.5),
+  // and so are the Controls packs' (placing one adds its import).
+  effect(() => project.libraries.set(libraries.get()));
+  const controlPacks = opts.watchControlPacks();
+  onCleanup(controlPacks.dispose);
+  effect(() => project.packs.set(controlPacks.packs.get()));
   const projectProvider = wrenchLanguageProvider(
     () => project.project.get(),
     () => libraries.get(),
@@ -2161,7 +2187,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const USER_CONTROLS_FOLDER = "*usercontrols";
   const LIBRARIES_FOLDER = "*libraries";
   // The projects this one imports (F12), as their import lines name them:
-  // each library's modules under it, one that cannot be read dimmed.
+  // each library's modules and UserControls under it, one that cannot be
+  // read dimmed.
   const libraryNodes = computed((): TreeNode[] => {
     const resolved = libraries.get();
     return (resolved?.direct ?? []).map((path) => {
@@ -2173,12 +2200,21 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         icon: "library",
         renamable: false,
         ...(lib ? {} : { muted: true }),
-        children: (lib?.project.modules ?? []).map((m) => ({
-          id: libraryUnitId(path, m.id),
-          label: m.name,
-          icon: "file-text",
-          renamable: false,
-        })),
+        children: [
+          ...(lib?.project.modules ?? []).map((m) => ({
+            id: libraryUnitId(path, m.id),
+            label: m.name,
+            icon: "file-text",
+            renamable: false,
+          })),
+          // Its UserControls (F15.5): the controls it gives a form.
+          ...(lib?.controls ?? []).map((u) => ({
+            id: u.id,
+            label: u.doc.form.name,
+            icon: "package",
+            renamable: false,
+          })),
+        ],
       };
     });
   });

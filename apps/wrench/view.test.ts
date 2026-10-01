@@ -76,6 +76,7 @@ function setup() {
     onRestart: () => calls.push("restart"),
     library: signal(null),
     watchLibraries: () => ({ resolved: signal(null), dispose: () => {} }),
+    watchControlPacks: () => ({ packs: signal([]), dispose: () => {} }),
     onOpenLibrary: (path) => calls.push(`open-library:${path}`),
     onHelpClass: (className) => calls.push(`help:${className}`),
     onImmediate: (line) => calls.push(`immediate:${line}`),

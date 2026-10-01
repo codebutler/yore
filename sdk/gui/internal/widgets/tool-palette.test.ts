@@ -211,6 +211,23 @@ test("the options slot sits under a rule and can be hidden with it", () => {
   expect(slot.childNodes).toEqual([other]);
 });
 
+test("a labelled group shows its caption over its buttons, under the rule", () => {
+  const palette = new ToolPalette().groups([
+    { items: [{ id: "pencil", icon: "pencil", label: "Pencil" }] },
+    { label: "Stars", items: [{ id: "Rating", icon: "package", label: "Rating" }] },
+  ]);
+  const renderer = new RecordingRenderer();
+  palette.mount(renderer, "root");
+  const rule = palette.childNodes[0].childNodes[1];
+  expect(rule.state.paint.borderTop).toBeDefined();
+  const [caption, grid] = rule.childNodes[0].childNodes;
+  expect(caption.state.content.text).toBe("Stars");
+  expect(grid.childNodes[0].state.semantics.label).toBe("Rating");
+  // The caption is no stop: the labelled group's tool still is.
+  palette.value("Rating");
+  expect(grid.childNodes[0].state.semantics.tabIndex).toBe(0);
+});
+
 test("a group can carry its own selection set and hide out of the keyboard order", () => {
   const tool = signal("pointer");
   const log: string[] = [];

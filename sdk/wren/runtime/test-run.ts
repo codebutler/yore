@@ -41,7 +41,7 @@ import { wrapPrintDocument } from "../generated/gui/printer/host.ts";
 import type { PrintOptions } from "../../gui/toolkit.ts";
 import { Form } from "../../gui/form.ts";
 import { type AnyControlInstance, type PropValue } from "./controls/registry.ts";
-import { projectControls, runControls } from "./controls/project-controls.ts";
+import { libraryControlsOf, projectControls, runControls } from "./controls/project-controls.ts";
 import type { JsonValue } from "../../std/json-value.ts";
 import {
   SURFACE_PROPS,
@@ -287,7 +287,18 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     throw new Error(
       `${circular.doc.form.name} is placed inside itself, so it could never be built.`,
     );
-  const types = projectControls(p);
+  // Its libraries, read as runtime.ts reads them; one that cannot be used
+  // fails the start, as the run refuses it. Their UserControls (F15.5) are
+  // control types of its forms.
+  const resolved = await resolveLibraries(
+    p,
+    opts.file ?? "",
+    async (path) => opts.libraries?.get(path) ?? null,
+  );
+  if (resolved.problems.length)
+    throw new Error(`libraries: ${resolved.problems.map((x) => x.message).join("; ")}`);
+  const libraryUnits = libraryControlsOf(resolved);
+  const types = projectControls(p, libraryUnits);
   const all = new Map<string, TestControl>();
   const byWidget = new WeakMap<Widget, TestControl>();
   const byName = new Map<string, ControlSpec>();
@@ -307,7 +318,11 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     formRoots.set(f.id, root);
     const built = new Map<string, Widget>();
     // Its UserControls are parts of it (runtime.ts's formControls).
-    const kinds = runControls(p, (unit, props, context) => embedPart(f.id, unit, props, context));
+    const kinds = runControls(
+      p,
+      (unit, props, context) => embedPart(f.id, unit, props, context),
+      libraryUnits,
+    );
     for (const c of f.doc.controls) {
       const kind = kinds.type(c.type);
       const instance = kind.build("run", c.props, { group: c.parent ?? "form", controlId: c.id });
@@ -398,7 +413,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   }
   // Every instance method of each form's class (runtime.ts's handlerTable).
   const handlers = new Map(
-    [...p.forms, ...p.userControls].map((f) => {
+    [...p.forms, ...p.userControls, ...libraryUnits].map((f) => {
       const table = new Map<string, number>();
       for (const m of findClass(outline(f.doc.code), f.doc.form.name)?.members ?? [])
         if (m.kind === "method" && !table.has(m.name)) table.set(m.name, m.params.length);
@@ -647,15 +662,6 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     end() {},
   });
   let debug: WrenDebugger | undefined;
-  // Its libraries, read as runtime.ts reads them; one that cannot be used
-  // fails the start, as the run refuses it.
-  const resolved = await resolveLibraries(
-    p,
-    opts.file ?? "",
-    async (path) => opts.libraries?.get(path) ?? null,
-  );
-  if (resolved.problems.length)
-    throw new Error(`libraries: ${resolved.problems.map((x) => x.message).join("; ")}`);
   const vm = await createTestVM({
     modules: resolved.modules,
     ...(opts.file ? { mainPath: opts.file } : {}),

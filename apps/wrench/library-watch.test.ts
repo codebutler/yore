@@ -63,7 +63,7 @@ test("resolves, reads again when the imports or a library file change, and stops
   project.set(program(`import "${LIB}" for Contacts, Card`));
   await tick();
   expect(watch.resolved.get()?.problems.map((p) => p.message)).toEqual([
-    "Contacts has no Card: it declares Contacts in its modules.",
+    "Contacts has no Card: it exports Contacts.",
   ]);
 
   // Another window saves the library: it is read again.
@@ -74,4 +74,78 @@ test("resolves, reads again when the imports or a library file change, and stops
 
   watch.dispose();
   expect(watchers.size).toBe(0);
+});
+
+// ── Controls packs (F15.5) ──────────────────────────────────────────────
+const STARS = "/Home/Library/Wrench/Controls/Stars.wrench";
+async function starsPack(): Promise<string> {
+  const { parseProject } = await import("../../sdk/wren/runtime/project-model.ts");
+  const stars = parseProject(
+    await Bun.file(new URL("./samples/star-rating.wrench", import.meta.url)).text(),
+  );
+  return serializeProject({
+    ...stars,
+    project: { ...stars.project, name: "Stars", startup: "main" },
+    forms: [],
+  });
+}
+
+test("the Controls folder's packs: projects with UserControls, read again on a change", async () => {
+  const { watchControlPacks } = await import("./library-watch.ts");
+  const files = new Map([
+    [STARS, await starsPack()],
+    ["/Home/Library/Wrench/Controls/Modules.wrench", lib("class Plain {}")],
+    ["/Home/Library/Wrench/Controls/Junk.wrench", "not: [a project"],
+  ]);
+  let changed = () => {};
+  const packs = watchControlPacks({
+    list: async () => [...files.keys()],
+    read: async (p) => files.get(p) ?? null,
+    watch: (fn) => {
+      changed = fn;
+      return () => {};
+    },
+    delayMs: 1,
+  });
+  await tick();
+  // A pack with no UserControls, and a file that is no project, are left out.
+  expect(packs.packs.get().map((p) => [p.title, p.controls.map((u) => u.doc.form.name)])).toEqual([
+    ["Stars", ["Rating"]],
+  ]);
+  files.delete(STARS);
+  changed();
+  await tick(20);
+  expect(packs.packs.get()).toEqual([]);
+  packs.dispose();
+});
+
+test("placing a pack's UserControl needs its import once, on the form that places it", async () => {
+  const { packImport } = await import("./library-watch.ts");
+  const { parseLibrary } = await import("../../sdk/wren/runtime/libraries.ts");
+  const pack = parseLibrary(STARS, await starsPack());
+  if ("error" in pack) throw new Error(pack.error);
+  const path = "/Home/Documents/Dinner.wrench";
+  const bare = program("class Form1 is Form {}");
+  const form = bare.forms[0]!.id;
+  expect(packImport(bare, path, form, "Rating", [pack])).toEqual({ path: STARS, name: "Rating" });
+  // A Toolbox control, or one nothing provides: none.
+  expect(packImport(bare, path, form, "Button", [pack])).toBeNull();
+  // Imported for it already, or imported for something else on this form
+  // (the name is added to that line).
+  expect(
+    packImport(program(`import "${STARS}" for Rating`), path, form, "Rating", [pack]),
+  ).toBeNull();
+  expect(
+    packImport(
+      program(`import "../Library/Wrench/Controls/Stars.wrench" for Other`),
+      path,
+      form,
+      "Rating",
+      [pack],
+    ),
+  ).toEqual({ path: STARS, name: "Rating" });
+  // Another unit imports the library: the class is in scope already.
+  const added = addModule(bare);
+  const withModule = setModuleCode(added.project, added.id, `import "${STARS}"`);
+  expect(packImport(withModule, path, form, "Rating", [pack])).toBeNull();
 });

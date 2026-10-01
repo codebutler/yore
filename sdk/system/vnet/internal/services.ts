@@ -9,8 +9,10 @@
 // Registration is independent of stack lifetime, mirroring how tap ports work
 // in index.js: register any time; index.js calls attachAll(stack) on enable
 // and detachAll() on disable, and a registration made while the stack is up
-// attaches immediately. Leaf module — no bus/storage/DOM imports — so it and
-// its consumers load headless under `bun test`.
+// attaches immediately. Loads headless under `bun test`; the optional TCP
+// trace reads the safe platform storage seam, never the DOM directly.
+
+import { readLocalStorage } from "../../../platform/storage.ts";
 
 /** A guest-facing TCP connection as tcpip.js yields it from a listener. */
 export interface TcpConn {
@@ -419,7 +421,17 @@ export function connSurface(conn: TcpConn) {
     /** @param {Uint8Array} bytes */
     write(bytes: Uint8Array) {
       if (closed) return;
-      writer.write(bytes).catch(fireClose);
+      writer.write(bytes).then(
+        () => {
+          if (readLocalStorage("yore.guestCtl.debug") === "1")
+            console.debug("[guest-ctl] tcp-written", bytes.length);
+        },
+        (error) => {
+          if (readLocalStorage("yore.guestCtl.debug") === "1")
+            console.debug("[guest-ctl] tcp-write-failed", String(error));
+          fireClose();
+        },
+      );
     },
     close() {
       fireClose();

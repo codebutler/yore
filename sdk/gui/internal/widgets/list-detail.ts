@@ -32,6 +32,11 @@ export type ListDetailOpts = ListDetailOptions;
  * @wren-category Layout
  */
 export class ListDetail extends SplitView {
+  /** The list (under its header, if it has one). */
+  readonly list: Widget;
+  /** The detail (under its header, if it has one). */
+  readonly detail: Widget;
+
   /**
    * Makes the split of `list` beside `detail`.
    *
@@ -50,5 +55,7 @@ export class ListDetail extends SplitView {
     detailPane.child(detail.grow().minH(0));
 
     super(listPane, detailPane, { mode: "px", ...splitOptions });
+    this.list = list;
+    this.detail = detail;
   }
 }

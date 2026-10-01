@@ -1,14 +1,15 @@
+import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
+import { beforeEach as beforeStorageTest, afterEach as afterStorageTest } from "bun:test";
 import { describe, expect, test, beforeEach } from "bun:test";
 
 const memStore = new Map<string, string>();
-(globalThis as unknown as { localStorage: Storage }).localStorage = {
-  getItem: (k: string) => memStore.get(k) ?? null,
-  setItem: (k: string, v: string) => void memStore.set(k, v),
-  removeItem: (k: string) => void memStore.delete(k),
-  clear: () => memStore.clear(),
-  key: () => null,
-  length: 0,
-} as Storage;
+let releaseStorage = () => {};
+beforeStorageTest(() => {
+  releaseStorage = bindTestStorage(memStore);
+});
+afterStorageTest(() => {
+  releaseStorage();
+});
 
 const {
   fxEnabled,

@@ -1,5 +1,4 @@
-// Browser proof for the retained Canvas scene + renderer-private imperative
-// drawing capability (#950).
+// Browser proof for the host-owned CanvasKit surface + worker Canvas families.
 
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -24,12 +23,16 @@ try {
   await page.waitForSelector("yore-taskbar, #yore-taskbar", { timeout: 20_000 });
 
   const result = await page.evaluate(async () => {
-    const [{ Canvas }, { Box }, { DomWidgetRenderer }, widget] = await Promise.all([
-      import("/sdk/gui/internal/widgets/canvas.ts"),
-      import("/sdk/gui/internal/widgets/box.ts"),
-      import("/sdk/platform/renderer/dom-renderer.ts"),
-      import("/sdk/gui/internal/widgets/widget.ts"),
-    ]);
+    const [{ Canvas }, { Box }, { DomWidgetRenderer }, presentation, widget, modes] =
+      await Promise.all([
+        import("/sdk/gui/internal/widgets/canvas.ts"),
+        import("/sdk/gui/internal/widgets/box.ts"),
+        import("/sdk/platform/renderer/dom-renderer.ts"),
+        import("/sdk/platform/renderer/canvas-presentation.ts"),
+        import("/sdk/gui/internal/widgets/widget.ts"),
+        import("/sdk/gui/canvas-surface.ts"),
+      ]);
+    const loadCanvasKit = presentation.createBrowserCanvasKitLoader(document);
     const root = new Box()
       .fixed()
       .top(48)
@@ -37,20 +40,32 @@ try {
       .w(96)
       .h(96)
       .p(16)
-      .bg(widget.backgroundColor())
-      .child(new Canvas().backing(16, 16).w(64).h(64).pixelated());
+      .background(widget.backgroundColor())
+      .child(modes.claimCanvasSkia(new Canvas().backing(16, 16).w(64).h(64).pixelated()));
     const canvas = root.childNodes[0];
-    const mount = root.mount(new DomWidgetRenderer(), document.body);
-    const context = canvas.ctx();
-    context.fillStyle = "rgb(12, 34, 56)";
-    context.fillRect(0, 0, 16, 16);
-    const pixel = [...context.getImageData(8, 8, 1, 1).data];
-    const box = canvas.clientBox();
-    const rect = canvas.clientRect();
+    const mount = root.mount(
+      new DomWidgetRenderer(undefined, undefined, undefined, loadCanvasKit),
+      document.body,
+    );
+    await modes.canvasSurfaceReady(canvas);
+    const loan = modes.canvasSkiaSurface(canvas);
+    loan.surface.getCanvas().clear(loan.kit.Color(12, 34, 56, 1));
+    loan.present();
+    const pixel = [
+      ...loan.surface.getCanvas().readPixels(8, 8, {
+        width: 1,
+        height: 1,
+        colorType: loan.kit.ColorType.RGBA_8888,
+        alphaType: loan.kit.AlphaType.Unpremul,
+        colorSpace: loan.kit.ColorSpace.SRGB,
+      }),
+    ];
+    const box = modes.canvasClientBox(canvas);
+    const rect = canvas.measure();
 
     const workerCanvas = new Canvas().w(8).h(8);
     const workerMount = workerCanvas.mount(new DomWidgetRenderer(), document.body);
-    const transferred = workerCanvas.transferToWorker(8, 8);
+    const transferred = modes.transferCanvasToWorker(workerCanvas, 8, 8);
     const transferredContext = transferred.getContext("2d");
     if (!transferredContext) throw new Error("worker canvas has no 2d context");
     transferredContext.fillStyle = "rgb(90, 80, 70)";
@@ -59,7 +74,13 @@ try {
     workerMount.dispose();
 
     window.__retainedCanvasProof = { mount, root, canvas };
-    return { pixel, workerPixel, box, rect, style: canvas.computedStyle("image-rendering") };
+    return {
+      pixel,
+      workerPixel,
+      box,
+      rect,
+      style: canvas.state.content.canvasSurface?.pixelated ? "pixelated" : "auto",
+    };
   });
 
   assert.deepEqual(result.pixel, [12, 34, 56, 255]);
@@ -75,7 +96,7 @@ try {
       path: `${out}/pc-950-retained-imperative-canvas.png`,
     });
   assert.deepEqual(errors, []);
-  console.log("PASS retained Canvas imperative drawing and worker transfer");
+  console.log("PASS retained CanvasKit surface drawing and worker transfer");
   console.log(`SHOT ${out}/pc-950-retained-imperative-canvas.png`);
 } finally {
   await browser.close();

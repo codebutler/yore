@@ -1,18 +1,55 @@
 import type { CanvasKit, GrDirectContext, Surface } from "../../../vendor/canvaskit/canvaskit.cjs";
 
+export type CanvasKitLoader = () => Promise<CanvasKit>;
+
+type CanvasKitInitializer = (options: { locateFile(name: string): string }) => Promise<CanvasKit>;
+
+/** One explicit browser-composition loader. The vendor's classic bundle
+ * publishes its initializer on Window; only this owner observes that global
+ * and every renderer receives the resulting CanvasKit instance explicitly. */
+export function createBrowserCanvasKitLoader(document: Document): CanvasKitLoader {
+  const source = document.defaultView as (Window & { CanvasKitInit?: CanvasKitInitializer }) | null;
+  if (!source) throw new Error("CanvasKit loader requires a browser Window");
+  let pending: Promise<CanvasKit> | null = null;
+  return () => {
+    if (pending) return pending;
+    pending = (async () => {
+      if (!source.CanvasKitInit) {
+        await new Promise<void>((resolve, reject) => {
+          const script = document.createElement("script");
+          script.src = new URL("../../../vendor/canvaskit/canvaskit.cjs", import.meta.url).href;
+          script.onload = () => resolve();
+          script.onerror = () => reject(new Error("CanvasKit script failed to load"));
+          document.head.append(script);
+        });
+      }
+      const initialize = source.CanvasKitInit;
+      if (!initialize) throw new Error("CanvasKit initializer was not published");
+      return initialize({
+        locateFile: (name) => new URL(`../../../vendor/canvaskit/${name}`, import.meta.url).href,
+      });
+    })().catch((error) => {
+      pending = null;
+      throw error;
+    });
+    return pending;
+  };
+}
+
 /** Renderer-private backing canvas; the host's input element is never replaced. */
 export function createCanvasPresentation(
   canvas: HTMLCanvasElement,
   kit: CanvasKit,
   mode: "auto" | "software",
   events: { lost(event: Event): void; restored(): void },
+  size: { readonly width: number; readonly height: number } = canvas,
 ): { surface: Surface; present(): void; dispose(): void } {
   const output = canvas.getContext("2d");
   if (!output) throw new Error("Canvas host requires an available presentation context");
   const makeBacking = () => {
     const backing = canvas.ownerDocument.createElement("canvas");
-    backing.width = canvas.width;
-    backing.height = canvas.height;
+    backing.width = size.width;
+    backing.height = size.height;
     return backing;
   };
   let backing = makeBacking();
@@ -63,7 +100,7 @@ export function createCanvasPresentation(
     present() {
       if (disposed) return;
       output.clearRect(0, 0, canvas.width, canvas.height);
-      output.drawImage(backing, 0, 0);
+      output.drawImage(backing, 0, 0, canvas.width, canvas.height);
     },
     dispose() {
       if (disposed) return;

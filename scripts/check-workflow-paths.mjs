@@ -25,7 +25,7 @@
 // changed-file list from. It deliberately does NOT stat the filesystem:
 //
 //   * An earlier draft checked only a glob's fixed prefix (the part before the
-//     first wildcard). That passes `js/vfs/*.js` whenever `js/vfs/` still
+//     first wildcard). That passes `js/vfs/*.js` whenever `sdk/system/files/internal/` still
 //     exists — reproducing the exact silent under-trigger this gate is for,
 //     one rename later. Matching real paths catches the file-level case too.
 //   * Statting also validates absolute (`/etc/…`) or traversing (`../…`)

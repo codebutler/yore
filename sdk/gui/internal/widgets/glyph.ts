@@ -64,6 +64,23 @@ export class Glyph extends Widget {
     return this.content({ glyph: this.#glyph });
   }
 
+  /**
+   * Shows a `px-` icon by its name ("folder", "file"; "" for none) — the
+   * simple picture `spec` also takes.
+   *
+   * @wren-design label=Icon
+   * @wren-default "file"
+   */
+  iconName(name: string): this {
+    return this.spec(name ? (`px-${name.replace(/^px-/, "")}` as GlyphSpec) : null);
+  }
+
+  /** The icon's name when the picture is a plain `px-` icon, else "". */
+  getIconName(): string {
+    const spec = this.#glyph.spec;
+    return typeof spec === "string" ? spec.replace(/^px-/, "") : "";
+  }
+
   /** Shows another picture (null: none). */
   spec(value: GlyphSpec | null): this {
     this.#glyph = { ...this.#glyph, spec: value };

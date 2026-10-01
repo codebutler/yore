@@ -69,6 +69,10 @@ export const membersGlyph = (o: M.Glyph): ClassImpl<typeof D.Glyph> => {
       glyphMetrics: (a, _c) => {
         o.glyphMetrics(((r) => ({ ...compact(r) }))(a.metrics));
       },
+      iconName: (a, _c) => {
+        o.iconName(a.name);
+      },
+      getIconName: (_a, _c) => o.getIconName(),
       spec: (a, _c) => {
         o.spec(
           a.value == null

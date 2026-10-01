@@ -322,7 +322,7 @@ export function create() {
     setWindowHistory(entry.win, entry.history);
     entry.view.appendOutput('Wren stdlib loaded. Try System.print("hi")', "info");
 
-    entry.unfollow = followById(entry.id, {
+    entry.unfollow = followById(browserVfs, entry.id, {
       onPath: (newPath) => {
         if (newPath == null) return; // move events always carry `to`
         entry.path = newPath;
@@ -373,3 +373,5 @@ export function create() {
 
   return { show, hide, isVisible, openFile };
 }
+
+import * as browserVfs from "../../sdk/system/files.ts";

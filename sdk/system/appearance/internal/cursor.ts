@@ -10,10 +10,24 @@ import { onGlobalPointerPosition } from "../../../platform/input.ts";
 
 let x = 0,
   y = 0;
-onGlobalPointerPosition((position) => {
-  x = position.x;
-  y = position.y;
-});
+let current: (() => void) | null = null;
+
+export function installCursorTracker(): () => void {
+  if (current) return current;
+  const stop = onGlobalPointerPosition((position) => {
+    x = position.x;
+    y = position.y;
+  });
+  let active = true;
+  const dispose = () => {
+    if (!active) return;
+    active = false;
+    if (current === dispose) current = null;
+    stop();
+  };
+  current = dispose;
+  return dispose;
+}
 
 /** Where the pointer is on the desktop, in pixels from its top left. */
 export interface CursorPosition {

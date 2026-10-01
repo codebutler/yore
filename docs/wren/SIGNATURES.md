@@ -130,8 +130,8 @@ A toolbar button. `icon(name)` makes it the borderless icon face; a menu makes p
 
 The bordered pair (or row) of icon buttons that switches a list between views — list and icons. Its `value` is the selected view's; a click changes it and reports the new one through `onChange`.
 
-- `static new()` (Wren) — `new()`. Makes the toggle over `options`, the first selected.
-- `static new(_)` (Wren) — `new(options as List(of ViewToggleOption))`. Makes the toggle over `options`, the first selected.
+- `static new()` (Wren) — `new()`. Makes the toggle over `options` (List and Icons when none are given), the first selected.
+- `static new(_)` (Wren) — `new(options as List(of ViewToggleOption))`. Makes the toggle over `options` (List and Icons when none are given), the first selected.
 - `value` (Wren) — `value as String`. Selects the view whose value is `value`.
 - `value=(_)` (Wren) — `value=(value as String)`. Selects the view whose value is `value`.
 - `value(_)` → `gui/bars.ViewToggle.value` — `value(value as String)`. Selects the view whose value is `value`.
@@ -540,6 +540,8 @@ Plays a video, scaled to fit its box, with the player's own controls.
 A PDF document's pages, one under another on a grey desk, each drawn as it scrolls into view. Give it a file's bytes with `open`; it reports the document (`onLoad`: its pages and table of contents), the page in view (`onPageChange`), the zoom in effect (`onZoomChange`) and what `find` finds (`onFindResults`). A `PdfThumbnails` beside it shows the same pages small.
 
 - `static new()` (Wren) — `new()`. Pages with no document, fitted to their width.
+- `empty` (Wren) — `empty as String`. The note shown while it has no document ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no document ("" shows none).
 - `fit` (Wren) — `fit as "width" or "page"`. Fits the pages to the view: `"width"` (a page's width) or `"page"` (all of a page). The scale follows the view's size.
 - `fit=(_)` (Wren) — `fit=(value as "width" or "page")`. Fits the pages to the view: `"width"` (a page's width) or `"page"` (all of a page). The scale follows the view's size.
 - `zoom` (Wren) — `zoom as Num`. Shows the pages at a zoom (1 is 100%; 0.1 to 10).
@@ -548,6 +550,10 @@ A PDF document's pages, one under another on a grey desk, each drawn as it scrol
 - `page=(_)` (Wren) — `page=(value as Num)`. Scrolls smoothly to a page (0 is the first).
 - `open(_)` → `gui/content.PdfPages.open` — `open(bytes as Bytes)`. Opens a document: a `.pdf` file's bytes.
 - `close()` → `gui/content.PdfPages.close` — `close()`. Closes the document.
+- `hasDocument()` → `gui/content.PdfPages.hasDocument` — `hasDocument() as Bool`. Whether a document is open (from `open` until `close`).
+- `empty(_)` → `gui/content.PdfPages.empty` — `empty(text as String)`. The note shown while it has no document ("" shows none).
+- `getEmpty()` → `gui/content.PdfPages.getEmpty` — `getEmpty() as String`. The note shown while it has no document.
+- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no document (see `empty`).
 - `password(_)` → `gui/content.PdfPages.password` — `password(value as String)`. Answers `onPasswordRequest` with the document's password.
 - `cancelPassword()` → `gui/content.PdfPages.cancelPassword` — `cancelPassword()`. Answers `onPasswordRequest` with no password: the document does not open, and `onLoadError` says why (`reason` "password").
 - `fit(_)` → `gui/content.PdfPages.fit` — `fit(mode as "width" or "page")`. Fits the pages to the view: `"width"` (a page's width) or `"page"` (all of a page). The scale follows the view's size.
@@ -574,9 +580,14 @@ The pages of a `PdfPages`, small, one under another: the page in view is marked,
 - `static new()` (Wren) — `new()`. A strip of thumbnails showing no pages yet.
 - `pages` (Wren) — `pages as PdfPages or Null`. Shows the pages of a `PdfPages` (null: none).
 - `pages=(_)` (Wren) — `pages=(value as PdfPages)`. Shows the pages of a `PdfPages` (null: none).
+- `empty` (Wren) — `empty as String`. The note shown while it has no document ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no document ("" shows none).
 - `pages()` → `gui/content.PdfThumbnails.pages` — `pages()`. Shows the pages of a `PdfPages` (null: none).
 - `pages(_)` → `gui/content.PdfThumbnails.pages` — `pages(pages as PdfPages)`. Shows the pages of a `PdfPages` (null: none).
 - `getPages()` → `gui/content.PdfThumbnails.getPages` — `getPages() as PdfPages or Null`. The `PdfPages` whose pages it shows.
+- `empty(_)` → `gui/content.PdfThumbnails.empty` — `empty(text as String)`. The note shown while it has no document ("" shows none).
+- `getEmpty()` → `gui/content.PdfThumbnails.getEmpty` — `getEmpty() as String`. The note shown while it has no document.
+- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no document (see `empty`).
 
 ## Slide (class is Widget, import "gui/content")
 
@@ -1390,9 +1401,14 @@ A game or browser engine running in a box: DOOM, ClassiCube, Tux Racer, or the G
 - `static new(_)` (Wren) — `new(kind as "doom" or "classicube" or "tuxracer" or "gecko")`. A surface for an engine (Tux Racer if none is given).
 - `engine` (Wren) — `engine as "doom" or "classicube" or "tuxracer" or "gecko"`. Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can change only until the first `load`.
 - `engine=(_)` (Wren) — `engine=(value as "doom" or "classicube" or "tuxracer" or "gecko")`. Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can change only until the first `load`.
+- `empty` (Wren) — `empty as String`. The note shown while it has no program ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no program ("" shows none).
 - `engine(_)` → `gui/engines.EngineSurface.engine` — `engine(value as "doom" or "classicube" or "tuxracer" or "gecko")`. Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can change only until the first `load`.
 - `getEngine()` → `gui/engines.EngineSurface.getEngine` — `getEngine() as "doom" or "classicube" or "tuxracer" or "gecko"`. Which engine runs.
 - `load(_)` → `gui/engines.EngineSurface.load` — `load(options as EngineSurfaceLoad)`. Loads an address: `doom://sp`, `classicube://game`, `tuxracer://game`, or a web or YoreNet page for Gecko. The first load starts the engine. DOOM runs once: a later load is ignored.
+- `empty(_)` → `gui/engines.EngineSurface.empty` — `empty(text as String)`. The note shown while it has no program ("" shows none).
+- `getEmpty()` → `gui/engines.EngineSurface.getEmpty` — `getEmpty() as String`. The note shown while it has no program.
+- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no program (see `empty`).
 - `reload()` → `gui/engines.EngineSurface.reload` — `reload()`. Loads the current address again.
 - `back()` → `gui/engines.EngineSurface.back` — `back()`. Goes back a page (Gecko).
 - `forward()` → `gui/engines.EngineSurface.forward` — `forward()`. Goes forward a page (Gecko).
@@ -1429,14 +1445,19 @@ A terminal: bytes in, bytes out. `write` shows a program's output (escape sequen
 - `onViewportChange(_)` → `gui/engines.TerminalSurface.onViewportChange` — `onViewportChange(fn as Fn(TerminalViewport))`. The terminal scrolled or resized.
 - `onKey(_)` → `gui/engines.TerminalSurface.onKey` — `onKey(fn as Fn(TerminalKeySample))`. A key was pressed or released; `consume()` keeps it from the program.
 
-## CameraSource (class is Widget, import "gui/engines")
+## CameraSource (class is Box, import "gui/engines")
 
-The computer's camera, live. `start()` asks the user for the camera and shows what it sees; `stop()` lets it go.
+The computer's camera, live. `start()` asks the user for the camera and shows what it sees; `stop()` lets it go. Until it runs it can show a note (`empty`).
 
 - `static new()` (Wren) — `new()`. A camera view, not started.
+- `empty` (Wren) — `empty as String`. The note shown while the camera is not running ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while the camera is not running ("" shows none).
 - `start()` → `gui/engines.CameraSource.start` — `start()`. Starts the camera, asking the user first. Fails with the browser's reason (`NotAllowedError`, `NotFoundError`, `MediaUnsupportedError`…).
 - `start(_)` → `gui/engines.CameraSource.start` — `start(constraints as CameraConstraints)`. Starts the camera, asking the user first. Fails with the browser's reason (`NotAllowedError`, `NotFoundError`, `MediaUnsupportedError`…).
 - `stop()` → `gui/engines.CameraSource.stop` — `stop()`. Stops the camera.
+- `empty(_)` → `gui/engines.CameraSource.empty` — `empty(text as String)`. The note shown while the camera is not running ("" shows none).
+- `getEmpty()` → `gui/engines.CameraSource.getEmpty` — `getEmpty() as String`. The note shown while the camera is not running.
+- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while the camera is not running (see `empty`).
 
 ## Wasm4Console (class is Widget, import "gui/engines")
 
@@ -1704,6 +1725,10 @@ A file in an icon view: its glyph over its name, with the alias, shared and sync
 - `static new(_)` (Wren) — `new(title as String)`. A tile named `title`, with the glyph `spec` (a plain file's when null).
 - `static new(_,_)` (Wren) — `new(title as String, spec as String or GlyphComposite)`. A tile named `title`, with the glyph `spec` (a plain file's when null).
 - `static new(_,_,_)` (Wren) — `new(title as String, spec as String or GlyphComposite, badges as FileTileBadges)`. A tile named `title`, with the glyph `spec` (a plain file's when null).
+- `title` (Wren) — `title as String`. The file's name, under its glyph.
+- `title=(_)` (Wren) — `title=(value as String)`. The file's name, under its glyph.
+- `title(_)` → `gui/lists.FileTile.title` — `title(text as String)`. The file's name, under its glyph.
+- `getTitle()` → `gui/lists.FileTile.getTitle` — `getTitle() as String`. The file's name.
 - `spec()` → `gui/lists.FileTile.spec` — `spec()`. A better glyph, once the file's content type is known.
 - `spec(_)` → `gui/lists.FileTile.spec` — `spec(value as String or GlyphComposite)`. A better glyph, once the file's content type is known.
 - `syncing()` → `gui/lists.FileTile.syncing` — `syncing()`. The syncing badge, and the tooltip naming its direction.
@@ -2280,7 +2305,11 @@ A file's or an app's picture, drawn by the host from a spec (an icon, an image, 
 - `static new()` (Wren) — `new()`. A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px box, a 24px icon by default).
 - `static new(_)` (Wren) — `new(spec as String or GlyphComposite)`. A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px box, a 24px icon by default).
 - `static new(_,_)` (Wren) — `new(spec as String or GlyphComposite, options as GlyphOptions)`. A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px box, a 24px icon by default).
+- `iconName` (Wren) — `iconName as String`. Shows a `px-` icon by its name ("folder", "file"; "" for none) — the simple picture `spec` also takes.
+- `iconName=(_)` (Wren) — `iconName=(value as String)`. Shows a `px-` icon by its name ("folder", "file"; "" for none) — the simple picture `spec` also takes.
 - `glyphMetrics(_)` → `gui/pictures.Glyph.glyphMetrics` — `glyphMetrics(metrics as GlyphMetrics)`. Sets the glyph's sizes.
+- `iconName(_)` → `gui/pictures.Glyph.iconName` — `iconName(name as String)`. Shows a `px-` icon by its name ("folder", "file"; "" for none) — the simple picture `spec` also takes.
+- `getIconName()` → `gui/pictures.Glyph.getIconName` — `getIconName() as String`. The icon's name when the picture is a plain `px-` icon, else "".
 - `spec()` → `gui/pictures.Glyph.spec` — `spec()`. Shows another picture (null: none).
 - `spec(_)` → `gui/pictures.Glyph.spec` — `spec(value as String or GlyphComposite)`. Shows another picture (null: none).
 - `inheritForeground()` → `gui/pictures.Glyph.inheritForeground` — `inheritForeground()`. Tints a monochrome icon in the text colour around it.
@@ -2547,8 +2576,8 @@ A spreadsheet grid: `Sheet`, which shows a document of cells, column widths, row
 - `selection=(_)` (Wren) — `selection=(value as SheetSelection)`. Selects a block of cells (null: just the active cell).
 - `selectedImage` (Wren) — `selectedImage as String or Null`. Selects an image by id (null: none).
 - `selectedImage=(_)` (Wren) — `selectedImage=(value as String)`. Selects an image by id (null: none).
-- `editable` (Wren) — `editable as Bool`. Lets the user edit cells and move images (a read-only sheet only selects).
-- `editable=(_)` (Wren) — `editable=(value as Bool)`. Lets the user edit cells and move images (a read-only sheet only selects).
+- `editable` (Wren) — `editable as Bool`. Lets the user edit cells and move images (a read-only sheet only selects). A dropped Sheet is editable.
+- `editable=(_)` (Wren) — `editable=(value as Bool)`. Lets the user edit cells and move images (a read-only sheet only selects). A dropped Sheet is editable.
 - `document(_)` → `gui/sheet.Sheet.document` — `document(document as SheetDocument)`. Shows a document: its cells, column widths, row heights and images.
 - `getDocument()` → `gui/sheet.Sheet.getDocument` — `getDocument() as SheetDocument`. The document showing.
 - `activeCell(_)` → `gui/sheet.Sheet.activeCell` — `activeCell(position as SheetPosition)`. Moves the active cell.
@@ -2558,7 +2587,7 @@ A spreadsheet grid: `Sheet`, which shows a document of cells, column widths, row
 - `selectedImage()` → `gui/sheet.Sheet.selectedImage` — `selectedImage()`. Selects an image by id (null: none).
 - `selectedImage(_)` → `gui/sheet.Sheet.selectedImage` — `selectedImage(imageId as String)`. Selects an image by id (null: none).
 - `getSelectedImage()` → `gui/sheet.Sheet.getSelectedImage` — `getSelectedImage() as String or Null`. The selected image's id, or null.
-- `editable(_)` → `gui/sheet.Sheet.editable` — `editable(editable as Bool)`. Lets the user edit cells and move images (a read-only sheet only selects).
+- `editable(_)` → `gui/sheet.Sheet.editable` — `editable(editable as Bool)`. Lets the user edit cells and move images (a read-only sheet only selects). A dropped Sheet is editable.
 - `isEditable()` → `gui/sheet.Sheet.isEditable` — `isEditable() as Bool`. Whether the user can edit the sheet.
 - `onSelectionChange(_)` → `gui/sheet.Sheet.onSelectionChange` — `onSelectionChange(fn as Fn(SheetSelectionChange))`. The active cell or the selection moved (the sheet keeps it already).
 - `onCellCommit(_)` → `gui/sheet.Sheet.onCellCommit` — `onCellCommit(fn as Fn(SheetCellCommit))`. A cell was edited: its position and the text typed. Parse it, compute what depends on it, and show the new document.
@@ -3390,7 +3419,7 @@ A full-screen layer over the whole desktop (Quick Look, a picture viewer): a dim
 A plain container for other widgets.
 
 - `static new()` (Wren) — `new()`. Makes an empty box.
-- `static new(_)` (Wren) — `new(recipe as "plain" or "link" or "window" or "toolbar" or "tool-button" or "button" or "tint-button" or "ghost-button" or "input" or "bare-input" or "select" or "listbox" or "list-row" or "scroll-region" or "data-table-header" or "data-table-header-sortable" or "segmented-bar" or "segmented-item" or "segmented-pill-bar" or "segmented-pill-item" or "tabs" or "tab" or "tabs-subtle" or "tab-subtle" or "tabs-connected" or "tab-connected" or "tab-panel" or "taskbar-start" or "status-bar" or "throbber" or "progress" or "progress-chunky" or "paper-window" or "ruled-note" or "empty-state" or "card-table-scene" or "card-table-felt" or "card-pile" or "card-pile-clear" or "icon-grid" or "icon-grid-tile" or "playing-card" or "playing-card-back" or "card-status" or "lcd-device-shell" or "lcd-bezel" or "lcd-glow" or "lcd-button" or "lcd-brand")`. Makes an empty box.
+- `static new(_)` (Wren) — `new(recipe as "plain" or "link" or "window" or "toolbar" or "tool-button" or "button" or "tint-button" or "ghost-button" or "input" or "bare-input" or "select" or "listbox" or "list-row" or "scroll-region" or "data-table-header" or "data-table-header-sortable" or "segmented-bar" or "segmented-item" or "segmented-pill-bar" or "segmented-pill-item" or "tabs" or "tab" or "tabs-subtle" or "tab-subtle" or "tabs-connected" or "tab-connected" or "tab-panel" or "taskbar-start" or "status-bar" or "throbber" or "progress" or "progress-chunky" or "paper-window" or "ruled-note" or "empty-state" or "card-table-scene" or "card-table-felt" or "card-pile" or "card-pile-clear" or "icon-grid" or "icon-grid-tile" or "desktop-icon" or "playing-card" or "playing-card-back" or "card-status" or "lcd-device-shell" or "lcd-bezel" or "lcd-glow" or "lcd-button" or "lcd-brand")`. Makes an empty box.
 
 ## Column (class is Widget, import "gui/toolkit")
 
@@ -3450,15 +3479,15 @@ The base of Checkbox and Radio: a box the user turns on and off, with a caption.
 
 The base of Input and TextArea: an editable text value, with its editing events.
 
-- `value` (Wren) — `value as String`. Sets the text in the field.
-- `value=(_)` (Wren) — `value=(value as String)`. Sets the text in the field.
+- `value` (Wren) — `value as String`. Sets the text in the field (a dropped field starts empty).
+- `value=(_)` (Wren) — `value=(value as String)`. Sets the text in the field (a dropped field starts empty).
 - `placeholder` (Wren) — `placeholder as String`. Sets the grey text shown while the field is empty.
 - `placeholder=(_)` (Wren) — `placeholder=(value as String)`. Sets the grey text shown while the field is empty.
 - `maxLen` (Wren) — `maxLen as Num`. Sets the most characters the field takes (0: no limit).
 - `maxLen=(_)` (Wren) — `maxLen=(value as Num)`. Sets the most characters the field takes (0: no limit).
 - `readOnly` (Wren) — `readOnly as Bool`. Makes the text read-only (or, given false, editable again).
 - `readOnly=(_)` (Wren) — `readOnly=(value as Bool)`. Makes the text read-only (or, given false, editable again).
-- `value(_)` → `gui/toolkit.TextControl.value` — `value(value as String)`. Sets the text in the field.
+- `value(_)` → `gui/toolkit.TextControl.value` — `value(value as String)`. Sets the text in the field (a dropped field starts empty).
 - `setValue(_)` → `gui/toolkit.TextControl.setValue` — `setValue(value as String)`. Sets the text in the field (the same as value).
 - `getValue()` → `gui/toolkit.TextControl.getValue` — `getValue() as String`. The text in the field.
 - `placeholder(_)` → `gui/toolkit.TextControl.placeholder` — `placeholder(value as String)`. Sets the grey text shown while the field is empty.
@@ -3551,6 +3580,8 @@ A master/detail split: a list pane and a detail pane with a draggable divider, e
 - `static new(_)` (Wren) — `new(list as Widget)`. Makes the split of `list` beside `detail`.
 - `static new(_,_)` (Wren) — `new(list as Widget, detail as Widget)`. Makes the split of `list` beside `detail`.
 - `static new(_,_,_)` (Wren) — `new(list as Widget, detail as Widget, opts as ListDetailOptions)`. Makes the split of `list` beside `detail`.
+- `list` → `gui/toolkit.ListDetail.list` — `list as Widget (read-only)`. The list (under its header, if it has one).
+- `detail` → `gui/toolkit.ListDetail.detail` — `detail as Widget (read-only)`. The detail (under its header, if it has one).
 
 ## Panel (class is Box, import "gui/toolkit")
 

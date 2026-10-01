@@ -71,10 +71,9 @@ export class TextControl extends Widget {
   }
 
   /**
-   * Sets the text in the field.
+   * Sets the text in the field (a dropped field starts empty).
    *
    * @wren-design
-   * @wren-default NAME
    */
   value(value: string): this {
     return this.control({ value });

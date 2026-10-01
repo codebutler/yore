@@ -42,6 +42,7 @@ export class MountedCheckInputCoordinator {
     input: CheckControlInput,
     priorResponse?: WidgetEventResponse,
     shortcutConsumed = false,
+    journalKeyOperation?: (operation: number) => void,
   ): CheckControlResult {
     if (input.type === "check-pointer" && (input.sample.button !== 0 || !input.sample.primary)) {
       const current = this.hooks.capture(input);
@@ -92,12 +93,19 @@ export class MountedCheckInputCoordinator {
         this.#routes.delete(input.operation);
       return { handled: true, response, nativeDefault: "suppress", effect: { type: "none" } };
     }
+    const stateBeforeTransition = this.#states.get(input.id) ?? initialCheckBehaviorState();
     let result = transitionCheck(
-      this.#states.get(input.id) ?? initialCheckBehaviorState(),
+      stateBeforeTransition,
       behaviorInput(input),
       this.hooks.context(input.id, input, response, shortcutConsumed),
     );
     this.#states.set(input.id, result.state);
+    if (
+      input.type === "check-key" &&
+      !operationLive(stateBeforeTransition, input.operation) &&
+      operationLive(result.state, input.operation)
+    )
+      journalKeyOperation?.(input.operation);
     const effects = [...result.effects];
     while (effects.length) {
       if (!route() || !this.hooks.current(input.id)) {

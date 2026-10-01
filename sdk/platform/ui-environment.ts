@@ -1,5 +1,5 @@
 import type { Dispose, WidgetMountOptions, WidgetNode } from "../gui/widget-kernel.ts";
-import type { KeyInput, KeyboardBroker } from "./keyboard.ts";
+import type { KeyboardRegistrationPort } from "./keyboard.ts";
 import type { ThemePalette } from "./theme-palette.ts";
 import type { TypographyState } from "./renderer/types.ts";
 
@@ -34,8 +34,8 @@ export interface UiEnvironmentServices {
   readonly fonts: {
     ready(families: readonly NonNullable<TypographyState["family"]>[]): Promise<void>;
   };
-  readonly keyboard: { push: KeyboardBroker; dispatch(event: KeyInput): boolean };
-  /** Opens a link a user clicked in styled text when no widget handled it. */
+  readonly keyboard: KeyboardRegistrationPort;
+  /** Opens a link selected from styled content. */
   readonly links: { open(href: string): void };
   /** Where the pointer last was, in viewport pixels (null before it has
    *  moved): a menu popped up "at the pointer" opens there. Optional: a host

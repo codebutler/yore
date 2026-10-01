@@ -5,7 +5,7 @@
 > `poll()` shim now imports `yore.poll_stdin` (futex `OP.POLL_STDIN`) for its
 > ESC-lookahead and the `LineDiscipline` delivers raw writes atomically, so the
 > rest of `ESC [ A` is buffered when vi peeks (decisions #1/#2 below, plus the
-> #112 follow-up). The JS-shell-tab raw path lives in `js/shell/{index,exec}.js`
+> #112 follow-up). The JS-shell-tab raw path lives in `sdk/lib/sh/internal/{index,exec}.js`
 > (`ctx.tty.enterForeground`). **Resize-mid-edit now reflows live** (#119,
 > superseding decision #4's deferral): vi is rebuilt with `FEATURE_VI_WIN_RESIZE`
 > (signals still off — `refresh()`'s own no-SIGWINCH re-query path),

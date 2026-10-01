@@ -1,3 +1,5 @@
+import { storageHost } from "./storage-host.ts";
+
 // local-storage.ts — browser-side localStorage access for headless-incompatible code.
 // This module is NOT part of the no-DOM compilation; it lives in sdk/platform
 // (a platform seam, like dom.ts) and exports plain functions that apps/
@@ -5,7 +7,7 @@
 
 /** Every localStorage key, sorted. */
 export function readAllKeys(): string[] {
-  const ls = localStorage;
+  const ls = storageHost().local;
   const keys: string[] = [];
   for (let i = 0; i < ls.length; i++) {
     const k = ls.key(i);
@@ -15,19 +17,18 @@ export function readAllKeys(): string[] {
 }
 
 export function getItem(key: string): string | null {
-  return localStorage.getItem(key);
+  return storageHost().local.getItem(key);
 }
 
 export function setItem(key: string, value: string): void {
-  localStorage.setItem(key, value);
+  storageHost().local.setItem(key, value);
 }
 
 export function removeItem(key: string): void {
-  localStorage.removeItem(key);
+  storageHost().local.removeItem(key);
 }
 
 /** Fires on any localStorage mutation (including from other tabs/windows). */
 export function onStorageChange(fn: () => void): () => void {
-  window.addEventListener("storage", fn);
-  return () => window.removeEventListener("storage", fn);
+  return storageHost().onLocalChange(fn);
 }

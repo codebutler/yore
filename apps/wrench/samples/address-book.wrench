@@ -165,8 +165,7 @@ forms:
         width: 230
         height: 30
         tabIndex: 1
-        props:
-          value: ""
+        props: {}
       - id: c_pl
         type: Label
         name: phoneLabel
@@ -185,8 +184,7 @@ forms:
         width: 230
         height: 30
         tabIndex: 3
-        props:
-          value: ""
+        props: {}
       - id: c_el
         type: Label
         name: emailLabel
@@ -205,8 +203,7 @@ forms:
         width: 230
         height: 30
         tabIndex: 5
-        props:
-          value: ""
+        props: {}
       - id: c_ok
         type: Button
         name: okButton

@@ -273,7 +273,6 @@ forms:
         height: 30
         tabIndex: 19
         props:
-          value: ""
           placeholder: Paste an invite, then Join
       - id: c_people
         type: Label

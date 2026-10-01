@@ -25,6 +25,8 @@ const key = (value: string): KeyInput => ({
   preventDefault() {},
   consume() {},
 });
+const ignoredKey = { nativeDefault: "allow", propagation: "continue" } as const;
+const consumedKey = { nativeDefault: "suppress", propagation: "stop" } as const;
 const rectangle = {
   type: "rect",
   rect: { left: 0, top: 0, right: 60, bottom: 30, width: 60, height: 30 },
@@ -46,9 +48,9 @@ test("surfaces and popovers mount and dismiss within the explicitly selected env
     }).openOverlay(b.environment);
     expect(surface.environment).toBe(a.environment);
     expect(popover.environment).toBe(b.environment);
-    expect(a.keyboard.dispatch(key("Escape"))).toBe(false);
+    expect(a.keyboard.dispatch(key("Escape"))).toEqual(ignoredKey);
     expect(popover.lifecycle).toBe("mounted");
-    expect(b.keyboard.dispatch(key("Escape"))).toBe(true);
+    expect(b.keyboard.dispatch(key("Escape"))).toEqual(consumedKey);
     expect(popover.lifecycle).toBe("disposed");
     expect(a.environment.mountedRoots).toBe(1);
     surface.close();
@@ -96,7 +98,7 @@ test("overlay escape routing and animated teardown release callbacks and pending
   const overlay = new Overlay({ dismissOnEscape: true })
     .onDismiss(() => dismissed++)
     .open(host.environment);
-  expect(host.keyboard.dispatch(key("Escape"))).toBe(true);
+  expect(host.keyboard.dispatch(key("Escape"))).toEqual(consumedKey);
   expect(dismissed).toBe(1);
   overlay.enter({ opacity: 0 }, 100);
   host.scheduler.advance(16);
@@ -104,7 +106,7 @@ test("overlay escape routing and animated teardown release callbacks and pending
   host.environment.dispose();
   await finished;
   expect(host.scheduler.pending).toBe(0);
-  expect(host.keyboard.dispatch(key("Escape"))).toBe(false);
+  expect(host.keyboard.dispatch(key("Escape"))).toEqual(ignoredKey);
 });
 
 test("menu stacks and keyboard selection are independent across environments", async () => {
@@ -125,12 +127,12 @@ test("menu stacks and keyboard selection are independent across environments", a
     await settle();
     expect(a.environment.mountedRoots).toBe(1);
     expect(b.environment.mountedRoots).toBe(1);
-    expect(a.keyboard.dispatch(key("Enter"))).toBe(true);
+    expect(a.keyboard.dispatch(key("Enter"))).toEqual(consumedKey);
     await settle();
     expect(activated).toEqual(["first"]);
     expect(a.environment.mountedRoots).toBe(0);
     expect(b.environment.mountedRoots).toBe(1);
-    expect(b.keyboard.dispatch(key("Enter"))).toBe(true);
+    expect(b.keyboard.dispatch(key("Enter"))).toEqual(consumedKey);
     await settle();
     expect(activated).toEqual(["first", "second"]);
     first.close();
@@ -150,7 +152,7 @@ test("failed popover placement releases its mount and keyboard handler", () => {
       }).openOverlay(host.environment),
     ).toThrow("no measurement");
     expect(host.environment.mountedRoots).toBe(0);
-    expect(host.keyboard.dispatch(key("Escape"))).toBe(false);
+    expect(host.keyboard.dispatch(key("Escape"))).toEqual(ignoredKey);
   } finally {
     host.environment.dispose();
   }
@@ -208,11 +210,11 @@ test("a submenu owns fast keyboard input before renderer readiness completes", a
       host.environment,
     );
     await settle();
-    expect(host.keyboard.dispatch(key("ArrowRight"))).toBe(true);
+    expect(host.keyboard.dispatch(key("ArrowRight"))).toEqual(consumedKey);
     await settle();
     expect(host.environment.mountedRoots).toBe(2);
     expect(requests).toBe(2);
-    expect(host.keyboard.dispatch(key("Enter"))).toBe(true);
+    expect(host.keyboard.dispatch(key("Enter"))).toEqual(consumedKey);
     await settle();
     expect(activated).toBe(1);
     expect(host.environment.mountedRoots).toBe(0);
@@ -281,9 +283,9 @@ test("a menu row's &x chooses it; a letter several rows mark takes turns", async
     );
     await settle();
     // Two rows mark S: the key highlights, Enter chooses.
-    expect(host.keyboard.dispatch(key("s"))).toBe(true);
+    expect(host.keyboard.dispatch(key("s"))).toEqual(consumedKey);
     expect(activated).toEqual([]);
-    expect(host.keyboard.dispatch(key("x"))).toBe(true);
+    expect(host.keyboard.dispatch(key("x"))).toEqual(consumedKey);
     await settle();
     expect(activated).toEqual(["exit"]);
     expect(host.environment.mountedRoots).toBe(0);
@@ -309,9 +311,9 @@ test("an open Menu follows its tree: items filled late, and a change above an op
     openMenu({ items: file }, host.environment);
     await settle();
     // The rows arrived after the menu opened; the keys reach them.
-    expect(host.keyboard.dispatch(key("End"))).toBe(true);
+    expect(host.keyboard.dispatch(key("End"))).toEqual(consumedKey);
     host.renderer.commandResults.push({ type: "none" }, rectangle, rectangle, rectangle, rectangle);
-    expect(host.keyboard.dispatch(key("ArrowRight"))).toBe(true);
+    expect(host.keyboard.dispatch(key("ArrowRight"))).toEqual(consumedKey);
     await settle();
     expect(host.environment.mountedRoots).toBe(2);
     // A change to the level above redraws it; the open submenu stays open
@@ -319,7 +321,7 @@ test("an open Menu follows its tree: items filled late, and a change above an op
     file.items()[0]!.text("New File");
     await settle();
     expect(host.environment.mountedRoots).toBe(2);
-    expect(host.keyboard.dispatch(key("Enter"))).toBe(true);
+    expect(host.keyboard.dispatch(key("Enter"))).toEqual(consumedKey);
     await settle();
     expect(picked).toEqual(["a"]);
     expect(host.environment.mountedRoots).toBe(0);

@@ -20,11 +20,8 @@
 import { serveCtlTcp } from "../../../lib/emulator/internal/guest-ctl/tcp.ts";
 import { CTL_PORT, type CtlSeams } from "../../../lib/emulator/internal/guest-ctl/protocol.ts";
 import { serveNinePTcp, NINEP_TCP_PORT } from "./ninep-tcp.ts";
-import { openApp, APPS } from "../../apps.ts";
-import { openEntry } from "../../files/internal/file-opener.ts";
-import { copyText, getClipboardText } from "../../clipboard.ts";
-import { notify } from "../../notify.ts";
-import * as vfs from "../../files.ts";
+import { APPS } from "../../apps.ts";
+import { getClipboardText } from "../../clipboard.ts";
 import { unregisterService } from "./services.ts";
 
 let registered = false;
@@ -73,9 +70,10 @@ export function getNinePServer(): { handle: (b: Uint8Array, cid: number) => Prom
 const lazyServer = {
   /** @param {Uint8Array} bytes @param {number} cid */
   async handle(bytes: Uint8Array, cid: number) {
-    serverPromise ||= import("../../../../vendor/linux-wasm/runtime/ninep/server.js").then(
-      ({ createNinePServer }) => createNinePServer({ vfs, msize: 512 * 1024 }),
-    );
+    serverPromise ||= Promise.all([
+      import("../../../../vendor/linux-wasm/runtime/ninep/server.js"),
+      import("../../files.ts"),
+    ]).then(([{ createNinePServer }, vfs]) => createNinePServer({ vfs, msize: 512 * 1024 }));
     return (await serverPromise).handle(bytes, cid);
   },
 };
@@ -91,7 +89,9 @@ export function buildGuestCtlSeams(): CtlSeams {
 
 function buildSeams(): CtlSeams {
   return {
-    openApp: (id: string) => openApp(id),
+    // The LAN substrate remains headless-importable. Desktop actions cross
+    // into the concrete browser composition only when a guest requests one.
+    openApp: async (id: string) => (await import("../../apps.ts")).openApp(id),
     openPath: async (p: string) => {
       // Guests typically mount the 9P export at /mnt/yore; accept both that
       // prefix and a bare pc VFS path.
@@ -100,14 +100,19 @@ function buildSeams(): CtlSeams {
         : p === "/mnt/yore"
           ? "/"
           : p;
-      const entry = await vfs.stat(path);
-      if (entry) await openEntry(entry);
-      else notify(`Can't open "${p}" — not found`, { title: "Guest" });
+      const entry = await (await import("../../files.ts")).stat(path);
+      if (entry) await (await import("../../files/internal/file-opener.ts")).openEntry(entry);
+      else
+        (await import("../../notify.ts")).notify(`Can't open "${p}" — not found`, {
+          title: "Guest",
+        });
     },
     isAppId: (s: string) => Object.hasOwn(APPS, s),
-    getClipboard: () => getClipboardText(),
-    setClipboard: (s: string) => copyText(s),
-    notify: (s: string) => notify(s, { title: "Guest" }),
+    // This is the already-owned desktop mirror, not a permission-gated OS read.
+    // Keep it synchronous: a module-loading task can outlive a guest's TCP close.
+    getClipboard: getClipboardText,
+    setClipboard: async (s: string) => (await import("../../clipboard.ts")).copyText(s),
+    notify: async (s: string) => (await import("../../notify.ts")).notify(s, { title: "Guest" }),
   };
 }
 

@@ -79,11 +79,12 @@ export const SheetDesign: DesignerControl = {
     {
       key: "editable",
       label: "Editable",
-      description: "Lets the user edit cells and move images (a read-only sheet only selects).",
+      description:
+        "Lets the user edit cells and move images (a read-only sheet only selects). A dropped Sheet is editable.",
       kind: "boolean",
       setter: "editable",
       reader: "isEditable",
-      default: false,
+      default: true,
     },
     {
       key: "enabled",

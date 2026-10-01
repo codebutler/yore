@@ -26,6 +26,7 @@ import { runInterlace } from "./window-effects-interlace.ts";
 import { runWipe } from "./window-effects-wipe.ts";
 import { beginWobble, cancelWobble } from "./window-effects-wobbly.ts";
 import { registerWindowEffects } from "./window-effects.ts";
+import type { Dispose } from "../../gui/widget-kernel.ts";
 
 const SHRINK_MS = 300;
 const MAXIMIZE_MS = 230;
@@ -534,40 +535,14 @@ async function reveal(
 }
 
 async function morphResize(window: WindowHandle, apply: () => void): Promise<void> {
-  const from = window.screenRect();
-  const snapshot = await captureWindow(native(window), { rect: from });
-  if (!snapshot) {
-    apply();
-    return;
-  }
-  const element = native(window);
+  cancelWobble(native(window), false);
   window.setFlags({ animating: true });
-  element.style.visibility = "hidden";
-  windowEffectsCompositor.skip(window, true);
-  apply();
-  const to = window.styleRect();
-  const canvas = snapshot.canvas;
-  canvas.style.cssText =
-    `position:fixed;left:${from.left}px;top:${from.top}px;` +
-    `width:${from.width}px;height:${from.height}px;` +
-    "transform-origin:top left;pointer-events:none;z-index:90000;margin:0";
-  document.body.append(canvas);
-  const dx = to.left - from.left;
-  const dy = to.top - from.top;
-  const sx = to.width / (from.width || 1);
-  const sy = to.height / (from.height || 1);
   const duration = windowEffectsCompositor.animationDuration(MAXIMIZE_MS);
-  await new Promise<void>((resolve) => {
-    requestAnimationFrame(() => {
-      canvas.style.transition = `transform ${duration}ms ease`;
-      canvas.style.transform = `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`;
-      setTimeout(resolve, duration);
-    });
-  });
-  element.style.visibility = "";
-  windowEffectsCompositor.skip(window, false);
-  window.setFlags({ animating: false });
-  canvas.remove();
+  try {
+    await window.runFrameResizeAnimation(apply, duration);
+  } finally {
+    window.setFlags({ animating: false });
+  }
 }
 
 function wobble(
@@ -596,8 +571,8 @@ const domWindowEffects: WindowEffectsHost = {
 };
 
 /** Install the browser realization when the DOM renderer is loaded. */
-export function installDomWindowEffects(): void {
-  registerWindowEffects(domWindowEffects);
+export function installDomWindowEffects(): Dispose {
+  return registerWindowEffects(domWindowEffects);
 }
 
 /** Associate a native frame handle with its semantic task-button identity. */

@@ -18,10 +18,11 @@ import { DEFAULT_SHARED } from "./internal/protocol.ts";
 import { property as busProperty } from "../bus.ts";
 import { loadOrCreate } from "../identity/internal/keys.ts";
 
-const DB_NAME = "yore-netfs";
-const DB_VERSION = 1;
-const STORE = "identity";
-const KEY = "me";
+import {
+  identityPersistence,
+  identityPersistenceRevision,
+  assertIdentityPersistenceRevision,
+} from "../identity/internal/identity-persistence.ts";
 
 // Bus properties mirroring the persisted state. Initial values match the
 // defaults applied when no identity record exists yet; getIdentity()
@@ -39,41 +40,30 @@ export interface NetFsIdentity {
   createdTs?: number;
 }
 
-let dbPromise: Promise<IDBDatabase> | null = null;
 let cached: NetFsIdentity | null = null;
-
-function openDB() {
-  if (dbPromise) return dbPromise;
-  dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error || new Error("IDB open failed"));
-  });
-  return dbPromise;
+let cacheRevision = identityPersistenceRevision();
+function syncIdentityLifetime(): void {
+  const revision = identityPersistenceRevision();
+  if (revision === cacheRevision) return;
+  cacheRevision = revision;
+  cached = null;
+  sharedPathsProp.set([DEFAULT_SHARED]);
+  sharingEnabledProp.set(true);
 }
 
 async function readRecord(): Promise<NetFsIdentity | null> {
-  const db = await openDB();
-  return new Promise<NetFsIdentity | null>((resolve, reject) => {
-    const t = db.transaction(STORE, "readonly");
-    const r = t.objectStore(STORE).get(KEY);
-    r.onsuccess = () => resolve(r.result || null);
-    r.onerror = () => reject(r.error);
-  });
+  const owner = identityPersistence();
+  const revision = identityPersistenceRevision();
+  const record = await owner.readNeighborIdentity();
+  assertIdentityPersistenceRevision(revision);
+  return record;
 }
 
-async function writeRecord(rec: NetFsIdentity) {
-  const db = await openDB();
-  return new Promise<void>((resolve, reject) => {
-    const t = db.transaction(STORE, "readwrite");
-    t.objectStore(STORE).put(rec, KEY);
-    t.oncomplete = () => resolve();
-    t.onerror = () => reject(t.error);
-  });
+async function writeRecord(rec: NetFsIdentity): Promise<void> {
+  const owner = identityPersistence();
+  const revision = identityPersistenceRevision();
+  await owner.writeNeighborIdentity(rec);
+  assertIdentityPersistenceRevision(revision);
 }
 
 // The machine's pubkey — the system identity's Nostr x-only key (64-hex).
@@ -84,12 +74,16 @@ async function machinePubkey(): Promise<string> {
 }
 
 export async function getIdentity() {
+  syncIdentityLifetime();
   if (cached) return cached;
   // The key comes from the system identity, never from the stored record —
   // a record written before unification still carries the retired 16-byte
   // random id, and it must not win.
+  const revision = identityPersistenceRevision();
   const pubkey = await machinePubkey();
+  assertIdentityPersistenceRevision(revision);
   let rec = await readRecord();
+  assertIdentityPersistenceRevision(revision);
   if (!rec) {
     rec = {
       pubkey,
@@ -115,6 +109,7 @@ export async function getIdentity() {
     }
     if (dirty) await writeRecord(rec);
   }
+  assertIdentityPersistenceRevision(revision);
   cached = rec;
   // Push the persisted values onto the bus props so sync getters and any
   // .on() handlers reflect what's actually stored. set() is a no-op when
@@ -129,10 +124,12 @@ export async function getIdentity() {
 // "me" (loopback + listing your own machine under /Neighbors or Surf)
 // without awaiting.
 export function getIdentitySync() {
+  syncIdentityLifetime();
   return cached;
 }
 
 export async function setHostname(name: string) {
+  syncIdentityLifetime();
   // Mutate the cached record in place so anyone holding a reference
   // (e.g. lobby.js after start()) immediately sees the new hostname.
   const rec = cached ?? (await getIdentity());
@@ -144,6 +141,7 @@ export async function setHostname(name: string) {
 // Remote-relative paths (e.g. '/Shared', '/Photos') — no /Home prefix.
 // Host.js gates list/stat/read/write against this set.
 export async function getSharedPaths() {
+  syncIdentityLifetime();
   await getIdentity();
   return sharedPathsProp.get();
 }
@@ -152,10 +150,12 @@ export async function getSharedPaths() {
 // awaiting IDB. Falls back to the default before identity has loaded
 // (the bus property's initial value covers that case).
 export function getSharedPathsSync() {
+  syncIdentityLifetime();
   return [...sharedPathsProp.get()];
 }
 
 export async function setSharedPaths(paths: string[]) {
+  syncIdentityLifetime();
   const rec = cached ?? (await getIdentity());
   const cleaned = [
     ...new Set((paths || []).map(normalizeSharedPath).filter((p): p is string => !!p)),
@@ -171,15 +171,18 @@ export async function setSharedPaths(paths: string[]) {
 // don't respond), and lobby/host startup is skipped. Persisted on the
 // identity record so it survives reloads.
 export async function getSharingEnabled() {
+  syncIdentityLifetime();
   await getIdentity();
   return sharingEnabledProp.get();
 }
 
 export function getSharingEnabledSync() {
+  syncIdentityLifetime();
   return sharingEnabledProp.get();
 }
 
 export async function setSharingEnabled(enabled: boolean) {
+  syncIdentityLifetime();
   const rec = cached ?? (await getIdentity());
   rec.sharingEnabled = !!enabled;
   await writeRecord(rec);

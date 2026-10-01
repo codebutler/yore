@@ -7,17 +7,19 @@
 // EmulatorJS.
 
 import { Menu } from "../../sdk/gui/toolkit.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildRetroView, type RetroView } from "./view.ts";
 import { createRetroDriver, type RetroDriver } from "./retro-window.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   // One singleton window → one driver, held for the app's lifetime and cleared
   // in onQuit (the registry releases the create() instance then). Teardown drops
   // the postMessage listener + the iframe.
   let driver: RetroDriver | null = null;
 
   const app = toolkitApp<RetroView>(
+    context,
     {
       app: "retro",
       title: "Retro",

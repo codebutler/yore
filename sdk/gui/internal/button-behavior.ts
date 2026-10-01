@@ -150,6 +150,24 @@ const cancelKeyArm = (state: ButtonBehaviorState): ButtonBehaviorState => ({
   ),
 });
 
+/** Retire one exact accepted keyboard operation without touching a newer key
+ * acquisition or an unrelated pointer arm. */
+export const retireButtonKeyOperation = (
+  state: ButtonBehaviorState,
+  operation: number,
+): ButtonBehaviorState => {
+  const owned =
+    state.keyArm?.operation === operation || state.pendingNativeKeyOperation === operation;
+  if (!owned) return state;
+  return {
+    ...state,
+    keyArm: state.keyArm?.operation === operation ? null : state.keyArm,
+    pendingNativeKeyOperation:
+      state.pendingNativeKeyOperation === operation ? null : state.pendingNativeKeyOperation,
+    completedOperation: Math.max(state.completedOperation, operation),
+  };
+};
+
 /** Pure Button transition policy. The caller dispatches public key/press events,
  * performs focus, and rechecks mounted lifetime around the returned effect. */
 export function transitionButton(

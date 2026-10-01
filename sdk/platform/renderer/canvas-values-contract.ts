@@ -6,6 +6,7 @@
  * methods mirror the browser drawing API.
  */
 
+import type { SkiaApi as CanvasKit, SkiaSurface as Surface } from "./skia-api.ts";
 import type { DrawableFrame } from "./camera-source-contract.ts";
 import type { ThemeColor } from "./types.ts";
 
@@ -34,6 +35,10 @@ export interface CanvasImage {
   readonly src: string;
   readonly width: number;
   readonly height: number;
+  /** Copy-owned encoded payload when the producer can provide one. Renderers
+   * must not retain or mutate a caller-owned view without copying it. */
+  readonly encoded?: Uint8Array;
+  readonly mime?: "image/png" | "image/jpeg" | "image/webp";
 }
 
 /** Renderer-owned Paint capability. Operations are editor-domain values,
@@ -55,6 +60,22 @@ export interface CanvasPixelEditor {
   overlayPixels(pixels: CanvasPixels): void;
   blitImage(image: CanvasImage, x: number, y: number): void;
   snapshot(): CanvasImage;
+}
+
+/**
+ * A generation-scoped loan of the host's real CanvasKit surface.
+ *
+ * The host owns and disposes `surface`; callers own every Paint, Path, and
+ * Image they create. `current()` is a cooperative stale-generation check: it
+ * cannot prevent a caller from invoking methods on a raw stale Surface.
+ * `present()` is enforced and rejects after resize, detach, or disposal.
+ */
+export interface CanvasKitSurfaceReceipt {
+  readonly type: "canvaskit-surface";
+  readonly kit: CanvasKit;
+  readonly surface: Surface;
+  current(): boolean;
+  present(): void;
 }
 
 /** Renderer-owned camera target. It exposes frame sampling and semantic scene

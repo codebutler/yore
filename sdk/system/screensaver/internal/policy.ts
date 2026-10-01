@@ -166,11 +166,19 @@ function installIdleListeners() {
   const reset = () => {
     if (!isSaverActive()) armIdleTimer();
   };
-  onIdleResetActivity(reset);
-  onVisibilityChange((hidden) => {
+  const stopActivity = onIdleResetActivity(reset);
+  const stopVisibility = onVisibilityChange((hidden) => {
     if (hidden) clearIdleTimer();
     else armIdleTimer();
   });
+  return () => {
+    try {
+      stopActivity();
+    } finally {
+      stopVisibility();
+      clearIdleTimer();
+    }
+  };
 }
 
 // ── Public API ───────────────────────────────────────────────────────
@@ -190,13 +198,17 @@ export function initScreensaver(takeover: SaverRunner) {
       }
     }
   }
-  installIdleListeners();
+  const stopIdle = installIdleListeners();
   dbg("initScreensaver", {
     timeoutSec: state.timeoutSec,
     idleSuppressed: saverIdleSuppressed(),
     optedOut: saverOptedOut(),
   });
   armIdleTimer();
+  return () => {
+    stopIdle();
+    if (runner === takeover) runner = null;
+  };
 }
 
 /** How the screen saver is set up. */

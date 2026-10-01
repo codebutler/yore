@@ -25,14 +25,36 @@ import { createTestShelf } from "../../sdk/wren/runtime/test-shelf.ts";
 import { createTestSharing } from "../../sdk/wren/runtime/test-sharing.ts";
 import { createTestRoomHub } from "../../sdk/wren/runtime/test-rooms.ts";
 import { tick } from "../../sdk/wren/test-vm.ts";
-import { APPS, registerApps, type AppManifest } from "../../sdk/system/apps.ts";
+import { APPS, bindAppRuntime, type AppManifest } from "../../sdk/system/apps.ts";
+import { createAppRuntime } from "../../sdk/system/apps/internal/app-runtime.ts";
+import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import { manifest as wrenchManifest } from "./manifest.ts";
 
 const DIR = new URL("./samples/", import.meta.url);
 
 // Signature tells Wrench what to do (`import "apps" for Wrench`): the
 // program's "apps" module is made from the roster, which boot fills.
-if (!APPS.wrench) registerApps({ wrench: wrenchManifest as AppManifest });
+if (!APPS.wrench)
+  bindAppRuntime(
+    createAppRuntime({
+      catalog: { wrench: wrenchManifest as AppManifest },
+      events: { processesChanged() {}, servicesChanged() {}, onWindowClosed: () => () => {} },
+      scheduling: {
+        setTimeout,
+        clearTimeout,
+        setInterval,
+        clearInterval,
+        scheduleFrame: () => () => {},
+      },
+      windows: { showHideMilliseconds: 0, close: async () => true },
+      createFactoryContext: () => {
+        throw new Error("The samples test does not launch apps");
+      },
+      loadDevelopmentHost: async () => {
+        throw new Error("No development host");
+      },
+    }),
+  );
 
 function loadProject(file: string): ProjectDoc {
   return parseProject(readFileSync(new URL(file, DIR), "utf8"));
@@ -419,13 +441,7 @@ describe("Shelf", () => {
 describe("Desk Setup", () => {
   test("its controls read and change the desktop's own settings", async () => {
     // The settings live in localStorage, which a headless run has none of.
-    const store = new Map<string, string>();
-    const had = (globalThis as { localStorage?: unknown }).localStorage;
-    (globalThis as { localStorage: unknown }).localStorage = {
-      getItem: (k: string) => store.get(k) ?? null,
-      setItem: (k: string, v: string) => void store.set(k, String(v)),
-      removeItem: (k: string) => void store.delete(k),
-    };
+    const releaseStorage = bindTestStorage(new Map<string, string>());
     const appearance = await import("../../sdk/system/appearance.ts");
     const speech = await import("../../sdk/system/speech.ts");
     const screensaver = await import("../../sdk/system/screensaver.ts");
@@ -454,7 +470,7 @@ describe("Desk Setup", () => {
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
     appearance.setAccent("blue");
-    (globalThis as { localStorage: unknown }).localStorage = had;
+    releaseStorage();
   });
 });
 

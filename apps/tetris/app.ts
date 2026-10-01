@@ -1,6 +1,7 @@
 // Tetris windowed entry. The fixed-aspect playfield and side panel are
 // composed from the shared toolkit shell and semantic application Window.
 
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildToyShell, makeWindowedHost } from "../../sdk/lib/toy-shell.ts";
 import type {
@@ -35,10 +36,11 @@ interface TetrisWindow {
   musicSyncId: ReturnType<typeof setInterval> | null;
 }
 
-export function create() {
+export function create(context: AppFactoryContext) {
   let app: ReturnType<typeof toolkitApp<TetrisWindow>>;
 
   app = toolkitApp(
+    context,
     {
       app: APP_ID,
       title: TITLE,

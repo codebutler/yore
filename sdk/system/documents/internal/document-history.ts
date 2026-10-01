@@ -1,3 +1,4 @@
+import * as vfs from "../../files.ts";
 // The document History panel — one implementation for every document app.
 //
 // A document window gets it by installing a labeled history (see
@@ -192,7 +193,9 @@ function wirePanel(win: Window): HistoryPanel {
     }, VERSION_REFRESH_MS);
   };
   // Every save of the record can add a version.
-  const unfollow = inode ? followById(String(inode), { onChange: scheduleVersions }) : () => {};
+  const unfollow = inode
+    ? followById(vfs, String(inode), { onChange: scheduleVersions })
+    : () => {};
   void refreshVersions();
 
   let previewRequest = 0;

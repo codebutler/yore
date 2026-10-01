@@ -41,7 +41,6 @@ forms:
         handlers:
           Input: bodyInput
         props:
-          value: ""
           widthSizing: fill
       - id: c_share
         type: ShareStatus

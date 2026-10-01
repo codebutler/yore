@@ -1,11 +1,8 @@
-// Per-window application records live here instead of on renderer-owned DOM
-// nodes. WindowHandle is interned, so this registry preserves the same
-// identity semantics as the old expando while keeping the record typed at
-// every call site.
+// Per-window application records live on the semantic identity instead of a
+// renderer-owned peer, keeping independent hosts and mounted generations
+// isolated without native lookup.
 
-import type { WindowHandle } from "../../../platform/window.ts";
 import type { Window } from "../../../gui/toolkit.ts";
-import { nativeWindowHandle } from "./semantic-window.ts";
 
 declare const instanceType: unique symbol;
 
@@ -15,48 +12,46 @@ export interface WindowInstanceKey<T extends object> {
   readonly [instanceType]: (value: T) => T;
 }
 
-const instances = new WeakMap<WindowHandle, Map<WindowInstanceKey<object>, object>>();
+const instances = new WeakMap<Window, Map<WindowInstanceKey<object>, object>>();
 
 export function createWindowInstanceKey<T extends object>(name: string): WindowInstanceKey<T> {
   return Object.freeze({ name }) as unknown as WindowInstanceKey<T>;
 }
 
 export function getWindowInstance<T extends object>(
-  handle: WindowHandle | Window,
+  appWindow: Window,
   key: WindowInstanceKey<T>,
 ): T | undefined {
-  return instances
-    .get(nativeWindowHandle(handle))
-    ?.get(key as unknown as WindowInstanceKey<object>) as T | undefined;
+  return instances.get(appWindow)?.get(key as unknown as WindowInstanceKey<object>) as
+    | T
+    | undefined;
 }
 
 export function setWindowInstance<T extends object>(
-  handle: WindowHandle | Window,
+  appWindow: Window,
   key: WindowInstanceKey<T>,
   value: T,
 ): void {
-  const native = nativeWindowHandle(handle);
-  let values = instances.get(native);
+  let values = instances.get(appWindow);
   if (!values) {
     values = new Map();
-    instances.set(native, values);
+    instances.set(appWindow, values);
   }
   values.set(key as unknown as WindowInstanceKey<object>, value);
 }
 
 /** Drop every app record on a window — the dev-loop hot rebuild does this so
  *  the new module's "first mount only" initialisation runs again. */
-export function clearWindowInstances(handle: WindowHandle | Window): void {
-  instances.delete(nativeWindowHandle(handle));
+export function clearWindowInstances(appWindow: Window): void {
+  instances.delete(appWindow);
 }
 
 export function deleteWindowInstance<T extends object>(
-  handle: WindowHandle | Window,
+  appWindow: Window,
   key: WindowInstanceKey<T>,
 ): void {
-  const native = nativeWindowHandle(handle);
-  const values = instances.get(native);
+  const values = instances.get(appWindow);
   if (!values) return;
   values.delete(key as unknown as WindowInstanceKey<object>);
-  if (values.size === 0) instances.delete(native);
+  if (values.size === 0) instances.delete(appWindow);
 }

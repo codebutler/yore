@@ -6,7 +6,7 @@ import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import { RecordingRenderer } from "../../gui/widget-kernel.ts";
 import { addControl, blankForm } from "./form-model.ts";
 import { buildRunView } from "./run-view.ts";
-import { Button, SplitView, TabbedPane, type Widget } from "../../gui/toolkit.ts";
+import { Button, ListDetail, SplitView, TabbedPane, type Widget } from "../../gui/toolkit.ts";
 
 class LayoutRenderer extends RecordingRenderer {
   readonly rects = new Map<number, { left: number; top: number; width: number; height: number }>();
@@ -244,7 +244,7 @@ describe("run view keyed slots (TabbedPane pages)", () => {
 });
 
 describe("run view: containers built in code", () => {
-  test("a SplitView made in code takes controls in its panes; a TabbedPane in its pages", () => {
+  test("a SplitView or ListDetail made in code takes controls in its panes; a TabbedPane in its pages", () => {
     const view = buildRunView(BUILTIN_CONTROLS, blankForm());
     const spec = (id: string, type: string) => ({
       id,
@@ -270,6 +270,12 @@ describe("run view: containers built in code", () => {
     view.addControl(made("b2", "Button", second), "s", "b");
     expect(first.parent).toBe(split.paneA);
     expect(second.parent).toBe(split.paneB);
+
+    const md = new ListDetail();
+    view.addControl(made("m", "ListDetail", md), null);
+    const inDetail = new Button("detail");
+    view.addControl(made("b4", "Button", inDetail), "m", "detail");
+    expect(inDetail.parent).toBe(md.detail);
 
     const tabs = new TabbedPane([
       { value: "One", label: "One" },

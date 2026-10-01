@@ -1,3 +1,5 @@
+import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
+import { beforeEach as beforeStorageTest, afterEach as afterStorageTest } from "bun:test";
 // Regression coverage for Butler prefs — especially the tool-calling toggle,
 // which the toolkit port briefly broke by resetting the chat from stale
 // store.toolsOn() instead of the checkbox's new value (prefs always saved
@@ -7,19 +9,15 @@ import { expect, test, beforeEach } from "bun:test";
 import { createButlerStore } from "./store.ts";
 
 const mem = new Map<string, string>();
-const fakeStorage = {
-  getItem(key: string) {
-    return mem.has(key) ? mem.get(key)! : null;
-  },
-  setItem(key: string, value: string) {
-    mem.set(key, value);
-  },
-};
-
-beforeEach(() => {
-  mem.clear();
-  (globalThis as unknown as { localStorage: typeof fakeStorage }).localStorage = fakeStorage;
+let releaseStorage = () => {};
+beforeStorageTest(() => {
+  releaseStorage = bindTestStorage(mem);
 });
+afterStorageTest(() => {
+  releaseStorage();
+});
+
+beforeEach(() => mem.clear());
 
 test("newChat({ tools: true }) turns tools on", () => {
   const store = createButlerStore();

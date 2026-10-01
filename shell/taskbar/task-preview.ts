@@ -6,6 +6,7 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // window's picture changes. Releasing the mirror on hide is what lets a
 // minimized window go fully idle again.
 
+import { mirrorWindowOnCanvas, stopCanvasMirror } from "../../sdk/gui/canvas-surface.ts";
 import {
   Canvas,
   Span,
@@ -19,7 +20,6 @@ import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";
 import { taskbarEdge } from "./edge.ts";
 import { previewCaptureEnabled } from "../../sdk/system/windows/internal/window-preview.ts";
-import { mirrorWindowOnCanvas, stopCanvasMirror } from "../../sdk/gui/canvas-surface.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 
 const HOVER_DELAY = 320;

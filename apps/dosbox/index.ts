@@ -9,11 +9,12 @@
 // boots a transient C: with just that file — no write-through — so the persistent
 // boot must be suppressed for that path (see suppressAutoBoot below).
 
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildDosboxView } from "./view.ts";
 import { createDosboxDriver, type DosboxDriver } from "./dosbox-window.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   // Held in the create() closure (not module-level) so openFile / onQuit reach
   // the live driver without touching the DOM, and so teardown runs even after
   // the registry drops the singleton window from appWindows() (toolkitApp's own
@@ -25,6 +26,7 @@ export function create() {
   let suppressAutoBoot = false;
 
   const app = toolkitApp<{ driver: () => DosboxDriver }>(
+    context,
     {
       app: "dosbox",
       title: "DOSBox",

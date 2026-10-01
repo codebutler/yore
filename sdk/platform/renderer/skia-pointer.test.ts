@@ -9,6 +9,7 @@ import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";
 import type { WidgetEvent } from "./types.ts";
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -418,7 +419,7 @@ test("capture routes streams outside bounds and is released automatically on up"
     samples: Pointer[] = [];
   try {
     app.child.onPointer((sample) => {
-      samples.push(sample);
+      if (sample.phase !== "enter" && sample.phase !== "leave") samples.push(sample);
       if (sample.phase === "down") app.child.capturePointer(sample.pointerId);
     });
     app.root.flush();
@@ -455,7 +456,7 @@ test("physical stream facts stay separate from logical capture and loss cancels 
   const phases: string[] = [];
   try {
     app.child.onPointer((sample) => {
-      phases.push(sample.phase);
+      if (sample.phase !== "enter" && sample.phase !== "leave") phases.push(sample.phase);
       if (sample.phase === "down" && sample.pointerId === 18)
         app.child.capturePointer(sample.pointerId);
     });
@@ -482,7 +483,8 @@ test("physical stream facts stay separate from logical capture and loss cancels 
 
     let refusedInside = 0;
     app.child.onPointer((sample) => {
-      if (sample.pointerId === 19) refusedInside++;
+      if (sample.pointerId === 19 && sample.phase !== "enter" && sample.phase !== "leave")
+        refusedInside++;
     });
     app.renderer.pointer(app.tree, {
       type: "down",
@@ -504,7 +506,9 @@ test("lost transport after a completed up is ignored instead of canceling twice"
   const app = fixture();
   const phases: string[] = [];
   try {
-    app.child.onPointer((sample) => phases.push(sample.phase));
+    app.child.onPointer(
+      (sample) => sample.phase !== "enter" && sample.phase !== "leave" && phases.push(sample.phase),
+    );
     app.root.flush();
     app.renderer.pointer(app.tree, {
       type: "down",
@@ -534,7 +538,7 @@ test("an aborted throwing pointer callback clears logical and transport state wi
   let throwOnce = true;
   try {
     app.child.onPointer((sample) => {
-      phases.push(sample.phase);
+      if (sample.phase !== "enter" && sample.phase !== "leave") phases.push(sample.phase);
       if (sample.phase === "down") app.child.capturePointer(sample.pointerId);
       if (sample.phase === "up" && throwOnce) {
         throwOnce = false;
@@ -578,12 +582,164 @@ test("an aborted throwing pointer callback clears logical and transport state wi
   }
 });
 
+test("a throwing pointer callback preserves its nested same-id replacement stream", () => {
+  const app = fixture();
+  const phases: string[] = [];
+  let replace = true;
+  try {
+    app.child.onPointer((sample) => {
+      if (sample.phase !== "enter" && sample.phase !== "leave") phases.push(sample.phase);
+      if (!replace || sample.phase !== "down") return;
+      replace = false;
+      app.renderer.pointer(app.tree, {
+        type: "up",
+        x: 5,
+        y: 5,
+        pointerId: 23,
+        button: 0,
+        buttons: 0,
+      });
+      app.renderer.pointer(app.tree, {
+        type: "down",
+        x: 5,
+        y: 5,
+        pointerId: 23,
+        button: 0,
+        buttons: 1,
+        streamCapture: "confirmed",
+      });
+      throw new Error("outer pointer failed after replacement");
+    });
+    app.root.flush();
+
+    expect(() =>
+      app.renderer.pointer(app.tree, {
+        type: "down",
+        x: 5,
+        y: 5,
+        pointerId: 23,
+        button: 0,
+        buttons: 1,
+        streamCapture: "confirmed",
+      }),
+    ).toThrow("outer pointer failed after replacement");
+    expect(app.tree.pointerLifetimes.has(23)).toBe(true);
+    expect(app.tree.pointerSamples.get(23)?.buttons).toBe(1);
+
+    app.renderer.pointer(app.tree, {
+      type: "up",
+      x: 5,
+      y: 5,
+      pointerId: 23,
+      button: 0,
+      buttons: 0,
+    });
+    expect(phases).toEqual(["down", "up", "down", "up"]);
+    expect(app.tree.pointerLifetimes.has(23)).toBe(false);
+    expect(app.tree.pointerSamples.has(23)).toBe(false);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("a nested move does not shield the original throwing stream from cleanup", () => {
+  const app = fixture();
+  const phases: string[] = [];
+  let failOuter = true;
+  try {
+    app.child.onPointer((sample) => {
+      if (sample.phase !== "enter" && sample.phase !== "leave") phases.push(sample.phase);
+      if (!failOuter || sample.phase !== "down") return;
+      failOuter = false;
+      app.child.capturePointer(sample.pointerId);
+      app.renderer.pointer(app.tree, {
+        type: "move",
+        x: 6,
+        y: 6,
+        pointerId: 24,
+        buttons: 1,
+      });
+      throw new Error("outer pointer failed after nested move");
+    });
+    app.root.flush();
+
+    expect(() =>
+      app.renderer.pointer(app.tree, {
+        type: "down",
+        x: 5,
+        y: 5,
+        pointerId: 24,
+        button: 0,
+        buttons: 1,
+        streamCapture: "confirmed",
+      }),
+    ).toThrow("outer pointer failed after nested move");
+    expect(phases).toEqual(["down", "move"]);
+    expect(app.tree.pointerLifetimes.has(24)).toBe(false);
+    expect(app.tree.pointerSamples.has(24)).toBe(false);
+    expect(app.tree.pointerStreamCaptures.has(24)).toBe(false);
+    expect(app.tree.activePointers.has(24)).toBe(false);
+    expect(app.tree.captures.has(24)).toBe(false);
+    expect(app.tree.pointerId).toBeNull();
+
+    app.renderer.pointer(app.tree, {
+      type: "cancel",
+      x: 6,
+      y: 6,
+      pointerId: 24,
+      streamCapture: "lost",
+    });
+    expect(phases).toEqual(["down", "move"]);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("an ignored nested delivery does not shield a throwing stream from cleanup", () => {
+  const app = fixture();
+  let nestedHandled = true;
+  try {
+    app.child.onPointer((sample) => {
+      if (sample.phase !== "down") return;
+      app.tree.pointerStreamCaptures.delete(sample.pointerId);
+      nestedHandled = app.renderer.pointer(app.tree, {
+        type: "move",
+        x: 6,
+        y: 6,
+        pointerId: 25,
+        buttons: 1,
+        streamCapture: "lost",
+      }).handled;
+      throw new Error("outer pointer failed after ignored delivery");
+    });
+    app.root.flush();
+
+    expect(() =>
+      app.renderer.pointer(app.tree, {
+        type: "down",
+        x: 5,
+        y: 5,
+        pointerId: 25,
+        button: 0,
+        buttons: 1,
+        streamCapture: "confirmed",
+      }),
+    ).toThrow("outer pointer failed after ignored delivery");
+    expect(nestedHandled).toBe(false);
+    expect(app.tree.pointerLifetimes.has(25)).toBe(false);
+    expect(app.tree.pointerSamples.has(25)).toBe(false);
+    expect(app.tree.activePointers.has(25)).toBe(false);
+  } finally {
+    app.dispose();
+  }
+});
+
 test("only the capture owner can release and hiding it cancels the stream", () => {
   const app = fixture(),
     phases: string[] = [];
   try {
     app.child.onPointer((sample) => {
-      phases.push(sample.phase);
+      if (sample.phase !== "enter" && sample.phase !== "leave") phases.push(sample.phase);
       if (sample.phase === "down") app.child.capturePointer(sample.pointerId);
     });
     app.root.flush();
@@ -731,7 +887,7 @@ test("captured Button ineligibility emits one semantic cancel", () => {
   const button = new Button().w(20).h(20);
   const phases: string[] = [];
   button.onPointer((event) => {
-    phases.push(event.phase);
+    if (event.phase !== "enter" && event.phase !== "leave") phases.push(event.phase);
     if (event.phase === "down") button.capturePointer(event.pointerId);
   });
   app.root.child(button).flush();
@@ -739,6 +895,449 @@ test("captured Button ineligibility emits one semantic cancel", () => {
     app.renderer.pointer(app.tree, { type: "down", x: 5, y: 25, pointerId: 12 });
     button.enabled(false).flush();
     expect(phases).toEqual(["down", "cancel"]);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("hover boundaries enter ancestors first, leave descendants first and never bubble", () => {
+  const app = fixture();
+  const changes: string[] = [];
+  const samples: unknown[] = [];
+  const sibling = new Column().w(20).h(20);
+  app.root.onHoverChange((hovered) => changes.push(`root:${hovered}`));
+  app.child.onHoverChange((hovered, sample) => {
+    changes.push(`child:${hovered}`);
+    samples.push(sample);
+  });
+  sibling.onHoverChange((hovered) => changes.push(`sibling:${hovered}`));
+  try {
+    app.root.child(sibling).flush();
+    app.renderer.pointer(app.tree, { type: "move", x: 5, y: 5 });
+    app.renderer.pointer(app.tree, { type: "move", x: 6, y: 6 });
+    app.renderer.pointer(app.tree, { type: "move", x: 5, y: 25 });
+    app.renderer.pointerLeave(app.tree, 1);
+    expect(changes).toEqual([
+      "root:true",
+      "child:true",
+      "child:false",
+      "sibling:true",
+      "sibling:false",
+      "root:false",
+    ]);
+    expect(samples).toEqual([
+      { x: 5, y: 5 },
+      { x: 5, y: 25 },
+    ]);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("hover callbacks removing an entered child or disposing its root stop stale delivery", () => {
+  for (const disposeRoot of [false, true]) {
+    const app = fixture();
+    let childCalls = 0;
+    app.child.onPointerEvent(() => childCalls++);
+    app.root.onHoverChange((hovered) => {
+      if (!hovered) return;
+      if (disposeRoot) app.mounted.dispose();
+      else app.child.dispose();
+    });
+    try {
+      app.root.flush();
+      expect(() => app.renderer.pointer(app.tree, { type: "down", x: 5, y: 5 })).not.toThrow();
+      expect(childCalls).toBe(0);
+    } finally {
+      app.dispose();
+    }
+  }
+});
+
+test("reentrant hover moves supersede pending boundaries and the outer pointer down", () => {
+  const app = fixture();
+  const changes: string[] = [];
+  const sibling = new Column()
+    .w(20)
+    .h(20)
+    .onHoverChange((hovered) => changes.push(`sibling:${hovered}`));
+  app.child.onHoverChange((hovered) => {
+    changes.push(`child:${hovered}`);
+    if (hovered) app.renderer.pointer(app.tree, { type: "move", x: 5, y: 25, pointerId: 1 });
+  });
+  let downs = 0;
+  app.child.onPointerEvent((event) => {
+    if (event.phase === "down") downs++;
+  });
+  try {
+    app.root.child(sibling).flush();
+    app.renderer.pointer(app.tree, { type: "down", x: 5, y: 5 });
+    expect(changes).toEqual(["child:true", "child:false", "sibling:true"]);
+    expect(downs).toBe(0);
+    expect(app.tree.presentationPath).toEqual([sibling.id, app.root.id]);
+    expect(app.tree.pressed).toBeNull();
+  } finally {
+    app.dispose();
+  }
+});
+
+test("hover cancellation preserves a same-id observation reacquired by a leave callback", () => {
+  const app = fixture();
+  let reacquire = false;
+  const changes: boolean[] = [];
+  app.child.onHoverChange((hovered) => {
+    changes.push(hovered);
+    if (!hovered && reacquire)
+      app.renderer.pointer(app.tree, { type: "move", x: 5, y: 5, pointerId: 9 });
+  });
+  try {
+    app.root.flush();
+    app.renderer.pointer(app.tree, { type: "move", x: 5, y: 5, pointerId: 9 });
+    const original = app.tree.pointerPresentation;
+    reacquire = true;
+    app.renderer.cancelHostInput(app.tree, { type: "session" });
+    expect(changes).toEqual([true, false, true]);
+    expect(app.tree.pointerPresentation).not.toBe(original);
+    expect(app.tree.pointerPresentation?.pointerId).toBe(9);
+    expect(app.tree.hover).toBe(app.child.id);
+    expect(app.tree.presentationPath).toEqual([app.child.id, app.root.id]);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("secondary context press follows down before up through the shared context route", () => {
+  const app = fixture();
+  const order: string[] = [];
+  const contexts: Extract<WidgetEvent, { type: "context-press" }>[] = [];
+  const keys = { shift: true, ctrl: false, alt: true, meta: false };
+  try {
+    app.child.onPointer((event) => {
+      if (event.phase === "down" || event.phase === "up") order.push(event.phase);
+      return { type: "prevent-default" };
+    });
+    widgetKernel(app.child).onPressEvent(() => {
+      order.push("press");
+    });
+    widgetKernel(app.root).onContextPressEvent((event) => {
+      order.push("capture");
+      contexts.push(event);
+    }, "capture");
+    app.child.onRightClick((event) => {
+      order.push("context");
+      expect(event.x).toBe(5);
+      expect(event.y).toBe(6);
+      expect(event.bounds).toEqual(app.tree.visualRect(app.child.id));
+      expect(event.modifiers).toEqual(keys);
+    });
+    widgetKernel(app.root).onContextPressEvent(() => {
+      order.push("bubble");
+    });
+    app.root.flush();
+    const result = app.renderer.pointer(app.tree, {
+      type: "down",
+      x: 5,
+      y: 6,
+      pointerId: 60,
+      button: 2,
+      buttons: 2,
+      pointerType: "mouse",
+      modifiers: keys,
+    });
+    expect(order).toEqual(["down", "capture", "context", "bubble"]);
+    expect(contexts).toEqual([
+      {
+        type: "context-press",
+        id: app.child.id,
+        clientX: 5,
+        clientY: 6,
+        modifiers: keys,
+      },
+    ]);
+    expect(result).toEqual({
+      handled: true,
+      response: { type: "prevent-default" },
+      nativeDefault: "suppress",
+    });
+    app.renderer.pointer(app.tree, {
+      type: "up",
+      x: 5,
+      y: 6,
+      pointerId: 60,
+      button: 2,
+      buttons: 0,
+    });
+    expect(order).toEqual(["down", "capture", "context", "bubble", "up"]);
+    expect(app.tree.pointerLifetimes.has(60)).toBe(false);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("context-only geometric leaves own secondary intent without primary activation", () => {
+  const app = fixture();
+  const seen: string[] = [];
+  try {
+    app.child.onRightClick(() => {
+      seen.push("child");
+      return { type: "consume" };
+    });
+    app.root.onRightClick(() => {
+      seen.push("root");
+    });
+    app.root.flush();
+    const result = app.renderer.pointer(app.tree, { type: "down", x: 5, y: 5, button: 2 });
+    expect(seen).toEqual(["child"]);
+    expect(result).toEqual({
+      handled: true,
+      response: { type: "consume" },
+      nativeDefault: "suppress",
+    });
+    expect(app.tree.pressed).toBeNull();
+    app.renderer.pointer(app.tree, { type: "up", x: 5, y: 5, button: 2 });
+    expect(seen).toEqual(["child"]);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("secondary context uses capture acquired during down even when down is consumed", () => {
+  const app = fixture();
+  const seen: string[] = [];
+  try {
+    app.child.onPointer((event) => {
+      if (event.phase === "down") {
+        app.root.capturePointer(event.pointerId);
+        return { type: "consume" };
+      }
+    });
+    app.child.onRightClick(() => {
+      seen.push("child");
+    });
+    app.root.onRightClick(() => {
+      seen.push("root");
+    });
+    app.root.flush();
+    const result = app.renderer.pointer(app.tree, { type: "down", x: 5, y: 5, button: 2 });
+    expect(seen).toEqual(["root"]);
+    expect(result.response).toEqual({ type: "consume" });
+    expect(app.tree.captures.get(1)?.id).toBe(app.root.id);
+    app.renderer.pointer(app.tree, { type: "up", x: 5, y: 5, button: 2 });
+    expect(app.tree.captures.size).toBe(0);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("only secondary mouse or pen down emits pointer-derived context intent", () => {
+  const app = fixture();
+  let contexts = 0;
+  try {
+    app.child.onRightClick(() => {
+      contexts++;
+    });
+    app.root.flush();
+    for (const pointerType of ["mouse", "pen", "touch", "unknown"] as const) {
+      for (const button of [0, 1, 2, 5]) {
+        const before = contexts;
+        app.renderer.pointer(app.tree, { type: "down", x: 5, y: 5, pointerType, button });
+        expect(contexts - before).toBe(
+          button === 2 && (pointerType === "mouse" || pointerType === "pen") ? 1 : 0,
+        );
+        const afterDown = contexts;
+        app.renderer.pointer(app.tree, { type: "move", x: 6, y: 5, pointerType, button });
+        app.renderer.pointer(app.tree, { type: "cancel", x: 6, y: 5, pointerType, button });
+        app.renderer.pointer(app.tree, { type: "up", x: 6, y: 5, pointerType, button });
+        expect(contexts).toBe(afterDown);
+      }
+    }
+  } finally {
+    app.dispose();
+  }
+});
+
+for (const interruption of ["cancel", "remove", "hide", "move", "dispose"] as const) {
+  test(`secondary context stops after pointer-down ${interruption}`, () => {
+    const app = fixture();
+    let contexts = 0;
+    try {
+      app.child.onRightClick(() => {
+        contexts++;
+      });
+      app.root.onRightClick(() => {
+        contexts++;
+      });
+      app.child.onPointer((event) => {
+        if (event.phase !== "down") return;
+        if (interruption === "cancel")
+          app.renderer.cancelHostInput(app.tree, { type: "pointer", pointerId: event.pointerId });
+        if (interruption === "remove") {
+          app.root.remove(app.child);
+          app.root.flush();
+        }
+        if (interruption === "hide") app.child.hidden(true).flush();
+        if (interruption === "move")
+          app.renderer.pointer(app.tree, {
+            type: "move",
+            x: 50,
+            y: 50,
+            pointerId: event.pointerId,
+          });
+        if (interruption === "dispose") app.mounted.dispose();
+      });
+      app.root.flush();
+      app.renderer.pointer(app.tree, { type: "down", x: 5, y: 5, pointerId: 61, button: 2 });
+      expect(contexts).toBe(0);
+      if (interruption === "cancel" || interruption === "dispose")
+        expect(app.tree.pointerLifetimes.has(61)).toBe(false);
+      if (interruption === "move") expect(app.tree.pointerPresentation?.x).toBe(50);
+    } finally {
+      app.dispose();
+    }
+  });
+}
+
+test("outside-press cancellation cannot resurrect a secondary stream or emit context", () => {
+  const app = fixture();
+  let contexts = 0;
+  try {
+    app.child.onRightClick(() => {
+      contexts++;
+    });
+    app.root
+      .child(
+        new Column()
+          .w(20)
+          .h(20)
+          .onOutsidePress(() => {
+            app.renderer.cancelHostInput(app.tree, { type: "pointer", pointerId: 62 });
+          }),
+      )
+      .flush();
+    app.renderer.pointer(app.tree, { type: "down", x: 5, y: 5, pointerId: 62, button: 2 });
+    expect(contexts).toBe(0);
+    expect(app.tree.activePointers.has(62)).toBe(false);
+    expect(app.tree.pointerLifetimes.has(62)).toBe(false);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("throwing context callback preserves the exact replacement pointer acquisition", () => {
+  const app = fixture();
+  const phases: string[] = [];
+  let contexts = 0;
+  let replacement: unknown;
+  let capture: unknown;
+  try {
+    app.child.onPointer((event) => {
+      if (event.phase !== "enter" && event.phase !== "leave") phases.push(event.phase);
+      if (event.phase === "down") app.child.capturePointer(event.pointerId);
+    });
+    app.child.onRightClick(() => {
+      contexts++;
+      app.renderer.cancelHostInput(app.tree, { type: "pointer", pointerId: 63 });
+      app.renderer.pointer(app.tree, { type: "down", x: 5, y: 5, pointerId: 63, button: 0 });
+      replacement = app.tree.pointerLifetimes.get(63);
+      capture = app.tree.captures.get(63);
+      throw new Error("context failed after replacement");
+    });
+    app.root.flush();
+    expect(() =>
+      app.renderer.pointer(app.tree, { type: "down", x: 5, y: 5, pointerId: 63, button: 2 }),
+    ).toThrow("context failed after replacement");
+    expect(contexts).toBe(1);
+    expect(phases).toEqual(["down", "cancel", "down"]);
+    expect(replacement).toBeDefined();
+    expect(app.tree.pointerLifetimes.get(63)).toBe(replacement);
+    expect(app.tree.captures.get(63)).toBe(capture);
+    expect(app.tree.pointerSamples.get(63)?.buttons).toBe(1);
+    app.renderer.pointer(app.tree, { type: "up", x: 5, y: 5, pointerId: 63, button: 0 });
+    expect(phases).toEqual(["down", "cancel", "down", "up"]);
+    expect(app.tree.pointerLifetimes.has(63)).toBe(false);
+    expect(app.tree.captures.has(63)).toBe(false);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("a replacement root acquired during secondary down receives no stale context intent", () => {
+  const app = fixture();
+  const nextRoot = new Column().w(100).h(100);
+  const nextChild = new Column().w(20).h(20);
+  nextRoot.child(nextChild);
+  let replacement: ReturnType<typeof app.root.mount> | undefined;
+  let contexts = 0;
+  try {
+    app.child.onRightClick(() => {
+      contexts++;
+    });
+    nextChild
+      .onRightClick(() => {
+        contexts++;
+      })
+      .onPointer(() => {});
+    app.child.onPointer((event) => {
+      if (event.phase !== "down") return;
+      app.mounted.dispose();
+      replacement = nextRoot.mount(app.renderer, app.tree.target);
+      app.renderer.pointer(app.renderer.tree(nextRoot.id), {
+        type: "move",
+        x: 5,
+        y: 5,
+        pointerId: 64,
+      });
+    });
+    app.root.flush();
+    app.renderer.pointer(app.tree, { type: "down", x: 5, y: 5, pointerId: 64, button: 2 });
+    const current = app.renderer.tree(nextRoot.id);
+    expect(current).not.toBe(app.tree);
+    expect(contexts).toBe(0);
+    expect(current.pointerPresentation?.pointerId).toBe(64);
+    expect(current.hover).toBe(nextChild.id);
+    expect(app.tree.pointerLifetimes.size).toBe(0);
+  } finally {
+    replacement?.dispose();
+    app.dispose();
+  }
+});
+
+test("a throwing context callback retires only its original pointer stream", () => {
+  const app = fixture();
+  try {
+    app.child.onPointer((event) => {
+      if (event.phase === "down") app.child.capturePointer(event.pointerId);
+    });
+    app.child.onRightClick(() => {
+      throw new Error("context failed");
+    });
+    app.root.flush();
+    expect(() =>
+      app.renderer.pointer(app.tree, { type: "down", x: 5, y: 5, pointerId: 65, button: 2 }),
+    ).toThrow("context failed");
+    expect(app.tree.pointerLifetimes.has(65)).toBe(false);
+    expect(app.tree.activePointers.has(65)).toBe(false);
+    expect(app.tree.captures.has(65)).toBe(false);
+    expect(app.tree.pointerSamples.has(65)).toBe(false);
+    expect(app.tree.pointerStreamCaptures.has(65)).toBe(false);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("hiding the physical leaf cannot redirect pending context intent to its ancestor", () => {
+  const app = fixture();
+  let contexts = 0;
+  try {
+    app.root.onRightClick(() => {
+      contexts++;
+    });
+    app.child.onPointer((event) => {
+      if (event.phase === "down") app.child.hidden(true).flush();
+    });
+    app.root.flush();
+    app.renderer.pointer(app.tree, { type: "down", x: 5, y: 5, button: 2 });
+    expect(contexts).toBe(0);
   } finally {
     app.dispose();
   }

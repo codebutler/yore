@@ -42,6 +42,8 @@
  * @wren-service
  */
 
+import { semanticWindowHandle, requireSemanticWindow } from "./windows/internal/semantic-window.ts";
+
 import { Color } from "../std/color.ts";
 import type { WindowHandle } from "../platform/window.ts";
 import type { ColorChange } from "../gui/toolkit.ts";
@@ -476,7 +478,7 @@ export function progressDialog(
 
   Promise.all([import("./windows/mount.ts"), import("./windows.ts"), loadToolkit()]).then(
     ([{ mountWindow }, { destroyWindowGroup }, tk]) => {
-      destroyFn = (frame) => destroyWindowGroup(frame);
+      destroyFn = (frame) => destroyWindowGroup(requireSemanticWindow(frame));
       const { Box, Label, Button, Progress } = tk;
       const mobile = isMobile();
 
@@ -522,7 +524,8 @@ export function progressDialog(
         noTaskButton: true,
         body: [bodyBox, btnsBox],
       }).then((w) => {
-        win = w;
+        win = semanticWindowHandle(w);
+        if (!win) throw new Error("Dialog mount has no browser frame");
         if (settled) {
           // Cancelled/closed before the mount resolved — tear the window down.
           destroyFn?.(win);

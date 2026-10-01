@@ -41,8 +41,14 @@ export interface WindowPresenter {
 let presenter: WindowPresenter | null = null;
 
 /** Install the desktop's presenter (the window system does, once). */
-export function setWindowPresenter(value: WindowPresenter): void {
+export function setWindowPresenter(value: WindowPresenter): () => void {
   presenter = value;
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    if (presenter === value) presenter = null;
+  };
 }
 
 /** The desktop's presenter, or null where there is no desktop (a test). */

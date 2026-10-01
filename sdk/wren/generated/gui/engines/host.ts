@@ -6,6 +6,7 @@ import { compact, handleClass, nul, opt } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/engines.ts";
 import * as D from "./index.ts";
 import type { TerminalSurfaceOptions as S_TerminalSurfaceOptions } from "../../../../platform/renderer/terminal-surface-contract.ts";
+import { membersBox } from "../toolkit/host.ts";
 import { membersWidget } from "../toolkit/host.ts";
 
 export const membersEngineSurface = (o: M.EngineSurface): ClassImpl<typeof D.EngineSurface> => {
@@ -37,6 +38,10 @@ export const membersEngineSurface = (o: M.EngineSurface): ClassImpl<typeof D.Eng
           }))(a.options),
         );
       },
+      empty: (a, _c) => {
+        o.empty(a.text);
+      },
+      getEmpty: (_a, _c) => o.getEmpty(),
       reload: (_a, _c) => {
         o.reload();
       },
@@ -204,7 +209,7 @@ export const wrapTerminalSurface = handleClass(
   membersTerminalSurface,
 );
 export const membersCameraSource = (o: M.CameraSource): ClassImpl<typeof D.CameraSource> => {
-  const base = membersWidget(o);
+  const base = membersBox(o);
   return {
     props: { ...base.props },
     methods: {
@@ -215,6 +220,10 @@ export const membersCameraSource = (o: M.CameraSource): ClassImpl<typeof D.Camer
       stop: (_a, _c) => {
         o.stop();
       },
+      empty: (a, _c) => {
+        o.empty(a.text);
+      },
+      getEmpty: (_a, _c) => o.getEmpty(),
     },
     events: { ...base.events },
   };

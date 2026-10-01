@@ -11,11 +11,12 @@
 // SDL glue is shared with ScummVM/TIC-80, so boot claims the emscripten slot
 // (see sdk/platform/emscripten-slot.ts) — enforced by its EngineSurface.
 
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildDoomView } from "./view.ts";
 import { createDoomDriver, type DoomDriver } from "./doom-window.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   // Held in the create() closure (not module-level) so onQuit can tear the
   // engine + netplay down even after the registry drops the singleton window
   // from appWindows() — toolkitApp's own onQuit iterates appWindows and would
@@ -24,6 +25,7 @@ export function create() {
   let driver: DoomDriver | null = null;
 
   const app = toolkitApp<{ driver: () => DoomDriver }>(
+    context,
     {
       app: "doom",
       title: "DOOM",

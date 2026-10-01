@@ -9,8 +9,15 @@ import type {
   WindowWobbleGesture,
 } from "./window-effects-contract.ts";
 import { windowEffectsCompositor } from "../compositor.ts";
+import type { Dispose } from "../../gui/widget-kernel.ts";
 
-let installed: WindowEffectsHost | null = null;
+interface WindowEffectsRegistration {
+  readonly host: WindowEffectsHost;
+  readonly previous: WindowEffectsRegistration | null;
+  active: boolean;
+}
+
+let installed: WindowEffectsRegistration | null = null;
 
 const noop: WindowEffectsHost = {
   hostsEnabled: () => false,
@@ -26,12 +33,21 @@ const noop: WindowEffectsHost = {
   compositor: windowEffectsCompositor,
 };
 
-export function registerWindowEffects(host: WindowEffectsHost): void {
-  installed = host;
+export function registerWindowEffects(host: WindowEffectsHost): Dispose {
+  const registration: WindowEffectsRegistration = { host, previous: installed, active: true };
+  installed = registration;
+  return () => {
+    if (!registration.active) return;
+    registration.active = false;
+    if (installed !== registration) return;
+    let previous = registration.previous;
+    while (previous && !previous.active) previous = previous.previous;
+    installed = previous;
+  };
 }
 
 export function windowEffects(): WindowEffectsHost {
-  return installed ?? noop;
+  return installed?.host ?? noop;
 }
 
 export type {

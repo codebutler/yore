@@ -1,10 +1,10 @@
 import type {
-  Canvas,
-  CanvasKit,
-  ColorFilter,
-  Paint,
-  Path,
-} from "../../../vendor/canvaskit/canvaskit.cjs";
+  SkiaCanvas as Canvas,
+  SkiaApi as CanvasKit,
+  SkiaColorFilter as ColorFilter,
+  SkiaPaint as Paint,
+  SkiaPath as Path,
+} from "./skia-api.ts";
 import { iconAsset, LUMINANCE_ICONS } from "./icon-assets.ts";
 import { ICON_VECTORS } from "./icon-vectors.ts";
 import type { Rect, RgbColor } from "./types.ts";

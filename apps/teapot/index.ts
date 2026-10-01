@@ -3,6 +3,7 @@
 // transferred canvas (teapot-worker.ts); this file only owns the worker's
 // lifecycle: spawn + transfer on first show, pause on hide, terminate on quit.
 
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
 import { buildTeapotView, type TeapotViewHandle } from "./view.ts";
@@ -19,7 +20,7 @@ interface TeapotInstance {
   view: TeapotViewHandle;
 }
 
-export function create() {
+export function create(context: AppFactoryContext) {
   // Held in the create() closure so onQuit can reach it even after the registry
   // has dropped the singleton window from appWindows() (the tuxracer pattern).
   let worker: Worker | null = null;
@@ -29,6 +30,7 @@ export function create() {
   }
 
   const app = toolkitApp<TeapotInstance>(
+    context,
     {
       app: "teapot",
       title: "Teapot",

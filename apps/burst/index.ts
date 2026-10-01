@@ -411,7 +411,7 @@ export function create() {
       flush: () => entry.driver?.flushSave(),
       apply: () => entry.driver?.revertApply(),
     });
-    entry.unfollow = followById(entry.id as string, {
+    entry.unfollow = followById(browserVfs, entry.id as string, {
       onPath: (newPath) => {
         if (newPath == null) return; // move events always carry `to`
         entry.path = newPath;
@@ -471,3 +471,5 @@ export function create() {
 
   return { show, hide, isVisible, openFile, openUrl, onQuit };
 }
+
+import * as browserVfs from "../../sdk/system/files.ts";

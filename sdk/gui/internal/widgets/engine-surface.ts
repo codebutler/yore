@@ -13,6 +13,8 @@ import type {
 } from "../../../platform/renderer/types.ts";
 import { geckoServices, noticeEngineBusy } from "../engine-services.ts";
 import { Widget } from "./widget.ts";
+import { EmptyNote } from "./empty-note.ts";
+import { effect, signal, type ReadSignal } from "../../../std/signal.ts";
 import { Window } from "./window.ts";
 
 /** Where an engine's page went, and how it got there. */
@@ -58,6 +60,13 @@ export interface EngineSurfaceBusySample {
  */
 export class EngineSurface extends Widget {
   #state: EngineSurfaceState;
+  /** Whether it has loaded anything. */
+  readonly #loaded = signal(false);
+  /** "Not running" until the first `load`. */
+  readonly #emptyNote = new EmptyNote(
+    () => !this.#loaded.get(),
+    (note) => this.child(note),
+  );
 
   /** A surface for an engine (Tux Racer if none is given). */
   constructor(kind: EngineSurfaceKind = "tuxracer") {
@@ -131,7 +140,29 @@ export class EngineSurface extends Widget {
    * ```
    */
   load(options: EngineSurfaceLoad): this {
+    if (this.lifecycle === "mounted") this.#loaded.set(true);
     return this.#write({ type: "load", options });
+  }
+
+  /**
+   * The note shown while it has no program ("" shows none).
+   *
+   * @wren-design label=Empty_Text
+   * @wren-default "Not running"
+   */
+  empty(text: string): this {
+    this.#emptyNote.set(text);
+    return this;
+  }
+
+  /** The note shown while it has no program. */
+  getEmpty(): string {
+    return this.#emptyNote.get();
+  }
+
+  /** Follows a signal of the note shown while it has no program (see `empty`). */
+  bindEmpty(text: ReadSignal<string>): this {
+    return this.own(effect(() => this.empty(text.get())));
   }
 
   /** Loads the current address again. */

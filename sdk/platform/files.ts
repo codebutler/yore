@@ -52,3 +52,8 @@ export function downloadUrl(url: string, filename: string): void {
   anchor.click();
   anchor.remove();
 }
+
+/** The browser filesystem owns this cross-tab channel and must close it. */
+export function openFileChangeChannel(): BroadcastChannel | null {
+  return typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("yore-vfs");
+}

@@ -1008,7 +1008,7 @@ const SCENES = [
   {
     name: "sys-taskbar-desktop-switcher-hover",
     shoot: "#yore-taskbar, yore-taskbar",
-    hoverAfterOpen: '#yore-desktop-buzz [role="radio"], .yore-desktop-buzz .yore-buzz-cell',
+    hoverAfterOpen: '#yore-desktop-pager [role="radio"], .yore-desktop-pager .yore-pager-cell',
     open: openTaskbarWithCalc,
   },
   {

@@ -148,6 +148,7 @@ export class MountedSliderController {
     input: SliderBehaviorInput,
     response: WidgetEventResponse = { type: "ignored" },
     shortcutConsumed = false,
+    operationAccepted?: (operation: number) => void,
   ): MountedSliderResult {
     const operation = "operation" in input ? input.operation : null;
     if (operation !== null && isStart(input)) {
@@ -176,6 +177,13 @@ export class MountedSliderController {
     );
     // State precedes every projection and user callback.
     this.#state = transitioned.state;
+    if (
+      operation !== null &&
+      isStart(input) &&
+      !operationLive(stateBeforeTransition, operation) &&
+      operationLive(this.#state, operation)
+    )
+      operationAccepted?.(operation);
     let finalResponse = response;
     let nextEffectIndex = 0;
     try {
@@ -294,6 +302,11 @@ export class MountedSliderController {
 
   hasOperation(operation: number): boolean {
     return operationLive(this.#state, operation);
+  }
+
+  /** Pure coordinator-owned receipt for the currently held keyboard route. */
+  heldKeyOperation(): number | null {
+    return this.#state.key;
   }
 
   cancelKeyboard(): void {

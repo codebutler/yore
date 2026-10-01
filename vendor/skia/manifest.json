@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "repository": "https://skia.googlesource.com/skia.git",
+  "commit": "e2def78fa232884d4aedcf3ad92d4a0dd673b898",
+  "patch": {
+    "path": "vendor/canvaskit/patches/css-line-height.patch",
+    "sha256": "8261eb69ffadaa5fad628f4008c7aae5a5b083da7b2e0654962099e847582fc8",
+    "outputs": {
+      "modules/canvaskit/npm_build/types/index.d.ts": "4e76bf070bc050035dff52d2301631e56641a3445cb9c2bd66133a3f27096001",
+      "modules/canvaskit/paragraph.js": "a37ba39303a27e3c48b1ac41930daaa25ed198d1fedd18f280d2147b72ee493c",
+      "modules/canvaskit/paragraph_bindings.cpp": "54464a9f106323b3cd2badca8f8faaaf751116c20d5ad00ba293f68648e72edb",
+      "modules/skparagraph/include/ParagraphStyle.h": "402ff768187695f6d20f27c2d9bbf08fe43d19585bcaa1d7f72941c7b28237df",
+      "modules/skparagraph/src/ParagraphCache.cpp": "f5ee7648ea41148d1195ddca59603e654af1999fd84be5222aaee6bfac519369",
+      "modules/skparagraph/src/ParagraphImpl.cpp": "e539d89f0b6698b8b53829ce03dd0f45f7bb89fdb7c242342042d4ef88ec0ab0",
+      "modules/skparagraph/src/ParagraphStyle.cpp": "7917735b5edbfd74aaf2629a8caddca38140792bc8a8ef1cf174ca45b7a9112a",
+      "modules/skparagraph/src/Run.h": "a73697c1173b9d85ae9e6b8c5d61ea3908186f61d1c648a0abc51247a62d46c2"
+    }
+  },
+  "gn": {
+    "commit": "b2afae122eeb6ce09c52d63f67dc53fc517dbdc8",
+    "sha256": "76c4542d5ad22fc944a5d50f4db5f2ad2ff3792ac48afb08d4415f0da41ce570"
+  },
+  "argsSha256": "5472e689be99e948186bb6a20cbbace30a6bcb427f8741feed2b10891d5f5c97",
+  "dependencies": {
+    "buildtools": "https://chromium.googlesource.com/chromium/src/buildtools.git@729495f2ffa69080907780591fa2a630b2556e98",
+    "third_party/externals/brotli": "https://skia.googlesource.com/external/github.com/google/brotli.git@6d03dfbedda1615c4cba1211f8d81735575209c8",
+    "third_party/externals/dng_sdk": "https://android.googlesource.com/platform/external/dng_sdk.git@dbe0a676450d9b8c71bf00688bb306409b779e90",
+    "third_party/externals/expat": "https://chromium.googlesource.com/external/github.com/libexpat/libexpat.git@6154446fccefbf3ca644894f598969113b0c7bcd",
+    "third_party/externals/freetype": "https://chromium.googlesource.com/chromium/src/third_party/freetype2.git@264b5fbf5b912b39f98d038bf75d39be0a73f21b",
+    "third_party/externals/harfbuzz": "https://chromium.googlesource.com/external/github.com/harfbuzz/harfbuzz.git@9cb1fee51069b206effb4736e443b038d230789d",
+    "third_party/externals/icu": "https://chromium.googlesource.com/chromium/deps/icu.git@d578f2e8b7bd5938e21cfb6bf15c079e0aa5b738",
+    "third_party/externals/libjpeg-turbo": "https://chromium.googlesource.com/chromium/deps/libjpeg_turbo.git@e14cbfaa85529d47f9f55b0f104a579c1061f9ad",
+    "third_party/externals/libpng": "https://skia.googlesource.com/third_party/libpng.git@d5515b5b8be3901aac04e5bd8bd5c89f287bcd33",
+    "third_party/externals/libwebp": "https://chromium.googlesource.com/webm/libwebp.git@845d5476a866141ba35ac133f856fa62f0b7445f",
+    "third_party/externals/piex": "https://android.googlesource.com/platform/external/piex.git@bb217acdca1cc0c16b704669dd6f91a1b509c406",
+    "third_party/externals/wuffs": "https://skia.googlesource.com/external/github.com/google/wuffs-mirror-release-c.git@e3f919ccfe3ef542cfc983a82146070258fb57f8",
+    "third_party/externals/zlib": "https://chromium.googlesource.com/chromium/src/third_party/zlib@646b7f569718921d7d4b5b8e22572ff6c76f2596"
+  },
+  "targets": [
+    "skia",
+    "skparagraph",
+    "skshaper",
+    "skunicode_core",
+    "skunicode_icu"
+  ]
+}

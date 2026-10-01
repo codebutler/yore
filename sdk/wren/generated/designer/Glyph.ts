@@ -107,6 +107,16 @@ export const GlyphDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "iconName",
+      label: "Icon",
+      description:
+        'Shows a `px-` icon by its name ("folder", "file"; "" for none) — the simple picture `spec` also takes.',
+      kind: "text",
+      setter: "iconName",
+      reader: "getIconName",
+      default: "file",
+    },
+    {
       key: "tag",
       label: "Tag",
       description: "Keeps a value of your own with the widget (the toolkit never reads it).",

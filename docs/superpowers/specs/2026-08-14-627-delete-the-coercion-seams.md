@@ -254,7 +254,7 @@ means every consumer taking `win: unknown` and reaching for `.classList` /
 **Acceptance is runtime, not gates.** `scripts/e2e/host-handout-smoke.mjs` opens
 every app with a host handout and fails on any `pageerror`; keep it green and
 extend it per cut. Enumerate, don't sample — the complete app list comes from
-`grep -rl "\.hostEl(" js/apps --include=*.ts` folded to the app dir (37 today).
+`grep -rl "\.hostEl(" apps --include=*.ts` folded to the app dir (37 today).
 Three traps when running it: `classicube`/`doom`/`machines`/`scummvm`/`tic80`
 hold the exclusive emscripten slot and are mutually exclusive by design;
 `atlas`/`butler`/`omnia` pull disc packages and fail on an unreachable host, not
@@ -336,7 +336,7 @@ field by field.
 
 ### Cut 4 — `WindowEl` and program-visible `El.raw`
 
-Delete `WindowEl` from `js/window-manager/window-el.ts`; the 8 importing files
+Delete `WindowEl` from `sdk/system/windows/internal/window-el.ts`; the 8 importing files
 error. `WINDOW_SEL` and the `isWindow*` predicates survive until their last
 consumer converts. Retire `frameNode().raw` at the two `window-actions.ts` FLIP
 sites. Final `scripts/**` grep for expando names.
@@ -359,7 +359,7 @@ Provenance is guarded; capability is not.
 |---|---|
 | files calling `.hostEl(` | 97 — 35 `view.ts` (forwarders), 23 `*-window.ts`, 39 other |
 | of those, ledgered DOM drivers | **6** |
-| `.node()` calls in `js/apps` | **15** |
+| `.node()` calls in `apps` | **15** |
 | files calling `.node()` that are **not** on the ledger | **8** |
 | callers of `attachPlatform` | **1** |
 

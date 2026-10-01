@@ -1,5 +1,6 @@
 // Native glyph realization for the renderer-owned Glyph widget.
 
+import { cachedDataUrlFromPixels } from "../canvas.ts";
 import type { GlyphSpec } from "./types.ts";
 
 export function paintGlyph(container: HTMLElement, glyph: GlyphSpec | null | undefined): void {
@@ -10,12 +11,16 @@ export function paintGlyph(container: HTMLElement, glyph: GlyphSpec | null | und
     container.appendChild(icon);
     return;
   }
-  const image = glyph.img || glyph.avatarImg || glyph.fileImg;
+  const image =
+    glyph.img ||
+    glyph.avatarImg ||
+    glyph.fileImg ||
+    (glyph.pixels ? cachedDataUrlFromPixels(glyph.pixels) : "");
   if (image) {
     const element = document.createElement("img");
     element.className = glyph.img
       ? "yore-blueprint-img"
-      : glyph.avatarImg
+      : glyph.avatarImg || glyph.pixels
         ? "yore-avatar-img"
         : "yore-file-icon-img";
     element.src = image;

@@ -1,3 +1,5 @@
+import { storageHost } from "./storage-host.ts";
+
 // sdk/platform/storage.ts — the localStorage capability (#627 Phase 3).
 //
 // `localStorage` lives on `Window`, not the `webworker` lib
@@ -19,7 +21,7 @@ export type StorageReadResult =
 /** Read while preserving whether storage itself was unavailable. */
 export function readLocalStorageResult(key: string): StorageReadResult {
   try {
-    return { available: true, value: localStorage.getItem(key) };
+    return { available: true, value: storageHost().local.getItem(key) };
   } catch {
     return { available: false, value: null };
   }
@@ -33,7 +35,7 @@ export function readLocalStorage(key: string): string | null {
  *  so a caller can react — e.g. log a warning — without its own try/catch. */
 export function writeLocalStorage(key: string, value: string): boolean {
   try {
-    localStorage.setItem(key, value);
+    storageHost().local.setItem(key, value);
     return true;
   } catch {
     return false;
@@ -43,7 +45,7 @@ export function writeLocalStorage(key: string, value: string): boolean {
 /** Remove a key. Swallows any throw, same posture as the read/write above. */
 export function removeLocalStorage(key: string): void {
   try {
-    localStorage.removeItem(key);
+    storageHost().local.removeItem(key);
   } catch {
     /* ignore */
   }
@@ -52,7 +54,7 @@ export function removeLocalStorage(key: string): void {
 /** Remove all local values. Used only by explicit reset-to-first-run flows. */
 export function clearLocalStorage(): void {
   try {
-    localStorage.clear();
+    storageHost().local.clear();
   } catch {
     /* ignore */
   }
@@ -61,7 +63,7 @@ export function clearLocalStorage(): void {
 /** Read a value scoped to the current browser tab. */
 export function readSessionStorage(key: string): string | null {
   try {
-    return sessionStorage.getItem(key);
+    return storageHost().session.getItem(key);
   } catch {
     return null;
   }
@@ -70,7 +72,7 @@ export function readSessionStorage(key: string): string | null {
 /** Persist a value for the current browser tab. */
 export function writeSessionStorage(key: string, value: string): boolean {
   try {
-    sessionStorage.setItem(key, value);
+    storageHost().session.setItem(key, value);
     return true;
   } catch {
     return false;
@@ -80,7 +82,7 @@ export function writeSessionStorage(key: string, value: string): boolean {
 /** Remove one value scoped to the current browser tab. */
 export function removeSessionStorage(key: string): void {
   try {
-    sessionStorage.removeItem(key);
+    storageHost().session.removeItem(key);
   } catch {
     /* ignore */
   }
@@ -89,7 +91,7 @@ export function removeSessionStorage(key: string): void {
 /** Remove all values scoped to the current browser tab. */
 export function clearSessionStorage(): void {
   try {
-    sessionStorage.clear();
+    storageHost().session.clear();
   } catch {
     /* ignore */
   }
@@ -98,19 +100,7 @@ export function clearSessionStorage(): void {
 /** Delete every browser database and key/value store for an explicit factory reset. */
 export async function resetBrowserStorage(): Promise<void> {
   try {
-    if (typeof indexedDB.databases === "function") {
-      const databases = await indexedDB.databases();
-      await Promise.all(
-        databases.map((database) => {
-          const name = database.name;
-          if (!name) return Promise.resolve();
-          return new Promise<void>((resolve) => {
-            const request = indexedDB.deleteDatabase(name);
-            request.onsuccess = request.onerror = request.onblocked = () => resolve();
-          });
-        }),
-      );
-    }
+    await storageHost().resetDatabases();
   } catch (error) {
     console.error("resetBrowserStorage: IndexedDB wipe failed", error);
   }
@@ -137,10 +127,10 @@ export function writeSetting(key: string, value: string): void {
 export function readLocalStoragePrefix(prefix: string): Record<string, string> {
   const values: Record<string, string> = {};
   try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
+    for (let i = 0; i < storageHost().local.length; i++) {
+      const key = storageHost().local.key(i);
       if (!key || !key.startsWith(prefix)) continue;
-      const value = localStorage.getItem(key);
+      const value = storageHost().local.getItem(key);
       if (value !== null) values[key] = value;
     }
   } catch {
@@ -151,10 +141,13 @@ export function readLocalStoragePrefix(prefix: string): Record<string, string> {
 
 /** Observe cross-document updates to one persisted key. */
 export function onLocalStorageKeyChange(key: string, fn: () => void): () => void {
-  if (typeof window === "undefined") return () => {};
-  const handler = (event: StorageEvent): void => {
-    if (event.key === key) fn();
-  };
-  window.addEventListener("storage", handler);
-  return () => window.removeEventListener("storage", handler);
+  let host;
+  try {
+    host = storageHost();
+  } catch {
+    return () => {};
+  }
+  return host.onLocalChange((changed) => {
+    if (changed === key) fn();
+  });
 }

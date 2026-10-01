@@ -43,7 +43,7 @@ export class FileTile extends Span {
   /** A tile named `title`, with the glyph `spec` (a plain file's when null). */
   constructor(title = "", spec: GlyphSpec | null = null, badges: FileTileBadges = {}) {
     super();
-    this.#glyph = new Glyph(spec, {
+    this.#glyph = new Glyph(spec ?? "px-file", {
       box: 28,
       icon: 24,
       overlay: 12,
@@ -66,6 +66,22 @@ export class FileTile extends Span {
       .child(this.#glyph)
       .child(this.#label);
     if (badges.syncing) this.syncing(badges.syncing);
+  }
+
+  /**
+   * The file's name, under its glyph.
+   *
+   * @wren-design label=Text
+   * @wren-default NAME
+   */
+  title(text: string): this {
+    this.#label.text(text);
+    return this;
+  }
+
+  /** The file's name. */
+  getTitle(): string {
+    return this.#label.getText();
   }
 
   /** A better glyph, once the file's content type is known. */

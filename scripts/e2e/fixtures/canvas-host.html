@@ -1,0 +1,29 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Isolated Canvas fixture host</title>
+<style>
+  html,
+  body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    background: transparent;
+  }
+</style>
+<script type="module">
+  import { createCanvasKeyboardOwner } from "/scripts/e2e/fixtures/canvas-keyboard-owner.mjs";
+  import * as fixtures from "/scripts/e2e/fixtures/canvas-host.mjs";
+
+  const owner = createCanvasKeyboardOwner(window, document);
+  window.__canvasFixtureHost = {
+    current: owner.current,
+    mountCanvasCalculator: (...args) => fixtures.mountCanvasCalculator(owner, ...args),
+    mountCanvasSyncingGlyph: () => fixtures.mountCanvasSyncingGlyph(owner),
+    mountCanvasSliderFixture: () => fixtures.mountCanvasSliderFixture(owner),
+    mountCanvasProgressFixture: () => fixtures.mountCanvasProgressFixture(owner),
+    runCanvasFocusContract: () => fixtures.runCanvasFocusContract(owner),
+    mountCanvasCheckboxFixture: () => fixtures.mountCanvasCheckboxFixture(owner),
+    mountCanvasRadioFixture: (...args) => fixtures.mountCanvasRadioFixture(owner, ...args),
+    dispose: owner.dispose,
+  };
+</script>

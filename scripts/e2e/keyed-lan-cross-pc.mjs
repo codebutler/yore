@@ -40,6 +40,8 @@ async function boot(label, iid) {
   });
   await page.goto(`${base}&user=${label}`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => navigator.serviceWorker.controller, { timeout: 20_000 });
+  // Await real desktop startup: SW control alone does not bind host services.
+  await page.evaluate(() => import("/shell/main.ts"));
   await page.waitForFunction(async () => (await import("/sdk/system/vnet.ts")).isEnabled(), {
     timeout: 20_000,
   });

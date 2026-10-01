@@ -227,6 +227,26 @@ test("Canvas routes text metrics and camera overlays through closed commands", (
   canvas.dispose();
 });
 
+test("a camera surface's text grid is one closed command", () => {
+  const renderer = new RecordingRenderer();
+  const canvas = new Canvas();
+  renderer.commandResults.push({ type: "none" });
+  canvas.mount(renderer, "semantic-canvas");
+  const grid = {
+    lines: ["@@..", ".@@."],
+    cellWidth: 8.4,
+    cellHeight: 11.9,
+    size: 14,
+    color: colorPaint(accentColor()),
+    background: colorPaint(accentColor(0)),
+  };
+  canvasCameraSurface(canvas).textGrid(grid);
+  expect(renderer.commands.map((command) => command.action)).toEqual([
+    { type: "camera-text", grid },
+  ]);
+  canvas.dispose();
+});
+
 test("Canvas retains native-boundary metadata and dynamic cursors as typed state", () => {
   const canvas = new Canvas()
     .controlId("guest-screen")

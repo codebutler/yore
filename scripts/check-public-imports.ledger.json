@@ -205,7 +205,6 @@
   "apps/page/share.ts -> sdk/net/yorelink/internal/yorelink-doc.ts",
   "apps/pinball/pinball-window.ts -> sdk/platform/input.ts",
   "apps/pinball/pinball-window.ts -> sdk/platform/lifecycle.ts",
-  "apps/pinball/pinball-window.ts -> sdk/platform/renderer/types.ts",
   "apps/retro/retro-window.ts -> sdk/platform/renderer/types.ts",
   "apps/retro/retro-window.ts -> sdk/platform/storage.ts",
   "apps/retro/retro-window.ts -> sdk/system/files/internal/file-handlers.ts",

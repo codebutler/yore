@@ -1269,6 +1269,16 @@ scene members.
     before assuming it needs the exact same port as everything else in this
     batch; it may need a different, smaller fix (a synchronous main-thread
     drawing path), not a worker-based one.
+    **Resolved:** it is the no-thread fallback (design time, and a
+    main-thread VM such as Help's examples), so it moves to slice 13 with
+    `Drawn`'s. **Split into four PRs** (the slice is ~3300 lines and six
+    parity passes): **12a** Cam, Pinball and Glider; **12b** Amp; **12c**
+    Atlas; **12d** Chopper. Every-frame pictures move to a
+    `canvasPainterWorker` per app window (gui-apps.md's rule; the
+    simulation stays on the page and posts each frame's moving parts).
+    **12a done:** Cam's ASCII filter is a closed camera-surface op,
+    `textGrid`, so `CanvasCameraSurface.scene` is gone; Pinball and Glider
+    draw in painter workers (Glider's back wall is `Gradient.halftone`).
 13. **Give design time a drawing thread, before the delete.** Batch 9 ported
     `Shape`/`Line` (`sdk/gui/internal/widgets/drawn.ts`) to PictureBox's own
     dual-route pattern: a `PictureCommand[]` picture in a program's drawing

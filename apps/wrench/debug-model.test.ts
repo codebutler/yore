@@ -126,8 +126,8 @@ test("locals: the frame's variables, expandable, then Globals", () => {
   ]);
   const open = localsNodes(PAUSE, 2, loaded);
   expect(open[0]!.children?.map((c) => [c.id, c.label])).toEqual([
-    ["f2.0/0", "_count = 1"],
-    ["f2.0/1", "_items = [1]"],
+    ["f2.0/0", "_count as Num = 1"],
+    ["f2.0/1", "_items as List = [1]"],
   ]);
 });
 

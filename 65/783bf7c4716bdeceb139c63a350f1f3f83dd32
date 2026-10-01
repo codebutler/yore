@@ -1,0 +1,23 @@
+apps/wrench/make-usercontrol.test.ts
+  s_79a33e3faac997::t_14658e28bd0cda 1-9,15-54,62-105,110-112,120,125-131,138,146,150-163
+  s_79a33e3faac997::t_7fe9ac5b51eeb2 10-14,55-61,106-109,113-119,121-124,132-137,139-145,147-149
+apps/wrench/make-usercontrol.ts
+  s_79a33e3faac997::t_063af9f9375141 1-82,87-113,117-151,155-162,170-274
+  s_79a33e3faac997::t_7fe9ac5b51eeb2 83-86,114-116,152-154,163-169
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "65783bf7c4716bdeceb139c63a350f1f3f83dd32",
+  "prompts": {},
+  "sessions": {
+    "s_79a33e3faac997": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d92a49-3dcc-4292-8714-bc6dcd229a6a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

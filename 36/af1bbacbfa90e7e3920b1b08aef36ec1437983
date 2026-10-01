@@ -1,0 +1,46 @@
+sdk/system/program/internal/program.ts
+  s_03cc592746b2a9::t_1c61af87985004 24-27
+sdk/system/program.ts
+  s_03cc592746b2a9::t_56db93bf58a9c1 93-96
+  s_03cc592746b2a9::t_1c61af87985004 69-92,97-122
+sdk/wren/generated/system/program/Program.ts
+  s_03cc592746b2a9::t_0ec16cea058400 30-45
+test-fixtures/built-in-app/greeter.wrench
+  s_03cc592746b2a9::t_3c2a77d2dc50c0 14,24,32,36-37
+docs/wren/declarations/system/program.wren
+  s_03cc592746b2a9::t_0ec16cea058400 37-44
+sdk/wren/runtime/runtime.ts
+  s_03cc592746b2a9::t_888829ee394fbb 128,395-398,1871-1882,1890
+sdk/wren/runtime/test-run.ts
+  s_03cc592746b2a9::t_0ec16cea058400 14,147-149,689-697
+sdk/wren/runtime/resources.test.ts
+  s_03cc592746b2a9::t_cff18b4f8e128a 1-7,9-20,22-53
+  s_03cc592746b2a9::t_e61dc1c1bf7568 8,21
+docs/wren/SIGNATURES.md
+  s_03cc592746b2a9::t_0ec16cea058400 6902-6903
+sdk/wren/generated/system/program/host.ts
+  s_03cc592746b2a9::t_0ec16cea058400 17-18
+sdk/wren/runtime/made-app.ts
+  s_03cc592746b2a9::t_56db93bf58a9c1 401-402,405,410,412
+  s_03cc592746b2a9::t_ba49a60b0fc905 403-404,406-409,411,413
+  s_03cc592746b2a9::t_888829ee394fbb 44,57-59,153,289,395,399-400
+  s_03cc592746b2a9::t_f00396a6c6b3df 414-415
+sdk/wren/runtime/made-app.test.ts
+  s_03cc592746b2a9::t_888829ee394fbb 268-274
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "36af1bbacbfa90e7e3920b1b08aef36ec1437983",
+  "prompts": {},
+  "sessions": {
+    "s_03cc592746b2a9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "607b2513-1ccf-4954-a2f1-76a38da15612",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

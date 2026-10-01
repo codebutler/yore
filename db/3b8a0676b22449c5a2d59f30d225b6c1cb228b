@@ -1,0 +1,154 @@
+sdk/gui/widget-kernel.ts
+  s_03f55032fe79e5::t_f5f76014297243 391,848-852
+  s_03f55032fe79e5::t_860a1cb4c1c3de 853-854
+apps/wrench/samples.test.ts
+  s_03f55032fe79e5::t_f5f76014297243 56-61,63-69,92,107,819-834
+  s_03f55032fe79e5::t_53cc520469a4d8 835-838
+sdk/platform/renderer/dom-renderer.ts
+  s_03f55032fe79e5::t_f5f76014297243 3457-3459
+apps/wrench/samples/review-controls.wrench
+  s_03f55032fe79e5::t_f5f76014297243 1-214
+sdk/wren/generated/gui/engines/EngineSurfaceBusySample.ts
+  s_03f55032fe79e5::t_f5f76014297243 1-23
+apps/wrench/view.ts
+  s_03f55032fe79e5::t_f5f76014297243 82,219-220,404,917,931-949,967,970,1650-1655,2190-2191,2203-2217
+apps/tic80/index.ts
+  s_03f55032fe79e5::t_f5f76014297243 14
+sdk/wren/runtime/controls/project-controls.ts
+  s_03f55032fe79e5::t_f5f76014297243 5,8,10-12,14-21,23-25,30-51,55,57-73,78,82-84
+sdk/gui/internal/widgets/engine-surface.ts
+  s_03f55032fe79e5::t_f5f76014297243 14,26-33,38-40,68-72,172-176
+  s_03f55032fe79e5::t_4a4ac01e16040b 177-178
+sdk/platform/emscripten-slot.ts
+  s_03f55032fe79e5::t_f5f76014297243 1-63
+sdk/gui/internal/engine-services.ts
+  s_03f55032fe79e5::t_f5f76014297243 3-8,28-49
+shell/main.ts
+  s_03f55032fe79e5::t_f5f76014297243 40-43,116-126
+sdk/gui/engines.ts
+  s_03f55032fe79e5::t_f5f76014297243 30
+sdk/wren/generated/gui/engines/EngineSurface.ts
+  s_03f55032fe79e5::t_f5f76014297243 6,17,89-91
+  s_03f55032fe79e5::t_1de406d36edbba 92
+apps/wrench/language-provider.ts
+  s_03f55032fe79e5::t_f5f76014297243 26-31,35,45-49,51-52,54-55,58-59,65,67-75,297-298,450-456,469-476,483-485,487-493,506,518,528,538,548,588,598-599,688-692,722-726
+apps/doom/index.ts
+  s_03f55032fe79e5::t_f5f76014297243 12
+apps/doom/doom-window.ts
+  s_03f55032fe79e5::t_f5f76014297243 74-82,373-374,419-420
+apps/wrench/store.ts
+  s_03f55032fe79e5::t_f5f76014297243 72-73,247-251,839-846,1224-1225,1227-1232,1595
+sdk/gui/internal/widgets/tool-palette.test.ts
+  s_03f55032fe79e5::t_f5f76014297243 214-230
+sdk/wren/runtime/library-controls.test.ts
+  s_03f55032fe79e5::t_f5f76014297243 1-113
+sdk/platform/renderer/types.ts
+  s_03f55032fe79e5::t_f5f76014297243 1550,2115-2121
+  s_03f55032fe79e5::t_f523b062084d24 2122
+sdk/platform/engine-slots.ts
+  s_03f55032fe79e5::t_f5f76014297243 1-56
+apps/scummvm/index.ts
+  s_03f55032fe79e5::t_f5f76014297243 11
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_03f55032fe79e5::t_e0f14520075ad4 1197-1206
+  s_03f55032fe79e5::t_f5f76014297243 775-779,789-795,820-831,1072-1099,1102,1146-1163,1174-1196,1207-1267
+sdk/wren/runtime/test-run.ts
+  s_03f55032fe79e5::t_f5f76014297243 44,290-301,321-325,416
+apps/wrench/sample-catalog.ts
+  s_03f55032fe79e5::t_f5f76014297243 33-36,139-151
+apps/wrench/project-store.ts
+  s_03f55032fe79e5::t_f5f76014297243 20-26,113-124,217-222,225,280-295,313-322,461-464
+apps/wrench/samples/dinner-review.wrench
+  s_03f55032fe79e5::t_f5f76014297243 1-96
+sdk/gui/internal/widgets/engine-surface.test.ts
+  s_03f55032fe79e5::t_f5f76014297243 3-7,105-129
+  s_03f55032fe79e5::t_7cdcb19bc51dec 130
+sdk/wren/runtime/runtime.ts
+  s_03f55032fe79e5::t_f5f76014297243 157-161,568-573,1027-1031,3037-3038
+  s_03f55032fe79e5::t_570a12d9091323 156
+apps/wrench/language-provider.test.ts
+  s_03f55032fe79e5::t_f5f76014297243 660,665-702
+  s_03f55032fe79e5::t_dec2a07bf6cf99 703-705
+sdk/wren/gen/g1-deferred.ts
+  s_03f55032fe79e5::t_f5f76014297243 77
+apps/wrench/library-watch.test.ts
+  s_03f55032fe79e5::t_f5f76014297243 66,78-151
+apps/machines/backends/backend-types.ts
+  s_03f55032fe79e5::t_f5f76014297243 65
+apps/wrench/index.ts
+  s_03f55032fe79e5::t_f5f76014297243 25,526,716-724
+  s_03f55032fe79e5::t_0564c59a8f80b8 725-727
+apps/wrench/verbs.ts
+  s_03f55032fe79e5::t_f5f76014297243 68
+docs/superpowers/plans/2026-09-30-g1-handoff.md
+  s_03f55032fe79e5::t_f5f76014297243 65-68
+sdk/wren/generated/gui/engines/host.ts
+  s_03f55032fe79e5::t_f5f76014297243 63-67
+docs/wren/SIGNATURES.md
+  s_03f55032fe79e5::t_f5f76014297243 1105,1120,1182-1188
+  s_03f55032fe79e5::t_e28640120b8553 1189
+docs/wren/declarations/gui/engines.wren
+  s_03f55032fe79e5::t_f5f76014297243 41-43,90-93,237-246
+  s_03f55032fe79e5::t_16fd8e1cc59dd5 247-248
+apps/classicube/engine.ts
+  s_03f55032fe79e5::t_f5f76014297243 11-12,29-32
+apps/wrench/project-store.test.ts
+  s_03f55032fe79e5::t_f5f76014297243 179-215
+sdk/wren/generated/gui/engines/index.ts
+  s_03f55032fe79e5::t_f5f76014297243 10,38,62,72
+scripts/e2e/wrench-samples-smoke.mjs
+  s_03f55032fe79e5::t_f5f76014297243 952-974
+sdk/lib/emscripten.ts
+  s_03f55032fe79e5::t_f5f76014297243 6
+apps/classicube/index.ts
+  s_03f55032fe79e5::t_f5f76014297243 11-14,45-47,57-58
+apps/wrench/help.md
+  s_03f55032fe79e5::t_f5f76014297243 945-962,979
+docs/superpowers/plans/2026-09-30-wrench-f15.md
+  s_03f55032fe79e5::t_f5f76014297243 226-267
+docs/wren/declarations/gui/tools.wren
+  s_03f55032fe79e5::t_f5f76014297243 92
+apps/wrench/view.test.ts
+  s_03f55032fe79e5::t_f5f76014297243 79
+apps/wrench/library-watch.ts
+  s_03f55032fe79e5::t_f5f76014297243 14,17,109-200
+sdk/platform/engine-slots.test.ts
+  s_03f55032fe79e5::t_f5f76014297243 1-41
+sdk/platform/engine-surface.ts
+  s_03f55032fe79e5::t_f5f76014297243 7-8,26-27,54-56,119-130,146-167,177-178,195-209
+sdk/wren/generated/gui/tools/ToolPalette.ts
+  s_03f55032fe79e5::t_f5f76014297243 78
+scripts/e2e/cut1-driver-smoke.mjs
+  s_03f55032fe79e5::t_f5f76014297243 31
+sdk/wren/corpus.test.ts
+  s_03f55032fe79e5::t_f5f76014297243 14-15,78-92
+  s_03f55032fe79e5::t_0137eb05048d46 93-94
+sdk/wren/runtime/libraries.ts
+  s_03f55032fe79e5::t_f5f76014297243 13-28,37-46,98-178,181-217,219-222,237-242,269-288,345-346,348,351-352,354-379,386,390-394
+sdk/gui/internal/widgets/tool-palette.ts
+  s_03f55032fe79e5::t_f5f76014297243 50,91-93,297-305
+sdk/wren/runtime/libraries.test.ts
+  s_03f55032fe79e5::t_f5f76014297243 125
+sdk/wren/language/diagnostics.test.ts
+  s_03f55032fe79e5::t_f5f76014297243 13-19,74,80-81,84-87
+sdk/platform/vendors/doom.test.ts
+  s_03f55032fe79e5::t_f5f76014297243 1-110
+apps/help/sdk-index.json
+  s_03f55032fe79e5::t_f05a9ec5646873 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "db3b8a0676b22449c5a2d59f30d225b6c1cb228b",
+  "prompts": {},
+  "sessions": {
+    "s_03f55032fe79e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a4aab00d-93b6-43b2-84e8-39b6e83f181d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

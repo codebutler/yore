@@ -208,17 +208,24 @@ export async function restoreDrafts(documentCfg: DocumentCfg): Promise<number> {
       // content or identity.
       console.warn("[document] restoreDrafts read failed:", error);
     }
+    const forget = () => {
+      if (!restoredId) return;
+      const ids = restoredEditedIds(documentCfg, false);
+      ids?.delete(restoredId);
+      if (ids) discardEmptyRestoredEditedScope(documentCfg, ids);
+    };
+    let result: unknown;
     try {
-      await documentCfg.open(path);
-      opened++;
+      result = await documentCfg.open(path);
     } catch (error) {
-      if (restoredId) {
-        const ids = restoredEditedIds(documentCfg, false);
-        ids?.delete(restoredId);
-        if (ids) discardEmptyRestoredEditedScope(documentCfg, ids);
-      }
+      forget();
       throw error;
     }
+    // An open that resolves to exactly `false` opened no window (the app
+    // could not load the draft): it is not counted, so the caller still
+    // creates a fresh one.
+    if (result === false) forget();
+    else opened++;
   }
   return opened;
 }

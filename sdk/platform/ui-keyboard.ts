@@ -1,39 +1,397 @@
 import type {
+  KeyboardRegistrationLane,
   KeyboardRegistrationOptions,
+  KeyboardRegistrationPort,
   KeyboardTier,
+  KeyDispatchResult,
+  KeyDispatchInitialPlan,
   KeyHandler,
   KeyInput,
+  KeyInputContext,
+  KeySequenceCancellationReason,
+  KeySequenceIdentity,
+  KeySequenceRoute,
+  KeySequenceRouteFactory,
+  KeySequenceRouteLease,
 } from "./keyboard.ts";
+import { keySequenceKey } from "./keyboard.ts";
+
+interface RegistrationLane {
+  readonly name: string;
+  readonly registrations: Set<Registration>;
+  receipt: KeyboardRegistrationLane;
+  active: boolean;
+}
+
+interface Registration {
+  readonly name: string;
+  readonly factory: KeySequenceRouteFactory;
+  readonly lane: RegistrationLane;
+  active: boolean;
+}
+
+type RouteState = "provisional" | "live" | "completed" | "retiring" | "retired";
+
+interface RouteRecord {
+  readonly registration: Registration;
+  route?: KeySequenceRoute;
+  capture?: CancellationCapture;
+  state: RouteState;
+  retirementReason?: KeySequenceCancellationReason;
+}
+
+type SequenceState = "provisional" | "routable" | "terminal" | "cancelled" | "retired";
+
+interface KeySequence {
+  readonly routeKey: string;
+  readonly identity: KeySequenceIdentity;
+  readonly context: KeyInputContext;
+  readonly routes: RouteRecord[];
+  state: SequenceState;
+  retirementReason?: KeySequenceCancellationReason;
+}
+
+interface Retirement {
+  readonly sequence: KeySequence;
+  readonly record: RouteRecord;
+  readonly route: KeySequenceRoute;
+  readonly reason: KeySequenceCancellationReason;
+}
+
+interface CancellationCapture {
+  readonly records: Map<RouteRecord, KeySequence>;
+  finished: boolean;
+}
+
+const disposition = (suppressed: boolean, stopped: boolean): KeyDispatchResult =>
+  Object.freeze({
+    nativeDefault: suppressed ? "suppress" : "allow",
+    propagation: stopped ? "stop" : "continue",
+  });
+
+const ignored = (): KeyDispatchResult => disposition(false, false);
+
+const aggregate = (primary: unknown, cleanup: readonly unknown[], message: string): never => {
+  if (cleanup.length === 0) throw primary;
+  throw new AggregateError([primary, ...cleanup], message);
+};
 
 /** Independent keyboard stack; the host supplies semantic samples. */
 export class UiKeyboard {
   #disposed = false;
-  readonly #handlers: Record<KeyboardTier, { name: string; handler: KeyHandler }[]> = {
+  readonly #lanes = new Set<RegistrationLane>();
+  readonly #laneRecords = new WeakMap<KeyboardRegistrationLane, RegistrationLane>();
+  readonly #defaultLane: RegistrationLane;
+  readonly #handlers: Record<KeyboardTier, Registration[]> = {
     global: [],
     semantic: [],
     transient: [],
   };
+  readonly #routes = new Map<string, KeySequence>();
+  readonly #sequences = new Set<KeySequence>();
+  readonly #captures = new Set<CancellationCapture>();
+
+  constructor() {
+    this.#defaultLane = this.#makeLane("default");
+  }
+
+  /**
+   * Compatibility registration for per-event handlers. Its route cancellation is deliberately
+   * a no-op: a legacy handler has no exact held-state receipt to release.
+   */
   push = (
     name: string,
     handler: KeyHandler,
     options: KeyboardRegistrationOptions = {},
-  ): (() => void) => {
+  ): (() => void) =>
+    this.#register(
+      this.#defaultLane,
+      name,
+      () => ({
+        deliver: handler,
+        cancel() {},
+      }),
+      options,
+    );
+
+  /** Register one factory that creates an exact owner for each admitted key sequence. */
+  pushRoute = (
+    name: string,
+    factory: KeySequenceRouteFactory,
+    options: KeyboardRegistrationOptions = {},
+  ): (() => void) => this.#register(this.#defaultLane, name, factory, options);
+
+  /** Create an exact registration lane. All lanes still share this keyboard's
+   * one sequence map and delivery/cancellation authority. */
+  createLane(name: string): KeyboardRegistrationLane {
     if (this.#disposed) throw new Error("UI keyboard is disposed");
+    return this.#makeLane(name).receipt;
+  }
+
+  dispatch(event: KeyInput, initial?: KeyDispatchInitialPlan): KeyDispatchResult {
+    const lanes = initial ? this.#initialLanes(event, initial) : [this.#defaultLane];
+    if (this.#disposed) return ignored();
+    const key = keySequenceKey(event);
+    if (event.kind === "up") return this.#finish(key, event);
+    if (event.repeat) return this.#repeat(key, event);
+    return this.#begin(key, event, lanes);
+  }
+
+  /** Detach only sequences live at entry without invoking their callbacks. */
+  captureCancellation(): Readonly<{ finish(): void }> {
+    const capture = this.#captureMatching(() => true, "host-cancelled");
+    let finished = false;
+    return Object.freeze({
+      finish: () => {
+        if (finished) return;
+        finished = true;
+        const failures = this.#finishCapture(capture);
+        if (failures.length)
+          throw new AggregateError(failures, "Keyboard sequence cancellation failed");
+      },
+    });
+  }
+
+  /** Cancel only sequences live at entry. Cancellation callbacks may establish replacements. */
+  cancelSequences(): void {
+    this.captureCancellation().finish();
+  }
+
+  get activeSequenceCount(): number {
+    return this.#routes.size;
+  }
+
+  dispose(): void {
+    if (this.#disposed) return;
+    this.#disposed = true;
+    for (const lane of this.#lanes) lane.active = false;
+    this.#lanes.clear();
+    for (const handlers of Object.values(this.#handlers)) {
+      for (const entry of handlers) {
+        entry.active = false;
+        entry.lane.registrations.delete(entry);
+      }
+      handlers.length = 0;
+    }
+    const sequences = this.#selectSequences(() => true);
+    const retirements = this.#detachSequences(sequences, "keyboard-disposed");
+    retirements.unshift(...this.#capturedRetirements(() => true));
+    const failures = this.#finishRetirements(retirements);
+    this.#routes.clear();
+    this.#sequences.clear();
+    if (failures.length) throw new AggregateError(failures, "UI keyboard disposal failed");
+  }
+
+  #register(
+    lane: RegistrationLane,
+    name: string,
+    factory: KeySequenceRouteFactory,
+    options: KeyboardRegistrationOptions,
+  ): () => void {
+    if (this.#disposed) throw new Error("UI keyboard is disposed");
+    if (!lane.active) throw new Error("Keyboard registration lane is retired");
     const handlers = this.#handlers[options.tier ?? "transient"];
-    const entry = { name, handler };
+    const entry: Registration = { name, factory, lane, active: true };
+    lane.registrations.add(entry);
     handlers.push(entry);
     return () => {
+      if (!entry.active) return;
+      entry.active = false;
+      lane.registrations.delete(entry);
       const index = handlers.indexOf(entry);
       if (index >= 0) handlers.splice(index, 1);
+      const failures = this.#retireRecords(
+        (record) => record.registration === entry,
+        "registration-disposed",
+      );
+      if (failures.length)
+        throw new AggregateError(failures, "Keyboard registration cancellation failed");
     };
-  };
-  dispatch(event: KeyInput): boolean {
-    if (this.#disposed) return false;
+  }
+
+  #begin(key: string, event: KeyInput, lanes: readonly RegistrationLane[]): KeyDispatchResult {
+    const previous = this.#routes.get(key);
+    const sequence: KeySequence = {
+      routeKey: key,
+      identity: Object.freeze({
+        code: event.code,
+        key: event.key,
+        keyCode: event.keyCode,
+        location: event.location,
+      }),
+      context: Object.freeze({
+        inText: event.inText,
+        inLocalControl: event.inLocalControl,
+        inMultilineText: event.inMultilineText,
+      }),
+      routes: [],
+      state: "provisional",
+    };
+    this.#routes.set(key, sequence);
+    this.#sequences.add(sequence);
+
+    if (previous) {
+      const failures = this.#retireSequences([previous], "replaced");
+      if (failures.length) {
+        const cleanup = this.#current(sequence)
+          ? this.#retireSequences([sequence], "delivery-failed")
+          : [];
+        throw new AggregateError(
+          [...failures, ...cleanup],
+          "Replaced keyboard sequence cancellation failed",
+        );
+      }
+      if (!this.#current(sequence)) return ignored();
+    }
+
+    const snapshot = Object.freeze(
+      lanes.flatMap((lane) =>
+        (["transient", "semantic", "global"] as const).flatMap((tier) =>
+          [...this.#handlers[tier]].reverse().filter((registration) => registration.lane === lane),
+        ),
+      ),
+    );
+    const state = this.#sample(event, sequence.context);
+    try {
+      for (const registration of snapshot) {
+        if (!this.#current(sequence)) break;
+        if (!registration.active) continue;
+        const record: RouteRecord = {
+          registration,
+          state: "provisional",
+        };
+        sequence.routes.push(record);
+        const lease = this.#lease(sequence, record);
+        let route: KeySequenceRoute;
+        try {
+          route = registration.factory(sequence.identity, lease);
+        } catch (error) {
+          if (record.state === "provisional" || (record.state === "retiring" && !record.route)) {
+            record.state = "retired";
+            this.#releaseCapturedRecord(record);
+          }
+          throw error;
+        }
+        record.route = route;
+        if (record.state === "provisional" && (!this.#current(sequence) || !registration.active)) {
+          record.state = "retiring";
+          record.retirementReason = this.#orphanReason(sequence, registration);
+        }
+        if (record.state === "retiring") {
+          if (record.capture && !record.capture.finished && registration.active && !this.#disposed)
+            continue;
+          const failures = this.#finishRetirements([
+            {
+              record,
+              route,
+              sequence,
+              reason: record.retirementReason ?? this.#orphanReason(sequence, registration),
+            },
+          ]);
+          if (failures.length) throw failures[0];
+          break;
+        }
+
+        record.state = "live";
+        this.#deliverRecord(record, state.sample, false);
+        // Initial invalidation closes this captured chain. It must not discover a lower shortcut.
+        if (record.state !== "live" || !this.#current(sequence) || state.stopped()) break;
+      }
+      if (this.#current(sequence) && sequence.state === "provisional") sequence.state = "routable";
+      this.#pruneSequence(sequence);
+      return state.result();
+    } catch (error) {
+      return aggregate(
+        error,
+        this.#retireSequences([sequence], "delivery-failed"),
+        "Keyboard delivery failed",
+      );
+    }
+  }
+
+  #repeat(key: string, event: KeyInput): KeyDispatchResult {
+    const sequence = this.#routes.get(key);
+    if (!sequence || !this.#current(sequence)) return ignored();
+    const state = this.#sample(event, sequence.context);
+    const snapshot = Object.freeze([...sequence.routes]);
+    try {
+      for (const record of snapshot) {
+        if (!this.#current(sequence)) break;
+        if (record.state !== "live") continue;
+        this.#deliverRecord(record, state.sample, false);
+        if (!this.#current(sequence) || state.stopped()) break;
+      }
+      return state.result();
+    } catch (error) {
+      return aggregate(
+        error,
+        this.#retireSequences([sequence], "delivery-failed"),
+        "Keyboard delivery failed",
+      );
+    }
+  }
+
+  #finish(key: string, event: KeyInput): KeyDispatchResult {
+    const sequence = this.#routes.get(key);
+    if (!sequence || !this.#current(sequence)) return ignored();
+    this.#routes.delete(key);
+    sequence.state = "terminal";
+    sequence.retirementReason = "terminal-blocked";
+
+    const state = this.#sample(event, sequence.context);
+    const snapshot = Object.freeze([...sequence.routes]);
+    try {
+      for (let index = 0; index < snapshot.length; index += 1) {
+        const record = snapshot[index];
+        if (!this.#terminal(sequence)) break;
+        if (record.state !== "live") continue;
+        this.#deliverRecord(record, state.sample, true);
+        if (!this.#terminal(sequence)) break;
+        if (state.stopped()) {
+          const failures = this.#retireTerminal(sequence, "terminal-blocked");
+          if (failures.length)
+            throw new AggregateError(failures, "Blocked keyboard route cancellation failed");
+          return state.result();
+        }
+      }
+      if (this.#terminal(sequence)) this.#complete(sequence);
+      return state.result();
+    } catch (error) {
+      return aggregate(
+        error,
+        this.#retireTerminal(sequence, "delivery-failed"),
+        "Keyboard delivery failed",
+      );
+    }
+  }
+
+  #deliverRecord(record: RouteRecord, event: KeyInput, terminal: boolean): boolean | void {
+    const route = record.route;
+    if (!route) throw new Error("Cannot deliver an unattached keyboard route");
+    const handled = route.deliver(event);
+    if (terminal && record.state === "live") record.state = "completed";
+    if (handled === true) event.consume();
+    return handled;
+  }
+
+  #sample(
+    event: KeyInput,
+    context: KeyInputContext,
+  ): {
+    readonly sample: KeyInput;
+    stopped(): boolean;
+    result(): KeyDispatchResult;
+  } {
     let consumed = false;
+    let suppressed = false;
     let stopped = false;
-    const sample: KeyInput = {
+    const sample: KeyInput = Object.freeze({
       ...event,
-      preventDefault: () => event.preventDefault(),
+      ...context,
+      preventDefault: () => {
+        suppressed = true;
+        event.preventDefault();
+      },
       stopPropagation: () => {
         stopped = true;
         event.stopPropagation?.();
@@ -41,23 +399,298 @@ export class UiKeyboard {
       consume: () => {
         if (!consumed) {
           consumed = true;
+          suppressed = true;
+          stopped = true;
           event.consume();
         }
       },
+    });
+    return {
+      sample,
+      stopped: () => stopped,
+      result: () => disposition(suppressed, stopped),
     };
-    const snapshot = (["transient", "semantic", "global"] as const).flatMap((tier) =>
-      [...this.#handlers[tier]].reverse(),
-    );
-    for (const entry of snapshot) {
-      if (!Object.values(this.#handlers).some((handlers) => handlers.includes(entry))) continue;
-      if (entry.handler(sample) === true) sample.consume();
-      if (consumed) return true;
-      if (stopped) return false;
-    }
-    return false;
   }
-  dispose(): void {
-    this.#disposed = true;
-    for (const handlers of Object.values(this.#handlers)) handlers.length = 0;
+
+  #current(sequence: KeySequence): boolean {
+    return (
+      !this.#disposed &&
+      this.#routes.get(sequence.routeKey) === sequence &&
+      (sequence.state === "provisional" || sequence.state === "routable")
+    );
+  }
+
+  #terminal(sequence: KeySequence): boolean {
+    return !this.#disposed && this.#sequences.has(sequence) && sequence.state === "terminal";
+  }
+
+  #lease(sequence: KeySequence, record: RouteRecord): KeySequenceRouteLease {
+    return Object.freeze({
+      current: () => this.#routeCurrent(sequence, record),
+      retire: () => {
+        if (!this.#routeCurrent(sequence, record)) return;
+        record.state = "retiring";
+        record.retirementReason = "route-invalidated";
+        if (!record.route) return;
+        const failures = this.#finishRetirements([
+          { sequence, record, route: record.route, reason: "route-invalidated" },
+        ]);
+        if (failures.length) throw failures[0];
+      },
+    });
+  }
+
+  #routeCurrent(sequence: KeySequence, record: RouteRecord): boolean {
+    return (
+      !this.#disposed &&
+      this.#sequences.has(sequence) &&
+      sequence.routes.includes(record) &&
+      (sequence.state === "provisional" ||
+        sequence.state === "routable" ||
+        sequence.state === "terminal") &&
+      (record.state === "provisional" || record.state === "live")
+    );
+  }
+
+  #orphanReason(sequence: KeySequence, registration: Registration): KeySequenceCancellationReason {
+    if (this.#disposed) return "keyboard-disposed";
+    if (!registration.active) return "registration-disposed";
+    return sequence.retirementReason ?? "replaced";
+  }
+
+  #selectSequences(predicate: (sequence: KeySequence) => boolean): readonly KeySequence[] {
+    return Object.freeze(
+      Array.from(this.#sequences).filter(
+        (sequence) =>
+          sequence.state !== "cancelled" && sequence.state !== "retired" && predicate(sequence),
+      ),
+    );
+  }
+
+  #captureMatching(
+    predicate: (sequence: KeySequence) => boolean,
+    reason: KeySequenceCancellationReason,
+  ): CancellationCapture {
+    const capture: CancellationCapture = { records: new Map(), finished: false };
+    this.#captures.add(capture);
+    this.#detachSequences(this.#selectSequences(predicate), reason, capture);
+    if (capture.records.size === 0) this.#captures.delete(capture);
+    return capture;
+  }
+
+  #finishCapture(capture: CancellationCapture): unknown[] {
+    if (capture.finished) return [];
+    capture.finished = true;
+    return this.#finishRetirements(
+      this.#capturedRetirements((record) => record.capture === capture),
+    );
+  }
+
+  #capturedRetirements(predicate: (record: RouteRecord) => boolean): Retirement[] {
+    const retirements: Retirement[] = [];
+    for (const capture of this.#captures)
+      for (const [record, sequence] of capture.records) {
+        if (record.state !== "retiring" || !record.route || !predicate(record)) continue;
+        retirements.push({
+          sequence,
+          record,
+          route: record.route,
+          reason: record.retirementReason ?? "host-cancelled",
+        });
+      }
+    return retirements;
+  }
+
+  #retireRecords(
+    predicate: (record: RouteRecord) => boolean,
+    reason: KeySequenceCancellationReason,
+  ): unknown[] {
+    const affected = new Set<KeySequence>();
+    const retirements = this.#capturedRetirements(predicate);
+    for (const sequence of Array.from(this.#sequences)) {
+      for (const record of sequence.routes) {
+        if ((record.state !== "provisional" && record.state !== "live") || !predicate(record))
+          continue;
+        record.state = "retiring";
+        record.retirementReason = reason;
+        affected.add(sequence);
+        if (record.route) retirements.push({ sequence, record, route: record.route, reason });
+      }
+    }
+    const failures = this.#finishRetirements(retirements);
+    for (const sequence of affected) this.#pruneSequence(sequence);
+    return failures;
+  }
+
+  #retireSequences(
+    sequences: readonly KeySequence[],
+    reason: KeySequenceCancellationReason,
+  ): unknown[] {
+    return this.#finishRetirements(this.#detachSequences(sequences, reason));
+  }
+
+  #detachSequences(
+    sequences: readonly KeySequence[],
+    reason: KeySequenceCancellationReason,
+    capture?: CancellationCapture,
+  ): Retirement[] {
+    const retirements: Retirement[] = [];
+    for (const sequence of sequences) {
+      if (sequence.state === "cancelled" || sequence.state === "retired") continue;
+      sequence.state = "cancelled";
+      sequence.retirementReason = reason;
+      if (this.#routes.get(sequence.routeKey) === sequence) this.#routes.delete(sequence.routeKey);
+      this.#sequences.delete(sequence);
+      for (const record of sequence.routes) {
+        if (record.state !== "provisional" && record.state !== "live") continue;
+        record.state = "retiring";
+        record.retirementReason = reason;
+        if (capture) {
+          record.capture = capture;
+          capture.records.set(record, sequence);
+        }
+        if (record.route) retirements.push({ sequence, record, route: record.route, reason });
+      }
+    }
+    return retirements;
+  }
+
+  #retireTerminal(sequence: KeySequence, reason: KeySequenceCancellationReason): unknown[] {
+    if (sequence.state === "cancelled" || sequence.state === "retired") return [];
+    sequence.state = "cancelled";
+    sequence.retirementReason = reason;
+    this.#sequences.delete(sequence);
+    const retirements: Retirement[] = [];
+    for (const record of sequence.routes) {
+      if (record.state !== "provisional" && record.state !== "live") continue;
+      record.state = "retiring";
+      record.retirementReason = reason;
+      if (record.route) retirements.push({ sequence, record, route: record.route, reason });
+    }
+    return this.#finishRetirements(retirements);
+  }
+
+  #finishRetirements(retirements: readonly Retirement[]): unknown[] {
+    const failures: unknown[] = [];
+    const affected = new Set<KeySequence>();
+    for (const { sequence, record, route, reason } of retirements) {
+      if (record.state !== "retiring") continue;
+      affected.add(sequence);
+      // Publish terminal ownership before observable cleanup. Reentrant
+      // registration/lane disposal or another capture cannot cancel this
+      // exact route twice while its callback is running.
+      record.state = "retired";
+      try {
+        route.cancel(reason);
+      } catch (error) {
+        failures.push(error);
+      } finally {
+        const capture = record.capture;
+        if (capture) {
+          capture.records.delete(record);
+          record.capture = undefined;
+          if (capture.records.size === 0) this.#captures.delete(capture);
+        }
+      }
+    }
+    for (const sequence of affected) this.#pruneSequence(sequence);
+    return failures;
+  }
+
+  #pruneSequence(sequence: KeySequence): void {
+    if (sequence.state === "cancelled" || sequence.state === "retired") return;
+    if (
+      sequence.routes.some(
+        (record) =>
+          record.state === "provisional" || record.state === "live" || record.state === "retiring",
+      )
+    )
+      return;
+    if (this.#routes.get(sequence.routeKey) === sequence) this.#routes.delete(sequence.routeKey);
+    this.#sequences.delete(sequence);
+    sequence.state = "retired";
+    for (const record of sequence.routes)
+      if (record.state === "completed") record.state = "retired";
+  }
+
+  #releaseCapturedRecord(record: RouteRecord): void {
+    const capture = record.capture;
+    if (!capture) return;
+    capture.records.delete(record);
+    record.capture = undefined;
+    if (capture.records.size === 0) this.#captures.delete(capture);
+  }
+
+  #makeLane(name: string): RegistrationLane {
+    const lane: RegistrationLane = {
+      name,
+      registrations: new Set(),
+      receipt: null as unknown as KeyboardRegistrationLane,
+      active: true,
+    };
+    const push: KeyboardRegistrationPort["push"] = (handlerName, handler, options = {}) =>
+      this.#register(lane, handlerName, () => ({ deliver: handler, cancel() {} }), options);
+    const pushRoute: KeyboardRegistrationPort["pushRoute"] = (handlerName, factory, options = {}) =>
+      this.#register(lane, handlerName, factory, options);
+    const registrations: KeyboardRegistrationPort = Object.freeze({ push, pushRoute });
+    const receipt: KeyboardRegistrationLane = Object.freeze({
+      registrations,
+      current: () => !this.#disposed && lane.active && this.#lanes.has(lane),
+      retire: () => this.#retireLane(lane),
+    });
+    lane.receipt = receipt;
+    this.#lanes.add(lane);
+    this.#laneRecords.set(receipt, lane);
+    return lane;
+  }
+
+  #retireLane(lane: RegistrationLane): void {
+    if (!lane.active) return;
+    lane.active = false;
+    this.#lanes.delete(lane);
+    for (const registration of lane.registrations) {
+      registration.active = false;
+      for (const handlers of Object.values(this.#handlers)) {
+        const index = handlers.indexOf(registration);
+        if (index >= 0) handlers.splice(index, 1);
+      }
+    }
+    lane.registrations.clear();
+    const failures = this.#retireRecords(
+      (record) => record.registration.lane === lane,
+      "registration-disposed",
+    );
+    if (failures.length)
+      throw new AggregateError(failures, `Keyboard lane ${lane.name} retirement failed`);
+  }
+
+  #initialLanes(event: KeyInput, plan: KeyDispatchInitialPlan): readonly RegistrationLane[] {
+    if (event.kind !== "down" || event.repeat)
+      throw new Error("Keyboard initial lanes are only valid for a non-repeat key down");
+    if (plan.lanes.length === 0) throw new Error("Keyboard initial lane plan cannot be empty");
+    const seen = new Set<RegistrationLane>();
+    const lanes: RegistrationLane[] = [];
+    for (const receipt of plan.lanes) {
+      const lane = this.#laneRecords.get(receipt);
+      if (!lane) throw new Error("Keyboard registration lane belongs to another keyboard");
+      if (!lane.active || !this.#lanes.has(lane))
+        throw new Error("Keyboard registration lane is retired");
+      if (seen.has(lane)) throw new Error("Keyboard initial lane plan contains a duplicate lane");
+      seen.add(lane);
+      lanes.push(lane);
+    }
+    return Object.freeze(lanes);
+  }
+
+  #complete(sequence: KeySequence): void {
+    sequence.state = "retired";
+    this.#sequences.delete(sequence);
+    for (const record of sequence.routes) {
+      if (record.state === "completed") record.state = "retired";
+      if (record.state === "provisional") {
+        record.state = "retiring";
+        record.retirementReason = sequence.retirementReason ?? "terminal-blocked";
+      }
+    }
   }
 }

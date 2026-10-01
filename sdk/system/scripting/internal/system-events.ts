@@ -16,11 +16,14 @@
 import { on as busOn, emit as busEmit } from "../../bus.ts";
 import { watch as vfsWatch, TRASH } from "../../files.ts";
 import { TOPIC_WINDOW_CLOSED, TOPIC_BEFORE_MINIMIZE } from "../../windows.ts";
-import { TOPIC_PROCESSES_CHANGED, APPS } from "../../apps.ts";
+import type { WindowClosedSettlement } from "../../windows/internal/window-close-events.ts";
+import { APPS } from "../../apps.ts";
+import { TOPIC_PROCESSES_CHANGED } from "../../apps/internal/app-runtime-events.ts";
 import { listOwnedTopics } from "../dictionary.ts";
 import { vfsScriptEvents } from "./vfs-script-events.ts";
-import { windowAt } from "../../../platform/window.ts";
 import { TOPIC_WINDOW_OPENED } from "../../windows/internal/index.ts";
+import type { Window } from "../../../gui/toolkit.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 
 // Each entry's `payload` describes the runtime shape scripts see;
 // `description` is what Scribe's Dictionary tab will render (PR C).
@@ -87,15 +90,11 @@ export function isEmittableByScript(topic: string) {
   return true;
 }
 
-// Snapshot a yore-window into the shape scripts see in window.* payloads.
-// Bus payloads and MutationObserver nodes may still be raw elements —
-// intern via windowAt, then read semantic handle fields.
-function snapshotWindow(winRaw: unknown) {
-  const win = windowAt(winRaw);
+function snapshotSemanticWindow(appWindow: Window) {
   return {
-    app: win?.app() || null,
-    label: win?.label() || null,
-    group: win?.group() || null,
+    app: appWindow.app() || null,
+    label: appWindow.label() || null,
+    group: windowSystem(appWindow).group() || null,
   };
 }
 
@@ -110,41 +109,51 @@ export function installScriptingBridges() {
   if (installed) return;
   installed = true;
 
-  // window.* — wrap the existing cb.window.* topics with sanitized snapshots
-  unsubs.push(
-    busOn(TOPIC_WINDOW_CLOSED, (winEl: unknown) => {
-      busEmit("window.closed", snapshotWindow(winEl));
-    }),
-  );
-  unsubs.push(
-    busOn(TOPIC_BEFORE_MINIMIZE, (winEl: unknown) => {
-      busEmit("window.minimized", snapshotWindow(winEl));
-    }),
-  );
+  try {
+    // window.* — wrap the existing cb.window.* topics with sanitized snapshots
+    unsubs.push(
+      busOn<WindowClosedSettlement>(TOPIC_WINDOW_CLOSED, (settlement) => {
+        const appWindow = settlement.window;
+        busEmit("window.closed", {
+          app: appWindow.app() || null,
+          label: appWindow.label() || null,
+          group: windowSystem(appWindow).group() || null,
+        });
+      }),
+    );
+    unsubs.push(
+      busOn<Window>(TOPIC_BEFORE_MINIMIZE, (appWindow) => {
+        busEmit("window.minimized", snapshotSemanticWindow(appWindow));
+      }),
+    );
 
-  unsubs.push(
-    busOn(TOPIC_WINDOW_OPENED, (winRaw: unknown) => {
-      busEmit("window.opened", snapshotWindow(winRaw));
-    }),
-  );
+    unsubs.push(
+      busOn<Window>(TOPIC_WINDOW_OPENED, (appWindow) => {
+        busEmit("window.opened", snapshotSemanticWindow(appWindow));
+      }),
+    );
 
-  // app.changed — coarse process-roster tick
-  unsubs.push(
-    busOn(TOPIC_PROCESSES_CHANGED, () => {
-      busEmit("app.changed", {});
-    }),
-  );
+    // app.changed — coarse process-roster tick
+    unsubs.push(
+      busOn(TOPIC_PROCESSES_CHANGED, () => {
+        busEmit("app.changed", {});
+      }),
+    );
 
-  // vfs.* — bridge the existing path-prefix subscribe API. The mapping
-  // (first-seen id → itemAdded, Trash moves → itemRemoved / itemAdded, …)
-  // lives in vfs-script-events.ts.
-  const seenIds = new Set<unknown>();
-  const w = vfsWatch("/", (evt) => {
-    for (const { topic, payload } of vfsScriptEvents(evt, seenIds, TRASH)) {
-      busEmit(topic, payload);
-    }
-  });
-  unsubs.push(() => w.cancel());
+    // vfs.* — bridge the existing path-prefix subscribe API. The mapping
+    // (first-seen id → itemAdded, Trash moves → itemRemoved / itemAdded, …)
+    // lives in vfs-script-events.ts.
+    const seenIds = new Set<unknown>();
+    const w = vfsWatch("/", (evt) => {
+      for (const { topic, payload } of vfsScriptEvents(evt, seenIds, TRASH)) {
+        busEmit(topic, payload);
+      }
+    });
+    unsubs.push(() => w.cancel());
+  } catch (error) {
+    _uninstallScriptingBridges();
+    throw error;
+  }
 }
 
 // Test escape hatch — drops every bridge installed so tests can run

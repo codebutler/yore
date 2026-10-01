@@ -1,0 +1,1604 @@
+import type * as Files from "../../files.ts";
+import { vfsWatch, type WatchOptions } from "./file-watch.ts";
+// VFS facade + mount table. One mount table here; one dispatcher;
+// every op flows through this module.
+//
+// Mount entry shape:
+//   { path, fs }
+//
+// Backend mounts own their subtree exclusively: the most-specific mount
+// whose path is a prefix of (or equals) the queried path is the one the
+// dispatcher dispatches to.
+//
+// Read-only safety: backends that aren't writable advertise it via
+// `isWritablePath()` (full-mount or per-path); the dispatcher throws
+// EROFS on mutations that resolve to a read-only path.
+
+import { YoreError } from "../../../std/errors.ts";
+import type { VersionListRow, VersionRow, UserFsBackend } from "./user-fs-contract.ts";
+import { staticFs } from "./static-fs.ts";
+import { appEntries, wpEntry, saverEntry, type FileEntry } from "./entries.ts";
+import {
+  createWriter,
+  type LiveWriterRegistry,
+  recordParts,
+  coalesceBlob,
+  storedPartsPayload,
+  type OpenWriteOpts,
+  type FileWriter,
+} from "./open-write.ts";
+export type { OpenWriteOpts, FileWriter } from "./open-write.ts";
+export {
+  recordParts,
+  coalesceBlob,
+  partsByteLength,
+  truncateParts,
+  liveWriteSize,
+  liveWriteSizes,
+} from "./open-write.ts";
+
+export interface VfsCatalogEntry {
+  readonly label: string;
+  readonly kind: string;
+  readonly category?: string;
+  readonly icon?: string;
+  readonly formerLabels?: string[];
+}
+
+export type VfsCatalog = Readonly<Record<string, VfsCatalogEntry>>;
+
+export type VfsBroadcastEvent = {
+  path: string;
+  kind?: string;
+  id?: string;
+  from?: string;
+  to?: string;
+  fromId?: string;
+  toId?: string;
+};
+
+export interface VfsBroadcastOwner {
+  post(event: VfsBroadcastEvent): void;
+  dispose(): void;
+}
+
+export interface VfsStorageEstimate {
+  readonly quota?: number;
+  readonly usage?: number;
+}
+
+export interface VfsInstanceOptions {
+  readonly userFs: UserFsBackend;
+  readonly catalog: VfsCatalog;
+  readonly neighbors?: BackendFs | null;
+  readonly sharedPaths?: () => readonly string[];
+  readonly storageEstimate?: () => Promise<VfsStorageEstimate | undefined>;
+  readonly broadcast?: (receive: (event: VfsBroadcastEvent) => void) => VfsBroadcastOwner;
+  readonly liveWriters?: LiveWriterRegistry;
+}
+
+// ── Types ────────────────────────────────────────────────────────────
+
+type Xattrs = Record<string, unknown>;
+
+function staticAppsByCategory(catalog: VfsCatalog, category: string) {
+  const out = [];
+  for (const [id, entry] of Object.entries(catalog)) {
+    const appCategory = entry.category || entry.kind;
+    if (appCategory !== category) continue;
+    out.push({
+      id,
+      label: entry.label,
+      kind: entry.kind,
+      category: appCategory,
+      icon: entry.icon,
+      formerLabels: entry.formerLabels,
+    });
+  }
+  return out;
+}
+
+// Structural surface of a mounted backend. Declared with method syntax
+// (bivariant params) so the loosely-typed legacy backends still assign;
+// everything beyond list/stat is optional — read-only backends omit the
+// write half, and the dispatcher's typeof/EROFS gates guarantee presence
+// before dispatch (the non-null assertions at those call sites are the
+// type-level restatement of that invariant). Records come back as
+// `object` (each backend keeps its own record type); reshape() is the
+// single place they're widened to FileEntry.
+export type BackendFs = {
+  name?: string;
+  readOnly?: boolean;
+  init?(): Promise<void>;
+  list(sub: string): Promise<Array<object | null>>;
+  stat(sub: string): Promise<object | null | undefined>;
+  read?(sub: string): Promise<object>;
+  readBlob?(sub: string): Promise<Blob>;
+  write?(sub: string, record: object): Promise<object | null>;
+  mkdir?(sub: string, opts?: object): Promise<object | null>;
+  patch?(sub: string, partial: object): Promise<object | null>;
+  remove?(sub: string): Promise<void>;
+  move?(srcSub: string, dstSub: string): Promise<object | null>;
+  isWritablePath?(sub: string): boolean;
+  xattrsFor?(sub: string): Xattrs | null;
+  ownsId?(id: string): boolean;
+  statById?(id: string): Promise<object | null>;
+  readById?(id: string): Promise<object>;
+  writeById?(id: string, record: object): Promise<object | null>;
+  patchById?(id: string, partial: object): Promise<object | null>;
+  removeById?(id: string): Promise<void>;
+  renameById?(
+    id: string,
+    opts?: { name?: string; parentId?: string | null },
+  ): Promise<object | null>;
+  pathFor?(id: string): Promise<string | null>;
+  listVersionsById?(id: string): Promise<VersionListRow[]>;
+  readVersionById?(id: string, vid: number): Promise<VersionRow | null>;
+  restoreVersionById?(id: string, vid: number): Promise<object | null>;
+  deleteVersionById?(id: string, vid: number): Promise<void>;
+  dispose?(): Promise<void> | void;
+};
+
+export type VfsMount = {
+  path: string;
+  fs: BackendFs;
+  xattrs?: Record<string, Xattrs>;
+  removable?: boolean;
+};
+type Mount = VfsMount;
+
+// The change events subscribers receive (see notifyChange below).
+export type VfsEvent = {
+  path?: string;
+  kind?: string;
+  id?: string;
+  from?: string;
+  to?: string;
+  fromId?: string;
+  toId?: string;
+};
+// Bivariance hack: listeners annotated with narrower event shapes at
+// their own call sites must stay assignable.
+export type VfsListener = { fire(evt: VfsEvent): unknown }["fire"];
+
+// Synthesize a stable id for read-only entries that aren't backed by
+// IDB. These ids don't persist anywhere — they're computed once per
+// listing call so apps that expect every entry to have an `id` can
+// trust the field exists, while still routing id-keyed ops only to
+// backend-served entries (via the 'listing:' prefix guard).
+function listingId(path: string | null | undefined) {
+  return "listing:" + path;
+}
+
+/** Stable composited folder-icon value shared by every VFS composition. */
+export const appFolderIcon = (inside: string) => ({ base: "px-folder", inside });
+
+// ── Mount table ──────────────────────────────────────────────────────
+
+// Each mount can declare folder xattrs for its synthetic mount-point
+// row and any backend record that doesn't carry the xattr itself.
+//   - For staticFs backends, xattrs live inside the staticFs config so
+//     the backend can stamp them on its synthesized folder entries; the
+//     dispatcher reads them back via fs.xattrsFor(sub).
+//   - For other backends (userFS, netFS) the mount entry carries a
+//     direct `xattrs` map keyed by mount-relative sub-path. The
+//     dispatcher overlays these onto records that don't already declare
+//     the same fields — never overrides an existing xattr.
+export function createVfsInstance(options: VfsInstanceOptions) {
+  const { userFs, catalog } = options;
+  const liveWriters = options.liveWriters ?? new Map();
+  const MOUNTS: Mount[] = [
+    // ── /Home — the single user home. Everything under /Home is userFS
+    //     (IDB). The seeded music/movie library lives here too — see
+    //     system-defaults' seedMusic / seedMovies for the boot-time write.
+    //     The root inode itself doesn't carry an icon in IDB; the xattrs
+    //     overlay below supplies it.
+    {
+      path: "/Home",
+      fs: userFs,
+      xattrs: {
+        "/": { icon: "px-home" },
+      },
+    },
+
+    // ── /Apps — apps split by `category` (defaults to `kind`).
+    // One read-only backend covers the whole subtree; categories are folders
+    // inside it. Metadata comes from this composition's supplied catalog;
+    // runtime droplets remain ordinary files under /Home and never mutate the
+    // read-only application volume. See CATEGORY_PATHS in vfs/entries.js for
+    // the full list.
+    {
+      path: "/Apps",
+      fs: staticFs({
+        mountPath: "/Apps",
+        subtree: {
+          "/": () => staticAppsByCategory(catalog, "app").flatMap(appEntries),
+          "/Accessories": () => staticAppsByCategory(catalog, "accessories").flatMap(appEntries),
+          "/Reference": () => staticAppsByCategory(catalog, "reference").flatMap(appEntries),
+          "/Personal": () => staticAppsByCategory(catalog, "personal").flatMap(appEntries),
+          "/System": () => staticAppsByCategory(catalog, "system").flatMap(appEntries),
+          "/Games": () => staticAppsByCategory(catalog, "game").flatMap(appEntries),
+          "/Games/Beta": () => staticAppsByCategory(catalog, "game-beta").flatMap(appEntries),
+          "/Legacy": () => staticAppsByCategory(catalog, "legacy").flatMap(appEntries),
+          "/Internet": () => staticAppsByCategory(catalog, "internet").flatMap(appEntries),
+          "/Media": () => staticAppsByCategory(catalog, "media").flatMap(appEntries),
+          "/Studio": () => staticAppsByCategory(catalog, "studio").flatMap(appEntries),
+          "/Work": () => staticAppsByCategory(catalog, "desk").flatMap(appEntries),
+        },
+        xattrs: {
+          "/": { icon: "px-blocks" },
+          "/Games": { icon: "px-gamepad" },
+          "/Games/Beta": { icon: "px-bug" },
+          "/Legacy": { icon: "px-save" },
+          "/Internet": { icon: "px-cloud" },
+          "/Media": { icon: "px-image" },
+          "/Accessories": { icon: "px-toolcase" },
+          "/Reference": { icon: "px-library" },
+          "/Personal": { icon: "px-avatar-square" },
+          "/System": { icon: "px-cpu" },
+          "/Studio": { icon: "px-easel" },
+          "/Work": { icon: "px-briefcase" },
+        },
+      }),
+    },
+
+    // ── /System — wallpapers/savers/settings. Same single-backend pattern
+    //     as /Apps. No '/' subtree key — /System itself is just the folder
+    //     index, populated by the xattrs '/' entry.
+    {
+      path: "/System",
+      fs: staticFs({
+        mountPath: "/System",
+        subtree: {
+          "/Apps": () => staticAppsByCategory(catalog, "service").flatMap(appEntries),
+          "/Toys": () => staticAppsByCategory(catalog, "wallpaper").map(wpEntry),
+          "/Savers": () => staticAppsByCategory(catalog, "saver").map(saverEntry),
+          "/Settings": () => staticAppsByCategory(catalog, "setting").flatMap(appEntries),
+        },
+        xattrs: {
+          "/": { icon: "px-toolcase" },
+          "/Apps": { icon: "px-cpu" },
+          "/Settings": { icon: "px-settings-cog" },
+        },
+      }),
+    },
+  ];
+  if (options.neighbors) {
+    MOUNTS.push({
+      path: "/Neighbors",
+      fs: options.neighbors,
+      xattrs: { "/": { icon: "px-building-community" } },
+    });
+  }
+
+  // ── Dynamic mounts ───────────────────────────────────────────────────
+  // Removable volumes (mounted ISO images today) attach and detach at
+  // runtime. They live in the same MOUNTS table as the fixed mounts, so
+  // the dispatcher needs no special casing — a mounted disc at /<name>
+  // shows up in the root listing via derivedFolders like any other mount.
+  // `removable: true` marks the entry ejectable; isEjectable() is the
+  // shell's gate for showing an Eject menu item.
+
+  function mount(
+    path: string,
+    fs: BackendFs,
+    { xattrs, removable = true }: { xattrs?: Record<string, Xattrs>; removable?: boolean } = {},
+  ) {
+    path = normalize(path);
+    if (backendFor(path) || mountsUnder(path).length > 0) {
+      throw new YoreError(`Mount point busy: ${path}`, "EEXIST");
+    }
+    MOUNTS.push({ path, fs, xattrs, removable });
+    notifyChange(path, { kind: "mount" });
+  }
+
+  function unmount(path: string) {
+    path = normalize(path);
+    const i = MOUNTS.findIndex((m) => m.path === path && m.removable);
+    if (i < 0) {
+      throw new YoreError(`Not an ejectable mount: ${path}`, "EINVAL");
+    }
+    MOUNTS.splice(i, 1);
+    notifyChange(path, { kind: "unmount" });
+  }
+
+  function isEjectable(path: string) {
+    if (typeof path !== "string") return false;
+    const p = normalize(path);
+    return MOUNTS.some((m) => m.path === p && m.removable);
+  }
+
+  // Xattrs for the synthesized root listing (`/`) — which has no mount of
+  // its own, just the four mount-point rows under it.
+  const ROOT_XATTRS = { icon: { base: "px-computer" } };
+
+  // Folder xattrs for `sub` on `mount`. Checks the mount entry's direct
+  // xattrs map first, then falls back to the backend's own xattrsFor() —
+  // staticFs exposes one because it owns its subtree configuration.
+  function mountXattrs(mount: Mount, sub: string) {
+    if (mount.xattrs?.[sub]) return mount.xattrs[sub];
+    if (typeof mount.fs.xattrsFor === "function") return mount.fs.xattrsFor(sub);
+    return null;
+  }
+
+  // ── Introspection ────────────────────────────────────────────────────
+  // Read-only snapshot of the mount table for tooling (Internals' VFS tab).
+  // 'partial' is reserved for backends that expose per-path policy via
+  // isWritablePath (e.g. netFS — only one-segment-deep files inside each
+  // peer's shared folder are writable).
+
+  function listMounts(): Files.MountInfo[] {
+    return MOUNTS.map((m) => {
+      const backend = m.fs.name || "(backend)";
+      if (m.fs.readOnly) return { path: m.path, backend, writable: "no" };
+      if (typeof m.fs.isWritablePath === "function")
+        return { path: m.path, backend, writable: "partial" };
+      return { path: m.path, backend, writable: "yes" };
+    });
+  }
+
+  // ── Subscriptions ────────────────────────────────────────────────────
+  // Callers subscribe to a path prefix; mutations under that prefix call
+  // the listener. Used by desktop icons (/Home/Desktop), Filer windows
+  // (current folder), trash-icon glyph (/Home/Trash), etc.
+
+  const subscribers = new Set<{ prefix: string; fn: VfsListener }>();
+  const broadcastOwner =
+    options.broadcast?.((event) => notifyChange(event.path, event, true)) ?? null;
+  const postBroadcast = (event: VfsBroadcastEvent) => broadcastOwner?.post(event);
+
+  function watch(prefix: string, fn: VfsListener, options: WatchOptions = {}) {
+    const entry = { prefix, fn };
+    subscribers.add(entry);
+    return vfsWatch(() => {
+      subscribers.delete(entry);
+    }, options.signal);
+  }
+
+  // External hook for backend-driven changes (e.g. netFS's peer roster
+  // gaining/losing entries → /Neighbors's listing changes without any
+  // userFS write). Calls every subscriber whose prefix matches.
+  function invalidate(path: string, extra: VfsEvent = {}) {
+    notifyChange(path, extra);
+  }
+
+  // Notify subscribers of a change. `extra` (optional) is merged into the
+  // event payload so callers can distinguish kinds. Modern subscribers
+  // look at `id` (the inode) for rename-tolerant tracking; `kind: 'move'`
+  // events carry both fromId/toId (same inode) for legacy bandaid code.
+  function notifyChange(path: string, extra: VfsEvent = {}, remoteTab = false) {
+    for (const s of subscribers) {
+      if (path.startsWith(s.prefix)) {
+        try {
+          s.fn({ path, ...extra });
+        } catch (e) {
+          console.error("[vfs] subscriber:", e);
+        }
+      }
+    }
+    if (!remoteTab) postBroadcast({ path, ...extra });
+  }
+
+  // True when every field named in `partial` already holds an equivalent
+  // value in `existing`. Used by patch/patchById to skip no-op writes
+  // (and the watcher tick they'd trigger) — e.g. a textarea blur firing
+  // flushSave with the same body it was loaded with. Comparison is
+  // JSON-equality for primitives + plain objects; Blobs and other
+  // non-serializable values fall back to strict identity, which is the
+  // right answer for our records (binary payloads live behind `blob:`
+  // inode refs that are themselves identity-comparable).
+  function isNoOpPatch(existing: Record<string, unknown>, partial: Record<string, unknown>) {
+    if (!existing || !partial) return false;
+    for (const k of Object.keys(partial)) {
+      const a = existing[k],
+        b = partial[k];
+      if (a === b) continue;
+      if (a == null || b == null) return false;
+      if (typeof a !== "object" || typeof b !== "object") return false;
+      try {
+        if (JSON.stringify(a) !== JSON.stringify(b)) return false;
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  // ── Path helpers ─────────────────────────────────────────────────────
+
+  function normalize(path: string) {
+    if (!path) return "/";
+    if (path === "/") return "/";
+    return path.replace(/\/+$/, "") || "/";
+  }
+
+  function dirname(path: string) {
+    if (path === "/") return "/";
+    const i = path.lastIndexOf("/");
+    return i <= 0 ? "/" : path.slice(0, i);
+  }
+
+  function basename(path: string) {
+    if (path === "/") return "";
+    return path.slice(path.lastIndexOf("/") + 1);
+  }
+
+  // Backend mount that owns `path` (path is at-or-below the mount).
+  // Iteration-order-first wins, so MOUNTS is arranged outer-to-inner
+  // (currently no two mounts overlap).
+  function backendFor(path: string) {
+    for (const m of MOUNTS) {
+      if (path === m.path || path.startsWith(m.path + "/")) return m;
+    }
+    return null;
+  }
+
+  // Mounts whose path starts with `prefix` but isn't `prefix` itself. Used
+  // to derive synthetic subfolders.
+  function mountsUnder(path: string) {
+    const prefix = path === "/" ? "/" : path + "/";
+    const out: Mount[] = [];
+    for (const m of MOUNTS) {
+      if (m.path === path) continue;
+      if (m.path.startsWith(prefix)) out.push(m);
+    }
+    return out;
+  }
+
+  function derivedFolders(path: string) {
+    const prefix = path === "/" ? "/" : path + "/";
+    const seen = new Map<string, FileEntry>();
+    for (const m of mountsUnder(path)) {
+      const firstSeg = m.path.slice(prefix.length).split("/")[0];
+      if (!seen.has(firstSeg)) {
+        const full = prefix + firstSeg;
+        // The synthesized row represents the child mount's root from the
+        // parent's perspective — its xattrs come from that mount.
+        seen.set(firstSeg, {
+          type: "folder",
+          name: firstSeg,
+          path: full,
+          ...mountXattrs(m, "/"),
+        });
+      }
+    }
+    return [...seen.values()];
+  }
+
+  function mergeDerived(path: string, ownChildren: FileEntry[]) {
+    const subs = derivedFolders(path);
+    if (subs.length === 0) return ownChildren;
+    const names = new Set(ownChildren.map((e) => e.name));
+    return [...ownChildren, ...subs.filter((s) => !names.has(s.name))];
+  }
+
+  function erofs(op: string, path: string): never {
+    throw new YoreError(`Cannot ${op} ${path} (read-only mount)`, "EROFS");
+  }
+
+  // Resolve a path to its writable backend, or throw EROFS. The shared
+  // gate for write/mkdir/patch/remove/move — short-circuits before we hit
+  // the backend so error reporting is uniform.
+  function writableBackend(op: string, path: string) {
+    const backend = backendFor(path);
+    if (!backend) erofs(op, path);
+    const sub = subPathFor(backend, path);
+    if (typeof backend.fs.isWritablePath === "function" && !backend.fs.isWritablePath(sub)) {
+      erofs(op, path);
+    }
+    return backend;
+  }
+
+  // Re-shape userFS sub-path records into full-path VFS entries. Backend
+  // records already carry their persistent `id`; read-only-mount entries
+  // get a synthesized id stamped onto them in their respective mount
+  // list fns. The dispatcher never invents ids.
+  //
+  // `writable` is stamped per entry: true by default for backend-owned
+  // records, false for read-only-mount records. A backend may declare
+  // finer-grained policy by implementing `isWritablePath(subPath)` —
+  // netFS uses this to mark one-segment-deep files inside any peer's
+  // shared folder (e.g. `/Neighbors/<peer>/Shared/foo.txt`) as writable
+  // while everything else under `/Neighbors` is read-only.
+  function reshape(backend: Mount, records: Array<object | null>) {
+    if (!Array.isArray(records)) return records;
+    const checker =
+      backend.fs && typeof backend.fs.isWritablePath === "function"
+        ? backend.fs.isWritablePath
+        : null;
+    return records.map((r0) => {
+      // Backend records always carry a sub-path (the null in list()'s
+      // element type is a legacy-backend concession, never seen here).
+      const r = r0 as FileEntry & { path: string };
+      const sub = r.path;
+      const writable = checker ? !!checker(sub) : true;
+      const fullPath = backend.path + (r.path === "/" ? "" : r.path);
+      // Mount-level xattrs overlay backend-stored folders (e.g. /Home
+      // root inode has no icon in IDB) — apply only fields the record
+      // didn't already declare so a user-customized xattr wins.
+      const overlay = r.type === "folder" ? mountXattrs(backend, sub) : null;
+      const fill = overlay ? overlayMissing(r, overlay) : null;
+      return {
+        ...r,
+        path: fullPath,
+        parent: r.parent != null ? backend.path + (r.parent === "/" ? "" : r.parent) : undefined,
+        writable,
+        ...fill,
+      };
+    });
+  }
+
+  // Return only the keys of `overlay` that `r` doesn't already declare —
+  // i.e. the xattrs we should fill in from the mount-level config without
+  // stomping anything the backend record already stamped.
+  function overlayMissing(r: FileEntry, overlay: Xattrs) {
+    let out: Xattrs | null = null;
+    for (const k of Object.keys(overlay)) {
+      if (r[k] != null) continue;
+      if (!out) out = {};
+      out[k] = overlay[k];
+    }
+    return out;
+  }
+
+  // Synthetic / staticFs entries never carry a persistent id — stamp one.
+  // They're read-only by definition; set writable:false unless an upstream
+  // caller already provided it.
+  function withListingId(e: FileEntry) {
+    if (!e) return e;
+    const next = e.id ? e : { ...e, id: listingId(e.path) };
+    return next.writable === undefined ? { ...next, writable: false } : next;
+  }
+
+  function subPathFor(backend: Mount, path: string) {
+    const sub = path.slice(backend.path.length);
+    return sub === "" ? "/" : sub;
+  }
+
+  // ── Public API: read ─────────────────────────────────────────────────
+
+  async function list(path: string) {
+    path = normalize(path);
+    const backend = backendFor(path);
+    if (backend) {
+      const sub = subPathFor(backend, path);
+      const items = reshape(backend, await backend.fs.list(sub));
+      return mergeDerived(path, items).map(withListingId);
+    }
+    // No backend → treat path as an intermediate folder synthesized
+    // from sub-mount prefixes.
+    return derivedFolders(path).map(withListingId);
+  }
+
+  async function stat(path: string): Promise<FileEntry | null> {
+    path = normalize(path);
+    if (path === "/") {
+      return {
+        id: listingId("/"),
+        type: "folder",
+        name: "",
+        path: "/",
+        writable: false,
+        ...ROOT_XATTRS,
+      };
+    }
+    const backend = backendFor(path);
+    if (backend) {
+      const sub = subPathFor(backend, path);
+      const rec = await backend.fs.stat(sub);
+      if (rec) {
+        const entry = reshape(backend, [rec])[0];
+        const live = liveWriters.get(path)?.size;
+        if (live != null && entry.type !== "folder") return { ...entry, size: live };
+        return entry;
+      }
+    }
+    // An intermediate folder synthesized from mounts beneath it. None of
+    // our current mounts have intermediate paths above their root, so this
+    // is mostly defensive — but if we ever add a nested layout we still
+    // want a stable result.
+    if (mountsUnder(path).length > 0) {
+      return withListingId({
+        type: "folder",
+        name: basename(path),
+        path,
+      });
+    }
+    return null;
+  }
+
+  // Filer/Desktop consult this user-facing policy before mutations. The VFS
+  // mount policy below still owns actual backend writability.
+  // True iff `path` can be written to (i.e. some backend mount covers it).
+  // Listing-mount-only paths (and intermediate synthetic folders) return
+  // false. Used by context menus to decide whether to show Rename / Move
+  // to Trash / New Folder / New Note.
+  //
+  // A backend can declare finer-grained policy via `isWritablePath(subPath)`
+  // — netFS declares only one-segment-deep files inside a peer's shared
+  // folder writable, for example.
+  function isWritablePath(path: string) {
+    const p = normalize(path);
+    const backend = backendFor(p);
+    if (!backend) return false;
+    if (typeof backend.fs.isWritablePath === "function") {
+      return !!backend.fs.isWritablePath(subPathFor(backend, p));
+    }
+    return true;
+  }
+
+  // True iff `path` is one of the locally-shared folders the user exposes
+  // to peers over net-fs. Shared paths are stored as /Home-relative strings
+  // (e.g. '/Shared', '/Photos'); a VFS folder path matches if it equals
+  // '/Home<shared>'. Used by desktop + filer to overlay the "shared"
+  // glyph treatment. Sync — uses the bus property's cached value.
+  function isSharedPath(path: string) {
+    if (!path) return false;
+    const p = normalize(path);
+    for (const rel of options.sharedPaths?.() ?? []) {
+      if (p === "/Home" + rel) return true;
+    }
+    return false;
+  }
+
+  async function read(path: string) {
+    const s = await stat(path);
+    if (!s) throw new Error("ENOENT: " + path);
+    return s;
+  }
+
+  // ── Public API: write ────────────────────────────────────────────────
+
+  // The `body:` field is the INLINE text payload (see user-fs.ts) and is only
+  // ever decoded as a string (bodyToBlob below). A caller that passes binary
+  // there — `{ body: new Blob([bytes]) }` / an ArrayBuffer / a TypedArray —
+  // used to have it silently stored and then read back as an EMPTY file, with no
+  // error anywhere (it cost an afternoon on the #708 e2e: a guest ran a 0-byte
+  // binary as a no-op shell script and "succeeded"). Redirect the common binary
+  // shapes to the `blob:` field (what the caller meant); reject anything else
+  // loudly rather than storing an empty file.
+  function normalizeWriteRecord(record: object): object {
+    const r = record as { body?: unknown; blob?: unknown };
+    if (r.body == null || typeof r.body === "string") return record;
+    const { body, ...rest } = r;
+    if (body instanceof Blob) return { ...rest, blob: body };
+    if (body instanceof ArrayBuffer || ArrayBuffer.isView(body)) {
+      return { ...rest, blob: new Blob([body as BlobPart]) };
+    }
+    throw new TypeError(
+      `vfs.write: \`body\` must be a string — pass binary data via the \`blob:\` field (got ${
+        (body as { constructor?: { name?: string } })?.constructor?.name || typeof body
+      })`,
+    );
+  }
+
+  async function write(path: string, record: object) {
+    path = normalize(path);
+    record = normalizeWriteRecord(record);
+    // A whole-file `blob` write replaces any append-built `blobs` parts —
+    // omit the key so the put doesn't keep a stale array.
+    const r = record as { blob?: unknown; blobs?: unknown };
+    if (r.blob instanceof Blob && !Array.isArray(r.blobs)) {
+      const { blobs: _drop, ...rest } = r as { blobs?: unknown; [k: string]: unknown };
+      record = rest;
+    }
+    const backend = writableBackend("write", path);
+    const sub = subPathFor(backend, path);
+    const result = await backend.fs.write!(sub, record);
+    const entry = reshape(backend, [result])[0];
+    notifyChange(path, { id: entry.id });
+    return entry;
+  }
+
+  /**
+   * Open a file for incremental writing (create/truncate, or append/resume).
+   * Each `writer.write(chunk)` appends and persists — one logical path that
+   * grows, like a real filesystem. Prefer this over inventing seg-*.bin trees.
+   *
+   * Progressive writes default to `versioning: false` so chunked downloads
+   * don't snapshot gigabytes into the versions store.
+   */
+  async function openWrite(path: string, opts: OpenWriteOpts = {}): Promise<FileWriter> {
+    path = normalize(path);
+    writableBackend("openWrite", path); // EROFS check up front
+    const mime = opts.mime;
+    return createWriter(
+      path,
+      {
+        async load() {
+          const rec = await stat(path);
+          if (!rec || rec.type === "folder") return null;
+          const parts = recordParts(rec);
+          return { parts, mime: typeof rec.mime === "string" ? rec.mime : undefined };
+        },
+        async save(parts, meta) {
+          const parent = dirname(path);
+          if (parent !== "/" && !(await stat(parent))) {
+            throw new Error("ENOENT: parent not found: " + parent);
+          }
+          const rec: Record<string, unknown> = {
+            type: "file",
+            ...storedPartsPayload(parts),
+            mime: meta.mime || mime || "application/octet-stream",
+            size: meta.size,
+            origName: basename(path),
+            versioning: meta.versioning,
+          };
+          await write(path, rec);
+        },
+      },
+      opts,
+      liveWriters,
+    );
+  }
+
+  // Keep this much headroom under the browser's storage quota — IDB stores
+  // carry per-record overhead, and filling the quota to the byte would break
+  // every other app's writes.
+  const QUOTA_HEADROOM = 256 * 1024 * 1024;
+
+  /** Quota guard for multi-GB downloads. Returns null when it fits (or when
+   *  the estimate API is unavailable), else a human-readable reason. */
+  async function storageQuotaShortfall(bytesNeeded: number): Promise<string | null> {
+    try {
+      const est = await options.storageEstimate?.();
+      if (!est?.quota) return null;
+      const available = est.quota - (est.usage ?? 0) - QUOTA_HEADROOM;
+      if (bytesNeeded <= available) return null;
+      const gb = (n: number) => (n / (1024 * 1024 * 1024)).toFixed(1);
+      return (
+        `Not enough browser storage: need ${gb(bytesNeeded)} GB but only ` +
+        `${gb(Math.max(0, available))} GB is available. Free up space and try again.`
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  /** Large Linux disk chunks live outside the general-purpose /Home database. */
+  // `opts` carries optional folder xattrs (currently just `icon`). On
+  // fresh creates they're stamped into the initial record; on existing
+  // folders that haven't been tagged yet, the dispatcher backfills them
+  // so users with pre-existing DBs pick up new icon assignments. An
+  // already-set icon is left alone — user customizations win.
+  async function mkdir(path: string, opts?: { icon?: unknown }) {
+    path = normalize(path);
+    const backend = writableBackend("mkdir", path);
+    const sub = subPathFor(backend, path);
+    let result = await backend.fs.mkdir!(sub, opts);
+    // Mount-root icon comes from mount xattrs (e.g. /Home → px-home). Don't
+    // backfill a caller icon onto sub "/" — mkdirp loops over "/Home/…" used
+    // to do that, and the old userFS.write("/") path minted a phantom
+    // empty-named child under ROOT (blank Filer row / Home>Home tree).
+    if (opts?.icon && sub !== "/" && !(result as FileEntry | null)?.icon) {
+      result = await backend.fs.patch!(sub, { icon: opts.icon });
+    }
+    const entry = reshape(backend, [result])[0];
+    notifyChange(path, { id: entry.id });
+    return entry;
+  }
+
+  async function patch(path: string, partial: object) {
+    path = normalize(path);
+    const backend = writableBackend("patch", path);
+    const sub = subPathFor(backend, path);
+    // Skip the write + watcher tick when every patched field already
+    // matches. Avoids spurious dir-watch fires from callers that flush
+    // on focus loss / lifecycle events even when nothing changed.
+    if (backend.fs.read) {
+      try {
+        const existing = await backend.fs.read(sub);
+        if (
+          existing &&
+          isNoOpPatch(existing as Record<string, unknown>, partial as Record<string, unknown>)
+        ) {
+          return reshape(backend, [existing])[0];
+        }
+      } catch {
+        /* fall through to the write */
+      }
+    }
+    const result = await backend.fs.patch!(sub, partial);
+    const entry = reshape(backend, [result])[0];
+    notifyChange(path, { id: entry.id });
+    return entry;
+  }
+
+  async function rename(srcPath: string, dstPath: string) {
+    return move(srcPath, dstPath);
+  }
+
+  // Copy a single file from src to dst. Unlike move, copy works across
+  // mount boundaries — e.g. dragging a local file into /Neighbors/<peer>/Drop
+  // Box. Source need not be writable (read-only mounts are valid sources);
+  // destination must be writable.
+  async function copy(srcPath: string, dstPath: string) {
+    srcPath = normalize(srcPath);
+    dstPath = normalize(dstPath);
+    const rec = await stat(srcPath);
+    if (!rec) {
+      throw new YoreError(`No such file: ${srcPath}`, "ENOENT");
+    }
+    if (rec.type === "folder") {
+      // Folder copy would require recursion. Not in scope yet.
+      throw new YoreError("Cannot copy folders", "EISDIR");
+    }
+    // Strip dispatcher-stamped + inode-specific fields. Keep the actual
+    // payload (body, type, creator, icon, etc.).
+    const payload = { ...rec };
+    for (const k of ["id", "path", "parent", "parentId", "writable", "modifiedAt", "name"]) {
+      delete payload[k];
+    }
+    // Backends that materialize bytes on demand (mounted ISOs, host
+    // folders) carry no blob/body/file on the record — fetch the bytes so
+    // the copy actually has content.
+    if (
+      !(payload.blob instanceof Blob) &&
+      !Array.isArray(payload.blobs) &&
+      payload.body == null &&
+      !payload.file
+    ) {
+      payload.blob = await readBlob(srcPath);
+    }
+    return write(dstPath, payload);
+  }
+
+  async function move(srcPath: string, dstPath: string) {
+    srcPath = normalize(srcPath);
+    dstPath = normalize(dstPath);
+    const srcBackend = writableBackend("move from", srcPath);
+    const dstBackend = writableBackend("move to", dstPath);
+    if (srcBackend !== dstBackend) {
+      // Cross-mount move would require copying the payload across backends.
+      // Callers that want copy semantics catch the coded EXDEV and fall
+      // back to copy() (see drop-action.js); failing loud here is better
+      // than silently doing the wrong thing.
+      throw new YoreError(`Cross-mount move not supported (${srcPath} → ${dstPath})`, "EXDEV");
+    }
+    const srcSub = subPathFor(srcBackend, srcPath);
+    const dstSub = subPathFor(dstBackend, dstPath);
+    const result = await srcBackend.fs.move!(srcSub, dstSub);
+    const entry = reshape(dstBackend, [result])[0];
+    // Enriched move event so editor apps can follow the file. id is the
+    // *same* inode on both sides (the whole point of the inode model);
+    // fromId/toId are aliases for legacy bandaid handlers.
+    const moveEvt = {
+      kind: "move",
+      from: srcPath,
+      to: dstPath,
+      id: entry.id,
+      fromId: entry.id,
+      toId: entry.id,
+    };
+    notifyChange(srcPath, moveEvt);
+    notifyChange(dstPath, moveEvt);
+    return entry;
+  }
+
+  // ── Storage-agnostic content read ────────────────────────────────────
+  // Records back their bytes in different ways depending on history and
+  // kind: static-asset (`file:` field, fetched from the dev server),
+  // IDB-blob (`blob:` field, set by OS drag-import), or inline (`body:`
+  // field — text for notes, base64 data URL for paint images).
+  //
+  // readBlob() / readURL() let callers stay storage-agnostic — Amp doesn't
+  // care whether a song came from /music/foo.mid or got dropped in as an
+  // mp3. The dispatch is centralized here so apps never reach into
+  // record fields directly.
+
+  function bodyToBlob(record: FileEntry) {
+    const body = record.body || "";
+    if (typeof body !== "string") return new Blob([]);
+    if (body.startsWith("data:")) {
+      // Parse "data:<mime>[;base64],<payload>" — base64 path covers
+      // images (Paint stores PNG as data URL); plain payload covers
+      // anything else we choose to inline later.
+      const comma = body.indexOf(",");
+      if (comma < 0) return new Blob([]);
+      const header = body.slice(5, comma);
+      const payload = body.slice(comma + 1);
+      const semi = header.lastIndexOf(";");
+      const isB64 = semi >= 0 && header.slice(semi + 1) === "base64";
+      const mime = (isB64 ? header.slice(0, semi) : header) || "application/octet-stream";
+      if (isB64) {
+        const bin = atob(payload);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return new Blob([bytes], { type: mime });
+      }
+      return new Blob([decodeURIComponent(payload)], { type: mime });
+    }
+    // Plain-text body (notes) — pick the record's mime if it carries one,
+    // otherwise default to text/plain.
+    return new Blob([body], { type: record.mime || "text/plain" });
+  }
+
+  // Return the bytes of `path` as a Blob, regardless of how the record
+  // stores them. Throws ENOENT if the path doesn't resolve.
+  //
+  // A backend may own byte materialization by implementing `fs.readBlob(sub)` —
+  // used by synthetic *device* backends where "read" computes a value fresh
+  // rather than returning stored bytes. The default path
+  // below (record → blob/file/body) is unchanged for storage backends, none of
+  // which implement fs.readBlob.
+  async function readBlob(path: string): Promise<Blob> {
+    path = normalize(path);
+    const backend = backendFor(path);
+    if (backend && typeof backend.fs.readBlob === "function") {
+      return backend.fs.readBlob(subPathFor(backend, path));
+    }
+    const rec = await read(path);
+    const parts = recordParts(rec);
+    if (parts.length) {
+      return coalesceBlob(parts, typeof rec.mime === "string" ? rec.mime : undefined);
+    }
+    if (rec.blob instanceof Blob) return rec.blob;
+    if (rec.file) {
+      const res = await fetch(rec.file);
+      if (!res.ok) throw new Error("fetch " + rec.file + " → HTTP " + res.status);
+      return res.blob();
+    }
+    return bodyToBlob(rec);
+  }
+
+  // Read a named alternate stream from a record's `forks` bag (see the
+  // header of user-fs.js — e.g. the classic Mac resource fork at
+  // forks.rsrc). Returns the Blob, or null when the record has no such
+  // fork. Generic: the VFS knows only "named byte streams"; what a given
+  // fork name means is a VFS plugin's business (sdk/system/files/internal/plugins.js).
+  async function readFork(path: string, name: string) {
+    const rec = await stat(normalize(path));
+    const forks = rec?.forks as Record<string, unknown> | undefined;
+    const fork = forks?.[name];
+    return fork instanceof Blob ? fork : null;
+  }
+
+  // Cache of live object URLs we've minted for blob-backed records, so
+  // repeated readURL(path) calls reuse the same URL until it's revoked.
+  // Keyed by record id (which survives renames). The TTL keeps memory
+  // from drifting upward when callers forget to revoke — 5 minutes is
+  // long enough for a song to play through and short enough that no
+  // reasonable workflow holds an URL longer.
+  const URL_TTL_MS = 5 * 60 * 1000;
+  const liveUrls = new Map<string, { url: string; timer: ReturnType<typeof setTimeout> | null }>(); // id → { url, timer }
+
+  function scheduleRevoke(id: string) {
+    const entry = liveUrls.get(id);
+    if (!entry) return;
+    if (entry.timer) clearTimeout(entry.timer);
+    entry.timer = setTimeout(() => {
+      URL.revokeObjectURL(entry.url);
+      liveUrls.delete(id);
+    }, URL_TTL_MS);
+  }
+
+  // Return a URL usable as src= for a media element / iframe / img.
+  // File-backed records return their static path verbatim (cheap, no
+  // memory cost); blob- and body-backed records return a managed
+  // object URL whose lifetime is bounded by URL_TTL_MS. Callers
+  // don't need to revoke — re-call readURL() to keep the URL alive.
+  async function readURL(path: string) {
+    path = normalize(path);
+    const rec = await read(path);
+    if (rec.file) return rec.file;
+    // Backends that own byte materialization (devices, mounted ISO
+    // images) have no blob/body/file on the record — mint the object URL
+    // from their readBlob().
+    const backend = backendFor(path);
+    if (backend && typeof backend.fs.readBlob === "function") {
+      const id = rec.id || path;
+      const cachedDev = liveUrls.get(id);
+      if (cachedDev) {
+        scheduleRevoke(id);
+        return cachedDev.url;
+      }
+      const url = URL.createObjectURL(await readBlob(path));
+      liveUrls.set(id, { url, timer: null });
+      scheduleRevoke(id);
+      return url;
+    }
+    // Inline data URLs (Paint) are themselves a valid src — return as-is.
+    if (typeof rec.body === "string" && rec.body.startsWith("data:")) return rec.body;
+    const id = rec.id || path;
+    const cached = liveUrls.get(id);
+    if (cached) {
+      scheduleRevoke(id);
+      return cached.url;
+    }
+    const parts = recordParts(rec);
+    const blob = parts.length
+      ? coalesceBlob(parts, typeof rec.mime === "string" ? rec.mime : undefined)
+      : rec.blob instanceof Blob
+        ? rec.blob
+        : bodyToBlob(rec);
+    const url = URL.createObjectURL(blob);
+    liveUrls.set(id, { url, timer: null });
+    scheduleRevoke(id);
+    return url;
+  }
+
+  async function remove(path: string) {
+    path = normalize(path);
+    const backend = writableBackend("remove", path);
+    const sub = subPathFor(backend, path);
+    // Capture id before delete so subscribers can identify the gone record.
+    const rec = (await backend.fs.stat(sub)) as FileEntry | null;
+    const id = rec?.id;
+    await backend.fs.remove!(sub);
+    notifyChange(path, { kind: "remove", id });
+  }
+
+  // ── Id-keyed facade ──────────────────────────────────────────────────
+  // Routes id-keyed ops to the right backend. userFS (mounted at /Home)
+  // is the only writable backend; netFS owns its prefix via ownsId.
+  // `listing:`-prefixed ids belong to the read-only staticFs backends
+  // (/Apps, /System) and are not valid for write operations — those
+  // throw EROFS-equivalent.
+  //
+  // pathFor(id) returns the current full path (mount prefix + sub-path)
+  // for an id, or null if the id is gone.
+
+  function isListingId(id: string) {
+    return typeof id === "string" && id.startsWith("listing:");
+  }
+
+  // Find the backend that owns an id. Backends with an `ownsId(id)` method
+  // (e.g. netFS — ids prefixed `netfs:`) get first pick; a single backend
+  // without `ownsId` (userFS, whose ids are bare UUIDs) is the fallback.
+  function backendForId(id: string) {
+    if (isListingId(id)) return null;
+    for (const m of MOUNTS) {
+      if (!m.fs) continue;
+      if (typeof m.fs.ownsId === "function" && m.fs.ownsId(id)) return m;
+    }
+    for (const m of MOUNTS) {
+      if (!m.fs) continue;
+      if (typeof m.fs.ownsId !== "function") return m;
+    }
+    return null;
+  }
+
+  async function statById(id: string) {
+    if (isListingId(id)) {
+      const path = id.slice("listing:".length);
+      return stat(path);
+    }
+    const backend = backendForId(id);
+    if (!backend) return null;
+    const rec = await backend.fs.statById!(id);
+    return rec ? reshape(backend, [rec])[0] : null;
+  }
+
+  async function readById(id: string) {
+    const r = await statById(id);
+    if (!r) throw new Error("ENOENT: id " + id);
+    return r;
+  }
+
+  async function writeById(id: string, record: object) {
+    if (isListingId(id)) erofs("writeById", id);
+    const backend = backendForId(id);
+    if (!backend) throw new Error("ENOENT: id " + id);
+    const result = await backend.fs.writeById!(id, record);
+    const entry = reshape(backend, [result])[0];
+    notifyChange(entry.path, { id });
+    return entry;
+  }
+
+  async function patchById(id: string, partial: object) {
+    if (isListingId(id)) erofs("patchById", id);
+    const backend = backendForId(id);
+    if (!backend) throw new Error("ENOENT: id " + id);
+    // Skip the write + watcher tick when every patched field already
+    // matches. Saves an IDB transaction and (more importantly) keeps
+    // subscribers from re-running on no-op flushes — e.g. textarea
+    // blur firing a save with the same body it loaded with.
+    if (backend.fs.readById) {
+      try {
+        const existing = await backend.fs.readById(id);
+        if (
+          existing &&
+          isNoOpPatch(existing as Record<string, unknown>, partial as Record<string, unknown>)
+        ) {
+          return reshape(backend, [existing])[0];
+        }
+      } catch {
+        /* fall through to the write */
+      }
+    }
+    const result = await backend.fs.patchById!(id, partial);
+    const entry = reshape(backend, [result])[0];
+    notifyChange(entry.path, { id });
+    return entry;
+  }
+
+  async function removeById(id: string) {
+    if (isListingId(id)) erofs("removeById", id);
+    const backend = backendForId(id);
+    if (!backend) return;
+    // Capture path before delete so subscribers know what's gone.
+    const rec = (await backend.fs.statById!(id)) as FileEntry | null;
+    if (!rec) return;
+    const path = backend.path + (rec.path === "/" ? "" : rec.path);
+    await backend.fs.removeById!(id);
+    notifyChange(path, { kind: "remove", id });
+  }
+
+  // Rename or move within the same backend by id. `name` (and optionally
+  // `parentId`) override the existing values. Id stays the same.
+  async function renameById(
+    id: string,
+    { name, parentId }: { name?: string; parentId?: string | null } = {},
+  ) {
+    if (isListingId(id)) erofs("renameById", id);
+    const backend = backendForId(id);
+    if (!backend) throw new Error("ENOENT: id " + id);
+    const before = (await backend.fs.statById!(id)) as FileEntry | null;
+    if (!before) throw new Error("ENOENT: id " + id);
+    const beforePath = backend.path + (before.path === "/" ? "" : before.path);
+    const after = await backend.fs.renameById!(id, { name, parentId });
+    const entry = reshape(backend, [after])[0];
+    const moveEvt = {
+      kind: "move",
+      from: beforePath,
+      to: entry.path,
+      id,
+      fromId: id,
+      toId: id,
+    };
+    notifyChange(beforePath, moveEvt);
+    notifyChange(entry.path, moveEvt);
+    return entry;
+  }
+
+  // ── Version history ──────────────────────────────────────────────────
+  // Backed by the userFS `versions` store (see sdk/system/files/internal/user-fs.js header).
+  // Backends opt in by implementing listVersionsById / readVersionById /
+  // restoreVersionById / deleteVersionById; everything else reports an
+  // empty history. Capture is automatic inside the backend's write paths
+  // — these entry points only read/restore/delete what's already there.
+
+  async function listVersionsById(id: string) {
+    if (isListingId(id)) return [];
+    const backend = backendForId(id);
+    if (!backend || typeof backend.fs.listVersionsById !== "function") return [];
+    return backend.fs.listVersionsById(id);
+  }
+
+  async function listVersions(path: string) {
+    const s = await stat(normalize(path));
+    if (!s) throw new Error("ENOENT: " + path);
+    return listVersionsById(s.id as string);
+  }
+
+  // Full version row ({ vid, recordId, ts, size, snapshot }) or null.
+  async function readVersionById(id: string, vid: number) {
+    if (isListingId(id)) return null;
+    const backend = backendForId(id);
+    if (!backend || typeof backend.fs.readVersionById !== "function") return null;
+    return backend.fs.readVersionById(id, vid);
+  }
+
+  // Restore a version's content onto the live record (the pre-restore
+  // state is captured as a new version first, so this is undoable).
+  async function restoreVersionById(id: string, vid: number) {
+    if (isListingId(id)) erofs("restoreVersion", id);
+    const backend = backendForId(id);
+    if (!backend || typeof backend.fs.restoreVersionById !== "function") {
+      throw new Error("ENOENT: id " + id);
+    }
+    const result = await backend.fs.restoreVersionById(id, vid);
+    const entry = reshape(backend, [result])[0];
+    notifyChange(entry.path, { id });
+    return entry;
+  }
+
+  async function deleteVersionById(id: string, vid: number) {
+    if (isListingId(id)) erofs("deleteVersion", id);
+    const backend = backendForId(id);
+    if (!backend || typeof backend.fs.deleteVersionById !== "function") return;
+    await backend.fs.deleteVersionById(id, vid);
+  }
+
+  // Path lookup for a held id. Returns the full path (with mount prefix)
+  // or null if the id is gone.
+  async function pathFor(id: string) {
+    if (isListingId(id)) return id.slice("listing:".length);
+    const backend = backendForId(id);
+    if (!backend) return null;
+    const sub = await backend.fs.pathFor!(id);
+    if (sub == null) return null;
+    return backend.path + (sub === "/" ? "" : sub);
+  }
+
+  // ── Aliases ──────────────────────────────────────────────────────────
+
+  async function mkAlias(path: string, target: string, extra = {}) {
+    path = normalize(path);
+    if (!backendFor(path)) erofs("create alias at", path);
+    return write(path, { type: "alias", target, ...extra });
+  }
+
+  // Walk an alias chain. Returns the final non-alias entry, or null if
+  // any link in the chain is missing.
+  async function resolveAlias(path: string, limit = 8) {
+    let cur = await stat(path);
+    while (cur && cur.type === "alias" && limit-- > 0) {
+      cur = await stat(cur.target as string);
+    }
+    return cur;
+  }
+
+  // ── Trash ────────────────────────────────────────────────────────────
+  // Trashing preserves the original path inside the trash entry so restore
+  // works. Naming under /Home/Trash uses the original basename; if a
+  // collision occurs we suffix " (N)".
+
+  const TRASH = "/Home/Trash";
+
+  async function uniqueName(parent: string, base: string) {
+    let candidate = base;
+    let n = 1;
+    while (await stat(parent + "/" + candidate)) {
+      n++;
+      candidate = base.includes(".") ? base.replace(/(\.[^.]+)$/, ` (${n})$1`) : base + ` (${n})`;
+    }
+    return candidate;
+  }
+
+  async function moveToTrash(path: string) {
+    path = normalize(path);
+    const rec = await read(path);
+    const base = basename(path);
+    const name = await uniqueName(TRASH, base);
+    const dst = TRASH + "/" + name;
+    // For aliases, resolve the target's icon once at trash-time and bake
+    // it into the trash record. Filer's renderer doesn't follow aliases
+    // at display time (the desktop does); without this, trashed aliases
+    // render as the generic mini-window glyph instead of their proper
+    // icon. We also drop the desktop {x, y} since they're meaningless
+    // inside the trash listing.
+    let icon = rec.icon;
+    if (!icon && rec.type === "alias" && rec.target) {
+      try {
+        const target = await stat(rec.target);
+        icon = target?.icon || null;
+      } catch {
+        /* keep null */
+      }
+    }
+    // Trash is just a move under the hood, so route through move() —
+    // gets us the kind:'move' subscribe event with the file's stable
+    // id for free. Patch the icon (computed above) + originalPath after
+    // the move lands. x/y are harmless on the trash record (Filer
+    // ignores them in flow layout) so we don't bother stripping them.
+    await move(path, dst);
+    await patch(dst, { icon, originalPath: path });
+    return dst;
+  }
+
+  async function restoreFromTrash(trashPath: string) {
+    const rec = await read(trashPath);
+    const dst = rec.originalPath || "/Home/Desktop/" + basename(trashPath);
+    // If something already exists at the original path, restore alongside.
+    let target = dst;
+    if (await stat(target)) {
+      const parent = dirname(target);
+      const name = await uniqueName(parent, basename(target));
+      target = parent + "/" + name;
+    }
+    // Restore is a move, not write+remove — the inode survives, so open
+    // editors holding the id keep working and the record's attached
+    // version history rides back out of the trash with it.
+    await move(trashPath, target);
+    await patch(target, { originalPath: null });
+    return target;
+  }
+
+  async function emptyTrash() {
+    const items = await list(TRASH);
+    for (const it of items) await remove(it.path as string);
+  }
+
+  // ── Init / default seed ──────────────────────────────────────────────
+  // Idempotent: ensures the user folders exist + seeds /Home/Desktop on
+  // first boot. Subsequent boots leave the desktop alone, even if the
+  // registry changed (new apps surface only via the Start menu).
+
+  // Always go through mkdir (which routes to the backend's idempotent
+  // mkdir). Gating on stat() would skip mkdir for synthetic intermediate
+  // folders that the dispatcher reports as existing even though the
+  // backend has no record for them, leaving subsequent ensureFolder calls
+  // on children to ENOENT on the missing parent in the backend.
+  async function ensureFolder(
+    path: string,
+    opts?: { icon?: string | { base: string; inside: string } },
+  ) {
+    await mkdir(path, opts);
+  }
+
+  // Shorthand for the composited "folder containing app X" icon spec.
+  // Exported so each app can stamp its own data folder on launch via
+  // mkdir(path, { icon: appFolderIcon('px-X') }) — see /Home/Library and
+  // /Home/Documents subfolders owned by Mail, Calendar, Cards, Stickies,
+  // and the document apps. The seed below stays out of per-app layout.
+  async function init() {
+    await userFs.init();
+    await ensureFolder("/Home/Desktop", { icon: appFolderIcon("px-grid-2x2") });
+    await ensureFolder("/Home/Documents", { icon: appFolderIcon("px-file-text") });
+    await ensureFolder("/Home/Music");
+    await ensureFolder("/Home/Movies");
+    await ensureFolder("/Home/Games", { icon: appFolderIcon("px-gamepad") });
+    await ensureFolder("/Home/Shared", { icon: appFolderIcon("px-users") });
+    await ensureFolder("/Home/Sync", { icon: appFolderIcon("px-sync") });
+    await ensureFolder("/Home/Trash", { icon: "px-trash" });
+    // /Home/Library — conventional umbrella for app data
+    // (Mail/Calendar/Cards) plus the taskbar's pinned-app list. It is normal
+    // user-owned /Home content: Filer may rename, move, or delete anything in
+    // it. The folder remains conventionally hidden from PC's top-level view.
+    //
+    // App-owned subfolders here (Library/Mail, Library/Page, …) are NOT
+    // seeded — each owning app creates and icons its own folder on launch
+    // via mkdir(path, { icon: appFolderIcon('px-X') }). Existing users
+    // see their folder icon update on the next launch of each app.
+    await ensureFolder("/Home/Library", { icon: "px-library" });
+    // Migrate legacy top-level system folders into /Home/Library. The
+    // owning apps stamp their icons on next launch; we just need the
+    // data to be in place at the new path.
+    for (const [legacy, modern] of [
+      ["/Home/Mail", "/Home/Library/Mail"],
+      ["/Home/Calendar", "/Home/Library/Calendar"],
+      ["/Home/Cards", "/Home/Library/Cards"],
+      ["/Home/Quick Launch", "/Home/Library/Launcher"],
+    ]) {
+      try {
+        const src = await stat(legacy);
+        if (!src) continue;
+        const dst = await stat(modern);
+        if (dst) continue;
+        await move(legacy, modern);
+      } catch (err) {
+        console.warn("[vfs] /Home/Library migration failed:", legacy, "→", modern, err);
+      }
+    }
+    // Launcher + Startup are system-owned (populated by system-defaults,
+    // not a single app), so they're seeded here with their icons.
+    await ensureFolder("/Home/Library/Launcher", { icon: appFolderIcon("px-zap") });
+    await ensureFolder("/Home/Library/Startup", { icon: appFolderIcon("px-power") });
+    // One-time cleanup: the original net-fs model exposed a single hard-
+    // coded `/Home/Drop Box` as the writable inbox. The current model
+    // (per-host sharedPaths, default `/Shared`) has replaced it. If the
+    // legacy folder exists and is empty, drop it. Non-empty Drop Boxes
+    // are left alone so the user can rescue anything inside.
+    try {
+      const items = await list("/Home/Drop Box");
+      if (items.length === 0) await remove("/Home/Drop Box");
+    } catch {
+      /* never existed — fine */
+    }
+  }
+
+  // Convenience aggregate for callers that want the whole API as one object.
+  const vfs = {
+    init,
+    list,
+    stat,
+    read,
+    readBlob,
+    readURL,
+    readFork,
+    isWritablePath,
+    mount,
+    unmount,
+    isEjectable,
+    write,
+    openWrite,
+    storageQuotaShortfall,
+    mkdir,
+    patch,
+    move,
+    rename,
+    remove,
+    copy,
+    mkAlias,
+    resolveAlias,
+    moveToTrash,
+    restoreFromTrash,
+    emptyTrash,
+    watch,
+    invalidate,
+    // Id-keyed: editors hold these across renames.
+    statById,
+    readById,
+    writeById,
+    patchById,
+    removeById,
+    renameById,
+    pathFor,
+    // Version history.
+    listVersions,
+    listVersionsById,
+    readVersionById,
+    restoreVersionById,
+    deleteVersionById,
+  };
+
+  let disposed = false;
+  let disposePromise: Promise<void> | null = null;
+  const activeOperations = new Set<Promise<unknown>>();
+  const assertLive = () => {
+    if (disposed) throw new Error("VFS instance is disposed");
+  };
+  const live =
+    <Args extends unknown[], Result>(operation: (...args: Args) => Result) =>
+    (...args: Args): Result => {
+      assertLive();
+      let finishOwnership!: () => void;
+      const ownership = new Promise<void>((resolve) => {
+        finishOwnership = resolve;
+      });
+      activeOperations.add(ownership);
+      const releaseOwnership = () => {
+        activeOperations.delete(ownership);
+        finishOwnership();
+      };
+      try {
+        const result = operation(...args);
+        if (!result || typeof (result as unknown as PromiseLike<unknown>).then !== "function") {
+          releaseOwnership();
+          return result;
+        }
+        return Promise.resolve(result).finally(releaseOwnership) as Result;
+      } catch (error) {
+        releaseOwnership();
+        throw error;
+      }
+    };
+
+  const exposed = Object.freeze({
+    init: live(vfs.init),
+    list: live(vfs.list),
+    stat: live(vfs.stat),
+    read: live(vfs.read),
+    readBlob: live(vfs.readBlob),
+    readURL: live(vfs.readURL),
+    readFork: live(vfs.readFork),
+    isWritablePath: live(vfs.isWritablePath),
+    isSharedPath: live(isSharedPath),
+    listMounts: live(listMounts),
+    mount: live(vfs.mount),
+    unmount: live(vfs.unmount),
+    isEjectable: live(vfs.isEjectable),
+    write: live(vfs.write),
+    openWrite: live(vfs.openWrite),
+    storageQuotaShortfall: live(vfs.storageQuotaShortfall),
+    mkdir: live(vfs.mkdir),
+    patch: live(vfs.patch),
+    move: live(vfs.move),
+    rename: live(vfs.rename),
+    remove: live(vfs.remove),
+    copy: live(vfs.copy),
+    mkAlias: live(vfs.mkAlias),
+    resolveAlias: live(vfs.resolveAlias),
+    moveToTrash: live(vfs.moveToTrash),
+    restoreFromTrash: live(vfs.restoreFromTrash),
+    emptyTrash: live(vfs.emptyTrash),
+    uniqueName: live(uniqueName),
+    watch: live(vfs.watch),
+    invalidate: live(vfs.invalidate),
+    statById: live(vfs.statById),
+    readById: live(vfs.readById),
+    writeById: live(vfs.writeById),
+    patchById: live(vfs.patchById),
+    removeById: live(vfs.removeById),
+    renameById: live(vfs.renameById),
+    pathFor: live(vfs.pathFor),
+    listVersions: live(vfs.listVersions),
+    listVersionsById: live(vfs.listVersionsById),
+    readVersionById: live(vfs.readVersionById),
+    restoreVersionById: live(vfs.restoreVersionById),
+    deleteVersionById: live(vfs.deleteVersionById),
+    dispose() {
+      if (disposePromise) return disposePromise;
+      disposed = true;
+      subscribers.clear();
+      disposePromise = Promise.resolve().then(async () => {
+        const failures: unknown[] = [];
+        // Every admitted operation publishes its ownership ticket before it
+        // can call observable code. With admission closed above, this drain
+        // covers the complete set of operations that can still create URLs,
+        // writers, or mounts.
+        await Promise.allSettled(activeOperations);
+        const writers = await Promise.allSettled(
+          [...liveWriters.values()].map(async (writer) => writer.close()),
+        );
+        for (const result of writers)
+          if (result.status === "rejected") failures.push(result.reason);
+        for (const { url, timer } of liveUrls.values()) {
+          if (timer) clearTimeout(timer);
+          try {
+            URL.revokeObjectURL(url);
+          } catch (error) {
+            failures.push(error);
+          }
+        }
+        liveUrls.clear();
+        try {
+          broadcastOwner?.dispose();
+        } catch (error) {
+          failures.push(error);
+        }
+        // Snapshot only after admitted operations and writers have drained:
+        // a synchronous mount accepted before disposal owns its backend even
+        // when its notification callback initiates disposal reentrantly.
+        const backends = new Set(MOUNTS.map(({ fs }) => fs));
+        const backendResults = await Promise.allSettled(
+          [...backends].map(async (backend) => backend.dispose?.()),
+        );
+        for (const result of backendResults)
+          if (result.status === "rejected") failures.push(result.reason);
+        if (failures.length) throw new AggregateError(failures, "VFS instance disposal failed");
+      });
+      return disposePromise;
+    },
+  });
+  return exposed;
+}
+
+export type VfsInstance = ReturnType<typeof createVfsInstance>;
+export type AppVfs = Pick<
+  typeof Files,
+  | "list"
+  | "stat"
+  | "read"
+  | "readBlob"
+  | "readURL"
+  | "readFork"
+  | "isWritablePath"
+  | "isSharedPath"
+  | "listMounts"
+  | "isEjectable"
+  | "write"
+  | "openWrite"
+  | "storageQuotaShortfall"
+  | "mkdir"
+  | "patch"
+  | "move"
+  | "rename"
+  | "remove"
+  | "copy"
+  | "mkAlias"
+  | "resolveAlias"
+  | "moveToTrash"
+  | "restoreFromTrash"
+  | "emptyTrash"
+  | "uniqueName"
+  | "watch"
+  | "statById"
+  | "readById"
+  | "writeById"
+  | "patchById"
+  | "removeById"
+  | "renameById"
+  | "pathFor"
+  | "listVersions"
+  | "listVersionsById"
+  | "readVersionById"
+  | "restoreVersionById"
+  | "deleteVersionById"
+>;
+
+/** Project the existing VFS vocabulary into the app-facing capability. The
+ * owning composition retains init/dispose; those properties do not exist on
+ * the returned object (this is not merely a TypeScript omission). */
+export function applicationVfs(instance: VfsInstance): AppVfs {
+  const {
+    init: _init,
+    dispose: _dispose,
+    mount: _mount,
+    unmount: _unmount,
+    invalidate: _invalidate,
+    ...operations
+  } = instance;
+  return Object.freeze(operations);
+}

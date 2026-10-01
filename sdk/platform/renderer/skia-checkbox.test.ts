@@ -256,7 +256,7 @@ test("right, middle, and secondary-touch pointers do not activate checks", () =>
     }
     expect(host.root.isChecked()).toBe(false);
     expect(host.tree.focus).toBeNull();
-    expect(phases).toEqual(["down", "up", "down", "up", "down", "up"]);
+    expect(phases).toEqual(["enter", "down", "up", "down", "up", "down", "up"]);
   } finally {
     host.dispose();
   }

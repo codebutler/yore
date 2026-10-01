@@ -1,3 +1,5 @@
+import type { UiEnvironmentServices } from "../sdk/platform/ui-environment.ts";
+type SeedAssets = UiEnvironmentServices["assets"];
 // First-boot "what does a fresh install look like" policy. Owns the
 // default desktop layout and Quick Launch pins — system-wide curation,
 // not the responsibility of any single app. App-owned content (e.g.
@@ -546,12 +548,14 @@ web server.*
 // boots; user-deleted seed entries get re-added if the seed version is
 // bumped (i.e. the dev shipped a refresh).
 async function seedFromManifest({
+  assets,
   url,
   folder: _folder,
   versionKey,
   version,
   makeRecord,
 }: {
+  assets: SeedAssets;
   url: string;
   folder: string;
   versionKey: string;
@@ -564,11 +568,10 @@ async function seedFromManifest({
   if (stored === version) return;
   let manifest;
   try {
-    const res = await fetch(url);
-    if (!res.ok) return;
-    manifest = await res.json();
+    const bytes = await assets.read(url);
+    manifest = JSON.parse(new TextDecoder().decode(bytes));
   } catch (err) {
-    console.warn("[system-defaults] manifest fetch failed:", url, err);
+    console.warn("[system-defaults] manifest read failed:", url, err);
     return;
   }
   if (!Array.isArray(manifest)) return;
@@ -588,7 +591,7 @@ async function seedFromManifest({
   }
 }
 
-async function seedMusic() {
+async function seedMusic(assets: SeedAssets) {
   // v1 seed records stored `file: 'foo.mid'` (no folder prefix), which
   // broke vfs.readBlob — `fetch('foo.mid')` resolves to the page root,
   // not music/. v2 records carry the full `music/foo.mid` path. Patch
@@ -605,6 +608,7 @@ async function seedMusic() {
     console.warn("[system-defaults] music file prefix migration failed:", err);
   }
   await seedFromManifest({
+    assets,
     url: "music/manifest.json",
     folder: "/Home/Music",
     versionKey: MUSIC_SEED_VERSION_KEY,
@@ -625,8 +629,9 @@ async function seedMusic() {
   });
 }
 
-async function seedMovies() {
+async function seedMovies(assets: SeedAssets) {
   await seedFromManifest({
+    assets,
     url: "movies/manifest.json",
     folder: "/Home/Movies",
     versionKey: MOVIES_SEED_VERSION_KEY,
@@ -647,8 +652,9 @@ async function seedMovies() {
 // Seed starter documents into /Home/Documents from documents/manifest.json
 // — same data-driven path as the Music and Movies libraries. File-backed:
 // the bytes ship as static assets and are fetched on open via vfs.readBlob.
-async function seedDocuments() {
+async function seedDocuments(assets: SeedAssets) {
   await seedFromManifest({
+    assets,
     url: "documents/manifest.json",
     folder: "/Home/Documents",
     versionKey: DOCUMENTS_SEED_VERSION_KEY,
@@ -673,8 +679,9 @@ async function seedDocuments() {
 // "text" (the game's license/readme — Anguna's license requires the
 // text to ship alongside the binary, so they're real files in the
 // folder, not just repo paperwork).
-async function seedGames() {
+async function seedGames(assets: SeedAssets) {
   await seedFromManifest({
+    assets,
     url: "roms/manifest.json",
     folder: "/Home/Games",
     versionKey: GAMES_SEED_VERSION_KEY,
@@ -870,7 +877,7 @@ async function migrateRenamedAppAliases() {
 
 // Run after initVFS() so the target folders exist. Idempotent and
 // version-gated — safe to call on every boot.
-export async function seedSystemDefaults() {
+export async function seedSystemDefaults(assets: SeedAssets) {
   await migrateTypes();
   await migrateRenamedAppAliases();
   await seedDesktop();
@@ -879,10 +886,10 @@ export async function seedSystemDefaults() {
   await seedStartup();
   await seedShared();
   await seedSite();
-  await seedMusic();
-  await seedMovies();
-  await seedDocuments();
-  await seedGames();
+  await seedMusic(assets);
+  await seedMovies(assets);
+  await seedDocuments(assets);
+  await seedGames(assets);
   await backfillDesktopAliases();
   await reconcileDesktop();
 }

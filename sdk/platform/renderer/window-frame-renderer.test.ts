@@ -39,6 +39,27 @@ test("window frame styles retain shared chrome rules", () => {
   content: none;
 }`,
   );
+  expect(WINDOW_FRAME_CSS).toContain(`.yore-window.maximized {
+  border-width: 0 !important;
+  box-shadow: none !important;
+}`);
+  expect(WINDOW_FRAME_CSS).toContain(
+    `.yore-window.maximized > ${WINDOW_BODY_HOST_SELECTOR}::after {
+  content: none;
+}`,
+  );
+});
+
+test("maximize morphs resize the live frame instead of scaling a snapshot", async () => {
+  const effects = await Bun.file(new URL("./dom-window-effects.ts", import.meta.url)).text();
+  const morph = effects.slice(
+    effects.indexOf("async function morphResize"),
+    effects.indexOf("function wobble"),
+  );
+  expect(morph).toContain("runFrameResizeAnimation");
+  expect(morph).not.toContain("captureWindow");
+  expect(morph).not.toContain("visibility");
+  expect(morph).not.toContain("scale(");
 });
 
 test("resize grip and body edge paint from frame defaults, not stylesheet art", () => {

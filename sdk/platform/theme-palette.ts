@@ -106,6 +106,16 @@ export const THEME_PALETTES = {
 export type AccentId = keyof typeof THEME_PALETTES.light.accents;
 export const ACCENT_IDS = Object.keys(THEME_PALETTES.light.accents) as AccentId[];
 
+/** Shared interpretation of persisted/host-provided appearance values. */
+export function themeAccent(value: string | null): AccentId {
+  return ACCENT_IDS.find((id) => id === value) ?? "blue";
+}
+
+export function themePreferences(dark: boolean, reducedMotion: boolean, accent: AccentId) {
+  const colorScheme: ThemeMode = dark ? "dark" : "light";
+  return Object.freeze({ palette: themePalette(colorScheme, accent), colorScheme, reducedMotion });
+}
+
 export type ThemeSurfaces = {
   readonly window: Rgb;
   readonly background: Rgb;

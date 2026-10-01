@@ -77,6 +77,15 @@ export const EngineSurfaceDesign: DesignerControl = {
       default: "any",
     },
     {
+      key: "empty",
+      label: "Empty Text",
+      description: 'The note shown while it has no program ("" shows none).',
+      kind: "text",
+      setter: "empty",
+      reader: "getEmpty",
+      default: "Not running",
+    },
+    {
       key: "enabled",
       label: "Enabled",
       description:

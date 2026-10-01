@@ -1,0 +1,581 @@
+import type { Window } from "../../../gui/toolkit.ts";
+import type {
+  DesktopInputAdmission,
+  DesktopKeyboardIngress,
+  DesktopKeySample,
+  DesktopInputRootReceipt,
+  DesktopInputRoots,
+  DesktopPointerSample,
+  DesktopWheelSample,
+} from "../../../platform/desktop-input-routing.ts";
+import type { KeyDispatchResult } from "../../../platform/keyboard.ts";
+import type { DesktopWindowRegistration } from "./desktop-window-system.ts";
+import { DesktopWindowSystem } from "./desktop-window-system.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
+
+const MAX_HIT_RESTARTS = 8;
+
+interface InputTarget {
+  readonly window: Window | null;
+  readonly registration: DesktopWindowRegistration | null;
+  readonly root: DesktopInputRootReceipt;
+}
+
+interface PointerRoute {
+  readonly target: InputTarget | null;
+  buttons: number;
+}
+
+interface HoverRoute {
+  readonly target: InputTarget;
+}
+
+type HitResult =
+  | { readonly status: "hit"; readonly target: InputTarget }
+  | { readonly status: "miss" }
+  | { readonly status: "stale" };
+
+function pointerId(sample: DesktopPointerSample): number {
+  const id = sample.pointerId ?? 1;
+  if (!Number.isSafeInteger(id) || id < 0)
+    throw new Error("Desktop pointer id must be a non-negative safe integer");
+  return id;
+}
+
+function validatePointer(sample: DesktopPointerSample): void {
+  if (![sample.x, sample.y].every(Number.isFinite))
+    throw new Error("Desktop pointer coordinates must be finite");
+  pointerId(sample);
+  if (sample.button !== undefined && (!Number.isSafeInteger(sample.button) || sample.button < 0))
+    throw new Error("Desktop pointer button must be a non-negative safe integer");
+  if (sample.buttons !== undefined && (!Number.isSafeInteger(sample.buttons) || sample.buttons < 0))
+    throw new Error("Desktop pointer buttons must be a non-negative safe integer mask");
+  if (sample.pressure !== undefined && !Number.isFinite(sample.pressure))
+    throw new Error("Desktop pointer pressure must be finite");
+}
+
+function validateWheel(sample: DesktopWheelSample): void {
+  if (![sample.x, sample.y, sample.deltaX, sample.deltaY].every(Number.isFinite))
+    throw new Error("Desktop wheel values must be finite");
+  if (sample.unit === "line" && (!Number.isFinite(sample.lineStep) || (sample.lineStep ?? 0) <= 0))
+    throw new Error("Desktop line wheel input requires a positive finite line step");
+}
+
+function validateKey(sample: DesktopKeySample): void {
+  if (sample.kind !== "down" && sample.kind !== "up")
+    throw new Error("Desktop key kind must be down or up");
+  if (typeof sample.key !== "string" || typeof sample.code !== "string")
+    throw new Error("Desktop key and code must be strings");
+  if (!sample.key && !sample.code) throw new Error("Desktop key requires a key or code identity");
+  if (!Number.isSafeInteger(sample.keyCode) || sample.keyCode < 0)
+    throw new Error("Desktop keyCode must be a non-negative safe integer");
+  if (!Number.isSafeInteger(sample.location) || sample.location < 0 || sample.location > 3)
+    throw new Error("Desktop key location must be an integer from 0 through 3");
+  if (typeof sample.repeat !== "boolean" || typeof sample.composing !== "boolean")
+    throw new Error("Desktop key repeat and composing values must be boolean");
+  if (sample.kind === "up" && sample.repeat)
+    throw new Error("Desktop key-up cannot be a repeat sample");
+  if (
+    !sample.modifiers ||
+    !["shift", "alt", "ctrl", "meta"].every(
+      (name) => typeof sample.modifiers[name as keyof typeof sample.modifiers] === "boolean",
+    )
+  )
+    throw new Error("Desktop key modifiers must be boolean");
+}
+
+function buttonMask(button: number | undefined): number {
+  return button === 2 ? 2 : button === 1 ? 4 : 1;
+}
+
+function nextButtons(sample: DesktopPointerSample, previous: number): number {
+  if (sample.buttons !== undefined) return sample.buttons;
+  if (sample.type === "cancel") return 0;
+  if (sample.type === "down") return previous | buttonMask(sample.button);
+  if (sample.type === "up") return previous & ~buttonMask(sample.button);
+  return previous;
+}
+
+function inside(
+  x: number,
+  y: number,
+  rect: {
+    readonly left: number;
+    readonly top: number;
+    readonly right: number;
+    readonly bottom: number;
+  },
+): boolean {
+  return x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
+}
+
+function throwFailures(failures: unknown[], message: string): void {
+  if (failures.length === 1) throw failures[0];
+  if (failures.length > 1) throw new AggregateError(failures, message);
+}
+
+/** Shared semantic pointer/wheel/key routing for one desktop composition.
+ * Transport admission is supplied per event and never becomes stream state. */
+export class DesktopInputRouter {
+  readonly #roots: DesktopInputRoots;
+  readonly #windows: DesktopWindowSystem;
+  readonly #keyboard: DesktopKeyboardIngress;
+  readonly #pointerRoutes = new Map<number, PointerRoute>();
+  readonly #hoverRoutes = new Map<number, HoverRoute>();
+  readonly #pointerOperations = new Map<number, object>();
+  readonly #releaseRetirement: () => void;
+  #keyAdmissionOperation: object | null = null;
+  #stateRevision = 0;
+  #blocked = false;
+  #recovering = false;
+  #disposed = false;
+
+  constructor(
+    roots: DesktopInputRoots,
+    windows: DesktopWindowSystem,
+    keyboard: DesktopKeyboardIngress,
+  ) {
+    this.#roots = roots;
+    this.#windows = windows;
+    this.#keyboard = keyboard;
+    this.#releaseRetirement = roots.onRootRetiring((root) => this.#retireRoot(root));
+  }
+
+  pointer(sample: DesktopPointerSample, admission: DesktopInputAdmission): boolean {
+    this.#assertLive();
+    validatePointer(sample);
+    if (this.#blocked || !admission.current()) return false;
+    const id = pointerId(sample);
+    if (sample.type === "cancel") {
+      this.cancelPointer(id);
+      return true;
+    }
+    const operation = {};
+    this.#pointerOperations.set(id, operation);
+    try {
+      const existing = this.#pointerRoutes.get(id);
+      if (existing) return this.#continuePointer(existing, id, sample, admission, operation);
+      if (sample.type === "down") return this.#beginPointer(id, sample, admission, operation);
+      if (sample.type === "up") return false;
+      return this.#hover(id, sample, admission, operation);
+    } finally {
+      if (this.#pointerOperations.get(id) === operation) this.#pointerOperations.delete(id);
+    }
+  }
+
+  wheel(sample: DesktopWheelSample, admission: DesktopInputAdmission): boolean {
+    this.#assertLive();
+    validateWheel(sample);
+    if (this.#blocked || !admission.current()) return false;
+    const hit = this.#hit(sample.x, sample.y, admission);
+    if (hit.status !== "hit" || !this.#targetCurrent(hit.target) || !admission.current())
+      return false;
+    return hit.target.root.wheel(sample);
+  }
+
+  key(sample: DesktopKeySample, admission: DesktopInputAdmission): KeyDispatchResult | null {
+    this.#assertLive();
+    validateKey(sample);
+    if (this.#blocked) return null;
+    const operation = {};
+    const revision = this.#stateRevision;
+    this.#keyAdmissionOperation = operation;
+    try {
+      if (!admission.current()) return null;
+      if (
+        this.#disposed ||
+        this.#blocked ||
+        this.#recovering ||
+        this.#stateRevision !== revision ||
+        this.#keyAdmissionOperation !== operation
+      )
+        return null;
+      return this.#keyboard.dispatch(sample);
+    } finally {
+      if (this.#keyAdmissionOperation === operation) this.#keyAdmissionOperation = null;
+    }
+  }
+
+  /** Physical capture loss for one pointer. No hit test or fabricated sample. */
+  cancelPointer(id: number): void {
+    this.#assertLive();
+    if (!Number.isSafeInteger(id) || id < 0)
+      throw new Error("Desktop pointer id must be a non-negative safe integer");
+    this.#pointerOperations.delete(id);
+    const roots: DesktopInputRootReceipt[] = [];
+    const route = this.#pointerRoutes.get(id);
+    if (route) {
+      this.#pointerRoutes.delete(id);
+      if (route.target) roots.push(route.target.root);
+    }
+    const hover = this.#hoverRoutes.get(id);
+    if (hover) {
+      this.#hoverRoutes.delete(id);
+      if (!roots.includes(hover.target.root)) roots.push(hover.target.root);
+    }
+    const failures: unknown[] = [];
+    for (const root of roots)
+      try {
+        this.#roots.cancelPointer(root, id);
+      } catch (error) {
+        failures.push(error);
+      }
+    throwFailures(failures, "Desktop pointer cancellation failed");
+  }
+
+  /** Geometry/session recovery barrier. Exact old routes are removed before
+   * renderer callbacks; publication runs only after complete batch cleanup.
+   * A caller may acknowledge transport recovery only after this returns. */
+  recoverGeometry<T>(publishGeometry: () => T): T {
+    this.#assertLive();
+    if (this.#recovering) throw new Error("Desktop input recovery is already in progress");
+    this.#stateRevision++;
+    this.#keyAdmissionOperation = null;
+    this.#recovering = true;
+    this.#blocked = true;
+    this.#pointerOperations.clear();
+    const failures: unknown[] = [];
+    let keyboardCancellation: ReturnType<DesktopKeyboardIngress["captureCancellation"]> | null =
+      null;
+    try {
+      // This detaches entry-time broker routes without callbacks. The roots
+      // contract makes snapshot callback-free so neither authority can acquire
+      // mismatched replacement state between these two exact captures.
+      keyboardCancellation = this.#keyboard.captureCancellation();
+    } catch (error) {
+      failures.push(error);
+    }
+    let snapshot: ReturnType<DesktopInputRoots["snapshot"]> | null = null;
+    try {
+      snapshot = this.#roots.snapshot();
+    } catch (error) {
+      failures.push(error);
+    }
+    const pointerRoutes = [...this.#pointerRoutes];
+    const hoverRoutes = [...this.#hoverRoutes];
+    for (const [id, route] of pointerRoutes)
+      if (this.#pointerRoutes.get(id) === route) this.#pointerRoutes.delete(id);
+    for (const [id, route] of hoverRoutes)
+      if (this.#hoverRoutes.get(id) === route) this.#hoverRoutes.delete(id);
+    if (snapshot)
+      try {
+        this.#roots.cancelSession(snapshot.roots);
+      } catch (error) {
+        failures.push(error);
+      }
+    let rendererCallbackCancellation: ReturnType<
+      DesktopKeyboardIngress["captureCancellation"]
+    > | null = null;
+    try {
+      // Renderer cancellation may invoke application focus/input callbacks.
+      // Detach sequences admitted there before retiring the old broker routes:
+      // a same-widget down can otherwise reuse an old semantic operation and
+      // leave a live broker route after that old operation is retired.
+      rendererCallbackCancellation = this.#keyboard.captureCancellation();
+    } catch (error) {
+      failures.push(error);
+    }
+    if (keyboardCancellation)
+      try {
+        // Renderer cleanup runs first so focus/held-key callbacks cannot reach
+        // an entry-time sequence. Replacements acquired by this finisher are
+        // newer than both callback-free captures and remain live.
+        keyboardCancellation.finish();
+      } catch (error) {
+        failures.push(error);
+      }
+    if (rendererCallbackCancellation)
+      try {
+        rendererCallbackCancellation.finish();
+      } catch (error) {
+        failures.push(error);
+      }
+    if (failures.length) {
+      // Fail closed: publication and therefore transport acknowledgement do not run.
+      this.#recovering = false;
+      throwFailures(failures, "Desktop input recovery failed");
+    }
+    if (this.#disposed) {
+      this.#recovering = false;
+      throw new Error("Desktop input router was disposed during recovery");
+    }
+    try {
+      const result = publishGeometry();
+      if (this.#disposed || !this.#recovering || !this.#blocked)
+        throw new Error("Desktop input router changed lifetime during geometry publication");
+      this.#blocked = false;
+      this.#recovering = false;
+      return result;
+    } catch (error) {
+      this.#blocked = true;
+      this.#recovering = false;
+      throw error;
+    }
+  }
+
+  dispose(): void {
+    if (this.#disposed) return;
+    this.#stateRevision++;
+    this.#keyAdmissionOperation = null;
+    this.#disposed = true;
+    this.#blocked = true;
+    const failures: unknown[] = [];
+    let keyboardCancellation: ReturnType<DesktopKeyboardIngress["captureCancellation"]> | null =
+      null;
+    try {
+      keyboardCancellation = this.#keyboard.captureCancellation();
+    } catch (error) {
+      failures.push(error);
+    }
+    try {
+      this.#releaseRetirement();
+    } catch (error) {
+      failures.push(error);
+    }
+    let snapshot: ReturnType<DesktopInputRoots["snapshot"]> | null = null;
+    try {
+      snapshot = this.#roots.snapshot();
+    } catch (error) {
+      failures.push(error);
+    }
+    this.#pointerRoutes.clear();
+    this.#hoverRoutes.clear();
+    this.#pointerOperations.clear();
+    if (snapshot)
+      try {
+        this.#roots.cancelSession(snapshot.roots);
+      } catch (error) {
+        failures.push(error);
+      }
+    if (keyboardCancellation)
+      try {
+        keyboardCancellation.finish();
+      } catch (error) {
+        failures.push(error);
+      }
+    throwFailures(failures, "Desktop input router disposal failed");
+  }
+
+  #beginPointer(
+    id: number,
+    sample: DesktopPointerSample,
+    admission: DesktopInputAdmission,
+    operation: object,
+  ): boolean {
+    const buttons = nextButtons(sample, 0);
+    const ownsOperation = () => this.#pointerOperations.get(id) === operation;
+    const hit = this.#hit(sample.x, sample.y, admission, ownsOperation);
+    if (hit.status === "stale" || !admission.current() || this.#blocked || !ownsOperation())
+      return false;
+    const target = hit.status === "hit" ? hit.target : null;
+    if (target) {
+      const activation = target.window ? this.#windows.bringToFront(target.window) : null;
+      if (
+        (target.window !== null && !activation?.current()) ||
+        !this.#targetCurrent(target) ||
+        !admission.current() ||
+        this.#blocked ||
+        !ownsOperation()
+      )
+        return false;
+      let frame;
+      try {
+        frame = target.root.measure();
+      } catch (error) {
+        if (!this.#targetCurrent(target) || !admission.current() || !ownsOperation()) return false;
+        throw error;
+      }
+      if (
+        !frame.current() ||
+        !frame.visible ||
+        !inside(sample.x, sample.y, frame.rect) ||
+        !this.#targetCurrent(target) ||
+        !admission.current() ||
+        !ownsOperation()
+      )
+        return false;
+    }
+    if (!ownsOperation()) return false;
+    const route: PointerRoute = { target, buttons };
+    this.#pointerRoutes.set(id, route);
+    if (!target) return false;
+    try {
+      const handled = target.root.pointer({ ...sample, pointerId: id, buttons });
+      if (ownsOperation() && this.#pointerRoutes.get(id) === route && buttons === 0)
+        this.#pointerRoutes.delete(id);
+      return handled;
+    } catch (error) {
+      // Root delivery is transactional: it retires only its failed mechanical
+      // acquisition before throwing. Never cancel a callback-owned replacement.
+      if (this.#pointerRoutes.get(id) === route) this.#pointerRoutes.delete(id);
+      throw error;
+    }
+  }
+
+  #continuePointer(
+    route: PointerRoute,
+    id: number,
+    sample: DesktopPointerSample,
+    admission: DesktopInputAdmission,
+    operation: object,
+  ): boolean {
+    const ownsOperation = () => this.#pointerOperations.get(id) === operation;
+    const buttons = nextButtons(sample, route.buttons);
+    const terminal = sample.type === "up" && buttons === 0;
+    if (!route.target) {
+      if (!ownsOperation()) return false;
+      if (terminal && this.#pointerRoutes.get(id) === route) this.#pointerRoutes.delete(id);
+      else if (this.#pointerRoutes.get(id) === route) route.buttons = buttons;
+      return false;
+    }
+    if (!ownsOperation()) return false;
+    if (!admission.current()) return false;
+    if (!this.#targetCurrent(route.target)) {
+      if (this.#pointerRoutes.get(id) === route) this.#pointerRoutes.delete(id);
+      this.#roots.cancelPointer(route.target.root, id);
+      return false;
+    }
+    if (terminal) this.#pointerRoutes.delete(id);
+    else route.buttons = buttons;
+    try {
+      return route.target.root.pointer({ ...sample, pointerId: id, buttons });
+    } catch (error) {
+      if (this.#pointerRoutes.get(id) === route) this.#pointerRoutes.delete(id);
+      throw error;
+    }
+  }
+
+  #hover(
+    id: number,
+    sample: DesktopPointerSample,
+    admission: DesktopInputAdmission,
+    operation: object,
+  ): boolean {
+    const ownsOperation = () => this.#pointerOperations.get(id) === operation;
+    const hit = this.#hit(sample.x, sample.y, admission, ownsOperation);
+    if (hit.status === "stale") return false;
+    const target = hit.status === "hit" ? hit.target : null;
+    const previous = this.#hoverRoutes.get(id);
+    if (previous && (!target || previous.target.root !== target.root)) {
+      if (this.#hoverRoutes.get(id) === previous) this.#hoverRoutes.delete(id);
+      if (this.#targetCurrent(previous.target)) previous.target.root.pointerLeave(id);
+      else this.#roots.cancelPointer(previous.target.root, id);
+      if (this.#hoverRoutes.has(id) || !admission.current() || this.#blocked || !ownsOperation())
+        return false;
+    }
+    if (!target || !this.#targetCurrent(target) || !admission.current() || !ownsOperation())
+      return false;
+    const current = this.#hoverRoutes.get(id);
+    if (current && current.target.root !== target.root) return false;
+    const hover = current ?? { target };
+    if (!current) this.#hoverRoutes.set(id, hover);
+    try {
+      return target.root.pointer({ ...sample, pointerId: id, buttons: 0 });
+    } catch (error) {
+      if (this.#hoverRoutes.get(id) === hover) this.#hoverRoutes.delete(id);
+      throw error;
+    }
+  }
+
+  #hit(
+    x: number,
+    y: number,
+    admission: DesktopInputAdmission,
+    ownsOperation: () => boolean = () => true,
+  ): HitResult {
+    for (let attempt = 0; attempt < MAX_HIT_RESTARTS; attempt++) {
+      if (this.#disposed || this.#blocked || !admission.current() || !ownsOperation())
+        return { status: "stale" };
+      const snapshot = this.#roots.snapshot();
+      const semanticWindows = new Map(
+        this.#windows
+          .windows()
+          .map((semanticWindow) => [windowSystem(semanticWindow).frameId(), semanticWindow]),
+      );
+      let restart = false;
+      for (const root of snapshot.roots) {
+        const semanticWindow = root.role === "surface" ? null : semanticWindows.get(root.rootId);
+        if (semanticWindow === undefined) continue;
+        const registration = semanticWindow ? this.#windows.registration(semanticWindow) : null;
+        if ((semanticWindow && !registration?.current()) || !root.current()) {
+          restart = true;
+          break;
+        }
+        let frame;
+        try {
+          frame = root.measure();
+        } catch (error) {
+          if (
+            !snapshot.current() ||
+            !root.current() ||
+            (registration !== null && !registration.current()) ||
+            !admission.current() ||
+            !ownsOperation()
+          ) {
+            restart = true;
+            break;
+          }
+          throw error;
+        }
+        if (
+          !snapshot.current() ||
+          !frame.current() ||
+          !root.current() ||
+          (registration !== null && !registration.current()) ||
+          !admission.current() ||
+          !ownsOperation()
+        ) {
+          restart = true;
+          break;
+        }
+        if (frame.visible && inside(x, y, frame.rect))
+          return {
+            status: "hit",
+            target: { window: semanticWindow, registration, root },
+          };
+      }
+      if (restart || !snapshot.current() || !ownsOperation()) continue;
+      return { status: "miss" };
+    }
+    return { status: "stale" };
+  }
+
+  #targetCurrent(target: InputTarget): boolean {
+    return (
+      !this.#disposed &&
+      !this.#blocked &&
+      target.root.current() &&
+      (target.window === null
+        ? target.root.role === "surface"
+        : target.registration?.current() === true &&
+          this.#windows.registration(target.window)?.generation === target.registration.generation)
+    );
+  }
+
+  #retireRoot(root: DesktopInputRootReceipt): void {
+    const ids = new Set<number>();
+    for (const [id, route] of this.#pointerRoutes)
+      if (route.target?.root === root && this.#pointerRoutes.get(id) === route) {
+        this.#pointerRoutes.delete(id);
+        ids.add(id);
+      }
+    for (const [id, route] of this.#hoverRoutes)
+      if (route.target.root === root && this.#hoverRoutes.get(id) === route) {
+        this.#hoverRoutes.delete(id);
+        ids.add(id);
+      }
+    for (const id of ids) this.#pointerOperations.delete(id);
+    const failures: unknown[] = [];
+    for (const id of ids)
+      try {
+        this.#roots.cancelPointer(root, id);
+      } catch (error) {
+        failures.push(error);
+      }
+    throwFailures(failures, "Desktop input root retirement failed");
+  }
+
+  #assertLive(): void {
+    if (this.#disposed) throw new Error("Desktop input router is disposed");
+  }
+}

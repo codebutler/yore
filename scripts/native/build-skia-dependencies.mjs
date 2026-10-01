@@ -1,0 +1,207 @@
+// Build-time tooling only. Runtime consumes local artifacts and never fetches.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+export const repository = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+export const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+export function verifyBytes(bytes, expected, label) {
+  if (sha256(bytes) !== expected) throw new Error(`SHA256 mismatch: ${label}`);
+  return bytes;
+}
+function run(command, args, options = {}) {
+  const result = spawnSync(command, args, { stdio: "inherit", ...options });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`${command} exited ${result.status}`);
+  return result.stdout?.toString().trim();
+}
+
+const sourceRoot = join(repository, "vendor/skia");
+const manifestPath = join(sourceRoot, "manifest.json");
+const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+const capture = { stdio: ["ignore", "pipe", "pipe"] };
+const git = (cwd, ...args) =>
+  run("git", args, { cwd, ...capture, env: { ...process.env, GIT_NO_LAZY_FETCH: "1" } });
+
+export function verifyNativeSource(skia) {
+  if (git(skia, "rev-parse", "HEAD") !== manifest.commit)
+    throw new Error("Skia source commit mismatch");
+  const modified = git(skia, "diff", "HEAD", "--name-only").split("\n").filter(Boolean).sort();
+  if (JSON.stringify(modified) !== JSON.stringify(Object.keys(manifest.patch.outputs).sort()))
+    throw new Error("Unexpected Skia source changes");
+  for (const [path, hash] of Object.entries(manifest.patch.outputs))
+    verifyBytes(readFileSync(join(skia, path)), hash, path);
+  for (const [path, pin] of Object.entries(manifest.dependencies)) {
+    const commit = pin.slice(pin.lastIndexOf("@") + 1);
+    const directory = join(skia, path);
+    if (git(directory, "rev-parse", "HEAD") !== commit)
+      throw new Error(`Dependency commit mismatch: ${path}`);
+    if (git(directory, "status", "--porcelain", "--untracked-files=no"))
+      throw new Error(`Modified dependency: ${path}`);
+  }
+  verifyBytes(readFileSync(join(skia, "bin/gn")), manifest.gn.sha256, "GN executable");
+}
+
+function prepare(cache, fetchAllowed) {
+  const skia = join(cache, "skia");
+  const patch = join(repository, manifest.patch.path);
+  verifyBytes(readFileSync(patch), manifest.patch.sha256, "CSS line-height patch");
+  const browser = JSON.parse(
+    readFileSync(join(repository, "vendor/canvaskit/manifest.json"), "utf8"),
+  );
+  // The browser build carries more than one patch (CanvasKit's heap, for one);
+  // native Skia shares only the CSS line-height patch.
+  const browserCssPatch = browser.patches?.["css-line-height.patch"] ?? browser.patchSha256;
+  if (browser.sourceCommit !== manifest.commit || browserCssPatch !== manifest.patch.sha256)
+    throw new Error("Browser/native Skia source or CSS patch mismatch");
+  if (!existsSync(join(skia, ".git"))) {
+    if (!fetchAllowed) throw new Error("Offline cache lacks Skia sources; use --fetch explicitly");
+    mkdirSync(skia, { recursive: true });
+    run("git", ["init", skia]);
+    run("git", ["fetch", "--depth=1", manifest.repository, manifest.commit], { cwd: skia });
+    run("git", ["checkout", "--detach", "FETCH_HEAD"], { cwd: skia });
+  }
+  if (git(skia, "rev-parse", "HEAD") !== manifest.commit)
+    throw new Error("Refusing to replace a different Skia checkout");
+  if (!git(skia, "diff", "HEAD", "--name-only")) {
+    run("git", ["apply", "--check", patch], { cwd: skia });
+    run("git", ["apply", patch], { cwd: skia });
+  }
+  const missing = Object.keys(manifest.dependencies).filter(
+    (path) => !existsSync(join(skia, path, ".git")),
+  );
+  if (missing.length || !existsSync(join(skia, "bin/gn"))) {
+    if (!fetchAllowed) throw new Error(`Offline cache lacks dependencies: ${missing.join(", ")}`);
+    const depsPath = join(skia, ".native-metal.DEPS");
+    // Upstream expects a Python dictionary; JSON string syntax is valid here.
+    writeFileSync(depsPath, `deps = ${JSON.stringify(manifest.dependencies)}\n`);
+    run("python3", ["tools/git-sync-deps"], {
+      cwd: skia,
+      env: { ...process.env, GIT_SYNC_DEPS_PATH: depsPath, GIT_SYNC_DEPS_SKIP_EMSDK: "1" },
+    });
+  }
+  verifyNativeSource(skia);
+  return skia;
+}
+
+// Collect only the requested GN targets' transitive static-library outputs.
+// A reused output directory may still contain archives from an older configuration.
+export function archivePathsFromGraph(graph, targets) {
+  const visited = new Set();
+  const paths = new Set();
+  const visit = (label) => {
+    if (visited.has(label)) return;
+    const target = graph[label];
+    if (!target) throw new Error(`Missing GN dependency: ${label}`);
+    visited.add(label);
+    for (const dependency of target.deps ?? []) visit(dependency);
+    if (target.type !== "static_library") return;
+    for (const output of target.outputs ?? []) {
+      if (!/^\/\/out\/NativeMetal\/[^/]+\.a$/.test(output))
+        throw new Error(`Unexpected GN archive output: ${output}`);
+      paths.add(`skia/${output.slice(2)}`);
+    }
+  };
+  for (const name of targets) {
+    const matches = Object.keys(graph).filter((label) => label.endsWith(`:${name}`));
+    if (matches.length !== 1) throw new Error(`Missing or ambiguous GN target: ${name}`);
+    visit(matches[0]);
+  }
+  return [...paths].sort();
+}
+
+export function verifyArtifacts(cache, evidence) {
+  if (evidence.schema !== 2 || evidence.kind !== "native-skia")
+    throw new Error("Unsupported native build manifest");
+  if (
+    evidence.sourceCommit !== manifest.commit ||
+    evidence.patchSha256 !== manifest.patch.sha256 ||
+    evidence.argsSha256 !== manifest.argsSha256
+  )
+    throw new Error("Native source, patch or build arguments changed");
+  if (evidence.sourceManifestSha256 !== sha256(readFileSync(manifestPath)))
+    throw new Error("Native build manifest changed; rebuild required");
+  for (const file of evidence.artifacts) {
+    if (!/^skia\/out\/NativeMetal\/[^/]+\.a$/.test(file.path))
+      throw new Error(`Unexpected native artifact path: ${file.path}`);
+    verifyBytes(readFileSync(join(cache, file.path)), file.sha256, file.path);
+  }
+  if (!evidence.artifacts.some((file) => file.path === "skia/out/NativeMetal/libskia.a"))
+    throw new Error("Missing compiled Skia artifact");
+  return evidence.artifacts.length;
+}
+
+function main() {
+  const args = process.argv.slice(2);
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--cache" && args[i + 1]) {
+      i++;
+      continue;
+    }
+    if (args[i] !== "--build" && args[i] !== "--fetch")
+      throw new Error(`Unknown or incomplete option: ${args[i]}`);
+  }
+  const index = args.indexOf("--cache");
+  if (index === -1 || !args[index + 1])
+    throw new Error(
+      "Usage: bun scripts/native/build-skia-dependencies.mjs --cache <external directory> [--build] [--fetch]",
+    );
+  const cache = resolve(args[index + 1]);
+  if (cache === repository || cache.startsWith(`${repository}/`))
+    throw new Error("Native build cache must be outside the source checkout");
+  if (process.platform !== "darwin" || process.arch !== "arm64")
+    throw new Error("This pinned native configuration currently supports macOS arm64 only");
+  const argsBytes = verifyBytes(
+    readFileSync(join(sourceRoot, "native.gn")),
+    manifest.argsSha256,
+    "GN arguments",
+  );
+  const evidencePath = join(cache, "verified-manifest.json");
+  if (!args.includes("--build")) {
+    if (args.includes("--fetch"))
+      throw new Error("--fetch requires --build; verification never downloads");
+    verifyNativeSource(join(cache, "skia"));
+    console.log(
+      `Verified ${verifyArtifacts(cache, JSON.parse(readFileSync(evidencePath, "utf8")))} native artifacts`,
+    );
+    return;
+  }
+  const skia = prepare(cache, args.includes("--fetch"));
+  const output = join(skia, "out/NativeMetal");
+  mkdirSync(output, { recursive: true });
+  writeFileSync(join(output, "args.gn"), argsBytes);
+  run(join(skia, "bin/gn"), ["gen", "out/NativeMetal"], { cwd: skia });
+  run("ninja", ["-C", output, "-j6", ...manifest.targets]);
+  const graph = JSON.parse(
+    run(join(skia, "bin/gn"), ["desc", "out/NativeMetal", "*", "--format=json"], {
+      cwd: skia,
+      ...capture,
+    }),
+  );
+  const artifacts = archivePathsFromGraph(graph, manifest.targets).map((path) => {
+    const bytes = readFileSync(join(cache, path));
+    return { path, bytes: bytes.length, sha256: sha256(bytes) };
+  });
+
+  const evidence = {
+    schema: 2,
+    kind: "native-skia",
+    sourceManifestSha256: sha256(readFileSync(manifestPath)),
+    sourceCommit: manifest.commit,
+    patchSha256: manifest.patch.sha256,
+    argsSha256: manifest.argsSha256,
+    compiler: run("clang++", ["--version"], capture),
+    sdk: run("xcrun", ["--show-sdk-version"], capture),
+    ninja: run("ninja", ["--version"], capture),
+    gn: run(join(skia, "bin/gn"), ["--version"], capture),
+    artifacts,
+  };
+  writeFileSync(evidencePath, JSON.stringify(evidence, null, 2) + "\n");
+  console.log(
+    `Built and verified ${verifyArtifacts(cache, evidence)} native artifacts: ${evidencePath}`,
+  );
+}
+
+if (import.meta.main) main();

@@ -22,7 +22,6 @@ forms:
         height: 26
         tabIndex: 0
         props:
-          value: ""
           placeholder: Name
       - id: c_phone
         type: Input
@@ -33,7 +32,6 @@ forms:
         height: 26
         tabIndex: 1
         props:
-          value: ""
           placeholder: Phone
       - id: c_add
         type: Button
@@ -59,7 +57,6 @@ forms:
         handlers:
           Input: searchTextInput
         props:
-          value: ""
           placeholder: Search
       - id: c_cards
         type: ListBox

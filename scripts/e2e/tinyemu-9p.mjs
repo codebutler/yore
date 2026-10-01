@@ -39,7 +39,7 @@ page.on("console", (m) => {
   if (/error|warn/i.test(m.type()) && !/favicon|Autoplay/.test(t))
     console.log(`[page:${m.type()}] ${t}`);
 });
-await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
+await page.goto(`${BASE}/?user=E2E&saver=0&welcome=0`, { waitUntil: "domcontentloaded" });
 // Same SW dance as machines-guest-services.mjs: register + reload so every
 // lazy .ts import (the machines manifest thunk) loads through the transpiler.
 await page.evaluate(async () => {
@@ -51,7 +51,8 @@ await page.evaluate(async () => {
 });
 await page.reload({ waitUntil: "domcontentloaded" });
 await page.waitForFunction(() => !!navigator.serviceWorker.controller, { timeout: 20_000 });
-await page.waitForTimeout(1500);
+// Await real desktop startup: SW control alone does not bind host services.
+await page.evaluate(() => import("/shell/main.ts"));
 
 // ── 1. create the VM record + drive the manager UI (row → Start) ────────────
 // Kill the boot-seeded windows first (Tip of the Day + welcome sticky) — they

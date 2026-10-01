@@ -13,9 +13,10 @@
   import { createDomUiEnvironment } from "/sdk/platform/renderer/dom-ui-environment.ts";
   import { floatFlowFixture } from "/sdk/gui/internal/fixtures/float-flow.ts";
   import { mountCanvasFloatFlowFixture } from "/scripts/e2e/fixtures/canvas-host.mjs";
+  import { createCanvasKeyboardOwner } from "/scripts/e2e/fixtures/canvas-keyboard-owner.mjs";
   const dom = floatFlowFixture();
   createDomUiEnvironment(document.getElementById("dom")).mount(dom.root);
   window.__dom = dom;
-  window.__canvas = await mountCanvasFloatFlowFixture();
+  window.__canvas = await mountCanvasFloatFlowFixture(createCanvasKeyboardOwner(window, document));
   window.__floatFlowReady = true;
 </script>

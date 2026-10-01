@@ -1,15 +1,20 @@
 import { describe, expect, test } from "bun:test";
 import type { KeyInput } from "../../platform/keyboard.ts";
 import type { WidgetEventResponse } from "../../platform/renderer/types.ts";
-import { InputRoutingScope, type RootKeyRoute } from "./input-routing-scope.ts";
+import { UiKeyboard } from "../../platform/ui-keyboard.ts";
+import {
+  InputRoutingScope,
+  type KeyOperationReceipt,
+  type RootKeyRoute,
+} from "./input-routing-scope.ts";
 
-const key = (): KeyInput => ({
-  kind: "down",
+const key = (kind: "down" | "up" = "down", repeat = false): KeyInput => ({
+  kind,
   key: "Enter",
   code: "Enter",
   keyCode: 13,
   location: 0,
-  repeat: false,
+  repeat,
   shift: false,
   alt: false,
   ctrl: false,
@@ -122,5 +127,243 @@ describe("InputRoutingScope", () => {
     scope.selectLead(inactive, false);
     scope.dispatch(key());
     expect(calls).toEqual(["selected:shortcut"]);
+  });
+
+  for (const nested of ["repeat", "up"] as const) {
+    test(`nested ${nested} delivery leaves the outer journal live through exact cleanup`, () => {
+      const keyboard = new UiKeyboard();
+      const scope = new InputRoutingScope();
+      const cancelled: string[] = [];
+      let nestedOnce = false;
+      let operations = 0;
+      const focused: RootKeyRoute = {
+        ...route("focused", []),
+        publicKey: (_id, input) => {
+          if (!nestedOnce && input.kind === "down" && !input.repeat) {
+            nestedOnce = true;
+            keyboard.dispatch(nested === "repeat" ? key("down", true) : key("up"));
+          }
+          return { type: "ignored" };
+        },
+        rendererDefault: (_id, _input, _response, _shortcut, journal) => {
+          const name = `operation-${++operations}`;
+          let current = true;
+          journal.own({
+            current: () => current,
+            cancel: () => {
+              current = false;
+              cancelled.push(name);
+            },
+          });
+          return { handled: true, response: { type: "ignored" }, nativeDefault: "allow" };
+        },
+      };
+      scope.focus.observe({ root: focused, id: 7 }, true);
+      keyboard.pushRoute("semantic", (_identity, lease) => scope.captureSequence(lease), {
+        tier: "semantic",
+      });
+
+      keyboard.dispatch(key());
+      if (nested === "repeat") keyboard.cancelSequences();
+
+      expect(cancelled).toEqual(["operation-1", "operation-2"]);
+      expect(keyboard.activeSequenceCount).toBe(0);
+      keyboard.dispose();
+    });
+  }
+
+  test("throwing undefined remains a failed delivery and retires its exact operation", () => {
+    const keyboard = new UiKeyboard();
+    const scope = new InputRoutingScope();
+    let cancelled = 0;
+    const focused: RootKeyRoute = {
+      ...route("focused", []),
+      rendererDefault: (_id, _input, _response, _shortcut, journal) => {
+        journal.own({
+          current: () => true,
+          cancel: () => cancelled++,
+        });
+        throw undefined;
+      },
+    };
+    scope.focus.observe({ root: focused, id: 7 }, true);
+    keyboard.pushRoute("semantic", (_identity, lease) => scope.captureSequence(lease), {
+      tier: "semantic",
+    });
+
+    let caught = false;
+    let thrown: unknown = Symbol("not thrown");
+    try {
+      keyboard.dispatch(key());
+    } catch (error) {
+      caught = true;
+      thrown = error;
+    }
+    expect(caught).toBe(true);
+    expect(thrown).toBeUndefined();
+    expect(cancelled).toBe(1);
+    expect(keyboard.activeSequenceCount).toBe(0);
+    keyboard.dispose();
+  });
+
+  test("a throwing receipt query cannot skip cancellation of later exact operations", () => {
+    const scope = new InputRoutingScope();
+    let laterCancelled = 0;
+    const receipts: KeyOperationReceipt[] = [
+      {
+        current: () => {
+          throw new Error("receipt query failed");
+        },
+        cancel() {},
+      },
+      {
+        current: () => true,
+        cancel: () => laterCancelled++,
+      },
+    ];
+    const focused: RootKeyRoute = {
+      ...route("focused", []),
+      rendererDefault: (_id, _input, _response, _shortcut, journal) => {
+        for (const receipt of receipts) journal.own(receipt);
+        return { handled: true, response: { type: "ignored" }, nativeDefault: "allow" };
+      },
+    };
+    scope.focus.observe({ root: focused, id: 7 }, true);
+    const sequence = scope.captureSequence({ current: () => true, retire() {} });
+    sequence.deliver(key());
+
+    let thrown: unknown;
+    try {
+      sequence.cancel("host-cancelled");
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(AggregateError);
+    expect((thrown as AggregateError).errors[0]).toEqual(new Error("receipt query failed"));
+    expect(laterCancelled).toBe(1);
+  });
+
+  test("lead ABA during public delivery invalidates the captured route without shortcut fallthrough", () => {
+    const keyboard = new UiKeyboard();
+    const scope = new InputRoutingScope();
+    const calls: string[] = [];
+    const lead = route("lead", calls);
+    const other = route("other", calls);
+    let reenter = true;
+    const focused: RootKeyRoute = {
+      ...route("focused", calls),
+      publicKey: () => {
+        calls.push("focused:public");
+        if (reenter) {
+          reenter = false;
+          scope.selectLead(other);
+          scope.selectLead(lead);
+        }
+        return { type: "ignored" };
+      },
+    };
+    scope.focus.observe({ root: focused, id: 7 }, true);
+    scope.selectLead(lead);
+    keyboard.pushRoute("semantic", (_identity, lease) => scope.captureSequence(lease), {
+      tier: "semantic",
+    });
+
+    keyboard.dispatch(key());
+    expect(calls).toEqual(["focused:public"]);
+    keyboard.dispatch(key("up"));
+    keyboard.dispatch(key());
+    expect(calls).toEqual(["focused:public", "focused:public", "lead:shortcut", "focused:default"]);
+    keyboard.cancelSequences();
+    keyboard.dispose();
+  });
+
+  test("nested terminal completion followed by outer admission and invalidation finalizes local ownership", () => {
+    const keyboard = new UiKeyboard();
+    const scope = new InputRoutingScope();
+    const initialLead = route("initial", []);
+    const replacementLead = route("replacement", []);
+    let nested = false;
+    let invalidate = true;
+    let cancelled = 0;
+    const focused: RootKeyRoute = {
+      ...route("focused", []),
+      publicKey: (_id, input) => {
+        if (!nested && input.kind === "down") {
+          nested = true;
+          keyboard.dispatch(key("up"));
+        }
+        return { type: "ignored" };
+      },
+      rendererDefault: (_id, input, _response, _shortcut, journal) => {
+        if (input.kind === "down") {
+          let current = true;
+          journal.own({
+            current: () => current,
+            cancel: () => {
+              current = false;
+              cancelled++;
+            },
+          });
+          if (invalidate) {
+            invalidate = false;
+            scope.selectLead(replacementLead);
+          }
+        }
+        return { handled: true, response: { type: "ignored" }, nativeDefault: "allow" };
+      },
+    };
+    scope.focus.observe({ root: focused, id: 7 }, true);
+    scope.selectLead(initialLead);
+    keyboard.pushRoute("semantic", (_identity, lease) => scope.captureSequence(lease), {
+      tier: "semantic",
+    });
+
+    keyboard.dispatch(key());
+    expect(cancelled).toBe(1);
+    expect(keyboard.activeSequenceCount).toBe(0);
+
+    keyboard.dispatch(key());
+    expect(keyboard.activeSequenceCount).toBe(1);
+    keyboard.cancelSequences();
+    expect(cancelled).toBe(2);
+    keyboard.dispose();
+  });
+
+  test("outer failure after nested terminal completion preserves the error and cleans late ownership", () => {
+    const keyboard = new UiKeyboard();
+    const scope = new InputRoutingScope();
+    const failure = new Error("outer delivery failed");
+    let nested = false;
+    let cancelled = 0;
+    const focused: RootKeyRoute = {
+      ...route("focused", []),
+      publicKey: (_id, input) => {
+        if (!nested && input.kind === "down") {
+          nested = true;
+          keyboard.dispatch(key("up"));
+        }
+        return { type: "ignored" };
+      },
+      rendererDefault: (_id, input, _response, _shortcut, journal) => {
+        if (input.kind === "up")
+          return { handled: true, response: { type: "ignored" }, nativeDefault: "allow" };
+        journal.own({
+          current: () => true,
+          cancel: () => cancelled++,
+        });
+        throw failure;
+      },
+    };
+    scope.focus.observe({ root: focused, id: 7 }, true);
+    keyboard.pushRoute("semantic", (_identity, lease) => scope.captureSequence(lease), {
+      tier: "semantic",
+    });
+
+    expect(() => keyboard.dispatch(key())).toThrow(failure);
+    expect(cancelled).toBe(1);
+    expect(keyboard.activeSequenceCount).toBe(0);
+    keyboard.cancelSequences();
+    expect(cancelled).toBe(1);
+    keyboard.dispose();
   });
 });

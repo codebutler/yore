@@ -6,18 +6,35 @@ describe("VFS broadcast bridge", () => {
     let listener: ((event: MessageEvent<unknown>) => void) | undefined;
     const posted: unknown[] = [];
     const received: unknown[] = [];
-    const send = createVfsBroadcast(
+    let closed = 0;
+    let removed = 0;
+    const owner = createVfsBroadcast(
       {
         postMessage: (value) => posted.push(value),
         addEventListener: (_type, fn) => (listener = fn),
+        removeEventListener: (_type, fn) => {
+          expect(fn).toBe(listener);
+          removed++;
+        },
+        close: () => {
+          closed++;
+        },
       },
       (event) => received.push(event),
     );
     const event = { path: "/Home/Shared/new.txt", kind: "write", id: "1" };
-    send(event);
+    owner.post(event);
     listener?.({ data: event } as MessageEvent);
     listener?.({ data: { path: 42 } } as MessageEvent);
     expect(posted).toEqual([event]);
     expect(received).toEqual([event]);
+    owner.dispose();
+    owner.dispose();
+    owner.post(event);
+    listener?.({ data: event } as MessageEvent);
+    expect(posted).toEqual([event]);
+    expect(received).toEqual([event]);
+    expect(closed).toBe(1);
+    expect(removed).toBe(1);
   });
 });

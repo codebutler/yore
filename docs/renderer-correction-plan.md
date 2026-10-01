@@ -1,5 +1,11 @@
 # Correcting renderer ownership before further expansion
 
+> **Superseded for current planning (2026-09-19).** The ownership principles and
+> acceptance history below still apply, but its checkpoint descriptions predate
+> the current main branch. Use the
+> [2026-09-19 renderer reorientation](renderer-reorientation-20260919.md) for the
+> current baseline and ordered next work.
+
 Status: approved and in execution. Current acceptance evidence is tracked in
 [renderer recovery status](renderer-recovery-status.md).
 Updated 2026-09-07 after the PocketJS investigation and native-control discussion.

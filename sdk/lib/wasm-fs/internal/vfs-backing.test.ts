@@ -1,4 +1,4 @@
-// Tests for vfsSyncBacking — the servicer's async SyncVfs backing over js/vfs.
+// Tests for vfsSyncBacking — the servicer's async SyncVfs backing over sdk/system/files/internal.
 // Driven against a fake in-memory vfs (the injected VfsBackingApi) so it runs
 // headless under `bun test`; no IndexedDB, no DOM.
 
@@ -7,7 +7,7 @@ import { vfsSyncBacking, type VfsBackingApi } from "./vfs-backing.ts";
 import { VfsError } from "../../../system/kernel/internal/wasi/sync-vfs.ts";
 import { YoreError } from "../../../std/errors.ts";
 
-// A minimal js/vfs stand-in: a flat Map of absolute paths → node. Files hold
+// A minimal sdk/system/files/internal stand-in: a flat Map of absolute paths → node. Files hold
 // bytes; folders are markers. Enough surface for the backing to drive.
 type Node = { type: "folder" } | { type: "file"; bytes: Uint8Array };
 

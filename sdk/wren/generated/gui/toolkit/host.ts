@@ -1658,7 +1658,15 @@ export const membersLink = (o: M.Link): ClassImpl<typeof D.Link> => {
 export const wrapLink = handleClass(D.Link, M.Link, membersLink);
 export const membersListDetail = (o: M.ListDetail): ClassImpl<typeof D.ListDetail> => {
   const base = membersSplitView(o);
-  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
+  return {
+    props: {
+      ...base.props,
+      list: { get: () => wrapWidget.wrap(o.list) },
+      detail: { get: () => wrapWidget.wrap(o.detail) },
+    },
+    methods: { ...base.methods },
+    events: { ...base.events },
+  };
 };
 export const wrapListDetail = handleClass(D.ListDetail, M.ListDetail, membersListDetail);
 export const membersPanel = (o: M.Panel): ClassImpl<typeof D.Panel> => {
@@ -2548,31 +2556,13 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.Surface, {
     new: (a, _c) =>
       wrapSurface.wrap(
-        new M.Surface(
-          ((r) =>
-            r == null
-              ? undefined
-              : {
-                  ...compact(r),
-                  marker:
-                    r.marker == null ? undefined : literal(r.marker, ["context-menu"] as const),
-                })(a.options),
-        ),
+        new M.Surface(((r) => (r == null ? undefined : { ...compact(r) }))(a.options)),
       ),
   }),
   constructorsOf(D.Overlay, {
     new: (a, _c) =>
       wrapOverlay.wrap(
-        new M.Overlay(
-          ((r) =>
-            r == null
-              ? undefined
-              : {
-                  ...compact(r),
-                  marker:
-                    r.marker == null ? undefined : literal(r.marker, ["context-menu"] as const),
-                })(a.options),
-        ),
+        new M.Overlay(((r) => (r == null ? undefined : { ...compact(r) }))(a.options)),
       ),
   }),
   constructorsOf(D.Box, { new: (a, _c) => wrapBox.wrap(new M.Box(opt(a.recipe))) }),

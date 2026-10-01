@@ -3,6 +3,8 @@ import { add, flashActivity, has, onClick, remove, setPixels, update } from "./t
 import { trayIcons } from "./tray/internal/model.ts";
 import { makeProgram } from "./program/internal/program.ts";
 
+import "./apps/internal/app-service-test-fixture.ts";
+
 test("the tray model keeps one icon per id, in insertion order", () => {
   try {
     add({ id: "model-a", label: "A" });

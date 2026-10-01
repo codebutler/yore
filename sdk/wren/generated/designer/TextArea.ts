@@ -181,13 +181,11 @@ export const TextAreaDesign: DesignerControl = {
     {
       key: "value",
       label: "Value",
-      description: "Sets the text in the field.",
+      description: "Sets the text in the field (a dropped field starts empty).",
       kind: "multiline",
       setter: "value",
       reader: "getValue",
-      default: {
-        name: true,
-      },
+      default: "",
     },
     {
       key: "visible",

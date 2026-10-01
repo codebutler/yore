@@ -1,5 +1,4 @@
 import { Style } from "../sdk/gui/internal/style.ts";
-import { semanticWindowForHandle } from "../sdk/system/windows/internal/semantic-window.ts";
 // Run dialog — keyboard-driven launcher. Type an app name, VFS path, or
 // URL; Enter dispatches to launchApp / openEntry / Browser. Live
 // autocomplete uses the toolkit's retained typeahead-listbox primitive —
@@ -15,7 +14,7 @@ import { semanticWindowForHandle } from "../sdk/system/windows/internal/semantic
 
 import { pushHandler, isTextInput } from "../sdk/system/keyboard.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
-import type { Listbox } from "../sdk/gui/toolkit.ts";
+import type { Listbox, Window } from "../sdk/gui/toolkit.ts";
 import type {
   GlyphIcon,
   GlyphSpec,
@@ -28,7 +27,6 @@ import { stat as vfsStat, list as vfsList } from "../sdk/system/files.ts";
 import { openEntry } from "../sdk/system/files/internal/file-opener.ts";
 import { glyphForEntry, glyphFromName } from "../sdk/system/icons.ts";
 import { parseSchemeUrl, hasScheme, dispatchUrl } from "../sdk/system/urls.ts";
-import type { WindowHandle } from "../sdk/platform/window.ts";
 import { hasOpenModalLayer } from "../sdk/platform/shell-state.ts";
 import { viewport } from "../sdk/platform/viewport.ts";
 import { widgetKernel } from "../sdk/gui/internal/widget-kernel-access.ts";
@@ -95,7 +93,7 @@ function loadPopupEngine() {
 // buildSuggestionRow below — not CSS either.)
 // The mounted Run window — a .yore-window div plus the window-manager's
 // expando methods this module touches.
-type RunWin = WindowHandle;
+type RunWin = Window;
 
 let activeWin: RunWin | null = null;
 let activeListbox: Listbox | null = null; // once open
@@ -323,7 +321,7 @@ export async function openRunDialog(initialValue = "") {
       title: "Browse",
       mode: "any",
       startPath: "/Home",
-      parent: semanticWindowForHandle(owner),
+      parent: owner,
     });
     // The picker can outlive the Run instance that opened it. A late result
     // must not write to or focus a disposed input, or mutate a newly opened
@@ -422,7 +420,7 @@ export async function openRunDialog(initialValue = "") {
         })
         .onDismissRequest((request) => {
           // A press on a modal above, or inside the Run window, keeps it open.
-          const rect = activeWin?.screenRect();
+          const rect = activeWin?.rect();
           const inside =
             !!rect &&
             request.x >= rect.left &&
@@ -526,8 +524,8 @@ export async function openRunDialog(initialValue = "") {
     // could lose that race: the reveal played at the cascade seed, then the
     // window snapped to the corner.
     setup: (frame) => {
-      const h = frame.offsetSize().height || 121;
-      frame.setFrame({
+      const h = frame.frame().height || 121;
+      frame.setGeometry({
         left: 16,
         // Preserve main's 56px bottom offset explicitly.
         top: Math.max(8, viewport().height - h - 56),
@@ -564,7 +562,7 @@ export function initRunDialog() {
   // The GLOBAL tier: a desktop shortcut yields to the focused widget, so a
   // control that gives F2 a meaning of its own (PropertyGrid's "edit value")
   // keeps it; F2 anywhere else still opens Run.
-  pushHandler(
+  return pushHandler(
     "run-dialog-launcher",
     (e) => {
       if (e.key !== "F2") return false;

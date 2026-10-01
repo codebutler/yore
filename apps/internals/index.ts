@@ -5,11 +5,13 @@
 // focus on boot). This file is lifecycle-only; every tab's UI lives in
 // view*.ts (see view.ts for the tab-switch shell).
 
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildInternalsView, type InternalsView } from "./view.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   return toolkitApp<InternalsView>(
+    context,
     {
       app: "internals",
       title: "Internals",

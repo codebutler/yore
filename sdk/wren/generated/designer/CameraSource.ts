@@ -77,6 +77,15 @@ export const CameraSourceDesign: DesignerControl = {
       default: "any",
     },
     {
+      key: "empty",
+      label: "Empty Text",
+      description: 'The note shown while the camera is not running ("" shows none).',
+      kind: "text",
+      setter: "empty",
+      reader: "getEmpty",
+      default: "No camera",
+    },
+    {
       key: "enabled",
       label: "Enabled",
       description:

@@ -117,8 +117,23 @@ class Glyph is Widget {
   // box, a 24px icon by default).
   construct new(spec as String or GlyphComposite, options as GlyphOptions)
 
+  // Shows a `px-` icon by its name ("folder", "file"; "" for none) — the
+  // simple picture `spec` also takes.
+  iconName as String
+
+  // Shows a `px-` icon by its name ("folder", "file"; "" for none) — the
+  // simple picture `spec` also takes.
+  iconName=(value as String)
+
   // Sets the glyph's sizes.
   glyphMetrics(metrics as GlyphMetrics) as Glyph
+
+  // Shows a `px-` icon by its name ("folder", "file"; "" for none) — the
+  // simple picture `spec` also takes.
+  iconName(name as String) as Glyph
+
+  // The icon's name when the picture is a plain `px-` icon, else "".
+  getIconName() as String
 
   // Shows another picture (null: none).
   spec() as Glyph

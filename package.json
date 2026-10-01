@@ -4,6 +4,8 @@
   "scripts": {
     "dev": "vite",
     "render:calc": "bun scripts/render-calc.mjs",
+    "native:desktop": "bun scripts/native/launch-macos-native-desktop.mjs --desktop",
+    "native:brush": "bun scripts/native/launch-macos-native-desktop.mjs --app brush",
     "typecheck": "bun scripts/typecheck.mjs",
     "lint": "oxlint --max-warnings 0 apps sdk shell scripts",
     "lint:fix": "oxlint --fix apps sdk shell scripts",

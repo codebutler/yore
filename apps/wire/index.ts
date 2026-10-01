@@ -1,4 +1,5 @@
 import { Menu } from "../../sdk/gui/toolkit.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Wire — P2P file sharing (Napster/LimeWire-style). DOM-free lifecycle over the
 // sdk/gui toolkit: view.ts builds the widgets, store.ts owns the reactive domain
@@ -26,7 +27,7 @@ import * as wishlist from "./wishlist.ts";
 const APP_ID = "wire";
 const TRAY_ID = "wire";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   let libraryReady = false;
   let netReady = false;
   let bootstrapPromise: Promise<void> | null = null;
@@ -103,6 +104,7 @@ export function create() {
   });
 
   const app = toolkitApp<WireViewHandle>(
+    context,
     {
       app: APP_ID,
       title: "Wire",

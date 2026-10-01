@@ -67,8 +67,10 @@ function newItems(): Menu[] {
 }
 
 export function initDesktopContextMenu() {
-  onDesktopContextRequest(({ x, y }) => {
+  let active = true;
+  const stop = onDesktopContextRequest(({ x, y }) => {
     import("../../sdk/gui/menu.ts").then(({ liveMenu, openMenu }) => {
+      if (!active) return;
       openMenu(
         {
           menu: new Menu().replaceItems([
@@ -82,4 +84,8 @@ export function initDesktopContextMenu() {
       );
     });
   });
+  return () => {
+    active = false;
+    stop();
+  };
 }

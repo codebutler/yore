@@ -1,5 +1,11 @@
 # Renderer recovery status
 
+> **Superseded for current planning (2026-09-19).** This file preserves the
+> September recovery evidence and chronology, but several “current” statements
+> describe older source and the retired Yoga pin. Use the
+> [2026-09-19 renderer reorientation](renderer-reorientation-20260919.md) for the
+> current baseline, verified gaps, and next execution order.
+
 Updated 2026-09-08 against `b5f13660ea176af97d057827889a18869ca19f43`
 and the preserved uncommitted worktree. The approved execution sequence is
 [Correcting renderer ownership before further expansion](renderer-correction-plan.md).

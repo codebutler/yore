@@ -67,7 +67,8 @@ Machines' v86 — and all three were dead on production for two weeks.
 - `sdk/system/files/internal/chunk-worker.ts` — VFS version chunking (FastCDC +
   SHA-256 + deflate-raw) for the content-addressed version store.
 
-- `Canvas.painterWorker(url)` (`sdk/gui/drawing-worker.ts`) — a TypeScript
+- `canvasPainterWorker(canvas, url)` (`sdk/gui/canvas-surface.ts`; the
+  worker side is `sdk/gui/drawing-worker.ts`) — a TypeScript
   app's drawing: its Update/Paint and `Painter` run in its own module worker
   on CanvasKit, paced by the canvas (Clock's face is the reference). Reach for
   this before hand-rolling a canvas worker.
@@ -77,12 +78,13 @@ Machines' v86 — and all three were dead on production for two weeks.
 A worker's draws into a transferred canvas are invisible to the main thread.
 Under the html-in-canvas compositor nothing resamples the window host unless
 it is told, so an uncommitted worker canvas shows stale pixels (measured on
-Teapot: 60 frames/s drawn, 0.2 shown). The `Canvas` widget carries the
+Teapot: 60 frames/s drawn, 0.2 shown). A transferred `Canvas`
+(`transferCanvasToWorker`, `sdk/gui/canvas-surface.ts`) carries the
 Wayland-shaped pair:
 
-- `canvas.workerFrameCommitted()` — the commit. The worker posts a message
+- `commitCanvasWorkerFrame(canvas)` — the commit. The worker posts a message
   after each draw; the app forwards it. The renderer invalidates the host.
-- `canvas.onWorkerFrameDue(fn)` — the frame callback. Fires once per display
+- `onCanvasWorkerFrameDue(canvas, fn)` — the frame callback. Fires once per display
   frame that follows a commit; forward it to the worker as its cue to draw.
   The worker runs NO `requestAnimationFrame` of its own: a worker on its own
   clock commits twice in some display frames and never in others (13-window
@@ -97,7 +99,7 @@ thread — which is the reason the work is in a worker at all. Forward
 
 Callbacks follow **presentation**. A window is presented when the desktop
 draws it or a live consumer shows it (a taskbar preview, via
-`Canvas.mirrorWindow(win.frameId())`). A minimized window nobody previews gets
+`mirrorWindowOnCanvas(canvas, win.frameId(), …)`). A minimized window nobody previews gets
 no callback, so its worker parks: zero draws, zero host paints, zero desktop
 composites. The withheld callback is owed and delivered when the window is
 presented again, so restore needs no app code. Do not add a pause-on-minimize

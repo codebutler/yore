@@ -57,6 +57,7 @@ import type {
   VmHandle,
 } from "./backend-types.ts";
 import type { CanvasPixels } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
+import { canvasBlitTarget } from "../../../sdk/gui/canvas-surface.ts";
 
 const MB = 1024 * 1024;
 const MEMORY_CHOICES = [256, 512, 1024].map((n) => n * MB);
@@ -247,9 +248,9 @@ export const qemuBackend: Backend = {
     const cv = new Canvas();
     let curW = 720;
     let curH = 400;
-    cv.setBacking(curW, curH).tabIndex(0);
+    cv.backing(curW, curH).tabIndex(0);
     const screen = mountGuestScreen(container, cv, { width: curW, height: curH });
-    const blit = cv.blitTarget();
+    const blit = canvasBlitTarget(cv);
 
     const worker = new Worker(new URL("./qemu-worker.ts", import.meta.url), {
       type: "module",
@@ -395,7 +396,7 @@ export const qemuBackend: Backend = {
           if (m.resized && (curW !== pixels.width || curH !== pixels.height)) {
             curW = pixels.width;
             curH = pixels.height;
-            cv.setBacking(curW, curH);
+            cv.backing(curW, curH);
             screen.setSize(curW, curH);
           }
           blit.blitPixels(pixels, 0, 0);

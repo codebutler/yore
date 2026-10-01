@@ -92,6 +92,7 @@ import {
   type ViewOpenMessage,
   type WorkerToMain,
 } from "./worker/protocol.ts";
+import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
 
 // Each guest's tray ids are "wine:<driver>:<hwnd>:<id>" — the "wine:" prefix
 // makes them the Wine app's icons in the process registry.
@@ -373,7 +374,7 @@ export function createWineWorkerDriver(
   }
 
   function transferCanvas(view: ShellView, canvas: Canvas): void {
-    const transfer = canvas.transferToWorker(view.lastW, view.lastH);
+    const transfer = transferCanvasToWorker(canvas, view.lastW, view.lastH);
     if (!worker) throw new Error("Wine worker is not running");
     postCanvasToWorker(worker, transfer, {
       type: "canvas",
@@ -671,7 +672,7 @@ export function createWineWorkerDriver(
           abs: true,
         };
       }
-      const rect = cv.clientRect();
+      const rect = cv.measure();
       return {
         x: Math.floor(((clientX - rect.left) * view.lastW) / Math.max(1, rect.width)),
         y: Math.floor(((clientY - rect.top) * view.lastH) / Math.max(1, rect.height)),
@@ -775,7 +776,7 @@ export function createWineWorkerDriver(
     host.child(canvas).open(desktopEnvironment());
 
     const local = (p: PointerSample): { x: number; y: number } => {
-      const rect = canvas.clientRect();
+      const rect = canvas.measure();
       const d = dropdown!;
       return {
         x: Math.round(((p.clientX - rect.left) * d.w) / Math.max(1, rect.width)),
@@ -801,7 +802,7 @@ export function createWineWorkerDriver(
       h: 1,
       unwire: () => {},
     };
-    return canvas.transferToWorker(1, 1);
+    return transferCanvasToWorker(canvas, 1, 1);
   }
 
   function onDropdown(m: DropdownMessage): void {
@@ -819,7 +820,7 @@ export function createWineWorkerDriver(
     // dx/dy are the dropdown anchor's offset from the OWNER view's canvas
     // origin in guest px — map through that canvas's client rect at ITS
     // device→css scale (rect ÷ tracked lastW; canvas.width is stale).
-    const rect = view.canvas.clientRect();
+    const rect = view.canvas.measure();
     const scale = rect.width / Math.max(1, view.lastW);
     d.w = m.w ?? d.w;
     d.h = m.h ?? d.h;
@@ -1101,9 +1102,11 @@ export function createWineWorkerDriver(
         views.set(m.to, v);
         break;
       }
-      case "view-frame":
-        views.get(m.hwnd)?.canvas?.workerFrameCommitted();
+      case "view-frame": {
+        const canvas = views.get(m.hwnd)?.canvas;
+        if (canvas) commitCanvasWorkerFrame(canvas);
         break;
+      }
       case "view-minimize":
         onViewMinimize(m.hwnd);
         break;

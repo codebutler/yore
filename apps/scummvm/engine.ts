@@ -48,6 +48,7 @@ import { createPcmStream } from "../../sdk/platform/audio.ts";
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import type { Canvas } from "../../sdk/gui/toolkit.ts";
 import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
+import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
 
 const USER_GAMES_DIR = "/Home/Games";
 const WORKER_URL = new URL("./scummvm-worker.ts", import.meta.url);
@@ -137,7 +138,7 @@ export async function bootEngine({
 
     // The canvas can only ever be transferred once. The window driver builds a
     // fresh retained Canvas for every boot/retry.
-    const transfer = host.transferToWorker(640, 480);
+    const transfer = transferCanvasToWorker(host, 640, 480);
     const worker = new Worker(WORKER_URL);
     const cleanups: Dispose[] = [];
 
@@ -197,7 +198,7 @@ export async function bootEngine({
           bootResolve();
           break;
         case "frame":
-          host.workerFrameCommitted();
+          commitCanvasWorkerFrame(host);
           break;
         case "audio":
           if (m.sampleRate != null && m.channels) pcm.play(m.sampleRate, m.channels);

@@ -289,7 +289,7 @@ export async function createMainVM(
           .finally(() => pending.delete(reject));
       });
     },
-    dispose() {
+    async dispose() {
       if (h.disposed) return;
       h.disposed = true;
       for (const reject of pending) reject(new Error("wren: VM disposed"));

@@ -6,6 +6,7 @@ import { INPUT, CONTROL_I32_LEN, framebufferByteLength } from "./emulator/intern
 import { toMacKeyCode } from "./emulator/internal/keymap.ts";
 import { createAudioBridge } from "./emulator/internal/audio-bridge.ts";
 import type { Canvas } from "../gui/toolkit.ts";
+import { blitCanvasPixels } from "../gui/canvas-surface.ts";
 
 /**
  * Starts the emulator harness on the main thread.
@@ -91,7 +92,7 @@ export async function startEngine({
     if (m.type === "video") {
       screenW = m.w;
       screenH = m.h;
-      canvas.setBacking(m.w, m.h);
+      canvas.backing(m.w, m.h);
     } else if (m.type === "exit") {
       alive = false;
     } else if (m.type === "disk-activity") {
@@ -128,7 +129,7 @@ export async function startEngine({
         const pixelCount = screenW * screenH * 4;
         pixelBuf.set(frame.subarray(0, pixelCount));
         const img = new ImageData(pixelBuf.subarray(0, pixelCount), screenW, screenH);
-        canvas.blitPixels(img, 0, 0);
+        blitCanvasPixels(canvas, img, 0, 0);
       }
     }
     raf = requestAnimationFrame(tick);

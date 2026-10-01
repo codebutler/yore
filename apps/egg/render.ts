@@ -13,6 +13,7 @@ import { displayHunger, displayHappy, type EggState } from "./state.ts";
 import { getMenu } from "./menu.ts";
 import { getMinigame } from "./minigame.ts";
 import { drawGraveyardScreen, type PixelWriter } from "./graveyard.ts";
+import { lcdDeviceScene } from "../../sdk/gui/canvas-surface.ts";
 
 function px(rows: string[]): number[][] {
   return rows.map((row) => row.split("").map((cell) => (cell === "#" ? 1 : 0)));
@@ -104,7 +105,7 @@ export function lcdScene(state: EggState | null, now = Date.now()): CanvasPrimit
 }
 
 export function drawLCD(device: LcdDevice, state: EggState | null, now = Date.now()): void {
-  device.scene(lcdScene(state, now));
+  lcdDeviceScene(device, lcdScene(state, now));
 }
 
 function drawIconStrip(writer: PixelWriter, state: EggState, now: number): void {

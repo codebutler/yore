@@ -27,7 +27,7 @@ const TRIGGER_HEIGHT = COLOR_PICKER_TRIGGER.height;
  *
  * @example
  * ```wren
- * import "gui/toolkit" for ColorPicker
+ * import "gui/values" for ColorPicker
  * import "std/color" for Color
  * var ink = ColorPicker.new(Color.accent)
  * ink.onChange {|e|

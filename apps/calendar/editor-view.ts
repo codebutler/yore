@@ -52,9 +52,9 @@ function calendarEditorView(
   window.onKey((k) => {
     if (k.key === "Escape") {
       opts.onCancel();
-      return true;
+      k.consume();
+      return;
     }
-    return false;
   });
 
   const root = window;

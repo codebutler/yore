@@ -20,11 +20,6 @@ record BoxShadow {
   inset as Bool or Null
 }
 
-record ColorPickerPanelOptions {
-  value as Color or Null
-  transaction as "once" or "repeat" or Null
-}
-
 record DialogButtonOptions {
   primary as Bool or Null
   mobile as Bool or Null
@@ -153,6 +148,11 @@ record RepeatingGradientStop {
   position as Length or Null
 }
 
+record RgbColor {
+  rgb as List(of Num)
+  opacity as Num
+}
+
 record SearchFieldOptions {
   placeholder as String or Null
 }
@@ -176,6 +176,40 @@ record SplitViewOptions {
 record SurfaceOptions {
   shadow as Bool or Null
   marker as "context-menu" or Null
+}
+
+record WindowFrameAppearance {
+  clientDecorated as Bool or Null
+  independentStack as Bool or Null
+  detached as Bool or Null
+  group as String or Null
+  groupLead as Bool or Null
+  independentClose as Bool or Null
+  mobileClusterSeparator as "subtle" or "strong" or Null
+  icon as String or Null
+  iconImage as String or Null
+  taskLabel as String or Null
+}
+
+record WindowFramePaperAppearance {
+  colorId as String or Null
+  palette as WindowFramePaperPalette
+}
+
+record WindowFramePaperPalette {
+  accent as RgbColor
+  paper as RgbColor
+  ink as RgbColor
+  lineColor as RgbColor
+  thumb as RgbColor
+}
+
+record WindowGeometry {
+  left as Num or Null
+  top as Num or Null
+  width as Num or Null
+  height as Num or Null
+  zIndex as Num or Null
 }
 
 // The toolkit's widgets: build a window's content from the same fluent
@@ -400,188 +434,6 @@ class InlineCode is Widget {
 
   // Draws it in a small tinted, bordered box.
   chip() as InlineCode
-}
-
-// A progress bar: how much of a task is done, or an animated bar when that is
-// unknown.
-class Progress is Widget {
-  // Makes a progress bar at a value out of max (null: unknown, animated).
-  construct new()
-
-  // Makes a progress bar at a value out of max (null: unknown, animated).
-  construct new(value as Num)
-
-  // Makes a progress bar at a value out of max (null: unknown, animated).
-  construct new(value as Num, max as Num)
-
-  // Sets how much is done, between min and max (null: unknown, animated).
-  value as Num or Null
-
-  // Sets how much is done, between min and max (null: unknown, animated).
-  value=(value as Num)
-
-  // Sets the value that means none done (0 by default).
-  min as Num
-
-  // Sets the value that means none done (0 by default).
-  min=(value as Num)
-
-  // Sets the value that means all done.
-  max as Num
-
-  // Sets the value that means all done.
-  max=(value as Num)
-
-  // Sets how much is done, between min and max (null: unknown, animated).
-  value() as Progress
-
-  // Sets how much is done, between min and max (null: unknown, animated).
-  value(value as Num) as Progress
-
-  // Sets the value that means none done (0 by default).
-  min(value as Num) as Progress
-
-  // The value that means none done.
-  getMin() as Num
-
-  // Sets the value that means all done.
-  max(value as Num) as Progress
-
-  // The value that means all done.
-  getMax() as Num
-
-  // Follows a signal with how much is done.
-  bindValue(signal as Signal(of Num) or Computed(of Num) or (Fn() as Num)) as Progress
-
-  // Draws the bar as chunky blocks.
-  chunky() as Progress
-
-  // Sets how much is done as a fraction, from 0 to 1.
-  fraction(value as Num) as Progress
-
-  // Whether how much is done is unknown.
-  isIndeterminate() as Bool
-
-  // How much is done, between min and max (min while unknown).
-  getValue() as Num
-}
-
-// A slider: the user drags its thumb (or uses the arrow keys) to pick a
-// number in a range.
-class Slider is Widget {
-  // Makes a slider at a value, between min and max, moving in steps of step.
-  construct new()
-
-  // Makes a slider at a value, between min and max, moving in steps of step.
-  construct new(valueOrOpts as Num or NumericRange)
-
-  // Makes a slider at a value, between min and max, moving in steps of step.
-  construct new(valueOrOpts as Num or NumericRange, min as Num)
-
-  // Makes a slider at a value, between min and max, moving in steps of step.
-  construct new(valueOrOpts as Num or NumericRange, min as Num, max as Num)
-
-  // Makes a slider at a value, between min and max, moving in steps of step.
-  construct new(valueOrOpts as Num or NumericRange, min as Num, max as Num, step as Num)
-
-  // How far PageUp/PageDown move the value (a scroll bar's LargeChange).
-  // Omitted, a page is a tenth of the range.
-  pageStep as Num
-
-  // How far PageUp/PageDown move the value (a scroll bar's LargeChange).
-  // Omitted, a page is a tenth of the range.
-  pageStep=(value as Num)
-
-  // Sets which way the track runs: "horizontal" or "vertical" (min at the
-  // bottom).
-  orientation as "horizontal" or "vertical"
-
-  // Sets which way the track runs: "horizontal" or "vertical" (min at the
-  // bottom).
-  orientation=(value as "horizontal" or "vertical")
-
-  // Sets the smallest value.
-  min as Num
-
-  // Sets the smallest value.
-  min=(value as Num)
-
-  // Sets the largest value.
-  max as Num
-
-  // Sets the largest value.
-  max=(value as Num)
-
-  // Sets how far one arrow key moves the value.
-  step as Num
-
-  // Sets how far one arrow key moves the value.
-  step=(value as Num)
-
-  // Moves the thumb to a value.
-  value as Num
-
-  // Moves the thumb to a value.
-  value=(value as Num)
-
-  // Stand the slider up: the track runs bottom (min) to top (max). The
-  // declared axis is shared state — renderers realize genuinely vertical
-  // geometry, hit testing and focus from it — and it is announced as
-  // `aria-orientation`. Keys mean the same in both axes (Up/Right increase,
-  // Down/Left decrease, PageUp/PageDown, Home/End).
-  vertical() as Slider
-
-  // Stand the slider up: the track runs bottom (min) to top (max). The
-  // declared axis is shared state — renderers realize genuinely vertical
-  // geometry, hit testing and focus from it — and it is announced as
-  // `aria-orientation`. Keys mean the same in both axes (Up/Right increase,
-  // Down/Left decrease, PageUp/PageDown, Home/End).
-  vertical(on as Bool) as Slider
-
-  // How far PageUp/PageDown move the value (a scroll bar's LargeChange).
-  // Omitted, a page is a tenth of the range.
-  pageStep(step as Num) as Slider
-
-  // Sets which way the track runs: "horizontal" or "vertical" (min at the
-  // bottom).
-  orientation(orientation as "horizontal" or "vertical") as Slider
-
-  // Which way the track runs.
-  getOrientation() as "horizontal" or "vertical"
-
-  // Sets the smallest value.
-  min(value as Num) as Slider
-
-  // The smallest value.
-  getMin() as Num
-
-  // Sets the largest value.
-  max(value as Num) as Slider
-
-  // The largest value.
-  getMax() as Num
-
-  // Sets how far one arrow key moves the value.
-  step(value as Num) as Slider
-
-  // How far one arrow key moves the value.
-  getStep() as Num
-
-  // How far PageUp/PageDown move the value (a tenth of the range where none
-  // was set).
-  getPageStep() as Num
-
-  // Moves the thumb to a value.
-  value(value as Num) as Slider
-
-  // The value the slider shows.
-  getValue() as Num
-
-  // Follows a signal with the slider's value.
-  bindValue(signal as Signal(of Num) or Computed(of Num) or (Fn() as Num)) as Slider
-
-  // The user moved the thumb: the new value.
-  onInput(fn as Fn(SliderInputEvent))
 }
 
 // The base of every widget: its text, children, layout, colours and input
@@ -2577,104 +2429,6 @@ class Style {
   cursor(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize") as Style
 }
 
-// The trigger: a swatch button that opens a `ColorPickerPanel` beneath
-// itself.
-class ColorPicker is Button {
-  // A swatch showing `value` (black by default).
-  construct new()
-
-  // A swatch showing `value` (black by default).
-  construct new(value as Color)
-
-  // Set the colour the swatch shows. Reports nothing.
-  value as Color
-
-  // Set the colour the swatch shows. Reports nothing.
-  value=(value as Color)
-
-  // Set the colour the swatch shows. Reports nothing.
-  value(color as Color) as ColorPicker
-
-  // Follows a signal with the colour the swatch shows (`value`).
-  bindValue(signal as Signal(of Color) or Computed(of Color) or (Fn() as Color)) as ColorPicker
-
-  // The colour the swatch shows.
-  getValue() as Color
-
-  // Whether its panel is open.
-  isOpen() as Bool
-
-  // Closes its panel (as a cancel, when one is open).
-  close()
-
-  // Opens its panel, or closes it when open (under `anchor`, or the swatch).
-  toggle()
-
-  // Opens its panel, or closes it when open (under `anchor`, or the swatch).
-  toggle(anchor as ScreenBounds)
-
-  // Opens its panel under `anchor` (the swatch by default).
-  open()
-
-  // Opens its panel under `anchor` (the swatch by default).
-  open(anchor as ScreenBounds)
-
-  // A colour was previewed, committed or cancelled in the open panel.
-  onChange(fn as Fn(ColorChange))
-
-  // Fires as the popover opens, before any colour is reported. A caller that
-  // must capture host state the popover is about to disturb — Page saves its
-  // editor selection, which focus moving into the panel would otherwise
-  // collapse — hangs it here.
-  onOpen(fn as Fn(ColorPickerOpenEvent))
-}
-
-// The picker body: palette grid, theme row, recents, a hex field and the
-// "Different in dark mode" split.
-class ColorPickerPanel is Box {
-  // A panel open on `options.value`.
-  construct new()
-
-  // A panel open on `options.value`.
-  construct new(options as ColorPickerPanelOptions)
-
-  // The value the panel opened with — what `cancel` restores.
-  initialValue as Color // read-only
-
-  // True once this panel has reported a `commit` or a `cancel`; the popover
-  // host reads it so a dismissal after a commit is not also a cancel.
-  settled as Bool // read-only
-
-  // The live provisional value.
-  currentValue() as Color
-
-  // Whether the colour is split into light and dark halves.
-  isSplit() as Bool
-
-  // The half the hex field and the palette edit while split.
-  activeHalf() as "light" or "dark"
-
-  // Split the colour into light and dark halves (both starting at the hex it
-  // paints now), or join it back into the active half's hex. Previews.
-  setSplit(on as Bool)
-
-  // Choose which half the hex field and the palette edit while split.
-  editHalf(half as "light" or "dark")
-
-  // Move the roving grid cursor and preview what it lands on. Value-only: no
-  // widget crosses the boundary, the cursor is an index into the model.
-  moveFocus(direction as "left" or "right" or "up" or "down")
-
-  // Commit whatever the cursor — or the hex field — currently holds.
-  activateFocus()
-
-  // Abandon the gesture: report the opening value once, and only once.
-  cancel()
-
-  // A colour was previewed, committed or cancelled.
-  onChange(fn as Fn(ColorChange))
-}
-
 // A paragraph of text.
 class Paragraph is Widget {
   // Makes a paragraph with its text.
@@ -2984,23 +2738,167 @@ class Window is Widget {
   // paint in that program's drawing thread (supplied for it).
   show() as Window
 
+  // Whether the window is showing on the desktop. Read in a computed or an
+  // effect, it is followed: the computed runs again when the window shows or
+  // hides.
+  isShowing() as Bool
+
+  // Whether nobody can see the window: minimized, on another virtual desktop,
+  // hidden, or not shown yet. The toolkit's version of xdg-toplevel's
+  // `suspended` state, for work the DISPLAY does not already pace — a
+  // simulation tick, a poll, a self-paced render worker. A display-paced
+  // worker surface needs nothing here: its frame callbacks simply stop
+  // (`Canvas.onWorkerFrameDue`). Followed like `isShowing`.
+  isSuspended() as Bool
+
+  // The window's name: unique among the program's windows, and what it is
+  // found by.
+  name() as String
+
+  // The window's label: how lists of windows (the taskbar's, Butler's) name
+  // it.
+  label() as String
+
+  // The id of the app the window belongs to, or null for one no app owns.
+  app() as String or Null
+
+  // Whether the user can close the window (it has a close button).
+  canClose() as Bool
+
+  // Whether the user can minimize the window.
+  canMinimize() as Bool
+
+  // Whether the user can maximize the window.
+  canMaximize() as Bool
+
+  // The window's icon: a `px-` glyph name, or null for its app's.
+  icon() as String or Null
+
+  // What the window's taskbar button says, or null for its title.
+  taskLabel() as String or Null
+
+  // Whether the window is asking for attention (its taskbar button pulses).
+  attention() as Bool
+
+  // Whether the window is maximized.
+  isMaximized() as Bool
+
+  // The window frame's place and size on the desktop, in pixels.
+  frame() as WindowFrameRect
+
+  // Sets the key the desktop remembers the window's place and size under
+  // (null: the window's name). Windows that share a key reopen where the last
+  // one was.
+  setGeometryPersistenceKey() as Window
+
+  // Sets the key the desktop remembers the window's place and size under
+  // (null: the window's name). Windows that share a key reopen where the last
+  // one was.
+  setGeometryPersistenceKey(key as String) as Window
+
   // Whether this is the window the user is working in.
   isActive() as Bool
+
+  // Whether the window was closed (a window not yet shown is not).
+  isClosed() as Bool
 
   // Whether the window is minimized to the taskbar.
   isMinimized() as Bool
 
+  // Sets the frame's height in pixels, keeping its width.
+  setHeight(height as Num) as Window
+
+  // Moves the frame's top-left corner to left, top, sliding there over
+  // durationMs (0: at once).
+  moveTo(left as Num, top as Num)
+
+  // Moves the frame's top-left corner to left, top, sliding there over
+  // durationMs (0: at once).
+  moveTo(left as Num, top as Num, durationMs as Num)
+
+  // Sets how the window's frame and taskbar button look and stack: its group,
+  // whether it draws its own title bar, its icon and taskbar label. A field
+  // left out stays as it is.
+  appearance(appearance as WindowFrameAppearance) as Window
+
+  // Sets the window's icon: a `px-` glyph name, or null for its app's.
+  setIcon() as Window
+
+  // Sets the window's icon: a `px-` glyph name, or null for its app's.
+  setIcon(icon as String) as Window
+
+  // Sets what the window's taskbar button says (null: its title).
+  setTaskLabel() as Window
+
+  // Sets what the window's taskbar button says (null: its title).
+  setTaskLabel(label as String) as Window
+
+  // Keeps this window above `owner`, hidden while it is minimized and closed
+  // with it (null: no owner). In Wren `owner()` takes no argument: the owner
+  // is the program's own window.
+  owner() as Window
+
+  // Takes the window off the desktop for good, without asking.
+  detach() as Window
+
+  // Sets the paper a `paperSkin` window is drawn on: its colour's id and
+  // palette (null: none).
+  setPaperAppearance(appearance as WindowFramePaperAppearance) as Window
+
+  // The id of the window's paper colour, or null when it has none.
+  paperColorId() as String or Null
+
+  // Whether the window is pinned to the desktop (it stays put, under the
+  // others, off the taskbar).
+  isPinned() as Bool
+
+  // Pins the window to the desktop (true) or lets it go (false).
+  setPinned(pinned as Bool) as Window
+
   // Shows (true) or hides (false) the window, keeping it.
   setVisibility(visible as Bool) as Window
 
+  // Moves and sizes the window frame, in pixels; a field left out stays as it
+  // is.
+  setGeometry(geometry as WindowGeometry) as Window
+
   // Sizes the window so its content area is width × height pixels.
   setBodySize(width as Num, height as Num) as Window
+
+  // Size the frame so `target` — a descendant widget of this window —
+  // measures exactly width × height.
+  sizeToContent(target as Widget, width as Num, height as Num) as Window
+
+  // Makes the window the active one (true), or not (false).
+  setActive(active as Bool) as Window
+
+  // Draws the window as a sheet of paper (a sticky note's look); its colour
+  // is `setPaperAppearance`'s.
+  paperSkin() as Window
 
   // Takes over the close box: pressing it calls the handler instead of
   // closing the window, which stays until the handler closes it (a form runs
   // its Unload first). The latest handler wins. Set it before the window is
   // shown.
   onCloseRequest(fn as Fn(WindowCloseRequestEvent))
+
+  // The window started (true) or stopped (false) showing on the desktop.
+  onShowingChange(fn as Fn(WindowShowingChangeEvent))
+
+  // Nobody can see the window any more (true), or somebody can again (false).
+  onSuspendedChange(fn as Fn(WindowSuspendedChangeEvent))
+
+  // Hears every key pressed while the window is active, before its content
+  // does; `consume()` takes the key. null removes the handler. A view's
+  // `cx.bindKeys` keymap is usually what you want; this is the raw hook.
+  onKey(fn as Fn(WindowKeySample))
+
+  // The user finished moving or resizing the window: its new place and size.
+  onGeometryChange(fn as Fn(WindowFrameRect))
+
+  // The user right-clicked the window's frame: where; `preventDefault()`
+  // keeps the desktop's menu away.
+  onContextMenu(fn as Fn(WindowContextSample))
 }
 
 // A menu item — and, through its items, a menu: text, a check mark, a
@@ -4166,19 +4064,6 @@ class TextControlKeySample(of T as Widget) {
   consume()
 }
 
-// One immutable colour report.
-class ColorChange(of T as Widget) {
-  // The colour.
-  value as Color
-
-  // `preview` while choosing, `commit` when chosen, `cancel` (with the
-  // opening colour) when dismissed.
-  phase as "preview" or "commit" or "cancel"
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
 // The page a window's prints start from (`Window.pageSetup`).
 class PageSetup {
   // Portrait (the default) or landscape.
@@ -4186,6 +4071,83 @@ class PageSetup {
 
   // The page margin: the browser's normal one, narrow, or none.
   margin as "normal" or "narrow" or "none" or Null
+}
+
+// A key pressed while the window is active (`Window.onKey`).
+class WindowKeySample(of T as Window) {
+  // The key's value ("a", "Enter", "ArrowUp").
+  key as String
+
+  // The physical key ("KeyF"), for a chord whose `key` a modifier changes
+  // (⌥⇧F types "Ï" on a Mac).
+  code as String
+
+  // Whether Control was held.
+  ctrl as Bool
+
+  // Whether Meta (Command) was held.
+  meta as Bool
+
+  // Whether Alt (Option) was held.
+  alt as Bool
+
+  // Whether Shift was held.
+  shift as Bool
+
+  // Whether the focus is in a text field.
+  inText as Bool
+
+  // Whether the focus is in a control that uses the key itself (a list's
+  // arrows).
+  inLocalControl as Bool
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+
+  // Stops what the key does by default in the page. From Wren it is recorded,
+  // and the embedder that runs the handler honours it after the handler
+  // returns.
+  preventDefault()
+
+  // Keeps the key from the window's content: the handler took it. From Wren
+  // it is recorded, and the embedder that runs the handler honours it after
+  // the handler returns.
+  consume()
+}
+
+// A window frame's place and size on the desktop, in pixels.
+class WindowFrameRect(of T as Window) {
+  // The frame's left edge.
+  left as Num
+
+  // The frame's top edge.
+  top as Num
+
+  // The frame's width.
+  width as Num
+
+  // The frame's height.
+  height as Num
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// A right-click on the window's frame (`Window.onContextMenu`): where, on the
+// page.
+class WindowContextSample(of T as Window) {
+  // The pointer's x on the page.
+  clientX as Num
+
+  // The pointer's y on the page.
+  clientY as Num
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+
+  // Stops the desktop's own menu for the click. From Wren it is recorded, and
+  // the embedder that runs the handler honours it after the handler returns.
+  preventDefault()
 }
 
 // A row of a listbox, by its index.
@@ -4223,15 +4185,6 @@ class QuickOpenPick(of T as QuickOpen) {
 
 // What a FieldGroup's Submit event carries.
 class FieldGroupSubmitEvent(of T as FieldGroup) {
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a Slider's Input event carries.
-class SliderInputEvent(of T as Slider) {
-  // The user moved the thumb: the new value.
-  value as Num
-
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }
@@ -4501,12 +4454,6 @@ class TextControlBlurValueEvent(of T as TextControl) {
   source as T or Null
 }
 
-// What a ColorPicker's Open event carries.
-class ColorPickerOpenEvent(of T as ColorPicker) {
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
 // What a SearchField's Input event carries.
 class SearchFieldInputEvent(of T as SearchField) {
   // The user typed, deleted or cleared: the new text.
@@ -4542,6 +4489,24 @@ class TabbedPaneChangeEvent(of T as TabbedPane) {
 
 // What a Window's CloseRequest event carries.
 class WindowCloseRequestEvent(of T as Window) {
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a Window's ShowingChange event carries.
+class WindowShowingChangeEvent(of T as Window) {
+  // The window started (true) or stopped (false) showing on the desktop.
+  showing as Bool
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a Window's SuspendedChange event carries.
+class WindowSuspendedChangeEvent(of T as Window) {
+  // Nobody can see the window any more (true), or somebody can again (false).
+  suspended as Bool
+
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }

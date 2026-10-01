@@ -587,7 +587,7 @@ export const floatDockPanel: DockFloatHost = {
     const focus = request.focus !== false;
     let first = true;
     const stopFollowing = effect(() => {
-      const away = owner.suspended.get();
+      const away = owner.isSuspended();
       untrack(() => {
         if (win.lifecycle !== "mounted") return;
         const action = floatOwnerFollow(first, away, focus);

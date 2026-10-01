@@ -198,7 +198,7 @@ userControls:
         props:
           text: "0"
     code: |
-      import "gui/toolkit" for SliderInputEvent, Slider
+      import "gui/values" for SliderInputEvent, Slider
 
       // A labelled slider that says what it is set to. Each Scale on a form is an
       // object of this class; caption forwards to its label, value is a property

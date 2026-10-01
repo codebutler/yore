@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const ColorPickerPanelDesign: DesignerControl = {
   widget: "ColorPickerPanel",
-  module: "gui/toolkit",
+  module: "gui/values",
   file: "sdk/gui/internal/widgets/color-picker-panel.ts",
   category: "Values",
   icon: "paint-eyedropper",

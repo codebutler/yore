@@ -20,6 +20,7 @@ import { MODULE as m_gui_styled_document } from "./gui/styled-document/index.ts"
 import { MODULE as m_gui_styled_text } from "./gui/styled-text/index.ts";
 import { MODULE as m_gui_toolkit } from "./gui/toolkit/index.ts";
 import { MODULE as m_gui_tools } from "./gui/tools/index.ts";
+import { MODULE as m_gui_values } from "./gui/values/index.ts";
 import { MODULE as m_gui_vector } from "./gui/vector/index.ts";
 import { MODULE as m_gui_widget_kernel } from "./gui/widget-kernel/index.ts";
 import { MODULE as m_lib_archive } from "./lib/archive/index.ts";
@@ -79,6 +80,7 @@ export const GENERATED_MODULES = [
   m_gui_styled_text,
   m_gui_toolkit,
   m_gui_tools,
+  m_gui_values,
   m_gui_vector,
   m_gui_widget_kernel,
   m_lib_archive,

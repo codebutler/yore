@@ -5,8 +5,8 @@ import { classRef, defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 
 export const SliderInputEvent = defineValue("SliderInputEvent", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.SliderInputEvent",
+  module: "gui/values",
+  wire: "gui/values.SliderInputEvent",
   description: "What a Slider's Input event carries.",
   docs: "",
   typeParams: [{ name: "T", bound: "Slider" }],

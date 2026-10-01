@@ -35,7 +35,7 @@ export function create() {
       const view = buildChopperView(window);
       driver = createChopperDriver(view, {
         onClose: () => closeWindow(),
-        isVisible: () => window.showing.get(),
+        isVisible: () => window.isShowing(),
       });
       return view;
     },

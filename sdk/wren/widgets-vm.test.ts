@@ -66,7 +66,8 @@ const run = async (source: string) => {
 test("construct, chain, read and write a widget's properties", async () => {
   await boot();
   const r = await run(`
-import "gui/toolkit" for Button, Checkbox, Slider, Label
+import "gui/toolkit" for Button, Checkbox, Label
+import "gui/values" for Slider
 var b = Button.new("Go").tooltip("Starts it").enabled(false).tag("go")
 System.print(b.text)
 System.print(b.enabled)
@@ -169,7 +170,8 @@ System.print(status.text)
 test("a computed that reads a widget's property follows the user's input", async () => {
   await boot();
   const r = await run(`
-import "gui/toolkit" for Slider, Label
+import "gui/toolkit" for Label
+import "gui/values" for Slider
 import "std/signal" for Signal
 var s = Slider.new(5, 0, 10, 1)
 var shown = Label.new().bindText(Signal.computed { "at %(s.value)" })

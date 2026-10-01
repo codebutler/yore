@@ -511,13 +511,22 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   cx.window.onKey((e) => {
     if (e.key === "Escape" && host.hasPopover()) {
       host.closePopover();
-      return true;
+      e.consume();
+      return;
     }
-    if (!e.alt || e.ctrl || e.meta) return false;
-    if (e.key === "ArrowLeft") return cx.dispatch("nav-back");
-    if (e.key === "ArrowRight") return cx.dispatch("nav-forward");
-    if (e.key === "Home") return cx.dispatch("nav-home");
-    return false;
+    if (!e.alt || e.ctrl || e.meta) return;
+    if (e.key === "ArrowLeft") {
+      if (cx.dispatch("nav-back")) e.consume();
+      return;
+    }
+    if (e.key === "ArrowRight") {
+      if (cx.dispatch("nav-forward")) e.consume();
+      return;
+    }
+    if (e.key === "Home") {
+      if (cx.dispatch("nav-home")) e.consume();
+      return;
+    }
   });
 
   // Install the corpus disc on launch rather than deferring to the first
@@ -527,7 +536,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   function onShown(): void {
     corpusBase().then(
       () => {
-        if (cx.window.showing.get() && modeSig.get() === "home") void renderHome();
+        if (cx.window.isShowing() && modeSig.get() === "home") void renderHome();
       },
       (err: unknown) => {
         if (!(err instanceof CancelError)) console.error(err);

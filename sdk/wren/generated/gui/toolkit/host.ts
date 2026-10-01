@@ -106,81 +106,6 @@ export const membersInlineCode = (o: M.InlineCode): ClassImpl<typeof D.InlineCod
   };
 };
 export const wrapInlineCode = handleClass(D.InlineCode, M.InlineCode, membersInlineCode);
-export const membersProgress = (o: M.Progress): ClassImpl<typeof D.Progress> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      value: (a, _c) => {
-        o.value(nul(a.value));
-      },
-      min: (a, _c) => {
-        o.min(a.value);
-      },
-      getMin: (_a, _c) => o.getMin(),
-      max: (a, _c) => {
-        o.max(a.value);
-      },
-      getMax: (_a, _c) => o.getMax(),
-      chunky: (_a, _c) => {
-        o.chunky();
-      },
-      fraction: (a, _c) => {
-        o.fraction(a.value);
-      },
-      isIndeterminate: (_a, _c) => o.isIndeterminate(),
-      getValue: (_a, _c) => o.getValue(),
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapProgress = handleClass(D.Progress, M.Progress, membersProgress);
-export const membersSlider = (o: M.Slider): ClassImpl<typeof D.Slider> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      vertical: (a, _c) => {
-        o.vertical(opt(a.on));
-      },
-      pageStep: (a, _c) => {
-        o.pageStep(a.step);
-      },
-      orientation: (a, _c) => {
-        o.orientation(a.orientation);
-      },
-      getOrientation: (_a, _c) => o.getOrientation(),
-      min: (a, _c) => {
-        o.min(a.value);
-      },
-      getMin: (_a, _c) => o.getMin(),
-      max: (a, _c) => {
-        o.max(a.value);
-      },
-      getMax: (_a, _c) => o.getMax(),
-      step: (a, _c) => {
-        o.step(a.value);
-      },
-      getStep: (_a, _c) => o.getStep(),
-      getPageStep: (_a, _c) => o.getPageStep(),
-      value: (a, _c) => {
-        o.value(a.value);
-      },
-      getValue: (_a, _c) => o.getValue(),
-    },
-    events: {
-      ...base.events,
-      Input: (fire) => {
-        o.onInput((p0) => {
-          fire({ e: { value: p0 } });
-        });
-      },
-    },
-  };
-};
-export const wrapSlider = handleClass(D.Slider, M.Slider, membersSlider);
 export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
   const base = membersWidgetNode(o);
   return {
@@ -1795,89 +1720,6 @@ export const membersStyle = (o: M.Style): ClassImpl<typeof D.Style> => {
   };
 };
 export const wrapStyle = handleClass(D.Style, M.Style, membersStyle);
-export const membersColorPicker = (o: M.ColorPicker): ClassImpl<typeof D.ColorPicker> => {
-  const base = membersButton(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      value: (a, _c) => {
-        o.value(revive(T_Color, a.color));
-      },
-      getValue: (_a, _c) => o.getValue(),
-      isOpen: (_a, _c) => o.isOpen(),
-      close: (_a, _c) => {
-        o.close();
-      },
-      toggle: async (a, _c) => {
-        await o.toggle(compact(a.anchor));
-      },
-      open: async (a, _c) => {
-        await o.open(compact(a.anchor));
-      },
-    },
-    events: {
-      ...base.events,
-      Change: (fire) => {
-        o.onChange((p0) => {
-          fire({ e: { value: p0.value, phase: p0.phase } });
-        });
-      },
-      Open: (fire) => {
-        o.onOpen(() => {
-          fire({ e: {} });
-        });
-      },
-    },
-  };
-};
-export const wrapColorPicker = handleClass(D.ColorPicker, M.ColorPicker, membersColorPicker);
-export const membersColorPickerPanel = (
-  o: M.ColorPickerPanel,
-): ClassImpl<typeof D.ColorPickerPanel> => {
-  const base = membersBox(o);
-  return {
-    props: {
-      ...base.props,
-      initialValue: { get: () => o.initialValue },
-      settled: { get: () => o.settled },
-    },
-    methods: {
-      ...base.methods,
-      currentValue: (_a, _c) => o.currentValue(),
-      isSplit: (_a, _c) => o.isSplit(),
-      activeHalf: (_a, _c) => o.activeHalf(),
-      setSplit: (a, _c) => {
-        o.setSplit(a.on);
-      },
-      editHalf: (a, _c) => {
-        o.editHalf(a.half);
-      },
-      moveFocus: (a, _c) => {
-        o.moveFocus(a.direction);
-      },
-      activateFocus: (_a, _c) => {
-        o.activateFocus();
-      },
-      cancel: (_a, _c) => {
-        o.cancel();
-      },
-    },
-    events: {
-      ...base.events,
-      Change: (fire) => {
-        o.onChange((p0) => {
-          fire({ e: { value: p0.value, phase: p0.phase } });
-        });
-      },
-    },
-  };
-};
-export const wrapColorPickerPanel = handleClass(
-  D.ColorPickerPanel,
-  M.ColorPickerPanel,
-  membersColorPickerPanel,
-);
 export const membersParagraph = (o: M.Paragraph): ClassImpl<typeof D.Paragraph> => {
   const base = membersWidget(o);
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
@@ -2117,13 +1959,99 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       show: (_a, c) => {
         o.show(c.window, c.signal, c.drawing ?? undefined);
       },
+      isShowing: (_a, _c) => o.isShowing(),
+      isSuspended: (_a, _c) => o.isSuspended(),
+      name: (_a, _c) => o.name(),
+      label: (_a, _c) => o.label(),
+      app: (_a, _c) => {
+        const r = o.app();
+        return nul(r);
+      },
+      canClose: (_a, _c) => o.canClose(),
+      canMinimize: (_a, _c) => o.canMinimize(),
+      canMaximize: (_a, _c) => o.canMaximize(),
+      icon: (_a, _c) => {
+        const r = o.icon();
+        return nul(r);
+      },
+      taskLabel: (_a, _c) => {
+        const r = o.taskLabel();
+        return nul(r);
+      },
+      attention: (_a, _c) => o.attention(),
+      isMaximized: (_a, _c) => o.isMaximized(),
+      frame: (_a, _c) => {
+        const r = o.frame();
+        return (r == null ? r : out_WindowFrameRect(r)) as never;
+      },
+      setGeometryPersistenceKey: (a, _c) => {
+        o.setGeometryPersistenceKey(nul(a.key));
+      },
       isActive: (_a, _c) => o.isActive(),
+      isClosed: (_a, _c) => o.isClosed(),
       isMinimized: (_a, _c) => o.isMinimized(),
+      setHeight: (a, _c) => {
+        o.setHeight(a.height);
+      },
+      moveTo: async (a, _c) => {
+        await o.moveTo(a.left, a.top, opt(a.durationMs));
+      },
+      appearance: (a, _c) => {
+        o.appearance(((r) => ({ ...compact(r) }))(a.appearance));
+      },
+      setIcon: (a, _c) => {
+        o.setIcon(nul(a.icon));
+      },
+      setTaskLabel: (a, _c) => {
+        o.setTaskLabel(nul(a.label));
+      },
+      owner: (_a, c) => {
+        o.owner(c.window);
+      },
+      detach: (_a, _c) => {
+        o.detach();
+      },
+      setPaperAppearance: (a, _c) => {
+        o.setPaperAppearance(
+          ((r) => ({
+            ...compact(r),
+            colorId: r?.colorId == null ? null : r.colorId,
+            palette: ((r) => ({
+              ...compact(r),
+              accent: compact(r.accent) as never,
+              paper: compact(r.paper) as never,
+              ink: compact(r.ink) as never,
+              lineColor: compact(r.lineColor) as never,
+              thumb: compact(r.thumb) as never,
+            }))(r.palette),
+          }))(a.appearance),
+        );
+      },
+      paperColorId: (_a, _c) => {
+        const r = o.paperColorId();
+        return nul(r);
+      },
+      isPinned: (_a, _c) => o.isPinned(),
+      setPinned: (a, _c) => {
+        o.setPinned(a.pinned);
+      },
       setVisibility: (a, _c) => {
         o.setVisibility(a.visible);
       },
+      setGeometry: (a, _c) => {
+        o.setGeometry(((r) => ({ ...compact(r) }))(a.geometry));
+      },
       setBodySize: (a, _c) => {
         o.setBodySize(a.width, a.height);
+      },
+      sizeToContent: (a, _c) => {
+        o.sizeToContent(wrapWidget.unwrap(a.target), a.width, a.height);
+      },
+      setActive: (a, _c) => {
+        o.setActive(a.active);
+      },
+      paperSkin: (_a, _c) => {
+        o.paperSkin();
       },
     },
     events: {
@@ -2131,6 +2059,42 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       CloseRequest: (fire) => {
         o.onCloseRequest(() => {
           fire({ e: {} });
+        });
+      },
+      ShowingChange: (fire) => {
+        o.onShowingChange((p0) => {
+          fire({ e: { showing: p0 } });
+        });
+      },
+      SuspendedChange: (fire) => {
+        o.onSuspendedChange((p0) => {
+          fire({ e: { suspended: p0 } });
+        });
+      },
+      Key: (fire) => {
+        o.onKey((p0) => {
+          fire({
+            e: {
+              key: p0.key,
+              code: p0.code,
+              ctrl: p0.ctrl,
+              meta: p0.meta,
+              alt: p0.alt,
+              shift: p0.shift,
+              inText: p0.inText,
+              inLocalControl: p0.inLocalControl,
+            },
+          });
+        });
+      },
+      GeometryChange: (fire) => {
+        o.onGeometryChange((p0) => {
+          fire({ e: { left: p0.left, top: p0.top, width: p0.width, height: p0.height } });
+        });
+      },
+      ContextMenu: (fire) => {
+        o.onContextMenu((p0) => {
+          fire({ e: { clientX: p0.clientX, clientY: p0.clientY } });
         });
       },
     },
@@ -2441,6 +2405,10 @@ export const membersBold = (o: M.Bold): ClassImpl<typeof D.Bold> => {
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
 };
 export const wrapBold = handleClass(D.Bold, M.Bold, membersBold);
+function out_WindowFrameRect(v: unknown): unknown {
+  const r = v as Record<string, never>;
+  return { ...r, source: r.source == null ? r.source : wrapWindow.wrap(r.source) };
+}
 
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
@@ -2536,24 +2504,6 @@ export const bindings: readonly ServiceBinding[] = [
           ...(a.parts == null ? [] : Array.isArray(a.parts) ? a.parts : [a.parts]).map((x) =>
             typeof x === "object" && x !== null ? wrapRun.unwrap(x) : x,
           ),
-        ),
-      ),
-  }),
-  constructorsOf(D.Progress, {
-    new: (a, _c) => wrapProgress.wrap(new M.Progress(nul(a.value), opt(a.max))),
-  }),
-  constructorsOf(D.Slider, {
-    new: (a, _c) =>
-      wrapSlider.wrap(
-        new M.Slider(
-          a.valueOrOpts == null
-            ? undefined
-            : typeof a.valueOrOpts === "object" && a.valueOrOpts !== null
-              ? ((r) => ({ ...compact(r) }))(a.valueOrOpts)
-              : a.valueOrOpts,
-          opt(a.min),
-          opt(a.max),
-          opt(a.step),
         ),
       ),
   }),
@@ -2663,24 +2613,6 @@ export const bindings: readonly ServiceBinding[] = [
   }),
   constructorsOf(D.Panel, { new: (a, _c) => wrapPanel.wrap(new M.Panel(opt(a.title))) }),
   constructorsOf(D.Style, { new: (_a, _c) => wrapStyle.wrap(new M.Style()) }),
-  constructorsOf(D.ColorPicker, {
-    new: (a, _c) =>
-      wrapColorPicker.wrap(
-        new M.ColorPicker(a.value == null ? undefined : revive(T_Color, a.value)),
-      ),
-  }),
-  constructorsOf(D.ColorPickerPanel, {
-    new: (a, c) =>
-      wrapColorPickerPanel.wrap(
-        new M.ColorPickerPanel({
-          ...((r) => ({
-            ...compact(r),
-            value: r?.value == null ? undefined : revive(T_Color, r.value),
-          }))(a.options),
-          environment: c.environment,
-        }),
-      ),
-  }),
   constructorsOf(D.Paragraph, { new: (a, _c) => wrapParagraph.wrap(new M.Paragraph(opt(a.text))) }),
   constructorsOf(D.SearchField, {
     new: (a, _c) =>

@@ -38,7 +38,7 @@ import { applyStickyPin } from "./pin-policy.ts";
 
 function applyPaperProps(win: Window): void {
   const dark = prefersDarkMode();
-  const pal = paperPalette(win.paperColorId(), dark);
+  const pal = paperPalette(win.paperColorId() ?? undefined, dark);
   win.setPaperAppearance({
     colorId: win.paperColorId() ?? null,
     palette: {
@@ -196,13 +196,17 @@ export function wireStickyWindowEvents(winEl: Window, handlers: StickyWindowHand
   // `PointerSample`, never a raw MouseEvent, with its own `preventDefault()`,
   // and registers exactly the one `contextmenu` listener the pre-port file
   // had (unlike `pointerStream`, which also wires pointerdown/move/up/cancel).
-  const unlistenContextMenu = winEl.onContextMenu((p) => {
-    if (!handlers.canOpenMenu()) return;
+  // The window's events last as long as the window; unwiring stops hearing them.
+  let wired = true;
+  winEl.onContextMenu((p) => {
+    if (!wired || !handlers.canOpenMenu()) return;
     p.preventDefault();
     handlers.onContextMenu(p.clientX, p.clientY);
   });
 
-  const unlistenGeom = winEl.onGeometryChange(() => handlers.onGeomChange());
+  winEl.onGeometryChange(() => {
+    if (wired) handlers.onGeomChange();
+  });
 
   let wasActive = winEl.isActive();
   const offWindowsChanged = busOn(TOPIC_WINDOWS_CHANGED, () => {
@@ -213,8 +217,7 @@ export function wireStickyWindowEvents(winEl: Window, handlers: StickyWindowHand
   });
 
   return () => {
-    unlistenContextMenu();
-    unlistenGeom();
+    wired = false;
     offWindowsChanged();
   };
 }

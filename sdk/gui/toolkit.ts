@@ -54,6 +54,7 @@ export * from "./pictures.ts";
 export * from "./vector.ts";
 export * from "./sheet.ts";
 export * from "./engines.ts";
+export * from "./values.ts";
 export { prefersDark } from "./color-scheme.ts";
 export { prefersReducedMotion } from "./internal/motion-preference.ts";
 export { FieldGroup } from "./internal/widgets/field-group.ts";
@@ -64,8 +65,6 @@ export { Legend } from "./internal/widgets/legend.ts";
 export { Article } from "./internal/widgets/article.ts";
 export { Radio } from "./internal/widgets/radio.ts";
 export { InlineCode } from "./internal/widgets/inline-code.ts";
-export { Progress } from "./internal/widgets/progress.ts";
-export { Slider } from "./internal/widgets/slider.ts";
 export { each } from "./each.ts";
 export { Widget } from "./internal/widgets/widget.ts";
 export { Sizing, effectiveMode } from "./sizing.ts";
@@ -96,17 +95,8 @@ export {
 } from "./internal/widgets/list-detail.ts";
 export { Panel } from "./internal/widgets/panel.ts";
 export { Style } from "./internal/style.ts";
-export { ColorPicker } from "./internal/widgets/color-picker.ts";
 export { Color, type ColorMode, type ColorToken } from "../std/color.ts";
-export {
-  ColorPickerPanel,
-  recentColors,
-  resolveColorHex,
-  type ColorChange,
-  type ColorPickerPanelOptions,
-  type ColorPickerPhase,
-  type ColorPickerThemeEntry,
-} from "./internal/widgets/color-picker-panel.ts";
+export { recentColors, resolveColorHex } from "./internal/widgets/color-picker-panel.ts";
 export {
   DEFAULT_PROPERTY_FONT,
   describePropertyFont,
@@ -128,7 +118,15 @@ export { TableHead } from "./internal/widgets/table-head.ts";
 export { TableHeaderCell } from "./internal/widgets/table-header-cell.ts";
 export { TableRow } from "./internal/widgets/table-row.ts";
 export { TextArea } from "./internal/widgets/text-area.ts";
-export { Window, type PageSetup, type WindowOptions } from "./internal/widgets/window.ts";
+export {
+  Window,
+  type PageSetup,
+  type WindowContextSample,
+  type WindowGeometry,
+  type WindowKeySample,
+  type WindowOptions,
+} from "./internal/widgets/window.ts";
+export type { WindowFrameRect } from "../platform/renderer/window-frame-contract.ts";
 export { Menu } from "./internal/menu-tree.ts";
 export type {
   DragEndSample,

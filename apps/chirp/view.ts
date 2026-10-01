@@ -1528,7 +1528,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   // foreground view (index.ts owns tray add/remove; the badge is reactive here).
   effect(() => {
     const n = store.unread();
-    const vis = cx.window.showing.get();
+    const vis = cx.window.isShowing();
     if (tray.has(TRAY_ID)) tray.update(TRAY_ID, { attention: n > 0 && !vis });
   });
 

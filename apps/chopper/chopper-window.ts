@@ -514,7 +514,9 @@ export function createChopperDriver(
     onOrderUnit: queueOrder,
     onPauseToggle: togglePause,
   });
-  view.root.onKey((key) => input?.handleKey(key) ?? false);
+  view.root.onKey((key) => {
+    if (input?.handleKey(key) ?? false) key.consume();
+  });
   view.setActions({
     onMenuAction: handleMenuAction,
     onOpenMenu: () => openMenu(true),

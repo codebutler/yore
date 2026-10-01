@@ -11,8 +11,6 @@ import { Legend } from "./Legend.ts";
 import { Article } from "./Article.ts";
 import { Radio } from "./Radio.ts";
 import { InlineCode } from "./InlineCode.ts";
-import { Progress } from "./Progress.ts";
-import { Slider } from "./Slider.ts";
 import { Widget } from "./Widget.ts";
 import { Surface } from "./Surface.ts";
 import { Overlay } from "./Overlay.ts";
@@ -32,8 +30,6 @@ import { Link } from "./Link.ts";
 import { ListDetail } from "./ListDetail.ts";
 import { Panel } from "./Panel.ts";
 import { Style } from "./Style.ts";
-import { ColorPicker } from "./ColorPicker.ts";
-import { ColorPickerPanel } from "./ColorPickerPanel.ts";
 import { Paragraph } from "./Paragraph.ts";
 import { SearchField } from "./SearchField.ts";
 import { SectionHeader } from "./SectionHeader.ts";
@@ -77,13 +73,14 @@ import { HoverSample } from "./HoverSample.ts";
 import { PointerPressSample } from "./PointerPressSample.ts";
 import { TextRange } from "./TextRange.ts";
 import { TextControlKeySample } from "./TextControlKeySample.ts";
-import { ColorChange } from "./ColorChange.ts";
 import { PageSetup } from "./PageSetup.ts";
+import { WindowKeySample } from "./WindowKeySample.ts";
+import { WindowFrameRect } from "./WindowFrameRect.ts";
+import { WindowContextSample } from "./WindowContextSample.ts";
 import { ListboxRowSample } from "./ListboxRowSample.ts";
 import { ListboxDismissRequest } from "./ListboxDismissRequest.ts";
 import { QuickOpenPick } from "./QuickOpenPick.ts";
 import { FieldGroupSubmitEvent } from "./FieldGroupSubmitEvent.ts";
-import { SliderInputEvent } from "./SliderInputEvent.ts";
 import { WidgetLinkEvent } from "./WidgetLinkEvent.ts";
 import { WidgetPointerEvent } from "./WidgetPointerEvent.ts";
 import { WidgetFocusEvent } from "./WidgetFocusEvent.ts";
@@ -101,12 +98,13 @@ import { TextControlEnterEvent } from "./TextControlEnterEvent.ts";
 import { TextControlEscapeEvent } from "./TextControlEscapeEvent.ts";
 import { TextControlCommitEvent } from "./TextControlCommitEvent.ts";
 import { TextControlBlurValueEvent } from "./TextControlBlurValueEvent.ts";
-import { ColorPickerOpenEvent } from "./ColorPickerOpenEvent.ts";
 import { SearchFieldInputEvent } from "./SearchFieldInputEvent.ts";
 import { SearchFieldEnterEvent } from "./SearchFieldEnterEvent.ts";
 import { SearchFieldEscapeEvent } from "./SearchFieldEscapeEvent.ts";
 import { TabbedPaneChangeEvent } from "./TabbedPaneChangeEvent.ts";
 import { WindowCloseRequestEvent } from "./WindowCloseRequestEvent.ts";
+import { WindowShowingChangeEvent } from "./WindowShowingChangeEvent.ts";
+import { WindowSuspendedChangeEvent } from "./WindowSuspendedChangeEvent.ts";
 import { MenuOpenEvent } from "./MenuOpenEvent.ts";
 import { MenuClickEvent } from "./MenuClickEvent.ts";
 import { ListboxDismissEvent } from "./ListboxDismissEvent.ts";
@@ -121,8 +119,6 @@ export {
   Article,
   Radio,
   InlineCode,
-  Progress,
-  Slider,
   Widget,
   Surface,
   Overlay,
@@ -142,8 +138,6 @@ export {
   ListDetail,
   Panel,
   Style,
-  ColorPicker,
-  ColorPickerPanel,
   Paragraph,
   SearchField,
   SectionHeader,
@@ -187,13 +181,14 @@ export {
   PointerPressSample,
   TextRange,
   TextControlKeySample,
-  ColorChange,
   PageSetup,
+  WindowKeySample,
+  WindowFrameRect,
+  WindowContextSample,
   ListboxRowSample,
   ListboxDismissRequest,
   QuickOpenPick,
   FieldGroupSubmitEvent,
-  SliderInputEvent,
   WidgetLinkEvent,
   WidgetPointerEvent,
   WidgetFocusEvent,
@@ -211,19 +206,20 @@ export {
   TextControlEscapeEvent,
   TextControlCommitEvent,
   TextControlBlurValueEvent,
-  ColorPickerOpenEvent,
   SearchFieldInputEvent,
   SearchFieldEnterEvent,
   SearchFieldEscapeEvent,
   TabbedPaneChangeEvent,
   WindowCloseRequestEvent,
+  WindowShowingChangeEvent,
+  WindowSuspendedChangeEvent,
   MenuOpenEvent,
   MenuClickEvent,
   ListboxDismissEvent,
   PopoverDismissEvent,
 };
 
-/** `import "gui/toolkit" for Toolkit, FieldGroup, Grid, Heading, Fieldset, Legend, Article, Radio, InlineCode, Progress, Slider, Widget, Surface, Overlay, Box, Column, Row, Button, Checkbox, CheckControl, TextControl, CodeBlock, PrintHost, FieldLabel, FormRow, GroupBox, Link, ListDetail, Panel, Style, ColorPicker, ColorPickerPanel, Paragraph, SearchField, SectionHeader, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Label, Span, GhostButton, Input, Listbox, QuickOpen, Popover, IconButton, SplitView, Bold, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, WordSample, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, PointerPressSample, TextRange, TextControlKeySample, ColorChange, PageSetup, ListboxRowSample, ListboxDismissRequest, QuickOpenPick, FieldGroupSubmitEvent, SliderInputEvent, WidgetLinkEvent, WidgetPointerEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, WidgetDragEvent, OverlayDismissEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, ColorPickerOpenEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent, PopoverDismissEvent` */
+/** `import "gui/toolkit" for Toolkit, FieldGroup, Grid, Heading, Fieldset, Legend, Article, Radio, InlineCode, Widget, Surface, Overlay, Box, Column, Row, Button, Checkbox, CheckControl, TextControl, CodeBlock, PrintHost, FieldLabel, FormRow, GroupBox, Link, ListDetail, Panel, Style, Paragraph, SearchField, SectionHeader, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Label, Span, GhostButton, Input, Listbox, QuickOpen, Popover, IconButton, SplitView, Bold, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, WordSample, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, PointerPressSample, TextRange, TextControlKeySample, PageSetup, WindowKeySample, WindowFrameRect, WindowContextSample, ListboxRowSample, ListboxDismissRequest, QuickOpenPick, FieldGroupSubmitEvent, WidgetLinkEvent, WidgetPointerEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, WidgetDragEvent, OverlayDismissEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, WindowShowingChangeEvent, WindowSuspendedChangeEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent, PopoverDismissEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
@@ -237,8 +233,6 @@ export const MODULE = {
     Article,
     Radio,
     InlineCode,
-    Progress,
-    Slider,
     Widget,
     Surface,
     Overlay,
@@ -258,8 +252,6 @@ export const MODULE = {
     ListDetail,
     Panel,
     Style,
-    ColorPicker,
-    ColorPickerPanel,
     Paragraph,
     SearchField,
     SectionHeader,
@@ -303,13 +295,14 @@ export const MODULE = {
     PointerPressSample,
     TextRange,
     TextControlKeySample,
-    ColorChange,
     PageSetup,
+    WindowKeySample,
+    WindowFrameRect,
+    WindowContextSample,
     ListboxRowSample,
     ListboxDismissRequest,
     QuickOpenPick,
     FieldGroupSubmitEvent,
-    SliderInputEvent,
     WidgetLinkEvent,
     WidgetPointerEvent,
     WidgetFocusEvent,
@@ -327,12 +320,13 @@ export const MODULE = {
     TextControlEscapeEvent,
     TextControlCommitEvent,
     TextControlBlurValueEvent,
-    ColorPickerOpenEvent,
     SearchFieldInputEvent,
     SearchFieldEnterEvent,
     SearchFieldEscapeEvent,
     TabbedPaneChangeEvent,
     WindowCloseRequestEvent,
+    WindowShowingChangeEvent,
+    WindowSuspendedChangeEvent,
     MenuOpenEvent,
     MenuClickEvent,
     ListboxDismissEvent,

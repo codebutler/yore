@@ -65,7 +65,15 @@ import {
   type PointerStreamOpts,
 } from "../platform/dom.ts";
 import type { CanvasSurface, CanvasBox } from "../platform/canvas.ts";
-import { accentColor, Box, Canvas, foregroundColor, StatusBar, Toolbar } from "../gui/toolkit.ts";
+import {
+  accentColor,
+  Box,
+  Canvas,
+  foregroundColor,
+  StatusBar,
+  Toolbar,
+  type WindowKeySample,
+} from "../gui/toolkit.ts";
 import {
   blitCanvasPixels,
   canvasClientBox,
@@ -74,7 +82,6 @@ import {
   canvasScene,
   fitCanvasBacking,
 } from "../gui/canvas-surface.ts";
-import type { WindowFrameKeyInfo } from "../platform/renderer/window-frame-contract.ts";
 import { prefersDark } from "../gui/color-scheme.ts";
 import { pushHandler } from "../system/keyboard.ts";
 import {
@@ -300,8 +307,8 @@ export function makeWindowedHost({
       // The semantic window frame owns activation-scoped key routing. Convert
       // its renderer-neutral key value into the game host's platform sample at
       // this one program/platform seam.
-      const handler = (event: WindowFrameKeyInfo) =>
-        fn({
+      const handler = (event: WindowKeySample) => {
+        const consumed = fn({
           kind: "down",
           key: event.key,
           code: "",
@@ -314,9 +321,11 @@ export function makeWindowedHost({
           meta: event.meta,
           inText: event.inText,
           composing: false,
-          preventDefault() {},
-          consume() {},
+          preventDefault: () => event.preventDefault(),
+          consume: () => event.consume(),
         });
+        if (consumed) event.consume();
+      };
       win.onKey(handler);
       const off = () => win.onKey(null);
       cleanups.push(off);

@@ -168,7 +168,7 @@ Gate the reporting on `transfer.displayPaced` so nothing is posted when the
 browser presents the canvas itself.
 
 A self-paced worker (compositor off) is not paused by missing callbacks. Pause
-it from `Window.suspended`, the toolkit's version of xdg-toplevel `suspended`.
+it from `Window.isSuspended()` (`onSuspendedChange`), the toolkit's version of xdg-toplevel `suspended`.
 
 ## When main-thread is acceptable
 

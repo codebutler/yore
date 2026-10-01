@@ -6,7 +6,7 @@ import type {
 } from "../../widget-kernel.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import type { WidgetRenderer } from "../../../platform/renderer/types.ts";
-import { computed, signal, type ReadSignal } from "../../../std/signal.ts";
+import { computed, effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import { buildApplicationWindow } from "../window-frame/application-window.ts";
 import type { WindowFrameNode } from "../window-frame/frame-node.ts";
 import { WindowFramePolicyController } from "../window-frame/policy-controller.ts";
@@ -55,6 +55,69 @@ export interface PageSetup {
   readonly margin?: "normal" | "narrow" | "none";
 }
 
+/** A key pressed while the window is active (`Window.onKey`). */
+export interface WindowKeySample {
+  /** The key's value ("a", "Enter", "ArrowUp"). */
+  readonly key: string;
+  /** The physical key ("KeyF"), for a chord whose `key` a modifier changes (⌥⇧F types "Ï" on a Mac). */
+  readonly code: string;
+  /** Whether Control was held. */
+  readonly ctrl: boolean;
+  /** Whether Meta (Command) was held. */
+  readonly meta: boolean;
+  /** Whether Alt (Option) was held. */
+  readonly alt: boolean;
+  /** Whether Shift was held. */
+  readonly shift: boolean;
+  /** Whether the focus is in a text field. */
+  readonly inText: boolean;
+  /** Whether the focus is in a control that uses the key itself (a list's arrows). */
+  readonly inLocalControl: boolean;
+  /**
+   * Stops what the key does by default in the page. From Wren it is recorded, and the embedder
+   * that runs the handler honours it after the handler returns.
+   *
+   * @wren-local
+   */
+  preventDefault(): void;
+  /**
+   * Keeps the key from the window's content: the handler took it. From Wren it is recorded, and
+   * the embedder that runs the handler honours it after the handler returns.
+   *
+   * @wren-local
+   */
+  consume(): void;
+}
+
+/** A right-click on the window's frame (`Window.onContextMenu`): where, on the page. */
+export interface WindowContextSample {
+  /** The pointer's x on the page. */
+  readonly clientX: number;
+  /** The pointer's y on the page. */
+  readonly clientY: number;
+  /**
+   * Stops the desktop's own menu for the click. From Wren it is recorded, and the embedder that
+   * runs the handler honours it after the handler returns.
+   *
+   * @wren-local
+   */
+  preventDefault(): void;
+}
+
+/** Where a window goes and how big it is, in pixels; a field left out stays as it is. */
+export interface WindowGeometry {
+  /** The frame's left edge (null: the desktop's default place). */
+  readonly left?: number | null;
+  /** The frame's top edge (null: the desktop's default place). */
+  readonly top?: number | null;
+  /** The frame's width (null: the window's default size). */
+  readonly width?: number | null;
+  /** The frame's height (null: the window's default size). */
+  readonly height?: number | null;
+  /** Its place in the stack of windows (null: the desktop's). */
+  readonly zIndex?: number | null;
+}
+
 /** Frame names for windows built in code: unique within the page. */
 let codeWindows = 0;
 
@@ -72,6 +135,15 @@ export interface DeferredWindowReveal {
   current(): boolean;
   reveal(sheetOwnsAppear: boolean): boolean;
 }
+
+/**
+ * The window system's route to a frame's geometry in frame lengths
+ * (percentages of the desktop included). Programs use `Window.setGeometry`.
+ */
+export let setWindowFrameGeometry: (
+  window: Window,
+  geometry: WindowFrameGeometry,
+) => void = () => {};
 
 /** The content size a window built in code gets when none is given. */
 const DEFAULT_BODY_SIZE = { width: 320, height: 200 } as const;
@@ -101,17 +173,13 @@ const DEFAULT_BODY_SIZE = { width: 320, height: 200 } as const;
  * ```
  */
 export class Window extends WindowBody {
+  static {
+    setWindowFrameGeometry = (window, geometry) => void window.#setFrameGeometry(geometry);
+  }
+
   readonly #frame: WindowFrameNode;
-  /** Whether the window is showing on the desktop, as a signal. */
-  readonly showing: ReadSignal<boolean>;
-  /**
-   * Nobody can see this window: minimized, on another virtual desktop, hidden,
-   * or not mounted. The toolkit's version of xdg-toplevel's `suspended` state.
-   * It is for work the DISPLAY does not already pace — a simulation tick, a
-   * poll, a self-paced render worker. A display-paced worker surface needs
-   * nothing here: its frame callbacks simply stop (`Canvas.onWorkerFrameDue`).
-   */
-  readonly suspended: ReadSignal<boolean>;
+  readonly #showing: ReadSignal<boolean>;
+  readonly #suspended: ReadSignal<boolean>;
   readonly #policy: WindowFramePolicyController;
   #name: string;
   #label: string;
@@ -150,11 +218,11 @@ export class Window extends WindowBody {
     this.#frame = buildApplicationWindow(this, frame, {
       publishState: () => this.#frameStateTick.set(++this.#frameStatePublication),
     });
-    this.showing = computed(() => {
+    this.#showing = computed(() => {
       this.#frameStateTick.get();
       return this.lifecycle === "mounted" ? this.frameState().visible : false;
     });
-    this.suspended = computed(() => {
+    this.#suspended = computed(() => {
       this.#frameStateTick.get();
       if (this.lifecycle !== "mounted") return true;
       const state = this.frameState();
@@ -465,15 +533,60 @@ export class Window extends WindowBody {
     return this.activate();
   }
 
-  /** Semantic identity helpers used by application policy code. */
+  /**
+   * Whether the window is showing on the desktop. Read in a computed or an
+   * effect, it is followed: the computed runs again when the window shows or
+   * hides.
+   */
+  isShowing(): boolean {
+    return this.#showing.get();
+  }
+
+  /** The window started (true) or stopped (false) showing on the desktop. */
+  onShowingChange(handler: (showing: boolean) => void): this {
+    return this.#onChange(this.#showing, handler);
+  }
+
+  /**
+   * Whether nobody can see the window: minimized, on another virtual desktop,
+   * hidden, or not shown yet. The toolkit's version of xdg-toplevel's
+   * `suspended` state, for work the DISPLAY does not already pace — a
+   * simulation tick, a poll, a self-paced render worker. A display-paced
+   * worker surface needs nothing here: its frame callbacks simply stop
+   * (`Canvas.onWorkerFrameDue`). Followed like `isShowing`.
+   */
+  isSuspended(): boolean {
+    return this.#suspended.get();
+  }
+
+  /** Nobody can see the window any more (true), or somebody can again (false). */
+  onSuspendedChange(handler: (suspended: boolean) => void): this {
+    return this.#onChange(this.#suspended, handler);
+  }
+
+  #onChange(value: ReadSignal<boolean>, handler: (value: boolean) => void): this {
+    let previous = untrack(() => value.get());
+    return this.own(
+      effect(() => {
+        const next = value.get();
+        if (next === previous) return;
+        previous = next;
+        untrack(() => handler(next));
+      }),
+    );
+  }
+
+  /** The window's name: unique among the program's windows, and what it is found by. */
   name(): string {
     return this.#name;
   }
 
+  /** The window's label: how lists of windows (the taskbar's, Butler's) name it. */
   label(): string {
     return this.#label;
   }
 
+  /** The id of the app the window belongs to, or null for one no app owns. */
   app(): string | null {
     return this.#app;
   }
@@ -490,6 +603,7 @@ export class Window extends WindowBody {
     return !this.frameState().taskButtonHidden && !this.frameState().pinned;
   }
 
+  /** Whether the user can close the window (it has a close button). */
   canClose(): boolean {
     return !this.#frameOptions.noClose;
   }
@@ -521,14 +635,17 @@ export class Window extends WindowBody {
     return documentOf(this);
   }
 
+  /** Whether the user can minimize the window. */
   canMinimize(): boolean {
     return !this.#frameOptions.noMinimize;
   }
 
+  /** Whether the user can maximize the window. */
   canMaximize(): boolean {
     return !this.#frameOptions.noMaximize;
   }
 
+  /** The window's icon: a `px-` glyph name, or null for its app's. */
   icon(): string | null {
     return this.#icon;
   }
@@ -537,14 +654,17 @@ export class Window extends WindowBody {
     return this.#iconImage;
   }
 
+  /** What the window's taskbar button says, or null for its title. */
   taskLabel(): string | null {
     return this.#taskLabel;
   }
 
+  /** Whether the window is asking for attention (its taskbar button pulses). */
   attention(): boolean {
     return this.frameState().attention ?? false;
   }
 
+  /** Whether the window is maximized. */
   isMaximized(): boolean {
     return this.frameState().maximized ?? false;
   }
@@ -563,7 +683,7 @@ export class Window extends WindowBody {
 
   /**
    * Hears every key pressed while the window is active, before its content
-   * does; return true to consume the key. null removes the handler. A view's
+   * does; `consume()` takes the key. null removes the handler. A view's
    * `cx.bindKeys` keymap is usually what you want; this is the raw hook.
    *
    * @example
@@ -571,12 +691,36 @@ export class Window extends WindowBody {
    * window.onKey((key) => {
    *   if (key.key === "Escape" && !key.inText) {
    *     window.setVisibility(false);
-   *     return true;
+   *     key.consume();
    *   }
    * });
    * ```
    */
-  onKey(handler: WindowFrameKeyHandler | null): this {
+  onKey(handler: ((key: WindowKeySample) => void) | null): this {
+    return this.#setKeyHandler(
+      handler &&
+        ((info) => {
+          let consumed = false;
+          handler({
+            key: info.key,
+            code: info.code ?? "",
+            ctrl: info.ctrl,
+            meta: info.meta,
+            alt: info.alt,
+            shift: info.shift,
+            inText: info.inText,
+            inLocalControl: info.inLocalControl ?? false,
+            preventDefault: () => info.preventDefault(),
+            consume: () => {
+              consumed = true;
+            },
+          });
+          return consumed;
+        }),
+    );
+  }
+
+  #setKeyHandler(handler: WindowFrameKeyHandler | null): this {
     this.#keyHandler = handler;
     this.#command({ type: "set-key-handler", handler });
     return this;
@@ -594,7 +738,7 @@ export class Window extends WindowBody {
 
   override _contentGenerationDisposed(mark: unknown): void {
     const handler = mark as WindowFrameKeyHandler | null;
-    if (handler !== this.#keyHandler) this.onKey(handler);
+    if (handler !== this.#keyHandler) this.#setKeyHandler(handler);
   }
 
   /** Host window/group policy selects which semantic root receives shortcuts. */
@@ -608,7 +752,7 @@ export class Window extends WindowBody {
     return this;
   }
 
-  /** Read the authored frame rectangle through the renderer contract. */
+  /** The window frame's place and size on the desktop, in pixels. */
   frame(): WindowFrameRect {
     const result = this.#command({ type: "read-frame" });
     if (result.type !== "frame") throw new Error("window frame returned no frame");
@@ -623,7 +767,11 @@ export class Window extends WindowBody {
     return result.geometry;
   }
 
-  /** Select the identity used by the host's persisted geometry store. */
+  /**
+   * Sets the key the desktop remembers the window's place and size under
+   * (null: the window's name). Windows that share a key reopen where the last
+   * one was.
+   */
   setGeometryPersistenceKey(key: string | null): this {
     this.#command({ type: "set-geometry-persistence-key", key });
     return this;
@@ -655,10 +803,13 @@ export class Window extends WindowBody {
     return this.setVisibility(value);
   }
 
-  onGeometryChange(handler: (frame: WindowFrameRect) => void): Dispose {
-    return this.onFrameEvent((event) => {
-      if (event.type === "geometry-settled") handler(event.frame);
-    });
+  /** The user finished moving or resizing the window: its new place and size. */
+  onGeometryChange(handler: (frame: WindowFrameRect) => void): this {
+    return this.own(
+      this.onFrameEvent((event) => {
+        if (event.type === "geometry-settled") handler(event.frame);
+      }),
+    );
   }
 
   override rect(): Rect {
@@ -668,11 +819,12 @@ export class Window extends WindowBody {
     return { left, top, right: left + width, bottom: top + height, width, height };
   }
 
+  /** Sets the frame's height in pixels, keeping its width. */
   setHeight(height: number): this {
     return this.setGeometry({ height });
   }
 
-  /** Run a renderer-owned geometry effect without exposing transition syntax. */
+  /** Moves the frame's top-left corner to left, top, sliding there over durationMs (0: at once). */
   moveTo(left: number, top: number, durationMs = 0): Promise<void> {
     const result = this.#command({ type: "move-to", left, top, durationMs });
     return result.type === "completion" ? result.completion : Promise.resolve();
@@ -695,7 +847,11 @@ export class Window extends WindowBody {
     return this;
   }
 
-  /** Apply renderer-owned chrome/stacking policy without exposing its host. */
+  /**
+   * Sets how the window's frame and taskbar button look and stack: its group,
+   * whether it draws its own title bar, its icon and taskbar label. A field
+   * left out stays as it is.
+   */
   appearance(appearance: WindowFrameAppearance): this {
     if (appearance.group !== undefined) this.#identityGroup = appearance.group;
     if (appearance.groupLead !== undefined) this.#groupLead = appearance.groupLead;
@@ -706,6 +862,7 @@ export class Window extends WindowBody {
     return this;
   }
 
+  /** Sets the window's icon: a `px-` glyph name, or null for its app's. */
   setIcon(icon: string | null): this {
     return this.appearance({ icon });
   }
@@ -714,17 +871,22 @@ export class Window extends WindowBody {
     return this.appearance({ iconImage: imageUrl ?? null });
   }
 
+  /** Sets what the window's taskbar button says (null: its title). */
   setTaskLabel(label: string | null): this {
     return this.appearance({ taskLabel: label });
   }
 
-  /** Associate this window with another semantic window for owner stacking. */
+  /**
+   * Keeps this window above `owner`, hidden while it is minimized and closed
+   * with it (null: no owner). In Wren `owner()` takes no argument: the owner
+   * is the program's own window.
+   */
   owner(owner: Window | null): this {
     this.#command({ type: "set-owner", ownerId: owner?.frameId() ?? null });
     return this;
   }
 
-  /** Remove this window through the renderer's lifecycle boundary. */
+  /** Takes the window off the desktop for good, without asking. */
   detach(): this {
     this.#command({ type: "detach" });
     return this;
@@ -780,7 +942,7 @@ export class Window extends WindowBody {
     return this.#frame.captureState();
   }
 
-  /** Store one coherent concrete paper appearance in retained Window state. */
+  /** Sets the paper a `paperSkin` window is drawn on: its colour's id and palette (null: none). */
   setPaperAppearance(appearance: WindowFramePaperAppearance | undefined): this {
     this.#frame.content({
       windowPaper:
@@ -789,22 +951,32 @@ export class Window extends WindowBody {
     return this;
   }
 
-  paperColorId(): string | undefined {
-    return this.#frame.state.content.windowPaper?.colorId ?? undefined;
+  /** The id of the window's paper colour, or null when it has none. */
+  paperColorId(): string | null {
+    return this.#frame.state.content.windowPaper?.colorId ?? null;
   }
 
+  /** Whether the window is pinned to the desktop (it stays put, under the others, off the taskbar). */
   isPinned(): boolean {
     return this.frameState().pinned;
   }
 
+  /** Pins the window to the desktop (true) or lets it go (false). */
   setPinned(pinned: boolean): this {
     this.applyFrameState({ pinned });
     return this;
   }
 
-  onContextMenu(handler: (sample: WindowFrameContextSample) => void): Dispose {
-    const result = this.#command({ type: "on-context-menu", handler });
-    return result.type === "dispose" ? result.dispose : () => {};
+  /** The user right-clicked the window's frame: where; `preventDefault()` keeps the desktop's menu away. */
+  onContextMenu(handler: (sample: WindowContextSample) => void): this {
+    const sink = (sample: WindowFrameContextSample) =>
+      handler({
+        clientX: sample.clientX,
+        clientY: sample.clientY,
+        preventDefault: () => sample.preventDefault(),
+      });
+    const result = this.#command({ type: "on-context-menu", handler: sink });
+    return result.type === "dispose" ? this.own(result.dispose) : this;
   }
 
   /** Shows (true) or hides (false) the window, keeping it. */
@@ -819,13 +991,24 @@ export class Window extends WindowBody {
     return this;
   }
 
-  setGeometry(geometry: WindowFrameGeometry): this {
+  /**
+   * Moves and sizes the window frame, in pixels; a field left out stays as
+   * it is.
+   *
+   * @example
+   * ```ts
+   * window.setGeometry({ left: 40, top: 40, width: 480, height: 320 });
+   * ```
+   */
+  setGeometry(geometry: WindowGeometry): this {
+    return this.#setFrameGeometry(geometry);
+  }
+
+  #setFrameGeometry(geometry: WindowFrameGeometry): this {
     this.#command({ type: "set-geometry", geometry: normalizeWindowFrameGeometry(geometry) });
     return this;
   }
 
-  /** Size the frame so this window's BODY content box is exactly width × height.
-   *  The window system measures its own chrome; callers never add an allowance. */
   /**
    * Sizes the window so its content area is width × height pixels.
    *
@@ -877,6 +1060,7 @@ export class Window extends WindowBody {
     return this;
   }
 
+  /** Makes the window the active one (true), or not (false). */
   setActive(active: boolean): this {
     this.applyFrameState({ active });
     return this;
@@ -901,6 +1085,7 @@ export class Window extends WindowBody {
     return this;
   }
 
+  /** Draws the window as a sheet of paper (a sticky note's look); its colour is `setPaperAppearance`'s. */
   paperSkin(): this {
     this.#frame.paint({ recipe: "paper-window" });
     return this;

@@ -296,13 +296,13 @@ test("Window retains an owned paper appearance with explicit reset", () => {
   expect(frameOf(root).snapshot().state.content.windowPaper?.palette.paper.rgb[0]).toBe(255);
   expect(root.isPinned()).toBe(true);
   root.setPinned(false);
-  expect(root.onContextMenu(() => {})).toBe(dispose);
+  expect(root.onContextMenu(() => {})).toBe(root);
   const replay = new RecordingRenderer();
   mounted.unmount();
   const remounted = root.mount(replay, "replay");
   expect(replay.mounts[0].root.state.content.windowPaper?.palette.paper.rgb[0]).toBe(255);
   root.setPaperAppearance(undefined);
-  expect(root.paperColorId()).toBeUndefined();
+  expect(root.paperColorId()).toBeNull();
 
   expect(renderer.commands.map((command) => command.command.type)).toEqual([
     "set-geometry-persistence-key",
@@ -378,7 +378,7 @@ test("a visibility observer can remount the same Window without a stale lifecycl
   let remounted = false;
   let replacement: ReturnType<Window["mount"]> | null = null;
   const stop = effect(() => {
-    if (!root.showing.get() && !remounted) {
+    if (!root.isShowing() && !remounted) {
       remounted = true;
       replacement = root.mount(second, "second");
     }
@@ -415,7 +415,7 @@ test("permanent disposal publishes visible false after coherent teardown", async
   const mounted = root.mount(renderer, "desktop");
   root.reveal(false);
   const values: boolean[] = [];
-  const stop = effect(() => values.push(root.showing.get()));
+  const stop = effect(() => values.push(root.isShowing()));
   mounted.dispose();
   await Promise.resolve();
   expect(root.lifecycle).toBe("disposed");
@@ -429,7 +429,7 @@ test("reactive visibility observes Recording host state only after commit", () =
   const mounted = root.mount(renderer, "desktop");
   const observations: Array<{ visible: boolean; hostVisible: boolean | undefined }> = [];
   const stop = effect(() => {
-    const visible = root.showing.get();
+    const visible = root.isShowing();
     observations.push({
       visible,
       hostVisible: renderer.windowFrameProjections.at(-1)?.state.visible,
@@ -637,7 +637,7 @@ test("accepted availability consumes deferred reveal before reentrant observers"
   const hidden = root.deferReveal();
   const attempts: boolean[] = [];
   const stopHide = effect(() => {
-    if (!root.showing.get()) attempts.push(hidden.reveal(false));
+    if (!root.isShowing()) attempts.push(hidden.reveal(false));
   });
   root.setVisibility(false);
   expect(attempts).toEqual([false]);
@@ -645,7 +645,7 @@ test("accepted availability consumes deferred reveal before reentrant observers"
 
   const showing = root.deferReveal();
   const stopShow = effect(() => {
-    if (root.showing.get()) attempts.push(showing.reveal(false));
+    if (root.isShowing()) attempts.push(showing.reveal(false));
   });
   expect(showing.reveal(false)).toBe(true);
   expect(attempts.at(-1)).toBe(false);
@@ -662,9 +662,9 @@ test("selected Window shortcut routing follows accepted root availability", () =
   const root = new Window({ frame: { name: "shortcut-availability" } });
   const mounted = root.mount(renderer, "desktop");
   let shortcuts = 0;
-  root.onKey(() => {
+  root.onKey((key) => {
     shortcuts++;
-    return true;
+    key.consume();
   });
   root.selectInputLead(true);
   const key = () =>
@@ -732,7 +732,7 @@ test("Window content generation rebuilds content and clears the key handler with
   root
     .flexCol()
     .child(body)
-    .onKey(() => true);
+    .onKey((key) => key.consume());
   root.title("Notes — edited");
   expect(key().handled).toBe(true);
 
@@ -755,7 +755,7 @@ test("Window content generation rebuilds content and clears the key handler with
   root
     .flexCol()
     .child(new Box().child(new Button("OK")))
-    .onKey(() => true);
+    .onKey((key) => key.consume());
   expect(root.snapshot().children.map((c) => c.kind)).toEqual(["box"]);
   expect(key().handled).toBe(true);
 
@@ -763,7 +763,7 @@ test("Window content generation rebuilds content and clears the key handler with
   // not null: the outer view's shortcuts keep working after an inner
   // generation (a mountView inside toolkitApp's own generation) is disposed.
   const inner = root.beginContentGeneration();
-  root.onKey(() => false);
+  root.onKey(() => {});
   expect(key().handled).toBe(false);
   inner();
   expect(key().handled).toBe(true);
@@ -775,7 +775,7 @@ test("suspended follows minimize, another desktop, and hide — nobody can see t
   const mounted = root.mount(renderer, "desktop");
   root.reveal(false);
   const values: boolean[] = [];
-  const stop = effect(() => values.push(root.suspended.get()));
+  const stop = effect(() => values.push(root.isSuspended()));
   expect(values.at(-1)).toBe(false);
 
   root.applyFrameState({ minimized: true });

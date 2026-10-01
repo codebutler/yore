@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const ProgressDesign: DesignerControl = {
   widget: "Progress",
-  module: "gui/toolkit",
+  module: "gui/values",
   file: "sdk/gui/internal/widgets/progress.ts",
   category: "Values",
   icon: "wrench-progressbar",

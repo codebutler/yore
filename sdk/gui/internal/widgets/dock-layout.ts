@@ -2041,7 +2041,7 @@ export class DockLayout extends Box {
     window.onKey((event) => {
       if (event.key !== "Escape" || event.inText) return;
       this.dock(panel);
-      return true;
+      event.consume();
     });
   }
 

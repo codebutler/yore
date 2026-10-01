@@ -90,6 +90,10 @@ export interface ProjectInfo {
   /** How much the code's types are checked (design § 5.3; absent:
    *  Standard). Only the editor reads it: no level blocks a Run. */
   readonly typing?: TypingLevel;
+  /** Test annotated parameters and results while the IDE runs the program
+   *  (design § 5.4): a value that does not fit stops it with a TypeError.
+   *  Never in a made app. Absent: off. */
+  readonly checkTypes?: boolean;
 }
 
 /** One New ▸ row a made app adds to the desktop: a file of `type` named
@@ -753,6 +757,7 @@ export function setProjectInfo(p: ProjectDoc, info: Partial<ProjectInfo>): Proje
     next.startup === p.project.startup &&
     next.icon === p.project.icon &&
     (next.typing ?? "standard") === (p.project.typing ?? "standard") &&
+    (next.checkTypes === true) === (p.project.checkTypes === true) &&
     sameAppSpec(next.app, p.project.app)
   )
     return p;
@@ -838,6 +843,7 @@ export function serializeProject(p: ProjectDoc): string {
       startup: p.project.startup,
       ...(p.project.icon ? { icon: p.project.icon } : {}),
       ...(p.project.typing && p.project.typing !== "standard" ? { typing: p.project.typing } : {}),
+      ...(p.project.checkTypes ? { checkTypes: true } : {}),
       ...withApp(appSpecRecord(p.project.app)),
     },
     forms: p.forms.map((f) => ({ id: f.id, ...formRecord(f.doc) })),
@@ -953,6 +959,7 @@ export function parseProject(text: string): ProjectDoc {
     icon: typeof info.icon === "string" ? info.icon : "",
     app: parseAppSpec(info.app),
     ...(info.typing === "strict" || info.typing === "off" ? { typing: info.typing } : {}),
+    ...(info.checkTypes === true ? { checkTypes: true } : {}),
   };
   return { version: PROJECT_VERSION, project, forms, modules, userControls };
 }

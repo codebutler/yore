@@ -209,9 +209,12 @@ export async function createMainVM(
   watchdog?: EngineWatchdog,
   modules: Readonly<Record<string, string>> = {},
   mainPath?: string,
+  checkAnnotations = false,
 ): Promise<WrenEngine> {
   const Module = await loadModule();
-  const id = await enqueue(() => Module.ccall("wren_vm_new", "number", [], []) as number);
+  const id = await enqueue(
+    () => Module.ccall("wren_vm_new", "number", ["number"], [checkAnnotations ? 1 : 0]) as number,
+  );
   if (id < 0) throw new Error("wren: VM table full");
   const h: Host = {
     ...host,

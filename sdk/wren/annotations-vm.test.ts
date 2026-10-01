@@ -89,6 +89,31 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     expect(vm.output()).toBe(EXPECTED);
   });
 
+  test("with checkAnnotations, a value that does not fit aborts with a TypeError", async () => {
+    const source = `class Contact {
+  construct new(name as String) { _name = name }
+  name as String { _name }
+}
+class Book {
+  static add(c as Contact) { System.print(c.name) }
+  static count as Num { "many" }
+}
+Book.add(Contact.new("Ada"))
+System.print(Fiber.new { Book.count }.try())
+Book.add(3)
+`;
+    const checked = await createVMForTest({ thread, checkAnnotations: true });
+    vms.push(checked);
+    expect(await checked.interpret(source)).toBe(2);
+    expect(checked.output()).toBe("Ada\nTypeError: expected Num from count, got String\n");
+    expect(checked.errors()[0]?.message).toBe("TypeError: expected Contact for 'c', got Num");
+    // Off (the default), nothing is tested.
+    const plain = await createTestVM();
+    expect(await plain.interpret(source)).toBe(2);
+    expect(plain.output()).toBe("Ada\nmany\n");
+    expect(plain.errors()[0]?.message).toContain("Num does not implement 'name'");
+  });
+
   test("a malformed annotation is a compile error naming the gap", async () => {
     const vm = await createTestVM();
     expect(await vm.interpret("var total as List(Num) = []")).toBe(1);

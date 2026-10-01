@@ -63,7 +63,7 @@ for (let i = 0; i < 20; i++) {
   const compLoaded = await page.evaluate(async () => {
     try {
       // The import IS the probe — resolving the module is what we're testing.
-      await import("/sdk/platform/vendors/wayland/compositor.ts");
+      await import("/sdk/platform/renderer/dom/vendors/wayland/compositor.ts");
       // If sessionPromise is null, compositor hasn't started loading
       // (it gets loaded lazily by ensureWaylandProxy)
       // We check by attempting to get the compositor; if it returns quickly
@@ -123,7 +123,7 @@ for (let i = 0; i < 30; i++) {
   // Try to nudge compositor if loaded
   await page.evaluate(async () => {
     try {
-      const wc = await import("/sdk/platform/vendors/wayland/compositor.ts");
+      const wc = await import("/sdk/platform/renderer/dom/vendors/wayland/compositor.ts");
       const host = await import("/sdk/lib/linux/internal/wayland-window-host.ts");
       const comp = await wc.getWaylandCompositor(host.waylandWindowHost);
       comp.pointerMove(120 + ((Math.random() * 50) | 0), 90 + ((Math.random() * 30) | 0));

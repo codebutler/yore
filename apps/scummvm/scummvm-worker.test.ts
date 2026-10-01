@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 const worker = readFileSync(new URL("./scummvm-worker.ts", import.meta.url), "utf8");
 const host = readFileSync(
-  new URL("../../sdk/platform/vendors/scummvm-worker-host.ts", import.meta.url),
+  new URL("../../sdk/platform/renderer/dom/vendors/scummvm-worker-host.ts", import.meta.url),
   "utf8",
 );
 

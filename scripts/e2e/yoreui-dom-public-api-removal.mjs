@@ -709,7 +709,8 @@ try {
       });
       document.body.appendChild(canvas);
       window.__yoreGeckoProbe = { rollups: 0 };
-      const { createPopupHost } = await import("/sdk/platform/vendors/gecko-popup-host.ts");
+      const { createPopupHost } =
+        await import("/sdk/platform/renderer/dom/vendors/gecko-popup-host.ts");
       const host = createPopupHost({
         canvas,
         engineSize: () => ({ w: 400, h: 300 }),
@@ -819,7 +820,7 @@ try {
 
     await page.evaluate(async () => {
       const { closeWindow } = await import("/sdk/system/windows.ts");
-      const { windowHandle } = await import("/sdk/platform/window.ts");
+      const { windowHandle } = await import("/sdk/platform/renderer/dom/window.ts");
       const wins = [
         ...document.querySelectorAll(
           '.yore-window[app="properties"],.yore-window[app="network"],.yore-window[app="filer"]',
@@ -895,7 +896,7 @@ try {
     await doc.waitFor({ state: "visible" });
     assert.equal(await doc.getAttribute("data-dirty"), "1");
     const documentState = await page.evaluate(async () => {
-      const { windowHandle } = await import("/sdk/platform/window.ts");
+      const { windowHandle } = await import("/sdk/platform/renderer/dom/window.ts");
       const handle = windowHandle(document.querySelector('.yore-window[app="text"][document]'));
       const { getWindowHistory } =
         await import("/sdk/system/windows/internal/window-policy-state.ts");

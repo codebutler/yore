@@ -7,7 +7,7 @@ import { desktopWindowSystem } from "./desktop-window-binding.ts";
 import { snapEnabled } from "./window-snap-prefs.ts";
 import { isMobile } from "../../environment/internal/mobile.ts";
 import { viewport, onViewportResize } from "../../../platform/viewport.ts";
-import { WindowHandle } from "../../../platform/window.ts";
+import { WindowHandle } from "../../../platform/renderer/dom/window.ts";
 import {
   frameStateFor,
   nativeWindowHandle,
@@ -20,8 +20,8 @@ import {
   registerDesktopPointerBridge,
   registerWindowFrameOwnerBridge,
   registerWindowFrameDetachBridge,
-} from "../../../platform/renderer/window-frame-renderer.ts";
-import { setDialogWorkingAreaProvider } from "../../../platform/renderer/dialog-host.ts";
+} from "../../../platform/renderer/dom/window-frame-renderer.ts";
+import { setDialogWorkingAreaProvider } from "../../../platform/renderer/dom/dialog-host.ts";
 import {
   windowEffects,
   type WindowWobbleGesture,

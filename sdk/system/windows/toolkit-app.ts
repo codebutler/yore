@@ -279,6 +279,8 @@ export interface ToolkitAdHocWindowOpts {
   userClosed?: boolean;
   group?: string;
   groupLead?: boolean;
+  /** Keep subordinate panels visible when their shared mobile layout stacks the group. */
+  mobileGroupStack?: boolean;
   independentClose?: boolean;
   mobileClusterSeparator?: "subtle" | "strong";
   dockTo?: string;

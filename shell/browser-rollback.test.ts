@@ -25,10 +25,10 @@ module("sdk/platform/renderer/dom-bootstrap.ts", { bootstrapDomUi: () => {
     if (stage === "cleanup") throw new Error("host cleanup failed");
   } };
 } });
-module("sdk/platform/renderer/dom-styles.ts", { installDomStyles: () => {
+module("sdk/platform/renderer/dom/dom-styles.ts", { installDomStyles: () => {
   if (stage === "styles") throw original;
 } });
-module("sdk/platform/window.ts", { desktopRoot: () => {} });
+module("sdk/platform/renderer/dom/window.ts", { desktopRoot: () => {} });
 module("sdk/system/windows/internal/browser-window-mounts.ts", { browserWindowRoot: () => ({}) });
 module("sdk/system/files/internal/browser-files.ts", { vfs: {} });
 module("sdk/platform/lifecycle.ts", { onPageHide: () => {} });
@@ -72,8 +72,8 @@ module("sdk/platform/renderer/dom-bootstrap.ts", { bootstrapDomUi: () => ({
   environment: {}, loadCanvasKit: () => {}, scrollY: () => 0,
   dispose: () => { calls.push("host"); if (mode === "cleanup-error") throw failures[4]; }
 }) });
-module("sdk/platform/renderer/dom-styles.ts", { installDomStyles: () => {} });
-module("sdk/platform/window.ts", { desktopRoot: () => {} });
+module("sdk/platform/renderer/dom/dom-styles.ts", { installDomStyles: () => {} });
+module("sdk/platform/renderer/dom/window.ts", { desktopRoot: () => {} });
 module("sdk/system/windows/internal/browser-window-mounts.ts", { browserWindowRoot: () => ({}) });
 module("sdk/system/files/internal/browser-files.ts", { vfs: {} });
 module("sdk/platform/lifecycle.ts", { onPageHide: () => {} });
@@ -155,10 +155,10 @@ module("shell/boot.ts", { startDesktop: async () => {
   if (stage === "desktop" || stage === "cleanup") throw original;
   return { dispose: async () => { calls.push("shell-dispose"); } };
 } });
-module("sdk/platform/cursor-paths.ts", { installCursorPaths: () => {} });
+module("sdk/platform/renderer/dom/cursor-paths.ts", { installCursorPaths: () => {} });
 module("sdk/platform/system-info.ts", { isApplePlatform: () => false });
 module("sdk/gui/shortcuts.ts", { setShortcutPlatform: () => {} });
-module("sdk/platform/renderer/base-styles.ts", { installDocumentBaseSheets: () => {} });
+module("sdk/platform/renderer/dom/base-styles.ts", { installDocumentBaseSheets: () => {} });
 module("shell/cyber-fx/index.ts", { armCyberSounds: () => {}, releaseBootOpenCues: () => {} });
 module("sdk/system/urls.ts", { consumeLinkOnBoot: () => {} });
 module("shell/link-opener.ts", { installLinkOpener: () => {} });
@@ -170,7 +170,7 @@ module("shell/boot-session.ts", {
 module("sdk/system/files/internal/boot.ts", { init: async () => {
   calls.push("vfs"); if (stage === "vfs") throw original;
 } });
-module("sdk/platform/renderer/desktop-bootstrap.ts", { installFontReadyReveal: () => {} });
+module("sdk/platform/renderer/dom/desktop-bootstrap.ts", { installFontReadyReveal: () => {} });
 let settled = false;
 const loading = import(root + "shell/main.ts").catch(error => { settled = true; return error; });
 while (!calls.includes("dispose-start") && !settled) await new Promise(resolve => setTimeout(resolve, 0));

@@ -9,7 +9,7 @@ import { isMobile } from "../../environment/internal/mobile.ts";
 import { emit as busEmit } from "../../bus.ts";
 import { closeEffect, cyberFx, fxEnabled } from "../../appearance/internal/window-effects.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
-import type { WindowHandle } from "../../../platform/window.ts";
+import type { WindowHandle } from "../../../platform/renderer/dom/window.ts";
 import { semanticWindowHandle } from "./semantic-window.ts";
 import { clearWindowAnimationState, windowAnimationState } from "./window-state.ts";
 import {

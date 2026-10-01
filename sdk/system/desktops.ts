@@ -21,9 +21,9 @@ import {
 } from "./windows/internal/index.ts";
 import { emit as busEmit } from "./bus.ts";
 import { pushHandler, isTextInput } from "./keyboard.ts";
-import { captureDesktopHost, hostsEnabled } from "../platform/compositor.ts";
-import { windowHandle, type WindowHandle } from "../platform/window.ts";
-import { scheduleIdle } from "../platform/dom.ts";
+import { captureDesktopHost, hostsEnabled } from "../platform/renderer/dom/compositor.ts";
+import { windowHandle, type WindowHandle } from "../platform/renderer/dom/window.ts";
+import { scheduleIdle } from "../platform/renderer/dom/dom.ts";
 import type { MenuItem } from "../gui/menu.ts";
 import { computed, effect, signal, type Signal } from "../std/signal.ts";
 import { Box, accentColor as accent, foregroundColor as fg } from "../gui/toolkit.ts";
@@ -117,7 +117,7 @@ export async function switchToDesktop(target: number) {
 
   animating = true;
   try {
-    const { primeCube, runCube } = await import("../platform/renderer/window-effects-cube.ts");
+    const { primeCube, runCube } = await import("../platform/renderer/dom/window-effects-cube.ts");
     const fromFace = await captureDesktopFace();
     if (!fromFace) {
       current = target;
@@ -210,7 +210,7 @@ export function initVirtualDesktops() {
     const warm = () => {
       if (warmed || disposed) return;
       warmed = true;
-      import("../platform/renderer/window-effects-cube.ts")
+      import("../platform/renderer/dom/window-effects-cube.ts")
         .then((m) => {
           if (!disposed) return m.warmCube?.();
         })

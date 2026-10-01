@@ -26,7 +26,7 @@ try {
     const [{ Canvas }, { Box }, { DomWidgetRenderer }, presentation, widget] = await Promise.all([
       import("/sdk/gui/internal/widgets/canvas.ts"),
       import("/sdk/gui/internal/widgets/box.ts"),
-      import("/sdk/platform/renderer/dom-renderer.ts"),
+      import("/sdk/platform/renderer/dom/dom-renderer.ts"),
       import("/sdk/platform/renderer/canvas-presentation.ts"),
       import("/sdk/gui/internal/widgets/widget.ts"),
     ]);

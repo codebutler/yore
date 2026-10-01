@@ -20,7 +20,7 @@ import {
   transparentColor as transparent,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
-import { hostsEnabled } from "../../sdk/platform/compositor.ts";
+import { hostsEnabled } from "../../sdk/platform/renderer/dom/compositor.ts";
 import {
   closeEffect,
   fxEnabled,

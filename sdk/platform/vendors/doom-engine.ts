@@ -1,5 +1,5 @@
 // DOOM engine wrapper — loads vendor/doom/doom.js (emscripten glue +
-// wasm) and binds it to the window's canvas via `sdk/platform/engine-host.ts`.
+// wasm) and binds it to the window's canvas via `sdk/platform/renderer/dom/engine-host.ts`.
 // Keeps the wider app agnostic to which DOOM port is vendored: today it's
 // chocolate-doom-via-cloudflare/doom-wasm, but any emscripten/SDL2 build
 // with the same Module shape works.
@@ -20,7 +20,7 @@
 // tsconfig.nodom.json. Everything element/glue-DOM (canvas creation,
 // specialHTMLTargets/getElementById wiring, the boot-time focus grab +
 // refocus guard, window-title routing, and the full teardown choreography)
-// lives in `sdk/platform/engine-host.ts` now — see its module header for
+// lives in `sdk/platform/renderer/dom/engine-host.ts` now — see its module header for
 // the exact mapping off the old DOM-typed engine.ts. What remains here is
 // wad/VFS data, Module config VALUES (plain functions, no DOM), and the
 // engine-level boot/shutdown state machine.
@@ -30,7 +30,7 @@ import {
   setGlueEnv,
   type EngineHost,
   type EngineBridge,
-} from "../engine-host.ts";
+} from "../renderer/dom/engine-host.ts";
 
 const SCRIPT_URL = "vendor/doom/doom.js";
 const WAD_URL = "vendor/doom/doom1.wad";
@@ -250,7 +250,7 @@ export async function bootEngine({
         path === "websockets-doom.wasm" ? "vendor/doom/doom.wasm" : prefix + path,
       preRun: () => {
         // FS is attached by the runtime before preRun fires (see
-        // sdk/platform/engine-host.ts's boot() — it mutates this SAME
+        // sdk/platform/renderer/dom/engine-host.ts's boot() — it mutates this SAME
         // object in place, so the runtime-attached FS lands here too).
         const FS = moduleConfig.FS as DoomFS;
         FS.createDataFile("/", "doom1.wad", wadBytes, true, false);

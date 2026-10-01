@@ -79,7 +79,7 @@ console.log("===== END =====");
 
 // Grab the compositor + instrument the hops.
 await page.evaluate(async () => {
-  const mod = await import("/sdk/platform/vendors/wayland/compositor.ts");
+  const mod = await import("/sdk/platform/renderer/dom/vendors/wayland/compositor.ts");
   const host = await import("/sdk/lib/linux/internal/wayland-window-host.ts");
   window.__comp = await mod.getWaylandCompositor(host.waylandWindowHost);
   // Instrument Greenfield's pointerMotion action to count server-side delivery.

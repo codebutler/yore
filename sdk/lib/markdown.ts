@@ -6,7 +6,7 @@
 // execute and no separate sanitizer is needed.
 
 import { marked } from "../../vendor/marked/marked.mjs";
-import { SCROLLBAR_CSS } from "../platform/renderer/base-styles.ts";
+import { SCROLLBAR_CSS } from "../platform/renderer/dom/base-styles.ts";
 
 const HTML_ESCAPES: Record<string, string> = {
   "&": "&amp;",
@@ -158,8 +158,8 @@ export function wrapMarkdownHtml(bodyHtml: string | Promise<string>, extraCss = 
 <html>
 <head>
 <meta charset="utf-8">
-<link rel="stylesheet" href="css/fonts.css">
-<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="sdk/platform/renderer/dom/styles/fonts.css">
+<link rel="stylesheet" href="sdk/platform/renderer/dom/styles/tokens.css">
 <style>${SCROLLBAR_CSS}</style>
 <style>
   html, body { margin: 0; padding: 0; }

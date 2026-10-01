@@ -1215,7 +1215,7 @@ export class SkiaPainter {
               foreground,
             );
           }
-          if (item.hovered && node.kind.startsWith("window-")) {
+          if ((item.hovered || item.frameTouchDialog) && node.kind.startsWith("window-")) {
             const rule = FRAME_CONTROL_RULE;
             paint.setColor(
               this.#color(
@@ -1232,7 +1232,7 @@ export class SkiaPainter {
               if (!path) throw new Error("Invalid frame glyph path");
               canvas.save();
               try {
-                const inset = node.kind === "window-close" ? 1 : 2;
+                const inset = node.kind === "window-close" ? (item.frameTouchDialog ? 9 : 1) : 2;
                 const extent = Math.min(rect.width, rect.height) - inset * 2;
                 canvas.translate(
                   rect.left + (rect.width - extent) / 2,
@@ -1270,7 +1270,11 @@ export class SkiaPainter {
             }
           }
           if (node.kind === "window-resize") this.#resizeGrip(canvas, rect, paint);
-          if (node.kind === "application-window" && !item.frameCollapsed) {
+          if (
+            node.kind === "application-window" &&
+            !item.frameCollapsed &&
+            !node.state.content.windowFrame?.mobile
+          ) {
             const directBodies = node.children
               .map((child) => scene.get(child))
               .filter((child) => child.kind === "window-body" && child.parent === node.id);

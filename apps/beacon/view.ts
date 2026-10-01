@@ -111,7 +111,7 @@ const TRAY_ID = "beacon";
 // gives the frame an OPAQUE origin, and under the desktop's COEP
 // `require-corp` every same-origin subresource then counts as cross-origin and
 // is blocked (`ERR_BLOCKED_BY_RESPONSE.NotSameOriginAfterDefaultedToSameOriginByCoep`)
-// — which killed post images AND the frame's own css/fonts.css + css/tokens.css
+// — which killed post images AND the frame's own sdk/platform/renderer/dom/styles/fonts.css + sdk/platform/renderer/dom/styles/tokens.css
 // links, so articles lost their theme too. Without `allow-scripts` the document
 // still can't run anything, so a same origin grants it no reach: nested frames
 // inherit the sandbox flags and cannot re-enable scripting.
@@ -631,7 +631,7 @@ function beaconView(
     const railValue = signal(active);
     // The rail itself carries the classic .bc-sidebar full-height scroll.
     // yore-sidebar's own component CSS always paints a 1px border-right
-    // (css/yore-sidebar.css) — the classic app overrode its color via an
+    // (sdk/platform/renderer/dom/styles/yore-sidebar.css) — the classic app overrode its color via an
     // inline .borderRight(fg(0.15)) rather than removing it. .noBorder()
     // kills that built-in border so there isn't a second (1px-narrower-
     // content) line underneath the outer SplitView's divider (see the

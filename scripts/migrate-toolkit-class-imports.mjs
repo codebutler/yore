@@ -114,7 +114,7 @@ const KERNEL_DECLARATION_PATHS = new Map([
   ].map((name) => [name, "sdk/platform/renderer/types.ts"]),
   ...["DomRetainedRenderer", "setRetainedGlyphProvider"].map((name) => [
     name,
-    "sdk/platform/renderer/dom-renderer.ts",
+    "sdk/platform/renderer/dom/dom-renderer.ts",
   ]),
 ]);
 const MOUNT_API_RENAMES = new Map([
@@ -138,7 +138,7 @@ const MOUNT_API_DECLARATION_PATHS = new Map([
 const MOUNT_API_MODULE_RENAMES = new Map([
   ["sdk/gui/retained.ts", "sdk/gui/widget-kernel.ts"],
   ["sdk/platform/retained-portal.ts", "sdk/platform/widget-portal.ts"],
-  ["sdk/platform/retained-preview-stamp.ts", "sdk/platform/widget-preview-stamp.ts"],
+  ["sdk/platform/retained-preview-stamp.ts", "sdk/platform/renderer/dom/widget-preview-stamp.ts"],
   ["sdk/platform/retained-desktop-icon.ts", "sdk/platform/widget-desktop-icon.ts"],
   ["sdk/platform/retained-selection-marquee.ts", "sdk/platform/widget-selection-marquee.ts"],
 ]);

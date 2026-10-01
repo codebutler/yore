@@ -2,7 +2,7 @@
 // Window-POLICY DOM gate (#874, the ratchet for the mechanics/policy split).
 //
 // The window layer is being split in two: mechanics move to
-// `sdk/platform/window.ts` (the interned `WindowHandle`), and what stays in
+// `sdk/platform/renderer/dom/window.ts` (the interned `WindowHandle`), and what stays in
 // `js/` — the window-manager, window-actions, the cluster, app-mount, gui-app,
 // the shortcut/virtual-desktop policy — becomes DOM-FREE program code that
 // composes handles.

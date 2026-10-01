@@ -1,3 +1,4 @@
+import { calculatedLength, environmentLength, viewportHeight } from "../../sdk/gui/toolkit.ts";
 // The Start menu implementation shared by every desktop session. The owner
 // supplies its existing services; all menu state and surfaces live in this instance.
 import type {
@@ -97,7 +98,7 @@ export interface StartMenuDependencies {
   pinToQuickLaunch: typeof pinToQuickLaunch;
   unpinFromQuickLaunch: typeof unpinFromQuickLaunch;
   findPinByTarget: typeof findPinByTarget;
-  mediaConditionMatches: (condition: string) => boolean;
+  isNarrowViewport: () => boolean;
   prefersReducedMotion: () => boolean;
   cyberFx: () => boolean;
   controlBounds: (
@@ -131,7 +132,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     pinToQuickLaunch,
     unpinFromQuickLaunch,
     findPinByTarget,
-    mediaConditionMatches,
+    isNarrowViewport,
     prefersReducedMotion,
     cyberFx,
     controlBounds,
@@ -557,7 +558,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     )
       return;
     const mobile = isMobile();
-    const narrow = !mobile && mediaConditionMatches("(max-width: 640px)");
+    const narrow = !mobile && isNarrowViewport();
     const surface = new StartMenuSurface().controlId(`yore-start-submenu-${depth}`).top(0).left(0);
     const content = new Box()
       .flexCol()
@@ -579,7 +580,12 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
       content.w("100%");
     }
     if (mobile) {
-      surface.top("calc(40px + env(safe-area-inset-top))").left(0).right(0).bottom(0).w("100vw");
+      surface
+        .top(calculatedLength(px(40), "add", environmentLength("safe-area-inset-top")))
+        .left(0)
+        .right(0)
+        .bottom(0)
+        .w("100vw");
       content.w("100%").h("100%");
     }
     surface.child(content);
@@ -825,21 +831,32 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     const hostname = ((await getIdentity()) as { hostname?: string }).hostname || "";
     if (token !== openToken) return;
     const mobile = isMobile();
-    const narrow = !mobile && mediaConditionMatches("(max-width: 640px)");
+    const narrow = !mobile && isNarrowViewport();
     const surface = new StartMenuSurface()
       .controlId("yore-start-menu")
       .top(0)
       .left(0)
       .minW(mobile ? 0 : 224)
       .maxW(mobile || narrow ? "100vw" : 304)
-      .maxH(mobile ? "none" : narrow ? "calc(100vh - 28px)" : "70vh")
+      .maxH(
+        mobile
+          ? "none"
+          : narrow
+            ? calculatedLength(viewportHeight(100), "subtract", px(28))
+            : "70vh",
+      )
       .flexRow()
       .items("stretch")
       .bg(windowColor())
       .border(accentColor(0.6))
       .shadow(accentColor(0.2), 2, 2, 0);
     if (mobile)
-      surface.top("calc(40px + env(safe-area-inset-top))").left(0).right(0).bottom(0).w("100vw");
+      surface
+        .top(calculatedLength(px(40), "add", environmentLength("safe-area-inset-top")))
+        .left(0)
+        .right(0)
+        .bottom(0)
+        .w("100vw");
     else if (narrow) surface.left(0).right(0).w("auto");
     const content = new Box()
       .flexRow()

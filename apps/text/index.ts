@@ -160,7 +160,8 @@ export function create() {
       async build(win: WinHandle, format: string) {
         const text = getWindowInstance(win, textWindowInstanceKey)?.view.editor.getValue() ?? "";
         if (format === "md") return text; // already plain text / markdown
-        const { pdfFromText } = await import("../../sdk/platform/vendors/pdf-export.ts");
+        const { pdfFromText } =
+          await import("../../sdk/platform/renderer/dom/vendors/pdf-export.ts");
         return pdfFromText(text);
       },
     },

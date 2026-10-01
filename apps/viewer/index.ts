@@ -3,7 +3,7 @@
 // retargets the one window. Lifecycle-only here — the reactive window is
 // view.ts, while render-engine.ts drives renderer-owned semantic PDF page and
 // thumbnail surfaces. Both app modules stay DOM-free; pdf.js canvas/text-layer
-// and observer ownership ends at sdk/platform/vendors/pdfjs.ts.
+// and observer ownership ends at sdk/platform/renderer/dom/vendors/pdfjs.ts.
 
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";

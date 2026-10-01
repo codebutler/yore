@@ -63,7 +63,7 @@ import {
   type Dispose,
   type KeySample,
   type PointerStreamOpts,
-} from "../platform/dom.ts";
+} from "../platform/renderer/dom/dom.ts";
 import type { CanvasSurface, CanvasBox } from "../platform/canvas.ts";
 import { accentColor, Box, Canvas, foregroundColor, StatusBar, Toolbar } from "../gui/toolkit.ts";
 import type { WindowFrameKeyInfo } from "../platform/renderer/window-frame-contract.ts";

@@ -3,7 +3,7 @@
 // A retained Canvas exposes scene values, pixel blits, and an opaque worker
 // transfer token. Native drawing surfaces remain entirely inside the renderer.
 
-import type { Rect } from "./dom.ts";
+import type { Rect } from "./renderer/dom/dom.ts";
 import type { CanvasPrimitive } from "./renderer/types.ts";
 import type {
   CanvasImage,

@@ -182,6 +182,44 @@ test("Window paper option selects the closed compact paper chrome", () => {
   });
 });
 
+test("Window group promotion and independent close update shared control visibility", () => {
+  const renderer = new RecordingRenderer();
+  const root = new Window({ frame: { name: "member", group: "players" } });
+  const mounted = root.mount(renderer, "desktop");
+  const visibleControls = () =>
+    frameOf(root)
+      .snapshot()
+      .children[0]!.children.filter((child) => !child.state.layout.hidden)
+      .map((child) => child.kind);
+  const change = (appearance: Parameters<Window["appearance"]>[0]) => {
+    renderer.commandResults.push({ type: "window-frame", result: { type: "none" } });
+    root.appearance(appearance);
+  };
+  expect(visibleControls()).not.toContain("window-close");
+  change({ independentClose: true });
+  expect(visibleControls()).toContain("window-close");
+  expect(visibleControls()).not.toContain("window-minimize");
+  change({ groupLead: true });
+  expect(visibleControls()).toContain("window-minimize");
+  expect(visibleControls()).toContain("window-maximize");
+  change({ groupLead: false, independentClose: false });
+  expect(visibleControls()).not.toContain("window-close");
+  change({ group: null });
+  expect(visibleControls()).toContain("window-close");
+  expect(visibleControls()).toContain("window-minimize");
+  mounted.dispose();
+  root.dispose();
+
+  const mobile = new Window({ frame: { name: "mobile", group: "players", mobile: true } });
+  const mobileMount = mobile.mount(renderer, "desktop");
+  expect(frameOf(mobile).snapshot().state.layout.hidden).toBe(true);
+  renderer.commandResults.push({ type: "window-frame", result: { type: "none" } });
+  mobile.appearance({ groupLead: true });
+  expect(frameOf(mobile).snapshot().state.layout.hidden).toBe(false);
+  mobileMount.dispose();
+  mobile.dispose();
+});
+
 test("Window routes typed frame commands and events", () => {
   const renderer = new RecordingRenderer();
   const root = new Window({ frame: { name: "notes", noTitlebar: true, noResize: true } });

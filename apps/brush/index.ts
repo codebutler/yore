@@ -126,7 +126,8 @@ export function create(context: AppFactoryContext) {
         const driver = getWindowInstance(win, brushWindowInstanceKey)?.driver;
         if (!driver) return null;
         if (format === "png") return driver.snapshot();
-        const { pdfFromImageSources } = await import("../../sdk/platform/vendors/pdf-export.ts");
+        const { pdfFromImageSources } =
+          await import("../../sdk/platform/renderer/dom/vendors/pdf-export.ts");
         const { width, height } = driver.canvasSize();
         return pdfFromImageSources([{ img: await driver.snapshot(), width, height }]);
       },

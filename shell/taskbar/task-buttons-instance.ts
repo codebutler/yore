@@ -1,3 +1,4 @@
+import { calculatedLength, environmentLength } from "../../sdk/gui/toolkit.ts";
 // The existing task buttons and mobile switcher, owned by one desktop.
 import type {
   isPinned,
@@ -526,7 +527,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       if (drawerOpen.get()) return closeDrawer();
       const surface = new SwitcherSurface()
         .controlId("yore-switcher-drawer")
-        .top("calc(40px + env(safe-area-inset-top))")
+        .top(calculatedLength(px(40), "add", environmentLength("safe-area-inset-top")))
         .left(0)
         .right(0)
         .bottom(0)

@@ -2,8 +2,8 @@ import { bindDesktopWindowSystem, createDesktopWindowSystem } from "./desktop-wi
 import { expect, test } from "bun:test";
 import { Window } from "../../../gui/toolkit.ts";
 import { recordingEnvironment } from "../../../gui/test-environment.ts";
-import { applyWindowFrameDetach } from "../../../platform/renderer/window-frame-renderer.ts";
-import { windowHandle } from "../../../platform/window.ts";
+import { applyWindowFrameDetach } from "../../../platform/renderer/dom/window-frame-renderer.ts";
+import { windowHandle } from "../../../platform/renderer/dom/window.ts";
 import { on } from "../../bus.ts";
 import { TOPIC_WINDOW_CLOSED, type WindowClosedSettlement } from "./window-close-events.ts";
 import { registerSemanticWindow } from "./semantic-window.ts";

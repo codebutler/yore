@@ -1,6 +1,6 @@
 // Renderer-neutral contract for Viewer's pdf.js-owned page and thumbnail
 // surfaces. The concrete DOM, canvas, observers, text layers, and highlights
-// remain private to sdk/platform/vendors/pdfjs.ts.
+// remain private to sdk/platform/renderer/dom/vendors/pdfjs.ts.
 
 /** Thumbnails render at this CSS width, px. */
 export const PDF_THUMB_WIDTH = 116;

@@ -28,7 +28,7 @@ export const CORE_FONT_FACES = {
 
 // Krypton also covers geometric symbols (including the shell submenu arrow U+25B8)
 // absent from VT323 and Noto Sans Symbols. Keep it last so existing glyphs retain their face.
-/** Core stacks mirrored by css/fonts.css; hosts load each unique face once. */
+/** Core stacks mirrored by sdk/platform/renderer/dom/styles/fonts.css; hosts load each unique face once. */
 export const CORE_FONT_ASSETS = {
   ui: [CORE_FONT_FACES.vt323, CORE_FONT_FACES.symbols, CORE_FONT_FACES.krypton],
   mono: [CORE_FONT_FACES.krypton, CORE_FONT_FACES.symbols],
@@ -67,7 +67,7 @@ export function coreFontStackNames(role: CoreFontRole): string {
 }
 
 /** The system monospace stack: code editors, terminals, consoles, tables.
- * css/tokens.css mirrors it as `--font-mono` for stylesheet text; this
+ * sdk/platform/renderer/dom/styles/tokens.css mirrors it as `--font-mono` for stylesheet text; this
  * constant is for the places a CSS variable cannot reach (canvas `font`,
  * xterm/Ghostty options, `document.fonts.load`). */
 export const MONO_FONT_STACK = `${coreFontStackNames("mono")},ui-monospace,monospace`;

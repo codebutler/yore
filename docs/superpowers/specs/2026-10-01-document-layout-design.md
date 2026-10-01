@@ -45,7 +45,7 @@ sdk/gui DocumentLayout (public)
   grid value, focus, drag state machine, region overlay,
   pane hosts (keyed by tab id), persistence
      ├── DocumentTabs (internal): one group's strip + pane area
-     ├── split view (shared with DockLayout)
+     ├── split shell (shared with DockLayout)
      └── document-drag coordinator: registry of layouts by key
 sdk/gui split-tree core (pure, shared with dock-layout-model)
 UiEnvironmentServices.windows.frontmostAt (new seam, below the toolkit)
@@ -56,9 +56,9 @@ UiEnvironmentServices.windows.frontmostAt (new seam, below the toolkit)
 | Module | Tier | Purpose |
 |---|---|---|
 | `sdk/gui/internal/split-tree.ts` | gui, pure | Path-copying tree edits generic over the leaf: `nodeAt`, `replaceAt`, `insertBeside`, `findPath`, same-axis merge, weight normalization, `resize`. A `SizePolicy` hook lets a caller mark children as fixed-pixel (DockLayout's center rule); with no policy every split is a weight split. Loads headless. |
-| `sdk/gui/internal/split-view.ts` | gui | The retained split shell: slots + `createSplitDivider` dividers, live drag sizing, commit on release, shape-based shell reuse. Extracted from `DockLayout`'s `#buildSplit`/`#applySizes`/`#buildDivider`/`#build` reuse rules. Takes the same `SizePolicy`. |
+| `sdk/gui/internal/split-shell.ts` | gui | The retained split shell: slots + `createSplitDivider` dividers, live drag sizing, commit on release, shape-based shell reuse. Extracted from `DockLayout`'s `#buildSplit`/`#applySizes`/`#buildDivider`/`#build` reuse rules. Takes the same `SizePolicy`. |
 | `sdk/gui/internal/dock-layout-model.ts` | gui, pure | Unchanged API. Reimplemented on `split-tree.ts`, with `hasCenter` supplied as its size policy. |
-| `sdk/gui/internal/widgets/dock-layout.ts` | gui | Unchanged behaviour. Renders splits through `split-view.ts`. |
+| `sdk/gui/internal/widgets/dock-layout.ts` | gui | Unchanged behaviour. Renders splits through `split-shell.ts`. |
 | `sdk/gui/internal/document-layout-model.ts` | gui, pure | The grid value, its operations, region hit-testing, drop-preview rects, serialize/parse, invariants. |
 | `sdk/gui/internal/document-drag.ts` | gui | The cross-layout drag coordinator (one per `UiEnvironment`). |
 | `sdk/gui/internal/widgets/document-tabs.ts` | gui | Becomes the per-group frame (moved from public export). |
@@ -348,7 +348,7 @@ form's designer.
 
 ## Phasing (one PR each, each shippable)
 
-1. **Extract the split core.** `split-tree.ts` + `split-view.ts`; DockLayout and
+1. **Extract the split core.** `split-tree.ts` + `split-shell.ts`; DockLayout and
    its model move onto them. No behaviour change: dock model/widget tests stay
    green, and a DockLayout render matches `main` (Burst, Wrench).
 2. **DocumentLayout, single window.** Grid model, the group frame, regions,

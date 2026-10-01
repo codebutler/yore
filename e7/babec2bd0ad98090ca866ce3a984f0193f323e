@@ -1,0 +1,103 @@
+docs/superpowers/plans/2026-09-30-g1-handoff.md
+  s_5565e106dc5a2c::t_4fd7698faf7fac 65-68
+sdk/gui/internal/widgets/engine-surface.test.ts
+  s_5565e106dc5a2c::t_4fd7698faf7fac 3-7,105-129
+  s_5565e106dc5a2c::t_89c2eecf965f87 130
+sdk/gui/internal/widgets/engine-surface.ts
+  s_5565e106dc5a2c::t_4fd7698faf7fac 14,26-33,38-40,68-72,172-176
+  s_5565e106dc5a2c::t_dc0d778cd5b136 177-178
+sdk/wren/generated/gui/engines/EngineSurface.ts
+  s_5565e106dc5a2c::t_4fd7698faf7fac 6,17,89-91
+  s_5565e106dc5a2c::t_06add49338d140 92
+apps/doom/doom-window.ts
+  s_5565e106dc5a2c::t_4fd7698faf7fac 74-82,373-374,419-420
+sdk/platform/renderer/types.ts
+  s_5565e106dc5a2c::t_4fd7698faf7fac 1550,2115-2121
+  s_5565e106dc5a2c::t_f23c22033978e5 2122
+sdk/wren/gen/g1-deferred.ts
+  s_5565e106dc5a2c::t_4fd7698faf7fac 77
+apps/help/wren-store.ts
+  s_5565e106dc5a2c::t_4fd7698faf7fac 121-134
+sdk/platform/renderer/dom-renderer.ts
+  s_5565e106dc5a2c::t_4fd7698faf7fac 3457-3459
+apps/doom/index.ts
+  s_5565e106dc5a2c::t_4fd7698faf7fac 12
+docs/wren/SIGNATURES.md
+  s_5565e106dc5a2c::t_4fd7698faf7fac 1105,1120,1182-1188
+  s_5565e106dc5a2c::t_3464e22d3acbeb 1189
+sdk/platform/vendors/doom.test.ts
+  s_5565e106dc5a2c::t_4fd7698faf7fac 1-110
+sdk/wren/generated/gui/engines/host.ts
+  s_5565e106dc5a2c::t_4fd7698faf7fac 63-67
+sdk/gui/internal/engine-services.ts
+  s_5565e106dc5a2c::t_4fd7698faf7fac 3-8,28-49
+sdk/gui/widget-kernel.ts
+  s_5565e106dc5a2c::t_4fd7698faf7fac 391,848-852
+  s_5565e106dc5a2c::t_0ce296ec50a9c8 853-854
+sdk/platform/engine-surface.ts
+  s_5565e106dc5a2c::t_4fd7698faf7fac 7-8,26-27,54-56,119-130,146-167,177-178,195-209
+apps/wrench/help.md
+  s_5565e106dc5a2c::t_4fd7698faf7fac 649-687,1186-1187,1239-1240,1249-1261
+docs/wren/guide/types.md
+  s_5565e106dc5a2c::t_4fd7698faf7fac 1-177
+sdk/platform/engine-slots.test.ts
+  s_5565e106dc5a2c::t_4fd7698faf7fac 1-41
+blog/2026-10-01-the-docs-found-a-bug.md
+  s_5565e106dc5a2c::t_4fd7698faf7fac 1-114
+sdk/wren/language/annotations.test.ts
+  s_5565e106dc5a2c::t_4fd7698faf7fac 1098-1109
+sdk/platform/emscripten-slot.ts
+  s_5565e106dc5a2c::t_4fd7698faf7fac 1-63
+apps/classicube/index.ts
+  s_5565e106dc5a2c::t_4fd7698faf7fac 11-14,45-47,57-58
+apps/classicube/engine.ts
+  s_5565e106dc5a2c::t_4fd7698faf7fac 11-12,29-32
+sdk/wren/language/service.ts
+  s_5565e106dc5a2c::t_4fd7698faf7fac 2560
+shell/main.ts
+  s_5565e106dc5a2c::t_4fd7698faf7fac 40-43,116-126
+docs/wren/declarations/gui/engines.wren
+  s_5565e106dc5a2c::t_4fd7698faf7fac 41-43,90-93,237-246
+  s_5565e106dc5a2c::t_ea9fceae628352 247-248
+sdk/wren/generated/gui/engines/index.ts
+  s_5565e106dc5a2c::t_4fd7698faf7fac 10,38,62,72
+sdk/gui/engines.ts
+  s_5565e106dc5a2c::t_4fd7698faf7fac 30
+apps/scummvm/index.ts
+  s_5565e106dc5a2c::t_4fd7698faf7fac 11
+sdk/wren/generated/gui/engines/EngineSurfaceBusySample.ts
+  s_5565e106dc5a2c::t_4fd7698faf7fac 1-23
+docs/superpowers/plans/2026-09-30-wrench-f15.md
+  s_5565e106dc5a2c::t_1f0bd9b7d2663d 246-247
+  s_5565e106dc5a2c::t_12fa489f942187 248-289
+sdk/wren/language/diagnostics.ts
+  s_5565e106dc5a2c::t_4fd7698faf7fac 106-107,1178
+sdk/lib/emscripten.ts
+  s_5565e106dc5a2c::t_4fd7698faf7fac 6
+apps/tic80/index.ts
+  s_5565e106dc5a2c::t_4fd7698faf7fac 14
+scripts/e2e/cut1-driver-smoke.mjs
+  s_5565e106dc5a2c::t_4fd7698faf7fac 31
+apps/machines/backends/backend-types.ts
+  s_5565e106dc5a2c::t_4fd7698faf7fac 65
+sdk/platform/engine-slots.ts
+  s_5565e106dc5a2c::t_4fd7698faf7fac 1-56
+apps/help/sdk-index.json
+  s_5565e106dc5a2c::t_0862a5e4434ce8 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "e7babec2bd0ad98090ca866ce3a984f0193f323e",
+  "prompts": {},
+  "sessions": {
+    "s_5565e106dc5a2c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a0e43aa6-460b-46b2-bc2e-26b68e2db4b2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

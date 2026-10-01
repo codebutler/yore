@@ -1,7 +1,6 @@
 [
   "apps/amp/amp-window.ts -> sdk/platform/audio.ts",
   "apps/amp/amp-window.ts -> sdk/platform/fonts.ts",
-  "apps/amp/amp-window.ts -> sdk/platform/renderer/types.ts",
   "apps/amp/amp-window.ts -> sdk/platform/scheduling.ts",
   "apps/amp/backend-hybrid.ts -> sdk/platform/audio.ts",
   "apps/amp/backend-hybrid.ts -> sdk/platform/vendors/runtime-bundle.ts",
@@ -14,7 +13,6 @@
   "apps/amp/index.ts -> sdk/system/files/internal/entries.ts",
   "apps/amp/index.ts -> sdk/system/windows/internal/cluster.ts",
   "apps/amp/index.ts -> sdk/system/windows/internal/index.ts",
-  "apps/amp/sequencer.ts -> sdk/platform/renderer/types.ts",
   "apps/archiver/extract.ts -> shell/file-manager/external-drop.ts",
   "apps/archiver/index.ts -> sdk/system/windows/internal/index.ts",
   "apps/archiver/store.ts -> sdk/system/files/internal/plugins.js",

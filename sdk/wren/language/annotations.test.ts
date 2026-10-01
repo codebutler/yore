@@ -70,6 +70,17 @@ test("the fixture is Wren the VM compiles", async () => {
   expect(await checkWren(SOURCE)).toEqual([]);
 });
 
+test("number literal types compile, and read as their literals", async () => {
+  const source = `class Heading {
+  static size(level as 1 or 2 or 3) as 24 or 18 or 14 { [24, 18, 14][level - 1] }
+}
+var ratio as 0.5 or 1.5 = 0.5
+`;
+  expect(await checkWren(source)).toEqual([]);
+  const scopes = analyzeUnit(source);
+  expect(scopes.outline.classes[0]!.members[0]!.parameters[0]!.type?.text).toBe("1 or 2 or 3");
+});
+
 describe("scopes", () => {
   const scopes = analyzeUnit(SOURCE);
   const local = (name: string, kind?: string) =>

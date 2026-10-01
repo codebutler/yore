@@ -25,7 +25,6 @@ import {
   wrenchSamples,
   type CorpusText,
 } from "../corpus.test.ts";
-import { PRELUDE as BUZZ_PRELUDE } from "../../../apps/buzz/scripts/prelude.ts";
 import { loadWrenLibrary, type WrenLibrary } from "./library.ts";
 import { createWrenLanguageService } from "./service.ts";
 import type { LangDiagnostic, LangUnit } from "./types.ts";
@@ -68,11 +67,12 @@ describe("every shipped Wren text imports what it uses", () => {
     expect(texts.flatMap((t) => importProblems(t))).toEqual([]);
   });
 
-  test("Buzz's seed scripts, over its prelude", () => {
-    const prelude = [{ id: "buzz-prelude", source: BUZZ_PRELUDE }];
+  test("Buzz's seed scripts import its module", () => {
+    expect(library.modules.get("buzz")?.has("Chat")).toBe(true);
     const texts = buzzSeeds();
     expect(texts.length).toBeGreaterThan(3);
-    expect(texts.flatMap((t) => importProblems(t, prelude))).toEqual([]);
+    for (const t of texts) expect(t.source).toStartWith('import "buzz" for ');
+    expect(texts.flatMap((t) => importProblems(t))).toEqual([]);
   });
 
   test("every Help example that runs, and the docs' and app help pages' examples", () => {
@@ -81,11 +81,10 @@ describe("every shipped Wren text imports what it uses", () => {
     expect(texts.flatMap((t) => importProblems(t))).toEqual([]);
   });
 
-  test("the Buzz scripting guide's examples, over Buzz's prelude", () => {
-    const prelude = [{ id: "buzz-prelude", source: BUZZ_PRELUDE }];
+  test("the Buzz scripting guide's examples import Buzz's module", () => {
     const texts = buzzDocExamples().filter((t) => !t.error);
     expect(texts.length).toBeGreaterThan(3);
-    expect(texts.flatMap((t) => importProblems(t, prelude))).toEqual([]);
+    expect(texts.flatMap((t) => importProblems(t))).toEqual([]);
   });
 
   test("every Wrench sample, every unit", () => {

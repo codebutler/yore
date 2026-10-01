@@ -43,7 +43,7 @@ A [List](help://wren:core:List) of the modules a program may import, sorted:
 every module generated from the desktop's TypeScript (named after its
 source file's path, like `"system/files"` or `"std/time"`), the hand-written
 `"wren/stdlib/folder-action"`, and `"apps"` (the scriptable apps' classes).
-`Ensure`, `Error`, `ArgumentError` and `Runtime` itself need no import
+`Ensure`, `Error`, `ArgumentError`, `Droplet` and `Runtime` itself need no import
 (`JSON` does: `import "std/json" for JSON`).
 
 ```wren

@@ -92,7 +92,8 @@ forms:
       import "gui/form" for Form, FormLoadEvent
       import "gui/drawing" for Paint
       import "std/color" for Color
-      import "gui/toolkit" for MouseSample, Canvas, CanvasPaintEvent, PressSample, Button
+      import "gui/toolkit" for MouseSample, PressSample, Button
+      import "gui/pictures" for Canvas, CanvasPaintEvent
 
       // One stroke of the pen: its points, and the paint it was drawn with.
       class Stroke {

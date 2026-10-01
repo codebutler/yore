@@ -5,8 +5,8 @@ import { classRef, defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 
 export const PictureBoxPaintEvent = defineValue("PictureBoxPaintEvent", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.PictureBoxPaintEvent",
+  module: "gui/pictures",
+  wire: "gui/pictures.PictureBoxPaintEvent",
   description: "What a PictureBox's Paint event carries.",
   docs: "",
   typeParams: [{ name: "T", bound: "PictureBox" }],

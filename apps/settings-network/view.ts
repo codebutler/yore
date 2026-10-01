@@ -139,7 +139,7 @@ class IpInput {
         .size(16)
         .foreground(fg(0.95))
         .background(transparent())
-        .borderNone()
+        .noBorder()
         .outline(transparent(), 0)
         .w(30)
         .textAlign("center")

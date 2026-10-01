@@ -232,7 +232,7 @@ test("Canvas retains native-boundary metadata and dynamic cursors as typed state
     .controlId("guest-screen")
     .capturesInput()
     .noDrag()
-    .cursorImage("data:image/png;base64,AAAA", [3, 5]);
+    .cursorImage("data:image/png;base64,AAAA", 3, 5);
 
   expect(canvas.state.content.elementId).toBe("guest-screen");
   expect(canvas.state.semantics.capturesInput).toBe(true);

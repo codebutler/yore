@@ -112,7 +112,7 @@ export function canvasPainting(canvas: Canvas): CanvasPainting {
  *
  * @example
  * ```wren
- * import "gui/toolkit" for Canvas
+ * import "gui/pictures" for Canvas
  * import "gui/drawing" for Paint
  * import "std/color" for Color
  * var angle = 0

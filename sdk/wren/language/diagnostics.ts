@@ -233,6 +233,9 @@ function baseName(name: string): string {
 
 // ── Did you mean ──────────────────────────────────────────────────────────
 
+/** Where a program's own classes come from (not the core's or the desktop's). */
+const OWN_ORIGINS: ReadonlySet<string> = new Set(["user", "project", "model"]);
+
 /** Edit distance with adjacent transpositions (`txet` → `text` is one). */
 export function editDistance(a: string, b: string): number {
   const m = a.length;
@@ -722,13 +725,21 @@ function memberRules(
       // from; the service's implicit this looks at both, so does this.
       if ([...mine, ...other].some((x) => baseName(x.member.name) === t.text)) continue;
       if (host.definedBelow(selfName).has(t.text)) continue;
-      const names = [
-        ...mine.map((x) => baseName(x.member.name)),
-        ...scopes.locals
-          .filter((l) => l.kind !== "module" && l.from <= t.start && t.start <= l.to)
-          .map((l) => l.name),
-      ].filter((n) => /^[a-z]/.test(n) && !n.endsWith("_"));
-      const guess = closestNames(t.text, names);
+      const callable = (n: string) => /^[a-z]/.test(n) && !n.endsWith("_");
+      const locals = scopes.locals
+        .filter((l) => l.kind !== "module" && l.from <= t.start && t.start <= l.to)
+        .map((l) => l.name);
+      // The program's own names (its members, a designer's controls, the
+      // locals in scope) are the likelier slip than the library's, which
+      // every widget inherits by the hundred: offer those only when none of
+      // the program's is close.
+      const own = [
+        ...mine.filter((x) => OWN_ORIGINS.has(x.owner.origin)).map((x) => baseName(x.member.name)),
+        ...locals,
+      ].filter(callable);
+      const all = [...mine.map((x) => baseName(x.member.name)), ...locals].filter(callable);
+      const near = closestNames(t.text, own);
+      const guess = near.length ? near : closestNames(t.text, all);
       report(
         t.start,
         t.end,

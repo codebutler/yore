@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const LineDesign: DesignerControl = {
   widget: "Line",
-  module: "gui/toolkit",
+  module: "gui/pictures",
   file: "sdk/gui/internal/widgets/line.ts",
   category: "Pictures",
   icon: "wrench-line",

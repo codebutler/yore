@@ -47,7 +47,7 @@ export class Panel extends Box {
 
   /** Drops the border, tint and padding: the panel only groups. */
   borderless(): this {
-    return this.borderNone().paintBackground(transparentColor()).padX(0).padY(0);
+    return this.noBorder().paintBackground(transparentColor()).padX(0).padY(0);
   }
 
   /** Accent-tinted header band across the panel width. This is the retained

@@ -15,9 +15,9 @@ forms:
       handlers:
         Load: formLoad
     controls:
-      - id: c_display
+      - id: c_readout
         type: Label
-        name: display
+        name: readout
         x: 20
         y: 16
         width: 220
@@ -84,7 +84,7 @@ forms:
         }
 
         showTime() {
-          display.text = "%((_tenths / 10).floor).%(_tenths % 10)"
+          readout.text = "%((_tenths / 10).floor).%(_tenths % 10)"
         }
       }
 modules: []

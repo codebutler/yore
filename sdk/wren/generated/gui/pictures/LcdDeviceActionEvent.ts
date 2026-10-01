@@ -5,8 +5,8 @@ import { classRef, defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 
 export const LcdDeviceActionEvent = defineValue("LcdDeviceActionEvent", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.LcdDeviceActionEvent",
+  module: "gui/pictures",
+  wire: "gui/pictures.LcdDeviceActionEvent",
   description: "What a LcdDevice's Action event carries.",
   docs: "",
   typeParams: [{ name: "T", bound: "LcdDevice" }],

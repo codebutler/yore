@@ -25,7 +25,7 @@ export class Row extends Widget {
    */
   bordered(value = true): this {
     this.#bordered = value;
-    return value ? this.border(foregroundColor(0.5), 1) : this.borderNone();
+    return value ? this.border(foregroundColor(0.5), 1) : this.noBorder();
   }
 
   /** Whether the row has a border. */

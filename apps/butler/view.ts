@@ -89,7 +89,7 @@ function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
     .minW(0)
     .resize("none")
     .background(transparent())
-    .borderNone()
+    .noBorder()
     .padY(4)
     .lineHeight(1.3)
     .autoGrow(5)

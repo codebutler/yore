@@ -50,12 +50,12 @@ export * from "./lists.ts";
 export * from "./content.ts";
 export * from "./tools.ts";
 export * from "./card-table.ts";
+export * from "./pictures.ts";
 export * from "./vector.ts";
 export * from "./sheet.ts";
 export * from "./engines.ts";
 export { prefersDark } from "./color-scheme.ts";
 export { prefersReducedMotion } from "./internal/motion-preference.ts";
-export { AssistantCharacter } from "./internal/widgets/assistant-character.ts";
 export { FieldGroup } from "./internal/widgets/field-group.ts";
 export { Grid } from "./internal/widgets/grid.ts";
 export { Heading } from "./internal/widgets/heading.ts";
@@ -76,11 +76,6 @@ export { Box } from "./internal/widgets/box.ts";
 export { Column } from "./internal/widgets/column.ts";
 export { Row } from "./internal/widgets/row.ts";
 export { Button } from "./internal/widgets/button.ts";
-export {
-  Canvas,
-  type CanvasPaintEvent,
-  type CanvasUpdateEvent,
-} from "./internal/widgets/canvas.ts";
 export { Checkbox } from "./internal/widgets/checkbox.ts";
 export { CheckControl } from "./internal/widgets/check-control.ts";
 export {
@@ -92,23 +87,8 @@ export { CodeBlock } from "./internal/widgets/code-block.ts";
 export { PrintHost } from "./internal/widgets/print-host.ts";
 export { FieldLabel } from "./internal/widgets/field-label.ts";
 export { FormRow, type FormRowOptions } from "./internal/widgets/form-row.ts";
-export {
-  Glyph,
-  type GlyphComposite,
-  type GlyphIcon,
-  type GlyphMetrics,
-  type GlyphOptions,
-  type GlyphSpec,
-} from "./internal/widgets/glyph.ts";
-export { Icon } from "./internal/widgets/icon.ts";
-export { Image } from "./internal/widgets/image.ts";
 export { GroupBox } from "./internal/widgets/group-box.ts";
-export { PictureBox } from "./internal/widgets/picture-box.ts";
-export { Line, type LineDirection } from "./internal/widgets/line.ts";
-export { Shape, type ShapeFigure } from "./internal/widgets/shape.ts";
-export { Img } from "./internal/widgets/img.ts";
 export { Link, type LinkOptions } from "./internal/widgets/link.ts";
-export { LcdDevice, type LcdDeviceAction } from "./internal/widgets/lcd-device.ts";
 export {
   ListDetail,
   type ListDetailOptions,

@@ -32,7 +32,7 @@ const MAX_LATENCY_MS = 100;
  *
  * @example
  * ```wren
- * import "gui/toolkit" for PictureBox
+ * import "gui/pictures" for PictureBox
  * import "std/color" for Color
  * var board = PictureBox.new()
  * board.line(0, 0, 40, 40).fillCircle(20, 20, 6, Color.accent).drawText("Hi")

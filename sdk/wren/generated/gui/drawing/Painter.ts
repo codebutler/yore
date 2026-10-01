@@ -31,7 +31,7 @@ export const Painter = defineValue("Painter", {
       t.void,
       "Fills the whole canvas with color, or makes it transparent (the canvas's background shows through) when given none.",
       {
-        docs: '```wren\nimport "gui/toolkit" for Canvas\nimport "std/color" for Color\nvar canvas = Canvas.new()\ncanvas.onPaint {|e| e.painter.clear(Color.window) }\n```',
+        docs: '```wren\nimport "gui/pictures" for Canvas\nimport "std/color" for Color\nvar canvas = Canvas.new()\ncanvas.onPaint {|e| e.painter.clear(Color.window) }\n```',
       },
     ),
     drawPaint: method(
@@ -80,7 +80,7 @@ export const Painter = defineValue("Painter", {
       t.void,
       "Draws a circle around x, y.",
       {
-        docs: '```wren\nimport "gui/toolkit" for Canvas\nimport "gui/drawing" for Paint\nimport "std/color" for Color\nvar dot = Paint.new().color(Color.accent)\nCanvas.new().onPaint {|e| e.painter.drawCircle(e.painter.width / 2, e.painter.height / 2, 20, dot) }\n```',
+        docs: '```wren\nimport "gui/pictures" for Canvas\nimport "gui/drawing" for Paint\nimport "std/color" for Color\nvar dot = Paint.new().color(Color.accent)\nCanvas.new().onPaint {|e| e.painter.drawCircle(e.painter.width / 2, e.painter.height / 2, 20, dot) }\n```',
       },
     ),
     drawLine: method(
@@ -102,7 +102,7 @@ export const Painter = defineValue("Painter", {
       t.void,
       "Draws a path's outline or its inside, as the paint says; the path freezes.",
       {
-        docs: '```wren\nimport "gui/toolkit" for Canvas\nimport "gui/drawing" for Paint, Path\nvar star = Path.new().moveTo(50, 0).lineTo(61, 35).lineTo(98, 35).lineTo(68, 57).lineTo(79, 91).lineTo(50, 70).lineTo(21, 91).lineTo(32, 57).lineTo(2, 35).lineTo(39, 35).close()\nCanvas.new().onPaint {|e| e.painter.drawPath(star, Paint.new()) }\n```',
+        docs: '```wren\nimport "gui/pictures" for Canvas\nimport "gui/drawing" for Paint, Path\nvar star = Path.new().moveTo(50, 0).lineTo(61, 35).lineTo(98, 35).lineTo(68, 57).lineTo(79, 91).lineTo(50, 70).lineTo(21, 91).lineTo(32, 57).lineTo(2, 35).lineTo(39, 35).close()\nCanvas.new().onPaint {|e| e.painter.drawPath(star, Paint.new()) }\n```',
       },
     ),
     drawQuad: method(
@@ -115,7 +115,7 @@ export const Painter = defineValue("Painter", {
       t.void,
       "Draws a box with rounded corners filled with a colour or gradient, and a border inside its edge — one call for most of what a user interface draws.",
       {
-        docs: '`radius` is one number or each corner\'s (`Corners`); `fill` may be\nnull for a border alone; `border` is left out for none.\n\n```wren\nimport "gui/toolkit" for Canvas\nimport "gui/drawing" for Border, Bounds\nimport "std/color" for Color\nCanvas.new().onPaint {|e|\n  e.painter.drawQuad(Bounds.new(8, 8, 120, 32), 6, Color.button, Border.new(1, Color.accent))\n}\n```',
+        docs: '`radius` is one number or each corner\'s (`Corners`); `fill` may be\nnull for a border alone; `border` is left out for none.\n\n```wren\nimport "gui/pictures" for Canvas\nimport "gui/drawing" for Border, Bounds\nimport "std/color" for Color\nCanvas.new().onPaint {|e|\n  e.painter.drawQuad(Bounds.new(8, 8, 120, 32), 6, Color.button, Border.new(1, Color.accent))\n}\n```',
       },
     ),
     drawImage: method(
@@ -123,7 +123,7 @@ export const Painter = defineValue("Painter", {
       t.void,
       "Draws a picture with its top-left at x, y, at its own size; a paint gives it an alpha, a blend mode or a filter, and with antialias off keeps pixels square when scaled.",
       {
-        docs: '```wren\nimport "gui/toolkit" for Canvas\nimport "gui/drawing" for Bitmap\nimport "system/files" for Files\nvar dot = Bitmap.new(Files.readBlob("/Home/Pictures/dot.png"))\nCanvas.new().onPaint {|e| e.painter.drawImage(dot, 10, 10) }\n```',
+        docs: '```wren\nimport "gui/pictures" for Canvas\nimport "gui/drawing" for Bitmap\nimport "system/files" for Files\nvar dot = Bitmap.new(Files.readBlob("/Home/Pictures/dot.png"))\nCanvas.new().onPaint {|e| e.painter.drawImage(dot, 10, 10) }\n```',
       },
     ),
     drawImageRect: method(

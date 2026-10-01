@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const PictureBoxDesign: DesignerControl = {
   widget: "PictureBox",
-  module: "gui/toolkit",
+  module: "gui/pictures",
   file: "sdk/gui/internal/widgets/picture-box.ts",
   category: "Pictures",
   icon: "wrench-picturebox",

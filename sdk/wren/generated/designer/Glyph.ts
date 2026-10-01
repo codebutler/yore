@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const GlyphDesign: DesignerControl = {
   widget: "Glyph",
-  module: "gui/toolkit",
+  module: "gui/pictures",
   file: "sdk/gui/internal/widgets/glyph.ts",
   category: "Pictures",
   icon: "folder",

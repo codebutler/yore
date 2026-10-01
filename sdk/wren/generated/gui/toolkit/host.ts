@@ -13,7 +13,6 @@ import {
   literal,
   nul,
   opt,
-  prefixed,
   revive,
   variant,
 } from "../../../bindings/marshal.ts";
@@ -28,33 +27,6 @@ import { wrapDocument } from "../document/host.ts";
 import { wrapRun } from "../styled-text/host.ts";
 import { wrapWidgetNode } from "../widget-kernel/host.ts";
 
-export const membersAssistantCharacter = (
-  o: M.AssistantCharacter,
-): ClassImpl<typeof D.AssistantCharacter> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      asleep: (a, _c) => {
-        o.asleep(opt(a.value));
-      },
-      isAsleep: (_a, _c) => o.isAsleep(),
-      gesture: (a, _c) => {
-        o.gesture(nul(a.value));
-      },
-      waveform: (a, _c) => {
-        o.waveform(nul(a.value));
-      },
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapAssistantCharacter = handleClass(
-  D.AssistantCharacter,
-  M.AssistantCharacter,
-  membersAssistantCharacter,
-);
 export const membersFieldGroup = (o: M.FieldGroup): ClassImpl<typeof D.FieldGroup> => {
   const base = membersWidget(o);
   return {
@@ -239,6 +211,12 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.tooltip(a.value);
       },
       getTooltip: (_a, _c) => o.getTooltip(),
+      controlId: (a, _c) => {
+        o.controlId(a.value);
+      },
+      capturesInput: (a, _c) => {
+        o.capturesInput(opt(a.value));
+      },
       tabKey: (a, _c) => {
         o.tabKey(a.mode);
       },
@@ -248,14 +226,53 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       ariaLabel: (a, _c) => {
         o.ariaLabel(a.value);
       },
+      ariaHidden: (a, _c) => {
+        o.ariaHidden(opt(a.value));
+      },
       dialogNote: (_a, _c) => {
         o.dialogNote();
+      },
+      toolbarRegion: (_a, _c) => {
+        o.toolbarRegion();
+      },
+      searchRegion: (_a, _c) => {
+        o.searchRegion();
+      },
+      statusRegion: (_a, _c) => {
+        o.statusRegion();
+      },
+      dialogRegion: (_a, _c) => {
+        o.dialogRegion();
+      },
+      radioGroup: (_a, _c) => {
+        o.radioGroup();
+      },
+      radioControl: (_a, _c) => {
+        o.radioControl();
       },
       flexRow: (_a, _c) => {
         o.flexRow();
       },
+      inlineFlex: (_a, _c) => {
+        o.inlineFlex();
+      },
       flexCol: (_a, _c) => {
         o.flexCol();
+      },
+      block: (_a, _c) => {
+        o.block();
+      },
+      inlineBlock: (_a, _c) => {
+        o.inlineBlock();
+      },
+      flow: (_a, _c) => {
+        o.flow();
+      },
+      floatSide: (a, _c) => {
+        o.floatSide(nul(a.side));
+      },
+      clearFloats: (a, _c) => {
+        o.clearFloats(nul(a.side));
       },
       items: (a, _c) => {
         o.items(a.value);
@@ -268,6 +285,9 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.justify(a.value);
       },
       getJustify: (_a, _c) => o.getJustify(),
+      alignContent: (a, _c) => {
+        o.alignContent(a.value);
+      },
       fill: (_a, _c) => {
         o.fill();
       },
@@ -288,17 +308,58 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       grow: (a, _c) => {
         o.grow(opt(a.value));
       },
+      growAuto: (a, _c) => {
+        o.growAuto(opt(a.value));
+      },
       shrink: (a, _c) => {
         o.shrink(opt(a.value));
       },
       flexNone: (_a, _c) => {
         o.flexNone();
       },
+      overflow: (a, _c) => {
+        o.overflow(a.value);
+      },
+      overflowY: (a, _c) => {
+        o.overflowY(a.value);
+      },
       flex: (a, _c) => {
         o.flex(a.value);
       },
+      relative: (_a, _c) => {
+        o.relative();
+      },
+      fixed: (_a, _c) => {
+        o.fixed();
+      },
+      boxBorder: (_a, _c) => {
+        o.boxBorder();
+      },
+      boxContent: (_a, _c) => {
+        o.boxContent();
+      },
+      absolute: (_a, _c) => {
+        o.absolute();
+      },
+      inset: (a, _c) => {
+        o.inset(opt(a.value));
+      },
       top: (a, _c) => {
         o.top(
+          typeof a.value === "object" && a.value !== null
+            ? variant<U_Length>(compact(a.value))
+            : a.value,
+        );
+      },
+      right: (a, _c) => {
+        o.right(
+          typeof a.value === "object" && a.value !== null
+            ? variant<U_Length>(compact(a.value))
+            : a.value,
+        );
+      },
+      bottom: (a, _c) => {
+        o.bottom(
           typeof a.value === "object" && a.value !== null
             ? variant<U_Length>(compact(a.value))
             : a.value,
@@ -317,6 +378,12 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
             ? variant<U_Length>(compact(a.value))
             : a.value,
         );
+      },
+      wFull: (_a, _c) => {
+        o.wFull();
+      },
+      hFull: (_a, _c) => {
+        o.hFull();
       },
       h: (a, _c) => {
         o.h(
@@ -343,6 +410,9 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       },
       sendToBack: (_a, _c) => {
         o.sendToBack();
+      },
+      display: (a, _c) => {
+        o.display(a.value);
       },
       minW: (a, _c) => {
         o.minW(
@@ -376,6 +446,9 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.gap(a.value);
       },
       getGap: (_a, _c) => o.getGap(),
+      gaps: (a, _c) => {
+        o.gaps(a.row, a.column);
+      },
       p: (a, _c) => {
         o.p(a.value);
       },
@@ -389,6 +462,24 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       padY: (a, _c) => {
         o.padY(a.value);
       },
+      padT: (a, _c) => {
+        o.padT(a.value);
+      },
+      padTSafeArea: (a, _c) => {
+        o.padTSafeArea(opt(a.value));
+      },
+      padB: (a, _c) => {
+        o.padB(a.value);
+      },
+      padBSafeArea: (a, _c) => {
+        o.padBSafeArea(a.value);
+      },
+      padL: (a, _c) => {
+        o.padL(a.value);
+      },
+      padR: (a, _c) => {
+        o.padR(a.value);
+      },
       m: (a, _c) => {
         o.m(a.value);
       },
@@ -401,8 +492,56 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       marginY: (a, _c) => {
         o.marginY(a.value);
       },
+      mT: (a, _c) => {
+        o.mT(a.value);
+      },
+      mR: (a, _c) => {
+        o.mR(
+          typeof a.value === "object" && a.value !== null
+            ? variant<U_Length>(compact(a.value))
+            : a.value,
+        );
+      },
+      mL: (a, _c) => {
+        o.mL(
+          typeof a.value === "object" && a.value !== null
+            ? variant<U_Length>(compact(a.value))
+            : a.value,
+        );
+      },
+      mB: (a, _c) => {
+        o.mB(a.value);
+      },
       wrap: (_a, _c) => {
         o.wrap();
+      },
+      gridCols: (a, _c) => {
+        o.gridCols(a.value);
+      },
+      gridAutoColumns: (a, _c) => {
+        o.gridAutoColumns(a.minWidth);
+      },
+      gridAutoFill: (a, _c) => {
+        o.gridAutoFill(a.columnWidth);
+      },
+      gridTracks: (a, _c) => {
+        o.gridTracks(a.tracks.map((x) => variant<U_Length>(compact(x))));
+      },
+      subgridColumns: (_a, _c) => {
+        o.subgridColumns();
+      },
+      gridRows: (a, _c) => {
+        o.gridRows(a.tracks.map((x) => variant<U_Length>(compact(x))));
+      },
+      gridAutoRows: (a, _c) => {
+        o.gridAutoRows(
+          typeof a.value === "object" && a.value !== null
+            ? variant<U_Length>(compact(a.value))
+            : a.value,
+        );
+      },
+      colSpan: (a, _c) => {
+        o.colSpan(a.value);
       },
       scrollX: (_a, _c) => {
         o.scrollX();
@@ -413,8 +552,29 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       scroll: (_a, _c) => {
         o.scroll();
       },
+      clip: (_a, _c) => {
+        o.clip();
+      },
+      contentVisibility: (a, _c) => {
+        o.contentVisibility(a.width, a.height);
+      },
+      containLayout: (_a, _c) => {
+        o.containLayout();
+      },
       pageBreakBefore: (a, _c) => {
         o.pageBreakBefore(opt(a.on));
+      },
+      resize: (a, _c) => {
+        o.resize(a.value);
+      },
+      aspectRatio: (a, _c) => {
+        o.aspectRatio(a.value);
+      },
+      z: (a, _c) => {
+        o.z(a.value);
+      },
+      sticky: (a, _c) => {
+        o.sticky(opt(a.top));
       },
       lineAlign: (a, _c) => {
         o.lineAlign(a.value);
@@ -432,11 +592,77 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       noBorder: (_a, _c) => {
         o.noBorder();
       },
+      flexWrap: (a, _c) => {
+        o.flexWrap(a.value);
+      },
+      borderTop: (a, _c) => {
+        o.borderTop(revive(T_Color, a.color), opt(a.width), opt(a.pattern));
+      },
+      borderRight: (a, _c) => {
+        o.borderRight(revive(T_Color, a.color), opt(a.width), opt(a.pattern));
+      },
+      borderBottom: (a, _c) => {
+        o.borderBottom(revive(T_Color, a.color), opt(a.width), opt(a.pattern));
+      },
+      borderLeft: (a, _c) => {
+        o.borderLeft(revive(T_Color, a.color), opt(a.width), opt(a.pattern));
+      },
+      outline: (a, _c) => {
+        o.outline(revive(T_Color, a.color), opt(a.width), opt(a.offset), opt(a.pattern));
+      },
+      noOutline: (_a, _c) => {
+        o.noOutline();
+      },
+      translate: (a, _c) => {
+        o.translate(
+          typeof a.x === "object" && a.x !== null ? variant<U_Length>(compact(a.x)) : a.x,
+          typeof a.y === "object" && a.y !== null ? variant<U_Length>(compact(a.y)) : a.y,
+        );
+      },
+      transformOrigin: (a, _c) => {
+        o.transformOrigin(a.x, a.y);
+      },
+      scale: (a, _c) => {
+        o.scale(a.x, opt(a.y));
+      },
+      rotate: (a, _c) => {
+        o.rotate(a.degrees);
+      },
+      rotateY: (a, _c) => {
+        o.rotateY(a.degrees);
+      },
+      motion: (a, _c) => {
+        o.motion([...a.properties], a.durationMs, opt(a.easing), opt(a.delayMs));
+      },
+      marquee: (a, _c) => {
+        o.marquee(a.durationMs, a.steps);
+      },
+      pulse: (a, _c) => {
+        o.pulse(opt(a.durationMs));
+      },
+      attentionPulse: (a, _c) => {
+        o.attentionPulse(opt(a.durationMs));
+      },
+      feltSurface: (_a, _c) => {
+        o.feltSurface();
+      },
+      checkerboardSurface: (_a, _c) => {
+        o.checkerboardSurface();
+      },
       opacity: (a, _c) => {
         o.opacity(a.value);
       },
       colorScheme: (a, _c) => {
         o.colorScheme(nul(a.mode));
+      },
+      visibility: (a, _c) => {
+        o.visibility(a.value);
+      },
+      brightness: (a, _c) => {
+        o.brightness(a.value);
+      },
+      backdropBlur: (a, _c) => {
+        o.backdropBlur(a.value);
       },
       size: (a, _c) => {
         o.size(
@@ -450,6 +676,9 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       weight: (a, _c) => {
         o.weight(a.value);
       },
+      uiFont: (_a, _c) => {
+        o.uiFont();
+      },
       mono: (_a, _c) => {
         o.mono();
       },
@@ -460,12 +689,44 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.font(typeof a.value === "object" && a.value !== null ? revive(T_Font, a.value) : a.value);
       },
       getFont: (_a, _c) => o.getFont(),
+      classicMono: (_a, _c) => {
+        o.classicMono();
+      },
+      serif: (_a, _c) => {
+        o.serif();
+      },
+      displayFont: (_a, _c) => {
+        o.displayFont();
+      },
+      workbenchFont: (_a, _c) => {
+        o.workbenchFont();
+      },
+      technicalFont: (_a, _c) => {
+        o.technicalFont();
+      },
+      chatFont: (_a, _c) => {
+        o.chatFont();
+      },
+      textShadow: (a, _c) => {
+        o.textShadow(revive(T_Color, a.color), opt(a.offsetX), opt(a.offsetY), opt(a.blur));
+      },
+      handwritingFont: (_a, _c) => {
+        o.handwritingFont();
+      },
       textAlign: (a, _c) => {
         o.textAlign(a.value);
       },
       getTextAlign: (_a, _c) => o.getTextAlign(),
       align: (a, _c) => {
         o.align(a.value);
+      },
+      uppercase: (_a, _c) => {
+        o.uppercase();
+      },
+      letterSpacing: (a, _c) => {
+        o.letterSpacing(
+          typeof a.value === "string" ? literal(a.value, ["inherit"] as const) : a.value,
+        );
       },
       ellipsis: (_a, _c) => {
         o.ellipsis();
@@ -499,14 +760,36 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       focusWithin: (a, _c) => {
         o.focusWithin(wrapStyle.unwrap(a.style));
       },
+      lineHeight: (a, _c) => {
+        o.lineHeight(
+          typeof a.value === "object" && a.value !== null
+            ? variant<U_Length>(compact(a.value))
+            : a.value,
+        );
+      },
       nowrap: (_a, _c) => {
         o.nowrap();
       },
       normalWhitespace: (_a, _c) => {
         o.normalWhitespace();
       },
+      pre: (_a, _c) => {
+        o.pre();
+      },
+      preLine: (_a, _c) => {
+        o.preLine();
+      },
+      preWrap: (_a, _c) => {
+        o.preWrap();
+      },
+      wordBreak: (a, _c) => {
+        o.wordBreak(a.value);
+      },
       verticalText: (_a, _c) => {
         o.verticalText();
+      },
+      tabularNums: (_a, _c) => {
+        o.tabularNums();
       },
       strike: (_a, _c) => {
         o.strike();
@@ -514,14 +797,62 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       underline: (a, _c) => {
         o.underline(a.color == null ? undefined : revive(T_Color, a.color));
       },
+      wrapAnywhere: (_a, _c) => {
+        o.wrapAnywhere();
+      },
       italic: (_a, _c) => {
         o.italic();
+      },
+      cursor: (a, _c) => {
+        o.cursor(a.value);
+      },
+      cursorImage: (a, _c) => {
+        o.cursorImage(a.image, opt(a.hotspotX), opt(a.hotspotY), opt(a.fallback));
+      },
+      noPointer: (_a, _c) => {
+        o.noPointer();
+      },
+      pointerEvents: (a, _c) => {
+        o.pointerEvents(a.value);
+      },
+      touchAction: (a, _c) => {
+        o.touchAction(a.value);
+      },
+      noSelect: (_a, _c) => {
+        o.noSelect();
       },
       reorderItem: (a, _c) => {
         o.reorderItem(a.id);
       },
       noDrag: (_a, _c) => {
         o.noDrag();
+      },
+      selectable: (_a, _c) => {
+        o.selectable();
+      },
+      pixelated: (_a, _c) => {
+        o.pixelated();
+      },
+      imageRendering: (a, _c) => {
+        o.imageRendering(a.value);
+      },
+      objectFit: (a, _c) => {
+        o.objectFit(a.value);
+      },
+      willChange: (a, _c) => {
+        o.willChange(literal(a.value, ["transform"] as const));
+      },
+      mask: (a, _c) => {
+        o.mask(nul(a.url));
+      },
+      thinScrollbar: (_a, _c) => {
+        o.thinScrollbar();
+      },
+      thinScrollbarScope: (_a, _c) => {
+        o.thinScrollbarScope();
+      },
+      hideScrollbar: (_a, _c) => {
+        o.hideScrollbar();
       },
       hidden: (a, _c) => {
         o.hidden(opt(a.value));
@@ -580,6 +911,18 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       },
       tabIndex: (a, _c) => {
         o.tabIndex(a.value);
+      },
+      observeVisibility: (a, _c) => {
+        o.observeVisibility(
+          wrapWidget.unwrap(a.root),
+          a.marginPx,
+          () => {
+            a.onShow({});
+          },
+          () => {
+            a.onHide({});
+          },
+        );
       },
     },
     events: {
@@ -703,6 +1046,30 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
               top: p0.top,
               right: p0.right,
               bottom: p0.bottom,
+              bounds: p0.bounds,
+              modifiers: p0.modifiers,
+            },
+          });
+        });
+      },
+      Pointer: (fire) => {
+        o.onPointer((p0) => {
+          fire({
+            e: {
+              type: p0.type,
+              id: p0.id,
+              phase: p0.phase,
+              pointerId: p0.pointerId,
+              pointerType: p0.pointerType,
+              primary: p0.primary,
+              button: p0.button,
+              buttons: p0.buttons,
+              detail: nul(p0.detail),
+              clientX: p0.clientX,
+              clientY: p0.clientY,
+              movementX: p0.movementX,
+              movementY: p0.movementY,
+              pressure: p0.pressure,
               bounds: p0.bounds,
               modifiers: p0.modifiers,
             },
@@ -834,6 +1201,40 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
           fire({ e: { hovered: p0, sample: p1 } });
         });
       },
+      PointerPress: (fire) => {
+        o.onPointerPress((p0) => {
+          fire({
+            e: {
+              type: p0.type,
+              id: p0.id,
+              phase: p0.phase,
+              pointerId: p0.pointerId,
+              pointerType: p0.pointerType,
+              primary: p0.primary,
+              button: p0.button,
+              buttons: p0.buttons,
+              detail: nul(p0.detail),
+              clientX: p0.clientX,
+              clientY: p0.clientY,
+              movementX: p0.movementX,
+              movementY: p0.movementY,
+              pressure: p0.pressure,
+              bounds: p0.bounds,
+              modifiers: p0.modifiers,
+              left: p0.left,
+              top: p0.top,
+              right: p0.right,
+              bottom: p0.bottom,
+              width: p0.width,
+              height: p0.height,
+              ctrl: p0.ctrl,
+              meta: p0.meta,
+              alt: p0.alt,
+              shift: p0.shift,
+            },
+          });
+        });
+      },
       Wheel: (fire) => {
         o.onWheel((p0) => {
           fire({
@@ -854,6 +1255,29 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       Resize: (fire) => {
         o.onResize((p0) => {
           fire({ e: { type: p0.type, id: p0.id, width: p0.width, height: p0.height } });
+        });
+      },
+      Drag: (fire) => {
+        o.onDrag((p0) => {
+          fire({
+            e: {
+              type: p0.type,
+              id: p0.id,
+              phase: p0.phase,
+              pointerId: p0.pointerId,
+              pointerType: p0.pointerType,
+              startX: p0.startX,
+              startY: p0.startY,
+              clientX: p0.clientX,
+              clientY: p0.clientY,
+              deltaX: p0.deltaX,
+              deltaY: p0.deltaY,
+              stepX: p0.stepX,
+              stepY: p0.stepY,
+              bounds: p0.bounds,
+              modifiers: p0.modifiers,
+            },
+          });
         });
       },
     },
@@ -985,57 +1409,6 @@ export const membersButton = (o: M.Button): ClassImpl<typeof D.Button> => {
   };
 };
 export const wrapButton = handleClass(D.Button, M.Button, membersButton);
-export const membersCanvas = (o: M.Canvas): ClassImpl<typeof D.Canvas> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      animate: (a, _c) => {
-        o.animate(opt(a.on));
-      },
-      getAnimate: (_a, _c) => o.getAnimate(),
-      refresh: (_a, _c) => {
-        o.refresh();
-      },
-      backing: (a, _c) => {
-        o.backing(a.width, a.height);
-      },
-      opaque: (a, _c) => {
-        o.opaque(opt(a.value));
-      },
-      keepFocused: (a, _c) => {
-        o.keepFocused(opt(a.value));
-      },
-      requestPointerLock: (_a, _c) => {
-        o.requestPointerLock();
-      },
-      exitPointerLock: (_a, _c) => {
-        o.exitPointerLock();
-      },
-      isPointerLocked: (_a, _c) => o.isPointerLocked(),
-    },
-    events: {
-      ...base.events,
-      Paint: (fire, c) => {
-        o.onPaint((p0) => {
-          fire({ e: { painter: p0.painter } });
-        }, c.drawing ?? undefined);
-      },
-      Update: (fire) => {
-        o.onUpdate((p0) => {
-          fire({ e: { elapsed: p0.elapsed, now: p0.now } });
-        });
-      },
-      PointerLockChange: (fire) => {
-        o.onPointerLockChange((p0) => {
-          fire({ e: { locked: p0 } });
-        });
-      },
-    },
-  };
-};
-export const wrapCanvas = handleClass(D.Canvas, M.Canvas, membersCanvas);
 export const membersCheckbox = (o: M.Checkbox): ClassImpl<typeof D.Checkbox> => {
   const base = membersCheckControl(o);
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
@@ -1221,100 +1594,6 @@ export const membersFormRow = (o: M.FormRow): ClassImpl<typeof D.FormRow> => {
   };
 };
 export const wrapFormRow = handleClass(D.FormRow, M.FormRow, membersFormRow);
-export const membersGlyph = (o: M.Glyph): ClassImpl<typeof D.Glyph> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      glyphMetrics: (a, _c) => {
-        o.glyphMetrics(((r) => ({ ...compact(r) }))(a.metrics));
-      },
-      spec: (a, _c) => {
-        o.spec(
-          a.value == null
-            ? null
-            : typeof a.value === "object" && a.value !== null
-              ? ((r) => ({
-                  ...compact(r),
-                  base: r?.base == null ? undefined : prefixed(r.base, "px-"),
-                  inside: r?.inside == null ? undefined : prefixed(r.inside, "px-"),
-                  overlay: r?.overlay == null ? undefined : prefixed(r.overlay, "px-"),
-                }))(a.value)
-              : typeof a.value === "string"
-                ? prefixed(a.value, "px-")
-                : a.value,
-        );
-      },
-      inheritForeground: (a, _c) => {
-        o.inheritForeground(opt(a.value));
-      },
-      syncing: (a, _c) => {
-        o.syncing(a.value);
-      },
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapGlyph = handleClass(D.Glyph, M.Glyph, membersGlyph);
-export const membersIcon = (o: M.Icon): ClassImpl<typeof D.Icon> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      name: (a, _c) => {
-        o.name(a.value);
-      },
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapIcon = handleClass(D.Icon, M.Icon, membersIcon);
-export const membersImage = (o: M.Image): ClassImpl<typeof D.Image> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      source: (a, _c) => {
-        o.source(nul(a.value));
-      },
-      getSource: (_a, _c) => {
-        const r = o.getSource();
-        return nul(r);
-      },
-      file: (a, _c) => {
-        o.file(nul(a.path));
-      },
-      getFile: (_a, _c) => {
-        const r = o.getFile();
-        return nul(r);
-      },
-      alt: (a, _c) => {
-        o.alt(a.value);
-      },
-      fit: (a, _c) => {
-        o.fit(a.value);
-      },
-      getFit: (_a, _c) => o.getFit(),
-    },
-    events: {
-      ...base.events,
-      Load: (fire) => {
-        o.onLoad(() => {
-          fire({ e: {} });
-        });
-      },
-      Error: (fire) => {
-        o.onError(() => {
-          fire({ e: {} });
-        });
-      },
-    },
-  };
-};
-export const wrapImage = handleClass(D.Image, M.Image, membersImage);
 export const membersGroupBox = (o: M.GroupBox): ClassImpl<typeof D.GroupBox> => {
   const base = membersWidget(o);
   return {
@@ -1330,192 +1609,11 @@ export const membersGroupBox = (o: M.GroupBox): ClassImpl<typeof D.GroupBox> => 
   };
 };
 export const wrapGroupBox = handleClass(D.GroupBox, M.GroupBox, membersGroupBox);
-export const membersPictureBox = (o: M.PictureBox): ClassImpl<typeof D.PictureBox> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      picture: (a, _c) => {
-        o.picture(nul(a.path));
-      },
-      getPicture: (_a, _c) => {
-        const r = o.getPicture();
-        return nul(r);
-      },
-      stretch: (a, _c) => {
-        o.stretch(opt(a.value));
-      },
-      isStretched: (_a, _c) => o.isStretched(),
-      bordered: (a, _c) => {
-        o.bordered(opt(a.value));
-      },
-      isBordered: (_a, _c) => o.isBordered(),
-      penColor: (a, _c) => {
-        o.penColor(a.value == null ? null : revive(T_Color, a.value));
-      },
-      getPenColor: (_a, _c) => {
-        const r = o.getPenColor();
-        return nul(r);
-      },
-      penWidth: (a, _c) => {
-        o.penWidth(a.value);
-      },
-      getPenWidth: (_a, _c) => o.getPenWidth(),
-      textSize: (a, _c) => {
-        o.textSize(a.value);
-      },
-      getTextSize: (_a, _c) => o.getTextSize(),
-      penX: (a, _c) => {
-        o.penX(a.value);
-      },
-      getPenX: (_a, _c) => o.getPenX(),
-      penY: (a, _c) => {
-        o.penY(a.value);
-      },
-      getPenY: (_a, _c) => o.getPenY(),
-      clear: (_a, _c) => {
-        o.clear();
-      },
-      line: (a, _c) => {
-        o.line(a.x1, a.y1, a.x2, a.y2, a.color == null ? undefined : revive(T_Color, a.color));
-      },
-      box: (a, _c) => {
-        o.box(a.x, a.y, a.width, a.height, a.color == null ? undefined : revive(T_Color, a.color));
-      },
-      fillBox: (a, _c) => {
-        o.fillBox(
-          a.x,
-          a.y,
-          a.width,
-          a.height,
-          a.color == null ? undefined : revive(T_Color, a.color),
-        );
-      },
-      circle: (a, _c) => {
-        o.circle(a.x, a.y, a.radius, a.color == null ? undefined : revive(T_Color, a.color));
-      },
-      fillCircle: (a, _c) => {
-        o.fillCircle(a.x, a.y, a.radius, a.color == null ? undefined : revive(T_Color, a.color));
-      },
-      point: (a, _c) => {
-        o.point(a.x, a.y, a.color == null ? undefined : revive(T_Color, a.color));
-      },
-      drawText: (a, _c) => {
-        o.drawText(a.text);
-      },
-      refresh: (_a, _c) => {
-        o.refresh();
-      },
-    },
-    events: {
-      ...base.events,
-      Paint: (fire) => {
-        o.onPaint(() => {
-          fire({ e: {} });
-        });
-      },
-    },
-  };
-};
-export const wrapPictureBox = handleClass(D.PictureBox, M.PictureBox, membersPictureBox);
-export const membersLine = (o: M.Line): ClassImpl<typeof D.Line> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      direction: (a, _c) => {
-        o.direction(a.value);
-      },
-      getDirection: (_a, _c) => o.getDirection(),
-      strokeColor: (a, _c) => {
-        o.strokeColor(revive(T_Color, a.value));
-      },
-      getStrokeColor: (_a, _c) => o.getStrokeColor(),
-      strokeWidth: (a, _c) => {
-        o.strokeWidth(a.value);
-      },
-      getStrokeWidth: (_a, _c) => o.getStrokeWidth(),
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapLine = handleClass(D.Line, M.Line, membersLine);
-export const membersShape = (o: M.Shape): ClassImpl<typeof D.Shape> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      figure: (a, _c) => {
-        o.figure(a.value);
-      },
-      getFigure: (_a, _c) => o.getFigure(),
-      fillColor: (a, _c) => {
-        o.fillColor(a.value == null ? null : revive(T_Color, a.value));
-      },
-      getFillColor: (_a, _c) => {
-        const r = o.getFillColor();
-        return nul(r);
-      },
-      strokeColor: (a, _c) => {
-        o.strokeColor(a.value == null ? null : revive(T_Color, a.value));
-      },
-      getStrokeColor: (_a, _c) => {
-        const r = o.getStrokeColor();
-        return nul(r);
-      },
-      strokeWidth: (a, _c) => {
-        o.strokeWidth(a.value);
-      },
-      getStrokeWidth: (_a, _c) => o.getStrokeWidth(),
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapShape = handleClass(D.Shape, M.Shape, membersShape);
-export const membersImg = (o: M.Img): ClassImpl<typeof D.Img> => {
-  const base = membersImage(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      src: (a, _c) => {
-        o.src(nul(a.value));
-      },
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapImg = handleClass(D.Img, M.Img, membersImg);
 export const membersLink = (o: M.Link): ClassImpl<typeof D.Link> => {
   const base = membersWidget(o);
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
 };
 export const wrapLink = handleClass(D.Link, M.Link, membersLink);
-export const membersLcdDevice = (o: M.LcdDevice): ClassImpl<typeof D.LcdDevice> => {
-  const base = membersBox(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      screen: (_a, _c) => {
-        const r = o.screen();
-        return wrapCanvas.wrap(r);
-      },
-    },
-    events: {
-      ...base.events,
-      Action: (fire) => {
-        o.onAction((p0) => {
-          fire({ e: { action: p0 } });
-        });
-      },
-    },
-  };
-};
-export const wrapLcdDevice = handleClass(D.LcdDevice, M.LcdDevice, membersLcdDevice);
 export const membersListDetail = (o: M.ListDetail): ClassImpl<typeof D.ListDetail> => {
   const base = membersSplitView(o);
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
@@ -2315,9 +2413,6 @@ export const bindings: readonly ServiceBinding[] = [
     warningColor: (a, _c) => M.warningColor(opt(a.opacity)),
     windowColor: (_a, _c) => M.windowColor(),
   }),
-  constructorsOf(D.AssistantCharacter, {
-    new: (_a, _c) => wrapAssistantCharacter.wrap(new M.AssistantCharacter()),
-  }),
   constructorsOf(D.FieldGroup, { new: (_a, _c) => wrapFieldGroup.wrap(new M.FieldGroup()) }),
   constructorsOf(D.Grid, { new: (a, _c) => wrapGrid.wrap(new M.Grid(opt(a.columns))) }),
   constructorsOf(D.Heading, {
@@ -2395,7 +2490,6 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.Column, { new: (_a, _c) => wrapColumn.wrap(new M.Column()) }),
   constructorsOf(D.Row, { new: (_a, _c) => wrapRow.wrap(new M.Row()) }),
   constructorsOf(D.Button, { new: (a, _c) => wrapButton.wrap(new M.Button(opt(a.labelOrRecipe))) }),
-  constructorsOf(D.Canvas, { new: (_a, _c) => wrapCanvas.wrap(new M.Canvas()) }),
   constructorsOf(D.Checkbox, {
     new: (a, _c) => wrapCheckbox.wrap(new M.Checkbox(opt(a.label), opt(a.checked))),
   }),
@@ -2432,35 +2526,7 @@ export const bindings: readonly ServiceBinding[] = [
         ),
       ),
   }),
-  constructorsOf(D.Glyph, {
-    new: (a, _c) =>
-      wrapGlyph.wrap(
-        new M.Glyph(
-          a.spec == null
-            ? null
-            : typeof a.spec === "object" && a.spec !== null
-              ? ((r) => ({
-                  ...compact(r),
-                  base: r?.base == null ? undefined : prefixed(r.base, "px-"),
-                  inside: r?.inside == null ? undefined : prefixed(r.inside, "px-"),
-                  overlay: r?.overlay == null ? undefined : prefixed(r.overlay, "px-"),
-                }))(a.spec)
-              : typeof a.spec === "string"
-                ? prefixed(a.spec, "px-")
-                : a.spec,
-          ((r) => (r == null ? undefined : { ...compact(r) }))(a.options),
-        ),
-      ),
-  }),
-  constructorsOf(D.Icon, { new: (a, _c) => wrapIcon.wrap(new M.Icon(opt(a.name))) }),
-  constructorsOf(D.Image, {
-    new: (a, _c) => wrapImage.wrap(new M.Image(opt(a.source), opt(a.alt))),
-  }),
   constructorsOf(D.GroupBox, { new: (a, _c) => wrapGroupBox.wrap(new M.GroupBox(opt(a.title))) }),
-  constructorsOf(D.PictureBox, { new: (_a, _c) => wrapPictureBox.wrap(new M.PictureBox()) }),
-  constructorsOf(D.Line, { new: (a, _c) => wrapLine.wrap(new M.Line(opt(a.direction))) }),
-  constructorsOf(D.Shape, { new: (a, _c) => wrapShape.wrap(new M.Shape(opt(a.figure))) }),
-  constructorsOf(D.Img, { new: (_a, _c) => wrapImg.wrap(new M.Img()) }),
   constructorsOf(D.Link, {
     new: (a, _c) =>
       wrapLink.wrap(
@@ -2471,7 +2537,6 @@ export const bindings: readonly ServiceBinding[] = [
         ),
       ),
   }),
-  constructorsOf(D.LcdDevice, { new: (_a, _c) => wrapLcdDevice.wrap(new M.LcdDevice()) }),
   constructorsOf(D.ListDetail, {
     new: (a, _c) =>
       wrapListDetail.wrap(

@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const LcdDeviceDesign: DesignerControl = {
   widget: "LcdDevice",
-  module: "gui/toolkit",
+  module: "gui/pictures",
   file: "sdk/gui/internal/widgets/lcd-device.ts",
   category: "Pictures",
   icon: "tama",

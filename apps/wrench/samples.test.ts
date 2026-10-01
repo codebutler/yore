@@ -607,11 +607,11 @@ describe("Stopwatch", () => {
     expect(tick!.enabled).toBe(true);
     expect(sample.get("startButton", "text")).toBe("&Stop");
     for (let i = 0; i < 12; i++) await sample.tick(tick!.id);
-    expect(sample.get("display", "text")).toBe("1.2");
+    expect(sample.get("readout", "text")).toBe("1.2");
     await sample.fire("startButton", "Click");
     expect(tick!.enabled).toBe(false);
     await sample.fire("resetButton", "Click");
-    expect(sample.get("display", "text")).toBe("0.0");
+    expect(sample.get("readout", "text")).toBe("0.0");
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });
@@ -655,10 +655,10 @@ describe("Countdown", () => {
       answers: ["2", "Again", "abc", null, null],
     });
     await sample.fire("startButton", "Click");
-    expect(sample.get("display", "text")).toBe("2");
+    expect(sample.get("readout", "text")).toBe("2");
     const tick = sample.timers()[0]!;
     await sample.tick(tick.id);
-    expect(sample.get("display", "text")).toBe("1");
+    expect(sample.get("readout", "text")).toBe("1");
     // Time's up → Dialog.show (answered Again) → asks again (answered "abc") → warns.
     await sample.tick(tick.id);
     expect(sample.timers()).toHaveLength(0);

@@ -4,10 +4,10 @@
 import { classRef, defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 
-export const ImageErrorEvent = defineValue("ImageErrorEvent", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.ImageErrorEvent",
-  description: "What a Image's Error event carries.",
+export const ImageLoadEvent = defineValue("ImageLoadEvent", {
+  module: "gui/pictures",
+  wire: "gui/pictures.ImageLoadEvent",
+  description: "What a Image's Load event carries.",
   docs: "",
   typeParams: [{ name: "T", bound: "Image" }],
   fields: { source: t.typeParam("T", t.optional(t.handle(classRef("Image")))) },

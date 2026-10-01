@@ -883,7 +883,13 @@ export function createRootlessCompositor(
 
   function applyGuestCursor(widget: Surface | Canvas): void {
     if (guestCursor.type === "named") widget.cursor(guestCursor.value);
-    else widget.cursorImage(guestCursor.image, guestCursor.hotspot, "default");
+    else
+      widget.cursorImage(
+        guestCursor.image,
+        guestCursor.hotspot[0],
+        guestCursor.hotspot[1],
+        "default",
+      );
   }
 
   function applyCursor(next: GuestCursor): void {

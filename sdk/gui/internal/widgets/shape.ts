@@ -18,7 +18,7 @@ export type { ShapeFigure } from "../shape-geom.ts";
  *
  * @example
  * ```wren
- * import "gui/toolkit" for Shape
+ * import "gui/pictures" for Shape
  * import "std/color" for Color
  * var dot = Shape.new("circle").fillColor(Color.accent).strokeWidth(2)
  * System.print(dot.figure) //> circle

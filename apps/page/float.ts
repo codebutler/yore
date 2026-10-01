@@ -60,7 +60,7 @@ export function hideFloatPopover(entry: PageEntry): void {
 // what PAINTED was base.css's button face minus those two: its `3px 12px`
 // padding applied, and inside the 26px border-box width that padding is what
 // places the chevron glyphs. Hence no `.p(0)` here (it would re-center them
-// 6px left of where the classic app draws them), and `borderNone()` rather
+// 6px left of where the classic app draws them), and `noBorder()` rather
 // than `border("none")` — the border family composes a shorthand, so the
 // latter used to build `border: 1px solid none`, an invalid declaration the
 // browser drops, silently leaving Button's default accent border in place.
@@ -69,7 +69,7 @@ function floatButton(key: string, current: Signal<string>) {
     .minW(0)
     .w(26)
     .h(24)
-    .borderNone()
+    .noBorder()
     .background(transparent())
     .foreground(fg(0.85))
     .size(14)

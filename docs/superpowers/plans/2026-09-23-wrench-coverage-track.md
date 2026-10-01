@@ -958,7 +958,7 @@ landed G4 API (Update/Paint, not the old sketch's `canvas_Frame`):
 ```wren
 import "gui/drawing" for Paint
 import "std/color" for Color
-import "gui/toolkit" for Canvas, CanvasUpdateEvent, CanvasPaintEvent
+import "gui/pictures" for Canvas, CanvasUpdateEvent, CanvasPaintEvent
 
 class Main is Form {
   Form_Load(e) { canvas.animate = true }

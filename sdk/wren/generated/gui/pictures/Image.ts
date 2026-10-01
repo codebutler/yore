@@ -5,11 +5,11 @@ import { ctor, defineClass, event, method, prop } from "../../../bindings/define
 import { t } from "../../../bindings/types.ts";
 import { ImageErrorEvent } from "./ImageErrorEvent.ts";
 import { ImageLoadEvent } from "./ImageLoadEvent.ts";
-import { Widget } from "./Widget.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const Image = defineClass("Image", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.Image",
+  module: "gui/pictures",
+  wire: "gui/pictures.Image",
   description: "A picture, from an address (a `/Home/…` path's URL, or a data: URL).",
   docs: "",
   extends: Widget,

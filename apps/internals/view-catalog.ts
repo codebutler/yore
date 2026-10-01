@@ -96,7 +96,7 @@ function launchCell(r: CatalogAppRow): Widget {
   return new Button(r.id)
     .minW(0)
     .p(0)
-    .borderNone()
+    .noBorder()
     .background(transparent())
     .size(15)
     .foreground(accent(0.95))

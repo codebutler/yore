@@ -29,29 +29,6 @@ record FormRowOptions {
   labelAlign as "left" or "right" or Null
 }
 
-record GlyphMetrics {
-  box as Num
-  icon as Num
-  overlay as Num or Null
-  overlayOffset as Num or Null
-  inside as Num or Null
-  badge as Num or Null
-  accent as Num or Null
-}
-
-record GlyphOptions {
-  isAlias as Bool or Null
-  isShared as Bool or Null
-  isSyncing as Bool or Null
-  box as Num
-  icon as Num
-  overlay as Num or Null
-  overlayOffset as Num or Null
-  inside as Num or Null
-  badge as Num or Null
-  accent as Num or Null
-}
-
 record InputOptions {
   bare as Bool or Null
 }
@@ -294,45 +271,6 @@ class Toolkit {
 
   // A window's background colour.
   static windowColor() as Color
-}
-
-// The desktop assistant's animated character: a 64×64 sprite that plays
-// gestures, dozes off, and moves its mouth to a speaking waveform (Butler).
-class AssistantCharacter is Widget {
-  // The character, awake and still.
-  construct new()
-
-  // Dozes off (true) or wakes up (false).
-  asleep as Bool
-
-  // Dozes off (true) or wakes up (false).
-  asleep=(value as Bool)
-
-  // Dozes off (true) or wakes up (false).
-  asleep() as AssistantCharacter
-
-  // Dozes off (true) or wakes up (false).
-  asleep(value as Bool) as AssistantCharacter
-
-  // Whether it is asleep.
-  isAsleep() as Bool
-
-  // Follows a signal of whether it is asleep (see `asleep`).
-  bindAsleep(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as AssistantCharacter
-
-  // Plays a gesture ("wave", "think", …; null: none). Re-applying the same
-  // gesture restarts its animation.
-  gesture() as AssistantCharacter
-
-  // Plays a gesture ("wave", "think", …; null: none). Re-applying the same
-  // gesture restarts its animation.
-  gesture(value as String) as AssistantCharacter
-
-  // The speech waveform its mouth follows, as levels (null: silent).
-  waveform() as AssistantCharacter
-
-  // The speech waveform its mouth follows, as levels (null: silent).
-  waveform(value as List(of Num)) as AssistantCharacter
 }
 
 // Fields that submit together: Enter in one of them raises onSubmit.
@@ -844,6 +782,18 @@ class Widget is WidgetNode {
   // The tooltip text ("" for none).
   getTooltip() as String
 
+  // Gives the widget an id the desktop's own scripts and tests can find it
+  // by.
+  controlId(value as String) as Widget
+
+  // Marks the widget as taking the keyboard for itself (a game, a terminal):
+  // window shortcuts stand down while it has focus.
+  capturesInput() as Widget
+
+  // Marks the widget as taking the keyboard for itself (a game, a terminal):
+  // window shortcuts stand down while it has focus.
+  capturesInput(value as Bool) as Widget
+
   // Declare who executes an unmodified Tab / Shift+Tab press while this
   // control holds focus.
   tabKey(mode as "traverse" or "input") as Widget
@@ -861,14 +811,75 @@ class Widget is WidgetNode {
   // Sets the name a screen reader says for the widget.
   ariaLabel(value as String) as Widget
 
+  // Hides the widget from screen readers (it still shows).
+  ariaHidden() as Widget
+
+  // Hides the widget from screen readers (it still shows).
+  ariaHidden(value as Bool) as Widget
+
   // Secondary explainer text under a dialog's primary message.
   dialogNote() as Widget
+
+  // Tells screen readers the widget is a toolbar.
+  toolbarRegion() as Widget
+
+  // Tells screen readers the widget is a search area.
+  searchRegion() as Widget
+
+  // Tells screen readers the widget is a status line whose changes they
+  // announce.
+  statusRegion() as Widget
+
+  // Tells screen readers the widget is a dialog.
+  dialogRegion() as Widget
+
+  // Tells screen readers the widget groups radio buttons (one may be chosen).
+  radioGroup() as Widget
+
+  // Tells screen readers the widget is a radio button.
+  radioControl() as Widget
 
   // Lays the widget's children out left to right, centred vertically.
   flexRow() as Widget
 
+  // Lays the children out left to right, centred vertically, with the widget
+  // itself flowing inline like text.
+  inlineFlex() as Widget
+
   // Lays the widget's children out top to bottom.
   flexCol() as Widget
+
+  // Lays the children out top to bottom as blocks (no flex).
+  block() as Widget
+
+  // Like `block`, but the widget flows inline like text.
+  inlineBlock() as Widget
+
+  // Lays the children out top to bottom as a document: a child given
+  // `floatSide` sits against that side, the text of the children after it
+  // wraps beside it and runs the full width below it, and any other child
+  // beside it is narrowed to the room left. The box's height includes its
+  // floats. Give each gap between children one margin (a renderer may not
+  // collapse two).
+  flow() as Widget
+
+  // In a `flow()` container: sit against this side, out of the flow, with the
+  // text after it wrapping beside it; null puts it back in the flow.
+  floatSide() as Widget
+
+  // In a `flow()` container: sit against this side, out of the flow, with the
+  // text after it wrapping beside it; null puts it back in the flow.
+  floatSide(side as "left" or "right") as Widget
+
+  // In a `flow()` container: start below the earlier floats on these sides;
+  // null clears nothing. A float that clears its own side stacks under the
+  // float before it instead of beside it.
+  clearFloats() as Widget
+
+  // In a `flow()` container: start below the earlier floats on these sides;
+  // null clears nothing. A float that clears its own side stacks under the
+  // float before it instead of beside it.
+  clearFloats(side as "left" or "right" or "both") as Widget
 
   // Sets how the children line up across the row or column: "start",
   // "center", "end", "stretch" or "baseline".
@@ -889,6 +900,10 @@ class Widget is WidgetNode {
   // How the children share the space along the row or column ("start" where
   // none was set).
   getJustify() as "start" or "center" or "end" or "between" or "around"
+
+  // How wrapped rows (or grid tracks) share the cross-axis space: "start",
+  // "center", "end", "stretch", "between" or "around".
+  alignContent(value as "start" or "center" or "end" or "stretch" or "between" or "around") as Widget
 
   // Makes the widget fill its parent's width and height.
   fill() as Widget
@@ -917,6 +932,14 @@ class Widget is WidgetNode {
   // (2 takes twice what 1 takes).
   grow(value as Num) as Widget
 
+  // Grows into free space from its content's size (flex-basis auto), and may
+  // shrink.
+  growAuto() as Widget
+
+  // Grows into free space from its content's size (flex-basis auto), and may
+  // shrink.
+  growAuto(value as Num) as Widget
+
   // Lets the widget shrink when its row or column is too small (0: never).
   shrink() as Widget
 
@@ -926,13 +949,54 @@ class Widget is WidgetNode {
   // Keeps the widget at its own size: it neither grows nor shrinks.
   flexNone() as Widget
 
+  // What happens to content that does not fit, both ways: "visible",
+  // "hidden", "auto" (scrolls when needed) or "scroll".
+  overflow(value as "visible" or "hidden" or "auto" or "scroll") as Widget
+
+  // What happens to content taller than the widget: "visible", "hidden",
+  // "auto" or "scroll".
+  overflowY(value as "visible" or "hidden" or "auto" or "scroll") as Widget
+
   // CSS-compatible shorthand kept at the semantic API boundary for existing
   // fluent app code. The renderer still receives closed layout values.
   flex(value as String) as Widget
 
+  // Positions the widget where it flows, and makes it the frame its
+  // absolutely placed children use.
+  relative() as Widget
+
+  // Places the widget against the screen, out of the flow
+  // (`left`/`top`/`right`/`bottom`).
+  fixed() as Widget
+
+  // Counts padding and border inside the widget's width and height.
+  boxBorder() as Widget
+
+  // Counts only the content in the widget's width and height (padding and
+  // border add to it).
+  boxContent() as Widget
+
+  // Places the widget against its nearest positioned ancestor, out of the
+  // flow (`left`/`top`/`right`/`bottom`).
+  absolute() as Widget
+
+  // Puts all four edges this far in from the frame a placed widget uses (0:
+  // fills it).
+  inset() as Widget
+
+  // Puts all four edges this far in from the frame a placed widget uses (0:
+  // fills it).
+  inset(value as Num) as Widget
+
   // Sets the top offset (which places a positioned widget): pixels, or a
   // Length.
   top(value as String or Num or Length) as Widget
+
+  // How far a placed widget's right edge is from its frame's.
+  right(value as String or Num or Length) as Widget
+
+  // How far a placed widget's bottom edge is from its frame's.
+  bottom(value as String or Num or Length) as Widget
 
   // Sets the left offset (which places a positioned widget): pixels, or a
   // Length.
@@ -943,6 +1007,12 @@ class Widget is WidgetNode {
 
   // Follows a signal with the width.
   bindWidth(signal as Signal(of String or Num or Length) or Computed(of String or Num or Length) or (Fn() as String or Num or Length)) as Widget
+
+  // Makes the widget as wide as its container.
+  wFull() as Widget
+
+  // Makes the widget as tall as its container.
+  hFull() as Widget
 
   // Sets the height: a number of pixels, or a Length.
   h(value as String or Num or Length) as Widget
@@ -990,6 +1060,10 @@ class Widget is WidgetNode {
   // front of the container's own background.)
   sendToBack() as Widget
 
+  // How the widget lays out its children: "block", "flex", "inline-flex",
+  // "grid", "contents", "none" (hidden) or "" (its default).
+  display(value as "" or "none" or "block" or "flex" or "inline-flex" or "grid" or "contents") as Widget
+
   // Sets the smallest width the widget may have.
   minW(value as String or Num or Length) as Widget
 
@@ -1008,6 +1082,9 @@ class Widget is WidgetNode {
   // The space between the children, in pixels.
   getGap() as Num
 
+  // The space between rows and between columns of children, in pixels.
+  gaps(row as Num, column as Num) as Widget
+
   // Sets the padding on all four sides, in pixels.
   p(value as Num) as Widget
 
@@ -1023,6 +1100,29 @@ class Widget is WidgetNode {
   // Sets the padding on the top and bottom, in pixels.
   padY(value as Num) as Widget
 
+  // The padding above the content, in pixels.
+  padT(value as Num) as Widget
+
+  // The padding above the content plus the screen's top safe area (a phone's
+  // notch).
+  padTSafeArea() as Widget
+
+  // The padding above the content plus the screen's top safe area (a phone's
+  // notch).
+  padTSafeArea(value as Num) as Widget
+
+  // The padding below the content, in pixels.
+  padB(value as Num) as Widget
+
+  // The padding below the content plus the screen's bottom safe area.
+  padBSafeArea(value as Num) as Widget
+
+  // The padding left of the content, in pixels.
+  padL(value as Num) as Widget
+
+  // The padding right of the content, in pixels.
+  padR(value as Num) as Widget
+
   // Sets the margin on all four sides, in pixels.
   m(value as Num) as Widget
 
@@ -1035,8 +1135,49 @@ class Widget is WidgetNode {
   // Sets the margin on the top and bottom, in pixels.
   marginY(value as Num) as Widget
 
+  // The margin above the widget, in pixels.
+  mT(value as Num) as Widget
+
+  // The margin right of the widget (pixels, or a length).
+  mR(value as String or Num or Length) as Widget
+
+  // The margin left of the widget (pixels, or a length).
+  mL(value as String or Num or Length) as Widget
+
+  // The margin below the widget, in pixels.
+  mB(value as Num) as Widget
+
   // Lets a row's children wrap onto more lines when they do not fit.
   wrap() as Widget
+
+  // Lays the children out in a grid of this many equal columns.
+  gridCols(value as Num) as Widget
+
+  // Lays the children out in a grid of as many columns as fit, each at least
+  // this wide.
+  gridAutoColumns(minWidth as Num) as Widget
+
+  // Lays the children out in a grid of as many fixed-width columns as fit.
+  gridAutoFill(columnWidth as Num) as Widget
+
+  // Lays the children out in a grid with these column widths (`fr(1)`,
+  // `px(80)`…).
+  gridTracks(tracks as List(of Length)) as Widget
+
+  // Lines the children up on the parent grid's columns.
+  subgridColumns() as Widget
+
+  // Follows a signal with the grid's column widths.
+  bindGridTracks(signal as Signal(of List(of Length)) or Computed(of List(of Length)) or (Fn() as List(of Length))) as Widget
+
+  // The grid's row heights (`px(24)`, `fr(1)`…).
+  gridRows(tracks as List(of Length)) as Widget
+
+  // The height of rows the grid makes as it needs them.
+  gridAutoRows(value as String or Num or Length) as Widget
+
+  // How many grid columns the widget spans.
+  colSpan(value as Num) as Widget
 
   // Scrolls the widget's content sideways when it is wider than the widget.
   scrollX() as Widget
@@ -1048,6 +1189,17 @@ class Widget is WidgetNode {
   // Scrolls the widget's content both ways when it does not fit.
   scroll() as Widget
 
+  // Hides whatever overflows the widget's box.
+  clip() as Widget
+
+  // Skips laying out and drawing the widget while it is off screen, reserving
+  // this size for it (long lists).
+  contentVisibility(width as Num, height as Num) as Widget
+
+  // Keeps the widget's layout from affecting the rest of the page (a
+  // performance hint).
+  containLayout() as Widget
+
   // When this widget is printed as part of a larger subtree, start it on a
   // new page. Fragmentation only — nothing changes on screen.
   pageBreakBefore() as Widget
@@ -1055,6 +1207,24 @@ class Widget is WidgetNode {
   // When this widget is printed as part of a larger subtree, start it on a
   // new page. Fragmentation only — nothing changes on screen.
   pageBreakBefore(on as Bool) as Widget
+
+  // Lets the user drag the widget's corner to resize it: "none",
+  // "horizontal", "vertical" or "both".
+  resize(value as "both" or "horizontal" or "vertical" or "none") as Widget
+
+  // Keeps the widget's width divided by its height at this ratio.
+  aspectRatio(value as Num) as Widget
+
+  // The widget's stacking order among its siblings (higher draws on top).
+  z(value as Num) as Widget
+
+  // Keeps the widget stuck this far from the top of its scrolling container
+  // as it scrolls.
+  sticky() as Widget
+
+  // Keeps the widget stuck this far from the top of its scrolling container
+  // as it scrolls.
+  sticky(top as Num) as Widget
 
   // Where this inline box sits on its line, or a table cell's content in its
   // row (an em number shifts a baseline-tuned glyph). To place a box's own
@@ -1088,6 +1258,122 @@ class Widget is WidgetNode {
   // Removes the widget's border.
   noBorder() as Widget
 
+  // Whether the children wrap onto more rows ("wrap") or stay on one
+  // ("nowrap").
+  flexWrap(value as "wrap" or "nowrap") as Widget
+
+  // A border along the top edge: its colour, width and pattern ("solid",
+  // "dashed" or "dotted").
+  borderTop(color as Color) as Widget
+
+  // A border along the top edge: its colour, width and pattern ("solid",
+  // "dashed" or "dotted").
+  borderTop(color as Color, width as Num) as Widget
+
+  // A border along the top edge: its colour, width and pattern ("solid",
+  // "dashed" or "dotted").
+  borderTop(color as Color, width as Num, pattern as "solid" or "dashed" or "dotted") as Widget
+
+  // A border along the right edge: its colour, width and pattern.
+  borderRight(color as Color) as Widget
+
+  // A border along the right edge: its colour, width and pattern.
+  borderRight(color as Color, width as Num) as Widget
+
+  // A border along the right edge: its colour, width and pattern.
+  borderRight(color as Color, width as Num, pattern as "solid" or "dashed" or "dotted") as Widget
+
+  // A border along the bottom edge: its colour, width and pattern.
+  borderBottom(color as Color) as Widget
+
+  // A border along the bottom edge: its colour, width and pattern.
+  borderBottom(color as Color, width as Num) as Widget
+
+  // A border along the bottom edge: its colour, width and pattern.
+  borderBottom(color as Color, width as Num, pattern as "solid" or "dashed" or "dotted") as Widget
+
+  // A border along the left edge: its colour, width and pattern.
+  borderLeft(color as Color) as Widget
+
+  // A border along the left edge: its colour, width and pattern.
+  borderLeft(color as Color, width as Num) as Widget
+
+  // A border along the left edge: its colour, width and pattern.
+  borderLeft(color as Color, width as Num, pattern as "solid" or "dashed" or "dotted") as Widget
+
+  // An outline outside the border (not taking space): its colour, width,
+  // offset and pattern.
+  outline(color as Color) as Widget
+
+  // An outline outside the border (not taking space): its colour, width,
+  // offset and pattern.
+  outline(color as Color, width as Num) as Widget
+
+  // An outline outside the border (not taking space): its colour, width,
+  // offset and pattern.
+  outline(color as Color, width as Num, offset as Num) as Widget
+
+  // An outline outside the border (not taking space): its colour, width,
+  // offset and pattern.
+  outline(color as Color, width as Num, offset as Num, pattern as "solid" or "dashed" or "dotted") as Widget
+
+  // Removes the outline (a focus ring included).
+  noOutline() as Widget
+
+  // Moves the widget by this much as it is drawn (pixels or lengths), without
+  // changing its layout.
+  translate(x as Num or Length, y as Num or Length) as Widget
+
+  // The point the widget scales and rotates about.
+  transformOrigin(x as "left" or "right" or "center", y as "top" or "center" or "bottom") as Widget
+
+  // Scales the widget as it is drawn (1: its size), without changing its
+  // layout.
+  scale(x as Num) as Widget
+
+  // Scales the widget as it is drawn (1: its size), without changing its
+  // layout.
+  scale(x as Num, y as Num) as Widget
+
+  // Rotates the widget as it is drawn, in degrees clockwise.
+  rotate(degrees as Num) as Widget
+
+  // Turns the widget about its vertical axis, in degrees (a card flip).
+  rotateY(degrees as Num) as Widget
+
+  // Animates changes to these properties over `durationMs`, with an easing.
+  motion(properties as List(of "width" or "height" or "minWidth" or "minHeight" or "maxWidth" or "maxHeight" or "padding" or "margin" or "marginLeft" or "marginRight" or "opacity" or "brightness" or "transform" or "background" or "foreground" or "border" or "borderTop" or "borderRight" or "borderBottom" or "borderLeft" or "shadow"), durationMs as Num) as Widget
+
+  // Animates changes to these properties over `durationMs`, with an easing.
+  motion(properties as List(of "width" or "height" or "minWidth" or "minHeight" or "maxWidth" or "maxHeight" or "padding" or "margin" or "marginLeft" or "marginRight" or "opacity" or "brightness" or "transform" or "background" or "foreground" or "border" or "borderTop" or "borderRight" or "borderBottom" or "borderLeft" or "shadow"), durationMs as Num, easing as "linear" or "ease" or "ease-in" or "ease-out" or "ease-in-out") as Widget
+
+  // Animates changes to these properties over `durationMs`, with an easing.
+  motion(properties as List(of "width" or "height" or "minWidth" or "minHeight" or "maxWidth" or "maxHeight" or "padding" or "margin" or "marginLeft" or "marginRight" or "opacity" or "brightness" or "transform" or "background" or "foreground" or "border" or "borderTop" or "borderRight" or "borderBottom" or "borderLeft" or "shadow"), durationMs as Num, easing as "linear" or "ease" or "ease-in" or "ease-out" or "ease-in-out", delayMs as Num) as Widget
+
+  // Scrolls the widget's content sideways in a loop, in `steps` jumps per
+  // `durationMs`.
+  marquee(durationMs as Num, steps as Num) as Widget
+
+  // Fades the widget in and out in a loop (a waiting light).
+  pulse() as Widget
+
+  // Fades the widget in and out in a loop (a waiting light).
+  pulse(durationMs as Num) as Widget
+
+  // Pulses the widget to draw the eye (a taskbar button asking for
+  // attention).
+  attentionPulse() as Widget
+
+  // Pulses the widget to draw the eye (a taskbar button asking for
+  // attention).
+  attentionPulse(durationMs as Num) as Widget
+
+  // Paints the widget's background as card-table felt.
+  feltSurface() as Widget
+
+  // Paints the widget's background as a transparency checkerboard.
+  checkerboardSurface() as Widget
+
   // Sets how opaque the widget is, from 0 (invisible) to 1.
   opacity(value as Num) as Widget
 
@@ -1103,8 +1389,23 @@ class Widget is WidgetNode {
   // previews (Wrench's designer), not for app chrome.
   colorScheme(mode as "light" or "dark") as Widget
 
+  // Follows a signal with the colour scheme the widget paints in (see
+  // `colorScheme`).
+  bindColorScheme(signal as Signal(of "light" or "dark") or Computed(of "light" or "dark") or (Fn() as "light" or "dark")) as Widget
+
+  // Hides the widget ("hidden") while keeping its space, or shows it
+  // ("visible").
+  visibility(value as "visible" or "hidden") as Widget
+
   // Follows a signal with how opaque the widget is.
   bindOpacity(signal as Signal(of Num) or Computed(of Num) or (Fn() as Num)) as Widget
+
+  // Brightens (above 1) or darkens (below 1) how the widget is drawn.
+  brightness(value as Num) as Widget
+
+  // Blurs what shows through behind the widget, by this many pixels (frosted
+  // glass).
+  backdropBlur(value as Num) as Widget
 
   // Follows a signal with the background colour.
   bindBackground(signal as Signal(of Color) or Computed(of Color) or (Fn() as Color)) as Widget
@@ -1121,6 +1422,9 @@ class Widget is WidgetNode {
 
   // Follows a signal with the text weight.
   bindWeight(signal as Signal(of "normal" or "bold" or "medium" or Num) or Computed(of "normal" or "bold" or "medium" or Num) or (Fn() as "normal" or "bold" or "medium" or Num)) as Widget
+
+  // Sets the text in the desktop's UI face.
+  uiFont() as Widget
 
   // The system monospace face, untracked: the desktop's inherited
   // letter-spacing would break column alignment and makes the browser drop
@@ -1139,6 +1443,39 @@ class Widget is WidgetNode {
   // set).
   getFont() as Font
 
+  // Sets the text in the classic monospace face.
+  classicMono() as Widget
+
+  // Sets the text in the serif face.
+  serif() as Widget
+
+  // Sets the text in the display face (headlines).
+  displayFont() as Widget
+
+  // Sets the text in the Workbench face.
+  workbenchFont() as Widget
+
+  // Sets the text in the technical face.
+  technicalFont() as Widget
+
+  // Sets the text in the chat face.
+  chatFont() as Widget
+
+  // A shadow behind the text: its colour, offset and blur, in pixels.
+  textShadow(color as Color) as Widget
+
+  // A shadow behind the text: its colour, offset and blur, in pixels.
+  textShadow(color as Color, offsetX as Num) as Widget
+
+  // A shadow behind the text: its colour, offset and blur, in pixels.
+  textShadow(color as Color, offsetX as Num, offsetY as Num) as Widget
+
+  // A shadow behind the text: its colour, offset and blur, in pixels.
+  textShadow(color as Color, offsetX as Num, offsetY as Num, blur as Num) as Widget
+
+  // Sets the text in the handwriting face.
+  handwritingFont() as Widget
+
   // Sets how the text lines up: "left", "center", "right" or "justify".
   textAlign(value as "left" or "center" or "right" or "justify") as Widget
 
@@ -1147,6 +1484,13 @@ class Widget is WidgetNode {
 
   // Sets how the text lines up (the same as textAlign).
   align(value as "left" or "center" or "right" or "justify") as Widget
+
+  // Shows the text in capitals.
+  uppercase() as Widget
+
+  // Extra space between letters, in multiples of the text size ("inherit":
+  // the parent's).
+  letterSpacing(value as "inherit" or Num) as Widget
 
   // Ends text that does not fit with an ellipsis (…) instead of wrapping it.
   ellipsis() as Widget
@@ -1210,14 +1554,33 @@ class Widget is WidgetNode {
   // focus.
   focusWithin(style as Style) as Widget
 
+  // The height of a line of text: a multiple of the text size, a length, or a
+  // CSS value.
+  lineHeight(value as String or Num or Length) as Widget
+
   // Keeps the widget's text on one line.
   nowrap() as Widget
 
   // Explicitly use ordinary whitespace, overriding an inherited pre mode.
   normalWhitespace() as Widget
 
+  // Keeps the text's spaces and line breaks, and does not wrap it.
+  pre() as Widget
+
+  // Keeps the text's line breaks but runs of spaces collapse; it wraps.
+  preLine() as Widget
+
+  // Keeps the text's spaces and line breaks, and wraps it.
+  preWrap() as Widget
+
+  // How long words break at the edge: "normal", "break-all" or "break-word".
+  wordBreak(value as "normal" or "break-all" or "break-word") as Widget
+
   // Set text top to bottom — a sideways label on a vertical tab strip.
   verticalText() as Widget
+
+  // Draws digits at one width, so columns of numbers line up.
+  tabularNums() as Widget
 
   // Draws a line through the widget's text.
   strike() as Widget
@@ -1228,8 +1591,44 @@ class Widget is WidgetNode {
   // Underlines the widget's text, in a colour if one is given.
   underline(color as Color) as Widget
 
+  // Lets the text wrap inside any word when it must.
+  wrapAnywhere() as Widget
+
   // Makes the widget's text italic.
   italic() as Widget
+
+  // The pointer's look over the widget.
+  cursor(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize") as Widget
+
+  // A pointer drawn from an image over the widget: its address, the hotspot
+  // (the pixel that points) and a fallback look.
+  cursorImage(image as String) as Widget
+
+  // A pointer drawn from an image over the widget: its address, the hotspot
+  // (the pixel that points) and a fallback look.
+  cursorImage(image as String, hotspotX as Num) as Widget
+
+  // A pointer drawn from an image over the widget: its address, the hotspot
+  // (the pixel that points) and a fallback look.
+  cursorImage(image as String, hotspotX as Num, hotspotY as Num) as Widget
+
+  // A pointer drawn from an image over the widget: its address, the hotspot
+  // (the pixel that points) and a fallback look.
+  cursorImage(image as String, hotspotX as Num, hotspotY as Num, fallback as "default" or "pointer") as Widget
+
+  // Lets presses pass through the widget to what is under it.
+  noPointer() as Widget
+
+  // Whether the widget takes presses ("auto") or lets them through ("none").
+  pointerEvents(value as "auto" or "none") as Widget
+
+  // What a finger on the widget does by itself: "auto" (scroll and zoom),
+  // "none" (nothing: the widget handles it) or "manipulation" (scroll, no
+  // zoom).
+  touchAction(value as "auto" or "none" or "manipulation") as Widget
+
+  // Stops the user selecting the widget's text.
+  noSelect() as Widget
 
   // Mark this widget as one stable item inside its nearest reorderable host.
   reorderItem(id as String) as Widget
@@ -1237,6 +1636,40 @@ class Widget is WidgetNode {
   // Prevent a nested affordance (for example a tab close button) from
   // starting its ancestor reorder item's drag stream.
   noDrag() as Widget
+
+  // Lets the user select and copy the widget's text.
+  selectable() as Widget
+
+  // Scales the widget's pictures up in sharp pixels.
+  pixelated() as Widget
+
+  // How pictures scale: "auto" (smoothly), "pixelated" or "crisp-edges".
+  imageRendering(value as "auto" or "pixelated" or "crisp-edges") as Widget
+
+  // How a picture fits its box: "contain", "cover", "fill", "none" or
+  // "scale-down".
+  objectFit(value as "contain" or "cover" or "fill" or "none" or "scale-down") as Widget
+
+  // Hints that the widget's transform will animate, so it is drawn on its own
+  // layer.
+  willChange(value as "transform") as Widget
+
+  // Shows the widget only where this image is opaque (null: no mask).
+  mask() as Widget
+
+  // Shows the widget only where this image is opaque (null: no mask).
+  mask(url as String) as Widget
+
+  // Gives the widget's scrollbars the thin look.
+  thinScrollbar() as Widget
+
+  // Every scroller in this subtree, this box included, uses the thin
+  // scrollbar — for dense chrome whose content the caller does not build (a
+  // dock panel's body). `thinScrollbar()` is one scroller's own.
+  thinScrollbarScope() as Widget
+
+  // Hides the widget's scrollbars (it still scrolls).
+  hideScrollbar() as Widget
 
   // Follows a signal with whether the widget shows (true) or is hidden.
   bindVisible(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Widget
@@ -1299,6 +1732,9 @@ class Widget is WidgetNode {
   // Exclude this entire subtree from focus, interaction and accessibility,
   // without changing its appearance or descendants' own enabled state.
   inert(on as Bool) as Widget
+
+  // Follows a signal with whether the widget is inert (see `inert`).
+  bindInert(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Widget
 
   // Lets the user use the widget (or, given false, stops them): a disabled
   // control greys out, and a disabled widget and everything inside it take no
@@ -1371,6 +1807,10 @@ class Widget is WidgetNode {
   // Sets the widget's place in the Tab order; -1 takes it out.
   tabIndex(value as Num) as Widget
 
+  // Calls `onShow` when the widget scrolls into view within `root` (by
+  // `marginPx`) and `onHide` when it leaves.
+  observeVisibility(root as Widget, marginPx as Num, onShow as Fn(), onHide as Fn()) as Widget
+
   // Keeps one child per item of a Signal (or a Fn) holding a List: render
   // makes an item's widget, and an item kept by identity keeps it.
   each(of T)(items as Signal(of List(of T)) or Computed(of List(of T)) or (Fn() as List(of T)), render as Fn(T)) as Widget
@@ -1409,6 +1849,9 @@ class Widget is WidgetNode {
   // The user right-clicked the widget (or pressed the menu key on it).
   onRightClick(fn as Fn(RightClickSample))
 
+  // A pointer entered, moved over, pressed, released or left the widget.
+  onPointer(fn as Fn(WidgetPointerEvent))
+
   // Key strokes on this widget or anything inside it (keys bubble from the
   // focused widget), as immutable values. Return a response to consume.
   onKeyStroke(fn as Fn(KeyStrokeSample))
@@ -1440,12 +1883,18 @@ class Widget is WidgetNode {
   // Report entry and exit without exposing the renderer's native event.
   onHoverChange(fn as Fn(WidgetHoverChangeEvent))
 
+  // A pointer pressed the widget: which button, where, and the modifier keys.
+  onPointerPress(fn as Fn(PointerPressSample))
+
   // The user turned the mouse wheel (or scrolled a trackpad) over the widget.
   onWheel(fn as Fn(WidgetWheelEvent))
 
   // The widget's laid-out size changed — or, since the event bubbles, the
   // size of a descendant that is watched too: the sample's `id` says whose.
   onResize(fn as Fn(WidgetResizeEvent))
+
+  // Something is being dragged over the widget, or was dropped on it.
+  onDrag(fn as Fn(WidgetDragEvent))
 }
 
 // A layer over the desktop, above every window — a full-screen canvas, a
@@ -1568,81 +2017,6 @@ class Button is Widget {
 
   // Puts an icon (and a label, if given) on the button.
   icon(name as String, label as String) as Button
-}
-
-// A surface a program draws on, one frame at a time.
-class Canvas is Widget {
-  // Makes an empty canvas.
-  construct new()
-
-  // Asks for a new frame every display frame — an Update, then a Paint — or,
-  // given false, only when the picture needs drawing again.
-  animate as Bool
-
-  // Asks for a new frame every display frame — an Update, then a Paint — or,
-  // given false, only when the picture needs drawing again.
-  animate=(value as Bool)
-
-  // Asks for a new frame every display frame — an Update, then a Paint — or,
-  // given false, only when the picture needs drawing again.
-  animate() as Canvas
-
-  // Asks for a new frame every display frame — an Update, then a Paint — or,
-  // given false, only when the picture needs drawing again.
-  animate(on as Bool) as Canvas
-
-  // Whether the canvas asks for a frame every display frame.
-  getAnimate() as Bool
-
-  // Asks for the picture again (a Paint, with no Update).
-  refresh() as Canvas
-
-  // Draws at a fixed `width`×`height` pixels, scaled to the canvas's laid-out
-  // size (pixel art: pair it with `pixelated`). Without it the picture is as
-  // big as the canvas, at the screen's resolution.
-  backing(width as Num, height as Num) as Canvas
-
-  // Promise that every pixel this canvas presents is fully opaque — a WebGL
-  // context created with `alpha: false`, an emulator framebuffer. By default
-  // a canvas is assumed to have transparent pixels, so a window containing
-  // one never counts as covering the windows behind it. Only declare what is
-  // true: a false claim freezes windows that are still visible.
-  opaque() as Canvas
-
-  // Promise that every pixel this canvas presents is fully opaque — a WebGL
-  // context created with `alpha: false`, an emulator framebuffer. By default
-  // a canvas is assumed to have transparent pixels, so a window containing
-  // one never counts as covering the windows behind it. Only declare what is
-  // true: a false claim freezes windows that are still visible.
-  opaque(value as Bool) as Canvas
-
-  // Keeps the keyboard on the canvas when its window's frame is clicked (a
-  // game's).
-  keepFocused() as Canvas
-
-  // Keeps the keyboard on the canvas when its window's frame is clicked (a
-  // game's).
-  keepFocused(value as Bool) as Canvas
-
-  // Captures the pointer: it disappears and moves report how far it moved (a
-  // game's mouselook). Escape gives it back.
-  requestPointerLock() as Canvas
-
-  // Gives a captured pointer back.
-  exitPointerLock() as Canvas
-
-  // Whether the canvas has captured the pointer.
-  isPointerLocked() as Bool
-
-  // The canvas needs its picture: draw all of it with `e.painter`.
-  onPaint(fn as Fn(CanvasPaintEvent))
-
-  // A new frame is starting while the canvas animates: move things on by
-  // `e.elapsed` seconds (Paint follows).
-  onUpdate(fn as Fn(CanvasUpdateEvent))
-
-  // The canvas captured the pointer, or gave it back.
-  onPointerLockChange(fn as Fn(CanvasPointerLockChangeEvent))
 }
 
 // A box the user ticks and unticks, with a caption.
@@ -1859,129 +2233,6 @@ class FormRow is Box {
   labelWidget as Label // read-only
 }
 
-// A file's or an app's picture, drawn by the host from a spec (an icon, an
-// image, a composite) at explicit sizes, with its alias, shared and syncing
-// badges. Filer's and the desktop's icons are Glyphs.
-class Glyph is Widget {
-  // A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px
-  // box, a 24px icon by default).
-  construct new()
-
-  // A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px
-  // box, a 24px icon by default).
-  construct new(spec as String or GlyphComposite)
-
-  // A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px
-  // box, a 24px icon by default).
-  construct new(spec as String or GlyphComposite, options as GlyphOptions)
-
-  // Sets the glyph's sizes.
-  glyphMetrics(metrics as GlyphMetrics) as Glyph
-
-  // Shows another picture (null: none).
-  spec() as Glyph
-
-  // Shows another picture (null: none).
-  spec(value as String or GlyphComposite) as Glyph
-
-  // Tints a monochrome icon in the text colour around it.
-  inheritForeground() as Glyph
-
-  // Tints a monochrome icon in the text colour around it.
-  inheritForeground(value as Bool) as Glyph
-
-  // Shows or hides the syncing badge.
-  syncing(value as Bool) as Glyph
-}
-
-// A pixel icon from the desktop's glyph set ("folder", "play", …), tinted in
-// the text colour.
-class Icon is Widget {
-  // Makes an icon showing the glyph `name` (a star when none is given).
-  construct new()
-
-  // Makes an icon showing the glyph `name` (a star when none is given).
-  construct new(name as String)
-
-  // Shows another glyph.
-  name(value as String) as Icon
-
-  // `name()` that follows a signal.
-  bindName(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Icon
-}
-
-// A picture, from an address (a `/Home/…` path's URL, or a data: URL).
-class Image is Widget {
-  // Makes an image from an address, with the text that describes it.
-  construct new()
-
-  // Makes an image from an address, with the text that describes it.
-  construct new(source as String)
-
-  // Makes an image from an address, with the text that describes it.
-  construct new(source as String, alt as String)
-
-  // Sets the picture's address (null: none).
-  source as String or Null
-
-  // Sets the picture's address (null: none).
-  source=(value as String)
-
-  // Shows a picture file (a `/Home/…` path; null: none).
-  file as String or Null
-
-  // Shows a picture file (a `/Home/…` path; null: none).
-  file=(value as String)
-
-  // Sets how the picture fills the widget: "contain" (all of it shows),
-  // "cover" (it fills, cropped) or "fill" (it stretches).
-  fit as "contain" or "cover" or "fill"
-
-  // Sets how the picture fills the widget: "contain" (all of it shows),
-  // "cover" (it fills, cropped) or "fill" (it stretches).
-  fit=(value as "contain" or "cover" or "fill")
-
-  // Sets the picture's address (null: none).
-  source() as Image
-
-  // Sets the picture's address (null: none).
-  source(value as String) as Image
-
-  // The picture's address (null: none).
-  getSource() as String or Null
-
-  // Shows a picture file (a `/Home/…` path; null: none).
-  file() as Image
-
-  // Shows a picture file (a `/Home/…` path; null: none).
-  file(path as String) as Image
-
-  // The picture file shown, or null.
-  getFile() as String or Null
-
-  // Sets the text that describes the picture.
-  alt(value as String) as Image
-
-  // Sets how the picture fills the widget: "contain" (all of it shows),
-  // "cover" (it fills, cropped) or "fill" (it stretches).
-  fit(value as "contain" or "cover" or "fill") as Image
-
-  // How the picture fills the widget ("contain" where none was set).
-  getFit() as "contain" or "cover" or "fill"
-
-  // Follows a signal with how the picture fills the widget.
-  bindFit(signal as Signal(of "contain" or "cover" or "fill") or Computed(of "contain" or "cover" or "fill") or (Fn() as "contain" or "cover" or "fill")) as Image
-
-  // Follows a signal with the picture's address.
-  bindSource(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Image
-
-  // The picture finished loading.
-  onLoad(fn as Fn(ImageLoadEvent))
-
-  // The picture could not be loaded.
-  onError(fn as Fn(ImageErrorEvent))
-}
-
 // A titled frame around related widgets. What it holds flows inside the
 // frame, below the title; a child placed at x, y measures from the group
 // box's top-left corner. A disabled group box greys its frame, and nothing
@@ -2006,300 +2257,6 @@ class GroupBox is Widget {
   getTitle() as String
 }
 
-// A picture, a surface to draw on and a container for other widgets. The
-// drawing calls use the pen (`penColor`, `penWidth`, `textSize`) unless given
-// a colour; `drawText` writes at the pen's position and moves it a line down.
-// `onPaint` asks for the drawing when the box is first laid out, whenever it
-// changes size, and on `refresh()`.
-class PictureBox is Widget {
-  // Makes an empty picture box with a border.
-  construct new()
-
-  // Shows a picture file behind the drawing (a `/Home/…` path; null: none).
-  picture as String or Null
-
-  // Shows a picture file behind the drawing (a `/Home/…` path; null: none).
-  picture=(value as String)
-
-  // Draws a border around the box (or, given false, none).
-  bordered as Bool
-
-  // Draws a border around the box (or, given false, none).
-  bordered=(value as Bool)
-
-  // Sets the pen's colour (null: the theme's foreground).
-  penColor as Color or Null
-
-  // Sets the pen's colour (null: the theme's foreground).
-  penColor=(value as Color)
-
-  // Sets how wide lines, boxes and circles draw, in pixels (at least 1).
-  penWidth as Num
-
-  // Sets how wide lines, boxes and circles draw, in pixels (at least 1).
-  penWidth=(value as Num)
-
-  // Sets the size `drawText` writes at, in pixels (at least 6).
-  textSize as Num
-
-  // Sets the size `drawText` writes at, in pixels (at least 6).
-  textSize=(value as Num)
-
-  // Sets where the next text goes, from the left, in pixels.
-  penX as Num
-
-  // Sets where the next text goes, from the left, in pixels.
-  penX=(value as Num)
-
-  // Sets where the next text goes, from the top, in pixels.
-  penY as Num
-
-  // Sets where the next text goes, from the top, in pixels.
-  penY=(value as Num)
-
-  // Shows a picture file behind the drawing (a `/Home/…` path; null: none).
-  picture() as PictureBox
-
-  // Shows a picture file behind the drawing (a `/Home/…` path; null: none).
-  picture(path as String) as PictureBox
-
-  // The picture file shown, or null.
-  getPicture() as String or Null
-
-  // Stretches the picture to fill the box (or, given false, fits it inside).
-  stretch() as PictureBox
-
-  // Stretches the picture to fill the box (or, given false, fits it inside).
-  stretch(value as Bool) as PictureBox
-
-  // Whether the picture is stretched to fill the box.
-  isStretched() as Bool
-
-  // Draws a border around the box (or, given false, none).
-  bordered() as PictureBox
-
-  // Draws a border around the box (or, given false, none).
-  bordered(value as Bool) as PictureBox
-
-  // Whether the box has a border.
-  isBordered() as Bool
-
-  // Sets the pen's colour (null: the theme's foreground).
-  penColor() as PictureBox
-
-  // Sets the pen's colour (null: the theme's foreground).
-  penColor(value as Color) as PictureBox
-
-  // The pen's colour, or null for the theme's foreground.
-  getPenColor() as Color or Null
-
-  // Sets how wide lines, boxes and circles draw, in pixels (at least 1).
-  penWidth(value as Num) as PictureBox
-
-  // How wide lines, boxes and circles draw, in pixels.
-  getPenWidth() as Num
-
-  // Sets the size `drawText` writes at, in pixels (at least 6).
-  textSize(value as Num) as PictureBox
-
-  // The size `drawText` writes at, in pixels.
-  getTextSize() as Num
-
-  // Sets where the next text goes, from the left, in pixels.
-  penX(value as Num) as PictureBox
-
-  // Where the next text goes, from the left, in pixels.
-  getPenX() as Num
-
-  // Sets where the next text goes, from the top, in pixels.
-  penY(value as Num) as PictureBox
-
-  // Where the next text goes, from the top, in pixels.
-  getPenY() as Num
-
-  // Clears everything drawn; the pen goes back to 0, 0.
-  clear() as PictureBox
-
-  // Draws a line (in the pen's colour, or the colour given); the pen moves to
-  // its end.
-  line(x1 as Num, y1 as Num, x2 as Num, y2 as Num) as PictureBox
-
-  // Draws a line (in the pen's colour, or the colour given); the pen moves to
-  // its end.
-  line(x1 as Num, y1 as Num, x2 as Num, y2 as Num, color as Color) as PictureBox
-
-  // Draws a rectangle's outline (in the pen's colour, or the colour given).
-  box(x as Num, y as Num, width as Num, height as Num) as PictureBox
-
-  // Draws a rectangle's outline (in the pen's colour, or the colour given).
-  box(x as Num, y as Num, width as Num, height as Num, color as Color) as PictureBox
-
-  // Fills a rectangle (in the pen's colour, or the colour given).
-  fillBox(x as Num, y as Num, width as Num, height as Num) as PictureBox
-
-  // Fills a rectangle (in the pen's colour, or the colour given).
-  fillBox(x as Num, y as Num, width as Num, height as Num, color as Color) as PictureBox
-
-  // Draws a circle's outline around (x, y) (in the pen's colour, or the
-  // colour given).
-  circle(x as Num, y as Num, radius as Num) as PictureBox
-
-  // Draws a circle's outline around (x, y) (in the pen's colour, or the
-  // colour given).
-  circle(x as Num, y as Num, radius as Num, color as Color) as PictureBox
-
-  // Fills a circle around (x, y) (in the pen's colour, or the colour given).
-  fillCircle(x as Num, y as Num, radius as Num) as PictureBox
-
-  // Fills a circle around (x, y) (in the pen's colour, or the colour given).
-  fillCircle(x as Num, y as Num, radius as Num, color as Color) as PictureBox
-
-  // Sets one pixel (in the pen's colour, or the colour given); the pen moves
-  // there.
-  point(x as Num, y as Num) as PictureBox
-
-  // Sets one pixel (in the pen's colour, or the colour given); the pen moves
-  // there.
-  point(x as Num, y as Num, color as Color) as PictureBox
-
-  // Writes text at the pen's position; the pen moves to the start of the next
-  // line.
-  drawText(text as String) as PictureBox
-
-  // Asks for the drawing again (`onPaint`).
-  refresh() as PictureBox
-
-  // The box needs its drawing: it was first laid out, changed size, or
-  // `refresh()` was called.
-  onPaint(fn as Fn(PictureBoxPaintEvent))
-}
-
-// A line across the widget's box: horizontal, vertical, or diagonal down (top
-// left to bottom right) or up (bottom left to top right).
-class Line is Widget {
-  // Makes a line that crosses its box that way (horizontally by default).
-  construct new()
-
-  // Makes a line that crosses its box that way (horizontally by default).
-  construct new(direction as "horizontal" or "vertical" or "down" or "up")
-
-  // Sets which way the line crosses its box.
-  direction as "horizontal" or "vertical" or "down" or "up"
-
-  // Sets which way the line crosses its box.
-  direction=(value as "horizontal" or "vertical" or "down" or "up")
-
-  // Sets the line's colour.
-  strokeColor as Color
-
-  // Sets the line's colour.
-  strokeColor=(value as Color)
-
-  // Sets the line's width, in pixels (at least 1).
-  strokeWidth as Num
-
-  // Sets the line's width, in pixels (at least 1).
-  strokeWidth=(value as Num)
-
-  // Sets which way the line crosses its box.
-  direction(value as "horizontal" or "vertical" or "down" or "up") as Line
-
-  // Which way the line crosses its box.
-  getDirection() as "horizontal" or "vertical" or "down" or "up"
-
-  // Sets the line's colour.
-  strokeColor(value as Color) as Line
-
-  // The line's colour.
-  getStrokeColor() as Color
-
-  // Sets the line's width, in pixels (at least 1).
-  strokeWidth(value as Num) as Line
-
-  // The line's width, in pixels.
-  getStrokeWidth() as Num
-}
-
-// A drawn figure — rectangle, square, oval, circle, or a rounded rectangle or
-// square — with a fill and an outline. The square kinds are centred in the
-// widget's box; the outline is drawn inside it.
-class Shape is Widget {
-  // Makes a shape of that figure (a rectangle by default).
-  construct new()
-
-  // Makes a shape of that figure (a rectangle by default).
-  construct new(figure as "rectangle" or "square" or "oval" or "circle" or "roundedRectangle" or "roundedSquare")
-
-  // Sets the figure drawn.
-  figure as "rectangle" or "square" or "oval" or "circle" or "roundedRectangle" or "roundedSquare"
-
-  // Sets the figure drawn.
-  figure=(value as "rectangle" or "square" or "oval" or "circle" or "roundedRectangle" or "roundedSquare")
-
-  // Fills the inside with a colour (null: the inside stays transparent).
-  fillColor as Color or Null
-
-  // Fills the inside with a colour (null: the inside stays transparent).
-  fillColor=(value as Color)
-
-  // Sets the outline's colour (null: no outline).
-  strokeColor as Color or Null
-
-  // Sets the outline's colour (null: no outline).
-  strokeColor=(value as Color)
-
-  // Sets the outline's width, in pixels (at least 1).
-  strokeWidth as Num
-
-  // Sets the outline's width, in pixels (at least 1).
-  strokeWidth=(value as Num)
-
-  // Sets the figure drawn.
-  figure(value as "rectangle" or "square" or "oval" or "circle" or "roundedRectangle" or "roundedSquare") as Shape
-
-  // The figure drawn.
-  getFigure() as "rectangle" or "square" or "oval" or "circle" or "roundedRectangle" or "roundedSquare"
-
-  // Fills the inside with a colour (null: the inside stays transparent).
-  fillColor() as Shape
-
-  // Fills the inside with a colour (null: the inside stays transparent).
-  fillColor(value as Color) as Shape
-
-  // The inside's colour, or null when it is transparent.
-  getFillColor() as Color or Null
-
-  // Sets the outline's colour (null: no outline).
-  strokeColor() as Shape
-
-  // Sets the outline's colour (null: no outline).
-  strokeColor(value as Color) as Shape
-
-  // The outline's colour, or null when there is none.
-  getStrokeColor() as Color or Null
-
-  // Sets the outline's width, in pixels (at least 1).
-  strokeWidth(value as Num) as Shape
-
-  // The outline's width, in pixels.
-  getStrokeWidth() as Num
-}
-
-// A lazily loaded picture that fits its box (pixel art stays crisp).
-class Img is Image {
-  // Makes an empty picture.
-  construct new()
-
-  // Shows the picture at `value` (null: none).
-  src() as Img
-
-  // Shows the picture at `value` (null: none).
-  src(value as String) as Img
-
-  // `src()` that follows a signal.
-  bindSrc(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Img
-}
-
 // A link that opens an address (a web page, a yore: address) when clicked.
 class Link is Widget {
   // Makes a link to `href` showing `text`.
@@ -2313,19 +2270,6 @@ class Link is Widget {
 
   // Makes a link to `href` showing `text`.
   construct new(href as String, text as String, options as LinkOptions)
-}
-
-// A handheld toy with a 48×32 LCD and three buttons, A, B and C (Tama). Draw
-// on its `screen` — a Canvas — and hear its buttons with `onAction`.
-class LcdDevice is Box {
-  // The device, its screen blank.
-  construct new()
-
-  // The 48×32 screen: a pixelated Canvas to draw on.
-  screen() as Canvas
-
-  // A button was pressed: "A", "B" or "C".
-  onAction(fn as Fn(LcdDeviceActionEvent))
 }
 
 // A master/detail split: a list pane and a detail pane with a draggable
@@ -3877,25 +3821,99 @@ class HoverSample {
   y as Num
 }
 
-// What a Canvas's Paint event carries.
-class CanvasPaintEvent(of T as Canvas) {
-  // Draws this frame of the canvas's picture (only during this event).
-  painter as Painter
+// A press on a widget: the pointer's details, the widget's box, and the
+// modifier keys held.
+class PointerPressSample(of T as Widget) {
+  // The kind of event.
+  type as String
+
+  // The widget's id.
+  id as Num
+
+  // "down", "move", "up", "cancel", "enter" or "leave".
+  phase as "down" or "move" or "up" or "cancel" or "enter" or "leave"
+
+  // Which pointer (one per finger or pen).
+  pointerId as Num
+
+  // "mouse", "touch", "pen" or "unknown".
+  pointerType as "mouse" or "touch" or "pen" or "unknown"
+
+  // It is the primary pointer (the mouse, or the first finger).
+  primary as Bool
+
+  // The button that changed: 0 primary, 1 middle, 2 secondary.
+  button as Num
+
+  // The buttons held, as bits (1 primary, 2 secondary, 4 middle).
+  buttons as Num
+
+  // The click count (2 for a double-click), where the platform has one.
+  detail as Num or Null
+
+  // Where the pointer was, in pixels from the left of the window.
+  clientX as Num
+
+  // Where the pointer was, in pixels from the top of the window.
+  clientY as Num
+
+  // How far it moved across since the last event.
+  movementX as Num
+
+  // How far it moved down since the last event.
+  movementY as Num
+
+  // A pen's pressure, 0 to 1.
+  pressure as Num
+
+  // The widget's rectangle when it happened.
+  bounds as Rect
+
+  // The modifier keys held.
+  modifiers as EventModifiers
+
+  // The left edge, in pixels.
+  left as Num
+
+  // The top edge, in pixels.
+  top as Num
+
+  // The right edge, in pixels.
+  right as Num
+
+  // The bottom edge, in pixels.
+  bottom as Num
+
+  // The width, in pixels.
+  width as Num
+
+  // The height, in pixels.
+  height as Num
+
+  // Control is held.
+  ctrl as Bool
+
+  // Command (or the Windows key) is held.
+  meta as Bool
+
+  // Alt (Option) is held.
+  alt as Bool
+
+  // Shift is held.
+  shift as Bool
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
-}
 
-// What a Canvas's Update event carries.
-class CanvasUpdateEvent(of T as Canvas) {
-  // Seconds since the last Update (0 the first time).
-  elapsed as Num
+  // Stops what the event does by default (a key's typing, a click's action).
+  // From Wren it is recorded, and the embedder that runs the handler honours
+  // it after the handler returns.
+  preventDefault()
 
-  // When this frame started, in milliseconds on the desktop's clock.
-  now as Num
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
+  // Stops the event reaching the widgets around this one. From Wren it is
+  // recorded, and the embedder that runs the handler honours it after the
+  // handler returns.
+  consume()
 }
 
 // A span of text: from the first character up to (not including) to.
@@ -4050,6 +4068,60 @@ class WidgetLinkEvent(of T as Widget) {
   source as T or Null
 }
 
+// What a Widget's Pointer event carries.
+class WidgetPointerEvent(of T as Widget) {
+  // The kind of event.
+  type as String
+
+  // The widget's id.
+  id as Num
+
+  // "down", "move", "up", "cancel", "enter" or "leave".
+  phase as "down" or "move" or "up" or "cancel" or "enter" or "leave"
+
+  // Which pointer (one per finger or pen).
+  pointerId as Num
+
+  // "mouse", "touch", "pen" or "unknown".
+  pointerType as "mouse" or "touch" or "pen" or "unknown"
+
+  // It is the primary pointer (the mouse, or the first finger).
+  primary as Bool
+
+  // The button that changed: 0 primary, 1 middle, 2 secondary.
+  button as Num
+
+  // The buttons held, as bits (1 primary, 2 secondary, 4 middle).
+  buttons as Num
+
+  // The click count (2 for a double-click), where the platform has one.
+  detail as Num or Null
+
+  // Where the pointer was, in pixels from the left of the window.
+  clientX as Num
+
+  // Where the pointer was, in pixels from the top of the window.
+  clientY as Num
+
+  // How far it moved across since the last event.
+  movementX as Num
+
+  // How far it moved down since the last event.
+  movementY as Num
+
+  // A pen's pressure, 0 to 1.
+  pressure as Num
+
+  // The widget's rectangle when it happened.
+  bounds as Rect
+
+  // The modifier keys held.
+  modifiers as EventModifiers
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
 // What a Widget's Focus event carries.
 class WidgetFocusEvent(of T as Widget) {
   // The object the event happened to: the one whose handler or block it is.
@@ -4134,17 +4206,59 @@ class WidgetResizeEvent(of T as Widget) {
   source as T or Null
 }
 
-// What a Overlay's Dismiss event carries.
-class OverlayDismissEvent(of T as Overlay) {
+// What a Widget's Drag event carries.
+class WidgetDragEvent(of T as Widget) {
+  // The kind of event.
+  type as String
+
+  // The widget's id.
+  id as Num
+
+  // "start", "move", "end" or "cancel".
+  phase as "start" or "move" or "end" or "cancel"
+
+  // Which pointer (one per finger or pen).
+  pointerId as Num
+
+  // "mouse", "touch", "pen" or "unknown".
+  pointerType as "mouse" or "touch" or "pen" or "unknown"
+
+  // Where the drag started, across the window.
+  startX as Num
+
+  // Where the drag started, down the window.
+  startY as Num
+
+  // Where the pointer is, across the window.
+  clientX as Num
+
+  // Where the pointer is, down the window.
+  clientY as Num
+
+  // How far it has moved across since the start.
+  deltaX as Num
+
+  // How far it has moved down since the start.
+  deltaY as Num
+
+  // How far it moved across since the last event.
+  stepX as Num
+
+  // How far it moved down since the last event.
+  stepY as Num
+
+  // The widget's rectangle when it happened.
+  bounds as Rect
+
+  // The modifier keys held.
+  modifiers as EventModifiers
+
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }
 
-// What a Canvas's PointerLockChange event carries.
-class CanvasPointerLockChangeEvent(of T as Canvas) {
-  // The canvas captured the pointer, or gave it back.
-  locked as Bool
-
+// What a Overlay's Dismiss event carries.
+class OverlayDismissEvent(of T as Overlay) {
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }
@@ -4204,33 +4318,6 @@ class TextControlCommitEvent(of T as TextControl) {
 class TextControlBlurValueEvent(of T as TextControl) {
   // The field lost the focus: its text.
   value as String
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a Image's Load event carries.
-class ImageLoadEvent(of T as Image) {
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a Image's Error event carries.
-class ImageErrorEvent(of T as Image) {
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a PictureBox's Paint event carries.
-class PictureBoxPaintEvent(of T as PictureBox) {
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a LcdDevice's Action event carries.
-class LcdDeviceActionEvent(of T as LcdDevice) {
-  // A button was pressed: "A", "B" or "C".
-  action as "A" or "B" or "C"
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

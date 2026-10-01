@@ -13,7 +13,7 @@ function iconName(value: string): string {
  *
  * @example
  * ```wren
- * import "gui/toolkit" for Icon
+ * import "gui/pictures" for Icon
  * var glyph = Icon.new("folder")
  * glyph.name("folder-open")
  * ```

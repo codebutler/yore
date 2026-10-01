@@ -10,7 +10,7 @@ import { Widget } from "./widget.ts";
  *
  * @example
  * ```wren
- * import "gui/toolkit" for AssistantCharacter
+ * import "gui/pictures" for AssistantCharacter
  * var buddy = AssistantCharacter.new()
  * buddy.gesture("wave")
  * buddy.asleep = true

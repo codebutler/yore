@@ -6,13 +6,13 @@ import { t } from "../../../bindings/types.ts";
 import { CanvasPaintEvent } from "./CanvasPaintEvent.ts";
 import { CanvasPointerLockChangeEvent } from "./CanvasPointerLockChangeEvent.ts";
 import { CanvasUpdateEvent } from "./CanvasUpdateEvent.ts";
-import { Widget } from "./Widget.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const Canvas = defineClass("Canvas", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.Canvas",
+  module: "gui/pictures",
+  wire: "gui/pictures.Canvas",
   description: "A surface a program draws on, one frame at a time.",
-  docs: 'Give it a Paint handler and draw the whole picture there with the event\'s\n`painter` (see `gui/drawing`). Paint comes when the canvas is first shown,\nwhen it changes size, when the desktop\'s theme or accent changes, and on\n`refresh()`. Set `animate` and it comes every display frame too, each one\nafter an Update event: change your state in Update (`e.elapsed` says how\nlong since the last one) and only draw it in Paint, so a Paint the desktop\nasks for again never moves anything.\n\n```wren\nimport "gui/toolkit" for Canvas\nimport "gui/drawing" for Paint\nimport "std/color" for Color\nvar angle = 0\nvar hand = Paint.new().stroke(3).color(Color.accent)\nvar clock = Canvas.new()\nclock.onUpdate {|e| angle = angle + e.elapsed * 90 }\nclock.onPaint {|e|\n  var p = e.painter\n  p.clear(Color.window)\n  p.save()\n  p.translate(p.width / 2, p.height / 2)\n  p.rotate(angle)\n  p.drawLine(0, 0, 0, -p.height / 3, hand)\n  p.restore()\n}\nclock.animate = true\n```',
+  docs: 'Give it a Paint handler and draw the whole picture there with the event\'s\n`painter` (see `gui/drawing`). Paint comes when the canvas is first shown,\nwhen it changes size, when the desktop\'s theme or accent changes, and on\n`refresh()`. Set `animate` and it comes every display frame too, each one\nafter an Update event: change your state in Update (`e.elapsed` says how\nlong since the last one) and only draw it in Paint, so a Paint the desktop\nasks for again never moves anything.\n\n```wren\nimport "gui/pictures" for Canvas\nimport "gui/drawing" for Paint\nimport "std/color" for Color\nvar angle = 0\nvar hand = Paint.new().stroke(3).color(Color.accent)\nvar clock = Canvas.new()\nclock.onUpdate {|e| angle = angle + e.elapsed * 90 }\nclock.onPaint {|e|\n  var p = e.painter\n  p.clear(Color.window)\n  p.save()\n  p.translate(p.width / 2, p.height / 2)\n  p.rotate(angle)\n  p.drawLine(0, 0, 0, -p.height / 3, hand)\n  p.restore()\n}\nclock.animate = true\n```',
   extends: Widget,
   constructors: { new: ctor({}, "Makes an empty canvas.", { host: true }) },
   props: {

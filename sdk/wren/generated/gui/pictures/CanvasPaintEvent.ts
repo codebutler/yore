@@ -6,8 +6,8 @@ import { t } from "../../../bindings/types.ts";
 import { Painter } from "../drawing/Painter.ts";
 
 export const CanvasPaintEvent = defineValue("CanvasPaintEvent", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.CanvasPaintEvent",
+  module: "gui/pictures",
+  wire: "gui/pictures.CanvasPaintEvent",
   description: "What a Canvas's Paint event carries.",
   docs: "",
   typeParams: [{ name: "T", bound: "Canvas" }],

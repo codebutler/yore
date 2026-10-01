@@ -3,13 +3,13 @@
 
 import { ctor, defineClass, event, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Box } from "./Box.ts";
+import { Box } from "../toolkit/Box.ts";
 import { Canvas } from "./Canvas.ts";
 import { LcdDeviceActionEvent } from "./LcdDeviceActionEvent.ts";
 
 export const LcdDevice = defineClass("LcdDevice", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.LcdDevice",
+  module: "gui/pictures",
+  wire: "gui/pictures.LcdDevice",
   description:
     "A handheld toy with a 48×32 LCD and three buttons, A, B and C (Tama). Draw on its `screen` — a Canvas — and hear its buttons with `onAction`.",
   docs: "",

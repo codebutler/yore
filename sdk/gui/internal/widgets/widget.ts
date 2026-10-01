@@ -98,11 +98,16 @@ export interface HoverSample {
   /** Where the pointer was, in pixels from the top of the window. */
   readonly y: number;
 }
+/** A press on a widget: the pointer's details, the widget's box, and the modifier keys held. */
 export type PointerPressSample = PointerSample &
   Rect & {
+    /** Control is held. */
     readonly ctrl: boolean;
+    /** Command (or the Windows key) is held. */
     readonly meta: boolean;
+    /** Alt (Option) is held. */
     readonly alt: boolean;
+    /** Shift is held. */
     readonly shift: boolean;
     /**
      * Stops what the event does by default (a key's typing, a click's action). From Wren it is recorded, and the embedder that runs the
@@ -572,10 +577,12 @@ export class Widget extends WidgetNode {
     return this.state.content.tooltip ?? "";
   }
 
+  /** Gives the widget an id the desktop's own scripts and tests can find it by. */
   controlId(value: string): this {
     return this.content({ elementId: value });
   }
 
+  /** Marks the widget as taking the keyboard for itself (a game, a terminal): window shortcuts stand down while it has focus. */
   capturesInput(value = true): this {
     return this.semantics({ capturesInput: value });
   }
@@ -615,6 +622,7 @@ export class Widget extends WidgetNode {
     return this.semantics({ label: value });
   }
 
+  /** Hides the widget from screen readers (it still shows). */
   ariaHidden(value = true): this {
     return this.semantics({ hidden: value });
   }
@@ -624,26 +632,32 @@ export class Widget extends WidgetNode {
     return this.mT(8).size(em(0.85)).paintForeground(foregroundColor(0.6)).maxW(340);
   }
 
+  /** Tells screen readers the widget is a toolbar. */
   toolbarRegion(): this {
     return this.semantics({ role: "toolbar" });
   }
 
+  /** Tells screen readers the widget is a search area. */
   searchRegion(): this {
     return this.semantics({ role: "search" });
   }
 
+  /** Tells screen readers the widget is a status line whose changes they announce. */
   statusRegion(): this {
     return this.semantics({ role: "status" });
   }
 
+  /** Tells screen readers the widget is a dialog. */
   dialogRegion(): this {
     return this.semantics({ role: "dialog" });
   }
 
+  /** Tells screen readers the widget groups radio buttons (one may be chosen). */
   radioGroup(): this {
     return this.semantics({ role: "radiogroup" });
   }
 
+  /** Tells screen readers the widget is a radio button. */
   radioControl(): this {
     return this.semantics({ role: "radio" });
   }
@@ -657,6 +671,7 @@ export class Widget extends WidgetNode {
     return this.layout({ mode: "row", align: "center" });
   }
 
+  /** Lays the children out left to right, centred vertically, with the widget itself flowing inline like text. */
   inlineFlex(): this {
     return this.layout({ mode: "row", align: "center", inline: true });
   }
@@ -666,10 +681,12 @@ export class Widget extends WidgetNode {
     return this.layout({ mode: "column" });
   }
 
+  /** Lays the children out top to bottom as blocks (no flex). */
   block(): this {
     return this.layout({ mode: "block" });
   }
 
+  /** Like `block`, but the widget flows inline like text. */
   inlineBlock(): this {
     return this.layout({ mode: "block", inline: true });
   }
@@ -730,6 +747,7 @@ export class Widget extends WidgetNode {
     return this.state.layout.justify ?? "start";
   }
 
+  /** How wrapped rows (or grid tracks) share the cross-axis space: "start", "center", "end", "stretch", "between" or "around". */
   alignContent(value: "start" | "center" | "end" | "stretch" | "between" | "around"): this {
     return this.layout({ contentAlign: value });
   }
@@ -770,6 +788,7 @@ export class Widget extends WidgetNode {
     return this.layout({ grow: value, shrink: 1, basis: px(0) });
   }
 
+  /** Grows into free space from its content's size (flex-basis auto), and may shrink. */
   growAuto(value = 1): this {
     return this.layout({ grow: value, shrink: 1, basis: autoLength() });
   }
@@ -784,10 +803,12 @@ export class Widget extends WidgetNode {
     return this.layout({ grow: 0, shrink: 0, basis: autoLength() });
   }
 
+  /** What happens to content that does not fit, both ways: "visible", "hidden", "auto" (scrolls when needed) or "scroll". */
   overflow(value: "visible" | "hidden" | "auto" | "scroll"): this {
     return this.layout({ overflowX: value, overflowY: value });
   }
 
+  /** What happens to content taller than the widget: "visible", "hidden", "auto" or "scroll". */
   overflowY(value: "visible" | "hidden" | "auto" | "scroll"): this {
     return this.layout({ overflowY: value });
   }
@@ -807,26 +828,32 @@ export class Widget extends WidgetNode {
     return this.layout({ grow, shrink, basis: length(match[3]) });
   }
 
+  /** Positions the widget where it flows, and makes it the frame its absolutely placed children use. */
   relative(): this {
     return this.layout({ position: "relative" });
   }
 
+  /** Places the widget against the screen, out of the flow (`left`/`top`/`right`/`bottom`). */
   fixed(): this {
     return this.layout({ position: "fixed" });
   }
 
+  /** Counts padding and border inside the widget's width and height. */
   boxBorder(): this {
     return this.layout({ boxSizing: "border-box" });
   }
 
+  /** Counts only the content in the widget's width and height (padding and border add to it). */
   boxContent(): this {
     return this.layout({ boxSizing: "content-box" });
   }
 
+  /** Places the widget against its nearest positioned ancestor, out of the flow (`left`/`top`/`right`/`bottom`). */
   absolute(): this {
     return this.layout({ position: "absolute" });
   }
 
+  /** Puts all four edges this far in from the frame a placed widget uses (0: fills it). */
   inset(value = 0): this {
     return this.layout({ inset: insets(value) });
   }
@@ -836,10 +863,12 @@ export class Widget extends WidgetNode {
     return this.layout({ top: length(value) });
   }
 
+  /** How far a placed widget's right edge is from its frame's. */
   right(value: LengthValue): this {
     return this.layout({ right: length(value) });
   }
 
+  /** How far a placed widget's bottom edge is from its frame's. */
   bottom(value: LengthValue): this {
     return this.layout({ bottom: length(value) });
   }
@@ -859,10 +888,12 @@ export class Widget extends WidgetNode {
     return this.own(effect(() => this.w(value.get())));
   }
 
+  /** Makes the widget as wide as its container. */
   wFull(): this {
     return this.layout({ width: fillLength() });
   }
 
+  /** Makes the widget as tall as its container. */
   hFull(): this {
     return this.layout({ height: fillLength() });
   }
@@ -945,6 +976,7 @@ export class Widget extends WidgetNode {
       .map((node) => node.state.layout.zIndex ?? 0);
   }
 
+  /** How the widget lays out its children: "block", "flex", "inline-flex", "grid", "contents", "none" (hidden) or "" (its default). */
   display(value: "" | "none" | "block" | "flex" | "inline-flex" | "grid" | "contents"): this {
     if (value === "none") return this.hidden();
     this.hidden(false);
@@ -995,6 +1027,7 @@ export class Widget extends WidgetNode {
     return this.state.layout.gap ?? 0;
   }
 
+  /** The space between rows and between columns of children, in pixels. */
   gaps(row: number, column: number): this {
     return this.layout({ rowGap: row, columnGap: column });
   }
@@ -1024,26 +1057,32 @@ export class Widget extends WidgetNode {
     return this.layout({ paddingTop: value, paddingBottom: value });
   }
 
+  /** The padding above the content, in pixels. */
   padT(value: number): this {
     return this.layout({ paddingTop: value });
   }
 
+  /** The padding above the content plus the screen's top safe area (a phone's notch). */
   padTSafeArea(value = 0): this {
     return this.layout({ paddingTopSafeArea: value });
   }
 
+  /** The padding below the content, in pixels. */
   padB(value: number): this {
     return this.layout({ paddingBottom: value });
   }
 
+  /** The padding below the content plus the screen's bottom safe area. */
   padBSafeArea(value: number): this {
     return this.layout({ paddingBottomSafeArea: value });
   }
 
+  /** The padding left of the content, in pixels. */
   padL(value: number): this {
     return this.layout({ paddingLeft: value });
   }
 
+  /** The padding right of the content, in pixels. */
   padR(value: number): this {
     return this.layout({ paddingRight: value });
   }
@@ -1070,23 +1109,27 @@ export class Widget extends WidgetNode {
     return this.layout({ margin: { ...current, top: value, bottom: value } });
   }
 
+  /** The margin above the widget, in pixels. */
   mT(value: number): this {
     const current = this.state.layout.margin ?? insets(0);
     return this.layout({ margin: { ...current, top: value } });
   }
 
+  /** The margin right of the widget (pixels, or a length). */
   mR(value: LengthValue): this {
     if (typeof value !== "number") return this.layout({ marginRight: length(value) });
     const current = this.state.layout.margin ?? insets(0);
     return this.layout({ margin: { ...current, right: value }, marginRight: undefined });
   }
 
+  /** The margin left of the widget (pixels, or a length). */
   mL(value: LengthValue): this {
     if (typeof value !== "number") return this.layout({ marginLeft: length(value) });
     const current = this.state.layout.margin ?? insets(0);
     return this.layout({ margin: { ...current, left: value }, marginLeft: undefined });
   }
 
+  /** The margin below the widget, in pixels. */
   mB(value: number): this {
     const current = this.state.layout.margin ?? insets(0);
     return this.layout({ margin: { ...current, bottom: value } });
@@ -1097,6 +1140,7 @@ export class Widget extends WidgetNode {
     return this.layout({ wrap: true });
   }
 
+  /** Lays the children out in a grid of this many equal columns. */
   gridCols(value: number): this {
     return this.layout({
       mode: "grid",
@@ -1108,10 +1152,7 @@ export class Widget extends WidgetNode {
     });
   }
 
-  cols(value: number): this {
-    return this.gridCols(value);
-  }
-
+  /** Lays the children out in a grid of as many columns as fit, each at least this wide. */
   gridAutoColumns(minWidth: number): this {
     return this.layout({
       mode: "grid",
@@ -1123,6 +1164,7 @@ export class Widget extends WidgetNode {
     });
   }
 
+  /** Lays the children out in a grid of as many fixed-width columns as fit. */
   gridAutoFill(columnWidth: number): this {
     return this.layout({
       mode: "grid",
@@ -1134,6 +1176,7 @@ export class Widget extends WidgetNode {
     });
   }
 
+  /** Lays the children out in a grid with these column widths (`fr(1)`, `px(80)`…). */
   gridTracks(tracks: readonly Length[]): this {
     return this.layout({
       mode: "grid",
@@ -1145,6 +1188,7 @@ export class Widget extends WidgetNode {
     });
   }
 
+  /** Lines the children up on the parent grid's columns. */
   subgridColumns(): this {
     return this.layout({
       mode: "grid",
@@ -1156,14 +1200,17 @@ export class Widget extends WidgetNode {
     });
   }
 
+  /** Follows a signal with the grid's column widths. */
   bindGridTracks(tracks: ReadSignal<readonly Length[]>): this {
     return this.own(effect(() => this.gridTracks(tracks.get())));
   }
 
+  /** The grid's row heights (`px(24)`, `fr(1)`…). */
   gridRows(tracks: readonly Length[]): this {
     return this.layout({ mode: "grid", rowTracks: [...tracks] });
   }
 
+  /** The height of rows the grid makes as it needs them. */
   gridAutoRows(value: LengthValue | "min-content" | "max-content"): this {
     return this.layout({
       mode: "grid",
@@ -1171,6 +1218,7 @@ export class Widget extends WidgetNode {
     });
   }
 
+  /** How many grid columns the widget spans. */
   colSpan(value: number): this {
     return this.layout({ columnSpan: value });
   }
@@ -1190,10 +1238,12 @@ export class Widget extends WidgetNode {
     return this.layout({ overflowX: "auto", overflowY: "auto" });
   }
 
+  /** Hides whatever overflows the widget's box. */
   clip(): this {
     return this.layout({ overflowX: "hidden", overflowY: "hidden" });
   }
 
+  /** Skips laying out and drawing the widget while it is off screen, reserving this size for it (long lists). */
   contentVisibility(width: number, height: number): this {
     return this.layout({
       contentVisibility: "auto",
@@ -1202,6 +1252,7 @@ export class Widget extends WidgetNode {
     });
   }
 
+  /** Keeps the widget's layout from affecting the rest of the page (a performance hint). */
   containLayout(): this {
     return this.layout({ containLayout: true });
   }
@@ -1212,18 +1263,22 @@ export class Widget extends WidgetNode {
     return this.layout({ pageBreakBefore: on });
   }
 
+  /** Lets the user drag the widget's corner to resize it: "none", "horizontal", "vertical" or "both". */
   resize(value: "none" | "horizontal" | "vertical" | "both"): this {
     return this.layout({ resize: value });
   }
 
+  /** Keeps the widget's width divided by its height at this ratio. */
   aspectRatio(value: number): this {
     return this.layout({ aspectRatio: value });
   }
 
+  /** The widget's stacking order among its siblings (higher draws on top). */
   z(value: number): this {
     return this.layout({ zIndex: value });
   }
 
+  /** Keeps the widget stuck this far from the top of its scrolling container as it scrolls. */
   sticky(top = 0): this {
     return this.layout({ stickyTop: top });
   }
@@ -1264,18 +1319,17 @@ export class Widget extends WidgetNode {
     return this.border(transparentColor(), 0);
   }
 
-  borderNone(): this {
-    return this.noBorder();
-  }
-
+  /** Whether the children wrap onto more rows ("wrap") or stay on one ("nowrap"). */
   flexWrap(value: "wrap" | "nowrap"): this {
     return this.layout({ wrap: value === "wrap" });
   }
 
+  /** A border along the top edge: its colour, width and pattern ("solid", "dashed" or "dotted"). */
   borderTop(color: Color, width = 1, pattern: "solid" | "dashed" | "dotted" = "solid"): this {
     return this.paint({ borderTop: { color: colorPaint(color), width, pattern } });
   }
 
+  /** A border along the right edge: its colour, width and pattern. */
   borderRight(color: Color, width = 1, pattern: "solid" | "dashed" | "dotted" = "solid"): this {
     return this.paint({ borderRight: { color: colorPaint(color), width, pattern } });
   }
@@ -1295,14 +1349,17 @@ export class Widget extends WidgetNode {
     );
   }
 
+  /** A border along the bottom edge: its colour, width and pattern. */
   borderBottom(color: Color, width = 1, pattern: "solid" | "dashed" | "dotted" = "solid"): this {
     return this.paint({ borderBottom: { color: colorPaint(color), width, pattern } });
   }
 
+  /** A border along the left edge: its colour, width and pattern. */
   borderLeft(color: Color, width = 1, pattern: "solid" | "dashed" | "dotted" = "solid"): this {
     return this.paint({ borderLeft: { color: colorPaint(color), width, pattern } });
   }
 
+  /** An outline outside the border (not taking space): its colour, width, offset and pattern. */
   outline(
     color: Color,
     width = 2,
@@ -1312,6 +1369,7 @@ export class Widget extends WidgetNode {
     return this.paint({ outline: { color: colorPaint(color), width, offset, pattern } });
   }
 
+  /** Removes the outline (a focus ring included). */
   noOutline(): this {
     return this.paint({ outline: "none" });
   }
@@ -1330,34 +1388,40 @@ export class Widget extends WidgetNode {
     return this.own(effect(() => this.paint({ shadows: shadowPaint(value.get()) })));
   }
 
+  /** Moves the widget by this much as it is drawn (pixels or lengths), without changing its layout. */
   translate(x: number | Length, y: number | Length): this {
     return this.paint({
       transform: { ...this.state.paint.transform, translateX: x, translateY: y },
     });
   }
 
+  /** The point the widget scales and rotates about. */
   transformOrigin(x: "left" | "center" | "right", y: "top" | "center" | "bottom"): this {
     return this.paint({
       transform: { ...this.state.paint.transform, originX: x, originY: y },
     });
   }
 
+  /** Scales the widget as it is drawn (1: its size), without changing its layout. */
   scale(x: number, y = x): this {
     return this.paint({ transform: { ...this.state.paint.transform, scaleX: x, scaleY: y } });
   }
 
+  /** Rotates the widget as it is drawn, in degrees clockwise. */
   rotate(degrees: number): this {
     return this.paint({
       transform: { ...this.state.paint.transform, rotateDegrees: degrees },
     });
   }
 
+  /** Turns the widget about its vertical axis, in degrees (a card flip). */
   rotateY(degrees: number): this {
     return this.paint({
       transform: { ...this.state.paint.transform, rotateYDegrees: degrees },
     });
   }
 
+  /** Animates changes to these properties over `durationMs`, with an easing. */
   motion(
     properties: readonly MotionProperty[],
     durationMs: number,
@@ -1367,14 +1431,17 @@ export class Widget extends WidgetNode {
     return this.paint({ motion: { properties, durationMs, easing, delayMs } });
   }
 
+  /** Scrolls the widget's content sideways in a loop, in `steps` jumps per `durationMs`. */
   marquee(durationMs: number, steps: number): this {
     return this.paint({ animation: { kind: "marquee", durationMs, steps } });
   }
 
+  /** Fades the widget in and out in a loop (a waiting light). */
   pulse(durationMs = 1600): this {
     return this.paint({ animation: { kind: "pulse", durationMs } });
   }
 
+  /** Pulses the widget to draw the eye (a taskbar button asking for attention). */
   attentionPulse(durationMs = 1400): this {
     return this.paint({ animation: { kind: "attention", durationMs } });
   }
@@ -1412,10 +1479,12 @@ export class Widget extends WidgetNode {
     return this.paint({ background: colorPaint(value) });
   }
 
+  /** Paints the widget's background as card-table felt. */
   feltSurface(): this {
     return this.paint({ texture: "felt" });
   }
 
+  /** Paints the widget's background as a transparency checkerboard. */
   checkerboardSurface(): this {
     return this.paint({ texture: "checkerboard" });
   }
@@ -1455,10 +1524,12 @@ export class Widget extends WidgetNode {
     return this.paint({ colorScheme: mode ?? undefined });
   }
 
+  /** Follows a signal with the colour scheme the widget paints in (see `colorScheme`). */
   bindColorScheme(mode: ReadSignal<"light" | "dark" | null>): this {
     return this.own(effect(() => this.colorScheme(mode.get())));
   }
 
+  /** Hides the widget ("hidden") while keeping its space, or shows it ("visible"). */
   visibility(value: "visible" | "hidden"): this {
     return this.paint({ visibility: value });
   }
@@ -1565,6 +1636,7 @@ export class Widget extends WidgetNode {
     return this.own(effect(() => this.opacity(value.get())));
   }
 
+  /** Brightens (above 1) or darkens (below 1) how the widget is drawn. */
   brightness(value: number): this {
     return this.paint({ brightness: value });
   }
@@ -1573,6 +1645,7 @@ export class Widget extends WidgetNode {
     return this.own(effect(() => this.paint({ brightness: value.get() })));
   }
 
+  /** Blurs what shows through behind the widget, by this many pixels (frosted glass). */
   backdropBlur(value: number): this {
     return this.paint({ backdropBlur: value });
   }
@@ -1602,6 +1675,7 @@ export class Widget extends WidgetNode {
     return this.own(effect(() => this.weight(value.get())));
   }
 
+  /** Sets the text in the desktop's UI face. */
   uiFont(): this {
     return this.paint({ typography: { ...this.state.paint.typography, family: "ui" } });
   }
@@ -1673,30 +1747,37 @@ export class Widget extends WidgetNode {
     return new Font(name, size, bold, t.italic === true, t.underline === true);
   }
 
+  /** Sets the text in the classic monospace face. */
   classicMono(): this {
     return this.paint({ typography: { ...this.state.paint.typography, family: "classic-mono" } });
   }
 
+  /** Sets the text in the serif face. */
   serif(): this {
     return this.paint({ typography: { ...this.state.paint.typography, family: "serif" } });
   }
 
+  /** Sets the text in the display face (headlines). */
   displayFont(): this {
     return this.paint({ typography: { ...this.state.paint.typography, family: "display" } });
   }
 
+  /** Sets the text in the Workbench face. */
   workbenchFont(): this {
     return this.paint({ typography: { ...this.state.paint.typography, family: "workbench" } });
   }
 
+  /** Sets the text in the technical face. */
   technicalFont(): this {
     return this.paint({ typography: { ...this.state.paint.typography, family: "technical" } });
   }
 
+  /** Sets the text in the chat face. */
   chatFont(): this {
     return this.paint({ typography: { ...this.state.paint.typography, family: "chat" } });
   }
 
+  /** A shadow behind the text: its colour, offset and blur, in pixels. */
   textShadow(color: Color, offsetX = 0, offsetY = 2, blur = 0): this {
     return this.paint({
       typography: {
@@ -1706,6 +1787,7 @@ export class Widget extends WidgetNode {
     });
   }
 
+  /** Sets the text in the handwriting face. */
   handwritingFont(): this {
     return this.paint({ typography: { ...this.state.paint.typography, family: "handwriting" } });
   }
@@ -1726,10 +1808,12 @@ export class Widget extends WidgetNode {
     return this.textAlign(value);
   }
 
+  /** Shows the text in capitals. */
   uppercase(): this {
     return this.paint({ typography: { ...this.state.paint.typography, uppercase: true } });
   }
 
+  /** Extra space between letters, in multiples of the text size ("inherit": the parent's). */
   letterSpacing(value: number | "inherit"): this {
     return this.paint({ typography: { ...this.state.paint.typography, letterSpacing: value } });
   }
@@ -1817,6 +1901,7 @@ export class Widget extends WidgetNode {
     return this.#stateStyle("focusWithin", style);
   }
 
+  /** The height of a line of text: a multiple of the text size, a length, or a CSS value. */
   lineHeight(value: number | Length | string): this {
     return this.paint({
       typography: {
@@ -1844,18 +1929,22 @@ export class Widget extends WidgetNode {
     });
   }
 
+  /** Keeps the text's spaces and line breaks, and does not wrap it. */
   pre(): this {
     return this.paint({ typography: { ...this.state.paint.typography, pre: true } });
   }
 
+  /** Keeps the text's line breaks but runs of spaces collapse; it wraps. */
   preLine(): this {
     return this.paint({ typography: { ...this.state.paint.typography, preLine: true } });
   }
 
+  /** Keeps the text's spaces and line breaks, and wraps it. */
   preWrap(): this {
     return this.paint({ typography: { ...this.state.paint.typography, preWrap: true } });
   }
 
+  /** How long words break at the edge: "normal", "break-all" or "break-word". */
   wordBreak(value: "normal" | "break-all" | "break-word"): this {
     return this.paint({ typography: { ...this.state.paint.typography, wordBreak: value } });
   }
@@ -1865,6 +1954,7 @@ export class Widget extends WidgetNode {
     return this.paint({ typography: { ...this.state.paint.typography, vertical: true } });
   }
 
+  /** Draws digits at one width, so columns of numbers line up. */
   tabularNums(): this {
     return this.paint({ typography: { ...this.state.paint.typography, tabularNumbers: true } });
   }
@@ -1895,6 +1985,7 @@ export class Widget extends WidgetNode {
     );
   }
 
+  /** Lets the text wrap inside any word when it must. */
   wrapAnywhere(): this {
     return this.paint({ typography: { ...this.state.paint.typography, wrapAnywhere: true } });
   }
@@ -1914,6 +2005,7 @@ export class Widget extends WidgetNode {
     );
   }
 
+  /** The pointer's look over the widget. */
   cursor(
     value:
       | "default"
@@ -1938,26 +2030,32 @@ export class Widget extends WidgetNode {
     return this.paint({ cursor: value });
   }
 
+  /** A pointer drawn from an image over the widget: its address, the hotspot (the pixel that points) and a fallback look. */
   cursorImage(
     image: string,
-    hotspot: readonly [number, number] = [0, 0],
+    hotspotX = 0,
+    hotspotY = 0,
     fallback: "default" | "pointer" = "default",
   ): this {
-    return this.paint({ cursor: { image, hotspot, fallback } });
+    return this.paint({ cursor: { image, hotspot: [hotspotX, hotspotY], fallback } });
   }
 
+  /** Lets presses pass through the widget to what is under it. */
   noPointer(): this {
     return this.paint({ pointerEvents: "none" });
   }
 
+  /** Whether the widget takes presses ("auto") or lets them through ("none"). */
   pointerEvents(value: "auto" | "none"): this {
     return this.paint({ pointerEvents: value });
   }
 
+  /** What a finger on the widget does by itself: "auto" (scroll and zoom), "none" (nothing: the widget handles it) or "manipulation" (scroll, no zoom). */
   touchAction(value: "auto" | "none" | "manipulation"): this {
     return this.paint({ touchAction: value });
   }
 
+  /** Stops the user selecting the widget's text. */
   noSelect(): this {
     return this.paint({ userSelect: "none" });
   }
@@ -2007,30 +2105,37 @@ export class Widget extends WidgetNode {
     return this.interactions({ dragBlock: true });
   }
 
+  /** Lets the user select and copy the widget's text. */
   selectable(): this {
     return this.paint({ userSelect: "text" });
   }
 
+  /** Scales the widget's pictures up in sharp pixels. */
   pixelated(): this {
     return this.imageRendering("pixelated");
   }
 
+  /** How pictures scale: "auto" (smoothly), "pixelated" or "crisp-edges". */
   imageRendering(value: "auto" | "pixelated" | "crisp-edges"): this {
     return this.paint({ imageRendering: value });
   }
 
+  /** How a picture fits its box: "contain", "cover", "fill", "none" or "scale-down". */
   objectFit(value: "contain" | "cover" | "fill" | "none" | "scale-down"): this {
     return this.paint({ objectFit: value });
   }
 
+  /** Hints that the widget's transform will animate, so it is drawn on its own layer. */
   willChange(value: "transform"): this {
     return this.paint({ willChange: value });
   }
 
+  /** Shows the widget only where this image is opaque (null: no mask). */
   mask(url: string | null): this {
     return this.paint({ maskImage: url ?? undefined });
   }
 
+  /** Gives the widget's scrollbars the thin look. */
   thinScrollbar(): this {
     return this.paint({ scrollbar: "thin" });
   }
@@ -2042,6 +2147,7 @@ export class Widget extends WidgetNode {
     return this.paint({ scrollbars: "thin" });
   }
 
+  /** Hides the widget's scrollbars (it still scrolls). */
   hideScrollbar(): this {
     return this.paint({ scrollbar: "none" });
   }
@@ -2163,6 +2269,7 @@ export class Widget extends WidgetNode {
     return this.semantics({ inert: on });
   }
 
+  /** Follows a signal with whether the widget is inert (see `inert`). */
   bindInert(value: ReadSignal<boolean>): this {
     return this.own(effect(() => this.inert(value.get())));
   }
@@ -2458,6 +2565,7 @@ export class Widget extends WidgetNode {
     });
   }
 
+  /** A pointer entered, moved over, pressed, released or left the widget. */
   onPointer(handler: (sample: PointerSample) => WidgetEventResponse | void): this {
     return this.onPointerEvent(handler);
   }
@@ -2701,6 +2809,7 @@ export class Widget extends WidgetNode {
     return this;
   }
 
+  /** A pointer pressed the widget: which button, where, and the modifier keys. */
   onPointerPress(
     handler: (sample: PointerPressSample) => WidgetEventResponse | void | Promise<void>,
   ): this {
@@ -2743,6 +2852,7 @@ export class Widget extends WidgetNode {
     return this.onResizeEvent(handler);
   }
 
+  /** Calls `onShow` when the widget scrolls into view within `root` (by `marginPx`) and `onHide` when it leaves. */
   observeVisibility(root: Widget, marginPx: number, onShow: () => void, onHide: () => void): this {
     this.onVisibilityEvent((event) => {
       if (event.visible) onShow();
@@ -2751,6 +2861,7 @@ export class Widget extends WidgetNode {
     return this.interactions({ visibility: { root: root.id, marginPx } });
   }
 
+  /** Something is being dragged over the widget, or was dropped on it. */
   onDrag(handler: (sample: DragSample) => WidgetEventResponse | void): this {
     return this.onDragEvent(handler);
   }

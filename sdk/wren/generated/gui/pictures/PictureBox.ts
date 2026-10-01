@@ -5,14 +5,14 @@ import { ctor, defineClass, event, method, prop } from "../../../bindings/define
 import { t } from "../../../bindings/types.ts";
 import { Color } from "../../std/color/Color.ts";
 import { PictureBoxPaintEvent } from "./PictureBoxPaintEvent.ts";
-import { Widget } from "./Widget.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const PictureBox = defineClass("PictureBox", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.PictureBox",
+  module: "gui/pictures",
+  wire: "gui/pictures.PictureBox",
   description:
     "A picture, a surface to draw on and a container for other widgets. The drawing calls use the pen (`penColor`, `penWidth`, `textSize`) unless given a colour; `drawText` writes at the pen's position and moves it a line down. `onPaint` asks for the drawing when the box is first laid out, whenever it changes size, and on `refresh()`.",
-  docs: '```wren\nimport "gui/toolkit" for PictureBox\nimport "std/color" for Color\nvar board = PictureBox.new()\nboard.line(0, 0, 40, 40).fillCircle(20, 20, 6, Color.accent).drawText("Hi")\nSystem.print(board.penY) //> 57\n```',
+  docs: '```wren\nimport "gui/pictures" for PictureBox\nimport "std/color" for Color\nvar board = PictureBox.new()\nboard.line(0, 0, 40, 40).fillCircle(20, 20, 6, Color.accent).drawText("Hi")\nSystem.print(board.penY) //> 57\n```',
   extends: Widget,
   constructors: { new: ctor({}, "Makes an empty picture box with a border.", { host: true }) },
   props: {

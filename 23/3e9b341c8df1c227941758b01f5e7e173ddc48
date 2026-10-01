@@ -1,0 +1,166 @@
+apps/wrench/view.test.ts
+  s_03f55032fe79e5::t_0813f8f1b37ae1 400
+  s_03f55032fe79e5::t_42f7096578cc11 25-26
+sdk/system/awareness/internal/activity.ts
+  s_03f55032fe79e5::t_42f7096578cc11 11,46
+shell/taskbar/task-buttons.ts
+  s_03f55032fe79e5::t_0813f8f1b37ae1 59
+  s_03f55032fe79e5::t_42f7096578cc11 90,102,146,168,283,286,527,634
+apps/slide/view.test.ts
+  s_03f55032fe79e5::t_0813f8f1b37ae1 5
+  s_03f55032fe79e5::t_42f7096578cc11 11
+shell/taskbar/window-identity.test.ts
+  s_03f55032fe79e5::t_0813f8f1b37ae1 5
+  s_03f55032fe79e5::t_42f7096578cc11 10,12,23,35,42,49,56
+sdk/platform/renderer/skia-paper-appearance.test.ts
+  s_03f55032fe79e5::t_c3cee1f8c8e5fe 171-175,179-180,201-205
+  s_03f55032fe79e5::t_42f7096578cc11 12,69,71,194
+scripts/render-calc.mjs
+  s_03f55032fe79e5::t_0813f8f1b37ae1 23
+  s_03f55032fe79e5::t_42f7096578cc11 175,177,295,308
+  s_03f55032fe79e5::t_c3cee1f8c8e5fe 300-305
+sdk/wren/app-dispatch.ts
+  s_03f55032fe79e5::t_42f7096578cc11 142,160-162,255,270,273,354,675
+sdk/platform/renderer/skia-slider.test.ts
+  s_03f55032fe79e5::t_42f7096578cc11 15,199-200,202,205,256-257,259-260
+apps/help/reference.test.ts
+  s_03f55032fe79e5::t_72e585439d9109 142,149-150
+sdk/platform/renderer/skia-scroll.test.ts
+  s_03f55032fe79e5::t_42f7096578cc11 22,63,65
+sdk/gui/internal/widgets/dock-layout.ts
+  s_03f55032fe79e5::t_42f7096578cc11 80,2008
+apps/machines/view.test.ts
+  s_03f55032fe79e5::t_0813f8f1b37ae1 6
+  s_03f55032fe79e5::t_42f7096578cc11 12
+sdk/platform/renderer/scene-layout.test.ts
+  s_03f55032fe79e5::t_42f7096578cc11 17,340-341,348,353-354,356,360,382,388,391-392,443,451,458,463-464,471,473,478
+  s_03f55032fe79e5::t_c3cee1f8c8e5fe 379-381,384-386
+apps/butler/tools.ts
+  s_03f55032fe79e5::t_42f7096578cc11 56
+sdk/system/windows/internal/deferred-window-reveals.test.ts
+  s_03f55032fe79e5::t_42f7096578cc11 6,24-25,29-30
+apps/machines/settings-view.test.ts
+  s_03f55032fe79e5::t_0813f8f1b37ae1 6
+  s_03f55032fe79e5::t_42f7096578cc11 12
+shell/taskbar/task-preview.ts
+  s_03f55032fe79e5::t_0813f8f1b37ae1 23
+  s_03f55032fe79e5::t_42f7096578cc11 139
+sdk/system/apps.ts
+  s_03f55032fe79e5::t_42f7096578cc11 366,598,905-906,918,1008
+  s_03f55032fe79e5::t_c3cee1f8c8e5fe 980-981
+sdk/system/windows/internal/semantic-window.ts
+  s_03f55032fe79e5::t_42f7096578cc11 8,30,40,49
+sdk/gui/internal/window-system.ts
+  s_03f55032fe79e5::t_0813f8f1b37ae1 1-6
+scripts/renderer/single-window-policy.ts
+  s_03f55032fe79e5::t_c3cee1f8c8e5fe 43-47
+  s_03f55032fe79e5::t_0813f8f1b37ae1 3
+  s_03f55032fe79e5::t_42f7096578cc11 14,40,58,65,71
+sdk/gui/internal/widgets/window.test.ts
+  s_03f55032fe79e5::t_c3cee1f8c8e5fe 202-206,568-573
+  s_03f55032fe79e5::t_42f7096578cc11 15,190,201,227,236,241,257,332,365,369,382,396,412-413,421,461,467,486,522,532,567,576,579-580,582-583,585-587,596-597,599,603,607,634,646-647,656,664-665,679,699,701,703,705,707,709,719-720,758,761,786,791,793,796,798,801,816,853
+apps/terminal/index.ts
+  s_03f55032fe79e5::t_42f7096578cc11 172,177
+sdk/system/documents.ts
+  s_03f55032fe79e5::t_9a4eaa3267fd86 218
+  s_03f55032fe79e5::t_42f7096578cc11 77,314,461,555,593,852
+  s_03f55032fe79e5::t_4b3bfafada51c7 54,219
+sdk/system/windows/mount.ts
+  s_03f55032fe79e5::t_4b3bfafada51c7 261
+  s_03f55032fe79e5::t_42f7096578cc11 588,593,693,714,726,810,929,977,981
+  s_03f55032fe79e5::t_9a4eaa3267fd86 709,819
+  s_03f55032fe79e5::t_c3cee1f8c8e5fe 823-830
+apps/buzz/buddy-list-view.test.ts
+  s_03f55032fe79e5::t_42f7096578cc11 14
+  s_03f55032fe79e5::t_0813f8f1b37ae1 8
+sdk/wren/generated/gui/toolkit/Window.ts
+  s_03f55032fe79e5::t_4b8d6d9d7f88aa 347
+apps/calc/skia-renderer.test.ts
+  s_03f55032fe79e5::t_42f7096578cc11 82,194,198,251,259,263,268,305,324,340,347,377,383,488,499,512,515-516,564,571,580,586,588,598,615,621,631,634,657,664,677,679,688,691
+  s_03f55032fe79e5::t_0813f8f1b37ae1 17,81,255-257,264-266,525-529,605-608
+apps/wine/wine-worker-shell.ts
+  s_03f55032fe79e5::t_42f7096578cc11 555,557,585
+  s_03f55032fe79e5::t_c3cee1f8c8e5fe 615
+sdk/system/windows.ts
+  s_03f55032fe79e5::t_c3cee1f8c8e5fe 443-445,493-495
+  s_03f55032fe79e5::t_42f7096578cc11 36,514,572
+sdk/system/windows/internal/activation.test.ts
+  s_03f55032fe79e5::t_42f7096578cc11 7,421,423
+  s_03f55032fe79e5::t_c3cee1f8c8e5fe 368-369
+sdk/wren/droplets.ts
+  s_03f55032fe79e5::t_42f7096578cc11 73,247
+.claude/rules/platform-layering.md
+  s_03f55032fe79e5::t_630fdce4b3b5e3 170-174
+docs/wren/SIGNATURES.md
+  s_03f55032fe79e5::t_4b8d6d9d7f88aa 3671
+.claude/rules/workers.md
+  s_03f55032fe79e5::t_630fdce4b3b5e3 102
+apps/stickies/stickies-window.ts
+  s_03f55032fe79e5::t_42f7096578cc11 134
+sdk/wren/runtime/made-app.ts
+  s_03f55032fe79e5::t_42f7096578cc11 43,227
+sdk/platform/renderer/skia-progress.test.ts
+  s_03f55032fe79e5::t_42f7096578cc11 16,238,255,262,270,281,289,298
+shell/taskbar/window-identity.ts
+  s_03f55032fe79e5::t_42f7096578cc11 15-19,33
+  s_03f55032fe79e5::t_0813f8f1b37ae1 2
+apps/buzz/dialogs.test.ts
+  s_03f55032fe79e5::t_0813f8f1b37ae1 12
+  s_03f55032fe79e5::t_42f7096578cc11 18
+shell/taskbar/show-desktop.ts
+  s_03f55032fe79e5::t_42f7096578cc11 30,68
+  s_03f55032fe79e5::t_0813f8f1b37ae1 13
+sdk/system/windows/toolkit-app.ts
+  s_03f55032fe79e5::t_42f7096578cc11 32,169
+docs/wren/declarations/gui/toolkit.wren
+  s_03f55032fe79e5::t_4b8d6d9d7f88aa 2855-2857
+apps/sheet/view.test.ts
+  s_03f55032fe79e5::t_0813f8f1b37ae1 7
+  s_03f55032fe79e5::t_42f7096578cc11 13
+apps/text/view.test.ts
+  s_03f55032fe79e5::t_0813f8f1b37ae1 6
+  s_03f55032fe79e5::t_42f7096578cc11 12
+shell/taskbar/context-menu.ts
+  s_03f55032fe79e5::t_42f7096578cc11 20
+  s_03f55032fe79e5::t_0813f8f1b37ae1 12
+apps/archiver/view.test.ts
+  s_03f55032fe79e5::t_0813f8f1b37ae1 8
+  s_03f55032fe79e5::t_42f7096578cc11 14
+.claude/rules/gui-apps.md
+  s_03f55032fe79e5::t_630fdce4b3b5e3 379-383
+sdk/system/documents/internal/doc-export.ts
+  s_03f55032fe79e5::t_42f7096578cc11 30,62
+apps/stickies/index.ts
+  s_03f55032fe79e5::t_42f7096578cc11 432
+sdk/system/documents/internal/document-history.ts
+  s_03f55032fe79e5::t_42f7096578cc11 51,134,157,355
+sdk/gui/internal/widgets/window.ts
+  s_03f55032fe79e5::t_42f7096578cc11 1060-1064,1066-1068
+  s_03f55032fe79e5::t_c8d25b62d94588 240-244,271
+  s_03f55032fe79e5::t_813e46a91f530c 140-143,145-209,245-270,274-275,363,368,690,694,698,708,749,768,772,841,859,929,934,938,966,992,996,1002,1011,1037,1090,1171,1180,1185
+sdk/gui/internal/widgets/dock-layout.test.ts
+  s_03f55032fe79e5::t_42f7096578cc11 38,1155,1168
+apps/scribe/index.ts
+  s_03f55032fe79e5::t_42f7096578cc11 95
+sdk/system/windows/internal/cluster.ts
+  s_03f55032fe79e5::t_42f7096578cc11 9,271
+sdk/system/windows/internal/index.ts
+  s_03f55032fe79e5::t_42f7096578cc11 31,402-405,410,412,416,474-475,483,486,527-528
+  s_03f55032fe79e5::t_c3cee1f8c8e5fe 373
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "233e9b341c8df1c227941758b01f5e7e173ddc48",
+  "prompts": {},
+  "sessions": {
+    "s_03f55032fe79e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a4aab00d-93b6-43b2-84e8-39b6e83f181d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

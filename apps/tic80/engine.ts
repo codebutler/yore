@@ -48,6 +48,7 @@ import { onGlobalPointerStream, type PointerSample } from "../../sdk/platform/in
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import type { Canvas } from "../../sdk/gui/toolkit.ts";
 import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
+import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
 
 const WORKER_URL = new URL("./tic80-worker.ts", import.meta.url);
 const BASE = new URL("../../", import.meta.url).href;
@@ -90,7 +91,7 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
     // The canvas surface is handed off whole: TIC-80 renders into the
     // transferred OffscreenCanvas inside the worker, so this thread needs the
     // element only for input coordinates and focus, never a 2d context.
-    const transfer = host.transferToWorker(240, 136);
+    const transfer = transferCanvasToWorker(host, 240, 136);
     const worker = new Worker(WORKER_URL);
     const cleanups: Dispose[] = [];
 
@@ -176,7 +177,7 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
           readyResolve();
           break;
         case "frame":
-          host.workerFrameCommitted();
+          commitCanvasWorkerFrame(host);
           break;
         case "console-ready":
           consoleReadyResolve();

@@ -24,6 +24,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { formatBytes, PERF_FRAME_BUF, type PerfSample, type PerfNumbers } from "./store.ts";
 import { startPerfMonitor } from "./sys-driver.ts";
+import { bindCanvasScene } from "../../sdk/gui/canvas-surface.ts";
 
 const FRAME_BUF = PERF_FRAME_BUF;
 const CPU_MAX_MS = 50;
@@ -151,22 +152,26 @@ function buildPanel(
   sparkScene: ReadSignal<readonly CanvasPrimitive[]>,
 ): PerfPanel {
   // .mon-perf-vmeter / .mon-perf-spark — accent-.06 face, accent-.2 border.
-  const vmeter = new Canvas()
-    .w(72)
-    .h(96)
-    .boxBorder()
-    .background(accent(0.06))
-    .border(accent(0.2))
-    .backing(72, 96)
-    .bindScene(meter);
-  const spark = new Canvas()
-    .wFull()
-    .h(96)
-    .boxBorder()
-    .background(accent(0.06))
-    .border(accent(0.2))
-    .backing(320, 96)
-    .bindScene(sparkScene);
+  const vmeter = bindCanvasScene(
+    new Canvas()
+      .w(72)
+      .h(96)
+      .boxBorder()
+      .background(accent(0.06))
+      .border(accent(0.2))
+      .backing(72, 96),
+    meter,
+  );
+  const spark = bindCanvasScene(
+    new Canvas()
+      .wFull()
+      .h(96)
+      .boxBorder()
+      .background(accent(0.06))
+      .border(accent(0.2))
+      .backing(320, 96),
+    sparkScene,
+  );
   // .mon-perf-row — 72px meter track + 1fr spark.
   const row = new Box()
     .gridTracks([px(72), fr(1)])

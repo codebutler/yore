@@ -24,6 +24,7 @@ import { Box, Canvas, Label, hexColor as hex, rgbColor as rgb } from "../../sdk/
 import { prefersDark } from "../../sdk/gui/color-scheme.ts";
 import { createGame, stepGame, renderGame } from "./game.ts";
 import { play as playFx } from "./sounds.ts";
+import { canvasScene } from "../../sdk/gui/canvas-surface.ts";
 
 const W = 512;
 const H = 342;
@@ -60,7 +61,7 @@ export function createGliderDriver(container: Box, sink: GliderSink): GliderDriv
   container.child(stage);
   const canvasEl = new Canvas().w(W).h(H).pixelated().background(hex("#fff"));
   stage.child(canvasEl);
-  canvasEl.setBacking(W, H);
+  canvasEl.backing(W, H);
   // Rendering is retained by game.ts; no native canvas capability crosses this driver.
 
   const overlay = new Box()
@@ -192,7 +193,12 @@ export function createGliderDriver(container: Box, sink: GliderSink): GliderDriv
     lastT = now;
     if (!game) return;
     if (!paused) stepGame(game, dt, input, onPhaseChange, playFx);
-    canvasEl.scene(renderGame(game, W, H, prefersDark(container.requireEnvironment())), W, H);
+    canvasScene(
+      canvasEl,
+      renderGame(game, W, H, prefersDark(container.requireEnvironment())),
+      W,
+      H,
+    );
     syncHud();
   }
 

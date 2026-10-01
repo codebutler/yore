@@ -35,6 +35,7 @@ import {
   Style,
 } from "../../sdk/gui/toolkit.ts";
 import { prefersReducedMotion } from "../../sdk/gui/internal/motion-preference.ts";
+import { canvasScene } from "../../sdk/gui/canvas-surface.ts";
 
 type TrayView = {
   readonly icon: TrayIcon;
@@ -62,11 +63,9 @@ function glyphWidget(
     const image = pixels.get();
     if (image) {
       // A retained scene, not a blit: this runs before the canvas mounts.
-      return new Canvas()
-        .backing(image.width, image.height)
-        .w(size)
-        .h(size)
-        .scene([{ type: "pixels", pixels: image, origin: [0, 0] }]);
+      return canvasScene(new Canvas().backing(image.width, image.height).w(size).h(size), [
+        { type: "pixels", pixels: image, origin: [0, 0] },
+      ]);
     }
     const icon = source.get();
     if (typeof icon === "string") return new Icon(icon).w(size).h(size);

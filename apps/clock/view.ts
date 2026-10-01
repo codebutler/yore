@@ -26,6 +26,7 @@ import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { buildMonthGrid } from "./month-grid.ts";
 import { now } from "../../sdk/std/time.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
+import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
 
 const MONTHS = [
   "January",
@@ -120,7 +121,7 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
     .ariaLabel("Analog clock face");
   // The face draws in its painter worker (face-worker.ts): send it the time
   // and ask for a Paint each tick. Theme changes repaint without a tick.
-  const faceWorker = face.painterWorker(new URL("./face-worker.ts", import.meta.url));
+  const faceWorker = canvasPainterWorker(face, new URL("./face-worker.ts", import.meta.url));
   effect(() => {
     const d = time.get();
     faceWorker.post([d.getHours(), d.getMinutes(), d.getSeconds()]);

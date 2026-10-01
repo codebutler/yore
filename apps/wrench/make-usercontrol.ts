@@ -194,7 +194,7 @@ export function planMakeUserControl(
   });
   const imports = code
     .split("\n")
-    .filter((l) => /^import\s/.test(l) && !/^import "gui\/form"/.test(l));
+    .filter((l) => /^import\s/.test(l) && !l.startsWith('import "gui/form"'));
   const lineStart = (at: number) => code.lastIndexOf("\n", at - 1) + 1;
   const lineEnd = (at: number) => {
     const n = code.indexOf("\n", at);

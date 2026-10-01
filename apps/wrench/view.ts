@@ -115,7 +115,10 @@ import {
   hasMainRun,
   startupLabel,
   userControlsPlacing,
+  validateModuleName,
 } from "../../sdk/wren/runtime/project-model.ts";
+import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
+import { planMakeUserControl } from "./make-usercontrol.ts";
 import {
   wrenchKeyCommand,
   wrenchShortcut,
@@ -518,6 +521,99 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       ...(step !== null && step !== was ? [{ history: anchor, stepId: step, order: 1 }] : []),
     ]);
   }
+  /** Make UserControl… (F15.4): the selection becomes a new UserControl
+   *  placed where it was, as ONE undo step — the form's change in its
+   *  history, linked to the UserControl's existence (as setStartup links
+   *  the startup object). Refusals are shown with their reasons. */
+  async function makeUserControl(): Promise<void> {
+    const formId = untrack(() => project.activeForm.get());
+    const store = project.storeOf(formId);
+    const ids = untrack(() => store?.selection.get() ?? []);
+    if (!store || !ids.length || untrack(() => running.get() || project.readOnly.get())) return;
+    const p0 = untrack(() => project.project.get());
+    let n = 1;
+    while (validateModuleName(p0, "", `UserControl${n}`)) n++;
+    const name = await promptDialog("Name the new UserControl (its class):", {
+      title: "Make UserControl",
+      defaultValue: `UserControl${n}`,
+      okLabel: "Next",
+      parent: window,
+    });
+    if (name === null) return;
+    const p = untrack(() => project.project.get());
+    const result = planMakeUserControl(
+      untrack(() => types.get()),
+      p,
+      formId,
+      ids,
+      name.trim(),
+    );
+    if (!result.ok) {
+      await alertDialog(`It cannot be made:\n\n${result.reasons.map((r) => `• ${r}`).join("\n")}`, {
+        title: "Make UserControl",
+        parent: window,
+      });
+      return;
+    }
+    const { plan } = result;
+    const lines = [
+      `${plan.name} gets ${plan.controls.join(", ")}.`,
+      plan.handlers.length ? `Its handlers move with them: ${plan.handlers.join(", ")}.` : "",
+      plan.forwarded.length
+        ? `${p.forms.find((f) => f.id === formId)?.doc.form.name ?? "The form"}'s code goes through ${plan.instanceName}: ${plan.forwarded.map((f) => `${f.target} → ${plan.instanceName}.${f.name}`).join(", ")}.`
+        : "",
+    ].filter(Boolean);
+    const ok = await confirmDialog(lines.join("\n\n"), {
+      title: "Make UserControl",
+      okLabel: "Make",
+      parent: window,
+    });
+    if (!ok) return;
+    const label = `Make UserControl ${plan.name}`;
+    const codeBefore = untrack(() => store.doc.get().code);
+    const codeAfter = plan.project.forms.find((f) => f.id === formId)!.doc.code;
+    const was = lastStepId(store.history);
+    const refused = project.applyMadeUserControl(plan.project, formId, plan.unitId, label);
+    if (refused) {
+      opts.onRejected(refused);
+      return;
+    }
+    const step = lastStepId(store.history);
+    const unitDoc = plan.project.userControls.find((u) => u.id === plan.unitId)!.doc;
+    linked.link(label, [
+      {
+        value: {
+          get: () =>
+            untrack(() => project.userControls.get()).some((u) => u.id === plan.unitId) ? "1" : "",
+          set: (value) => {
+            if (value) project.putUserControl(plan.unitId, unitDoc);
+            else project.removeUserControl(plan.unitId);
+          },
+        },
+        before: "",
+        after: "1",
+        label: plan.name,
+        order: 0,
+      },
+      // The form's code is not in its model history (a Code tab keeps its
+      // own), so it joins by value, as a rename's closed files do.
+      {
+        value: {
+          get: () => untrack(() => store.doc.get().code),
+          set: (code) => store.setCode(code),
+        },
+        before: codeBefore,
+        after: codeAfter,
+        label: "Code",
+        order: 0,
+      },
+      ...(step !== null && step !== was
+        ? [{ history: store.history, stepId: step, order: 1 }]
+        : []),
+    ]);
+    store.selection.set([plan.instanceId]);
+  }
+  cx.action("make-usercontrol", () => void makeUserControl());
   cx.action("project-explorer", () => void dock.show("explorer").activatePanel("explorer"));
   // Shift+F12 / F2 in a declaration tab ask about the member on the caret's
   // line (references in the program; a rename is refused unless it is one
@@ -2564,6 +2660,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         disabled: running.get(),
       }),
       menuRow("View Code", "view-code", { icon: "script" }),
+      menuRow("Make UserControl…", "make-usercontrol", {
+        icon: "package",
+        disabled: running.get() || !store.selection.get().length,
+      }),
       new Menu("Properties").icon("settings-cog").onClick(() => {
         dock.show("properties").activatePanel("properties");
       }),

@@ -17,7 +17,12 @@ export const StatusBarDesign: DesignerControl = {
     width: 40,
     height: 16,
   },
-  container: "place",
+  container: "flow",
+  flow: {
+    direction: "row",
+    own: true,
+  },
+  slots: [],
   rows: [
     {
       key: "allowDrop",

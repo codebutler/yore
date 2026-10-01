@@ -94,7 +94,12 @@ export class SplitView extends Box {
   #currentPx: number | null = null;
   #currentRatio = 0.5;
 
-  /** Makes a split of two panes (empty boxes when none are given). */
+  /**
+   * Makes a split of two panes (empty boxes when none are given).
+   *
+   * @wren-slot paneA a First pane
+   * @wren-slot paneB b Second pane
+   */
   constructor(paneA: Widget = new Box(), paneB: Widget = new Box(), opts: SplitViewOptions = {}) {
     super();
     this.paneA = paneA;
@@ -188,6 +193,24 @@ export class SplitView extends Box {
   /** `showB()` that follows a signal. */
   bindShowB(source: ReadSignal<boolean>): this {
     return this.own(effect(() => this.showB(source.get())));
+  }
+
+  /**
+   * Puts the divider: the fixed pane's size in pixels, or in a ratio split
+   * pane A's share of the width (0 to 1). Dragging the divider moves it too.
+   *
+   * @wren-design label=Split_Position min=0
+   * @wren-default 160
+   */
+  position(value: number): this {
+    if (this.#mode === "px") this.#applyPx(value);
+    else this.#applyRatio(value);
+    return this;
+  }
+
+  /** Where the divider is (see `position`); null until it is placed or dragged. */
+  getPosition(): number | null {
+    return this.#mode === "px" ? this.#currentPx : this.#currentRatio;
   }
 
   /**

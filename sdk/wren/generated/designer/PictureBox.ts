@@ -18,6 +18,8 @@ export const PictureBoxDesign: DesignerControl = {
     height: 10,
   },
   container: "place",
+  flow: null,
+  slots: [],
   rows: [
     {
       key: "allowDrop",

@@ -45,6 +45,7 @@ export const DesignSurface = defineClass("DesignSurface", {
             locked: t.optional(t.bool),
             hidden: t.optional(t.bool),
             parent: t.optional(t.string),
+            slot: t.optional(t.string),
             container: t.optional(t.bool),
             flow: t.optional(
               t.record(
@@ -141,6 +142,7 @@ export const DesignSurface = defineClass("DesignSurface", {
               locked: t.optional(t.bool),
               hidden: t.optional(t.bool),
               parent: t.optional(t.string),
+              slot: t.optional(t.string),
               container: t.optional(t.bool),
               flow: t.optional(
                 t.record(
@@ -192,6 +194,7 @@ export const DesignSurface = defineClass("DesignSurface", {
                 locked: t.optional(t.bool),
                 hidden: t.optional(t.bool),
                 parent: t.optional(t.string),
+                slot: t.optional(t.string),
                 container: t.optional(t.bool),
                 flow: t.optional(
                   t.record(
@@ -232,6 +235,28 @@ export const DesignSurface = defineClass("DesignSurface", {
       { id: t.string, widget: t.handle(Widget) },
       t.void,
       "The widget of item `id` (the answer to `onItemNeeded`), replacing the one it had. It fills the item's rectangle.",
+      { fluent: true },
+    ),
+    itemSlot: method(
+      {
+        id: t.string,
+        name: t.string,
+        widget: t.handle(Widget),
+        flow: t.optional(
+          t.record(
+            {
+              direction: t.enum(["row", "column"]),
+              gap: t.num,
+              padding: t.num,
+              justify: t.enum(["start", "center", "end", "between", "around"]),
+              align: t.enum(["start", "center", "end", "stretch", "baseline"]),
+            },
+            "DesignFlow",
+          ),
+        ),
+      },
+      t.void,
+      "Makes `widget`, a part of item `id`'s content (a split's pane), the container its children with `slot: name` sit in: they are drawn inside it, their x/y in its frame, and a create or move dropped over it lands there (the change carries `slot`). `flow` says the widget lays them out itself (a toolbar), for the drop's insertion line. A child whose slot was not given sits in the item's first. `itemContent` clears an item's slots: give them again for the new content.",
       { fluent: true },
     ),
     selection: method(

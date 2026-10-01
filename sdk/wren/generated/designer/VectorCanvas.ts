@@ -18,6 +18,8 @@ export const VectorCanvasDesign: DesignerControl = {
     height: 30,
   },
   container: null,
+  flow: null,
+  slots: [],
   rows: [
     {
       key: "allowDrop",

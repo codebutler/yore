@@ -348,7 +348,18 @@ platform at boot. The document menu's Undo/Redo rows use them.
   renderer laid them out (measured). A create or move into a flow carries
   `index` (an insertion line shows where); a move out of one carries
   `positions` in the new frame; a flowed item's resize means only its size.
-  `flowIndex`/`flowInsertion` are the pure helpers. `grid(step)` + `showGrid(on)` + `snap(on)` are
+  `flowIndex`/`flowInsertion` are the pure helpers. **Slots (G2):**
+  `itemSlot(id, name, widget, flow?)` makes a widget INSIDE an item's
+  content (a SplitView's pane) the container its children with `slot: name`
+  sit in: their wrappers are attached into it, their x/y are in its frame,
+  and a create or move dropped over it carries `{ parent, slot }`. Pass
+  `flow` when the widget lays its children out itself (a Toolbar: the item
+  itself as slot `""`, no `flow` of the item's own). Internally each slot is
+  a measured, unselectable frame item, so hit-testing, drop targets and
+  insertion lines need no special case; `placed()` and every change report
+  only the caller's items. `itemContent` clears an item's slots (its
+  children wait in the item, never disposed with the old content) — give
+  them again for the new content. `grid(step)` + `showGrid(on)` + `snap(on)` are
   independent (dots can show while gestures land on any pixel; Alt always
   bypasses snap). A `hidden` item is not drawn, hit, swept by the marquee,
   given chrome or moved by a gesture, yet stays in the selection another view

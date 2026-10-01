@@ -18,6 +18,8 @@ export const AssistantCharacterDesign: DesignerControl = {
     height: 32,
   },
   container: null,
+  flow: null,
+  slots: [],
   rows: [
     {
       key: "allowDrop",

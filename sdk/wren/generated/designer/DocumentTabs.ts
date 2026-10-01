@@ -18,6 +18,8 @@ export const DocumentTabsDesign: DesignerControl = {
     height: 40,
   },
   container: null,
+  flow: null,
+  slots: [],
   rows: [
     {
       key: "allowDrop",

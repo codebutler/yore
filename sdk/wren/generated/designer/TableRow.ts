@@ -18,6 +18,8 @@ export const TableRowDesign: DesignerControl = {
     height: 16,
   },
   container: "place",
+  flow: null,
+  slots: [],
   rows: [
     {
       key: "allowDrop",

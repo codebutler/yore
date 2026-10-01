@@ -3427,6 +3427,14 @@ class SplitView is Box {
   // Shows or hides pane B (the divider hides with it).
   showB=(value as Bool)
 
+  // Puts the divider: the fixed pane's size in pixels, or in a ratio split
+  // pane A's share of the width (0 to 1). Dragging the divider moves it too.
+  position as Num
+
+  // Puts the divider: the fixed pane's size in pixels, or in a ratio split
+  // pane A's share of the width (0 to 1). Dragging the divider moves it too.
+  position=(value as Num)
+
   // Shows or hides pane A (the divider hides with it).
   showA() as SplitView
 
@@ -3450,6 +3458,14 @@ class SplitView is Box {
 
   // `showB()` that follows a signal.
   bindShowB(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as SplitView
+
+  // Puts the divider: the fixed pane's size in pixels, or in a ratio split
+  // pane A's share of the width (0 to 1). Dragging the divider moves it too.
+  position(value as Num) as SplitView
+
+  // Where the divider is (see `position`); null until it is placed or
+  // dragged.
+  getPosition() as Num or Null
 
   // Whether a pane was shown when the split was last used (`persistShown`),
   // or null when nothing is remembered — the app then keeps its own default.

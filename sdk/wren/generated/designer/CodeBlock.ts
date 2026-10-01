@@ -18,6 +18,8 @@ export const CodeBlockDesign: DesignerControl = {
     height: 20,
   },
   container: null,
+  flow: null,
+  slots: [],
   rows: [
     {
       key: "allowDrop",

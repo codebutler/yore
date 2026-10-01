@@ -18,6 +18,8 @@ export const FormRowDesign: DesignerControl = {
     height: 16,
   },
   container: "place",
+  flow: null,
+  slots: [],
   rows: [
     {
       key: "allowDrop",

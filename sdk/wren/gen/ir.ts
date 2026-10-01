@@ -184,6 +184,16 @@ export interface ConstantIR extends DocIR {
   readonly value: string | number | boolean;
 }
 
+/** A `@wren-slot`: a Widget parameter of the constructor (its index) or of a
+ *  one-widget fluent setter (its name) a designer fills with a container. */
+export interface SlotIR {
+  readonly name: string;
+  readonly label: string;
+  readonly via:
+    | { readonly kind: "constructor"; readonly index: number }
+    | { readonly kind: "setter"; readonly member: string };
+}
+
 export interface ClassIR extends DocIR {
   /** The Wren class name (global: the host registers classes by name). */
   readonly name: string;
@@ -209,6 +219,12 @@ export interface ClassIR extends DocIR {
     readonly category: string;
     /** `@wren-container`: other controls are placed in it; `flow` lays them out. */
     readonly container?: "place" | "flow";
+    /** `@wren-container flow row|column [own]`: the direction, and whether
+     *  the widget lays its children out itself (a Toolbar) rather than by
+     *  Row/Column properties the designer edits. */
+    readonly flow?: { readonly direction: "row" | "column"; readonly own: boolean };
+    /** `@wren-slot`s: named child containers, in declaration order. */
+    readonly slots?: readonly SlotIR[];
   };
   /** An override the superclass generates (`Radio.checked`) whose own
    *  `@wren-design`/`@wren-default` refine that row for this class, by

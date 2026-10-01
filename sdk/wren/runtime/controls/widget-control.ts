@@ -9,6 +9,7 @@
 // (run-bridge's M1.7).
 
 import {
+  Box,
   Button,
   Checkbox,
   Color,
@@ -536,7 +537,29 @@ export function widgetControlType(design: DesignerControl): ControlType {
     mode: ControlMode,
     props: Readonly<Record<string, PropValue>>,
     context?: BuildContext,
-  ): AnyControlInstance => control(new Cls(), mode, props, context);
+  ): AnyControlInstance => {
+    if (!design.slots.length) return control(new Cls(), mode, props, context);
+    // Each slot (`@wren-slot`) is a fresh container the form's controls go
+    // in: placed children sit in it at Left/Top, clipped to it.
+    const slots = new Map<string, Widget>();
+    const slotBox = (name: string) => {
+      // It takes the room its widget gives it (a split's other pane grows).
+      const box = new Box().relative().overflow("hidden").grow().minW(0).minH(0);
+      slots.set(name, box);
+      return box;
+    };
+    const args: (Widget | undefined)[] = [];
+    for (const s of design.slots)
+      if (s.via.kind === "constructor") args[s.via.index] = slotBox(s.name);
+    const widget = new (Cls as new (...a: (Widget | undefined)[]) => Widget)(...args);
+    for (const s of design.slots)
+      if (s.via.kind === "setter")
+        (widget as unknown as Record<string, (w: Widget) => unknown>)[s.via.member]!.call(
+          widget,
+          slotBox(s.name),
+        );
+    return { ...control(widget, mode, props, context), slot: (name) => slots.get(name) ?? null };
+  };
   const adopt = (widget: Widget, context?: BuildContext): AnyControlInstance => {
     const own: Record<string, PropValue> = {};
     for (const r of wrenchRows(design)) if (r.default !== undefined) own[r.spec.key] = r.default;
@@ -554,8 +577,10 @@ export function widgetControlType(design: DesignerControl): ControlType {
     props,
     events,
     ...(design.container ? { container: true } : {}),
-    ...(design.container === "flow"
-      ? { flow: design.widget === "Row" ? ("row" as const) : ("column" as const) }
+    ...(design.flow ? { flow: design.flow.direction } : {}),
+    ...(design.flow?.own ? { ownFlow: true } : {}),
+    ...(design.slots.length
+      ? { slots: design.slots.map((s) => ({ name: s.name, label: s.label })) }
       : {}),
     defaultProps,
     build,

@@ -2407,6 +2407,13 @@ export const membersSplitView = (o: M.SplitView): ClassImpl<typeof D.SplitView> 
         o.showB(opt(a.on));
       },
       isShowB: (_a, _c) => o.isShowB(),
+      position: (a, _c) => {
+        o.position(a.value);
+      },
+      getPosition: (_a, _c) => {
+        const r = o.getPosition();
+        return nul(r);
+      },
       storedShown: (a, _c) => {
         const r = o.storedShown(a.pane, opt(a.legacyKey));
         return nul(r);

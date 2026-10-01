@@ -64,7 +64,7 @@ function pinnedTrailing(items: readonly Widget[]): Widget[] {
  *
  * @wren-control icon=tool-case size=240x30 min=40x20 event=Click
  * @wren-category Bars
- * @wren-container
+ * @wren-container flow row own
  */
 export class Toolbar extends Box {
   /** The hidden box overflowed buttons wait in, and the » button — made the

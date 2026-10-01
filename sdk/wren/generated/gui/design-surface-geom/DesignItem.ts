@@ -22,6 +22,7 @@ export const DesignItem = defineValue("DesignItem", {
     locked: t.optional(t.bool),
     hidden: t.optional(t.bool),
     parent: t.optional(t.string),
+    slot: t.optional(t.string),
     container: t.optional(t.bool),
     flow: t.optional(t.value(DesignFlow)),
     sizing: t.optional(t.value(DesignSizing)),
@@ -44,6 +45,7 @@ export const DesignItem = defineValue("DesignItem", {
       "Not drawn, not hit and never edited on the surface, yet it may stay in the selection: another view (an outline) can still select it.",
     parent:
       "The container item this one sits in. Its x/y are then relative to that item's top-left, it is drawn inside it (clipped to it), and it moves and hides with it. A missing, unknown or cyclic parent means the surface.",
+    slot: "Which of its container's named child containers it sits in (`itemSlot`: a split's pane); x/y are then in that slot's frame. A slot the container has not registered means its first.",
     container: "Items can be drawn into this one and dropped onto it (a frame).",
     flow: "A container whose children FLOW (a row or column box) instead of sitting at their x/y. Needs `container`.",
     sizing:

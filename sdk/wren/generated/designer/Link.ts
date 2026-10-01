@@ -18,6 +18,8 @@ export const LinkDesign: DesignerControl = {
     height: 12,
   },
   container: null,
+  flow: null,
+  slots: [],
   rows: [
     {
       key: "allowDrop",

@@ -22,7 +22,9 @@ import {
   type DesignTool,
   type DesignChange,
   type DesignHandle,
+  type DesignFlow,
 } from "../../design-surface-geom.ts";
+import type { WidgetNode } from "../../widget-kernel.ts";
 import { perfPhase } from "../../../platform/perf-debug.ts";
 import { Sizing, type AxisSizing, type SizingMode } from "../../sizing.ts";
 import { Box } from "./box.ts";
@@ -49,6 +51,10 @@ export type {
   DesignHandle,
   DesignSizing,
 } from "../../design-surface-geom.ts";
+/** A slot's frame id: its container's id and the slot's name. */
+const SLOT_FRAME = "\u0001slot:";
+const frameId = (id: string, name: string) => `${id}${SLOT_FRAME}${name}`;
+
 /** A double-click on a selected item's resize handle — Figma's "size to
  *  content" gesture — for the axes that handle sizes. */
 export interface DesignHandleDoubleClick {
@@ -179,6 +185,11 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
   /** A flow container's children sit in a row/column box over its content. */
   #flowLayers = new Map<Box, Box>();
   #wrappers = new Map<string, Box>();
+  /** Each container item's named child containers (`itemSlot`): a widget
+   *  inside its content its children sit in, and how it lays them out. */
+  #slots = new Map<string, Map<string, { widget: Widget; flow: DesignFlow | null }>>();
+  /** Each slot's frame (an internal item, `frameId`) and its widget. */
+  #frameHosts = new Map<string, Widget>();
   /** Wrappers laid out in a flow now: one that leaves must be placed again. */
   #inFlow = new Set<Box>();
   #parents: Map<string, string | null> = new Map();
@@ -359,12 +370,90 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
     const { wrapper } = entry;
     const old = this.#contents.get(wrapper);
     if (old === widget) return this;
+    // Its children were in the old content's slots: they wait in the item
+    // until the new content gives its slots (`itemSlot`).
+    const hadSlots = this.#slots.delete(id);
+    if (old) this.#detachKeptFrom(new Set([old]));
     if (old && old.lifecycle !== "disposed") old.dispose();
     this.#contents.set(wrapper, widget);
     if (this.#flowLayers.has(wrapper)) widget.absolute().inset(0);
     wrapper.replaceChildren([widget, ...wrapper.childNodes.filter((child) => child !== old)]);
-    this.#realize();
+    if (hadSlots) this.#reconcile(this.#itemList.get());
+    else this.#realize();
     return this;
+  }
+
+  /**
+   * Makes `widget`, a part of item `id`'s content (a split's pane), the
+   * container its children with `slot: name` sit in: they are drawn inside
+   * it, their x/y in its frame, and a create or move dropped over it lands
+   * there (the change carries `slot`). `flow` says the widget lays them out
+   * itself (a toolbar), for the drop's insertion line. A child whose slot
+   * was not given sits in the item's first. `itemContent` clears an item's
+   * slots: give them again for the new content.
+   */
+  itemSlot(id: string, name: string, widget: Widget, flow?: DesignFlow): this {
+    let slots = this.#slots.get(id);
+    if (!slots) this.#slots.set(id, (slots = new Map()));
+    const was = slots.get(name);
+    if (was?.widget === widget && was.flow === (flow ?? null)) return this;
+    if (was) this.#detachKeptFrom(new Set([was.widget]));
+    slots.set(name, { widget, flow: flow ?? null });
+    this.#reconcile(this.#itemList.get());
+    return this;
+  }
+
+  /** Takes out of `boxes` (and anything inside them) every retained
+   *  wrapper they hold, so disposing them does not dispose a kept item. */
+  #detachKeptFrom(boxes: ReadonlySet<Widget>): void {
+    for (const entry of this.#retained.values()) {
+      const parent = entry.wrapper.parent;
+      if (!parent || boxes.has(entry.wrapper)) continue;
+      for (let up: WidgetNode | null = parent; up; up = up.parent)
+        if (boxes.has(up as Widget)) {
+          parent.remove(entry.wrapper);
+          break;
+        }
+    }
+  }
+
+  /** The items as the surface works on them: each registered slot an
+   *  internal container item inside its container (a frame the pointer
+   *  drops into), and each child of a container with slots inside one. */
+  #expand(items: readonly DesignItem[]): DesignItem[] {
+    const byId = new Map(items.map((item) => [item.id, item]));
+    const frames: DesignItem[] = [];
+    this.#frameHosts = new Map();
+    for (const [id, slots] of this.#slots) {
+      const owner = byId.get(id);
+      if (!owner) continue;
+      for (const [name, { widget, flow }] of slots) {
+        const frame = frameId(id, name);
+        this.#frameHosts.set(frame, widget);
+        frames.push({
+          id: frame,
+          x: 0,
+          y: 0,
+          width: owner.width,
+          height: owner.height,
+          parent: id,
+          container: true,
+          selectable: false,
+          resizable: false,
+          locked: true,
+          ...(flow ? { flow } : {}),
+        });
+      }
+    }
+    if (!frames.length) return [...items];
+    const out = items.map((item) => {
+      const slots = item.parent === undefined ? undefined : this.#slots.get(item.parent);
+      if (!slots?.size || !byId.has(item.parent!)) return item;
+      const name =
+        item.slot !== undefined && slots.has(item.slot) ? item.slot : slots.keys().next().value!;
+      return { ...item, parent: frameId(item.parent!, name) };
+    });
+    return [...out, ...frames];
   }
 
   /** Ask for every retained item with no widget yet (in its own reactive
@@ -383,13 +472,20 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
     }
   }
 
-  #reconcile(items: readonly DesignItem[]): void {
+  #reconcile(raw: readonly DesignItem[]): void {
     perfPhase("reconcile", () => {
+      const items = raw;
       this.#items = items;
       if (this.#gesture?.originals.some((item) => !items.some((next) => next.id === item.id)))
         this.#cancel();
       // Kept by id while the content key stays; a new key rebuilds.
       const keys = new Map(items.map((item) => [item.id, item.contentKey]));
+      const retiring = [...this.#retained]
+        .filter(([id, entry]) => !keys.has(id) || keys.get(id) !== entry.key)
+        .map(([, entry]) => entry.wrapper);
+      // A kept item inside a retiring one (in its content's slot) is taken
+      // out first: disposing the container must not dispose it.
+      if (retiring.length) this.#detachKeptFrom(new Set(retiring));
       for (const [id, entry] of this.#retained) {
         if (keys.has(id) && keys.get(id) === entry.key) continue;
         perfPhase("retire", () => {
@@ -397,6 +493,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
           entry.wrapper.dispose();
         });
         this.#retained.delete(id);
+        this.#slots.delete(id);
         this.#contents.delete(entry.wrapper);
         this.#flowLayers.delete(entry.wrapper);
         this.#inFlow.delete(entry.wrapper);
@@ -416,7 +513,10 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
       // A child's wrapper sits in its container's wrapper, after the
       // container's own content: it is drawn above it, clipped to it,
       // and moves and hides with it.
-      const parents = parentsOf(items);
+      // Registered slots become frames: their children sit in them.
+      const expanded = this.#expand(items);
+      this.#items = expanded;
+      const parents = parentsOf(expanded);
       this.#parents = parents;
       this.#wrappers = wrappers;
       this.#viewCache = null;
@@ -442,21 +542,25 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
           .gap(flow.gap)
           .p(flow.padding);
       }
-      const home = (item: DesignItem): Box => {
+      const frameHosts = this.#frameHosts;
+      const home = (item: DesignItem): Widget => {
         const up = parents.get(item.id) ?? null;
         if (up === null) return this.#itemsView;
+        const slot = frameHosts.get(up);
+        if (slot) return slot;
         const wrapper = wrappers.get(up)!;
         return this.#flowLayers.get(wrapper) ?? wrapper;
       };
+      const placedItems = expanded.filter((item) => wrappers.has(item.id));
       // Detach every wrapper that changes container first, so a swap
       // (A into B, B out of A) never builds a momentary cycle.
-      for (const item of items) {
+      for (const item of placedItems) {
         const wrapper = wrappers.get(item.id)!;
         if (wrapper.parent && wrapper.parent !== home(item)) wrapper.parent.remove(wrapper);
       }
       const kids = new Map<string, Box[]>();
       const top: Box[] = [];
-      for (const item of items) {
+      for (const item of placedItems) {
         const up = parents.get(item.id) ?? null;
         if (up === null) top.push(wrappers.get(item.id)!);
         else kids.set(up, [...(kids.get(up) ?? []), wrappers.get(item.id)!]);
@@ -477,11 +581,17 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
           const own = this.#contents.get(wrapper);
           wrapper.replaceChildren([...(own ? [own] : []), ...(inner ?? [])]);
         }
+        // A slot keeps its own children (a toolbar's) first, then ours.
+        const ours = new Set<WidgetNode>([...this.#retained.values()].map((e) => e.wrapper));
+        for (const [frame, host] of frameHosts) {
+          const others = host.childNodes.filter((child) => !ours.has(child));
+          host.replaceChildren([...others, ...(kids.get(frame) ?? [])]);
+        }
       });
       this.#select(
         this.#selection
           .get()
-          .filter((id) => items.some((item) => item.id === id && item.selectable !== false)),
+          .filter((id) => raw.some((item) => item.id === id && item.selectable !== false)),
       );
       this.#realize();
     });
@@ -581,7 +691,22 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
    *  (tab order) uses this — a flowed child's stored x/y is not where it sits. */
   placed(): readonly DesignItem[] {
     this.#viewCache = null;
-    return this.#view();
+    return this.#view()
+      .filter((item) => !this.#frameHosts.has(item.id))
+      .map((item) => this.#outside(item));
+  }
+
+  /** An item as the caller wrote it: a child of a slot's frame is the
+   *  container's, in that slot. */
+  #outside<I extends DesignItem>(item: I): I {
+    const up = item.parent === undefined ? undefined : this.#frameOwner(item.parent);
+    return up ? { ...item, parent: up.id, slot: up.slot } : item;
+  }
+  /** The container and slot of a slot's frame id; undefined for any other. */
+  #frameOwner(id: string): { id: string; slot: string } | undefined {
+    if (!this.#frameHosts.has(id)) return undefined;
+    const at = id.lastIndexOf(SLOT_FRAME);
+    return { id: id.slice(0, at), slot: id.slice(at + SLOT_FRAME.length) };
   }
 
   /** A layer over the surface that takes every press (a designer mode, a
@@ -626,6 +751,8 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
     // Laid out by something other than its width/height: in a flow, or
     // Hugging its content.
     const flowed = this.#items.filter((item) => {
+      // A slot's frame is where its widget was laid out.
+      if (this.#frameHosts.has(item.id)) return true;
       if (this.#flowed(item.id)) return true;
       const modes = this.#layoutModes(item);
       return modes.width === "hug" || modes.height === "hug";
@@ -633,9 +760,10 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
     if (!flowed.length) return (this.#viewCache = this.#items);
     const place = new Map<string, DesignRect>();
     for (const item of flowed) {
-      const box = this.#wrappers.get(item.id);
+      const box = this.#wrappers.get(item.id) ?? this.#frameHosts.get(item.id);
       const up = this.#parents.get(item.id) ?? null;
-      const parent = up === null ? this.#itemsView : this.#wrappers.get(up);
+      const parent =
+        up === null ? this.#itemsView : (this.#frameHosts.get(up) ?? this.#wrappers.get(up));
       if (!box || !parent || box.lifecycle !== "mounted") continue;
       const at = box.measure();
       const from = parent.measure();
@@ -802,9 +930,9 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
     const gesture = this.#gesture;
     if (gesture && gesture.target !== undefined && gesture.dragged && gesture.target !== null) {
       // Where a create or move will land when it is not the items' own frame.
-      const item = this.#items.find((i) => i.id === gesture.target);
+      const item = this.#viewed(gesture.target);
       if (item) {
-        const rect = absoluteRect(this.#items, item.id, (i) => i, this.#parents) ?? item;
+        const rect = absoluteRect(this.#view(), item.id, (i) => i, this.#parents) ?? item;
         this.#chrome.child(
           new Box()
             .absolute()
@@ -1103,12 +1231,23 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
           y: item.y - shift.y,
         }));
         const start = framed[0]!;
-        const moved = clampMove(
+        const frame = this.#frameOf(over);
+        const clamped = clampMove(
           framed,
           dx || over !== from ? snap(start.x + dx, grid) - start.x : 0,
           dy || over !== from ? snap(start.y + dy, grid) - start.y : 0,
-          this.#frameOf(over),
+          frame,
         );
+        // Too big for the container it lands in (a narrow pane): at its
+        // near edge, rather than wherever it was in the old frame.
+        const moved =
+          over === from
+            ? clamped
+            : clamped.map((item) => ({
+                ...item,
+                x: item.width > frame.width ? 0 : item.x,
+                y: item.height > frame.height ? 0 : item.y,
+              }));
         gesture.shift = { x: -shift.x, y: -shift.y };
         gesture.target = over !== from ? over : null;
         gesture.change = {
@@ -1201,9 +1340,15 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
         operation.kind !== "marquee" &&
         (gesture.dragged || operation.kind === "create")
       ) {
-        if (change.type === "move") Object.freeze(change.ids);
-        Object.freeze(change);
-        for (const fn of this.#change) fn(change);
+        // A drop into a slot's frame is a drop into its container's slot.
+        let out: DesignChange = change;
+        if (change.type !== "resize" && typeof change.parent === "string") {
+          const into = this.#frameOwner(change.parent);
+          if (into) out = { ...change, parent: into.id, slot: into.slot };
+        }
+        if (out.type === "move") Object.freeze(out.ids);
+        Object.freeze(out);
+        for (const fn of this.#change) fn(out);
       }
       this.w(this.#size.width).h(this.#size.height);
       this.#realize();

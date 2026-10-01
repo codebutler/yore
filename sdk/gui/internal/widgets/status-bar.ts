@@ -15,7 +15,7 @@ import { Box } from "./box.ts";
  *
  * @wren-control icon=dock size=240x22 min=40x16 event=Click
  * @wren-category Bars
- * @wren-container
+ * @wren-container flow row own
  */
 export class StatusBar extends Box {
   /** Makes an empty status bar. */

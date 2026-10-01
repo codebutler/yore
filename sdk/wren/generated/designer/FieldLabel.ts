@@ -18,6 +18,8 @@ export const FieldLabelDesign: DesignerControl = {
     height: 12,
   },
   container: null,
+  flow: null,
+  slots: [],
   rows: [
     {
       key: "allowDrop",

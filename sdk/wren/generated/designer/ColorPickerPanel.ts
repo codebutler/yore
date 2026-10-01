@@ -18,6 +18,8 @@ export const ColorPickerPanelDesign: DesignerControl = {
     height: 160,
   },
   container: null,
+  flow: null,
+  slots: [],
   rows: [
     {
       key: "allowDrop",

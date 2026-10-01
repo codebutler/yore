@@ -1158,8 +1158,18 @@ export function readProgram(
           : "handle";
     // Every placeable widget is a control (G1.5), tagged or not: its
     // category and container stand on their own.
-    if (tags.container !== undefined && !["", "flow"].includes(tags.container.trim()))
-      problems.push(`${where}: @wren-container takes nothing, or "flow".`);
+    // `@wren-container` (placed), `@wren-container flow row|column` (a Row
+    // or Column: its properties lay the children out), `… own` (the widget
+    // lays them out itself: a Toolbar).
+    const containerWords = (tags.container ?? "").trim().split(/\s+/).filter(Boolean);
+    const flowSpec =
+      containerWords[0] === "flow" &&
+      (containerWords[1] === "row" || containerWords[1] === "column") &&
+      (containerWords.length === 2 || (containerWords.length === 3 && containerWords[2] === "own"))
+        ? { direction: containerWords[1] as "row" | "column", own: containerWords[2] === "own" }
+        : undefined;
+    if (tags.container !== undefined && containerWords.length && !flowSpec)
+      problems.push(`${where}: @wren-container takes nothing, or "flow row|column [own]".`);
     const control =
       tags.control !== undefined || tags.category !== undefined || tags.container !== undefined
         ? {
@@ -1167,8 +1177,8 @@ export function readProgram(
             category: (tags.category ?? "").trim() || "General",
             ...(tags.container !== undefined
               ? {
-                  container:
-                    tags.container.trim() === "flow" ? ("flow" as const) : ("place" as const),
+                  container: flowSpec ? ("flow" as const) : ("place" as const),
+                  ...(flowSpec ? { flow: flowSpec } : {}),
                 }
               : {}),
           }
@@ -1350,6 +1360,49 @@ export function readProgram(
     >();
     const readers = new Map<string, MethodIR>();
     const isThisReturn = (m: ts.MethodDeclaration) => m.type?.kind === ts.SyntaxKind.ThisType;
+    /** A member's `@wren-slot`s: a constructor's Widget parameters, or a
+     *  fluent setter's one Widget parameter (`setter` its name). */
+    const addSlots = (
+      m: ts.ConstructorDeclaration | ts.MethodDeclaration,
+      tags: Tags,
+      where: string,
+      setter: string | null,
+    ) => {
+      if (!tags.slots.length) return;
+      if (!ir.control) {
+        problems.push(`${where}: @wren-slot is for a control's members (a placeable widget).`);
+        return;
+      }
+      const slots = [...(ir.control.slots ?? [])];
+      for (const slot of tags.slots) {
+        const index = m.parameters.findIndex((p) => p.name.getText() === slot.param);
+        const type = index < 0 ? null : checker.getTypeAtLocation(m.parameters[index]!);
+        const widget =
+          type && /^Widget\b/.test(checker.typeToString(checker.getNonNullableType(type)));
+        if (index < 0 || !widget) {
+          problems.push(`${where}: @wren-slot ${slot.param} — not a Widget parameter.`);
+          continue;
+        }
+        if (
+          setter !== null &&
+          (m.parameters.length !== 1 || !isThisReturn(m as ts.MethodDeclaration))
+        ) {
+          problems.push(`${where}: @wren-slot on a method needs a fluent setter of one Widget.`);
+          continue;
+        }
+        if (slots.some((s) => s.name === slot.name)) {
+          problems.push(`${where}: the slot "${slot.name}" is declared twice.`);
+          continue;
+        }
+        slots.push({
+          name: slot.name,
+          label: slot.label,
+          via:
+            setter === null ? { kind: "constructor", index } : { kind: "setter", member: setter },
+        });
+      }
+      ir.control = { ...ir.control, slots };
+    };
     for (const { owner: declOwner, file: declFile, member: m } of sources) {
       const isStatic = (ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Static) !== 0;
       if (ts.isConstructorDeclaration(m)) {
@@ -1361,6 +1414,7 @@ export function readProgram(
         if (tags.hidden || isDeferred(`${declOwner}.constructor`)) continue;
         const fn = readFunction(m, "new", where, tags);
         if (fn) ir.constructor = fn;
+        addSlots(m, tags, where, null);
         continue;
       }
       if (!isPublic(m)) continue;
@@ -1376,6 +1430,7 @@ export function readProgram(
       }
       const tags = tagsOf(m, "member", where);
       if (tags.hidden) continue;
+      if (ts.isMethodDeclaration(m)) addSlots(m, tags, where, tsName);
       if (ts.isPropertyDeclaration(m)) {
         if (isStatic) {
           problems.push(

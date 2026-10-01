@@ -183,6 +183,11 @@ export interface ControlSpec {
    *  same form. x/y are then relative to that control's top-left, and it
    *  moves, hides and disables with it. Absent = the form itself. */
   readonly parent?: string;
+  /** Which of its container's named child containers it sits in (a
+   *  SplitView's `a`/`b`, `@wren-slot`). x/y are then relative to that
+   *  slot. Absent, or not one of the container's slots: its first slot.
+   *  Meaningless (and dropped) in a container that has none. */
+  readonly slot?: string;
   /** The control's events and the method each runs: event → a method on
    *  the form's class, called with the event (`digitClick(e as
    *  PressSample(of Button))`, e.source the control), so several controls —
@@ -533,6 +538,18 @@ export function parentMap(controls: readonly ControlSpec[]): Map<string, string 
   return parent;
 }
 
+/** The slot of its container a control sits in: `slot` when the container
+ *  has it, else the container's first; null when the container (or the
+ *  form) has no named slots. */
+export function slotOf(
+  container: ControlSpec | undefined,
+  slot: string | undefined,
+): string | null {
+  const slots = container ? controlShape(container.type).slots : [];
+  if (!slots.length) return null;
+  return slots.some((s) => s.name === slot) ? slot! : slots[0]!.name;
+}
+
 /** A Row's or Column's layout; null for any other control. */
 export function flowOfControl(control: ControlSpec | undefined): FlowProps | null {
   const direction = control ? controlShape(control.type).flow : undefined;
@@ -702,12 +719,16 @@ export function reparentControls(
   parent: string | null,
   dx = 0,
   dy = 0,
+  /** The container's slot it lands in (its first when absent). */
+  slot?: string,
 ): FormDoc {
   if (!ids.length) return doc;
+  let into: string | null = null;
   if (parent !== null) {
     const container = controlById(doc, parent);
     if (!container || !isContainerType(container.type)) return doc;
     if (withDescendants(doc.controls, ids).includes(parent)) return doc;
+    into = slotOf(container, slot);
   }
   const bounds = frameSize(doc, parent);
   const wanted = new Set(ids);
@@ -715,9 +736,12 @@ export function reparentControls(
   const controls = doc.controls.map((c) => {
     if (!wanted.has(c.id)) return c;
     const rect = clampRect({ ...c, x: c.x + dx, y: c.y + dy }, c.type, bounds);
-    const { parent: _was, ...rest } = c;
-    const next: ControlSpec = parent === null ? { ...rest, ...rect } : { ...rest, ...rect, parent };
-    if (sameRect(rect, c) && (c.parent ?? null) === parent) return c;
+    const { parent: _was, slot: _wasIn, ...rest } = c;
+    const next: ControlSpec =
+      parent === null
+        ? { ...rest, ...rect }
+        : { ...rest, ...rect, parent, ...(into !== null ? { slot: into } : {}) };
+    if (sameRect(rect, c) && (c.parent ?? null) === parent && (c.slot ?? null) === into) return c;
     changed = true;
     return next;
   });
@@ -785,6 +809,8 @@ export interface AddControlOptions {
   /** The container it is drawn into (null/absent = the form); `rect` is in
    *  that container's frame. */
   readonly parent?: string | null;
+  /** The container's slot it is drawn into (its first when absent). */
+  readonly slot?: string;
   /** Its name, already checked (validateControlName); absent: the next free
    *  one for the type (`nextName`). */
   readonly name?: string;
@@ -802,6 +828,7 @@ export function addControl(
   const name = options.name ?? nextName(type, doc);
   const into = options.parent ? controlById(doc, options.parent) : undefined;
   const parent = into && isContainerType(into.type) ? into.id : null;
+  const slot = parent === null ? null : slotOf(into, options.slot);
   const rect = clampRect(
     {
       x: options.rect.x,
@@ -819,6 +846,7 @@ export function addControl(
     ...rect,
     tabIndex: doc.controls.length,
     ...(parent ? { parent } : {}),
+    ...(slot !== null ? { slot } : {}),
     // A UserControl's instance keeps only what the host sets (F15).
     props: builtinControlType(type)?.defaultProps(name) ?? {},
   };
@@ -1244,6 +1272,7 @@ export function controlRecord(c: ControlSpec): YamlRecord {
     ...(c.locked ? { locked: true } : {}),
     ...(c.hidden ? { hidden: true } : {}),
     ...(c.parent ? { parent: c.parent } : {}),
+    ...(c.parent && c.slot ? { slot: c.slot } : {}),
     ...(c.handlers && Object.keys(c.handlers).length
       ? { handlers: Object.fromEntries(Object.entries(c.handlers).sort()) }
       : {}),
@@ -1370,6 +1399,7 @@ function parseControl(raw: unknown, index: number): ControlSpec {
     ...(raw.locked === true ? { locked: true } : {}),
     ...(raw.hidden === true ? { hidden: true } : {}),
     ...(typeof raw.parent === "string" ? { parent: raw.parent } : {}),
+    ...(typeof raw.slot === "string" ? { slot: raw.slot } : {}),
     ...parseHandlers(raw.handlers, `${at}.handlers`),
     props: builtin ? { ...builtin.defaultProps(name), ...props } : props,
   };
@@ -1485,10 +1515,18 @@ export function parseFormRecord(
   // A parent that is not a container on this form (or makes a cycle) is
   // dropped: the control sits on the form, where its x/y put it.
   const parents = parentMap(parsed);
+  const byId = new Map(parsed.map((c) => [c.id, c]));
   const controls = parsed.map((c) => {
-    if (c.parent === undefined || parents.get(c.id) === c.parent) return c;
-    const { parent: _dropped, ...rest } = c;
-    return rest;
+    if (c.parent === undefined || parents.get(c.id) !== c.parent) {
+      if (c.parent === undefined && c.slot === undefined) return c;
+      const { parent: _dropped, slot: _slot, ...rest } = c;
+      return rest;
+    }
+    // A slot its container does not have is its container's first.
+    const slot = slotOf(byId.get(c.parent), c.slot);
+    if ((c.slot ?? null) === slot) return c;
+    const { slot: _slot, ...rest } = c;
+    return slot === null ? rest : { ...rest, slot };
   });
   const rawMenus = raw.menus ?? [];
   if (!Array.isArray(rawMenus)) throw new FormParseError(`${at}menus must be an array.`);

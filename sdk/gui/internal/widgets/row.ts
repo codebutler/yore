@@ -7,7 +7,7 @@ import { Widget, foregroundColor } from "./widget.ts";
  *
  * @wren-control icon=wrench-row size=240x40 min=10x10 rows=gap:Spacing,padding,justify,items:Align omit=font,foreground,tooltip,DoubleClick,KeyDown,KeyUp,Focus,Blur event=Click
  * @wren-category Layout
- * @wren-container flow
+ * @wren-container flow row
  */
 export class Row extends Widget {
   #bordered = false;

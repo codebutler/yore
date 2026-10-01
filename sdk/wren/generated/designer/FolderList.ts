@@ -18,6 +18,8 @@ export const FolderListDesign: DesignerControl = {
     height: 30,
   },
   container: null,
+  flow: null,
+  slots: [],
   rows: [
     {
       key: "allowDrop",

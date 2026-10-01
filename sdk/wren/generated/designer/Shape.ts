@@ -18,6 +18,8 @@ export const ShapeDesign: DesignerControl = {
     height: 4,
   },
   container: null,
+  flow: null,
+  slots: [],
   rows: [
     {
       key: "allowDrop",

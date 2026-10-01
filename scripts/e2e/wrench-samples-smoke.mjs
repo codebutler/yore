@@ -404,6 +404,16 @@ results.push(
   "address-book: Add → modal Card → OK → listed; a new run reads it back from Documents",
 );
 
+// Card File: controls in a SplitView's panes (@wren-slot) and in a
+// Toolbar and a StatusBar that lay them out themselves.
+await start("card-file.wrench");
+assert.match(evaluate(runText), /1 card\b/, "its Load opens the welcome card");
+await click("New");
+await until("the new card", () => /2 cards/.test(window.__smokeRunText()));
+results.push(
+  "card-file: a Toolbar's New adds a card to the SplitView's list; the StatusBar counts",
+);
+
 // Print Demo: printing is HELD (yore.print.hold) so the browser's print dialog
 // never opens under automation; the held print document is inspected, then
 // released.

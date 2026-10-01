@@ -17,7 +17,26 @@ export const ListDetailDesign: DesignerControl = {
     width: 60,
     height: 40,
   },
-  container: null,
+  container: "place",
+  flow: null,
+  slots: [
+    {
+      name: "list",
+      label: "List",
+      via: {
+        kind: "constructor",
+        index: 0,
+      },
+    },
+    {
+      name: "detail",
+      label: "Detail",
+      via: {
+        kind: "constructor",
+        index: 1,
+      },
+    },
+  ],
   rows: [
     {
       key: "allowDrop",
@@ -103,6 +122,17 @@ export const ListDetailDesign: DesignerControl = {
       setter: "foreground",
       reader: "getForeground",
       default: null,
+    },
+    {
+      key: "position",
+      label: "Split Position",
+      description:
+        "Puts the divider: the fixed pane's size in pixels, or in a ratio split pane A's share of the width (0 to 1). Dragging the divider moves it too.",
+      kind: "number",
+      min: 0,
+      setter: "position",
+      reader: "getPosition",
+      default: 160,
     },
     {
       key: "tag",

@@ -18,6 +18,8 @@ export const LabeledToolButtonDesign: DesignerControl = {
     height: 36,
   },
   container: null,
+  flow: null,
+  slots: [],
   rows: [
     {
       key: "allowDrop",

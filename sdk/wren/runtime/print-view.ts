@@ -26,7 +26,7 @@ import { colorOf } from "./controls/appearance.ts";
 import { type AnyControlInstance, type ControlRegistry } from "./controls/registry.ts";
 import { pointLabels } from "./label-targets.ts";
 import { formFrameLook } from "./form-chrome.ts";
-import { flowOfControl, parentMap, type ControlSpec, type FormDoc } from "./form-model.ts";
+import { flowOfControl, parentMap, slotOf, type ControlSpec, type FormDoc } from "./form-model.ts";
 import { applyFlow, flowHost, placedHost } from "./flow-host.ts";
 import { modesOf, realizedModes } from "./layout.ts";
 import { formAsText, type PrintWhat } from "./print-model.ts";
@@ -81,14 +81,19 @@ export function surfaceImageParts(
     else placedHost(box, control, modes);
     if (kind.container) box.overflow("hidden");
     const own = flowOfControl(control);
-    if (own) layers.set(control.id, applyFlow(box, own));
+    if (own) layers.set(control.id, kind.ownFlow ? box : applyFlow(box, own));
     boxes.set(control.id, box);
   });
   // A Label's access key shows underlined, as on the running form.
   pointLabels(types, built);
   for (const control of doc.controls) {
     const parent = parents.get(control.id) ?? null;
-    (parent ? (layers.get(parent) ?? boxes.get(parent)!) : form).child(boxes.get(control.id)!);
+    const container = parent === null ? undefined : doc.controls.find((c) => c.id === parent);
+    const slot = slotOf(container, control.slot);
+    const slotBox = parent === null || slot === null ? null : instances.get(parent)?.slot?.(slot);
+    (parent ? (slotBox ?? layers.get(parent) ?? boxes.get(parent)!) : form).child(
+      boxes.get(control.id)!,
+    );
   }
   return { box: form, instances };
 }

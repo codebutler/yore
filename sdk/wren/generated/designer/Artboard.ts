@@ -17,7 +17,18 @@ export const ArtboardDesign: DesignerControl = {
     width: 60,
     height: 40,
   },
-  container: null,
+  container: "place",
+  flow: null,
+  slots: [
+    {
+      name: "surface",
+      label: "Surface",
+      via: {
+        kind: "setter",
+        member: "surface",
+      },
+    },
+  ],
   rows: [
     {
       key: "allowDrop",

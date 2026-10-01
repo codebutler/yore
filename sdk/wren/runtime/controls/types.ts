@@ -90,10 +90,19 @@ export interface AnyControlInstance {
   keyDefault?(sample: KeyStrokeSample): "replay" | "native" | "none";
   /** Apply a held key's default (only keys keyDefault calls "replay"). */
   applyKey?(sample: KeyStrokeSample): void;
+  /** The container widget of its slot `name` (its children go in it), or
+   *  null when it has no such slot. */
+  slot?(name: string): Widget | null;
   dispose(): void;
 }
 
 export type ControlMode = "design" | "run";
+
+/** A named child container of a control: what a child's `slot` names. */
+export interface ControlSlot {
+  readonly name: string;
+  readonly label: string;
+}
 
 /** Where a control is built. `group` names its set of exclusive options (a
  *  Radio's group): one per container on a running form. */
@@ -128,6 +137,12 @@ export interface ControlType {
   /** A layout container (Row, Column): its children FLOW in this direction
    *  instead of sitting at Left/Top (needs `container`). */
   readonly flow?: "row" | "column";
+  /** A flow container that lays its children out itself (a Toolbar):
+   *  nothing applies Row/Column layout to it. */
+  readonly ownFlow?: boolean;
+  /** Its named child containers (a SplitView's panes, `@wren-slot`): a
+   *  child sits in one of them, its first by default. Needs `container`. */
+  readonly slots?: readonly ControlSlot[];
   /** The stored values a new control named `name` starts with. */
   defaultProps(name: string): Record<string, PropValue>;
   build(

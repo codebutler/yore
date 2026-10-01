@@ -18,6 +18,8 @@ export const DockLayoutDesign: DesignerControl = {
     height: 120,
   },
   container: null,
+  flow: null,
+  slots: [],
   rows: [
     {
       key: "allowDrop",

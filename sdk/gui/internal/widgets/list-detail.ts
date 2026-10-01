@@ -32,7 +32,12 @@ export type ListDetailOpts = ListDetailOptions;
  * @wren-category Layout
  */
 export class ListDetail extends SplitView {
-  /** Makes the split of `list` beside `detail`. */
+  /**
+   * Makes the split of `list` beside `detail`.
+   *
+   * @wren-slot list list List
+   * @wren-slot detail detail Detail
+   */
   constructor(list: Widget = new Box(), detail: Widget = new Box(), opts: ListDetailOptions = {}) {
     const { listHeader, detailHeader, detailBg, ...splitOptions } = opts;
     const listPane = new Box().flexCol().minW(0).minH(0).grow();

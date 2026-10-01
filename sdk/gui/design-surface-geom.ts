@@ -46,6 +46,10 @@ export interface DesignItem extends DesignRect {
    *  item's top-left, it is drawn inside it (clipped to it), and it moves and
    *  hides with it. A missing, unknown or cyclic parent means the surface. */
   parent?: string;
+  /** Which of its container's named child containers it sits in
+   *  (`itemSlot`: a split's pane); x/y are then in that slot's frame. A
+   *  slot the container has not registered means its first. */
+  slot?: string;
   /** Items can be drawn into this one and dropped onto it (a frame). */
   container?: boolean;
   /** A container whose children FLOW (a row or column box) instead of
@@ -136,6 +140,8 @@ export type DesignChange =
       /** The container it lands in (null: the surface); absent when it
        *  stays where it is. */
       parent?: string | null;
+      /** The container's slot it lands in, when the container has slots. */
+      slot?: string;
       /** Its place among a flow container's children. */
       index?: number;
     } & DesignRect)
@@ -152,6 +158,8 @@ export type DesignChange =
       /** The container it lands in (null: the surface); absent when it
        *  stays where it is. */
       parent?: string | null;
+      /** The container's slot it lands in, when the container has slots. */
+      slot?: string;
       /** Its place among a flow container's children. */
       index?: number;
       /** Where each item lands, when it leaves a flow container. */

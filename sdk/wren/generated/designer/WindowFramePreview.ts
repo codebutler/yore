@@ -18,6 +18,8 @@ export const WindowFramePreviewDesign: DesignerControl = {
     height: 80,
   },
   container: null,
+  flow: null,
+  slots: [],
   rows: [
     {
       key: "allowDrop",

@@ -95,6 +95,12 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "contact",
   },
   {
+    file: "card-file.wrench",
+    title: "Card File",
+    description: "A toolbar, a split view of cards and the open card, a status bar.",
+    icon: "card-text",
+  },
+  {
     file: "analog-clock.wrench",
     title: "Analog Clock",
     description: "A PictureBox's Paint event draws the face; a Timer moves the hands.",

@@ -18,6 +18,8 @@ export const NoticeDesign: DesignerControl = {
     height: 20,
   },
   container: "place",
+  flow: null,
+  slots: [],
   rows: [
     {
       key: "allowDrop",

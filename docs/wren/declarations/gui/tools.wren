@@ -845,6 +845,24 @@ class DesignSurface is Box {
   // it had. It fills the item's rectangle.
   itemContent(id as String, widget as Widget) as DesignSurface
 
+  // Makes `widget`, a part of item `id`'s content (a split's pane), the
+  // container its children with `slot: name` sit in: they are drawn inside
+  // it, their x/y in its frame, and a create or move dropped over it lands
+  // there (the change carries `slot`). `flow` says the widget lays them out
+  // itself (a toolbar), for the drop's insertion line. A child whose slot was
+  // not given sits in the item's first. `itemContent` clears an item's slots:
+  // give them again for the new content.
+  itemSlot(id as String, name as String, widget as Widget) as DesignSurface
+
+  // Makes `widget`, a part of item `id`'s content (a split's pane), the
+  // container its children with `slot: name` sit in: they are drawn inside
+  // it, their x/y in its frame, and a create or move dropped over it lands
+  // there (the change carries `slot`). `flow` says the widget lays them out
+  // itself (a toolbar), for the drop's insertion line. A child whose slot was
+  // not given sits in the item's first. `itemContent` clears an item's slots:
+  // give them again for the new content.
+  itemSlot(id as String, name as String, widget as Widget, flow as DesignFlow) as DesignSurface
+
   // Selects the items with these ids (without reporting it).
   selection(ids as List(of String)) as DesignSurface
 

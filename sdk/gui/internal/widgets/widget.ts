@@ -14,6 +14,7 @@ import type {
   ShadowState,
   ThemeColor,
   TypographyState,
+  WidgetId,
   WidgetKind,
 } from "../../../platform/renderer/types.ts";
 import { effect, type ReadSignal } from "../../../std/signal.ts";
@@ -123,6 +124,29 @@ export type PointerPressSample = PointerSample &
 /** One key stroke on this widget or a descendant, as values: which key,
  *  its legacy numeric code (0 when the platform has none), and the
  *  modifiers held. `inText` is true while a text field has the input. */
+/** A press outside a widget (`Widget.onOutsidePress`): where, and what it hit. */
+export interface OutsidePressSample {
+  /** The pointer's x on the page. */
+  readonly x: number;
+  /** The pointer's y on the page. */
+  readonly y: number;
+  /** The ids of the widgets the press hit, nearest first (compare with a widget's `id`). */
+  readonly targets: readonly WidgetId[];
+}
+
+/** Where a scrolled widget's content is, and the widget's size (`Widget.onScroll`). */
+export interface ScrollSample {
+  /** How far the content is scrolled from the left, in pixels. */
+  readonly left: number;
+  /** How far the content is scrolled from the top, in pixels. */
+  readonly top: number;
+  /** The widget's width, in pixels. */
+  readonly width: number;
+  /** The widget's height, in pixels. */
+  readonly height: number;
+}
+
+/** A key going down or up on a widget or inside it (`Widget.onKeyStroke`). */
 export interface KeyStrokeSample {
   /** Whether the key went "down" or "up". */
   readonly kind: "down" | "up";
@@ -132,6 +156,8 @@ export interface KeyStrokeSample {
   readonly code: string;
   /** The key's number (65 for A), 0 when the platform has none. */
   readonly keyCode: number;
+  /** Which of a pair of keys (left or right Shift): 0 standard, 1 left, 2 right, 3 keypad. */
+  readonly location: number;
   /** Whether the key is repeating because it is held down. */
   readonly repeat: boolean;
   /** Whether an input method is composing text. */
@@ -2219,6 +2245,16 @@ export class Widget extends WidgetNode {
     return this.interactions({ outsidePress: on });
   }
 
+  /**
+   * A press landed outside the widget (while `outsidePress` is on): where,
+   * and the widgets it hit, nearest first.
+   */
+  onOutsidePress(handler: (sample: OutsidePressSample) => void): this {
+    return this.onOutsidePressEvent((event) =>
+      handler({ x: event.clientX, y: event.clientY, targets: event.targetWidgets }),
+    );
+  }
+
   /** Follows a signal with whether the widget hears presses outside it. */
   bindOutsidePress(value: ReadSignal<boolean>): this {
     return this.own(effect(() => this.outsidePress(value.get())));
@@ -2539,7 +2575,7 @@ export class Widget extends WidgetNode {
    * @wren-design
    */
   onClick(handler: (sample: PressSample) => WidgetEventResponse | void | Promise<void>): this {
-    return this.onPress((event) => {
+    return this.onPressEvent((event) => {
       // The release that ended a drag is part of the drag, not a click.
       if (swallowsClick()) return;
       let requested: WidgetEventResponse | undefined;
@@ -2576,7 +2612,7 @@ export class Widget extends WidgetNode {
   onDoubleClick(
     handler: (sample: PressSample) => WidgetEventResponse | void | Promise<void>,
   ): this {
-    return this.onPress((event) => {
+    return this.onPressEvent((event) => {
       if (event.clickCount <= 1 || swallowsClick()) return;
       let requested: WidgetEventResponse | undefined;
       const sample: PressSample = {
@@ -2608,7 +2644,7 @@ export class Widget extends WidgetNode {
   onRightClick(
     handler: (sample: RightClickSample) => WidgetEventResponse | void | Promise<void>,
   ): this {
-    return this.onContextPress((sample) => {
+    return this.onContextPressEvent((sample) => {
       const bounds = this.measure();
       const response = handler({
         x: sample.clientX,
@@ -2625,6 +2661,13 @@ export class Widget extends WidgetNode {
     });
   }
 
+  /** The widget scrolled: where its content is scrolled to, and its size. */
+  onScroll(handler: (sample: ScrollSample) => void): this {
+    return this.onScrollEvent((event) =>
+      handler({ left: event.left, top: event.top, width: event.width, height: event.height }),
+    );
+  }
+
   /** A pointer entered, moved over, pressed, released or left the widget. */
   onPointer(handler: (sample: PointerSample) => WidgetEventResponse | void): this {
     return this.onPointerEvent(handler);
@@ -2639,6 +2682,7 @@ export class Widget extends WidgetNode {
         key: event.key,
         code: event.code,
         keyCode: event.keyCode ?? 0,
+        location: event.location ?? 0,
         repeat: event.repeat,
         composing: event.composing,
         inText: event.inText ?? false,

@@ -1370,9 +1370,13 @@ export interface AssistantCharacterState {
   readonly waveform: readonly number[] | null;
 }
 
+/** A span of selected text: from start up to (not including) end, and which way it was made. */
 export interface TextSelection {
+  /** Where it starts, a character offset. */
   readonly start: number;
+  /** Where it ends (exclusive), a character offset. */
   readonly end: number;
+  /** Which end the caret is at: "forward", "backward" or "none". */
   readonly direction?: "forward" | "backward" | "none";
 }
 

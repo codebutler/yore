@@ -67,6 +67,7 @@ import {
   type IconGridKeyInput,
   type Widget,
 } from "../../sdk/gui/toolkit.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 
 interface FolderViewHost {
   child: (widget: Widget) => unknown;
@@ -759,7 +760,7 @@ export function createFolderView(opts: {
       );
     });
     if (multi) grid.multiSelect();
-    grid.onFocusEvent((event) => {
+    widgetKernel(grid).onFocusEvent((event) => {
       if (event.id === grid.id) listFocused = event.focused;
     });
     listGrid = grid;

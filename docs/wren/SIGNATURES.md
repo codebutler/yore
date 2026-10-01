@@ -3251,6 +3251,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `onLink(_)` → `gui/toolkit.Widget.onLink` — `onLink(fn as Fn(WidgetLinkEvent))`. Handle a click on a link in this widget's content. Without a handler a styled-text link opens through the desktop's URL handler.
 - `onItemReorder(_)` → `gui/toolkit.Widget.onItemReorder` — `onItemReorder(fn as Fn(ItemReorder))`. An item of this strip was dropped at another place in it (see `reorderable`).
 - `onItemAdopt(_)` → `gui/toolkit.Widget.onItemAdopt` — `onItemAdopt(fn as Fn(ItemAdopt))`. An item dragged from another strip of the same `mime` was dropped here. A strip with no handler refuses such drags.
+- `onOutsidePress(_)` → `gui/toolkit.Widget.onOutsidePress` — `onOutsidePress(fn as Fn(OutsidePressSample))`. A press landed outside the widget (while `outsidePress` is on): where, and the widgets it hit, nearest first.
 - `onDragStart(_)` → `gui/toolkit.Widget.onDragStart` — `onDragStart(fn as Fn(DragStartSample))`. A drag of the widget began (it was pressed and moved). Set its dragData here; e.preventDefault() stops the drag.
 - `onDragOver(_)` → `gui/toolkit.Widget.onDragOver` — `onDragOver(fn as Fn(DragOverSample))`. A dragged widget is over this one (it allows drops): e.state is "enter", "over" or "leave".
 - `onDrop(_)` → `gui/toolkit.Widget.onDrop` — `onDrop(fn as Fn(DropSample))`. Something was dropped on the widget (it allows drops): e.data is what a dragged widget carried (e.dragSource is the widget), or e.paths the files from Filer; e.x and e.y say where.
@@ -3258,6 +3259,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `onClick(_)` → `gui/toolkit.Widget.onClick` — `onClick(fn as Fn(PressSample))`. The user clicked the widget (or pressed Enter or Space on it).
 - `onDoubleClick(_)` → `gui/toolkit.Widget.onDoubleClick` — `onDoubleClick(fn as Fn(PressSample))`. The user double-clicked the widget.
 - `onRightClick(_)` → `gui/toolkit.Widget.onRightClick` — `onRightClick(fn as Fn(RightClickSample))`. The user right-clicked the widget (or pressed the menu key on it).
+- `onScroll(_)` → `gui/toolkit.Widget.onScroll` — `onScroll(fn as Fn(ScrollSample))`. The widget scrolled: where its content is scrolled to, and its size.
 - `onPointer(_)` → `gui/toolkit.Widget.onPointer` — `onPointer(fn as Fn(WidgetPointerEvent))`. A pointer entered, moved over, pressed, released or left the widget.
 - `onKeyStroke(_)` → `gui/toolkit.Widget.onKeyStroke` — `onKeyStroke(fn as Fn(KeyStrokeSample))`. Key strokes on this widget or anything inside it (keys bubble from the focused widget), as immutable values. Return a response to consume.
 - `onKeyDown(_)` → `gui/toolkit.Widget.onKeyDown` — `onKeyDown(fn as Fn(KeySample))`. A key went down on this widget or one inside it.
@@ -3946,6 +3948,15 @@ A double-clicked word and where the pointer was.
 - `y` — `y as Num`. Where the pointer was, in pixels from the top of the window.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## OutsidePressSample (value, import "gui/toolkit")
+
+A press outside a widget (`Widget.onOutsidePress`): where, and what it hit.
+
+- `x` — `x as Num`. The pointer's x on the page.
+- `y` — `y as Num`. The pointer's y on the page.
+- `targets` — `targets as List(of Num)`. The ids of the widgets the press hit, nearest first (compare with a widget's `id`).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## DragStartSample (value, import "gui/toolkit")
 
 A drag of the widget began (it was pressed and moved).
@@ -4028,14 +4039,25 @@ A right-click: where it happened (x, y), the widget's bounds, and the modifier k
 - `modifiers` — `modifiers as EventModifiers`. The modifier keys held.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## ScrollSample (value, import "gui/toolkit")
+
+Where a scrolled widget's content is, and the widget's size (`Widget.onScroll`).
+
+- `left` — `left as Num`. How far the content is scrolled from the left, in pixels.
+- `top` — `top as Num`. How far the content is scrolled from the top, in pixels.
+- `width` — `width as Num`. The widget's width, in pixels.
+- `height` — `height as Num`. The widget's height, in pixels.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## KeyStrokeSample (value, import "gui/toolkit")
 
-One key stroke on this widget or a descendant, as values: which key, its legacy numeric code (0 when the platform has none), and the modifiers held. `inText` is true while a text field has the input.
+A key going down or up on a widget or inside it (`Widget.onKeyStroke`).
 
 - `kind` — `kind as "up" or "down"`. Whether the key went "down" or "up".
 - `key` — `key as String`. The key's value ("a", "Enter", "ArrowUp").
 - `code` — `code as String`. The physical key ("KeyA", "Enter"), whatever the layout.
 - `keyCode` — `keyCode as Num`. The key's number (65 for A), 0 when the platform has none.
+- `location` — `location as Num`. Which of a pair of keys (left or right Shift): 0 standard, 1 left, 2 right, 3 keypad.
 - `repeat` — `repeat as Bool`. Whether the key is repeating because it is held down.
 - `composing` — `composing as Bool`. Whether an input method is composing text.
 - `inText` — `inText as Bool`. Whether the focus is in a text field.
@@ -4053,6 +4075,7 @@ A key going down or up on a widget (or inside it), and what the handler asks of 
 - `key` — `key as String`. The key's value ("a", "Enter", "ArrowUp").
 - `code` — `code as String`. The physical key ("KeyA", "Enter"), whatever the layout.
 - `keyCode` — `keyCode as Num`. The key's number (65 for A), 0 when the platform has none.
+- `location` — `location as Num`. Which of a pair of keys (left or right Shift): 0 standard, 1 left, 2 right, 3 keypad.
 - `repeat` — `repeat as Bool`. Whether the key is repeating because it is held down.
 - `composing` — `composing as Bool`. Whether an input method is composing text.
 - `inText` — `inText as Bool`. Whether the focus is in a text field.
@@ -4215,6 +4238,14 @@ A row of a quick-open palette was picked.
 
 - `id` — `id as String`. The row's id.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## TextSelection (value, import "gui/toolkit")
+
+A span of selected text: from start up to (not including) end, and which way it was made.
+
+- `start` — `start as Num`. Where it starts, a character offset.
+- `end` — `end as Num`. Where it ends (exclusive), a character offset.
+- `direction` — `direction as "forward" or "backward" or "none" or Null`. Which end the caret is at: "forward", "backward" or "none".
 
 ## FieldGroupSubmitEvent (value, import "gui/toolkit")
 
@@ -5294,19 +5325,35 @@ One colour of a gradient.
 
 The root of every widget: a node of the retained tree the renderer draws. Its own members are the renderer's; a script uses its subclasses'.
 
+- `id` → `gui/widget-kernel.WidgetNode.id` — `id as Num (read-only)`. The widget's id: unique on the page, and what events name it by (`targets`, `e.id`).
+- `childNodes` → `gui/widget-kernel.WidgetNode.childNodes` — `childNodes as List(of WidgetNode) (read-only)`. The widgets inside this one, in order.
+- `parent` → `gui/widget-kernel.WidgetNode.parent` — `parent as WidgetNode or Null`. The widget this one is inside, or null.
+- `parent=(_)` → `gui/widget-kernel.WidgetNode.parent=` — `parent=(value as WidgetNode)`. The widget this one is inside, or null.
+- `lifecycle` → `gui/widget-kernel.WidgetNode.lifecycle` — `lifecycle as "detached" or "mounted" or "disposed" (read-only)`. Where the widget is in its life: "detached" (not shown yet), "mounted" (on screen) or "disposed".
 - `append(_)` → `gui/widget-kernel.WidgetNode.append` — `append(child as WidgetNode)`. Puts a widget inside this one, after its other children.
 - `insert(_,_)` → `gui/widget-kernel.WidgetNode.insert` — `insert(child as WidgetNode, index as Num)`. Puts a widget inside this one at an index (0: first).
 - `replaceChildren(_)` → `gui/widget-kernel.WidgetNode.replaceChildren` — `replaceChildren(children as List(of WidgetNode))`. Makes a list of widgets this one's children, in order; the others leave (they are not disposed).
 - `remove(_)` → `gui/widget-kernel.WidgetNode.remove` — `remove(child as WidgetNode) as Bool`. Takes a child out of this widget; true when it was one.
 - `clearChildren()` → `gui/widget-kernel.WidgetNode.clearChildren` — `clearChildren()`. Takes every child out of this widget.
 - `contains(_)` → `gui/widget-kernel.WidgetNode.contains` — `contains(candidate as WidgetNode) as Bool`. Whether a widget is this one or inside it.
+- `own(_)` → `gui/widget-kernel.WidgetNode.own` — `own(dispose as Fn())`. Runs `dispose` when the widget is disposed: a cleanup that lives as long as the widget.
+- `flush()` → `gui/widget-kernel.WidgetNode.flush` — `flush()`. Applies pending changes to the screen now instead of at the next frame.
 - `focus()` → `gui/widget-kernel.WidgetNode.focus` — `focus()`. Gives the widget the keyboard focus (it must be on screen).
 - `focus(_)` → `gui/widget-kernel.WidgetNode.focus` — `focus(preventScroll as Bool)`. Gives the widget the keyboard focus (it must be on screen).
 - `blur()` → `gui/widget-kernel.WidgetNode.blur` — `blur()`. Takes the keyboard focus away from the widget.
+- `activate()` → `gui/widget-kernel.WidgetNode.activate` — `activate()`. Makes the widget the active one in its window (a window: brings it to the front).
 - `pressAccessKey(_)` → `gui/widget-kernel.WidgetNode.pressAccessKey` — `pressAccessKey(key as String) as Bool`. Presses an access key (the letter or digit of an `&x` caption) in the widget's window, as Alt+that key does when nothing handles it — for a host that held the key while its own handler decided. True when a control answered it.
 - `measure()` → `gui/widget-kernel.WidgetNode.measure` — `measure() as Rect`. Where the widget is on the screen and how big, in pixels (it must be on screen).
+- `measureLayout()` → `gui/widget-kernel.WidgetNode.measureLayout` — `measureLayout() as Rect`. Where layout put the widget and how big, in pixels, before any visual transform.
 - `scrollIntoView()` → `gui/widget-kernel.WidgetNode.scrollIntoView` — `scrollIntoView()`. Scrolls the widget's containers until it shows: "nearest" (the least scrolling), "start", "center" or "end".
 - `scrollIntoView(_)` → `gui/widget-kernel.WidgetNode.scrollIntoView` — `scrollIntoView(block as "nearest" or "start" or "center" or "end")`. Scrolls the widget's containers until it shows: "nearest" (the least scrolling), "start", "center" or "end".
+- `scrollTo(_,_)` → `gui/widget-kernel.WidgetNode.scrollTo` — `scrollTo(left as Num, top as Num)`. Scrolls the widget's content to left, top, in pixels.
+- `scrollToEnd()` → `gui/widget-kernel.WidgetNode.scrollToEnd` — `scrollToEnd()`. Scrolls the widget's content to its end (the bottom of a log).
+- `textSelection()` → `gui/widget-kernel.WidgetNode.textSelection` — `textSelection() as TextSelection or Null`. The selected characters of the widget's text, or null when it has no focus.
+- `setTextSelection(_)` → `gui/widget-kernel.WidgetNode.setTextSelection` — `setTextSelection(selection as TextSelection)`. Selects the characters from start up to end of the widget's text.
+- `capturePointer(_)` → `gui/widget-kernel.WidgetNode.capturePointer` — `capturePointer(pointerId as Num)`. Sends a pointer's events to this widget until it is released, wherever the pointer goes.
+- `releasePointer(_)` → `gui/widget-kernel.WidgetNode.releasePointer` — `releasePointer(pointerId as Num)`. Stops sending a captured pointer's events to this widget.
+- `writeClipboard(_)` → `gui/widget-kernel.WidgetNode.writeClipboard` — `writeClipboard(text as String)`. Puts text on the clipboard.
 - `print()` → `gui/widget-kernel.WidgetNode.print` — `print()`. Print this widget and everything under it (roadmap I15).
 - `print(_)` → `gui/widget-kernel.WidgetNode.print` — `print(options as PrintOptions)`. Print this widget and everything under it (roadmap I15).
 - `dispose()` → `gui/widget-kernel.WidgetNode.dispose` — `dispose()`. Takes the widget off the screen for good and releases what it holds; a disposed widget cannot come back.

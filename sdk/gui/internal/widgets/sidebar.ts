@@ -6,6 +6,7 @@ import { Box } from "./box.ts";
 import { Label } from "./label.ts";
 import { SectionHeader } from "./section-header.ts";
 import { Widget, accentColor, foregroundColor } from "./widget.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** One row of a sidebar: the value it selects, its label, and what sits beside it. */
 export interface SidebarItemSpec {
@@ -143,27 +144,28 @@ export class Sidebar extends Box {
       });
     if (item.stacked) row.flexCol().items("start").gap(0);
     if (enabled) {
-      row
-        .cursor("pointer")
-        .hover(new Style().background(accentColor(0.08)))
-        .focusStyle(new Style().outline(accentColor(0.85), 1, -3, "dotted"))
-        .bindSelected({ get: () => current.get() === item.id })
-        .selectedStyle(
-          new Style().background(accentColor(0.22)).foreground(foregroundColor()).weight("bold"),
-        )
-        .onClick(() => pick(item.id))
-        .onKeyEvent((event) => {
-          if (
-            event.kind !== "down" ||
-            (event.key !== "Enter" && event.key !== " ") ||
-            event.composing
-          ) {
-            return;
-          }
-          pick(item.id);
-          return { type: "consume" };
-        });
-      row.onContextPress((event) => {
+      widgetKernel(
+        row
+          .cursor("pointer")
+          .hover(new Style().background(accentColor(0.08)))
+          .focusStyle(new Style().outline(accentColor(0.85), 1, -3, "dotted"))
+          .bindSelected({ get: () => current.get() === item.id })
+          .selectedStyle(
+            new Style().background(accentColor(0.22)).foreground(foregroundColor()).weight("bold"),
+          )
+          .onClick(() => pick(item.id)),
+      ).onKeyEvent((event) => {
+        if (
+          event.kind !== "down" ||
+          (event.key !== "Enter" && event.key !== " ") ||
+          event.composing
+        ) {
+          return;
+        }
+        pick(item.id);
+        return { type: "consume" };
+      });
+      widgetKernel(row).onContextPressEvent((event) => {
         if (this.#contextCallbacks.length === 0) return;
         const context = { id: item.id, clientX: event.clientX, clientY: event.clientY };
         for (const callback of this.#contextCallbacks) callback(context);

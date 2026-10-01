@@ -10,6 +10,7 @@ import { Style } from "./style.ts";
 import type { WidgetEvent, WidgetEventResponse } from "../../platform/renderer/types.ts";
 import { Box } from "./widgets/box.ts";
 import type { DragSample } from "./widgets/widget.ts";
+import { widgetKernel } from "./widget-kernel-access.ts";
 
 export type SplitDividerKey = "lower" | "upper" | "home" | "end";
 
@@ -87,23 +88,24 @@ export function createSplitDivider(options: SplitDividerOptions): SplitDivider {
     return { type: "prevent-default" };
   };
 
-  const handle = new Box()
-    .flexNone()
-    .relative()
-    .z(1)
-    .touchAction("none")
-    .noSelect()
-    .cursor(axis === "x" ? "col-resize" : "row-resize")
-    .semantics({
-      role: "separator",
-      label: options.label ?? "Resize panes",
-      focusable: true,
-      tabIndex: 0,
-      orientation: axis === "x" ? "vertical" : "horizontal",
-    })
-    .child(line)
-    .onDrag(onDrag)
-    .onKeyEvent(onKey);
+  const handle = widgetKernel(
+    new Box()
+      .flexNone()
+      .relative()
+      .z(1)
+      .touchAction("none")
+      .noSelect()
+      .cursor(axis === "x" ? "col-resize" : "row-resize")
+      .semantics({
+        role: "separator",
+        label: options.label ?? "Resize panes",
+        focusable: true,
+        tabIndex: 0,
+        orientation: axis === "x" ? "vertical" : "horizontal",
+      })
+      .child(line)
+      .onDrag(onDrag),
+  ).onKeyEvent(onKey);
   if (axis === "x") {
     handle.w(dividerPx + 8).marginX(-4);
     line.top(0).bottom(0).left(4).w(dividerPx);

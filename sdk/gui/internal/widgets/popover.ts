@@ -63,7 +63,7 @@ export class Popover extends Widget {
       .transformOrigin("left", options.placement === "top-start" ? "bottom" : "top")
       .child(options.content)
       .interactions({ outsidePress: true })
-      .onOutsidePress((event) => {
+      .onOutsidePressEvent((event) => {
         if (options.trigger && event.targetWidgets.includes(options.trigger.id)) {
           return;
         }

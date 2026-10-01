@@ -1853,6 +1853,10 @@ class Widget is WidgetNode {
   // strip with no handler refuses such drags.
   onItemAdopt(fn as Fn(ItemAdopt))
 
+  // A press landed outside the widget (while `outsidePress` is on): where,
+  // and the widgets it hit, nearest first.
+  onOutsidePress(fn as Fn(OutsidePressSample))
+
   // A drag of the widget began (it was pressed and moved). Set its dragData
   // here; e.preventDefault() stops the drag.
   onDragStart(fn as Fn(DragStartSample))
@@ -1878,6 +1882,9 @@ class Widget is WidgetNode {
 
   // The user right-clicked the widget (or pressed the menu key on it).
   onRightClick(fn as Fn(RightClickSample))
+
+  // The widget scrolled: where its content is scrolled to, and its size.
+  onScroll(fn as Fn(ScrollSample))
 
   // A pointer entered, moved over, pressed, released or left the widget.
   onPointer(fn as Fn(WidgetPointerEvent))
@@ -3575,6 +3582,22 @@ class WordSample(of T as Widget) {
   source as T or Null
 }
 
+// A press outside a widget (`Widget.onOutsidePress`): where, and what it hit.
+class OutsidePressSample(of T as Widget) {
+  // The pointer's x on the page.
+  x as Num
+
+  // The pointer's y on the page.
+  y as Num
+
+  // The ids of the widgets the press hit, nearest first (compare with a
+  // widget's `id`).
+  targets as List(of Num)
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
 // A drag of the widget began (it was pressed and moved).
 class DragStartSample(of T as Widget) {
   // Where the press was, in pixels from the widget's left edge.
@@ -3759,9 +3782,26 @@ class RightClickSample(of T as Widget) {
   source as T or Null
 }
 
-// One key stroke on this widget or a descendant, as values: which key, its
-// legacy numeric code (0 when the platform has none), and the modifiers held.
-// `inText` is true while a text field has the input.
+// Where a scrolled widget's content is, and the widget's size
+// (`Widget.onScroll`).
+class ScrollSample(of T as Widget) {
+  // How far the content is scrolled from the left, in pixels.
+  left as Num
+
+  // How far the content is scrolled from the top, in pixels.
+  top as Num
+
+  // The widget's width, in pixels.
+  width as Num
+
+  // The widget's height, in pixels.
+  height as Num
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// A key going down or up on a widget or inside it (`Widget.onKeyStroke`).
 class KeyStrokeSample(of T as Widget) {
   // Whether the key went "down" or "up".
   kind as "up" or "down"
@@ -3774,6 +3814,10 @@ class KeyStrokeSample(of T as Widget) {
 
   // The key's number (65 for A), 0 when the platform has none.
   keyCode as Num
+
+  // Which of a pair of keys (left or right Shift): 0 standard, 1 left, 2
+  // right, 3 keypad.
+  location as Num
 
   // Whether the key is repeating because it is held down.
   repeat as Bool
@@ -3814,6 +3858,10 @@ class KeySample(of T as Widget) {
 
   // The key's number (65 for A), 0 when the platform has none.
   keyCode as Num
+
+  // Which of a pair of keys (left or right Shift): 0 standard, 1 left, 2
+  // right, 3 keypad.
+  location as Num
 
   // Whether the key is repeating because it is held down.
   repeat as Bool
@@ -4183,6 +4231,19 @@ class QuickOpenPick(of T as QuickOpen) {
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
+}
+
+// A span of selected text: from start up to (not including) end, and which
+// way it was made.
+class TextSelection {
+  // Where it starts, a character offset.
+  start as Num
+
+  // Where it ends (exclusive), a character offset.
+  end as Num
+
+  // Which end the caret is at: "forward", "backward" or "none".
+  direction as "forward" or "backward" or "none" or Null
 }
 
 // What a FieldGroup's Submit event carries.

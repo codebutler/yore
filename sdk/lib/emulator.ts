@@ -8,6 +8,7 @@ import { createAudioBridge } from "./emulator/internal/audio-bridge.ts";
 import type { Canvas } from "../gui/toolkit.ts";
 import { blitCanvasPixels } from "../gui/canvas-surface.ts";
 import { pointerStream } from "../gui/pointer-stream.ts";
+import { widgetKernel } from "../gui/internal/widget-kernel-access.ts";
 
 /**
  * Starts the emulator harness on the main thread.
@@ -189,7 +190,7 @@ export async function startEngine({
     onCancel: () => onBtn(false),
     onContextMenu: (event) => event.preventDefault(),
   });
-  canvas.onKeyEvent((event) => {
+  widgetKernel(canvas).onKeyEvent((event) => {
     if (paused) return;
     const mkc = toMacKeyCode(event.code);
     if (mkc == null) return;

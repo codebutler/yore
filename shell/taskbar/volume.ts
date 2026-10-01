@@ -34,6 +34,7 @@ import {
 import type { Dispose } from "../../sdk/std/signal.ts";
 import { viewport } from "../../sdk/platform/dom.ts";
 import { pointerStream } from "../../sdk/gui/pointer-stream.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 
 function openContextMenu(x: number, y: number, menu: Menu) {
   import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, menu, desktopEnvironment()));
@@ -127,23 +128,25 @@ function openFlyout(
   >,
 ) {
   closeFlyout({ instant: true });
-  const widget = new Surface({ shadow: false })
-    .fixed()
-    .z(1000)
-    .padY(10)
-    .padX(14)
-    .background(windowColor())
-    .border(accentColor(0.6))
-    .shadow(accentColor(0.2), 2, 2, 0)
-    .repeatingLinearGradient(0, [
-      { color: transparentColor(), position: px(0) },
-      { color: transparentColor(), position: px(1) },
-      { color: accentColor(0.03), position: px(1) },
-      { color: accentColor(0.03), position: px(2) },
-    ])
-    .transformOrigin("center", "bottom")
-    .interactions({ outsidePress: true })
-    .onOutsidePress((event) => {
+  const widget = widgetKernel(
+    new Surface({ shadow: false })
+      .fixed()
+      .z(1000)
+      .padY(10)
+      .padX(14)
+      .background(windowColor())
+      .border(accentColor(0.6))
+      .shadow(accentColor(0.2), 2, 2, 0)
+      .repeatingLinearGradient(0, [
+        { color: transparentColor(), position: px(0) },
+        { color: transparentColor(), position: px(1) },
+        { color: accentColor(0.03), position: px(1) },
+        { color: accentColor(0.03), position: px(2) },
+      ])
+      .transformOrigin("center", "bottom")
+      .interactions({ outsidePress: true }),
+  )
+    .onOutsidePressEvent((event) => {
       if (event.targetWidgets.includes(anchor.source)) return;
       closeFlyout();
     })

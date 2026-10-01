@@ -265,7 +265,7 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
     // keepFocused policy restores focus after window-chrome interaction, so
     // SDL keeps the classic window-wide keyboard behavior without a global
     // native listener.
-    host.onKeyEvent((k) => {
+    host.onKeyStroke((k) => {
       worker.postMessage({
         type: "input",
         ev: "key",
@@ -276,10 +276,10 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
         charCode: 0,
         location: k.location,
         repeat: k.repeat,
-        ctrl: k.modifiers.ctrl,
-        shift: k.modifiers.shift,
-        alt: k.modifiers.alt,
-        meta: k.modifiers.meta,
+        ctrl: k.ctrl,
+        shift: k.shift,
+        alt: k.alt,
+        meta: k.meta,
       });
       return { type: "prevent-default" };
     });

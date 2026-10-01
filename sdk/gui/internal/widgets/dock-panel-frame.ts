@@ -9,6 +9,7 @@ import { IconButton } from "./icon-button.ts";
 import { Span } from "./span.ts";
 import { ToolButton } from "./tool-button.ts";
 import { type PointerSample, type Widget, buttonColor, foregroundColor } from "./widget.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 export interface DockPanelFrameItem {
   readonly id: string;
@@ -291,19 +292,20 @@ export class DockPanelFrame extends Box {
       });
     for (const item of this.#items) {
       const label = new Span(item.title);
-      const tab = new Box("tab-subtle")
-        .inlineFlex()
-        .items("center")
-        .gap(5)
-        .semantics({ role: "tab", focusable: true, label: item.title })
-        .bindSelected({ get: () => this.#active.get() === item.id })
-        .reorderItem(item.id)
-        .onClick(() => this.#pick(item.id))
-        .onKeyEvent((event) => {
-          if (event.kind !== "down" || (event.key !== "Enter" && event.key !== " ")) return;
-          this.#pick(item.id);
-          return { type: "consume" };
-        });
+      const tab = widgetKernel(
+        new Box("tab-subtle")
+          .inlineFlex()
+          .items("center")
+          .gap(5)
+          .semantics({ role: "tab", focusable: true, label: item.title })
+          .bindSelected({ get: () => this.#active.get() === item.id })
+          .reorderItem(item.id)
+          .onClick(() => this.#pick(item.id)),
+      ).onKeyEvent((event) => {
+        if (event.kind !== "down" || (event.key !== "Enter" && event.key !== " ")) return;
+        this.#pick(item.id);
+        return { type: "consume" };
+      });
       if (item.icon) {
         const icon = new Icon(item.icon).w(12).h(12);
         tab.child(icon);

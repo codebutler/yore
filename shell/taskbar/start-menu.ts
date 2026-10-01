@@ -55,6 +55,7 @@ import { cyberFx } from "../../sdk/system/appearance/internal/window-effects.ts"
 import { controlBounds } from "../../sdk/platform/display.ts";
 import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
 import { onStartMenuCloseRequest } from "../../sdk/platform/shell-state.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 
 interface FileEntry {
   type?: string;
@@ -462,7 +463,7 @@ export function closeStartMenu() {
 let startTrigger: Box | null = null;
 
 function wireOutside(surface: StartMenuSurface) {
-  surface.onOutsidePress((event) => {
+  widgetKernel(surface).onOutsidePressEvent((event) => {
     const ids = new Set(event.targetWidgets);
     if (
       [startTrigger, quickLaunchRoot, main, ...submenuStack.map((entry) => entry.surface)].some(

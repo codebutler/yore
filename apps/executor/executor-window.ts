@@ -399,7 +399,7 @@ export function createExecutorDriver(
     // Keyboard is delegated from the focused retained Canvas. keepFocused()
     // restores focus after window-chrome interaction, preserving the old
     // window-wide SDL behavior without exposing the native element.
-    cv.onKeyEvent((k) => {
+    cv.onKeyStroke((k) => {
       if (!active) return;
       w.postMessage({
         type: "input",
@@ -407,13 +407,13 @@ export function createExecutorDriver(
         kind: k.kind === "down" ? "keydown" : "keyup",
         key: k.key,
         code: k.code,
-        keyCode: k.keyCode ?? 0,
-        location: k.location ?? 0,
+        keyCode: k.keyCode,
+        location: k.location,
         repeat: k.repeat,
-        ctrl: k.modifiers.ctrl,
-        shift: k.modifiers.shift,
-        alt: k.modifiers.alt,
-        meta: k.modifiers.meta,
+        ctrl: k.ctrl,
+        shift: k.shift,
+        alt: k.alt,
+        meta: k.meta,
       });
       return { type: "prevent-default" };
     });

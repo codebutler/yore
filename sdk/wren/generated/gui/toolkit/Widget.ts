@@ -15,11 +15,13 @@ import { KeySample } from "./KeySample.ts";
 import { KeyStrokeSample } from "./KeyStrokeSample.ts";
 import { Length } from "./Length.ts";
 import { MouseSample } from "./MouseSample.ts";
+import { OutsidePressSample } from "./OutsidePressSample.ts";
 import { PointerPressSample } from "./PointerPressSample.ts";
 import { PressSample } from "./PressSample.ts";
 import { Rect } from "./Rect.ts";
 import { RightClickSample } from "./RightClickSample.ts";
 import { Run } from "../styled-text/Run.ts";
+import { ScrollSample } from "./ScrollSample.ts";
 import { Style } from "./Style.ts";
 import { WidgetBlurEvent } from "./WidgetBlurEvent.ts";
 import { WidgetDragEvent } from "./WidgetDragEvent.ts";
@@ -1825,6 +1827,10 @@ export const Widget = defineClass("Widget", {
       { e: t.value(ItemAdopt) },
       "An item dragged from another strip of the same `mime` was dropped here. A strip with no handler refuses such drags.",
     ),
+    OutsidePress: event(
+      { e: t.value(OutsidePressSample) },
+      "A press landed outside the widget (while `outsidePress` is on): where, and the widgets it hit, nearest first.",
+    ),
     DragStart: event(
       { e: t.value(DragStartSample) },
       "A drag of the widget began (it was pressed and moved). Set its dragData here; e.preventDefault() stops the drag.",
@@ -1849,6 +1855,10 @@ export const Widget = defineClass("Widget", {
     RightClick: event(
       { e: t.value(RightClickSample) },
       "The user right-clicked the widget (or pressed the menu key on it).",
+    ),
+    Scroll: event(
+      { e: t.value(ScrollSample) },
+      "The widget scrolled: where its content is scrolled to, and its size.",
     ),
     Pointer: event(
       { e: t.value(WidgetPointerEvent) },

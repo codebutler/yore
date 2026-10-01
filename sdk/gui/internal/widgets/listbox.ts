@@ -87,7 +87,7 @@ export class Listbox extends Widget {
       .semantics({ role: "listbox" })
       .interactions({ outsidePress: true });
     if (options.maxHeight !== undefined) this.maxH(options.maxHeight);
-    this.onOutsidePress((event) => {
+    this.onOutsidePressEvent((event) => {
       let kept = false;
       this.#dismissRequest?.({
         x: event.clientX,

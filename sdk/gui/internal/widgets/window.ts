@@ -46,6 +46,7 @@ import { keepWindow, windowPresenter } from "../window-presenter.ts";
 import { setWindowDrawing } from "../window-drawing.ts";
 import { documentOf, type WindowDocument } from "../document.ts";
 import type { DrawingThread } from "../../../platform/drawing/thread.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** The page a window's prints start from (`Window.pageSetup`). */
 export interface PageSetup {
@@ -327,7 +328,7 @@ export class Window extends WindowBody {
     this.#policy = new WindowFramePolicyController({
       command: (command) => this.#frame.sendCommand(command),
     });
-    this.#frame.onWindowFrameEvent(({ event }) => this.#policy.emit(event));
+    widgetKernel(this.#frame).onWindowFrameEvent(({ event }) => this.#policy.emit(event));
   }
 
   /** The renderer mounts the frame; the Window itself is its content child. */
@@ -366,7 +367,7 @@ export class Window extends WindowBody {
 
   /** Observe pointers anywhere on the window, titlebar and resize grip included. */
   private onFramePointerEvent(...args: Parameters<WindowFrameNode["onPointerEvent"]>): this {
-    this.#frame.onPointerEvent(...args);
+    widgetKernel(this.#frame).onPointerEvent(...args);
     return this;
   }
 

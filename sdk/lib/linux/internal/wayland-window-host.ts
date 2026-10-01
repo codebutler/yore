@@ -22,6 +22,7 @@ import type {
   WaylandWindowHost,
 } from "../../../platform/vendors/wayland/contract.ts";
 import { canvasBlitTarget, type CanvasBlitTarget } from "../../../gui/canvas-surface.ts";
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 
 function surfaceFor(canvas: Canvas): WaylandSurfaceView {
   let logicalWidth = 1;
@@ -52,7 +53,7 @@ function surfaceFor(canvas: Canvas): WaylandSurfaceView {
       });
     },
     onKey(handler: (sample: WaylandKeySample) => void) {
-      canvas.onKeyEvent((event) => {
+      widgetKernel(canvas).onKeyEvent((event) => {
         handler({
           kind: event.kind,
           key: event.key,

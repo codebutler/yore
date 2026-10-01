@@ -46,6 +46,7 @@ import {
   type MountedCheckValue,
 } from "./internal/mounted-check-controller.ts";
 import { MountedCheckInputCoordinator } from "./internal/mounted-check-input.ts";
+import { installWidgetKernelAccess, type WidgetKernel } from "./internal/widget-kernel-access.ts";
 import type { CheckBehaviorEffect } from "./internal/check-behavior.ts";
 import {
   MountedSliderController,
@@ -442,9 +443,30 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
  * Its own members are the renderer's; a script uses its subclasses'.
  */
 export class WidgetNode {
+  static {
+    installWidgetKernelAccess(
+      (node) =>
+        (node.#kernel ??= {
+          onKeyEvent: (handler, phase) => node.onKeyEvent(handler, phase),
+          onFocusEvent: (handler, phase) => node.onFocusEvent(handler, phase),
+          onPointerEvent: (handler, phase) => node.onPointerEvent(handler, phase),
+          onWheelEvent: (handler, phase) => node.onWheelEvent(handler, phase),
+          onScrollEvent: (handler, phase) => node.onScrollEvent(handler, phase),
+          onWindowFrameEvent: (handler, phase) => node.onWindowFrameEvent(handler, phase),
+          onPressEvent: (handler, phase) => node.onPressEvent(handler, phase),
+          onOutsidePressEvent: (handler, phase) => node.onOutsidePressEvent(handler, phase),
+          onContextPressEvent: (handler, phase) => node.onContextPressEvent(handler, phase),
+        }),
+    );
+  }
+
+  #kernel: WidgetKernel | null = null;
+  /** The widget's id: unique on the page, and what events name it by (`targets`, `e.id`). */
   readonly id = widgetId();
+  /** The widgets inside this one, in order. */
   readonly childNodes: WidgetNode[] = [];
   readonly state = emptyState();
+  /** The widget this one is inside, or null. */
   parent: WidgetNode | null = null;
   _root: MountedRoot<unknown, unknown> | null = null;
   _detachedRoot: MountedRoot<unknown, unknown> | null = null;
@@ -485,6 +507,7 @@ export class WidgetNode {
     return environment;
   }
 
+  /** Where the widget is in its life: "detached" (not shown yet), "mounted" (on screen) or "disposed". */
   get lifecycle(): WidgetLifecycle {
     return this._lifecycle;
   }
@@ -571,651 +594,651 @@ export class WidgetNode {
     return this.#update("interactions", changes);
   }
 
-  onPress(
+  protected onPressEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "press" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("press", handler, phase);
   }
 
-  onOutsidePress(
+  protected onOutsidePressEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "outside-press" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("outside-press", handler, phase);
   }
 
-  onContextPress(
+  protected onContextPressEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "context-press" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("context-press", handler, phase);
   }
 
-  onInputEvent(
+  protected onInputEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "input" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("input", handler, phase);
   }
 
-  onChangeEvent(
+  protected onChangeEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "change" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("change", handler, phase);
   }
 
-  onSubmitEvent(
+  protected onSubmitEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "submit" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("submit", handler, phase);
   }
 
-  onKeyEvent(
+  protected onKeyEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "key" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("key", handler, phase);
   }
 
-  onFocusEvent(
+  protected onFocusEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "focus" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("focus", handler, phase);
   }
 
-  onWindowTitleLabelEditEvent(
+  protected onWindowTitleLabelEditEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "window-title-label-edit" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("window-title-label-edit", handler, phase);
   }
 
-  onWindowFrameEvent(
+  protected onWindowFrameEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "window-frame" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("window-frame", handler, phase);
   }
 
-  onLinkEvent(
+  protected onLinkEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "link" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("link", handler, phase);
   }
 
-  onImageLoadEvent(
+  protected onImageLoadEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "image-load" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("image-load", handler, phase);
   }
 
-  onImageErrorEvent(
+  protected onImageErrorEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "image-error" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("image-error", handler, phase);
   }
 
-  onWordEvent(
+  protected onWordEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "word" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("word", handler, phase);
   }
 
-  onRichTextInputEvent(
+  protected onRichTextInputEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "rich-text-input" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("rich-text-input", handler, phase);
   }
 
-  onRichTextPasteEvent(
+  protected onRichTextPasteEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "rich-text-paste" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("rich-text-paste", handler, phase);
   }
 
-  onRichTextSelectionEvent(
+  protected onRichTextSelectionEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "rich-text-selection" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("rich-text-selection", handler, phase);
   }
 
-  onRichTextLinkEvent(
+  protected onRichTextLinkEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "rich-text-link" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("rich-text-link", handler, phase);
   }
 
-  onRichTextContextMenuEvent(
+  protected onRichTextContextMenuEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "rich-text-context-menu" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("rich-text-context-menu", handler, phase);
   }
 
-  onRichTextEmbedEvent(
+  protected onRichTextEmbedEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "rich-text-embed" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("rich-text-embed", handler, phase);
   }
 
-  onRichTextEmbedGeometryEvent(
+  protected onRichTextEmbedGeometryEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "rich-text-embed-geometry" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("rich-text-embed-geometry", handler, phase);
   }
 
-  onRichTextUrlPolicyEvent(
+  protected onRichTextUrlPolicyEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "rich-text-url-policy" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("rich-text-url-policy", handler, phase);
   }
 
-  onCodeEditorChangeEvent(
+  protected onCodeEditorChangeEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-change" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-change", handler, phase);
   }
 
-  onCodeEditorSelectionEvent(
+  protected onCodeEditorSelectionEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-selection" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-selection", handler, phase);
   }
 
-  onCodeEditorFocusEvent(
+  protected onCodeEditorFocusEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-focus" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-focus", handler, phase);
   }
 
-  onCodeEditorBreakpointEvent(
+  protected onCodeEditorBreakpointEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-breakpoint" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-breakpoint", handler, phase);
   }
 
-  onCodeEditorBreakpointsMovedEvent(
+  protected onCodeEditorBreakpointsMovedEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-breakpoints-moved" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-breakpoints-moved", handler, phase);
   }
 
-  onCodeEditorHoverEvent(
+  protected onCodeEditorHoverEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-hover" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-hover", handler, phase);
   }
 
-  onCodeEditorDataTipLinkEvent(
+  protected onCodeEditorDataTipLinkEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-data-tip-link" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-data-tip-link", handler, phase);
   }
 
-  onCodeEditorSubmitEvent(
+  protected onCodeEditorSubmitEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-submit" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-submit", handler, phase);
   }
 
-  onCodeEditorHistoryEvent(
+  protected onCodeEditorHistoryEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-history" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-history", handler, phase);
   }
 
-  onCodeEditorCompletionEvent(
+  protected onCodeEditorCompletionEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-completion" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-completion", handler, phase);
   }
 
-  onCodeEditorCodeActionEvent(
+  protected onCodeEditorCodeActionEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-code-action" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-code-action", handler, phase);
   }
 
-  onWebViewNavigationEvent(
+  protected onWebViewNavigationEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "web-view-navigation" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("web-view-navigation", handler, phase);
   }
 
-  onWebViewLoadEvent(
+  protected onWebViewLoadEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "web-view-load" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("web-view-load", handler, phase);
   }
 
-  onWebViewMessageEvent(
+  protected onWebViewMessageEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "web-view-message" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("web-view-message", handler, phase);
   }
 
-  onEngineSurfaceStatusEvent(
+  protected onEngineSurfaceStatusEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "engine-surface-status" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("engine-surface-status", handler, phase);
   }
 
-  onEngineSurfaceLocationEvent(
+  protected onEngineSurfaceLocationEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "engine-surface-location" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("engine-surface-location", handler, phase);
   }
 
-  onEngineSurfaceTitleEvent(
+  protected onEngineSurfaceTitleEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "engine-surface-title" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("engine-surface-title", handler, phase);
   }
 
-  onEngineSurfaceNewWindowEvent(
+  protected onEngineSurfaceNewWindowEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "engine-surface-new-window" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("engine-surface-new-window", handler, phase);
   }
 
-  onEngineSurfaceBusyEvent(
+  protected onEngineSurfaceBusyEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "engine-surface-busy" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("engine-surface-busy", handler, phase);
   }
 
-  onTerminalDataEvent(
+  protected onTerminalDataEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-data" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-data", handler, phase);
   }
 
-  onTerminalResizeEvent(
+  protected onTerminalResizeEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-resize" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-resize", handler, phase);
   }
 
-  onTerminalReadyEvent(
+  protected onTerminalReadyEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-ready" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-ready", handler, phase);
   }
 
-  onTerminalErrorEvent(
+  protected onTerminalErrorEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-error" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-error", handler, phase);
   }
 
-  onTerminalTitleEvent(
+  protected onTerminalTitleEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-title" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-title", handler, phase);
   }
 
-  onTerminalBellEvent(
+  protected onTerminalBellEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-bell" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-bell", handler, phase);
   }
 
-  onTerminalCwdEvent(
+  protected onTerminalCwdEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-cwd" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-cwd", handler, phase);
   }
 
-  onTerminalClipboardEvent(
+  protected onTerminalClipboardEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-clipboard" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-clipboard", handler, phase);
   }
 
-  onTerminalNotificationEvent(
+  protected onTerminalNotificationEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-notification" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-notification", handler, phase);
   }
 
-  onTerminalLinkEvent(
+  protected onTerminalLinkEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-link" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-link", handler, phase);
   }
 
-  onTerminalMarksEvent(
+  protected onTerminalMarksEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-marks" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-marks", handler, phase);
   }
 
-  onTerminalViewportEvent(
+  protected onTerminalViewportEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-viewport" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-viewport", handler, phase);
   }
 
-  onTerminalKeyEvent(
+  protected onTerminalKeyEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-key" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-key", handler, phase);
   }
 
-  onMediaLoadedEvent(
+  protected onMediaLoadedEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "media-loaded" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("media-loaded", handler, phase);
   }
 
-  onMediaTimeEvent(
+  protected onMediaTimeEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "media-time" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("media-time", handler, phase);
   }
 
-  onMediaPlayingEvent(
+  protected onMediaPlayingEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "media-playing" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("media-playing", handler, phase);
   }
 
-  onMediaPlayResultEvent(
+  protected onMediaPlayResultEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "media-play-result" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("media-play-result", handler, phase);
   }
 
-  onCameraStartResultEvent(
+  protected onCameraStartResultEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "camera-start-result" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("camera-start-result", handler, phase);
   }
 
-  onWasm4OpenFileEvent(
+  protected onWasm4OpenFileEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "wasm4-open-file" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("wasm4-open-file", handler, phase);
   }
 
-  onFlashOpenFileEvent(
+  protected onFlashOpenFileEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "flash-open-file" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("flash-open-file", handler, phase);
   }
 
-  onFlashStatusEvent(
+  protected onFlashStatusEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "flash-status" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("flash-status", handler, phase);
   }
 
-  onFlashStateEvent(
+  protected onFlashStateEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "flash-state" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("flash-state", handler, phase);
   }
 
-  onPdfLoadEvent(
+  protected onPdfLoadEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-load" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("pdf-load", handler, phase);
   }
 
-  onPdfLoadErrorEvent(
+  protected onPdfLoadErrorEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-load-error" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("pdf-load-error", handler, phase);
   }
 
-  onPdfPasswordEvent(
+  protected onPdfPasswordEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-password" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("pdf-password", handler, phase);
   }
 
-  onPdfPageEvent(
+  protected onPdfPageEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-page" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("pdf-page", handler, phase);
   }
 
-  onPdfZoomEvent(
+  protected onPdfZoomEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-zoom" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("pdf-zoom", handler, phase);
   }
 
-  onPdfFindEvent(
+  protected onPdfFindEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-find" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("pdf-find", handler, phase);
   }
 
-  onCanvasWorkerFrameEvent(
+  protected onCanvasWorkerFrameEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "canvas-worker-frame" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("canvas-worker-frame", handler, phase);
   }
 
-  onCanvasPointerLockEvent(
+  protected onCanvasPointerLockEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "canvas-pointer-lock" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("canvas-pointer-lock", handler, phase);
   }
 
-  onScrollEvent(
+  protected onScrollEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "scroll" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("scroll", handler, phase);
   }
 
-  onResizeEvent(
+  protected onResizeEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "resize" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("resize", handler, phase);
   }
 
-  onVisibilityEvent(
+  protected onVisibilityEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "visibility" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("visibility", handler, phase);
   }
 
-  onPointerEvent(
+  protected onPointerEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pointer" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("pointer", handler, phase);
   }
 
-  onWheelEvent(
+  protected onWheelEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "wheel" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("wheel", handler, phase);
   }
 
-  onDragEvent(
+  protected onDragEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "drag" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("drag", handler, phase);
   }
 
-  onFileDropEvent(
+  protected onFileDropEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "file-drop" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("file-drop", handler, phase);
   }
 
-  onSheetSelectionChangeEvent(
+  protected onSheetSelectionChangeEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-selection-change" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("sheet-selection-change", handler, phase);
   }
 
-  onSheetCellCommitEvent(
+  protected onSheetCellCommitEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-cell-commit" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("sheet-cell-commit", handler, phase);
   }
 
-  onSheetResizeEvent(
+  protected onSheetResizeEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-resize" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("sheet-resize", handler, phase);
   }
 
-  onSheetImageActionEvent(
+  protected onSheetImageActionEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-image-action" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("sheet-image-action", handler, phase);
   }
 
-  onSheetClearEvent(
+  protected onSheetClearEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-clear" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("sheet-clear", handler, phase);
   }
 
-  onSheetFillEvent(
+  protected onSheetFillEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-fill" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("sheet-fill", handler, phase);
   }
 
-  onSheetHistoryEvent(
+  protected onSheetHistoryEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "sheet-history" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("sheet-history", handler, phase);
   }
 
-  onSlideTextEditEvent(
+  protected onSlideTextEditEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-text-edit" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("slide-text-edit", handler, phase);
   }
 
-  onSlidePaintLayerChangeEvent(
+  protected onSlidePaintLayerChangeEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-paint-layer-change" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("slide-paint-layer-change", handler, phase);
   }
 
-  onSlidePlayLinkEvent(
+  protected onSlidePlayLinkEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-play-link" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("slide-play-link", handler, phase);
   }
 
-  onSlidePlayNavigationEvent(
+  protected onSlidePlayNavigationEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-play-navigation" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("slide-play-navigation", handler, phase);
   }
 
-  onSlidePlayStopEvent(
+  protected onSlidePlayStopEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-play-stop" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("slide-play-stop", handler, phase);
   }
 
-  onVectorCanvasPointerEvent(
+  protected onVectorCanvasPointerEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "vector-canvas-pointer" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("vector-canvas-pointer", handler, phase);
   }
 
-  onVectorCanvasDoubleClickEvent(
+  protected onVectorCanvasDoubleClickEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "vector-canvas-double-click" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("vector-canvas-double-click", handler, phase);
   }
 
-  onVectorCanvasTextEditEvent(
+  protected onVectorCanvasTextEditEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "vector-canvas-text-edit" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
@@ -1374,6 +1397,7 @@ export class WidgetNode {
     return false;
   }
 
+  /** Runs `dispose` when the widget is disposed: a cleanup that lives as long as the widget. */
   own(dispose: Dispose): this {
     if (!live(this)) return this;
     this.#cleanups.push(dispose);
@@ -1461,6 +1485,7 @@ export class WidgetNode {
    * handler that was installed at the mark. */
   _contentGenerationDisposed(_mark: unknown): void {}
 
+  /** Applies pending changes to the screen now instead of at the next frame. */
   flush(): void {
     this._root?.flush();
   }
@@ -1528,6 +1553,7 @@ export class WidgetNode {
     return this;
   }
 
+  /** Makes the widget the active one in its window (a window: brings it to the front). */
   activate(): this {
     if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
@@ -1553,6 +1579,7 @@ export class WidgetNode {
     return result.rect;
   }
 
+  /** Where layout put the widget and how big, in pixels, before any visual transform. */
   measureLayout(): Rect {
     if (!live(this)) return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
     if (!this._root) throw new Error("widget is not mounted");
@@ -1571,6 +1598,7 @@ export class WidgetNode {
     return this;
   }
 
+  /** Scrolls the widget's content to left, top, in pixels. */
   scrollTo(left: number, top: number): this {
     if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
@@ -1578,6 +1606,7 @@ export class WidgetNode {
     return this;
   }
 
+  /** Scrolls the widget's content to its end (the bottom of a log). */
   scrollToEnd(): this {
     if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
@@ -1585,6 +1614,7 @@ export class WidgetNode {
     return this;
   }
 
+  /** The selected characters of the widget's text, or null when it has no focus. */
   textSelection(): TextSelection | null {
     if (!live(this)) return null;
     if (!this._root) throw new Error("widget is not mounted");
@@ -1593,6 +1623,7 @@ export class WidgetNode {
     return result.selection;
   }
 
+  /** Selects the characters from start up to end of the widget's text. */
   setTextSelection(selection: TextSelection): this {
     if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
@@ -1600,6 +1631,7 @@ export class WidgetNode {
     return this;
   }
 
+  /** Sends a pointer's events to this widget until it is released, wherever the pointer goes. */
   capturePointer(pointerId: number): this {
     if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
@@ -1607,6 +1639,7 @@ export class WidgetNode {
     return this;
   }
 
+  /** Stops sending a captured pointer's events to this widget. */
   releasePointer(pointerId: number): this {
     if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
@@ -1614,6 +1647,7 @@ export class WidgetNode {
     return this;
   }
 
+  /** Puts text on the clipboard. */
   writeClipboard(text: string): this {
     if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");

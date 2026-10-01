@@ -94,6 +94,7 @@ import {
   transparentColor,
   windowColor,
 } from "./widget.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** What a property row reads and writes. */
 export type PropertyValue = string | number | boolean;
@@ -364,22 +365,24 @@ export class PropertyGrid extends Box {
     this.#nameWidth = signal(Number.isFinite(stored) ? Math.max(NAME_MIN, stored) : NAME_WIDTH);
 
     this.#rows = new Box().flexCol().relative().minW(0).background(inputColor()).noSelect();
-    this.#body = new Box()
-      .flexCol()
-      .grow()
-      .minH(0)
-      .minW(0)
-      .scrollY()
-      .thinScrollbar()
-      .background(inputColor())
-      .semantics({ role: "grid", focusable: true, label: "Properties" })
-      .focusStop()
-      // No ring: the selected row's name cell is the focus indicator — solid
-      // accent while the grid has focus, a quiet wash when it does not.
-      .noOutline()
-      .onFocusEvent((event) => {
-        this.#focused.set(event.focused);
-      })
+    this.#body = widgetKernel(
+      new Box()
+        .flexCol()
+        .grow()
+        .minH(0)
+        .minW(0)
+        .scrollY()
+        .thinScrollbar()
+        .background(inputColor())
+        .semantics({ role: "grid", focusable: true, label: "Properties" })
+        .focusStop()
+        // No ring: the selected row's name cell is the focus indicator — solid
+        // accent while the grid has focus, a quiet wash when it does not.
+        .noOutline()
+        .onFocusChange((focused) => {
+          this.#focused.set(focused);
+        }),
+    )
       .onKeyEvent((event) => this.#onKey(event))
       .child(this.#rows);
 
@@ -692,19 +695,20 @@ export class PropertyGrid extends Box {
     // Selecting on pointer-down, never with onClick: a press handler on the
     // row would make the ROW the renderer's press target for every click
     // inside it, starving the value cell's own controls.
-    return new Box()
-      .flexRow()
-      .items("stretch")
-      .padL(GUTTER)
-      .background(shade())
-      .semantics({ role: "row", label: spec.label })
-      .children([name, value])
-      .onPointer((sample) => {
-        if (sample.phase === "down") this.#select(key);
-      })
-      .onFocusEvent((event) => {
-        if (event.focused) this.#select(key);
-      });
+    return widgetKernel(
+      new Box()
+        .flexRow()
+        .items("stretch")
+        .padL(GUTTER)
+        .background(shade())
+        .semantics({ role: "row", label: spec.label })
+        .children([name, value])
+        .onPointer((sample) => {
+          if (sample.phase === "down") this.#select(key);
+        }),
+    ).onFocusEvent((event) => {
+      if (event.focused) this.#select(key);
+    });
   }
 
   /** The draggable line between the name and value columns, repeated on every

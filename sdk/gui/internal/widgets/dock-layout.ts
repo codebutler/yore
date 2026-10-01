@@ -78,6 +78,7 @@ import {
   windowColor,
 } from "./widget.ts";
 import { windowSystem } from "./window.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** One panel a DockLayout can show (`DockLayout.panel`). */
 export interface DockPanelSpec {
@@ -1236,23 +1237,25 @@ export class DockLayout extends Box {
     const vertical = side === "left" || side === "right";
     const label = new Span(title).size(12).nowrap();
     if (vertical) label.verticalText();
-    const tab = new Box()
-      .inlineFlex()
-      .items("center")
-      .gap(4)
-      .flexNone()
-      .cursor("pointer")
-      .noSelect()
-      .foreground(foregroundColor(0.75))
-      .semantics({ role: "button", label: title, focusable: true, tabIndex: 0 })
-      .hover(new Style().background(foregroundColor(0.08)).foreground(foregroundColor()))
-      .bindSelected(computed(() => this.#openPanel.get() === panel))
-      .selectedStyle(new Style().background(accentColor(0.15)).foreground(foregroundColor()))
-      .onClick(() => {
-        const open = this.#flyout;
-        if (open?.panel === panel && open.sticky) this.#closeFlyout({ restoreFocus: false });
-        else this.#openFlyout(panel, "click");
-      })
+    const tab = widgetKernel(
+      new Box()
+        .inlineFlex()
+        .items("center")
+        .gap(4)
+        .flexNone()
+        .cursor("pointer")
+        .noSelect()
+        .foreground(foregroundColor(0.75))
+        .semantics({ role: "button", label: title, focusable: true, tabIndex: 0 })
+        .hover(new Style().background(foregroundColor(0.08)).foreground(foregroundColor()))
+        .bindSelected(computed(() => this.#openPanel.get() === panel))
+        .selectedStyle(new Style().background(accentColor(0.15)).foreground(foregroundColor()))
+        .onClick(() => {
+          const open = this.#flyout;
+          if (open?.panel === panel && open.sticky) this.#closeFlyout({ restoreFocus: false });
+          else this.#openFlyout(panel, "click");
+        }),
+    )
       .onKeyEvent((event) => {
         if (event.kind !== "down" || (event.key !== "Enter" && event.key !== " ")) return;
         // A hover-shown slide-out is not sticky. Enter pins it open (and
@@ -1300,29 +1303,30 @@ export class DockLayout extends Box {
       .onClose((id) => this.close(id))
       .onMenu((id, x, y) => this.#openPanelMenu(id, x, y))
       .onGrip((sample) => this.#onGrip(sample));
-    const container = new Box()
-      .absolute()
-      .z(10)
-      .items("stretch")
-      .background(buttonColor())
-      .shadow(foregroundColor(0.3), 0, 0, 10)
-      .semantics({ role: "group", label: spec.title, focusable: true, tabIndex: -1 })
-      .visibility("hidden")
-      .pointerEvents("none")
-      .onPointer((event) => {
-        // A press inside a hover-shown slide-out keeps it open.
-        if (event.phase === "down" && this.#flyout?.panel === panel) this.#flyout.sticky = true;
-      })
-      .onHoverChange((hovered) => {
-        this.#cancelHover();
-        if (!hovered) this.#closeUnlessSticky();
-      })
-      .onOutsidePress((event) => {
-        if (this.#flyout?.panel !== panel) return;
-        const tab = this.#stripTabs.get(panel);
-        if (tab && event.targetWidgets.includes(tab.id)) return;
-        this.#closeFlyout({ restoreFocus: false });
-      });
+    const container = widgetKernel(
+      new Box()
+        .absolute()
+        .z(10)
+        .items("stretch")
+        .background(buttonColor())
+        .shadow(foregroundColor(0.3), 0, 0, 10)
+        .semantics({ role: "group", label: spec.title, focusable: true, tabIndex: -1 })
+        .visibility("hidden")
+        .pointerEvents("none")
+        .onPointer((event) => {
+          // A press inside a hover-shown slide-out keeps it open.
+          if (event.phase === "down" && this.#flyout?.panel === panel) this.#flyout.sticky = true;
+        })
+        .onHoverChange((hovered) => {
+          this.#cancelHover();
+          if (!hovered) this.#closeUnlessSticky();
+        }),
+    ).onOutsidePressEvent((event) => {
+      if (this.#flyout?.panel !== panel) return;
+      const tab = this.#stripTabs.get(panel);
+      if (tab && event.targetWidgets.includes(tab.id)) return;
+      this.#closeFlyout({ restoreFocus: false });
+    });
     const shell: PinnedShell = {
       panel,
       side,

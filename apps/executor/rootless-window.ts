@@ -392,13 +392,13 @@ export function createRootlessCompositor(
       onUp: endDrag,
       onCancel: endDrag,
       onContextMenu: (p) => p.preventDefault(),
-    }).onKeyEvent((k) => {
+    }).onKeyStroke((k) => {
       if (!active) return;
       const mac = toMacKeyCode(k.code);
       if (mac == null) return;
       // Leave browser-critical chords alone (reload, devtools, paste into
       // other apps is not a thing here — the Mac has focus).
-      if (k.modifiers.meta && (k.code === "KeyR" || k.code === "KeyW")) return;
+      if (k.meta && (k.code === "KeyR" || k.code === "KeyW")) return;
       pushInput(k.kind === "down" ? IN_KEYDOWN : IN_KEYUP, 0, 0, mac);
       return { type: "consume" };
     });

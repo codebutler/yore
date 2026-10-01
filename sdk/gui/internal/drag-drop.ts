@@ -32,6 +32,7 @@ import {
   type DropCandidate,
   type DropFilter,
 } from "./drag-rules.ts";
+import { widgetKernel } from "./widget-kernel-access.ts";
 
 /** `localStorage["yore.gui.dragDebug"]="1"` traces every drag: the press
  *  that arms it, each pointer report it follows, the targets it gathered,
@@ -203,7 +204,7 @@ const followed = new WeakSet<Widget>();
 function followRoot(root: Widget): void {
   if (followed.has(root)) return;
   followed.add(root);
-  root.onPointerEvent((e) => {
+  widgetKernel(root).onPointerEvent((e) => {
     pointerInWindow(e);
   }, "capture");
 }

@@ -34,6 +34,7 @@ import { Icon } from "./icon.ts";
 import { Label } from "./label.ts";
 import { TabStripOverflow } from "./tab-strip-overflow.ts";
 import { Widget, buttonColor, ch, foregroundColor, INHERIT_PAINT, inputColor } from "./widget.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** One tab of a `DocumentTabs` strip. Rows are kept by `id`: a new list with
  *  a changed record for the same id (a shell's OSC title, an editor's dirty
@@ -372,11 +373,13 @@ export class DocumentTabs extends Box {
         .lineAlign("middle"),
     );
     if (closable) row.child(this.#closeButton(tab.id));
-    row
-      .hover(new Style().foreground(foregroundColor(0.85)).background(foregroundColor(0.05)))
-      .bindSelected(active)
-      .selectedStyle(new Style().foreground(foregroundColor(1)).background(inputColor()))
-      .onClick(() => this.#activate(tab.id))
+    widgetKernel(
+      row
+        .hover(new Style().foreground(foregroundColor(0.85)).background(foregroundColor(0.05)))
+        .bindSelected(active)
+        .selectedStyle(new Style().foreground(foregroundColor(1)).background(inputColor()))
+        .onClick(() => this.#activate(tab.id)),
+    )
       .onKeyEvent((event) => {
         if (event.kind !== "down" || (event.key !== "Enter" && event.key !== " ")) return;
         this.#activate(tab.id);

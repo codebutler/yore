@@ -57,6 +57,7 @@ import { onWindowResize } from "../../sdk/platform/display.ts";
 import { scheduleFrame, type Dispose } from "../../sdk/platform/scheduling.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 
 type TaskModel = {
   readonly identity: string;
@@ -568,8 +569,8 @@ export function createTaskButtons(): Box {
     );
     content.children([showDesktop, rows]);
     surface.child(content);
-    surface
-      .onOutsidePress((event) => {
+    widgetKernel(surface)
+      .onOutsidePressEvent((event) => {
         if (event.targetWidgets.includes(switcher.id)) return;
         closeDrawer();
       })

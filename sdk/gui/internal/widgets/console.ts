@@ -8,6 +8,7 @@ import { CodeEditor } from "./code-editor.ts";
 import { Span } from "./span.ts";
 import { VirtualList } from "./virtual-list.ts";
 import { accentColor, foregroundColor, inputColor, warningColor } from "./widget.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** What a transcript line is: printed output, a result, an error, the echoed input, or a note. */
 export type ConsoleEntryKind = "stdout" | "result" | "error" | "input" | "info";
@@ -124,7 +125,7 @@ export class Console extends Box {
     if (transcript) this.#output.background(inputColor());
     else this.#output.codeFont();
     this.#observeScroll(this.#output);
-    this.#output.onContextPress(({ clientX, clientY }) => {
+    widgetKernel(this.#output).onContextPressEvent(({ clientX, clientY }) => {
       void this.#openCopyMenu(clientX, clientY);
       return { type: "consume" };
     });
@@ -388,14 +389,14 @@ export class Console extends Box {
       if (id !== output.id) return;
       viewportHeight = height;
     });
-    output.onWheelEvent((event) => {
+    widgetKernel(output).onWheelEvent((event) => {
       if (event.deltaY < 0) this.#releaseFollow();
     });
-    output.onKeyEvent((event) => {
+    widgetKernel(output).onKeyEvent((event) => {
       if (event.kind === "down" && ["PageUp", "Home", "ArrowUp"].includes(event.key))
         this.#releaseFollow();
     });
-    output.onScrollEvent(({ id, top, height }) => {
+    widgetKernel(output).onScrollEvent(({ id, top, height }) => {
       if (id !== output.id || (this.#virtual && output === this.#output)) return;
       // Only a near-bottom sample can be the follow echo. PageUp's own
       // movement arrives first; clearing the echo there makes the later

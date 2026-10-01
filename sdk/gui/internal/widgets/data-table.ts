@@ -30,6 +30,7 @@ import {
   foregroundColor,
   transparentColor,
 } from "./widget.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** One column of a data table: its id, header, width and how it sorts and aligns. */
 export interface DataTableColumn {
@@ -199,7 +200,7 @@ export class DataTable extends Box {
         } else if (event.focused) this.#focusedCell = event.id;
         else if (this.#focusedCell === event.id) this.#focusedCell = null;
       })
-      .onContextPress((event) => {
+      .onContextPressEvent((event) => {
         if (!this.#onEmptyContextMenu) return;
         this.#onEmptyContextMenu({
           x: event.clientX,
@@ -436,7 +437,7 @@ export class DataTable extends Box {
         });
       if (index % 2 === 0) row.background(accentColor(0.04));
       if (this.#rowContext.length) {
-        row.onContextPress((event) => {
+        widgetKernel(row).onContextPressEvent((event) => {
           const context = {
             id: value.original.id,
             x: event.clientX,

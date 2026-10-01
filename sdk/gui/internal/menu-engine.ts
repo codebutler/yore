@@ -45,6 +45,7 @@ import {
   type ZBand,
 } from "./floating-layer.ts";
 import type { UiEnvironment, UiScheduler } from "../../platform/ui-environment.ts";
+import { widgetKernel } from "./widget-kernel-access.ts";
 // ── Public types ──
 
 export interface MenuItem {
@@ -810,7 +811,7 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
   // The renderer routes outside presses to every open surface. Keep clicks
   // within any menu level from dismissing the stack; anything else closes it.
   if (ctrl.depth === 0) {
-    ctrl.surface.onOutsidePress((event) => {
+    widgetKernel(ctrl.surface).onOutsidePressEvent((event) => {
       if (isMenuTarget(ctrl.environment, event.targetWidgets)) return;
       closeAllMenus(ctrl.environment);
     });

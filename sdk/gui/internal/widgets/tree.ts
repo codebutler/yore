@@ -204,7 +204,7 @@ class TreeRow extends Box {
         }
         return this.actions.select(this.#node.id, modifiers);
       })
-      .onContextPress((event) => this.actions.context(this.#node.id, event))
+      .onContextPressEvent((event) => this.actions.context(this.#node.id, event))
       .onDrag((event) => this.actions.drag(this.#node.id, event));
     // Buttons inside a draggable row opt out of the drag: its pointer capture
     // would retarget their click to the row.
@@ -443,7 +443,7 @@ export class Tree extends Widget {
       // The desktop's dashed accent ring (Button's), inset so the scrolling
       // edge does not clip it, instead of the browser's own outline.
       .focusStyle(new Style().outline(accentColor(0.55), 1, -1, "dashed"))
-      .onContextPress((event) => {
+      .onContextPressEvent((event) => {
         for (const callback of this.#contextCallbacks) {
           callback({ kind: "root", id: "", x: event.clientX, y: event.clientY });
         }

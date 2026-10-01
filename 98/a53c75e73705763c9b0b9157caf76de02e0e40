@@ -1,0 +1,24 @@
+sdk/gui/internal/widgets/slide.ts
+  s_1a5e6f788db575::t_f2d18ddc8c5365 98
+  s_1a5e6f788db575::t_d983a7786a4f78 202-207,212-216,221-225
+sdk/wren/runtime/form-model.test.ts
+  s_1a5e6f788db575::t_1d4575b5b7071c 481,635,759
+sdk/wren/generated/designer/Slide.ts
+  s_1a5e6f788db575::t_d983a7786a4f78 156-171
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "98a53c75e73705763c9b0b9157caf76de02e0e40",
+  "prompts": {},
+  "sessions": {
+    "s_1a5e6f788db575": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f024959d-9f51-4986-a315-37a15523d936",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

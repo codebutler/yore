@@ -1482,8 +1482,9 @@ export class Widget extends WidgetNode {
 
   /** The two colours the background pulses between, and how long one pulse takes. */
   pulseColors(from: Color, to: Color, durationMs = 1400): this {
-    this.#pulse = { from, to, durationMs };
-    return this.#pulse.on ? this.backgroundPulse(true) : this;
+    const on = this.#pulse.on === true;
+    this.#pulse = { from, to, durationMs, on };
+    return on ? this.backgroundPulse(true) : this;
   }
 
   /** Pulses the background between its `pulseColors` (on), or stops (off). */

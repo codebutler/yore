@@ -276,4 +276,10 @@ export const SAMPLES: readonly SampleEntry[] = [
     description: "A budget in a Sheet: its formulas are worked out in Wren; exported as CSV.",
     icon: "dollar",
   },
+  {
+    file: "poster.wrench",
+    title: "Poster",
+    description: "Shapes and text on a VectorCanvas, dragged into place, saved as SVG.",
+    icon: "shapes",
+  },
 ];

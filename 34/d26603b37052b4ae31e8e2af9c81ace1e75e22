@@ -1,0 +1,19 @@
+docs/superpowers/plans/2026-10-01-wrench-game-rewrite-readiness.md
+  s_e3b222103248b3::t_0fc9abf07d045c 13,195-197,325,419,469,488-489
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "34d26603b37052b4ae31e8e2af9c81ace1e75e22",
+  "prompts": {},
+  "sessions": {
+    "s_e3b222103248b3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "57b4b9c6-b79b-481d-b1b8-a0cc6c0bc5e7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

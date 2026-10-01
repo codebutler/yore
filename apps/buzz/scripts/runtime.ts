@@ -14,7 +14,7 @@ import { now } from "../../../sdk/std/time.ts";
 import { join as joinChatRoom, rooms as chatRooms, type ChatRoom } from "../../../sdk/net/chat.ts";
 import { getRoster } from "../../../sdk/system/presence.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../sdk/platform/storage.ts";
-import { PRELUDE } from "./prelude.ts";
+import { BUZZ_MODULE, missingBuzzImport, PRELUDE } from "./prelude.ts";
 import { append as consoleAppend } from "./console.ts";
 
 // Outbound rate limit: cap per-script Chat.msg + Chat.action calls.
@@ -264,9 +264,9 @@ export async function loadScript(
       const id = nextTimerId++;
       const fire = () => {
         if (!repeat) timers.delete(id);
-        vm.interpret(`Sys.runTimer_(${id}, ${repeat ? "true" : "false"})`).catch((e: unknown) =>
-          console.warn(`[script:${name}] timer ${id} failed:`, e),
-        );
+        vm.interpret(
+          `import "${BUZZ_MODULE}" for Sys\nSys.runTimer_(${id}, ${repeat ? "true" : "false"})`,
+        ).catch((e: unknown) => console.warn(`[script:${name}] timer ${id} failed:`, e));
       };
       const handle = repeat ? setInterval(fire, delay) : setTimeout(fire, delay);
       timers.set(id, { handle, repeat });
@@ -306,6 +306,8 @@ export async function loadScript(
 
   vm = await createVM({
     stdlib: true,
+    // The module reaches the host through the stdlib's bridge in "main".
+    modules: { [BUZZ_MODULE]: `import "main" for Host\n${PRELUDE}` },
     program: { title: () => name },
     methods,
     write: (s) => {
@@ -317,7 +319,10 @@ export async function loadScript(
     },
   });
 
-  await vm.interpret(PRELUDE);
+  // A script imports what it uses; one that uses the module without the
+  // import is told the line to add.
+  const missing = missingBuzzImport(source);
+  if (missing) consoleAppend(name, missing, true);
   await vm.interpret(source);
 
   return {
@@ -332,11 +337,15 @@ export async function loadScript(
     // VM wrote nothing, returns the input unchanged.
     applyTransform: async (chan: string, text: string) => {
       lastTransformResult = text;
-      await vm.interpret(`Chat.runTransform_(${wrenJsonLiteral({ chan, text })})`);
+      await vm.interpret(
+        `import "${BUZZ_MODULE}" for Chat\nChat.runTransform_(${wrenJsonLiteral({ chan, text })})`,
+      );
       return lastTransformResult;
     },
     runAlias: (aliasName: string, chan: string, args: string) =>
-      vm.interpret(`Chat.runAlias_(${wrenStr(aliasName)}, ${wrenJsonLiteral({ chan, args })})`),
+      vm.interpret(
+        `import "${BUZZ_MODULE}" for Chat\nChat.runAlias_(${wrenStr(aliasName)}, ${wrenJsonLiteral({ chan, args })})`,
+      ),
     dispose: () => {
       for (const t of timers.values()) {
         if (t.repeat) clearInterval(t.handle);

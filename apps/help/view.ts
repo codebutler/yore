@@ -74,6 +74,14 @@ import {
   type Outline,
 } from "./store.ts";
 import { createWrenCatalog, type IndexEntry } from "./wren-store.ts";
+import { goToDefinition } from "../../sdk/wren/language/declaration-window.ts";
+import { openWrenHelp, wrenLibrary } from "../../sdk/wren/language/desktop.ts";
+import { wireCodeLanguage } from "../../sdk/wren/language/editor.ts";
+import { createWrenLanguageService } from "../../sdk/wren/language/service.ts";
+import type { HelpRef } from "../../sdk/wren/language/types.ts";
+
+/** A Wren example's one unit: each example is a program of its own. */
+const EXAMPLE_UNIT = "example";
 import type { ReferenceLanguage } from "./reference-catalog.ts";
 import {
   REFERENCE_OVERVIEW,
@@ -166,6 +174,36 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
     .background(bgWindow())
     .child(article);
 
+  /** Hover and Go to Definition in one Wren example: its own program. */
+  function wireExample(editor: CodeEditor, source: string): void {
+    const service = createWrenLanguageService({
+      library: () => wrenLibrary().get(),
+      provider: { units: () => [{ id: EXAMPLE_UNIT, source }] },
+    });
+    const navigation = {
+      app: "help",
+      service,
+      goTo: (place: { line: number; col: number }) => {
+        editor.setSelection({ line: place.line, col: place.col });
+        editor.focus();
+      },
+      openHelp: (help: HelpRef) => void openWrenHelp(help, "help"),
+    };
+    const code = wireCodeLanguage(editor, {
+      service,
+      unit: EXAMPLE_UNIT,
+      window: cx.window,
+      readOnly: true,
+      goTo: (definition) => void goToDefinition(definition, navigation),
+      openHelp: navigation.openHelp,
+    });
+    editor.onKeyStroke((key) => {
+      if (key.kind !== "down" || key.key !== "F12" || key.shift || key.ctrl || key.alt || key.meta)
+        return;
+      return code.goToDefinition() ? { type: "consume" } : undefined;
+    });
+  }
+
   async function renderContent(value: string): Promise<void> {
     let md: string;
     const lang = language.get();
@@ -183,19 +221,21 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
     // A page does not link to itself.
     const links = new Map([...all].filter(([, target]) => target !== value));
     const built = codeExamples(markdownDocument(linkifyInlineCode(md, links)));
-    // The page's examples are read-only editors in its embed blocks.
+    // The page's examples are read-only editors in its embed blocks. A Wren
+    // one reads like code in an editor: hover says what a name is, F12 and
+    // the right-click menu go to its definition or its Help page.
     article.clearEmbeds();
-    for (const [key, example] of built.examples)
-      article.embed(
-        key,
-        new CodeEditor()
-          .language(example.language)
-          .doc(example.text)
-          .readOnly(true)
-          .fitContent()
-          .mT(4)
-          .mB(14),
-      );
+    for (const [key, example] of built.examples) {
+      const editor = new CodeEditor()
+        .language(example.language)
+        .doc(example.text)
+        .readOnly(true)
+        .fitContent()
+        .mT(4)
+        .mB(14);
+      if (example.language === "wren") wireExample(editor, example.text);
+      article.embed(key, editor);
+    }
     article.document(built.document);
     articlePane.scrollTo(0, 0);
   }

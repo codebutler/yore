@@ -12,7 +12,6 @@ import { formRunMembers, wrenchLanguageProvider } from "../../../apps/wrench/lan
 import type { AppsRegistry } from "../../system/scripting/internal/dictionary-model.ts";
 import { buzzSeeds, helpExamples, ROOT, wrenchSamples } from "../corpus.test.ts";
 import { compileErrorSpan } from "../diagnostics.ts";
-import { PRELUDE } from "../../../apps/buzz/scripts/prelude.ts";
 import { closestNames, editDistance } from "./diagnostics.ts";
 import { loadWrenLibrary, type WrenLibrary } from "./library.ts";
 import { createWrenLanguageService } from "./service.ts";
@@ -118,10 +117,9 @@ describe("the shipped texts are clean", () => {
   });
 
   test("Buzz's seed scripts", () => {
-    // A seed runs in the same module as Buzz's prelude (its Chat, Storage).
-    const prelude = [{ id: "buzz-prelude", source: PRELUDE }];
+    // A seed imports Buzz's module (its Chat, not net/chat's).
     for (const { name, source } of buzzSeeds())
-      expect([name, brief(script(source, prelude))]).toEqual([name, []]);
+      expect([name, brief(script(source))]).toEqual([name, []]);
   });
 });
 

@@ -1,5 +1,11 @@
-// Wren prelude adopted into every script VM after the pc stdlib and
-// before user source runs. Defines the Chat / Sys namespaces (the old
+// Buzz's Wren module, "buzz": what a Buzz script imports (`import "buzz"
+// for Chat, Sys, Storage`). Every script VM gets it beside the pc stdlib
+// (createVM's `modules`), and the manifest's `wrenModule` hands the same
+// source to the Wren editors, so Scribe completes and types a Buzz script.
+// Its `Chat` is Buzz's, not net/chat's: the import says which. The runtime
+// gives the module the stdlib's Host bridge (`import "main" for Host`,
+// runtime.ts), as the stdlib does for its own Wren modules. Defines the
+// Chat / Sys namespaces (the old
 // Win.flash moved to Chat.flash — the stdlib's AppWindow is the
 // window-snapshot class);
 // Buzz-specific host methods use the stdlib's Host.callJSON convention
@@ -156,3 +162,23 @@ class Storage {
   static keys as List(of String) { Host.callJSON("storage.keys") }
 }
 `;
+
+/** The module's name: Buzz's app id. */
+export const BUZZ_MODULE = "buzz";
+
+/** The classes the module gives a script. */
+const BUZZ_CLASSES = ["Chat", "Sys", "Storage"] as const;
+
+/** The import a script needs and lacks, as a message naming the line to
+ *  add, or null. Reads the source's tokens roughly: a class used as
+ *  `Chat.` that no `import "buzz" for …` brings in. */
+export function missingBuzzImport(source: string): string | null {
+  const code = source.replace(/\/\/[^\n]*/g, "").replace(/"(?:[^"\\]|\\.)*"/g, '""');
+  const imported = new Set<string>();
+  for (const m of source.matchAll(/^\s*import\s+"buzz"\s+for\s+([^\n]*)/gm))
+    for (const n of m[1]!.split(",")) imported.add(n.trim().split(/\s+/)[0]!);
+  const used = BUZZ_CLASSES.filter((c) => new RegExp(`\\b${c}\\s*\\.`).test(code));
+  const lacking = used.filter((c) => !imported.has(c));
+  if (!lacking.length) return null;
+  return `This script uses ${lacking.join(", ")} without importing it. Add this line at the top:\n  import "buzz" for ${used.join(", ")}`;
+}

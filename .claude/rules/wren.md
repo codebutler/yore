@@ -104,6 +104,12 @@ lookup, and never hand-builds a completion list.
     one per library module (`libraryUnits`) and marks resolver problems on
     the import line (`library-import`); `apps/wrench/library-watch.ts`
     re-resolves when the imports or a library file change.
+  - An app's own Wren module (`import "buzz" for Chat`) comes from its
+    manifest's `wrenModule` thunk, served to its VMs through `createVM`'s
+    `modules` and read by the library into `WrenLibrary.modules` — a
+    namespace of its own, so a class there may share a library class's
+    name (Buzz's `Chat`, net/chat's): a program means the module's class
+    only where it imports it from that module (`appImports`).
   - `handlers(unit)` — the unit's event SLOTS: each object's events
     (`object`, `event`, `own` for the unit's own object — Wrench's form),
     the method the program wires to it (`method`, null for none) and the
@@ -581,7 +587,7 @@ The fork's compiler parses optional type annotations and erases them
 (`docs/superpowers/plans/2026-09-29-wren-type-hints.md`, codebutler/wren#11):
 `as` after a parameter, a signature (return), `var`, a `for` variable, a
 block parameter or a `_field`/`__field` line in a class body; types `A or B`,
-`List(of T)`, `Fn(T) as U`, `"literal"`, `(T)`; type parameters `(of T, V as
+`List(of T)`, `Fn(T) as U`, `"literal"`, `1` (a number literal, codebutler/wren#12), `(T)`; type parameters `(of T, V as
 Bound)` after a class's, a record's or a method's name (`map(of U)(fn)`); and
 `record Name { field as Type }`. An annotated program compiles to exactly the
 unannotated one, debug information included (the fork's
@@ -613,7 +619,8 @@ re-indexes the units that depend on it.
 ## Imports — nothing but the core is in scope
 
 A Wren program sees only Wren's core, the bootstrap (`Ensure`, `Error`,
-`ArgumentError`, `Runtime`, plus `Host` and `_`-suffixed plumbing such as
+`ArgumentError`, `Runtime`, `Droplet` — a droplet's `class Main is
+Droplet`, required, decision 10.10; plus `Host` and `_`-suffixed plumbing such as
 the JSON engine `JSON_`), and what it imports. Every other Desktop Library
 class — `JSON` included (`import "std/json" for JSON`, sdk/std/json.wren) — is
 reached with `import`, in Scribe, droplets, Slide and Wrench alike (Wrench's

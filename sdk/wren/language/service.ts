@@ -57,7 +57,7 @@ import { unitDiagnostics } from "./diagnostics.ts";
 import { semanticTokens } from "./semantic.ts";
 import { inlayHints } from "./hints.ts";
 import { codeActionsAt, fixableLines } from "./actions.ts";
-import { importedNames, importInsertion } from "./imports.ts";
+import { importedNames, importInsertion, parseImports } from "./imports.ts";
 import { annotationType, classTypes, memberTypes, typeParamsIn, type Named } from "./declared.ts";
 import {
   ANY,
@@ -620,6 +620,8 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     handlers: Map<string, readonly LangHandler[]>;
     /** Inferred classes of locals and fields, by declaration id. */
     inferred: Map<string, Type | undefined>;
+    /** The app modules' classes the program imports, by bound name. */
+    appImports?: Map<string, LangClass>;
   }
   let memo: QueryMemo | null = null;
   /** Diagnostics ask for types that cannot change under the code
@@ -788,15 +790,41 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       userClasses().get(name) ??
       providerClasses().get(name) ??
       projectClasses().get(name) ??
+      appImports().get(name) ??
       opts.library()?.classes.get(name) ??
       null
     );
+  }
+  /** The classes of apps' own modules (`import "buzz" for Chat`) the
+   *  program imports, by the name each is bound to. Such a class may share
+   *  its name with a library class; the import says which one is meant. */
+  function appImports(): Map<string, LangClass> {
+    if (memo?.appImports) return memo.appImports;
+    const out = new Map<string, LangClass>();
+    const modules = opts.library()?.modules;
+    if (modules?.size)
+      for (const unit of provider.units())
+        for (const i of parseImports(analyze(unit.source).tokens)) {
+          const own = modules.get(i.module);
+          if (!own) continue;
+          for (const n of i.names) {
+            const cls = own.get(n.source);
+            if (cls) out.set(n.name, cls);
+          }
+        }
+    if (memo) memo.appImports = out;
+    return out;
   }
   /** The module a class must be imported from: the library's, unless the
    *  program or the provider declares a class of that name. */
   function classModule(name: string): string | null {
     if (userClasses().has(name) || providerClasses().has(name)) return null;
-    return projectClasses().get(name)?.module ?? opts.library()?.classes.get(name)?.module ?? null;
+    return (
+      projectClasses().get(name)?.module ??
+      appImports().get(name)?.module ??
+      opts.library()?.classes.get(name)?.module ??
+      null
+    );
   }
   /** Every module an import can name: the fixed ones, and the library's
    *  (the scriptable apps' module). */
@@ -806,6 +834,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     for (const cls of [...(opts.library()?.classes.values() ?? []), ...projectClasses().values()])
       if (cls.module && !(out[cls.module] ?? []).includes(cls.name))
         (out[cls.module] ??= []).push(cls.name);
+    for (const [module, own] of opts.library()?.modules ?? []) out[module] = [...own.keys()];
     return out;
   }
   /** The names the program imports, seen from `unitId`: every program

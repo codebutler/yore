@@ -947,7 +947,7 @@ export function buildReferenceCatalog(root: string, options: BuildOptions = {}):
           ? "Classes every Wren program has without an import: argument checks, errors and the runtime."
           : (classes[0]?.summary ?? ""),
         doc: builtin
-          ? "Classes every Wren program has without an import: `Ensure` checks arguments, `Error` and `ArgumentError` are what a failed check aborts the fiber with, and `Runtime` describes the running program."
+          ? "Classes every Wren program has without an import: `Ensure` checks arguments, `Error` and `ArgumentError` are what a failed check aborts the fiber with, `Runtime` describes the running program, and `Droplet` is what a droplet's `Main` is."
           : classes.map((c) => c.doc).join("\n\n"),
         service: null,
         members: [],

@@ -125,6 +125,11 @@ export interface CodeLanguageOpts {
    *  refactorings, no formatting and no Go to Symbol in File (a prompt is
    *  one command, not a file); Go to Symbol in Project stays. */
   readonly commandLine?: boolean;
+  /** A code sample (Help's examples): hover, Go to Definition, Open in Help
+   *  and colours only. No problems, fixes, hints, completion or editing
+   *  commands: the reader cannot change it, and an example that shows a
+   *  mistake on purpose must not be marked. */
+  readonly readOnly?: boolean;
 }
 
 export interface CodeLanguage {
@@ -260,6 +265,7 @@ const DIAGNOSTICS_DELAY_MS = 300;
 export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): CodeLanguage {
   const { service, unit } = opts;
   const prompt = opts.commandLine === true;
+  const readOnly = opts.readOnly === true;
   let caret: Position = { line: 1, col: 1 };
   editor.onSelectionChange((selection) => {
     caret = selection;
@@ -399,7 +405,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     if (diagnosticsTimer) clearTimeout(diagnosticsTimer);
     diagnosticsTimer = setTimeout(() => {
       diagnosticsTimer = null;
-      own.set(service.diagnostics(unit));
+      if (!readOnly) own.set(service.diagnostics(unit));
       // Its own task: the unit's index is warm, and neither task alone holds
       // the thread long on a long module.
       if (decorateTimer) clearTimeout(decorateTimer);
@@ -434,8 +440,8 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
       coloured = colours;
     }
     const hints = {
-      parameters: !prompt && prefs.parameterHints.get(),
-      types: !prompt && prefs.typeHints.get(),
+      parameters: !prompt && !readOnly && prefs.parameterHints.get(),
+      types: !prompt && !readOnly && prefs.typeHints.get(),
     };
     if (hints.parameters || hints.types || hinted) {
       editor.inlayHints(
@@ -520,7 +526,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
 
   // ── Code actions: lightbulbs on the lines with a fix, Ctrl+. at the caret
   // (the selection's lines, for Extract Method), a menu of what applies.
-  if (!prompt) {
+  if (!prompt && !readOnly) {
     editor.codeActions([]);
     // Lightbulbs follow the diagnostics, not every keystroke: the service
     // reads the program, which would make this effect re-run per edit.
@@ -766,7 +772,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
   editor.onChange(() => scheduleCompletions());
   // Now, and again when the library lands (as diagnostics do: once it is
   // in, the effect reads nothing and never runs again).
-  let completionLibrary = false;
+  let completionLibrary = readOnly;
   effect(() => {
     if (completionLibrary) return;
     completionLibrary = service.classNamed("Object") !== null;
@@ -897,8 +903,9 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
         .onClick(() => {
           if (help) opts.openHelp(help);
         }),
-      new Menu().separator(),
-      ...commandMenuItems({ x: sample.x, y: sample.y }),
+      ...(readOnly
+        ? []
+        : [new Menu().separator(), ...commandMenuItems({ x: sample.x, y: sample.y })]),
       ...(opts.moreMenuItems?.() ?? []),
     ];
     openContextMenu(

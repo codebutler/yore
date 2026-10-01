@@ -226,6 +226,10 @@ export interface AppManifest {
   events?: Record<string, unknown>;
   scripting?: () => Promise<unknown>;
   scriptClass?: string;
+  /** The app's own Wren module, named after its id (`import "buzz" for
+   *  Chat`): the source of what the app's script VMs import. Editors read
+   *  it for completion and types; only the app's own VMs can run it. */
+  wrenModule?: () => Promise<string>;
   /**
    * Guest IPv6 / yore6 gateway binding — eager ports/DNS + lazy module thunk
    * (same seam as scripting:). See sdk/system/vnet/internal/proxy/ and the yore6 plan.

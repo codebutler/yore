@@ -99,7 +99,6 @@ import {
   applyRects,
   controlById as controlIn,
   flowOfControl,
-  isContainerType,
   isFlowed,
   isLocked,
   moveControls,
@@ -875,7 +874,9 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     const parents = parentMap(next.controls);
     const list = next.controls.map((control) => {
       const parent = parents.get(control.id) ?? undefined;
-      const container = isContainerType(control.type);
+      // Whether it takes dropped controls is the registry's to say: a
+      // UserControl does only when it has slots (F15.6).
+      const container = types().type(control.type).container === true;
       // A Toolbar lays its controls out itself: the designer gives its
       // widget as the slot they flow in (view.ts), not a flow box of its own.
       const flow = controlShape(control.type).ownFlow
@@ -917,6 +918,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         item.hidden = control.hidden === true;
         item.parent = parent;
         item.slot = slot;
+        item.container = container || undefined;
         item.flow = flow;
         item.sizing = sizing;
         item.resizable = resizable;
@@ -1365,7 +1367,8 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       if (!payload) return false;
       // VB6 pastes into the selected container (a Frame), else the form.
       const [only, ...more] = selected.get();
-      const into = only && !more.length && isContainerType(only.type) ? only.id : null;
+      const into =
+        only && !more.length && types().type(only.type).container === true ? only.id : null;
       const pasted = pasteControls(doc.get(), payload, gridStep(), into);
       return recordAndSelect(pasted.doc, pasted.ids, "Paste");
     },

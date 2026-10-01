@@ -164,6 +164,7 @@ import {
   placedMember,
   codeValues,
   placedSurface,
+  slotControl,
   tagValue,
   userControlEventClass,
   type UserControlUnit,
@@ -1059,9 +1060,21 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // After its own parts: a nested UserControl's Load runs before its host's.
     madeParts.push([part.id, unit.id, codeValues(unit.doc, props)]);
     const view = part.view!;
-    return placedSurface(view.form, props, () => {
-      if (part.view === view) unloadForm(part);
-    });
+    return placedSurface(
+      view.form,
+      props,
+      () => {
+        if (part.view === view) unloadForm(part);
+      },
+      // Each slot is one of its containers: the form's controls placed in
+      // it go there (F15.6).
+      (name) => {
+        const control = slotControl(unit.doc, name);
+        return control === null
+          ? null
+          : (view.controls.get(copyObjectId(part.id, control))?.instance.widget ?? null);
+      },
+    );
   }
   /** A forwarded property of part `fid` (F15.3): its control's value, or set
    *  it (`value` given). */

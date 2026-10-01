@@ -48,6 +48,7 @@ import {
   placedMember,
   codeValues,
   placedSurface,
+  slotControl,
   tagValue,
   userControlEventClass,
   type UserControlUnit,
@@ -86,7 +87,7 @@ import {
   selfPlacingUserControl,
   type ProjectDoc,
 } from "./project-model.ts";
-import type { ControlSpec, FormDoc } from "./form-model.ts";
+import { controlById, slotOf, type ControlSpec, type FormDoc } from "./form-model.ts";
 import { Box, Canvas, PictureBox, type Widget } from "../../gui/toolkit.ts";
 import { canvasPainting } from "../../gui/internal/widgets/canvas.ts";
 import type { PictureCommand } from "../../platform/drawing/surfaces.ts";
@@ -320,6 +321,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     const root = new Box().relative().w(f.doc.form.width).h(f.doc.form.height);
     formRoots.set(f.id, root);
     const built = new Map<string, Widget>();
+    const instances = new Map<string, AnyControlInstance>();
     // Its UserControls are parts of it (runtime.ts's formControls).
     const kinds = runControls(
       p,
@@ -331,6 +333,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       const instance = kind.build("run", c.props, { group: c.parent ?? "form", controlId: c.id });
       instance.widget.absolute().move(c.x, c.y, c.width, c.height);
       built.set(c.id, instance.widget);
+      instances.set(c.id, instance);
       keep({ spec: c, instance, formId: f.id });
       // Names belong to their form (M2): `Form2.button1` names that form's;
       // a bare name, the first form's that has one. A copy's are reached
@@ -339,8 +342,14 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       byName.set(`${f.doc.form.name}.${c.name}`, c);
       if (!byName.has(c.name)) byName.set(c.name, c);
     }
-    for (const c of f.doc.controls)
-      (c.parent ? built.get(c.parent)! : root).child(built.get(c.id)!);
+    // A control goes in its container's slot (a SplitView's pane, a
+    // UserControl's slot, F15.6), else its container, else the form.
+    const frameOf = (c: ControlSpec): Widget => {
+      if (!c.parent) return root;
+      const slot = slotOf(controlById(f.doc, c.parent) ?? undefined, c.slot);
+      return (slot === null ? null : instances.get(c.parent)?.slot?.(slot)) ?? built.get(c.parent)!;
+    };
+    for (const c of f.doc.controls) frameOf(c).child(built.get(c.id)!);
     if (!mount) return;
     widgetKernel(root).mount(renderer, `form:${f.id}`);
     const tree = renderer.mounts.at(-1)!;
@@ -387,7 +396,17 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       if (props[e.name] !== undefined)
         all.get(copyObjectId(id, e.control))?.instance.set(e.prop, props[e.name]!);
     partValues.set(id, codeValues(unit.doc, props));
-    return placedSurface(formRoots.get(id)!, props, () => {});
+    return placedSurface(
+      formRoots.get(id)!,
+      props,
+      () => {},
+      (name) => {
+        const control = slotControl(unit.doc, name);
+        return control === null
+          ? null
+          : (all.get(copyObjectId(id, control))?.instance.widget ?? null);
+      },
+    );
   }
   /** Each run form's key (`this.key`). */
   const keys = new Map<string, string | null>();

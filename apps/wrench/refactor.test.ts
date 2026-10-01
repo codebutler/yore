@@ -277,6 +277,7 @@ describe("UserControls (F15.2)", () => {
       "height",
       "icon",
       "raises",
+      "slots",
       "width",
       "on:Load",
       "on:Unload",

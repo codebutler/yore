@@ -961,6 +961,15 @@ the UserControl's class, with its own controls and fields.
   - **Methods:** its public methods are the placed one's.
   - **The placing control's own:** `visible`, `enabled`, `width`, `height`
     and `tag`, read and set from the form's code as on any control.
+  - **Slots** (a row of the surface): `body = box`, one per line. Each
+    line names one of its containers (a GroupBox, a Box) as a
+    slot. A placed one is then a container: draw or drop a control on it
+    and the control sits in that slot (the first slot, or the one under
+    the pointer), drawn inside the container, its x and y in the
+    container's frame. The controls placed in a slot are the FORM's: its
+    names, its handlers, its code reaches them as `nameText`, never
+    through the UserControl. A container that has slots of its own (a
+    TabbedPane) or lays its children out (a Row) cannot be a slot.
 - **Its controls are its own.** Inside the UserControl's class they are
   members as on a form (`star1`, `this.score`). Code anywhere else cannot
   reach them: `food.star1` on a form is marked as an error
@@ -1726,6 +1735,8 @@ a VectorCanvas: draw a rectangle or an ellipse, place a text and edit it in
 place, drag to move, Delete to remove, each one Undo step; the document
 menu's Save as SVG… writes the canvas's SVG), **Star Rating** (a UserControl
 placed twice, each keeping its own stars, raising Changed to the form),
+**Booking** (a Card UserControl whose frame is a slot, placed twice,
+each holding controls of the form: a name, a checkbox, a slider),
 **Sketchbook** (a pencil and a fill on a Canvas inside an Artboard page
 that resizes by its handles; every stroke a step of Undo; Export ▸ SVG),
 **Flashcards** (a deck of questions and answers edited in a list,

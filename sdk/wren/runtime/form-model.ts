@@ -116,6 +116,17 @@ export interface FormSpec {
   /** A UserControl's glyph in the Toolbox and the Project Explorer (one of
    *  USER_CONTROL_ICONS); absent, `package`. */
   readonly icon?: string;
+  /** A UserControl's slots (F15.6): each a name for one of its containers,
+   *  where the controls a form places in it go. Those controls are the
+   *  form's (its names, its handlers), drawn inside the UserControl. */
+  readonly slots?: readonly UserControlSlot[];
+}
+
+/** A UserControl slot: its name, and the container of the UserControl's own
+ *  that holds what a form places in it (by id, so a rename moves nothing). */
+export interface UserControlSlot {
+  readonly name: string;
+  readonly control: string;
 }
 
 /** The glyphs a UserControl may wear: none is a Toolbox control's, so a
@@ -520,9 +531,12 @@ export interface Size {
 
 // ── Containers ────────────────────────────────────────────────────────────
 
-/** Whether controls of this type can hold others. */
+/** Whether controls of this type can hold others. A type only the project
+ *  knows (a UserControl) may: the controls that name it as their parent
+ *  were placed there by a designer that asked the project's registry. */
 export function isContainerType(type: string): boolean {
-  return controlShape(type).container;
+  const shape = controlShape(type);
+  return shape.container || shape.open === true;
 }
 
 /** Each control's container id, or null for the form: a parent that is
@@ -545,6 +559,8 @@ export function slotOf(
   container: ControlSpec | undefined,
   slot: string | undefined,
 ): string | null {
+  // A UserControl's slots are its project's: keep the one stored.
+  if (container && controlShape(container.type).open) return slot ?? null;
   const names = container ? slotNames(container) : [];
   if (!names.length) return null;
   return slot !== undefined && names.includes(slot) ? slot : names[0]!;
@@ -1160,6 +1176,7 @@ export function surfaceRecord(form: FormSpec): Record<string, YamlValue> {
       ...(e.params.length ? { params: e.params.map((p) => ({ name: p.name, type: p.type })) } : {}),
     }));
   if (form.icon) out.icon = form.icon;
+  if (form.slots?.length) out.slots = form.slots.map((x) => ({ name: x.name, control: x.control }));
   return out;
 }
 
@@ -1167,9 +1184,25 @@ export function surfaceRecord(form: FormSpec): Record<string, YamlValue> {
 function parseSurface(
   raw: Record<string, unknown>,
   at: string,
-): { exposed?: ExposedProp[]; raises?: RaisedEvent[]; icon?: string } {
-  const out: { exposed?: ExposedProp[]; raises?: RaisedEvent[]; icon?: string } = {};
+): { exposed?: ExposedProp[]; raises?: RaisedEvent[]; icon?: string; slots?: UserControlSlot[] } {
+  const out: {
+    exposed?: ExposedProp[];
+    raises?: RaisedEvent[];
+    icon?: string;
+    slots?: UserControlSlot[];
+  } = {};
   if (raw.icon !== undefined) out.icon = str(raw.icon, `${at}icon`);
+  if (raw.slots !== undefined) {
+    if (!Array.isArray(raw.slots)) throw new FormParseError(`${at}slots must be a list.`);
+    const slots = raw.slots.map((x, i): UserControlSlot => {
+      if (!isRecord(x)) throw new FormParseError(`${at}slots[${i}] must be an object.`);
+      return {
+        name: str(x.name, `${at}slots[${i}].name`),
+        control: str(x.control, `${at}slots[${i}].control`),
+      };
+    });
+    if (slots.length) out.slots = slots;
+  }
   const list = (v: unknown, what: string): unknown[] => {
     if (v === undefined) return [];
     if (!Array.isArray(v)) throw new FormParseError(`${at}${what} must be a list.`);

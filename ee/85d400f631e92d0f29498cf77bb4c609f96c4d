@@ -1,0 +1,280 @@
+.claude/rules/workers.md
+  s_1a5e6f788db575::t_48b95aa684428e 70-71,81-82,85,87,102
+apps/teapot/view.ts
+  s_1a5e6f788db575::t_48b95aa684428e 8,31-59
+sdk/wren/gen/designer.test.ts
+  s_1a5e6f788db575::t_48b95aa684428e 134
+sdk/wren/generated/index.ts
+  s_1a5e6f788db575::t_48b95aa684428e 20,76
+docs/superpowers/plans/2026-09-30-f15-g7-handoff.md
+  s_1a5e6f788db575::t_48b95aa684428e 15-18,66-70
+sdk/wren/generated/gui/vector/VectorCanvasPoint.ts
+  s_1a5e6f788db575::t_48b95aa684428e 1-14
+sdk/wren/worker-client.ts
+  s_1a5e6f788db575::t_48b95aa684428e 1,103-104,111,420-423
+sdk/platform/make-worker.ts
+  s_1a5e6f788db575::t_48b95aa684428e 23-38
+sdk/wren/runtime/controls/user-control.ts
+  s_1a5e6f788db575::t_48b95aa684428e 15-20,51,64-94,233
+apps/wrench/language-provider.test.ts
+  s_1a5e6f788db575::t_48b95aa684428e 769-810
+apps/brush/brush-window.ts
+  s_1a5e6f788db575::t_48b95aa684428e 42,172-173,204
+sdk/wren/generated/gui/toolkit/CanvasPointerLockChangeEvent.ts
+  s_1a5e6f788db575::t_48b95aa684428e 1-18
+sdk/wren/generated/gui/vector/VectorCanvasModifiers.ts
+  s_1a5e6f788db575::t_48b95aa684428e 1-19
+sdk/wren/generated/gui/vector/VectorCanvasTextEditor.ts
+  s_1a5e6f788db575::t_48b95aa684428e 1-39
+apps/wrench/refactor.test.ts
+  s_1a5e6f788db575::t_48b95aa684428e 274-283
+apps/tama/view.ts
+  s_1a5e6f788db575::t_48b95aa684428e 27,116-125
+apps/wrench/view.ts
+  s_1a5e6f788db575::t_48b95aa684428e 38-39,41,122,184,577,579-584,587-620,622-632,636,1130-1132,2265,2326
+sdk/wren/bindings/bindings.test.ts
+  s_1a5e6f788db575::t_48b95aa684428e 97-123,154-158,162,168
+apps/amp/amp-window.ts
+  s_1a5e6f788db575::t_48b95aa684428e 30,308-309,321,326-327,337,449,470-471
+docs/superpowers/plans/2026-09-30-wrench-f15.md
+  s_1a5e6f788db575::t_48b95aa684428e 218-221,224-250
+apps/chopper/input.ts
+  s_1a5e6f788db575::t_48b95aa684428e 7,46,62
+sdk/wren/generated/gui/vector/VectorCanvasStroke.ts
+  s_1a5e6f788db575::t_48b95aa684428e 1-29
+apps/chopper/chopper-window.ts
+  s_1a5e6f788db575::t_48b95aa684428e 27,88-89,445-446,451-452,458-459,461-462
+apps/clock/view.ts
+  s_1a5e6f788db575::t_48b95aa684428e 29,124
+shell/taskbar/task-preview.ts
+  s_1a5e6f788db575::t_48b95aa684428e 22,83,138,157
+sdk/gui/internal/widgets/camera-source.ts
+  s_1a5e6f788db575::t_48b95aa684428e 8-15,39-42,109
+apps/teapot/index.ts
+  s_1a5e6f788db575::t_48b95aa684428e 9-14,53,64,67-68,76
+sdk/lib/linux/internal/wayland-window-host.ts
+  s_1a5e6f788db575::t_48b95aa684428e 24,29,41
+sdk/wren/generated/host.ts
+  s_1a5e6f788db575::t_48b95aa684428e 20,71
+sdk/gui/internal/widgets/picture-box.ts
+  s_1a5e6f788db575::t_48b95aa684428e 18,65,298
+apps/glider/glider-window.ts
+  s_1a5e6f788db575::t_48b95aa684428e 27,64,196-201
+apps/atlas/map-canvas.ts
+  s_1a5e6f788db575::t_48b95aa684428e 63-68,188,196,206,237,348,399,416,464,603,629,652,659,837
+sdk/gui/internal/widgets/lcd-device.test.ts
+  s_1a5e6f788db575::t_48b95aa684428e 7,17
+scripts/typecheck.mjs
+  s_1a5e6f788db575::t_48b95aa684428e 12,25,90-98,101-112,118-119
+apps/wrench/help.md
+  s_1a5e6f788db575::t_48b95aa684428e 933-982,1724-1728
+sdk/platform/vector-canvas-surface.ts
+  s_1a5e6f788db575::t_48b95aa684428e 18-19,65,67,70,499-503,706
+sdk/wren/types.ts
+  s_1a5e6f788db575::t_48b95aa684428e 86-87,126-130
+apps/wrench/samples/star-rating.wrench
+  s_1a5e6f788db575::t_48b95aa684428e 95
+docs/superpowers/plans/2026-09-29-wren-type-hints.md
+  s_1a5e6f788db575::t_48b95aa684428e 610-611
+sdk/wren/generated/designer/VectorCanvas.ts
+  s_1a5e6f788db575::t_48b95aa684428e 1-212
+sdk/wren/generated/gui/vector/host.ts
+  s_1a5e6f788db575::t_48b95aa684428e 1-113
+sdk/lib/emulator/internal/basilisk-host.ts
+  s_1a5e6f788db575::t_48b95aa684428e 20,132,224
+sdk/wren/generated/gui/vector/VectorCanvasPaint.ts
+  s_1a5e6f788db575::t_48b95aa684428e 1-27
+docs/wren/declarations/gui/vector.wren
+  s_1a5e6f788db575::t_48b95aa684428e 1-492
+docs/wren/SIGNATURES.md
+  s_1a5e6f788db575::t_48b95aa684428e 2681-2688,2691,3720-3726,4346-4568
+  s_1a5e6f788db575::t_aec31f1f555167 4569
+sdk/wren/generated/designer/index.ts
+  s_1a5e6f788db575::t_48b95aa684428e 108,221
+apps/burst/render.test.ts
+  s_1a5e6f788db575::t_48b95aa684428e 6-13,43-47
+sdk/wren/generated/gui/toolkit/Canvas.ts
+  s_1a5e6f788db575::t_48b95aa684428e 7,36-61,72-75
+apps/executor/executor-window.ts
+  s_1a5e6f788db575::t_48b95aa684428e 64,610,659,661
+sdk/wren/generated/gui/toolkit/index.ts
+  s_1a5e6f788db575::t_48b95aa684428e 100,216,238,338
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_1a5e6f788db575::t_48b95aa684428e 1197-1206
+sdk/wren/generated/gui/vector/VectorCanvasHandleRef.ts
+  s_1a5e6f788db575::t_48b95aa684428e 1-17
+sdk/wren/index.ts
+  s_1a5e6f788db575::t_48b95aa684428e 280,282
+blog/2026-10-01-the-test-was-timing-its-own-cleanup.md
+  s_1a5e6f788db575::t_48b95aa684428e 1-139
+sdk/gui/internal/widgets/canvas.ts
+  s_1a5e6f788db575::t_48b95aa684428e 1-4,50-95,160-179,227,246,251-255,271,280,296,302,313-314,317,333,339,364,370,374,424,462,468,474,480,490,507,519,523,528-529,532,538,549
+sdk/wren/generated/gui/vector/VectorCanvasColorStop.ts
+  s_1a5e6f788db575::t_48b95aa684428e 1-15
+sdk/wren/runtime/form-model.ts
+  s_1a5e6f788db575::t_48b95aa684428e 116-147,1123,1127,1131-1133
+apps/usage/view.ts
+  s_1a5e6f788db575::t_48b95aa684428e 55,337-344
+apps/wrench/make-usercontrol.test.ts
+  s_1a5e6f788db575::t_48b95aa684428e 66-68,161-162,166-262
+sdk/wren/generated/gui/vector/index.ts
+  s_1a5e6f788db575::t_48b95aa684428e 1-68
+apps/machines/backends/qemu.ts
+  s_1a5e6f788db575::t_48b95aa684428e 60,251,253,399
+apps/dosbox/engine.ts
+  s_1a5e6f788db575::t_48b95aa684428e 33,99,185
+sdk/wren/runtime/controls/user-control.test.ts
+  s_1a5e6f788db575::t_48b95aa684428e 80-122
+docs/superpowers/plans/2026-09-30-g1-handoff.md
+  s_1a5e6f788db575::t_48b95aa684428e 70-81,92-93,107-114
+sdk/wren/generated/gui/vector/VectorCanvasDoubleClick.ts
+  s_1a5e6f788db575::t_48b95aa684428e 1-31
+sdk/wren/generated/gui/vector/VectorCanvasHit.ts
+  s_1a5e6f788db575::t_48b95aa684428e 1-25
+apps/tic80/engine.ts
+  s_1a5e6f788db575::t_48b95aa684428e 51,94,180
+sdk/wren/generated/gui/vector/VectorCanvasTransform.ts
+  s_1a5e6f788db575::t_48b95aa684428e 1-32
+sdk/gui/vector.ts
+  s_1a5e6f788db575::t_48b95aa684428e 1-52
+apps/pinball/pinball-window.ts
+  s_1a5e6f788db575::t_48b95aa684428e 34,186,556
+sdk/platform/renderer/fancy-text.ts
+  s_1a5e6f788db575::t_48b95aa684428e 6,541-542,544-551
+sdk/wren/main.ts
+  s_1a5e6f788db575::t_48b95aa684428e 292
+shell/taskbar/tray.ts
+  s_1a5e6f788db575::t_48b95aa684428e 38,66-68
+sdk/lib/toy-shell.ts
+  s_1a5e6f788db575::t_48b95aa684428e 69-76,110-125,166,168,174,180,256,258,265,272
+sdk/wren/runtime/prelude.ts
+  s_1a5e6f788db575::t_48b95aa684428e 633-637,676-677
+sdk/wren/runtime/runtime.ts
+  s_1a5e6f788db575::t_48b95aa684428e 163-164,1070-1071,1075
+sdk/wren/language/service.ts
+  s_1a5e6f788db575::t_48b95aa684428e 1899-1901,1911-1912,1916,1944-1946,2015-2018,2024,2029
+shell/taskbar/semantic-shell.test.ts
+  s_1a5e6f788db575::t_48b95aa684428e 18
+apps/wrench/language-provider.ts
+  s_1a5e6f788db575::t_48b95aa684428e 215-255,509-511,525,538
+docs/wren/declarations/gui/toolkit.wren
+  s_1a5e6f788db575::t_48b95aa684428e 1447-1483,1490-1492,3893-3897
+  s_1a5e6f788db575::t_79a3e3ef70838f 3898-3901
+sdk/gui/internal/widgets/canvas.test.ts
+  s_1a5e6f788db575::t_48b95aa684428e 7-20,25-57,92-94,135-137,179,207-211,271,273-274,287,307,313,316
+sdk/lib/emulator.ts
+  s_1a5e6f788db575::t_48b95aa684428e 9,95,132
+sdk/wren/generated/gui/vector/VectorCanvasBounds.ts
+  s_1a5e6f788db575::t_48b95aa684428e 1-19
+sdk/wren/language/diagnostics.ts
+  s_1a5e6f788db575::t_48b95aa684428e 688-702
+sdk/wren/generated/gui/vector/VectorCanvas.ts
+  s_1a5e6f788db575::t_48b95aa684428e 1-185
+sdk/wren/generated/gui/vector/VectorCanvasTextEdit.ts
+  s_1a5e6f788db575::t_48b95aa684428e 1-25
+apps/internals/view-performance.ts
+  s_1a5e6f788db575::t_48b95aa684428e 27,155-174
+sdk/gui/internal/widgets/drawn.ts
+  s_1a5e6f788db575::t_48b95aa684428e 6,11,31
+sdk/wren/generated/gui/vector/VectorCanvasState.ts
+  s_1a5e6f788db575::t_48b95aa684428e 1-37
+apps/scummvm/engine.ts
+  s_1a5e6f788db575::t_48b95aa684428e 51,141,201
+sdk/wren/bindings/emit-wren.ts
+  s_1a5e6f788db575::t_48b95aa684428e 250-252,851-856,858
+sdk/wren/runtime/form-model.test.ts
+  s_1a5e6f788db575::t_48b95aa684428e 519,672,753
+sdk/gui/internal/widgets/design-surface.ts
+  s_1a5e6f788db575::t_48b95aa684428e 29,926
+apps/mandelbrot/index.ts
+  s_1a5e6f788db575::t_48b95aa684428e 33,73,152-153
+sdk/gui/internal/widgets/canvas-painting.ts
+  s_1a5e6f788db575::t_48b95aa684428e 32,196,219,228
+apps/cam/cam-window.ts
+  s_1a5e6f788db575::t_48b95aa684428e 13,49,55,68,95
+sdk/wren/runtime/test-run.ts
+  s_1a5e6f788db575::t_48b95aa684428e 47-48,692,694
+sdk/gui/toolkit.ts
+  s_1a5e6f788db575::t_48b95aa684428e 53
+sdk/wren/runtime/prelude-boot.test.ts
+  s_1a5e6f788db575::t_48b95aa684428e 57,59-60,66
+sdk/wren/runtime/project-model.ts
+  s_1a5e6f788db575::t_48b95aa684428e 65-66,517,654-656,659
+sdk/wren/language/types.ts
+  s_1a5e6f788db575::t_48b95aa684428e 77-80,412-414
+sdk/wren/generated/gui/vector/VectorCanvasPathPoint.ts
+  s_1a5e6f788db575::t_48b95aa684428e 1-24
+apps/burst/render.ts
+  s_1a5e6f788db575::t_48b95aa684428e 18,31-33,51-54,106,320,322,351,359,369-370,393-394,403,421-422,434,442-443,472-473
+apps/amp/sequencer.ts
+  s_1a5e6f788db575::t_48b95aa684428e 32,232,273
+sdk/wren/generated/gui/toolkit/host.ts
+  s_1a5e6f788db575::t_48b95aa684428e 1001-1016,1030-1032,1034
+  s_1a5e6f788db575::t_3a8343d59b5605 1033
+sdk/gui/canvas-surface.ts
+  s_1a5e6f788db575::t_48b95aa684428e 1-194
+apps/machines/backends/mock.ts
+  s_1a5e6f788db575::t_48b95aa684428e 15,44,61
+apps/wrench/samples/review-controls.wrench
+  s_1a5e6f788db575::t_48b95aa684428e 56,165
+sdk/gui/internal/widgets/vector-canvas.ts
+  s_1a5e6f788db575::t_48b95aa684428e 6,16-26,45-82,84-86,89,94,96,100-105,111,117,126-127,139-144,149,154
+sdk/wren/generated/gui/vector/VectorCanvasEffect.ts
+  s_1a5e6f788db575::t_48b95aa684428e 1-33
+apps/wrench/make-usercontrol.ts
+  s_1a5e6f788db575::t_48b95aa684428e 8-9,18-19,22,46,48-55,66-79,86,125-126,128-163,174-175,232-234,239-261,347
+apps/wrench/props.ts
+  s_1a5e6f788db575::t_48b95aa684428e 34,36,184-191,472
+apps/executor/rootless-window.ts
+  s_1a5e6f788db575::t_48b95aa684428e 39,460,615,704,759,867,875,1046
+sdk/platform/renderer/vector-canvas-contract.ts
+  s_1a5e6f788db575::t_48b95aa684428e 8,11-15,18-23,26,28,31-32,34,36,38-39,42,44-46,48,50,52,54,58,61,63-65,67,69,72-84,86,88-97,100,102,104,106,110,112,114,116,118,122-132,134,136,138,140,142,144,148-240,242-248,250,253-261,263,265,267-269,273,275,277,279,281,285,287,289,291,293,295,297,299,301,303,305,309,311,313,315,317,319,323,325,327,329,331,333,335,337,339,341,343,345-346,349,351,353,357,359,361,363,372,374,376,378,380,384-391,402,404,406,408
+apps/burst/burst-window.ts
+  s_1a5e6f788db575::t_48b95aa684428e 47,490,501-502,507,509-510,519,530-531
+sdk/wren/generated/gui/vector/VectorCanvasPointerSample.ts
+  s_1a5e6f788db575::t_48b95aa684428e 1-41
+.claude/rules/wren.md
+  s_1a5e6f788db575::t_48b95aa684428e 337-340
+sdk/wren/generated/gui/vector/VectorCanvasNode.ts
+  s_1a5e6f788db575::t_48b95aa684428e 1-96
+apps/machines/backends/v86.ts
+  s_1a5e6f788db575::t_48b95aa684428e 55,245,247,385
+apps/brush/share.ts
+  s_1a5e6f788db575::t_48b95aa684428e 27,142,149,192
+apps/wine/wine-worker-shell.ts
+  s_1a5e6f788db575::t_48b95aa684428e 95,377,675,779,805,823,1105-1107,1109
+apps/egg/render.ts
+  s_1a5e6f788db575::t_48b95aa684428e 16,108
+.claude/rules/gui-apps.md
+  s_1a5e6f788db575::t_48b95aa684428e 94-96,101-105
+sdk/gui/internal/widgets/lcd-device.ts
+  s_1a5e6f788db575::t_48b95aa684428e 2
+apps/wrench/samples.test.ts
+  s_1a5e6f788db575::t_48b95aa684428e 871,883-885,908-909
+apps/help/sdk-index.json
+  s_1a5e6f788db575::t_a6711585d627f8 1
+vendor/wren-docs/SOURCE.md
+  s_1a5e6f788db575::t_b10a11ac054c89 7
+vendor/wren-docs/fetch.sh
+  s_1a5e6f788db575::t_73fe3e1cb0bcf5 22
+vendor/wren/SOURCE.md
+  s_1a5e6f788db575::t_f62f81eecbce10 6,12-13,19,34
+vendor/wren/build.sh
+  s_1a5e6f788db575::t_2f75a946a44a48 27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "ee85d400f631e92d0f29498cf77bb4c609f96c4d",
+  "prompts": {},
+  "sessions": {
+    "s_1a5e6f788db575": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f024959d-9f51-4986-a315-37a15523d936",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

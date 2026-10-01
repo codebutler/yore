@@ -11,8 +11,7 @@ import { effect } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Button } from "./button.ts";
 import { Input } from "./input.ts";
-import { Window } from "./window.ts";
-import { windowSystem } from "./window.ts";
+import { Window, windowSystem } from "./window.ts";
 
 /** The frame realized around a Window's content — what these tests assert on. */
 const frameOf = (win: Window) => windowFrameNode(win);
@@ -889,5 +888,21 @@ test("sizeToContent rejects a non-positive target size before measuring", () => 
   renderer.commands.length = 0;
   expect(() => root.sizeToContent(target, 0, 400)).toThrow("finite and positive");
   expect(renderer.commands).toHaveLength(0);
+  mounted.dispose();
+});
+
+test("setPinned keeps the taskbar button paired: an unpinned window gets one back", () => {
+  // A sticky note mounts pinned and off the taskbar (`sticky` + `noTaskButton`).
+  const win = new Window({
+    frame: { name: "sticky:1", label: "Welcome", sticky: true, noTaskButton: true },
+  });
+  const mounted = win.mount(new RecordingRenderer(), "desktop");
+  expect(windowSystem(win).showsInTaskbar()).toBe(false);
+  win.setPinned(false);
+  expect(win.isPinned()).toBe(false);
+  expect(windowSystem(win).showsInTaskbar()).toBe(true);
+  win.setPinned(true);
+  expect(win.isPinned()).toBe(true);
+  expect(windowSystem(win).showsInTaskbar()).toBe(false);
   mounted.dispose();
 });

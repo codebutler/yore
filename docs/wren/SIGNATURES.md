@@ -3634,25 +3634,26 @@ Empty space that grows to push its neighbours apart in a row or column.
 
 ## TabbedPane (class is Box, import "gui/toolkit")
 
-A strip of tabs over a host that holds their panes.
+A tab control: a strip of tabs over the pages they show, one widget.
 
-- `static new()` (Wren) — `new()`. Makes a strip of the tabs `options`, the first selected, and its empty pane host.
-- `static new(_)` (Wren) — `new(options as List(of TabOption))`. Makes a strip of the tabs `options`, the first selected, and its empty pane host.
-- `static new(_,_)` (Wren) — `new(options as List(of TabOption), opts as TabsOptions)`. Makes a strip of the tabs `options`, the first selected, and its empty pane host.
-- `panes` → `gui/toolkit.TabbedPane.panes` — `panes as Box (read-only)`. The pane host. Place it where the body goes. Defaults to the shape every caller had built by hand: a column that claims the remaining space and may shrink below its content; framed when the tabs are connected.
+- `static new()` (Wren) — `new()`. Makes a strip of the tabs `options`, the first selected, over their empty pages.
+- `static new(_)` (Wren) — `new(options as List(of TabOption))`. Makes a strip of the tabs `options`, the first selected, over their empty pages.
+- `static new(_,_)` (Wren) — `new(options as List(of TabOption), opts as TabsOptions)`. Makes a strip of the tabs `options`, the first selected, over their empty pages.
+- `strip` → `gui/toolkit.TabbedPane.strip` — `strip as Box (read-only)`. The tabs.
+- `panes` → `gui/toolkit.TabbedPane.panes` — `panes as Box (read-only)`. The pages: a column that claims the remaining space and may shrink below its content; framed when the tabs are connected.
 - `tabLabels` (Wren) — `tabLabels as List(of String)`. Replaces the tabs with one per label (its value is the label). The selected tab stays when a label still carries its value, else the first is selected.
 - `tabLabels=(_)` (Wren) — `tabLabels=(value as List(of String))`. Replaces the tabs with one per label (its value is the label). The selected tab stays when a label still carries its value, else the first is selected.
 - `empty` (Wren) — `empty as String`. The note shown while it has no tabs ("" shows none).
 - `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no tabs ("" shows none).
-- `value` (Wren) — `value as String`. Selects the tab whose value is `value`.
-- `value=(_)` (Wren) — `value=(value as String)`. Selects the tab whose value is `value`.
+- `value` (Wren) — `value as String`. Selects the tab whose value is `value` (in a designer, the page shown); "" selects the first.
+- `value=(_)` (Wren) — `value=(value as String)`. Selects the tab whose value is `value` (in a designer, the page shown); "" selects the first.
 - `tabLabels(_)` → `gui/toolkit.TabbedPane.tabLabels` — `tabLabels(labels as List(of String))`. Replaces the tabs with one per label (its value is the label). The selected tab stays when a label still carries its value, else the first is selected.
 - `getTabLabels()` → `gui/toolkit.TabbedPane.getTabLabels` — `getTabLabels() as List(of String)`. The tabs' labels, in order.
 - `empty(_)` → `gui/toolkit.TabbedPane.empty` — `empty(text as String)`. The note shown while it has no tabs ("" shows none).
 - `getEmpty()` → `gui/toolkit.TabbedPane.getEmpty` — `getEmpty() as String`. The note shown while it has no tabs.
 - `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no tabs (see `empty`).
-- `pane(_,_)` → `gui/toolkit.TabbedPane.pane` — `pane(value as String, widget as Widget)`. Adds `widget` to the pane host, shown while the tab `value` is selected.
-- `value(_)` → `gui/toolkit.TabbedPane.value` — `value(value as String)`. Selects the tab whose value is `value`.
+- `pane(_,_)` → `gui/toolkit.TabbedPane.pane` — `pane(value as String, widget as Widget)`. Adds `widget` as the page of tab `value`, shown while that tab is selected.
+- `value(_)` → `gui/toolkit.TabbedPane.value` — `value(value as String)`. Selects the tab whose value is `value` (in a designer, the page shown); "" selects the first.
 - `getValue()` → `gui/toolkit.TabbedPane.getValue` — `getValue() as String`. The selected tab's value.
 - `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `value()` that follows a signal.
 - `onChange(_)` → `gui/toolkit.TabbedPane.onChange` — `onChange(fn as Fn(TabbedPaneChangeEvent))`. Runs when the user selects another tab, with its value.

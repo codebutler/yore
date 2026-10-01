@@ -739,14 +739,17 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `Toolbar` (overflows into a » menu by itself)/`ToolButton` (+ `.icon()`,
   `.menu(menu)` — a menu button whose caret the renderer draws — and
   `.shortcut(hint)`; see "Toolbars carry tools"), `StatusToggle` (statusbar icon
-  toggle), `Spacer`, `Tabs`, `TabbedPane` (a `Tabs` strip built from a spec
-  array — trailing per-tab widget for badges — plus `.pane(value, widget)`,
-  which binds that pane's visibility AND parents it into **`TabbedPane.panes`**,
-  the host the widget owns. Place two children — the strip where the tabs
-  belong, `panes` where the body belongs — and never name the panes a second
-  time or build a host Box by hand. `panes` is an ordinary Box defaulting to
-  `flexCol().grow().minH(0)`; restyle it when a surface needs another shape
-  (spin's dev panes are a row, help's rail scrolls). **Three looks**
+  toggle), `Spacer`, `Tabs` (a strip alone, over a body the app switches),
+  `TabbedPane` (ONE widget since G2: a strip built from a spec array —
+  trailing per-tab widget for badges — over its pages; `.pane(value, widget)`
+  binds that page's visibility and parents it into the pages. Place the
+  TabbedPane once; never build a host Box by hand. Its two parts are public
+  for restyling: `strip` (Scribe hides it until a second tab is used, Spin
+  rules it) and `panes`, an ordinary Box defaulting to
+  `flexCol().grow().minH(0)` (spin's dev panes are a row). In Wrench a dropped
+  TabbedPane's pages are slots, one per tab of its Tabs row — `@wren-slot
+  widget value=tabLabels Page`, a keyed slot — and Selected Tab is the page
+  the designer shows). **Three looks**
   (`variant`): `strip` — the tinted bar, the default of both `Tabs` and
   `TabbedPane` (fixed option strips like help's Contents/Index/Search, app
   section navigation); `panes` stays unframed. `connected` — OPT-IN
@@ -754,11 +757,10 @@ platform at boot. The document menu's Undo/Redo rows use them.
   Project, YoreNet, TCP/IP, the Executor hub), the classic tab control:
   the strip draws the frame's top rule, `panes` draws the other three sides
   on the window colour, the selected tab shares that colour and breaks the
-  rule under it, unselected tabs sit 2px lower. Place `panes` DIRECTLY under
-  the strip (no `gap` between them — wrap the pair in a gapless column if the
-  parent has one) and pad inside `panes` (`tabs.panes.p(8)`); when the pair
-  fills a window or rail edge to edge, inset it (`.p(8)` on the wrapper) so
-  the frame does not double the window border. `subtle` — a light strip for
+  rule under it, unselected tabs sit 2px lower. Pad inside `panes`
+  (`tabs.panes.p(8)`); when the control fills a window or rail edge to edge,
+  inset it (`.p(8)` on the wrapper) so the frame does not double the window
+  border. `subtle` — a light strip for
   sub-panels inside a larger surface (spin's devtabs, internals' sub-tabs,
   scribe's console, viewer's sidebar); `panes` stays unframed. A bare `Tabs`
   has no panel to connect to, so it cannot be `connected`. (#1122 briefly made

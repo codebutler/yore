@@ -62,7 +62,17 @@ export interface DesignSlot {
   readonly label: string;
   readonly via:
     | { readonly kind: "constructor"; readonly index: number }
-    | { readonly kind: "setter"; readonly member: string };
+    | { readonly kind: "setter"; readonly member: string }
+    /** One slot per value of the `list` row (a TabbedPane's pages): the
+     *  slot named N is made with `member(N, box)` (`keyIndex`/`widgetIndex`
+     *  are the two arguments' places). The slot's own `name` is "". */
+    | {
+        readonly kind: "keyed";
+        readonly member: string;
+        readonly keyIndex: number;
+        readonly widgetIndex: number;
+        readonly list: string;
+      };
 }
 
 /** How a flow container lays its children out: along `direction`, by the

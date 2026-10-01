@@ -10,8 +10,8 @@ export const PdfPagesDesign: DesignerControl = {
   category: "Content",
   icon: "file-text",
   size: {
-    width: 320,
-    height: 400,
+    width: 300,
+    height: 300,
   },
   min: {
     width: 120,

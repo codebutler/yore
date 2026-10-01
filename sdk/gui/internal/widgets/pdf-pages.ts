@@ -48,7 +48,7 @@ export type {
  * pdf.open(new Uint8Array(await (await readBlob("/Home/Documents/welcome.pdf")).arrayBuffer()));
  * ```
  *
- * @wren-control icon=file-text size=320x400 min=120x120 event=Load
+ * @wren-control icon=file-text size=300x300 min=120x120 event=Load
  * @wren-category Content
  */
 export class PdfPages extends Widget {

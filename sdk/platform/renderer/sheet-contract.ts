@@ -78,7 +78,7 @@ export interface SheetDocument {
   readonly version: number;
   /** The cells that have something in them, by address ("A1"). */
   readonly cells: Readonly<Record<string, SheetCell>>;
-  /** Column widths in pixels, by column number; others are the default. */
+  /** Column widths in pixels, by column letter ("A"); others are the default. */
   readonly cols: Readonly<Record<string, number>>;
   /** Row heights in pixels, by row number; others are the default. */
   readonly rows: Readonly<Record<string, number>>;

@@ -1658,6 +1658,18 @@ domain widgets whose files G2 (designer tags, `@wren-slot`) and #1253
 (`background`/`foreground`) are rewriting, and `Artboard` needs G2's slot
 capability. They start after G2.
 
+**As built (G7.5, Ledger).** Nothing new in the runtime: G1 made `Sheet`
+and its values, and G7.1–G7.3's `content: json` document carries the rest.
+Ledger's value is a flat Map of what was typed per cell (`"B2": "1200"`)
+plus `widths`, so G7.3's sharing (one session key per top-level key) shares
+it cell by cell with no Sheet-specific code. The formula engine is a Wren
+module (`Formulas`: + - * /, ranges, SUM/AVERAGE/MIN/MAX, `#ERR`,
+`#CYCLE`); `Exports.csv` answers Export ▸ CSV. Two things found: the
+contract's `cols` is keyed by column *letter* (its doc said number; fixed),
+and a placed `Sheet` is read-only until its Editable row is set (the
+designer default is False). **For G2:** a Sheet dropped from the Toolbox
+should probably start Editable.
+
 **Deliberately not in G7.**
 - `DocumentTabs` (a tabbed multi-document window) is G2 Decision 6: a
   made document app is one window per document here.

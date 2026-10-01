@@ -15,7 +15,12 @@ Decisions are listed in §5. In short:
 - Known bugs are fixed and listed.
 - The gaps are built after the post-G5 release PR.
 
-**Scope.** These 15 games: arkanoid, asteroids, chomp, chopper, egg, glider,
+**Chopper has been removed from the desktop** (deleted in a separate PR),
+so it is out of scope. The gaps that only Chopper needed are gone: a
+program's own `yore-<id>` room namespace, the held audio voice, and the
+room `announce` check.
+
+**Scope.** These 14 games: arkanoid, asteroids, chomp, egg, glider,
 hearts, invaders, mines, pinball, reversi, snake, solitaire, tetris and
 walls. Six of them have a wallpaper twin: snake, arkanoid, chomp, invaders,
 mines and walls.
@@ -54,13 +59,13 @@ mines and walls.
 | Id | kind / category | Notes |
 |---|---|---|
 | Twin wallpaper id: the bare name (`snake`, `arkanoid`, `chomp`, `invaders`, `mines`, `walls`) | `kind: "game"`, `category: "wallpaper"` | Listed in the wallpaper picker (the desktop's Toys menu). |
-| Windowed app id: `<name>-app` for the 8 toy-shell games (incl. `tetris-app`, `asteroids-app`); the bare name for the rest (`chopper`, `glider`, `pinball`, `hearts`, `solitaire`, `reversi`, `egg`) | `kind: "app"`, `category: "game-beta"` | Lives in `/Apps/Games/Beta`. |
+| Windowed app id: `<name>-app` for the 8 toy-shell games (incl. `tetris-app`, `asteroids-app`); the bare name for the rest (`glider`, `pinball`, `hearts`, `solitaire`, `reversi`, `egg`) | `kind: "app"`, `category: "game-beta"` | Lives in `/Apps/Games/Beta`. |
 
 Each toy windowed app also claims the short URL scheme (`scheme:
 "snake"`). Every id implicitly claims its own scheme too (`snake-app:`). No
 game exports `openUrl`, so a URL only shows the window.
 
-**What no game declares.** None of the 15 has scripting verbs, file
+**What no game declares.** None of the 14 has scripting verbs, file
 associations (`opens`/`openFile`), document types or `packages`.
 
 **Window lifecycle.** Every game uses `toolkitApp`, is `singleton`, and
@@ -70,9 +75,6 @@ mounts `minimized: true` (the window is revealed on show).
 the accent colour. That is part of parity.
 
 **Corrections to the task brief, from the code:**
-- Chopper has **no Buddies/presence lobby** and **no `chopper:` invite
-  links**. Its only network code is `Rooms.join` on `yore-chopper-lobby`
-  and `yore-chopper-match-<id>`.
 - Hearts is single-player against three local AIs, with no networking.
 - None of the toy games stores a high score.
 
@@ -123,50 +125,11 @@ ToolButtons, a canvas area, and a StatusBar of accent-tinted Spans.
 | **asteroids** (app only) | 1120, high | **only game tracking held keys**: keydown Set of arrows/WASD; **global keyup + window-blur clear** (`sdk/platform/input.ts`); Space fire (180 ms cooldown); Shift hyperspace; P; R; Esc | rAF, dt ≤ 100 ms | none | none | — | Vector paths with wrapped copies. Thrust/drag physics. UFO AI with two accuracy tiers. Background always dark. |
 | **tetris** (app only, 420×560) | 1233, high | keydown: ←/→/↓/Space/↑/X/Z/Ctrl/Shift/C/P/R/M; no DAS (OS repeat) | rAF, gravity `max(50, 800-(lvl-1)·60)` ms, 500 ms lock delay | **music only**: `synth()` FluidSynth, `music/tetris-theme-a.mid`, `playSong(..., {loop: true})`, pause/resume/stop, honours `yore-soundfont`; off by default, not saved | none | — | 7-bag, simple kicks (not SRS), fixed 370×440 design scaled to fit, fake-3D block shading. |
 
-### 1.2 Painter-worker windowed games (chopper, glider, pinball)
+### 1.2 Painter-worker windowed games (glider, pinball)
 
-All three already render through `canvasPainterWorker` on integration.
+Both already render through `canvasPainterWorker` on integration.
 Each posts a JSON frame per tick and the worker draws it with the
 Painter. None has a wallpaper twin.
-
-**Chopper** (`chopper`, 4016 lines, high; 960×480, min 720×440, resizable,
-close hides).
-- **Layout:** toolbar (New Game ▾ menu, Pause, Mute, FUNDS, typewriter
-  alert line), 28 px radar strip, battlefield canvas, status bar
-  (HP/FUEL/AMMO/BASE).
-- **In-stage overlays:** order panel (6 units with costs), menu, Net Battle
-  lobby (players-online and open-matches lists, Host, Join), and result /
-  rematch overlay.
-- **Rendering:** the battlefield is a painter worker. It uses gradient sky,
-  day/night tint, parallax ridge and clouds, and sprites stored as 1-bit
-  bitmaps turned into Paths. The radar is a `VectorCanvas`.
-- **Input:**
-  - The first left click calls `requestPointerLock`. Aim then comes from
-    `movementX/Y`.
-  - **Left button held = gun, right button held = bombs**, so the context
-    menu is suppressed.
-  - Keys are edge-triggered: M missile, Tab order panel, 1–6 order a unit,
-    P pause, Esc.
-- **Timing:** `scheduleFrame` (rAF). dt is in ms, capped at 50.
-  Acceleration uses `dt²`, so it is frame-rate dependent.
-- **Audio** is procedural Web Audio:
-  - a looped rotor noise whose **gain and low-pass cutoff follow the
-    helicopter's speed every frame**;
-  - one-shots: band-pass noise gun, sine sweeps, blips;
-  - it uses its **own gain that bypasses the master volume** (a bug; do not
-    carry it over).
-- **Persistence:** only `yore.chopper.mute` (`'1'`/`'0'`).
-- **Networking:** `sdk/net/rooms.ts` only.
-  - Lobby `presence` announce: `{pubkey, screenName, inMatch, ts}`.
-  - A `match` announce every 3 s; entries are culled after 10 s.
-  - Match channels `stte` (host→joiner, 20 Hz full snapshot) and `inpt`
-    (joiner→host every frame).
-  - The host is authoritative. There is no prediction or interpolation.
-  - Rematch votes; a disconnect means a win.
-  - Known bugs: the joiner can't order units; turrets only target the
-    host side.
-- **AI:** unit spawn bag, enemy helicopter state machine. RNG is
-  `Math.random`.
 
 **Glider** (`glider`, 1647 lines, low-med; fixed 512×402, noResize).
 - 8 hand-authored rooms (literals).
@@ -294,7 +257,6 @@ committed) built a one-form project with `parseProject` and ran it through
 | Game keyboard on the desktop layer | made game's form gets every key, down and up; Escape is the desktop's | G5 (slice 3, Serpent) | — |
 | Held-key release when focus leaves a window | `Widget.onFocusChange` / `onBlur` on the form; `Window.onSuspendedChange` | API — **verify in browser** (Asteroids/Glider/Pinball use global keyup + blur today) | — |
 | Pointer move/press/buttons/drag | `Widget.onPointer {|e| e.phase, e.buttons, e.button, e.clientX, e.movementX… }`, `onPointerPress`, `onWheel` | API | — |
-| Pointer lock (mouselook) | `Canvas.requestPointerLock/exitPointerLock/isPointerLocked`, `onPointerLockChange` | API | — |
 | Keep keyboard on the canvas | `Canvas.keepFocused()` | P | — |
 | Seeded RNG | core `import "random" for Random`, `Random.new(seed)` | P | `rng=true` |
 | High scores / settings | `Prefs.get/set/remove/keys(app, key)` (JSON values, `yore.app.<app>.<key>`) | P | `prefs=120` |
@@ -306,8 +268,6 @@ committed) built a one-form project with `parseProject` and ran it through
 | Popover / toast with action / tray | `Toolkit.openPopover`, `Popover`; `Notify` + `Notification.onAction(label)`; `Tray.add/update({attention})/onClick/onContextMenu` | API | — |
 | Window flags | `Form.new({"frame": {noResize, noMaximize, noTaskButton, minimized, minWidth, …}})`; `AppSpec.closeToTray`, `launch: "raise"` | API | — |
 | Toolbar / status bar / menus | `gui/bars` `Toolbar`, `ToolButton`, `StatusBar`; form menus; `Menu` | API (every widget is a Wrench control since G1.5) | — |
-| P2P rooms (Net Battle) | `Rooms.join(name)` → `Room.channel(n).send(data[, to])`, `onMessage`, `announce(value)` → `Announcement.update`, `onJoin/onLeave`, `peers()`, `peerId` | P for send (`got=[7]` across two runs); **announce did not reach the peer in the harness** (unverified) | — |
-| Identity for lobby rows | `Identity.me()` (screen name, pubkey) | API | — |
 | URL scheme / file types / verbs for a made app | `AppSpec.scheme`, `opens`, `openExts`, `verbs` + `Program.onUrl/onOpen`, `Apps.tell` | API | — |
 | Made app kinds | `AppSpec.kind: app/game/wallpaper/saver`; game → desktop layer | G5 (slices 1–3) | — |
 | Desktop grid / obstacles | `Screen.cell()`, `Screen.obstacles()` → `ScreenRect{left, top, width, height}` | G5 (slice 2) | — |
@@ -322,8 +282,7 @@ committed) built a one-form project with `parseProject` and ran it through
   - Tetris: resources (B3).
   - Twin halves: B2, plus pointer pass-through (B4) and obstacle
     identity/shade (B5).
-  - Chopper, Shuffle and Egg: audio voices (B6).
-  - Chopper's networking: the room namespace part of B1.
+  - Shuffle, Glider and Egg: filtered and pink noise (B6).
 
 ---
 
@@ -346,7 +305,7 @@ size: S ≤ 1 day, M a few days.
 
 ### B1. Built-in made apps
 
-- **Need:** all 15 rewrites ship as system apps.
+- **Need:** all 14 rewrites ship as system apps.
 - **Design:**
   - A registry manifest can be backed by a project in the repo:
     `apps/<id>/manifest.ts` with `wrench: () => fetchText("./<id>.wrench")`.
@@ -357,9 +316,6 @@ size: S ≤ 1 day, M a few days.
     `wallpaper`) instead of G5's kind→category rule. Registration stays
     lazy.
   - The source is read-only; "Open in Wrench" opens a copy.
-  - A built-in app may join rooms in its own `yore-<id>` namespace.
-    `sdk/net/rooms.ts:458-462` refuses programs any `yore-*` id today;
-    Chopper needs this.
 - **Not included:** no aliases, no hidden ids, no preserved paths or
   schemes for retired ids. A built-in app has exactly the ids it declares.
 - **Size:** M–L.
@@ -378,7 +334,7 @@ size: S ≤ 1 day, M a few days.
 
 ### B3. Project resources
 
-- **Need:** Tetris's `.mid`, the only file any of the 15 loads.
+- **Need:** Tetris's `.mid`, the only file any of the 14 loads.
 - **Design:** `Program.resource(name) as Bytes` reads `name` from the
   folder beside the project file. In Wrench that is the project's folder;
   for a built-in app it is its repo folder.
@@ -412,19 +368,15 @@ size: S ≤ 1 day, M a few days.
   - The group nudge is program code over `Apps.windows` + `setBounds`.
 - **Size:** S–M.
 
-### B6. Audio voices
+### B6. Filtered and pink noise
 
-- **Need:**
-  - Chopper's rotor: a looped noise whose gain and cutoff follow speed.
-  - Filtered or pink noise one-shots for Shuffle, Chopper and Glider.
-- **Design:**
-  - `ToneOptions` gains `filter: { type, freq, endFreq, q }` and `noise:
-    "white" | "pink"`.
-  - `Audio.voice(options) as Voice` adds a held voice with `set({ freq,
-    volume, filterFreq }, rampSeconds)` and `stop()`. It plays through the
-    master gain and stops when the program ends.
-  - Egg's Tone.js sounds map onto `tone` with `endFreq`/`decay`.
-- **Size:** M.
+- **Need:** Shuffle's card sounds (pink and band-passed noise, from
+  `sdk/lib/cards/sfx.ts`) and Glider's low-passed vent noise.
+- **Design:** `ToneOptions` gains `filter: { type, freq, endFreq, q }` and
+  `noise: "white" | "pink"`. A note is still fire-and-forget through the
+  master gain. Egg's Tone.js sounds map onto `tone` with `endFreq` and
+  `decay`.
+- **Size:** S.
 
 ### Checks (no build expected)
 
@@ -432,9 +384,6 @@ size: S ≤ 1 day, M a few days.
   while a `keepFocused` Canvas holds focus, and a focus-lost event
   (`onFocusChange`) when another window is clicked. Asteroids, Glider and
   Pinball rely on this. It is only a gap if it fails.
-- **`announce` in the harness.** It did not reach the second run in the
-  probe, though `send` did. Confirm `createTestRoomHub` delivers
-  announcements; Chopper's lobby uses them.
 
 **Parity differences accepted rather than built:**
 - Egg's browser-tab "(!)" prefix. The rewrite uses `Tray.update(id,
@@ -452,13 +401,13 @@ are built after that, on the post-release branch with G5 merged.
 | # | Slice | Depends on |
 |---|---|---|
 | 1 | **A1** headless Painter | nothing |
-| 2 | Checks (held keys, announce) | nothing |
-| 3 | **B1** built-in made apps (+ own room namespace) | G5 |
+| 2 | Check: held keys across blur | nothing |
+| 3 | **B1** built-in made apps | G5 |
 | 4 | **B2** two entries | B1 |
 | 5 | **B3** resources | B1 |
 | 6 | **B5** obstacle identity + window shade | G5 slice 2 (`screen.ts`) |
 | 7 | **B4** desktop pointer pass-through | G5 slices 1 and 5 (`desktop-layer.ts`) |
-| 8 | **B6** audio voices | nothing technically |
+| 8 | **B6** filtered and pink noise | nothing |
 
 **Per game, what must land first.** These are prerequisites only, not a
 rewrite schedule.
@@ -469,7 +418,6 @@ rewrite schedule.
 | Shuffle (`shuffle`) | A1, B1, B6 |
 | Toy twins | B2, B4, B5 |
 | Tetris | B3 |
-| Chopper | B1 (namespace), B6 |
 | Egg | B1, B6 |
 
 ---
@@ -480,8 +428,8 @@ rewrite schedule.
    - Each rewrite is a new built-in app with exactly the ids it declares.
      Retired ids, their Apps-folder paths, schemes and shortcuts are not
      kept.
-   - Saved data is not imported: no `yore-cards-*`, `yore-tama-*` or
-     `yore.chopper.mute` migration. This is consistent with Wrench's no
+   - Saved data is not imported: no `yore-cards-*` or `yore-tama-*`
+     migration. This is consistent with Wrench's no
      format migrations rule.
 2. **Twins:** one project, two entries (B2). Desktop and window are two
    faces of one app.
@@ -496,9 +444,7 @@ rewrite schedule.
    parity checklist:
    - Spider resets `completed` on resume.
    - Hearts' AI checks for rank 14 although aces are low.
-   - Glider, Pinball and Chopper physics depend on frame rate.
-   - Chopper's joiner can't order units.
-   - Chopper bypasses the master volume.
+   - Glider and Pinball physics depend on frame rate.
    - Invaders' status goes stale after a click restart.
 6. **Resources sit beside the project** (B3).
 7. **Timing:** gaps are built after the post-G5 release PR (§4).

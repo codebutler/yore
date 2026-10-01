@@ -77,3 +77,38 @@ describe("a UserControl's rows (F15.3)", () => {
     instance.dispose();
   });
 });
+
+describe("a UserControl's icon", () => {
+  test("each new one wears a glyph no other does; none is a Toolbox control's", async () => {
+    const { CONTROL_TYPES } = await import("./registry.ts");
+    const { ICON_ASSETS } = await import("../../../platform/renderer/icon-assets.ts");
+    const { USER_CONTROL_ICONS } = await import("../form-model.ts");
+    const builtin = new Set(CONTROL_TYPES.map((k) => k.icon));
+    for (const icon of USER_CONTROL_ICONS) {
+      expect(icon in ICON_ASSETS).toBe(true);
+      expect(builtin.has(icon)).toBe(false);
+    }
+    let p = blankProject();
+    for (let i = 0; i < 3; i++) p = addUserControl(p).project;
+    const icons = p.userControls.map((u) => u.doc.form.icon);
+    expect(icons).toEqual(USER_CONTROL_ICONS.slice(0, 3));
+    // The Toolbox shows it.
+    expect(projectControls(p).type(p.userControls[1]!.doc.form.name).icon).toBe(icons[1]);
+  });
+
+  test("it is kept in the file, and absent means package", async () => {
+    const { parseProject, serializeProject } = await import("../project-model.ts");
+    const p = addUserControl(blankProject()).project;
+    const back = parseProject(serializeProject(p));
+    expect(back.userControls[0]!.doc.form.icon).toBe("package");
+    const starred = serializeProject({
+      ...p,
+      userControls: p.userControls.map((u) => ({
+        ...u,
+        doc: { ...u.doc, form: { ...u.doc.form, icon: "star" } },
+      })),
+    });
+    expect(starred).toContain("icon: star");
+    expect(parseProject(starred).userControls[0]!.doc.form.icon).toBe("star");
+  });
+});

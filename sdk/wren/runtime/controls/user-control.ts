@@ -12,7 +12,12 @@
 
 import type { Widget } from "../../../gui/toolkit.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
-import type { ExposedProp, FormDoc, RaisedEvent } from "../form-model.ts";
+import {
+  userControlIcon,
+  type ExposedProp,
+  type FormDoc,
+  type RaisedEvent,
+} from "../form-model.ts";
 import { surfaceImageParts } from "../print-view.ts";
 import { codeProperties } from "./code-properties.ts";
 import {
@@ -195,7 +200,7 @@ export function userControlType(
     ...box,
     type: name,
     label: name,
-    icon: "package",
+    icon: userControlIcon(doc.form),
     namePrefix: name,
     defaultSize: size,
     minSize: { width: 16, height: 16 },

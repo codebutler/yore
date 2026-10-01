@@ -62,6 +62,8 @@ import {
   shareForm,
   type FormDoc,
   type ProjectNames,
+  USER_CONTROL_ICONS,
+  userControlIcon,
   validateClassName,
 } from "./form-model.ts";
 
@@ -512,6 +514,7 @@ function parseUserControlRecord(raw: Record<string, unknown>, at: string): FormD
         ...(spec.handlers === undefined ? {} : { handlers: spec.handlers }),
         ...(spec.exposed === undefined ? {} : { exposed: spec.exposed }),
         ...(spec.raises === undefined ? {} : { raises: spec.raises }),
+        ...(spec.icon === undefined ? {} : { icon: spec.icon }),
       },
       controls: raw.controls ?? [],
       code: raw.code ?? userControlCode(name),
@@ -648,9 +651,12 @@ export function addUserControl(
 ): { project: ProjectDoc; id: string } {
   const name = freeName(p, "UserControl");
   const base = blankForm();
+  // A glyph no other UserControl of the project wears yet.
+  const worn = new Set(p.userControls.map((u) => userControlIcon(u.doc.form)));
+  const icon = USER_CONTROL_ICONS.find((i) => !worn.has(i)) ?? USER_CONTROL_ICONS[0]!;
   const doc: FormDoc = {
     ...base,
-    form: { ...base.form, name, text: name, ...USER_CONTROL_SIZE, userControl: true },
+    form: { ...base.form, name, text: name, ...USER_CONTROL_SIZE, userControl: true, icon },
     code: userControlCode(name),
   };
   return { project: { ...p, userControls: [...p.userControls, { id, doc }] }, id };

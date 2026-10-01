@@ -876,6 +876,17 @@ describe("Bouncer (a made game, G5)", () => {
     expect(sample.get("field", "animate")).toBe(true);
     sample.vm.dispose();
   });
+  test("each frame moves the square and draws it", async () => {
+    const sample = await run(loadProject("bouncer.wrench"));
+    const square = (drawn: readonly { op: string }[]) => drawn.find((c) => c.op === "drawRect");
+    expect(square(await sample.frame("field", 0))).toMatchObject({ x: 40, y: 40, width: 48 });
+    // 220 and 160 pixels a second, for a tenth of a second.
+    expect(square(await sample.frame("field", 0.1))).toMatchObject({ x: 62, y: 56 });
+    const drawn = await sample.paint("field", { width: 400, height: 300 });
+    expect(drawn.at(-1)).toMatchObject({ op: "drawText", text: "Escape ends the game", y: 286 });
+    expect(sample.vm.errors()).toEqual([]);
+    sample.vm.dispose();
+  });
 });
 
 describe("Serpent (a made game that takes the keyboard, G5)", () => {

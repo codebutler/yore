@@ -1,0 +1,52 @@
+sdk/wren/generated/gui/sheet/SheetDocument.ts
+  s_5565e106dc5a2c::t_c556364d106228 25
+apps/wrench/samples/ledger.wrench
+  s_5565e106dc5a2c::t_c556364d106228 53,102,157
+  s_5565e106dc5a2c::t_8b9e6adec4878b 42
+  s_5565e106dc5a2c::t_acd375abc6acc0 257
+  s_5565e106dc5a2c::t_d7fdbabd67c65b 1-41,43-52,54-73,77-101,103-156,158-256,258-306,310-398
+  s_5565e106dc5a2c::t_68cac36c5798d9 307-309
+  s_5565e106dc5a2c::t_f20c8451b5419b 74-76
+docs/wren/declarations/gui/sheet.wren
+  s_5565e106dc5a2c::t_c556364d106228 116
+docs/wren/SIGNATURES.md
+  s_5565e106dc5a2c::t_c556364d106228 2504
+apps/wrench/samples.test.ts
+  s_5565e106dc5a2c::t_902f92012ea7a9 100
+  s_5565e106dc5a2c::t_8b9e6adec4878b 1452
+  s_5565e106dc5a2c::t_05e9af414eb733 1425-1451,1458-1474
+  s_5565e106dc5a2c::t_32a9973db08cd3 1453-1457
+  s_4086329d1bda4c::t_4bc0d7c3dedbe3 1475-1480
+sdk/platform/renderer/sheet-contract.ts
+  s_5565e106dc5a2c::t_c556364d106228 81
+apps/wrench/sample-catalog.ts
+  s_5565e106dc5a2c::t_902f92012ea7a9 267-272
+apps/wrench/help.md
+  s_5565e106dc5a2c::t_dbc7e2bbce05db 1726-1729
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_5565e106dc5a2c::t_c5a97bfdd441aa 1661-1672
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "8102ff713447a4331aafc38da0794c7f9eab91f9",
+  "prompts": {},
+  "sessions": {
+    "s_4086329d1bda4c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f6cb0132-d760-4e8f-8fc5-e292f1aacf22",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_5565e106dc5a2c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a0e43aa6-460b-46b2-bc2e-26b68e2db4b2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

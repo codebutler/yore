@@ -26,6 +26,7 @@ export const ListDetailDesign: DesignerControl = {
       via: {
         kind: "constructor",
         index: 0,
+        param: "list",
       },
     },
     {
@@ -34,6 +35,7 @@ export const ListDetailDesign: DesignerControl = {
       via: {
         kind: "constructor",
         index: 1,
+        param: "detail",
       },
     },
   ],

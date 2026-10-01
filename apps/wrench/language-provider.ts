@@ -443,7 +443,15 @@ export function formRunMembers(): LangMember[] {
       "method",
       ["control", "container"],
       "add(control: Widget, container: Widget) → Widget",
-      "Puts a control made at run time inside a GroupBox, PictureBox, Row or Column on the form.",
+      "Puts a control made at run time inside a container on the form (in its first slot: a SplitView's first pane, a TabbedPane's first tab).",
+      { kind: "class", name: "Widget" },
+    ),
+    member(
+      "add",
+      "method",
+      ["control", "container", "slot"],
+      "add(control: Widget, container: Widget, slot: String) → Widget",
+      'Puts a control made at run time in one slot of a container on the form: a SplitView\'s "a" or "b", a TabbedPane\'s tab.',
       { kind: "class", name: "Widget" },
     ),
     member(

@@ -43,7 +43,6 @@ import {
   flowOfControl,
   parentMap,
   slotNames,
-  slotOf,
   type ControlSpec,
   type FormDoc,
   type Rect,
@@ -122,7 +121,7 @@ export interface RunView {
   /** `this.add(b)` / `group1.add(b)`: place a control code made (or took off
    *  a form) on this form, in `parent` (null = the form), at its rect, on
    *  top of its siblings. */
-  addControl(control: RunControl, parent: string | null): void;
+  addControl(control: RunControl, parent: string | null, slot?: string): void;
   /** `b.remove()`: take a control off the form. Its instance lives on (code
    *  still holds it); only its place here goes. */
   removeControl(id: string): RunControl | null;
@@ -273,9 +272,30 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
   const specOf = (id: string): ControlSpec | undefined =>
     controls.get(id)?.spec ?? controlById(doc, id) ?? undefined;
   /** The slot of its container control `id` sits in (null: none). */
+  /** The slot code put a control in (`this.add(c, split, "b")`). */
+  const slotGiven = new Map<string, string>();
+  /** A container's slots now: a TabbedPane's are its live tabs (code may
+   *  have built it, or changed them). */
+  const liveSlots = (id: string): string[] => {
+    const spec = specOf(id);
+    if (!spec) return [];
+    const list = controlShape(spec.type).slotList;
+    const instance = controls.get(id)?.instance;
+    if (!list || !instance) return slotNames(spec);
+    const value = instance.get(list);
+    return typeof value === "string" ? value.split("\n").filter((name) => name !== "") : [];
+  };
+  /** The slot of its container control `id` sits in (null: none). */
   const slotIn = (id: string): string | null => {
     const up = parents.get(id) ?? null;
-    return up === null ? null : slotOf(specOf(up), specOf(id)?.slot);
+    if (up === null) return null;
+    const names = liveSlots(up);
+    const wanted = slotGiven.get(id) ?? specOf(id)?.slot;
+    return names.length
+      ? wanted !== undefined && names.includes(wanted)
+        ? wanted
+        : names[0]!
+      : null;
   };
   /** The frame control `id` is placed in: the form (null), its container,
    *  or its container's slot. */
@@ -332,7 +352,7 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
     }
     // Each slot (a SplitView's pane) carries its anchored controls as its
     // layout resizes it.
-    for (const name of slotNames(spec)) {
+    for (const name of liveSlots(spec.id)) {
       const box = instance.slot?.(name);
       box?.onResize(({ id, width, height }) => {
         if (id === box.id && width > 0 && height > 0)
@@ -575,8 +595,10 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
     focusForm() {
       form.focus();
     },
-    addControl(control, parent) {
+    addControl(control, parent, slot) {
       const { spec } = control;
+      if (slot !== undefined) slotGiven.set(spec.id, slot);
+      else slotGiven.delete(spec.id);
       const kind = types.type(spec.type);
       controls.set(spec.id, control);
       parents.set(spec.id, parent);

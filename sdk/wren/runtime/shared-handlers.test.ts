@@ -239,6 +239,26 @@ class Form1 is Form {
     sample.vm.dispose();
   });
 
+  test("this.add(control, container, slot) puts it in a slot of a container made in code", async () => {
+    const sample = await run(
+      keypad(`import "gui/form" for Form
+import "gui/toolkit" for Button, SplitView
+class Form1 is Form {
+  Form_Load() {
+    var split = SplitView.new()
+    this.add(split)
+    this.add(Button.new("left"), split)
+    this.add(Button.new("right"), split, "b")
+    System.print(this.controls.count)
+  }
+}
+`),
+    );
+    expect(sample.vm.errors()).toEqual([]);
+    expect(sample.vm.output()).toBe("7\n");
+    sample.vm.dispose();
+  });
+
   test("a block stays until replaced; this.remove takes the control off and add puts it back", async () => {
     const sample = await run(
       keypad(`import "gui/form" for Form

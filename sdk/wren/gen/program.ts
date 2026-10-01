@@ -1423,7 +1423,9 @@ export function readProgram(
           name: slot.name,
           label: slot.label,
           via:
-            setter === null ? { kind: "constructor", index } : { kind: "setter", member: setter },
+            setter === null
+              ? { kind: "constructor", index, param: slot.param }
+              : { kind: "setter", member: setter },
         });
       }
       ir.control = { ...ir.control, slots };

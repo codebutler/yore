@@ -537,56 +537,74 @@ export function widgetControlType(design: DesignerControl): ControlType {
       dispose: () => widget.dispose(),
     };
   };
+  /** A fresh container a form's controls go in: placed children sit in it
+   *  at Left/Top, clipped to it. A constructor's slot (and a keyed page) is
+   *  one of the widget's own parts (a split's pane, a flex child): it takes
+   *  the room the widget gives it, and the other pane grows. A setter's is
+   *  content the widget puts in a box it sizes itself (an Artboard's
+   *  surface, a block box): it fills that box. */
+  const slotBox = (part: boolean) => {
+    const box = new Box().relative().overflow("hidden");
+    if (part) box.grow().minW(0).minH(0);
+    else box.widthSizing("fill").heightSizing("fill");
+    return box;
+  };
+  /** `slot(name)` over `widget`: the slots `made` already holds, a
+   *  constructor slot the widget keeps in its field of that name (a SplitView
+   *  built in code: `paneA`), and a setter's or keyed slot made the first
+   *  time it is asked for (a TabbedPane's page: its names are a property's
+   *  values, which may change). */
+  const slotsOf = (widget: Widget, made: Map<string, Widget>) => {
+    const members = widget as unknown as Record<string, unknown>;
+    const call = (member: string, args: unknown[]) =>
+      (members[member] as (...a: unknown[]) => unknown).apply(widget, args);
+    return (name: string): Widget | null => {
+      const known = made.get(name);
+      if (known) return known;
+      const named = design.slots.find((s) => s.name === name && s.via.kind !== "keyed");
+      if (named?.via.kind === "constructor") {
+        const field = members[named.via.param];
+        return field instanceof Toolkit.Widget ? field : null;
+      }
+      const box = slotBox(named?.via.kind !== "setter");
+      if (named?.via.kind === "setter") call(named.via.member, [box]);
+      else if (keyedVia && name !== "") {
+        const args: unknown[] = [];
+        args[keyedVia.keyIndex] = name;
+        args[keyedVia.widgetIndex] = box;
+        call(keyedVia.member, args);
+      } else return null;
+      made.set(name, box);
+      return box;
+    };
+  };
   const build = (
     mode: ControlMode,
     props: Readonly<Record<string, PropValue>>,
     context?: BuildContext,
   ): AnyControlInstance => {
     if (!design.slots.length) return control(new Cls(), mode, props, context);
-    const keyed = keyedVia;
-    // Each slot (`@wren-slot`) is a fresh container the form's controls go
-    // in: placed children sit in it at Left/Top, clipped to it.
-    const slots = new Map<string, Widget>();
-    const slotBox = (name: string, part: boolean) => {
-      // A constructor's slot is one of the widget's own parts (a split's
-      // pane, a flex child): it takes the room the widget gives it, and the
-      // other pane grows. A setter's is content the widget puts in a box it
-      // sizes itself (an Artboard's surface, a block box): it fills that box.
-      const box = new Box().relative().overflow("hidden");
-      if (part) box.grow().minW(0).minH(0);
-      else box.widthSizing("fill").heightSizing("fill");
-      slots.set(name, box);
-      return box;
-    };
+    // Each constructor and setter slot (`@wren-slot`) gets a fresh container.
+    const made = new Map<string, Widget>();
     const args: (Widget | undefined)[] = [];
     for (const s of design.slots)
-      if (s.via.kind === "constructor") args[s.via.index] = slotBox(s.name, true);
+      if (s.via.kind === "constructor") {
+        const box = slotBox(true);
+        made.set(s.name, box);
+        args[s.via.index] = box;
+      }
     const widget = new (Cls as new (...a: (Widget | undefined)[]) => Widget)(...args);
-    for (const s of design.slots)
-      if (s.via.kind === "setter")
-        (widget as unknown as Record<string, (w: Widget) => unknown>)[s.via.member]!.call(
-          widget,
-          slotBox(s.name, false),
-        );
-    // A keyed slot (a TabbedPane's page) is made the first time it is asked
-    // for: its names are a property's values, which may change.
-    const slot = (name: string): Widget | null => {
-      const known = slots.get(name);
-      if (known || !keyed || name === "") return known ?? null;
-      const args: unknown[] = [];
-      args[keyed.keyIndex] = name;
-      // A page goes in the widget's own pane host (a flex column), as a
-      // constructor's part does.
-      args[keyed.widgetIndex] = slotBox(name, true);
-      (widget as unknown as Record<string, (...a: unknown[]) => unknown>)[keyed.member]!(...args);
-      return slots.get(name)!;
-    };
+    const slot = slotsOf(widget, made);
+    for (const s of design.slots) if (s.via.kind === "setter") slot(s.name);
     return { ...control(widget, mode, props, context), slot };
   };
   const adopt = (widget: Widget, context?: BuildContext): AnyControlInstance => {
     const own: Record<string, PropValue> = {};
     for (const r of wrenchRows(design)) if (r.default !== undefined) own[r.spec.key] = r.default;
-    return control(widget, "run", own, context);
+    const instance = control(widget, "run", own, context);
+    // A widget built in code (SplitView.new()) holds the form's controls in
+    // its slots as a designed one does.
+    return design.slots.length ? { ...instance, slot: slotsOf(widget, new Map()) } : instance;
   };
   return {
     type: design.widget,

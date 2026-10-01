@@ -1206,7 +1206,7 @@ scene members.
 
 9. **Trivial, static or one-shot scenes — lowest risk, shrinks the caller
    count fast.** `shell/taskbar/tray.ts` (one tray-icon pixel blit),
-   `sdk/lib/fancytext.ts` (a static text-style preview), `sdk/gui/internal/
+   `sdk/gui/internal/
    widgets/drawn.ts` (`Shape`/`Line` — foundational but genuinely static, no
    `animate`), `apps/machines/backends/mock.ts` (a Playwright-only static
    test fixture, not user-facing — no parity screenshot needed beyond its
@@ -1214,7 +1214,12 @@ scene members.
    looks like a toy-shell game that should be here but **isn't** — it
    already draws through `CanvasSurface.blitPixels` (a separate, direct
    pixel path, confirmed not implemented over `.scene()`), so it needs
-   nothing from this stage.
+   nothing from this stage. **Note:** `sdk/lib/fancytext.ts` also looked like
+   a match (it calls `.scene(...)`) but **isn't** — it's `VectorCanvas.scene()`,
+   an unrelated SVG-node API (`VectorCanvasState`, not `CanvasPrimitive[]`)
+   on a different widget that merely shares the method name; confirmed via
+   the grep this stage's survey was built from (`'\.scene(\|bindScene('`)
+   being too broad. Nothing to migrate there.
 10. **Static-ish displays — low/moderate risk.** `apps/egg/render.ts` (the
     LCD scene builder — already named by Eric), `sdk/gui/internal/widgets/
     lcd-device.ts` (the `LcdDevice` widget itself — also named by Eric;

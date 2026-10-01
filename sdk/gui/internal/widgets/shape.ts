@@ -1,11 +1,11 @@
 // Shape — a drawn figure: a rectangle, square, oval, circle or a rounded one,
-// with a fill and an outline, painted as a closed Canvas scene (shape-geom.ts)
-// at the widget's own size, so it looks the same wherever it is laid out,
-// printed or previewed.
+// with a fill and an outline, painted at the widget's own size (shape-geom.ts)
+// so it looks the same wherever it is laid out, printed or previewed.
 
 import { Color } from "../../../std/color.ts";
 import type { CanvasPrimitive } from "../../../platform/renderer/types.ts";
-import { shapeScene, type ShapeFigure } from "../shape-geom.ts";
+import type { PictureCommand } from "../../../platform/drawing/surfaces.ts";
+import { shapePicture, shapeScene, type ShapeFigure } from "../shape-geom.ts";
 import { Drawn } from "./drawn.ts";
 import { colorPaint } from "./widget.ts";
 
@@ -98,6 +98,19 @@ export class Shape extends Drawn {
   /** The outline's width, in pixels. */
   getStrokeWidth(): number {
     return this.#strokeWidth;
+  }
+
+  protected picture(width: number, height: number): PictureCommand[] {
+    return shapePicture(
+      {
+        shape: this.#figure,
+        fill: this.#fill?.toString() ?? null,
+        border: this.#stroke?.toString() ?? null,
+        borderWidth: this.#strokeWidth,
+      },
+      width,
+      height,
+    );
   }
 
   protected scene(width: number, height: number): CanvasPrimitive[] {

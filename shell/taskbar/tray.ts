@@ -35,7 +35,7 @@ import {
   Style,
 } from "../../sdk/gui/toolkit.ts";
 import { prefersReducedMotion } from "../../sdk/gui/internal/motion-preference.ts";
-import { canvasScene } from "../../sdk/gui/canvas-surface.ts";
+import { blitCanvasPixels } from "../../sdk/gui/canvas-surface.ts";
 
 type TrayView = {
   readonly icon: TrayIcon;
@@ -62,10 +62,11 @@ function glyphWidget(
   const content = bindWidget(() => {
     const image = pixels.get();
     if (image) {
-      // A retained scene, not a blit: this runs before the canvas mounts.
-      return canvasScene(new Canvas().backing(image.width, image.height).w(size).h(size), [
-        { type: "pixels", pixels: image, origin: [0, 0] },
-      ]);
+      const canvas = new Canvas().backing(image.width, image.height).w(size).h(size);
+      // A blit needs a mounted surface; onResize fires once laid out, which
+      // only happens after mount, so this is the first safe moment.
+      canvas.onResize(() => blitCanvasPixels(canvas, image, 0, 0));
+      return canvas;
     }
     const icon = source.get();
     if (typeof icon === "string") return new Icon(icon).w(size).h(size);

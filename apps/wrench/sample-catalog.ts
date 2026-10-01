@@ -115,8 +115,7 @@ export const SAMPLES: readonly SampleEntry[] = [
   {
     file: "life.wrench",
     title: "Life",
-    description:
-      "A wallpaper: the Game of Life behind the windows, walls of living cells.",
+    description: "A wallpaper: the Game of Life behind the windows, walls of living cells.",
     icon: "bug",
   },
   {

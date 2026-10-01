@@ -14,6 +14,7 @@ export const membersAppWindow = (o: M.AppWindow): ClassImpl<typeof D.AppWindow> 
       label: { get: () => o.label },
       group: { get: () => nul(o.group) },
       minimized: { get: () => o.minimized },
+      collapsed: { get: () => o.collapsed },
       focused: { get: () => o.focused },
       bounds: { get: () => [...o.bounds] },
     },
@@ -38,6 +39,12 @@ export const membersAppWindow = (o: M.AppWindow): ClassImpl<typeof D.AppWindow> 
       },
       restore: async (_a, c) => {
         await o.restore({ signal: c.signal });
+      },
+      collapse: async (_a, c) => {
+        await o.collapse({ signal: c.signal });
+      },
+      expand: async (_a, c) => {
+        await o.expand({ signal: c.signal });
       },
     },
     events: {},

@@ -26,7 +26,7 @@ export const Screen = defineService("Screen", {
       t.list(t.value(ScreenRect)),
       "What stands on the desktop now: every window that is not minimized, the taskbar and the desktop's icons, as rectangles.",
       {
-        docs: 'Ask when you need it (a wallpaper asks before each step of its\nsimulation): the user moves windows at any time.\n\n```wren\nimport "system/screen" for Screen\nfor (r in Screen.obstacles()) System.print("%(r.left),%(r.top) %(r.width)x%(r.height)")\nSystem.print(Screen.obstacles() is List) //> true\n```',
+        docs: 'Ask when you need it (a wallpaper asks before each step of its\nsimulation): the user moves windows at any time. Each one says what it\nis (`kind`), which one it is (`id`, kept while it stays), and for an\napp\'s window the window itself (`window`), so a game can roll up the\nwindow it hits.\n\n```wren\nimport "system/screen" for Screen\nfor (r in Screen.obstacles()) System.print("%(r.kind) %(r.left),%(r.top) %(r.width)x%(r.height)")\nSystem.print(Screen.obstacles() is List) //> true\n```',
       },
     ),
   },

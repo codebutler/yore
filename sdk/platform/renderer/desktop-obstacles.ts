@@ -1,7 +1,17 @@
 // Native desktop obstacle realization. Callers receive only stable geometry
 // and ids; selector and window mechanics stay inside the browser renderer.
+import type { WidgetId } from "./types.ts";
+import { windowFrameIdOf } from "./window-frame-ids.ts";
+
+/** What an obstacle is: a window, the taskbar, or a desktop icon. */
+export type ObstacleKind = "window" | "taskbar" | "icon";
+
 export interface ObstacleRect {
   readonly id: string;
+  readonly kind: ObstacleKind;
+  /** A window's frame widget (null for anything else, and for a window the
+   *  renderer did not build as an application frame). */
+  readonly frame: WidgetId | null;
   readonly left: number;
   readonly top: number;
   readonly right: number;
@@ -29,6 +39,12 @@ export function desktopObstacleRects(
       if (bounds.width && bounds.height)
         result.push({
           id: idFor(element),
+          kind: element.classList.contains("yore-window")
+            ? "window"
+            : element.id === "yore-taskbar"
+              ? "taskbar"
+              : "icon",
+          frame: windowFrameIdOf(element),
           left: bounds.left,
           top: bounds.top,
           right: bounds.right,

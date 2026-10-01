@@ -21,7 +21,7 @@ class Screen {
   static obstacles() as List(of ScreenRect)
 }
 
-// A rectangle on the desktop, in pixels from its top-left corner.
+// Something standing on the desktop, in pixels from its top-left corner.
 class ScreenRect {
   // Its left edge, in pixels from the desktop's left.
   left as Num
@@ -34,4 +34,15 @@ class ScreenRect {
 
   // How tall it is, in pixels.
   height as Num
+
+  // Which one it is, the same each time it is asked for while it stays on the
+  // desktop (a window that moves keeps its id).
+  id as String
+
+  // A window, the taskbar, or a desktop icon.
+  kind as "window" or "taskbar" or "icon"
+
+  // The app's window it is, to act on (`collapse`, `setBounds`); null for the
+  // taskbar, an icon, or a window of no app (a dialog's).
+  window as AppWindow or Null
 }

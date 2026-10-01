@@ -4,6 +4,12 @@
 import { implement, type ServiceBinding } from "../../../bindings/define.ts";
 import * as M from "../../../../system/screen.ts";
 import * as D from "./index.ts";
+import { wrapAppWindow } from "../scripting/apps/host.ts";
+
+function out_ScreenRect(v: unknown): unknown {
+  const r = v as Record<string, never>;
+  return { ...r, window: r.window == null ? r.window : wrapAppWindow.wrap(r.window) };
+}
 
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
@@ -11,9 +17,9 @@ export const bindings: readonly ServiceBinding[] = [
     width: (_a, _c) => M.width(),
     height: (_a, _c) => M.height(),
     cell: (_a, _c) => M.cell(),
-    obstacles: (_a, _c) => {
-      const r = M.obstacles();
-      return [...r];
+    obstacles: async (_a, _c) => {
+      const r = await M.obstacles();
+      return r.map((x) => (x == null ? x : out_ScreenRect(x)) as never);
     },
   }),
 ];

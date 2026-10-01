@@ -159,6 +159,7 @@ function snapshotWindow(win: DispatchWin) {
     label: win.label() || "",
     group: windowSystem(win).group(),
     minimized: windowSystem(win).frameState().minimized,
+    collapsed: windowSystem(win).frameState().collapsed === true,
     focused: windowSystem(win).frameState().active,
     bounds: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)],
   };
@@ -168,7 +169,15 @@ function snapshotWindow(win: DispatchWin) {
 // `group` is deliberately read-only: regrouping a live window would orphan
 // its cluster members (issue #63). Pure — bun-tested without a DOM.
 const WINDOW_SETTABLE_PROPS = new Set(["title", "bounds"]);
-const WINDOW_READ_ONLY_PROPS = new Set(["group", "app", "id", "label", "minimized", "focused"]);
+const WINDOW_READ_ONLY_PROPS = new Set([
+  "group",
+  "app",
+  "id",
+  "label",
+  "minimized",
+  "collapsed",
+  "focused",
+]);
 
 export function validateWindowSet(prop: string, value: unknown) {
   if (!WINDOW_SETTABLE_PROPS.has(prop)) {
@@ -432,6 +441,12 @@ export function createAppDispatcher({
     return snapshotWindow(resolveWinRef(ref));
   }
 
+  /** The snapshot of a desktop window an app owns (its obstacle, B5), or
+   *  null for a window of no app. */
+  function windowSnapshot(win: DispatchWin) {
+    return win.app() ? snapshotWindow(win) : null;
+  }
+
   async function actOnWindow(ref: WinRef, method: string) {
     const win = resolveWinRef(ref);
     await gate(ref?.app || "", method);
@@ -451,6 +466,10 @@ export function createAppDispatcher({
         return null;
       case "restore":
         wa.restoreWindow(win);
+        return null;
+      case "collapse":
+      case "expand":
+        wa.setWindowCollapsed(win, method === "collapse");
         return null;
       default:
         fail("UNKNOWN_VERB", `window method "${method}" not supported`);
@@ -666,6 +685,7 @@ export function createAppDispatcher({
     tell,
     getWindow,
     actOnWindow,
+    windowSnapshot,
     setWindowProp,
   };
 }

@@ -3,8 +3,8 @@
 // Generated from the TypeScript source by bun run build:wren-bindings:
 // body-less annotated Wren, for reading. The VM never compiles it.
 
-// Colours blended along a line, around a centre or across a circle: a paint's
-// shader (`paint.shader(…)`).
+// Colours blended along a line, around a centre or across a circle, or mixed
+// in a halftone: a paint's shader (`paint.shader(…)`).
 class Gradient {
   // Colours along the line from x0, y0 to x1, y1.
   static linear(x0 as Num, y0 as Num, x1 as Num, y1 as Num, colors as List(of Color)) as Gradient
@@ -51,6 +51,16 @@ class Gradient {
   // Colours between two circles: the one at x0, y0 of radius r0 and the one
   // at x1, y1 of radius r1.
   static conical(x0 as Num, y0 as Num, r0 as Num, x1 as Num, y1 as Num, r1 as Num, colors as List(of Color), stops as List(of Num), tile as "clamp" or "repeat" or "mirror" or "decal") as Gradient
+
+  // Two colours mixed in a 4×4 ordered-dither halftone: `color` on `density`
+  // (0 to 1) of the pixels, `surface` (clear unless given) on the rest, one
+  // cell per pixel.
+  static halftone(color as Color, density as Num) as Gradient
+
+  // Two colours mixed in a 4×4 ordered-dither halftone: `color` on `density`
+  // (0 to 1) of the pixels, `surface` (clear unless given) on the rest, one
+  // cell per pixel.
+  static halftone(color as Color, density as Num, surface as Color) as Gradient
 }
 
 // What happens to a shape's outline before it is drawn: dashes (`Dash`) or

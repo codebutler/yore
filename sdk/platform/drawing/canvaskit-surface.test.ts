@@ -233,3 +233,52 @@ test("a translucent Color paints at its opacity (times the paint's alpha)", () =
   unregisterSurface(1);
   s.dispose();
 });
+
+test("a halftone puts its ink on the Bayer cells its density covers, one per painter pixel", async () => {
+  const { Gradient } = await import("../../gui/drawing.ts");
+  const { halftoneInk } = await import("../../std/pixel.ts");
+  for (const density of [1, 2]) {
+    const s = surface("light", density);
+    const p = makePainter(1, 1, 20, 10, density);
+    const ink = Color.hex("#ff0000");
+    const paper = Color.hex("#0000ff");
+    p.drawRect(0, 0, 20, 10, new Paint().shader(Gradient.halftone(ink, 0.5, paper)));
+    s.flush();
+    for (let y = 0; y < 8; y++)
+      for (let x = 0; x < 8; x++)
+        expect(pixel(s, x * density, y * density, 20 * density)).toEqual(
+          halftoneInk(x, y, 0.5) ? [255, 0, 0, 255] : [0, 0, 255, 255],
+        );
+    unregisterSurface(1);
+    s.dispose();
+  }
+});
+
+test("a halftone with no surface leaves the other cells clear", async () => {
+  const { Gradient } = await import("../../gui/drawing.ts");
+  const s = surface();
+  const p = makePainter(1, 1, 20, 10, 1);
+  p.drawRect(0, 0, 20, 10, new Paint().shader(Gradient.halftone(Color.hex("#00ff00"), 0.25)));
+  s.flush();
+  // Bayer thresholds: (0,0) is 0 (ink at 0.25), (1,0) is 8 (clear).
+  expect(pixel(s, 0, 0)).toEqual([0, 255, 0, 255]);
+  expect(pixel(s, 1, 0)[3]).toBe(0);
+  unregisterSurface(1);
+  s.dispose();
+});
+
+test("a shaded paint's alpha applies once, as a plain colour's does", async () => {
+  const { Gradient } = await import("../../gui/drawing.ts");
+  const s = surface();
+  const p = makePainter(1, 1, 20, 10, 1);
+  const red = Color.hex("#ff0000");
+  p.drawRect(0, 0, 5, 10, new Paint().color(red).alpha(0.5));
+  p.drawRect(5, 0, 5, 10, new Paint().shader(Gradient.linear(0, 0, 20, 0, [red, red])).alpha(0.5));
+  p.drawRect(10, 0, 10, 10, new Paint().shader(Gradient.halftone(red, 1)).alpha(0.5));
+  s.flush();
+  expect(pixel(s, 2, 5)).toEqual([255, 0, 0, 128]);
+  expect(pixel(s, 7, 5)).toEqual([255, 0, 0, 128]);
+  expect(pixel(s, 15, 5)).toEqual([255, 0, 0, 128]);
+  unregisterSurface(1);
+  s.dispose();
+});

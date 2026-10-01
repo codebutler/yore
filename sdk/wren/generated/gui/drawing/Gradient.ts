@@ -9,14 +9,14 @@ const self = defineValue("Gradient", {
   module: "gui/drawing",
   wire: "gui/drawing.Gradient",
   description:
-    "Colours blended along a line, around a centre or across a circle: a paint's shader (`paint.shader(…)`).",
+    "Colours blended along a line, around a centre or across a circle, or mixed in a halftone: a paint's shader (`paint.shader(…)`).",
   fields: {},
 });
 export const Gradient = defineValue("Gradient", {
   module: "gui/drawing",
   wire: "gui/drawing.Gradient",
   description:
-    "Colours blended along a line, around a centre or across a circle: a paint's shader (`paint.shader(…)`).",
+    "Colours blended along a line, around a centre or across a circle, or mixed in a halftone: a paint's shader (`paint.shader(…)`).",
   docs: '`stops` are where each colour sits, 0 to 1 (spread evenly when not\ngiven); `tile` says what happens past the ends.\n\n```wren\nimport "gui/drawing" for Gradient, Paint\nimport "std/color" for Color\nvar sky = Gradient.linear(0, 0, 0, 100, [Color.accent, Color.window])\nvar glow = Paint.new().shader(sky)\nSystem.print(glow.getAlpha()) //> 1\n```',
   thread: "vm",
   fields: {},
@@ -76,6 +76,14 @@ export const Gradient = defineValue("Gradient", {
       },
       t.value(self),
       "Colours between two circles: the one at x0, y0 of radius r0 and the one at x1, y1 of radius r1.",
+    ),
+    halftone: method(
+      { color: t.value(Color), density: t.num, surface: t.optional(t.value(Color)) },
+      t.value(self),
+      "Two colours mixed in a 4×4 ordered-dither halftone: `color` on `density` (0 to 1) of the pixels, `surface` (clear unless given) on the rest, one cell per pixel.",
+      {
+        docs: 'The pattern is the classic Bayer halftone of a one-bit screen, fixed to\nthe canvas\'s pixels rather than to the shape, so neighbouring shapes\'\ndots line up.\n\n```wren\nimport "gui/drawing" for Gradient, Paint\nimport "std/color" for Color\nvar shade = Paint.new().shader(Gradient.halftone(Color.accent, 0.5, Color.window))\nSystem.print(shade.getAlpha()) //> 1\n```',
+      },
     ),
   },
 });

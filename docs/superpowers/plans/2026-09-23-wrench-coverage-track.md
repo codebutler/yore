@@ -1237,6 +1237,17 @@ scene members.
     design-surface.ts` (`DesignSurface`'s own overlay — Slide's and
     Wrench's designer both sit on this widget, so its before/after pass
     needs both consumers screenshotted, not just one).
+    **Done (batch 11):** Internals' meters are flat bars, so they rasterize
+    (`rasterizeRects`, which now composites translucent rectangles
+    correctly over clear pixels and antialiases fractional edges) and blit.
+    The designer grid is one `VectorCanvas` path (a 1×1 square per dot), so
+    its theme colour stays a live token. Usage's sunburst draws in its own
+    `canvasPainterWorker` (one per Usage window, Clock's pattern): sectors
+    are conic paths, and the scene's dither fill became a Painter shader,
+    `Gradient.halftone(color, density, surface?)`. That batch also fixed
+    the CanvasKit backend applying a shaded paint's alpha twice. **Burst
+    was a false positive**, like fancytext: `entry.view.canvas` is a
+    `VectorCanvas`.
 12. **Continuously animated or real-time — highest risk, last.** `apps/
     atlas/map-canvas.ts` (pan/zoom tile rendering), `apps/amp/amp-window.ts`
     + `apps/amp/sequencer.ts` (the audio-reactive visualizer and

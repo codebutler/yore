@@ -106,8 +106,7 @@ import type {
 export type {
   EngineSurfaceAction,
   DoomBootPolicy,
-  DoomMode,
-  DoomSurfaceController,
+  DoomWad,
   EngineSurfaceController,
   EngineSurfaceKind,
   EngineSurfaceLoad,
@@ -139,6 +138,7 @@ export type {
   TerminalMark,
   TerminalNotification,
   TerminalSurfaceAction,
+  TerminalSurfaceOptions,
   TerminalSurfaceSize,
   TerminalSurfaceState,
   TerminalViewport,

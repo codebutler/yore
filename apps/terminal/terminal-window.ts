@@ -480,7 +480,9 @@ export function createTerminalDriver(
         rec.session?.resize(size.cols, size.rows);
         requestAnimationFrame(() => drawGutter(rec));
       })
-      .onKey((key) => rec.handleKey(key))
+      .onKey((key) => {
+        if (!rec.handleKey(key)) key.consume();
+      })
       .onReady((size) => void openShell(rec, size, options))
       .onError((message) => {
         console.error(`[terminal] ${rendererKind} renderer init failed: ${message}`);

@@ -87,7 +87,6 @@
   "apps/crosshair/index.ts -> sdk/system/windows/internal/index.ts",
   "apps/crosshair/index.ts -> sdk/system/windows/internal/state.ts",
   "apps/doom/doom-window.ts -> sdk/platform/dev-hooks.ts",
-  "apps/doom/doom-window.ts -> sdk/platform/renderer/engine-surface-contract.ts",
   "apps/dosbox/dosbox-worker.ts -> sdk/platform/vendors/dosbox-worker-host.ts",
   "apps/dosbox/engine.ts -> sdk/platform/audio.ts",
   "apps/dosbox/engine.ts -> sdk/platform/canvas.ts",

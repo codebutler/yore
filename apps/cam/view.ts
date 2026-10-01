@@ -132,7 +132,9 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
     .background(hex("#000"))
     .imageRendering("auto");
   const sampler = new Canvas().absolute().top(0).left(0).w(1).h(1).opacity(0).noPointer();
-  const camera = new CameraSource();
+  // Cam shows its filtered output, not the camera's own picture: the source
+  // stays in the tree (it must be mounted to run) but out of sight.
+  const camera = new CameraSource().absolute().inset().opacity(0).noPointer();
   const host = new Box()
     .grow()
     .relative()

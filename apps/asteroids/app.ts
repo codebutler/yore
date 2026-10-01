@@ -53,7 +53,12 @@ export function create() {
       value.level = new Span("LEVEL 1");
       statusbar.child(value.score).child(value.lives).child(new Spacer()).child(value.level);
       window.child(wrapper);
-      value.host = makeWindowedHost({ area, win: window, pointerEvents: "auto" });
+      value.host = makeWindowedHost({
+        area,
+        win: window,
+        pointerEvents: "auto",
+        painter: new URL("./asteroids-worker.ts", import.meta.url),
+      });
       value.game = null;
       return value;
     },

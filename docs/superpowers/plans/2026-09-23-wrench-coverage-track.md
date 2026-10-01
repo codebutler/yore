@@ -1226,6 +1226,22 @@ UI). Grouped by shared risk/complexity, not alphabetically:**
    header names all 9 toy games) but have no wallpaper twin, so porting
    `ToyHost` once also finishes their one windowed registration each — no
    separate batch needed for them.
+   **Done (slice 5).** `ToyHost` paints through each game's own painter
+   worker: `host.paint(frame)` posts the game's plain-JSON frame and asks
+   for a Paint, and `<game>-worker.ts` draws it with the Painter
+   (`drawToyFrames` and the toys' helpers in `sdk/lib/toy-shell/draw.ts`:
+   `fillRgb`, `toyRect` — the old scene's rectangle, stroke offset
+   included — and `toyText`/`toyTextWidth`, VT323 as the scene's "display"
+   family was). The simulation, input and sound stay on the page; the frame
+   is each game's own snapshot (Mines its cells as one number each, Walls
+   its captured cells as row runs, Asteroids its rocks already rotated),
+   not a shared drawing vocabulary. `host.surface` keeps only what survives
+   slice 14 — pixel blits, `setBacking`, `clientRect` (Turing) — and the
+   size comes from the canvas's own `onResize` and `measureLayout`. The
+   desktop twins mount on the desktop layer as games (`pointer` override:
+   the pointer stays the windows' beneath unless a game asks for it; Escape
+   asks the game to quit). Walls' HUD arrows (↕/↔) are drawn as vectors:
+   VT323 has neither, and the worker's font has no fallback face.
 6. **4 of the 8 wallpapers** (`hud-grid`, `matrix`, `snow`, `sonar` — the
    simpler, grid-pattern-only ones with no interactive state). First batch
    whose drawing genuinely moves off `registerLayer`'s

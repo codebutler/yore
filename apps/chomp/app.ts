@@ -47,7 +47,12 @@ export function create() {
       value.score = new Span("0 / 0");
       statusbar.child(value.score);
       window.child(wrapper);
-      value.host = makeWindowedHost({ area, win: window, pointerEvents: "none" });
+      value.host = makeWindowedHost({
+        area,
+        win: window,
+        pointerEvents: "none",
+        painter: new URL("./chomp-worker.ts", import.meta.url),
+      });
       value.game = null;
       return value;
     },

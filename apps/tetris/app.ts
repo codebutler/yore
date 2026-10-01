@@ -77,7 +77,12 @@ export function create() {
       value.level = new Span("LEVEL 1");
       statusbar.child(value.score).child(value.lines).child(value.level);
       window.child(wrapper);
-      value.host = makeWindowedHost({ area, win: window, pointerEvents: "auto" });
+      value.host = makeWindowedHost({
+        area,
+        win: window,
+        pointerEvents: "auto",
+        painter: new URL("./tetris-worker.ts", import.meta.url),
+      });
       value.game = null;
       value.musicSyncId = setInterval(syncMusic, 500);
       syncMusic();

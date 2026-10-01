@@ -51,7 +51,12 @@ export function create() {
       value.state = new Span();
       statusbar.child(mine.widget).child(timer.widget).child(new Spacer()).child(value.state);
       window.child(wrapper);
-      value.host = makeWindowedHost({ area, win: window, pointerEvents: "auto" });
+      value.host = makeWindowedHost({
+        area,
+        win: window,
+        pointerEvents: "auto",
+        painter: new URL("./mines-worker.ts", import.meta.url),
+      });
       value.game = null;
       return value;
     },

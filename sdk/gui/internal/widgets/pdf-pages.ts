@@ -12,7 +12,6 @@ import {
   type PdfPagesAction,
   type PdfPagesState,
   type PdfPasswordRequest,
-  type PdfZoom,
 } from "../../../platform/renderer/pdf-viewer-contract.ts";
 import { Widget, foregroundColor } from "./widget.ts";
 
@@ -57,7 +56,8 @@ export class PdfPages extends Widget {
   #revision = 0;
   #page = 0;
   #pageCount = 0;
-  #zoom: PdfZoom = { fit: "width", scale: 1 };
+  /** The scale a fit last came to (the renderer works it out). */
+  #zoomScale = 1;
 
   /** Pages with no document, fitted to their width. */
   constructor() {
@@ -71,7 +71,7 @@ export class PdfPages extends Widget {
       this.#pageCount = event.document.pages;
     });
     this.onPdfZoomEvent((event) => {
-      this.#zoom = event.zoom;
+      this.#zoomScale = event.zoom.scale;
     });
   }
 
@@ -124,7 +124,7 @@ export class PdfPages extends Widget {
 
   /** How the zoom fits the pages to the view, or null for a fixed scale. */
   getFit(): PdfFit | null {
-    return this.#zoom.fit;
+    return this.#state.fit;
   }
 
   /** Shows the pages at a zoom (1 is 100%; 0.1 to 10). */
@@ -134,7 +134,7 @@ export class PdfPages extends Widget {
 
   /** The zoom the pages show at (a fit's, for a fit; 1 is 100%). */
   getZoom(): number {
-    return this.#zoom.scale;
+    return this.#state.fit ? this.#zoomScale : this.#state.scale;
   }
 
   /** Scrolls smoothly to a page (0 is the first). */

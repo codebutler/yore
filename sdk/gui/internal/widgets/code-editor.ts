@@ -25,6 +25,7 @@ import type {
   CodeEditorTextEdit,
 } from "../../../platform/renderer/types.ts";
 import { applyCodeEditorEdits } from "../../../platform/renderer/code-editor-contract.ts";
+import { Style } from "../style.ts";
 import { Widget, accentColor } from "./widget.ts";
 
 /** The editor's line box (13px at line-height 1.5), its content padding (12px
@@ -32,6 +33,12 @@ import { Widget, accentColor } from "./widget.ts";
  *  to. The same face metrics the Console's prompt grows by. */
 const FIT_LINE = 19.5;
 const FIT_PAD = 24 + 2;
+/** A command line's line box (13px at line-height 1.5) and its padding plus
+ *  the 1px border, top and bottom; it grows with its lines up to
+ *  COMMAND_MAX_ROWS, then scrolls. */
+const COMMAND_LINE = 19.5;
+const COMMAND_PAD = 6 + 2;
+const COMMAND_MAX_ROWS = 6;
 
 /**
  * A code editor: syntax colouring, bracket closing, find and replace, folding,
@@ -50,6 +57,7 @@ const FIT_PAD = 24 + 2;
  */
 export class CodeEditor extends Widget {
   #fit = false;
+  #commandLine = false;
   #state: CodeEditorState = {
     document: "",
     language: null,
@@ -89,6 +97,7 @@ export class CodeEditor extends Widget {
     this.focusStop();
     this.onCodeEditorChangeEvent((event) => {
       this.#state = { ...this.#state, document: event.document };
+      if (this.#commandLine) this.#commandHeight();
     });
     // The renderer already moved its marks; keep the retained copy in step so
     // the next state push does not move them back.
@@ -100,7 +109,13 @@ export class CodeEditor extends Widget {
   #setState(changes: Partial<CodeEditorState>): this {
     this.#state = { ...this.#state, ...changes };
     if (this.#fit && changes.document !== undefined) this.#fitHeight();
+    if (this.#commandLine && changes.document !== undefined) this.#commandHeight();
     return this.content({ codeEditor: this.#state });
+  }
+
+  #commandHeight(): void {
+    const lines = Math.min(Math.max(1, this.#state.document.split("\n").length), COMMAND_MAX_ROWS);
+    this.h(Math.ceil(lines * COMMAND_LINE + COMMAND_PAD));
   }
 
   #fitHeight(): void {
@@ -145,10 +160,17 @@ export class CodeEditor extends Widget {
   /** Soft-wrap long lines at the editor's width. Off by default: long lines
    *  scroll horizontally, as in any code editor. Opt in for prose (Text's
    *  Word Wrap). (`wrap()` is Widget's flex-wrap; this is the text's.) */
-  /** A command line (a REPL prompt): Enter reports `onSubmit` (Shift+Enter
-   *  breaks the line), and Up on the first line or Down on the last reports
-   *  `onHistoryStep`. An open completion list keeps those keys. */
+  /** A command line (a REPL prompt, a watch's expression): Enter reports
+   *  `onSubmit` (Shift+Enter breaks the line), and Up on the first line or
+   *  Down on the last reports `onHistoryStep`. An open completion list keeps
+   *  those keys. It wears the text field's face (a thin accent border, an
+   *  outline while focused) and is as tall as its lines, up to six. */
   commandLine(on = true): this {
+    this.#commandLine = on;
+    if (on) {
+      this.border(accentColor(0.4)).focusStyle(new Style().outline(accentColor(0.6), 1, -1));
+      this.#commandHeight();
+    }
     return this.#setState({ commandLine: on });
   }
 

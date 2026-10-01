@@ -197,14 +197,18 @@ class CodeEditor is Widget {
   // Shows line numbers in a gutter.
   lineNumbers(lineNumbers as Bool) as CodeEditor
 
-  // A command line (a REPL prompt): Enter reports `onSubmit` (Shift+Enter
-  // breaks the line), and Up on the first line or Down on the last reports
-  // `onHistoryStep`. An open completion list keeps those keys.
+  // A command line (a REPL prompt, a watch's expression): Enter reports
+  // `onSubmit` (Shift+Enter breaks the line), and Up on the first line or
+  // Down on the last reports `onHistoryStep`. An open completion list keeps
+  // those keys. It wears the text field's face (a thin accent border, an
+  // outline while focused) and is as tall as its lines, up to six.
   commandLine() as CodeEditor
 
-  // A command line (a REPL prompt): Enter reports `onSubmit` (Shift+Enter
-  // breaks the line), and Up on the first line or Down on the last reports
-  // `onHistoryStep`. An open completion list keeps those keys.
+  // A command line (a REPL prompt, a watch's expression): Enter reports
+  // `onSubmit` (Shift+Enter breaks the line), and Up on the first line or
+  // Down on the last reports `onHistoryStep`. An open completion list keeps
+  // those keys. It wears the text field's face (a thin accent border, an
+  // outline while focused) and is as tall as its lines, up to six.
   commandLine(on as Bool) as CodeEditor
 
   // Text shown while the document is empty; null for none.

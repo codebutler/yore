@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   GLOBALS_NODE,
+  programClassName,
   createBreakpointStore,
   firstUserFrame,
   frameKey,
@@ -101,8 +102,8 @@ test("a frame in an imported project is a row of its own, but not where a stop s
 test("locals: the frame's variables, expandable, then Globals", () => {
   const collapsed = localsNodes(PAUSE, 2, new Map());
   expect(collapsed.map((n) => n.label)).toEqual([
-    "this = instance of Form1__Run_",
-    "n = 3",
+    "this as Form1 = instance of Form1",
+    "n as Num = 3",
     "Globals",
   ]);
   expect(collapsed[0]!.children?.map((c) => c.label)).toEqual(["…"]);
@@ -138,4 +139,11 @@ test("node ids name the value to expand", () => {
   expect(refOfKey(globalKey(3))).toEqual({ root: { kind: "global", index: 3 }, path: [] });
   expect(refOfKey(GLOBALS_NODE)).toBeNull();
   expect(refOfKey("f2.0/…")).toBeNull();
+});
+
+test("a runtime class reads as the program's", () => {
+  expect(programClassName("Form1__Run_")).toBe("Form1");
+  expect(programClassName("Form1__Form_")).toBe("Form1");
+  expect(programClassName("Detail__Swap3")).toBe("Detail");
+  expect(programClassName("Contact")).toBe("Contact");
 });

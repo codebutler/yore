@@ -1059,9 +1059,11 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `"json"`, `"typescript"` (a small highlighter for showing code), or `null`. **Every surface that edits code is a `CodeEditor`** —
   never a `TextArea` or an `Input` (Slide's button script, Internals' registry
   values and the REPL prompts were converted). `.commandLine()` makes one a
-  REPL prompt — Enter reports `onSubmit(document)`, Shift+Enter breaks the
+  REPL prompt or a one-line code field (Wrench's watch line, Quick Watch) —
+  Enter reports `onSubmit(document)`, Shift+Enter breaks the
   line, Up on the first line / Down on the last report `onHistoryStep`, and an
-  open completion list keeps those keys; its popups use the space of the pane
+  open completion list keeps those keys; it wears the text field's face and
+  is as tall as its lines, up to six, so a caller sets no height or border; its popups use the space of the pane
   that clips it — and `.placeholder(text)` shows text while it is empty; the Wren structure (folds, separators, the code Outline
   tree) comes from `sdk/wren/outline.ts` + `sdk/wren/code-outline-view.ts`, and
   the fold/bookmark/find command set from `sdk/gui/code-editor-commands.ts`, so

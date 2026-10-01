@@ -1,0 +1,25 @@
+docs/wren/SIGNATURES.md
+  s_1a5e6f788db575::t_78201f922532c7 825
+sdk/wren/generated/gui/content/SlideObject.ts
+  s_1a5e6f788db575::t_78201f922532c7 37
+docs/wren/declarations/gui/content.wren
+  s_1a5e6f788db575::t_78201f922532c7 1479
+sdk/platform/renderer/slide-contract.ts
+  s_1a5e6f788db575::t_78201f922532c7 45,53,59,67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "01ae2c963fa20ee5ac14f8e4a8f53de9e770f795",
+  "prompts": {},
+  "sessions": {
+    "s_1a5e6f788db575": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f024959d-9f51-4986-a315-37a15523d936",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

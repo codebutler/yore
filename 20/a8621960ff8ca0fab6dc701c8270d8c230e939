@@ -1,0 +1,72 @@
+docs/wren/declarations/gui/bars.wren
+  s_4086329d1bda4c::t_195b850a97e5b1 190-199,212-219,258-267,280-286
+  s_4086329d1bda4c::t_ef3bfd0807fc4c 287
+docs/wren/declarations/gui/toolkit.wren
+  s_4086329d1bda4c::t_195b850a97e5b1 2539-2548,2561-2567
+  s_4086329d1bda4c::t_f413decd0f239d 2568
+sdk/wren/generated/designer/Segmented.ts
+  s_4086329d1bda4c::t_195b850a97e5b1 119-127
+  s_4086329d1bda4c::t_5df46ff276a8bc 118
+sdk/wren/generated/designer/TabbedPane.ts
+  s_4086329d1bda4c::t_195b850a97e5b1 119-127
+  s_4086329d1bda4c::t_6a3d3673169452 118
+sdk/wren/generated/gui/bars/host.ts
+  s_4086329d1bda4c::t_195b850a97e5b1 113-119,146-152
+sdk/wren/generated/gui/bars/Tabs.ts
+  s_4086329d1bda4c::t_195b850a97e5b1 43-47,59-65
+sdk/wren/generated/gui/toolkit/host.ts
+  s_4086329d1bda4c::t_195b850a97e5b1 1834-1840
+docs/wren/SIGNATURES.md
+  s_4086329d1bda4c::t_195b850a97e5b1 71-72,77-78,94-95,100-101,1968-1969,1974-1975,3643-3644,3649-3650
+sdk/wren/generated/gui/lists/Sidebar.ts
+  s_4086329d1bda4c::t_195b850a97e5b1 51-55,67-77
+sdk/gui/internal/widgets/tab-strip-fill.ts
+  s_4086329d1bda4c::t_c964eae0076c84 1-145
+docs/wren/declarations/gui/lists.wren
+  s_4086329d1bda4c::t_195b850a97e5b1 972-977,990-994
+  s_4086329d1bda4c::t_6090d1857ab9e1 995
+sdk/gui/internal/widgets/tabs.ts
+  s_4086329d1bda4c::t_136b562b25dc90 6-7
+  s_4086329d1bda4c::t_ad6ece801a9b52 42,57,63-82
+  s_4086329d1bda4c::t_cddb5adb62ce60 83
+sdk/wren/generated/gui/toolkit/TabbedPane.ts
+  s_4086329d1bda4c::t_195b850a97e5b1 48-52,64-70
+sdk/wren/generated/designer/Tabs.ts
+  s_4086329d1bda4c::t_195b850a97e5b1 119-127
+  s_4086329d1bda4c::t_fe0677e3d5b8b4 118
+sdk/gui/internal/widgets/tabbed-pane.ts
+  s_4086329d1bda4c::t_136b562b25dc90 6-7
+  s_4086329d1bda4c::t_ad6ece801a9b52 56,73,79-98
+  s_4086329d1bda4c::t_a80df613fd2e5b 99
+sdk/gui/internal/widgets/strip-labels.test.ts
+  s_4086329d1bda4c::t_a91b16b8bdd21b 1-50
+sdk/gui/internal/widgets/sidebar.ts
+  s_4086329d1bda4c::t_d36e689b99cb8b 76-78,92-96,101-103,110-112,116-132
+  s_4086329d1bda4c::t_d33f219752ac1e 133
+sdk/wren/generated/designer/Sidebar.ts
+  s_4086329d1bda4c::t_195b850a97e5b1 119-126
+  s_4086329d1bda4c::t_7bd47096f14c0a 118
+sdk/wren/generated/gui/lists/host.ts
+  s_4086329d1bda4c::t_195b850a97e5b1 647-653
+sdk/gui/internal/widgets/segmented.ts
+  s_4086329d1bda4c::t_46196aab78b4f7 3,38,48-51,56-65,67-76,80-97
+  s_4086329d1bda4c::t_c9352f7d4a9719 98
+sdk/wren/generated/gui/bars/Segmented.ts
+  s_4086329d1bda4c::t_195b850a97e5b1 31-35,47-53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "20a8621960ff8ca0fab6dc701c8270d8c230e939",
+  "prompts": {},
+  "sessions": {
+    "s_4086329d1bda4c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f6cb0132-d760-4e8f-8fc5-e292f1aacf22",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

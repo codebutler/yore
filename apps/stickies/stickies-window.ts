@@ -191,7 +191,7 @@ export interface StickyWindowHandlers {
 // Returns an unwire function.
 export function wireStickyWindowEvents(winEl: Window, handlers: StickyWindowHandlers): () => void {
   // The platform window's context-menu operation is the vocabulary for a single
-  // contextmenu-with-coordinates read (see atlas/chopper) — it delivers a
+  // contextmenu-with-coordinates read (see atlas) — it delivers a
   // `PointerSample`, never a raw MouseEvent, with its own `preventDefault()`,
   // and registers exactly the one `contextmenu` listener the pre-port file
   // had (unlike `pointerStream`, which also wires pointerdown/move/up/cancel).

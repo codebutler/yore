@@ -522,17 +522,6 @@
       ]
     },
     {
-      "app": "chopper",
-      "kind": "app",
-      "bucket": "in-scope",
-      "gaps": [
-        "C6",
-        "S2",
-        "S3",
-        "S4"
-      ]
-    },
-    {
       "app": "classicube",
       "kind": "app",
       "bucket": "impossible",

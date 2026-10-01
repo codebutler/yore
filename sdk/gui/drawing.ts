@@ -1087,6 +1087,26 @@ export class Painter {
     return this.draw().measureText(String(text), fontSpec(font));
   }
 
+  /**
+   * How far font's letters rise above their baseline, in pixels (the
+   * desktop's UI font unless given): text drawn at y + this has its top at y.
+   *
+   * @example
+   * ```wren
+   * import "gui/pictures" for Canvas
+   * import "gui/drawing" for Paint
+   * import "std/font" for Font
+   * var canvas = Canvas.new()
+   * canvas.onPaint {|e|
+   *   var font = Font.new("display", 32)
+   *   e.painter.drawText("Top", 10, 10 + e.painter.textAscent(font), Paint.new(), font)
+   * }
+   * ```
+   */
+  textAscent(font?: Font): number {
+    return this.draw().textAscent(fontSpec(font));
+  }
+
   /** Remembers the current transform and clip, until the matching `restore`. */
   save(): void {
     this.draw().save();

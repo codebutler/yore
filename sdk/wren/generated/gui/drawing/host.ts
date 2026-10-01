@@ -319,6 +319,8 @@ export const bindings: readonly ServiceBinding[] = [
           a.text,
           a.font == null ? undefined : revive(T_Font, a.font),
         ),
+      textAscent: (a, _c) =>
+        revive(M.Painter, a.self).textAscent(a.font == null ? undefined : revive(T_Font, a.font)),
       save: (a, _c) => {
         revive(M.Painter, a.self).save();
       },

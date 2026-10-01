@@ -14,3 +14,5 @@ export type {
   DesktopLayerKind,
   DesktopLayerOptions,
 } from "./wallpaper/internal/desktop-layer.ts";
+export { desktopVisual } from "./wallpaper/internal/desktop-visual.ts";
+export type { DesktopVisual, DesktopVisualOptions } from "./wallpaper/internal/desktop-visual.ts";

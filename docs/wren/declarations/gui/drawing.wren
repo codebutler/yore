@@ -432,6 +432,14 @@ class Painter {
   // How wide text is in font (the desktop's UI font unless given), in pixels.
   measureText(text as String, font as Font) as Num
 
+  // How far font's letters rise above their baseline, in pixels (the
+  // desktop's UI font unless given): text drawn at y + this has its top at y.
+  textAscent() as Num
+
+  // How far font's letters rise above their baseline, in pixels (the
+  // desktop's UI font unless given): text drawn at y + this has its top at y.
+  textAscent(font as Font) as Num
+
   // Remembers the current transform and clip, until the matching `restore`.
   save()
 

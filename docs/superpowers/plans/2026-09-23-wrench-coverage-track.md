@@ -1193,6 +1193,19 @@ UI). Grouped by shared risk/complexity, not alphabetically:**
    they share the saver-specific behaviour (full-screen, stop-on-any-input)
    proven in slice 2. Smallest/lowest-risk batch to go first, since savers
    have no interaction to preserve beyond "looks the same, stops on input."
+   **Done (slice 4).** Each saver is now `desktopVisual({ kind: "saver",
+   worker })` (`sdk/system/wallpaper.ts`): a Fill `Canvas` on the desktop
+   layer whose painter worker runs the whole saver — Update moves it, Paint
+   draws it — one worker per running saver, ended with it. The four
+   `index.ts` files are a few lines each; the drawing moved verbatim into
+   `<name>-worker.ts`. Two Painter-shaped translations: a scene `shadow`
+   glow is `imageFilter(new Shadow(0, 0, blur / 2, color))`, and Pipes
+   strokes one path per colour. Bouncing Logo needed the font's ascent to
+   keep its top-left placement, so the Painter gained `textAscent(font)`
+   (generated for Wren too). Its old scene's "display" family was VT323
+   (the scene renderer's own mapping), so the port draws VT323, not the
+   desktop's "display" Font (Bitcount). The saver's black is still the
+   lifted grid's (saver mode), which slice 8 must keep when the grid goes.
 5. **The 6 toy-shell wallpaper-twins** (`snake`, `arkanoid`, `chomp`,
    `invaders`, `mines`, `walls` — the `wallpaperManifest`/`kind: "game"`
    half only). **Correction (2026-10-02):** these are *not* lower risk than

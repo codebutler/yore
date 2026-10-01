@@ -1,5 +1,5 @@
-// HUD Grid wallpaper geometry — pure, bun-tested. index.ts turns these into
-// canvas-grid primitives.
+// HUD Grid wallpaper geometry and the page → worker messages — pure,
+// bun-tested. hud-worker.ts draws these with the Painter.
 export type Tick = { x1: number; y1: number; x2: number; y2: number; major: boolean };
 export type Drift = { x: number; y: number; text: string };
 export const DRIFT_SPEED = 6; // px/s
@@ -67,4 +67,30 @@ export function stepDrift(glyphs: Drift[], dt: number, H: number, rand: () => nu
     const y = g.y - DRIFT_SPEED * dt;
     return y < 0 ? { x: g.x, y: H + 12, text: hexPair(rand) } : { ...g, y };
   });
+}
+
+/** The working area (the desktop less the taskbar), which the brackets and
+ *  edge ticks frame. The page posts it at start and when it changes. */
+export type HudAreaMessage = {
+  readonly kind: "area";
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+};
+
+/** Where the pointer is; x < 0 when it has left the page. */
+export type HudPointerMessage = {
+  readonly kind: "pointer";
+  readonly x: number;
+  readonly y: number;
+};
+
+/** True when (x, y) is inside one of the [left, top, right, bottom] rects. */
+export function insideAny(
+  rects: readonly (readonly [number, number, number, number])[],
+  x: number,
+  y: number,
+): boolean {
+  return rects.some(([l, t, r, b]) => x >= l && x < r && y >= t && y < b);
 }

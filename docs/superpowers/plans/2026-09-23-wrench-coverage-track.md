@@ -1294,6 +1294,23 @@ UI). Grouped by shared risk/complexity, not alphabetically:**
    it into the new mount as its own always-on base layer, or wherever else
    already owns the desktop background, and screenshot the empty desktop (no
    wallpaper/saver active) before and after to prove it didn't change.
+   **Done (slice 8).** `canvas-grid.ts` and `registerLayer`/`GridDrawState`
+   are gone. The blueprint is the shell's own background
+   (`shell/desktop/blueprint.ts`, mounted by the desktop session where the
+   grid was, still `#grid`): a button-coloured Box holding one 1px Box per
+   line in the accent at half the line's opacity — what the old 0.5px line
+   centred half a pixel in antialiased to, at 1x and 2x alike. Boxes, not a
+   VectorCanvas or a picture canvas: the native Skia desktop admits neither,
+   and the picture worker would have stayed up all session for one static
+   picture. The accent is a live token; a colour-scheme change (the line
+   alpha differs) or a resize rebuilds the lines. Saver mode is gone too: a
+   `saver` layer paints its own black (still `saver + 2`, above the runner's
+   fading backdrop and the hosted screen), so the runner no longer touches
+   the grid and `body.saver-active #grid` is deleted. **`makeWallpaperHost`
+   stays** (Eric, 2026-10-01): since slice 5 it is the toy games' thin
+   adapter over `mountDesktopLayer`, not a pipeline. Parity: the empty
+   desktop is pixel-identical to slice 7 in light and dark (the clock
+   aside), and Starfield is black from its first frame (250 ms in) as before.
 
 **Stage 3 — retire `Canvas.scene`/`bindScene`/`CanvasPrimitive` everywhere
 else (2026-10-02 widening, Eric).** The full survey, re-derived from source

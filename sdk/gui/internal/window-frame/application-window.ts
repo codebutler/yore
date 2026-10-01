@@ -23,6 +23,7 @@ import { WindowTitleBar } from "./title-bar.ts";
 import { WindowTitleChevron } from "./title-chevron.ts";
 import { WindowTitleIcon } from "./title-icon.ts";
 import { WindowTitleLabel } from "./title-label.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 /**
  * Build the renderer-neutral chrome around a semantic Window's content.
@@ -37,7 +38,7 @@ export function buildApplicationWindow(
   hooks: WindowFrameNodeHooks,
 ): WindowFrameNode {
   const frame = new WindowFrameNode(hooks);
-  frame.flexCol().content({ windowFrame: options });
+  widgetKernel(frame.flexCol()).content({ windowFrame: options });
   const { titlebar, resizeHandle } = buildWindowChrome(options);
   if (titlebar) frame.append(titlebar);
   frame.append(body);
@@ -112,16 +113,18 @@ function buildTitlebar(
       .left(leftStart + index * gap);
     bar.child(button);
   });
-  const title = new WindowTitle()
-    .inlineFlex()
-    .gap(compact ? 2 : 4)
-    .font("'VT323', monospace")
-    .size(compact ? 11 : 16)
-    .letterSpacing(0.05)
-    .padX(isPaper ? 6 : 10)
-    .h(compact ? 12 : 18)
-    .lineHeight(compact ? "12px" : "18px")
-    .foreground(isPaper ? accentColor() : foregroundColor(0.75))
+  const title = widgetKernel(
+    new WindowTitle()
+      .inlineFlex()
+      .gap(compact ? 2 : 4)
+      .font("'VT323', monospace")
+      .size(compact ? 11 : 16)
+      .letterSpacing(0.05)
+      .padX(isPaper ? 6 : 10)
+      .h(compact ? 12 : 18)
+      .lineHeight(compact ? "12px" : "18px")
+      .foreground(isPaper ? accentColor() : foregroundColor(0.75)),
+  )
     .paint({
       background: isPaper
         ? mixPaint(accentColor(), 0.22, rgbColor(255, 255, 255))

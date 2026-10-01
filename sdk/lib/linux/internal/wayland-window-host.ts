@@ -69,7 +69,7 @@ function surfaceFor(canvas: Canvas): WaylandSurfaceView {
     releasePointer: (pointerId) => canvas.releasePointer(pointerId),
     setDragBlocked: (blocked) => {
       if (blocked) canvas.noDrag();
-      else canvas.interactions({ dragBlock: undefined });
+      else widgetKernel(canvas).interactions({ dragBlock: undefined });
     },
     dispose: () => {},
   };

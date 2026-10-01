@@ -100,6 +100,7 @@ import { setWindowPresenter, type WindowShowRequest } from "../../gui/internal/w
 import type { Window } from "../../gui/internal/widgets/window.ts";
 import type { WidgetEvent } from "../../platform/renderer/types.ts";
 import type { RichTextEmbedClick } from "../../platform/renderer/rich-text-contract.ts";
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 
 /** One moment's local date and time, as the Date value's fields. */
 function localFields(ms: number) {
@@ -340,7 +341,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     for (const c of f.doc.controls)
       (c.parent ? built.get(c.parent)! : root).child(built.get(c.id)!);
     if (!mount) return;
-    root.mount(renderer, `form:${f.id}`);
+    widgetKernel(root).mount(renderer, `form:${f.id}`);
     const tree = renderer.mounts.at(-1)!;
     trees.set(f.id, tree);
     // A part's controls are in its host's window.
@@ -1009,7 +1010,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   setWindowPresenter({
     present(window, request) {
       const renderer = new RecordingRenderer();
-      window.mount(renderer, "desktop");
+      widgetKernel(window).mount(renderer, "desktop");
       // Shown on the desktop, as the window system shows it (a hidden
       // window takes no input).
       window.setVisibility(true);
@@ -1283,14 +1284,11 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     async scene(name) {
       const widget = all.get(idOf(name))!.instance.widget;
       if (!(widget instanceof PictureBox)) throw new Error(`${name} is not a PictureBox`);
-      type Node = {
-        state: { content: { canvasScene?: { primitives: readonly CanvasPrimitive[] } } };
-        childNodes: readonly unknown[];
-      };
-      const find = (node: Node): readonly CanvasPrimitive[] | null => {
-        if (node.state.content.canvasScene) return node.state.content.canvasScene.primitives;
+      const find = (node: WidgetNode): readonly CanvasPrimitive[] | null => {
+        const scene = widgetKernel(node).state.content.canvasScene;
+        if (scene) return scene.primitives;
         for (const child of node.childNodes) {
-          const found = find(child as Node);
+          const found = find(child);
           if (found) return found;
         }
         return null;

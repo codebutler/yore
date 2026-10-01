@@ -125,7 +125,7 @@ const targets = new Map<Widget, DropFilter>();
 export function setDropTarget(widget: Widget, filter: DropFilter | null): void {
   if (filter === null) targets.delete(widget);
   else targets.set(widget, filter);
-  widget.fileDropTarget(
+  widgetKernel(widget).fileDropTarget(
     filter !== null && takes(filter, "files")
       ? {
           dropEffect: "copy",
@@ -394,7 +394,7 @@ async function openGhost(s: Session): Promise<void> {
     .z(Z_BANDS.dockGuide)
     .ariaHidden()
     .children([outline]);
-  surface.open(s.source.requireEnvironment());
+  surface.open(widgetKernel(s.source).requireEnvironment());
   s.ghost = {
     move(left, top, over) {
       outline

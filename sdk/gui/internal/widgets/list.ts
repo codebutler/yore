@@ -67,12 +67,12 @@ export class List<T, K = T> extends Widget {
             let disposeScope!: () => void;
             ownerRoot((dispose) => {
               disposeScope = dispose;
-              row = new ListRow().semantics({ role: "listitem" });
+              row = widgetKernel(new ListRow()).semantics({ role: "listitem" });
               row.child(render(current));
               row.own(
                 effect(() => {
                   const selection = this.#selection.get();
-                  row.semantics({ selected: selection?.isSelected(recordKey) });
+                  widgetKernel(row).semantics({ selected: selection?.isSelected(recordKey) });
                 }),
               );
               widgetKernel(row).onPressEvent((event) => {

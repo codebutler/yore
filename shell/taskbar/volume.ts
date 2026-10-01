@@ -129,22 +129,23 @@ function openFlyout(
 ) {
   closeFlyout({ instant: true });
   const widget = widgetKernel(
-    new Surface({ shadow: false })
-      .fixed()
-      .z(1000)
-      .padY(10)
-      .padX(14)
-      .background(windowColor())
-      .border(accentColor(0.6))
-      .shadow(accentColor(0.2), 2, 2, 0)
-      .repeatingLinearGradient(0, [
-        { color: transparentColor(), position: px(0) },
-        { color: transparentColor(), position: px(1) },
-        { color: accentColor(0.03), position: px(1) },
-        { color: accentColor(0.03), position: px(2) },
-      ])
-      .transformOrigin("center", "bottom")
-      .interactions({ outsidePress: true }),
+    widgetKernel(
+      new Surface({ shadow: false })
+        .fixed()
+        .z(1000)
+        .padY(10)
+        .padX(14)
+        .background(windowColor())
+        .border(accentColor(0.6))
+        .shadow(accentColor(0.2), 2, 2, 0)
+        .repeatingLinearGradient(0, [
+          { color: transparentColor(), position: px(0) },
+          { color: transparentColor(), position: px(1) },
+          { color: accentColor(0.03), position: px(1) },
+          { color: accentColor(0.03), position: px(2) },
+        ])
+        .transformOrigin("center", "bottom"),
+    ).interactions({ outsidePress: true }),
   )
     .onOutsidePressEvent((event) => {
       if (event.targetWidgets.includes(anchor.source)) return;

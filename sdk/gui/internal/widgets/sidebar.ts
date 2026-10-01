@@ -128,20 +128,21 @@ export class Sidebar extends Box {
 
   #item(item: SidebarItemSpec, current: Signal<string | null>, pick: (id: string) => void): Box {
     const enabled = !item.disabled;
-    const row = new Box()
-      .flexRow()
-      .justify("between")
-      .gap(8)
-      .padY(3)
-      .padX(12)
-      .foreground(foregroundColor(0.85))
-      .size(13)
-      .semantics({
-        role: "button",
-        focusable: enabled,
-        tabIndex: enabled ? 0 : -1,
-        disabled: !enabled,
-      });
+    const row = widgetKernel(
+      new Box()
+        .flexRow()
+        .justify("between")
+        .gap(8)
+        .padY(3)
+        .padX(12)
+        .foreground(foregroundColor(0.85))
+        .size(13),
+    ).semantics({
+      role: "button",
+      focusable: enabled,
+      tabIndex: enabled ? 0 : -1,
+      disabled: !enabled,
+    });
     if (item.stacked) row.flexCol().items("start").gap(0);
     if (enabled) {
       widgetKernel(

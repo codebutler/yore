@@ -151,6 +151,9 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       ariaLabel: (a, _c) => {
         o.ariaLabel(a.value);
       },
+      role: (a, _c) => {
+        o.role(a.role);
+      },
       ariaHidden: (a, _c) => {
         o.ariaHidden(opt(a.value));
       },

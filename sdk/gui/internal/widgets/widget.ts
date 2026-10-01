@@ -16,6 +16,7 @@ import type {
   TypographyState,
   WidgetId,
   WidgetKind,
+  SemanticsState,
 } from "../../../platform/renderer/types.ts";
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import { Color } from "../../../std/color.ts";
@@ -44,6 +45,7 @@ import {
   type DropSample,
 } from "../drag-drop.ts";
 import type { DropFilter } from "../drag-rules.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 type PressEvent = Extract<WidgetEvent, { type: "press" }>;
 /** A click: where it happened (x, y), the widget's bounds, and the modifier keys held. */
@@ -124,6 +126,9 @@ export type PointerPressSample = PointerSample &
 /** One key stroke on this widget or a descendant, as values: which key,
  *  its legacy numeric code (0 when the platform has none), and the
  *  modifiers held. `inText` is true while a text field has the input. */
+/** What a widget is to a screen reader (`Widget.role`). */
+export type WidgetRole = NonNullable<SemanticsState["role"]>;
+
 /** A press outside a widget (`Widget.onOutsidePress`): where, and what it hit. */
 export interface OutsidePressSample {
   /** The pointer's x on the page. */
@@ -669,6 +674,14 @@ export class Widget extends WidgetNode {
     return this.semantics({ label: value });
   }
 
+  /**
+   * What the widget is to a screen reader ("list", "link", "grid",
+   * "checkbox"…) when its kind does not already say: a Box laid out as a list.
+   */
+  role(role: WidgetRole): this {
+    return this.semantics({ role });
+  }
+
   /** Hides the widget from screen readers (it still shows). */
   ariaHidden(value = true): this {
     return this.semantics({ hidden: value });
@@ -1026,7 +1039,7 @@ export class Widget extends WidgetNode {
   #siblingZs(): number[] {
     return (this.parent?.childNodes ?? [])
       .filter((node) => node !== this)
-      .map((node) => node.state.layout.zIndex ?? 0);
+      .map((node) => widgetKernel(node).state.layout.zIndex ?? 0);
   }
 
   /** How the widget lays out its children: "block", "flex", "inline-flex", "grid", "contents", "none" (hidden) or "" (its default). */

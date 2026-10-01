@@ -31,6 +31,7 @@ import { parseSchemeUrl, hasScheme, dispatchUrl } from "../sdk/system/urls.ts";
 import type { WindowHandle } from "../sdk/platform/window.ts";
 import { hasOpenModalLayer } from "../sdk/platform/shell-state.ts";
 import { viewport } from "../sdk/platform/viewport.ts";
+import { widgetKernel } from "../sdk/gui/internal/widget-kernel-access.ts";
 
 const MAX_SUGGESTIONS = 8;
 
@@ -407,7 +408,7 @@ export async function openRunDialog(initialValue = "") {
           // the popup is open, so the anchor is re-measured on every render —
           // matches the classic popup's per-render getBoundingClientRect().
           { anchor: input, placement: "top-start", matchWidth: true },
-          input.requireEnvironment(),
+          widgetKernel(input).requireEnvironment(),
         )
         .onActivate(({ index }) => {
           state.selectedIndex = index;

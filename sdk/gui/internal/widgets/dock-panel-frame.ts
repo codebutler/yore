@@ -251,21 +251,23 @@ export class DockPanelFrame extends Box {
     // header buttons.
     const title = new Span(item.title).minW(0).nowrap().ellipsis();
     const lead = new Box().inlineFlex().items("center").gap(6).minW(0).child(title);
-    const band = new Box()
-      .flexRow()
-      .items("center")
-      .justify("between")
-      .flexNone()
-      .padX(8)
-      .padY(4)
-      .size(13)
-      .uppercase()
-      .letterSpacing(0.05)
-      .opacity(0.7)
-      .background(foregroundColor(0.05))
-      .cursor("grab")
-      .touchAction("none")
-      .noSelect()
+    const band = widgetKernel(
+      new Box()
+        .flexRow()
+        .items("center")
+        .justify("between")
+        .flexNone()
+        .padX(8)
+        .padY(4)
+        .size(13)
+        .uppercase()
+        .letterSpacing(0.05)
+        .opacity(0.7)
+        .background(foregroundColor(0.05))
+        .cursor("grab")
+        .touchAction("none")
+        .noSelect(),
+    )
       .semantics({ role: "heading", label: item.title })
       .child(lead)
       .child(this.#trailing);
@@ -280,7 +282,7 @@ export class DockPanelFrame extends Box {
   }
 
   #buildStrip(): Box {
-    const tabs = new Box("tabs-subtle")
+    const tabs = widgetKernel(new Box("tabs-subtle"))
       .semantics({ role: "tablist" })
       .grow()
       .minW(0)
@@ -293,10 +295,7 @@ export class DockPanelFrame extends Box {
     for (const item of this.#items) {
       const label = new Span(item.title);
       const tab = widgetKernel(
-        new Box("tab-subtle")
-          .inlineFlex()
-          .items("center")
-          .gap(5)
+        widgetKernel(new Box("tab-subtle").inlineFlex().items("center").gap(5))
           .semantics({ role: "tab", focusable: true, label: item.title })
           .bindSelected({ get: () => this.#active.get() === item.id })
           .reorderItem(item.id)

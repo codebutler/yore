@@ -89,13 +89,15 @@ export function createSplitDivider(options: SplitDividerOptions): SplitDivider {
   };
 
   const handle = widgetKernel(
-    new Box()
-      .flexNone()
-      .relative()
-      .z(1)
-      .touchAction("none")
-      .noSelect()
-      .cursor(axis === "x" ? "col-resize" : "row-resize")
+    widgetKernel(
+      new Box()
+        .flexNone()
+        .relative()
+        .z(1)
+        .touchAction("none")
+        .noSelect()
+        .cursor(axis === "x" ? "col-resize" : "row-resize"),
+    )
       .semantics({
         role: "separator",
         label: options.label ?? "Resize panes",
@@ -116,6 +118,7 @@ export function createSplitDivider(options: SplitDividerOptions): SplitDivider {
 
   return {
     handle,
-    value: (now, min, max) => handle.semantics({ valueNow: now, valueMin: min, valueMax: max }),
+    value: (now, min, max) =>
+      widgetKernel(handle).semantics({ valueNow: now, valueMin: min, valueMax: max }),
   };
 }

@@ -260,7 +260,8 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
       .w(22)
       .h(22)
       .foreground(t.done ? accent() : fg(0.7))
-      .semantics({ role: "checkbox", checked: !!t.done })
+      .role("checkbox")
+      .checkedState(!!t.done)
       .tooltip(t.done ? "Mark as not done" : "Mark as done")
       .child(new Icon(t.done ? "checkbox-on" : "checkbox").w(16).h(16))
       .onClick(() => void setDone(t.id, !t.done).catch(log("toggle")));

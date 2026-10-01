@@ -42,6 +42,7 @@ import {
   type MessageFormat,
   type MessageStyle,
 } from "../../sdk/net/chat/message.ts";
+import { environmentOf } from "../../sdk/gui/environment.ts";
 
 interface MentionCandidate {
   pubkey: string;
@@ -202,7 +203,7 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
     closeActiveFloater(); // single-active-popover: closes an open smiley grid
     const handle = openListbox(
       { anchor: textarea, placement: "top-start", maxHeight: 200 },
-      textarea.requireEnvironment(),
+      environmentOf(textarea),
     )
       .onActivate(({ index }) => pickCandidate(index))
       .onDismiss(() => {
@@ -344,7 +345,7 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
         content,
         placement: "top-start",
       },
-      textarea.requireEnvironment(),
+      environmentOf(textarea),
     ).onDismiss(() => {
       if (activeFloater?.kind === "smiley") activeFloater = null;
     });
@@ -363,9 +364,7 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
     },
     insert,
     messageStyle: () =>
-      messageStyleOf(opts.format(), (color) =>
-        resolveColorHex(color, colorInput.requireEnvironment()),
-      ),
+      messageStyleOf(opts.format(), (color) => resolveColorHex(color, environmentOf(colorInput))),
     openSmileyPicker,
     dispose() {
       // Only this composer's own mention popup — never an unrelated smiley

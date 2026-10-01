@@ -108,6 +108,7 @@ import type {
   PreparedSliderProjection,
   NativeSliderKeyCorrelation,
 } from "../platform/renderer/slider-control-contract.ts";
+import { widgetKernel } from "./internal/widget-kernel-access.ts";
 
 export type {
   ContentState,
@@ -456,6 +457,32 @@ export class WidgetNode {
           onPressEvent: (handler, phase) => node.onPressEvent(handler, phase),
           onOutsidePressEvent: (handler, phase) => node.onOutsidePressEvent(handler, phase),
           onContextPressEvent: (handler, phase) => node.onContextPressEvent(handler, phase),
+          get state() {
+            return node.state;
+          },
+          get environment() {
+            return node.environment;
+          },
+          requireEnvironment: () => node.requireEnvironment(),
+          snapshot: () => node.snapshot(),
+          layout: (changes) => node.layout(changes),
+          sizing: (value) => node.sizing(value),
+          get sizingValue() {
+            return node.sizingValue;
+          },
+          paint: (changes) => node.paint(changes),
+          content: (changes) => node.content(changes),
+          control: (changes) => node.control(changes),
+          semantics: (changes) => node.semantics(changes),
+          interactions: (changes) => node.interactions(changes),
+          fileDragSource: (source) => node.fileDragSource(source),
+          fileDropTarget: (target) => node.fileDropTarget(target),
+          updateControlFromRenderer: (changes) => node.updateControlFromRenderer(changes),
+          beginContentGeneration: () => node.beginContentGeneration(),
+          setInputRouteLead: (selected) => node.setInputRouteLead(selected),
+          whenReady: () => node.whenReady(),
+          mount: (renderer, target, environment, options) =>
+            node.mount(renderer, target, environment, options),
         }),
     );
   }
@@ -465,7 +492,7 @@ export class WidgetNode {
   readonly id = widgetId();
   /** The widgets inside this one, in order. */
   readonly childNodes: WidgetNode[] = [];
-  readonly state = emptyState();
+  protected readonly state = emptyState();
   /** The widget this one is inside, or null. */
   parent: WidgetNode | null = null;
   _root: MountedRoot<unknown, unknown> | null = null;
@@ -494,14 +521,14 @@ export class WidgetNode {
     { capture: WidgetEventHandler[]; bubble: WidgetEventHandler[] }
   >();
 
-  constructor(readonly kind: WidgetKind) {}
+  protected constructor(readonly kind: WidgetKind) {}
 
   /** Services of the current mounted owner; detached widgets have no ambient host. */
-  get environment(): UiEnvironment | null {
+  protected get environment(): UiEnvironment | null {
     return this._root?.environment ?? null;
   }
 
-  requireEnvironment(): UiEnvironment {
+  protected requireEnvironment(): UiEnvironment {
     const environment = this.environment;
     if (!environment) throw new Error("widget has no owning UI environment");
     return environment;
@@ -512,7 +539,7 @@ export class WidgetNode {
     return this._lifecycle;
   }
 
-  snapshot(): RenderSnapshot {
+  protected snapshot(): RenderSnapshot {
     return {
       id: this.id,
       kind: this.kind,
@@ -528,7 +555,7 @@ export class WidgetNode {
     };
   }
 
-  layout(changes: Partial<LayoutState>): this {
+  protected layout(changes: Partial<LayoutState>): this {
     validateGridAutoFillLayout(changes);
     this.#update("layout", changes);
     // What this box is to its children (a row, a column, positioned) and
@@ -540,7 +567,7 @@ export class WidgetNode {
   }
 
   /** Set one axis's sizing (or both); `undefined` leaves an axis as it is. */
-  sizing(value: WidgetSizing): this {
+  protected sizing(value: WidgetSizing): this {
     this.#sizing = { ...this.#sizing, ...value };
     this.#resolveSizing();
     // A child that Fills an axis this box now Hugs Hugs too.
@@ -549,7 +576,7 @@ export class WidgetNode {
   }
 
   /** The sizing last set, per axis (null: never set). */
-  get sizingValue(): WidgetSizing | null {
+  protected get sizingValue(): WidgetSizing | null {
     return this.#sizing;
   }
 
@@ -571,26 +598,26 @@ export class WidgetNode {
     };
   }
 
-  paint(changes: Partial<PaintState>): this {
+  protected paint(changes: Partial<PaintState>): this {
     return this.#update("paint", changes);
   }
 
-  content(changes: Partial<ContentState>): this {
+  protected content(changes: Partial<ContentState>): this {
     // Plain text replaces styled text: its ranges index the old text.
     if ("text" in changes && !("styledText" in changes) && this.state.content.styledText)
       changes = { ...changes, styledText: undefined };
     return this.#update("content", changes);
   }
 
-  control(changes: Partial<ControlState>): this {
+  protected control(changes: Partial<ControlState>): this {
     return this.#update("control", changes);
   }
 
-  semantics(changes: Partial<SemanticsState>): this {
+  protected semantics(changes: Partial<SemanticsState>): this {
     return this.#update("semantics", changes);
   }
 
-  interactions(changes: Partial<InteractionState>): this {
+  protected interactions(changes: Partial<InteractionState>): this {
     return this.#update("interactions", changes);
   }
 
@@ -1245,7 +1272,7 @@ export class WidgetNode {
     return this.#on("vector-canvas-text-edit", handler, phase);
   }
 
-  fileDragSource(source: FileDragSource | null): this {
+  protected fileDragSource(source: FileDragSource | null): this {
     if (!live(this)) return this;
     this.#fileDragSource = source;
     this.#fileDragExport = null;
@@ -1255,13 +1282,13 @@ export class WidgetNode {
     return this.interactions({ fileDragSource: source ? true : undefined });
   }
 
-  fileDropTarget(target: FileDropTarget | null): this {
+  protected fileDropTarget(target: FileDropTarget | null): this {
     if (!live(this)) return this;
     this.#fileDropTarget = target;
     return this.interactions({ fileDropTarget: target ? true : undefined });
   }
 
-  updateControlFromRenderer(changes: Partial<ControlState>): void {
+  protected updateControlFromRenderer(changes: Partial<ControlState>): void {
     if (this.lifecycle === "disposed") {
       if (this._hosted) return;
       throw new Error(`widget ${this.id} is disposed`);
@@ -1419,7 +1446,7 @@ export class WidgetNode {
    * Subscriptions a caller took elsewhere (frame events, timers, stores) are
    * not tracked — register them through `own()` so the generation frees them.
    */
-  beginContentGeneration(): Dispose {
+  protected beginContentGeneration(): Dispose {
     assertAlive(this);
     const handlers = new Map<WidgetEvent["type"], { capture: number; bubble: number }>();
     for (const [type, lists] of this.#handlers)
@@ -1492,7 +1519,7 @@ export class WidgetNode {
 
   /** @internal Synchronous semantic window/group selection for the shared
    * environment keyboard route. */
-  setInputRouteLead(selected: boolean): this {
+  protected setInputRouteLead(selected: boolean): this {
     if (!this._root) return this;
     this._root.selectInputLead(selected);
     return this;
@@ -1531,7 +1558,7 @@ export class WidgetNode {
     }
   }
 
-  whenReady(): Promise<void> {
+  protected whenReady(): Promise<void> {
     if (!live(this)) return Promise.resolve();
     if (!this._root) throw new Error("widget is not mounted");
     return this._root.whenReady(this.id);
@@ -1734,6 +1761,22 @@ export class WidgetNode {
     return this._root.captureWindowFrameState(this.id);
   }
 
+  /** @internal The UI environment's route to `mount` (sdk/platform cannot
+   * reach the kernel accessor). A Window mounts its frame. */
+  _mountAsRoot<TTarget, TTree>(
+    renderer: WidgetRenderer<TTarget, TTree>,
+    target: TTarget,
+    environment?: UiEnvironment,
+    options?: WidgetMountOptions,
+  ): MountedWidgetTree<TTarget, TTree> {
+    return this.mount(renderer, target, environment, options);
+  }
+
+  /** @internal The UI environment's route to `setInputRouteLead`. */
+  _selectInputLead(selected: boolean): void {
+    this.setInputRouteLead(selected);
+  }
+
   /** @internal Whether this node may be mounted as a renderer root right now.
    * A semantic Window reports on the private frame it actually mounts. */
   _mountableAsRoot(): boolean {
@@ -1745,7 +1788,7 @@ export class WidgetNode {
 
   _publishLifecycle(): void {}
 
-  mount<TTarget, TTree>(
+  protected mount<TTarget, TTree>(
     renderer: WidgetRenderer<TTarget, TTree>,
     target: TTarget,
     environment?: UiEnvironment,
@@ -2153,7 +2196,12 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       beginSliderOperation: () => this.#sliderInput.begin(),
       slider: (input) => this.#receiveSlider(input),
     };
-    this.#tree = this.renderer.mount(this.node.snapshot(), this.target, eventSink, inputs);
+    this.#tree = this.renderer.mount(
+      widgetKernel(this.node).snapshot(),
+      this.target,
+      eventSink,
+      inputs,
+    );
     this.#started = true;
     if (inputConfig?.keyboardDelivery === "direct") {
       if (this.options.semanticGroupScope) this.#inputScope?.selectLeadIfNone(this);
@@ -2170,7 +2218,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
 
   #admitWindowFrameState(): void {
     if (this.node.kind !== "application-window") return;
-    const frame = this.node.state.content.windowFrame;
+    const frame = widgetKernel(this.node).state.content.windowFrame;
     if (!frame) throw new Error("Application Window has no frame options");
     const generation = this.node._attachmentGeneration;
     let controller!: MountedWindowStateController;
@@ -2242,7 +2290,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     currentRevision: () => boolean,
   ): void {
     const rootUnavailable = !state.visible || state.minimized || state.closed || state.offDesktop;
-    const frameOptions = this.node.state.content.windowFrame;
+    const frameOptions = widgetKernel(this.node).state.content.windowFrame;
     const paperTitleHidden =
       frameOptions !== undefined &&
       windowFramePartPresentation(frameOptions, state, "window-titlebar").hidden === true;
@@ -2399,26 +2447,26 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
           tabIndex: number;
         }> = [];
         const visit = (node: WidgetNode): void => {
-          const tabIndex = node.state.semantics.tabIndex ?? 0;
+          const tabIndex = widgetKernel(node).state.semantics.tabIndex ?? 0;
           if (
             this.#eligible(node) &&
             (node.kind !== "slider" || this.#sliders.has(node.id)) &&
-            node.state.semantics.disabled !== true &&
-            node.state.semantics.hidden !== true &&
-            node.state.semantics.focusable !== false &&
+            widgetKernel(node).state.semantics.disabled !== true &&
+            widgetKernel(node).state.semantics.hidden !== true &&
+            widgetKernel(node).state.semantics.focusable !== false &&
             tabIndex >= 0 &&
             (node.kind === "button" ||
               node.kind === "checkbox" ||
               node.kind === "radio" ||
               node.kind === "slider" ||
-              node.state.control.focusStop === true ||
+              widgetKernel(node).state.control.focusStop === true ||
               legacy.has(node.id))
           )
             candidates.push({
               id: node.id,
               kind: node.kind === "checkbox" || node.kind === "radio" ? node.kind : "ordinary",
-              group: node.state.control.group ?? "",
-              checked: node.state.control.checked ?? false,
+              group: widgetKernel(node).state.control.group ?? "",
+              checked: widgetKernel(node).state.control.checked ?? false,
               tabIndex,
             });
           for (const child of node.childNodes) visit(child);
@@ -2440,8 +2488,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         values.push({
           id: node.id,
           kind: node.kind,
-          group: node.state.control.group ?? "",
-          checked: node.state.control.checked ?? false,
+          group: widgetKernel(node).state.control.group ?? "",
+          checked: widgetKernel(node).state.control.checked ?? false,
         });
       for (const child of node.childNodes) visit(child);
     };
@@ -2454,8 +2502,11 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       const node = this.#find(value.id);
       if (!node || (node.kind !== "checkbox" && node.kind !== "radio"))
         throw new Error("check transaction target is stale");
-      merge(node.state.control, { checked: value.checked, group: value.group ?? undefined });
-      merge(node.state.semantics, { checked: value.checked });
+      merge(widgetKernel(node).state.control, {
+        checked: value.checked,
+        group: value.group ?? undefined,
+      });
+      merge(widgetKernel(node).state.semantics, { checked: value.checked });
     }
   }
 
@@ -2508,13 +2559,13 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
           eligible:
             this.#eligible(target) &&
             this.#realizedAvailable(id) &&
-            target.state.control.enabled !== false &&
-            target.state.semantics.disabled !== true &&
-            target.state.semantics.hidden !== true,
+            widgetKernel(target).state.control.enabled !== false &&
+            widgetKernel(target).state.semantics.disabled !== true &&
+            widgetKernel(target).state.semantics.hidden !== true,
           response,
           shortcutConsumed,
           executor: this.renderer.inputConfig.checkExecutor[target.kind][route],
-          currentChecked: target.state.control.checked ?? false,
+          currentChecked: widgetKernel(target).state.control.checked ?? false,
           authoredRevision: this.#checkNodeRevisions.get(id) ?? 0,
         };
       },
@@ -2543,7 +2594,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
             ? input.observed.flatMap(({ id }) => {
                 const target = this.#find(id);
                 return target && (target.kind === "checkbox" || target.kind === "radio")
-                  ? [{ id, checked: target.state.control.checked ?? false }]
+                  ? [{ id, checked: widgetKernel(target).state.control.checked ?? false }]
                   : [];
               })
             : [],
@@ -2593,7 +2644,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     if (!target || (target.kind !== "checkbox" && target.kind !== "radio"))
       return { type: "ignored" };
     if (effect.proposal === "captured-default")
-      merge(target.state.control, {
+      merge(widgetKernel(target).state.control, {
         checked: target.kind === "checkbox" ? !effect.capturedDefaultChecked : true,
       });
     else if (effect.proposal === "native-final") {
@@ -2605,13 +2656,13 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
           (observedTarget.kind === "checkbox" || observedTarget.kind === "radio") &&
           (captured?.get(observed.id) ?? -1) === (this.#checkNodeRevisions.get(observed.id) ?? 0)
         )
-          merge(observedTarget.state.control, { checked: observed.checked });
+          merge(widgetKernel(observedTarget).state.control, { checked: observed.checked });
       }
     }
     let notificationResponse: WidgetEventResponse = { type: "ignored" };
     this.#checkController.revise(
       this.#checkContract,
-      target.state.control.checked ? target.id : undefined,
+      widgetKernel(target).state.control.checked ? target.id : undefined,
       effect.notification === "change"
         ? () => {
             const current = this.#find(id);
@@ -2619,8 +2670,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
             notificationResponse = this.#dispatch({
               type: "change",
               id,
-              value: current.state.control.value ?? "",
-              checked: current.state.control.checked ?? false,
+              value: widgetKernel(current).state.control.value ?? "",
+              checked: widgetKernel(current).state.control.checked ?? false,
             });
           }
         : undefined,
@@ -2639,7 +2690,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       if (!("valueNow" in semantic) && !("valueMin" in semantic) && !("valueMax" in semantic))
         return false;
       const { valueNow: _now, valueMin: _min, valueMax: _max, ...ordinary } = semantic;
-      merge(node.state.semantics, ordinary);
+      merge(widgetKernel(node).state.semantics, ordinary);
       if (Object.keys(ordinary).length)
         this.queue({ type: "semantics", id: node.id, changes: ordinary });
       return true;
@@ -2649,7 +2700,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     if (!("value" in control) && !("min" in control) && !("max" in control) && !("step" in control))
       return false;
     const { value: _value, min: _min, max: _max, step: _step, ...ordinary } = control;
-    merge(node.state.control, changes as Partial<ControlState>);
+    merge(widgetKernel(node).state.control, changes as Partial<ControlState>);
     if (Object.keys(ordinary).length)
       this.queue({ type: "control", id: node.id, changes: ordinary });
     this.checkEligibilityChanged(node, area, changes);
@@ -2731,35 +2782,35 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
           eligible: () =>
             this.#eligible(node) &&
             this.#realizedAvailable(id) &&
-            node.state.control.enabled !== false &&
-            node.state.semantics.disabled !== true &&
-            node.state.semantics.hidden !== true,
+            widgetKernel(node).state.control.enabled !== false &&
+            widgetKernel(node).state.semantics.disabled !== true &&
+            widgetKernel(node).state.semantics.hidden !== true,
           capture: () => this.#captureRoute(id).isCurrent,
           snapshot: () => this.#sliderSnapshot(node),
-          control: () => node.state.control,
+          control: () => widgetKernel(node).state.control,
           commitSemantic: (value, expectedAuthoredRevision) => {
             if ((this.#sliderAuthoredRevisions.get(id) ?? 0) !== expectedAuthoredRevision)
               throw new Error("Slider authored revision changed");
-            merge(node.state.control, {
+            merge(widgetKernel(node).state.control, {
               value: value.value,
               min: value.min,
               max: value.max,
               step: value.step,
             });
-            merge(node.state.semantics, {
+            merge(widgetKernel(node).state.semantics, {
               valueNow: Number(value.value),
               valueMin: value.min,
               valueMax: value.max,
             });
           },
           rollbackSemantic: (value) => {
-            merge(node.state.control, {
+            merge(widgetKernel(node).state.control, {
               value: value.value,
               min: value.min,
               max: value.max,
               step: value.step,
             });
-            merge(node.state.semantics, {
+            merge(widgetKernel(node).state.semantics, {
               valueNow: Number(value.value),
               valueMin: value.min,
               valueMax: value.max,
@@ -2834,7 +2885,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
             this.#sliders.get(id) === entry &&
             entry.node._root === this &&
             entry.node._attachmentGeneration === entry.generation,
-          value: () => entry.node.state.control.value ?? "0",
+          value: () => widgetKernel(entry.node).state.control.value ?? "0",
         };
       },
       dispatchPointer: (pointer) =>
@@ -2854,10 +2905,10 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   #sliderSnapshot(node: WidgetNode): MountedSliderSnapshot {
     return {
       id: node.id,
-      value: node.state.control.value ?? "0",
-      min: node.state.control.min ?? 0,
-      max: node.state.control.max ?? 100,
-      step: node.state.control.step ?? 1,
+      value: widgetKernel(node).state.control.value ?? "0",
+      min: widgetKernel(node).state.control.min ?? 0,
+      max: widgetKernel(node).state.control.max ?? 100,
+      step: widgetKernel(node).state.control.step ?? 1,
       authoredRevision: this.#sliderAuthoredRevisions.get(node.id) ?? 0,
     };
   }
@@ -2870,18 +2921,20 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     if (node.kind !== "checkbox" && node.kind !== "radio") return false;
     if (area === "semantics" && "checked" in changes) {
       const { checked: _checked, ...ordinary } = changes as Partial<SemanticsState>;
-      merge(node.state.semantics, ordinary);
-      merge(node.state.semantics, { checked: node.state.control.checked ?? false });
+      merge(widgetKernel(node).state.semantics, ordinary);
+      merge(widgetKernel(node).state.semantics, {
+        checked: widgetKernel(node).state.control.checked ?? false,
+      });
       if (Object.keys(ordinary).length)
         this.queue({ type: "semantics", id: node.id, changes: ordinary });
       return true;
     }
     if (area !== "control" || (!("checked" in changes) && !("group" in changes))) return false;
     const { checked, group, ...ordinary } = changes as Partial<ControlState>;
-    merge(node.state.control, ordinary);
+    merge(widgetKernel(node).state.control, ordinary);
     const hasChecked = Object.prototype.hasOwnProperty.call(changes, "checked");
     const hasGroup = Object.prototype.hasOwnProperty.call(changes, "group");
-    merge(node.state.control, {
+    merge(widgetKernel(node).state.control, {
       ...(hasChecked ? { checked } : {}),
       ...(hasGroup ? { group } : {}),
     });
@@ -2890,12 +2943,12 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     this.#checkAuthoredGeneration++;
     this.#checkNodeRevisions.set(node.id, (this.#checkNodeRevisions.get(node.id) ?? 0) + 1);
     if (node.kind === "radio" && hasChecked && checked === true) {
-      const authoredGroup = node.state.control.group ?? "";
+      const authoredGroup = widgetKernel(node).state.control.group ?? "";
       if (authoredGroup) this.#checkController.markRadioSelectionIntent(authoredGroup);
     }
     this.#checkController.revise(
       this.#checkContract,
-      node.state.control.checked ? node.id : undefined,
+      widgetKernel(node).state.control.checked ? node.id : undefined,
     );
     return true;
   }
@@ -2967,7 +3020,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       type: "children",
       id: parent.id,
       get children() {
-        return (taken ??= queued.map((child) => child.snapshot()));
+        return (taken ??= queued.map((child) => widgetKernel(child).snapshot()));
       },
     });
   }
@@ -3055,7 +3108,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
           coalesced.set(key, {
             type: "children",
             id: patch.id,
-            children: parent.childNodes.map((child) => child.snapshot()),
+            children: parent.childNodes.map((child) => widgetKernel(child).snapshot()),
           });
         }
         this.#coalesced = new Map();
@@ -3337,14 +3390,16 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       (target.kind !== "slider" || this.#sliders.has(id)) &&
       this.#eligible(target) &&
       this.#realizedAvailable(id) &&
-      target.state.semantics.disabled !== true &&
-      target.state.semantics.hidden !== true,
+      widgetKernel(target).state.semantics.disabled !== true &&
+      widgetKernel(target).state.semantics.hidden !== true,
     );
   };
 
   #eligible(target: WidgetNode): boolean {
     const windowOptions =
-      this.node.kind === "application-window" ? this.node.state.content.windowFrame : undefined;
+      this.node.kind === "application-window"
+        ? widgetKernel(this.node).state.content.windowFrame
+        : undefined;
     const windowState = this.#windowState?.accepted;
     if (this.node.kind === "application-window") {
       const frame = this.#windowState?.accepted;
@@ -3371,10 +3426,10 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       if (
         current._root !== this ||
         current.lifecycle !== "mounted" ||
-        current.state.control.enabled === false ||
-        current.state.layout.hidden === true ||
-        current.state.semantics.inert === true ||
-        current.state.paint.visibility === "hidden" ||
+        widgetKernel(current).state.control.enabled === false ||
+        widgetKernel(current).state.layout.hidden === true ||
+        widgetKernel(current).state.semantics.inert === true ||
+        widgetKernel(current).state.paint.visibility === "hidden" ||
         projectedHidden
       )
         return false;
@@ -3446,7 +3501,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
    *  itself. A chord always belongs to traversal. */
   #controlConsumesTab(id: WidgetId, input: KeyInput): boolean {
     if (input.ctrl || input.meta || input.alt) return false;
-    return this.#find(id)?.state.control.tabKey === "input";
+    const node = this.#find(id);
+    return !!node && widgetKernel(node).state.control.tabKey === "input";
   }
 
   /** Do what an access key does in this root (a window): the first control,
@@ -3457,7 +3513,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   pressAccessKey = (key: string): boolean => {
     const wanted = key.toLowerCase();
     const visit = (node: WidgetNode): WidgetNode | null => {
-      if (node.state.semantics.accessKey === wanted && this.#eligible(node)) return node;
+      if (widgetKernel(node).state.semantics.accessKey === wanted && this.#eligible(node))
+        return node;
       for (const child of node.childNodes) {
         const found = visit(child);
         if (found) return found;
@@ -3466,7 +3523,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     };
     const target = visit(this.node);
     if (!target) return false;
-    const labelled = target.state.semantics.accessTarget;
+    const labelled = widgetKernel(target).state.semantics.accessTarget;
     if (labelled !== undefined) {
       const control = this.#find(labelled);
       if (!control || !this.#eligible(control)) return false;
@@ -3567,7 +3624,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       ) {
         if (response.type === "prevent-default" || response.type === "consume" || shortcutConsumed)
           return this.#keyResult(true, "suppress", response);
-        const group = target.state.control.group ?? "";
+        const group = widgetKernel(target).state.control.group ?? "";
         const peers = this.#checkController
           .radioPeers(group)
           .filter(({ root, id: peer }) => root.eligible(peer));
@@ -3584,7 +3641,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
             confirmed &&
             sourceRoute() &&
             source?.kind === "radio" &&
-            (source.state.control.group ?? "") === group &&
+            (widgetKernel(source).state.control.group ?? "") === group &&
             this.#checkController
               .radioPeers(group)
               .some(({ root, id: peer }) => root === next.root && peer === next.id)
@@ -3873,8 +3930,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     const eligible =
       this.#eligible(target) &&
       this.#realizedAvailable(input.id) &&
-      target.state.semantics.disabled !== true &&
-      target.state.semantics.hidden !== true;
+      widgetKernel(target).state.semantics.disabled !== true &&
+      widgetKernel(target).state.semantics.hidden !== true;
     const transitioned = transitionButton(
       this.#buttonStates.get(input.id) ?? initialButtonBehaviorState(),
       input,
@@ -3961,9 +4018,9 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       return { type: "ignored" };
 
     if (updateFromRenderer && event.type === "input")
-      target.updateControlFromRenderer({ value: event.value });
+      widgetKernel(target).updateControlFromRenderer({ value: event.value });
     if (updateFromRenderer && event.type === "change") {
-      target.updateControlFromRenderer(
+      widgetKernel(target).updateControlFromRenderer(
         target.kind === "checkbox" || target.kind === "radio"
           ? { value: event.value }
           : {
@@ -4029,9 +4086,9 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     if (
       event.type === "link" &&
       response.type === "ignored" &&
-      target.state.content.styledText?.links.some((link) => link.href === event.href)
+      widgetKernel(target).state.content.styledText?.links.some((link) => link.href === event.href)
     ) {
-      target.environment?.services.links.open(event.href);
+      widgetKernel(target).environment?.services.links.open(event.href);
       return { type: "consume" };
     }
     return response;
@@ -4058,8 +4115,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       if (
         !this.#eligible(node) ||
         !this.#realizedAvailable(id) ||
-        node.state.semantics.disabled === true ||
-        node.state.semantics.hidden === true
+        widgetKernel(node).state.semantics.disabled === true ||
+        widgetKernel(node).state.semantics.hidden === true
       )
         return false;
       if (node === owner) containsOwner = true;

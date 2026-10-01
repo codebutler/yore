@@ -52,6 +52,7 @@ import {
 } from "./store.ts";
 import { now } from "../../sdk/std/time.ts";
 import { bindCanvasScene, canvasResolution, colorPaint } from "../../sdk/gui/canvas-surface.ts";
+import { environmentOf } from "../../sdk/gui/environment.ts";
 
 const MAX_DEPTH = 5;
 
@@ -91,7 +92,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
     return focus
       ? layoutSunburst(focus, {
           maxDepth: MAX_DEPTH,
-          dark: prefersDark(cx.window.requireEnvironment()),
+          dark: prefersDark(environmentOf(cx.window)),
         })
       : [];
   });
@@ -272,7 +273,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
     const focus = focusNode.get();
     const hov = hovered.get();
     const sel = selected.get();
-    const dark = prefersDark(cx.window.requireEnvironment());
+    const dark = prefersDark(environmentOf(cx.window));
     if (!focus) return [];
     const geom = sunburstGeom(size.w, size.h, MAX_DEPTH);
     const gapColor = dark ? rgb(28, 28, 28) : rgb(255, 255, 255);

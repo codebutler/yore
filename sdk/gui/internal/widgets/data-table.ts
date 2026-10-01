@@ -363,15 +363,17 @@ export class DataTable extends Box {
     }
     if (header.resizable) {
       cell.child(
-        new Box()
-          .absolute()
-          .top(0)
-          .right(0)
-          .w(6)
-          .h(percent(100))
-          .cursor("col-resize")
-          .noSelect()
-          .touchAction("none")
+        widgetKernel(
+          new Box()
+            .absolute()
+            .top(0)
+            .right(0)
+            .w(6)
+            .h(percent(100))
+            .cursor("col-resize")
+            .noSelect()
+            .touchAction("none"),
+        )
           .semantics({ role: "separator", label: `Resize ${header.label || header.id}` })
           .background(transparentColor())
           .hover(new Style().background(accentColor(0.5)))
@@ -448,8 +450,9 @@ export class DataTable extends Box {
           return { type: "consume" };
         });
       }
-      if (value.original.selected) row.background(accentColor(0.22)).semantics({ selected: true });
-      else row.semantics({ selected: false });
+      if (value.original.selected)
+        widgetKernel(row.background(accentColor(0.22))).semantics({ selected: true });
+      else widgetKernel(row).semantics({ selected: false });
       if (value.original.muted) row.opacity(0.55);
       for (const valueCell of value.cells) {
         const spec = specs.get(valueCell.columnId);
@@ -616,15 +619,16 @@ export class DataTable extends Box {
     const row = this.#rowWidgets[index];
     const next = row && value && !this.#isSelected(value.original) ? row : null;
     if (next === this.#ringed) return;
-    this.#ringed?.paint({ outline: undefined });
-    next?.paint({
-      outline: {
-        width: 1,
-        color: colorPaint(accentColor(0.55)),
-        offset: -1,
-        pattern: "dashed",
-      },
-    });
+    if (this.#ringed) widgetKernel(this.#ringed).paint({ outline: undefined });
+    if (next)
+      widgetKernel(next).paint({
+        outline: {
+          width: 1,
+          color: colorPaint(accentColor(0.55)),
+          offset: -1,
+          pattern: "dashed",
+        },
+      });
     this.#ringed = next;
   }
 
@@ -692,7 +696,7 @@ export class DataTable extends Box {
 
   #showColumnDrop(target: DataTableColumnDrop | undefined): void {
     for (const [id, cell] of this.#headerCells) {
-      cell.paint({
+      widgetKernel(cell).paint({
         outline:
           target?.id === id
             ? { width: 1, color: colorPaint(accentColor(0.85)), offset: -1 }

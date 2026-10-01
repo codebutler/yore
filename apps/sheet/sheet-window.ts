@@ -48,6 +48,7 @@ import {
   editFancyTextById,
 } from "./sheet-images.ts";
 import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
+import { environmentOf } from "../../sdk/gui/environment.ts";
 
 export interface SheetWin extends DocWin {}
 
@@ -560,7 +561,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     scheduleSave();
   });
   sheet.onRightClick((sample) => {
-    openContextMenu(sample.x, sample.y, contextMenu(), sheet.requireEnvironment());
+    openContextMenu(sample.x, sample.y, contextMenu(), environmentOf(sheet));
   });
   sheet.onKeyStroke((key) => {
     if (key.kind !== "down" || key.inText) return;

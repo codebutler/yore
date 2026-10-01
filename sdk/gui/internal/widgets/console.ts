@@ -109,19 +109,20 @@ export class Console extends Box {
     const transcript = options.appearance === "transcript";
     this.#padY = transcript ? 6 : 8;
     this.flexCol().grow().minH(0).clip();
-    this.#output
-      .grow()
-      .minH(0)
-      .scrollY()
-      .selectable()
-      .padX(transcript ? 8 : 10)
-      .padY(this.#padY)
-      .size(transcript ? 15 : 13)
-      .lineHeight(transcript ? 1.3 : 1.5)
-      .preWrap()
-      .wordBreak("break-word")
-      .foreground(foregroundColor())
-      .semantics({ label: "Console output" });
+    widgetKernel(
+      this.#output
+        .grow()
+        .minH(0)
+        .scrollY()
+        .selectable()
+        .padX(transcript ? 8 : 10)
+        .padY(this.#padY)
+        .size(transcript ? 15 : 13)
+        .lineHeight(transcript ? 1.3 : 1.5)
+        .preWrap()
+        .wordBreak("break-word")
+        .foreground(foregroundColor()),
+    ).semantics({ label: "Console output" });
     if (transcript) this.#output.background(inputColor());
     else this.#output.codeFont();
     this.#observeScroll(this.#output);

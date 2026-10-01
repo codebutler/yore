@@ -366,14 +366,16 @@ export class PropertyGrid extends Box {
 
     this.#rows = new Box().flexCol().relative().minW(0).background(inputColor()).noSelect();
     this.#body = widgetKernel(
-      new Box()
-        .flexCol()
-        .grow()
-        .minH(0)
-        .minW(0)
-        .scrollY()
-        .thinScrollbar()
-        .background(inputColor())
+      widgetKernel(
+        new Box()
+          .flexCol()
+          .grow()
+          .minH(0)
+          .minW(0)
+          .scrollY()
+          .thinScrollbar()
+          .background(inputColor()),
+      )
         .semantics({ role: "grid", focusable: true, label: "Properties" })
         .focusStop()
         // No ring: the selected row's name cell is the focus indicator — solid
@@ -633,7 +635,7 @@ export class PropertyGrid extends Box {
       .onClick(() => {
         this.setCollapsed(section.id, open.get());
       });
-    toggle.own(effect(() => toggle.semantics({ expanded: open.get() })));
+    toggle.own(effect(() => widgetKernel(toggle).semantics({ expanded: open.get() })));
     const row = new Box()
       .flexRow()
       .items("center")
@@ -650,18 +652,20 @@ export class PropertyGrid extends Box {
   #row(spec: PropertySpec): Box {
     const key = spec.key;
     const selected = computed(() => this.#selected.get() === key);
-    const name = new Box()
-      .flexRow()
-      .items("center")
-      .flexNone()
-      .relative()
-      .bindWidth(this.#nameWidth)
-      .minH(ROW_HEIGHT)
-      .padX(4)
-      .boxBorder()
-      .background(inputColor())
-      .borderRight(gridline())
-      .borderBottom(gridline())
+    const name = widgetKernel(
+      new Box()
+        .flexRow()
+        .items("center")
+        .flexNone()
+        .relative()
+        .bindWidth(this.#nameWidth)
+        .minH(ROW_HEIGHT)
+        .padX(4)
+        .boxBorder()
+        .background(inputColor())
+        .borderRight(gridline())
+        .borderBottom(gridline()),
+    )
       .semantics({ role: "gridcell" })
       .bindBackground(
         computed(() =>
@@ -676,17 +680,19 @@ export class PropertyGrid extends Box {
         computed(() => (selected.get() && this.#focused.get() ? windowColor() : foregroundColor())),
       )
       .children([new Span(spec.label).ellipsis().minW(0), this.#columnHandle()]);
-    name.own(effect(() => name.semantics({ selected: selected.get() })));
+    name.own(effect(() => widgetKernel(name).semantics({ selected: selected.get() })));
     const control = this.#editor(spec);
-    const value = new Box()
-      .flexRow()
-      .items("center")
-      .grow()
-      .minW(0)
-      .minH(ROW_HEIGHT)
-      .boxBorder()
-      .background(inputColor())
-      .borderBottom(gridline())
+    const value = widgetKernel(
+      new Box()
+        .flexRow()
+        .items("center")
+        .grow()
+        .minW(0)
+        .minH(ROW_HEIGHT)
+        .boxBorder()
+        .background(inputColor())
+        .borderBottom(gridline()),
+    )
       .semantics({ role: "gridcell" })
       .children(Array.isArray(control) ? control : [control]);
     if (spec.kind !== "readonly") {
@@ -696,11 +702,7 @@ export class PropertyGrid extends Box {
     // row would make the ROW the renderer's press target for every click
     // inside it, starving the value cell's own controls.
     return widgetKernel(
-      new Box()
-        .flexRow()
-        .items("stretch")
-        .padL(GUTTER)
-        .background(shade())
+      widgetKernel(new Box().flexRow().items("stretch").padL(GUTTER).background(shade()))
         .semantics({ role: "row", label: spec.label })
         .children([name, value])
         .onPointer((sample) => {
@@ -1058,13 +1060,7 @@ export class PropertyGrid extends Box {
         .child(option.icon ? new Icon(option.icon).w(14).h(14) : new Label(option.label))
         .onClick(() => this.#emit(spec.key, option.value, "commit"));
     });
-    return new Box()
-      .flexRow()
-      .items("center")
-      .gap(1)
-      .padX(3)
-      .grow()
-      .minW(0)
+    return widgetKernel(new Box().flexRow().items("center").gap(1).padX(3).grow().minW(0))
       .semantics({ role: "radiogroup", label: spec.label })
       .children(buttons);
   }
@@ -1232,13 +1228,15 @@ export class PropertyGrid extends Box {
       const ok = new Button("OK").onClick(() => finish("commit"));
       const cancel = new Button("Cancel").onClick(() => finish("cancel"));
       // The colour picker's popover face, so every editor popover matches.
-      const body = new Box()
-        .flexCol()
-        .gap(8)
-        .p(8)
-        .border(accentColor(0.55))
-        .background(windowColor())
-        .shadow(accentColor(0.2), 2, 2, 0)
+      const body = widgetKernel(
+        new Box()
+          .flexCol()
+          .gap(8)
+          .p(8)
+          .border(accentColor(0.55))
+          .background(windowColor())
+          .shadow(accentColor(0.2), 2, 2, 0),
+      )
         .semantics({ role: "dialog", label: spec.label })
         .children([
           built.content,
@@ -1255,7 +1253,7 @@ export class PropertyGrid extends Box {
             // Escape and a click away land here: abandon, unless OK already
             // settled it. `current` differs from `start` only if previews ran.
           },
-          open.requireEnvironment(),
+          widgetKernel(open).requireEnvironment(),
         ).onDismiss(() => {
           if (!settled && current !== start) finish("cancel");
           settled = true;

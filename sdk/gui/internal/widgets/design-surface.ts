@@ -39,6 +39,7 @@ import {
   type RightClickSample,
 } from "./widget.ts";
 import type { CanvasPrimitive } from "../../../platform/renderer/types.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 export type {
   DesignItem,
@@ -704,18 +705,15 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
   /** Placed at x/y. A positioned item that Fills already has its stretched
    *  rectangle; one that Hugs sizes to its content. */
   #position(wrapper: Box, rect: DesignRect, modes: DesignModes): void {
-    wrapper
-      .left(rect.x)
-      .top(rect.y)
-      .sizing({
-        width: modes.width === "hug" ? Sizing.hug() : Sizing.fixed(rect.width),
-        height: modes.height === "hug" ? Sizing.hug() : Sizing.fixed(rect.height),
-      });
+    widgetKernel(wrapper.left(rect.x).top(rect.y)).sizing({
+      width: modes.width === "hug" ? Sizing.hug() : Sizing.fixed(rect.width),
+      height: modes.height === "hug" ? Sizing.hug() : Sizing.fixed(rect.height),
+    });
   }
   /** A flowed child: in the row/column, sized per axis by its sizing. */
   #flowItem(wrapper: Box, rect: DesignRect, modes: DesignModes): void {
     wrapper.relative().left("auto").top("auto");
-    wrapper.sizing({
+    widgetKernel(wrapper).sizing({
       width: axisSizing(modes.width, rect.width),
       height: axisSizing(modes.height, rect.height),
     });

@@ -106,17 +106,19 @@ export function createShowDesktop(): Box {
   toggleCurrent = toggle;
 
   const button = widgetKernel(
-    new Box()
-      .inlineFlex()
-      .flexNone()
-      .items("center")
-      .justify("center")
-      .padX(8)
-      .borderLeft(accent(0.35))
-      .foreground(fg(0.85))
-      .cursor("pointer")
-      .hover(new Style().background(accent(0.08)))
-      .active(new Style().background(accent(0.18)))
+    widgetKernel(
+      new Box()
+        .inlineFlex()
+        .flexNone()
+        .items("center")
+        .justify("center")
+        .padX(8)
+        .borderLeft(accent(0.35))
+        .foreground(fg(0.85))
+        .cursor("pointer")
+        .hover(new Style().background(accent(0.08)))
+        .active(new Style().background(accent(0.18))),
+    )
       .semantics({ role: "button", focusable: true, tabIndex: 0 })
       .ariaLabel("Show desktop")
       .tooltip("Show desktop")

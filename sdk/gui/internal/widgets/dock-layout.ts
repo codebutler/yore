@@ -1058,16 +1058,16 @@ export class DockLayout extends Box {
     shell.slots.forEach((slot, index) => {
       const size = shell.sizes[index]!;
       if (centered && hasCenter(node.children[index]!)) {
-        slot.layout({ grow: 1, shrink: 1, basis: px(0) });
+        widgetKernel(slot).layout({ grow: 1, shrink: 1, basis: px(0) });
       } else if (centered) {
-        slot.layout({
+        widgetKernel(slot).layout({
           grow: 0,
           shrink: 0,
           basis: px(size),
           ...(node.axis === "x" ? { width: px(size) } : { height: px(size) }),
         });
       } else {
-        slot.layout({ grow: (size / total) * 100, shrink: 1, basis: px(0) });
+        widgetKernel(slot).layout({ grow: (size / total) * 100, shrink: 1, basis: px(0) });
       }
     });
     shell.dividers.forEach((divider, index) => {
@@ -1192,10 +1192,7 @@ export class DockLayout extends Box {
 
   #buildStrip(side: DockSide): Box {
     const vertical = side === "left" || side === "right";
-    const strip = new Box()
-      .flexNone()
-      .gap(2)
-      .background(buttonColor())
+    const strip = widgetKernel(new Box().flexNone().gap(2).background(buttonColor()))
       .semantics({ role: "toolbar", label: `Auto-hidden panels, ${side} edge` })
       .hidden();
     if (vertical) strip.flexCol().items("stretch").w(STRIP_PX).padY(4);
@@ -1238,14 +1235,16 @@ export class DockLayout extends Box {
     const label = new Span(title).size(12).nowrap();
     if (vertical) label.verticalText();
     const tab = widgetKernel(
-      new Box()
-        .inlineFlex()
-        .items("center")
-        .gap(4)
-        .flexNone()
-        .cursor("pointer")
-        .noSelect()
-        .foreground(foregroundColor(0.75))
+      widgetKernel(
+        new Box()
+          .inlineFlex()
+          .items("center")
+          .gap(4)
+          .flexNone()
+          .cursor("pointer")
+          .noSelect()
+          .foreground(foregroundColor(0.75)),
+      )
         .semantics({ role: "button", label: title, focusable: true, tabIndex: 0 })
         .hover(new Style().background(foregroundColor(0.08)).foreground(foregroundColor()))
         .bindSelected(computed(() => this.#openPanel.get() === panel))
@@ -1304,12 +1303,14 @@ export class DockLayout extends Box {
       .onMenu((id, x, y) => this.#openPanelMenu(id, x, y))
       .onGrip((sample) => this.#onGrip(sample));
     const container = widgetKernel(
-      new Box()
-        .absolute()
-        .z(10)
-        .items("stretch")
-        .background(buttonColor())
-        .shadow(foregroundColor(0.3), 0, 0, 10)
+      widgetKernel(
+        new Box()
+          .absolute()
+          .z(10)
+          .items("stretch")
+          .background(buttonColor())
+          .shadow(foregroundColor(0.3), 0, 0, 10),
+      )
         .semantics({ role: "group", label: spec.title, focusable: true, tabIndex: -1 })
         .visibility("hidden")
         .pointerEvents("none")
@@ -1356,7 +1357,7 @@ export class DockLayout extends Box {
     const size = Math.max(extent, this.#autoHideMin(shell.panel, side));
     shell.side = side;
     shell.extent = size;
-    container.layout({
+    widgetKernel(container).layout({
       left: side === "right" ? undefined : px(0),
       right: side === "left" ? undefined : px(0),
       top: side === "bottom" ? undefined : px(0),
@@ -1470,11 +1471,11 @@ export class DockLayout extends Box {
     this.#stage.clip();
     // While open the slide-out is a tab stop, so Tab from it walks into its
     // content instead of restarting at the window's first stop.
-    shell.container
-      .visibility("visible")
-      .pointerEvents("auto")
-      .semantics({ tabIndex: 0 })
-      .interactions({ outsidePress: true });
+    widgetKernel(
+      widgetKernel(shell.container.visibility("visible").pointerEvents("auto")).semantics({
+        tabIndex: 0,
+      }),
+    ).interactions({ outsidePress: true });
     entry.host.visibility("visible").pointerEvents("auto");
     if (this.environment) {
       const flyout = this.#flyout;
@@ -1519,14 +1520,16 @@ export class DockLayout extends Box {
       if (tab?.lifecycle === "mounted") tab.focus();
     }
     if (!shell || shell.container.lifecycle === "disposed") return;
-    shell.container.interactions({ outsidePress: false });
+    widgetKernel(shell.container).interactions({ outsidePress: false });
     const settle = () => {
       if (this.#flyoutExit?.panel === flyout.panel) this.#flyoutExit = null;
       if (this.#flyout?.panel === flyout.panel || shell.container.lifecycle === "disposed") return;
-      shell.container
-        .paint({ motion: undefined })
-        .visibility("hidden")
-        .pointerEvents("none")
+      widgetKernel(
+        widgetKernel(shell.container)
+          .paint({ motion: undefined })
+          .visibility("hidden")
+          .pointerEvents("none"),
+      )
         .semantics({ tabIndex: -1 })
         .translate(0, 0);
       if (host && host.parent === shell.frame.body) host.visibility("hidden").pointerEvents("none");

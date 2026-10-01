@@ -42,6 +42,7 @@ import { TableHead } from "./table-head.ts";
 import { TableHeaderCell } from "./table-header-cell.ts";
 import { TableRow } from "./table-row.ts";
 import { accentColor, foregroundColor, type Widget } from "./widget.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** Some of a document's look: the fields given replace the default's. */
 export type DocumentLookOverrides = Partial<DocumentLook>;
@@ -132,9 +133,9 @@ export interface DocumentResource {
 }
 
 function typeface<W extends Widget>(widget: W, family: RunFont): W {
-  widget.paint({
+  widgetKernel(widget).paint({
     typography: {
-      ...widget.state.paint.typography,
+      ...widgetKernel(widget).state.paint.typography,
       family,
       ...(family === "mono" || family === "code" ? { letterSpacing: 0 } : {}),
     },
@@ -271,7 +272,8 @@ export class MarkdownView extends Box {
     if (first < 0) return this.#blocks(blocks, "body");
     const before = this.#blocks(blocks.slice(0, first), "body");
     // The flow's first block collapses its space with the block above.
-    const above = before.at(-1)?.state.layout.margin?.bottom ?? 0;
+    const last = before.at(-1);
+    const above = (last && widgetKernel(last).state.layout.margin?.bottom) ?? 0;
     const flow = new Box()
       .flow()
       .minW(0)

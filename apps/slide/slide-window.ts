@@ -76,6 +76,7 @@ import {
 import type { SlideViewHandle } from "./view.ts";
 import { decodeImage } from "../../sdk/platform/canvas.ts";
 import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
+import { environmentOf } from "../../sdk/gui/environment.ts";
 
 export interface SlideWin extends DocWin {}
 
@@ -1030,7 +1031,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         if (!box) return;
         referencesPopover({
           anchor: box,
-          environment: entry.win.requireEnvironment(),
+          environment: environmentOf(entry.win),
           result,
           unitLabel: () => "this script",
           reveal(ref, focus) {

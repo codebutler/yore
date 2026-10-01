@@ -30,6 +30,7 @@ import { clearWindowInstances } from "./internal/window-instance.ts";
 import { browserPersistentValueStore } from "../../platform/renderer/browser-persistent-storage.ts";
 import { setPersistentValueStore } from "../../platform/renderer/persistent-storage.ts";
 import { windowSystem } from "../../gui/internal/widgets/window.ts";
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 // No OS-chrome custom-element registrations remain here: every toolkit widget
 // now renders plain elements with absorbed styling. Sidebar/Tabs/Tree/
 // EmptyState's custom elements are DELETED (Phase 2a), ShareStatus's is DELETED
@@ -122,7 +123,7 @@ export function toolkitApp<T>(
   const generations = new WeakMap<Window, Dispose>();
 
   function adopt(appWindow: Window) {
-    generations.set(appWindow, appWindow.beginContentGeneration());
+    generations.set(appWindow, widgetKernel(appWindow).beginContentGeneration());
     const value = build(appWindow);
     instances.set(appWindow, value);
     // onWindowClose wires once per window for its whole life, so the callback
@@ -314,7 +315,7 @@ export async function mountToolkitInstanceWindow<T>(
         }
       : undefined,
     setup(_win: CbWindow, appWindow: Window) {
-      instanceGenerations.set(appWindow, appWindow.beginContentGeneration());
+      instanceGenerations.set(appWindow, widgetKernel(appWindow).beginContentGeneration());
       instanceValues.set(appWindow, build(appWindow));
     },
   };
@@ -325,7 +326,7 @@ export async function mountToolkitInstanceWindow<T>(
     // A cache hit on a window the dev loop released: build the NEW module's
     // view into the same frame (the old generation was disposed on release).
     rebuildPending.delete(appWindow);
-    instanceGenerations.set(appWindow, appWindow.beginContentGeneration());
+    instanceGenerations.set(appWindow, widgetKernel(appWindow).beginContentGeneration());
     instanceValues.set(appWindow, build(appWindow));
     // The document chrome (titlebar menu, close policy, rename) was installed
     // by the FIRST mount with the old module's cfg; point it at the new one.

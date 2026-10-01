@@ -33,6 +33,7 @@ import { canvasModes, type Canvas } from "./canvas.ts";
 
 import { Window } from "./window.ts";
 import { windowDrawing } from "../window-drawing.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** What a Canvas's Paint event carries. */
 export interface CanvasPaintEvent {
@@ -229,7 +230,7 @@ export class CanvasPainting {
       },
       idle: () => this.#idle(),
     });
-    const prefs = this.#canvas.environment?.services.preferences;
+    const prefs = widgetKernel(this.#canvas).environment?.services.preferences;
     if (prefs)
       this.#cleanups.push(
         prefs.subscribe(() => {
@@ -260,13 +261,13 @@ export class CanvasPainting {
   }
 
   #appearance(): DrawingAppearance {
-    const prefs = this.#canvas.environment?.services.preferences.read();
+    const prefs = widgetKernel(this.#canvas).environment?.services.preferences.read();
     if (!prefs) throw new Error("Canvas: painting needs a mounted canvas");
     return { colorScheme: prefs.colorScheme, palette: prefs.palette };
   }
 
   #now(): number {
-    return this.#canvas.environment?.services.scheduler.now() ?? Date.now();
+    return widgetKernel(this.#canvas).environment?.services.scheduler.now() ?? Date.now();
   }
 
   #request(want: Want): void {
@@ -341,7 +342,7 @@ export class CanvasPainting {
   #schedule(): void {
     if (this.#tick || !this.#animate) return;
     if (!this.#displayPaced && this.#window?.isSuspended()) return;
-    const scheduler = this.#canvas.environment?.services.scheduler;
+    const scheduler = widgetKernel(this.#canvas).environment?.services.scheduler;
     if (!scheduler) return;
     const cancel = scheduler.frame(() => {
       this.#tick = null;

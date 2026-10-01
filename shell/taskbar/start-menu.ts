@@ -256,7 +256,7 @@ export function positionQuickLaunchRoot(root: Box): Dispose {
   root.own(
     effect(() => {
       const visible = visibleInMenu.get();
-      root
+      widgetKernel(root)
         .layout({
           position: visible ? "fixed" : undefined,
           top: visible && top.get() !== undefined ? px(top.get()!) : undefined,
@@ -471,7 +471,7 @@ function wireOutside(surface: StartMenuSurface) {
       )
     )
       return;
-    if (isMenuTarget(surface.requireEnvironment(), event.targetWidgets)) return;
+    if (isMenuTarget(widgetKernel(surface).requireEnvironment(), event.targetWidgets)) return;
     closeMenus();
   });
   return () => {};

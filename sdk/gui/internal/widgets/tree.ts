@@ -25,6 +25,7 @@ import {
   transparentColor,
   windowColor,
 } from "./widget.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** A small on/off button at the end of a row (a layer's lock or eye). */
 export interface TreeNodeToggle {
@@ -163,12 +164,9 @@ class TreeRow extends Box {
   readonly #twisty = new Icon("").w(14).h(14).flexNone().opacity(0.7);
   readonly #nodeIcon = new Icon("").w(16).h(16).flexNone();
   readonly #label = new Span().grow().minW(0).ellipsis();
-  readonly #count = new Span()
-    .opacity(0.55)
-    .size(12)
-    .tabularNums()
-    .flexNone()
-    .layout({ margin: insets(0, 0, 0, 2) });
+  readonly #count = widgetKernel(new Span().opacity(0.55).size(12).tabularNums().flexNone()).layout(
+    { margin: insets(0, 0, 0, 2) },
+  );
   readonly #tools = new Box().flexRow().gap(2).flexNone().hidden();
   readonly #selected = signal(false);
   #toolsKey = "";
@@ -231,9 +229,9 @@ class TreeRow extends Box {
       .interactions({ drag: dnd });
     if (this.#selected.get() !== selected) dbg("row", node.id, "selected ->", selected);
     this.#selected.set(selected);
-    this.#twisty
-      .name(branch ? (expanded ? "chevron-down" : "chevron-right") : "")
-      .semantics({ label: branch ? (expanded ? "Collapse" : "Expand") : undefined });
+    widgetKernel(
+      this.#twisty.name(branch ? (expanded ? "chevron-down" : "chevron-right") : ""),
+    ).semantics({ label: branch ? (expanded ? "Collapse" : "Expand") : undefined });
     this.#nodeIcon
       .name(node.icon?.replace(/^px-/, "") ?? "")
       .hidden(node.icon === undefined)
@@ -257,13 +255,15 @@ class TreeRow extends Box {
     while (this.#tools.childNodes.length) this.#tools.childNodes[0]!.dispose();
     this.#tools.hidden(toggles.length === 0).children(
       toggles.map((toggle) =>
-        new Icon(toggle.on ? toggle.icon : (toggle.offIcon ?? toggle.icon))
-          .w(16)
-          .h(16)
-          .flexNone()
-          .opacity(toggle.on ? 0.9 : 0.3)
-          .hover(new Style().opacity(1))
-          .tooltip(toggle.label)
+        widgetKernel(
+          new Icon(toggle.on ? toggle.icon : (toggle.offIcon ?? toggle.icon))
+            .w(16)
+            .h(16)
+            .flexNone()
+            .opacity(toggle.on ? 0.9 : 0.3)
+            .hover(new Style().opacity(1))
+            .tooltip(toggle.label),
+        )
           .semantics({ role: "button", label: toggle.label, pressed: toggle.on })
           .noDrag()
           .onClick(() => this.actions.rowToggle(this.#node.id, toggle.id, !toggle.on)),
@@ -284,9 +284,7 @@ class TreeRow extends Box {
     const original = this.#node.label;
     const index = this.childNodes.indexOf(this.#label);
     if (index < 0) return;
-    const input = new Input({ bare: true })
-      .value(original)
-      .font("inherit")
+    const input = widgetKernel(new Input({ bare: true }).value(original).font("inherit"))
       .paint({ foreground: INHERIT_PAINT })
       .background(windowColor())
       .border(transparentColor(), 0)
@@ -1070,7 +1068,7 @@ export class Tree extends Widget {
     let top = box.top;
     let bottom = box.bottom;
     for (let node = this.parent; node; node = node.parent) {
-      const overflow = node.state.layout.overflowY;
+      const overflow = widgetKernel(node).state.layout.overflowY;
       if (overflow !== "auto" && overflow !== "scroll") continue;
       const rect = this.#layoutRect(node.id);
       if (!rect) return null;

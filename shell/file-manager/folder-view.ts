@@ -550,7 +550,7 @@ export function createFolderView(opts: {
   function configureGridTile(entry: FolderEntry, tile: Widget, grid: IconGrid): void {
     let draggingPaths: readonly string[] = [];
     const priorOpacity = new Map<string, number | undefined>();
-    tile.fileDragSource({
+    widgetKernel(tile).fileDragSource({
       paths: () => {
         const paths = grid.selectedIds();
         if (!paths.includes(entry.path)) return [entry.path];
@@ -562,13 +562,14 @@ export function createFolderView(opts: {
         for (const p of paths) {
           const widget = grid.tileWidget(p);
           if (!widget) continue;
-          priorOpacity.set(p, widget.state.paint.opacity);
+          priorOpacity.set(p, widgetKernel(widget).state.paint.opacity);
           widget.opacity(0.5);
         }
       },
       onEnd: () => {
         for (const path of draggingPaths) {
-          grid.tileWidget(path)?.paint({ opacity: priorOpacity.get(path) });
+          const tile = grid.tileWidget(path);
+          if (tile) widgetKernel(tile).paint({ opacity: priorOpacity.get(path) });
         }
         priorOpacity.clear();
         draggingPaths = [];
@@ -583,7 +584,7 @@ export function createFolderView(opts: {
         ? entry.path
         : null;
     if (targetPath) {
-      tile.fileDropTarget({
+      widgetKernel(tile).fileDropTarget({
         accepts: (paths) => paths.every((path) => path !== entry.path),
         onDrop: async (srcPaths) => {
           for (const sp of srcPaths) await dropOnFolder(sp, targetPath);
@@ -596,7 +597,7 @@ export function createFolderView(opts: {
       // Droplet tiles (a stamped .wren script) accept file drops — each
       // dropped path dispatches to the droplet's Main.onOpen(path)
       // handler.
-      tile.fileDropTarget({
+      widgetKernel(tile).fileDropTarget({
         accepts: (paths) => paths.every((path) => path !== entry.path),
         onDrop: async (srcPaths) => {
           const { openPathsWithDroplet } = await import("../../sdk/wren/droplets.ts");
@@ -607,7 +608,7 @@ export function createFolderView(opts: {
   }
 
   function configureFolderDropTarget(widget: Widget, targetPath: string): void {
-    widget.fileDropTarget({
+    widgetKernel(widget).fileDropTarget({
       onDrop: async (paths) => {
         for (const path of paths) await dropOnFolder(path, targetPath);
       },
@@ -816,7 +817,7 @@ export function createFolderView(opts: {
   ): void {
     let draggingPaths: readonly string[] = [];
     const priorOpacity = new Map<string, number | undefined>();
-    row.fileDragSource({
+    widgetKernel(row).fileDragSource({
       paths: () => {
         const sel = selection();
         if (!sel.has(entry.path)) return [entry.path];
@@ -829,13 +830,14 @@ export function createFolderView(opts: {
         for (const path of paths) {
           const widget = widgetFor(path);
           if (!widget) continue;
-          priorOpacity.set(path, widget.state.paint.opacity);
+          priorOpacity.set(path, widgetKernel(widget).state.paint.opacity);
           widget.opacity(0.5);
         }
       },
       onEnd: () => {
         for (const path of draggingPaths) {
-          widgetFor(path)?.paint({ opacity: priorOpacity.get(path) });
+          const tile = widgetFor(path);
+          if (tile) widgetKernel(tile).paint({ opacity: priorOpacity.get(path) });
         }
         priorOpacity.clear();
         draggingPaths = [];
@@ -847,7 +849,7 @@ export function createFolderView(opts: {
       !isUserReadOnly(entry.path) &&
       !readOnly
     ) {
-      row.fileDropTarget({
+      widgetKernel(row).fileDropTarget({
         accepts: (paths) => paths.every((path) => path !== entry.path),
         onDrop: async (paths) => {
           for (const path of paths) await dropOnFolder(path, entry.path);
@@ -959,14 +961,16 @@ export function createFolderView(opts: {
   }
 
   function createColumn(path: string): FolderColumn {
-    const box = new Box()
-      .flexCol()
-      .flexNone()
-      .w(COLUMN_WIDTH)
-      .minH(0)
-      .padY(2)
-      .scrollY()
-      .borderRight(accentColor(0.2))
+    const box = widgetKernel(
+      new Box()
+        .flexCol()
+        .flexNone()
+        .w(COLUMN_WIDTH)
+        .minH(0)
+        .padY(2)
+        .scrollY()
+        .borderRight(accentColor(0.2)),
+    )
       .semantics({ role: "list" })
       .ariaLabel(path === "/" ? "Yore Computer" : path.slice(path.lastIndexOf("/") + 1));
     const column: FolderColumn = { path, box, entries: [], rows: new Map(), labels: new Map() };
@@ -1025,12 +1029,14 @@ export function createFolderView(opts: {
         return !!f && isUnder(f, entry.path);
       },
     };
-    const row = new ListRow({ leading: rowGlyph(entry), trailing: chevron })
-      .bindSelected(highlighted)
-      .padY(2)
-      .padX(6)
-      .gap(6)
-      .cursor("default")
+    const row = widgetKernel(
+      new ListRow({ leading: rowGlyph(entry), trailing: chevron })
+        .bindSelected(highlighted)
+        .padY(2)
+        .padX(6)
+        .gap(6)
+        .cursor("default"),
+    )
       .semantics({ role: "listitem" })
       .ariaLabel((entry.label || entry.name || "") as string)
       .child(label);

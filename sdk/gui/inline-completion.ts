@@ -25,6 +25,7 @@ import type { TextArea } from "./internal/widgets/text-area.ts";
 import type { Widget } from "./internal/widgets/widget.ts";
 import { openListbox, type Listbox } from "./internal/widgets/listbox.ts";
 import type { Dispose } from "../std/signal.ts";
+import { widgetKernel } from "./internal/widget-kernel-access.ts";
 
 export interface InlineCompletionOpts<T> {
   /** The single character that starts a completion fragment (e.g. "@"). */
@@ -109,7 +110,7 @@ export function attachInlineCompletion<T>(
     if (!listbox) {
       const handle = openListbox(
         { anchor: widget, placement: "bottom-start" },
-        widget.requireEnvironment(),
+        widgetKernel(widget).requireEnvironment(),
       )
         .onActivate(({ index }) => {
           const item = items[index];
@@ -160,10 +161,12 @@ export function attachInlineCompletion<T>(
     // pointerdown+preventDefault accept handler) lands first.
     if (!attached) return;
     cancelPendingBlur();
-    cancelBlur = widget.requireEnvironment().services.scheduler.delay(150, () => {
-      cancelBlur = null;
-      if (attached) destroy();
-    });
+    cancelBlur = widgetKernel(widget)
+      .requireEnvironment()
+      .services.scheduler.delay(150, () => {
+        cancelBlur = null;
+        if (attached) destroy();
+      });
   });
 
   widget.onFocus(cancelPendingBlur);

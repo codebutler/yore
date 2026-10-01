@@ -15,26 +15,6 @@ export const G1_DEFERRED: readonly string[] = [
   // mixed with the app-facing API (the child list, focus, measure, dispose:
   // generated). The rest waits on a kernel slice that makes plumbing
   // non-public.
-  "WidgetNode.state",
-  "WidgetNode.constructor",
-  "WidgetNode.environment",
-  "WidgetNode.requireEnvironment",
-  "WidgetNode.snapshot",
-  "WidgetNode.layout",
-  "WidgetNode.sizing",
-  "WidgetNode.sizingValue",
-  "WidgetNode.paint",
-  "WidgetNode.content",
-  "WidgetNode.control",
-  "WidgetNode.semantics",
-  "WidgetNode.interactions",
-  "WidgetNode.fileDragSource",
-  "WidgetNode.fileDropTarget",
-  "WidgetNode.updateControlFromRenderer",
-  "WidgetNode.beginContentGeneration",
-  "WidgetNode.setInputRouteLead",
-  "WidgetNode.whenReady",
-  "WidgetNode.mount",
   // MarkdownView renders styled documents (styled-document.ts): its look
   // and resources are records the generator cannot map yet (a Map, a
   // Length-or-number union, an embed callback).

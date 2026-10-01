@@ -44,16 +44,18 @@ export function createClock(): Box {
     .bindVisible(computed(() => mobile || !narrowViewport.get()));
   if (mobile) date.size(11);
   const clock = widgetKernel(
-    new Box()
-      .inlineFlex()
-      .flexNone()
-      .items("center")
-      .gap(8)
-      .padX(10)
-      .borderLeft(accent(0.35))
-      .foreground(fg(0.85))
-      .nowrap()
-      .cursor("pointer")
+    widgetKernel(
+      new Box()
+        .inlineFlex()
+        .flexNone()
+        .items("center")
+        .gap(8)
+        .padX(10)
+        .borderLeft(accent(0.35))
+        .foreground(fg(0.85))
+        .nowrap()
+        .cursor("pointer"),
+    )
       .semantics({ role: "button", focusable: true, tabIndex: 0 })
       .ariaLabel("Clock")
       .tooltip("Clock")

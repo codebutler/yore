@@ -32,6 +32,10 @@ export const manifest = {
     module: () => import("../../sdk/system/chat-proxy/internal/index.ts"),
   },
 
+  // Buzz's own Wren module, what a Buzz script imports (`import "buzz" for
+  // Chat`); the Wren editors read it too.
+  wrenModule: () => import("./scripts/prelude.ts").then((m) => m.PRELUDE),
+
   // Scriptable surface — see docs/cross-app-scripting.md §7.
   verbs: {
     openIm: {

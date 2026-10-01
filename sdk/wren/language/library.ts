@@ -42,6 +42,11 @@ export interface WrenLibrary {
   /** Every record the bindings take or give, by name (T9): a program
    *  writes one in an annotation with no import (`opts as NavGroupOptions`). */
   readonly records: ReadonlyMap<string, Type>;
+  /** The apps' own modules (`import "buzz" for Chat`), each module's classes
+   *  by name. Kept apart from `classes`: a name here may also be a library
+   *  class (Buzz's `Chat` and net/chat's), and it means this one only in a
+   *  program that imports it from this module. */
+  readonly modules: ReadonlyMap<string, ReadonlyMap<string, LangClass>>;
 }
 
 /** Every named record inside `type`, into `into`. */
@@ -93,6 +98,7 @@ export interface LibraryApp {
   readonly label?: string;
   readonly verbs?: Record<string, unknown>;
   readonly events?: Record<string, unknown>;
+  readonly wrenModule?: () => Promise<string>;
 }
 
 export interface LibrarySources {
@@ -106,6 +112,9 @@ export interface LibrarySources {
   readonly docs: ReadonlyMap<string, string>;
   /** The app registry: every app with `verbs` has a class. */
   readonly apps?: Record<string, LibraryApp>;
+  /** The apps' own modules' sources, by app id (LibraryApp.wrenModule,
+   *  resolved by loadWrenLibrary). */
+  readonly appModules?: Readonly<Record<string, string>>;
 }
 
 /** The first paragraph of an authored description, as plain text: links
@@ -449,7 +458,23 @@ export function buildWrenLibrary(src: LibrarySources): WrenLibrary {
   // A record twinned with a value class is written as the class.
   const records = libraryRecords(classes.values());
   for (const name of records.keys()) if (classes.has(name)) records.delete(name);
-  return { classes, records };
+  // An app's own module: its classes typed by their annotations, like a
+  // library module written in Wren.
+  const modules = new Map<string, Map<string, LangClass>>();
+  for (const [id, source] of Object.entries(src.appModules ?? {})) {
+    const declared = declaredTypes(source);
+    const label = src.apps?.[id]?.label ?? id;
+    const own = new Map<string, LangClass>();
+    for (const cls of parseWrenClasses(source)) {
+      if (cls.name.endsWith("_")) continue;
+      own.set(cls.name, {
+        ...fromWrenClass(cls, "desktop", null, `${label} app`, declared.get(cls.name)),
+        module: id,
+      });
+    }
+    modules.set(id, own);
+  }
+  return { classes, records, modules };
 }
 
 /** Every file `loadWrenLibrary` reads, relative to the site root. */
@@ -509,5 +534,12 @@ export async function loadWrenLibrary(
     stdlib,
     docs: new Map(docs.filter((d): d is readonly [string, string] => d !== null)),
     apps,
+    appModules: Object.fromEntries(
+      await Promise.all(
+        Object.entries(apps).flatMap(([id, app]) =>
+          app.wrenModule ? [app.wrenModule().then((source) => [id, source] as const)] : [],
+        ),
+      ),
+    ),
   });
 }

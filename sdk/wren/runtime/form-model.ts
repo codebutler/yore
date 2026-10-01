@@ -337,6 +337,7 @@ export const RESERVED_NAMES: ReadonlySet<string> = new Set([
   "Clipboard",
   "Date",
   "Dialog",
+  "Droplet",
   "Ensure",
   "Error",
   "Files",

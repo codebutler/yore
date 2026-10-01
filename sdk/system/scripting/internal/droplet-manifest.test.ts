@@ -8,6 +8,7 @@ import {
   isDropletEntry,
   dropletIdForEntry,
   detectHandlers,
+  dropletProblem,
   dropletKind,
   dropletRegistration,
   findMadeApp,
@@ -73,7 +74,7 @@ describe("isDropletEntry / dropletIdForEntry", () => {
 describe("detectHandlers", () => {
   test("finds statics inside class Main", () => {
     const src = [
-      "class Main {",
+      "class Main is Droplet {",
       "  static onRun() {",
       '    System.print("hi")',
       "  }",
@@ -90,7 +91,7 @@ describe("detectHandlers", () => {
     });
   });
   test("onIdle and onQuit", () => {
-    const src = "class Main {\n  static onIdle() {}\n  static onQuit() {}\n}";
+    const src = "class Main is Droplet {\n  static onIdle() {}\n  static onQuit() {}\n}";
     expect(detectHandlers(src)).toEqual({
       onRun: false,
       onOpen: false,
@@ -110,9 +111,32 @@ describe("detectHandlers", () => {
       onQuit: false,
     });
   });
+  test("an annotated onOpen counts", () => {
+    const src = "class Main is Droplet {\n  static onOpen(path as FilePath) {}\n}";
+    expect(detectHandlers(src).onOpen).toBe(true);
+    const two = "class Main is Droplet {\n  static onOpen(a as String, b) {}\n}";
+    expect(detectHandlers(two).onOpen).toBe(false);
+  });
   test("onOpen requires an argument", () => {
-    const src = "class Main {\n  static onOpen() {}\n}";
+    const src = "class Main is Droplet {\n  static onOpen() {}\n}";
     expect(detectHandlers(src).onOpen).toBe(false);
+  });
+});
+
+describe("dropletProblem", () => {
+  test("a Main that is a Droplet runs, and so does a script with no Main", () => {
+    expect(dropletProblem("class Main is Droplet {\n  static onRun() {}\n}")).toBeNull();
+    expect(dropletProblem('System.print("hi")')).toBeNull();
+    expect(dropletProblem("class Helper {}\nHelper.new()")).toBeNull();
+  });
+  test("any other Main is refused with its line, fixed", () => {
+    expect(dropletProblem('import "x" for Y\n\nclass Main {\n  static onRun() {}\n}')).toBe(
+      "Main is not a Droplet, so the droplet did not run. Change line 3 to:\n  class Main is Droplet {\nDroplet declares onRun, onOpen, onIdle and onQuit; no import is needed.",
+    );
+    expect(dropletProblem("class Main is Base {\n}")).toContain("  class Main is Droplet {\n");
+    expect(dropletProblem("  class Main{")).toContain(
+      "Change line 1 to:\n  class Main is Droplet{",
+    );
   });
 });
 

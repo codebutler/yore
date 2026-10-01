@@ -77,7 +77,7 @@ const DECK_GLOBALS: readonly LangGlobal[] = [
       name: "Map",
       args: [{ kind: "class", name: "String" }, { kind: "any" }],
     },
-    detail: "G: Map",
+    detail: "G as Map(of String, Any)",
     description:
       "The deck's globals: a map that keeps its values across clicks for one Play or Present run.",
     kind: "variable",

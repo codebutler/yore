@@ -5,6 +5,7 @@ import { ctor, defineClass, event, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { WebViewFormEvent } from "./WebViewFormEvent.ts";
 import { WebViewLoadEvent } from "./WebViewLoadEvent.ts";
+import { WebViewMessageEvent } from "./WebViewMessageEvent.ts";
 import { Widget } from "../toolkit/Widget.ts";
 
 export const WebView = defineClass("WebView", {
@@ -46,6 +47,12 @@ export const WebView = defineClass("WebView", {
       "Sends no referrer with the page's requests.",
       { fluent: true },
     ),
+    postMessage: method(
+      { message: t.any },
+      t.void,
+      "Posts a value (a String, Num, Bool, null, List or Map) to the page's own document.",
+      { fluent: true },
+    ),
   },
   events: {
     Form: event(
@@ -53,6 +60,10 @@ export const WebView = defineClass("WebView", {
       "A form in the page was submitted: its method, fields and action address.",
     ),
     Load: event({ e: t.value(WebViewLoadEvent) }, "The page finished loading."),
+    Message: event(
+      { e: t.value(WebViewMessageEvent) },
+      "A message from the page's own document (same origin only): a String, Num, Bool, null, List or Map. A message carrying binary data is not reported here.",
+    ),
   },
   wrenImports: { "std/signal": ["Signal"] },
 });

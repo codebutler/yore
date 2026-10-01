@@ -12,6 +12,7 @@
 
 import {
   examplesFor,
+  type NotInWren,
   type RefClass,
   type RefMember,
   type RefMemberKind,
@@ -299,11 +300,16 @@ function memberLabel(x: RefMember, lang: ReferenceLanguage, owner: string | null
   return other === x.wren ? x.wren!.signatures[0]! : other.name;
 }
 
+/** How a page names why Wren lacks something. */
+function notInWrenLabel(x: NotInWren): string {
+  return x.kind === "after-release" ? "Not in Wren yet" : "TypeScript only";
+}
+
 /** A note for a member `lang` does not have, or null. */
 function missingNote(x: RefMember, lang: ReferenceLanguage): string | null {
   if (lang === "wren" && !x.wren)
-    return x.pending
-      ? "*Not in Wren yet: TypeScript has it, and Wren gets it when the toolkit bindings reach it.*"
+    return x.notInWren
+      ? `*${notInWrenLabel(x.notInWren)}: ${x.notInWren.reason}*`
       : "*TypeScript only: Wren has no counterpart.*";
   if (lang === "ts" && !x.ts) return "*Wren only: TypeScript has no counterpart.*";
   return null;
@@ -311,7 +317,7 @@ function missingNote(x: RefMember, lang: ReferenceLanguage): string | null {
 
 function tag(x: RefMember, lang: ReferenceLanguage): string {
   if (lang === "wren" && !x.wren)
-    return x.pending ? " *(not in Wren yet)*" : " *(TypeScript only)*";
+    return x.notInWren?.kind === "after-release" ? " *(not in Wren yet)*" : " *(TypeScript only)*";
   if (lang === "ts" && !x.ts) return " *(Wren only)*";
   return "";
 }
@@ -378,7 +384,7 @@ function modulePage(m: RefModule, lang: ReferenceLanguage): string {
     for (const c of sorted) {
       const missing =
         lang === "wren" && !c.wren
-          ? c.pending
+          ? c.notInWren?.kind === "after-release"
             ? " *(not in Wren yet)*"
             : " *(TypeScript only)*"
           : lang === "ts" && !c.ts
@@ -433,8 +439,8 @@ function classPageMarkdown(
   if (!has) {
     lines.push(
       lang === "wren"
-        ? c.pending
-          ? `*Not in Wren yet: TypeScript's \`${c.ts!.name}\` gets its Wren class when the toolkit bindings reach it. Its TypeScript API is shown below.*`
+        ? c.notInWren
+          ? `*${notInWrenLabel(c.notInWren)}: ${c.notInWren.reason} Its TypeScript API is shown below.*`
           : `*TypeScript only: Wren has no \`${c.ts!.name}\`. Its TypeScript API is shown below.*`
         : `*Wren only: TypeScript has no counterpart to \`${c.wren!.name}\`.*`,
       "",

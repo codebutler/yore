@@ -17,7 +17,12 @@ import ts from "typescript-api";
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { findTaggedModules, readProgram } from "../sdk/wren/gen/program.ts";
-import { G1_DEFERRED } from "../sdk/wren/gen/g1-deferred.ts";
+import {
+  AFTER_RELEASE,
+  NOT_GENERATED,
+  TS_ONLY,
+  type NotGenerated,
+} from "../sdk/wren/gen/not-generated.ts";
 import { wrenModulePath } from "../sdk/wren/gen/module-path.ts";
 import type { ClassIR, ProgramIR } from "../sdk/wren/gen/ir.ts";
 import { GENERATED_MODULES } from "../sdk/wren/generated/index.ts";
@@ -35,6 +40,7 @@ import {
 import {
   REFERENCE_VERSION,
   type RefArea,
+  type NotInWren,
   type RefClass,
   type RefClassKind,
   type RefMember,
@@ -700,12 +706,14 @@ function handWrittenSigs(cls: WrenClass, doc: ClassDoc | null): WrenSig[] {
   });
 }
 
-/** Is `key` (`Name` or `Class.member`) on G1's deferral list? */
-function deferredMatcher(entries: readonly string[]): (key: string) => boolean {
-  const res = entries.map(
-    (e) => new RegExp(`^${e.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`),
-  );
-  return (key) => res.some((re) => re.test(key));
+/** Why `key` (`Name` or `Class.member`) is not generated, or undefined. */
+function notGeneratedMatcher(): (key: string) => NotInWren | undefined {
+  const entry = (kind: NotInWren["kind"]) => (x: NotGenerated) => ({
+    re: new RegExp(`^${x.entry.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`),
+    why: { kind, reason: x.reason },
+  });
+  const all = [...AFTER_RELEASE.map(entry("after-release")), ...TS_ONLY.map(entry("ts-only"))];
+  return (key) => all.find((x) => x.re.test(key))?.why;
 }
 
 export interface BuildOptions {
@@ -718,9 +726,10 @@ export interface BuildOptions {
 /** The whole catalog. */
 export function buildReferenceCatalog(root: string, options: BuildOptions = {}): ReferenceCatalog {
   const files = options.files ?? publicModules(root);
-  const ir = options.ir ?? readProgram(root, findTaggedModules(root), { deferred: G1_DEFERRED });
+  const ir =
+    options.ir ?? readProgram(root, findTaggedModules(root), { notGenerated: NOT_GENERATED });
   const tsModules = readTypeScript(root, files);
-  const isPending = deferredMatcher(G1_DEFERRED);
+  const notInWren = notGeneratedMatcher();
   const descriptors = descriptorSignatures();
   const read = (path: string) => readFileSync(join(root, path), "utf8");
 
@@ -784,7 +793,8 @@ export function buildReferenceCatalog(root: string, options: BuildOptions = {}):
       const w = moduleFnSigs(f.name);
       for (const s of w) moduleUsed.add(s);
       const row = joined(f, w);
-      members.push(!w.length && gen && isPending(f.name) ? { ...row, pending: true } : row);
+      const why = !w.length && gen ? notInWren(f.name) : undefined;
+      members.push(why ? { ...row, notInWren: why } : row);
     }
     members.push(...wrenOnly(serviceSigs, moduleUsed));
 
@@ -841,11 +851,11 @@ export function buildReferenceCatalog(root: string, options: BuildOptions = {}):
         );
         for (const s of w) used.add(s);
         const row = joined(m, w);
-        const pending =
-          !w.length &&
-          wren &&
-          isPending(`${tc.name}.${m.name === "constructor" ? "constructor" : m.name}`);
-        rows.push(pending ? { ...row, pending: true } : row);
+        const why =
+          !w.length && wren
+            ? notInWren(`${tc.name}.${m.name === "constructor" ? "constructor" : m.name}`)
+            : undefined;
+        rows.push(why ? { ...row, notInWren: why } : row);
       }
       if (wren) rows.push(...wrenOnly(sigs, used));
       const doc = tc.doc || (ic ? [ic.description, ic.docs].filter(Boolean).join("\n\n") : "");
@@ -858,7 +868,10 @@ export function buildReferenceCatalog(root: string, options: BuildOptions = {}):
         doc,
         ...(wrenDoc && wrenDoc !== doc ? { wrenDoc } : {}),
         members: rows,
-        ...(!wren && gen && isPending(tc.name) ? { pending: true as const } : {}),
+        ...(() => {
+          const why = !wren && gen ? notInWren(tc.name) : undefined;
+          return why ? { notInWren: why } : {};
+        })(),
       });
     }
     // Generated classes with no TypeScript declaration here (an event's

@@ -820,8 +820,14 @@ platform at boot. The document menu's Undo/Redo rows use them.
   playback, status, state, and open-file operations), `TerminalSurface`
   (renderer-owned byte-duplex terminal with semantic write/input/resize/focus
   operations; xterm.js and its native host remain private), `PdfPages` +
-  `PdfThumbnails` (Viewer's paired renderer-owned pdf.js page and thumbnail
-  surfaces; canvases, text layers, observers, and native hosts remain private),
+  `PdfThumbnails` (a PDF's pages and their thumbnails, as values: `open(bytes)`,
+  `fit`/`zoom`, `page`/`jumpToPage`, `find`/`showMatch`, password answers;
+  events `onLoad` (page count and the outline with page numbers),
+  `onLoadError`, `onPasswordRequest`, `onPageChange`, `onZoomChange`,
+  `onFindResults`. `new PdfThumbnails().pages(pdf)` pairs them, in any
+  window. pdf.js, canvases, text layers and observers live in
+  `sdk/platform/vendors/pdfjs.ts`; Viewer and Wren (`gui/content`) use the
+  same API),
   `Label` (a plain styled `<div>` text node — the non-semantic
   fallback when `Para`/`Span`/`Heading` don't fit), the semantic
   primitives + `Table` family (see "Apps are DOM-free" above),

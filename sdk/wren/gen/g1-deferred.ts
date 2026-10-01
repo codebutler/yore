@@ -96,6 +96,12 @@ export const G1_DEFERRED: readonly string[] = [
   "WidgetNode.onWasm4OpenFileEvent",
   "WidgetNode.onFlashOpenFileEvent",
   "WidgetNode.onFlashStatusEvent",
+  "WidgetNode.onPdfLoadEvent",
+  "WidgetNode.onPdfLoadErrorEvent",
+  "WidgetNode.onPdfPasswordEvent",
+  "WidgetNode.onPdfPageEvent",
+  "WidgetNode.onPdfZoomEvent",
+  "WidgetNode.onPdfFindEvent",
   "WidgetNode.onFlashStateEvent",
   "WidgetNode.onCanvasWorkerFrameEvent",
   "WidgetNode.onCanvasPointerLockEvent",
@@ -368,12 +374,6 @@ export const G1_DEFERRED: readonly string[] = [
   // message shape with the bytes beside the record.
   "WebView.postMessage",
   "WebView.onMessage",
-  // PDF: PdfPages.connect() hands out PdfViewerSurface, a mechanism facade
-  // over pdf.js (page slots, canvases, `unknown` pages). It needs a closed
-  // document/page contract of its own before it can cross to Wren.
-  "PdfPages",
-  "PdfThumbnails",
-  "PDF_THUMB_WIDTH",
   // G1.6…: the toolkit's functions (lengths, colours, dock layouts, popovers).
   "prefersReducedMotion",
   "bindKeyed",

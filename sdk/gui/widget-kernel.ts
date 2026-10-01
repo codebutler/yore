@@ -426,6 +426,12 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "flash-open-file") return "flashOpenFile";
   if (type === "flash-status") return "flashStatus";
   if (type === "flash-state") return "flashState";
+  if (type === "pdf-load") return "pdfLoad";
+  if (type === "pdf-load-error") return "pdfLoadError";
+  if (type === "pdf-password") return "pdfPassword";
+  if (type === "pdf-page") return "pdfPage";
+  if (type === "pdf-zoom") return "pdfZoom";
+  if (type === "pdf-find") return "pdfFind";
   if (type === "canvas-pointer-lock") return "canvasPointerLock";
   if (type === "canvas-worker-frame") return "canvasWorkerFrame";
   return type;
@@ -1004,6 +1010,48 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("flash-state", handler, phase);
+  }
+
+  onPdfLoadEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-load" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("pdf-load", handler, phase);
+  }
+
+  onPdfLoadErrorEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-load-error" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("pdf-load-error", handler, phase);
+  }
+
+  onPdfPasswordEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-password" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("pdf-password", handler, phase);
+  }
+
+  onPdfPageEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-page" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("pdf-page", handler, phase);
+  }
+
+  onPdfZoomEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-zoom" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("pdf-zoom", handler, phase);
+  }
+
+  onPdfFindEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "pdf-find" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("pdf-find", handler, phase);
   }
 
   onCanvasWorkerFrameEvent(

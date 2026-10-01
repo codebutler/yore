@@ -3,7 +3,15 @@
 // exists, and running the real detectors against the real tree doesn't
 // throw. This is what would catch a ledger left referencing a renamed
 // detector or a typo'd gap id.
-import { describe, expect, test } from "bun:test";
+//
+// createDetectors() builds a real TypeScript program (the whole point —
+// it's what makes a detector's answer trustworthy); on a loaded host that
+// setup alone can run past bun's 5 s per-test default. Build it ONCE in
+// beforeAll (outside any test's timer) and share it, rather than once per
+// test — that was the actual bug (#1317): two tests each independently
+// rebuilding the program is twice the cost for no benefit, since the
+// program answers the same regardless of which test asks.
+import { beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { createDetectors } from "./detectors.mjs";
 import { coveredApps, openGapIds, overallSummary } from "./closure.mjs";
@@ -11,6 +19,11 @@ import { coveredApps, openGapIds, overallSummary } from "./closure.mjs";
 const ledger = JSON.parse(
   readFileSync(`${import.meta.dir}/../../docs/wrench/app-coverage.json`, "utf8"),
 );
+
+let detectors: ReturnType<typeof createDetectors>;
+beforeAll(() => {
+  detectors = createDetectors();
+}, 30_000);
 
 describe("docs/wrench/app-coverage.json", () => {
   test("every app-declared gap id has a definition", () => {
@@ -43,12 +56,10 @@ describe("docs/wrench/app-coverage.json", () => {
   });
 
   test("running every detector the ledger names does not throw", () => {
-    const detectors = createDetectors();
     expect(() => openGapIds(ledger, detectors)).not.toThrow();
   });
 
   test("the closure computation reports a sane, non-trivial coverage number", () => {
-    const detectors = createDetectors();
     const open = openGapIds(ledger, detectors);
     const summary = overallSummary(ledger, open);
     expect(summary.total).toBe(65);

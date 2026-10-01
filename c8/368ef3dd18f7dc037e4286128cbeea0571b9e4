@@ -1,0 +1,111 @@
+apps/help/wren-examples.test.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 48,611-627,807
+scripts/wrench-coverage/detectors.test.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 1-9,14-17,25-26,29-30,39-40,50-51,55,65,69,88-90,102-104,119-123
+sdk/wren/language/types.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 436-442
+sdk/wren/runtime/runtime.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 157-164,999-1005,1028,1030-1037,1039,1041,1045-1082,1876-1882
+sdk/wren/runtime/project-model.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 51,60,491,509-510
+docs/superpowers/plans/2026-09-30-wrench-f15.md
+  s_1a5e6f788db575::t_7629236c6d2deb 198-225
+sdk/wren/runtime/project-model.test.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 1,363-389
+  s_1a5e6f788db575::t_1e7ab08c9e08bb 390-391
+sdk/wren/generated/system/midi/MidiNote.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 1-20
+apps/wrench/language-provider.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 27-32,203-247,254-325,455,492-522,570,686-735
+apps/wrench/props.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 23,58-63,182-195,460-461,537-544,546,554,674-680
+apps/wrench/language-provider.test.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 727-777
+CLAUDE.md
+  s_1a5e6f788db575::t_7629236c6d2deb 58,91
+docs/wren/declarations/system/midi.wren
+  s_1a5e6f788db575::t_7629236c6d2deb 1-58
+docs/wren/SIGNATURES.md
+  s_1a5e6f788db575::t_7629236c6d2deb 4856-4887
+  s_1a5e6f788db575::t_f2daefd59e2500 4855
+sdk/system/audio.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 46
+sdk/wren/generated/host.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 35,83
+sdk/wren/generated/system/midi/MidiTrack.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 1-28
+apps/wrench/refactor.test.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 242-244,249-250,274,332-375
+  s_1a5e6f788db575::t_257b5af5b5ec33 376
+sdk/system/midi-playback.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 1-122
+sdk/wren/generated/index.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 38,91
+apps/amp/backend.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 17
+sdk/wren/runtime/params.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 1-40
+apps/wrench/refactor.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 33-34,129-176
+sdk/wren/generated/system/midi/index.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 1-16
+sdk/wren/runtime/controls/types.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 144-146
+sdk/wren/runtime/controls/code-properties.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 1-58
+sdk/wren/runtime/controls/user-control.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 2-4,6-11,14-17,24-25,42-43,53-54,57-104,106,111,118,129-158,162,169-172,174-193,202-205,207-209,211-222,233-239,247-250
+sdk/wren/runtime/surface-model.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 1-103
+sdk/wren/runtime/test-run.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 45-53,341-344,364,366-372,682-724,757-761,1226-1229
+sdk/wren/runtime/controls/user-control.test.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 1-79
+sdk/wren/runtime/print-view.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 54-63,74,93
+apps/wrench/samples/star-rating.wrench
+  s_1a5e6f788db575::t_7629236c6d2deb 4,12,32-33,53-67,73-77,86-94,171-173,180,184
+sdk/wren/generated/system/midi/Midi.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 1-23
+sdk/wren/generated/system/midi/MidiFile.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 1-15
+sdk/wren/generated/system/midi/host.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 1-11
+scripts/check-public-imports.mjs
+  s_1a5e6f788db575::t_7629236c6d2deb 39,53-55
+apps/wrench/samples.test.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 816-817,819-823,828-832,837-873
+  s_1a5e6f788db575::t_28a98c9cf441b4 874-876
+apps/wrench/view.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 1102-1104,1108-1109,1115-1119,1139
+sdk/system/midi.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 1-7,9-21,23-24,26-38,41-54,57-62,65-90,92-105
+apps/amp/index.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 53
+scripts/e2e/wrench-samples-smoke.mjs
+  s_1a5e6f788db575::t_7629236c6d2deb 602-603,607-609,611-616
+sdk/wren/runtime/form-model.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 42,111-132,1076-1134,1439
+apps/wrench/project-properties-view.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 45-50
+sdk/wren/runtime/prelude.ts
+  s_1a5e6f788db575::t_7629236c6d2deb 72-73,97-107,119-127,358-388,407-410,517,656-659,671-690,700-714,1078
+apps/help/sdk-index.json
+  s_1a5e6f788db575::t_263a4cf71a7109 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c8368ef3dd18f7dc037e4286128cbeea0571b9e4",
+  "prompts": {},
+  "sessions": {
+    "s_1a5e6f788db575": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f024959d-9f51-4986-a315-37a15523d936",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

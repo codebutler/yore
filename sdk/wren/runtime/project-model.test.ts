@@ -1,3 +1,4 @@
+import { formatParams, parseParams } from "./params.ts";
 import { describe, expect, test } from "bun:test";
 import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import { addControl, setHandler } from "./form-model.ts";
@@ -8,8 +9,6 @@ import {
   DEFAULT_APP_SPEC,
   addForm,
   appSpecProblem,
-  formatParams,
-  parseParams,
   shareProject,
   splitExts,
   splitList,
@@ -359,6 +358,35 @@ describe("UserControls (F15.2)", () => {
     const small = pm.parseProject(text.replace("height: 40", "height: 20"));
     expect(small.userControls[0]!.doc.form.height).toBe(20);
     expect(pm.removeUserControl(project, id).userControls).toEqual([]);
+  });
+
+  test("forwarded properties and raised events round-trip in the control record (F15.3)", async () => {
+    const pm = await import("./project-model.ts");
+    const { setFormProp } = await import("./form-model.ts");
+    const { project, id } = pm.addUserControl(pm.blankProject());
+    const unit = project.userControls[0]!;
+    let doc = setFormProp(unit.doc, "exposed", [
+      { name: "color", control: "c_score", prop: "foreground" },
+    ]);
+    doc = setFormProp(doc, "raises", [
+      { name: "Changed", params: [{ name: "value", type: "num" }] },
+      { name: "Cleared", params: [] },
+    ]);
+    const p = { ...project, userControls: [{ id, doc }] };
+    const text = pm.serializeProject(p);
+    expect(text).toContain(
+      "    control:\n      name: UserControl1\n      width: 160\n      height: 40\n      exposed:\n",
+    );
+    const back = pm.parseProject(text).userControls[0]!.doc.form;
+    expect(back.exposed).toEqual([{ name: "color", control: "c_score", prop: "foreground" }]);
+    expect(back.raises).toEqual([
+      { name: "Changed", params: [{ name: "value", type: "num" }] },
+      { name: "Cleared", params: [] },
+    ]);
+    expect(pm.serializeProject(pm.parseProject(text))).toBe(text);
+    expect(() => pm.parseProject(text.replace("name: Changed", "name: changed"))).toThrow(
+      /not an event name/,
+    );
   });
 
   test("a UserControl placed inside itself, directly or through another", async () => {

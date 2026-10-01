@@ -24,6 +24,12 @@ import { findClass, outline } from "../../sdk/wren/runtime/code-model.ts";
 import { eventObjects, menuObjects, verbMethods } from "../../sdk/wren/runtime/prelude.ts";
 import { MENU_DESCRIPTION, controlShape } from "../../sdk/wren/runtime/controls/registry.ts";
 import { projectControls } from "../../sdk/wren/runtime/controls/project-controls.ts";
+import {
+  forwardedTarget,
+  userControlEventClass,
+} from "../../sdk/wren/runtime/controls/user-control.ts";
+import type { ParamType } from "../../sdk/wren/runtime/params.ts";
+import { codeProperties } from "../../sdk/wren/runtime/controls/code-properties.ts";
 import { validateClassName, validateControlName } from "../../sdk/wren/runtime/form-model.ts";
 import {
   exportNeedsMethod,
@@ -194,10 +200,127 @@ function userControlClass(): LangClass {
         params: [{ name: "name" }],
         returns: widgets,
       },
+      ...(["visible", "enabled"] as const).flatMap((n): LangMember[] => {
+        const about =
+          n === "visible"
+            ? "Whether it shows on the form that placed it (its Visible row there)."
+            : "Whether it takes clicks, keys and focus (its Enabled row there).";
+        return [
+          {
+            name: n,
+            kind: "getter",
+            isStatic: false,
+            display: n,
+            typed: `${n}: Bool`,
+            description: about,
+            returns: { kind: "class", name: "Bool" },
+          },
+          {
+            name: n,
+            kind: "setter",
+            isStatic: false,
+            display: `${n}=(value)`,
+            typed: `${n}=(value: Bool)`,
+            description: about,
+            params: [{ name: "value" }],
+          },
+        ];
+      }),
+      {
+        name: "raise",
+        kind: "method",
+        isStatic: false,
+        display: "raise(event, fields)",
+        typed: "raise(event: string, fields: Map)",
+        description:
+          'Raises one of the events it declares (its Raises list) to the form that placed it: raise("Changed", {"value": 3}). The form\'s handler gets the fields and e.source.',
+        params: [{ name: "event" }, { name: "fields" }],
+      },
+      {
+        name: "raise",
+        kind: "method",
+        isStatic: false,
+        display: "raise(event)",
+        typed: "raise(event: string)",
+        description: "Raises one of the events it declares, carrying nothing but e.source.",
+        params: [{ name: "event" }],
+      },
     ],
     definition: { kind: "declaration", className: "UserControl" },
     library: "Wrench object model",
   };
+}
+
+/** A typed parameter's Wren class (G3's words), or null for any value. */
+function paramClass(type: ParamType): Type | undefined {
+  const name = {
+    string: "String",
+    int: "Num",
+    num: "Num",
+    bool: "Bool",
+    list: "List",
+    record: "Map",
+  }[type as Exclude<ParamType, "any">];
+  return name ? { kind: "class", name } : undefined;
+}
+
+/** The Wren class a Properties row edits (a forwarded property's type). */
+function rowClass(kind: string): Type | undefined {
+  const name = {
+    text: "String",
+    multiline: "String",
+    number: "Num",
+    boolean: "Bool",
+    enum: "String",
+    color: "Color",
+    font: "Font",
+    list: "String",
+    path: "String",
+  }[kind];
+  return name ? { kind: "class", name } : undefined;
+}
+
+/** Each event a UserControl raises, as the class its handler's e is
+ *  (`RatingChangedEvent`: source, then the fields it carries). */
+function userControlEventClasses(project: ProjectDoc): LangClass[] {
+  return project.userControls.flatMap((u) =>
+    (u.doc.form.raises ?? []).map(
+      (e): LangClass => ({
+        name: userControlEventClass(u.doc.form.name, e.name),
+        origin: "model",
+        superclass: "Object",
+        description: `What a form's handler for ${u.doc.form.name}'s ${e.name} gets.`,
+        members: [
+          {
+            name: "source",
+            kind: "getter",
+            isStatic: false,
+            display: "source",
+            typed: `source: ${u.doc.form.name}`,
+            description: `The ${u.doc.form.name} that raised it.`,
+            returns: { kind: "class", name: u.doc.form.name },
+          },
+          ...e.params.map((p): LangMember => {
+            const returns = paramClass(p.type);
+            return {
+              name: p.name,
+              kind: "getter",
+              isStatic: false,
+              display: p.name,
+              typed: `${p.name}: ${p.type}`,
+              description: `The ${p.name} it carries.`,
+              ...(returns ? { returns } : {}),
+            };
+          }),
+        ],
+        definition: {
+          kind: "declaration",
+          className: userControlEventClass(u.doc.form.name, e.name),
+        },
+        library: "Wrench object model",
+      }),
+    ),
+  );
 }
 
 /** A form's class in its code, or its designer when the code has none. */
@@ -329,6 +452,7 @@ export function wrenchLanguageProvider(
     classes: () => [
       formsClass(project()),
       ...(project().userControls.length ? [userControlClass()] : []),
+      ...userControlEventClasses(project()),
     ],
     // A form's controls and menu items are members of its class (the run
     // class's getters), so `this.names`, bare `names` inside the form and
@@ -365,6 +489,37 @@ export function wrenchLanguageProvider(
             definition: { kind: "provider", ref: controlRef(form.id, m.id) },
           }),
         ),
+        // A UserControl's forwarded properties (F15.3), typed by the row of
+        // the control property they forward.
+        ...(form.doc.form.exposed ?? []).flatMap((e): LangMember[] => {
+          const target = forwardedTarget(types(), form.doc, e);
+          if (!target) return [];
+          const returns = rowClass(target.spec.kind);
+          const about = `${target.control.name}.${target.spec.label}, forwarded: ${target.spec.description}`;
+          const ref = { kind: "provider" as const, ref: controlRef(form.id, target.control.id) };
+          return [
+            {
+              name: e.name,
+              kind: "getter",
+              isStatic: false,
+              display: e.name,
+              typed: `${e.name}: ${returns?.kind === "class" ? returns.name : "any"}`,
+              description: about,
+              ...(returns ? { returns } : {}),
+              definition: ref,
+            },
+            {
+              name: e.name,
+              kind: "setter",
+              isStatic: false,
+              display: `${e.name}=(value)`,
+              typed: `${e.name}=(value)`,
+              description: about,
+              params: [{ name: "value" }],
+              definition: ref,
+            },
+          ];
+        }),
       ];
     },
     globals(): LangGlobal[] {
@@ -412,6 +567,7 @@ export function wrenchLanguageProvider(
       ...unansweredExports(project(), unit),
       ...libraryImportProblems(project(), libraries(), unit),
       ...unknownControlTypes(project(), unit),
+      ...userControlProblems(project(), unit),
     ],
   };
 }
@@ -526,4 +682,54 @@ export function unknownControlTypes(project: ProjectDoc, unit: string): LangDiag
       message: `${c.name} is a ${c.type}, which no UserControl or imported library of this project provides.`,
     }),
   );
+}
+
+/** A UserControl's own problems (F15.3), marked on its class's name: a
+ *  getter/setter pair a form cannot set (no usable annotation — a hint) and
+ *  a forwarded property whose control or property is gone. */
+export function userControlProblems(project: ProjectDoc, unit: string): LangDiagnostic[] {
+  const u = project.userControls.find((x) => x.id === unit);
+  if (!u) return [];
+  const doc = u.doc;
+  const code = doc.code;
+  const cls = findClass(outline(code), doc.form.name);
+  const at = cls ? code.indexOf(cls.name, cls.start) : 0;
+  const lineStart = code.lastIndexOf("\n", at - 1) + 1;
+  const line = code.slice(0, at).split("\n").length;
+  const col = at - lineStart + 1;
+  const width = cls ? cls.name.length : 1;
+  const mark = (
+    code: LangDiagnostic["code"],
+    severity: LangDiagnostic["severity"],
+    message: string,
+  ): LangDiagnostic => ({
+    unit,
+    start: at,
+    end: at + width,
+    line,
+    col,
+    endCol: col + width,
+    severity,
+    code,
+    message,
+  });
+  const types = projectControls(project);
+  return [
+    ...codeProperties(doc).unannotated.map((name) =>
+      mark(
+        "unannotated-property",
+        "info",
+        `${name} has a getter and a setter, but its setter's parameter has no type a form can set: write ${name}=(value as String) (or Num, Bool, Color, Font, "a" or "b") to give it a Properties row.`,
+      ),
+    ),
+    ...(doc.form.exposed ?? [])
+      .filter((e) => !forwardedTarget(types, doc, e))
+      .map((e) =>
+        mark(
+          "dangling-forward",
+          "warning",
+          `${e.name} forwards to a control or property ${doc.form.name} no longer has: fix or remove it in the UserControl's Exposed list.`,
+        ),
+      ),
+  ];
 }

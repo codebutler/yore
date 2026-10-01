@@ -724,3 +724,54 @@ describe("Star Rating: a UserControl (F15.2)", () => {
     expect(svc.workspaceSymbols().find((s) => s.name === "Rating")?.kind).toBe("usercontrol");
   });
 });
+
+describe("Star Rating: what a UserControl exposes (F15.3)", () => {
+  test("its event's e is typed; raise and its forwarded property resolve", async () => {
+    const p = await sample("star-rating.wrench");
+    const svc = serviceFor(p);
+    // The form's handler: e.source is a Rating, e.value a Num.
+    const value = cell(svc, p, "f_1", 'heard.text = "%(which): %(e.value)', "e.value");
+    expect(value.hover?.text).toBe("RatingChangedEvent.value: num");
+    const source = svc.resolve("f_1", "e.source", at(p, "f_1", "e.source == food", "e.source"));
+    expect(source?.type).toEqual({ kind: "class", name: "Rating" });
+    // Inside the UserControl, raise is the object model's.
+    const raise = cell(svc, p, "u_rating", 'raise("Changed"', "raise");
+    expect(raise.definition).toMatchObject({ kind: "declaration", className: "UserControl" });
+    // The forwarded colour is a member of Rating, typed by the row it forwards.
+    const color = svc.resolve("u_rating", "Forms.Form1.food.color", { line: 1, col: 1 });
+    expect(color?.type).toEqual({ kind: "class", name: "Color" });
+  });
+
+  test("an unannotated pair is a hint; a forward to a control that is gone, a warning", async () => {
+    const { userControlProblems } = await import("./language-provider.ts");
+    const p = await sample("star-rating.wrench");
+    const u = p.userControls[0]!;
+    const broken = {
+      ...p,
+      userControls: [
+        {
+          ...u,
+          doc: {
+            ...u.doc,
+            form: {
+              ...u.doc.form,
+              exposed: [
+                ...(u.doc.form.exposed ?? []),
+                { name: "gone", control: "c_x", prop: "text" },
+              ],
+            },
+            code: u.doc.code.replace(
+              "  stars_ {",
+              "  mood { _mood }\n  mood=(m) { _mood = m }\n\n  stars_ {",
+            ),
+          },
+        },
+      ],
+    };
+    expect(userControlProblems(p, u.id)).toEqual([]);
+    expect(userControlProblems(broken, u.id).map((d) => [d.code, d.severity])).toEqual([
+      ["unannotated-property", "info"],
+      ["dangling-forward", "warning"],
+    ]);
+  });
+});

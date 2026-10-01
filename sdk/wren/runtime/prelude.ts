@@ -69,7 +69,8 @@
 // behind the caller. It returns when the dialog unloads — with what it
 // passed to close(result), or null when the user closed its window.
 
-import type { FormDoc, MenuItemSpec } from "./form-model.ts";
+import type { FormDoc, MenuItemSpec, RaisedEvent } from "./form-model.ts";
+import { codeProperties } from "./controls/code-properties.ts";
 import type { ControlRegistry } from "./controls/registry.ts";
 import type { EventSpec } from "./controls/types.ts";
 import { Form as FormDesc } from "../generated/gui/form/Form.ts";
@@ -93,6 +94,17 @@ export interface PreludeForm {
   readonly menus?: readonly MenuItemSpec[];
   /** The handlers its base class raises (formHandlers); absent: none. */
   readonly handlers?: readonly BootHandler[];
+  /** A UserControl's own face (F15.3); absent for a form. */
+  readonly surface?: PreludeSurface;
+}
+
+/** What a UserControl's base class adds for the form that places it: a
+ *  getter/setter per forwarded property, the stored values of its code
+ *  properties, and one event class per event it raises. */
+export interface PreludeSurface {
+  readonly forwarded: readonly string[];
+  readonly codeProps: readonly string[];
+  readonly raises: readonly RaisedEvent[];
 }
 
 /** A project's forms as the prelude needs them. */
@@ -104,6 +116,15 @@ export function preludeForms(forms: readonly { readonly id: string; readonly doc
       controls: f.doc.controls,
       menus: f.doc.menus,
       handlers: formHandlers(f.doc),
+      ...(f.doc.form.userControl
+        ? {
+            surface: {
+              forwarded: (f.doc.form.exposed ?? []).map((e) => e.name),
+              codeProps: codeProperties(f.doc).rows.map((r) => r.key),
+              raises: f.doc.form.raises ?? [],
+            },
+          }
+        : {}),
     }),
   );
 }
@@ -334,6 +355,37 @@ class WrenchParts_ {
     __makers[docId] = fn
   }
   static make_(docId) { __makers[docId].call() }
+  // A forwarded property of UserControl fid: its control's value (F15.3).
+  static forward_(fid, name) { decode_(Host.callJSON("wrench.forward", [fid, name])) }
+  static forward_(fid, name, value) {
+    Host.callJSON("wrench.forward", [fid, name, encode_(value)])
+    return value
+  }
+  // A colour or font crosses as its text (what its row stores), tagged with
+  // its class so it comes back as one.
+  static encode_(v) {
+    if (v == null || v is Num || v is String || v is Bool || v is List || v is Map) return v
+    return v.toString
+  }
+  static decode_(v) {
+    if (v is Map && v.containsKey("kind_")) return Refs_.cls(v["kind_"]).parse(v["text"])
+    return v
+  }
+  // An event UserControl fid raises, to the form that placed it. While the
+  // form's stored values are applied (before any Load) nothing is raised:
+  // no handler could have run yet.
+  static raise_(fid, event, fields) {
+    if (__applying == true) return
+    if (!(fields is Map)) Fiber.abort("raise(event, fields): fields must be a Map.")
+    Host.callJSON("wrench.raise", [fid, event, fields])
+  }
+  static apply_(part, m) {
+    __applying = true
+    var fiber = Fiber.new { part.applyProps_(m) }
+    var error = fiber.try()
+    __applying = false
+    if (error != null) Fiber.abort(error)
+  }
 }
 // Wrench's lifecycle around the toolkit Form each designed form is (its run
 // class's show, showDialog, load, hide and close call these): the form's
@@ -352,6 +404,10 @@ class WrenchForm_ {
     var parts = WrenchHost_.form_(fid, "load")
     if (parts != null) {
       for (p in parts) WrenchForms_.addPart_(p[0], WrenchParts_.make_(p[1]))
+      // The form's stored values for each one's code properties (F15.3).
+      for (p in parts) {
+        if (p.count > 2 && p[2] != null) WrenchParts_.apply_(WrenchForms_.byId_(p[0]), p[2])
+      }
       for (p in parts) {
         var part = WrenchForms_.byId_(p[0])
         var was = WrenchHost_.enter_(p[0])
@@ -458,6 +514,7 @@ export function preludeSource(
         name: u.name,
         handlers: u.handlers ?? [],
         objects: formObjects(u),
+        surface: u.surface ?? { forwarded: [], codeProps: [], raises: [] },
       }),
     ),
   ];
@@ -596,7 +653,10 @@ export function runnableUserControlCode(code: string, name: string): string | nu
  *  form's, it has a getter per control on its surface and dispatches its
  *  handlers by name, but it is no window: each instance is embedded in the
  *  form that places it, and gets its run id there (WrenchForms_.addPart_). */
-export function userControlBaseSource(u: Omit<BootForm, "userConstructor">): string {
+export function userControlBaseSource(
+  u: Omit<BootForm, "userConstructor"> & { readonly surface: PreludeSurface },
+): string {
+  const { forwarded, codeProps, raises } = u.surface;
   const lines = [
     `class ${userControlBaseName(u.name)} {`,
     `  bind_(fid) { _fid = fid }`,
@@ -608,6 +668,26 @@ export function userControlBaseSource(u: Omit<BootForm, "userConstructor">): str
     `  controls { WrenchForm_.group_(fid_, null) }`,
     `  group(name) { WrenchForm_.group_(fid_, name) }`,
     ...u.objects.map((o) => `  ${o.name} { WrenchForms_.own_(this, ${wrenString(o.id)}) }`),
+    // Shown and enabled, as the form that placed it has it (F15.3).
+    ...["visible", "enabled"].flatMap((n) => [
+      `  ${n} { WrenchParts_.forward_(fid_, ${wrenString(n)}) }`,
+      `  ${n}=(value) { WrenchParts_.forward_(fid_, ${wrenString(n)}, value) }`,
+    ]),
+    // Its forwarded properties read and write one of its controls' (F15.3).
+    ...forwarded.flatMap((n) => [
+      `  ${n} { WrenchParts_.forward_(fid_, ${wrenString(n)}) }`,
+      `  ${n}=(value) { WrenchParts_.forward_(fid_, ${wrenString(n)}, value) }`,
+    ]),
+    // One of the events it declares, to the form that placed it.
+    `  raise(event, fields) { WrenchParts_.raise_(fid_, event, fields) }`,
+    `  raise(event) { WrenchParts_.raise_(fid_, event, {}) }`,
+    // The form's stored values for its code properties, through its setters.
+    "  applyProps_(m) {",
+    ...codeProps.map(
+      (n) =>
+        `    if (m.containsKey(${wrenString(n)})) this.${n} = WrenchParts_.decode_(m[${wrenString(n)}])`,
+    ),
+    "  }",
     "  raise_(method, args) {",
   ];
   for (const h of u.handlers) {
@@ -617,6 +697,21 @@ export function userControlBaseSource(u: Omit<BootForm, "userConstructor">): str
     );
   }
   lines.push("    return null", "  }", "}");
+  // Each event's e: its source (the UserControl) and the fields it carries.
+  for (const e of raises) {
+    const cls = `${u.name}${e.name}Event`;
+    lines.push(
+      `class ${cls} {`,
+      `  static fromMap_(m) { new_(m) }`,
+      `  construct new_(m) { _m = m }`,
+      `  source { WrenchForms_.byId_(_m["source"]["part_"]) }`,
+      ...e.params.map((p) => `  ${p.name} { _m[${wrenString(p.name)}] }`),
+      `  preventDefaultCalled_ { false }`,
+      `  toString { ${wrenString(cls)} }`,
+      `}`,
+      `Refs_.registerClass(${wrenString(cls)}, ${cls})`,
+    );
+  }
   return lines.join("\n");
 }
 
@@ -980,7 +1075,7 @@ export function eventObjects(
           samples: Object.fromEntries(
             type.events.map((e) => {
               const sample = type.sampleOf(e.name);
-              return [e.name, sample ? `${sample}(of ${c.type})` : null];
+              return [e.name, sample && !type.exactSample ? `${sample}(of ${c.type})` : sample];
             }),
           ),
         };

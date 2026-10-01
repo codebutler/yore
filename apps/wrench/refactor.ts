@@ -30,7 +30,8 @@ import {
   type LinkableHistory,
 } from "../../sdk/lib/history/linked.ts";
 import type { WrenLanguageService } from "../../sdk/wren/language/service.ts";
-import type { Position, RenamePlan, SymbolInfo } from "../../sdk/wren/language/types.ts";
+import type { Position, RenamePlan, SymbolInfo, TextEdit } from "../../sdk/wren/language/types.ts";
+import { userControlEventClass } from "../../sdk/wren/runtime/controls/user-control.ts";
 import { editorEdits } from "../../sdk/wren/language/edits.ts";
 import { menuById } from "../../sdk/wren/runtime/menu-model.ts";
 import { controlRef, parseControlRef } from "./language-provider.ts";
@@ -125,8 +126,54 @@ export function createWrenchRefactor(opts: WrenchRefactorOptions): WrenchRefacto
     return { ...fallback, order };
   }
 
-  function apply(plan: RenamePlan): string | null {
-    if (!plan.ok) return plan.error;
+  /** A UserControl renamed (F15.3): its event classes are named after it
+   *  (`RatingChangedEvent`), so every use of them follows in the same plan. */
+  function withEventClasses(plan: RenamePlan & { ok: true }): RenamePlan & { ok: true } {
+    if (plan.symbol.kind !== "class") return plan;
+    const unit = project.userControls
+      .get()
+      .find((u) => u.store.doc.get().form.name === plan.oldName);
+    const raises = unit?.store.doc.get().form.raises ?? [];
+    if (!raises.length) return plan;
+    const extra = new Map<string, TextEdit[]>();
+    for (const e of raises) {
+      const from = userControlEventClass(plan.oldName, e.name);
+      const to = userControlEventClass(plan.newName, e.name);
+      const found = opts.service().referencesOf({
+        key: `ext:class:${from}`,
+        name: from,
+        kind: "class",
+        fixed: null,
+      });
+      for (const r of found.references)
+        extra.set(r.unit, [
+          ...(extra.get(r.unit) ?? []),
+          { start: r.start, end: r.end, line: r.line, col: r.col, endCol: r.endCol, text: to },
+        ]);
+    }
+    if (!extra.size) return plan;
+    const units = new Map(plan.units.map((u) => [u.unit, u]));
+    for (const [id, edits] of extra) {
+      const had = units.get(id);
+      const before = had?.before ?? codeOf(id);
+      const all = [...(had?.edits ?? []), ...edits].sort((a, b) => a.start - b.start);
+      let after = before;
+      for (const edit of [...all].reverse())
+        after = after.slice(0, edit.start) + edit.text + after.slice(edit.end);
+      units.set(id, {
+        unit: id,
+        label: had?.label ?? project.storeOf(id)?.doc.get().form.name ?? id,
+        edits: all,
+        before,
+        after,
+      });
+    }
+    return { ...plan, units: [...units.values()] };
+  }
+
+  function apply(given: RenamePlan): string | null {
+    if (!given.ok) return given.error;
+    const plan = withEventClasses(given);
     if (project.readOnly.get()) return "This copy is read only until the host is back.";
     const designer = designerHalf(plan.symbol, plan.newName);
     if (designer && project.running.get())

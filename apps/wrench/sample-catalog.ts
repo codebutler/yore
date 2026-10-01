@@ -264,4 +264,10 @@ export const SAMPLES: readonly SampleEntry[] = [
     description: "Formatted letters: bold, italic, underline and lists, exported as a web page.",
     icon: "article",
   },
+  {
+    file: "ledger.wrench",
+    title: "Ledger",
+    description: "A budget in a Sheet: its formulas are worked out in Wren; exported as CSV.",
+    icon: "dollar",
+  },
 ];

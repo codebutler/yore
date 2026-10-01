@@ -97,6 +97,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "hashtag-wall.wrench",
     "hello.wrench",
     "jotter.wrench",
+    "ledger.wrench",
     "memo.wrench",
     "minesweeper.wrench",
     "note-to-self.wrench",
@@ -1418,6 +1419,62 @@ describe("Signature (an add-in, F12.3)", () => {
     expect(await sample.fire("signButton", "Click")).toBe(0);
     expect(String(sample.get("status", "text"))).toContain("There is no project at /nope.wrench.");
     sample.vm.dispose();
+  });
+});
+
+describe("Ledger (a Sheet document app, G7.5)", () => {
+  test("a new ledger is a budget; formulas are worked out in Wren; edits set the document", async () => {
+    const PATH = "/Home/Documents/Ledger/Home.ledger";
+    const files = new Map([[PATH, ""]]);
+    const sample = await run(loadProject("ledger.wrench"), { files, documentPath: PATH });
+    expect(sample.vm.errors()).toEqual([]);
+    const doc = sample.document()!;
+    // An empty file that is no draft stays empty.
+    expect(doc.value).toEqual({});
+    sample.vm.dispose();
+
+    const starter = {
+      A1: "Item",
+      B1: "Amount",
+      A2: "Rent",
+      B2: "1200",
+      A3: "Food",
+      B3: "450",
+      A6: "Total",
+      B6: "=SUM(B2:B5)",
+      C2: "=B2*12",
+      C3: "=AVERAGE(B2:B3) + c2/0",
+      D1: "=D1",
+    };
+    files.set(PATH, JSON.stringify(starter));
+    const ledger = await run(loadProject("ledger.wrench"), { files, documentPath: PATH });
+    expect(ledger.vm.errors()).toEqual([]);
+    expect(ledger.get("sheet", "editable")).toBe(true);
+    // What each cell shows, as Export ▸ CSV writes it: the formulas worked
+    // out in Wren, an error and a cycle said so.
+    expect(await ledger.exportAs("csv", starter)).toBe(
+      "Item,Amount,,#CYCLE\nRent,1200,14400,\nFood,450,#ERR,\n,,,\n,,,\nTotal,1650,,\n",
+    );
+    expect(ledger.get("status", "text")).toBe("Total $1,650.00");
+
+    // A cell typed: the document has it, and the total follows.
+    expect(
+      await ledger.fire("sheet", "CellCommit", { position: { col: 2, row: 4 }, text: "120" }),
+    ).toBe(0);
+    expect((ledger.document()!.value as Record<string, string>).B4).toBe("120");
+    expect(ledger.get("status", "text")).toBe("Total $1,770.00");
+    expect(JSON.parse(files.get(PATH)!).B4).toBe("120");
+
+    // Export ▸ CSV: what each cell shows.
+    const csv = await ledger.exportAs("csv", {
+      A1: "Item",
+      B1: "Amount",
+      A2: "Rent, flat",
+      B2: "5",
+      B3: "=B2*2",
+    });
+    expect(csv).toBe('Item,Amount\n"Rent, flat",5\n,10\n');
+    ledger.vm.dispose();
   });
 });
 

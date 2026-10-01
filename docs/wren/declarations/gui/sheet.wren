@@ -113,7 +113,7 @@ class SheetDocument {
   // The cells that have something in them, by address ("A1").
   cells as Map(of String, SheetCell)
 
-  // Column widths in pixels, by column number; others are the default.
+  // Column widths in pixels, by column letter ("A"); others are the default.
   cols as Map(of String, Num)
 
   // Row heights in pixels, by row number; others are the default.

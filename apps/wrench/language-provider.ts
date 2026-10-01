@@ -212,32 +212,47 @@ function userControlClass(): LangClass {
         params: [{ name: "name" }],
         returns: widgets,
       },
-      ...(["visible", "enabled"] as const).flatMap((n): LangMember[] => {
-        const about =
-          n === "visible"
-            ? "Whether it shows on the form that placed it (its Visible row there)."
-            : "Whether it takes clicks, keys and focus (its Enabled row there).";
-        return [
-          {
-            name: n,
-            kind: "getter",
-            isStatic: false,
-            display: n,
-            typed: `${n}: Bool`,
-            description: about,
-            returns: { kind: "class", name: "Bool" },
-          },
-          {
-            name: n,
-            kind: "setter",
-            isStatic: false,
-            display: `${n}=(value)`,
-            typed: `${n}=(value: Bool)`,
-            description: about,
-            params: [{ name: "value" }],
-          },
-        ];
-      }),
+      // The placing control's own members (prelude.ts PLACED_MEMBERS).
+      ...(
+        [
+          [
+            "visible",
+            "Bool",
+            "Whether it shows on the form that placed it (its Visible row there).",
+          ],
+          ["enabled", "Bool", "Whether it takes clicks, keys and focus (its Enabled row there)."],
+          [
+            "width",
+            "Num",
+            "Its width on the form that placed it, in pixels (its Width row there).",
+          ],
+          [
+            "height",
+            "Num",
+            "Its height on the form that placed it, in pixels (its Height row there).",
+          ],
+          ["tag", null, "A value of your own kept with it (its Tag row there)."],
+        ] as const
+      ).flatMap(([n, type, about]): LangMember[] => [
+        {
+          name: n,
+          kind: "getter",
+          isStatic: false,
+          display: n,
+          typed: `${n}: ${type ?? "any"}`,
+          description: about,
+          ...(type ? { returns: { kind: "class" as const, name: type } } : {}),
+        },
+        {
+          name: n,
+          kind: "setter",
+          isStatic: false,
+          display: `${n}=(value)`,
+          typed: `${n}=(value: ${type ?? "any"})`,
+          description: about,
+          params: [{ name: "value" }],
+        },
+      ]),
       {
         name: "raise",
         kind: "method",
@@ -491,6 +506,9 @@ export function wrenchLanguageProvider(
         inLibrary
           ? {}
           : { definition: { kind: "provider" as const, ref: controlRef(form.id, id) } };
+      // A UserControl's controls are its own (F15 Decision 6): only its
+      // class's code reaches them; a form reaches it through what it exposes.
+      const own = form.doc.form.userControl ? { private: true as const } : {};
       return [
         ...(form.doc.form.userControl ? [] : formRunMembers()),
         ...form.doc.controls.map((c): LangMember => {
@@ -504,6 +522,7 @@ export function wrenchLanguageProvider(
             description: controlDescription(c.type, c.name),
             returns: { kind: "class", name: type },
             ...controlDefinition(c.id),
+            ...own,
           };
         }),
         ...menuObjects(form.doc.menus).map(
@@ -516,6 +535,7 @@ export function wrenchLanguageProvider(
             description: menuDescription,
             returns: { kind: "class", name: "Menu" },
             ...controlDefinition(m.id),
+            ...own,
           }),
         ),
         // A UserControl's forwarded properties (F15.3), typed by the row of

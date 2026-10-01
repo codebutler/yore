@@ -160,7 +160,8 @@ import {
   type LibraryControls,
 } from "./controls/project-controls.ts";
 import {
-  SURFACE_PROPS,
+  PLACED_MEMBERS,
+  placedMember,
   codeValues,
   placedSurface,
   tagValue,
@@ -1066,13 +1067,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  it (`value` given). */
   function forwardPart(fid: string, name: string, value?: PropValue): JsonValue {
     const part = formById(fid);
-    // Its surface's own (Visible, Enabled): the placing control's.
-    if (SURFACE_PROPS.has(name)) {
+    // The placing control's own (Visible, Enabled, Width, Height, Tag).
+    if (PLACED_MEMBERS.includes(name)) {
       const placed = hostOfPart.get(fid);
       const c = placed && placed.host.view?.controls.get(placed.controlId);
       if (!c) throw new Error(`${part.form.name} is not on a loaded form.`);
-      if (value !== undefined) c.instance.set(name, value);
-      return c.instance.get(name);
+      return placedMember(c.instance, name, value as JsonValue | undefined);
     }
     const e = (part.doc.form.exposed ?? []).find((x) => x.name === name);
     const c = e && part.view?.controls.get(copyObjectId(fid, e.control));

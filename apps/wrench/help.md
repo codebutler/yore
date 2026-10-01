@@ -891,6 +891,54 @@ class Note is Form {
   launched while it runs, made as `Forms.<Name>` is (its `construct new()`
   runs, if it has one).
 
+## UserControls
+
+A UserControl is a control made of controls. Its surface is designed like
+a form, without a window around it. Each one a form places is an object of
+the UserControl's class, with its own controls and fields.
+
+- **Make one:** Project ▸ **Add UserControl**, or select controls on a
+  form and right-click ▸ **Make UserControl…** (below). It is listed under
+  **UserControls** in the Project Explorer, and its code is `class Rating
+  is UserControl { … }`.
+- **Place one:** the project's UserControls are in the Toolbox under the
+  project's name. Each one wears its own glyph, chosen in its **Icon** row
+  (select the surface itself). A new UserControl takes one that no other
+  UserControl of the project wears.
+- **Its face.** A form reaches a placed UserControl only through what the
+  UserControl gives it:
+  - **Exposed** (a row of the surface): `title = titleLabel.text`, one per
+    line. Each line forwards a property to one of its controls. The
+    designer previews it.
+  - **Code properties:** a getter and a setter whose parameter is
+    annotated (`value=(n as Num)`) get a Properties row on a placed one.
+    The form's value is set through the setter when the program starts,
+    before any Load. No code runs in the designer.
+  - **Raises** (a row of the surface): `Changed(value: num)`, one per line.
+    `raise("Changed", {"value": 3})` in its code raises one. A placed one
+    has an Events row for it, and its handler's `e` is a
+    `RatingChangedEvent` (`e.source` is the placed one, `e.value` the
+    field).
+  - **Methods:** its public methods are the placed one's.
+  - **The placing control's own:** `visible`, `enabled`, `width`, `height`
+    and `tag`, read and set from the form's code as on any control.
+- **Its controls are its own.** Inside the UserControl's class they are
+  members as on a form (`star1`, `this.score`). Code anywhere else cannot
+  reach them: `food.star1` on a form is marked as an error
+  (`private-member`), and completion offers them only inside. Wren itself
+  does not check this when the program runs, so expose what a form needs
+  instead.
+- **Make UserControl…** turns the selected controls (one container's) into
+  a new UserControl placed where they were, in one undo step. The handlers
+  wired to their events move with them when they use nothing the form
+  keeps. The form's code that reads or writes a moved control's property
+  goes through a forwarded property instead. A handler that also uses
+  something the form keeps, or a call to a moved control's method, stops
+  the command, which names it.
+- **Libraries and packs:** a library's UserControls, and those of the
+  packs in `Library/Wrench/Controls`, are in the Toolbox too (see
+  Libraries).
+
 ## Libraries
 
 A project uses another project's code by importing it, with Wren's own
@@ -1620,7 +1668,11 @@ through Wrench's own verbs), and **Jotter** (a document app: a window per
 History, Export ▸ Markdown, Web Page and PDF, and YoreLink sharing), and
 **Memo** (a rich-text document app: a RichTextEditor page whose HTML is the
 document, a toolbar of bold, italic, underline and lists that holds down what
-is on at the caret, and Export ▸ Web Page).
+is on at the caret, and Export ▸ Web Page), **Star Rating** (a UserControl
+placed twice, each keeping its own stars, raising Changed to the form),
+**Review Controls** (a Controls pack: Rating and Scale) and **Dinner Review**
+(places them from the pack; opening it puts the pack in
+`Library/Wrench/Controls` if it is not there yet).
 
 ## Panels
 

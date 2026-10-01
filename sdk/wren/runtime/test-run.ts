@@ -44,7 +44,8 @@ import { type AnyControlInstance, type PropValue } from "./controls/registry.ts"
 import { libraryControlsOf, projectControls, runControls } from "./controls/project-controls.ts";
 import type { JsonValue } from "../../std/json-value.ts";
 import {
-  SURFACE_PROPS,
+  PLACED_MEMBERS,
+  placedMember,
   codeValues,
   placedSurface,
   tagValue,
@@ -688,10 +689,9 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       // runtime.ts's forwardPart / raiseFromPart.
       "wrench.forward": json((fid: string, name: string, value?: PropValue) => {
         const part = forms.get(fid)!;
-        if (SURFACE_PROPS.has(name)) {
+        if (PLACED_MEMBERS.includes(name)) {
           const c = all.get(hostOfPart.get(fid)!.controlId)!;
-          if (value !== undefined) c.instance.set(name, value);
-          return c.instance.get(name);
+          return placedMember(c.instance, name, value as JsonValue | undefined);
         }
         const e = (part.doc.form.exposed ?? []).find((x) => x.name === name);
         const c = e && all.get(copyObjectId(fid, e.control));

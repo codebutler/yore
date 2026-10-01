@@ -1290,7 +1290,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const host = new Box().widthSizing("fill").heightSizing("fill");
     // Its canvases and picture boxes draw in the program's own thread.
     setWindowDrawing(host, vm?.drawing ?? null);
-    view.attach(host);
+    // A wallpaper or screensaver lets the desktop show where it draws nothing.
+    view.attach(host, { seeThrough: desktop.kind !== "game" });
     f.layer = mountDesktopLayer(host, { kind: desktop.kind, onExit: desktop.onExit });
     f.hidden = false;
     host.onResize(({ id, width, height }) => {

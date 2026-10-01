@@ -6904,10 +6904,21 @@ The running program: the one making the call — a Wrench project, a Scribe scri
 
 ## Screen (service, import "system/screen")
 
-The desktop a program runs on: how big it is.
+The desktop a program runs on: how big it is, the grid it is laid out on, and what stands on it — the windows, the taskbar and the icons a wallpaper draws around.
 
 - `static width()` → `system/screen.Screen.width` — `width() as Num`. The desktop's width, in pixels.
 - `static height()` → `system/screen.Screen.height` — `height() as Num`. The desktop's height, in pixels.
+- `static cell()` → `system/screen.Screen.cell` — `cell() as Int`. The size of one cell of the desktop's grid, in pixels.
+- `static obstacles()` → `system/screen.Screen.obstacles` — `obstacles() as List(of ScreenRect)`. What stands on the desktop now: every window that is not minimized, the taskbar and the desktop's icons, as rectangles.
+
+## ScreenRect (value, import "system/screen")
+
+A rectangle on the desktop, in pixels from its top-left corner.
+
+- `left` — `left as Num`. Its left edge, in pixels from the desktop's left.
+- `top` — `top as Num`. Its top edge, in pixels from the desktop's top.
+- `width` — `width as Num`. How wide it is, in pixels.
+- `height` — `height as Num`. How tall it is, in pixels.
 
 ## Screensaver (service, import "system/screensaver")
 

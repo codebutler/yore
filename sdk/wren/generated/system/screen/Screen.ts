@@ -3,11 +3,13 @@
 
 import { defineService, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { ScreenRect } from "./ScreenRect.ts";
 
 export const Screen = defineService("Screen", {
   module: "system/screen",
   wire: "system/screen.Screen",
-  description: "The desktop a program runs on: how big it is.",
+  description:
+    "The desktop a program runs on: how big it is, the grid it is laid out on, and what stands on it — the windows, the taskbar and the icons a wallpaper draws around.",
   docs: '```wren\nimport "system/screen" for Screen\nSystem.print(Screen.width() >= 0) //> true\n```',
   methods: {
     width: method({}, t.num, "The desktop's width, in pixels.", {
@@ -16,5 +18,16 @@ export const Screen = defineService("Screen", {
     height: method({}, t.num, "The desktop's height, in pixels.", {
       docs: '```wren\nimport "system/screen" for Screen\nSystem.print(Screen.height() >= 0) //> true\n```',
     }),
+    cell: method({}, t.int, "The size of one cell of the desktop's grid, in pixels.", {
+      docs: 'Windows snap to it and the desktop\'s blueprint lines are drawn on it, so a\nwallpaper that keeps to it lines up with everything else.\n\n```wren\nimport "system/screen" for Screen\nSystem.print(Screen.cell()) //> 10\n```',
+    }),
+    obstacles: method(
+      {},
+      t.list(t.value(ScreenRect)),
+      "What stands on the desktop now: every window that is not minimized, the taskbar and the desktop's icons, as rectangles.",
+      {
+        docs: 'Ask when you need it (a wallpaper asks before each step of its\nsimulation): the user moves windows at any time.\n\n```wren\nimport "system/screen" for Screen\nfor (r in Screen.obstacles()) System.print("%(r.left),%(r.top) %(r.width)x%(r.height)")\nSystem.print(Screen.obstacles() is List) //> true\n```',
+      },
+    ),
   },
 });

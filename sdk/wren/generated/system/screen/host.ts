@@ -7,5 +7,13 @@ import * as D from "./index.ts";
 
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
-  implement(D.Screen, { width: (_a, _c) => M.width(), height: (_a, _c) => M.height() }),
+  implement(D.Screen, {
+    width: (_a, _c) => M.width(),
+    height: (_a, _c) => M.height(),
+    cell: (_a, _c) => M.cell(),
+    obstacles: (_a, _c) => {
+      const r = M.obstacles();
+      return [...r];
+    },
+  }),
 ];

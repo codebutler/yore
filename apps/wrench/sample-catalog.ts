@@ -113,6 +113,18 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "gamepad",
   },
   {
+    file: "life.wrench",
+    title: "Life",
+    description: "A wallpaper: the Game of Life behind the windows, walls of living cells.",
+    icon: "bug",
+  },
+  {
+    file: "warp.wrench",
+    title: "Warp",
+    description: "A screensaver: stars stream out of the middle of the screen.",
+    icon: "moon",
+  },
+  {
     file: "bouncing-shapes.wrench",
     title: "Bouncing Shapes",
     description: "A Canvas animates: Update moves the balls, Paint draws every frame.",

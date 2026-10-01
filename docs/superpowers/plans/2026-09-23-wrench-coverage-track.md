@@ -1682,6 +1682,18 @@ through the form, not `Exports`:** `exportSvg` needs a mounted canvas, and
 row "Save as SVG…" (a document-menu extra row) writes `canvas.exportSvg()`.
 A window-aware export would let the document menu's Export ▸ SVG do it.
 
+**As built (G7.8, Flashcards).** The player only, as decided: a deck
+(one key per card, `"c3": {q, a, n}`, so G7.3 shares it card by card) is
+edited with plain controls, and a `Slide` plays a stack made from it
+(`Deck.stack`: a question card with a "Show answer" button, then its answer
+with "Next card"). In the window (`mode = "present"`) and full screen
+(`startPresentation`), every button reports `onPlayLink` with its object
+id and the program decides where to go (`activeCard` /
+`navigatePresentation`); `onPlayStop` ends a presentation. Save as PDF… (a
+document-menu row from the form's menu) writes `exportPdf`'s bytes with
+`Files.writeBlob`. No authoring surface (`SlideObjectView`,
+`SlidePaintLayer`): after the release.
+
 **Deliberately not in G7.**
 - `DocumentTabs` (a tabbed multi-document window) is G2 Decision 6: a
   made document app is one window per document here.

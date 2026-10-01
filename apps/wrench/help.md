@@ -1726,6 +1726,9 @@ a VectorCanvas: draw a rectangle or an ellipse, place a text and edit it in
 place, drag to move, Delete to remove, each one Undo step; the document
 menu's Save as SVG… writes the canvas's SVG), **Star Rating** (a UserControl
 placed twice, each keeping its own stars, raising Changed to the form),
+**Flashcards** (a deck of questions and answers edited in a list,
+played by a Slide in the window or presented full screen: each card's
+button asks the program where to go; Save as PDF…),
 **Ledger** (a budget in a Sheet: a JSON document of what was typed in
 each cell, its formulas, `=SUM(B2:B5)` and the like, worked out by a Wren
 module, shared cell by cell, exported as CSV), **Review Controls** (a

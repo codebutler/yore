@@ -1249,7 +1249,11 @@ scene members.
     was a false positive**, like fancytext: `entry.view.canvas` is a
     `VectorCanvas`.
 12. **Continuously animated or real-time — highest risk, last.** `apps/
-    atlas/map-canvas.ts` (pan/zoom tile rendering), `apps/amp/amp-window.ts`
+    atlas/map-canvas.ts` (pan/zoom tile rendering — **done in 12c**: the page
+    keeps the datasets, projection and tile streaming and posts each draw as
+    a list of steps in screen pixels, `map-frame.ts`; the map's painter
+    worker replays them and places the city labels, since only it can
+    measure text), `apps/amp/amp-window.ts`
     + `apps/amp/sequencer.ts` (the audio-reactive visualizer and
     per-track sequencer — four call sites, one app, do together), `apps/
     chopper/chopper-window.ts` (the real-time multiplayer battlefield **and**
@@ -1281,6 +1285,10 @@ scene members.
     **12a done:** Cam's ASCII filter is a closed camera-surface op,
     `textGrid`, so `CanvasCameraSurface.scene` is gone; Pinball and Glider
     draw in painter workers (Glider's back wall is `Gradient.halftone`).
+    **12b done:** Amp's visualizer draws in a painter worker that keeps the
+    waveform trail (the page posts each frame's analyser reading; the bars'
+    falling peaks stay on the page); the sequencer is static rectangles, so
+    a `VectorCanvas` (a path per track).
 13. **Give design time a drawing thread, before the delete.** Batch 9 ported
     `Shape`/`Line` (`sdk/gui/internal/widgets/drawn.ts`) to PictureBox's own
     dual-route pattern: a `PictureCommand[]` picture in a program's drawing

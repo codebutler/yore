@@ -2564,7 +2564,13 @@ function applyInteractions(
         if (width > 0 && height > 0)
           tree.events({ type: "resize", id: attachment.id, width, height });
       };
-      emit();
+      // The first sample waits for a microtask, not this call: this runs
+      // inside the toolkit's flush, and a resize handler that claims a
+      // surface and then commands it (a painting Canvas handing its surface
+      // to a worker) needs its own patch applied first, which a nested flush
+      // cannot do. Emitting here broke every desktop toy game whose host
+      // measured its new layer (G5).
+      queueMicrotask(emit);
       requestAnimationFrame(emit);
     } else tree.resizeObserver.unobserve(attachment.element);
   }

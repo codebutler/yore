@@ -37,7 +37,7 @@ export function create() {
       driver = createPinballDriver(view.stageHost, {
         setScore: (n) => view.setScore(n),
         setBalls: (text) => view.setBalls(text),
-        isActive: () => window.showing.get(),
+        isActive: () => window.isShowing(),
       });
       return view;
     },

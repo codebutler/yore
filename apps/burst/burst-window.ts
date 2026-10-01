@@ -207,7 +207,9 @@ export function createBurstDriver(
     .onVectorDoubleClick((click) => onDoubleClick(entry, click))
     .onTextEdit((edit) => onTextEdit(entry, edit));
 
-  entry.win.onKey((e) => onKey(entry, e));
+  entry.win.onKey((e) => {
+    if (onKey(entry, e)) e.consume();
+  });
 
   const ready = (async () => {
     await loadDoc(entry);

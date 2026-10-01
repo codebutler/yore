@@ -3,16 +3,16 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Button } from "./Button.ts";
+import { Button } from "../toolkit/Button.ts";
 import { Color } from "../../std/color/Color.ts";
 import { ColorChange } from "./ColorChange.ts";
 import { ColorPickerOpenEvent } from "./ColorPickerOpenEvent.ts";
 
 export const ColorPicker = defineClass("ColorPicker", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.ColorPicker",
+  module: "gui/values",
+  wire: "gui/values.ColorPicker",
   description: "The trigger: a swatch button that opens a `ColorPickerPanel` beneath itself.",
-  docs: 'A drop-in for the browser\'s native colour field it replaced — give it the\nsame `w`/`h` that field had and it occupies the same box. Every report\narrives through `onChange`; callers that only want the final value filter on\n`phase === "commit"`.\n\n```wren\nimport "gui/toolkit" for ColorPicker\nimport "std/color" for Color\nvar ink = ColorPicker.new(Color.accent)\nink.onChange {|e|\n  if (e.phase == "commit") System.print(e.value)\n}\n```',
+  docs: 'A drop-in for the browser\'s native colour field it replaced — give it the\nsame `w`/`h` that field had and it occupies the same box. Every report\narrives through `onChange`; callers that only want the final value filter on\n`phase === "commit"`.\n\n```wren\nimport "gui/values" for ColorPicker\nimport "std/color" for Color\nvar ink = ColorPicker.new(Color.accent)\nink.onChange {|e|\n  if (e.phase == "commit") System.print(e.value)\n}\n```',
   extends: Button,
   constructors: {
     new: ctor(

@@ -381,30 +381,34 @@ export async function openFiler(path = "/"): Promise<unknown> {
   win.onKey((key) => {
     if ((key.meta || key.ctrl) && !key.shift && !key.alt && (key.key === "f" || key.key === "F")) {
       view!.findVisible.set(true);
-      return true;
+      key.consume();
+      return;
     }
-    if (key.inText) return false;
+    if (key.inText) return;
     if (key.key === "Enter" && !key.meta && !key.ctrl && !key.alt && !key.shift) {
       const entry = selectedEntry();
       if (entry) {
         void openEntryTile(entry);
-        return true;
+        key.consume();
+        return;
       }
-      return false;
+      return;
     }
     if (key.key === " " && !key.meta && !key.ctrl && !key.alt && !key.shift) {
       if (isQuickLookOpen()) {
         closeQuickLook();
-        return true;
+        key.consume();
+        return;
       }
       const p = selectedPath();
-      if (!p) return false;
+      if (!p) return;
       vfsStat(p)
         .then((entry) => {
           if (entry) openQuickLook(entry);
         })
         .catch(() => {});
-      return true;
+      key.consume();
+      return;
     }
     const consumed =
       folderView?.handleArrowKey({
@@ -423,7 +427,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
           })
           .catch(() => {});
     }
-    return consumed;
+    if (consumed) key.consume();
   });
 
   // When the current folder's inode is removed entirely, walk up to the

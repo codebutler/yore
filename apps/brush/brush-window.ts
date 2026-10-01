@@ -531,24 +531,27 @@ export function createBrushDriver(wrap: Artboard, entry: BrushEntry): BrushDrive
   // The semantic Window already owns the active-window key route. Adapt its
   // narrower key value to Brush's shared history sample without crossing back
   // to a native event or an opaque DOM handle.
-  entry.win.onKey((k) =>
-    onKey({
-      kind: "down",
-      key: k.key,
-      code: "",
-      keyCode: 0,
-      location: 0,
-      repeat: false,
-      shift: k.shift,
-      alt: k.alt,
-      ctrl: k.ctrl,
-      meta: k.meta,
-      inText: k.inText,
-      composing: false,
-      preventDefault: k.preventDefault,
-      consume: k.preventDefault,
-    }),
-  );
+  entry.win.onKey((k) => {
+    if (
+      onKey({
+        kind: "down",
+        key: k.key,
+        code: "",
+        keyCode: 0,
+        location: 0,
+        repeat: false,
+        shift: k.shift,
+        alt: k.alt,
+        ctrl: k.ctrl,
+        meta: k.meta,
+        inText: k.inText,
+        composing: false,
+        preventDefault: k.preventDefault,
+        consume: k.preventDefault,
+      })
+    )
+      k.consume();
+  });
 
   const ready = (async () => {
     if (!entry.isPeer) await loadInto();

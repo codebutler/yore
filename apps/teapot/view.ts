@@ -68,7 +68,7 @@ function teapotView(cx: ViewCx, opts: TeapotViewOpts): TeapotViewHandle {
     root,
     canvas,
     onSuspendedChange: (fn) => {
-      root.own(effect(() => fn(root.suspended.get())));
+      root.own(effect(() => fn(root.isSuspended())));
     },
     setError: (message) => {
       if (message === null) {

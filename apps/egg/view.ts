@@ -50,9 +50,9 @@ function eggView(cx: ViewCx): Omit<EggView, "dispose"> & { root: Window } {
 
   cx.window.onKey((event) => {
     const action = actionForKey(event);
-    if (!action) return false;
+    if (!action) return;
     activate(action);
-    return true;
+    event.consume();
   });
 
   const stopRender = () => {

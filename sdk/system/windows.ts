@@ -33,6 +33,7 @@ import { getWindowClosePrompt } from "./windows/internal/window-policy-state.ts"
 import { windowEffects } from "../platform/renderer/window-effects.ts";
 import type { WindowEffectsHost, WindowEffectRect } from "../platform/renderer/window-effects.ts";
 import type { Window } from "../gui/toolkit.ts";
+import { setWindowFrameGeometry } from "../gui/internal/widgets/window.ts";
 
 const FADE_MS = 150;
 export const SHOW_HIDE_MS = 500;
@@ -505,8 +506,8 @@ function restoreWindowRect(win: WindowHandle): void {
     width: null,
     height: null,
   };
-  const semanticWindow = requiredSemanticWindow(win);
-  semanticWindow.setGeometry(rect);
+  // The rect may hold percentages of the desktop: the frame-length route.
+  setWindowFrameGeometry(requiredSemanticWindow(win), rect);
   animationState(win).preMaxRect = null;
 }
 

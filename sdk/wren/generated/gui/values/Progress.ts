@@ -3,11 +3,11 @@
 
 import { ctor, defineClass, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Widget } from "./Widget.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const Progress = defineClass("Progress", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.Progress",
+  module: "gui/values",
+  wire: "gui/values.Progress",
   description:
     "A progress bar: how much of a task is done, or an animated bar when that is unknown.",
   docs: "",

@@ -5,8 +5,8 @@ import { classRef, defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 
 export const ColorPickerOpenEvent = defineValue("ColorPickerOpenEvent", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.ColorPickerOpenEvent",
+  module: "gui/values",
+  wire: "gui/values.ColorPickerOpenEvent",
   description: "What a ColorPicker's Open event carries.",
   docs: "",
   typeParams: [{ name: "T", bound: "ColorPicker" }],

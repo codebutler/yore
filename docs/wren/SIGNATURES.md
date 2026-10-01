@@ -2857,69 +2857,6 @@ A run of code inside text, in the monospace face; `chip()` gives it a tinted box
 - `static new(_)` (Wren) — `new(parts as String or Run or List(of String or Run))`. Makes inline code from its text (or runs).
 - `chip()` → `gui/toolkit.InlineCode.chip` — `chip()`. Draws it in a small tinted, bordered box.
 
-## Progress (class is Widget, import "gui/toolkit")
-
-A progress bar: how much of a task is done, or an animated bar when that is unknown.
-
-- `static new()` (Wren) — `new()`. Makes a progress bar at a value out of max (null: unknown, animated).
-- `static new(_)` (Wren) — `new(value as Num)`. Makes a progress bar at a value out of max (null: unknown, animated).
-- `static new(_,_)` (Wren) — `new(value as Num, max as Num)`. Makes a progress bar at a value out of max (null: unknown, animated).
-- `value` (Wren) — `value as Num or Null`. Sets how much is done, between min and max (null: unknown, animated).
-- `value=(_)` (Wren) — `value=(value as Num)`. Sets how much is done, between min and max (null: unknown, animated).
-- `min` (Wren) — `min as Num`. Sets the value that means none done (0 by default).
-- `min=(_)` (Wren) — `min=(value as Num)`. Sets the value that means none done (0 by default).
-- `max` (Wren) — `max as Num`. Sets the value that means all done.
-- `max=(_)` (Wren) — `max=(value as Num)`. Sets the value that means all done.
-- `value()` → `gui/toolkit.Progress.value` — `value()`. Sets how much is done, between min and max (null: unknown, animated).
-- `value(_)` → `gui/toolkit.Progress.value` — `value(value as Num)`. Sets how much is done, between min and max (null: unknown, animated).
-- `min(_)` → `gui/toolkit.Progress.min` — `min(value as Num)`. Sets the value that means none done (0 by default).
-- `getMin()` → `gui/toolkit.Progress.getMin` — `getMin() as Num`. The value that means none done.
-- `max(_)` → `gui/toolkit.Progress.max` — `max(value as Num)`. Sets the value that means all done.
-- `getMax()` → `gui/toolkit.Progress.getMax` — `getMax() as Num`. The value that means all done.
-- `bindValue(_)` (Wren) — `bindValue(signal as Signal(of Num) or Computed(of Num) or (Fn() as Num))`. Follows a signal with how much is done.
-- `chunky()` → `gui/toolkit.Progress.chunky` — `chunky()`. Draws the bar as chunky blocks.
-- `fraction(_)` → `gui/toolkit.Progress.fraction` — `fraction(value as Num)`. Sets how much is done as a fraction, from 0 to 1.
-- `isIndeterminate()` → `gui/toolkit.Progress.isIndeterminate` — `isIndeterminate() as Bool`. Whether how much is done is unknown.
-- `getValue()` → `gui/toolkit.Progress.getValue` — `getValue() as Num`. How much is done, between min and max (min while unknown).
-
-## Slider (class is Widget, import "gui/toolkit")
-
-A slider: the user drags its thumb (or uses the arrow keys) to pick a number in a range.
-
-- `static new()` (Wren) — `new()`. Makes a slider at a value, between min and max, moving in steps of step.
-- `static new(_)` (Wren) — `new(valueOrOpts as Num or NumericRange)`. Makes a slider at a value, between min and max, moving in steps of step.
-- `static new(_,_)` (Wren) — `new(valueOrOpts as Num or NumericRange, min as Num)`. Makes a slider at a value, between min and max, moving in steps of step.
-- `static new(_,_,_)` (Wren) — `new(valueOrOpts as Num or NumericRange, min as Num, max as Num)`. Makes a slider at a value, between min and max, moving in steps of step.
-- `static new(_,_,_,_)` (Wren) — `new(valueOrOpts as Num or NumericRange, min as Num, max as Num, step as Num)`. Makes a slider at a value, between min and max, moving in steps of step.
-- `pageStep` (Wren) — `pageStep as Num`. How far PageUp/PageDown move the value (a scroll bar's LargeChange). Omitted, a page is a tenth of the range.
-- `pageStep=(_)` (Wren) — `pageStep=(value as Num)`. How far PageUp/PageDown move the value (a scroll bar's LargeChange). Omitted, a page is a tenth of the range.
-- `orientation` (Wren) — `orientation as "horizontal" or "vertical"`. Sets which way the track runs: "horizontal" or "vertical" (min at the bottom).
-- `orientation=(_)` (Wren) — `orientation=(value as "horizontal" or "vertical")`. Sets which way the track runs: "horizontal" or "vertical" (min at the bottom).
-- `min` (Wren) — `min as Num`. Sets the smallest value.
-- `min=(_)` (Wren) — `min=(value as Num)`. Sets the smallest value.
-- `max` (Wren) — `max as Num`. Sets the largest value.
-- `max=(_)` (Wren) — `max=(value as Num)`. Sets the largest value.
-- `step` (Wren) — `step as Num`. Sets how far one arrow key moves the value.
-- `step=(_)` (Wren) — `step=(value as Num)`. Sets how far one arrow key moves the value.
-- `value` (Wren) — `value as Num`. Moves the thumb to a value.
-- `value=(_)` (Wren) — `value=(value as Num)`. Moves the thumb to a value.
-- `vertical()` → `gui/toolkit.Slider.vertical` — `vertical()`. Stand the slider up: the track runs bottom (min) to top (max). The declared axis is shared state — renderers realize genuinely vertical geometry, hit testing and focus from it — and it is announced as `aria-orientation`. Keys mean the same in both axes (Up/Right increase, Down/Left decrease, PageUp/PageDown, Home/End).
-- `vertical(_)` → `gui/toolkit.Slider.vertical` — `vertical(on as Bool)`. Stand the slider up: the track runs bottom (min) to top (max). The declared axis is shared state — renderers realize genuinely vertical geometry, hit testing and focus from it — and it is announced as `aria-orientation`. Keys mean the same in both axes (Up/Right increase, Down/Left decrease, PageUp/PageDown, Home/End).
-- `pageStep(_)` → `gui/toolkit.Slider.pageStep` — `pageStep(step as Num)`. How far PageUp/PageDown move the value (a scroll bar's LargeChange). Omitted, a page is a tenth of the range.
-- `orientation(_)` → `gui/toolkit.Slider.orientation` — `orientation(orientation as "horizontal" or "vertical")`. Sets which way the track runs: "horizontal" or "vertical" (min at the bottom).
-- `getOrientation()` → `gui/toolkit.Slider.getOrientation` — `getOrientation() as "horizontal" or "vertical"`. Which way the track runs.
-- `min(_)` → `gui/toolkit.Slider.min` — `min(value as Num)`. Sets the smallest value.
-- `getMin()` → `gui/toolkit.Slider.getMin` — `getMin() as Num`. The smallest value.
-- `max(_)` → `gui/toolkit.Slider.max` — `max(value as Num)`. Sets the largest value.
-- `getMax()` → `gui/toolkit.Slider.getMax` — `getMax() as Num`. The largest value.
-- `step(_)` → `gui/toolkit.Slider.step` — `step(value as Num)`. Sets how far one arrow key moves the value.
-- `getStep()` → `gui/toolkit.Slider.getStep` — `getStep() as Num`. How far one arrow key moves the value.
-- `getPageStep()` → `gui/toolkit.Slider.getPageStep` — `getPageStep() as Num`. How far PageUp/PageDown move the value (a tenth of the range where none was set).
-- `value(_)` → `gui/toolkit.Slider.value` — `value(value as Num)`. Moves the thumb to a value.
-- `getValue()` → `gui/toolkit.Slider.getValue` — `getValue() as Num`. The value the slider shows.
-- `bindValue(_)` (Wren) — `bindValue(signal as Signal(of Num) or Computed(of Num) or (Fn() as Num))`. Follows a signal with the slider's value.
-- `onInput(_)` → `gui/toolkit.Slider.onInput` — `onInput(fn as Fn(SliderInputEvent))`. The user moved the thumb: the new value.
-
 ## Widget (class is WidgetNode, import "gui/toolkit")
 
 The base of every widget: its text, children, layout, colours and input events.
@@ -3563,44 +3500,6 @@ How a widget looks in one of its states: a background, a colour, a border, an ou
 - `underline(_)` → `gui/toolkit.Style.underline` — `underline(color as Color)`. Underlines the text (in `color`, or the text's own).
 - `cursor(_)` → `gui/toolkit.Style.cursor` — `cursor(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize")`. Sets the pointer's shape over the widget ("pointer", "text", "move"…).
 
-## ColorPicker (class is Button, import "gui/toolkit")
-
-The trigger: a swatch button that opens a `ColorPickerPanel` beneath itself.
-
-- `static new()` (Wren) — `new()`. A swatch showing `value` (black by default).
-- `static new(_)` (Wren) — `new(value as Color)`. A swatch showing `value` (black by default).
-- `value` (Wren) — `value as Color`. Set the colour the swatch shows. Reports nothing.
-- `value=(_)` (Wren) — `value=(value as Color)`. Set the colour the swatch shows. Reports nothing.
-- `value(_)` → `gui/toolkit.ColorPicker.value` — `value(color as Color)`. Set the colour the swatch shows. Reports nothing.
-- `bindValue(_)` (Wren) — `bindValue(signal as Signal(of Color) or Computed(of Color) or (Fn() as Color))`. Follows a signal with the colour the swatch shows (`value`).
-- `getValue()` → `gui/toolkit.ColorPicker.getValue` — `getValue() as Color`. The colour the swatch shows.
-- `isOpen()` → `gui/toolkit.ColorPicker.isOpen` — `isOpen() as Bool`. Whether its panel is open.
-- `close()` → `gui/toolkit.ColorPicker.close` — `close()`. Closes its panel (as a cancel, when one is open).
-- `toggle()` → `gui/toolkit.ColorPicker.toggle` — `toggle()`. Opens its panel, or closes it when open (under `anchor`, or the swatch).
-- `toggle(_)` → `gui/toolkit.ColorPicker.toggle` — `toggle(anchor as ScreenBounds)`. Opens its panel, or closes it when open (under `anchor`, or the swatch).
-- `open()` → `gui/toolkit.ColorPicker.open` — `open()`. Opens its panel under `anchor` (the swatch by default).
-- `open(_)` → `gui/toolkit.ColorPicker.open` — `open(anchor as ScreenBounds)`. Opens its panel under `anchor` (the swatch by default).
-- `onChange(_)` → `gui/toolkit.ColorPicker.onChange` — `onChange(fn as Fn(ColorChange))`. A colour was previewed, committed or cancelled in the open panel.
-- `onOpen(_)` → `gui/toolkit.ColorPicker.onOpen` — `onOpen(fn as Fn(ColorPickerOpenEvent))`. Fires as the popover opens, before any colour is reported. A caller that must capture host state the popover is about to disturb — Page saves its editor selection, which focus moving into the panel would otherwise collapse — hangs it here.
-
-## ColorPickerPanel (class is Box, import "gui/toolkit")
-
-The picker body: palette grid, theme row, recents, a hex field and the "Different in dark mode" split.
-
-- `static new()` (Wren) — `new()`. A panel open on `options.value`.
-- `static new(_)` (Wren) — `new(options as ColorPickerPanelOptions)`. A panel open on `options.value`.
-- `initialValue` → `gui/toolkit.ColorPickerPanel.initialValue` — `initialValue as Color (read-only)`. The value the panel opened with — what `cancel` restores.
-- `settled` → `gui/toolkit.ColorPickerPanel.settled` — `settled as Bool (read-only)`. True once this panel has reported a `commit` or a `cancel`; the popover host reads it so a dismissal after a commit is not also a cancel.
-- `currentValue()` → `gui/toolkit.ColorPickerPanel.currentValue` — `currentValue() as Color`. The live provisional value.
-- `isSplit()` → `gui/toolkit.ColorPickerPanel.isSplit` — `isSplit() as Bool`. Whether the colour is split into light and dark halves.
-- `activeHalf()` → `gui/toolkit.ColorPickerPanel.activeHalf` — `activeHalf() as "light" or "dark"`. The half the hex field and the palette edit while split.
-- `setSplit(_)` → `gui/toolkit.ColorPickerPanel.setSplit` — `setSplit(on as Bool)`. Split the colour into light and dark halves (both starting at the hex it paints now), or join it back into the active half's hex. Previews.
-- `editHalf(_)` → `gui/toolkit.ColorPickerPanel.editHalf` — `editHalf(half as "light" or "dark")`. Choose which half the hex field and the palette edit while split.
-- `moveFocus(_)` → `gui/toolkit.ColorPickerPanel.moveFocus` — `moveFocus(direction as "left" or "right" or "up" or "down")`. Move the roving grid cursor and preview what it lands on. Value-only: no widget crosses the boundary, the cursor is an index into the model.
-- `activateFocus()` → `gui/toolkit.ColorPickerPanel.activateFocus` — `activateFocus()`. Commit whatever the cursor — or the hex field — currently holds.
-- `cancel()` → `gui/toolkit.ColorPickerPanel.cancel` — `cancel()`. Abandon the gesture: report the opening value once, and only once.
-- `onChange(_)` → `gui/toolkit.ColorPickerPanel.onChange` — `onChange(fn as Fn(ColorChange))`. A colour was previewed, committed or cancelled.
-
 ## Paragraph (class is Widget, import "gui/toolkit")
 
 A paragraph of text.
@@ -3738,11 +3637,50 @@ The semantic application window: the program-facing content root, plus the typed
 - `menu(_)` → `gui/toolkit.Window.menu` — `menu(menu as Menu)`. Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.
 - `getMenu()` → `gui/toolkit.Window.getMenu` — `getMenu() as Menu or Null`. The window's titlebar menu, or null.
 - `show()` → `gui/toolkit.Window.show` — `show()`. Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was. Given a lifetime (a script's, supplied for it), the window closes when the lifetime ends. Its canvases paint in that program's drawing thread (supplied for it).
+- `isShowing()` → `gui/toolkit.Window.isShowing` — `isShowing() as Bool`. Whether the window is showing on the desktop. Read in a computed or an effect, it is followed: the computed runs again when the window shows or hides.
+- `isSuspended()` → `gui/toolkit.Window.isSuspended` — `isSuspended() as Bool`. Whether nobody can see the window: minimized, on another virtual desktop, hidden, or not shown yet. The toolkit's version of xdg-toplevel's `suspended` state, for work the DISPLAY does not already pace — a simulation tick, a poll, a self-paced render worker. A display-paced worker surface needs nothing here: its frame callbacks simply stop (`Canvas.onWorkerFrameDue`). Followed like `isShowing`.
+- `name()` → `gui/toolkit.Window.name` — `name() as String`. The window's name: unique among the program's windows, and what it is found by.
+- `label()` → `gui/toolkit.Window.label` — `label() as String`. The window's label: how lists of windows (the taskbar's, Butler's) name it.
+- `app()` → `gui/toolkit.Window.app` — `app() as String or Null`. The id of the app the window belongs to, or null for one no app owns.
+- `canClose()` → `gui/toolkit.Window.canClose` — `canClose() as Bool`. Whether the user can close the window (it has a close button).
+- `canMinimize()` → `gui/toolkit.Window.canMinimize` — `canMinimize() as Bool`. Whether the user can minimize the window.
+- `canMaximize()` → `gui/toolkit.Window.canMaximize` — `canMaximize() as Bool`. Whether the user can maximize the window.
+- `icon()` → `gui/toolkit.Window.icon` — `icon() as String or Null`. The window's icon: a `px-` glyph name, or null for its app's.
+- `taskLabel()` → `gui/toolkit.Window.taskLabel` — `taskLabel() as String or Null`. What the window's taskbar button says, or null for its title.
+- `attention()` → `gui/toolkit.Window.attention` — `attention() as Bool`. Whether the window is asking for attention (its taskbar button pulses).
+- `isMaximized()` → `gui/toolkit.Window.isMaximized` — `isMaximized() as Bool`. Whether the window is maximized.
+- `frame()` → `gui/toolkit.Window.frame` — `frame() as WindowFrameRect`. The window frame's place and size on the desktop, in pixels.
+- `setGeometryPersistenceKey()` → `gui/toolkit.Window.setGeometryPersistenceKey` — `setGeometryPersistenceKey()`. Sets the key the desktop remembers the window's place and size under (null: the window's name). Windows that share a key reopen where the last one was.
+- `setGeometryPersistenceKey(_)` → `gui/toolkit.Window.setGeometryPersistenceKey` — `setGeometryPersistenceKey(key as String)`. Sets the key the desktop remembers the window's place and size under (null: the window's name). Windows that share a key reopen where the last one was.
 - `isActive()` → `gui/toolkit.Window.isActive` — `isActive() as Bool`. Whether this is the window the user is working in.
+- `isClosed()` → `gui/toolkit.Window.isClosed` — `isClosed() as Bool`. Whether the window was closed (a window not yet shown is not).
 - `isMinimized()` → `gui/toolkit.Window.isMinimized` — `isMinimized() as Bool`. Whether the window is minimized to the taskbar.
+- `setHeight(_)` → `gui/toolkit.Window.setHeight` — `setHeight(height as Num)`. Sets the frame's height in pixels, keeping its width.
+- `moveTo(_,_)` → `gui/toolkit.Window.moveTo` — `moveTo(left as Num, top as Num)`. Moves the frame's top-left corner to left, top, sliding there over durationMs (0: at once).
+- `moveTo(_,_,_)` → `gui/toolkit.Window.moveTo` — `moveTo(left as Num, top as Num, durationMs as Num)`. Moves the frame's top-left corner to left, top, sliding there over durationMs (0: at once).
+- `appearance(_)` → `gui/toolkit.Window.appearance` — `appearance(appearance as WindowFrameAppearance)`. Sets how the window's frame and taskbar button look and stack: its group, whether it draws its own title bar, its icon and taskbar label. A field left out stays as it is.
+- `setIcon()` → `gui/toolkit.Window.setIcon` — `setIcon()`. Sets the window's icon: a `px-` glyph name, or null for its app's.
+- `setIcon(_)` → `gui/toolkit.Window.setIcon` — `setIcon(icon as String)`. Sets the window's icon: a `px-` glyph name, or null for its app's.
+- `setTaskLabel()` → `gui/toolkit.Window.setTaskLabel` — `setTaskLabel()`. Sets what the window's taskbar button says (null: its title).
+- `setTaskLabel(_)` → `gui/toolkit.Window.setTaskLabel` — `setTaskLabel(label as String)`. Sets what the window's taskbar button says (null: its title).
+- `owner()` → `gui/toolkit.Window.owner` — `owner()`. Keeps this window above `owner`, hidden while it is minimized and closed with it (null: no owner). In Wren `owner()` takes no argument: the owner is the program's own window.
+- `detach()` → `gui/toolkit.Window.detach` — `detach()`. Takes the window off the desktop for good, without asking.
+- `setPaperAppearance(_)` → `gui/toolkit.Window.setPaperAppearance` — `setPaperAppearance(appearance as WindowFramePaperAppearance)`. Sets the paper a `paperSkin` window is drawn on: its colour's id and palette (null: none).
+- `paperColorId()` → `gui/toolkit.Window.paperColorId` — `paperColorId() as String or Null`. The id of the window's paper colour, or null when it has none.
+- `isPinned()` → `gui/toolkit.Window.isPinned` — `isPinned() as Bool`. Whether the window is pinned to the desktop (it stays put, under the others, off the taskbar).
+- `setPinned(_)` → `gui/toolkit.Window.setPinned` — `setPinned(pinned as Bool)`. Pins the window to the desktop (true) or lets it go (false).
 - `setVisibility(_)` → `gui/toolkit.Window.setVisibility` — `setVisibility(visible as Bool)`. Shows (true) or hides (false) the window, keeping it.
+- `setGeometry(_)` → `gui/toolkit.Window.setGeometry` — `setGeometry(geometry as WindowGeometry)`. Moves and sizes the window frame, in pixels; a field left out stays as it is.
 - `setBodySize(_,_)` → `gui/toolkit.Window.setBodySize` — `setBodySize(width as Num, height as Num)`. Sizes the window so its content area is width × height pixels.
+- `sizeToContent(_,_,_)` → `gui/toolkit.Window.sizeToContent` — `sizeToContent(target as Widget, width as Num, height as Num)`. Size the frame so `target` — a descendant widget of this window — measures exactly width × height.
+- `setActive(_)` → `gui/toolkit.Window.setActive` — `setActive(active as Bool)`. Makes the window the active one (true), or not (false).
+- `paperSkin()` → `gui/toolkit.Window.paperSkin` — `paperSkin()`. Draws the window as a sheet of paper (a sticky note's look); its colour is `setPaperAppearance`'s.
 - `onCloseRequest(_)` → `gui/toolkit.Window.onCloseRequest` — `onCloseRequest(fn as Fn(WindowCloseRequestEvent))`. Takes over the close box: pressing it calls the handler instead of closing the window, which stays until the handler closes it (a form runs its Unload first). The latest handler wins. Set it before the window is shown.
+- `onShowingChange(_)` → `gui/toolkit.Window.onShowingChange` — `onShowingChange(fn as Fn(WindowShowingChangeEvent))`. The window started (true) or stopped (false) showing on the desktop.
+- `onSuspendedChange(_)` → `gui/toolkit.Window.onSuspendedChange` — `onSuspendedChange(fn as Fn(WindowSuspendedChangeEvent))`. Nobody can see the window any more (true), or somebody can again (false).
+- `onKey(_)` → `gui/toolkit.Window.onKey` — `onKey(fn as Fn(WindowKeySample))`. Hears every key pressed while the window is active, before its content does; `consume()` takes the key. null removes the handler. A view's `cx.bindKeys` keymap is usually what you want; this is the raw hook.
+- `onGeometryChange(_)` → `gui/toolkit.Window.onGeometryChange` — `onGeometryChange(fn as Fn(WindowFrameRect))`. The user finished moving or resizing the window: its new place and size.
+- `onContextMenu(_)` → `gui/toolkit.Window.onContextMenu` — `onContextMenu(fn as Fn(WindowContextSample))`. The user right-clicked the window's frame: where; `preventDefault()` keeps the desktop's menu away.
 
 ## Menu (class, import "gui/toolkit")
 
@@ -4213,20 +4151,47 @@ A key stroke in a text field: the key, its code, and the modifier keys held.
 - `preventDefault()` (Wren) — `preventDefault()`. Stops what the key does by default (typing the character, a shortcut). From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
 - `consume()` (Wren) — `consume()`. Stops the key reaching the widgets around this one. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
 
-## ColorChange (value, import "gui/toolkit")
-
-One immutable colour report.
-
-- `value` — `value as Color`. The colour.
-- `phase` — `phase as "preview" or "commit" or "cancel"`. `preview` while choosing, `commit` when chosen, `cancel` (with the opening colour) when dismissed.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
 ## PageSetup (value, import "gui/toolkit")
 
 The page a window's prints start from (`Window.pageSetup`).
 
 - `orientation` — `orientation as "portrait" or "landscape" or Null`. Portrait (the default) or landscape.
 - `margin` — `margin as "normal" or "narrow" or "none" or Null`. The page margin: the browser's normal one, narrow, or none.
+
+## WindowKeySample (value, import "gui/toolkit")
+
+A key pressed while the window is active (`Window.onKey`).
+
+- `key` — `key as String`. The key's value ("a", "Enter", "ArrowUp").
+- `code` — `code as String`. The physical key ("KeyF"), for a chord whose `key` a modifier changes (⌥⇧F types "Ï" on a Mac).
+- `ctrl` — `ctrl as Bool`. Whether Control was held.
+- `meta` — `meta as Bool`. Whether Meta (Command) was held.
+- `alt` — `alt as Bool`. Whether Alt (Option) was held.
+- `shift` — `shift as Bool`. Whether Shift was held.
+- `inText` — `inText as Bool`. Whether the focus is in a text field.
+- `inLocalControl` — `inLocalControl as Bool`. Whether the focus is in a control that uses the key itself (a list's arrows).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+- `preventDefault()` (Wren) — `preventDefault()`. Stops what the key does by default in the page. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
+- `consume()` (Wren) — `consume()`. Keeps the key from the window's content: the handler took it. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
+
+## WindowFrameRect (value, import "gui/toolkit")
+
+A window frame's place and size on the desktop, in pixels.
+
+- `left` — `left as Num`. The frame's left edge.
+- `top` — `top as Num`. The frame's top edge.
+- `width` — `width as Num`. The frame's width.
+- `height` — `height as Num`. The frame's height.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## WindowContextSample (value, import "gui/toolkit")
+
+A right-click on the window's frame (`Window.onContextMenu`): where, on the page.
+
+- `clientX` — `clientX as Num`. The pointer's x on the page.
+- `clientY` — `clientY as Num`. The pointer's y on the page.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+- `preventDefault()` (Wren) — `preventDefault()`. Stops the desktop's own menu for the click. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
 
 ## ListboxRowSample (value, import "gui/toolkit")
 
@@ -4255,13 +4220,6 @@ A row of a quick-open palette was picked.
 
 What a FieldGroup's Submit event carries.
 
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## SliderInputEvent (value, import "gui/toolkit")
-
-What a Slider's Input event carries.
-
-- `value` — `value as Num`. The user moved the thumb: the new value.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## WidgetLinkEvent (value, import "gui/toolkit")
@@ -4420,12 +4378,6 @@ What a TextControl's BlurValue event carries.
 - `value` — `value as String`. The field lost the focus: its text.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
-## ColorPickerOpenEvent (value, import "gui/toolkit")
-
-What a ColorPicker's Open event carries.
-
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
 ## SearchFieldInputEvent (value, import "gui/toolkit")
 
 What a SearchField's Input event carries.
@@ -4457,6 +4409,20 @@ What a TabbedPane's Change event carries.
 
 What a Window's CloseRequest event carries.
 
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## WindowShowingChangeEvent (value, import "gui/toolkit")
+
+What a Window's ShowingChange event carries.
+
+- `showing` — `showing as Bool`. The window started (true) or stopped (false) showing on the desktop.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## WindowSuspendedChangeEvent (value, import "gui/toolkit")
+
+What a Window's SuspendedChange event carries.
+
+- `suspended` — `suspended as Bool`. Nobody can see the window any more (true), or somebody can again (false).
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## MenuOpenEvent (value, import "gui/toolkit")
@@ -4976,6 +4942,128 @@ What a DocumentTabs's Adopt event carries.
 What a DocumentTabs's Activate event carries.
 
 - `id` — `id as String`. The user put a tab in front (a press, Enter or the » menu). Reported after its pane is shown — the moment an engine or editor can measure and focus itself.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## Progress (class is Widget, import "gui/values")
+
+A progress bar: how much of a task is done, or an animated bar when that is unknown.
+
+- `static new()` (Wren) — `new()`. Makes a progress bar at a value out of max (null: unknown, animated).
+- `static new(_)` (Wren) — `new(value as Num)`. Makes a progress bar at a value out of max (null: unknown, animated).
+- `static new(_,_)` (Wren) — `new(value as Num, max as Num)`. Makes a progress bar at a value out of max (null: unknown, animated).
+- `value` (Wren) — `value as Num or Null`. Sets how much is done, between min and max (null: unknown, animated).
+- `value=(_)` (Wren) — `value=(value as Num)`. Sets how much is done, between min and max (null: unknown, animated).
+- `min` (Wren) — `min as Num`. Sets the value that means none done (0 by default).
+- `min=(_)` (Wren) — `min=(value as Num)`. Sets the value that means none done (0 by default).
+- `max` (Wren) — `max as Num`. Sets the value that means all done.
+- `max=(_)` (Wren) — `max=(value as Num)`. Sets the value that means all done.
+- `value()` → `gui/values.Progress.value` — `value()`. Sets how much is done, between min and max (null: unknown, animated).
+- `value(_)` → `gui/values.Progress.value` — `value(value as Num)`. Sets how much is done, between min and max (null: unknown, animated).
+- `min(_)` → `gui/values.Progress.min` — `min(value as Num)`. Sets the value that means none done (0 by default).
+- `getMin()` → `gui/values.Progress.getMin` — `getMin() as Num`. The value that means none done.
+- `max(_)` → `gui/values.Progress.max` — `max(value as Num)`. Sets the value that means all done.
+- `getMax()` → `gui/values.Progress.getMax` — `getMax() as Num`. The value that means all done.
+- `bindValue(_)` (Wren) — `bindValue(signal as Signal(of Num) or Computed(of Num) or (Fn() as Num))`. Follows a signal with how much is done.
+- `chunky()` → `gui/values.Progress.chunky` — `chunky()`. Draws the bar as chunky blocks.
+- `fraction(_)` → `gui/values.Progress.fraction` — `fraction(value as Num)`. Sets how much is done as a fraction, from 0 to 1.
+- `isIndeterminate()` → `gui/values.Progress.isIndeterminate` — `isIndeterminate() as Bool`. Whether how much is done is unknown.
+- `getValue()` → `gui/values.Progress.getValue` — `getValue() as Num`. How much is done, between min and max (min while unknown).
+
+## Slider (class is Widget, import "gui/values")
+
+A slider: the user drags its thumb (or uses the arrow keys) to pick a number in a range.
+
+- `static new()` (Wren) — `new()`. Makes a slider at a value, between min and max, moving in steps of step.
+- `static new(_)` (Wren) — `new(valueOrOpts as Num or NumericRange)`. Makes a slider at a value, between min and max, moving in steps of step.
+- `static new(_,_)` (Wren) — `new(valueOrOpts as Num or NumericRange, min as Num)`. Makes a slider at a value, between min and max, moving in steps of step.
+- `static new(_,_,_)` (Wren) — `new(valueOrOpts as Num or NumericRange, min as Num, max as Num)`. Makes a slider at a value, between min and max, moving in steps of step.
+- `static new(_,_,_,_)` (Wren) — `new(valueOrOpts as Num or NumericRange, min as Num, max as Num, step as Num)`. Makes a slider at a value, between min and max, moving in steps of step.
+- `pageStep` (Wren) — `pageStep as Num`. How far PageUp/PageDown move the value (a scroll bar's LargeChange). Omitted, a page is a tenth of the range.
+- `pageStep=(_)` (Wren) — `pageStep=(value as Num)`. How far PageUp/PageDown move the value (a scroll bar's LargeChange). Omitted, a page is a tenth of the range.
+- `orientation` (Wren) — `orientation as "horizontal" or "vertical"`. Sets which way the track runs: "horizontal" or "vertical" (min at the bottom).
+- `orientation=(_)` (Wren) — `orientation=(value as "horizontal" or "vertical")`. Sets which way the track runs: "horizontal" or "vertical" (min at the bottom).
+- `min` (Wren) — `min as Num`. Sets the smallest value.
+- `min=(_)` (Wren) — `min=(value as Num)`. Sets the smallest value.
+- `max` (Wren) — `max as Num`. Sets the largest value.
+- `max=(_)` (Wren) — `max=(value as Num)`. Sets the largest value.
+- `step` (Wren) — `step as Num`. Sets how far one arrow key moves the value.
+- `step=(_)` (Wren) — `step=(value as Num)`. Sets how far one arrow key moves the value.
+- `value` (Wren) — `value as Num`. Moves the thumb to a value.
+- `value=(_)` (Wren) — `value=(value as Num)`. Moves the thumb to a value.
+- `vertical()` → `gui/values.Slider.vertical` — `vertical()`. Stand the slider up: the track runs bottom (min) to top (max). The declared axis is shared state — renderers realize genuinely vertical geometry, hit testing and focus from it — and it is announced as `aria-orientation`. Keys mean the same in both axes (Up/Right increase, Down/Left decrease, PageUp/PageDown, Home/End).
+- `vertical(_)` → `gui/values.Slider.vertical` — `vertical(on as Bool)`. Stand the slider up: the track runs bottom (min) to top (max). The declared axis is shared state — renderers realize genuinely vertical geometry, hit testing and focus from it — and it is announced as `aria-orientation`. Keys mean the same in both axes (Up/Right increase, Down/Left decrease, PageUp/PageDown, Home/End).
+- `pageStep(_)` → `gui/values.Slider.pageStep` — `pageStep(step as Num)`. How far PageUp/PageDown move the value (a scroll bar's LargeChange). Omitted, a page is a tenth of the range.
+- `orientation(_)` → `gui/values.Slider.orientation` — `orientation(orientation as "horizontal" or "vertical")`. Sets which way the track runs: "horizontal" or "vertical" (min at the bottom).
+- `getOrientation()` → `gui/values.Slider.getOrientation` — `getOrientation() as "horizontal" or "vertical"`. Which way the track runs.
+- `min(_)` → `gui/values.Slider.min` — `min(value as Num)`. Sets the smallest value.
+- `getMin()` → `gui/values.Slider.getMin` — `getMin() as Num`. The smallest value.
+- `max(_)` → `gui/values.Slider.max` — `max(value as Num)`. Sets the largest value.
+- `getMax()` → `gui/values.Slider.getMax` — `getMax() as Num`. The largest value.
+- `step(_)` → `gui/values.Slider.step` — `step(value as Num)`. Sets how far one arrow key moves the value.
+- `getStep()` → `gui/values.Slider.getStep` — `getStep() as Num`. How far one arrow key moves the value.
+- `getPageStep()` → `gui/values.Slider.getPageStep` — `getPageStep() as Num`. How far PageUp/PageDown move the value (a tenth of the range where none was set).
+- `value(_)` → `gui/values.Slider.value` — `value(value as Num)`. Moves the thumb to a value.
+- `getValue()` → `gui/values.Slider.getValue` — `getValue() as Num`. The value the slider shows.
+- `bindValue(_)` (Wren) — `bindValue(signal as Signal(of Num) or Computed(of Num) or (Fn() as Num))`. Follows a signal with the slider's value.
+- `onInput(_)` → `gui/values.Slider.onInput` — `onInput(fn as Fn(SliderInputEvent))`. The user moved the thumb: the new value.
+
+## ColorPicker (class is Button, import "gui/values")
+
+The trigger: a swatch button that opens a `ColorPickerPanel` beneath itself.
+
+- `static new()` (Wren) — `new()`. A swatch showing `value` (black by default).
+- `static new(_)` (Wren) — `new(value as Color)`. A swatch showing `value` (black by default).
+- `value` (Wren) — `value as Color`. Set the colour the swatch shows. Reports nothing.
+- `value=(_)` (Wren) — `value=(value as Color)`. Set the colour the swatch shows. Reports nothing.
+- `value(_)` → `gui/values.ColorPicker.value` — `value(color as Color)`. Set the colour the swatch shows. Reports nothing.
+- `bindValue(_)` (Wren) — `bindValue(signal as Signal(of Color) or Computed(of Color) or (Fn() as Color))`. Follows a signal with the colour the swatch shows (`value`).
+- `getValue()` → `gui/values.ColorPicker.getValue` — `getValue() as Color`. The colour the swatch shows.
+- `isOpen()` → `gui/values.ColorPicker.isOpen` — `isOpen() as Bool`. Whether its panel is open.
+- `close()` → `gui/values.ColorPicker.close` — `close()`. Closes its panel (as a cancel, when one is open).
+- `toggle()` → `gui/values.ColorPicker.toggle` — `toggle()`. Opens its panel, or closes it when open (under `anchor`, or the swatch).
+- `toggle(_)` → `gui/values.ColorPicker.toggle` — `toggle(anchor as ScreenBounds)`. Opens its panel, or closes it when open (under `anchor`, or the swatch).
+- `open()` → `gui/values.ColorPicker.open` — `open()`. Opens its panel under `anchor` (the swatch by default).
+- `open(_)` → `gui/values.ColorPicker.open` — `open(anchor as ScreenBounds)`. Opens its panel under `anchor` (the swatch by default).
+- `onChange(_)` → `gui/values.ColorPicker.onChange` — `onChange(fn as Fn(ColorChange))`. A colour was previewed, committed or cancelled in the open panel.
+- `onOpen(_)` → `gui/values.ColorPicker.onOpen` — `onOpen(fn as Fn(ColorPickerOpenEvent))`. Fires as the popover opens, before any colour is reported. A caller that must capture host state the popover is about to disturb — Page saves its editor selection, which focus moving into the panel would otherwise collapse — hangs it here.
+
+## ColorPickerPanel (class is Box, import "gui/values")
+
+The picker body: palette grid, theme row, recents, a hex field and the "Different in dark mode" split.
+
+- `static new()` (Wren) — `new()`. A panel open on `options.value`.
+- `static new(_)` (Wren) — `new(options as ColorPickerPanelOptions)`. A panel open on `options.value`.
+- `initialValue` → `gui/values.ColorPickerPanel.initialValue` — `initialValue as Color (read-only)`. The value the panel opened with — what `cancel` restores.
+- `settled` → `gui/values.ColorPickerPanel.settled` — `settled as Bool (read-only)`. True once this panel has reported a `commit` or a `cancel`; the popover host reads it so a dismissal after a commit is not also a cancel.
+- `currentValue()` → `gui/values.ColorPickerPanel.currentValue` — `currentValue() as Color`. The live provisional value.
+- `isSplit()` → `gui/values.ColorPickerPanel.isSplit` — `isSplit() as Bool`. Whether the colour is split into light and dark halves.
+- `activeHalf()` → `gui/values.ColorPickerPanel.activeHalf` — `activeHalf() as "light" or "dark"`. The half the hex field and the palette edit while split.
+- `setSplit(_)` → `gui/values.ColorPickerPanel.setSplit` — `setSplit(on as Bool)`. Split the colour into light and dark halves (both starting at the hex it paints now), or join it back into the active half's hex. Previews.
+- `editHalf(_)` → `gui/values.ColorPickerPanel.editHalf` — `editHalf(half as "light" or "dark")`. Choose which half the hex field and the palette edit while split.
+- `moveFocus(_)` → `gui/values.ColorPickerPanel.moveFocus` — `moveFocus(direction as "left" or "right" or "up" or "down")`. Move the roving grid cursor and preview what it lands on. Value-only: no widget crosses the boundary, the cursor is an index into the model.
+- `activateFocus()` → `gui/values.ColorPickerPanel.activateFocus` — `activateFocus()`. Commit whatever the cursor — or the hex field — currently holds.
+- `cancel()` → `gui/values.ColorPickerPanel.cancel` — `cancel()`. Abandon the gesture: report the opening value once, and only once.
+- `onChange(_)` → `gui/values.ColorPickerPanel.onChange` — `onChange(fn as Fn(ColorChange))`. A colour was previewed, committed or cancelled.
+
+## ColorChange (value, import "gui/values")
+
+One immutable colour report.
+
+- `value` — `value as Color`. The colour.
+- `phase` — `phase as "preview" or "commit" or "cancel"`. `preview` while choosing, `commit` when chosen, `cancel` (with the opening colour) when dismissed.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SliderInputEvent (value, import "gui/values")
+
+What a Slider's Input event carries.
+
+- `value` — `value as Num`. The user moved the thumb: the new value.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## ColorPickerOpenEvent (value, import "gui/values")
+
+What a ColorPicker's Open event carries.
+
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## VectorCanvas (class is Widget, import "gui/vector")

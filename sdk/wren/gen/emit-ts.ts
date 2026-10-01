@@ -648,7 +648,12 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
           return `(${plain} as S_${t.union.ts}${t.optional ? " | undefined" : ""})`;
         }
         cx.helpers.add("compact");
-        if (!coded(t, cx)) return `compact(${e})`;
+        // A list field may be a TypeScript tuple (RgbColor's rgb), which a
+        // Wren List cannot claim to be: hand the record over as its type.
+        if (!coded(t, cx))
+          return t.fields.some((f) => f.type.k === "list")
+            ? `(compact(${e}) as never)`
+            : `compact(${e})`;
         const conv = t.fields
           // A required `any` is kept even when null (compact would drop it).
           .filter(

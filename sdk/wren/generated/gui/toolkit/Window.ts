@@ -9,6 +9,11 @@ import { PageSetup } from "./PageSetup.ts";
 import { Widget } from "./Widget.ts";
 import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
 import { WindowCloseRequestEvent } from "./WindowCloseRequestEvent.ts";
+import { WindowContextSample } from "./WindowContextSample.ts";
+import { WindowFrameRect } from "./WindowFrameRect.ts";
+import { WindowKeySample } from "./WindowKeySample.ts";
+import { WindowShowingChangeEvent } from "./WindowShowingChangeEvent.ts";
+import { WindowSuspendedChangeEvent } from "./WindowSuspendedChangeEvent.ts";
 
 export const Window = defineClass("Window", {
   module: "gui/toolkit",
@@ -191,12 +196,178 @@ export const Window = defineClass("Window", {
         docs: '```wren\nimport "gui/toolkit" for Window, Label\nWindow.new().title("Hello").setBodySize(240, 80).children([Label.new("Hi!")]).show()\n```',
       },
     ),
+    isShowing: method(
+      {},
+      t.bool,
+      "Whether the window is showing on the desktop. Read in a computed or an effect, it is followed: the computed runs again when the window shows or hides.",
+    ),
+    isSuspended: method(
+      {},
+      t.bool,
+      "Whether nobody can see the window: minimized, on another virtual desktop, hidden, or not shown yet. The toolkit's version of xdg-toplevel's `suspended` state, for work the DISPLAY does not already pace — a simulation tick, a poll, a self-paced render worker. A display-paced worker surface needs nothing here: its frame callbacks simply stop (`Canvas.onWorkerFrameDue`). Followed like `isShowing`.",
+    ),
+    name: method(
+      {},
+      t.string,
+      "The window's name: unique among the program's windows, and what it is found by.",
+    ),
+    label: method(
+      {},
+      t.string,
+      "The window's label: how lists of windows (the taskbar's, Butler's) name it.",
+    ),
+    app: method(
+      {},
+      t.optional(t.string),
+      "The id of the app the window belongs to, or null for one no app owns.",
+    ),
+    canClose: method({}, t.bool, "Whether the user can close the window (it has a close button)."),
+    canMinimize: method({}, t.bool, "Whether the user can minimize the window."),
+    canMaximize: method({}, t.bool, "Whether the user can maximize the window."),
+    icon: method(
+      {},
+      t.optional(t.string),
+      "The window's icon: a `px-` glyph name, or null for its app's.",
+    ),
+    taskLabel: method(
+      {},
+      t.optional(t.string),
+      "What the window's taskbar button says, or null for its title.",
+    ),
+    attention: method(
+      {},
+      t.bool,
+      "Whether the window is asking for attention (its taskbar button pulses).",
+    ),
+    isMaximized: method({}, t.bool, "Whether the window is maximized."),
+    frame: method(
+      {},
+      t.value(WindowFrameRect),
+      "The window frame's place and size on the desktop, in pixels.",
+    ),
+    setGeometryPersistenceKey: method(
+      { key: t.optional(t.string) },
+      t.void,
+      "Sets the key the desktop remembers the window's place and size under (null: the window's name). Windows that share a key reopen where the last one was.",
+      { fluent: true },
+    ),
     isActive: method({}, t.bool, "Whether this is the window the user is working in."),
+    isClosed: method({}, t.bool, "Whether the window was closed (a window not yet shown is not)."),
     isMinimized: method({}, t.bool, "Whether the window is minimized to the taskbar."),
+    setHeight: method(
+      { height: t.num },
+      t.void,
+      "Sets the frame's height in pixels, keeping its width.",
+      { fluent: true },
+    ),
+    moveTo: method(
+      { left: t.num, top: t.num, durationMs: t.optional(t.num) },
+      t.void,
+      "Moves the frame's top-left corner to left, top, sliding there over durationMs (0: at once).",
+    ),
+    appearance: method(
+      {
+        appearance: t.record(
+          {
+            clientDecorated: t.optional(t.bool),
+            independentStack: t.optional(t.bool),
+            detached: t.optional(t.bool),
+            group: t.optional(t.string),
+            groupLead: t.optional(t.bool),
+            independentClose: t.optional(t.bool),
+            mobileClusterSeparator: t.optional(t.enum(["subtle", "strong"])),
+            icon: t.optional(t.string),
+            iconImage: t.optional(t.string),
+            taskLabel: t.optional(t.string),
+          },
+          "WindowFrameAppearance",
+        ),
+      },
+      t.void,
+      "Sets how the window's frame and taskbar button look and stack: its group, whether it draws its own title bar, its icon and taskbar label. A field left out stays as it is.",
+      { fluent: true },
+    ),
+    setIcon: method(
+      { icon: t.optional(t.string) },
+      t.void,
+      "Sets the window's icon: a `px-` glyph name, or null for its app's.",
+      { fluent: true },
+    ),
+    setTaskLabel: method(
+      { label: t.optional(t.string) },
+      t.void,
+      "Sets what the window's taskbar button says (null: its title).",
+      { fluent: true },
+    ),
+    owner: method(
+      {},
+      t.void,
+      "Keeps this window above `owner`, hidden while it is minimized and closed with it (null: no owner). In Wren `owner()` takes no argument: the owner is the program's own window.",
+      { fluent: true },
+    ),
+    detach: method({}, t.void, "Takes the window off the desktop for good, without asking.", {
+      fluent: true,
+    }),
+    setPaperAppearance: method(
+      {
+        appearance: t.record(
+          {
+            colorId: t.optional(t.string),
+            palette: t.record(
+              {
+                accent: t.record({ rgb: t.list(t.num), opacity: t.num }, "RgbColor"),
+                paper: t.record({ rgb: t.list(t.num), opacity: t.num }, "RgbColor"),
+                ink: t.record({ rgb: t.list(t.num), opacity: t.num }, "RgbColor"),
+                lineColor: t.record({ rgb: t.list(t.num), opacity: t.num }, "RgbColor"),
+                thumb: t.record({ rgb: t.list(t.num), opacity: t.num }, "RgbColor"),
+              },
+              "WindowFramePaperPalette",
+            ),
+          },
+          "WindowFramePaperAppearance",
+        ),
+      },
+      t.void,
+      "Sets the paper a `paperSkin` window is drawn on: its colour's id and palette (null: none).",
+      { fluent: true },
+    ),
+    paperColorId: method(
+      {},
+      t.optional(t.string),
+      "The id of the window's paper colour, or null when it has none.",
+    ),
+    isPinned: method(
+      {},
+      t.bool,
+      "Whether the window is pinned to the desktop (it stays put, under the others, off the taskbar).",
+    ),
+    setPinned: method(
+      { pinned: t.bool },
+      t.void,
+      "Pins the window to the desktop (true) or lets it go (false).",
+      { fluent: true },
+    ),
     setVisibility: method(
       { visible: t.bool },
       t.void,
       "Shows (true) or hides (false) the window, keeping it.",
+      { fluent: true },
+    ),
+    setGeometry: method(
+      {
+        geometry: t.record(
+          {
+            left: t.optional(t.num),
+            top: t.optional(t.num),
+            width: t.optional(t.num),
+            height: t.optional(t.num),
+            zIndex: t.optional(t.num),
+          },
+          "WindowGeometry",
+        ),
+      },
+      t.void,
+      "Moves and sizes the window frame, in pixels; a field left out stays as it is.",
       { fluent: true },
     ),
     setBodySize: method(
@@ -205,11 +376,52 @@ export const Window = defineClass("Window", {
       "Sizes the window so its content area is width × height pixels.",
       { fluent: true },
     ),
+    sizeToContent: method(
+      { target: t.handle(Widget), width: t.num, height: t.num },
+      t.void,
+      "Size the frame so `target` — a descendant widget of this window — measures exactly width × height.",
+      {
+        fluent: true,
+        docs: '`setBodySize` is the special case where the target is the whole body. Use\nthis one when a fixed-size picture lives BELOW the body root, under bands\nthe app itself composes (a play bar, a toolbar + statusbar): everything\nbetween the frame edge and the target — window chrome AND those sibling\nbands — is measured here, never assumed. Hand-added `+16`/`+44` allowances\nare what this replaces; they silently rot when either side changes.\n\nBest effort: converges in one pass for the usual "fixed bands + one\nflexible target" layout, and settles at the closest realizable frame when\na resize floor or the target\'s own minimum prevents an exact fit.',
+      },
+    ),
+    setActive: method(
+      { active: t.bool },
+      t.void,
+      "Makes the window the active one (true), or not (false).",
+      { fluent: true },
+    ),
+    paperSkin: method(
+      {},
+      t.void,
+      "Draws the window as a sheet of paper (a sticky note's look); its colour is `setPaperAppearance`'s.",
+      { fluent: true },
+    ),
   },
   events: {
     CloseRequest: event(
       { e: t.value(WindowCloseRequestEvent) },
       "Takes over the close box: pressing it calls the handler instead of closing the window, which stays until the handler closes it (a form runs its Unload first). The latest handler wins. Set it before the window is shown.",
+    ),
+    ShowingChange: event(
+      { e: t.value(WindowShowingChangeEvent) },
+      "The window started (true) or stopped (false) showing on the desktop.",
+    ),
+    SuspendedChange: event(
+      { e: t.value(WindowSuspendedChangeEvent) },
+      "Nobody can see the window any more (true), or somebody can again (false).",
+    ),
+    Key: event(
+      { e: t.value(WindowKeySample) },
+      "Hears every key pressed while the window is active, before its content does; `consume()` takes the key. null removes the handler. A view's `cx.bindKeys` keymap is usually what you want; this is the raw hook.",
+    ),
+    GeometryChange: event(
+      { e: t.value(WindowFrameRect) },
+      "The user finished moving or resizing the window: its new place and size.",
+    ),
+    ContextMenu: event(
+      { e: t.value(WindowContextSample) },
+      "The user right-clicked the window's frame: where; `preventDefault()` keeps the desktop's menu away.",
     ),
   },
 });

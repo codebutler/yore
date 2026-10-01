@@ -2896,16 +2896,18 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       dock.show("properties").activatePanel("properties");
       if (!grid.focusRow(key, command.text)) return;
       event.preventDefault();
-      return true;
+      event.consume();
+      return;
     }
     if (command.type === "nudge") {
       if (!store.nudge(command)) return;
       event.preventDefault();
-      return true;
+      event.consume();
+      return;
     }
     if (!cx.dispatch(command.type)) return;
     event.preventDefault();
-    return true;
+    event.consume();
   });
 
   // ── Status bar: the selection readout + the armed tool's hint ─────────────

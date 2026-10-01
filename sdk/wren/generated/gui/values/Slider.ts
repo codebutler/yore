@@ -4,11 +4,11 @@
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { SliderInputEvent } from "./SliderInputEvent.ts";
-import { Widget } from "./Widget.ts";
+import { Widget } from "../toolkit/Widget.ts";
 
 export const Slider = defineClass("Slider", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.Slider",
+  module: "gui/values",
+  wire: "gui/values.Slider",
   description:
     "A slider: the user drags its thumb (or uses the arrow keys) to pick a number in a range.",
   docs: "",

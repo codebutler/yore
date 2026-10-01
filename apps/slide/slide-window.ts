@@ -560,12 +560,14 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         const done = command.type === "undo" ? entry.history?.undo() : entry.history?.redo();
         if (!done) return;
         event.preventDefault();
-        return true;
+        event.consume();
+        return;
       }
       if (command.type === "duplicate-card") {
         duplicateCard();
         event.preventDefault();
-        return true;
+        event.consume();
+        return;
       }
       const layer = entry.editLayer === "bg" ? "background" : "card";
       const target = layerOf(entry, layer);
@@ -612,7 +614,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         }
       }
       changed(label);
-      return true;
+      event.consume();
     });
     author.onPaintChange((layer, paint) => {
       if (!authorEditable) return;

@@ -84,7 +84,7 @@ function fitWindowToGuest(win: Window, host: Box, display: GuestDisplay): void {
     }
     if (waiting) return;
     waiting = effect(() => {
-      const hidden = win.suspended.get() || win.isMinimized();
+      const hidden = win.isSuspended() || win.isMinimized();
       if (hidden) return;
       queueMicrotask(() => {
         if (disposed || !waiting) return;

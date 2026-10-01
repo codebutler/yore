@@ -285,47 +285,55 @@ export function mountViewerEngine(window: Window, view: ViewerViewHandle): Viewe
   }
 
   window.onKey((e) => {
-    if (e.inText) return false;
+    if (e.inText) return;
     if ((e.meta || e.ctrl) && (e.key === "f" || e.key === "F")) {
       openFind();
-      return true;
+      e.consume();
+      return;
     }
-    if (e.alt) return false;
+    if (e.alt) return;
     if (e.meta || e.ctrl) {
       if (e.key === "+" || e.key === "=") {
         zoomIn();
-        return true;
+        e.consume();
+        return;
       }
       if (e.key === "-") {
         zoomOut();
-        return true;
+        e.consume();
+        return;
       }
-      return false;
+      return;
     }
     switch (e.key) {
       case "+":
       case "=":
         zoomIn();
-        return true;
+        e.consume();
+        return;
       case "-":
         zoomOut();
-        return true;
+        e.consume();
+        return;
       case "ArrowRight":
       case "PageDown":
         goToPage(currentPage + 1);
-        return true;
+        e.consume();
+        return;
       case "ArrowLeft":
       case "PageUp":
         goToPage(currentPage - 1);
-        return true;
+        e.consume();
+        return;
       case "Home":
         goToPage(0);
-        return true;
+        e.consume();
+        return;
       case "End":
         goToPage(numPages - 1);
-        return true;
+        e.consume();
+        return;
     }
-    return false;
   });
   syncZoom();
 

@@ -331,7 +331,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
   // and on the initial visible pass.
   effect(() => {
     convo.messages.get();
-    if (window.showing.get()) void store.emitReadReceipts(pubkey);
+    if (window.isShowing()) void store.emitReadReceipts(pubkey);
   });
 
   const root = window;

@@ -192,9 +192,9 @@ export function makeShareInfo({
     win?.onKey((e) => {
       if (e.key === "Escape") {
         hide();
-        return true;
+        e.consume();
+        return;
       }
-      return false;
     });
   }
 

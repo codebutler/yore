@@ -521,16 +521,25 @@ export interface RgbColor {
   readonly opacity: number;
 }
 
+/** The colours of a paper window (a sticky note). */
 export interface WindowFramePaperPalette {
+  /** The title band and the frame's edge. */
   readonly accent: RgbColor;
+  /** The sheet. */
   readonly paper: RgbColor;
+  /** The text. */
   readonly ink: RgbColor;
+  /** The ruled lines. */
   readonly lineColor: RgbColor;
+  /** The scroll bar's thumb. */
   readonly thumb: RgbColor;
 }
 
+/** The paper a paper window is drawn on: its colour's id and its palette. */
 export interface WindowFramePaperAppearance {
+  /** The id of the paper's colour ("yellow"), or null for none. */
   readonly colorId: string | null;
+  /** The colours it is drawn in. */
   readonly palette: WindowFramePaperPalette;
 }
 

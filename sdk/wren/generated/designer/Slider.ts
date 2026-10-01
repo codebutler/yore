@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const SliderDesign: DesignerControl = {
   widget: "Slider",
-  module: "gui/toolkit",
+  module: "gui/values",
   file: "sdk/gui/internal/widgets/slider.ts",
   category: "Values",
   icon: "wrench-hslider",

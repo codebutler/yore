@@ -177,11 +177,13 @@ export function mountView<H extends { root: ViewRoot }>(
       }
       if (keysBound) return;
       keysBound = true;
-      window.onKey((e: WindowFrameKeyInfo) => {
+      window.onKey((e) => {
         for (const b of bindings) {
-          if (chordMatches(b.chord, e)) return cx.dispatch(b.action);
+          if (chordMatches(b.chord, e)) {
+            if (cx.dispatch(b.action)) e.consume();
+            return;
+          }
         }
-        return false;
       });
     },
     shortcut: (action) => {

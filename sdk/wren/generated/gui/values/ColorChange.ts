@@ -6,8 +6,8 @@ import { t } from "../../../bindings/types.ts";
 import { Color } from "../../std/color/Color.ts";
 
 export const ColorChange = defineValue("ColorChange", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.ColorChange",
+  module: "gui/values",
+  wire: "gui/values.ColorChange",
   description: "One immutable colour report.",
   docs: "",
   typeParams: [{ name: "T", bound: "Widget" }],

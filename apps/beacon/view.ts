@@ -250,7 +250,7 @@ function beaconView(
   }
   function updateTrayBadge(): void {
     if (!tray.has(TRAY_ID)) return;
-    const attention = totalUnread() > 0 && !cx.window.showing.get();
+    const attention = totalUnread() > 0 && !cx.window.isShowing();
     untrack(() => tray.update(TRAY_ID, { attention }));
   }
   const refresh = () => {
@@ -978,7 +978,7 @@ function beaconView(
   const offNet = networkState.on(() => updateStatus());
   // Badge follows window visibility (tray attention clears when visible).
   effect(() => {
-    cx.window.showing.get();
+    cx.window.isShowing();
     updateTrayBadge();
   });
   ensureTray();

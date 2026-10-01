@@ -753,7 +753,9 @@ export function create() {
     // (drag/resize end) — the platform handle's onGeometryChange replaced the
     // yore-window-geom-changed CustomEvent (#874 W2).
     seqWin.onGeometryChange(() => driver.seqRelayout());
-    leadWin.onKey((e) => onPlayerKey(e));
+    leadWin.onKey((e) => {
+      if (onPlayerKey(e)) e.consume();
+    });
 
     const { restoreClusterDocks, restoreClusterOpenState } =
       await import("../../sdk/system/windows/internal/cluster.ts");

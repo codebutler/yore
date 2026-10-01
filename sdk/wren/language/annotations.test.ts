@@ -1163,7 +1163,7 @@ Dialog.show("Saved", opts)
   });
 
   test("a value passes where its twin record is taken, and a Map literal still does", () => {
-    const source = `import "gui/toolkit" for ColorPicker
+    const source = `import "gui/values" for ColorPicker
 import "gui/content" for CodeEditor
 var editor = CodeEditor.new()
 var picker = ColorPicker.new()

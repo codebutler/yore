@@ -243,7 +243,7 @@ export class CanvasPainting {
     if (this.#window && !this.#displayPaced) {
       const win = this.#window;
       const stop = effect(() => {
-        if (!win.suspended.get() && this.#animate && this.#phase === "idle") this.#schedule();
+        if (!win.isSuspended() && this.#animate && this.#phase === "idle") this.#schedule();
       });
       this.#cleanups.push(stop);
     }
@@ -340,12 +340,12 @@ export class CanvasPainting {
 
   #schedule(): void {
     if (this.#tick || !this.#animate) return;
-    if (!this.#displayPaced && this.#window?.suspended.get()) return;
+    if (!this.#displayPaced && this.#window?.isSuspended()) return;
     const scheduler = this.#canvas.environment?.services.scheduler;
     if (!scheduler) return;
     const cancel = scheduler.frame(() => {
       this.#tick = null;
-      if (!this.#displayPaced && this.#window?.suspended.get()) return;
+      if (!this.#displayPaced && this.#window?.isSuspended()) return;
       this.#request("update");
     });
     this.#tick = cancel;

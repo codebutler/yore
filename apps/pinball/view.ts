@@ -52,7 +52,9 @@ function pinballView(cx: ViewCx, opts: PinballViewOpts): PinballViewBody {
   });
   // Forward every window keydown to the driver (flippers held / plunger charge);
   // return its boolean so consumed keys don't scroll the desktop.
-  cx.window.onKey((e) => opts.onKeyDown(e));
+  cx.window.onKey((e) => {
+    if (opts.onKeyDown(e)) e.consume();
+  });
 
   const toolbar = new Toolbar()
     .child(

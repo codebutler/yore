@@ -382,8 +382,6 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   )
     .bindValue(devView)
     .onChange((value) => devView.set(value))
-    .flexNone()
-    .borderBottom(fg(0.15))
     .pane("preview", previewFrame)
     .pane("store", storePane)
     .pane("request", requestPane)
@@ -392,8 +390,9 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
       if (value === "store") storeTick.set(storeTick.get() + 1);
     });
 
+  devtabs.strip.borderBottom(fg(0.15));
   devtabs.panes.flexRow().items("stretch");
-  const previewPane = new Box().flexCol().grow().minW(0).child(devtabs).child(devtabs.panes);
+  const previewPane = new Box().flexCol().grow().minW(0).child(devtabs);
 
   // ── Pages tree ──────────────────────────────────────────────────────
   const tree = new Tree().flexNone().w(168).minW(0).dnd();

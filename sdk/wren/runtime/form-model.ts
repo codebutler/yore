@@ -545,9 +545,20 @@ export function slotOf(
   container: ControlSpec | undefined,
   slot: string | undefined,
 ): string | null {
-  const slots = container ? controlShape(container.type).slots : [];
-  if (!slots.length) return null;
-  return slots.some((s) => s.name === slot) ? slot! : slots[0]!.name;
+  const names = container ? slotNames(container) : [];
+  if (!names.length) return null;
+  return slot !== undefined && names.includes(slot) ? slot : names[0]!;
+}
+
+/** A container's slots now: its named ones, or one per value of its slot
+ *  list (a TabbedPane's tabs, from its Tabs row). */
+export function slotNames(container: ControlSpec): string[] {
+  const shape = controlShape(container.type);
+  if (shape.slotList) {
+    const value = container.props[shape.slotList];
+    return typeof value === "string" ? value.split("\n").filter((name) => name !== "") : [];
+  }
+  return shape.slots.map((s) => s.name);
 }
 
 /** A Row's or Column's layout; null for any other control. */

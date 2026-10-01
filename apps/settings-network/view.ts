@@ -913,7 +913,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   root
     // Inset from the window edge, so the tab frame does not double the
     // window's own border.
-    .child(new Box().flexCol().grow().minH(0).p(8).child(tabs).child(tabs.panes))
+    .child(new Box().flexCol().grow().minH(0).p(8).child(tabs))
     .child(btnRow)
     .child(new StatusBar().flexNone().wFull().child(new Span().bindText(statusBarText)));
 

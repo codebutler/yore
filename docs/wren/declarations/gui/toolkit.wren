@@ -2517,23 +2517,25 @@ class Spacer is Box {
   construct new()
 }
 
-// A strip of tabs over a host that holds their panes.
+// A tab control: a strip of tabs over the pages they show, one widget.
 class TabbedPane is Box {
-  // Makes a strip of the tabs `options`, the first selected, and its empty
-  // pane host.
+  // Makes a strip of the tabs `options`, the first selected, over their empty
+  // pages.
   construct new()
 
-  // Makes a strip of the tabs `options`, the first selected, and its empty
-  // pane host.
+  // Makes a strip of the tabs `options`, the first selected, over their empty
+  // pages.
   construct new(options as List(of TabOption))
 
-  // Makes a strip of the tabs `options`, the first selected, and its empty
-  // pane host.
+  // Makes a strip of the tabs `options`, the first selected, over their empty
+  // pages.
   construct new(options as List(of TabOption), opts as TabsOptions)
 
-  // The pane host. Place it where the body goes. Defaults to the shape every
-  // caller had built by hand: a column that claims the remaining space and
-  // may shrink below its content; framed when the tabs are connected.
+  // The tabs.
+  strip as Box // read-only
+
+  // The pages: a column that claims the remaining space and may shrink below
+  // its content; framed when the tabs are connected.
   panes as Box // read-only
 
   // Replaces the tabs with one per label (its value is the label). The
@@ -2552,10 +2554,12 @@ class TabbedPane is Box {
   // The note shown while it has no tabs ("" shows none).
   empty=(value as String)
 
-  // Selects the tab whose value is `value`.
+  // Selects the tab whose value is `value` (in a designer, the page shown);
+  // "" selects the first.
   value as String
 
-  // Selects the tab whose value is `value`.
+  // Selects the tab whose value is `value` (in a designer, the page shown);
+  // "" selects the first.
   value=(value as String)
 
   // Replaces the tabs with one per label (its value is the label). The
@@ -2575,10 +2579,12 @@ class TabbedPane is Box {
   // Follows a signal of the note shown while it has no tabs (see `empty`).
   bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as TabbedPane
 
-  // Adds `widget` to the pane host, shown while the tab `value` is selected.
+  // Adds `widget` as the page of tab `value`, shown while that tab is
+  // selected.
   pane(value as String, widget as Widget) as TabbedPane
 
-  // Selects the tab whose value is `value`.
+  // Selects the tab whose value is `value` (in a designer, the page shown);
+  // "" selects the first.
   value(value as String) as TabbedPane
 
   // The selected tab's value.

@@ -7,7 +7,7 @@ import {
   Box,
   StatusBar,
   DataTable,
-  TabbedPane,
+  Tabs,
   signal,
   Button,
   Icon,
@@ -29,7 +29,7 @@ import { bindWidget } from "../../sdk/gui/reactive.ts";
 
 export function buildCatalogTab(): Box {
   const sub = signal("apps");
-  const subTabs = new TabbedPane(
+  const subTabs = new Tabs(
     [
       { value: "apps", label: "Apps" },
       { value: "types", label: "File types" },

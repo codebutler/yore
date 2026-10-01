@@ -468,6 +468,9 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
           selectable: false,
           resizable: false,
           locked: true,
+          // A slot its content hides (a TabbedPane's other pages) takes no
+          // drops, and what sits in it is not hit.
+          ...(widget.isVisible() ? {} : { hidden: true }),
           ...(flow ? { flow } : {}),
         });
       }

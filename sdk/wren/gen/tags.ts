@@ -26,11 +26,15 @@ export type CallbackLifetime =
   | { readonly kind: "held" }
   | { readonly kind: "member"; readonly member: string };
 
-/** One `@wren-slot`: the Widget parameter, the slot's name, its label. */
+/** One `@wren-slot`: the Widget parameter, the slot's name, its label. A
+ *  keyed slot (`@wren-slot widget value=tabLabels Page`) is one slot per
+ *  value of a list property: the slot's name is the `key` parameter's
+ *  argument, and `list` the property whose values name them. */
 export interface TagSlot {
   readonly param: string;
   readonly name: string;
   readonly label: string;
+  readonly keyed?: { readonly param: string; readonly list: string };
 }
 
 /** Everything the tags on one declaration say. */
@@ -213,8 +217,20 @@ export function readTags(
         break;
       }
       case "wren-slot": {
-        if (words.length < 2 || !IDENT.test(words[0]!) || !IDENT.test(words[1]!)) {
-          fail(`takes a parameter's name, the slot's name and a label, got "${text}".`);
+        const keyed = words.length >= 2 ? /^([A-Za-z_]\w*)=([A-Za-z_]\w*)$/.exec(words[1]!) : null;
+        if (words.length < 2 || !IDENT.test(words[0]!) || (!keyed && !IDENT.test(words[1]!))) {
+          fail(
+            `takes a parameter's name, the slot's name (or key=listProperty) and a label, got "${text}".`,
+          );
+          break;
+        }
+        if (keyed) {
+          slots.push({
+            param: words[0]!,
+            name: "",
+            label: words.slice(2).join(" ") || "Page",
+            keyed: { param: keyed[1]!, list: keyed[2]! },
+          });
           break;
         }
         const slotName = words[1]!;

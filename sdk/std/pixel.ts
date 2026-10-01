@@ -10,6 +10,8 @@
 //   - All coordinates are integer pixels.
 //   - `size` is the brush thickness in pixels (>= 1).
 
+import { Color } from "./color.ts";
+
 /** The renderer-neutral drawing subset used by the pixel algorithms. */
 export interface Pixel2D {
   fillStyle: unknown;
@@ -162,4 +164,58 @@ export function hexToRGBA(hex: string) {
 export function pickColorAt(ctx: Pixel2D, x: number, y: number) {
   const d = ctx.getImageData(x, y, 1, 1).data;
   return "#" + [d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, "0")).join("");
+}
+
+/** A fixed-colour rectangle for `rasterizeRects`. */
+export interface PixelRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly color: Color;
+}
+
+/** `color`'s bytes, as painted (its own hex, never a theme token — the
+ *  caller picked a fixed colour, so there's nothing to resolve). */
+export function colorBytes(color: Color): readonly [number, number, number, number] {
+  const [r, g, b] = hexToRGBA(color.light || "#000000");
+  return [r, g, b, Math.round(255 * color.opacity)];
+}
+
+/** Rasterizes fixed-colour rectangles into an RGBA buffer, `width` × `height`
+ *  — for a widget whose whole picture is flat-colour blocks (an LCD's
+ *  pixel grid, a sprite blit) and so can be shown with `blitCanvasPixels`
+ *  instead of a drawing thread. Later rectangles paint over earlier ones,
+ *  alpha-blended; nowhere a rectangle covers stays fully transparent. */
+export function rasterizeRects(
+  width: number,
+  height: number,
+  rects: readonly PixelRect[],
+): { width: number; height: number; data: Uint8ClampedArray } {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (const rect of rects) {
+    const [r, g, b, a] = colorBytes(rect.color);
+    const x0 = Math.max(0, Math.floor(rect.x));
+    const y0 = Math.max(0, Math.floor(rect.y));
+    const x1 = Math.min(width, Math.ceil(rect.x + rect.width));
+    const y1 = Math.min(height, Math.ceil(rect.y + rect.height));
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        const i = (y * width + x) * 4;
+        if (a >= 255) {
+          data[i] = r;
+          data[i + 1] = g;
+          data[i + 2] = b;
+          data[i + 3] = 255;
+        } else {
+          const t = a / 255;
+          data[i] = data[i]! * (1 - t) + r * t;
+          data[i + 1] = data[i + 1]! * (1 - t) + g * t;
+          data[i + 2] = data[i + 2]! * (1 - t) + b * t;
+          data[i + 3] = Math.max(data[i + 3]!, a);
+        }
+      }
+    }
+  }
+  return { width, height, data };
 }

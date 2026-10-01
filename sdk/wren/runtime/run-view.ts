@@ -28,7 +28,7 @@ import {
   transparentColor,
   windowColor as bgWindow,
   type KeyStrokeSample,
-  type Window,
+  Window,
   Style,
 } from "../../gui/toolkit.ts";
 import { colorOf } from "./controls/appearance.ts";
@@ -98,8 +98,9 @@ export interface RunView {
   readonly controls: ReadonlyMap<string, RunControl>;
   /** The form-sized box the controls sit on (the body's only child). */
   readonly form: Box;
-  /** Put the content in a window (a show). */
-  attach(window: Window): void;
+  /** Put the content in a window (a show), or in another host: a made
+   *  visual's full-desktop layer (G5), which the form fills. */
+  attach(window: Window | Widget): void;
   /** Take the content out of its window, keeping it alive (a hide). */
   detach(): void;
   setRect(id: string, rect: Rect): void;
@@ -201,7 +202,7 @@ function route(widget: Widget, to: InputRoute): void {
 }
 
 export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
-  let window: Window | null = null;
+  let window: Window | Widget | null = null;
   // The form itself can hold the focus (never by Tab): when no control can,
   // the keys still reach the form's KeyDown, as a VB6 form with no enabled
   // control gets them.
@@ -651,7 +652,8 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
     },
     setFormSize(width, height) {
       form.w(width).h(height);
-      window?.setBodySize(width, height);
+      // A window's body follows; a full-desktop host sets the size itself.
+      if (window instanceof Window) window.setBodySize(width, height);
     },
     onFormResize(fn) {
       formResized.push(fn);

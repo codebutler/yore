@@ -302,18 +302,26 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
 // same id replaces the row in place (a re-made app's new icon) without
 // touching a running instance.
 function registerAs(id: string, entry: VfsEntryLike, hidden: boolean) {
-  const { kind, ...row } = dropletRegistration(entry, hidden);
+  const { kind, ...fields } = dropletRegistration(entry, hidden);
+  const { appKind, ...row } = "appKind" in fields ? fields : { ...fields, appKind: "app" as const };
   const stem = row.label;
   const inode = entry.id as string;
   const verbNames = "verbs" in row && row.verbs ? Object.keys(row.verbs) : [];
   registerDynamicApp(id, {
     ...row,
-    kind: "app",
+    // A made game, wallpaper or screensaver is a desktop visual (G5): the
+    // registry starts and stops it instead of showing windows.
+    kind: appKind,
     module:
       kind === "wrench"
         ? // Lazy: the Wrench runtime loads on the made app's first launch,
           // never at boot.
-          () => import("./runtime/made-app.ts").then((m) => m.madeAppFileModule(id, inode))
+          appKind === "app"
+          ? () => import("./runtime/made-app.ts").then((m) => m.madeAppFileModule(id, inode))
+          : () =>
+              import("./runtime/made-app.ts").then((m) =>
+                m.madeVisualFileModule(id, appKind, inode),
+              )
         : () => Promise.resolve(makeDropletModule(id, stem, inode)),
     // A made app opens the project it was made from in Wrench, wherever it
     // is shown (Start menu, /Apps, Filer, a shortcut).
@@ -343,7 +351,10 @@ function registerDropletFile(entry: VfsEntryLike, { hidden = false } = {}) {
       const app = APPS[prior];
       if (
         app &&
-        (app.icon !== now.icon || app.category !== now.category || claimsChanged(app, now))
+        (app.icon !== now.icon ||
+          app.category !== now.category ||
+          app.kind !== ("appKind" in now ? now.appKind : "app") ||
+          claimsChanged(app, now))
       )
         registerAs(prior, entry, hidden);
       return prior;

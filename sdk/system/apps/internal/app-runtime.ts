@@ -232,14 +232,17 @@ export function createAppRuntime({
       fileIcon: string;
       description: string;
       module: () => Promise<{
-        create: () => {
-          show: () => Promise<void>;
-          hide: () => void;
-          isVisible: () => boolean;
-          openFile(entry: unknown): Promise<void>;
-          openUrl?(url: string | URL, params?: unknown): unknown;
-          onQuit: () => void;
-        };
+        create: () =>
+          | {
+              show: () => Promise<void>;
+              hide: () => void;
+              isVisible: () => boolean;
+              openFile(entry: unknown): Promise<void>;
+              openUrl?(url: string | URL, params?: unknown): unknown;
+              onQuit: () => void;
+            }
+          // A visual kind (game, wallpaper, saver): started and stopped.
+          | { start: () => void; stop: () => void; isActive: () => boolean };
       }>;
       contextItems?: () => readonly AppContextItem[];
     } & Pick<

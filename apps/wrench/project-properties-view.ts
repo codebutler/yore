@@ -27,6 +27,7 @@ import {
   type Widget,
 } from "../../sdk/gui/toolkit.ts";
 import {
+  APP_KINDS,
   STARTUP_MAIN,
   appSpecProblem,
   hasMainRun,
@@ -183,6 +184,24 @@ export function projectPropertiesBody(
     .placeholder("none")
     .ariaLabel("Disc packages it needs");
   packages.onInput((raw) => setApp({ packages: splitList(raw) }));
+
+  // What it is to the desktop (G5): a game, wallpaper or screensaver shows
+  // its startup form full-desktop once made.
+  const kind = signal<string>(current.app.kind);
+  const kindChoice = new Select()
+    .options([
+      { value: "app", label: "App (in windows)" },
+      { value: "game", label: "Game (the whole screen)" },
+      { value: "wallpaper", label: "Wallpaper (behind the windows)" },
+      { value: "saver", label: "Screensaver" },
+    ])
+    .bindValue(kind)
+    .w(240)
+    .ariaLabel("What it is to the desktop")
+    .onChange((value) => {
+      kind.set(value);
+      setApp({ kind: APP_KINDS.find((k) => k === value) ?? "app" });
+    });
 
   const launch = signal<string>(current.app.launch);
   const launchChoice = new Select()
@@ -418,6 +437,10 @@ export function projectPropertiesBody(
         align: "start",
       }),
       row("Disc packages", packages),
+      row("Type", kindChoice),
+      note(
+        "A game, wallpaper or screensaver shows its startup form on the whole desktop once made (Escape ends a game). Run shows it in a window.",
+      ),
       row("Launched again", launchChoice),
       row("Close to tray", toTray),
       error,

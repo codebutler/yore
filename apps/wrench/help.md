@@ -1531,6 +1531,14 @@ last form closes.
 desktop. Make App stamps it on the app, so the desktop offers it before the
 app has ever run:
 
+- **Type**: an **App** shows its forms in windows. A **Game** shows its
+  startup form over the whole desktop, taskbar included, until **Escape**
+  ends it (the game never sees that Escape); it lists under **Start ▸
+  Games**. A **Wallpaper** or **Screensaver** shows its startup form on the
+  whole desktop too, behind the windows or as the screensaver. The form is
+  sized to the desktop, so give its Canvas **Width Sizing** and **Height
+  Sizing** of Fill. Run in Wrench always shows the form in a window.
+  **Bouncer** is the sample.
 - **Opens types** and **Opens files**: file types (`memo`) and file-name
   extensions (`txt`) the app opens. Double-clicking one, or **Open With**,
   starts the app if it isn't running and hands it the file.
@@ -1717,7 +1725,8 @@ form, drop files from Filer to list their paths), **Minesweeper** (the
 board is Buttons made in code with `Button.new()`, each with its own
 `onClick`; the three level buttons share one handler and are a Group),
 **Bouncing Shapes** (a Canvas animates: Update moves the balls, Paint
-draws them), **Oscilloscope** (a Path, a sweep gradient, a blur and dashes
+draws them), **Bouncer** (a game: made, it takes the whole desktop until
+Escape), **Oscilloscope** (a Path, a sweep gradient, a blur and dashes
 every frame) and **Sketch Pad** (mouse strokes kept as points, all
 repainted by the Canvas's Paint), **Contacts Library** (a library: a
 module with a `Contacts` class that keeps an address book, and a form that

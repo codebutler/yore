@@ -41,6 +41,7 @@ import { quitApp } from "../../system/apps.ts";
 import { hideWindowGroup } from "../../system/windows.ts";
 import { alertDialog } from "../../system/dialog.ts";
 import { windowSystem } from "../../gui/internal/widgets/window.ts";
+import type { DesktopLayerKind } from "../../system/wallpaper/internal/desktop-layer.ts";
 
 export interface MadeAppProgram {
   readonly project: ProjectDoc;
@@ -208,6 +209,125 @@ export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance 
   };
 }
 
+/** A made game, wallpaper or screensaver (G5): a desktop visual the
+ *  registry starts and stops. Its first form shown is put full-desktop as
+ *  that kind's layer (runtime.ts `RunInfo.desktop`).
+ *
+ *   start()     load the project and start one run (nothing if one runs).
+ *   stop()      end the run (the registry's stop: another visual started,
+ *               the wallpaper switched, the saver dismissed).
+ *   isActive()  true from start() until the run ends or stops — at once,
+ *               not when the project has loaded, so a second start() and
+ *               the wallpaper picker's poll see it.
+ *   run ends    (Program.end(), the last form unloaded, a game's Escape)
+ *               → quitApp(id), which stops it.
+ */
+export interface MadeVisualInstance {
+  start(): void;
+  stop(): void;
+  isActive(): boolean;
+}
+
+export function madeVisualInstance(
+  id: string,
+  kind: DesktopLayerKind,
+  deps: MadeAppDeps,
+): MadeVisualInstance {
+  let active = false;
+  let handle: RunHandle | null = null;
+
+  async function start(): Promise<void> {
+    let program: MadeAppProgram;
+    try {
+      program = await deps.load();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      active = false;
+      await deps.alert(`The app could not be opened: ${message}`, id);
+      deps.quit();
+      return;
+    }
+    if (!active) return;
+    const errors: string[] = [];
+    let started = false;
+    let over = false;
+    const run = deps.startRun(
+      program.project,
+      {
+        output: (entry) => {
+          if (entry.kind === "error") errors.push(entry.text);
+        },
+        print: () => {},
+        state: (state) => {
+          if (state === "running") started = true;
+          if (state !== "ended" || over) return;
+          over = true;
+          handle = null;
+          if (!active) return;
+          active = false;
+          const why = started ? null : errors[0];
+          void (why ? deps.alert(why, program.title) : Promise.resolve()).then(() => deps.quit());
+        },
+        diagnostics: () => {},
+        showCode: () => {},
+        code: (unit) => codeOf(program.project, unit),
+        projectName: () => program.title,
+      },
+      {
+        app: id,
+        mode: "app",
+        title: program.title,
+        path: program.path,
+        placeKey: id,
+        ...(program.file ? { file: program.file } : {}),
+        readLibrary: async (path) => program.libraries?.[path] ?? null,
+        // Escape leaves through the registry, which stops it.
+        desktop: { kind, onExit: () => deps.quit() },
+      },
+    );
+    if (!over) handle = run;
+  }
+
+  return {
+    start() {
+      if (active) return;
+      active = true;
+      void start();
+    },
+    stop() {
+      if (!active && !handle) return;
+      active = false;
+      const run = handle;
+      handle = null;
+      run?.end();
+    },
+    isActive: () => active,
+  };
+}
+
+/** The system behind MadeAppDeps, for a made app or a made visual. */
+function systemDeps(
+  id: string,
+  load: () => Promise<MadeAppProgram>,
+  isSelf: (entry: { id?: unknown; appId?: unknown }) => boolean,
+): MadeAppDeps {
+  return {
+    startRun,
+    load,
+    quit: () => void quitApp(id),
+    isSelf,
+    hideWindow: (win) => hideWindowGroup(win),
+    isShowing: (win) => {
+      if (win.lifecycle !== "mounted") return false;
+      const state = windowSystem(win).frameState();
+      return !state.closed && !state.minimized;
+    },
+    alert: async (message, title) => {
+      await alertDialog(message, { title });
+    },
+  };
+}
+
 /** The registry module for a made app: the real system behind MadeAppDeps. */
 export function madeAppModule(
   id: string,
@@ -216,21 +336,7 @@ export function madeAppModule(
 ) {
   return {
     create(): MadeAppInstance {
-      return madeAppInstance(id, {
-        startRun,
-        load,
-        quit: () => void quitApp(id),
-        isSelf,
-        hideWindow: (win) => hideWindowGroup(win),
-        isShowing: (win) => {
-          if (win.lifecycle !== "mounted") return false;
-          const state = windowSystem(win).frameState();
-          return !state.closed && !state.minimized;
-        },
-        alert: async (message, title) => {
-          await alertDialog(message, { title });
-        },
-      });
+      return madeAppInstance(id, systemDeps(id, load, isSelf));
     },
   };
 }
@@ -246,26 +352,37 @@ function textRecord(value: unknown): Record<string, string> {
 /** A made app whose project is a file (the Droplets folder's `.wrench`),
  *  read fresh at each launch so a re-made app runs its new build. */
 export function madeAppFileModule(id: string, inode: string) {
-  return madeAppModule(
-    id,
-    async () => {
-      const path = ((await pathFor(inode)) as string | null) ?? "";
-      const rec = (await readById(inode)) as {
-        body?: unknown;
-        sourcePath?: unknown;
-        libraries?: unknown;
-      } | null;
-      if (!rec) throw new Error("its file is gone.");
-      const project = parseProject(typeof rec.body === "string" ? rec.body : "");
-      const file = path.slice(path.lastIndexOf("/") + 1);
-      return {
-        project,
-        title: project.project.name || dropletStem(file),
-        path: path.slice(0, path.lastIndexOf("/")) || "/",
-        ...(typeof rec.sourcePath === "string" && rec.sourcePath ? { file: rec.sourcePath } : {}),
-        libraries: textRecord(rec.libraries),
-      };
-    },
-    (entry) => entry.appId === id || entry.id === inode,
-  );
+  return madeAppModule(id, fileProgram(inode), (entry) => entry.appId === id || entry.id === inode);
+}
+
+/** A made visual whose project is a file (G5): see madeAppFileModule. */
+export function madeVisualFileModule(id: string, kind: DesktopLayerKind, inode: string) {
+  const isSelf = (entry: { id?: unknown; appId?: unknown }) =>
+    entry.appId === id || entry.id === inode;
+  return {
+    create: (): MadeVisualInstance =>
+      madeVisualInstance(id, kind, systemDeps(id, fileProgram(inode), isSelf)),
+  };
+}
+
+/** Reads a made app's project from its file, fresh at each launch. */
+function fileProgram(inode: string): () => Promise<MadeAppProgram> {
+  return async () => {
+    const path = ((await pathFor(inode)) as string | null) ?? "";
+    const rec = (await readById(inode)) as {
+      body?: unknown;
+      sourcePath?: unknown;
+      libraries?: unknown;
+    } | null;
+    if (!rec) throw new Error("its file is gone.");
+    const project = parseProject(typeof rec.body === "string" ? rec.body : "");
+    const file = path.slice(path.lastIndexOf("/") + 1);
+    return {
+      project,
+      title: project.project.name || dropletStem(file),
+      path: path.slice(0, path.lastIndexOf("/")) || "/",
+      ...(typeof rec.sourcePath === "string" && rec.sourcePath ? { file: rec.sourcePath } : {}),
+      libraries: textRecord(rec.libraries),
+    };
+  };
 }

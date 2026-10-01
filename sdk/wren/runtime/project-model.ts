@@ -111,7 +111,17 @@ export interface AppCreate {
  *  fields, stamped onto the made app's record by Make App so the desktop
  *  offers them without loading the runtime). Every field has a default,
  *  and a project with all of them writes no `app:` block. */
+/** What a made app is to the desktop (G5): an app in windows, or a visual
+ *  that takes the whole desktop — a game over everything, a wallpaper behind
+ *  the windows, a screensaver the idle timer starts. */
+export type AppKind = "app" | "game" | "wallpaper" | "saver";
+
+export const APP_KINDS: readonly AppKind[] = ["app", "game", "wallpaper", "saver"];
+
 export interface AppSpec {
+  /** Project Properties ▸ App ▸ Type. A visual kind shows its startup form
+   *  full-desktop when made (in the IDE it runs in a window like any form). */
+  readonly kind: AppKind;
   /** A URL scheme it claims besides its own id ("" = none). `<scheme>:rest`
    *  reaches the program's Program.onUrl. */
   readonly scheme: string;
@@ -220,6 +230,7 @@ export interface AppEvent {
 const NAME_RE = /^[a-z][A-Za-z0-9_]*$/;
 
 export const DEFAULT_APP_SPEC: AppSpec = {
+  kind: "app",
   scheme: "",
   opens: [],
   openExts: [],
@@ -239,6 +250,8 @@ const TYPE_RE = /^[a-z0-9][a-z0-9._-]*$/i;
 
 /** Why `spec` cannot be stored, or null. */
 export function appSpecProblem(spec: AppSpec): string | null {
+  if (spec.kind !== "app" && spec.document)
+    return "A document app opens its files in windows: its Type must be App.";
   if (spec.scheme && !SCHEME_RE.test(spec.scheme))
     return `"${spec.scheme}" is not a URL scheme (a letter, then letters, digits, + . or -).`;
   for (const t of spec.opens) if (!TYPE_RE.test(t)) return `"${t}" is not a file type.`;
@@ -298,6 +311,7 @@ export function sameAppSpec(a: AppSpec, b: AppSpec): boolean {
  *  one order (null when nothing does). */
 export function appSpecRecord(spec: AppSpec): YamlRecord | null {
   const out: { [key: string]: YamlValue } = {};
+  if (spec.kind !== "app") out.kind = spec.kind;
   if (spec.scheme) out.scheme = spec.scheme;
   if (spec.opens.length) out.opens = [...spec.opens];
   if (spec.openExts.length) out.openExts = [...spec.openExts];
@@ -426,7 +440,11 @@ export function parseAppSpec(raw: unknown, at = "project.app"): AppSpec {
   const launch = raw.launch ?? "raise";
   if (launch !== "raise" && launch !== "new-window")
     throw new FormParseError(`${at}.launch must be raise or new-window.`);
+  const kind = raw.kind ?? "app";
+  if (!APP_KINDS.includes(kind as AppKind))
+    throw new FormParseError(`${at}.kind must be one of ${APP_KINDS.join(", ")}.`);
   const spec: AppSpec = {
+    kind: kind as AppKind,
     scheme: raw.scheme === undefined ? "" : str(raw.scheme, `${at}.scheme`),
     opens: strings("opens"),
     openExts: strings("openExts"),

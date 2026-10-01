@@ -1116,6 +1116,30 @@ the mount before anything is deleted).**
    unchanged for every migrated app, so get its shape right here, including
    making it reachable from plain TypeScript (not just the Wren runtime),
    since stage 2 needs that.
+   **Done (slice 1).** The mount is `mountDesktopLayer(content, { kind,
+   onExit })` (`sdk/system/wallpaper.ts`, implemented in
+   `wallpaper/internal/desktop-layer.ts`): one body-mounted box filling the
+   viewport, placed per kind — a wallpaper at `background` (above the
+   blueprint grid by mounting after it), a saver at `saver + 2` (saver mode
+   lifts the grid to `saver + 1` and paints it black), a game in a new
+   `game` band (10000, between `vignette` and `curtain`, which the toy
+   wallpaper host's literal `z(10000)` already used). A game's Escape is a
+   keyboard-broker handler, so it is consumed before the game sees it.
+   The made app's side: `AppSpec.kind` (written only when not "app"; a
+   document app must be "app"), Project Properties ▸ App ▸ Type,
+   `MadeAppDecl.kind` on the record, `dropletRegistration`'s `appKind` (the
+   registry `kind`, and the `category` a visual lists under: Games, the
+   wallpaper picker, the saver pool), and `madeVisualInstance`
+   (`{ start, stop, isActive }`, active from the first `start()` — before
+   the project has loaded — so a second start and the wallpaper picker's
+   500 ms poll see it). The run takes `RunInfo.desktop`: the first form
+   shown goes on the layer instead of in a window, its view attached to a
+   box that registers the program's drawing thread (`setWindowDrawing` now
+   takes any widget), sized to the desktop through `setFormSize` (anchored
+   and Fill controls follow). Escape leaves through `quitApp`. Measured on
+   Bouncer (the sample): the surface attaches self-paced at 1280×800 and
+   finishes a frame every 16.6 ms. The form model and test harness are
+   unchanged: in Wrench the form runs in a window like any other.
 2. **Obstacles + grid cell size (the pull API), wallpaper mode
    (pointer-events none, no stop-on-input), and the saver kind
    (stop-on-any-input).** Sample: **Conway** (wallpaper, Wren) — proves

@@ -107,6 +107,12 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "clock",
   },
   {
+    file: "bouncer.wrench",
+    title: "Bouncer",
+    description: "A game that takes the whole desktop once made: Escape ends it.",
+    icon: "gamepad",
+  },
+  {
     file: "bouncing-shapes.wrench",
     title: "Bouncing Shapes",
     description: "A Canvas animates: Update moves the balls, Paint draws every frame.",

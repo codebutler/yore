@@ -277,6 +277,12 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "brush",
   },
   {
+    file: "flashcards.wrench",
+    title: "Flashcards",
+    description: "A deck of questions played by a Slide, in the window or full screen.",
+    icon: "card",
+  },
+  {
     file: "ledger.wrench",
     title: "Ledger",
     description: "A budget in a Sheet: its formulas are worked out in Wren; exported as CSV.",

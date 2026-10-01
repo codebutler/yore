@@ -644,6 +644,13 @@ export const membersSidebar = (o: M.Sidebar): ClassImpl<typeof D.Sidebar> => {
     props: { ...base.props },
     methods: {
       ...base.methods,
+      itemLabels: (a, _c) => {
+        o.itemLabels([...a.labels]);
+      },
+      getItemLabels: (_a, _c) => {
+        const r = o.getItemLabels();
+        return [...r];
+      },
       empty: (a, _c) => {
         o.empty(a.text);
       },

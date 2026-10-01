@@ -187,6 +187,16 @@ class Segmented is Box {
   // Makes the control over `options`, the first selected.
   construct new(options as List(of SegmentedOption), opts as SegmentedOptions)
 
+  // Replaces the segments with one per label (its value is the label). The
+  // selected segment stays when a label still carries its value, else the
+  // first is selected.
+  segmentLabels as List(of String)
+
+  // Replaces the segments with one per label (its value is the label). The
+  // selected segment stays when a label still carries its value, else the
+  // first is selected.
+  segmentLabels=(value as List(of String))
+
   // The note shown while it has no segments ("" shows none).
   empty as String
 
@@ -198,6 +208,14 @@ class Segmented is Box {
 
   // Selects the segment whose value is `value`.
   value=(value as String)
+
+  // Replaces the segments with one per label (its value is the label). The
+  // selected segment stays when a label still carries its value, else the
+  // first is selected.
+  segmentLabels(labels as List(of String)) as Segmented
+
+  // The segments' labels, in order.
+  getSegmentLabels() as List(of String)
 
   // The note shown while it has no segments ("" shows none).
   empty(text as String) as Segmented
@@ -237,6 +255,16 @@ class Tabs is Box {
   // Makes a strip of the tabs `options`, the first selected.
   construct new(options as List(of TabOption), opts as TabsOptions)
 
+  // Replaces the tabs with one per label (its value is the label). The
+  // selected tab stays when a label still carries its value, else the first
+  // is selected.
+  tabLabels as List(of String)
+
+  // Replaces the tabs with one per label (its value is the label). The
+  // selected tab stays when a label still carries its value, else the first
+  // is selected.
+  tabLabels=(value as List(of String))
+
   // The note shown while it has no tabs ("" shows none).
   empty as String
 
@@ -248,6 +276,14 @@ class Tabs is Box {
 
   // Selects the tab whose value is `value`.
   value=(value as String)
+
+  // Replaces the tabs with one per label (its value is the label). The
+  // selected tab stays when a label still carries its value, else the first
+  // is selected.
+  tabLabels(labels as List(of String)) as Tabs
+
+  // The tabs' labels, in order.
+  getTabLabels() as List(of String)
 
   // The note shown while it has no tabs ("" shows none).
   empty(text as String) as Tabs

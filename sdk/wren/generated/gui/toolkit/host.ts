@@ -1831,6 +1831,13 @@ export const membersTabbedPane = (o: M.TabbedPane): ClassImpl<typeof D.TabbedPan
     props: { ...base.props, panes: { get: () => wrapBox.wrap(o.panes) } },
     methods: {
       ...base.methods,
+      tabLabels: (a, _c) => {
+        o.tabLabels([...a.labels]);
+      },
+      getTabLabels: (_a, _c) => {
+        const r = o.getTabLabels();
+        return [...r];
+      },
       empty: (a, _c) => {
         o.empty(a.text);
       },

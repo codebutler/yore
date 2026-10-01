@@ -45,6 +45,11 @@ export const TabbedPane = defineClass("TabbedPane", {
       "The pane host. Place it where the body goes. Defaults to the shape every caller had built by hand: a column that claims the remaining space and may shrink below its content; framed when the tabs are connected.",
       { readOnly: true },
     ),
+    tabLabels: prop(
+      t.list(t.string),
+      "Replaces the tabs with one per label (its value is the label). The selected tab stays when a label still carries its value, else the first is selected.",
+      { wren: { get: "return this.getTabLabels()", set: "this.tabLabels(value)" } },
+    ),
     empty: prop(t.string, 'The note shown while it has no tabs ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
     }),
@@ -56,6 +61,13 @@ export const TabbedPane = defineClass("TabbedPane", {
     }),
   },
   methods: {
+    tabLabels: method(
+      { labels: t.list(t.string) },
+      t.void,
+      "Replaces the tabs with one per label (its value is the label). The selected tab stays when a label still carries its value, else the first is selected.",
+      { fluent: true },
+    ),
+    getTabLabels: method({}, t.list(t.string), "The tabs' labels, in order."),
     empty: method(
       { text: t.string },
       t.void,

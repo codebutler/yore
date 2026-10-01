@@ -28,6 +28,11 @@ export const Segmented = defineClass("Segmented", {
     ),
   },
   props: {
+    segmentLabels: prop(
+      t.list(t.string),
+      "Replaces the segments with one per label (its value is the label). The selected segment stays when a label still carries its value, else the first is selected.",
+      { wren: { get: "return this.getSegmentLabels()", set: "this.segmentLabels(value)" } },
+    ),
     empty: prop(t.string, 'The note shown while it has no segments ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
     }),
@@ -39,6 +44,13 @@ export const Segmented = defineClass("Segmented", {
     }),
   },
   methods: {
+    segmentLabels: method(
+      { labels: t.list(t.string) },
+      t.void,
+      "Replaces the segments with one per label (its value is the label). The selected segment stays when a label still carries its value, else the first is selected.",
+      { fluent: true },
+    ),
+    getSegmentLabels: method({}, t.list(t.string), "The segments' labels, in order."),
     empty: method(
       { text: t.string },
       t.void,

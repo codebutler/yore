@@ -40,6 +40,11 @@ export const Tabs = defineClass("Tabs", {
     ),
   },
   props: {
+    tabLabels: prop(
+      t.list(t.string),
+      "Replaces the tabs with one per label (its value is the label). The selected tab stays when a label still carries its value, else the first is selected.",
+      { wren: { get: "return this.getTabLabels()", set: "this.tabLabels(value)" } },
+    ),
     empty: prop(t.string, 'The note shown while it has no tabs ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
     }),
@@ -51,6 +56,13 @@ export const Tabs = defineClass("Tabs", {
     }),
   },
   methods: {
+    tabLabels: method(
+      { labels: t.list(t.string) },
+      t.void,
+      "Replaces the tabs with one per label (its value is the label). The selected tab stays when a label still carries its value, else the first is selected.",
+      { fluent: true },
+    ),
+    getTabLabels: method({}, t.list(t.string), "The tabs' labels, in order."),
     empty: method(
       { text: t.string },
       t.void,

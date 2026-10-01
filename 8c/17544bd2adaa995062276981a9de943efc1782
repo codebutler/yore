@@ -1,0 +1,21 @@
+apps/wrench/help.md
+  s_5565e106dc5a2c::t_9c07151756a5e2 906-913,930
+docs/superpowers/plans/2026-09-30-wrench-f15.md
+  s_5565e106dc5a2c::t_e7768e7d1cd61f 226-253
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "8c17544bd2adaa995062276981a9de943efc1782",
+  "prompts": {},
+  "sessions": {
+    "s_5565e106dc5a2c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a0e43aa6-460b-46b2-bc2e-26b68e2db4b2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

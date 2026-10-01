@@ -35,6 +35,10 @@ export const membersCardTable = (o: M.CardTable): ClassImpl<typeof D.CardTable> 
     props: { ...base.props },
     methods: {
       ...base.methods,
+      empty: (a, _c) => {
+        o.empty(a.text);
+      },
+      getEmpty: (_a, _c) => o.getEmpty(),
       felt: (_a, _c) => {
         o.felt();
       },

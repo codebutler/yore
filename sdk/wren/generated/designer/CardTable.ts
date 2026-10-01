@@ -77,6 +77,15 @@ export const CardTableDesign: DesignerControl = {
       default: "any",
     },
     {
+      key: "empty",
+      label: "Empty Text",
+      description: 'The note shown while it has no piles ("" shows none).',
+      kind: "text",
+      setter: "empty",
+      reader: "getEmpty",
+      default: "No piles",
+    },
+    {
       key: "enabled",
       label: "Enabled",
       description:

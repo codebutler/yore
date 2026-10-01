@@ -45,6 +45,9 @@ export const SelectList = defineClass("SelectList", {
       "Shows the row with that id as selected (null: none).",
       { wren: { get: "return this.getValue()", set: "this.value(value)" } },
     ),
+    empty: prop(t.string, "Sets the text shown when there are no rows.", {
+      wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
+    }),
   },
   methods: {
     rows: method(
@@ -111,6 +114,7 @@ export const SelectList = defineClass("SelectList", {
     empty: method({ text: t.string }, t.void, "Sets the text shown when there are no rows.", {
       fluent: true,
     }),
+    getEmpty: method({}, t.string, "The text shown when there are no rows."),
     bindEmpty: method(
       { signal: t.follows(t.string) },
       t.void,

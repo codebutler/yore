@@ -43,6 +43,9 @@ export const ToolPalette = defineClass("ToolPalette", {
     ),
   },
   props: {
+    empty: prop(t.string, 'The note shown while it has no tools ("" shows none).', {
+      wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
+    }),
     value: prop(t.optional(t.string), "Shows the palette's own tool `tool` pressed (null: none).", {
       wren: { get: "return this.getValue()", set: "this.value(value)" },
     }),
@@ -84,6 +87,19 @@ export const ToolPalette = defineClass("ToolPalette", {
       t.void,
       "The buttons, in groups a rule apart. Replacing them rebuilds every button; the value, the toggles and each group's value and visibility are kept by id.",
       { fluent: true },
+    ),
+    empty: method(
+      { text: t.string },
+      t.void,
+      'The note shown while it has no tools ("" shows none).',
+      { fluent: true },
+    ),
+    getEmpty: method({}, t.string, "The note shown while it has no tools."),
+    bindEmpty: method(
+      { signal: t.follows(t.string) },
+      t.void,
+      "Follows a signal of the note shown while it has no tools (see `empty`).",
+      { wren: "Signal.bind_(this, signal) {|v| this.empty(v) }\nreturn this", fluent: true },
     ),
     value: method(
       { tool: t.optional(t.string) },

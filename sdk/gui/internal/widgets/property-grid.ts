@@ -69,6 +69,7 @@ import {
   type PropertyFont,
 } from "../../property-font.ts";
 import { Button } from "./button.ts";
+import { EmptyNote } from "./empty-note.ts";
 import { Box } from "./box.ts";
 import { Checkbox } from "./checkbox.ts";
 import { ColorPicker } from "./color-picker.ts";
@@ -345,6 +346,11 @@ export class PropertyGrid extends Box {
   /** The scrolling, focusable body — the grid's one Tab stop. */
   readonly #body: Box;
   readonly #rows: Box;
+  /** "No properties" while no section has a row. */
+  readonly #emptyNote = new EmptyNote(
+    () => this.#sections.get().every((s) => !s.specs?.length && !s.content?.length),
+    (note) => this.#body.relative().child(note),
+  );
   readonly #built: Widget[] = [];
   /** Row editors by key, for focusRow — rebuilt with the sections. */
   readonly #editors = new Map<string, Widget>();
@@ -429,6 +435,27 @@ export class PropertyGrid extends Box {
   sections(list: readonly PropertySection[]): this {
     this.#sections.set(list);
     return this;
+  }
+
+  /**
+   * The note shown while it has no properties ("" shows none).
+   *
+   * @wren-design label=Empty_Text
+   * @wren-default "No properties"
+   */
+  empty(text: string): this {
+    this.#emptyNote.set(text);
+    return this;
+  }
+
+  /** The note shown while it has no properties. */
+  getEmpty(): string {
+    return this.#emptyNote.get();
+  }
+
+  /** Follows a signal of the note shown while it has no properties (see `empty`). */
+  bindEmpty(text: ReadSignal<string>): this {
+    return this.own(effect(() => this.empty(text.get())));
   }
 
   /** Follows a signal of sections (see `sections`). */

@@ -77,6 +77,15 @@ export const SelectListDesign: DesignerControl = {
       default: "any",
     },
     {
+      key: "empty",
+      label: "Empty Text",
+      description: "Sets the text shown when there are no rows.",
+      kind: "text",
+      setter: "empty",
+      reader: "getEmpty",
+      default: "(no items)",
+    },
+    {
       key: "enabled",
       label: "Enabled",
       description:

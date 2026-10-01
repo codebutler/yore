@@ -43,6 +43,9 @@ export const DocumentTabs = defineClass("DocumentTabs", {
       "Puts the tab `id` in front (null: none), showing its pane.",
       { wren: { get: "return this.getActiveTab()", set: "this.activeTab(value)" } },
     ),
+    empty: prop(t.string, 'The note shown while it has no tabs ("" shows none).', {
+      wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
+    }),
   },
   methods: {
     tabs: method(
@@ -106,6 +109,19 @@ export const DocumentTabs = defineClass("DocumentTabs", {
       t.void,
       "The pane of the tab `id` (the answer to `onPaneNeeded`), replacing the one it had. (Named `pane…`, not `content`: `Widget.content` is the retained content patch every widget already has.)",
       { fluent: true },
+    ),
+    empty: method(
+      { text: t.string },
+      t.void,
+      'The note shown while it has no tabs ("" shows none).',
+      { fluent: true },
+    ),
+    getEmpty: method({}, t.string, "The note shown while it has no tabs."),
+    bindEmpty: method(
+      { signal: t.follows(t.string) },
+      t.void,
+      "Follows a signal of the note shown while it has no tabs (see `empty`).",
+      { wren: "Signal.bind_(this, signal) {|v| this.empty(v) }\nreturn this", fluent: true },
     ),
     emptyState: method(
       { widget: t.handle(Widget) },

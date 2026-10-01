@@ -11,6 +11,7 @@ import {
 } from "../list-navigation.ts";
 import { type ReadSignal, effect, root, signal, untrack } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
+import { EmptyNote } from "./empty-note.ts";
 import { Icon } from "./icon.ts";
 import { Input } from "./input.ts";
 import { Span } from "./span.ts";
@@ -427,6 +428,13 @@ export class Tree extends Widget {
   #reorderCallbacks: Array<(move: TreeReorder) => void> = [];
   #selectionCallbacks: Array<(selection: TreeSelection) => void> = [];
 
+  readonly #empty = signal(true);
+  /** "No items" while it has no rows. */
+  readonly #emptyNote = new EmptyNote(
+    () => this.#empty.get(),
+    (note) => this.relative().child(note),
+  );
+
   /** An empty tree. */
   constructor() {
     super("tree", "scroll-region");
@@ -477,6 +485,27 @@ export class Tree extends Widget {
       for (const row of this.#rows.values()) row.dispose();
       this.#rows.clear();
     });
+  }
+
+  /**
+   * The note shown while it has no items ("" shows none).
+   *
+   * @wren-design label=Empty_Text
+   * @wren-default "No items"
+   */
+  empty(text: string): this {
+    this.#emptyNote.set(text);
+    return this;
+  }
+
+  /** The note shown while it has no items. */
+  getEmpty(): string {
+    return this.#emptyNote.get();
+  }
+
+  /** Follows a signal of the note shown while it has no items (see `empty`). */
+  bindEmpty(text: ReadSignal<string>): this {
+    return this.own(effect(() => this.empty(text.get())));
   }
 
   /** The top-level rows (each with its own `children`). */
@@ -762,7 +791,8 @@ export class Tree extends Widget {
     // every row's `selected` binding and freeze the highlight.
     root(() => this.#renderNodes(this.#nodes, 0, rows));
     this.#visibleRows = rows;
-    this.replaceChildren(rows);
+    this.#empty.set(rows.length === 0);
+    this.replaceChildren([...rows, ...this.#emptyNote.children]);
     for (const [id, row] of this.#rows) {
       if (known.has(id)) continue;
       row.dispose();

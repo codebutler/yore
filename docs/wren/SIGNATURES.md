@@ -60,8 +60,13 @@ A row of mutually exclusive filter buttons (All / Active / Completed). Its `valu
 - `static new()` (Wren) — `new()`. Makes the control over `options`, the first selected.
 - `static new(_)` (Wren) — `new(options as List(of SegmentedOption))`. Makes the control over `options`, the first selected.
 - `static new(_,_)` (Wren) — `new(options as List(of SegmentedOption), opts as SegmentedOptions)`. Makes the control over `options`, the first selected.
+- `empty` (Wren) — `empty as String`. The note shown while it has no segments ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no segments ("" shows none).
 - `value` (Wren) — `value as String`. Selects the segment whose value is `value`.
 - `value=(_)` (Wren) — `value=(value as String)`. Selects the segment whose value is `value`.
+- `empty(_)` → `gui/bars.Segmented.empty` — `empty(text as String)`. The note shown while it has no segments ("" shows none).
+- `getEmpty()` → `gui/bars.Segmented.getEmpty` — `getEmpty() as String`. The note shown while it has no segments.
+- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no segments (see `empty`).
 - `value(_)` → `gui/bars.Segmented.value` — `value(value as String)`. Selects the segment whose value is `value`.
 - `getValue()` → `gui/bars.Segmented.getValue` — `getValue() as String`. The selected segment's value.
 - `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `value()` that follows a signal.
@@ -74,8 +79,13 @@ A bare tab strip over a body the caller owns. Its `value` is the selected tab's 
 - `static new()` (Wren) — `new()`. Makes a strip of the tabs `options`, the first selected.
 - `static new(_)` (Wren) — `new(options as List(of TabOption))`. Makes a strip of the tabs `options`, the first selected.
 - `static new(_,_)` (Wren) — `new(options as List(of TabOption), opts as TabsOptions)`. Makes a strip of the tabs `options`, the first selected.
+- `empty` (Wren) — `empty as String`. The note shown while it has no tabs ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no tabs ("" shows none).
 - `value` (Wren) — `value as String`. Selects the tab whose value is `value`.
 - `value=(_)` (Wren) — `value=(value as String)`. Selects the tab whose value is `value`.
+- `empty(_)` → `gui/bars.Tabs.empty` — `empty(text as String)`. The note shown while it has no tabs ("" shows none).
+- `getEmpty()` → `gui/bars.Tabs.getEmpty` — `getEmpty() as String`. The note shown while it has no tabs.
+- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no tabs (see `empty`).
 - `value(_)` → `gui/bars.Tabs.value` — `value(value as String)`. Selects the tab whose value is `value`.
 - `getValue()` → `gui/bars.Tabs.getValue` — `getValue() as String`. The selected tab's value.
 - `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. `value()` that follows a signal.
@@ -209,6 +219,11 @@ A command on a card game's CardTableBar (New, Undo, Mute): a compact button with
 A card game's table: piles, cards on them, and the gestures and motion of a card game — drag between piles, deal, flip, shake, the win waterfall. The table holds where every card is; the game decides what may move: a press asks `onDragRequest` which cards lift (`dragCards`), a drop proposes `onMove`, and the game commits it with `moveCards` or refuses it with `rejectMove`.
 
 - `static new()` (Wren) — `new()`. An empty table: give it `setPiles`, then `place` its cards.
+- `empty` (Wren) — `empty as String`. The note shown while it has no piles ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no piles ("" shows none).
+- `empty(_)` → `gui/card-table.CardTable.empty` — `empty(text as String)`. The note shown while it has no piles ("" shows none).
+- `getEmpty()` → `gui/card-table.CardTable.getEmpty` — `getEmpty() as String`. The note shown while it has no piles.
+- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no piles (see `empty`).
 - `felt()` → `gui/card-table.CardTable.felt` — `felt()`. Paints the table as green felt.
 - `dragCards(_)` → `gui/card-table.CardTable.dragCards` — `dragCards(ids as List(of String))`. The answer to `onDragRequest`: these cards lift with the pointer.
 - `rejectMove()` → `gui/card-table.CardTable.rejectMove` — `rejectMove()`. Refuses the move `onMove` proposed: the cards snap back with a shake and the "invalid" cue.
@@ -1637,6 +1652,11 @@ Lists, pickers and trees: `ListBox`, `ComboBox`, `Select`, `SelectList`, `Sideba
 A table of rows under sortable, resizable, reorderable column headers — Filer's list view, Mail's message list. Rows are values (`data`): an id and cells. The app keeps the selection (a row's `selected`); clicks and the arrow keys report a row through `onRowClick`, Enter and a double-click through `onRowDblClick`. `persist(key)` remembers the columns' order, widths and sorting.
 
 - `static new()` (Wren) — `new()`. Makes an empty table (no columns, no rows).
+- `empty` (Wren) — `empty as String`. The note shown while it has no rows ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no rows ("" shows none).
+- `empty(_)` → `gui/lists.DataTable.empty` — `empty(text as String)`. The note shown while it has no rows ("" shows none).
+- `getEmpty()` → `gui/lists.DataTable.getEmpty` — `getEmpty() as String`. The note shown while it has no rows.
+- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no rows (see `empty`).
 - `columns(_)` → `gui/lists.DataTable.columns` — `columns(columns as List(of DataTableColumn))`. Sets the columns.
 - `data(_)` → `gui/lists.DataTable.data` — `data(rows as List(of DataTableRow))`. Sets the rows. Widgets in cells of rows that are gone are disposed.
 - `bindData(_)` (Wren) — `bindData(signal as Signal(of List(of DataTableRow)) or Computed(of List(of DataTableRow)) or (Fn() as List(of DataTableRow)))`. `data()` that follows a signal.
@@ -1781,6 +1801,8 @@ A list of one-line texts the user picks one of. Options are changed by index (`a
 A grid of icon tiles: selection (click, marquee, arrow keys), open and right-click. Each tile's content is a widget of the caller's — a `FileTile`, or an icon over an `IconGridLabel`.
 
 - `static new()` (Wren) — `new()`. An empty grid.
+- `empty` (Wren) — `empty as String`. The note shown while it has no tiles ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no tiles ("" shows none).
 - `tileWidth(_)` → `gui/lists.IconGrid.tileWidth` — `tileWidth(px as Num)`. The width of every tile and of the grid's columns (80 by default).
 - `tile(_,_)` → `gui/lists.IconGrid.tile` — `tile(content as Widget, opts as IconGridTileOptions)`. Adds a tile showing `content`.
 - `tileWidget(_)` → `gui/lists.IconGrid.tileWidget` — `tileWidget(id as String) as Widget or Null`. The tile (the box around its content) with this id, if there is one.
@@ -1788,6 +1810,9 @@ A grid of icon tiles: selection (click, marquee, arrow keys), open and right-cli
 - `selectedIds()` → `gui/lists.IconGrid.selectedIds` — `selectedIds() as List(of String)`. The selected tiles' ids, in the order they were added.
 - `handleKey(_)` → `gui/lists.IconGrid.handleKey` — `handleKey(input as IconGridKeyInput) as Bool`. Moves the selection with an arrow key to the nearest tile that way; true when the key was one the grid uses.
 - `clear()` → `gui/lists.IconGrid.clear` — `clear()`. Removes every tile.
+- `empty(_)` → `gui/lists.IconGrid.empty` — `empty(text as String)`. The note shown while it has no tiles ("" shows none).
+- `getEmpty()` → `gui/lists.IconGrid.getEmpty` — `getEmpty() as String`. The note shown while it has no tiles.
+- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no tiles (see `empty`).
 - `onSelectionChange(_)` → `gui/lists.IconGrid.onSelectionChange` — `onSelectionChange(fn as Fn(IconGridSelectionChangeEvent))`. The user changed the selection (click, marquee or keys): the selected ids.
 - `onOpen(_)` → `gui/lists.IconGrid.onOpen` — `onOpen(fn as Fn(IconGridOpenEvent))`. A tile was opened: double-clicked, or tapped on a touch screen.
 - `onTileContextMenu(_)` → `gui/lists.IconGrid.onTileContextMenu` — `onTileContextMenu(fn as Fn(IconGridTileContext))`. A tile was right-clicked (it is selected first).
@@ -1809,6 +1834,8 @@ A scrolling single-select list with keyed rows: a row kept by identity keeps its
 - `static new(_)` (Wren) — `new(initial as List(of SelectListItem))`. Makes a list of those rows.
 - `value` (Wren) — `value as String or Num or Null`. Shows the row with that id as selected (null: none).
 - `value=(_)` (Wren) — `value=(value as String or Num)`. Shows the row with that id as selected (null: none).
+- `empty` (Wren) — `empty as String`. Sets the text shown when there are no rows.
+- `empty=(_)` (Wren) — `empty=(value as String)`. Sets the text shown when there are no rows.
 - `rows(_)` → `gui/lists.SelectList.rows` — `rows(value as List(of SelectListItem))`. Sets the rows.
 - `bindRows(_)` (Wren) — `bindRows(signal as Signal(of List(of SelectListItem)) or Computed(of List(of SelectListItem)) or (Fn() as List(of SelectListItem)))`. Follows a signal with the rows.
 - `value()` → `gui/lists.SelectList.value` — `value()`. Shows the row with that id as selected (null: none).
@@ -1816,6 +1843,7 @@ A scrolling single-select list with keyed rows: a row kept by identity keeps its
 - `getValue()` → `gui/lists.SelectList.getValue` — `getValue() as String or Num or Null`. The id of the row shown as selected, or null.
 - `bindValue(_)` (Wren) — `bindValue(signal as Signal(of String or Num) or Computed(of String or Num) or (Fn() as String or Num))`. Follows a signal with the selected row's id.
 - `empty(_)` → `gui/lists.SelectList.empty` — `empty(text as String)`. Sets the text shown when there are no rows.
+- `getEmpty()` → `gui/lists.SelectList.getEmpty` — `getEmpty() as String`. The text shown when there are no rows.
 - `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the text shown when there are no rows.
 - `selectOnPress()` → `gui/lists.SelectList.selectOnPress` — `selectOnPress()`. Picks a row when the primary button goes down on it, as desktop list boxes do, instead of on the click: a press that goes on to drag has already picked the row it started on.
 - `selectOnPress(_)` → `gui/lists.SelectList.selectOnPress` — `selectOnPress(value as Bool)`. Picks a row when the primary button goes down on it, as desktop list boxes do, instead of on the click: a press that goes on to drag has already picked the row it started on.
@@ -1849,6 +1877,11 @@ A drop-down list: the user picks one of its options.
 A tree of rows: branches open and close, one row (or, with `multiSelect`, several) is selected, and the keyboard walks the visible rows. Rows are `TreeNode` values; the selection and what is open are the program's, shown with `value`/`values` and `expanded`.
 
 - `static new()` (Wren) — `new()`. An empty tree.
+- `empty` (Wren) — `empty as String`. The note shown while it has no items ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no items ("" shows none).
+- `empty(_)` → `gui/lists.Tree.empty` — `empty(text as String)`. The note shown while it has no items ("" shows none).
+- `getEmpty()` → `gui/lists.Tree.getEmpty` — `getEmpty() as String`. The note shown while it has no items.
+- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no items (see `empty`).
 - `nodes(_)` → `gui/lists.Tree.nodes` — `nodes(value as List(of TreeNode))`. The top-level rows (each with its own `children`).
 - `expanded(_)` → `gui/lists.Tree.expanded` — `expanded(value as List(of String))`. The branches that are open (and no others).
 - `value()` → `gui/lists.Tree.value` — `value()`. The selected row. A value that differs from the selection last established (by the app or a click/key) is REVEALED: its collapsed ancestors open — each reported through `onToggle`, like a twisty — and the row scrolls into view if it is not already, now or once the tree is laid out and the node exists. Re-pushing the same value (a refresh, or the app echoing a click) reveals nothing, so it never re-opens a branch the user closed. Never takes focus.
@@ -1885,8 +1918,13 @@ A long list that builds only the rows in view. Give it the rows' keys, in order 
 
 - `static new()` (Wren) — `new()`. Makes an empty list.
 - `static new(_)` (Wren) — `new(opts as VirtualListOptions)`. Makes an empty list.
+- `empty` (Wren) — `empty as String`. The note shown while it has no rows ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no rows ("" shows none).
 - `keys` (Wren) — `keys as List(of String)`. Sets the rows: one key per row, in order. Rows whose key stays keep their widget.
 - `keys=(_)` (Wren) — `keys=(value as List(of String))`. Sets the rows: one key per row, in order. Rows whose key stays keep their widget.
+- `empty(_)` → `gui/lists.VirtualList.empty` — `empty(text as String)`. The note shown while it has no rows ("" shows none).
+- `getEmpty()` → `gui/lists.VirtualList.getEmpty` — `getEmpty() as String`. The note shown while it has no rows.
+- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no rows (see `empty`).
 - `keys(_)` → `gui/lists.VirtualList.keys` — `keys(keys as List(of String))`. Sets the rows: one key per row, in order. Rows whose key stays keep their widget.
 - `getKeys()` → `gui/lists.VirtualList.getKeys` — `getKeys() as List(of String)`. The rows' keys, in order.
 - `bindKeys(_)` (Wren) — `bindKeys(signal as Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))`. `keys()` that follows a signal.
@@ -1903,8 +1941,13 @@ A navigation rail of grouped rows (Mail's folders, Beacon's feeds). Its `value` 
 
 - `static new()` (Wren) — `new()`. Makes the rail with its groups of rows, none picked.
 - `static new(_)` (Wren) — `new(groups as List(of SidebarGroup))`. Makes the rail with its groups of rows, none picked.
+- `empty` (Wren) — `empty as String`. The note shown while it has no rows ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no rows ("" shows none).
 - `value` (Wren) — `value as String or Null`. Picks the row whose id is `value` (null: none).
 - `value=(_)` (Wren) — `value=(value as String)`. Picks the row whose id is `value` (null: none).
+- `empty(_)` → `gui/lists.Sidebar.empty` — `empty(text as String)`. The note shown while it has no rows ("" shows none).
+- `getEmpty()` → `gui/lists.Sidebar.getEmpty` — `getEmpty() as String`. The note shown while it has no rows.
+- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no rows (see `empty`).
 - `value()` → `gui/lists.Sidebar.value` — `value()`. Picks the row whose id is `value` (null: none).
 - `value(_)` → `gui/lists.Sidebar.value` — `value(value as String)`. Picks the row whose id is `value` (null: none).
 - `getValue()` → `gui/lists.Sidebar.getValue` — `getValue() as String or Null`. The picked row's id, or null.
@@ -3569,8 +3612,13 @@ A strip of tabs over a host that holds their panes.
 - `static new(_)` (Wren) — `new(options as List(of TabOption))`. Makes a strip of the tabs `options`, the first selected, and its empty pane host.
 - `static new(_,_)` (Wren) — `new(options as List(of TabOption), opts as TabsOptions)`. Makes a strip of the tabs `options`, the first selected, and its empty pane host.
 - `panes` → `gui/toolkit.TabbedPane.panes` — `panes as Box (read-only)`. The pane host. Place it where the body goes. Defaults to the shape every caller had built by hand: a column that claims the remaining space and may shrink below its content; framed when the tabs are connected.
+- `empty` (Wren) — `empty as String`. The note shown while it has no tabs ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no tabs ("" shows none).
 - `value` (Wren) — `value as String`. Selects the tab whose value is `value`.
 - `value=(_)` (Wren) — `value=(value as String)`. Selects the tab whose value is `value`.
+- `empty(_)` → `gui/toolkit.TabbedPane.empty` — `empty(text as String)`. The note shown while it has no tabs ("" shows none).
+- `getEmpty()` → `gui/toolkit.TabbedPane.getEmpty` — `getEmpty() as String`. The note shown while it has no tabs.
+- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no tabs (see `empty`).
 - `pane(_,_)` → `gui/toolkit.TabbedPane.pane` — `pane(value as String, widget as Widget)`. Adds `widget` to the pane host, shown while the tab `value` is selected.
 - `value(_)` → `gui/toolkit.TabbedPane.value` — `value(value as String)`. Selects the tab whose value is `value`.
 - `getValue()` → `gui/toolkit.TabbedPane.getValue` — `getValue() as String`. The selected tab's value.
@@ -4527,10 +4575,15 @@ The classic property grid: named rows of values, grouped in categories, each val
 
 - `static new()` (Wren) — `new()`. An empty grid. `persistKey` stores the name column's width and the description pane's height under that key.
 - `static new(_)` (Wren) — `new(opts as PropertyGridOptions)`. An empty grid. `persistKey` stores the name column's width and the description pane's height under that key.
+- `empty` (Wren) — `empty as String`. The note shown while it has no properties ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no properties ("" shows none).
 - `selectedKey` (Wren) — `selectedKey as String or Null`. Selects the row with this key (null for none) without focusing it. A sections rebuild keeps the selection on the same key when that key still exists, so a property stays selected while the inspected object changes — the "sticky" property.
 - `selectedKey=(_)` (Wren) — `selectedKey=(value as String)`. Selects the row with this key (null for none) without focusing it. A sections rebuild keeps the selection on the same key when that key still exists, so a property stays selected while the inspected object changes — the "sticky" property.
 - `abandonDraft()` → `gui/tools.PropertyGrid.abandonDraft` — `abandonDraft()`. Undo/redo discarded the in-progress digits. The next values push must show the restored document, not the preview those keys would commit again.
 - `sections(_)` → `gui/tools.PropertyGrid.sections` — `sections(list as List(of PropertySection))`. The categories and their rows. Replacing them rebuilds the rows (and disposes the widgets the old sections handed in); a values change does not.
+- `empty(_)` → `gui/tools.PropertyGrid.empty` — `empty(text as String)`. The note shown while it has no properties ("" shows none).
+- `getEmpty()` → `gui/tools.PropertyGrid.getEmpty` — `getEmpty() as String`. The note shown while it has no properties.
+- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no properties (see `empty`).
 - `bindSections(_)` (Wren) — `bindSections(signal as Signal(of List(of PropertySection)) or Computed(of List(of PropertySection)) or (Fn() as List(of PropertySection)))`. Follows a signal of sections (see `sections`).
 - `values(_)` → `gui/tools.PropertyGrid.values` — `values(values as Map(of String, String or Num or Bool))`. The value of each row, by its spec's key. A key the map leaves out shows empty. Every editor updates in place; the rows are not rebuilt.
 - `bindValues(_)` (Wren) — `bindValues(signal as Signal(of Map(of String, String or Num or Bool)) or Computed(of Map(of String, String or Num or Bool)) or (Fn() as Map(of String, String or Num or Bool)))`. Follows a signal of values (see `values`).
@@ -4560,6 +4613,8 @@ A palette of tools: groups of bevelled icon buttons, laid out N-up, with an opti
 
 - `static new()` (Wren) — `new()`. An empty palette; give it `groups`.
 - `static new(_)` (Wren) — `new(options as ToolPaletteOptions)`. An empty palette; give it `groups`.
+- `empty` (Wren) — `empty as String`. The note shown while it has no tools ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no tools ("" shows none).
 - `value` (Wren) — `value as String or Null`. Shows the palette's own tool `tool` pressed (null: none).
 - `value=(_)` (Wren) — `value=(value as String)`. Shows the palette's own tool `tool` pressed (null: none).
 - `locked` (Wren) — `locked as String or Null`. The tool the app keeps armed for repeated use (a designer's "sticky" tool): its button gets a solid accent border. Null for none.
@@ -4567,6 +4622,9 @@ A palette of tools: groups of bevelled icon buttons, laid out N-up, with an opti
 - `optionsVisible` (Wren) — `optionsVisible as Bool`. Shows or hides the options area, its rule included.
 - `optionsVisible=(_)` (Wren) — `optionsVisible=(value as Bool)`. Shows or hides the options area, its rule included.
 - `groups(_)` → `gui/tools.ToolPalette.groups` — `groups(list as List(of ToolPaletteGroup))`. The buttons, in groups a rule apart. Replacing them rebuilds every button; the value, the toggles and each group's value and visibility are kept by id.
+- `empty(_)` → `gui/tools.ToolPalette.empty` — `empty(text as String)`. The note shown while it has no tools ("" shows none).
+- `getEmpty()` → `gui/tools.ToolPalette.getEmpty` — `getEmpty() as String`. The note shown while it has no tools.
+- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no tools (see `empty`).
 - `value()` → `gui/tools.ToolPalette.value` — `value()`. Shows the palette's own tool `tool` pressed (null: none).
 - `value(_)` → `gui/tools.ToolPalette.value` — `value(tool as String)`. Shows the palette's own tool `tool` pressed (null: none).
 - `getValue()` → `gui/tools.ToolPalette.getValue` — `getValue() as String or Null`. The palette's active tool, or null.
@@ -4655,10 +4713,15 @@ Dockable panels around one fixed work area, as in an IDE: the user drags a panel
 
 - `static new()` (Wren) — `new()`. An empty layout: give it `panel`s and a `center`.
 - `static new(_)` (Wren) — `new(options as DockLayoutOptions)`. An empty layout: give it `panel`s and a `center`.
+- `empty` (Wren) — `empty as String`. The note shown while it has no panels ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no panels ("" shows none).
 - `mode` (Wren) — `mode as String`. Switch to a named mode (or back to `DOCK_DEFAULT_MODE`). Each mode keeps its own arrangement; switching moves the live panel content into the other arrangement — content is never rebuilt.
 - `mode=(_)` (Wren) — `mode=(value as String)`. Switch to a named mode (or back to `DOCK_DEFAULT_MODE`). Each mode keeps its own arrangement; switching moves the live panel content into the other arrangement — content is never rebuilt.
 - `panel(_)` → `gui/tools.DockLayout.panel` — `panel(spec as DockPanelSpec)`. Declares a panel. The arrangement places it; one it does not name starts closed (View menu, `show`).
 - `center(_)` → `gui/tools.DockLayout.center` — `center(widget as Widget)`. The work area in the middle, which never docks or closes.
+- `empty(_)` → `gui/tools.DockLayout.empty` — `empty(text as String)`. The note shown while it has no panels ("" shows none).
+- `getEmpty()` → `gui/tools.DockLayout.getEmpty` — `getEmpty() as String`. The note shown while it has no panels.
+- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no panels (see `empty`).
 - `panelContent(_,_)` → `gui/tools.DockLayout.panelContent` — `panelContent(id as String, widget as Widget)`. The content of panel `id` (the answer to `onPanelNeeded`), replacing what it showed.
 - `floating()` → `gui/tools.DockLayout.floating` — `floating()`. Lets panels float in tool windows of their own (Float, or a drag out past the layout's edge). Off: there is no Float affordance, and a drag released outside the layout is cancelled. Needs a desktop to mount the windows on.
 - `floating(_)` → `gui/tools.DockLayout.floating` — `floating(on as Bool)`. Lets panels float in tool windows of their own (Float, or a drag out past the layout's edge). Off: there is no Float affordance, and a drag released outside the layout is cancelled. Needs a desktop to mount the windows on.
@@ -4718,6 +4781,8 @@ An artboard of real widgets, one per item, that the user selects, moves, resizes
 - `static new()` (Wren) — `new()`. An empty 640×400 surface: give it `designItems`.
 - `surfaceSize` (Wren) — `surfaceSize as DesignSize`. The artboard's size, in pixels.
 - `surfaceSize=(_)` (Wren) — `surfaceSize=(value as DesignSize)`. The artboard's size, in pixels.
+- `empty` (Wren) — `empty as String`. The note shown while it has no items ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no items ("" shows none).
 - `designItems` (Wren) — `designItems as List(of DesignItem)`. The items: one widget each, placed by its rectangle. Give a new list to commit a change; an item keeps its widget while its id and `contentKey` stay.
 - `designItems=(_)` (Wren) — `designItems=(value as List(of DesignItem))`. The items: one widget each, placed by its rectangle. Give a new list to commit a change; an item keeps its widget while its id and `contentKey` stay.
 - `selection` (Wren) — `selection as List(of String)`. Selects the items with these ids (without reporting it).
@@ -4731,6 +4796,9 @@ An artboard of real widgets, one per item, that the user selects, moves, resizes
 - `snap(_)` → `gui/tools.DesignSurface.snap` — `snap(enabled as Bool)`. Whether gestures snap to the grid step (Alt still bypasses it). Off, the dots can stay visible while moves and resizes land on any pixel.
 - `showGrid(_)` → `gui/tools.DesignSurface.showGrid` — `showGrid(show as Bool)`. Draws the grid's dots.
 - `minItemSize(_)` → `gui/tools.DesignSurface.minItemSize` — `minItemSize(size as Num)`. The smallest a resize or a new item may make an item, in pixels.
+- `empty(_)` → `gui/tools.DesignSurface.empty` — `empty(text as String)`. The note shown while it has no items ("" shows none).
+- `getEmpty()` → `gui/tools.DesignSurface.getEmpty` — `getEmpty() as String`. The note shown while it has no items.
+- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no items (see `empty`).
 - `designItems(_)` → `gui/tools.DesignSurface.designItems` — `designItems(list as List(of DesignItem))`. The items: one widget each, placed by its rectangle. Give a new list to commit a change; an item keeps its widget while its id and `contentKey` stay.
 - `getDesignItems()` → `gui/tools.DesignSurface.getDesignItems` — `getDesignItems() as List(of DesignItem)`. The items shown.
 - `bindDesignItems(_)` (Wren) — `bindDesignItems(signal as Signal(of List(of DesignItem)) or Computed(of List(of DesignItem)) or (Fn() as List(of DesignItem)))`. Follows a signal of the items (see `designItems`).
@@ -4764,6 +4832,8 @@ A strip of document tabs over the panes they show, as in an editor: the app owns
 - `tabs=(_)` (Wren) — `tabs=(value as List(of DocumentTab))`. The app's tab list. Rows are kept by id, so a new list with a changed record for an id updates that tab in place.
 - `activeTab` (Wren) — `activeTab as String or Null`. Puts the tab `id` in front (null: none), showing its pane.
 - `activeTab=(_)` (Wren) — `activeTab=(value as String)`. Puts the tab `id` in front (null: none), showing its pane.
+- `empty` (Wren) — `empty as String`. The note shown while it has no tabs ("" shows none).
+- `empty=(_)` (Wren) — `empty=(value as String)`. The note shown while it has no tabs ("" shows none).
 - `tabs(_)` → `gui/tools.DocumentTabs.tabs` — `tabs(list as List(of DocumentTab))`. The app's tab list. Rows are kept by id, so a new list with a changed record for an id updates that tab in place.
 - `getTabs()` → `gui/tools.DocumentTabs.getTabs` — `getTabs() as List(of DocumentTab)`. The tabs shown.
 - `bindTabs(_)` (Wren) — `bindTabs(signal as Signal(of List(of DocumentTab)) or Computed(of List(of DocumentTab)) or (Fn() as List(of DocumentTab)))`. Follows a signal of the tab list (see `tabs`).
@@ -4772,6 +4842,9 @@ A strip of document tabs over the panes they show, as in an editor: the app owns
 - `getActiveTab()` → `gui/tools.DocumentTabs.getActiveTab` — `getActiveTab() as String or Null`. The id of the tab in front, or null.
 - `bindActiveTab(_)` (Wren) — `bindActiveTab(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the tab in front (see `activeTab`). Pair it with `onActivate` to keep the signal following the user.
 - `paneContent(_,_)` → `gui/tools.DocumentTabs.paneContent` — `paneContent(id as String, widget as Widget)`. The pane of the tab `id` (the answer to `onPaneNeeded`), replacing the one it had. (Named `pane…`, not `content`: `Widget.content` is the retained content patch every widget already has.)
+- `empty(_)` → `gui/tools.DocumentTabs.empty` — `empty(text as String)`. The note shown while it has no tabs ("" shows none).
+- `getEmpty()` → `gui/tools.DocumentTabs.getEmpty` — `getEmpty() as String`. The note shown while it has no tabs.
+- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no tabs (see `empty`).
 - `emptyState(_)` → `gui/tools.DocumentTabs.emptyState` — `emptyState(widget as Widget)`. Shown in the pane area while the tab list is empty.
 - `trailing()` → `gui/tools.DocumentTabs.trailing` — `trailing()`. A widget pinned at the right end of the bar (Terminal's "+").
 - `trailing(_)` → `gui/tools.DocumentTabs.trailing` — `trailing(widget as Widget)`. A widget pinned at the right end of the bar (Terminal's "+").

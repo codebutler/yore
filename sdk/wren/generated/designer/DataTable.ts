@@ -77,6 +77,15 @@ export const DataTableDesign: DesignerControl = {
       default: "any",
     },
     {
+      key: "empty",
+      label: "Empty Text",
+      description: 'The note shown while it has no rows ("" shows none).',
+      kind: "text",
+      setter: "empty",
+      reader: "getEmpty",
+      default: "No rows",
+    },
+    {
       key: "enabled",
       label: "Enabled",
       description:

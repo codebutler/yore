@@ -36,6 +36,9 @@ export const DockLayout = defineClass("DockLayout", {
     ),
   },
   props: {
+    empty: prop(t.string, 'The note shown while it has no panels ("" shows none).', {
+      wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
+    }),
     mode: prop(
       t.string,
       "Switch to a named mode (or back to `DOCK_DEFAULT_MODE`). Each mode keeps its own arrangement; switching moves the live panel content into the other arrangement — content is never rebuilt.",
@@ -69,6 +72,19 @@ export const DockLayout = defineClass("DockLayout", {
       t.void,
       "The work area in the middle, which never docks or closes.",
       { fluent: true },
+    ),
+    empty: method(
+      { text: t.string },
+      t.void,
+      'The note shown while it has no panels ("" shows none).',
+      { fluent: true },
+    ),
+    getEmpty: method({}, t.string, "The note shown while it has no panels."),
+    bindEmpty: method(
+      { signal: t.follows(t.string) },
+      t.void,
+      "Follows a signal of the note shown while it has no panels (see `empty`).",
+      { wren: "Signal.bind_(this, signal) {|v| this.empty(v) }\nreturn this", fluent: true },
     ),
     panelContent: method(
       { id: t.string, widget: t.handle(Widget) },
@@ -175,4 +191,5 @@ export const DockLayout = defineClass("DockLayout", {
       "A panel without `content` is showing for the first time: build it and hand it over with `panelContent(id, widget)`.",
     ),
   },
+  wrenImports: { "std/signal": ["Signal"] },
 });

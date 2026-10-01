@@ -28,6 +28,7 @@ import type { WidgetNode } from "../../widget-kernel.ts";
 import { perfPhase } from "../../../platform/perf-debug.ts";
 import { Sizing, type AxisSizing, type SizingMode } from "../../sizing.ts";
 import { Box } from "./box.ts";
+import { EmptyNote } from "./empty-note.ts";
 import { Label } from "./label.ts";
 import { SelectionMarquee } from "./selection-marquee.ts";
 import { VectorCanvas } from "./vector-canvas.ts";
@@ -200,6 +201,11 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
   #chrome = new Box().absolute().inset(0).z(1).noPointer();
   #capture = new Box().absolute().inset(0).z(2).touchAction("none");
   #overlay: Widget | null = null;
+  /** "No items" while it has none. */
+  readonly #emptyNote = new EmptyNote(
+    () => this.#itemList.get().length === 0,
+    (note) => this.child(note),
+  );
   #gesture: Gesture | null = null;
   #interactPress = false;
   #change: ((change: DesignChange) => void)[] = [];
@@ -332,6 +338,27 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
     this.#minimum = Math.max(0, size);
     return this;
   }
+  /**
+   * The note shown while it has no items ("" shows none).
+   *
+   * @wren-design label=Empty_Text
+   * @wren-default "No items"
+   */
+  empty(text: string): this {
+    this.#emptyNote.set(text);
+    return this;
+  }
+
+  /** The note shown while it has no items. */
+  getEmpty(): string {
+    return this.#emptyNote.get();
+  }
+
+  /** Follows a signal of the note shown while it has no items (see `empty`). */
+  bindEmpty(text: ReadSignal<string>): this {
+    return this.own(effect(() => this.empty(text.get())));
+  }
+
   /** The items: one widget each, placed by its rectangle. Give a new list
    *  to commit a change; an item keeps its widget while its id and
    *  `contentKey` stay. */

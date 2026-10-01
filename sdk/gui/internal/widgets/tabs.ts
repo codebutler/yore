@@ -2,6 +2,7 @@
 
 import { effect, signal, type ReadSignal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
+import { EmptyNote } from "./empty-note.ts";
 import { fillTabStrip, tabStripRecipe } from "./tab.ts";
 import type { TabOption, TabsOptions } from "./tabs-types.ts";
 
@@ -37,6 +38,13 @@ import type { TabOption, TabsOptions } from "./tabs-types.ts";
 export class Tabs<T extends string = string> extends Box {
   readonly #current;
   readonly #changeCallbacks: Array<(value: T) => void> = [];
+  /** Whether it was made with nothing to show. */
+  readonly #none = signal(false);
+  /** "No tabs" while it has nothing to show. */
+  readonly #emptyNote = new EmptyNote(
+    () => this.#none.get(),
+    (note) => this.relative().child(note),
+  );
 
   /** Makes a strip of the tabs `options`, the first selected. */
   constructor(options: readonly TabOption<NoInfer<T>>[] = [], opts: TabsOptions = {}) {
@@ -47,6 +55,28 @@ export class Tabs<T extends string = string> extends Box {
     fillTabStrip(this, options, this.#current, variant, (value) => {
       for (const callback of this.#changeCallbacks) callback(value);
     });
+    this.#none.set(options.length === 0);
+  }
+
+  /**
+   * The note shown while it has no tabs ("" shows none).
+   *
+   * @wren-design label=Empty_Text
+   * @wren-default "No tabs"
+   */
+  empty(text: string): this {
+    this.#emptyNote.set(text);
+    return this;
+  }
+
+  /** The note shown while it has no tabs. */
+  getEmpty(): string {
+    return this.#emptyNote.get();
+  }
+
+  /** Follows a signal of the note shown while it has no tabs (see `empty`). */
+  bindEmpty(text: ReadSignal<string>): this {
+    return this.own(effect(() => this.empty(text.get())));
   }
 
   /** Selects the tab whose value is `value`. */

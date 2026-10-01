@@ -31,6 +31,9 @@ export const VirtualList = defineClass("VirtualList", {
     ),
   },
   props: {
+    empty: prop(t.string, 'The note shown while it has no rows ("" shows none).', {
+      wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
+    }),
     keys: prop(
       t.list(t.string),
       "Sets the rows: one key per row, in order. Rows whose key stays keep their widget.",
@@ -38,6 +41,19 @@ export const VirtualList = defineClass("VirtualList", {
     ),
   },
   methods: {
+    empty: method(
+      { text: t.string },
+      t.void,
+      'The note shown while it has no rows ("" shows none).',
+      { fluent: true },
+    ),
+    getEmpty: method({}, t.string, "The note shown while it has no rows."),
+    bindEmpty: method(
+      { signal: t.follows(t.string) },
+      t.void,
+      "Follows a signal of the note shown while it has no rows (see `empty`).",
+      { wren: "Signal.bind_(this, signal) {|v| this.empty(v) }\nreturn this", fluent: true },
+    ),
     keys: method(
       { keys: t.list(t.string) },
       t.void,

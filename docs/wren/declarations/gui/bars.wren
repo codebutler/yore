@@ -163,11 +163,27 @@ class Segmented is Box {
   // Makes the control over `options`, the first selected.
   construct new(options as List(of SegmentedOption), opts as SegmentedOptions)
 
+  // The note shown while it has no segments ("" shows none).
+  empty as String
+
+  // The note shown while it has no segments ("" shows none).
+  empty=(value as String)
+
   // Selects the segment whose value is `value`.
   value as String
 
   // Selects the segment whose value is `value`.
   value=(value as String)
+
+  // The note shown while it has no segments ("" shows none).
+  empty(text as String) as Segmented
+
+  // The note shown while it has no segments.
+  getEmpty() as String
+
+  // Follows a signal of the note shown while it has no segments (see
+  // `empty`).
+  bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Segmented
 
   // Selects the segment whose value is `value`.
   value(value as String) as Segmented
@@ -197,11 +213,26 @@ class Tabs is Box {
   // Makes a strip of the tabs `options`, the first selected.
   construct new(options as List(of TabOption), opts as TabsOptions)
 
+  // The note shown while it has no tabs ("" shows none).
+  empty as String
+
+  // The note shown while it has no tabs ("" shows none).
+  empty=(value as String)
+
   // Selects the tab whose value is `value`.
   value as String
 
   // Selects the tab whose value is `value`.
   value=(value as String)
+
+  // The note shown while it has no tabs ("" shows none).
+  empty(text as String) as Tabs
+
+  // The note shown while it has no tabs.
+  getEmpty() as String
+
+  // Follows a signal of the note shown while it has no tabs (see `empty`).
+  bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Tabs
 
   // Selects the tab whose value is `value`.
   value(value as String) as Tabs

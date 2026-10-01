@@ -28,6 +28,9 @@ export const Segmented = defineClass("Segmented", {
     ),
   },
   props: {
+    empty: prop(t.string, 'The note shown while it has no segments ("" shows none).', {
+      wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
+    }),
     value: prop(t.string, "Selects the segment whose value is `value`.", {
       wren: {
         get: 'Signal.live_(this, "value") {|fn| this.onChange(fn) }\nreturn this.getValue()',
@@ -36,6 +39,19 @@ export const Segmented = defineClass("Segmented", {
     }),
   },
   methods: {
+    empty: method(
+      { text: t.string },
+      t.void,
+      'The note shown while it has no segments ("" shows none).',
+      { fluent: true },
+    ),
+    getEmpty: method({}, t.string, "The note shown while it has no segments."),
+    bindEmpty: method(
+      { signal: t.follows(t.string) },
+      t.void,
+      "Follows a signal of the note shown while it has no segments (see `empty`).",
+      { wren: "Signal.bind_(this, signal) {|v| this.empty(v) }\nreturn this", fluent: true },
+    ),
     value: method({ value: t.string }, t.void, "Selects the segment whose value is `value`.", {
       fluent: true,
     }),

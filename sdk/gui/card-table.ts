@@ -45,6 +45,8 @@
  */
 
 import { Style } from "./internal/style.ts";
+import { EmptyNote } from "./internal/widgets/empty-note.ts";
+import { effect, signal, type ReadSignal } from "../std/signal.ts";
 import {
   Box,
   Button,
@@ -434,6 +436,12 @@ export class CardTable extends Box {
   private lastTapTime = 0;
   private lastTapCardId: CardId | null = null;
   private animationJobs = new Set<() => void>();
+  private readonly pileCount = signal(0);
+  /** "No piles" while it has none. */
+  private readonly emptyNote = new EmptyNote(
+    () => this.pileCount.get() === 0,
+    (note) => this.child(note),
+  );
 
   private reducedMotion(): boolean {
     return this.environment?.services.preferences.read().reducedMotion ?? true;
@@ -472,6 +480,27 @@ export class CardTable extends Box {
       else if (sample.phase === "up") this.pointerUp(sample);
       else if (sample.phase === "cancel") this.pointerCancel();
     });
+  }
+
+  /**
+   * The note shown while it has no piles ("" shows none).
+   *
+   * @wren-design label=Empty_Text
+   * @wren-default "No piles"
+   */
+  empty(text: string): this {
+    this.emptyNote.set(text);
+    return this;
+  }
+
+  /** The note shown while it has no piles. */
+  getEmpty(): string {
+    return this.emptyNote.get();
+  }
+
+  /** Follows a signal of the note shown while it has no piles (see `empty`). */
+  bindEmpty(text: ReadSignal<string>): this {
+    return this.own(effect(() => this.empty(text.get())));
   }
 
   /** Paints the table as green felt. */
@@ -574,6 +603,7 @@ export class CardTable extends Box {
     this.clearCards();
     for (const p of this.tPiles.values()) p.view.dispose();
     this.tPiles.clear();
+    this.pileCount.set(0);
     this.dragRequestFn = null;
     this.moveFn = null;
     this.tapFn = null;
@@ -592,11 +622,13 @@ export class CardTable extends Box {
     this.clearCards();
     for (const p of this.tPiles.values()) p.view.dispose();
     this.tPiles.clear();
+    this.pileCount.set(0);
     for (const spec of specs) {
       const view = new PileView(spec, (pileId, sample) => {
         if (sample.button === 0) this.pileTapFn?.(pileId);
       });
       this.child(view);
+      this.pileCount.set(this.pileCount.get() + 1);
       this.tPiles.set(spec.id, {
         id: spec.id,
         type: spec.type,

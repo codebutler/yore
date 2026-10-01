@@ -45,6 +45,7 @@ import {
   type Signal,
 } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
+import { EmptyNote } from "./empty-note.ts";
 import { Icon } from "./icon.ts";
 import { Label } from "./label.ts";
 import { SectionHeader } from "./section-header.ts";
@@ -190,6 +191,14 @@ export class ToolPalette<T extends string = string> extends Box {
   #runs: Run[] = [];
   /** Bumped when the groups are rebuilt, so the tab stop re-derives. */
   readonly #generation = signal(0);
+  /** "No tools" while it has no buttons. */
+  readonly #emptyNote = new EmptyNote(
+    () => {
+      this.#generation.get();
+      return this.#cells.length === 0;
+    },
+    (note) => this.relative().child(note),
+  );
   readonly #value = signal<string | null>(null);
   readonly #locked = signal<string | null>(null);
   #lockable = false;
@@ -310,6 +319,27 @@ export class ToolPalette<T extends string = string> extends Box {
     this.#groupsHost.replaceChildren(hosts);
     this.#generation.set(untrack(() => this.#generation.get()) + 1);
     return this;
+  }
+
+  /**
+   * The note shown while it has no tools ("" shows none).
+   *
+   * @wren-design label=Empty_Text
+   * @wren-default "No tools"
+   */
+  empty(text: string): this {
+    this.#emptyNote.set(text);
+    return this;
+  }
+
+  /** The note shown while it has no tools. */
+  getEmpty(): string {
+    return this.#emptyNote.get();
+  }
+
+  /** Follows a signal of the note shown while it has no tools (see `empty`). */
+  bindEmpty(text: ReadSignal<string>): this {
+    return this.own(effect(() => this.empty(text.get())));
   }
 
   /** Shows the palette's own tool `tool` pressed (null: none). */

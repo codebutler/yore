@@ -24,6 +24,10 @@ export const membersDataTable = (o: M.DataTable): ClassImpl<typeof D.DataTable> 
     props: { ...base.props },
     methods: {
       ...base.methods,
+      empty: (a, _c) => {
+        o.empty(a.text);
+      },
+      getEmpty: (_a, _c) => o.getEmpty(),
       columns: (a, _c) => {
         o.columns(a.columns.map((x) => ((r) => ({ ...compact(r) }))(x)));
       },
@@ -351,6 +355,10 @@ export const membersIconGrid = (o: M.IconGrid): ClassImpl<typeof D.IconGrid> => 
       clear: (_a, _c) => {
         o.clear();
       },
+      empty: (a, _c) => {
+        o.empty(a.text);
+      },
+      getEmpty: (_a, _c) => o.getEmpty(),
     },
     events: {
       ...base.events,
@@ -423,6 +431,7 @@ export const membersSelectList = (o: M.SelectList): ClassImpl<typeof D.SelectLis
       empty: (a, _c) => {
         o.empty(a.text);
       },
+      getEmpty: (_a, _c) => o.getEmpty(),
       selectOnPress: (a, _c) => {
         o.selectOnPress(opt(a.value));
       },
@@ -484,6 +493,10 @@ export const membersTree = (o: M.Tree): ClassImpl<typeof D.Tree> => {
     props: { ...base.props },
     methods: {
       ...base.methods,
+      empty: (a, _c) => {
+        o.empty(a.text);
+      },
+      getEmpty: (_a, _c) => o.getEmpty(),
       nodes: (a, _c) => {
         o.nodes(
           a.value.map((x) =>
@@ -589,6 +602,10 @@ export const membersVirtualList = (o: M.VirtualList): ClassImpl<typeof D.Virtual
     props: { ...base.props },
     methods: {
       ...base.methods,
+      empty: (a, _c) => {
+        o.empty(a.text);
+      },
+      getEmpty: (_a, _c) => o.getEmpty(),
       keys: (a, _c) => {
         o.keys([...a.keys]);
       },
@@ -627,6 +644,10 @@ export const membersSidebar = (o: M.Sidebar): ClassImpl<typeof D.Sidebar> => {
     props: { ...base.props },
     methods: {
       ...base.methods,
+      empty: (a, _c) => {
+        o.empty(a.text);
+      },
+      getEmpty: (_a, _c) => o.getEmpty(),
       value: (a, _c) => {
         o.value(nul(a.value));
       },

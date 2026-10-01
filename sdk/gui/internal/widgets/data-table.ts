@@ -8,10 +8,11 @@ import {
   listPageSize,
   listViewportHeight,
 } from "../list-navigation.ts";
-import { effect, type ReadSignal } from "../../../std/signal.ts";
+import { effect, signal, type ReadSignal } from "../../../std/signal.ts";
 import { WidgetNode } from "../../widget-kernel.ts";
 import { TableGridModel, type TableGridModelHeader } from "../table-grid-model.ts";
 import { Box } from "./box.ts";
+import { EmptyNote } from "./empty-note.ts";
 import { Icon } from "./icon.ts";
 import { Table } from "./table.ts";
 import { TableBody } from "./table-body.ts";
@@ -173,6 +174,14 @@ export class DataTable extends Box {
    *  app changes it by other means, the keys continue from the new one. */
   #reportedSelection: readonly string[] = [];
 
+  /** Whether the last render had a column and a row. */
+  readonly #hasRows = signal(false);
+  /** "No rows" while it has no column or no row. */
+  readonly #emptyNote = new EmptyNote(
+    () => !this.#hasRows.get(),
+    (note) => this.relative().child(note),
+  );
+
   /** Makes an empty table (no columns, no rows). */
   constructor() {
     super("scroll-region");
@@ -210,6 +219,27 @@ export class DataTable extends Box {
         return { type: "consume" };
       });
     this.#model = new TableGridModel<T>(() => this.#render());
+  }
+
+  /**
+   * The note shown while it has no rows ("" shows none).
+   *
+   * @wren-design label=Empty_Text
+   * @wren-default "No rows"
+   */
+  empty(text: string): this {
+    this.#emptyNote.set(text);
+    return this;
+  }
+
+  /** The note shown while it has no rows. */
+  getEmpty(): string {
+    return this.#emptyNote.get();
+  }
+
+  /** Follows a signal of the note shown while it has no rows (see `empty`). */
+  bindEmpty(text: ReadSignal<string>): this {
+    return this.own(effect(() => this.empty(text.get())));
   }
 
   /** Sets the columns. */
@@ -403,8 +433,9 @@ export class DataTable extends Box {
     this.#rowById.clear();
     this.#ringed = null;
     const headers = this.#model.headers();
+    this.#hasRows.set(headers.length > 0 && this.#model.rows().length > 0);
     if (!headers.length) {
-      this.replaceChildren([]);
+      this.replaceChildren(this.#emptyNote.children);
       return;
     }
     const headRow = new TableRow();
@@ -485,7 +516,7 @@ export class DataTable extends Box {
       .size(12)
       .foreground(foregroundColor(0.9))
       .children([head, body]);
-    this.replaceChildren([this.#renderedTable]);
+    this.replaceChildren([this.#renderedTable, ...this.#emptyNote.children]);
     this.#paintCursor();
     if (refocus) this.focus(true);
     for (const id of this.#rowById.keys())

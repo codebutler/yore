@@ -3,6 +3,7 @@
 import { Style } from "../style.ts";
 import { effect, signal, type ReadSignal, type Signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
+import { EmptyNote } from "./empty-note.ts";
 import { Label } from "./label.ts";
 import { SectionHeader } from "./section-header.ts";
 import { Widget, accentColor, foregroundColor } from "./widget.ts";
@@ -64,6 +65,13 @@ export class Sidebar extends Box {
   readonly #current: Signal<string | null> = signal<string | null>(null);
   readonly #changeCallbacks: Array<(value: string) => void> = [];
   readonly #contextCallbacks: Array<(context: SidebarItemContext) => void> = [];
+  /** Whether it was made with nothing to show. */
+  readonly #none = signal(false);
+  /** "No items" while it has nothing to show. */
+  readonly #emptyNote = new EmptyNote(
+    () => this.#none.get(),
+    (note) => this.relative().child(note),
+  );
 
   /** Makes the rail with its groups of rows, none picked. */
   constructor(groups: readonly SidebarGroup[] = []) {
@@ -92,6 +100,28 @@ export class Sidebar extends Box {
       if (group.extra) section.child(group.extra);
       this.child(section);
     }
+    this.#none.set(groups.every((group) => !group.items.length && !group.extra));
+  }
+
+  /**
+   * The note shown while it has no rows ("" shows none).
+   *
+   * @wren-design label=Empty_Text
+   * @wren-default "No items"
+   */
+  empty(text: string): this {
+    this.#emptyNote.set(text);
+    return this;
+  }
+
+  /** The note shown while it has no rows. */
+  getEmpty(): string {
+    return this.#emptyNote.get();
+  }
+
+  /** Follows a signal of the note shown while it has no rows (see `empty`). */
+  bindEmpty(text: ReadSignal<string>): this {
+    return this.own(effect(() => this.empty(text.get())));
   }
 
   /** Picks the row whose id is `value` (null: none). */

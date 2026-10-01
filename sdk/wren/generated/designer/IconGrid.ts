@@ -77,6 +77,15 @@ export const IconGridDesign: DesignerControl = {
       default: "any",
     },
     {
+      key: "empty",
+      label: "Empty Text",
+      description: 'The note shown while it has no tiles ("" shows none).',
+      kind: "text",
+      setter: "empty",
+      reader: "getEmpty",
+      default: "No items",
+    },
+    {
       key: "enabled",
       label: "Enabled",
       description:

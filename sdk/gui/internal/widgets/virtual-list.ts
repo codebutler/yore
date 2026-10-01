@@ -1,8 +1,9 @@
 // Retained VirtualList widget (#950).
 
-import { effect, root as ownerRoot, type ReadSignal } from "../../../std/signal.ts";
+import { effect, root as ownerRoot, signal, type ReadSignal } from "../../../std/signal.ts";
 import { KeyedChildren, WidgetNode } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
+import { EmptyNote } from "./empty-note.ts";
 import { ScrollView } from "./scroll-view.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
@@ -120,6 +121,13 @@ export class VirtualList extends ScrollView {
     if (this.lifecycle === "mounted") this.scrollTo(0, this.#scrollTop);
   }
 
+  readonly #count = signal(0);
+  /** "No items" while it has no rows. */
+  readonly #emptyNote = new EmptyNote(
+    () => this.#count.get() === 0,
+    (note) => this.relative().child(note),
+  );
+
   /** Makes an empty list. */
   constructor(opts: VirtualListOptions = { estimateSize: 24 }) {
     super();
@@ -159,9 +167,31 @@ export class VirtualList extends ScrollView {
     });
   }
 
+  /**
+   * The note shown while it has no rows ("" shows none).
+   *
+   * @wren-design label=Empty_Text
+   * @wren-default "No items"
+   */
+  empty(text: string): this {
+    this.#emptyNote.set(text);
+    return this;
+  }
+
+  /** The note shown while it has no rows. */
+  getEmpty(): string {
+    return this.#emptyNote.get();
+  }
+
+  /** Follows a signal of the note shown while it has no rows (see `empty`). */
+  bindEmpty(text: ReadSignal<string>): this {
+    return this.own(effect(() => this.empty(text.get())));
+  }
+
   /** Sets the rows: one key per row, in order. Rows whose key stays keep their widget. */
   keys(keys: readonly string[]): this {
     this.#data = keys;
+    this.#count.set(keys.length);
     if (this.#measureRows) {
       const present = new Set(keys);
       for (const key of this.#heights.keys()) if (!present.has(key)) this.#heights.delete(key);

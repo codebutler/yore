@@ -1,0 +1,87 @@
+sdk/wren/generated/gui/toolkit/TabbedPane.ts
+  s_5565e106dc5a2c::t_525ed22df8c0d7 48-52,64-70
+sdk/gui/internal/widgets/strip-labels.test.ts
+  s_5565e106dc5a2c::t_525ed22df8c0d7 1-50
+sdk/gui/internal/widgets/tabs.ts
+  s_5565e106dc5a2c::t_525ed22df8c0d7 6-7,42,57,63-82
+  s_5565e106dc5a2c::t_ac10985bf5a9ef 83
+sdk/gui/internal/widgets/segmented.ts
+  s_5565e106dc5a2c::t_525ed22df8c0d7 3,38,48-51,56-65,67-76,80-97
+  s_5565e106dc5a2c::t_3cea34b2bbd713 98
+apps/wrench/sample-catalog.ts
+  s_5565e106dc5a2c::t_525ed22df8c0d7 285-290
+sdk/gui/internal/widgets/tab-strip-fill.ts
+  s_5565e106dc5a2c::t_525ed22df8c0d7 1-145
+docs/superpowers/plans/2026-10-01-g2-handoff.md
+  s_5565e106dc5a2c::t_525ed22df8c0d7 8-25
+docs/wren/declarations/gui/lists.wren
+  s_5565e106dc5a2c::t_525ed22df8c0d7 972-977,990-994
+  s_5565e106dc5a2c::t_b767bd25990621 995
+sdk/wren/generated/designer/Tabs.ts
+  s_5565e106dc5a2c::t_525ed22df8c0d7 119-127
+  s_5565e106dc5a2c::t_9a6695c3c6569c 118
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_5565e106dc5a2c::t_62c77baaa32921 1673-1684
+sdk/wren/generated/designer/TabbedPane.ts
+  s_5565e106dc5a2c::t_525ed22df8c0d7 119-127
+  s_5565e106dc5a2c::t_75ccfef578aa62 118
+sdk/wren/generated/gui/toolkit/host.ts
+  s_5565e106dc5a2c::t_525ed22df8c0d7 1834-1840
+blog/2026-10-01-a-control-on-its-own.md
+  s_5565e106dc5a2c::t_525ed22df8c0d7 1-166
+sdk/wren/generated/gui/lists/host.ts
+  s_5565e106dc5a2c::t_525ed22df8c0d7 647-653
+sdk/gui/internal/widgets/sidebar.ts
+  s_5565e106dc5a2c::t_525ed22df8c0d7 76-78,92-96,101-103,110-112,116-132
+  s_5565e106dc5a2c::t_d7dc0e8325f8a3 133
+apps/wrench/samples.test.ts
+  s_5565e106dc5a2c::t_62c77baaa32921 1508-1533
+  s_5565e106dc5a2c::t_525ed22df8c0d7 107
+sdk/wren/generated/designer/Segmented.ts
+  s_5565e106dc5a2c::t_525ed22df8c0d7 119-127
+  s_5565e106dc5a2c::t_80dd0eded64149 118
+sdk/gui/internal/widgets/tabbed-pane.ts
+  s_5565e106dc5a2c::t_525ed22df8c0d7 6-7,56,73,79-98
+  s_5565e106dc5a2c::t_55f2b37cf0df1b 99
+apps/wrench/samples/poster.wrench
+  s_5565e106dc5a2c::t_525ed22df8c0d7 1-446
+sdk/wren/generated/gui/lists/Sidebar.ts
+  s_5565e106dc5a2c::t_525ed22df8c0d7 51-55,67-77
+docs/wren/SIGNATURES.md
+  s_5565e106dc5a2c::t_525ed22df8c0d7 71-72,77-78,94-95,100-101,1968-1969,1974-1975,3643-3644,3649-3650
+sdk/wren/generated/gui/bars/Segmented.ts
+  s_5565e106dc5a2c::t_525ed22df8c0d7 31-35,47-53
+sdk/wren/generated/gui/bars/host.ts
+  s_5565e106dc5a2c::t_525ed22df8c0d7 113-119,146-152
+docs/wren/declarations/gui/toolkit.wren
+  s_5565e106dc5a2c::t_525ed22df8c0d7 2539-2548,2561-2567
+  s_5565e106dc5a2c::t_8d6f14ede805ee 2568
+sdk/wren/generated/designer/Sidebar.ts
+  s_5565e106dc5a2c::t_525ed22df8c0d7 119-126
+  s_5565e106dc5a2c::t_bb3db09809dc40 118
+docs/wren/declarations/gui/bars.wren
+  s_5565e106dc5a2c::t_525ed22df8c0d7 190-199,212-219,258-267,280-286
+  s_5565e106dc5a2c::t_adb5945cb8ebd1 287
+apps/wrench/help.md
+  s_5565e106dc5a2c::t_525ed22df8c0d7 1724-1727
+sdk/wren/generated/gui/bars/Tabs.ts
+  s_5565e106dc5a2c::t_525ed22df8c0d7 43-47,59-65
+apps/help/sdk-index.json
+  s_5565e106dc5a2c::t_2d09687fce43d5 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "448020d53deb8284d218f5dc43b2975b6cf321eb",
+  "prompts": {},
+  "sessions": {
+    "s_5565e106dc5a2c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a0e43aa6-460b-46b2-bc2e-26b68e2db4b2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -63,6 +63,7 @@ import type {
   WorkspaceSymbolKind,
   TypingLevel,
 } from "./types.ts";
+import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 
 /** Find All References' key in every Wren editor. */
 export const FIND_REFERENCES_CHORD = "shift+f12";
@@ -519,7 +520,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
       if (!box) return;
       note = notePopover({
         anchor: box,
-        environment: opts.window.requireEnvironment(),
+        environment: widgetKernel(opts.window).requireEnvironment(),
         text: target.message,
         onClose: () => {
           note = null;
@@ -553,7 +554,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     if (!box) return;
     notePopover({
       anchor: box,
-      environment: opts.window.requireEnvironment(),
+      environment: widgetKernel(opts.window).requireEnvironment(),
       text,
       onClose: () => editor.focus(),
     });
@@ -629,7 +630,12 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     const box = x === undefined ? editor.caretBounds() : null;
     const left = x ?? box?.left ?? 0;
     const top = y ?? box?.bottom ?? 0;
-    openContextMenu(left, top, new Menu().replaceItems(items), opts.window.requireEnvironment());
+    openContextMenu(
+      left,
+      top,
+      new Menu().replaceItems(items),
+      widgetKernel(opts.window).requireEnvironment(),
+    );
   }
   function showCodeActions(at?: { x: number; y: number }): void {
     const range = editor.selectionRange();
@@ -665,7 +671,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
       symbols,
       scope,
       anchor: editor.measure(),
-      environment: opts.window.requireEnvironment(),
+      environment: widgetKernel(opts.window).requireEnvironment(),
       ...(unitLabel ? { unitLabel } : {}),
       goTo: opts.goTo,
       onClose: () => editor.focus(),
@@ -852,7 +858,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     const anchor = at
       ? { left: at.x, top: at.y, right: at.x, bottom: at.y }
       : (box ?? { left: 0, top: 0, right: 0, bottom: 0 });
-    const environment = opts.window.requireEnvironment();
+    const environment = widgetKernel(opts.window).requireEnvironment();
     const where = caret;
     const prepared = service.prepareRename(unit, where);
     if ("error" in prepared) {
@@ -918,7 +924,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
       sample.x,
       sample.y,
       new Menu().replaceItems(items),
-      opts.window.requireEnvironment(),
+      widgetKernel(opts.window).requireEnvironment(),
     );
   });
 

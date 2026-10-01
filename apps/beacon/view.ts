@@ -722,8 +722,8 @@ function beaconView(
       .onClick(() => void openPost(ev.id))
       .items("start")
       .child(main);
-    row.onContextPress((event) => {
-      openPostMenu(event.clientX, event.clientY, ev);
+    row.onRightClick((event) => {
+      openPostMenu(event.x, event.y, ev);
     });
     return row;
   }

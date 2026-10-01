@@ -63,7 +63,7 @@ export class Popover extends Widget {
       .transformOrigin("left", options.placement === "top-start" ? "bottom" : "top")
       .child(options.content)
       .interactions({ outsidePress: true })
-      .onOutsidePress((event) => {
+      .onOutsidePressEvent((event) => {
         if (options.trigger && event.targetWidgets.includes(options.trigger.id)) {
           return;
         }
@@ -160,10 +160,11 @@ export class Popover extends Widget {
  * @example
  * ```ts
  * import { Label, openPopover } from "../../sdk/gui/toolkit.ts";
+ * import { environmentOf } from "../../sdk/gui/environment.ts";
  * const anchor = new Label("Here");
  * openPopover(
  *   { anchor: anchor.measure(), content: new Label("Saved") },
- *   anchor.requireEnvironment(),
+ *   environmentOf(anchor),
  * ).onDismiss(() => console.log("gone"));
  * ```
  */

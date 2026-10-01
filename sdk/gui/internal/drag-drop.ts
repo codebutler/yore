@@ -32,6 +32,7 @@ import {
   type DropCandidate,
   type DropFilter,
 } from "./drag-rules.ts";
+import { widgetKernel } from "./widget-kernel-access.ts";
 
 /** `localStorage["yore.gui.dragDebug"]="1"` traces every drag: the press
  *  that arms it, each pointer report it follows, the targets it gathered,
@@ -124,7 +125,7 @@ const targets = new Map<Widget, DropFilter>();
 export function setDropTarget(widget: Widget, filter: DropFilter | null): void {
   if (filter === null) targets.delete(widget);
   else targets.set(widget, filter);
-  widget.fileDropTarget(
+  widgetKernel(widget).fileDropTarget(
     filter !== null && takes(filter, "files")
       ? {
           dropEffect: "copy",
@@ -203,7 +204,7 @@ const followed = new WeakSet<Widget>();
 function followRoot(root: Widget): void {
   if (followed.has(root)) return;
   followed.add(root);
-  root.onPointerEvent((e) => {
+  widgetKernel(root).onPointerEvent((e) => {
     pointerInWindow(e);
   }, "capture");
 }
@@ -393,7 +394,7 @@ async function openGhost(s: Session): Promise<void> {
     .z(Z_BANDS.dockGuide)
     .ariaHidden()
     .children([outline]);
-  surface.open(s.source.requireEnvironment());
+  surface.open(widgetKernel(s.source).requireEnvironment());
   s.ghost = {
     move(left, top, over) {
       outline

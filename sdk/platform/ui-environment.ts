@@ -80,7 +80,7 @@ export class UiEnvironment {
       nativeMount.dispose();
       throw new Error("UI environment is disposed");
     }
-    if (root.environment !== this) {
+    if ((root._root?.environment ?? null) !== this) {
       nativeMount.dispose();
       throw new Error("Host mount did not attach the owning UI environment");
     }

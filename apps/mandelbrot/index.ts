@@ -31,6 +31,7 @@ import { Canvas, Surface } from "../../sdk/gui/toolkit.ts";
 import type { CanvasPixels } from "../../sdk/platform/renderer/canvas-values-contract.ts";
 import { prefersDark } from "../../sdk/gui/color-scheme.ts";
 import { canvasBlitTarget, type CanvasBlitTarget } from "../../sdk/gui/canvas-surface.ts";
+import { environmentOf } from "../../sdk/gui/environment.ts";
 
 const SIM_SCALE = 4; // px per sim cell; Mandelbrot is expensive, so 4 stays under ~80k cells
 const ALPHA_CAP = 200; // a bit higher than Turing — Mandelbrot has large solid interior regions that need contrast to read
@@ -242,7 +243,7 @@ export function create() {
 
   function render() {
     if (!blit || !imageData || !iterBuf || !mask || !cellAlpha) return;
-    const isDark = prefersDark(surface!.requireEnvironment());
+    const isDark = prefersDark(environmentOf(surface!));
     // Two color stops: deep accent for cells near the boundary (high iter
     // count), light accent for cells that escape fast. Light-mode "deep"
     // is intentionally very dark so the set itself reads as a solid stain

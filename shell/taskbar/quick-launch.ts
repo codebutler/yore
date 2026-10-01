@@ -38,6 +38,7 @@ import {
   Style,
 } from "../../sdk/gui/toolkit.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 
 function openContextMenu(x: number, y: number, menu: Menu) {
   import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, menu, desktopEnvironment()));
@@ -272,7 +273,7 @@ export function createQuickLaunch(onLaunch: () => void): Box {
         void openEntry(resolved.entry as OpenableEntry);
       }
     });
-    root.onContextPress((event) => {
+    widgetKernel(root).onContextPressEvent((event) => {
       const pinPath = model.path;
       const x = event.clientX;
       const y = event.clientY;

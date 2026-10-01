@@ -280,7 +280,7 @@ export async function bootEngine({
 
     // Keyboard events are delegated from the focused retained Canvas. The
     // keepFocused policy restores focus after window-chrome interaction.
-    host.onKeyEvent((k) => {
+    host.onKeyStroke((k) => {
       worker.postMessage({
         type: "input",
         ev: "key",
@@ -291,10 +291,10 @@ export async function bootEngine({
         charCode: 0,
         location: k.location,
         repeat: k.repeat,
-        ctrl: k.modifiers.ctrl,
-        shift: k.modifiers.shift,
-        alt: k.modifiers.alt,
-        meta: k.modifiers.meta,
+        ctrl: k.ctrl,
+        shift: k.shift,
+        alt: k.alt,
+        meta: k.meta,
       });
       return { type: "prevent-default" };
     });

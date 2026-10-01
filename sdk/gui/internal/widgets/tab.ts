@@ -6,6 +6,7 @@ import { Box } from "./box.ts";
 import { Span } from "./span.ts";
 import { TabStripOverflow } from "./tab-strip-overflow.ts";
 import type { TabOption, TabsVariant } from "./tabs-types.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 const STRIP_RECIPE = {
   strip: "tabs",
@@ -71,7 +72,7 @@ export function fillTabStrip<T extends string>(
     }
   };
   tabs.forEach((tab, index) => {
-    tab.onKeyEvent((event) => {
+    widgetKernel(tab).onKeyEvent((event) => {
       if (event.kind !== "down" || event.composing) return;
       const { ctrl, meta, alt } = event.modifiers;
       if (ctrl || meta || alt) return;

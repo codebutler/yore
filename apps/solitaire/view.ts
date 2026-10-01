@@ -184,7 +184,7 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
   }
   statsPanel
     .onOutsidePress((event) => {
-      if (!event.targetWidgets.includes(statsBtn.id)) setStatsVisible(false);
+      if (!event.targets.includes(statsBtn.id)) setStatsVisible(false);
     })
     .bindOutsidePress(statsVisible);
 

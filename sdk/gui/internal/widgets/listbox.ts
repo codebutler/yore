@@ -5,6 +5,7 @@ import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import { Z_BANDS, computePlacement, type Placement, type ZBand } from "../floating-layer.ts";
 import { signal, type Signal } from "../../../std/signal.ts";
 import { Widget, accentColor } from "./widget.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** A press outside an open listbox, where it would dismiss it. */
 export interface ListboxDismissRequest {
@@ -87,7 +88,7 @@ export class Listbox extends Widget {
       .semantics({ role: "listbox" })
       .interactions({ outsidePress: true });
     if (options.maxHeight !== undefined) this.maxH(options.maxHeight);
-    this.onOutsidePress((event) => {
+    this.onOutsidePressEvent((event) => {
       let kept = false;
       this.#dismissRequest?.({
         x: event.clientX,
@@ -120,7 +121,7 @@ export class Listbox extends Widget {
 
     rows.forEach((row, index) => {
       const highlighted = signal(index === this.#highlightIndex);
-      row
+      widgetKernel(row)
         .semantics({ role: "option" })
         .bindSelected(highlighted)
         .selectedStyle(new Style().background(accentColor(0.32)).outline(accentColor(0.7), 1, -1))
@@ -239,8 +240,9 @@ export class Listbox extends Widget {
  * @example
  * ```ts
  * import { Label, openListbox } from "../../sdk/gui/toolkit.ts";
+ * import { environmentOf } from "../../sdk/gui/environment.ts";
  * const field = new Label("Type here");
- * const list = openListbox({ anchor: field }, field.requireEnvironment());
+ * const list = openListbox({ anchor: field }, environmentOf(field));
  * list.rows([new Label("apple")]).onActivate(({ index }) => console.log(index));
  * ```
  */

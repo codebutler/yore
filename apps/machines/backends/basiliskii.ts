@@ -249,8 +249,8 @@ export const basiliskiiBackend: Backend = {
         }
       };
       canvas.onPointerPress(() => onCanvasGesture());
-      canvas.onFocusEvent((event) => {
-        if (event.focused) refreshOsClipboard();
+      canvas.onFocusChange((focused) => {
+        if (focused) refreshOsClipboard();
       });
 
       const devices: MachineDevice[] = [

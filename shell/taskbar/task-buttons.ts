@@ -57,6 +57,7 @@ import { onWindowResize } from "../../sdk/platform/display.ts";
 import { scheduleFrame, type Dispose } from "../../sdk/platform/scheduling.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 
 type TaskModel = {
   readonly identity: string;
@@ -299,7 +300,11 @@ export function createTaskButtons(): Box {
     .gap(2)
     .p(2)
     .overflow("hidden");
-  root.own(effect(() => root.layout({ mode: isVertical(taskbarEdge.get()) ? "column" : "row" })));
+  root.own(
+    effect(() =>
+      widgetKernel(root).layout({ mode: isVertical(taskbarEdge.get()) ? "column" : "row" }),
+    ),
+  );
   const taskModels = new Map<string, TaskModel>();
   const order = signal<string[]>([]);
   const version = signal(0);
@@ -337,7 +342,9 @@ export function createTaskButtons(): Box {
         order.set(ids);
       });
     strip.own(
-      effect(() => strip.layout({ mode: isVertical(taskbarEdge.get()) ? "column" : "row" })),
+      effect(() =>
+        widgetKernel(strip).layout({ mode: isVertical(taskbarEdge.get()) ? "column" : "row" }),
+      ),
     );
     each(
       taskItems,
@@ -356,7 +363,9 @@ export function createTaskButtons(): Box {
     .grow()
     .bindVisible(computed(() => !mobileState.get()));
   taskStrip.own(
-    effect(() => taskStrip.layout({ mode: isVertical(taskbarEdge.get()) ? "column" : "row" })),
+    effect(() =>
+      widgetKernel(taskStrip).layout({ mode: isVertical(taskbarEdge.get()) ? "column" : "row" }),
+    ),
   );
   root.child(taskStrip);
   const switcherLabel = signal("—");
@@ -378,7 +387,7 @@ export function createTaskButtons(): Box {
     .bindSelected(drawerOpen)
     .selectedStyle(new Style().background(accentColor(0.18)))
     .bindVisible(computed(() => mobileState.get() && switcherHasAnyWindow.get()));
-  switcher.own(effect(() => switcher.semantics({ pressed: drawerOpen.get() })));
+  switcher.own(effect(() => widgetKernel(switcher).semantics({ pressed: drawerOpen.get() })));
   const switcherIcon = new Glyph(switcherGlyph.get(), {
     box: 14,
     icon: 14,
@@ -568,8 +577,8 @@ export function createTaskButtons(): Box {
     );
     content.children([showDesktop, rows]);
     surface.child(content);
-    surface
-      .onOutsidePress((event) => {
+    widgetKernel(surface)
+      .onOutsidePressEvent((event) => {
         if (event.targetWidgets.includes(switcher.id)) return;
         closeDrawer();
       })

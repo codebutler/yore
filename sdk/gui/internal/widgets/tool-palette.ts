@@ -57,6 +57,7 @@ import {
   foregroundColor,
   transparentColor,
 } from "./widget.ts";
+import { widgetKernel } from "../widget-kernel-access.ts";
 
 /** What pressing a palette item does. */
 export type ToolPaletteItemKind = "tool" | "action" | "toggle";
@@ -525,19 +526,21 @@ export class ToolPalette<T extends string = string> extends Box {
   #cell(item: ToolPaletteItem, run: Run): Box {
     const index = this.#cells.length;
     const icon = new Icon(item.icon).w(22).h(22).flexNone();
-    const face = new Box()
-      .w(CELL)
-      .h(CELL)
-      .boxBorder()
-      .flexRow()
-      .items("center")
-      .justify("center")
-      .background(buttonColor())
-      .border(accentColor(0.4))
-      .shadows(BEVEL)
-      .foreground(foregroundColor(0.85))
-      .cursor("pointer")
-      .tooltip(item.shortcut ? `${item.label} (${item.shortcut})` : item.label)
+    const face = widgetKernel(
+      new Box()
+        .w(CELL)
+        .h(CELL)
+        .boxBorder()
+        .flexRow()
+        .items("center")
+        .justify("center")
+        .background(buttonColor())
+        .border(accentColor(0.4))
+        .shadows(BEVEL)
+        .foreground(foregroundColor(0.85))
+        .cursor("pointer")
+        .tooltip(item.shortcut ? `${item.label} (${item.shortcut})` : item.label),
+    )
       .semantics({ role: "button", label: item.label, focusable: true, tabIndex: -1 })
       .child(icon)
       .hover(new Style().background(accentColor(0.1)))
@@ -593,32 +596,32 @@ export class ToolPalette<T extends string = string> extends Box {
       if (this.#lockable && run.selection === null) this.#lockFace(face, id);
     }
 
-    face
-      .onClick((sample) => {
+    widgetKernel(
+      face.onClick((sample) => {
         this.#roveTo(index);
         this.#activate(index);
         // The second click of a double-click: pick first, then lock.
         if (sample.clickCount > 1 && (item.kind ?? "tool") === "tool" && run.selection === null)
           this.#onLock?.(item.id as T);
-      })
-      .onKeyEvent((event): WidgetEventResponse | void => {
-        if (event.kind !== "down" || event.composing) return;
-        const { ctrl, meta, alt } = event.modifiers;
-        if (ctrl || meta || alt) return;
-        if (event.key === "Enter" || event.key === " ") {
-          // One activation per press. A held Space must not re-fire an
-          // action or toggle (Burst's Place image, Snap) on each repeat.
-          if (!event.repeat) this.#activate(index);
-          return { type: "consume" };
-        }
-        const next = this.#neighbour(index, event.key);
-        if (next === null) return;
-        if (next !== index) {
-          this.#roveTo(next);
-          this.#cells[next].widget.focus();
-        }
+      }),
+    ).onKeyEvent((event): WidgetEventResponse | void => {
+      if (event.kind !== "down" || event.composing) return;
+      const { ctrl, meta, alt } = event.modifiers;
+      if (ctrl || meta || alt) return;
+      if (event.key === "Enter" || event.key === " ") {
+        // One activation per press. A held Space must not re-fire an
+        // action or toggle (Burst's Place image, Snap) on each repeat.
+        if (!event.repeat) this.#activate(index);
         return { type: "consume" };
-      });
+      }
+      const next = this.#neighbour(index, event.key);
+      if (next === null) return;
+      if (next !== index) {
+        this.#roveTo(next);
+        this.#cells[next].widget.focus();
+      }
+      return { type: "consume" };
+    });
 
     this.#cells.push({ item, widget: face, run });
     return face;

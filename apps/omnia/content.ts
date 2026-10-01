@@ -103,7 +103,8 @@ function homeLink(link: HomeLink, onAction: (action: HomeAction) => void): Box {
       // The 3px rule plus 12px of air before the text.
       .padL(15)
       .cursor("pointer")
-      .semantics({ role: "link", label: `${link.title}: ${link.detail}` })
+      .role("link")
+      .ariaLabel(`${link.title}: ${link.detail}`)
       .onClick(() => onAction(link.action))
       // The rule and the label are direct children, so parentHover fires
       // wherever the pointer is on the link.
@@ -188,12 +189,7 @@ function homeSplash(
   const contents = each(
     links,
     (link) => homeLink(link, onAction),
-    new Box()
-      .relative()
-      .flexCol()
-      .gap(16)
-      .maxW(ch(60))
-      .semantics({ role: "navigation", label: "Contents" }),
+    new Box().relative().flexCol().gap(16).maxW(ch(60)).role("navigation").ariaLabel("Contents"),
   );
   return new Box()
     .relative()

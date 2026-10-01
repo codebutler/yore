@@ -183,6 +183,7 @@ import type { PrintWhat } from "../../sdk/wren/runtime/print-model.ts";
 import { printJob } from "../../sdk/wren/runtime/print-view.ts";
 import { tabOrder, userControlIcon } from "../../sdk/wren/runtime/form-model.ts";
 import { absoluteRect, hitItem } from "../../sdk/gui/design-surface-geom.ts";
+import { environmentOf } from "../../sdk/gui/environment.ts";
 
 export interface WrenchViewOpts {
   /** Help at a class's page (a code hover's Open in Help). */
@@ -749,7 +750,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       symbols: language.workspaceSymbols(),
       scope: "project",
       anchor: window.measure(),
-      environment: window.requireEnvironment(),
+      environment: environmentOf(window),
       unitLabel: unitName,
       goTo: (definition) => showDefinition(definition, activeUnit() ?? ""),
       placeholder: "Go to a symbol, or type > for commands",
@@ -1277,7 +1278,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // it live; the commit is one undo step and a cancel puts the stored size
   // back. ─────────────────────────────────────────────────────────────────
   // Popups ride the window's own environment (the owner the menu belongs to).
-  const environment = () => window.requireEnvironment();
+  const environment = () => environmentOf(window);
   const designers = new Map<string, DesignSurface<WrenchDesignItem>>();
   function buildDesigner(formId: string, form: WrenchStore): Box {
     const resizing = signal<DesignSize | null>(null);

@@ -44,6 +44,7 @@ import type {
   PropSpec,
   PropValue,
 } from "./types.ts";
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 
 /** Every control's widget class, found in the toolkit by the name the
  *  generator gave it (every public widget is a control, G1.5). */
@@ -300,7 +301,7 @@ function designOutline(widget: Widget): void {
   else {
     // Any other control that draws nothing of its own (an empty Box, a
     // Spacer): no recipe face, border, background, text or children.
-    const paint = widget.state.paint;
+    const paint = widgetKernel(widget).state.paint;
     invisible =
       (paint.recipe ?? "plain") === "plain" &&
       !paint.border &&

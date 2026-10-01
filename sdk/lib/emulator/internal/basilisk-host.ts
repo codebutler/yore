@@ -19,6 +19,7 @@ import { copyText, getClipboardText as getPcClipboardText } from "../../../syste
 import type { Canvas } from "../../../gui/toolkit.ts";
 import { blitCanvasPixels } from "../../../gui/canvas-surface.ts";
 import { pointerStream } from "../../../gui/pointer-stream.ts";
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 
 export interface BasiliskDirtyBlock {
   index: number;
@@ -341,7 +342,7 @@ export async function startBasiliskEngine({
     onCancel: (event) => onBtn(false, event.clientX, event.clientY),
     onContextMenu: (event) => event.preventDefault(),
   });
-  canvas.onKeyEvent((event) => {
+  widgetKernel(canvas).onKeyEvent((event) => {
     if (paused) return;
     const mkc = toMacKeyCode(event.code);
     if (mkc == null) return;

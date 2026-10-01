@@ -20,6 +20,7 @@ import {
   type Widget,
   Style,
 } from "../../sdk/gui/toolkit.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 
 const MAX_COMPLETIONS = 8;
 
@@ -334,12 +335,7 @@ function initializePathBar(
   function renderCrumbs(): void {
     disposeCrumbWidgets();
 
-    const scroll = new Box()
-      .growAuto()
-      .minW(0)
-      .flexRow()
-      .items("center")
-      .gap(2)
+    const scroll = widgetKernel(new Box().growAuto().minW(0).flexRow().items("center").gap(2))
       .layout({ overflowX: "auto", overflowY: "hidden" })
       .thinScrollbar();
     crumbsBox.child(scroll);

@@ -21,8 +21,11 @@ const TRAIL_ALPHA = 0.018;
 const HOVER_ALPHA = 0.18;
 const PULSE_LIFE = 1000;
 const PULSE_SPEED = 0.3;
-// The old scene's "mono" family was the core mono stack (Monaspace Krypton).
+// Port what painted: the old scene drew the label in its "mono" family
+// (Monaspace Krypton) but measured it in its "ui" family (VT323), so the
+// characters sit on VT323's narrower advance and overlap a little.
 const FONT = new Font("code", 12);
+const MEASURE = new Font("", 12);
 
 type Rect = readonly [left: number, top: number, right: number, bottom: number];
 
@@ -346,7 +349,7 @@ function draw(p: Painter, now: number) {
     }
   } else {
     newLabelText = `[${hoverCol}, ${hoverRow}]`;
-    const tw = p.measureText(newLabelText, FONT);
+    const tw = p.measureText(newLabelText, MEASURE);
     labelAlign = "left";
     labelTargetX = mouseX > W / 2 ? mouseX - 8 - tw : mouseX + 8;
     labelTargetY = mouseY > H / 2 ? mouseY - 8 : mouseY + 20;
@@ -368,7 +371,7 @@ function draw(p: Painter, now: number) {
 
   // Each character is centred in an M-wide cell scaled by its own scale,
   // its bottom on the label's y (the old scene's bottom baseline).
-  const fullWidth = p.measureText("M", FONT);
+  const fullWidth = p.measureText("M", MEASURE);
   const descent = FONT.size - p.textAscent(FONT);
   let totalWidth = 0;
   for (const ch of labelChars) totalWidth += fullWidth * ch.scale;

@@ -61,8 +61,6 @@ export { Grid } from "./internal/widgets/grid.ts";
 export { Heading } from "./internal/widgets/heading.ts";
 export { Fieldset } from "./internal/widgets/fieldset.ts";
 export { Legend } from "./internal/widgets/legend.ts";
-export { PdfPages, PDF_THUMB_WIDTH } from "./internal/widgets/pdf-pages.ts";
-export { PdfThumbnails } from "./internal/widgets/pdf-thumbnails.ts";
 export { Article } from "./internal/widgets/article.ts";
 export { Radio } from "./internal/widgets/radio.ts";
 export { InlineCode } from "./internal/widgets/inline-code.ts";

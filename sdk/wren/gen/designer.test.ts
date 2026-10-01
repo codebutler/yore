@@ -91,6 +91,8 @@ describe("designer metadata", () => {
       "Notice",
       "Panel",
       "Paragraph",
+      "PdfPages",
+      "PdfThumbnails",
       "PictureBox",
       "PrintHost",
       "Progress",

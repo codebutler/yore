@@ -1,0 +1,535 @@
+sdk/wren/generated/gui/content/PdfPagesZoomChangeEvent.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-23
+sdk/gui/internal/widgets/sheet.test.ts
+  s_4e16279521f17f::t_5ddc25d589089e 65-67,79,89,99,104-122
+  s_4e16279521f17f::t_0ed40fd57d3b43 123
+docs/wren/declarations/gui/lists.wren
+  s_4e16279521f17f::t_5ddc25d589089e 124-131
+apps/clock/view.ts
+  s_4e16279521f17f::t_5ddc25d589089e 29
+sdk/wren/generated/gui/content/PdfDocumentInfo.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-24
+sdk/wren/runtime/runtime.ts
+  s_4e16279521f17f::t_5ddc25d589089e 163-164,1070-1071,1075
+sdk/gui/commands.test.ts
+  s_4e16279521f17f::t_5ddc25d589089e 53
+apps/pipes/index.ts
+  s_4e16279521f17f::t_5ddc25d589089e 12-13
+sdk/wren/generated/designer/index.ts
+  s_4e16279521f17f::t_5ddc25d589089e 68-69,84,86,110,183-184,199,201,225
+sdk/wren/generated/gui/content/PdfPagesPageChangeEvent.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-18
+sdk/wren/generated/gui/vector/VectorCanvasPointerSample.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-41
+apps/machines/view.ts
+  s_4e16279521f17f::t_5ddc25d589089e 39
+sdk/platform/renderer/types.ts
+  s_4e16279521f17f::t_5ddc25d589089e 46-55,1322-1323,1583-1588,1798,1800,1856,2238-2243
+sdk/wren/generated/gui/toolkit/QuickOpenPick.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-18
+sdk/gui/reactive.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-10
+sdk/gui/internal/widgets/pdf-thumbnails.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-2,5,7-27,29-31,34-46
+sdk/wren/generated/gui/vector/VectorCanvasBounds.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-19
+sdk/wren/runtime/test-run.ts
+  s_4e16279521f17f::t_5ddc25d589089e 47-48,692,694
+docs/wrench/app-coverage.json
+  s_4e16279521f17f::t_5ddc25d589089e 259-267,966
+apps/bouncing-logo/index.ts
+  s_4e16279521f17f::t_5ddc25d589089e 11-12
+apps/hud-grid/index.ts
+  s_4e16279521f17f::t_5ddc25d589089e 11,13
+shell/run-dialog.ts
+  s_4e16279521f17f::t_5ddc25d589089e 18,100,404-406,409-435,438-439,443,472,476-477,483-484,491-492,499-500
+sdk/gui/vector.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-52
+apps/chopper/chopper-window.ts
+  s_4e16279521f17f::t_5ddc25d589089e 26-32
+sdk/platform/renderer/sheet-contract.ts
+  s_4e16279521f17f::t_5ddc25d589089e 8,11,13,15,17,19,21,23,29,31,33,35,39,41,43,50,52,54,56,58,60,62,71,75,77,79,81,83,85,99-100,102,104,106,110,112,118,120,122,124,128,130,134,136-138,142,144-155,160,162
+sdk/wren/generated/gui/sheet/SheetDocument.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-29
+apps/wrench/language-provider.test.ts
+  s_4e16279521f17f::t_5ddc25d589089e 769-810
+apps/settings-yorenet/server-view.ts
+  s_4e16279521f17f::t_5ddc25d589089e 71
+apps/wrench/language-provider.ts
+  s_4e16279521f17f::t_5ddc25d589089e 215-255,509-511,525,538
+sdk/wren/generated/gui/vector/VectorCanvas.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-185
+sdk/gui/internal/widgets/widget.ts
+  s_4e16279521f17f::t_5ddc25d589089e 296,298,300,302,304,306,308,310,312,314,316,319,322,359,361,363,365,367,369,371,373,375,381,383
+sdk/gui/internal/widgets/listbox.ts
+  s_4e16279521f17f::t_5ddc25d589089e 5,9-11,13,15-20,23-27,29-33,35,37,39,41,45-63,71-74,76-77,91-100,105,115-116,121,123,128,130,143,150-174,198,235-248
+sdk/wren/generated/gui/lists/index.ts
+  s_4e16279521f17f::t_5ddc25d589089e 5,55,106,111
+sdk/wren/gen/program.ts
+  s_4e16279521f17f::t_5ddc25d589089e 2256,2259-2260
+sdk/platform/renderer/skia-button-recipes.test.ts
+  s_4e16279521f17f::t_5ddc25d589089e 17
+sdk/wren/language/diagnostics.ts
+  s_4e16279521f17f::t_5ddc25d589089e 688-702
+sdk/wren/generated/gui/toolkit/ListboxRowSample.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-18
+apps/wrench/refactor.test.ts
+  s_4e16279521f17f::t_5ddc25d589089e 274-283
+apps/cards/view.ts
+  s_4e16279521f17f::t_5ddc25d589089e 138,141-142
+apps/wrench/props.ts
+  s_4e16279521f17f::t_5ddc25d589089e 34,36,184-191,472
+sdk/wren/generated/system/tray/Tray.ts
+  s_4e16279521f17f::t_5ddc25d589089e 48
+sdk/wren/runtime/prelude.ts
+  s_4e16279521f17f::t_5ddc25d589089e 633-637,676-677
+sdk/wren/generated/gui/content/PdfPasswordRequest.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-18
+sdk/wren/generated/gui/toolkit/Toolkit.ts
+  s_4e16279521f17f::t_5ddc25d589089e 7-11,20-24,35-246
+blog/2026-10-01-a-pdf-in-values.md
+  s_4e16279521f17f::t_5ddc25d589089e 1-118
+sdk/wren/generated/gui/sheet/SheetResize.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-25
+apps/beacon/view.ts
+  s_4e16279521f17f::t_5ddc25d589089e 121
+apps/brush/share.ts
+  s_4e16279521f17f::t_5ddc25d589089e 21,27
+sdk/system/wallpaper/internal/canvas-grid.ts
+  s_4e16279521f17f::t_5ddc25d589089e 11,27
+sdk/wren/language/service.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1899-1901,1911-1912,1916,1944-1946,2015-2018,2024,2029
+sdk/wren/generated/gui/vector/VectorCanvasHandleRef.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-17
+.claude/rules/gui-apps.md
+  s_4e16279521f17f::t_5ddc25d589089e 823-830
+sdk/wren/generated/index.ts
+  s_4e16279521f17f::t_5ddc25d589089e 15,21,72,78
+sdk/wren/generated/gui/vector/VectorCanvasDoubleClick.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-31
+sdk/platform/vector-canvas-surface.ts
+  s_4e16279521f17f::t_5ddc25d589089e 18-19,65,67,70,499-503,706
+sdk/wren/generated/gui/toolkit/ListboxDismissEvent.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-15
+apps/burst/render.test.ts
+  s_4e16279521f17f::t_5ddc25d589089e 6-13,43-47
+sdk/wren/runtime/controls/user-control.test.ts
+  s_4e16279521f17f::t_5ddc25d589089e 80-122
+apps/amp/amp-window.ts
+  s_4e16279521f17f::t_5ddc25d589089e 29-34
+apps/crosshair/index.ts
+  s_4e16279521f17f::t_5ddc25d589089e 23-24
+sdk/wren/generated/designer/Slide.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-242
+docs/superpowers/plans/2026-09-30-f15-g7-handoff.md
+  s_4e16279521f17f::t_5ddc25d589089e 15-18,66-70
+sdk/wren/generated/gui/toolkit/PopoverDismissEvent.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-15
+sdk/wren/generated/gui/lists/Lists.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-51
+apps/wrench/make-usercontrol.ts
+  s_4e16279521f17f::t_5ddc25d589089e 8-9,18-19,22,46,48-55,66-79,86,125-126,128-163,174-175,232-234,239-261,347
+apps/installer/view.ts
+  s_4e16279521f17f::t_5ddc25d589089e 26
+sdk/wren/gen/emit-ts.ts
+  s_4e16279521f17f::t_5ddc25d589089e 632-634,636,638
+apps/arkanoid/game.ts
+  s_4e16279521f17f::t_5ddc25d589089e 23-24
+sdk/wren/runtime/controls/user-control.ts
+  s_4e16279521f17f::t_5ddc25d589089e 15-20,51,64-94,233
+apps/chopper/render.test.ts
+  s_4e16279521f17f::t_5ddc25d589089e 4-5
+sdk/wren/generated/gui/sheet/host.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-142
+sdk/wren/generated/gui/sheet/SheetFill.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-25
+apps/burst/render.ts
+  s_4e16279521f17f::t_5ddc25d589089e 18,31-33,51-54,106,320,322,351,359,369-370,393-394,403,421-422,434,442-443,472-473
+apps/matrix/index.ts
+  s_4e16279521f17f::t_5ddc25d589089e 10-11
+sdk/wren/generated/gui/sheet/SheetImage.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-33
+sdk/gui/environment-overlays.test.ts
+  s_4e16279521f17f::t_5ddc25d589089e 65-76
+sdk/wren/generated/gui/content/Slide.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-586
+apps/cam/filters.ts
+  s_4e16279521f17f::t_5ddc25d589089e 10
+scripts/typecheck.mjs
+  s_4e16279521f17f::t_5ddc25d589089e 12,91,93-117
+docs/superpowers/plans/2026-09-30-wrench-f15.md
+  s_4e16279521f17f::t_5ddc25d589089e 218-221,224-250
+apps/mines/game.ts
+  s_4e16279521f17f::t_5ddc25d589089e 12-13
+apps/viewer/view.ts
+  s_4e16279521f17f::t_5ddc25d589089e 2-4,91,96,169-170,259,269,303-305
+sdk/platform/renderer/dom-renderer.ts
+  s_4e16279521f17f::t_5ddc25d589089e 106-107,196,2817-2819,3230,3546-3570,4030-4060,6321-6324
+sdk/gui/internal/widgets/tree.ts
+  s_4e16279521f17f::t_5ddc25d589089e 123
+sdk/wren/generated/gui/sheet/SheetPosition.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-19
+sdk/wren/generated/gui/content/host.ts
+  s_4e16279521f17f::t_5ddc25d589089e 17,649-904,1052-1098
+sdk/wren/generated/gui/content/index.ts
+  s_4e16279521f17f::t_5ddc25d589089e 13-15,32-38,40-45,62-64,74-76,93-99,101-106,123-125,128,141-143,160-166,168-173,190-192
+apps/spin/view.ts
+  s_4e16279521f17f::t_5ddc25d589089e 89
+sdk/wren/generated/gui/vector/VectorCanvasModifiers.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-19
+apps/executor/compat-view.ts
+  s_4e16279521f17f::t_5ddc25d589089e 41
+sdk/wren/runtime/form-model.test.ts
+  s_4e16279521f17f::t_5ddc25d589089e 480-481,483,522,530,637-638,640,679,687,761-762,766-768
+sdk/gui/internal/widgets/color-picker.ts
+  s_4e16279521f17f::t_5ddc25d589089e 163,172-180
+apps/calendar/view.ts
+  s_4e16279521f17f::t_5ddc25d589089e 28
+apps/walls/game.ts
+  s_4e16279521f17f::t_5ddc25d589089e 14-15
+sdk/gui/internal/widgets/widget-interactions.test.ts
+  s_4e16279521f17f::t_5ddc25d589089e 7
+sdk/gui/toolkit.ts
+  s_4e16279521f17f::t_5ddc25d589089e 53-54,186,188,191,193,199
+apps/glyphs/view.ts
+  s_4e16279521f17f::t_5ddc25d589089e 51
+sdk/gui/internal/widgets/icon-grid.test.ts
+  s_4e16279521f17f::t_5ddc25d589089e 7
+apps/tama/view.ts
+  s_4e16279521f17f::t_5ddc25d589089e 26
+sdk/wren/generated/gui/content/SlidePlayStopEvent.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-15
+shell/taskbar/quick-launch.ts
+  s_4e16279521f17f::t_5ddc25d589089e 40
+apps/invaders/game.ts
+  s_4e16279521f17f::t_5ddc25d589089e 17-18
+sdk/wren/generated/gui/content/SlideCard.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-27
+sdk/wren/generated/gui/vector/VectorCanvasColorStop.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-15
+apps/pinball/pinball-window.ts
+  s_4e16279521f17f::t_5ddc25d589089e 33
+sdk/wren/generated/gui/content/PdfLoadError.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-24
+sdk/wren/generated/gui/sheet/SheetSelectionChange.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-25
+apps/snake/game.ts
+  s_4e16279521f17f::t_5ddc25d589089e 11-12
+sdk/wren/generated/gui/toolkit/Listbox.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-91
+sdk/wren/generated/gui/sheet/index.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-53
+sdk/wren/generated/gui/toolkit/index.ts
+  s_4e16279521f17f::t_5ddc25d589089e 65-67,72,93-95,126-127,189-191,196,217-219,250-251,254,319-321,326,347-349,380-381
+sdk/wren/generated/gui/vector/VectorCanvasState.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-37
+sdk/platform/renderer/pdf-viewer-contract.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-8,13-34,36-38,41-54,56-125
+apps/internals/view-catalog.ts
+  s_4e16279521f17f::t_5ddc25d589089e 28
+docs/wren/declarations/system/tray.wren
+  s_4e16279521f17f::t_5ddc25d589089e 9
+apps/viewer/store.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-4
+sdk/wren/generated/gui/toolkit/TextControl.ts
+  s_4e16279521f17f::t_5ddc25d589089e 137
+sdk/wren/generated/gui/content/PdfPages.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-123
+sdk/gui/internal/widgets/slide.ts
+  s_4e16279521f17f::t_5ddc25d589089e 70-100,104,128-130,139-144,151-161,166-170,176-177,183,189,195,202-207,212-216,221-227
+sdk/wren/runtime/project-model.ts
+  s_4e16279521f17f::t_5ddc25d589089e 65-66,517,654-656,659
+apps/internals/view-network.ts
+  s_4e16279521f17f::t_5ddc25d589089e 38
+docs/wren/SIGNATURES.md
+  s_4e16279521f17f::t_5ddc25d589089e 497-566,717-773,781-844,969-989,1598-1603,2176-2319,2489,2492-2526,3043,3625-3653,3711-3719,3962-3984,4194-4205,4701-4923
+  s_4e16279521f17f::t_368d6139bb534c 4924
+apps/internals/view-registry.ts
+  s_4e16279521f17f::t_5ddc25d589089e 38
+scripts/report-wrench-app-coverage.mjs
+  s_4e16279521f17f::t_5ddc25d589089e 103-106
+docs/wren/declarations/gui/vector.wren
+  s_4e16279521f17f::t_5ddc25d589089e 1-492
+apps/slide/slide-design-view.ts
+  s_4e16279521f17f::t_5ddc25d589089e 28
+apps/burst/burst-window.ts
+  s_4e16279521f17f::t_5ddc25d589089e 47,490,501-502,507,509-510,519,530-531
+apps/burst/panels.ts
+  s_4e16279521f17f::t_5ddc25d589089e 77
+apps/surf/view.ts
+  s_4e16279521f17f::t_5ddc25d589089e 82
+apps/viewer/store.test.ts
+  s_4e16279521f17f::t_5ddc25d589089e 2
+apps/wrench/samples.test.ts
+  s_4e16279521f17f::t_5ddc25d589089e 871,883-885,908-909
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_4e16279521f17f::t_5ddc25d589089e 133-134
+sdk/wren/language/editor.ts
+  s_4e16279521f17f::t_5ddc25d589089e 19-22,32,206-209,237,239,242-244,251,256-258,498
+  s_4e16279521f17f::t_d9d68f92cbe8ae 18
+sdk/gui/widget-kernel.ts
+  s_4e16279521f17f::t_5ddc25d589089e 429-434,1015-1055
+  s_4e16279521f17f::t_4398e2b286f382 1056
+sdk/wren/generated/gui/vector/VectorCanvasHit.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-25
+sdk/wren/bindings/emit-wren.ts
+  s_4e16279521f17f::t_5ddc25d589089e 250-252
+apps/internals/view-bus.ts
+  s_4e16279521f17f::t_5ddc25d589089e 42
+docs/wren/declarations/gui/content.wren
+  s_4e16279521f17f::t_5ddc25d589089e 841-1036,1306-1394,1404-1525,1713-1741
+sdk/wren/generated/designer/Sheet.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-221
+sdk/gui/internal/widgets/slide.test.ts
+  s_4e16279521f17f::t_5ddc25d589089e 30,36
+docs/superpowers/plans/2026-09-30-g1-handoff.md
+  s_4e16279521f17f::t_5ddc25d589089e 93-97
+sdk/gui/internal/widgets/vector-canvas.ts
+  s_4e16279521f17f::t_5ddc25d589089e 6,16-26,45-82,84-86,89,94,96,100-105,111,117,126-127,139-144,149,154
+sdk/platform/sheet-surface.ts
+  s_4e16279521f17f::t_5ddc25d589089e 649,701
+sdk/wren/generated/gui/vector/index.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-68
+sdk/wren/generated/gui/vector/VectorCanvasPathPoint.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-24
+apps/usage/view.ts
+  s_4e16279521f17f::t_5ddc25d589089e 54
+sdk/gui/inline-completion.ts
+  s_4e16279521f17f::t_5ddc25d589089e 26,67,110-111,113-120,123-124,145,149
+sdk/wren/generated/gui/vector/VectorCanvasTextEditor.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-39
+sdk/gui/internal/widgets/canvas.test.ts
+  s_4e16279521f17f::t_5ddc25d589089e 13-14
+apps/conway/index.ts
+  s_4e16279521f17f::t_5ddc25d589089e 9-10
+sdk/gui/internal/widgets/quick-open.ts
+  s_4e16279521f17f::t_5ddc25d589089e 25,29-32,46-47,49-50,55-56,59-60,65,68,75,77-78,85,87-88,98-149,170,174-177,240-245,247-251
+apps/tetris/game.ts
+  s_4e16279521f17f::t_5ddc25d589089e 12-13
+sdk/wren/gen/g1-deferred.ts
+  s_4e16279521f17f::t_5ddc25d589089e 97-102
+sdk/wren/generated/gui/content/SlidePlayNavigation.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-18
+apps/wrench/view.ts
+  s_4e16279521f17f::t_5ddc25d589089e 38-39,41,77,122,184,577,579-584,587-620,622-632,636,735,748,1130-1132,2265,2326
+sdk/wren/gen/designer.test.ts
+  s_4e16279521f17f::t_5ddc25d589089e 94-95,110,112,136
+sdk/wren/generated/host.ts
+  s_4e16279521f17f::t_5ddc25d589089e 15,21,67,73
+apps/chirp/view.ts
+  s_4e16279521f17f::t_5ddc25d589089e 104
+sdk/wren/generated/gui/toolkit/Popover.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-74
+sdk/wren/generated/gui/tools/Tools.ts
+  s_4e16279521f17f::t_5ddc25d589089e 29,48
+sdk/wren/generated/gui/vector/VectorCanvasPaint.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-27
+apps/snow/index.ts
+  s_4e16279521f17f::t_5ddc25d589089e 19,21
+blog/2026-10-01-the-player-was-already-values.md
+  s_4e16279521f17f::t_5ddc25d589089e 1-57
+sdk/wren/generated/gui/sheet/SheetSelection.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-18
+apps/egg/render.ts
+  s_4e16279521f17f::t_5ddc25d589089e 5,11
+apps/viewer/engine.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-353
+sdk/wren/generated/gui/vector/VectorCanvasTransform.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-32
+sdk/wren/language/types.ts
+  s_4e16279521f17f::t_5ddc25d589089e 77-80,412-414
+sdk/wren/generated/gui/content/SlideObject.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-49
+apps/settings-network/view.ts
+  s_4e16279521f17f::t_5ddc25d589089e 151,154-155
+docs/wren/declarations/gui/sheet.wren
+  s_4e16279521f17f::t_5ddc25d589089e 1-290
+sdk/wren/generated/designer/VectorCanvas.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-212
+sdk/gui/internal/widgets/sheet.ts
+  s_4e16279521f17f::t_5ddc25d589089e 16,25,41-52,61,88-108,112,149,154-160,164-169,174-179,184-193,198-203,209,214-219,224,229,234,239,244-255
+sdk/wren/generated/gui/vector/VectorCanvasPoint.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-14
+apps/page/driver.ts
+  s_4e16279521f17f::t_5ddc25d589089e 50
+sdk/wren/generated/gui/content/PdfFindResults.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-26
+sdk/wren/generated/designer/PdfThumbnails.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-206
+sdk/platform/renderer/vector-canvas-contract.ts
+  s_4e16279521f17f::t_5ddc25d589089e 8,11-15,18-23,26,28,31-32,34,36,38-39,42,44-46,48,50,52,54,58,61,63-65,67,69,72-84,86,88-97,100,102,104,106,110,112,114,116,118,122-132,134,136,138,140,142,144,148-240,242-248,250,253-261,263,265,267-269,273,275,277,279,281,285,287,289,291,293,295,297,299,301,303,305,309,311,313,315,317,319,323,325,327,329,331,333,335,337,339,341,343,345-346,349,351,353,357,359,361,363,372,374,376,378,380,384-391,402,404,406,408
+sdk/gui/commands.ts
+  s_4e16279521f17f::t_5ddc25d589089e 10,82-98,100-105
+sdk/wren/generated/gui/toolkit/host.ts
+  s_4e16279521f17f::t_5ddc25d589089e 2109-2193,2249,2255-2316,2610-2628
+apps/glider/game.ts
+  s_4e16279521f17f::t_5ddc25d589089e 41-42
+sdk/wren/generated/designer/PdfPages.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-236
+sdk/wren/generated/gui/content/PdfOutlineEntry.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-25
+apps/viewer/index.ts
+  s_4e16279521f17f::t_5ddc25d589089e 4-5,9
+sdk/wren/generated/gui/sheet/Sheet.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-269
+apps/amp/sequencer.ts
+  s_4e16279521f17f::t_5ddc25d589089e 31
+apps/chomp/game.ts
+  s_4e16279521f17f::t_5ddc25d589089e 18-19
+sdk/wren/generated/gui/sheet/SheetImageAction.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-31
+sdk/wren/generated/gui/toolkit/QuickOpen.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-22
+sdk/wren/generated/gui/content/SlideBackground.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-19
+sdk/gui/internal/widgets/menu-row.test.ts
+  s_4e16279521f17f::t_5ddc25d589089e 4
+apps/wrench/help.md
+  s_4e16279521f17f::t_5ddc25d589089e 933-982,1724-1728
+sdk/wren/language/refactor-view.ts
+  s_4e16279521f17f::t_5ddc25d589089e 28,34,72,77,189-192,205,227-230,390-391,426-429
+apps/omnia/reader-host.ts
+  s_4e16279521f17f::t_5ddc25d589089e 15,35,175-177
+sdk/std/occurrences.test.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-34
+apps/buzz/buzz-window.ts
+  s_4e16279521f17f::t_5ddc25d589089e 34-35,52-53,185,203-204,206-213,247-248,264,269,348-350
+shell/taskbar/task-buttons.ts
+  s_4e16279521f17f::t_5ddc25d589089e 58
+apps/sheet/sheet-window.ts
+  s_4e16279521f17f::t_5ddc25d589089e 534-536,538,574
+apps/atlas/map-canvas.ts
+  s_4e16279521f17f::t_5ddc25d589089e 66
+sdk/gui/internal/widgets/list-detail.test.ts
+  s_4e16279521f17f::t_5ddc25d589089e 6
+sdk/wren/generated/gui/sheet/SheetCellCommit.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-24
+sdk/wren/generated/gui/vector/VectorCanvasNode.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-96
+shell/file-manager/path-bar.ts
+  s_4e16279521f17f::t_5ddc25d589089e 78,155,185-190,194-195,199
+apps/machines/vm-view.ts
+  s_4e16279521f17f::t_5ddc25d589089e 49
+sdk/platform/renderer/skia-corner-border.test.ts
+  s_4e16279521f17f::t_5ddc25d589089e 9
+sdk/wren/generated/gui/vector/VectorCanvasStroke.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-29
+apps/wrench/samples/star-rating.wrench
+  s_4e16279521f17f::t_5ddc25d589089e 95
+shell/taskbar/tray.ts
+  s_4e16279521f17f::t_5ddc25d589089e 38
+sdk/gui/canvas-surface.ts
+  s_4e16279521f17f::t_5ddc25d589089e 32-39
+docs/wren/declarations/gui/tools.wren
+  s_4e16279521f17f::t_5ddc25d589089e 133
+sdk/wren/generated/gui/vector/VectorCanvasEffect.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-33
+apps/wrench/make-usercontrol.test.ts
+  s_4e16279521f17f::t_5ddc25d589089e 66-68,161-162,166-262
+sdk/gui/sheet.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-40
+sdk/wren/generated/gui/sheet/SheetClear.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-22
+sdk/platform/renderer/slide-contract.ts
+  s_4e16279521f17f::t_5ddc25d589089e 10,12,16,18,20,22,24,29,31,33,35,37,41-42,45,47,49,53-67,69,74,80,82,84,86,90,92,94,96,98,100,104,106,108,110,112,114,152,154,156,160,162
+sdk/std/occurrences.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-41
+apps/internals/view-performance.ts
+  s_4e16279521f17f::t_5ddc25d589089e 26
+sdk/wren/generated/system/tray/host.ts
+  s_4e16279521f17f::t_5ddc25d589089e 31
+sdk/wren/generated/gui/lists/host.ts
+  s_4e16279521f17f::t_5ddc25d589089e 4-9,653-670
+apps/page/find.ts
+  s_4e16279521f17f::t_5ddc25d589089e 146,150-151,155-156
+sdk/gui/internal/widgets/lcd-device.test.ts
+  s_4e16279521f17f::t_5ddc25d589089e 6
+sdk/gui/internal/widgets/popover.ts
+  s_4e16279521f17f::t_5ddc25d589089e 13,15,17,19,21,23,31,34-48,53,55,67,74,92-98,115,157-171
+apps/tasks/view.ts
+  s_4e16279521f17f::t_5ddc25d589089e 44
+sdk/gui/internal/widgets/pdf-pages.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-4,6-16,18-26,28-53,55-62,65-75,78-212
+apps/chopper/render.ts
+  s_4e16279521f17f::t_5ddc25d589089e 2,14
+.claude/rules/wren.md
+  s_4e16279521f17f::t_5ddc25d589089e 337-340
+sdk/wren/generated/gui/toolkit/ListboxDismissRequest.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-35
+apps/wrench/samples/review-controls.wrench
+  s_4e16279521f17f::t_5ddc25d589089e 56,165
+sdk/wren/generated/gui/content/PdfThumbnails.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-31
+docs/wren/declarations/gui/toolkit.wren
+  s_4e16279521f17f::t_5ddc25d589089e 63-71,109-117,124-147,176-180,191-296,1796-1797,3263-3327,3464-3479,3995-4027,4295-4306
+sdk/gui/content.ts
+  s_4e16279521f17f::t_5ddc25d589089e 6,49-71
+sdk/wren/generated/gui/content/SlideDocument.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-28
+sdk/wren/generated/gui/content/PdfFindMatch.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-19
+apps/butler/view.ts
+  s_4e16279521f17f::t_5ddc25d589089e 99,104-105,109-110
+sdk/gui/internal/widgets/text-control.ts
+  s_4e16279521f17f::t_5ddc25d589089e 217-218
+scripts/wrench-coverage/closure.mjs
+  s_4e16279521f17f::t_5ddc25d589089e 13
+sdk/wren/generated/gui/sheet/SheetHistoryRequest.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-36
+apps/sonar/index.ts
+  s_4e16279521f17f::t_5ddc25d589089e 12,14
+sdk/gui/internal/widgets/property-grid.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1248,1255-1259
+sdk/wren/generated/gui/vector/VectorCanvasTextEdit.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-25
+apps/flying-toasters/index.ts
+  s_4e16279521f17f::t_5ddc25d589089e 12-13
+sdk/wren/generated/gui/content/SlidePlayLink.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-23
+sdk/wren/generated/gui/content/SlideTextRun.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-24
+sdk/wren/runtime/form-model.ts
+  s_4e16279521f17f::t_5ddc25d589089e 116-147,1123,1127,1131-1133
+sdk/gui/internal/motion-preference.ts
+  s_4e16279521f17f::t_5ddc25d589089e 3-4
+sdk/wren/generated/gui/sheet/SheetCell.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-28
+sdk/platform/renderer/fancy-text.ts
+  s_4e16279521f17f::t_5ddc25d589089e 6,541-542,544-551
+sdk/platform/vendors/pdfjs.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-9,11-16,18-24,27-33,36,40-42,50-51,96-101,105-110,113,115,117-149,152-216,228-255,258,262-293,295-301,303-316,318-326,328-336,338-401,405-406,413-414,431-433,435,439,450,458-459,469-500,503-504,507-508,510,512-527,534-554,556-570,573-642,646-647,649-655,658,661,663,665,673,680-681,683,685,687-688,690-707,709,713,716,723-772,831,843,853,859-866,869-897,900-933,935-950
+sdk/wren/generated/gui/vector/host.ts
+  s_4e16279521f17f::t_5ddc25d589089e 1-113
+docs/superpowers/plans/2026-09-29-wren-type-hints.md
+  s_4e16279521f17f::t_5ddc25d589089e 610-611
+apps/starfield/index.ts
+  s_4e16279521f17f::t_5ddc25d589089e 9-10
+apps/internals/view.ts
+  s_4e16279521f17f::t_5ddc25d589089e 7,16
+apps/help/sdk-index.json
+  s_4e16279521f17f::t_d1126c59bec534 1
+vendor/wren-docs/SOURCE.md
+  s_4e16279521f17f::t_d452d47c94e181 7
+vendor/wren-docs/fetch.sh
+  s_4e16279521f17f::t_f25be83d844c3c 22
+vendor/wren/SOURCE.md
+  s_4e16279521f17f::t_4afa7997006454 6,12-13,19,34
+vendor/wren/build.sh
+  s_4e16279521f17f::t_022dd75a261a72 27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "dc62ed447561210efc302f3b53557949111266e6",
+  "prompts": {},
+  "sessions": {
+    "s_4e16279521f17f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "85976841-8636-4966-be7f-87ac67e259f4",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

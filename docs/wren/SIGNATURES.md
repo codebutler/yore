@@ -2562,8 +2562,17 @@ A surface a program draws on, one frame at a time.
 - `animate(_)` → `gui/toolkit.Canvas.animate` — `animate(on as Bool)`. Asks for a new frame every display frame — an Update, then a Paint — or, given false, only when the picture needs drawing again.
 - `getAnimate()` → `gui/toolkit.Canvas.getAnimate` — `getAnimate() as Bool`. Whether the canvas asks for a frame every display frame.
 - `refresh()` → `gui/toolkit.Canvas.refresh` — `refresh()`. Asks for the picture again (a Paint, with no Update).
+- `backing(_,_)` → `gui/toolkit.Canvas.backing` — `backing(width as Num, height as Num)`. Draws at a fixed `width`×`height` pixels, scaled to the canvas's laid-out size (pixel art: pair it with `pixelated`). Without it the picture is as big as the canvas, at the screen's resolution.
+- `opaque()` → `gui/toolkit.Canvas.opaque` — `opaque()`. Promise that every pixel this canvas presents is fully opaque — a WebGL context created with `alpha: false`, an emulator framebuffer. By default a canvas is assumed to have transparent pixels, so a window containing one never counts as covering the windows behind it. Only declare what is true: a false claim freezes windows that are still visible.
+- `opaque(_)` → `gui/toolkit.Canvas.opaque` — `opaque(value as Bool)`. Promise that every pixel this canvas presents is fully opaque — a WebGL context created with `alpha: false`, an emulator framebuffer. By default a canvas is assumed to have transparent pixels, so a window containing one never counts as covering the windows behind it. Only declare what is true: a false claim freezes windows that are still visible.
+- `keepFocused()` → `gui/toolkit.Canvas.keepFocused` — `keepFocused()`. Keeps the keyboard on the canvas when its window's frame is clicked (a game's).
+- `keepFocused(_)` → `gui/toolkit.Canvas.keepFocused` — `keepFocused(value as Bool)`. Keeps the keyboard on the canvas when its window's frame is clicked (a game's).
+- `requestPointerLock()` → `gui/toolkit.Canvas.requestPointerLock` — `requestPointerLock()`. Captures the pointer: it disappears and moves report how far it moved (a game's mouselook). Escape gives it back.
+- `exitPointerLock()` → `gui/toolkit.Canvas.exitPointerLock` — `exitPointerLock()`. Gives a captured pointer back.
+- `isPointerLocked()` → `gui/toolkit.Canvas.isPointerLocked` — `isPointerLocked() as Bool`. Whether the canvas has captured the pointer.
 - `onPaint(_)` → `gui/toolkit.Canvas.onPaint` — `onPaint(fn as Fn(CanvasPaintEvent))`. The canvas needs its picture: draw all of it with `e.painter`.
 - `onUpdate(_)` → `gui/toolkit.Canvas.onUpdate` — `onUpdate(fn as Fn(CanvasUpdateEvent))`. A new frame is starting while the canvas animates: move things on by `e.elapsed` seconds (Paint follows).
+- `onPointerLockChange(_)` → `gui/toolkit.Canvas.onPointerLockChange` — `onPointerLockChange(fn as Fn(CanvasPointerLockChangeEvent))`. The canvas captured the pointer, or gave it back.
 
 ## Checkbox (class is CheckControl, import "gui/toolkit")
 
@@ -3590,6 +3599,13 @@ What a Widget's Resize event carries.
 
 What a Overlay's Dismiss event carries.
 
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## CanvasPointerLockChangeEvent (value, import "gui/toolkit")
+
+What a Canvas's PointerLockChange event carries.
+
+- `locked` — `locked as Bool`. The canvas captured the pointer, or gave it back.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## CheckControlChangeEvent (value, import "gui/toolkit")

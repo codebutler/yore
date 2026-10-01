@@ -1,7 +1,6 @@
 // Retained handheld LCD device. The shell is closed base-widget composition;
-// callers provide scene primitives and receive only A/B/C domain actions.
+// callers draw on its screen Canvas and receive only A/B/C domain actions.
 
-import type { CanvasPrimitive } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import { Button } from "./button.ts";
 import { Canvas } from "./canvas.ts";
@@ -59,11 +58,5 @@ export class LcdDevice extends Box {
   /** The 48×32 screen: a pixelated Canvas to draw on. */
   screen(): Canvas {
     return this.#screen;
-  }
-
-  /** Shows a scene of drawing primitives on the screen (see `Canvas.scene`). */
-  scene(primitives: readonly CanvasPrimitive[]): this {
-    this.#screen.scene(primitives);
-    return this;
   }
 }

@@ -1132,6 +1132,23 @@ UI). Grouped by shared risk/complexity, not alphabetically:**
    base layer, or wherever else already owns the desktop background, and
    screenshot the empty desktop (no wallpaper/saver active) before and after
    to prove it didn't change.
+9. **Retire per-Canvas retained scenes too (Eric, 2026-10-01, from G1's
+   engines part 3).** G1 moved `Canvas.scene`/`bindScene`/`resolution`,
+   `LcdDevice.scene` and the scene-sizing reads off the public Canvas into
+   the TypeScript-only `sdk/gui/canvas-surface.ts` (`canvasScene`,
+   `bindCanvasScene`, `canvasResolution`, `lcdDeviceScene`,
+   `canvasMeasureText`, `canvasClientBox`, `canvasDpr`, `fitCanvasBacking`);
+   Wren never had them. G5 ports every caller to `onPaint`/Painter, with
+   per-app before/after parity screenshots, and then deletes those
+   functions, `CanvasPrimitive` and the scene path in both renderers, so one
+   drawing model ships in the release. Callers (`git grep canvasScene\|
+   bindCanvasScene\|lcdDeviceScene\|canvasModes(` to re-list): the toy
+   games through `sdk/lib/toy-shell.ts`'s `surfaceOf` (`CanvasSurface.scene`),
+   Amp's visualizer and sequencer, Atlas's map, Brush's share preview, Cam,
+   Chopper, Egg/Tama (LcdDevice), Glider, Pinball, Machines' mock backend,
+   Usage, Internals' performance graphs, the taskbar tray, and inside the
+   toolkit Wrench's Shape/Line (`Drawn`), PictureBox's pen picture and
+   DesignSurface's grid (`canvasModes(...).scene`).
 
 ### G6 — services II (four sub-phases, in this order)
 

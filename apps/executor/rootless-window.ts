@@ -36,6 +36,7 @@ import { dataUrlFromPixels } from "../../sdk/platform/canvas.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import { Canvas, Surface, type Window } from "../../sdk/gui/toolkit.ts";
 import type { CanvasPixels } from "../../sdk/platform/renderer/canvas-values-contract.ts";
+import { blitCanvasPixels } from "../../sdk/gui/canvas-surface.ts";
 
 function makeCanvasPixels(width: number, height: number): CanvasPixels {
   return { width, height, data: new Uint8ClampedArray(width * height * 4) };
@@ -456,7 +457,7 @@ export function createRootlessCompositor(
           frame.host.clip();
           const canvas = new Canvas();
           frame.host.child(canvas);
-          canvas.setBacking(w, h);
+          canvas.backing(w, h);
           // data-no-drag: the guest's own titlebar handles dragging (same
           // seam as the Wayland compositor's CSD clients / Wine native).
           canvas.noDrag();
@@ -611,7 +612,7 @@ export function createRootlessCompositor(
     db = Math.max(dt, Math.min(db, view.h));
     if (dr > dl && db > dt) {
       convertRect(B, buf, rowBytes, dl, dt, view.image, dl, dt, dr - dl, db - dt);
-      view.canvas.blitPixels(view.image, 0, 0, [dl, dt, dr - dl, db - dt]);
+      blitCanvasPixels(view.canvas, view.image, 0, 0, [dl, dt, dr - dl, db - dt]);
     }
     view.lastDirtySeq = dirtySeq;
     Atomics.store(U, slotW + S_DIRTYACK, dirtySeq);
@@ -700,7 +701,7 @@ export function createRootlessCompositor(
         {
           const canvas = new Canvas();
           frame.host.child(canvas);
-          canvas.setBacking(w, h);
+          canvas.backing(w, h);
           canvas.noDrag();
           // tabindex=0 — see the content-window mount above; the strip canvas
           // goes through the same wireInput()/cv.focus()/cv.onKeys() path.
@@ -755,7 +756,7 @@ export function createRootlessCompositor(
     if (!buf || !rowBytes) return;
     const bpp = U[tableW + H_BPP] | 0;
     convertScreenRect(u8(), buf, rowBytes, bpp, 0, 0, strip.image, 0, 0, strip.w, strip.h);
-    strip.canvas.blitPixels(strip.image, 0, 0);
+    blitCanvasPixels(strip.canvas, strip.image, 0, 0);
   }
 
   // Focus gating (the Classic behavior): THIS instance's Platinum bar is
@@ -863,7 +864,7 @@ export function createRootlessCompositor(
       if (!c || c.l !== l || c.t !== t || c.w !== w || c.h !== h) {
         if (c) c.canvas.dispose();
         const canvas = new Canvas();
-        canvas.setBacking(w, h);
+        canvas.backing(w, h);
         canvas.absolute().left(l).top(t).w(w).h(h);
         overlay.host.child(canvas);
         c = { canvas, l, t, w, h };
@@ -871,7 +872,7 @@ export function createRootlessCompositor(
       }
       const img = makeCanvasPixels(c.w, c.h);
       convertScreenRect(B, buf, rowBytes, bpp, c.l, c.t, img, 0, 0, c.w, c.h);
-      c.canvas.blitPixels(img, 0, 0);
+      blitCanvasPixels(c.canvas, img, 0, 0);
     }
     while (overlay.canvases.length > menuCount) {
       overlay.canvases.pop()?.canvas.dispose();
@@ -1042,7 +1043,7 @@ export function createRootlessCompositor(
       if (w !== view.w || h !== view.h) {
         view.w = w;
         view.h = h;
-        view.canvas.setBacking(w, h);
+        view.canvas.backing(w, h);
         view.canvas.w(w).h(h);
         view.image = makeCanvasPixels(w, h);
         view.lastDirtySeq = 0; // force full reblit

@@ -19,6 +19,7 @@ import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";
 import { taskbarEdge } from "./edge.ts";
 import { previewCaptureEnabled } from "../../sdk/system/windows/internal/window-preview.ts";
+import { mirrorWindowOnCanvas, stopCanvasMirror } from "../../sdk/gui/canvas-surface.ts";
 
 const HOVER_DELAY = 320;
 const MAX_W = 240;
@@ -79,7 +80,7 @@ export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null
 
   const hide = () => {
     // Release first: the mirror is what keeps a minimized window laid out.
-    thumbnail?.stopMirror();
+    if (thumbnail) stopCanvasMirror(thumbnail);
     if (!popover) return;
     popover.opacity(0).translate(0, 4).ariaHidden();
   };
@@ -134,7 +135,7 @@ export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null
       if (!win || win.lifecycle !== "mounted") return;
       ensurePopover();
       if (!popover || !title || !thumbnail) return;
-      if (!thumbnail.mirrorWindow(win.frameId(), MAX_W, MAX_H)) return;
+      if (!mirrorWindowOnCanvas(thumbnail, win.frameId(), MAX_W, MAX_H)) return;
       title.text(win.taskLabel() || win.label() || win.name() || "Window");
       popover.opacity(1).translate(0, 0).ariaHidden(false);
       scheduleFrame(() => {
@@ -153,7 +154,7 @@ export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null
     if (hideTimer !== undefined) clearTimeout(hideTimer);
     // Explicit, though disposing the thumbnail would release it too: a held
     // mirror keeps a minimized window laid out and drawing.
-    thumbnail?.stopMirror();
+    if (thumbnail) stopCanvasMirror(thumbnail);
     popover?.dispose();
     popover = null;
   });

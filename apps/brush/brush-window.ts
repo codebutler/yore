@@ -39,6 +39,7 @@ import {
   MAX_CANVAS_DIM,
   TOOL_KEYS,
 } from "./brush-model.ts";
+import { canvasPixelEditor } from "../../sdk/gui/canvas-surface.ts";
 
 // The yore-window handle as Brush uses it — the shared document-window shape
 // (sdk/system/documents.ts's DocWin carries document policy state externally; no local
@@ -168,8 +169,8 @@ export function createBrushDriver(wrap: Artboard, entry: BrushEntry): BrushDrive
         preserveResize(change.width, change.height);
     });
 
-  const baseEditor = base.pixelEditor();
-  const previewEditor = preview.pixelEditor();
+  const baseEditor = canvasPixelEditor(base);
+  const previewEditor = canvasPixelEditor(preview);
   entry.baseEditor = baseEditor;
 
   // White ground so saves/picks see solid pixels; replaced by loadInto if the
@@ -200,7 +201,7 @@ export function createBrushDriver(wrap: Artboard, entry: BrushEntry): BrushDrive
     // bitmap, so a same-size write must stay a no-op — the classic guards).
     baseEditor.resize(w, h);
     previewEditor.resize(w, h);
-    cursors.setBacking(w, h);
+    cursors.backing(w, h);
     setCanvasBox(w, h);
     if (resized) entry.history?.clear(reason);
     artSize.set({ width: w, height: h });

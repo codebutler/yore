@@ -21,11 +21,12 @@ import type {
   WaylandSurfaceView,
   WaylandWindowHost,
 } from "../../../platform/vendors/wayland/contract.ts";
+import { canvasBlitTarget, type CanvasBlitTarget } from "../../../gui/canvas-surface.ts";
 
 function surfaceFor(canvas: Canvas): WaylandSurfaceView {
   let logicalWidth = 1;
   let logicalHeight = 1;
-  let blit: ReturnType<Canvas["blitTarget"]> | null = null;
+  let blit: CanvasBlitTarget | null = null;
   return {
     clientRect: () => canvas.measure(),
     backingSize: () => ({ width: logicalWidth, height: logicalHeight }),
@@ -37,7 +38,7 @@ function surfaceFor(canvas: Canvas): WaylandSurfaceView {
     },
     blitPixels(pixels) {
       const dest = waylandSurfaceBacking(logicalWidth, logicalHeight, displayPixelRatio());
-      (blit ??= canvas.blitTarget()).blitPixels(pixels, 0, 0, undefined, dest);
+      (blit ??= canvasBlitTarget(canvas)).blitPixels(pixels, 0, 0, undefined, dest);
     },
     onPointer(handler: (sample: WaylandPointerSample) => void) {
       canvas.onPointer((event) => {

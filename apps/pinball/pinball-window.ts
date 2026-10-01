@@ -31,6 +31,7 @@ import {
   foregroundColor as fg,
 } from "../../sdk/gui/toolkit.ts";
 import type { CanvasPrimitive, ThemeColor } from "../../sdk/platform/renderer/types.ts";
+import { canvasScene } from "../../sdk/gui/canvas-surface.ts";
 
 // ── Geometry / tuning ──────────────────────────────────────────────
 const PF_W = 360;
@@ -182,7 +183,7 @@ export function createPinballDriver(container: Box, sink: PinballSink): PinballD
       [{ color: accent(0.1) }, { color: accent(0.02), position: 70 }],
     );
   stage.child(canvasEl);
-  canvasEl.setBacking(PF_W, PF_H);
+  canvasEl.backing(PF_W, PF_H);
 
   const overlay = new Box()
     .absolute()
@@ -552,7 +553,7 @@ export function createPinballDriver(container: Box, sink: PinballSink): PinballD
         cap: "round",
       });
     }
-    canvasEl.scene(primitives, PF_W, PF_H);
+    canvasScene(canvasEl, primitives, PF_W, PF_H);
   }
 
   // Only called from render(), after its `!ctx`/`!palette` guards — assert.

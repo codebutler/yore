@@ -9,6 +9,7 @@ import { listSemanticWindows } from "../../sdk/system/windows/internal/index.ts"
 import { minimizeWindow } from "../../sdk/system/windows.ts";
 import { lockScreen } from "../../sdk/system/screensaver.ts";
 import { openApp } from "../../sdk/system/apps.ts";
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 
 interface ContextMenuTarget {
   onRightClick(handler: (event: { readonly x: number; readonly y: number }) => void): void;
@@ -16,7 +17,7 @@ interface ContextMenuTarget {
 
 function showDesktop() {
   for (const win of listSemanticWindows()) {
-    const state = win.frameState();
+    const state = windowSystem(win).frameState();
     if (!state.minimized && !state.closed) minimizeWindow(win);
   }
 }

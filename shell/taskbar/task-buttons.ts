@@ -56,6 +56,7 @@ import { viewport } from "../../sdk/platform/viewport.ts";
 import { onWindowResize } from "../../sdk/platform/display.ts";
 import { scheduleFrame, type Dispose } from "../../sdk/platform/scheduling.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 
 type TaskModel = {
   readonly identity: string;
@@ -86,7 +87,7 @@ function titleFor(win: Window) {
 }
 
 function glyphForWindow(win: Window): GlyphSpec | null {
-  const iconImg = win.iconImage();
+  const iconImg = windowSystem(win).iconImage();
   if (iconImg) return { avatarImg: iconImg };
   const icon = win.icon();
   return (icon && glyphFromName(icon)) || glyphForApp(win.app() ?? "");
@@ -98,7 +99,7 @@ function openContextMenu(x: number, y: number, menu: Menu) {
 
 async function openButtonContextMenu(x: number, y: number, model: TaskModel) {
   const win = model.win;
-  const state = win.frameState();
+  const state = windowSystem(win).frameState();
   const minimized = state.minimized;
   const maximized = state.maximized ?? false;
   const active = state.active;
@@ -142,7 +143,7 @@ async function openButtonContextMenu(x: number, y: number, model: TaskModel) {
 }
 
 function clickButton(model: TaskModel) {
-  const state = model.win.frameState();
+  const state = windowSystem(model.win).frameState();
   if (state.minimized) restoreWindow(model.win);
   else if (state.active) minimizeWindow(model.win);
   else model.win.activate();
@@ -164,7 +165,7 @@ function collapseDrawerRow(row: Box, onCollapsed: () => void): void {
 function updateModel(model: TaskModel) {
   model.title.set(titleFor(model.win));
   model.glyph.set(glyphForWindow(model.win));
-  const state = model.win.frameState();
+  const state = windowSystem(model.win).frameState();
   model.pressed.set(state.active && !state.minimized);
   model.minimized.set(state.minimized);
   model.attention.set(model.win.attention());
@@ -279,10 +280,10 @@ function makeTaskButton(model: TaskModel, narrowViewport: Signal<boolean>): Box 
 function activeWindow(wins: Window[]) {
   return (
     wins.find((w) => {
-      const state = w.frameState();
+      const state = windowSystem(w).frameState();
       return state.active && !state.minimized;
     }) ||
-    wins.find((w) => !w.frameState().minimized) ||
+    wins.find((w) => !windowSystem(w).frameState().minimized) ||
     null
   );
 }
@@ -523,7 +524,7 @@ export function createTaskButtons(): Box {
           .selectedStyle(new Style().background(accentColor(0.12)))
           .active(new Style().background(accentColor(0.18)))
           .onClick(() => {
-            if (win.frameState().minimized) restoreWindow(win);
+            if (windowSystem(win).frameState().minimized) restoreWindow(win);
             else win.activate();
             closeDrawer();
           });
@@ -630,7 +631,7 @@ export function createTaskButtons(): Box {
       // removed outright (killApp, the dev-loop relaunch) is already
       // unmounted and cannot report state — it is as gone as closed.
       const gone = model.win.lifecycle !== "mounted";
-      if (!gone && !model.win.frameState().closed) {
+      if (!gone && !windowSystem(model.win).frameState().closed) {
         if (model.leaveTimer !== null) clearTimeout(model.leaveTimer);
         model.leaveTimer = null;
         model.leaving = false;

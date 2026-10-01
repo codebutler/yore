@@ -33,7 +33,7 @@ import { getWindowClosePrompt } from "./windows/internal/window-policy-state.ts"
 import { windowEffects } from "../platform/renderer/window-effects.ts";
 import type { WindowEffectsHost, WindowEffectRect } from "../platform/renderer/window-effects.ts";
 import type { Window } from "../gui/toolkit.ts";
-import { setWindowFrameGeometry } from "../gui/internal/widgets/window.ts";
+import { windowSystem } from "../gui/internal/widgets/window.ts";
 
 const FADE_MS = 150;
 export const SHOW_HIDE_MS = 500;
@@ -440,7 +440,9 @@ export function maximizeWindow(value: WindowIdentity): void {
   const win = native(value);
   if (frameStateFor(win).maximized || !win.canMaximize()) return;
   if (!win.flag("snapped")) {
-    const { left, top, width, height } = requiredSemanticWindow(win).authoredGeometry();
+    const { left, top, width, height } = windowSystem(
+      requiredSemanticWindow(win),
+    ).authoredGeometry();
     animationState(win).preMaxRect = { left, top, width, height };
   }
   win.setFlags({ snapped: false });
@@ -488,7 +490,9 @@ export function snapWindow(value: WindowIdentity, region: string): void {
     return;
   }
   if (!win.flag("snapped") && !frameStateFor(win).maximized) {
-    const { left, top, width, height } = requiredSemanticWindow(win).authoredGeometry();
+    const { left, top, width, height } = windowSystem(
+      requiredSemanticWindow(win),
+    ).authoredGeometry();
     animationState(win).preMaxRect = { left, top, width, height };
   }
   win.setFlags({ snapped: true });
@@ -507,7 +511,7 @@ function restoreWindowRect(win: WindowHandle): void {
     height: null,
   };
   // The rect may hold percentages of the desktop: the frame-length route.
-  setWindowFrameGeometry(requiredSemanticWindow(win), rect);
+  windowSystem(requiredSemanticWindow(win)).setFrameGeometry(rect);
   animationState(win).preMaxRect = null;
 }
 
@@ -565,7 +569,7 @@ function openWindowSnapMenu(win: WindowHandle, anchor: WindowEffectRect): void {
 }
 
 export function bindWindowFrameActions(windowView: Window, frame: WindowHandle): void {
-  windowView.onFrameEvent((event) => {
+  windowSystem(windowView).onFrameEvent((event) => {
     if (event.type !== "intent") return;
     switch (event.intent.type) {
       case "close":

@@ -99,7 +99,7 @@ thread — which is the reason the work is in a worker at all. Forward
 
 Callbacks follow **presentation**. A window is presented when the desktop
 draws it or a live consumer shows it (a taskbar preview, via
-`mirrorWindowOnCanvas(canvas, win.frameId(), …)`). A minimized window nobody previews gets
+`mirrorWindowOnCanvas(canvas, windowSystem(win).frameId(), …)`). A minimized window nobody previews gets
 no callback, so its worker parks: zero draws, zero host paints, zero desktop
 composites. The withheld callback is owed and delivered when the window is
 presented again, so restore needs no app code. Do not add a pause-on-minimize

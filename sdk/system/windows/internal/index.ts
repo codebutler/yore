@@ -28,6 +28,7 @@ import {
 import { fxEnabled } from "../../appearance/internal/window-effects.ts";
 import { Z_LAYERS } from "../../../platform/z-bands.ts";
 import { clearWindowPolicyState } from "./window-policy-state.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 
 export const TOPIC_WINDOWS_CHANGED = "yore.windows.changed";
 export const TOPIC_WINDOW_OPENED = "yore.window.opened";
@@ -369,11 +370,7 @@ export function focusPrevious(): void {
     }
   }
   const visible = listWindowHandles().filter(eligible);
-  visible.sort(
-    (a, b) =>
-      (semanticWindowForHandle(b)?.authoredGeometry().zIndex ?? 0) -
-      (semanticWindowForHandle(a)?.authoredGeometry().zIndex ?? 0),
-  );
+  visible.sort((a, b) => authoredZ(b) - authoredZ(a));
   if (visible[0]) bringToFront(visible[0]);
 }
 export function removeFromActiveStack(value: WindowIdentity): void {
@@ -402,17 +399,21 @@ export function frontmostWindow(app: string): WindowHandle | null {
 }
 
 let selectedInputLead: Window | null = null;
+function authoredZ(frame: WindowHandle): number {
+  const semantic = semanticWindowForHandle(frame);
+  return semantic ? (windowSystem(semantic).authoredGeometry().zIndex ?? 0) : 0;
+}
 function syncActiveAppHandler(frame: WindowHandle): void {
   const lead = frame.group() ? (members(frame).find((m) => m.clusterLead()) ?? frame) : frame;
   const semanticLead = semanticWindowForHandle(lead);
   if (selectedInputLead === semanticLead) return;
-  selectedInputLead?.selectInputLead(false);
+  if (selectedInputLead) windowSystem(selectedInputLead).selectInputLead(false);
   selectedInputLead = semanticLead;
-  selectedInputLead?.selectInputLead(true);
+  if (selectedInputLead) windowSystem(selectedInputLead).selectInputLead(true);
 }
 function clearAppHandlerIf(frame: WindowHandle): void {
   if (selectedInputLead !== semanticWindowForHandle(frame)) return;
-  selectedInputLead?.selectInputLead(false);
+  if (selectedInputLead) windowSystem(selectedInputLead).selectInputLead(false);
   selectedInputLead = null;
 }
 export function notifyWindowDeactivated(value: WindowIdentity): void {
@@ -470,8 +471,8 @@ export function bindWindowFrame(semanticWindow: Window, frame: WindowHandle): vo
         ? nextAlwaysOnTopZ()
         : nextWindowZ(),
   });
-  semanticWindow.setDragClamp((left, top) => clampToViewport(frame, left, top));
-  semanticWindow.setSnapToGrid(snapEnabled);
+  windowSystem(semanticWindow).setDragClamp((left, top) => clampToViewport(frame, left, top));
+  windowSystem(semanticWindow).setSnapToGrid(snapEnabled);
   // Bound last so a cluster drop snaps geometry before this decoration
   // releases — the settle then jiggles onto the docked/snapped rect.
   let wobble: WindowWobbleGesture | null = null;
@@ -479,10 +480,10 @@ export function bindWindowFrame(semanticWindow: Window, frame: WindowHandle): vo
     wobble?.release();
     wobble = null;
   };
-  semanticWindow.onFrameEvent((event: WindowFrameEvent) => {
+  windowSystem(semanticWindow).onFrameEvent((event: WindowFrameEvent) => {
     if (event.type === "intent") {
       if (event.intent.type === "activate") bringToFront(frame);
-      if (event.intent.type === "collapse") semanticWindow.toggleCollapse();
+      if (event.intent.type === "collapse") windowSystem(semanticWindow).toggleCollapse();
     }
     // A docked cluster moves as one rigid body, so it wobbles as one: the
     // lead drags every attached window along; a dragged child detaches with
@@ -523,7 +524,8 @@ export function seedWindowSize(
     (x) => x.name() === title && (group == null || x.group() === group),
   );
   if (!m) return;
-  const f = semanticWindowForHandle(m)?.authoredGeometry();
+  const semantic = semanticWindowForHandle(m);
+  const f = semantic ? windowSystem(semantic).authoredGeometry() : null;
   if (!f) return;
   m.setFrame({
     ...(opts.width != null && f.width === null ? { width: snap(opts.width) } : {}),

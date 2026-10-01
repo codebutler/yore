@@ -139,15 +139,16 @@ describe("the catalog joins TypeScript and Wren", () => {
   );
 
   test(
-    "Button: a generated widget, and G1's not-yet-generated members marked",
+    "Button: a generated widget; a member not generated yet would be marked",
     () => {
       const button = cls("gui/toolkit", "Button");
       expect(button.ts!.extends).toBe("Widget");
       expect(button.wren!.name).toBe("Button");
       expect(byTs(button.members, "constructor")!.wren!.signatures).toContain("Button.new()");
       const toolkit = mod("gui/toolkit");
+      // Every toolkit member generates now (G1); the mark stays for any that
+      // a later slice defers.
       const pending = toolkit.classes.flatMap((c) => c.members).filter((x) => x.pending);
-      expect(pending.length).toBeGreaterThan(0);
       for (const x of pending) expect(x.wren).toBeNull();
       const page = referencePage(catalog, "ref:gui/toolkit:Button", "wren")!;
       expect(page).toContain('import "gui/toolkit" for Button');

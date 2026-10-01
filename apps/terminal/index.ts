@@ -169,12 +169,12 @@ export function create() {
 
   function hide(): void {
     for (const w of appWindows("terminal")) {
-      if (!w.frameState().minimized) hideWindowGroup(w);
+      if (!w.isMinimized()) hideWindowGroup(w);
     }
   }
 
   function isVisible(): boolean {
-    return appWindows("terminal").some((w) => !w.frameState().minimized);
+    return appWindows("terminal").some((w) => !w.isMinimized());
   }
 
   function onQuit(): void {

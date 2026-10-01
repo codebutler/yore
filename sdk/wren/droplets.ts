@@ -70,6 +70,7 @@ import {
   type DropletRecord,
   type MadeAppDecl,
 } from "../system/scripting/internal/droplet-manifest.ts";
+import { windowSystem } from "../gui/internal/widgets/window.ts";
 
 // The slice of a VFS entry this module reads (list/stat rows and the
 // synthetic {id, name, type} records saveAsDroplet builds).
@@ -243,7 +244,7 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
     function isVisible() {
       // frameState() throws once the console window is detached.
       if (!conWin || conWin.lifecycle !== "mounted") return false;
-      const state = conWin.frameState();
+      const state = windowSystem(conWin).frameState();
       return !state.closed && !state.minimized;
     }
 

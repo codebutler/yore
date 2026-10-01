@@ -48,6 +48,7 @@ import {
   onWindowHistoryChange,
   type WindowHistory,
 } from "../../windows/internal/window-policy-state.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 
 // `localStorage["yore.history.panelDebug"]="1"` traces the panel's wiring:
 // which history it follows, every timeline it reads, jumps, restores, and
@@ -130,7 +131,7 @@ function wirePanel(win: Window): HistoryPanel {
     const revert = getWindowRevert(win);
     canRestore.set(!!revert && (revert.enabled ? !!revert.enabled() : true));
   };
-  dbg(serial, "build", win.instanceKey());
+  dbg(serial, "build", windowSystem(win).instanceKey());
 
   // ── Steps: follow whichever history the window has right now ──
   let history: WindowHistory | null = null;
@@ -153,7 +154,7 @@ function wirePanel(win: Window): HistoryPanel {
   bindHistory();
 
   // ── Saved versions ──
-  const inode = win.instanceKey();
+  const inode = windowSystem(win).instanceKey();
   let refreshTimer: ReturnType<typeof setTimeout> | null = null;
   let listRequest = 0;
   const refreshVersions = async () => {
@@ -351,7 +352,7 @@ function followOwner(owner: Window, tool: Window): () => void {
   const moveTool = (left: number, top: number) => {
     if (tool.lifecycle === "mounted") tool.setGeometry({ left, top });
   };
-  return owner.onFrameEvent((event) => {
+  return windowSystem(owner).onFrameEvent((event) => {
     if (tool.lifecycle !== "mounted") return;
     if (event.type === "drag-start") {
       dragBase = { owner: ownerAt, tool: tool.frame() };

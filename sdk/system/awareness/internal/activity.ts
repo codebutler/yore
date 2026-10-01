@@ -8,6 +8,7 @@
 import { listSemanticWindows, TOPIC_WINDOWS_CHANGED } from "../../windows/internal/index.ts";
 import { APPS } from "../../apps.ts";
 import { on as busOn, property as busProperty } from "../../bus.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 
 // Bus property holding the current activity snapshot. Subscribers get
 // the full { music, game } object on each change.
@@ -42,7 +43,7 @@ export function getActivity() {
 // count: there's no window for them, and they're a different "mode".
 function detectGame(): { id: string; label: string } | null {
   for (const win of listSemanticWindows()) {
-    const state = win.frameState();
+    const state = windowSystem(win).frameState();
     if (state.minimized || state.closed) continue;
     const id = win.app();
     if (!id) continue;

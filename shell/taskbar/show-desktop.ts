@@ -10,6 +10,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { workingArea, listSemanticWindows } from "../../sdk/system/windows/internal/index.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 
 const FLOAT_MS = 300;
 const PEEK = 28;
@@ -26,7 +27,7 @@ function isDesktopWidget(win: Window) {
 }
 
 function isVisible(win: Window) {
-  const state = win.frameState();
+  const state = windowSystem(win).frameState();
   return !state.minimized && !state.closed && !isDesktopWidget(win);
 }
 
@@ -64,7 +65,7 @@ export function createShowDesktop(): Box {
   const armRestoreGuard = (win: Window) => {
     if (guarded.has(win)) return;
     guarded.add(win);
-    win.onFramePointerEvent((event) => {
+    windowSystem(win).onFramePointerEvent((event) => {
       if (event.phase !== "down" || !snapshot) return;
       restoreSnapshot();
       return { type: "consume" };

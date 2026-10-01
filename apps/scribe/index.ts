@@ -92,8 +92,7 @@ interface ScribeEntry extends ScribeRuntimeState {
 const scribeWindowInstanceKey = createWindowInstanceKey<ScribeEntry>("scribe");
 
 function isWinVisible(win: ScribeWin): boolean {
-  const state = win.frameState();
-  return !state.minimized && !state.closed;
+  return !win.isMinimized() && !win.isClosed();
 }
 
 async function ensureParentFolders(path: string): Promise<void> {

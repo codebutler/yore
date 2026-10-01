@@ -137,13 +137,76 @@ export interface DeferredWindowReveal {
 }
 
 /**
- * The window system's route to a frame's geometry in frame lengths
- * (percentages of the desktop included). Programs use `Window.setGeometry`.
+ * The window system's half of a Window: its identity in the desktop's
+ * policy (group, instance key, document), its frame state and the frame
+ * commands no program needs. sdk/system, shell and the toolkit reach it
+ * with `windowSystem(window)`; programs never do, and Wren has none of it.
  */
-export let setWindowFrameGeometry: (
-  window: Window,
-  geometry: WindowFrameGeometry,
-) => void = () => {};
+export interface WindowSystem {
+  /**
+   * Renderer identity of the realized frame. `id` stays the content root's,
+   * like any widget; only host code that looks a window up in a renderer's
+   * frame registry needs this one.
+   */
+  frameId(): WidgetId;
+  /** Observe pointers anywhere on the window, titlebar and resize grip included. */
+  onFramePointerEvent(...args: Parameters<WindowFrameNode["onPointerEvent"]>): Window;
+  /** The group of windows the window belongs to, or null. */
+  group(): string | null;
+  /** Whether the window leads its group. */
+  isGroupLead(): boolean;
+  /** Whether the window has a taskbar button (not hidden from it, not pinned). */
+  showsInTaskbar(): boolean;
+  /** Mounted with the shared document-window chrome (a file-backed editor). */
+  isDocument(): boolean;
+  /** The image the window uses as its icon, by URL, or null. */
+  iconImage(): string | null;
+  /** Whether the window is on the current virtual desktop. */
+  isOnCurrentWorkspace(): boolean;
+  /** The key the window is cached under in its app (a file's inode, a peer). */
+  instanceKey(): string | number | null;
+  /** Host window/group policy selects which semantic root receives shortcuts. */
+  selectInputLead(selected: boolean): Window;
+  /** Read the renderer's complete authored geometry without resolving percentages. */
+  authoredGeometry(): WindowFrameAuthoredGeometry;
+  /** Moves and sizes the frame in frame lengths (percentages of the desktop included). */
+  setFrameGeometry(geometry: WindowFrameGeometry): Window;
+  /** Starts editing the title in place in the titlebar. */
+  beginTitleEdit(edit: WindowFrameTitleEdit): Dispose;
+  /** Hears the frame's events (geometry settled, close requested…). */
+  onFrameEvent(event: WindowFrameEventSink): Dispose;
+  /** Sets the window's identity in the desktop's policy: its app and instance. */
+  configure(identity: WindowFrameIdentity): Window;
+  /** Sets an image, by URL, as the window's icon (null: none). */
+  setIconImage(imageUrl: string | null | undefined): Window;
+  /** Read frame state as values; native classes/attributes remain renderer-private. */
+  frameState(): Readonly<WindowFrameProjectionState>;
+  /** A number that changes whenever the frame state does. */
+  frameStateRevision(): number;
+  /** Apply accepted semantic state. onCommitted runs after semantic and renderer
+   * commits, before reactive publication/input suspension, and may reenter or throw. */
+  applyFrameState(
+    patch: Partial<WindowFrameProjectionState>,
+    onCommitted?: (receipt: WindowFrameTransition) => void,
+  ): WindowFrameTransition;
+  /** Capture one deferred reveal for this exact mounted lifetime. */
+  deferReveal(): DeferredWindowReveal;
+  /** The frame state as it is now, to check later whether it moved on. */
+  captureFrameTransition(): WindowFrameTransition;
+  /** Shows the window (the desktop's reveal; a sheet may own the appearance). */
+  reveal(sheetOwnsAppear: boolean): Window;
+  /** Rolls the window up to its titlebar, or back down. */
+  toggleCollapse(): Window;
+  /** Keeps a dragged window's position inside a clamp (null: none). */
+  setDragClamp(clamp: WindowFramePositionClamp | null): Window;
+  /** Snaps a dragged window to the desktop grid while the source says so (null: never). */
+  setSnapToGrid(source: WindowFrameBooleanSource | null): Window;
+}
+
+/** A window's `WindowSystem` half (see there). Not for programs. */
+export let windowSystem: (window: Window) => WindowSystem = () => {
+  throw new Error("Window is not loaded");
+};
 
 /** The content size a window built in code gets when none is given. */
 const DEFAULT_BODY_SIZE = { width: 320, height: 200 } as const;
@@ -174,8 +237,41 @@ const DEFAULT_BODY_SIZE = { width: 320, height: 200 } as const;
  */
 export class Window extends WindowBody {
   static {
-    setWindowFrameGeometry = (window, geometry) => void window.#setFrameGeometry(geometry);
+    // A test double that stands in for a Window carries the system half's
+    // methods itself; a real Window builds its half once.
+    windowSystem = (w) => {
+      if (!(#system in w)) return w as unknown as WindowSystem;
+      return (w.#system ??= {
+        frameId: () => w.frameId(),
+        onFramePointerEvent: (...args) => w.onFramePointerEvent(...args),
+        group: () => w.group(),
+        isGroupLead: () => w.isGroupLead(),
+        showsInTaskbar: () => w.showsInTaskbar(),
+        isDocument: () => w.isDocument(),
+        iconImage: () => w.iconImage(),
+        isOnCurrentWorkspace: () => w.isOnCurrentWorkspace(),
+        instanceKey: () => w.instanceKey(),
+        selectInputLead: (selected) => w.selectInputLead(selected),
+        authoredGeometry: () => w.authoredGeometry(),
+        setFrameGeometry: (geometry) => w.#setFrameGeometry(geometry),
+        beginTitleEdit: (edit) => w.beginTitleEdit(edit),
+        onFrameEvent: (event) => w.onFrameEvent(event),
+        configure: (identity) => w.configure(identity),
+        setIconImage: (imageUrl) => w.setIconImage(imageUrl),
+        frameState: () => w.frameState(),
+        frameStateRevision: () => w.frameStateRevision(),
+        applyFrameState: (patch, onCommitted) => w.applyFrameState(patch, onCommitted),
+        deferReveal: () => w.deferReveal(),
+        captureFrameTransition: () => w.captureFrameTransition(),
+        reveal: (sheetOwnsAppear) => w.reveal(sheetOwnsAppear),
+        toggleCollapse: () => w.toggleCollapse(),
+        setDragClamp: (clamp) => w.setDragClamp(clamp),
+        setSnapToGrid: (source) => w.setSnapToGrid(source),
+      });
+    };
   }
+
+  #system: WindowSystem | null = null;
 
   readonly #frame: WindowFrameNode;
   readonly #showing: ReadSignal<boolean>;
@@ -264,12 +360,12 @@ export class Window extends WindowBody {
    * `id` stays the content root's, like any widget; only host code that looks a
    * window up in a renderer's frame registry needs this one.
    */
-  frameId(): WidgetId {
+  private frameId(): WidgetId {
     return this.#frame.id;
   }
 
   /** Observe pointers anywhere on the window, titlebar and resize grip included. */
-  onFramePointerEvent(...args: Parameters<WindowFrameNode["onPointerEvent"]>): this {
+  private onFramePointerEvent(...args: Parameters<WindowFrameNode["onPointerEvent"]>): this {
     this.#frame.onPointerEvent(...args);
     return this;
   }
@@ -591,15 +687,15 @@ export class Window extends WindowBody {
     return this.#app;
   }
 
-  group(): string | null {
+  private group(): string | null {
     return this.#identityGroup;
   }
 
-  isGroupLead(): boolean {
+  private isGroupLead(): boolean {
     return this.#groupLead;
   }
 
-  showsInTaskbar(): boolean {
+  private showsInTaskbar(): boolean {
     return !this.frameState().taskButtonHidden && !this.frameState().pinned;
   }
 
@@ -609,7 +705,7 @@ export class Window extends WindowBody {
   }
 
   /** Mounted with the shared document-window chrome (a file-backed editor). */
-  isDocument(): boolean {
+  private isDocument(): boolean {
     return this.#frameOptions.document === true;
   }
 
@@ -650,7 +746,7 @@ export class Window extends WindowBody {
     return this.#icon;
   }
 
-  iconImage(): string | null {
+  private iconImage(): string | null {
     return this.#iconImage;
   }
 
@@ -669,11 +765,11 @@ export class Window extends WindowBody {
     return this.frameState().maximized ?? false;
   }
 
-  isOnCurrentWorkspace(): boolean {
+  private isOnCurrentWorkspace(): boolean {
     return !(this.frameState().offDesktop ?? false);
   }
 
-  instanceKey(): string | number | null {
+  private instanceKey(): string | number | null {
     return this.#instanceKey;
   }
 
@@ -742,7 +838,7 @@ export class Window extends WindowBody {
   }
 
   /** Host window/group policy selects which semantic root receives shortcuts. */
-  selectInputLead(selected: boolean): this {
+  private selectInputLead(selected: boolean): this {
     this.#frame.setInputRouteLead(selected);
     return this;
   }
@@ -760,7 +856,7 @@ export class Window extends WindowBody {
   }
 
   /** Read the renderer's complete authored geometry without resolving percentages. */
-  authoredGeometry(): WindowFrameAuthoredGeometry {
+  private authoredGeometry(): WindowFrameAuthoredGeometry {
     const result = this.#command({ type: "read-authored-geometry" });
     if (result.type !== "authored-geometry")
       throw new Error("window frame returned no authored geometry");
@@ -830,16 +926,16 @@ export class Window extends WindowBody {
     return result.type === "completion" ? result.completion : Promise.resolve();
   }
 
-  beginTitleEdit(edit: WindowFrameTitleEdit): Dispose {
+  private beginTitleEdit(edit: WindowFrameTitleEdit): Dispose {
     const result = this.#command({ type: "begin-title-edit", edit });
     return result.type === "title-edit" ? result.dispose : () => {};
   }
 
-  onFrameEvent(event: WindowFrameEventSink): Dispose {
+  private onFrameEvent(event: WindowFrameEventSink): Dispose {
     return this.#policy.onEvent(event);
   }
 
-  configure(identity: WindowFrameIdentity): this {
+  private configure(identity: WindowFrameIdentity): this {
     this.#app = identity.app;
     this.#instanceKey = identity.instanceKey ?? null;
     if (identity.startClosed) this.applyFrameState({ closed: true, visible: false });
@@ -867,7 +963,7 @@ export class Window extends WindowBody {
     return this.appearance({ icon });
   }
 
-  setIconImage(imageUrl: string | null | undefined): this {
+  private setIconImage(imageUrl: string | null | undefined): this {
     return this.appearance({ iconImage: imageUrl ?? null });
   }
 
@@ -893,17 +989,17 @@ export class Window extends WindowBody {
   }
 
   /** Read frame state as values; native classes/attributes remain renderer-private. */
-  frameState(): Readonly<WindowFrameProjectionState> {
+  private frameState(): Readonly<WindowFrameProjectionState> {
     return this.#frame.readState();
   }
 
-  frameStateRevision(): number {
+  private frameStateRevision(): number {
     return this.#frame.stateRevision();
   }
 
   /** Apply accepted semantic state. onCommitted runs after semantic and renderer
    * commits, before reactive publication/input suspension, and may reenter or throw. */
-  applyFrameState(
+  private applyFrameState(
     patch: Partial<WindowFrameProjectionState>,
     onCommitted?: (receipt: WindowFrameTransition) => void,
   ): WindowFrameTransition {
@@ -912,7 +1008,7 @@ export class Window extends WindowBody {
 
   /** Capture one deferred reveal for this exact mounted lifetime. Explicit
    * accepted availability writes cancel it; appearance/state refinements do not. */
-  deferReveal(): DeferredWindowReveal {
+  private deferReveal(): DeferredWindowReveal {
     const lifetime = this.#lifecyclePublication;
     const intent = { active: true };
     if (this.#deferredReveal) this.#deferredReveal.active = false;
@@ -938,7 +1034,7 @@ export class Window extends WindowBody {
     };
   }
 
-  captureFrameTransition(): WindowFrameTransition {
+  private captureFrameTransition(): WindowFrameTransition {
     return this.#frame.captureState();
   }
 
@@ -961,9 +1057,15 @@ export class Window extends WindowBody {
     return this.frameState().pinned;
   }
 
-  /** Pins the window to the desktop (true) or lets it go (false). */
+  /**
+   * Pins the window to the desktop (true) or lets it go (false). A pinned
+   * window leaves the taskbar and the window switcher; an unpinned one
+   * returns to them.
+   */
   setPinned(pinned: boolean): this {
-    this.applyFrameState({ pinned });
+    // Pin and task-button flags stay paired, or an unpinned sticky note
+    // never gets its taskbar button back.
+    this.applyFrameState({ pinned, taskButtonHidden: pinned });
     return this;
   }
 
@@ -985,7 +1087,7 @@ export class Window extends WindowBody {
     return this;
   }
 
-  reveal(sheetOwnsAppear: boolean): this {
+  private reveal(sheetOwnsAppear: boolean): this {
     void sheetOwnsAppear;
     this.applyFrameState({ visible: true });
     return this;
@@ -1066,7 +1168,7 @@ export class Window extends WindowBody {
     return this;
   }
 
-  toggleCollapse(): this {
+  private toggleCollapse(): this {
     if (this.lifecycle === "disposed") {
       this.applyFrameState({ collapsed: false });
       return this;
@@ -1075,12 +1177,12 @@ export class Window extends WindowBody {
     return this;
   }
 
-  setDragClamp(clamp: WindowFramePositionClamp | null): this {
+  private setDragClamp(clamp: WindowFramePositionClamp | null): this {
     this.#command({ type: "set-drag-clamp", clamp });
     return this;
   }
 
-  setSnapToGrid(source: WindowFrameBooleanSource | null): this {
+  private setSnapToGrid(source: WindowFrameBooleanSource | null): this {
     this.#command({ type: "set-snap-to-grid", source });
     return this;
   }

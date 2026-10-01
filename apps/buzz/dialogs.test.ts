@@ -9,12 +9,13 @@ import {
   buildJoinChatView,
   buildPrefsView,
 } from "./dialogs.ts";
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 
 function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {
   const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
   const mounted = root.mount(renderer, target);
   root.own(() => mounted.unmount());
-  root.reveal(false);
+  windowSystem(root).reveal(false);
   return root;
 }
 

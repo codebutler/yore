@@ -359,7 +359,6 @@
       "bucket": "in-scope",
       "gaps": [
         "L2",
-        "L6",
         "C1",
         "C6"
       ]
@@ -1090,7 +1089,6 @@
       "bucket": "in-scope",
       "gaps": [
         "L2",
-        "L6",
         "C6",
         "S4-midi"
       ]

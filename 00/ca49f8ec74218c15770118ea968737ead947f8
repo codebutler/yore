@@ -1,0 +1,31 @@
+apps/amp/viz-frame.test.ts
+  s_1bf12a3f7f4521::t_b430e32b2af06b 5
+  s_1bf12a3f7f4521::t_c998da3b4cfd6c 6
+  s_1bf12a3f7f4521::t_eaf48f0af4dbcd 1-4,7-23
+apps/amp/viz-worker.ts
+  s_1bf12a3f7f4521::t_4934e747bb1c9f 62-64
+  s_1bf12a3f7f4521::t_a150cb91fcaab7 1-61,65-77
+apps/amp/sequencer.ts
+  s_1bf12a3f7f4521::t_da3c2e8169d65c 234,256
+  s_1bf12a3f7f4521::t_fa5fa52ebe7a5a 17-19,23,31,146,231-233,235-237,240-247,251-255,257,259-260,263-275,278-281
+apps/amp/viz-frame.ts
+  s_1bf12a3f7f4521::t_a150cb91fcaab7 1-55
+apps/amp/amp-window.ts
+  s_1bf12a3f7f4521::t_ae1abbdb60c3e3 26-27,84-86,283,295-300,302,311,328-329,336,347,349-350,352-354,371
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "00ca49f8ec74218c15770118ea968737ead947f8",
+  "prompts": {},
+  "sessions": {
+    "s_1bf12a3f7f4521": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2b839075-3abe-4bd0-a82d-50f1412c9607",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

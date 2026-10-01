@@ -126,5 +126,15 @@ export function renderStyledText(host: HTMLElement, state: StyledTextState): voi
     at = range.end;
   }
   if (at < text.length) place(document.createTextNode(text.slice(at)), undefined);
-  host.replaceChildren(...nodes);
+  if (nodes.length < 2) {
+    host.replaceChildren(...nodes);
+    return;
+  }
+  // One line of text is one box: in a flex host (a toolbar button) each run
+  // would otherwise be its own flex item, the host's gap between "N" and
+  // "ew" of an "&New" caption.
+  const line = document.createElement("span");
+  line.setAttribute("data-yore-runs", "");
+  line.append(...nodes);
+  host.replaceChildren(line);
 }

@@ -116,18 +116,6 @@ export const StatusToggleDesign: DesignerControl = {
       default: null,
     },
     {
-      key: "text",
-      label: "Text",
-      description:
-        "Sets the button's caption. An `&` before a letter or digit makes it the access key: `&Save` shows Save with the S underlined, and Alt+S presses the button. `&&` is an ampersand.",
-      kind: "text",
-      setter: "text",
-      reader: "getText",
-      default: {
-        name: true,
-      },
-    },
-    {
       key: "tooltip",
       label: "Tooltip",
       description: "Sets the text shown when the pointer rests on the widget.",

@@ -10,7 +10,7 @@ export const ToolButtonDesign: DesignerControl = {
   category: "Bars",
   icon: "square-cursor",
   size: {
-    width: 24,
+    width: 80,
     height: 22,
   },
   min: {
@@ -105,6 +105,16 @@ export const ToolButtonDesign: DesignerControl = {
       setter: "foreground",
       reader: "getForeground",
       default: null,
+    },
+    {
+      key: "iconName",
+      label: "Icon",
+      description:
+        'The glyph it shows, on the borderless icon face ("" for none). Unlike `icon`, it leaves the button\'s size alone.',
+      kind: "text",
+      setter: "iconName",
+      reader: "getIconName",
+      default: "",
     },
     {
       key: "tag",

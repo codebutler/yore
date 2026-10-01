@@ -11,7 +11,7 @@ import { Widget } from "./widget.ts";
  * var listing = CodeBlock.new("System.print(1)")
  * ```
  *
- * @wren-control icon=script size=240x80 min=40x20 event=Click
+ * @wren-control icon=script size=240x80 min=40x20 rows=text::multiline event=Click
  * @wren-category Text
  */
 export class CodeBlock extends Widget {

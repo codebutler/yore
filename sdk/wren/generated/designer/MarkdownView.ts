@@ -107,6 +107,18 @@ export const MarkdownViewDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "markdown",
+      label: "Markdown",
+      description:
+        "Shows Markdown text — headings, lists, emphasis, code, links, tables — as the document.",
+      kind: "multiline",
+      setter: "markdown",
+      reader: "getMarkdown",
+      default: {
+        name: true,
+      },
+    },
+    {
       key: "tag",
       label: "Tag",
       description: "Keeps a value of your own with the widget (the toolkit never reads it).",

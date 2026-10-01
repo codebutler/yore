@@ -10,7 +10,7 @@ export const InlineCodeDesign: DesignerControl = {
   category: "Text",
   icon: "hash",
   size: {
-    width: 80,
+    width: 110,
     height: 20,
   },
   min: {
@@ -114,6 +114,18 @@ export const InlineCodeDesign: DesignerControl = {
       setter: "tag",
       reader: "getTag",
       default: null,
+    },
+    {
+      key: "text",
+      label: "Text",
+      description:
+        'The widget\'s text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.',
+      kind: "text",
+      setter: "text",
+      reader: "getText",
+      default: {
+        name: true,
+      },
     },
     {
       key: "tooltip",

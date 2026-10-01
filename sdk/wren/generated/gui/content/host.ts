@@ -342,6 +342,10 @@ export const membersMarkdownView = (o: M.MarkdownView): ClassImpl<typeof D.Markd
       document: (a, _c) => {
         o.document(in_StyledDocument(a.document) as never);
       },
+      markdown: (a, _c) => {
+        o.markdown(a.text);
+      },
+      getMarkdown: (_a, _c) => o.getMarkdown(),
       look: (a, _c) => {
         o.look(
           ((r) => ({

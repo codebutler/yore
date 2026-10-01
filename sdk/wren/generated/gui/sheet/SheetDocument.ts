@@ -22,7 +22,7 @@ export const SheetDocument = defineValue("SheetDocument", {
   fieldDocs: {
     version: "The document format's version (1).",
     cells: 'The cells that have something in them, by address ("A1").',
-    cols: "Column widths in pixels, by column number; others are the default.",
+    cols: 'Column widths in pixels, by column letter ("A"); others are the default.',
     rows: "Row heights in pixels, by row number; others are the default.",
     images: "Images floating over the cells.",
   },

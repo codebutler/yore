@@ -38,7 +38,7 @@ export function toolButtonRows(button: ToolButton, rows: () => MenuItem[]): Tool
  * run.onClick {|e| System.print("run") }
  * ```
  *
- * @wren-control icon=square-cursor size=24x22 min=16x16 event=Click
+ * @wren-control icon=square-cursor size=80x22 min=16x16 event=Click
  * @wren-category Bars
  */
 export class ToolButton extends Button {
@@ -53,6 +53,7 @@ export class ToolButton extends Button {
   #label: string | null = null;
   #shortcut: string | null = null;
   #iconName: string | null = null;
+  #iconWidget: Icon | null = null;
   #menu: Menu | null = null;
   #rows: (() => MenuItem[]) | null = null;
   #handle: MenuHandle | null = null;
@@ -66,10 +67,28 @@ export class ToolButton extends Button {
   }
 
   override icon(name: string): this {
-    this.#iconName = name;
-    return this.w(24)
-      .h(22)
-      .p(0)
+    return this.w(24).h(22).iconName(name);
+  }
+
+  /**
+   * The glyph it shows, on the borderless icon face ("" for none). Unlike
+   * `icon`, it leaves the button's size alone.
+   *
+   * @wren-design label=Icon
+   */
+  iconName(name: string): this {
+    this.#iconName = name || null;
+    if (!name) {
+      this.#iconWidget?.dispose();
+      this.#iconWidget = null;
+      return this;
+    }
+    if (this.#iconWidget) {
+      this.#iconWidget.name(name);
+      return this;
+    }
+    this.#iconWidget = new Icon(name).w(14).h(14);
+    return this.p(0)
       .border(transparentColor())
       .paintBackground(transparentColor())
       .hover(
@@ -78,7 +97,12 @@ export class ToolButton extends Button {
           .border(accentColor(0.55))
           .foreground(accentColor()),
       )
-      .child(new Icon(name).w(14).h(14));
+      .child(this.#iconWidget);
+  }
+
+  /** The glyph it shows ("" for none). */
+  getIconName(): string {
+    return this.#iconName ?? "";
   }
 
   /** The tooltip, followed by the shortcut hint when one is set. */

@@ -13,7 +13,7 @@ import { foregroundColor } from "./widget.ts";
  * var name = InlineCode.new("main.wren").chip()
  * ```
  *
- * @wren-control icon=hash size=80x20 min=16x12 event=Click
+ * @wren-control icon=hash size=110x20 min=16x12 rows=text event=Click
  * @wren-category Text
  */
 export class InlineCode extends InlineText {

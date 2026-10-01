@@ -173,6 +173,24 @@ describe("slots (@wren-slot)", () => {
       }
   });
 
+  test("a setter's slot fills the box its widget sizes; a constructor's is its widget's part", async () => {
+    const { RecordingRenderer } = await import("../../../gui/widget-kernel.ts");
+    const layout = (type: string, slot: string) => {
+      const kind = CONTROL_TYPES.find((k) => k.type === type)!;
+      const instance = kind.build("run", kind.defaultProps("x"));
+      instance.widget.mount(new RecordingRenderer(), "root");
+      return instance.slot!(slot)!.state.layout;
+    };
+    // An Artboard's surface is a block box of the page's size (G7.6): its
+    // slot fills it, or a Canvas placed there has no room and no hits.
+    expect(layout("Artboard", "surface")).toMatchObject({
+      width: { unit: "fill" },
+      height: { unit: "fill" },
+    });
+    // A SplitView's panes are its own flex parts: the split sizes them.
+    expect(layout("SplitView", "b")).toMatchObject({ grow: 1 });
+  });
+
   test("a TabbedPane has one slot per tab: its Tabs row names them", () => {
     const kind = CONTROL_TYPES.find((k) => k.type === "TabbedPane")!;
     expect(kind.slotList).toBe("tabLabels");

@@ -1,0 +1,27 @@
+apps/wrench/index.ts
+  s_161d2bc77386d5::t_f87816765afc05 466,534,626,1005
+  s_161d2bc77386d5::t_1a14097c5b28d0 467,478,506,516
+  s_161d2bc77386d5::t_7d0eb09cc082b5 1029,1031
+  s_161d2bc77386d5::t_9526caf6096b2d 455-461,468-470,472-477,479-505,507-515
+  s_161d2bc77386d5::t_b0613c09b52467 230-235
+  s_161d2bc77386d5::t_d38513b4a0d437 629
+docs/native-desktop-inventory.json
+  s_161d2bc77386d5::t_e8c2f331fdde9b 18276
+  s_161d2bc77386d5::t_14fbeeb591dee5 327,1737,10809,10851,10865,10886,10942,10963,10998,15009,15191,15282,15436,15548,15562,15569,15702,15751,15758,15765,15772,15779,15800,15863,16919
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "7b54f7c1cda156c50403e8a63a7ed072d966d4c7",
+  "prompts": {},
+  "sessions": {
+    "s_161d2bc77386d5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e1635570-c4fa-4280-9e2f-9dd1b3a6e0d8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

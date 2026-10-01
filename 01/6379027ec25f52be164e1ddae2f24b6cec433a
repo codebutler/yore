@@ -1,0 +1,21 @@
+sdk/gui/internal/widgets/inline-code.ts
+  s_4086329d1bda4c::t_9afb5f5af9cc0e 16
+sdk/wren/generated/designer/InlineCode.ts
+  s_4086329d1bda4c::t_68c25406204080 13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "016379027ec25f52be164e1ddae2f24b6cec433a",
+  "prompts": {},
+  "sessions": {
+    "s_4086329d1bda4c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f6cb0132-d760-4e8f-8fc5-e292f1aacf22",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1247,6 +1247,18 @@ UI). Grouped by shared risk/complexity, not alphabetically:**
    whose drawing genuinely moves off `registerLayer`'s
    `add(...primitives)`/`CanvasPrimitive` calls onto the mount's
    `Canvas`/Painter.
+   **Done (slice 6).** Each is `desktopVisual({ kind: "wallpaper", … })`,
+   its simulation and drawing in `<name>-worker.ts`. `desktopVisual` grew
+   what wallpapers need from the page: `obstacles: true` (the obstacle
+   rects posted to the worker when they change, checked 10×/s), `onKey`
+   (Escape stops, Space pauses — the old pushHandler keys) and
+   `onStart`/`onStop` for page-only inputs (HUD Grid's pointer, working
+   area and taskbar edge). Theme colours are the live accent and
+   foreground tokens. Snow keeps Matter.js on the page (the page already
+   loads it; a worker must not load vendor code itself) and posts the
+   occupied cells each frame. Known differences: obstacle-driven reactions
+   can trail a dragged window by up to 100 ms, and the old `oY` scroll
+   phase is 0 (the desktop does not scroll).
 7. **The remaining 4 wallpapers** (`conway`'s own TypeScript app — distinct
    from the Wren sample above — `crosshair` (interactive, cursor-following;
    the riskiest single port here), `mandelbrot`, `turing`). Last functional

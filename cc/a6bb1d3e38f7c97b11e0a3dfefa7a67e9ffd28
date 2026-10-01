@@ -1,0 +1,406 @@
+sdk/gui/internal/widgets/lcd-device.test.ts
+  s_03f55032fe79e5::t_debf555efe2863 1,7
+sdk/platform/renderer/skia-corner-border.test.ts
+  s_03f55032fe79e5::t_debf555efe2863 1
+apps/cards/view.ts
+  s_03f55032fe79e5::t_debf555efe2863 138,141
+sdk/gui/environment-overlays.test.ts
+  s_03f55032fe79e5::t_debf555efe2863 65-74
+apps/beacon/view.ts
+  s_03f55032fe79e5::t_debf555efe2863 47
+sdk/wren/generated/system/tray/Tray.ts
+  s_03f55032fe79e5::t_debf555efe2863 52
+sdk/wren/generated/gui/toolkit/PointerPressSample.ts
+  s_03f55032fe79e5::t_adc1486b3be8eb 1-82
+apps/wrench/samples/sketch-pad.wrench
+  s_03f55032fe79e5::t_0042d56ecefb5b 95-96
+sdk/wren/generated/gui/pictures/Canvas.ts
+  s_03f55032fe79e5::t_01fce423768f4d 1-14,16-77
+  s_03f55032fe79e5::t_d635f2427fef82 15
+apps/chomp/game.ts
+  s_03f55032fe79e5::t_debf555efe2863 18
+sdk/gui/commands.ts
+  s_03f55032fe79e5::t_debf555efe2863 10,83-87
+apps/chirp/view.ts
+  s_03f55032fe79e5::t_debf555efe2863 28
+apps/wrench/help.md
+  s_03f55032fe79e5::t_0042d56ecefb5b 1460
+apps/crosshair/index.ts
+  s_03f55032fe79e5::t_debf555efe2863 23
+docs/wren/SIGNATURES.md
+  s_03f55032fe79e5::t_01fce423768f4d 2035-2287
+  s_03f55032fe79e5::t_6bc3c1d6430fb8 3054-3057
+  s_03f55032fe79e5::t_adc1486b3be8eb 2821-2823,2828-2829,2831-2836,2838,2840-2846,2852,2860-2861,2865-2866,2868-2874,2876-2877,2881-2882,2895,2902,2908-2914,2919-2922,2924-2932,2936-2938,2941-2945,2954-2987,2991-2992,2994-2995,3001,3006-3016,3020-3021,3039,3042-3045,3047,3051,3053,3058-3061,3064-3073,3092,3111,3122,3133,3136,3921-3950,3952-3953,4020-4041,4094,4096,4098-4112
+  s_03f55032fe79e5::t_debf555efe2863 3258,3719-3727
+  s_6d3facd49cd74b::t_33e91aa45e0ab7 4115,4117
+sdk/wren/bindings/local.test.ts
+  s_03f55032fe79e5::t_0042d56ecefb5b 183-184
+apps/internals/view-vfs.ts
+  s_03f55032fe79e5::t_bed35034640a25 64
+sdk/wren/generated/designer/AssistantCharacter.ts
+  s_03f55032fe79e5::t_01fce423768f4d 8
+sdk/wren/generated/gui/toolkit/WidgetDragEvent.ts
+  s_03f55032fe79e5::t_adc1486b3be8eb 1-34
+sdk/gui/internal/widgets/widget-interactions.test.ts
+  s_03f55032fe79e5::t_debf555efe2863 1
+apps/machines/backends/mock.ts
+  s_03f55032fe79e5::t_debf555efe2863 9,15
+sdk/wren/generated/designer/Image.ts
+  s_03f55032fe79e5::t_01fce423768f4d 8
+sdk/gui/internal/widgets/picture-box.ts
+  s_03f55032fe79e5::t_0042d56ecefb5b 35
+apps/page/driver.ts
+  s_03f55032fe79e5::t_debf555efe2863 30
+apps/flying-toasters/index.ts
+  s_03f55032fe79e5::t_debf555efe2863 12
+apps/glyphs/view.ts
+  s_03f55032fe79e5::t_debf555efe2863 27
+apps/pinball/pinball-window.ts
+  s_03f55032fe79e5::t_debf555efe2863 26,34
+sdk/gui/internal/widgets/menu-row.test.ts
+  s_03f55032fe79e5::t_debf555efe2863 1
+sdk/wren/language/refactor-view.ts
+  s_03f55032fe79e5::t_debf555efe2863 21,29,72,77,187-190,193,206,226-229,232,392-393,426-429,432
+apps/buzz/buzz-window.ts
+  s_03f55032fe79e5::t_debf555efe2863 34-35,52-53,185,203-218,220,254-255,271,276,353-355,358
+sdk/gui/internal/widgets/listbox.ts
+  s_03f55032fe79e5::t_debf555efe2863 5-11,15,20,22-29,37-50,59,73-75,80,90,95,97-98,103,105,147,184-189,195-199
+sdk/wren/generated/gui/pictures/CanvasUpdateEvent.ts
+  s_03f55032fe79e5::t_01fce423768f4d 1-23
+sdk/wren/generated/host.ts
+  s_03f55032fe79e5::t_01fce423768f4d 14,67
+sdk/gui/internal/widgets/img.ts
+  s_03f55032fe79e5::t_0042d56ecefb5b 11
+apps/wrench/samples/beat-box.wrench
+  s_03f55032fe79e5::t_0042d56ecefb5b 79-80
+apps/tama/view.ts
+  s_03f55032fe79e5::t_debf555efe2863 8,27
+docs/wren/declarations/gui/toolkit.wren
+  s_03f55032fe79e5::t_debf555efe2863 2017-2019,2052-2055,2057-2060,2062-2064,2066-2069,2071-2072,2074-2075,2077-2078,2080-2081,2084-2089,2092-2099,2101-2102,2104-2105,3169-3182
+  s_03f55032fe79e5::t_adc1486b3be8eb 632-643,661-666,670-688,692-695,699-730,751-754,782-789,799-806,811-837,842-847,858-863,910-913,932-934,950-972,985-996,1000-1028,1039-1049,1058-1075,1108-1223,1239-1246,1250-1256,1273-1275,1293-1325,1335-1341,1404-1407,1414-1425,1429-1431,1441-1443,1447-1449,1452,1457,1465-1479,1487-1520,1583-1585,1657-1660,1699-1701,1733-1735,1742-1744,3607-3610,3612-3648,3650-3666,3668,3672-3681,3803-3842,3927-3957
+  s_03f55032fe79e5::t_6bc3c1d6430fb8 1450-1451,1454-1456,1458-1464
+  s_03f55032fe79e5::t_b73863c10de65f 1453
+  s_03f55032fe79e5::t_a01a136b32721f 3183-3184
+  s_03f55032fe79e5::t_cfb556b3175380 3958
+  s_6d3facd49cd74b::t_27e5deff64ce3a 3963-3964
+sdk/wren/generated/gui/toolkit/TextControl.ts
+  s_03f55032fe79e5::t_debf555efe2863 137
+apps/invaders/game.ts
+  s_03f55032fe79e5::t_debf555efe2863 17
+sdk/wren/generated/gui/pictures/CanvasPointerLockChangeEvent.ts
+  s_03f55032fe79e5::t_01fce423768f4d 1-18
+apps/wrench/samples/star-rating.wrench
+  s_03f55032fe79e5::t_0042d56ecefb5b 168-169
+apps/burst/panels.ts
+  s_03f55032fe79e5::t_debf555efe2863 43
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_03f55032fe79e5::t_0042d56ecefb5b 961
+apps/egg/render.ts
+  s_03f55032fe79e5::t_debf555efe2863 5-10,16
+apps/chopper/render.test.ts
+  s_03f55032fe79e5::t_debf555efe2863 4
+sdk/gui/internal/widgets/text-control.ts
+  s_03f55032fe79e5::t_debf555efe2863 217-225
+sdk/wren/gen/program.ts
+  s_03f55032fe79e5::t_debf555efe2863 2256,2259
+sdk/gui/internal/shape-geom.test.ts
+  s_03f55032fe79e5::t_debf555efe2863 1
+sdk/gui/internal/widgets/widget.ts
+  s_03f55032fe79e5::t_bed35034640a25 101
+  s_03f55032fe79e5::t_6bc3c1d6430fb8 2005,2008-2009,2012
+  s_03f55032fe79e5::t_789beb74efec04 552,557,597,607,612,617,622,627,632,646,656,661,722,763,778,783,803,808,813,818,823,828,838,843,863,868,951,1002,1032,1037,1042,1047,1052,1057,1084,1090,1097,1104,1115,1127,1139,1151,1163,1175,1180,1185,1193,1213,1218,1227,1238,1243,1248,1253,1294,1299,1304,1324,1329,1334,1344,1363,1370,1377,1382,1389,1396,1406,1411,1416,1454,1459,1499,1504,1611,1620,1650,1722,1727,1732,1737,1742,1747,1752,1762,1783,1788,1876,1904,1909,1914,1919,1929,1960,1980,2015,2020,2025,2030,2080,2085,2090,2095,2100,2105,2110,2122,2244,2540,2784,2827,2836
+apps/settings-yorenet/server-view.ts
+  s_03f55032fe79e5::t_bed35034640a25 272,279
+  s_03f55032fe79e5::t_debf555efe2863 32
+apps/internals/view-network.ts
+  s_03f55032fe79e5::t_debf555efe2863 13
+sdk/wren/generated/gui/toolkit/host.ts
+  s_03f55032fe79e5::t_adc1486b3be8eb 214-219,229-231,235-252,256-258,262-276,288-290,311-313,320-325,329-346,354-367,382-387,414-416,449-451,465-482,495-514,518-545,555-563,567-578,595-651,658-666,679-681,692-715,723-730,763-769,776-787,791-793,800-802,806-809,811-823,830-856,915-926,1055-1078,1204-1237,1260-1280,1282
+  s_03f55032fe79e5::t_6bc3c1d6430fb8 810
+  s_03f55032fe79e5::t_deea6a26201aa4 1281
+apps/butler/view.ts
+  s_03f55032fe79e5::t_bed35034640a25 92
+  s_03f55032fe79e5::t_debf555efe2863 99,104,108
+sdk/wren/generated/gui/tools/Tools.ts
+  s_03f55032fe79e5::t_debf555efe2863 29,48
+apps/executor/rootless-window.ts
+  s_03f55032fe79e5::t_6bc3c1d6430fb8 886-892
+docs/wren/declarations/system/tray.wren
+  s_03f55032fe79e5::t_debf555efe2863 13
+apps/wrench/samples/review-controls.wrench
+  s_03f55032fe79e5::t_0042d56ecefb5b 129-130
+sdk/wren/generated/gui/pictures/Shape.ts
+  s_03f55032fe79e5::t_01fce423768f4d 1-13,15-96
+  s_03f55032fe79e5::t_2ff5059c814092 14
+apps/machines/vm-view.ts
+  s_03f55032fe79e5::t_debf555efe2863 38
+sdk/wren/gen/g1-deferred.ts
+  s_03f55032fe79e5::t_425f1ac41a83e0 154-157
+  s_03f55032fe79e5::t_debf555efe2863 14-15,151-153,243,261-296
+apps/usage/view.ts
+  s_03f55032fe79e5::t_debf555efe2863 8,55
+sdk/wren/generated/designer/Shape.ts
+  s_03f55032fe79e5::t_01fce423768f4d 8
+apps/tasks/view.ts
+  s_03f55032fe79e5::t_debf555efe2863 19-20
+apps/clock/view.ts
+  s_03f55032fe79e5::t_debf555efe2863 18
+  s_03f55032fe79e5::t_bed35034640a25 212
+apps/amp/sequencer.ts
+  s_03f55032fe79e5::t_debf555efe2863 21,32
+apps/brush/share.ts
+  s_03f55032fe79e5::t_debf555efe2863 21,27
+apps/matrix/index.ts
+  s_03f55032fe79e5::t_debf555efe2863 10
+sdk/gui/internal/widgets/canvas.test.ts
+  s_03f55032fe79e5::t_debf555efe2863 1,9
+  s_03f55032fe79e5::t_6bc3c1d6430fb8 235
+sdk/wren/generated/designer/Line.ts
+  s_03f55032fe79e5::t_01fce423768f4d 8
+sdk/system/desktops.ts
+  s_03f55032fe79e5::t_bed35034640a25 225
+sdk/wren/generated/gui/pictures/ImageErrorEvent.ts
+  s_03f55032fe79e5::t_01fce423768f4d 1-15
+sdk/wren/generated/gui/pictures/PictureBoxPaintEvent.ts
+  s_03f55032fe79e5::t_01fce423768f4d 1-15
+shell/taskbar/task-buttons.ts
+  s_03f55032fe79e5::t_debf555efe2863 23
+apps/cam/filters.ts
+  s_03f55032fe79e5::t_debf555efe2863 4
+sdk/wren/generated/gui/toolkit/index.ts
+  s_03f55032fe79e5::t_debf555efe2863 59,161,269
+  s_03f55032fe79e5::t_01fce423768f4d 210
+  s_03f55032fe79e5::t_adc1486b3be8eb 74,82,89,176,184,191,284,292,299
+apps/walls/game.ts
+  s_03f55032fe79e5::t_debf555efe2863 14
+sdk/wren/generated/gui/pictures/CanvasPaintEvent.ts
+  s_03f55032fe79e5::t_01fce423768f4d 1-22
+apps/snow/index.ts
+  s_03f55032fe79e5::t_debf555efe2863 19
+apps/installer/view.ts
+  s_03f55032fe79e5::t_debf555efe2863 18
+apps/internals/view-performance.ts
+  s_03f55032fe79e5::t_debf555efe2863 9,27
+sdk/wren/generated/gui/pictures/Image.ts
+  s_03f55032fe79e5::t_01fce423768f4d 1-83
+sdk/wren/generated/gui/pictures/LcdDevice.ts
+  s_03f55032fe79e5::t_01fce423768f4d 1-24
+sdk/wren/generated/gui/pictures/PictureBox.ts
+  s_03f55032fe79e5::t_01fce423768f4d 1-14,16-159
+  s_03f55032fe79e5::t_7372c092e550b4 15
+sdk/wren/generated/designer/LcdDevice.ts
+  s_03f55032fe79e5::t_01fce423768f4d 8
+apps/mines/game.ts
+  s_03f55032fe79e5::t_debf555efe2863 12
+apps/slide/slide-design-view.ts
+  s_03f55032fe79e5::t_debf555efe2863 23
+sdk/wren/generated/gui/pictures/Icon.ts
+  s_03f55032fe79e5::t_01fce423768f4d 1-12,14-30
+  s_03f55032fe79e5::t_e2056a7f0a091a 13
+apps/calendar/view.ts
+  s_03f55032fe79e5::t_debf555efe2863 18
+apps/starfield/index.ts
+  s_03f55032fe79e5::t_debf555efe2863 9
+apps/reversi/reversi-window.ts
+  s_03f55032fe79e5::t_bed35034640a25 45
+sdk/wren/generated/designer/Icon.ts
+  s_03f55032fe79e5::t_01fce423768f4d 8
+sdk/gui/internal/widgets/color-picker.ts
+  s_03f55032fe79e5::t_debf555efe2863 163,170-178,181
+sdk/wren/generated/designer/Canvas.ts
+  s_03f55032fe79e5::t_01fce423768f4d 8
+sdk/wren/generated/gui/pictures/LcdDeviceActionEvent.ts
+  s_03f55032fe79e5::t_01fce423768f4d 1-21
+sdk/gui/internal/widgets/line.ts
+  s_03f55032fe79e5::t_0042d56ecefb5b 19
+sdk/gui/pictures.ts
+  s_03f55032fe79e5::t_01fce423768f4d 1-48
+apps/wrench/samples/bouncing-shapes.wrench
+  s_03f55032fe79e5::t_0042d56ecefb5b 33
+apps/arkanoid/game.ts
+  s_03f55032fe79e5::t_debf555efe2863 23
+sdk/gui/internal/widgets/canvas.ts
+  s_03f55032fe79e5::t_0042d56ecefb5b 115
+apps/sonar/index.ts
+  s_03f55032fe79e5::t_debf555efe2863 12
+apps/page/find.ts
+  s_03f55032fe79e5::t_debf555efe2863 146,150,154
+sdk/gui/internal/widgets/icon.ts
+  s_03f55032fe79e5::t_0042d56ecefb5b 16
+apps/chopper/render.ts
+  s_03f55032fe79e5::t_debf555efe2863 3-7
+  s_03f55032fe79e5::t_d7c86cb0dfd99b 2
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_03f55032fe79e5::t_6bc3c1d6430fb8 1339-1340,1344
+  s_03f55032fe79e5::t_adc1486b3be8eb 4,16,23,29,34,235-246,274-279,283-306,313-318,320-343,372-377,471-476,489-500,507-542,549-560,579-580,629-634,663-668,689-712,728-745,749-796,812-824,831-854,889-1038,1051-1062,1069-1080,1111,1135-1156,1174-1180,1258-1263,1271-1288,1295-1297,1305-1307,1309-1338,1341-1343,1345-1362,1375-1416,1480-1485,1560-1565,1615-1618,1650-1653,1662-1665
+docs/wren/declarations/gui/pictures.wren
+  s_03f55032fe79e5::t_01fce423768f4d 1-628
+apps/hud-grid/index.ts
+  s_03f55032fe79e5::t_debf555efe2863 11
+shell/taskbar/quick-launch.ts
+  s_03f55032fe79e5::t_debf555efe2863 37
+sdk/gui/internal/widgets/row.ts
+  s_03f55032fe79e5::t_bed35034640a25 28
+sdk/wren/generated/gui/pictures/host.ts
+  s_03f55032fe79e5::t_01fce423768f4d 1-401
+sdk/gui/drawing.ts
+  s_03f55032fe79e5::t_0042d56ecefb5b 884,940,967,985,1033
+sdk/platform/renderer/skia-button-recipes.test.ts
+  s_03f55032fe79e5::t_debf555efe2863 1
+sdk/gui/internal/widgets/icon-grid.test.ts
+  s_03f55032fe79e5::t_debf555efe2863 1
+sdk/wren/language/editor.ts
+  s_03f55032fe79e5::t_debf555efe2863 27-29,203-205,233,235,238,245-247,252,492
+apps/tetris/game.ts
+  s_03f55032fe79e5::t_debf555efe2863 12
+apps/spin/view.ts
+  s_03f55032fe79e5::t_debf555efe2863 50
+shell/taskbar/tray.ts
+  s_03f55032fe79e5::t_debf555efe2863 25
+sdk/wren/generated/gui/pictures/Glyph.ts
+  s_03f55032fe79e5::t_01fce423768f4d 1-109
+apps/omnia/reader-host.ts
+  s_03f55032fe79e5::t_debf555efe2863 15,35,173-175,178
+apps/glider/game.ts
+  s_03f55032fe79e5::t_debf555efe2863 41
+sdk/gui/internal/widgets/list-detail.test.ts
+  s_03f55032fe79e5::t_debf555efe2863 1
+sdk/gui/inline-completion.ts
+  s_03f55032fe79e5::t_debf555efe2863 26,67,110-119,121,124-125,146,150
+sdk/gui/internal/widgets/quick-open.ts
+  s_03f55032fe79e5::t_debf555efe2863 25,29-30,44,46,51,54,57-60,65,72,74-75,82,84-85,95-98,119,123-125,188-202,204-205
+sdk/wren/generated/gui/pictures/ImageLoadEvent.ts
+  s_03f55032fe79e5::t_01fce423768f4d 1-15
+sdk/gui/internal/widgets/property-grid.ts
+  s_03f55032fe79e5::t_debf555efe2863 1248,1253-1257,1260
+sdk/wren/generated/gui/pictures/index.ts
+  s_03f55032fe79e5::t_01fce423768f4d 1-65
+apps/wrench/samples/oscilloscope.wrench
+  s_03f55032fe79e5::t_0042d56ecefb5b 32
+sdk/wren/generated/gui/lists/host.ts
+  s_03f55032fe79e5::t_debf555efe2863 4
+shell/run-dialog.ts
+  s_03f55032fe79e5::t_debf555efe2863 18,100,404-406,409-439,442-443,447,476,480,486,493,500
+sdk/gui/internal/widgets/panel.ts
+  s_03f55032fe79e5::t_bed35034640a25 50
+sdk/gui/internal/widgets/assistant-character.ts
+  s_03f55032fe79e5::t_0042d56ecefb5b 13
+sdk/gui/internal/widgets/column.ts
+  s_03f55032fe79e5::t_bed35034640a25 28
+shell/file-manager/path-bar.ts
+  s_03f55032fe79e5::t_debf555efe2863 78,155,185-191,195-197,201
+sdk/wren/generated/designer/Img.ts
+  s_03f55032fe79e5::t_01fce423768f4d 8
+apps/executor/compat-view.ts
+  s_03f55032fe79e5::t_debf555efe2863 26
+apps/settings-network/view.ts
+  s_03f55032fe79e5::t_bed35034640a25 142
+  s_03f55032fe79e5::t_debf555efe2863 151,154
+sdk/gui/toolkit.ts
+  s_03f55032fe79e5::t_debf555efe2863 70-71,169-171,182-190,216
+  s_03f55032fe79e5::t_01fce423768f4d 53
+sdk/system/wallpaper/internal/canvas-grid.ts
+  s_03f55032fe79e5::t_debf555efe2863 11
+sdk/gui/internal/motion-preference.ts
+  s_03f55032fe79e5::t_debf555efe2863 3
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_03f55032fe79e5::t_debf555efe2863 133
+apps/internals/view-catalog.ts
+  s_03f55032fe79e5::t_debf555efe2863 12
+  s_03f55032fe79e5::t_bed35034640a25 99
+sdk/wren/generated/gui/toolkit/WidgetPointerEvent.ts
+  s_03f55032fe79e5::t_adc1486b3be8eb 1-39
+apps/surf/view.ts
+  s_03f55032fe79e5::t_debf555efe2863 45
+apps/page/float.ts
+  s_03f55032fe79e5::t_adc1486b3be8eb 63
+  s_03f55032fe79e5::t_bed35034640a25 72
+sdk/wren/generated/index.ts
+  s_03f55032fe79e5::t_01fce423768f4d 14,72
+sdk/wren/generated/system/tray/host.ts
+  s_03f55032fe79e5::t_debf555efe2863 31
+sdk/wren/generated/gui/pictures/AssistantCharacter.ts
+  s_03f55032fe79e5::t_01fce423768f4d 1-12,14-46
+  s_03f55032fe79e5::t_417fc005ba1d59 13
+sdk/wren/generated/gui/lists/index.ts
+  s_03f55032fe79e5::t_debf555efe2863 104
+apps/scribe/help.md
+  s_03f55032fe79e5::t_0042d56ecefb5b 106-107
+apps/chopper/chopper-window.ts
+  s_03f55032fe79e5::t_debf555efe2863 26-27
+apps/bouncing-logo/index.ts
+  s_03f55032fe79e5::t_debf555efe2863 11
+sdk/wren/generated/designer/PictureBox.ts
+  s_03f55032fe79e5::t_01fce423768f4d 8
+apps/internals/view-registry.ts
+  s_03f55032fe79e5::t_debf555efe2863 17
+sdk/gui/internal/widgets/popover.ts
+  s_03f55032fe79e5::t_debf555efe2863 11,26-31,50,57,91,133-135
+sdk/wren/generated/gui/pictures/Line.ts
+  s_03f55032fe79e5::t_01fce423768f4d 1-13,15-60
+  s_03f55032fe79e5::t_d8ca5b2c755c4b 14
+scripts/poc/canvaskit-memory.poc.mjs
+  s_03f55032fe79e5::t_0042d56ecefb5b 55-56
+apps/wrench/samples/analog-clock.wrench
+  s_03f55032fe79e5::t_0042d56ecefb5b 49
+sdk/gui/internal/widgets/list-row.ts
+  s_03f55032fe79e5::t_0042d56ecefb5b 26-27
+apps/snake/game.ts
+  s_03f55032fe79e5::t_debf555efe2863 11
+apps/internals/view.ts
+  s_03f55032fe79e5::t_debf555efe2863 7-13
+sdk/wren/generated/designer/Glyph.ts
+  s_03f55032fe79e5::t_01fce423768f4d 8
+apps/amp/amp-window.ts
+  s_03f55032fe79e5::t_bed35034640a25 287
+  s_03f55032fe79e5::t_debf555efe2863 10,30
+apps/atlas/map-canvas.ts
+  s_03f55032fe79e5::t_debf555efe2863 24
+apps/pipes/index.ts
+  s_03f55032fe79e5::t_debf555efe2863 12
+apps/machines/view.ts
+  s_03f55032fe79e5::t_debf555efe2863 31
+sdk/gui/internal/widgets/shape.ts
+  s_03f55032fe79e5::t_0042d56ecefb5b 21
+apps/internals/view-bus.ts
+  s_03f55032fe79e5::t_debf555efe2863 16
+sdk/gui/commands.test.ts
+  s_03f55032fe79e5::t_debf555efe2863 53
+sdk/wren/generated/gui/pictures/Img.ts
+  s_03f55032fe79e5::t_01fce423768f4d 1-11,13-28
+  s_03f55032fe79e5::t_84c7feb1578a79 12
+docs/wren/declarations/gui/tools.wren
+  s_03f55032fe79e5::t_debf555efe2863 133
+apps/conway/index.ts
+  s_03f55032fe79e5::t_debf555efe2863 9
+apps/wrench/view.ts
+  s_03f55032fe79e5::t_debf555efe2863 77,735,748
+sdk/wren/generated/gui/drawing/Painter.ts
+  s_6d3facd49cd74b::t_f0f05a79772a8f 34,83,105,118,126
+sdk/wren/generated/gui/lists/ListRow.ts
+  s_6d3facd49cd74b::t_7fc045689d9f63 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "cca6bb1d3e38f7c97b11e0a3dfefa7a67e9ffd28",
+  "prompts": {},
+  "sessions": {
+    "s_03f55032fe79e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a4aab00d-93b6-43b2-84e8-39b6e83f181d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_6d3facd49cd74b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a0d4062fcc8056b0f",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

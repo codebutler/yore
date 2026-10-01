@@ -3,16 +3,14 @@ import { renderDoc, sceneColor } from "./render.ts";
 import { createVectorSurface } from "./vector-surface.ts";
 import type { BurstDoc } from "./burst-types.ts";
 
-test("a document colour reaches the scene as a live paint, not a frozen hex", () => {
-  expect(sceneColor("accent")).toEqual({ token: "accent", opacity: 1 });
-  expect(sceneColor("window")).toEqual({ token: "window" });
-  expect(sceneColor("#336699/#88aadd")).toEqual({
-    light: { rgb: [0x33, 0x66, 0x99], opacity: 1 },
-    dark: { rgb: [0x88, 0xaa, 0xdd], opacity: 1 },
-  });
-  expect(sceneColor("#123456")).toEqual({ rgb: [0x12, 0x34, 0x56], opacity: 1 });
-  // Not a colour value: passed through as the CSS literal it always was.
-  expect(sceneColor("none")).toBe("none");
+test("a document colour reaches the scene as a live Color, not a frozen hex", () => {
+  expect(String(sceneColor("accent"))).toBe("accent");
+  expect(sceneColor("accent").isTheme).toBe(true);
+  expect(String(sceneColor("window"))).toBe("window");
+  expect(String(sceneColor("#336699/#88aadd"))).toBe("#336699/#88aadd");
+  expect(String(sceneColor("#123456"))).toBe("#123456");
+  // Not a colour value (`none`): paints nothing.
+  expect(sceneColor("none").opacity).toBe(0);
 });
 
 test("fills, strokes, effects and the background keep their theme colours", () => {
@@ -42,14 +40,9 @@ test("fills, strokes, effects and the background keep their theme colours", () =
   const surface = createVectorSurface();
   renderDoc(surface, doc);
   const [bg, rect] = surface.content.nodes as unknown as Array<Record<string, unknown>>;
-  expect(bg.paint).toEqual({ type: "solid", color: { token: "background", opacity: 1 } });
-  expect(rect.paint).toEqual({ type: "solid", color: { token: "accent", opacity: 1 } });
-  expect((rect.stroke as { color: unknown }).color).toEqual({
-    light: { rgb: [0, 0, 0], opacity: 1 },
-    dark: { rgb: [255, 255, 255], opacity: 1 },
-  });
-  expect((rect.effects as Array<{ color: unknown }>)[0].color).toEqual({
-    token: "danger",
-    opacity: 1,
-  });
+  const text = (paint: unknown) => String((paint as { color: unknown }).color);
+  expect(text(bg.paint)).toBe("background");
+  expect(text(rect.paint)).toBe("accent");
+  expect(text(rect.stroke)).toBe("#000000/#ffffff");
+  expect(text((rect.effects as unknown[])[0])).toBe("danger");
 });

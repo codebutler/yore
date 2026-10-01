@@ -4236,6 +4236,230 @@ What a DocumentTabs's Activate event carries.
 - `id` — `id as String`. The user put a tab in front (a press, Enter or the » menu). Reported after its pane is shown — the moment an engine or editor can measure and focus itself.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## VectorCanvas (class is Widget, import "gui/vector")
+
+A vector drawing: rectangles, ellipses, lines, paths, images and text, given as a scene of values and drawn crisp at any size. An overlay of outlines and handles sits above the artwork, presses report the shape or handle under the pointer, and the artwork exports as SVG or PNG. Burst is built on it.
+
+- `static new()` (Wren) — `new()`. A canvas showing a scene (an empty 640×480 one if none is given).
+- `static new(_)` (Wren) — `new(state as VectorCanvasState)`. A canvas showing a scene (an empty 640×480 one if none is given).
+- `scene` (Wren) — `scene as VectorCanvasState`. Shows a scene: its size, artwork, overlay, cursor and any open text field.
+- `scene=(_)` (Wren) — `scene=(value as VectorCanvasState)`. Shows a scene: its size, artwork, overlay, cursor and any open text field.
+- `scene(_)` → `gui/vector.VectorCanvas.scene` — `scene(state as VectorCanvasState)`. Shows a scene: its size, artwork, overlay, cursor and any open text field.
+- `getScene()` → `gui/vector.VectorCanvas.getScene` — `getScene() as VectorCanvasState`. The scene showing.
+- `measureNode(_)` → `gui/vector.VectorCanvas.measureNode` — `measureNode(key as String) as VectorCanvasBounds or Null`. Where the shape with this key is drawn, in scene units (null: no such shape, or not shown).
+- `exportSvg()` → `gui/vector.VectorCanvas.exportSvg` — `exportSvg() as String`. The artwork as an SVG document (theme colours written as they paint now).
+- `exportPng()` → `gui/vector.VectorCanvas.exportPng` — `exportPng() as String`. The artwork as a PNG `data:` URL, at `scale` pixels per unit, optionally one region of it.
+- `exportPng(_)` → `gui/vector.VectorCanvas.exportPng` — `exportPng(options as VectorCanvasPngOptions) as String`. The artwork as a PNG `data:` URL, at `scale` pixels per unit, optionally one region of it.
+- `onVectorPointer(_)` → `gui/vector.VectorCanvas.onVectorPointer` — `onVectorPointer(fn as Fn(VectorCanvasPointerSample))`. A pointer went down, moved, came up or was lost over the scene: where, which buttons and modifiers, and the overlay handle under it.
+- `onVectorDoubleClick(_)` → `gui/vector.VectorCanvas.onVectorDoubleClick` — `onVectorDoubleClick(fn as Fn(VectorCanvasDoubleClick))`. The scene was double-clicked.
+- `onTextEdit(_)` → `gui/vector.VectorCanvas.onTextEdit` — `onTextEdit(fn as Fn(VectorCanvasTextEdit))`. The open text field closed: the shape's key, its text, and how the edit ended.
+
+## VectorCanvasNode (value, import "gui/vector")
+
+One shape of a vector scene.
+
+- `kind` — `kind as String`. The node's kind: "group", "rectangle", "ellipse", "line", "path", "image" or "text".
+- `children` — `children as List(of VectorCanvasNode) or Null`. A group's shapes, back to front.
+- `key` — `key as String or Null`. A key of the caller's: pointer samples and `measureNode` name the shape by it.
+- `hit` — `hit as VectorCanvasHit or Null`. A handle the shape stands for (a selection handle in an overlay).
+- `paint` — `paint as VectorCanvasPaint or Null`. How the shape is filled.
+- `stroke` — `stroke as VectorCanvasStroke or Null`. The shape's outline.
+- `effects` — `effects as List(of VectorCanvasEffect) or Null`. Effects on the shape, in order.
+- `opacity` — `opacity as Num or Null`. How opaque the shape is, 0 to 1.
+- `transform` — `transform as VectorCanvasTransform or Null`. The shape's transform.
+- `x` — `x as Num or Null`. The left edge (a rectangle's or an image's), or a text's anchor x.
+- `y` — `y as Num or Null`. The top edge (a rectangle's or an image's), or a text's baseline y.
+- `width` — `width as Num or Null`. A rectangle's or an image's width.
+- `height` — `height as Num or Null`. A rectangle's or an image's height.
+- `radius` — `radius as Num or Null`. A rectangle's corner radius.
+- `cx` — `cx as Num or Null`. An ellipse's centre, x.
+- `cy` — `cy as Num or Null`. An ellipse's centre, y.
+- `radiusX` — `radiusX as Num or Null`. An ellipse's horizontal radius.
+- `radiusY` — `radiusY as Num or Null`. An ellipse's vertical radius.
+- `x1` — `x1 as Num or Null`. A line's start, x.
+- `y1` — `y1 as Num or Null`. A line's start, y.
+- `x2` — `x2 as Num or Null`. A line's end, x.
+- `y2` — `y2 as Num or Null`. A line's end, y.
+- `points` — `points as List(of VectorCanvasPathPoint) or Null`. A path's points, with their curve handles.
+- `rings` — `rings as List(of List(of VectorCanvasPoint)) or Null`. A path's straight-edged rings (each closed).
+- `closed` — `closed as Bool or Null`. The path's last point joins its first.
+- `evenOdd` — `evenOdd as Bool or Null`. Overlapping parts are filled by the even-odd rule (holes) instead of nonzero.
+- `source` — `source as String or Null`. An image's address (a data: URL, or one the desktop serves).
+- `value` — `value as String or Null`. A text's words (a newline starts a line).
+- `fontFamily` — `fontFamily as String or Null`. A text's font family (CSS).
+- `fontSize` — `fontSize as Num or Null`. A text's size, in scene units.
+- `fontWeight` — `fontWeight as Num or Null`. A text's weight (400 normal, 700 bold).
+- `alignment` — `alignment as "left" or "right" or "center" or Null`. How a text sits on its anchor: "left" (default), "center" or "right".
+- `lineHeight` — `lineHeight as Num or Null`. A text's line height, as a multiple of its size.
+
+## VectorCanvasState (value, import "gui/vector")
+
+A vector scene: its size, its shapes, an overlay of handles, and an open text field.
+
+- `width` — `width as Num`. The scene's width, in pixels.
+- `height` — `height as Num`. The scene's height, in pixels.
+- `viewBox` — `viewBox as VectorCanvasBounds or Null`. Optional logical coordinates independent of the painted pixel size.
+- `content` — `content as List(of VectorCanvasNode)`. The artwork, back to front (export writes it).
+- `overlay` — `overlay as List(of VectorCanvasNode)`. Selection outlines and handles, drawn above the artwork (never exported).
+- `cursor` — `cursor as "default" or "crosshair" or Null`. The pointer's look over the scene: "default" or "crosshair".
+- `textEditor` — `textEditor as VectorCanvasTextEditor or Null`. A text field editing a text shape in place.
+- `appearance` — `appearance as "plain" or "checker" or Null`. `checker` (default): the artwork at its own size on a transparency checkerboard, flush at the widget's top-left — the host supplies any backdrop and scrolling (Burst hosts it on an `Artboard`). `plain`: no checkerboard, stretched to the widget.
+
+## VectorCanvasBounds (value, import "gui/vector")
+
+A rectangle in scene units.
+
+- `x` — `x as Num`. Its left edge.
+- `y` — `y as Num`. Its top edge.
+- `width` — `width as Num`. Its width.
+- `height` — `height as Num`. Its height.
+
+## VectorCanvasPointerSample (value, import "gui/vector")
+
+A pointer pressed, moved, released or lost over the scene, in scene units.
+
+- `phase` — `phase as "down" or "move" or "up" or "cancel"`. "down", "move", "up" or "cancel".
+- `x` — `x as Num`. Where, x (scene units).
+- `y` — `y as Num`. Where, y (scene units).
+- `pointerId` — `pointerId as Num`. Which pointer (one per finger or pen).
+- `pointerType` — `pointerType as "mouse" or "touch" or "pen" or "unknown"`. "mouse", "touch", "pen" or "unknown".
+- `button` — `button as Num`. The button that changed: 0 primary, 1 middle, 2 secondary.
+- `buttons` — `buttons as Num`. The buttons held, as bits (1 primary, 2 secondary, 4 middle).
+- `pressure` — `pressure as Num`. A pen's pressure, 0 to 1.
+- `modifiers` — `modifiers as VectorCanvasModifiers`. The modifier keys held.
+- `hit` — `hit as VectorCanvasHit or Null`. The overlay hit target under the pointer, or null.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## VectorCanvasDoubleClick (value, import "gui/vector")
+
+A double-click on the scene, in scene units.
+
+- `x` — `x as Num`. Where, x (scene units).
+- `y` — `y as Num`. Where, y (scene units).
+- `button` — `button as Num`. The button: 0 primary.
+- `modifiers` — `modifiers as VectorCanvasModifiers`. The modifier keys held.
+- `hit` — `hit as VectorCanvasHit or Null`. The overlay hit target under the pointer, or null.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## VectorCanvasTextEdit (value, import "gui/vector")
+
+An in-place text edit ended.
+
+- `key` — `key as String`. The edited text shape's key.
+- `text` — `text as String`. The text as the user left it.
+- `reason` — `reason as "enter" or "escape" or "blur"`. How it ended: "enter" (commit), "escape" (cancel) or "blur" (a click elsewhere).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## VectorCanvasHit (value, import "gui/vector")
+
+A hit target an overlay shape stands for: what a press on it grabs.
+
+- `key` — `key as String`. The target's key (a handle's name, "nw", "rotate"…).
+- `kind` — `kind as "rotate" or "handle" or "anchor" or "control"`. What the target is.
+- `hpt` — `hpt as VectorCanvasHandleRef or Null`. A curve control point's handle.
+- `anchor` — `anchor as Num or Null`. A path anchor's index.
+
+## VectorCanvasPaint (value, import "gui/vector")
+
+How a vector shape is filled: one colour (`solid`), a gradient along an angle (`linear-gradient`) or out from its centre (`radial-gradient`), or not at all (`none`). A theme colour stays live: it follows the accent and the colour scheme without the scene being rebuilt, and export (SVG/PNG) writes the colour it paints now.
+
+- `type` — `type as String`. "solid", "linear-gradient", "radial-gradient" or "none".
+- `color` — `color as Color or Null`. A solid fill's colour.
+- `angle` — `angle as Num or Null`. A linear gradient's direction, in degrees (90: left to right).
+- `stops` — `stops as List(of VectorCanvasColorStop) or Null`. A gradient's colours, by offset.
+
+## VectorCanvasStroke (value, import "gui/vector")
+
+A shape's outline.
+
+- `color` — `color as Color`. The outline's colour.
+- `width` — `width as Num`. Its width, in scene units.
+- `alignment` — `alignment as "center" or "inside" or "outside" or Null`. Where it sits on the shape's edge: "center" (default), "inside" or "outside".
+- `cap` — `cap as "butt" or "round" or "square" or Null`. How open ends finish: "butt" (default), "round" or "square".
+- `join` — `join as "miter" or "round" or "bevel" or Null`. How corners join: "miter" (default), "round" or "bevel".
+- `dash` — `dash as List(of Num) or Null`. Dash and gap lengths, repeating (none: a solid line).
+
+## VectorCanvasEffect (value, import "gui/vector")
+
+A visual effect on a shape: a drop shadow, a glow, a blur, or a colour adjustment.
+
+- `type` — `type as String`. "shadow", "glow", "blur" or "adjust".
+- `color` — `color as Color or Null`. A shadow's or glow's colour.
+- `blur` — `blur as Num or Null`. How far a shadow or glow spreads, or a blur's radius.
+- `dx` — `dx as Num or Null`. A shadow's horizontal offset.
+- `dy` — `dy as Num or Null`. A shadow's vertical offset.
+- `amount` — `amount as Num or Null`. A blur's radius.
+- `brightness` — `brightness as Num or Null`. An adjustment's brightness (1: unchanged).
+- `saturation` — `saturation as Num or Null`. An adjustment's saturation (1: unchanged).
+
+## VectorCanvasTransform (value, import "gui/vector")
+
+A shape's transform: a rotation about a point, or a scale from one.
+
+- `type` — `type as String`. "rotate" or "scale".
+- `degrees` — `degrees as Num or Null`. A rotation's angle, in degrees clockwise.
+- `cx` — `cx as Num or Null`. The rotation's centre, x.
+- `cy` — `cy as Num or Null`. The rotation's centre, y.
+- `x` — `x as Num or Null`. The point a scale is from, x.
+- `y` — `y as Num or Null`. The point a scale is from, y.
+- `sx` — `sx as Num or Null`. The horizontal factor.
+- `sy` — `sy as Num or Null`. The vertical factor.
+
+## VectorCanvasPathPoint (value, import "gui/vector")
+
+A point of a path, with its curve handles (relative to the point).
+
+- `x` — `x as Num`. The point's x.
+- `y` — `y as Num`. The point's y.
+- `handleIn` — `handleIn as List(of Num) or Null`. The handle the curve arrives along, as [dx, dy].
+- `handleOut` — `handleOut as List(of Num) or Null`. The handle the curve leaves along, as [dx, dy].
+
+## VectorCanvasPoint (value, import "gui/vector")
+
+A point of a polygon ring.
+
+- `x` — `x as Num`. The point's x.
+- `y` — `y as Num`. The point's y.
+
+## VectorCanvasTextEditor (value, import "gui/vector")
+
+An in-place text field over the scene, editing a text shape.
+
+- `key` — `key as String`. The text shape's key (the edit reports it).
+- `value` — `value as String`. The text to start from.
+- `x` — `x as Num`. The field's left edge (scene units).
+- `y` — `y as Num`. The field's top edge.
+- `width` — `width as Num`. The field's width.
+- `height` — `height as Num`. The field's height.
+- `multiline` — `multiline as Bool or Null`. Enter breaks a line (Escape or a click elsewhere ends the edit).
+- `fontFamily` — `fontFamily as String or Null`. The text's font family (CSS).
+- `fontSize` — `fontSize as Num or Null`. The text's size.
+- `lineHeight` — `lineHeight as Num or Null`. The text's line height.
+- `color` — `color as Color or Null`. The text's colour.
+
+## VectorCanvasModifiers (value, import "gui/vector")
+
+The modifier keys held.
+
+- `shift` — `shift as Bool`. Shift is held.
+- `alt` — `alt as Bool`. Alt (Option) is held.
+- `ctrl` — `ctrl as Bool`. Control is held.
+- `meta` — `meta as Bool`. Command (or the Windows key) is held.
+
+## VectorCanvasHandleRef (value, import "gui/vector")
+
+Which curve handle of a path point: the point's index and 1 (in) or 2 (out).
+
+- `index` — `index as Num`. The path point's index.
+- `which` — `which as Int`. 1: the handle the curve arrives along; 2: the one it leaves along.
+
+## VectorCanvasColorStop (value, import "gui/vector")
+
+One colour of a gradient.
+
+- `offset` — `offset as Num`. Where the colour sits along the gradient, 0 to 1.
+- `color` — `color as Color`. The colour.
+
 ## WidgetNode (class, import "gui/widget-kernel")
 
 The root of every widget: a node of the retained tree the renderer draws. Its own members are the renderer's; a script uses its subclasses'.

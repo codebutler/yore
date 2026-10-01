@@ -244,7 +244,6 @@ export type {
   VectorCanvasEffect,
   VectorCanvasHit,
   VectorCanvasHitKind,
-  VectorCanvasColor,
   VectorCanvasModifiers,
   VectorCanvasNode,
   VectorCanvasPointerSample,

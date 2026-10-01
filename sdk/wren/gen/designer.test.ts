@@ -129,6 +129,7 @@ describe("designer metadata", () => {
       "ToolButton",
       "ToolPalette",
       "Tree",
+      "VectorCanvas",
       "VideoPlayer",
       "ViewToggle",
       "VirtualList",

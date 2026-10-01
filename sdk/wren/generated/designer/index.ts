@@ -103,6 +103,7 @@ import { ToolbarSeparatorDesign } from "./ToolbarSeparator.ts";
 import { ToolButtonDesign } from "./ToolButton.ts";
 import { ToolPaletteDesign } from "./ToolPalette.ts";
 import { TreeDesign } from "./Tree.ts";
+import { VectorCanvasDesign } from "./VectorCanvas.ts";
 import { VideoPlayerDesign } from "./VideoPlayer.ts";
 import { ViewToggleDesign } from "./ViewToggle.ts";
 import { VirtualListDesign } from "./VirtualList.ts";
@@ -213,6 +214,7 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   ToolButtonDesign,
   ToolPaletteDesign,
   TreeDesign,
+  VectorCanvasDesign,
   VideoPlayerDesign,
   ViewToggleDesign,
   VirtualListDesign,

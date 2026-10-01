@@ -5,7 +5,6 @@
 import type {
   VectorCanvasAction,
   VectorCanvasBounds,
-  VectorCanvasColor,
   VectorCanvasDoubleClick,
   VectorCanvasHit,
   VectorCanvasModifiers,
@@ -16,7 +15,8 @@ import type {
   VectorCanvasState,
   VectorCanvasTextEdit,
 } from "./renderer/types.ts";
-import { cssColor } from "./renderer/css-color.ts";
+import { colorThemeValue, cssColor } from "./renderer/css-color.ts";
+import type { Color } from "../std/color.ts";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const XLINK_NS = "http://www.w3.org/1999/xlink";
@@ -62,12 +62,12 @@ const THEME_COLOR_MARK = "data-vector-theme-color";
 function setColorOn(
   element: SVGElement,
   name: (typeof COLOR_PROPERTIES)[number],
-  value: VectorCanvasColor,
+  color: Color,
 ): void {
+  const value = colorThemeValue(color);
   // A fixed colour must not sit under a theme colour left in the style from
   // an earlier paint of the same node (inline style beats the attribute).
-  if (typeof value === "string" || "rgb" in value) element.style.removeProperty(name);
-  if (typeof value === "string") return setOn(element, name, value);
+  if ("rgb" in value) element.style.removeProperty(name);
   // A fixed colour stays a plain attribute in the form SVG tools have always
   // read: `#rrggbb`, or legacy `rgba()` when translucent.
   if ("rgb" in value) {
@@ -496,6 +496,11 @@ export class VectorCanvasSurface {
   }
 
   #paint(element: SVGElement, paint: VectorCanvasPaint, defs: SVGDefsElement, key: string): void {
+    if (paint.type === "none") {
+      element.style.removeProperty("fill");
+      setOn(element, "fill", "none");
+      return;
+    }
     if (paint.type === "solid") {
       setColorOn(element, "fill", paint.color);
       return;
@@ -698,9 +703,7 @@ export class VectorCanvasSurface {
     if (editor.fontFamily) this.#editor!.style.fontFamily = editor.fontFamily;
     if (editor.fontSize !== undefined) this.#editor!.style.fontSize = `${editor.fontSize}px`;
     if (editor.lineHeight !== undefined) this.#editor!.style.lineHeight = String(editor.lineHeight);
-    if (editor.color)
-      this.#editor!.style.color =
-        typeof editor.color === "string" ? editor.color : cssColor(editor.color);
+    if (editor.color) this.#editor!.style.color = cssColor(colorThemeValue(editor.color));
     this.#resizeEditor();
   }
 

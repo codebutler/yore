@@ -355,7 +355,6 @@ export const G1_DEFERRED: readonly string[] = [
   "Slide",
   "SlideObjectView",
   "SlidePaintLayer",
-  "VectorCanvas",
   // A shared-editing session's id (YoreLink): a script has no session to
   // bind a CodeEditor to yet.
   "CodeEditor.collaboration",

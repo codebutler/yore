@@ -6,6 +6,7 @@ import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import { RecordingRenderer } from "../../gui/widget-kernel.ts";
 import { addControl, blankForm } from "./form-model.ts";
 import { buildRunView } from "./run-view.ts";
+import { Button, SplitView, TabbedPane, type Widget } from "../../gui/toolkit.ts";
 
 class LayoutRenderer extends RecordingRenderer {
   readonly rects = new Map<number, { left: number; top: number; width: number; height: number }>();
@@ -239,5 +240,45 @@ describe("run view keyed slots (TabbedPane pages)", () => {
     // Only the selected tab's page shows.
     expect(two.isVisible()).toBe(false);
     expect(tabs.slot!("One")!.isVisible()).toBe(true);
+  });
+});
+
+describe("run view: containers built in code", () => {
+  test("a SplitView made in code takes controls in its panes; a TabbedPane in its pages", () => {
+    const view = buildRunView(BUILTIN_CONTROLS, blankForm());
+    const spec = (id: string, type: string) => ({
+      id,
+      type,
+      name: "",
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 60,
+      tabIndex: 0,
+      props: {},
+    });
+    const made = (id: string, type: string, widget: Widget) => ({
+      spec: spec(id, type),
+      instance: BUILTIN_CONTROLS.type(type).adopt(widget),
+      rect: { x: 0, y: 0, width: 100, height: 60 },
+    });
+    const split = new SplitView();
+    view.addControl(made("s", "SplitView", split), null);
+    const first = new Button("first");
+    const second = new Button("second");
+    view.addControl(made("b1", "Button", first), "s");
+    view.addControl(made("b2", "Button", second), "s", "b");
+    expect(first.parent).toBe(split.paneA);
+    expect(second.parent).toBe(split.paneB);
+
+    const tabs = new TabbedPane([
+      { value: "One", label: "One" },
+      { value: "Two", label: "Two" },
+    ]);
+    view.addControl(made("t", "TabbedPane", tabs), null);
+    const third = new Button("third");
+    view.addControl(made("b3", "Button", third), "t", "Two");
+    expect(third.parent?.parent).toBe(tabs.panes);
+    expect(third.parent?.isVisible()).toBe(false);
   });
 });

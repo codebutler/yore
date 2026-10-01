@@ -26,6 +26,7 @@ export const SplitViewDesign: DesignerControl = {
       via: {
         kind: "constructor",
         index: 0,
+        param: "paneA",
       },
     },
     {
@@ -34,6 +35,7 @@ export const SplitViewDesign: DesignerControl = {
       via: {
         kind: "constructor",
         index: 1,
+        param: "paneB",
       },
     },
   ],

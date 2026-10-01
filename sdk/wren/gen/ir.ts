@@ -190,7 +190,9 @@ export interface SlotIR {
   readonly name: string;
   readonly label: string;
   readonly via:
-    | { readonly kind: "constructor"; readonly index: number }
+    /** `param`: the argument's name — also the public field a made widget
+     *  keeps it in (SplitView's `paneA`), how a widget built in code finds it. */
+    | { readonly kind: "constructor"; readonly index: number; readonly param: string }
     | { readonly kind: "setter"; readonly member: string }
     | {
         readonly kind: "keyed";

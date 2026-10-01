@@ -273,10 +273,12 @@ const HOST_SOURCE = `class WrenchHost_ {
     }
   }
   // Put a control (a widget) on a form, in a container on it or — fid
-  // null — on no form: this.add(c), this.add(c, box), this.remove(c).
-  static place_(control, fid, container) {
+  // null — on no form: this.add(c), this.add(c, box), this.add(c, split,
+  // "b") (a slot of the container), this.remove(c).
+  static place_(control, fid, container) { place_(control, fid, container, null) }
+  static place_(control, fid, container, slot) {
     if (fid != null) WrenchForms_.ensure_(fid)
-    Host.callJSON("wrench.place", [Refs_.ref(control), fid, Refs_.ref(container)])
+    Host.callJSON("wrench.place", [Refs_.ref(control), fid, Refs_.ref(container), slot])
     return control
   }
 }
@@ -1009,6 +1011,7 @@ const FORM_RUN_MEMBERS = [
   "group(name) { WrenchForm_.group_(fid_, name) }",
   "add(control) { WrenchHost_.place_(control, fid_, null) }",
   "add(control, container) { WrenchHost_.place_(control, fid_, container) }",
+  "add(control, container, slot) { WrenchHost_.place_(control, fid_, container, slot) }",
   "remove(control) { WrenchHost_.place_(control, null, null) }",
 ];
 

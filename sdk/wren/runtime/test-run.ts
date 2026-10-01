@@ -734,19 +734,24 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         verbAnswers.set(serial, value);
         return null;
       }),
-      "wrench.place": json((ref: unknown, formId: string | null, parent: unknown) => {
-        const c = controlOfRef(ref);
-        c.formId = formId;
-        const widget = c.instance.widget;
-        widget.parent?.remove(widget);
-        if (formId !== null) {
-          const into =
-            parent === null ? formRoots.get(formId)! : controlOfRef(parent).instance.widget;
-          into.child(widget.absolute());
-          wireControl(c);
-        }
-        return null;
-      }),
+      "wrench.place": json(
+        (ref: unknown, formId: string | null, parent: unknown, slot?: string | null) => {
+          const c = controlOfRef(ref);
+          c.formId = formId;
+          const widget = c.instance.widget;
+          widget.parent?.remove(widget);
+          if (formId !== null) {
+            const container = parent === null ? null : controlOfRef(parent).instance;
+            const into =
+              container === null
+                ? formRoots.get(formId)!
+                : ((slot ? container.slot?.(slot) : null) ?? container.widget);
+            into.child(widget.absolute());
+            wireControl(c);
+          }
+          return null;
+        },
+      ),
       "wrench.formRef": json((id: string) => bindings!.ref(wrapForm.wrap(hostForm(id)))),
       "wrench.group": json((id: string, name: string | null) =>
         controlsOn(id, name).map((c) => bindings!.ref(widgetOf(c))),

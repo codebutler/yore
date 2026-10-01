@@ -1639,9 +1639,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return c;
   }
 
-  /** Put a control on form `formId` (inside `parent`), or — formId null —
-   *  take it off the form it is on. */
-  function placeControl(ref: unknown, formId: string | null, parentRef: unknown): null {
+  /** Put a control on form `formId` (inside `parent`, in its slot `slot`:
+   *  a SplitView's "b", a TabbedPane's tab), or — formId null — take it off
+   *  the form it is on. */
+  function placeControl(
+    ref: unknown,
+    formId: string | null,
+    parentRef: unknown,
+    slot: string | null = null,
+  ): null {
     const c = controlOfRef(ref);
     const id = c.spec.id;
     const from = formOfControl.get(id);
@@ -1665,12 +1671,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         formOfControl.get(container.spec.id) !== f ||
         !controlShape(container.spec.type).container
       )
-        throw new Error("A control goes inside a GroupBox, PictureBox, Row or Column on the form.");
+        throw new Error(
+          "A control goes inside a container on the form (a GroupBox, PictureBox, Row, Column, SplitView, TabbedPane…).",
+        );
       if (container === c) throw new Error(`${nameOf(c)} cannot hold itself.`);
       parent = container.spec.id;
     }
     loose.delete(id);
-    f.view!.addControl(c, parent);
+    f.view!.addControl(c, parent, slot ?? undefined);
     formOfControl.set(id, f);
     wireControl(c);
     refreshLabels(f);
@@ -1901,8 +1909,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return null;
     }),
     // this.add(control, container?) / this.remove(control).
-    "wrench.place": json((ref: unknown, formId: string | null, parent: unknown) =>
-      placeControl(ref, formId, parent),
+    "wrench.place": json(
+      (ref: unknown, formId: string | null, parent: unknown, slot?: string | null) =>
+        placeControl(ref, formId, parent, slot ?? null),
     ),
     // A form's toolkit Form, as its handle ref: the Wren object adopts it
     // at boot and after each unload.

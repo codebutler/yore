@@ -94,6 +94,33 @@ describe("compile gate", () => {
     vm.dispose();
   });
 
+  // A module imports only the modules it names classes from (a superclass, a
+  // VM member's library class); everything else loads on its first use. So
+  // each one is a program's first import on its own: gui/widget-kernel's
+  // former import of gui/toolkit ran toolkit before WidgetNode existed.
+  test("every generated module imports first, on its own", async () => {
+    const failed: string[] = [];
+    for (const m of GENERATED_MODULES) {
+      const errors: string[] = [];
+      const vm = await createVM({
+        stdlib: true,
+        onError: (type, module, line, message) => errors.push(`${module}:${line} ${message}`),
+      });
+      if ((await vm.interpret(`import "${m.path}"`)) !== 0)
+        failed.push(`${m.path}: ${errors.join("; ")}`);
+      vm.dispose();
+    }
+    expect(failed).toEqual([]);
+  });
+
+  test("no module imports one it names nothing from", async () => {
+    const modules = await loadStdlibModules();
+    const bare = Object.entries(modules).flatMap(([name, source]) =>
+      [...source.matchAll(/^import ("[^"]+")$/gm)].map((line) => `${name}: import ${line[1]}`),
+    );
+    expect(bare).toEqual([]);
+  });
+
   test(`bootstrap within ${BOOTSTRAP_LINE_BUDGET} lines, each module within ${MODULE_LINE_BUDGET}`, async () => {
     const source = await loadStdlibSource();
     const modules = await loadStdlibModules();

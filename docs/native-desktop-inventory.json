@@ -324,7 +324,7 @@
       "id": 37,
       "type": "browser-global-candidate",
       "name": "document",
-      "at": "apps/wrench/index.ts:544:9"
+      "at": "apps/wrench/index.ts:581:9"
     },
     {
       "id": 38,
@@ -1734,7 +1734,7 @@
       "id": 272,
       "type": "browser-global-candidate",
       "name": "window",
-      "at": "apps/wrench/index.ts:1741:69"
+      "at": "apps/wrench/index.ts:1782:69"
     },
     {
       "id": 273,
@@ -10806,7 +10806,7 @@
       "id": 1570,
       "type": "graph-boundary",
       "name": "shared source outside the app entry directory",
-      "at": "apps/wrench/index.ts:1510:56",
+      "at": "apps/wrench/index.ts:1551:56",
       "target": "sdk/net/yorelink/invite.ts"
     },
     {
@@ -10848,7 +10848,7 @@
       "id": 1576,
       "type": "graph-boundary",
       "name": "shared source outside the app entry directory",
-      "at": "apps/wrench/index.ts:1803:35",
+      "at": "apps/wrench/index.ts:1844:35",
       "target": "sdk/system/documents.ts"
     },
     {
@@ -10862,7 +10862,7 @@
       "id": 1578,
       "type": "graph-boundary",
       "name": "shared source outside the app entry directory",
-      "at": "apps/wrench/index.ts:1156:34",
+      "at": "apps/wrench/index.ts:1197:34",
       "target": "sdk/system/files.ts"
     },
     {
@@ -10883,7 +10883,7 @@
       "id": 1581,
       "type": "graph-boundary",
       "name": "shared source outside the app entry directory",
-      "at": "apps/wrench/index.ts:1114:7",
+      "at": "apps/wrench/index.ts:1155:7",
       "target": "sdk/system/scripting.ts"
     },
     {
@@ -10939,7 +10939,7 @@
       "id": 1589,
       "type": "graph-boundary",
       "name": "shared source outside the app entry directory",
-      "at": "apps/wrench/index.ts:1113:7",
+      "at": "apps/wrench/index.ts:1154:7",
       "target": "sdk/wren/droplets.ts"
     },
     {
@@ -10960,7 +10960,7 @@
       "id": 1592,
       "type": "graph-boundary",
       "name": "shared source outside the app entry directory",
-      "at": "apps/wrench/index.ts:1155:43",
+      "at": "apps/wrench/index.ts:1196:43",
       "target": "sdk/wren/runtime/libraries.ts"
     },
     {
@@ -10995,7 +10995,7 @@
       "id": 1597,
       "type": "graph-boundary",
       "name": "shared source outside the app entry directory",
-      "at": "apps/wrench/index.ts:309:30",
+      "at": "apps/wrench/index.ts:315:30",
       "target": "sdk/wren/stdlib.ts"
     },
     {
@@ -15006,7 +15006,7 @@
       "id": 2179,
       "type": "static-dynamic-import",
       "name": "../../sdk/net/yorelink/invite.ts",
-      "at": "apps/wrench/index.ts:1510:56",
+      "at": "apps/wrench/index.ts:1551:56",
       "target": "sdk/net/yorelink/invite.ts"
     },
     {
@@ -15188,7 +15188,7 @@
       "id": 2205,
       "type": "static-dynamic-import",
       "name": "../../sdk/system/documents.ts",
-      "at": "apps/wrench/index.ts:1803:35",
+      "at": "apps/wrench/index.ts:1844:35",
       "target": "sdk/system/documents.ts"
     },
     {
@@ -15279,7 +15279,7 @@
       "id": 2218,
       "type": "static-dynamic-import",
       "name": "../../sdk/system/files.ts",
-      "at": "apps/wrench/index.ts:1156:34",
+      "at": "apps/wrench/index.ts:1197:34",
       "target": "sdk/system/files.ts"
     },
     {
@@ -15433,7 +15433,7 @@
       "id": 2240,
       "type": "static-dynamic-import",
       "name": "../../sdk/system/scripting.ts",
-      "at": "apps/wrench/index.ts:1114:7",
+      "at": "apps/wrench/index.ts:1155:7",
       "target": "sdk/system/scripting.ts"
     },
     {
@@ -15545,7 +15545,7 @@
       "id": 2256,
       "type": "static-dynamic-import",
       "name": "../../sdk/wren/droplets.ts",
-      "at": "apps/wrench/index.ts:1113:7",
+      "at": "apps/wrench/index.ts:1154:7",
       "target": "sdk/wren/droplets.ts"
     },
     {
@@ -15559,14 +15559,14 @@
       "id": 2258,
       "type": "static-dynamic-import",
       "name": "../../sdk/wren/runtime/libraries.ts",
-      "at": "apps/wrench/index.ts:1155:43",
+      "at": "apps/wrench/index.ts:1196:43",
       "target": "sdk/wren/runtime/libraries.ts"
     },
     {
       "id": 2259,
       "type": "static-dynamic-import",
       "name": "../../sdk/wren/stdlib.ts",
-      "at": "apps/wrench/index.ts:309:30",
+      "at": "apps/wrench/index.ts:315:30",
       "target": "sdk/wren/stdlib.ts"
     },
     {
@@ -15699,7 +15699,7 @@
       "id": 2278,
       "type": "static-dynamic-import",
       "name": "./make-app-view.ts",
-      "at": "apps/wrench/index.ts:1112:7",
+      "at": "apps/wrench/index.ts:1153:7",
       "target": "apps/wrench/make-app-view.ts"
     },
     {
@@ -15748,35 +15748,35 @@
       "id": 2285,
       "type": "static-dynamic-import",
       "name": "./new-project-view.ts",
-      "at": "apps/wrench/index.ts:867:9",
+      "at": "apps/wrench/index.ts:905:9",
       "target": "apps/wrench/new-project-view.ts"
     },
     {
       "id": 2286,
       "type": "static-dynamic-import",
       "name": "./new-project.ts",
-      "at": "apps/wrench/index.ts:868:9",
+      "at": "apps/wrench/index.ts:906:9",
       "target": "apps/wrench/new-project.ts"
     },
     {
       "id": 2287,
       "type": "static-dynamic-import",
       "name": "./options-view.ts",
-      "at": "apps/wrench/index.ts:1019:41",
+      "at": "apps/wrench/index.ts:1060:41",
       "target": "apps/wrench/options-view.ts"
     },
     {
       "id": 2288,
       "type": "static-dynamic-import",
       "name": "./print-dialog.ts",
-      "at": "apps/wrench/index.ts:1065:38",
+      "at": "apps/wrench/index.ts:1106:38",
       "target": "apps/wrench/print-dialog.ts"
     },
     {
       "id": 2289,
       "type": "static-dynamic-import",
       "name": "./project-properties-view.ts",
-      "at": "apps/wrench/index.ts:1087:45",
+      "at": "apps/wrench/index.ts:1128:45",
       "target": "apps/wrench/project-properties-view.ts"
     },
     {
@@ -15797,7 +15797,7 @@
       "id": 2292,
       "type": "static-dynamic-import",
       "name": "./sample-catalog.ts",
-      "at": "apps/wrench/index.ts:935:31",
+      "at": "apps/wrench/index.ts:973:31",
       "target": "apps/wrench/sample-catalog.ts"
     },
     {
@@ -15860,7 +15860,7 @@
       "id": 2301,
       "type": "static-dynamic-import",
       "name": "./share.ts",
-      "at": "apps/wrench/index.ts:1767:10",
+      "at": "apps/wrench/index.ts:1808:10",
       "target": "apps/wrench/share.ts"
     },
     {
@@ -16916,7 +16916,7 @@
       "entries": { "app": "apps/wrench/index.ts" },
       "declaredHandlers": { "opens": ["wrench"], "extensions": ["wrench"], "schemes": ["wrench"] },
       "declaredHelp": "apps/wrench/help.md",
-      "graph": { "files": 30, "runtimeStaticEdges": 221, "typeOnlyEdges": 47 },
+      "graph": { "files": 30, "runtimeStaticEdges": 222, "typeOnlyEdges": 47 },
       "review": { "status": "unreviewed", "owner": "native-app:wrench" },
       "evidence": [
         37, 38, 39, 271, 272, 273, 347, 425, 1542, 1543, 1544, 1545, 1546, 1547, 1548, 1549, 1550,
@@ -18273,7 +18273,7 @@
     "apps/burst/boolean.ts": "8882010188894bbc4a4defd0ed0d0f692771a586ca815fd6763c9e79b1c377fe",
     "apps/burst/share.ts": "28335b50415b4d56abb31fa5c7115e611385075317f79328775680ad362d4de4",
     "apps/wrench/manifest.ts": "dee93852097bd2e6c3a37f421c89f1068e6384af927be70824ecbd88f6f1ca84",
-    "apps/wrench/index.ts": "2e0ee898a9e470cc0fe7593a619cec1addfdcd48608a21f4173e7ce2061fbf68",
+    "apps/wrench/index.ts": "c50424b8bb46212c4c6cabcb503981b17596da0c5c64920ca3145e4d1d46e72b",
     "apps/wrench/library-watch.ts": "bf556fb100f24496c1bd03404419725d198c411e2284cf6734cfc9b801fa61b5",
     "apps/wrench/sample-catalog.ts": "3a549667e613a81c6a552145493f71458f1e1af1effb93fb4caa8137bdf17404",
     "apps/wrench/verbs.ts": "f11d38635912fea8e8df7ab292b0e2363fd5c9641260499c72690110cef9fa49",

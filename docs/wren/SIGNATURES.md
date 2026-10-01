@@ -1955,6 +1955,150 @@ One line of a PrintDocument: its text and the Font it prints in.
 - `text` — `text as String`. The line's text.
 - `font` — `font as Font`. The Font it prints in.
 
+## Sheet (class is Widget, import "gui/sheet")
+
+A spreadsheet grid: `Sheet`, which shows a document of cells, column widths, row heights and images, and reports edits, selection, fills and image actions for the program to apply.
+
+- `static new()` (Wren) — `new()`. A sheet showing a document (an empty one if none is given).
+- `static new(_)` (Wren) — `new(document as SheetDocument)`. A sheet showing a document (an empty one if none is given).
+- `document` (Wren) — `document as SheetDocument`. Shows a document: its cells, column widths, row heights and images.
+- `document=(_)` (Wren) — `document=(value as SheetDocument)`. Shows a document: its cells, column widths, row heights and images.
+- `activeCell` (Wren) — `activeCell as SheetPosition`. Moves the active cell.
+- `activeCell=(_)` (Wren) — `activeCell=(value as SheetPosition)`. Moves the active cell.
+- `selection` (Wren) — `selection as SheetSelection`. Selects a block of cells (null: just the active cell).
+- `selection=(_)` (Wren) — `selection=(value as SheetSelection)`. Selects a block of cells (null: just the active cell).
+- `selectedImage` (Wren) — `selectedImage as String or Null`. Selects an image by id (null: none).
+- `selectedImage=(_)` (Wren) — `selectedImage=(value as String)`. Selects an image by id (null: none).
+- `editable` (Wren) — `editable as Bool`. Lets the user edit cells and move images (a read-only sheet only selects).
+- `editable=(_)` (Wren) — `editable=(value as Bool)`. Lets the user edit cells and move images (a read-only sheet only selects).
+- `document(_)` → `gui/sheet.Sheet.document` — `document(document as SheetDocument)`. Shows a document: its cells, column widths, row heights and images.
+- `getDocument()` → `gui/sheet.Sheet.getDocument` — `getDocument() as SheetDocument`. The document showing.
+- `activeCell(_)` → `gui/sheet.Sheet.activeCell` — `activeCell(position as SheetPosition)`. Moves the active cell.
+- `getActiveCell()` → `gui/sheet.Sheet.getActiveCell` — `getActiveCell() as SheetPosition`. The active cell.
+- `selection(_)` → `gui/sheet.Sheet.selection` — `selection(selection as SheetSelection)`. Selects a block of cells (null: just the active cell).
+- `getSelection()` → `gui/sheet.Sheet.getSelection` — `getSelection() as SheetSelection or Null`. The selected block, or null.
+- `selectedImage()` → `gui/sheet.Sheet.selectedImage` — `selectedImage()`. Selects an image by id (null: none).
+- `selectedImage(_)` → `gui/sheet.Sheet.selectedImage` — `selectedImage(imageId as String)`. Selects an image by id (null: none).
+- `getSelectedImage()` → `gui/sheet.Sheet.getSelectedImage` — `getSelectedImage() as String or Null`. The selected image's id, or null.
+- `editable(_)` → `gui/sheet.Sheet.editable` — `editable(editable as Bool)`. Lets the user edit cells and move images (a read-only sheet only selects).
+- `isEditable()` → `gui/sheet.Sheet.isEditable` — `isEditable() as Bool`. Whether the user can edit the sheet.
+- `onSelectionChange(_)` → `gui/sheet.Sheet.onSelectionChange` — `onSelectionChange(fn as Fn(SheetSelectionChange))`. The active cell or the selection moved (the sheet keeps it already).
+- `onCellCommit(_)` → `gui/sheet.Sheet.onCellCommit` — `onCellCommit(fn as Fn(SheetCellCommit))`. A cell was edited: its position and the text typed. Parse it, compute what depends on it, and show the new document.
+- `onCellResize(_)` → `gui/sheet.Sheet.onCellResize` — `onCellResize(fn as Fn(SheetResize))`. A column or row was dragged to a new size.
+- `onImageAction(_)` → `gui/sheet.Sheet.onImageAction` — `onImageAction(fn as Fn(SheetImageAction))`. An image was selected, moved, resized, deleted, or double-clicked to edit.
+- `onClear(_)` → `gui/sheet.Sheet.onClear` — `onClear(fn as Fn(SheetClear))`. The selected cells were cleared (Delete).
+- `onFill(_)` → `gui/sheet.Sheet.onFill` — `onFill(fn as Fn(SheetFill))`. The fill handle was dragged across cells.
+- `onHistory(_)` → `gui/sheet.Sheet.onHistory` — `onHistory(fn as Fn(SheetHistoryRequest))`. Undo or redo was pressed in the sheet; `preventDefault()` when the program did it.
+
+## SheetDocument (value, import "gui/sheet")
+
+A spreadsheet: its cells by address, its column widths and row heights, and its images.
+
+- `version` — `version as Num`. The document format's version (1).
+- `cells` — `cells as Map(of String, SheetCell)`. The cells that have something in them, by address ("A1").
+- `cols` — `cols as Map(of String, Num)`. Column widths in pixels, by column number; others are the default.
+- `rows` — `rows as Map(of String, Num)`. Row heights in pixels, by row number; others are the default.
+- `images` — `images as List(of SheetImage)`. Images floating over the cells.
+
+## SheetPosition (value, import "gui/sheet")
+
+A cell coordinate, optionally with a pixel offset for an anchored image.
+
+- `col` — `col as Num`. The column, from 1 (A).
+- `row` — `row as Num`. The row, from 1.
+- `dx` — `dx as Num or Null`. An image's offset into the cell, across, in pixels.
+- `dy` — `dy as Num or Null`. An image's offset into the cell, down, in pixels.
+
+## SheetSelection (value, import "gui/sheet")
+
+A block of cells, from one corner to the opposite one.
+
+- `start` — `start as SheetPosition`. Where the selection started (the anchor).
+- `end` — `end as SheetPosition`. Where it ends (the active cell's corner).
+
+## SheetSelectionChange (value, import "gui/sheet")
+
+The active cell or the selection moved.
+
+- `active` — `active as SheetPosition`. The active cell.
+- `selection` — `selection as SheetSelection or Null`. The selected block, or null for just the active cell.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SheetCellCommit (value, import "gui/sheet")
+
+A cell was edited.
+
+- `position` — `position as SheetPosition`. The cell.
+- `text` — `text as String`. Raw editor text; formula parsing and value coercion belong to the app.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SheetResize (value, import "gui/sheet")
+
+A column or row was dragged to a new size.
+
+- `axis` — `axis as "row" or "column"`. "column" or "row".
+- `index` — `index as Num`. Its number, from 1.
+- `size` — `size as Num`. Its new size, in pixels.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SheetImageAction (value, import "gui/sheet")
+
+The user did something to an image: selected, moved, resized, deleted, or asked to edit it.
+
+- `type` — `type as String`. "select", "move", "resize", "delete" or "edit-request".
+- `imageId` — `imageId as String or Null`. The image (null: a select that selected none).
+- `anchor` — `anchor as SheetPosition or Null`. A move's or resize's new anchor.
+- `w` — `w as Num or Null`. A resize's new width.
+- `h` — `h as Num or Null`. A resize's new height.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SheetClear (value, import "gui/sheet")
+
+The selected cells were cleared (Delete).
+
+- `selection` — `selection as SheetSelection`. The cells to clear.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SheetFill (value, import "gui/sheet")
+
+The fill handle was dragged: copy the source cell across the selection.
+
+- `origin` — `origin as SheetPosition`. The cell to copy (and continue a series from).
+- `selection` — `selection as SheetSelection`. The cells to fill.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SheetHistoryRequest (value, import "gui/sheet")
+
+Undo or redo was asked for with its key in the sheet.
+
+- `action` — `action as "undo" or "redo"`. "undo" or "redo".
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+- `preventDefault()` (Wren) — `preventDefault()`. The program did it: the cell editor's own undo does not run.
+
+## SheetCell (value, import "gui/sheet")
+
+One cell: its formula or value and its look.
+
+- `f` — `f as String or Null`. The cell's formula as typed (`=A1+B1`), if it has one.
+- `v` — `v as String or Num or Bool or Null`. The value the cell shows (a formula's result, or what was typed).
+- `bold` — `bold as Bool or Null`. The cell's text is bold.
+- `italic` — `italic as Bool or Null`. The cell's text is italic.
+- `align` — `align as "left" or "right" or "center" or Null`. How the cell's text is aligned: "left", "center" or "right".
+- `fmt` — `fmt as "number" or "currency" or "percent" or Null`. How a number shows: "number", "currency" or "percent".
+
+## SheetImage (value, import "gui/sheet")
+
+A closed, renderer-ready image description.
+
+- `id` — `id as String`. The image's id (its actions name it).
+- `kind` — `kind as String`. "image" (a picture by address) or "markup" (drawn from SVG markup).
+- `anchor` — `anchor as SheetPosition`. The cell its top-left corner is pinned to, and the offset into it.
+- `w` — `w as Num`. The image's width, in pixels.
+- `h` — `h as Num`. The image's height, in pixels.
+- `src` — `src as String or Null`. A picture's address.
+- `alt` — `alt as String or Null`. A picture's description, for screen readers.
+- `markup` — `markup as String or Null`. A drawing's SVG markup.
+
 ## Throbber (class is Box, import "gui/status")
 
 A small activity glyph that says something is loading while it is busy.

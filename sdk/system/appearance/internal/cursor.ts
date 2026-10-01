@@ -3,7 +3,7 @@
 //
 // We register on both pointermove and pointerdown so the value stays
 // current even during drags (where mousemove may be suppressed via
-// preventDefault — see canvas-grid.js's pointermove note) and right
+// preventDefault) and right
 // up through click handlers.
 
 import { onGlobalPointerPosition } from "../../../platform/input.ts";

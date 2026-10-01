@@ -8,7 +8,7 @@
 // | kind      | sits                  | pointer | ends on                      |
 // |-----------|-----------------------|---------|------------------------------|
 // | wallpaper | behind the windows    | none    | never (until switched)       |
-// | saver     | over everything       | none    | any input (the saver runner) |
+// | saver     | over everything, black | none   | any input (the saver runner) |
 // | game      | over everything       | its own | Escape, before the game sees it |
 //
 // A game owns the keyboard while it is up: every key reaches `onKey`
@@ -20,7 +20,7 @@
 //
 // `localStorage["yore.desktopLayer.debug"]="1"` traces mounts (`[desktop-layer]`).
 
-import { Box } from "../../../gui/toolkit.ts";
+import { Box, Color } from "../../../gui/toolkit.ts";
 import type { Widget } from "../../../gui/toolkit.ts";
 import { Z_LAYERS } from "../../../platform/z-bands.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
@@ -56,8 +56,9 @@ const dbg = (...values: unknown[]) =>
   flagLog("yore.desktopLayer.debug", "desktop-layer", ...values);
 
 /** The z-index of each kind. A wallpaper is the desktop's background, above
- *  the blueprint grid only by mounting after it. A saver sits one above the
- *  grid, which saver mode lifts to `saver + 1` and paints black. */
+ *  the blueprint grid (shell/desktop/blueprint.ts) only by mounting after it.
+ *  A saver sits above the runner's fading #saver-backdrop (`saver`) and the
+ *  hosted screen the runner lifts to `saver + 1`, on a black of its own. */
 const Z_OF: Readonly<Record<DesktopLayerKind, number>> = {
   wallpaper: Z_LAYERS.background,
   saver: Z_LAYERS.saver + 2,
@@ -76,6 +77,9 @@ export function mountDesktopLayer(content: Widget, options: DesktopLayerOptions)
     .z(Z_OF[kind])
     .pointerEvents(options.pointer ?? (kind === "game" ? "auto" : "none"))
     .child(content);
+  // A saver is black wherever it draws nothing, from its first frame (the
+  // runner's backdrop fades in). Black by design, not a theme colour.
+  if (kind === "saver") root.background(Color.hex("#000000"));
   const mount = desktopEnvironment().mount(root);
   const cleanups: (() => void)[] = [];
   if (kind === "game") {

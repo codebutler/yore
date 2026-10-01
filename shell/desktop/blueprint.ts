@@ -1,0 +1,89 @@
+// The desktop's blueprint: the button-coloured background and its 10px cell
+// grid, drawn even with no wallpaper. It is the shell's own background, under
+// every desktop visual (a wallpaper mounts after it at the same z, so it
+// draws over it; a see-through made wallpaper shows it). It used to be the
+// shared canvas-grid scene that wallpapers also drew into (registerLayer),
+// retired in G5 once every wallpaper had its own layer.
+//
+// Each line is a 1px Box in the accent at half the line's opacity. The old
+// canvas drew a 0.5px line centred half a pixel in, which antialiases to
+// exactly that: one pixel (or, at 2x, two device pixels) at half coverage.
+// Boxes keep the accent a token the renderer resolves — an accent change
+// repaints them with no code here — and every renderer draws them, the
+// native Skia desktop included. Dark mode lightens the lines, so a
+// colour-scheme change rebuilds them; a resize does too.
+//
+// The root keeps the id "grid": e2e scripts hide `#grid` to isolate a window.
+
+import { Box, Color } from "../../sdk/gui/toolkit.ts";
+import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
+import { CELL } from "../../sdk/system/windows/internal/state.ts";
+
+/** The grid's line opacity in each colour scheme (the accent at this alpha,
+ *  drawn half a pixel wide). */
+const LINE_ALPHA = { light: 0.12, dark: 0.09 } as const;
+
+/** Where the grid's lines go on a width × height desktop: one every cell. */
+export function blueprintLines(width: number, height: number): { xs: number[]; ys: number[] } {
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (let x = 0; x < width; x += CELL) xs.push(x);
+  for (let y = 0; y < height; y += CELL) ys.push(y);
+  return { xs, ys };
+}
+
+/** Mounts the blueprint behind everything; dispose takes it down. */
+export function createDesktopBackground(environment: UiEnvironment): { dispose(): void } {
+  const root = new Box()
+    .controlId("grid")
+    .fixed()
+    .left(0)
+    .top(0)
+    .z(0)
+    .noPointer()
+    .clip()
+    .background(Color.button);
+  let lines: Box[] = [];
+
+  function paint() {
+    const { width, height } = environment.services.geometry.read();
+    const dark = environment.services.preferences.read().colorScheme === "dark";
+    const line = Color.accent.withOpacity((dark ? LINE_ALPHA.dark : LINE_ALPHA.light) / 2);
+    const { xs, ys } = blueprintLines(width, height);
+    root.w(width).h(height);
+    const old = lines;
+    lines = [
+      ...xs.map((x) => new Box().absolute().left(x).top(0).w(1).h(height).background(line)),
+      ...ys.map((y) => new Box().absolute().left(0).top(y).w(width).h(1).background(line)),
+    ];
+    root.replaceChildren(lines);
+    for (const box of old) box.dispose();
+  }
+
+  const cleanups: (() => void)[] = [];
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    const failures: unknown[] = [];
+    for (const cleanup of cleanups.reverse()) {
+      try {
+        cleanup();
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    if (failures.length) throw new AggregateError(failures, "Desktop background disposal failed");
+  };
+  try {
+    paint();
+    const mount = environment.mount(root);
+    cleanups.push(() => mount.dispose());
+    cleanups.push(environment.services.preferences.subscribe(() => !disposed && paint()));
+    cleanups.push(environment.services.geometry.subscribe(() => !disposed && paint()));
+    return { dispose };
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+}

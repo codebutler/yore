@@ -14,12 +14,13 @@
 //     labels      horizontally-scrolling notes
 //
 // Labels are ordinary widgets (so the mute dots stay clickable and don't
-// scroll out of view). Notes are one Canvas widget wider than the scroll pane;
-// tick() only advances the horizontal scroll position.
+// scroll out of view). Notes are one VectorCanvas wider than the scroll pane
+// (a path per track, drawn crisp at any density); tick() only advances the
+// horizontal scroll position.
 
 import {
   Box,
-  Canvas,
+  VectorCanvas,
   Icon,
   Span,
   accentColor as accent,
@@ -27,8 +28,7 @@ import {
   rgbColor as rgb,
   transparentColor as transparent,
 } from "../../sdk/gui/toolkit.ts";
-import type { CanvasPrimitive } from "../../sdk/platform/renderer/types.ts";
-import { canvasResolution, canvasScene, colorPaint } from "../../sdk/gui/canvas-surface.ts";
+import type { VectorCanvasNode, VectorCanvasPoint } from "../../sdk/gui/toolkit.ts";
 
 const PX_PER_SEC = 60;
 const PLAYHEAD_FRAC = 0.5;
@@ -143,7 +143,7 @@ export function mountSequencer(host: Box): SequencerHandle {
     .uiFont()
     .size(12)
     .child(labelsInner);
-  const canvas = new Canvas();
+  const canvas = new VectorCanvas().flexNone().noPointer();
   const scroll = new Box()
     .grow()
     .minW(0)
@@ -228,48 +228,57 @@ export function mountSequencer(host: Box): SequencerHandle {
     // 1:1 with note rows even when the scroll pane is taller (extra space
     // shows as background below the last row).
     const cssH = Math.max(ROW_HEIGHT, tracks.length * ROW_HEIGHT);
-    canvasResolution(canvas.w(cssW).h(cssH), "device");
-    const primitives: CanvasPrimitive[] = [];
+    const rect = (x: number, y: number, w: number, h: number): VectorCanvasPoint[] => [
+      { x, y },
+      { x: x + w, y },
+      { x: x + w, y: y + h },
+      { x, y: y + h },
+    ];
+    const content: VectorCanvasNode[] = [];
 
     // Row striping for legibility.
-    for (let i = 0; i < tracks.length; i++) {
-      if (i % 2 === 0)
-        primitives.push({
-          type: "rectangle",
-          origin: [0, i * ROW_HEIGHT],
-          size: [cssW, ROW_HEIGHT],
-          fill: colorPaint(rgb(0, 0, 0, 0.045)),
-        });
-    }
+    const stripes: VectorCanvasPoint[][] = [];
+    for (let i = 0; i < tracks.length; i += 2)
+      stripes.push(rect(0, i * ROW_HEIGHT, cssW, ROW_HEIGHT));
+    content.push({
+      kind: "path",
+      rings: stripes,
+      paint: { type: "solid", color: rgb(0, 0, 0, 0.045) },
+    });
 
     // Bar-line ticks every second so the eye reads tempo even without
     // an explicit ruler. Subtle so they don't compete with notes.
-    for (let s = 1; s * PX_PER_SEC < cssW; s++) {
-      primitives.push({
-        type: "rectangle",
-        origin: [s * PX_PER_SEC, 0],
-        size: [1, cssH],
-        fill: colorPaint(rgb(0, 0, 0, 0.06)),
-      });
-    }
+    const ticks: VectorCanvasPoint[][] = [];
+    for (let s = 1; s * PX_PER_SEC < cssW; s++) ticks.push(rect(s * PX_PER_SEC, 0, 1, cssH));
+    content.push({
+      kind: "path",
+      rings: ticks,
+      paint: { type: "solid", color: rgb(0, 0, 0, 0.06) },
+    });
 
+    // A track's notes are one path; a muted track's are faint, each note
+    // its own shape so overlapping notes still read darker.
     const noteH = Math.max(2, ROW_HEIGHT - ROW_GAP * 2);
     for (let i = 0; i < tracks.length; i++) {
-      const t = tracks[i];
-      const isMuted = state.muted.has(i);
-      for (const note of t.notes) {
-        const x = note.time * PX_PER_SEC;
-        const w = Math.max(1, note.duration * PX_PER_SEC);
-        const fill = colorFor(i);
-        primitives.push({
-          type: "rectangle",
-          origin: [x, i * ROW_HEIGHT + ROW_GAP],
-          size: [w, noteH],
-          fill: colorPaint(fill, isMuted ? 0.2 : 1),
-        });
+      const notes = tracks[i].notes.map((note) =>
+        rect(
+          note.time * PX_PER_SEC,
+          i * ROW_HEIGHT + ROW_GAP,
+          Math.max(1, note.duration * PX_PER_SEC),
+          noteH,
+        ),
+      );
+      if (state.muted.has(i)) {
+        const paint = { type: "solid", color: colorFor(i).withOpacity(0.2) } as const;
+        for (const note of notes) content.push({ kind: "path", rings: [note], paint });
+      } else {
+        content.push({ kind: "path", rings: notes, paint: { type: "solid", color: colorFor(i) } });
       }
     }
-    canvasScene(canvas, primitives, cssW, cssH);
+    canvas
+      .w(cssW)
+      .h(cssH)
+      .scene({ width: cssW, height: cssH, appearance: "plain", content, overlay: [] });
   }
 
   // Place the playhead overlay at PLAYHEAD_FRAC across the scroll pane.

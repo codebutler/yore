@@ -38,7 +38,7 @@ export type EffectStage = {
  * **evicts the oldest** when a 17th is created (measured — creation keeps
  * succeeding, no null, just a "Too many active WebGL contexts" warning), and
  * the desktop hands contexts out freely to Machines, DOOM, ClassiCube and
- * chopper. A long-lived effect stage WILL eventually be the oldest.
+ * Teapot. A long-lived effect stage WILL eventually be the oldest.
  */
 export function createStage(
   className: string,

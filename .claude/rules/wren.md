@@ -1041,7 +1041,7 @@ a String of those bytes like a whole bytes return (`Refs_.bytes` /
 never a hand-written `"ns.member"` JSON handler.
 `localStorage["yore.wren.bindingsDebug"]="1"` dumps the generated source,
 numbered, when the stdlib is assembled. `bun run report:wrench-coverage`
-(`scripts/report-wrench-app-coverage.mjs`) prints how many of the 65
+(`scripts/report-wrench-app-coverage.mjs`) prints how many of the 64
 in-scope apps (docs/superpowers/plans/2026-09-23-wrench-coverage-track.md)
 could be rebuilt as Wrench projects today, against the checked-in ledger
 `docs/wrench/app-coverage.json` — informational only, never a gate.

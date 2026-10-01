@@ -71,7 +71,6 @@
   "apps/chomp/game.ts -> sdk/platform/input.ts",
   "apps/chomp/game.ts -> sdk/system/windows/internal/state.ts",
   "apps/chomp/index.ts -> sdk/lib/toy-shell/internal/types.ts",
-  "apps/chopper/sound.ts -> sdk/platform/audio.ts",
   "apps/crosshair/index.ts -> sdk/platform/input.ts",
   "apps/crosshair/index.ts -> sdk/platform/viewport.ts",
   "apps/crosshair/index.ts -> sdk/system/windows/internal/index.ts",

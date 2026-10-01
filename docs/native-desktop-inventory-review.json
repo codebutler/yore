@@ -4,19 +4,19 @@
     "commit": "2a6d519589d6537fe5e5e89f8d09ab6853d8dc44",
     "registry": {
       "path": "shell/app-table.ts",
-      "sha256": "58d77a33a17130b37aad5b7ad09b8f64b173ee099b71ec4b969eea00bfe6602f"
+      "sha256": "d23a1d5878df8d57920046573fe64d6bfa971e1b1958b55ab2ff0e77647b9da3"
     }
   },
   "currentCatalog": {
     "path": "shell/app-table.ts",
-    "sha256": "58d77a33a17130b37aad5b7ad09b8f64b173ee099b71ec4b969eea00bfe6602f"
+    "sha256": "d23a1d5878df8d57920046573fe64d6bfa971e1b1958b55ab2ff0e77647b9da3"
   },
   "summary": {
-    "review": "Main → wrench-integration sync baseline (94-app catalog)",
+    "review": "Main → wrench-integration sync baseline (93-app catalog after Chopper was removed)",
     "exactAppDeltas": 0,
     "unexpectedDeltas": 0,
     "migrationTypes": [],
-    "provenance": "Rebaselined after the main→wrench-integration sync (merge 2a6d519589d6537fe5e5e89f8d09ab6853d8dc44). Integration's Wrench-era changes are recorded as dependency evidence only, not native capability acceptance. The 80028e2182f99ca4bee4b6fce7b864b3a45e8869 baseline and its reviews remain in git history."
+    "provenance": "Rebaselined after the main→wrench-integration sync (merge 2a6d519589d6537fe5e5e89f8d09ab6853d8dc44). Integration's Wrench-era changes are recorded as dependency evidence only, not native capability acceptance. The 80028e2182f99ca4bee4b6fce7b864b3a45e8869 baseline and its reviews remain in git history. Chopper removed by Eric's decision: the inventory was regenerated with --write against the 93-app catalog (EXPECTED_STATIC_APPS 94 → 93); no other app's dependency evidence changed."
   },
   "reviews": []
 }

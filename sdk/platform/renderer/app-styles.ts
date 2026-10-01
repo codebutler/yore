@@ -67,7 +67,7 @@
 //                        (window-body.css's .yore-toolbar/
 //                        .yore-statusbar rules are still what styles the
 //                        LEGACY `<.yore-toolbar>`/`<.yore-statusbar>` tags that
-//                        toy-shell/chopper/wasm4/page still construct
+//                        toy-shell/wasm4/page still construct
 //                        directly; sdk/gui/toolkit.ts's `Toolbar`/
 //                        `StatusBar` widgets separately reproduce the same
 //                        recipe as fluent inline styles and say so in their

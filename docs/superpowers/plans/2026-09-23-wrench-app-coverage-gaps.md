@@ -114,7 +114,7 @@ is omitted.
 | cards | app | contacts (SelectList + SplitView), `addContact` verb | blocked | L4 C2 |
 | chirp | app | Nostr client: feed, media, notifications, tray | blocked | L2 L5 C3 C11 S2 S3 |
 | chomp | game | toy-shell canvas game | blocked | L6 C6 |
-| chopper | app | multiplayer helicopter game: canvas, YoreNet rooms, audio | blocked | C6 S2 S3 S4 |
+| chopper | app | **removed 2026-10-01 (Eric's decision)** — was: multiplayer helicopter game: canvas, YoreNet rooms, audio | removed | — (was C6 S2 S3 S4) |
 | classicube | app | vendored engine (EngineSurface) | poor fit | P3 |
 | clock | app | analog face (PictureBox at 1 Hz), digital readout, month grid | now | — |
 | conway | wallpaper | grid-canvas life | blocked | L6 C6 |

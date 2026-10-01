@@ -1366,9 +1366,9 @@ function rgbColor(value: RgbColor): string {
  * (a window closing, a minimized window). The old fallback returned the raw
  * `rgb(var(--c-accent) / 0.1)`: `fillStyle` ignores an unparseable string, but
  * `CanvasGradient.addColorStop` THROWS on one, which blue-screened the desktop
- * (seen closing Chopper, whose scene uses accent gradients). Fall back to the
- * document root's tokens, and to transparent rather than to a string the
- * canvas cannot parse. */
+ * (seen closing Chopper — a since-removed game — whose scene used accent
+ * gradients). Fall back to the document root's tokens, and to transparent
+ * rather than to a string the canvas cannot parse. */
 function resolvedCanvasColor(element: HTMLCanvasElement, value: ThemeColor): string {
   if ("rgb" in value) return rgbColor(value);
   if ("light" in value)

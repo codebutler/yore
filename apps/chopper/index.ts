@@ -8,11 +8,12 @@
 // fresh instance per launch. The window stays in DOM across hide/show, so a
 // paused match resumes instead of restarting. Mirrors the Pinball toolkit port.
 
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildChopperView, type ChopperView } from "./view.ts";
 import { createChopperDriver, type ChopperDriver } from "./chopper-window.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   // One singleton window → one driver, held for the app's lifetime and cleared
   // in onQuit (the registry releases the create() instance then). Stopping the
   // driver cancels the rAF loop, stops audio, tears down input, and leaves any
@@ -21,6 +22,7 @@ export function create() {
   let closeWindow = () => {};
 
   const app = toolkitApp<ChopperView>(
+    context,
     {
       app: "chopper",
       title: "Chopper",

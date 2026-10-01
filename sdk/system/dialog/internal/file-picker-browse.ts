@@ -56,8 +56,14 @@ let provider: (() => Promise<PickerBrowseViewFactory>) | null = null;
 
 /** Install the browse view the file picker shows. The shell calls this once
  *  at boot; `load` runs the first time a picker opens. */
-export function providePickerBrowseView(load: () => Promise<PickerBrowseViewFactory>): void {
+export function providePickerBrowseView(load: () => Promise<PickerBrowseViewFactory>): () => void {
   provider = load;
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    if (provider === load) provider = null;
+  };
 }
 
 /** The installed browse view. Throws when the shell never installed one. */

@@ -30,6 +30,9 @@ export const EngineSurface = defineClass("EngineSurface", {
       'Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can change only until the first `load`.',
       { wren: { get: "return this.getEngine()", set: "this.engine(value)" } },
     ),
+    empty: prop(t.string, 'The note shown while it has no program ("" shows none).', {
+      wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
+    }),
   },
   methods: {
     engine: method(
@@ -70,6 +73,19 @@ export const EngineSurface = defineClass("EngineSurface", {
       "Loads an address: `doom://sp`, `classicube://game`, `tuxracer://game`, or a web or YoreNet page for Gecko. The first load starts the engine. DOOM runs once: a later load is ignored.",
       { fluent: true },
     ),
+    empty: method(
+      { text: t.string },
+      t.void,
+      'The note shown while it has no program ("" shows none).',
+      { fluent: true },
+    ),
+    getEmpty: method({}, t.string, "The note shown while it has no program."),
+    bindEmpty: method(
+      { signal: t.follows(t.string) },
+      t.void,
+      "Follows a signal of the note shown while it has no program (see `empty`).",
+      { wren: "Signal.bind_(this, signal) {|v| this.empty(v) }\nreturn this", fluent: true },
+    ),
     reload: method({}, t.void, "Loads the current address again.", { fluent: true }),
     back: method({}, t.void, "Goes back a page (Gecko).", { fluent: true }),
     forward: method({}, t.void, "Goes forward a page (Gecko).", { fluent: true }),
@@ -100,4 +116,5 @@ export const EngineSurface = defineClass("EngineSurface", {
       "The page asked for a new window with this address (Gecko).",
     ),
   },
+  wrenImports: { "std/signal": ["Signal"] },
 });

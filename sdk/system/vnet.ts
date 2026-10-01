@@ -230,6 +230,8 @@ let enabled = false;
 // (keyed-prefix-slaac under CI load); two concurrent enable()s built two
 // stacks. Every transition runs to completion, in call order, on this chain.
 let lifecycle: Promise<void> = Promise.resolve();
+let enableGeneration = 0;
+const enableCancelled = Symbol("vnet enable cancelled");
 function serializeLifecycle(step: () => Promise<void>): Promise<void> {
   const run = lifecycle.then(step);
   lifecycle = run.catch(() => {});
@@ -393,11 +395,30 @@ export async function setConfig(next: VnetConfig) {
  */
 export function enable({ persist: persistPref = true }: { persist?: boolean } = {}): Promise<void> {
   if (persistPref) persistEnabled(true);
-  return serializeLifecycle(enableNow);
+  const generation = enableGeneration;
+  return serializeLifecycle(async () => {
+    if (generation !== enableGeneration) return;
+    try {
+      await enableNow(generation);
+    } catch (error) {
+      try {
+        await disableNow();
+      } catch (cleanupError) {
+        throw new AggregateError(
+          error === enableCancelled ? [cleanupError] : [error, cleanupError],
+          "Virtual network startup cleanup failed",
+        );
+      }
+      if (error !== enableCancelled) throw error;
+    }
+  });
 }
 
-async function enableNow() {
+async function enableNow(generation: number) {
   if (enabled) return;
+  const checkCurrent = () => {
+    if (generation !== enableGeneration) throw enableCancelled;
+  };
   const { ip: gw, prefix } = parseCidr(config.gatewayCidr);
 
   // Load the net-fs identity BEFORE building the v6 config: "auto" derives the
@@ -411,6 +432,7 @@ async function enableNow() {
       // no identity available → resolveGatewayCidr6 falls back to legacy
     }
   }
+  checkCurrent();
   const cidr6Text = resolveGatewayCidr6(config, identityPubkeySync());
   liveCidr6 = cidr6Text;
 
@@ -419,6 +441,7 @@ async function enableNow() {
   // through our own hand-declared interface.
   const netStack = (await createStack()) as NetworkStack;
   stack = netStack;
+  checkCurrent();
   routeHandles = [];
 
   // The tap pool + bridge, created ONCE for this stack's lifetime (see the
@@ -429,6 +452,7 @@ async function enableNow() {
       mac: `52:54:00:cb:02:${String(i + 1).padStart(2, "0")}`,
     });
     tapPool.push(makeSlot(tap));
+    checkCurrent();
   }
 
   // The wan0 uplink is an OPT-IN L3 TUN (a routed interface, NOT a bridge port).
@@ -463,7 +487,9 @@ async function enableNow() {
   // Each external path gets its own L3 interface. Route selection is entirely
   // in tcpip.js/lwIP's FIB: YoreNet owns two IPv6 prefixes, while Wisp installs
   // ordinary /0 routes only for the lifetime of an enabled clearnet adapter.
+  checkCurrent();
   await enableProxy();
+  checkCurrent();
   const yoreTun = await netStack.interfaces.createTun({});
   await yoreTun.setMtu(1280);
   const identity = identityPubkeySync();
@@ -573,6 +599,7 @@ async function enableNow() {
     });
   }
 
+  checkCurrent();
   enabled = true;
 
   // Re-attach any ports registered while disabled.
@@ -593,12 +620,14 @@ async function enableNow() {
   } catch (err) {
     console.warn("vnet: guest services registration failed:", err);
   }
+  checkCurrent();
   try {
     await services.attachAll(netStack);
   } catch (err) {
     console.warn("vnet: host services failed to attach:", err);
   }
 
+  checkCurrent();
   announce();
 }
 
@@ -611,54 +640,55 @@ export function disable({
   persist: persistPref = true,
 }: { persist?: boolean } = {}): Promise<void> {
   if (persistPref) persistEnabled(false);
+  // Invalidate queued/in-flight startup before its next publication, even while
+  // the serialized cleanup is waiting for that startup to release its resources.
+  enableGeneration++;
   return serializeLifecycle(disableNow);
 }
 
 async function disableNow() {
-  if (!enabled) return;
-
-  for (const p of ports.values()) {
-    detachFromSlot(p);
-  }
-  tapPool = [];
-
-  // Tear down the wan uplink (closes the Wisp socket + conntrack); its tap dies
-  // with the stack below.
-  if (wanHandle) {
-    wanHandle.disable();
-    wanHandle = null;
-  }
-  yoreNetTunHandle?.close();
+  if (!stack && !enabled && liveCidr6 === null) return;
+  const closingStack = stack;
+  const closingWan = wanHandle;
+  const closingTun = yoreNetTunHandle;
+  const closingRoutes = routeHandles;
+  // Retire public admission before any cleanup callback can reenter the service.
+  enabled = false;
+  wanHandle = null;
   yoreNetTunHandle = null;
-  void import("./neighbors/internal/overlay.ts").then((overlay) => overlay.clearOverlayFlowState());
-  for (const route of routeHandles) route.dispose();
   routeHandles = [];
-  disableProxy();
-  wanError = null;
+  const failures: unknown[] = [];
+  const release = async (stop: () => void | Promise<void>) => {
+    try {
+      await stop();
+    } catch (error) {
+      failures.push(error);
+    }
+  };
+  for (const p of ports.values()) await release(() => detachFromSlot(p));
+  tapPool = [];
+  await release(() => closingWan?.disable());
+  await release(() => closingTun?.close());
+  await release(async () => {
+    const overlay = await import("./neighbors/internal/overlay.ts");
+    overlay.clearOverlayFlowState();
+  });
+  for (const route of closingRoutes) await release(() => route.dispose());
+  await release(disableProxy);
+  await release(services.detachAll);
 
-  // Host-service listeners (like the DHCP/DNS servers below) have no close();
-  // they die with the stack. Detach so status reflects it.
-  services.detachAll();
-
-  // DhcpServer and DnsServer have no stop()/close() in the public API —
-  // tearing down the stack disposes the underlying UDP sockets.
-  try {
-    if (bridge && stack) await stack.interfaces.remove(bridge);
-  } catch {}
-  // Stop the stack itself: its timers and pending work would otherwise keep
-  // running (and keep a dropped stack alive) after the network is down.
-  try {
-    await stack?.dispose();
-  } catch {}
-
+  // Whole-stack disposal owns DHCP/DNS sockets, service listeners, interface
+  // pumps, pending operations, WASM references and the packet-processing timer.
+  // It must run even if any independent service above failed to release.
+  await release(() => closingStack?.dispose());
   stack = null;
   bridge = null;
   dhcpServer = null;
   _dnsServer = null;
+  wanError = null;
   liveCidr6 = null;
-  enabled = false;
-
-  announce();
+  await release(announce);
+  if (failures.length) throw new AggregateError(failures, "Virtual network cleanup failed");
 }
 
 // On-demand dial state (the "connect to the internet?" prompt). Once per session:

@@ -22,7 +22,7 @@ export const ViewToggle = defineClass("ViewToggle", {
           ),
         ),
       },
-      "Makes the toggle over `options`, the first selected.",
+      "Makes the toggle over `options` (List and Icons when none are given), the first selected.",
       { host: true },
     ),
   },

@@ -28,7 +28,7 @@ export async function setWallpaper(id: string | null) {
     const cur = storage.get(KEY, null);
     if (cur) stopApp(cur);
     storage.remove(KEY);
-    stopActiveCheck();
+    stopWallpaperObserver();
     return;
   }
   if (!isWallpaperEligible(id)) return;
@@ -66,17 +66,17 @@ function startActiveCheck() {
   watcherInterval = setInterval(() => {
     const id = storage.get(KEY, null);
     if (!id) {
-      stopActiveCheck();
+      stopWallpaperObserver();
       return;
     }
     if (!isAppActive(id)) {
       storage.remove(KEY);
-      stopActiveCheck();
+      stopWallpaperObserver();
     }
   }, 500);
 }
 
-function stopActiveCheck() {
+export function stopWallpaperObserver() {
   if (watcherInterval) {
     clearInterval(watcherInterval);
     watcherInterval = null;

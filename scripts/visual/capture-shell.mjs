@@ -56,9 +56,9 @@ const SELECTORS = {
   taskButtons:
     "#yore-tasks [id^='yore-task-button-'], .yore-tasks [id^='yore-task-button-'], yore-task-button",
   clock: "#yore-clock, yore-clock, .yore-surface#yore-clock, .yore-clock",
-  desktopBuzz: "#yore-desktop-buzz, .yore-surface#yore-desktop-buzz, .yore-desktop-buzz",
+  desktopPager: "#yore-desktop-pager, .yore-surface#yore-desktop-pager, .yore-desktop-pager",
   desktopCells:
-    "#yore-desktop-buzz [aria-label^='Desktop '], .yore-desktop-buzz [aria-label^='Desktop '], [aria-label^='Desktop '][aria-checked]",
+    "#yore-desktop-pager [aria-label^='Desktop '], .yore-desktop-pager [aria-label^='Desktop '], [aria-label^='Desktop '][aria-checked]",
   showDesktop:
     "#yore-show-desktop, yore-show-desktop, .yore-surface#yore-show-desktop, .yore-show-desktop",
   contextMenu: ".yore-context-menu, .yore-surface[role='menu'], [data-yore-recipe='menu']",
@@ -341,7 +341,7 @@ function collectorScript() {
     tasks: measure(selectors.tasks),
     taskButtons: measure(selectors.taskButtons),
     clock: measure(selectors.clock),
-    desktopBuzz: measure(selectors.desktopBuzz),
+    desktopPager: measure(selectors.desktopPager),
     desktopCells: measure(selectors.desktopCells),
     showDesktop: measure(selectors.showDesktop),
     startMenu: measure(selectors.startMenu),
@@ -647,9 +647,10 @@ async function main() {
     );
   const openRichContextMenu = () =>
     evalPage(`(async()=>{
-      const [{ openContextMenu }, toolkit] = await Promise.all([
+      const [{ openContextMenu }, toolkit, { desktopEnvironment }] = await Promise.all([
         import("/sdk/gui/menu.ts"),
         import("/sdk/gui/toolkit.ts"),
+        import("/sdk/system/environment/internal/ui-environment.ts"),
       ]);
       const icon = (name) =>
         typeof toolkit.Widget.prototype.semantics === "function"
@@ -663,7 +664,7 @@ async function main() {
         { label: "Properties", icon: icon("info-box") },
         { separator: true },
         { label: "Unavailable", icon: icon("close"), disabled: true },
-      ]);
+      ], desktopEnvironment());
       return true;
     })()`);
   const markQuickLookParts = () =>

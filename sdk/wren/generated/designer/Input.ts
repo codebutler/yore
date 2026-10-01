@@ -190,13 +190,11 @@ export const InputDesign: DesignerControl = {
     {
       key: "value",
       label: "Value",
-      description: "Sets the text in the field.",
+      description: "Sets the text in the field (a dropped field starts empty).",
       kind: "text",
       setter: "value",
       reader: "getValue",
-      default: {
-        name: true,
-      },
+      default: "",
     },
     {
       key: "visible",

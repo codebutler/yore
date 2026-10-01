@@ -22,7 +22,7 @@ export const Overlay = defineClass("Overlay", {
             {
               dismissOnEscape: t.optional(t.bool),
               shadow: t.optional(t.bool),
-              marker: t.optional(t.literals(t.string, ["context-menu"])),
+              marker: t.optional(t.enum(["context-menu", "desktop"])),
             },
             "OverlayOptions",
           ),

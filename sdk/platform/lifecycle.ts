@@ -2,6 +2,24 @@
 
 export type Dispose = () => void;
 
+/** Lifecycle state supplied by the host that owns the desktop window. */
+export interface LifecycleHost {
+  isPageHidden(): boolean;
+  onPageHide(callback: () => void): Dispose;
+  onVisibilityChange(callback: (hidden: boolean) => void): Dispose;
+}
+let lifecycleHost: LifecycleHost | null = null;
+export function bindLifecycleHost(host: LifecycleHost): Dispose {
+  if (lifecycleHost) throw new Error("Lifecycle host is already bound");
+  lifecycleHost = host;
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    if (lifecycleHost === host) lifecycleHost = null;
+  };
+}
+
 export interface BrowserFault {
   readonly error: Error | null;
   readonly message: string;
@@ -14,6 +32,7 @@ export interface BrowserFault {
 
 /** Whether the current browser page is hidden from the user. */
 export function isPageHidden(): boolean {
+  if (lifecycleHost) return lifecycleHost.isPageHidden();
   return typeof document !== "undefined" && document.hidden;
 }
 
@@ -23,11 +42,13 @@ export function canUseBackgroundWorker(): boolean {
 }
 
 export function onPageHide(fn: () => void): Dispose {
+  if (lifecycleHost) return lifecycleHost.onPageHide(fn);
   window.addEventListener("pagehide", fn);
   return () => window.removeEventListener("pagehide", fn);
 }
 
 export function onVisibilityChange(fn: (hidden: boolean) => void): Dispose {
+  if (lifecycleHost) return lifecycleHost.onVisibilityChange(fn);
   const handler = () => fn(document.hidden);
   document.addEventListener("visibilitychange", handler);
   return () => document.removeEventListener("visibilitychange", handler);

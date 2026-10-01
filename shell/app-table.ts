@@ -14,7 +14,7 @@
 // Key order is meaningful: the registry keeps it, and first-match lookups
 // (file-opener's type → app) walk it in this order.
 
-import { registerApps, registerAppProvider, type AppManifest } from "../sdk/system/apps.ts";
+import type { AppManifest } from "../sdk/system/apps.ts";
 import { manifest as surfManifest } from "../apps/surf/manifest.ts";
 import { manifest as spinManifest } from "../apps/spin/manifest.ts";
 import { manifest as buzzManifest } from "../apps/buzz/manifest.ts";
@@ -128,7 +128,7 @@ import { manifest as starfieldManifest } from "../apps/starfield/manifest.ts";
 import { manifest as pipesManifest } from "../apps/pipes/manifest.ts";
 import { manifest as flyingToastersManifest } from "../apps/flying-toasters/manifest.ts";
 
-export const APP_TABLE: Readonly<Record<string, AppManifest>> = {
+export const APP_TABLE: Readonly<Record<string, AppManifest>> = Object.freeze({
   surf: surfManifest,
   spin: spinManifest,
   buzz: buzzManifest,
@@ -239,14 +239,4 @@ export const APP_TABLE: Readonly<Record<string, AppManifest>> = {
   starfield: starfieldManifest,
   pipes: pipesManifest,
   "flying-toasters": flyingToastersManifest,
-};
-
-/** Registers the shipped apps and the runtime app providers (Wren
- *  droplets and made apps, which live in /Home/Library/Scripts/Droplets).
- *  Called once, first thing in boot. */
-export function installAppTable(): void {
-  registerApps(APP_TABLE);
-  registerAppProvider(() =>
-    import("../sdk/wren/droplets.ts").then(({ restoreDroplets }) => restoreDroplets()),
-  );
-}
+});

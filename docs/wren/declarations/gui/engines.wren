@@ -56,6 +56,12 @@ class EngineSurface is Widget {
   // change only until the first `load`.
   engine=(value as "doom" or "classicube" or "tuxracer" or "gecko")
 
+  // The note shown while it has no program ("" shows none).
+  empty as String
+
+  // The note shown while it has no program ("" shows none).
+  empty=(value as String)
+
   // Which engine runs: "doom", "classicube", "tuxracer" or "gecko". It can
   // change only until the first `load`.
   engine(value as "doom" or "classicube" or "tuxracer" or "gecko") as EngineSurface
@@ -67,6 +73,15 @@ class EngineSurface is Widget {
   // a web or YoreNet page for Gecko. The first load starts the engine. DOOM
   // runs once: a later load is ignored.
   load(options as EngineSurfaceLoad) as EngineSurface
+
+  // The note shown while it has no program ("" shows none).
+  empty(text as String) as EngineSurface
+
+  // The note shown while it has no program.
+  getEmpty() as String
+
+  // Follows a signal of the note shown while it has no program (see `empty`).
+  bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as EngineSurface
 
   // Loads the current address again.
   reload() as EngineSurface
@@ -167,10 +182,17 @@ class TerminalSurface is Widget {
 }
 
 // The computer's camera, live. `start()` asks the user for the camera and
-// shows what it sees; `stop()` lets it go.
-class CameraSource is Widget {
+// shows what it sees; `stop()` lets it go. Until it runs it can show a note
+// (`empty`).
+class CameraSource is Box {
   // A camera view, not started.
   construct new()
+
+  // The note shown while the camera is not running ("" shows none).
+  empty as String
+
+  // The note shown while the camera is not running ("" shows none).
+  empty=(value as String)
 
   // Starts the camera, asking the user first. Fails with the browser's reason
   // (`NotAllowedError`, `NotFoundError`, `MediaUnsupportedError`…).
@@ -182,6 +204,16 @@ class CameraSource is Widget {
 
   // Stops the camera.
   stop() as CameraSource
+
+  // The note shown while the camera is not running ("" shows none).
+  empty(text as String) as CameraSource
+
+  // The note shown while the camera is not running.
+  getEmpty() as String
+
+  // Follows a signal of the note shown while the camera is not running (see
+  // `empty`).
+  bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as CameraSource
 }
 
 // A WASM-4 fantasy console: its cartridge launcher, then the game. Give it a

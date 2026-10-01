@@ -6,6 +6,7 @@
 // the resume toast. (The old solitaire-window.ts DOM driver is absorbed —
 // the widget owns every element.)
 
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { notify, type Notification } from "../../sdk/system/notify.ts";
 import { makeHistory } from "../../sdk/lib/cards/history.ts";
@@ -36,7 +37,7 @@ const GAMES: Record<string, GameModule> = {
   pyramid,
 };
 
-export function create() {
+export function create(context: AppFactoryContext) {
   let view: SolitaireView | null = null;
   let activeGameId: string | null = null;
   let activeHandle: GameHandle | null = null;
@@ -132,6 +133,7 @@ export function create() {
   }
 
   return toolkitApp<SolitaireView>(
+    context,
     {
       app: "solitaire",
       title: "Solitaire",

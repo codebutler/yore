@@ -20,7 +20,7 @@ export const TextControl = defineClass("TextControl", {
   docs: "",
   extends: Widget,
   props: {
-    value: prop(t.string, "Sets the text in the field.", {
+    value: prop(t.string, "Sets the text in the field (a dropped field starts empty).", {
       wren: {
         get: 'Signal.live_(this, "value") {|fn| this.onValue(fn) }\nreturn this.getValue()',
         set: "this.value(value)",
@@ -37,7 +37,12 @@ export const TextControl = defineClass("TextControl", {
     }),
   },
   methods: {
-    value: method({ value: t.string }, t.void, "Sets the text in the field.", { fluent: true }),
+    value: method(
+      { value: t.string },
+      t.void,
+      "Sets the text in the field (a dropped field starts empty).",
+      { fluent: true },
+    ),
     setValue: method(
       { value: t.string },
       t.void,

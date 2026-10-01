@@ -1,0 +1,262 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { createNativeSkia } from "./ffi.ts";
+import type { SkiaApi } from "../../renderer/skia-api.ts";
+import init from "../../../../vendor/canvaskit/canvaskit.cjs";
+import { NativeFontCollection } from "../../renderer/native-font-collection.ts";
+import { SkiaParagraphText } from "../../renderer/skia-paragraph.ts";
+import { singleFaceFontAssets } from "../../font-assets.ts";
+
+const library = process.env.YORE_SKIA_FFI_LIBRARY;
+const nativeTest = library ? test : test.skip;
+const gpuTest = library && process.env.YORE_SKIA_GPU_TESTS === "1" ? test : test.skip;
+const info = (kit: SkiaApi, width: number, height: number) => ({
+  width,
+  height,
+  alphaType: kit.AlphaType.Unpremul,
+  colorType: kit.ColorType.RGBA_8888,
+  colorSpace: kit.ColorSpace.SRGB,
+});
+
+nativeTest(
+  "native text executes shared paragraph caller with existing CSS, variation and supplied-font policy",
+  async () => {
+    const owner = createNativeSkia(library!);
+    const web = await init({
+      locateFile: (name) =>
+        fileURLToPath(new URL(`../../../../vendor/canvaskit/${name}`, import.meta.url)),
+    });
+    const faces = {
+      ui: new Uint8Array(
+        readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
+      ).buffer,
+    };
+    const render = (kit: SkiaApi, weight: number) => {
+      const fonts = new NativeFontCollection(kit, singleFaceFontAssets(faces));
+      const text = new SkiaParagraphText(kit, fonts);
+      const surface = kit.MakeSurface(360, 100)!;
+      try {
+        surface.getCanvas().clear(kit.TRANSPARENT);
+        const style = { family: "ui" as const, size: 20, lineHeight: 1.4, weight };
+        const metrics = text.draw(
+          surface.getCanvas(),
+          "Bun FFI native Skia",
+          style,
+          0,
+          0,
+          360,
+          kit.WHITE,
+        );
+        return { metrics, pixels: surface.getCanvas().readPixels(0, 0, info(kit, 360, 100)) };
+      } finally {
+        surface.dispose();
+        text.dispose();
+        fonts.dispose();
+      }
+    };
+    try {
+      for (const weight of [200, 400, 700]) {
+        const native = render(owner.kit, weight),
+          browser = render(web, weight);
+        expect(native.metrics.height).toBe(browser.metrics.height);
+        expect(native.metrics.baseline).toBe(browser.metrics.baseline);
+        expect(native.metrics.width).toBeCloseTo(browser.metrics.width, 4);
+        expect(native.pixels).toEqual(browser.pixels);
+      }
+    } finally {
+      expect(owner.resources).toBe(0);
+      owner.dispose();
+    }
+  },
+);
+
+nativeTest(
+  "native direct paints, clips, layers and paths match actual CanvasKit primitive raster",
+  async () => {
+    const owner = createNativeSkia(library!);
+    const web = await init({
+      locateFile: (name) =>
+        fileURLToPath(new URL(`../../../../vendor/canvaskit/${name}`, import.meta.url)),
+    });
+    function draw(kit: SkiaApi) {
+      const surface = kit.MakeSurface(64, 64)!;
+      const p = new kit.Paint();
+      const c = surface.getCanvas();
+      try {
+        c.clear(kit.TRANSPARENT);
+        p.setColor(kit.Color4f(0.123, 0.456, 0.789, 0.8));
+        expect(p.getColor()).toEqual(kit.Color4f(0.123, 0.456, 0.789, 0.8));
+        p.setAntiAlias(false);
+        c.save();
+        c.clipRect(kit.LTRBRect(4, 4, 60, 60), kit.ClipOp.Intersect, false);
+        c.drawRect(kit.XYWHRect(0, 0, 32, 32), p);
+        c.translate(8, 8);
+        c.drawCircle(32, 32, 12, p);
+        c.restore();
+        const path = kit.Path.MakeFromSVGString("M 4 48 L 20 48 L 20 60 Z")!;
+        c.drawPath(path, p);
+        path.delete();
+        const layer = new kit.Paint();
+        layer.setAlphaf(0.5);
+        c.saveLayer(layer);
+        c.drawRect(kit.XYWHRect(32, 4, 16, 16), p);
+        c.restore();
+        layer.delete();
+        return c.readPixels(0, 0, info(kit, 64, 64));
+      } finally {
+        p.delete();
+        surface.dispose();
+      }
+    }
+    try {
+      expect(draw(owner.kit)).toEqual(draw(web));
+    } finally {
+      expect(owner.resources).toBe(0);
+      owner.dispose();
+    }
+  },
+);
+
+nativeTest("native stroke miter matches CanvasKit acute joins at limits 2 and 10", async () => {
+  const owner = createNativeSkia(library!);
+  const web = await init({
+    locateFile: (name) =>
+      fileURLToPath(new URL(`../../../../vendor/canvaskit/${name}`, import.meta.url)),
+  });
+  function draw(kit: SkiaApi, limit: number) {
+    const surface = kit.MakeSurface(96, 96)!;
+    const paint = new kit.Paint();
+    const path = kit.Path.MakeFromSVGString("M 30 80 L 48 32 L 66 80")!;
+    try {
+      paint.setColor(kit.BLACK);
+      paint.setStyle(kit.PaintStyle.Stroke);
+      paint.setStrokeWidth(10);
+      paint.setStrokeMiter(limit);
+      surface.getCanvas().clear(kit.TRANSPARENT);
+      surface.getCanvas().drawPath(path, paint);
+      return surface.getCanvas().readPixels(0, 0, info(kit, 96, 96));
+    } finally {
+      path.delete();
+      paint.delete();
+      surface.dispose();
+    }
+  }
+  try {
+    const low = draw(owner.kit, 2),
+      high = draw(owner.kit, 10);
+    expect(low).not.toEqual(high);
+    expect(low).toEqual(draw(web, 2));
+    expect(high).toEqual(draw(web, 10));
+    const paint = new owner.kit.Paint();
+    expect(() => paint.setStrokeMiter(NaN)).toThrow("invalid stroke miter");
+    expect(() => paint.setStrokeMiter(-1)).toThrow("invalid stroke miter");
+    paint.delete();
+  } finally {
+    owner.dispose();
+  }
+});
+
+nativeTest(
+  "native wrappers reject foreign and disposed resources and retain paint dependencies",
+  () => {
+    const a = createNativeSkia(library!),
+      b = createNativeSkia(library!);
+    const p = new a.kit.Paint(),
+      foreign = new b.kit.Paint();
+    const surface = a.kit.MakeSurface(8, 8)!;
+    try {
+      expect(() => surface.getCanvas().drawRect(a.kit.XYWHRect(0, 0, 8, 8), foreign)).toThrow(
+        "Foreign",
+      );
+      const shader = a.kit.Shader.MakeLinearGradient(
+        [0, 0],
+        [8, 0],
+        [a.kit.BLACK, a.kit.WHITE],
+        null,
+        a.kit.TileMode.Clamp,
+      );
+      p.setShader(shader);
+      shader.delete();
+      surface.getCanvas().drawRect(a.kit.XYWHRect(0, 0, 8, 8), p);
+      p.delete();
+      p.delete();
+      expect(() => p.setAlphaf(0.5)).toThrow("disposed");
+      const canvas = surface.getCanvas();
+      surface.dispose();
+      expect(() => canvas.clear(a.kit.WHITE)).toThrow("disposed");
+    } finally {
+      a.dispose();
+      b.dispose();
+    }
+  },
+);
+
+gpuTest(
+  "native Metal exact frame receipt handles failure, resize and dependent GPU resources",
+  async () => {
+    const owner = createNativeSkia(library!);
+    try {
+      for (const stage of [1, 2, 3, 4])
+        expect(() => owner.createWindow(80, 80, stage)).toThrow("injected");
+      const window = owner.createWindow(1024, 720);
+      expect(window.poll().geometry.surfacePixels).toEqual({ width: 2048, height: 1440 });
+      for (let i = 0; i < 4; i++) {
+        const geometry = window.poll().geometry;
+        const frame = window.acquireFrame(geometry);
+        try {
+          frame.surface.getCanvas().clear(owner.kit.Color(20, 40, 60));
+          const display = frame.surface
+            .getCanvas()
+            .makeSurface({ ...info(owner.kit, 20, 20), alphaType: owner.kit.AlphaType.Premul })!;
+          display.getCanvas().clear(owner.kit.WHITE);
+          const image = display.makeImageSnapshot();
+          display.dispose();
+          frame.surface.getCanvas().drawImage(image, 5, 5);
+          image.delete();
+          frame.present();
+          expect(() => frame.present()).toThrow();
+        } finally {
+          frame.release();
+          frame.release();
+        }
+        await Bun.sleep(20);
+      }
+      const frame = window.acquireFrame(window.poll().geometry);
+      const c = frame.surface.getCanvas();
+      c.clear(owner.kit.WHITE);
+      const dispose = frame.surface.dispose.bind(frame.surface);
+      frame.surface.dispose = () => {
+        throw new Error("injected release failure");
+      };
+      expect(() => frame.release()).toThrow("injected release failure");
+      expect(() => window.dispose()).toThrow("active frame");
+      frame.surface.dispose = dispose;
+      frame.release();
+      expect(() => c.clear(owner.kit.BLACK)).toThrow();
+      const resized = window.acquireFrame(window.poll().geometry);
+      window.resize(1000, 700);
+      await Bun.sleep(30);
+      expect(() => resized.present()).toThrow("stale");
+      resized.release();
+      const deadline = performance.now() + 2000;
+      while (
+        (window.poll().completed < 4 || window.poll().presentedAt === 0) &&
+        performance.now() < deadline
+      )
+        await Bun.sleep(5);
+      expect(window.poll().completed).toBe(4);
+      expect(window.poll().submitted).toBe(4);
+      expect(window.poll().presentedAt).toBeGreaterThan(0);
+      expect(window.poll().presentedAt).toBeLessThanOrEqual(window.poll().nativeNow);
+      await Bun.sleep(40);
+      expect(window.poll().submitted).toBe(4);
+      window.dispose();
+      const second = owner.createWindow(80, 80);
+      second.dispose();
+      expect(owner.resources).toBe(0);
+    } finally {
+      owner.dispose();
+    }
+  },
+);

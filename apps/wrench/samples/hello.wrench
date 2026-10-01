@@ -30,8 +30,7 @@ forms:
         width: 280
         height: 26
         tabIndex: 1
-        props:
-          value: ""
+        props: {}
       - id: c_hello
         type: Button
         name: helloButton

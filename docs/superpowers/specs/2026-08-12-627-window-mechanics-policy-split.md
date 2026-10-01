@@ -56,7 +56,7 @@ raised before writing code.
 **Decided by the author, not separately ruled on — flag at implementation if
 either bites:**
 
-5. The **keyboard-help overlay** and the **taskbar desktop-buzz widget** split
+5. The **keyboard-help overlay** and the **taskbar desktop-pager widget** split
    out of `window-shortcuts.ts` / `virtual-desktops.ts` and are handed to
    **#876 still DOM-touching**, rather than being ported inside this phase.
    That leaves two visibly unfinished files at the end of the leg; it is
@@ -588,7 +588,7 @@ the staging depends on.
 | `sdk/system/windows/internal/cluster.ts` (464) | the whole file, essentially unchanged in shape | `queryMembers`'s `document.querySelectorAll` → registry query; `parseFloat(el.style.left)` → `handle.frame()`; `child.style.left = …` → `handle.setFrame()`; `dataset.dockTo/dockSide/dockAlign` → typed dock fields on the handle |
 | `sdk/system/windows/mount.ts` (793) | the manifest type; the singleton/instanceKey cache incl. the pending-promise concurrency guard; `cacheKey`/`persistKey`; geom load/save; cascade + `center` placement; the `DEFAULT_WIDTH` warn; APPS-gated registration; the `document:` wiring; `setWindowIcon` | frame construction stays delegated (already is); `setAttribute`/`classList`/`dataset` → handle state; the raw `body:` node + `El.raw` unwrap → `handle.appendBodyNode`; `document.getElementById("content")`+`fonts-loaded` → `platform.desktopFontsReady()`; the centering `ResizeObserver` → `handle.onResize`; `win.querySelector("yore-titlebar > .yore-title")` + `addEventListener("click")` → `handle.onTitleClick` |
 | `sdk/system/windows/toolkit-app.ts` (358) | `toolkitApp` / `mountToolkitInstanceWindow` / `mountToolkitWindow` / `onWindowClose`; the hooks contract; `active()` | the three copies of the `document.createElement("div").yore-mount` dance → one `handle.contentMount()`; `windowChrome`'s `MutationObserver` → `handle.onFlagsChange` driving the `visible` signal; `CbWindow` → `WindowHandle`; the `KeyboardEvent`+`isTextInput` translation → `handle.onKey`; `document.adoptedStyleSheets` push → `platform.adoptDocumentSheet`; every `as unknown as Element` / `as WindowManifest` cast deleted (final-state rule 1) |
-| `sdk/system/desktops.ts` (244) | membership, ring math, the reveal hook, the Ctrl+Alt keybinding | `dataset.workspace` → handle field; cube orchestration → effects host; **the taskbar buzz widget** (`buzzEl`/`renderBuzz`, ~50 lines of `document.createElement` into `yore-taskbar .yore-desktop-buzz`) splits out to `js/taskbar/desktop-buzz.ts` and belongs to **#876**, not here |
+| `sdk/system/desktops.ts` (244) | membership, ring math, the reveal hook, the Ctrl+Alt keybinding | `dataset.workspace` → handle field; cube orchestration → effects host; **the taskbar pager widget** (`pagerEl`/`renderPager`, ~50 lines of `document.createElement` into `yore-taskbar .yore-desktop-pager`) splits out to `js/taskbar/desktop-pager.ts` and belongs to **#876**, not here |
 | `shell/window-shortcuts.ts` (365) | ~70 lines: the Cmd+H/M/`` ` `` handler over registry reads | **the ~290-line keyboard-help overlay** (its own `Surface` + `attachShadow` + `addEventListener` + `panel.el`) splits out to `js/shell/keyboard-help.ts` and belongs to **#876** |
 | `js/window-manager/dialog-host.ts` (946) | sheet placement math (`place`, the working-area clamp, `neckTarget`, `sheetBox`), the slide schedule, dismissal semantics, the parent-gone watch (→ `handle.onDisconnect`) → `js/window-manager/sheet.ts` | the modal half → `sdk/platform/modal-host.ts`; the genie choreography → effects host; `titlebarH(winEl)`'s `querySelector("yore-titlebar")` → `handle.titlebarHeight()` |
 | `js/window-effects/{prefs,wobbly-model}.ts` (328) | both stay — `wobbly-model` is spring physics with a real bun test and is genuinely DOM-free | `prefs.ts` is **not** DOM-free (see below): 3 bare `localStorage` calls → `sdk/platform/storage.ts`; the `window.yoreFx` console hook (`:57`) → the dev-hook seam |
@@ -875,7 +875,7 @@ reading pinned in the header's numbering note), the same posture as the Phase
 | **W2** | **invert `window-surface.ts`** | Intent events + gesture value events (Decision 2); the six `js/` imports deleted; policy injected. `window-manager`/`window-actions`/`cluster` bind the intents at mount. `yore-window-geom-changed` deleted, all 6 listeners → `onGeomSettled`. `beginTitleEdit` **implemented** here (the titlebar label DOM is this file's). **`check-gui-dom.mjs`'s `window-surface.ts` allowlist entry deleted.** | **allowlist 11 → 10 entries; window-surface 5 globals → 0** |
 | **W3** | **window-manager + cluster → policy** | `index.ts` and `cluster.ts` onto handles; 12 `querySelectorAll` → registry reads; `MutationObserver` → `onFlagsChange`; `registerReflowCluster` deleted; `snapRectFor` retyped to `SnapRegion` and `reapplyMaximized` reads `flags().snapRegion`. Extract + bun-test `stacking.ts`, `dock-layout.ts`, `snap-geom.ts`. `windows.ts` deleted. **Route `window-{geom-store,snap-prefs}.ts` through `sdk/platform/storage.ts` + the widened `setDevHook` before enrolling them.** | +3 files on the new gate (+2 pref files once routed) |
 | **W4** | **effects host** | `js/html-canvas.ts` → `sdk/platform/compositor.ts`; the five effect modules → `sdk/platform/window-effects.ts`; `wobbly-model` stays as-is; `prefs` stays but is **routed** through `sdk/platform/storage.ts` + `setDevHook` first. `window-actions`'s FLIP moves in. | +2 files on the new gate (+`prefs` once routed) |
-| **W5** | **window-actions + shortcuts + virtual-desktops → policy** | Depends on W3+W4. 38 `classList` + 41 `dataset` writes → `setFlags`; `setMinimizeTargetResolver` lands and the taskbar registers it. Help overlay split to `js/shell/keyboard-help.ts`; buzz widget split to `js/taskbar/desktop-buzz.ts` (both handed to #876 as-is, still DOM-touching — **stated plainly, not hidden**). | +3 files on the new gate |
+| **W5** | **window-actions + shortcuts + virtual-desktops → policy** | Depends on W3+W4. 38 `classList` + 41 `dataset` writes → `setFlags`; `setMinimizeTargetResolver` lands and the taskbar registers it. Help overlay split to `js/shell/keyboard-help.ts`; pager widget split to `js/taskbar/desktop-pager.ts` (both handed to #876 as-is, still DOM-touching — **stated plainly, not hidden**). | +3 files on the new gate |
 | **W6** | **app-mount + gui-app + dialog-host + `globals.d.ts`** | The mount/cache/document-window policy; `gui-app`'s casts and MutationObserver deleted; `dialog-host` split into `sdk/platform/modal-host.ts` + `js/window-manager/sheet.ts` + bun-tested `sheet-geom.ts`; `window-state.ts` WeakMaps land; every `win._*` call site across the app tree converted; `globals.d.ts` deleted, split into `js/types/ambient.d.ts` + `sdk/platform/dev-hooks.ts` + `sdk/platform/types/`. | **`tsconfig.drivers.json` 26 → 25** (`globals.d.ts` line deleted in the same commit); +4 files on the new gate; **#877 item 3 unblocked** |
 
 **Ratchet across every wave (2026-08-13 correction, see Decision 1).** No wave
@@ -1068,7 +1068,7 @@ labelled links** (`[before](url)` / `[after](url)`) — never `![`, never
   no test.** It is 83 `.style` writes and three observers of Chromium
   experimental API. Move it verbatim (path change + import fixups only) in its
   own commit inside W4 so the diff is reviewable as a rename.
-- **The help overlay and the desktop buzz come out of this phase still
+- **The help overlay and the desktop pager come out of this phase still
   DOM-touching**, handed to #876. That is a deliberate honest gap, not a
   cleanup deferred silently — they are shell floaters that happen to live in
   window files, and porting them here would duplicate #876's work. **This one
@@ -1206,7 +1206,7 @@ alternatives — and why each lost — are not lost with them.
 **Decided by the author — no separate ruling; flag at implementation if it
 bites:**
 
-5. **Help overlay + desktop buzz** split *out* of `window-shortcuts.ts` /
+5. **Help overlay + desktop pager** split *out* of `window-shortcuts.ts` /
    `virtual-desktops.ts` and go to #876 **still DOM-touching**, rather than
    being ported here. Accepted cost: two visibly unfinished files at the end
    of this phase, recorded in the risks section rather than hidden. If the

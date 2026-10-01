@@ -1659,6 +1659,18 @@ function installInputHandlers(R) {
     return dbl;
   };
 
+  // A press on a caption: WAT applies USER's double-click rule and, for the
+  // second press of one, posts WM_NCLBUTTONDBLCLK(HTCAPTION) (DefWindowProc
+  // maximizes or restores). TRUE means it was one, so no drag starts.
+  P._captionDoubleClick = function(we, hwnd, x, y) {
+    if (!we || !we.nc_caption_press || !(we.nc_caption_press(hwnd, x, y) | 0)) return false;
+    this._traceInput(`down ${x},${y} -> caption double-click on 0x${(hwnd >>> 0).toString(16)}`);
+    this._wakeMessageWait(true);
+    this.scheduleRepaint();
+    this.repaint();
+    return true;
+  };
+
   P.handleMouseDown = function(canvasX, canvasY, button, opts) {
     const mapped = this._mapExclusiveInputPoint(canvasX, canvasY);
     if (mapped.outside) return;
@@ -1912,8 +1924,18 @@ function installInputHandlers(R) {
           const w = win.wasm || this.wasm;
           const we = w && w.exports;
           const hit = (we && we.hittest_sync) ? (we.hittest_sync(win.hwnd, canvasX, canvasY) | 0) : 0;
+          this._traceInput(`down ${canvasX},${canvasY} -> dialog frame nc hit ${hit} on 0x${(win.hwnd >>> 0).toString(16)}`);
           if (hit === 2) {
+            if (this._captionDoubleClick(we, win.hwnd, canvasX, canvasY)) return;
             this._beginWindowDrag(win, canvasX, canvasY);
+            return;
+          }
+          // The caption icon (HTSYSMENU): WAT posts the press, and the
+          // dialog's DefWindowProc opens its system menu.
+          if (hit === 3 && we.nc_sysbutton_down) {
+            we.nc_sysbutton_down(win.hwnd, canvasX, canvasY);
+            this._wakeMessageWait();
+            this.repaint();
             return;
           }
           const inClose =
@@ -1937,9 +1959,10 @@ function installInputHandlers(R) {
         const hit = (we && we.nc_sysbutton_down)
           ? (we.nc_sysbutton_down(win.hwnd, canvasX, canvasY) | 0)
           : 0;
+        this._traceInput(`down ${canvasX},${canvasY} -> caption buttons on 0x${(win.hwnd >>> 0).toString(16)} took hit ${hit}`);
         if (hit) {
           prepareDirectInput();
-          this._sysBtnDrag = { hwnd: win.hwnd, wasm: w };
+          this._sysBtnDrag = { hwnd: win.hwnd, wasm: w, hit };
           this.repaint();
           return;
         }
@@ -1953,6 +1976,7 @@ function installInputHandlers(R) {
         const we = w && w.exports;
         const hit = (!appDrawnChrome && we && we.hittest_sync) ? (we.hittest_sync(win.hwnd, canvasX, canvasY) | 0) : 0;
         if (hit >= 10 && hit <= 17) {
+          this._traceInput(`down ${canvasX},${canvasY} -> resize edge ${hit} on 0x${(win.hwnd >>> 0).toString(16)}`);
           prepareDirectInput();
           this._syncResizeCursor(hit);
           this._resizingWin = {
@@ -1970,6 +1994,8 @@ function installInputHandlers(R) {
         const we = w && w.exports;
         const hit = (we && we.hittest_sync) ? (we.hittest_sync(win.hwnd, canvasX, canvasY) | 0) : 0;
         if (hit === 2) {
+          if (this._captionDoubleClick(we, win.hwnd, canvasX, canvasY)) return;
+          this._traceInput(`down ${canvasX},${canvasY} -> caption drag on 0x${(win.hwnd >>> 0).toString(16)}`);
           prepareDirectInput();
           this._beginWindowDrag(win, canvasX, canvasY);
           return;
@@ -2227,8 +2253,13 @@ function installInputHandlers(R) {
           : 1;
         if (deep && ncHit !== 1 && ncHit !== 0 && ncHit !== -1) {
           let claimed = false;
-          if (ncExports.nc_sysbutton_down && (ncExports.nc_sysbutton_down(deep.hwnd, canvasX, canvasY) | 0)) {
-            this._sysBtnDrag = { hwnd: deep.hwnd, wasm: ownerWasm };
+          if (ncHit === 2 && this._captionDoubleClick(ncExports, deep.hwnd, canvasX, canvasY)) {
+            this._raiseWindowGroup(win);
+            this._setKeyboardInputOwner(win);
+            this._lastDeepChild = null;
+            return;
+          } else if (ncExports.nc_sysbutton_down && (ncExports.nc_sysbutton_down(deep.hwnd, canvasX, canvasY) | 0)) {
+            this._sysBtnDrag = { hwnd: deep.hwnd, wasm: ownerWasm, hit: ncHit };
             claimed = true;
           } else if (ncExports.nc_track_begin && (ncExports.nc_track_begin(deep.hwnd, canvasX, canvasY) | 0)) {
             this._ncTrack = { hwnd: deep.hwnd, wasm: ownerWasm };
@@ -2559,7 +2590,12 @@ function installInputHandlers(R) {
       const w = drag.wasm || this.wasm;
       const we = w && w.exports;
       const dragWin = this.windows[drag.hwnd];
-      if (dragWin && dragWin.isDialog && !dragWin.isAboutDialog) {
+      // Only the Close button closes a dialog. A dialog's caption also has
+      // its icon (the system menu, opened on the press) and may have a
+      // context-help button; closing on any release closed PuTTY's
+      // configuration box when its icon was clicked.
+      if (dragWin && dragWin.isDialog && !dragWin.isAboutDialog && drag.hit === 20) {
+        this._traceInput(`up ${canvasX},${canvasY} -> dialog close on 0x${(drag.hwnd >>> 0).toString(16)}`);
         this._closeWatDialogFrame(drag.hwnd, w);
         return;
       }
@@ -3225,6 +3261,8 @@ function installInputHandlers(R) {
     this._asyncKeys[vkCode & 0xFF] = true;
     this._asyncPressedKeys[vkCode & 0xFF] = true;
     this._signalDirectInputDevice(1);
+    this._traceInput(`key ${vkCode} alt=${this._altDown ? 1 : 0}/${(this.peekKeyDownState(0x12) & 0x8000) ? 1 : 0} menuMode=${this._menuMode ? 1 : 0}`
+      + (this._keyboardOwnerRunsInGuestWorker() ? ' -> guest worker queue' : ''));
     // The browser-side instance is only an ownership token when slot 0 runs
     // in a Worker. Calling its edit/dialog exports would update a different
     // set of WebAssembly globals and consume the key before the live guest can
@@ -3284,6 +3322,22 @@ function installInputHandlers(R) {
 
     // Any non-Alt key cancels the alt-tap
     this._altTapped = false;
+
+    // Alt+Space: the focused window's system menu. WAT posts
+    // WM_SYSCOMMAND(SC_KEYMENU, ' ') so the program can intercept it.
+    // Alt may be known only as a held key (a host that reports modifiers with
+    // each key rather than Alt's own press), so ask the key state too.
+    const altHeld = this._altDown || !!(this.peekKeyDownState(0x12) & 0x8000);
+    if (altHeld && vkCode === 32 && we && we.system_menu_key) {
+      if (we.system_menu_key()) {
+        this._altDown = false;
+        this._menuMode = false;
+        this._suppressNextKeyPress = 32;
+        this._wakeMessageWait(true);
+        this._traceInput('key Alt+Space -> system menu');
+        return;
+      }
+    }
 
     // Menu mode or Alt+letter: WAT opens the matching top-level bar item.
     if ((this._menuMode || this._altDown) && vkCode >= 65 && vkCode <= 90) {

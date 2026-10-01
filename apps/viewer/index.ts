@@ -4,6 +4,7 @@
 // view.ts, and engine.ts turns what the PdfPages widget reports into it. pdf.js
 // is the widget's realization (sdk/platform/vendors/pdfjs.ts), not the app's.
 
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildViewerView, type ViewerViewHandle } from "./view.ts";
 import { mountViewerEngine, type ViewerEngine } from "./engine.ts";
@@ -13,8 +14,9 @@ interface ViewerInstance {
   engine: ViewerEngine;
 }
 
-export function create() {
+export function create(context: AppFactoryContext) {
   const app = toolkitApp<ViewerInstance>(
+    context,
     {
       app: "viewer",
       title: "Viewer",

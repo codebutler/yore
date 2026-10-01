@@ -18,10 +18,14 @@ import { startApp, stopApp, currentVisualId } from "../sdk/system/apps.ts";
 import { enterSaverMode, exitSaverMode } from "../sdk/system/wallpaper/internal/canvas-grid.ts";
 import { screensaverActive } from "../sdk/system/screensaver/internal/active.ts";
 import { ScreensaverBackdrop } from "../sdk/gui/desktop.ts";
-import { pushKeyboardHandler } from "../sdk/platform/keyboard.ts";
+import type { KeyboardBroker } from "../sdk/platform/keyboard.ts";
 import { onContextMenuShield, onScreensaverPointerActivity } from "../sdk/platform/input.ts";
 import { captureFocus, restoreFocus, type FocusRestoreToken } from "../sdk/platform/focus.ts";
 import { requestStartMenuClose, setSaverShellState } from "../sdk/platform/shell-state.ts";
+import {
+  ScreensaverKeyboardShield,
+  type ScreensaverKeyboardShieldReceipt,
+} from "./screensaver-keyboard-shield.ts";
 
 async function closeAllMenus() {
   const m = await import("../sdk/gui/menu.ts");
@@ -38,10 +42,17 @@ const DISMISS_GUARD_MS = 500;
 
 interface SaverRun {
   active: boolean;
+  activeOwner: object | null;
+  setup: object | null;
+  saverModeOwner: object | null;
+  shellStateOwner: object | null;
+  activePropertyOwner: object | null;
   activeId: string | null;
   isPreview: boolean;
   movedSincePicked: number; // cumulative px for the pointermove threshold
-  keyHandlerOff: (() => void) | null; // keyboard-broker shield unregister fn
+  keyboardShield: ScreensaverKeyboardShield;
+  keyboardShieldReceipt: ScreensaverKeyboardShieldReceipt | null;
+  keyboardShieldOwner: object | null;
   guardTimer: ReturnType<typeof setTimeout> | null; // delayed teardown of the input shield after dismiss
   dismissedAt: number; // performance.now() of the last dismiss
   priorFocus: FocusRestoreToken | null; // focus target to restore after dismiss
@@ -51,10 +62,17 @@ interface SaverRun {
 
 let run: SaverRun = {
   active: false,
+  activeOwner: null,
+  setup: null,
+  saverModeOwner: null,
+  shellStateOwner: null,
+  activePropertyOwner: null,
   activeId: null,
   isPreview: false,
   movedSincePicked: 0,
-  keyHandlerOff: null,
+  keyboardShield: new ScreensaverKeyboardShield(),
+  keyboardShieldReceipt: null,
+  keyboardShieldOwner: null,
   guardTimer: null,
   dismissedAt: 0,
   priorFocus: null,
@@ -77,6 +95,12 @@ export function isInputShielded() {
   return performance.now() - run.dismissedAt < DISMISS_GUARD_MS;
 }
 
+function dismissSaverFromKeyboard(): boolean {
+  if (!run.active && !run.guardTimer) return false;
+  if (run.active) stopSaver();
+  return true;
+}
+
 function ensureBackdrop() {
   if (backdrop) return backdrop;
   backdrop = new ScreensaverBackdrop();
@@ -96,83 +120,219 @@ function ensureContextmenuGuard() {
 // While the saver is up, ANY pointer/wheel/touch input dismisses it (keyboard
 // is handled by the broker shield below). pointermove uses a cumulative-delta
 // threshold so trackpad twitch doesn't dismiss instantly.
-function installPointerDismiss() {
-  if (run.pointerListeners) return;
-  run.pointerListeners = onScreensaverPointerActivity({
+function installPointerDismiss(): (() => void) | null {
+  if (run.pointerListeners) return null;
+  const dispose = onScreensaverPointerActivity({
     onMove: (movementX, movementY) => {
       run.movedSincePicked += Math.abs(movementX) + Math.abs(movementY);
       if (run.movedSincePicked >= POINTERMOVE_THRESHOLD) stopSaver();
     },
     onPress: () => stopSaver(),
   });
+  run.pointerListeners = dispose;
+  return dispose;
 }
 
 function removePointerDismiss() {
-  if (run.pointerListeners) {
-    run.pointerListeners();
-    run.pointerListeners = null;
-  }
+  const dispose = run.pointerListeners;
+  run.pointerListeners = null;
+  dispose?.();
 }
 
-// runSaver(id, { isPreview, onDismiss }) — take over the screen and run saver
+// runSaver(id, { keyboard, isPreview, onDismiss }) — take over the screen and run saver
 // `id`. onDismiss fires exactly once when the saver stops (any input, an error,
 // or stopSaver). No-op if a saver is already running or `id` is falsy.
 export async function runSaver(
   id: string,
   {
+    keyboard,
     isPreview = false,
     onDismiss = null,
-  }: { isPreview?: boolean; onDismiss?: (() => void) | null } = {},
+  }: {
+    keyboard: KeyboardBroker;
+    isPreview?: boolean;
+    onDismiss?: (() => void) | null;
+  },
 ) {
   if (run.active || !id) return;
+  const setup = {};
+  run.setup = setup;
+  let receipt: ScreensaverKeyboardShieldReceipt | null = null;
+  let priorFocus: FocusRestoreToken | null = null;
+  let pointerDispose: (() => void) | null = null;
+  let committed = false;
+  let superseded = false;
+  let primary: unknown;
+  let failed = false;
+  const cleanupFailures: unknown[] = [];
+  const assertPreparing = () => {
+    if (run.setup !== setup || !receipt?.current() || run.keyboardShieldOwner !== setup) {
+      superseded = true;
+      throw setup;
+    }
+  };
 
-  // A recent dismiss may have left the input shield installed for its guard
-  // window; cancel that teardown so we reuse the same handler.
-  if (run.guardTimer) {
-    clearTimeout(run.guardTimer);
-    run.guardTimer = null;
+  try {
+    // A recent dismiss may have left the input shield installed for its guard
+    // window; cancel that teardown so the exact receipt can be adopted below.
+    if (run.guardTimer) {
+      clearTimeout(run.guardTimer);
+      run.guardTimer = null;
+    }
+
+    // Changing compositions retires the old receipt before registering the
+    // replacement. The returned lifetime keeps all later rollback exact.
+    receipt = run.keyboardShield.acquire(keyboard, dismissSaverFromKeyboard);
+    if (run.setup !== setup || !receipt.current()) {
+      superseded = true;
+      throw setup;
+    }
+    run.keyboardShieldReceipt = receipt;
+    run.keyboardShieldOwner = setup;
+
+    // Spec: saver replaces wallpaper. Stop any visual that's already running.
+    const cur = currentVisualId();
+    assertPreparing();
+    if (cur && cur !== id) {
+      stopApp(cur);
+      assertPreparing();
+    }
+
+    // Close transient chrome that would otherwise float ABOVE the saver:
+    // context menus stamp at a very high z-index, and an open Start menu would
+    // reappear stale once the saver is dismissed.
+    await closeAllMenus();
+    assertPreparing();
+    requestStartMenuClose();
+    assertPreparing();
+
+    priorFocus = captureFocus();
+    assertPreparing();
+    ensureContextmenuGuard();
+    assertPreparing();
+    ensureBackdrop();
+    assertPreparing();
+
+    run.priorFocus = priorFocus;
+    priorFocus = null;
+    run.active = true;
+    run.activeOwner = setup;
+    run.activeId = id;
+    run.isPreview = isPreview;
+    run.movedSincePicked = 0;
+    run.onDismiss = onDismiss;
+
+    run.saverModeOwner = setup;
+    enterSaverMode();
+    if (run.activeOwner !== setup) throw setup;
+    run.shellStateOwner = setup;
+    setSaverShellState(true);
+    if (run.activeOwner !== setup) throw setup;
+    run.activePropertyOwner = setup;
+    screensaverActive.set(true);
+    if (run.activeOwner !== setup) throw setup;
+    pointerDispose = installPointerDismiss();
+    if (run.activeOwner !== setup) throw setup;
+
+    run.setup = null;
+    committed = true;
+  } catch (error) {
+    if (error === setup || superseded) superseded = true;
+    else {
+      failed = true;
+      primary = error;
+    }
   }
 
-  // Spec: saver replaces wallpaper. Stop any visual that's already running.
-  const cur = currentVisualId();
-  if (cur && cur !== id) stopApp(cur);
+  if (!committed) {
+    if (run.setup === setup) run.setup = null;
+    let restoreTarget = priorFocus;
+    let restoreRequiresActiveOwner = false;
+    priorFocus = null;
+    if (run.activeOwner === setup) {
+      run.active = false;
+      run.activeId = null;
+      run.isPreview = false;
+      run.movedSincePicked = 0;
+      run.onDismiss = null;
+      restoreTarget = run.priorFocus;
+      restoreRequiresActiveOwner = true;
+      run.priorFocus = null;
+    }
+    if (pointerDispose && run.pointerListeners === pointerDispose) {
+      run.pointerListeners = null;
+      try {
+        pointerDispose();
+      } catch (error) {
+        cleanupFailures.push(error);
+      }
+    }
+    if (run.activePropertyOwner === setup) {
+      run.activePropertyOwner = null;
+      try {
+        screensaverActive.set(false);
+      } catch (error) {
+        cleanupFailures.push(error);
+      }
+    }
+    if (run.shellStateOwner === setup) {
+      run.shellStateOwner = null;
+      try {
+        setSaverShellState(false);
+      } catch (error) {
+        cleanupFailures.push(error);
+      }
+    }
+    if (run.saverModeOwner === setup) {
+      run.saverModeOwner = null;
+      try {
+        exitSaverMode();
+      } catch (error) {
+        cleanupFailures.push(error);
+      }
+    }
+    if (restoreTarget && (!restoreRequiresActiveOwner || run.activeOwner === setup)) {
+      try {
+        restoreFocus(restoreTarget);
+      } catch (error) {
+        cleanupFailures.push(error);
+      }
+    }
+    if (run.activeOwner === setup) run.activeOwner = null;
+    if (receipt && run.keyboardShieldOwner === setup) {
+      run.keyboardShieldOwner = null;
+      if (run.keyboardShieldReceipt === receipt) run.keyboardShieldReceipt = null;
+      try {
+        receipt.release();
+      } catch (error) {
+        cleanupFailures.push(error);
+      }
+    }
+    if (failed) {
+      if (cleanupFailures.length)
+        throw new AggregateError([primary, ...cleanupFailures], "Screensaver setup failed");
+      throw primary;
+    }
+    if (cleanupFailures.length)
+      throw new AggregateError(cleanupFailures, "Screensaver setup cleanup failed");
+    if (superseded) return;
+  }
 
-  // Close transient chrome that would otherwise float ABOVE the saver:
-  // context menus stamp at a very high z-index, and an open Start menu would
-  // reappear stale once the saver is dismissed.
-  await closeAllMenus();
-  requestStartMenuClose();
-
-  run.priorFocus = captureFocus();
-  run.active = true;
-  run.activeId = id;
-  run.isPreview = isPreview;
-  run.movedSincePicked = 0;
-  run.onDismiss = onDismiss;
-
-  ensureContextmenuGuard();
-  ensureBackdrop();
-  enterSaverMode();
-  setSaverShellState(true);
-  screensaverActive.set(true);
-
-  installPointerDismiss();
   // Keyboard shield: top of the broker stack so it sees every keydown first.
   // The first key dismisses; it KEEPS swallowing through the post-dismiss
   // guard window so a trailing combo key can't fire a shortcut. Reused if a
   // recent dismiss left it installed.
-  if (!run.keyHandlerOff) {
-    run.keyHandlerOff = pushKeyboardHandler("screensaver", () => {
-      if (run.active) stopSaver();
-      return true;
-    });
-  }
-
   try {
     await startApp(id);
   } catch (err) {
     console.error("[screensaver] failed to start", id, err);
-    stopSaver();
+    if (run.activeOwner === setup) {
+      try {
+        stopSaver();
+      } catch (cleanupError) {
+        throw new AggregateError([err, cleanupError], "Screensaver start cleanup failed");
+      }
+    }
   }
 }
 
@@ -180,30 +340,52 @@ export async function runSaver(
 // call when nothing is running (no-op).
 export function stopSaver() {
   if (!run.active) return;
+  const owner = run.activeOwner;
+  run.activeOwner = null;
+  if (run.setup === owner) run.setup = null;
   const wasPreview = run.isPreview;
   const id = run.activeId;
   if (id) stopApp(id);
-  setSaverShellState(false);
-  exitSaverMode();
+  if (run.shellStateOwner === owner) {
+    run.shellStateOwner = null;
+    setSaverShellState(false);
+  }
+  if (run.saverModeOwner === owner) {
+    run.saverModeOwner = null;
+    exitSaverMode();
+  }
   removePointerDismiss();
   run.active = false;
   run.activeId = null;
   run.isPreview = false;
   run.movedSincePicked = 0;
   run.dismissedAt = performance.now();
-  screensaverActive.set(false);
+  if (run.activePropertyOwner === owner) {
+    run.activePropertyOwner = null;
+    screensaverActive.set(false);
+  }
 
   // Keep the keyboard shield installed for a brief guard window so the
   // keystroke/click that woke the saver can't ALSO trigger a shortcut.
   if (run.guardTimer) clearTimeout(run.guardTimer);
-  run.guardTimer = setTimeout(() => {
-    run.guardTimer = null;
+  const shieldReceipt = run.keyboardShieldReceipt;
+  const guardOwner = {};
+  run.keyboardShieldOwner = shieldReceipt?.current() ? guardOwner : null;
+  let timer: ReturnType<typeof setTimeout>;
+  timer = setTimeout(() => {
+    if (run.guardTimer === timer) run.guardTimer = null;
     if (run.active) return; // re-armed during the guard window
-    if (run.keyHandlerOff) {
-      run.keyHandlerOff();
-      run.keyHandlerOff = null;
-    }
+    if (
+      !shieldReceipt ||
+      run.keyboardShieldReceipt !== shieldReceipt ||
+      run.keyboardShieldOwner !== guardOwner
+    )
+      return;
+    run.keyboardShieldReceipt = null;
+    run.keyboardShieldOwner = null;
+    shieldReceipt.release();
   }, DISMISS_GUARD_MS);
+  run.guardTimer = timer;
 
   if (wasPreview) {
     // Reopen the saver config window. Lazy import to avoid a hard dependency

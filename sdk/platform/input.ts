@@ -9,6 +9,7 @@ import type {
   PointerStreamCtl,
   PointerStreamOpts,
 } from "./renderer/pointer-stream-contract.ts";
+import type { KeyInputContext } from "./keyboard.ts";
 
 export type Dispose = () => void;
 export type {
@@ -42,8 +43,35 @@ export interface KeySample {
   consume(): void;
 }
 
+/** Observations of actual host input, before focused-control routing. */
+export interface InputObservers {
+  onUserActivity(callback: () => void): Dispose;
+  onIdleResetActivity(callback: () => void): Dispose;
+  onAwarenessActivity(callback: () => void): Dispose;
+  onGlobalKeys(callback: (sample: KeySample) => void): Dispose;
+  onWindowBlur(callback: () => void): Dispose;
+  onGlobalPointerPosition(
+    callback: (position: { readonly x: number; readonly y: number }) => void,
+  ): Dispose;
+  isAppInputCaptured(): boolean;
+}
+let inputObservers: InputObservers | null = null;
+export function bindInputObservers(host: InputObservers): Dispose {
+  if (inputObservers) throw new Error("Input observers are already bound");
+  inputObservers = host;
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    if (inputObservers === host) inputObservers = null;
+  };
+}
+
 export function eventInText(event: Event): boolean {
-  const target = event.composedPath()[0] ?? event.target;
+  return targetInText(event.composedPath()[0] ?? event.target);
+}
+
+function targetInText(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   if (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT") {
     return true;
@@ -54,13 +82,35 @@ export function eventInText(event: Event): boolean {
 /** A textarea or a contentEditable host (CodeMirror, the rich-text editor):
  *  somewhere Enter inserts a line. */
 export function eventInMultilineText(event: Event): boolean {
-  const target = event.composedPath()[0] ?? event.target;
+  return targetInMultilineText(event.composedPath()[0] ?? event.target);
+}
+
+function targetInMultilineText(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   if (target.tagName === "TEXTAREA") return true;
   return target instanceof HTMLElement && target.isContentEditable;
 }
 
-export function keySampleFrom(event: KeyboardEvent, kind: "down" | "up"): KeySample {
+/** Resolve browser target context from the one path captured for initial routing. */
+export function keyContextFromPath(
+  event: KeyboardEvent,
+  path: readonly EventTarget[],
+): KeyInputContext {
+  return Object.freeze({
+    inText: targetInText(path[0] ?? event.target),
+    inMultilineText: targetInMultilineText(path[0] ?? event.target),
+    inLocalControl: path.some(
+      (node) => node instanceof Element && node.hasAttribute("data-yore-local-keys"),
+    ),
+  });
+}
+
+/** Convert one native transition using context already selected by its owner. */
+export function keySampleWithContextFrom(
+  event: KeyboardEvent,
+  kind: "down" | "up",
+  context: KeyInputContext,
+): KeySample {
   return {
     kind,
     key: event.key,
@@ -72,11 +122,7 @@ export function keySampleFrom(event: KeyboardEvent, kind: "down" | "up"): KeySam
     alt: event.altKey,
     ctrl: event.ctrlKey,
     meta: event.metaKey,
-    inText: eventInText(event),
-    inMultilineText: eventInMultilineText(event),
-    inLocalControl: event
-      .composedPath()
-      .some((node) => node instanceof Element && node.hasAttribute("data-yore-local-keys")),
+    ...context,
     composing: event.isComposing,
     preventDefault: () => event.preventDefault(),
     stopPropagation: () => event.stopPropagation(),
@@ -85,6 +131,11 @@ export function keySampleFrom(event: KeyboardEvent, kind: "down" | "up"): KeySam
       event.stopPropagation();
     },
   };
+}
+
+export function keySampleFrom(event: KeyboardEvent, kind: "down" | "up"): KeySample {
+  const path = event.composedPath();
+  return keySampleWithContextFrom(event, kind, keyContextFromPath(event, path));
 }
 
 function overInteractiveChrome(event: Event): boolean {
@@ -137,6 +188,7 @@ const NOOP_STREAM_CTL: PointerStreamCtl = { capture: () => {} };
 
 /** Observe all key transitions, regardless of which app element has focus. */
 export function onGlobalKeys(fn: (sample: KeySample) => void): Dispose {
+  if (inputObservers) return inputObservers.onGlobalKeys(fn);
   if (typeof window === "undefined") return () => {};
   const down = (event: Event) => fn(keySampleFrom(event as KeyboardEvent, "down"));
   const up = (event: Event) => fn(keySampleFrom(event as KeyboardEvent, "up"));
@@ -190,6 +242,7 @@ export function onGlobalPointerStream(opts: PointerStreamOpts): Dispose {
 
 /** Fires when the browser window loses focus, allowing held input to reset. */
 export function onWindowBlur(fn: () => void): Dispose {
+  if (inputObservers) return inputObservers.onWindowBlur(fn);
   if (typeof window === "undefined") return () => {};
   window.addEventListener("blur", fn);
   return () => window.removeEventListener("blur", fn);
@@ -199,6 +252,7 @@ export function onWindowBlur(fn: () => void): Dispose {
 export function onGlobalPointerPosition(
   handler: (position: { readonly x: number; readonly y: number }) => void,
 ): Dispose {
+  if (inputObservers) return inputObservers.onGlobalPointerPosition(handler);
   // No page (a headless test importing a module that tracks the pointer): nothing moves.
   if (typeof window === "undefined") return () => {};
   const track = (event: PointerEvent) => handler({ x: event.clientX, y: event.clientY });
@@ -213,6 +267,7 @@ export function onGlobalPointerPosition(
 
 /** Observe broad keyboard/pointer activity for session-idle policy. */
 export function onUserActivity(handler: () => void): Dispose {
+  if (inputObservers) return inputObservers.onUserActivity(handler);
   if (typeof document === "undefined") return () => {};
   const options: AddEventListenerOptions = { passive: true };
   document.addEventListener("mousemove", handler, options);
@@ -225,6 +280,7 @@ export function onUserActivity(handler: () => void): Dispose {
 
 /** Observe the full set of user actions that reset the shell idle timer. */
 export function onIdleResetActivity(handler: () => void): Dispose {
+  if (inputObservers) return inputObservers.onIdleResetActivity(handler);
   if (typeof window === "undefined") return () => {};
   const options: AddEventListenerOptions = { capture: true, passive: true };
   const types = ["pointermove", "pointerdown", "wheel", "touchstart", "keydown"] as const;
@@ -236,6 +292,7 @@ export function onIdleResetActivity(handler: () => void): Dispose {
 
 /** Observe the shell's click, typing, scroll, and touch activity. */
 export function onAwarenessActivity(handler: () => void): Dispose {
+  if (inputObservers) return inputObservers.onAwarenessActivity(handler);
   if (typeof document === "undefined") return () => {};
   const options: AddEventListenerOptions = { passive: true };
   const types = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
@@ -283,6 +340,7 @@ export function onContextMenuShield(shouldBlock: () => boolean): Dispose {
 
 /** Whether a renderer-owned application surface currently owns keyboard input. */
 export function isAppInputCaptured(): boolean {
+  if (inputObservers) return inputObservers.isAppInputCaptured();
   if (typeof document === "undefined") return false;
   if (document.pointerLockElement) return true;
   const host = document.activeElement;

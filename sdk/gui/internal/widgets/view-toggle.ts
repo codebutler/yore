@@ -17,6 +17,12 @@ export interface ViewToggleOption<T extends string> {
   readonly label: string;
 }
 
+/** The usual pair: a list view and an icon view. */
+const LIST_AND_ICONS: readonly ViewToggleOption<string>[] = [
+  { value: "list", icon: "bulletlist", label: "List view" },
+  { value: "icons", icon: "grid-2x2", label: "Icon view" },
+];
+
 /**
  * The bordered pair (or row) of icon buttons that switches a list between
  * views — list and icons. Its `value` is the selected view's; a click changes
@@ -39,8 +45,12 @@ export class ViewToggle<T extends string = string> extends Box {
   readonly #current;
   readonly #changeCallbacks: Array<(value: T) => void> = [];
 
-  /** Makes the toggle over `options`, the first selected. */
-  constructor(options: readonly ViewToggleOption<NoInfer<T>>[] = []) {
+  /** Makes the toggle over `options` (List and Icons when none are given), the first selected. */
+  constructor(
+    options: readonly ViewToggleOption<NoInfer<T>>[] = LIST_AND_ICONS as readonly ViewToggleOption<
+      NoInfer<T>
+    >[],
+  ) {
     super();
     const current = signal<T>((options[0]?.value ?? "") as T);
     this.#current = current;

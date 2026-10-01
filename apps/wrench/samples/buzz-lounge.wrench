@@ -44,7 +44,6 @@ forms:
         height: 30
         tabIndex: 2
         props:
-          value: ""
           placeholder: Say something (/me for an action)
       - id: c_send
         type: Button

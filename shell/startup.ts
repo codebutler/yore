@@ -14,7 +14,7 @@ import { list as vfsList, mkdir as vfsMkdir } from "../sdk/system/files.ts";
 import { openEntry, type OpenableEntry } from "../sdk/system/files/internal/file-opener.ts";
 import { welcomeSuppressed } from "../sdk/system/environment/internal/boot-flags.ts";
 
-// js/vfs's mkdir signature is mid-conversion (required opts) — retype to
+// sdk/system/files/internal's mkdir signature is mid-conversion (required opts) — retype to
 // the intended optional-opts contract.
 const mkdir = vfsMkdir as (path: string, opts?: { icon?: unknown }) => Promise<unknown>;
 

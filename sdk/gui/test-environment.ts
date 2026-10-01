@@ -1,3 +1,7 @@
+import type {
+  WindowFrameAuthoredGeometry,
+  WindowFrameLength,
+} from "../platform/renderer/window-frame-contract.ts";
 import { RecordingRenderer } from "./widget-kernel.ts";
 import { UiEnvironment } from "../platform/ui-environment.ts";
 import { ManualUiScheduler } from "../platform/ui-scheduler.ts";
@@ -36,4 +40,49 @@ export function recordingEnvironment(width = 320, reducedMotion = true) {
     },
   );
   return { environment, renderer, scheduler, keyboard, links };
+}
+
+/** Recording host with explicit window geometry for lifecycle/composition tests.
+ * This models geometry commands, not browser chrome or retained text layout. */
+export function recordingWindowEnvironment(width = 320, height = 240) {
+  const host = recordingEnvironment(width);
+  const original = host.renderer.command.bind(host.renderer);
+  const geometry = new WeakMap<object, Map<number, WindowFrameAuthoredGeometry>>();
+  const pixels = (value: WindowFrameLength, extent: number, initial: number): number =>
+    value === null ? initial : typeof value === "number" ? value : (extent * value.value) / 100;
+  host.renderer.command = (tree, command) => {
+    const result = original(tree, command);
+    if (command.type !== "window-frame" || result.type !== "none") return result;
+    let windows = geometry.get(tree);
+    if (!windows) geometry.set(tree, (windows = new Map()));
+    const current = windows.get(command.id) ?? {
+      left: null,
+      top: null,
+      width: null,
+      height: null,
+      zIndex: null,
+    };
+    const operation = command.command;
+    if (operation.type === "set-geometry")
+      windows.set(command.id, { ...current, ...operation.geometry });
+    if (operation.type === "set-body-size")
+      windows.set(command.id, { ...current, width: operation.width, height: operation.height });
+    if (operation.type === "read-authored-geometry")
+      return { type: "window-frame", result: { type: "authored-geometry", geometry: current } };
+    if (operation.type === "read-frame")
+      return {
+        type: "window-frame",
+        result: {
+          type: "frame",
+          frame: {
+            left: pixels(current.left, width, 0),
+            top: pixels(current.top, height, 0),
+            width: pixels(current.width, width, width),
+            height: pixels(current.height, height, height),
+          },
+        },
+      };
+    return result;
+  };
+  return host;
 }

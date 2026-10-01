@@ -54,14 +54,16 @@ test("the prelude compiles with the stdlib, with zero errors", async () => {
 const SAMPLES = ASSERT_BOOT_TIME ? 5 : 1;
 test(`stdlib + prelude: worker boot within ${BOOT_BUDGET_MS} ms`, async () => {
   const source = library();
+  // Each sample starts once the last one's worker has exited (bindings.test.ts).
   const boot = async (thread: "main" | "worker") => {
-    if (ASSERT_BOOT_TIME) (await createVM({ stdlib: true, thread, library: source })).dispose();
+    if (ASSERT_BOOT_TIME)
+      await (await createVM({ stdlib: true, thread, library: source })).dispose();
     const times: number[] = [];
     for (let i = 0; i < SAMPLES; i++) {
       const t0 = performance.now();
       const vm = await createVM({ stdlib: true, thread, library: source });
       times.push(performance.now() - t0);
-      vm.dispose();
+      await vm.dispose();
     }
     return times.sort((a, b) => a - b)[Math.floor(SAMPLES / 2)]!;
   };

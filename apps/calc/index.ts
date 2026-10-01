@@ -3,12 +3,14 @@
 // verbs live in ./scripting.ts. Each window's build returns its engine, which
 // toolkitApp tracks so active() and the verbs reach the focused one.
 
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { Engine } from "./engine.ts";
 import { CALC_FRAME_OPTIONS, mountCalc } from "./view.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   return toolkitApp(
+    context,
     {
       app: "calc",
       title: CALC_FRAME_OPTIONS.name,

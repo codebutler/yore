@@ -3,6 +3,7 @@
 // domain model, chirp-window.ts is the small DOM driver for the media
 // <input> + @mention popover.
 
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
 import * as tray from "../../sdk/system/tray.ts";
@@ -20,7 +21,7 @@ import { buildChirpView, type ChirpViewHandle } from "./view.ts";
 const APP_ID = "chirp";
 const TRAY_ID = "chirp";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   const store = createChirpStore();
   const cleanups: Array<() => void> = [];
   let netStarted = false;
@@ -63,6 +64,7 @@ export function create() {
   }
 
   const app = toolkitApp<ChirpViewHandle>(
+    context,
     {
       app: APP_ID,
       title: "Chirp",

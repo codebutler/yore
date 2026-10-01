@@ -13,8 +13,8 @@ import { Widget } from "./widget.ts";
 export interface SurfaceOptions {
   /** Seal its content off from the page (true by default). */
   readonly shadow?: boolean;
-  /** A renderer role: "context-menu" marks a menu's surface. */
-  readonly marker?: "context-menu";
+  /** Stable compatibility marker for a renderer-owned surface role. */
+  readonly marker?: "context-menu" | "desktop";
 }
 
 /**

@@ -98,6 +98,10 @@ export const membersFileTile = (o: M.FileTile): ClassImpl<typeof D.FileTile> => 
     props: { ...base.props },
     methods: {
       ...base.methods,
+      title: (a, _c) => {
+        o.title(a.text);
+      },
+      getTitle: (_a, _c) => o.getTitle(),
       spec: (a, _c) => {
         o.spec(
           a.value == null

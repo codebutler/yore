@@ -1,7 +1,13 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
-const files = ["context-menu.ts", "task-buttons.ts", "task-preview.ts", "window-identity.ts"];
+const files = [
+  "context-menu.ts",
+  "task-buttons.ts",
+  "task-buttons-instance.ts",
+  "task-preview.ts",
+  "window-identity.ts",
+];
 const root = new URL(".", import.meta.url);
 
 test("taskbar window views use semantic values instead of native window storage", () => {
@@ -11,7 +17,7 @@ test("taskbar window views use semantic values instead of native window storage"
     expect(source).not.toMatch(/MutationObserver|\bdocument\b|matchMedia|HTMLCanvasElement/);
     expect(source).not.toMatch(/requestAnimationFrame|cancelAnimationFrame|:\s*unknown\b/);
   }
-  const buttons = readFileSync(new URL("task-buttons.ts", root), "utf8");
+  const buttons = readFileSync(new URL("task-buttons-instance.ts", root), "utf8");
   expect(buttons).toContain("listSemanticWindows");
   expect(buttons).toContain("frameState()");
   const preview = readFileSync(new URL("task-preview.ts", root), "utf8");

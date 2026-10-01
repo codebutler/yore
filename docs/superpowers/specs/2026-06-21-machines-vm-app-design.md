@@ -169,7 +169,7 @@ keeping its runtime vendored. The shape to copy:
   add progress UI or serve a VFS image), use the same scoped `window.fetch`
   shim WASM-4 uses around the boot call, restored immediately after.
 - `index.js` / the v86 backend carry a top-of-file comment pointing at this
-  precedent (the way `js/apps/retro/player.js` documents its opposite,
+  precedent (the way `apps/retro/player.js` documents its opposite,
   block-all-remote policy).
 
 **The one real unknown — copy.sh's headers.** WASM-4 works because wasm4.org is

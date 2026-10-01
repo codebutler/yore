@@ -19,6 +19,9 @@ test("every entry is `Name` or `Class.member` (with `*`), listed once, with a re
 test("the lists hold exactly what was ruled out of Wren, and nothing more", () => {
   expect(AFTER_RELEASE.map((x) => x.entry)).toEqual(["SlideObjectView", "SlidePaintLayer"]);
   expect(TS_ONLY.map((x) => x.entry)).toEqual([
+    "GlyphComposite.pixels",
+    "WindowFrameAppearance.iconPixels",
+    "Window.setIconPixels",
     "RichTextEditor.onPaste",
     "RichTextEditor.onLinkClick",
     "RichTextEditor.onCustomLinkPolicy",

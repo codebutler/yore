@@ -1,3 +1,5 @@
+import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
+import { beforeEach as beforeStorageTest, afterEach as afterStorageTest } from "bun:test";
 import { describe, expect, test, beforeEach } from "bun:test";
 import {
   DEFAULT_PREFS,
@@ -9,37 +11,16 @@ import {
   type ExecutorPrefs,
 } from "./settings.ts";
 
-// settings.ts reads globalThis.localStorage via a structural cast. Bun has
-// no DOM storage by default — install a tiny in-memory stand-in so each
-// test starts clean and doesn't leak into the next.
-function installMemoryStorage(): Map<string, string> {
-  const store = new Map<string, string>();
-  (globalThis as { localStorage: Storage }).localStorage = {
-    get length() {
-      return store.size;
-    },
-    clear() {
-      store.clear();
-    },
-    getItem(k: string) {
-      return store.has(k) ? store.get(k)! : null;
-    },
-    setItem(k: string, v: string) {
-      store.set(k, String(v));
-    },
-    removeItem(k: string) {
-      store.delete(k);
-    },
-    key() {
-      return null;
-    },
-  };
-  return store;
-}
-
-beforeEach(() => {
-  installMemoryStorage();
+const store = new Map<string, string>();
+let releaseStorage = () => {};
+beforeStorageTest(() => {
+  releaseStorage = bindTestStorage(store);
 });
+afterStorageTest(() => {
+  releaseStorage();
+});
+
+beforeEach(() => store.clear());
 
 describe("executor decorations", () => {
   test("defaults to frameless", () => {

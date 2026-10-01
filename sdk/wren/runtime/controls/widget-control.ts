@@ -564,7 +564,10 @@ export function widgetControlType(design: DesignerControl): ControlType {
       const named = design.slots.find((s) => s.name === name && s.via.kind !== "keyed");
       if (named?.via.kind === "constructor") {
         const field = members[named.via.param];
-        return field instanceof Toolkit.Widget ? field : null;
+        if (!(field instanceof Toolkit.Widget)) return null;
+        // Placed children sit at Left/Top in it.
+        made.set(name, field.relative());
+        return field;
       }
       const box = slotBox(named?.via.kind !== "setter");
       if (named?.via.kind === "setter") call(named.via.member, [box]);

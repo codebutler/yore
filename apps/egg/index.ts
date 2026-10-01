@@ -1,4 +1,5 @@
 import { Menu } from "../../sdk/gui/toolkit.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Egg — a virtual pet you raise from an egg, on the sdk/gui toolkit. DOM-free
 // lifecycle (the no-DOM gate): windowing goes through toolkitApp; the whole
@@ -19,8 +20,9 @@ import { buildEggView, type EggView } from "./view.ts";
 
 const TRAY_ID = "egg";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   const app = toolkitApp<EggView>(
+    context,
     {
       app: "egg",
       title: "Egg",

@@ -27,7 +27,7 @@ No JSX, virtual DOM, render loop, or custom layout engine is introduced.
 ## 2. Layering and dependencies
 
 ```text
-js/** and js/apps/**
+js/** and apps/**
   views, application state, commands, window/application policy
                          |
                          v

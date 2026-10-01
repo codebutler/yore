@@ -221,6 +221,18 @@ class FileTile is Span {
   // A tile named `title`, with the glyph `spec` (a plain file's when null).
   construct new(title as String, spec as String or GlyphComposite, badges as FileTileBadges)
 
+  // The file's name, under its glyph.
+  title as String
+
+  // The file's name, under its glyph.
+  title=(value as String)
+
+  // The file's name, under its glyph.
+  title(text as String) as FileTile
+
+  // The file's name.
+  getTitle() as String
+
   // A better glyph, once the file's content type is known.
   spec() as FileTile
 

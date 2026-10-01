@@ -55,7 +55,6 @@ forms:
         handlers:
           KeyDown: personNameKeyDown
         props:
-          value: ""
           heightSizing: fill
           tooltip: A name, then Enter
           widthSizing: fill
@@ -176,7 +175,6 @@ forms:
         tabIndex: 14
         parent: c_itemrow
         props:
-          value: ""
           heightSizing: fill
           tooltip: What it was
           widthSizing: fill
@@ -188,7 +186,6 @@ forms:
         tabIndex: 15
         parent: c_itemrow
         props:
-          value: ""
           textAlign: right
           tooltip: How much, like 12.50
       - id: c_splitmode
@@ -211,7 +208,6 @@ forms:
         tabIndex: 17
         parent: c_itemrow
         props:
-          value: ""
           enabled: false
           tooltip: Shares or amounts per person
       - id: c_additembutton
@@ -265,7 +261,6 @@ forms:
         handlers:
           Input: settingsChanged
         props:
-          value: ""
           textAlign: right
       - id: c_taxmode
         type: ComboBox
@@ -342,7 +337,6 @@ forms:
         handlers:
           Input: settingsChanged
         props:
-          value: ""
           enabled: false
           textAlign: right
       - id: c_tipaftertax

@@ -623,3 +623,242 @@ test("verticalAlignment places a block box's own text and its children", () => {
     layout.dispose();
   }
 });
+
+test("positioned roots resolve trailing insets, percentages and stretch against the live host", () => {
+  const root = new Box().layout({
+    position: "fixed",
+    width: { unit: "percent", value: 50 },
+    height: { unit: "px", value: 28 },
+    right: { unit: "percent", value: 10 },
+    bottom: { unit: "px", value: 0 },
+  });
+  const child = new Box().w(10).h(10);
+  root.child(child);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    expect(layout.get(root.id).rect).toMatchObject({ left: 128, top: 452, width: 160, height: 28 });
+    expect(layout.get(child.id).rect).toMatchObject({ left: 128, top: 452 });
+    const resized = {
+      ...environment,
+      metrics: { ...environment.metrics, containingWidth: 1000, containingHeight: 720 },
+    };
+    layout.flush(scene, resized);
+    expect(layout.get(root.id).rect).toMatchObject({ left: 400, top: 692, width: 500, height: 28 });
+    scene.apply([
+      {
+        type: "layout",
+        id: root.id,
+        changes: {
+          width: undefined,
+          height: undefined,
+          position: "absolute",
+          left: { unit: "percent", value: 10 },
+          right: { unit: "percent", value: 20 },
+          top: { unit: "percent", value: 25 },
+          bottom: { unit: "percent", value: 10 },
+        },
+      },
+    ]);
+    layout.flush(scene, resized);
+    expect(layout.get(root.id).rect).toMatchObject({
+      left: 100,
+      top: 180,
+      width: 700,
+      height: 468,
+    });
+    layout.flush(scene, environment);
+    expect(layout.get(root.id).rect).toMatchObject({ left: 32, top: 120, width: 224, height: 312 });
+    scene.apply([
+      {
+        type: "layout",
+        id: root.id,
+        changes: {
+          position: "relative",
+          left: undefined,
+          right: undefined,
+          top: undefined,
+          bottom: undefined,
+        },
+      },
+    ]);
+    layout.flush(scene, environment);
+    expect(layout.get(root.id).rect).toMatchObject({ left: 0, top: 0, width: 10, height: 10 });
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});
+
+test("row text flex items realize content minima while authored constraints remain authoritative", () => {
+  const rows = [
+    { name: "automatic", label: new Label("long word").grow(), width: 40 },
+    { name: "explicit zero", label: new Label("long word").grow().minW(0), width: 20 },
+    { name: "explicit minimum", label: new Label("long word").grow().minW(12), width: 20 },
+    { name: "specified width", label: new Label("long word").grow().w(15), width: 20 },
+    { name: "maximum", label: new Label("long word").grow().maxW(15), width: 15 },
+    {
+      name: "hidden overflow",
+      label: new Label("long word").grow().layout({ overflowX: "hidden" }),
+      width: 20,
+    },
+    {
+      name: "auto overflow",
+      label: new Label("long word").grow().layout({ overflowX: "auto" }),
+      width: 20,
+    },
+    {
+      name: "scroll overflow",
+      label: new Label("long word").grow().layout({ overflowX: "scroll" }),
+      width: 20,
+    },
+    {
+      name: "computed scroll overflow",
+      label: new Label("long word").grow().layout({ overflowY: "auto" }),
+      width: 20,
+    },
+  ];
+  const root = new Column().children(
+    rows.map(({ label }) => new Box().flexRow().w(20).child(label)),
+  );
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, {
+      ...environment,
+      intrinsicText: () => ({ minWidth: 40, maxWidth: 90 }),
+    });
+    for (const { name, label, width } of rows) {
+      expect({ name, width: layout.get(label.id).rect.width }).toEqual({ name, width });
+    }
+    expect(scene.get(rows[0].label.id).state.layout.minWidth).toBeUndefined();
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});
+
+test("automatic text minima include border-box edges but not content-box edges", () => {
+  const border = new Label("word").grow().boxBorder().padX(5).border({ token: "foreground" }, 1);
+  const content = new Label("word")
+    .grow()
+    .layout({ boxSizing: "content-box" })
+    .padX(5)
+    .border({ token: "foreground" }, 1);
+  const root = new Column().children(
+    [border, content].map((label) => new Box().flexRow().w(20).child(label)),
+  );
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, { ...environment, intrinsicText: () => ({ minWidth: 40, maxWidth: 40 }) });
+    expect(layout.get(border.id).rect.width).toBe(52);
+    expect(layout.get(content.id).rect.width).toBe(52);
+    expect(layout.get(border.id).contentRect.width).toBe(40);
+    expect(layout.get(content.id).contentRect.width).toBe(40);
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});
+
+test("text intrinsic minima reuse leaf identity and update for text, typography and styled ranges", () => {
+  const label = new Label("word").grow();
+  const root = new Box().flexRow().w(20).child(label);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  let calls = 0;
+  const shapedEnvironment: SceneLayoutEnvironment = {
+    ...environment,
+    intrinsicText: (value, style, styled) => {
+      calls++;
+      const minWidth = value.length * Number(style.size) * (styled?.ranges[0]?.format.scale ?? 1);
+      return { minWidth, maxWidth: minWidth };
+    },
+  };
+  try {
+    layout.flush(scene, shapedEnvironment);
+    expect(calls).toBe(1);
+    expect(layout.get(label.id).rect.width).toBe(80);
+    layout.flush(scene, shapedEnvironment);
+    expect(calls).toBe(1);
+    scene.apply([{ type: "content", id: label.id, changes: { text: "longer" } }]);
+    layout.flush(scene, shapedEnvironment);
+    expect(calls).toBe(2);
+    expect(layout.get(label.id).rect.width).toBe(120);
+    scene.apply([{ type: "paint", id: label.id, changes: { typography: { size: 10 } } }]);
+    layout.flush(scene, shapedEnvironment);
+    expect(calls).toBe(3);
+    expect(layout.get(label.id).rect.width).toBe(60);
+    scene.apply([
+      {
+        type: "content",
+        id: label.id,
+        changes: {
+          styledText: {
+            text: "longer",
+            ranges: [{ start: 0, end: 6, format: { scale: 2 } }],
+            links: [],
+          },
+        },
+      },
+    ]);
+    layout.flush(scene, shapedEnvironment);
+    expect(calls).toBe(4);
+    expect(layout.get(label.id).rect.width).toBe(120);
+    scene.apply([
+      { type: "layout", id: label.id, changes: { minWidth: { unit: "px", value: 0 } } },
+    ]);
+    layout.flush(scene, shapedEnvironment);
+    expect(calls).toBe(4);
+    expect(layout.get(label.id).rect.width).toBe(20);
+    scene.apply([{ type: "layout", id: label.id, changes: { minWidth: undefined } }]);
+    layout.flush(scene, shapedEnvironment);
+    expect(calls).toBe(4);
+    expect(layout.get(label.id).rect.width).toBe(120);
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});
+
+test("hidden ancestors suppress intrinsic and aligned text placement until shown", () => {
+  const row = new Box().flexRow().text("row words");
+  const column = new Box().flexCol().text("column words");
+  const aligned = new Box().layout({ verticalAlignment: "middle" }).text("aligned words");
+  const parent = new Box().flexRow().w(300).h(50).hidden().children([row, column, aligned]);
+  const root = new Column().child(parent);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  const calls: string[] = [];
+  const measuredEnvironment: SceneLayoutEnvironment = {
+    ...environment,
+    intrinsicText: (value) => {
+      calls.push(value);
+      return { minWidth: 30, maxWidth: 100 };
+    },
+    measureText: (value, style, width) => {
+      calls.push(value);
+      return environment.measureText(value, style, width);
+    },
+  };
+  try {
+    layout.flush(scene, measuredEnvironment);
+    expect(calls).toEqual([]);
+    for (const child of [row, column, aligned]) {
+      expect(layout.get(child.id).rect).toMatchObject({ width: 0, height: 0 });
+      expect(layout.get(child.id).textRect).toBeUndefined();
+    }
+    scene.apply([{ type: "layout", id: parent.id, changes: { hidden: false } }]);
+    layout.flush(scene, measuredEnvironment);
+    for (const child of [row, column, aligned]) {
+      expect(layout.get(child.id).rect.width).toBeGreaterThan(0);
+      expect(layout.get(child.id).textRect).toBeDefined();
+    }
+    expect(new Set(calls)).toEqual(new Set(["row words", "column words", "aligned words"]));
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});

@@ -195,6 +195,12 @@ export interface WineExports {
   guest_alloc?(size: number): number;
   get_image_base?(): number;
   get_guest_base?(): number;
+  /** Turn USER trace categories on (1 = non-client/system commands, 2 = menus). */
+  set_user_trace?(mask: number): void;
+  /** The icon Win98's taskbar would show for a window (small, big, class), 0 if none drawable. */
+  window_shell_icon?(hwnd: number): number;
+  /** Rasterize an HICON to size×size straight RGBA at wasm address `dst`; 0 on failure. */
+  icon_rasterize_rgba?(hIcon: number, size: number, dst: number): number;
 }
 
 /** HTCLIENT — do_nchittest's "inside the client area" answer. */

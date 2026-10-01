@@ -2,6 +2,8 @@
 // shows; the renderer draws that document's pages into it.
 
 import { Widget } from "./widget.ts";
+import { EmptyNote } from "./empty-note.ts";
+import { effect, signal, type ReadSignal } from "../../../std/signal.ts";
 import type { PdfPages } from "./pdf-pages.ts";
 
 /**
@@ -26,7 +28,12 @@ import type { PdfPages } from "./pdf-pages.ts";
  * @wren-category Content
  */
 export class PdfThumbnails extends Widget {
-  #pages: PdfPages | null = null;
+  readonly #source = signal<PdfPages | null>(null);
+  /** "No document" while its PdfPages has none open (or it has none). */
+  readonly #emptyNote = new EmptyNote(
+    () => !this.#source.get()?.hasDocument(),
+    (note) => this.relative().child(note),
+  );
 
   /** A strip of thumbnails showing no pages yet. */
   constructor() {
@@ -37,12 +44,33 @@ export class PdfThumbnails extends Widget {
 
   /** Shows the pages of a `PdfPages` (null: none). */
   pages(pages: PdfPages | null): this {
-    this.#pages = pages;
+    this.#source.set(pages);
     return this.content({ pdfThumbnails: { pages: pages?.id ?? null } });
   }
 
   /** The `PdfPages` whose pages it shows. */
   getPages(): PdfPages | null {
-    return this.#pages;
+    return this.#source.get();
+  }
+
+  /**
+   * The note shown while it has no document ("" shows none).
+   *
+   * @wren-design label=Empty_Text
+   * @wren-default "No document"
+   */
+  empty(text: string): this {
+    this.#emptyNote.set(text);
+    return this;
+  }
+
+  /** The note shown while it has no document. */
+  getEmpty(): string {
+    return this.#emptyNote.get();
+  }
+
+  /** Follows a signal of the note shown while it has no document (see `empty`). */
+  bindEmpty(text: ReadSignal<string>): this {
+    return this.own(effect(() => this.empty(text.get())));
   }
 }

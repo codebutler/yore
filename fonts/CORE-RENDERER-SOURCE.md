@@ -9,8 +9,9 @@ this document does not claim to reconstruct those exact historical responses.
 | Roles | Asset | Embedded family/version | License notice |
 | --- | --- | --- | --- |
 | UI primary; display secondary | `gf-22.woff2` | VT323, Version 2.000 | `licenses/VT323-OFL.txt` |
-| Monospace primary | `MonaspaceKryptonVar.woff2` | Monaspace Krypton Var, Version 1.400 | `licenses/Monaspace-OFL.txt` |
+| Monospace primary; UI/display geometric-symbol fallback | `MonaspaceKryptonVar.woff2` | Monaspace Krypton Var, Version 1.400 | `licenses/Monaspace-OFL.txt` |
 | Display primary | `gf-02.woff2` | Bitcount Single Ink, Version 1.002 | `licenses/Bitcount-Single-Ink-OFL.txt` |
+| Technical (shell hostname) primary | `gf-19.woff2` | Share Tech Mono, Version 1.003 | `licenses/Share-Tech-Mono-OFL.txt` |
 | UI, monospace and display symbol fallback | `NotoSansSymbols-Regular.ttf` | Noto Sans Symbols, Version 2.003 | `licenses/Noto-Sans-Symbols-OFL.txt` |
 
 `core-renderer-metadata.json` records SHA-256 and the embedded OpenType name
@@ -78,3 +79,14 @@ matching license notices, record new metadata/hashes, and rerun geometry and tex
 raster comparisons. Replacing only the canvas face would invalidate the shared
 layout contract. This inventory covers the core renderer faces, not every
 font mirrored in this directory.
+
+The UI and display stacks append the already-vendored Krypton face after Noto
+Sans Symbols for geometric symbols such as U+25B8 (the Start menu submenu
+arrow). FontTools inspection of all vendored faces found that character only
+in Krypton. Existing primary and symbol fallback order is unchanged; the DOM
+and other hosts derive this same ordering from `CORE_FONT_ASSETS`.
+
+Share Tech Mono is another existing Google Fonts subset from the original
+CSS import; its original subset response URL was not recorded. Its complete
+OFL notice is copied from https://raw.githubusercontent.com/google/fonts/main/ofl/sharetechmono/OFL.txt.
+The technical role uses the browser's existing Share Tech Mono → VT323 order.

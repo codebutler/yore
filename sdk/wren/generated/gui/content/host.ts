@@ -670,6 +670,11 @@ export const membersPdfPages = (o: M.PdfPages): ClassImpl<typeof D.PdfPages> => 
       close: (_a, _c) => {
         o.close();
       },
+      hasDocument: (_a, _c) => o.hasDocument(),
+      empty: (a, _c) => {
+        o.empty(a.text);
+      },
+      getEmpty: (_a, _c) => o.getEmpty(),
       password: (a, _c) => {
         o.password(a.value);
       },
@@ -751,6 +756,10 @@ export const membersPdfThumbnails = (o: M.PdfThumbnails): ClassImpl<typeof D.Pdf
         const r = o.getPages();
         return r == null ? null : wrapPdfPages.wrap(r);
       },
+      empty: (a, _c) => {
+        o.empty(a.text);
+      },
+      getEmpty: (_a, _c) => o.getEmpty(),
     },
     events: { ...base.events },
   };

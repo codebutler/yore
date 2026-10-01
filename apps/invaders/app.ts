@@ -1,6 +1,7 @@
 // Invaders windowed entry. The game is composed from the shared toolkit
 // shell and hosted by the semantic application Window.
 
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildToyShell, makeWindowedHost } from "../../sdk/lib/toy-shell.ts";
 import type {
@@ -22,10 +23,11 @@ interface InvadersWindow {
   lives: Span;
 }
 
-export function create() {
+export function create(context: AppFactoryContext) {
   let app: ReturnType<typeof toolkitApp<InvadersWindow>>;
 
   app = toolkitApp(
+    context,
     {
       app: APP_ID,
       title: TITLE,

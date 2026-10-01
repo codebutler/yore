@@ -7,7 +7,8 @@
 // Under internal/: not public API, and never read by the Wren binding
 // generator (.claude/rules/wren.md § One public API).
 
-import { createVfsBroadcast } from "./broadcast.ts";
+import { createVfsBroadcast, type VfsBroadcastChannel } from "./broadcast.ts";
+import { invalidateFileSystem } from "./files-binding.ts";
 import type { FileChange } from "../../files.ts";
 
 // Bivariance hack: listeners annotated with narrower event shapes at their
@@ -15,10 +16,23 @@ import type { FileChange } from "../../files.ts";
 type Listener = { fire(change: FileChange): unknown }["fire"];
 
 const listeners = new Set<{ prefix: string; fn: Listener }>();
-const postBroadcast = createVfsBroadcast(
-  typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("yore-vfs"),
-  (event) => notifyChange(event.path, event, true),
-);
+let broadcast: ReturnType<typeof createVfsBroadcast> | null = null;
+
+/** Browser filesystem composition owns cross-tab transport. Importing change
+ * policy never creates a host resource; instance VFSes own their own transport. */
+export function installChangeBroadcast(channel: VfsBroadcastChannel | null): () => void {
+  if (broadcast) {
+    channel?.close();
+    throw new Error("VFS change broadcast is already installed");
+  }
+  const owner = createVfsBroadcast(channel, (event) => notifyChange(event.path, event, true));
+  broadcast = owner;
+  return () => {
+    if (broadcast !== owner) return;
+    broadcast = null;
+    owner.dispose();
+  };
+}
 
 /** Calls fn with every change under prefix; returns its removal. */
 export function addChangeListener(prefix: string, fn: Listener): () => void {
@@ -34,6 +48,7 @@ export function notifyChange(
   extra: Omit<FileChange, "path"> = {},
   remoteTab = false,
 ): void {
+  const owner = broadcast;
   for (const l of listeners) {
     if (path.startsWith(l.prefix)) {
       try {
@@ -43,11 +58,11 @@ export function notifyChange(
       }
     }
   }
-  if (!remoteTab) postBroadcast({ path, ...extra });
+  if (!remoteTab) owner?.post({ path, ...extra });
 }
 
 /** A backend's own change (a peer's listing, a host folder): tell
  *  listeners path changed. */
 export function invalidate(path: string, extra: Omit<FileChange, "path"> = {}): void {
-  notifyChange(path, extra);
+  invalidateFileSystem(path, extra);
 }

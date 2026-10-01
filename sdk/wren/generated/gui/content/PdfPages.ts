@@ -20,6 +20,9 @@ export const PdfPages = defineClass("PdfPages", {
   extends: Widget,
   constructors: { new: ctor({}, "Pages with no document, fitted to their width.", { host: true }) },
   props: {
+    empty: prop(t.string, 'The note shown while it has no document ("" shows none).', {
+      wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
+    }),
     fit: prop(
       t.enum(["width", "page"]),
       'Fits the pages to the view: `"width"` (a page\'s width) or `"page"` (all of a page). The scale follows the view\'s size.',
@@ -48,6 +51,20 @@ export const PdfPages = defineClass("PdfPages", {
       fluent: true,
     }),
     close: method({}, t.void, "Closes the document.", { fluent: true }),
+    hasDocument: method({}, t.bool, "Whether a document is open (from `open` until `close`)."),
+    empty: method(
+      { text: t.string },
+      t.void,
+      'The note shown while it has no document ("" shows none).',
+      { fluent: true },
+    ),
+    getEmpty: method({}, t.string, "The note shown while it has no document."),
+    bindEmpty: method(
+      { signal: t.follows(t.string) },
+      t.void,
+      "Follows a signal of the note shown while it has no document (see `empty`).",
+      { wren: "Signal.bind_(this, signal) {|v| this.empty(v) }\nreturn this", fluent: true },
+    ),
     password: method(
       { value: t.string },
       t.void,

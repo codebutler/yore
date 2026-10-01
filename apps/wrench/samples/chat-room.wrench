@@ -33,8 +33,7 @@ forms:
         width: 250
         height: 30
         tabIndex: 1
-        props:
-          value: ""
+        props: {}
       - id: c_send
         type: Button
         name: sendButton

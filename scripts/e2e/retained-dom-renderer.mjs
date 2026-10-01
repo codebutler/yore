@@ -26,6 +26,57 @@ page.on("console", (message) => {
   if (message.type() === "error") console.error(`BROWSER ${message.text()}`);
 });
 
+async function createCanvasFixtureOwner(page) {
+  await page.evaluate(async () => {
+    if (window.__canvasFixtureHost?.current())
+      throw new Error("Canvas fixture keyboard owner is already active");
+    const frame = document.createElement("iframe");
+    frame.title = "Isolated Canvas fixture host";
+    frame.style.cssText =
+      "position:fixed;inset:0;width:100%;height:100%;border:0;z-index:2147483647;background:transparent";
+    frame.src = "/scripts/e2e/fixtures/canvas-host.html";
+    document.body.append(frame);
+    try {
+      await new Promise((resolve, reject) => {
+        frame.addEventListener("load", resolve, { once: true });
+        frame.addEventListener("error", () => reject(new Error("Canvas fixture host failed")), {
+          once: true,
+        });
+      });
+      const deadline = performance.now() + 5000;
+      while (!frame.contentWindow?.__canvasFixtureHost && performance.now() < deadline)
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      const host = frame.contentWindow?.__canvasFixtureHost;
+      if (!host?.current()) throw new Error("Canvas fixture host did not publish its owner");
+      window.__canvasFixtureFrame = frame;
+      window.__canvasFixtureHost = host;
+    } catch (error) {
+      frame.remove();
+      throw error;
+    }
+  });
+}
+
+async function disposeCanvasFixtureOwner(page) {
+  await page.evaluate(() => {
+    const failures = [];
+    try {
+      window.__canvasFixtureHost?.dispose();
+    } catch (error) {
+      failures.push(error);
+    }
+    try {
+      window.__canvasFixtureFrame?.remove();
+    } catch (error) {
+      failures.push(error);
+    }
+    delete window.__canvasFixtureHost;
+    delete window.__canvasFixtureFrame;
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) throw new AggregateError(failures, "Canvas fixture disposal failed");
+  });
+}
+
 async function runNativeRangeSuite(page) {
   await page.evaluate(() => {
     const input = document.createElement("input");
@@ -509,9 +560,9 @@ try {
     process.exit(0);
   }
   if (suite === "canvas-pointer-leave") {
+    await createCanvasFixtureOwner(page);
     await page.evaluate(async () => {
-      const { mountCanvasCalculator } = await import("/scripts/e2e/fixtures/canvas-host.mjs");
-      window.__canvasCalc = await mountCanvasCalculator("software");
+      window.__canvasCalc = await window.__canvasFixtureHost.mountCanvasCalculator("software");
     });
     for (const label of ["1", "+", "2", "="]) {
       const point = await page.evaluate((value) => window.__canvasCalc.button(value), label);
@@ -589,8 +640,7 @@ try {
     });
 
     await page.evaluate(async () => {
-      const { mountCanvasSliderFixture } = await import("/scripts/e2e/fixtures/canvas-host.mjs");
-      window.__sliders = await mountCanvasSliderFixture();
+      window.__sliders = await window.__canvasFixtureHost.mountCanvasSliderFixture();
     });
     await page.mouse.move(25, 29);
     await page.mouse.down();
@@ -611,15 +661,16 @@ try {
       window.__sliders.dispose();
       delete window.__sliders;
     });
+    await disposeCanvasFixtureOwner(page);
     assert.deepEqual(errors, []);
     console.log("PASS canvas pointerleave hover and capture continuity suite");
     await browser.close();
     process.exit(0);
   }
   if (suite === "canvas-cursor") {
+    await createCanvasFixtureOwner(page);
     await page.evaluate(async () => {
-      const { mountCanvasSliderFixture } = await import("/scripts/e2e/fixtures/canvas-host.mjs");
-      window.__sliders = await mountCanvasSliderFixture();
+      window.__sliders = await window.__canvasFixtureHost.mountCanvasSliderFixture();
     });
     const cursor = () => page.evaluate(() => window.__sliders.cursorState());
     assert.deepEqual(await cursor(), {
@@ -734,6 +785,7 @@ try {
       window.__sliders.dispose();
       delete window.__sliders;
     });
+    await disposeCanvasFixtureOwner(page);
     console.log("PASS canvas and DOM Slider cursor realization suite");
     await browser.close();
     process.exit(0);
@@ -1311,7 +1363,9 @@ try {
     } finally {
       await page.evaluate(() => {
         window.__sliders.dispose();
+        window.__canvasKeyboardOwner.dispose();
         delete window.__sliders;
+        delete window.__canvasKeyboardOwner;
       });
     }
     assert.deepEqual(errors, []);
@@ -1333,10 +1387,10 @@ try {
     await browser.close();
     process.exit(0);
   }
+  await createCanvasFixtureOwner(page);
   for (const presentation of ["software", "auto", "context-fails", "surface-fails"]) {
     await page.evaluate(async (mode) => {
-      const { mountCanvasCalculator } = await import("/scripts/e2e/fixtures/canvas-host.mjs");
-      window.__canvasCalc = await mountCanvasCalculator(mode);
+      window.__canvasCalc = await window.__canvasFixtureHost.mountCanvasCalculator(mode);
     }, presentation);
     try {
       await page.keyboard.press("7");
@@ -1494,10 +1548,9 @@ try {
     }
   }
   await page.evaluate(async () => {
-    const { mountCanvasCalculator } = await import("/scripts/e2e/fixtures/canvas-host.mjs");
     window.__canvasPair = [
-      await mountCanvasCalculator("software", 30),
-      await mountCanvasCalculator("software", 400),
+      await window.__canvasFixtureHost.mountCanvasCalculator("software", 30),
+      await window.__canvasFixtureHost.mountCanvasCalculator("software", 400),
     ];
     window.__canvasPair[0].focus();
   });
@@ -1529,6 +1582,7 @@ try {
       delete window.__canvasPair;
     });
   }
+  await disposeCanvasFixtureOwner(page);
   await page.evaluate(async () => {
     const { compositeGlyphFixture, compositeGlyphGeometry } =
       await import("/sdk/gui/internal/fixtures/glyph.ts");
@@ -1573,9 +1627,9 @@ try {
       host.remove();
     }
   });
+  await createCanvasFixtureOwner(page);
   await page.evaluate(async () => {
-    const { mountCanvasSyncingGlyph } = await import("/scripts/e2e/fixtures/canvas-host.mjs");
-    window.__canvasSync = await mountCanvasSyncingGlyph();
+    window.__canvasSync = await window.__canvasFixtureHost.mountCanvasSyncingGlyph();
   });
   try {
     await page.waitForFunction(() => window.__canvasSync.frames() >= 2);
@@ -1606,6 +1660,7 @@ try {
       delete window.__canvasSync;
     });
   }
+  await disposeCanvasFixtureOwner(page);
   assert.equal(
     (
       await page.evaluate(async () => {
@@ -1618,11 +1673,10 @@ try {
   );
   await page.emulateMedia({ colorScheme: "light" });
   for (const backend of ["dom", "canvas"]) {
+    if (backend === "canvas") await createCanvasFixtureOwner(page);
     await page.evaluate(async (backend) => {
       if (backend === "canvas") {
-        const { mountCanvasCheckboxFixture } =
-          await import("/scripts/e2e/fixtures/canvas-host.mjs");
-        window.__checkboxes = await mountCanvasCheckboxFixture();
+        window.__checkboxes = await window.__canvasFixtureHost.mountCanvasCheckboxFixture();
       } else {
         const { mountCheckboxFixture } = await import("/scripts/e2e/fixtures/checkbox.mjs");
         window.__checkboxes = await mountCheckboxFixture();
@@ -1690,13 +1744,14 @@ try {
         window.__checkboxes.dispose();
         delete window.__checkboxes;
       });
+      if (backend === "canvas") await disposeCanvasFixtureOwner(page);
     }
   }
   for (const backend of ["dom", "canvas"]) {
+    if (backend === "canvas") await createCanvasFixtureOwner(page);
     await page.evaluate(async (backend) => {
       if (backend === "canvas") {
-        const { mountCanvasRadioFixture } = await import("/scripts/e2e/fixtures/canvas-host.mjs");
-        window.__radios = await mountCanvasRadioFixture();
+        window.__radios = await window.__canvasFixtureHost.mountCanvasRadioFixture();
       } else {
         const { mountRadioFixture } = await import("/scripts/e2e/fixtures/radio.mjs");
         window.__radios = mountRadioFixture();
@@ -1764,13 +1819,14 @@ try {
         window.__radios.dispose();
         delete window.__radios;
       });
+      if (backend === "canvas") await disposeCanvasFixtureOwner(page);
     }
   }
   for (const backend of ["dom", "canvas"]) {
+    if (backend === "canvas") await createCanvasFixtureOwner(page);
     await page.evaluate(async (backend) => {
       if (backend === "canvas") {
-        const { mountCanvasRadioFixture } = await import("/scripts/e2e/fixtures/canvas-host.mjs");
-        window.__initialRadios = await mountCanvasRadioFixture(true);
+        window.__initialRadios = await window.__canvasFixtureHost.mountCanvasRadioFixture(true);
       } else {
         const { mountRadioFixture } = await import("/scripts/e2e/fixtures/radio.mjs");
         window.__initialRadios = mountRadioFixture(true);
@@ -1787,6 +1843,7 @@ try {
         window.__initialRadios.dispose();
         delete window.__initialRadios;
       });
+      if (backend === "canvas") await disposeCanvasFixtureOwner(page);
     }
   }
   assert.equal(
@@ -1805,10 +1862,10 @@ try {
     13,
   );
   for (const backend of ["dom", "canvas"]) {
+    if (backend === "canvas") await createCanvasFixtureOwner(page);
     await page.evaluate(async (backend) => {
       if (backend === "canvas") {
-        const { mountCanvasSliderFixture } = await import("/scripts/e2e/fixtures/canvas-host.mjs");
-        window.__sliders = await mountCanvasSliderFixture();
+        window.__sliders = await window.__canvasFixtureHost.mountCanvasSliderFixture();
       } else {
         const { mountSliderFixture } = await import("/scripts/e2e/fixtures/slider.mjs");
         window.__sliders = mountSliderFixture();
@@ -1921,21 +1978,22 @@ try {
         window.__sliders.dispose();
         delete window.__sliders;
       });
+      if (backend === "canvas") await disposeCanvasFixtureOwner(page);
     }
   }
+  await createCanvasFixtureOwner(page);
   assert.equal(
     await page.evaluate(async () => {
-      const { runCanvasFocusContract } = await import("/scripts/e2e/fixtures/canvas-host.mjs");
-      return runCanvasFocusContract();
+      return window.__canvasFixtureHost.runCanvasFocusContract();
     }),
     true,
   );
+  await disposeCanvasFixtureOwner(page);
   for (const backend of ["dom", "canvas"]) {
+    if (backend === "canvas") await createCanvasFixtureOwner(page);
     await page.evaluate(async (backend) => {
       if (backend === "canvas") {
-        const { mountCanvasProgressFixture } =
-          await import("/scripts/e2e/fixtures/canvas-host.mjs");
-        window.__progress = await mountCanvasProgressFixture();
+        window.__progress = await window.__canvasFixtureHost.mountCanvasProgressFixture();
       } else {
         const { mountProgressFixture } = await import("/scripts/e2e/fixtures/progress.mjs");
         window.__progress = mountProgressFixture();
@@ -2007,6 +2065,7 @@ try {
         window.__progress.dispose();
         delete window.__progress;
       });
+      if (backend === "canvas") await disposeCanvasFixtureOwner(page);
     }
   }
   const pixelKit = await initCanvasKit({

@@ -5,11 +5,9 @@
 // orchestration. The store / recurrence / invites / views / tray are the
 // shared .js services (imported here, unchanged).
 
-import {
-  toolkitApp,
-  mountToolkitWindow,
-  onWindowClose,
-} from "../../sdk/system/windows/toolkit-app.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { showWindowGroup, closeWindow } from "../../sdk/system/windows.ts";
 import { toggleAppVisibility } from "../../sdk/system/apps.ts";
 import { confirmDialog } from "../../sdk/system/dialog.ts";
@@ -59,7 +57,7 @@ async function installMailIntegration(): Promise<void> {
   }
 }
 
-export function create() {
+export function create(context: AppFactoryContext) {
   let view: CalendarViewHandle | undefined;
   let currentViewName: ViewName = "month";
   let focusDate = startOfMonth(new Date(now()));
@@ -77,6 +75,7 @@ export function create() {
   const tray = createCalendarTray({ onClick: () => toggleAppVisibility("calendar") });
 
   const app = toolkitApp(
+    context,
     {
       app: "calendar",
       title: "Calendar",

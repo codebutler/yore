@@ -381,10 +381,12 @@ class ToolButton is Button {
 // views — list and icons. Its `value` is the selected view's; a click changes
 // it and reports the new one through `onChange`.
 class ViewToggle is Box {
-  // Makes the toggle over `options`, the first selected.
+  // Makes the toggle over `options` (List and Icons when none are given), the
+  // first selected.
   construct new()
 
-  // Makes the toggle over `options`, the first selected.
+  // Makes the toggle over `options` (List and Icons when none are given), the
+  // first selected.
   construct new(options as List(of ViewToggleOption))
 
   // Selects the view whose value is `value`.

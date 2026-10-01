@@ -345,14 +345,6 @@ export class SkiaTree {
       () => target.reducedMotion,
       () => target.scale,
       (id) => this.canvasSurfaces.get(id)?.image() ?? null,
-      {
-        read: (source, signal) =>
-          target.assets?.read(source, signal) ??
-          Promise.reject(new Error("Skia target has no scene asset service")),
-        invalidate: () => {
-          if (!this.stopped) this.target.invalidate?.();
-        },
-      },
     );
     this.painter.hoveredLink = (id) => (this.hoverLink?.id === id ? this.hoverLink.link : null);
     if (progressStart !== undefined) {
@@ -429,7 +421,6 @@ export class SkiaTree {
   }
 
   syncCanvasSurfaces(): void {
-    this.painter.reconcileCanvasScenes(this.scene);
     const attached = new Set<WidgetId>();
     this.scene.walk((node) => attached.add(node.id));
     for (const [id, canvas] of this.canvasSurfaces) {
@@ -973,7 +964,7 @@ export class SkiaWidgetRenderer
       if (
         patch.type === "content" &&
         tree.scene.has(patch.id) &&
-        ("canvasSurface" in patch.changes || "canvasScene" in patch.changes)
+        "canvasSurface" in patch.changes
       ) {
         const node = tree.scene.get(patch.id);
         if (node.kind === "canvas")
@@ -1549,30 +1540,6 @@ export class SkiaWidgetRenderer
         if (node.kind !== "canvas" || !profile)
           throw new Error("Skia canvas-surface command requires an attached Canvas profile");
         validateCanvasSurfaceAction(profile, command.action);
-        if (command.action.type === "client-box" || command.action.type === "fit-backing") {
-          tree.flush();
-          const box = tree.layout.get(command.id).contentRect;
-          return {
-            type: "canvas-client-box",
-            box: { width: box.width, height: box.height, dpr: tree.target.scale },
-          };
-        }
-        if (command.action.type === "measure-text") {
-          const action = command.action;
-          tree.flush();
-          const typography = tree.layout.get(command.id).paint.typography;
-          const metrics = tree.target.text.measureCanvas(action.text, {
-            size: action.size,
-            letterSpacing:
-              typeof typography?.letterSpacing === "number" && typeof typography.size === "number"
-                ? (typography.letterSpacing * typography.size) / action.size
-                : 0,
-            family: action.family ?? "ui",
-            weight: action.weight ?? "normal",
-            nowrap: true,
-          });
-          return { type: "canvas-text-width", width: metrics.width };
-        }
         if (command.action.type === "set-backing") {
           tree.canvasSurface(command.id).resize(command.action.width, command.action.height);
           return { type: "none" };

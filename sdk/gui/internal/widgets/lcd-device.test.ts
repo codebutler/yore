@@ -2,8 +2,6 @@ import { expect, test } from "bun:test";
 import type { RenderSnapshot } from "../../../platform/renderer/types.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { LcdDevice } from "./lcd-device.ts";
-import { rgbColor } from "./widget.ts";
-import { colorPaint, lcdDeviceScene } from "../../canvas-surface.ts";
 
 function find(snapshot: RenderSnapshot, kind: RenderSnapshot["kind"]): RenderSnapshot[] {
   return [
@@ -13,23 +11,16 @@ function find(snapshot: RenderSnapshot, kind: RenderSnapshot["kind"]): RenderSna
 }
 
 test("LcdDevice composes one closed retained shell and screen", () => {
-  const device = lcdDeviceScene(new LcdDevice(), [
-    {
-      type: "rectangle",
-      origin: [2, 3],
-      size: [4, 5],
-      fill: colorPaint(rgbColor(34, 34, 34)),
-    },
-  ]);
+  const device = new LcdDevice();
   const snapshot = device.snapshot();
 
   expect(find(snapshot, "canvas")).toHaveLength(1);
   expect(find(snapshot, "button")).toHaveLength(3);
-  expect(find(snapshot, "canvas")[0].state.content.canvasScene).toMatchObject({
+  expect(find(snapshot, "canvas")[0].state.content.canvasSurface).toMatchObject({
     width: 48,
     height: 32,
+    fixed: true,
     pixelated: true,
-    primitives: [{ type: "rectangle", origin: [2, 3], size: [4, 5] }],
   });
   expect(snapshot.children[0].state.paint.recipe).toBe("lcd-device-shell");
   expect(find(snapshot, "button").map((button) => button.state.content.text)).toEqual([

@@ -1,9 +1,4 @@
-import type {
-  CanvasSceneState,
-  CanvasSurfaceAction,
-  CanvasSurfaceProfile,
-  CanvasSurfaceState,
-} from "./types.ts";
+import type { CanvasSurfaceAction, CanvasSurfaceProfile, CanvasSurfaceState } from "./types.ts";
 
 /** A backing generation was published successfully, but retiring its previous
  * generation failed. Callers must keep the committed dimensions/ownership and
@@ -22,25 +17,16 @@ export class CanvasBackingCommittedError extends Error {
 }
 
 const COMMON_ACTIONS = new Set<CanvasSurfaceAction["type"]>([
-  "client-box",
-  "measure-text",
   "request-pointer-lock",
   "exit-pointer-lock",
 ]);
 
 const PROFILE_ACTIONS = {
-  // A canvas not claimed yet answers only the common reads and fit-backing;
-  // claiming one of the profiles below is a surface-state update first.
-  unclaimed: new Set<CanvasSurfaceAction["type"]>(["fit-backing"]),
-  scene: new Set<CanvasSurfaceAction["type"]>(["fit-backing"]),
-  blit: new Set<CanvasSurfaceAction["type"]>([
-    "set-backing",
-    "fit-backing",
-    "blit-image",
-    "blit-pixels",
-  ]),
+  // A canvas not claimed yet answers only the common actions; claiming one
+  // of the profiles below is a surface-state update first.
+  unclaimed: new Set<CanvasSurfaceAction["type"]>([]),
+  blit: new Set<CanvasSurfaceAction["type"]>(["set-backing", "blit-image", "blit-pixels"]),
   pixel: new Set<CanvasSurfaceAction["type"]>([
-    "fit-backing",
     "pixel-resize",
     "pixel-clear",
     "pixel-fill",
@@ -91,21 +77,4 @@ export function validateCanvasSurfaceAction(
 ): void {
   if (COMMON_ACTIONS.has(action.type) || PROFILE_ACTIONS[profile].has(action.type)) return;
   throw new Error(`Canvas: ${profile} surface does not support ${action.type}`);
-}
-
-export function validateCanvasSceneState(
-  profile: CanvasSurfaceProfile,
-  scene: CanvasSceneState | undefined,
-): void {
-  if (scene === undefined) return;
-  if (profile !== "scene" && profile !== "camera")
-    throw new Error(`Canvas: ${profile} surface cannot retain a scene`);
-  if (
-    !positiveInteger(scene.width) ||
-    !positiveInteger(scene.height) ||
-    (scene.resolution !== undefined &&
-      scene.resolution !== "fixed" &&
-      scene.resolution !== "device")
-  )
-    throw new Error("Canvas: invalid retained scene geometry");
 }

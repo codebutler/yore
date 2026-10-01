@@ -1,11 +1,9 @@
 // Canvas widget (#950). A program paints it (onPaint/Painter, in a worker);
-// its other surface modes — a retained scene, pixel blits, the pixel editor,
+// its other surface modes — pixel blits, the pixel editor,
 // the camera surface, a worker transfer, a window mirror — are private here
 // and reached through sdk/gui/canvas-surface.ts, TypeScript only.
 
 import type {
-  CanvasClientBox,
-  CanvasPrimitive,
   CanvasSurfaceAction,
   CanvasSurfaceProfile,
   CanvasSurfaceState,
@@ -13,7 +11,6 @@ import type {
 } from "../../../platform/renderer/types.ts";
 import {
   CanvasBackingCommittedError,
-  validateCanvasSceneState,
   validateCanvasSurfaceAction,
   validateCanvasSurfaceState,
 } from "../../../platform/renderer/canvas-surface-contract.ts";
@@ -25,7 +22,6 @@ import type {
   CanvasCameraSurface,
   CanvasPixelEditor,
 } from "../../../platform/renderer/canvas-values-contract.ts";
-import { effect, type ReadSignal } from "../../../std/signal.ts";
 import type { DrawingThread } from "../../../platform/drawing/thread.ts";
 import type { WidgetId } from "../../widget-kernel.ts";
 import {
@@ -51,12 +47,11 @@ export interface CanvasBlitTarget {
   blitImage(image: CanvasImage, x: number, y: number): void;
 }
 
-type CanvasMode = "unset" | "scene" | "blit" | "pixel" | "skia" | "worker" | "mirror" | "camera";
+type CanvasMode = "unset" | "blit" | "pixel" | "skia" | "worker" | "mirror" | "camera";
 
 /** The renderer profile a mode is realized as: claimed lazily, once. */
 const PROFILE_OF: Record<CanvasMode, CanvasSurfaceProfile> = {
   unset: "unclaimed",
-  scene: "scene",
   blit: "blit",
   pixel: "pixel",
   skia: "skia",
@@ -67,16 +62,13 @@ const PROFILE_OF: Record<CanvasMode, CanvasSurfaceProfile> = {
 
 let paintingOf: (canvas: Canvas) => CanvasPainting;
 
-/** A canvas's surface modes besides painting: a retained scene, pixel
- *  blits, the pixel editor, the camera surface, a worker or painter-worker
- *  transfer, a window mirror, and the scene-sizing reads. Internal: programs
+/** A canvas's surface modes besides painting: pixel blits, the pixel
+ *  editor, the camera surface, a worker or painter-worker transfer, and a
+ *  window mirror. Internal: programs
  *  reach them through sdk/gui/canvas-surface.ts (TypeScript only — in Wren
  *  every canvas is a Painter canvas). */
 export interface CanvasModes {
   painterWorker(url: URL | string): PainterWorker;
-  resolution(value: "fixed" | "device"): Canvas;
-  scene(primitives: readonly CanvasPrimitive[], width?: number, height?: number): Canvas;
-  bindScene(primitives: ReadSignal<readonly CanvasPrimitive[]>): Canvas;
   transferToWorker(width: number, height: number): CanvasWorkerTransfer;
   workerFrameCommitted(): void;
   onWorkerFrameDue(handler: () => void): Canvas;
@@ -98,15 +90,6 @@ export interface CanvasModes {
     maxHeight: number,
   ): { width: number; height: number } | null;
   stopMirror(): void;
-  dpr(): number;
-  clientBox(): CanvasClientBox;
-  measureText(
-    text: string,
-    size: number,
-    family?: "ui" | "mono" | "display",
-    weight?: "normal" | "bold" | number,
-  ): number;
-  fitBackingToClientBox(): CanvasClientBox;
 }
 
 let modesOf: (canvas: Canvas) => CanvasModes;
@@ -164,8 +147,6 @@ export class Canvas extends Widget {
   #pixelated = false;
   #refocusWithinWindow = false;
   #opaque = false;
-  #resolution: "fixed" | "device" = "fixed";
-  #primitives: readonly CanvasPrimitive[] = [];
   #mode: CanvasMode = "unset";
   #blit: CanvasBlitTarget | null = null;
   #pointerLocked = false;
@@ -183,9 +164,6 @@ export class Canvas extends Widget {
     );
     modesOf = (canvas) => ({
       painterWorker: (url) => canvas.#painterWorker(url),
-      resolution: (value) => canvas.#setResolution(value),
-      scene: (primitives, width, height) => canvas.#scene(primitives, width, height),
-      bindScene: (primitives) => canvas.#bindScene(primitives),
       transferToWorker: (width, height) => canvas.#transferToWorker(width, height),
       workerFrameCommitted: () => canvas.#workerFrameCommitted(),
       onWorkerFrameDue: (handler) => canvas.#onWorkerFrameDue(handler),
@@ -199,10 +177,6 @@ export class Canvas extends Widget {
       mirrorWindow: (frameId, maxWidth, maxHeight) =>
         canvas.#mirrorWindow(frameId, maxWidth, maxHeight),
       stopMirror: () => canvas.#stopMirror(),
-      dpr: () => canvas.#dpr(),
-      clientBox: () => canvas.#clientBox(),
-      measureText: (text, size, family, weight) => canvas.#measureText(text, size, family, weight),
-      fitBackingToClientBox: () => canvas.#fitBackingToClientBox(),
     });
   }
 
@@ -322,7 +296,6 @@ export class Canvas extends Widget {
       this.#height = nextHeight;
       this.#fixed = true;
       this.#commitSurface();
-      if (this.#mode === "scene") this.#commitScene();
       if (committedCleanupFailure) throw committedCleanupFailure;
       return this;
     } catch (error) {
@@ -350,13 +323,6 @@ export class Canvas extends Widget {
     this.#pixelated = value;
     this.imageRendering(value ? "pixelated" : "auto");
     this.#commitSurface();
-    if (this.#mode === "scene") this.#commitScene();
-    return this;
-  }
-
-  #setResolution(value: "fixed" | "device"): this {
-    this.#resolution = value;
-    if (this.#mode === "scene") this.#commitScene();
     return this;
   }
 
@@ -374,27 +340,6 @@ export class Canvas extends Widget {
   keepFocused(value = true): this {
     this.#refocusWithinWindow = value;
     return this.#commitSurface();
-  }
-
-  #scene(primitives: readonly CanvasPrimitive[], width = this.#width, height = this.#height): this {
-    this.#claim("scene");
-    const previous = { primitives: this.#primitives, width: this.#width, height: this.#height };
-    try {
-      this.#primitives = primitives;
-      this.#width = Math.max(1, Math.floor(width));
-      this.#height = Math.max(1, Math.floor(height));
-      this.#commitSurface();
-      return this.#commitScene();
-    } catch (error) {
-      this.#primitives = previous.primitives;
-      this.#width = previous.width;
-      this.#height = previous.height;
-      throw error;
-    }
-  }
-
-  #bindScene(primitives: ReadSignal<readonly CanvasPrimitive[]>): this {
-    return this.own(effect(() => this.#scene(primitives.get())));
   }
 
   #transferToWorker(width: number, height: number): CanvasWorkerTransfer {
@@ -636,35 +581,6 @@ export class Canvas extends Widget {
     return this.onCanvasPointerLockEvent((event) => handler(event.locked));
   }
 
-  #dpr(): number {
-    return this.#clientBox().dpr;
-  }
-
-  #clientBox(): CanvasClientBox {
-    const result = this.#write({ type: "client-box" });
-    if (result.type !== "canvas-client-box") throw new Error("renderer returned no canvas box");
-    return result.box;
-  }
-
-  #measureText(
-    text: string,
-    size: number,
-    family: "ui" | "mono" | "display" = "ui",
-    weight: "normal" | "bold" | number = "normal",
-  ): number {
-    const result = this.#write({ type: "measure-text", text, size, family, weight });
-    if (result.type !== "canvas-text-width") throw new Error("renderer returned no text width");
-    return result.width;
-  }
-
-  #fitBackingToClientBox(): CanvasClientBox {
-    this.#fixed = false;
-    this.#commitSurface();
-    const result = this.#write({ type: "fit-backing" });
-    if (result.type !== "canvas-client-box") throw new Error("renderer returned no canvas box");
-    return result.box;
-  }
-
   /** Claims the canvas's rendering for `mode`: once, from unset (the same
    *  mode again is a no-op). The renderer realizes the matching profile from
    *  the surface state committed here, before any action of the mode runs. */
@@ -693,18 +609,6 @@ export class Canvas extends Widget {
     };
     validateCanvasSurfaceState(surface);
     return this.content({ canvasSurface: surface });
-  }
-
-  #commitScene(): this {
-    const scene = {
-      width: this.#width,
-      height: this.#height,
-      pixelated: this.#pixelated,
-      resolution: this.#resolution,
-      primitives: this.#primitives,
-    } as const;
-    validateCanvasSceneState(PROFILE_OF[this.#mode], scene);
-    return this.content({ canvasScene: scene });
   }
 
   #write(action: CanvasSurfaceAction): RenderResult {

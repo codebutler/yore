@@ -228,28 +228,11 @@ export {
   type RightClickSample,
 } from "./internal/widgets/widget.ts";
 export type {
-  CanvasDither,
-  CanvasDitherSpec,
-  CanvasFill,
-  CanvasGradientStop,
-  CanvasLinearGradientValue,
-  CanvasRadialGradientValue,
-  CanvasConicGradientValue,
   CanvasCameraSurface,
   CanvasImage,
   CanvasPixels,
   CanvasPixelEditor,
   CanvasWorkerTransfer,
-  CanvasClip,
-  CanvasGroup,
-  CanvasEllipse,
-  CanvasImagePrimitive,
-  CanvasPath,
-  CanvasPathCommand,
-  CanvasPixelsPrimitive,
-  CanvasTransform,
-  CanvasShadow,
-  CanvasPrimitive,
   SlideAction,
   SlidePaintChange,
   SlidePaintTool,
@@ -260,9 +243,9 @@ export type {
   FileDragExport,
   FileDragSource,
   FileDropTarget,
-  // A canvas scene's paint values (CanvasPrimitive's colours). Everything
-  // else in the toolkit takes std/color's Color; scene code lowers one with
-  // colorPaint. G4's in-worker Canvas replaces these (plan § G1.6a).
+  // Renderer colour values (a camera text grid's, a rich-text colour's).
+  // Everything else in the toolkit takes std/color's Color, lowered with
+  // colorPaint.
   ThemeColor,
   RgbColor,
   EventModifiers,

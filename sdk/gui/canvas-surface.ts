@@ -1,20 +1,16 @@
 // canvas-surface.ts — a Canvas's surface modes besides painting, for
-// TypeScript programs: a retained scene of primitives, pixel blits, the pixel
-// editor (Sketchbook), a borrowed CanvasKit surface (Brush), the camera
-// surface (Cam), handing the surface to a worker
-// (an engine's, or a painter worker), a live window mirror (the taskbar), and
-// the reads a scene is sized with. Each mode claims the canvas's rendering
-// for itself.
+// TypeScript programs: pixel blits, the pixel editor (Sketchbook), a borrowed
+// CanvasKit surface (Brush), the camera surface (Cam), handing the surface to
+// a worker (an engine's, or a painter worker) and a live window mirror (the
+// taskbar). Each mode claims the canvas's rendering for itself.
 //
 // This module is not a Wren service, and toolkit.ts does not export it (as
 // sdk/gui/desktop.ts and document-history.ts): in Wren every Canvas is a
 // Painter canvas — the program's VM worker owns its surface and draws with
-// `onPaint` — so none of these modes could run there. Retained scenes are on
-// their way out: G5 ports their callers to `onPaint`/Painter and deletes
-// `canvasScene`, `bindCanvasScene` and `lcdDeviceScene` (Eric, 2026-10-01).
+// `onPaint` — so none of these modes could run there. (Retained scenes of
+// primitives were one more mode until G5 ported their last callers to
+// `onPaint`/Painter and deleted them.)
 
-import type { ReadSignal } from "../std/signal.ts";
-import type { CanvasClientBox, CanvasPrimitive } from "../platform/renderer/types.ts";
 import type {
   CanvasCameraSurface,
   CanvasKitSurfaceReceipt,
@@ -26,79 +22,16 @@ import type { CameraFrame } from "../platform/renderer/camera-source-contract.ts
 import type { WidgetId } from "./widget-kernel.ts";
 import { canvasModes, type Canvas, type CanvasBlitTarget } from "./internal/widgets/canvas.ts";
 import type { PainterWorker } from "./internal/widgets/painter-worker.ts";
-import type { LcdDevice } from "./internal/widgets/lcd-device.ts";
 import { cameraFrameOf, type CameraSource } from "./internal/widgets/camera-source.ts";
 
 export type { CanvasBlitTarget, CanvasKitSurfaceReceipt, PainterWorker };
 
 /**
- * The paint for a `Color` in a retained scene (a primitive's fill or
- * stroke): a theme colour stays its token, an adaptive one its light/dark
- * pair, so the scene repaints with the accent and mode. Scenes retire with
- * G5, and this with them.
+ * The paint for a `Color` where a renderer value takes a `ThemeColor` (a
+ * camera text grid, a document's colour): a theme colour stays its token, an
+ * adaptive one its light/dark pair, so it repaints with the accent and mode.
  */
 export { colorPaint } from "./internal/widgets/widget.ts";
-
-// ── Retained scenes (retired by G5) ──────────────────────────────────────
-
-/** Shows a retained scene of primitives, sized `width`×`height` (the
- *  canvas's backing size by default). */
-export function canvasScene(
-  canvas: Canvas,
-  primitives: readonly CanvasPrimitive[],
-  width?: number,
-  height?: number,
-): Canvas {
-  return canvasModes(canvas).scene(primitives, width, height);
-}
-
-/** Follows a signal with the scene's primitives. */
-export function bindCanvasScene(
-  canvas: Canvas,
-  primitives: ReadSignal<readonly CanvasPrimitive[]>,
-): Canvas {
-  return canvasModes(canvas).bindScene(primitives);
-}
-
-/** A scene's resolution: its backing pixels ("fixed") or the device's. */
-export function canvasResolution(canvas: Canvas, value: "fixed" | "device"): Canvas {
-  return canvasModes(canvas).resolution(value);
-}
-
-/** Shows a scene of primitives on an LcdDevice's screen. */
-export function lcdDeviceScene(
-  device: LcdDevice,
-  primitives: readonly CanvasPrimitive[],
-): LcdDevice {
-  canvasScene(device.screen(), primitives);
-  return device;
-}
-
-/** How wide `text` draws in the UI, mono or display face, for laying out a scene. */
-export function canvasMeasureText(
-  canvas: Canvas,
-  text: string,
-  size: number,
-  family?: "ui" | "mono" | "display",
-  weight?: "normal" | "bold" | number,
-): number {
-  return canvasModes(canvas).measureText(text, size, family, weight);
-}
-
-/** The canvas's laid-out size and the device pixel ratio. */
-export function canvasClientBox(canvas: Canvas): CanvasClientBox {
-  return canvasModes(canvas).clientBox();
-}
-
-/** The device pixel ratio the canvas is shown at. */
-export function canvasDpr(canvas: Canvas): number {
-  return canvasModes(canvas).dpr();
-}
-
-/** Sizes the backing to the laid-out box and returns it. */
-export function fitCanvasBacking(canvas: Canvas): CanvasClientBox {
-  return canvasModes(canvas).fitBackingToClientBox();
-}
 
 // ── Pixels ───────────────────────────────────────────────────────────────
 

@@ -7,14 +7,14 @@ import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
 import { buildTeapotView, type TeapotViewHandle } from "./view.ts";
-import {
-  canvasClientBox,
-  canvasDpr,
-  commitCanvasWorkerFrame,
-  transferCanvasToWorker,
-} from "../../sdk/gui/canvas-surface.ts";
+import type { Canvas } from "../../sdk/gui/toolkit.ts";
+import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
+import { environmentOf } from "../../sdk/gui/environment.ts";
 
 const WORKER_URL = new URL("./teapot-worker.ts", import.meta.url);
+
+/** The display's device pixel ratio: the pot renders at full resolution. */
+const density = (canvas: Canvas) => environmentOf(canvas).services.geometry.read().scale;
 
 interface TeapotInstance {
   view: TeapotViewHandle;
@@ -52,7 +52,7 @@ export function create(context: AppFactoryContext) {
         onFrameDue: () => post({ type: "frame-due" }),
         onResize: (width, height) => {
           if (!view) return;
-          post({ type: "resize", width, height, dpr: canvasDpr(view.canvas) });
+          post({ type: "resize", width, height, dpr: density(view.canvas) });
         },
       });
       return { view };
@@ -63,13 +63,14 @@ export function create(context: AppFactoryContext) {
           post({ type: "run", running: true });
           return;
         }
-        const box = canvasClientBox(inst.view.canvas);
+        const box = inst.view.canvas.measureLayout();
+        const dpr = density(inst.view.canvas);
         const width = Math.max(1, box.width);
         const height = Math.max(1, box.height);
         const transfer = transferCanvasToWorker(
           inst.view.canvas,
-          Math.round(width * box.dpr),
-          Math.round(height * box.dpr),
+          Math.round(width * dpr),
+          Math.round(height * dpr),
         );
         worker = new Worker(WORKER_URL, { type: "module" });
         worker.onmessage = (
@@ -86,7 +87,7 @@ export function create(context: AppFactoryContext) {
           type: "init",
           width,
           height,
-          dpr: box.dpr,
+          dpr,
           displayPaced: transfer.displayPaced,
         });
         // A display-paced pot needs no pause: frame callbacks stop when nobody

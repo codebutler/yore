@@ -30,6 +30,7 @@ import type {
 } from "../../../platform/drawing/thread.ts";
 import type { PictureCommand } from "../../../platform/drawing/surfaces.ts";
 import { canvasModes, type Canvas } from "./canvas.ts";
+import { mountedEnvironmentOf } from "../../environment.ts";
 
 import { Window } from "./window.ts";
 import { windowDrawing } from "../window-drawing.ts";
@@ -195,11 +196,7 @@ export class CanvasPainting {
   }
 
   #density(): number {
-    try {
-      return canvasModes(this.#canvas).dpr() || 1;
-    } catch {
-      return 1;
-    }
+    return mountedEnvironmentOf(this.#canvas)?.services.geometry.read().scale || 1;
   }
 
   /** Hand the surface over once there is a thread, a painter and a size.

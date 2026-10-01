@@ -368,16 +368,25 @@ export function madeVisualFileModule(id: string, kind: DesktopLayerKind, inode: 
 /** A built-in made app (an app that ships as a Wrench project in its own
  *  folder, shell/built-in-apps.ts): its project fetched from `url` at each
  *  launch, titled with its label. `path` is Program.path, the /Apps folder
- *  it is listed in. */
+ *  it is listed in. A project with entries (`AppSpec.entries`) runs as the
+ *  entry `entry` names: from that entry's startup form. */
 export function builtInProgram(
   url: string,
   title: string,
   path: string,
+  entry?: string,
 ): () => Promise<MadeAppProgram> {
   return async () => {
     const response = await fetch(url);
     if (!response.ok) throw new Error(`its project ${url} is not there (${response.status}).`);
-    return { project: parseProject(await response.text()), title, path };
+    let project = parseProject(await response.text());
+    const entries = project.project.app.entries;
+    if (entries.length) {
+      const own = entries.find((e) => e.id === entry);
+      if (!own) throw new Error(`it has no entry "${entry}".`);
+      project = { ...project, project: { ...project.project, startup: own.startup } };
+    }
+    return { project, title, path };
   };
 }
 

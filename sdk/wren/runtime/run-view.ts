@@ -99,8 +99,10 @@ export interface RunView {
   /** The form-sized box the controls sit on (the body's only child). */
   readonly form: Box;
   /** Put the content in a window (a show), or in another host: a made
-   *  visual's full-desktop layer (G5), which the form fills. */
-  attach(window: Window | Widget): void;
+   *  visual's full-desktop layer (G5), which the form fills. `seeThrough`:
+   *  a form with no BackColor of its own lets what is behind it show (a
+   *  wallpaper's desktop) instead of the window colour. */
+  attach(window: Window | Widget, options?: { readonly seeThrough?: boolean }): void;
   /** Take the content out of its window, keeping it alive (a hide). */
   detach(): void;
   setRect(id: string, rect: Rect): void;
@@ -515,7 +517,7 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
   return {
     controls,
     form,
-    attach(next) {
+    attach(next, options) {
       window = next;
       next.onKeyStroke((sample) => {
         if (window !== next) return;
@@ -524,7 +526,11 @@ export function buildRunView(types: ControlRegistry, doc: FormDoc): RunView {
       next
         .flexCol()
         .fill()
-        .background(formPaint(doc.form.backColor))
+        .background(
+          options?.seeThrough
+            ? (colorOf(doc.form.backColor) ?? transparentColor())
+            : formPaint(doc.form.backColor),
+        )
         .foreground(fg())
         .child(content);
     },

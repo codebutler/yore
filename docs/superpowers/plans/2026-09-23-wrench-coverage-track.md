@@ -1147,6 +1147,21 @@ the mount before anything is deleted).**
    saver pool/preview/lock integration (`Settings ▸ Screensaver`, already
    generated per G6d — this slice is the registration path into it, not new
    service work).
+   **Done (slice 2).** The pull API is `system/screen`'s `Screen.cell()`
+   (the grid, 10) and `Screen.obstacles()` (the windows that are not
+   minimized, the taskbar and the icons, as `ScreenRect` values) — the
+   service a program already had for the desktop's size, so nothing is
+   pushed into `CanvasUpdateEvent`. A wallpaper or saver form with no
+   BackColor of its own is see-through (`RunView.attach`'s `seeThrough`),
+   so the blueprint grid (and saver mode's black) shows where it draws
+   nothing; a game keeps the window colour. The samples are **Life** (the
+   Wren Conway, a wallpaper — a made app's name may not repeat a desktop
+   app's, so not "Conway") and **Warp** (the Wren Starfield, a saver, for
+   the same reason). Verified on made apps: Life lists in the desktop's
+   Toys menu, draws behind the windows with the grid showing, comes back
+   after a reload, and treats Calc and the icons as walls; Warp is in
+   `eligibleSaverIds()`, `activateSaver` shows it over everything, and a
+   mouse movement ends it through the saver runner, unchanged.
 3. **Start ▸ Games integration + the wallpaper-picker/saver-pool listing
    verified for a MADE app specifically** (not just a static one — confirm
    `shell/desktop/wallpaper.ts` and `eligibleSaverIds()` really do pick up a

@@ -1538,7 +1538,13 @@ app has ever run:
   whole desktop too, behind the windows or as the screensaver. The form is
   sized to the desktop, so give its Canvas **Width Sizing** and **Height
   Sizing** of Fill. Run in Wrench always shows the form in a window.
-  **Bouncer** is the sample.
+  A wallpaper or screensaver form with no **BackColor** of its own lets the
+  desktop show through where it draws nothing. `Screen.cell()` is the size
+  of the desktop's grid and `Screen.obstacles()` the rectangles of the
+  windows, taskbar and icons standing on it (`import "system/screen" for
+  Screen`), for a wallpaper that draws around them. The samples are
+  **Bouncer** (a game), **Life** (a wallpaper) and **Warp** (a
+  screensaver).
 - **Opens types** and **Opens files**: file types (`memo`) and file-name
   extensions (`txt`) the app opens. Double-clicking one, or **Open With**,
   starts the app if it isn't running and hands it the file.
@@ -1726,7 +1732,8 @@ board is Buttons made in code with `Button.new()`, each with its own
 `onClick`; the three level buttons share one handler and are a Group),
 **Bouncing Shapes** (a Canvas animates: Update moves the balls, Paint
 draws them), **Bouncer** (a game: made, it takes the whole desktop until
-Escape), **Oscilloscope** (a Path, a sweep gradient, a blur and dashes
+Escape), **Life** (a wallpaper: the Game of Life on the desktop's grid,
+its windows walls of living cells), **Warp** (a screensaver of stars), **Oscilloscope** (a Path, a sweep gradient, a blur and dashes
 every frame) and **Sketch Pad** (mouse strokes kept as points, all
 repainted by the Canvas's Paint), **Contacts Library** (a library: a
 module with a `Contacts` class that keeps an address book, and a form that

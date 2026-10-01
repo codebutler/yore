@@ -102,6 +102,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "hello.wrench",
     "jotter.wrench",
     "ledger.wrench",
+    "life.wrench",
     "memo.wrench",
     "minesweeper.wrench",
     "note-to-self.wrench",
@@ -122,6 +123,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "tic-tac-toe.wrench",
     "todo-code.wrench",
     "two-player-tic-tac-toe.wrench",
+    "warp.wrench",
   ]);
   // The gallery lists exactly the committed samples.
   const { SAMPLES } = await import("./sample-catalog.ts");
@@ -855,6 +857,24 @@ describe("Bouncer (a made game, G5)", () => {
     const sample = await run(project);
     expect(sample.vm.errors()).toEqual([]);
     expect(sample.get("field", "animate")).toBe(true);
+    sample.vm.dispose();
+  });
+});
+
+describe("Life and Warp (a made wallpaper and screensaver, G5)", () => {
+  test("Life is a wallpaper that loads on the desktop's grid", async () => {
+    const project = loadProject("life.wrench");
+    expect(project.project.app.kind).toBe("wallpaper");
+    const sample = await run(project);
+    expect(sample.vm.errors()).toEqual([]);
+    sample.vm.dispose();
+  });
+  test("Warp is a screensaver whose sky animates", async () => {
+    const project = loadProject("warp.wrench");
+    expect(project.project.app.kind).toBe("saver");
+    const sample = await run(project);
+    expect(sample.vm.errors()).toEqual([]);
+    expect(sample.get("sky", "animate")).toBe(true);
     sample.vm.dispose();
   });
 });

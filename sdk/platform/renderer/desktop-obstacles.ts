@@ -21,6 +21,8 @@ export function desktopObstacleRects(
   selectors: readonly string[] = DEFAULT_SELECTORS,
 ): ObstacleRect[] {
   const result: ObstacleRect[] = [];
+  // Headless (a test, a worker): there is no desktop in front of anything.
+  if (typeof document === "undefined") return result;
   for (const selector of selectors)
     for (const element of document.querySelectorAll(selector)) {
       const bounds = element.getBoundingClientRect();

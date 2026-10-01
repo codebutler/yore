@@ -85,6 +85,15 @@ export type ShaderSpec =
       readonly colors: readonly string[];
       readonly stops: readonly number[] | null;
       readonly tile: TileModeName;
+    }
+  | {
+      /** A 4×4 ordered-dither halftone: `color` on `density` (0 to 1) of
+       *  the pixels, `surface` (null: clear) on the rest, one cell per
+       *  painter pixel, repeating. */
+      readonly kind: "halftone";
+      readonly color: string;
+      readonly surface: string | null;
+      readonly density: number;
     };
 
 /** What happens to a shape's outline before it is stroked or filled. */

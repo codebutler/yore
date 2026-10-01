@@ -415,6 +415,23 @@ export class DomCanvasSurface {
         context.restore();
         return { type: "none" };
       }
+      case "camera-text": {
+        const { lines, cellWidth, cellHeight, size, color, background } = action.grid;
+        const columns = lines.reduce((n, line) => Math.max(n, line.length), 0);
+        const width = Math.max(1, Math.ceil(columns * cellWidth));
+        const height = Math.max(1, Math.ceil(lines.length * cellHeight));
+        this.#setBacking(width, height);
+        const context = this.#ensureNativeContext();
+        context.save();
+        context.fillStyle = resolveCanvasColor(this.#element, background);
+        context.fillRect(0, 0, width, height);
+        context.font = `${size}px ${MONO_FONT_STACK}`;
+        context.textBaseline = "top";
+        context.fillStyle = resolveCanvasColor(this.#element, color);
+        lines.forEach((line, row) => context.fillText(line, 0, row * cellHeight));
+        context.restore();
+        return { type: "none" };
+      }
       case "camera-snapshot": {
         const src = this.#element.toDataURL("image/jpeg", 0.9);
         return {

@@ -458,8 +458,13 @@ export class Canvas extends Widget {
       applyMask: (mask) => {
         this.#expectNone(this.#write({ type: "camera-mask", mask }));
       },
-      scene: (primitives, width, height) => {
-        this.#scene(primitives, width, height);
+      textGrid: (grid) => {
+        // The surface takes the grid's size, as the renderer will.
+        const columns = grid.lines.reduce((n, line) => Math.max(n, line.length), 0);
+        const w = Math.max(1, Math.ceil(columns * grid.cellWidth));
+        const h = Math.max(1, Math.ceil(grid.lines.length * grid.cellHeight));
+        if (w !== this.#width || h !== this.#height) this.backing(w, h);
+        this.#expectNone(this.#write({ type: "camera-text", grid }));
       },
     };
     return this.#camera;

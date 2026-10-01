@@ -7,7 +7,7 @@
  */
 
 import type { DrawableFrame } from "./camera-source-contract.ts";
-import type { CanvasPrimitive, ThemeColor } from "./types.ts";
+import type { ThemeColor } from "./types.ts";
 
 export interface CanvasPixels {
   readonly width: number;
@@ -73,7 +73,21 @@ export interface CanvasCameraSurface {
   writePixels(pixels: CanvasPixels): void;
   snapshot(): CanvasImage;
   applyMask(mask: DrawableFrame): void;
-  scene(primitives: readonly CanvasPrimitive[], width: number, height: number): void;
+  /** Shows lines of monospace text over a solid background, one
+   *  `cellWidth`×`cellHeight` cell per character (Cam's ASCII filter); the
+   *  surface takes the grid's size. */
+  textGrid(grid: CanvasTextGrid): void;
+}
+
+/** Lines of monospace text, a cell per character, for `textGrid`. */
+export interface CanvasTextGrid {
+  readonly lines: readonly string[];
+  readonly cellWidth: number;
+  readonly cellHeight: number;
+  /** The text's size, in pixels. */
+  readonly size: number;
+  readonly color: ThemeColor;
+  readonly background: ThemeColor;
 }
 
 /** Closed ordered-dither value used by pixel-oriented scene producers. */

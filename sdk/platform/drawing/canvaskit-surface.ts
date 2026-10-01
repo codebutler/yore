@@ -29,6 +29,7 @@ import type {
   Typeface,
 } from "../../../vendor/canvaskit/canvaskit.cjs";
 import { CORE_FONT_FACES } from "../font-assets.ts";
+import { halftoneInk } from "../../std/pixel.ts";
 import type { DrawingAppearance, DrawingSurfaceSize } from "./thread.ts";
 import {
   PATH_VERBS,
@@ -332,7 +333,9 @@ export class KitSurface implements DrawingSurface, DrawingBackend {
     );
     p.setBlendMode(kit.BlendMode[BLEND[spec.blend]]);
     // The paint keeps its own reference to each; ours is dropped at once.
-    if (spec.shader) owned(p.setShader.bind(p), this.#shader(spec.shader, spec.alpha));
+    // Skia modulates a shader by the paint's own alpha (set with its colour
+    // above), so the shader's colours stay at their own strength.
+    if (spec.shader) owned(p.setShader.bind(p), this.#shader(spec.shader));
     if (spec.pathEffect) owned(p.setPathEffect.bind(p), this.#effect(spec.pathEffect));
     if (spec.maskFilter?.kind === "blur")
       owned(
@@ -349,9 +352,10 @@ export class KitSurface implements DrawingSurface, DrawingBackend {
     return p;
   }
 
-  #shader(spec: ShaderSpec, alpha: number): KitShader {
+  #shader(spec: ShaderSpec): KitShader {
     const kit = this.#kit;
-    const colors = spec.colors.map((c) => this.#color(c, alpha));
+    if (spec.kind === "halftone") return this.#halftone(spec);
+    const colors = spec.colors.map((c) => this.#color(c));
     const stops = spec.stops ? [...spec.stops] : null;
     const tile = kit.TileMode[TILE[spec.tile]];
     switch (spec.kind) {
@@ -387,6 +391,44 @@ export class KitSurface implements DrawingSurface, DrawingBackend {
           stops,
           tile,
         );
+    }
+  }
+
+  /** A halftone: a 4×4 tile of the two colours, repeated with nearest
+   *  sampling so each cell is one painter pixel, crisp at any density. */
+  #halftone(spec: Extract<ShaderSpec, { kind: "halftone" }>): KitShader {
+    const kit = this.#kit;
+    const ink = this.#color(spec.color);
+    const surface = spec.surface === null ? null : this.#color(spec.surface);
+    const bytes = new Uint8Array(4 * 4 * 4);
+    for (let y = 0; y < 4; y++)
+      for (let x = 0; x < 4; x++) {
+        const c = halftoneInk(x, y, spec.density) ? ink : surface;
+        if (!c) continue;
+        const i = (y * 4 + x) * 4;
+        for (let k = 0; k < 4; k++) bytes[i + k] = Math.round(c[k]! * 255);
+      }
+    const image = kit.MakeImage(
+      {
+        width: 4,
+        height: 4,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      },
+      bytes,
+      16,
+    );
+    if (!image) throw new Error("Painter: could not make a halftone.");
+    try {
+      return image.makeShaderOptions(
+        kit.TileMode.Repeat,
+        kit.TileMode.Repeat,
+        kit.FilterMode.Nearest,
+        kit.MipmapMode.None,
+      );
+    } finally {
+      image.delete();
     }
   }
 

@@ -1,0 +1,29 @@
+docs/native-desktop-inventory-review.json
+  s_a0c7fe6d592be0::t_391dadefa95dbe 15,19
+docs/native-desktop-inventory.json
+  s_5565e106dc5a2c::t_de1a0379ef534c 83,145,623-2521,2524-2617,2864,2890,3232,3234,3236,3238
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "7052bf022d43e76350ed77d295dd9e23b7dd4ff0",
+  "prompts": {},
+  "sessions": {
+    "s_5565e106dc5a2c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a0e43aa6-460b-46b2-bc2e-26b68e2db4b2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_a0c7fe6d592be0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "66b80736-e6b8-4b16-8b7b-8db3c8bdd034",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

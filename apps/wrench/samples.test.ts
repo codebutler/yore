@@ -53,8 +53,20 @@ function run(doc: FormDoc | ProjectDoc, opts: TestRunOptions = {}) {
 // installs it there when Phone Book is opened).
 const CONTACTS_LIBRARY = "/Home/Library/Wrench/Libraries/Contacts.wrench";
 
-/** What a sample needs to run: Phone Book, its library. */
+// Where Dinner Review imports the Review Controls pack from (opening it
+// installs the pack there, in the Controls folder).
+const REVIEW_CONTROLS = "/Home/Library/Wrench/Controls/Review Controls.wrench";
+
+/** What a sample needs to run: Phone Book, its library; Dinner Review, its
+ *  pack. */
 function sampleOptions(file: string): TestRunOptions {
+  if (file === "dinner-review.wrench")
+    return {
+      file: "/Home/Documents/Dinner Review.wrench",
+      libraries: new Map([
+        [REVIEW_CONTROLS, readFileSync(new URL("review-controls.wrench", DIR), "utf8")],
+      ]),
+    };
   if (file !== "phone-book.wrench") return {};
   return {
     file: "/Home/Documents/Phone Book.wrench",
@@ -77,6 +89,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "contacts-library.wrench",
     "countdown.wrench",
     "desk-setup.wrench",
+    "dinner-review.wrench",
     "drag-and-drop.wrench",
     "front-porch.wrench",
     "glyph-finder.wrench",
@@ -91,6 +104,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "print-demo.wrench",
     "reaction-test.wrench",
     "resizable-notes.wrench",
+    "review-controls.wrench",
     "shelf.wrench",
     "signature.wrench",
     "sketch-pad.wrench",
@@ -798,6 +812,26 @@ describe("Tic-Tac-Toe", () => {
     await sample.fire("newButton", "Click");
     expect(sample.get("cell0", "text")).toBe("");
     expect(sample.get("banner", "borderColor")).toBeNull();
+    sample.vm.dispose();
+  });
+});
+
+describe("Dinner Review (a Controls pack, F15.5)", () => {
+  test("places Rating and Scale from the pack it imports; the form hears both", async () => {
+    const project = loadProject("dinner-review.wrench");
+    // Nothing of its own: both come from the pack.
+    expect(project.userControls).toEqual([]);
+    const sample = await run(project, sampleOptions("dinner-review.wrench"));
+    expect(sample.vm.errors()).toEqual([]);
+    const part = (unit: string, control: string) => `lib:${REVIEW_CONTROLS}#${unit}~${control}`;
+    // Stored values reached each one before Load: service's value, noise's
+    // forwarded caption and its value through its own setter.
+    expect(sample.controlOf(part("u_rating", "c_service"), "score")).toBe("3 / 5");
+    expect(sample.controlOf(part("u_scale", "c_noise"), "captionLabel")).toBe("Noise");
+    expect(sample.controlOf(part("u_scale", "c_noise"), "amount")).toBe("4");
+    expect(sample.get("summary", "text")).toBe("Rate the food and the service.");
+    expect(await sample.fire("c_star4~c_food", "Click")).toBe(0);
+    expect(sample.get("summary", "text")).toBe("Food 4, service 3, noise 4");
     sample.vm.dispose();
   });
 });

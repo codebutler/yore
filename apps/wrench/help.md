@@ -912,6 +912,15 @@ import "/Home/Library/Wrench/Libraries/Contacts.wrench" for Contacts
   Its controls stay the library's; to change it, open the library. A
   library UserControl named like the project's own, or like another
   library's, is marked on its import line and stops Start there.
+- **Controls packs.** Every project in `Library/Wrench/Controls` is a pack:
+  its UserControls are in every project's Toolbox, under the pack's name,
+  whether the project imports it or not. Placing one on a form adds the
+  import line to that form's code (`import ".../Controls/Review
+  Controls.wrench" for Rating`), or adds its name to that form's import of
+  the pack, so the project uses the pack like any library from then on.
+  Undo takes the control away; the import line stays, as code. A pack
+  saved, added or removed shows in the Toolbox at once. The Dinner Review
+  sample places Rating and Scale from the Review Controls pack.
 - The path is the library's file. It can be relative to the importing
   file (`import "Contacts.wrench"`, `import "../Libraries/Contacts.wrench"`),
   and a library's own imports are relative to the library. A project that

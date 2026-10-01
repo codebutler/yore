@@ -21,7 +21,8 @@ import {
   libraryControlsOf,
   projectControls,
 } from "../../sdk/wren/runtime/controls/project-controls.ts";
-import type { ResolvedLibraries } from "../../sdk/wren/runtime/libraries.ts";
+import type { Library, ResolvedLibraries } from "../../sdk/wren/runtime/libraries.ts";
+import { packImport } from "./library-watch.ts";
 import type { ControlRegistry } from "../../sdk/wren/runtime/controls/registry.ts";
 import { computed, signal, untrack, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import {
@@ -112,6 +113,12 @@ export interface ProjectStore {
   /** The project's libraries as the library watch last resolved them
    *  (F15.5: their UserControls are control types); the view sets it. */
   readonly libraries: Signal<ResolvedLibraries | null>;
+  /** The Controls packs (F15.5), as the folder watch last read them: the
+   *  view sets it. */
+  readonly packs: Signal<readonly Library[]>;
+  /** The libraries whose UserControls a form can place: the imported ones,
+   *  then the packs it does not import. */
+  readonly placeable: ReadSignal<readonly Library[]>;
   /** The control types the project can use (F15): the Toolbox's, its
    *  UserControls and its libraries'. */
   readonly controls: ReadSignal<ControlRegistry>;
@@ -207,9 +214,15 @@ export interface ProjectStore {
 
 const READ_ONLY = "This copy is read only until the host is back.";
 
+/** A project store's options: its forms' stores', and its file. */
+export interface ProjectStoreOptions extends WrenchStoreOptions {
+  /** The project's file, which its relative imports are relative to. */
+  readonly filePath?: () => string;
+}
+
 export function createProjectStore(
   initial: ProjectDoc,
-  options: WrenchStoreOptions = {},
+  options: ProjectStoreOptions = {},
 ): ProjectStore {
   /** Every designed unit: the forms, then the UserControls. */
   const entries = signal<readonly FormEntry[]>([]);
@@ -265,9 +278,21 @@ export function createProjectStore(
   // Reads every form store's document, so it follows each commit.
   const project = computed(assemble);
   const libraries = signal<ResolvedLibraries | null>(null);
-  const controls = computed(() =>
-    projectControls(project.get(), libraryControlsOf(libraries.get())),
-  );
+  const packs = signal<readonly Library[]>([]);
+  /** Every library a form can place a UserControl from: those it imports,
+   *  then the Controls packs it does not. */
+  const placeable = computed((): readonly Library[] => {
+    const resolved = libraries.get();
+    const imported = [...(resolved?.libraries.values() ?? [])];
+    return [...imported, ...packs.get().filter((p) => !resolved?.libraries.has(p.path))];
+  });
+  const libraryUnits = computed(() => {
+    const resolved = libraries.get();
+    const extra = placeable.get().filter((p) => !resolved?.libraries.has(p.path));
+    const imported = libraryControlsOf(resolved);
+    return extra.length ? [...imported, ...extra.flatMap((p) => p.controls)] : imported;
+  });
+  const controls = computed(() => projectControls(project.get(), libraryUnits.get()));
 
   function emit(kind: EditInfo = {}): void {
     const next = untrack(assemble);
@@ -286,6 +311,15 @@ export function createProjectStore(
       projectNames: () => projectNames(untrack(assemble), id),
       // The control types the project can use (F15).
       controls: () => untrack(() => controls.get()),
+      // A pack's UserControl brings its import (F15.5).
+      libraryImport: (type) =>
+        packImport(
+          untrack(assemble),
+          options.filePath?.() ?? "",
+          id,
+          type,
+          untrack(() => placeable.get()),
+        ),
       rename: () => {
         const engine = renameEngine;
         return engine ? (objectId, name) => engine.renameObject(id, objectId, name) : null;
@@ -425,6 +459,8 @@ export function createProjectStore(
     modules,
     info,
     libraries,
+    packs,
+    placeable,
     controls,
     storeOf,
     activeForm,

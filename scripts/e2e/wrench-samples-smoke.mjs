@@ -949,6 +949,29 @@ await until("the contact, through the library", () =>
 );
 results.push("phone-book: imports the Contacts library; Add stores a contact through it");
 
+// ── Dinner Review (F15.5): UserControls from a Controls pack ──────────
+await evaluate(async () => {
+  const vfs = await import("/sdk/system/files.ts");
+  for (const folder of ["/Home/Library/Wrench", "/Home/Library/Wrench/Controls"])
+    if (!(await vfs.exists(folder))) await vfs.mkdir(folder);
+  const text = await (await fetch("/apps/wrench/samples/review-controls.wrench")).text();
+  await vfs.write("/Home/Library/Wrench/Controls/Review Controls.wrench", {
+    type: "wrench",
+    creator: "wrench",
+    body: text,
+  });
+  return true;
+});
+await start("dinner-review.wrench");
+// Service's stored value (3) and Noise's (4) reached them before Load.
+assert.match(evaluate(runText), /0 \/ 5[\s\S]*3 \/ 5[\s\S]*Noise/, "the pack's controls, stored");
+// Food's Rating is at (80, 20); its stars are 20 px Icons 26 px apart from (8, 10).
+await clickAt(80 + 8 + 3 * 26 + 10, 20 + 10 + 10);
+await until("the form heard the pack's Rating", () =>
+  /Food 4, service 3, noise 4/.test(window.__smokeRunText()),
+);
+results.push("dinner-review: Rating and Scale from a Controls pack; Changed reaches the form");
+
 // ── Sticky Notes (G3): the made-app contract ───────────────────────────
 await start("sticky-notes.wrench");
 await until("the board", () => /notes?\b/.test(window.__smokeRunText("f_board")));

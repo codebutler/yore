@@ -266,6 +266,26 @@ export interface ResolvedLibraries {
   readonly problems: readonly LibraryProblem[];
 }
 
+/** A library file's text as the library it is, or why it cannot be one. */
+export function parseLibrary(path: string, text: string): Library | { error: string } {
+  let project: ProjectDoc;
+  try {
+    project = parseProject(text);
+  } catch (error) {
+    return { error: `${path} is not a Wrench project it can use: ${(error as Error).message}` };
+  }
+  const { source, units } = librarySource(project, path);
+  return {
+    path,
+    title: project.project.name || stem(path),
+    project,
+    source,
+    units,
+    classes: libraryClasses(project),
+    controls: libraryControls(project, path),
+  };
+}
+
 /** Reads a file's text; null when there is none. */
 export type LibraryReader = (path: string) => Promise<string | null>;
 
@@ -322,24 +342,14 @@ export async function resolveLibraries(
         problem(w, `There is no project at ${target}.`);
         continue;
       }
-      let parsed: ProjectDoc;
-      try {
-        parsed = parseProject(text);
-      } catch (error) {
+      const made = parseLibrary(target, text);
+      if ("error" in made) {
         failed.add(target);
-        problem(w, `${target} is not a Wrench project it can use: ${(error as Error).message}`);
+        problem(w, made.error);
         continue;
       }
-      const { source, units } = librarySource(parsed, target);
-      lib = {
-        path: target,
-        title: parsed.project.name || stem(target),
-        project: parsed,
-        source,
-        units,
-        classes: libraryClasses(parsed),
-        controls: libraryControls(parsed, target),
-      };
+      lib = made;
+      const parsed = lib.project;
       libraries.set(target, lib);
       // A UserControl another already names cannot be placed (the
       // registry keeps the first: the project's own, then the libraries in

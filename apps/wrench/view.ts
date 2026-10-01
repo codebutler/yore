@@ -79,7 +79,7 @@ import {
 import { commandItems } from "../../sdk/gui/commands.ts";
 import { windowCommands } from "../../sdk/system/command-palette.ts";
 import { onCleanup } from "../../sdk/std/signal.ts";
-import type { LibraryWatch } from "./library-watch.ts";
+import type { ControlPacks, LibraryWatch } from "./library-watch.ts";
 import { createLinkedSteps, lastStepId } from "../../sdk/lib/history/linked.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import { createReferencesView } from "../../sdk/wren/language/refactor-view.ts";
@@ -150,7 +150,6 @@ import {
   wrenchLanguageProvider,
 } from "./language-provider.ts";
 import { NEW_HANDLER_COMMAND } from "../../sdk/wren/language/actions.ts";
-import { libraryOfControl } from "../../sdk/wren/runtime/libraries.ts";
 import { FORM_OBJECT, suggestedHandlerName } from "../../sdk/wren/runtime/code-model.ts";
 import { navDebug } from "./code-nav.ts";
 import { codeOutlineTree as codeOutlineTreeOf } from "../../sdk/wren/code-outline-view.ts";
@@ -206,6 +205,8 @@ export interface WrenchViewOpts {
   /** Follow the projects this one imports (F12): called once, under the
    *  view's owner; the view disposes it with itself. */
   watchLibraries: () => LibraryWatch;
+  /** The Controls folder's packs (F15.5), followed until disposed. */
+  watchControlPacks: () => ControlPacks;
   /** Open an imported project in Wrench — at a module's line when given
    *  (Go to Definition into a library). */
   onOpenLibrary: (path: string, at?: { moduleId: string; line: number; col: number }) => void;
@@ -893,7 +894,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // The project's UserControls follow the Toolbox's own controls, a rule
   // apart. None that places the surface being designed is offered on it: it
   // would be inside itself.
-  // Each library's (F15.5) follow under its title.
+  // Each library's and Controls pack's (F15.5) follow under its title.
   const toolboxKinds = computed(() => {
     const p = project.project.get();
     const active = project.activeForm.get();
@@ -907,13 +908,15 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         !builtinControlType(kind.type) &&
         !p.userControls.some((u) => u.doc.form.name === kind.type && placing.has(u.id)),
     );
-    const resolved = project.libraries.get();
+    const libraries = project.placeable.get();
     const packs: { label: string; kinds: typeof made }[] = [
       { label: p.project.name || "This Project", kinds: [] },
     ];
     for (const kind of made) {
       const own = p.userControls.some((u) => u.doc.form.name === kind.type);
-      const from = !own && resolved ? libraryOfControl(resolved, kind.type) : null;
+      const from = own
+        ? null
+        : libraries.find((l) => l.controls.some((u) => u.doc.form.name === kind.type));
       const label = from ? from.title : packs[0]!.label;
       let pack = packs.find((x) => x.label === label);
       if (!pack) packs.push((pack = { label, kinds: [] }));
@@ -1595,8 +1598,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const libraryWatch = opts.watchLibraries();
   onCleanup(libraryWatch.dispose);
   const libraries = libraryWatch.resolved;
-  // Their UserControls are control types of the project's forms (F15.5).
+  // Their UserControls are control types of the project's forms (F15.5),
+  // and so are the Controls packs' (placing one adds its import).
   effect(() => project.libraries.set(libraries.get()));
+  const controlPacks = opts.watchControlPacks();
+  onCleanup(controlPacks.dispose);
+  effect(() => project.packs.set(controlPacks.packs.get()));
   const projectProvider = wrenchLanguageProvider(
     () => project.project.get(),
     () => libraries.get(),

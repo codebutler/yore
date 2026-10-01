@@ -519,9 +519,9 @@ export class Label extends Base {
     const ir = readProgram(fixture(files), ["sdk/ui.ts"], { notGenerated: ["Base.children"] });
     const base = ir.modules[0]!.classes.find((c) => c.name === "Base")!;
     expect(base.methods.map((m) => m.name)).not.toContain("children");
-    expect(() => readProgram(fixture(files), ["sdk/ui.ts"], { notGenerated: ["Base.gone"] })).toThrow(
-      '"Base.gone" matches nothing any more',
-    );
+    expect(() =>
+      readProgram(fixture(files), ["sdk/ui.ts"], { notGenerated: ["Base.gone"] }),
+    ).toThrow('"Base.gone" matches nothing any more');
   });
 });
 

@@ -1726,6 +1726,8 @@ a VectorCanvas: draw a rectangle or an ellipse, place a text and edit it in
 place, drag to move, Delete to remove, each one Undo step; the document
 menu's Save as SVG… writes the canvas's SVG), **Star Rating** (a UserControl
 placed twice, each keeping its own stars, raising Changed to the form),
+**Sketchbook** (a pencil and a fill on a Canvas inside an Artboard page
+that resizes by its handles; every stroke a step of Undo; Export ▸ SVG),
 **Flashcards** (a deck of questions and answers edited in a list,
 played by a Slide in the window or presented full screen: each card's
 button asks the program where to go; Save as PDF…),

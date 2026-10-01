@@ -365,6 +365,36 @@ export function madeVisualFileModule(id: string, kind: DesktopLayerKind, inode: 
   };
 }
 
+/** A built-in made app (an app that ships as a Wrench project in its own
+ *  folder, shell/built-in-apps.ts): its project fetched from `url` at each
+ *  launch, titled with its label. `path` is Program.path, the /Apps folder
+ *  it is listed in. */
+export function builtInProgram(
+  url: string,
+  title: string,
+  path: string,
+): () => Promise<MadeAppProgram> {
+  return async () => {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`its project ${url} is not there (${response.status}).`);
+    return { project: parseProject(await response.text()), title, path };
+  };
+}
+
+/** The registry module of a built-in made app: an app in windows, or a
+ *  desktop visual for a game, wallpaper or screensaver. */
+export function builtInAppModule(
+  id: string,
+  kind: "app" | DesktopLayerKind,
+  load: () => Promise<MadeAppProgram>,
+) {
+  const isSelf = (entry: { id?: unknown; appId?: unknown }) => entry.appId === id;
+  if (kind === "app") return madeAppModule(id, load, isSelf);
+  return {
+    create: (): MadeVisualInstance => madeVisualInstance(id, kind, systemDeps(id, load, isSelf)),
+  };
+}
+
 /** Reads a made app's project from its file, fresh at each launch. */
 function fileProgram(inode: string): () => Promise<MadeAppProgram> {
   return async () => {

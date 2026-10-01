@@ -2,7 +2,12 @@
 // show/hide/isVisible/openFile/onQuit onto one Wrench run in "app" mode.
 import { describe, expect, test } from "bun:test";
 import type { Window } from "../../gui/toolkit.ts";
-import { madeAppInstance, madeVisualInstance, type MadeAppDeps } from "./made-app.ts";
+import {
+  builtInProgram,
+  madeAppInstance,
+  madeVisualInstance,
+  type MadeAppDeps,
+} from "./made-app.ts";
 import { blankProject } from "./project-model.ts";
 import type { RunCallbacks, RunHandle, RunInfo, RunState } from "./runtime.ts";
 import type { ProgramIntent } from "../../system/program/internal/program.ts";
@@ -248,5 +253,20 @@ describe("made visual lifecycle (G5)", () => {
     game.stop();
     await flush();
     expect(h.runs).toHaveLength(0);
+  });
+});
+
+describe("a built-in made app (B1)", () => {
+  test("its program is the project beside its manifest, under the manifest's label", async () => {
+    const url = new URL("../../../test-fixtures/built-in-app/greeter.wrench", import.meta.url).href;
+    const program = await builtInProgram(url, "Greeter", "/Apps/Accessories")();
+    expect(program.title).toBe("Greeter");
+    expect(program.path).toBe("/Apps/Accessories");
+    expect(program.project.project.app.scheme).toBe("greeter");
+    expect(program.project.forms.map((f) => f.doc.form.name)).toEqual(["Greeter"]);
+  });
+  test("a project that is not there says so", async () => {
+    const url = new URL("../../../test-fixtures/built-in-app/missing.wrench", import.meta.url).href;
+    await expect(builtInProgram(url, "Gone", "/Apps")()).rejects.toThrow(/missing\.wrench/);
   });
 });

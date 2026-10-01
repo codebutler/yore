@@ -13,10 +13,7 @@ import {
   accentColor as accent,
   foregroundColor as fg,
   Span,
-  rgbColor,
-  transparentColor,
 } from "../../sdk/gui/toolkit.ts";
-import type { CanvasPathCommand, CanvasPrimitive } from "../../sdk/platform/renderer/types.ts";
 import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
 import { applyReorder } from "../../sdk/gui/drag-reorder.ts";
 import { hasAnalysers, readFrequencyData, readWaveData } from "../../sdk/platform/audio.ts";
@@ -26,18 +23,11 @@ import { mountSequencer, type SequencerHandle } from "./sequencer.ts";
 import type { AmpStore, VizMode } from "./store.ts";
 import type { Track } from "./amp-model.ts";
 import type { AmpMidi } from "./backend.ts";
-import {
-  canvasClientBox,
-  canvasResolution,
-  canvasScene,
-  colorPaint,
-} from "../../sdk/gui/canvas-surface.ts";
+import { canvasPainterWorker, type PainterWorker } from "../../sdk/gui/canvas-surface.ts";
+import type { VizFrame } from "./viz-frame.ts";
 
 const NOW_PLAYING_SEPARATOR = "   •   ";
 const STEP_MS = 350;
-const VIZ_ZOOM = 1.04;
-const VIZ_FADE = 0.95;
-const VIZ_ROTATE = 0.012;
 
 export interface AmpDriverCallbacks {
   onSeek: (sec: number) => void;
@@ -91,12 +81,10 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   let seqHandle: SequencerHandle | null = null;
   let seek: ReturnType<typeof createSeekBar> | null = null;
 
-  // Viz feedback buffer (device-px backing size tracked ourselves — Canvas
-  // doesn't expose the current backing width/height, only writes) + bar peaks.
-  let vizBackingW = 0;
-  let vizBackingH = 0;
+  // The visualizer draws in its painter worker (viz-worker.ts), which keeps
+  // the waveform trail; the bars' falling peak caps are kept here.
+  let vizWorker: PainterWorker | null = null;
   let cancelVizFrame: (() => void) | null = null;
-  let vizTrail: Array<{ primitive: CanvasPrimitive; age: number }> = [];
   let barPeaks: Float32Array | null = null;
   let barPeakVel: Float32Array | null = null;
   let barPeakHold: Uint8Array | null = null;
@@ -292,6 +280,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
       .pixelated();
     host.child(canvas);
     vizCanvas = canvas;
+    vizWorker = canvasPainterWorker(canvas, new URL("./viz-worker.ts", import.meta.url));
     canvas.onClick(() => cycleVizMode());
     wireContextMenu(host);
   }
@@ -303,13 +292,14 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     clearVizForModeSwitch();
   }
 
+  function postViz(frame: VizFrame): void {
+    if (!vizCanvas || !vizWorker) return;
+    vizWorker.post(frame);
+    vizCanvas.refresh();
+  }
+
   function clearVizForModeSwitch(): void {
-    vizTrail = [];
-    const canvas = vizCanvas;
-    if (canvas) {
-      const box = canvasClientBox(canvas);
-      if (box.width > 0 && box.height > 0) canvasScene(canvas, [], box.width, box.height);
-    }
+    postViz({ mode: "clear" });
     if (barPeaks && barPeakVel && barPeakHold) {
       barPeaks.fill(0);
       barPeakVel.fill(0);
@@ -317,30 +307,8 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
     }
   }
 
-  function ensureVizCanvas(): void {
-    const canvas = vizCanvas;
-    if (!canvas) return;
-    const box = canvasClientBox(canvas);
-    if (box.width === 0) return;
-    const wantW = Math.round(box.width * box.dpr);
-    const wantH = Math.round(box.height * box.dpr);
-    if (wantW === vizBackingW && wantH === vizBackingH) return;
-    canvas.backing(wantW, wantH);
-    canvasResolution(canvas, "device");
-    vizBackingW = wantW;
-    vizBackingH = wantH;
-    // Scene coordinates are CSS pixels; the renderer owns device-pixel backing.
-  }
-
   function vizDraw(): void {
-    const canvas = vizCanvas;
-    if (!canvas || !hasAnalysers()) return;
-    ensureVizCanvas();
-    const box = canvasClientBox(canvas);
-    const W = box.width;
-    const H = box.height;
-    const drawColor = rgbColor(40, 70, 140, 0.85);
-    const primitives: CanvasPrimitive[] = [];
+    if (!vizCanvas || !hasAnalysers()) return;
     const mode = store.vizMode.get();
 
     if (mode === "bars") {
@@ -357,26 +325,15 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
       }
       const HOLD_FRAMES = 18;
       const GRAVITY = 0.00045;
-      // Bayer-dithered bar fills (the renderer owns the repeating pattern);
-      // peak caps stay solid fg for a crisp edge.
-      const barFill = drawColor;
+      const levels: number[] = [];
+      const peaks: number[] = [];
       for (let i = 0; i < N_BARS; i++) {
-        const x0 = Math.round((i / N_BARS) * W);
-        const x1 = Math.round(((i + 1) / N_BARS) * W);
-        const w = Math.max(1, x1 - x0 - 1);
         const lo = Math.floor(MIN_BIN * Math.exp(logRatio * (i / N_BARS)));
         const hi = Math.max(lo, Math.floor(MIN_BIN * Math.exp(logRatio * ((i + 1) / N_BARS))) - 1);
         let peak = 0;
         for (let b = lo; b <= hi && b < raw.length; b++) if (raw[b] > peak) peak = raw[b];
         const v = peak / 255;
-        const barH = v * H;
-        primitives.push({
-          type: "rectangle",
-          origin: [x0, H - barH],
-          size: [w, barH],
-          fill: colorPaint(barFill),
-          dither: { density: 0.5, surface: colorPaint(transparentColor()) },
-        });
+        levels.push(v);
         if (v >= barPeaks[i]) {
           barPeaks[i] = v;
           barPeakVel![i] = 0;
@@ -387,72 +344,17 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
           barPeakVel![i] += GRAVITY;
           barPeaks[i] = Math.max(0, barPeaks[i] - barPeakVel![i]);
         }
-        if (barPeaks[i] > v + 0.02) {
-          const peakY = Math.round(H - barPeaks[i] * H);
-          primitives.push({
-            type: "rectangle",
-            origin: [x0, peakY],
-            size: [w, 2],
-            fill: colorPaint(drawColor),
-          });
-        }
+        peaks.push(barPeaks[i] > v + 0.02 ? barPeaks[i] : -1);
       }
-    } else if (mode === "circle") {
-      const data = readWaveData();
-      if (!data) return;
-      const cx = W / 2;
-      const cy = H / 2;
-      const baseR = Math.min(W, H) * 0.1;
-      const ampR = Math.min(W, H) * 0.18;
-      const commands: CanvasPathCommand[] = [];
-      for (let i = 0; i < data.length; i++) {
-        const theta = (i / data.length) * Math.PI * 2;
-        const amp = (data[i] - 128) / 128;
-        const r = baseR + amp * ampR;
-        const x = cx + Math.cos(theta) * r;
-        const y = cy + Math.sin(theta) * r;
-        commands.push({ type: i === 0 ? "move" : "line", to: [x, y] });
-      }
-      commands.push({ type: "close" });
-      const current: CanvasPrimitive = {
-        type: "path",
-        commands,
-        stroke: colorPaint(drawColor),
-        strokeWidth: 1.5,
-      };
-      primitives.push(...trailPrimitives(W, H));
-      primitives.push(current);
-      vizTrail = [
-        { primitive: current, age: 0 },
-        ...vizTrail.map((item) => ({ ...item, age: item.age + 1 })),
-      ].slice(0, 60);
-    } else {
-      const data = readWaveData();
-      if (!data) return;
-      const commands: CanvasPathCommand[] = [];
-      for (let i = 0; i < data.length; i++) {
-        const x = (i / (data.length - 1)) * W;
-        const y = (1 - data[i] / 255) * H;
-        commands.push({ type: i === 0 ? "move" : "line", to: [x, y] });
-      }
-      const current: CanvasPrimitive = {
-        type: "path",
-        commands,
-        stroke: colorPaint(drawColor),
-        strokeWidth: 1.5,
-      };
-      primitives.push(...trailPrimitives(W, H));
-      primitives.push(current);
-      vizTrail = [
-        { primitive: current, age: 0 },
-        ...vizTrail.map((item) => ({ ...item, age: item.age + 1 })),
-      ].slice(0, 60);
+      postViz({ mode, levels, peaks });
+      return;
     }
-    canvasScene(canvas, primitives, W, H);
+    const data = readWaveData();
+    if (!data) return;
+    postViz({ mode, samples: Array.from(data) });
   }
 
   function startViz(): void {
-    ensureVizCanvas();
     if (cancelVizFrame) return;
     const tick = (): void => {
       vizDraw();
@@ -466,33 +368,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
   }
   function stopViz(): void {
     pauseViz();
-    vizTrail = [];
-    const canvas = vizCanvas;
-    if (canvas) {
-      const box = canvasClientBox(canvas);
-      if (box.width > 0 && box.height > 0) canvasScene(canvas, [], box.width, box.height);
-    }
-  }
-
-  function trailPrimitives(W: number, H: number): CanvasPrimitive[] {
-    const cx = W / 2;
-    const cy = H / 2;
-    return vizTrail.map(({ primitive, age }) => ({
-      type: "group",
-      opacity: VIZ_FADE ** (age + 1),
-      transform: {
-        translate: [cx, cy],
-        rotate: VIZ_ROTATE * (age + 1),
-        scale: [VIZ_ZOOM ** (age + 1), VIZ_ZOOM ** (age + 1)],
-      },
-      children: [
-        {
-          type: "group",
-          transform: { translate: [-cx, -cy] },
-          children: [primitive],
-        },
-      ],
-    }));
+    postViz({ mode: "clear" });
   }
 
   return {

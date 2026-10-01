@@ -646,6 +646,108 @@ export const membersVideoPlayer = (o: M.VideoPlayer): ClassImpl<typeof D.VideoPl
   };
 };
 export const wrapVideoPlayer = handleClass(D.VideoPlayer, M.VideoPlayer, membersVideoPlayer);
+export const membersPdfPages = (o: M.PdfPages): ClassImpl<typeof D.PdfPages> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      open: (a, _c) => {
+        o.open(new Uint8Array(a.bytes));
+      },
+      close: (_a, _c) => {
+        o.close();
+      },
+      password: (a, _c) => {
+        o.password(a.value);
+      },
+      cancelPassword: (_a, _c) => {
+        o.cancelPassword();
+      },
+      fit: (a, _c) => {
+        o.fit(a.mode);
+      },
+      getFit: (_a, _c) => {
+        const r = o.getFit();
+        return nul(r);
+      },
+      zoom: (a, _c) => {
+        o.zoom(a.value);
+      },
+      getZoom: (_a, _c) => o.getZoom(),
+      page: (a, _c) => {
+        o.page(a.index);
+      },
+      getPage: (_a, _c) => o.getPage(),
+      jumpToPage: (a, _c) => {
+        o.jumpToPage(a.index);
+      },
+      pageCount: (_a, _c) => o.pageCount(),
+      find: (a, _c) => {
+        o.find(a.query);
+      },
+      showMatch: (a, _c) => {
+        o.showMatch(a.index);
+      },
+    },
+    events: {
+      ...base.events,
+      Load: (fire) => {
+        o.onLoad((p0) => {
+          fire({ e: { pages: p0.pages, outline: p0.outline.map((x) => x) } });
+        });
+      },
+      LoadError: (fire) => {
+        o.onLoadError((p0) => {
+          fire({ e: { reason: p0.reason, message: p0.message } });
+        });
+      },
+      PasswordRequest: (fire) => {
+        o.onPasswordRequest((p0) => {
+          fire({ e: { retry: p0.retry } });
+        });
+      },
+      PageChange: (fire) => {
+        o.onPageChange((p0) => {
+          fire({ e: { page: p0 } });
+        });
+      },
+      ZoomChange: (fire) => {
+        o.onZoomChange((p0, p1) => {
+          fire({ e: { zoom: p0, fit: nul(p1) } });
+        });
+      },
+      FindResults: (fire) => {
+        o.onFindResults((p0) => {
+          fire({ e: { query: p0.query, matches: [...p0.matches], current: p0.current } });
+        });
+      },
+    },
+  };
+};
+export const wrapPdfPages = handleClass(D.PdfPages, M.PdfPages, membersPdfPages);
+export const membersPdfThumbnails = (o: M.PdfThumbnails): ClassImpl<typeof D.PdfThumbnails> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      pages: (a, _c) => {
+        o.pages(a.pages == null ? null : wrapPdfPages.unwrap(a.pages));
+      },
+      getPages: (_a, _c) => {
+        const r = o.getPages();
+        return r == null ? null : wrapPdfPages.wrap(r);
+      },
+    },
+    events: { ...base.events },
+  };
+};
+export const wrapPdfThumbnails = handleClass(
+  D.PdfThumbnails,
+  M.PdfThumbnails,
+  membersPdfThumbnails,
+);
 export const membersSlide = (o: M.Slide): ClassImpl<typeof D.Slide> => {
   const base = membersWidget(o);
   return {
@@ -947,6 +1049,10 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.WebView, { new: (_a, _c) => wrapWebView.wrap(new M.WebView()) }),
   constructorsOf(D.AudioPlayer, { new: (_a, _c) => wrapAudioPlayer.wrap(new M.AudioPlayer()) }),
   constructorsOf(D.VideoPlayer, { new: (_a, _c) => wrapVideoPlayer.wrap(new M.VideoPlayer()) }),
+  constructorsOf(D.PdfPages, { new: (_a, _c) => wrapPdfPages.wrap(new M.PdfPages()) }),
+  constructorsOf(D.PdfThumbnails, {
+    new: (_a, _c) => wrapPdfThumbnails.wrap(new M.PdfThumbnails()),
+  }),
   constructorsOf(D.Slide, {
     new: (a, _c) =>
       wrapSlide.wrap(

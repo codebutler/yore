@@ -65,6 +65,8 @@ import { NavGroupDesign } from "./NavGroup.ts";
 import { NoticeDesign } from "./Notice.ts";
 import { PanelDesign } from "./Panel.ts";
 import { ParagraphDesign } from "./Paragraph.ts";
+import { PdfPagesDesign } from "./PdfPages.ts";
+import { PdfThumbnailsDesign } from "./PdfThumbnails.ts";
 import { PictureBoxDesign } from "./PictureBox.ts";
 import { PrintHostDesign } from "./PrintHost.ts";
 import { ProgressDesign } from "./Progress.ts";
@@ -79,6 +81,7 @@ import { SelectDesign } from "./Select.ts";
 import { SelectListDesign } from "./SelectList.ts";
 import { ShapeDesign } from "./Shape.ts";
 import { ShareStatusDesign } from "./ShareStatus.ts";
+import { SheetDesign } from "./Sheet.ts";
 import { SidebarDesign } from "./Sidebar.ts";
 import { SlideDesign } from "./Slide.ts";
 import { SliderDesign } from "./Slider.ts";
@@ -177,6 +180,8 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   NoticeDesign,
   PanelDesign,
   ParagraphDesign,
+  PdfPagesDesign,
+  PdfThumbnailsDesign,
   PictureBoxDesign,
   PrintHostDesign,
   ProgressDesign,
@@ -191,6 +196,7 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   SelectListDesign,
   ShapeDesign,
   ShareStatusDesign,
+  SheetDesign,
   SidebarDesign,
   SlideDesign,
   SliderDesign,

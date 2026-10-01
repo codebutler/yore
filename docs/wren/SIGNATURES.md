@@ -494,6 +494,49 @@ Plays a video, scaled to fit its box, with the player's own controls.
 - `static new()` (Wren) — `new()`. A player with nothing loaded; the picture fits inside its box.
 - `fit(_)` → `gui/content.VideoPlayer.fit` — `fit(value as "contain" or "cover" or "fill")`. How the picture fills the box: all of it inside (`contain`), the box covered (`cover`, cropping), or stretched (`fill`).
 
+## PdfPages (class is Widget, import "gui/content")
+
+A PDF document's pages, one under another on a grey desk, each drawn as it scrolls into view. Give it a file's bytes with `open`; it reports the document (`onLoad`: its pages and table of contents), the page in view (`onPageChange`), the zoom in effect (`onZoomChange`) and what `find` finds (`onFindResults`). A `PdfThumbnails` beside it shows the same pages small.
+
+- `static new()` (Wren) — `new()`. Pages with no document, fitted to their width.
+- `fit` (Wren) — `fit as "width" or "page"`. Fits the pages to the view: `"width"` (a page's width) or `"page"` (all of a page). The scale follows the view's size.
+- `fit=(_)` (Wren) — `fit=(value as "width" or "page")`. Fits the pages to the view: `"width"` (a page's width) or `"page"` (all of a page). The scale follows the view's size.
+- `zoom` (Wren) — `zoom as Num`. Shows the pages at a zoom (1 is 100%; 0.1 to 10).
+- `zoom=(_)` (Wren) — `zoom=(value as Num)`. Shows the pages at a zoom (1 is 100%; 0.1 to 10).
+- `page` (Wren) — `page as Num`. Scrolls smoothly to a page (0 is the first).
+- `page=(_)` (Wren) — `page=(value as Num)`. Scrolls smoothly to a page (0 is the first).
+- `open(_)` → `gui/content.PdfPages.open` — `open(bytes as Bytes)`. Opens a document: a `.pdf` file's bytes.
+- `close()` → `gui/content.PdfPages.close` — `close()`. Closes the document.
+- `password(_)` → `gui/content.PdfPages.password` — `password(value as String)`. Answers `onPasswordRequest` with the document's password.
+- `cancelPassword()` → `gui/content.PdfPages.cancelPassword` — `cancelPassword()`. Answers `onPasswordRequest` with no password: the document does not open, and `onLoadError` says why (`reason` "password").
+- `fit(_)` → `gui/content.PdfPages.fit` — `fit(mode as "width" or "page")`. Fits the pages to the view: `"width"` (a page's width) or `"page"` (all of a page). The scale follows the view's size.
+- `getFit()` → `gui/content.PdfPages.getFit` — `getFit() as "width" or "page" or Null`. How the zoom fits the pages to the view, or null for a fixed scale.
+- `zoom(_)` → `gui/content.PdfPages.zoom` — `zoom(value as Num)`. Shows the pages at a zoom (1 is 100%; 0.1 to 10).
+- `getZoom()` → `gui/content.PdfPages.getZoom` — `getZoom() as Num`. The zoom the pages show at (a fit's, for a fit; 1 is 100%).
+- `page(_)` → `gui/content.PdfPages.page` — `page(index as Num)`. Scrolls smoothly to a page (0 is the first).
+- `getPage()` → `gui/content.PdfPages.getPage` — `getPage() as Num`. The page in view (0 is the first).
+- `jumpToPage(_)` → `gui/content.PdfPages.jumpToPage` — `jumpToPage(index as Num)`. Shows a page at once (0 is the first), without scrolling to it.
+- `pageCount()` → `gui/content.PdfPages.pageCount` — `pageCount() as Num`. How many pages the open document has (0 before it opens).
+- `find(_)` → `gui/content.PdfPages.find` — `find(query as String)`. Finds text in every page and marks it (case ignored; "" finds nothing). `onFindResults` lists what it found, and the first is shown.
+- `showMatch(_)` → `gui/content.PdfPages.showMatch` — `showMatch(index as Num)`. Shows a match `onFindResults` listed (its index) and marks it current.
+- `onLoad(_)` → `gui/content.PdfPages.onLoad` — `onLoad(fn as Fn(PdfDocumentInfo))`. The document opened: how many pages it has and its table of contents.
+- `onLoadError(_)` → `gui/content.PdfPages.onLoadError` — `onLoadError(fn as Fn(PdfLoadError))`. The document did not open.
+- `onPasswordRequest(_)` → `gui/content.PdfPages.onPasswordRequest` — `onPasswordRequest(fn as Fn(PdfPasswordRequest))`. The document wants a password: answer with `password` or `cancelPassword`.
+- `onPageChange(_)` → `gui/content.PdfPages.onPageChange` — `onPageChange(fn as Fn(PdfPagesPageChangeEvent))`. Another page came into view (0 is the first).
+- `onZoomChange(_)` → `gui/content.PdfPages.onZoomChange` — `onZoomChange(fn as Fn(PdfPagesZoomChangeEvent))`. The zoom changed (1 is 100%): a new fit or zoom, or a fit's zoom after the view changed size. `fit` is null for a fixed zoom.
+- `onFindResults(_)` → `gui/content.PdfPages.onFindResults` — `onFindResults(fn as Fn(PdfFindResults))`. `find` finished looking.
+
+## PdfThumbnails (class is Widget, import "gui/content")
+
+The pages of a `PdfPages`, small, one under another: the page in view is marked, and pressing one scrolls the pages to it.
+
+- `static new()` (Wren) — `new()`. A strip of thumbnails showing no pages yet.
+- `pages` (Wren) — `pages as PdfPages or Null`. Shows the pages of a `PdfPages` (null: none).
+- `pages=(_)` (Wren) — `pages=(value as PdfPages)`. Shows the pages of a `PdfPages` (null: none).
+- `pages()` → `gui/content.PdfThumbnails.pages` — `pages()`. Shows the pages of a `PdfPages` (null: none).
+- `pages(_)` → `gui/content.PdfThumbnails.pages` — `pages(pages as PdfPages)`. Shows the pages of a `PdfPages` (null: none).
+- `getPages()` → `gui/content.PdfThumbnails.getPages` — `getPages() as PdfPages or Null`. The `PdfPages` whose pages it shows.
+
 ## Slide (class is Widget, import "gui/content")
 
 A card stack's player: shows a `SlideDocument`'s cards, plays it in the window (`mode("present")`: buttons follow their links and `onPlayLink`/`onPlayNavigation` report them), presents it full screen and exports it as a PDF. Authoring a stack is Slide's own designer, not this player.
@@ -671,6 +714,38 @@ Where an embed is now (`onEmbedGeometry`).
 - `rect` — `rect as Rect`. Where it is on screen.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## PdfDocumentInfo (value, import "gui/content")
+
+A document that opened.
+
+- `pages` — `pages as Num`. How many pages it has.
+- `outline` — `outline as List(of PdfOutlineEntry)`. Its table of contents (empty when it has none).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## PdfLoadError (value, import "gui/content")
+
+Why a document did not open: it wanted a password nobody gave, or it could not be read (`message` says what pdf.js found wrong).
+
+- `reason` — `reason as "password" or "invalid"`. "password": no password was given; "invalid": the file is not a PDF it can read.
+- `message` — `message as String`. What went wrong, when it was "invalid" ("" otherwise).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## PdfPasswordRequest (value, import "gui/content")
+
+The document asked for its password.
+
+- `retry` — `retry as Bool`. The last password given was wrong.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## PdfFindResults (value, import "gui/content")
+
+What Find found, in page order.
+
+- `query` — `query as String`. What was looked for.
+- `matches` — `matches as List(of PdfFindMatch)`. Every place it was found.
+- `current` — `current as Num`. The match shown as current (-1 when there are none).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## SlideDocument (value, import "gui/content")
 
 A stack of cards: what a Slide shows.
@@ -702,6 +777,23 @@ One named step of the editor's undo history (the History panel).
 
 - `id` — `id as Num`. The step's id (what `jumpTo` names).
 - `label` — `label as String`. What the step did ("Typing", "Paste", a rename).
+
+## PdfOutlineEntry (value, import "gui/content")
+
+One entry of a document's table of contents.
+
+- `title` — `title as String`. What the entry says.
+- `page` — `page as Num or Null`. The page it goes to (0-based), or null when it names none.
+- `children` — `children as List(of PdfOutlineEntry)`. The entries under it.
+
+## PdfFindMatch (value, import "gui/content")
+
+One place Find found the query.
+
+- `page` — `page as Num`. The page (0-based).
+- `before` — `before as String`. The text just before it ("…" first when it goes on).
+- `match` — `match as String`. The text found, as the page spells it.
+- `after` — `after as String`. The text just after it ("…" last when it goes on).
 
 ## SlideBackground (value, import "gui/content")
 
@@ -872,6 +964,21 @@ What a MediaPlayer's Time event carries.
 What a MediaPlayer's PlayingChange event carries.
 
 - `playing` — `playing as Bool`. Playback started or stopped.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## PdfPagesPageChangeEvent (value, import "gui/content")
+
+What a PdfPages's PageChange event carries.
+
+- `page` — `page as Num`. Another page came into view (0 is the first).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## PdfPagesZoomChangeEvent (value, import "gui/content")
+
+What a PdfPages's ZoomChange event carries.
+
+- `zoom` — `zoom as Num`. The zoom changed (1 is 100%): a new fit or zoom, or a fit's zoom after the view changed size. `fit` is null for a fixed zoom.
+- `fit` — `fit as "width" or "page" or Null`. The zoom changed (1 is 100%): a new fit or zoom, or a fit's zoom after the view changed size. `fit` is null for a fixed zoom.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## SlidePlayStopEvent (value, import "gui/content")
@@ -2059,6 +2166,150 @@ One line of a PrintDocument: its text and the Font it prints in.
 
 - `text` — `text as String`. The line's text.
 - `font` — `font as Font`. The Font it prints in.
+
+## Sheet (class is Widget, import "gui/sheet")
+
+A spreadsheet grid: `Sheet`, which shows a document of cells, column widths, row heights and images, and reports edits, selection, fills and image actions for the program to apply.
+
+- `static new()` (Wren) — `new()`. A sheet showing a document (an empty one if none is given).
+- `static new(_)` (Wren) — `new(document as SheetDocument)`. A sheet showing a document (an empty one if none is given).
+- `document` (Wren) — `document as SheetDocument`. Shows a document: its cells, column widths, row heights and images.
+- `document=(_)` (Wren) — `document=(value as SheetDocument)`. Shows a document: its cells, column widths, row heights and images.
+- `activeCell` (Wren) — `activeCell as SheetPosition`. Moves the active cell.
+- `activeCell=(_)` (Wren) — `activeCell=(value as SheetPosition)`. Moves the active cell.
+- `selection` (Wren) — `selection as SheetSelection`. Selects a block of cells (null: just the active cell).
+- `selection=(_)` (Wren) — `selection=(value as SheetSelection)`. Selects a block of cells (null: just the active cell).
+- `selectedImage` (Wren) — `selectedImage as String or Null`. Selects an image by id (null: none).
+- `selectedImage=(_)` (Wren) — `selectedImage=(value as String)`. Selects an image by id (null: none).
+- `editable` (Wren) — `editable as Bool`. Lets the user edit cells and move images (a read-only sheet only selects).
+- `editable=(_)` (Wren) — `editable=(value as Bool)`. Lets the user edit cells and move images (a read-only sheet only selects).
+- `document(_)` → `gui/sheet.Sheet.document` — `document(document as SheetDocument)`. Shows a document: its cells, column widths, row heights and images.
+- `getDocument()` → `gui/sheet.Sheet.getDocument` — `getDocument() as SheetDocument`. The document showing.
+- `activeCell(_)` → `gui/sheet.Sheet.activeCell` — `activeCell(position as SheetPosition)`. Moves the active cell.
+- `getActiveCell()` → `gui/sheet.Sheet.getActiveCell` — `getActiveCell() as SheetPosition`. The active cell.
+- `selection(_)` → `gui/sheet.Sheet.selection` — `selection(selection as SheetSelection)`. Selects a block of cells (null: just the active cell).
+- `getSelection()` → `gui/sheet.Sheet.getSelection` — `getSelection() as SheetSelection or Null`. The selected block, or null.
+- `selectedImage()` → `gui/sheet.Sheet.selectedImage` — `selectedImage()`. Selects an image by id (null: none).
+- `selectedImage(_)` → `gui/sheet.Sheet.selectedImage` — `selectedImage(imageId as String)`. Selects an image by id (null: none).
+- `getSelectedImage()` → `gui/sheet.Sheet.getSelectedImage` — `getSelectedImage() as String or Null`. The selected image's id, or null.
+- `editable(_)` → `gui/sheet.Sheet.editable` — `editable(editable as Bool)`. Lets the user edit cells and move images (a read-only sheet only selects).
+- `isEditable()` → `gui/sheet.Sheet.isEditable` — `isEditable() as Bool`. Whether the user can edit the sheet.
+- `onSelectionChange(_)` → `gui/sheet.Sheet.onSelectionChange` — `onSelectionChange(fn as Fn(SheetSelectionChange))`. The active cell or the selection moved (the sheet keeps it already).
+- `onCellCommit(_)` → `gui/sheet.Sheet.onCellCommit` — `onCellCommit(fn as Fn(SheetCellCommit))`. A cell was edited: its position and the text typed. Parse it, compute what depends on it, and show the new document.
+- `onCellResize(_)` → `gui/sheet.Sheet.onCellResize` — `onCellResize(fn as Fn(SheetResize))`. A column or row was dragged to a new size.
+- `onImageAction(_)` → `gui/sheet.Sheet.onImageAction` — `onImageAction(fn as Fn(SheetImageAction))`. An image was selected, moved, resized, deleted, or double-clicked to edit.
+- `onClear(_)` → `gui/sheet.Sheet.onClear` — `onClear(fn as Fn(SheetClear))`. The selected cells were cleared (Delete).
+- `onFill(_)` → `gui/sheet.Sheet.onFill` — `onFill(fn as Fn(SheetFill))`. The fill handle was dragged across cells.
+- `onHistory(_)` → `gui/sheet.Sheet.onHistory` — `onHistory(fn as Fn(SheetHistoryRequest))`. Undo or redo was pressed in the sheet; `preventDefault()` when the program did it.
+
+## SheetDocument (value, import "gui/sheet")
+
+A spreadsheet: its cells by address, its column widths and row heights, and its images.
+
+- `version` — `version as Num`. The document format's version (1).
+- `cells` — `cells as Map(of String, SheetCell)`. The cells that have something in them, by address ("A1").
+- `cols` — `cols as Map(of String, Num)`. Column widths in pixels, by column number; others are the default.
+- `rows` — `rows as Map(of String, Num)`. Row heights in pixels, by row number; others are the default.
+- `images` — `images as List(of SheetImage)`. Images floating over the cells.
+
+## SheetPosition (value, import "gui/sheet")
+
+A cell coordinate, optionally with a pixel offset for an anchored image.
+
+- `col` — `col as Num`. The column, from 1 (A).
+- `row` — `row as Num`. The row, from 1.
+- `dx` — `dx as Num or Null`. An image's offset into the cell, across, in pixels.
+- `dy` — `dy as Num or Null`. An image's offset into the cell, down, in pixels.
+
+## SheetSelection (value, import "gui/sheet")
+
+A block of cells, from one corner to the opposite one.
+
+- `start` — `start as SheetPosition`. Where the selection started (the anchor).
+- `end` — `end as SheetPosition`. Where it ends (the active cell's corner).
+
+## SheetSelectionChange (value, import "gui/sheet")
+
+The active cell or the selection moved.
+
+- `active` — `active as SheetPosition`. The active cell.
+- `selection` — `selection as SheetSelection or Null`. The selected block, or null for just the active cell.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SheetCellCommit (value, import "gui/sheet")
+
+A cell was edited.
+
+- `position` — `position as SheetPosition`. The cell.
+- `text` — `text as String`. Raw editor text; formula parsing and value coercion belong to the app.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SheetResize (value, import "gui/sheet")
+
+A column or row was dragged to a new size.
+
+- `axis` — `axis as "row" or "column"`. "column" or "row".
+- `index` — `index as Num`. Its number, from 1.
+- `size` — `size as Num`. Its new size, in pixels.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SheetImageAction (value, import "gui/sheet")
+
+The user did something to an image: selected, moved, resized, deleted, or asked to edit it.
+
+- `type` — `type as String`. "select", "move", "resize", "delete" or "edit-request".
+- `imageId` — `imageId as String or Null`. The image (null: a select that selected none).
+- `anchor` — `anchor as SheetPosition or Null`. A move's or resize's new anchor.
+- `w` — `w as Num or Null`. A resize's new width.
+- `h` — `h as Num or Null`. A resize's new height.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SheetClear (value, import "gui/sheet")
+
+The selected cells were cleared (Delete).
+
+- `selection` — `selection as SheetSelection`. The cells to clear.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SheetFill (value, import "gui/sheet")
+
+The fill handle was dragged: copy the source cell across the selection.
+
+- `origin` — `origin as SheetPosition`. The cell to copy (and continue a series from).
+- `selection` — `selection as SheetSelection`. The cells to fill.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SheetHistoryRequest (value, import "gui/sheet")
+
+Undo or redo was asked for with its key in the sheet.
+
+- `action` — `action as "undo" or "redo"`. "undo" or "redo".
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+- `preventDefault()` (Wren) — `preventDefault()`. The program did it: the cell editor's own undo does not run.
+
+## SheetCell (value, import "gui/sheet")
+
+One cell: its formula or value and its look.
+
+- `f` — `f as String or Null`. The cell's formula as typed (`=A1+B1`), if it has one.
+- `v` — `v as String or Num or Bool or Null`. The value the cell shows (a formula's result, or what was typed).
+- `bold` — `bold as Bool or Null`. The cell's text is bold.
+- `italic` — `italic as Bool or Null`. The cell's text is italic.
+- `align` — `align as "left" or "right" or "center" or Null`. How the cell's text is aligned: "left", "center" or "right".
+- `fmt` — `fmt as "number" or "currency" or "percent" or Null`. How a number shows: "number", "currency" or "percent".
+
+## SheetImage (value, import "gui/sheet")
+
+A closed, renderer-ready image description.
+
+- `id` — `id as String`. The image's id (its actions name it).
+- `kind` — `kind as String`. "image" (a picture by address) or "markup" (drawn from SVG markup).
+- `anchor` — `anchor as SheetPosition`. The cell its top-left corner is pinned to, and the offset into it.
+- `w` — `w as Num`. The image's width, in pixels.
+- `h` — `h as Num`. The image's height, in pixels.
+- `src` — `src as String or Null`. A picture's address.
+- `alt` — `alt as String or Null`. A picture's description, for screen readers.
+- `markup` — `markup as String or Null`. A drawing's SVG markup.
 
 ## Throbber (class is Box, import "gui/status")
 

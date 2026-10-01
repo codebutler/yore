@@ -51,18 +51,16 @@ export * from "./content.ts";
 export * from "./tools.ts";
 export * from "./card-table.ts";
 export * from "./vector.ts";
+export * from "./sheet.ts";
 export * from "./engines.ts";
 export { prefersDark } from "./color-scheme.ts";
 export { prefersReducedMotion } from "./internal/motion-preference.ts";
-export { Sheet } from "./internal/widgets/sheet.ts";
 export { AssistantCharacter } from "./internal/widgets/assistant-character.ts";
 export { FieldGroup } from "./internal/widgets/field-group.ts";
 export { Grid } from "./internal/widgets/grid.ts";
 export { Heading } from "./internal/widgets/heading.ts";
 export { Fieldset } from "./internal/widgets/fieldset.ts";
 export { Legend } from "./internal/widgets/legend.ts";
-export { PdfPages, PDF_THUMB_WIDTH } from "./internal/widgets/pdf-pages.ts";
-export { PdfThumbnails } from "./internal/widgets/pdf-thumbnails.ts";
 export { Article } from "./internal/widgets/article.ts";
 export { Radio } from "./internal/widgets/radio.ts";
 export { InlineCode } from "./internal/widgets/inline-code.ts";
@@ -281,21 +279,6 @@ export type {
   CanvasTransform,
   CanvasShadow,
   CanvasPrimitive,
-  SheetAction,
-  SheetCell,
-  SheetCellCommit,
-  SheetCellValue,
-  SheetClear,
-  SheetDocument,
-  SheetFill,
-  SheetImage,
-  SheetImageAction,
-  SheetHistoryAction,
-  SheetPosition,
-  SheetResize,
-  SheetSelection,
-  SheetSelectionChange,
-  SheetState,
   SlideAction,
   SlidePaintChange,
   SlidePaintTool,

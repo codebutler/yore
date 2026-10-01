@@ -781,12 +781,9 @@ export async function toggleStartMenu() {
   if (mobile)
     surface.top("calc(40px + env(safe-area-inset-top))").left(0).right(0).bottom(0).w("100vw");
   else if (narrow) surface.left(0).right(0).w("auto");
-  const content = new Box()
-    .flexRow()
-    .items("stretch")
-    .growAuto()
-    .when(mobile, (content) => content.w("100%").h("100%"))
-    .when(narrow, (content) => content.w("100%"));
+  const content = new Box().flexRow().items("stretch").growAuto();
+  if (mobile) content.w("100%").h("100%");
+  if (narrow) content.w("100%");
   content.child(
     new Box()
       .relative()

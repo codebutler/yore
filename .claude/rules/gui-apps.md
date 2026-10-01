@@ -783,7 +783,8 @@ platform at boot. The document menu's Undo/Redo rows use them.
   reference consumer), `Widget.reorderable` / `.reorderItem`
   / `.noDrag` + `applyReorder` (HTML5 drag-to-reorder for an `each()`-driven
   strip — `DocumentTabs`'s strip is built on it; put the primitive on the host
-  + each item, mutate the signal in `onReorder`, don't hand-roll DnD),
+  + each item, mutate the signal in `onItemReorder` (`onItemAdopt` takes items from
+  strips sharing its `mime`), don't hand-roll DnD),
   `WebView` (a renderer-owned sandboxed document surface with typed
   navigation/message events and no frame/document handout), `Segmented`
   (filter tabs on a Signal),

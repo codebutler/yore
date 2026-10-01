@@ -37,6 +37,7 @@ import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import { Canvas, Surface, type Window } from "../../sdk/gui/toolkit.ts";
 import type { CanvasPixels } from "../../sdk/platform/renderer/canvas-values-contract.ts";
 import { blitCanvasPixels } from "../../sdk/gui/canvas-surface.ts";
+import { pointerStream } from "../../sdk/gui/pointer-stream.ts";
 
 function makeCanvasPixels(width: number, height: number): CanvasPixels {
   return { width, height, data: new Uint8ClampedArray(width * height * 4) };
@@ -361,7 +362,7 @@ export function createRootlessCompositor(
       const { x, y } = toGuest(p);
       pushInput(IN_UP, x, y, 0);
     };
-    cv.onPointerStream({
+    pointerStream(cv, {
       onMove: (p) => {
         if (!active) return;
         const { x, y } = toGuest(p);
@@ -816,7 +817,7 @@ export function createRootlessCompositor(
       p.preventDefault();
       pushInput(type, Math.round(p.clientX), Math.round(p.clientY), 0);
     };
-    host.onPointerStream({
+    pointerStream(host, {
       onDown: fwd(IN_DOWN),
       onMove: fwd(IN_MOVE),
       onUp: fwd(IN_UP),

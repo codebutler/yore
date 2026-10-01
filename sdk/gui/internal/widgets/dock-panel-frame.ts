@@ -283,13 +283,11 @@ export class DockPanelFrame extends Box {
       .semantics({ role: "tablist" })
       .grow()
       .minW(0)
-      .reorderable({
-        axis: "x",
-        onReorder: (source, target, after) => {
-          const without = this.#items.map((item) => item.id).filter((id) => id !== source);
-          const at = without.indexOf(target);
-          if (at >= 0) this.#onReorder?.(source, at + (after ? 1 : 0));
-        },
+      .reorderable({ axis: "x" })
+      .onItemReorder(({ item: source, target, after }) => {
+        const without = this.#items.map((item) => item.id).filter((id) => id !== source);
+        const at = without.indexOf(target);
+        if (at >= 0) this.#onReorder?.(source, at + (after ? 1 : 0));
       });
     for (const item of this.#items) {
       const label = new Span(item.title);
@@ -333,7 +331,7 @@ export class DockPanelFrame extends Box {
   }
 
   /** Grip samples come straight off the retained pointer route rather than
-   *  `onPointerStream`, which does not say which descendant was pressed: a
+   *  `pointerStream`, which does not say which descendant was pressed: a
    *  press on a tool or the close button must never start a dock drag. */
   #wireGrip(grip: Box): void {
     grip.onRightClick((event) => {

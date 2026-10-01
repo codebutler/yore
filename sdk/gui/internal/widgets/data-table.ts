@@ -415,7 +415,6 @@ export class DataTable extends Box {
       const value = rows[index];
       const row = new TableRow()
         .borderBottom(accentColor(0.12))
-        .when(index % 2 === 0, (widget) => widget.background(accentColor(0.04)))
         .hover(new Style().background(accentColor(0.1)))
         // One handler for both: a row-click callback that refreshes (Filer's
         // selection) rebuilds every row, disposing this one before a separate
@@ -435,6 +434,7 @@ export class DataTable extends Box {
           this.#paintCursor();
           if (event.clickCount > 1) this.#doubleClickRow(value.original.id);
         });
+      if (index % 2 === 0) row.background(accentColor(0.04));
       if (this.#rowContext.length) {
         row.onContextPress((event) => {
           const context = {

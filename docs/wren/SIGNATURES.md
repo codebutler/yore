@@ -1120,6 +1120,24 @@ Where a document's YoreLink sharing is.
 - `memberCount` — `memberCount as Num`. How many people are in the session, the user included (0 when not shared).
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## ItemReorder (value, import "gui/drag-reorder")
+
+An item dropped at another place in its own strip: move `item` before `target` (after it when `after`).
+
+- `item` — `item as String`. The id of the item that moved.
+- `target` — `target as String`. The id of the item it was dropped on.
+- `after` — `after as Bool`. Whether it goes after the target (it landed on the target's trailing half).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## ItemAdopt (value, import "gui/drag-reorder")
+
+An item from ANOTHER strip of the same kind dropped here: before `target` (after it when `after`; null: at the end).
+
+- `item` — `item as String`. The id of the item, in the strip it came from.
+- `target` — `target as String or Null`. The id of the item it was dropped on, or null when it landed past the last one.
+- `after` — `after as Bool`. Whether it goes after the target.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## Gradient (value, import "gui/drawing")
 
 Colours blended along a line, around a centre or across a circle: a paint's shader (`paint.shader(…)`).
@@ -2981,6 +2999,8 @@ The base of every widget: its text, children, layout, colours and input events.
 - `dialogRegion()` → `gui/toolkit.Widget.dialogRegion` — `dialogRegion()`. Tells screen readers the widget is a dialog.
 - `radioGroup()` → `gui/toolkit.Widget.radioGroup` — `radioGroup()`. Tells screen readers the widget groups radio buttons (one may be chosen).
 - `radioControl()` → `gui/toolkit.Widget.radioControl` — `radioControl()`. Tells screen readers the widget is a radio button.
+- `checkedState(_)` → `gui/toolkit.Widget.checkedState` — `checkedState(on as Bool)`. Tells screen readers the widget is checked (a toggle drawn by hand).
+- `bindCheckedState(_)` (Wren) — `bindCheckedState(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal with whether screen readers hear the widget as checked.
 - `flexRow()` → `gui/toolkit.Widget.flexRow` — `flexRow()`. Lays the widget's children out left to right, centred vertically.
 - `inlineFlex()` → `gui/toolkit.Widget.inlineFlex` — `inlineFlex()`. Lays the children out left to right, centred vertically, with the widget itself flowing inline like text.
 - `flexCol()` → `gui/toolkit.Widget.flexCol` — `flexCol()`. Lays the widget's children out top to bottom.
@@ -3102,12 +3122,15 @@ The base of every widget: its text, children, layout, colours and input events.
 - `borderTop(_)` → `gui/toolkit.Widget.borderTop` — `borderTop(color as Color)`. A border along the top edge: its colour, width and pattern ("solid", "dashed" or "dotted").
 - `borderTop(_,_)` → `gui/toolkit.Widget.borderTop` — `borderTop(color as Color, width as Num)`. A border along the top edge: its colour, width and pattern ("solid", "dashed" or "dotted").
 - `borderTop(_,_,_)` → `gui/toolkit.Widget.borderTop` — `borderTop(color as Color, width as Num, pattern as "solid" or "dashed" or "dotted")`. A border along the top edge: its colour, width and pattern ("solid", "dashed" or "dotted").
-- `borderRight(_)` → `gui/toolkit.Widget.borderRight` — `borderRight(color as Color)`. A border along the right edge: its colour, width and pattern.
-- `borderRight(_,_)` → `gui/toolkit.Widget.borderRight` — `borderRight(color as Color, width as Num)`. A border along the right edge: its colour, width and pattern.
-- `borderRight(_,_,_)` → `gui/toolkit.Widget.borderRight` — `borderRight(color as Color, width as Num, pattern as "solid" or "dashed" or "dotted")`. A border along the right edge: its colour, width and pattern.
-- `borderBottom(_)` → `gui/toolkit.Widget.borderBottom` — `borderBottom(color as Color)`. A border along the bottom edge: its colour, width and pattern.
-- `borderBottom(_,_)` → `gui/toolkit.Widget.borderBottom` — `borderBottom(color as Color, width as Num)`. A border along the bottom edge: its colour, width and pattern.
-- `borderBottom(_,_,_)` → `gui/toolkit.Widget.borderBottom` — `borderBottom(color as Color, width as Num, pattern as "solid" or "dashed" or "dotted")`. A border along the bottom edge: its colour, width and pattern.
+- `borderRight()` → `gui/toolkit.Widget.borderRight` — `borderRight()`. A border along the right edge: its colour (null: none), width and pattern.
+- `borderRight(_)` → `gui/toolkit.Widget.borderRight` — `borderRight(color as Color)`. A border along the right edge: its colour (null: none), width and pattern.
+- `borderRight(_,_)` → `gui/toolkit.Widget.borderRight` — `borderRight(color as Color, width as Num)`. A border along the right edge: its colour (null: none), width and pattern.
+- `borderRight(_,_,_)` → `gui/toolkit.Widget.borderRight` — `borderRight(color as Color, width as Num, pattern as "solid" or "dashed" or "dotted")`. A border along the right edge: its colour (null: none), width and pattern.
+- `bindBorderRight(_)` (Wren) — `bindBorderRight(signal as Signal(of Color) or Computed(of Color) or (Fn() as Color))`. Follows a signal with the right border's colour (null: none).
+- `borderBottom()` → `gui/toolkit.Widget.borderBottom` — `borderBottom()`. A border along the bottom edge: its colour (null: none), width and pattern.
+- `borderBottom(_)` → `gui/toolkit.Widget.borderBottom` — `borderBottom(color as Color)`. A border along the bottom edge: its colour (null: none), width and pattern.
+- `borderBottom(_,_)` → `gui/toolkit.Widget.borderBottom` — `borderBottom(color as Color, width as Num)`. A border along the bottom edge: its colour (null: none), width and pattern.
+- `borderBottom(_,_,_)` → `gui/toolkit.Widget.borderBottom` — `borderBottom(color as Color, width as Num, pattern as "solid" or "dashed" or "dotted")`. A border along the bottom edge: its colour (null: none), width and pattern.
 - `borderLeft(_)` → `gui/toolkit.Widget.borderLeft` — `borderLeft(color as Color)`. A border along the left edge: its colour, width and pattern.
 - `borderLeft(_,_)` → `gui/toolkit.Widget.borderLeft` — `borderLeft(color as Color, width as Num)`. A border along the left edge: its colour, width and pattern.
 - `borderLeft(_,_,_)` → `gui/toolkit.Widget.borderLeft` — `borderLeft(color as Color, width as Num, pattern as "solid" or "dashed" or "dotted")`. A border along the left edge: its colour, width and pattern.
@@ -3116,6 +3139,14 @@ The base of every widget: its text, children, layout, colours and input events.
 - `outline(_,_,_)` → `gui/toolkit.Widget.outline` — `outline(color as Color, width as Num, offset as Num)`. An outline outside the border (not taking space): its colour, width, offset and pattern.
 - `outline(_,_,_,_)` → `gui/toolkit.Widget.outline` — `outline(color as Color, width as Num, offset as Num, pattern as "solid" or "dashed" or "dotted")`. An outline outside the border (not taking space): its colour, width, offset and pattern.
 - `noOutline()` → `gui/toolkit.Widget.noOutline` — `noOutline()`. Removes the outline (a focus ring included).
+- `shadow(_)` → `gui/toolkit.Widget.shadow` — `shadow(color as Color)`. A shadow of the box: its colour, offset, blur and spread in pixels, and whether it falls inside.
+- `shadow(_,_)` → `gui/toolkit.Widget.shadow` — `shadow(color as Color, offsetX as Num)`. A shadow of the box: its colour, offset, blur and spread in pixels, and whether it falls inside.
+- `shadow(_,_,_)` → `gui/toolkit.Widget.shadow` — `shadow(color as Color, offsetX as Num, offsetY as Num)`. A shadow of the box: its colour, offset, blur and spread in pixels, and whether it falls inside.
+- `shadow(_,_,_,_)` → `gui/toolkit.Widget.shadow` — `shadow(color as Color, offsetX as Num, offsetY as Num, blur as Num)`. A shadow of the box: its colour, offset, blur and spread in pixels, and whether it falls inside.
+- `shadow(_,_,_,_,_)` → `gui/toolkit.Widget.shadow` — `shadow(color as Color, offsetX as Num, offsetY as Num, blur as Num, spread as Num)`. A shadow of the box: its colour, offset, blur and spread in pixels, and whether it falls inside.
+- `shadow(_,_,_,_,_,_)` → `gui/toolkit.Widget.shadow` — `shadow(color as Color, offsetX as Num, offsetY as Num, blur as Num, spread as Num, insetShadow as Bool)`. A shadow of the box: its colour, offset, blur and spread in pixels, and whether it falls inside.
+- `shadows(_)` → `gui/toolkit.Widget.shadows` — `shadows(value as List(of BoxShadow))`. Several shadows of the box at once, the first on top.
+- `bindShadows(_)` (Wren) — `bindShadows(signal as Signal(of List(of BoxShadow)) or Computed(of List(of BoxShadow)) or (Fn() as List(of BoxShadow)))`. Follows a signal with the box's shadows.
 - `translate(_,_)` → `gui/toolkit.Widget.translate` — `translate(x as Num or Length, y as Num or Length)`. Moves the widget by this much as it is drawn (pixels or lengths), without changing its layout.
 - `transformOrigin(_,_)` → `gui/toolkit.Widget.transformOrigin` — `transformOrigin(x as "left" or "right" or "center", y as "top" or "center" or "bottom")`. The point the widget scales and rotates about.
 - `scale(_)` → `gui/toolkit.Widget.scale` — `scale(x as Num)`. Scales the widget as it is drawn (1: its size), without changing its layout.
@@ -3130,15 +3161,27 @@ The base of every widget: its text, children, layout, colours and input events.
 - `pulse(_)` → `gui/toolkit.Widget.pulse` — `pulse(durationMs as Num)`. Fades the widget in and out in a loop (a waiting light).
 - `attentionPulse()` → `gui/toolkit.Widget.attentionPulse` — `attentionPulse()`. Pulses the widget to draw the eye (a taskbar button asking for attention).
 - `attentionPulse(_)` → `gui/toolkit.Widget.attentionPulse` — `attentionPulse(durationMs as Num)`. Pulses the widget to draw the eye (a taskbar button asking for attention).
+- `pulseColors(_,_)` → `gui/toolkit.Widget.pulseColors` — `pulseColors(from as Color, to as Color)`. The two colours the background pulses between, and how long one pulse takes.
+- `pulseColors(_,_,_)` → `gui/toolkit.Widget.pulseColors` — `pulseColors(from as Color, to as Color, durationMs as Num)`. The two colours the background pulses between, and how long one pulse takes.
+- `backgroundPulse(_)` → `gui/toolkit.Widget.backgroundPulse` — `backgroundPulse(on as Bool)`. Pulses the background between its `pulseColors` (on), or stops (off).
+- `bindBackgroundPulse(_)` (Wren) — `bindBackgroundPulse(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal with whether the background pulses (see `backgroundPulse`).
 - `feltSurface()` → `gui/toolkit.Widget.feltSurface` — `feltSurface()`. Paints the widget's background as card-table felt.
 - `checkerboardSurface()` → `gui/toolkit.Widget.checkerboardSurface` — `checkerboardSurface()`. Paints the widget's background as a transparency checkerboard.
+- `linearGradient(_,_)` → `gui/toolkit.Widget.linearGradient` — `linearGradient(angleDegrees as Num, stops as List(of GradientStop))`. Fills the background with a gradient at an angle (degrees; 90 runs left to right).
+- `repeatingLinearGradient(_,_)` → `gui/toolkit.Widget.repeatingLinearGradient` — `repeatingLinearGradient(angleDegrees as Num, stops as List(of RepeatingGradientStop))`. Fills the background with a gradient that repeats every last stop's length (stripes).
+- `radialGradient(_,_,_,_)` → `gui/toolkit.Widget.radialGradient` — `radialGradient(shape as "circle" or "ellipse", centerX as Num, centerY as Num, stops as List(of GradientStop))`. Fills the background with a gradient out from a centre (percent across and down).
 - `opacity(_)` → `gui/toolkit.Widget.opacity` — `opacity(value as Num)`. Sets how opaque the widget is, from 0 (invisible) to 1.
 - `colorScheme()` → `gui/toolkit.Widget.colorScheme` — `colorScheme()`. Paint this subtree as the desktop would in light or dark mode — theme colours and light/dark pairs resolve for that mode, in the user's current accent — whatever mode the desktop is in; null follows the desktop. For previews (Wrench's designer), not for app chrome.
 - `colorScheme(_)` → `gui/toolkit.Widget.colorScheme` — `colorScheme(mode as "light" or "dark")`. Paint this subtree as the desktop would in light or dark mode — theme colours and light/dark pairs resolve for that mode, in the user's current accent — whatever mode the desktop is in; null follows the desktop. For previews (Wrench's designer), not for app chrome.
 - `bindColorScheme(_)` (Wren) — `bindColorScheme(signal as Signal(of "light" or "dark") or Computed(of "light" or "dark") or (Fn() as "light" or "dark"))`. Follows a signal with the colour scheme the widget paints in (see `colorScheme`).
 - `visibility(_)` → `gui/toolkit.Widget.visibility` — `visibility(value as "visible" or "hidden")`. Hides the widget ("hidden") while keeping its space, or shows it ("visible").
+- `enter(_)` → `gui/toolkit.Widget.enter` — `enter(from as MotionFrame)`. Animates the widget in from a pose (faded, scaled, moved) to how it rests, over `durationMs`.
+- `enter(_,_)` → `gui/toolkit.Widget.enter` — `enter(from as MotionFrame, durationMs as Num)`. Animates the widget in from a pose (faded, scaled, moved) to how it rests, over `durationMs`.
+- `exit(_)` → `gui/toolkit.Widget.exit` — `exit(to as MotionFrame)`. Animates the widget out to a pose over `durationMs`; finishes when it is there.
+- `exit(_,_)` → `gui/toolkit.Widget.exit` — `exit(to as MotionFrame, durationMs as Num)`. Animates the widget out to a pose over `durationMs`; finishes when it is there.
 - `bindOpacity(_)` (Wren) — `bindOpacity(signal as Signal(of Num) or Computed(of Num) or (Fn() as Num))`. Follows a signal with how opaque the widget is.
 - `brightness(_)` → `gui/toolkit.Widget.brightness` — `brightness(value as Num)`. Brightens (above 1) or darkens (below 1) how the widget is drawn.
+- `bindBrightness(_)` (Wren) — `bindBrightness(signal as Signal(of Num) or Computed(of Num) or (Fn() as Num))`. Follows a signal with the brightness.
 - `backdropBlur(_)` → `gui/toolkit.Widget.backdropBlur` — `backdropBlur(value as Num)`. Blurs what shows through behind the widget, by this many pixels (frosted glass).
 - `bindBackground(_)` (Wren) — `bindBackground(signal as Signal(of Color) or Computed(of Color) or (Fn() as Color))`. Follows a signal with the background colour.
 - `bindForeground(_)` (Wren) — `bindForeground(signal as Signal(of Color) or Computed(of Color) or (Fn() as Color))`. Follows a signal with the text colour.
@@ -3193,10 +3236,14 @@ The base of every widget: its text, children, layout, colours and input events.
 - `verticalText()` → `gui/toolkit.Widget.verticalText` — `verticalText()`. Set text top to bottom — a sideways label on a vertical tab strip.
 - `tabularNums()` → `gui/toolkit.Widget.tabularNums` — `tabularNums()`. Draws digits at one width, so columns of numbers line up.
 - `strike()` → `gui/toolkit.Widget.strike` — `strike()`. Draws a line through the widget's text.
-- `underline()` → `gui/toolkit.Widget.underline` — `underline()`. Underlines the widget's text, in a colour if one is given.
-- `underline(_)` → `gui/toolkit.Widget.underline` — `underline(color as Color)`. Underlines the widget's text, in a colour if one is given.
+- `underline()` → `gui/toolkit.Widget.underline` — `underline()`. Underlines the text (on), in a colour of its own if given; off removes it.
+- `underline(_)` → `gui/toolkit.Widget.underline` — `underline(on as Bool)`. Underlines the text (on), in a colour of its own if given; off removes it.
+- `underline(_,_)` → `gui/toolkit.Widget.underline` — `underline(on as Bool, color as Color)`. Underlines the text (on), in a colour of its own if given; off removes it.
+- `bindUnderline(_)` (Wren) — `bindUnderline(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal with whether the text is underlined.
 - `wrapAnywhere()` → `gui/toolkit.Widget.wrapAnywhere` — `wrapAnywhere()`. Lets the text wrap inside any word when it must.
-- `italic()` → `gui/toolkit.Widget.italic` — `italic()`. Makes the widget's text italic.
+- `italic()` → `gui/toolkit.Widget.italic` — `italic()`. Slants the text (on), or sets it upright.
+- `italic(_)` → `gui/toolkit.Widget.italic` — `italic(on as Bool)`. Slants the text (on), or sets it upright.
+- `bindItalic(_)` (Wren) — `bindItalic(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal with whether the text is italic.
 - `cursor(_)` → `gui/toolkit.Widget.cursor` — `cursor(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize")`. The pointer's look over the widget.
 - `cursorImage(_)` → `gui/toolkit.Widget.cursorImage` — `cursorImage(image as String)`. A pointer drawn from an image over the widget: its address, the hotspot (the pixel that points) and a fallback look.
 - `cursorImage(_,_)` → `gui/toolkit.Widget.cursorImage` — `cursorImage(image as String, hotspotX as Num)`. A pointer drawn from an image over the widget: its address, the hotspot (the pixel that points) and a fallback look.
@@ -3206,8 +3253,10 @@ The base of every widget: its text, children, layout, colours and input events.
 - `pointerEvents(_)` → `gui/toolkit.Widget.pointerEvents` — `pointerEvents(value as "auto" or "none")`. Whether the widget takes presses ("auto") or lets them through ("none").
 - `touchAction(_)` → `gui/toolkit.Widget.touchAction` — `touchAction(value as "auto" or "none" or "manipulation")`. What a finger on the widget does by itself: "auto" (scroll and zoom), "none" (nothing: the widget handles it) or "manipulation" (scroll, no zoom).
 - `noSelect()` → `gui/toolkit.Widget.noSelect` — `noSelect()`. Stops the user selecting the widget's text.
-- `reorderItem(_)` → `gui/toolkit.Widget.reorderItem` — `reorderItem(id as String)`. Mark this widget as one stable item inside its nearest reorderable host.
-- `noDrag()` → `gui/toolkit.Widget.noDrag` — `noDrag()`. Prevent a nested affordance (for example a tab close button) from starting its ancestor reorder item's drag stream.
+- `reorderable()` → `gui/toolkit.Widget.reorderable` — `reorderable()`. Makes the widget a strip whose items (`reorderItem`) the user drags into a new order. The strip never reorders itself: `onItemReorder` reports each drop and the program moves the item.
+- `reorderable(_)` → `gui/toolkit.Widget.reorderable` — `reorderable(options as ReorderableOptions)`. Makes the widget a strip whose items (`reorderItem`) the user drags into a new order. The strip never reorders itself: `onItemReorder` reports each drop and the program moves the item.
+- `reorderItem(_)` → `gui/toolkit.Widget.reorderItem` — `reorderItem(id as String)`. Makes this widget one item, with a stable id, of the reorderable strip around it.
+- `noDrag()` → `gui/toolkit.Widget.noDrag` — `noDrag()`. Keeps a press on this widget (a tab's close button) from dragging the reorder item around it.
 - `selectable()` → `gui/toolkit.Widget.selectable` — `selectable()`. Lets the user select and copy the widget's text.
 - `pixelated()` → `gui/toolkit.Widget.pixelated` — `pixelated()`. Scales the widget's pictures up in sharp pixels.
 - `imageRendering(_)` → `gui/toolkit.Widget.imageRendering` — `imageRendering(value as "auto" or "pixelated" or "crisp-edges")`. How pictures scale: "auto" (smoothly), "pixelated" or "crisp-edges".
@@ -3218,6 +3267,10 @@ The base of every widget: its text, children, layout, colours and input events.
 - `thinScrollbar()` → `gui/toolkit.Widget.thinScrollbar` — `thinScrollbar()`. Gives the widget's scrollbars the thin look.
 - `thinScrollbarScope()` → `gui/toolkit.Widget.thinScrollbarScope` — `thinScrollbarScope()`. Every scroller in this subtree, this box included, uses the thin scrollbar — for dense chrome whose content the caller does not build (a dock panel's body). `thinScrollbar()` is one scroller's own.
 - `hideScrollbar()` → `gui/toolkit.Widget.hideScrollbar` — `hideScrollbar()`. Hides the widget's scrollbars (it still scrolls).
+- `pointerEnabled(_)` → `gui/toolkit.Widget.pointerEnabled` — `pointerEnabled(on as Bool)`. Whether the widget takes presses (on) or lets them through to what is under it.
+- `bindPointerEnabled(_)` (Wren) — `bindPointerEnabled(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal with whether the widget takes presses.
+- `outsidePress(_)` → `gui/toolkit.Widget.outsidePress` — `outsidePress(on as Bool)`. Whether the widget hears presses outside it (`onOutsidePress`): a popup that closes on them.
+- `bindOutsidePress(_)` (Wren) — `bindOutsidePress(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal with whether the widget hears presses outside it.
 - `bindVisible(_)` (Wren) — `bindVisible(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal with whether the widget shows (true) or is hidden.
 - `bindHidden(_)` (Wren) — `bindHidden(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal with whether the widget is hidden.
 - `hidden()` → `gui/toolkit.Widget.hidden` — `hidden()`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
@@ -3259,6 +3312,8 @@ The base of every widget: its text, children, layout, colours and input events.
 - `each(_,_)` (Wren) — `each(of T)(items as Signal(of List(of T)) or Computed(of List(of T)) or (Fn() as List(of T)), render as Fn(T))`. Keeps one child per item of a Signal (or a Fn) holding a List: render makes an item's widget, and an item kept by identity keeps it.
 - `onWordDoubleClick(_)` → `gui/toolkit.Widget.onWordDoubleClick` — `onWordDoubleClick(fn as Fn(WordSample))`. The word under a double-click in this widget's text (or any text inside it), with the pointer's position for a popover.
 - `onLink(_)` → `gui/toolkit.Widget.onLink` — `onLink(fn as Fn(WidgetLinkEvent))`. Handle a click on a link in this widget's content. Without a handler a styled-text link opens through the desktop's URL handler.
+- `onItemReorder(_)` → `gui/toolkit.Widget.onItemReorder` — `onItemReorder(fn as Fn(ItemReorder))`. An item of this strip was dropped at another place in it (see `reorderable`).
+- `onItemAdopt(_)` → `gui/toolkit.Widget.onItemAdopt` — `onItemAdopt(fn as Fn(ItemAdopt))`. An item dragged from another strip of the same `mime` was dropped here. A strip with no handler refuses such drags.
 - `onDragStart(_)` → `gui/toolkit.Widget.onDragStart` — `onDragStart(fn as Fn(DragStartSample))`. A drag of the widget began (it was pressed and moved). Set its dragData here; e.preventDefault() stops the drag.
 - `onDragOver(_)` → `gui/toolkit.Widget.onDragOver` — `onDragOver(fn as Fn(DragOverSample))`. A dragged widget is over this one (it allows drops): e.state is "enter", "over" or "leave".
 - `onDrop(_)` → `gui/toolkit.Widget.onDrop` — `onDrop(fn as Fn(DropSample))`. Something was dropped on the widget (it allows drops): e.data is what a dragged widget carried (e.dragSource is the widget), or e.paths the files from Filer; e.x and e.y say where.

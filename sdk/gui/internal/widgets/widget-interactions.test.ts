@@ -50,7 +50,7 @@ test("background pulse remains typed and reactive", () => {
   const active = signal(false);
   const from = accentColor(0.1);
   const to = accentColor(0.4);
-  const box = new Box().bindBackgroundPulse(active, from, to, 1400);
+  const box = new Box().pulseColors(from, to, 1400).bindBackgroundPulse(active);
 
   expect(box.state.paint.animation).toBeUndefined();
   active.set(true);
@@ -59,6 +59,15 @@ test("background pulse remains typed and reactive", () => {
     durationMs: 1400,
     from: colorPaint(from),
     to: colorPaint(to),
+  });
+  // New colours reach a pulse that is already running.
+  const warm = accentColor(0.6);
+  box.pulseColors(from, warm, 900);
+  expect(box.state.paint.animation).toEqual({
+    kind: "background-pulse",
+    durationMs: 900,
+    from: colorPaint(from),
+    to: colorPaint(warm),
   });
   active.set(false);
   expect(box.state.paint.animation).toBeUndefined();

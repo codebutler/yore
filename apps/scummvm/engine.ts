@@ -49,6 +49,7 @@ import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import type { Canvas } from "../../sdk/gui/toolkit.ts";
 import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
 import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
+import { pointerStream } from "../../sdk/gui/pointer-stream.ts";
 
 const USER_GAMES_DIR = "/Home/Games";
 const WORKER_URL = new URL("./scummvm-worker.ts", import.meta.url);
@@ -272,7 +273,7 @@ export async function bootEngine({
         meta: mods.meta,
       });
     };
-    host.onPointerStream({
+    pointerStream(host, {
       capture: true,
       onDown: (p) => {
         host.focus();

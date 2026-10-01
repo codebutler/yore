@@ -31,6 +31,7 @@ import type { Canvas } from "../../sdk/gui/toolkit.ts";
 import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
 import { BootCancelledError, createBootGate, type BootAttempt } from "../../sdk/lib/emscripten.ts";
 import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
+import { pointerStream } from "../../sdk/gui/pointer-stream.ts";
 
 // The VFS folder that backs the persistent C: drive.
 const DOS_DIR = "/Home/Library/DOS";
@@ -244,7 +245,7 @@ export async function bootEngine({
       });
     };
 
-    host.onPointerStream({
+    pointerStream(host, {
       onMove: (p) => sendMouse("mousemove", p),
       onDown: (p) => {
         host.focus();

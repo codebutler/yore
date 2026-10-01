@@ -150,24 +150,8 @@ export const G1_DEFERRED: readonly string[] = [
   // cross (builder callbacks, binds with no fluent setter, anonymous
   // gradient stops, mixed-unit motion frames, callback option bags, and the
   // box Shadow whose name gui/drawing's Shadow already has).
-  "Widget.shadow",
-  "Widget.shadows",
-  "Widget.linearGradient",
-  "Widget.repeatingLinearGradient",
-  "Widget.radialGradient",
-  "Widget.enter",
-  "Widget.exit",
   // G1.6: bindings of members not generated yet (or with no fluent setter:
   // the kernel's semantic slots, style refinements).
-  "Widget.bindCheckedState",
-  "Widget.bindBorderRight",
-  "Widget.bindShadows",
-  "Widget.bindBackgroundPulse",
-  "Widget.bindBrightness",
-  "Widget.bindUnderline",
-  "Widget.bindItalic",
-  "Widget.bindPointerEnabled",
-  "Widget.bindOutsidePress",
   "Select.bindCaretVisible",
   // G1.6: the rest of Window's frame API (G1.2 generated what a window
   // built in code needs: new, title, show, setBodySize, activate, the
@@ -231,9 +215,6 @@ export const G1_DEFERRED: readonly string[] = [
   "Window.paperSkin",
   // G1.5: builder callbacks (`when(cond) { |w| … }`) and option objects of
   // gesture callbacks become values too.
-  "Widget.when*",
-  "Widget.onPointerStream",
-  "Widget.reorderable",
   // G1.6…: the rest of the toolkit's widgets, by family.
   "SlideObjectView",
   "SlidePaintLayer",

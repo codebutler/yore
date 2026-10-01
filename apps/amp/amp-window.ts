@@ -171,14 +171,12 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
       .background(accent(0.04))
       .uiFont()
       .size(14)
-      .reorderable({
-        axis: "y",
-        onReorder(source, target, after) {
-          const reordered = applyReorder(store.library, (item) => item.file, source, target, after);
-          store.reorderLibrary(reordered.map((item) => item.file));
-          renderPlaylist();
-          cb.onReorder();
-        },
+      .reorderable({ axis: "y" })
+      .onItemReorder(({ item: source, target, after }) => {
+        const reordered = applyReorder(store.library, (item) => item.file, source, target, after);
+        store.reorderLibrary(reordered.map((item) => item.file));
+        renderPlaylist();
+        cb.onReorder();
       });
     playlist = nextPlaylist;
     host.child(nextPlaylist);
@@ -219,7 +217,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
         .padX(8)
         .cursor("pointer")
         .foreground(fg(0.75))
-        .when(i < store.library.length - 1, (row) => row.borderBottom(accent(0.15), 1, "dashed"))
+        .borderBottom(i < store.library.length - 1 ? accent(0.15) : null, 1, "dashed")
         .reorderItem(item.file)
         .onClick(() => cb.onPlayTrack(item))
         .onPointer((event) => {

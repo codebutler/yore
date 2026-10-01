@@ -39,7 +39,7 @@ function mountStrip() {
   const renderer = new RecordingRenderer();
   const first = new Box().cursor("pointer").reorderItem("first");
   const second = new Box().cursor("pointer").reorderItem("second");
-  const host = new Box().reorderable({ onReorder() {}, axis: "x" }).children([first, second]);
+  const host = new Box().reorderable({ axis: "x" }).children([first, second]);
   host.mount(renderer, "root");
   return { renderer, first, second, host };
 }

@@ -1,5 +1,5 @@
 import { Color } from "../../../std/color.ts";
-import type { Shadow } from "../widgets/widget.ts";
+import type { BoxShadow } from "../widgets/widget.ts";
 import { Box } from "../widgets/box.ts";
 
 export const insetShadowCases = [
@@ -56,7 +56,7 @@ export const insetShadowCases = [
 ] as const;
 
 export function insetShadowFixture(entry: (typeof insetShadowCases)[number]) {
-  const shadows: Shadow[] = [
+  const shadows: BoxShadow[] = [
     {
       offsetX: 3,
       offsetY: 2,

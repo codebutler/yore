@@ -1,7 +1,7 @@
 // brush-window.ts — Brush's canvas driver. The stacked artwork, preview, and
 // cursor canvases are regular toolkit widgets composed into the view's
 // Artboard, which owns the resize handles and reports the size they propose. Drawing uses the renderer-owned pixel editor
-// capability and pointer capture stays inside Widget.onPointerStream.
+// capability and pointer capture stays inside pointerStream (sdk/gui/pointer-stream.ts).
 //
 // Save/snapshot uses a renderer-owned image value; native bitmap realization
 // never crosses this driver.
@@ -40,6 +40,7 @@ import {
   TOOL_KEYS,
 } from "./brush-model.ts";
 import { canvasPixelEditor } from "../../sdk/gui/canvas-surface.ts";
+import { pointerStream } from "../../sdk/gui/pointer-stream.ts";
 
 // The yore-window handle as Brush uses it — the shared document-window shape
 // (sdk/system/documents.ts's DocWin carries document policy state externally; no local
@@ -517,7 +518,7 @@ export function createBrushDriver(wrap: Artboard, entry: BrushEntry): BrushDrive
   }
 
   // ── wire pointer + keyboard, seed defaults, build undo, load ─────────────
-  base.onPointerStream({
+  pointerStream(base, {
     onDown(p, ctl) {
       activateWindow(entry.win);
       onPointerDown(p, () => ctl.capture());

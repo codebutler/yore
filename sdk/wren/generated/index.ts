@@ -7,6 +7,7 @@ import { MODULE as m_gui_card_table } from "./gui/card-table/index.ts";
 import { MODULE as m_gui_content } from "./gui/content/index.ts";
 import { MODULE as m_gui_design_surface_geom } from "./gui/design-surface-geom/index.ts";
 import { MODULE as m_gui_document } from "./gui/document/index.ts";
+import { MODULE as m_gui_drag_reorder } from "./gui/drag-reorder/index.ts";
 import { MODULE as m_gui_drawing } from "./gui/drawing/index.ts";
 import { MODULE as m_gui_engines } from "./gui/engines/index.ts";
 import { MODULE as m_gui_form } from "./gui/form/index.ts";
@@ -65,6 +66,7 @@ export const GENERATED_MODULES = [
   m_gui_content,
   m_gui_design_surface_geom,
   m_gui_document,
+  m_gui_drag_reorder,
   m_gui_drawing,
   m_gui_engines,
   m_gui_form,

@@ -49,6 +49,7 @@ import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import type { Canvas } from "../../sdk/gui/toolkit.ts";
 import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
 import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
+import { pointerStream } from "../../sdk/gui/pointer-stream.ts";
 
 const WORKER_URL = new URL("./tic80-worker.ts", import.meta.url);
 const BASE = new URL("../../", import.meta.url).href;
@@ -227,7 +228,7 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
       });
     };
 
-    host.onPointerStream({
+    pointerStream(host, {
       onMove: (p) => sendMouse("mousemove", p),
       onDown: (p) => {
         host.focus();

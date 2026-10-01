@@ -52,11 +52,10 @@ export function createDosboxDriver(host: Box, window: Window): DosboxDriver {
   const decorateOverlay = (overlay: Box): Box =>
     overlay
       .background(hex("#000"))
-      .radialGradient(
-        "ellipse",
-        [50, 50],
-        [{ color: rgb(0, 40, 0, 0.35) }, { color: rgb(0, 0, 0, 0.9), position: 70 }],
-      );
+      .radialGradient("ellipse", 50, 50, [
+        { color: rgb(0, 40, 0, 0.35) },
+        { color: rgb(0, 0, 0, 0.9), position: 70 },
+      ]);
   const idleOverlay = decorateOverlay(new Box())
     .absolute()
     .inset(0)

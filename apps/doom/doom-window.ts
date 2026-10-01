@@ -94,11 +94,10 @@ export function createDoomDriver(container: Box): DoomDriver {
       .align("center")
       .p(24)
       .background(hex("#050000"))
-      .radialGradient(
-        "ellipse",
-        [50, 50],
-        [{ color: rgb(80, 8, 8, 0.45) }, { color: rgb(0, 0, 0, 0.85), position: 60 }],
-      )
+      .radialGradient("ellipse", 50, 50, [
+        { color: rgb(80, 8, 8, 0.45) },
+        { color: rgb(0, 0, 0, 0.85), position: 60 },
+      ])
       .foreground(hex("#eee"))
       .font("'VT323', monospace");
   const title = (): Span =>
@@ -124,9 +123,9 @@ export function createDoomDriver(container: Box): DoomDriver {
       .foreground(hex("#eee"))
       .cursor("pointer")
       .letterSpacing(0.05)
-      .align("center")
-      .when(variant === "primary", (b) => b.weight(600))
-      .when(variant === "secondary", (b) => b.opacity(0.75));
+      .align("center");
+    if (variant === "primary") button.weight(600);
+    if (variant === "secondary") button.opacity(0.75);
     return button.hover(
       variant === "primary"
         ? new Style().background(rgb(216, 59, 44, 0.55))

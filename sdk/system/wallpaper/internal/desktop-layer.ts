@@ -39,6 +39,9 @@ export interface DesktopLayerOptions {
    *  keyboard, wherever the focus is — except a key typed into a text field
    *  (the game's own name entry). Return true for a key it used. */
   readonly onKey?: (key: KeySample) => boolean;
+  /** Overrides the kind's pointer: a toy game playing over the desktop
+   *  leaves the pointer to the windows beneath it ("none"). */
+  readonly pointer?: "auto" | "none";
 }
 
 export interface DesktopLayer {
@@ -71,7 +74,7 @@ export function mountDesktopLayer(content: Widget, options: DesktopLayerOptions)
     .w("100vw")
     .h("100vh")
     .z(Z_OF[kind])
-    .pointerEvents(kind === "game" ? "auto" : "none")
+    .pointerEvents(options.pointer ?? (kind === "game" ? "auto" : "none"))
     .child(content);
   const mount = desktopEnvironment().mount(root);
   const cleanups: (() => void)[] = [];

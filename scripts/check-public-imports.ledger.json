@@ -24,7 +24,6 @@
   "apps/asteroids/app.ts -> sdk/lib/toy-shell/internal/types.ts",
   "apps/asteroids/game.ts -> sdk/lib/toy-shell/internal/types.ts",
   "apps/asteroids/game.ts -> sdk/platform/input.ts",
-  "apps/asteroids/game.ts -> sdk/platform/renderer/types.ts",
   "apps/atlas/data-source.ts -> sdk/platform/storage.ts",
   "apps/atlas/data-source.ts -> sdk/system/packages/internal/gz.ts",
   "apps/brush/brush-window.ts -> sdk/platform/input.ts",

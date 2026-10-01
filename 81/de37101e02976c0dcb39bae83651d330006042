@@ -1,0 +1,26 @@
+sdk/gui/internal/widgets/glyph.ts
+  s_4086329d1bda4c::t_e25a4702db37fc 67-83
+sdk/gui/internal/widgets/view-toggle.ts
+  s_4086329d1bda4c::t_e25a4702db37fc 20-25,48-53
+sdk/gui/internal/widgets/vector-canvas.ts
+  s_4086329d1bda4c::t_e25a4702db37fc 91-93
+sdk/gui/internal/widgets/file-tile.ts
+  s_4086329d1bda4c::t_e25a4702db37fc 46,71-85
+  s_4086329d1bda4c::t_04c2d41569179b 86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "81de37101e02976c0dcb39bae83651d330006042",
+  "prompts": {},
+  "sessions": {
+    "s_4086329d1bda4c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f6cb0132-d760-4e8f-8fc5-e292f1aacf22",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

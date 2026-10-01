@@ -111,7 +111,6 @@ import type {
   CanvasWorkerTransfer,
 } from "./canvas-values-contract.ts";
 export type {
-  CanvasDither,
   CanvasCameraSurface,
   CanvasImage,
   CanvasKitSurfaceReceipt,
@@ -591,218 +590,6 @@ export interface AdaptiveColor {
   readonly dark: ThemeColor;
 }
 
-/** Renderer-neutral gradient values. The renderer creates native gradients
- * only while realizing these retained scene values. */
-export interface CanvasGradientStop {
-  readonly offset: number;
-  readonly color: ThemeColor;
-}
-
-export interface CanvasLinearGradientValue {
-  readonly type: "linear-gradient";
-  readonly from: readonly [number, number];
-  readonly to: readonly [number, number];
-  readonly stops: readonly CanvasGradientStop[];
-}
-
-export interface CanvasRadialGradientValue {
-  readonly type: "radial-gradient";
-  readonly center: readonly [number, number];
-  readonly radius: readonly [number, number];
-  readonly stops: readonly CanvasGradientStop[];
-}
-
-export interface CanvasConicGradientValue {
-  readonly type: "conic-gradient";
-  readonly angle: number;
-  readonly center: readonly [number, number];
-  readonly stops: readonly CanvasGradientStop[];
-}
-
-export type CanvasFill =
-  | ThemeColor
-  | CanvasLinearGradientValue
-  | CanvasRadialGradientValue
-  | CanvasConicGradientValue;
-
-export interface CanvasShadow {
-  readonly color: ThemeColor;
-  readonly blur: number;
-  readonly offset?: readonly [number, number];
-}
-
-export interface CanvasDitherSpec {
-  readonly density: number;
-  readonly surface: ThemeColor;
-}
-
-export interface CanvasLine {
-  readonly type: "line";
-  readonly from: readonly [number, number];
-  readonly to: readonly [number, number];
-  readonly color: ThemeColor;
-  readonly width?: number;
-  readonly cap?: "butt" | "round" | "square";
-  readonly shadow?: CanvasShadow;
-}
-
-export interface CanvasRectangle {
-  readonly type: "rectangle";
-  readonly origin: readonly [number, number];
-  readonly size: readonly [number, number];
-  readonly fill: CanvasFill;
-  readonly stroke?: ThemeColor;
-  readonly strokeWidth?: number;
-  readonly dither?: CanvasDitherSpec;
-  readonly shadow?: CanvasShadow;
-}
-
-export interface CanvasCircle {
-  readonly type: "circle";
-  readonly center: readonly [number, number];
-  readonly radius: number;
-  readonly fill?: CanvasFill;
-  readonly stroke?: CanvasFill;
-  readonly strokeWidth?: number;
-  readonly shadow?: CanvasShadow;
-}
-
-export interface CanvasEllipse {
-  readonly type: "ellipse";
-  readonly center: readonly [number, number];
-  readonly radius: readonly [number, number];
-  readonly rotation?: number;
-  readonly fill?: CanvasFill;
-  readonly stroke?: CanvasFill;
-  readonly strokeWidth?: number;
-  readonly shadow?: CanvasShadow;
-}
-
-export interface CanvasSector {
-  readonly type: "sector";
-  readonly center: readonly [number, number];
-  readonly innerRadius: number;
-  readonly outerRadius: number;
-  /** Radians clockwise from 12 o'clock. */
-  readonly startAngle: number;
-  /** Radians clockwise from 12 o'clock. */
-  readonly endAngle: number;
-  readonly fill: CanvasFill;
-  readonly dither?: {
-    readonly density: number;
-    readonly surface: ThemeColor;
-  };
-  readonly stroke?: ThemeColor;
-  readonly strokeWidth?: number;
-  readonly fillOpacity?: number;
-}
-
-export interface CanvasText {
-  readonly type: "text";
-  readonly at: readonly [number, number];
-  readonly text: string;
-  readonly color: ThemeColor;
-  readonly size: number;
-  readonly family?: "ui" | "mono" | "display";
-  readonly weight?: "normal" | "bold" | number;
-  readonly align?: "left" | "center" | "right";
-  readonly baseline?: "top" | "middle" | "alphabetic" | "bottom";
-  readonly shadow?: CanvasShadow;
-}
-
-/** A closed path value. Commands are data, rather than methods on a path
- * object, so paths can be retained, serialized, and rendered off-thread. */
-export type CanvasPathCommand =
-  | { readonly type: "move" | "line"; readonly to: readonly [number, number] }
-  | {
-      readonly type: "quadratic";
-      readonly control: readonly [number, number];
-      readonly to: readonly [number, number];
-    }
-  | {
-      readonly type: "cubic";
-      readonly control1: readonly [number, number];
-      readonly control2: readonly [number, number];
-      readonly to: readonly [number, number];
-    }
-  | {
-      readonly type: "arc";
-      readonly center: readonly [number, number];
-      readonly radius: number;
-      readonly startAngle: number;
-      readonly endAngle: number;
-      readonly anticlockwise?: boolean;
-    }
-  | { readonly type: "close" };
-
-export interface CanvasPath {
-  readonly type: "path";
-  readonly commands: readonly CanvasPathCommand[];
-  readonly fill?: CanvasFill;
-  readonly stroke?: CanvasFill;
-  readonly strokeWidth?: number;
-  readonly cap?: "butt" | "round" | "square";
-  readonly join?: "miter" | "round" | "bevel";
-  readonly fillRule?: "nonzero" | "evenodd";
-  readonly shadow?: CanvasShadow;
-}
-
-export interface CanvasImagePrimitive {
-  readonly type: "image";
-  readonly image: CanvasImage;
-  readonly origin: readonly [number, number];
-  readonly size?: readonly [number, number];
-  readonly source?: readonly [number, number, number, number];
-  readonly opacity?: number;
-  readonly pixelated?: boolean;
-}
-
-export interface CanvasPixelsPrimitive {
-  readonly type: "pixels";
-  readonly pixels: CanvasPixels;
-  readonly origin: readonly [number, number];
-}
-
-export interface CanvasTransform {
-  readonly translate?: readonly [number, number];
-  readonly scale?: readonly [number, number];
-  readonly rotate?: number;
-}
-
-export interface CanvasClip {
-  readonly type: "rectangle";
-  readonly origin: readonly [number, number];
-  readonly size: readonly [number, number];
-}
-
-export interface CanvasGroup {
-  readonly type: "group";
-  readonly children: readonly CanvasPrimitive[];
-  readonly transform?: CanvasTransform;
-  readonly clip?: CanvasClip;
-  readonly opacity?: number;
-}
-
-export type CanvasPrimitive =
-  | CanvasLine
-  | CanvasRectangle
-  | CanvasCircle
-  | CanvasEllipse
-  | CanvasSector
-  | CanvasText
-  | CanvasPath
-  | CanvasImagePrimitive
-  | CanvasPixelsPrimitive
-  | CanvasGroup;
-
-export interface CanvasSceneState {
-  readonly width: number;
-  readonly height: number;
-  readonly pixelated?: boolean;
-  readonly resolution?: "fixed" | "device";
-  readonly primitives: readonly CanvasPrimitive[];
-}
-
 /** Native-canvas configuration that stays value-only in retained state. The
  * renderer owns the actual element and drawing surface; imperative callers
  * request that surface through CanvasSurfaceAction. */
@@ -811,7 +598,6 @@ export interface CanvasSceneState {
  * renderer-owned pixel editor (Sketchbook, Wren's `Canvas.pixelEditor`). */
 export type CanvasSurfaceProfile =
   | "unclaimed"
-  | "scene"
   | "blit"
   | "pixel"
   | "skia"
@@ -839,26 +625,11 @@ export interface CanvasSurfaceState {
   readonly opaque?: boolean;
 }
 
-export interface CanvasClientBox {
-  readonly width: number;
-  readonly height: number;
-  readonly dpr: number;
-}
-
 export type CanvasSurfaceAction =
   | {
       readonly type: "set-backing";
       readonly width: number;
       readonly height: number;
-    }
-  | { readonly type: "fit-backing" }
-  | { readonly type: "client-box" }
-  | {
-      readonly type: "measure-text";
-      readonly text: string;
-      readonly size: number;
-      readonly family?: "ui" | "mono" | "display";
-      readonly weight?: "normal" | "bold" | number;
     }
   | {
       readonly type: "transfer-to-worker";
@@ -1358,7 +1129,6 @@ export interface ContentState {
   readonly engineSurface?: EngineSurfaceState;
   readonly terminalSurface?: TerminalSurfaceState;
   readonly tooltip?: string;
-  readonly canvasScene?: CanvasSceneState;
   readonly canvasSurface?: CanvasSurfaceState;
   readonly assistantCharacter?: AssistantCharacterState;
   readonly pdfPages?: PdfPagesState;
@@ -1881,8 +1651,6 @@ export type RenderResult =
   | { readonly type: "terminal-size"; readonly size: TerminalSurfaceSize }
   | { readonly type: "terminal-marks"; readonly marks: readonly TerminalMark[] }
   | { readonly type: "terminal-viewport"; readonly viewport: TerminalViewport }
-  | { readonly type: "canvas-client-box"; readonly box: CanvasClientBox }
-  | { readonly type: "canvas-text-width"; readonly width: number }
   /** CSS size a window mirror took; 0×0 when the window cannot be mirrored. */
   | { readonly type: "canvas-mirror"; readonly width: number; readonly height: number }
   | {

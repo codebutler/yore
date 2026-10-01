@@ -98,11 +98,14 @@ HTMLElement — using it fails the gate). What you use instead:
   `sdk/gui/drawing.ts` Painter (theme `Color`s resolve there); send it state
   with `post` and ask for a frame with `refresh()`. Clock's face is the
   reference (`apps/clock/face-worker.ts`). The worker is app code: DOM-free.
-  A Canvas's other surface modes — a retained scene, pixel blits, Brush's
-  pixel editor, Cam's camera surface, an engine worker's transfer, a window
-  mirror — are TypeScript-only functions in `sdk/gui/canvas-surface.ts`
-  (in Wren every Canvas is a Painter canvas). Scenes retire with G5: draw
-  new pictures with `onPaint`, never `canvasScene`.
+  A Canvas's other surface modes — pixel blits, Brush's pixel editor, Cam's
+  camera surface, an engine worker's transfer, a window mirror — are
+  TypeScript-only functions in `sdk/gui/canvas-surface.ts` (in Wren every
+  Canvas is a Painter canvas). There is no retained scene of primitives any
+  more (G5 deleted `canvasScene`): every picture is drawn with `onPaint`.
+  A canvas's size is its `onResize` sample (or `measureLayout()`), and the
+  display's density is its environment's `geometry.read().scale`
+  (`environmentOf(canvas)`, `sdk/gui/environment.ts`).
 - **Native/vendor behavior** → a first-class capability widget with a narrow
   domain contract. Rich text, code editing, media, web views, cameras,
   spreadsheets, slides, engines/emulators, PDF, and similar integrations are
@@ -868,7 +871,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `documentReplaced()` when the Console replaced the text — Scribe's Console
   and Wrench's Immediate window),
   `each`/`bindWidget`, `Listbox`, `VirtualList`, `Canvas`, `VectorCanvas`, `LcdDevice`
-  (a retained handheld shell whose screen accepts closed canvas-scene values
+  (a retained handheld shell whose 48×32 screen is a Canvas the app paints
   and whose buttons emit A/B/C domain actions),
   `AssistantCharacter` (renderer-owned assistant sprite, gestures, sleep state,
   and speaking waveform), `Badge`

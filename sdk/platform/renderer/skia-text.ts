@@ -100,35 +100,6 @@ export class SkiaText {
     return { width: metrics.width, height: metrics.height, baseline: metrics.baseline };
   }
 
-  /** Canvas2D replaces ASCII whitespace with spaces without collapsing advances. */
-  measureCanvas(value: string, style: TypographyState): TextMetrics {
-    return this.#paragraph.measure(value, style, undefined, null, null, true);
-  }
-
-  drawCanvas(
-    canvas: Canvas,
-    value: string,
-    style: TypographyState,
-    x: number,
-    top: number,
-    width: number,
-    paint: Paint,
-  ): TextMetrics {
-    return this.#paragraph.draw(
-      canvas,
-      value,
-      style,
-      x,
-      top,
-      width,
-      paint.getColor(),
-      null,
-      null,
-      null,
-      true,
-    );
-  }
-
   /** The index of the styled-text link under (x, y), relative to the text
    *  box's top-left, or null. */
   linkAt(

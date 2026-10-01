@@ -110,11 +110,3 @@ export interface CanvasTextGrid {
   readonly color: ThemeColor;
   readonly background: ThemeColor;
 }
-
-/** Closed ordered-dither value used by pixel-oriented scene producers. */
-export interface CanvasDither {
-  readonly type: "dither";
-  readonly color: string;
-  readonly density: number;
-  readonly surface: string;
-}

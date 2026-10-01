@@ -7,7 +7,7 @@
 //
 // #627 Phase 3 §2 — ToyHost v2. toy-shell.ts is DOM-free (composes
 // HTMLElement/platform/toolkit; its own file names no DOM type), so this module's
-// shapes are DOM-free too: a canvas hand-out is a `CanvasSurface` (never
+// shapes are DOM-free too: a canvas hand-out is a `ToySurface` (never
 // `HTMLCanvasElement`/a 2D context you'd get from one), key/pointer
 // callbacks carry `KeySample`/`PointerSample` (never `KeyboardEvent`/
 // `PointerEvent`), and an obstacle is a plain `Rect` (no `.el` — the survey

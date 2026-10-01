@@ -60,7 +60,8 @@ try {
         colorSpace: loan.kit.ColorSpace.SRGB,
       }),
     ];
-    const box = modes.canvasClientBox(canvas);
+    const { width, height } = canvas.measureLayout();
+    const box = { width, height };
     const rect = canvas.measure();
 
     const workerCanvas = new Canvas().w(8).h(8);
@@ -85,7 +86,7 @@ try {
 
   assert.deepEqual(result.pixel, [12, 34, 56, 255]);
   assert.deepEqual(result.workerPixel, [90, 80, 70, 255]);
-  assert.deepEqual(result.box, { width: 64, height: 64, dpr: 1 });
+  assert.deepEqual(result.box, { width: 64, height: 64 });
   assert.equal(result.rect.width, 64);
   assert.equal(result.rect.height, 64);
   assert.equal(result.style, "pixelated");

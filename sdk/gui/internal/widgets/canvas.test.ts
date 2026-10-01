@@ -1,19 +1,15 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Canvas } from "./canvas.ts";
-import { accentColor, rgbColor } from "./widget.ts";
+import { accentColor } from "./widget.ts";
 import type { CanvasPixels } from "../../../platform/renderer/canvas-values-contract.ts";
 import { CanvasBackingCommittedError } from "../../../platform/renderer/canvas-surface-contract.ts";
 import {
   canvasBlitTarget,
   canvasCameraSurface,
-  canvasClientBox,
-  canvasMeasureText,
   canvasPixelEditor,
   canvasSkiaSurface,
   claimCanvasSkia,
-  canvasResolution,
-  canvasScene,
   colorPaint,
   commitCanvasWorkerFrame,
   mirrorWindowOnCanvas,
@@ -21,87 +17,6 @@ import {
   stopCanvasMirror,
   transferCanvasToWorker,
 } from "../../canvas-surface.ts";
-
-test("Canvas retains sectors, ordered dither, and text as closed scene data", () => {
-  const ink = accentColor(0.8);
-  const paper = rgbColor(250, 250, 248);
-  const canvas = canvasScene(canvasResolution(new Canvas().backing(320, 240), "device"), [
-    {
-      type: "sector",
-      center: [160, 120],
-      innerRadius: 32,
-      outerRadius: 96,
-      startAngle: 0,
-      endAngle: Math.PI / 2,
-      fill: colorPaint(ink),
-      dither: { density: 0.625, surface: colorPaint(paper) },
-      stroke: colorPaint(paper),
-      strokeWidth: 1.5,
-      fillOpacity: 0.45,
-    },
-    {
-      type: "rectangle",
-      origin: [20, 20],
-      size: [240, 36],
-      fill: colorPaint(paper),
-      stroke: colorPaint(ink),
-      strokeWidth: 1,
-    },
-    {
-      type: "text",
-      at: [160, 120],
-      text: "Documents",
-      color: colorPaint(ink),
-      size: 14,
-      family: "display",
-      weight: "bold",
-      align: "center",
-    },
-  ]);
-
-  expect(canvas.snapshot()).toMatchObject({
-    kind: "canvas",
-    state: {
-      content: {
-        canvasScene: {
-          width: 320,
-          height: 240,
-          resolution: "device",
-          primitives: [
-            {
-              type: "sector",
-              innerRadius: 32,
-              outerRadius: 96,
-              dither: { density: 0.625 },
-              fill: { token: "accent", opacity: 0.8 },
-              fillOpacity: 0.45,
-            },
-            { type: "rectangle", stroke: { token: "accent", opacity: 0.8 } },
-            {
-              type: "text",
-              text: "Documents",
-              family: "display",
-              weight: "bold",
-              align: "center",
-            },
-          ],
-        },
-      },
-    },
-  });
-});
-
-test("device-resolution scenes keep CSS backing and scene size in one content snapshot", () => {
-  const canvas = canvasScene(canvasResolution(new Canvas(), "device").backing(320, 240), [
-    { type: "circle", center: [160, 120], radius: 40, fill: colorPaint(rgbColor(0, 0, 0)) },
-  ]);
-
-  expect(canvas.snapshot().state.content).toMatchObject({
-    canvasScene: { width: 320, height: 240, resolution: "device" },
-    canvasSurface: { width: 320, height: 240, fixed: true },
-  });
-  canvas.dispose();
-});
 
 test("Canvas routes semantic resize samples without exposing a rendering context", () => {
   const renderer = new RecordingRenderer();
@@ -128,16 +43,11 @@ test("Canvas claims narrow pixel blitting through renderer commands", () => {
   const renderer = new RecordingRenderer();
   const pixels = { width: 1, height: 1, data: new Uint8ClampedArray(4) } as CanvasPixels;
   const canvas = new Canvas().backing(160, 90);
-  renderer.commandResults.push(
-    { type: "none" },
-    { type: "none" },
-    { type: "canvas-client-box", box: { width: 320, height: 180, dpr: 2 } },
-  );
+  renderer.commandResults.push({ type: "none" }, { type: "none" });
   canvas.mount(renderer, "imperative-canvas");
 
   canvasBlitTarget(canvas).blitPixels(pixels, 0, 0);
   canvasBlitTarget(canvas).blitPixels(pixels, 0, 0, undefined, { width: 320, height: 180 });
-  expect(canvasClientBox(canvas)).toEqual({ width: 320, height: 180, dpr: 2 });
   expect(renderer.commands).toEqual([
     {
       type: "canvas-surface",
@@ -156,7 +66,6 @@ test("Canvas claims narrow pixel blitting through renderer commands", () => {
         destHeight: 180,
       },
     },
-    { type: "canvas-surface", id: canvas.id, action: { type: "client-box" } },
   ]);
   canvas.dispose();
 });
@@ -201,25 +110,17 @@ test("Canvas exposes Paint operations as a closed pixel-editor capability", () =
   canvas.dispose();
 });
 
-test("Canvas routes text metrics and camera overlays through closed commands", () => {
+test("Canvas routes camera overlays through closed commands", () => {
   const renderer = new RecordingRenderer();
   const canvas = new Canvas();
-  renderer.commandResults.push({ type: "canvas-text-width", width: 137.25 }, { type: "none" });
+  renderer.commandResults.push({ type: "none" });
   canvas.mount(renderer, "semantic-canvas");
 
-  expect(canvasMeasureText(canvas, "MINES", 20, "display", "bold")).toBe(137.25);
   canvasCameraSurface(canvas).overlay(colorPaint(accentColor(0.35)), "screen", {
     step: 2,
     height: 1,
   });
   expect(renderer.commands.map((command) => command.action)).toEqual([
-    {
-      type: "measure-text",
-      text: "MINES",
-      size: 20,
-      family: "display",
-      weight: "bold",
-    },
     {
       type: "camera-overlay",
       color: { token: "accent", opacity: 0.35 },

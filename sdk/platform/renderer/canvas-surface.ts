@@ -10,7 +10,7 @@ import {
   validateCanvasSurfaceState,
 } from "./canvas-surface-contract.ts";
 import { registerCanvasWorkerTransfer } from "../canvas.ts";
-import { coreFontStackNames, MONO_FONT_STACK } from "../font-assets.ts";
+import { MONO_FONT_STACK } from "../font-assets.ts";
 import { schemeAt } from "./computed-color.ts";
 import { themeChannelVar } from "./theme-channel.ts";
 import {
@@ -228,21 +228,6 @@ export class DomCanvasSurface {
         return { type: "none" };
       case "borrow-skia-surface":
         return { type: "canvas-skia-surface", receipt: this.#borrowSkiaSurface() };
-      case "fit-backing": {
-        const box = this.#clientBox();
-        if (box.width > 0 && box.height > 0) {
-          this.#setBacking(Math.round(box.width * box.dpr), Math.round(box.height * box.dpr));
-        }
-        return { type: "canvas-client-box", box };
-      }
-      case "client-box":
-        return { type: "canvas-client-box", box: this.#clientBox() };
-      case "measure-text": {
-        const context = this.#ensureNativeContext();
-        const family = coreFontStackNames(action.family ?? "ui");
-        context.font = `${action.weight ?? "normal"} ${action.size}px ${family}`;
-        return { type: "canvas-text-width", width: context.measureText(action.text).width };
-      }
       case "transfer-to-worker": {
         if (this.#offscreen || this.#nativeContext || this.#workerOwned) {
           throw new Error("Canvas: rendering control was already claimed");
@@ -616,14 +601,6 @@ export class DomCanvasSurface {
         invalidateHostedDescendant(this.#element);
       },
     });
-  }
-
-  #clientBox(): { width: number; height: number; dpr: number } {
-    return {
-      width: this.#element.clientWidth,
-      height: this.#element.clientHeight,
-      dpr: Math.max(1, globalThis.devicePixelRatio || 1),
-    };
   }
 
   #syncRefocus(enabled: boolean): void {

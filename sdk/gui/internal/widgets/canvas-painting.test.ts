@@ -32,8 +32,15 @@ function fakeThread() {
   };
 }
 
+/** A 2x display: the painter's density is the environment's scale. */
+function hiDpi(host: ReturnType<typeof recordingEnvironment>) {
+  const geometry = host.environment.services.geometry.read();
+  host.environment.services.geometry.read = () => ({ ...geometry, scale: 2 });
+  return host;
+}
+
 function setup(displayPaced: boolean) {
-  const host = recordingEnvironment();
+  const host = hiDpi(recordingEnvironment());
   const listeners = new Set<() => void>();
   let scheme: "light" | "dark" = "light";
   const initial = host.environment.services.preferences.read();
@@ -49,13 +56,10 @@ function setup(displayPaced: boolean) {
   canvas.onUpdate((e) => updates.push(e));
   canvas.onPaint((e) => paints.push(e), t.thread);
   canvas.mount(host.renderer, "painting", host.environment);
-  host.renderer.commandResults.push(
-    { type: "canvas-client-box", box: { width: 200, height: 100, dpr: 2 } },
-    {
-      type: "canvas-transfer",
-      transfer: { type: "canvas-worker-transfer", width: 400, height: 200, displayPaced },
-    },
-  );
+  host.renderer.commandResults.push({
+    type: "canvas-transfer",
+    transfer: { type: "canvas-worker-transfer", width: 400, height: 200, displayPaced },
+  });
   host.renderer.emit({ type: "resize", id: canvas.id, width: 200, height: 100 });
   return {
     ...host,
@@ -157,7 +161,7 @@ test("a picture (a PictureBox's pen drawing) is drawn whole in the thread, again
 
 test("a painter worker runs Update and Paint itself: the canvas asks it for each frame", async () => {
   const { canvasPainting } = await import("./canvas.ts");
-  const host = recordingEnvironment();
+  const host = hiDpi(recordingEnvironment());
   const canvas = new Canvas();
   const t = fakeThread();
   const frames: string[] = [];
@@ -173,13 +177,10 @@ test("a painter worker runs Update and Paint itself: the canvas asks it for each
   let released = 0;
   canvasPainting(canvas).remote(thread, () => released++);
   canvas.mount(host.renderer, "painting", host.environment);
-  host.renderer.commandResults.push(
-    { type: "canvas-client-box", box: { width: 200, height: 100, dpr: 2 } },
-    {
-      type: "canvas-transfer",
-      transfer: { type: "canvas-worker-transfer", width: 400, height: 200, displayPaced: false },
-    },
-  );
+  host.renderer.commandResults.push({
+    type: "canvas-transfer",
+    transfer: { type: "canvas-worker-transfer", width: 400, height: 200, displayPaced: false },
+  });
   host.renderer.emit({ type: "resize", id: canvas.id, width: 200, height: 100 });
   expect(t.log).toEqual(["attach 200x100@2 light"]);
   expect(frames).toEqual(["paint 7 frame=1 200x100@2"]);
@@ -239,13 +240,10 @@ test("a picture with no program thread goes to the desktop's one picture worker,
   for (const canvas of canvases) {
     canvasPainting(canvas).picture([{ op: "circle", x: 5, y: 5, radius: 3, paint: {} as never }]);
     canvas.mount(host.renderer, "painting", host.environment);
-    host.renderer.commandResults.push(
-      { type: "canvas-client-box", box: { width: 20, height: 20, dpr: 1 } },
-      {
-        type: "canvas-transfer",
-        transfer: { type: "canvas-worker-transfer", width: 20, height: 20, displayPaced: false },
-      },
-    );
+    host.renderer.commandResults.push({
+      type: "canvas-transfer",
+      transfer: { type: "canvas-worker-transfer", width: 20, height: 20, displayPaced: false },
+    });
     host.renderer.emit({ type: "resize", id: canvas.id, width: 20, height: 20 });
   }
   expect(spawned).toHaveLength(1);

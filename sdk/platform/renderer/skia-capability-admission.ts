@@ -1,5 +1,5 @@
 import type { RenderSnapshot, WidgetId, WidgetKind } from "./types.ts";
-import { validateCanvasSurfaceState, validateCanvasSceneState } from "./canvas-surface-contract.ts";
+import { validateCanvasSurfaceState } from "./canvas-surface-contract.ts";
 
 export type SkiaUnsupportedDomainKind =
   | "assistant-character"
@@ -118,7 +118,6 @@ export function admitSkiaSnapshots(
     if (snapshot.kind === "canvas" && canvas)
       try {
         validateCanvasSurfaceState(canvas);
-        validateCanvasSceneState(canvas.profile, snapshot.state.content.canvasScene);
       } catch {
         validCanvasState = false;
       }
@@ -127,9 +126,8 @@ export function admitSkiaSnapshots(
       (!validCanvasState ||
         !canvas ||
         // An unclaimed canvas (the toolkit claims a mode lazily) draws nothing
-        // until it claims one, so it is admitted like an empty scene.
-        (canvas.profile !== "scene" &&
-          canvas.profile !== "unclaimed" &&
+        // until it claims one, so it is admitted.
+        (canvas.profile !== "unclaimed" &&
           (canvas.profile !== "skia" ||
             canvas.fixed !== true ||
             !Number.isInteger(canvas.width) ||

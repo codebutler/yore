@@ -6,10 +6,8 @@ import { WINDOW_BODY_LAYOUT } from "./frame-defaults.ts";
 import { domFontFamily, setFauxBoldFace } from "./dom-fonts.ts";
 import { renderStyledText, STYLED_TEXT_CSS } from "./dom-styled-text.ts";
 import { documentHtml, readDocument } from "./rich-text-document.ts";
-import { coreFontStackNames, isBoldWeight } from "../font-assets.ts";
-import { themeChannelVar } from "./theme-channel.ts";
+import { isBoldWeight } from "../font-assets.ts";
 import { cssColor as color } from "./css-color.ts";
-import { schemeAt } from "./computed-color.ts";
 import { applyColorScheme } from "./color-scheme-preview.ts";
 import { supportsTextSelection } from "../text-selection.ts";
 // Private DOM realization for the retained UI protocol (#950).
@@ -40,9 +38,6 @@ import {
 } from "./widget-defaults.ts";
 
 import type {
-  CanvasSceneState,
-  CanvasPrimitive,
-  CanvasFill,
   CameraSourceAction,
   CodeEditorAction,
   ContentState,
@@ -72,7 +67,6 @@ import type {
   HostFocusRequest,
   HostFocusRequestResult,
   RenderSnapshot,
-  RgbColor,
   SemanticsState,
   TerminalSurfaceAction,
   TerminalSurfaceSize,
@@ -96,7 +90,6 @@ import { EngineSurface } from "../engine-surface.ts";
 import { AssistantCharacterSurface } from "./assistant-character.ts";
 import { DomCanvasSurface } from "./canvas-surface.ts";
 import type { CanvasKitLoader } from "./canvas-presentation.ts";
-import { validateCanvasSceneState } from "./canvas-surface-contract.ts";
 import { CameraSource } from "../camera-source.ts";
 import { TerminalSurface, type TerminalSurfaceEvents } from "../terminal-surface.ts";
 import { DomSheetSurface } from "../sheet-surface.ts";
@@ -142,7 +135,6 @@ import {
   validateGridAutoFillSnapshot,
 } from "./layout-contract.ts";
 import { windowHandle, type WindowHandle } from "../window.ts";
-import { hostsEnabled, invalidateHostedDescendant } from "../compositor.ts";
 import { attachDomTooltip, installDomTooltips } from "./dom-tooltips.ts";
 import { paintGlyph } from "./glyph-painter.ts";
 import { ModalHost, modalHostElement } from "./dialog-host.ts";
@@ -1353,93 +1345,6 @@ function insets(value: Insets): string {
   return `${value.top}px ${value.right}px ${value.bottom}px ${value.left}px`;
 }
 
-function rgbColor(value: RgbColor): string {
-  const [red, green, blue] = value.rgb;
-  return `rgb(${red} ${green} ${blue} / ${value.opacity})`;
-}
-
-/** A color the 2D canvas API can parse — never a `var(...)` expression.
- *
- * Theme tokens are read off the canvas's computed style. A canvas that is
- * detached or sits in a `display: none` subtree computes EMPTY custom
- * properties, and under permanent hosts such a canvas can still get a `paint`
- * (a window closing, a minimized window). The old fallback returned the raw
- * `rgb(var(--c-accent) / 0.1)`: `fillStyle` ignores an unparseable string, but
- * `CanvasGradient.addColorStop` THROWS on one, which blue-screened the desktop
- * (seen closing Chopper — a since-removed game — whose scene used accent
- * gradients). Fall back to the document root's tokens, and to transparent
- * rather than to a string the canvas cannot parse. */
-function resolvedCanvasColor(element: HTMLCanvasElement, value: ThemeColor): string {
-  if ("rgb" in value) return rgbColor(value);
-  if ("light" in value)
-    return resolvedCanvasColor(element, schemeAt(element) === "dark" ? value.dark : value.light);
-  const styles = getComputedStyle(element);
-  const token = (name: string): string =>
-    styles.getPropertyValue(name).trim() ||
-    getComputedStyle(element.ownerDocument.documentElement).getPropertyValue(name).trim();
-  if ("opacity" in value) {
-    const channels = token(themeChannelVar(value.token));
-    return channels ? `rgb(${channels} / ${value.opacity})` : "transparent";
-  }
-  if ("token" in value) {
-    if (value.token === "inherit") return styles.color || "transparent";
-    return token(`--bg-${value.token}`) || "transparent";
-  }
-  const probe = element.ownerDocument.createElement("span");
-  probe.style.color = color(value);
-  element.ownerDocument.body.appendChild(probe);
-  const resolved = getComputedStyle(probe).color;
-  probe.remove();
-  return resolved;
-}
-
-const CANVAS_DITHER = [
-  [0, 8, 2, 10],
-  [12, 4, 14, 6],
-  [3, 11, 1, 9],
-  [15, 7, 13, 5],
-] as const;
-const canvasDitherCache = new Map<string, CanvasPattern>();
-type Canvas2dContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
-const offscreenCanvases = new WeakMap<
-  HTMLCanvasElement,
-  { canvas: OffscreenCanvas; context: OffscreenCanvasRenderingContext2D }
->();
-
-function canvasDither(
-  context: Canvas2dContext,
-  foreground: ThemeColor,
-  density: number,
-  surface: ThemeColor,
-  resolveColor: (value: ThemeColor) => string,
-): CanvasPattern | null {
-  const coverage = Math.max(0, Math.min(1, density));
-  const key = `${resolveColor(foreground)}|${coverage}|${resolveColor(surface)}`;
-  const cached = canvasDitherCache.get(key);
-  if (cached) return cached;
-  const tile = document.createElement("canvas");
-  tile.width = 4;
-  tile.height = 4;
-  const tileContext = tile.getContext("2d");
-  if (!tileContext) return null;
-  for (let y = 0; y < 4; y++) {
-    for (let x = 0; x < 4; x++) {
-      tileContext.fillStyle =
-        CANVAS_DITHER[y][x] / 16 < coverage ? resolveColor(foreground) : resolveColor(surface);
-      tileContext.fillRect(x, y, 1, 1);
-    }
-  }
-  const pattern = context.createPattern(tile, "repeat");
-  if (pattern) canvasDitherCache.set(key, pattern);
-  return pattern;
-}
-
-function canvasFont(family: "ui" | "mono" | "display" | undefined): string {
-  return coreFontStackNames(family ?? "ui");
-}
-
-const hostedScenes = new WeakMap<HTMLCanvasElement, CanvasSceneState | undefined>();
-
 function observedBoxSize(
   entry: ResizeObserverEntry,
   element: HTMLElement,
@@ -1453,374 +1358,6 @@ function observedBoxSize(
     width: element.clientWidth || element.getBoundingClientRect().width,
     height: element.clientHeight || element.getBoundingClientRect().height,
   };
-}
-
-function adoptHostedSceneCanvas(element: HTMLCanvasElement): boolean {
-  if (!hostsEnabled()) return false;
-  if (!element.hasAttribute("layoutsubtree")) {
-    element.setAttribute("layoutsubtree", "");
-    (element as HTMLCanvasElement & { onpaint: (() => void) | null }).onpaint = () => {
-      const scene = hostedScenes.get(element);
-      paintCanvasScene(element, scene);
-    };
-  }
-  return true;
-}
-
-function drawCanvas(
-  element: HTMLCanvasElement,
-  scene: CanvasSceneState | undefined,
-  syncCssSize = false,
-): void {
-  hostedScenes.set(element, scene);
-  // App scenes (not the desktop #grid) live inside yore-win-host. A nested
-  // layoutsubtree canvas paints in `onpaint` so the parent host can composite
-  // its bitmap; 2d writes alone stay invisible under permanent hosts.
-  const hosted = Boolean(scene && !syncCssSize && adoptHostedSceneCanvas(element));
-  prepareCanvasSurface(element, scene, syncCssSize);
-  paintCanvasScene(element, scene);
-  if (hosted) {
-    (element as HTMLCanvasElement & { requestPaint?: () => void }).requestPaint?.();
-  }
-  invalidateHostedDescendant(element);
-}
-
-function prepareCanvasSurface(
-  element: HTMLCanvasElement,
-  scene: CanvasSceneState | undefined,
-  syncCssSize: boolean,
-): { width: number; height: number; scale: number } | null {
-  if (!scene) return null;
-  const width = Math.max(1, Math.floor(scene.width));
-  const height = Math.max(1, Math.floor(scene.height));
-  const scale = scene.resolution === "device" ? Math.max(1, globalThis.devicePixelRatio || 1) : 1;
-  const backingWidth = Math.max(1, Math.round(width * scale));
-  const backingHeight = Math.max(1, Math.round(height * scale));
-  if (element.width !== backingWidth) element.width = backingWidth;
-  if (element.height !== backingHeight) element.height = backingHeight;
-  element.style.display = "block";
-  // Shell canvases own their CSS viewport. App Canvas widgets already have
-  // layout (grow / explicit width) — stamping scene CSS here locks the
-  // default 300×150 backing over flex stretch, so a sunburst cannot fill its
-  // pane.
-  if (syncCssSize) {
-    element.style.width = `${width}px`;
-    element.style.height = `${height}px`;
-  }
-  element.style.imageRendering = scene.pixelated ? "pixelated" : "auto";
-  return { width, height, scale };
-}
-
-function paintCanvasScene(element: HTMLCanvasElement, scene: CanvasSceneState | undefined): void {
-  const visibleContext = element.getContext("2d");
-  if (!visibleContext) return;
-  if (!scene) {
-    visibleContext.setTransform(1, 0, 0, 1, 0, 0);
-    visibleContext.clearRect(0, 0, element.width, element.height);
-    return;
-  }
-  const prepared = prepareCanvasSurface(element, scene, false);
-  if (!prepared) return;
-  const { width, height, scale } = prepared;
-  const backingWidth = Math.max(1, Math.round(width * scale));
-  const backingHeight = Math.max(1, Math.round(height * scale));
-  let context: Canvas2dContext = visibleContext;
-  let offscreen: OffscreenCanvas | null = null;
-  // Permanent window hosts snapshot the live canvas bitmap. Offscreen blits
-  // are invisible to drawElementImage, so hosted scenes paint in-place.
-  if (!hostsEnabled() && typeof OffscreenCanvas !== "undefined") {
-    let surface = offscreenCanvases.get(element);
-    if (!surface) {
-      const canvas = new OffscreenCanvas(backingWidth, backingHeight);
-      const surfaceContext = canvas.getContext("2d");
-      if (surfaceContext) {
-        surface = { canvas, context: surfaceContext };
-        offscreenCanvases.set(element, surface);
-      }
-    }
-    if (surface) {
-      if (surface.canvas.width !== backingWidth) surface.canvas.width = backingWidth;
-      if (surface.canvas.height !== backingHeight) surface.canvas.height = backingHeight;
-      context = surface.context;
-      offscreen = surface.canvas;
-    }
-  }
-  context.setTransform(scale, 0, 0, scale, 0, 0);
-  context.clearRect(0, 0, width, height);
-  const colorCache = new Map<ThemeColor, string>();
-  const resolveColor = (value: ThemeColor) => {
-    const cached = colorCache.get(value);
-    if (cached) return cached;
-    const resolved = resolvedCanvasColor(element, value);
-    colorCache.set(value, resolved);
-    return resolved;
-  };
-  for (const primitive of scene.primitives) {
-    drawCanvasPrimitive(context, primitive, resolveColor, (value) =>
-      resolveCanvasFill(context, value, resolveColor),
-    );
-  }
-  if (offscreen) {
-    visibleContext.setTransform(1, 0, 0, 1, 0, 0);
-    visibleContext.clearRect(0, 0, backingWidth, backingHeight);
-    visibleContext.drawImage(offscreen, 0, 0);
-  }
-}
-
-/** Render a semantic scene into the shell's background canvas. The canvas node
- * is resolved inside the DOM renderer; callers submit only scene values. */
-export function renderCanvasScene(targetId: string, scene: CanvasSceneState): void {
-  const element = document.getElementById(targetId);
-  // Shell canvases use the scene's dimensions as their viewport-sized layout
-  // contract. App Canvas widgets keep the default path above, where explicit
-  // widget layout remains authoritative instead of being overwritten here.
-  if (element instanceof HTMLCanvasElement) drawCanvas(element, scene, true);
-}
-
-/** Measure semantic canvas text for shell animations that need collision or
- * layout geometry before submitting their scene. */
-export function measureCanvasText(targetId: string, text: string, size: number): number {
-  const element = document.getElementById(targetId);
-  if (!(element instanceof HTMLCanvasElement)) return text.length * size * 0.6;
-  const context = element.getContext("2d");
-  if (!context) return text.length * size * 0.6;
-  context.font = `${size}px system-ui, sans-serif`;
-  return context.measureText(text).width;
-}
-
-function drawCanvasPrimitive(
-  context: Canvas2dContext,
-  primitive: CanvasPrimitive,
-  resolveColor: (value: ThemeColor) => string,
-  resolveFill: (value: CanvasFill) => string | CanvasGradient,
-): void {
-  context.save();
-  if ("shadow" in primitive && primitive.shadow) {
-    context.shadowColor = resolveColor(primitive.shadow.color);
-    context.shadowBlur = primitive.shadow.blur;
-    context.shadowOffsetX = primitive.shadow.offset?.[0] ?? 0;
-    context.shadowOffsetY = primitive.shadow.offset?.[1] ?? 0;
-  }
-  drawCanvasPrimitiveBody(context, primitive, resolveColor, resolveFill);
-  context.restore();
-}
-
-function drawCanvasPrimitiveBody(
-  context: Canvas2dContext,
-  primitive: CanvasPrimitive,
-  resolveColor: (value: ThemeColor) => string,
-  resolveFill: (value: CanvasFill) => string | CanvasGradient,
-): void {
-  if (primitive.type === "group") {
-    context.save();
-    if (primitive.opacity !== undefined) context.globalAlpha *= primitive.opacity;
-    if (primitive.transform?.translate) context.translate(...primitive.transform.translate);
-    if (primitive.transform?.scale) context.scale(...primitive.transform.scale);
-    if (primitive.transform?.rotate !== undefined) context.rotate(primitive.transform.rotate);
-    if (primitive.clip) {
-      context.beginPath();
-      context.rect(...primitive.clip.origin, ...primitive.clip.size);
-      context.clip();
-    }
-    for (const child of primitive.children)
-      drawCanvasPrimitive(context, child, resolveColor, resolveFill);
-    context.restore();
-    return;
-  }
-  if (primitive.type === "image") {
-    const image = new Image();
-    image.src = primitive.image.src;
-    context.save();
-    if (primitive.opacity !== undefined) context.globalAlpha = primitive.opacity;
-    if (primitive.pixelated !== undefined) context.imageSmoothingEnabled = !primitive.pixelated;
-    if (primitive.source && primitive.size)
-      context.drawImage(image, ...primitive.source, ...primitive.origin, ...primitive.size);
-    else if (primitive.size) context.drawImage(image, ...primitive.origin, ...primitive.size);
-    else context.drawImage(image, ...primitive.origin);
-    context.restore();
-    return;
-  }
-  if (primitive.type === "pixels") {
-    context.putImageData(
-      new ImageData(
-        new Uint8ClampedArray(primitive.pixels.data),
-        primitive.pixels.width,
-        primitive.pixels.height,
-      ),
-      ...primitive.origin,
-    );
-    return;
-  }
-  context.beginPath();
-  if (primitive.type === "line") {
-    context.lineCap = primitive.cap ?? "butt";
-    context.lineWidth = primitive.width ?? 1;
-    context.strokeStyle = resolveColor(primitive.color);
-    context.moveTo(...primitive.from);
-    context.lineTo(...primitive.to);
-    context.stroke();
-    return;
-  }
-  if (primitive.type === "rectangle") {
-    context.fillStyle =
-      primitive.dither && !("type" in primitive.fill)
-        ? canvasDither(
-            context,
-            primitive.fill,
-            primitive.dither.density,
-            primitive.dither.surface,
-            resolveColor,
-          ) || resolveFill(primitive.fill)
-        : resolveFill(primitive.fill);
-    context.fillRect(...primitive.origin, ...primitive.size);
-    if (primitive.stroke) {
-      const strokeWidth = primitive.strokeWidth ?? 1;
-      context.lineWidth = strokeWidth;
-      context.strokeStyle = resolveColor(primitive.stroke);
-      context.strokeRect(
-        primitive.origin[0] + strokeWidth / 2,
-        primitive.origin[1] + strokeWidth / 2,
-        primitive.size[0],
-        primitive.size[1],
-      );
-    }
-    return;
-  }
-  if (primitive.type === "circle") {
-    context.arc(...primitive.center, primitive.radius, 0, Math.PI * 2);
-    if (primitive.fill) {
-      context.fillStyle = resolveFill(primitive.fill);
-      context.fill();
-    }
-    if (primitive.stroke) {
-      context.lineWidth = primitive.strokeWidth ?? 1;
-      context.strokeStyle = resolveFill(primitive.stroke);
-      context.stroke();
-    }
-    return;
-  }
-  if (primitive.type === "ellipse") {
-    context.ellipse(
-      ...primitive.center,
-      primitive.radius[0],
-      primitive.radius[1],
-      primitive.rotation ?? 0,
-      0,
-      Math.PI * 2,
-    );
-    if (primitive.fill) {
-      context.fillStyle = resolveFill(primitive.fill);
-      context.fill();
-    }
-    if (primitive.stroke) {
-      context.lineWidth = primitive.strokeWidth ?? 1;
-      context.strokeStyle = resolveFill(primitive.stroke);
-      context.stroke();
-    }
-    return;
-  }
-  if (primitive.type === "sector") {
-    const halfTurn = Math.PI / 2;
-    context.arc(
-      ...primitive.center,
-      primitive.outerRadius,
-      primitive.startAngle - halfTurn,
-      primitive.endAngle - halfTurn,
-    );
-    context.arc(
-      ...primitive.center,
-      primitive.innerRadius,
-      primitive.endAngle - halfTurn,
-      primitive.startAngle - halfTurn,
-      true,
-    );
-    context.closePath();
-    context.fillStyle =
-      (primitive.dither &&
-        !("type" in primitive.fill) &&
-        canvasDither(
-          context,
-          primitive.fill,
-          primitive.dither.density,
-          primitive.dither.surface,
-          resolveColor,
-        )) ||
-      resolveFill(primitive.fill);
-    context.globalAlpha = primitive.fillOpacity ?? 1;
-    context.fill();
-    context.globalAlpha = 1;
-    if (primitive.stroke) {
-      context.lineWidth = primitive.strokeWidth ?? 1;
-      context.strokeStyle = resolveFill(primitive.stroke);
-      context.stroke();
-    }
-    return;
-  }
-  if (primitive.type === "path") {
-    if (primitive.cap) context.lineCap = primitive.cap;
-    if (primitive.join) context.lineJoin = primitive.join;
-    for (const command of primitive.commands) {
-      if (command.type === "move") context.moveTo(...command.to);
-      else if (command.type === "line") context.lineTo(...command.to);
-      else if (command.type === "quadratic")
-        context.quadraticCurveTo(...command.control, ...command.to);
-      else if (command.type === "cubic")
-        context.bezierCurveTo(...command.control1, ...command.control2, ...command.to);
-      else if (command.type === "arc")
-        context.arc(
-          ...command.center,
-          command.radius,
-          command.startAngle,
-          command.endAngle,
-          command.anticlockwise,
-        );
-      else context.closePath();
-    }
-    if (primitive.fill) {
-      context.fillStyle = resolveFill(primitive.fill);
-      context.fill(primitive.fillRule ?? "nonzero");
-    }
-    if (primitive.stroke) {
-      context.lineWidth = primitive.strokeWidth ?? 1;
-      context.strokeStyle = resolveFill(primitive.stroke);
-      context.stroke();
-    }
-    return;
-  }
-  context.font = `${primitive.weight ?? "normal"} ${primitive.size}px ${canvasFont(primitive.family)}`;
-  context.textAlign = primitive.align ?? "left";
-  context.textBaseline = primitive.baseline ?? "alphabetic";
-  context.fillStyle = resolveColor(primitive.color);
-  context.fillText(primitive.text, ...primitive.at);
-}
-
-function resolveCanvasFill(
-  context: Canvas2dContext,
-  value: CanvasFill,
-  resolveColor: (value: ThemeColor) => string,
-): string | CanvasGradient {
-  if (!("type" in value)) return resolveColor(value);
-  if (value.type === "linear-gradient") {
-    const gradient = context.createLinearGradient(...value.from, ...value.to);
-    for (const stop of value.stops) gradient.addColorStop(stop.offset, resolveColor(stop.color));
-    return gradient;
-  }
-  if (value.type === "conic-gradient") {
-    const gradient = context.createConicGradient(value.angle, ...value.center);
-    for (const stop of value.stops) gradient.addColorStop(stop.offset, resolveColor(stop.color));
-    return gradient;
-  }
-  const [radiusX, radiusY] = value.radius;
-  const gradient = context.createRadialGradient(
-    value.center[0],
-    value.center[1],
-    0,
-    value.center[0],
-    value.center[1],
-    Math.max(radiusX, radiusY),
-  );
-  for (const stop of value.stops) gradient.addColorStop(stop.offset, resolveColor(stop.color));
-  return gradient;
 }
 
 function linearGradient(value: PaintState["linearGradient"]): string | undefined {
@@ -2821,12 +2358,6 @@ function applyContent(
     );
     attachment.canvasSurface.update(changes.canvasSurface);
   }
-  if ("canvasScene" in changes && element instanceof HTMLCanvasElement) {
-    const profile = attachment.canvasSurface?.profile;
-    if (!profile) throw new Error("retained canvas scene requires an initial surface profile");
-    validateCanvasSceneState(profile, changes.canvasScene);
-    perfPhase("canvas-scene", () => drawCanvas(element, changes.canvasScene));
-  }
   if ("codeEditor" in changes && changes.codeEditor && attachment.codeEditor) {
     attachment.codeEditor.update(changes.codeEditor);
   }
@@ -3643,7 +3174,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   if (snapshot.kind === "canvas" && attachment.element instanceof HTMLCanvasElement) {
     const state = snapshot.state.content.canvasSurface;
     if (!state) throw new Error("retained canvas requires initial surface state");
-    validateCanvasSceneState(state.profile, snapshot.state.content.canvasScene);
     const surface = new DomCanvasSurface(
       attachment.element,
       state,
@@ -5580,11 +5110,6 @@ export class DomWidgetRenderer
             tree.reducedMotion = this.preferences!.read().reducedMotion;
             projectProgressMotion(attachment.element, tree.reducedMotion);
             if (tree.portalRoot) projectProgressMotion(tree.portalRoot, tree.reducedMotion);
-            // A canvas scene resolves its theme colours when it paints, so a
-            // light/dark or accent flip repaints every scene in the tree.
-            for (const { element } of tree.attachments.values())
-              if (element instanceof HTMLCanvasElement && hostedScenes.get(element))
-                drawCanvas(element, hostedScenes.get(element));
           }),
         );
       }

@@ -1469,6 +1469,25 @@ scene members.
     stop generating for Wren) — that move should already have landed by the
     time this slice runs, since it's on a separate, earlier track; if it
     hasn't, this slice's deletion subsumes it.
+    **Done (slice 14).** The scene mode is gone end to end: `canvasScene`,
+    `bindCanvasScene`, `lcdDeviceScene`, `canvasResolution`,
+    `canvasMeasureText`, `canvasClientBox`, `canvasDpr` and
+    `fitCanvasBacking` (sdk/gui/canvas-surface.ts); the Canvas's `scene`
+    mode, its `measure-text`/`client-box`/`fit-backing` actions and the
+    `scene` surface profile; `CanvasPrimitive`, `CanvasSceneState`, the
+    gradient/dither/shadow scene values and `CanvasDither`
+    (renderer types, toolkit re-exports, `sdk/gui/internal/dither.ts`); the
+    DOM renderer's scene drawing (`drawCanvas`, `renderCanvasScene`, the
+    dither patterns, `measureCanvasText`) and the platform `CanvasSurface`
+    facade; and main's Skia scene path (`skia-canvas-scene.ts`, the
+    painter's scene raster, `SkiaText.measureCanvas`/`drawCanvas`, the
+    admission of `scene` canvases). A painting Canvas's density is now its
+    environment's `geometry.read().scale`; Teapot sizes from
+    `measureLayout()` and the same scale (956×758 backing at 2x, as before).
+    Verifying it found an integration bug from slice 5 — every desktop toy
+    game blue-screened on start, because the DOM renderer emitted a canvas's
+    first resize inside the toolkit's flush — fixed separately (#1378) and
+    carried here.
 
 ### G6 — services II (four sub-phases, in this order)
 

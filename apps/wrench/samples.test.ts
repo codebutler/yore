@@ -104,6 +104,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "note-to-self.wrench",
     "oscilloscope.wrench",
     "phone-book.wrench",
+    "poster.wrench",
     "print-demo.wrench",
     "reaction-test.wrench",
     "resizable-notes.wrench",
@@ -1501,6 +1502,32 @@ describe("Ledger (a Sheet document app, G7.5)", () => {
     });
     expect(csv).toBe('Item,Amount\n"Rent, flat",5\n,10\n');
     ledger.vm.dispose();
+  });
+});
+
+describe("Poster (a VectorCanvas document app, G7.7)", () => {
+  test("a new poster has its heading; a drag moves a shape as one step; Delete removes it", async () => {
+    const PATH = "/Home/Library/Poster/Drafts/Untitled poster.poster";
+    const files = new Map([[PATH, ""]]);
+    const sample = await run(loadProject("poster.wrench"), { files, documentPath: PATH });
+    expect(sample.vm.errors()).toEqual([]);
+    const doc = sample.document()!;
+    const shapes = () => doc.value as Record<string, { x: number; y: number; kind: string }>;
+    expect(Object.keys(shapes()).sort()).toEqual(["poster", "s1", "s2", "s3"]);
+    expect(sample.get("status", "text")).toBe("3 shapes");
+    // Drag the circle (its box is 340,190 96x96) by 20, 10.
+    const pointer = (phase: string, x: number, y: number) =>
+      sample.fire("canvas", "VectorPointer", { phase, x, y, button: 0, buttons: 1 });
+    expect(await pointer("down", 380, 230)).toBe(0);
+    expect(await pointer("move", 400, 240)).toBe(0);
+    expect(shapes().s3).toMatchObject({ x: 340, y: 190 });
+    expect(await pointer("up", 400, 240)).toBe(0);
+    expect(shapes().s3).toMatchObject({ x: 360, y: 200 });
+    // Delete (on the canvas) removes the selected shape.
+    expect(await sample.fire("canvas", "KeyDown", { keyCode: 46, key: "Delete" })).toBe(0);
+    expect(Object.keys(shapes()).sort()).toEqual(["poster", "s1", "s2"]);
+    expect(sample.get("status", "text")).toBe("2 shapes");
+    sample.vm.dispose();
   });
 });
 

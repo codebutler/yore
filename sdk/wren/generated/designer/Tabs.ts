@@ -116,6 +116,16 @@ export const TabsDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "tabLabels",
+      label: "Tabs",
+      description:
+        "Replaces the tabs with one per label (its value is the label). The selected tab stays when a label still carries its value, else the first is selected.",
+      kind: "list",
+      setter: "tabLabels",
+      reader: "getTabLabels",
+      default: "",
+    },
+    {
       key: "tag",
       label: "Tag",
       description: "Keeps a value of your own with the widget (the toolkit never reads it).",

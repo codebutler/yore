@@ -1721,7 +1721,10 @@ through Wrench's own verbs), and **Jotter** (a document app: a window per
 History, Export ▸ Markdown, Web Page and PDF, and YoreLink sharing), and
 **Memo** (a rich-text document app: a RichTextEditor page whose HTML is the
 document, a toolbar of bold, italic, underline and lists that holds down what
-is on at the caret, and Export ▸ Web Page), **Star Rating** (a UserControl
+is on at the caret, and Export ▸ Web Page), **Poster** (shapes and text on
+a VectorCanvas: draw a rectangle or an ellipse, place a text and edit it in
+place, drag to move, Delete to remove, each one Undo step; the document
+menu's Save as SVG… writes the canvas's SVG), **Star Rating** (a UserControl
 placed twice, each keeping its own stars, raising Changed to the form),
 **Sketchbook** (a pencil and a fill on a Canvas inside an Artboard page
 that resizes by its handles; every stroke a step of Undo; Export ▸ SVG),

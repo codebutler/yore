@@ -3,7 +3,8 @@
 import { effect, signal, type ReadSignal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
-import { fillTabStrip, tabStripRecipe } from "./tab.ts";
+import { tabStripRecipe } from "./tab.ts";
+import { fillTabStrip, type TabStripFill } from "./tab-strip-fill.ts";
 import type { TabOption, TabsOptions } from "./tabs-types.ts";
 
 /**
@@ -38,6 +39,7 @@ import type { TabOption, TabsOptions } from "./tabs-types.ts";
 export class Tabs<T extends string = string> extends Box {
   readonly #current;
   readonly #changeCallbacks: Array<(value: T) => void> = [];
+  readonly #fill: TabStripFill<T>;
   /** Whether it was made with nothing to show. */
   readonly #none = signal(false);
   /** "No tabs" while it has nothing to show. */
@@ -52,10 +54,31 @@ export class Tabs<T extends string = string> extends Box {
     super(tabStripRecipe(variant));
     this.#current = signal<T>((options[0]?.value ?? "") as T);
     this.semantics({ role: "tablist" });
-    fillTabStrip(this, options, this.#current, variant, (value) => {
+    this.#fill = fillTabStrip(this, options, this.#current, variant, (value) => {
       for (const callback of this.#changeCallbacks) callback(value);
     });
     this.#none.set(options.length === 0);
+  }
+
+  /**
+   * Replaces the tabs with one per label (its value is the label). The
+   * selected tab stays when a label still carries its value, else the first
+   * is selected.
+   *
+   * @wren-design label=Tabs
+   */
+  tabLabels(labels: readonly string[]): this {
+    const options = labels.map((label) => ({ value: label as T, label }));
+    this.#fill.set(options);
+    this.#none.set(options.length === 0);
+    if (!options.some((option) => option.value === this.#current.get()))
+      this.#current.set((options[0]?.value ?? "") as T);
+    return this;
+  }
+
+  /** The tabs' labels, in order. */
+  getTabLabels(): readonly string[] {
+    return this.#fill.options.map((option) => option.label);
   }
 
   /**

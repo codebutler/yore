@@ -969,6 +969,12 @@ class Sidebar is Box {
   // Makes the rail with its groups of rows, none picked.
   construct new(groups as List(of SidebarGroup))
 
+  // Replaces the rows with one per label, in one group (its id is the label).
+  itemLabels as List(of String)
+
+  // Replaces the rows with one per label, in one group (its id is the label).
+  itemLabels=(value as List(of String))
+
   // The note shown while it has no rows ("" shows none).
   empty as String
 
@@ -980,6 +986,12 @@ class Sidebar is Box {
 
   // Picks the row whose id is `value` (null: none).
   value=(value as String)
+
+  // Replaces the rows with one per label, in one group (its id is the label).
+  itemLabels(labels as List(of String)) as Sidebar
+
+  // The rows' labels, in order (rows that show a widget are left out).
+  getItemLabels() as List(of String)
 
   // The note shown while it has no rows ("" shows none).
   empty(text as String) as Sidebar

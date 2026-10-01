@@ -1670,6 +1670,18 @@ and a placed `Sheet` is read-only until its Editable row is set (the
 designer default is False). **For G2:** a Sheet dropped from the Toolbox
 should probably start Editable.
 
+**As built (G7.7, Poster).** No runtime change. Poster's value is the
+poster (`size`, background) and one key per shape (`"s3"`: kind, box,
+colour, `z`), so G7.3 shares it shape by shape. A `Scene` module builds the
+`VectorCanvasState` (artwork, a dashed selection overlay, an open text
+field); dragging only changes the scene and letting go is one Undo step;
+hit-testing asks `measureNode` (the stored box before the first draw). No
+`Artboard` (G7.6): the canvas is placed at the poster's size. **SVG goes out
+through the form, not `Exports`:** `exportSvg` needs a mounted canvas, and
+`Exports.<format>(value)` is a static with no window, so the form's own menu
+row "Save as SVG…" (a document-menu extra row) writes `canvas.exportSvg()`.
+A window-aware export would let the document menu's Export ▸ SVG do it.
+
 **As built (G7.6, Sketchbook).** The slice's `Canvas.pixelEditor()` is not
 Wren's: since 2026-10-01 every Wren Canvas is a Painter canvas
 (`sdk/gui/canvas-surface.ts`), so Sketchbook draws its JSON strokes in

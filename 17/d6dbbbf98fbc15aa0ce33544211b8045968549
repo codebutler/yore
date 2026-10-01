@@ -1,0 +1,38 @@
+apps/wrench/samples.test.ts
+  s_5565e106dc5a2c::t_b7b278b1ceec99 116,1535-1562
+  s_5565e106dc5a2c::t_0e058e98442d99 1563-1566
+apps/wrench/sample-catalog.ts
+  s_5565e106dc5a2c::t_b7b278b1ceec99 274-277
+  s_5565e106dc5a2c::t_0e058e98442d99 278
+  s_5565e106dc5a2c::t_6543d0dbd3b7e0 273
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_5565e106dc5a2c::t_b7b278b1ceec99 176-193
+sdk/wren/runtime/controls/widget-control.ts
+  s_5565e106dc5a2c::t_b7b278b1ceec99 550-557,563,569,578-580
+apps/wrench/samples/sketchbook.wrench
+  s_5565e106dc5a2c::t_b7b278b1ceec99 1-299
+apps/wrench/help.md
+  s_5565e106dc5a2c::t_0e058e98442d99 1729-1730
+blog/2026-10-01-four-document-apps-no-new-runtime.md
+  s_5565e106dc5a2c::t_757f4b5b9b68ad 90-93
+  s_5565e106dc5a2c::t_12df443c8069b7 1-89,94-157
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_5565e106dc5a2c::t_b7b278b1ceec99 1685-1697
+  s_5565e106dc5a2c::t_0e058e98442d99 1698
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "17d6dbbbf98fbc15aa0ce33544211b8045968549",
+  "prompts": {},
+  "sessions": {
+    "s_5565e106dc5a2c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a0e43aa6-460b-46b2-bc2e-26b68e2db4b2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -685,6 +685,21 @@ function memberRules(
         );
         continue;
       }
+      // Only its own class reaches a private member (F15 Decision 6).
+      if (named.every((x) => x.member.private)) {
+        const owner = named[0]!.owner.name;
+        const self = host.receiverAt(unit, t.start);
+        if (!self || className(self) !== owner) {
+          report(
+            t.start,
+            t.end,
+            "error",
+            "private-member",
+            `${t.text} is ${owner}'s own: only ${owner}'s code reaches it. Expose what a form needs (${owner}'s Exposed list, or a property in its code).`,
+          );
+          continue;
+        }
+      }
       checkShape(t, via, named, use);
       checkArguments(t, via, named, use);
       continue;

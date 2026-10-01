@@ -868,7 +868,7 @@ describe("Star Rating", () => {
     sample.vm.dispose();
   });
 
-  test("a form's code reaches a placed one's visible, enabled, value and forwarded color", async () => {
+  test("a form's code reaches a placed one's visible, enabled, size, tag, value and color", async () => {
     const project = loadProject("star-rating.wrench");
     const form = project.forms[0]!;
     const code = form.doc.code.replace(
@@ -880,6 +880,9 @@ describe("Star Rating", () => {
     service.value = 4
     service.color = Color.danger
     foodLabel.text = "%(food.visible) %(service.enabled) %(service.value) %(service.color)"
+    service.width = 180
+    service.tag = {"seat": 4}
+    serviceLabel.text = "%(food.width) %(service.width) %(service.height) %(service.tag["seat"]) %(food.tag)"
   }
 `,
     );
@@ -902,6 +905,8 @@ describe("Star Rating", () => {
     expect(sample.get("service", "enabled")).toBe(false);
     expect(sample.controlOf("u_rating~c_rating2", "score")).toBe("4 / 5");
     expect(sample.get("foodLabel", "text")).toBe("false false 4 danger");
+    // Its size and tag are the placing control's.
+    expect(sample.get("serviceLabel", "text")).toBe("200 180 40 4 null");
     // Set from code (not a stored value), its Changed is raised: queued, it
     // is heard once Load has run.
     expect(sample.get("heard", "text")).toBe("Service: 4 of 5");

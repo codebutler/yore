@@ -178,7 +178,7 @@ import { buildMenuEditor } from "./menu-editor.ts";
 import { menuTree, type MenuNode } from "../../sdk/wren/runtime/menu-model.ts";
 import type { PrintWhat } from "../../sdk/wren/runtime/print-model.ts";
 import { printJob } from "../../sdk/wren/runtime/print-view.ts";
-import { tabOrder } from "../../sdk/wren/runtime/form-model.ts";
+import { tabOrder, userControlIcon } from "../../sdk/wren/runtime/form-model.ts";
 import { absoluteRect, hitItem } from "../../sdk/gui/design-surface-geom.ts";
 
 export interface WrenchViewOpts {
@@ -574,7 +574,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const { plan } = result;
     const lines = [
       `${plan.name} gets ${plan.controls.join(", ")}.`,
-      plan.handlers.length ? `Its handlers move with them: ${plan.handlers.join(", ")}.` : "",
+      plan.handlers.length
+        ? `Its handlers, and what only they use, move with them: ${plan.handlers.join(", ")}.`
+        : "",
       plan.forwarded.length
         ? `${p.forms.find((f) => f.id === formId)?.doc.form.name ?? "The form"}'s code goes through ${plan.instanceName}: ${plan.forwarded.map((f) => `${f.target} → ${plan.instanceName}.${f.name}`).join(", ")}.`
         : "",
@@ -1078,7 +1080,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     {
       id: OUTLINE_FORM,
       label: store.formName.get(),
-      icon: store.doc.get().form.userControl ? "package" : "window-frame",
+      icon: store.doc.get().form.userControl
+        ? userControlIcon(store.doc.get().form)
+        : "window-frame",
       fixed: true,
       // The form row's lock is Format ▸ Lock Controls (every control).
       toggles: [
@@ -2211,7 +2215,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           ...(lib?.controls ?? []).map((u) => ({
             id: u.id,
             label: u.doc.form.name,
-            icon: "package",
+            icon: userControlIcon(u.doc.form),
             renamable: false,
           })),
         ],
@@ -2272,7 +2276,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                   children: p.userControls.map((u) => ({
                     id: u.id,
                     label: u.doc.form.name,
-                    icon: "package",
+                    icon: userControlIcon(u.doc.form),
                   })),
                 },
               ]

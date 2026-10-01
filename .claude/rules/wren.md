@@ -334,7 +334,10 @@ index alone brought up to date) and the resolver.
   importable, or a name it lacks), `not-imported` (a library class used
   with no `import` bringing it in — see "Imports" below; a class named in
   an annotation is a use), `missing-handler` (a slot wired to a method the
-  `handlerClass` does not declare) and `handler-mismatch` (a wired method
+  `handlerClass` does not declare), `private-member` (a member a provider
+  marks `private` — a UserControl's controls — sent from outside its own
+  class; completion offers it only inside, F15 Decision 6) and
+  `handler-mismatch` (a wired method
   with more than one parameter, or whose parameter's annotated class the
   slot's `sample` is not — an unannotated or union parameter is not
   checked). Compile errors stay the checker's;

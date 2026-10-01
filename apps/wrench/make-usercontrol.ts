@@ -5,7 +5,8 @@
 //
 // What moves (plan Decision 9): the selected controls (one container's) and
 // everything inside them, at their bounding box; and the handlers wired to
-// their events, when a handler uses nothing the form keeps. A handler that
+// their events, when a handler uses nothing the form keeps, with every
+// member of the form only those handlers use (a helper they call). A handler that
 // does (another control, a field, a form method) cannot be split: the
 // command refuses and names what it uses. The form's other code may only
 // read or write a moved control's properties: each such property becomes a
@@ -39,6 +40,7 @@ export interface MakeUserControlPlan {
   readonly instanceName: string;
   /** What moves, by name. */
   readonly controls: readonly string[];
+  /** The handlers that move, and the helpers only they use. */
   readonly handlers: readonly string[];
   /** The form's code that now goes through the placed one. */
   readonly forwarded: readonly { readonly name: string; readonly target: string }[];
@@ -97,11 +99,45 @@ export function planMakeUserControl(
 
   // ── Handlers: wired to moved controls, using nothing the form keeps ──
   const handlerNames = new Set(moved.flatMap((c) => Object.values(c.handlers ?? {})));
-  const methods = (cls?.members ?? []).filter(
-    (m) => m.kind === "method" && handlerNames.has(m.name),
+  const members = (cls?.members ?? []).filter(
+    (m) => m.kind === "method" || m.kind === "getter" || m.kind === "setter",
   );
-  const movingNames = new Set(methods.map((m) => m.name));
-  for (const m of methods) {
+  const baseName = (n: string) => n.replace(/=$/, "");
+  const within = (t: { start: number }, m: { start: number; end: number }) =>
+    t.start >= m.start && t.start < m.end;
+  /** Where the form's code names `name` as a member of `this` (bare, or
+   *  `this.name`), by token. */
+  const usesOf = (name: string) =>
+    tokens.filter((t, i) => {
+      if (t.kind !== "ident" || t.text !== name) return false;
+      const afterDot = tokens[i - 1]?.text === ".";
+      return !afterDot || tokens[i - 2]?.text === "this";
+    });
+  const wiredElsewhere = (name: string) =>
+    kept.some((c) => Object.values(c.handlers ?? {}).includes(name)) ||
+    Object.values(doc.form.handlers ?? {}).includes(name) ||
+    doc.menus.some((x) => x.handler === name);
+  // The handlers move, and so does every member only they use (a helper
+  // they call), however deep: what moves is closed over its own calls.
+  const movingNames = new Set(
+    members.filter((m) => m.kind === "method" && handlerNames.has(m.name)).map((m) => m.name),
+  );
+  for (let grew = true; grew; ) {
+    grew = false;
+    const ranges = members.filter((m) => movingNames.has(baseName(m.name)));
+    for (const m of members) {
+      const name = baseName(m.name);
+      if (movingNames.has(name) || handlerNames.has(name) || wiredElsewhere(name)) continue;
+      const own = members.filter((x) => baseName(x.name) === name);
+      const uses = usesOf(name).filter((t) => !own.some((x) => within(t, x)));
+      if (uses.length && uses.every((t) => ranges.some((r) => within(t, r)))) {
+        movingNames.add(name);
+        grew = true;
+      }
+    }
+  }
+  const methods = members.filter((m) => movingNames.has(baseName(m.name)));
+  for (const m of methods.filter((x) => handlerNames.has(x.name))) {
     const sharers = [
       ...kept.filter((c) => Object.values(c.handlers ?? {}).includes(m.name)).map((c) => c.name),
       ...(Object.values(doc.form.handlers ?? {}).includes(m.name) ? [doc.form.name] : []),
@@ -112,12 +148,10 @@ export function planMakeUserControl(
   }
   const formMembers = new Set(
     (cls?.members ?? [])
-      .filter((m) => !movingNames.has(m.name))
-      .map((m) => m.name.replace(/=$/, "")),
+      .filter((m) => !movingNames.has(baseName(m.name)))
+      .map((m) => baseName(m.name)),
   );
   const keptNames = new Set([...kept.map((c) => c.name), ...doc.menus.map((x) => x.name)]);
-  const within = (t: { start: number }, m: { start: number; end: number }) =>
-    t.start >= m.start && t.start < m.end;
   for (const m of methods) {
     const outside = new Set<string>();
     for (let i = 0; i < tokens.length; i++) {

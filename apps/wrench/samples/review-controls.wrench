@@ -53,6 +53,7 @@ userControls:
           params:
             - name: value
               type: num
+      icon: star
     controls:
       - id: c_star1
         type: Icon
@@ -161,6 +162,7 @@ userControls:
           params:
             - name: value
               type: num
+      icon: chart
     controls:
       - id: c_caption
         type: Label

@@ -766,6 +766,48 @@ describe("Star Rating: a UserControl (F15.2)", () => {
   });
 });
 
+describe("Star Rating: a UserControl's controls are its own (F15 Decision 6)", () => {
+  test("a form's send to one is private-member; the UserControl's own code is clean", async () => {
+    const p = await sample("star-rating.wrench");
+    const form = p.forms[0]!;
+    const peeking: ProjectDoc = {
+      ...p,
+      forms: [
+        {
+          ...form,
+          doc: {
+            ...form.doc,
+            code: form.doc.code.replace(
+              'heard.text = "%(which): %(e.value) of 5"',
+              'heard.text = "%(which): %(e.value) of 5"\n    food.star1.foreground = null',
+            ),
+          },
+        },
+      ],
+    };
+    const svc = serviceFor(peeking);
+    expect(svc.diagnostics("f_1").map((d) => [d.code, d.message])).toEqual([
+      [
+        "private-member",
+        "star1 is Rating's own: only Rating's code reaches it. Expose what a form needs (Rating's Exposed list, or a property in its code).",
+      ],
+    ]);
+    // Its own code, bare and through this, is clean.
+    expect(svc.diagnostics("u_rating")).toEqual([]);
+    // Completion offers them inside the UserControl only; what it exposes
+    // is offered everywhere.
+    const outside = completionMembersAt(svc.completionScope("f_1"), ["food"], 9)?.map(
+      (m) => m.name,
+    );
+    expect(outside).toEqual(expect.arrayContaining(["value", "color", "visible"]));
+    expect(outside).not.toContain("star1");
+    const inside = completionMembersAt(svc.completionScope("u_rating"), ["this"], 9)?.map(
+      (m) => m.name,
+    );
+    expect(inside).toEqual(expect.arrayContaining(["star1", "score", "value"]));
+  });
+});
+
 describe("Star Rating: what a UserControl exposes (F15.3)", () => {
   test("its event's e is typed; raise and its forwarded property resolve", async () => {
     const p = await sample("star-rating.wrench");

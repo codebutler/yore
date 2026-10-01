@@ -271,6 +271,12 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "article",
   },
   {
+    file: "sketchbook.wrench",
+    title: "Sketchbook",
+    description: "A pencil and a fill on a page with handles; exported as SVG.",
+    icon: "brush",
+  },
+  {
     file: "ledger.wrench",
     title: "Ledger",
     description: "A budget in a Sheet: its formulas are worked out in Wren; exported as CSV.",

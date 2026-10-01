@@ -538,9 +538,17 @@ export function widgetControlType(design: DesignerControl): ControlType {
     };
   };
   /** A fresh container a form's controls go in: placed children sit in it
-   *  at Left/Top, clipped to it, and it takes the room its widget gives it
-   *  (a split's other pane grows). */
-  const slotBox = () => new Box().relative().overflow("hidden").grow().minW(0).minH(0);
+   *  at Left/Top, clipped to it. A constructor's slot (and a keyed page) is
+   *  one of the widget's own parts (a split's pane, a flex child): it takes
+   *  the room the widget gives it, and the other pane grows. A setter's is
+   *  content the widget puts in a box it sizes itself (an Artboard's
+   *  surface, a block box): it fills that box. */
+  const slotBox = (part: boolean) => {
+    const box = new Box().relative().overflow("hidden");
+    if (part) box.grow().minW(0).minH(0);
+    else box.widthSizing("fill").heightSizing("fill");
+    return box;
+  };
   /** `slot(name)` over `widget`: the slots `made` already holds, a
    *  constructor slot the widget keeps in its field of that name (a SplitView
    *  built in code: `paneA`), and a setter's or keyed slot made the first
@@ -558,7 +566,7 @@ export function widgetControlType(design: DesignerControl): ControlType {
         const field = members[named.via.param];
         return field instanceof Toolkit.Widget ? field : null;
       }
-      const box = slotBox();
+      const box = slotBox(named?.via.kind !== "setter");
       if (named?.via.kind === "setter") call(named.via.member, [box]);
       else if (keyedVia && name !== "") {
         const args: unknown[] = [];
@@ -581,7 +589,7 @@ export function widgetControlType(design: DesignerControl): ControlType {
     const args: (Widget | undefined)[] = [];
     for (const s of design.slots)
       if (s.via.kind === "constructor") {
-        const box = slotBox();
+        const box = slotBox(true);
         made.set(s.name, box);
         args[s.via.index] = box;
       }

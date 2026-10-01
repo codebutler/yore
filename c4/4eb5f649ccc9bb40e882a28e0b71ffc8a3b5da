@@ -1,0 +1,19 @@
+blog/2026-10-01-a-control-on-its-own.md
+  s_4086329d1bda4c::t_96bd25fb3f4a25 1-166
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c44eb5f649ccc9bb40e882a28e0b71ffc8a3b5da",
+  "prompts": {},
+  "sessions": {
+    "s_4086329d1bda4c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f6cb0132-d760-4e8f-8fc5-e292f1aacf22",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1254,7 +1254,9 @@ scene members.
     per-track sequencer — four call sites, one app, do together), `apps/
     chopper/chopper-window.ts` (the real-time multiplayer battlefield **and**
     radar — two call sites, networked, the single riskiest port in this
-    stage), `apps/cam/filters.ts` (per-frame webcam filter compositing),
+    stage; **done in 12d**: the battlefield draws in a painter worker from a
+    per-frame snapshot of the shown state, `chopperFrame`; the radar is a
+    `VectorCanvas`; the game, AI and network stay on the page untouched), `apps/cam/filters.ts` (per-frame webcam filter compositing),
     `apps/glider/glider-window.ts` and `apps/pinball/pinball-window.ts`
     (continuous-animation platformer/physics playfields — toy-shell-adjacent
     in spirit but not on `ToyHost`, so each ports on its own).

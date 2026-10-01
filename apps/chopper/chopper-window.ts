@@ -5,7 +5,7 @@
 import { getProc } from "../../sdk/system/apps.ts";
 import { createGame, WORLD_H, WORLD_W } from "./game.ts";
 import { createAI } from "./ai.ts";
-import { renderFrame, createTheme, renderRadar, type ChopperTheme } from "./render.ts";
+import { chopperFrame, renderRadar } from "./render.ts";
 import { attachInput, type ChopperInput } from "./input.ts";
 import { createAlerts } from "./alerts.ts";
 import * as sound from "./sound.ts";
@@ -23,13 +23,7 @@ import {
   onPeerLeft,
 } from "./net.ts";
 import type { ChopperMenuAction, ChopperView } from "./view.ts";
-import { accentColor, foregroundColor } from "../../sdk/gui/toolkit.ts";
-import {
-  canvasClientBox,
-  canvasScene,
-  colorPaint,
-  fitCanvasBacking,
-} from "../../sdk/gui/canvas-surface.ts";
+import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
 
 const STATE_HZ = 20;
 
@@ -90,8 +84,14 @@ export function createChopperDriver(
   options: ChopperDriverOptions,
 ): ChopperDriver {
   const proc = getProc("chopper");
-  const initialCanvas = fitCanvasBacking(view.battlefield);
-  fitCanvasBacking(view.radar);
+  // The battlefield draws in its painter worker (battlefield-worker.ts): each
+  // frame posts render.ts's snapshot of it. The radar is a VectorCanvas.
+  const battlefield = canvasPainterWorker(
+    view.battlefield,
+    new URL("./battlefield-worker.ts", import.meta.url),
+  );
+  const initialCanvas = view.battlefield.measureLayout();
+  const radarSize = { w: view.radar.measureLayout().width, h: view.radar.measureLayout().height };
   const canvasSize = { w: initialCanvas.width, h: initialCanvas.height };
   const camera = {
     x: 0,
@@ -103,7 +103,6 @@ export function createChopperDriver(
   let ai: ChopperAI | null = null;
   let input: ChopperInput | null = null;
   let alerts: ChopperAlerts | null = null;
-  let theme: ChopperTheme | null = null;
   let cancelScheduledFrame: (() => void) | null = null;
   let lastT = 0;
   let paused = false;
@@ -120,6 +119,11 @@ export function createChopperDriver(
   let rematchTimeoutId: ReturnType<typeof setTimeout> | null = null;
   let rematchWatchId: ReturnType<typeof setInterval> | null = null;
 
+  view.radar.onResize(({ id, width, height }) => {
+    if (id !== view.radar.id) return;
+    radarSize.w = width;
+    radarSize.h = height;
+  });
   view.battlefield.onResize(({ width, height }) => {
     canvasSize.w = Math.max(1, Math.round(width));
     canvasSize.h = Math.max(1, Math.round(height));
@@ -446,26 +450,11 @@ export function createChopperDriver(
 
       const viewSide = match?.role === "joiner" ? "enemy" : "player";
       updateCamera(viewSide);
-      if (!theme) return;
-      canvasScene(
-        view.battlefield,
-        renderFrame(current as never, camera, theme, viewSide, canvasSize.w, canvasSize.h),
-        canvasSize.w,
-        canvasSize.h,
+      battlefield.post(
+        chopperFrame(current as never, camera, viewSide, canvasSize.w, canvasSize.h),
       );
-      canvasScene(
-        view.radar,
-        renderRadar(
-          current as never,
-          camera,
-          theme,
-          viewSide,
-          canvasClientBox(view.radar).width,
-          canvasClientBox(view.radar).height,
-        ),
-        canvasClientBox(view.radar).width,
-        canvasClientBox(view.radar).height,
-      );
+      view.battlefield.refresh();
+      view.radar.scene(renderRadar(current as never, camera, viewSide, radarSize.w, radarSize.h));
       updateStatusbar(viewSide);
       for (const alert of current.state.alerts) alerts?.push(alert);
       current.state.alerts.length = 0;
@@ -501,7 +490,6 @@ export function createChopperDriver(
   alerts = createAlerts((text) => view.setAlert(text), { onPush: () => sound.pip() });
   game = newGame({ difficulty: currentDifficulty });
   ai = newAI(game, currentDifficulty);
-  theme = createTheme(colorPaint(foregroundColor()), colorPaint(accentColor()));
 
   input = attachInput(view.battlefield, {
     getCamera: () => camera,

@@ -7,6 +7,7 @@ import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
   Canvas,
+  VectorCanvas,
   Button,
   ToolButton,
   Toolbar,
@@ -51,7 +52,7 @@ export interface ChopperViewActions {
 
 export interface ChopperView {
   root: Window;
-  radar: Canvas;
+  radar: VectorCanvas;
   battlefield: Canvas;
   lobby: LobbyHost;
   setActions(actions: ChopperViewActions): void;
@@ -131,7 +132,7 @@ export function buildChopperView(window: Window): ChopperView {
       )
       .child(alerts);
 
-    const radar = new Canvas().block().wFull().h(28);
+    const radar = new VectorCanvas().noPointer().wFull().h(28);
     const radarBand = new Box()
       .flexNone()
       .h(28)

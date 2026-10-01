@@ -4,7 +4,6 @@
 
 import type { WindowKeyInfo } from "../../sdk/gui/toolkit.ts";
 import { Canvas } from "../../sdk/gui/toolkit.ts";
-import { canvasClientBox } from "../../sdk/gui/canvas-surface.ts";
 
 export interface ChopperInputHandlers {
   onPauseToggle?: (paused: boolean) => void;
@@ -43,7 +42,7 @@ export function attachInput(
     getCanvasSize,
   }: ChopperInputHandlers = {},
 ): ChopperInput {
-  const initial = canvasClientBox(canvas);
+  const initial = canvas.measureLayout();
   const aim = { sx: initial.width / 2, sy: initial.height / 2 };
   const state: ChopperInputState = {
     aimX: 0,
@@ -59,7 +58,7 @@ export function attachInput(
   function canvasSize(): { cw: number; ch: number } {
     const supplied = getCanvasSize?.();
     if (supplied) return supplied;
-    const box = canvasClientBox(canvas);
+    const box = canvas.measureLayout();
     return { cw: box.width, ch: box.height };
   }
 

@@ -60,10 +60,6 @@ export function createDoomEngine(
       booting = null;
     }
     if (disposed) return;
-    if (!running) {
-      handlers.onStatus("Idle");
-      return;
-    }
     handlers.onOverlay(null);
     handlers.onStatus("Ready");
     host.focus();

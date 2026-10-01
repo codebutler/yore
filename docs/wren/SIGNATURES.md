@@ -130,8 +130,8 @@ A toolbar button. `icon(name)` makes it the borderless icon face; a menu makes p
 
 The bordered pair (or row) of icon buttons that switches a list between views — list and icons. Its `value` is the selected view's; a click changes it and reports the new one through `onChange`.
 
-- `static new()` (Wren) — `new()`. Makes the toggle over `options`, the first selected.
-- `static new(_)` (Wren) — `new(options as List(of ViewToggleOption))`. Makes the toggle over `options`, the first selected.
+- `static new()` (Wren) — `new()`. Makes the toggle over `options` (List and Icons when none are given), the first selected.
+- `static new(_)` (Wren) — `new(options as List(of ViewToggleOption))`. Makes the toggle over `options` (List and Icons when none are given), the first selected.
 - `value` (Wren) — `value as String`. Selects the view whose value is `value`.
 - `value=(_)` (Wren) — `value=(value as String)`. Selects the view whose value is `value`.
 - `value(_)` → `gui/bars.ViewToggle.value` — `value(value as String)`. Selects the view whose value is `value`.
@@ -1704,6 +1704,10 @@ A file in an icon view: its glyph over its name, with the alias, shared and sync
 - `static new(_)` (Wren) — `new(title as String)`. A tile named `title`, with the glyph `spec` (a plain file's when null).
 - `static new(_,_)` (Wren) — `new(title as String, spec as String or GlyphComposite)`. A tile named `title`, with the glyph `spec` (a plain file's when null).
 - `static new(_,_,_)` (Wren) — `new(title as String, spec as String or GlyphComposite, badges as FileTileBadges)`. A tile named `title`, with the glyph `spec` (a plain file's when null).
+- `title` (Wren) — `title as String`. The file's name, under its glyph.
+- `title=(_)` (Wren) — `title=(value as String)`. The file's name, under its glyph.
+- `title(_)` → `gui/lists.FileTile.title` — `title(text as String)`. The file's name, under its glyph.
+- `getTitle()` → `gui/lists.FileTile.getTitle` — `getTitle() as String`. The file's name.
 - `spec()` → `gui/lists.FileTile.spec` — `spec()`. A better glyph, once the file's content type is known.
 - `spec(_)` → `gui/lists.FileTile.spec` — `spec(value as String or GlyphComposite)`. A better glyph, once the file's content type is known.
 - `syncing()` → `gui/lists.FileTile.syncing` — `syncing()`. The syncing badge, and the tooltip naming its direction.
@@ -2280,7 +2284,11 @@ A file's or an app's picture, drawn by the host from a spec (an icon, an image, 
 - `static new()` (Wren) — `new()`. A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px box, a 24px icon by default).
 - `static new(_)` (Wren) — `new(spec as String or GlyphComposite)`. A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px box, a 24px icon by default).
 - `static new(_,_)` (Wren) — `new(spec as String or GlyphComposite, options as GlyphOptions)`. A glyph of `spec` (null: none yet) at the sizes `options` gives (a 32px box, a 24px icon by default).
+- `iconName` (Wren) — `iconName as String`. Shows a `px-` icon by its name ("folder", "file"; "" for none) — the simple picture `spec` also takes.
+- `iconName=(_)` (Wren) — `iconName=(value as String)`. Shows a `px-` icon by its name ("folder", "file"; "" for none) — the simple picture `spec` also takes.
 - `glyphMetrics(_)` → `gui/pictures.Glyph.glyphMetrics` — `glyphMetrics(metrics as GlyphMetrics)`. Sets the glyph's sizes.
+- `iconName(_)` → `gui/pictures.Glyph.iconName` — `iconName(name as String)`. Shows a `px-` icon by its name ("folder", "file"; "" for none) — the simple picture `spec` also takes.
+- `getIconName()` → `gui/pictures.Glyph.getIconName` — `getIconName() as String`. The icon's name when the picture is a plain `px-` icon, else "".
 - `spec()` → `gui/pictures.Glyph.spec` — `spec()`. Shows another picture (null: none).
 - `spec(_)` → `gui/pictures.Glyph.spec` — `spec(value as String or GlyphComposite)`. Shows another picture (null: none).
 - `inheritForeground()` → `gui/pictures.Glyph.inheritForeground` — `inheritForeground()`. Tints a monochrome icon in the text colour around it.

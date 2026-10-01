@@ -116,6 +116,17 @@ export const FileTileDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "title",
+      label: "Text",
+      description: "The file's name, under its glyph.",
+      kind: "text",
+      setter: "title",
+      reader: "getTitle",
+      default: {
+        name: true,
+      },
+    },
+    {
       key: "tooltip",
       label: "Tooltip",
       description: "Sets the text shown when the pointer rests on the widget.",

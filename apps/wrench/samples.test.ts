@@ -93,6 +93,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "desk-setup.wrench",
     "dinner-review.wrench",
     "drag-and-drop.wrench",
+    "flashcards.wrench",
     "front-porch.wrench",
     "glyph-finder.wrench",
     "hashtag-wall.wrench",
@@ -112,6 +113,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "shelf.wrench",
     "signature.wrench",
     "sketch-pad.wrench",
+    "sketchbook.wrench",
     "star-rating.wrench",
     "sticky-notes.wrench",
     "stopwatch.wrench",
@@ -1526,6 +1528,61 @@ describe("Poster (a VectorCanvas document app, G7.7)", () => {
     expect(await sample.fire("canvas", "KeyDown", { keyCode: 46, key: "Delete" })).toBe(0);
     expect(Object.keys(shapes()).sort()).toEqual(["poster", "s1", "s2"]);
     expect(sample.get("status", "text")).toBe("2 shapes");
+    sample.vm.dispose();
+  });
+});
+
+describe("Sketchbook (an Artboard and a Painter canvas, G7.6)", () => {
+  test("a stroke is one step of the document; Fill is the paper; Export ▸ SVG", async () => {
+    const PATH = "/Home/Library/Sketchbook/Drafts/Untitled sketch.sketch";
+    const files = new Map([[PATH, ""]]);
+    const sample = await run(loadProject("sketchbook.wrench"), { files, documentPath: PATH });
+    expect(sample.vm.errors()).toEqual([]);
+    const doc = sample.document()!;
+    const value = () => doc.value as Record<string, Record<string, unknown>>;
+    expect(value().page).toEqual({ width: 400, height: 280, paper: "#fffdf7" });
+    expect(sample.get("status", "text")).toBe("400 × 280, 0 strokes");
+    const mouse = (event: string, x: number, y: number) =>
+      sample.fire("pad", event, { button: "left", x, y });
+    // (A press and a release: a one-point stroke. A synthetic move would
+    // reach the Artboard's handle check, which measures the real layout.)
+    expect(await mouse("MouseDown", 10, 10)).toBe(0);
+    expect(await mouse("MouseUp", 10, 10)).toBe(0);
+    expect(value().k1).toMatchObject({ color: "#1d3557", width: 3, points: [10, 10] });
+    expect(sample.get("status", "text")).toBe("400 × 280, 1 stroke");
+    // The fill tool fills the paper.
+    expect(await sample.fire("fillButton", "Click")).toBe(0);
+    expect(await mouse("MouseDown", 50, 50)).toBe(0);
+    expect(value().page!.paper).toBe("#1d3557");
+    expect(await sample.exportAs("svg", value())).toBe(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="280" viewBox="0 0 400 280">\n' +
+        '<rect width="100%" height="100%" fill="#1d3557"/>\n' +
+        '<polyline points="10,10" fill="none" stroke="#1d3557" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>\n' +
+        "</svg>\n",
+    );
+    sample.vm.dispose();
+  });
+});
+
+describe("Flashcards (a Slide player document app, G7.8)", () => {
+  test("a new deck has its cards; New, typing and Delete set the document", async () => {
+    const PATH = "/Home/Library/Flashcards/Drafts/Untitled deck.cards";
+    const files = new Map([[PATH, ""]]);
+    const sample = await run(loadProject("flashcards.wrench"), { files, documentPath: PATH });
+    expect(sample.vm.errors()).toEqual([]);
+    const doc = sample.document()!;
+    const cards = () => doc.value as Record<string, { q: string; a: string; n: number }>;
+    expect(Object.keys(cards()).sort()).toEqual(["c1", "c2", "c3"]);
+    expect(sample.get("status", "text")).toBe("3 cards");
+    expect(sample.get("questionText", "value")).toBe("What is the capital of France?");
+    expect(await sample.fire("newButton", "Click")).toBe(0);
+    expect(cards().c4).toEqual({ q: "Question", a: "Answer", n: 4 });
+    expect(sample.get("status", "text")).toBe("4 cards");
+    sample.type("questionText", "value", "Who wrote Wren?");
+    expect(await sample.fire("questionText", "Input")).toBe(0);
+    expect(cards().c4!.q).toBe("Who wrote Wren?");
+    expect(await sample.fire("deleteButton", "Click")).toBe(0);
+    expect(Object.keys(cards()).sort()).toEqual(["c1", "c2", "c3"]);
     sample.vm.dispose();
   });
 });

@@ -3888,6 +3888,8 @@ A renderer-neutral, keyboard-accessible two-pane split. The divider is the share
 - `showA=(_)` (Wren) — `showA=(value as Bool)`. Shows or hides pane A (the divider hides with it).
 - `showB` (Wren) — `showB as Bool`. Shows or hides pane B (the divider hides with it).
 - `showB=(_)` (Wren) — `showB=(value as Bool)`. Shows or hides pane B (the divider hides with it).
+- `position` (Wren) — `position as Num`. Puts the divider: the fixed pane's size in pixels, or in a ratio split pane A's share of the width (0 to 1). Dragging the divider moves it too.
+- `position=(_)` (Wren) — `position=(value as Num)`. Puts the divider: the fixed pane's size in pixels, or in a ratio split pane A's share of the width (0 to 1). Dragging the divider moves it too.
 - `showA()` → `gui/toolkit.SplitView.showA` — `showA()`. Shows or hides pane A (the divider hides with it).
 - `showA(_)` → `gui/toolkit.SplitView.showA` — `showA(on as Bool)`. Shows or hides pane A (the divider hides with it).
 - `isShowA()` → `gui/toolkit.SplitView.isShowA` — `isShowA() as Bool`. Whether pane A shows.
@@ -3896,6 +3898,8 @@ A renderer-neutral, keyboard-accessible two-pane split. The divider is the share
 - `showB(_)` → `gui/toolkit.SplitView.showB` — `showB(on as Bool)`. Shows or hides pane B (the divider hides with it).
 - `isShowB()` → `gui/toolkit.SplitView.isShowB` — `isShowB() as Bool`. Whether pane B shows.
 - `bindShowB(_)` (Wren) — `bindShowB(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `showB()` that follows a signal.
+- `position(_)` → `gui/toolkit.SplitView.position` — `position(value as Num)`. Puts the divider: the fixed pane's size in pixels, or in a ratio split pane A's share of the width (0 to 1). Dragging the divider moves it too.
+- `getPosition()` → `gui/toolkit.SplitView.getPosition` — `getPosition() as Num or Null`. Where the divider is (see `position`); null until it is placed or dragged.
 - `storedShown(_)` → `gui/toolkit.SplitView.storedShown` — `storedShown(pane as "a" or "b") as Bool or Null`. Whether a pane was shown when the split was last used (`persistShown`), or null when nothing is remembered — the app then keeps its own default. `legacyKey` is an older storage key to read once when the split's own is empty (same "1"/"0" text).
 - `storedShown(_,_)` → `gui/toolkit.SplitView.storedShown` — `storedShown(pane as "a" or "b", legacyKey as String) as Bool or Null`. Whether a pane was shown when the split was last used (`persistShown`), or null when nothing is remembered — the app then keeps its own default. `legacyKey` is an older storage key to read once when the split's own is empty (same "1"/"0" text).
 

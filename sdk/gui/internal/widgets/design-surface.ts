@@ -1231,12 +1231,23 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Box {
           y: item.y - shift.y,
         }));
         const start = framed[0]!;
-        const moved = clampMove(
+        const frame = this.#frameOf(over);
+        const clamped = clampMove(
           framed,
           dx || over !== from ? snap(start.x + dx, grid) - start.x : 0,
           dy || over !== from ? snap(start.y + dy, grid) - start.y : 0,
-          this.#frameOf(over),
+          frame,
         );
+        // Too big for the container it lands in (a narrow pane): at its
+        // near edge, rather than wherever it was in the old frame.
+        const moved =
+          over === from
+            ? clamped
+            : clamped.map((item) => ({
+                ...item,
+                x: item.width > frame.width ? 0 : item.x,
+                y: item.height > frame.height ? 0 : item.y,
+              }));
         gesture.shift = { x: -shift.x, y: -shift.y };
         gesture.target = over !== from ? over : null;
         gesture.change = {

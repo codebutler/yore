@@ -196,6 +196,24 @@ export class SplitView extends Box {
   }
 
   /**
+   * Puts the divider: the fixed pane's size in pixels, or in a ratio split
+   * pane A's share of the width (0 to 1). Dragging the divider moves it too.
+   *
+   * @wren-design label=Split_Position min=0
+   * @wren-default 160
+   */
+  position(value: number): this {
+    if (this.#mode === "px") this.#applyPx(value);
+    else this.#applyRatio(value);
+    return this;
+  }
+
+  /** Where the divider is (see `position`); null until it is placed or dragged. */
+  getPosition(): number | null {
+    return this.#mode === "px" ? this.#currentPx : this.#currentRatio;
+  }
+
+  /**
    * Whether a pane was shown when the split was last used (`persistShown`),
    * or null when nothing is remembered — the app then keeps its own default.
    * `legacyKey` is an older storage key to read once when the split's own is

@@ -941,3 +941,84 @@ describe("slots", () => {
     s.mounted.dispose();
   });
 });
+
+describe("a slot that lays out its own children", () => {
+  test("children flow in the widget; a create there carries its place", async () => {
+    const items = signal<readonly DesignItem[]>([
+      { id: "bar", x: 0, y: 0, width: 200, height: 30, container: true },
+      { id: "t1", x: 0, y: 0, width: 24, height: 22, parent: "bar" },
+    ]);
+    const tool = signal<DesignTool>({ kind: "pointer" });
+    const changes: DesignChange[] = [];
+    const surface = new DesignSurface();
+    const bar = new Box().flexRow();
+    surface
+      .bindSurfaceSize(signal({ width: 300, height: 200 }))
+      .grid(1)
+      .bindTool(tool)
+      .onItemNeeded((item) => {
+        if (item.id !== "bar") return surface.itemContent(item.id, new Button(item.id));
+        surface.itemContent("bar", bar);
+        surface.itemSlot("bar", "", bar, {
+          direction: "row",
+          gap: 0,
+          padding: 0,
+          justify: "start",
+          align: "center",
+        });
+      })
+      .bindDesignItems(items)
+      .onChange((change) => changes.push(change));
+    // Laid out: the bar across the top, its one button first in it.
+    const rects = new Map<number, { left: number; top: number; width: number; height: number }>();
+    class LayoutRenderer extends RecordingRenderer {
+      override command(
+        tree: Parameters<RecordingRenderer["command"]>[0],
+        command: Parameters<RecordingRenderer["command"]>[1],
+      ) {
+        if (command.type !== "measure") return super.command(tree, command);
+        const r = rects.get(command.id) ?? { left: 0, top: 0, width: 300, height: 200 };
+        return {
+          type: "rect" as const,
+          rect: { ...r, right: r.left + r.width, bottom: r.top + r.height },
+        };
+      }
+    }
+    const renderer = new LayoutRenderer();
+    const mounted = surface.mount(renderer, "test");
+    await Promise.resolve();
+    rects.set(surface.childNodes[1]!.childNodes[0]!.id, {
+      left: 0,
+      top: 0,
+      width: 200,
+      height: 30,
+    });
+    rects.set(bar.id, { left: 0, top: 0, width: 200, height: 30 });
+    rects.set(bar.childNodes.at(-1)!.id, { left: 4, top: 4, width: 24, height: 22 });
+    // The item's wrapper is in the bar itself, in its flow.
+    const wrapper = bar.childNodes.at(-1)!;
+    expect(wrapper.state.layout.position).toBe("relative");
+    tool.set({ kind: "create", token: "control" });
+    const capture = surface.childNodes[3]!;
+    const bounds = { left: 0, top: 0, width: 300, height: 200, right: 300, bottom: 200 };
+    for (const phase of ["down", "up"] as const) {
+      renderer.emit({
+        type: "pointer",
+        id: capture.id,
+        phase,
+        pointerId: 1,
+        pointerType: "mouse",
+        primary: true,
+        button: 0,
+        buttons: phase === "up" ? 0 : 1,
+        clientX: 150,
+        clientY: 15,
+        pressure: 0.5,
+        bounds,
+        modifiers: { ctrl: false, meta: false, shift: false, alt: false },
+      });
+    }
+    expect(changes.at(-1)).toMatchObject({ type: "create", parent: "bar", slot: "", index: 1 });
+    mounted.dispose();
+  });
+});

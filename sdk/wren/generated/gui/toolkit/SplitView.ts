@@ -54,6 +54,11 @@ export const SplitView = defineClass("SplitView", {
     showB: prop(t.bool, "Shows or hides pane B (the divider hides with it).", {
       wren: { get: "return this.isShowB()", set: "this.showB(value)" },
     }),
+    position: prop(
+      t.num,
+      "Puts the divider: the fixed pane's size in pixels, or in a ratio split pane A's share of the width (0 to 1). Dragging the divider moves it too.",
+      { wren: { get: "return this.getPosition()", set: "this.position(value)" } },
+    ),
   },
   methods: {
     showA: method(
@@ -78,6 +83,17 @@ export const SplitView = defineClass("SplitView", {
       wren: "Signal.bind_(this, signal) {|v| this.showB(v) }\nreturn this",
       fluent: true,
     }),
+    position: method(
+      { value: t.num },
+      t.void,
+      "Puts the divider: the fixed pane's size in pixels, or in a ratio split pane A's share of the width (0 to 1). Dragging the divider moves it too.",
+      { fluent: true },
+    ),
+    getPosition: method(
+      {},
+      t.optional(t.num),
+      "Where the divider is (see `position`); null until it is placed or dragged.",
+    ),
     storedShown: method(
       { pane: t.enum(["a", "b"]), legacyKey: t.optional(t.string) },
       t.optional(t.bool),

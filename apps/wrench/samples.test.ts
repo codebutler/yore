@@ -85,6 +85,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "bill-splitter.wrench",
     "bouncing-shapes.wrench",
     "buzz-lounge.wrench",
+    "card-file.wrench",
     "chat-room.wrench",
     "contacts-library.wrench",
     "countdown.wrench",
@@ -738,6 +739,30 @@ describe("Address Book", () => {
     ]);
     expect(second.vm.errors()).toEqual([]);
     second.vm.dispose();
+  });
+});
+
+describe("Card File", () => {
+  test("controls in the split's panes and the bars: New, edit, Delete", async () => {
+    const project = loadProject("card-file.wrench");
+    const controls = project.forms[0]!.doc.controls;
+    expect(controls.filter((c) => c.parent === "c_split").map((c) => [c.name, c.slot])).toEqual([
+      ["titles", "a"],
+      ["titleText", "b"],
+      ["bodyText", "b"],
+    ]);
+    const sample = await run(project);
+    expect(sample.get("status", "text")).toBe("1 card");
+    expect(sample.get("titleText", "value")).toBe("Welcome");
+    await sample.fire("newButton", "Click");
+    expect(sample.get("status", "text")).toBe("2 cards");
+    sample.type("titleText", "value", "Groceries");
+    await sample.fire("titleText", "Input");
+    expect(sample.get("titles", "options")).toBe("Welcome\nGroceries");
+    await sample.fire("deleteButton", "Click");
+    expect(sample.get("titles", "options")).toBe("Welcome");
+    expect(sample.vm.errors()).toEqual([]);
+    sample.vm.dispose();
   });
 });
 

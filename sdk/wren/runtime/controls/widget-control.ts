@@ -543,7 +543,8 @@ export function widgetControlType(design: DesignerControl): ControlType {
     // in: placed children sit in it at Left/Top, clipped to it.
     const slots = new Map<string, Widget>();
     const slotBox = (name: string) => {
-      const box = new Box().relative().overflow("hidden");
+      // It takes the room its widget gives it (a split's other pane grows).
+      const box = new Box().relative().overflow("hidden").grow().minW(0).minH(0);
       slots.set(name, box);
       return box;
     };

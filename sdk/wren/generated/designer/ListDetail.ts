@@ -124,6 +124,17 @@ export const ListDetailDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "position",
+      label: "Split Position",
+      description:
+        "Puts the divider: the fixed pane's size in pixels, or in a ratio split pane A's share of the width (0 to 1). Dragging the divider moves it too.",
+      kind: "number",
+      min: 0,
+      setter: "position",
+      reader: "getPosition",
+      default: 160,
+    },
+    {
       key: "tag",
       label: "Tag",
       description: "Keeps a value of your own with the widget (the toolkit never reads it).",

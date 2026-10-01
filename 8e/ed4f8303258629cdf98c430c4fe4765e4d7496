@@ -1,0 +1,57 @@
+apps/snake/app.ts
+  s_5565e106dc5a2c::t_62668170550fb6 50-55
+apps/mines/game.ts
+  s_5565e106dc5a2c::t_761952515c115c 12,238-239,243-259
+sdk/lib/toy-shell/internal/types.ts
+  s_5565e106dc5a2c::t_e27da6d842dd14 24-25,43-57,59-65,109-111,119-120
+sdk/system/wallpaper/internal/desktop-layer.ts
+  s_5565e106dc5a2c::t_f96f0dc0febd89 42-44,77
+sdk/lib/toy-shell.ts
+  s_5565e106dc5a2c::t_f96f0dc0febd89 78-80,91,116-119,127-143,169-173,178-185,187,189,194-196,198,202,257,275,280,282,286-290,295
+  s_5565e106dc5a2c::t_62668170550fb6 176-177
+  s_5565e106dc5a2c::t_afa99b9462da35 19-20,32-36,165
+sdk/lib/toy-shell/draw.ts
+  s_5565e106dc5a2c::t_d284fead553d8e 53-63,65-66,77
+  s_5565e106dc5a2c::t_fbd09cac3c508b 64
+  s_5565e106dc5a2c::t_761952515c115c 74-75
+  s_5565e106dc5a2c::t_10a0603ea31bb0 81-88,98
+  s_5565e106dc5a2c::t_a1909a3e7d61f6 50-52
+  s_5565e106dc5a2c::t_62668170550fb6 44-47,100-101
+  s_5565e106dc5a2c::t_015f6c3565fadf 1-43,48-49,67-73,76,78-80,89-97,99,102-110
+apps/mines/mines-frame.ts
+  s_5565e106dc5a2c::t_761952515c115c 1-38
+apps/snake/snake-frame.ts
+  s_5565e106dc5a2c::t_16c626cfded0d6 3-4,18
+  s_5565e106dc5a2c::t_5772496b7672ca 1-2,5-17
+apps/mines/index.ts
+  s_5565e106dc5a2c::t_fbd09cac3c508b 21-24
+apps/mines/app.ts
+  s_5565e106dc5a2c::t_fbd09cac3c508b 54-59
+apps/snake/index.ts
+  s_5565e106dc5a2c::t_62668170550fb6 22-25
+apps/mines/mines-worker.ts
+  s_5565e106dc5a2c::t_10a0603ea31bb0 10,115-125
+  s_5565e106dc5a2c::t_761952515c115c 1-9,11-114,126-140
+apps/snake/snake-worker.ts
+  s_5565e106dc5a2c::t_d284fead553d8e 3-9,40-41,46
+  s_5565e106dc5a2c::t_62668170550fb6 29-35
+  s_5565e106dc5a2c::t_5772496b7672ca 1-2,10-28,36-39,42-45,47-72
+apps/snake/game.ts
+  s_5565e106dc5a2c::t_5772496b7672ca 11,145,147-160
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "8eed4f8303258629cdf98c430c4fe4765e4d7496",
+  "prompts": {},
+  "sessions": {
+    "s_5565e106dc5a2c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a0e43aa6-460b-46b2-bc2e-26b68e2db4b2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

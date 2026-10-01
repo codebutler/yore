@@ -11,6 +11,7 @@
 
 import type { MenuItem } from "../../gui/internal/menu-engine.ts";
 import { createTestVM, type TestVM } from "../test-vm.ts";
+import { YoreError } from "../../std/errors.ts";
 import type { WrenDebugPause, WrenDebugger } from "../types.ts";
 import { implement, instanceOf, stub, type Instance } from "../bindings/define.ts";
 import type { WrenCallback } from "../bindings/types.ts";
@@ -143,6 +144,9 @@ export interface TestRunOptions {
   readonly shelf?: TestShelf;
   /** What the desktop shares with its neighbors (default: a record of its own). */
   readonly sharing?: TestSharing;
+  /** The files beside the project Program.resource reads, by name (absent:
+   *  the program has no project folder, NO_RESOURCES). */
+  readonly resources?: ReadonlyMap<string, Uint8Array>;
   /** What Http.fetch finds, by URL (any other URL is a 404). */
   readonly web?: ReadonlyMap<string, string>;
   /** Start as Step Into from design does (runtime.ts's breakAtFirstLine):
@@ -682,6 +686,15 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     path: "",
     app: "droplet:Test",
     end() {},
+    ...(opts.resources
+      ? {
+          async resource(name: string) {
+            const bytes = opts.resources!.get(name);
+            if (!bytes) throw new YoreError(`There is no ${name} beside the project.`, "NOT_FOUND");
+            return bytes;
+          },
+        }
+      : {}),
   });
   let debug: WrenDebugger | undefined;
   const vm = await createTestVM({

@@ -265,6 +265,13 @@ describe("a built-in made app (B1)", () => {
     expect(program.project.project.app.scheme).toBe("greeter");
     expect(program.project.forms.map((f) => f.doc.form.name)).toEqual(["Greeter"]);
   });
+  test("its resources are the files beside its project", async () => {
+    const url = new URL("../../../test-fixtures/built-in-app/greeter.wrench", import.meta.url).href;
+    const program = await builtInProgram(url, "Greeter", "/Apps")();
+    const help = new TextDecoder().decode(await program.resource!("help.md"));
+    expect(help).toContain("# Greeter");
+    await expect(program.resource!("gone.mid")).rejects.toThrow("There is no gone.mid");
+  });
   test("a project that is not there says so", async () => {
     const url = new URL("../../../test-fixtures/built-in-app/missing.wrench", import.meta.url).href;
     await expect(builtInProgram(url, "Gone", "/Apps")()).rejects.toThrow(/missing\.wrench/);

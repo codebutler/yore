@@ -45,6 +45,9 @@ export const TabbedPane = defineClass("TabbedPane", {
       "The pane host. Place it where the body goes. Defaults to the shape every caller had built by hand: a column that claims the remaining space and may shrink below its content; framed when the tabs are connected.",
       { readOnly: true },
     ),
+    empty: prop(t.string, 'The note shown while it has no tabs ("" shows none).', {
+      wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
+    }),
     value: prop(t.string, "Selects the tab whose value is `value`.", {
       wren: {
         get: 'Signal.live_(this, "value") {|fn| this.onChange(fn) }\nreturn this.getValue()',
@@ -53,6 +56,19 @@ export const TabbedPane = defineClass("TabbedPane", {
     }),
   },
   methods: {
+    empty: method(
+      { text: t.string },
+      t.void,
+      'The note shown while it has no tabs ("" shows none).',
+      { fluent: true },
+    ),
+    getEmpty: method({}, t.string, "The note shown while it has no tabs."),
+    bindEmpty: method(
+      { signal: t.follows(t.string) },
+      t.void,
+      "Follows a signal of the note shown while it has no tabs (see `empty`).",
+      { wren: "Signal.bind_(this, signal) {|v| this.empty(v) }\nreturn this", fluent: true },
+    ),
     pane: method(
       { value: t.string, widget: t.handle(Widget) },
       t.void,

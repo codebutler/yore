@@ -29,6 +29,7 @@ import { computed, effect, root, signal, untrack, type ReadSignal } from "../../
 import { bindKeyed } from "../bind-keyed.ts";
 import { Box } from "./box.ts";
 import { Dot } from "./dot.ts";
+import { EmptyNote } from "./empty-note.ts";
 import { GhostButton } from "./ghost-button.ts";
 import { Icon } from "./icon.ts";
 import { Label } from "./label.ts";
@@ -97,6 +98,13 @@ export class DocumentTabs extends Box {
    *  when the tab leaves the list. */
   readonly #scopes = new Map<string, () => void>();
   #empty: Widget | null = null;
+  /** "No tabs" while the list is empty (a widget given to `emptyState`
+   *  shows instead when there is one). */
+  readonly #customEmpty = signal(false);
+  readonly #emptyNote = new EmptyNote(
+    () => this.#tabs.get().length === 0 && !this.#customEmpty.get(),
+    (note) => this.#panes.child(note),
+  );
   #mime: string | undefined;
   #closeHandler: ((id: string) => void) | null = null;
   #reorderHandler: ((srcId: string, targetId: string, after: boolean) => void) | null = null;
@@ -247,10 +255,32 @@ export class DocumentTabs extends Box {
     return this;
   }
 
+  /**
+   * The note shown while it has no tabs ("" shows none).
+   *
+   * @wren-design label=Empty_Text
+   * @wren-default "No tabs"
+   */
+  empty(text: string): this {
+    this.#emptyNote.set(text);
+    return this;
+  }
+
+  /** The note shown while it has no tabs. */
+  getEmpty(): string {
+    return this.#emptyNote.get();
+  }
+
+  /** Follows a signal of the note shown while it has no tabs (see `empty`). */
+  bindEmpty(text: ReadSignal<string>): this {
+    return this.own(effect(() => this.empty(text.get())));
+  }
+
   /** Shown in the pane area while the tab list is empty. */
   emptyState(widget: Widget): this {
     this.#empty?.dispose();
     this.#empty = widget.absolute().inset(0);
+    this.#customEmpty.set(true);
     widget.hidden(this.#tabs.get().length > 0);
     this.#panes.child(widget);
     return this;

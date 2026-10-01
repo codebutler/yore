@@ -2536,11 +2536,26 @@ class TabbedPane is Box {
   // may shrink below its content; framed when the tabs are connected.
   panes as Box // read-only
 
+  // The note shown while it has no tabs ("" shows none).
+  empty as String
+
+  // The note shown while it has no tabs ("" shows none).
+  empty=(value as String)
+
   // Selects the tab whose value is `value`.
   value as String
 
   // Selects the tab whose value is `value`.
   value=(value as String)
+
+  // The note shown while it has no tabs ("" shows none).
+  empty(text as String) as TabbedPane
+
+  // The note shown while it has no tabs.
+  getEmpty() as String
+
+  // Follows a signal of the note shown while it has no tabs (see `empty`).
+  bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as TabbedPane
 
   // Adds `widget` to the pane host, shown while the tab `value` is selected.
   pane(value as String, widget as Widget) as TabbedPane

@@ -60,6 +60,10 @@ export const membersPropertyGrid = (o: M.PropertyGrid): ClassImpl<typeof D.Prope
           ),
         );
       },
+      empty: (a, _c) => {
+        o.empty(a.text);
+      },
+      getEmpty: (_a, _c) => o.getEmpty(),
       values: (a, _c) => {
         o.values({ ...a.values });
       },
@@ -126,6 +130,10 @@ export const membersToolPalette = (o: M.ToolPalette): ClassImpl<typeof D.ToolPal
           ),
         );
       },
+      empty: (a, _c) => {
+        o.empty(a.text);
+      },
+      getEmpty: (_a, _c) => o.getEmpty(),
       value: (a, _c) => {
         o.value(nul(a.tool));
       },
@@ -356,6 +364,10 @@ export const membersDockLayout = (o: M.DockLayout): ClassImpl<typeof D.DockLayou
       center: (a, _c) => {
         o.center(wrapWidget.unwrap(a.widget));
       },
+      empty: (a, _c) => {
+        o.empty(a.text);
+      },
+      getEmpty: (_a, _c) => o.getEmpty(),
       panelContent: (a, _c) => {
         o.panelContent(a.id, wrapWidget.unwrap(a.widget));
       },
@@ -465,6 +477,10 @@ export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.Des
       minItemSize: (a, _c) => {
         o.minItemSize(a.size);
       },
+      empty: (a, _c) => {
+        o.empty(a.text);
+      },
+      getEmpty: (_a, _c) => o.getEmpty(),
       designItems: (a, _c) => {
         o.designItems(
           a.list.map((x) =>
@@ -635,6 +651,10 @@ export const membersDocumentTabs = (o: M.DocumentTabs): ClassImpl<typeof D.Docum
       paneContent: (a, _c) => {
         o.paneContent(a.id, wrapWidget.unwrap(a.widget));
       },
+      empty: (a, _c) => {
+        o.empty(a.text);
+      },
+      getEmpty: (_a, _c) => o.getEmpty(),
       emptyState: (a, _c) => {
         o.emptyState(wrapWidget.unwrap(a.widget));
       },

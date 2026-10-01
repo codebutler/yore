@@ -2,6 +2,7 @@
 
 import { effect, signal, type ReadSignal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
+import { EmptyNote } from "./empty-note.ts";
 import { Button } from "./button.ts";
 
 /** How a segmented control is drawn. */
@@ -36,6 +37,13 @@ export interface SegmentedOption<T extends string> {
 export class Segmented<T extends string = string> extends Box {
   readonly #current;
   readonly #changeCallbacks: Array<(value: T) => void> = [];
+  /** Whether it was made with nothing to show. */
+  readonly #none = signal(false);
+  /** "No options" while it has nothing to show. */
+  readonly #emptyNote = new EmptyNote(
+    () => this.#none.get(),
+    (note) => this.relative().child(note),
+  );
 
   /** Makes the control over `options`, the first selected. */
   constructor(options: readonly SegmentedOption<NoInfer<T>>[] = [], opts: SegmentedOptions = {}) {
@@ -56,6 +64,28 @@ export class Segmented<T extends string = string> extends Box {
           }),
       );
     }
+    this.#none.set(options.length === 0);
+  }
+
+  /**
+   * The note shown while it has no segments ("" shows none).
+   *
+   * @wren-design label=Empty_Text
+   * @wren-default "No options"
+   */
+  empty(text: string): this {
+    this.#emptyNote.set(text);
+    return this;
+  }
+
+  /** The note shown while it has no segments. */
+  getEmpty(): string {
+    return this.#emptyNote.get();
+  }
+
+  /** Follows a signal of the note shown while it has no segments (see `empty`). */
+  bindEmpty(text: ReadSignal<string>): this {
+    return this.own(effect(() => this.empty(text.get())));
   }
 
   /** Selects the segment whose value is `value`. */

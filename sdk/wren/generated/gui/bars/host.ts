@@ -96,6 +96,10 @@ export const membersSegmented = (o: M.Segmented): ClassImpl<typeof D.Segmented> 
     props: { ...base.props },
     methods: {
       ...base.methods,
+      empty: (a, _c) => {
+        o.empty(a.text);
+      },
+      getEmpty: (_a, _c) => o.getEmpty(),
       value: (a, _c) => {
         o.value(a.value);
       },
@@ -118,6 +122,10 @@ export const membersTabs = (o: M.Tabs): ClassImpl<typeof D.Tabs> => {
     props: { ...base.props },
     methods: {
       ...base.methods,
+      empty: (a, _c) => {
+        o.empty(a.text);
+      },
+      getEmpty: (_a, _c) => o.getEmpty(),
       value: (a, _c) => {
         o.value(a.value);
       },

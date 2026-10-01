@@ -32,6 +32,9 @@ export const DesignSurface = defineClass("DesignSurface", {
       "The artboard's size, in pixels.",
       { wren: { get: "return this.getSurfaceSize()", set: "this.surfaceSize(value)" } },
     ),
+    empty: prop(t.string, 'The note shown while it has no items ("" shows none).', {
+      wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
+    }),
     designItems: prop(
       t.list(
         t.record(
@@ -127,6 +130,19 @@ export const DesignSurface = defineClass("DesignSurface", {
       t.void,
       "The smallest a resize or a new item may make an item, in pixels.",
       { fluent: true },
+    ),
+    empty: method(
+      { text: t.string },
+      t.void,
+      'The note shown while it has no items ("" shows none).',
+      { fluent: true },
+    ),
+    getEmpty: method({}, t.string, "The note shown while it has no items."),
+    bindEmpty: method(
+      { signal: t.follows(t.string) },
+      t.void,
+      "Follows a signal of the note shown while it has no items (see `empty`).",
+      { wren: "Signal.bind_(this, signal) {|v| this.empty(v) }\nreturn this", fluent: true },
     ),
     designItems: method(
       {

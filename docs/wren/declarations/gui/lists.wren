@@ -139,6 +139,21 @@ class DataTable is Box {
   // Makes an empty table (no columns, no rows).
   construct new()
 
+  // The note shown while it has no rows ("" shows none).
+  empty as String
+
+  // The note shown while it has no rows ("" shows none).
+  empty=(value as String)
+
+  // The note shown while it has no rows ("" shows none).
+  empty(text as String) as DataTable
+
+  // The note shown while it has no rows.
+  getEmpty() as String
+
+  // Follows a signal of the note shown while it has no rows (see `empty`).
+  bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as DataTable
+
   // Sets the columns.
   columns(columns as List(of DataTableColumn)) as DataTable
 
@@ -528,6 +543,12 @@ class IconGrid is Widget {
   // An empty grid.
   construct new()
 
+  // The note shown while it has no tiles ("" shows none).
+  empty as String
+
+  // The note shown while it has no tiles ("" shows none).
+  empty=(value as String)
+
   // The width of every tile and of the grid's columns (80 by default).
   tileWidth(px as Num) as IconGrid
 
@@ -550,6 +571,15 @@ class IconGrid is Widget {
 
   // Removes every tile.
   clear() as IconGrid
+
+  // The note shown while it has no tiles ("" shows none).
+  empty(text as String) as IconGrid
+
+  // The note shown while it has no tiles.
+  getEmpty() as String
+
+  // Follows a signal of the note shown while it has no tiles (see `empty`).
+  bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as IconGrid
 
   // The user changed the selection (click, marquee or keys): the selected
   // ids.
@@ -598,6 +628,12 @@ class SelectList is Widget {
   // Shows the row with that id as selected (null: none).
   value=(value as String or Num)
 
+  // Sets the text shown when there are no rows.
+  empty as String
+
+  // Sets the text shown when there are no rows.
+  empty=(value as String)
+
   // Sets the rows.
   rows(value as List(of SelectListItem)) as SelectList
 
@@ -618,6 +654,9 @@ class SelectList is Widget {
 
   // Sets the text shown when there are no rows.
   empty(text as String) as SelectList
+
+  // The text shown when there are no rows.
+  getEmpty() as String
 
   // Follows a signal with the text shown when there are no rows.
   bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as SelectList
@@ -708,6 +747,21 @@ class Select is Box {
 class Tree is Widget {
   // An empty tree.
   construct new()
+
+  // The note shown while it has no items ("" shows none).
+  empty as String
+
+  // The note shown while it has no items ("" shows none).
+  empty=(value as String)
+
+  // The note shown while it has no items ("" shows none).
+  empty(text as String) as Tree
+
+  // The note shown while it has no items.
+  getEmpty() as String
+
+  // Follows a signal of the note shown while it has no items (see `empty`).
+  bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Tree
 
   // The top-level rows (each with its own `children`).
   nodes(value as List(of TreeNode)) as Tree
@@ -850,6 +904,12 @@ class VirtualList is Widget {
   // Makes an empty list.
   construct new(opts as VirtualListOptions)
 
+  // The note shown while it has no rows ("" shows none).
+  empty as String
+
+  // The note shown while it has no rows ("" shows none).
+  empty=(value as String)
+
   // Sets the rows: one key per row, in order. Rows whose key stays keep their
   // widget.
   keys as List(of String)
@@ -857,6 +917,15 @@ class VirtualList is Widget {
   // Sets the rows: one key per row, in order. Rows whose key stays keep their
   // widget.
   keys=(value as List(of String))
+
+  // The note shown while it has no rows ("" shows none).
+  empty(text as String) as VirtualList
+
+  // The note shown while it has no rows.
+  getEmpty() as String
+
+  // Follows a signal of the note shown while it has no rows (see `empty`).
+  bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as VirtualList
 
   // Sets the rows: one key per row, in order. Rows whose key stays keep their
   // widget.
@@ -900,11 +969,26 @@ class Sidebar is Box {
   // Makes the rail with its groups of rows, none picked.
   construct new(groups as List(of SidebarGroup))
 
+  // The note shown while it has no rows ("" shows none).
+  empty as String
+
+  // The note shown while it has no rows ("" shows none).
+  empty=(value as String)
+
   // Picks the row whose id is `value` (null: none).
   value as String or Null
 
   // Picks the row whose id is `value` (null: none).
   value=(value as String)
+
+  // The note shown while it has no rows ("" shows none).
+  empty(text as String) as Sidebar
+
+  // The note shown while it has no rows.
+  getEmpty() as String
+
+  // Follows a signal of the note shown while it has no rows (see `empty`).
+  bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Sidebar
 
   // Picks the row whose id is `value` (null: none).
   value() as Sidebar

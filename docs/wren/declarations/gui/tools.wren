@@ -207,6 +207,12 @@ class PropertyGrid is Box {
   // description pane's height under that key.
   construct new(opts as PropertyGridOptions)
 
+  // The note shown while it has no properties ("" shows none).
+  empty as String
+
+  // The note shown while it has no properties ("" shows none).
+  empty=(value as String)
+
   // Selects the row with this key (null for none) without focusing it. A
   // sections rebuild keeps the selection on the same key when that key still
   // exists, so a property stays selected while the inspected object changes —
@@ -228,6 +234,16 @@ class PropertyGrid is Box {
   // disposes the widgets the old sections handed in); a values change does
   // not.
   sections(list as List(of PropertySection)) as PropertyGrid
+
+  // The note shown while it has no properties ("" shows none).
+  empty(text as String) as PropertyGrid
+
+  // The note shown while it has no properties.
+  getEmpty() as String
+
+  // Follows a signal of the note shown while it has no properties (see
+  // `empty`).
+  bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as PropertyGrid
 
   // Follows a signal of sections (see `sections`).
   bindSections(signal as Signal(of List(of PropertySection)) or Computed(of List(of PropertySection)) or (Fn() as List(of PropertySection))) as PropertyGrid
@@ -331,6 +347,12 @@ class ToolPalette is Box {
   // An empty palette; give it `groups`.
   construct new(options as ToolPaletteOptions)
 
+  // The note shown while it has no tools ("" shows none).
+  empty as String
+
+  // The note shown while it has no tools ("" shows none).
+  empty=(value as String)
+
   // Shows the palette's own tool `tool` pressed (null: none).
   value as String or Null
 
@@ -355,6 +377,15 @@ class ToolPalette is Box {
   // button; the value, the toggles and each group's value and visibility are
   // kept by id.
   groups(list as List(of ToolPaletteGroup)) as ToolPalette
+
+  // The note shown while it has no tools ("" shows none).
+  empty(text as String) as ToolPalette
+
+  // The note shown while it has no tools.
+  getEmpty() as String
+
+  // Follows a signal of the note shown while it has no tools (see `empty`).
+  bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as ToolPalette
 
   // Shows the palette's own tool `tool` pressed (null: none).
   value() as ToolPalette
@@ -591,6 +622,12 @@ class DockLayout is Box {
   // An empty layout: give it `panel`s and a `center`.
   construct new(options as DockLayoutOptions)
 
+  // The note shown while it has no panels ("" shows none).
+  empty as String
+
+  // The note shown while it has no panels ("" shows none).
+  empty=(value as String)
+
   // Switch to a named mode (or back to `DOCK_DEFAULT_MODE`). Each mode keeps
   // its own arrangement; switching moves the live panel content into the
   // other arrangement — content is never rebuilt.
@@ -607,6 +644,15 @@ class DockLayout is Box {
 
   // The work area in the middle, which never docks or closes.
   center(widget as Widget) as DockLayout
+
+  // The note shown while it has no panels ("" shows none).
+  empty(text as String) as DockLayout
+
+  // The note shown while it has no panels.
+  getEmpty() as String
+
+  // Follows a signal of the note shown while it has no panels (see `empty`).
+  bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as DockLayout
 
   // The content of panel `id` (the answer to `onPanelNeeded`), replacing what
   // it showed.
@@ -784,6 +830,12 @@ class DesignSurface is Box {
   // The artboard's size, in pixels.
   surfaceSize=(value as DesignSize)
 
+  // The note shown while it has no items ("" shows none).
+  empty as String
+
+  // The note shown while it has no items ("" shows none).
+  empty=(value as String)
+
   // The items: one widget each, placed by its rectangle. Give a new list to
   // commit a change; an item keeps its widget while its id and `contentKey`
   // stay.
@@ -829,6 +881,15 @@ class DesignSurface is Box {
 
   // The smallest a resize or a new item may make an item, in pixels.
   minItemSize(size as Num) as DesignSurface
+
+  // The note shown while it has no items ("" shows none).
+  empty(text as String) as DesignSurface
+
+  // The note shown while it has no items.
+  getEmpty() as String
+
+  // Follows a signal of the note shown while it has no items (see `empty`).
+  bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as DesignSurface
 
   // The items: one widget each, placed by its rectangle. Give a new list to
   // commit a change; an item keeps its widget while its id and `contentKey`
@@ -947,6 +1008,12 @@ class DocumentTabs is Box {
   // Puts the tab `id` in front (null: none), showing its pane.
   activeTab=(value as String)
 
+  // The note shown while it has no tabs ("" shows none).
+  empty as String
+
+  // The note shown while it has no tabs ("" shows none).
+  empty=(value as String)
+
   // The app's tab list. Rows are kept by id, so a new list with a changed
   // record for an id updates that tab in place.
   tabs(list as List(of DocumentTab)) as DocumentTabs
@@ -974,6 +1041,15 @@ class DocumentTabs is Box {
   // one it had. (Named `pane…`, not `content`: `Widget.content` is the
   // retained content patch every widget already has.)
   paneContent(id as String, widget as Widget) as DocumentTabs
+
+  // The note shown while it has no tabs ("" shows none).
+  empty(text as String) as DocumentTabs
+
+  // The note shown while it has no tabs.
+  getEmpty() as String
+
+  // Follows a signal of the note shown while it has no tabs (see `empty`).
+  bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as DocumentTabs
 
   // Shown in the pane area while the tab list is empty.
   emptyState(widget as Widget) as DocumentTabs

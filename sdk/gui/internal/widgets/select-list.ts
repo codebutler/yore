@@ -317,10 +317,19 @@ export class SelectList<T extends string | number = string | number> extends Wid
     return this.own(effect(() => this.value(value.get())));
   }
 
-  /** Sets the text shown when there are no rows. */
+  /**
+   * Sets the text shown when there are no rows.
+   *
+   * @wren-design label=Empty_Text
+   */
   empty(text: string): this {
     this.#empty.set(text);
     return this;
+  }
+
+  /** The text shown when there are no rows. */
+  getEmpty(): string {
+    return this.#empty.get();
   }
 
   /** Follows a signal with the text shown when there are no rows. */

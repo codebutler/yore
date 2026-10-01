@@ -99,6 +99,21 @@ class CardTable is Box {
   // An empty table: give it `setPiles`, then `place` its cards.
   construct new()
 
+  // The note shown while it has no piles ("" shows none).
+  empty as String
+
+  // The note shown while it has no piles ("" shows none).
+  empty=(value as String)
+
+  // The note shown while it has no piles ("" shows none).
+  empty(text as String) as CardTable
+
+  // The note shown while it has no piles.
+  getEmpty() as String
+
+  // Follows a signal of the note shown while it has no piles (see `empty`).
+  bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as CardTable
+
   // Paints the table as green felt.
   felt() as CardTable
 

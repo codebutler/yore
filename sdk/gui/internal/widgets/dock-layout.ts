@@ -59,9 +59,18 @@ import { dockFloatHost, type DockFloatHost } from "../dock-float-host.ts";
 import type { Dispose } from "../../widget-kernel.ts";
 import { openContextMenu, type MenuItem } from "../menu-engine.ts";
 import { Z_BANDS } from "../floating-layer.ts";
-import { computed, effect, root, signal, untrack, type Signal } from "../../../std/signal.ts";
+import {
+  computed,
+  effect,
+  root,
+  signal,
+  untrack,
+  type ReadSignal,
+  type Signal,
+} from "../../../std/signal.ts";
 import { createSplitDivider, type SplitDivider } from "../split-divider.ts";
 import { Box } from "./box.ts";
+import { EmptyNote } from "./empty-note.ts";
 import { DockPanelFrame, type DockPanelGrip, dockPanelMenuButton } from "./dock-panel-frame.ts";
 import { Icon } from "./icon.ts";
 import { Span } from "./span.ts";
@@ -382,6 +391,13 @@ export class DockLayout extends Box {
   #viewMenu: Menu | null = null;
   readonly #options: DockLayoutOptions;
   readonly #panels = new Map<string, PanelEntry>();
+  /** Whether it has a panel or a center yet. */
+  readonly #populated = signal(false);
+  /** "No panels" while it has neither. */
+  readonly #emptyNote = new EmptyNote(
+    () => !this.#populated.get(),
+    (note) => this.child(note),
+  );
   readonly #centerSlot: Box;
   readonly #shellHost: Box;
   readonly #park: Box;
@@ -509,6 +525,7 @@ export class DockLayout extends Box {
       built: false,
       asked: false,
     });
+    this.#populated.set(true);
     this.#reconcile();
     return this;
   }
@@ -517,7 +534,29 @@ export class DockLayout extends Box {
   center(widget: Widget): this {
     this.#centerSlot.clearChildren();
     this.#centerSlot.child(widget);
+    this.#populated.set(true);
     return this;
+  }
+
+  /**
+   * The note shown while it has no panels ("" shows none).
+   *
+   * @wren-design label=Empty_Text
+   * @wren-default "No panels"
+   */
+  empty(text: string): this {
+    this.#emptyNote.set(text);
+    return this;
+  }
+
+  /** The note shown while it has no panels. */
+  getEmpty(): string {
+    return this.#emptyNote.get();
+  }
+
+  /** Follows a signal of the note shown while it has no panels (see `empty`). */
+  bindEmpty(text: ReadSignal<string>): this {
+    return this.own(effect(() => this.empty(text.get())));
   }
 
   /**

@@ -3,6 +3,8 @@
 import { Style } from "../style.ts";
 import type { PaintState, WidgetEventResponse } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
+import { EmptyNote } from "./empty-note.ts";
+import { effect, signal, type ReadSignal } from "../../../std/signal.ts";
 import {
   type ContextPressSample,
   type DragSample,
@@ -145,6 +147,13 @@ export class IconGrid extends Widget {
   #marquee: IconGridMarquee | null = null;
   #ownRing: boolean | null = null;
 
+  readonly #count = signal(0);
+  /** "No items" while it has no tiles. */
+  readonly #emptyNote = new EmptyNote(
+    () => this.#count.get() === 0,
+    (note) => this.relative().child(note),
+  );
+
   /** An empty grid. */
   constructor() {
     super("grid", "icon-grid");
@@ -198,6 +207,7 @@ export class IconGrid extends Widget {
     tile.setSelected(this.#selection.has(opts.id));
     this.#syncFocusRing();
     this.append(tile);
+    this.#count.set(this.#records.size);
     return this;
   }
 
@@ -284,7 +294,29 @@ export class IconGrid extends Widget {
     this.#records.clear();
     this.#selection.clear();
     this.#syncFocusRing();
+    this.#count.set(0);
     return this;
+  }
+
+  /**
+   * The note shown while it has no tiles ("" shows none).
+   *
+   * @wren-design label=Empty_Text
+   * @wren-default "No items"
+   */
+  empty(text: string): this {
+    this.#emptyNote.set(text);
+    return this;
+  }
+
+  /** The note shown while it has no tiles. */
+  getEmpty(): string {
+    return this.#emptyNote.get();
+  }
+
+  /** Follows a signal of the note shown while it has no tiles (see `empty`). */
+  bindEmpty(text: ReadSignal<string>): this {
+    return this.own(effect(() => this.empty(text.get())));
   }
 
   #pressTile(id: string, event: PressSample): WidgetEventResponse {

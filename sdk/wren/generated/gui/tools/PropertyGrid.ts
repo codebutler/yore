@@ -24,6 +24,9 @@ export const PropertyGrid = defineClass("PropertyGrid", {
     ),
   },
   props: {
+    empty: prop(t.string, 'The note shown while it has no properties ("" shows none).', {
+      wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
+    }),
     selectedKey: prop(
       t.optional(t.string),
       'Selects the row with this key (null for none) without focusing it. A sections rebuild keeps the selection on the same key when that key still exists, so a property stays selected while the inspected object changes — the "sticky" property.',
@@ -124,6 +127,19 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       t.void,
       "The categories and their rows. Replacing them rebuilds the rows (and disposes the widgets the old sections handed in); a values change does not.",
       { fluent: true },
+    ),
+    empty: method(
+      { text: t.string },
+      t.void,
+      'The note shown while it has no properties ("" shows none).',
+      { fluent: true },
+    ),
+    getEmpty: method({}, t.string, "The note shown while it has no properties."),
+    bindEmpty: method(
+      { signal: t.follows(t.string) },
+      t.void,
+      "Follows a signal of the note shown while it has no properties (see `empty`).",
+      { wren: "Signal.bind_(this, signal) {|v| this.empty(v) }\nreturn this", fluent: true },
     ),
     bindSections: method(
       {

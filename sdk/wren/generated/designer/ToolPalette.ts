@@ -77,6 +77,15 @@ export const ToolPaletteDesign: DesignerControl = {
       default: "any",
     },
     {
+      key: "empty",
+      label: "Empty Text",
+      description: 'The note shown while it has no tools ("" shows none).',
+      kind: "text",
+      setter: "empty",
+      reader: "getEmpty",
+      default: "No tools",
+    },
+    {
       key: "enabled",
       label: "Enabled",
       description:

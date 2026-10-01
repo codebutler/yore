@@ -48,6 +48,9 @@ export const Sidebar = defineClass("Sidebar", {
     ),
   },
   props: {
+    empty: prop(t.string, 'The note shown while it has no rows ("" shows none).', {
+      wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
+    }),
     value: prop(t.optional(t.string), "Picks the row whose id is `value` (null: none).", {
       wren: {
         get: 'Signal.live_(this, "value") {|fn| this.onChange(fn) }\nreturn this.getValue()',
@@ -56,6 +59,19 @@ export const Sidebar = defineClass("Sidebar", {
     }),
   },
   methods: {
+    empty: method(
+      { text: t.string },
+      t.void,
+      'The note shown while it has no rows ("" shows none).',
+      { fluent: true },
+    ),
+    getEmpty: method({}, t.string, "The note shown while it has no rows."),
+    bindEmpty: method(
+      { signal: t.follows(t.string) },
+      t.void,
+      "Follows a signal of the note shown while it has no rows (see `empty`).",
+      { wren: "Signal.bind_(this, signal) {|v| this.empty(v) }\nreturn this", fluent: true },
+    ),
     value: method(
       { value: t.optional(t.string) },
       t.void,

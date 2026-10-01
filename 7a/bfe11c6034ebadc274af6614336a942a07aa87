@@ -1,0 +1,109 @@
+sdk/std/occurrences.ts
+  s_1a5e6f788db575::t_0322d53cc914a9 37-39
+  s_1a5e6f788db575::t_a1e6ad2f91a3d0 1-36,40-41
+sdk/wren/gen/g1-deferred.ts
+  s_1a5e6f788db575::t_0c7a92fd4a9022 99-104
+sdk/std/occurrences.test.ts
+  s_1a5e6f788db575::t_a1e6ad2f91a3d0 1-34
+sdk/platform/renderer/dom-renderer.ts
+  s_1a5e6f788db575::t_0fae6ab2204541 106-107,196,2817-2819,3230,3546-3570,4030-4060,6321-6324
+sdk/wren/generated/gui/content/PdfOutlineEntry.ts
+  s_1a5e6f788db575::t_8388afd5bb4016 1-18,24-25
+  s_1a5e6f788db575::t_43cc79c440b647 19-23
+sdk/wren/generated/gui/content/PdfPagesZoomChangeEvent.ts
+  s_1a5e6f788db575::t_8388afd5bb4016 1-23
+apps/viewer/store.ts
+  s_1a5e6f788db575::t_1f63d22e7de71b 1-4
+sdk/gui/widget-kernel.ts
+  s_1a5e6f788db575::t_0c7a92fd4a9022 429-434,1015-1055
+  s_1a5e6f788db575::t_32502b583598eb 1056
+sdk/wren/generated/designer/PdfThumbnails.ts
+  s_1a5e6f788db575::t_8388afd5bb4016 1-206
+sdk/wren/generated/gui/content/PdfFindResults.ts
+  s_1a5e6f788db575::t_8388afd5bb4016 1-20,23-26
+  s_1a5e6f788db575::t_43cc79c440b647 21-22
+sdk/wren/generated/gui/content/PdfThumbnails.ts
+  s_1a5e6f788db575::t_8388afd5bb4016 1-31
+apps/viewer/view.ts
+  s_1a5e6f788db575::t_95a4bb381d7599 2-4,91,96,169-170,259,269
+  s_1a5e6f788db575::t_172b01cd833932 303-305
+sdk/gui/internal/widgets/pdf-thumbnails.ts
+  s_1a5e6f788db575::t_0759e3c27a6369 1-2,5,7-27,29-31,34-46
+docs/wren/SIGNATURES.md
+  s_1a5e6f788db575::t_8388afd5bb4016 497-539,690-701,704-716,719-721,729-732,734,736-741,869-883
+  s_1a5e6f788db575::t_43cc79c440b647 702-703,717-718,733,735,742-744
+  s_1a5e6f788db575::t_d13e562232526f 745
+sdk/gui/content.ts
+  s_1a5e6f788db575::t_3adb5a6c3c3c0c 6
+  s_1a5e6f788db575::t_0c7a92fd4a9022 49-59
+apps/viewer/store.test.ts
+  s_1a5e6f788db575::t_0322d53cc914a9 2
+sdk/wren/generated/gui/content/host.ts
+  s_1a5e6f788db575::t_8388afd5bb4016 648-749,897-900
+sdk/platform/renderer/pdf-viewer-contract.ts
+  s_1a5e6f788db575::t_43cc79c440b647 49,53,75,77,79,85,87,102,104
+  s_1a5e6f788db575::t_d3d2f8e48b40a7 99-101,103,105-107,111
+  s_1a5e6f788db575::t_e69acc65c12fee 1-8,13-34,36-38,41-48,50-52,54,56-74,76,78,80-84,86,88-98,108-110,112-125
+docs/wren/declarations/gui/content.wren
+  s_1a5e6f788db575::t_8388afd5bb4016 841-957,1227-1241,1244-1245,1247-1263,1265-1266,1268-1276,1286-1287,1289-1293,1295-1302,1304-1305,1307-1308,1310-1312,1500-1518,1520-1522
+  s_1a5e6f788db575::t_43cc79c440b647 1242-1243,1246,1264,1267,1288,1294,1303,1306,1309
+  s_1a5e6f788db575::t_ec82618124d685 1519
+sdk/wren/generated/gui/content/index.ts
+  s_1a5e6f788db575::t_8388afd5bb4016 13-14,31-34,36-37,54-55,65-66,83-86,88-89,106-107,110,123-124,141-144,146-147,164-165
+sdk/wren/generated/designer/index.ts
+  s_1a5e6f788db575::t_8388afd5bb4016 68-69,180-181
+sdk/wren/generated/gui/content/PdfPagesPageChangeEvent.ts
+  s_1a5e6f788db575::t_8388afd5bb4016 1-18
+sdk/platform/renderer/types.ts
+  s_1a5e6f788db575::t_0c7a92fd4a9022 46-55,1323-1324,1584-1589,1799,1801,1857,2239-2244
+apps/viewer/index.ts
+  s_1a5e6f788db575::t_95a4bb381d7599 4-5,9
+sdk/platform/vendors/pdfjs.ts
+  s_1a5e6f788db575::t_ba8c10504bbce8 1-9,11-16,18-24,27-33,36,40-42,50-51,96-101,105-110,113,115,117-149,152-216,228-255,258,262-293,295-301,303-316,320-326,328-336,338-401,405-406,431-433,435,439,450,458-459,469-500,503-504,507-508,510,512-527,534-554,556-570,573-642,646-647,649-655,658,661,663,665,673,680-681,683,685,687-688,690-707,709,713,716,723-735,742-744,750-772,831,843,853,859-866,869-891,894-897,900-933,935-950
+  s_1a5e6f788db575::t_0322d53cc914a9 413-414,745-749,892-893
+  s_1a5e6f788db575::t_8682e9d10ea3e6 736-741
+  s_1a5e6f788db575::t_b9f6c7ea08b515 318-319
+sdk/wren/generated/gui/content/PdfPasswordRequest.ts
+  s_1a5e6f788db575::t_8388afd5bb4016 1-18
+sdk/wren/generated/gui/content/PdfDocumentInfo.ts
+  s_1a5e6f788db575::t_8388afd5bb4016 1-24
+apps/viewer/engine.ts
+  s_1a5e6f788db575::t_3a73d787840db7 212-214
+  s_1a5e6f788db575::t_52e74346bd2326 1-211,215-353
+sdk/gui/internal/widgets/pdf-pages.ts
+  s_1a5e6f788db575::t_0759e3c27a6369 17,39,41
+  s_1a5e6f788db575::t_a16c7758880b60 1-4,6-16,19-27,29-38,40,42-54,56-62,65-75,78-129,132-134,137-203,208-212
+  s_1a5e6f788db575::t_ee50c8e80e8325 130-131,135-136,204-207
+sdk/wren/generated/designer/PdfPages.ts
+  s_1a5e6f788db575::t_8388afd5bb4016 1-236
+sdk/wren/gen/designer.test.ts
+  s_1a5e6f788db575::t_7afd3ea91cdcc0 94-95
+sdk/wren/generated/gui/content/PdfPages.ts
+  s_1a5e6f788db575::t_8388afd5bb4016 1-123
+sdk/wren/generated/gui/content/PdfLoadError.ts
+  s_1a5e6f788db575::t_43cc79c440b647 19-23
+  s_1a5e6f788db575::t_8388afd5bb4016 1-18,24
+.claude/rules/gui-apps.md
+  s_1a5e6f788db575::t_0322d53cc914a9 817-824
+sdk/wren/generated/gui/content/PdfFindMatch.ts
+  s_1a5e6f788db575::t_8388afd5bb4016 1-12,19
+  s_1a5e6f788db575::t_43cc79c440b647 13-18
+docs/superpowers/plans/2026-09-30-g1-handoff.md
+  s_1a5e6f788db575::t_0322d53cc914a9 83-87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "7abfe11c6034ebadc274af6614336a942a07aa87",
+  "prompts": {},
+  "sessions": {
+    "s_1a5e6f788db575": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f024959d-9f51-4986-a315-37a15523d936",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

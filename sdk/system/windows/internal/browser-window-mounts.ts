@@ -478,8 +478,12 @@ export function createDesktopWindowMounts(
   );
   const mounts: BrowserWindowMounts = {
     mountWindow: (manifest, processScope) => mountWindow(state, manifest, processScope),
+    // A sheet, modal or document window built in code takes the special-surface
+    // path like a manifest-built one; anything else is a normal window.
     mountExistingWindow: (appWindow, manifest, processScope) =>
-      state.normalMounts!.mountWindow(manifest, processScope, appWindow),
+      isSpecialSurface(manifest)
+        ? state.cache.run(() => doMountSpecialWindow(state, manifest, processScope, appWindow))
+        : state.normalMounts!.mountWindow(manifest, processScope, appWindow),
     getInstanceWindow: (appId, instanceKey) => getInstanceWindow(state, appId, instanceKey),
     getSingletonWindow: (appId) => getSingletonWindow(state, appId),
     clearInstanceCache: (appId, instanceKey) => clearInstanceCache(state, appId, instanceKey),
@@ -622,6 +626,10 @@ async function doMountSpecialWindow(
   state: BrowserWindowMountState,
   manifest: WindowManifest,
   processScope: AppProcessScope | null,
+  // A window that already exists (a program's Form, a Window built in code):
+  // its frame options were fixed when it was made, so the manifest's frame
+  // switches do not apply; placement, sheet and document policy do.
+  built?: SemanticWindow,
 ) {
   if (!isSpecialSurface(manifest))
     throw new Error("Special-surface mount cannot admit a normal application window");
@@ -638,58 +646,60 @@ async function doMountSpecialWindow(
     ]);
     if (state.disposed || (processScope && !processScope.current()))
       throw new Error("Window mount ownership became stale");
-    const appWindow = new windowModule.Window({
-      frame: {
-        // `name` is the window's identity attribute (NOT `title` — HTML's
-        // title attribute renders as a native tooltip on every descendant).
-        name: manifest.title,
-        label: manifest.label,
-        labelSuffix: manifest.labelSuffix,
-        group: manifest.group,
-        groupLead: manifest.groupLead,
-        independentClose: manifest.independentClose,
-        mobileClusterSeparator: manifest.mobileClusterSeparator,
-        minId: manifest.minId,
-        dockTo: manifest.dockTo,
-        dockSide: manifest.dockSide,
-        dockAlign: manifest.dockAlign,
-        dockFitHeight: manifest.dockFitHeight,
-        dockFitWidth: manifest.dockFitWidth,
-        noResize: manifest.noResize,
-        resizeY: manifest.resizeY,
-        noClose: manifest.noClose,
-        noMinimize: manifest.noMinimize,
-        noMaximize: manifest.noMaximize,
-        noCollapse: manifest.noCollapse,
-        noTitlebar: manifest.noTitlebar,
-        dragAnywhere: manifest.dragAnywhere,
-        noActivate: manifest.noActivate,
-        noTaskButton: manifest.noTaskButton,
-        utility: manifest.utility,
-        compact: manifest.compact,
-        // Closed paper-note chrome intent (Stickies) must
-        // reach the surface at CONSTRUCTION time, not via a post-mount
-        // setAttribute, because the titlebar's compact/accent metrics below are
-        // resolved once when the retained titlebar is built.
-        paper: manifest.paper,
-        sticky: manifest.sticky,
-        alwaysOnTop: manifest.alwaysOnTop,
-        minWidth: manifest.minWidth,
-        minHeight: manifest.minHeight,
-        aspectBody: manifest.aspectBody,
-        // Document-window chrome (file icon + chevron in titlebar, click → menu).
-        // The frame renderer stamps the titlebar shape; the click listener below
-        // bridges into sdk/system/documents.js so the menu can resolve the
-        // current VFS path from win.dataset.instanceKey.
-        document: !!manifest.document,
-        titleMenu: manifest.titleMenu,
-        documentIcon: manifest.document ? manifest.document.fileIcon : undefined,
-        // Mobile chrome mode is a program preference INJECTED into the frame
-        // (#874 W2 — the frame no longer reads `html.mobile` itself).
-        mobile: isMobile(),
-        minimized: manifest.minimized,
-      },
-    });
+    const appWindow =
+      built ??
+      new windowModule.Window({
+        frame: {
+          // `name` is the window's identity attribute (NOT `title` — HTML's
+          // title attribute renders as a native tooltip on every descendant).
+          name: manifest.title,
+          label: manifest.label,
+          labelSuffix: manifest.labelSuffix,
+          group: manifest.group,
+          groupLead: manifest.groupLead,
+          independentClose: manifest.independentClose,
+          mobileClusterSeparator: manifest.mobileClusterSeparator,
+          minId: manifest.minId,
+          dockTo: manifest.dockTo,
+          dockSide: manifest.dockSide,
+          dockAlign: manifest.dockAlign,
+          dockFitHeight: manifest.dockFitHeight,
+          dockFitWidth: manifest.dockFitWidth,
+          noResize: manifest.noResize,
+          resizeY: manifest.resizeY,
+          noClose: manifest.noClose,
+          noMinimize: manifest.noMinimize,
+          noMaximize: manifest.noMaximize,
+          noCollapse: manifest.noCollapse,
+          noTitlebar: manifest.noTitlebar,
+          dragAnywhere: manifest.dragAnywhere,
+          noActivate: manifest.noActivate,
+          noTaskButton: manifest.noTaskButton,
+          utility: manifest.utility,
+          compact: manifest.compact,
+          // Closed paper-note chrome intent (Stickies) must
+          // reach the surface at CONSTRUCTION time, not via a post-mount
+          // setAttribute, because the titlebar's compact/accent metrics below are
+          // resolved once when the retained titlebar is built.
+          paper: manifest.paper,
+          sticky: manifest.sticky,
+          alwaysOnTop: manifest.alwaysOnTop,
+          minWidth: manifest.minWidth,
+          minHeight: manifest.minHeight,
+          aspectBody: manifest.aspectBody,
+          // Document-window chrome (file icon + chevron in titlebar, click → menu).
+          // The frame renderer stamps the titlebar shape; the click listener below
+          // bridges into sdk/system/documents.js so the menu can resolve the
+          // current VFS path from win.dataset.instanceKey.
+          document: !!manifest.document,
+          titleMenu: manifest.titleMenu,
+          documentIcon: manifest.document ? manifest.document.fileIcon : undefined,
+          // Mobile chrome mode is a program preference INJECTED into the frame
+          // (#874 W2 — the frame no longer reads `html.mobile` itself).
+          mobile: isMobile(),
+          minimized: manifest.minimized,
+        },
+      });
     mountedWindow = appWindow;
     const rawBody = typeof manifest.body === "function" ? manifest.body() : manifest.body;
     const resolvedBody =

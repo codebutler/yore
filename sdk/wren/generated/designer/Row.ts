@@ -18,6 +18,11 @@ export const RowDesign: DesignerControl = {
     height: 10,
   },
   container: "flow",
+  flow: {
+    direction: "row",
+    own: false,
+  },
+  slots: [],
   rows: [
     {
       key: "items",

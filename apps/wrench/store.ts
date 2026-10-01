@@ -876,7 +876,12 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     const list = next.controls.map((control) => {
       const parent = parents.get(control.id) ?? undefined;
       const container = isContainerType(control.type);
-      const flow = flowOfControl(control) ?? undefined;
+      // A Toolbar lays its controls out itself: the designer gives its
+      // widget as the slot they flow in (view.ts), not a flow box of its own.
+      const flow = controlShape(control.type).ownFlow
+        ? undefined
+        : (flowOfControl(control) ?? undefined);
+      const slot = parent === undefined ? undefined : (control.slot ?? undefined);
       const sizing = modesOf(control.props);
       // Every control can be sized by hand: a handle makes its axis Fixed.
       const resizable = true;
@@ -896,6 +901,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
           locked: isLocked(next, control),
           hidden: control.hidden === true,
           ...(parent ? { parent } : {}),
+          ...(slot !== undefined ? { slot } : {}),
           ...(container ? { container } : {}),
           ...(flow ? { flow } : {}),
           sizing,
@@ -910,6 +916,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         item.locked = isLocked(next, control);
         item.hidden = control.hidden === true;
         item.parent = parent;
+        item.slot = slot;
         item.flow = flow;
         item.sizing = sizing;
         item.resizable = resizable;
@@ -1214,6 +1221,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       if (change.type === "create") {
         const added = addControl(current, change.token, {
           parent: change.parent ?? null,
+          ...(change.slot !== undefined ? { slot: change.slot } : {}),
           // A click places it at its type's size (a UserControl's is its
           // surface's, which only the registry knows).
           rect: change.dragged
@@ -1245,6 +1253,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
                 change.parent,
                 positions ? 0 : change.dx,
                 positions ? 0 : change.dy,
+                change.slot,
               )
             : moveControls(current, change.ids, change.dx, change.dy);
         // Out of a Row/Column: where each was laid out, in the new frame.

@@ -18,6 +18,8 @@ export const ArticleDesign: DesignerControl = {
     height: 30,
   },
   container: "place",
+  flow: null,
+  slots: [],
   rows: [
     {
       key: "allowDrop",

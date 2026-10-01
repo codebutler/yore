@@ -109,6 +109,7 @@ import {
   GRID,
   USER_CONTROL_MIN,
   controlById,
+  flowOfControl,
   type OutlineEntry,
 } from "../../sdk/wren/runtime/form-model.ts";
 import { formFrameLook } from "../../sdk/wren/runtime/form-chrome.ts";
@@ -1340,6 +1341,14 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           for (const [key, value] of Object.entries(control.props)) instance.set(key, value);
         });
         surface.itemContent(item.id, instance.widget);
+        // Its slots (a SplitView's panes) hold the controls placed in them;
+        // a Toolbar lays its controls out itself, in its own widget.
+        for (const { name } of kind.slots ?? []) {
+          const box = instance.slot?.(name);
+          if (box) surface.itemSlot(item.id, name, box);
+        }
+        if (kind.ownFlow)
+          surface.itemSlot(item.id, "", instance.widget, flowOfControl(item.control) ?? undefined);
       })
       .bindDesignItems(form.items)
       .onChange((change) => form.applyChange(change))

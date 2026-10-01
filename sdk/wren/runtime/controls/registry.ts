@@ -7,7 +7,7 @@
 
 import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
 import { Menu } from "../../generated/gui/toolkit/Menu.ts";
-import type { ControlType } from "./types.ts";
+import type { ControlSlot, ControlType } from "./types.ts";
 import { Label, warningColor } from "../../../gui/toolkit.ts";
 import { widgetControlType } from "./widget-control.ts";
 
@@ -80,12 +80,17 @@ export interface ControlShape {
   readonly minSize: { readonly width: number; readonly height: number };
   readonly container: boolean;
   readonly flow?: "row" | "column";
+  /** It lays its flowed children out itself (a Toolbar). */
+  readonly ownFlow?: boolean;
+  /** Its named child containers, in order (none: it is the one container). */
+  readonly slots: readonly ControlSlot[];
 }
 
 const OTHER_SHAPE = {
   defaultSize: { width: 120, height: 60 },
   minSize: { width: 16, height: 16 },
   container: false,
+  slots: [],
 } as const;
 
 export function controlShape(type: string): ControlShape {
@@ -98,6 +103,8 @@ export function controlShape(type: string): ControlShape {
     minSize: builtin.minSize,
     container: builtin.container === true,
     ...(builtin.flow ? { flow: builtin.flow } : {}),
+    ...(builtin.ownFlow ? { ownFlow: true } : {}),
+    slots: builtin.slots ?? [],
   };
 }
 

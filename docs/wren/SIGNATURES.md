@@ -1016,6 +1016,7 @@ One item on a design surface: where it is and how it may be edited.
 - `locked` — `locked as Bool or Null`. Selectable but never moved or resized.
 - `hidden` — `hidden as Bool or Null`. Not drawn, not hit and never edited on the surface, yet it may stay in the selection: another view (an outline) can still select it.
 - `parent` — `parent as String or Null`. The container item this one sits in. Its x/y are then relative to that item's top-left, it is drawn inside it (clipped to it), and it moves and hides with it. A missing, unknown or cyclic parent means the surface.
+- `slot` — `slot as String or Null`. Which of its container's named child containers it sits in (`itemSlot`: a split's pane); x/y are then in that slot's frame. A slot the container has not registered means its first.
 - `container` — `container as Bool or Null`. Items can be drawn into this one and dropped onto it (a frame).
 - `flow` — `flow as DesignFlow or Null`. A container whose children FLOW (a row or column box) instead of sitting at their x/y. Needs `container`.
 - `sizing` — `sizing as DesignSizing or Null`. How each axis is sized (sdk/gui/sizing.ts): Fixed uses width/height; Hug is the content's size, measured; Fill takes its flow container's space (a share along the flow, stretched across it). A positioned item that Fills has its stretched rectangle as width/height already — its host keeps the margins. Absent = Fixed on both axes.
@@ -1041,6 +1042,7 @@ Geometry is in the frame of the item's parent (the surface when it has none). A 
 - `token` — `token as String or Null`. The create tool's token (what to make).
 - `dragged` — `dragged as Bool or Null`. Drawn by a drag (false: a click, the default size).
 - `parent` — `parent as String or Null`. The container it lands in (null: the surface); absent when it stays where it is.
+- `slot` — `slot as String or Null`. The container's slot it lands in, when the container has slots.
 - `index` — `index as Num or Null`. Its place among a flow container's children.
 - `x` — `x as Num or Null`. The left edge.
 - `y` — `y as Num or Null`. The top edge.
@@ -4729,6 +4731,8 @@ An artboard of real widgets, one per item, that the user selects, moves, resizes
 - `getDesignItems()` → `gui/tools.DesignSurface.getDesignItems` — `getDesignItems() as List(of DesignItem)`. The items shown.
 - `bindDesignItems(_)` (Wren) — `bindDesignItems(signal as Signal(of List(of DesignItem)) or Computed(of List(of DesignItem)) or (Fn() as List(of DesignItem)))`. Follows a signal of the items (see `designItems`).
 - `itemContent(_,_)` → `gui/tools.DesignSurface.itemContent` — `itemContent(id as String, widget as Widget)`. The widget of item `id` (the answer to `onItemNeeded`), replacing the one it had. It fills the item's rectangle.
+- `itemSlot(_,_,_)` → `gui/tools.DesignSurface.itemSlot` — `itemSlot(id as String, name as String, widget as Widget)`. Makes `widget`, a part of item `id`'s content (a split's pane), the container its children with `slot: name` sit in: they are drawn inside it, their x/y in its frame, and a create or move dropped over it lands there (the change carries `slot`). `flow` says the widget lays them out itself (a toolbar), for the drop's insertion line. A child whose slot was not given sits in the item's first. `itemContent` clears an item's slots: give them again for the new content.
+- `itemSlot(_,_,_,_)` → `gui/tools.DesignSurface.itemSlot` — `itemSlot(id as String, name as String, widget as Widget, flow as DesignFlow)`. Makes `widget`, a part of item `id`'s content (a split's pane), the container its children with `slot: name` sit in: they are drawn inside it, their x/y in its frame, and a create or move dropped over it lands there (the change carries `slot`). `flow` says the widget lays them out itself (a toolbar), for the drop's insertion line. A child whose slot was not given sits in the item's first. `itemContent` clears an item's slots: give them again for the new content.
 - `selection(_)` → `gui/tools.DesignSurface.selection` — `selection(ids as List(of String))`. Selects the items with these ids (without reporting it).
 - `getSelection()` → `gui/tools.DesignSurface.getSelection` — `getSelection() as List(of String)`. The selected items' ids, in picking order.
 - `bindSelection(_)` (Wren) — `bindSelection(signal as Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))`. Follows a signal of the selection (see `selection`). Pair it with `onSelectionChange` to keep the signal following the user.

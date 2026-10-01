@@ -46,6 +46,11 @@ class DesignItem(of T as DesignSurface) {
   // hides with it. A missing, unknown or cyclic parent means the surface.
   parent as String or Null
 
+  // Which of its container's named child containers it sits in (`itemSlot`: a
+  // split's pane); x/y are then in that slot's frame. A slot the container
+  // has not registered means its first.
+  slot as String or Null
+
   // Items can be drawn into this one and dropped onto it (a frame).
   container as Bool or Null
 
@@ -108,6 +113,9 @@ class DesignChange(of T as DesignSurface) {
   // The container it lands in (null: the surface); absent when it stays where
   // it is.
   parent as String or Null
+
+  // The container's slot it lands in, when the container has slots.
+  slot as String or Null
 
   // Its place among a flow container's children.
   index as Num or Null

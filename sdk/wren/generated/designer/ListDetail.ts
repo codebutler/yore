@@ -17,7 +17,26 @@ export const ListDetailDesign: DesignerControl = {
     width: 60,
     height: 40,
   },
-  container: null,
+  container: "place",
+  flow: null,
+  slots: [
+    {
+      name: "list",
+      label: "List",
+      via: {
+        kind: "constructor",
+        index: 0,
+      },
+    },
+    {
+      name: "detail",
+      label: "Detail",
+      via: {
+        kind: "constructor",
+        index: 1,
+      },
+    },
+  ],
   rows: [
     {
       key: "allowDrop",

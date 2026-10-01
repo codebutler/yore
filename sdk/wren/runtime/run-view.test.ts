@@ -135,3 +135,72 @@ describe("run view placement", () => {
     mounted.dispose();
   });
 });
+
+describe("run view slots and own flow", () => {
+  function slotForm() {
+    let doc = blankForm();
+    doc = addControl(doc, "SplitView", {
+      rect: { x: 0, y: 0, width: 300, height: 200 },
+      id: "c_split",
+    }).doc;
+    doc = addControl(doc, "Button", {
+      rect: { x: 4, y: 4, width: 60, height: 24 },
+      id: "c_a",
+      parent: "c_split",
+    }).doc;
+    doc = addControl(doc, "Label", {
+      rect: { x: 8, y: 8, width: 60, height: 16 },
+      id: "c_b",
+      parent: "c_split",
+      slot: "b",
+    }).doc;
+    doc = addControl(doc, "Toolbar", {
+      rect: { x: 0, y: 200, width: 300, height: 30 },
+      id: "c_bar",
+    }).doc;
+    doc = addControl(doc, "ToolButton", {
+      rect: { x: 0, y: 0, width: 24, height: 22 },
+      id: "c_tool",
+      parent: "c_bar",
+    }).doc;
+    return doc;
+  }
+
+  test("a control goes in its slot's container; the first slot by default", () => {
+    const doc = slotForm();
+    expect(doc.controls.find((c) => c.id === "c_a")!.slot).toBe("a");
+    const view = buildRunView(BUILTIN_CONTROLS, doc);
+    const split = view.controls.get("c_split")!.instance;
+    expect(view.controls.get("c_a")!.instance.widget.parent).toBe(split.slot!("a"));
+    expect(view.controls.get("c_b")!.instance.widget.parent).toBe(split.slot!("b"));
+    expect(split.slot!("a")!.parent).toBe(split.widget);
+  });
+
+  test("a Toolbar's controls flow in the Toolbar, which keeps its own layout", () => {
+    const view = buildRunView(BUILTIN_CONTROLS, slotForm());
+    const bar = view.controls.get("c_bar")!.instance.widget;
+    expect(view.controls.get("c_tool")!.instance.widget.parent).toBe(bar);
+    expect(view.controls.get("c_tool")!.instance.widget.state.layout.position).toBe("relative");
+    // No Row/Column gap or padding written over the Toolbar's own.
+    expect(bar.state.layout.gap).toBeUndefined();
+  });
+
+  test("a control in a slot anchors to the slot's size as its layout reports it", () => {
+    let doc = slotForm();
+    doc = {
+      ...doc,
+      controls: doc.controls.map((c) =>
+        c.id === "c_b" ? { ...c, props: { ...c.props, anchor: "top right" } } : c,
+      ),
+    };
+    const view = buildRunView(BUILTIN_CONTROLS, doc);
+    const renderer = new LayoutRenderer();
+    const content = view.form.parent!.parent!;
+    const mounted = content.mount(renderer, "test");
+    const pane = view.controls.get("c_split")!.instance.slot!("b")!;
+    renderer.emit({ type: "resize", id: pane.id, width: 150, height: 200 });
+    renderer.emit({ type: "resize", id: pane.id, width: 200, height: 200 });
+    expect(view.controls.get("c_b")!.rect.x).toBe(58);
+    mounted.dispose();
+  });
+});

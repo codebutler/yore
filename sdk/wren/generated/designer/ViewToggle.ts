@@ -18,6 +18,8 @@ export const ViewToggleDesign: DesignerControl = {
     height: 18,
   },
   container: null,
+  flow: null,
+  slots: [],
   rows: [
     {
       key: "allowDrop",

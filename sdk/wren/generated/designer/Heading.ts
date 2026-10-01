@@ -18,6 +18,8 @@ export const HeadingDesign: DesignerControl = {
     height: 14,
   },
   container: null,
+  flow: null,
+  slots: [],
   rows: [
     {
       key: "allowDrop",

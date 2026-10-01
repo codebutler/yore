@@ -793,3 +793,151 @@ test("items shown before onItemNeeded is given are asked after the turn", async 
   expect(asked).toEqual(["a"]);
   expect(surface.childNodes[1].childNodes[0].childNodes.length).toBe(1);
 });
+
+describe("slots", () => {
+  class LayoutRenderer extends RecordingRenderer {
+    readonly rects = new Map<
+      number,
+      { left: number; top: number; width: number; height: number }
+    >();
+    override command(
+      tree: Parameters<RecordingRenderer["command"]>[0],
+      command: Parameters<RecordingRenderer["command"]>[1],
+    ) {
+      if (command.type === "measure" && this.rects.has(command.id)) {
+        const r = this.rects.get(command.id)!;
+        return {
+          type: "rect" as const,
+          rect: { ...r, right: r.left + r.width, bottom: r.top + r.height },
+        };
+      }
+      return super.command(tree, command);
+    }
+  }
+  // A split at 10,10 200×100: pane a its left 80, pane b the rest.
+  const split = { id: "split", x: 10, y: 10, width: 200, height: 100, container: true };
+  function slotSetup() {
+    const items = signal<readonly DesignItem[]>([
+      { ...split },
+      { id: "c1", x: 5, y: 5, width: 30, height: 20, parent: "split", slot: "a" },
+      { id: "c2", x: 5, y: 5, width: 30, height: 20, parent: "split", slot: "b" },
+      { id: "c3", x: 40, y: 40, width: 30, height: 20, parent: "split" },
+    ]);
+    const selection = signal<string[]>([]);
+    const tool = signal<DesignTool>({ kind: "pointer" });
+    const changes: DesignChange[] = [];
+    const surface = new DesignSurface();
+    const panes = { a: new Box().relative(), b: new Box().relative() };
+    surface
+      .bindSurfaceSize(signal({ width: 300, height: 200 }))
+      .grid(1)
+      .bindSelection(selection)
+      .onSelectionChange((ids) => selection.set([...ids]))
+      .bindTool(tool)
+      .onItemNeeded((item) => {
+        if (item.id !== "split") return surface.itemContent(item.id, new Button(item.id));
+        surface.itemContent("split", new Box().children([panes.a, panes.b]));
+        surface.itemSlot("split", "a", panes.a).itemSlot("split", "b", panes.b);
+      })
+      .bindDesignItems(items)
+      .onChange((change) => changes.push(change));
+    const renderer = new LayoutRenderer();
+    const mounted = surface.mount(renderer, "test");
+    renderer.rects.set(surface.id, { left: 0, top: 0, width: 300, height: 200 });
+    renderer.rects.set(surface.childNodes[1].id, { left: 0, top: 0, width: 300, height: 200 });
+    const splitWrapper = surface.childNodes[1].childNodes[0];
+    renderer.rects.set(splitWrapper.id, { left: 10, top: 10, width: 200, height: 100 });
+    renderer.rects.set(panes.a.id, { left: 10, top: 10, width: 80, height: 100 });
+    renderer.rects.set(panes.b.id, { left: 90, top: 10, width: 120, height: 100 });
+    const capture = surface.childNodes[3];
+    const pointer = (phase: "down" | "move" | "up", x: number, y: number) =>
+      renderer.emit({
+        type: "pointer",
+        id: capture.id,
+        phase,
+        pointerId: 1,
+        pointerType: "mouse",
+        primary: true,
+        button: 0,
+        buttons: phase === "up" ? 0 : 1,
+        clientX: x,
+        clientY: y,
+        pressure: 0.5,
+        bounds: { left: 0, top: 0, width: 300, height: 200, right: 300, bottom: 200 },
+        modifiers: { ctrl: false, meta: false, shift: false, alt: false },
+      });
+    return { items, selection, tool, changes, surface, panes, pointer, mounted };
+  }
+
+  test("children sit in their slot's widget; an unknown slot is the first", async () => {
+    const s = slotSetup();
+    await Promise.resolve();
+    expect(s.panes.a.childNodes.length).toBe(2);
+    expect(s.panes.b.childNodes.length).toBe(1);
+    expect(s.panes.a.childNodes[0]!.state.layout.left).toEqual({ unit: "px", value: 5 });
+    expect(s.surface.placed().find((i) => i.id === "c2")).toMatchObject({
+      parent: "split",
+      slot: "b",
+    });
+    expect(s.surface.placed().some((i) => i.id.includes("slot:"))).toBe(false);
+    s.mounted.dispose();
+  });
+
+  test("a click in a pane selects its child, or the split between children", async () => {
+    const s = slotSetup();
+    await Promise.resolve();
+    // c2 sits at 5,5 in pane b (90,10): surface 95..125, 15..35.
+    s.pointer("down", 100, 20);
+    s.pointer("up", 100, 20);
+    expect(s.selection.get()).toEqual(["c2"]);
+    s.pointer("down", 150, 80);
+    s.pointer("up", 150, 80);
+    expect(s.selection.get()).toEqual(["split"]);
+    s.mounted.dispose();
+  });
+
+  test("a create drawn in a pane lands in that slot, in its frame", async () => {
+    const s = slotSetup();
+    await Promise.resolve();
+    s.tool.set({ kind: "create", token: "control" });
+    s.pointer("down", 150, 60);
+    s.pointer("move", 190, 90);
+    s.pointer("up", 190, 90);
+    expect(s.changes.at(-1)).toMatchObject({
+      type: "create",
+      parent: "split",
+      slot: "b",
+      x: 60,
+      y: 50,
+    });
+    s.mounted.dispose();
+  });
+
+  test("a move from one pane to the other carries the slot", async () => {
+    const s = slotSetup();
+    await Promise.resolve();
+    // c1 at 5,5 in pane a: surface 15..45, 15..35.
+    s.pointer("down", 20, 20);
+    s.pointer("move", 150, 60);
+    s.pointer("up", 150, 60);
+    expect(s.changes.at(-1)).toMatchObject({
+      type: "move",
+      ids: ["c1"],
+      parent: "split",
+      slot: "b",
+    });
+    s.mounted.dispose();
+  });
+
+  test("new content keeps the children alive until its slots are given", async () => {
+    const s = slotSetup();
+    await Promise.resolve();
+    const child = s.panes.a.childNodes[0]!;
+    const next = new Box().relative();
+    s.surface.itemContent("split", new Box().child(next));
+    expect(child.lifecycle).not.toBe("disposed");
+    s.surface.itemSlot("split", "a", next);
+    expect(next.childNodes).toContain(child);
+    s.mounted.dispose();
+  });
+});

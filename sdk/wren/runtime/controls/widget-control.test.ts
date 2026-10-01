@@ -153,3 +153,29 @@ describe("every public widget is a Toolbox control", () => {
     }
   });
 });
+
+describe("slots (@wren-slot)", () => {
+  test("every slot is a container inside its control's widget, in both modes", () => {
+    const slotted = CONTROL_TYPES.filter((k) => k.slots?.length);
+    expect(slotted.map((k) => k.type).sort()).toEqual(["Artboard", "ListDetail", "SplitView"]);
+    for (const kind of slotted)
+      for (const mode of ["design", "run"] as const) {
+        const instance = kind.build(mode, kind.defaultProps("x"));
+        for (const { name } of kind.slots!) {
+          const box = instance.slot?.(name);
+          expect(box, `${kind.type}.${name}`).toBeTruthy();
+          let up = box!.parent;
+          while (up && up !== instance.widget) up = up.parent;
+          expect(up, `${kind.type}.${name} is inside the widget`).toBe(instance.widget);
+        }
+        expect(instance.slot?.("nowhere")).toBeNull();
+        instance.dispose();
+      }
+  });
+
+  test("a container whose widget lays out its own children says so", () => {
+    const own = CONTROL_TYPES.filter((k) => k.ownFlow).map((k) => k.type);
+    expect(own.sort()).toEqual(["StatusBar", "Toolbar"]);
+    for (const type of own) expect(CONTROL_TYPES.find((k) => k.type === type)!.flow).toBe("row");
+  });
+});

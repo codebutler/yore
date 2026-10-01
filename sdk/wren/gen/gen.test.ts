@@ -125,6 +125,26 @@ describe("tags", () => {
     );
   });
 
+  test("@wren-slot names a Widget parameter's slot, with a label", () => {
+    const { tags, errors } = readTags(
+      [tag("wren-slot", "paneA a First pane"), tag("wren-slot", "paneB b")],
+      "member",
+      "sdk/x.ts: Split constructor",
+    );
+    expect(errors).toEqual([]);
+    expect(tags.slots).toEqual([
+      { param: "paneA", name: "a", label: "First pane" },
+      { param: "paneB", name: "b", label: "B" },
+    ]);
+    expect(readTags([tag("wren-slot", "paneA")], "member", "sdk/x.ts: f").errors[0]).toContain(
+      "takes a parameter's name, the slot's name and a label",
+    );
+    expect(
+      readTags([tag("wren-slot", "x a"), tag("wren-slot", "y a")], "member", "sdk/x.ts: f")
+        .errors[0],
+    ).toContain('names the slot "a" twice');
+  });
+
   test("@wren-tray marks a class for the component tray", () => {
     const { tags, errors } = readTags([tag("wren-tray")], "class", "sdk/x.ts: Signal");
     expect(errors).toEqual([]);

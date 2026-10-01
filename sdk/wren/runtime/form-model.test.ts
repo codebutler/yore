@@ -1079,3 +1079,41 @@ describe("shared handlers", () => {
     expect(() => parseForm(writeYaml(bad))).toThrow("method name");
   });
 });
+
+describe("slots (@wren-slot)", () => {
+  function split() {
+    let doc = blankForm();
+    doc = addControl(doc, "SplitView", {
+      rect: { x: 0, y: 0, width: 300, height: 200 },
+      id: "s",
+    }).doc;
+    doc = addControl(doc, "Button", { rect: { x: 4, y: 4 }, id: "a", parent: "s" }).doc;
+    doc = addControl(doc, "Button", { rect: { x: 4, y: 4 }, id: "b", parent: "s", slot: "b" }).doc;
+    return doc;
+  }
+
+  test("a control drawn into a container with slots sits in one: the first by default", () => {
+    const doc = split();
+    expect(controlById(doc, "a")!.slot).toBe("a");
+    expect(controlById(doc, "b")!.slot).toBe("b");
+  });
+
+  test("the slot is saved and read back; one the container lacks is its first", () => {
+    const doc = split();
+    expect(parseForm(serializeForm(doc)).controls.map((c) => c.slot)).toEqual([
+      undefined,
+      "a",
+      "b",
+    ]);
+    const bad = serializeForm(doc).replace("slot: b", "slot: nowhere");
+    expect(controlById(parseForm(bad), "b")!.slot).toBe("a");
+  });
+
+  test("moving to the other slot, or out of the container, rewrites the slot", () => {
+    const doc = reparentControls(split(), ["a"], "s", 0, 0, "b");
+    expect(controlById(doc, "a")!.slot).toBe("b");
+    const out = reparentControls(doc, ["a"], null);
+    expect(controlById(out, "a")!.slot).toBeUndefined();
+    expect(controlById(out, "a")!.parent).toBeUndefined();
+  });
+});

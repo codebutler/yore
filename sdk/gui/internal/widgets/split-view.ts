@@ -94,7 +94,12 @@ export class SplitView extends Box {
   #currentPx: number | null = null;
   #currentRatio = 0.5;
 
-  /** Makes a split of two panes (empty boxes when none are given). */
+  /**
+   * Makes a split of two panes (empty boxes when none are given).
+   *
+   * @wren-slot paneA a First pane
+   * @wren-slot paneB b Second pane
+   */
   constructor(paneA: Widget = new Box(), paneB: Widget = new Box(), opts: SplitViewOptions = {}) {
     super();
     this.paneA = paneA;

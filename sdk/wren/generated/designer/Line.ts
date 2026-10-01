@@ -18,6 +18,8 @@ export const LineDesign: DesignerControl = {
     height: 2,
   },
   container: null,
+  flow: null,
+  slots: [],
   rows: [
     {
       key: "allowDrop",

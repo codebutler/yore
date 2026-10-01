@@ -26,6 +26,13 @@ export type CallbackLifetime =
   | { readonly kind: "held" }
   | { readonly kind: "member"; readonly member: string };
 
+/** One `@wren-slot`: the Widget parameter, the slot's name, its label. */
+export interface TagSlot {
+  readonly param: string;
+  readonly name: string;
+  readonly label: string;
+}
+
 /** Everything the tags on one declaration say. */
 export interface Tags {
   /** `@wren-service [Name]` (module): the module is generated; its exported
@@ -63,7 +70,10 @@ export interface Tags {
   /** `@wren-category <Name>`: the Toolbox group a `@wren-control` sits in. */
   readonly category?: string;
   readonly container?: string;
-  readonly slot?: string;
+  /** `@wren-slot <param> <name> [Label…]` (a constructor or a one-widget
+   *  setter): the parameter is a named child container a designer fills
+   *  (SplitView's panes, Artboard's surface). */
+  readonly slots: readonly TagSlot[];
   readonly design?: string;
   readonly default?: string;
   /** `@wren-tray`: a non-visual class Wrench's designer shows in its
@@ -99,7 +109,7 @@ export const TAG_VOCABULARY: Readonly<Record<string, TagSpec>> = {
   "wren-control": { sites: ["class"], arg: "text" },
   "wren-category": { sites: ["class"], arg: "text" },
   "wren-container": { sites: ["class"], arg: "text" },
-  "wren-slot": { sites: ["member"], arg: "text" },
+  "wren-slot": { sites: ["member"], arg: "param-text" },
   "wren-design": { sites: ["member"], arg: "text" },
   "wren-default": { sites: ["member"], arg: "text" },
   "wren-tray": { sites: ["class"], arg: "none" },
@@ -124,6 +134,7 @@ export function readTags(
   const intParams = new Set<string>();
   const textParams = new Set<string>();
   const callbacks = new Map<string, CallbackLifetime>();
+  const slots: TagSlot[] = [];
   const t: {
     -readonly [K in keyof Tags]?: Tags[K];
   } = {};
@@ -201,6 +212,20 @@ export function readTags(
         );
         break;
       }
+      case "wren-slot": {
+        if (words.length < 2 || !IDENT.test(words[0]!) || !IDENT.test(words[1]!)) {
+          fail(`takes a parameter's name, the slot's name and a label, got "${text}".`);
+          break;
+        }
+        const slotName = words[1]!;
+        if (slots.some((s) => s.name === slotName)) fail(`names the slot "${slotName}" twice.`);
+        slots.push({
+          param: words[0]!,
+          name: slotName,
+          label: words.slice(2).join(" ") || slotName[0]!.toUpperCase() + slotName.slice(1),
+        });
+        break;
+      }
       case "wren-event": {
         const w = word();
         if (w) t.event = w;
@@ -230,19 +255,10 @@ export function readTags(
       case "wren-control":
       case "wren-category":
       case "wren-container":
-      case "wren-slot":
       case "wren-design":
       case "wren-default":
-        t[
-          name.slice(5) as
-            | "reads"
-            | "control"
-            | "category"
-            | "container"
-            | "slot"
-            | "design"
-            | "default"
-        ] = text;
+        t[name.slice(5) as "reads" | "control" | "category" | "container" | "design" | "default"] =
+          text;
         break;
     }
   }
@@ -264,6 +280,7 @@ export function readTags(
       text: t.text ?? false,
       textParams,
       callbacks,
+      slots,
       nowait: t.nowait ?? false,
       local: t.local ?? false,
       tray: t.tray ?? false,

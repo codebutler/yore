@@ -18,6 +18,8 @@ export const LabelDesign: DesignerControl = {
     height: 10,
   },
   container: null,
+  flow: null,
+  slots: [],
   rows: [
     {
       key: "textAlign",

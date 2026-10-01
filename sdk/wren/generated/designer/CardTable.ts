@@ -18,6 +18,8 @@ export const CardTableDesign: DesignerControl = {
     height: 150,
   },
   container: null,
+  flow: null,
+  slots: [],
   rows: [
     {
       key: "allowDrop",

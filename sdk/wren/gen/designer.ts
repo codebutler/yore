@@ -272,7 +272,9 @@ export async function probeDesigner(
         icon,
         size: size(tag.get("size"), { width: 100, height: 30 }),
         min: size(tag.get("min"), { width: 8, height: 8 }),
-        container: c.control.container ?? null,
+        container: c.control.container ?? (c.control.slots?.length ? "place" : null),
+        flow: c.control.flow ?? null,
+        slots: c.control.slots ?? [],
         rows: withDefaults,
         events,
       });

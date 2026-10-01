@@ -164,9 +164,13 @@ export class Artboard extends Box {
     });
   }
 
-  /** The fixed-size work surface. Its box is the bound size (plus any
-   *  `bindSurfaceInsets` decoration); content that positions itself
-   *  absolutely resolves against it. */
+  /**
+   * The fixed-size work surface. Its box is the bound size (plus any
+   * `bindSurfaceInsets` decoration); content that positions itself
+   * absolutely resolves against it.
+   *
+   * @wren-slot widget surface Surface
+   */
   surface(widget: Widget): this {
     this.#stage.child(widget);
     return this;

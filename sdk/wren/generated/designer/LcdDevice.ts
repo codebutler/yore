@@ -18,6 +18,8 @@ export const LcdDeviceDesign: DesignerControl = {
     height: 180,
   },
   container: null,
+  flow: null,
+  slots: [],
   rows: [
     {
       key: "allowDrop",

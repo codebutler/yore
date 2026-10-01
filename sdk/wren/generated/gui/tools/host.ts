@@ -483,6 +483,9 @@ export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.Des
       itemContent: (a, _c) => {
         o.itemContent(a.id, wrapWidget.unwrap(a.widget));
       },
+      itemSlot: (a, _c) => {
+        o.itemSlot(a.id, a.name, wrapWidget.unwrap(a.widget), compact(a.flow));
+      },
       selection: (a, _c) => {
         o.selection([...a.ids]);
       },
@@ -522,6 +525,7 @@ export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.Des
               locked: nul(p0.locked),
               hidden: nul(p0.hidden),
               parent: nul(p0.parent),
+              slot: nul(p0.slot),
               container: nul(p0.container),
               flow: nul(p0.flow),
               sizing: nul(p0.sizing),
@@ -546,6 +550,7 @@ export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.Des
               token: nul((p0 as unknown as Readonly<Record<string, never>>).token),
               dragged: nul((p0 as unknown as Readonly<Record<string, never>>).dragged),
               parent: nul((p0 as unknown as Readonly<Record<string, never>>).parent),
+              slot: nul((p0 as unknown as Readonly<Record<string, never>>).slot),
               index: nul((p0 as unknown as Readonly<Record<string, never>>).index),
               x: nul((p0 as unknown as Readonly<Record<string, never>>).x),
               y: nul((p0 as unknown as Readonly<Record<string, never>>).y),

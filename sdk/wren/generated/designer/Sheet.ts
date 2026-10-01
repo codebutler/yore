@@ -18,6 +18,8 @@ export const SheetDesign: DesignerControl = {
     height: 60,
   },
   container: null,
+  flow: null,
+  slots: [],
   rows: [
     {
       key: "allowDrop",

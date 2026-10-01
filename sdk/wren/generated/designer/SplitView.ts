@@ -17,7 +17,26 @@ export const SplitViewDesign: DesignerControl = {
     width: 60,
     height: 40,
   },
-  container: null,
+  container: "place",
+  flow: null,
+  slots: [
+    {
+      name: "a",
+      label: "First pane",
+      via: {
+        kind: "constructor",
+        index: 0,
+      },
+    },
+    {
+      name: "b",
+      label: "Second pane",
+      via: {
+        kind: "constructor",
+        index: 1,
+      },
+    },
+  ],
   rows: [
     {
       key: "allowDrop",

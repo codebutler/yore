@@ -18,6 +18,8 @@ export const ListBoxDesign: DesignerControl = {
     height: 24,
   },
   container: null,
+  flow: null,
+  slots: [],
   rows: [
     {
       key: "allowDrop",

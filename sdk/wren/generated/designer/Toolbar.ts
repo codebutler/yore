@@ -17,7 +17,12 @@ export const ToolbarDesign: DesignerControl = {
     width: 40,
     height: 20,
   },
-  container: "place",
+  container: "flow",
+  flow: {
+    direction: "row",
+    own: true,
+  },
+  slots: [],
   rows: [
     {
       key: "allowDrop",

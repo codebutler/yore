@@ -18,6 +18,8 @@ export const SlideDesign: DesignerControl = {
     height: 50,
   },
   container: null,
+  flow: null,
+  slots: [],
   rows: [
     {
       key: "allowDrop",

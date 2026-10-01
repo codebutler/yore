@@ -53,6 +53,26 @@ export interface DesignEvent {
   readonly sample: string;
 }
 
+/** A named child container a control holds (SplitView's panes): the
+ *  designer fills it with a fresh container, and the form's controls go in
+ *  it. `via` says how the widget takes it: a constructor argument (by
+ *  position) or a fluent setter of one widget. */
+export interface DesignSlot {
+  readonly name: string;
+  readonly label: string;
+  readonly via:
+    | { readonly kind: "constructor"; readonly index: number }
+    | { readonly kind: "setter"; readonly member: string };
+}
+
+/** How a flow container lays its children out: along `direction`, by the
+ *  Row's/Column's own properties, or (`own`) by the widget itself (a
+ *  Toolbar's spacing and overflow). */
+export interface DesignFlowKind {
+  readonly direction: "row" | "column";
+  readonly own: boolean;
+}
+
 export interface DesignerControl {
   /** The widget class (`Button`) and its Wren module. */
   readonly widget: string;
@@ -64,6 +84,11 @@ export interface DesignerControl {
   readonly size: { readonly width: number; readonly height: number };
   readonly min: { readonly width: number; readonly height: number };
   readonly container: "place" | "flow" | null;
+  /** A flow container's direction and who lays it out; null otherwise. */
+  readonly flow: DesignFlowKind | null;
+  /** Its named child containers, in declaration order (none: the control
+   *  itself is the one container, when it is one). */
+  readonly slots: readonly DesignSlot[];
   readonly rows: readonly DesignRow[];
   readonly events: readonly DesignEvent[];
 }

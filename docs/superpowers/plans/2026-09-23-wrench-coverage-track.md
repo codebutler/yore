@@ -1658,6 +1658,18 @@ domain widgets whose files G2 (designer tags, `@wren-slot`) and #1253
 (`background`/`foreground`) are rewriting, and `Artboard` needs G2's slot
 capability. They start after G2.
 
+**As built (G7.7, Poster).** No runtime change. Poster's value is the
+poster (`size`, background) and one key per shape (`"s3"`: kind, box,
+colour, `z`), so G7.3 shares it shape by shape. A `Scene` module builds the
+`VectorCanvasState` (artwork, a dashed selection overlay, an open text
+field); dragging only changes the scene and letting go is one Undo step;
+hit-testing asks `measureNode` (the stored box before the first draw). No
+`Artboard` (G7.6): the canvas is placed at the poster's size. **SVG goes out
+through the form, not `Exports`:** `exportSvg` needs a mounted canvas, and
+`Exports.<format>(value)` is a static with no window, so the form's own menu
+row "Save as SVG…" (a document-menu extra row) writes `canvas.exportSvg()`.
+A window-aware export would let the document menu's Export ▸ SVG do it.
+
 **Deliberately not in G7.**
 - `DocumentTabs` (a tabbed multi-document window) is G2 Decision 6: a
   made document app is one window per document here.

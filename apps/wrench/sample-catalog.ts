@@ -270,4 +270,10 @@ export const SAMPLES: readonly SampleEntry[] = [
     description: "Formatted letters: bold, italic, underline and lists, exported as a web page.",
     icon: "article",
   },
+  {
+    file: "poster.wrench",
+    title: "Poster",
+    description: "Shapes and text on a VectorCanvas, dragged into place, saved as SVG.",
+    icon: "shapes",
+  },
 ];

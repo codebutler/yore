@@ -113,10 +113,15 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "gamepad",
   },
   {
+    file: "serpent.wrench",
+    title: "Serpent",
+    description: "A game of snake on the whole desktop: the arrow keys steer, Escape leaves.",
+    icon: "spiral",
+  },
+  {
     file: "life.wrench",
     title: "Life",
-    description:
-      "A wallpaper: the Game of Life behind the windows, walls of living cells.",
+    description: "A wallpaper: the Game of Life behind the windows, walls of living cells.",
     icon: "bug",
   },
   {

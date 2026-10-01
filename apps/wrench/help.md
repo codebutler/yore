@@ -1534,7 +1534,9 @@ app has ever run:
 - **Type**: an **App** shows its forms in windows. A **Game** shows its
   startup form over the whole desktop, taskbar included, until **Escape**
   ends it (the game never sees that Escape); it lists under **Start ▸
-  Games**. A **Wallpaper** or **Screensaver** shows its startup form on the
+  Games**. While it is up the game has the keyboard: every key is its
+  form's **KeyDown** and **KeyUp**, whatever has the focus, except a key
+  typed into a text field. A **Wallpaper** or **Screensaver** shows its startup form on the
   whole desktop too, behind the windows or as the screensaver. The form is
   sized to the desktop, so give its Canvas **Width Sizing** and **Height
   Sizing** of Fill. Run in Wrench always shows the form in a window.
@@ -1543,8 +1545,8 @@ app has ever run:
   of the desktop's grid and `Screen.obstacles()` the rectangles of the
   windows, taskbar and icons standing on it (`import "system/screen" for
   Screen`), for a wallpaper that draws around them. The samples are
-  **Bouncer** (a game), **Life** (a wallpaper) and **Warp** (a
-  screensaver).
+  **Bouncer** and **Serpent** (games), **Life** (a wallpaper) and **Warp**
+  (a screensaver).
 - **Opens types** and **Opens files**: file types (`memo`) and file-name
   extensions (`txt`) the app opens. Double-clicking one, or **Open With**,
   starts the app if it isn't running and hands it the file.
@@ -1732,7 +1734,8 @@ board is Buttons made in code with `Button.new()`, each with its own
 `onClick`; the three level buttons share one handler and are a Group),
 **Bouncing Shapes** (a Canvas animates: Update moves the balls, Paint
 draws them), **Bouncer** (a game: made, it takes the whole desktop until
-Escape), **Life** (a wallpaper: the Game of Life on the desktop's grid,
+Escape), **Serpent** (snake on the whole desktop: its form's KeyDown
+steers), **Life** (a wallpaper: the Game of Life on the desktop's grid,
 its windows walls of living cells), **Warp** (a screensaver of stars), **Oscilloscope** (a Path, a sweep gradient, a blur and dashes
 every frame) and **Sketch Pad** (mouse strokes kept as points, all
 repainted by the Canvas's Paint), **Contacts Library** (a library: a

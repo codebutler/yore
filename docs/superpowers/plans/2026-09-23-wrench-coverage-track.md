@@ -1168,6 +1168,19 @@ the mount before anything is deleted).**
    `registerDynamicApp` row with no code changes, as this plan's survey
    above concludes, or fix the gap if they don't). Sample: **Snake** (game
    kind, Wren) — the CLAUDE.md reference app.
+   **Done (slice 3).** The listings needed no change: a made game lists
+   under Start ▸ Games, a wallpaper in the desktop's Toys menu (the
+   wallpaper picker) and a saver in `eligibleSaverIds()` because the made
+   app's `category` is its kind. What the game needed was the keyboard: a
+   body-mounted layer is no window, so nothing in it has the focus by being
+   shown (asking the kernel to focus the form before the layer is realized
+   is refused, and after it the focus belongs to whatever the user clicked
+   last). So a game's layer owns the keyboard through the broker instead:
+   every key, down and up, goes to `onKey` (its form's KeyDown/KeyUp)
+   whatever has the focus, except Escape (the layer's) and a key typed into
+   a text field. The sample is **Serpent** (a made app's name may not
+   repeat the desktop's Snake): it waits for the first arrow key, so a game
+   never starts before anyone can steer.
 
 **Stage 2 — migrate every existing TypeScript layer onto the same mount, in
 parity-checked batches, each with before/after screenshots from a reference

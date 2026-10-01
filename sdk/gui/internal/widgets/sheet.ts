@@ -187,9 +187,11 @@ export class Sheet extends Widget {
   }
 
   /**
-   * Lets the user edit cells and move images (a read-only sheet only selects).
+   * Lets the user edit cells and move images (a read-only sheet only
+   * selects). A dropped Sheet is editable.
    *
    * @wren-design
+   * @wren-default true
    */
   editable(editable: boolean): this {
     return this.#setState({ editable });

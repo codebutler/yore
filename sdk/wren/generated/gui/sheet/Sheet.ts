@@ -145,7 +145,7 @@ export const Sheet = defineClass("Sheet", {
     }),
     editable: prop(
       t.bool,
-      "Lets the user edit cells and move images (a read-only sheet only selects).",
+      "Lets the user edit cells and move images (a read-only sheet only selects). A dropped Sheet is editable.",
       { wren: { get: "return this.isEditable()", set: "this.editable(value)" } },
     ),
   },
@@ -240,7 +240,7 @@ export const Sheet = defineClass("Sheet", {
     editable: method(
       { editable: t.bool },
       t.void,
-      "Lets the user edit cells and move images (a read-only sheet only selects).",
+      "Lets the user edit cells and move images (a read-only sheet only selects). A dropped Sheet is editable.",
       { fluent: true },
     ),
     isEditable: method({}, t.bool, "Whether the user can edit the sheet."),

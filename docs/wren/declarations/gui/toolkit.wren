@@ -2098,10 +2098,10 @@ class CheckControl is Widget {
 // The base of Input and TextArea: an editable text value, with its editing
 // events.
 class TextControl is Widget {
-  // Sets the text in the field.
+  // Sets the text in the field (a dropped field starts empty).
   value as String
 
-  // Sets the text in the field.
+  // Sets the text in the field (a dropped field starts empty).
   value=(value as String)
 
   // Sets the grey text shown while the field is empty.
@@ -2122,7 +2122,7 @@ class TextControl is Widget {
   // Makes the text read-only (or, given false, editable again).
   readOnly=(value as Bool)
 
-  // Sets the text in the field.
+  // Sets the text in the field (a dropped field starts empty).
   value(value as String) as TextControl
 
   // Sets the text in the field (the same as value).
@@ -2328,6 +2328,12 @@ class ListDetail is SplitView {
 
   // Makes the split of `list` beside `detail`.
   construct new(list as Widget, detail as Widget, opts as ListDetailOptions)
+
+  // The list (under its header, if it has one).
+  list as Widget // read-only
+
+  // The detail (under its header, if it has one).
+  detail as Widget // read-only
 }
 
 // A titled, bordered box that groups related content. `section(icon, title)`

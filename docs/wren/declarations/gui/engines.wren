@@ -182,10 +182,17 @@ class TerminalSurface is Widget {
 }
 
 // The computer's camera, live. `start()` asks the user for the camera and
-// shows what it sees; `stop()` lets it go.
-class CameraSource is Widget {
+// shows what it sees; `stop()` lets it go. Until it runs it can show a note
+// (`empty`).
+class CameraSource is Box {
   // A camera view, not started.
   construct new()
+
+  // The note shown while the camera is not running ("" shows none).
+  empty as String
+
+  // The note shown while the camera is not running ("" shows none).
+  empty=(value as String)
 
   // Starts the camera, asking the user first. Fails with the browser's reason
   // (`NotAllowedError`, `NotFoundError`, `MediaUnsupportedError`…).
@@ -197,6 +204,16 @@ class CameraSource is Widget {
 
   // Stops the camera.
   stop() as CameraSource
+
+  // The note shown while the camera is not running ("" shows none).
+  empty(text as String) as CameraSource
+
+  // The note shown while the camera is not running.
+  getEmpty() as String
+
+  // Follows a signal of the note shown while the camera is not running (see
+  // `empty`).
+  bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as CameraSource
 }
 
 // A WASM-4 fantasy console: its cartridge launcher, then the game. Give it a

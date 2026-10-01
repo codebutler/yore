@@ -1658,7 +1658,15 @@ export const membersLink = (o: M.Link): ClassImpl<typeof D.Link> => {
 export const wrapLink = handleClass(D.Link, M.Link, membersLink);
 export const membersListDetail = (o: M.ListDetail): ClassImpl<typeof D.ListDetail> => {
   const base = membersSplitView(o);
-  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
+  return {
+    props: {
+      ...base.props,
+      list: { get: () => wrapWidget.wrap(o.list) },
+      detail: { get: () => wrapWidget.wrap(o.detail) },
+    },
+    methods: { ...base.methods },
+    events: { ...base.events },
+  };
 };
 export const wrapListDetail = handleClass(D.ListDetail, M.ListDetail, membersListDetail);
 export const membersPanel = (o: M.Panel): ClassImpl<typeof D.Panel> => {

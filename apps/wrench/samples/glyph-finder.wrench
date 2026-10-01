@@ -35,8 +35,7 @@ forms:
         tabIndex: 1
         handlers:
           Input: queryInput
-        props:
-          value: ""
+        props: {}
       - id: c_results
         type: ListBox
         name: results

@@ -1,0 +1,168 @@
+scripts/e2e/fixtures/retained-dom-renderer.mjs
+  s_1a5e6f788db575::t_b7a2f8b982888c 1371-1374
+sdk/gui/internal/widgets/search-field.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 4,9,12-16,18-34,36-38,40-41,46,57-59,71,74-75,80-107,109,113,118,120,124,126,131,135-138,142,144,147-151
+sdk/wren/generated/gui/card-table/Cards.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 1-42
+apps/filer/view.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 152-155
+sdk/gui/internal/widgets/glyph.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 8,10,12,14,16,18,20,22,26,28,30,32,36-43,47-49,61,67,73,79
+apps/executor/compat-view.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 177-179
+sdk/wren/generated/designer/Glyph.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 1-206
+sdk/wren/generated/gui/card-table/CardMove.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 1-25
+sdk/gui/internal/widgets/assistant-character.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 7-22,29,36,42-47,52-53,60-61
+sdk/wren/generated/gui/card-table/CardTablePileTapEvent.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 1-18
+sdk/wren/generated/gui/card-table/index.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 1-44
+sdk/gui/card-table.test.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 61-169
+sdk/wren/generated/gui/card-table/CardTableBar.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 1-15
+sdk/wren/generated/gui/card-table/CardTableButton.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 1-18
+sdk/wren/generated/gui/toolkit/SearchField.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 1-69
+sdk/wren/generated/gui/toolkit/Glyph.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 1-109
+sdk/system/clipboard.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 11,13-15,35-40,145-194
+sdk/wren/generated/gui/toolkit/SearchFieldInputEvent.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 1-21
+sdk/gui/internal/card-table-geom.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 19,21,23,25,47,49,51,53,55,57,59,61,63,65,71,73,75,82,84,86,92-100,102,204
+docs/wren/declarations/gui/toolkit.wren
+  s_1a5e6f788db575::t_b7a2f8b982888c 32-54,106-109,146-184,1670-1704,2126-2138,2373-2418,3655,3931-3939,3946-3968
+  s_1a5e6f788db575::t_1cd300b0cb6339 3969
+docs/superpowers/plans/2026-09-30-g1-handoff.md
+  s_1a5e6f788db575::t_b7a2f8b982888c 98-103
+sdk/wren/generated/gui/card-table/CardSlotPos.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 1-14
+sdk/wren/generated/system/clipboard/host.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 23-29
+docs/wren/declarations/system/clipboard.wren
+  s_1a5e6f788db575::t_b7a2f8b982888c 22-27
+sdk/wren/generated/gui/toolkit/host.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 16,31-57,1203-1238,1476-1497,1666-1726,2149-2151,2266-2285,2305,2350-2355
+sdk/wren/generated/designer/AssistantCharacter.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 1-206
+sdk/wren/generated/gui/card-table/CardSpec.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 1-20
+apps/help/wren-examples.test.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 419,427-428
+sdk/wren/generated/designer/LcdDevice.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 1-211
+sdk/wren/gen/g1-deferred.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 363-364
+apps/atlas/view.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 108-110
+sdk/gui/toolkit.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 52,159
+sdk/wren/generated/designer/CardTable.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 1-212
+apps/solitaire/games/klondike.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 106-107,318-323,329
+sdk/wren/gen/program.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 625-627,630
+sdk/wren/generated/gui/card-table/CardTap.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 1-26
+sdk/wren/runtime/form-model.test.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 458-459,475,508-510,513,605-606,622,655-657,660,737-740
+sdk/wren/generated/gui/toolkit/index.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 6,32,41,48,110,112-114,121,147,156,163,225,227-229,236,242,268,277,284,346,348-350
+.claude/rules/gui-apps.md
+  s_1a5e6f788db575::t_b7a2f8b982888c 998-999,1174-1187
+apps/viewer/view.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 193-195
+sdk/wren/gen/designer.test.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 33,40-42,65,79,98
+sdk/wren/generated/gui/card-table/CardTable.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 1-200
+sdk/wren/generated/gui/toolkit/TextControlKeySample.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 13,30
+sdk/gui/card-table.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 38-46,87-88,91,93,95,107-126,128,142-149,151,363-415,421,431-433,460,477,484-489,492-511,514-522,527-543,548,565-566,577,631,670,675,681,708-713,741,767-768,770,786-790,797,799-806,817,1019-1020,1023-1024,1026,1029,1033-1036,1038,1041-1042,1046-1048,1050-1052,1068-1089,1099-1105,1116-1127,1133
+sdk/wren/generated/system/clipboard/Clipboard.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 12,41-56
+apps/internals/chrome.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 134-139
+sdk/wren/generated/designer/SearchField.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 1-211
+sdk/wren/generated/gui/toolkit/AssistantCharacter.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 1-46
+sdk/wren/generated/designer/CardTableButton.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 1-218
+sdk/wren/generated/gui/toolkit/SearchFieldEnterEvent.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 1-21
+docs/wren/SIGNATURES.md
+  s_1a5e6f788db575::t_b7a2f8b982888c 175-285,1877-1892,2420-2433,2599-2606,2701-2718,3417-3423,3430-3449,4660-4661
+sdk/platform/clipboard.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 22-51
+sdk/wren/generated/index.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 6,60
+sdk/wren/generated/gui/toolkit/LcdDeviceActionEvent.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 1-21
+apps/solitaire/games/freecell.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 101-102,355-360,363
+apps/solitaire/games/pyramid.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 193-194,408
+sdk/wren/gen/gen.test.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 277,281,289,292-294
+sdk/wren/generated/designer/index.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 7,14-16,39,53,72,112,119-121,144,158,177
+sdk/wren/generated/designer/CardTableBar.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 1-206
+apps/glyphs/view.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 114-117
+sdk/gui/internal/widgets/lcd-device.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 10,13-19,24,49-53,59-64
+docs/wren/declarations/gui/card-table.wren
+  s_1a5e6f788db575::t_b7a2f8b982888c 1-305
+apps/machines/gallery-view.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 86-89
+scripts/e2e/retained-search-field.mjs
+  s_1a5e6f788db575::t_b7a2f8b982888c 41-43
+scripts/wrench-coverage/detectors.test.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 74-75
+sdk/wren/generated/host.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 8,57
+apps/wrench/view.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 2529-2531,2542,2547
+sdk/wren/generated/gui/card-table/CardTableSoundEvent.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 1-21
+apps/solitaire/games/spider.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 123-124,296-301,307
+apps/help/view.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 377-379,418-420
+sdk/wren/generated/gui/card-table/host.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 1-164
+sdk/wren/generated/gui/toolkit/LcdDevice.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 1-24
+apps/wine/catalog-view.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 99-102
+sdk/wren/generated/gui/toolkit/SearchFieldEscapeEvent.ts
+  s_1a5e6f788db575::t_b7a2f8b982888c 1-15
+apps/help/sdk-index.json
+  s_1a5e6f788db575::t_47688fbc4786a2 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "7b0c64dd68a039a77ab657add7a5a88c7eab6fe6",
+  "prompts": {},
+  "sessions": {
+    "s_1a5e6f788db575": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f024959d-9f51-4986-a315-37a15523d936",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

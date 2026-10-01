@@ -1,0 +1,75 @@
+sdk/gui/internal/widgets/sheet.ts
+  s_4086329d1bda4c::t_6e8cd522c9b26f 190-191,194
+sdk/gui/internal/widgets/text-control.ts
+  s_4086329d1bda4c::t_6e8cd522c9b26f 74
+sdk/gui/internal/widgets/camera-source.ts
+  s_4086329d1bda4c::t_bcbdeb75c2c269 6-8,19-21,48,71-72,81,92-173
+  s_4086329d1bda4c::t_2cee1d6f9d5da2 174
+sdk/wren/runtime/controls/widget-control.ts
+  s_4086329d1bda4c::t_240e0ae169dfa4 567-570
+apps/wrench/samples/address-book.wrench
+  s_4086329d1bda4c::t_6e8cd522c9b26f 168,187,206
+sdk/wren/generated/gui/sheet/Sheet.ts
+  s_4086329d1bda4c::t_6e8cd522c9b26f 148,243
+docs/wren/declarations/gui/engines.wren
+  s_4086329d1bda4c::t_2cca2f6572a0ce 185-187,191-196,207-216
+sdk/wren/generated/designer/Input.ts
+  s_4086329d1bda4c::t_6e8cd522c9b26f 193,197
+docs/wren/SIGNATURES.md
+  s_4086329d1bda4c::t_6e8cd522c9b26f 2579-2580,2590,3482-3483,3490
+  s_4086329d1bda4c::t_2cca2f6572a0ce 1448,1450,1453-1454,1458-1460,3583-3584
+sdk/gui/internal/widgets/empty-note.test.ts
+  s_4086329d1bda4c::t_dc058dec080249 18,63
+sdk/wren/generated/gui/engines/CameraSource.ts
+  s_4086329d1bda4c::t_2cca2f6572a0ce 4,6,12,14,16-20,39-51,53
+sdk/gui/internal/widgets/list-detail.ts
+  s_4086329d1bda4c::t_240e0ae169dfa4 35-39,58-59
+apps/wrench/samples/chat-room.wrench
+  s_4086329d1bda4c::t_6e8cd522c9b26f 36
+sdk/wren/generated/designer/TextArea.ts
+  s_4086329d1bda4c::t_6e8cd522c9b26f 184,188
+sdk/wren/runtime/run-view.test.ts
+  s_4086329d1bda4c::t_dc058dec080249 9,247,274-278
+  s_4086329d1bda4c::t_4bad8349006309 279
+sdk/wren/generated/designer/CameraSource.ts
+  s_4086329d1bda4c::t_2cca2f6572a0ce 80-87
+  s_4086329d1bda4c::t_f31494d8e84147 79
+sdk/wren/generated/designer/Sheet.ts
+  s_4086329d1bda4c::t_6e8cd522c9b26f 82-83,87
+sdk/wren/generated/gui/toolkit/TextControl.ts
+  s_4086329d1bda4c::t_6e8cd522c9b26f 23,40-45
+apps/wrench/samples/glyph-finder.wrench
+  s_4086329d1bda4c::t_6e8cd522c9b26f 38
+docs/wren/declarations/gui/toolkit.wren
+  s_4086329d1bda4c::t_6e8cd522c9b26f 2101,2104,2125
+  s_4086329d1bda4c::t_2cca2f6572a0ce 2331-2336
+sdk/wren/generated/gui/engines/host.ts
+  s_4086329d1bda4c::t_2cca2f6572a0ce 9,212,223-226
+sdk/wren/generated/gui/toolkit/host.ts
+  s_4086329d1bda4c::t_2cca2f6572a0ce 1661-1669
+sdk/wren/generated/gui/toolkit/ListDetail.ts
+  s_4086329d1bda4c::t_2cca2f6572a0ce 4,50-54
+  s_4086329d1bda4c::t_f53e2fdf7c611f 55
+apps/wrench/samples/hello.wrench
+  s_4086329d1bda4c::t_6e8cd522c9b26f 33
+apps/wrench/samples/front-porch.wrench
+  s_4086329d1bda4c::t_6e8cd522c9b26f 36
+docs/wren/declarations/gui/sheet.wren
+  s_4086329d1bda4c::t_6e8cd522c9b26f 41,45,76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "5c2e366b4e7554a7c1a63042b7dc77ac8e05e485",
+  "prompts": {},
+  "sessions": {
+    "s_4086329d1bda4c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f6cb0132-d760-4e8f-8fc5-e292f1aacf22",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

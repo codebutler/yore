@@ -12,6 +12,7 @@ import { SkiaTree, SkiaWidgetRenderer } from "./skia-renderer.ts";
 import type { WidgetHostInputSink } from "./types.ts";
 import { SLIDER_DEFAULTS } from "./slider-defaults.ts";
 import { themePalette } from "../theme-palette.ts";
+import { windowSystem } from "../../gui/internal/widgets/window.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -195,13 +196,13 @@ test("focused Slider keeps plain keys from the selected window shortcut binding"
     return { root };
   });
   try {
-    root.selectInputLead(true);
-    root.reveal(false);
+    windowSystem(root).selectInputLead(true);
+    windowSystem(root).reveal(false);
     slider.focus();
-    renderer.key(renderer.tree(root.frameId()), "x");
+    renderer.key(renderer.tree(windowSystem(root).frameId()), "x");
     expect(shortcuts).toBe(0);
     slider.blur();
-    expect(renderer.key(renderer.tree(root.frameId()), "x")).toBe(true);
+    expect(renderer.key(renderer.tree(windowSystem(root).frameId()), "x")).toBe(true);
     expect(shortcuts).toBe(1);
   } finally {
     view.dispose();
@@ -252,11 +253,11 @@ test("focused Slider keeps plain keys local while modified window accelerators s
     return { root };
   });
   try {
-    root.selectInputLead(true);
-    root.reveal(false);
+    windowSystem(root).selectInputLead(true);
+    windowSystem(root).reveal(false);
     slider.focus();
-    renderer.key(renderer.tree(root.frameId()), "x");
-    renderer.key(renderer.tree(root.frameId()), "x", {
+    renderer.key(renderer.tree(windowSystem(root).frameId()), "x");
+    renderer.key(renderer.tree(windowSystem(root).frameId()), "x", {
       shift: false,
       ctrl: true,
       alt: false,

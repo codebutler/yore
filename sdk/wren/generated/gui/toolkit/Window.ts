@@ -344,7 +344,7 @@ export const Window = defineClass("Window", {
     setPinned: method(
       { pinned: t.bool },
       t.void,
-      "Pins the window to the desktop (true) or lets it go (false).",
+      "Pins the window to the desktop (true) or lets it go (false). A pinned window leaves the taskbar and the window switcher; an unpinned one returns to them.",
       { fluent: true },
     ),
     setVisibility: method(

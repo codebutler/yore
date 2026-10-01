@@ -12,6 +12,7 @@ import { Box } from "./box.ts";
 import { Button } from "./button.ts";
 import { Input } from "./input.ts";
 import { Window } from "./window.ts";
+import { windowSystem } from "./window.ts";
 
 /** The frame realized around a Window's content — what these tests assert on. */
 const frameOf = (win: Window) => windowFrameNode(win);
@@ -186,7 +187,7 @@ test("Window routes typed frame commands and events", () => {
   const renderer = new RecordingRenderer();
   const root = new Window({ frame: { name: "notes", noTitlebar: true, noResize: true } });
   const events: WindowFrameEvent[] = [];
-  root.onFrameEvent((event) => events.push(event));
+  windowSystem(root).onFrameEvent((event) => events.push(event));
   root.mount(renderer, "desktop");
 
   renderer.commandResults.push({ type: "window-frame", result: { type: "none" } });
@@ -195,10 +196,14 @@ test("Window routes typed frame commands and events", () => {
   root.title("Renamed").setActive(true).setGeometry({ left: 12, width });
   width.value = 90;
   expect(renderer.commands).toEqual([
-    { type: "window-frame", id: root.frameId(), command: { type: "set-title", title: "Renamed" } },
     {
       type: "window-frame",
-      id: root.frameId(),
+      id: windowSystem(root).frameId(),
+      command: { type: "set-title", title: "Renamed" },
+    },
+    {
+      type: "window-frame",
+      id: windowSystem(root).frameId(),
       command: {
         type: "set-geometry",
         geometry: { left: 12, width: { unit: "percent", value: 50 } },
@@ -219,7 +224,7 @@ test("Window routes typed frame commands and events", () => {
       },
     },
   });
-  expect(root.authoredGeometry()).toEqual({
+  expect(windowSystem(root).authoredGeometry()).toEqual({
     left: 0,
     top: null,
     width: { unit: "percent", value: 50 },
@@ -228,12 +233,12 @@ test("Window routes typed frame commands and events", () => {
   });
   expect(renderer.commands.at(-1)).toEqual({
     type: "window-frame",
-    id: root.frameId(),
+    id: windowSystem(root).frameId(),
     command: { type: "read-authored-geometry" },
   });
 
   const event: WindowFrameEvent = { type: "intent", intent: { type: "activate" } };
-  expect(renderer.emit({ type: "window-frame", id: root.frameId(), event })).toEqual({
+  expect(renderer.emit({ type: "window-frame", id: windowSystem(root).frameId(), event })).toEqual({
     type: "ignored",
   });
   expect(events).toEqual([event]);
@@ -249,7 +254,7 @@ test("Window exposes guest chrome and state through semantic commands", () => {
   root.mount(renderer, "desktop");
   renderer.commandResults.push({ type: "window-frame", result: { type: "none" } });
   root.appearance({ clientDecorated: true, independentStack: true, detached: true });
-  expect(root.frameState()).toEqual({
+  expect(windowSystem(root).frameState()).toEqual({
     visible: false,
     minimized: false,
     active: false,
@@ -324,7 +329,7 @@ test("Window keeps geometry motion inside the closed frame protocol", async () =
   await expect(root.moveTo(12, 24, 300)).resolves.toBeUndefined();
   expect(renderer.commands.at(-1)).toEqual({
     type: "window-frame",
-    id: root.frameId(),
+    id: windowSystem(root).frameId(),
     command: { type: "move-to", left: 12, top: 24, durationMs: 300 },
   });
 });
@@ -357,11 +362,11 @@ test("accepted Window availability gates shared descendant input and preserves c
   renderer.mounts[0].inputs.button(pointer(1, "down"));
   renderer.mounts[0].inputs.button(pointer(1, "up"));
   expect(presses).toBe(0);
-  root.reveal(false);
+  windowSystem(root).reveal(false);
   renderer.mounts[0].inputs.button(pointer(2, "down"));
   renderer.mounts[0].inputs.button(pointer(2, "up"));
   expect(presses).toBe(1);
-  root.applyFrameState({ collapsed: true });
+  windowSystem(root).applyFrameState({ collapsed: true });
   renderer.mounts[0].inputs.button(pointer(3, "down"));
   renderer.mounts[0].inputs.button(pointer(3, "up"));
   expect(presses).toBe(1);
@@ -374,7 +379,7 @@ test("a visibility observer can remount the same Window without a stale lifecycl
   const button = new Button("Fresh");
   const root = new Window({ frame: { name: "remount" } }).child(button);
   const initial = root.mount(first, "first");
-  root.reveal(false);
+  windowSystem(root).reveal(false);
   let remounted = false;
   let replacement: ReturnType<Window["mount"]> | null = null;
   const stop = effect(() => {
@@ -388,7 +393,7 @@ test("a visibility observer can remount the same Window without a stale lifecycl
   expect(remounted).toBe(true);
   expect(root.lifecycle).toBe("mounted");
   expect(button.lifecycle).toBe("mounted");
-  expect(root.frameState().visible).toBe(false);
+  expect(windowSystem(root).frameState().visible).toBe(false);
   stop();
   replacement?.dispose();
 });
@@ -404,8 +409,8 @@ test("hosted leftover Window.frame throws is disposed while activate no-ops", ()
   expect(() => root.setVisibility(false)).not.toThrow();
   expect(() => root.setActive(false)).not.toThrow();
   expect(() => root.setPinned(true)).not.toThrow();
-  expect(() => root.reveal(false)).not.toThrow();
-  expect(() => root.toggleCollapse()).not.toThrow();
+  expect(() => windowSystem(root).reveal(false)).not.toThrow();
+  expect(() => windowSystem(root).toggleCollapse()).not.toThrow();
   environment.dispose();
 });
 
@@ -413,7 +418,7 @@ test("permanent disposal publishes visible false after coherent teardown", async
   const renderer = new RecordingRenderer();
   const root = new Window({ frame: { name: "dispose-visible" } });
   const mounted = root.mount(renderer, "desktop");
-  root.reveal(false);
+  windowSystem(root).reveal(false);
   const values: boolean[] = [];
   const stop = effect(() => values.push(root.isShowing()));
   mounted.dispose();
@@ -453,13 +458,13 @@ test("hiding cancels a pending same-owner focus request and ignores its late suc
   const field = new Input().onFocusEvent((event) => focusStates.push(event.focused));
   const root = new Window({ frame: { name: "pending-focus" } }).child(field);
   const mounted = root.mount(renderer, "desktop");
-  root.reveal(false);
+  windowSystem(root).reveal(false);
   field.focus(true);
   const token = renderer.focusRequests.at(-1)!.token;
   root.setVisibility(false);
   renderer.mounts[0].inputs.resolveFocus(token, true);
   expect(focusStates).toEqual([]);
-  expect(root.frameState().visible).toBe(false);
+  expect(windowSystem(root).frameState().visible).toBe(false);
   mounted.dispose();
 });
 
@@ -478,7 +483,7 @@ test("inactive paper hides title focus without treating a muted resize as hidden
   resize.onFocusEvent((event) => resizeFocus.push(event.focused));
   bodyField.onFocusEvent((event) => bodyFocus.push(event.focused));
   const mounted = root.mount(renderer, "desktop");
-  root.applyFrameState({ visible: true, active: true });
+  windowSystem(root).applyFrameState({ visible: true, active: true });
   close.focus(true);
   const closeToken = renderer.focusRequests.at(-1)!.token;
   root.setActive(false);
@@ -514,7 +519,7 @@ test("a throwing focus-loss callback preserves its error while current cleanup p
   });
   const root = new Window({ frame: { name: "throwing-focus" } }).child(field);
   const mounted = root.mount(renderer, "desktop");
-  root.reveal(false);
+  windowSystem(root).reveal(false);
   field.focus(true);
   let thrown: unknown;
   try {
@@ -524,7 +529,7 @@ test("a throwing focus-loss callback preserves its error while current cleanup p
   }
   expect(thrown).toBe(sentinel);
   expect(renderer.releasedWindowLegacyInput.at(-1)).toMatchObject({
-    id: root.frameId(),
+    id: windowSystem(root).frameId(),
     bodyOnly: false,
   });
   expect(renderer.publishedWindowFrameProjections.at(-1)?.state.visible).toBe(false);
@@ -559,22 +564,27 @@ test("deferred reveal survives refinements and cancels on accepted availability 
   const renderer = new RecordingRenderer();
   const root = new Window({ frame: { name: "deferred-reveal" } });
   const mounted = root.mount(renderer, "desktop");
-  const reveal = root.deferReveal();
-  root.applyFrameState({ maximized: true, active: true, attention: true, pinned: true });
+  const reveal = windowSystem(root).deferReveal();
+  windowSystem(root).applyFrameState({
+    maximized: true,
+    active: true,
+    attention: true,
+    pinned: true,
+  });
   expect(reveal.current()).toBe(true);
   expect(reveal.reveal(false)).toBe(true);
-  expect(root.frameState().visible).toBe(true);
+  expect(windowSystem(root).frameState().visible).toBe(true);
   expect(reveal.current()).toBe(false);
 
-  const hidden = root.deferReveal();
-  root.applyFrameState({ visible: false });
+  const hidden = windowSystem(root).deferReveal();
+  windowSystem(root).applyFrameState({ visible: false });
   expect(hidden.current()).toBe(false);
-  const closed = root.deferReveal();
-  root.applyFrameState({ closed: true });
+  const closed = windowSystem(root).deferReveal();
+  windowSystem(root).applyFrameState({ closed: true });
   expect(closed.current()).toBe(false);
-  root.applyFrameState({ closed: false });
-  const minimized = root.deferReveal();
-  root.applyFrameState({ minimized: true });
+  windowSystem(root).applyFrameState({ closed: false });
+  const minimized = windowSystem(root).deferReveal();
+  windowSystem(root).applyFrameState({ minimized: true });
   expect(minimized.current()).toBe(false);
   mounted.dispose();
 });
@@ -583,18 +593,18 @@ test("deferred reveal follows async setup timing and rejects replaced mounted li
   const renderer = new RecordingRenderer();
   const root = new Window({ frame: { name: "async-deferred-reveal" } });
   const firstMount = root.mount(renderer, "first");
-  const first = root.deferReveal();
-  const newer = root.deferReveal();
+  const first = windowSystem(root).deferReveal();
+  const newer = windowSystem(root).deferReveal();
   expect(first.current()).toBe(false);
-  root.applyFrameState({ maximized: true });
+  windowSystem(root).applyFrameState({ maximized: true });
   await Promise.resolve();
   expect(newer.reveal(false)).toBe(true);
 
-  const staleLifetime = root.deferReveal();
+  const staleLifetime = windowSystem(root).deferReveal();
   firstMount.unmount();
   const secondMount = root.mount(renderer, "second");
   expect(staleLifetime.current()).toBe(false);
-  const current = root.deferReveal();
+  const current = windowSystem(root).deferReveal();
   expect(current.current()).toBe(true);
   secondMount.dispose();
   expect(current.current()).toBe(false);
@@ -621,7 +631,7 @@ test("rolled-back availability projection preserves its deferred reveal", () => 
   const renderer = new FailNextRenderer();
   const root = new Window({ frame: { name: "deferred-rollback" } });
   const mounted = root.mount(renderer, "desktop");
-  const reveal = root.deferReveal();
+  const reveal = windowSystem(root).deferReveal();
   renderer.fail = true;
   expect(() => root.setVisibility(false)).toThrow("availability projection failed");
   expect(reveal.current()).toBe(true);
@@ -633,8 +643,8 @@ test("accepted availability consumes deferred reveal before reentrant observers"
   const renderer = new RecordingRenderer();
   const root = new Window({ frame: { name: "deferred-reentrant" } });
   const mounted = root.mount(renderer, "desktop");
-  root.reveal(false);
-  const hidden = root.deferReveal();
+  windowSystem(root).reveal(false);
+  const hidden = windowSystem(root).deferReveal();
   const attempts: boolean[] = [];
   const stopHide = effect(() => {
     if (!root.isShowing()) attempts.push(hidden.reveal(false));
@@ -643,7 +653,7 @@ test("accepted availability consumes deferred reveal before reentrant observers"
   expect(attempts).toEqual([false]);
   stopHide();
 
-  const showing = root.deferReveal();
+  const showing = windowSystem(root).deferReveal();
   const stopShow = effect(() => {
     if (root.isShowing()) attempts.push(showing.reveal(false));
   });
@@ -651,8 +661,8 @@ test("accepted availability consumes deferred reveal before reentrant observers"
   expect(attempts.at(-1)).toBe(false);
   stopShow();
 
-  const undefinedWrite = root.deferReveal();
-  root.applyFrameState({ visible: undefined, maximized: true });
+  const undefinedWrite = windowSystem(root).deferReveal();
+  windowSystem(root).applyFrameState({ visible: undefined, maximized: true });
   expect(undefinedWrite.current()).toBe(true);
   mounted.dispose();
 });
@@ -666,7 +676,7 @@ test("selected Window shortcut routing follows accepted root availability", () =
     shortcuts++;
     key.consume();
   });
-  root.selectInputLead(true);
+  windowSystem(root).selectInputLead(true);
   const key = () =>
     renderer.mounts[0].inputs.key({
       kind: "down",
@@ -686,17 +696,17 @@ test("selected Window shortcut routing follows accepted root availability", () =
     });
 
   expect(key().handled).toBe(false);
-  root.reveal(false);
+  windowSystem(root).reveal(false);
   expect(key().handled).toBe(true);
-  root.applyFrameState({ collapsed: true });
+  windowSystem(root).applyFrameState({ collapsed: true });
   expect(key().handled).toBe(true);
-  root.applyFrameState({ minimized: true });
+  windowSystem(root).applyFrameState({ minimized: true });
   expect(key().handled).toBe(false);
-  root.applyFrameState({ minimized: false, closed: true });
+  windowSystem(root).applyFrameState({ minimized: false, closed: true });
   expect(key().handled).toBe(false);
-  root.applyFrameState({ closed: false, offDesktop: true });
+  windowSystem(root).applyFrameState({ closed: false, offDesktop: true });
   expect(key().handled).toBe(false);
-  root.applyFrameState({ offDesktop: false });
+  windowSystem(root).applyFrameState({ offDesktop: false });
   expect(key().handled).toBe(true);
   expect(shortcuts).toBe(3);
   mounted.dispose();
@@ -706,8 +716,8 @@ test("Window content generation rebuilds content and clears the key handler with
   const renderer = new RecordingRenderer();
   const root = new Window({ frame });
   root.mount(renderer, "desktop");
-  root.selectInputLead(true);
-  root.reveal(false);
+  windowSystem(root).selectInputLead(true);
+  windowSystem(root).reveal(false);
   const baseline = root.snapshot();
   const key = () =>
     renderer.mounts[0].inputs.key({
@@ -745,10 +755,10 @@ test("Window content generation rebuilds content and clears the key handler with
   // The frame keeps everything the generation did to it (the title).
   expect(renderer.commands).toContainEqual({
     type: "window-frame",
-    id: root.frameId(),
+    id: windowSystem(root).frameId(),
     command: { type: "set-title", title: "Notes — edited" },
   });
-  expect(root.frameState().closed).toBe(false);
+  expect(windowSystem(root).frameState().closed).toBe(false);
 
   // A second generation renders the same tree as the first.
   root.beginContentGeneration();
@@ -773,22 +783,22 @@ test("suspended follows minimize, another desktop, and hide — nobody can see t
   const renderer = new RecordingRenderer();
   const root = new Window({ frame: { name: "suspended" } });
   const mounted = root.mount(renderer, "desktop");
-  root.reveal(false);
+  windowSystem(root).reveal(false);
   const values: boolean[] = [];
   const stop = effect(() => values.push(root.isSuspended()));
   expect(values.at(-1)).toBe(false);
 
-  root.applyFrameState({ minimized: true });
+  windowSystem(root).applyFrameState({ minimized: true });
   expect(values.at(-1)).toBe(true);
-  root.applyFrameState({ minimized: false });
+  windowSystem(root).applyFrameState({ minimized: false });
   expect(values.at(-1)).toBe(false);
 
-  root.applyFrameState({ offDesktop: true });
+  windowSystem(root).applyFrameState({ offDesktop: true });
   expect(values.at(-1)).toBe(true);
-  root.applyFrameState({ offDesktop: false });
+  windowSystem(root).applyFrameState({ offDesktop: false });
   expect(values.at(-1)).toBe(false);
 
-  root.applyFrameState({ closed: true, visible: false });
+  windowSystem(root).applyFrameState({ closed: true, visible: false });
   expect(values.at(-1)).toBe(true);
   stop();
   mounted.dispose();
@@ -803,7 +813,7 @@ test("Window routes an exact body size to the frame renderer", () => {
   expect(renderer.commands).toEqual([
     {
       type: "window-frame",
-      id: root.frameId(),
+      id: windowSystem(root).frameId(),
       command: { type: "set-body-size", width: 600, height: 400 },
     },
   ]);
@@ -840,7 +850,7 @@ test("sizeToContent grows the frame by the target's measured shortfall", () => {
   expect(geometry).toEqual([
     {
       type: "window-frame",
-      id: root.frameId(),
+      id: windowSystem(root).frameId(),
       command: { type: "set-geometry", geometry: { width: 642, height: 450 } },
     },
   ]);

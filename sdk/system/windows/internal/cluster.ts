@@ -6,6 +6,7 @@ import type { Window } from "../../../gui/toolkit.ts";
 import { WindowHandle } from "../../../platform/window.ts";
 import { getWindowsInGroup, registerDragCompanions, registerReflowCluster } from "./index.ts";
 import { applyFrameStateFor, frameStateFor } from "./semantic-window.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 
 const CELL = 10;
 const DOCKS_KEY = (group: string) => `yore-docks:${group}`;
@@ -267,7 +268,7 @@ registerDragCompanions((frame) => activeDrags.get(frame) ?? [frame]);
 export function bindClusterDrag(semanticWindow: Window, frame: WindowHandle): void {
   let starts: Array<{ frame: WindowHandle; left: number; top: number }> | null = null;
   let head: { left: number; top: number } | null = null;
-  semanticWindow.onFrameEvent((event) => {
+  windowSystem(semanticWindow).onFrameEvent((event) => {
     if (event.type === "drag-start") {
       const group = frame.group();
       if (!group) return;

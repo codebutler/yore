@@ -77,6 +77,7 @@ import {
   px,
   windowColor,
 } from "./widget.ts";
+import { windowSystem } from "./window.ts";
 
 /** One panel a DockLayout can show (`DockLayout.panel`). */
 export interface DockPanelSpec {
@@ -2004,7 +2005,7 @@ export class DockLayout extends Box {
     shell.body = body;
     shell.toolRow = toolRow;
     shell.disposers.push(
-      window.onFrameEvent((event) => {
+      windowSystem(window).onFrameEvent((event) => {
         if (event.type === "drag-start") {
           this.#beginFloatDrag(panel, event.gesture.pointer.x, event.gesture.pointer.y);
         } else if (event.type === "drag-move") {

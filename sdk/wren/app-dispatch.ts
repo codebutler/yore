@@ -139,7 +139,7 @@ const scriptIds = new WeakMap<object, string>();
 
 export function ensureWindowId(win: DispatchWin | null | undefined) {
   if (!win) return null;
-  const instanceKey = win.instanceKey();
+  const instanceKey = windowSystem(win).instanceKey();
   if (instanceKey != null) return instanceKey;
   const existing = scriptIds.get(win);
   if (existing) return existing;
@@ -157,9 +157,9 @@ function snapshotWindow(win: DispatchWin) {
     id: ensureWindowId(win),
     app: win.app() || null,
     label: win.label() || "",
-    group: win.group(),
-    minimized: win.frameState().minimized,
-    focused: win.frameState().active,
+    group: windowSystem(win).group(),
+    minimized: windowSystem(win).frameState().minimized,
+    focused: windowSystem(win).frameState().active,
     bounds: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)],
   };
 }
@@ -252,7 +252,7 @@ export function createAppDispatcher({
     if (!win) return;
     // flag("closed") covers a hidden window still mid-fade (hideWindowGroup
     // adds minimized only after the fade-out completes).
-    const state = win.frameState();
+    const state = windowSystem(win).frameState();
     if (state.minimized || state.closed) {
       const restore = wm.restoreWindow || (await import("../system/windows.ts")).restoreWindow;
       restore(win);
@@ -267,10 +267,10 @@ export function createAppDispatcher({
   function frontWindowOf(id: string) {
     if (wm.frontmostWindow) {
       const w = wm.frontmostWindow(id);
-      if (w && !w.frameState().closed) return w;
+      if (w && !windowSystem(w).frameState().closed) return w;
     }
     const wins = registry.appWindows(id);
-    return wins.find((w) => w.frameState().active) || wins[wins.length - 1] || null;
+    return wins.find((w) => windowSystem(w).frameState().active) || wins[wins.length - 1] || null;
   }
 
   // Resolve an explicit `opts.window` selector — a stable window id
@@ -351,7 +351,7 @@ export function createAppDispatcher({
     // are already foreground by virtue of starting.
     if (WINDOWED_KINDS.has(entry.kind || "")) {
       const wins = registry.appWindows(id);
-      const first = wins.find((w) => !w.frameState().minimized) || wins[0];
+      const first = wins.find((w) => !windowSystem(w).frameState().minimized) || wins[0];
       if (first) wm.activateWindow(first);
     }
   }
@@ -672,3 +672,4 @@ export function createAppDispatcher({
 
 export { DispatchError };
 import { YoreError } from "../std/errors.ts";
+import { windowSystem } from "../gui/internal/widgets/window.ts";

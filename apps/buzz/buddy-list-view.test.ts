@@ -5,12 +5,13 @@ import type { WidgetEvent } from "../../sdk/platform/renderer/types.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
 import { buildBuddyListView } from "./buddy-list-view.ts";
 import type { BuzzStore } from "./store.ts";
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 
 function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {
   const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
   const mounted = root.mount(renderer, target);
   root.own(() => mounted.unmount());
-  root.reveal(false);
+  windowSystem(root).reveal(false);
   return root;
 }
 

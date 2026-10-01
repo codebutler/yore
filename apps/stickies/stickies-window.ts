@@ -24,7 +24,6 @@ import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import { Color, type Window } from "../../sdk/gui/toolkit.ts";
 import { TITLEBAR_H, DEFAULT_W, DEFAULT_H } from "./store.ts";
 import { paperPalette, PAPER_LINE } from "./colors.ts";
-import { applyStickyPin } from "./pin-policy.ts";
 
 // The paper look rides the shared structural paper frame. One typed retained
 // appearance carries the selected color and concrete palette per Window; the
@@ -132,7 +131,7 @@ export function isPinned(winEl: Window): boolean {
 }
 
 export function applyPinned(winEl: Window, pinned: boolean): void {
-  applyStickyPin(winEl, pinned);
+  winEl.setPinned(pinned);
   winEl.activate();
   busEmit(TOPIC_WINDOWS_CHANGED);
 }

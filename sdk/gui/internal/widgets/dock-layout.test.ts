@@ -35,6 +35,7 @@ import { DockPanelFrame } from "./dock-panel-frame.ts";
 import { ToolButton, toolButtonMenuRow } from "./tool-button.ts";
 import { Menu, sourceRows } from "../menu-tree.ts";
 import { shellViewport } from "../../../platform/viewport.ts";
+import { windowSystem } from "./window.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
 
@@ -1151,7 +1152,7 @@ test("moving or resizing the tool window is recorded in the layout value", async
   const frame = { left: 40, top: 60, width: 300, height: 200 };
   renderer.emit({
     type: "window-frame",
-    id: windows[0]!.frameId(),
+    id: windowSystem(windows[0]!).frameId(),
     event: { type: "geometry-settled", frame },
   });
   expect(dock.value().floating).toEqual([
@@ -1164,7 +1165,7 @@ test("dragging a tool window's titlebar onto a guide docks it there; Escape canc
     const { dock, renderer, windows, closed, keyboard } = floating();
     dock.float("layers", floatRect);
     await settle();
-    const id = windows[0]!.frameId();
+    const id = windowSystem(windows[0]!).frameId();
     // The float's tree: the guide surface mounts after it once the drag starts.
     const tree = renderer.mounts.at(-1)!;
     const frame = { left: 900, top: 120, width: 220, height: 320 };

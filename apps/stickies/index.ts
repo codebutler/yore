@@ -429,7 +429,7 @@ export function create() {
         label: pathLabel(entryStat.path!),
         paper: true,
         sticky: pinned,
-        noTaskButton: pinned, // keep paired with sticky; applyPinned uses applyStickyPin
+        noTaskButton: pinned, // keep paired with sticky; applyPinned uses Window.setPinned
         noMaximize: true,
         noMinimize: true,
         minimized: true,

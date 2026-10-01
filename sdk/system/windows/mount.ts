@@ -258,6 +258,7 @@ import {
   semanticWindowHandle,
 } from "./internal/semantic-window.ts";
 import { drainPendingWindowReveals } from "./internal/deferred-window-reveals.ts";
+import { windowSystem, type WindowFrameTransition } from "../../gui/internal/widgets/window.ts";
 
 const fontReadyWindows = new Map<
   SemanticWindow,
@@ -584,12 +585,12 @@ async function doMountWindow(manifest: WindowManifest, built?: SemanticWindow) {
     appWindow,
     appWindow.mount(renderer, modalHost ?? desktopRoot(), environment),
   );
-  const frame = renderer.applicationWindow(appWindow.frameId());
+  const frame = renderer.applicationWindow(windowSystem(appWindow).frameId());
   // Every mounted frame has one semantic identity, including system-owned
   // windows whose caller does not use the toolkit bridge. This lets the
   // app-facing registry return semantic Window values uniformly.
   registerSemanticWindow(appWindow, frame);
-  appWindow.configure({
+  windowSystem(appWindow).configure({
     app: manifest.app,
     classNames: manifest.classNames,
     instanceKey: manifest.instanceKey,
@@ -689,7 +690,7 @@ async function doMountWindow(manifest: WindowManifest, built?: SemanticWindow) {
   }
   if (sizePlan.defaultFallback && !isMobile() && !manifest.noResize) {
     queueMicrotask(() => {
-      const f = appWindow.authoredGeometry();
+      const f = windowSystem(appWindow).authoredGeometry();
       if (f.width === null && f.height === null) {
         frame.setFrame({ width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT });
         console.warn(
@@ -705,12 +706,12 @@ async function doMountWindow(manifest: WindowManifest, built?: SemanticWindow) {
     teardown: () => void | Promise<void>,
   ): (() => void | Promise<void>) => {
     const wrapped = (): void | Promise<void> => {
-      const accepted: { value: ReturnType<typeof appWindow.captureFrameTransition> | null } = {
+      const accepted: { value: WindowFrameTransition | null } = {
         value: null,
       };
       const failures: unknown[] = [];
       try {
-        appWindow.applyFrameState({ visible: false, active: false }, (receipt) => {
+        windowSystem(appWindow).applyFrameState({ visible: false, active: false }, (receipt) => {
           accepted.value = receipt;
         });
       } catch (error) {
@@ -722,7 +723,7 @@ async function doMountWindow(manifest: WindowManifest, built?: SemanticWindow) {
         return;
       }
       try {
-        appWindow.selectInputLead(false);
+        windowSystem(appWindow).selectInputLead(false);
       } catch (error) {
         failures.push(error);
       }
@@ -806,7 +807,7 @@ async function doMountWindow(manifest: WindowManifest, built?: SemanticWindow) {
       if (!semanticParent) throw new Error("sheet parent has no semantic Window");
       const sheetAttachment = attachSheet(frame, parent, {
         onDismiss: () => frame.dialogDismiss(),
-        parentZIndex: () => semanticParent.authoredGeometry().zIndex ?? 0,
+        parentZIndex: () => windowSystem(semanticParent).authoredGeometry().zIndex ?? 0,
         genieEnabled: () => fxEnabled("genie"),
         visibleCurrent: () =>
           appWindow.lifecycle === "mounted" &&
@@ -815,14 +816,18 @@ async function doMountWindow(manifest: WindowManifest, built?: SemanticWindow) {
       });
       sheetAppear = sheetAttachment.appear;
       const teardownSheet = async (): Promise<void> => {
-        let receipt: ReturnType<typeof appWindow.captureFrameTransition> | null = null;
+        let receipt: WindowFrameTransition | null = null;
         let failure: unknown;
         const dismissed = await sheetAttachment.dismiss(() => {
           try {
-            appWindow.applyFrameState({ visible: false, active: false }, (accepted) => {
-              receipt = accepted;
-            });
-            if (receipt?.current() && !receipt.state.visible) appWindow.selectInputLead(false);
+            windowSystem(appWindow).applyFrameState(
+              { visible: false, active: false },
+              (accepted) => {
+                receipt = accepted;
+              },
+            );
+            if (receipt?.current() && !receipt.state.visible)
+              windowSystem(appWindow).selectInputLead(false);
           } catch (error) {
             failure = error;
           }
@@ -921,7 +926,7 @@ async function doMountWindow(manifest: WindowManifest, built?: SemanticWindow) {
   // Skip modals: the host centers them (the <dialog>'s margin:auto on
   // desktop, inset:0 on mobile), so an inline cascade left/top would
   // override that — on mobile the inline top beats the stylesheet inset:0.
-  const placed = appWindow.authoredGeometry();
+  const placed = windowSystem(appWindow).authoredGeometry();
   // Sheets are glued to their parent (attachSheet pin). A cascade seed
   // would flash the sheet at the top-left before that pin wins.
   if (!manifest.modal && !manifest.sheet && placed.left === null && placed.top === null) {
@@ -969,11 +974,11 @@ async function doMountWindow(manifest: WindowManifest, built?: SemanticWindow) {
   // tilt in reverse (window-actions.playRevealEffect).
   const onRevealed = manifest.sheet ? () => void sheetAppear?.() : () => playRevealEffect([frame]);
   if (desktopFontsLoaded()) {
-    appWindow.reveal(!!manifest.sheet);
+    windowSystem(appWindow).reveal(!!manifest.sheet);
     onRevealed();
   } else
     fontReadyWindows.set(appWindow, {
-      reveal: appWindow.deferReveal(),
+      reveal: windowSystem(appWindow).deferReveal(),
       sheet: !!manifest.sheet,
       onRevealed,
     });

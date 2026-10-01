@@ -29,6 +29,7 @@ import { semanticWindowHandle, semanticWindowForHandle } from "./internal/semant
 import { clearWindowInstances } from "./internal/window-instance.ts";
 import { browserPersistentValueStore } from "../../platform/renderer/browser-persistent-storage.ts";
 import { setPersistentValueStore } from "../../platform/renderer/persistent-storage.ts";
+import { windowSystem } from "../../gui/internal/widgets/window.ts";
 // No OS-chrome custom-element registrations remain here: every toolkit widget
 // now renders plain elements with absorbed styling. Sidebar/Tabs/Tree/
 // EmptyState's custom elements are DELETED (Phase 2a), ShareStatus's is DELETED
@@ -165,7 +166,7 @@ export function toolkitApp<T>(
     }
   }
   function isVisible() {
-    return appWindows(opts.app).some((w) => !w.frameState().minimized);
+    return appWindows(opts.app).some((w) => !windowSystem(w).frameState().minimized);
   }
   function active(): T | undefined {
     const w = frontmostWindow(opts.app);

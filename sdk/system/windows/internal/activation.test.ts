@@ -4,6 +4,7 @@ import { applyWindowFrameOwner } from "../../../platform/renderer/window-frame-r
 import { frameStateFor, registerSemanticWindow } from "./semantic-window.ts";
 import { showSingleWindow } from "../../windows.ts";
 import type { Window } from "../../../gui/toolkit.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 
 class FakeMutationObserver {
   readonly #callback: () => void;
@@ -364,7 +365,8 @@ describe("window activation policy", () => {
       applyFrameState: (patch: Partial<typeof siblingState>) => {
         siblingState = { ...siblingState, ...patch };
         const accepted = ++siblingRevision;
-        if (patch.active === true) leadSemantic.applyFrameState({ active: false, visible: false });
+        if (patch.active === true)
+          windowSystem(leadSemantic).applyFrameState({ active: false, visible: false });
         return {
           state: siblingState,
           revision: accepted,
@@ -416,9 +418,9 @@ describe("window activation policy", () => {
       windows.bringToFront(leadHandle);
       windows.bringToFront(otherHandle);
       const semanticSelections = [...selected];
-      otherSemantic.applyFrameState({ active: false });
+      windowSystem(otherSemantic).applyFrameState({ active: false });
       other.classList.toggle("active", false);
-      otherSemantic.applyFrameState({ active: true });
+      windowSystem(otherSemantic).applyFrameState({ active: true });
       other.classList.toggle("active", true);
       expect(selected).toEqual(semanticSelections);
       expect(selected).toEqual(["lead:true", "lead:false", "other:true"]);

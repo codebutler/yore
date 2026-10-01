@@ -51,7 +51,7 @@ import {
 } from "./files.ts";
 import { closeAllMenus, literalCaption, liveMenu, openMenu } from "../gui/menu.ts";
 import { Menu } from "../gui/toolkit.ts";
-import { windowHandle, type WindowHandle, type WindowTitleRect } from "../platform/window.ts";
+import { windowHandle, WindowHandle, type WindowTitleRect } from "../platform/window.ts";
 import type { Window as SemanticWindow } from "../gui/toolkit.ts";
 import {
   semanticWindowForHandle,
@@ -74,6 +74,7 @@ import {
   setWindowDocumentEdited,
   setWindowClosePrompt,
 } from "./windows/internal/window-policy-state.ts";
+import { windowSystem } from "../gui/internal/widgets/window.ts";
 
 // Shared structural shape of the yore-window/yore-window handle every document
 // app (Page, Sheet, Text, Paint, …) passes through this module. Each app's
@@ -214,7 +215,8 @@ export async function createDraft(documentCfg: DocumentCfg) {
 // path via vfs.pathFor — survives renames/moves without callbacks.
 // Returns null if the window has no instanceKey or the inode is gone.
 export async function currentPath(win: WindowIdentity): Promise<string | null> {
-  const id = win.instanceKey();
+  // A WindowHandle is a frame; the semantic Window's key is the window system's.
+  const id = win instanceof WindowHandle ? win.instanceKey() : windowSystem(win).instanceKey();
   if (!id) return null;
   try {
     return await pathForId(String(id));
@@ -309,7 +311,7 @@ export async function documentMenu(win: DocWin, documentCfg: DocumentCfg): Promi
   //   apply()   — reload the restored record into the live editor.
   const revert = getWindowRevert(win);
   if (revert) {
-    const inode = win.instanceKey();
+    const inode = windowSystem(win).instanceKey();
     let versions: VersionRow[] = [];
     if (inode) {
       try {
@@ -456,7 +458,7 @@ export function installDocumentWindow(
 const documentSessions = new WeakMap<DocWin, Promise<FileSession | null>>();
 
 function installDocumentSession(win: DocWin) {
-  const id = win.instanceKey();
+  const id = windowSystem(win).instanceKey();
   if (!id || documentSessions.has(win)) return;
   let gone = false;
   const opening = beginSessionById(String(id), { window: win }).then(
@@ -550,7 +552,7 @@ export async function nameDocumentVersion(
   vid?: number,
   current?: string | null,
 ): Promise<void> {
-  const inode = win.instanceKey();
+  const inode = windowSystem(win).instanceKey();
   if (!inode) return;
   const name = await promptDialog(
     vid == null ? "Name this version of the document:" : "Name this version:",
@@ -588,7 +590,7 @@ export async function restoreDocumentVersion(
   ts: number,
   name?: string | null,
 ) {
-  const inode = win.instanceKey();
+  const inode = windowSystem(win).instanceKey();
   if (!inode) return;
   await doRevert(win, String(inode), vid, ts, name);
 }
@@ -847,7 +849,7 @@ export async function closeDocumentWindow(win: DocWin): Promise<void> {
 // The same followById callback notes the document into the per-app
 // recents list whenever the path resolves to a non-draft location.
 export function installDocumentDirtyTracking(win: DocWin, documentCfg: DocumentCfg) {
-  const id = win.instanceKey();
+  const id = windowSystem(win).instanceKey();
   if (!id) return;
   const apply = async () => {
     const path = await currentPath(win);

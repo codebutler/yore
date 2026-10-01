@@ -552,9 +552,9 @@ export function createWineWorkerDriver(
     const window = view.window;
     if (!window) return;
     stopRestoreWatch(view);
-    let wasMin = window.frameState().minimized;
+    let wasMin = window.isMinimized();
     const off = busOn(TOPIC_WINDOWS_CHANGED, () => {
-      const isMin = window.frameState().minimized;
+      const isMin = window.isMinimized();
       // .minimized present → absent while we still consider it minimized = the
       // user restored it from the taskbar. Ask the guest to un-minimize.
       if (wasMin && !isMin && view.minimized) {
@@ -582,7 +582,7 @@ export function createWineWorkerDriver(
     // Disconnect first: restoreWindow() removes .minimized, which would
     // otherwise trip the observer into a redundant restore-request.
     stopRestoreWatch(view);
-    if (view.window?.frameState().minimized) restoreWindow(view.window);
+    if (view.window?.isMinimized()) restoreWindow(view.window);
   }
 
   function destroyView(view: ShellView): void {
@@ -612,11 +612,7 @@ export function createWineWorkerDriver(
     }
     views.delete(view.hwnd);
     const survivor = [...views.values()].find(
-      (v) =>
-        v.window &&
-        !v.window.frameState().closed &&
-        !v.minimized &&
-        !v.window.frameState().minimized,
+      (v) => v.window && !v.window.isClosed() && !v.minimized && !v.window.isMinimized(),
     );
     if (survivor?.window) {
       bringToFront(survivor.window);

@@ -1,0 +1,23 @@
+apps/help/sdk-index.json
+  s_2647159260be61::t_e8f04db2ff43c5 1
+docs/native-desktop-inventory-review.json
+  s_2647159260be61::t_0f06b07ac7e7bf 15,19
+docs/native-desktop-inventory.json
+  s_2647159260be61::t_f2a77f8087f88e 83,107-16558,16561-18291,18538,18564,18708-18709,18711-18712,18714-18716,18718-18720,18722-18724,18726-18733,18735-18736,18739-18740,18909,18911,18913,18915
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "b0b9662820bb0c7748f8ba162cb56a547cdeda7e",
+  "prompts": {},
+  "sessions": {
+    "s_2647159260be61": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1721439a-8af6-4417-924a-f41ae70eae0d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

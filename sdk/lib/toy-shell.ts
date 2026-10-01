@@ -168,6 +168,7 @@ function toObstacle(r: {
 // when constructing their host.
 export function makeWallpaperHost({
   id,
+  kind = "game",
   pointerEvents = "none",
   painter,
 }: MakeWallpaperHostOpts): ToyHost {
@@ -179,7 +180,7 @@ export function makeWallpaperHost({
   // unless the game asks for it. Escape is the layer's: it asks the game to
   // quit (its owner sets requestQuit after building the host).
   const layer = mountDesktopLayer(canvas, {
-    kind: "game",
+    kind,
     pointer: pointerEvents,
     onExit: () => host.requestQuit?.(),
   });

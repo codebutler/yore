@@ -1273,6 +1273,24 @@ UI). Grouped by shared risk/complexity, not alphabetically:**
    the riskiest single port here), `mandelbrot`, `turing`). Last functional
    batch; `crosshair` especially needs its own careful before/after pass
    given its pointer-tracking behaviour.
+   **Done (slice 7).** Conway and Crosshair are `desktopVisual({ kind:
+   "wallpaper", … })` with their simulation and drawing in
+   `<name>-worker.ts`; Turing is a toy-shell wallpaper through
+   `makeWallpaperHost({ kind: "wallpaper" })`, now behind the windows (it
+   was drawn over them at z 10000, its patterns already growing around
+   them); Mandelbrot keeps its pixel blit and moves its ad-hoc `Surface`
+   mount onto `mountDesktopLayer` (kind wallpaper). Crosshair's page side
+   posts what only the page knows on every pointer move — the point, the
+   obstacle under it (rounded like the obstacle feed, so the worker can
+   tell when it moved), whether a window is being resized, the working
+   area's right and bottom edges — plus clicks, leave and
+   `TOPIC_BEFORE_MINIMIZE`; the worker keeps the trail, pulses, corner
+   lerp and typewriter label. Port what painted: the old label was drawn
+   in the scene's "mono" family (Krypton) but measured in its "ui" family
+   (VT323), so the characters sit on VT323's narrower advance. Parity
+   shots against integration matched at rest, hovering a window, mid-drag
+   and after the drop (the label follows the dragged window as before);
+   the only difference is CanvasKit's lighter Krypton.
 8. **Delete the wallpaper-specific pipeline** (not `Canvas.scene`/
    `CanvasPrimitive` themselves — stage 3 still has live callers of those):
    `sdk/system/wallpaper/internal/canvas-grid.ts` (`registerLayer`,

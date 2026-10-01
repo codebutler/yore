@@ -12,7 +12,12 @@
 
 import type { Widget } from "../../../gui/toolkit.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
-import type { ExposedProp, FormDoc, RaisedEvent } from "../form-model.ts";
+import {
+  userControlIcon,
+  type ExposedProp,
+  type FormDoc,
+  type RaisedEvent,
+} from "../form-model.ts";
 import { surfaceImageParts } from "../print-view.ts";
 import { codeProperties } from "./code-properties.ts";
 import {
@@ -43,6 +48,7 @@ export type EmbedUserControl = (
  *  size and its Tab place — what the form, not the UserControl, decides. */
 const PLACEMENT = new Set([
   "name",
+  "tag",
   "left",
   "top",
   "width",
@@ -55,8 +61,37 @@ const PLACEMENT = new Set([
 ]);
 
 /** What a placed UserControl's surface itself takes, the form's say over it
- *  at run time as on any control: shown or not, enabled or not. */
-export const SURFACE_PROPS: ReadonlySet<string> = new Set(["visible", "enabled"]);
+ *  at run time as on any control: shown or not, enabled or not, and the
+ *  value kept with it (Tag). */
+export const SURFACE_PROPS: ReadonlySet<string> = new Set(["visible", "enabled", "tag"]);
+
+export { PLACED_MEMBERS } from "../prelude.ts";
+
+/** A placed member of the control `placed` places a UserControl with: its
+ *  value, after setting it when `value` is given. Visible, Enabled and Tag
+ *  are its surface's; Width and Height its size on the form. */
+export function placedMember(
+  placed: AnyControlInstance,
+  name: string,
+  value?: JsonValue,
+): JsonValue {
+  const widget = placed.widget;
+  if (name === "width" || name === "height") {
+    if (value !== undefined) {
+      if (typeof value !== "number" || !(value >= 1))
+        throw new Error(`${name} must be a number of pixels, 1 or more.`);
+      if (name === "width") widget.width(value);
+      else widget.height(value);
+    }
+    return name === "width" ? widget.getWidth() : widget.getHeight();
+  }
+  if (name === "tag") {
+    if (value !== undefined) widget.tag(value);
+    return widget.getTag();
+  }
+  if (value !== undefined) placed.set(name, value as PropValue);
+  return placed.get(name) as JsonValue;
+}
 
 /** A running placed UserControl: its surface, whose Visible and Enabled are
  *  the Box's it is (and follow the form's stored values). */
@@ -195,7 +230,7 @@ export function userControlType(
     ...box,
     type: name,
     label: name,
-    icon: "package",
+    icon: userControlIcon(doc.form),
     namePrefix: name,
     defaultSize: size,
     minSize: { width: 16, height: 16 },

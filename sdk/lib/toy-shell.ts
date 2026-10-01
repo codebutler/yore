@@ -66,6 +66,14 @@ import {
 } from "../platform/dom.ts";
 import type { CanvasSurface, CanvasBox } from "../platform/canvas.ts";
 import { accentColor, Box, Canvas, foregroundColor, StatusBar, Toolbar } from "../gui/toolkit.ts";
+import {
+  blitCanvasPixels,
+  canvasClientBox,
+  canvasDpr,
+  canvasMeasureText,
+  canvasScene,
+  fitCanvasBacking,
+} from "../gui/canvas-surface.ts";
 import type { WindowFrameKeyInfo } from "../platform/renderer/window-frame-contract.ts";
 import { prefersDark } from "../gui/color-scheme.ts";
 import { pushHandler } from "../system/keyboard.ts";
@@ -97,6 +105,22 @@ export function buildToyShell(): ToyShellFrame {
     .foreground(foregroundColor(0.85));
   wrapper.child(toolbar).child(area).child(statusbar);
   return { wrapper, toolbar, area, statusbar };
+}
+
+// A game draws on its host's canvas through the CanvasSurface it is handed:
+// the canvas's scene, blit and sizing modes (sdk/gui/canvas-surface.ts).
+function surfaceOf(canvas: Canvas): CanvasSurface {
+  return {
+    scene: (primitives, width, height) => void canvasScene(canvas, primitives, width, height),
+    blitPixels: (data, x, y, dirty) => blitCanvasPixels(canvas, data, x, y, dirty),
+    dpr: () => canvasDpr(canvas),
+    setBacking: (width, height) => void canvas.backing(width, height),
+    clientBox: () => canvasClientBox(canvas),
+    clientRect: () => canvas.measure(),
+    fitBackingToClientBox: () => fitCanvasBacking(canvas),
+    measureText: (text, size, family, weight) =>
+      canvasMeasureText(canvas, text, size, family, weight),
+  };
 }
 
 // Shared by both host builders: resize the backing store to the canvas's
@@ -139,20 +163,21 @@ export function makeWallpaperHost({ id, pointerEvents = "none" }: MakeWallpaperH
     .z(10000)
     .pointerEvents(pointerEvents);
   const disposeMount = desktopEnvironment().mount(canvas).dispose;
+  const surface = surfaceOf(canvas);
 
-  let box = applyCanvasTransform(canvas);
+  let box = applyCanvasTransform(surface);
 
   // Cooperative path: stop() → teardown() → retained mount/listeners dispose.
   const cleanups: Dispose[] = [];
   const resizeCbs: (() => void)[] = [];
   const onResize = () => {
-    box = applyCanvasTransform(canvas);
+    box = applyCanvasTransform(surface);
     for (const fn of resizeCbs) fn();
   };
   canvas.onResize(onResize);
 
   const host: ToyHost = {
-    surface: canvas,
+    surface,
     isWindowed: false,
     getWidth() {
       return box.width;
@@ -228,22 +253,23 @@ export function makeWindowedHost({
 }: MakeWindowedHostOpts): ToyHost {
   const canvas = new Canvas().absolute().inset().wFull().hFull().pointerEvents(pointerEvents);
   area.child(canvas);
+  const surface = surfaceOf(canvas);
 
-  let box = applyCanvasTransform(canvas);
+  let box = applyCanvasTransform(surface);
 
   const cleanups: Dispose[] = [];
   const resizeCbs: (() => void)[] = [];
   canvas.onResize(() => {
     const prevW = box.width,
       prevH = box.height;
-    box = applyCanvasTransform(canvas);
+    box = applyCanvasTransform(surface);
     if (box.width !== prevW || box.height !== prevH) {
       for (const fn of resizeCbs) fn();
     }
   });
 
   const host: ToyHost = {
-    surface: canvas,
+    surface,
     isWindowed: true,
     getWidth() {
       return box.width;

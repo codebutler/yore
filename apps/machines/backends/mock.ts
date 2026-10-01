@@ -12,6 +12,7 @@ import { mountGuestScreen } from "./screen.ts";
 import { createActivityEmitter } from "./device-activity.ts";
 import { packDiskOverlay, V86_BLOCK_SIZE } from "../../../sdk/lib/emulator/disk-overlay.ts";
 import type { Backend, MachineDeviceKind, VmHandle } from "./backend-types.ts";
+import { canvasScene } from "../../../sdk/gui/canvas-surface.ts";
 
 /** Deterministic one-block CBHD so pagehide / Power Off persistence is testable. */
 function mockDiskOverlay(): Blob {
@@ -40,7 +41,7 @@ export const mockBackend: Backend = {
   },
   async boot(container: Box, profile, _savedState, _onProgress, diskOverlay): Promise<VmHandle> {
     const cv = new Canvas();
-    cv.setBacking(320, 200);
+    cv.backing(320, 200);
     const screen = mountGuestScreen(container, cv, { width: 320, height: 200 });
 
     // Test hook: did Start pass a persisted overlay into boot()?
@@ -57,7 +58,7 @@ export const mockBackend: Backend = {
         size: 16,
         family: "mono" as const,
       });
-      cv.scene([
+      canvasScene(cv, [
         {
           type: "rectangle",
           origin: [0, 0],

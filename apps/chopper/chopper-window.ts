@@ -24,6 +24,7 @@ import {
 } from "./net.ts";
 import type { ChopperMenuAction, ChopperView } from "./view.ts";
 import { colorPaint, accentColor, foregroundColor } from "../../sdk/gui/toolkit.ts";
+import { canvasClientBox, canvasScene, fitCanvasBacking } from "../../sdk/gui/canvas-surface.ts";
 
 const STATE_HZ = 20;
 
@@ -84,8 +85,8 @@ export function createChopperDriver(
   options: ChopperDriverOptions,
 ): ChopperDriver {
   const proc = getProc("chopper");
-  const initialCanvas = view.battlefield.fitBackingToClientBox();
-  view.radar.fitBackingToClientBox();
+  const initialCanvas = fitCanvasBacking(view.battlefield);
+  fitCanvasBacking(view.radar);
   const canvasSize = { w: initialCanvas.width, h: initialCanvas.height };
   const camera = {
     x: 0,
@@ -441,22 +442,24 @@ export function createChopperDriver(
       const viewSide = match?.role === "joiner" ? "enemy" : "player";
       updateCamera(viewSide);
       if (!theme) return;
-      view.battlefield.scene(
+      canvasScene(
+        view.battlefield,
         renderFrame(current as never, camera, theme, viewSide, canvasSize.w, canvasSize.h),
         canvasSize.w,
         canvasSize.h,
       );
-      view.radar.scene(
+      canvasScene(
+        view.radar,
         renderRadar(
           current as never,
           camera,
           theme,
           viewSide,
-          view.radar.clientBox().width,
-          view.radar.clientBox().height,
+          canvasClientBox(view.radar).width,
+          canvasClientBox(view.radar).height,
         ),
-        view.radar.clientBox().width,
-        view.radar.clientBox().height,
+        canvasClientBox(view.radar).width,
+        canvasClientBox(view.radar).height,
       );
       updateStatusbar(viewSide);
       for (const alert of current.state.alerts) alerts?.push(alert);

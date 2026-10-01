@@ -92,6 +92,7 @@ userControls:
           params:
             - name: value
               type: num
+      icon: star
     controls:
       - id: c_star1
         type: Icon

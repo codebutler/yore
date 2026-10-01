@@ -30,6 +30,7 @@ import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import { Canvas, Surface } from "../../sdk/gui/toolkit.ts";
 import type { CanvasPixels } from "../../sdk/platform/renderer/canvas-values-contract.ts";
 import { prefersDark } from "../../sdk/gui/color-scheme.ts";
+import { canvasBlitTarget, type CanvasBlitTarget } from "../../sdk/gui/canvas-surface.ts";
 
 const SIM_SCALE = 4; // px per sim cell; Mandelbrot is expensive, so 4 stays under ~80k cells
 const ALPHA_CAP = 200; // a bit higher than Turing — Mandelbrot has large solid interior regions that need contrast to read
@@ -69,7 +70,7 @@ export function create() {
   let active = false;
   let paused = false;
   let canvas: Canvas | null = null;
-  let blit: ReturnType<Canvas["blitTarget"]> | null = null;
+  let blit: CanvasBlitTarget | null = null;
   let imageData: CanvasPixels | null = null;
   let rafId: number | null = null;
   let surface: Surface | null = null;
@@ -148,8 +149,8 @@ export function create() {
     const box = viewport();
     cols = Math.max(2, Math.ceil(box.width / SIM_SCALE));
     rows = Math.max(2, Math.ceil(box.height / SIM_SCALE));
-    canvas.setBacking(cols, rows);
-    blit = canvas.blitTarget();
+    canvas.backing(cols, rows);
+    blit = canvasBlitTarget(canvas);
     imageData = { width: cols, height: rows, data: new Uint8ClampedArray(cols * rows * 4) };
     const N = cols * rows;
     iterBuf = new Float32Array(N);

@@ -998,6 +998,22 @@ export const membersCanvas = (o: M.Canvas): ClassImpl<typeof D.Canvas> => {
       refresh: (_a, _c) => {
         o.refresh();
       },
+      backing: (a, _c) => {
+        o.backing(a.width, a.height);
+      },
+      opaque: (a, _c) => {
+        o.opaque(opt(a.value));
+      },
+      keepFocused: (a, _c) => {
+        o.keepFocused(opt(a.value));
+      },
+      requestPointerLock: (_a, _c) => {
+        o.requestPointerLock();
+      },
+      exitPointerLock: (_a, _c) => {
+        o.exitPointerLock();
+      },
+      isPointerLocked: (_a, _c) => o.isPointerLocked(),
     },
     events: {
       ...base.events,
@@ -1009,6 +1025,11 @@ export const membersCanvas = (o: M.Canvas): ClassImpl<typeof D.Canvas> => {
       Update: (fire) => {
         o.onUpdate((p0) => {
           fire({ e: { elapsed: p0.elapsed, now: p0.now } });
+        });
+      },
+      PointerLockChange: (fire) => {
+        o.onPointerLockChange((p0) => {
+          fire({ e: { locked: p0 } });
         });
       },
     },

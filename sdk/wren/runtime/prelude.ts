@@ -630,6 +630,11 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
   return lines.join("\n");
 }
 
+/** The members a placed UserControl's object has whatever it exposes: the
+ *  placing control's own (the form's say over it), read and set from code
+ *  as on any control (controls/user-control.ts placedMember). */
+export const PLACED_MEMBERS: readonly string[] = ["visible", "enabled", "width", "height", "tag"];
+
 /** A UserControl's base class (F15): what its `is UserControl` compiles
  *  against at run time (`class Rating is Rating__UserControl_`). */
 export function userControlBaseName(name: string): string {
@@ -668,8 +673,8 @@ export function userControlBaseSource(
     `  controls { WrenchForm_.group_(fid_, null) }`,
     `  group(name) { WrenchForm_.group_(fid_, name) }`,
     ...u.objects.map((o) => `  ${o.name} { WrenchForms_.own_(this, ${wrenString(o.id)}) }`),
-    // Shown and enabled, as the form that placed it has it (F15.3).
-    ...["visible", "enabled"].flatMap((n) => [
+    // Shown, enabled, its size and its tag: the placing control's (F15).
+    ...PLACED_MEMBERS.flatMap((n) => [
       `  ${n} { WrenchParts_.forward_(fid_, ${wrenString(n)}) }`,
       `  ${n}=(value) { WrenchParts_.forward_(fid_, ${wrenString(n)}, value) }`,
     ]),

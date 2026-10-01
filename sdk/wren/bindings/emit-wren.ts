@@ -247,7 +247,9 @@ function encode(expr: string, type: WrenType): string {
     case "bytes":
       return `Refs_.byteText(${expr})`;
     case "value":
-      return `(${expr} == null ? null : ${expr}.toMap_)`;
+      // A Map literal may stand for a value (an item of a scene's list): it
+      // crosses as it is, any values inside it written by their fields.
+      return `(${expr} is Value_ ? ${expr}.toMap_ : ${expr})`;
     case "fn":
       return `(${expr} == null ? null : Callbacks_.add(${expr}, ${fnDecoder(type.params ?? {})}))`;
     case "list":
@@ -823,15 +825,6 @@ export const PLUMBING = [
   "Value_",
 ] as const;
 
-/** The modules other than `module` whose classes `descs` reach. */
-export function moduleDependencies(descs: readonly AnyDesc[], module: string): string[] {
-  const out = new Set<string>();
-  for (const d of reachable(descs))
-    if (d.kind !== "topic" && d.module !== module && !(d.kind === "class" && d.ref))
-      out.add(d.module);
-  return [...out].sort();
-}
-
 /** The Wren source of one module: its import header, then the classes of
  *  `descs` that belong to it (parents first). "main" is the program's own
  *  module (an embedder's object model): it gets no plumbing import. */
@@ -855,16 +848,14 @@ export function emitWrenModule(descs: readonly AnyDesc[], module: string): strin
         for (const n of names) set.add(n);
         bases.set(m, set);
       }
-  const deps = new Set(moduleDependencies(descs, module));
-  for (const m of bases.keys()) deps.add(m);
-  for (const dep of [...deps].sort()) {
+  // Only a module whose classes this one NAMES is imported. Every other
+  // class a member reaches crosses by name (`Refs_.cls`, `Refs_.get`), and
+  // ClassModules_ loads its module the first time one does: a program
+  // compiles only what it uses, and no import cycle runs a module before a
+  // class it extends exists (gui/widget-kernel ↔ gui/toolkit).
+  for (const dep of [...bases.keys()].sort()) {
     if (dep === "main") continue;
-    const names = bases.get(dep);
-    header.push(
-      names
-        ? `import ${wrenString(dep)} for ${[...names].sort().join(", ")}`
-        : `import ${wrenString(dep)}`,
-    );
+    header.push(`import ${wrenString(dep)} for ${[...bases.get(dep)!].sort().join(", ")}`);
   }
   return (header.length ? header.join("\n") + "\n\n" : "") + emitWren(own);
 }

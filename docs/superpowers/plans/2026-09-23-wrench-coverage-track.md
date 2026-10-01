@@ -1194,6 +1194,16 @@ itself be deleted at the end. Same parity-screenshot discipline as stage 2
 (a reference `wrench-integration` build, before/after per app), batched by
 risk — static/trivial first, continuously-animated/interactive last:
 
+**Names after G1 engines part 3a:** the scene API is no longer a Canvas
+method. It is TypeScript-only in `sdk/gui/canvas-surface.ts` — `canvasScene`,
+`bindCanvasScene`, `canvasResolution`, `lcdDeviceScene`, plus the
+scene-sizing reads `canvasMeasureText`/`canvasClientBox`/`canvasDpr`/
+`fitCanvasBacking` — toy-shell's `surfaceOf` adapts it to the games'
+`CanvasSurface.scene`, and toolkit internals call `canvasModes(canvas).scene`.
+Re-list callers with `git grep -n 'canvasScene\|bindCanvasScene\|lcdDeviceScene\|canvasModes(.*)\.scene\|surface\.scene('`.
+Deleting the scene path also deletes those functions and `canvasModes`'
+scene members.
+
 9. **Trivial, static or one-shot scenes — lowest risk, shrinks the caller
    count fast.** `shell/taskbar/tray.ts` (one tray-icon pixel blit),
    `sdk/lib/fancytext.ts` (a static text-style preview), `sdk/gui/internal/

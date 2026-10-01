@@ -10,6 +10,7 @@ import { write as vfsWrite, stat as vfsStat } from "../../sdk/system/files.ts";
 import { FILTERS, applyNoBg } from "./filters.ts";
 import * as mediapipe from "../../sdk/platform/vendors/mediapipe.ts";
 import type { CameraSource, Canvas } from "../../sdk/gui/toolkit.ts";
+import { cameraSourceFrame, canvasCameraSurface } from "../../sdk/gui/canvas-surface.ts";
 
 // One entry of filters.js's FILTERS table (checkJs:false — typed at the seam).
 type CamFilter = (typeof FILTERS)[number];
@@ -45,13 +46,13 @@ export function createCamDriver(
   camera: CameraSource,
   cb: CamCallbacks,
 ): CamDriver {
-  const out = outSurface.cameraSurface();
+  const out = canvasCameraSurface(outSurface);
   // object-fit: contain output canvas, full-bleed. image-rendering flips per
   // filter (chunky filters want pixelated, PHOTO/CRT want smooth).
 
   // Hidden but laid out so frame delivery doesn't pause — the data source
   // for every filter, never shown directly.
-  const sampler = samplerSurface.cameraSurface();
+  const sampler = canvasCameraSurface(samplerSurface);
 
   const state = {
     active: false,
@@ -64,7 +65,7 @@ export function createCamDriver(
       FILTERS.findIndex((f) => f.id === DEFAULT_FILTER_ID),
     ),
     noBg: false,
-    frame: null as ReturnType<CameraSource["frame"]> | null,
+    frame: null as ReturnType<typeof cameraSourceFrame> | null,
   };
 
   function currentFilter(): CamFilter {
@@ -91,7 +92,7 @@ export function createCamDriver(
     if (state.active) return;
     try {
       await camera.start({ idealWidth: 320, idealHeight: 240 });
-      state.frame = camera.frame();
+      state.frame = cameraSourceFrame(camera);
       state.active = true;
       clearNoSignal();
       syncSegmenter();

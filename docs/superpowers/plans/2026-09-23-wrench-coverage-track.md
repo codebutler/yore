@@ -76,6 +76,15 @@ block), generates a tagged service module with its adapter, and emits all
 115 toolkit widgets in 1 995 lines that boot in 38 ms — inside the budget
 even before the per-program lazy rule.
 
+### 0.3 2026-10-01: Chopper removed
+
+Chopper (`apps/chopper/`) was deleted from the desktop by Eric's decision.
+It was in scope, so the in-scope count is now **64** (the ledger
+`docs/wrench/app-coverage.json` no longer lists it). The mentions of
+Chopper below (G4 slice 12d, G6b, G6c and the schedule table) are history:
+that work landed before the removal, and the per-phase counts were not
+recomputed.
+
 ## 1. Goal and scope
 
 **Goal.** Every pc app that can sensibly be a Wrench project becomes
@@ -104,7 +113,7 @@ New From Template (F10), and the real app keeps its place in the registry.
 |---|---|---|---|
 | **Impossible in principle** | 18 | classicube, doom, dosbox, executor, flash, linux, machines, retro, scummvm, tama, tic80, tuxracer, wasm4, wine (wasm engines over worker + SAB bridges); terminal (WASI kernel + byte-duplex terminal); teapot (WebGL on a transferred canvas); cam (getUserMedia + segmenter); butler (in-browser LLM) | The app **is** a host for something a Wren VM cannot be. Their engine widgets are `@wren-hidden`. |
 | **Out of scope by design** | 5 | wrench, scribe (VM-in-VM); filer (`category: "shell"`); installer (a passive view over a host state machine); internals (reads host-only records) | Nothing forbids them; nothing recommends them. Not counted. |
-| **In scope** | 65 | everything else: 2 feasible now (clock, reversi) + 63 blocked | Each is a real gap, closed by a phase below. |
+| **In scope** | 64 | everything else: 2 feasible now (clock, reversi) + 62 blocked (65 and 63 until Chopper was removed, § 0.3) | Each is a real gap, closed by a phase below. |
 
 ### 1.2 What a made app can and cannot be after this track
 

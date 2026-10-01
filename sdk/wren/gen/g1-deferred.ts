@@ -351,7 +351,6 @@ export const G1_DEFERRED: readonly string[] = [
   "Widget.onPointerStream",
   "Widget.reorderable",
   // G1.6…: the rest of the toolkit's widgets, by family.
-  "Slide",
   "SlideObjectView",
   "SlidePaintLayer",
   // A shared-editing session's id (YoreLink): a script has no session to

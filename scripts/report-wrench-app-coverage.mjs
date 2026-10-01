@@ -100,7 +100,10 @@ if (process.argv.includes("--json")) {
     lines.push(
       "## Not tied to a phase",
       "",
-      ...otherGaps.map((g) => `- ${g.id}: ${open.get(g.id) ? "open" : "closed"} (${g.phase})`),
+      ...otherGaps.map(
+        (g) =>
+          `- ${g.id}: ${open.get(g.id) ? "open" : "closed"} (${g.phase})${g.note ? ` — ${g.note}` : ""}`,
+      ),
       "",
     );
   }

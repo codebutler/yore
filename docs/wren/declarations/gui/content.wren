@@ -955,6 +955,85 @@ class PdfThumbnails is Widget {
   getPages() as PdfPages or Null
 }
 
+// A card stack's player: shows a `SlideDocument`'s cards, plays it in the
+// window (`mode("present")`: buttons follow their links and
+// `onPlayLink`/`onPlayNavigation` report them), presents it full screen and
+// exports it as a PDF. Authoring a stack is Slide's own designer, not this
+// player.
+class Slide is Widget {
+  // A player showing `document` (an empty 640×400 stack when none).
+  construct new()
+
+  // A player showing `document` (an empty 640×400 stack when none).
+  construct new(document as SlideDocument)
+
+  // Shows a stack: its size, backgrounds and cards.
+  document as SlideDocument
+
+  // Shows a stack: its size, backgrounds and cards.
+  document=(value as SlideDocument)
+
+  // Shows a card (0 is the first; kept within the stack).
+  activeCard as Num
+
+  // Shows a card (0 is the first; kept within the stack).
+  activeCard=(value as Num)
+
+  // `"present"` plays the stack in the window (buttons follow their links);
+  // `"author"` shows the card still.
+  mode as "author" or "present"
+
+  // `"present"` plays the stack in the window (buttons follow their links);
+  // `"author"` shows the card still.
+  mode=(value as "author" or "present")
+
+  // Shows a stack: its size, backgrounds and cards.
+  document(document as SlideDocument) as Slide
+
+  // The stack it shows.
+  getDocument() as SlideDocument
+
+  // Shows a card (0 is the first; kept within the stack).
+  activeCard(card as Num) as Slide
+
+  // The card it shows (0 is the first).
+  getActiveCard() as Num
+
+  // `"present"` plays the stack in the window (buttons follow their links);
+  // `"author"` shows the card still.
+  mode(mode as "author" or "present") as Slide
+
+  // Whether it plays the stack or shows a card still.
+  getMode() as "author" or "present"
+
+  // Presents a stack full screen, from a card (0 is the first): arrows and
+  // clicks move through it, and Escape ends it (`onPlayStop`).
+  startPresentation(document as SlideDocument) as Slide
+
+  // Presents a stack full screen, from a card (0 is the first): arrows and
+  // clicks move through it, and Escape ends it (`onPlayStop`).
+  startPresentation(document as SlideDocument, card as Num) as Slide
+
+  // Moves the presentation to a card (0 is the first).
+  navigatePresentation(card as Num) as Slide
+
+  // Ends the presentation.
+  stopPresentation() as Slide
+
+  // A stack as a PDF file's bytes, one page per card.
+  exportPdf(document as SlideDocument) as Bytes
+
+  // A button with a link was pressed while the stack plays or presents: which
+  // object (its id and layer). The program decides where it goes.
+  onPlayLink(fn as Fn(SlidePlayLink))
+
+  // The presentation moved to another card (arrows or a click).
+  onPlayNavigation(fn as Fn(SlidePlayNavigation))
+
+  // The presentation or play asked to end (Escape).
+  onPlayStop(fn as Fn(SlidePlayStopEvent))
+}
+
 // A place in the text: a line and column, 1-based.
 class CodeEditorSelection(of T as CodeEditor) {
   // The line, from 1.
@@ -1274,6 +1353,45 @@ class PdfFindResults(of T as PdfPages) {
   source as T or Null
 }
 
+// A stack of cards: what a Slide shows.
+class SlideDocument {
+  // The format's version (1).
+  version as Num
+
+  // A card's width, px.
+  width as Num
+
+  // A card's height, px.
+  height as Num
+
+  // The backgrounds cards are drawn over.
+  backgrounds as List(of SlideBackground)
+
+  // The cards, in order.
+  cards as List(of SlideCard)
+}
+
+// A linked object pressed while the stack plays.
+class SlidePlayLink(of T as Slide) {
+  // The object's id.
+  id as String
+
+  // Whether it is on the card or its background.
+  layer as "card" or "background"
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// The presentation moved.
+class SlidePlayNavigation(of T as Slide) {
+  // The card it shows now (0 is the first).
+  card as Num
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
 // One named step of the editor's undo history (the History panel).
 class CodeEditorHistoryStep {
   // The step's id (what `jumpTo` names).
@@ -1308,6 +1426,101 @@ class PdfFindMatch {
 
   // The text just after it ("…" last when it goes on).
   after as String
+}
+
+// What several cards share, drawn under them.
+class SlideBackground {
+  // What cards name it by.
+  id as String
+
+  // Its painting, as a PNG data URL (none: blank).
+  paint as String or Null
+
+  // Its objects, back to front.
+  objects as List(of SlideObject)
+}
+
+// One card of a stack.
+class SlideCard {
+  // Unique in the stack.
+  id as String
+
+  // The background it is drawn over.
+  backgroundId as String
+
+  // Its painting, as a PNG data URL (none: blank).
+  paint as String or Null
+
+  // How it comes in when played ("none", "dissolve", "wipe-left"…).
+  transition as String
+
+  // Its objects, back to front.
+  objects as List(of SlideObject)
+}
+
+// One thing on a card or background: text, a button, an image or a shape
+// (`kind` says which).
+class SlideObject {
+  // Unique on its card or background.
+  id as String
+
+  // Its left edge on the card, px.
+  x as Num
+
+  // Its top edge on the card, px.
+  y as Num
+
+  // Its width, px.
+  width as Num
+
+  // Its height, px.
+  height as Num
+
+  // What it is: "text", "button", "image" or "shape".
+  kind as String
+
+  // Its text, plain.
+  text as String or Null
+
+  // Its text in styled stretches (none: all plain).
+  runs as List(of SlideTextRun) or Null
+
+  // What the button says.
+  label as String or Null
+
+  // The picture's URL (a data URL or a file's).
+  src as String or Null
+
+  // What the picture shows, for whoever cannot see it.
+  alt as String or Null
+
+  // Which shape.
+  shape as "rect" or "ellipse" or "line" or Null
+
+  // `Color` text (`accent`, `#336699`, `#336699/#88aadd`); a theme colour or
+  // a pair stays live, following the accent and mode.
+  stroke as String or Null
+
+  // The outline's width, px.
+  strokeWidth as Num or Null
+
+  // `Color` text, or `none`.
+  fill as String or Null
+}
+
+// A stretch of a text object's text in one style.
+class SlideTextRun {
+  // The characters.
+  text as String
+
+  // Bold.
+  bold as Bool or Null
+
+  // Italic.
+  italic as Bool or Null
+
+  // Underlined.
+  underline as Bool or Null
 }
 
 // What a CodeEditor's Change event carries.
@@ -1517,6 +1730,12 @@ class PdfPagesZoomChangeEvent(of T as PdfPages) {
   // the view changed size. `fit` is null for a fixed zoom.
   fit as "width" or "page" or Null
 
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a Slide's PlayStop event carries.
+class SlidePlayStopEvent(of T as Slide) {
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }

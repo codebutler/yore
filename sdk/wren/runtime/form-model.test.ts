@@ -480,6 +480,7 @@ describe("F3 controls", () => {
       "pdfPages1",
       "pdfThumbnails1",
       "richTextEditor1",
+      "slide1",
       "videoPlayer1",
       "webView1",
       "cameraSource1",
@@ -636,6 +637,7 @@ describe("presentation", () => {
       "PdfPages",
       "PdfThumbnails",
       "RichTextEditor",
+      "Slide",
       "VideoPlayer",
       "WebView",
       "CameraSource",
@@ -763,6 +765,7 @@ describe("presentation", () => {
       FlashConsole: "OpenFileRequested",
       PdfPages: "Load",
       PdfThumbnails: "DragStart",
+      Slide: "PlayLink",
       TerminalSurface: "Data",
       Wasm4Console: "OpenFileRequested",
     };

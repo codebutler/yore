@@ -110,7 +110,7 @@ clock's.
 
 ![The blueprint grid zoomed: before (left), the canvas line; after (right), 1px boxes at half opacity. They are pixel-identical.](assets/2026-10-01-the-desktop-layer/blueprint-zoom.png)
 
-`makeWallpaperHost` survived the purge, on Eric's call. Since slice 5 it has
+`makeWallpaperHost` survived the purge, though the plan had it deleted. Since slice 5 it has
 been the toy games' thin adapter over `mountDesktopLayer`, not a pipeline of
 its own.
 

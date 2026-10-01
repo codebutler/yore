@@ -1,0 +1,23 @@
+sdk/gui/internal/widgets/widget-interactions.test.ts
+  s_03f55032fe79e5::t_8fbef5b6a51117 63-71
+.claude/rules/gui-apps.md
+  s_03f55032fe79e5::t_52a2cab37250b8 786-787
+sdk/gui/internal/widgets/widget.ts
+  s_03f55032fe79e5::t_52a2cab37250b8 1485-1487
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "bc29da52ea3d7765a4622aec7a12f93f0cc1fe74",
+  "prompts": {},
+  "sessions": {
+    "s_03f55032fe79e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a4aab00d-93b6-43b2-84e8-39b6e83f181d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -32,7 +32,7 @@ import { pathToFileURL } from "node:url";
 import { GenerationError, findTaggedModules, readProgram } from "../sdk/wren/gen/program.ts";
 import { GENERATED_DIR, emitProgram } from "../sdk/wren/gen/emit-ts.ts";
 import { emitDesigner, probeDesigner } from "../sdk/wren/gen/designer.ts";
-import { G1_DEFERRED } from "../sdk/wren/gen/g1-deferred.ts";
+import { NOT_GENERATED } from "../sdk/wren/gen/not-generated.ts";
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(name);
@@ -85,7 +85,7 @@ function format(files) {
 let program;
 try {
   program = readProgram(root, findTaggedModules(root), {
-    deferred: option("--root") ? [] : G1_DEFERRED,
+    notGenerated: option("--root") ? [] : NOT_GENERATED,
   });
 } catch (error) {
   if (error instanceof GenerationError) {

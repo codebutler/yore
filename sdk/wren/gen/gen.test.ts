@@ -515,11 +515,11 @@ export class Label extends Base {
     });
   });
 
-  test("a deferred member is left out; a stale deferral is an error", () => {
-    const ir = readProgram(fixture(files), ["sdk/ui.ts"], { deferred: ["Base.children"] });
+  test("a member on the not-generated list is left out; a stale entry is an error", () => {
+    const ir = readProgram(fixture(files), ["sdk/ui.ts"], { notGenerated: ["Base.children"] });
     const base = ir.modules[0]!.classes.find((c) => c.name === "Base")!;
     expect(base.methods.map((m) => m.name)).not.toContain("children");
-    expect(() => readProgram(fixture(files), ["sdk/ui.ts"], { deferred: ["Base.gone"] })).toThrow(
+    expect(() => readProgram(fixture(files), ["sdk/ui.ts"], { notGenerated: ["Base.gone"] })).toThrow(
       '"Base.gone" matches nothing any more',
     );
   });

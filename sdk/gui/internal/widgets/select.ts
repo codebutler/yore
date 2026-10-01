@@ -84,11 +84,24 @@ export class Select extends Box {
     return this;
   }
 
-  /** Show the disclosure chevron only while `value` holds. A dense inspector
-   *  (PropertyGrid) shows it on the row the user is on and nowhere else. */
-  bindCaretVisible(value: ReadSignal<boolean>): this {
-    this.#caret.bindVisible(value);
+  /**
+   * Shows the disclosure chevron (true, the default) or hides it. A dense
+   * inspector (PropertyGrid) shows it on the row the user is on and nowhere
+   * else.
+   */
+  caretVisible(on: boolean): this {
+    this.#caret.hidden(!on);
     return this;
+  }
+
+  /** Whether the disclosure chevron shows. */
+  isCaretVisible(): boolean {
+    return !this.#caret.isHidden();
+  }
+
+  /** Follows a signal with whether the disclosure chevron shows. */
+  bindCaretVisible(value: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.caretVisible(value.get())));
   }
 
   /** Preserve controls whose historical dropdown used the context-menu presentation. */

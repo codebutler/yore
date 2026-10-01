@@ -2,7 +2,30 @@
 
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import type { WebViewMessage } from "../../../platform/renderer/types.ts";
+import type { JsonValue } from "../../../std/json-value.ts";
 import { Widget } from "./widget.ts";
+
+/** A message as JSON, or undefined when it carries binary data or `undefined`. */
+function jsonMessage(message: WebViewMessage): JsonValue | undefined {
+  if (message === undefined || message instanceof ArrayBuffer) return undefined;
+  if (message === null || typeof message !== "object") return message;
+  if (Array.isArray(message)) {
+    const items: JsonValue[] = [];
+    for (const item of message as readonly WebViewMessage[]) {
+      const json = jsonMessage(item);
+      if (json === undefined) return undefined;
+      items.push(json);
+    }
+    return items;
+  }
+  const record: Record<string, JsonValue> = {};
+  for (const [key, value] of Object.entries(message)) {
+    const json = jsonMessage(value);
+    if (json === undefined) return undefined;
+    record[key] = json;
+  }
+  return record;
+}
 
 export type { WebViewMessage } from "../../../platform/renderer/types.ts";
 
@@ -85,13 +108,28 @@ export class WebView extends Widget {
     return this.onWebViewLoadEvent(() => handler());
   }
 
-  /** Receive messages only from this frame's current same-origin document. */
-  onMessage(handler: (message: WebViewMessage) => void): this {
-    return this.onWebViewMessageEvent((event) => handler(event.message));
+  /**
+   * A message from the page's own document (same origin only): a String,
+   * Num, Bool, null, List or Map. A message carrying binary data is not
+   * reported here.
+   */
+  onMessage(handler: (message: JsonValue) => void): this {
+    return this.onWebViewMessageEvent((event) => {
+      const message = jsonMessage(event.message);
+      if (message !== undefined) handler(message);
+    });
   }
 
-  /** Post a value to this frame's current same-origin document. */
-  postMessage(message: WebViewMessage, transfer: readonly ArrayBuffer[] = []): this {
+  /** Posts a value (a String, Num, Bool, null, List or Map) to the page's own document. */
+  postMessage(message: JsonValue): this {
+    return this.postMessageWithTransfer(message, []);
+  }
+
+  /**
+   * Posts a message that may carry binary data, handing the `transfer`
+   * buffers over to the page instead of copying them (a ROM's bytes).
+   */
+  postMessageWithTransfer(message: WebViewMessage, transfer: readonly ArrayBuffer[]): this {
     this.invokeRenderer({
       type: "web-view-post-message",
       id: this.id,

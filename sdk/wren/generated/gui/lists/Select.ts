@@ -34,6 +34,11 @@ export const Select = defineClass("Select", {
     ),
   },
   props: {
+    caretVisible: prop(
+      t.bool,
+      "Shows the disclosure chevron (true, the default) or hides it. A dense inspector (PropertyGrid) shows it on the row the user is on and nowhere else.",
+      { wren: { get: "return this.isCaretVisible()", set: "this.caretVisible(value)" } },
+    ),
     value: prop(t.string, "Picks the option with this value.", {
       wren: {
         get: 'Signal.live_(this, "value") {|fn| this.onChange(fn) }\nreturn this.getValue()',
@@ -47,6 +52,19 @@ export const Select = defineClass("Select", {
       t.void,
       "Open 11px disclosure chevron used by low-emphasis form selectors.",
       { fluent: true },
+    ),
+    caretVisible: method(
+      { on: t.bool },
+      t.void,
+      "Shows the disclosure chevron (true, the default) or hides it. A dense inspector (PropertyGrid) shows it on the row the user is on and nowhere else.",
+      { fluent: true },
+    ),
+    isCaretVisible: method({}, t.bool, "Whether the disclosure chevron shows."),
+    bindCaretVisible: method(
+      { signal: t.follows(t.bool) },
+      t.void,
+      "Follows a signal with whether the disclosure chevron shows.",
+      { wren: "Signal.bind_(this, signal) {|v| this.caretVisible(v) }\nreturn this", fluent: true },
     ),
     popupStyle: method(
       { value: t.enum(["select", "context"]) },

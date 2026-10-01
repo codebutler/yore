@@ -458,8 +458,10 @@ A web page in a box: an address or an HTML document, sandboxed. Links and form s
 - `document(_)` → `gui/content.WebView.document` — `document(value as String)`. Shows an HTML document given as text (instead of an address).
 - `sandbox(_)` → `gui/content.WebView.sandbox` — `sandbox(value as String)`. What the page may do, as the browser's sandbox flags (`allow-scripts allow-forms`…); none by default.
 - `referrerPolicy(_)` → `gui/content.WebView.referrerPolicy` — `referrerPolicy(value as "no-referrer")`. Sends no referrer with the page's requests.
+- `postMessage(_)` → `gui/content.WebView.postMessage` — `postMessage(message as Any)`. Posts a value (a String, Num, Bool, null, List or Map) to the page's own document.
 - `onForm(_)` → `gui/content.WebView.onForm` — `onForm(fn as Fn(WebViewFormEvent))`. A form in the page was submitted: its method, fields and action address.
 - `onLoad(_)` → `gui/content.WebView.onLoad` — `onLoad(fn as Fn(WebViewLoadEvent))`. The page finished loading.
+- `onMessage(_)` → `gui/content.WebView.onMessage` — `onMessage(fn as Fn(WebViewMessageEvent))`. A message from the page's own document (same origin only): a String, Num, Bool, null, List or Map. A message carrying binary data is not reported here.
 
 ## MediaPlayer (class is Widget, import "gui/content")
 
@@ -943,6 +945,13 @@ What a WebView's Form event carries.
 
 What a WebView's Load event carries.
 
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## WebViewMessageEvent (value, import "gui/content")
+
+What a WebView's Message event carries.
+
+- `message` — `message as Any`. A message from the page's own document (same origin only): a String, Num, Bool, null, List or Map. A message carrying binary data is not reported here.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## MediaPlayerLoadedEvent (value, import "gui/content")
@@ -1815,9 +1824,14 @@ A drop-down list: the user picks one of its options.
 
 - `static new()` (Wren) — `new()`. Makes a drop-down list of options.
 - `static new(_)` (Wren) — `new(entries as List(of SelectEntry))`. Makes a drop-down list of options.
+- `caretVisible` (Wren) — `caretVisible as Bool`. Shows the disclosure chevron (true, the default) or hides it. A dense inspector (PropertyGrid) shows it on the row the user is on and nowhere else.
+- `caretVisible=(_)` (Wren) — `caretVisible=(value as Bool)`. Shows the disclosure chevron (true, the default) or hides it. A dense inspector (PropertyGrid) shows it on the row the user is on and nowhere else.
 - `value` (Wren) — `value as String`. Picks the option with this value.
 - `value=(_)` (Wren) — `value=(value as String)`. Picks the option with this value.
 - `subtleCaret()` → `gui/lists.Select.subtleCaret` — `subtleCaret()`. Open 11px disclosure chevron used by low-emphasis form selectors.
+- `caretVisible(_)` → `gui/lists.Select.caretVisible` — `caretVisible(on as Bool)`. Shows the disclosure chevron (true, the default) or hides it. A dense inspector (PropertyGrid) shows it on the row the user is on and nowhere else.
+- `isCaretVisible()` → `gui/lists.Select.isCaretVisible` — `isCaretVisible() as Bool`. Whether the disclosure chevron shows.
+- `bindCaretVisible(_)` (Wren) — `bindCaretVisible(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal with whether the disclosure chevron shows.
 - `popupStyle(_)` → `gui/lists.Select.popupStyle` — `popupStyle(value as "select" or "context")`. Preserve controls whose historical dropdown used the context-menu presentation.
 - `options(_)` → `gui/lists.Select.options` — `options(entries as List(of SelectEntry))`. Sets the options the list offers.
 - `bindOptions(_)` (Wren) — `bindOptions(signal as Signal(of List(of SelectEntry)) or Computed(of List(of SelectEntry)) or (Fn() as List(of SelectEntry)))`. Follows a signal with the options the list offers.

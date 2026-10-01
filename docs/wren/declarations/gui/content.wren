@@ -765,11 +765,20 @@ class WebView is Widget {
   // Sends no referrer with the page's requests.
   referrerPolicy(value as "no-referrer") as WebView
 
+  // Posts a value (a String, Num, Bool, null, List or Map) to the page's own
+  // document.
+  postMessage(message as Any) as WebView
+
   // A form in the page was submitted: its method, fields and action address.
   onForm(fn as Fn(WebViewFormEvent))
 
   // The page finished loading.
   onLoad(fn as Fn(WebViewLoadEvent))
+
+  // A message from the page's own document (same origin only): a String, Num,
+  // Bool, null, List or Map. A message carrying binary data is not reported
+  // here.
+  onMessage(fn as Fn(WebViewMessageEvent))
 }
 
 // What `AudioPlayer` and `VideoPlayer` share: a source, the transport (play,
@@ -1680,6 +1689,17 @@ class WebViewFormEvent(of T as WebView) {
 
 // What a WebView's Load event carries.
 class WebViewLoadEvent(of T as WebView) {
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a WebView's Message event carries.
+class WebViewMessageEvent(of T as WebView) {
+  // A message from the page's own document (same origin only): a String, Num,
+  // Bool, null, List or Map. A message carrying binary data is not reported
+  // here.
+  message as Any
+
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }

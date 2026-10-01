@@ -455,11 +455,14 @@ export class SkiaParagraphText {
         Math.max(lineWidth, floor),
         this.kit.BLACK,
         (paragraph) => {
-          lines = paragraph.getLineMetrics().map((line) => ({
-            start: line.startIndex + from,
-            end: line.endIndex + from,
-            height: line.height,
-          }));
+          const metrics = paragraph.getLineMetrics?.();
+          lines = metrics
+            ? metrics.map((line) => ({
+                start: line.startIndex + from,
+                end: line.endIndex + from,
+                height: line.height,
+              }))
+            : [{ start: from, end: length, height: paragraph.getHeight() }];
         },
         false,
         styled,
@@ -685,12 +688,15 @@ export class SkiaParagraphText {
     // transform/clip are not. Keep all authored typography in the key.
     let cacheable = !styled && Number.isFinite(width) && value.length <= DRAW_CACHE_CODE_UNITS;
     const key = cacheable
-      ? JSON.stringify([canvasText, value, style, width, Array.from(color), range], (_key, part) => {
-          // JSON maps non-finite numbers to null. Never let an invalid input
-          // hit a valid entry and bypass the existing layout validation.
-          if (typeof part === "number" && !Number.isFinite(part)) cacheable = false;
-          return part;
-        })
+      ? JSON.stringify(
+          [canvasText, value, style, width, Array.from(color), range],
+          (_key, part) => {
+            // JSON maps non-finite numbers to null. Never let an invalid input
+            // hit a valid entry and bypass the existing layout validation.
+            if (typeof part === "number" && !Number.isFinite(part)) cacheable = false;
+            return part;
+          },
+        )
       : null;
     const cost = key === null ? 0 : key.length + value.length;
     const cacheKey = cacheable && cost <= DRAW_CACHE_CODE_UNITS ? key : null;

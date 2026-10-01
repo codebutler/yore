@@ -12,7 +12,7 @@ export function create() {
 
   function start() {
     if (game) return;
-    host = makeWallpaperHost({ id: "walls", profile: "scene" });
+    host = makeWallpaperHost({ id: "walls" });
     host.requestQuit = stop;
     game = createGame(host);
   }

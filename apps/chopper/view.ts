@@ -140,7 +140,7 @@ export function buildChopperView(window: Window): ChopperView {
       .borderBottom(fg(0.18))
       .child(radar);
 
-    const battlefield = new Canvas("scene").absolute().inset().fill().block().keepFocused();
+    const battlefield = new Canvas().absolute().inset().fill().block().keepFocused();
     const orderButtons = new Map<string, Button>();
     const orderList = new Box().flexCol().gap(2);
     for (const [unit, hotkey, label, cost] of ORDER_ROWS) {

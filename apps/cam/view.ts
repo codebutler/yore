@@ -123,7 +123,7 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
 
   // The live-video host: relative + black, filled by the driver. grow so the
   // window resize flows into it (toolbar/status are flexNone).
-  const output = new Canvas("camera")
+  const output = new Canvas()
     .absolute()
     .inset()
     .wFull()

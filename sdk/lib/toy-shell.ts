@@ -162,12 +162,8 @@ function toObstacle(r: {
 // pointer-events:none by default so windows underneath stay draggable —
 // games that need raw pointer input (Arkanoid) opt into pointerEvents:"auto"
 // when constructing their host.
-export function makeWallpaperHost({
-  id,
-  profile,
-  pointerEvents = "none",
-}: MakeWallpaperHostOpts): ToyHost {
-  const canvas = new Canvas(profile)
+export function makeWallpaperHost({ id, pointerEvents = "none" }: MakeWallpaperHostOpts): ToyHost {
+  const canvas = new Canvas()
     .controlId(id + "-canvas")
     .fixed()
     .inset()
@@ -264,12 +260,7 @@ export function makeWindowedHost({
   win,
   pointerEvents = "auto",
 }: MakeWindowedHostOpts): ToyHost {
-  const canvas = new Canvas("scene")
-    .absolute()
-    .inset()
-    .wFull()
-    .hFull()
-    .pointerEvents(pointerEvents);
+  const canvas = new Canvas().absolute().inset().wFull().hFull().pointerEvents(pointerEvents);
   area.child(canvas);
   const surface = surfaceOf(canvas);
 

@@ -6,7 +6,7 @@ import { WINDOW_BODY_LAYOUT } from "./frame-defaults.ts";
 import { domFontFamily, setFauxBoldFace } from "./dom-fonts.ts";
 import { renderStyledText, STYLED_TEXT_CSS } from "./dom-styled-text.ts";
 import { documentHtml, readDocument } from "./rich-text-document.ts";
-import { coreFontStackNames, isBoldWeight, MONO_FONT_STACK } from "../font-assets.ts";
+import { coreFontStackNames, isBoldWeight } from "../font-assets.ts";
 import { themeChannelVar } from "./theme-channel.ts";
 import { cssColor as color } from "./css-color.ts";
 import { schemeAt } from "./computed-color.ts";

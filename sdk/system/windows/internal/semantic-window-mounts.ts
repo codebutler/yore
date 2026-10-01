@@ -22,6 +22,7 @@ import {
 import { WindowMountCache } from "./window-mount-cache.ts";
 import type { WindowManifest } from "./window-mount-contract.ts";
 import type { DocumentCfg } from "../../documents/model.ts";
+import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
 
 export interface DesktopRootHost {
   /** The sole host responsibility: realize one semantic root. Browser
@@ -113,7 +114,7 @@ export function environmentDesktopWindowComposition(
           size: () => appWindow.frame(),
           observeSize: (listener) => {
             let active = true;
-            appWindow.onResizeEvent(() => {
+            appWindow.onResize(() => {
               if (!active || appWindow.lifecycle !== "mounted") return;
               const size = appWindow.frame();
               listener(size.width, size.height);
@@ -129,7 +130,10 @@ export function environmentDesktopWindowComposition(
           nextPosition: () => cascadePosition(cascadeIndex++),
           geometryKey: () => request.geometryKey,
           isSnapped: () => windowAnimationState(appWindow).snapRegion !== null,
-          onGeometrySettled: (listener) => appWindow.onGeometryChange(listener),
+          onGeometrySettled: (listener) =>
+            frameSystem(appWindow).onFrameEvent((event) => {
+              if (event.type === "geometry-settled") listener();
+            }),
           geometry: { load: loadGeom, save: saveGeom },
         };
         initializeWindowSize(appWindow, request, placement);
@@ -356,7 +360,7 @@ export function createSemanticWindowMounts(
       if (disposed || (processScope && !processScope.current()))
         throw new Error("Window mount ownership became stale");
       mounted.add(appWindow);
-      appWindow.configure({
+      frameSystem(appWindow).configure({
         app: manifest.app,
         classNames: manifest.classNames,
         instanceKey: manifest.instanceKey,

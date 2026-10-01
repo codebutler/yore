@@ -132,6 +132,12 @@ export function claimCanvasSkia(canvas: Canvas): Canvas {
   return canvasModes(canvas).claimSkia();
 }
 
+/** Resolves once the renderer has realized the canvas's surface (a claimed
+ *  CanvasKit surface is created asynchronously); borrow after it. */
+export function canvasSurfaceReady(canvas: Canvas): Promise<void> {
+  return canvasModes(canvas).whenReady();
+}
+
 /**
  * Borrows the host-owned CanvasKit surface for this mounted generation. The
  * host owns the surface; the caller deletes every Paint/Image/Path it makes,

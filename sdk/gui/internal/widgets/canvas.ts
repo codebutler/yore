@@ -90,6 +90,7 @@ export interface CanvasModes {
   pixelEditor(): CanvasPixelEditor;
   claimSkia(): Canvas;
   skiaSurface(): CanvasKitSurfaceReceipt;
+  whenReady(): Promise<void>;
   cameraSurface(): CanvasCameraSurface;
   mirrorWindow(
     frameId: WidgetId,
@@ -193,6 +194,7 @@ export class Canvas extends Widget {
       pixelEditor: () => canvas.#pixelEditor(),
       claimSkia: () => canvas.#claim("skia"),
       skiaSurface: () => canvas.#skiaSurface(),
+      whenReady: () => canvas.whenReady(),
       cameraSurface: () => canvas.#cameraSurface(),
       mirrorWindow: (frameId, maxWidth, maxHeight) =>
         canvas.#mirrorWindow(frameId, maxWidth, maxHeight),

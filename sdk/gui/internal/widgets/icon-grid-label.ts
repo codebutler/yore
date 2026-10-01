@@ -4,6 +4,17 @@ import { Input } from "./input.ts";
 import { Widget, accentColor, INHERIT_PAINT, transparentColor, windowColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
+let renameAt: (label: IconGridLabel, width: number) => Promise<string | null>;
+
+/** Internal (the shared desktop): `beginRename` with the field `width` wide
+ *  rather than the label's laid-out or maximum width. */
+export function beginIconGridLabelRenameAt(
+  label: IconGridLabel,
+  width: number,
+): Promise<string | null> {
+  return renameAt(label, width);
+}
+
 /**
  * The name under an icon grid tile, editable in place.
  *
@@ -16,17 +27,6 @@ import { widgetKernel } from "../widget-kernel-access.ts";
  * @wren-control icon=text-cursor size=76x18 min=20x12 rows=text
  * @wren-category Lists
  */
-let renameAt: (label: IconGridLabel, width: number) => Promise<string | null>;
-
-/** Internal (the shared desktop): `beginRename` with the field `width` wide
- *  rather than the label's laid-out or maximum width. */
-export function beginIconGridLabelRenameAt(
-  label: IconGridLabel,
-  width: number,
-): Promise<string | null> {
-  return renameAt(label, width);
-}
-
 export class IconGridLabel extends Widget {
   static {
     renameAt = (label, width) => new Promise((resolve) => label.#rename(resolve, width));

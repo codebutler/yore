@@ -71,6 +71,7 @@ import { notify } from "../../sdk/system/notify.ts";
 import { Menu } from "../../sdk/gui/toolkit.ts";
 import type { GlyphSpec } from "../../sdk/system/icons.ts";
 import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 
 // The slice of a VFS entry the desktop reads (structural — vfsList's
 // inferred union is looser than any single record type).
@@ -588,7 +589,7 @@ function createDesktop() {
           if (isTextInput(e)) return false;
           // Presentation flag, not the focus-history handle: a desktop click
           // strips `.active` while history may still name the last window.
-          if (listSemanticWindows().some((w) => w.frameState().active)) return false;
+          if (listSemanticWindows().some((w) => windowSystem(w).frameState().active)) return false;
           // ? (Shift+/) toggles the shortcut cheat-sheet. It lives HERE — in the
           // desktop's handler, behind the same no-active-window / no-game /
           // no-text-input guards as the rest of the desktop keys — so a `?`

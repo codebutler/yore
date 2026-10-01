@@ -52,6 +52,16 @@ export const AFTER_RELEASE: readonly NotGenerated[] = [
  */
 export const TS_ONLY: readonly NotGenerated[] = [
   {
+    entry: "GlyphComposite.pixels",
+    reason:
+      "An icon given as raw pixels is for programs that produce pixels themselves (an emulator's guest windows); a Wren program names its glyph.",
+  },
+  {
+    entry: "WindowFrameAppearance.iconPixels",
+    reason:
+      "A window icon as raw pixels is for programs that produce pixels themselves (an emulator's guest windows); a Wren program names its icon with setIcon.",
+  },
+  {
     entry: "Window.setIconPixels",
     reason:
       "A window icon as raw pixels is for programs that produce pixels themselves (an emulator's guest windows); a Wren program names its icon with setIcon.",

@@ -102,7 +102,9 @@ export function toolkitApp<T>(
   }
 
   function isVisible() {
-    return context.windows.windows().some((appWindow) => !windowSystem(appWindow).frameState().minimized);
+    return context.windows
+      .windows()
+      .some((appWindow) => !windowSystem(appWindow).frameState().minimized);
   }
 
   function active(): T | undefined {

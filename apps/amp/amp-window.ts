@@ -271,7 +271,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
 
   // ── visualizer ──────────────────────────────────────────────────────────
   function attachViz(host: Box): void {
-    const canvas = new Canvas("scene")
+    const canvas = new Canvas()
       .cursor("pointer")
       .fill()
       .noBorder()

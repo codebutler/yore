@@ -221,7 +221,7 @@ export function createExecutorDriver(
       .justify("center")
       .background(hex("#000"))
       .clip();
-    const canvas = new Canvas("worker")
+    const canvas = new Canvas()
       .controlId("canvas")
       .tabIndex(-1)
       .display("block")

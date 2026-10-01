@@ -128,9 +128,15 @@ export function broadcastCursor(entry: BrushShareEntry, x: number, y: number): v
   });
 }
 
+// The artwork's size: the cursor layer's scene matches it.
+function artSize(entry: BrushShareEntry): { width: number; height: number } {
+  const art = entry.baseSurface;
+  if (!art?.current()) return { width: 1, height: 1 };
+  return { width: art.surface.width(), height: art.surface.height() };
+}
+
 function emptyCursorsScene(entry: BrushShareEntry): VectorCanvasState {
-  const size = entry.baseEditor;
-  return { width: size?.width ?? 1, height: size?.height ?? 1, content: [], overlay: [] };
+  return { ...artSize(entry), content: [], overlay: [] };
 }
 
 export function startCursorLoop(entry: BrushShareEntry, cursors: VectorCanvas): void {
@@ -201,11 +207,5 @@ function renderCursors(entry: BrushShareEntry, cursors: VectorCanvas): void {
       );
     }
   }
-  const size = entry.baseEditor;
-  cursors.scene({
-    width: size?.width ?? 1,
-    height: size?.height ?? 1,
-    content: [],
-    overlay: nodes,
-  });
+  cursors.scene({ ...artSize(entry), content: [], overlay: nodes });
 }

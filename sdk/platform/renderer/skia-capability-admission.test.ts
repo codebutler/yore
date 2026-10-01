@@ -10,7 +10,6 @@ const unsupportedKinds = [
   "code-editor",
   "media-player",
   "web-view",
-  "html-document",
   "engine-surface",
   "terminal-surface",
   "flash-console",

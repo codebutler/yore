@@ -776,7 +776,7 @@ export async function sendChatMessage(slug: string, text: string, opts: ChatSend
   // for plaintext rooms only: legacy proxies deliberately do not participate
   // in password-room encryption and must not see those messages locally.
   if (!state.password) {
-    deliverLocalRoomChatToGuests(slug, id.pubkey, id.screenName!, text, !!style.action);
+    deliverLocalRoomChatToGuests(slug, id.pubkey, id.screenName!, text, !!opts.action);
   }
   try {
     await state.entry.actions.sendChat(payload);

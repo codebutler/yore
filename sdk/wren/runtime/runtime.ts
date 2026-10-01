@@ -119,6 +119,7 @@ import {
 } from "../../system/windows/internal/window-policy-state.ts";
 import { historyKeydown } from "../../lib/history.ts";
 import { followById } from "../../system/files/follow.ts";
+import * as browserVfs from "../../system/files.ts";
 import { attachDocument } from "../../gui/internal/document.ts";
 import {
   buildDocumentExport,
@@ -695,7 +696,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       writeById(id, record as Parameters<typeof writeById>[1], opts),
     pathFor: (id: string) => pathFor(id),
     follow: (id: string, on: { onPath(path: string): void; onGone(): void }) =>
-      followById(id, {
+      followById(browserVfs, id, {
         onPath: (path) => {
           if (path) on.onPath(path);
         },

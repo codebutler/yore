@@ -163,7 +163,7 @@ export interface PinballDriver {
 export function createPinballDriver(container: Box, sink: PinballSink): PinballDriver {
   const stage = new Box().relative().w(PF_W).h(PF_H).background(fg(0.04));
   container.child(stage);
-  const canvasEl = new Canvas("scene")
+  const canvasEl = new Canvas()
     .w(PF_W)
     .h(PF_H)
     .background(fg(0.03))

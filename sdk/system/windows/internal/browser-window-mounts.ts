@@ -259,6 +259,11 @@ import {
   type SemanticWindowMounts,
 } from "./semantic-window-mounts.ts";
 import type { CanvasKitLoader } from "../../../platform/renderer/canvas-presentation.ts";
+import {
+  windowSystem as frameSystem,
+  type WindowFrameTransition,
+} from "../../../gui/internal/widgets/window.ts";
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 
 export type { WindowGeometryStore, WindowManifest } from "./window-mount-contract.ts";
 
@@ -532,9 +537,9 @@ export function browserWindowRoot(
       );
       const mounted = environment.ownMount(
         appWindow,
-        appWindow.mount(renderer, presentation.desktopRoot(), environment),
+        widgetKernel(appWindow).mount(renderer, presentation.desktopRoot(), environment),
       );
-      const frame = renderer.applicationWindow(appWindow.frameId());
+      const frame = renderer.applicationWindow(frameSystem(appWindow).frameId());
       registerSemanticWindow(appWindow, frame);
       frame.onDisconnect(() => mounted.dispose());
       if (hostsEnabled()) wrapWindow(frame);
@@ -563,7 +568,7 @@ async function completeBrowserNormalWindow(
     observeSize: (listener) => {
       if (frame) return frame.observeSize(listener);
       let active = true;
-      appWindow.onResizeEvent(() => {
+      appWindow.onResize(() => {
         if (!active || !current()) return;
         const size = appWindow.frame();
         listener(size.width, size.height);
@@ -578,12 +583,16 @@ async function completeBrowserNormalWindow(
     geometryKey: () => frame?.geomKey() ?? request.geometryKey,
     isSnapped: () => frame?.flag("snapped") ?? false,
     onGeometrySettled: (listener) =>
-      frame ? frame.onGeomSettled(listener) : appWindow.onGeometryChange(listener),
+      frame
+        ? frame.onGeomSettled(listener)
+        : frameSystem(appWindow).onFrameEvent((event) => {
+            if (event.type === "geometry-settled") listener();
+          }),
     geometry: state.dependencies.geometry,
   };
   initializeWindowSize(appWindow, request, placement);
 
-  if (appWindow.group()) {
+  if (frameSystem(appWindow).group()) {
     const { bindClusterDrag } = await import("./cluster.ts");
     if (!current()) throw new Error("Window realization became stale");
     if (!frame) throw new Error("Cluster docking requires a window-frame presentation capability");
@@ -597,11 +606,11 @@ async function completeBrowserNormalWindow(
   if (!frame) await state.dependencies.environment.services.fonts.ready(["ui", "mono", "display"]);
   if (!current()) throw new Error("Window realization became stale");
   if (!frame || desktopFontsLoaded()) {
-    appWindow.reveal(false);
+    frameSystem(appWindow).reveal(false);
     onRevealed();
   } else {
     state.fontReadyWindows.set(appWindow, {
-      reveal: appWindow.deferReveal(),
+      reveal: frameSystem(appWindow).deferReveal(),
       sheet: false,
       onRevealed,
     });
@@ -706,15 +715,15 @@ async function doMountSpecialWindow(
     );
     const mounted = environment.ownMount(
       appWindow,
-      appWindow.mount(renderer, modalHost ?? presentation.desktopRoot(), environment),
+      widgetKernel(appWindow).mount(renderer, modalHost ?? presentation.desktopRoot(), environment),
     );
     state.mountedWindows.add(appWindow);
-    const frame = renderer.applicationWindow(appWindow.frameId());
+    const frame = renderer.applicationWindow(frameSystem(appWindow).frameId());
     // Every mounted frame has one semantic identity, including system-owned
     // windows whose caller does not use the toolkit bridge. This lets the
     // app-facing registry return semantic Window values uniformly.
     registerSemanticWindow(appWindow, frame);
-    appWindow.configure({
+    frameSystem(appWindow).configure({
       app: manifest.app,
       classNames: manifest.classNames,
       instanceKey: manifest.instanceKey,
@@ -795,7 +804,7 @@ async function doMountSpecialWindow(
     }
     if (sizePlan.defaultFallback && !isMobile() && !manifest.noResize) {
       queueMicrotask(() => {
-        const f = appWindow.authoredGeometry();
+        const f = frameSystem(appWindow).authoredGeometry();
         if (f.width === null && f.height === null) {
           frame.setFrame({ width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT });
           console.warn(
@@ -811,12 +820,12 @@ async function doMountSpecialWindow(
       teardown: () => void | Promise<void>,
     ): (() => void | Promise<void>) => {
       const wrapped = (): void | Promise<void> => {
-        const accepted: { value: ReturnType<typeof appWindow.captureFrameTransition> | null } = {
+        const accepted: { value: WindowFrameTransition | null } = {
           value: null,
         };
         const failures: unknown[] = [];
         try {
-          appWindow.applyFrameState({ visible: false, active: false }, (receipt) => {
+          frameSystem(appWindow).applyFrameState({ visible: false, active: false }, (receipt) => {
             accepted.value = receipt;
           });
         } catch (error) {
@@ -828,7 +837,7 @@ async function doMountSpecialWindow(
           return;
         }
         try {
-          appWindow.selectInputLead(false);
+          frameSystem(appWindow).selectInputLead(false);
         } catch (error) {
           failures.push(error);
         }
@@ -904,12 +913,14 @@ async function doMountSpecialWindow(
       // inert parent body + geometry-follow). Dismiss/teardown wiring mirrors
       // the modal path so the dialog helper handles both uniformly.
       if (manifest.sheet) {
-        const parent = rendererModule.applicationWindowHandle(manifest.sheet.frameId());
+        const parent = rendererModule.applicationWindowHandle(
+          frameSystem(manifest.sheet).frameId(),
+        );
         if (!parent) throw new Error("sheet parent Window is not mounted");
         const semanticParent = manifest.sheet;
         const sheetAttachment = attachSheet(frame, parent, {
           onDismiss: () => frame.dialogDismiss(),
-          parentZIndex: () => semanticParent.authoredGeometry().zIndex ?? 0,
+          parentZIndex: () => frameSystem(semanticParent).authoredGeometry().zIndex ?? 0,
           genieEnabled: () => fxEnabled("genie"),
           visibleCurrent: () =>
             appWindow.lifecycle === "mounted" &&
@@ -918,14 +929,18 @@ async function doMountSpecialWindow(
         });
         sheetAppear = sheetAttachment.appear;
         const teardownSheet = async (): Promise<void> => {
-          let receipt: ReturnType<typeof appWindow.captureFrameTransition> | null = null;
+          let receipt: WindowFrameTransition | null = null;
           let failure: unknown;
           const dismissed = await sheetAttachment.dismiss(() => {
             try {
-              appWindow.applyFrameState({ visible: false, active: false }, (accepted) => {
-                receipt = accepted;
-              });
-              if (receipt?.current() && !receipt.state.visible) appWindow.selectInputLead(false);
+              frameSystem(appWindow).applyFrameState(
+                { visible: false, active: false },
+                (accepted) => {
+                  receipt = accepted;
+                },
+              );
+              if (receipt?.current() && !receipt.state.visible)
+                frameSystem(appWindow).selectInputLead(false);
             } catch (error) {
               failure = error;
             }
@@ -977,7 +992,11 @@ async function doMountSpecialWindow(
       // An owner's own close (onClose) still runs: the chrome asks about a
       // draft, then hands the close back (closeDocumentWindow finishes it).
       const ownerClose = manifest.onClose;
-      installDocumentWindow(frame, docCfg, ownerClose ? { ownerClose } : {});
+      installDocumentWindow(
+        frame,
+        docCfg,
+        ownerClose ? { ownerClose: () => ownerClose(appWindow) } : {},
+      );
     }
 
     // Register this window with the owning process record so killApp()
@@ -1036,7 +1055,7 @@ async function doMountSpecialWindow(
     // Skip modals: the host centers them (the <dialog>'s margin:auto on
     // desktop, inset:0 on mobile), so an inline cascade left/top would
     // override that — on mobile the inline top beats the stylesheet inset:0.
-    const placed = appWindow.authoredGeometry();
+    const placed = frameSystem(appWindow).authoredGeometry();
     // Sheets are glued to their parent (attachSheet pin). A cascade seed
     // would flash the sheet at the top-left before that pin wins.
     if (!manifest.modal && !manifest.sheet && placed.left === null && placed.top === null) {
@@ -1086,11 +1105,11 @@ async function doMountSpecialWindow(
       ? () => void sheetAppear?.()
       : () => playRevealEffect([appWindow]);
     if (desktopFontsLoaded()) {
-      appWindow.reveal(!!manifest.sheet);
+      frameSystem(appWindow).reveal(!!manifest.sheet);
       onRevealed();
     } else
       state.fontReadyWindows.set(appWindow, {
-        reveal: appWindow.deferReveal(),
+        reveal: frameSystem(appWindow).deferReveal(),
         sheet: !!manifest.sheet,
         onRevealed,
       });
@@ -1144,7 +1163,7 @@ async function doMountSpecialWindow(
 // refreshes on every change. Pass null/undefined to clear.
 export function setWindowIcon(win: SemanticWindow | null | undefined, imageUrl?: string | null) {
   if (!win) return;
-  win.setIconImage(imageUrl);
+  frameSystem(win).setIconImage(imageUrl);
 }
 
 // A window's titlebar menu (`Window.menu`): the document machinery's title

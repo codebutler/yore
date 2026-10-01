@@ -88,7 +88,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     const members = clusterMembers(win);
     windowSystem.minimize(win);
     for (const member of members) {
-      if (!isWindowUserClosed(member) && member.frameState().minimized)
+      if (!isWindowUserClosed(member) && frameSystem(member).frameState().minimized)
         windowSystem.notifyDeactivated(member);
     }
   }
@@ -97,7 +97,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     const lead = value;
     const shown = windowSystem.show(lead, { bringToFront: shouldBringToFront });
     playRevealEffect(shown);
-    const group = lead.group();
+    const group = frameSystem(lead).group();
     if (group) import("./cluster.ts").then((module) => module.reflowCluster(group));
   }
 
@@ -126,8 +126,8 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
 
   function requestAttention(value: Window): void {
     const win = value;
-    if (win.frameState().active && !win.frameState().minimized) return;
-    win.applyFrameState({ attention: true });
+    if (frameSystem(win).frameState().active && !frameSystem(win).frameState().minimized) return;
+    frameSystem(win).applyFrameState({ attention: true });
   }
 
   function setWindowDirty(value: Window, dirty = true): void {
@@ -274,7 +274,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     const win = value;
     if (!windowSystem.hideMember(win, FADE_MS)) return;
     semanticWindowHandle(win)?.setFlags({ userClosed: true });
-    const group = win.group();
+    const group = frameSystem(win).group();
     if (group) saveClusterOpenState(group);
   }
 
@@ -283,12 +283,12 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     if (!windowSystem.showMember(win)) return;
     semanticWindowHandle(win)?.setFlags({ userClosed: false });
     playRevealEffect([win]);
-    const group = win.group();
+    const group = frameSystem(win).group();
     if (group) {
       saveClusterOpenState(group);
       if (semanticWindowHandle(win)?.flag("detached"))
         import("./cluster.ts").then((module) => {
-          if (windowSystem.registration(win)?.current() && win.group() === group)
+          if (windowSystem.registration(win)?.current() && frameSystem(win).group() === group)
             module.reflowCluster(group);
         });
     }
@@ -313,11 +313,16 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
         windowSystem.focusPrevious();
         return;
       }
-      const expected = new Map(members.map((member) => [member, member.captureFrameTransition()]));
+      const expected = new Map(
+        members.map((member) => [member, frameSystem(member).captureFrameTransition()]),
+      );
       const done = () => {
         for (const member of members) {
           if (!expected.get(member)?.current()) continue;
-          const transition = member.applyFrameState({ minimized: true, active: false });
+          const transition = frameSystem(member).applyFrameState({
+            minimized: true,
+            active: false,
+          });
           if (!transition.current()) continue;
           windowSystem.removeFromActiveStack(member);
           if (!transition.current()) continue;
@@ -339,7 +344,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
   /** Minimize every currently visible desktop window for the Show Desktop verb. */
   function minimizeAllWindows(): void {
     for (const win of windowSystem.windows().filter((win) => win.lifecycle === "mounted")) {
-      if (!win.frameState().minimized) minimizeWindow(win);
+      if (!frameSystem(win).frameState().minimized) minimizeWindow(win);
     }
   }
 
@@ -361,7 +366,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       const expected = new Map(
         members.map((member) => [
           member,
-          member.applyFrameState({ closed: false, minimized: false }),
+          frameSystem(member).applyFrameState({ closed: false, minimized: false }),
         ]),
       );
       const frame = semanticWindowHandle(win);
@@ -370,7 +375,8 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
         for (const member of members) {
           if (!expected.get(member)?.current()) continue;
           setAnimating(member, false);
-          if (expected.get(member)?.current()) member.applyFrameState({ visible: true });
+          if (expected.get(member)?.current())
+            frameSystem(member).applyFrameState({ visible: true });
         }
         finishTarget(host, win);
         return;
@@ -379,7 +385,8 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
         for (const member of members) {
           if (!expected.get(member)?.current()) continue;
           setAnimating(member, false);
-          if (expected.get(member)?.current()) member.applyFrameState({ visible: true });
+          if (expected.get(member)?.current())
+            frameSystem(member).applyFrameState({ visible: true });
         }
         finishTarget(host, win);
       };
@@ -394,18 +401,18 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
   function toggleMaximize(value: Window): void {
     const win = value;
     if (animating(win) || !win.canMaximize()) return;
-    if (win.frameState().maximized) unmaximizeWindow(win);
+    if (frameSystem(win).frameState().maximized) unmaximizeWindow(win);
     else maximizeWindow(win);
   }
 
   function maximizeWindow(value: Window): void {
     const win = value;
-    if (win.frameState().maximized || !win.canMaximize()) return;
+    if (frameSystem(win).frameState().maximized || !win.canMaximize()) return;
     if (snapRegion(win) === null) {
-      const { left, top, width, height } = win.authoredGeometry();
+      const { left, top, width, height } = frameSystem(win).authoredGeometry();
       animationState(win).preMaxRect = { left, top, width, height };
     }
-    win.applyFrameState({ maximized: true });
+    frameSystem(win).applyFrameState({ maximized: true });
     setSnapRegion(win, null);
     const wa = workingArea();
     const apply = () => {
@@ -426,10 +433,10 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
 
   function unmaximizeWindow(value: Window): void {
     const win = value;
-    if (!win.frameState().maximized) return;
+    if (!frameSystem(win).frameState().maximized) return;
     const apply = () => {
       restoreWindowRect(win);
-      win.applyFrameState({ maximized: false });
+      frameSystem(win).applyFrameState({ maximized: false });
     };
     {
       const host = effects();
@@ -449,11 +456,11 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       setSnapRegion(win, null);
       return;
     }
-    if (snapRegion(win) === null && !win.frameState().maximized) {
-      const { left, top, width, height } = win.authoredGeometry();
+    if (snapRegion(win) === null && !frameSystem(win).frameState().maximized) {
+      const { left, top, width, height } = frameSystem(win).authoredGeometry();
       animationState(win).preMaxRect = { left, top, width, height };
     }
-    win.applyFrameState({ maximized: false });
+    frameSystem(win).applyFrameState({ maximized: false });
     setSnapRegion(win, region);
     win.setGeometry({ left: rect.left, top: rect.top, width: rect.width, height: rect.height });
     if (!isMobile()) semanticWindowHandle(win)?.applyHeight(rect.height);
@@ -499,7 +506,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
 
   function openWindowSnapMenu(win: Window, anchor: WindowEffectRect): void {
     if (!win.canMaximize()) return;
-    const maximized = win.frameState().maximized;
+    const maximized = frameSystem(win).frameState().maximized;
     const region = snapRegion(win);
     void Promise.all([import("../../../gui/menu.ts"), import("../../../gui/toolkit.ts")]).then(
       ([{ openMenu }, { Menu }]) => {
@@ -525,14 +532,14 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
   }
 
   function bindWindowFrameActions(windowView: Window): () => void {
-    return windowView.onFrameEvent((event) => {
+    return frameSystem(windowView).onFrameEvent((event) => {
       if (event.type !== "intent") return;
       switch (event.intent.type) {
         case "activate":
           bringToFront(windowView, windowSystem);
           break;
         case "collapse":
-          windowView.toggleCollapse();
+          frameSystem(windowView).toggleCollapse();
           break;
         case "close":
           void closeWindow(windowView, { origin: event.intent.anchor });

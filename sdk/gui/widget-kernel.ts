@@ -2277,7 +2277,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       type: "inserted-subtrees",
       target: this.target,
       tree: this.#tree,
-      subtrees: nodes.map((node) => node.snapshot()),
+      subtrees: nodes.map((node) => widgetKernel(node).snapshot()),
     });
   }
 

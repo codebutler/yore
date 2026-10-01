@@ -25,7 +25,6 @@ walk(join(root, "sdk"));
 sources.push(join(root, "scripts/e2e/retained-canvas.mjs"));
 
 const failures = [];
-let constructors = 0;
 
 function location(source, node) {
   const { line, character } = source.getLineAndCharacterOfPosition(node.getStart(source));
@@ -45,16 +44,9 @@ for (const path of sources.sort()) {
         ? ts.ScriptKind.JS
         : ts.ScriptKind.TS,
   );
+  // A Canvas claims its mode lazily (sdk/gui/canvas-surface.ts), so its
+  // constructor takes no profile; only the CanvasKit import rule remains.
   const visit = (node) => {
-    if (
-      ts.isNewExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      node.expression.text === "Canvas"
-    ) {
-      constructors++;
-      if (!node.arguments?.length || node.arguments[0].kind === ts.SyntaxKind.UndefinedKeyword)
-        failures.push(`${location(source, node)}: Canvas construction requires a profile`);
-    }
     const moduleSpecifier =
       (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier
         ? node.moduleSpecifier
@@ -83,5 +75,5 @@ if (failures.length) {
 }
 
 console.log(
-  `✓ Canvas capability declaration gate: ${constructors} production/fixture constructors declare a profile; only Brush's reviewed Skia driver imports CanvasKit.`,
+  "✓ Canvas capability declaration gate: only Brush's reviewed Skia driver imports CanvasKit.",
 );

@@ -13,16 +13,17 @@ import { pushHandler, isTextInput } from "../sdk/system/keyboard.ts";
 import { activateWindow, listSemanticWindows } from "../sdk/system/windows/internal/index.ts";
 import { minimizeWindow } from "../sdk/system/windows.ts";
 import type { Window } from "../sdk/gui/toolkit.ts";
+import { windowSystem } from "../sdk/gui/internal/window-system.ts";
 
 function activeWindow() {
   // Read the active presentation flag, matching the old `.active` query.
   // `activeWindowHandle()` intentionally follows focus history and may still
   // return a window after a desktop click has stripped its active marker.
-  return listSemanticWindows().find((w) => w.frameState().active) ?? null;
+  return listSemanticWindows().find((w) => windowSystem(w).frameState().active) ?? null;
 }
 
 function visibleWindows(): Window[] {
-  return listSemanticWindows().filter((w) => !w.frameState().minimized);
+  return listSemanticWindows().filter((w) => !windowSystem(w).frameState().minimized);
 }
 
 function cycleWindow(direction: number) {

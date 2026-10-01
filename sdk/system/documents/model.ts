@@ -238,7 +238,7 @@ export async function removeDocumentDraft(
 ): Promise<boolean> {
   if (!current()) return false;
   const vfs = requiredVfs(documentCfg);
-  const path = await currentPath(win, vfs);
+  const path = await currentPath(windowSystem(win), vfs);
   if (!current()) return false;
   if (!isDraftPath(documentCfg, path)) return false;
   if (isWindowDocumentEdited(win)) await vfs.moveToTrash(path);
@@ -263,7 +263,7 @@ export function installSemanticDocumentPolicy(
     if (!active) return;
     const receipt = {};
     latestApply = receipt;
-    const path = await currentPath(win, vfs);
+    const path = await currentPath(windowSystem(win), vfs);
     if (!active || latestApply !== receipt) return;
     services.setDirty?.(win, isDraftPath(documentCfg, path) && isWindowDocumentEdited(win));
     services.notePath?.(path);
@@ -273,7 +273,7 @@ export function installSemanticDocumentPolicy(
   if (consumeRestoredDocumentEdited(documentCfg, String(id))) setWindowDocumentEdited(win, true);
   setWindowDocumentDirtyApplier(win, applyDirty);
   setWindowClosePrompt(win, async () => {
-    const path = await currentPath(win, vfs);
+    const path = await currentPath(windowSystem(win), vfs);
     const draft = isDraftPath(documentCfg, path);
     const edited = isWindowDocumentEdited(win);
     return authorizeDocumentClose({

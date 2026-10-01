@@ -31,6 +31,7 @@ import {
   TOPIC_NETWORK_PROGRESS,
   type NetworkProgress,
 } from "../../sdk/system/yorenet.ts";
+import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 
 type ModalWin = Awaited<ReturnType<typeof mountWindow>>;
 // The modal body's controls, as toolkit WIDGETS (not raw elements) — the
@@ -326,7 +327,7 @@ export function isStatusRequested() {
  * "open", not "hide something that isn't up yet").
  */
 export function isStatusVisible() {
-  return !!modalWin && !modalWin.frameState().minimized;
+  return !!modalWin && !windowSystem(modalWin).frameState().minimized;
 }
 
 // Subscribe once, on first mount — before that there is nothing to render

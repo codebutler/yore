@@ -836,7 +836,9 @@ export function createAppRuntime({
       if (!rec || rec.quitting) return;
       rec.quitting = new Promise<void>((resolve) => (settle = resolve));
       const revision = ++rec.operationRevision;
-      const leads = systemWindows(id).filter((w) => !w.group() || w.isGroupLead());
+      const leads = systemWindows(id).filter(
+        (w) => !windowSystem(w).group() || windowSystem(w).isGroupLead(),
+      );
       for (const w of leads) {
         let closed = false;
         try {
@@ -1166,7 +1168,8 @@ export function createAppRuntime({
         return true;
       }
 
-      if (windows.length > 1 || windows.some((win) => windowSystem(win).instanceKey() != null)) return false;
+      if (windows.length > 1 || windows.some((win) => windowSystem(win).instanceKey() != null))
+        return false;
 
       const previousSeam = developmentSeamOf(previous);
       let probed: AppInstance | null = null;

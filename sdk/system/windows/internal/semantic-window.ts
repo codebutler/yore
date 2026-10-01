@@ -6,6 +6,7 @@ import { windowAnimationState } from "./window-state.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { WindowFrameProjectionState } from "../../../platform/renderer/window-frame-contract.ts";
 import { WindowHandle, type WindowHandle as WindowHandleType } from "../../../platform/window.ts";
+import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 
 const handles = new WeakMap<object, WindowHandleType>();
 const windows = new WeakMap<WindowHandleType, Window>();
@@ -34,7 +35,7 @@ export function requireSemanticWindow(handle: WindowHandleType): Window {
 /** Read accepted semantic frame state for desktop policy. */
 export function frameStateFor(handle: WindowHandleType): Readonly<WindowFrameProjectionState> {
   const semantic = requireSemanticWindow(handle);
-  return semantic.frameState();
+  return windowSystem(semantic).frameState();
 }
 
 /** Apply accepted desktop policy state without reading native frame markers. */
@@ -43,7 +44,7 @@ export function applyFrameStateFor(
   patch: Partial<WindowFrameProjectionState>,
 ): ReturnType<Window["applyFrameState"]> {
   const semantic = requireSemanticWindow(handle);
-  return semantic.applyFrameState(patch);
+  return windowSystem(semantic).applyFrameState(patch);
 }
 
 /** Capture the exact accepted revision without issuing a renderer projection. */
@@ -51,7 +52,7 @@ export function captureFrameStateFor(
   handle: WindowHandleType,
 ): ReturnType<Window["captureFrameTransition"]> {
   const semantic = requireSemanticWindow(handle);
-  return semantic.captureFrameTransition();
+  return windowSystem(semantic).captureFrameTransition();
 }
 
 /** Resolve a window identity for internal policy state, never for apps. */

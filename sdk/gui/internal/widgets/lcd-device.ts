@@ -18,7 +18,7 @@ export type LcdDeviceAction = "A" | "B" | "C";
  * @wren-category Pictures
  */
 export class LcdDevice extends Box {
-  readonly #screen = new Canvas("scene").absolute().inset().fill().pixelated().backing(48, 32);
+  readonly #screen = new Canvas().absolute().inset().fill().pixelated().backing(48, 32);
   #action: ((action: LcdDeviceAction) => void) | null = null;
 
   /** The device, its screen blank. */

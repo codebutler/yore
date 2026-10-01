@@ -1,4 +1,3 @@
-import { getProc } from "../../sdk/system/apps.ts";
 // ClassiCube — the open-source Minecraft Classic engine (classicube.net),
 // compiled to WebAssembly and vendored under vendor/classicube/. Single
 // yore-window that boots into ClassiCube's launcher; Singleplayer generates a

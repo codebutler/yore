@@ -15,6 +15,7 @@ import { activityProp } from "../sdk/system/awareness/internal/activity.ts";
 import { awarenessProp, emptySnapshot } from "../sdk/system/awareness/internal/awareness-state.ts";
 import type { AwarenessSnapshot } from "../sdk/system/awareness/internal/awareness-model.ts";
 import { screensaverActive } from "../sdk/system/screensaver/internal/active.ts";
+import { windowSystem } from "../sdk/gui/internal/window-system.ts";
 
 function patch(partial: Partial<AwarenessSnapshot>): void {
   const cur = awarenessProp.get();
@@ -44,7 +45,7 @@ function refreshFocus(): void {
     return;
   }
   const appId = handle.app() || "";
-  const key = handle.instanceKey();
+  const key = windowSystem(handle).instanceKey();
   const windowId = key == null ? null : String(key);
   const title = handle.label() || handle.name() || appId || "Window";
   const cur = awarenessProp.get();

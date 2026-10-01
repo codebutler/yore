@@ -233,7 +233,7 @@ export function createTic80Driver(host: Box): Tic80Driver {
           engineCanvas.dispose();
           engineCanvas = null;
         }
-        const canvas = new Canvas("worker")
+        const canvas = new Canvas()
           // The console framebuffer has no alpha (measured: min alpha 255).
           .opaque()
           .display("block")

@@ -8,7 +8,6 @@ export type SkiaUnsupportedDomainKind =
   | "code-editor"
   | "media-player"
   | "web-view"
-  | "html-document"
   | "engine-surface"
   | "terminal-surface"
   | "flash-console"
@@ -26,7 +25,6 @@ export type SkiaRequiredCapability =
   | "code-editor-surface"
   | "media-player-surface"
   | "web-content-surface"
-  | "html-document-surface"
   | "engine-surface"
   | "terminal-surface"
   | "flash-surface"
@@ -43,7 +41,6 @@ export type SkiaCapabilityOwner =
   | "native-editor:code"
   | "native-runtime:media"
   | "native-runtime:web-content"
-  | "native-renderer:html-document"
   | "native-runtime:engine"
   | "native-runtime:terminal"
   | "native-runtime:flash"
@@ -87,10 +84,6 @@ const UNSUPPORTED_DOMAIN_REQUIREMENTS = {
   "code-editor": { required: "code-editor-surface", owner: "native-editor:code" },
   "media-player": { required: "media-player-surface", owner: "native-runtime:media" },
   "web-view": { required: "web-content-surface", owner: "native-runtime:web-content" },
-  "html-document": {
-    required: "html-document-surface",
-    owner: "native-renderer:html-document",
-  },
   "engine-surface": { required: "engine-surface", owner: "native-runtime:engine" },
   "terminal-surface": { required: "terminal-surface", owner: "native-runtime:terminal" },
   "flash-console": { required: "flash-surface", owner: "native-runtime:flash" },

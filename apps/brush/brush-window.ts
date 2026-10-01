@@ -16,6 +16,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import {
   canvasSkiaSurface,
+  canvasSurfaceReady,
   claimCanvasSkia,
   type CanvasKitSurfaceReceipt,
 } from "../../sdk/gui/canvas-surface.ts";
@@ -852,7 +853,7 @@ export function createBrushDriver(
     // Mount completion makes both host-owned CanvasKit surfaces borrowable.
     // Every resize below invalidates the prior receipt, so the driver always
     // reacquires before drawing again.
-    await Promise.all([base.whenReady(), preview.whenReady()]);
+    await Promise.all([canvasSurfaceReady(base), canvasSurfaceReady(preview)]);
     baseSurface = canvasSkiaSurface(base);
     previewSurface = canvasSkiaSurface(preview);
     entry.baseSurface = baseSurface;

@@ -22,6 +22,8 @@ import {
   windowColor,
   effect,
   signal,
+  Style,
+  Menu,
 } from "../../sdk/gui/toolkit.ts";
 import type { ReadSignal } from "../../sdk/gui/toolkit.ts";
 import type { Dispose } from "../../sdk/std/signal.ts";
@@ -30,14 +32,11 @@ import type { OpenableEntry } from "../../sdk/system/files/internal/file-opener.
 import { glyphFromName } from "../../sdk/system/icons/policy.ts";
 import type { GlyphSpec } from "../../sdk/platform/renderer/glyph-contract.ts";
 import { DROPLETS_DIR } from "../../sdk/system/scripting/internal/droplet-manifest.ts";
-import {
-  SafeZone,
-  jumpToLetter,
-  isMenuTarget,
-  openContextMenu,
-  type MenuItem,
-} from "../../sdk/gui/menu.ts";
+import { openContextMenu } from "../../sdk/gui/menu.ts";
+// The Start menu is its own panel, built on the menu engine's pieces.
+import { SafeZone, jumpToLetter, isMenuTarget } from "../../sdk/gui/internal/menu-engine.ts";
 import { StartMenuSurface } from "./surface.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 interface FileEntry {
   type?: string;
   name?: string;
@@ -309,7 +308,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     root.own(
       effect(() => {
         const visible = visibleInMenu.get();
-        root
+        widgetKernel(root)
           .layout({
             position: visible ? "fixed" : undefined,
             top: visible && top.get() !== undefined ? px(top.get()!) : undefined,
@@ -324,7 +323,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
           // when the mobile menu closes.
           .padX(visible ? 16 : 6)
           .borderBottom(visible ? accentColor(0.25) : transparentColor(), visible ? 1 : 0)
-          .bg(visible ? accentColor(0.04) : transparentColor())
+          .background(visible ? accentColor(0.04) : transparentColor())
           .z(visible ? 110001 : 0);
       }),
     );
@@ -518,7 +517,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
   let startTrigger: Box | null = null;
 
   function wireOutside(surface: StartMenuSurface) {
-    surface.onOutsidePress((event) => {
+    widgetKernel(surface).onOutsidePressEvent((event) => {
       const ids = new Set(event.targetWidgets);
       if (
         [startTrigger, quickLaunchRoot, main, ...submenuStack.map((entry) => entry.surface)].some(
@@ -526,7 +525,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
         )
       )
         return;
-      if (isMenuTarget(surface.requireEnvironment(), event.targetWidgets)) return;
+      if (isMenuTarget(widgetKernel(surface).requireEnvironment(), event.targetWidgets)) return;
       closeMenus();
     });
     return () => {};
@@ -564,7 +563,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
       .minW(mobile ? 0 : 180)
       .maxW(mobile || narrow ? "100vw" : 240)
       .maxH(mobile ? "none" : "70vh")
-      .bg(windowColor())
+      .background(windowColor())
       .border(accentColor(0.6))
       .shadow(accentColor(0.2), 2, 2, 0)
       .repeatingLinearGradient(0, [
@@ -596,7 +595,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
         .gap(8)
         .padX(14)
         .minH(44)
-        .bg(windowColor())
+        .background(windowColor())
         .repeatingLinearGradient(0, [
           { color: transparentColor(), position: px(0) },
           { color: transparentColor(), position: px(1) },
@@ -604,12 +603,12 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
           { color: accentColor(0.05), position: px(2) },
         ])
         .borderBottom(accentColor(0.55))
-        .color(accentColor(0.95))
+        .foreground(accentColor(0.95))
         .weight(500)
         .letterSpacing(0.04)
         .cursor("pointer")
-        .hover((s) => s.bg(accentColor(0.12)))
-        .active((s) => s.bg(accentColor(0.18)))
+        .hover(new Style().background(accentColor(0.12)))
+        .active(new Style().background(accentColor(0.18)))
         .child(
           new Box()
             .block()
@@ -691,7 +690,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     item: StartMenuItem,
     ownerDepth: number,
   ): { row: Box; kb: StartMenuKeyboardRow | null } {
-    if (item.separator) return { row: new Box().h(1).bg(accentColor(0.35)), kb: null };
+    if (item.separator) return { row: new Box().h(1).background(accentColor(0.35)), kb: null };
     const mobile = isMobile();
     const highlighted = signal(false);
     const folder = !!(item.submenuPath || item.submenuItems);
@@ -705,10 +704,11 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
       .padY(mobile ? 8 : 4)
       .size(mobile ? 17 : 15)
       .lineHeight("16px")
-      .color(foregroundColor(0.85))
+      .foreground(foregroundColor(0.85))
       .cursor("pointer")
-      .selected(highlighted, (s) => s.bg(accentColor(0.1)))
-      .hover((s) => s.bg(accentColor(0.1)))
+      .bindSelected(highlighted)
+      .selectedStyle(new Style().background(accentColor(0.1)))
+      .hover(new Style().background(accentColor(0.1)))
       .child(glyphWidget(item.icon, item.vfsEntry));
     const label = new Span(item.label || "").ellipsis().grow();
     if (mobile) label.flexRow().items("center");
@@ -718,7 +718,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
         new Span("▸")
           .flexNone()
           .size(mobile ? 18 : 11)
-          .color(foregroundColor(0.55)),
+          .foreground(foregroundColor(0.55)),
       );
     row.onHoverChange((hovered, sample) => {
       if (isMobile()) return;
@@ -755,34 +755,33 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     if (pinEntry && (target || appItems.length))
       row.onRightClick((event) => {
         void (target ? isQlPinned(target) : Promise.resolve(false)).then((pinned) => {
-          const items: MenuItem[] = [];
+          const menu = new Menu();
           if (target)
-            items.push({
-              label: pinned ? "Unpin from Taskbar" : "Pin to Taskbar",
-              action: async () => {
-                if (pinned) {
-                  const pin = await findPinByTarget(target);
-                  if (pin) unpinFromQuickLaunch(pin);
-                } else {
-                  pinToQuickLaunch({
-                    name: pinEntry.label || pinEntry.name,
-                    target,
-                    icon: pinEntry.icon || null,
-                  });
-                }
-              },
-            });
-          if (target && appItems.length) items.push({ separator: true });
+            menu.add(
+              new Menu(pinned ? "Unpin from Taskbar" : "Pin to Taskbar").onClick(() => {
+                void (async () => {
+                  if (pinned) {
+                    const pin = await findPinByTarget(target);
+                    if (pin) unpinFromQuickLaunch(pin);
+                  } else {
+                    pinToQuickLaunch({
+                      name: pinEntry.label || pinEntry.name,
+                      target,
+                      icon: pinEntry.icon || null,
+                    });
+                  }
+                })();
+              }),
+            );
+          if (target && appItems.length) menu.add(new Menu().separator());
           for (const extra of appItems)
-            items.push({
-              label: extra.label,
-              ...(extra.icon ? { iconName: extra.icon } : {}),
-              action: () => {
+            menu.add(
+              new Menu(extra.label).icon(extra.icon ?? null).onClick(() => {
                 closeMenus();
                 void extra.action();
-              },
-            });
-          openContextMenu(event.x, event.y, items, desktopEnvironment());
+              }),
+            );
+          openContextMenu(event.x, event.y, menu, desktopEnvironment());
         });
       });
     const kb: StartMenuKeyboardRow = {
@@ -835,24 +834,21 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
       .maxH(mobile ? "none" : narrow ? "calc(100vh - 28px)" : "70vh")
       .flexRow()
       .items("stretch")
-      .bg(windowColor())
+      .background(windowColor())
       .border(accentColor(0.6))
       .shadow(accentColor(0.2), 2, 2, 0);
     if (mobile)
       surface.top("calc(40px + env(safe-area-inset-top))").left(0).right(0).bottom(0).w("100vw");
     else if (narrow) surface.left(0).right(0).w("auto");
-    const content = new Box()
-      .flexRow()
-      .items("stretch")
-      .growAuto()
-      .when(mobile, (content) => content.w("100%").h("100%"))
-      .when(narrow, (content) => content.w("100%"));
+    const content = new Box().flexRow().items("stretch").growAuto();
+    if (mobile) content.w("100%").h("100%");
+    if (narrow) content.w("100%");
     content.child(
       new Box()
         .relative()
         .w(24)
         .flexNone()
-        .bg(accentColor(0.9))
+        .background(accentColor(0.9))
         .borderRight(accentColor(0.35))
         .overflow("hidden")
         .child(
@@ -867,7 +863,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
             .weight(700)
             .size(18)
             .letterSpacing(0.18)
-            .color(windowColor()),
+            .foreground(windowColor()),
         )
         .child(
           new Span(hostname)
@@ -881,7 +877,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
             .technicalFont()
             .size(13)
             .letterSpacing(0.1)
-            .color(windowColor())
+            .foreground(windowColor())
             .opacity(0.7),
         ),
     );

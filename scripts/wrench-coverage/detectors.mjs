@@ -162,10 +162,10 @@ export function createDetectors(root = process.cwd()) {
       return appSpecFields.has("closeToTray") && moduleByFile("sdk/system/tray.ts") !== undefined;
     },
     /** L6 (wallpaper/saver/game project kind): per Decision 2 this needs no
-     *  new project/unit kind, only the runtime reaching the shared layer
-     *  registration every TS wallpaper/saver uses
-     *  (`sdk/system/wallpaper.ts`'s `registerLayer`) — checked by grepping
-     *  the runtime's own import graph, since nothing generated names it. */
+     *  new project/unit kind, only the runtime reaching the desktop layer
+     *  every TS wallpaper/saver mounts on (`sdk/system/wallpaper.ts`'s
+     *  `mountDesktopLayer`) — checked by grepping the runtime's own import
+     *  graph, since nothing generated names it. */
     runtimeImports(modulePathFragment) {
       const runtimeDir = join(root, "sdk/wren/runtime");
       return tsFilesUnder(runtimeDir).some((file) =>

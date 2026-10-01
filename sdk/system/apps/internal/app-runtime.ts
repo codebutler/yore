@@ -265,7 +265,7 @@ export function createAppRuntime({
     notifyProcessesChanged();
   }
 
-  // Full-screen-visual kinds: any of these takes over the grid canvas.
+  // Full-screen-visual kinds: any of these takes over the desktop layer.
   // Mutual exclusion in launchApp / startApp / currentVisualId / screensaver
   // spans this whole set — they can't coexist visually.
   const VISUAL_KINDS = new Set(["wallpaper", "saver", "game"]);
@@ -1258,7 +1258,7 @@ export function createAppRuntime({
   // Cooperative stop for a visual. Visuals have no onQuit() hook and
   // own no DOM/tray footprint, so the quit/maybeQuit flow doesn't
   // fit. Used by launchApp's toggle and the mutual-exclusion sweep when
-  // another visual takes over the grid canvas. Also clears any resources
+  // another visual takes over the desktop layer. Also clears any resources
   // the visual registered through proc.* so an uncooperative stop() can't
   // leak.
   function unloadVisual(id: string) {
@@ -1543,7 +1543,7 @@ export function createAppRuntime({
   // All ids eligible for the screensaver pool — only `kind: 'saver'`.
   // Games and wallpapers stay out of the saver rotation, but the visual
   // mutual exclusion in launchApp/startApp/currentVisualId still spans
-  // all three because they share the grid canvas.
+  // all three because they share the full-desktop layer (one at a time).
   function eligibleSaverIds() {
     return Object.entries(APPS)
       .filter(([, entry]) => entry.kind === "saver")

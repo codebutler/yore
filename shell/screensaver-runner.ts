@@ -2,7 +2,8 @@ import { desktopEnvironment } from "../sdk/system/environment/internal/ui-enviro
 // Screensaver runner — the full-screen takeover RUNTIME for a saver visual.
 //
 // This owns HOW a saver runs full-screen: it takes over the screen (a
-// #saver-backdrop element + canvas-grid saver mode + body.saver-active),
+// #saver-backdrop element + body.saver-active; the saver's own desktop layer
+// paints black under it),
 // starts the saver visual, captures ALL input to dismiss it (key / pointer /
 // wheel / touch), saves & restores focus, and keeps a brief post-dismiss
 // "input shield" so the keystroke/click that woke the saver can't also fire a
@@ -15,7 +16,6 @@ import { desktopEnvironment } from "../sdk/system/environment/internal/ui-enviro
 // saver's full-screen visual IS the content.
 
 import { startApp, stopApp, currentVisualId } from "../sdk/system/apps.ts";
-import { enterSaverMode, exitSaverMode } from "../sdk/system/wallpaper/internal/canvas-grid.ts";
 import { screensaverActive } from "../sdk/system/screensaver/internal/active.ts";
 import { ScreensaverBackdrop } from "../sdk/gui/desktop.ts";
 import type { KeyboardBroker } from "../sdk/platform/keyboard.ts";
@@ -44,7 +44,6 @@ interface SaverRun {
   active: boolean;
   activeOwner: object | null;
   setup: object | null;
-  saverModeOwner: object | null;
   shellStateOwner: object | null;
   activePropertyOwner: object | null;
   activeId: string | null;
@@ -64,7 +63,6 @@ let run: SaverRun = {
   active: false,
   activeOwner: null,
   setup: null,
-  saverModeOwner: null,
   shellStateOwner: null,
   activePropertyOwner: null,
   activeId: null,
@@ -222,9 +220,6 @@ export async function runSaver(
     run.movedSincePicked = 0;
     run.onDismiss = onDismiss;
 
-    run.saverModeOwner = setup;
-    enterSaverMode();
-    if (run.activeOwner !== setup) throw setup;
     run.shellStateOwner = setup;
     setSaverShellState(true);
     if (run.activeOwner !== setup) throw setup;
@@ -279,14 +274,6 @@ export async function runSaver(
       run.shellStateOwner = null;
       try {
         setSaverShellState(false);
-      } catch (error) {
-        cleanupFailures.push(error);
-      }
-    }
-    if (run.saverModeOwner === setup) {
-      run.saverModeOwner = null;
-      try {
-        exitSaverMode();
       } catch (error) {
         cleanupFailures.push(error);
       }
@@ -349,10 +336,6 @@ export function stopSaver() {
   if (run.shellStateOwner === owner) {
     run.shellStateOwner = null;
     setSaverShellState(false);
-  }
-  if (run.saverModeOwner === owner) {
-    run.saverModeOwner = null;
-    exitSaverMode();
   }
   removePointerDismiss();
   run.active = false;

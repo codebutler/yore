@@ -211,7 +211,7 @@ export async function startDesktop(options: DesktopBootOptions): Promise<Desktop
     desktopSession.finishBootstrap();
 
     // Auto-set window title from inner card-title text for any grid-highlight
-    // element that doesn't already have one. Used by the canvas-grid hover label.
+    // element that doesn't already have one.
     prepareGridHighlightTitles();
 
     reportBootPhase("desktop");

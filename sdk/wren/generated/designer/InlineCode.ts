@@ -10,7 +10,7 @@ export const InlineCodeDesign: DesignerControl = {
   category: "Text",
   icon: "hash",
   size: {
-    width: 80,
+    width: 110,
     height: 20,
   },
   min: {

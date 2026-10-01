@@ -73,10 +73,12 @@ export class Sidebar extends Box {
     (note) => this.relative().child(note),
   );
 
+  #groups: readonly SidebarGroup[] = [];
+  #sections: Box[] = [];
+
   /** Makes the rail with its groups of rows, none picked. */
   constructor(groups: readonly SidebarGroup[] = []) {
     super();
-    const current = this.#current;
     this.flexCol()
       .scrollY()
       .thinScrollbar()
@@ -87,20 +89,46 @@ export class Sidebar extends Box {
       .minW(0)
       .semantics({ role: "navigation" });
 
+    this.#build(groups);
+  }
+
+  #build(groups: readonly SidebarGroup[]): void {
+    const current = this.#current;
     const pick = (id: string): void => {
       current.set(id);
       for (const callback of this.#changeCallbacks) callback(id);
     };
-    for (const group of groups) {
+    for (const section of this.#sections) section.dispose();
+    this.#groups = groups;
+    this.#sections = groups.map((group) => {
       const section = new Box().flexCol();
       if (group.header !== undefined) {
         section.child(new SectionHeader(group.header).size(11).padT(8).padX(12).padB(2));
       }
       for (const item of group.items) section.child(this.#item(item, current, pick));
       if (group.extra) section.child(group.extra);
-      this.child(section);
-    }
+      return section;
+    });
+    this.#sections.forEach((section, index) => this.insert(section, index));
     this.#none.set(groups.every((group) => !group.items.length && !group.extra));
+  }
+
+  /**
+   * Replaces the rows with one per label, in one group (its id is the
+   * label).
+   *
+   * @wren-design label=Items
+   */
+  itemLabels(labels: readonly string[]): this {
+    this.#build([{ items: labels.map((label) => ({ id: label, label })) }]);
+    return this;
+  }
+
+  /** The rows' labels, in order (rows that show a widget are left out). */
+  getItemLabels(): readonly string[] {
+    return this.#groups.flatMap((group) =>
+      group.items.flatMap((item) => (typeof item.label === "string" ? [item.label] : [])),
+    );
   }
 
   /**

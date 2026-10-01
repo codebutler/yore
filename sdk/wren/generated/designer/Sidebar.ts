@@ -116,6 +116,15 @@ export const SidebarDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "itemLabels",
+      label: "Items",
+      description: "Replaces the rows with one per label, in one group (its id is the label).",
+      kind: "list",
+      setter: "itemLabels",
+      reader: "getItemLabels",
+      default: "",
+    },
+    {
       key: "tag",
       label: "Tag",
       description: "Keeps a value of your own with the widget (the toolkit never reads it).",

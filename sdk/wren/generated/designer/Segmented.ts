@@ -116,6 +116,16 @@ export const SegmentedDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "segmentLabels",
+      label: "Segments",
+      description:
+        "Replaces the segments with one per label (its value is the label). The selected segment stays when a label still carries its value, else the first is selected.",
+      kind: "list",
+      setter: "segmentLabels",
+      reader: "getSegmentLabels",
+      default: "",
+    },
+    {
       key: "tag",
       label: "Tag",
       description: "Keeps a value of your own with the widget (the toolkit never reads it).",

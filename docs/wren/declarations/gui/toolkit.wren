@@ -2536,6 +2536,16 @@ class TabbedPane is Box {
   // may shrink below its content; framed when the tabs are connected.
   panes as Box // read-only
 
+  // Replaces the tabs with one per label (its value is the label). The
+  // selected tab stays when a label still carries its value, else the first
+  // is selected.
+  tabLabels as List(of String)
+
+  // Replaces the tabs with one per label (its value is the label). The
+  // selected tab stays when a label still carries its value, else the first
+  // is selected.
+  tabLabels=(value as List(of String))
+
   // The note shown while it has no tabs ("" shows none).
   empty as String
 
@@ -2547,6 +2557,14 @@ class TabbedPane is Box {
 
   // Selects the tab whose value is `value`.
   value=(value as String)
+
+  // Replaces the tabs with one per label (its value is the label). The
+  // selected tab stays when a label still carries its value, else the first
+  // is selected.
+  tabLabels(labels as List(of String)) as TabbedPane
+
+  // The tabs' labels, in order.
+  getTabLabels() as List(of String)
 
   // The note shown while it has no tabs ("" shows none).
   empty(text as String) as TabbedPane

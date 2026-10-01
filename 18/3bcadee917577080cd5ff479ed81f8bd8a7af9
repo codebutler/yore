@@ -1,0 +1,156 @@
+scripts/check-dom-css-boundary.mjs
+  s_556a238fcd6197::t_d97247f38c37f6 2-3,9,128-130
+  s_556a238fcd6197::t_a0688db0242bda 282
+scripts/weston-flowers-drive.mjs
+  s_556a238fcd6197::t_d7a6142b15796c 74
+blog/2026-10-01-css-belongs-to-the-renderer.md
+  s_556a238fcd6197::t_a0688db0242bda 19,83,101-105
+scripts/check-dom-css-boundary.test.mjs
+  s_556a238fcd6197::t_d97247f38c37f6 41-46
+scripts/renderer/inventory-css.mjs
+  s_556a238fcd6197::t_d97247f38c37f6 187-188
+  s_556a238fcd6197::t_a0688db0242bda 7-12,189-193
+sdk/platform/vendors/pdfjs.ts
+  s_556a238fcd6197::t_d7a6142b15796c 1-557
+sdk/platform/vendors/xterm-terminal.ts
+  s_556a238fcd6197::t_d7a6142b15796c 1-469
+apps/machines/backends/v86-worker.ts
+  s_556a238fcd6197::t_d7a6142b15796c 10,57
+sdk/platform/vendors/tic80-worker-host.ts
+  s_556a238fcd6197::t_d7a6142b15796c 1-333
+sdk/platform/vendors/flash/player.html
+  s_556a238fcd6197::t_d7a6142b15796c 5
+sdk/platform/vendors/classicube.ts
+  s_556a238fcd6197::t_d7a6142b15796c 1-130
+apps/machines/backends/v86-worker.test.ts
+  s_556a238fcd6197::t_d7a6142b15796c 6
+.github/workflows/e2e.yml
+  s_556a238fcd6197::t_d7a6142b15796c 96
+apps/scummvm/scummvm-worker.test.ts
+  s_556a238fcd6197::t_d7a6142b15796c 6
+sdk/platform/vendors/wayland/compositor.ts
+  s_556a238fcd6197::t_d7a6142b15796c 1-1552
+apps/sheet/index.ts
+  s_556a238fcd6197::t_d7a6142b15796c 134
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_556a238fcd6197::t_d7a6142b15796c 108-110
+sdk/platform/vendors/flash.ts
+  s_556a238fcd6197::t_d7a6142b15796c 1-487
+sdk/platform/z-bands.test.ts
+  s_556a238fcd6197::t_d7a6142b15796c 55
+sdk/platform/vendors/emulatorjs.ts
+  s_556a238fcd6197::t_18f86540dcba00 10
+apps/wine/worker/shim.ts
+  s_556a238fcd6197::t_d7a6142b15796c 4
+scripts/e2e/yoreui-dom-public-api-removal.mjs
+  s_556a238fcd6197::t_d7a6142b15796c 712
+apps/tic80/tic80-worker.ts
+  s_556a238fcd6197::t_d7a6142b15796c 6,27
+scripts/wayland-smoke.mjs
+  s_556a238fcd6197::t_d7a6142b15796c 21
+apps/executor/executor-worker.test.ts
+  s_556a238fcd6197::t_d7a6142b15796c 6
+apps/scummvm/scummvm-worker.ts
+  s_556a238fcd6197::t_d7a6142b15796c 6,35
+scripts/wl-eyes-cursor-diag.mjs
+  s_556a238fcd6197::t_d7a6142b15796c 82
+sdk/platform/vendors/dosbox-worker-host.ts
+  s_556a238fcd6197::t_d7a6142b15796c 1-348
+docs/dom-css-moves.json
+  s_556a238fcd6197::t_55114a6ecad577 395-399
+sdk/platform/vendors/gecko.ts
+  s_556a238fcd6197::t_d7a6142b15796c 1-365
+docs/dom-css-boundary.md
+  s_556a238fcd6197::t_a0688db0242bda 3,5-7,30,48,65-66,73,85,132,139-142
+  s_556a238fcd6197::t_d20e629748a126 143
+apps/machines/backends/v86.ts
+  s_556a238fcd6197::t_d7a6142b15796c 128
+apps/viewer/index.ts
+  s_556a238fcd6197::t_d7a6142b15796c 6
+sdk/platform/vendors/ghostty-terminal.ts
+  s_556a238fcd6197::t_d7a6142b15796c 1-634
+sdk/platform/renderer/pdf-viewer-contract.ts
+  s_556a238fcd6197::t_d7a6142b15796c 3
+apps/dosbox/dosbox-worker.ts
+  s_556a238fcd6197::t_d7a6142b15796c 5,33
+sdk/platform/renderer/dom/engine-surface.ts
+  s_556a238fcd6197::t_d7a6142b15796c 3-6
+scripts/wl-phase3-drive.mjs
+  s_556a238fcd6197::t_d7a6142b15796c 95
+sdk/platform/renderer/dom/terminal-surface.ts
+  s_556a238fcd6197::t_d7a6142b15796c 3,85
+scripts/4d-terminal-autostart-validate.mjs
+  s_556a238fcd6197::t_d7a6142b15796c 66,126
+apps/wine/worker/shim.test.ts
+  s_556a238fcd6197::t_d7a6142b15796c 6
+apps/executor/executor-worker.ts
+  s_556a238fcd6197::t_d7a6142b15796c 4
+sdk/platform/vendors/executor-worker-host.ts
+  s_556a238fcd6197::t_d7a6142b15796c 1-290
+docs/native-desktop-inventory-review.json
+  s_556a238fcd6197::t_a0688db0242bda 16,21,26,86,90-91,155,168
+sdk/platform/vendors/pdf-export.ts
+  s_556a238fcd6197::t_d7a6142b15796c 1-390
+sdk/platform/vendors/doom.ts
+  s_556a238fcd6197::t_d7a6142b15796c 1-103
+apps/brush/index.ts
+  s_556a238fcd6197::t_d7a6142b15796c 129
+scripts/wl-eyes-drive.mjs
+  s_556a238fcd6197::t_d7a6142b15796c 77
+scripts/wl-phase2-handshake.mjs
+  s_556a238fcd6197::t_d7a6142b15796c 38
+sdk/lib/linux/internal/xwayland-client-lifetime.test.ts
+  s_556a238fcd6197::t_d7a6142b15796c 4,12
+sdk/platform/vendors/wasm4.ts
+  s_556a238fcd6197::t_a0688db0242bda 20-24
+  s_556a238fcd6197::t_d7a6142b15796c 1-19,25-442
+sdk/platform/vendors/gecko-popup-host.ts
+  s_556a238fcd6197::t_d7a6142b15796c 1-305
+apps/text/index.ts
+  s_556a238fcd6197::t_d7a6142b15796c 163
+sdk/platform/vendors/tuxracer.ts
+  s_556a238fcd6197::t_d7a6142b15796c 1-171
+sdk/platform/vendors/scummvm-worker-host.ts
+  s_556a238fcd6197::t_d7a6142b15796c 1-314
+apps/classicube/engine.ts
+  s_556a238fcd6197::t_d7a6142b15796c 2
+CLAUDE.md
+  s_556a238fcd6197::t_c07d82fd19ac89 53,154
+apps/viewer/render-engine.ts
+  s_556a238fcd6197::t_d7a6142b15796c 7,36
+sdk/platform/vendors/terminal-theme.ts
+  s_556a238fcd6197::t_55114a6ecad577 2
+  s_556a238fcd6197::t_d7a6142b15796c 1,3-114
+sdk/platform/vendors/doom-engine.ts
+  s_556a238fcd6197::t_18f86540dcba00 2,23,253
+sdk/platform/vendors/flash-player.test.ts
+  s_556a238fcd6197::t_d7a6142b15796c 1-12
+sdk/lib/linux.ts
+  s_556a238fcd6197::t_d7a6142b15796c 24
+apps/classicube/index.ts
+  s_556a238fcd6197::t_d7a6142b15796c 10
+scripts/wl-phase3-track.mjs
+  s_556a238fcd6197::t_d7a6142b15796c 51
+apps/tuxracer/tuxracer-window.ts
+  s_556a238fcd6197::t_d7a6142b15796c 2
+docs/dom-css-inventory.json
+  s_556a238fcd6197::t_a862a1229e094f 1563,1601-1602,3147-3150,3152-3153,3155,3198-3202,3261-3264,3355-3356,4118,4121-4123,4127,4131,4134-4139,4141-4143,4147,4151,4154-4155,4159,4163,4167,4170-4173,4177,4181,4185-4196,4200-4205,4209,4212-4213,4217,4221,4224-4225,4229-4230,4234,4237-4241,4244-4245,4249-4252,4256,4260-4261,4265,4269,4273-4310,4313-4315,4317-4330,4332-4340,4343-4370,4373-4381,4384-4484,4486-4491,4495-4500,4504,4508-4516,4519-4520,4523-4535,4538-4543,4546-4548,4550-4567,4569-4581,4585-4616,4620-4621,4623-4624,4628-4631,4635-4636,4639-4642,4646-4652,4656-4657,4659-4664,4668-4683,4687-4688,4691-4694,4698-4699,4703-4704,4707-4722,4726-4729,4733-4734,4736-4761,4765-4768,4772-4773,4775-4782,4784-4787,4791-4823,4827-4828,4831-4844,4848-4900,4904-4905,4908-4909,4913-4916,4920-4921,4924,4927-4960,4962-4963,4965-4979,4983,4987-5000,5003,5006,5009-5011,5014-5049,5052-5070,5074-5119,5123-5124,5126-5133,5137,5141-5142,5144-5157,5159-5164,5168,5172-5173,5175-5177,5179-5181,5185-5187,5191-5192,5194-5225,5227-5251,5255,5259-5260,5262-5272,5274-5281,5285-5286,5290-5307,5309-5320,5322-5346,5350,5354-5355,5357-5363,5365-5373,5376-5379,5383-5385,5389-5390,5392-5427,5429-5432,5436,5440-5441,5443-5449,5451-5468,5472-5481,5485-5486,5488-5492,5496-5497,5501-5502,5504-5520,5524
+scripts/check-public-imports.ledger.json
+  s_556a238fcd6197::t_56ce62deb2a67f 39,115,129,199,204,256,276,331,344,364
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "183bcadee917577080cd5ff479ed81f8bd8a7af9",
+  "prompts": {},
+  "sessions": {
+    "s_556a238fcd6197": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0f4e4-955a-7682-826e-56de0f0ec6e6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

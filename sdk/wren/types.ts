@@ -247,6 +247,14 @@ export type VMOptions = {
    *  (module-names.ts). Libraries themselves are passed in `modules`, by
    *  absolute path. */
   mainPath?: string;
+  /** Test annotations at run time (the fork's checkAnnotations): an
+   *  annotated method parameter on entry and an annotated result at each
+   *  return; a value that does not fit aborts the fiber with
+   *  `TypeError: expected Contact for 'c', got Num`. Only classes in scope
+   *  are tested (`List(of T)` as List, `A or B`); literals, `Any`, records,
+   *  type parameters and refinements are not. Off by default: Wrench turns
+   *  it on for a debug run whose project asks (design § 5.4). */
+  checkAnnotations?: boolean;
   /** With `stdlib`: the program this VM runs, as `Program` answers for it
    *  (its title and folder, read at each call, so a renamed script answers
    *  with its new name; `Program.end()` disposes the VM). A `hosts` caller

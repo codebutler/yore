@@ -61,6 +61,8 @@ export async function createTestVM(
     program?: VMOptions["program"];
     /** A debugger (needs `thread: "worker"`). */
     debug?: VMOptions["debug"];
+    /** Run-time annotation checks (createVM's). */
+    checkAnnotations?: boolean;
   } = {},
 ): Promise<TestVM> {
   const chunks: string[] = [];
@@ -77,6 +79,7 @@ export async function createTestVM(
     ...(opts.modules ? { modules: opts.modules } : {}),
     ...(opts.mainPath ? { mainPath: opts.mainPath } : {}),
     ...(opts.debug ? { debug: opts.debug } : {}),
+    ...(opts.checkAnnotations ? { checkAnnotations: true } : {}),
     write: (text) => chunks.push(text),
     onError: (type, module, line, message) => errors.push({ type, module, line, message }),
   });

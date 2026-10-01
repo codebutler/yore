@@ -435,3 +435,16 @@ describe("project.typing (T8b, § 5.3)", () => {
     );
   });
 });
+
+describe("project.checkTypes (T11, § 5.4)", () => {
+  test("round-trips when on, and an unchecked project writes nothing", () => {
+    const plain = blankProject();
+    expect(serializeProject(plain)).not.toContain("checkTypes");
+    const checked = setProjectInfo(plain, { checkTypes: true });
+    expect(parseProject(serializeProject(checked)).project.checkTypes).toBe(true);
+    expect(setProjectInfo(checked, { checkTypes: true })).toBe(checked);
+    expect(serializeProject(setProjectInfo(checked, { checkTypes: false }))).not.toContain(
+      "checkTypes",
+    );
+  });
+});

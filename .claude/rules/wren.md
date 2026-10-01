@@ -262,6 +262,16 @@ lookup, and never hand-builds a completion list.
   heads — the declaration tab's printer, `language/declaration-source.ts`)
   and `--check`s them; `sdk/wren/declarations.test.ts` parses them back and
   holds every type to the descriptors.
+- **Run-time checks (T11, § 5.4):** `createVM({ checkAnnotations: true })`
+  turns on the fork's `WrenConfiguration.checkAnnotations`: annotated
+  method parameters are tested on entry and annotated results at each
+  return, and a mismatch aborts the fiber with `TypeError: expected String
+  for 'who', got Num`. Only classes in scope where the method compiles are
+  tested (`List(of T)` as List, `A or B`); literals, `Any`, records, type
+  parameters, refinements, later classes and block parameters are not.
+  Wrench turns it on for an IDE run when `project.checkTypes` is set
+  (Project Properties ▸ Check types while running in Wrench), never in a
+  made app.
 - **Known gaps:** a binding's record fields by string when the binding
   returns a Map rather than a record (`Files.list(p)[0]["name"]`), a parameter the runtime does not describe, and a block on several
   lines (its result is its `return`, which is not read); chains through

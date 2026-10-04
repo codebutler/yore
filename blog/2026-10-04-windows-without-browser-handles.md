@@ -75,10 +75,18 @@ process reopens the same profile and checks the file ID, exact PNG bytes and
 decoded black stroke pixels before opening the document again.
 
 The same test exercises a sheet's real button, modal backdrop dismissal and
-grouped geometry. Both processes must retire every tracked native resource and
+group dragging and detachment. Both processes must retire every tracked native resource and
 exit naturally. These are synthetic pointer events in a real native application,
 not physical HID or IME evidence. Browser Brush's aligned 580×440 window region
 also matches the reference revision pixel for pixel.
+
+An additional group-drag check caught another incomplete boundary. Shared dock
+placement worked, but native titlebars never emitted frame gestures. The native
+input adapter now emits the same start/move/end values that the cluster owner
+already consumes, using the browser's extracted threshold and elastic grid math.
+Cancellation and hiding retire the exact gesture. Review also caught detached
+guest windows being treated as docked and sheet backdrops ignoring dismissal;
+both now follow their semantic owners and have regression coverage.
 
 There are still honest boundaries. Text reaches document-window admission but
 rejects the native code-editor surface. Filename typing, composition, selection

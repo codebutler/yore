@@ -147,9 +147,12 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
       await sheet.whenReady();
       desktop.renderer.host.drawNow();
       assert.equal(desktop.owner.windows.inputWindow(parent), sheet);
+      if (process.env.YORE_WINDOW_SCREENSHOT)
+        await Bun.write(
+          `${process.env.YORE_WINDOW_SCREENSHOT}.sheet.png`,
+          desktop.renderer.screenshot(),
+        );
       const parentFrame = parent.frame();
-      click(parentFrame.left + 10, parentFrame.top + 200);
-      assert.equal(parentClicks, 0);
       const tree = desktop.renderer.host.renderer.tree(sheet.frameId());
       const nodes = [tree.scene.get(tree.scene.rootId)];
       for (let i = 0; i < nodes.length; i++)
@@ -162,6 +165,25 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
       click(rect.left + rect.width / 2, rect.top + rect.height / 2);
       assert.equal(await dialog.result(), true);
       assert.equal(sheet.lifecycle, "disposed");
+      assert.equal(desktop.owner.windows.inputWindow(parent), parent);
+      const dimDialog = customDialog({
+        parent,
+        body: new Box().text("Dismiss through the parent dim"),
+      });
+      for (
+        let i = 0;
+        i < 100 && !desktop.owner.windows.windows().some((w) => w.app() === "dialog");
+        i++
+      )
+        await Bun.sleep(10);
+      const dimSheet = desktop.owner.windows.windows().find((w) => w.app() === "dialog")!;
+      assert.ok(dimSheet);
+      await dimSheet.whenReady();
+      desktop.renderer.host.drawNow();
+      click(parentFrame.left + 10, parentFrame.top + 200);
+      assert.equal(await dimDialog.result(), false);
+      assert.equal(parentClicks, 0);
+      assert.equal(dimSheet.lifecycle, "disposed");
       assert.equal(desktop.owner.windows.inputWindow(parent), parent);
       parent.dispose();
       const modal = customDialog({ body: new Box().text("Screen modal") });
@@ -211,6 +233,51 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
       reflowCluster("probe");
       assert.equal(member.frame().left, 400);
       assert.equal(member.frame().top, 320);
+      desktop.owner.windows.show(lead);
+      for (const [type, delta, buttons] of [
+        ["down", 0, 1],
+        ["move", 30, 1],
+        ["up", 30, 0],
+      ] as const)
+        router.pointer(
+          {
+            type,
+            x: 520 + delta,
+            y: 210 + delta,
+            button: 0,
+            buttons,
+            pointerId: 1,
+            pointerType: "mouse",
+          },
+          { current: () => true },
+        );
+      assert.equal(lead.frame().left, 430);
+      assert.equal(lead.frame().top, 230);
+      assert.equal(member.frame().left, 430);
+      assert.equal(member.frame().top, 350);
+      for (const [type, dx, dy, buttons] of [
+        ["down", 0, 0, 1],
+        ["move", 200, 100, 1],
+        ["up", 200, 100, 0],
+      ] as const)
+        router.pointer(
+          {
+            type,
+            x: 550 + dx,
+            y: 360 + dy,
+            button: 0,
+            buttons,
+            pointerId: 1,
+            pointerType: "mouse",
+          },
+          { current: () => true },
+        );
+      assert.equal(member.isGroupDetached(), true);
+      reflowCluster("probe");
+      assert.equal(member.frame().left, 630);
+      assert.equal(member.frame().top, 450);
+      assert.equal(lead.frame().left, 430);
+
       lead.dispose();
       member.dispose();
       await assert.rejects(desktop.owner.runtime.openApp("text"), /code-editor-surface/);

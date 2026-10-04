@@ -1,3 +1,7 @@
+/** Shared dim strength; each renderer realizes the same foreground/black overlay. */
+export const MODAL_BACKDROP_OPACITY = 0.35;
+export const SHEET_DIM_OPACITY = 0.18;
+
 /** Shared modal geometry. Hosts supply measured size and the desktop work area. */
 export function modalFrameLayout(
   area: {

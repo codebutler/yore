@@ -194,6 +194,14 @@ test("group docking uses semantic geometry and shared border coverage", async ()
     reflowCluster("probe");
     expect(child.frame()).toMatchObject({ left: 200, top: 350 });
     expect(host.system.members(lead)).toEqual([lead, child]);
+    child.appearance({ detached: true }).setGeometry({ left: 600, top: 100 });
+    reflowCluster("probe");
+    expect(child.frame()).toMatchObject({ left: 600, top: 100 });
+    expect(windowFrameNode(child).state.paint.borderTop?.width).not.toBe(0);
+    child.appearance({ detached: false });
+    reflowCluster("probe");
+    expect(child.frame()).toMatchObject({ left: 200, top: 350 });
+
     lead.dispose();
     child.dispose();
     expect(host.environment.mountedRoots).toBe(0);

@@ -1,8 +1,12 @@
 import { effect, untrack } from "../../../std/signal.ts";
-import { Surface, rgbColor, type Window } from "../../../gui/toolkit.ts";
+import { Surface, rgbColor, foregroundColor, type Window } from "../../../gui/toolkit.ts";
 import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
 import { windowTitlebarHeight } from "../../../gui/internal/window-frame/application-window.ts";
-import { modalFrameLayout } from "../../../platform/renderer/dialog-layout.ts";
+import {
+  modalFrameLayout,
+  MODAL_BACKDROP_OPACITY,
+  SHEET_DIM_OPACITY,
+} from "../../../platform/renderer/dialog-layout.ts";
 import { sheetLayout } from "../../../platform/renderer/sheet-layout.ts";
 import type {
   WindowPresentationPeer,
@@ -29,9 +33,9 @@ function retainedPresentation(
   const original = parent?.frame();
   const dim = new Surface()
     .fixed()
-    .bg(rgbColor(0, 0, 0))
-    .opacity(0.28);
-  if (request.modal) dim.onClick(() => request.dismiss());
+    .bg(parent ? foregroundColor() : rgbColor(0, 0, 0))
+    .opacity(parent ? SHEET_DIM_OPACITY : MODAL_BACKDROP_OPACITY);
+  dim.onClick(() => request.dismiss());
   let disposed = false;
   let updating = false;
   const update = () => {

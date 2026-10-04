@@ -1,3 +1,4 @@
+import { snapToCell, windowDragStarted, windowDragPosition } from "./window-frame-math.ts";
 import { inverseTransformPoint, transformPoint } from "./paint-transform.ts";
 import { SLIDER_DEFAULTS, sliderGeometry, sliderPointerFraction } from "./slider-defaults.ts";
 import { glyphRaster } from "./glyph-layout.ts";
@@ -58,6 +59,9 @@ import type {
   WindowFrameProjectionInput,
   WindowFrameProjectionState,
   WindowFrameRendererContract,
+  WindowFrameRect,
+  WindowFramePositionClamp,
+  WindowFrameBooleanSource,
 } from "./window-frame-contract.ts";
 import {
   normalizeWindowFrameGeometry,
@@ -132,6 +136,12 @@ export type SkiaHostInputCancellation =
   | { readonly type: "session" };
 
 interface SkiaPointerLifetime {
+  frameDrag?: {
+    x: number;
+    y: number;
+    frame: WindowFrameRect;
+    started: boolean;
+  };
   generic: { readonly id: WidgetId; readonly bounds: Rect } | null;
   retiring: boolean;
 }
@@ -286,6 +296,8 @@ export class SkiaTree {
     number,
     { id: WidgetId; operation: number; bounds: Rect }
   >();
+  dragClamp: WindowFramePositionClamp | null = null;
+  snapSource: WindowFrameBooleanSource | null = null;
   left: number;
   top: number;
   readonly defaultLeft: number;
@@ -1627,7 +1639,7 @@ export class SkiaWidgetRenderer
     this.#focus(tree, null);
   }
 
-  #geometry(tree: SkiaTree, geometry: WindowFrameGeometry): void {
+  #geometry(tree: SkiaTree, geometry: WindowFrameGeometry, settled = true): void {
     const normalized = normalizeWindowFrameGeometry(geometry);
     const metrics = tree.target.environment.metrics;
     const left = resolveWindowFrameLength(normalized.left, metrics.containingWidth);
@@ -1670,14 +1682,15 @@ export class SkiaWidgetRenderer
     }
     if ("zIndex" in normalized) tree.authoredZIndex = normalized.zIndex ?? null;
     try {
-      tree.events({
-        type: "window-frame",
-        id: tree.scene.rootId,
-        event: {
-          type: "geometry-settled",
-          frame: tree.rect(tree.scene.rootId),
-        },
-      });
+      if (settled)
+        tree.events({
+          type: "window-frame",
+          id: tree.scene.rootId,
+          event: {
+            type: "geometry-settled",
+            frame: tree.rect(tree.scene.rootId),
+          },
+        });
     } finally {
       if (
         !tree.stopped &&
@@ -1730,6 +1743,19 @@ export class SkiaWidgetRenderer
   #frame(tree: SkiaTree, command: WindowFrameCommand): WindowFrameCommandResult {
     const root = tree.scene.rootId;
     switch (command.type) {
+      case "set-appearance":
+        // Detachment is semantic dock policy. Skia has no DOM marker to project;
+        // border coverage is updated by the same cluster owner on both hosts.
+        for (const key of Object.keys(command.appearance))
+          if (key !== "detached")
+            throw new Error(`Skia frame appearance ${key} is not supported yet`);
+        return { type: "none" };
+      case "set-drag-clamp":
+        tree.dragClamp = command.clamp;
+        return { type: "none" };
+      case "set-snap-to-grid":
+        tree.snapSource = command.source;
+        return { type: "none" };
       case "on-context-menu": {
         const listener = { handler: command.handler };
         tree.contextMenuListeners.add(listener);
@@ -3081,6 +3107,7 @@ export class SkiaWidgetRenderer
       }
     };
 
+    attempt(() => this.#finishFrameDrag(tree, lifetime, false));
     if (fileDrag && this.#fileDrag === fileDrag) attempt(() => this.#finishFileDrag(fileDrag));
 
     if (button && tree.buttonPointerOperations.get(pointerId) === button)
@@ -3240,6 +3267,33 @@ export class SkiaWidgetRenderer
     tree.pointerLifetimes.delete(pointerId);
   }
 
+  #finishFrameDrag(tree: SkiaTree, lifetime: SkiaPointerLifetime, snap: boolean): void {
+    const drag = lifetime.frameDrag;
+    delete lifetime.frameDrag;
+    if (!drag?.started || !this.#current(tree)) return;
+    if (snap && tree.snapSource?.()) {
+      const frame = tree.rect(tree.scene.rootId);
+      this.#geometry(
+        tree,
+        { left: snapToCell(frame.left, 10), top: snapToCell(frame.top, 10) },
+        false,
+      );
+    }
+    if (!this.#current(tree)) return;
+    const frame = tree.rect(tree.scene.rootId);
+    tree.events({
+      type: "window-frame",
+      id: tree.scene.rootId,
+      event: { type: "drag-end", gesture: { frame } },
+    });
+    if (this.#current(tree))
+      tree.events({
+        type: "window-frame",
+        id: tree.scene.rootId,
+        event: { type: "geometry-settled", frame },
+      });
+  }
+
   #pointer(
     tree: SkiaTree,
     rawSample: SkiaPointerSample,
@@ -3297,6 +3351,119 @@ export class SkiaWidgetRenderer
       tree.pointerLifetimes.get(id) !== lifetime
     )
       return delivered();
+    if (lifetime) {
+      if (
+        firstDown &&
+        sample.streamCapture !== "refused" &&
+        (sample.button ?? 0) === 0 &&
+        ![...tree.pointerLifetimes.values()].some((other) => other.frameDrag)
+      ) {
+        const options = tree.scene.get(tree.scene.rootId).state.content.windowFrame;
+        const kinds = presentationPath.map((candidate) => tree.scene.get(candidate).kind);
+        const blocked = kinds.some((kind) =>
+          [
+            "window-close",
+            "window-minimize",
+            "window-maximize",
+            "window-collapse",
+            "window-resize",
+            "button",
+            "checkbox",
+            "radio",
+            "slider",
+            "text-field",
+            "text-area",
+            "select",
+          ].includes(kind),
+        );
+        if (
+          options &&
+          presentationPath.includes(tree.scene.rootId) &&
+          tree.inputs.userInteractionEligible(tree.scene.rootId, [tree.scene.rootId]) &&
+          !options.sheet &&
+          !(options.mobile && !options.utility) &&
+          !blocked &&
+          !presentationPath.some((candidate) => {
+            const interactions = tree.scene.get(candidate).state.interactions;
+            return interactions.fileDragSource || interactions.dragBlock;
+          }) &&
+          (options.dragAnywhere || options.noTitlebar || kinds.includes("window-titlebar"))
+        )
+          lifetime.frameDrag = {
+            x: sample.x,
+            y: sample.y,
+            frame: tree.rect(tree.scene.rootId),
+            started: false,
+          };
+      }
+      const drag = lifetime.frameDrag;
+      if (drag && sample.type !== "down") {
+        const current = () =>
+          this.#current(tree) &&
+          tree.pointerLifetimes.get(id) === lifetime &&
+          lifetime.frameDrag === drag &&
+          !lifetime.retiring;
+        const ending =
+          sample.type === "cancel" ||
+          sample.streamCapture === "lost" ||
+          (sample.type === "up" && (sample.button ?? 0) === 0) ||
+          (sample.type === "move" && sample.pointerType === "mouse" && sample.buttons === 0);
+        if (ending) {
+          const started = drag.started;
+          this.#finishFrameDrag(tree, lifetime, sample.type !== "cancel");
+          if (started) {
+            if (tree.pointerLifetimes.get(id) === lifetime) this.#abortPointerStream(tree, id);
+            return delivered({ type: "consume" });
+          }
+        } else if (sample.type === "move") {
+          const dx = sample.x - drag.x,
+            dy = sample.y - drag.y;
+          if (!drag.started && windowDragStarted(dx, dy)) {
+            drag.started = true;
+            tree.pressed = null;
+            tree.pressedPath = null;
+            tree.events({
+              type: "window-frame",
+              id: tree.scene.rootId,
+              event: {
+                type: "drag-start",
+                gesture: {
+                  pointer: { x: drag.x, y: drag.y },
+                  frame: drag.frame,
+                },
+              },
+            });
+          }
+          if (drag.started && current()) {
+            const next = windowDragPosition(
+              drag.frame,
+              dx,
+              dy,
+              !!tree.snapSource?.(),
+              tree.dragClamp,
+            );
+            if (current()) this.#geometry(tree, next, false);
+            if (current())
+              tree.events({
+                type: "window-frame",
+                id: tree.scene.rootId,
+                event: {
+                  type: "drag-move",
+                  gesture: {
+                    frame: tree.rect(tree.scene.rootId),
+                    delta: {
+                      x: next.left - drag.frame.left,
+                      y: next.top - drag.frame.top,
+                    },
+                  },
+                },
+              });
+            return delivered({ type: "consume" });
+          }
+          if (!current()) return delivered({ type: "consume" });
+        }
+      }
+    }
     const dragging = this.#fileDrag;
     if (
       dragging?.source.tree === tree &&
@@ -3576,6 +3743,7 @@ export class SkiaWidgetRenderer
    * their own operation in the throwing sink call before control returns. */
   #abortPointerStream(tree: SkiaTree, pointerId: number): void {
     if (tree.stopped) return;
+    const lifetime = tree.pointerLifetimes.get(pointerId);
     const drag =
       this.#fileDrag?.source.tree === tree && this.#fileDrag.pointerId === pointerId
         ? this.#fileDrag
@@ -3593,7 +3761,18 @@ export class SkiaWidgetRenderer
       tree.pressed = null;
       tree.pressedPath = null;
     }
-    if (drag) this.#finishFileDrag(drag);
+    const failures: unknown[] = [];
+    try {
+      if (lifetime) this.#finishFrameDrag(tree, lifetime, false);
+    } catch (error) {
+      failures.push(error);
+    }
+    try {
+      if (drag) this.#finishFileDrag(drag);
+    } catch (error) {
+      failures.push(error);
+    }
+    this.#throwHostInputCancellationFailures(failures);
   }
 
   key(tree: SkiaTree, key: string, keys: EventModifiers = modifiers): boolean {
@@ -4053,6 +4232,22 @@ export class SkiaWidgetRenderer
       }
       return false;
     };
+    // Frame gestures are host-owned and no longer have a generic pressed
+    // widget once the threshold is crossed. Retire their exact receipts too.
+    if (!input.bodyOnly) {
+      const failures: unknown[] = [];
+      const gestures = [...tree.pointerLifetimes].filter(([, lifetime]) => lifetime.frameDrag);
+      for (const [pointerId, lifetime] of gestures) {
+        if (!owns()) break;
+        this.#cancelHostPointer(
+          tree,
+          this.#snapshotHostPointer(tree, pointerId, lifetime),
+          failures,
+        );
+      }
+      this.#throwHostInputCancellationFailures(failures);
+      if (!owns()) return;
+    }
     for (const [pointerId, capture] of tree.captures) {
       if (capture.sliderOperation !== undefined || !contains(capture.id)) continue;
       if (tree.captures.get(pointerId) === capture) tree.captures.delete(pointerId);

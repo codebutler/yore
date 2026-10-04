@@ -11,7 +11,7 @@ import {
   windowHostOf,
 } from "./compositor.ts";
 import { viewport, onViewportResize } from "../../viewport.ts";
-import { modalFrameLayout } from "../dialog-layout.ts";
+import { modalFrameLayout, MODAL_BACKDROP_OPACITY, SHEET_DIM_OPACITY } from "../dialog-layout.ts";
 import { type WindowHandle } from "./window.ts";
 import { sheetGlueRects, sheetLayout } from "../sheet-layout.ts";
 import { BASE_DURATION as GENIE_MS, runGenie } from "./window-effects-genie.ts";
@@ -34,7 +34,7 @@ const DIALOG_HOST_CSS = `
 .yore-modal-host .yore-modal-backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, 0.35);
+  background: rgba(0, 0, 0, ${MODAL_BACKDROP_OPACITY});
   opacity: 0;
   transition: opacity 120ms ease-out;
 }
@@ -42,7 +42,7 @@ const DIALOG_HOST_CSS = `
 .yore-modal-host.closing .yore-modal-backdrop { opacity: 0; }
 .yore-dialog-sheet-dim {
   position: absolute;
-  background: rgb(var(--c-fg) / 0.18);
+  background: rgb(var(--c-fg) / ${SHEET_DIM_OPACITY});
   opacity: 0;
   transition: opacity 140ms ease-out;
   pointer-events: auto;

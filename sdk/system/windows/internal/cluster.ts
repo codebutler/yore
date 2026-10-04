@@ -16,7 +16,6 @@ interface DockState {
   align: string;
   fitHeight: boolean;
   fitWidth: boolean;
-  detached: boolean;
 }
 const docks = new WeakMap<Window, DockState>();
 function dock(win: Window): DockState {
@@ -29,7 +28,6 @@ function dock(win: Window): DockState {
       align: options.dockAlign ?? "start",
       fitHeight: !!options.dockFitHeight,
       fitWidth: options.dockFitWidth !== false,
-      detached: false,
     };
     docks.set(win, state);
   }
@@ -40,12 +38,11 @@ function setDock(win: Window, target: string, side: string, align?: string): voi
   semanticWindowHandle(win)?.setDock(target, side, align);
 }
 function setDetached(win: Window, detached: boolean): void {
-  dock(win).detached = detached;
   win.appearance({ detached });
   if (detached) coverEdge(win, null);
 }
 export function isClusterDetached(win: Window): boolean {
-  return dock(win).detached;
+  return win.isGroupDetached();
 }
 
 const CELL = 10;
@@ -107,7 +104,7 @@ export function ensureDefaultDocks(group: string): void {
   const all = members(group),
     lead = all.find((m) => m.isGroupLead());
   if (!lead) return;
-  const missing = all.filter((m) => m !== lead && !dock(m).target && !dock(m).detached);
+  const missing = all.filter((m) => m !== lead && !dock(m).target && !m.isGroupDetached());
   missing.sort((a, b) => a.frame().top - b.frame().top);
   let parent = lead;
   for (const frame of missing) {
@@ -135,7 +132,7 @@ export function collectDockSubtree(node: Window): Window[] {
     out = [node];
   for (let i = 0; i < out.length; i++)
     for (const frame of all)
-      if (!out.includes(frame) && !dock(frame).detached && dock(frame).target === title(out[i]))
+      if (!out.includes(frame) && !frame.isGroupDetached() && dock(frame).target === title(out[i]))
         out.push(frame);
   return out;
 }
@@ -144,7 +141,7 @@ export function findDockTarget(
 ): { target: Window; side: string; dist: number } | null {
   const group = dragged.group();
   if (!group) return null;
-  const all = members(group).filter((m) => m !== dragged && !dock(m).detached);
+  const all = members(group).filter((m) => m !== dragged && !m.isGroupDetached());
   const d = dragged.frame();
   let best: { target: Window; side: string; dist: number } | null = null;
   const overlap = (a: number, b: number, c: number, e: number) => Math.min(b, e) - Math.max(a, c);
@@ -311,7 +308,8 @@ function fitColumnHeight(child: Window, all: Window[]): void {
 export function reflowCluster(group: string | null | undefined): void {
   if (!group) return;
   ensureDefaultDocks(group);
-  const all = members(group).filter((m) => !dock(m).detached),
+  for (const frame of members(group)) if (frame.isGroupDetached()) coverEdge(frame, null);
+  const all = members(group).filter((m) => !m.isGroupDetached()),
     lead = all.find((m) => m.isGroupLead());
   if (!lead) return;
   const placed = new Set([lead]),
@@ -395,7 +393,7 @@ export function bindClusterDrag(frame: Window): void {
           }
         }
         const group = frame.group();
-        if (group && dock(frame).detached) {
+        if (group && frame.isGroupDetached()) {
           const hit = findDockTarget(frame);
           if (hit) {
             setDock(frame, hit.target.name(), hit.side);

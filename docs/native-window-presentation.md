@@ -16,7 +16,10 @@ and visibility. `DesktopWindowSystem` selects modal/sheet input leads; the input
 router rejects blocked windows without clicking through and invalidates held
 routes when presentation ownership changes. Sheets track their parent's geometry
 and visibility, while a screen modal restricts the desktop. Group topology,
-placement and border coverage operate on semantic windows.
+placement and border coverage operate on semantic windows. Detached membership
+is read from semantic appearance, including changes made by guest window owners.
+DOM and Skia use the same drag threshold and elastic grid/clamp geometry; native
+frame gestures retire on cancellation, hide and failure.
 
 The DOM root adapter supplies host destinations and existing genie/dim effects.
 The retained peer supplies dim surfaces and geometry using the same modal/sheet
@@ -46,8 +49,8 @@ existing cross-file module mock contamination (for example the TIC-80 fixture's
 configured suite are the relevant controls; the same TIC-80/Calculator failure
 reproduces on `d9880b421`. No budgets or CI settings changed.
 
-The full isolated run passed **6,660 tests**, with 11 optional skips. The
-configured CI suite passed **6,436 tests**, with 8 optional skips. The real
+The full isolated run passed **6,670 tests**, with 11 optional skips. The
+configured CI suite passed **6,447 tests**, with 8 optional skips. The real
 native two-process test passed separately with GPU prerequisites enabled.
 
 Shared regressions:
@@ -57,7 +60,8 @@ bun test sdk/system/windows/internal/transient-window-presentation.test.ts \
   sdk/system/windows/internal/window-title.test.ts \
   sdk/system/windows/internal/desktop-input-router.test.ts \
   sdk/platform/renderer/dom/dialog-host.test.ts \
-  sdk/platform/renderer/skia-paragraph.test.ts
+  sdk/platform/renderer/skia-paragraph.test.ts \
+  sdk/platform/renderer/skia-window-drag.test.ts
 ```
 
 Real native integration requires the verified library and a macOS GUI session:
@@ -73,7 +77,8 @@ first opens a real saved Brush document through the catalog, sends synthetic
 pointer input through `DesktopInputRouter`, and awaits app quit/save. The second
 checks the same SQLite file ID and exact PNG bytes, decodes and checks the stroke,
 and reopens the document. It then checks sheet button input, modal backdrop
-cancellation, grouped geometry and explicit Text admission rollback. Both
+cancellation, sheet-backdrop dismissal, dragging whole docked groups and detached
+members, and explicit Text admission rollback. Both
 processes require zero tracked native resources and exit naturally. This is
 actual GPU/application/storage integration, not OS-queued or physical HID input.
 Optional native tests remain skips when their prerequisites are absent.
@@ -92,7 +97,8 @@ the exact body `Shared document window test`. The sheet retired from the roster.
 A dropped Save click was diagnosed with pointer traces: a titleless sheet's
 frame captured a shadow-root button press as a drag. Sheets no longer initiate
 frame dragging, and generic frame drag exclusion examines the composed event
-path. The persistent `yore.window.presentationDebug=1` trace covers title presses,
+path. Browser Amp also moved its lead, visualization and playlist by the same
+30-pixel displacement through actual titlebar input. The persistent `yore.window.presentationDebug=1` trace covers title presses,
 menu readiness and dialog mount/resolve/close for future diagnosis.
 
 ## Remaining acceptance
@@ -106,5 +112,7 @@ menu readiness and dialog mount/resolve/close for future diagnosis.
   `beginSessionById`; no session history success is fabricated.
 - Plain pre-wrap dialog text now preserves spaces and newlines. Tab stops,
   styled pre-wrap, `pre` and `pre-line` still reject explicitly.
+- Native interactive resize and animated frame movement remain renderer gaps;
+  the grouped acceptance here covers placement, movement and detachment.
 - Physical HID, IME, accessibility, audio and release packaging are not covered
   by this presentation change. No new performance claim is made.

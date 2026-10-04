@@ -25,7 +25,12 @@ import {
   validateWindowFrameBodySize,
 } from "../window-frame-contract.ts";
 import { windowFramePartPresentation } from "../window-frame-contract.ts";
-import { snapToCell, snapWithElastic } from "../window-frame-math.ts";
+import {
+  snapToCell,
+  snapWithElastic,
+  windowDragStarted,
+  windowDragPosition,
+} from "../window-frame-math.ts";
 import { windowHandle, type WindowHandle } from "./window.ts";
 import { windowHostOf } from "./compositor.ts";
 
@@ -57,11 +62,7 @@ const frameMask = (path: string) =>
 export const WINDOW_DRAG_BLOCK_SELECTOR =
   "input,textarea,button,select,[contenteditable],.yore-resize,[data-no-drag]";
 
-export const WINDOW_DRAG_START_DISTANCE = 4;
-
-export function windowDragStarted(deltaX: number, deltaY: number): boolean {
-  return Math.hypot(deltaX, deltaY) >= WINDOW_DRAG_START_DISTANCE;
-}
+export { WINDOW_DRAG_START_DISTANCE, windowDragStarted } from "../window-frame-math.ts";
 
 /** Titlebar pointerdown preventDefault() keeps the body field focused, but it
  * also suppresses the browser click. A press that never crossed the drag
@@ -960,9 +961,7 @@ export class DomWindowFrameAttachment {
       const shouldSnap = !!this.snapSource?.();
       const dx = pointer.clientX - this.drag.x;
       const dy = pointer.clientY - this.drag.y;
-      const rawLeft = this.drag.frame.left + (shouldSnap ? snapWithElastic(dx, 10).eased : dx);
-      const rawTop = this.drag.frame.top + (shouldSnap ? snapWithElastic(dy, 10).eased : dy);
-      const next = this.dragClamp?.(rawLeft, rawTop) ?? { left: rawLeft, top: rawTop };
+      const next = windowDragPosition(this.drag.frame, dx, dy, shouldSnap, this.dragClamp);
       setGeometry(this.element, next);
       this.eventSink({
         type: "drag-move",

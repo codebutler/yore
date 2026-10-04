@@ -818,7 +818,7 @@
         {
           "path": "shell/boot-session.ts",
           "title": "boot-session",
-          "blurb": "Boot session: the full-screen curtain shown during boot, plus the mobile-resolution warning and the Win2000-style log…",
+          "blurb": "",
           "exports": [
             "mountBootCurtain",
             "reportBootPhase",
@@ -1540,13 +1540,14 @@
           "path": "sdk/system/windows/internal/browser-window-mounts.ts",
           "title": "browser-window-mounts",
           "blurb": "",
-          "exports": ["createDesktopWindowMounts", "browserWindowRoot", "setWindowIcon"]
+          "exports": ["browserWindowRoot", "createDesktopWindowMounts", "setWindowIcon"]
         },
         {
           "path": "sdk/system/windows/internal/cluster.ts",
           "title": "cluster",
           "blurb": "Semantic cluster policy.",
           "exports": [
+            "isClusterDetached",
             "restoreClusterDocks",
             "saveClusterOpenState",
             "restoreClusterOpenState",
@@ -1667,6 +1668,12 @@
           "exports": ["toolkitApp"]
         },
         {
+          "path": "sdk/system/windows/internal/transient-window-presentation.ts",
+          "title": "transient-window-presentation",
+          "blurb": "",
+          "exports": ["presentTransientWindow"]
+        },
+        {
           "path": "sdk/system/windows/internal/window-actions.ts",
           "title": "window-actions",
           "blurb": "",
@@ -1754,6 +1761,26 @@
           ]
         },
         {
+          "path": "sdk/system/windows/internal/window-presentation-contract.ts",
+          "title": "window-presentation-contract",
+          "blurb": "",
+          "exports": []
+        },
+        {
+          "path": "sdk/system/windows/internal/window-presentation-state.ts",
+          "title": "window-presentation-state",
+          "blurb": "",
+          "exports": [
+            "setDialogDismiss",
+            "dismissDialog",
+            "setPresentationTeardown",
+            "restorePresentationTeardown",
+            "takePresentationTeardown",
+            "closeWindowPresentation",
+            "hasWindowPresentation"
+          ]
+        },
+        {
           "path": "sdk/system/windows/internal/window-preview.ts",
           "title": "window-preview",
           "blurb": "Semantic preview API.",
@@ -1795,6 +1822,12 @@
             "TOPIC_WINDOW_RESTORED",
             "TOPIC_WINDOW_REVEALED"
           ]
+        },
+        {
+          "path": "sdk/system/windows/internal/window-title.ts",
+          "title": "window-title",
+          "blurb": "",
+          "exports": ["onWindowTitlePress"]
         }
       ]
     },

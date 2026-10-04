@@ -5,7 +5,21 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-01T01:11:15Z</updated>
+  <updated>2026-10-04T19:33:25Z</updated>
+  <entry>
+    <title>A window is more than its frame</title>
+    <id>2026-10-04-windows-without-browser-handles</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-04-windows-without-browser-handles.md"/>
+    <published>2026-10-04T19:33:25Z</published>
+    <updated>2026-10-04T19:33:25Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="native-desktop"/>
+    <category term="toolkit"/>
+    <category term="windows"/>
+    <category term="testing"/>
+    <summary>Sharing document windows, sheets and modal ownership let native Brush save and reopen a real drawing. A button that looked right but never clicked showed why presentation tests need to follow an interaction to completion.</summary>
+    <content type="text/markdown" src="2026-10-04-windows-without-browser-handles.md"/>
+  </entry>
   <entry>
     <title>The behavior hiding in the stylesheet</title>
     <id>2026-10-01-css-belongs-to-the-renderer</id>

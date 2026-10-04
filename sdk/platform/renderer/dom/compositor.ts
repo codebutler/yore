@@ -1751,6 +1751,11 @@ export function installDesktopHost(): HostCanvas | null {
   host.setAttribute("layoutsubtree", "");
   host._cbHostKind = "screen";
 
+  // The retained background mounts through the desktop UI environment onto
+  // body. Include it in the same composite as the desktop and windows:
+  // leaving it beside this z=0 host covers the entire composite with wallpaper.
+  const background = document.getElementById("grid");
+  if (background && !screen.contains(background)) host.appendChild(background);
   while (screen.firstChild) host.appendChild(screen.firstChild);
   screen.replaceWith(host);
 

@@ -8,7 +8,16 @@
 // generator (.claude/rules/wren.md § One public API).
 
 import { userFS } from "./user-fs.ts";
-import { appFolderIcon, list, mkdir, move, remove, stat, type FileIcon } from "../../files.ts";
+import {
+  appFolderIcon,
+  list,
+  mkdir,
+  move,
+  patch,
+  remove,
+  stat,
+  type FileIcon,
+} from "../../files.ts";
 
 // Always go through mkdir (which routes to the backend's idempotent
 // mkdir). Gating on stat() would skip mkdir for synthetic intermediate
@@ -24,8 +33,8 @@ export async function init(): Promise<void> {
   await userFS.init();
   await ensureFolder("/Home/Desktop", { icon: appFolderIcon("px-grid-2x2") });
   await ensureFolder("/Home/Documents", { icon: appFolderIcon("px-file-text") });
-  await ensureFolder("/Home/Music");
-  await ensureFolder("/Home/Movies");
+  await ensureFolder("/Home/Music", { icon: appFolderIcon("px-music") });
+  await ensureFolder("/Home/Movies", { icon: appFolderIcon("px-video") });
   await ensureFolder("/Home/Games", { icon: appFolderIcon("px-gamepad") });
   await ensureFolder("/Home/Shared", { icon: appFolderIcon("px-users") });
   await ensureFolder("/Home/Sync", { icon: appFolderIcon("px-sync") });
@@ -39,7 +48,11 @@ export async function init(): Promise<void> {
   // seeded — each owning app creates and icons its own folder on launch
   // via mkdir(path, { icon: appFolderIcon('px-X') }). Existing users
   // see their folder icon update on the next launch of each app.
-  await ensureFolder("/Home/Library", { icon: { base: "px-library" } });
+  await ensureFolder("/Home/Library", { icon: appFolderIcon("px-library") });
+  const library = await stat("/Home/Library");
+  if (library?.icon?.base === "px-library" && !library.icon.inside) {
+    await patch("/Home/Library", { icon: appFolderIcon("px-library") });
+  }
   // Migrate legacy top-level system folders into /Home/Library. The
   // owning apps stamp their icons on next launch; we just need the
   // data to be in place at the new path.

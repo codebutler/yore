@@ -1,3 +1,4 @@
+import { toVfsIcon } from "./icons.ts";
 import type * as Files from "../../files.ts";
 import { vfsWatch, type WatchOptions } from "./file-watch.ts";
 // VFS facade + mount table. One mount table here; one dispatcher;
@@ -197,7 +198,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       path: "/Home",
       fs: userFs,
       xattrs: {
-        "/": { icon: "px-home" },
+        "/": { icon: appFolderIcon("px-home") },
       },
     },
 
@@ -226,18 +227,18 @@ export function createVfsInstance(options: VfsInstanceOptions) {
           "/Work": () => staticAppsByCategory(catalog, "desk").flatMap(appEntries),
         },
         xattrs: {
-          "/": { icon: "px-blocks" },
-          "/Games": { icon: "px-gamepad" },
-          "/Games/Beta": { icon: "px-bug" },
-          "/Legacy": { icon: "px-save" },
-          "/Internet": { icon: "px-cloud" },
-          "/Media": { icon: "px-image" },
-          "/Accessories": { icon: "px-toolcase" },
-          "/Reference": { icon: "px-library" },
-          "/Personal": { icon: "px-avatar-square" },
-          "/System": { icon: "px-cpu" },
-          "/Studio": { icon: "px-easel" },
-          "/Work": { icon: "px-briefcase" },
+          "/": { icon: appFolderIcon("px-blocks") },
+          "/Games": { icon: appFolderIcon("px-gamepad") },
+          "/Games/Beta": { icon: appFolderIcon("px-bug") },
+          "/Legacy": { icon: appFolderIcon("px-save") },
+          "/Internet": { icon: appFolderIcon("px-cloud") },
+          "/Media": { icon: appFolderIcon("px-image") },
+          "/Accessories": { icon: appFolderIcon("px-toolcase") },
+          "/Reference": { icon: appFolderIcon("px-library") },
+          "/Personal": { icon: appFolderIcon("px-avatar-square") },
+          "/System": { icon: appFolderIcon("px-cpu") },
+          "/Studio": { icon: appFolderIcon("px-easel") },
+          "/Work": { icon: appFolderIcon("px-briefcase") },
         },
       }),
     },
@@ -256,9 +257,11 @@ export function createVfsInstance(options: VfsInstanceOptions) {
           "/Settings": () => staticAppsByCategory(catalog, "setting").flatMap(appEntries),
         },
         xattrs: {
-          "/": { icon: "px-toolcase" },
-          "/Apps": { icon: "px-cpu" },
-          "/Settings": { icon: "px-settings-cog" },
+          "/": { icon: appFolderIcon("px-toolcase") },
+          "/Apps": { icon: appFolderIcon("px-cpu") },
+          "/Settings": { icon: appFolderIcon("px-settings-cog") },
+          "/Toys": { icon: appFolderIcon("px-image") },
+          "/Savers": { icon: appFolderIcon("px-moon") },
         },
       }),
     },
@@ -267,7 +270,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     MOUNTS.push({
       path: "/Neighbors",
       fs: options.neighbors,
-      xattrs: { "/": { icon: "px-building-community" } },
+      xattrs: { "/": { icon: appFolderIcon("px-building-community") } },
     });
   }
 
@@ -1326,8 +1329,8 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     await userFs.init();
     await ensureFolder("/Home/Desktop", { icon: appFolderIcon("px-grid-2x2") });
     await ensureFolder("/Home/Documents", { icon: appFolderIcon("px-file-text") });
-    await ensureFolder("/Home/Music");
-    await ensureFolder("/Home/Movies");
+    await ensureFolder("/Home/Music", { icon: appFolderIcon("px-music") });
+    await ensureFolder("/Home/Movies", { icon: appFolderIcon("px-video") });
     await ensureFolder("/Home/Games", { icon: appFolderIcon("px-gamepad") });
     await ensureFolder("/Home/Shared", { icon: appFolderIcon("px-users") });
     await ensureFolder("/Home/Sync", { icon: appFolderIcon("px-sync") });
@@ -1341,7 +1344,11 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     // seeded — each owning app creates and icons its own folder on launch
     // via mkdir(path, { icon: appFolderIcon('px-X') }). Existing users
     // see their folder icon update on the next launch of each app.
-    await ensureFolder("/Home/Library", { icon: "px-library" });
+    await ensureFolder("/Home/Library", { icon: appFolderIcon("px-library") });
+    const libraryIcon = toVfsIcon((await stat("/Home/Library"))?.icon);
+    if (libraryIcon?.base === "px-library" && !libraryIcon.inside) {
+      await patch("/Home/Library", { icon: appFolderIcon("px-library") });
+    }
     // Migrate legacy top-level system folders into /Home/Library. The
     // owning apps stamp their icons on next launch; we just need the
     // data to be in place at the new path.

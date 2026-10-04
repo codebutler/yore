@@ -1,0 +1,57 @@
+blog/2026-10-04-windows-without-browser-handles.md
+  s_556a238fcd6197::t_fe369e1ebb4868 78,83-90
+docs/native-window-presentation.md
+  s_556a238fcd6197::t_bdeffb400250e8 19-22,52-53,63-64,80-81,100-101,115-116
+docs/wren/SIGNATURES.md
+  s_556a238fcd6197::t_695a25d3382bf2 426
+sdk/platform/renderer/dialog-layout.ts
+  s_556a238fcd6197::t_9b280f2a325eb1 1-4
+sdk/platform/renderer/dom/dialog-host.ts
+  s_556a238fcd6197::t_9024645fb8932a 14,37,45
+sdk/platform/renderer/dom/window-frame-renderer.ts
+  s_556a238fcd6197::t_94d178556e4f37 28-33,65,964
+sdk/platform/renderer/skia-renderer.ts
+  s_556a238fcd6197::t_63c77db05e985e 1,62-64,139-144,299-300,1642,1685-1693,1746-1758,3110,3270-3296,3354-3466,3746,3764-3775,4235-4250
+sdk/platform/renderer/skia-window-drag.test.ts
+  s_556a238fcd6197::t_072f940d9efe56 1-212
+sdk/platform/renderer/window-frame-math.ts
+  s_556a238fcd6197::t_7c91ed0a1533fe 1-2,12-16,23-40
+sdk/system/windows/internal/cluster.ts
+  s_556a238fcd6197::t_a72db6a6534348 45,107,135,144,311-312,396
+sdk/system/windows/internal/transient-window-presentation.test.ts
+  s_556a238fcd6197::t_d025933cfc0ddb 197-204
+sdk/system/windows/internal/transient-window-presentation.ts
+  s_556a238fcd6197::t_f88038cdfe604c 2,5-9,36-38
+sdk/wren/generated/gui/toolkit/Window.ts
+  s_556a238fcd6197::t_4e274e3b97022e 99-103
+sdk/wren/generated/gui/toolkit/host.ts
+  s_556a238fcd6197::t_df663d78fba923 832
+scripts/native/desktop-window-presentation.test.ts
+  s_9529184ceb451d::t_8abf54f84e4e54 150-154,169-187,236-280
+sdk/gui/internal/widgets/window.ts
+  s_9529184ceb451d::t_27f18882393cce 100,256-260,458
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "374e63a18925d5fb88d8eb28df189a4649eaae31",
+  "prompts": {},
+  "sessions": {
+    "s_556a238fcd6197": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0f4e4-955a-7682-826e-56de0f0ec6e6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_9529184ceb451d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1087c-2c7d-7df0-81c9-8630de706214",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

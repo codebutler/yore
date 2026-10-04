@@ -97,6 +97,7 @@ export class Window extends WindowBody {
   #groupLead: boolean;
   #independentClose: boolean;
   #independentStack = false;
+  #groupDetached = false;
   #icon: string | null = null;
   #iconImage: string | null = null;
   #iconPixels: CanvasPixels | null = null;
@@ -250,6 +251,11 @@ export class Window extends WindowBody {
   /** Immutable stacking band selected when this semantic Window was built. */
   isAlwaysOnTop(): boolean {
     return this.#frameOptions.alwaysOnTop === true;
+  }
+
+  /** Free-floating group members are excluded from shared dock placement. */
+  isGroupDetached(): boolean {
+    return this.#groupDetached;
   }
 
   /** Whether this cluster member currently requests independent raise order. */
@@ -449,6 +455,7 @@ export class Window extends WindowBody {
     )
       this.#presentation.set(this.#presentation.get() + 1);
     this.#command({ type: "set-appearance", appearance });
+    if (appearance.detached !== undefined) this.#groupDetached = appearance.detached;
     if (appearance.independentClose !== undefined)
       this.#independentClose = appearance.independentClose;
     if (

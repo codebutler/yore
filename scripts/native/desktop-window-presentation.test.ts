@@ -1,0 +1,323 @@
+import { expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const library = process.env.YORE_SKIA_FFI_LIBRARY;
+const gpu = process.env.YORE_SKIA_GPU_TESTS === "1";
+
+if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
+  const { strict: assert } = await import("node:assert");
+  const { startNativeDesktop, createNativeStorage } = await import("./desktop.ts");
+  const { DesktopInputRouter } =
+    await import("../../sdk/system/windows/internal/desktop-input-router.ts");
+  const { Box, Button } = await import("../../sdk/gui/toolkit.ts");
+  const { customDialog } = await import("../../sdk/system/dialog.ts");
+  const files = await import("../../sdk/system/files.ts");
+  const { decodeBrushImage } = await import("../../apps/brush/strokes.ts");
+  const profile = process.argv[2]!;
+  const phase = process.argv[3]!;
+  const storage = createNativeStorage(profile);
+  storage.local.setItem("yore.welcome.disabled", "1");
+  storage.local.setItem("yore.saver.disabled", "1");
+  storage.dispose();
+  const desktop = await startNativeDesktop({ library: library!, profile });
+  const router = new DesktopInputRouter(desktop.renderer.host.inputRoots, desktop.owner.windows, {
+    captureCancellation: () => desktop.renderer.keyboard.captureCancellation(),
+    dispatch: (sample) =>
+      desktop.renderer.keyboard.dispatch({
+        ...sample,
+        ...sample.modifiers,
+        inText: false,
+        preventDefault() {},
+        consume() {},
+      }),
+  });
+  const path = "/Home/Documents/Native window test";
+  const click = (x: number, y: number) => {
+    for (const type of ["down", "up"] as const)
+      router.pointer(
+        {
+          type,
+          x,
+          y,
+          button: 0,
+          buttons: type === "down" ? 1 : 0,
+          pointerId: 1,
+          pointerType: "mouse",
+        },
+        { current: () => true },
+      );
+  };
+  try {
+    if (phase === "draw") {
+      const initial = await files.write(path, { type: "image", creator: "brush", body: "" });
+      await desktop.owner.runtime.openApp("brush", path);
+      const win = desktop.owner.windows.windows().find((w) => w.app() === "brush")!;
+      assert.ok(win);
+      const f = win.frame();
+      for (const [type, dx, buttons] of [
+        ["down", 0, 1],
+        ["move", 40, 1],
+        ["up", 40, 0],
+      ] as const)
+        router.pointer(
+          {
+            type,
+            x: f.left + 150 + dx,
+            y: f.top + 100,
+            button: 0,
+            buttons,
+            pointerId: 1,
+            pointerType: "mouse",
+          },
+          { current: () => true },
+        );
+      await desktop.owner.runtime.quitApp("brush");
+      const saved = await files.read(path);
+      assert.equal(saved.id, initial.id);
+      assert.notEqual(saved.body, "");
+      await Bun.write(
+        join(profile, "expected.json"),
+        JSON.stringify({ id: saved.id, body: saved.body }),
+      );
+    } else {
+      const expected = await Bun.file(join(profile, "expected.json")).json();
+      const restored = await files.read(path);
+      assert.equal(restored.id, expected.id);
+      assert.equal(restored.body, expected.body);
+      await desktop.owner.runtime.openApp("brush", path);
+      const image = decodeBrushImage(desktop.renderer.native.kit, String(restored.body));
+      try {
+        const kit = desktop.renderer.native.kit;
+        const surface = kit.MakeSurface(image.width(), image.height())!;
+        let pixels: Uint8Array | Float32Array;
+        try {
+          surface.getCanvas().drawImage(image, 0, 0);
+          pixels = surface.getCanvas().readPixels(0, 0, {
+            width: image.width(),
+            height: image.height(),
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          })!;
+        } finally {
+          surface.dispose();
+        }
+        let black = 0;
+        for (let i = 0; i < pixels.length; i += 4)
+          if (
+            pixels[i] === 0 &&
+            pixels[i + 1] === 0 &&
+            pixels[i + 2] === 0 &&
+            pixels[i + 3] === 255
+          )
+            black++;
+        assert.ok(black >= 40, `expected the persisted pencil stroke, got ${black} black pixels`);
+      } finally {
+        image.delete();
+      }
+      let parentClicks = 0;
+      const parent = await desktop.owner.windowMounts.mountWindow(
+        {
+          app: "probe",
+          title: "Parent",
+          width: 400,
+          height: 250,
+          body: new Button("Parent").onClick(() => {
+            parentClicks++;
+          }),
+        },
+        null,
+      );
+      desktop.owner.windows.show(parent);
+      const dialog = customDialog({
+        parent,
+        body: new Box().text("Shared native sheet\nSecond line"),
+      });
+      // Wait for actual mount admission, rather than guessing a UI delay.
+      for (
+        let i = 0;
+        i < 100 && !desktop.owner.windows.windows().some((w) => w.app() === "dialog");
+        i++
+      )
+        await Bun.sleep(10);
+      const sheet = desktop.owner.windows.windows().find((w) => w.app() === "dialog")!;
+      assert.ok(sheet);
+      await sheet.whenReady();
+      desktop.renderer.host.drawNow();
+      assert.equal(desktop.owner.windows.inputWindow(parent), sheet);
+      if (process.env.YORE_WINDOW_SCREENSHOT)
+        await Bun.write(
+          `${process.env.YORE_WINDOW_SCREENSHOT}.sheet.png`,
+          desktop.renderer.screenshot(),
+        );
+      const parentFrame = parent.frame();
+      const tree = desktop.renderer.host.renderer.tree(sheet.frameId());
+      const nodes = [tree.scene.get(tree.scene.rootId)];
+      for (let i = 0; i < nodes.length; i++)
+        nodes.push(...nodes[i]!.children.map((id) => tree.scene.get(id)));
+      const button = nodes.find(
+        (node) => node.kind === "button" && node.state.content.text === "OK",
+      );
+      assert.ok(button, "sheet has an OK control");
+      const rect = tree.rect(button.id);
+      click(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      assert.equal(await dialog.result(), true);
+      assert.equal(sheet.lifecycle, "disposed");
+      assert.equal(desktop.owner.windows.inputWindow(parent), parent);
+      const dimDialog = customDialog({
+        parent,
+        body: new Box().text("Dismiss through the parent dim"),
+      });
+      for (
+        let i = 0;
+        i < 100 && !desktop.owner.windows.windows().some((w) => w.app() === "dialog");
+        i++
+      )
+        await Bun.sleep(10);
+      const dimSheet = desktop.owner.windows.windows().find((w) => w.app() === "dialog")!;
+      assert.ok(dimSheet);
+      await dimSheet.whenReady();
+      desktop.renderer.host.drawNow();
+      click(parentFrame.left + 10, parentFrame.top + 200);
+      assert.equal(await dimDialog.result(), false);
+      assert.equal(parentClicks, 0);
+      assert.equal(dimSheet.lifecycle, "disposed");
+      assert.equal(desktop.owner.windows.inputWindow(parent), parent);
+      parent.dispose();
+      const modal = customDialog({ body: new Box().text("Screen modal") });
+      for (
+        let i = 0;
+        i < 100 && !desktop.owner.windows.windows().some((w) => w.app() === "dialog");
+        i++
+      )
+        await Bun.sleep(10);
+      const modalWindow = desktop.owner.windows.windows().find((w) => w.app() === "dialog")!;
+      assert.ok(modalWindow);
+      desktop.renderer.host.drawNow();
+      const brush = desktop.owner.windows.windows().find((w) => w.app() === "brush")!;
+      assert.equal(desktop.owner.windows.inputWindow(brush), modalWindow);
+      click(5, 5);
+      assert.equal(await modal.result(), false);
+      assert.equal(modalWindow.lifecycle, "disposed");
+      const lead = await desktop.owner.windowMounts.mountWindow(
+        {
+          app: "probe",
+          title: "Lead",
+          group: "probe",
+          groupLead: true,
+          width: 240,
+          height: 120,
+          body: new Box().text("Group lead"),
+        },
+        null,
+      );
+      const member = await desktop.owner.windowMounts.mountWindow(
+        {
+          app: "probe",
+          title: "Tools",
+          group: "probe",
+          dockTo: "Lead",
+          dockSide: "bottom",
+          width: 240,
+          height: 80,
+          body: new Box().text("Docked member"),
+        },
+        null,
+      );
+      const { reflowCluster } = await import("../../sdk/system/windows/internal/cluster.ts");
+      reflowCluster("probe");
+      assert.equal(member.frame().top, lead.frame().top + lead.frame().height);
+      lead.setGeometry({ left: 400, top: 200 });
+      reflowCluster("probe");
+      assert.equal(member.frame().left, 400);
+      assert.equal(member.frame().top, 320);
+      desktop.owner.windows.show(lead);
+      for (const [type, delta, buttons] of [
+        ["down", 0, 1],
+        ["move", 30, 1],
+        ["up", 30, 0],
+      ] as const)
+        router.pointer(
+          {
+            type,
+            x: 520 + delta,
+            y: 210 + delta,
+            button: 0,
+            buttons,
+            pointerId: 1,
+            pointerType: "mouse",
+          },
+          { current: () => true },
+        );
+      assert.equal(lead.frame().left, 430);
+      assert.equal(lead.frame().top, 230);
+      assert.equal(member.frame().left, 430);
+      assert.equal(member.frame().top, 350);
+      for (const [type, dx, dy, buttons] of [
+        ["down", 0, 0, 1],
+        ["move", 200, 100, 1],
+        ["up", 200, 100, 0],
+      ] as const)
+        router.pointer(
+          {
+            type,
+            x: 550 + dx,
+            y: 360 + dy,
+            button: 0,
+            buttons,
+            pointerId: 1,
+            pointerType: "mouse",
+          },
+          { current: () => true },
+        );
+      assert.equal(member.isGroupDetached(), true);
+      reflowCluster("probe");
+      assert.equal(member.frame().left, 630);
+      assert.equal(member.frame().top, 450);
+      assert.equal(lead.frame().left, 430);
+
+      lead.dispose();
+      member.dispose();
+      await assert.rejects(desktop.owner.runtime.openApp("text"), /code-editor-surface/);
+      assert.equal(
+        desktop.owner.windows.windows().some((w) => w.app() === "text"),
+        false,
+      );
+      if (process.env.YORE_WINDOW_SCREENSHOT)
+        await Bun.write(process.env.YORE_WINDOW_SCREENSHOT, desktop.renderer.screenshot());
+      await desktop.owner.runtime.quitApp("brush");
+    }
+  } finally {
+    router.dispose();
+    await desktop.dispose();
+    assert.equal(desktop.renderer.native.resources, 0);
+  }
+  console.log("WINDOW_PRESENTATION_OK", phase);
+} else {
+  test.skipIf(!library || !gpu)(
+    "real native document save survives a fresh process; sheet pointer input and teardown share policy",
+    async () => {
+      const profile = await mkdtemp(join(tmpdir(), "yore-window-presentation-"));
+      try {
+        for (const phase of ["draw", "reopen"]) {
+          const child = Bun.spawn([process.execPath, import.meta.path, profile, phase], {
+            stdout: "pipe",
+            stderr: "pipe",
+          });
+          const [exit, stdout, stderr] = await Promise.all([
+            child.exited,
+            new Response(child.stdout).text(),
+            new Response(child.stderr).text(),
+          ]);
+          expect({ exit, errors: exit ? stderr : "" }).toEqual({ exit: 0, errors: "" });
+          expect(stdout).toContain(`WINDOW_PRESENTATION_OK ${phase}`);
+        }
+      } finally {
+        await rm(profile, { recursive: true, force: true });
+      }
+    },
+    60_000,
+  );
+}

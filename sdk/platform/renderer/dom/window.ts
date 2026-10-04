@@ -253,13 +253,9 @@ export interface WindowKeySample {
 const handles = new WeakMap<object, WindowHandle>();
 
 type WindowCloseAction = (window?: WindowHandle) => void;
-type Teardown = () => void | Promise<void>;
 
 interface WindowPolicyState {
   closeAction: WindowCloseAction | null;
-  dialogDismiss: (() => void) | null;
-  modalTeardown: Teardown | undefined;
-  sheetTeardown: Teardown | undefined;
   geomKey: string | undefined;
 }
 
@@ -270,9 +266,6 @@ function policyState(handle: WindowHandle): WindowPolicyState {
   if (!state) {
     state = {
       closeAction: null,
-      dialogDismiss: null,
-      modalTeardown: undefined,
-      sheetTeardown: undefined,
       geomKey: undefined,
     };
     policyStates.set(handle, state);
@@ -883,50 +876,6 @@ export class WindowHandle {
 
   closeAction(): WindowCloseAction | null {
     return policyState(this).closeAction;
-  }
-
-  setDialogDismissAction(action: (() => void) | null): void {
-    policyState(this).dialogDismiss = action;
-  }
-
-  dialogDismiss(): void {
-    policyState(this).dialogDismiss?.();
-  }
-
-  setModalTeardown(teardown: Teardown | undefined): void {
-    policyState(this).modalTeardown = teardown;
-  }
-
-  restoreModalTeardown(teardown: Teardown): boolean {
-    const state = policyState(this);
-    if (state.modalTeardown !== undefined) return false;
-    state.modalTeardown = teardown;
-    return true;
-  }
-
-  takeModalTeardown(): Teardown | undefined {
-    const state = policyState(this);
-    const teardown = state.modalTeardown;
-    state.modalTeardown = undefined;
-    return teardown;
-  }
-
-  setSheetTeardown(teardown: Teardown | undefined): void {
-    policyState(this).sheetTeardown = teardown;
-  }
-
-  restoreSheetTeardown(teardown: Teardown): boolean {
-    const state = policyState(this);
-    if (state.sheetTeardown !== undefined) return false;
-    state.sheetTeardown = teardown;
-    return true;
-  }
-
-  takeSheetTeardown(): Teardown | undefined {
-    const state = policyState(this);
-    const teardown = state.sheetTeardown;
-    state.sheetTeardown = undefined;
-    return teardown;
   }
 
   setStatusOpen(open: boolean): void {

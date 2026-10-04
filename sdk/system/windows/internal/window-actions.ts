@@ -1,9 +1,10 @@
+import { hasWindowPresentation } from "./window-presentation-state.ts";
 import { desktopEnvironment } from "../../environment/internal/ui-environment.ts";
 // Window lifecycle policy. Native frame realization and animation live below
 // this module; this file decides which semantic operation applies to a Window.
 
 import { bringToFront, snapRectFor, workingArea } from "./index.ts";
-import { saveClusterOpenState } from "./cluster.ts";
+import { isClusterDetached, saveClusterOpenState } from "./cluster.ts";
 import { confirmDialog } from "../../dialog.ts";
 import { isMobile } from "../../environment/internal/mobile.ts";
 import { emit as busEmit } from "../../bus.ts";
@@ -228,9 +229,12 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     const win = value;
     const semanticWindow = win;
     if (animating(win)) return;
-    const frame = semanticWindowHandle(win);
-    frame?.takeModalTeardown()?.();
-    frame?.takeSheetTeardown()?.();
+    // Forced removal cancels the exact peer immediately. Normal dialog answers
+    // use closeWindowPresentation and await the host's dismissal effect.
+    if (hasWindowPresentation(win)) {
+      win.dispose();
+      return;
+    }
     const operation = windowSystem.prepareDetach(semanticWindow);
     if (operation) realizeDetachedClose(operation, opts);
   }
@@ -246,8 +250,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     const win = value;
     if (animating(win)) return Promise.resolve(false);
     const finish = async () => {
-      // Special browser-only surfaces still own a native dismissal action.
-      // Normal application windows store this policy on their semantic Window.
+      // All application and dialog close policy is attached to the semantic Window.
       const frame = semanticWindowHandle(win);
       const action = frame?.closeAction();
       if (typeof action === "function") {
@@ -286,7 +289,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     const group = win.group();
     if (group) {
       saveClusterOpenState(group);
-      if (semanticWindowHandle(win)?.flag("detached"))
+      if (isClusterDetached(win))
         import("./cluster.ts").then((module) => {
           if (windowSystem.registration(win)?.current() && win.group() === group)
             module.reflowCluster(group);

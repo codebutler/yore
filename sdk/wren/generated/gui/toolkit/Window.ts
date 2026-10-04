@@ -96,6 +96,11 @@ export const Window = defineClass("Window", {
       t.bool,
       "Immutable stacking band selected when this semantic Window was built.",
     ),
+    isGroupDetached: method(
+      {},
+      t.bool,
+      "Free-floating group members are excluded from shared dock placement.",
+    ),
     usesIndependentStack: method(
       {},
       t.bool,

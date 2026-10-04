@@ -280,3 +280,22 @@ test("repeat measurements reuse the shaped result without building a paragraph",
   }
   expect(text.resourceCount).toBe(0);
 });
+
+test("plain pre-wrap dialog messages preserve repeated spaces and explicit lines", () => {
+  const { fonts, text } = makeText();
+  const style = { family: "ui", size: 20, lineHeight: 1, preWrap: true } as const;
+  try {
+    expect(text.measure("alpha\nbeta", style).lines).toBe(2);
+    expect(text.measure("alpha\r\nbeta", style)).toEqual(text.measure("alpha\nbeta", style));
+    expect(text.measure("alpha  beta", style).maxContentWidth).toBeGreaterThan(
+      text.measure("alpha beta", style).maxContentWidth,
+    );
+    expect(text.measure("alpha\n", style).lines).toBe(2);
+    expect(text.measure("alpha beta", style, 48).lines).toBe(2);
+    expect(() => text.measure("alpha\tbeta", style)).toThrow("tab-stop");
+    expect(text.resourceCount).toBe(0);
+  } finally {
+    text.dispose();
+    fonts.dispose();
+  }
+});

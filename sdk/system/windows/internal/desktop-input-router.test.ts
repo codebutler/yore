@@ -951,3 +951,27 @@ describe("DesktopInputRouter", () => {
     b.dispose();
   });
 });
+
+test("opening a modal cancels a held shell pointer and blocked windows never click through", () => {
+  const host = fixture();
+  try {
+    const background = host.add(1, "background", rect(0, 0, 100, 100));
+    const parent = host.add(2, "parent", rect(0, 0, 100, 100));
+    const shell = host.roots.add(3 as WidgetId, rect(110, 0, 50, 50), "surface");
+    host.router.pointer({ type: "down", x: 120, y: 10, button: 0, buttons: 1 }, admitted);
+    const modal = host.add(4, "dialog", rect(0, 110, 100, 50));
+    const release = host.system.presentTransient(modal.window, null);
+    host.router.pointer({ type: "up", x: 120, y: 10, button: 0, buttons: 0 }, admitted);
+    expect(shell.pointers.map((sample) => sample.type)).toEqual(["down"]);
+    expect(shell.cancellations).toEqual([1]);
+    host.router.pointer({ type: "down", x: 10, y: 10, button: 0, buttons: 1 }, admitted);
+    host.router.pointer({ type: "up", x: 10, y: 10, button: 0, buttons: 0 }, admitted);
+    expect(parent.root.pointers).toEqual([]);
+    expect(background.root.pointers).toEqual([]);
+    release();
+    host.router.pointer({ type: "down", x: 10, y: 10, button: 0, buttons: 1 }, admitted);
+    expect(parent.root.pointers).toHaveLength(1);
+  } finally {
+    host.dispose();
+  }
+});

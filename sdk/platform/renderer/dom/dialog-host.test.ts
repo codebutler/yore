@@ -207,14 +207,12 @@ test("hostModal teardown attempts every owned cleanup after keyboard disposal th
 
 test("modal Escape registration is supplied by the exact browser mount environment", async () => {
   const dialogHost = await Bun.file(new URL("./dialog-host.ts", import.meta.url)).text();
-  const browserMounts = await Bun.file(
-    new URL("../../../system/windows/internal/browser-window-mounts.ts", import.meta.url),
-  ).text();
+  const browserMounts = await Bun.file(new URL("./desktop-window-root.ts", import.meta.url)).text();
 
   expect(dialogHost).toContain("readonly keyboard: ModalKeyboardRegistration");
   expect(dialogHost).toContain("registerModalDismissKeyboard(options.keyboard");
   expect(dialogHost).not.toContain("pushKeyboardHandler");
-  expect(browserMounts).toContain("keyboard: state.dependencies.environment.services.keyboard");
+  expect(browserMounts).toContain("keyboard: environment.services.keyboard");
 });
 
 test("sheet open holds composite alpha at 0 until the genie overlay is primed", async () => {

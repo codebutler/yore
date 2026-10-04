@@ -177,16 +177,22 @@ export class SkiaParagraphText {
     const inlineWidth = vertical ? undefined : width;
     if (style.wrapAnywhere || (style.wordBreak && style.wordBreak !== "normal"))
       throw new Error("Paragraph emergency word breaking is not implemented yet");
-    if (style.pre || style.preWrap || style.preLine)
+    if (style.pre || style.preLine || (style.preWrap && styled))
       throw new Error("Paragraph preformatted whitespace is not implemented yet");
+    if (style.preWrap && value.includes("\t"))
+      throw new Error("Paragraph tab-stop layout is not implemented yet");
     const pieces = styled ? collapsePieces(styled.state, style.uppercase === true) : null;
     const content = pieces
       ? pieces.map((piece) => piece.text).join("")
-      : canvasText
-        ? value.replace(/[\t\n\f\r]/g, " ")
-        : (style.uppercase ? value.toUpperCase() : value)
-            .replace(/[\t\n\f\r ]+/g, " ")
-            .replace(/^ +| +$/g, "");
+      : style.preWrap
+        ? (style.uppercase ? value.toUpperCase() : value)
+            .replace(/\r\n?/g, "\n")
+            .replace(/\f/g, " ")
+        : canvasText
+          ? value.replace(/[\t\n\f\r]/g, " ")
+          : (style.uppercase ? value.toUpperCase() : value)
+              .replace(/[\t\n\f\r ]+/g, " ")
+              .replace(/^ +| +$/g, "");
     // DOM lowers ellipsis to white-space: nowrap; intrinsic and measure keep
     // that natural single-line contribution even though draw may truncate it.
     const singleLine = style.nowrap || style.ellipsis;

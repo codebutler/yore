@@ -9,7 +9,6 @@ import { isMobile } from "../../environment/internal/mobile.ts";
 import { viewport, onViewportResize } from "../../../platform/viewport.ts";
 import { WindowHandle } from "../../../platform/renderer/dom/window.ts";
 import {
-  frameStateFor,
   nativeWindowHandle,
   semanticWindowForHandle,
   semanticWindowHandle,
@@ -310,11 +309,11 @@ export function setWindowGeom(
   opts: { left?: number; top?: number; width?: number; height?: number },
   group: string | null = null,
 ): void {
-  const m = listWindowHandles().find(
-    (x) => x.name() === title && (group == null || x.group() === group),
-  );
-  if (!m || frameStateFor(m).maximized) return;
-  m.setFrame(Object.fromEntries(Object.entries(opts).map(([k, v]) => [k, snap(v as number)])));
+  const m = desktopWindowSystem()
+    .windows()
+    .find((x) => x.name() === title && (group == null || x.group() === group));
+  if (!m || m.frameState().maximized) return;
+  m.setGeometry(Object.fromEntries(Object.entries(opts).map(([k, v]) => [k, snap(v as number)])));
 }
 export function getWindowsInGroup(group: string, { includeDetached = false } = {}): WindowHandle[] {
   return group
@@ -328,13 +327,13 @@ export function seedWindowSize(
   opts: { width?: number; height?: number },
   group: string | null = null,
 ): void {
-  const m = listWindowHandles().find(
-    (x) => x.name() === title && (group == null || x.group() === group),
-  );
+  const m = desktopWindowSystem()
+    .windows()
+    .find((x) => x.name() === title && (group == null || x.group() === group));
   if (!m) return;
-  const f = semanticWindowForHandle(m)?.authoredGeometry();
+  const f = m.authoredGeometry();
   if (!f) return;
-  m.setFrame({
+  m.setGeometry({
     ...(opts.width != null && f.width === null ? { width: snap(opts.width) } : {}),
     ...(opts.height != null && f.height === null ? { height: snap(opts.height) } : {}),
   });

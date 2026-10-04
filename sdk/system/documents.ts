@@ -40,10 +40,7 @@ import {
 import { closeAllMenus, openMenu, type MenuItem } from "../gui/menu.ts";
 import type { WindowHandle, WindowTitleRect } from "../platform/renderer/dom/window.ts";
 import type { Window as SemanticWindow } from "../gui/toolkit.ts";
-import {
-  semanticWindowForHandle,
-  semanticWindowHandle,
-} from "./windows/internal/semantic-window.ts";
+import { onWindowTitlePress } from "./windows/internal/window-title.ts";
 import { alertDialog, confirmDialog, promptDialog } from "./dialog.ts";
 import { pickPath } from "./dialog/internal/file-picker.ts";
 import { destroyWindowGroup, setWindowDirty } from "./windows.ts";
@@ -58,6 +55,7 @@ import {
   setWindowDocumentDirtyApplier,
   setWindowDocumentEdited,
   setWindowClosePrompt,
+  setWindowCloseAction,
 } from "./windows/internal/window-policy-state.ts";
 import { authorizeDocumentClose } from "./documents/internal/document-close-lifecycle.ts";
 import {
@@ -138,6 +136,13 @@ export async function openDocumentMenu(
   shouldOpen: () => boolean = () => true,
 ) {
   const items = await documentMenuItems(win, documentCfg);
+  if (readLocalStorage("yore.window.presentationDebug") === "1")
+    console.debug("[window-presentation] document menu ready", {
+      window: win.name(),
+      items: items.length,
+      current: shouldOpen(),
+      anchor,
+    });
   if (shouldOpen()) openMenu({ x: anchor.left, y: anchor.bottom, items }, desktopEnvironment());
 }
 
@@ -271,11 +276,9 @@ export async function documentMenuItems(
  *  document menu, or the rows given to `installAuxiliaryTitleMenu` — for a
  *  command palette (sdk/system/command-palette.ts). Empty for a window with none. */
 export async function titleMenuItems(win: DocWin): Promise<MenuItem[]> {
-  const handle = semanticWindowHandle(win);
-  if (!handle) return [];
-  const cfg = documentCfgs.get(handle);
+  const cfg = documentCfgs.get(win);
   if (cfg) return documentMenuItems(win, cfg);
-  return auxiliaryMenus.get(handle)?.() ?? [];
+  return auxiliaryMenus.get(win)?.() ?? [];
 }
 
 /** Install the complete document-window behavior from the semantic frame
@@ -287,20 +290,18 @@ export async function titleMenuItems(win: DocWin): Promise<MenuItem[]> {
 // share/speak closures). Every installed callback therefore reads the current
 // cfg through this map, and a second `installDocumentWindow` for the same
 // frame only replaces the entry.
-const documentCfgs = new WeakMap<WindowHandle, DocumentCfg>();
+const documentCfgs = new WeakMap<DocWin, DocumentCfg>();
 
-export function installDocumentWindow(handle: WindowHandle, documentCfg: DocumentCfg): void {
-  const win = semanticWindowForHandle(handle);
-  if (!win) throw new Error("document window is not mounted");
+export function installDocumentWindow(win: DocWin, documentCfg: DocumentCfg): void {
   // A mounted document retains its filesystem even if the desktop binding
   // is subsequently retired or replaced.
   documentCfg = { ...documentCfg, vfs: documentVfs(documentCfg) };
-  if (documentCfgs.has(handle)) {
-    documentCfgs.set(handle, documentCfg);
+  if (documentCfgs.has(win)) {
+    documentCfgs.set(win, documentCfg);
     return;
   }
-  documentCfgs.set(handle, documentCfg);
-  const current = () => documentCfgs.get(handle) ?? documentCfg;
+  documentCfgs.set(win, documentCfg);
+  const current = () => documentCfgs.get(win) ?? documentCfg;
   const live: DocumentCfg = {
     get type() {
       return current().type;
@@ -335,20 +336,25 @@ export function installDocumentWindow(handle: WindowHandle, documentCfg: Documen
     },
   };
   let menuRequest = 0;
-  installDocumentClose(handle, win, live);
-  installDocumentRename(handle, live, () => {
+  installDocumentClose(win, live);
+  installDocumentRename(win, live, () => {
     menuRequest++;
     closeAllMenus(desktopEnvironment());
   });
   installDocumentDirtyTracking(win, live);
   installDocumentSession(win);
-  handle.onTitleClick((clickCount) => {
-    if (clickCount > 1) return;
-    const title = handle.titleRect();
-    if (!title) return;
-    const request = ++menuRequest;
-    void openDocumentMenu(win, live, title, () => request === menuRequest);
-  });
+  win.own(
+    onWindowTitlePress(win, (clickCount, title) => {
+      if (clickCount > 1) return;
+      const request = ++menuRequest;
+      void openDocumentMenu(
+        win,
+        live,
+        title,
+        () => win.lifecycle === "mounted" && request === menuRequest,
+      );
+    }),
+  );
 }
 
 // Every document window is a session on its file (sdk/system/files.ts
@@ -389,21 +395,17 @@ export function noteDocumentParticipants(win: DocWin, people: SessionParticipant
  *  so a closed dock panel can be shown again without New/Open/Save. Mount the
  *  window with `titleMenu: true` — the disclosure chevron is part of the title
  *  pill, which is built once, and this function only wires the click. */
-const auxiliaryMenus = new WeakMap<WindowHandle, () => MenuItem[]>();
+const auxiliaryMenus = new WeakMap<DocWin, () => MenuItem[]>();
 
 export function installAuxiliaryTitleMenu(win: DocWin, items: () => MenuItem[]): () => void {
-  const handle = semanticWindowHandle(win);
-  if (!handle) return () => {};
-  auxiliaryMenus.set(handle, items);
-  const off = handle.onTitleClick((clickCount) => {
+  auxiliaryMenus.set(win, items);
+  const off = onWindowTitlePress(win, (clickCount, anchor) => {
     if (clickCount > 1) return;
-    const anchor = handle.titleRect();
-    if (!anchor) return;
     openMenu({ x: anchor.left, y: anchor.bottom, items: items() }, desktopEnvironment());
   });
   return () => {
     off();
-    if (auxiliaryMenus.get(handle) === items) auxiliaryMenus.delete(handle);
+    if (auxiliaryMenus.get(win) === items) auxiliaryMenus.delete(win);
   };
 }
 
@@ -489,8 +491,7 @@ export async function restoreDocumentVersion(
 ) {
   const inode = win.instanceKey();
   if (!inode) return;
-  const handle = semanticWindowHandle(win);
-  const cfg = handle ? documentCfgs.get(handle) : undefined;
+  const cfg = documentCfgs.get(win);
   if (!cfg) throw new Error("Document policy is not installed");
   await doRevert(win, cfg, String(inode), vid, ts, name);
 }
@@ -650,11 +651,7 @@ export async function restoreDrafts(documentCfg: DocumentCfg) {
 // file and proceeds with the normal hide. Every accepted close also awaits
 // the app's optional beforeClose persistence hook before editor resources are
 // released; windows moved out of Drafts skip only the delete prompt/action.
-export function installDocumentClose(
-  handle: WindowHandle,
-  win: SemanticWindow,
-  documentCfg: DocumentCfg,
-) {
+export function installDocumentClose(win: SemanticWindow, documentCfg: DocumentCfg) {
   const vfs = documentVfs(documentCfg);
   setWindowClosePrompt(win, async () => {
     const path = await currentPath(win, vfs);
@@ -671,14 +668,8 @@ export function installDocumentClose(
       beforeClose: () => documentCfg.beforeClose?.(win),
     });
   });
-  handle.setCloseAction(async () => {
-    try {
-      await removeDocumentDraft(win, { ...documentCfg, vfs });
-    } catch (e) {
-      // Preserve the established browser adapter behavior. Native semantic
-      // policy propagates this failure and therefore refuses default detach.
-      console.warn("[document] delete failed:", e);
-    }
+  setWindowCloseAction(win, async () => {
+    await removeDocumentDraft(win, { ...documentCfg, vfs });
     // closeWindow already ran the draft-delete prompt and
     // fired TOPIC_BEFORE_CLOSE (where the app stops collab + destroys its
     // editor) before invoking the close action, so destroy the window now.
@@ -701,8 +692,12 @@ export function installDocumentDirtyTracking(win: DocWin, documentCfg: DocumentC
   const id = win.instanceKey();
   if (!id) return;
   const vfs = documentVfs(documentCfg);
+  let active = true;
+  let revision = 0;
   const apply = async () => {
+    const request = ++revision;
     const path = await currentPath(win, vfs);
+    if (!active || request !== revision) return;
     const dirty = isDraftPath(documentCfg, path) && isWindowDocumentEdited(win);
     setWindowDirty(win, dirty);
     noteRecent(documentCfg, path);
@@ -714,10 +709,23 @@ export function installDocumentDirtyTracking(win: DocWin, documentCfg: DocumentC
   if (consumeRestoredDocumentEdited({ ...documentCfg, vfs }, String(id))) {
     setWindowDocumentEdited(win, true);
   }
-  apply();
-  followById(vfs, String(id), {
-    onPath: apply,
-    onGone: () => setWindowDirty(win, false),
+  const observe = () =>
+    void apply().catch((error) => console.warn("[document] dirty state failed:", error));
+  observe();
+  const unfollow = followById(vfs, String(id), {
+    onPath: observe,
+    onGone: () => {
+      if (active) {
+        revision++;
+        setWindowDirty(win, false);
+      }
+    },
+  });
+  win.own(() => {
+    active = false;
+    revision++;
+    unfollow();
+    setWindowDocumentDirtyApplier(win, null);
   });
 }
 
@@ -796,24 +804,27 @@ async function ensureDocumentsDir(documentCfg: DocumentCfg) {
 // Saved files are renamed in place. followById on the app side picks up
 // the new path and refreshes the displayed label.
 export function installDocumentRename(
-  win: WindowHandle,
+  win: DocWin,
   documentCfg: DocumentCfg,
   onStart: () => void = () => undefined,
 ) {
   const vfs = documentVfs(documentCfg);
-  win.onTitleDoubleClick(() => {
-    onStart();
-    void (async () => {
-      const renamePath = await currentPath(win, vfs);
-      if (!renamePath || !vfs.isWritablePath(renamePath)) return;
-      beginRename(win, documentCfg);
-    })();
-  });
+  win.own(
+    onWindowTitlePress(win, (clickCount) => {
+      if (clickCount < 2) return;
+      onStart();
+      void (async () => {
+        const renamePath = await currentPath(win, vfs);
+        if (!renamePath || !vfs.isWritablePath(renamePath)) return;
+        beginRename(win, documentCfg);
+      })();
+    }),
+  );
 }
 
-function beginRename(win: WindowHandle, documentCfg: DocumentCfg) {
+function beginRename(win: DocWin, documentCfg: DocumentCfg) {
   const vfs = documentVfs(documentCfg);
-  const originalText = win.label();
+  const originalText = win.getTitle();
   // Strip the leading dirty marker ("• ") so the user edits the bare
   // filename. The app's own updateTitle re-adds the marker if needed
   // after the rename completes.
@@ -823,12 +834,12 @@ function beginRename(win: WindowHandle, documentCfg: DocumentCfg) {
     onCancel: () => {},
     onCommit: async (next) => {
       if (!next || next === editingFrom || next.includes("/")) {
-        win.setTitle(originalText);
+        win.title(originalText);
         return;
       }
       const path = await currentPath(win, vfs);
       if (!path) {
-        win.setTitle(originalText);
+        win.title(originalText);
         return;
       }
       try {
@@ -842,7 +853,7 @@ function beginRename(win: WindowHandle, documentCfg: DocumentCfg) {
         // label. No manual textContent set needed here.
       } catch (e) {
         console.warn("[document] rename failed:", e);
-        win.setTitle(originalText);
+        win.title(originalText);
       }
     },
   });

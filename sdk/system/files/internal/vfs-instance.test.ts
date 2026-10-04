@@ -185,3 +185,42 @@ test("a notification may dispose reentrantly without losing an accepted mount ow
     await instance.dispose().catch(() => {});
   }
 });
+
+test("special folders share a container icon and migrate only old defaults", async () => {
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-folder-icons-"));
+  const vfs = createNativeVfs({ rootDirectory, catalog });
+  try {
+    await vfs.init();
+    for (const path of [
+      "/Home",
+      "/Apps",
+      "/System",
+      "/Home/Music",
+      "/Home/Movies",
+      "/Home/Library",
+      "/Apps/Games",
+      "/System/Toys",
+      "/System/Savers",
+    ]) {
+      const entry = await vfs.stat(path);
+      expect(entry?.icon?.base).toBe("px-folder");
+      expect(entry?.icon?.inside).toBeTruthy();
+    }
+    expect((await vfs.stat("/Home/Trash"))?.icon).toBe("px-trash");
+    await vfs.patch("/Home/Library", { icon: "px-library" });
+    await vfs.patch("/Home/Music", { icon: null });
+    await vfs.patch("/Home/Movies", { icon: { base: "px-heart" } });
+    await vfs.init();
+    expect((await vfs.stat("/Home/Library"))?.icon).toEqual({
+      base: "px-folder",
+      inside: "px-library",
+    });
+    expect((await vfs.stat("/Home/Music"))?.icon).toEqual({
+      base: "px-folder",
+      inside: "px-music",
+    });
+    expect((await vfs.stat("/Home/Movies"))?.icon).toEqual({ base: "px-heart" });
+  } finally {
+    vfs.dispose();
+  }
+});

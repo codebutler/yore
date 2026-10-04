@@ -1,3 +1,4 @@
+import { setWindowGeometryKey } from "../window-frame/geometry-key.ts";
 import type {
   Dispose,
   MountedWidgetTree,
@@ -374,7 +375,7 @@ export class Window extends WindowBody {
 
   /** Select the identity used by the host's persisted geometry store. */
   setGeometryPersistenceKey(key: string | null): this {
-    this.#command({ type: "set-geometry-persistence-key", key });
+    setWindowGeometryKey(this, key);
     return this;
   }
 

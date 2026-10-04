@@ -417,6 +417,7 @@ export async function createNativeRenderer(options: {
     cleanups.push(() => text.dispose());
     const host = await desktop.createSkiaDesktopEnvironment({
       kit: native.kit,
+      effects: native.effects,
       text: { ownership: "supplied", value: text },
       services: {
         ownership: "supplied",

@@ -150,6 +150,7 @@ function semanticFrame(
     pinned: false,
   };
   const semantic = {
+    frameId: () => 1,
     frameState: () => state,
     applyFrameState: (patch: Partial<typeof state>) => {
       state = { ...state, ...patch };

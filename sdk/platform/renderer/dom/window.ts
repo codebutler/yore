@@ -1,3 +1,4 @@
+import { WINDOW_MORPH_CURVE } from "../window-motion.ts";
 // sdk/platform/renderer/dom/window.ts — the interned window handle (#627 Phase 4 / #874 W1).
 //
 // A desktop window is an element. That fact is the window system's single
@@ -661,7 +662,7 @@ export class WindowHandle {
     }
     this.forceFrameLayout();
 
-    const easing = "cubic-bezier(0.2, 0.85, 0.3, 1)";
+    const easing = `cubic-bezier(${WINDOW_MORPH_CURVE.join(", ")})`;
     frame.style.transition = ["left", "top", "width", "height"]
       .map((name) => `${name} ${durationMs}ms ${easing}`)
       .join(", ");

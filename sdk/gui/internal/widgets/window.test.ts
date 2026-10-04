@@ -1,3 +1,4 @@
+import { windowGeometryKey } from "../window-frame/geometry-key.ts";
 import { expect, test } from "bun:test";
 import type {
   WindowFrameEvent,
@@ -313,10 +314,7 @@ test("Window retains an owned paper appearance with explicit reset", () => {
   const root = new Window({ frame: { name: "sticky", sticky: true } });
   const mounted = root.mount(renderer, "desktop");
   const dispose = () => {};
-  renderer.commandResults.push(
-    { type: "window-frame", result: { type: "none" } },
-    { type: "window-frame", result: { type: "dispose", dispose } },
-  );
+  renderer.commandResults.push({ type: "window-frame", result: { type: "dispose", dispose } });
 
   const mutableAppearance = {
     ...paperAppearance,
@@ -329,6 +327,7 @@ test("Window retains an owned paper appearance with explicit reset", () => {
     },
   } satisfies WindowFramePaperAppearance;
   root.setGeometryPersistenceKey("filer:folder").setPaperAppearance(mutableAppearance);
+  expect(windowGeometryKey(root, "default")).toBe("filer:folder");
   expect(root.paperColorId()).toBe("yellow");
   mutableAppearance.palette.paper.rgb[0] = 1;
   expect(frameOf(root).snapshot().state.content.windowPaper?.palette.paper.rgb[0]).toBe(255);
@@ -338,14 +337,14 @@ test("Window retains an owned paper appearance with explicit reset", () => {
   const replay = new RecordingRenderer();
   mounted.unmount();
   const remounted = root.mount(replay, "replay");
+  expect(windowGeometryKey(root, "default")).toBe("filer:folder");
+  root.setGeometryPersistenceKey(null);
+  expect(windowGeometryKey(root, "default")).toBeNull();
   expect(replay.mounts[0].root.state.content.windowPaper?.palette.paper.rgb[0]).toBe(255);
   root.setPaperAppearance(undefined);
   expect(root.paperColorId()).toBeUndefined();
 
-  expect(renderer.commands.map((command) => command.command.type)).toEqual([
-    "set-geometry-persistence-key",
-    "on-context-menu",
-  ]);
+  expect(renderer.commands.map((command) => command.command.type)).toEqual(["on-context-menu"]);
   remounted.dispose();
 });
 

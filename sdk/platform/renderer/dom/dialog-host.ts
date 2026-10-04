@@ -251,8 +251,22 @@ export function hostModal(
     readonly fillWorkingArea?: boolean;
     readonly onDismiss?: () => void;
   },
-): () => void {
+): (() => void) & { dispose(): void; closed: Promise<void> } {
   const host = modalHostElement(hostCapability);
+  let closeTimer: ReturnType<typeof setTimeout> | null = null;
+  let resolveClosed!: () => void;
+  const closed = new Promise<void>((resolve) => {
+    resolveClosed = resolve;
+  });
+  const remove = () => {
+    if (closeTimer !== null) clearTimeout(closeTimer);
+    closeTimer = null;
+    try {
+      host.remove();
+    } finally {
+      resolveClosed();
+    }
+  };
   let raf: number | null = null;
   let counted = false;
   let offEsc: Dispose | null = null;
@@ -334,7 +348,7 @@ export function hostModal(
     }
     if (mode === "rollback") {
       try {
-        host.remove();
+        remove();
       } catch (error) {
         failures.push(error);
       }
@@ -345,11 +359,11 @@ export function hostModal(
         failures.push(error);
       }
       try {
-        setTimeout(() => host.remove(), 140);
+        closeTimer = setTimeout(remove, 140);
       } catch (error) {
         failures.push(error);
         try {
-          host.remove();
+          remove();
         } catch (removeError) {
           failures.push(removeError);
         }
@@ -385,11 +399,24 @@ export function hostModal(
     throw new AggregateError([error, ...failures], "Modal host construction failed");
   }
 
-  return () => {
+  const close = () => {
     const failures = release("close");
     if (failures.length === 1) throw failures[0];
     if (failures.length) throw new AggregateError(failures, "Modal host teardown failed");
   };
+  return Object.assign(close, {
+    closed,
+    dispose() {
+      const failures = release("rollback");
+      try {
+        remove();
+      } catch (error) {
+        failures.push(error);
+      }
+      if (failures.length === 1) throw failures[0];
+      if (failures.length) throw new AggregateError(failures, "Modal host disposal failed");
+    },
+  });
 }
 export function attachSheet(
   frame: WindowHandle,
@@ -773,7 +800,14 @@ export function attachSheet(
     });
     return dismissal;
   };
-  return { appear, dismiss };
+  return {
+    appear,
+    dismiss,
+    dispose: finish,
+    setVisible(visible) {
+      dim.hidden = !visible;
+    },
+  };
 }
 
 export interface SheetHideReceipt {
@@ -782,6 +816,8 @@ export interface SheetHideReceipt {
 }
 
 export interface SheetAttachment {
+  setVisible(visible: boolean): void;
+  dispose(): void;
   appear(): Promise<void>;
   dismiss(requestHide: () => SheetHideReceipt | null): Promise<boolean>;
 }

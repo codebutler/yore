@@ -1,11 +1,52 @@
 // Semantic cluster policy. Dock placement and drag values are expressed in
-// WindowHandle operations; the renderer owns all native frame realization.
+// Window operations; the renderer owns all native frame realization.
 
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
-import type { Window } from "../../../gui/toolkit.ts";
-import { WindowHandle } from "../../../platform/renderer/dom/window.ts";
-import { getWindowsInGroup, registerDragCompanions, registerReflowCluster } from "./index.ts";
-import { applyFrameStateFor, frameStateFor } from "./semantic-window.ts";
+import { transparentColor, type Window } from "../../../gui/toolkit.ts";
+import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
+import { desktopWindowSystem } from "./desktop-window-binding.ts";
+import { isWindowUserClosed, setWindowUserClosed } from "./window-policy-state.ts";
+import { windowAnimationState } from "./window-state.ts";
+import { registerDragCompanions, registerReflowCluster } from "./index.ts";
+import { semanticWindowHandle, semanticWindowForHandle } from "./semantic-window.ts";
+
+interface DockState {
+  target: string | null;
+  side: string;
+  align: string;
+  fitHeight: boolean;
+  fitWidth: boolean;
+  detached: boolean;
+}
+const docks = new WeakMap<Window, DockState>();
+function dock(win: Window): DockState {
+  let state = docks.get(win);
+  if (!state) {
+    const options = windowFrameNode(win).state.content.windowFrame!;
+    state = {
+      target: options.dockTo ?? null,
+      side: options.dockSide ?? "bottom",
+      align: options.dockAlign ?? "start",
+      fitHeight: !!options.dockFitHeight,
+      fitWidth: options.dockFitWidth !== false,
+      detached: false,
+    };
+    docks.set(win, state);
+  }
+  return state;
+}
+function setDock(win: Window, target: string, side: string, align?: string): void {
+  Object.assign(dock(win), { target, side }, align ? { align } : {});
+  semanticWindowHandle(win)?.setDock(target, side, align);
+}
+function setDetached(win: Window, detached: boolean): void {
+  dock(win).detached = detached;
+  win.appearance({ detached });
+  if (detached) coverEdge(win, null);
+}
+export function isClusterDetached(win: Window): boolean {
+  return dock(win).detached;
+}
 
 const CELL = 10;
 const DOCKS_KEY = (group: string) => `yore-docks:${group}`;
@@ -24,10 +65,12 @@ function setJson(key: string, value: unknown): void {
     writeLocalStorage(key, JSON.stringify(value));
   } catch {}
 }
-function members(group: string): WindowHandle[] {
-  return getWindowsInGroup(group, { includeDetached: true });
+function members(group: string): Window[] {
+  return desktopWindowSystem()
+    .windows()
+    .filter((win) => win.group() === group);
 }
-function title(frame: WindowHandle): string {
+function title(frame: Window): string {
   return frame.name();
 }
 
@@ -36,17 +79,17 @@ export function restoreClusterDocks(group: string | null | undefined): void {
   const saved = getJson<DockSnapshot>(DOCKS_KEY(group));
   if (!saved) return;
   const all = members(group);
-  for (const [name, dock] of Object.entries(saved)) {
+  for (const [name, savedDock] of Object.entries(saved)) {
     const frame = all.find((m) => title(m) === name);
-    if (!frame || frame.clusterLead() || !all.some((m) => title(m) === dock.dockTo)) continue;
-    frame.setDock(dock.dockTo, dock.dockSide, dock.dockAlign);
+    if (!frame || frame.isGroupLead() || !all.some((m) => title(m) === savedDock.dockTo)) continue;
+    setDock(frame, savedDock.dockTo, savedDock.dockSide, savedDock.dockAlign);
   }
 }
 export function saveClusterOpenState(group: string | null | undefined): void {
   if (!group) return;
   const state: Record<string, 0 | 1> = {};
   for (const frame of members(group))
-    if (!frame.clusterLead()) state[title(frame)] = frame.flag("userClosed") ? 1 : 0;
+    if (!frame.isGroupLead()) state[title(frame)] = isWindowUserClosed(frame) ? 1 : 0;
   setJson(OPEN_KEY(group), state);
 }
 export function restoreClusterOpenState(group: string | null | undefined): void {
@@ -54,56 +97,56 @@ export function restoreClusterOpenState(group: string | null | undefined): void 
   const saved = getJson<Record<string, number>>(OPEN_KEY(group));
   if (!saved) return;
   for (const frame of members(group))
-    if (!frame.clusterLead() && saved[title(frame)] != null) {
+    if (!frame.isGroupLead() && saved[title(frame)] != null) {
       const closed = !!saved[title(frame)];
-      frame.setFlags({ userClosed: closed });
-      applyFrameStateFor(frame, { closed });
+      setWindowUserClosed(frame, closed);
+      frame.applyFrameState({ closed });
     }
 }
 export function ensureDefaultDocks(group: string): void {
   const all = members(group),
-    lead = all.find((m) => m.clusterLead());
+    lead = all.find((m) => m.isGroupLead());
   if (!lead) return;
-  const missing = all.filter((m) => m !== lead && !m.dockTarget() && !m.flag("detached"));
+  const missing = all.filter((m) => m !== lead && !dock(m).target && !dock(m).detached);
   missing.sort((a, b) => a.frame().top - b.frame().top);
   let parent = lead;
   for (const frame of missing) {
-    frame.setDock(title(parent), "bottom");
+    setDock(frame, title(parent), "bottom");
     parent = frame;
   }
 }
-export function isDescendantOf(candidate: WindowHandle, ancestor: WindowHandle): boolean {
+export function isDescendantOf(candidate: Window, ancestor: Window): boolean {
   const group = ancestor.group();
   if (!group) return false;
   const wanted = title(ancestor);
-  let current: WindowHandle | undefined = candidate;
-  const seen = new Set<WindowHandle>();
-  while (current && current.dockTarget() && !seen.has(current)) {
-    if (current.dockTarget() === wanted) return true;
+  let current: Window | undefined = candidate;
+  const seen = new Set<Window>();
+  while (current && dock(current).target && !seen.has(current)) {
+    if (dock(current).target === wanted) return true;
     seen.add(current);
-    current = members(group).find((m) => title(m) === current!.dockTarget());
+    current = members(group).find((m) => title(m) === dock(current!).target);
   }
   return false;
 }
-export function collectDockSubtree(node: WindowHandle): WindowHandle[] {
+export function collectDockSubtree(node: Window): Window[] {
   const group = node.group();
   if (!group) return [node];
   const all = members(group),
     out = [node];
   for (let i = 0; i < out.length; i++)
     for (const frame of all)
-      if (!out.includes(frame) && !frame.flag("detached") && frame.dockTarget() === title(out[i]))
+      if (!out.includes(frame) && !dock(frame).detached && dock(frame).target === title(out[i]))
         out.push(frame);
   return out;
 }
 export function findDockTarget(
-  dragged: WindowHandle,
-): { target: WindowHandle; side: string; dist: number } | null {
+  dragged: Window,
+): { target: Window; side: string; dist: number } | null {
   const group = dragged.group();
   if (!group) return null;
-  const all = members(group).filter((m) => m !== dragged && !m.flag("detached"));
+  const all = members(group).filter((m) => m !== dragged && !dock(m).detached);
   const d = dragged.frame();
-  let best: { target: WindowHandle; side: string; dist: number } | null = null;
+  let best: { target: Window; side: string; dist: number } | null = null;
   const overlap = (a: number, b: number, c: number, e: number) => Math.min(b, e) - Math.max(a, c);
   for (const target of all) {
     if (isDescendantOf(target, dragged)) continue;
@@ -124,25 +167,24 @@ export function findDockTarget(
 export function saveClusterDocks(group: string): void {
   const snapshot: DockSnapshot = {};
   for (const frame of members(group))
-    if (!frame.clusterLead() && frame.dockTarget())
+    if (!frame.isGroupLead() && dock(frame).target)
       snapshot[title(frame)] = {
-        dockTo: frame.dockTarget()!,
-        dockSide: frame.dockSide() ?? "bottom",
-        dockAlign: frame.dockAlign(),
+        dockTo: dock(frame).target!,
+        dockSide: dock(frame).side ?? "bottom",
+        dockAlign: dock(frame).align,
       };
   setJson(DOCKS_KEY(group), snapshot);
 }
 
-const size = (frame: WindowHandle) => {
-  const f = frame.frame(),
-    measured = frame.offsetSize();
-  return { w: measured.width || f.width || 0, h: measured.height || f.height || 0 };
+const size = (frame: Window) => {
+  const f = frame.frame();
+  return { w: f.width, h: f.height };
 };
-function placeDocked(child: WindowHandle, parent: WindowHandle): void {
+function placeDocked(child: Window, parent: Window): void {
   const p = parent.frame(),
     c = size(child),
-    side = child.dockSide() ?? "bottom",
-    align = child.dockAlign();
+    side = dock(child).side ?? "bottom",
+    align = dock(child).align;
   if (side === "top" || side === "bottom") {
     const left =
       align === "center"
@@ -150,10 +192,10 @@ function placeDocked(child: WindowHandle, parent: WindowHandle): void {
         : align === "end"
           ? p.left + p.width - c.w
           : p.left;
-    child.setFrame({
+    child.setGeometry({
       left,
       top: side === "top" ? p.top - c.h : p.top + p.height,
-      ...(align === "start" && child.dockFitWidth() ? { width: p.width } : {}),
+      ...(align === "start" && dock(child).fitWidth ? { width: p.width } : {}),
     });
   } else {
     const top =
@@ -162,11 +204,41 @@ function placeDocked(child: WindowHandle, parent: WindowHandle): void {
         : align === "end"
           ? p.top + p.height - c.h
           : p.top;
-    child.setFrame({ top, left: side === "left" ? p.left - c.w : p.left + p.width });
+    child.setGeometry({ top, left: side === "left" ? p.left - c.w : p.left + p.width });
   }
 }
-function markEdgeCoverage(child: WindowHandle, all: WindowHandle[]): void {
-  const side = child.dockSide() ?? "bottom",
+const coveredEdges = new WeakMap<
+  Window,
+  {
+    key: "borderTop" | "borderBottom" | "borderLeft" | "borderRight";
+    prior: ReturnType<typeof windowFrameNode>["state"]["paint"]["borderTop"];
+  }
+>();
+function coverEdge(win: Window, side: string | null): void {
+  const frame = windowFrameNode(win);
+  const key =
+    side === "bottom"
+      ? "borderTop"
+      : side === "top"
+        ? "borderBottom"
+        : side === "right"
+          ? "borderLeft"
+          : side === "left"
+            ? "borderRight"
+            : null;
+  const old = coveredEdges.get(win);
+  if (old?.key === key) return;
+  if (old) {
+    frame.paint({ [old.key]: old.prior });
+    coveredEdges.delete(win);
+  }
+  if (key && !frame.state.content.windowFrame?.mobile) {
+    coveredEdges.set(win, { key, prior: frame.state.paint[key] });
+    frame.paint({ [key]: { color: transparentColor(), width: 0, pattern: "solid" } });
+  }
+}
+function markEdgeCoverage(child: Window, all: Window[]): void {
+  const side = dock(child).side ?? "bottom",
     c = child.frame(),
     horiz = side === "top" || side === "bottom",
     start = horiz ? c.left : c.top,
@@ -181,7 +253,7 @@ function markEdgeCoverage(child: WindowHandle, all: WindowHandle[]): void {
             : c.left + c.width;
   const intervals: Array<[number, number]> = [];
   for (const n of all) {
-    if (n === child || frameStateFor(n).minimized) continue;
+    if (n === child || n.frameState().minimized) continue;
     const f = n.frame(),
       ns = size(n),
       nEdge =
@@ -203,13 +275,14 @@ function markEdgeCoverage(child: WindowHandle, all: WindowHandle[]): void {
     if (a > cursor + 2) break;
     cursor = Math.max(cursor, b);
   }
-  child.setEdgeCovered(cursor >= end - 2);
+  coverEdge(child, cursor >= end - 2 ? side : null);
+  semanticWindowHandle(child)?.setEdgeCovered(cursor >= end - 2);
 }
-function fitColumnHeight(child: WindowHandle, all: WindowHandle[]): void {
-  if (!child.dockFitHeight()) return;
-  const side = child.dockSide();
+function fitColumnHeight(child: Window, all: Window[]): void {
+  if (!dock(child).fitHeight) return;
+  const side = dock(child).side;
   if (side !== "left" && side !== "right") return;
-  const parent = all.find((frame) => title(frame) === child.dockTarget());
+  const parent = all.find((frame) => title(frame) === dock(child).target);
   if (!parent) return;
   const childFrame = child.frame();
   const boundary = side === "right" ? childFrame.left : childFrame.left + size(child).w;
@@ -217,9 +290,10 @@ function fitColumnHeight(child: WindowHandle, all: WindowHandle[]): void {
   let current = parent;
   for (;;) {
     const next = all.find(
-      (frame) => frame.dockSide() === "bottom" && frame.dockTarget() === title(current),
+      (frame) => dock(frame).side === "bottom" && dock(frame).target === title(current),
     );
-    if (!next || frameStateFor(next).minimized || frameStateFor(next).closed) break;
+    if (!next || column.includes(next) || next.frameState().minimized || next.frameState().closed)
+      break;
     const nextFrame = next.frame();
     const underlaps =
       side === "right"
@@ -230,22 +304,22 @@ function fitColumnHeight(child: WindowHandle, all: WindowHandle[]): void {
     current = next;
   }
   const last = column[column.length - 1];
-  child.setFrame({
+  child.setGeometry({
     height: Math.max(0, Math.round(last.frame().top + size(last).h - childFrame.top)),
   });
 }
 export function reflowCluster(group: string | null | undefined): void {
   if (!group) return;
   ensureDefaultDocks(group);
-  const all = members(group).filter((m) => !m.flag("detached")),
-    lead = all.find((m) => m.clusterLead());
+  const all = members(group).filter((m) => !dock(m).detached),
+    lead = all.find((m) => m.isGroupLead());
   if (!lead) return;
   const placed = new Set([lead]),
     queue = [lead];
   while (queue.length) {
     const parent = queue.shift()!;
     for (const child of all)
-      if (!placed.has(child) && child.dockTarget() === title(parent)) {
+      if (!placed.has(child) && dock(child).target === title(parent)) {
         placeDocked(child, parent);
         placed.add(child);
         queue.push(child);
@@ -261,64 +335,83 @@ registerReflowCluster(reflowCluster);
 
 // The windows each in-flight drag is carrying, dragged window first. Read by
 // the wobbly decoration (bound after this policy) so the group jiggles as one.
-const activeDrags = new WeakMap<WindowHandle, readonly WindowHandle[]>();
-registerDragCompanions((frame) => activeDrags.get(frame) ?? [frame]);
+const activeDrags = new WeakMap<Window, readonly Window[]>();
+registerDragCompanions((frame) => {
+  const win = semanticWindowForHandle(frame);
+  return win
+    ? (activeDrags.get(win) ?? [win]).flatMap((item) => {
+        const peer = semanticWindowHandle(item);
+        return peer ? [peer] : [];
+      })
+    : [frame];
+});
 
-export function bindClusterDrag(semanticWindow: Window, frame: WindowHandle): void {
-  let starts: Array<{ frame: WindowHandle; left: number; top: number }> | null = null;
+export function bindClusterDrag(frame: Window): void {
+  let starts: Array<{ frame: Window; left: number; top: number }> | null = null;
   let head: { left: number; top: number } | null = null;
-  semanticWindow.onFrameEvent((event) => {
-    if (event.type === "drag-start") {
-      const group = frame.group();
-      if (!group) return;
-      ensureDefaultDocks(group);
-      const subtree = collectDockSubtree(frame);
-      if (!frame.clusterLead())
-        for (const m of subtree) if (!m.clusterLead()) m.setFlags({ detached: true });
-      head = event.gesture.frame;
-      starts = subtree.map((m) => ({ frame: m, left: m.frame().left, top: m.frame().top }));
-      activeDrags.set(
-        frame,
-        starts.map((s) => s.frame),
-      );
-      for (const s of starts) if (s.frame !== frame) s.frame.setDragVisual("dragging");
-    }
-    if (event.type === "drag-move" && starts)
-      for (const s of starts)
-        if (s.frame !== frame)
-          s.frame.setFrame({
-            left: s.left + event.gesture.delta.x,
-            top: s.top + event.gesture.delta.y,
-          });
-    if (event.type === "drag-end" && starts && head) {
-      const captured = starts,
-        delta = { x: event.gesture.frame.left - head.left, y: event.gesture.frame.top - head.top };
-      starts = null;
-      head = null;
-      activeDrags.delete(frame);
-      for (const s of captured) {
-        if (s.frame !== frame) {
-          s.frame.setFrame({ left: s.left + delta.x, top: s.top + delta.y });
-          s.frame.setDragVisual("settling");
-          setTimeout(() => s.frame.clearSettlingVisual(), 200);
-        }
+  frame.own(
+    frame.onFrameEvent((event) => {
+      if (event.type === "drag-start") {
+        const group = frame.group();
+        if (!group) return;
+        ensureDefaultDocks(group);
+        const subtree = collectDockSubtree(frame);
+        if (!frame.isGroupLead())
+          for (const m of subtree) if (!m.isGroupLead()) setDetached(m, true);
+        head = event.gesture.frame;
+        starts = subtree.map((m) => ({ frame: m, left: m.frame().left, top: m.frame().top }));
+        activeDrags.set(
+          frame,
+          starts.map((s) => s.frame),
+        );
+        for (const s of starts)
+          if (s.frame !== frame) semanticWindowHandle(s.frame)?.setDragVisual("dragging");
       }
-      const group = frame.group();
-      if (group && frame.flag("detached")) {
-        const hit = findDockTarget(frame);
-        if (hit) {
-          frame.setDock(hit.target.name(), hit.side);
-          for (const s of captured) s.frame.setFlags({ detached: false });
-          reflowCluster(group);
-          saveClusterDocks(group);
+      if (event.type === "drag-move" && starts)
+        for (const s of starts)
+          if (s.frame !== frame)
+            s.frame.setGeometry({
+              left: s.left + event.gesture.delta.x,
+              top: s.top + event.gesture.delta.y,
+            });
+      if (event.type === "drag-end" && starts && head) {
+        const captured = starts,
+          delta = {
+            x: event.gesture.frame.left - head.left,
+            y: event.gesture.frame.top - head.top,
+          };
+        starts = null;
+        head = null;
+        activeDrags.delete(frame);
+        for (const s of captured) {
+          if (s.frame !== frame) {
+            s.frame.setGeometry({ left: s.left + delta.x, top: s.top + delta.y });
+            semanticWindowHandle(s.frame)?.setDragVisual("settling");
+            s.frame.own(
+              s.frame.environment!.services.scheduler.delay(200, () =>
+                semanticWindowHandle(s.frame)?.clearSettlingVisual(),
+              ),
+            );
+          }
         }
+        const group = frame.group();
+        if (group && dock(frame).detached) {
+          const hit = findDockTarget(frame);
+          if (hit) {
+            setDock(frame, hit.target.name(), hit.side);
+            for (const s of captured) setDetached(s.frame, false);
+            reflowCluster(group);
+            saveClusterDocks(group);
+          }
+        }
+        for (const s of captured)
+          if (s.frame !== frame) {
+            windowAnimationState(s.frame).snapRegion = null;
+            semanticWindowHandle(s.frame)?.setFlags({ snapped: false });
+            semanticWindowHandle(s.frame)?.emitGeomSettled();
+          }
       }
-      for (const s of captured)
-        if (s.frame !== frame) {
-          s.frame.setFlags({ snapped: false });
-          s.frame.setSnapRegion(null);
-          s.frame.emitGeomSettled();
-        }
-    }
-  });
+    }),
+  );
+  frame.own(() => activeDrags.delete(frame));
 }

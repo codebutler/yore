@@ -913,7 +913,7 @@ export class DomWindowFrameAttachment {
     }
     if (this.resizeHandle && !(this.options.mobile && !this.options.utility))
       this.bindResize(this.resizeHandle);
-    if (!(this.options.mobile && !this.options.utility))
+    if (!this.options.sheet && !(this.options.mobile && !this.options.utility))
       this.bindDrag(this.options.dragAnywhere || !this.titlebar ? this.element : this.titlebar);
     this.partListeners = this.listeners.splice(listenerStart);
   }
@@ -989,7 +989,12 @@ export class DomWindowFrameAttachment {
     this.listen(source, "pointerdown", (event) => {
       const target = event.target as Element;
       if (!this.options.dragAnywhere && target.closest(WINDOW_CONTROL_HOST_SELECTOR)) return;
-      if (target.closest(WINDOW_DRAG_BLOCK_SELECTOR)) return;
+      if (
+        event
+          .composedPath()
+          .some((node) => node instanceof Element && node.matches(WINDOW_DRAG_BLOCK_SELECTOR))
+      )
+        return;
       const pointer = event as PointerEvent;
       if (pointer.button !== 0) return;
       // A titlebar drag moves the window without becoming the focused

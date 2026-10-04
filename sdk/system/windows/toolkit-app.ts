@@ -136,9 +136,7 @@ export async function mountToolkitInstanceWindow<T>(
     // by the FIRST mount with the old module's cfg; point it at the new one.
     if (opts.document) {
       const { installDocumentWindow } = await import("../documents.ts");
-      const nativeWindow = semanticWindowHandle(appWindow);
-      if (!nativeWindow) throw new Error("mounted toolkit window has no native host peer");
-      installDocumentWindow(nativeWindow, opts.document);
+      installDocumentWindow(appWindow, opts.document);
     }
     const settled = rebuildSettled.get(appWindow);
     rebuildSettled.delete(appWindow);

@@ -22,7 +22,12 @@
 // game shares.
 
 import type { CanvasSurface } from "../../../platform/canvas.ts";
-import type { KeySample, PointerStreamOpts, Rect, Dispose } from "../../../platform/dom.ts";
+import type {
+  KeySample,
+  PointerStreamOpts,
+  Rect,
+  Dispose,
+} from "../../../platform/renderer/dom/dom.ts";
 import type { Box, StatusBar, Toolbar, Window } from "../../../gui/toolkit.ts";
 
 /** A desktop obstacle as the toy-shell host hands it out: a plain `Rect` (the

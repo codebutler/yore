@@ -36,7 +36,7 @@
 // teardown, including the final one at engine disposal) tears the observers
 // down; the next `buildPageSlots()`/`buildThumbs()` call replaces them.
 
-import type { Dispose } from "../dom.ts";
+import type { Dispose } from "../renderer/dom/dom.ts";
 import {
   PDF_THUMB_WIDTH,
   type PdfPageDims,

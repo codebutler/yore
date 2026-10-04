@@ -1,3 +1,4 @@
+import { screensaverActive } from "../sdk/system/environment/internal/screensaver-state.ts";
 import type { Surface } from "../sdk/gui/toolkit.ts";
 import { createDesktopBackground } from "../sdk/system/wallpaper/internal/canvas-grid.ts";
 import type { UiEnvironment } from "../sdk/platform/ui-environment.ts";
@@ -109,6 +110,7 @@ export function createDesktopSession({ environment, runtime, services }: Desktop
       createShowDesktop: () => showDesktop.button,
     });
     cleanups.push(() => bar.dispose());
+    cleanups.push(screensaverActive.on((active) => bar.hidden(active)));
     cleanups.push(environment.services.geometry.subscribe(menu.closeStartMenu));
     cleanups.push(
       installGameActivityObserver({

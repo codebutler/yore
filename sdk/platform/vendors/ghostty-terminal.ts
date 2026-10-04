@@ -57,7 +57,7 @@ import { ANSI_KEYS, createDynamicColors } from "./term/term-colors.ts";
 import { MONO_FONT_STACK, TERMINAL_FONT_SIZE } from "../font-assets.ts";
 import { createPromptMarks, parseOsc133 } from "./term/term-marks.ts";
 import { currentTheme, onThemeChange } from "./terminal-theme.ts";
-import { keySampleFrom, type KeySample } from "../dom.ts";
+import { keySampleFrom, type KeySample } from "../renderer/dom/dom.ts";
 import type { TerminalRenderer, PromptMark } from "./term/renderer-types.ts";
 
 const enc = new TextEncoder();

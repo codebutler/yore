@@ -54,6 +54,7 @@ const heavy = [
 ];
 
 const light = [
+  ["bun", ["scripts/check-dom-css-boundary.mjs"]],
   ["bun", ["scripts/check-calculator-imports.mjs"]],
   ["bun", ["scripts/build-theme-colors.mjs", "--check"]],
   ["bun", ["scripts/build-wren-bindings.mjs", "--check"]],

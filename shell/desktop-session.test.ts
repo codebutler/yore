@@ -1,3 +1,4 @@
+import { screensaverActive } from "../sdk/system/environment/internal/screensaver-state.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -460,7 +461,17 @@ test("desktop menu launches the full catalog and taskbar switches, hides and res
     expect(windowSystem.windows().some((win) => win.app() === "reversi")).toBe(false);
     await launch("reversi");
     expect(windowSystem.windows()).toHaveLength(5);
+    screensaverActive.set(true);
+    scheduler.advance(16);
+    host.drawNow();
+    const hiddenBar = find("yore-taskbar");
+    expect(hiddenBar.tree.layout.get(hiddenBar.id).layout.hidden).toBe(true);
+    screensaverActive.set(false);
+    scheduler.advance(16);
+    host.drawNow();
+    expect(hiddenBar.tree.layout.get(hiddenBar.id).layout.hidden).toBe(false);
   } finally {
+    screensaverActive.set(false);
     shell.dispose();
     await runtime.dispose();
     mounts.dispose();

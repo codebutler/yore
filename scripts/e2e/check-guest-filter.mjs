@@ -79,7 +79,7 @@ const MUST_MATCH = [
 const MUST_NOT_MATCH = [
   "blog/2026-08-12-blue-was-a-constant-not-a-choice.md",
   "docs/superpowers/specs/2026-08-12-627-phase5-text-input.md",
-  "css/tokens.css",
+  "sdk/platform/renderer/dom/styles/tokens.css",
   "sdk/system/appearance/internal/accent-prefs.ts",
   "apps/settings-display/view.ts",
   "shell/tray/yorenet.ts",

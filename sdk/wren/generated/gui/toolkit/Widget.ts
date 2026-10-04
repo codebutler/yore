@@ -135,7 +135,7 @@ export const Widget = defineClass("Widget", {
       { fluent: true },
     ),
     alignSelf: method(
-      { value: t.enum(["start", "center", "end", "stretch", "baseline", "auto"]) },
+      { value: t.enum(["auto", "start", "center", "end", "stretch", "baseline"]) },
       t.void,
       "Sets how this widget lines up across its parent's row or column, overriding the parent's `items`.",
       { fluent: true },

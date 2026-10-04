@@ -519,7 +519,6 @@ test("Skia window metadata and z geometry are closed and transactional", async (
         identity: {
           app: "calc",
           instanceKey: 2,
-          classNames: "",
           startClosed: false,
         },
       },

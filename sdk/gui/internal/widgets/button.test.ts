@@ -1,3 +1,4 @@
+import { calculatedLength, percent, px } from "./widget.ts";
 import { expect, test } from "bun:test";
 import { signal } from "../../../std/signal.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
@@ -77,7 +78,14 @@ test("Button accepts content-sized width and auto right margin without raw CSS",
 });
 
 test("Button preserves calculated flex bases as typed layout state", () => {
-  const button = new Button("Toggle").flex("1 1 calc(50% - 3px)");
+  expect(() => new Button("Toggle").flex("1 1 calc(50% - 3px)")).toThrow(
+    "unsupported retained length",
+  );
+  const button = new Button("Toggle").layout({
+    grow: 1,
+    shrink: 1,
+    basis: calculatedLength(percent(50), "subtract", px(3)),
+  });
 
   expect(button.state.layout).toMatchObject({
     grow: 1,

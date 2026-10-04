@@ -23,7 +23,7 @@ import type {
 } from "../../../platform/renderer/pointer-stream-contract.ts";
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import type { Color } from "../../../std/color.ts";
-import { colorThemeValue } from "../../../platform/renderer/css-color.ts";
+import { colorThemeValue } from "../../../platform/renderer/color-value.ts";
 import type { StyledContent } from "../../styled-text.ts";
 import { lowerStyledText } from "../styled-text-state.ts";
 import { WidgetNode } from "../../widget-kernel.ts";
@@ -236,31 +236,25 @@ function axisSizing(value: AxisSizing | "hug" | "fill"): AxisSizing {
 export const contentLength = (): Length => ({ unit: "content" });
 export const maxContentLength = (): Length => ({ unit: "max-content" });
 
-const calculatedLength = (left: Length, operator: "add" | "subtract", right: Length): Length => ({
+/** Combine two semantic lengths with addition or subtraction. Both renderers resolve the expression against the same containing geometry. */
+export const calculatedLength = (
+  left: Length,
+  operator: "add" | "subtract",
+  right: Length,
+): Length => ({
   unit: "calculation",
   left,
   operator,
   right,
 });
 
-const environmentLength = (name: Extract<Length, { unit: "environment" }>["name"]): Length => ({
+/** Read a host safe-area inset as a semantic length. */
+export const environmentLength = (
+  name: Extract<Length, { unit: "environment" }>["name"],
+): Length => ({
   unit: "environment",
   name,
 });
-
-function calculationParts(value: string): [string, "add" | "subtract", string] | undefined {
-  let depth = 0;
-  for (let index = 0; index < value.length; index += 1) {
-    const character = value[index];
-    if (character === "(") depth += 1;
-    if (character === ")") depth -= 1;
-    if (depth !== 0 || (character !== "+" && character !== "-")) continue;
-    const left = value.slice(0, index).trim();
-    const right = value.slice(index + 1).trim();
-    if (left && right) return [left, character === "+" ? "add" : "subtract", right];
-  }
-  return undefined;
-}
 
 export const length = (value: LengthValue): Length => {
   if (typeof value === "number") return px(value);
@@ -272,14 +266,6 @@ export const length = (value: LengthValue): Length => {
   if (token === "fit-content") return contentLength();
   if (token === "max-content") return maxContentLength();
   if (token === "none") return { unit: "none" };
-  const environment = /^env\((safe-area-inset-(?:top|right|bottom|left))\)$/.exec(token);
-  if (environment) {
-    return environmentLength(environment[1] as Extract<Length, { unit: "environment" }>["name"]);
-  }
-  if (token.startsWith("calc(") && token.endsWith(")")) {
-    const parts = calculationParts(token.slice(5, -1));
-    if (parts) return calculatedLength(length(parts[0]), parts[1], length(parts[2]));
-  }
   const match = /^(-?(?:\d+\.?\d*|\.\d+))(px|em|%|vw|vh)$/.exec(token);
   if (!match) throw new Error(`unsupported retained length: ${value}`);
   const amount = Number(match[1]);

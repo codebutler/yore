@@ -703,7 +703,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
         action: () => selectEdition(s.id),
       })),
       // No explicit separator here — a non-first .yore-context-menu-header
-      // draws its own top border (css/yore-menu.css), so adding one doubles it.
+      // draws its own top border (sdk/platform/renderer/dom/styles/yore-menu.css), so adding one doubles it.
       { header: "Overlays" },
       ...(await Promise.all(
         (OVERLAY_SOURCES as SourceRow[]).map(async (s) => {

@@ -9,7 +9,7 @@
 // window-effects-crt-math.ts.
 
 import { INTERLACE_LAG } from "./window-effects-crt-math.ts";
-import { type DissolveStyle, type RectLike, runDissolve } from "./window-effects-dissolve.ts";
+import { type DissolveStyle, type RectLike, runDissolve } from "./dom/window-effects-dissolve.ts";
 
 export const BASE_DURATION = 350;
 

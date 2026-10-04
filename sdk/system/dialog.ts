@@ -31,10 +31,11 @@
  * @wren-service
  */
 
+import { calculatedLength, environmentLength, px } from "../gui/toolkit.ts";
 import { semanticWindowHandle, requireSemanticWindow } from "./windows/internal/semantic-window.ts";
 
 import { Color } from "../std/color.ts";
-import type { WindowHandle } from "../platform/window.ts";
+import type { WindowHandle } from "../platform/renderer/dom/window.ts";
 import type { ColorChange } from "../gui/toolkit.ts";
 import { isMobile } from "./environment/internal/mobile.ts";
 import { Font } from "../std/font.ts";
@@ -442,7 +443,11 @@ export function progressDialog(
 
       const btnsBox = new Box().flexRow().justify("end").flexNone().gap(8).padX(12).padB(12);
       if (mobile) {
-        btnsBox.padT(12).padX(16).padB("calc(12px + env(safe-area-inset-bottom))").gap(10);
+        btnsBox
+          .padT(12)
+          .padX(16)
+          .padB(calculatedLength(px(12), "add", environmentLength("safe-area-inset-bottom")))
+          .gap(10);
       }
       const cancelBtn = new Button(cancelLabel || "Cancel").dialog({ mobile });
       cancelBtn.onClick(() => doCancel());
@@ -454,7 +459,7 @@ export function progressDialog(
         // .yore-dialog gives the dialog frame; `center` lands it centered
         // (shrink-to-fit). NOT modal/sheet — an ordinary floating window, so
         // nothing dims and the desktop stays interactive.
-        classNames: "yore-dialog",
+        dialog: "alert",
         center: true,
         noMinimize: true,
         noMaximize: true,
@@ -589,7 +594,7 @@ export async function promptDate(
     .size(16)
     .padX(8)
     .padY(4)
-    .bg("var(--bg-input)")
+    .bg(Color.input)
     .color(fg(1))
     .border(accent(0.5));
   input.type("date");

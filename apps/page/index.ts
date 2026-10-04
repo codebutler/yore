@@ -4,7 +4,7 @@
 // the typed semantic policy handle shared by the document apps. The two format
 // toolbars + statusbar window are
 // toolkit widgets (view.ts); the editing surface is
-// `sdk/platform/rich-text.ts`'s `RichTextSurface`, wired by driver.ts —
+// `sdk/platform/renderer/dom/rich-text.ts`'s `RichTextSurface`, wired by driver.ts —
 // which, since #627 Phase 5 stage 2, is DOM-FREE like this file (the old
 // page-window.ts DOM driver is gone, and with it Page's last ledger entries).
 // Pure logic is in page-model.ts; find.ts/float.ts/export.ts/share.ts read the

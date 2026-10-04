@@ -11,7 +11,7 @@
 // hence no confirm step), Delete drops a single snapshot from history.
 //
 // Body is built from sdk/gui toolkit widgets (shell-migration epic #420,
-// picker-family PR-A6) — css/version-history.css is retired; every rule
+// picker-family PR-A6) — sdk/platform/renderer/dom/styles/version-history.css is retired; every rule
 // that survives lives as a fluent style call below. The dead-CSS
 // archaeology finding worth recording: the classic sheet's
 // `.yore-vh-row + .yore-vh-row { border-top: ... }` adjacent-sibling rule

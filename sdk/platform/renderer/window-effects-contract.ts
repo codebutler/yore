@@ -4,7 +4,7 @@
 // renderer owns capture, native animation, and compositor handoff. No native
 // node, canvas, stylesheet, or browser event crosses this contract.
 
-import type { WindowHandle } from "../window.ts";
+import type { WindowHandle } from "./dom/window.ts";
 
 export interface WindowEffectsCompositor {
   readonly hostsEnabled: () => boolean;

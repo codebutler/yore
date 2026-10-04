@@ -710,7 +710,7 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
   ctrl.surface.visibility("visible");
   // Match the classic js/menu.js open feel: scale(0.94)+fade → resting,
   // ~100ms — same call `openPopover`/`openListbox` make. Plain `Widget.enter()`
-  // is safe here now that css/yore-menu.css (PR3 deleted it) no longer declares
+  // is safe here now that sdk/platform/renderer/dom/styles/yore-menu.css (PR3 deleted it) no longer declares
   // `.yore-context-menu { opacity: 0 }` as a legacy un-important default for
   // `enter()`'s "remove the inline from-properties" reveal to fall through to
   // — this host's resting opacity/transform now come from nothing but the

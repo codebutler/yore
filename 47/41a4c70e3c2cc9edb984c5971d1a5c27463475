@@ -1,0 +1,163 @@
+blog/2026-10-04-windows-in-motion.md
+  s_556a238fcd6197::t_63cd1e34e36bee 1-107
+docs/native-window-effects.md
+  s_556a238fcd6197::t_1b15acf0238c8e 1-102
+scripts/native/desktop.ts
+  s_4e5e06232ab117::t_d6d41abbe33dff 420
+scripts/native/window-effects.test.ts
+  s_556a238fcd6197::t_47ad51316095fd 1-177
+sdk/gui/internal/widgets/window.ts
+  s_556a238fcd6197::t_0f308ea0500159 1,378
+sdk/gui/internal/window-frame/geometry-key.ts
+  s_556a238fcd6197::t_1631d0b693c91e 1-8
+sdk/platform/native/skia/bindings.cc
+  s_556a238fcd6197::t_1cc2b588fb54ef 2-4,996-1093
+sdk/platform/native/skia/effect-mesh.test.ts
+  s_556a238fcd6197::t_c1a08396b10c98 1-190
+sdk/platform/native/skia/metal.mm
+  s_4e5e06232ab117::t_56d10251cac5cb 16-17,27,85-90,380-390,396
+sdk/platform/renderer/animation-duration.ts
+  s_4e5e06232ab117::t_62e43caa1628e0 1-8
+sdk/platform/renderer/desktop-effects.ts
+  s_4e5e06232ab117::t_d18bd168adfcfd 1-34
+sdk/platform/renderer/dom/compositor.ts
+  s_556a238fcd6197::t_548482de6cd3d5 25,47,2102
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_4e5e06232ab117::t_a75c3773a567dc 3349,5700-5707
+sdk/platform/renderer/dom/window-effects-burn.ts
+  s_4e5e06232ab117::t_fe5fc8250de6d2 1-2,19
+sdk/platform/renderer/dom/window-effects-compositor.ts
+  s_4e5e06232ab117::t_e24f9900828ea2 1-23
+sdk/platform/renderer/dom/window-effects-dissolve.ts
+  s_4e5e06232ab117::t_aaf33df4e93655 1-27
+sdk/platform/renderer/dom/window-effects-dust.ts
+  s_4e5e06232ab117::t_765762a9833f25 1-2,24
+sdk/platform/renderer/dom/window-effects-genie.ts
+  s_4e5e06232ab117::t_601e768568be43 19-25
+sdk/platform/renderer/dom/window-frame-renderer.ts
+  s_556a238fcd6197::t_635ab6b00f4ec1 1,29,691,697-698,1066-1080,1109,1114-1125,1133-1154,1156-1159,1162-1176,1805-1807
+sdk/platform/renderer/dom/window.ts
+  s_556a238fcd6197::t_33b8f4504b2943 1,665
+sdk/platform/renderer/scene-layout.ts
+  s_556a238fcd6197::t_5f273205d34dff 57,347-353
+sdk/platform/renderer/skia-desktop-effects.ts
+  s_556a238fcd6197::t_b7ceacf460aa43 1-140
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_4e5e06232ab117::t_d285907a3cf104 1-5,71,220-223,226-237,567-586,643-654
+sdk/platform/renderer/skia-dissolve.ts
+  s_4e5e06232ab117::t_c6cd7ec3735d7f 1-160
+sdk/platform/renderer/skia-effect-programs.ts
+  s_4e5e06232ab117::t_f23b11eb0dc5dc 1-138
+sdk/platform/renderer/skia-textured-mesh.ts
+  s_556a238fcd6197::t_656be7812e4f34 1-101
+sdk/platform/renderer/skia-window-effects.ts
+  s_556a238fcd6197::t_3d13948c5b0504 1-496
+sdk/platform/renderer/skia-window-resize.test.ts
+  s_556a238fcd6197::t_fa64a626475cd8 1-176
+sdk/platform/renderer/window-effects-burn-style.ts
+  s_4e5e06232ab117::t_ce13b16e27e243 1-93
+sdk/platform/renderer/window-effects-contract.test.ts
+  s_556a238fcd6197::t_555d1368656614 46
+sdk/platform/renderer/window-effects-contract.ts
+  s_556a238fcd6197::t_a94ac4b19fc2a6 7,33-38,40-41,43,49,51,55,57,67,78-79,90
+sdk/platform/renderer/window-effects-cube-model.ts
+  s_4e5e06232ab117::t_d5880103aa3e53 1-38
+sdk/platform/renderer/window-effects-dissolve-model.ts
+  s_4e5e06232ab117::t_99e053a0118f1f 1-235
+sdk/platform/renderer/window-effects-dust-style.ts
+  s_4e5e06232ab117::t_47286801f7a177 1-98
+sdk/platform/renderer/window-effects-fade-style.ts
+  s_4e5e06232ab117::t_ff378af4d90466 1-27
+sdk/platform/renderer/window-effects-fade.ts
+  s_4e5e06232ab117::t_697420f789c1c3 1-7,19
+sdk/platform/renderer/window-effects-genie-model.ts
+  s_4e5e06232ab117::t_596fdc40a0cea6 1-58
+sdk/platform/renderer/window-effects-interlace-style.ts
+  s_4e5e06232ab117::t_12e27da386f566 1-34
+sdk/platform/renderer/window-effects-interlace.ts
+  s_556a238fcd6197::t_b2fb587770fc93 1-2,13
+sdk/platform/renderer/window-effects-wipe-style.ts
+  s_4e5e06232ab117::t_3ecf31e8c5e30e 1-34
+sdk/platform/renderer/window-effects-wipe.ts
+  s_556a238fcd6197::t_7684f229cc44b9 1-2,11
+sdk/platform/renderer/window-effects.ts
+  s_556a238fcd6197::t_c4a0f96d582973 22
+sdk/platform/renderer/window-motion.ts
+  s_556a238fcd6197::t_1b50bf59be9f1f 1-17
+sdk/platform/renderer/window-resize.ts
+  s_556a238fcd6197::t_aa98ea43034d8d 1-34
+sdk/system/appearance/internal/anim-speed.ts
+  s_556a238fcd6197::t_025ab5e51bea95 19
+sdk/system/windows.test.ts
+  s_556a238fcd6197::t_3041fbf71dd79d 153
+sdk/system/windows/internal/browser-window-mounts.ts
+  s_556a238fcd6197::t_94ce8fbe17f310 1,10,174,187
+sdk/system/windows/internal/index.ts
+  s_4e5e06232ab117::t_48a8ae2fcd0d88 182-183,200,287-301,304-305,307,309-324,416-417
+sdk/system/windows/internal/semantic-window-mounts.ts
+  s_556a238fcd6197::t_f2958c9cf70e1b 1,138
+sdk/system/windows/internal/transient-window-presentation.ts
+  s_556a238fcd6197::t_6d93d251c0d98b 1-3,44,46,129-162,164-168,171-173
+sdk/system/windows/internal/window-actions.ts
+  s_556a238fcd6197::t_cc65bafb9808a1 13,69-70,82,302,315,320,332-334,369,388-390,403-429,444,454,463-466,475-482
+sdk/system/windows/internal/window-placement.ts
+  s_556a238fcd6197::t_1f399e975abc22 102-103
+sdk/gui/internal/widgets/window.test.ts
+  s_d4385e244545ed::t_4dd3ea7d4df4de 1,317,330,340-342,347
+sdk/platform/native/skia/abi.h
+  s_4e5e06232ab117::t_ae596b2fc08da6 352-357
+sdk/platform/native/skia/ffi.ts
+  s_4e5e06232ab117::t_fd11446c18371c 1,16-21,1215-1238,1241
+sdk/platform/renderer/dom/dom-window-effects.ts
+  s_d4385e244545ed::t_df3375acfbd8b6 1-2,31,561-566,568-569,571-582,587-629,633-640
+sdk/platform/renderer/dom/window-effects-cube.ts
+  s_d4385e244545ed::t_9876e4cdaf338e 18,144,167-177,179,243-256,258,276,278,281
+sdk/platform/renderer/skia-effect-mesh.ts
+  s_4e5e06232ab117::t_f938b4905ff98a 1-21
+sdk/platform/renderer/skia-renderer.ts
+  s_d4385e244545ed::t_22edcd695db2f1 1-2,141-148,319,503-504,517,1246,1280-1281,1296-1299,3126,3287-3355,3440-3505,3511,3917-3921,4396-4398
+sdk/system/desktops.ts
+  s_d4385e244545ed::t_4234284355509d 4-6,16,22-23,27,33-34,36-37,43-45,49,54-55,71-74,103-107,111,114-119,121,145-148,154,176-182,184,186-189
+sdk/system/windows/internal/cluster.ts
+  s_662989157e6a7f::t_53ff12685ba502 11,337
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4741a4c70e3c2cc9edb984c5971d1a5c27463475",
+  "prompts": {},
+  "sessions": {
+    "s_4e5e06232ab117": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a10918-e49e-7623-a17a-d4c3c47f5ed6",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_556a238fcd6197": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0f4e4-955a-7682-826e-56de0f0ec6e6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_662989157e6a7f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1091d-6692-77a0-9770-dd3cef6e89fd",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_d4385e244545ed": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a10943-0fa9-72b0-9aa8-589b0a2fa5ad",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

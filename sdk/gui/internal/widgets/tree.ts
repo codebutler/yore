@@ -11,6 +11,7 @@ import {
 import { type ReadSignal, effect, root, signal, untrack } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
+import { Glyph, type GlyphComposite, type GlyphIcon } from "./glyph.ts";
 import { Input } from "./input.ts";
 import { Span } from "./span.ts";
 import {
@@ -38,7 +39,7 @@ export interface TreeNodeToggle {
 export interface TreeNode {
   readonly id: string;
   readonly label: string;
-  readonly icon?: string;
+  readonly icon?: string | GlyphComposite;
   readonly count?: number;
   readonly children?: TreeNode[];
   /** Drawn dimmed (a hidden layer). */
@@ -109,7 +110,11 @@ interface TreeRowActions {
 
 class TreeRow extends Box {
   readonly #twisty = new Icon("").w(14).h(14).flexNone().opacity(0.7);
-  readonly #nodeIcon = new Icon("").w(16).h(16).flexNone();
+  readonly #nodeIcon = new Glyph(null, { box: 16, icon: 16, inside: 8 })
+    .inheritForeground()
+    .w(16)
+    .h(16)
+    .flexNone();
   readonly #label = new Span().grow().minW(0).ellipsis();
   readonly #count = new Span()
     .opacity(0.55)
@@ -182,7 +187,11 @@ class TreeRow extends Box {
       .name(branch ? (expanded ? "chevron-down" : "chevron-right") : "")
       .semantics({ label: branch ? (expanded ? "Collapse" : "Expand") : undefined });
     this.#nodeIcon
-      .name(node.icon?.replace(/^px-/, "") ?? "")
+      .spec(
+        typeof node.icon === "string"
+          ? (`px-${node.icon.replace(/^px-/, "")}` as GlyphIcon)
+          : (node.icon ?? null),
+      )
       .hidden(node.icon === undefined)
       .opacity(node.muted ? 0.45 : 1);
     this.#label

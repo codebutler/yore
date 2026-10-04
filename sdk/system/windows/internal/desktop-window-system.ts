@@ -92,6 +92,11 @@ export class DesktopWindowSystem {
   #nextStickyZ: number = WINDOW_Z.sticky;
   #nextAlwaysOnTopZ: number = WINDOW_Z.alwaysOnTop;
   #disposed = false;
+  #presentationRevision = 0;
+  get presentationRevision(): number {
+    return this.#presentationRevision;
+  }
+  readonly #transients: Array<{ win: Window; parent: Window | null; current(): boolean }> = [];
 
   constructor(
     scheduler: UiScheduler,
@@ -175,7 +180,89 @@ export class DesktopWindowSystem {
     }
   }
 
+  /** One exact modal/sheet admission. The parent retains its application identity. */
+  presentTransient(win: Window, parent: Window | null): Dispose {
+    const registration = this.registration(win);
+    if (!registration?.current()) throw new Error("Transient window is not registered");
+    const parentRegistration = parent ? this.registration(parent) : null;
+    if (parent && !parentRegistration?.current()) throw new Error("Sheet parent is not registered");
+    if (parent === win) throw new Error("A sheet cannot own itself");
+    const record = {
+      win,
+      parent,
+      current: () =>
+        registration.current() && (!parentRegistration || parentRegistration.current()),
+    };
+    const previous = this.#selectedInputLead;
+    const previousRegistration = previous ? this.registration(previous) : null;
+    this.#transients.push(record);
+    this.#presentationRevision++;
+    let active = true;
+    const release = () => {
+      if (!active) return;
+      active = false;
+      const index = this.#transients.indexOf(record);
+      if (index >= 0) {
+        this.#transients.splice(index, 1);
+        this.#presentationRevision++;
+      }
+      this.#activationOperation++;
+      if (registration.current()) this.#clearInputLead(win);
+      if (previous && previousRegistration?.current())
+        this.#syncInputLead(previous, previousRegistration.current);
+      else this.focusPrevious();
+    };
+    try {
+      if (parent) this.setOwner(win, parent);
+      win.setGeometry({ zIndex: this.#nextZ(win) });
+      this.#activationOperation++;
+      this.#syncInputLead(win, record.current);
+      return release;
+    } catch (error) {
+      try {
+        release();
+      } catch (cleanup) {
+        throw new AggregateError([error, cleanup], "Transient input rollback failed");
+      }
+      throw error;
+    }
+  }
+
+  inputWindow(win: Window): Window {
+    const modal = this.#transients
+      .slice()
+      .reverse()
+      .find((item) => item.parent === null && item.current());
+    let target = modal?.win ?? win;
+    const seen = new Set<Window>();
+    while (!seen.has(target)) {
+      seen.add(target);
+      const sheet = this.#transients
+        .slice()
+        .reverse()
+        .find((item) => item.parent === target && item.current());
+      if (!sheet) break;
+      target = sheet.win;
+    }
+    return target;
+  }
+
+  acceptsWindowInput(win: Window): boolean {
+    return this.inputWindow(win) === win;
+  }
+
   bringToFront(win: Window): ReturnType<Window["applyFrameState"]> | null {
+    const admitted = this.inputWindow(win);
+    const transient = this.#transients.find((item) => item.win === admitted);
+    if (transient) {
+      if (transient.parent) this.#raiseWindow(transient.parent);
+      this.#syncInputLead(admitted, () => this.#isRegistered(admitted));
+      return admitted === win ? win.captureFrameTransition() : null;
+    }
+    return this.#raiseWindow(win);
+  }
+
+  #raiseWindow(win: Window): ReturnType<Window["applyFrameState"]> | null {
     const record = this.#registrations.get(win);
     if (!record?.active) return null;
     const operation = ++this.#activationOperation;
@@ -849,6 +936,13 @@ export class DesktopWindowSystem {
   }
 
   #nextZ(win: Window): number {
+    const transient = this.#transients.find((item) => item.win === win);
+    if (transient)
+      return transient.parent
+        ? (transient.parent.authoredGeometry().zIndex ?? WINDOW_Z.windowBase) + 2
+        : WINDOW_Z.dialog +
+            this.#transients.filter((item) => item.parent === null).indexOf(transient) * 4 +
+            1;
     if (win.frameState().pinned) {
       this.#nextStickyZ++;
       if (this.#nextStickyZ >= WINDOW_Z.windowBase) this.#nextStickyZ = WINDOW_Z.sticky + 1;
@@ -866,6 +960,7 @@ export class DesktopWindowSystem {
   }
 
   #syncInputLead(win: Window, current: () => boolean): void {
+    win = this.inputWindow(win);
     const lead = win.group()
       ? (this.members(win).find((candidate) => candidate.isGroupLead()) ?? win)
       : win;

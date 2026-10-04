@@ -1,0 +1,99 @@
+import type { UiEnvironment } from "../../ui-environment.ts";
+import type { CanvasKitLoader } from "../canvas-presentation.ts";
+import type { desktopRoot, WindowHandle } from "./window.ts";
+import {
+  createModalHost,
+  modalHostElement,
+  hostModal,
+  attachSheet,
+  type ModalHost,
+} from "./dialog-host.ts";
+import { hostsEnabled, wrapWindow } from "./compositor.ts";
+import type { Window } from "../../../gui/toolkit.ts";
+
+export interface BrowserWindowPresentation {
+  readonly desktopRoot: () => ReturnType<typeof desktopRoot>;
+  readonly loadCanvasKit: CanvasKitLoader;
+}
+
+interface DomWindowPresentationRequest {
+  readonly modal: boolean;
+  readonly sheet: Window | null;
+  readonly fillWorkingArea: boolean;
+  dismiss(): void;
+}
+
+/** DOM destinations and effects; the composition supplies semantic registration. */
+export function createDomWindowRoot(
+  environment: UiEnvironment,
+  presentation: BrowserWindowPresentation & {
+    register(win: Window, frame: WindowHandle): void;
+    genieEnabled(): boolean;
+  },
+) {
+  const modals = new WeakMap<Window, ModalHost>();
+  const frames = new WeakMap<Window, WindowHandle>();
+  return {
+    async mountWindow(win: Window, manifest?: { readonly modal?: boolean }) {
+      const { DomWidgetRenderer } = await import("./dom-renderer.ts");
+      if (environment.disposed) throw new Error("Desktop environment is disposed");
+      const modal = manifest?.modal ? createModalHost() : null;
+      if (modal) modals.set(win, modal);
+      if (modal)
+        win.own(() => {
+          modals.delete(win);
+          modalHostElement(modal).remove();
+        });
+      const renderer = new DomWidgetRenderer(
+        undefined,
+        "broker",
+        environment.services.preferences,
+        presentation.loadCanvasKit,
+      );
+      const mounted = environment.ownMount(
+        win,
+        win.mount(renderer, modal ?? presentation.desktopRoot(), environment),
+      );
+      const frame = renderer.applicationWindow(win.frameId());
+      frames.set(win, frame);
+      win.own(() => frames.delete(win));
+      presentation.register(win, frame);
+      frame.onDisconnect(() => mounted.dispose());
+      if (!modal && hostsEnabled()) wrapWindow(frame);
+      return mounted;
+    },
+    presentWindow(win: Window, request: DomWindowPresentationRequest) {
+      const frame = frames.get(win);
+      if (!frame) throw new Error("Window DOM peer is not mounted");
+      if (request.modal) {
+        const modal = modals.get(win);
+        if (!modal) throw new Error("Modal destination is not mounted");
+        const dispose = hostModal(frame, modal, {
+          fillWorkingArea: request.fillWorkingArea,
+          keyboard: environment.services.keyboard,
+          onDismiss: request.dismiss,
+        });
+        return {
+          appear() {},
+          async dismiss(hide: () => { current(): boolean; visible: boolean } | null) {
+            const receipt = hide();
+            if (!receipt?.current() || receipt.visible) return false;
+            dispose();
+            await dispose.closed;
+            return true;
+          },
+          dispose: dispose.dispose,
+        };
+      }
+      const parent = request.sheet && frames.get(request.sheet);
+      if (!parent || !request.sheet) throw new Error("Sheet parent DOM peer is not mounted");
+      const owner = request.sheet;
+      return attachSheet(frame, parent, {
+        onDismiss: request.dismiss,
+        parentZIndex: () => owner.authoredGeometry().zIndex ?? 0,
+        genieEnabled: presentation.genieEnabled,
+        visibleCurrent: () => win.lifecycle === "mounted" && win.isVisible(),
+      });
+    },
+  };
+}

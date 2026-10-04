@@ -74,10 +74,10 @@ bun run native:desktop --profile "$HOME/Library/Application Support/Yore Native 
 ```
 
 `bun run native:brush` boots the same desktop and requests Brush using its
-separate `brush-profile`. Its document presentation is currently rejected by the
-native host; see the [Brush status](native-brush-manual.md). Byte-level integration
-tests preserve straight RGBA document/history data, but do not prove a working
-Brush GUI or document mount.
+separate `brush-profile`. Brush now mounts through the shared document-window
+transaction. Real Metal tests cover pointer drawing, save/quit and fresh-process
+reopen with exact file identity and PNG bytes; see the [Brush status](native-brush-manual.md)
+and [presentation evidence](native-window-presentation.md).
 
 ## Diagnostics and limits
 
@@ -86,7 +86,8 @@ Metal presentation diagnostics at shutdown. Tracing does not capture pixels or
 perform per-frame readback. A GPU submission timestamp alone is not display
 latency; measurements pair actual input timestamps with Metal presented times.
 
-IME and native text-selection clipboard integration remain unfinished. Modal,
-sheet and document presentation services that require browser realization can
-still reject. This launcher is a development path, not a distributable app
+Native editing/IME and selection-aware clipboard integration remain unfinished.
+Modal, sheet, document and grouped-window presentation use shared policy.
+Text still explicitly rejects its unsupported code-editor surface; native
+document version sessions report `ENOTSUP`. This launcher is a development path, not a distributable app
 bundle or a claim of complete native host parity.

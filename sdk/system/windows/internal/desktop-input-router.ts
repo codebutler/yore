@@ -15,6 +15,7 @@ import { DesktopWindowSystem } from "./desktop-window-system.ts";
 const MAX_HIT_RESTARTS = 8;
 
 interface InputTarget {
+  readonly presentationRevision: number;
   readonly window: Window | null;
   readonly registration: DesktopWindowRegistration | null;
   readonly root: DesktopInputRootReceipt;
@@ -525,11 +526,19 @@ export class DesktopInputRouter {
           restart = true;
           break;
         }
-        if (frame.visible && inside(x, y, frame.rect))
+        if (frame.visible && inside(x, y, frame.rect)) {
+          if (semanticWindow && !this.#windows.acceptsWindowInput(semanticWindow))
+            return { status: "miss" };
           return {
             status: "hit",
-            target: { window: semanticWindow, registration, root },
+            target: {
+              window: semanticWindow,
+              registration,
+              root,
+              presentationRevision: this.#windows.presentationRevision,
+            },
           };
+        }
       }
       if (restart || !snapshot.current() || !ownsOperation()) continue;
       return { status: "miss" };
@@ -542,6 +551,8 @@ export class DesktopInputRouter {
       !this.#disposed &&
       !this.#blocked &&
       target.root.current() &&
+      target.presentationRevision === this.#windows.presentationRevision &&
+      (!target.window || this.#windows.acceptsWindowInput(target.window)) &&
       (target.window === null
         ? target.root.role === "surface"
         : target.registration?.current() === true &&

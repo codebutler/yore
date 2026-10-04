@@ -22,7 +22,6 @@ async function bootstrapBrowserUi() {
       onSuspend: onPageHide,
       scrollY: host.scrollY,
       root: browserWindowRoot(host.environment, presentation),
-      browserPresentation: presentation,
     });
     const ownedHost = host;
     let disposal: Promise<void> | null = null;

@@ -475,13 +475,18 @@ export function attachSheet(
     ? windowEffectsCompositor.animationDuration(GENIE_MS)
     : SHEET_SLIDE_MS;
   let pendingParentTarget: { left: number; top: number } | null = null;
+  let parentMovedByUser = false;
+  const stopRestoringParent = parent.onGeomSettled(() => {
+    parentMovedByUser = true;
+    cancelSheetSlide(parent);
+  });
   let parentSlideStarted = !genieAtAttach;
   let genieOwnsSlide = false;
   const startParentSlide = () => {
     if (parentSlideStarted) return;
     parentSlideStarted = true;
     const target = pendingParentTarget;
-    if (target) slideFrame(parent, target.left, target.top, slideDuration);
+    if (target && !parentMovedByUser) slideFrame(parent, target.left, target.top, slideDuration);
   };
   let placedForWidth = 0;
   let placedForHeight = 0;
@@ -497,7 +502,11 @@ export function attachSheet(
     placedForWidth = sheetRect.width;
     placedForHeight = sheetRect.height;
     const layout = sheetLayout(original, sheetRect, areaProvider(), titlebarHeight(parent));
-    if (layout.parentLeft !== original.left || layout.parentTop !== original.top) {
+    if (
+      !parent.flag("maximized") &&
+      !parentMovedByUser &&
+      (layout.parentLeft !== original.left || layout.parentTop !== original.top)
+    ) {
       pendingParentTarget = { left: layout.parentLeft, top: layout.parentTop };
       if (parentSlideStarted && !genieOwnsSlide)
         slideFrame(parent, layout.parentLeft, layout.parentTop, slideDuration);
@@ -592,6 +601,15 @@ export function attachSheet(
     setWindowHostBitmapFrozen(nativeFrame, false);
     setWindowHostSkipped(nativeFrame, false);
   };
+  const shouldRestoreParent = () => {
+    if (!pendingParentTarget || parentMovedByUser || parent.flag("maximized")) return false;
+    if (sheetSlideTokens.has(parent)) return true;
+    const current = parent.frame();
+    return (
+      Math.abs(current.left - pendingParentTarget.left) < 1 &&
+      Math.abs(current.top - pendingParentTarget.top) < 1
+    );
+  };
 
   let tearingDown = false;
   let dismissal: Promise<boolean> | null = null;
@@ -601,6 +619,7 @@ export function attachSheet(
     if (finished) return;
     finished = true;
     parentObserver.disconnect();
+    stopRestoringParent();
     cancelSheetSlide(parent);
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
@@ -684,12 +703,13 @@ export function attachSheet(
         },
         onFrame: (raw) => {
           const target = pendingParentTarget;
-          if (!target) return;
+          if (!target || parentMovedByUser || parent.flag("maximized")) return;
           applySlideFrame(parent, original, target.left, target.top, easeOutCubic(raw));
         },
         onBeforeFinish: () => {
           const target = pendingParentTarget;
-          if (target) parent.setFrame({ left: target.left, top: target.top });
+          if (target && !parentMovedByUser && !parent.flag("maximized"))
+            parent.setFrame({ left: target.left, top: target.top });
         },
         onFinish: () => {
           if (identitiesCurrent()) {
@@ -744,6 +764,8 @@ export function attachSheet(
     }
     parentObserver.disconnect();
     dim.removeEventListener("mousedown", down);
+    const restoreParent = shouldRestoreParent();
+    const canRestoreParent = () => restoreParent && !parentMovedByUser && !parent.flag("maximized");
     cancelSheetSlide(parent);
     dim.classList.add("closing");
     if (snapshot && identitiesCurrent()) {
@@ -762,23 +784,27 @@ export function attachSheet(
           cancelSheetSlide(parent);
         },
         onFrame: (raw) => {
-          applySlideFrame(parent, parked, original.left, original.top, easeInCubic(raw));
+          if (canRestoreParent())
+            applySlideFrame(parent, parked, original.left, original.top, easeInCubic(raw));
         },
         onBeforeFinish: () => {
-          parent.setFrame({ left: original.left, top: original.top });
+          if (canRestoreParent()) parent.setFrame({ left: original.left, top: original.top });
         },
       }).catch(() => false);
       genieOwnsSlide = false;
-      if (!warped) {
+      if (!warped && canRestoreParent()) {
         slideFrame(parent, original.left, original.top, SHEET_SLIDE_MS, easeInCubic);
         await new Promise<void>((resolve) => setTimeout(resolve, SHEET_SLIDE_MS));
+        if (canRestoreParent()) parent.setFrame({ left: original.left, top: original.top });
       }
     } else {
       if (raf) cancelAnimationFrame(raf);
       raf = 0;
-      slideFrame(parent, original.left, original.top, SHEET_SLIDE_MS, easeInCubic);
+      if (canRestoreParent())
+        slideFrame(parent, original.left, original.top, SHEET_SLIDE_MS, easeInCubic);
       nativeFrame.style.opacity = "0";
       await new Promise<void>((resolve) => setTimeout(resolve, SHEET_SLIDE_MS));
+      if (canRestoreParent()) parent.setFrame({ left: original.left, top: original.top });
     }
     if (receipt.current() || !frame.isConnected() || !parent.isConnected()) {
       finish();

@@ -1,0 +1,19 @@
+sdk/platform/renderer/dom/compositor.ts
+  s_2f96ed629aea56::t_524ba01619d440 1754-1758
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "0331d1c9ffce7eb813dc46dea072bb3c667c8cbc",
+  "prompts": {},
+  "sessions": {
+    "s_2f96ed629aea56": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1082a-600a-73e1-a70f-72057af68a0b",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

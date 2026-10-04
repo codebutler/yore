@@ -351,6 +351,8 @@ export {
 export { Bold } from "./internal/widgets/bold.ts";
 export { Sidebar, type SidebarGroup, type SidebarItemSpec } from "./internal/widgets/sidebar.ts";
 export {
+  calculatedLength,
+  environmentLength,
   autoLength,
   contentLength,
   em,

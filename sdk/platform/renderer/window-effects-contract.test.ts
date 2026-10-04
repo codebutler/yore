@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { registerWindowEffects, windowEffects } from "./window-effects.ts";
-import { windowEffectsCompositor } from "../compositor.ts";
+import { windowEffectsCompositor } from "./dom/compositor.ts";
 
 describe("window-effects platform seam", () => {
   test("scoped host installation restores only its exact registration", () => {
@@ -28,7 +28,7 @@ describe("window-effects platform seam", () => {
   });
 
   test("the browser bootstrap owns the real effects host lifetime", () => {
-    const renderer = readFileSync(new URL("./dom-renderer.ts", import.meta.url), "utf8");
+    const renderer = readFileSync(new URL("./dom/dom-renderer.ts", import.meta.url), "utf8");
     expect(renderer).not.toContain("installDomWindowEffects();");
     expect(renderer).toContain("registerDomWindowEffectIdentity(");
     const bootstrap = readFileSync(new URL("./dom-bootstrap.ts", import.meta.url), "utf8");
@@ -41,7 +41,7 @@ describe("window-effects platform seam", () => {
     // so the taskbar must stamp its button with the frame id too — keying the
     // button on the window's content id gives every window a null minimize
     // target (no genie, instant minimize).
-    const renderer = readFileSync(new URL("./dom-renderer.ts", import.meta.url), "utf8");
+    const renderer = readFileSync(new URL("./dom/dom-renderer.ts", import.meta.url), "utf8");
     expect(renderer).toContain(
       "registerDomWindowEffectIdentity(windowHandle(attachment.element), String(snapshot.id))",
     );
@@ -53,7 +53,7 @@ describe("window-effects platform seam", () => {
   });
 
   test("reveal only pins composite alpha after the reverse fade actually ran", () => {
-    const effects = readFileSync(new URL("./dom-window-effects.ts", import.meta.url), "utf8");
+    const effects = readFileSync(new URL("./dom/dom-window-effects.ts", import.meta.url), "utf8");
     expect(effects).toContain("reverse: true");
     expect(effects).toContain("if (played) setWindowHostAlpha(native(member), 1)");
     expect(effects).toContain("revealRect");

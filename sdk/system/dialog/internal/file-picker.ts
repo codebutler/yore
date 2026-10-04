@@ -397,10 +397,8 @@ export async function pickPath({
     cancelLabel: "Cancel",
     parent,
     signal,
-    windowClass: "yore-file-picker-dialog",
     growBody: true,
-    // The picker is the one resizable dialog. Size + floors mirror
-    // css/yore-file-picker-dialog.css so the grip and the element agree.
+    // The shared frame and resize grip consume the same size and floors.
     resize: { width: 600, height: 460, minWidth: 480, minHeight: 340 },
     // Seed the OK button's initial state — nothing selected yet, unless a
     // save-mode default name is already present.

@@ -19,10 +19,10 @@ import "./long-press.ts";
 // Module-load order = listener-registration order on the same node.
 import "./bootstrap-meta.ts";
 import { desktopUi } from "./bootstrap-ui.ts";
-import { installCursorPaths } from "../sdk/platform/cursor-paths.ts";
+import { installCursorPaths } from "../sdk/platform/renderer/dom/cursor-paths.ts";
 import { isApplePlatform } from "../sdk/platform/system-info.ts";
 import { setShortcutPlatform } from "../sdk/gui/shortcuts.ts";
-import { installDocumentBaseSheets } from "../sdk/platform/renderer/base-styles.ts";
+import { installDocumentBaseSheets } from "../sdk/platform/renderer/dom/base-styles.ts";
 import "../sdk/system/appearance/internal/accent-prefs.ts";
 import "../sdk/system/keyboard.ts";
 import "../sdk/system/appearance/internal/anim-speed.ts";
@@ -31,7 +31,7 @@ import { consumeLinkOnBoot } from "../sdk/system/urls.ts";
 import { installLinkOpener } from "./link-opener.ts";
 import { mountBootCurtain, runBootSession, revealDesktop } from "./boot-session.ts";
 import { init as initVFS } from "../sdk/system/files/internal/boot.ts";
-import { installFontReadyReveal } from "../sdk/platform/renderer/desktop-bootstrap.ts";
+import { installFontReadyReveal } from "../sdk/platform/renderer/dom/desktop-bootstrap.ts";
 // Install base.css + icons.css into the document FIRST, before anything
 // else runs — synchronous <style> insertion positioned BEFORE the main.css
 // <link>, so the cascade order matches the old @import chain exactly and

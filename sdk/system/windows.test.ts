@@ -5,7 +5,7 @@ import {
   createDesktopWindowSystem,
 } from "./windows/internal/desktop-window-binding.ts";
 import { on } from "./bus.ts";
-import { windowHandle } from "../platform/window.ts";
+import { windowHandle } from "../platform/renderer/dom/window.ts";
 import {
   closeWindow,
   hideWindowGroup,

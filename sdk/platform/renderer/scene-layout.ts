@@ -52,7 +52,7 @@ export interface SceneLayoutEnvironment {
   readonly imageSize?: (id: WidgetId) => { width: number; height: number } | undefined;
   readonly interaction?: (id: WidgetId) => WidgetPaintContext;
   readonly frameActive?: boolean;
-  readonly frameOptions?: Pick<WindowFrameOptions, "paper">;
+  readonly frameOptions?: Pick<WindowFrameOptions, "paper" | "dialog" | "mobile">;
   readonly frameCollapsed?: boolean;
   /** Private application-window presentation. It changes only realized Yoga
    * input; the retained authored scene remains untouched. */
@@ -79,6 +79,7 @@ export interface LaidOutNode {
   readonly hovered: boolean;
   readonly focusVisible: boolean;
   readonly frameCollapsed: boolean;
+  readonly frameTouchDialog: boolean;
 }
 
 type MeasureCallback = Parameters<YogaLayoutBox["measure"]>[0] & {};
@@ -254,7 +255,7 @@ export class SceneLayout {
           node.state.content.text === undefined;
         const frame =
           node.kind === "application-window"
-            ? environment.frameActive === false
+            ? environment.frameActive === false && !environment.frameOptions?.dialog
               ? {
                   layout: FRAME_DEFAULTS.layout,
                   paint: { ...FRAME_DEFAULTS.paint, opacity: FRAME_INACTIVE_OPACITY },
@@ -370,6 +371,7 @@ export class SceneLayout {
           };
         if (
           environment.frameActive === false &&
+          !environment.frameOptions?.dialog &&
           (node.kind === "window-titlebar" || node.kind === "window-title")
         )
           resolved.paint = { ...resolved.paint, ...FRAME_INACTIVE_PAINT };
@@ -479,6 +481,10 @@ export class SceneLayout {
           hovered: interaction?.hovered ?? false,
           focusVisible: interaction?.focusVisible ?? false,
           frameCollapsed: environment.frameCollapsed ?? false,
+          frameTouchDialog:
+            !!environment.frameOptions?.mobile &&
+            !!environment.frameOptions?.dialog &&
+            environment.frameOptions.dialog !== "floating",
         };
         styles.set(id, item);
         const box = this.#boxes.get(id)!;

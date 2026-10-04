@@ -885,7 +885,7 @@ describe("migrate-toolkit-class-imports", () => {
       [resolve("sdk/platform/retained-portal.ts"), resolve("sdk/platform/widget-portal.ts")],
       [
         resolve("sdk/platform/retained-preview-stamp.ts"),
-        resolve("sdk/platform/widget-preview-stamp.ts"),
+        resolve("sdk", "platform", "renderer", "dom", "widget-preview-stamp.ts"),
       ],
       [
         resolve("sdk/platform/retained-desktop-icon.ts"),
@@ -944,7 +944,7 @@ describe("migrate-toolkit-class-imports", () => {
     expect(migrated.get(resolve("consumer.ts")).text).toContain("mountWidgetRoot");
     expect(migrated.get(resolve("consumer.ts")).text).toContain("mountWidgetToDocumentBody");
     expect(migrated.get(resolve("consumer.ts")).text).toContain(
-      '"./sdk/platform/widget-preview-stamp.ts"',
+      '"./sdk/platform/renderer/dom/widget-preview-stamp.ts"',
     );
     for (const [path, result] of migrated) {
       expect(

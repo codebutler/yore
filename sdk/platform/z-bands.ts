@@ -3,7 +3,7 @@
 // Everything that paints above something else takes its number from here:
 // the window manager's per-window counters, the window-frame renderer's
 // initial band, the toolkit's floating layers (menus, popovers, listboxes),
-// the renderer's popover portal, and vendor popup hosts. `css/tokens.css`
+// the renderer's popover portal, and vendor popup hosts. `sdk/platform/renderer/dom/styles/tokens.css`
 // mirrors it as `--z-*` custom properties; `z-bands.test.ts` fails when the
 // two drift.
 //

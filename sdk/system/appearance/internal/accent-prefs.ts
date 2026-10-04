@@ -7,7 +7,7 @@
 //     yoreAccent.set("purple")    // persists across reloads, applies live
 //     yoreAccent.list()           // → [{ id, label }, …]
 //
-// The live look is `data-accent` on <html>, which css/tokens.css keys its
+// The live look is `data-accent` on <html>, which sdk/platform/renderer/dom/styles/tokens.css keys its
 // palettes on (light + dark). Default "blue" is the original token values —
 // setting it (or leaving the key unset) is a no-op against :root. The
 // attribute name and localStorage key MUST stay in sync with the early
@@ -25,7 +25,7 @@ import {
   readLocalStorage,
   writeLocalStorage,
 } from "../../../platform/storage.ts";
-import { applyShellAccent } from "../../../platform/theme.ts";
+import { applyShellAccent } from "../../../platform/renderer/dom/theme.ts";
 
 import type { AccentId } from "../../../platform/theme-palette.ts";
 export type { AccentId } from "../../../platform/theme-palette.ts";

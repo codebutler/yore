@@ -21,13 +21,13 @@ import { seedSystemDefaults } from "./system-defaults.ts";
 import { installAwareness } from "./awareness.ts";
 import { readLocalStorage } from "../sdk/platform/storage.ts";
 import { canPickHostDirectory } from "../sdk/platform/files.ts";
-import { installDesktopHost } from "../sdk/platform/compositor.ts";
+import { installDesktopHost } from "../sdk/platform/renderer/dom/compositor.ts";
 import { reportBootPhase } from "./boot-session.ts";
 import { installCyberFx } from "./cyber-fx/index.ts";
 import {
   notifyDesktopHostLayoutChanged,
   prepareGridHighlightTitles,
-} from "../sdk/platform/renderer/desktop-bootstrap.ts";
+} from "../sdk/platform/renderer/dom/desktop-bootstrap.ts";
 import type * as VirtualNetwork from "../sdk/system/vnet.ts";
 import type { UiEnvironment } from "../sdk/platform/ui-environment.ts";
 import type { AppRuntime } from "../sdk/system/apps/internal/app-runtime.ts";

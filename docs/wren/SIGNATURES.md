@@ -53,6 +53,13 @@ A piece of styled text: immutable, composed like a widget.
 - `baseline(_)` → `gui/styled-text.Run.baseline` — `baseline(position: "super" | "sub") → Run`. Raise the text above the baseline ("super") or lower it below ("sub").
 - `link(_)` → `gui/styled-text.Run.link` — `link(href: string) → Run`. Make the run a link. Clicking it opens href through the desktop's URL handler, unless the widget showing it has an `onLink` handler.
 
+## Toolkit (service, import "gui/toolkit")
+
+The toolkit's widgets: build a window's content from the same fluent classes a TypeScript app uses.
+
+- `static calculatedLength(_,_,_)` → `gui/toolkit.Toolkit.calculatedLength` — `calculatedLength(left: Length, operator: "add" | "subtract", right: Length) → Length`. Combine two semantic lengths with addition or subtraction. Both renderers resolve the expression against the same containing geometry.
+- `static environmentLength(_)` → `gui/toolkit.Toolkit.environmentLength` — `environmentLength(name: "safe-area-inset-top" | "safe-area-inset-right" | "safe-area-inset-bottom" | "safe-area-inset-left") → Length`. Read a host safe-area inset as a semantic length.
+
 ## Heading (class is Widget, import "gui/toolkit")
 
 A heading, level 1 (largest) to 6.
@@ -142,7 +149,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `flexRow()` → `gui/toolkit.Widget.flexRow` — `flexRow()`. Lays the widget's children out left to right, centred vertically.
 - `flexCol()` → `gui/toolkit.Widget.flexCol` — `flexCol()`. Lays the widget's children out top to bottom.
 - `items(_)` → `gui/toolkit.Widget.items` — `items(value: "start" | "center" | "end" | "stretch" | "baseline")`. Sets how the children line up across the row or column: "start", "center", "end", "stretch" or "baseline".
-- `alignSelf(_)` → `gui/toolkit.Widget.alignSelf` — `alignSelf(value: "start" | "center" | "end" | "stretch" | "baseline" | "auto")`. Sets how this widget lines up across its parent's row or column, overriding the parent's `items`.
+- `alignSelf(_)` → `gui/toolkit.Widget.alignSelf` — `alignSelf(value: "auto" | "start" | "center" | "end" | "stretch" | "baseline")`. Sets how this widget lines up across its parent's row or column, overriding the parent's `items`.
 - `justify(_)` → `gui/toolkit.Widget.justify` — `justify(value: "start" | "center" | "end" | "between" | "around")`. Sets how the children share the space along the row or column: "start", "center", "end", "between" or "around".
 - `fill()` → `gui/toolkit.Widget.fill` — `fill()`. Makes the widget fill its parent's width and height.
 - `widthSizing(_)` → `gui/toolkit.Widget.widthSizing` — `widthSizing(value: "fill" | "hug" | AxisSizing)`. How wide this widget is, Figma-style: `Sizing.fixed(120)`, `"hug"` (its content's width) or `"fill"` (its container's space — a share of the free space along a row, stretched across a column, between its left/right offsets when positioned). The value is resolved against the container again whenever either changes (sdk/gui/sizing.ts).
@@ -401,14 +408,14 @@ A text field for several lines.
 - `rows(_)` → `gui/toolkit.TextArea.rows` — `rows(value: num)`. Sets how many lines tall the area is.
 - `autoGrow()` → `gui/toolkit.TextArea.autoGrow` — `autoGrow()`. Grows the area with its text, up to maxRows lines.
 - `autoGrow(_)` → `gui/toolkit.TextArea.autoGrow` — `autoGrow(maxRows: num?)`. Grows the area with its text, up to maxRows lines.
-- `resizable(_)` → `gui/toolkit.TextArea.resizable` — `resizable(mode: "horizontal" | "vertical" | "none" | "both")`. Sets which way the user can resize the area: "both", "horizontal", "vertical" or "none".
+- `resizable(_)` → `gui/toolkit.TextArea.resizable` — `resizable(mode: "none" | "horizontal" | "vertical" | "both")`. Sets which way the user can resize the area: "both", "horizontal", "vertical" or "none".
 
 ## Window (class is Widget, import "gui/toolkit")
 
 The semantic application window: the program-facing content root, plus the typed frame API for its renderer-realized chrome.
 
 - `static new()` (Wren) — `new()`. Makes a window. With no options it is a window built in code: give it a title and content, then `show()` it.
-- `static new(_)` (Wren) — `new(options: {frame: {name: string, label: string?, labelSuffix: string?, group: string?, groupLead: bool?, independentClose: bool?, mobileClusterSeparator: ("subtle" | "strong")?, minId: string?, dockTo: string?, dockSide: ("top" | "bottom" | "left" | "right")?, dockAlign: ("start" | "center" | "end")?, dockFitHeight: (string | bool)?, dockFitWidth: bool?, noResize: bool?, resizeY: bool?, noClose: bool?, noMinimize: bool?, noMaximize: bool?, noCollapse: bool?, noTitlebar: bool?, dragAnywhere: bool?, noActivate: bool?, noTaskButton: bool?, utility: bool?, compact: bool?, sticky: bool?, alwaysOnTop: bool?, minWidth: (string | num)?, minHeight: (string | num)?, aspectBody: string?, document: bool?, documentIcon: string?, titleMenu: bool?, paper: bool?, mobile: bool?, minimized: bool?, width: num?, height: num?, left: num?, top: num?}}?)`. Makes a window. With no options it is a window built in code: give it a title and content, then `show()` it.
+- `static new(_)` (Wren) — `new(options: {frame: {name: string, label: string?, labelSuffix: string?, group: string?, groupLead: bool?, mobileGroupStack: bool?, independentClose: bool?, mobileClusterSeparator: ("subtle" | "strong")?, minId: string?, dockTo: string?, dockSide: ("top" | "bottom" | "left" | "right")?, dockAlign: ("start" | "center" | "end")?, dockFitHeight: (string | bool)?, dockFitWidth: bool?, dialog: ("alert" | "resizable" | "floating")?, sheet: bool?, noResize: bool?, resizeY: bool?, noClose: bool?, noMinimize: bool?, noMaximize: bool?, noCollapse: bool?, noTitlebar: bool?, dragAnywhere: bool?, noActivate: bool?, noTaskButton: bool?, utility: bool?, compact: bool?, sticky: bool?, alwaysOnTop: bool?, minWidth: (string | num)?, minHeight: (string | num)?, aspectBody: string?, document: bool?, documentIcon: string?, titleMenu: bool?, paper: bool?, mobile: bool?, minimized: bool?, width: num?, height: num?, left: num?, top: num?}}?)`. Makes a window. With no options it is a window built in code: give it a title and content, then `show()` it.
 - `title` (Wren) — `title: string`. Sets the title in the window's titlebar (null: its name).
 - `title=(_)` (Wren) — `title=(value: string)`. Sets the title in the window's titlebar (null: its name).
 - `title()` → `gui/toolkit.Window.title` — `title()`. Sets the title in the window's titlebar (null: its name).
@@ -449,6 +456,17 @@ A one-line text field.
 - `numericBounds(_)` → `gui/toolkit.Input.numericBounds` — `numericBounds(opts: {min: num?, max: num?, step: num?})`. Sets the smallest and largest number the field takes, and its step.
 - `flat()` → `gui/toolkit.Input.flat` — `flat()`. The historical flat-input class lost its transparent resting face to the more-specific global input rule. Preserve what main actually paints: standard input chrome at rest, with the class's hover/focus refinements.
 
+## Length (value, import "gui/toolkit")
+
+A length: pixels, ems, characters, a percentage of the parent, a share of the viewport, a fraction of a grid, or a keyword (auto, fill, content).
+
+- `unit` — `unit: string`. The length's unit ("px", "em", "percent"…) or keyword ("auto", "fill").
+- `value` — `value: num?`. The number of units.
+- `left` — `left: Length?`. A calculation's first length.
+- `operator` — `operator: ("add" | "subtract")?`. A calculation's "add" or "subtract".
+- `right` — `right: Length?`. A calculation's second length.
+- `name` — `name: ("safe-area-inset-top" | "safe-area-inset-right" | "safe-area-inset-bottom" | "safe-area-inset-left")?`. The safe-area inset an environment length names.
+
 ## Rect (value, import "gui/toolkit")
 
 A rectangle in pixels: its left and top, its width and height.
@@ -467,17 +485,6 @@ A double-clicked word and where the pointer was.
 - `word` — `word: string`. The word: letters, apostrophes and hyphens around the point.
 - `x` — `x: num`. Where the pointer was, in pixels from the left of the window.
 - `y` — `y: num`. Where the pointer was, in pixels from the top of the window.
-
-## Length (value, import "gui/toolkit")
-
-A length: pixels, ems, characters, a percentage of the parent, a share of the viewport, a fraction of a grid, or a keyword (auto, fill, content).
-
-- `unit` — `unit: string`. The length's unit ("px", "em", "percent"…) or keyword ("auto", "fill").
-- `value` — `value: num?`. The number of units.
-- `left` — `left: Length?`. A calculation's first length.
-- `operator` — `operator: ("add" | "subtract")?`. A calculation's "add" or "subtract".
-- `right` — `right: Length?`. A calculation's second length.
-- `name` — `name: ("safe-area-inset-top" | "safe-area-inset-right" | "safe-area-inset-bottom" | "safe-area-inset-left")?`. The safe-area inset an environment length names.
 
 ## ThemeColor (value, import "gui/toolkit")
 
@@ -873,7 +880,7 @@ Asks the user something in a dialog box and returns the answer.
 - `static saveFile()` → `system/dialog.Dialog.saveFile` — `saveFile() → string?`. The desktop's Save As picker; returns the path to write to, or null.
 - `static saveFile(_)` → `system/dialog.Dialog.saveFile` — `saveFile(opts: {title: string?, folder: string?, name: string?, okLabel: string?}?) → string?`. The desktop's Save As picker; returns the path to write to, or null.
 - `static custom()` → `system/dialog.Dialog.custom` — `custom() → CustomDialog`. Shows a dialog around a widget tree, and returns it open.
-- `static custom(_)` → `system/dialog.Dialog.custom` — `custom(options: {title: string?, body: WidgetNode?, okLabel: string?, cancelLabel: string?, extraButtons: List<{label: string, value: any, leading: bool?}>?, cancel: bool?, windowClass: string?, growBody: bool?, primaryEnabled: bool?, resize: {width: num, height: num, minWidth: num, minHeight: num}?, initialFocus: WidgetNode?}?) → CustomDialog`. Shows a dialog around a widget tree, and returns it open.
+- `static custom(_)` → `system/dialog.Dialog.custom` — `custom(options: {title: string?, body: WidgetNode?, okLabel: string?, cancelLabel: string?, extraButtons: List<{label: string, value: any, leading: bool?}>?, cancel: bool?, growBody: bool?, primaryEnabled: bool?, resize: {width: num, height: num, minWidth: num, minHeight: num}?, initialFocus: WidgetNode?}?) → CustomDialog`. Shows a dialog around a widget tree, and returns it open.
 
 ## ProgressDialog (class, import "system/dialog")
 

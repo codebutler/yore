@@ -109,6 +109,8 @@ export interface WindowFrameOptions {
   readonly labelSuffix?: string;
   readonly group?: string;
   readonly groupLead?: boolean;
+  /** Keep subordinate members visible when the application stacks its group on phones. */
+  readonly mobileGroupStack?: boolean;
   /** Show the close control on a subordinate cluster member. */
   readonly independentClose?: boolean;
   /** Mobile separator rendered between stacked cluster members. */
@@ -120,6 +122,10 @@ export interface WindowFrameOptions {
   readonly dockFitHeight?: boolean | string;
   readonly dockFitWidth?: boolean;
 
+  /** Dialog chrome and size policy, independent of modality/ownership. */
+  readonly dialog?: "alert" | "resizable" | "floating";
+  /** A parent-attached sheet has no titlebar and leaves a viewport margin. */
+  readonly sheet?: boolean;
   readonly noResize?: boolean;
   readonly resizeY?: boolean;
   readonly noClose?: boolean;
@@ -159,6 +165,12 @@ export interface WindowFrameOptions {
 export function validateWindowFrameInitialGeometry(options: WindowFrameOptions): void {
   if (options.paper !== undefined && typeof options.paper !== "boolean")
     throw new Error("window frame paper option must be boolean");
+  if (options.dialog !== undefined && !["alert", "resizable", "floating"].includes(options.dialog))
+    throw new Error("window frame dialog option must be alert, resizable, or floating");
+  if (options.mobileGroupStack !== undefined && typeof options.mobileGroupStack !== "boolean")
+    throw new Error("window frame mobileGroupStack option must be boolean");
+  if (options.sheet !== undefined && typeof options.sheet !== "boolean")
+    throw new Error("window frame sheet option must be boolean");
   const geometry: {
     left?: WindowFrameLength;
     top?: WindowFrameLength;
@@ -272,7 +284,6 @@ export function validateWindowFrameBodySize(width: number, height: number): void
 /** Mount-time identity and persisted state represented by the frame host. */
 export interface WindowFrameIdentity {
   readonly app: string;
-  readonly classNames?: string;
   readonly instanceKey?: string | number | null;
   readonly trayId?: string;
   readonly startClosed?: boolean;

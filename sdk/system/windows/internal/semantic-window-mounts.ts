@@ -33,7 +33,6 @@ export interface DesktopRootHost {
 export interface NormalWindowAdmissionRequest {
   readonly center: boolean;
   readonly persistentGeometry: boolean;
-  readonly classNames: boolean;
   readonly trayTarget: boolean;
 }
 
@@ -96,10 +95,9 @@ export function environmentDesktopWindowComposition(
     }),
     admission: Object.freeze({
       admitWindow(request: NormalWindowAdmissionRequest) {
-        const unsupported = [
-          request.classNames ? "classNames" : null,
-          request.trayTarget ? "trayId" : null,
-        ].filter((value): value is string => value !== null);
+        const unsupported = [request.trayTarget ? "trayId" : null].filter(
+          (value): value is string => value !== null,
+        );
         if (unsupported.length)
           throw new Error(`Desktop window composition does not provide: ${unsupported.join(", ")}`);
       },
@@ -145,7 +143,6 @@ function admissionRequest(manifest: WindowManifest): NormalWindowAdmissionReques
   return Object.freeze({
     center: manifest.center !== undefined,
     persistentGeometry: manifest.rememberGeom !== undefined,
-    classNames: !!manifest.classNames,
     trayTarget: !!manifest.trayId,
   });
 }
@@ -198,7 +195,7 @@ const MANIFEST_KEYS = new Set<keyof WindowManifest>([
   "alwaysOnTop",
   "modal",
   "sheet",
-  "classNames",
+  "dialog",
   "trayId",
   "aspectBody",
   "exactInitialSize",
@@ -214,6 +211,7 @@ const MANIFEST_KEYS = new Set<keyof WindowManifest>([
   "userClosed",
   "group",
   "groupLead",
+  "mobileGroupStack",
   "independentClose",
   "mobileClusterSeparator",
   "dockTo",
@@ -306,6 +304,7 @@ export function createSemanticWindowMounts(
           labelSuffix: manifest.labelSuffix,
           group: manifest.group,
           groupLead: manifest.groupLead,
+          mobileGroupStack: manifest.mobileGroupStack,
           independentClose: manifest.independentClose,
           mobileClusterSeparator: manifest.mobileClusterSeparator,
           minId: manifest.minId,
@@ -319,7 +318,8 @@ export function createSemanticWindowMounts(
           noClose: manifest.noClose,
           noMinimize: manifest.noMinimize,
           noMaximize: manifest.noMaximize,
-          noCollapse: manifest.noCollapse,
+          noCollapse: manifest.noCollapse || !!manifest.dialog,
+          dialog: manifest.dialog,
           noTitlebar: manifest.noTitlebar,
           dragAnywhere: manifest.dragAnywhere,
           noActivate: manifest.noActivate,
@@ -358,7 +358,6 @@ export function createSemanticWindowMounts(
       mounted.add(appWindow);
       appWindow.configure({
         app: manifest.app,
-        classNames: manifest.classNames,
         instanceKey: manifest.instanceKey,
         trayId: manifest.trayId,
         startClosed: manifest.startClosed,

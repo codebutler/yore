@@ -1,3 +1,4 @@
+import { calculatedLength, environmentLength, px } from "../../../gui/toolkit.ts";
 import {
   semanticWindowHandle,
   semanticWindowForHandle,
@@ -10,7 +11,7 @@ import {
 
 import { pushHandler } from "../../keyboard.ts";
 import type { KeySample } from "../../../platform/input.ts";
-import type { WindowHandle } from "../../../platform/window.ts";
+import type { WindowHandle } from "../../../platform/renderer/dom/window.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import { frameStateFor, nativeWindowHandle } from "../../windows/internal/semantic-window.ts";
 import { isMobile } from "../../environment/internal/mobile.ts";
@@ -40,10 +41,9 @@ export type DialogResize = {
 // Dialogs are now mountWindow windows: a parentless dialog is `modal: true`
 // (hosted in a fixed-position toolkit div by the platform renderer),
 // a parented one is `sheet: parentWin`. The frame/chrome comes from the
-// renderer-owned window-frame rules (`.yore-dialog`/
-// `.yore-run-dialog` selectors, epic #420 dialogs PR4); the teardown (host
+// shared semantic window-frame options; the teardown (host
 // removal, dim removal, inert restore) is owned by the platform renderer.
-// and lands in the frame handle's modal/sheet policy state. This module only adds
+// It lands in the frame handle's modal/sheet policy state. This module only adds
 // button/Esc/Enter resolution.
 //
 // Body construction: the message body, button row, prompt/date fields, and
@@ -51,7 +51,7 @@ export type DialogResize = {
 // (Box/Button/Input/Select — see sdk/gui/toolkit.ts) rather than
 // createElement + hand-written `.yore-dialog-*` styling; every visual property
 // is a fluent call, so this module has no CSS dependency at all for its own
-// body rendering (the deleted css/yore-dialog.css's `.yore-dialog-body`/
+// body rendering (the deleted sdk/platform/renderer/dom/styles/yore-dialog.css's `.yore-dialog-body`/
 // `.yore-dialog-buttons`/`.yore-dialog-btn` rules were the last thing standing in
 // its way, epic #420 dialogs PR4). Those class names are still stamped on the
 // built elements purely as a compatibility hook — base-sheet.js's
@@ -142,7 +142,7 @@ const sheetDialogs = new WeakMap<WindowHandle, { reject: () => void }>();
  * @param {{ title?: any, message?: any, body?: any, okLabel?: any,
  *           cancelLabel?: any, extraButtons?: { label: string, value: any }[],
  *           mode?: any, parent?: any,
- *           cancel?: boolean, windowClass?: string,
+ *           cancel?: boolean,
  *           growBody?: boolean, primaryEnabled?: boolean }} opts
  */
 export function openDialog({
@@ -155,7 +155,6 @@ export function openDialog({
   mode,
   parent,
   cancel: showCancel = true,
-  windowClass,
   growBody = false,
   primaryEnabled = true,
   resize = null,
@@ -171,7 +170,6 @@ export function openDialog({
   mode?: string;
   parent?: DialogParent;
   cancel?: boolean;
-  windowClass?: string;
   growBody?: boolean;
   primaryEnabled?: boolean;
   resize?: DialogResize | null;
@@ -335,7 +333,11 @@ export function openDialog({
       // changes already committed live, so there's nothing to cancel).
       const btnsBox = new Box().flexRow().justify("end").flexNone().gap(8).padX(12).padB(12);
       if (mobile) {
-        btnsBox.padT(12).padX(16).padB("calc(12px + env(safe-area-inset-bottom))").gap(10);
+        btnsBox
+          .padT(12)
+          .padX(16)
+          .padB(calculatedLength(px(12), "add", environmentLength("safe-area-inset-bottom")))
+          .gap(10);
       }
       if ((mode === "confirm" || mode === "custom") && showCancel) {
         const cancelBtn = new Button(cancelLabel || "Cancel").dialog({ mobile });
@@ -364,16 +366,7 @@ export function openDialog({
       return mountWindow({
         app: "dialog",
         title: title || defaultTitle,
-        // windowClass tags the yore-window itself (light DOM) so app/picker CSS
-        // can size/resize it — :has() on shadow body content can't reach the
-        // window across the shadow boundary.
-        // A resizable dialog is also `yore-dialog-resizable`: its frame drops
-        // the alert-sized width cap and lays its body out as a column.
-        classNames: [
-          "yore-dialog",
-          ...(resizable ? ["yore-dialog-resizable"] : []),
-          ...(windowClass ? [windowClass] : []),
-        ].join(" "),
+        dialog: resizable ? "resizable" : "alert",
         noMinimize: true,
         noMaximize: true,
         // Dialogs are fixed-size unless the caller opts into the frame's own
@@ -382,9 +375,9 @@ export function openDialog({
         // ELEMENT but not its host canvas, so the window is clipped at its
         // original size — the grip goes through setFrame and keeps both in
         // step, and it is the OS chrome rather than browser-native chrome.
-        // Mobile dialogs are full-screen (html.mobile .yore-dialog), so a
+        // Mobile dialogs fill the work area through shared modal layout, so a
         // grip is meaningless there and an inline width/height would beat
-        // that rule's `width: auto` — leave the size to the mobile layout.
+        // the shared mobile frame geometry — leave size to that layout.
         noResize: !resizable,
         ...(resizable
           ? {
@@ -400,7 +393,7 @@ export function openDialog({
         // The default (non-primary) `.dialog()` face is invisible to this —
         // its values are deliberately identical to base.css's own — but the
         // PRIMARY face (accent .18/.28) genuinely differs, and previously
-        // rendered correctly only because the deleted css/yore-dialog.css's
+        // rendered correctly only because the deleted sdk/platform/renderer/dom/styles/yore-dialog.css's
         // `.yore-dialog-btn.primary` rule (also unlayered, but more specific
         // than base.css's bare `button{}`) coincidentally won that fight.
         // Deleting that file exposed the gap (epic #420 dialogs PR4).
@@ -519,7 +512,7 @@ export class CustomDialog {
  * `setPrimaryEnabled(true)`. `growBody` flexes the body to fill a resizable
  * dialog (`resize` gives the size floors); `initialFocus` is the widget the
  * keys drive first. The body's whole tree is disposed when the dialog
- * settles. `windowClass` names a window class for sizing (the file picker's
+ * settles. `resize` supplies shared frame size constraints (the file picker's
  * 600×460).
  *
  * @example
@@ -544,7 +537,6 @@ export function customDialog({
   extraButtons,
   parent = null,
   cancel,
-  windowClass,
   growBody,
   primaryEnabled,
   resize,
@@ -565,8 +557,6 @@ export function customDialog({
   parent?: DialogParent;
   /** Whether there is a Cancel button (default true). */
   cancel?: boolean;
-  /** A window class for sizing (the file picker's). */
-  windowClass?: string;
   /** Whether the body fills a resizable dialog. */
   growBody?: boolean;
   /** Whether OK starts enabled (default true). */
@@ -590,7 +580,6 @@ export function customDialog({
       extraButtons,
       parent,
       cancel,
-      windowClass,
       growBody,
       primaryEnabled,
       resize,

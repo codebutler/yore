@@ -5,7 +5,10 @@
 import { windowAnimationState } from "./window-state.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { WindowFrameProjectionState } from "../../../platform/renderer/window-frame-contract.ts";
-import { WindowHandle, type WindowHandle as WindowHandleType } from "../../../platform/window.ts";
+import {
+  WindowHandle,
+  type WindowHandle as WindowHandleType,
+} from "../../../platform/renderer/dom/window.ts";
 
 const handles = new WeakMap<object, WindowHandleType>();
 const windows = new WeakMap<WindowHandleType, Window>();

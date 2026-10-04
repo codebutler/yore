@@ -83,7 +83,7 @@ import { planInitialWindowSize } from "./window-size-plan.ts";
 //                   routes through the handle's dialog-dismiss action;
 //                   teardown is held in the handle's sheet policy state.
 //                   Mutually exclusive with `modal`.
-//   classNames    — extra space-separated CSS classes added to the
+//   dialog        — semantic alert/resizable/floating frame presentation on the
 //                   yore-window (e.g. 'yore-dialog' for dialog styling/sizing).
 //   noActivate    — opt out of the window activation stack (boolean). The
 //                   window never becomes .active, doesn't bringToFront on
@@ -230,14 +230,18 @@ import { isMobile } from "../../environment/internal/mobile.ts";
 import { maximizeWindow, bindWindowFrameActions, playRevealEffect } from "../../windows.ts";
 import { fxEnabled } from "../../appearance/internal/window-effects.ts";
 import { bindWindowFrame } from "./index.ts";
-import { hostModal, createModalHost, attachSheet } from "../../../platform/renderer/dialog-host.ts";
-import { hostsEnabled, wrapWindow } from "../../../platform/compositor.ts";
-import type { desktopRoot } from "../../../platform/window.ts";
+import {
+  hostModal,
+  createModalHost,
+  attachSheet,
+} from "../../../platform/renderer/dom/dialog-host.ts";
+import { hostsEnabled, wrapWindow } from "../../../platform/renderer/dom/compositor.ts";
+import type { desktopRoot } from "../../../platform/renderer/dom/window.ts";
 
 import type { WidgetNode } from "../../../gui/widget-kernel.ts";
 import type { Window as SemanticWindow } from "../../../gui/toolkit.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
-import { desktopFontsLoaded } from "../../../platform/renderer/desktop-bootstrap.ts";
+import { desktopFontsLoaded } from "../../../platform/renderer/dom/desktop-bootstrap.ts";
 import { viewport } from "../../../platform/viewport.ts";
 import {
   frameStateFor,
@@ -522,7 +526,7 @@ export function browserWindowRoot(
 ): DesktopRootHost {
   return {
     async mountWindow(appWindow) {
-      const { DomWidgetRenderer } = await import("../../../platform/renderer/dom-renderer.ts");
+      const { DomWidgetRenderer } = await import("../../../platform/renderer/dom/dom-renderer.ts");
       if (environment.disposed) throw new Error("Desktop environment is disposed");
       const renderer = new DomWidgetRenderer(
         undefined,
@@ -625,7 +629,7 @@ async function doMountSpecialWindow(
   try {
     const [windowModule, rendererModule] = await Promise.all([
       import("../../../gui/toolkit.ts"),
-      import("../../../platform/renderer/dom-renderer.ts"),
+      import("../../../platform/renderer/dom/dom-renderer.ts"),
     ]);
     if (state.disposed || (processScope && !processScope.current()))
       throw new Error("Window mount ownership became stale");
@@ -638,6 +642,7 @@ async function doMountSpecialWindow(
         labelSuffix: manifest.labelSuffix,
         group: manifest.group,
         groupLead: manifest.groupLead,
+        mobileGroupStack: manifest.mobileGroupStack,
         independentClose: manifest.independentClose,
         mobileClusterSeparator: manifest.mobileClusterSeparator,
         minId: manifest.minId,
@@ -651,8 +656,10 @@ async function doMountSpecialWindow(
         noClose: manifest.noClose,
         noMinimize: manifest.noMinimize,
         noMaximize: manifest.noMaximize,
-        noCollapse: manifest.noCollapse,
-        noTitlebar: manifest.noTitlebar,
+        noCollapse: manifest.noCollapse || !!manifest.dialog,
+        dialog: manifest.dialog,
+        sheet: !!manifest.sheet,
+        noTitlebar: manifest.noTitlebar || !!manifest.sheet,
         dragAnywhere: manifest.dragAnywhere,
         noActivate: manifest.noActivate,
         noTaskButton: manifest.noTaskButton,
@@ -716,7 +723,6 @@ async function doMountSpecialWindow(
     registerSemanticWindow(appWindow, frame);
     appWindow.configure({
       app: manifest.app,
-      classNames: manifest.classNames,
       instanceKey: manifest.instanceKey,
       trayId: manifest.trayId,
       startClosed: manifest.startClosed,
@@ -870,6 +876,7 @@ async function doMountSpecialWindow(
       // path and dialog helper can reach it.
       const host = modalHost!;
       const teardownModal = hostModal(frame, host, {
+        fillWorkingArea: isMobile() && manifest.dialog !== "floating",
         keyboard: state.dependencies.environment.services.keyboard,
         onDismiss: () => frame.dialogDismiss(),
       });

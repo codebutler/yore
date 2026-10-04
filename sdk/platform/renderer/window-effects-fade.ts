@@ -9,7 +9,7 @@
 // draws the identical picture (`WINDOW_FRAME_CSS` in window-frame-renderer.ts
 // — keep the two in step).
 
-import { type DissolveStyle, type RectLike, runDissolve } from "./window-effects-dissolve.ts";
+import { type DissolveStyle, type RectLike, runDissolve } from "./dom/window-effects-dissolve.ts";
 
 /** Leaving. Arrival passes its own (longer) duration — see dom-window-effects. */
 export const BASE_DURATION = 250;

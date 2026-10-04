@@ -313,18 +313,6 @@ export function showContextMenuAt(
   );
 }
 
-/** Open the Yore context menu at the engine click, converted to viewport coords. */
-export function showContextMenu(
-  info: GeckoContextMenuInfo,
-  canvas: { getBoundingClientRect(): ViewportRect },
-  actions: GeckoChromeActions,
-  engineSize: EngineSize,
-): void {
-  const rect = canvas.getBoundingClientRect();
-  const pt = engineToViewport(info.x, info.y, rect, engineSize);
-  showContextMenuAt(info, actions, pt);
-}
-
 // ── Popup pixel protocol (Phase 2; bun-tested now so the decoder is frozen) ──
 //
 // g_cmd->result layout (little-endian), one allocation, freed next command:

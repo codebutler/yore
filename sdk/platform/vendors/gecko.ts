@@ -27,7 +27,7 @@ import {
   type GeckoPromptReq,
 } from "./gecko-chrome.ts";
 import { createPopupHost } from "./gecko-popup-host.ts";
-import type { EngineSurfaceEngine, EngineSurfaceHandlers } from "../engine-surface.ts";
+import type { EngineSurfaceEngine, EngineSurfaceHandlers } from "../renderer/dom/engine-surface.ts";
 import type { GeckoSurfaceController } from "../renderer/engine-surface-contract.ts";
 
 export {

@@ -1,5 +1,5 @@
 // Screen Saver settings view, on the sdk/gui toolkit (DOM-free; the shared
-// css/yore-screensaver.css window rules moved in here as fluent styles). Lists
+// sdk/platform/renderer/dom/styles/yore-screensaver.css window rules moved in here as fluent styles). Lists
 // every registry entry eligible as a saver with an inclusion checkbox; clicking
 // a row selects it as the Preview target (double-click previews immediately).
 // Config reads/writes flow through the orchestrator (`getConfig`/`setConfig`/

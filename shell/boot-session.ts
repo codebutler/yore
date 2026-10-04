@@ -34,7 +34,7 @@ import {
   mountEnteringBootCurtain,
   setBootCurtainReadout,
   type BootCurtain,
-} from "../sdk/platform/renderer/boot-curtain.ts";
+} from "../sdk/platform/renderer/dom/boot-curtain.ts";
 import { bootFloorRemaining, phaseFraction, phaseLabel, type BootPhaseId } from "./boot-readout.ts";
 import { cyberFx } from "../sdk/system/appearance/internal/window-effects.ts";
 import { prefersReducedMotion } from "../sdk/platform/preferences.ts";
@@ -51,7 +51,7 @@ import { scheduleFrame } from "../sdk/platform/scheduling.ts";
 
 // Boot panels render their body (login form / warning) as sdk/gui toolkit
 // widgets (see loadToolkit() below) — every visual property is a fluent
-// call, so this module no longer depends on css/yore-dialog.css's
+// call, so this module no longer depends on sdk/platform/renderer/dom/styles/yore-dialog.css's
 // `.yore-dialog-body`/`.yore-dialog-buttons`/`.yore-dialog-btn` rules to render
 // correctly (same discipline as sdk/system/dialog.js's PR1 conversion). The curtain
 // itself stays light-DOM, styled globally by boot-session.css; the login
@@ -134,7 +134,7 @@ function mountPanel({
   return mountWindow({
     app: "boot",
     title,
-    classNames: "yore-dialog",
+    dialog: "alert",
     modal: true,
     noMinimize: true,
     noMaximize: true,
@@ -153,7 +153,7 @@ function mountPanel({
   });
 }
 
-// Reproduces css/yore-dialog.css's `.yore-dialog-body` exactly (16/16/18 padding,
+// Reproduces sdk/platform/renderer/dom/styles/yore-dialog.css's `.yore-dialog-body` exactly (16/16/18 padding,
 // 17px, line-height 1.3, pre-wrap) — the shared body-box recipe every panel
 // below starts from, mirroring sdk/system/dialog.js's `bodyBox`.
 function dialogBodyBox(Box: Toolkit["Box"]) {

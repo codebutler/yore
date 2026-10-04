@@ -8,7 +8,7 @@ import type {
   WindowEffectsHost,
   WindowWobbleGesture,
 } from "./window-effects-contract.ts";
-import { windowEffectsCompositor } from "../compositor.ts";
+import { windowEffectsCompositor } from "./dom/compositor.ts";
 import type { Dispose } from "../../gui/widget-kernel.ts";
 
 interface WindowEffectsRegistration {

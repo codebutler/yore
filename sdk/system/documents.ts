@@ -38,7 +38,7 @@ import {
   type SessionParticipant,
 } from "./files.ts";
 import { closeAllMenus, openMenu, type MenuItem } from "../gui/menu.ts";
-import type { WindowHandle, WindowTitleRect } from "../platform/window.ts";
+import type { WindowHandle, WindowTitleRect } from "../platform/renderer/dom/window.ts";
 import type { Window as SemanticWindow } from "../gui/toolkit.ts";
 import {
   semanticWindowForHandle,

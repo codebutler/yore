@@ -3,7 +3,7 @@
 
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 import type { Window } from "../../../gui/toolkit.ts";
-import { WindowHandle } from "../../../platform/window.ts";
+import { WindowHandle } from "../../../platform/renderer/dom/window.ts";
 import { getWindowsInGroup, registerDragCompanions, registerReflowCluster } from "./index.ts";
 import { applyFrameStateFor, frameStateFor } from "./semantic-window.ts";
 

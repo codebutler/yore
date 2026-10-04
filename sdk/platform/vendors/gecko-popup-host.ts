@@ -4,7 +4,7 @@
 // vendor never hands a canvas or a widget to sdk/gui or to an application;
 // only semantic input and lifecycle callbacks cross this boundary.
 
-import { onGlobalPointerStream } from "../dom.ts";
+import { onGlobalPointerStream } from "../renderer/dom/dom.ts";
 import { Z_LAYERS } from "../z-bands.ts";
 import type { GeckoPopup } from "./gecko-chrome.ts";
 

@@ -1,6 +1,6 @@
 // Shared cross-module state.
 
-import type { WindowHandle } from "../../../platform/window.ts";
+import type { WindowHandle } from "../../../platform/renderer/dom/window.ts";
 
 export const CELL = 10;
 

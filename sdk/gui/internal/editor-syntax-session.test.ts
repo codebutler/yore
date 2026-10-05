@@ -14,6 +14,123 @@ const settled = async (ready: () => boolean) => {
   }
 };
 
+const htmlSource = "<script>\r\n" + "const value = 1;\r\n".repeat(1200) + "</script>";
+const commentKey: EditingInput = {
+  type: "key",
+  key: "/",
+  platform: "mac",
+  modifiers: { meta: true, ctrl: false, alt: false, shift: false },
+};
+
+test("pending comment commands wait for current syntax and retain each undo step", async () => {
+  const retirement = new AsyncRetirement();
+  const deliveries: { changed: boolean; userEdit: boolean }[] = [];
+  const constraints = { code: true, language: "html" as const };
+  const session = new TextEditingSession(
+    htmlSource,
+    (input) => {
+      const result = session.apply({ input }, false, constraints);
+      deliveries.push({ changed: result.changed, userEdit: result.userEdit });
+    },
+    undefined,
+    (work) => retirement.own(work),
+  );
+  const apply = (input: EditingInput) => session.apply({ input }, false, constraints);
+  try {
+    apply({ type: "select", anchor: 10, focus: 10 });
+    const queued = apply(commentKey);
+    expect(queued.syntaxPending).toBe(true);
+    expect(queued.handled).toBe(true);
+    expect(queued.document).toBe(htmlSource);
+    apply(commentKey);
+    // Read/hover requests do not discard the user's queued command.
+    apply({ type: "hover", offset: 10 });
+    apply({ type: "copy" });
+    apply({ type: "command", action: { type: "read-document" } });
+    apply({ type: "command", action: { type: "read-selection" } });
+    apply({ type: "command", action: { type: "can-undo" } });
+    await settled(() => !apply({ type: "read" }).syntaxPending);
+    expect(apply({ type: "read" }).document).toBe(htmlSource);
+    expect(deliveries.filter((delivery) => delivery.changed)).toEqual([
+      { changed: true, userEdit: true },
+      { changed: true, userEdit: true },
+    ]);
+    expect(apply({ type: "command", action: { type: "undo" } }).document).toBe(
+      "<script>\r\n// " + htmlSource.slice(10),
+    );
+    expect(apply({ type: "command", action: { type: "undo" } }).document).toBe(htmlSource);
+  } finally {
+    session.dispose();
+    await retirement.settled();
+  }
+});
+
+test("pending comment intent is canceled by new editing, focus, permission or language state", async () => {
+  for (const cancel of [
+    "typing",
+    "selection",
+    "focus",
+    "readonly",
+    "language",
+    "composition",
+    "replacement",
+    "capability",
+    "remote",
+  ] as const) {
+    const retirement = new AsyncRetirement();
+    const session = new TextEditingSession(htmlSource, undefined, undefined, (work) =>
+      retirement.own(work),
+    );
+    const constraints = { code: true, language: "html" as "html" | "markdown" };
+    const apply = (input: EditingInput, readOnly = false) =>
+      session.apply({ input }, readOnly, constraints);
+    try {
+      apply({ type: "select", anchor: 10, focus: 10 });
+      expect(apply(commentKey).syntaxPending).toBe(true);
+      if (cancel === "typing") apply({ type: "text", text: "X" });
+      if (cancel === "selection") apply({ type: "select", anchor: 12, focus: 12 });
+      if (cancel === "focus") apply({ type: "focus", focused: false });
+      if (cancel === "readonly") apply({ type: "read" }, true);
+      if (cancel === "language") {
+        constraints.language = "markdown";
+        apply({ type: "read" });
+      }
+      if (cancel === "composition") {
+        apply({ type: "preedit", text: "仮", start: 1, length: 0 });
+        apply({ type: "cancel-composition" });
+      }
+      if (cancel === "replacement") session.synchronize(htmlSource + "\r\n");
+      if (cancel === "capability") {
+        constraints.code = false;
+        apply({ type: "read" });
+      }
+      if (cancel === "remote") apply({ type: "remote", edits: [{ from: 10, to: 10, text: "X" }] });
+      const expected = apply({ type: "read" }).document;
+      await settled(() => !apply({ type: "read" }).syntaxPending);
+      expect(apply({ type: "read" }).document).toBe(expected);
+      expect(expected.includes("// ")).toBe(false);
+    } finally {
+      session.dispose();
+      await retirement.settled();
+    }
+  }
+});
+
+test("disposing a session retires a queued comment without publishing an edit", async () => {
+  const retirement = new AsyncRetirement();
+  const received: EditingInput[] = [];
+  const session = new TextEditingSession(
+    htmlSource,
+    (input) => received.push(input),
+    undefined,
+    (work) => retirement.own(work),
+  );
+  session.apply({ input: commentKey }, false, { code: true, language: "html" });
+  session.dispose();
+  await retirement.settled();
+  expect(received).toEqual([]);
+});
+
 test("rapid Wren typing pairs delimiters from current bounded lexical evidence while parsing", async () => {
   for (const [prefix, ending] of [
     ["call", "()"],

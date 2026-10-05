@@ -1162,9 +1162,9 @@ comments by line, and Shift-Alt-A toggles a selected block. Wren supports `//`
 and `/* */`; HTML/Markdown use `<!-- -->`, embedded JavaScript uses slash
 comments, and embedded CSS uses block comments. JSON/plain text have no comment
 syntax. Language regions travel in the retained syntax-worker snapshot, so
-native needs no separate parser or language rules. While a large mixed-language
-parse is pending, commands requiring those regions are still unavailable;
-queuing them safely remains open. Wren needs no nested-language lookup.
+native needs no separate parser or language rules. Large mixed-language comment
+commands now wait for current syntax as described below. Wren needs no
+nested-language lookup.
 
 Tests cover multiple and reverse selections, common indentation, blank lines,
 duplicate block selections, empty comments, read-only input, region boundaries,
@@ -1188,3 +1188,25 @@ All four gates pass: 6608 tests, 24 conditional skips, 115312 assertions. One
 earlier full run hit the unchanged Wren warm-versus-cold assertion (28.3 ms
 versus 26.1 ms); the isolated recheck passed (11.9 ms versus 21.5 ms), followed
 by the passing full recheck. No timing budget or skip condition was changed.
+
+Comment commands received during a large mixed-language parse now queue within
+the mounted editing session. Each command waits for the current document's
+syntax, applies through the same buffer transaction, and retains its own undo
+step. The queue records document bytes, semantic revision and language; new
+typing, selection, composition, remote edits, replacement, focus loss,
+read-only/capability changes and collaboration ownership changes invalidate it.
+Disposal clears it and awaits the existing syntax-worker retirement. Read-only
+application queries, hover and copy preserve it. The native integration trace
+caught an initial cancellation by `getValue()`; preserving those queries is
+covered in both model and native tests. Queue/cancel/ready diagnostics remain
+behind `yore.editor.inputDebug` and report state metadata without document text.
+
+Native testing verifies the initial unchanged document, eventual app change
+callback, caret column 4 and exact undo after a queued comment, with 144
+assertions passing. Browser testing dispatches a synthetic DOM key in the same
+task as a 1,200-line document load (to exercise pending syntax deterministically),
+then verifies the eventual bytes/caret and uses agent-browser Cmd-Z to restore
+the exact source. This is synthetic dispatch evidence, not physical HID/IME
+acceptance. Complete captures `/private/tmp/yore-pending-comments-{reference,browser}.png`
+and `/private/tmp/yore-pending-comments.png.pending-comment.png` were inspected.
+All four gates pass: 6611 tests, 24 conditional skips, 115347 assertions.

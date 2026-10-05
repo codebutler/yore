@@ -742,6 +742,28 @@ gpuTest(
       } finally {
         clipboard.mockRestore();
       }
+      const pendingCommentSource =
+        "<script>\r\n" + "const value = 1;\r\n".repeat(1200) + "</script>";
+      editor.doc(pendingCommentSource).language("html").setSelection({ line: 2, col: 1 });
+      lineKey("/");
+      expect(editor.getValue()).toBe(pendingCommentSource);
+      const commentSurface = host.host.renderer.tree(win.frameId()).editor(editor.id);
+      expect(commentSurface.apply({ type: "read" }).syntaxPending).toBe(true);
+      const commentDeadline = performance.now() + 3000;
+      while (commentSurface.apply({ type: "read" }).syntaxPending) {
+        if (performance.now() > commentDeadline)
+          throw new Error("Native pending comment did not settle");
+        await Bun.sleep(5);
+        await tick();
+      }
+      const commentedSource = "<script>\r\n// " + pendingCommentSource.slice(10);
+      expect(editor.getValue()).toBe(commentedSource);
+      expect(changes.at(-1)).toBe(commentedSource);
+      expect(editor.getSelection()).toEqual({ line: 2, col: 4 });
+      if (process.env.YORE_TEXT_SCREENSHOT)
+        await Bun.write(`${process.env.YORE_TEXT_SCREENSHOT}.pending-comment.png`, await capture());
+      editor.undo();
+      expect(editor.getValue()).toBe(pendingCommentSource);
       const largeSource = 'var value = "large syntax verification" // comment\r\n'.repeat(500);
       editor.doc(largeSource).language("wren").setSelection({ line: 1, col: 1 });
       await tick();

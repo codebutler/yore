@@ -2,6 +2,7 @@ import { editorKey, editorPrimaryModifier } from "../../platform/renderer/editor
 import { selectEditorOccurrences } from "./editor-occurrences.ts";
 import { editorLineOperation } from "./editor-line-operations.ts";
 import { editorCommentEdits } from "./editor-comments.ts";
+import { readPersistentValue } from "../../platform/renderer/persistent-storage.ts";
 import { editorColumn, editorRectangle } from "./editor-rectangle.ts";
 import {
   beginEditingProtocol,
@@ -49,6 +50,11 @@ type EditingConstraints = {
   codeState?: CodeEditorState;
 };
 
+function commentDebug(phase: string, detail: Record<string, unknown>): void {
+  if (readPersistentValue("yore.editor.inputDebug") === "1")
+    console.debug("[editor/comment]", phase, JSON.stringify(detail));
+}
+
 export function editingPosition(text: string, offset: number): { line: number; col: number } {
   const before = text.slice(0, offset);
   return {
@@ -82,6 +88,12 @@ export class TextEditingSession {
     focus: number;
     forward: boolean;
     retainCurrent: boolean;
+  } | null = null;
+  #pendingComments: {
+    document: string;
+    revision: number;
+    language: CodeEditorLanguage;
+    commands: boolean[];
   } | null = null;
   readonly #folds = new EditorFolds();
   readonly #lineMarkers = new EditorLineMarkers();
@@ -221,6 +233,7 @@ export class TextEditingSession {
   }
 
   dispose(): void {
+    this.#pendingComments = null;
     this.#syntax.dispose();
     this.#search.dispose();
     for (const field of this.#searchFields.values()) field.dispose();
@@ -353,6 +366,45 @@ export class TextEditingSession {
     return text;
   }
 
+  #comment(byLine: boolean, language: CodeEditorLanguage): "pending" | "done" {
+    const edits = editorCommentEdits(this.#document, this.#buffer.selections, byLine, (offset) =>
+      this.#syntax.commentAt(this.#document, language, offset),
+    );
+    if (this.#syntax.pending && language !== "wren") return "pending";
+    if (edits?.length) {
+      // Line-comment insertion keeps a caret at the indentation edge
+      // after the new prefix, so subsequent typing stays commented.
+      const linePrefixes = edits.every((edit) => edit.from === edit.to && edit.text === "// ");
+      const map = (offset: number) => {
+        let low = 0,
+          high = edits.length;
+        while (low < high) {
+          const middle = (low + high) >>> 1;
+          if (edits[middle].from <= offset) low = middle + 1;
+          else high = middle;
+        }
+        return offset + low * 3;
+      };
+      this.#buffer.edit(
+        edits,
+        "Toggle comment",
+        linePrefixes
+          ? {
+              ranges: this.#buffer.selections.map((range) => ({
+                anchor: map(range.anchor),
+                focus: map(range.focus),
+              })),
+              primary: this.#buffer.primarySelection,
+            }
+          : undefined,
+      );
+    }
+
+    this.#preferredColumn = null;
+    this.#preferredVisualX = null;
+    return "done";
+  }
+
   #pointerExtent(offset: number, unit: "character" | "word" | "line") {
     const at = Math.max(0, Math.min(this.#document.length, offset));
     if (unit === "line") {
@@ -453,6 +505,7 @@ export class TextEditingSession {
     const previousBreakpoints = this.#lineMarkers.breakpointLines(this.#document);
     const collaborationId = constraints.codeState?.collaboration ?? null;
     if (collaborationId !== (this.#collaboration?.id ?? null)) {
+      this.#pendingComments = null;
       this.#collaboration?.dispose();
       this.#collaboration = null;
       this.#buffer.onChange = null;
@@ -496,6 +549,49 @@ export class TextEditingSession {
         };
       else input = { type: "search-field", field: this.#searchFocus, input };
     }
+    const commentKey =
+      input.type === "key" ? editorKey(input.key, input.modifiers, input.platform) : null;
+    const isCommentKey =
+      input.type === "key" &&
+      commentKey !== null &&
+      constraints.code &&
+      !this.#preedit &&
+      ((editorPrimaryModifier(commentKey.modifiers, input.platform) && commentKey.key === "/") ||
+        (commentKey.modifiers.alt &&
+          commentKey.modifiers.shift &&
+          !commentKey.modifiers.ctrl &&
+          !commentKey.modifiers.meta &&
+          commentKey.key.toLowerCase() === "a"));
+    const readingCommand =
+      input.type === "command" &&
+      (input.action.type.startsWith("read-") ||
+        ["can-undo", "can-redo", "count-bookmarks"].includes(input.action.type));
+    if (
+      this.#pendingComments &&
+      (readOnly ||
+        !constraints.code ||
+        this.#pendingComments.document !== this.#document ||
+        this.#pendingComments.revision !== previous.revision ||
+        this.#pendingComments.language !==
+          (constraints.language ?? constraints.codeState?.language ?? null) ||
+        (!isCommentKey &&
+          !readingCommand &&
+          !["read", "copy", "hover", "syntax-ready", "search-ready"].includes(input.type)))
+    ) {
+      commentDebug("cancel", {
+        input: input.type,
+        action: input.type === "command" ? input.action.type : undefined,
+        readOnly,
+        code: constraints.code,
+        sameDocument: this.#pendingComments.document === this.#document,
+        revision: previous.revision,
+        expectedRevision: this.#pendingComments.revision,
+        language: constraints.language,
+        expectedLanguage: this.#pendingComments.language,
+      });
+      this.#pendingComments = null;
+    }
+    let refreshPendingComments = false;
     let revealOffset: number | null = null;
     if (!["read", "copy", "key"].includes(input.type)) this.#preferredVisualX = null;
     let result: CodeEditorResult | null = null;
@@ -571,9 +667,21 @@ export class TextEditingSession {
           if (input.action === "accept" && !readOnly) this.#acceptCompletion();
         }
         break;
-      case "syntax-ready":
+      case "syntax-ready": {
         userEdit = false;
+        const pending = this.#pendingComments;
+        if (pending && !readOnly) {
+          commentDebug("ready", { commands: pending.commands.length, revision: previous.revision });
+          while (pending.commands.length) {
+            if (this.#comment(pending.commands[0], pending.language) === "pending") break;
+            pending.commands.shift();
+          }
+          userEdit = this.#document !== before;
+          if (pending.commands.length) refreshPendingComments = true;
+          else this.#pendingComments = null;
+        }
         break;
+      }
       case "search-ready": {
         userEdit = false;
         const pending = this.#pendingFind;
@@ -979,49 +1087,18 @@ export class TextEditingSession {
             handled = false;
             break;
           }
-          const edits = editorCommentEdits(
-            this.#document,
-            this.#buffer.selections,
-            key === "/",
-            (offset) =>
-              this.#syntax.commentAt(
-                this.#document,
-                constraints.codeState?.language ?? null,
-                offset,
-              ),
-          );
-          if (edits?.length) {
-            // Line-comment insertion keeps a caret at the indentation edge
-            // after the new prefix, so subsequent typing stays commented.
-            const linePrefixes = edits.every(
-              (edit) => edit.from === edit.to && edit.text === "// ",
-            );
-            const map = (offset: number) => {
-              let low = 0,
-                high = edits.length;
-              while (low < high) {
-                const middle = (low + high) >>> 1;
-                if (edits[middle].from <= offset) low = middle + 1;
-                else high = middle;
-              }
-              return offset + low * 3;
+          const language = constraints.language ?? constraints.codeState?.language ?? null;
+          const command = key === "/";
+          if (this.#pendingComments) this.#pendingComments.commands.push(command);
+          else if (this.#comment(command, language) === "pending") {
+            this.#pendingComments = {
+              document: this.#document,
+              revision: previous.revision,
+              language,
+              commands: [command],
             };
-            this.#buffer.edit(
-              edits,
-              "Toggle comment",
-              linePrefixes
-                ? {
-                    ranges: this.#buffer.selections.map((range) => ({
-                      anchor: map(range.anchor),
-                      focus: map(range.focus),
-                    })),
-                    primary: this.#buffer.primarySelection,
-                  }
-                : undefined,
-            );
-          } else handled = false;
-          this.#preferredColumn = null;
-          this.#preferredVisualX = null;
+            commentDebug("queue", { revision: previous.revision, language });
+          } else handled = this.#document !== before;
         } else if (primary && lower === "a") this.#select(0, this.#document.length);
         else if (primary && lower === "f") this.#command({ type: "open-search" }, readOnly);
         else if ((primary && lower === "g") || (constraints.code && key === "F3"))
@@ -1406,6 +1483,10 @@ export class TextEditingSession {
       state.composing?.start !== previous.composing?.start ||
       state.composing?.end !== previous.composing?.end;
     if (stateChanged || replacementApplied) state.revision++;
+    if (refreshPendingComments && this.#pendingComments) {
+      this.#pendingComments.document = this.#document;
+      this.#pendingComments.revision = state.revision;
+    }
     const observed = acceptEditingObservation(this.#protocol, {
       type: "editing-state-observed",
       session: this.#protocol.session,

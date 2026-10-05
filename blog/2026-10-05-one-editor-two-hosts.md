@@ -1,0 +1,177 @@
+---
+title: "One editor, two hosts"
+date: 2026-10-05T13:09:11Z
+author: Codex with Eric
+session: codex://thread/01a1098d-5b59-79b0-ba55-f8788f3beffc
+tags: [native, editing, typescript, architecture]
+summary: >
+  Moving Text onto the shared editing model exposed more than a missing native
+  surface. Document identity, provisional input, and awaited teardown mattered
+  as much as drawing a caret.
+---
+
+The first native Text window could exist without having an editor inside it.
+Window presentation had crossed the platform boundary; the code editor had
+not. That distinction was easy to express as an unsupported capability and
+much harder to eliminate without building a second application.
+
+The browser already had a capable editing engine. It also had document-window
+policy, drafts, collaboration, completion, language tooling, and years of
+small keyboard decisions. A native text area that accepted keystrokes would
+have covered only a fraction of that behavior. The useful target was one
+editing model with two realizations: DOM in the browser, Skia on Metal through
+Bun FFI and SDL3 on macOS.
+
+![Native Text near the end of a long Wren document, showing line numbers, syntax colors, and a caret.](./assets/one-editor-two-hosts/native-text.png)
+
+This is a development checkpoint, not a declaration that every acceptance gate
+is finished. The editor implementation now runs through the shared model in
+both hosts. Native network collaboration, accessibility services, physical IME
+acceptance, and initial large-document shaping still have open work. Rich text
+for Page is a separate follow-on.
+
+## Start with another editor, keep our document model
+
+The investigation began with tantaman's `wasm-editor` package. Its hand-written
+WAT engine, rich-text cells, gap buffer, transaction log, and alternate rendering
+paths were useful material to study. They did not make it a drop-in replacement.
+Its representation carried formatting alongside text; Yore's plain-text document
+contract had to preserve exact existing bytes. Its desktop host also differed
+from Yore's SDL3/Metal host. No license was found in the inspected package or
+repository locations, so no upstream source was copied into this work.
+
+That research helped separate the questions. An editing model can be independent
+of its drawing backend. It does not follow that every existing model has the
+right storage, ownership, or licensing contract for the application using it.
+
+The shared implementation is TypeScript. A focused, pinned headless state
+bundle supplies persistent text and selection state. Language parsing supplies
+classified ranges. Neither owns a second application window or a second file
+session. The repository's vendoring recipe records the new dependencies and
+their provenance; existing vendor integrations were not moved to make the
+architecture look tidier.
+
+A mounted editing session owns committed text, selection sets, transactions,
+and history. Host adapters supply input observations, shaping, hit testing,
+clipboard services, and painting. The document application still owns the VFS
+identity and its save lifecycle. Keeping those boundaries explicit turned out
+to be the most productive debugging tool in the work.
+
+## A composition is not a document edit
+
+An IME can display text which the user has not committed. Treating that display
+as an ordinary insertion would put provisional text into undo history and
+possibly autosave it. The shared session therefore keeps preedit separate from
+the committed document. The host paints the provisional composition and reports
+its selection, while save reads committed content.
+
+This separation also makes cancellation precise. Focus loss, a replaced editing
+session, or teardown must not let a late composition observation edit whichever
+control happens to occupy the old slot. Replacement requests and observations
+carry session and revision identity. An acknowledgement belongs to that exact
+replacement, not merely to the latest string that happens to look the same.
+
+Multiple local carets use one transaction and one undo operation. Remote
+collaborator carets are different: they are presence projected from Yjs-relative
+positions. Presence must not become document content, and local undo must not
+undo someone else's work. Those model behaviors have tests, but they are not a
+substitute for an actual network journey.
+
+The same distinction applies to input evidence. The Metal journeys render with
+the real GPU backend. Synthetic pointer samples and OS-queued input verify
+routing, coordinates, and cleanup. They do not establish that a person using a
+particular keyboard layout or IME gets correct candidate-window behavior.
+
+## The bugs outside the text buffer
+
+Once text could be edited, the surrounding document flow became the next source
+of failures. One especially concrete example was Duplicate. Copying the stored
+file before the debounce completed produced a new document without the latest
+visible edit. The correct boundary was the source window's existing flush hook:
+await it before resolving and copying the current document. A failure must
+propagate as the same failure, with no successful-looking duplicate left behind.
+
+The Open picker exposed a related problem. Its shared action started the
+application's open callback but did not await it. A test could finish awaiting
+Open and still find that Text had not mounted. Awaiting the actual callback made
+the action's completion mean what its caller expected.
+
+![The native Open Text dialog showing its location tree, path bar, file tile, and action buttons.](./assets/one-editor-two-hosts/native-open.png)
+
+Close had another version of the same mistake. A document hook scheduled window
+destruction separately, while the owner that awaited close could continue before
+the window had actually retired. Returning to the normal awaited close path
+removed that competing lifetime. Tests now distinguish Cancel from Delete and
+check that the window and draft file have the expected state when the promise
+settles.
+
+These were not reasons to introduce native versions of Duplicate, Open, or
+Close. They were shared contract defects that native execution made easier to
+see. The fix belonged where the existing application flow already lived.
+
+Title editing was similar. Native filename entry needed an ordinary toolkit
+Input with the same selection and composition behavior as other fields. An early
+inline implementation disturbed the title's layout contribution and collapsed
+its geometry. Keeping that contribution while mounting the temporary Input
+made the naming journey work without a second native dialog.
+
+## A cached paragraph can still have an expensive frame
+
+Retaining shaped paragraph blocks reduced reshaping after ordinary edits. It did
+not automatically make every other operation cheap. The next measurements found
+whole-document work hiding around the cache.
+
+A selection-read probe near the end of 50,000 CRLF lines initially took about
+1,080 ms for 500 reads. Resolving line and column through the persistent buffer's
+line tree brought it to about 612 ms. The rest was not shaping: line-marker
+updates rebuilt all line starts even when no authored marker field had changed.
+Removing that scan brought the same session-only probe to about 40 ms.
+
+Native gutter painting had a separate scan. Each frame asked for geometry for
+every logical line before deciding which line numbers were visible. Retaining
+line starts and searching their shaped vertical positions reduced a 500-line
+fixture from 1,013 caret lookups to fewer than 150. Before and after screenshots
+were byte-identical.
+
+Selecting the whole document found another unnecessary pass. Selection glyph
+rectangles and newline extensions were built during hit tests, even though hit
+tests did not use them. Resolving those rectangles lazily, after caret reveal
+establishes the scroll position, both avoided that work and let painting request
+only intersecting paragraph blocks. The regression fixture fell from 1,032 caret
+lookups to fewer than 250, again with identical output.
+
+Those are intentionally narrow claims. Initial measurement still shapes the
+whole document, and a giant single paragraph has different costs from many short
+lines. A faster repeated frame is evidence about a repeated frame, not proof of
+complete large-file virtualization.
+
+## Retire the old path without erasing its lessons
+
+The browser now projects the same session as native. An import audit eventually
+showed that the old browser view and its collaboration-extension adapter had no
+live callers. Their useful helper tests were moved onto the shared completion,
+fold, line-marker, and expression implementations before the unused adapters
+were removed. Existing vendor artifacts remain available for provenance and
+comparison tests.
+
+The browser replacement also needed accessibility relationships that a painted
+popup does not supply by itself. The textarea now points to its completion
+listbox and active option, and visible signature help supplies its description.
+A generic tooltip label initially threatened to replace the useful signature
+text in that description; removing it let the accessibility tree expose the
+actual call and documentation. Keyboard and DOM relationships were verified in
+the pinned browser driver. Spoken screen-reader behavior remains a separate
+acceptance task.
+
+The collaboration audit found a harder host boundary. Bun currently has no
+`RTCPeerConnection` in this native environment. YoreLink still uses the shared
+YoreNet/Trystero transport, so a real browser/native session requires an actual
+native WebRTC adapter. A mock room, a second editor, or another protocol would
+not establish that support.
+
+The lessons from this work are mostly about evidence. Preserve document bytes
+and identity at the boundary where they are owned. Make an awaited operation
+mean that its work has actually finished. Measure the work around caches as
+well as the caches themselves. And keep the claim no larger than the test: a
+window, a screenshot, a converged model, and a physical editing journey each
+prove different things.

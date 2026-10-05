@@ -4,7 +4,11 @@ import type { EditingSelection } from "./editing-session-contract.ts";
  * offsets, line separators, revision admission and application of the result. */
 export interface EditorBidiRequest {
   readonly lines: readonly { readonly text: string; readonly direction?: "ltr" | "rtl" }[];
-  readonly carets: readonly { readonly line: number; readonly selection: EditingSelection }[];
+  readonly carets: readonly {
+    readonly line: number;
+    readonly selection: EditingSelection;
+    readonly edge?: "left" | "right";
+  }[];
   readonly right: boolean;
 }
 export type EditorBidiResult = readonly (EditingSelection | null)[];

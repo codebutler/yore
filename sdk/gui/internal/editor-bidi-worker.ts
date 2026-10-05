@@ -9,7 +9,7 @@ scope.onmessage = ({ data }) => {
   try {
     const { lines, carets, right } = data.request;
     const prepared = new Map<number, EditorBidiLine>();
-    const result = carets.map(({ line, selection }) => {
+    const result = carets.map(({ line, selection, edge }) => {
       if (!Number.isInteger(line) || line < 0 || line >= lines.length)
         throw new Error("Invalid bidi logical line");
       let order = prepared.get(line);
@@ -18,7 +18,7 @@ scope.onmessage = ({ data }) => {
         order = new EditorBidiLine(source.text, source.direction);
         prepared.set(line, order);
       }
-      return order.move(selection, right);
+      return edge ? order.edge(edge === "right") : order.move(selection, right);
     });
     scope.postMessage({ id: data.id, ok: true, result });
   } catch (error) {

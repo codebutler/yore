@@ -46,4 +46,17 @@ export class EditorBidiLine {
       bidi: { level: next.bidiLevel!, association: next.assoc },
     };
   }
+
+  /** Physical edge of this logical line, retaining its run affinity. */
+  edge(right: boolean): EditingSelection {
+    const forward = right === (this.#direction === Direction.LTR);
+    const span = this.#order[forward ? this.#order.length - 1 : 0];
+    const rtl = span.level % 2 === 1;
+    const offset = right !== rtl ? span.to : span.from;
+    return {
+      anchor: offset,
+      focus: offset,
+      bidi: { level: span.level, association: right !== rtl ? -1 : 1 },
+    };
+  }
 }

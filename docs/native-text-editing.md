@@ -2923,3 +2923,27 @@ all-module worker boot budget (140.6 ms versus 100 ms). Its isolated suite passe
 130 tests with a 26.0 ms median, then a fresh full run passed. No budgets, skip
 conditions or CI flags changed. These checks establish worker ownership, not
 physical keyboard/IME acceptance or production visual-navigation completion.
+
+### Bidi logical-line crossing
+
+The worker can now return a physical line edge with run affinity.
+`prepareBidiNavigation` batches current-line movement and neighboring-line edges,
+then maps admitted results back to original document offsets. CRLF remains two
+unchanged bytes but is crossed atomically; empty lines remain navigation stops.
+Selection collapse does not advance an extra character, while Shift retains each
+independent anchor. Requests share line text across carets.
+
+The pinned browser driver measured known-good `EditorView.moveByChar` over
+`abc\nאבג\n\nx`: rightward offsets from 3 are 7, 6, 5, 4, 8, 9. This confirms that
+entering an RTL run at the next logical line requires its visual edge, not simply
+that line's source start. Worker tests cover the corresponding CRLF journey,
+reverse crossing, multiple carets, empty lines and document edges. This remains a
+snapshot calculation awaiting session revision admission and host input ordering;
+it is not yet a claim about production keyboard behavior. Browser copy must write
+clipboard data during its event, so blanket asynchronous replay of every DOM
+input would violate the clipboard contract and is not an acceptable integration.
+
+Browser worker-path verification returns offset 8 / level 1 / association -1
+when moving right from offset 3 in the CRLF fixture, followed by awaited worker
+disposal. All four gates pass: 6,759 tests / 41 conditional skips / 148,878
+assertions. No timing budgets or skip conditions changed.

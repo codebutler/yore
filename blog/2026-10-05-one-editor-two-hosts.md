@@ -353,6 +353,12 @@ termination before its replacement starts. Close awaits that same barrier. This
 also keeps a worker's original failure separate from a later cleanup failure;
 neither needs to be converted into a synthetic success to finish disposal.
 
+Crossing a newline adds another distinction: the start of a logical line is not
+necessarily its left visual edge. The reference enters a Hebrew line at its
+largest source offset and walks backward through the run. The shared calculation
+now preserves that behavior while crossing original CRLF separators atomically
+and keeping each selection's anchor independent.
+
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation
 mean that its work has actually finished. Measure the work around caches as

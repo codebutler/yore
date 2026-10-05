@@ -1,0 +1,21 @@
+sdk/platform/vendors/gecko-popup-host.ts
+  s_6e03fa3fb4523e::t_fd4b1765bc3346 135-136,139,154,156,171,185,199,210
+sdk/platform/vendors/gecko-boot.ts
+  s_6e03fa3fb4523e::t_7ac89bf7e7bf52 38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6c8180f61ca2750df51151c76f3024e82e60ca1d",
+  "prompts": {},
+  "sessions": {
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

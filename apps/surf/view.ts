@@ -157,7 +157,8 @@ function surfView(
   });
   urlInput.onBlur(() => {
     editing = false;
-    paintUrlBar();
+    // Keep the entered address until navigation commits it. Clicking Go blurs
+    // this input before submit() reads it; restoring history here loses the edit.
   });
 
   function setLoading(isLoading: boolean): void {

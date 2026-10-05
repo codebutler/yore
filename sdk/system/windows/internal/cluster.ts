@@ -8,7 +8,7 @@ import { desktopWindowSystem } from "./desktop-window-binding.ts";
 import { isWindowUserClosed, setWindowUserClosed } from "./window-policy-state.ts";
 import { windowAnimationState } from "./window-state.ts";
 import { registerDragCompanions, registerReflowCluster } from "./index.ts";
-import { semanticWindowHandle, semanticWindowForHandle } from "./semantic-window.ts";
+import { semanticWindowHandle } from "./semantic-window.ts";
 
 interface DockState {
   target: string | null;
@@ -334,15 +334,7 @@ registerReflowCluster(reflowCluster);
 // The windows each in-flight drag is carrying, dragged window first. Read by
 // the wobbly decoration (bound after this policy) so the group jiggles as one.
 const activeDrags = new WeakMap<Window, readonly Window[]>();
-registerDragCompanions((frame) => {
-  const win = semanticWindowForHandle(frame);
-  return win
-    ? (activeDrags.get(win) ?? [win]).flatMap((item) => {
-        const peer = semanticWindowHandle(item);
-        return peer ? [peer] : [];
-      })
-    : [frame];
-});
+registerDragCompanions((win) => activeDrags.get(win) ?? [win]);
 
 export function bindClusterDrag(frame: Window): void {
   let starts: Array<{ frame: Window; left: number; top: number }> | null = null;

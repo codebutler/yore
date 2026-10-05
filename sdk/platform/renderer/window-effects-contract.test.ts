@@ -43,7 +43,7 @@ describe("window-effects platform seam", () => {
     // target (no genie, instant minimize).
     const renderer = readFileSync(new URL("./dom/dom-renderer.ts", import.meta.url), "utf8");
     expect(renderer).toContain(
-      "registerDomWindowEffectIdentity(windowHandle(attachment.element), String(snapshot.id))",
+      "registerDomWindowEffectIdentity(windowHandle(attachment.element), snapshot.id)",
     );
     const identity = readFileSync(
       new URL("../../../shell/taskbar/window-identity.ts", import.meta.url),

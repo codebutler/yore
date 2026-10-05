@@ -13,6 +13,8 @@
 #include <atomic>
 #include <cstring>
 #include <deque>
+#include <cstdio>
+#include <cstdlib>
 using namespace yore::skia;
 namespace {
 struct Event {
@@ -22,6 +24,7 @@ struct Event {
 struct Timing {
   uint32_t frame = 0;
   std::atomic<double> presented{0};
+  std::atomic<bool> reported{false};
 };
 struct Presented {
   uint32_t frame;
@@ -79,9 +82,12 @@ struct MetalHost : Host {
         ++it;
     }
     for (auto it = timings.begin(); it != timings.end();) {
-      const double when = (*it)->presented.load();
-      if (when > 0) {
-        if (when >= lastPresented) {
+      // Metal reports dropped/occluded drawables too, with presentedTime=0.
+      // Completion and a physical presentation timestamp are distinct facts.
+      // https://developer.apple.com/documentation/metal/mtldrawable/presentedtime
+      if ((*it)->reported.load()) {
+        const double when = (*it)->presented.load();
+        if (when > 0 && when >= lastPresented) {
           lastPresented = when;
           lastPresentedFrame = (*it)->frame;
         }
@@ -371,11 +377,23 @@ YORE_EXPORT int ys_frame_present(uint32_t h) noexcept {
       host->flush(frame->surface.get());
       id<MTLCommandBuffer> command = [host->queue commandBuffer];
       require(command, "presentation command unavailable");
+      if (std::getenv("YORE_SKIA_PRESENTATION_TRACE") && host->submitted % 64 == 0) {
+        size_t reported = 0, dropped = 0;
+        for (const auto &entry : host->timings) {
+          if (entry->reported.load()) {
+            ++reported;
+            if (entry->presented.load() == 0) ++dropped;
+          }
+        }
+        std::fprintf(stderr, "[native-presentation] submitted=%u completed=%u pending=%zu timing=%zu reported=%zu dropped=%zu\n",
+          host->submitted, host->completed, host->pending.size(), host->timings.size(), reported, dropped);
+      }
       require(host->timings.size() < 256, "presentation timing queue overflow");
       auto timing = std::make_shared<Timing>();
       timing->frame = h;
       [frame->drawable addPresentedHandler:^(id<MTLDrawable> presented) {
         timing->presented.store(presented.presentedTime * 1000);
+        timing->reported.store(true);
       }];
       host->timings.push_back(timing);
       [command presentDrawable:frame->drawable];

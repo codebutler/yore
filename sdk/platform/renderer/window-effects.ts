@@ -8,7 +8,6 @@ import type {
   WindowEffectsHost,
   WindowWobbleGesture,
 } from "./window-effects-contract.ts";
-import { windowEffectsCompositor } from "./dom/compositor.ts";
 import type { Dispose } from "../../gui/widget-kernel.ts";
 
 interface WindowEffectsRegistration {
@@ -20,6 +19,7 @@ interface WindowEffectsRegistration {
 let installed: WindowEffectsRegistration | null = null;
 
 const noop: WindowEffectsHost = {
+  sheet: async () => false,
   hostsEnabled: () => false,
   minimizeTarget: () => null,
   clearMinimizeTarget: () => {},
@@ -30,7 +30,6 @@ const noop: WindowEffectsHost = {
   reveal: async () => false,
   morphResize: async (_window, apply) => apply(),
   wobble: () => null,
-  compositor: windowEffectsCompositor,
 };
 
 export function registerWindowEffects(host: WindowEffectsHost): Dispose {

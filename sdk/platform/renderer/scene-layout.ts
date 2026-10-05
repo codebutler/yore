@@ -54,6 +54,7 @@ export interface SceneLayoutEnvironment {
   readonly frameActive?: boolean;
   readonly frameOptions?: Pick<WindowFrameOptions, "paper" | "dialog" | "mobile">;
   readonly frameCollapsed?: boolean;
+  readonly frameGeometry?: { readonly width: number; readonly height: number };
   /** Private application-window presentation. It changes only realized Yoga
    * input; the retained authored scene remains untouched. */
   readonly windowPresentation?: {
@@ -342,6 +343,13 @@ export class SceneLayout {
                 ? {}
                 : { pointerEvents: projected.pointerEvents }),
             };
+        }
+        if (id === scene.rootId && environment.frameGeometry) {
+          resolved.layout = {
+            ...resolved.layout,
+            width: { unit: "px", value: environment.frameGeometry.width },
+            height: { unit: "px", value: environment.frameGeometry.height },
+          };
         }
         const presentation = environment.windowPresentation;
         if (presentation?.rootId === id)

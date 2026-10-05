@@ -15,7 +15,7 @@
 import { createStage, releaseStage } from "./window-effects-gl-stage.ts";
 import { windowEffectsCompositor } from "./compositor.ts";
 
-const BASE_DURATION = 820;
+import { BASE_DURATION, easeInOut, faceClip } from "../window-effects-cube-model.ts";
 
 const VERT_SRC = `
   attribute vec3 a_clip;
@@ -117,44 +117,6 @@ function texFromCanvas(gl: WebGLRenderingContext, src: TexImageSource): WebGLTex
   return tex;
 }
 
-function easeInOut(t: number) {
-  return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-}
-
-// Project a face quad (at base angle phi, cube rotated by A) into clip space.
-function faceClip(phi: number, A: number, vw: number, vh: number) {
-  const W = vw;
-  const H = vh;
-  const d = W / 2;
-  const focal = W; // moderate perspective
-  const camZ = focal + d;
-  const beta = A + phi;
-  const cb = Math.cos(beta);
-  const sb = Math.sin(beta);
-  // quad corners (lx, ly) top-left, top-right, bottom-right, bottom-left
-  const corners = [
-    [-W / 2, H / 2],
-    [W / 2, H / 2],
-    [W / 2, -H / 2],
-    [-W / 2, -H / 2],
-  ];
-  // Each corner → (ndcX*w, ndcY*w, w) so the GPU does the perspective divide
-  // and interpolates the texture perspective-correctly across the quad.
-  const proj = corners.map(([lx, ly]) => {
-    const x = lx * cb + d * sb;
-    const z = -lx * sb + d * cb;
-    const w = camZ - z;
-    const sx = vw / 2 + (x * focal) / w;
-    const sy = vh / 2 - (ly * focal) / w;
-    const ndcX = (sx / vw) * 2 - 1;
-    const ndcY = 1 - (sy / vh) * 2;
-    return [ndcX * w, ndcY * w, w];
-  });
-  // two triangles: 0,1,2  0,2,3
-  const p = proj;
-  return new Float32Array([...p[0], ...p[1], ...p[2], ...p[0], ...p[2], ...p[3]]);
-}
-
 function drawFaceWith(
   st: CubeStage,
   phi: number,
@@ -179,7 +141,7 @@ function drawFaceWith(
 // JIT cost. Call once, ahead of time (off-screen, instantly hidden).
 export function warmCube() {
   const st = stage();
-  if (!st) return;
+  if (!st || st._primed) return;
   const { gl, loc } = st;
   const prev = st.canvas.style.display;
   // Tiny off-screen draw exercising the whole path (texture upload + buffers +
@@ -202,7 +164,19 @@ export function warmCube() {
 // Put the cube stage up immediately with the outgoing desktop drawn square-on,
 // covering the live desktop so the caller can flip window visibility + capture
 // the incoming face behind it without a flash. Pairs with runCube().
+let cancelRunningCube: (() => void) | null = null;
+export function cancelCube(): void {
+  cancelRunningCube?.();
+  const current = _stage;
+  if (current?._primed) {
+    current.gl.deleteTexture(current._primed.fromTex);
+    current._primed = null;
+    releaseStage(current);
+  }
+}
+
 export function primeCube(fromCanvas: HTMLCanvasElement): boolean {
+  cancelCube();
   const st = stage();
   if (!st) return false;
   const { gl, loc } = st;
@@ -266,7 +240,22 @@ export function runCube(
   gl.vertexAttribPointer(loc.uv, 2, gl.FLOAT, false, 0, 0);
 
   return new Promise<void>((resolve) => {
+    let animation = 0;
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      cancelAnimationFrame(animation);
+      for (const it of items) gl.deleteTexture(it.tex);
+      gl.deleteTexture(fromTex);
+      stage_._primed = null;
+      releaseStage(stage_);
+      if (cancelRunningCube === finish) cancelRunningCube = null;
+      resolve();
+    };
+    cancelRunningCube = finish;
     function frame(now: number) {
+      if (finished) return;
       const raw = Math.min(1, (now - start) / duration);
       const A = easeInOut(raw) * endA;
 
@@ -284,15 +273,11 @@ export function runCube(
       }
 
       if (raw < 1) {
-        requestAnimationFrame(frame);
+        animation = requestAnimationFrame(frame);
       } else {
-        for (const it of items) gl.deleteTexture(it.tex);
-        gl.deleteTexture(fromTex);
-        stage_._primed = null;
-        releaseStage(stage_);
-        resolve();
+        finish();
       }
     }
-    requestAnimationFrame(frame);
+    animation = requestAnimationFrame(frame);
   });
 }

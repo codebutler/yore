@@ -468,7 +468,6 @@ export type WindowFrameCommand =
     }
   | { readonly type: "read-frame" }
   | { readonly type: "read-authored-geometry" }
-  | { readonly type: "set-geometry-persistence-key"; readonly key: string | null }
   | {
       readonly type: "on-context-menu";
       readonly handler: (sample: WindowFrameContextSample) => void;

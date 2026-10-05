@@ -33,6 +33,43 @@ page with the released engine. Surf now uses Gecko as its only browser engine;
 the start and connection screens are native YoreUI widgets. There is no engine
 toggle or iframe fallback. The package still installs on first navigation.
 
+## Native input picker refresh
+
+The [wrapper changes](https://github.com/codebutler/firefox-wasm/pull/3) are
+awaiting their [native candidate build](https://github.com/codebutler/firefox-wasm/actions/runs/37366862598)
+and runtime verification.
+The live channel still uses the Puter/theme image above.
+
+The follow-up adds an `onPicker(request, { signal })` embedding callback.
+Privileged components implement `nsIFilePicker` and `nsIColorPicker`; date/time
+inputs use Mozilla's date editor actor and a host calendar dialog. Gecko keeps
+activation checks, value validation, `FileList`, form submission, and trusted
+`input`/`change`/`cancel` events. The host returns selections through those native
+interfaces rather than replacing elements or synthesizing content events.
+
+The Yore dialogs inherit the owning window's accent and light/dark environment.
+Dates support `date`, `time`, and `datetime-local`, including minimum, maximum,
+step, clearing, and cancellation. The same calendar now backs `promptDate`.
+File selection supports single and multiple files, including empty/binary
+files, MIME types, timestamps, and HTML `accept` hints. Only selected file bytes
+and base names cross into Gecko; Yore filesystem paths stay in the host.
+Directory upload and native save-picker modes are not implemented.
+
+Navigation and engine destruction abort outstanding requests. Blob reading and
+upload reply serialization run asynchronously, with JSON/UTF-8 encoding in a
+worker. Uploads are currently buffered in full rather than streamed.
+
+The wrapper's `gecko.js/fonts.json` pins offline Noto fonts and their OFL licenses
+by source revision and SHA-256. Full CJK complements the Japanese
+subsets; other faces add Arabic, Hebrew, Indic and Southeast Asian scripts,
+Armenian, Georgian, Ethiopic, math, symbols, and emoji. Missing or corrupted font
+downloads fail the build. No font is downloaded by a guest webpage at runtime.
+
+`scripts/e2e/surf-gecko-inputs-probe.mjs` captures the shipped baseline and checks
+native picker behavior, selected file bytes, live theme changes, navigation
+cancellation, and actual fallback font faces. The wrapper also tests its picker
+callbacks, cancellation races, and off-thread reply encoding independently.
+
 ## Source identities
 
 | Component                                   | Revision                                                           |

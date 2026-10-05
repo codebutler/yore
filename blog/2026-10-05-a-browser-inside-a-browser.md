@@ -386,3 +386,44 @@ nothing to retry, because the engine remembered the requested URL only after
 boot succeeded. Remembering it before boot makes the retry possible without
 reinstating a fallback renderer. These are the paths that an opt-in experiment
 can avoid, but a default browser needs to handle.
+
+
+## The missing pieces of a form
+
+Once Gecko was the only browser, the empty date field was difficult to ignore.
+It was not just a missing calendar button. The windowless embedding had never
+installed the actor that builds Gecko's date editor. The file and color inputs
+had different omissions: they needed native picker services to ask the host for
+a selection.
+
+The new bridge keeps the input elements inside Gecko. A selected file becomes a
+real DOM `File` in the requesting page's realm, with its bytes, MIME type and
+modification time. Gecko then owns the `FileList`, form data and trusted events.
+Yore only owns the chooser. Cancelling or navigating away withdraws the request,
+so a late file selection cannot end up in a different document. Large upload
+replies serialize in a worker; moving the dialog to the host should not mean
+moving megabytes of encoding onto the desktop thread.
+
+The date chooser is a small YoreUI calendar with a typed field for direct date
+or time entry. Its first screenshot showed only four columns. Every calendar
+button had inherited the dialog button's minimum width. The semantic tree had
+all 42 days, and the type checker was happy; only the actual image showed the
+missing Friday and Saturday. Clearing that minimum width made the seven-column
+layout fit. The calendar also replaces the old host-native `promptDate` control,
+so the same picker can serve ordinary Yore applications.
+
+![The Yore date chooser follows the selected accent, shown here in dark purple. This is the host dialog preview; the native engine rebuild is still pending.](./assets/a-browser-inside-a-browser/date-picker-purple.png)
+
+The font baseline was equally concrete: Japanese mostly worked, while Arabic,
+Hebrew, Indic scripts, Korean and emoji were rows of hexadecimal boxes. The old
+image included only a Japanese subset beyond Liberation Sans. The replacement
+font manifest pins wider Noto coverage and its licenses, and makes a missing
+font a build failure instead of a warning. Fonts are part of the offline engine
+image, not something each page has to retrieve from another site.
+
+
+The host dialogs and their theme changes passed browser checks, along with the
+local test suite. Native verification is still pending: GitHub reported an
+Actions runner-assignment incident while the engine build was queued. The
+changes remain drafts until the rebuilt image passes the Surf probes; the
+currently published engine has not changed.

@@ -27,7 +27,7 @@ export const Input = defineClass("Input", {
     ),
     password: method({}, t.void, "Hides what is typed.", { fluent: true }),
     type: method(
-      { value: t.enum(["number", "text", "search", "url", "date", "time", "range", "password"]) },
+      { value: t.enum(["number", "date", "time", "text", "search", "url", "range", "password"]) },
       t.void,
       '`"color"` is deliberately absent — use the toolkit\'s `ColorPicker`.',
       { fluent: true },

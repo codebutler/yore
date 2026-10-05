@@ -1,0 +1,64 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Gecko picker probe</title>
+<style>
+  body { font: 15px sans-serif; margin: 18px; color: #152037; background: #fff; }
+  h1 { font-size: 22px; margin: 0 0 12px; }
+  .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  label { display: block; margin-bottom: 4px; }
+  input { max-width: 210px; }
+  .samples { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 12px; margin-top: 14px; }
+  .sample { font-size: 23px; min-height: 29px; }
+  .sample small { display: inline-block; width: 76px; font: 11px sans-serif; color: #526075; }
+  #events { font: 12px monospace; margin-top: 12px; white-space: pre-wrap; }
+</style>
+<h1>Native pickers & offline fonts</h1>
+<form>
+  <div class="controls">
+    <div><label for="date">Date: odd days in October</label><input id="date" type="date" value="2026-10-05" min="2026-10-01" max="2026-10-31" step="2"><button type="button" id="pick-date" onclick="date.showPicker()">Choose date</button></div>
+    <div><label for="time">Time: quarter-hour steps</label><input id="time" type="time" value="09:30" min="09:00" max="17:00" step="900"><button type="button" id="pick-time" onclick="time.showPicker()">Choose time</button></div>
+    <div><label for="datetime">Local date and time</label><input id="datetime" type="datetime-local" value="2026-10-05T09:30" min="2026-10-01T09:00" max="2026-10-31T17:00"><button type="button" id="pick-datetime" onclick="datetime.showPicker()">Choose both</button></div>
+    <div><label for="color">Color</label><input id="color" type="color" value="#336699"></div>
+    <div><label for="single">One binary file</label><input id="single" name="single" type="file" accept=".bin"></div>
+    <div><label for="multiple">Several text files</label><input id="multiple" name="multiple" type="file" accept=".txt" multiple></div>
+  </div>
+</form>
+<div class="samples">
+  <div class="sample"><small>Latin/Greek</small><span lang="el">Café Ελληνικά</span></div>
+  <div class="sample"><small>Cyrillic</small><span lang="uk">Українська мова</span></div>
+  <div class="sample"><small>Arabic</small><span lang="ar" dir="rtl">مرحبا بالعالم</span></div>
+  <div class="sample"><small>Hebrew</small><span lang="he" dir="rtl">שלום עולם</span></div>
+  <div class="sample"><small>Devanagari</small><span lang="hi">नमस्ते दुनिया</span></div>
+  <div class="sample"><small>Bengali</small><span lang="bn">নমস্কার বিশ্ব</span></div>
+  <div class="sample"><small>Tamil</small><span lang="ta">வணக்கம் உலகம்</span></div>
+  <div class="sample"><small>Telugu</small><span lang="te">నమస్కారం</span></div>
+  <div class="sample"><small>Thai</small><span lang="th">สวัสดีชาวโลก</span></div>
+  <div class="sample"><small>Khmer</small><span lang="km">សួស្តីពិភពលោក</span></div>
+  <div class="sample"><small>Japanese</small><span lang="ja">日本語 こんにちは</span></div>
+  <div class="sample"><small>Chinese</small><span lang="zh">中文 简体 繁體</span></div>
+  <div class="sample"><small>Korean</small><span lang="ko">안녕하세요 세계</span></div>
+  <div class="sample"><small>Georgian</small><span lang="ka">გამარჯობა</span></div>
+  <div class="sample"><small>Armenian</small><span lang="hy">Բարեւ աշխարհ</span></div>
+  <div class="sample"><small>Ethiopic</small><span lang="am">ሰላም ዓለም</span></div>
+  <div class="sample"><small>Symbols</small><span>∀ ∑ ∫ ≠ → ♜ ★</span></div>
+  <div class="sample"><small>Emoji</small><span>😀 🌊 🦎 ❤️ 👩‍💻</span></div>
+</div>
+<pre id="events">Waiting for input…</pre>
+<script>
+  window.pickerEvents = [];
+  window.selectedFiles = {};
+  for (const input of document.querySelectorAll('input')) {
+    for (const type of ['input', 'change', 'cancel']) {
+      input.addEventListener(type, async event => {
+        pickerEvents.push({id:input.id,type,trusted:event.isTrusted,value:input.value});
+        if (type === 'change' && input.type === 'file') {
+          selectedFiles[input.id] = await Promise.all([...input.files].map(async file => ({
+            name:file.name,type:file.type,size:file.size,lastModified:file.lastModified,
+            bytes:[...new Uint8Array(await file.arrayBuffer())],
+          })));
+        }
+        events.textContent = JSON.stringify(pickerEvents.slice(-3));
+      });
+    }
+  }
+</script>

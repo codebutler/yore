@@ -59,6 +59,7 @@ export interface GeckoOptions {
   onContextMenu?: (info: unknown) => void;
   onPopups?: (popups: GeckoPopup[]) => void;
   onNewWindow?: (info: { url: string; features?: string }) => void;
+  onPicker?: (request: unknown, options: { signal: AbortSignal }) => Promise<unknown>;
   onPrompt?: (req: unknown) => Promise<unknown>;
   print?: (s: string) => void;
   printErr?: (s: string) => void;
@@ -113,6 +114,7 @@ export interface BootOpts {
   onContextMenu?: (info: unknown) => void;
   onPopups?: (popups: GeckoPopup[]) => void;
   onNewWindow?: (info: { url: string; features?: string }) => void;
+  onPicker?: (request: unknown, options: { signal: AbortSignal }) => Promise<unknown>;
   onPrompt?: (req: unknown) => Promise<unknown>;
 }
 
@@ -155,6 +157,7 @@ export async function bootGecko(opts: BootOpts): Promise<GeckoInstance> {
     onPopups: opts.onPopups,
     onNewWindow: opts.onNewWindow,
     onPrompt: opts.onPrompt,
+    onPicker: opts.onPicker,
     print: (s) => console.log("[gecko]", s),
     printErr: (s) => console.warn("[gecko]", s),
   });

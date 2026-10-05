@@ -96,6 +96,39 @@ export interface GeckoContextMenuRequest {
   readonly point: { readonly x: number; readonly y: number };
 }
 
+export type GeckoPickerRequest =
+  | { readonly kind: "color"; readonly title?: string; readonly value: string }
+  | {
+      readonly kind: "file";
+      readonly title?: string;
+      readonly multiple: boolean;
+      readonly accept?: string;
+      readonly filters?: readonly { readonly title: string; readonly pattern: string }[];
+      readonly filterIndex?: number;
+      readonly okLabel?: string;
+    }
+  | {
+      readonly kind: "date";
+      readonly type: "date" | "time" | "datetime-local";
+      readonly value: string;
+      readonly min?: string;
+      readonly max?: string;
+      readonly step?: string;
+      readonly stepBase?: string;
+    };
+
+export type GeckoPickerReply =
+  | null
+  | { readonly value: string }
+  | {
+      readonly files: readonly {
+        readonly name: string;
+        readonly type: string;
+        readonly lastModified: number;
+        readonly base64: string;
+      }[];
+    };
+
 export interface GeckoSurfaceController {
   readonly resources: () => Promise<{
     readonly bundleUrl: string;
@@ -105,6 +138,10 @@ export interface GeckoSurfaceController {
   readonly connect: (host: string, port: number) => Promise<GeckoSocket>;
   readonly zones: () => readonly string[];
   readonly warmGateway?: () => Promise<void>;
+  readonly onPicker?: (
+    request: GeckoPickerRequest,
+    signal: AbortSignal,
+  ) => Promise<GeckoPickerReply>;
   readonly onPrompt?: (request: GeckoPromptRequest) => Promise<GeckoPromptReply>;
   readonly onContextMenu?: (
     request: GeckoContextMenuRequest,

@@ -1,0 +1,19 @@
+scripts/e2e/surf-ipv6-probe.mjs
+  s_6e03fa3fb4523e::t_8e98887bb3d88e 63-69,108-109,202,220
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c0ccbc3f306d3d8c48a7ac4aecb89cc538179d50",
+  "prompts": {},
+  "sessions": {
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

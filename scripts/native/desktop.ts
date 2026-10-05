@@ -646,6 +646,43 @@ export async function startNativeDesktop(options: {
       import("../../sdk/platform/native/audio/media.ts"),
     ]);
     cleanups.push(bindAudioMedia(nativeAudioMedia(audio, checkoutAssets(repository))));
+    const [{ bindAudioTasks }, { nativeAudioTasks }, { bindAudioAssets }, { nativeAudioAssets }] =
+      await Promise.all([
+        import("../../sdk/platform/audio-task.ts"),
+        import("../../sdk/platform/native/audio/tasks.ts"),
+        import("../../sdk/platform/audio-assets.ts"),
+        import("../../sdk/platform/native/audio/assets.ts"),
+      ]);
+    const repositoryUrl = new URL(
+      "file://" + repository.replace(/\/+$/, "").split("/").map(encodeURIComponent).join("/") + "/",
+    ).href;
+    const audioTasks = nativeAudioTasks(audio, repositoryUrl);
+    cleanups.push(() => audioTasks.dispose());
+    cleanups.push(bindAudioTasks(audioTasks.create));
+    const bundleReader = nativeAudioAssets(repositoryUrl);
+    cleanups.push(bindAudioAssets(bundleReader));
+    const { bindRuntimeBundles } = await import("../../sdk/platform/vendors/runtime-bundle.ts");
+    const runtimeBundles = new Map<string, Promise<void>>();
+    cleanups.push(
+      bindRuntimeBundles((url) => {
+        let pending = runtimeBundles.get(url);
+        if (!pending) {
+          pending = bundleReader(url).then((bytes) => {
+            new Function(
+              "window",
+              "process",
+              "require",
+              "module",
+              "exports",
+              new TextDecoder().decode(bytes),
+            ).call(globalThis, globalThis);
+          });
+          runtimeBundles.set(url, pending);
+        }
+        return pending;
+      }),
+    );
+
     const { restoreAudioPreferences } = await import("../../sdk/system/audio.ts");
     restoreAudioPreferences();
     const [{ bindLifecycleHost }, { bindInputObservers }, { mapSdlShortcutKey }] =

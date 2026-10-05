@@ -7,7 +7,6 @@
   "apps/amp/backend-hybrid.ts -> sdk/platform/vendors/runtime-bundle.ts",
   "apps/amp/backend-soundfont.ts -> sdk/platform/audio.ts",
   "apps/amp/backend-soundfont.ts -> sdk/platform/drum-synth.ts",
-  "apps/amp/backend-soundfont.ts -> sdk/platform/vendors/runtime-bundle.ts",
   "apps/amp/backend.ts -> sdk/platform/vendors/fluid-synth.ts",
   "apps/amp/index.ts -> sdk/platform/audio.ts",
   "apps/amp/index.ts -> sdk/platform/media.ts",

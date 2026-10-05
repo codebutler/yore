@@ -45,6 +45,19 @@ let analyserWave: AnalyserNode | null = null;
 // the last value it pushed so a lazily-created graph starts at the right level.
 let masterGainValue = 1;
 
+/** Worker host installs its actual Web Audio implementation before loading DSP clients. */
+export function bindWebAudioGraph(context: AudioContext, gain: GainNode): () => void {
+  if (audioCtx) throw new Error("Audio graph already bound");
+  audioCtx = context;
+  masterGain = gain;
+  return () => {
+    if (audioCtx === context) {
+      audioCtx = null;
+      masterGain = null;
+    }
+  };
+}
+
 export interface SystemToneOptions {
   readonly frequency: number;
   readonly duration: number;

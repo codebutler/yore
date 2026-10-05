@@ -85,6 +85,7 @@ export function createButlerDriver(
   const voice = createVoice();
   let mouthRaf = 0;
   let speaking = false;
+  let speechGeneration = 0;
   let replyWidgets: Widget[] = [];
   let loadingMessage: Box | null = null;
 
@@ -227,6 +228,7 @@ export function createButlerDriver(
   // the mouth draws the waveform (voice off → show it in one shot). Resolves
   // when speaking finishes (end / stop / failure).
   function revealAndSpeak(text: string): Promise<void> {
+    const generation = ++speechGeneration;
     return new Promise<void>((resolve) => {
       const segments = renderSegments(text);
       scrollReplyToBottom();
@@ -279,7 +281,14 @@ export function createButlerDriver(
             mouthRaf = requestAnimationFrame(tick);
           },
         })
+        .catch((error) => {
+          console.error("[butler] speech failed", error);
+        })
         .then(() => {
+          if (generation !== speechGeneration) {
+            resolve();
+            return;
+          }
           cancelMouthLoop();
           revealTo(text.length);
           store.synth.set(false);
@@ -340,6 +349,7 @@ export function createButlerDriver(
     teardown() {
       stopSpeaking();
       disposeAsleep();
+      speechGeneration++;
       voice.dispose();
     },
   };

@@ -13,7 +13,7 @@
   },
   "summary": {
     "review": "DOM backend source boundary and retained foundation deltas",
-    "exactAppDeltas": 8,
+    "exactAppDeltas": 9,
     "unexpectedDeltas": 0,
     "migrationTypes": [
       {
@@ -34,6 +34,13 @@
           "wire",
           "beacon",
           "chirp"
+        ]
+      },
+      {
+        "type": "shared-speech-failure-reporting",
+        "count": 1,
+        "apps": [
+          "settings-speech"
         ]
       }
     ],
@@ -356,6 +363,41 @@
           "typeOnlyEdges": {
             "before": 7,
             "after": 7
+          }
+        }
+      ]
+    },
+    {
+      "id": "issue-1415-shared-speech",
+      "status": "reviewed",
+      "owner": "shared-speech:source-review",
+      "reason": "Speech Settings reports synthesis/output failures through the existing public notification service on both hosts. No new native application capability is admitted by this import.",
+      "apps": [
+        {
+          "id": "settings-speech",
+          "migrationType": "shared-speech-failure-reporting",
+          "sources": [
+            {
+              "path": "apps/settings-speech/view.ts",
+              "beforeSha256": "50c81204ce73c973b144332ea5830cef4adf32c6e8136f44af38c66c38d28519",
+              "afterSha256": "7fe789a85cce442a8dbb5c825097ebd070acca31d3fc84df2649c3eda48faf67"
+            }
+          ],
+          "evidence": {
+            "added": [
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/settings-speech/view.ts",
+                "target": "sdk/system/notify.ts",
+                "expression": ""
+              }
+            ],
+            "removed": []
+          },
+          "typeOnlyEdges": {
+            "before": 2,
+            "after": 2
           }
         }
       ]

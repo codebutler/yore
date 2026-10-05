@@ -209,7 +209,7 @@ gpuTest(
         })
         .onCompletionChange((open) => completionChanges.push(open));
       await tick();
-      host.host.renderer.textInput({ type: "text", text: "Con" });
+      host.host.renderer.textInput({ type: "text", text: "Cn" });
       await tick();
       expect(completionChanges).toEqual([true]);
       if (process.env.YORE_TEXT_SCREENSHOT)
@@ -219,7 +219,7 @@ gpuTest(
       expect(submitted).toEqual([source]);
       expect(completionChanges).toEqual([true, false]);
       editor.undo();
-      expect(editor.getValue()).toBe("Con");
+      expect(editor.getValue()).toBe("Cn");
       const foldSource = "class C {\n  method() {\n    value\n  }\n}";
       editor
         .commandLine(false)

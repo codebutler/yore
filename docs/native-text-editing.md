@@ -959,3 +959,19 @@ The full suite passed 6573 tests, 24 conditional skips and 88830 assertions befo
 the last DOM hit-route correction. That correction was verified through actual
 browser pointer input and complete screenshot inspection; final lint, format and
 typecheck pass.
+
+### Abbreviated completion matching
+
+Shared completion filtering now accepts identifier subsequences, prioritizing
+prefixes and contiguous/word-boundary matches. Known-good browser inspection
+confirms `Col` offers Color then Console; the changed renderer offers the same
+list. Tests cover `Cn` → Console and `view.gBC` → getBackgroundColor while retaining
+member resolution and atomic additional-import undo. The native fixture accepts
+Cn as Console and undoes to Cn (109 assertions). Complete before/after browser
+images exposed an undefined selected-row color variable; the corrected theme
+color was captured and inspected. The full suite passes 6574 tests with 24
+conditional skips and 88834 assertions; lint, format and typecheck pass for this
+increment. This does not prove identical ranking for every CodeMirror fuzzy case.
+Additional edits still resolve authored line/column coordinates against the live
+document, as the old implementation did; safe retained mapping/freshness remains
+the next completion task before declaring full completion parity.

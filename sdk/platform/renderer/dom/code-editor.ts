@@ -1394,7 +1394,8 @@ export class CodeEditorSurface {
             padding: "3px 6px",
             cursor: "default",
             whiteSpace: "pre",
-            background: index === completion.selected ? "var(--bg-selected)" : "transparent",
+            background:
+              index === completion.selected ? "rgb(var(--c-accent) / .25)" : "transparent",
           });
           row.addEventListener("click", () =>
             this.#apply({ type: "completion", action: "accept", index }),

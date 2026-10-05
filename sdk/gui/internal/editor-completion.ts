@@ -9,6 +9,7 @@ import {
   completionSymbolsAt,
 } from "../../platform/renderer/code-editor-completion.ts";
 import { inLiteralOrComment } from "../../platform/renderer/code-editor-expression.ts";
+import { completionMatch } from "./editor-completion-match.ts";
 
 export type CompletionOption = CodeEditorCompletionSymbol | CodeEditorCompletionMember;
 export interface EditorCompletion {
@@ -46,12 +47,10 @@ export function editorCompletion(
     candidates = completionSymbolsAt(scope, line);
     query = word ?? "";
   }
-  const lower = query.toLowerCase();
   const options = candidates
-    .filter((option) => option.name.toLowerCase().startsWith(lower))
-    .sort((a, b) => {
-      const exactCase = Number(b.name.startsWith(query)) - Number(a.name.startsWith(query));
-      return exactCase || a.name.localeCompare(b.name);
-    });
+    .map((option) => ({ option, score: completionMatch(option.name, query) }))
+    .filter((item): item is { option: CompletionOption; score: number } => item.score !== null)
+    .sort((a, b) => b.score - a.score || a.option.name.localeCompare(b.option.name))
+    .map((item) => item.option);
   return options.length ? { from: at - query.length, to: at, options, selected: 0 } : null;
 }

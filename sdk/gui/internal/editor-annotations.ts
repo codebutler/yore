@@ -24,6 +24,18 @@ export function projectEditingOffset(offset: number, preedit: PreeditProjection 
 /** Retained language-service results follow transactions until the app supplies
  * a new result. A document projection with the same arrays is not a new result. */
 export class EditorAnnotations {
+  #diagnostics: { from: number; to: number; message: string; severity: string }[] = [];
+  diagnosticAt(offset: number): { offset: number; text: string } | null {
+    const found = this.#diagnostics.filter((item) =>
+      item.from === item.to ? offset === item.from : offset >= item.from && offset < item.to,
+    );
+    return found.length
+      ? {
+          offset: Math.min(...found.map((item) => item.from)),
+          text: found.map((item) => `${item.severity}: ${item.message}`).join("\n"),
+        }
+      : null;
+  }
   #source: CodeEditorState | undefined;
   #groups = new Map<Field, readonly TextRangeState[]>();
   #hints: readonly EditorInlineHint[] = [];
@@ -31,6 +43,26 @@ export class EditorAnnotations {
   revision = 0;
 
   update(document: string, code: CodeEditorState | undefined): void {
+    if (this.#source?.diagnostics !== code?.diagnostics) {
+      const lines = document.split("\n");
+      const starts: number[] = [];
+      let at = 0;
+      for (const line of lines) {
+        starts.push(at);
+        at += line.length + 1;
+      }
+      this.#diagnostics = (code?.diagnostics ?? []).map((item) => {
+        const row = Math.max(0, Math.min(lines.length - 1, Math.floor(item.line) - 1));
+        const length =
+          lines[row].length - (row < lines.length - 1 && lines[row].endsWith("\r") ? 1 : 0);
+        const from = starts[row] + Math.max(0, Math.min(length, (item.col ?? 1) - 1));
+        const to = Math.max(
+          from,
+          starts[row] + Math.max(0, Math.min(length, (item.endCol ?? length + 1) - 1)),
+        );
+        return { from, to, message: item.message, severity: item.severity };
+      });
+    }
     for (const field of fields) {
       if (this.#source?.[field] === code?.[field]) continue;
       this.#groups.set(
@@ -69,6 +101,11 @@ export class EditorAnnotations {
   }
 
   map(map: (offset: number) => number): void {
+    this.#diagnostics = this.#diagnostics.flatMap((item) => {
+      const from = map(item.from),
+        to = map(item.to);
+      return item.to > item.from && to <= from ? [] : [{ ...item, from, to }];
+    });
     for (const [field, ranges] of this.#groups)
       this.#groups.set(
         field,

@@ -190,7 +190,8 @@ export class SkiaEditorSurface {
     this.#hoverTimer = null;
     this.#hoverOffset = offset;
     if (offset === null) {
-      if (this.#presentation?.hover) this.apply({ type: "hover", offset: null });
+      if (this.#presentation?.hover || this.#presentation?.dataTip)
+        this.apply({ type: "hover", offset: null });
     } else
       this.#hoverTimer = setTimeout(() => {
         this.#hoverTimer = null;

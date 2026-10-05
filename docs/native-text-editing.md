@@ -929,3 +929,19 @@ with one selected match. Both complete screenshots were inspected. All four
 gates pass for this unit: 6571 tests, 24 conditional skips, zero failures, 88822
 assertions. This establishes off-thread matching/cancellation, not large-result
 serialization or rendering budgets; those remain part of the performance work.
+
+### Diagnostic message hover
+
+Diagnostic messages now retain mapped UTF-16 ranges independently of debugger
+data tips. Hovering an affected range displays overlapping messages with severity
+labels using the existing host popup projection. Editing, composition, selection,
+focus loss and pointer leave dismiss stale messages. Model checks cover CRLF,
+mapping through edits and overlapping diagnostics (31 tests, 166 assertions).
+Browser pointer hover and the known-good tooltip were captured and inspected;
+the native root pointer route verifies transformed hit-testing, the hover timer,
+popup rendering and dismissal (108 assertions, complete Metal image inspected).
+The four gates pass: 6572 tests, 24 conditional skips, zero failures, 88827
+assertions. The known-good comparison still shows a missing diagnostic gutter
+indicator, and simultaneous debugger-tip/diagnostic presentation needs a policy
+that keeps both available. Those remain open parity work; this checkpoint adds
+message access without claiming complete diagnostic parity.

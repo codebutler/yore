@@ -656,6 +656,39 @@ gpuTest(
         clipboard.mockRestore();
       }
       editor
+        .doc("var value = unknown")
+        .dataTips(false)
+        .dataTip(null)
+        .diagnostics([
+          { line: 1, col: 13, endCol: 20, severity: "error", message: "Unknown variable: unknown" },
+          { line: 1, col: 13, endCol: 20, severity: "warning", message: "Declare it before use" },
+        ]);
+      editor.setSelection({ line: 1, col: 15 });
+      await tick();
+      const diagnosticCaret = editor.caretBounds()!;
+      root.pointer({
+        type: "move",
+        x: diagnosticCaret.left + 2,
+        y: (diagnosticCaret.top + diagnosticCaret.bottom) / 2,
+        pointerId: 77,
+      });
+      await Bun.sleep(220);
+      await tick();
+      const diagnosticView = host.host.renderer
+        .tree(win.frameId())
+        .editor(editor.id)
+        .apply({ type: "read" });
+      expect(diagnosticView.dataTip?.text).toBe(
+        "error: Unknown variable: unknown\nwarning: Declare it before use",
+      );
+      if (process.env.YORE_TEXT_SCREENSHOT)
+        await Bun.write(`${process.env.YORE_TEXT_SCREENSHOT}.diagnostic.png`, await capture());
+      root.pointer({ type: "move", x: 0, y: 0, pointerId: 77 });
+      expect(
+        host.host.renderer.tree(win.frameId()).editor(editor.id).apply({ type: "read" }).dataTip,
+      ).toBeNull();
+      editor
+        .diagnostics([])
         .lineWrap(false)
         .doc(
           Array.from({ length: 100 }, (_, i) => `debugger line ${i + 1} ${"x".repeat(200)}`).join(

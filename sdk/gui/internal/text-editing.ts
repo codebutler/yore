@@ -117,6 +117,7 @@ export class TextEditingSession {
   #executionReveal: { revision: number; offset: number } | null = null;
   #executionRevealRevision = 0;
   #searchRevealRevision = 0;
+  #diagnosticHoverOffset: number | null = null;
   #preferredVisualX: readonly number[] | null = null;
   #dragAnchor: number | null = null;
   #dragRectangle = false;
@@ -484,6 +485,7 @@ export class TextEditingSession {
     switch (input.type) {
       case "hover": {
         this.#hover = null;
+        this.#diagnosticHoverOffset = this.#preedit ? null : input.offset;
         if (constraints.codeState?.dataTips && input.offset !== null && !this.#preedit) {
           const at = Math.max(0, Math.min(this.#document.length, input.offset));
           const start = at === 0 ? 0 : this.#document.lastIndexOf("\n", at - 1) + 1;
@@ -1201,6 +1203,16 @@ export class TextEditingSession {
     const changed = before !== this.#document;
     if (
       changed ||
+      this.#preedit ||
+      input.type === "key" ||
+      input.type === "select" ||
+      input.type === "select-ranges" ||
+      (input.type === "pointer" && input.phase === "down") ||
+      (input.type === "focus" && !input.focused)
+    )
+      this.#diagnosticHoverOffset = null;
+    if (
+      changed ||
       !constraints.codeState?.dataTips ||
       this.#preedit ||
       input.type === "key" ||
@@ -1345,6 +1357,10 @@ export class TextEditingSession {
       this.#collaboration?.publish(this.#buffer.selections, this.#buffer.primarySelection);
     const signature = constraints.codeState?.signatureHelp;
     const dataTip = constraints.codeState?.dataTip;
+    const diagnostic =
+      this.#diagnosticHoverOffset === null
+        ? null
+        : this.#annotations.diagnosticAt(this.#diagnosticHoverOffset);
     const nextBreakpoints = this.#lineMarkers.breakpointLines(this.#document);
     return {
       hover: this.#hover
@@ -1361,7 +1377,9 @@ export class TextEditingSession {
         dataTip.line === this.#hover.line &&
         dataTip.col === this.#hover.col
           ? { ...dataTip, offset: this.#hover.offset }
-          : null,
+          : diagnostic
+            ? { ...diagnostic, ...editingPosition(this.#document, diagnostic.offset) }
+            : null,
       lineMarkers: this.#lineMarkers.markers.map((marker) => ({
         ...marker,
         from: projectEditingOffset(marker.from, projection),

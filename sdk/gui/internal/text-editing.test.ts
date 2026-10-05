@@ -7,6 +7,29 @@ import { CodeEditor } from "./widgets/code-editor.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
 
+test("diagnostic hover reports overlapping messages without debugger tips and tracks committed edits", () => {
+  const session = new TextEditingSession("head\r\nvalue\r\n");
+  const codeState = new CodeEditor().diagnostics([
+    { line: 2, col: 1, endCol: 6, severity: "error", message: "Unknown value" },
+    { line: 2, col: 2, endCol: 4, severity: "warning", message: "Check spelling" },
+  ]).state.content.codeEditor!;
+  const apply = (input: EditingInput) => session.apply({ input }, false, { code: true, codeState });
+  expect(apply({ type: "hover", offset: 7 }).dataTip).toMatchObject({
+    offset: 6,
+    text: "error: Unknown value\nwarning: Check spelling",
+    line: 2,
+    col: 1,
+  });
+  expect(apply({ type: "hover", offset: 11 }).dataTip).toBeNull();
+  apply({ type: "select", anchor: 0, focus: 0 });
+  apply({ type: "text", text: "prefix\n" });
+  expect(apply({ type: "hover", offset: 14 }).dataTip).toMatchObject({ offset: 13, line: 3 });
+  expect(apply({ type: "hover", offset: null }).dataTip).toBeNull();
+  apply({ type: "hover", offset: 14 });
+  expect(apply({ type: "preedit", text: "仮", start: 1, length: 0 }).dataTip).toBeNull();
+  session.dispose();
+});
+
 test("execution navigation is retained once per authored change without moving selection or history", () => {
   const session = new TextEditingSession("one\r\ntwo\r\nthree");
   let codeState = new CodeEditor().state.content.codeEditor!;

@@ -52,8 +52,16 @@ export interface TerminalKey {
   readonly composing: boolean;
 }
 
+export interface TerminalSearchResult {
+  readonly query: string;
+  readonly current: number;
+  readonly total: number;
+  readonly searching: boolean;
+}
+
 export type TerminalSurfaceAction =
   | { readonly type: "write"; readonly bytes: Uint8Array }
+  | { readonly type: "search"; readonly query: string; readonly direction: -1 | 0 | 1 }
   | { readonly type: "fit" }
   | { readonly type: "focus" }
   | { readonly type: "read-marks" }

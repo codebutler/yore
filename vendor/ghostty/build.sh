@@ -2,7 +2,7 @@
 # Source-only build: no ghostty-web npm package, no bundled prebuilt engine.
 set -euo pipefail
 DEST="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-GHOSTTY_WEB_REF=9cd305210e1bfba3471d63a3d25972a00a604d82
+GHOSTTY_WEB_REF=66f2f246538a46c379c017d99b46ac98acae5296
 GHOSTTY_REF=637f8efe3a25239a18d2c83f6db3fcfe2f999be5
 GHOSTTY_UPSTREAM_REF=35a81a980bb9fce09a1ea762a68b55f8eb3477ed
 

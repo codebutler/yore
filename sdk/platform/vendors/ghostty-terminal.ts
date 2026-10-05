@@ -58,6 +58,13 @@ import { currentTheme, onThemeChange } from "./terminal-theme.ts";
 import { keySampleFrom, type KeySample } from "../renderer/dom/dom.ts";
 import type { TerminalRenderer, PromptMark } from "./term/renderer-types.ts";
 import { ScrollbackViewport } from "./term/scrollback-viewport.ts";
+import { watchSelectionPaint } from "./term/selection-debug.ts";
+
+import {
+  ScrollbackSearch,
+  type SearchBuffer,
+  type SearchResult,
+} from "./term/scrollback-search.ts";
 
 const enc = new TextEncoder();
 
@@ -67,7 +74,7 @@ type GhosttyTheme = Record<string, string | undefined>;
 interface GhosttyDisposable {
   dispose(): void;
 }
-interface GhosttyBuffer {
+interface GhosttyBuffer extends SearchBuffer {
   cursorY: number;
   type: string;
 }
@@ -94,7 +101,10 @@ interface GhosttyTerminal {
   getScrollbackLength(): number;
   getViewportY(): number;
   scrollToLine(n: number): void;
+  select(column: number, row: number, length: number): void;
+  clearSelection(): void;
   onScroll(cb: () => void): GhosttyDisposable;
+  onRender(cb: () => void): GhosttyDisposable;
 }
 interface GhosttyFitAddon {
   fit(): void;
@@ -128,6 +138,7 @@ interface GhosttyTerminalCtor {
     theme: GhosttyTheme;
     scrollback: number;
     scrollbar: boolean;
+    preserveScrollOnWrite: boolean;
   }): GhosttyTerminal;
 }
 interface GhosttyFitAddonCtor {
@@ -152,6 +163,7 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
     theme: initialTheme,
     scrollback: 2000,
     scrollbar: false,
+    preserveScrollOnWrite: true,
   });
 
   // Native libghostty owns OSC colors and query replies. Updating defaults
@@ -214,6 +226,20 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
     return hostCellFit(scrollback.surface, metrics);
   };
 
+  let offSelectionDebug = () => {};
+  const searchCbs = new Set<(result: SearchResult) => void>();
+  const search = new ScrollbackSearch({
+    buffer: () => term.buffer?.active ?? { length: 0, getLine: () => undefined },
+    cols: () => term.cols,
+    top: () => term.getScrollbackLength() - term.getViewportY(),
+    select: (match) => term.select(match.column, match.row, match.length),
+    clear: () => term.clearSelection(),
+    reveal: (row) => term.scrollToLine(Math.max(0, term.getScrollbackLength() - row)),
+    result: (result) => {
+      for (const cb of searchCbs) cb(result);
+    },
+  });
+
   const dataCbs = new Set<(b: Uint8Array) => void>();
   const resizeCbs = new Set<(e: { cols: number; rows: number }) => void>();
   const titleCbs = new Set<(title: string) => void>();
@@ -271,6 +297,7 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
 
   term.onData((s: string) => emitData(enc.encode(s)));
   term.onResize(({ cols, rows }: { cols: number; rows: number }) => {
+    search.invalidate();
     fillHostCanvas(host);
     fire(resizeCbs, { cols, rows });
   });
@@ -360,6 +387,7 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
       if (bytes.length === 0) return; // ghostty's ring buffer faults on len-0 writes
       scanOsc(bytes);
       term.write(convertEol(bytes)); // synchronous — wasm parses before return
+      search.invalidate();
       flushMarks();
       scrollback?.sync();
     },
@@ -382,6 +410,7 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
       el.append(scrollback.element);
       scrollback.layout();
       term.open(scrollback.surface);
+      offSelectionDebug = watchSelectionPaint(scrollback.surface, (cb) => term.onRender(cb));
       // Listen only on the terminal surface: native scrollbar clicks must
       // never become DEC mouse reports or terminal selection gestures.
       scrollback.surface.addEventListener("mousedown", onMouseDown, true);
@@ -403,6 +432,8 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
     focus: () => term.focus(),
     onTitle: subscribe(titleCbs),
     onBell: subscribe(bellCbs),
+    search: (query, direction) => search.search(query, direction),
+    onSearchChange: subscribe(searchCbs),
     onCwd: subscribe(cwdCbs),
     onClipboard: subscribe(clipboardCbs),
     onNotify: subscribe(notifyCbs),
@@ -440,6 +471,8 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
       term.scrollToLine(Math.max(0, Math.min(sb, sb - line)));
     },
     dispose: () => {
+      search.dispose();
+      offSelectionDebug();
       offTheme();
       offScroll.dispose();
       document.removeEventListener("mouseup", onMouseUp, true);

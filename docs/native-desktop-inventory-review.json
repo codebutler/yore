@@ -13,7 +13,7 @@
   },
   "summary": {
     "review": "DOM backend source boundary and retained foundation deltas",
-    "exactAppDeltas": 10,
+    "exactAppDeltas": 11,
     "unexpectedDeltas": 0,
     "migrationTypes": [
       {
@@ -48,6 +48,13 @@
         "count": 1,
         "apps": [
           "amp"
+        ]
+      },
+      {
+        "type": "terminal-scrollback-search",
+        "count": 1,
+        "apps": [
+          "terminal"
         ]
       }
     ],
@@ -500,6 +507,48 @@
           "typeOnlyEdges": {
             "before": 14,
             "after": 14
+          }
+        }
+      ]
+    },
+    {
+      "id": "terminal-scrollback-search",
+      "status": "reviewed",
+      "owner": "terminal:source-review",
+      "reason": "The terminal driver composes a per-tab Find bar using existing public toolkit and signal modules. The two new graph edges are from apps/terminal/find.ts to those existing shared modules. Buffer search remains a renderer capability; this does not admit native Terminal support.",
+      "apps": [
+        {
+          "id": "terminal",
+          "migrationType": "terminal-scrollback-search",
+          "sources": [
+            {
+              "path": "apps/terminal/terminal-window.ts",
+              "beforeSha256": "4e255d7db0beef30b8d03bb1fb2adae128ab4e686f8487553605a91ce1cf2873",
+              "afterSha256": "16b10cbca00a76c687903e4fe5e246e81b7c6cefa148607924009b386880c196"
+            }
+          ],
+          "evidence": {
+            "added": [
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/terminal/find.ts",
+                "target": "sdk/std/signal.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "toolkit export barrel",
+                "path": "apps/terminal/find.ts",
+                "target": "sdk/gui/toolkit.ts",
+                "expression": ""
+              }
+            ],
+            "removed": []
+          },
+          "typeOnlyEdges": {
+            "before": 3,
+            "after": 3
           }
         }
       ]

@@ -1,4 +1,4 @@
-# Gecko refresh and Mozilla rebase
+# Gecko refresh and Puter upstream updates
 
 This work updates the community Firefox-in-Wasm port used by Surf. The
 `codebutler/firefox-wasm` repository is a downstream embedding fork; it did
@@ -13,7 +13,9 @@ not originate the Wasm port.
 | Historical first engine build wrapper       | `codebutler/firefox-wasm@825e8421529209e1f3d25780fba7c4b5e0f459c5` |
 | First compiled candidate wrapper            | `codebutler/firefox-wasm@fa616f352e2dc8066186c6df17f22f257ecafe2b` |
 | Verified dropdown candidate wrapper                  | `codebutler/firefox-wasm@453416e089de1448d00d159917689d0f4c47084f` |
-| Pinned Gecko port                           | `HeyPuter/firefox@2e1e835a5da5907e5ceef19aade58a7493f1e34d`        |
+| Previous dropdown candidate engine         | `HeyPuter/firefox@2e1e835a5da5907e5ceef19aade58a7493f1e34d`        |
+| Verified Puter/theme wrapper | `codebutler/firefox-wasm@19cd3225dc31a3b12178ab05ddfb39b477d24d1a` |
+| Puter/theme candidate engine | `HeyPuter/firefox@f08e4aa189eb02015568aea1085dab77a187c330` |
 | Port's Mozilla merge base                   | `74aa8fda9fcb80ec2e5ee699774f2ae216154ba4`                         |
 | Mozilla Firefox 157.0 release               | `mozilla-firefox/firefox@fdd757a2e09c9471cddf383e64e631e4ce178499` |
 
@@ -24,27 +26,143 @@ update Mozilla. The candidate retains Surf's custom TCP transport, popup,
 context menu and new-window hooks; community patches redirecting all new
 windows into the current docshell were excluded.
 
+## Tracking Puter upstream
+
+The update target is **HeyPuter**, the continuation of the MercuryWorkshop
+port. Direct Mozilla rebases are outside the current plan. Track both
+[`HeyPuter/firefox-wasm`](https://github.com/HeyPuter/firefox-wasm) and
+[`HeyPuter/firefox`](https://github.com/HeyPuter/firefox), including newer
+engine commits before the wrapper adopts them.
+
+The October 5 upstream check found:
+
+| Source | Current upstream revision | Downstream action |
+| --- | --- | --- |
+| Puter wrapper `master` | `bc69aaa5e2c5388bcf93a43b975b490bb940f4c0` | Already an ancestor of the merged refresh; no wrapper merge needed |
+| Puter engine `main` | `f08e4aa189eb02015568aea1085dab77a187c330` | Four commits beyond the verified `2e1e835` pin; rebuild and validate |
+
+Puter's wrapper still pins `2e1e835`, so updating to engine `main` goes beyond
+its currently selected wrapper/engine combination. The newer engine adds a
+conditional single-thread scheduler and JIT GC/recursion fixes. Surf keeps
+its existing pthread configuration. The patch replay preserves Puter's GC
+fixes together with the community shared-function JIT, host-calibrated stack
+limits, and suspend-to-interpreter behavior. WebGL source patches apply
+unchanged. See the downstream source repository's `patches/README.md` for the
+conflict resolutions.
+
+The refresh is merged in
+[pc #1398](https://github.com/codebutler/pc/pull/1398) and
+[firefox-wasm #1](https://github.com/codebutler/firefox-wasm/pull/1).
+The previous dropdown artifact remains the before/upgrade reference for the
+Puter and theme candidate below.
+
+The expanded probe passes **36/36** checks on the previous optimized candidate
+with JIT [enabled](puter-sync-baseline-webgl-first.json) and
+[disabled](puter-sync-baseline-webgl-first-nojit.json). This adds 20,000-level
+recursion, 72,000 allocated objects, six same-source functions, and 144 type
+changes to the existing interaction checks. These are baseline results, not
+verification of the new engine.
+
+[The Puter engine update](https://github.com/codebutler/firefox-wasm/pull/2)
+completed engine compilation in [the full build](https://github.com/codebutler/firefox-wasm/actions/runs/37315308856)
+before that run was superseded. The successful
+[optimized theme-aware wrapper build](https://github.com/codebutler/firefox-wasm/actions/runs/37324148222)
+at `19cd3225dc31a3b12178ab05ddfb39b477d24d1a` reused that verified engine cache.
+
+## YoreUI form defaults
+
+Surf supplies Gecko with default control styles from the shared
+`sdk/platform/theme-palette.ts` palette. The selected accent determines borders,
+focus rings, checked states, range/progress fills, tinted surfaces, and native
+selection colors. Accent changes and the host's light/dark preference update
+existing pages and open dropdowns. Each engine owns and disposes its theme
+subscriptions.
+
+The downstream wrapper's `setTheme()` registers content styles at the
+user-agent cascade origin and styles the privileged select document separately.
+Page-authored CSS retains precedence. Native controls remain native DOM
+elements, preserving values, selection, validation, form submission, keyboard
+input, and accessibility. The local VT323 font is passed as a data URL, so the
+guest does not fetch a font through its network connection. Older discs without
+the theme API keep working with their existing defaults.
+
+The form fixture and `GECKO_PROBE_THEME=1` checks cover default and authored
+controls, iframe/shadow content, live light-blue → light-green → dark-purple
+changes, focus/value/selection preservation, an open dropdown changing accent,
+native listbox selection colors, checkbox input, and form submission. Use
+`GECKO_PROBE_THEME=baseline` to capture the old appearance without requiring the
+new API. The checks also inspect the real popup document: default options use
+VT323, while an authored serif font and pink option background survive.
+
+The dropdown arrow belongs on `select::picker-icon`: putting it on the select
+background makes Mozilla disable its author-option styling path. The popup
+font selector must also outrank Mozilla's native `#ContentSelectDropdown >
+menupopup` system-font reset while remaining below inline author styles.
+
+This changes control appearance and preserves existing behavior. It does not
+add the browser UI bridges for date, file, or color pickers; the date editor is
+blank in both the reference and candidate builds.
+
+## Puter and theme candidate verification
+
+[Optimized build 37324148222](https://github.com/codebutler/firefox-wasm/actions/runs/37324148222)
+and [packaging run 37327711100](https://github.com/codebutler/pc/actions/runs/37327711100)
+succeeded. The [candidate release](https://github.com/codebutler/firefox-wasm/releases/tag/surf-gecko-candidate-19cd322)
+and [pointer](candidate-19cd322.json) identify wrapper
+`19cd3225dc31a3b12178ab05ddfb39b477d24d1a` and Puter engine
+`f08e4aa189eb02015568aea1085dab77a187c330`. The published ISO is
+48,300,032 bytes, SHA256
+`0cea93bc6d024b6bb5e732dd2b16cd55fa579567a38d72cf426822cff086e02b`.
+It was downloaded and independently hash-verified before testing.
+
+All **222/222** assertions pass at pc
+`f326789b7d541c6d9eb34538cb2a5d997d3627b2`, with GL and chrome tracing disabled.
+
+| Case | Assertions passed | Report |
+| --- | ---: | --- |
+| webgl-first | 57/57 | [Report](candidate-19cd322-webgl-first.json) |
+| webgl2-first | 55/55 | [Report](candidate-19cd322-webgl2-first.json) |
+| webgl-first-nojit | 55/55 | [Report](candidate-19cd322-webgl-first-nojit.json) |
+| webgl2-first-nojit | 55/55 | [Report](candidate-19cd322-webgl2-first-nojit.json) |
+
+The first case upgrades the previous optimized dropdown candidate in the same
+page. Each case exercises WebGL readback and displayed colors, native dropdown
+interaction, deep recursion and allocation/type changes, navigation, history,
+dialogs, child windows, and the theme checks above. Allocation churn does not
+establish that a compacting GC ran.
+
+[HTTPS and animation checks](candidate-19cd322-network.json) use the same
+published ISO at pc `31ccb23bc73d376c4e2a348ebcbef783204a2d52`, before the final
+popup-font selector and assertion change. Example.com and the official WebGL
+1/2 demonstrations render through the normal relay. Successive frames differ
+at 1,448/1,420 and 7,567/7,531 pixels respectively within the 21,000-pixel demo
+canvas regions. Before/after controls, popup fonts and author styling, WebGL
+colors, and animated demo screenshots were visually reviewed. Screenshot
+links are attached to [pc #1401](https://github.com/codebutler/pc/pull/1401).
+
+This candidate is verified for review. The live disc-8 channel has not been
+promoted. Existing missing non-Latin glyphs and date/picker UI limitations
+remain outside this update.
+
 ## Updating the port again
 
-There are two independently pinned sources. A community wrapper update can
-change the embedder and its maintained engine patches while keeping the same
-Mozilla base. A Mozilla update changes the underlying engine and needs a port
-rebase as well.
-
-1. Compare the maintained wrapper continuation with the downstream fork. Merge
-   the applicable changes into `codebutler/firefox-wasm`, preserving Surf's
-   transport and embedding callbacks. Review new-window policy explicitly:
-   Surf owns those windows.
-2. If changing `FIREFOX_REF`, first assess the port delta against the selected
-   Mozilla revision, then adapt and compile the engine patch series. The
-   Firefox 157 trial below is the starting point for that work.
+1. Compare Puter's wrapper and engine tips with the downstream source pins.
+   Merge applicable wrapper changes into `codebutler/firefox-wasm`, preserving
+   Surf's transport and embedding callbacks. Review new-window policy
+   explicitly: Surf owns those windows.
+2. When changing `FIREFOX_REF`, replay the maintained patch series against
+   the selected Puter engine commit. Review overlaps with community patches
+   and verify that the complete series reverses to the pristine new pin.
+   A clean source merge alone does not establish runtime compatibility.
 3. Build a candidate on Linux with full source provenance. Engine cache hits
    must restore the verified patch series into the fresh source checkout:
    cached headers contain symlinks to that source. An embedder-only change can
-   reuse the engine, but an engine patch change needs a new engine build.
+   reuse the engine; an engine pin or patch change needs a new engine build.
 4. Package and test the exact ISO in Surf in both WebGL creation orders, with
    JIT enabled and disabled. Compare displayed pixels as well as readback,
    and exercise input, history, resizing, host chrome, and the TCP transport.
+   Include deep recursion and shared-function allocation/type-change checks
+   when updating the JIT. Allocation churn does not prove compacting GC ran.
 5. Promote that same verified ISO through the serialized channel workflow.
    Keep its previous pointer as the rollback target.
 
@@ -328,7 +446,7 @@ Set `GECKO_PROBE_UPGRADE_FROM` to the previous pointer file and
 close Surf, replace the installed disc, and test the new engine in the same
 page. This deliberately retains the old module cache.
 
-## Mozilla 157 merge trial
+## Historical Mozilla 157 merge trial
 
 [firefox-157-merge.json](firefox-157-merge.json) records the three-way merge of
 each of the port's 233 changed files against the exact Mozilla release above.
@@ -351,10 +469,10 @@ changes must be mapped to Mozilla's replacements; dropping them would silently
 remove rendering/build adaptations. The newer community JIT patches must then
 be ported on top and compiled against the changed SpiderMonkey interfaces.
 
-A direct pin bump is not viable. The next Mozilla phase must resolve these
-changes by subsystem, regenerate affected vendor checksums, then perform a
-Linux configure/build and the same Surf runtime matrix. The merge trial has
-not reached configure or compilation.
+This trial is retained as historical research, not the active update plan.
+A future direct Mozilla rebase would need to resolve these changes by
+subsystem, regenerate affected vendor checksums, then perform a Linux build
+and the Surf runtime matrix. The trial did not reach configure or compilation.
 
 ## Candidate build and promotion
 
@@ -406,5 +524,5 @@ and exposed unrelated test contamination; the isolated run covers those same
 tests successfully.
 
 No candidate has been promoted by this work. The live channel is unchanged.
-The Mozilla 157 rebase remains a separate source-porting task; this verified
-candidate still runs the pinned Mozilla 153.0a1 engine.
+The active update target is Puter upstream. The historical verified candidate
+still runs Mozilla 153.0a1; following Puter does not imply a newer Mozilla release.

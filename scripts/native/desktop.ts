@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import type { DesktopObstacleRect } from "../../sdk/platform/desktop-obstacles.ts";
 // Native host capabilities for the one shared shell boot. Application source
 // and assets load directly from this checkout; there is no app bundle here.
 import type { SessionAction } from "../../sdk/platform/session.ts";
@@ -9,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import type { UiEnvironmentServices } from "../../sdk/platform/ui-environment.ts";
 import type { SkiaDesktopEnvironment } from "../../sdk/platform/renderer/skia-desktop-environment.ts";
 import type { ControlBounds } from "../../sdk/platform/display.ts";
-import type { KeySample } from "../../sdk/platform/input.ts";
+import type { KeySample, ScreensaverPointerActivity } from "../../sdk/platform/input.ts";
 import type { NativeSkiaStatus, NativeSkiaWindow } from "../../sdk/platform/native/skia/ffi.ts";
 import { serialize, deserialize } from "node:v8";
 import type { IdentityPersistence } from "../../sdk/system/identity/internal/identity-persistence.ts";
@@ -638,6 +639,9 @@ export async function startNativeDesktop(options: {
     const activityObservers = new Set<() => void>();
     const idleObservers = new Set<() => void>();
     const awarenessObservers = new Set<() => void>();
+    const saverPointers = new Set<ScreensaverPointerActivity>();
+    const pointerShields = new Set<() => boolean>();
+    let previousPointer: { x: number; y: number } | null = null;
     let hidden = renderer.window.poll().hidden;
     cleanups.push(
       bindLifecycleHost({
@@ -658,6 +662,18 @@ export async function startNativeDesktop(options: {
     );
     cleanups.push(
       bindInputObservers({
+        onScreensaverPointerActivity(handlers) {
+          saverPointers.add(handlers);
+          return () => {
+            saverPointers.delete(handlers);
+          };
+        },
+        onContextMenuShield(shouldBlock) {
+          pointerShields.add(shouldBlock);
+          return () => {
+            pointerShields.delete(shouldBlock);
+          };
+        },
         onUserActivity(callback) {
           activityObservers.add(callback);
           return () => {
@@ -696,6 +712,39 @@ export async function startNativeDesktop(options: {
         },
         // Native has no admitted pointer-lock/exclusive-input surface yet.
         isAppInputCaptured: () => false,
+      }),
+    );
+    const { bindDesktopObstacleHost } = await import("../../sdk/platform/desktop-obstacles.ts");
+    cleanups.push(
+      bindDesktopObstacleHost({
+        read(kinds) {
+          const result: DesktopObstacleRect[] = [];
+          for (const root of renderer.host.inputRoots.snapshot().roots) {
+            if (!root.current() || !root.measure().visible) continue;
+            const tree = renderer.host.renderer.tree(root.rootId);
+            if (root.role === "window" && kinds.includes("window"))
+              result.push({
+                id: `window:${root.rootId}`,
+                ...root.measure().rect,
+              });
+            tree.scene.walk((node) => {
+              const kind =
+                node.state.paint.recipe === "desktop-icon"
+                  ? "icon"
+                  : node.state.content.elementId === "yore-taskbar"
+                    ? "taskbar"
+                    : null;
+              if (!kind || !kinds.includes(kind)) return;
+              const rect = tree.rect(node.id);
+              if (rect.width > 0 && rect.height > 0)
+                result.push({ id: `${kind}:${node.id}`, ...rect });
+            });
+          }
+          return result;
+        },
+        punch() {
+          throw new Error("Native obstacle punching is not implemented");
+        },
       }),
     );
     const { bindClipboardHost } = await import("../../sdk/platform/clipboard.ts");
@@ -820,6 +869,10 @@ export async function startNativeDesktop(options: {
       for (const { values: v, text } of renderer.window.events()) {
         const kind = v[0];
         if (kind >= 13 && kind <= 16) {
+          if ([...pointerShields].some((block) => block())) {
+            externalDrop.cancel();
+            continue;
+          }
           externalDrop.event(kind, v[2], v[3], text);
           continue;
         }
@@ -848,6 +901,29 @@ export async function startNativeDesktop(options: {
           router.recoverGeometry(() => {});
           buttons = 0;
           continue;
+        }
+        if (kind >= 2 && kind <= 5) {
+          const shielded = [...pointerShields].some((block) => block());
+          const oldPointer = previousPointer;
+          if (kind !== 5) previousPointer = { x: v[2], y: v[3] };
+          const pointerObserversAtDispatch = [...saverPointers];
+          for (const observer of pointerObserversAtDispatch) {
+            if (!saverPointers.has(observer)) continue;
+            if (kind === 2)
+              observer.onMove(
+                oldPointer ? v[2] - oldPointer.x : 0,
+                oldPointer ? v[3] - oldPointer.y : 0,
+              );
+            else if (kind === 3 || kind === 5) observer.onPress();
+          }
+          if (shielded || [...pointerShields].some((block) => block())) {
+            if (buttons) {
+              router.recoverGeometry(() => {});
+              renderer.window.capture(false);
+            }
+            buttons = 0;
+            continue;
+          }
         }
         if (kind >= 2 && kind <= 4) {
           if (kind === 2 || kind === 3)
@@ -913,6 +989,7 @@ export async function startNativeDesktop(options: {
           for (const callback of keyObservers) callback(sample);
           if (!stopped) router.key({ ...mapped.value, composing: false }, admission);
         } else if (kind === 8 || kind === 9) {
+          if ([...pointerShields].some((block) => block())) continue;
           throw new Error("Native text event has no editing-session owner");
         }
         options.trace?.({

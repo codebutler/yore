@@ -22,18 +22,24 @@ if (!fixture) {
     if (exitCode !== 0) {
       throw new Error(`screensaver ownership fixture failed\n${stdout}\n${stderr}`);
     }
-    expect(`${stdout}\n${stderr}`).toContain("6 pass");
+    expect(`${stdout}\n${stderr}`).toContain("9 pass");
   });
 } else {
   const calls: string[] = [];
   let failStage: "menus" | "mode" | "property" | null = null;
+  let stopFailure: unknown = null;
   let replaceDuringMenus = false;
   let replaceOnActiveFalse = false;
   let replacementRun: Promise<void> | null = null;
   let pendingStart: { reject(error: unknown): void } | null = null;
 
   mock.module("../sdk/system/environment/internal/ui-environment.ts", () => ({
-    desktopEnvironment: () => ({ mount: () => void calls.push("mount-backdrop") }),
+    desktopEnvironment: () => ({
+      mount: () => {
+        calls.push("mount-backdrop");
+        return { dispose: () => void calls.push("dispose-backdrop") };
+      },
+    }),
   }));
   mock.module("../sdk/system/apps.ts", () => ({
     currentVisualId: () => null,
@@ -45,7 +51,10 @@ if (!fixture) {
         pendingStart = { reject };
       });
     },
-    stopApp: (id: string) => void calls.push(`stop-app:${id}`),
+    stopApp: (id: string) => {
+      calls.push(`stop-app:${id}`);
+      if (stopFailure) throw stopFailure;
+    },
   }));
   mock.module("../sdk/system/wallpaper/internal/canvas-grid.ts", () => ({
     enterSaverMode: () => {
@@ -71,19 +80,26 @@ if (!fixture) {
       },
     }),
   }));
-  mock.module("../sdk/gui/toolkit.ts", () => ({ ScreensaverBackdrop: class {} }));
+  mock.module("../sdk/gui/toolkit.ts", () => ({
+    ScreensaverBackdrop: class {},
+  }));
   mock.module("../sdk/gui/menu.ts", () => ({
     closeAllMenus: () => {
       calls.push("close-menus");
       if (replaceDuringMenus) {
         replaceDuringMenus = false;
-        replacementRun = runner.runSaver("replacement", { keyboard: keyboard("replacement") });
+        replacementRun = runner.runSaver("replacement", {
+          keyboard: keyboard("replacement"),
+        });
       }
       if (failStage === "menus") throw new Error("menus failed");
     },
   }));
   mock.module("../sdk/platform/input.ts", () => ({
-    onContextMenuShield: () => void calls.push("context-shield"),
+    onContextMenuShield: () => {
+      calls.push("context-shield");
+      return () => void calls.push("context-off");
+    },
     onScreensaverPointerActivity: () => {
       calls.push("pointer-on");
       return () => void calls.push("pointer-off");
@@ -113,6 +129,7 @@ if (!fixture) {
   beforeEach(() => {
     calls.length = 0;
     failStage = null;
+    stopFailure = null;
     replaceDuringMenus = false;
     replaceOnActiveFalse = false;
     replacementRun = null;
@@ -170,7 +187,9 @@ if (!fixture) {
     replaceOnActiveFalse = true;
 
     await expect(
-      runner.runSaver("rollback-original", { keyboard: keyboard("rollback-original") }),
+      runner.runSaver("rollback-original", {
+        keyboard: keyboard("rollback-original"),
+      }),
     ).rejects.toThrow("active property failed");
     await replacementRun;
 
@@ -190,7 +209,9 @@ if (!fixture) {
     expect(pendingStart).not.toBeNull();
 
     runner.stopSaver();
-    await runner.runSaver("start-replacement", { keyboard: keyboard("start-replacement") });
+    await runner.runSaver("start-replacement", {
+      keyboard: keyboard("start-replacement"),
+    });
     const replacementStopCount = calls.filter(
       (call) => call === "stop-app:start-replacement",
     ).length;
@@ -226,5 +247,56 @@ if (!fixture) {
     expect(calls.filter((call) => call.startsWith("start-app:"))).toEqual([
       "start-app:replacement",
     ]);
+  });
+  test("terminal disposal releases backdrop and guards, suppresses callbacks, and permits a fresh session", async () => {
+    runner.disposeScreensaverRunner();
+    calls.length = 0;
+    await runner.runSaver("session-one", {
+      keyboard: keyboard("session-one"),
+      onDismiss: () => calls.push("unexpected-dismiss"),
+    });
+    runner.disposeScreensaverRunner();
+    expect(runner.isSaverActive()).toBe(false);
+    expect(runner.isInputShielded()).toBe(false);
+    expect(calls).toContain("dispose-backdrop");
+    expect(calls).toContain("context-off");
+    expect(calls).toContain("pointer-off");
+    expect(calls).toContain("keyboard-off:session-one");
+    expect(calls).not.toContain("unexpected-dismiss");
+    const count = calls.length;
+    runner.disposeScreensaverRunner();
+    expect(calls).toHaveLength(count);
+    await runner.runSaver("session-two", { keyboard: keyboard("session-two") });
+    expect(runner.isSaverActive()).toBe(true);
+    expect(calls.filter((call) => call === "mount-backdrop")).toHaveLength(2);
+    runner.disposeScreensaverRunner();
+  });
+
+  test("disposal during menu setup prevents late takeover", async () => {
+    const pending = runner.runSaver("cancelled-setup", {
+      keyboard: keyboard("cancelled"),
+    });
+    runner.disposeScreensaverRunner();
+    await pending;
+    expect(runner.isSaverActive()).toBe(false);
+    expect(runner.isInputShielded()).toBe(false);
+    expect(calls).not.toContain("start-app:cancelled-setup");
+  });
+  test("terminal disposal attempts all owners when the visual stop fails", async () => {
+    await runner.runSaver("failing-stop", { keyboard: keyboard("failing-stop") });
+    stopFailure = new Error("stop failed");
+    expect(() => runner.disposeScreensaverRunner()).toThrow("Screensaver disposal failed");
+    expect(runner.isSaverActive()).toBe(false);
+    expect(runner.isInputShielded()).toBe(false);
+    for (const call of [
+      "shell:false",
+      "exit-mode",
+      "active:false",
+      "pointer-off",
+      "context-off",
+      "dispose-backdrop",
+      "keyboard-off:failing-stop",
+    ])
+      expect(calls).toContain(call);
   });
 }

@@ -1,3 +1,4 @@
+import type { DesktopObstacleKind } from "../../desktop-obstacles.ts";
 // Native desktop obstacle realization. Callers receive only stable geometry
 // and ids; selector and window mechanics stay inside the browser renderer.
 export interface ObstacleRect {
@@ -7,7 +8,11 @@ export interface ObstacleRect {
   readonly right: number;
   readonly bottom: number;
 }
-const DEFAULT_SELECTORS = [".yore-window:not(.minimized)", "#yore-taskbar", ".yore-desktop-icon"];
+const SELECTORS: Record<DesktopObstacleKind, string> = {
+  window: ".yore-window:not(.minimized)",
+  taskbar: "#yore-taskbar",
+  icon: ".yore-desktop-icon",
+};
 const ids = new WeakMap<Element, string>();
 let nextId = 1;
 function idFor(element: Element): string {
@@ -17,12 +22,10 @@ function idFor(element: Element): string {
   ids.set(element, id);
   return id;
 }
-export function desktopObstacleRects(
-  selectors: readonly string[] = DEFAULT_SELECTORS,
-): ObstacleRect[] {
+export function desktopObstacleRects(kinds: readonly DesktopObstacleKind[]): ObstacleRect[] {
   const result: ObstacleRect[] = [];
-  for (const selector of selectors)
-    for (const element of document.querySelectorAll(selector)) {
+  for (const kind of kinds)
+    for (const element of document.querySelectorAll(SELECTORS[kind])) {
       const bounds = element.getBoundingClientRect();
       if (bounds.width && bounds.height)
         result.push({

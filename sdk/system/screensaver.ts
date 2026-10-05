@@ -6,6 +6,7 @@
 import { eligibleSaverIds } from "./apps.ts";
 import {
   runSaver,
+  disposeScreensaverRunner,
   isSaverActive,
   isInputShielded,
   screensaverActive,
@@ -153,7 +154,13 @@ function startSaver(id: string, { isPreview = false } = {}): boolean {
   }
   dbg("startSaver: run", id, { isPreview });
   clearIdleTimer();
-  runSaver(id, { keyboard: pushHandler, isPreview, onDismiss: armIdleTimer });
+  void runSaver(id, {
+    keyboard: pushHandler,
+    isPreview,
+    onDismiss: armIdleTimer,
+  }).catch((error) => {
+    console.error("[screensaver] takeover failed", error);
+  });
   return true;
 }
 
@@ -184,6 +191,7 @@ function installIdleListeners() {
 // ── Public API ───────────────────────────────────────────────────────
 
 export function initScreensaver() {
+  state.timeoutSec = DEFAULT_TIMEOUT_SEC;
   state.enabled = defaultsEnabledMap();
   const stored = loadConfig();
   if (stored) {
@@ -204,7 +212,16 @@ export function initScreensaver() {
     optedOut: saverOptedOut(),
   });
   armIdleTimer();
-  return stopIdle;
+  let disposed = false;
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    try {
+      stopIdle();
+    } finally {
+      disposeScreensaverRunner();
+    }
+  };
 }
 
 export function getConfig() {

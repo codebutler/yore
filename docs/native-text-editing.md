@@ -87,7 +87,7 @@ dropped session; this work must not imply that it does.
 | Open/edit/save/close/reopen | Partial | Actual shared desktop/VFS flow, same inode and exact text, fresh-process reopen |
 | Empty files, newline forms, tabs and final newline | Partial | No silent normalization or added terminator; unchanged open/save is lossless |
 | New drafts, restoration and promotion | Open | Shared New/Save flow, reload restoration, dirty tracking and close prompts |
-| Rename, move, duplicate, recents and open dialog | Open | Shared document menu; follow inode changes and re-evaluate language/preview |
+| Rename, move, duplicate, recents and open dialog | Partial | Native rename/move/parent-folder rename and cached reopen verified; duplicate, recents and open-dialog journeys remain |
 | Debounced autosave and explicit save | Partial | Serialize writes, flush before close/quit, retain failure identity and avoid lost last edit |
 | History, named versions and revert | Open | Menu policy and storage capabilities; native version-session limitation remains explicit |
 | Status bar and wrap setting | Partial | Line/column, words/chars, selection updates and persisted preference |
@@ -1407,3 +1407,21 @@ after worker readiness. The complete
 `/private/tmp/yore-pending-navigation-after.png` capture was inspected. This is
 synthetic timing evidence, not physical HID acceptance. All four gates pass:
 6627 tests, 24 conditional skips, 128780 assertions.
+
+### Open-document rename and move journey
+
+The actual native Text/VFS journey now renames an edited `.txt` file to `.wren`,
+verifies the live title and language update, moves it into a folder, renames that
+parent folder, and resolves the final path through shared document policy. Each
+step preserves the inode. Opening the moved path reuses the existing window and
+retains its unsaved buffer; awaited quit saves the edit, and a fresh native
+process reopens the final path with exact CRLF/tab bytes and the same identity.
+The earlier read/stat/save failure checks remain in that journey.
+
+The expanded journey passes with real profile storage and SDL-queued text and
+composition. It is not physical HID/IME or menu-click acceptance. Complete
+`/private/tmp/yore-text-rename-final.{edit,reopen}.png` captures were inspected:
+document text, title, status bar, window chrome and desktop are visible. Capture
+waits for the existing window presentation transition; an earlier mid-transition
+image was rejected as visual evidence. Duplicate, recents, draft/promotion and
+dialog flows remain open acceptance work.

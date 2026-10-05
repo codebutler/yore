@@ -24,7 +24,7 @@ if (process.argv[3] === "edit" || process.argv[3] === "reopen") {
       if (event.kind === "input-received") received.push(event.event);
     },
   });
-  const path = "/Home/Documents/Native Text.txt";
+  let path = "/Home/Documents/Native Text.txt";
   const original = "Native Text\r\n\tDocument identity survives.\r\n";
   try {
     await desktop.ready;
@@ -33,6 +33,7 @@ if (process.argv[3] === "edit" || process.argv[3] === "reopen") {
       await Bun.write(join(profile, "text-identity.json"), JSON.stringify({ id: initial.id }));
     }
     const expected = await Bun.file(join(profile, "text-identity.json")).json();
+    path = expected.path ?? path;
     const actualFiles = { ...files };
     const readFailure = new Error("native Text test: storage read failed");
     const statFailure = new Error("native Text test: storage stat failed");
@@ -189,14 +190,58 @@ if (process.argv[3] === "edit" || process.argv[3] === "reopen") {
       assert.ok(desktop.owner.windows.windows().includes(win));
       assert.equal((await files.read(path)).body, original);
       failSave = false;
+      const originalPath = path;
+      const renamedPath = "/Home/Documents/Renamed Text.wren";
+      const renamed = await files.rename(path, renamedPath);
+      assert.equal(renamed.id, expected.id);
+      assert.equal(await files.stat(originalPath), null);
+      path = renamedPath;
+      const languageDeadline = performance.now() + 2000;
+      while (tree.scene.get(editor.id).state.content.codeEditor?.language !== "wren") {
+        if (performance.now() > languageDeadline)
+          throw new Error("Text did not follow extension rename");
+        await Bun.sleep(10);
+      }
+      assert.equal(win.label(), "Renamed Text.wren");
+      assert.equal(
+        tree.scene.get(editor.id).state.content.codeEditor?.document,
+        original.replace("Native", "Edited"),
+      );
+      const folder = "/Home/Documents/Text Journey";
+      await files.mkdir(folder);
+      const movedPath = folder + "/Renamed Text.wren";
+      assert.equal((await files.move(path, movedPath)).id, expected.id);
+      assert.equal(await files.stat(path), null);
+      path = movedPath;
+      const { currentPath } = await import("../../sdk/system/documents.ts");
+      assert.equal(await currentPath(win), path);
+      const renamedFolder = "/Home/Documents/Renamed Journey";
+      await files.rename(folder, renamedFolder);
+      path = renamedFolder + "/Renamed Text.wren";
+      assert.equal(await currentPath(win), path);
+      assert.equal((await files.stat(path))?.id, expected.id);
+      await desktop.owner.runtime.openApp("text", path);
+      assert.equal(desktop.owner.windows.windows().filter((w) => w.app() === "text").length, 1);
+      assert.equal(
+        tree.scene.get(editor.id).state.content.codeEditor?.document,
+        original.replace("Native", "Edited"),
+      );
+      await Bun.write(
+        join(profile, "text-identity.json"),
+        JSON.stringify({ id: expected.id, path }),
+      );
     }
     await Bun.sleep(50);
     desktop.renderer.window.poll();
-    if (process.env.YORE_TEXT_JOURNEY_SCREENSHOT)
+    if (process.env.YORE_TEXT_JOURNEY_SCREENSHOT) {
+      // Reopening a cached window can start its presentation transition.
+      // Capture the settled frame, not the intentional intermediate opacity.
+      await Bun.sleep(400);
       await Bun.write(
         `${process.env.YORE_TEXT_JOURNEY_SCREENSHOT}.${process.argv[3]}.png`,
         desktop.renderer.screenshot(),
       );
+    }
     await desktop.owner.runtime.quitApp("text");
     const saved = await files.read(path);
     assert.equal(saved.id, expected.id);
@@ -211,7 +256,7 @@ if (process.argv[3] === "edit" || process.argv[3] === "reopen") {
   );
 } else {
   gpuTest(
-    "Text edits, awaits save on close, and reopens the same bytes and inode in a fresh native process",
+    "Text edits, follows rename and move, awaits save, and reopens the same inode in a fresh native process",
     async () => {
       const profile = await mkdtemp(join(tmpdir(), "yore-native-text-journey-"));
       try {

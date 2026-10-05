@@ -217,6 +217,11 @@ const symbols = {
   ys_host_window_info: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_host_clipboard_read: { args: ["u32"], returns: "u32" },
   ys_host_clipboard_write: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_host_file_export: {
+    args: ["u32", "buffer", "buffer_length", "buffer", "buffer_length"],
+    returns: "i32",
+  },
+  ys_host_file_export_pending: { args: ["u32"], returns: "i32" },
   ys_host_close: { args: ["u32"], returns: "i32" },
   ys_frame_acquire: { args: ["u32", "u32"], returns: "u32" },
   ys_frame_present: { args: ["u32"], returns: "i32" },
@@ -305,6 +310,8 @@ export interface NativeSkiaWindow {
   windowInfo(): { id: number; left: number; top: number };
   readClipboardText(): string | null;
   writeClipboardText(text: string): boolean;
+  exportFile(name: string, bytes: Uint8Array): boolean;
+  fileExportPending(): boolean;
   dispose(): void;
 }
 
@@ -1088,6 +1095,15 @@ export function createNativeSkia(
       if (!h) throw new Error("Native window disposed");
     }
     const window: NativeSkiaWindow = {
+      exportFile(name, bytes) {
+        assertWindow();
+        const encoded = encoder.encode(name);
+        return status(s.ys_host_file_export(h, encoded, encoded, bytes, bytes)) === 1;
+      },
+      fileExportPending() {
+        assertWindow();
+        return status(s.ys_host_file_export_pending(h)) === 1;
+      },
       poll() {
         assertWindow();
         const v = new Float64Array(15);

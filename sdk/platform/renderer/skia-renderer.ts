@@ -1,4 +1,5 @@
 import type { SkiaWindowEffects } from "./skia-window-effects.ts";
+import type { ExternalDropFile, FileDragExport } from "./file-transfer-contract.ts";
 import { windowResizeGeometry, type WindowResizeMetrics } from "./window-resize.ts";
 import { snapToCell, windowDragStarted, windowDragPosition } from "./window-frame-math.ts";
 import { inverseTransformPoint, transformPoint } from "./paint-transform.ts";
@@ -163,6 +164,7 @@ interface SkiaFileDragOwner {
 }
 
 interface SkiaFileDrag {
+  exported?: FileDragExport | null;
   readonly source: SkiaFileDragOwner;
   readonly pointerId: number;
   readonly lifetime: SkiaPointerLifetime;
@@ -901,6 +903,102 @@ export class SkiaWidgetRenderer
   readonly inputConfig: RendererInputConfig;
   readonly #trees = new Map<WidgetId, SkiaTree>();
   #fileDrag: SkiaFileDrag | null = null;
+  /** Optional host transport. Ordinary in-desktop moves remain shared policy. */
+  exportFile?: (file: FileDragExport) => boolean;
+  #externalDrop: SkiaFileDragOwner | null = null;
+  #externalDropRevision = 0;
+  #externalTargetRevision: number | undefined;
+
+  /** Host file drag ingress uses the same topmost retained roots and toolkit
+   * target policy as internal dragging. Host paths never enter this renderer. */
+  externalFileOver(x: number, y: number): boolean {
+    const revision = ++this.#externalDropRevision;
+    const previous = this.#externalDrop;
+    this.#externalDrop = null;
+    let owner: SkiaFileDragOwner | null = null;
+    for (const tree of this.fileDragRoots?.() ?? []) {
+      if (!this.#current(tree)) continue;
+      const hit = this.#hit(tree, x, y);
+      if (hit === null) continue;
+      const id = this.#targetWidgets(tree, hit).find(
+        (value) => tree.scene.get(value).state.interactions.fileDropTarget,
+      );
+      if (id !== undefined) owner = this.#fileDragOwner(tree, id);
+      break;
+    }
+    if (
+      previous &&
+      (previous.tree !== owner?.tree || previous.id !== owner?.id) &&
+      this.#fileDragOwnerCurrent(previous, "fileDropTarget")
+    )
+      previous.tree.events({ type: "file-drop-leave", id: previous.id });
+    if (revision !== this.#externalDropRevision || !owner) return false;
+    this.#externalDrop = owner;
+    const response = owner.tree.events({
+      type: "file-drop-over",
+      id: owner.id,
+      paths: [],
+      point: { x, y },
+      external: true,
+    });
+    if (revision !== this.#externalDropRevision || this.#externalDrop !== owner) return false;
+    if (
+      response.type !== "file-drop-over" ||
+      !response.accepted ||
+      !this.#fileDragOwnerCurrent(owner, "fileDropTarget")
+    ) {
+      this.#externalDrop = null;
+      return false;
+    }
+    this.#externalTargetRevision = response.targetRevision;
+    return true;
+  }
+
+  cancelExternalFileDrag(): void {
+    ++this.#externalDropRevision;
+    const owner = this.#externalDrop;
+    this.#externalDrop = null;
+    if (owner && this.#fileDragOwnerCurrent(owner, "fileDropTarget"))
+      owner.tree.events({ type: "file-drop-leave", id: owner.id });
+  }
+
+  /** Capture a one-shot target before asynchronous host file reads. Replaced
+   * callbacks, removed roots and subsequent drag sessions invalidate delivery. */
+  acceptExternalFileDrop(
+    x: number,
+    y: number,
+  ): ((files: readonly ExternalDropFile[]) => boolean) | null {
+    if (!this.externalFileOver(x, y)) return null;
+    const owner = this.#externalDrop!;
+    const revision = this.#externalDropRevision;
+    const targetRevision = this.#externalTargetRevision;
+    let used = false;
+    return (files) => {
+      if (used) return false;
+      used = true;
+      if (this.#current(owner.tree)) owner.tree.flush();
+      if (
+        revision !== this.#externalDropRevision ||
+        this.#externalDrop !== owner ||
+        !this.#fileDragOwnerCurrent(owner, "fileDropTarget")
+      )
+        return false;
+      this.#externalDrop = null;
+      ++this.#externalDropRevision;
+      if (!files.length) {
+        owner.tree.events({ type: "file-drop-leave", id: owner.id });
+        return false;
+      }
+      const response = owner.tree.events({
+        type: "file-drop",
+        targetRevision,
+        id: owner.id,
+        point: { x, y },
+        drop: { type: "external", files },
+      });
+      return response.type !== "ignored";
+    };
+  }
 
   constructor(
     keyboardDelivery: "direct" | "broker" = "direct",
@@ -1760,10 +1858,11 @@ export class SkiaWidgetRenderer
     const root = tree.scene.rootId;
     switch (command.type) {
       case "set-appearance":
-        // Detachment is semantic dock policy. Skia has no DOM marker to project;
-        // border coverage is updated by the same cluster owner on both hosts.
+        // Detachment and task presentation are already owned by Window and
+        // consumed by shared dock/taskbar widgets. Skia has no DOM markers
+        // to mirror for these values.
         for (const key of Object.keys(command.appearance))
-          if (key !== "detached")
+          if (!["detached", "icon", "iconImage", "iconPixels", "taskLabel"].includes(key))
             throw new Error(`Skia frame appearance ${key} is not supported yet`);
         return { type: "none" };
       case "set-drag-clamp":
@@ -2689,6 +2788,21 @@ export class SkiaWidgetRenderer
   }
 
   #reconcileFileDrag(tree: SkiaTree, patches: readonly RenderPatch[]): void {
+    const external = this.#externalDrop;
+    if (
+      external &&
+      (!this.#fileDragOwnerCurrent(external, "fileDropTarget") ||
+        (external.tree === tree &&
+          patches.some(
+            (patch) =>
+              patch.type === "interactions" &&
+              patch.id === external.id &&
+              "fileDropTarget" in patch.changes,
+          )))
+    ) {
+      this.#externalDrop = null;
+      ++this.#externalDropRevision;
+    }
     const drag = this.#fileDrag;
     if (!drag) return;
     const replaces = (owner: SkiaFileDragOwner, capability: "fileDragSource" | "fileDropTarget") =>
@@ -2756,6 +2870,7 @@ export class SkiaWidgetRenderer
         return true;
       }
       drag.paths = Object.freeze([...payload.paths]);
+      drag.exported = payload.export;
       drag.itemId = payload.itemId;
       // Native HTML dragging cancels the ordinary pointer gesture. Retire only
       // its captured handlers while keeping the physical stream for this drag.
@@ -2779,6 +2894,23 @@ export class SkiaWidgetRenderer
         tree.captures.delete(drag.pointerId);
     }
     if (sample.type !== "move" && sample.type !== "up") return true;
+    const viewport = tree.target.environment.metrics;
+    if (
+      sample.type === "move" &&
+      drag.exported &&
+      this.exportFile &&
+      (sample.x < 0 ||
+        sample.y < 0 ||
+        sample.x >= viewport.viewportWidth ||
+        sample.y >= viewport.viewportHeight)
+    ) {
+      const exported = drag.exported;
+      drag.exported = null;
+      if (this.exportFile(exported)) {
+        if (owns()) this.#finishFileDrag(drag);
+        return true;
+      }
+    }
     tree.pointerSamples.set(drag.pointerId, sample);
     const next = this.#fileDropTarget(drag, sample.x, sample.y);
     if (!owns()) return true;
@@ -4483,6 +4615,10 @@ export class SkiaWidgetRenderer
     // Drag leave callbacks can retire this root again or mount a replacement.
     // Publish retirement before invoking them, then clean up this exact tree.
     tree.stopped = true;
+    if (this.#externalDrop?.tree === tree) {
+      this.#externalDrop = null;
+      ++this.#externalDropRevision;
+    }
     tree.contextMenuListeners.clear();
     if (this.#trees.get(tree.scene.rootId) === tree) this.#trees.delete(tree.scene.rootId);
     let dragFailure: unknown;

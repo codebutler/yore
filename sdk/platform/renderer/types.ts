@@ -1934,6 +1934,8 @@ export type WidgetEvent =
   | {
       readonly type: "file-drop";
       readonly id: WidgetId;
+      /** Exact toolkit target captured before asynchronous external reads. */
+      readonly targetRevision?: number;
       /** Where it was dropped, in client coordinates. */
       readonly point: { readonly x: number; readonly y: number };
       readonly drop:
@@ -2375,6 +2377,7 @@ export type WidgetEventResponse =
   | {
       readonly type: "file-drop-over";
       readonly accepted: boolean;
+      readonly targetRevision?: number;
       readonly effect: "copy" | "move" | "link" | "none";
     }
   | { readonly type: "rich-text-paste"; readonly verdict: RichTextPasteVerdict }

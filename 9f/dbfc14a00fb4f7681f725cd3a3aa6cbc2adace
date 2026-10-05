@@ -1,0 +1,44 @@
+docs/gecko/candidate-3c5a1ac.json
+  s_6e03fa3fb4523e::t_1912cb0df3fad4 1,3,5,7-56
+  s_6e03fa3fb4523e::t_8062819b178b82 2,4,6
+docs/gecko/candidate-3c5a1ac-webgl-first-nojit.json
+  s_6e03fa3fb4523e::t_8062819b178b82 4,6,8,130,277-278,380,395,470
+  s_6e03fa3fb4523e::t_1912cb0df3fad4 1-3,5,7,9-129,131-276,279-379,381-394,396-469,471-475
+docs/gecko/candidate-3c5a1ac-webgl2-first.json
+  s_6e03fa3fb4523e::t_8062819b178b82 4,6,8,130,277-278,380,395,470
+  s_6e03fa3fb4523e::t_1912cb0df3fad4 1-3,5,7,9-129,131-276,279-379,381-394,396-469,471-475
+docs/gecko/README.md
+  s_6e03fa3fb4523e::t_d462165bd2af43 13,15,130-132,138,151-156,158-160,171-200,203-221,284-291,322,329-331
+  s_6e03fa3fb4523e::t_e79abc749462f6 157,161-170,292-296
+  s_6e03fa3fb4523e::t_8062819b178b82 201-202
+blog/2026-10-05-a-browser-inside-a-browser.md
+  s_6e03fa3fb4523e::t_d462165bd2af43 172-182,184-190
+  s_6e03fa3fb4523e::t_dfde18c7a661a8 70-73,127,132-133,138-147
+  s_6e03fa3fb4523e::t_e79abc749462f6 183
+  s_6e03fa3fb4523e::t_526e72a732f955 148
+docs/gecko/candidate-3c5a1ac-network.json
+  s_6e03fa3fb4523e::t_8062819b178b82 4,6,14,21,27,35-36,39-40,46,54-55,58-59
+  s_6e03fa3fb4523e::t_1912cb0df3fad4 1-3,5,7-13,15-20,22-26,28-34,37-38,41-45,47-53,56-57,60-66
+docs/gecko/candidate-3c5a1ac-webgl-first.json
+  s_6e03fa3fb4523e::t_8062819b178b82 4,6,8,24,147,298-299,401,416,491
+  s_6e03fa3fb4523e::t_1912cb0df3fad4 1-3,5,7,9-23,25-146,148-297,300-400,402-415,417-490,492-496
+docs/gecko/candidate-3c5a1ac-webgl2-first-nojit.json
+  s_6e03fa3fb4523e::t_1912cb0df3fad4 1-3,5,7,9-129,131-276,279-379,381-394,396-469,471-475
+  s_6e03fa3fb4523e::t_8062819b178b82 4,6,8,130,277-278,380,395,470
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9fdbfc14a00fb4f7681f725cd3a3aa6cbc2adace",
+  "prompts": {},
+  "sessions": {
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

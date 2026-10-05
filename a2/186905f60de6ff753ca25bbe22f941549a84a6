@@ -1,0 +1,21 @@
+sdk/system/windows.test.ts
+  s_556a238fcd6197::t_aeb5ffad5bfc14 1-2,157-160,393-423
+sdk/system/windows/internal/window-actions.ts
+  s_556a238fcd6197::t_756b69de082355 320
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a2186905f60de6ff753ca25bbe22f941549a84a6",
+  "prompts": {},
+  "sessions": {
+    "s_556a238fcd6197": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0f4e4-955a-7682-826e-56de0f0ec6e6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,6 +1,8 @@
 import { editorKey, editorPrimaryModifier } from "../editor-key.ts";
 import { EditorInputPending, EditorInputQueue } from "../editor-input-queue.ts";
 import { EditingNavigationCancelled } from "../editing-contract.ts";
+import type { EditingPointerRun } from "../editing-contract.ts";
+import { editorPointerHit } from "../editor-pointer-hit.ts";
 import { editorAdjacentLine } from "../editor-adjacent-line.ts";
 import { EditorViewportLines } from "../editor-viewport-lines.ts";
 import { editorSelectionRects } from "../editor-selection-rects.ts";
@@ -58,6 +60,11 @@ export class CodeEditorSurface {
   #watchingInput = false;
   readonly #inputEffects = new Set<Promise<void>>();
   readonly #inputFailures = new Set<unknown>();
+  #pointerRuns: { document: string; offset: number; runs: readonly EditingPointerRun[] } | null =
+    null;
+  readonly #pointerSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  #pointerSegments: { document: string; segments: Intl.Segments } | null = null;
+  #atomicHit = false;
   #state: CodeEditorState;
   #view: EditingPresentation | null = null;
   readonly #frame = document.createElement("div");
@@ -142,10 +149,14 @@ export class CodeEditorSurface {
         right: boolean,
         extend: boolean,
       ) => Promise<void>;
+      preparePointer?: (
+        session: EditingPresentation["session"],
+        offset: number,
+      ) => Promise<readonly EditingPointerRun[]>;
       retire?: (work: Promise<void>) => void;
     } = {},
   ) {
-    if (inputServices.prepareNavigation && !inputServices.retire)
+    if ((inputServices.prepareNavigation || inputServices.preparePointer) && !inputServices.retire)
       throw new Error("DOM navigation requires an awaited editing owner");
     this.#state = state;
     Object.assign(this.#frame.style, {
@@ -626,13 +637,14 @@ export class CodeEditorSurface {
         this.#drag = event.pointerId;
         this.#text.setPointerCapture(event.pointerId);
         this.#dispatchInput(() => {
-          const offset = this.#hit(event.clientX, event.clientY);
+          const { offset, bidi } = this.#pointerHit(event.clientX, event.clientY);
           this.#applyNow({
             type: "pointer",
             phase: "down",
             clicks:
               event.detail || this.#clicks.press(event.clientX, event.clientY, event.timeStamp),
             offset,
+            bidi,
             extend: event.shiftKey,
             add: event.metaKey || event.ctrlKey,
             rectangular: event.altKey,
@@ -767,11 +779,12 @@ export class CodeEditorSurface {
       const box = this.#viewport.getBoundingClientRect();
       const hitX = Math.max(box.left + 1, Math.min(box.right - 1, x));
       const hitY = Math.max(box.top + 1, Math.min(box.bottom - 1, y));
-      const offset = this.#hit(hitX, hitY);
+      const { offset, bidi } = this.#pointerHit(hitX, hitY);
       handled = this.#applyNow({
         type: "pointer",
         phase: "move",
         offset,
+        bidi,
         extraColumns: this.#extraColumns(offset, hitX, hitY),
         extend: false,
         add: false,
@@ -1165,19 +1178,26 @@ export class CodeEditorSurface {
     return new DOMRect(box.left + 14, box.top + 12, 1, 19.5);
   }
   #hit(x: number, y: number): number {
+    this.#atomicHit = false;
     const root = this.#text.getRootNode();
     const position = document.caretPositionFromPoint(x, y, {
       shadowRoots: root instanceof ShadowRoot ? [root] : [],
     });
     if (position) {
       const run = this.#runs.find((run) => run.node === position.offsetNode);
-      if (run) return run.folded ? run.start : Math.min(run.end, run.start + position.offset);
+      if (run) {
+        this.#atomicHit = !!run.folded;
+        return run.folded ? run.start : Math.min(run.end, run.start + position.offset);
+      }
       const element =
         position.offsetNode instanceof Element
           ? position.offsetNode
           : position.offsetNode.parentElement;
       const hint = element?.closest<HTMLElement>("[data-editor-offset]");
-      if (hint) return Number(hint.dataset.editorOffset);
+      if (hint) {
+        this.#atomicHit = true;
+        return Number(hint.dataset.editorOffset);
+      }
     }
     // Browser point hit-testing only sees the viewport. Keyboard navigation
     // also asks about offscreen rows and the ends of horizontally scrolled
@@ -1214,6 +1234,47 @@ export class CodeEditorSurface {
     const last = this.#caret(end);
     if (last.top <= middleY && Math.abs(last.left - x) < distance) nearest = end;
     return nearest;
+  }
+
+  #pointerHit(x: number, y: number) {
+    const offset = this.#hit(x, y);
+    const view = this.#view!;
+    if (!this.inputServices.preparePointer || view.state.composing || this.#atomicHit)
+      return { offset, bidi: undefined };
+    const cached = this.#pointerRuns;
+    if (
+      !cached ||
+      cached.document !== view.document ||
+      (cached.offset !== offset && !cached.runs.some((run) => run.from < offset && offset < run.to))
+    ) {
+      throw new EditorInputPending(
+        this.inputServices.preparePointer(view.session, offset).then(
+          (runs) => {
+            this.#pointerRuns = { document: view.document, offset, runs };
+          },
+          (error) => {
+            if (!(error instanceof EditingNavigationCancelled)) throw error;
+            this.#pointerRuns = null;
+          },
+        ),
+      );
+    }
+    if (this.#pointerSegments?.document !== view.document)
+      this.#pointerSegments = {
+        document: view.document,
+        segments: this.#pointerSegmenter.segment(view.document),
+      };
+    return editorPointerHit(
+      cached.runs,
+      x,
+      y,
+      (at, association) => this.#caret(at, association),
+      (at) => {
+        if (at === view.document.length) return [at];
+        const segment = this.#pointerSegments!.segments.containing(at);
+        return segment ? [segment.index, segment.index + segment.segment.length] : [at];
+      },
+    );
   }
   #projection() {
     const planePoints = this.#planePoints.map(({ x, y }) => ({
@@ -1946,6 +2007,8 @@ export class CodeEditorSurface {
     this.#blink.dispose();
     if (this.#disposed) return;
     this.#disposed = true;
+    this.#pointerRuns = null;
+    this.#pointerSegments = null;
     this.#inputQueue.dispose();
     if (this.inputServices.retire) this.inputServices.retire(this.inputSettled());
     if (this.#hoverTimer) clearTimeout(this.#hoverTimer);

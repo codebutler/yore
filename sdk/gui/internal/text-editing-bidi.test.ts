@@ -17,6 +17,39 @@ const owner = (text: string) => {
   };
 };
 
+test("pointer preparation returns both adjacent directional runs without changing selection", async () => {
+  const host = owner("abc אב\r\nג xyz");
+  try {
+    const before = host.apply({ type: "read" }).state.selection;
+    expect(await host.session.pointerRuns(4)).toEqual([
+      { from: 0, to: 4, level: 0 },
+      { from: 4, to: 6, level: 1 },
+    ]);
+    expect(await host.session.pointerRuns(5)).toEqual([{ from: 4, to: 6, level: 1 }]);
+    expect(await host.session.pointerRuns(8)).toEqual([{ from: 8, to: 9, level: 1 }]);
+    expect(host.apply({ type: "read" }).state.selection).toEqual(before);
+  } finally {
+    await host.dispose();
+  }
+});
+
+test("pointer preparation rejects obsolete document geometry and awaits close", async () => {
+  const host = owner("abc אב");
+  try {
+    const pending = host.session.pointerRuns(4);
+    host.apply({ type: "text", text: "!" });
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    const closing = host.session.pointerRuns(4).then(
+      () => ({ ok: true }),
+      (error) => ({ ok: false, error }),
+    );
+    await host.dispose();
+    expect(await closing).toMatchObject({ ok: false, error: { name: "AbortError" } });
+  } finally {
+    await host.dispose();
+  }
+});
+
 test("shared session admits prepared visual movement before typing and undo", async () => {
   const host = owner("abc אבג xyz");
   try {

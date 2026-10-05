@@ -47,6 +47,20 @@ export class EditorBidiLine {
     };
   }
 
+  /** Logical bounds of the run on the requested side of an insertion point. */
+  runEdge(offset: number, end: boolean, association: -1 | 1): EditingSelection {
+    if (!Number.isInteger(offset) || offset < 0 || offset > this.text.length)
+      throw new Error("Invalid bidi run offset");
+    const span =
+      this.#order.find((span) =>
+        association < 0
+          ? span.from < offset && span.to >= offset
+          : span.from <= offset && span.to > offset,
+      ) ?? this.#order.find((span) => span.from <= offset && span.to >= offset)!;
+    const focus = end ? span.to : span.from;
+    return { anchor: focus, focus, bidi: { level: span.level, association: end ? -1 : 1 } };
+  }
+
   /** Physical edge of this logical line, retaining its run affinity. */
   edge(right: boolean): EditingSelection {
     const forward = right === (this.#direction === Direction.LTR);

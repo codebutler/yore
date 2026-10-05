@@ -4,6 +4,12 @@ import type { EditorKeyboardPlatform } from "./editor-key.ts";
 export class EditingNavigationCancelled extends Error {
   override readonly name = "AbortError";
 }
+
+export interface EditingPointerRun {
+  readonly from: number;
+  readonly to: number;
+  readonly level: number;
+}
 /** Closed input values for shared plain-text editing. Hosts shape and hit-test
  * text; the mounted toolkit session owns mutations, selection and history. */
 import type {
@@ -94,6 +100,7 @@ export type EditingInput =
   | {
       readonly type: "pointer";
       readonly phase: "down" | "move" | "up" | "cancel";
+      readonly bidi?: EditingSelection["bidi"];
       readonly clicks?: number;
       readonly rectangular?: boolean;
       /** Columns beyond a short line's end, measured by the host. */

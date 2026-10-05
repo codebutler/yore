@@ -8,6 +8,7 @@ export interface EditorBidiRequest {
     readonly line: number;
     readonly selection: EditingSelection;
     readonly edge?: "left" | "right";
+    readonly runEdge?: { readonly end: boolean; readonly association: -1 | 1 };
   }[];
   readonly right: boolean;
 }

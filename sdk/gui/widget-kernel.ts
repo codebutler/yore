@@ -2064,6 +2064,10 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         if (!this.environment) throw new Error("Editing effects require an awaited environment");
         this.environment.retirement.own(work);
       },
+      prepareEditingPointer: async (id, session, offset) => {
+        this.#editing(id, { session, input: { type: "read" } });
+        return this.#editors.get(id)!.session.pointerRuns(offset);
+      },
       editingFocused: (id) => {
         const owner = this.#inputScope?.focus.current();
         return owner?.root === this && owner.id === id && this.focusEligible(id);

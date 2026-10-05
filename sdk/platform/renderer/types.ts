@@ -1,4 +1,4 @@
-import type { EditingRequest, EditingPresentation } from "./editing-contract.ts";
+import type { EditingRequest, EditingPresentation, EditingPointerRun } from "./editing-contract.ts";
 // Renderer-neutral retained UI protocol (#950).
 //
 // This vocabulary is deliberately closed and semantic. It must not grow
@@ -2507,6 +2507,11 @@ export interface WidgetHostInputSink extends CheckHostInputContract, SliderHostI
   ): Promise<void>;
   /** Host editing effects share the environment's awaited retirement barrier. */
   retireEditingWork?(work: Promise<void>): void;
+  prepareEditingPointer?(
+    id: WidgetId,
+    session: EditingPresentation["session"],
+    offset: number,
+  ): Promise<readonly EditingPointerRun[]>;
   /** Shared keyboard focus ownership, independent of window activation chrome. */
   editingFocused?(id: WidgetId): boolean;
   event(event: WidgetEvent): WidgetEventResponse;

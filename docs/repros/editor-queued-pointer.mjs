@@ -44,6 +44,7 @@ export async function probeEditorQueuedPointer(drag = false) {
         await preparation;
         await session.prepareNavigation(right, extend);
       },
+      preparePointer: (_, offset) => session.pointerRuns(offset),
       retire: (work) => retired.push(work),
     },
   );

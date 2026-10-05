@@ -29,6 +29,7 @@ import type {
   EditingRequest,
   EditingPresentation,
   EditingInput,
+  EditingPointerRun,
 } from "../../platform/renderer/editing-contract.ts";
 import type {
   CodeEditorResult,
@@ -352,6 +353,53 @@ export class TextEditingSession {
       extend,
       ranges: plan.resolve(result),
     };
+  }
+
+  /** Run bounds for host geometry refinement; no selection is applied here. */
+  async pointerRuns(offset: number): Promise<readonly EditingPointerRun[]> {
+    if (this.#protocol.ended) throw new Error("Editing session is disposed");
+    if (!this.#retire) throw new Error("Pointer preparation requires an awaited editing owner");
+    if (!Number.isInteger(offset) || offset < 0 || offset > this.#document.length)
+      throw new Error("Invalid pointer offset");
+    const document = this.#document;
+    const replacement = this.#replacementIdentity;
+    const line = this.#buffer.positionAt(offset).line;
+    const from = this.#buffer.offsetAt(line, 1);
+    const to = this.#buffer.offsetAt(line, Number.MAX_SAFE_INTEGER);
+    const focus = Math.min(offset, to) - from;
+    this.#bidiTask ??= new EditorBidiTask();
+    const result = await this.#bidiTask.run({
+      lines: [{ text: document.slice(from, to) }],
+      right: true,
+      carets: ([-1, 1] as const).flatMap((association) =>
+        [false, true].map((end) => ({
+          line: 0,
+          selection: { anchor: focus, focus },
+          runEdge: { end, association },
+        })),
+      ),
+    });
+    if (
+      this.#protocol.ended ||
+      document !== this.#document ||
+      replacement !== this.#replacementIdentity
+    )
+      throw new EditingNavigationCancelled("Pointer document changed");
+    const runs: EditingPointerRun[] = [];
+    for (const index of [0, 2]) {
+      const start = result[index],
+        end = result[index + 1];
+      if (
+        !start?.bidi ||
+        !end?.bidi ||
+        start.focus > end.focus ||
+        start.bidi.level !== end.bidi.level
+      )
+        throw new Error("Invalid pointer run result");
+      if (!runs.some((run) => run.from === from + start.focus && run.to === from + end.focus))
+        runs.push({ from: from + start.focus, to: from + end.focus, level: start.bidi.level });
+    }
+    return runs;
   }
   #select(anchor: number, focus = anchor): void {
     this.#folds.reveal([anchor, focus]);
@@ -1188,9 +1236,14 @@ export class TextEditingSession {
           const anchor =
             input.extend && !this.#dragRectangle ? this.#selection.anchor : extent.from;
           const focus = input.extend && input.offset < anchor ? extent.from : extent.to;
-          const ranges = input.add
-            ? [...this.#buffer.selections, { anchor, focus }]
-            : [{ anchor, focus }];
+          const range = {
+            anchor,
+            focus,
+            ...(this.#dragUnit === "character" && !this.#dragRectangle && input.bidi
+              ? { bidi: input.bidi }
+              : {}),
+          };
+          const ranges = input.add ? [...this.#buffer.selections, range] : [range];
           this.#buffer.select(ranges, ranges.length - 1, "pointer");
           this.#dragAnchor = anchor;
           this.#dragExtent = input.extend ? { from: anchor, to: anchor } : extent;
@@ -1211,7 +1264,11 @@ export class TextEditingSession {
           const ranges = [...this.#buffer.selections];
           ranges[this.#buffer.primarySelection] =
             this.#dragUnit === "character"
-              ? { anchor: this.#dragAnchor!, focus: extent.to }
+              ? {
+                  anchor: this.#dragAnchor!,
+                  focus: extent.to,
+                  ...(input.bidi ? { bidi: input.bidi } : {}),
+                }
               : {
                   anchor: before ? this.#dragExtent.to : this.#dragExtent.from,
                   focus: before ? extent.from : Math.max(this.#dragExtent.to, extent.to),

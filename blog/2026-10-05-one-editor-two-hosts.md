@@ -392,6 +392,14 @@ which pointer gesture had been accepted with each input fixes that ownership
 boundary. A committed browser probe reproduces the queued click and held-drag
 cases through the actual surface and shared session.
 
+The reference comparison then caught a different error: clicking beyond a
+Hebrew run selected its logical end and painted the caret at the opposite visual
+edge. Both hosts now ask the shared worker for directional run bounds and search
+their own measured caret geometry within those bounds. Keeping the measured
+side with the selection is what makes the following keystroke land where the
+caret appeared. The browser probe and a Metal click/type/undo case exercise that
+boundary; neither substitutes for physical keyboard and IME acceptance.
+
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation
 mean that its work has actually finished. Measure the work around caches as

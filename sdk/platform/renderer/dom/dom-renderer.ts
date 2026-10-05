@@ -3431,6 +3431,9 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
               tree.inputs.prepareEditingNavigation!(attachment.id, session, right, extend)
           : undefined,
         retire: tree.inputs.retireEditingWork,
+        preparePointer: tree.inputs.prepareEditingPointer
+          ? (session, offset) => tree.inputs.prepareEditingPointer!(attachment.id, session, offset)
+          : undefined,
       },
     );
     attachment.codeEditor = surface;

@@ -3125,3 +3125,32 @@ All four gates pass: 6,769 tests / 41 conditional skips / 148,908 assertions.
 No timing budgets or skip conditions changed. Screenshots:
 `/private/tmp/yore-pointer-order-reference.png` and
 `/private/tmp/yore-pointer-order-current.png`, both inspected in full.
+
+### Pointer run affinity correction
+
+The preceding unresolved Hebrew edge case now has shared run preparation and
+host geometry refinement. The existing bidi worker returns the directional runs
+on either side of a candidate insertion point, without changing selection. Both
+DOM and Skia binary-search measured caret geometry inside those runs, snap the
+result to a grapheme boundary and retain its bidi level and measured association.
+Fold placeholders and inline hints preserve their atomic source mapping.
+Document replacement and disposal invalidate pending preparation; asynchronous
+pointer work uses the existing ordered input and awaited retirement owners.
+
+The committed `docs/repros/editor-queued-pointer.mjs` now exercises this path:
+queued and fresh clicks both select offset 4, and the queued drag retains anchor
+4 while extending to offset 0. The actual Metal test clicks beyond the Hebrew
+first line, checks offset 4 and its physical caret coordinate, then verifies
+typing and undo. It passes 230 assertions in 3.42 seconds with the existing test
+budget. Two double/triple-click assertions now await the existing input/layout
+completion tick. Shared tests cover adjacent run bounds, unchanged selection,
+document-edit cancellation and awaited close. These are synthetic pointer tests,
+not physical HID or IME acceptance. Broader mixed-script/wrapping coverage remains
+part of the editor audit.
+
+All four repository gates pass for this correction: 6,774 tests passed, 41
+conditional skips, zero failures and 148,919 assertions. Complete screenshots
+`/private/tmp/yore-pointer-affinity-current.png` and
+`/private/tmp/yore-pointer-order-reference.png` were inspected: both show line 1,
+column 5 with the caret at the Hebrew run's right edge. Existing bidi algorithm
+limits and physical/native network acceptance gaps remain unchanged.

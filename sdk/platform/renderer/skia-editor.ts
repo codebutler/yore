@@ -1,5 +1,7 @@
 import { EditorInputPending, EditorInputQueue } from "./editor-input-queue.ts";
 import { EditingNavigationCancelled } from "./editing-contract.ts";
+import type { EditingPointerRun } from "./editing-contract.ts";
+import { editorPointerHit } from "./editor-pointer-hit.ts";
 import { editorKey, type EditorKeyboardPlatform } from "./editor-key.ts";
 import { EditorOffsetMap } from "./editor-offset-map.ts";
 import {
@@ -28,6 +30,10 @@ export class SkiaEditorSurface {
   #watchingInput = false;
   #deferLayout = false;
   #stopped = false;
+  #pointerRuns: { document: string; offset: number; runs: readonly EditingPointerRun[] } | null =
+    null;
+  readonly #pointerSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  #pointerSegments: { document: string; segments: Intl.Segments } | null = null;
   #pendingLayout: Promise<void> | null = null;
   #requiredOffsets: readonly number[] = [];
   #navigation: {
@@ -113,6 +119,8 @@ export class SkiaEditorSurface {
   #panelSession: NonNullable<EditingPresentation["goToLine"]>["session"] | undefined;
 
   dispose(): void {
+    this.#pointerRuns = null;
+    this.#pointerSegments = null;
     this.#stopped = true;
     this.#navigation = null;
     this.#inputQueue.dispose();
@@ -191,6 +199,10 @@ export class SkiaEditorSurface {
       right: boolean,
       extend: boolean,
     ) => Promise<void>,
+    readonly preparePointer?: (
+      session: EditingPresentation["session"],
+      offset: number,
+    ) => Promise<readonly EditingPointerRun[]>,
   ) {}
 
   /** Host side effects (including clipboard writes) share this input order. */
@@ -990,6 +1002,9 @@ export class SkiaEditorSurface {
         return selections.flatMap((s) => selectionRects(s.anchor, s.focus));
       },
       hit: this.#toSource(hit) ?? source.length,
+      atomicHit:
+        this.#hintRanges.some((range) => hit >= range.start && hit < range.end) ||
+        view.hiddenFolds.some((fold) => this.#toSource(hit) === fold.from),
       view,
       range,
     };
@@ -1093,7 +1108,57 @@ export class SkiaEditorSurface {
       x = Math.max(this.box.left + 1, Math.min(this.box.right - 1, x));
       y = Math.max(this.box.top + 1, Math.min(this.box.bottom - 1, y));
     }
-    const hit = type === "up" || type === "cancel" ? 0 : this.#layout({ x, y }).hit;
+    const pointerLayout = type === "up" || type === "cancel" ? null : this.#layout({ x, y });
+    let hit = pointerLayout?.hit ?? 0;
+    let bidi: Extract<EditingInput, { type: "pointer" }>["bidi"];
+    if (
+      (type === "down" || type === "move") &&
+      this.preparePointer &&
+      !this.composing &&
+      !pointerLayout?.atomicHit
+    ) {
+      const view = this.#presentation!;
+      const cached = this.#pointerRuns;
+      if (
+        !cached ||
+        cached.document !== view.document ||
+        (cached.offset !== hit && !cached.runs.some((run) => run.from < hit && hit < run.to))
+      ) {
+        const offset = hit;
+        throw new EditorInputPending(
+          this.preparePointer(view.session, offset).then(
+            (runs) => {
+              this.#pointerRuns = { document: view.document, offset, runs };
+            },
+            (error) => {
+              if (!(error instanceof EditingNavigationCancelled)) throw error;
+              this.#pointerRuns = null;
+            },
+          ),
+        );
+      }
+      if (this.#pointerSegments?.document !== view.document)
+        this.#pointerSegments = {
+          document: view.document,
+          segments: this.#pointerSegmenter.segment(view.document),
+        };
+      const refined = editorPointerHit(
+        cached.runs,
+        x - this.box.left - 6 - this.#gutter + this.#left,
+        y - this.box.top - 4 + this.#top,
+        (at, association) => {
+          const caret = this.#shaped!.caret(this.#toRendered(at), association);
+          return { ...caret, bottom: caret.top + caret.height };
+        },
+        (at) => {
+          if (at === view.document.length) return [at];
+          const segment = this.#pointerSegments!.segments.containing(at);
+          return segment ? [segment.index, segment.index + segment.segment.length] : [at];
+        },
+      );
+      hit = refined.offset;
+      bidi = refined.bidi;
+    }
     let extraColumns = 0;
     if (type === "down" || type === "move") {
       const source = this.#source;
@@ -1110,6 +1175,7 @@ export class SkiaEditorSurface {
       type: "pointer",
       phase: type,
       offset: hit,
+      bidi,
       extend: shift,
       add,
       clicks,

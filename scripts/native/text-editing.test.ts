@@ -489,11 +489,13 @@ gpuTest(
       };
       clickWord();
       clickWord();
+      await tick();
       expect(editor.selectionRange()).toEqual({
         from: { line: 1, col: 5 },
         to: { line: 1, col: 8 },
       });
       clickWord();
+      await tick();
       expect(editor.selectionRange()).toEqual({
         from: { line: 1, col: 1 },
         to: { line: 2, col: 1 },
@@ -1351,6 +1353,30 @@ gpuTest(
         }
         expect(positions[1] - positions[0]).toBeGreaterThan(10);
       }
+      editor.doc("abc אב\nג xyz");
+      affinitySurface.apply({
+        type: "select-ranges",
+        ranges: [{ anchor: 4, focus: 4, bidi: { level: 1, association: 1 } }],
+        primary: 0,
+      });
+      await tick();
+      const rightEdge = editor.caretBounds()!;
+      for (const type of ["down", "up"] as const)
+        root.pointer({
+          type,
+          x: rightEdge.left + 80,
+          y: (rightEdge.top + rightEdge.bottom) / 2,
+          pointerId: 89,
+          button: 0,
+        });
+      await tick();
+      expect(editor.getSelection()).toEqual({ line: 1, col: 5 });
+      expect(editor.caretBounds()!.left).toBeCloseTo(rightEdge.left, 3);
+      host.host.renderer.textInput({ type: "text", text: "!" });
+      await tick();
+      expect(editor.getValue()).toBe("abc !אב\nג xyz");
+      editor.undo();
+      expect(editor.getValue()).toBe("abc אב\nג xyz");
       lineKey("ArrowRight", modifiers);
       mount.dispose();
       expect(host.host.renderer.editingAccessibility()).toBeNull();

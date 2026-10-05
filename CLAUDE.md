@@ -214,11 +214,21 @@ No build step — the repo *is* the site, hosted on GitHub Pages from the **`gh-
 - **Merge-race caveat (fixed via shared concurrency).** Merging fires the prod deploy and the close-teardown together; unserialized, the deploy's `clean-exclude` snapshot re-preserved the just-removed `pr-preview/pr-<N>/` on virtually every merge. Both workflows now share the `gh-pages-writes` concurrency group so every gh-pages write is serialized — keep any new gh-pages-writing workflow in that group.
 
 ## Vendored third-party code
+- **Ghostty is source-only, never npm.** The terminal engine comes from
+  `ghostty-org/ghostty`, maintained in `codebutler/ghostty`; the generic browser
+  bridge comes from `codebutler/ghostty-web`. "Latest Ghostty" means checking
+  the true engine upstream's `main`, not an npm release or ghostty-web alone.
+  Never add `ghostty-web` to package dependencies, restore its `build.json`, or
+  copy its npm WASM/bundle. Use `bash vendor/ghostty/build.sh` with pinned source
+  commits. Read [the update procedure](vendor/ghostty/README.md) before changing
+  either engine or bridge; keep application packaging in pc and generic fixes
+  in the codebutler forks.
 - **Never contact original upstream projects.** Do not open upstream issues,
   pull requests, discussions, reviews, comments, or send any other upstream
   communication. Treat original repositories as read-only provenance. Put
   maintained changes in Eric's `codebutler/*` downstream forks and pin pc's
-  vendor build to an exact fork commit.
+  vendor build to an exact fork commit. Pushes, PRs, and other posts are allowed
+  only in `codebutler/*` repositories; upstream fetches are read-only.
 - **No remote dependencies — pc is fully self-contained.** There are **zero** runtime CDN/remote fetches: nothing loads from `unpkg`, `jsdelivr`, `esm.run`/`esm.sh`, `cdnjs`, `fonts.googleapis.com`/`fonts.gstatic.com`, or any other origin. Everything third-party is checked into the repo. This is required for offline use + privacy **and** for cross-origin isolation — the page runs under `COOP: same-origin` + `COEP: require-corp` (so the Terminal's WASI worker+SAB futex bridge gets `SharedArrayBuffer`), and **under `require-corp` any cross-origin subresource is blocked**, so a single CDN `<script>`/font/`import()` would break the desktop. Prod (GitHub Pages, which can't set headers) gets isolation entirely from `sw.js`, which stamps the headers on every same-origin response it serves, documents included (`withIsolationHeaders`); the root `boot.js` registers it before any module loads and reloads once on a first visit so the document itself is served through the worker (the old two-worker coi-serviceworker bootstrap is retired — one worker, no registration flap); `dev-server.py` sends the headers directly. **When adding a dependency, vendor it — never reach for a CDN.**
 - How to vendor each kind of dependency (npm bundle / UMD / fonts / wasm), the `vendor/build.sh` + `bun patch` build patterns, the Emscripten and linux-wasm rebuild notes, and the no-CDN grep guard: `.claude/rules/vendoring.md` (single source of truth — don't restate it here). Rebuild, never hand-edit, anything under `vendor/<name>/`.
 - **Some vendored deps are Eric's own forks — fix them in the fork, not in local patch stacks.** `vendor/wine-assembly/` comes from **https://github.com/codebutler/wine-assembly** at an exact commit (`fetch.sh` fetches it): emulator fixes belong in the fork, pushed straight to its `main` (no PRs on the fork), and **the original upstream repo/author/demo host is never to be contacted**. pc reaches the Internet through the fork's optional virtual-LAN uplink (`apps/wine/worker/uplink.ts` relays its streams to Yore's Wisp seam); there are no pc-local Wine source patches, and the engine wasm is vendored prebuilt. Same for **`vendor/executor/`** → https://github.com/codebutler/executor (PR on the fork, then bump `EXECUTOR_REF` + rebuild; see `.claude/rules/executor.md`). Same for **`vendor/wren/`** → https://github.com/codebutler/wren (PR within the fork with `--repo codebutler/wren --base main`, never `wren-lang/wren`; then bump `WREN_REF` + rebuild; see `.claude/rules/wren.md`). Same idea for `vendor/linux-wasm/` (built by the `nix-wasm` repo). Details: `.claude/rules/wine.md`.

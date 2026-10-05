@@ -5,7 +5,35 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-05T04:24:45Z</updated>
+  <updated>2026-10-05T13:30:19Z</updated>
+  <entry>
+    <title>Kitty graphics through Ghostty&#39;s native API</title>
+    <id>2026-10-05-ghostty-native-kitty</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-05-ghostty-native-kitty.md"/>
+    <published>2026-10-05T13:30:19Z</published>
+    <updated>2026-10-05T13:30:19Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="terminal"/>
+    <category term="ghostty"/>
+    <category term="wasm"/>
+    <category term="graphics"/>
+    <summary>Building current Ghostty sources for the browser opens up Kitty image rendering. The migration also replaces color workarounds with native terminal state and makes the engine and browser bridge independently reproducible.</summary>
+    <content type="text/markdown" src="2026-10-05-ghostty-native-kitty.md"/>
+  </entry>
+  <entry>
+    <title>Giving native Filer its columns</title>
+    <id>2026-10-05-giving-native-filer-its-columns</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-05-giving-native-filer-its-columns.md"/>
+    <published>2026-10-05T13:03:21Z</published>
+    <updated>2026-10-05T13:03:21Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="native-desktop"/>
+    <category term="layout"/>
+    <category term="text"/>
+    <category term="testing"/>
+    <summary>File transfer reached the native desktop before Filer could present its results properly. Shared table tracks, toolbar defaults and shaped word wrapping close three renderer gaps without creating another file manager.</summary>
+    <content type="text/markdown" src="2026-10-05-giving-native-filer-its-columns.md"/>
+  </entry>
   <entry>
     <title>A browser inside a browser, and a triangle the wrong color</title>
     <id>2026-10-05-a-browser-inside-a-browser</id>

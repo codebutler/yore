@@ -185,5 +185,7 @@ export interface EditingPresentation {
   readonly selectionChanged: boolean;
   readonly userEdit: boolean;
   readonly result: CodeEditorResult | null;
+  /** Last accepted whole-document replacement; stable across typing and remote edits. */
+  readonly replacementIdentity: EditingReplacementRequest["request"] | null;
   readonly replacementAcknowledgment: EditingReplacementAck | null;
 }

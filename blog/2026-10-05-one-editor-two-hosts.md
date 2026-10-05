@@ -304,6 +304,13 @@ another edge: a sixteen-paragraph cache could evict the work needed to finish a
 retry. Retaining measured caret coordinates and completed per-cursor geometry
 lets the operation progress without increasing the native-owner budget.
 
+The queue also needs to know when its document has gone away. Replacing a file
+can keep the same mounted editing session, so a session check alone would let
+old keystrokes reach the replacement. The existing replacement protocol already
+has the identity we need. Capturing its last accepted request lets pending input
+retire when the document is replaced, even with identical bytes, while ordinary
+typing and remote edits preserve the queue.
+
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation
 mean that its work has actually finished. Measure the work around caches as

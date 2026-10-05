@@ -110,6 +110,7 @@ export class TextEditingSession {
     return this.#tabFocusMode;
   }
   #protocol: EditingProtocolState;
+  #replacementIdentity: EditingReplacementRequest["request"] | null = null;
   readonly #buffer: EditingBuffer;
   readonly #syntax: EditorSyntaxSession;
   readonly #completionEdits = new EditorCompletionEdits();
@@ -1739,6 +1740,7 @@ export class TextEditingSession {
     if (!observed.accepted) throw new Error("Shared editing produced an invalid observation");
     this.#protocol = observed.state;
     if (replacementApplied) {
+      this.#replacementIdentity = replacementApplied.request;
       replacementAcknowledgment = {
         type: "editing-replacement-applied",
         session: this.#protocol.session,
@@ -1926,6 +1928,7 @@ export class TextEditingSession {
       userEdit: changed && userEdit,
       handled,
       result,
+      replacementIdentity: this.#replacementIdentity,
       replacementAcknowledgment,
     };
   }

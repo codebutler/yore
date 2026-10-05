@@ -193,9 +193,14 @@ export class SkiaEditorSurface {
       action();
       return false;
     }
-    const session = this.#applyNow({ type: "read" }).session;
+    const accepted = this.#applyNow({ type: "read" });
     const dispatched = this.#inputQueue.dispatch(() => {
-      if (this.#applyNow({ type: "read" }).session !== session) return;
+      const current = this.#applyNow({ type: "read" });
+      if (
+        current.session !== accepted.session ||
+        current.replacementIdentity !== accepted.replacementIdentity
+      )
+        return;
       const previous = this.#deferLayout;
       this.#deferLayout = true;
       this.#replayingInput = true;

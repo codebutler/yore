@@ -444,6 +444,21 @@ gpuTest("pending native navigation preserves typing and clipboard dispatch order
       expect(editor.getValue()).toBe(pointerSource);
       await surface.layoutsSettled();
       expect(editor.getValue()).toBe("!" + pointerSource);
+      editor.doc(source + " old owner").setSelection({ line: 1, col: 1 });
+      await ready();
+      host.scheduler.advance(16);
+      const effectsBeforeReplacement = effects.length;
+      key("ArrowRight", true);
+      host.host.renderer.textInput({ type: "text", text: "must not enter replacement" });
+      key("c", false, true);
+      const beforeReplacement = surface.apply({ type: "read" });
+      editor.doc("replacement document");
+      const afterReplacement = surface.apply({ type: "read" });
+      expect(afterReplacement.session).toBe(beforeReplacement.session);
+      expect(afterReplacement.replacementIdentity).not.toBe(beforeReplacement.replacementIdentity);
+      await surface.layoutsSettled();
+      expect(editor.getValue()).toBe("replacement document");
+      expect(effects).toHaveLength(effectsBeforeReplacement);
     } finally {
       guard.mockRestore();
     }

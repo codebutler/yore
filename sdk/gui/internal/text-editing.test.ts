@@ -925,3 +925,67 @@ test("selection undo treats repeated keyboard movement as a burst", () => {
   expect(session.apply({ input: { type: "read" } }).document).toBe("abcdef");
   session.dispose();
 });
+
+test("replacement identity changes only when a whole-document request is accepted", () => {
+  const session = new TextEditingSession("original");
+  const apply = (input: EditingInput) => session.apply({ input }, false);
+  try {
+    const initial = apply({ type: "read" });
+    expect(initial.replacementIdentity).toBeNull();
+    const request = createReplacementRequestId();
+    const replaced = apply({
+      type: "replacement",
+      request: {
+        type: "editing-replacement-request",
+        session: initial.session,
+        request,
+        baseRevision: initial.state.revision,
+        text: "original",
+        selection: { anchor: 0, focus: 0 },
+        composition: "cancel",
+        undo: "reset",
+      },
+    });
+    expect(replaced.replacementIdentity).toBe(request);
+    expect(apply({ type: "read" }).replacementIdentity).toBe(request);
+    expect(apply({ type: "text", text: "x" }).replacementIdentity).toBe(request);
+    const stale = apply({
+      type: "replacement",
+      request: {
+        type: "editing-replacement-request",
+        session: initial.session,
+        request: createReplacementRequestId(),
+        baseRevision: initial.state.revision,
+        text: "stale",
+        selection: { anchor: 0, focus: 0 },
+        composition: "cancel",
+        undo: "reset",
+      },
+    });
+    expect(stale.replacementAcknowledgment?.type).toBe("editing-replacement-rejected");
+    expect(stale.replacementIdentity).toBe(request);
+    expect(stale.document).toBe("xoriginal");
+    const remote = apply({ type: "remote", edits: [{ from: 0, to: 0, text: "remote " }] });
+    expect(remote.document).toBe("remote xoriginal");
+    expect(remote.replacementIdentity).toBe(request);
+    apply({ type: "preedit", text: "pending", start: 0, length: 7 });
+    const composing = apply({ type: "read" });
+    const deferred = apply({
+      type: "replacement",
+      request: {
+        type: "editing-replacement-request",
+        session: composing.session,
+        request: createReplacementRequestId(),
+        baseRevision: composing.state.revision,
+        text: "deferred",
+        selection: { anchor: 0, focus: 0 },
+        composition: "defer",
+        undo: "reset",
+      },
+    });
+    expect(deferred.replacementAcknowledgment?.type).toBe("editing-replacement-deferred");
+    expect(deferred.replacementIdentity).toBe(request);
+  } finally {
+    session.dispose();
+  }
+});

@@ -2735,3 +2735,28 @@ Final input/frontier validation: all four gates pass. Full suite: 6,737 pass /
 navigation/type/undo across twenty large cursor blocks. Existing native resource
 and per-test time budgets are unchanged. These host-queued tests remain distinct
 from physical HID/IME acceptance.
+
+### Whole-document replacement retires queued host input
+
+Mounted session identity alone does not identify the document targeted by queued
+input: a programmatic replacement deliberately retains the session. Presentations
+now expose the last accepted replacement request identity from the existing
+replacement protocol. Queued host actions capture both identities and discard
+themselves when either changes. Ordinary typing and remote edits retain that
+identity; rejected or composition-deferred replacements do not advance it.
+An accepted identical-byte replacement does advance it.
+
+The native regression queues navigation, typing and Copy behind background
+geometry, replaces the document in the same session, and verifies both unchanged
+replacement bytes and no clipboard effect. It passes 17 assertions on actual
+native GPU layout; clipboard effects are controlled test callbacks. Shared
+session tests pass 37 cases / 210 assertions. All four gates pass: full suite
+6,738 pass / 40 conditional skips / 0 fail, 148,700 assertions.
+
+Browser comparison used the existing reference `e4fe5a3bb` on port 8032 and this
+worktree on port 8031, driven only by pinned `bunx agent-browser`. Complete
+screenshots show the same three-line fixture, active-line background, window
+chrome and status counts. Navigation, insertion and undo restore the fixture in
+the current browser. Captures: `/private/tmp/yore-editor-replacement-browser-before.png`
+and `/private/tmp/yore-editor-replacement-browser-after.png`. These checks do not
+establish physical native HID, IME or VoiceOver acceptance.

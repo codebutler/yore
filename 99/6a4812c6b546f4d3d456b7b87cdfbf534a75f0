@@ -1,0 +1,24 @@
+docs/native-text-editing.md
+  s_a6fa0e0a38c9d4::t_c5160bf9866bc9 1260-1277
+apps/text/index.ts
+  s_a6fa0e0a38c9d4::t_a429b46e62e76f 25,298,301,303,308-316,565-569
+scripts/native/text-journey.test.ts
+  s_a6fa0e0a38c9d4::t_49c0dca8886690 46
+  s_a6fa0e0a38c9d4::t_3477ea8510d3bc 36-45,47-66,177-187
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "996a4812c6b546f4d3d456b7b87cdfbf534a75f0",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

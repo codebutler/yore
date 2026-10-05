@@ -120,6 +120,40 @@
     probe.timing.scriptMs = performance.now() - start;
     return {result,scriptMs:probe.timing.scriptMs};
   });
+  check('Deep recursion returns through the portable interpreter', () => {
+    function sumDepth(n) { return n ? n + sumDepth(n - 1) : 0; }
+    for (let i = 0; i < 40; i++) assert(sumDepth(128) === 8256, 'warmup mismatch');
+    const result = sumDepth(20000);
+    assert(result === 200010000, 'deep recursion mismatch: ' + result);
+    assert(sumDepth(128) === 8256, 'recursion state did not recover');
+    return { depth: 20000, result };
+  });
+  check('Shared functions survive allocation churn and type changes', () => {
+    // Repeated same-source scripts exercise the community shared-function JIT.
+    // Allocation churn stresses rooting; this does not force compacting GC.
+    const members = Array.from({ length: 6 }, () => new Function('item', 'return item.value + 7;'));
+    for (let i = 0; i < 18000; i++) {
+      assert(members[i % members.length]({ value: i }) === i + 7, 'warmup mismatch');
+    }
+    let retained = [];
+    for (let round = 0; round < 24; round++) {
+      const objects = [];
+      for (let i = 0; i < 3000; i++) {
+        const value = round * 3000 + i;
+        const item = { value, payload: Array(32).fill(value) };
+        objects.push(item);
+        assert(members[i % members.length](item) === value + 7, 'allocated value mismatch');
+      }
+      if (retained.length) assert(retained[100].payload[0] === (round - 1) * 3000 + 100, 'live object changed');
+      retained = objects;
+      for (let i = 0; i < members.length; i++) {
+        const value = round + ':' + i;
+        assert(members[i]({ value }) === value + '7', 'type-change resume mismatch');
+        assert(members[i]({ get value() { return round; } }) === round + 7, 'getter resume mismatch');
+      }
+    }
+    return { members: members.length, allocatedObjects: 72000, typeChanges: 144 };
+  });
   probe.network = { pending: true };
   fetch('gecko-payload.json').then(async response => {
     assert(response.ok, 'HTTP status ' + response.status);

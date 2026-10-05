@@ -1,4 +1,4 @@
-# Gecko refresh and Mozilla rebase
+# Gecko refresh and Puter upstream updates
 
 This work updates the community Firefox-in-Wasm port used by Surf. The
 `codebutler/firefox-wasm` repository is a downstream embedding fork; it did
@@ -24,27 +24,66 @@ update Mozilla. The candidate retains Surf's custom TCP transport, popup,
 context menu and new-window hooks; community patches redirecting all new
 windows into the current docshell were excluded.
 
+## Tracking Puter upstream
+
+The update target is **HeyPuter**, the continuation of the MercuryWorkshop
+port. Direct Mozilla rebases are outside the current plan. Track both
+[`HeyPuter/firefox-wasm`](https://github.com/HeyPuter/firefox-wasm) and
+[`HeyPuter/firefox`](https://github.com/HeyPuter/firefox), including newer
+engine commits before the wrapper adopts them.
+
+The October 5 upstream check found:
+
+| Source | Current upstream revision | Downstream action |
+| --- | --- | --- |
+| Puter wrapper `master` | `bc69aaa5e2c5388bcf93a43b975b490bb940f4c0` | Already an ancestor of the merged refresh; no wrapper merge needed |
+| Puter engine `main` | `f08e4aa189eb02015568aea1085dab77a187c330` | Four commits beyond the verified `2e1e835` pin; rebuild and validate |
+
+Puter's wrapper still pins `2e1e835`, so updating to engine `main` goes beyond
+its currently selected wrapper/engine combination. The newer engine adds a
+conditional single-thread scheduler and JIT GC/recursion fixes. Surf keeps
+its existing pthread configuration. The patch replay preserves Puter's GC
+fixes together with the community shared-function JIT, host-calibrated stack
+limits, and suspend-to-interpreter behavior. WebGL source patches apply
+unchanged. See the downstream source repository's `patches/README.md` for the
+conflict resolutions.
+
+The refresh is merged in
+[pc #1398](https://github.com/codebutler/pc/pull/1398) and
+[firefox-wasm #1](https://github.com/codebutler/firefox-wasm/pull/1).
+The previously verified artifact below remains the runtime reference until
+the new engine candidate passes its own checks.
+
+The expanded probe passes **36/36** checks on the previous optimized candidate
+with JIT [enabled](puter-sync-baseline-webgl-first.json) and
+[disabled](puter-sync-baseline-webgl-first-nojit.json). This adds 20,000-level
+recursion, 72,000 allocated objects, six same-source functions, and 144 type
+changes to the existing interaction checks. These are baseline results, not
+verification of the new engine.
+
+[The Puter engine update](https://github.com/codebutler/firefox-wasm/pull/2)
+is undergoing a [full optimized build](https://github.com/codebutler/firefox-wasm/actions/runs/37315308856)
+at wrapper `3c220591a49c26792ecaab4e29cf25132e7f4a38`.
+
 ## Updating the port again
 
-There are two independently pinned sources. A community wrapper update can
-change the embedder and its maintained engine patches while keeping the same
-Mozilla base. A Mozilla update changes the underlying engine and needs a port
-rebase as well.
-
-1. Compare the maintained wrapper continuation with the downstream fork. Merge
-   the applicable changes into `codebutler/firefox-wasm`, preserving Surf's
-   transport and embedding callbacks. Review new-window policy explicitly:
-   Surf owns those windows.
-2. If changing `FIREFOX_REF`, first assess the port delta against the selected
-   Mozilla revision, then adapt and compile the engine patch series. The
-   Firefox 157 trial below is the starting point for that work.
+1. Compare Puter's wrapper and engine tips with the downstream source pins.
+   Merge applicable wrapper changes into `codebutler/firefox-wasm`, preserving
+   Surf's transport and embedding callbacks. Review new-window policy
+   explicitly: Surf owns those windows.
+2. When changing `FIREFOX_REF`, replay the maintained patch series against
+   the selected Puter engine commit. Review overlaps with community patches
+   and verify that the complete series reverses to the pristine new pin.
+   A clean source merge alone does not establish runtime compatibility.
 3. Build a candidate on Linux with full source provenance. Engine cache hits
    must restore the verified patch series into the fresh source checkout:
    cached headers contain symlinks to that source. An embedder-only change can
-   reuse the engine, but an engine patch change needs a new engine build.
+   reuse the engine; an engine pin or patch change needs a new engine build.
 4. Package and test the exact ISO in Surf in both WebGL creation orders, with
    JIT enabled and disabled. Compare displayed pixels as well as readback,
    and exercise input, history, resizing, host chrome, and the TCP transport.
+   Include deep recursion and shared-function allocation/type-change checks
+   when updating the JIT. Allocation churn does not prove compacting GC ran.
 5. Promote that same verified ISO through the serialized channel workflow.
    Keep its previous pointer as the rollback target.
 
@@ -328,7 +367,7 @@ Set `GECKO_PROBE_UPGRADE_FROM` to the previous pointer file and
 close Surf, replace the installed disc, and test the new engine in the same
 page. This deliberately retains the old module cache.
 
-## Mozilla 157 merge trial
+## Historical Mozilla 157 merge trial
 
 [firefox-157-merge.json](firefox-157-merge.json) records the three-way merge of
 each of the port's 233 changed files against the exact Mozilla release above.
@@ -351,10 +390,10 @@ changes must be mapped to Mozilla's replacements; dropping them would silently
 remove rendering/build adaptations. The newer community JIT patches must then
 be ported on top and compiled against the changed SpiderMonkey interfaces.
 
-A direct pin bump is not viable. The next Mozilla phase must resolve these
-changes by subsystem, regenerate affected vendor checksums, then perform a
-Linux configure/build and the same Surf runtime matrix. The merge trial has
-not reached configure or compilation.
+This trial is retained as historical research, not the active update plan.
+A future direct Mozilla rebase would need to resolve these changes by
+subsystem, regenerate affected vendor checksums, then perform a Linux build
+and the Surf runtime matrix. The trial did not reach configure or compilation.
 
 ## Candidate build and promotion
 
@@ -406,5 +445,5 @@ and exposed unrelated test contamination; the isolated run covers those same
 tests successfully.
 
 No candidate has been promoted by this work. The live channel is unchanged.
-The Mozilla 157 rebase remains a separate source-porting task; this verified
-candidate still runs the pinned Mozilla 153.0a1 engine.
+The active update target is Puter upstream. The historical verified candidate
+still runs Mozilla 153.0a1; following Puter does not imply a newer Mozilla release.

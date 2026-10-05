@@ -382,13 +382,14 @@ or app to act, not just parse — are wired as follows:
 | **Notifications** OSC 9 / 777 / 99 | byte OSC scanner → `onNotify` → `notify()` toast. OSC 9 (iTerm2 body), OSC 777 (urxvt `notify;title;body`), OSC 99 (kitty — id-keyed title/body, base64 `e=1`, chunked `d=0/1`, assembled by `createKittyNotifications`). | same scanner + helpers → `notify()` toast |
 | **Mouse** 1000/1002/1003 + SGR 1006 | **synthesized** in the wrapper (engine tracks the mode via `getMode()` but never emits reports; capture-phase listeners encode + send, suppressing text-selection) | **native** (emits via `onData`) |
 | **Focus** 1004 (CSI I/O) | synthesized from focus/blur | native |
-| **Hyperlink** OSC 8 | vendor patch (`vendor/patches/ghostty-web@<ver>.patch`) routes link activation to a per-terminal `onLinkActivate` hook → `onLink` (instead of ghostty's hardcoded `window.open`); a Ctrl/⌘-click reaches the desktop URL dispatcher. Ghostty's bare-URL auto-detection routes the same way. **Resolving the OSC 8 URI needs the ghostty-web prerelease** (see §22.3): stable 0.4.0 stubs `getHyperlinkUri` to `null`, so only bare-URL detection worked there. | `linkHandler` → `onLink` → desktop URL dispatcher (Surf / scheme apps) |
-| **Dynamic colors** OSC 10/11/12, 4/104, 110-112 | **wrapper-owned** (`term-colors.js`): the WASM drops these (built without the allocator they need — `OSC 10 requires an allocator, but none was provided`), so the byte scanner feeds a set/query/reset state machine. Sets re-theme the Canvas renderer (`setTheme` + a draw-time `rgbToCSS` remap of construction-theme colors, since the wasm RGB-resolves cells against its construction config) + full redraw; queries answer `rgb:rrrr/gggg/bbbb` with the requester's BEL/ST terminator. | same `term-colors.js` state machine via the scanner; the parser-level handlers just *consume* these OSCs so xterm's native machinery doesn't double-apply/answer. Sets land via `options.theme`. |
+| **Hyperlink** OSC 8 | Native per-cell hyperlink URI lookup; the source-built browser bridge routes Ctrl/⌘-clicks through `onLinkActivate` → `onLink` → desktop dispatcher. Bare URLs use the same hook. | `linkHandler` → `onLink` → desktop URL dispatcher (Surf / scheme apps) |
+| **Dynamic colors** OSC 10/11/12, 4/104, 110-112 | Native libghostty set/query/reset handling. The canvas reads resolved render-state colors; desktop theme changes update native defaults while preserving program overrides. No draw-time RGB remapping or duplicate wrapper query replies. | `term-colors.ts` state machine via the scanner; parser handlers consume these OSCs to avoid duplicate handling. Sets land via `options.theme`. |
 | **Theme** (base colors) | both renderers build their startup theme from the desktop tokens (`sdk/platform/vendors/terminal-theme.ts` reads `--bg-input` / `--c-fg` / `--c-accent`; ANSI-16 hand-tuned per scheme) and re-apply on a light/dark flip — program overrides (the row above) survive the flip, and OSC 104/110-112 reset back to the OS base. | same |
 | **Shell integration** OSC 133 (A/C/D prompt marks) | byte scanner queues marks; resolved to absolute buffer lines after the (synchronous) `term.write` — accurate because the shell flushes `133;A` in the same chunk as the prompt. Surfaced as the app's gutter overlay (exit-status dots; amber = nonzero) + jump-to-prompt (⌘/Ctrl+Shift+↑/↓, click a dot). Marks can drift once the 2000-line scrollback cap trims (absolute coordinates freeze). | parser-level OSC handler + `registerMarker(0)` — exact lines, trim-tracked (markers self-dispose). Same gutter/navigation UI. The JS shell emits A/C/D;status (`sdk/lib/sh.ts`); ash/sh.wasm emits none → no gutter. |
 | **Synchronized output** 2026 | engine-internal | native batch |
 | **Cursor shape** DECSCUSR | engine-internal | native |
-| OSC 52 **read**, kitty/Sixel/iTerm2 **graphics**, kitty **keyboard** | not supported (OSC 52 read is refused by design; the canvas renderers are text-only — no image path) | same |
+| **Kitty graphics** APC G | Direct RGB/RGBA/PNG, chunking, queries, placements, crop/offset/z layers, scrollback, replacement/deletion. Ghostty owns parsing/storage; Wuffs decodes PNG in WASM; canvas paints native placements. 64 MiB image limit per screen. Animation playback and file/shared-memory transfers are not wired. | unsupported |
+| OSC 52 **read**, Sixel/iTerm2 **graphics** | unsupported; clipboard reads remain refused | same |
 
 OSC 52 clipboard *reads* are deliberately refused (a program shouldn't be able
 to exfiltrate the user's clipboard). **SIGWINCH**: a resize updates the exported
@@ -1651,31 +1652,48 @@ Zsh, or similar — not by coreutils."* That is our §9–§11 split verbatim:
   (theirs is throwaway in-memory), **desktop handoffs** (`open calc`), and the
   **Ghostty** renderer (they use a plain textarea/xterm).
 
-### 22.3 The renderer — ghostty-web
+### 22.3 The renderer — source-built libghostty-vt
 
-[coder/ghostty-web][gw]: compiles Ghostty's battle-tested Zig VT100 parser to a
-**~400 KB `ghostty-vt.wasm`**, exposing an **xterm.js-compatible API**
-(`init()`, `new Terminal({fontSize, theme})`, `term.write()`, `term.onData()`,
-`term.open(el)`). MIT. Built with Zig+Bun (a "very minimal" patch to Ghostty);
-roadmap says it *"will eventually consume a native Ghostty WASM distribution
-once available"* (Mitchell Hashimoto's `libghostty`). Implication for us
-(§6): make `GhosttyTerminal` the xterm.js subset, use **xterm.js as the
-dev-harness renderer** and ghostty-web as the real one — no hand-rolled VT, no
-adapter friction.
+`vendor/ghostty/build.sh` builds the actual **ghostty-org/ghostty** engine at
+`35a81a980bb9fce09a1ea762a68b55f8eb3477ed` (1.3.2-dev), with the small
+freestanding graphics change in `codebutler/ghostty` at
+`637f8efe3a25239a18d2c83f6db3fcfe2f999be5`. It uses Zig 0.16.0 and Bun;
+**no Ghostty npm package or prebuilt upstream WASM is used**. The generated
+`ghostty.mjs` loads its neighboring `ghostty-vt.wasm` on the same origin, so
+both artifacts remain offline/COEP-safe. Full pins and rebuild instructions:
+`vendor/ghostty/SOURCE.md`.
 
-**Version pin — prerelease for OSC 8.** `vendor/package.json` pins ghostty-web to
-a `0.4.0-next.*` prerelease rather than stable `0.4.0`. Reason: stable 0.4.0
-parses OSC 8 and tags cells with a `hyperlink_id`, but its `getHyperlinkUri()` is
-a hardcoded `return null` stub (the WASM exports no URI getter) **and** it reuses
-`hyperlink_id` 1 across opened-then-closed links — so the on-screen URI can't be
-recovered from JS at all (a JS-side id→URI map would resolve multiple links to
-the wrong URL). The prerelease adds the real WASM exports
-(`ghostty_terminal_get_hyperlink_uri` + a scrollback variant) and resolves the
-URI **per cell** `(row, col)`, which fixes both. Our patch then only redirects
-the resolved click from `window.open` to the `onLinkActivate` hook. The wrapper
-uses none of the prerelease-only surface beyond this; the API we depend on
-(`init`/`Terminal`/`FitAddon`, `getMode`, `onData`/`onResize`/`onBell`,
-`customWheelEventHandler`, `attachCustomKeyEventHandler`) is unchanged from 0.4.0.
+The browser bridge is pinned to `codebutler/ghostty-web` at
+`4cca6c20295f888ec790eddce0f0a0d8f5f7fa4d`, based on the native C API work in
+`diegosouzapw/ghostty-web`. It retains the xterm-like Terminal/FitAddon API,
+but consumes the real upstream constructor, aligned WASM allocator,
+render-state/grid APIs, and MODE get/set options. Callback trampolines route
+terminal replies back to `onData`, including DA/DSR and graphics queries.
+Host URL dispatch is a source-level hook, replacing the old npm dist patch.
+
+**Kitty graphics now has a complete data path for still images.** Upstream
+exposes image bytes and placement geometry, but still gates graphics off on
+freestanding targets. The fork enables direct transmissions, rejects file
+and shared-memory media before compiling their host-specific code, and uses
+Ghostty's existing Wuffs PNG decoder inside WASM. The old timestamp objection
+no longer applies to image eviction: current upstream uses generations.
+Canvas rendering honors source crops, offsets, z layers and scrollback;
+generation-based texture invalidation handles same-ID retransmission.
+Image repaint clears underlying pixels before alpha compositing, and removal
+retires cached textures. Animation playback is not driven yet.
+
+**Colors also move into the engine.** Native OSC colors and palette overrides
+survive desktop theme changes, reset to current defaults, and answer queries
+once. This removes the old wrapper color remap that could recolor truecolor
+text merely because its RGB matched an initial theme slot.
+
+Regression checks load the actual vendored WASM in
+`sdk/platform/vendors/ghostty.test.ts`. For real-browser image/color pixels,
+open the app with agent-browser and run:
+
+```sh
+bunx agent-browser eval "(async () => (await import('/scripts/e2e/ghostty-graphics.js')).verifyGhosttyGraphics())()"
+```
 
 ### 22.4 The sync-over-async technique
 

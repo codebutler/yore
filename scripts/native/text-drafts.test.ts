@@ -5,15 +5,15 @@ import { join } from "node:path";
 
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
 const gpuTest = library && process.env.YORE_SKIA_GPU_TESTS === "1" ? test : test.skip;
-const phases = ["create-draft", "restore-draft", "reopen-promoted"];
+const phases = ["create-draft", "restore-draft", "reopen-promoted", "duplicate"];
 const phase = process.argv[3];
 
 if (phases.includes(phase)) {
   const { strict: assert } = await import("node:assert");
   const { startNativeDesktop, createNativeStorage } = await import("./desktop.ts");
   const files = await import("../../sdk/system/files.ts");
-  const { currentPath } = await import("../../sdk/system/documents.ts");
-  const { isWindowDocumentEdited } =
+  const { currentPath, titleMenuItems } = await import("../../sdk/system/documents.ts");
+  const { isWindowDocumentEdited, getWindowRevert, setWindowRevert } =
     await import("../../sdk/system/windows/internal/window-policy-state.ts");
   const profile = process.argv[2]!;
   const storage = createNativeStorage(profile);
@@ -34,7 +34,7 @@ if (phases.includes(phase)) {
     const expected = phase === "create-draft" ? null : await Bun.file(identityFile).json();
     await desktop.owner.runtime.openApp(
       "text",
-      ...(phase === "reopen-promoted" ? [expected.path] : []),
+      ...(phase === "reopen-promoted" || phase === "duplicate" ? [expected.path] : []),
     );
     const windows = desktop.owner.windows.windows().filter((win) => win.app() === "text");
     assert.equal(windows.length, 1);
@@ -201,6 +201,67 @@ if (phases.includes(phase)) {
         await Bun.write(identityFile, JSON.stringify({ id: expected.id, path: promoted }));
         await desktop.owner.windows.close(win);
         assert.equal((await files.read(promoted)).body, body);
+      } else if (phase === "duplicate") {
+        const duplicate = (await titleMenuItems(win)).find(
+          (item) => "label" in item && item.label === "Duplicate",
+        );
+        assert.ok(duplicate && "action" in duplicate && duplicate.action);
+        const revert = getWindowRevert(win);
+        assert.ok(revert?.flush);
+        const failedSave = new Error("duplicate save failed");
+        const draftsBefore = await files.list("/Home/Library/Text/Drafts");
+        setWindowRevert(win, {
+          ...revert,
+          flush: async () => {
+            throw failedSave;
+          },
+        });
+        try {
+          await assert.rejects(
+            Promise.resolve().then(() => duplicate.action!()),
+            (error) => error === failedSave,
+          );
+        } finally {
+          setWindowRevert(win, revert);
+        }
+        assert.deepEqual(await files.list("/Home/Library/Text/Drafts"), draftsBefore);
+        assert.equal(
+          desktop.owner.windows.windows().filter((candidate) => candidate.app() === "text").length,
+          1,
+        );
+        const latest = body + "Latest unsaved edit";
+        input.textInput({ type: "select", anchor: body.length, focus: body.length });
+        assert.equal(input.textInput({ type: "text", text: "Latest unsaved edit" }), true);
+        // Invoke the same menu action before Text's debounce persists the edit.
+        await duplicate.action();
+        const copies = desktop.owner.windows
+          .windows()
+          .filter((candidate) => candidate.app() === "text" && candidate !== win);
+        assert.equal(copies.length, 1);
+        const copy = copies[0]!;
+        await copy.whenReady();
+        const copyPath = await currentPath(copy);
+        assert.ok(copyPath?.startsWith("/Home/Library/Text/Drafts/"));
+        const copied = await files.read(copyPath);
+        assert.notEqual(copied.id, expected.id);
+        assert.equal(copied.body, latest);
+        const copyTree = input.tree(copy.frameId());
+        let copyDocument: string | undefined;
+        copyTree.scene.walk((node) => {
+          if (node.kind === "code-editor") copyDocument = node.state.content.codeEditor?.document;
+        });
+        assert.equal(copyDocument, latest);
+        if (process.env.YORE_TEXT_DRAFT_SCREENSHOT) {
+          // Capture after the duplicate window finishes its opening effect.
+          await Bun.sleep(800);
+          await Bun.write(
+            `${process.env.YORE_TEXT_DRAFT_SCREENSHOT}.duplicate.png`,
+            desktop.renderer.screenshot(),
+          );
+        }
+        assert.equal((await files.stat(path))?.id, expected.id);
+        assert.equal((await files.read(path)).body, latest);
+        assert.equal(tree.scene.get(editor.id).state.content.codeEditor?.document, latest);
       } else {
         assert.equal(isWindowDocumentEdited(win), false);
         await desktop.owner.runtime.quitApp("text");

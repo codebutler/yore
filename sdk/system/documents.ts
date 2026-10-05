@@ -591,6 +591,9 @@ async function doMove(win: DocWin, documentCfg: DocumentCfg) {
 }
 
 async function doDuplicate(win: DocWin, documentCfg: DocumentCfg) {
+  // Copy the live editor contents, not the previous debounced save. Resolve the
+  // source path afterward because saving may overlap an inode-preserving move.
+  await getWindowRevert(win)?.flush?.();
   const vfs = documentVfs(documentCfg);
   const path = await currentPath(win, vfs);
   if (!path) return;

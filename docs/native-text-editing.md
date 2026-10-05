@@ -87,7 +87,7 @@ dropped session; this work must not imply that it does.
 | Open/edit/save/close/reopen | Partial | Actual shared desktop/VFS flow, same inode and exact text, fresh-process reopen |
 | Empty files, newline forms, tabs and final newline | Partial | No silent normalization or added terminator; unchanged open/save is lossless |
 | New drafts, restoration and promotion | Partial | Fresh-process restoration, exact bytes/identity, dirty policy and title-input promotion via native pointer samples verified; Cancel/Delete dialogs and awaited native teardown verified; physical input acceptance remains |
-| Rename, move, duplicate, recents and open dialog | Partial | Native rename/move/parent-folder rename and cached reopen verified; duplicate, recents and open-dialog journeys remain |
+| Rename, move, duplicate, recents and open dialog | Partial | Native rename/move/parent-folder rename, cached reopen and unsaved-content duplication verified; recents and open-dialog journeys remain |
 | Debounced autosave and explicit save | Partial | Serialize writes, flush before close/quit, retain failure identity and avoid lost last edit |
 | History, named versions and revert | Open | Menu policy and storage capabilities; native version-session limitation remains explicit |
 | Status bar and wrap setting | Partial | Line/column, words/chars, selection updates and persisted preference |
@@ -1521,3 +1521,25 @@ layout, message, buttons, owner dimming and surrounding desktop. Native inputs
 remain synthetic pointer/text input, not physical HID/IME acceptance. All four
 gates pass; the full suite reports 6629 passes, 24 conditional skips, zero
 failures, alongside the separate native journey pass.
+
+
+### Duplicate includes the latest editor contents
+
+The shared Duplicate action now awaits the existing document editor flush hook
+before resolving its current path and copying. The native journey reproduced the
+old bug: an edit immediately followed by Duplicate copied only the previous
+saved bytes. Its fourth fresh process now verifies the new draft's distinct inode,
+exact CRLF/tab bytes including the latest edit, live copied editor contents, and
+unchanged source identity. Injecting a flush failure propagates the same error
+object and leaves the draft directory and app window count unchanged.
+
+Pinned agent-browser runs the same-task edit and actual document-menu command on
+both revisions: the reference copy contains only `Saved baseline`, while this
+branch's copy also contains `Latest unsaved edit`. Full before/after screenshots
+at `/private/tmp/yore-duplicate-browser-{before,after}.png` were inspected, including
+both windows, document contents, status, chrome and desktop. The settled native
+capture `/private/tmp/yore-duplicate.png.duplicate.png` was also inspected; its first
+capture was rejected because the opening transition was still visible. The extra
+capture delay affects optional visual evidence only, not the duplicate command or
+its byte/identity assertions. Native input is synthetic; browser insertion uses
+the public editor command in the same task to beat the debounce deterministically.

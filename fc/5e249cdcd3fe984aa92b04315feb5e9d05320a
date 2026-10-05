@@ -1,0 +1,30 @@
+docs/gecko/README.md
+  s_6e03fa3fb4523e::t_6315c9481135ef 222-227
+  s_4276c9ca0d1d60::t_b0d788b7ee5897 402-403
+docs/gecko/candidate-453416e-merged.json
+  s_6e03fa3fb4523e::t_6315c9481135ef 1-588
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fc5e249cdcd3fe984aa92b04315feb5e9d05320a",
+  "prompts": {},
+  "sessions": {
+    "s_4276c9ca0d1d60": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a10bfd-6b38-7c70-bde4-13ef60f7e1f2",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

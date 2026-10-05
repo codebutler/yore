@@ -1,0 +1,47 @@
+sdk/gui/internal/editor-bidi-worker.test.ts
+  s_a6fa0e0a38c9d4::t_cc6f0173c509fd 1-7,18-25,43-51,54-56,60-64
+  s_a6fa0e0a38c9d4::t_b101dd1c452715 8-17,26-42,52-53,57-59
+sdk/gui/internal/editor-bidi.ts
+  s_a6fa0e0a38c9d4::t_151c0169ab41c9 13-16,24-29,31-33,36-39
+  s_a6fa0e0a38c9d4::t_0203c9637a8271 1-12,17-23,30,34-35,40-49
+docs/native-text-editing.md
+  s_a6fa0e0a38c9d4::t_d6137871c23164 2864-2893
+  s_a6fa0e0a38c9d4::t_a018cbf86fe20a 2894-2900
+sdk/gui/internal/editor-bidi-worker.ts
+  s_a6fa0e0a38c9d4::t_cc6f0173c509fd 1-27
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_d6137871c23164 342-349
+sdk/gui/internal/editor-bidi-contract.ts
+  s_a6fa0e0a38c9d4::t_cc6f0173c509fd 1-13
+sdk/gui/internal/editor-bidi.test.ts
+  s_a6fa0e0a38c9d4::t_0203c9637a8271 1-10,14-28,30-34,36-37,44-56
+  s_a6fa0e0a38c9d4::t_e4023b7802cd90 41-42
+  s_a6fa0e0a38c9d4::t_151c0169ab41c9 11-13
+  s_a6fa0e0a38c9d4::t_8c1cd858e9a94b 29,35,38-40,43
+vendor/editor-bidi/LICENSE
+  s_a6fa0e0a38c9d4::t_fbdbe91c414f0d 1-46
+vendor/editor-bidi/SOURCE.md
+  s_a6fa0e0a38c9d4::t_26171f756c1a5d 1-13
+vendor/editor-bidi/editor-bidi.d.mts
+  s_a6fa0e0a38c9d4::t_9dc78bae3134ae 1-14
+vendor/editor-bidi/editor-bidi.mjs
+  s_a6fa0e0a38c9d4::t_2aac66f162dc7b 1-440
+vendor/editor-bidi/build.mjs
+  s_a6fa0e0a38c9d4::t_f1812d6f15e53b 1-86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fa25bae33a0beb9444e8b309aa6a53d81482e3a3",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

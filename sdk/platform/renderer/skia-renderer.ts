@@ -276,6 +276,14 @@ export class SkiaTree {
   linkPress: { readonly id: WidgetId; readonly link: number; readonly href: string } | null = null;
   /** The last primary release, to recognise a double-click. */
   lastRelease: { readonly time: number; readonly x: number; readonly y: number } | null = null;
+  lastPress: {
+    id: WidgetId;
+    pointerId: number;
+    x: number;
+    y: number;
+    time: number;
+    count: number;
+  } | null = null;
   focus: WidgetId | null = null;
   /** Acquisition identity; advances even when focus is reacquired by the same widget. */
   focusRevision = 0;
@@ -2299,13 +2307,34 @@ export class SkiaWidgetRenderer
     }
   }
 
-  #press(tree: SkiaTree, id: WidgetId, x: number, y: number, keys: EventModifiers): void {
+  #press(
+    tree: SkiaTree,
+    id: WidgetId,
+    x: number,
+    y: number,
+    keys: EventModifiers,
+    pointerId?: number,
+  ): void {
     const node = tree.scene.get(id);
     if (node.kind === "button") throw new Error("Skia Button press requires shared behavior");
     if (node.kind === "checkbox" || node.kind === "radio")
       throw new Error("Skia check activation requires shared behavior");
     tree.flush();
     if (!this.#eligible(tree, id)) return;
+    const now = performance.now();
+    const prior = tree.lastPress;
+    const clickCount =
+      pointerId !== undefined &&
+      prior &&
+      prior.id === id &&
+      prior.pointerId === pointerId &&
+      now >= prior.time &&
+      now - prior.time <= 500 &&
+      Math.hypot(x - prior.x, y - prior.y) <= 4
+        ? prior.count + 1
+        : 1;
+    tree.lastPress =
+      pointerId === undefined ? null : { id, pointerId, x, y, time: now, count: clickCount };
     if (node.kind in frameIntents) {
       const type = frameIntents[node.kind as keyof typeof frameIntents];
       tree.events({
@@ -2320,7 +2349,7 @@ export class SkiaWidgetRenderer
         button: 0,
         clientX: x,
         clientY: y,
-        clickCount: 1,
+        clickCount,
         pointerType: "mouse",
         bounds: tree.visualRect(id),
         modifiers: keys,
@@ -3512,6 +3541,15 @@ export class SkiaWidgetRenderer
     });
     if (tree.stopped) throw new Error("Skia tree is unmounted");
     const sample = this.#normalizedPointerSample(tree, rawSample);
+    const lastPress = tree.lastPress;
+    if (
+      lastPress &&
+      (sample.type === "cancel" ||
+        sample.streamCapture === "lost" ||
+        Math.hypot(sample.x - lastPress.x, sample.y - lastPress.y) > 4 ||
+        (sample.type === "down" && (sample.button ?? 0) !== 0))
+    )
+      tree.lastPress = null;
     const id = sample.pointerId ?? 1;
     if (sample.streamCapture === "lost" && !tree.pointerStreamCaptures.has(id)) return delivered();
     const priorLifetime = tree.pointerLifetimes.get(id);
@@ -3549,6 +3587,8 @@ export class SkiaWidgetRenderer
     if (sample.type === "down" && (sample.button ?? 0) === 0) tree.linkPress = tree.hoverLink;
     const targetWidgets = this.#targetWidgets(tree, this.#hit(tree, sample.x, sample.y));
     const hit = this.#pointerTarget(tree, targetWidgets);
+    if (sample.type === "down" && tree.lastPress && hit !== tree.lastPress.id)
+      tree.lastPress = null;
     if (sample.type === "down") this.#outsidePress(tree, sample, targetWidgets);
     if (
       !this.#current(tree) ||
@@ -4036,7 +4076,7 @@ export class SkiaWidgetRenderer
         tree.inputs.userInteractionEligible(pressed, pressedPath) &&
         tree.inputs.userInteractionEligible(pressed, presentationPath)
       )
-        this.#press(tree, pressed, sample.x, sample.y, sample.modifiers ?? modifiers);
+        this.#press(tree, pressed, sample.x, sample.y, sample.modifiers ?? modifiers, id);
     }
     return delivery();
   }
@@ -4045,6 +4085,7 @@ export class SkiaWidgetRenderer
    * their own operation in the throwing sink call before control returns. */
   #abortPointerStream(tree: SkiaTree, pointerId: number): void {
     if (tree.stopped) return;
+    tree.lastPress = null;
     const lifetime = tree.pointerLifetimes.get(pointerId);
     const drag =
       this.#fileDrag?.source.tree === tree && this.#fileDrag.pointerId === pointerId
@@ -4634,6 +4675,7 @@ export class SkiaWidgetRenderer
     const pointerId = tree.pointerId;
     const pressedSample = pointerId === null ? undefined : tree.pointerSamples.get(pointerId);
     const keyPressed = tree.keyPressed;
+    if (tree.lastPress && contains(tree.lastPress.id)) tree.lastPress = null;
     const hover = tree.hover;
     if (
       pressed !== null &&

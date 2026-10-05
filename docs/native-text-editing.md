@@ -86,7 +86,7 @@ dropped session; this work must not imply that it does.
 | --- | --- | --- |
 | Open/edit/save/close/reopen | Partial | Actual shared desktop/VFS flow, same inode and exact text, fresh-process reopen |
 | Empty files, newline forms, tabs and final newline | Partial | No silent normalization or added terminator; unchanged open/save is lossless |
-| New drafts, restoration and promotion | Partial | Fresh-process restoration, exact bytes/identity, dirty policy and title-input promotion verified; native double-click delivery and draft close prompts remain |
+| New drafts, restoration and promotion | Partial | Fresh-process restoration, exact bytes/identity, dirty policy and title-input promotion via native pointer samples verified; physical gesture acceptance and draft close prompts remain |
 | Rename, move, duplicate, recents and open dialog | Partial | Native rename/move/parent-folder rename and cached reopen verified; duplicate, recents and open-dialog journeys remain |
 | Debounced autosave and explicit save | Partial | Serialize writes, flush before close/quit, retain failure identity and avoid lost last edit |
 | History, named versions and revert | Open | Menu policy and storage capabilities; native version-session limitation remains explicit |
@@ -1474,3 +1474,24 @@ The previous paragraph's renderer-owned `begin-title-edit` limitation is bypasse
 by the shared public Window API; obsolete renderer command retirement remains.
 Unit/window tests and all four gates pass; full suite: 6628 pass, 24 conditional
 skips, zero failures. The separate native three-process journey passes.
+
+
+### Native title double-click delivery
+
+Generic native presses now carry a consecutive click count for the same semantic
+press owner and pointer within 500 ms and four pixels. Cancellation, movement
+away, a different target/pointer, keyboard activation, attachment retirement and
+exceptional stream cancellation break that sequence. Painted descendants do not
+break the owner identity: a nested-child regression test covers the label/pill
+case discovered by tracing the actual Text title.
+
+The native draft journey now sends two pointer down/up pairs through the retained
+native input root, letting hit testing and press delivery open the title Input.
+It then names the draft through ordinary text input and shared keyboard Enter,
+checks promotion identity/bytes, closes, and reopens in a fresh process. This
+passes with zero native resources after each process. The complete capture
+`/private/tmp/yore-title-pointer-native.png` was inspected; the visible title field,
+unchanged document, status bar, window chrome and desktop are present. Inputs are
+synthetic native pointer samples, not SDL-queued or physical HID acceptance.
+`YORE_TEXT_DRAFT_DEBUG=1` enables shared title debug logging and per-click target/
+sequence diagnostics in this journey. File-transfer sections were not changed.

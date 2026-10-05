@@ -19,6 +19,8 @@ if (phases.includes(phase)) {
   const storage = createNativeStorage(profile);
   storage.local.setItem("yore.welcome.disabled", "1");
   storage.local.setItem("yore.saver.disabled", "1");
+  if (process.env.YORE_TEXT_DRAFT_DEBUG)
+    storage.local.setItem("yore.window.presentationDebug", "1");
   storage.dispose();
   const desktop = await startNativeDesktop({
     library: library!,
@@ -79,18 +81,24 @@ if (phases.includes(phase)) {
         const promoted = folder + "/Preserved draft.txt";
         const title = nodes.find((node) => node.kind === "window-title");
         assert.ok(title);
-        // Semantic double press: native pointer click-count acceptance is separate.
-        tree.events({
-          type: "press",
-          id: title.id,
+        const root = desktop.renderer.host.inputRoots
+          .snapshot()
+          .roots.find((root) => root.rootId === win.frameId());
+        assert.ok(root);
+        const bounds = tree.visualRect(title.id);
+        const point = {
+          x: bounds.left + bounds.width / 2,
+          y: bounds.top + bounds.height / 2,
+          pointerId: 41,
           button: 0,
-          clientX: 0,
-          clientY: 0,
-          clickCount: 2,
-          pointerType: "mouse",
-          bounds: tree.visualRect(title.id),
-          modifiers: { shift: false, alt: false, ctrl: false, meta: false },
-        });
+        };
+        // Synthetic pointer samples traverse native hit testing and click counting.
+        for (let click = 0; click < 2; click++) {
+          root.pointer({ type: "down", ...point, buttons: 1 });
+          root.pointer({ type: "up", ...point, buttons: 0 });
+          if (process.env.YORE_TEXT_DRAFT_DEBUG)
+            console.log("[draft-click]", { click, title: title.id, point, last: tree.lastPress });
+        }
         await Bun.sleep(100);
         assert.equal(input.textInput({ type: "text", text: "Preserved draft.txt" }), true);
         if (process.env.YORE_TEXT_DRAFT_SCREENSHOT) {

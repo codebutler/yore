@@ -6,6 +6,11 @@ import {
 import type { TransactionSpec } from "@codemirror/state";
 import type { EditingSelection } from "./editing-session-contract.ts";
 
+interface SelectionHistory {
+  undo: EditorSelection[];
+  redo: EditorSelection[];
+}
+
 interface HistoryStep {
   readonly id: number;
   readonly label: string;
@@ -14,6 +19,7 @@ interface HistoryStep {
   readonly before: EditorSelection;
   readonly after: EditorSelection;
   readonly bytes: number;
+  selections: EditorSelection[];
 }
 
 // These bound retained history, not document size. An edit larger than the
@@ -34,6 +40,7 @@ export class EditingBuffer {
   #undo: HistoryStep[] = [];
   #redo: HistoryStep[] = [];
   #bytes = 0;
+  #selections: SelectionHistory = { undo: [], redo: [] };
   #nextId = 0;
   #groupTime: number | null = null;
   readonly #now: () => number;
@@ -100,6 +107,7 @@ export class EditingBuffer {
     this.#undo = [];
     this.#redo = [];
     this.#bytes = 0;
+    this.#selections = { undo: [], redo: [] };
     this.breakGroup();
   }
 
@@ -108,6 +116,7 @@ export class EditingBuffer {
       changes: edits.map((e) => ({ from: e.from, to: e.to, insert: e.text })),
     });
     this.#state = transaction.state;
+    this.#mapSelections(transaction.changes);
     this.#document = null;
     this.onMap?.((offset, association = 1) => transaction.changes.mapPos(offset, association));
   }
@@ -128,13 +137,77 @@ export class EditingBuffer {
       if (!Number.isInteger(value)) throw new Error("Invalid editing selection");
       return Math.max(0, Math.min(this.#state.doc.length, value));
     };
+    const previous = this.#state.selection;
     this.#state = this.#state.update({
       selection: EditorSelection.create(
         ranges.map((r) => EditorSelection.range(clamp(r.anchor), clamp(r.focus))),
         primary,
       ),
     }).state;
+    if (!previous.eq(this.#state.selection)) this.#recordSelection(previous);
     this.breakGroup();
+  }
+
+  #selectionBranch(direction: "undo" | "redo"): EditorSelection[] {
+    return (
+      (direction === "undo" ? this.#undo : this.#redo).at(-1)?.selections ??
+      this.#selections[direction]
+    );
+  }
+
+  #pushSelection(direction: "undo" | "redo", selection: EditorSelection): void {
+    const branch = this.#selectionBranch(direction);
+    if (branch.at(-1)?.eq(selection)) return;
+    branch.push(selection);
+    if (branch.length > 32) branch.shift();
+  }
+
+  #recordSelection(selection: EditorSelection): void {
+    this.#pushSelection("undo", selection);
+    this.#trimHistory();
+  }
+
+  #mapSelections(changes: ChangeSet): void {
+    this.#selections.undo = this.#selections.undo.map((s) => s.map(changes));
+    this.#selections.redo = this.#selections.redo.map((s) => s.map(changes));
+  }
+
+  replaySelection(direction: "undo" | "redo"): boolean {
+    const selection = this.#selectionBranch(direction).pop();
+    if (!selection) return false;
+    this.#pushSelection(direction === "undo" ? "redo" : "undo", this.#state.selection);
+    this.#state = this.#state.update({ selection }).state;
+    this.breakGroup();
+    this.#trimHistory();
+    return true;
+  }
+
+  #trimHistory(): void {
+    const retainedSelections = () => {
+      let bytes = 0;
+      const branches = [
+        this.#selections.undo,
+        this.#selections.redo,
+        ...this.#undo.map((s) => s.selections),
+        ...this.#redo.map((s) => s.selections),
+      ];
+      for (const branch of branches)
+        for (const selection of branch) bytes += 32 + selection.ranges.length * 16;
+      return bytes;
+    };
+    while (
+      this.#undo.length > HISTORY_STEPS ||
+      this.#bytes + retainedSelections() > HISTORY_BYTES
+    ) {
+      const step = this.#undo.shift() ?? this.#redo.shift();
+      if (step) {
+        this.#bytes -= step.bytes;
+        // Removing an old document event also removes selections before it.
+        this.#selections = { undo: [], redo: [] };
+      } else if (this.#selections.undo.length) this.#selections.undo.shift();
+      else if (this.#selections.redo.length) this.#selections.redo.shift();
+      else break;
+    }
   }
 
   replace(text: string, label: string, typing = false): void {
@@ -222,10 +295,14 @@ export class EditingBuffer {
     const previous = this.#state;
     const transaction = previous.update(spec);
     this.#state = transaction.state;
-    if (!transaction.docChanged) return;
+    if (!transaction.docChanged) {
+      if (!previous.selection.eq(this.#state.selection)) this.#recordSelection(previous.selection);
+      return;
+    }
     this.#document = null;
     this.onMap?.((offset, association = 1) => transaction.changes.mapPos(offset, association));
     if (this.collaborative) {
+      this.#mapSelections(transaction.changes);
       this.#notify(transaction.changes);
       return;
     }
@@ -247,6 +324,7 @@ export class EditingBuffer {
     }
     for (const step of this.#redo) this.#bytes -= step.bytes;
     this.#redo = [];
+    this.#selections.redo = [];
     let bytes = 0;
     for (const changes of [forward, inverse])
       changes.iterChanges((_a, _b, _c, _d, inserted) => {
@@ -262,10 +340,10 @@ export class EditingBuffer {
       before,
       after: this.#state.selection,
       bytes,
+      selections: [],
     });
     this.#bytes += bytes;
-    while (this.#undo.length && (this.#bytes > HISTORY_BYTES || this.#undo.length > HISTORY_STEPS))
-      this.#bytes -= this.#undo.shift()!.bytes;
+    this.#trimHistory();
     this.#groupTime = typing ? now : null;
     this.#notify(transaction.changes);
   }
@@ -275,6 +353,7 @@ export class EditingBuffer {
     const target = direction === "undo" ? this.#redo : this.#undo;
     const step = source.pop();
     if (step) {
+      step.selections = [];
       this.#state = this.#state.update({
         changes: direction === "undo" ? step.inverse : step.forward,
         selection: direction === "undo" ? step.before : step.after,

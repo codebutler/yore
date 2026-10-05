@@ -832,3 +832,72 @@ test("adding cursors uses logical-row host geometry rather than a wrap within th
   expect(added.preferredVisualX).toEqual([42, 42]);
   session.dispose();
 });
+
+test("code selection undo shortcuts traverse selection and document history on both platforms", () => {
+  for (const platform of ["mac", "other"] as const) {
+    const session = new TextEditingSession("abc");
+    const apply = (input: EditingInput, readOnly = false) =>
+      session.apply({ input }, readOnly, { code: true });
+    const undo: EditingInput = {
+      type: "key",
+      key: "u",
+      platform,
+      modifiers: { ...modifiers, meta: platform === "mac", ctrl: platform === "other" },
+    };
+    const redo: EditingInput = {
+      type: "key",
+      key: "u",
+      platform,
+      modifiers: {
+        ...modifiers,
+        meta: platform === "mac",
+        shift: platform === "mac",
+        alt: platform === "other",
+      },
+    };
+    apply({ type: "text", text: "X" });
+    apply({ type: "select", anchor: 4, focus: 4 });
+    expect(apply(undo, true).state.selection).toEqual({ anchor: 1, focus: 1 });
+    expect(apply(undo, true).document).toBe("Xabc");
+    expect(apply(undo).document).toBe("abc");
+    expect(apply(redo).document).toBe("Xabc");
+    expect(apply(redo).state.selection).toEqual({ anchor: 4, focus: 4 });
+    session.dispose();
+  }
+});
+
+test("selection history shortcuts leave unrelated modifiers and ordinary input unhandled", () => {
+  const session = new TextEditingSession("abc");
+  for (const [platform, changes] of [
+    ["mac", { meta: true, alt: true }],
+    ["other", { ctrl: true, shift: true }],
+    ["other", { ctrl: true, alt: true }],
+    ["other", { alt: true, shift: true }],
+  ] as const) {
+    const result = session.apply(
+      {
+        input: {
+          type: "key",
+          key: "u",
+          platform,
+          modifiers: { ...modifiers, ...changes },
+        },
+      },
+      false,
+      { code: true },
+    );
+    expect(result.handled).toBe(false);
+    expect(result.document).toBe("abc");
+  }
+  expect(
+    session.apply({
+      input: {
+        type: "key",
+        key: "u",
+        platform: "mac",
+        modifiers: { ...modifiers, meta: true },
+      },
+    }).handled,
+  ).toBe(false);
+  session.dispose();
+});

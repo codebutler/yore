@@ -629,6 +629,28 @@ gpuTest(
         host.keyboard.dispatch({ ...sample, kind: "up" });
         return result;
       };
+      editor.doc("abc").setSelection({ line: 1, col: 1 });
+      await tick();
+      host.host.renderer.textInput({ type: "text", text: "X" });
+      editor.setSelection({ line: 1, col: 5 });
+      expect(lineKey("u").nativeDefault).toBe("suppress");
+      expect(editor.getValue()).toBe("Xabc");
+      expect(editor.getSelection()).toEqual({ line: 1, col: 2 });
+      lineKey("u");
+      expect(editor.getValue()).toBe("abc");
+      lineKey("u", { ...modifiers, meta: true, shift: true });
+      expect(editor.getValue()).toBe("Xabc");
+      expect(editor.getSelection()).toEqual({ line: 1, col: 2 });
+      lineKey("u", { ...modifiers, meta: true, shift: true });
+      expect(editor.getSelection()).toEqual({ line: 1, col: 5 });
+      await tick();
+      if (process.env.YORE_TEXT_SCREENSHOT)
+        await Bun.write(
+          `${process.env.YORE_TEXT_SCREENSHOT}.selection-history.png`,
+          await capture(),
+        );
+      editor.doc("first\r\nsecond\r\nthird").setSelection({ line: 2, col: 4 });
+      await tick();
       // Exercise the shared keyboard broker, not direct editing commands:
       // ordinary Tab indents, while Escape then Tab leaves the editor.
       const beforeTab = editor.getValue();

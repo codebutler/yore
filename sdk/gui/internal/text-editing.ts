@@ -1214,7 +1214,19 @@ export class TextEditingSession {
           constraints.codeState.signatureHelp !== this.#dismissedSignature
         )
           this.#dismissedSignature = constraints.codeState.signatureHelp;
-        else if (primary && lower === "z")
+        else if (
+          constraints.code &&
+          lower === "u" &&
+          (input.platform === "mac"
+            ? m.meta && !m.ctrl && !m.alt
+            : !m.meta && !m.shift && m.ctrl !== m.alt)
+        ) {
+          const direction = (input.platform === "mac" ? m.shift : m.alt) ? "redo" : "undo";
+          if (!this.#buffer.replaySelection(direction))
+            this.#command({ type: direction }, readOnly);
+          this.#preferredColumn = null;
+          this.#preferredVisualX = null;
+        } else if (primary && lower === "z")
           this.#command({ type: m.shift ? "redo" : "undo" }, readOnly);
         else if (primary && lower === "y") this.#command({ type: "redo" }, readOnly);
         else if (constraints.code && primary && m.shift && lower === "k") {

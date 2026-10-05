@@ -128,3 +128,91 @@ test("indexed line commands track local history and remote changes", () => {
   expect(buffer.offsetAt(2, 1)).toBe(5);
   expect(end()).toEqual({ line: 3, col: 1 });
 });
+
+test("selection history traverses caret changes around document undo and redo", () => {
+  const buffer = new EditingBuffer("abc");
+  buffer.replace("X", "Typing");
+  buffer.select([{ anchor: 4, focus: 4 }]);
+  expect(buffer.replaySelection("undo")).toBe(true);
+  expect(buffer.selection).toEqual({ anchor: 1, focus: 1 });
+  expect(buffer.document).toBe("Xabc");
+  expect(buffer.replaySelection("undo")).toBe(false);
+  buffer.replay("undo");
+  expect(buffer.document).toBe("abc");
+  expect(buffer.replaySelection("redo")).toBe(false);
+  buffer.replay("redo");
+  expect(buffer.document).toBe("Xabc");
+  expect(buffer.selection).toEqual({ anchor: 1, focus: 1 });
+  expect(buffer.replaySelection("redo")).toBe(true);
+  expect(buffer.selection).toEqual({ anchor: 4, focus: 4 });
+});
+
+test("selection history preserves multiple directional ranges and primary identity", () => {
+  const buffer = new EditingBuffer("one two three");
+  const ranges = [
+    { anchor: 3, focus: 0 },
+    { anchor: 8, focus: 13 },
+  ];
+  buffer.select(ranges, 1);
+  buffer.select([{ anchor: 5, focus: 5 }]);
+  expect(buffer.replaySelection("undo")).toBe(true);
+  expect(buffer.selections).toEqual(ranges);
+  expect(buffer.primarySelection).toBe(1);
+  expect(buffer.replaySelection("redo")).toBe(true);
+  expect(buffer.selection).toEqual({ anchor: 5, focus: 5 });
+  buffer.clearHistory();
+  expect(buffer.replaySelection("undo")).toBe(false);
+  expect(buffer.replaySelection("redo")).toBe(false);
+});
+
+test("collaborative changes map remembered selections without owning document undo", () => {
+  const buffer = new EditingBuffer("abc def");
+  buffer.collaborative = true;
+  buffer.select([{ anchor: 7, focus: 4 }]);
+  buffer.select([{ anchor: 3, focus: 3 }]);
+  buffer.remote([{ from: 0, to: 0, text: "X" }]);
+  expect(buffer.replaySelection("undo")).toBe(true);
+  expect(buffer.selection).toEqual({ anchor: 8, focus: 5 });
+  expect(buffer.document).toBe("Xabc def");
+  buffer.replace("Y", "Typing");
+  expect(buffer.canUndo).toBe(false);
+  expect(buffer.replaySelection("redo")).toBe(true);
+  expect(buffer.selection).toEqual({ anchor: 4, focus: 4 });
+  expect(buffer.document).toBe("Xabc Y");
+});
+
+test("document history restores transaction carets when it skips selection steps", () => {
+  const buffer = new EditingBuffer("abc");
+  buffer.replace("X", "Typing");
+  buffer.select([{ anchor: 4, focus: 4 }]);
+  buffer.replay("undo");
+  expect(buffer.document).toBe("abc");
+  buffer.select([{ anchor: 2, focus: 2 }]);
+  buffer.replay("redo");
+  expect(buffer.document).toBe("Xabc");
+  expect(buffer.selection).toEqual({ anchor: 1, focus: 1 });
+  buffer.replay("undo");
+  expect(buffer.selection).toEqual({ anchor: 0, focus: 0 });
+  expect(buffer.replaySelection("undo")).toBe(true);
+  expect(buffer.selection).toEqual({ anchor: 0, focus: 0 });
+});
+
+test("new document edits invalidate selection redo and skipped selection steps stay retired", () => {
+  const buffer = new EditingBuffer("abc");
+  buffer.select([{ anchor: 2, focus: 2 }]);
+  buffer.replaySelection("undo");
+  buffer.replace("X", "Insert");
+  buffer.replay("undo");
+  expect(buffer.replaySelection("redo")).toBe(false);
+  buffer.replay("redo");
+  buffer.replace("X", "Insert");
+  buffer.select([{ anchor: 4, focus: 4 }]);
+  buffer.replay("undo");
+  buffer.select([{ anchor: 3, focus: 3 }]);
+  buffer.select([{ anchor: 1, focus: 1 }]);
+  buffer.replay("redo");
+  expect(buffer.replaySelection("undo")).toBe(false);
+  buffer.replay("undo");
+  expect(buffer.document).toBe("Xabc");
+  expect(buffer.selection).toEqual({ anchor: 1, focus: 1 });
+});

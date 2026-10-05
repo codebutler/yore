@@ -1795,3 +1795,40 @@ editor/rich-text goal. Paragraph patch reconciliation awaits #1399's merge.
 Draft PR #1400 is open with four inspected verification captures uploaded through
 `gh pr edit --attach`. GitHub confirms the attachments in the PR body. No R2
 upload was used. CI was in progress at publication; no merge is authorized.
+
+### Selection undo/redo across hosts
+
+Code-editor Mod-U now replays selection history before falling back to document
+undo; macOS Mod-Shift-U and other platforms' Alt-U redo the same timeline.
+Ordinary Input does not consume these shortcuts. Read-only editors may restore
+selections but cannot use fallback to mutate document bytes. Directional ranges
+and primary-caret identity are retained, while Yjs remains the collaborative
+document-undo owner. Selection snapshots map through collaborative edits.
+
+Selections attach to the current undo/redo branch event, with a bounded
+selection-only root for each branch. A new edit invalidates redo selections;
+normal document undo discards the selection steps it skips. Selection memory
+counts against the existing 8 MiB history budget, with at most 32 snapshots per
+branch event. No existing test or production memory budget was increased.
+A temporary differential probe ran 5,000 mixed history operations against the
+vendored reference commands, excluding no-op selection assignments, with matching
+documents and carets. Fixed regression tests retain the discovered redo failures.
+Repeated keyboard-movement grouping still needs parity work; this does not claim
+all history-keymap behavior is complete.
+
+The pinned agent-browser comparison against the existing `e4fe5a3bb` reference
+ran typing X into abc, End, Mod-U twice, then Mod-Shift-U twice. Both hosts
+reported Xabc/column 2, abc/column 1, Xabc/column 2, Xabc/column 5. Complete browser
+captures `/private/tmp/yore-selection-history-browser-{before,after}.png` were
+inspected, along with the native capture
+`/private/tmp/yore-selection-history.png.selection-history.png`. Text, caret,
+active row and surrounding window/desktop chrome are present. The native test
+uses the shared keyboard broker over actual Skia/Metal, not physical HID input;
+it passes 188 assertions with zero retained native resources.
+
+Focused shared tests pass 47 cases and 269 assertions. All four gates pass:
+full suite 6,671 passes, 30 optional skips, zero failures. Logs are
+`/private/tmp/yore-selection-history-{focused,native,lint,format,typecheck,full}.log`.
+The earlier pushed PR head's CI and host-driver E2E are green; this new change
+requires its own pushed CI run. PR #1399 was checked and remains open, so the
+paragraph patch has not yet been reconciled.

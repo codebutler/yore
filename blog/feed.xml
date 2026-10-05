@@ -20,6 +20,19 @@
     <content type="text/markdown" src="2026-10-05-one-speech-pipeline.md"/>
   </entry>
   <entry>
+    <title>BusyBox, enabled by default</title>
+    <id>2026-10-05-busybox-by-default</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-05-busybox-by-default.md"/>
+    <published>2026-10-05T18:26:00Z</published>
+    <updated>2026-10-05T18:26:00Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="terminal"/>
+    <category term="wasm"/>
+    <category term="busybox"/>
+    <summary>A missing find command exposed a five-command build policy. Enabling applets by default brought useful tools back, and uncovered the difference between a program that links and one that actually works.</summary>
+    <content type="text/markdown" src="2026-10-05-busybox-by-default.md"/>
+  </entry>
+  <entry>
     <title>A volume slider needs something to turn down</title>
     <id>2026-10-05-native-audio-output</id>
     <link rel="alternate" type="text/markdown" href="2026-10-05-native-audio-output.md"/>

@@ -397,7 +397,7 @@
         {
           "path": "sdk/system/kernel.ts",
           "title": "kernel",
-          "blurb": "Kernel — the process service (§8 of docs/terminal.md).",
+          "blurb": "",
           "exports": ["createKernel"]
         },
         {
@@ -2127,7 +2127,7 @@
         {
           "path": "sdk/lib/sh/internal/exec.ts",
           "title": "exec",
-          "blurb": "the executor (§10.5–10.6 of docs/terminal.md).",
+          "blurb": "",
           "exports": ["makeScope", "exec"]
         },
         {
@@ -3279,7 +3279,7 @@
         {
           "path": "sdk/lib/sh/internal/ash/sh-session.ts",
           "title": "sh-session",
-          "blurb": "the ash (sh.wasm) session backend (M2/M2b/M2c).",
+          "blurb": "",
           "exports": ["openShSession"]
         },
         {
@@ -4121,7 +4121,7 @@
           "path": "sdk/system/kernel/internal/wasi/host.ts",
           "title": "host",
           "blurb": "the WASI host (§13.3 of docs/terminal.md).",
-          "exports": ["BytesStdin", "BlockingStdin", "BlockingStdout", "runWasi"]
+          "exports": ["BytesStdin", "BlockingStdin", "BlockingStdout", "TerminalFd", "runWasi"]
         },
         {
           "path": "sdk/system/kernel/internal/wasi/net-backend.ts",

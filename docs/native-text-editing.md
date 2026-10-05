@@ -87,7 +87,7 @@ dropped session; this work must not imply that it does.
 | Open/edit/save/close/reopen | Partial | Actual shared desktop/VFS flow, same inode and exact text, fresh-process reopen |
 | Empty files, newline forms, tabs and final newline | Partial | No silent normalization or added terminator; unchanged open/save is lossless |
 | New drafts, restoration and promotion | Partial | Fresh-process restoration, exact bytes/identity, dirty policy and title-input promotion via native pointer samples verified; Cancel/Delete dialogs and awaited native teardown verified; physical input acceptance remains |
-| Rename, move, duplicate, recents and open dialog | Partial | Native rename/move/parent-folder rename, cached reopen and unsaved-content duplication verified; recents and open-dialog journeys remain |
+| Rename, move, duplicate, recents and open dialog | Partial | Native rename/move/parent-folder rename, cached reopen, unsaved-content duplication, Open picker and Recents reuse verified; physical input acceptance remains |
 | Debounced autosave and explicit save | Partial | Serialize writes, flush before close/quit, retain failure identity and avoid lost last edit |
 | History, named versions and revert | Open | Menu policy and storage capabilities; native version-session limitation remains explicit |
 | Status bar and wrap setting | Partial | Line/column, words/chars, selection updates and persisted preference |
@@ -1543,3 +1543,31 @@ capture was rejected because the opening transition was still visible. The extra
 capture delay affects optional visual evidence only, not the duplicate command or
 its byte/identity assertions. Native input is synthetic; browser insertion uses
 the public editor command in the same task to beat the debounce deterministically.
+
+
+### Open picker completion and Recents reuse
+
+The native journey now has a fifth phase covering the real Open Text file picker.
+It writes an isolated fixture into the draft directory, invokes the document-menu
+Open action, finds the rendered file label, and double-clicks it through native
+pointer hit testing. The selected document must be mounted with the exact bytes
+when the action finishes. This reproduced a missing await in `doOpen`: the menu
+action previously returned while Text was still opening the selected path. It
+now awaits `documentCfg.open`, preserving completion and rejection ownership.
+
+The opened draft's Recents menu then selects the already-open saved source while
+that editor contains a pending edit. It reuses the exact source Window and retains
+the unsaved buffer; Undo restores the baseline before awaited application quit.
+The five-process journey also retains all prior draft restoration, title promotion,
+Cancel/Delete, Duplicate and exact-failure assertions, with zero native resources
+at process retirement. Native pointer/text inputs are synthetic.
+
+The full native picker capture `/private/tmp/yore-open.png.open.png` was inspected:
+locations tree, navigation/path bar, view controls, file tile, disabled Open before
+selection, Cancel, chrome, modal dimming and underlying desktop are present.
+Pinned agent-browser also selects the accessible `Picker target.txt` grid cell
+and clicks Open. The command's completion observes the selected Window and its
+editor contains `Picked document\n`. Complete changed/reference captures at
+`/private/tmp/yore-open-browser-{after,before}.png` preserve the picker layout;
+fixture draft counts differ between the isolated browser profiles. All four
+gates pass, with 6629 tests passing and 24 conditional skips in the full suite.

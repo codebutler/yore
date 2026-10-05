@@ -536,7 +536,7 @@ async function doOpen(documentCfg: DocumentCfg) {
     okLabel: "Open",
   });
   if (!picked) return;
-  documentCfg.open(picked);
+  await documentCfg.open(picked);
 }
 
 async function doSave(win: DocWin, documentCfg: DocumentCfg) {

@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
 const gpuTest = library && process.env.YORE_SKIA_GPU_TESTS === "1" ? test : test.skip;
-const phases = ["create-draft", "restore-draft", "reopen-promoted", "duplicate"];
+const phases = ["create-draft", "restore-draft", "reopen-promoted", "open-dialog", "duplicate"];
 const phase = process.argv[3];
 
 if (phases.includes(phase)) {
@@ -34,7 +34,9 @@ if (phases.includes(phase)) {
     const expected = phase === "create-draft" ? null : await Bun.file(identityFile).json();
     await desktop.owner.runtime.openApp(
       "text",
-      ...(phase === "reopen-promoted" || phase === "duplicate" ? [expected.path] : []),
+      ...(phase === "reopen-promoted" || phase === "open-dialog" || phase === "duplicate"
+        ? [expected.path]
+        : []),
     );
     const windows = desktop.owner.windows.windows().filter((win) => win.app() === "text");
     assert.equal(windows.length, 1);
@@ -201,6 +203,99 @@ if (phases.includes(phase)) {
         await Bun.write(identityFile, JSON.stringify({ id: expected.id, path: promoted }));
         await desktop.owner.windows.close(win);
         assert.equal((await files.read(promoted)).body, body);
+      } else if (phase === "open-dialog") {
+        const pickedPath = "/Home/Library/Text/Drafts/Picker target.txt";
+        const pickedBody = "Opened through the native file picker.\r\n";
+        await files.write(pickedPath, { type: "txt", creator: "text", body: pickedBody });
+        const pickedEntry = await files.stat(pickedPath);
+        assert.ok(pickedEntry);
+        const open = (await titleMenuItems(win)).find(
+          (item) => "label" in item && item.label === "Open…",
+        );
+        assert.ok(open && "action" in open && open.action);
+        const pending = Promise.resolve(open.action());
+        const deadline = performance.now() + 3000;
+        let picker = desktop.owner.windows
+          .windows()
+          .find((candidate) => candidate.label() === "Open Text");
+        while (!picker) {
+          if (performance.now() > deadline) throw new Error("Open dialog did not appear");
+          await Bun.sleep(10);
+          picker = desktop.owner.windows
+            .windows()
+            .find((candidate) => candidate.label() === "Open Text");
+        }
+        await picker.whenReady();
+        await Bun.sleep(500);
+        const pickerTree = input.tree(picker.frameId());
+        let target: number | undefined;
+        const labels: string[] = [];
+        pickerTree.scene.walk((node) => {
+          if (node.state.content.text) labels.push(node.state.content.text);
+          if (node.state.content.text?.includes("Picker target")) target = node.id;
+        });
+        assert.notEqual(target, undefined, JSON.stringify(labels));
+        if (process.env.YORE_TEXT_DRAFT_SCREENSHOT)
+          await Bun.write(
+            `${process.env.YORE_TEXT_DRAFT_SCREENSHOT}.open.png`,
+            desktop.renderer.screenshot(),
+          );
+        const rect = pickerTree.visualRect(target!);
+        const root = desktop.renderer.host.inputRoots
+          .snapshot()
+          .roots.find((root) => root.rootId === picker!.frameId());
+        assert.ok(root);
+        for (let click = 0; click < 2; click++)
+          for (const type of ["down", "up"] as const)
+            root.pointer({
+              type,
+              x: rect.left + rect.width / 2,
+              y: rect.top + rect.height / 2,
+              pointerId: 61,
+              button: 0,
+              buttons: type === "down" ? 1 : 0,
+            });
+        await pending;
+        const opened = desktop.owner.windows
+          .windows()
+          .find((candidate) => candidate.instanceKey() === pickedEntry.id);
+        assert.ok(opened, "Open must await the selected application document");
+        await opened.whenReady();
+        assert.equal(await currentPath(opened), pickedPath);
+        let openedBody: string | undefined;
+        input.tree(opened.frameId()).scene.walk((node) => {
+          if (node.kind === "code-editor") openedBody = node.state.content.codeEditor?.document;
+        });
+        assert.equal(openedBody, pickedBody);
+        assert.equal((await files.read(pickedPath)).body, pickedBody);
+        assert.equal(tree.scene.get(editor.id).state.content.codeEditor?.document, body);
+        const recents = (await titleMenuItems(opened)).find(
+          (item) => "label" in item && item.label === "Recents",
+        );
+        assert.ok(recents && "items" in recents && Array.isArray(recents.items));
+        const recent = recents.items.find(
+          (item) => "label" in item && item.label === "Preserved draft.txt",
+        );
+        assert.ok(recent && "action" in recent && recent.action);
+        input.command(tree, { type: "code-editor", id: editor.id, action: { type: "focus" } });
+        input.textInput({ type: "select", anchor: 0, focus: 0 });
+        assert.equal(input.textInput({ type: "text", text: "Pending recent edit" }), true);
+        await recent.action();
+        assert.equal(
+          desktop.owner.windows
+            .windows()
+            .filter((candidate) => candidate.instanceKey() === expected.id).length,
+          1,
+        );
+        assert.ok(desktop.owner.windows.windows().includes(win));
+        assert.equal(
+          tree.scene.get(editor.id).state.content.codeEditor?.document,
+          "Pending recent edit" + body,
+        );
+        input.command(tree, { type: "code-editor", id: editor.id, action: { type: "undo" } });
+        assert.equal(tree.scene.get(editor.id).state.content.codeEditor?.document, body);
+        await desktop.owner.runtime.quitApp("text");
+        await files.remove(pickedPath);
       } else if (phase === "duplicate") {
         const duplicate = (await titleMenuItems(win)).find(
           (item) => "label" in item && item.label === "Duplicate",

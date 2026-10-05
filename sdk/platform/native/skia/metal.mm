@@ -562,6 +562,20 @@ YORE_EXPORT int ys_host_text_accessibility(uint32_t h, const uint8_t *json, size
         [selections addObject:[NSValue valueWithRange:NSMakeRange(std::min(a, b), std::abs(b-a))]];
       }
       require(NSEqualRanges(selections.firstObject.rangeValue, NSMakeRange(std::min(anchor, focus), std::abs(focus-anchor))), "accessibility primary range mismatch");
+      NSMutableArray<NSValue *> *lines = nil;
+      require(state[@"lines"] == NSNull.null || [state[@"lines"] isKindOfClass:NSArray.class], "invalid accessibility lines");
+      if (state[@"lines"] != NSNull.null) {
+        lines = [NSMutableArray new];
+        double previous = 0;
+        for (id pair in state[@"lines"]) {
+          require([pair isKindOfClass:NSArray.class] && [pair count] == 2 && [pair[0] isKindOfClass:NSNumber.class] && [pair[1] isKindOfClass:NSNumber.class], "invalid accessibility line");
+          double a = [pair[0] doubleValue], b = [pair[1] doubleValue];
+          require(std::isfinite(a) && std::isfinite(b) && a == previous && b >= a && b <= text.length && floor(a) == a && floor(b) == b, "invalid accessibility line bounds");
+          [lines addObject:[NSValue valueWithRange:NSMakeRange(a, b-a)]];
+          previous = b;
+        }
+        require(lines.count > 0 && previous == text.length, "incomplete accessibility lines");
+      }
       NSWindow *window = (__bridge NSWindow *)SDL_GetPointerProperty(SDL_GetWindowProperties(host->window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
       require(window, "native window unavailable");
       NSView *view = window.contentView;
@@ -569,7 +583,7 @@ YORE_EXPORT int ys_host_text_accessibility(uint32_t h, const uint8_t *json, size
       require(local.size.width >= 0 && local.size.height >= 0, "invalid accessibility frame");
       if (!view.isFlipped) local.origin.y = view.bounds.size.height - NSMaxY(local);
       NSRect screen = [window convertRectToScreen:[view convertRect:local toView:nil]];
-      [host->textAccessibility updateToken:[state[@"token"] unsignedLongLongValue] revision:[state[@"revision"] unsignedLongLongValue] label:state[@"label"] text:text selection:NSMakeRange(std::min(anchor, focus), std::abs(focus-anchor)) selections:selections frame:screen multiline:[state[@"multiline"] boolValue] readOnly:[state[@"readOnly"] boolValue] protected:[state[@"protected"] boolValue] composing:[state[@"composing"] boolValue]];
+      [host->textAccessibility updateToken:[state[@"token"] unsignedLongLongValue] revision:[state[@"revision"] unsignedLongLongValue] label:state[@"label"] text:text selection:NSMakeRange(std::min(anchor, focus), std::abs(focus-anchor)) selections:selections lines:lines frame:screen multiline:[state[@"multiline"] boolValue] readOnly:[state[@"readOnly"] boolValue] protected:[state[@"protected"] boolValue] composing:[state[@"composing"] boolValue]];
       return 1;
     }
   });

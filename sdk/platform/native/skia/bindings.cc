@@ -1091,3 +1091,29 @@ YORE_EXPORT int ys_effect_draw(uint32_t h, uint32_t p, uint32_t b,
     return 1;
   });
 }
+
+YORE_EXPORT int ys_paragraph_lines(uint32_t h, double *values, size_t bytes) noexcept {
+  return boundary<int>(-1, [&] {
+    std::vector<LineMetrics> lines;
+    get<Text>(h)->paragraph->getLineMetrics(lines);
+    if (!bytes) return int(lines.size());
+    require(values && bytes >= lines.size() * 12 * sizeof(double), "short line metrics result");
+    size_t i = 0;
+    for (const auto &line : lines) {
+      // SkParagraph's public LineMetrics already use UTF-16 indices.
+      values[i++] = line.fStartIndex;
+      values[i++] = line.fEndIndex;
+      values[i++] = line.fEndExcludingWhitespaces;
+      values[i++] = line.fEndIncludingNewline;
+      values[i++] = line.fHardBreak;
+      values[i++] = line.fAscent;
+      values[i++] = line.fDescent;
+      values[i++] = line.fHeight;
+      values[i++] = line.fWidth;
+      values[i++] = line.fLeft;
+      values[i++] = line.fBaseline;
+      values[i++] = line.fLineNumber;
+    }
+    return int(lines.size());
+  });
+}

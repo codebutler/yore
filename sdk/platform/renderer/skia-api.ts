@@ -289,7 +289,23 @@ export interface SkiaImage {
   delete(): void;
 }
 
+export interface SkiaLineMetrics {
+  readonly startIndex: number;
+  readonly endIndex: number;
+  readonly endExcludingWhitespaces: number;
+  readonly endIncludingNewline: number;
+  readonly isHardBreak: boolean;
+  readonly ascent: number;
+  readonly descent: number;
+  readonly height: number;
+  readonly width: number;
+  readonly left: number;
+  readonly baseline: number;
+  readonly lineNumber: number;
+}
+
 export interface SkiaParagraph {
+  getLineMetrics(): SkiaLineMetrics[];
   getAlphabeticBaseline(): number;
   getGlyphPositionAtCoordinate(dx: number, dy: number): PositionWithAffinity;
   getHeight(): number;

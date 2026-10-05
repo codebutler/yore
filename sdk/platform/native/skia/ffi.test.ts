@@ -313,3 +313,61 @@ nativeTest("CoreText fallback is opt-in and preserves supplied-font glyphs and o
   expect(desktop.resources).toBe(0);
   expect(strict.resources).toBe(0);
 });
+
+nativeTest(
+  "native visual line metrics match CanvasKit UTF-16 boundaries and geometry",
+  async () => {
+    const owner = createNativeSkia(library!);
+    const web = await init({
+      locateFile: (name) =>
+        fileURLToPath(new URL(`../../../../vendor/canvaskit/${name}`, import.meta.url)),
+    });
+    const face = new Uint8Array(
+      readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
+    ).buffer;
+    const shape = (kit: SkiaApi, value: string, width: number) => {
+      const fonts = kit.TypefaceFontProvider.Make();
+      fonts.registerFont(face, "metrics");
+      const builder = kit.ParagraphBuilder.MakeFromFontProvider(
+        new kit.ParagraphStyle({ textStyle: { fontFamilies: ["metrics"], fontSize: 14 } }),
+        fonts,
+      );
+      try {
+        builder.addText(value + "\u200b");
+        const paragraph = builder.build();
+        try {
+          paragraph.layout(width);
+          const lines = paragraph.getLineMetrics();
+          expect(lines).toHaveLength(paragraph.getNumberOfLines());
+          return lines;
+        } finally {
+          paragraph.delete();
+        }
+      } finally {
+        builder.delete();
+        fonts.delete();
+      }
+    };
+    try {
+      for (const value of [
+        "",
+        "alpha beta gamma delta\r\nlast\n",
+        "café e\u0301 😀 following words",
+        "one\n\ntwo\n",
+      ]) {
+        for (const width of [40, 90, 240]) {
+          const actual = shape(owner.kit, value, width);
+          const expected = shape(web, value, width);
+          expect(actual).toEqual(expected);
+          for (const line of actual) {
+            expect(line.startIndex).toBeLessThanOrEqual(value.length + 1);
+            expect(line.endIncludingNewline).toBeLessThanOrEqual(value.length + 1);
+          }
+        }
+      }
+    } finally {
+      expect(owner.resources).toBe(0);
+      owner.dispose();
+    }
+  },
+);

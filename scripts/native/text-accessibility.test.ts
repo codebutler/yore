@@ -19,6 +19,7 @@ test("native text publication leases reject stale revisions and focus epochs", (
     multiline: false,
     bounds,
     caret: bounds,
+    lines: null,
   });
   const writes: (NativeTextAccessibility | null)[] = [];
   const bridge = createNativeTextAccessibility(

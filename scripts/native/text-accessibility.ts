@@ -44,6 +44,7 @@ export function createNativeTextAccessibility(
       )
         selections = wire.selections;
       const snapshot: NativeTextAccessibility = {
+        lines: next.lines,
         selections,
         multiline: next.multiline,
         token: nextToken,

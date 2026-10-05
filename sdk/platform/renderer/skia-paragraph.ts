@@ -611,6 +611,16 @@ export class SkiaParagraphText {
     return {
       width: metrics.width,
       height: metrics.height,
+      getLineMetrics: () =>
+        current()
+          .getLineMetrics()
+          .map((line) => ({
+            ...line,
+            startIndex: Math.min(value.length, line.startIndex),
+            endIndex: Math.min(value.length, line.endIndex),
+            endExcludingWhitespaces: Math.min(value.length, line.endExcludingWhitespaces),
+            endIncludingNewline: Math.min(value.length, line.endIncludingNewline),
+          })),
       ranges,
       caret: (offset: number) => {
         const next = ranges(offset, Math.min(value.length + 1, offset + 1))[0];

@@ -199,6 +199,7 @@ const symbols = {
   ys_builder_push: { args: ["u32", "u32"], returns: "i32" },
   ys_builder_pop: { args: ["u32"], returns: "i32" },
   ys_builder_placeholder: { args: ["u32", "f32", "f32", "i32", "i32", "f32"], returns: "i32" },
+  ys_paragraph_lines: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_paragraph_metrics: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_paragraph_missing: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_paragraph_glyph: { args: ["u32", "f32", "f32", "buffer", "buffer_length"], returns: "i32" },
@@ -305,6 +306,7 @@ export interface NativeSkiaAcquiredFrame extends SkiaDesktopAcquiredFrame {
   readonly id: number;
 }
 export interface NativeTextAccessibility {
+  readonly lines: readonly (readonly [number, number])[] | null;
   readonly selections: readonly (readonly [number, number])[];
   readonly multiline: boolean;
   readonly token: number;
@@ -808,6 +810,28 @@ export function createNativeSkia(
     getMaxIntrinsicWidth() {
       this.assertLive();
       return this.#metrics[4];
+    }
+    getLineMetrics(): API.SkiaLineMetrics[] {
+      const count = status(s.ys_paragraph_lines(this.handle, empty, empty));
+      const values = new Float64Array(count * 12);
+      if (count) status(s.ys_paragraph_lines(this.handle, values, values));
+      return Array.from({ length: count }, (_, index) => {
+        const at = index * 12;
+        return {
+          startIndex: values[at],
+          endIndex: values[at + 1],
+          endExcludingWhitespaces: values[at + 2],
+          endIncludingNewline: values[at + 3],
+          isHardBreak: values[at + 4] !== 0,
+          ascent: values[at + 5],
+          descent: values[at + 6],
+          height: values[at + 7],
+          width: values[at + 8],
+          left: values[at + 9],
+          baseline: values[at + 10],
+          lineNumber: values[at + 11],
+        };
+      });
     }
     getNumberOfLines() {
       this.assertLive();

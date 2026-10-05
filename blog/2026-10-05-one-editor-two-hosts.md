@@ -235,6 +235,15 @@ native probe replaces both ranges and restores both with undo. Range geometry
 and VoiceOver acceptance still need work; synthetic AppKit calls are not a
 screen-reader test.
 
+Even the word “line” needed checking. AppKit's text view reports visual wrapped
+rows, so counting newlines would have produced plausible but wrong accessibility
+answers. Native Skia and CanvasKit expose the same UTF-16 line metrics. Keeping
+those lightweight metrics after paragraph eviction lets the host fill the table
+one block at a time, preserving the viewport as earlier height estimates resolve.
+Until that table is complete, the peer leaves line queries unavailable. It then
+maps display offsets back to source offsets, so tabs and parameter hints never
+silently become document characters.
+
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation
 mean that its work has actually finished. Measure the work around caches as

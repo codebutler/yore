@@ -530,3 +530,196 @@ test("deferred wrapped blocks converge to eager Skia geometry after out-of-order
   }
   expect(text.resourceCount).toBe(0);
 });
+
+test("editing visual row metrics retain wrap boundaries without exposing the caret sentinel", () => {
+  const { fonts, text } = makeText();
+  const source = "alpha beta gamma delta\n\nlast\n";
+  const layout = text.editingLayout(
+    source,
+    { family: "ui", size: 14, lineHeight: 1.4 },
+    50,
+    kit.BLACK,
+  );
+  try {
+    const rows = layout.getLineMetrics();
+    expect(rows.length).toBeGreaterThan(source.split("\n").length);
+    expect(rows[0].startIndex).toBe(0);
+    expect(rows.at(-1)!.startIndex).toBe(source.length);
+    expect(rows.at(-1)!.endIncludingNewline).toBe(source.length);
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      expect(row.endIncludingNewline).toBeLessThanOrEqual(source.length);
+      expect(row.lineNumber).toBe(i);
+      expect(row.baseline).toBeGreaterThan(i ? rows[i - 1].baseline : 0);
+      const caret = layout.caret(row.startIndex);
+      expect(caret.top + caret.height / 2).toBeGreaterThan(row.baseline - row.ascent);
+      expect(caret.top + caret.height / 2).toBeLessThan(row.baseline + row.descent);
+    }
+    expect(
+      rows.some((row) => !row.isHardBreak && row.endIncludingNewline < source.indexOf("\n")),
+    ).toBe(true);
+  } finally {
+    layout.dispose();
+    text.dispose();
+    fonts.dispose();
+  }
+  expect(() => layout.getLineMetrics()).toThrow("disposed");
+  expect(text.resourceCount).toBe(0);
+});
+
+test("document visual rows preserve block separators and resolve unknown wrapped prefixes", () => {
+  const { fonts, text } = makeText();
+  const source = Array.from({ length: 270 }, (_, i) => `${i}: alpha beta gamma`).join("\n") + "\n";
+  const style = { family: "ui", size: 14, lineHeight: 1.4 } as const;
+  const blocks = new SkiaEditorParagraphs();
+  const whole = text.editingLayout(source, style, 60, kit.BLACK);
+  let shapes = 0;
+  try {
+    blocks.update(
+      source,
+      [],
+      "rows",
+      (value) => {
+        shapes++;
+        return text.editingLayout(value, style, 60, kit.BLACK);
+      },
+      true,
+      "wrapped",
+    );
+    const distant = source.indexOf("256:");
+    const partial = blocks.visualRows(distant, source.length);
+    expect(partial.length).toBeGreaterThan(14);
+    expect(partial.every((row) => row.number === null)).toBe(true);
+    expect(shapes).toBe(2); // one shared strut/final-empty owner and one nonempty block
+    const rows = blocks.visualRows(0, source.length);
+    const expected = whole.getLineMetrics();
+    expect(rows).toHaveLength(expected.length);
+    rows.forEach((row, index) => {
+      expect(row.number).toBe(index);
+      expect(row.from).toBe(expected[index].startIndex);
+      expect(row.to).toBe(expected[index].endIncludingNewline);
+      const caret = blocks.caret(row.from);
+      expect(caret.top + caret.height / 2).toBeGreaterThan(row.top);
+      expect(caret.top + caret.height / 2).toBeLessThan(row.top + row.height);
+    });
+    expect(rows.at(-1)!.from).toBe(source.length);
+    expect(blocks.visualRows(source.length, source.length)).toEqual([rows.at(-1)!]);
+    const count = shapes;
+    blocks.update(
+      source,
+      [],
+      "rows",
+      (value) => {
+        shapes++;
+        return text.editingLayout(value, style, 60, kit.BLACK);
+      },
+      true,
+      "wrapped",
+    );
+    expect(blocks.visualRows(0, source.length)).toEqual(rows);
+    expect(shapes).toBe(count);
+  } finally {
+    blocks.dispose();
+    whole.dispose();
+    text.dispose();
+    fonts.dispose();
+  }
+  expect(() => blocks.visualRows(0, 0)).toThrow("disposed");
+  expect(text.resourceCount).toBe(0);
+});
+
+test("measured visual rows survive native-owner eviction and invalidate with layout context", () => {
+  const { fonts, text } = makeText();
+  const source = Array.from({ length: 2560 }, (_, i) => `line ${i}`).join("\n");
+  const style = { family: "ui", size: 14, lineHeight: 1.4 } as const;
+  const blocks = new SkiaEditorParagraphs();
+  let shapes = 0;
+  const create = (width: number) => (value: string) => {
+    shapes++;
+    return text.editingLayout(value, style, width, kit.BLACK);
+  };
+  try {
+    blocks.update(source, [], "wide", create(90), true, "wrapped");
+    const first = blocks.visualRows(0, 1);
+    for (let i = 128; i < 2560; i += 128) {
+      const at = source.indexOf(`line ${i}\n`);
+      blocks.visualRows(at, at + 1);
+    }
+    const count = shapes;
+    expect(blocks.visualRows(0, 1)).toEqual(first);
+    expect(shapes).toBe(count);
+    const final = blocks.visualRows(source.length, source.length);
+    expect(final).toHaveLength(1);
+    expect(final[0].number).not.toBeNull();
+    expect(final[0].to).toBe(source.length);
+    blocks.update(source, [], "wide", create(90), true, "wrapped");
+    // Update may restore an evicted empty strut, but querying retained metrics
+    // must not recreate the first block's native paragraph.
+    const afterUpdate = shapes;
+    expect(blocks.visualRows(0, 1)).toEqual(first);
+    expect(shapes).toBe(afterUpdate);
+    blocks.update(source, [], "narrow", create(30), true, "wrapped");
+    const at = source.indexOf("line 2432\n");
+    expect(blocks.visualRows(at, at + 1)[0].number).toBeNull();
+    expect(blocks.visualRows(0, 1)[0].to).toBeLessThan(first[0].to);
+  } finally {
+    blocks.dispose();
+    text.dispose();
+    fonts.dispose();
+  }
+  expect(text.resourceCount).toBe(0);
+});
+
+test("incremental row measurement preserves a distant viewport and publishes only complete tables", () => {
+  const { fonts, text } = makeText();
+  const source = Array.from({ length: 270 }, (_, i) => `${i}: alpha beta gamma`).join("\n") + "\n";
+  const style = { family: "ui", size: 14, lineHeight: 1.4 } as const;
+  const blocks = new SkiaEditorParagraphs();
+  let shapes = 0;
+  const create = (value: string) => {
+    shapes++;
+    return text.editingLayout(value, style, 60, kit.BLACK);
+  };
+  try {
+    blocks.update(source, [], "incremental", create, true, "wrapped");
+    const offset = source.indexOf("256:");
+    let top = blocks.caret(offset).top + 3;
+    const localY = blocks.caret(offset).top - top;
+    expect(blocks.measuredRows).toBeNull();
+    let complete = false;
+    let steps = 0;
+    while (!complete && steps < 4) {
+      const count = shapes;
+      const next = blocks.measureRows(top);
+      top = next.top;
+      complete = next.complete;
+      steps++;
+      expect(shapes - count).toBeLessThanOrEqual(1);
+      expect(blocks.caret(offset).top - top).toBeCloseTo(localY, 8);
+      if (!complete) expect(blocks.measuredRows).toBeNull();
+    }
+    expect(complete).toBe(true);
+    expect(steps).toBe(4);
+    const count = shapes;
+    const rows = blocks.measuredRows!;
+    expect(rows).toEqual(blocks.visualRows(0, source.length));
+    expect(rows.every((row, index) => row.number === index)).toBe(true);
+    expect(blocks.measuredRows).toBe(rows);
+    expect(blocks.measureRows(top)).toEqual({ top, complete: true });
+    expect(shapes).toBe(count);
+    blocks.update(source, [], "incremental", create, true, "wrapped");
+    expect(blocks.measuredRows).toEqual(rows);
+    blocks.update(source + "changed", [], "incremental", create, true, "wrapped");
+    expect(blocks.measuredRows).toBeNull();
+    expect(blocks.measureRows(top).complete).toBe(true);
+    expect(blocks.measuredRows!.at(-1)!.to).toBe(source.length + 7);
+    expect(() => blocks.measureRows(NaN)).toThrow("Invalid editor viewport top");
+  } finally {
+    blocks.dispose();
+    text.dispose();
+    fonts.dispose();
+  }
+  expect(() => blocks.measureRows(0)).toThrow("disposed");
+  expect(() => blocks.measuredRows).toThrow("disposed");
+  expect(text.resourceCount).toBe(0);
+});

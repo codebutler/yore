@@ -4298,6 +4298,7 @@ export class SkiaWidgetRenderer
     });
     return Object.freeze({
       ...snapshot,
+      lines: editor.accessibilityLines(snapshot.field, snapshot.text),
       multiline: snapshot.field === "document" && tree.scene.get(id).kind !== "text-field",
       bounds: Object.freeze({ ...tree.visualRect(id) }),
       caret: Object.freeze({ ...tree.editorCaret(id) }),

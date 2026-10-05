@@ -7,6 +7,7 @@
 @property(nonatomic, copy) NSString *text;
 @property(nonatomic) NSRange selection;
 @property(nonatomic, copy) NSArray<NSValue *> *selections;
+@property(nonatomic, copy) NSArray<NSValue *> *lines;
 @property(nonatomic) BOOL readOnly;
 @property(nonatomic) BOOL multiline;
 @property(nonatomic) BOOL protectedText;
@@ -53,6 +54,8 @@
   self.action(self.token, self.revision, 2, self.selection.location, self.selection.length, text);
 }
 - (BOOL)isAccessibilitySelectorAllowed:(SEL)selector {
+  if (selector == @selector(accessibilityLineForIndex:) || selector == @selector(accessibilityRangeForLine:) || selector == @selector(accessibilityInsertionPointLineNumber))
+    return self.action != nil && self.lines != nil;
   if (selector == @selector(setAccessibilitySelectedTextRange:) || selector == @selector(setAccessibilitySelectedTextRanges:))
     return self.action != nil && !self.composing;
   if (selector == @selector(setAccessibilitySelectedText:))
@@ -70,6 +73,23 @@
   if (index < 0 || (NSUInteger)index >= self.text.length) return NSMakeRange(NSNotFound, 0);
   return [self.text rangeOfComposedCharacterSequenceAtIndex:(NSUInteger)index];
 }
+- (NSInteger)accessibilityLineForIndex:(NSInteger)index {
+  if (!self.lines || index < 0 || (NSUInteger)index > self.text.length) return NSNotFound;
+  NSUInteger low = 0, high = self.lines.count;
+  while (low < high) {
+    NSUInteger middle = low + (high - low) / 2;
+    if (self.lines[middle].rangeValue.location <= (NSUInteger)index) low = middle + 1;
+    else high = middle;
+  }
+  return low ? low - 1 : NSNotFound;
+}
+- (NSRange)accessibilityRangeForLine:(NSInteger)line {
+  if (line < 0 || (NSUInteger)line >= self.lines.count) return NSMakeRange(NSNotFound, 0);
+  return self.lines[(NSUInteger)line].rangeValue;
+}
+- (NSInteger)accessibilityInsertionPointLineNumber {
+  return [self accessibilityLineForIndex:self.selection.location];
+}
 @end
 
 @implementation YoreTextAccessibilityPeer {
@@ -84,7 +104,7 @@
   return self;
 }
 - (void)updateToken:(uint64_t)token revision:(uint64_t)revision label:(NSString *)label text:(NSString *)text
-         selection:(NSRange)selection selections:(NSArray<NSValue *> *)selections frame:(NSRect)frame multiline:(BOOL)multiline readOnly:(BOOL)readOnly
+         selection:(NSRange)selection selections:(NSArray<NSValue *> *)selections lines:(NSArray<NSValue *> *)lines frame:(NSRect)frame multiline:(BOOL)multiline readOnly:(BOOL)readOnly
          protected:(BOOL)protectedText composing:(BOOL)composing {
   if (!_view || !_action) return;
   BOOL changedFocus = !_element || _element.token != token;
@@ -102,6 +122,7 @@
   _element.text = text;
   _element.selection = selection;
   _element.selections = selections;
+  _element.lines = lines;
   _element.accessibilityLabel = label;
   _element.accessibilityFrame = frame;
   _element.multiline = multiline;
@@ -127,6 +148,7 @@
   _element.text = @"";
   _element.selection = NSMakeRange(0, 0);
   _element.selections = @[];
+  _element.lines = nil;
   _element = nil;
 }
 - (void)detach {

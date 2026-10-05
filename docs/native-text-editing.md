@@ -2256,3 +2256,101 @@ open, as do the separately documented broader editor and rich-text requirements.
 All four repository gates pass for this increment: 6,714 tests, 32 conditional
 skips, zero failures; 145,737 assertions. Existing deadlines and budgets remain
 unchanged. The separate on-screen frame-receipt failure remains unresolved.
+
+### Measured visual rows for accessibility (in progress)
+
+A direct AppKit NSTextView reference probe confirmed that line-for-index and
+range-for-line use wrapped visual rows: a single newline-delimited sentence at
+70 points wide reports four distinct lines. Implementing these queries by
+counting newline characters would be wrong. Probe source/output are
+`/private/tmp/yore-ax-line-reference.mm` and `.log`. Apple's
+[range-for-line contract](https://developer.apple.com/documentation/appkit/nsaccessibilityprotocol/accessibilityrange(forline:))
+also prefers including the terminating newline.
+
+Both pinned CanvasKit and native Skia already expose measured line metrics.
+Yore's shared Skia API and native FFI now expose the same `getLineMetrics` data,
+including UTF-16 boundaries, hard breaks and measured baseline/width/height.
+Inspection of the pinned native `TextLine::getMetrics` confirms its public
+indices are already converted to UTF-16. A native/CanvasKit differential test
+passes 119 assertions across narrow/wide layouts, CRLF, blank/final lines,
+combining text and a supplementary Unicode code point. Metrics match exactly;
+this test is about indices/layout and does not claim font fallback acceptance.
+
+Retained editing layouts expose measured rows while clamping away their private
+caret sentinel. The row test checks wrapped boundaries, final empty line,
+measured caret/row agreement and rejection after disposal. Typecheck passes.
+The changes are not yet published: connecting AppKit range/line queries to these
+measured rows, handling unmeasured offscreen blocks, and VoiceOver acceptance
+remain required work. No guessed logical-line query has been installed.
+
+Document-level measured-row mapping now translates block-local UTF-16 boundaries
+and baselines into document offsets, retaining the separator omitted from each
+shaped block. Final empty lines and EOF caret queries remain represented. It
+resolves requested blocks before collecting positions, so measuring repeated
+blocks cannot invalidate rectangles already returned earlier in the query.
+Global visual row numbers remain `null` when an earlier wrapped block lacks
+measured rows; a caller cannot mistake estimated heights for an exact ordinal.
+Fixed-strut unwrapped row counts remain exact without offscreen glyph shaping.
+
+Lightweight row metadata survives native paragraph-owner eviction and unchanged
+updates, and is invalidated by changed layout context. Tests compare all row
+boundaries with a whole paragraph, visit distant blocks out of order, check final
+empty/EOF rows, exercise eviction and resize-context invalidation, and enforce
+no reshaping for retained metadata. The paragraph suites pass 23 tests / 21,339
+assertions; typecheck passes. One newly written shape-count assertion initially
+counted the shared strut/final-empty owner twice; the test now correctly requires
+two total shapes for the distant query, a stricter count than its initial three.
+
+Still uncommitted: AppKit publication/query integration must populate missing
+row metadata incrementally and preserve viewport anchoring. Synchronously shaping
+all preceding blocks just to answer a global line-number query would reintroduce
+the measured full-document stall. Geometry and line availability must be explicit
+until their measurements exist; physical assistive-technology acceptance remains
+outstanding.
+
+### Incremental visual-row indexing
+
+Added a one-unknown-block measurement step to the retained paragraph owner.
+It preserves the current viewport's block/local-y anchor while preceding wrapped
+estimates become measured heights. A complete row table stays unavailable until
+all block metrics are known, then retains its identity until the layout changes;
+reading that table does not recreate evicted native paragraphs. Unchanged blocks
+retain their row metadata across edits, while changed layout keys invalidate it.
+This is a block-count bound, not a time/byte bound for giant individual paragraphs.
+
+The CanvasKit-backed regression exercises a distant viewport, incremental
+completion, exact row ordinals, stable publication identity, unchanged updates,
+changed trailing text, invalid coordinates and disposal. The paragraph suites
+pass 24 tests with 21,366 assertions (log:
+`/private/tmp/yore-editor-incremental-rows.log`). Native accessibility publication
+of these rows and AppKit line/geometry selectors remain to be connected; this
+helper alone does not establish VoiceOver acceptance.
+
+### Native visual-line accessibility publication
+
+The focused renderer now advances the row index and projects its complete table
+back to document UTF-16 offsets. AppKit receives no line table while measurements
+are incomplete. Once ready, its line-for-index, range-for-line and insertion-line
+selectors use measured visual rows, including soft wraps and the final empty row.
+The native ABI rejects malformed, discontinuous or incomplete tables. Panel-field
+rows are published only when their retained shape matches the current field text.
+Document and panel tables are cached to avoid repeated native metadata extraction.
+
+The actual AppKit probe covers unavailable rows during incremental measurement,
+wrapped row lookup, invalid indices, terminal empty lines, and retirement. The
+expanded source contains tabs, Unicode and an inlay hint, testing source/display
+offset projection through the native ABI. The native editor suite passes four
+cases with 2,373 assertions before the additional CRLF fixture rerun. This remains
+in-process selector evidence, not physical assistive-technology acceptance.
+Range-to-screen geometry and VoiceOver journeys are still unfinished.
+
+Final verification for this increment: all four gates pass, with 6,718 tests,
+33 conditional skips, zero failures and 148,531 assertions. The final CRLF/tab/
+Unicode/inlay AppKit fixture passes 1,656 assertions in 1.49 seconds; the explicit
+native/CanvasKit line-metrics comparison passes 119 assertions. The other three
+native editor/layout cases passed in the preceding native-suite run, with zero
+retained resources. Logs use `/private/tmp/yore-editor-ax-lines-` with suffixes
+`lint.log`, `format.log`, `final-typecheck.log`, `full.log`, `crlf-native.log`,
+`native-all.log` and `metrics.log`. Optional native tests skipped in the ordinary
+suite were exercised explicitly where described above. No physical VoiceOver,
+HID or on-screen presentation acceptance is claimed by these selector tests.

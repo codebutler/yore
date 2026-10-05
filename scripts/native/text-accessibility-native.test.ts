@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createNativeRenderer } from "./desktop.ts";
-import { Window, Input } from "../../sdk/gui/toolkit.ts";
+import { Window, Input, CodeEditor } from "../../sdk/gui/toolkit.ts";
 import { themePalette } from "../../sdk/platform/theme-palette.ts";
 
 const nativeTest =
@@ -32,6 +32,7 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
     ]);
     if (compile.exitCode !== 0) throw new Error(new TextDecoder().decode(compile.stderr));
     const probe = dlopen(library, {
+      ax_line: { args: ["i32", "i32", "buffer", "buffer_length"], returns: "i32" },
       ax_ranges: { args: ["i32", "buffer", "buffer_length"], returns: "i32" },
       ax_select_multiple: { args: ["i32"], returns: "i32" },
       ax_select: { args: ["i32", "u64", "u64"], returns: "i32" },
@@ -63,6 +64,11 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
         host.scheduler.advance(16);
         host.accessibility.update(true);
         const id = host.window.windowInfo().id;
+        const lineRange = new Float64Array(2);
+        expect(probe.symbols.ax_line(id, 4, lineRange, lineRange)).toBe(0);
+        expect([...lineRange]).toEqual([0, 7]);
+        expect(probe.symbols.ax_line(id, -1, lineRange, lineRange)).toBe(-1);
+        expect(probe.symbols.ax_line(id, 8, lineRange, lineRange)).toBe(-1);
         // In-process AppKit selector calls exercise the real peer/queue/FFI.
         // This is synthetic acceptance, not VoiceOver or physical input.
         expect(probe.symbols.ax_select(id, 4, 3)).toBe(1);
@@ -105,6 +111,36 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
         mount.dispose();
         host.accessibility.update(true);
         expect(probe.symbols.ax_select(id, 0, 0)).toBe(0);
+        const editor = new CodeEditor().grow().lineWrap(true);
+        const source =
+          Array.from({ length: 270 }, (_, i) => `${i}:\talpha café 😀 gamma delta `.repeat(3)).join(
+            "\r\n",
+          ) + "\r\n";
+        editor.doc(source).inlayHints([{ line: 1, col: 5, kind: "parameter", label: "value:" }]);
+        const codeWindow = new Window({
+          frame: { name: "Accessible wrapped text", width: 320, height: 240 },
+        })
+          .flexCol()
+          .children([editor]);
+        const codeMount = host.host.environment.mount(codeWindow);
+        codeWindow.reveal(false);
+        codeWindow.applyFrameState({ active: true });
+        editor.focus();
+        host.scheduler.advance(16);
+        host.accessibility.update(true);
+        expect(probe.symbols.ax_line(id, 0, lineRange, lineRange)).toBe(-2);
+        for (let step = 0; step < 4; step++) host.accessibility.update(true);
+        const rows = host.host.renderer.editingAccessibility()!.lines!;
+        expect(rows.length).toBeGreaterThan(271);
+        for (let index = 0; index < rows.length; index++) {
+          const [from, to] = rows[index];
+          expect(probe.symbols.ax_line(id, from, lineRange, lineRange)).toBe(index);
+          expect([...lineRange]).toEqual([from, to - from]);
+        }
+        expect(rows.at(-1)).toEqual([source.length, source.length]);
+        codeMount.dispose();
+        host.accessibility.update(true);
+        expect(probe.symbols.ax_line(id, 0, lineRange, lineRange)).toBe(-2);
       } finally {
         host.dispose();
         await host.host.environment.retirement.settled();

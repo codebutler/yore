@@ -2,6 +2,17 @@ import type { SkiaText } from "./skia-text.ts";
 import type { TextRangeState } from "./types.ts";
 
 type Shape = ReturnType<SkiaText["editingLayout"]>;
+export interface EditorVisualRow {
+  readonly from: number;
+  readonly to: number;
+  /** Unknown until preceding wrapped blocks have measured rows. */
+  readonly number: number | null;
+  readonly top: number;
+  readonly height: number;
+  readonly left: number;
+  readonly width: number;
+  readonly baseline: number;
+}
 type Block = {
   from: number;
   to: number;
@@ -36,6 +47,9 @@ function retireShapes(shapes: Iterable<Shape>, failures: unknown[] = []): void {
 export class SkiaEditorParagraphs {
   #blocks: Block[] = [];
   #cache = new Map<string, Shape>();
+  #rowMetrics = new Map<string, ReturnType<Shape["getLineMetrics"]>>();
+  #rowCursor = 0;
+  #completeRows: readonly EditorVisualRow[] | null = null;
   #create: ((value: string, ranges: readonly TextRangeState[]) => Shape) | null = null;
   #uniform = false;
   #wrapped = false;
@@ -176,6 +190,14 @@ export class SkiaEditorParagraphs {
     this.#strut = strut;
     this.#cache = cache;
     this.#blocks = blocks;
+    this.#rowCursor = 0;
+    this.#completeRows = null;
+    this.#rowMetrics = new Map(
+      blocks.flatMap((block) => {
+        const rows = this.#rowMetrics.get(block.key);
+        return rows ? [[block.key, rows] as const] : [];
+      }),
+    );
     this.#length = value.length;
     this.width = width;
     this.height = height;
@@ -223,7 +245,10 @@ export class SkiaEditorParagraphs {
           }
         }
         this.height += delta;
-        if (delta !== 0) this.revision++;
+        if (delta !== 0) {
+          this.revision++;
+          this.#completeRows = null;
+        }
       }
       this.#trim();
     } else {
@@ -289,6 +314,115 @@ export class SkiaEditorParagraphs {
     const block = this.#at(offset);
     const caret = this.#shape(block).caret(Math.max(0, Math.min(block.to, offset) - block.from));
     return { ...caret, top: caret.top + block.top };
+  }
+
+  /** Measure at most one unknown block's rows, retaining the viewport's
+   * block/local-y anchor. This bounds work by blocks, not bytes: a giant
+   * individual paragraph still needs separate segmentation. */
+  measureRows(top: number): { top: number; complete: boolean } {
+    if (this.#disposed || !this.#blocks.length) throw new Error("Editing layout is disposed");
+    if (!Number.isFinite(top)) throw new RangeError("Invalid editor viewport top");
+    let low = 0,
+      high = this.#blocks.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (this.#blocks[middle].top <= top) low = middle + 1;
+      else high = middle;
+    }
+    const anchor = this.#blocks[Math.max(0, low - 1)];
+    const localY = top - anchor.top;
+    const skipMeasured = () => {
+      while (
+        this.#rowCursor < this.#blocks.length &&
+        this.#rowMetrics.has(this.#blocks[this.#rowCursor].key)
+      )
+        this.#rowCursor++;
+    };
+    skipMeasured();
+    if (this.#rowCursor < this.#blocks.length) {
+      const block = this.#blocks[this.#rowCursor];
+      this.#rowMetrics.set(block.key, this.#shape(block).getLineMetrics());
+      skipMeasured();
+    }
+    return { top: anchor.top + localY, complete: this.#rowCursor === this.#blocks.length };
+  }
+
+  /** Stable, exact full-document table, available only after every block has
+   * row metrics. Reading it never materializes a native paragraph. */
+  get measuredRows(): readonly EditorVisualRow[] | null {
+    if (this.#disposed) throw new Error("Editing layout is disposed");
+    if (this.#completeRows) return this.#completeRows;
+    while (
+      this.#rowCursor < this.#blocks.length &&
+      this.#rowMetrics.has(this.#blocks[this.#rowCursor].key)
+    )
+      this.#rowCursor++;
+    if (this.#rowCursor < this.#blocks.length || !this.#blocks.length) return null;
+    return (this.#completeRows = this.visualRows(0, this.#length));
+  }
+
+  /** Measured visual rows covering a document interval. Never shape earlier
+   * blocks merely to invent a global line number. Their unknown count stays
+   * explicit until those rows are measured. Lightweight rows survive eviction. */
+  visualRows(start: number, end: number): readonly EditorVisualRow[] {
+    if (this.#disposed || !this.#blocks.length) throw new Error("Editing layout is disposed");
+    if (
+      !Number.isInteger(start) ||
+      !Number.isInteger(end) ||
+      start < 0 ||
+      end < start ||
+      end > this.#length
+    )
+      throw new RangeError("Invalid editor row interval");
+    const first = this.#at(start);
+    const selected = new Set<Block>();
+    let collecting = false;
+    for (const block of this.#blocks) {
+      if (block === first) collecting = true;
+      if (!collecting) continue;
+      if (block.from > end || (block.from === end && start !== end && end !== this.#length)) break;
+      selected.add(block);
+      if (!this.#rowMetrics.has(block.key))
+        this.#rowMetrics.set(block.key, this.#shape(block).getLineMetrics());
+    }
+    // All requested shapes are resolved before reading global positions:
+    // measuring a repeated block may also change earlier matching extents.
+    const result: EditorVisualRow[] = [];
+    let number: number | null = 0;
+    for (const block of this.#blocks) {
+      const rows = this.#rowMetrics.get(block.key);
+      if (selected.has(block)) {
+        rows!.forEach((row, index) => {
+          const from = block.from + row.startIndex;
+          const to =
+            block.from +
+            row.endIncludingNewline +
+            (index === rows!.length - 1 && block.to < this.#length ? 1 : 0);
+          if (
+            start === end
+              ? start < from ||
+                (start >= to && from !== to && !(start === to && to === this.#length))
+              : to <= start || (from >= end && !(from === to && end === this.#length))
+          )
+            return;
+          result.push({
+            from,
+            to,
+            number: number === null ? null : number + index,
+            top: block.top + row.baseline - row.ascent,
+            height: row.ascent + row.descent,
+            left: row.left,
+            width: row.width,
+            baseline: block.top + row.baseline,
+          });
+        });
+      }
+      if (number !== null) {
+        const count = this.#uniform ? block.lines.length : rows?.length;
+        number = count === undefined ? null : number + count;
+      }
+    }
+    return result;
   }
 
   /** Whole intersecting blocks bound geometry work without guessing glyph
@@ -370,6 +504,8 @@ export class SkiaEditorParagraphs {
     const shapes = [...this.#cache.values()];
     this.#cache.clear();
     this.#blocks = [];
+    this.#rowMetrics.clear();
+    this.#completeRows = null;
     this.#create = null;
     retireShapes(shapes);
   }

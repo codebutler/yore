@@ -52,3 +52,20 @@ extern "C" int ax_select_multiple(int windowId) {
     return 0;
   }
 }
+extern "C" int ax_line(int windowId, int index, double *out, unsigned long bytes) {
+  @autoreleasepool {
+    for (NSWindow *window in NSApp.windows) {
+      if (window.windowNumber != windowId) continue;
+      id element = window.contentView.accessibilityChildren.lastObject;
+      if (!element || ![element isAccessibilitySelectorAllowed:@selector(accessibilityLineForIndex:)]) return -2;
+      NSInteger line = [element accessibilityLineForIndex:index];
+      if (line == NSNotFound) return -1;
+      if (bytes < 2 * sizeof(double)) return -3;
+      NSRange range = [element accessibilityRangeForLine:line];
+      out[0] = range.location;
+      out[1] = range.length;
+      return (int)line;
+    }
+    return -2;
+  }
+}

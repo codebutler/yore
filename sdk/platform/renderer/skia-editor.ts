@@ -1,6 +1,6 @@
 import { editorKey, type EditorKeyboardPlatform } from "./editor-key.ts";
 import { EditorOffsetMap } from "./editor-offset-map.ts";
-import { SkiaEditorParagraphs } from "./skia-editor-paragraphs.ts";
+import { SkiaEditorParagraphs, type EditorVisualRow } from "./skia-editor-paragraphs.ts";
 import { editorAdjacentLine } from "./editor-adjacent-line.ts";
 import { editorSelectionRects } from "./editor-selection-rects.ts";
 import { EditorDragScroll } from "./editor-drag-scroll.ts";
@@ -17,6 +17,9 @@ export class SkiaEditorSurface {
   keyboardPlatform?: EditorKeyboardPlatform;
   #presentation: EditingPresentation | null = null;
   #shaped: SkiaEditorParagraphs | null = null;
+  #accessibilityRows: readonly EditorVisualRow[] | null = null;
+  #accessibilityLines: readonly (readonly [number, number])[] | null = null;
+  #accessibilityProjection = 0;
   #signature: ReturnType<SkiaText["editingLayout"]> | null = null;
   #signatureKey = "";
   #tipShape: ReturnType<SkiaText["editingLayout"]> | null = null;
@@ -49,12 +52,17 @@ export class SkiaEditorSurface {
     "text" | "replacement" | "line",
     {
       key: string;
+      value: string;
       shape: ReturnType<SkiaText["editingLayout"]>;
       box: Rect;
       left: number;
     }
   >();
   #panelDrag: "text" | "replacement" | "line" | null = null;
+  #panelRows = new WeakMap<
+    ReturnType<SkiaText["editingLayout"]>,
+    readonly (readonly [number, number])[]
+  >();
   #panelSession: NonNullable<EditingPresentation["goToLine"]>["session"] | undefined;
 
   dispose(): void {
@@ -67,6 +75,8 @@ export class SkiaEditorSurface {
     this.#tipShape = null;
     this.#shaped?.dispose();
     this.#shaped = null;
+    this.#accessibilityRows = null;
+    this.#accessibilityLines = null;
     this.#signature?.dispose();
     this.#signature = null;
     for (const field of this.#panelFields.values()) field.shape.dispose();
@@ -278,6 +288,43 @@ export class SkiaEditorSurface {
   }
   #toSource(offset: number): number {
     return this.#original ? this.#original.at(offset)! : offset;
+  }
+
+  /** Advance exact visual-line indexing one block per host publication. The
+   * OS sees source UTF-16 ranges, never offsets into inserted display text. */
+  accessibilityLines(field: "document" | "text" | "replacement" | "line", value: string) {
+    if (field !== "document") {
+      const panel = this.#panelFields.get(field);
+      if (!panel || panel.value !== value) return null;
+      let rows = this.#panelRows.get(panel.shape);
+      if (!rows) {
+        rows = panel.shape
+          .getLineMetrics()
+          .map((row) => [row.startIndex, row.endIncludingNewline] as const);
+        this.#panelRows.set(panel.shape, rows);
+      }
+      return rows;
+    }
+    this.#layout();
+    const shaped = this.#shaped!;
+    const next = shaped.measureRows(this.#top);
+    if (next.top !== this.#top) {
+      this.#top = next.top;
+      this.invalidate();
+    }
+    const rows = shaped.measuredRows;
+    if (!rows) return null;
+    if (
+      rows !== this.#accessibilityRows ||
+      this.#accessibilityProjection !== this.#projectionRevision
+    ) {
+      this.#accessibilityRows = rows;
+      this.#accessibilityProjection = this.#projectionRevision;
+      this.#accessibilityLines = rows.map(
+        (row) => [this.#toSource(row.from), this.#toSource(row.to)] as const,
+      );
+    }
+    return this.#accessibilityLines;
   }
 
   #layout(point?: { x: number; y: number }, canvas?: SkiaCanvas, color?: InputColor) {
@@ -1388,7 +1435,7 @@ export class SkiaEditorSurface {
             color,
           );
           field?.shape.dispose();
-          field = { key, shape, box, left: 0 };
+          field = { key, value, shape, box, left: 0 };
           this.#panelFields.set(name, field);
         }
         field.box = box;

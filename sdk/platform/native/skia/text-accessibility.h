@@ -12,6 +12,7 @@
               text:(NSString *)text
          selection:(NSRange)selection
         selections:(NSArray<NSValue *> *)selections
+             lines:(NSArray<NSValue *> *)lines
              frame:(NSRect)frame
          multiline:(BOOL)multiline
           readOnly:(BOOL)readOnly

@@ -609,7 +609,8 @@
             "hostnameFor",
             "fetchInfo",
             "fetchPage",
-            "fetchPost"
+            "fetchPost",
+            "fetchHead"
           ]
         },
         {
@@ -749,16 +750,8 @@
         {
           "path": "sdk/lib/markdown.ts",
           "title": "markdown",
-          "blurb": "Markdown → HTML rendering, shared by Surf (file viewer) and Text (live preview panel).",
-          "exports": [
-            "escapeHtml",
-            "mdToHtml",
-            "MARKDOWN_CSS",
-            "ARTICLE_CSS",
-            "wrapMarkdownHtml",
-            "isHtmlPath",
-            "wrapPageDoc"
-          ]
+          "blurb": "Public document-rendering API; HTML/CSS generation belongs to the DOM renderer.",
+          "exports": []
         },
         {
           "path": "sdk/lib/sh.ts",
@@ -784,6 +777,12 @@
             "persistMirrorOps",
             "createVfsMirror"
           ]
+        },
+        {
+          "path": "sdk/lib/web-document.ts",
+          "title": "web-document",
+          "blurb": "Public document presentation boundary.",
+          "exports": []
         }
       ]
     },
@@ -2230,7 +2229,16 @@
           "path": "sdk/system/web/internal/client.ts",
           "title": "client",
           "blurb": "Net-web client.",
-          "exports": ["start", "stop", "evictForPubkey", "resolvePeer", "info", "get", "post"]
+          "exports": [
+            "start",
+            "stop",
+            "evictForPubkey",
+            "resolvePeer",
+            "info",
+            "get",
+            "post",
+            "head"
+          ]
         },
         {
           "path": "sdk/system/web/internal/db.ts",
@@ -2293,7 +2301,13 @@
           "path": "sdk/system/web/internal/proxy.ts",
           "title": "proxy",
           "blurb": "Server's HTTP plugin: guest HTTP ↔ net-web webReq.",
-          "exports": ["setSelfKeyForTests", "setNetWebForTests", "handleConnection", "listDnsNames"]
+          "exports": [
+            "setSelfKeyForTests",
+            "setDocumentRendererForTests",
+            "setNetWebForTests",
+            "handleConnection",
+            "listDnsNames"
+          ]
         },
         {
           "path": "sdk/system/web/internal/proxy-http.ts",
@@ -5104,6 +5118,12 @@
           ]
         },
         {
+          "path": "sdk/system/web/document.ts",
+          "title": "document",
+          "blurb": "The published representation of a site.",
+          "exports": []
+        },
+        {
           "path": "sdk/system/web/protocol.ts",
           "title": "protocol",
           "blurb": "Wire protocol for the net-web subsystem — the in-world web.",
@@ -5115,6 +5135,7 @@
             "ACT_RESP",
             "PROTOCOL_VERSION",
             "KIND_INFO",
+            "KIND_HEAD",
             "KIND_GET",
             "KIND_POST",
             "MAX_BYTES",

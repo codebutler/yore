@@ -1,3 +1,4 @@
+import { readAudioAsset } from "../audio-assets.ts";
 // Renderer/platform-owned FluidSynth realization. Applications control a
 // domain player and never receive AudioContext, AudioNode, or the vendor UMD
 // instance.
@@ -74,7 +75,7 @@ export class FluidSynthBackend {
     await loadSharedWorkletModule(LIBFLUIDSYNTH_URL);
     await loadSharedWorkletModule(JS_SYNTH_WORKLET_URL);
 
-    const Synth = window.JSSynth?.AudioWorkletNodeSynthesizer;
+    const Synth = (globalThis as unknown as Window).JSSynth?.AudioWorkletNodeSynthesizer;
     if (!Synth) throw new Error("JSSynth global not loaded");
     const synth = new Synth();
     synth.init(context.sampleRate);
@@ -86,28 +87,34 @@ export class FluidSynthBackend {
     this.#synthNode = synthNode;
     this.#output = output;
 
-    const response = await fetch(this.soundFontUrl);
-    if (!response.ok) {
-      throw new Error(`SoundFont fetch failed: ${response.status} ${this.soundFontUrl}`);
-    }
-    await synth.loadSFont(await response.arrayBuffer());
+    await synth.loadSFont(await readAudioAsset(this.soundFontUrl));
   }
 
   dispose(): void {
-    try {
-      this.#synth?.stopPlayer();
-      this.#synth?.resetPlayer();
-      this.#synthNode?.disconnect();
-      this.#output?.disconnect();
-      this.#synth?.close();
-    } catch {
-      // Best-effort vendor teardown.
-    }
+    const synth = this.#synth,
+      node = this.#synthNode,
+      output = this.#output;
     this.#synth = null;
     this.#synthNode = null;
     this.#output = null;
     this.#currentMidi = null;
     this.playing = false;
+    const errors: unknown[] = [];
+    // close resets the worklet synth; resetPlayer is asynchronous and must not
+    // be fired without awaiting its reply immediately before closing ports.
+    for (const release of [
+      () => synth?.stopPlayer(),
+      () => node?.disconnect(),
+      () => output?.disconnect(),
+      () => synth?.close(),
+    ]) {
+      try {
+        release();
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    if (errors.length) throw new AggregateError(errors, "FluidSynth disposal failed");
   }
 
   async loadMidi(midi: MidiTiming | null, buffer: ArrayBuffer): Promise<void> {

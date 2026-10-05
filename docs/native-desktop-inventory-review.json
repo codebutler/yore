@@ -13,7 +13,7 @@
   },
   "summary": {
     "review": "DOM backend source boundary and retained foundation deltas",
-    "exactAppDeltas": 10,
+    "exactAppDeltas": 11,
     "unexpectedDeltas": 0,
     "migrationTypes": [
       {
@@ -41,6 +41,13 @@
         "count": 1,
         "apps": [
           "settings-speech"
+        ]
+      },
+      {
+        "type": "shared-midi-graph",
+        "count": 1,
+        "apps": [
+          "amp"
         ]
       },
       {
@@ -405,6 +412,101 @@
           "typeOnlyEdges": {
             "before": 2,
             "after": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "issue-1422-shared-midi-graph",
+      "status": "reviewed",
+      "owner": "shared-audio:source-review",
+      "reason": "Amp uses public audio asset/task/sample-loader services on both hosts; its native facade reads the same persisted Hybrid routing override. Soundfont retires its direct runtime-bundle import and backend selection uses a static public audio import. Exact cumulative evidence is recorded against the unchanged baseline. The computed task-module URL is realized by the generic Bun graph worker; source inventory alone does not establish native support. Real synth PCM, SDL/Metal transport, ownership tests and limitations are documented in docs/native-midi.md and PR #1424. Deferred vendor CSS/DOM is untouched.",
+      "apps": [
+        {
+          "id": "amp",
+          "migrationType": "shared-midi-graph",
+          "sources": [
+            {
+              "path": "apps/amp/backend-hybrid.ts",
+              "beforeSha256": "50edb77531aef950a3f531ea11c5afe56f939357dfbed4afb43cf5ad5f75e9da",
+              "afterSha256": "6d29d3a8921f243dd6cd46a6dcc54239c0341ec07811d3b5c03b3f89a79659a4"
+            },
+            {
+              "path": "apps/amp/backend-soundfont.ts",
+              "beforeSha256": "642a6d85416bf03f6cc5124cd2689259fd7894898e7be4e94af5ec055804f605",
+              "afterSha256": "067c97047ae311c817c85448a915a5a9ff8e95c8cdfb56c57d157af81e32c7b9"
+            },
+            {
+              "path": "apps/amp/backend.ts",
+              "beforeSha256": "f86f8385dfbaee7d2eda9be2ec794c4c1f70cc45b54db25031b8896b6a9fca63",
+              "afterSha256": "e8f89426d169c9f6eafb9aa540747a25244b120811dac0108f1659de70434cc7"
+            }
+          ],
+          "evidence": {
+            "added": [
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/amp/backend-hybrid.ts",
+                "target": "sdk/system/audio.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/amp/backend-soundfont.ts",
+                "target": "sdk/system/audio.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/amp/backend.ts",
+                "target": "sdk/system/prefs/app-state.ts",
+                "expression": ""
+              },
+              {
+                "type": "service-import-candidate",
+                "name": "audio",
+                "path": "apps/amp/backend-hybrid.ts",
+                "target": "../../sdk/system/audio.ts",
+                "expression": ""
+              },
+              {
+                "type": "service-import-candidate",
+                "name": "audio",
+                "path": "apps/amp/backend-soundfont.ts",
+                "target": "../../sdk/system/audio.ts",
+                "expression": ""
+              },
+              {
+                "type": "service-import-candidate",
+                "name": "audio",
+                "path": "apps/amp/backend.ts",
+                "target": "../../sdk/system/audio.ts",
+                "expression": ""
+              }
+            ],
+            "removed": [
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/amp/backend-soundfont.ts",
+                "target": "sdk/platform/vendors/runtime-bundle.ts",
+                "expression": ""
+              },
+              {
+                "type": "static-dynamic-import",
+                "name": "../../sdk/system/audio.ts",
+                "path": "apps/amp/backend.ts",
+                "target": "sdk/system/audio.ts",
+                "expression": ""
+              }
+            ]
+          },
+          "typeOnlyEdges": {
+            "before": 14,
+            "after": 14
           }
         }
       ]

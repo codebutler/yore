@@ -1,0 +1,73 @@
+apps/invaders/game.ts
+  s_a6fa0e0a38c9d4::t_951a22d40e4bc3 22
+apps/snow/index.ts
+  s_a6fa0e0a38c9d4::t_5c8b14912c0075 62,158
+blog/2026-10-05-letting-the-screensaver-take-over.md
+  s_0e7776ef26edf7::t_ed597c5de186e7 1-94
+docs/native-wallpaper-screensaver.md
+  s_0e7776ef26edf7::t_a5b85b21c76ced 1-94
+scripts/native/desktop.ts
+  s_a6fa0e0a38c9d4::t_535fc868678123 2,13,642-644,665-676,717-749,872-875,905-927,992
+scripts/native/screensaver-gpu.test.ts
+  s_0e7776ef26edf7::t_203d23f02740fc 1-198
+sdk/lib/toy-shell.ts
+  s_0e7776ef26edf7::t_55c951620ed9fe 1,40,44,46,171-172,177-178,185,187
+sdk/lib/toy-shell/internal/types.ts
+  s_0e7776ef26edf7::t_994f35f3007b09 1,56,62,68
+sdk/platform/desktop-obstacles.test.ts
+  s_556a238fcd6197::t_9c7cb6de907251 1-31
+sdk/platform/desktop-obstacles.ts
+  s_a6fa0e0a38c9d4::t_978b1f875f47b9 1-35
+sdk/platform/input.ts
+  s_556a238fcd6197::t_d867cf0968eae2 51-52,297-298,318
+sdk/platform/renderer/dom/desktop-obstacles.ts
+  s_a6fa0e0a38c9d4::t_c3857eb42d9f2c 1,11-15,25,27-28
+sdk/system/apps/internal/app-runtime.test.ts
+  s_556a238fcd6197::t_70c706c12a6539 1490-1557
+sdk/system/apps/internal/app-runtime.ts
+  s_556a238fcd6197::t_944795f2a02a0b 156,179-182,191,1255-1259,1475,1478-1480,1489,1501,1508-1509,1516-1518
+sdk/system/screensaver.ts
+  s_a6fa0e0a38c9d4::t_8bdbc415290866 9,157-163,194,215-224
+sdk/system/wallpaper.ts
+  s_a6fa0e0a38c9d4::t_65a6a2776825f6 9-10
+sdk/system/wallpaper/internal/canvas-grid.ts
+  s_556a238fcd6197::t_1141fcd5a86407 9,178-179,183,188
+sdk/system/wallpaper/internal/desktop-obstacles.ts
+  s_0e7776ef26edf7::t_6184752776296f 4-7,9-10,12-15,17,32,35
+shell/screensaver-runner-ownership.test.ts
+  s_556a238fcd6197::t_a4f57ee5f3f1bc 25,30,37-42,54-57,83-85,91-93,99-102,132,190-192,212-214,251-301
+shell/screensaver-runner.ts
+  s_a6fa0e0a38c9d4::t_7866da4c4c7442 84,90-91,93-94,117,125-126,160,338,350-355,360-362,365,373,386-397,399-421,423-428,430-463
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ac3f9ec4c03bbbcd8b6cbb416fb45676bac0c08f",
+  "prompts": {},
+  "sessions": {
+    "s_0e7776ef26edf7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a10c1f-9709-73b1-944e-89964b4b6611",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_556a238fcd6197": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0f4e4-955a-7682-826e-56de0f0ec6e6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

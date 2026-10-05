@@ -7,6 +7,11 @@ not originate the Wasm port.
 For the shared YoreNet HTML document pipeline, reader themes, navigation,
 and browser comparison procedure, see [YoreNet documents in Surf](./yorenet.md).
 
+The [two-peer verification report](./candidate-19cd322-yorenet-peers.json) adds
+98 passing checks for the Puter/theme candidate through real relay discovery
+and WebRTC. Publisher and reader use independent browser profiles and distinct
+identities on one host; this is not a cross-NAT traversal test.
+
 ## Source identities
 
 | Component                                   | Revision                                                           |

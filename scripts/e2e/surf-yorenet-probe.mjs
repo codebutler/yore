@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Same published YoreNet documents in both Surf browsers. agent-browser only.
 // node scripts/e2e/surf-yorenet-probe.mjs BASE POINTER_JSON OUT_DIR
+// YORE_PROBE_PEERS=1 uses a second browser as publisher and real relay discovery.
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
@@ -15,10 +16,12 @@ const scope = spawnSync(cli, ["session", "id", "--scope", "worktree", "--prefix"
 });
 if (scope.status !== 0) throw Error(scope.stderr);
 const session = `${scope.stdout.trim()}-${process.pid}`;
+const peerMode = process.env.YORE_PROBE_PEERS === "1";
+const publisher = peerMode ? `${session}-publisher` : session;
 mkdirSync(output, { recursive: true });
 const report = { session, checks: [], errors: [], samples: {} };
-function cmd(args, input) {
-  const r = spawnSync(cli, ["--session", session, ...args], {
+function cmd(args, input, target = session) {
+  const r = spawnSync(cli, ["--session", target, ...args], {
     input,
     encoding: "utf8",
     timeout: 180000,
@@ -27,11 +30,12 @@ function cmd(args, input) {
   if (r.status !== 0) throw Error(r.stderr || r.stdout || String(r.error));
   return r.stdout.trim();
 }
-function ev(source) {
-  const r = JSON.parse(cmd(["--json", "eval", "--stdin"], source));
+function ev(source, target = session) {
+  const r = JSON.parse(cmd(["--json", "eval", "--stdin"], source, target));
   if (!r.success) throw Error(JSON.stringify(r));
   return r.data.result;
 }
+const publish = (source) => ev(source, publisher);
 let engine = "iframe";
 function doc(source) {
   if (engine === "gecko")
@@ -89,14 +93,46 @@ function click(selector) {
 }
 const inspect = `(()=>{const styles=selector=>{const e=document.querySelector(selector),s=getComputedStyle(e),r=e.getBoundingClientRect();return {font:s.fontFamily.replaceAll('"',''),fontSize:s.fontSize,color:s.color,background:s.backgroundColor,padding:s.padding,x:r.x,y:r.y,width:r.width,height:r.height};};return {h1:styles('h1'),body:styles('body'),input:styles('input'),fonts:Array.from(document.fonts).filter(f=>f.status==='loaded').map(f=>f.family.replaceAll('"','')),script:document.documentElement.dataset.clientScript||null};})()`;
 try {
-  cmd(["open", `${base}/?user=YoreNetProbe&saver=0&welcome=0&mocknet=1`]);
+  const flags = `saver=0&welcome=0${peerMode ? "" : "&mocknet=1"}`;
+  if (peerMode) cmd(["open", `${base}/?user=YorePublisher&${flags}`], undefined, publisher);
+  cmd(["open", `${base}/?user=YoreNetProbe&${flags}`]);
   cmd(["set", "viewport", "1280", "900"]);
   await until(() =>
     ev(
       "!!navigator.serviceWorker.controller && !!document.querySelector('.yore-taskbar,#yore-taskbar')",
     ),
   );
+  if (peerMode) {
+    for (const target of [publisher, session]) {
+      await until(() =>
+        ev(
+          "!!navigator.serviceWorker.controller && !!document.querySelector('.yore-taskbar,#yore-taskbar')",
+          target,
+        ),
+      );
+      ev("import('/sdk/system/web.ts').then(w=>{w.ensureNetworkForBrowse();return true})", target);
+    }
+    const identity = publish("import('/sdk/system/web/config.ts').then(m=>m.getWebIdentity())");
+    await until(
+      () =>
+        ev(
+          `import('/sdk/system/web.ts').then(w=>w.isReady()&&w.getServers().some(s=>!s.isSelf&&s.pubkey===${JSON.stringify(identity.pubkey)}))`,
+        ),
+      90000,
+    );
+    const readerIdentity = ev("import('/sdk/system/web/config.ts').then(m=>m.getWebIdentity())");
+    check(
+      "reader and publisher have distinct identities",
+      identity.pubkey !== readerIdentity.pubkey,
+    );
+    report.peers = {
+      publisher: identity,
+      reader: readerIdentity,
+      topology: "independent browser processes on one host; real signaling and WebRTC",
+    };
+  }
   const pointer = JSON.parse(readFileSync(pointerPath, "utf8"));
+  report.image = pointer.image;
   ev(
     `import('/scripts/e2e/gecko-probe-setup.mjs').then(m=>m.setup(${JSON.stringify({ pointer, fixture: "<!doctype html><title>Ready</title><h1>Ready</h1>", glTrace: false, chromeTrace: false })}))`,
   );
@@ -104,12 +140,20 @@ try {
   ev(
     `(async()=>{globalThis.probeIdentity=await (await import('/sdk/system/web/config.ts')).getWebIdentity();globalThis.probeFind=(s,r=document)=>{const found=Array.from(r.querySelectorAll(s));for(const e of r.querySelectorAll('*'))if(e.shadowRoot)found.push(...probeFind(s,e.shadowRoot));return found;};const w=document.querySelector('.yore-window[app="surf"]');w.style.width='880px';w.style.height='740px';return true;})()`,
   );
+  if (peerMode) ev(`globalThis.probeIdentity=${JSON.stringify(report.peers.publisher)}`);
   let fixture = readFileSync(new URL("./fixtures/yorenet-document.md", import.meta.url), "utf8");
   const id = ev("probeIdentity");
   fixture = fixture.replaceAll("{{HOST}}", id.hostname).replaceAll("{{KEY}}", id.pubkey);
-  ev(
+  publish(
     `(async()=>{const f=await import('/sdk/system/files.ts');if(!await f.stat('/Home/Library/Web/Public/compare'))await f.mkdir('/Home/Library/Web/Public/compare');for(const name of ['index.md','result.md'])await f.write('/Home/Library/Web/Public/compare/'+name,{type:'webpage',name,body:${JSON.stringify(fixture)}});return true;})()`,
   );
+  if (peerMode)
+    check(
+      "reader has no local copy of the published fixture",
+      ev(
+        "import('/sdk/system/files.ts').then(f=>f.stat('/Home/Library/Web/Public/compare/index.md')).then(f=>!f)",
+      ),
+    );
   const wire = ev(
     `(async()=>{const w=await import('/sdk/system/web.ts');return await w.fetchPage(probeIdentity.pubkey,'/compare/',{});})()`,
   );
@@ -121,7 +165,7 @@ try {
     '<?wren\nvar count = (Store.get("head-probe") || 0) + 1\nStore.set("head-probe", count)\n?>\n<p id="count"><?= count ?></p>';
   const fullHtml =
     '<!doctype html><html><head><title>Authored HTML</title><style>body {margin:0;padding:12px;background:#ffe6f0;color:#a00050;font-family:Cairo,sans-serif} h1 {font-size:21px}</style></head><body data-authored="yes"><h1>Authored document</h1><p id="request">Query: none; POST: none</p><input value="Native control"><script>document.documentElement.dataset.clientScript="ran"</script></body></html>';
-  ev(
+  publish(
     `(async()=>{const f=await import('/sdk/system/files.ts');await f.write('/Home/Library/Web/Public/compare/counter.md',{type:'webpage',name:'counter.md',body:${JSON.stringify(counter)}});await f.write('/Home/Library/Web/Public/compare/authored.html',{type:'webpage',name:'authored.html',body:${JSON.stringify(fullHtml)}});return true;})()`,
   );
   const head = ev(
@@ -271,12 +315,24 @@ try {
           gecko: b[node][property],
         });
   }
+  if (peerMode) {
+    report.peers.requests = publish("import('/sdk/system/web/request-log.ts').then(m=>m.getLog())");
+    for (const kind of ["get", "head", "post"])
+      check(
+        `publisher received remote ${kind} requests`,
+        report.peers.requests.some((r) => r.peer !== "self" && r.kind === kind && r.ok),
+      );
+    report.peers.connections = ev("import('/sdk/system/yorenet.ts').then(n=>n.getConnections())");
+  }
 } catch (error) {
   report.errors.push(String(error));
   throw error;
 } finally {
   writeFileSync(`${output}/report.json`, JSON.stringify(report, null, 2) + "\n");
-  if (process.env.YORE_PROBE_KEEP_OPEN !== "1") cmd(["close"]);
+  if (process.env.YORE_PROBE_KEEP_OPEN !== "1") {
+    cmd(["close"]);
+    if (peerMode) cmd(["close"], undefined, publisher);
+  }
 }
 if (report.errors.length) process.exitCode = 1;
 console.log(JSON.stringify({ checks: report.checks.length, errors: report.errors }));

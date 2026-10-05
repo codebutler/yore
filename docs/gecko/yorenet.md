@@ -59,11 +59,22 @@ relative and explicit links, public-key links, GET/POST and submitter actions,
 HEAD mutation avoidance, script blocking, native dropdown selection, authored
 HTML/CSS, and live accent changes preserving text selection.
 
+Set `YORE_PROBE_PEERS=1` to run the same comparison with an independent publisher
+browser. This mode uses real network probes and relay discovery, checks that the
+two identities differ and the reader has no local fixture, and verifies remote
+GET/HEAD/POST entries in the publisher's web request log. Both browser processes
+run on the test host; this does not exercise a connection across different NATs.
+
 The comparison records computed fonts, sizes, colors, backgrounds, and padding
 as well as screenshots. Matching document styles do not imply pixel-identical
 engines: intrinsic input widths, line metrics, and font rasterization can differ.
-This local verification does not prove cross-machine relay discovery or remote
-peer connectivity; no second peer was discovered during the local investigation.
+The initial SELF investigation did not discover another peer. The follow-up
+[two-peer report](./candidate-19cd322-yorenet-peers.json) passes 98 checks using
+real relay discovery and WebRTC between independent browser processes with
+different identities. The reader has no local fixture. The publisher records
+the iframe's incoming page RPCs and Gecko's requests through its virtual HTTP
+gateway (which serves its own pages through SELF). Both processes ran on one
+host, so cross-machine/NAT traversal remains outside this evidence.
 
 The existing `surf-gecko-probe.mjs` remains the WebGL, popup, and browser UI
 regression check. This document change needs no new engine build or disc

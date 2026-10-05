@@ -141,6 +141,7 @@ export interface EditingPresentation {
     readonly text: string;
     readonly ranges: readonly TextRangeState[];
   } | null;
+  /** Ordered, disjoint ranges after syntax and service overlays are merged. */
   readonly syntax: readonly TextRangeState[];
   readonly diagnostics: readonly EditorDiagnostic[];
   readonly activeLines: readonly { readonly from: number; readonly to: number }[];

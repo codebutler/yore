@@ -768,8 +768,14 @@ export class CodeEditorSurface {
 
   #range(start: number, end: number): Range {
     const locate = (offset: number) => {
-      const run =
-        this.#runs.find((run) => offset >= run.start && offset < run.end) ?? this.#runs.at(-1)!;
+      let low = 0,
+        high = this.#runs.length;
+      while (low < high) {
+        const middle = (low + high) >>> 1;
+        if (this.#runs[middle].end <= offset) low = middle + 1;
+        else high = middle;
+      }
+      const run = this.#runs[low] ?? this.#runs.at(-1)!;
       return {
         node: run.node,
         offset: run.folded ? 0 : Math.max(0, Math.min(run.node.length, offset - run.start)),
@@ -875,6 +881,7 @@ export class CodeEditorSurface {
     return Math.max(0, Math.round(distance / context.measureText("0").width));
   }
   #format(element: HTMLElement, format: TextRangeFormat): void {
+    if (format.opacity !== undefined) element.style.opacity = String(format.opacity);
     if (format.foreground) element.style.color = cssColor(format.foreground);
     if (format.background) element.style.background = cssColor(format.background);
     if (format.weight) element.style.fontWeight = String(format.weight);
@@ -947,6 +954,13 @@ export class CodeEditorSurface {
           boundaries.add(fold.to);
         }
         const points = [...boundaries].sort((a, b) => a - b);
+        const hints = new Map<number, (typeof view.inlayHints)[number][]>();
+        for (const hint of view.inlayHints) {
+          const list = hints.get(hint.offset) ?? [];
+          list.push(hint);
+          hints.set(hint.offset, list);
+        }
+        let syntaxIndex = 0;
         for (let i = 0; i < points.length; i++) {
           const start = points[i],
             end = points[i + 1] ?? start;
@@ -973,7 +987,7 @@ export class CodeEditorSurface {
             }
             continue;
           }
-          for (const hint of view.inlayHints.filter((hint) => hint.offset === start)) {
+          for (const hint of hints.get(start) ?? []) {
             const label = document.createElement("span");
             label.dataset.editorOffset = String(start);
             label.textContent = hint.label;
@@ -986,8 +1000,12 @@ export class CodeEditorSurface {
           }
           if (end > start) {
             const span = document.createElement("span");
-            for (const range of view.syntax)
-              if (range.start <= start && range.end >= end) this.#format(span, range.format);
+            // The shared session resolves overlays into ordered, disjoint
+            // ranges. Advance once rather than rescanning them for each span.
+            while (syntaxIndex < view.syntax.length && view.syntax[syntaxIndex].end <= start)
+              syntaxIndex++;
+            const range = view.syntax[syntaxIndex];
+            if (range && range.start <= start && range.end >= end) this.#format(span, range.format);
             const node = document.createTextNode(view.state.text.slice(start, end));
             span.append(node);
             this.#text.append(span);
@@ -1135,13 +1153,20 @@ export class CodeEditorSurface {
           line = markerLine++;
         markerOffset += lineText.length + 1;
         if (view.hiddenFolds.some((fold) => offset > fold.from && offset < fold.to)) continue;
-        const row = caretAt(offset);
         const markers = view.lineMarkers.filter(
           (marker) => marker.from >= offset && marker.from < markerOffset,
         );
         const diagnostics = view.diagnostics.filter(
           (item) => item.from >= offset && item.from < markerOffset,
         );
+        if (
+          !markers.length &&
+          !diagnostics.length &&
+          this.#state.breakpoints === null &&
+          this.#state.codeActions === null
+        )
+          continue;
+        const row = caretAt(offset);
         if (diagnostics.length) {
           const severity = diagnostics.some((item) => item.severity === "error")
             ? "danger"

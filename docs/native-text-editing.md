@@ -1019,3 +1019,18 @@ reference line-selection capture. Actual Metal captures
 This does not yet prove all bidi or soft-wrap selection edge behavior.
 All four gates pass for this increment: 6584 tests, 24 conditional skips, 88880
 assertions.
+
+Large-document investigation measured a 2,000-line/66,889-byte Wren browser
+fixture at 567 ms to settle before DOM projection changes, then 128 ms afterward
+(document assignment through two animation frames). The known-good editor took
+24 ms for the same fixture. These are local observations, not a passing latency
+budget or performance-parity claim. DOM projection now advances through the
+session's ordered, disjoint syntax ranges instead of rescanning all ranges for
+every span, indexes inlay hints by offset, binary-searches source text runs for
+caret ranges, and skips geometry measurements for rows without gutter content.
+Navigation and typing at line 1,999 preserved the exact expected source offset.
+The complete before/after captures at `/private/tmp/yore-large-editor-before.png`
+and `/private/tmp/yore-large-editor-after.png` also exposed missing DOM syntax
+opacity; comments now honor it. A headless shared-session sample took 60 ms to
+initially project 20,000 Wren lines, so off-thread parsing and viewport-limited
+rendering remain necessary, along with measurement of native large files.

@@ -5,7 +5,7 @@ This work updates the community Firefox-in-Wasm port used by Surf. The
 not originate the Wasm port.
 
 For the shared YoreNet HTML document pipeline, reader themes, navigation,
-and browser comparison procedure, see [YoreNet documents in Surf](./yorenet.md).
+and browser verification procedure, see [YoreNet documents in Surf](./yorenet.md).
 
 The [two-peer verification report](./candidate-19cd322-yorenet-peers.json) adds
 98 passing checks for the Puter/theme candidate through real relay discovery
@@ -29,7 +29,9 @@ Post-promotion checks used the ordinary installer with no pointer override:
 both a fresh profile and an existing disc-8 installation received the live
 48,300,032-byte ISO and matched its SHA256. Surf's normal launch offered
 **Update available**, completed the upgrade, and rendered the starter YoreNet
-page with the released engine. Gecko remains opt-in.
+page with the released engine. Surf now uses Gecko as its only browser engine;
+the start and connection screens are native YoreUI widgets. There is no engine
+toggle or iframe fallback. The package still installs on first navigation.
 
 ## Source identities
 

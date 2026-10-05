@@ -4,7 +4,7 @@ export const manifest = {
   category: "internet",
   icon: "px-globe", // launcher glyph
   fileIcon: "px-file-text", // page-file glyph
-  description: "Browse YoreNet — peer websites over yore://.",
+  description: "Browse YoreNet, local documents, and the web.",
   keywords: ["browser", "web", "internet", "url", "website", "surf"],
   opens: ["webpage"],
   // Browse YoreNet — protocol is yore:// (app id stays "surf").
@@ -12,9 +12,8 @@ export const manifest = {
   help: "apps/surf/help.md",
   module: () => import("./index.ts"),
 
-  // Optional Gecko engine disc — Add/Remove owner after the standalone WebView
-  // app was deleted (#875). Installed on demand when yore.surf.gecko is on.
-  packages: [{ id: "gecko", optional: true }],
+  // The sole browser engine; installed on demand at first navigation.
+  packages: ["gecko"],
 
   // Scriptable surface — see docs/cross-app-scripting.md §7. Navigation
   // verbs act on the frontmost Surf window; `open` reuses it (or opens a
@@ -22,7 +21,7 @@ export const manifest = {
   verbs: {
     open: {
       description:
-        "Navigate to a URL — yore://<host>/<path>, file:///Home/…, or a bare server name.",
+        "Navigate to a URL — yore://<host>/<path>, file:///Home/…, http(s)://, or a bare server name.",
       args: { url: { type: "string" } },
     },
     currentUrl: {

@@ -304,7 +304,6 @@
   "apps/stickies/stickies-window.ts -> sdk/platform/viewport.ts",
   "apps/stickies/stickies-window.ts -> sdk/system/windows/internal/index.ts",
   "apps/stickies/store.ts -> sdk/system/windows/internal/state.ts",
-  "apps/surf/store.ts -> sdk/platform/renderer/dom/base-styles.ts",
   "apps/tama/store.ts -> sdk/platform/audio.ts",
   "apps/tasks/view.ts -> sdk/platform/renderer/types.ts",
   "apps/teapot/index.ts -> sdk/platform/canvas.ts",

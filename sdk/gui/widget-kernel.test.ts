@@ -2254,6 +2254,49 @@ describe("widget kernel", () => {
     mounted.dispose();
   });
 
+  test("Tab selects a single-line value only after current focus confirmation", () => {
+    for (const outcome of ["confirmed", "pending", "rejected", "detached"] as const) {
+      const renderer = new RecordingRenderer();
+      const first = new WidgetNode("button");
+      const field = new WidgetNode("text-field").control({ value: "suggested", focusStop: true });
+      const root = new WidgetNode("column").append(first).append(field);
+      const mounted = root.mount(renderer, "desktop");
+      mounted.selectInputLead(true);
+      const inputs = renderer.mounts[0].inputs;
+      inputs.observeFocus({ id: first.id, focused: true });
+      renderer.focusOutcome = outcome === "detached" ? "pending" : outcome;
+      inputs.key({
+        kind: "down",
+        key: "Tab",
+        code: "Tab",
+        keyCode: 9,
+        location: 0,
+        repeat: false,
+        shift: false,
+        alt: false,
+        ctrl: false,
+        meta: false,
+        inText: false,
+        composing: false,
+        preventDefault() {},
+        consume() {},
+      });
+      const selections = () => renderer.commands.filter((c) => c.type === "set-text-selection");
+      if (outcome !== "confirmed") expect(selections()).toEqual([]);
+      if (outcome === "pending" || outcome === "detached") {
+        const token = renderer.focusRequests.at(-1)!.token;
+        if (outcome === "detached") root.remove(field);
+        inputs.resolveFocus(token, true);
+      }
+      expect(selections()).toEqual(
+        outcome === "confirmed" || outcome === "pending"
+          ? [{ type: "set-text-selection", id: field.id, selection: { start: 0, end: 9 } }]
+          : [],
+      );
+      mounted.dispose();
+    }
+  });
+
   test("Escape then Tab is the escape route out of a tabKey input control", () => {
     const { renderer, first, mounted, press } = tabKeyFixture();
     press("Escape");

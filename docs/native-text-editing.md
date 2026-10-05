@@ -1333,3 +1333,19 @@ that the old editor normalizes. Complete
 `/private/tmp/yore-indent-caret-{before,after}.png` captures were inspected.
 The native broker fixture verifies the same typing position (161 assertions).
 Input selection on Tab focus remains the next identified parity gap.
+
+Tab traversal now selects the value of a single-line Input after confirmed
+focus. The shared root checks the same node attachment and current focus owner
+before applying selection; rejected, detached and stale focus targets receive
+no selection command. Pointer and programmatic focus retain their existing
+policy. Mounted tests cover synchronous/delayed confirmation, rejection and
+detachment. Native coverage verifies whole-value replacement for Escape-Tab
+and repeated persistent-mode traversal (162 assertions).
+
+Browser comparison confirmed a distinction in the old implementation: its
+persistent Tab-focus mode used native traversal and selected the value, while
+Escape-Tab used shared traversal and left an end caret. Shared traversal now
+selects consistently for both keyboard routes. The same persistent-mode journey
+matches the reference exactly: selection 0..9 for `suggested`, then typing
+replaces the entire value. Complete captures
+`/private/tmp/yore-tab-select-{before,after}.png` were inspected.

@@ -2355,8 +2355,25 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       commitSemantic: (_revision, values) => this.#applyCheckValues(values),
       rollbackSemantic: (_revision, values) => this.#applyCheckValues(values),
       eligible: (id) => this.focusEligible(id),
-      requestFocus: (id, complete) => {
-        return this.#requestFocus(id, true, undefined, complete);
+      requestFocus: (id, complete, origin) => {
+        const node = this.#find(id);
+        const generation = node?._attachmentGeneration;
+        return this.#requestFocus(id, true, undefined, (confirmed) => {
+          if (
+            confirmed &&
+            origin === "tab" &&
+            node?.kind === "text-field" &&
+            node._root === this &&
+            node._attachmentGeneration === generation &&
+            this.ownsFocus(id)
+          )
+            this.command({
+              type: "set-text-selection",
+              id,
+              selection: { start: 0, end: String(node.state.control.value ?? "").length },
+            });
+          complete(confirmed);
+        });
       },
       activateRadio: (id) => {
         const target = this.#find(id);
@@ -3750,7 +3767,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         ? stops.length - 1
         : current - 1
       : (current + 1) % stops.length;
-    const requested = stops[next].root.requestFocus(stops[next].id, () => {});
+    const requested = stops[next].root.requestFocus(stops[next].id, () => {}, "tab");
     tabDbg("traverse", {
       from: currentId,
       fromIndex: current,

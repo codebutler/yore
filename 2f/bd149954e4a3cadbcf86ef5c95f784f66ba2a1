@@ -1,0 +1,37 @@
+blog/2026-10-05-ghostty-native-kitty.md
+  s_0e7776ef26edf7::t_ed901e11b59ab9 31-36
+docs/terminal.md
+  s_0e7776ef26edf7::t_ed901e11b59ab9 1667
+vendor/ghostty/SOURCE.md
+  s_0e7776ef26edf7::t_fe32996d53abfa 9,16-17
+vendor/ghostty/build.sh
+  s_a6fa0e0a38c9d4::t_47be19bba43f76 5,9,13,30-34,60-61
+vendor/ghostty/entry.mjs
+  s_a6fa0e0a38c9d4::t_67432f257fb1d5 1-2
+vendor/ghostty/ghostty.mjs
+  s_0e7776ef26edf7::t_fe11f166a2fd60 2,11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2fbd149954e4a3cadbcf86ef5c95f784f66ba2a1",
+  "prompts": {},
+  "sessions": {
+    "s_0e7776ef26edf7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a10c1f-9709-73b1-944e-89964b4b6611",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

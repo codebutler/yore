@@ -1,0 +1,20 @@
+docs/native-text-editing.md
+  s_a6fa0e0a38c9d4::t_6fc6b23a75b6a0 3252-3257
+  s_a6fa0e0a38c9d4::t_ea8b63f57826bd 3230-3251
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "03dc7cd787aa93fa7c45b5ace400b39fcfa57dc6",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

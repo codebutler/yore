@@ -1,0 +1,33 @@
+scripts/e2e/ghostty-scroll-indicator.js
+  s_0e7776ef26edf7::t_00e01ba5ffd069 50
+  s_0e7776ef26edf7::t_cb5ac4dbaa5a35 1-49,51-59,66-75
+  s_0e7776ef26edf7::t_890eb3ffd63e43 60-65
+blog/2026-10-05-busybox-by-default.md
+  s_0e7776ef26edf7::t_5a939815ece013 206-221
+docs/terminal.md
+  s_0e7776ef26edf7::t_b38898096c79a9 1692-1700,1732
+vendor/ghostty/README.md
+  s_0e7776ef26edf7::t_e922f7f665fc3f 29
+vendor/ghostty/SOURCE.md
+  s_0e7776ef26edf7::t_8d5864b910704b 11
+vendor/ghostty/build.sh
+  s_0e7776ef26edf7::t_d6fed218f3dd98 5
+vendor/ghostty/ghostty.mjs
+  s_0e7776ef26edf7::t_495f2244264cee 7,11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5a49fdf29c9d3a99250b4543aa46825e9c338004",
+  "prompts": {},
+  "sessions": {
+    "s_0e7776ef26edf7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a10c1f-9709-73b1-944e-89964b4b6611",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

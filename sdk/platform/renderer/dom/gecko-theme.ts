@@ -115,12 +115,17 @@ export function connectGeckoTheme(setTheme: (theme: GeckoTheme) => Promise<void>
           ),
         );
       }
-    })().finally(() => {
-      updating = null;
-      // A MutationObserver can fire after the loop exits but before this
-      // continuation. Do not lose that last change against a settled promise.
-      if (dirty && !disposed) changed();
-    }));
+    })()
+      .catch((error) => {
+        dirty = false;
+        throw error;
+      })
+      .finally(() => {
+        updating = null;
+        // A MutationObserver can fire after the loop exits but before this
+        // continuation. Do not lose that last change against a settled promise.
+        if (dirty && !disposed) changed();
+      }));
   }
   const changed = () => {
     if (!disposed)

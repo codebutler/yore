@@ -17,6 +17,20 @@ export async function probeTheme({
   baseline,
 }) {
   const fixture = readFileSync(new URL("./fixtures/gecko-forms.html", import.meta.url), "utf8");
+  // Keep the entire gallery visible in both reference and themed captures.
+  const corner = evaluate(`(()=>{
+    let node=geckoProbeEngine.canvas;
+    while(node) {
+      const w=node.closest?.('.yore-window[app="surf"]');
+      if(w) { const r=w.getBoundingClientRect(); return {x:r.right-3,y:r.bottom-3}; }
+      node=node.getRootNode().host;
+    }
+  })()`);
+  command(["mouse", "move", String(corner.x), String(corner.y)]);
+  command(["mouse", "down"]);
+  command(["mouse", "move", String(corner.x), "820"]);
+  command(["mouse", "up"]);
+  await until(guestPredicate("innerHeight > 620"), 8000);
   evaluate(`(async()=>{
     const files=await import('/sdk/system/files.ts');
     await files.writeText('/Home/Documents/gecko-forms.html', ${JSON.stringify(fixture)});

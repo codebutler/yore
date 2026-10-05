@@ -1,0 +1,22 @@
+sdk/platform/renderer/dom/gecko-theme.ts
+  s_6e03fa3fb4523e::t_d3a95de4e67837 118-121
+  s_6e03fa3fb4523e::t_bef403dd27e904 122-128
+scripts/e2e/gecko-theme-probe.mjs
+  s_6e03fa3fb4523e::t_36c3a65e7cf79f 20-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "43ccb2b81a648f4f43eede152948d886fad97e22",
+  "prompts": {},
+  "sessions": {
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

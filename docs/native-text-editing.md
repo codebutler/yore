@@ -1992,3 +1992,81 @@ must retain exact caret/hit geometry for materialized content, invalidate on
 width/font/style changes, preserve viewport position as measurements arrive,
 and own cancellation/retirement; invented glyph metrics cannot be presented as
 measured geometry. Giant single paragraphs need separate coverage.
+
+### Lazy native layout for fixed-strut, unwrapped text
+
+Native code editing now derives exact vertical block extents from one measured
+Skia strut and materializes glyphs only for visible paint or requested geometry.
+This applies only to unwrapped, left-aligned paragraphs with explicit fixed line
+height and no enlarged runs. Wrapped, naturally sized and enlarged text keeps
+its measured layout path. Glyph x positions, hit tests and selection rectangles
+always come from a real shaped block. Horizontal extent grows from measured
+blocks; it is not represented as a precomputed full-document maximum.
+
+Gutter searches, bookmark rows, folds and active-line fills use exact strut row
+positions without causing offscreen glyph shaping. Source with identity display
+projection no longer allocates two per-character offset arrays. CRLF, tabs,
+folds, hints and password projection retain their existing explicit mappings;
+optimizing those mappings is still open. Initial 10,000-line unique plain-text
+profile changed from 79 shapes / about 122 ms total (86 ms shaping) to two shapes
+/ about 12 ms total (1.16 ms shaping) on this host. These are individual measured
+runs, not a raised budget or a claim about every file. Wrapped documents, giant
+single paragraphs and a bound on all visited-block retention still need work.
+
+The fixed-strut tests compare fractional-size vertical rows with a whole Skia
+paragraph in CanvasKit and deferred caret/hit geometry exactly with the prior eager block
+path. The latter distinction matters: an initial test found a ~0.004px glyph
+position difference between a whole paragraph and the already-existing split
+layout at fractional sizes. The lazy path preserves the eager block geometry;
+no existing tolerance or performance budget was relaxed. Failure tests cover
+retry after deferred shaping failure and complete disposal preserving an exact
+`throw undefined` while still releasing the other owners.
+
+The existing native editor regression passes 200 assertions. One optional
+all-screenshot run exceeded the unchanged five-second timeout; its log remains
+at `/private/tmp/yore-editor-lazy-native.log`. The subsequent run without optional
+screenshot I/O passed in about 3.3 seconds. The large-file fixture separately
+checks bounded first paint, line 9,999 reveal, typing/undo, exact restored caret,
+shared-root pointer hit and zero retained resources. Passing screen coordinates
+directly to the local editor surface first exposed a fixture error; it now uses
+the shared root's real coordinate transform. These are synthetic input tests.
+Complete first/last large-file screenshots and the known-good/current Wren
+viewport captures were inspected. The Wren source, syntax colors, gutter,
+selection/caret and clipping agree; host screenshot framebuffer heights differ.
+
+### Native OS font fallback exposed by the Unicode fixture
+
+The intact Unicode large-file fixture initially failed on emoji. A direct probe
+confirmed accented/combining Latin worked, while `😀` and `仮` failed with missing
+glyphs. Native font collections previously disabled fallback altogether.
+The desktop now explicitly opts into an owned CoreText font manager after the
+registered asset stack. The private `fonts.mm` peer supplies this OS service;
+strict FFI callers retain asset-only behavior. No font files, vendor artifacts,
+browser font stacks or runtime downloads are introduced. The offline FFI recipe
+includes the peer in both compilation and provenance hashing.
+
+Native tests cover emoji, Japanese, Chinese, Arabic and a joined family emoji,
+actual drawing, measured strut height and zero resources before owner disposal.
+The supplied Latin font raster is byte-identical with OS fallback enabled and
+disabled; strict mode still throws for missing glyphs. The 10,000-line fixture
+keeps its Unicode rows and passes distant edit/undo and pointer geometry. Complete
+native first/distant-row and settled browser reference/current screenshots were
+inspected. Both browser revisions retain 228,793 source units and select line
+9,999 column 9. The current browser shows all visible gutter numbers; the old
+reference shows only the first gutter number in this fixture. This comparison
+does not assert pixel identity between the two editor implementations.
+
+Final four gates pass: lint, format:check, typecheck and full tests (6,702 pass,
+32 conditional skips, zero failures; 134,232 assertions). Explicit native tests
+pass the editor (200 assertions), large Unicode layout (12), CoreText fallback
+(16), and existing supplied-font/primitive/ownership comparisons. The broader
+native run is **not entirely green**: seven tests pass and the existing on-screen
+frame-receipt test fails because `presentedAt` stays zero after four submitted
+and completed frames. It repeats in isolation under its unchanged two-second
+receipt deadline. A read-only host check reports `CGSSessionScreenIsLocked=Yes`.
+Thus actual on-screen presentation remains unverified in the locked session;
+GPU rendering/readback is not physical-display acceptance. Logs are
+`/private/tmp/yore-editor-lazy-native-final.log` and
+`/private/tmp/yore-editor-frame-isolated.log`. No assertion, timeout or skip was
+changed to conceal that result. Physical HID/IME and VoiceOver acceptance remain
+open independently of the now-working glyph fallback.

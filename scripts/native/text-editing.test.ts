@@ -1026,6 +1026,10 @@ gpuTest(
         );
       editor.highlights([{ line: 1, col: 1, endCol: 4, kind: "read" }]);
       await tick();
+      editor.setSelection({ line: 499, col: 5 });
+      await tick();
+      editor.setSelection({ line: 1, col: 1 });
+      await tick();
       const shape = spyOn(syntaxSurface.text, "editingLayout");
       syntaxSurface.colorFor = (color) =>
         "token" in color && color.token === "accent" && color.opacity === 0.12
@@ -1033,9 +1037,16 @@ gpuTest(
           : resolveColor(color);
       try {
         syntaxSurface.hover({ x: syntaxSurface.box.left + 200, y: syntaxSurface.box.top + 15 });
-        // Distinct first/highlighted, repeated middle, final partial, and empty
-        // terminal blocks must all invalidate on a background palette change.
-        expect(shape).toHaveBeenCalledTimes(4);
+        // Only the strut and visible block materialize on a palette change.
+        // An offscreen block must use the new palette when later requested.
+        expect(shape).toHaveBeenCalledTimes(2);
+        editor.setSelection({ line: 499, col: 5 });
+        await tick();
+        expect(
+          shape.mock.calls.some(
+            ([value]) => value.startsWith("var value") && value.split("\n").length < 128,
+          ),
+        ).toBe(true);
       } finally {
         syntaxSurface.hover(null);
         syntaxSurface.colorFor = resolveColor;

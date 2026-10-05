@@ -421,3 +421,61 @@ test("plain pre-wrap dialog messages preserve repeated spaces and explicit lines
     fonts.dispose();
   }
 });
+
+test("lazy fixed-strut blocks match full shaped rows, carets and hits at fractional sizes", () => {
+  const { fonts, text } = makeText();
+  const source =
+    Array.from({ length: 270 }, (_, i) => (i % 17 ? `line ${i} alpha beta` : "")).join("\n") + "\n";
+  try {
+    for (const size of [12, 14, 17]) {
+      const style = { family: "ui", size, lineHeight: 1.4, nowrap: true } as const;
+      const whole = text.editingLayout(source, style, 90, kit.BLACK);
+      const blocks = new SkiaEditorParagraphs();
+      const eager = new SkiaEditorParagraphs();
+      let shaped = 0;
+      try {
+        blocks.update(
+          source,
+          [],
+          "fixed",
+          (value) => {
+            shaped++;
+            return text.editingLayout(value, style, 90, kit.BLACK);
+          },
+          true,
+          true,
+        );
+        expect(shaped).toBe(1);
+        expect(blocks.height).toBeCloseTo(whole.height, 2);
+        eager.update(source, [], "fixed", (value) =>
+          text.editingLayout(value, style, 90, kit.BLACK),
+        );
+        let offset = 0;
+        for (const line of source.split("\n")) {
+          const row = blocks.row(offset),
+            expected = whole.caret(offset);
+          expect(row.top).toBeCloseTo(expected.top, 2);
+          expect(row.height).toBeCloseTo(expected.height, 2);
+          for (const at of [offset, offset + line.length]) {
+            const actual = blocks.caret(at),
+              expected = eager.caret(at);
+            expect(actual).toEqual(expected);
+            expect(blocks.hit(expected.left, expected.top + expected.height / 2)).toBe(
+              eager.hit(expected.left, expected.top + expected.height / 2),
+            );
+          }
+          offset += line.length + 1;
+        }
+        expect(blocks.width).toBe(eager.width);
+      } finally {
+        blocks.dispose();
+        eager.dispose();
+        whole.dispose();
+      }
+    }
+  } finally {
+    text.dispose();
+    fonts.dispose();
+  }
+  expect(text.resourceCount).toBe(0);
+});

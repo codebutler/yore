@@ -2,16 +2,43 @@ import type { SkiaText } from "./skia-text.ts";
 import type { TextRangeState } from "./types.ts";
 
 type Shape = ReturnType<SkiaText["editingLayout"]>;
-type Block = { from: number; to: number; top: number; shape: Shape };
+type Block = {
+  from: number;
+  to: number;
+  top: number;
+  height: number;
+  key: string;
+  text: string;
+  ranges: readonly TextRangeState[];
+  lines: readonly number[];
+};
+
+function retireShapes(shapes: Iterable<Shape>, failures: unknown[] = []): void {
+  for (const shape of new Set(shapes)) {
+    try {
+      shape.dispose();
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length === 1) throw failures[0];
+  if (failures.length) throw new AggregateError(failures, "Editor paragraph retirement failed");
+}
 
 /** Retains exact shaped metrics, splitting only at logical paragraph boundaries.
  * An ordinary edit rebuilds its block; unchanged blocks retain their Skia owner.
- * This bounds reshaping and drawing, not initial document measurement. */
+ * Fixed-strut unwrapped text has exact heights without glyph shaping. That
+ * mode materializes blocks only for visible paint or requested geometry. */
 export class SkiaEditorParagraphs {
   #blocks: Block[] = [];
   #cache = new Map<string, Shape>();
+  #create: ((value: string, ranges: readonly TextRangeState[]) => Shape) | null = null;
+  #uniform = false;
+  #strut = 0;
   #length = 0;
   #disposed = false;
+  // Uniform mode expands horizontal extent as real blocks are measured.
+  // Vertical extent is exact from the measured strut from the first update.
   width = 0;
   height = 0;
 
@@ -21,6 +48,9 @@ export class SkiaEditorParagraphs {
     context: string,
     create: (value: string, ranges: readonly TextRangeState[]) => Shape,
     split = true,
+    // Caller guarantees nowrap, a forced line strut, no enlarged runs and
+    // left alignment. The strut is measured by create, not inferred from CSS.
+    uniformLines = false,
   ): void {
     if (this.#disposed) throw new Error("Editing layout is disposed");
     const cache = new Map<string, Shape>();
@@ -30,7 +60,22 @@ export class SkiaEditorParagraphs {
       height = 0,
       from = 0,
       rangeIndex = 0;
+    const uniform = split && uniformLines;
+    let strut = 0;
+    const shapeFor = (text: string, local: readonly TextRangeState[]) => {
+      const key = JSON.stringify([context, text, local]);
+      let shape = cache.get(key) ?? this.#cache.get(key);
+      if (!shape) {
+        shape = create(text, local);
+        created.add(shape);
+      }
+      cache.set(key, shape);
+      return shape;
+    };
     try {
+      strut = uniform ? shapeFor("", []).height : 0;
+      if (uniform && (!Number.isFinite(strut) || strut <= 0))
+        throw new Error("Fixed editor strut must have a positive measured height");
       while (from <= value.length) {
         let to = split ? from : value.length;
         for (let lines = 0; split && lines < 128; lines++) {
@@ -56,43 +101,87 @@ export class SkiaEditorParagraphs {
         }
         const text = value.slice(from, Math.max(from, end));
         const key = JSON.stringify([context, text, local]);
-        let shape = cache.get(key) ?? this.#cache.get(key);
-        if (!shape) {
-          shape = create(text, local);
-          created.add(shape);
-        }
-        cache.set(key, shape);
-        blocks.push({ from, to: Math.max(from, end), top: height, shape });
-        width = Math.max(width, shape.width);
-        height += shape.height;
+        const shape = uniform ? (cache.get(key) ?? this.#cache.get(key)) : shapeFor(text, local);
+        if (shape) cache.set(key, shape);
+        const lines = [0];
+        if (uniform)
+          for (let at = text.indexOf("\n"); at >= 0; at = text.indexOf("\n", at + 1))
+            lines.push(at + 1);
+        const blockHeight = uniform ? lines.length * strut : shape!.height;
+        blocks.push({
+          from,
+          to: Math.max(from, end),
+          top: height,
+          height: blockHeight,
+          key,
+          text,
+          ranges: local,
+          lines,
+        });
+        width = Math.max(width, shape?.width ?? 0);
+        height += blockHeight;
         if (!split || (to === value.length && value[to - 1] !== "\n")) break;
         from = to;
         if (from === value.length) {
           // Preserve the final empty logical line after a trailing newline.
           const key = JSON.stringify([context, "", []]);
-          let last = cache.get(key) ?? this.#cache.get(key);
-          if (!last) {
-            last = create("", []);
-            created.add(last);
-          }
-          cache.set(key, last);
-          blocks.push({ from, to: from, top: height, shape: last });
+          const last = shapeFor("", []);
+          blocks.push({
+            from,
+            to: from,
+            top: height,
+            height: last.height,
+            key,
+            text: "",
+            ranges: [],
+            lines: [0],
+          });
           width = Math.max(width, last.width);
           height += last.height;
           break;
         }
       }
     } catch (error) {
-      for (const shape of created) shape.dispose();
+      retireShapes(created, [error]);
       throw error;
     }
     const retained = new Set(cache.values());
-    for (const shape of new Set(this.#cache.values())) if (!retained.has(shape)) shape.dispose();
+    const obsolete = [...this.#cache.values()].filter((shape) => !retained.has(shape));
+    this.#create = create;
+    this.#uniform = uniform;
+    this.#strut = strut;
     this.#cache = cache;
     this.#blocks = blocks;
     this.#length = value.length;
     this.width = width;
     this.height = height;
+    retireShapes(obsolete);
+  }
+
+  #shape(block: Block): Shape {
+    let shape = this.#cache.get(block.key);
+    if (!shape) {
+      shape = this.#create!(block.text, block.ranges);
+      if (this.#uniform && Math.abs(shape.height - block.height) > 0.01) {
+        retireShapes(
+          [shape],
+          [new Error("Shaped editor block violates the measured fixed-strut height")],
+        );
+      }
+      this.#cache.set(block.key, shape);
+      this.width = Math.max(this.width, shape.width);
+    }
+    return shape;
+  }
+
+  /** Materialize visible glyphs before consuming the horizontal extent. */
+  prepare(top: number, bottom: number): void {
+    if (this.#disposed) throw new Error("Editing layout is disposed");
+    for (const block of this.#blocks) {
+      if (block.top >= bottom) break;
+      if (block.top + block.height <= top) continue;
+      this.#shape(block);
+    }
   }
 
   #at(offset: number): Block {
@@ -107,9 +196,24 @@ export class SkiaEditorParagraphs {
     return this.#blocks[Math.max(0, low - 1)];
   }
 
+  /** Exact vertical row under a fixed strut; never invents glyph x/hit data. */
+  row(offset: number): { top: number; height: number } {
+    if (!this.#uniform) return this.caret(offset);
+    const block = this.#at(offset);
+    const local = Math.max(0, Math.min(block.to, offset) - block.from);
+    let low = 0,
+      high = block.lines.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (block.lines[middle] <= local) low = middle + 1;
+      else high = middle;
+    }
+    return { top: block.top + Math.max(0, low - 1) * this.#strut, height: this.#strut };
+  }
+
   caret(offset: number): ReturnType<Shape["caret"]> {
     const block = this.#at(offset);
-    const caret = block.shape.caret(Math.max(0, Math.min(block.to, offset) - block.from));
+    const caret = this.#shape(block).caret(Math.max(0, Math.min(block.to, offset) - block.from));
     return { ...caret, top: caret.top + block.top };
   }
 
@@ -149,7 +253,7 @@ export class SkiaEditorParagraphs {
       const from = Math.max(start, block.from) - block.from;
       const to = Math.min(end, block.to) - block.from;
       if (to > from)
-        for (const rect of block.shape.ranges(from, to))
+        for (const rect of this.#shape(block).ranges(from, to))
           rects.push({ ...rect, top: rect.top + block.top });
     }
     return rects;
@@ -165,7 +269,7 @@ export class SkiaEditorParagraphs {
       else high = middle;
     }
     const block = this.#blocks[Math.max(0, low - 1)];
-    return Math.min(this.#length, block.from + block.shape.hit(x, y - block.top));
+    return Math.min(this.#length, block.from + this.#shape(block).hit(x, y - block.top));
   }
 
   draw(
@@ -178,15 +282,18 @@ export class SkiaEditorParagraphs {
     if (!this.#blocks.length) throw new Error("Editing layout is disposed");
     for (const block of this.#blocks) {
       if (block.top >= bottom) break;
-      if (block.top + block.shape.height <= top) continue;
-      block.shape.draw(canvas, x, y + block.top);
+      if (block.top + block.height <= top) continue;
+      this.#shape(block).draw(canvas, x, y + block.top);
     }
   }
 
   dispose(): void {
+    if (this.#disposed) return;
     this.#disposed = true;
-    for (const shape of new Set(this.#cache.values())) shape.dispose();
+    const shapes = [...this.#cache.values()];
     this.#cache.clear();
     this.#blocks = [];
+    this.#create = null;
+    retireShapes(shapes);
   }
 }

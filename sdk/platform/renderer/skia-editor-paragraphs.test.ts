@@ -105,3 +105,123 @@ test("viewport selection includes separators and queries only intersecting parag
   layout.dispose();
   expect(() => layout.viewportRange(0, 10)).toThrow("disposed");
 });
+
+test("fixed-strut layout measures only requested blocks and keeps exact vertical offsets", () => {
+  const layout = new SkiaEditorParagraphs();
+  const created: string[] = [],
+    disposed: string[] = [];
+  const source = Array.from({ length: 10000 }, (_, i) => `line ${i}`).join("\n");
+  const create = (value: string): ReturnType<SkiaText["editingLayout"]> => {
+    created.push(value);
+    return {
+      width: value.length,
+      height: value.split("\n").length * 19.59375,
+      caret: () => ({ left: 3, top: 0, width: 1, height: 19.59375 }),
+      ranges: () => [],
+      hit: () => 0,
+      draw: () => {},
+      dispose: () => {
+        disposed.push(value);
+      },
+    };
+  };
+  layout.update(source, [], "fixed", create, true, true);
+  expect(created).toEqual([""]);
+  expect(layout.height).toBe(10000 * 19.59375);
+  expect(layout.row(source.indexOf("line 9999"))).toEqual({
+    top: 9999 * 19.59375,
+    height: 19.59375,
+  });
+  expect(created).toHaveLength(1);
+  layout.prepare(0, 300);
+  expect(created).toHaveLength(2);
+  expect(created[1].split("\n")).toHaveLength(128);
+  const nearEnd = source.indexOf("line 9984");
+  expect(layout.caret(nearEnd).top).toBe(9984 * 19.59375);
+  expect(created).toHaveLength(3);
+  layout.update(source + "!", [], "fixed", create, true, true);
+  expect(disposed).toEqual([created[2]]);
+  layout.caret(nearEnd);
+  expect(created).toHaveLength(4);
+  layout.dispose();
+  expect(disposed).toHaveLength(4);
+});
+
+test("failed deferred shaping preserves failure identity and permits an exact retry", () => {
+  const layout = new SkiaEditorParagraphs();
+  const failure = { shape: "failed" };
+  let failed = false,
+    disposed = 0;
+  layout.update(
+    "content",
+    [],
+    "fixed",
+    (value) => {
+      if (value && !failed) {
+        failed = true;
+        throw failure;
+      }
+      return {
+        width: 20,
+        height: 20,
+        caret: () => ({ left: 0, top: 0, width: 1, height: 20 }),
+        ranges: () => [],
+        hit: () => 0,
+        draw: () => {},
+        dispose: () => {
+          disposed++;
+        },
+      };
+    },
+    true,
+    true,
+  );
+  let caught: unknown;
+  try {
+    layout.caret(0);
+  } catch (error) {
+    caught = error;
+  }
+  expect(caught).toBe(failure);
+  expect(layout.height).toBe(20);
+  expect(layout.caret(0).height).toBe(20);
+  layout.dispose();
+  expect(disposed).toBe(2);
+});
+
+test("lazy paragraph disposal retires every owner and preserves even undefined failure", () => {
+  const layout = new SkiaEditorParagraphs();
+  const disposed: string[] = [];
+  layout.update(
+    "content",
+    [],
+    "fixed",
+    (value) => ({
+      width: 20,
+      height: 20,
+      caret: () => ({ left: 0, top: 0, width: 1, height: 20 }),
+      ranges: () => [],
+      hit: () => 0,
+      draw: () => {},
+      dispose: () => {
+        disposed.push(value);
+        if (!value) throw undefined;
+      },
+    }),
+    true,
+    true,
+  );
+  layout.caret(0);
+  let caught = false;
+  try {
+    layout.dispose();
+  } catch (error) {
+    caught = true;
+    expect(error).toBeUndefined();
+  }
+  expect(caught).toBe(true);
+  expect(disposed).toEqual(["", "content"]);
+  layout.dispose();
+  expect(disposed).toHaveLength(2);
+  expect(() => layout.prepare(0, 20)).toThrow("disposed");
+});

@@ -180,6 +180,26 @@ must not cancel it—a regression test now protects that distinction. The native
 keyboard broker and browser shortcut both produce the reference indentation,
 while the shared buffer preserves CRLF bytes through indentation and undo.
 
+The first-open profile then made a narrower optimization possible without
+inventing glyph metrics. Fixed-strut, unwrapped text has an exact vertical
+extent from its measured line height. It can defer offscreen glyph shaping
+until paint or a caret/hit query needs it. On a 10,000-line unique-text probe,
+79 initial shapes became two. Removing redundant identity-offset arrays brought
+the measured open/frame operation from roughly 122 ms to 12 ms on this machine.
+A native test jumps to line 9,999, edits, undoes, and clicks the restored caret.
+Wrapped text and giant paragraphs still require more work; this measurement is
+about one real path, not a declaration that every large file is solved.
+
+Keeping Unicode in that fixture exposed a missing host service. Accented and
+combining Latin text worked, but emoji and Japanese failed because the native
+font collection disabled fallback entirely. The desktop now opts into CoreText
+fallback after the authored font stack. Strict font tests keep their previous
+policy, and a pixel comparison confirms that existing bundled glyphs do not
+change. Emoji, Japanese, Chinese, Arabic and a joined family emoji now shape and
+draw with real OS fonts. This also sharpened the acceptance distinction: GPU
+readback tests can pass while a locked macOS console supplies no on-screen
+presentation timestamp. That separate assertion remains failing and documented.
+
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation
 mean that its work has actually finished. Measure the work around caches as

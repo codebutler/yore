@@ -263,7 +263,7 @@ YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage) noexcept {
       MetalHost *owner = host.get();
       host->textAccessibility = [[YoreTextAccessibilityPeer alloc] initWithView:nativeWindow.contentView action:^(uint64_t token, uint64_t revision, int kind, NSUInteger start, NSUInteger length, NSString *text) {
         Event event;
-        event.values[0] = kind == 1 ? 17 : 18;
+        event.values[0] = 16 + kind;
         event.values[1] = token;
         event.values[2] = revision;
         event.values[3] = start;
@@ -553,6 +553,15 @@ YORE_EXPORT int ys_host_text_accessibility(uint32_t h, const uint8_t *json, size
       NSString *text = state[@"text"];
       double anchor = [state[@"anchor"] doubleValue], focus = [state[@"focus"] doubleValue];
       require(anchor >= 0 && focus >= 0 && anchor <= text.length && focus <= text.length && floor(anchor) == anchor && floor(focus) == focus, "invalid accessibility selection");
+      require([state[@"selections"] isKindOfClass:NSArray.class] && [state[@"selections"] count] > 0, "invalid accessibility selections");
+      NSMutableArray<NSValue *> *selections = [NSMutableArray new];
+      for (id pair in state[@"selections"]) {
+        require([pair isKindOfClass:NSArray.class] && [pair count] == 2 && [pair[0] isKindOfClass:NSNumber.class] && [pair[1] isKindOfClass:NSNumber.class], "invalid accessibility range");
+        double a = [pair[0] doubleValue], b = [pair[1] doubleValue];
+        require(std::isfinite(a) && std::isfinite(b) && a >= 0 && b >= 0 && a <= text.length && b <= text.length && floor(a) == a && floor(b) == b, "invalid accessibility range bounds");
+        [selections addObject:[NSValue valueWithRange:NSMakeRange(std::min(a, b), std::abs(b-a))]];
+      }
+      require(NSEqualRanges(selections.firstObject.rangeValue, NSMakeRange(std::min(anchor, focus), std::abs(focus-anchor))), "accessibility primary range mismatch");
       NSWindow *window = (__bridge NSWindow *)SDL_GetPointerProperty(SDL_GetWindowProperties(host->window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
       require(window, "native window unavailable");
       NSView *view = window.contentView;
@@ -560,7 +569,7 @@ YORE_EXPORT int ys_host_text_accessibility(uint32_t h, const uint8_t *json, size
       require(local.size.width >= 0 && local.size.height >= 0, "invalid accessibility frame");
       if (!view.isFlipped) local.origin.y = view.bounds.size.height - NSMaxY(local);
       NSRect screen = [window convertRectToScreen:[view convertRect:local toView:nil]];
-      [host->textAccessibility updateToken:[state[@"token"] unsignedLongLongValue] revision:[state[@"revision"] unsignedLongLongValue] label:state[@"label"] text:text selection:NSMakeRange(std::min(anchor, focus), std::abs(focus-anchor)) frame:screen multiline:[state[@"multiline"] boolValue] readOnly:[state[@"readOnly"] boolValue] protected:[state[@"protected"] boolValue] composing:[state[@"composing"] boolValue]];
+      [host->textAccessibility updateToken:[state[@"token"] unsignedLongLongValue] revision:[state[@"revision"] unsignedLongLongValue] label:state[@"label"] text:text selection:NSMakeRange(std::min(anchor, focus), std::abs(focus-anchor)) selections:selections frame:screen multiline:[state[@"multiline"] boolValue] readOnly:[state[@"readOnly"] boolValue] protected:[state[@"protected"] boolValue] composing:[state[@"composing"] boolValue]];
       return 1;
     }
   });

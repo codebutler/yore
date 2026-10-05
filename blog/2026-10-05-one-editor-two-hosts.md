@@ -229,8 +229,11 @@ the request is still valid. An integration probe found a gap that separate unit
 tests missed: the queue copied the replacement bytes but reported a zero length
 because only SDL events filled that field. Deriving length at the common transfer
 boundary fixed the real round trip, including embedded NULs and a resized buffer.
-The peer is connected, but range geometry, multiple selections and VoiceOver
-acceptance still need work; synthetic AppKit calls are not a screen-reader test.
+The peer now also carries multiple selected ranges, keeping the primary range
+first for AppKit and using one shared selection transaction for setters. The
+native probe replaces both ranges and restores both with undo. Range geometry
+and VoiceOver acceptance still need work; synthetic AppKit calls are not a
+screen-reader test.
 
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation

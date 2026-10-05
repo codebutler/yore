@@ -11,6 +11,7 @@
              label:(NSString *)label
               text:(NSString *)text
          selection:(NSRange)selection
+        selections:(NSArray<NSValue *> *)selections
              frame:(NSRect)frame
          multiline:(BOOL)multiline
           readOnly:(BOOL)readOnly

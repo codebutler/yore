@@ -109,3 +109,55 @@ test("queued text service actions reject changed owners, revisions and compositi
     session.dispose();
   }
 });
+
+test("accessibility selection sets retain primary identity and share multicursor undo", () => {
+  const session = new TextEditingSession("one two three");
+  const snapshot = () => editingAccessibility(session.apply({ input: { type: "read" } }), options);
+  try {
+    const before = snapshot();
+    const ranges = [
+      { anchor: 0, focus: 3 },
+      { anchor: 8, focus: 13 },
+    ];
+    const input = editingAccessibilityInput(before, before, {
+      type: "select-ranges",
+      ranges,
+      primary: 1,
+    })!;
+    session.apply({ input });
+    const selected = snapshot();
+    expect(selected.primarySelection).toBe(1);
+    expect(selected.selections).toEqual(ranges);
+    expect(selected.selectedText).toBe("three");
+    expect(
+      editingAccessibilityInput(selected, selected, {
+        type: "select-ranges",
+        ranges: [],
+        primary: 0,
+      }),
+    ).toBeNull();
+    expect(
+      editingAccessibilityInput(selected, selected, { type: "select-ranges", ranges, primary: 2 }),
+    ).toBeNull();
+    expect(
+      editingAccessibilityInput(selected, selected, {
+        type: "select-ranges",
+        ranges: [{ anchor: 0, focus: 99 }],
+        primary: 0,
+      }),
+    ).toBeNull();
+    session.apply({
+      input: editingAccessibilityInput(selected, selected, {
+        type: "replace-selected-text",
+        text: "X",
+      })!,
+    });
+    expect(snapshot().text).toBe("X two X");
+    session.apply({ input: { type: "command", action: { type: "undo" } } });
+    expect(snapshot().text).toBe("one two three");
+    expect(snapshot().selections).toEqual(ranges);
+    expect(snapshot().primarySelection).toBe(1);
+  } finally {
+    session.dispose();
+  }
+});

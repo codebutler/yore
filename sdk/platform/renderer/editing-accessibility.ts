@@ -34,6 +34,7 @@ export function editingAccessibility(
         Object.freeze({ ...range }),
       ),
     ),
+    primarySelection: field === "document" && !state.composing ? view.primarySelection : 0,
     selectedText: text.slice(
       Math.min(selection.anchor, selection.focus),
       Math.max(selection.anchor, selection.focus),
@@ -44,6 +45,11 @@ export function editingAccessibility(
 export type EditingAccessibilitySnapshot = ReturnType<typeof editingAccessibility>;
 export type EditingAccessibilityAction =
   | { readonly type: "select"; readonly anchor: number; readonly focus: number }
+  | {
+      readonly type: "select-ranges";
+      readonly ranges: readonly { readonly anchor: number; readonly focus: number }[];
+      readonly primary: number;
+    }
   | { readonly type: "replace-selected-text"; readonly text: string };
 
 /** Admit queued host actions only against the exact current editing owner.
@@ -62,7 +68,21 @@ export function editingAccessibilityInput(
   )
     return null;
   let input: EditingInput;
-  if (action.type === "select") {
+  if (action.type === "select-ranges") {
+    if (
+      !action.ranges.length ||
+      !Number.isInteger(action.primary) ||
+      action.primary < 0 ||
+      action.primary >= action.ranges.length ||
+      !action.ranges.every((range) =>
+        [range.anchor, range.focus].every(
+          (offset) => Number.isInteger(offset) && offset >= 0 && offset <= current.text.length,
+        ),
+      )
+    )
+      return null;
+    input = { type: "select-ranges", ranges: action.ranges, primary: action.primary };
+  } else if (action.type === "select") {
     if (
       ![action.anchor, action.focus].every(
         (offset) => Number.isInteger(offset) && offset >= 0 && offset <= current.text.length,

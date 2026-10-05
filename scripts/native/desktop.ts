@@ -837,7 +837,7 @@ export async function startNativeDesktop(options: {
       renderer.accessibility.update(inputFocused);
       for (const { values: v, text } of renderer.window.events()) {
         const kind = v[0];
-        if (kind === 17 || kind === 18) {
+        if (kind === 17 || kind === 18 || kind === 19) {
           if (inputFocused) renderer.accessibility.event(v, text);
           continue;
         }

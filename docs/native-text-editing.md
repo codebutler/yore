@@ -2233,3 +2233,26 @@ Final validation for the connected peer: all four repository gates pass
 explicit native accessibility round-trip plus editing/layout suite passes four
 tests / 730 assertions, each within its unchanged deadline. No claim is made
 about the separately failing on-screen frame-receipt gate or physical VoiceOver.
+
+### AppKit multiple selections
+
+The focused text snapshot now retains the full selection set and primary index.
+The host publishes all NSRanges with the primary first, preserving the shared
+editor's primary selection while using AppKit's directionless range representation.
+Secondary-only changes trigger the selection notification. The AppKit multiple
+range setter queues one selection-set action (event 19), guarded by the same
+owner/revision/composition checks. Empty, malformed and out-of-bounds sets are
+rejected; the shared buffer retains normalization and transaction ownership.
+Repeated unchanged snapshots reuse the serialized selection array.
+
+The native round-trip regression now sets two ranges through AppKit, reads both
+back with primary ordering, replaces both through the ordinary shared insertion
+path, and verifies one undo restores text and both ranges. The combined native
+suite passes four tests / 741 assertions with zero retained native resources.
+This covers synthetic in-process selectors through the real queue and FFI, not
+physical VoiceOver. Parameterized range geometry and VoiceOver acceptance remain
+open, as do the separately documented broader editor and rich-text requirements.
+
+All four repository gates pass for this increment: 6,714 tests, 32 conditional
+skips, zero failures; 145,737 assertions. Existing deadlines and budgets remain
+unchanged. The separate on-screen frame-receipt failure remains unresolved.

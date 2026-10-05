@@ -32,6 +32,8 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
     ]);
     if (compile.exitCode !== 0) throw new Error(new TextDecoder().decode(compile.stderr));
     const probe = dlopen(library, {
+      ax_ranges: { args: ["i32", "buffer", "buffer_length"], returns: "i32" },
+      ax_select_multiple: { args: ["i32"], returns: "i32" },
       ax_select: { args: ["i32", "u64", "u64"], returns: "i32" },
       ax_replace: { args: ["i32", "buffer", "buffer_length"], returns: "i32" },
     });
@@ -81,6 +83,25 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
         expect(host.accessibility.event(event.values, event.text)).toBe(false);
         host.host.renderer.textInput({ type: "command", action: { type: "undo" } });
         expect(input.getValue()).toBe("one two");
+        host.accessibility.update(true);
+        expect(probe.symbols.ax_select_multiple(id)).toBe(1);
+        const multiple = host.window.events().find((value) => value.values[0] === 19)!;
+        expect(multiple).toBeDefined();
+        expect(host.accessibility.event(multiple.values, multiple.text)).toBe(true);
+        host.accessibility.update(true);
+        const ranges = new Float64Array(4);
+        expect(probe.symbols.ax_ranges(id, ranges, ranges)).toBe(2);
+        expect([...ranges]).toEqual([4, 3, 0, 3]);
+        const insert = new TextEncoder().encode("X");
+        expect(probe.symbols.ax_replace(id, insert, insert)).toBe(1);
+        const multiEdit = host.window.events().find((value) => value.values[0] === 18)!;
+        expect(host.accessibility.event(multiEdit.values, multiEdit.text)).toBe(true);
+        expect(input.getValue()).toBe("X X");
+        host.host.renderer.textInput({ type: "command", action: { type: "undo" } });
+        expect(input.getValue()).toBe("one two");
+        host.accessibility.update(true);
+        expect(probe.symbols.ax_ranges(id, ranges, ranges)).toBe(2);
+        expect([...ranges]).toEqual([4, 3, 0, 3]);
         mount.dispose();
         host.accessibility.update(true);
         expect(probe.symbols.ax_select(id, 0, 0)).toBe(0);

@@ -6,6 +6,7 @@
 @property(nonatomic) uint64_t revision;
 @property(nonatomic, copy) NSString *text;
 @property(nonatomic) NSRange selection;
+@property(nonatomic, copy) NSArray<NSValue *> *selections;
 @property(nonatomic) BOOL readOnly;
 @property(nonatomic) BOOL multiline;
 @property(nonatomic) BOOL protectedText;
@@ -24,7 +25,7 @@
 - (NSInteger)accessibilityNumberOfCharacters { return self.text.length; }
 - (NSRange)accessibilitySelectedTextRange { return self.selection; }
 - (NSArray<NSValue *> *)accessibilitySelectedTextRanges {
-  return @[ [NSValue valueWithRange:self.selection] ];
+  return self.selections;
 }
 - (NSString *)accessibilitySelectedText {
   return [self.text substringWithRange:self.selection];
@@ -34,18 +35,30 @@
       range.length > self.text.length - range.location) return;
   self.action(self.token, self.revision, 1, range.location, range.length, nil);
 }
+- (void)setAccessibilitySelectedTextRanges:(NSArray<NSValue *> *)ranges {
+  if (!self.action || self.composing || !ranges.count) return;
+  NSMutableArray *payload = [NSMutableArray new];
+  for (NSValue *value in ranges) {
+    if (![value isKindOfClass:NSValue.class] || strcmp(value.objCType, @encode(NSRange)) != 0) return;
+    NSRange range = value.rangeValue;
+    if (range.location > self.text.length || range.length > self.text.length - range.location) return;
+    [payload addObject:@{@"anchor": @(range.location), @"focus": @(NSMaxRange(range))}];
+  }
+  NSData *data = [NSJSONSerialization dataWithJSONObject:payload options:0 error:nil];
+  NSString *json = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+  self.action(self.token, self.revision, 3, 0, 0, json);
+}
 - (void)setAccessibilitySelectedText:(NSString *)text {
   if (!self.action || self.composing || self.readOnly || !text) return;
   self.action(self.token, self.revision, 2, self.selection.location, self.selection.length, text);
 }
 - (BOOL)isAccessibilitySelectorAllowed:(SEL)selector {
-  if (selector == @selector(setAccessibilitySelectedTextRange:))
+  if (selector == @selector(setAccessibilitySelectedTextRange:) || selector == @selector(setAccessibilitySelectedTextRanges:))
     return self.action != nil && !self.composing;
   if (selector == @selector(setAccessibilitySelectedText:))
     return self.action != nil && !self.composing && !self.readOnly;
   // The shared owner does not yet admit these independent AX setters.
-  if (selector == @selector(setAccessibilityValue:) ||
-      selector == @selector(setAccessibilitySelectedTextRanges:)) return NO;
+  if (selector == @selector(setAccessibilityValue:)) return NO;
   return [super isAccessibilitySelectorAllowed:selector];
 }
 - (NSString *)accessibilityStringForRange:(NSRange)range {
@@ -71,7 +84,7 @@
   return self;
 }
 - (void)updateToken:(uint64_t)token revision:(uint64_t)revision label:(NSString *)label text:(NSString *)text
-         selection:(NSRange)selection frame:(NSRect)frame multiline:(BOOL)multiline readOnly:(BOOL)readOnly
+         selection:(NSRange)selection selections:(NSArray<NSValue *> *)selections frame:(NSRect)frame multiline:(BOOL)multiline readOnly:(BOOL)readOnly
          protected:(BOOL)protectedText composing:(BOOL)composing {
   if (!_view || !_action) return;
   BOOL changedFocus = !_element || _element.token != token;
@@ -84,10 +97,11 @@
     _element.action = _action;
   }
   BOOL changedText = ![_element.text isEqualToString:text];
-  BOOL changedSelection = !NSEqualRanges(_element.selection, selection);
+  BOOL changedSelection = !NSEqualRanges(_element.selection, selection) || ![_element.selections isEqualToArray:selections];
   _element.revision = revision;
   _element.text = text;
   _element.selection = selection;
+  _element.selections = selections;
   _element.accessibilityLabel = label;
   _element.accessibilityFrame = frame;
   _element.multiline = multiline;
@@ -112,6 +126,7 @@
   _element.accessibilityParent = nil;
   _element.text = @"";
   _element.selection = NSMakeRange(0, 0);
+  _element.selections = @[];
   _element = nil;
 }
 - (void)detach {

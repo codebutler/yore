@@ -305,6 +305,7 @@ export interface NativeSkiaAcquiredFrame extends SkiaDesktopAcquiredFrame {
   readonly id: number;
 }
 export interface NativeTextAccessibility {
+  readonly selections: readonly (readonly [number, number])[];
   readonly multiline: boolean;
   readonly token: number;
   readonly revision: number;

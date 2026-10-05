@@ -30,7 +30,21 @@ export function createNativeTextAccessibility(
         !published || next.session !== published.session || next.field !== published.field;
       const nextToken = changedOwner ? token + 1 : token;
       if (!Number.isSafeInteger(nextToken)) throw new Error("Native accessibility token exhausted");
+      let selections: NativeTextAccessibility["selections"] = [
+        next.selections[next.primarySelection],
+        ...next.selections.filter((_, index) => index !== next.primarySelection),
+      ].map((range) => [range.anchor, range.focus] as const);
+      if (
+        wire &&
+        selections.length === wire.selections.length &&
+        selections.every(
+          (range, index) =>
+            range[0] === wire!.selections[index][0] && range[1] === wire!.selections[index][1],
+        )
+      )
+        selections = wire.selections;
       const snapshot: NativeTextAccessibility = {
+        selections,
         multiline: next.multiline,
         token: nextToken,
         revision: next.revision,
@@ -71,6 +85,31 @@ export function createNativeTextAccessibility(
           type: "replace-selected-text",
           text,
         });
+      if (values[0] === 19) {
+        let ranges: unknown;
+        try {
+          ranges = JSON.parse(text);
+        } catch (error) {
+          if (error instanceof SyntaxError) return false;
+          throw error;
+        }
+        if (
+          !Array.isArray(ranges) ||
+          !ranges.every(
+            (range) =>
+              range !== null &&
+              typeof range === "object" &&
+              typeof range.anchor === "number" &&
+              typeof range.focus === "number",
+          )
+        )
+          return false;
+        return renderer.editingAccessibilityAction(published, {
+          type: "select-ranges",
+          ranges,
+          primary: 0,
+        });
+      }
       return false;
     },
     dispose(): void {

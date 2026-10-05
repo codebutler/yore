@@ -24,3 +24,31 @@ extern "C" int ax_replace(int windowId, const void *bytes, unsigned long length)
     return 0;
   }
 }
+extern "C" int ax_ranges(int windowId, double *out, unsigned long bytes) {
+  @autoreleasepool {
+    for (NSWindow *window in NSApp.windows) {
+      if (window.windowNumber != windowId) continue;
+      id element = window.contentView.accessibilityChildren.lastObject;
+      NSArray<NSValue *> *ranges = [element accessibilitySelectedTextRanges];
+      if (bytes < ranges.count * 2 * sizeof(double)) return -2;
+      for (NSUInteger i = 0; i < ranges.count; i++) {
+        out[i * 2] = ranges[i].rangeValue.location;
+        out[i * 2 + 1] = ranges[i].rangeValue.length;
+      }
+      return ranges.count;
+    }
+    return 0;
+  }
+}
+extern "C" int ax_select_multiple(int windowId) {
+  @autoreleasepool {
+    for (NSWindow *window in NSApp.windows) {
+      if (window.windowNumber != windowId) continue;
+      id element = window.contentView.accessibilityChildren.lastObject;
+      if (!element) return 0;
+      [element setAccessibilitySelectedTextRanges:@[ [NSValue valueWithRange:NSMakeRange(4,3)], [NSValue valueWithRange:NSMakeRange(0,3)] ]];
+      return 1;
+    }
+    return 0;
+  }
+}

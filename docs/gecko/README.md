@@ -148,7 +148,17 @@ It is not ready for promotion:
   The minimal windowless embedding does not install that bridge. This is a
   pre-existing limitation, tracked separately from the WebGL refresh.
 
-**The corrected candidate still requires a build and complete runtime validation.**
+The corrected candidate built successfully. Its four initial Surf runs all
+pass WebGL creation, drawing, readback, and displayed-color checks. The
+same-page disc upgrade also passes. One JIT run stalled while loading a child
+window: transport tracing and a direct connection outside Gecko both showed
+the local TCP connection timing out. A standalone real-stack reproduction
+failed its fourth connection after abandoning three responses. The host socket
+adapter used a write half-close and canceled a readable stream without a TCP
+cancellation handler; it now uses the connection's full-close operation when
+available. Twelve cancellations then passed, and the failed Surf case now
+loads its child window correctly. The complete final matrix and ordinary HTTPS
+checks still need to be repeated with that host-side correction.
 
 A local diagnostic bundle combines the corrected factory loader with the first
 candidate's engine. It successfully replaces disc 8 and starts the new engine
@@ -268,7 +278,7 @@ These tests do not substitute for candidate runtime validation.
 
 The pc integration is in [draft PR #1398](https://github.com/codebutler/pc/pull/1398).
 After rebasing onto main, lint, formatting, and typecheck pass. The configured
-CI command, `bun run test`, passes 6,490 tests with 24 skips across 733 files.
+CI command, `bun run test`, passes 6,492 tests with 24 skips across 733 files.
 Plain `bun test` shares module mocks and global state across files
 and exposed unrelated test contamination; the isolated run covers those same
 tests successfully.

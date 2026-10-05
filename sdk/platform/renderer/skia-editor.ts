@@ -1,4 +1,5 @@
 import { editorKey, type EditorKeyboardPlatform } from "./editor-key.ts";
+import { SkiaEditorParagraphs } from "./skia-editor-paragraphs.ts";
 import { editorAdjacentLine } from "./editor-adjacent-line.ts";
 import { editorSelectionRects } from "./editor-selection-rects.ts";
 import { EditorDragScroll } from "./editor-drag-scroll.ts";
@@ -14,7 +15,7 @@ import type { SkiaText } from "./skia-text.ts";
 export class SkiaEditorSurface {
   keyboardPlatform?: EditorKeyboardPlatform;
   #presentation: EditingPresentation | null = null;
-  #shaped: ReturnType<SkiaText["editingLayout"]> | null = null;
+  #shaped: SkiaEditorParagraphs | null = null;
   #signature: ReturnType<SkiaText["editingLayout"]> | null = null;
   #signatureKey = "";
   #tipShape: ReturnType<SkiaText["editingLayout"]> | null = null;
@@ -361,18 +362,24 @@ export class SkiaEditorSurface {
       palette,
     ]);
     if (!this.#shaped || this.#shapeKey !== key) {
-      const next = this.text.editingLayout(
+      const next = this.#shaped ?? new SkiaEditorParagraphs();
+      next.update(
         this.#rendered,
-        { ...this.style, nowrap: !this.wrap },
-        width,
-        this.#color,
-        { state: { text: this.#rendered + "\u200b", ranges, links: [] } },
-        {
-          color: (value) => this.colorFor?.(value) ?? this.#color ?? this.kit.BLACK,
-          icon: () => {},
-        },
+        ranges,
+        JSON.stringify([this.style, this.wrap, width, this.#color, palette]),
+        (value, ranges) =>
+          this.text.editingLayout(
+            value,
+            { ...this.style, nowrap: !this.wrap },
+            width,
+            this.#color,
+            { state: { text: value + "\u200b", ranges, links: [] } },
+            {
+              color: (value) => this.colorFor?.(value) ?? this.#color ?? this.kit.BLACK,
+              icon: () => {},
+            },
+          ),
       );
-      this.#shaped?.dispose();
       this.#shaped = next;
       this.#shapeKey = key;
     }
@@ -414,6 +421,8 @@ export class SkiaEditorSurface {
         canvas,
         this.box.left + 6 + this.#gutter - this.#left,
         this.box.top + 4 - this.#top,
+        this.#top,
+        this.#top + this.box.height,
       );
     return {
       width: shaped.width,

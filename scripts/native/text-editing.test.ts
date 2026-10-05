@@ -813,13 +813,47 @@ gpuTest(
           : resolveColor(color);
       try {
         syntaxSurface.hover({ x: syntaxSurface.box.left + 200, y: syntaxSurface.box.top + 15 });
-        expect(shape).toHaveBeenCalledTimes(1);
+        // Distinct first/highlighted, repeated middle, final partial, and empty
+        // terminal blocks must all invalidate on a background palette change.
+        expect(shape).toHaveBeenCalledTimes(4);
       } finally {
         syntaxSurface.hover(null);
         syntaxSurface.colorFor = resolveColor;
         shape.mockRestore();
       }
       editor.highlights([]);
+      await tick();
+      editor.setSelection({ line: 499, col: 5 });
+      await tick();
+      const editedBlock = spyOn(syntaxSurface.text, "editingLayout");
+      const editStarted = performance.now();
+      try {
+        host.host.renderer.textInput({ type: "text", text: "X" });
+        await tick();
+        const shapedUnits = editedBlock.mock.calls.reduce((sum, call) => sum + call[0].length, 0);
+        expect(shapedUnits).toBeGreaterThan(0);
+        expect(shapedUnits).toBeLessThan(largeSource.length / 2);
+        expect(editor.getSelection()).toEqual({ line: 499, col: 6 });
+        if (process.env.YORE_EDITOR_PROFILE)
+          console.log(
+            JSON.stringify({
+              operation: "native-last-block-edit",
+              shapedUnits,
+              documentUnits: largeSource.length,
+              elapsedMs: performance.now() - editStarted,
+            }),
+          );
+        if (process.env.YORE_TEXT_SCREENSHOT)
+          await Bun.write(
+            `${process.env.YORE_TEXT_SCREENSHOT}.last-block-edit.png`,
+            await capture(),
+          );
+      } finally {
+        editedBlock.mockRestore();
+      }
+      editor.undo();
+      expect(editor.getValue()).toBe(largeSource);
+      editor.setSelection({ line: 1, col: 1 });
       await tick();
       host.host.renderer.textInput({ type: "text", text: "// prefix\r\n" });
       const pendingSyntax = syntaxSurface.apply({ type: "read" });

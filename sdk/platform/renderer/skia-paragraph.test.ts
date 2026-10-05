@@ -9,6 +9,7 @@ import type {
   TypefaceFontProvider,
 } from "../../../vendor/canvaskit/canvaskit.cjs";
 import { SkiaParagraphText } from "./skia-paragraph.ts";
+import { SkiaEditorParagraphs } from "./skia-editor-paragraphs.ts";
 import { NativeFontCollection } from "./native-font-collection.ts";
 import { singleFaceFontAssets } from "../font-assets.ts";
 
@@ -22,6 +23,67 @@ const makeText = () => {
   const fonts = new NativeFontCollection(kit, singleFaceFontAssets({ ui: face }));
   return { fonts, text: new SkiaParagraphText(kit, fonts) };
 };
+
+test("editor paragraph blocks preserve exact caret and hit geometry across block boundaries", () => {
+  const { fonts, text } = makeText();
+  const source =
+    Array.from({ length: 270 }, (_, i) => (i % 17 === 0 ? "" : `line ${i} alpha beta`)).join("\n") +
+    "\n";
+  const ranges = [
+    {
+      start: source.indexOf("line 126"),
+      end: source.indexOf("line 130"),
+      format: { weight: "bold", italic: true },
+    },
+  ] as const;
+  try {
+    for (const nowrap of [true, false]) {
+      const style = { family: "ui", size: 20, lineHeight: 1.2, nowrap } as const;
+      const whole = text.editingLayout(source, style, 90, kit.BLACK, {
+        state: { text: source + "\u200b", ranges, links: [] },
+      });
+      const blocks = new SkiaEditorParagraphs();
+      try {
+        blocks.update(source, ranges, "style", (value, ranges) =>
+          text.editingLayout(value, style, 90, kit.BLACK, {
+            state: { text: value + "\u200b", ranges, links: [] },
+          }),
+        );
+        expect(blocks.height).toBeCloseTo(whole.height, 3);
+        expect(blocks.width).toBeCloseTo(whole.width, 3);
+        const from = source.indexOf("line 125"),
+          to = source.indexOf("line 132") + 5;
+        const expectedRects = whole.ranges(from, to).filter((rect) => rect.width > 0);
+        const actualRects = blocks.ranges(from, to).filter((rect) => rect.width > 0);
+        expect(actualRects).toHaveLength(expectedRects.length);
+        actualRects.forEach((rect, index) => {
+          for (const key of ["left", "top", "width", "height"] as const)
+            expect(rect[key]).toBeCloseTo(expectedRects[index][key], 3);
+        });
+        let offset = 0;
+        for (const line of source.split("\n")) {
+          for (const at of [offset, offset + line.length]) {
+            const expected = whole.caret(at),
+              actual = blocks.caret(at);
+            expect(actual.top).toBeCloseTo(expected.top, 3);
+            expect(actual.left).toBeCloseTo(expected.left, 3);
+            expect(actual.height).toBeCloseTo(expected.height, 3);
+            const y = expected.top + expected.height / 2;
+            expect(blocks.hit(expected.left, y)).toBe(whole.hit(expected.left, y));
+          }
+          offset += line.length + 1;
+        }
+      } finally {
+        blocks.dispose();
+        whole.dispose();
+      }
+    }
+  } finally {
+    text.dispose();
+    fonts.dispose();
+  }
+  expect(text.resourceCount).toBe(0);
+});
 
 test("break-word wraps long labels while retaining ordinary word and nowrap behavior", () => {
   const { fonts, text } = makeText();

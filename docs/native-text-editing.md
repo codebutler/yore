@@ -135,9 +135,10 @@ updates after mounting, not only initial admission.
    existing hooks. Keep unsupported services explicit and errors identifiable.
 
 The transaction store now uses persistent text and bounded inverse-change history,
-selection sets and replacement acknowledgements. Native shaping retains one
-paragraph per surface and maps document/presentation offsets (including inlay
-labels). Whole-document layout and mapping costs still need large-file work.
+selection sets and replacement acknowledgements. Native shaping retains cached
+paragraph blocks and maps document/presentation offsets (including inlay
+labels). Initial full-document measurement and mapping costs still need
+large-file work.
 Pointer/caret geometry uses the existing window transforms. Browser replacement
 is active, with comparison/acceptance work still open. Completion, search,
 folding, gutters, hover/data tips, signature help, inlay hints, semantic ranges,
@@ -1210,3 +1211,30 @@ the exact source. This is synthetic dispatch evidence, not physical HID/IME
 acceptance. Complete captures `/private/tmp/yore-pending-comments-{reference,browser}.png`
 and `/private/tmp/yore-pending-comments.png.pending-comment.png` were inspected.
 All four gates pass: 6611 tests, 24 conditional skips, 115347 assertions.
+
+Native editor shaping now retains blocks of at most 128 logical lines, splitting
+only at newline boundaries. Each block retains its exact shaped width/height;
+caret lookup and hit testing translate through block offsets, and painting skips
+blocks outside the viewport. Text/style-identical blocks share retained shapes.
+An edit reuses unchanged blocks, while font, width and palette changes invalidate
+their cache context. Failed replacement releases newly allocated shapes and
+keeps the prior layout; disposal releases each distinct shape once and rejects
+subsequent geometry/update use.
+
+CanvasKit comparisons against one monolithic paragraph cover every logical
+line's start/end caret and hit geometry across 270 lines, wrapped and unwrapped,
+including empty lines, block boundaries and a trailing newline. Styled selection
+rectangles spanning a block boundary also match the monolithic layout. Cache tests
+cover one-block edits, viewport-only draw calls and exact shaping-failure identity.
+The actual Metal editor suite passes 148 assertions. Editing line 499 shapes
+5,916 UTF-16 units of a 26,000-unit source; its observed edit-plus-frame time is
+18.1 ms. The unchanged hover sample remains 40 color lookups (about 1.7 ms).
+The palette test now expects four distinct block allocations instead of one
+whole-document allocation; no performance or frame-ownership budget changed.
+Complete native worker-syntax before/after captures and
+`/private/tmp/yore-paragraph-blocks.png.last-block-edit.png` were inspected for
+syntax, gutter, caret and bottom-of-document editing. This is synthetic native
+input evidence. Initial full-document shaping, single extremely long lines,
+offset projection and large selection geometry remain performance work; this
+does not claim full text virtualization.
+All four gates pass: 6614 tests, 24 conditional skips, 119796 assertions.

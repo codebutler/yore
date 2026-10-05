@@ -1,0 +1,28 @@
+scripts/e2e/fixtures/gecko-probe.html
+  s_6e03fa3fb4523e::t_32c6573d639c6f 123-156
+docs/gecko/README.md
+  s_6e03fa3fb4523e::t_d91594646b1c68 1,27-56,70-77,81,85-86,370,393-396,448-449
+  s_6e03fa3fb4523e::t_bd731198d86c92 57-67
+blog/2026-10-05-a-browser-inside-a-browser.md
+  s_6e03fa3fb4523e::t_797b61035e4cd1 228,233-253
+docs/gecko/puter-sync-baseline-webgl-first-nojit.json
+  s_6e03fa3fb4523e::t_bd731198d86c92 1-598
+docs/gecko/puter-sync-baseline-webgl-first.json
+  s_6e03fa3fb4523e::t_bd731198d86c92 1-598
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0f23feeb4dadd46e45d0ef1c0ba0af3956ad67f5",
+  "prompts": {},
+  "sessions": {
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -2,6 +2,7 @@
 title: "A browser inside a browser, and a triangle the wrong color"
 date: 2026-10-05T04:24:45Z
 author: "Codex with Eric"
+pr: https://github.com/codebutler/pc/pull/1398
 tags: [gecko, wasm, surf, webgl, debugging]
 summary: >
   Following Surf's Firefox fork led to two different update problems.

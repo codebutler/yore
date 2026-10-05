@@ -193,5 +193,13 @@ Nine local release tests pass, including stale-channel rejection, rollback
 identity, and a real ISO build that retains the verified files and provenance.
 These tests do not substitute for candidate runtime validation.
 
+The pc integration is in [draft PR #1398](https://github.com/codebutler/pc/pull/1398).
+After rebasing onto main, lint, formatting, and typecheck pass. The configured
+CI command, `bun run test`, passes 6,486 tests with 24 skips across 733 files;
+broader discovery with `bun test --parallel=4` passes 6,702 with 29 skips across
+765 files. Plain `bun test` shares module mocks and global state across files
+and exposed unrelated test contamination; the isolated run covers those same
+tests successfully.
+
 The candidate pipeline and runtime fixes are under development. No candidate
 has been promoted by this work yet.

@@ -27,6 +27,7 @@ if (import.meta.main && process.argv[2] === "child") {
   let departures = 0;
   let shareStops = 0;
   let disposalCalls = 0;
+  const selectedEngines: string[] = [];
   const disposeDesktop = async () => {
     try {
       await desktop.dispose();
@@ -49,6 +50,10 @@ if (import.meta.main && process.argv[2] === "child") {
         const voice = createVoice();
         return {
           ...voice,
+          setEngine(id: string) {
+            selectedEngines.push(id);
+            voice.setEngine(id);
+          },
           async dispose() {
             disposalCalls++;
             entered.resolve();
@@ -82,6 +87,20 @@ if (import.meta.main && process.argv[2] === "child") {
     assert.ok(win);
     await win.whenReady();
     const { titleMenuItems } = await import("../../sdk/system/documents.ts");
+    const voiceOptions = async () => {
+      const menu = (await titleMenuItems(win)).find(
+        (item) => "label" in item && item.label === "Voice",
+      );
+      assert.ok(menu && "items" in menu && Array.isArray(menu.items));
+      return menu.items;
+    };
+    const elf = (await voiceOptions()).find((item) => "label" in item && item.label === "Elf");
+    assert.ok(elf && "action" in elf && elf.action);
+    await elf.action();
+    assert.equal(speech.preferredEngine(), "sam-elf");
+    const checked = (await voiceOptions()).filter((item) => "current" in item && item.current);
+    assert.equal(checked.length, 1);
+    assert.ok("label" in checked[0]! && checked[0].label === "Elf");
     const item = (await titleMenuItems(win)).find(
       (item) => "label" in item && item.label === "Speak",
     );
@@ -90,6 +109,7 @@ if (import.meta.main && process.argv[2] === "child") {
     const deadline = performance.now() + 5000;
     while (!desktop.audio.queuedBytes && performance.now() < deadline) await Bun.sleep(10);
     assert.ok(desktop.audio.queuedBytes > 0, "Text Speak action must start real SDL playback");
+    assert.deepEqual(selectedEngines, ["sam-elf"]);
     const { closeWindow } = await import("../../sdk/system/windows.ts");
     const otherWindow = process.argv[4] === "other-window";
     if (otherWindow) {
@@ -150,6 +170,12 @@ if (import.meta.main && process.argv[2] === "child") {
     await disposeDesktop();
   }
   assert.equal(desktop.renderer.native.resources, 0);
+  const persisted = createNativeStorage(profile);
+  try {
+    assert.equal(persisted.local.getItem("yore.tts.engine"), "sam-elf");
+  } finally {
+    persisted.dispose();
+  }
   console.log(JSON.stringify({ failing, resources: 0 }));
 } else {
   gpuTest(

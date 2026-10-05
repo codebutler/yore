@@ -93,7 +93,7 @@ dropped session; this work must not imply that it does.
 | History, named versions and revert | Open | Menu policy and storage capabilities; native version-session limitation remains explicit |
 | Status bar and wrap setting | Partial | Line/column, words/chars, selection updates and persisted preference |
 | Markdown/HTML preview and split preference | Open | Existing native WebView limitation is a separate explicit capability gap; no generic webview fallback |
-| Speak/stop and voice selection | Partial | Native Speak, direct close, quit and window ownership verified; voice-menu journey and physical listening remain |
+| Speak/stop and voice selection | Partial | Native Speak, Voice menu selection/persistence, direct close, quit and window ownership verified; physical menu interaction and listening remain |
 | PDF/Markdown export | Open | Existing exporter and save services; no false success for unavailable native service |
 | Scripting verbs | Partial | new, insertText, appendLine, setContent, content without raising window, awaited save |
 | Close, app quit and failed teardown | Partial | Exact awaited disposal, no late callbacks/stale editing sessions, no forced exit or swallowed failure |
@@ -3331,3 +3331,24 @@ speech-close evidence gap recorded above; physical listening/input remain separa
 
 All four gates pass: 6,905 tests / 45 conditional skips / 150,393 assertions,
 with the full suite completing in 28.10 seconds. Budgets remain unchanged.
+
+## Native Text Voice menu verification
+
+The native speech journey now selects **Elf** through Text's actual shared Voice
+menu action instead of relying only on a seeded engine preference. It checks
+that exactly one radio item is current, Speak forwards `sam-elf` to the real
+voice, SDL receives synthesized audio, and a newly opened storage handle reads
+the selected preference after awaited desktop disposal. All five close/quit
+phases pass, including failed disposal and closing a different document.
+
+The targeted GPU/audio suite passes (one parent test, ten parent assertions,
+five isolated child journeys; 5.58 seconds). Menu actions are invoked
+programmatically and playback is muted; this is not physical menu interaction
+or listening acceptance.
+
+All four repository gates pass for this extension: 6,905 tests, 45 conditional
+skips, zero failures and 150,393 assertions in the final full run (49.19 seconds).
+The first full run failed the existing Wren all-module worker boot budget
+(102.9 ms against 100 ms); the isolated test passed at 34.5 ms and the full
+rerun passed at 98.6 ms. No budget, fixture or skip was changed. The native
+speech suite is run separately from the configured full suite.

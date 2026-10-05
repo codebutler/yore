@@ -17,6 +17,7 @@ import {
   loadFile,
   loadCurl,
   loadVim,
+  loadViu,
   loadCaBundle,
   makeWorkerBinRunner,
 } from "../../../../system/kernel/internal/wasi/coreutils.ts";
@@ -206,6 +207,7 @@ function loadPackages() {
     loadFile(),
     loadCurl(),
     loadVim(),
+    loadViu(),
   ]));
 }
 
@@ -216,7 +218,11 @@ function loadPackages() {
  * @param {{ winsize?: { cols: number, rows: number }, cwd?: string }} [_opts]
  */
 export async function openShSession(
-  _opts: { winsize?: { cols: number; rows: number }; cwd?: string } = {},
+  _opts: {
+    winsize?: { cols: number; rows: number };
+    cwd?: string;
+    env?: Record<string, string>;
+  } = {},
 ) {
   const adapter = createVfsAdapter(vfs);
 
@@ -253,7 +259,16 @@ export async function openShSession(
     net: getSharedNetProvider().backend,
     caBundle,
   });
-  const runner = (ctx: ShCtx) => {
+  const runner = (rawCtx: ShCtx) => {
+    // Terminal identity and current dimensions are process environment, shared
+    // by all commands and all ash spawn paths (including pipes/redirection).
+    const dimensions: Record<string, string> = FULLSCREEN.has(rawCtx.argv[0])
+      ? {}
+      : {
+          COLUMNS: String(winCols),
+          LINES: String(winRows),
+        };
+    const ctx = { ...rawCtx, env: { ..._opts.env, ...dimensions, ...rawCtx.env } };
     // Job-control commands (#180) are session-scoped (they act on THIS tab's
     // job table), so they resolve before the desktop registry and the wasm
     // applet map. Declared below (executed lazily, after init).
@@ -1213,7 +1228,7 @@ export async function openShSession(
         module: shModule,
         sab: childSab,
         argv: ["sh", "--fs"],
-        env: { HOME: "/Home", USER: "user", PATH: "/bin", PWD: "/Home" },
+        env: { ..._opts.env, HOME: "/Home", USER: "user", PATH: "/bin", PWD: "/Home" },
         cwd: "/Home", // the child chdir()s to the serialized curdir itself
         forkBlock: block,
         blockingStdout: true,
@@ -1399,7 +1414,7 @@ export async function openShSession(
     argv: ["sh"],
     // PS1 empty: readline paints the prompt (ash printing its own would
     // double it). cwd honors the caller (Filer's "open terminal here").
-    env: { HOME: "/Home", USER: "user", PS1: "", PATH: "/bin", PWD: startCwd },
+    env: { ..._opts.env, HOME: "/Home", USER: "user", PS1: "", PATH: "/bin", PWD: startCwd },
     cwd: startCwd,
   });
 

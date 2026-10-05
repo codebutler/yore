@@ -8,6 +8,7 @@
 //   - file               — file/libmagic       (vendor/file/)      [single]
 //   - curl               — curl + mbedTLS      (vendor/curl-wasi/) [single]
 //   - vim                — Vim 9.2 TUI         (vendor/vim/)       [single]
+//   - viu                — image viewer        (vendor/viu/)       [single]
 // The runner maps an applet name → its package (first package wins on a clash;
 // `vi` is BusyBox, `vim` is this package) and rewrites argv to
 // `[<argv0>, <applet>, …]` for multicall packages. A non-multicall package IS
@@ -33,6 +34,8 @@ const CURL_APPLETS = new URL("../../../../../vendor/curl-wasi/applets.json", imp
 const CURL_CACERT = new URL("../../../../../vendor/curl-wasi/cacert.pem", import.meta.url);
 const VIM_WASM = new URL("../../../../../vendor/vim/vim.wasm", import.meta.url);
 const VIM_APPLETS = new URL("../../../../../vendor/vim/applets.json", import.meta.url);
+const VIU_WASM = new URL("../../../../../vendor/viu/viu.wasm", import.meta.url);
+const VIU_APPLETS = new URL("../../../../../vendor/viu/applets.json", import.meta.url);
 
 /** Read bytes from a URL. Works in the browser (relative asset) and under Bun
  * (whose `fetch` handles the `file:` URL `import.meta.url` resolves to). */
@@ -117,6 +120,13 @@ let vimPromise: Promise<{
   applets: string[];
   multicall: boolean;
 }> | null = null;
+
+let viuPromise: ReturnType<typeof loadPackage> | null = null;
+
+/** viu image viewer — source-built WASI, with Kitty and block output. */
+export function loadViu() {
+  return (viuPromise ??= loadPackage("viu", VIU_WASM, VIU_APPLETS, false));
+}
 
 /** uutils coreutils package (the real ls/cat/cp/…). */
 export function loadCoreutils() {

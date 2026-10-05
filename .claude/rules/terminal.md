@@ -7,6 +7,7 @@ paths:
   - "apps/terminal/**"
   - "vendor/busybox/**"
   - "vendor/coreutils/**"
+  - "vendor/viu/**"
   - "vendor/ghostty/**"
   - "sdk/platform/vendors/ghostty*"
   - "docs/terminal.md"
@@ -20,6 +21,12 @@ engine, then maintain/build the exact `codebutler/ghostty` and
 ghostty-web release as evidence that the native engine is current. Follow
 [vendor/ghostty/README.md](../../vendor/ghostty/README.md); rebuild with its
 dedicated `build.sh`, and keep §22.3 and generated provenance accurate.
+
+**The `viu` image command is also source-built, never npm.** Maintain generic
+WASI changes in `codebutler/viu` and `codebutler/viuer`, pin exact source commits,
+and rebuild with `vendor/viu/build.sh`. Read `vendor/viu/README.md` first; keep
+§23.12 and generated provenance accurate. Do not substitute a JavaScript image
+viewer or introduce GLib/ImageMagick as runtime dependencies.
 
 `docs/terminal.md` is the canonical **design and implementation** record for the
 terminal stack you're editing. Source comments across these directories cite it

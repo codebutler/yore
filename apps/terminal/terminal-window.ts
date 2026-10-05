@@ -49,6 +49,7 @@ interface OpenerOpts {
   winsize: { cols: number; rows: number };
   cwd?: string;
   peer?: string;
+  env?: Record<string, string>;
 }
 
 async function openRemoteTab(opts: OpenerOpts): Promise<ShellSession> {
@@ -350,6 +351,11 @@ export function createTerminalDriver(
     try {
       const session = await OPENERS[rec.tab.shell]({
         winsize: size,
+        env: {
+          TERM: "xterm-256color",
+          TERM_PROGRAM: rec.tab.rendererKind === "ghostty" ? "ghostty" : "xterm.js",
+          COLORTERM: "truecolor",
+        },
         cwd: provider?.cwd ? options.cwd : undefined,
         peer: options.peer,
       });

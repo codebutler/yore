@@ -398,20 +398,19 @@ mid-run reflow of a full-screen program still needs the §23.5 substrate work.
 Mouse/focus reporting flows back through the existing `onData` channel.
 
 This interface is deliberately the **xterm.js API subset** — `write()`,
-`onData()`, `open(el)`, `resize()` — because the real Ghostty web build,
-[coder/ghostty-web][gw], is *itself* xterm.js-API-compatible (it compiles
-Ghostty's Zig VT parser to a ~400 KB `ghostty-vt.wasm` behind
-`init()` + `new Terminal({fontSize, theme})` + `term.write/onData/open`). So
-both renderers below satisfy the same shape with no adapter gymnastics.
+`onData()`, `open(el)`, `resize()` — following ghostty-web's xterm.js-compatible
+browser API. The current build compiles the native `ghostty-org/ghostty` engine
+and a generic `codebutler/ghostty-web` bridge from source; it does not consume
+the npm package. See §22.3 and `vendor/ghostty/README.md` for source provenance
+and the update procedure. Both renderers below satisfy the same interface.
 
 - **Phase 1 — xterm.js as the dev-harness renderer.** Rather than hand-roll a
   VT emulator, vendor **xterm.js** (the JS-reimplemented incumbent ghostty-web
   mimics) as `renderer-xterm.ts`. It's a drop-in for the interface, fully
   drives/tests the stack headless, and means zero throwaway renderer code.
   (Vendored like our other third-party JS — no CDN.)
-- **Phase 2 — `renderer-ghostty.ts`.** Wrap `vendor/ghostty/` (coder/ghostty-web
-  or, once it ships, Mitchell Hashimoto's native `libghostty` WASM
-  distribution, which ghostty-web will consume). Same `init()`/`Terminal`
+- **Phase 2 — `renderer-ghostty.ts`.** Wrap the source-built native engine and
+  browser bridge in `vendor/ghostty/` (§22.3). Same `init()`/`Terminal`
   surface → the adapter is nearly a re-export. The data path is unchanged:
   `pty.master` ⇄ `terminal`. MIT-licensed. **Now shipped as the default tab
   renderer** — the first tab and ⌘/Ctrl+T open Ghostty (its WASM is compiled
@@ -1653,6 +1652,13 @@ Zsh, or similar — not by coreutils."* That is our §9–§11 split verbatim:
   **Ghostty** renderer (they use a plain textarea/xterm).
 
 ### 22.3 The renderer — source-built libghostty-vt
+
+**Maintenance rule: source-only, never npm.** Follow
+[vendor/ghostty/README.md](../vendor/ghostty/README.md) to check the true native
+upstream, update the codebutler engine fork and bridge submodule, publish exact
+source commits, then rebuild and validate both artifacts. Do not reintroduce
+the npm dependency, `build.json`, or dist patches. Upstream projects are
+read-only; all publishing stays in codebutler-owned repositories.
 
 `vendor/ghostty/build.sh` builds the actual **ghostty-org/ghostty** engine at
 `35a81a980bb9fce09a1ea762a68b55f8eb3477ed` (1.3.2-dev), with the small

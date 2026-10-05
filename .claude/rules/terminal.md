@@ -7,9 +7,19 @@ paths:
   - "apps/terminal/**"
   - "vendor/busybox/**"
   - "vendor/coreutils/**"
+  - "vendor/ghostty/**"
+  - "sdk/platform/vendors/ghostty*"
+  - "docs/terminal.md"
 ---
 
 # Terminal subsystem — keep `docs/terminal.md` in sync
+
+**Ghostty updates are source-only.** Check `ghostty-org/ghostty` main for the
+engine, then maintain/build the exact `codebutler/ghostty` and
+`codebutler/ghostty-web` commits. Never update Ghostty through npm or use a
+ghostty-web release as evidence that the native engine is current. Follow
+[vendor/ghostty/README.md](../../vendor/ghostty/README.md); rebuild with its
+dedicated `build.sh`, and keep §22.3 and generated provenance accurate.
 
 `docs/terminal.md` is the canonical **design and implementation** record for the
 terminal stack you're editing. Source comments across these directories cite it

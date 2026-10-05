@@ -22,6 +22,7 @@ export function createAudioOutput(driver: AudioDriver) {
   const epoch = performance.now();
   const players = new Set<{ close(): void; handle: number; rate: number; channels: number }>();
   const tones = new Set<() => void>();
+  const consumers = new Set<() => void>();
   function alive() {
     if (disposed) throw new Error("Native audio disposed");
   }
@@ -56,13 +57,17 @@ export function createAudioOutput(driver: AudioDriver) {
     return {
       owner,
       close,
+      queuedFrames: () => (owner.handle ? driver.queued(owner.handle) / (4 * owner.channels) : 0),
+      flush: () => {
+        if (owner.handle) driver.flush(owner.handle);
+      },
       play(rate: number, channels: Float32Array<ArrayBuffer>[]) {
         alive();
         if (closed) throw new Error("PCM player closed");
         const frames = channels[0]?.length ?? 0;
         if (
           !Number.isInteger(rate) ||
-          rate < 8000 ||
+          rate < 4000 ||
           rate > 192000 ||
           channels.length < 1 ||
           channels.length > 8
@@ -186,7 +191,9 @@ export function createAudioOutput(driver: AudioDriver) {
     tones.add(tick);
     tick();
   }
-  const host: AudioHost & {
+  const host: Omit<AudioHost, "createPlayer"> & {
+    createPlayer: typeof createPlayer;
+    subscribe(callback: () => void): () => void;
     pump(): void;
     dispose(): void;
     readonly resources: number;
@@ -194,6 +201,13 @@ export function createAudioOutput(driver: AudioDriver) {
     readonly gains: number[];
   } = {
     ensure,
+    subscribe(callback) {
+      alive();
+      consumers.add(callback);
+      return () => {
+        consumers.delete(callback);
+      };
+    },
     tone,
     createPlayer,
     setGain(value) {
@@ -214,6 +228,7 @@ export function createAudioOutput(driver: AudioDriver) {
     pump() {
       alive();
       for (const tick of tones) tick();
+      for (const tick of consumers) tick();
     },
     get state() {
       return disposed ? "closed" : started ? "running" : null;
@@ -237,6 +252,7 @@ export function createAudioOutput(driver: AudioDriver) {
       if (disposed) return;
       disposed = true;
       tones.clear();
+      consumers.clear();
       const failures: unknown[] = [];
       for (const player of players) {
         try {

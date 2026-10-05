@@ -1,0 +1,26 @@
+sdk/platform/renderer/dom/code-editor.ts
+  s_a6fa0e0a38c9d4::t_23b77697627604 1293
+  s_a6fa0e0a38c9d4::t_ec6433442a3bea 1148,1247-1253,1284,1289,1302,1309,1322-1328,1361-1365
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_b419de8b45a6d9 531-539
+docs/native-text-editing.md
+  s_a6fa0e0a38c9d4::t_a81f21e76ff90f 3570-3585
+docs/repros/editor-long-line-navigation.mjs
+  s_a6fa0e0a38c9d4::t_107778415287dc 18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "eb847c33e3df2053732d47f22a56f6be4f0d1580",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

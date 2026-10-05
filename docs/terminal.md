@@ -1689,6 +1689,15 @@ Zsh, or similar — not by coreutils."* That is our §9–§11 split verbatim:
 
 ### 22.3 The renderer — source-built libghostty-vt
 
+**Built-in scrollbar suppression:** Yore uses its shared scrollbar and passes
+`scrollbar: false` to Ghostty. Every bridge render path must honor that setting,
+including synchronous resize and font-change paints. Omitting the opacity
+argument on either path restored the renderer's fully visible default; toggling
+Find exposed it because the toolbar changes terminal rows.
+`scripts/e2e/ghostty-scroll-indicator.js` checks pixels immediately after each
+resize/font change, before another animation frame can conceal the flash, and
+keeps an explicitly enabled scrollbar as a positive control.
+
 **Selection redraws:** the browser bridge schedules a coalesced animation frame
 for every selection invalidation, including drag movement and clearing. It must
 not depend on output or cursor blink to repaint. The old no-op invalidation
@@ -1720,7 +1729,7 @@ both artifacts remain offline/COEP-safe. Full pins and rebuild instructions:
 `vendor/ghostty/SOURCE.md`.
 
 The browser bridge is pinned to `codebutler/ghostty-web` at
-`66f2f246538a46c379c017d99b46ac98acae5296`, based on the native C API work in
+`14345b54fb0c7e48571a3eb5f0a1da19c008a26c`, based on the native C API work in
 `diegosouzapw/ghostty-web`. It retains the xterm-like Terminal/FitAddon API,
 but consumes the real upstream constructor, aligned WASM allocator,
 render-state/grid APIs, and MODE get/set options. Callback trampolines route

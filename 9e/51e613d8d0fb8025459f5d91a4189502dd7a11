@@ -1,0 +1,27 @@
+sdk/gui/internal/editor-line-markers.ts
+  s_a6fa0e0a38c9d4::t_e5db3849279c29 24,32-39,41
+sdk/gui/internal/editing-buffer.test.ts
+  s_a6fa0e0a38c9d4::t_33f2760f43d440 96-130
+sdk/gui/internal/editing-buffer.ts
+  s_a6fa0e0a38c9d4::t_b31dd5418b0927 62-76
+docs/native-text-editing.md
+  s_a6fa0e0a38c9d4::t_8772d2de78af9f 1621-1641
+sdk/gui/internal/text-editing.ts
+  s_a6fa0e0a38c9d4::t_b31dd5418b0927 691,710,719,1093-1094,1274,1276,1282,1291,1329,1335,1419,1439,1460,1659,1849,1857-1858,1925,1968-1969
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9e51e613d8d0fb8025459f5d91a4189502dd7a11",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -14,31 +14,47 @@ identities on one host; this is not a cross-NAT traversal test.
 
 ## Live channel
 
-[Promotion run 37354706224](https://github.com/codebutler/pc/actions/runs/37354706224)
-published the verified Puter/theme candidate on 2026-10-05. The live ISO is
-`0cea93bc6d024b6bb5e732dd2b16cd55fa579567a38d72cf426822cff086e02b`
-(48,300,032 bytes), with wrapper `19cd3225dc31a3b12178ab05ddfb39b477d24d1a`
+[Promotion run 37379681786](https://github.com/codebutler/pc/actions/runs/37379681786)
+published the verified native-picker/font candidate on 2026-10-05. The live ISO is
+`31438ab3b22e45c8c6789394a874be43bceb678d27e65cc5b53fa4873d7540cb`
+(70,451,200 bytes), with wrapper `616ead7d7f50119f0487f392c1d660dd0a129ad9`
 and Puter engine `f08e4aa189eb02015568aea1085dab77a187c330`.
-[Release evidence](https://github.com/codebutler/pc/pull/1412) records the two-peer
-checks and normal installer verification. Disc 8's exact pointer is preserved
-under `history/795a6c3614dadbe658291972b2445ea4a79ce768554e570aa8732830127c2ad3.json`
-for rollback through the same workflow. Earlier candidate sections below retain
-their pre-promotion state as historical evidence.
+[Release evidence](https://github.com/codebutler/pc/pull/1419) includes the exact
+[pointer](./candidate-616ead7.json), [33 picker/font checks](./candidate-616ead7-inputs.json),
+[55 WebGL/browser checks](./candidate-616ead7-webgl.json), and
+[30 local YoreNet checks](./candidate-616ead7-yorenet.json).
+The previous 48,300,032-byte Puter/theme image is preserved at
+`history/0cea93bc6d024b6bb5e732dd2b16cd55fa579567a38d72cf426822cff086e02b.json`
+for rollback through the same workflow.
 
-Post-promotion checks used the ordinary installer with no pointer override:
-both a fresh profile and an existing disc-8 installation received the live
-48,300,032-byte ISO and matched its SHA256. Surf's normal launch offered
-**Update available**, completed the upgrade, and rendered the starter YoreNet
-page with the released engine. Surf now uses Gecko as its only browser engine;
-the start and connection screens are native YoreUI widgets. There is no engine
-toggle or iframe fallback. The package still installs on first navigation.
+Fresh installation and the ordinary **Update available** flow both installed the
+exact live image, verified by reading and hashing the stored disc with no fetch
+or pointer override. Both rendered the native editors and multilingual page.
+The [installer report](./candidate-616ead7-installers.json) also records an earlier
+unresponsive browser attempt; a clean installed-disc control passed.
+Three real-peer attempts timed out during discovery before Gecko startup;
+[discovery evidence](./candidate-616ead7-peer-discovery.json) distinguishes this
+limitation from the passing local document/form suite. This release does not
+claim a new two-peer transport pass.
+
+Surf uses Gecko as its only browser engine; the start and connection screens
+are native YoreUI widgets. The package installs on first navigation.
+Earlier candidate sections below retain their pre-promotion state as history.
 
 ## Native input picker refresh
 
-The [wrapper changes](https://github.com/codebutler/firefox-wasm/pull/3) are
-awaiting their [native candidate build](https://github.com/codebutler/firefox-wasm/actions/runs/37366862598)
-and runtime verification.
-The live channel still uses the Puter/theme image above.
+The [wrapper changes](https://github.com/codebutler/firefox-wasm/pull/3) are merged.
+Their first native candidate compiled, but runtime verification rejected it:
+the date actor moved to a `moz-src:///` URL, the response used an `nsIVariant`
+getter unavailable to JavaScript, and bitmap Noto Color Emoji crashed WebRender.
+[Runtime corrections](https://github.com/codebutler/firefox-wasm/pull/4) use the
+correct actor URL, a scriptable response string, and Noto COLRv1 vector emoji.
+They also select Gecko's native color-picker component and register the app
+shell in windowless mode so the startup service and upload-history lookup work.
+The [replacement build](https://github.com/codebutler/firefox-wasm/actions/runs/37375596679)
+and [immutable packaging](https://github.com/codebutler/pc/actions/runs/37378675982)
+succeeded. The unmodified optimized image passed the runtime checks above and
+is now live; the runtime-correction PR is merged.
 
 The follow-up adds an `onPicker(request, { signal })` embedding callback.
 Privileged components implement `nsIFilePicker` and `nsIColorPicker`; date/time
@@ -62,7 +78,7 @@ worker. Uploads are currently buffered in full rather than streamed.
 The wrapper's `gecko.js/fonts.json` pins offline Noto fonts and their OFL licenses
 by source revision and SHA-256. Full CJK complements the Japanese
 subsets; other faces add Arabic, Hebrew, Indic and Southeast Asian scripts,
-Armenian, Georgian, Ethiopic, math, symbols, and emoji. Missing or corrupted font
+Armenian, Georgian, Ethiopic, math, symbols, and vector color emoji. Missing or corrupted font
 downloads fail the build. No font is downloaded by a guest webpage at runtime.
 
 `scripts/e2e/surf-gecko-inputs-probe.mjs` captures the shipped baseline and checks

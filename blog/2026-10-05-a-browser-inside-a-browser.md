@@ -412,7 +412,7 @@ missing Friday and Saturday. Clearing that minimum width made the seven-column
 layout fit. The calendar also replaces the old host-native `promptDate` control,
 so the same picker can serve ordinary Yore applications.
 
-![The Yore date chooser follows the selected accent, shown here in dark purple. This is the host dialog preview; the native engine rebuild is still pending.](./assets/a-browser-inside-a-browser/date-picker-purple.png)
+![The rebuilt engine opens Yore's date chooser in dark purple, with native date editors and multilingual text behind it.](./assets/a-browser-inside-a-browser/date-picker-purple.png)
 
 The font baseline was equally concrete: Japanese mostly worked, while Arabic,
 Hebrew, Indic scripts, Korean and emoji were rows of hexadecimal boxes. The old
@@ -423,7 +423,43 @@ image, not something each page has to retrieve from another site.
 
 
 The host dialogs and their theme changes passed browser checks, along with the
-local test suite. Native verification is still pending: GitHub reported an
-Actions runner-assignment incident while the engine build was queued. The
-changes remain drafts until the rebuilt image passes the Surf probes; the
-currently published engine has not changed.
+local test suite. The first native build told a different story. The date actor
+had moved from a `resource://` URL to `moz-src:///`; a successful C++ compile
+could not catch an import inside a JavaScript module packed into the image.
+Staging now checks those embedding resource references before packaging them.
+
+Getting past that import exposed a second boundary mistake. `nsIVariant` has a
+UTF-8 getter in C++, but that getter is marked `noscript`. Our small JavaScript
+test double had supplied a method that real Gecko did not expose. The response
+now uses `nsISupportsString`, whose data property is available on both sides.
+
+The fonts also needed a real rendering test. The multilingual page crashed
+WebRender while sanitizing its bitmap emoji font. Removing only the emoji
+sample made the same page render. Noto's vector COLRv1 face, pinned to the same
+source revision, rendered the full sample, including joined emoji, without
+that crash. Arabic, Hebrew, Indic scripts, Korean and the other samples were
+already rendering correctly. File integrity proves which font we shipped;
+it does not prove that this renderer can use it.
+
+The native color picker needed one more choice made explicitly. This Gecko
+revision defaults to an HTML popup, which bypassed our `nsIColorPicker`
+component. Selecting its native picker path lets the host chooser participate
+without changing the page's input or event semantics.
+
+File uploads exposed an embedding service dependency. Before opening the first
+file chooser, Gecko looks up the page's last upload directory. That lookup asks
+the startup service whether shutdown has begun. Our windowless embedding had
+registered its app shell only when loading the full Firefox interface, so the
+startup service could not be created. Registering the existing app shell for
+both modes preserves the normal upload-history path.
+
+GitHub's runner incident delayed the rebuild, but the optimized candidate now
+passes all 33 native picker/font checks and 55 WebGL/browser checks without
+diagnostic overrides. The rejected first candidate remains available as failure
+evidence. The published disc also passed 30 local YoreNet document/form checks. Fresh
+installation and the ordinary update dialog both delivered the exact promoted
+image and rendered the new controls. Three remote-peer attempts stalled during
+discovery before Gecko started, and one browser tab became unresponsive during
+an upgrade check; the clean installed-disc control passed. Those limits remain
+in the release evidence. The verified image is now on the live channel, with
+the previous image retained for rollback.

@@ -119,7 +119,7 @@ try {
   );
   if (mode !== "baseline") {
     clickGuest("#pick-date");
-    await dialog("Choose Date");
+    await dialog('textbox "Date"');
     shot("date-picker");
     check(
       "date constraints disable out-of-step calendar days",
@@ -130,17 +130,17 @@ try {
     await until(guestSource("document.querySelector('#date').value==='2026-10-07'"));
     formEvents("date commits native trusted events", "date");
     clickGuest("#pick-date");
-    await dialog("Choose Date");
+    await dialog('textbox "Date"');
     hostClick("Cancel");
     check("cancel preserves date", guest("document.querySelector('#date').value") === "2026-10-07");
     clickGuest("#pick-time");
-    await dialog("Choose Time");
+    await dialog('textbox "Time"');
     command(["find", "role", "textbox", "fill", "10:15", "--name", "Time", "--exact"]);
     hostClick("OK");
     await until(guestSource("document.querySelector('#time').value==='10:15'"));
     formEvents("time commits native trusted events", "time");
     clickGuest("#pick-datetime");
-    await dialog("Choose Date");
+    await dialog('textbox "Date and time"');
     command([
       "find",
       "role",
@@ -240,7 +240,7 @@ try {
     command(["set", "media", "dark"]);
     evaluate("document.documentElement.setAttribute('data-accent','purple');true");
     clickGuest("#pick-date");
-    await dialog("Choose Date");
+    await dialog('textbox "Date"');
     shot("date-picker-dark-purple");
     evaluate("document.documentElement.setAttribute('data-accent','green');true");
     shot("date-picker-dark-green");

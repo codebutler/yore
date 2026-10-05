@@ -1,0 +1,26 @@
+sdk/platform/vendors/gecko.ts
+  s_6e03fa3fb4523e::t_3a23f32fff154e 103,109-111,168-171,175-176,369-372
+sdk/platform/vendors/gecko-popup-host.ts
+  s_6e03fa3fb4523e::t_9c4820f2e9b2cc 118-120,122-123,127-130
+  s_6e03fa3fb4523e::t_564038de4217ae 121
+  s_6e03fa3fb4523e::t_ba75ec23628c88 124-126
+scripts/e2e/surf-gecko-probe.mjs
+  s_6e03fa3fb4523e::t_9cf59e09a8d872 397-426,428-436,438-450,452-456
+  s_6e03fa3fb4523e::t_f3ebbbe568f980 118-124,427,437,451,524-526
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "caeb7661dcadb9043608f282ea85b696f34bbc3c",
+  "prompts": {},
+  "sessions": {
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

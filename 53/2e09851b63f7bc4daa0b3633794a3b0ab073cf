@@ -1,0 +1,48 @@
+docs/native-text-editing.md
+  s_a6fa0e0a38c9d4::t_ff5e804974899f 1911-1917
+  s_a6fa0e0a38c9d4::t_1ad745290a0033 1918-1921
+  s_a6fa0e0a38c9d4::t_148e995c7ce1df 1871-1910
+sdk/platform/renderer/skia-editor.ts
+  s_a6fa0e0a38c9d4::t_75a2e79cf8713f 41,46-47,55,70-71,174-176,216,526,534-536,552,611-614,880,989,1194,1198-1201,1208,1210-1214,1219,1256-1266,1268,1278,1336,1339,1355-1366,1372,1380,1383-1385,1387-1389,1393,1403
+  s_a6fa0e0a38c9d4::t_259bab93e9e827 56,541,543,550-551,1189-1193,1195-1197,1340-1343,1350-1351,1386
+sdk/gui/internal/editor-navigation.ts
+  s_a6fa0e0a38c9d4::t_b4d62c2e615592 1-23
+sdk/platform/renderer/dom/code-editor.ts
+  s_a6fa0e0a38c9d4::t_259bab93e9e827 61,339-379,495,796-797,804,810-811,840-842
+  s_a6fa0e0a38c9d4::t_5d0e6698e38dbd 323
+  s_a6fa0e0a38c9d4::t_89c43506f63b06 1054-1076
+  s_a6fa0e0a38c9d4::t_97ef63a797b098 55-60,237,248-322,324-338,1052-1053,1077
+sdk/gui/internal/text-editing.ts
+  s_a6fa0e0a38c9d4::t_b4d62c2e615592 1,134-135,272,621,633-640,801-802,810-829,837-841,953,1767-1769,1776-1777,1899,2101-2117
+  s_a6fa0e0a38c9d4::t_3f228a21f13251 803-806,830-833
+  s_a6fa0e0a38c9d4::t_259bab93e9e827 807-809,834-836,1770-1775
+  s_a6fa0e0a38c9d4::t_5d0e6698e38dbd 622-632,939,2019
+  s_a6fa0e0a38c9d4::t_650dad51dd5896 2118
+sdk/gui/internal/editing-buffer.ts
+  s_a6fa0e0a38c9d4::t_b4d62c2e615592 71-74
+sdk/platform/renderer/editing-contract.ts
+  s_a6fa0e0a38c9d4::t_b4d62c2e615592 142,144-147
+  s_a6fa0e0a38c9d4::t_259bab93e9e827 31-40,143
+sdk/gui/internal/editor-navigation.test.ts
+  s_a6fa0e0a38c9d4::t_5d0e6698e38dbd 1-14,16-71
+  s_a6fa0e0a38c9d4::t_a67043cdfa9d7a 72-88
+  s_a6fa0e0a38c9d4::t_9b66c03d07823a 15
+scripts/native/text-editing.test.ts
+  s_a6fa0e0a38c9d4::t_f3b8207a776992 632-649
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "532e09851b63f7bc4daa0b3633794a3b0ab073cf",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -553,16 +553,19 @@ export class SkiaEditorSurface {
   }
 
   scroll(x: number, y: number): void {
-    this.#left = Math.max(
-      0,
-      Math.min(Math.max(0, this.#width - this.box.width + 12), this.#left + x),
-    );
-    this.#top = Math.max(
-      0,
-      Math.min(Math.max(0, this.#height - this.box.height + 8), this.#top + y),
-    );
+    this.#left += x;
+    this.#top += y;
+    this.#clampScroll();
     this.#reveal = false;
     this.invalidate();
+  }
+
+  #clampScroll(): void {
+    this.#left = Math.max(
+      0,
+      Math.min(Math.max(0, this.#width - this.box.width + this.#gutter + 14), this.#left),
+    );
+    this.#top = Math.max(0, Math.min(Math.max(0, this.#height - this.box.height + 8), this.#top));
   }
 
   draw(
@@ -616,6 +619,10 @@ export class SkiaEditorSurface {
       );
       this.#reveal = false;
     }
+    // Edits, replacement, folding and resize can shrink either scroll extent.
+    // Reveal only ensures the caret is visible; it cannot keep stale offsets
+    // from hiding content when the whole document now fits in the viewport.
+    this.#clampScroll();
     const x = box.left + 6 + this.#gutter - this.#left,
       y = box.top + 4 - this.#top;
     this.caret = {

@@ -746,11 +746,29 @@ gpuTest(
       lineKey("\\", { ...modifiers, meta: true, shift: true });
       expect(editor.getSelection()).toEqual({ line: 3, col: 2 });
       await tick();
+      const bracketCaret = editor.caretBounds()!;
+      expect(bracketCaret.top).toBeCloseTo(editor.measure().top + 4 + 2 * bracketCaret.height, 3);
       if (process.env.YORE_TEXT_SCREENSHOT)
         await Bun.write(`${process.env.YORE_TEXT_SCREENSHOT}.bracket-jump.png`, await capture());
       lineKey("\\", { ...modifiers, meta: true, shift: true });
       expect(editor.getSelection()).toEqual({ line: 1, col: 1 });
       expect(editor.getValue()).toBe("{\r\n  [1, 2]\r\n}");
+      editor.doc("short").setSelection({ line: 1, col: 6 });
+      await tick();
+      const shortCaret = editor.caretBounds()!;
+      editor.doc("W".repeat(300)).setSelection({ line: 1, col: 301 });
+      await tick();
+      editor.doc("short").setSelection({ line: 1, col: 6 });
+      await tick();
+      expect(editor.caretBounds()).toEqual(shortCaret);
+      editor.doc(Array(20).fill("line").join("\n")).setSelection({ line: 20, col: 5 });
+      await tick();
+      win.setGeometry({ height: 600 });
+      await tick();
+      const resizedCaret = editor.caretBounds()!;
+      expect(resizedCaret.top).toBeCloseTo(editor.measure().top + 4 + 19 * resizedCaret.height, 3);
+      win.setGeometry({ height: 300 });
+      await tick();
       const pendingCommentSource =
         "<script>\r\n" + "const value = 1;\r\n".repeat(1200) + "</script>";
       editor.doc(pendingCommentSource).language("html").setSelection({ line: 2, col: 1 });

@@ -1294,3 +1294,14 @@ assertions including forward/backward jumps. Its complete capture at
 caret and matching marks; it also exposes retained vertical scroll clipping
 the first line after replacement, which needs a separate scroll-clamp fix.
 Native input here is synthetic, not physical HID evidence.
+
+The retained-scroll issue is now fixed: native editing clamps both offsets to
+the current shaped content and viewport after reveal, including document
+replacement, folding and resize. Horizontal limits include gutter width and
+caret space. The regression first failed with the line-3 caret 19.59375 pixels
+too high. Native coverage now verifies that exact position, horizontal scroll
+after long-to-short replacement, and vertical scroll after enlarging the window;
+156 assertions pass. The complete corrected capture
+`/private/tmp/yore-scroll-after.png.bracket-jump.png` was inspected against the
+earlier native capture and browser reference: all three lines and their gutter
+numbers are now visible, with the destination caret after the closing brace.

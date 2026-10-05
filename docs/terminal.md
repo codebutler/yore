@@ -2588,3 +2588,42 @@ pubkey string handed to the validator, quoted with its length and validity, so
 a malformed key is identifiable from a log line instead of a guess. The roster
 sweeps stale entries after 45s, which is precisely why after-the-fact
 inspection could not explain the original report.
+
+### 23.12 Images in the shell — `viu` (✅ shipped)
+
+Both ash and the JavaScript shell mount the real **viu 1.6.1** command at
+`/bin/viu`. Its Rust WASI binary lives in `vendor/viu/`, built from exact
+`codebutler/viu` and `codebutler/viuer` source commits. No npm package, GLib,
+ImageMagick, JavaScript image decoder, or custom image-viewer command is used.
+
+```sh
+viu /Home/Documents/photo.jpg
+viu -w 32 /Home/Documents/photo.png
+cat /Home/Documents/photo.webp | viu -
+viu -b -w 32 /Home/Documents/photo.png
+viu -s /Home/Documents/animation.gif
+```
+
+`-w` and `-h` set dimensions in terminal cells; omit them to fit the current
+terminal size. `-b` forces block-character output. `-s` selects one GIF frame.
+PNG, JPEG, GIF, WebP, BMP, ICO, PNM, TGA, TIFF, and QOI decoders are compiled in;
+SVG, AVIF, OpenEXR, and HDR are not. Static images are verified; GIF playback
+is outside this integration's guarantees.
+
+The Terminal app supplies `TERM_PROGRAM=ghostty` or `xterm.js` and
+`COLORTERM=truecolor` through session options. Both shell backends pass that
+identity and current `COLUMNS`/`LINES` to spawned commands. Existing full-screen
+TUIs retain their live winsize bridge instead of receiving fixed dimensions.
+The generic WASI viuer port uses the advertised terminal identity: Ghostty
+receives direct Kitty transfers (`t=d`), and xterm receives colored blocks.
+No file/shared-memory transport or terminal probing is needed. Small images
+correctly end their first and only transfer chunk with `m=0`; `q=2` suppresses
+unsolicited acknowledgments. These fixes live in the reusable viuer fork.
+
+The CLI runs in the existing WASI worker, reads the normal VFS or stdin, and
+honors `PWD` for relative paths. It adds no app-specific host imports. Rebuild
+and update instructions, exact pins, and licenses are in
+[`vendor/viu/README.md`](../vendor/viu/README.md) and generated `SOURCE.md`.
+Runtime coverage lives in `viu-wasi.test.ts`; the browser fixture
+`scripts/e2e/terminal-images.js` checks both shells, actual rendered pixels,
+pipes, fallback, resized dimensions, and errors through real WASI workers.

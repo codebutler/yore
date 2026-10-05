@@ -1,5 +1,6 @@
 import { editorKey, editorPrimaryModifier } from "../editor-key.ts";
 import { editorAdjacentLine } from "../editor-adjacent-line.ts";
+import { EditorViewportLines } from "../editor-viewport-lines.ts";
 import { editorSelectionRects } from "../editor-selection-rects.ts";
 import { EditorDragScroll } from "../editor-drag-scroll.ts";
 import { CaretBlink } from "../caret-blink.ts";
@@ -84,6 +85,7 @@ export class CodeEditorSurface {
   readonly #observer: ResizeObserver;
   #runs: TextRun[] = [];
   #key = "";
+  readonly #viewportLines = new EditorViewportLines();
   readonly #keyboardPlatform = /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? "mac" : "other";
   #disposed = false;
   #composing = false;
@@ -545,6 +547,7 @@ export class CodeEditorSurface {
       },
       options,
     );
+    this.#viewport.addEventListener("scroll", () => this.#render(), options);
     this.#observer = new ResizeObserver(() => this.#render());
     this.#observer.observe(host);
     queueMicrotask(() => this.#render());
@@ -927,9 +930,38 @@ export class CodeEditorSurface {
         (this.#state.foldRanges !== null ? 14 : 0) +
         (this.#state.lineNumbers ? String(view.state.text.split("\n").length).length * 8 + 18 : 0);
       this.#text.style.paddingLeft = `${14 + gutter}px`;
+      const lineHeight = Number.parseFloat(getComputedStyle(this.#text).lineHeight);
+      const visible =
+        !this.#state.wrap && !view.hiddenFolds.length && !view.inlayHints.length
+          ? this.#viewportLines.range(
+              view.state.text,
+              this.#viewport.scrollTop,
+              this.#viewport.clientHeight,
+              lineHeight,
+            )
+          : null;
+      let syntax = view.syntax;
+      if (visible) {
+        let low = 0,
+          high = syntax.length;
+        while (low < high) {
+          const middle = (low + high) >>> 1;
+          if (syntax[middle].end <= visible.from) low = middle + 1;
+          else high = middle;
+        }
+        const clipped = [];
+        for (let i = low; i < syntax.length && syntax[i].start < visible.to; i++)
+          clipped.push({
+            ...syntax[i],
+            start: Math.max(visible.from, syntax[i].start),
+            end: Math.min(visible.to, syntax[i].end),
+          });
+        syntax = clipped;
+      }
       const key = JSON.stringify([
         view.state.text,
-        view.syntax,
+        syntax,
+        visible,
         view.inlayHints,
         view.hiddenFolds,
         this.#state.wrap,
@@ -944,7 +976,7 @@ export class CodeEditorSurface {
         this.#text.style.wordBreak = this.#state.wrap ? "break-word" : "normal";
         this.#text.style.width = this.#state.wrap ? "100%" : "max-content";
         const boundaries = new Set([0, view.state.text.length]);
-        for (const range of view.syntax) {
+        for (const range of syntax) {
           boundaries.add(range.start);
           boundaries.add(range.end);
         }
@@ -1002,9 +1034,8 @@ export class CodeEditorSurface {
             const span = document.createElement("span");
             // The shared session resolves overlays into ordered, disjoint
             // ranges. Advance once rather than rescanning them for each span.
-            while (syntaxIndex < view.syntax.length && view.syntax[syntaxIndex].end <= start)
-              syntaxIndex++;
-            const range = view.syntax[syntaxIndex];
+            while (syntaxIndex < syntax.length && syntax[syntaxIndex].end <= start) syntaxIndex++;
+            const range = syntax[syntaxIndex];
             if (range && range.start <= start && range.end >= end) this.#format(span, range.format);
             const node = document.createTextNode(view.state.text.slice(start, end));
             span.append(node);
@@ -1087,7 +1118,6 @@ export class CodeEditorSurface {
         }
         this.#marks.append(element);
       };
-      const lineHeight = Number.parseFloat(getComputedStyle(this.#text).lineHeight);
       for (const line of view.activeLines) {
         const first = caretAt(line.from),
           last = caretAt(line.to);
@@ -1123,9 +1153,9 @@ export class CodeEditorSurface {
           for (const rect of this.#range(match.from, match.to).getClientRects())
             mark(local(rect), "rgb(var(--c-accent) / .12)");
       if (this.#state.lineNumbers) {
-        let offset = 0,
-          line = 1;
-        for (const text of view.state.text.split("\n")) {
+        let offset = visible?.from ?? 0,
+          line = (visible?.first ?? 0) + 1;
+        for (const text of view.state.text.slice(visible?.from ?? 0, visible?.to).split("\n")) {
           if (view.hiddenFolds.some((fold) => offset > fold.from && offset < fold.to)) {
             line++;
             offset += text.length + 1;
@@ -1146,9 +1176,9 @@ export class CodeEditorSurface {
           offset += text.length + 1;
         }
       }
-      let markerOffset = 0,
-        markerLine = 1;
-      for (const lineText of view.state.text.split("\n")) {
+      let markerOffset = visible?.from ?? 0,
+        markerLine = (visible?.first ?? 0) + 1;
+      for (const lineText of view.state.text.slice(visible?.from ?? 0, visible?.to).split("\n")) {
         const offset = markerOffset,
           line = markerLine++;
         markerOffset += lineText.length + 1;

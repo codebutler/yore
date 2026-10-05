@@ -1103,3 +1103,18 @@ with the caret inside it, captured and inspected at
 languages, edits beyond the bounded Wren rescan, and bracket highlighting still
 await worker knowledge; those cases remain open rather than assumed equivalent.
 All four gates pass: 6598 tests, 24 conditional skips, 115260 assertions.
+
+Unwrapped DOM documents without folds/inlay labels now project syntax spans and
+gutter rows only for visible lines plus 20 lines of overscan on each side. Plain
+offscreen text remains in the layout, preserving source offsets and scroll
+extent; this is bounded span/gutter projection, not full text virtualization.
+Wrapped, folded, inlay-bearing and bare-CR documents retain the full projection
+until their geometry is separately handled. A cached line index preserves CRLF
+offsets. The 2,000-line fixture has 244 spans at the top and 371 around line 1,000,
+with an unchanged 39,024 px scroll height. Its middle capture
+`/private/tmp/yore-viewport-middle.png` was inspected for aligned syntax and line
+numbers. Navigation/editing at line 1,999 matches the reference bytes and caret;
+complete aligned captures `/private/tmp/yore-viewport-end-{before,after}.png`
+were inspected. Native paragraph virtualization and remaining main-thread
+text-layout/selection costs are still open.
+All four gates pass: 6600 tests, 24 conditional skips, 115270 assertions.

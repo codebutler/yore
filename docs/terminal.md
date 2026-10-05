@@ -1323,6 +1323,33 @@ programs* it spawns interactive- and stream-capable from v1, not just filters.
 
 ## 16. The terminal app
 
+
+**Scrollback Find (shipped).** Each tab has an independent Find bar, opened by
+Cmd+F / Ctrl+Shift+F. Enter/F3 advances, Shift+Enter /
+Shift+F3 goes back, and Escape closes the bar and returns focus to the terminal.
+Navigation wraps and the bar reports the active match count or “No matches”.
+Ctrl+F remains a shell editing key. Queries are literal, case-insensitive, and
+normalized to NFC; the selected match is highlighted with the renderer's native
+selection. Closing clears that selection but retains the tab's query.
+
+`apps/terminal/find.ts` uses the semantic `TerminalSurface.search` action and
+`onSearchChange` event; it has no DOM or vendor access. Both renderers use the
+shared `ScrollbackSearch` controller over their parsed cell buffers, including
+retained history and the active alternate screen. Soft wraps join into logical
+lines; hard newlines stay separate. UTF-16 search offsets map back to physical
+cells, preserving wide and combining characters. No raw-output shadow log is
+kept, so cursor erasure and escape sequences cannot create phantom matches.
+
+Searches debounce typing/output, yield between small scan batches, and discard
+cancelled results. Resize and parsed output invalidate the results. Refreshing
+matches does not force the viewport to the active match; explicit navigation
+does. Ghostty enables its existing `preserveScrollOnWrite` option. The source
+bridge now exposes wrapped history rows/full graphemes and absolute-buffer
+programmatic selections; these generic fixes live in `codebutler/ghostty-web`.
+The engine commit and WASM are unchanged. Search covers the retained 2,000-row
+history, not output already evicted from the terminal. There is no regex mode
+or all-match decoration layer in this change.
+
 An **sdk/gui toolkit app** (`apps/terminal/`, all-TypeScript — ported off the
 classic template.html/style.css path), factory pattern, shadow-DOM isolated.
 The chrome is the toolkit's **`DocumentTabs`** widget (`sdk/gui/widgets/
@@ -1679,7 +1706,7 @@ both artifacts remain offline/COEP-safe. Full pins and rebuild instructions:
 `vendor/ghostty/SOURCE.md`.
 
 The browser bridge is pinned to `codebutler/ghostty-web` at
-`9cd305210e1bfba3471d63a3d25972a00a604d82`, based on the native C API work in
+`1a1f10df9c9b63bc414ce9572a790b5d78f9417f`, based on the native C API work in
 `diegosouzapw/ghostty-web`. It retains the xterm-like Terminal/FitAddon API,
 but consumes the real upstream constructor, aligned WASM allocator,
 render-state/grid APIs, and MODE get/set options. Callback trampolines route

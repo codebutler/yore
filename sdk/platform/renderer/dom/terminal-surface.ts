@@ -9,6 +9,7 @@ import type {
   TerminalKey,
   TerminalMark,
   TerminalNotification,
+  TerminalSearchResult,
   TerminalSurfaceAction,
   TerminalSurfaceSize,
   TerminalSurfaceState,
@@ -16,6 +17,7 @@ import type {
 } from "../terminal-surface-contract.ts";
 
 export interface TerminalSurfaceEvents {
+  readonly onSearch: (result: TerminalSearchResult) => void;
   readonly onData: (bytes: Uint8Array) => void;
   readonly onResize: (size: TerminalSurfaceSize) => void;
   readonly onReady: (size: TerminalSurfaceSize) => void;
@@ -33,7 +35,10 @@ export interface TerminalSurfaceEvents {
 }
 
 type RawTerminal = ReturnType<typeof createRawXtermTerminal>;
-type QueuedAction = Extract<TerminalSurfaceAction, { type: "write" | "focus" | "scroll-to-line" }>;
+type QueuedAction = Extract<
+  TerminalSurfaceAction,
+  { type: "write" | "focus" | "scroll-to-line" | "search" }
+>;
 
 function projectKey(key: KeySample): TerminalKey {
   return {
@@ -138,6 +143,7 @@ export class TerminalSurface {
     }
     this.#terminal = terminal;
     this.#disposers = [
+      terminal.onSearchChange((result) => this.#available(() => this.#events.onSearch(result))),
       terminal.onData((bytes) => this.#available(() => this.#events.onData(bytes))),
       terminal.onResize((cols, rows) => {
         this.#size = { cols, rows };
@@ -227,6 +233,7 @@ export class TerminalSurface {
     if (!terminal) return;
     if (action.type === "write") terminal.write(action.bytes);
     else if (action.type === "focus") terminal.focus();
+    else if (action.type === "search") terminal.search(action.query, action.direction);
     else terminal.scrollToAbsLine(action.line);
   }
 

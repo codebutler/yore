@@ -151,3 +151,30 @@ shells through actual workers, pipelines, redirection, and keyboard input.
 The maintenance rule is now straightforward: new applets enter by default;
 exclusions need evidence. A compile failure is a reason to investigate. A
 successful exit is a reason to check the result.
+
+
+## Finding what the commands printed
+
+The next request was narrower: add scrollback search. The shell had enough new
+ways to produce output; now it needed a way to find that output again.
+
+Searching a copy of stdout would have been misleading. A terminal can erase a
+line, overwrite a progress counter, or wrap one logical line across several
+rows. The Find bar searches the renderers' parsed cell buffers instead. It
+joins soft wraps and maps string offsets back to cells, so a wide character or
+combining accent does not move the highlight onto its neighbor.
+
+That exposed two gaps in the Ghostty browser bridge. History rows always said
+they were not wrapped, and programmatic selection treated its row argument as
+a viewport coordinate. Both were generic API problems, so the fixes went into
+the maintained codebutler bridge fork. The engine and WASM stayed unchanged.
+A browser test also caught new output jumping away from the found text;
+enabling the bridge's existing scroll-preservation option fixed that.
+
+Cmd+F or Ctrl+Shift+F opens the bar, keeping the tab strip clear. The bar stays
+with its tab, counts matches, wraps next/previous navigation, and returns
+keyboard focus to the shell when dismissed. It uses
+ordinary YoreUI widgets. Both Ghostty and xterm passed the same browser checks,
+including wrapped history, Unicode, erased text, resizing, and alternate screens.
+
+![Terminal Find highlights retained output and shows the current match count.](./assets/busybox-by-default/terminal-search.png)

@@ -1,0 +1,29 @@
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_578239702a3a02 173-182
+docs/native-text-editing.md
+  s_c1201527e7ff56::t_ba4d4746d52c57 1965-1976
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a67faaa94052c39dd18ca6b2fb9be2d8dcce98eb",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c1201527e7ff56": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a10c7e-6ae5-72d1-877a-841220764c36",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

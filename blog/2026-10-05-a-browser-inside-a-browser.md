@@ -326,6 +326,13 @@ different intrinsic control sizes and font rasterization. And this is local
 publishing evidence: the relay session did not discover a second machine, so
 cross-machine connectivity remains a separate verification step.
 
+CI caught a final ownership mistake: new renderer modules imported helpers
+from higher layers. The local import gate scanned tracked files, so running it
+before staging had missed those new edges. Moving document generation behind
+the public Markdown facade fixed the dependency direction. Surf's exact
+dependency inventory also needed its new adapter recorded. The corrected check
+runs with every new file staged; a green result only covers what the gate sees.
+
 The useful lesson is to preserve independent evidence. Pin the wrapper and
 the engine separately. Compare guest readback with the actual screen. Verify
 that input reached the intended surface before blaming the guest. Then test

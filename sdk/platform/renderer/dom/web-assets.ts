@@ -1,9 +1,11 @@
 // Reader-supplied, bundled document fonts. These are public application assets,
 // never files from the viewer's VFS. The gateway keeps them on the site's origin.
-import { WEB_ASSET_ROOT } from "../../../system/web/document.ts";
-import type { HttpResponse } from "../../../system/web/internal/proxy-http.ts";
+import { WEB_ASSET_ROOT } from "./web-document-policy.ts";
 
-export async function serveWebAsset(path: string, method: string): Promise<HttpResponse> {
+export async function serveWebAsset(
+  path: string,
+  method: string,
+): Promise<{ status: number; headers?: Record<string, string>; body: string | Uint8Array }> {
   if (method !== "GET" && method !== "HEAD") return { status: 405, body: "Method Not Allowed" };
   let url: URL;
   let mime: string;

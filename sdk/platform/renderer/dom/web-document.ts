@@ -1,4 +1,4 @@
-import { WEB_DOCUMENT_CSP, WEB_ASSET_ROOT, gatewayWebUrl } from "../../../system/web/document.ts";
+import { WEB_DOCUMENT_CSP, WEB_ASSET_ROOT, gatewayWebUrl } from "./web-document-policy.ts";
 import { themeAccent } from "../../theme-palette.ts";
 import { onAccentChange } from "./theme-observations.ts";
 import { webControlCss } from "./web-theme.ts";

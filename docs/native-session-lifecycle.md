@@ -54,7 +54,9 @@ low-level host fixtures must use their own isolated profiles.
 
 `sdk/platform/session.ts` defines the shared terminal actions and their exact
 binding. Browser shutdown awaits the desktop owner, closes identity/user-file
-storage and only then reloads. Browser reset rejects failed or blocked IndexedDB
+storage and only then reloads. Session-owned caches in Buzz, Wire, Beacon,
+Chirp, Web and the Nostr audit store, plus disk-journal connections, await pending
+opens and close before database deletion. Late opens after retirement reject. Browser reset rejects failed or blocked IndexedDB
 deletions instead of clearing preferences and announcing success. Other open
 Yore tabs can block deletion; close them before retrying. A failed reset can have
 already removed some databases, and does not proceed to automatic reload.
@@ -120,3 +122,8 @@ changed pixels; the full 1280×577 screenshot differed by 38 live-clock pixels.
 Screenshots are attached to the follow-up PR. Native confirmations were inspected
 after their opening effects settled, rather than treating a partially painted
 window as acceptance.
+
+PR review regression: opened all six cached app/service stores and a real disk
+journal in the browser, then confirmed Factory reset through the shared dialog.
+The desktop reloaded successfully; all seven databases were absent afterward
+(only the four normal bootstrap databases were recreated).

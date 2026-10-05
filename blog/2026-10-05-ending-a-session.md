@@ -99,3 +99,10 @@ The useful boundary is small: the shared shell decides what ending a session
 means; the host supplies a fresh runtime only after the previous owner has
 finished. A timeout cannot stand in for that promise. Neither can a painted
 window, a clean log line, or a receipt sent before the process actually ends.
+
+Review found one more browser ownership gap: Buzz and several services cached
+IndexedDB connections beyond app shutdown. Closing identity and the filesystem
+was insufficient; those connections blocked reset. A session cache owner now
+awaits pending opens, closes every acquired connection and rejects late opens.
+The browser regression opens all six affected stores plus a disk journal before
+confirming reset, and verifies that they disappear after the desktop reloads.

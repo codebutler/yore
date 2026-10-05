@@ -132,7 +132,9 @@ function fillHostTextbox(value, name) {
   for (const key of value) command(["press", key === " " ? "Space" : key]);
 }
 function clickGuest(selector, button = "left") {
-  const rectScript = `JSON.stringify(document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().toJSON())`;
+  // An inline link can wrap across two lines. Its bounding-box center can land
+  // in empty space, so click the first visible fragment instead.
+  const rectScript = `JSON.stringify(Array.from(document.querySelector(${JSON.stringify(selector)}).getClientRects()).find(r=>r.width>0&&r.height>0&&r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight)?.toJSON())`;
   const point = evaluate(`(async()=>{
     const engine = geckoProbeEngine;
     const rect = JSON.parse(await engine.evalChrome(${JSON.stringify(rectScript)}));
@@ -285,10 +287,9 @@ try {
   report.finalTitle = guest("document.title");
   command(["screenshot", join(out, `${scenario}-input.png`)]);
   clickGuest("#choice");
-  const popup = await until(
-    `(() => {
-    // Gecko popup surfaces have no semantic DOM contents; inspect the pixels
-    // that the platform popup host actually painted onto its visible canvas.
+  const popupState = `(() => {
+    // Native popup canvases have no semantic DOM contents. Inspect the pixels
+    // actually painted by the platform popup host and return their visible bounds.
     for(const canvas of document.querySelectorAll('body > div > canvas[tabindex="-1"]')) {
       const rect=canvas.getBoundingClientRect();
       if(rect.width <= 0 || rect.height <= 0) continue;
@@ -296,15 +297,105 @@ try {
       if(pixels?.some((value,i)=>i%4 === 3 && value > 0)) return rect.toJSON();
     }
     return false;
-  })()`,
-    8000,
-  ).catch(() => false);
+  })()`;
+  const waitPopup = () => until(popupState, 8000);
+  const waitPopupClosed = () => until(`!(${popupState})`, 8000);
+  const popup = await waitPopup().catch(() => false);
   check("select popup pixels reach the host", !!popup, popup);
   command(["screenshot", join(out, `${scenario}-select-popup.png`)]);
-  command(["press", "ArrowDown"]);
-  command(["press", "Enter"]);
-  const selection = guest("document.querySelector('#choice').value");
-  check("select control", selection === "Second", selection);
+  if (popup) {
+    // The simple fixture has three equal-height rows; the popup's center is
+    // the middle option, including its symmetric native border/padding.
+    command([
+      "mouse",
+      "move",
+      String(Math.round(popup.x + popup.width / 2)),
+      String(Math.round(popup.y + popup.height / 2)),
+    ]);
+    command(["mouse", "down", "left"]);
+    command(["mouse", "up", "left"]);
+    await waitPopupClosed();
+    await until(guestPredicate(`document.querySelector('#choice').value === 'Second'`), 8000);
+    const events = guest("probe.selectEvents");
+    check(
+      "pointer selection fires one input then change",
+      JSON.stringify(events) ===
+        JSON.stringify([
+          { id: "choice", type: "input", value: "Second" },
+          { id: "choice", type: "change", value: "Second" },
+        ]),
+      events,
+    );
+    clickGuest("#choice");
+    await waitPopup();
+    command(["press", "ArrowDown"]);
+    command(["press", "Enter"]);
+    await waitPopupClosed();
+    const keyboardSelection = guest("document.querySelector('#choice').value");
+    check("open popup keyboard selection", keyboardSelection === "Third", keyboardSelection);
+
+    const beforeCancel = guest("probe.selectEvents.length");
+    clickGuest("#choice");
+    await waitPopup();
+    command(["press", "ArrowUp"]);
+    command(["press", "Escape"]);
+    await waitPopupClosed();
+    const escaped = guest(
+      "({value:document.querySelector('#choice').value,events:probe.selectEvents.length})",
+    );
+    check(
+      "Escape cancels popup without change events",
+      escaped.value === "Third" && escaped.events === beforeCancel,
+      escaped,
+    );
+    clickGuest("#choice");
+    await waitPopup();
+    clickGuest("#text");
+    await waitPopupClosed();
+    const outside = guest(
+      "({value:document.querySelector('#choice').value,events:probe.selectEvents.length})",
+    );
+    check(
+      "outside click dismisses popup without changing selection",
+      outside.value === "Third" && outside.events === beforeCancel,
+      outside,
+    );
+
+    clickGuest("#grouped");
+    await waitPopup();
+    command(["screenshot", join(out, `${scenario}-select-grouped.png`)]);
+    command(["press", "ArrowDown"]);
+    command(["press", "Enter"]);
+    await waitPopupClosed();
+    const grouped = guest(
+      "({value:document.querySelector('#grouped').value,events:probe.selectEvents.filter(e=>e.id==='grouped')})",
+    );
+    check(
+      "popup skips disabled options and disabled optgroups",
+      grouped.value === "unicode",
+      grouped,
+    );
+
+    clickGuest("#choice");
+    await waitPopup();
+    guest(
+      `(()=>{const o=document.createElement('option');o.text='Fourth';document.querySelector('#choice').append(o);return true;})()`,
+    );
+    await until(`(()=>{const p=${popupState};return p && p.height > ${popup.height};})()`, 8000);
+    command(["press", "End"]);
+    command(["press", "Enter"]);
+    await waitPopupClosed();
+    const mutated = guest("document.querySelector('#choice').value");
+    check("open popup tracks option mutations", mutated === "Fourth", mutated);
+    command(["screenshot", join(out, `${scenario}-select-chosen.png`)]);
+  } else {
+    check("pointer selection fires one input then change", false, "No visible native popup");
+    // Preserve baseline keyboard coverage when comparing a disc without a popup.
+    command(["press", "ArrowDown"]);
+    command(["press", "Enter"]);
+    const selection = guest("document.querySelector('#choice').value");
+    check("select control", selection === "Second", selection);
+  }
   // Focusing the select may scroll the guest by itself, moving its heading
   // above the viewport. Place the pointer inside a visible body area instead.
   const wheelPoint = evaluate(`(() => {

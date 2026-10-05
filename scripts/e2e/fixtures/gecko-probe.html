@@ -18,6 +18,7 @@
 <pre id="results">Running shader and pixel checks…</pre>
 <form><label>Text <input id="text" name="text" value="baseline"></label><button>Submit</button></form>
 <label>Choice <select id="choice"><option>First</option><option>Second</option><option>Third</option></select></label>
+<label>Grouped <select id="grouped"><option value="start">Start</option><optgroup label="Unavailable" disabled><option value="disabled-group">Disabled group</option></optgroup><optgroup label="Choices"><option value="disabled-option" disabled>Disabled option</option><option value="unicode">Café 🌊</option><option value="last">Last</option></optgroup></select></label>
 <button id="alert">Alert</button><button id="prompt">Prompt</button>
 <a id="next" href="gecko-next.html">Next page</a>
 <a id="new" href="gecko-next.html" target="_blank">New window</a>
@@ -132,6 +133,12 @@
   }
   document.querySelector('form').onsubmit = e => { e.preventDefault(); interaction('submit', document.getElementById('text').value); };
   document.getElementById('choice').onchange = e => interaction('select', e.target.value);
+  probe.selectEvents = [];
+  for (const select of document.querySelectorAll('select')) {
+    for (const type of ['input', 'change']) select.addEventListener(type, event => {
+      probe.selectEvents.push({id: select.id, type: event.type, value: select.value});
+    });
+  }
   document.getElementById('alert').onclick = () => { alert('Gecko alert probe'); interaction('alert', 'closed'); };
   document.getElementById('prompt').onclick = () => interaction('prompt', prompt('Gecko prompt probe', 'default'));
   document.title = probe.errors.length ? 'Gecko probe FAIL' : 'Gecko probe PASS';

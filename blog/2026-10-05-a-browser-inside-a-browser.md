@@ -357,3 +357,32 @@ that input reached the intended surface before blaming the guest. Then test
 and promote the same bytes. A plausible window and a correct orange pixel in
 memory are both encouraging; neither, by itself, is an orange triangle on the
 desktop.
+
+## Removing the other browser
+
+Once the updated engine and shared YoreNet document pipeline were working,
+keeping the iframe browser meant maintaining two answers to every navigation,
+form, and theme question. The next change makes Gecko Surf's only engine.
+The preference, flag page, iframe loader, manual form dispatch, and iframe-only
+theme adapter all go away. Spin still has its editor preview; that is a separate
+use of the shared WebView widget.
+
+There was a smaller browser hiding inside the fallback: Surf used iframe HTML
+for its start page and connection errors too. Those screens are now ordinary
+YoreUI widgets. They inherit the selected palette, need no engine download, and
+remain distinct from Gecko's session history. Back dismisses a failed-address
+screen before stepping through real documents, preserving the engine's page
+state.
+
+Local Markdown needed attention after that split. Its old wrapper asked for
+fonts through application-relative paths. The local HTTP gateway now serves the
+same bundled-font routes as published documents, and wrapped local pages carry
+their file titles. An early font assertion ran before the font stylesheet had
+arrived: `document.fonts.status === "loaded"` can describe an empty font set.
+Waiting for the actual Cairo and Workbench faces made that check meaningful.
+
+First-use testing found another gap: cancelling installation left Reload with
+nothing to retry, because the engine remembered the requested URL only after
+boot succeeded. Remembering it before boot makes the retry possible without
+reinstating a fallback renderer. These are the paths that an opt-in experiment
+can avoid, but a default browser needs to handle.

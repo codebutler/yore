@@ -302,12 +302,14 @@ export function createGeckoEngine(
   }
 
   async function navigate(engineUrl: string, label: string): Promise<void> {
+    // Keep the requested address even if first-use installation is cancelled.
+    // Reload must be able to retry before an engine has successfully booted.
+    lastEngineUrl = engineUrl;
     try {
       await services.warmGateway?.();
       const g = engine ?? (await boot());
       noteLoadStarted(poll);
       progress(label);
-      lastEngineUrl = engineUrl;
       await g.load(engineUrl);
       // First Necko dial sometimes races DNS (0x804b0003 UNKNOWN_HOST) and
       // lands on about:neterror even though a retry succeeds. Detect and reload once.

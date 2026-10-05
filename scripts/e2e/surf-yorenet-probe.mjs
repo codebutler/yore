@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Same published YoreNet documents in both Surf browsers. agent-browser only.
+// Published YoreNet documents in Surf’s Gecko browser. agent-browser only.
 // node scripts/e2e/surf-yorenet-probe.mjs BASE POINTER_JSON OUT_DIR
 // YORE_PROBE_PEERS=1 uses a second browser as publisher and real relay discovery.
 import { spawnSync } from "node:child_process";
@@ -36,14 +36,10 @@ function ev(source, target = session) {
   return r.data.result;
 }
 const publish = (source) => ev(source, publisher);
-let engine = "iframe";
+const engine = "gecko";
 function doc(source) {
-  if (engine === "gecko")
-    return JSON.parse(
-      ev(`geckoProbeEngine.evalChrome(${JSON.stringify(`JSON.stringify((${source}) ?? null)`)})`),
-    );
-  return ev(
-    `(()=>{const document=probeFind('iframe')[0].contentDocument;const window=document.defaultView;const getComputedStyle=window.getComputedStyle.bind(window);return (${source});})()`,
+  return JSON.parse(
+    ev(`geckoProbeEngine.evalChrome(${JSON.stringify(`JSON.stringify((${source}) ?? null)`)})`),
   );
 }
 async function until(fn, timeout = 45000) {
@@ -61,7 +57,7 @@ function check(name, ok, detail) {
 }
 async function nav(path) {
   ev(
-    `(async()=>{(await import('/apps/surf/gecko-flag.ts')).setGeckoEnabled(${engine === "gecko"});await (await (await import('/sdk/system/apps.ts')).loadAppModule('surf')).open({url:'yore://'+probeIdentity.hostname+${JSON.stringify(path)}});return true;})()`,
+    `(async()=>{await (await (await import('/sdk/system/apps.ts')).loadAppModule('surf')).open({url:'yore://'+probeIdentity.hostname+${JSON.stringify(path)}});return true;})()`,
   );
   await until(() =>
     doc(
@@ -77,11 +73,7 @@ function click(selector) {
   const r = doc(
     `document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().toJSON()`,
   );
-  const h = ev(
-    engine === "gecko"
-      ? "geckoProbeEngine.canvas.getBoundingClientRect().toJSON()"
-      : "probeFind('iframe')[0].getBoundingClientRect().toJSON()",
-  );
+  const h = ev("geckoProbeEngine.canvas.getBoundingClientRect().toJSON()");
   cmd([
     "mouse",
     "move",
@@ -179,7 +171,7 @@ try {
       head.missing === "ENOENT",
     head,
   );
-  for (engine of ["iframe", "gecko"]) {
+  {
     cmd(["set", "media", "light"]);
     ev("document.documentElement.setAttribute('data-accent','blue');true");
     await nav("/");
@@ -232,24 +224,15 @@ try {
         );
       await nav("/compare/");
     }
-    if (engine === "gecko") {
-      click("#choice");
-      await until(() =>
-        ev(
-          `Array.from(document.querySelectorAll('body > div > canvas[tabindex="-1"]')).some(c=>c.clientWidth>0&&c.clientHeight>0)`,
-        ),
-      );
-      check("gecko: sandboxed page opens native dropdown", true);
-      cmd(["press", "ArrowDown"]);
-      cmd(["press", "Enter"]);
-    } else {
-      // The iframe is inside a shadow root. Its accessibility reference
-      // reaches the control even though `frame iframe` cannot resolve it.
-      const snapshot = cmd(["snapshot", "-i"]);
-      const ref = /combobox[^\n]*\[.*?ref=(e\d+)/.exec(snapshot)?.[1];
-      if (!ref) throw Error("Missing iframe combobox reference");
-      cmd(["select", `@${ref}`, "Second"]);
-    }
+    click("#choice");
+    await until(() =>
+      ev(
+        `Array.from(document.querySelectorAll('body > div > canvas[tabindex="-1"]')).some(c=>c.clientWidth>0&&c.clientHeight>0)`,
+      ),
+    );
+    check("gecko: sandboxed page opens native dropdown", true);
+    cmd(["press", "ArrowDown"]);
+    cmd(["press", "Enter"]);
     await until(() => doc(`document.querySelector('#choice').value==='Second'`));
     check(`${engine}: native dropdown selection`, true);
     click("#inline-script");
@@ -305,22 +288,84 @@ try {
     report.samples[`${engine}-authored`] = doc(inspect);
     cmd(["screenshot", `${output}/${engine}-authored.png`]);
   }
-  for (const mode of ["starter", "blue", "dark-green", "authored"]) {
-    const a = report.samples[`iframe-${mode}`],
-      b = report.samples[`gecko-${mode}`];
-    for (const node of ["h1", "body", "input"])
-      for (const property of ["font", "fontSize", "color", "background", "padding"])
-        check(`${mode}: matching ${node} ${property}`, a[node][property] === b[node][property], {
-          iframe: a[node][property],
-          gecko: b[node][property],
-        });
+  for (const [mode, color, background] of [
+    ["blue", "rgb(40, 70, 140)", "rgb(242, 246, 250)"],
+    ["dark-green", "rgb(115, 215, 155)", "rgb(17, 34, 23)"],
+  ]) {
+    const sample = report.samples[`gecko-${mode}`];
+    check(
+      `${mode}: document theme`,
+      sample.h1.color === color && sample.body.background === background,
+      sample,
+    );
+    check(
+      `${mode}: document fonts`,
+      sample.h1.font === "Workbench, monospace" &&
+        sample.body.font === "Cairo, sans-serif" &&
+        sample.input.font === "VT323, sans-serif",
+      sample,
+    );
   }
+  check("Surf has no host iframe renderer", ev("probeFind('iframe').length === 0"));
+  const localMarkdown = "# Local document\n\nLocal **Markdown** with bundled fonts.";
+  ev(
+    `(async()=>{const f=await import('/sdk/system/files.ts');await f.write('/Home/Documents/default-browser.md',{type:'note',name:'default-browser.md',body:${JSON.stringify(localMarkdown)}});await (await (await import('/sdk/system/apps.ts')).loadAppModule('surf')).open({url:'file:///Home/Documents/default-browser.md'});return true;})()`,
+  );
+  await until(() =>
+    doc(
+      `document.querySelector('h1')?.textContent==='Local document' && document.fonts.status==='loaded'`,
+    ),
+  );
+  await until(() =>
+    doc(
+      `Array.from(document.fonts).some(f=>f.family.includes('Cairo')&&f.status==='loaded') && Array.from(document.fonts).some(f=>f.family.includes('Workbench')&&f.status==='loaded')`,
+    ),
+  );
+  check("local Markdown uses bundled fonts", true);
+  await until(() => cmd(["snapshot"]).includes("DEFAULT-BROWSER.MD"));
+  check("local document title reaches Surf", doc("document.title==='default-browser.md'"));
+  check(
+    "local Markdown follows the current accent",
+    doc(`getComputedStyle(document.querySelector('h1')).color==='rgb(115, 215, 155)'`),
+  );
+  cmd(["screenshot", `${output}/gecko-local-markdown.png`]);
+  ev(
+    `(async()=>{const surf=await (await import('/sdk/system/apps.ts')).loadAppModule('surf');await surf.open({url:'unsupported:example'});return true;})()`,
+  );
+  check(
+    "unsupported addresses use native status UI",
+    cmd(["snapshot"]).includes("Unsupported address") && ev("probeFind('iframe').length===0"),
+  );
+  ev(
+    `(async()=>{await (await (await import('/sdk/system/apps.ts')).loadAppModule('surf')).reload();return true;})()`,
+  );
+  check("Reload retries the attempted address", cmd(["snapshot"]).includes("Unsupported address"));
+  cmd(["screenshot", `${output}/surf-native-status.png`]);
+  ev(
+    `(async()=>{await (await (await import('/sdk/system/apps.ts')).loadAppModule('surf')).back();return true;})()`,
+  );
+  check(
+    "Back dismisses status without changing the document",
+    doc(`document.querySelector('h1')?.textContent==='Local document'`) &&
+      ev("geckoProbeEngine.canvas.getBoundingClientRect().width>0"),
+  );
+  ev(
+    `(async()=>{await (await (await import('/sdk/system/apps.ts')).loadAppModule('surf')).back();return true;})()`,
+  );
+  await until(() => doc(`document.body.dataset.authored==='yes'`));
+  ev(
+    `(async()=>{await (await (await import('/sdk/system/apps.ts')).loadAppModule('surf')).forward();return true;})()`,
+  );
+  await until(() => doc(`document.querySelector('h1')?.textContent==='Local document'`));
+  check("engine Back and Forward survive a native status screen", true);
   if (peerMode) {
     report.peers.requests = publish("import('/sdk/system/web/request-log.ts').then(m=>m.getLog())");
+    // Page RPC probes arrive with the reader key. Gecko uses the publisher’s
+    // HTTP gateway, which serves its own files through the self RPC path.
     for (const kind of ["get", "head", "post"])
       check(
-        `publisher received remote ${kind} requests`,
-        report.peers.requests.some((r) => r.peer !== "self" && r.kind === kind && r.ok),
+        `publisher served ${kind} requests`,
+        report.peers.requests.some((r) => r.kind === kind && r.ok),
       );
     report.peers.connections = ev("import('/sdk/system/yorenet.ts').then(n=>n.getConnections())");
   }

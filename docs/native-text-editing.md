@@ -86,7 +86,7 @@ dropped session; this work must not imply that it does.
 | --- | --- | --- |
 | Open/edit/save/close/reopen | Partial | Actual shared desktop/VFS flow, same inode and exact text, fresh-process reopen |
 | Empty files, newline forms, tabs and final newline | Partial | No silent normalization or added terminator; unchanged open/save is lossless |
-| New drafts, restoration and promotion | Partial | Fresh-process restoration, exact bytes/identity, dirty policy and title-input promotion via native pointer samples verified; physical gesture acceptance and draft close prompts remain |
+| New drafts, restoration and promotion | Partial | Fresh-process restoration, exact bytes/identity, dirty policy and title-input promotion via native pointer samples verified; Cancel/Delete dialogs and awaited native teardown verified; physical input acceptance remains |
 | Rename, move, duplicate, recents and open dialog | Partial | Native rename/move/parent-folder rename and cached reopen verified; duplicate, recents and open-dialog journeys remain |
 | Debounced autosave and explicit save | Partial | Serialize writes, flush before close/quit, retain failure identity and avoid lost last edit |
 | History, named versions and revert | Open | Menu policy and storage capabilities; native version-session limitation remains explicit |
@@ -1495,3 +1495,29 @@ unchanged document, status bar, window chrome and desktop are present. Inputs ar
 synthetic native pointer samples, not SDL-queued or physical HID acceptance.
 `YORE_TEXT_DRAFT_DEBUG=1` enables shared title debug logging and per-click target/
 sequence diagnostics in this journey. File-transfer sections were not changed.
+
+
+### Draft confirmation and awaited native close
+
+The native three-process draft journey now also opens the real Close Draft sheet,
+asserts its message and both buttons, and clicks Cancel through native pointer
+input. The same restored draft remains mounted with the same inode and exact
+bytes. After the saved-document reopen, a separate edited draft is deleted through
+the real confirmation sheet; its file disappears, its Window is disposed before
+the awaited native close returns, and the previously saved document is unchanged.
+
+This exposed a shared document-close bug: the action called `destroyWindowGroup`,
+which scheduled a separate animated teardown and returned while the editor was
+still mounted. After deleting the draft, the action now returns
+`continue-default`, leaving teardown with the close operation that already owns
+its authorization. The existing before-close persistence hook remains awaited.
+
+Complete native Cancel/Delete captures at
+`/private/tmp/yore-draft-close.png.{Cancel,Delete}.png` were inspected. Pinned
+agent-browser verifies Cancel returns false with the browser Window mounted and
+Delete returns true with the Window ultimately disposed. Full captures
+`/private/tmp/yore-close-browser-{before,after}.png` match the known-good dialog
+layout, message, buttons, owner dimming and surrounding desktop. Native inputs
+remain synthetic pointer/text input, not physical HID/IME acceptance. All four
+gates pass; the full suite reports 6629 passes, 24 conditional skips, zero
+failures, alongside the separate native journey pass.

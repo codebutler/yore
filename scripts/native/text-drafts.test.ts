@@ -60,6 +60,69 @@ if (phases.includes(phase)) {
     const editor = nodes.find((node) => node.kind === "code-editor");
     assert.ok(editor);
     const input = desktop.renderer.host.renderer;
+    const closeDraft = async (target: typeof win, choice: "Cancel" | "Delete") => {
+      let settled = false;
+      const pending = desktop.owner.windows.close(target).then(
+        (value) => {
+          settled = true;
+          return { value };
+        },
+        (error) => {
+          settled = true;
+          return { error };
+        },
+      );
+      const deadline = performance.now() + 2000;
+      let dialog = desktop.owner.windows
+        .windows()
+        .find((candidate) => candidate.label() === "Close Draft");
+      while (!dialog) {
+        assert.equal(settled, false, "draft close must await its confirmation dialog");
+        if (performance.now() > deadline) throw new Error("Draft confirmation did not appear");
+        await Bun.sleep(10);
+        dialog = desktop.owner.windows
+          .windows()
+          .find((candidate) => candidate.label() === "Close Draft");
+      }
+      await dialog.whenReady();
+      await Bun.sleep(300);
+      const dialogTree = input.tree(dialog.frameId());
+      let button: number | undefined;
+      const labels: string[] = [];
+      dialogTree.scene.walk((node) => {
+        if (node.state.content.text) labels.push(node.state.content.text);
+        if (node.kind === "button" && node.state.content.text === choice) button = node.id;
+      });
+      assert.ok(labels.includes("Delete this draft?"));
+      assert.ok(labels.includes("Cancel"));
+      assert.ok(labels.includes("Delete"));
+      assert.notEqual(button, undefined);
+      assert.equal(settled, false);
+      if (process.env.YORE_TEXT_DRAFT_SCREENSHOT)
+        await Bun.write(
+          `${process.env.YORE_TEXT_DRAFT_SCREENSHOT}.${choice}.png`,
+          desktop.renderer.screenshot(),
+        );
+      const rect = dialogTree.visualRect(button!);
+      const root = desktop.renderer.host.inputRoots
+        .snapshot()
+        .roots.find((root) => root.rootId === dialog!.frameId());
+      assert.ok(root);
+      for (const type of ["down", "up"] as const)
+        root.pointer({
+          type,
+          x: rect.left + rect.width / 2,
+          y: rect.top + rect.height / 2,
+          button: 0,
+          buttons: type === "down" ? 1 : 0,
+          pointerId: 51,
+        });
+      const result = await pending;
+      if ("error" in result) throw result.error;
+      assert.equal(result.value, choice === "Delete");
+      assert.equal(desktop.owner.windows.windows().includes(dialog), false);
+    };
+
     input.command(tree, { type: "code-editor", id: editor.id, action: { type: "focus" } });
     if (phase === "create-draft") {
       assert.ok(path.startsWith("/Home/Library/Text/Drafts/"));
@@ -77,6 +140,11 @@ if (phases.includes(phase)) {
       assert.equal(tree.scene.get(editor.id).state.content.codeEditor?.document, body);
       if (phase === "restore-draft") {
         assert.equal(isWindowDocumentEdited(win), true);
+        await closeDraft(win, "Cancel");
+        assert.equal(win.lifecycle, "mounted");
+        assert.equal((await files.read(path)).body, body);
+        assert.equal((await files.stat(path))?.id, expected.id);
+        assert.equal(tree.scene.get(editor.id).state.content.codeEditor?.document, body);
         const folder = "/Home/Documents/Text";
         const promoted = folder + "/Preserved draft.txt";
         const title = nodes.find((node) => node.kind === "window-title");
@@ -136,6 +204,33 @@ if (phases.includes(phase)) {
       } else {
         assert.equal(isWindowDocumentEdited(win), false);
         await desktop.owner.runtime.quitApp("text");
+        assert.equal((await files.read(path)).body, body);
+        await desktop.owner.runtime.openApp("text");
+        const draft = desktop.owner.windows
+          .windows()
+          .find((candidate) => candidate.app() === "text");
+        assert.ok(draft);
+        await draft.whenReady();
+        await Bun.sleep(400);
+        const draftPath = await currentPath(draft);
+        assert.ok(draftPath?.startsWith("/Home/Library/Text/Drafts/"));
+        const draftTree = input.tree(draft.frameId());
+        let draftEditor: number | undefined;
+        draftTree.scene.walk((node) => {
+          if (node.kind === "code-editor") draftEditor = node.id;
+        });
+        assert.notEqual(draftEditor, undefined);
+        input.command(draftTree, {
+          type: "code-editor",
+          id: draftEditor!,
+          action: { type: "focus" },
+        });
+        assert.equal(input.textInput({ type: "text", text: "Disposable draft" }), true);
+        await Bun.sleep(20);
+        assert.equal(isWindowDocumentEdited(draft), true);
+        await closeDraft(draft, "Delete");
+        assert.equal(await files.stat(draftPath), null);
+        assert.equal(draft.lifecycle, "disposed");
         assert.equal((await files.read(path)).body, body);
       }
     }

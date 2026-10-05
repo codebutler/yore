@@ -43,7 +43,7 @@ import type { Window as SemanticWindow } from "../gui/toolkit.ts";
 import { onWindowTitlePress } from "./windows/internal/window-title.ts";
 import { alertDialog, confirmDialog, promptDialog } from "./dialog.ts";
 import { pickPath } from "./dialog/internal/file-picker.ts";
-import { destroyWindowGroup, setWindowDirty } from "./windows.ts";
+import { setWindowDirty } from "./windows.ts";
 import { followById } from "./files/follow.ts";
 import { getInstanceWindow } from "./windows/mount.ts";
 import { buildExportMenuItem } from "./documents/internal/doc-export.ts";
@@ -670,10 +670,10 @@ export function installDocumentClose(win: SemanticWindow, documentCfg: DocumentC
   });
   setWindowCloseAction(win, async () => {
     await removeDocumentDraft(win, { ...documentCfg, vfs });
-    // closeWindow already ran the draft-delete prompt and
-    // fired TOPIC_BEFORE_CLOSE (where the app stops collab + destroys its
-    // editor) before invoking the close action, so destroy the window now.
-    destroyWindowGroup(win);
+    // Keep physical teardown with the close operation that owns authorization.
+    // Starting a separate animated destroy here lets native close resolve while
+    // the document editor is still mounted.
+    return "continue-default" as const;
   });
 }
 

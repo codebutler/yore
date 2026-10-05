@@ -1,0 +1,72 @@
+scripts/e2e/busybox-telnet-mock.mjs
+  s_0e7776ef26edf7::t_c5c9138c4efe53 39
+sdk/system/kernel/internal/wasi/commands.test.ts
+  s_0e7776ef26edf7::t_b917363e910e36 19,32,98-111
+  s_0e7776ef26edf7::t_c5c9138c4efe53 60-63,68-72,76-77,81-83,87-97,112
+  s_0e7776ef26edf7::t_b51e2027a6f2a8 64-67,73-75,78-80,84-86
+scripts/e2e/terminal-busybox.js
+  s_0e7776ef26edf7::t_c8db7f6b288f96 88,94-100,104-105
+  s_0e7776ef26edf7::t_b51e2027a6f2a8 89-93,101-103
+sdk/system/kernel/internal/wasi/host.ts
+  s_0e7776ef26edf7::t_467e647cd5b1cb 671-685,689
+sdk/system/kernel/internal/wasi/sh-boot-smoke.test.ts
+  s_0e7776ef26edf7::t_c5c9138c4efe53 114
+blog/2026-10-05-busybox-by-default.md
+  s_0e7776ef26edf7::t_cad648677793ac 104-112
+  s_0e7776ef26edf7::t_7b075f38cb828c 115-116
+docs/terminal.md
+  s_0e7776ef26edf7::t_cad648677793ac 2687-2698
+  s_0e7776ef26edf7::t_7b075f38cb828c 2650-2651
+sdk/system/kernel/internal/wasi/busybox-applets.test.ts
+  s_0e7776ef26edf7::t_c8db7f6b288f96 61-63,68-75,79
+  s_0e7776ef26edf7::t_b51e2027a6f2a8 64-67,76-78
+  s_0e7776ef26edf7::t_c5c9138c4efe53 50-60
+vendor/busybox/README.md
+  s_556a238fcd6197::t_6101abd00869bd 4-5,78-80,113-118
+vendor/busybox/SOURCE.md
+  s_556a238fcd6197::t_0a646e217ad170 18,22,60,63-69,86-87
+vendor/busybox/applets.json
+  s_0e7776ef26edf7::t_90172caeea9e00 26,39
+vendor/busybox/build.sh
+  s_6e03fa3fb4523e::t_a944ebb0428acc 229
+vendor/busybox/busybox.config
+  s_0e7776ef26edf7::t_30acd2c28c6ee8 4,537-538,1089
+vendor/busybox/exclusions.json
+  s_6e03fa3fb4523e::t_916dcad32422da 442
+vendor/busybox/wasi-compat/wasi_applets.c
+  s_6e03fa3fb4523e::t_7ee54a981b010a 106-129
+vendor/busybox/wasi-compat/wasi_extra.h
+  s_0e7776ef26edf7::t_ee14cef9eaa864 7-10,23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2e51fd5bd22fce51515ebbebfb215db305065f29",
+  "prompts": {},
+  "sessions": {
+    "s_0e7776ef26edf7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a10c1f-9709-73b1-944e-89964b4b6611",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_556a238fcd6197": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0f4e4-955a-7682-826e-56de0f0ec6e6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

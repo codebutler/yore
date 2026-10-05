@@ -1,3 +1,4 @@
+import { windowGeometryKey } from "../../../gui/internal/window-frame/geometry-key.ts";
 import {
   initializeWindowSize,
   placeWindow,
@@ -6,7 +7,7 @@ import {
 } from "./window-placement.ts";
 import { isMobile } from "../../environment/internal/mobile.ts";
 import { maximizeWindow, playRevealEffect } from "../../windows.ts";
-import { bindWindowFrame } from "./index.ts";
+import { bindWindowFrame, bindWindowGestures } from "./index.ts";
 import { installDocumentWindow } from "../../documents.ts";
 import type { Window as SemanticWindow } from "../../../gui/toolkit.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
@@ -170,7 +171,7 @@ async function completeBrowserNormalWindow(
     microtask: queueMicrotask,
     viewport,
     nextPosition: () => cascadePosition(state),
-    geometryKey: () => frame?.geomKey() ?? request.geometryKey,
+    geometryKey: () => windowGeometryKey(appWindow, request.geometryKey),
     isSnapped: () => frame?.flag("snapped") ?? false,
     onGeometrySettled: (listener) =>
       frame ? frame.onGeomSettled(listener) : appWindow.onGeometryChange(listener),
@@ -183,6 +184,7 @@ async function completeBrowserNormalWindow(
     if (!current()) throw new Error("Window realization became stale");
     bindClusterDrag(appWindow);
   }
+  bindWindowGestures(appWindow);
   if (frame) bindWindowFrame(appWindow, frame, state.dependencies.windowSystem);
 
   if (request.modal || request.sheet) {

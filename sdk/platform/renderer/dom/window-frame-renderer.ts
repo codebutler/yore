@@ -1,3 +1,4 @@
+import { windowResizeGeometry, type WindowResizeMetrics } from "../window-resize.ts";
 import { FRAME_RESIZE_GRIP } from "./frame-grip.ts";
 // Renderer-owned mechanics for a semantic application-window attachment.
 // The widget tree supplies the frame's semantic children; this module only
@@ -25,12 +26,7 @@ import {
   validateWindowFrameBodySize,
 } from "../window-frame-contract.ts";
 import { windowFramePartPresentation } from "../window-frame-contract.ts";
-import {
-  snapToCell,
-  snapWithElastic,
-  windowDragStarted,
-  windowDragPosition,
-} from "../window-frame-math.ts";
+import { snapToCell, windowDragStarted, windowDragPosition } from "../window-frame-math.ts";
 import { windowHandle, type WindowHandle } from "./window.ts";
 import { windowHostOf } from "./compositor.ts";
 
@@ -692,19 +688,14 @@ export class DomWindowFrameAttachment {
     y: number;
     frame: WindowFrameRect;
   } | null = null;
-  private resize: { x: number; y: number; frame: WindowFrameRect } | null = null;
+  private resize: { pointerId: number; x: number; y: number; frame: WindowFrameRect } | null = null;
   private collapseDispose: (() => void) | null = null;
   private collapseGeneration = 0;
   private collapsedExpandedHeight: string | null = null;
   private motionGeneration = 0;
   private motionPreviousTransition: string | null = null;
-  private resizeMetrics: {
-    minWidth: number;
-    minHeight: number;
-    maxWidth: number;
-    maxHeight: number;
-    aspect: { ratio: number; chromeWidth: number; chromeHeight: number } | null;
-  } | null = null;
+  private resizeMetrics: WindowResizeMetrics | null = null;
+  private resizeSettleTimer: ReturnType<typeof setTimeout> | null = null;
   /** Guest content-box limits (xdg min/max). 0 on an axis means unbounded. */
   private contentSizeLimits: {
     minWidth: number;
@@ -1072,7 +1063,21 @@ export class DomWindowFrameAttachment {
   private bindResize(handle: HTMLElement): void {
     this.listen(handle, "pointerdown", (event) => {
       const pointer = event as PointerEvent;
-      this.resize = { x: pointer.clientX, y: pointer.clientY, frame: layoutFrameOf(this.element) };
+      if (
+        pointer.button !== 0 ||
+        pointer.isPrimary === false ||
+        this.resize ||
+        this.drag ||
+        this.disposed
+      )
+        return;
+      const gesture = {
+        pointerId: pointer.pointerId,
+        x: pointer.clientX,
+        y: pointer.clientY,
+        frame: layoutFrameOf(this.element),
+      };
+      this.resize = gesture;
       const content = this.measureContentMin();
       let minWidth =
         this.options.minWidth === "content" ? content.width : (this.options.minWidth ?? 220);
@@ -1101,48 +1106,74 @@ export class DomWindowFrameAttachment {
       }
       this.resizeMetrics = { minWidth, minHeight, maxWidth, maxHeight, aspect };
       this.eventSink({ type: "resize-start", gesture: { frame: this.resize.frame } });
-      handle.setPointerCapture?.(pointer.pointerId);
+      if (this.resize === gesture && !this.disposed) handle.setPointerCapture?.(pointer.pointerId);
       event.preventDefault();
     });
     this.listen(handle, "pointermove", (event) => {
-      if (!this.resize) return;
       const pointer = event as PointerEvent;
-      const metrics = this.resizeMetrics!;
-      const cell = this.snapSource?.() ? 10 : 0;
-      const dx = this.options.resizeY
-        ? 0
-        : cell
-          ? snapWithElastic(pointer.clientX - this.resize.x, cell).eased
-          : pointer.clientX - this.resize.x;
-      const dy = cell
-        ? snapWithElastic(pointer.clientY - this.resize.y, cell).eased
-        : pointer.clientY - this.resize.y;
-      const width = Math.min(
-        metrics.maxWidth,
-        Math.max(metrics.minWidth, this.resize.frame.width + dx),
+      if (!this.resize || this.resize.pointerId !== pointer.pointerId) return;
+      if (pointer.pointerType === "mouse" && pointer.buttons === 0) {
+        this.releaseResize();
+        return;
+      }
+      const { width, height } = windowResizeGeometry(
+        this.resize.frame,
+        this.resizeMetrics!,
+        pointer.clientX - this.resize.x,
+        pointer.clientY - this.resize.y,
+        !!this.options.resizeY,
+        !!this.snapSource?.(),
       );
-      const height = metrics.aspect
-        ? Math.round((width - metrics.aspect.chromeWidth) * metrics.aspect.ratio) +
-          metrics.aspect.chromeHeight
-        : Math.min(metrics.maxHeight, Math.max(metrics.minHeight, this.resize.frame.height + dy));
       setGeometry(this.element, { width, height });
       if (this.options.resizeY && this.bodyHost)
         this.bodyHost.style.height = `${height - (this.titlebar?.offsetHeight ?? 0)}px`;
       this.eventSink({ type: "resize-move", gesture: { frame: layoutFrameOf(this.element) } });
       event.preventDefault();
     });
-    this.listen(handle, "pointerup", (event) => {
-      if (!this.resize) return;
-      this.resize = null;
-      this.resizeMetrics = null;
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const) {
+      this.listen(handle, type, (event) => {
+        const pointer = event as PointerEvent;
+        if (this.resize?.pointerId === pointer.pointerId) this.releaseResize();
+      });
+    }
+  }
+
+  releaseResize(): void {
+    const resize = this.resize;
+    if (!resize) return;
+    this.resize = null;
+    this.resizeMetrics = null;
+    const failures: unknown[] = [];
+    try {
+      if (this.resizeHandle?.hasPointerCapture(resize.pointerId))
+        this.resizeHandle.releasePointerCapture(resize.pointerId);
+    } catch (error) {
+      failures.push(error);
+    }
+    if (!this.disposed) {
+      if (this.resizeSettleTimer !== null) clearTimeout(this.resizeSettleTimer);
       this.element.classList.add("settling");
+      this.resizeSettleTimer = setTimeout(() => {
+        this.resizeSettleTimer = null;
+        this.element.classList.remove("settling");
+      }, 200);
       this.element.classList.remove("snapped");
       delete this.element.dataset.snapRegion;
-      setTimeout(() => this.element.classList.remove("settling"), 200);
-      this.eventSink({ type: "resize-end", gesture: { frame: layoutFrameOf(this.element) } });
-      this.eventSink({ type: "geometry-settled", frame: layoutFrameOf(this.element) });
-      handle.releasePointerCapture?.((event as PointerEvent).pointerId);
-    });
+      try {
+        this.eventSink({ type: "resize-end", gesture: { frame: layoutFrameOf(this.element) } });
+      } catch (error) {
+        failures.push(error);
+      }
+      if (!this.disposed && !this.resize) {
+        try {
+          this.eventSink({ type: "geometry-settled", frame: layoutFrameOf(this.element) });
+        } catch (error) {
+          failures.push(error);
+        }
+      }
+    }
+    if (failures.length === 1) throw failures[0];
+    if (failures.length) throw new AggregateError(failures, "Window resize release failed");
   }
 
   private measureContentMin(): { width: number; height: number } {
@@ -1343,9 +1374,6 @@ export class DomWindowFrameAttachment {
             : geometry,
         };
       }
-      case "set-geometry-persistence-key":
-        windowHandle(this.element).setGeomKey(command.key);
-        return { type: "none" };
       case "on-context-menu":
         return {
           type: "dispose",
@@ -1774,6 +1802,9 @@ export class DomWindowFrameAttachment {
 
   dispose(): void {
     this.disposed = true;
+    this.releaseResize();
+    if (this.resizeSettleTimer !== null) clearTimeout(this.resizeSettleTimer);
+    this.resizeSettleTimer = null;
     this.frameProjectionToken = null;
     this.cancelMotion();
     this.pendingDrag = null;

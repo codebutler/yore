@@ -1,3 +1,8 @@
+import { SkiaDesktopEffects } from "./skia-desktop-effects.ts";
+import { registerDesktopEffects } from "./desktop-effects.ts";
+import type { SkiaEffectMeshBackend } from "./skia-effect-mesh.ts";
+import { SkiaWindowEffects } from "./skia-window-effects.ts";
+import { registerWindowEffects } from "./window-effects.ts";
 import type { SkiaApi as CanvasKit, SkiaSurface as Surface } from "./skia-api.ts";
 import type { Dispose } from "../../gui/widget-kernel.ts";
 import type {
@@ -63,6 +68,7 @@ export type SkiaDesktopFrameInstallation =
 
 interface SkiaDesktopEnvironmentCommonOptions {
   readonly kit: CanvasKit;
+  readonly effects?: SkiaEffectMeshBackend;
   readonly text: SkiaDesktopResource<SkiaText>;
   readonly services: SkiaDesktopResource<Omit<UiEnvironmentServices, "geometry">>;
   readonly typography?: TypographyState;
@@ -211,8 +217,24 @@ export async function createSkiaDesktopEnvironment(
     frames.delete(record);
     releaseSurface(record.resource);
   };
+  let desktopEffects: SkiaDesktopEffects | undefined;
+  let stopDesktopEffects: (() => void) | undefined;
+  let effects: SkiaWindowEffects | undefined;
+  let stopEffects: (() => void) | undefined;
   const releaseResources = () => {
     const errors: unknown[] = [];
+    try {
+      stopEffects?.();
+      effects?.dispose();
+    } catch (error) {
+      errors.push(error);
+    }
+    try {
+      stopDesktopEffects?.();
+      desktopEffects?.dispose();
+    } catch (error) {
+      errors.push(error);
+    }
     for (const record of Array.from(frames)) {
       try {
         releaseFrame(record);
@@ -542,6 +564,26 @@ export async function createSkiaDesktopEnvironment(
     invalidate,
   };
 
+  if (options.effects) {
+    effects = new SkiaWindowEffects(
+      options.kit,
+      options.effects,
+      currentTrees,
+      invalidate,
+      () => services.scheduler.now(),
+      () => services.preferences.read().reducedMotion,
+    );
+    stopEffects = registerWindowEffects(effects);
+    desktopEffects = new SkiaDesktopEffects(
+      options.kit,
+      options.effects,
+      invalidate,
+      () => services.scheduler.now(),
+      () => services.preferences.read().reducedMotion,
+    );
+    stopDesktopEffects = registerDesktopEffects(desktopEffects);
+  }
+
   const release = () => {
     if (disposed) return;
     disposed = true;
@@ -598,8 +640,18 @@ export async function createSkiaDesktopEnvironment(
               !disposed && acquiredFrame === acquired && presentationGeometry === geometry,
           })
         : frame!.receipt;
-      renderer.drawSurface(target, trees);
-      animate = trees.some((tree) => !tree.stopped && tree.visible && tree.painter.animating);
+      renderer.drawSurface(target, trees, effects);
+      desktopEffects?.paint(
+        target.surface.getCanvas(),
+        () => target.surface.makeImageSnapshot(),
+        receipt.frame.geometry.width,
+        receipt.frame.geometry.height,
+        target.scale,
+      );
+      animate =
+        !!desktopEffects?.animating ||
+        !!effects?.animating ||
+        trees.some((tree) => !tree.stopped && tree.visible && tree.painter.animating);
       if (receipt.current()) {
         presenting = true;
         try {

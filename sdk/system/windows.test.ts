@@ -1,3 +1,5 @@
+import { registerWindowEffects, windowEffects } from "../platform/renderer/window-effects.ts";
+import { windowAnimationState } from "./windows/internal/window-state.ts";
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { DomUiScheduler } from "../platform/renderer/dom-ui-scheduler.ts";
 import {
@@ -150,7 +152,12 @@ function semanticFrame(
     pinned: false,
   };
   const semantic = {
+    frameId: () => 1,
     frameState: () => state,
+    captureFrameTransition: () => {
+      const accepted = revision;
+      return { state, revision: accepted, current: () => accepted === revision };
+    },
     applyFrameState: (patch: Partial<typeof state>) => {
       state = { ...state, ...patch };
       const accepted = ++revision;
@@ -379,6 +386,37 @@ test("destroy removes and notifies only a wholly current group operation", async
     expect(current.isConnected()).toBe(false);
     expect(reopened.isConnected()).toBe(true);
     expect(closed).toEqual([{ window: currentWindow, disposition: "detached" }]);
+  } finally {
+    stop();
+  }
+});
+
+test("workspace changes during flip minimize release animation state without stale minimization", () => {
+  const frame = semanticFrame(windowHandle(fakeDirtyWindow()));
+  const win = semanticWindowForHandle(frame)!;
+  let complete: (() => void) | undefined;
+  const stop = registerWindowEffects({
+    ...windowEffects(),
+    hostsEnabled: () => false,
+    minimizeTarget: () => ({ left: 10, top: 600, width: 100, height: 30 }),
+    flip: (_members, _target, _direction, done) => {
+      complete = done;
+    },
+  });
+  try {
+    minimizeWindow(win);
+    expect(windowAnimationState(win).animating).toBe(true);
+    win.applyFrameState({ offDesktop: true });
+    complete!();
+    expect(windowAnimationState(win).animating).toBe(false);
+    expect(win.frameState()).toMatchObject({ offDesktop: true, minimized: false });
+    win.applyFrameState({ offDesktop: false });
+    complete = undefined;
+    minimizeWindow(win);
+    expect(complete).toBeDefined();
+    complete!();
+    expect(win.frameState().minimized).toBe(true);
+    expect(windowAnimationState(win).animating).toBe(false);
   } finally {
     stop();
   }

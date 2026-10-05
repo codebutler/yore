@@ -1,3 +1,5 @@
+import { registerDesktopEffects } from "../desktop-effects.ts";
+import { captureDesktopHost } from "./compositor.ts";
 // Browser realization of the renderer-neutral window-effects contract.
 // Window policy supplies handles and value rectangles; native lookup,
 // snapshots, transforms, and compositor handoff stay inside the DOM renderer.
@@ -26,7 +28,7 @@ import { runInterlace } from "../window-effects-interlace.ts";
 import { runWipe } from "../window-effects-wipe.ts";
 import { beginWobble, cancelWobble } from "./window-effects-wobbly.ts";
 import { registerWindowEffects } from "../window-effects.ts";
-import type { Dispose } from "../../../gui/widget-kernel.ts";
+import type { Dispose, WidgetId } from "../../../gui/widget-kernel.ts";
 
 const SHRINK_MS = 300;
 const MAXIMIZE_MS = 230;
@@ -556,26 +558,84 @@ function wobble(
   return beginWobble(windows.map(native), grab);
 }
 
+const effectFrames = new Map<WidgetId, WindowHandle>();
+function frame(id: WidgetId): WindowHandle {
+  const value = effectFrames.get(id);
+  if (!value) throw new Error(`Window effect frame is unavailable: ${id}`);
+  return value;
+}
 const domWindowEffects: WindowEffectsHost = {
+  sheet: (id, target, direction, onFrame) =>
+    runGenie(native(frame(id)), target, direction, { neck: "top", onFrame }).then(Boolean),
   hostsEnabled: windowEffectsCompositor.hostsEnabled,
-  minimizeTarget,
-  clearMinimizeTarget,
-  flip,
-  genieMinimize,
-  genieRestore,
-  dissolve,
-  reveal,
-  morphResize,
-  wobble,
-  compositor: windowEffectsCompositor,
+  minimizeTarget: (id) => minimizeTarget(frame(id)),
+  clearMinimizeTarget: (id) => {
+    const value = effectFrames.get(id);
+    if (value) clearMinimizeTarget(value);
+  },
+  flip: (ids, target, direction, done) => flip(ids.map(frame), target, direction, done),
+  genieMinimize: (id, target, ids, done) => genieMinimize(frame(id), target, ids.map(frame), done),
+  genieRestore: (id, target, ids, done) => genieRestore(frame(id), target, ids.map(frame), done),
+  dissolve: (style, ids, origin) => dissolve(style, ids.map(frame), origin),
+  reveal: (ids, style) => reveal(ids.map(frame), style),
+  morphResize: (id, apply) => morphResize(frame(id), apply),
+  wobble: (ids, grab) => wobble(ids.map(frame), grab),
 };
 
 /** Install the browser realization when the DOM renderer is loaded. */
 export function installDomWindowEffects(): Dispose {
-  return registerWindowEffects(domWindowEffects);
+  let active = true;
+  let warmed = false;
+  let cancelCube: (() => void) | undefined;
+  const stopWindows = registerWindowEffects(domWindowEffects);
+  const stopDesktop = registerDesktopEffects({
+    enabled: windowEffectsCompositor.hostsEnabled,
+    warm: () => {
+      if (warmed || !active) return;
+      warmed = true;
+      void import("./window-effects-cube.ts").then((m) => {
+        if (active) m.warmCube();
+      });
+    },
+    cube: async (steps, advance) => {
+      const module = await import("./window-effects-cube.ts");
+      if (!active) return false;
+      const { primeCube, runCube } = module;
+      cancelCube = module.cancelCube;
+      const from = await captureDesktopHost();
+      if (!active || !from || !primeCube(from)) return false;
+      try {
+        const faces = [{ canvas: from, phi: 0 }];
+        const sign = Math.sign(steps);
+        for (let j = 1; j <= Math.abs(steps); j++) {
+          if (!active) return false;
+          advance();
+          const face = await captureDesktopHost({ settleBar: true });
+          faces.push({ canvas: face ?? from, phi: (j * sign * Math.PI) / 2 });
+        }
+        if (!active) return false;
+        await runCube(faces, steps);
+        return active;
+      } finally {
+        module.cancelCube();
+      }
+    },
+  });
+  return () => {
+    active = false;
+    cancelCube?.();
+    stopDesktop();
+    stopWindows();
+  };
 }
 
 /** Associate a native frame handle with its semantic task-button identity. */
-export function registerDomWindowEffectIdentity(window: WindowHandle, widgetId: string): void {
-  widgetIds.set(window, widgetId);
+export function registerDomWindowEffectIdentity(window: WindowHandle, widgetId: WidgetId): void {
+  widgetIds.set(window, String(widgetId));
+  effectFrames.set(widgetId, window);
+  window.onDisconnect(() => {
+    if (effectFrames.get(widgetId) === window) effectFrames.delete(widgetId);
+    clearMinimizeTarget(window);
+    minimizeSnapshots.delete(window);
+  });
 }

@@ -22,7 +22,7 @@
 
 import { WIN_HOST_CLASS, windowHandle } from "./window.ts";
 import type { WindowHandle } from "./window.ts";
-import type { WindowEffectsCompositor } from "../window-effects-contract.ts";
+import type { WindowEffectsCompositor } from "./window-effects-compositor.ts";
 import { stackingOrder } from "../stacking-order.ts";
 import { occludedFlags, type OcclusionEntry } from "../occlusion.ts";
 import { installFrameClockDebug } from "../../frame-clock-debug.ts";
@@ -44,13 +44,7 @@ const SCREEN_HOST_CLASS = "yore-screen-host";
 export const HOST_LIVE_CLASS = "yore-host-live";
 const TASKBAR_HOST_CLASS = "yore-taskbar-host";
 
-let animationDurationProvider = (baseMs: number) => baseMs;
-
-/** Install the policy-owned animation scale without making the renderer
- * depend on the preferences module. */
-export function setAnimationDurationProvider(provider: (baseMs: number) => number): void {
-  animationDurationProvider = provider;
-}
+import { animationDuration } from "../animation-duration.ts";
 
 /**
  * Window fade durations. Mirror the `.fade-in` transitions they replace
@@ -2105,5 +2099,5 @@ export const windowEffectsCompositor: WindowEffectsCompositor = {
     setWindowHostSkipped(handle._platformElement(), skipped, options),
   shadow: (handle) => windowShadow(handle._platformElement()),
   onHostPainted: (handle, fn) => onWindowHostPainted(handle._platformElement(), fn),
-  animationDuration: (baseMs) => animationDurationProvider(baseMs),
+  animationDuration: (baseMs) => animationDuration(baseMs),
 };

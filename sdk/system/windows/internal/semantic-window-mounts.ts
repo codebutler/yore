@@ -1,3 +1,4 @@
+import { windowGeometryKey } from "../../../gui/internal/window-frame/geometry-key.ts";
 import type {
   WindowPresentationPeer,
   WindowPresentationRequest,
@@ -134,7 +135,7 @@ export function environmentDesktopWindowComposition(
           },
           viewport: environment.services.geometry.read,
           nextPosition: () => cascadePosition(cascadeIndex++),
-          geometryKey: () => request.geometryKey,
+          geometryKey: () => windowGeometryKey(appWindow, request.geometryKey),
           isSnapped: () => windowAnimationState(appWindow).snapRegion !== null,
           onGeometrySettled: (listener) => appWindow.onGeometryChange(listener),
           geometry: { load: loadGeom, save: saveGeom },

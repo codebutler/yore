@@ -1,3 +1,6 @@
+import { windowEffects } from "../../../platform/renderer/window-effects.ts";
+import { fxEnabled } from "../../appearance/internal/window-effects.ts";
+import { sheetGlueRects } from "../../../platform/renderer/sheet-layout.ts";
 import { effect, untrack } from "../../../std/signal.ts";
 import { Surface, rgbColor, foregroundColor, type Window } from "../../../gui/toolkit.ts";
 import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
@@ -38,8 +41,9 @@ function retainedPresentation(
   dim.onClick(() => request.dismiss());
   let disposed = false;
   let updating = false;
+  let sliding = false;
   const update = () => {
-    if (disposed || updating || win.lifecycle !== "mounted") return;
+    if (disposed || updating || sliding || win.lifecycle !== "mounted") return;
     updating = true;
     try {
       if (parent) {
@@ -122,11 +126,51 @@ function retainedPresentation(
         }),
       );
     update();
+    const slide = async (direction: "minimize" | "restore") => {
+      if (!parent || !original || !fxEnabled("genie") || !windowEffects().hostsEnabled()) return;
+      const title = windowTitlebarHeight(windowFrameNode(parent).state.content.windowFrame!);
+      const start = direction === "restore" ? original : parent.frame();
+      const end = direction === "restore" ? parent.frame() : original;
+      sliding = true;
+      const position = (raw: number) => {
+        if (disposed || parent.lifecycle !== "mounted" || win.lifecycle !== "mounted") return;
+        const t = 1 - Math.pow(1 - raw, 3);
+        parent.setGeometry({
+          left: start.left + (end.left - start.left) * t,
+          top: start.top + (end.top - start.top) * t,
+        });
+        const frame = parent.frame();
+        const glue = sheetGlueRects(frame, win.frame(), title);
+        win.setGeometry({ left: glue.sheet.left, top: glue.sheet.top });
+        dim
+          .left(frame.left)
+          .top(frame.top + title)
+          .w(frame.width)
+          .h(Math.max(0, frame.height - title));
+      };
+      try {
+        const played = await windowEffects().sheet(
+          win.frameId(),
+          () => sheetGlueRects(parent.frame(), win.frame(), title).neck,
+          direction,
+          position,
+        );
+        if (!played) position(1);
+      } finally {
+        sliding = false;
+      }
+    };
     return {
-      appear: update,
+      async appear() {
+        update();
+        if (parent) await slide("restore");
+        else if (windowEffects().hostsEnabled()) await windowEffects().reveal([win.frameId()]);
+      },
       dispose,
       setVisible: (visible) => dim.hidden(!visible),
-      dismiss(hide) {
+      async dismiss(hide) {
+        await slide("minimize");
+        if (disposed) return false;
         const receipt = hide();
         if (!receipt?.current() || receipt.visible) return false;
         dispose();

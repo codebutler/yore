@@ -3346,7 +3346,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   tree.elements.set(attachment.element, snapshot.id);
   realizedWidgetIds.set(attachment.element, snapshot.id);
   if (attachment.windowFrame) {
-    registerDomWindowEffectIdentity(windowHandle(attachment.element), String(snapshot.id));
+    registerDomWindowEffectIdentity(windowHandle(attachment.element), snapshot.id);
   }
   if (contentRoot) {
     if (snapshot.kind === "window-body") {
@@ -5697,6 +5697,14 @@ export class DomWidgetRenderer
       return false;
     };
     const failures: unknown[] = [];
+    if (!input.bodyOnly) {
+      try {
+        frameAttachment.releaseResize();
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+
     for (const [pointerId, record] of new Map(tree.genericPointerCaptures)) {
       if (!current()) break;
       const owner = record.attachment;

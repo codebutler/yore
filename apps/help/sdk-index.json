@@ -4070,6 +4070,7 @@
           "title": "coreutils",
           "blurb": "load the vendored wasm multicall binaries and expose them as the kernel's wasiRunner (§14 of docs/terminal.md).",
           "exports": [
+            "loadViu",
             "loadCoreutils",
             "loadBusybox",
             "loadFile",

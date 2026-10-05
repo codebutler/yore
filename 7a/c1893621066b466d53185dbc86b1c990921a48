@@ -1,0 +1,30 @@
+sdk/platform/network-probe.ts
+  s_a6fa0e0a38c9d4::t_e4d869dee5184e 20-21
+sdk/platform/network-probe.test.ts
+  s_a6fa0e0a38c9d4::t_9e98aac7f1e579 1-30
+docs/native-text-editing.md
+  s_a6fa0e0a38c9d4::t_310c3d25cbe921 3226-3229
+  s_a6fa0e0a38c9d4::t_f3743a75e930f6 3208-3225
+sdk/system/yorenet.ts
+  s_a6fa0e0a38c9d4::t_e4d869dee5184e 512,530,533,621,633-635,638
+sdk/system/yorenet.test.ts
+  s_a6fa0e0a38c9d4::t_9e98aac7f1e579 1-25
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_f3743a75e930f6 417-422
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7ac1893621066b466d53185dbc86b1c990921a48",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

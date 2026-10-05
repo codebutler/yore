@@ -23,6 +23,7 @@
 // store.ts — this file is UI only: widget construction, mapping store
 // results to show* render calls, and iframe/urlbar/title writes.
 
+import { dbg as geckoDebug } from "../../sdk/lib/gecko/chrome.ts";
 import {
   Box,
   Label,
@@ -157,7 +158,8 @@ function surfView(
   });
   urlInput.onBlur(() => {
     editing = false;
-    paintUrlBar();
+    // Keep the entered address until navigation commits it. Clicking Go blurs
+    // this input before submit() reads it; restoring history here loses the edit.
   });
 
   function setLoading(isLoading: boolean): void {
@@ -204,6 +206,13 @@ function surfView(
   }
 
   function recordEngineLocation(info: ReverseUrl, kind: LocationChangeKind): void {
+    geckoDebug("Surf location", {
+      info,
+      kind,
+      current: history.current()?.url,
+      back: history.canBack(),
+      forward: history.canForward(),
+    });
     if (kind === "same") return;
     if (info.kind === "unknown") return;
     const url = info.url;
@@ -525,6 +534,11 @@ function surfView(
   }
 
   async function goBack(): Promise<void> {
+    geckoDebug("Surf back", {
+      current: history.current()?.url,
+      back: history.canBack(),
+      forward: history.canForward(),
+    });
     // Flag-on: prefer the engine's own session history (scroll/POST state).
     // Keep Surf's stack in sync so the URL bar / canBack stay coherent; the
     // location poller ignores a no-op when current already matches.
@@ -542,6 +556,11 @@ function surfView(
     await load(next.url);
   }
   async function goForward(): Promise<void> {
+    geckoDebug("Surf forward", {
+      current: history.current()?.url,
+      back: history.canBack(),
+      forward: history.canForward(),
+    });
     if (useEngine.get() && isGeckoEnabled()) {
       const next = history.goForward();
       updateNavButtons();

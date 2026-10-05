@@ -7,6 +7,7 @@
 import { bootGecko, type GeckoInstance } from "./gecko-boot.ts";
 import {
   classifyLocationChange,
+  classifyLocationSample,
   createPollState,
   EVAL_LOCATION,
   EVAL_TITLE,
@@ -18,7 +19,6 @@ import {
 import { fromEngineUrl, toEngineUrl, type ReverseUrl } from "./gecko-url.ts";
 import {
   dbg,
-  decodePopupProtocol,
   reverseContextMenuInfo,
   engineToViewport,
   displayUrlFromEngine,
@@ -100,15 +100,15 @@ export function createGeckoEngine(
   let disposed = false;
   let lastEngineUrl: string | null = null;
   let pollTimer: ReturnType<typeof setInterval> | null = null;
+  let viewport = { w: 1, h: 1 };
   const poll = createPollState();
   const popupHost = createPopupHost({
     canvas,
     engine: () => engine,
     keyboardHandler: services.keyboardHandler,
-    engineSize: () => ({
-      w: Math.max(1, canvas.width || canvas.clientWidth || 1),
-      h: Math.max(1, canvas.height || canvas.clientHeight || 1),
-    }),
+    // Native popup widgets temporarily resize the shared canvas backing store.
+    // Input coordinates belong to our requested content viewport throughout.
+    engineSize: () => viewport,
   });
 
   const status = (msg: string) => geckoHandlers.onStatus?.(msg);
@@ -144,14 +144,20 @@ export function createGeckoEngine(
   async function tickPoll(): Promise<void> {
     if (!engine || disposed) return;
     try {
+      const before = poll.href;
+      const revision = poll.revision;
       const href = await engine.evalChrome(EVAL_LOCATION);
-      const kind = classifyLocationChange(poll, href);
+      if (disposed) return;
+      const kind = classifyLocationSample(poll, href, revision);
+      dbg("location poll", { before, href, kind, loading: poll.loading });
       if (kind === "redirect" || kind === "navigate" || kind === "seed") {
         const info = fromEngineUrl(href, zones());
         geckoHandlers.onLocation?.(info, kind);
       }
+      const titleRevision = poll.revision;
       const title = await engine.evalChrome(EVAL_TITLE);
-      if (noteTitle(poll, title)) geckoHandlers.onTitle?.(title);
+      if (!disposed && titleRevision === poll.revision && noteTitle(poll, title))
+        geckoHandlers.onTitle?.(title);
     } catch {
       // Engine may be mid-teardown; ignore.
     }
@@ -159,25 +165,30 @@ export function createGeckoEngine(
 
   function boot(): Promise<GeckoInstance> {
     return (booting ??= (async () => {
+      viewport = {
+        w: Math.max(1, canvas.clientWidth || canvas.width || 1),
+        h: Math.max(1, canvas.clientHeight || canvas.height || 1),
+      };
       const g = await bootGecko({
         controller: services,
         canvas,
-        width: Math.max(1, canvas.clientWidth || canvas.width || 1),
-        height: Math.max(1, canvas.clientHeight || canvas.height || 1),
+        width: viewport.w,
+        height: viewport.h,
         onProgress: progress,
         isDisposed: () => disposed,
         // Disc v4+: real location events. v3 ignores the option; poller remains.
         onLocationChange: (href) => {
+          if (disposed) return;
+          const before = poll.href;
           const kind = classifyLocationChange(poll, href);
+          dbg("location callback", { before, href, kind, loading: poll.loading });
           if (kind === "redirect" || kind === "navigate" || kind === "seed") {
             geckoHandlers.onLocation?.(fromEngineUrl(href, zones()), kind);
           }
         },
         onPopups: (popups) => {
-          // The embedder protocol is a packed binary buffer (chrome.ts's
-          // g_cmd->result layout), not an array of popup objects — it must
-          // go through decodePopupProtocol before popupHost sees it.
-          popupHost.sync(decodePopupProtocol(popups as ArrayBuffer | Uint8Array | null));
+          // gecko.js already decodes the C++ protocol and owns these pixels.
+          popupHost.sync(popups);
         },
         onNewWindow: (info) => {
           const display = displayUrlFromEngine(info.url, zones());
@@ -340,18 +351,25 @@ export function createGeckoEngine(
     async back() {
       const g = engine;
       if (!g || disposed) return;
+      dbg("history back request", { href: poll.href });
       await g.evalChrome('history.back(); ""');
+      dbg("history back dispatched", { href: poll.href });
       await tickPoll();
     },
     async forward() {
       const g = engine;
       if (!g || disposed) return;
+      dbg("history forward request", { href: poll.href });
       await g.evalChrome('history.forward(); ""');
+      dbg("history forward dispatched", { href: poll.href });
       await tickPoll();
     },
     async resize(width, height) {
       if (!engine || disposed) return;
-      if (width > 0 && height > 0) await engine.resize(width, height);
+      if (width > 0 && height > 0) {
+        viewport = { w: width, h: height };
+        await engine.resize(width, height);
+      }
     },
     dispose() {
       disposed = true;

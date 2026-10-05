@@ -493,6 +493,7 @@ export async function handlePrompt(
       const value = await promptDialog(message, {
         title,
         defaultValue: req.defaultValue,
+        trim: false,
         parent,
       });
       return { ok: value != null, value: value ?? "" };

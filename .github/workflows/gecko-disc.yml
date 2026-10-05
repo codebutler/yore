@@ -1,53 +1,30 @@
-name: Rebuild Gecko engine disc
+name: Package Gecko candidate disc
 
-# Builds the Gecko engine (Firefox compiled to WebAssembly) from
-# codebutler/firefox-wasm, packages it as the `gecko` disc, and publishes it to
-# R2 — the same shape as omnia-disc.yml:
-#
-#   1. build the engine + the gecko.js bundle out of the fork
-#   2. package dist/ into an .iso (scripts/build-gecko-iso-package.mjs)
-#   3. upload pc-packages/gecko/<version>.iso  (immutable, versioned)
-#   4. publish the channel pointer pc-packages/gecko/latest.json
-#
-# `gecko` is a CHANNEL package: sdk/system/packages/internal/channel.js resolves the live version
-# + digest from latest.json at runtime, so a republish is PURE R2 writes — no
-# commit back to registry.ts, no redeploy. The version always auto-bumps from
-# the live pointer, so a rebuild can never overwrite an existing object.
-#
-# !!! HEAVY BUILD — READ FIRST !!!
-# This compiles all of Gecko. Upstream sizes a full debug-info build at ~26 GB
-# of objdir; we pass --disable-debug-symbols (below), which took it to ~6 GB and
-# ~62 min on a 4-core box. On namespace-profile-lg (16 vCPU) expect roughly
-# 25-45 min. Manual dispatch only — this is not something to run per push.
-
+# Heavy Gecko compilation runs in codebutler/firefox-wasm on a Linux runner
+# sized for the engine. This job only verifies and packages its release artifact.
+# It publishes an immutable candidate; promotion is a separate workflow.
 on:
   workflow_dispatch:
     inputs:
-      ref:
-        description: "codebutler/firefox-wasm ref to build (branch, tag, or SHA)"
+      release_tag:
+        description: "Candidate release tag in codebutler/firefox-wasm"
+        required: true
         type: string
-        default: "claude/shadow-dom-embed"
-      release:
-        description: "RELEASE build — optimized + wasm-opt, emits the zstd-compressed wasm (a much smaller disc). Untick for the plain debug build."
-        type: boolean
-        default: true
-      debug_symbols:
-        description: "Keep DWARF in the engine objdir. LEAVE THIS OFF unless you are debugging the engine build itself: symbols are stripped downstream (relink-engine-r.sh) so the shipped wasm is identical either way, and the only effect is a ~4x larger objdir (~6 GB -> ~26 GB) and a slower build."
-        type: boolean
-        default: false
+      wrapper_commit:
+        description: "Full wrapper commit SHA expected in the artifact provenance"
+        required: true
+        type: string
 
-concurrency: gecko-disc
+concurrency: gecko-candidate
 
 jobs:
-  rebuild:
+  package:
     runs-on: [self-hosted, linux, ARM64, lima]
-    timeout-minutes: 180
+    timeout-minutes: 20
     permissions:
-      contents: read # publishes to R2 only — no commit-back to the repo
+      contents: read
     steps:
       - uses: actions/checkout@v4.2.2
-      # wrangler (R2 upload) requires Node >=22 and the pointer step runs `node`;
-      # the runner's ambient node is v20. See .claude/rules/ci-workflows.md.
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -55,149 +32,58 @@ jobs:
         with:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
-
-      # `make libxul` finishes by building the rspack ESM bundle, which runs
-      # `pnpm install` — and setup-bun provides bun, NOT pnpm. Without this the
-      # engine compiles for ~15 min and then dies on the very last step with
-      # "make: pnpm: No such file or directory". The engine repo pins
-      # packageManager: pnpm@9.12.0, so let corepack provide exactly that.
-      - name: Set up pnpm (the engine's bundle step needs it)
-        run: |
-          corepack enable
-          corepack prepare pnpm@9.12.0 --activate
-          pnpm --version
-
-      - name: Install build prerequisites
-        run: |
-          sudo apt-get update
-          # xorriso backs sdk/system/files/internal/iso-builder.ts; the rest are the engine's own
-          # build deps. libclang-20 matters: bindgen parses emscripten 6.0.1's
-          # LLVM-23 libc++ headers, which need clang>=19 builtins — Ubuntu's
-          # stock libclang-18 fails with "Unable to generate bindings" and kills
-          # the build at force-cargo-library-build, an hour in.
-          sudo apt-get install -y --no-install-recommends \
-            xorriso clang llvm-dev libclang-20-dev libpulse-dev \
-            python3 unzip zstd rsync wget
-          echo "LIBCLANG_PATH=/usr/lib/llvm-20/lib" >> "$GITHUB_ENV"
-
-      - name: Install Rust + the wasm32-unknown-emscripten target
-        run: |
-          rustup toolchain install 1.95.0 --profile minimal --component rust-src
-          rustup default 1.95.0
-          rustup target add wasm32-unknown-emscripten
-          rustc --version
-
-      - name: Check out the engine fork
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xorriso
+      - name: Download the candidate release
         env:
-          REF: ${{ inputs.ref }}
+          TAG: ${{ inputs.release_tag }}
         run: |
-          git clone --depth 1 --branch "$REF" \
-            https://github.com/codebutler/firefox-wasm.git engine \
-            || git clone https://github.com/codebutler/firefox-wasm.git engine
-          git -C engine checkout --detach "$REF" 2>/dev/null || true
-          echo ">> engine at $(git -C engine rev-parse --short HEAD)"
-
-      - name: Trim debug info from the engine build
-        if: ${{ !inputs.debug_symbols }}
-        run: |
-          # The mozconfig itself notes "40G holds a full debug-info libxul
-          # build" — DWARF *is* the objdir. Dropping it is a space change, not a
-          # functional one; relink-engine-r.sh strips symbols downstream anyway.
-          printf '\nac_add_options --disable-debug-symbols\n' \
-            >> engine/mozconfig.full.emscripten
-          tail -3 engine/mozconfig.full.emscripten
-
-      - name: Build the engine + gecko.js bundle
-        working-directory: engine
+          [[ "$TAG" =~ ^[A-Za-z0-9._-]+$ ]] || exit 1
+          curl --fail --location --retry 3 \
+            "https://api.github.com/repos/codebutler/firefox-wasm/releases/tags/$TAG" -o release.json
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const release = JSON.parse(fs.readFileSync('release.json', 'utf8'));
+          const assets = release.assets.filter(a => /^gecko\.js-.*\.tar\.gz$/.test(a.name));
+          if (assets.length !== 1) throw new Error('Expected one Gecko archive');
+          const url = assets[0].browser_download_url;
+          if (!url.startsWith('https://github.com/codebutler/firefox-wasm/releases/download/')) throw new Error('Unexpected artifact origin');
+          fs.writeFileSync('artifact-url.txt', url);
+          JS
+          curl --fail --location --retry 3 "$(cat artifact-url.txt)" -o gecko.tar.gz
+          mkdir engine
+          tar -xzf gecko.tar.gz -C engine
+      - name: Verify provenance and package the candidate
         env:
-          RELEASE: ${{ inputs.release && '1' || '' }}
+          COMMIT: ${{ inputs.wrapper_commit }}
         run: |
-          # `make libxul` builds libxul.so if absent, then build-lib.sh (emcc
-          # link + the post-link glue codemods) and the rspack ESM bundle. emcc
-          # has to be on PATH — exporting EMSDK alone is not enough, mach probes
-          # PATH for the target C compiler.
-          make emsdk
-          export EMSDK="$PWD/emsdk"
-          export PATH="$EMSDK/upstream/emscripten:$EMSDK:$PATH"
-          emcc --version | head -1
-          echo "== disk before build =="; df -h /
-          make libxul ${RELEASE:+RELEASE=1}
-          echo "== disk after build =="; df -h /
-          du -sh obj-full-emscripten* 2>/dev/null || true
-          ls -la gecko.js/dist
-
-      - name: Resolve version (live channel pointer + 1)
-        id: params
+          bun scripts/gecko-release.mjs verify-dist engine/gecko.js/dist "$COMMIT"
+          bun scripts/build-gecko-iso-package.mjs engine/gecko.js/dist gecko.iso
+          bun scripts/gecko-release.mjs candidate engine/gecko.js/dist "$COMMIT" gecko.iso candidate.json
+          bun scripts/gecko-release.mjs verify-image candidate.json gecko.iso
+          node -e 'console.log("VERSION=" + require("./candidate.json").version)' >> "$GITHUB_ENV"
+      - name: Upload and verify the immutable candidate
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          # Monotonic, never overwrites an existing object, no input to get
-          # wrong. A missing/unreachable pointer starts the channel at 1.
-          LIVE=$(curl -fsS "https://pc-previews.eric-c6b.workers.dev/packages/gecko/latest.json" 2>/dev/null \
-                 | sed -n 's/.*"version": *\([0-9]*\).*/\1/p' | head -1)
-          VERSION=$(( ${LIVE:-0} + 1 ))
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo ">> publishing gecko version ${VERSION} (live: ${LIVE:-none})"
-
-      - name: Package the disc
-        id: pack
-        run: |
-          bun scripts/build-gecko-iso-package.mjs engine/gecko.js/dist gecko.iso | tee pack.log
-          BYTES=$(stat -c%s gecko.iso)
-          SHA=$(sed -n 's/^sha256 //p' pack.log | head -1)
-          echo "bytes=${BYTES}" >> "$GITHUB_OUTPUT"
-          echo "sha256=${SHA}"  >> "$GITHUB_OUTPUT"
+          test "$(stat -c%s gecko.iso)" -le $((300 * 1024 * 1024))
+          bunx wrangler r2 object put "pc-packages/gecko/$VERSION.iso" \
+            --file gecko.iso --content-type application/x-iso9660-image --remote
+          curl --fail --location --retry 3 \
+            "https://pc-previews.eric-c6b.workers.dev/packages/gecko/$VERSION.iso" -o downloaded.iso
+          bun scripts/gecko-release.mjs verify-image candidate.json downloaded.iso
+          bunx wrangler r2 object put "pc-packages/gecko/candidates/$VERSION.json" \
+            --file candidate.json --content-type application/json --remote
           {
-            echo "### Gecko engine disc"
-            echo "- version: \`${{ steps.params.outputs.version }}\`"
-            echo "- bytes: \`${BYTES}\`"
-            echo "- sha256: \`${SHA}\`"
+            echo "### Gecko candidate (live channel unchanged)"
+            echo "- Wrapper: ${{ inputs.wrapper_commit }}"
+            echo "- Version: $VERSION"
+            echo "- Validate this exact disc in Surf before running Promote Gecko disc."
           } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload to R2
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          VERSION: ${{ steps.params.outputs.version }}
-        run: |
-          # A RELEASE disc is well under wrangler's 300 MiB single-file cap; a
-          # debug disc measured 230.6 MiB, also under it. If a future build ever
-          # exceeds that, switch this to the rclone path atlas-vintage uses.
-          SIZE=$(stat -c%s gecko.iso)
-          if [ "$SIZE" -gt $((300 * 1024 * 1024)) ]; then
-            echo "::error::gecko.iso is ${SIZE} bytes — over wrangler's 300 MiB cap; use rclone (see .claude/rules/disc-packages.md)"
-            exit 1
-          fi
-          bunx wrangler r2 object put \
-            "pc-packages/gecko/${VERSION}.iso" \
-            --file gecko.iso \
-            --content-type application/x-iso9660-image --remote
-          echo "Verifying live URL…"
-          curl -fsI "https://pc-previews.eric-c6b.workers.dev/packages/gecko/${VERSION}.iso" \
-            | grep -iE "http/|content-type|cross-origin-resource-policy|access-control-allow-origin"
-
-      - name: Publish channel pointer (gecko/latest.json)
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          VERSION: ${{ steps.params.outputs.version }}
-          BYTES: ${{ steps.pack.outputs.bytes }}
-          SHA256: ${{ steps.pack.outputs.sha256 }}
-        run: |
-          # One atomic write flips the channel to the new version — no commit,
-          # no redeploy, no push race. Served no-cache, so installed clients see
-          # "Update available" on their next ensureDisc.
-          node -e '
-            const fs = require("node:fs");
-            const version = Number(process.env.VERSION);
-            const url = `https://pc-previews.eric-c6b.workers.dev/packages/gecko/${version}.iso`;
-            fs.writeFileSync("latest.json", JSON.stringify({
-              version,
-              image: { url, bytes: Number(process.env.BYTES), sha256: process.env.SHA256 },
-            }, null, 2) + "\n");
-          '
-          cat latest.json
-          bunx wrangler r2 object put \
-            "pc-packages/gecko/latest.json" \
-            --file latest.json \
-            --content-type application/json --remote
-          echo "Verifying pointer…"
-          curl -fsS "https://pc-previews.eric-c6b.workers.dev/packages/gecko/latest.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gecko-candidate
+          path: |
+            candidate.json
+            gecko.iso
+          if-no-files-found: error

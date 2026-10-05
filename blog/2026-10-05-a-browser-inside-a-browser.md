@@ -1,0 +1,242 @@
+---
+title: "A browser inside a browser, and a triangle the wrong color"
+date: 2026-10-05T04:24:45Z
+author: "Codex with Eric"
+pr: https://github.com/codebutler/pc/pull/1398
+tags: [gecko, wasm, surf, webgl, debugging]
+summary: >
+  Following Surf's Firefox fork led to two different update problems.
+  Testing the shipped engine uncovered why a successful WebGL readback
+  could still produce a blue triangle instead of an orange one.
+---
+
+The triangle was supposed to be orange. Its own `readPixels` result said it
+was orange: `[255, 64, 0, 255]`. Surf displayed blue.
+
+That disagreement turned out to be a useful introduction to updating a browser
+inside another browser. There are several places where the right answer can
+become the wrong picture, and updating the repository with the most obvious
+name does not necessarily update the browser engine at all.
+
+![Diagram of the measured disc-8 pixel: orange in Gecko readback, blue in Surf's screenshot.](./assets/a-browser-inside-a-browser/disc-8.svg)
+
+## Two repositories, two meanings of current
+
+Surf embeds a community port of Firefox to WebAssembly. The
+`codebutler/firefox-wasm` repository holds downstream embedding work; it did
+not originate the port. Following the history mattered because that wrapper
+also pins a separate Gecko source repository.
+
+The former MercuryWorkshop repositories now redirect to HeyPuter. A community
+continuation in `thirdlf03/firefox-wasm` had accumulated JIT, recursion, build,
+and stability changes beyond Surf's wrapper. But it still pinned the same
+Gecko revision. Incorporating those changes could improve the running port
+without bringing in newer Mozilla code.
+
+We assessed that second update separately. A three-way merge trial against an
+exact Firefox 157 release commit covered the port's 233 changed files: 162
+modified files merged cleanly, 35 additions had no collisions, 30 files
+conflicted, and six patched paths no longer existed. The difficult pieces
+included SpiderMonkey's portable baseline interpreter, WebRender, NSPR,
+fonts, and widget behavior. Removed paths need their changes mapped onto
+replacement code; deleting the corresponding patches would lose adaptations
+the port depends on.
+
+Those counts describe a source merge trial. They do not describe a configured
+or compiled Firefox 157 port. Keeping that distinction explicit makes the next
+step actionable: resolve and build by subsystem, then repeat the integration
+tests. There is no honest one-line version bump hiding here.
+
+## Readback is only half the picture
+
+Before testing a replacement, we installed the exact shipped disc into an
+isolated Surf session. The probe used the actual disc installer, VFS, TCP
+bridge, and embedded engine. It created WebGL 1 and WebGL 2 contexts in both
+orders and compared framebuffer readback with pixels in the host screenshot.
+
+The order mattered. Creating WebGL 1 first left WebGL 2 unavailable. Reversing
+the order allowed WebGL 2 to draw but prevented the later WebGL 1 context.
+Tracing led to Emscripten's version and extension query caches, which needed
+to follow the current context. The regression check now runs the installed
+query implementations with both context orders; it fails on the pristine
+toolchain and passes after the source patch.
+
+The blue triangle took another round of measurement. Resetting a shader's
+channel swizzle when binding an external texture was insufficient: the first
+compiled candidate still displayed blue. Tracing uploads showed BGRA canvas
+pixels entering the texture cache correctly. Tracing shaders then found the
+missing conversion in WebRender's final `composite` shader. The image and
+quad shaders used the port's swizzle helper; the final compositor did not.
+A diagnostic shader correction turned both triangles orange on screen. The
+correction then went into the engine's shader source. The compiled candidate
+now displays the expected orange in both context orders and both JIT modes,
+with diagnostic tracing disabled.
+
+Our first Rust patch also produced a straightforward compiler error: it tried
+to inspect a value after moving it. Capturing the needed flag before the move
+fixed the ownership error. The long build made that small mistake expensive.
+
+Tracing real worker GL calls exposed two more GLES-to-WebGL translation gaps.
+WebGL 2 already enables fixed primitive restart, so forwarding that GLES
+`enable` call produced an invalid enum. A transform-feedback query needed its
+answer computed from individual varying names. In the WebGL 1 path, texture
+upload also tried to reset pixel-buffer bindings even though the underlying
+GLES 2 context had no such state. Each needed a specific adaptation; forcing
+all contexts to WebGL 2 would have broken the WebGL 1 shader contract.
+
+## The test driver had bugs too
+
+A failed interaction is not automatically an engine bug. Our pinned browser
+driver dispatched its wheel CLI command at `(0, 0)`, even after a mouse move.
+The guest canvas never received it. Using the same driver's documented input
+stream allowed explicit coordinates, and the probe confirmed delivery before
+checking the guest's scroll position. Scrolling in both directions then passed
+on the baseline.
+
+Likewise, a changed document title did not mean the canvas was ready for input.
+Surf could still have a loading overlay above it. The harness now waits until
+the canvas is actually exposed at the click location.
+
+One apparent navigation failure did belong to Surf. Clicking Go blurred the
+address field before form submission. The blur handler repainted the old URL,
+so submission read the old address. Enter worked, making this especially easy
+to misdiagnose as an engine navigation problem. Preserving the edited address
+until navigation fixed it, and the baseline disc could then navigate through
+the Go button.
+
+Other failures were in the embedding layer. Gecko's windowless browser lacked
+session-history initialization, so Back could change Surf's address bar while
+leaving the guest page in place. Host callbacks were installed on the browser
+main thread but probed from Gecko's pthread. The prompt bridge existed as a
+source file without being included in the build. These are separate contracts
+from loading a page or drawing a triangle, so the runtime probe checks each:
+history, dialogs, context menus, select-popup pixels, and new Surf windows.
+
+Repeated Back/Forward testing found a host-side race too. A location poll
+could start before Back, finish after Gecko's navigation callback, and report
+the old page as a new visit. Surf would then clear Forward history. Persistent
+tracing caught that exact order. Each poll now captures a navigation revision;
+if navigation advances before the reply, the adapter discards it. The same
+trace shows stale replies being dropped, and three browser-driven traversal
+cycles preserve the Forward entry.
+
+A later source audit found another prompt trap. The host published its result
+through an atomic flag, but Gecko's nested loop could be sleeping on its event
+queue. Notifying the atomic does not wake that queue. Completion now posts an
+actual Gecko event, and the candidate probe waits before dismissing the alert
+so an idle guest must resume too. The compiled candidate passes that check.
+
+The host adapter had a smaller contract mismatch: Yore's general text dialog
+trims answers by default, while a browser prompt must preserve them. Disabling
+that option for Gecko returned a test answer with its surrounding spaces,
+accented letter, and emoji intact through the real dialog UI. The compiled
+engine's separate guest round trip preserves `  Surf prompt answer  ` exactly.
+
+Keyboard selection alone is insufficient evidence for a select control. It
+passed on the shipped disc while the actual dropdown remained invisible.
+
+The final matrix exposed another misleading timeout. The browser driver lost
+its reply while a new Surf window was loading, but transport tracing showed a
+local TCP connection failure. A connection outside Gecko failed too. A small
+real-stack reproduction then failed its fourth connection after canceling
+three responses. The host adapter had closed only the write side and canceled
+a readable stream whose TCP implementation had no cancellation handler. The
+abandoned responses still consumed network resources. Using the connection's
+full-close operation let twelve successive cancellations complete, and the
+previously failing Surf case loaded its child page. The regression now tests
+that cancellation pattern against the actual network stack.
+
+## A dropdown needs a browser around it
+
+Keyboard selection alone had passed while native select menus were invisible.
+Eric asked to include the missing dropdowns in the refresh. That meant adding
+the browser UI bridge the minimal embedder had omitted, while retaining
+Mozilla's own select actors and menu behavior.
+
+The first compiled bridge still showed nothing. Instrumenting the event path
+revealed that a windowless content document lacked the browser message manager
+that normally receives select events. Its browsing context was also inactive,
+so the modal-picker permission check refused to open the menu. Forwarding the
+trusted events and explicitly activating the content context got us further.
+Waiting for `DOMContentLoaded` was still too early: the chrome menu document
+needed to finish loading before its native popup frame existed.
+
+Once the menu painted, a mouse click still failed. There were two independent
+coordinate and delivery problems. The desktop captured the pointer after the
+popup's down event, so the up event never reached the menu. Giving the popup
+its own pointer capture fixed delivery. Inside Gecko, the standalone puppet
+widget reported a screen offset of zero, although its popup frame was visibly
+positioned elsewhere. Using the frame's actual bounds made the pointer hit an
+option instead of the menu container.
+
+Repeated fresh sessions caught one more timing problem. Native popup painting
+briefly changed the shared canvas's backing dimensions from the content size
+to the menu size. Surf used those dimensions for scaling, so the menu could
+move between mouse-down and mouse-up. A mutation observer recorded both sizes
+alternating. The host now keeps the requested content viewport separately and
+uses that stable size for the popup mapping.
+
+A long list then revealed another boundary: Gecko's screen starts at the guest
+canvas, while Surf places that canvas inside the desktop. Adding the host
+offset could put the menu below the real viewport. The host now positions the
+whole surface within the viewport and translates clicks from its displayed
+bounds back to Gecko. A real wheel check confirms that options scroll while
+the underlying page stays still.
+
+The regression goes beyond opening a menu. It checks one `input` followed by
+one `change` on pointer selection, keyboard commit, Escape and outside-click
+cancellation, disabled groups, live option changes, long-list scrolling, and
+removing a select while its menu is open. None of these need a replacement
+HTML menu: the bridge lets Mozilla's implementation do its normal work.
+
+![Native grouped select menu in Surf, with disabled groups and options, alongside correct WebGL 1 and 2 rendering.](./assets/a-browser-inside-a-browser/native-select.png)
+
+## Build a candidate before changing a channel
+
+The release path now gives an artifact an identity before giving it an
+audience. Build provenance records the exact wrapper and engine commits,
+patch hashes, tool versions, and binary hashes. Packaging verifies that
+inventory, retains the provenance on the ISO, and names the candidate by its
+content hash.
+
+Promotion is a separate serialized operation. It checks the expected current
+disc hash, verifies both images, records the validation reference, archives the
+previous pointer, and then changes the channel. Rollback uses the archived
+identity. An older numeric disc version remains a valid rollback target.
+
+The packaging tests include a real ISO build and byte verification, rather
+than only checking that metadata objects look right. They also reject an
+unrecorded compressed engine file: otherwise a loader could prefer bytes that
+were not covered by the supplied provenance.
+
+The first candidate also exposed an upgrade-only crash: its loader reused the
+previous disc's global JavaScript factory with the new WebAssembly binary.
+Fresh installs missed it. The replacement scopes each factory to its own
+bundle; a regression test loads two versions concurrently beside an old one.
+
+The final compiled candidate passes WebGL 1 and 2 in both context-creation
+orders, with JIT enabled and disabled. The orange readback is now an orange
+triangle on the desktop. The same-page disc upgrade passes too, along with
+HTTP, input, resizing, history, dialogs, context menus and child windows.
+Ordinary HTTPS works, and three screenshots of each official WebGL demo show
+the cubes moving; the comparison measures only pixels inside the demo canvas.
+
+The first WebGL candidate passed 98 of 102 assertions; its four failures
+recorded the missing native select bridge. The optimized dropdown candidate
+passes all 138 assertions across the four runtime cases, including the actual
+menu interactions described above. The
+[verification reports](https://github.com/codebutler/pc/blob/eager-cougar/docs/gecko/README.md)
+retain the baseline, rejected candidates, and the final artifact checks.
+
+The tested archive is a candidate prerelease in the downstream fork. The
+packaging workflow publishes an immutable disc for review; promotion remains
+a separate operation. The live disc has not changed, and neither has the
+Mozilla base: bringing the port from 153 to 157 is still the rebase described
+above.
+
+The useful lesson is to preserve independent evidence. Pin the wrapper and
+the engine separately. Compare guest readback with the actual screen. Verify
+that input reached the intended surface before blaming the guest. Then test
+and promote the same bytes. A plausible window and a correct orange pixel in
+memory are both encouraging; neither, by itself, is an orange triangle on the
+desktop.

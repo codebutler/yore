@@ -1,0 +1,92 @@
+scripts/native/external-file-drop.test.ts
+  s_556a238fcd6197::t_db654f5391133d 1-67
+  s_556a238fcd6197::t_9d990e2740e9f1 68-125
+scripts/native/desktop.ts
+  s_556a238fcd6197::t_d027e122dc4969 5,790-798,820,822-823
+  s_556a238fcd6197::t_7e1e8f19792561 777-789
+  s_556a238fcd6197::t_7f8446bb97c4b6 824-825,846
+shell/desktop-runtime.ts
+  s_556a238fcd6197::t_c4530afd66d181 53-58
+sdk/platform/native/skia/ffi.ts
+  s_556a238fcd6197::t_7e1e8f19792561 220-224,313-314,1098-1103,1105
+  s_556a238fcd6197::t_bb294a1eb4c699 1104,1106
+sdk/system/files/internal/file-transfer.ts
+  s_556a238fcd6197::t_d3f6cc1e85a35b 45
+shell/desktop/index.ts
+  s_556a238fcd6197::t_d3f6cc1e85a35b 69,496
+sdk/platform/native/skia/file-drag.h
+  s_556a238fcd6197::t_3e71e52486a0de 1-11
+shell/desktop/surface.ts
+  s_556a238fcd6197::t_d3f6cc1e85a35b 258
+scripts/native/external-file-drop.ts
+  s_556a238fcd6197::t_86ab823791584c 1-66
+  s_556a238fcd6197::t_b1fd23a5f65f6b 67-124
+sdk/platform/native/skia/file-drag.mm
+  s_556a238fcd6197::t_3e71e52486a0de 1,4,7-51,53-65,67-68,72-79,89,93,98,100
+  s_556a238fcd6197::t_6c825e60dd563e 2-3,5-6,52,66,69-71
+  s_556a238fcd6197::t_87faf01061fc93 80-88,90-92,94-97,99,101-145
+shell/file-manager/external-drop.ts
+  s_556a238fcd6197::t_c4530afd66d181 77,223-243,251,259
+  s_556a238fcd6197::t_dabbabd7e6f11b 70-76,78-81,244-250,252-258,260-263
+sdk/system/files/internal/magic.ts
+  s_556a238fcd6197::t_c4530afd66d181 39-42,44-49,51-54,117
+  s_556a238fcd6197::t_10e735e575e106 27-38,55-81,84-116,118-129,131,133-140,142,144-152
+sdk/platform/renderer/skia-renderer.ts
+  s_556a238fcd6197::t_022fd68345ba55 908-927,933-936,942-943,949-964,969-975,983-988,995-997,2799-2801,2901
+  s_556a238fcd6197::t_7e1e8f19792561 2,167,906-907,2897-2900,4619
+  s_556a238fcd6197::t_4fec13ea275ce9 928-932,937-941,944-948,965-968,976-982,989-994,2791-2798,2906-2907,2911
+  s_556a238fcd6197::t_2170d848d980bb 998-1001,1861-1863,1865,2802-2805,2873,2902-2905,2908-2910,2912-2913,4618,4620-4621
+sdk/platform/renderer/desktop-icon-contract.ts
+  s_556a238fcd6197::t_d3f6cc1e85a35b 2,28
+sdk/platform/native/skia/metal.mm
+  s_556a238fcd6197::t_2933db501fa7cb 3,39,187-188,249-252
+  s_556a238fcd6197::t_86ab823791584c 150-160
+  s_556a238fcd6197::t_05500f56ed67e6 349,475-495
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_556a238fcd6197::t_d3f6cc1e85a35b 4801
+  s_556a238fcd6197::t_a8c06a6aad6a11 4916
+blog/2026-10-05-files-crossing-the-window.md
+  s_556a238fcd6197::t_477df919c09c5e 1-108
+docs/native-file-drag.md
+  s_556a238fcd6197::t_495a40697874cf 1-144
+package.json
+  s_556a238fcd6197::t_5ad1ed86049094 23
+scripts/native/build-skia-ffi.mjs
+  s_556a238fcd6197::t_151eac68f28122 36-37,63
+scripts/native/external-file-drop-gpu.test.ts
+  s_556a238fcd6197::t_445f4ca6b32b56 1-178
+scripts/native/external-file-export-gpu.test.ts
+  s_556a238fcd6197::t_0719182cd40636 1-243
+scripts/native/file-drag-input.test.mm
+  s_556a238fcd6197::t_37280ecc6149ec 1-34
+scripts/native/file-drag-receiver.test.mm
+  s_556a238fcd6197::t_933cce58ba0abf 1-36
+scripts/native/file-promise.test.mm
+  s_556a238fcd6197::t_6791758e874aa8 1-57
+scripts/native/file-promise.test.ts
+  s_556a238fcd6197::t_835f91cc1ea525 1-37
+sdk/gui/widget-kernel.ts
+  s_556a238fcd6197::t_f1b30357637d61 465,1209,1776-1782,1871
+sdk/platform/renderer/skia-file-drag.test.ts
+  s_556a238fcd6197::t_12727bfa234cab 13-14,50,582-698
+sdk/platform/renderer/types.ts
+  s_556a238fcd6197::t_d858bafe5c8874 1937-1938,2380
+sdk/system/files/internal/magic-session.test.ts
+  s_556a238fcd6197::t_69dfdfd1dad25c 1-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5a6c0f2b632a07359616ff3ada8be2ec5fa4d94f",
+  "prompts": {},
+  "sessions": {
+    "s_556a238fcd6197": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0f4e4-955a-7682-826e-56de0f0ec6e6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

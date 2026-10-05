@@ -1303,5 +1303,44 @@
     "enginePointer": "candidate-19cd322.json",
     "scope": "Real relay discovery and WebRTC between independent browsers on one host; no cross-NAT claim.",
     "probeSha256": "9858a9060be367a79bdcc6fef6d91acaa2d194064852d67f631dd7770f5fa6b4"
+  },
+  "promotion": {
+    "workflow": "https://github.com/codebutler/pc/actions/runs/37354706224",
+    "verification": "https://github.com/codebutler/pc/pull/1412",
+    "live": {
+      "version": "0cea93bc6d024b6bb5e732dd2b16cd55fa579567a38d72cf426822cff086e02b",
+      "image": {
+        "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/0cea93bc6d024b6bb5e732dd2b16cd55fa579567a38d72cf426822cff086e02b.iso",
+        "bytes": 48300032,
+        "sha256": "0cea93bc6d024b6bb5e732dd2b16cd55fa579567a38d72cf426822cff086e02b"
+      },
+      "validation": {
+        "url": "https://github.com/codebutler/pc/pull/1412",
+        "action": "promote"
+      }
+    },
+    "rollback": {
+      "version": 8,
+      "image": {
+        "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/8.iso",
+        "bytes": 38666240,
+        "sha256": "795a6c3614dadbe658291972b2445ea4a79ce768554e570aa8732830127c2ad3"
+      }
+    },
+    "ordinaryDisc8Upgrade": {
+      "bytes": 48300032,
+      "result": "opened",
+      "sha256": "0cea93bc6d024b6bb5e732dd2b16cd55fa579567a38d72cf426822cff086e02b",
+      "version": "0cea93bc6d024b6bb5e732dd2b16cd55fa579567a38d72cf426822cff086e02b"
+    },
+    "ordinaryFreshInstall": {
+      "bytes": 48300032,
+      "result": {
+        "path": "/Discs/Gecko Engine"
+      },
+      "sha256": "0cea93bc6d024b6bb5e732dd2b16cd55fa579567a38d72cf426822cff086e02b",
+      "version": "0cea93bc6d024b6bb5e732dd2b16cd55fa579567a38d72cf426822cff086e02b"
+    },
+    "pointerOverride": false
   }
 }

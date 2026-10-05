@@ -336,6 +336,14 @@ arrive as page RPCs, while Gecko reaches the publisher's virtual HTTP gateway.
 These were separate identities and processes on one host, so this still does
 not claim that two different NATs can reach each other.
 
+That report became the promotion reference. The release workflow verified the
+candidate and disc 8, saved the old pointer for rollback, and switched the live
+channel to the same candidate bytes. The engine update no longer depends on a
+test-only pointer override.
+An ordinary Surf launch detected disc 8 and offered the update. The updated
+engine rendered the starter site, and both that upgrade and a fresh-profile
+installation produced the exact published ISO hash.
+
 CI caught a final ownership mistake: new renderer modules imported helpers
 from higher layers. The local import gate scanned tracked files, so running it
 before staging had missed those new edges. Moving document generation behind

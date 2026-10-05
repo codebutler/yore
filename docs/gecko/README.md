@@ -12,6 +12,25 @@ The [two-peer verification report](./candidate-19cd322-yorenet-peers.json) adds
 and WebRTC. Publisher and reader use independent browser profiles and distinct
 identities on one host; this is not a cross-NAT traversal test.
 
+## Live channel
+
+[Promotion run 37354706224](https://github.com/codebutler/pc/actions/runs/37354706224)
+published the verified Puter/theme candidate on 2026-10-05. The live ISO is
+`0cea93bc6d024b6bb5e732dd2b16cd55fa579567a38d72cf426822cff086e02b`
+(48,300,032 bytes), with wrapper `19cd3225dc31a3b12178ab05ddfb39b477d24d1a`
+and Puter engine `f08e4aa189eb02015568aea1085dab77a187c330`.
+[Release evidence](https://github.com/codebutler/pc/pull/1412) records the two-peer
+checks and normal installer verification. Disc 8's exact pointer is preserved
+under `history/795a6c3614dadbe658291972b2445ea4a79ce768554e570aa8732830127c2ad3.json`
+for rollback through the same workflow. Earlier candidate sections below retain
+their pre-promotion state as historical evidence.
+
+Post-promotion checks used the ordinary installer with no pointer override:
+both a fresh profile and an existing disc-8 installation received the live
+48,300,032-byte ISO and matched its SHA256. Surf's normal launch offered
+**Update available**, completed the upgrade, and rendered the starter YoreNet
+page with the released engine. Gecko remains opt-in.
+
 ## Source identities
 
 | Component                                   | Revision                                                           |
@@ -531,6 +550,7 @@ Plain `bun test` shares module mocks and global state across files
 and exposed unrelated test contamination; the isolated run covers those same
 tests successfully.
 
-No candidate has been promoted by this work. The live channel is unchanged.
+The initial refresh left the live channel unchanged. The release follow-up
+promoted the Puter/theme candidate described under **Live channel** above.
 The active update target is Puter upstream. The historical verified candidate
 still runs Mozilla 153.0a1; following Puter does not imply a newer Mozilla release.

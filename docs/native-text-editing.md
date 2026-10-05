@@ -3522,3 +3522,35 @@ then reads both exports again, alongside reopening the original document.
 This establishes the shared export/save/storage path, not physical mouse
 acceptance, PDF visual correctness, or Unicode font coverage. The PDF fixture
 is ASCII, and the pre-existing Courier exporter has not been changed.
+
+## Export picker ownership and early-close follow-up
+
+A native regression reproduced an orphaned Export picker after Text quit.
+`runExport` passed the source window to overwrite/error dialogs but omitted it
+from `pickPath`. Passing the same `parent: win` makes the picker a document sheet.
+The native journey now verifies that a fully presented export picker disappears
+on source quit and its pending export resolves without writing. The browser
+journey also resolves on quit with no document/dialog windows left. Full settled
+reference/current screenshots were inspected at
+`/private/tmp/yore-export-owned-{before,after}.png`: navigation tree, toolbar,
+file grid, filename, Cancel and Export controls remain present; presentation
+changes from screen modal to source-owned sheet.
+
+An earlier quit during sheet presentation exposed a separate shared mount race:
+`Window mount ownership became stale`. Widget `whenReady()` precedes completion
+of presentation. The passing journey waits for presentation as its other picker
+steps do; it does not prove early-close correctness. The failure is recorded in
+`/private/tmp/yore-export-close-after.log` and remains required follow-up.
+
+### Early export-sheet cancellation
+
+The early-close reproduction now passes without the 500 ms presentation wait.
+The mount/presentation boundary identifies source retirement with an exact
+`SheetOwnerRetired` value carrying its owner. Dialogs interpret only that
+matching cancellation as Cancel, after mount rollback. A renderer failure or
+aggregate containing cleanup failure remains a rejection. A deterministic
+shared mount test holds presentation pending, disposes the owner, and verifies
+root/registration cleanup, skipped setup, and exact injected failure identity.
+The native test quits with the export sheet still opening in both edit and
+fresh-process reopen phases; the pending export settles and resources reach
+zero. Earlier failure logs above retain provenance, not a current open defect.

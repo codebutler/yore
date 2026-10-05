@@ -303,7 +303,36 @@ if (process.argv[3] === "edit" || process.argv[3] === "reopen") {
         desktop.renderer.screenshot(),
       );
     }
+    const { titleMenuItems } = await import("../../sdk/system/documents.ts");
+    const exportMenu = (await titleMenuItems(win)).find(
+      (item) => "label" in item && item.label === "Export",
+    );
+    assert.ok(exportMenu && "items" in exportMenu && Array.isArray(exportMenu.items));
+    const markdown = exportMenu.items.find((item) => "label" in item && item.label === "Markdown");
+    assert.ok(markdown && "action" in markdown && markdown.action);
+    const pendingExport = Promise.resolve(markdown.action());
+    const deadline = performance.now() + 3000;
+    while (
+      !desktop.owner.windows
+        .windows()
+        .some((candidate) => candidate.label() === "Export as Markdown")
+    ) {
+      assert.ok(performance.now() < deadline, "Export picker did not appear before quit");
+      await Bun.sleep(10);
+    }
+    await desktop.owner.windows
+      .windows()
+      .find((candidate) => candidate.label() === "Export as Markdown")!
+      .whenReady();
     await desktop.owner.runtime.quitApp("text");
+    assert.equal(
+      desktop.owner.windows
+        .windows()
+        .some((candidate) => candidate.label() === "Export as Markdown"),
+      false,
+      "Closing the source document must retire its export picker",
+    );
+    await pendingExport;
     const saved = await files.read(path);
     assert.equal(saved.id, expected.id);
     assert.equal(saved.body, original.replace("Native", "Edited"));

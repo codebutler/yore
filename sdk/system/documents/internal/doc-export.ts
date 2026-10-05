@@ -116,6 +116,7 @@ export async function runExport(win: DocWin, documentCfg: DocumentCfg, formatId:
   // Ask for the destination first so the dialog opens instantly; the
   // (possibly slow) rasterization happens only after the user commits.
   const target = await pickPath({
+    parent: win,
     mode: "save",
     defaultName,
     startPath,

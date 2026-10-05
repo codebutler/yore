@@ -502,3 +502,20 @@ engine, the native journey now exercises the existing Text title-menu actions
 and save picker, checks exact Markdown bytes and PDF text, and reopens both
 exports in a fresh process. This proves a useful application path while leaving
 PDF appearance, Unicode font coverage and physical interaction explicitly open.
+
+
+Export cancellation exposed a real ownership omission: the save picker did not
+receive the document parent used by its overwrite and failure dialogs. Giving
+it that owner lets closing Text retire the fully presented picker and resolve
+the export without writing. Testing an even earlier close exposed another
+problem in shared sheet mounting: widget readiness arrives before presentation
+finishes, and parent retirement can invalidate the mount. That race remains
+open; a passing settled-picker journey does not cover it.
+
+
+The early-close fix gives owner retirement its own typed outcome. It is only
+translated to Cancel for the dialog's exact parent, after mount rollback; a
+presentation failure remains the original error even if its owner also closes.
+The native reproduction now runs without its presentation delay. A held
+presentation in the shared test proves both outcomes and checks that no root,
+registration or setup callback survives cancellation.

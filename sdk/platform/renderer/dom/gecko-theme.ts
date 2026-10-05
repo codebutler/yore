@@ -75,11 +75,11 @@ input[type="color"] { appearance: none; border: 1px solid ${border}; border-radi
     // Mozilla's select actor still supplies page-authored option fonts/colors.
     // These chrome defaults (and selection colors) also update an open popup.
     popupCss: `
-:root { --panel-background: ${color("window")}; --panel-color: ${fg}; --panel-border-color: ${color("accent", 0.55)}; --panel-border-radius: 0px; --panel-padding: 2px 0; --panel-shadow: 2px 2px ${color("accent", 0.2)}; --panel-text-color: ${fg}; --menuitem-hover-background-color: ${color("accent", 0.18)}; --menuitem-hover-text-color: ${fg}; color-scheme: ${mode}; }
-menupopup { appearance: none; font: 14px/18px ${font}; color: var(--panel-text-color); --panel-border-radius: 0px; }
+:root { color-scheme: ${mode}; }
+menulist > menupopup { --panel-background-color: ${color("window")}; --panel-text-color: ${fg}; --panel-border-color: ${color("accent", 0.55)}; --panel-border-radius: 0px; --panel-padding: 2px 0; --panel-box-shadow: 2px 2px ${color("accent", 0.2)}; --panel-box-shadow-margin: 2px; appearance: none; font: 14px/18px ${font}; color: var(--panel-text-color); }
 menuitem, menucaption { appearance: none; border-radius: 0; padding: 3px 8px; min-height: 24px; }
 menuitem[_moz-menuactive="true"] { background-color: ${color("accent", 0.18)}; color: ${fg}; }
-menuitem[disabled="true"] { opacity: .4; }
+menuitem[disabled="true"] { color: ${fg}; opacity: .4; }
 `,
   };
 }

@@ -1,0 +1,19 @@
+docs/native-text-editing.md
+  s_c1201527e7ff56::t_ee546919ad58cb 1977-1994
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6d569555a002015ecc1544ddbf14cb3a6d58b321",
+  "prompts": {},
+  "sessions": {
+    "s_c1201527e7ff56": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a10c7e-6ae5-72d1-877a-841220764c36",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

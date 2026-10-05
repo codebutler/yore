@@ -219,6 +219,12 @@ WebGL 1/2 demonstrations render; successive screenshots show both demo canvases
 animating. Screenshots were visually inspected and attached to the PR with the
 built-in `gh pr edit --attach` feature.
 
+After merging newer window lifecycle and file-handling changes from `main`,
+the disc-8 upgrade and full WebGL-first integration case passed again: **36/36**
+at pc `30541519cb8944f60311a60d643cbb8efc3f56b7`.
+[Post-merge report](candidate-453416e-merged.json). The only merge conflict was
+the test command; both branches' additional regression suites were retained.
+
 An additional clean diagnostic build of the same source also verified pointer
 selection inside an iframe. Source actor tests cover destruction while the
 chrome document is loading and preserving a newer actor's popup.
@@ -393,8 +399,8 @@ require one.
 These tests do not substitute for candidate runtime validation.
 
 The pc integration is in [PR #1398](https://github.com/codebutler/pc/pull/1398).
-After rebasing onto main, lint, formatting, and typecheck pass. The configured
-CI command, `bun run test`, passes 6,492 tests with 24 skips across 733 files.
+After merging main, lint, formatting, and typecheck pass. The configured
+CI command, `bun run test`, passes 6,506 tests with 30 skips across 738 files.
 Plain `bun test` shares module mocks and global state across files
 and exposed unrelated test contamination; the isolated run covers those same
 tests successfully.

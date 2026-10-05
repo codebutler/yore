@@ -1,0 +1,37 @@
+docs/native-text-editing.md
+  s_a6fa0e0a38c9d4::t_cebfed2a3b68a2 3157-3183
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_cebfed2a3b68a2 403-409
+docs/repros/editor-pointer-geometry.mjs
+  s_a6fa0e0a38c9d4::t_6e2465e5849b98 130-132
+  s_a6fa0e0a38c9d4::t_611a7bca4c6ff1 62-64
+  s_a6fa0e0a38c9d4::t_5778b6699db11b 73-77,85-87,89-91,99-110,115-116,119-125
+  s_a6fa0e0a38c9d4::t_079543d97db880 68
+  s_a6fa0e0a38c9d4::t_0728fa6056036a 129,133
+  s_a6fa0e0a38c9d4::t_8eade9cd29e680 1-61,65-67,69-72,78-84,88,92-98,111-114,117-118,126-128,134-140
+sdk/platform/renderer/editor-pointer-hit.ts
+  s_a6fa0e0a38c9d4::t_75df97215d0b3e 18,22-23,31,34,68,71
+  s_a6fa0e0a38c9d4::t_fbaefa171c369a 35-36,42,47-49,53-54,62-66
+  s_a6fa0e0a38c9d4::t_5778b6699db11b 50,55
+sdk/platform/renderer/editor-pointer-hit.test.ts
+  s_a6fa0e0a38c9d4::t_75df97215d0b3e 47-62
+scripts/native/text-editing.test.ts
+  s_a6fa0e0a38c9d4::t_27901bf56e969e 835-837,842-846,848-849,852-858,860-873
+  s_a6fa0e0a38c9d4::t_0728fa6056036a 838-841,847,850-851,859
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "87fb9696a6ad7bdb6a9d6ef83fbf668e1843d2e7",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

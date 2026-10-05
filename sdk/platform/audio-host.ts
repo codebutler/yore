@@ -1,0 +1,30 @@
+import type { SystemToneOptions } from "./audio.ts";
+
+/** Plain audio operations implemented by an output host; no Web Audio graph emulation. */
+export interface PcmOutput {
+  play(sampleRate: number, channels: Float32Array<ArrayBuffer>[]): void;
+  close(): void;
+}
+export interface AudioHost {
+  ensure(): void;
+  setGain(value: number): void;
+  tone(options: SystemToneOptions): void;
+  createPlayer(): PcmOutput;
+  readonly state: "running" | "closed" | null;
+  readonly time: number;
+  readonly sampleRate: number;
+}
+let selected: AudioHost | null = null;
+export function audioHost(): AudioHost | null {
+  return selected;
+}
+export function bindAudioHost(host: AudioHost): () => void {
+  if (selected) throw new Error("Audio host already bound");
+  selected = host;
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    if (selected === host) selected = null;
+  };
+}

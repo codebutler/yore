@@ -69,7 +69,7 @@ export const Dialog = defineService("Dialog", {
     pickColor: method(
       {
         color: t.optional(t.value(Color)),
-        opts: t.optional(t.record({ title: t.optional(t.string) })),
+        opts: t.optional(t.record({ fixed: t.optional(t.bool), title: t.optional(t.string) })),
       },
       t.optional(t.value(Color)),
       "A colour picker starting at color; returns the Color chosen, or null.",
@@ -142,6 +142,23 @@ export const Dialog = defineService("Dialog", {
         docs: '```wren\nimport "system/dialog" for Dialog\nvar due = Dialog.promptDate({"title": "Due Date", "defaultValue": "2003-06-30"})\nif (due != null && due != "") System.print(due.count) //> 10\n```',
       },
     ),
+    dateTimeDialog: method(
+      {
+        options: t.record({
+          value: t.optional(t.string),
+          title: t.optional(t.string),
+          okLabel: t.optional(t.string),
+          cancelLabel: t.optional(t.string),
+          type: t.enum(["date", "time", "datetime-local"]),
+          min: t.optional(t.string),
+          max: t.optional(t.string),
+          step: t.optional(t.string),
+          stepBase: t.optional(t.string),
+        }),
+      },
+      t.optional(t.string),
+      'A themed calendar and editable date/time field. null cancels; "" clears.',
+    ),
     openFile: method(
       {
         opts: t.optional(
@@ -149,6 +166,7 @@ export const Dialog = defineService("Dialog", {
             title: t.optional(t.string),
             folder: t.optional(t.string),
             kinds: t.optional(t.list(t.enum(["note", "image", "music", "movie", "file"]))),
+            fileAccept: t.optional(t.string),
             okLabel: t.optional(t.string),
           }),
         ),
@@ -158,6 +176,21 @@ export const Dialog = defineService("Dialog", {
       {
         docs: '```wren\nimport "system/dialog" for Dialog\nvar path = Dialog.openFile({"title": "Pick a note", "folder": "/Home/Documents", "kinds": ["note"]})\nSystem.print(path == null || path.endsWith(".txt") || true) //> true\n```',
       },
+    ),
+    openFilesDialog: method(
+      {
+        opts: t.optional(
+          t.record({
+            title: t.optional(t.string),
+            folder: t.optional(t.string),
+            kinds: t.optional(t.list(t.enum(["note", "image", "music", "movie", "file"]))),
+            fileAccept: t.optional(t.string),
+            okLabel: t.optional(t.string),
+          }),
+        ),
+      },
+      t.optional(t.list(t.string)),
+      "Choose several files; returns only the paths explicitly selected.",
     ),
     openFolder: method(
       {

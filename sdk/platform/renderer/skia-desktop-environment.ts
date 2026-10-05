@@ -1,3 +1,4 @@
+import { registerWindowPreviews } from "./window-preview.ts";
 import { SkiaDesktopEffects } from "./skia-desktop-effects.ts";
 import { registerDesktopEffects } from "./desktop-effects.ts";
 import type { SkiaEffectMeshBackend } from "./skia-effect-mesh.ts";
@@ -652,6 +653,7 @@ export async function createSkiaDesktopEnvironment(
         target.scale,
       );
       animate =
+        renderer.mirrorsAnimating ||
         !!desktopEffects?.animating ||
         !!effects?.animating ||
         trees.some((tree) => !tree.stopped && tree.visible && tree.painter.animating);
@@ -715,6 +717,7 @@ export async function createSkiaDesktopEnvironment(
     release,
   );
   try {
+    environment.own(registerWindowPreviews(() => !disposed));
     environment.own(
       services.preferences.subscribe(() => {
         const preferences = services.preferences.read();

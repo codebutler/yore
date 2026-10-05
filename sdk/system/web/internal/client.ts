@@ -12,6 +12,7 @@ import { SELF } from "../../yorenet.ts";
 import {
   KIND_INFO,
   KIND_GET,
+  KIND_HEAD,
   KIND_POST,
   PROTOCOL_VERSION,
   REQ_TIMEOUT_MS,
@@ -132,8 +133,15 @@ export async function post(
   pubkey: string,
   path: string,
   body: Record<string, string>,
+  query: Record<string, string> = {},
 ): Promise<WebPageData> {
-  const resp = await sendAndWait(pubkey, { kind: KIND_POST, path, body: body || {} });
+  const resp = await sendAndWait(pubkey, { kind: KIND_POST, path, body: body || {}, query });
   if (!resp.ok) throw new YoreError(`Unable to post to ${path}`, resp.error || "EIO");
+  return resp.data as WebPageData;
+}
+
+export async function head(pubkey: string, path: string): Promise<WebPageData> {
+  const resp = await sendAndWait(pubkey, { kind: KIND_HEAD, path });
+  if (!resp.ok) throw new YoreError(`Unable to load ${path}`, resp.error || "EIO");
   return resp.data as WebPageData;
 }

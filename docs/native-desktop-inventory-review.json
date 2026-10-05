@@ -13,7 +13,7 @@
   },
   "summary": {
     "review": "DOM backend source boundary and retained foundation deltas",
-    "exactAppDeltas": 8,
+    "exactAppDeltas": 10,
     "unexpectedDeltas": 0,
     "migrationTypes": [
       {
@@ -35,6 +35,20 @@
           "beacon",
           "chirp"
         ]
+      },
+      {
+        "type": "shared-speech-failure-reporting",
+        "count": 1,
+        "apps": [
+          "settings-speech"
+        ]
+      },
+      {
+        "type": "terminal-scrollback-search",
+        "count": 1,
+        "apps": [
+          "terminal"
+        ]
       }
     ],
     "provenance": "Frozen 94-app baseline is unchanged. Each exact added/removed dependency and source hash is reviewed; this is not native application acceptance."
@@ -44,7 +58,7 @@
       "id": "epic-1264-dom-css-containment",
       "status": "reviewed",
       "owner": "shared-renderer:source-review",
-      "reason": "DOM peer imports move into sdk/platform/renderer/dom with the same host responsibilities; ScummVM uses a shared calculated length. Cumulative review retains PR #1220 Executor input/teardown and PR #1221 Brush public toolkit type changes against the immutable baseline. No app capability is newly admitted by these path changes. Executor Wallops verification updates seed migration, worker diagnostics, and owned rootless-window disposal/resize without adding a platform dependency or admitting native Executor support.",
+      "reason": "DOM peer imports move into sdk/platform/renderer/dom with the same host responsibilities; ScummVM uses a shared calculated length. Cumulative review retains PR #1220 Executor input/teardown and PR #1221 Brush public toolkit type changes against the immutable baseline. No app capability is newly admitted by these path changes. Executor Wallops verification updates seed migration, worker diagnostics, and owned rootless-window disposal/resize without adding a platform dependency or admitting native Executor support. Native audio #1408 adds exact PCM-player closure on instance teardown and ignores late audio messages; the platform dependency set is unchanged and native Executor application support is not admitted.",
       "apps": [
         {
           "id": "surf",
@@ -53,23 +67,21 @@
             {
               "path": "apps/surf/store.ts",
               "beforeSha256": "bbd7a32ebc225adebddea1630d6ee557939b6d00f89a4434d40594c101aa4d5a",
-              "afterSha256": "2d9e2a0be541d5772f47057f1137e46c39fee87d40a1ac1c21eed13c534d68d3"
+              "afterSha256": "a3a59a25275f6a595c712dd6033c71cbe97c615c6a7a206f976f0cd52f4ab830"
             },
             {
               "path": "apps/surf/view.ts",
               "beforeSha256": "2d1ebc1f0eba8a7a75ae0771cf50dfbf19b6b205345bea56f9edc00230e8c526",
-              "afterSha256": "0cb4028b48701a82ec25ee0581974d251c921f759284363951ca71f4ce193d98"
+              "afterSha256": "ef630474aec1fa3726f0157f10fdbb2347fdfd028cc889c8c4b5bb74a9dbf253"
+            },
+            {
+              "path": "apps/surf/manifest.ts",
+              "beforeSha256": "9612c58e6b8f267b036f225694a561455dbc0215430d90a4877eb4e6e7d2f3be",
+              "afterSha256": "216e07e4f7145a0134c56b2231cad6e0ac7a2c7b47b86fb6c0bb3070de33af70"
             }
           ],
           "evidence": {
             "added": [
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/surf/store.ts",
-                "target": "sdk/platform/renderer/dom/base-styles.ts",
-                "expression": ""
-              },
               {
                 "type": "graph-boundary",
                 "name": "shared source outside the app entry directory",
@@ -80,10 +92,59 @@
             ],
             "removed": [
               {
+                "type": "browser-global-candidate",
+                "name": "document",
+                "path": "apps/surf/view.ts",
+                "target": "",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/surf/gecko-flag.ts",
+                "target": "sdk/system/prefs/app-state.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/surf/store.ts",
+                "target": "sdk/lib/markdown.ts",
+                "expression": ""
+              },
+              {
                 "type": "graph-boundary",
                 "name": "shared source outside the app entry directory",
                 "path": "apps/surf/store.ts",
                 "target": "sdk/platform/renderer/base-styles.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/surf/store.ts",
+                "target": "sdk/system/files.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/surf/view.ts",
+                "target": "sdk/lib/markdown.ts",
+                "expression": ""
+              },
+              {
+                "type": "special-surface-import-available",
+                "name": "WebView",
+                "path": "apps/surf/view.ts",
+                "target": "../../sdk/gui/toolkit.ts",
+                "expression": ""
+              },
+              {
+                "type": "special-surface-use",
+                "name": "WebView",
+                "path": "apps/surf/view.ts",
+                "target": "",
                 "expression": ""
               }
             ]
@@ -92,7 +153,7 @@
             "before": 4,
             "after": 4
           },
-          "reason": "The Gecko history race fix adds persistent tracing through the public chrome debug helper, already loaded transitively by the existing Gecko controller. This adds a direct source dependency but no new host capability or native-app acceptance."
+          "reason": "Surf uses its existing Gecko controller as the sole browser engine. Native toolkit messages replace iframe status documents. Removing the preference module and iframe loaders drops VFS, Markdown, DOM-style, and preference dependencies from the app; Gecko remains an existing browser-only capability, not native-app acceptance."
         },
         {
           "id": "brush",
@@ -170,7 +231,7 @@
             {
               "path": "apps/executor/executor-window.ts",
               "beforeSha256": "dd48432e953448a5f9dfb2fb3fba71887437806cb60f9e95a5a48c1fde8be9d4",
-              "afterSha256": "e39569172262a9cc678ac6aec117139ff40693a88deb77acc073bf4ea8a0db08"
+              "afterSha256": "b97edaf882b4e5390eb7dc173e2f66acd881f9596e3372b06e48ba6822b68b02"
             },
             {
               "path": "apps/executor/executor-worker.ts",
@@ -309,6 +370,83 @@
           "typeOnlyEdges": {
             "before": 7,
             "after": 7
+          }
+        }
+      ]
+    },
+    {
+      "id": "issue-1415-shared-speech",
+      "status": "reviewed",
+      "owner": "shared-speech:source-review",
+      "reason": "Speech Settings reports synthesis/output failures through the existing public notification service on both hosts. No new native application capability is admitted by this import.",
+      "apps": [
+        {
+          "id": "settings-speech",
+          "migrationType": "shared-speech-failure-reporting",
+          "sources": [
+            {
+              "path": "apps/settings-speech/view.ts",
+              "beforeSha256": "50c81204ce73c973b144332ea5830cef4adf32c6e8136f44af38c66c38d28519",
+              "afterSha256": "7fe789a85cce442a8dbb5c825097ebd070acca31d3fc84df2649c3eda48faf67"
+            }
+          ],
+          "evidence": {
+            "added": [
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/settings-speech/view.ts",
+                "target": "sdk/system/notify.ts",
+                "expression": ""
+              }
+            ],
+            "removed": []
+          },
+          "typeOnlyEdges": {
+            "before": 2,
+            "after": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "terminal-scrollback-search",
+      "status": "reviewed",
+      "owner": "terminal:source-review",
+      "reason": "The terminal driver composes a per-tab Find bar using existing public toolkit and signal modules. The two new graph edges are from apps/terminal/find.ts to those existing shared modules. Buffer search remains a renderer capability; this does not admit native Terminal support.",
+      "apps": [
+        {
+          "id": "terminal",
+          "migrationType": "terminal-scrollback-search",
+          "sources": [
+            {
+              "path": "apps/terminal/terminal-window.ts",
+              "beforeSha256": "4e255d7db0beef30b8d03bb1fb2adae128ab4e686f8487553605a91ce1cf2873",
+              "afterSha256": "16b10cbca00a76c687903e4fe5e246e81b7c6cefa148607924009b386880c196"
+            }
+          ],
+          "evidence": {
+            "added": [
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/terminal/find.ts",
+                "target": "sdk/std/signal.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "toolkit export barrel",
+                "path": "apps/terminal/find.ts",
+                "target": "sdk/gui/toolkit.ts",
+                "expression": ""
+              }
+            ],
+            "removed": []
+          },
+          "typeOnlyEdges": {
+            "before": 3,
+            "after": 3
           }
         }
       ]

@@ -497,3 +497,18 @@ function keySample(key: string) {
     consume: () => {},
   };
 }
+
+test("fixed RGB pickers resolve theme swatches and cannot create adaptive pairs", () => {
+  memoryStore();
+  const { environment } = recordingEnvironment();
+  const widget = new ColorPickerPanel({ value: Color.accent, environment, fixed: true });
+  const expected = resolveColorHex(Color.accent, environment);
+  expect(widget.initialValue.toString()).toBe(expected);
+  widget.setSplit(true);
+  expect(widget.isSplit()).toBe(false);
+  for (let i = 0; i <= COLOR_PICKER_PALETTE.length; i++) widget.moveFocus("right");
+  widget.activateFocus();
+  expect(widget.currentValue().toString()).toBe(expected);
+  expect(widget.currentValue().isTheme).toBe(false);
+  expect(widget.currentValue().isAdaptive).toBe(false);
+});

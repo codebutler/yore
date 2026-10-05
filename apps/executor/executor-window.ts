@@ -242,6 +242,7 @@ export function createExecutorDriver(
   let exited = false;
   const cleanups: Dispose[] = [];
   const pcmPlayer = createPcmPlayer();
+  cleanups.push(() => pcmPlayer.close());
 
   type VfsModule = typeof VfsModuleNamespace;
 
@@ -621,7 +622,7 @@ export function createExecutorDriver(
             sabModule?.setBuffer(m.sab);
             break;
           case "audio":
-            pcmPlayer.play(m.sampleRate, m.channels);
+            if (!exited) pcmPlayer.play(m.sampleRate, m.channels);
             break;
           case "scrap-put":
             void copyText(m.text);
@@ -698,6 +699,7 @@ export function createExecutorDriver(
     // Latch `exited` so a late guest-exit message can't re-enter
     // handleGuestExit after we've torn down.
     exited = true;
+    pcmPlayer.close();
     // The app registry removes Executor's Yore windows synchronously, while
     // the worker gets up to three seconds below to flush IDBFS and stop its
     // pthreads.  Stop the rootless compositor before that wait: otherwise its

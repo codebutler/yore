@@ -411,6 +411,7 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "terminal-link") return "terminalLink";
   if (type === "terminal-marks") return "terminalMarks";
   if (type === "terminal-viewport") return "terminalViewport";
+  if (type === "terminal-search") return "terminalSearch";
   if (type === "terminal-key") return "terminalKey";
   if (type === "sheet-selection-change") return "sheetSelectionChange";
   if (type === "sheet-cell-commit") return "sheetCellCommit";
@@ -954,6 +955,13 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("terminal-viewport", handler, phase);
+  }
+
+  onTerminalSearchEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "terminal-search" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("terminal-search", handler, phase);
   }
 
   onTerminalKeyEvent(

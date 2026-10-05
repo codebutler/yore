@@ -86,6 +86,7 @@ export const G1_DEFERRED: readonly string[] = [
   "WidgetNode.onTerminalLinkEvent",
   "WidgetNode.onTerminalMarksEvent",
   "WidgetNode.onTerminalViewportEvent",
+  "WidgetNode.onTerminalSearchEvent",
   "WidgetNode.onTerminalKeyEvent",
   "WidgetNode.onMediaLoadedEvent",
   "WidgetNode.onMediaTimeEvent",

@@ -215,7 +215,7 @@ export async function setup({ pointer, isoUrl, fixture, reverse, nojit, glTrace,
       globalThis.geckoProbeEngine = this;
       globalThis.geckoProbeWheels = [];
       globalThis.geckoProbeCallbacks ??= [];
-      for (const name of ["onPrompt", "onNewWindow", "onContextMenu"]) {
+      for (const name of ["onPrompt", "onPicker", "onNewWindow", "onContextMenu"]) {
         const callback = this.opts[name];
         if (callback)
           this.opts[name] = (...values) => {
@@ -250,8 +250,6 @@ export async function setup({ pointer, isoUrl, fixture, reverse, nojit, glTrace,
     return url;
   };
   instrument(await import(await files.readURL(mount + "/gecko.js")));
-  const { setGeckoEnabled } = await import("../../apps/surf/gecko-flag.ts");
-  setGeckoEnabled(true);
   const { openApp } = await import("../../sdk/system/apps.ts");
   await openApp("surf", { url: "file:///Home/Documents/gecko-probe.html" });
   return true;

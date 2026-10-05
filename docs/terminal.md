@@ -582,6 +582,8 @@ interface SpawnSpec {
   cwd?: string;
   stdin?: Stream; stdout?: Stream; stderr?: Stream;
   pgid?: number;            // join an existing job, else new group
+  stdinIsTty?: boolean;     // independent of stdout redirection
+  terminal?: TerminalIO;    // controlling terminal, independent of stdio
 }
 
 // Every JS builtin is exactly this:
@@ -1096,8 +1098,15 @@ function runWasi(ctx, wasmModule, syncfs /* LazySyncVfs over SAB */): number {
 ```
 
 stdout/stderr are custom `Fd`s whose `fd_write` pushes bytes live onto the
-process Streams; stdin is drained to an in-memory `File` (true streaming stdin
-needs the worker, §15).
+process Streams. The worker uses `BlockingStdin` for streaming input; the
+synchronous test runner uses `BytesStdin`. Pipe/byte input is not reported as a
+terminal, and stream seeks return ESPIPE.
+
+The host intercepts `/dev/tty` in normal path lookup and opens a `TerminalFd`
+backed by the process's inherited terminal endpoint. It is a character device,
+not a VFS record; opening without an endpoint fails with ENXIO. Its input/output
+remain connected to the terminal even when standard streams are redirected.
+Reads, writes and polling cross the same worker futex bridge (§23.13).
 
 **cwd is a guest-side fix, not a preopen trick.** WASI has no process cwd;
 wasi-libc emulates one (`__wasilibc_cwd`, default `"/"`) and absolutizes every
@@ -1313,6 +1322,33 @@ programs* it spawns interactive- and stream-capable from v1, not just filters.
 ---
 
 ## 16. The terminal app
+
+
+**Scrollback Find (shipped).** Each tab has an independent Find bar, opened by
+Cmd+F / Ctrl+Shift+F. Enter/F3 advances, Shift+Enter /
+Shift+F3 goes back, and Escape closes the bar and returns focus to the terminal.
+Navigation wraps and the bar reports the active match count or “No matches”.
+Ctrl+F remains a shell editing key. Queries are literal, case-insensitive, and
+normalized to NFC; the selected match is highlighted with the renderer's native
+selection. Closing clears that selection but retains the tab's query.
+
+`apps/terminal/find.ts` uses the semantic `TerminalSurface.search` action and
+`onSearchChange` event; it has no DOM or vendor access. Both renderers use the
+shared `ScrollbackSearch` controller over their parsed cell buffers, including
+retained history and the active alternate screen. Soft wraps join into logical
+lines; hard newlines stay separate. UTF-16 search offsets map back to physical
+cells, preserving wide and combining characters. No raw-output shadow log is
+kept, so cursor erasure and escape sequences cannot create phantom matches.
+
+Searches debounce typing/output, yield between small scan batches, and discard
+cancelled results. Resize and parsed output invalidate the results. Refreshing
+matches does not force the viewport to the active match; explicit navigation
+does. Ghostty enables its existing `preserveScrollOnWrite` option. The source
+bridge now exposes wrapped history rows/full graphemes and absolute-buffer
+programmatic selections; these generic fixes live in `codebutler/ghostty-web`.
+The engine commit and WASM are unchanged. Search covers the retained 2,000-row
+history, not output already evicted from the terminal. There is no regex mode
+or all-match decoration layer in this change.
 
 An **sdk/gui toolkit app** (`apps/terminal/`, all-TypeScript — ported off the
 classic template.html/style.css path), factory pattern, shadow-DOM isolated.
@@ -1670,12 +1706,31 @@ both artifacts remain offline/COEP-safe. Full pins and rebuild instructions:
 `vendor/ghostty/SOURCE.md`.
 
 The browser bridge is pinned to `codebutler/ghostty-web` at
-`d04d6f861014d989cb6280e660fb8a272a89053d`, based on the native C API work in
+`1a1f10df9c9b63bc414ce9572a790b5d78f9417f`, based on the native C API work in
 `diegosouzapw/ghostty-web`. It retains the xterm-like Terminal/FitAddon API,
 but consumes the real upstream constructor, aligned WASM allocator,
 render-state/grid APIs, and MODE get/set options. Callback trampolines route
 terminal replies back to `onData`, including DA/DSR and graphics queries.
 Host URL dispatch is a source-level hook, replacing the old npm dist patch.
+
+**The default Ghostty terminal uses the shared UI scrollbar.** Its platform
+wrapper supplies `ScrollbackViewport`, a native scroll container styled by the
+same scrollbar sheet as other toolkit controls. A sticky terminal surface and
+a virtual history extent map native `scrollTop` to Ghostty's bottom-relative
+viewport; output and programmatic navigation synchronize the thumb back to the
+engine. The stable gutter is excluded from cell fitting. No scrollbar colors,
+arrow graphics, thumb geometry, or drag behavior are duplicated in the wrapper.
+The source bridge's generic `scrollbar: false` option disables its own canvas
+bar and hit testing while keeping wheel input and scrolling APIs active.
+Mouse reporting listeners attach only to the terminal surface, so native bar
+clicks are never sent to applications. Hidden tabs skip fitting until visible,
+and rehosting moves the existing scroller and input surface together.
+
+`scripts/e2e/terminal-scrollbars.js` checks the shared skin, range updates,
+native/programmatic scroll, wheel and application mouse reporting, alternate
+screens, resize, hidden tabs, rehosting, history erase, and Kitty's last column.
+For visual/pointer checks launch agent-browser with `--hide-scrollbars false`;
+its default hides native scrollbar chrome and invalidates this comparison.
 
 **Kitty graphics now has a complete data path for still images.** Upstream
 exposes image bytes and placement geometry, but still gates graphics off on
@@ -2569,3 +2624,161 @@ pubkey string handed to the validator, quoted with its length and validity, so
 a malformed key is identifiable from a log line instead of a guess. The roster
 sweeps stale entries after 45s, which is precisely why after-the-fact
 inspection could not explain the original report.
+
+### 23.12 Images in the shell — `viu` (✅ shipped)
+
+Both ash and the JavaScript shell mount the real **viu 1.6.1** command at
+`/bin/viu`. Its Rust WASI binary lives in `vendor/viu/`, built from exact
+`codebutler/viu` and `codebutler/viuer` source commits. No npm package, GLib,
+ImageMagick, JavaScript image decoder, or custom image-viewer command is used.
+
+```sh
+viu /Home/Documents/photo.jpg
+viu -w 32 /Home/Documents/photo.png
+cat /Home/Documents/photo.webp | viu -
+viu -b -w 32 /Home/Documents/photo.png
+viu -s /Home/Documents/animation.gif
+```
+
+`-w` and `-h` set dimensions in terminal cells; omit them to fit the current
+terminal size. `-b` forces block-character output. `-s` selects one GIF frame.
+PNG, JPEG, GIF, WebP, BMP, ICO, PNM, TGA, TIFF, and QOI decoders are compiled in;
+SVG, AVIF, OpenEXR, and HDR are not. Static images are verified; GIF playback
+is outside this integration's guarantees.
+
+The Terminal app supplies `TERM_PROGRAM=ghostty` or `xterm.js` and
+`COLORTERM=truecolor` through session options. Both shell backends pass that
+identity and current `COLUMNS`/`LINES` to spawned commands. Existing full-screen
+TUIs retain their live winsize bridge instead of receiving fixed dimensions.
+The generic WASI viuer port uses the advertised terminal identity: Ghostty
+receives direct Kitty transfers (`t=d`), and xterm receives colored blocks.
+No file/shared-memory transport or terminal probing is needed. Small images
+correctly end their first and only transfer chunk with `m=0`; `q=2` suppresses
+unsolicited acknowledgments. These fixes live in the reusable viuer fork.
+
+The CLI runs in the existing WASI worker, reads the normal VFS or stdin, and
+honors `PWD` for relative paths. It adds no app-specific host imports. Rebuild
+and update instructions, exact pins, and licenses are in
+[`vendor/viu/README.md`](../vendor/viu/README.md) and generated `SOURCE.md`.
+Runtime coverage lives in `viu-wasi.test.ts`; the browser fixture
+`scripts/e2e/terminal-images.js` checks both shells, actual rendered pixels,
+pipes, fallback, resized dimensions, and errors through real WASI workers.
+
+### 23.13 BusyBox applets enabled by default (✅ shipped)
+
+The applet build now starts with upstream defaults, enables every applet found
+in upstream's generated table, and removes only explicit entries in
+`vendor/busybox/exclusions.json`. Every exclusion records the missing capability
+or observed runtime failure. `configure.py` validates the resolved Kconfig
+against that policy; `busybox.config` records the result. `applets.json` is
+generated from the compiled table. The separate ash build retains its existing
+shell-only configuration and process bridge.
+
+The approximately 651 KB applet binary provides 160 applets plus `busybox`,
+adding 96 names beyond the previous BusyBox/uutils inventory. Examples include
+`find`, `diff`, `cmp`, `tar`, gzip/bzip2/lzop tools, XZ/LZMA decoders, `unzip`,
+`less`, `more`, `tree`, `stat`, `du`, `bc`, and `dc`. The latest audit also enables
+`volname`, `blkid`, read-only `fdisk`, `mkfs.vfat`/`mkdosfs`, `mkfs.ext2`/`mke2fs`,
+`mkfs.minix`, `fsck.minix`, `tune2fs`, `readprofile`, `reformime`, `sync`,
+`dpkg-deb`, and `rpm2cpio`. uutils retains precedence
+for overlapping commands. `busybox --list` shows the compiled inventory.
+
+Tests must check real behavior, not compilation alone. Buffered/file stdin now
+reports a non-terminal descriptor; the worker receives `stdinIsTty` separately
+from stdout's `tty` flag. Both ash and the JS shell preserve this distinction
+through pipelines and redirects, allowing decompressors to consume piped data.
+Stream seeks report ESPIPE so archive readers can fall back to sequential reads.
+Pagers, `hexedit`, and interactive calculators join vi/vim's raw-input handling.
+The process context carries a separate inherited `TerminalIO` endpoint. The WASI
+host opens `/dev/tty` as a character device with read/write rights and ESPIPE for
+seeks; no fake VFS file is created. A process without a controlling terminal
+gets ENXIO. `READ_TTY`, `WRITE_TTY`, and `POLL_TTY` futex operations carry its I/O
+independently of stdin/stdout; terminal stdin shares read-ahead with `/dev/tty`.
+Both shells preserve the endpoint through pipelines, redirects and child
+commands, and route shell `/dev/tty` redirects to the same endpoint. BusyBox's
+`yore.poll_fd` bridge checks opened terminal descriptors. Unmodified pagers now
+work with filenames, `cat file | less`, and `less < file`. This is terminal I/O
+support, not a complete POSIX termios/session/process-group implementation.
+`ed` uses the symbolic `O_RDONLY` flag. Vectored writes share the socket bridge,
+so stdio-buffered network requests are transmitted correctly.
+
+Sequential child execution uses a generic `yore.run_command` import. It receives
+argv/environment pointer vectors and cwd, resolves the packaged `/bin` command
+through PATH, and runs a fresh WASM instance in the same worker. The child gets
+a copied descriptor table referencing the same open streams/files, so redirection,
+read offsets and `/dev/tty` work without draining or copying stdin. The parent
+resumes on child exit; terminating the worker cancels the entire execution stack.
+BusyBox's common `spawn_and_wait` is adapted at link time and `execvp` uses the
+same operation followed by `_Exit`; xargs/find/env sources remain unmodified.
+Launch failures use negative WASI errno values, distinct from child exit codes.
+This enables sequential `xargs`, both forms of `find -exec`, and `env` command
+execution. `YORE_DEBUG_COMMANDS=1` traces command/descriptor and syscall activity.
+
+`envdir` uses the same runner after loading environment variables from files.
+Its directory restoration uses generic `fchdir()` compatibility: the host's
+`yore.fd_path(fd, buffer, capacity)` returns an open directory's UTF-8 path with
+a terminating NUL (return value excludes the NUL), or negative WASI errno for
+invalid descriptors, non-directories, invalid memory or insufficient capacity.
+The C adapter grows its buffer as needed and calls libc's `chdir()` to update
+cwd. These descriptors remain path-backed across rename/removal. `cryptpw`
+uses upstream's built-in hashing algorithms with argument/stdin input; specify
+`-m sha512` to override its upstream DES default. `mkpasswd` remains excluded
+because hidden password prompting needs termios echo control and alarm support.
+Neither applet needs source changes or fork.
+
+The archive decoder boundary is also adapted at link time. `wasi_archive.c`
+runs the upstream decoder synchronously into at most 64 MiB, checks errors,
+then calls `yore.fd_replace(fd, bytes, length)` to replace the input with a
+copied, non-seekable byte stream. Preserving ESPIPE matters: an ar reader must
+not seek into decoded tar bytes using offsets from the compressed container.
+This supports tar gzip/bzip2/XZ/LZMA reading and Debian/RPM extraction without
+fork or temporary VFS files. Larger inputs can use separate streaming decoders;
+compressed tar creation and external filtering still require separate pipelines.
+
+Image commands use ordinary files and truthful failed device probes. `fdisk`
+is built read-only because its write path requires a kernel partition reread.
+The C compatibility layer parses mount-table files and moves a preopen to a
+spare descriptor when `dup2` would overwrite it, registering the new capability
+with libc so absolute paths keep working. `mkfs.minix -c` fails explicitly at
+the unsupported alarm call; ordinary formatting, file-based bad-block lists,
+and noninteractive checking/repair work. `reformime -x` extracts MIME content;
+its subprocess-filter mode remains unavailable. `readprofile` requires a supplied
+profile file. These do not create Linux devices or connect the shell to Linux.
+
+The VFS adapter now preserves real `modifiedAt` values through the stat wire
+format. The host writes a correct Preview 1 filestat (timestamp offsets
+40/48/56), enabling `find -mtime`, `-mmin`, `-newer`, and meaningful modification
+dates in `stat`/`ls`. Backings without timestamps retain zero; access/change times
+and explicit timestamp setters remain unsupported. `SYNC` (futex operation 31)
+awaits the backing's pending commits. `yore.sync`, WASI `fd_sync`/`fd_datasync`,
+`sync`, and `fsync` use it. The live adapter tracks its pending VFS
+transactions, and in-memory writes commit immediately. Missing sync support
+fails explicitly rather than reporting a completed flush. The optional
+`sync -d/-f` group is disabled because upstream ignores `syncfs` errors;
+`fsync -d FILE` remains available. Range reads slice the backing Blob before
+materializing bytes; writes/truncates compose Blob slices instead of copying
+the entire file into JavaScript memory for each small operation. This keeps
+large-file range access avoid whole-buffer copies. Each write still commits
+a VFS record, so sector-by-sector FAT formatting can take minutes on IndexedDB.
+
+Standard WASI `path_rename` now reaches `SyncVfs.move` through the existing MOVE
+futex operation and shell VFS adapter. Both uutils and BusyBox `mv` work, as does
+patch's temporary-file replacement. The adapter checks destination type, empty
+directories, parent existence and directory cycles before the VFS's move; the
+backing preserves its file identity and performs the namespace update. Rename
+across different preopen backings reports EXDEV. File descriptors still use paths
+for regular-file access; full POSIX open-inode lifetime across replacement/unlink
+is not implemented by this host.
+
+Remaining gaps: no fork, asynchronous child process API, `xargs -P`, arbitrary
+executable files or nested `sh -c` through the new command import. The interactive
+shell retains its separate shell/process bridge. Linux kernel, device, account
+and process-administration interfaces do not exist. VFS metadata has useful
+sizes/types/modification times, but not POSIX ownership/permissions, access/change
+times or allocation counts: use `du -b`; unsupported find predicates remain off.
+Creating compressed tar files still uses separate pipeline stages. `wget`
+handles HTTP/FTP; use curl for verified HTTPS.
+
+See `vendor/busybox/README.md` and `SOURCE.md` for source-only rebuild/update
+instructions. Regression coverage is in `busybox-applets.test.ts` and the real
+browser fixture `scripts/e2e/terminal-busybox.js`.

@@ -164,6 +164,7 @@
           "exports": [
             "TOPIC_AUDIO",
             "audioProp",
+            "restoreAudioPreferences",
             "getMasterVolume",
             "isMuted",
             "setMasterVolume",
@@ -396,7 +397,7 @@
         {
           "path": "sdk/system/kernel.ts",
           "title": "kernel",
-          "blurb": "Kernel — the process service (§8 of docs/terminal.md).",
+          "blurb": "",
           "exports": ["createKernel"]
         },
         {
@@ -523,7 +524,7 @@
         {
           "path": "sdk/system/speech.ts",
           "title": "speech",
-          "blurb": "System text-to-speech service — any app can speak.",
+          "blurb": "",
           "exports": [
             "preferredEngine",
             "setPreferredEngine",
@@ -609,7 +610,8 @@
             "hostnameFor",
             "fetchInfo",
             "fetchPage",
-            "fetchPost"
+            "fetchPost",
+            "fetchHead"
           ]
         },
         {
@@ -749,16 +751,8 @@
         {
           "path": "sdk/lib/markdown.ts",
           "title": "markdown",
-          "blurb": "Markdown → HTML rendering, shared by Surf (file viewer) and Text (live preview panel).",
-          "exports": [
-            "escapeHtml",
-            "mdToHtml",
-            "MARKDOWN_CSS",
-            "ARTICLE_CSS",
-            "wrapMarkdownHtml",
-            "isHtmlPath",
-            "wrapPageDoc"
-          ]
+          "blurb": "Public document-rendering API; HTML/CSS generation belongs to the DOM renderer.",
+          "exports": []
         },
         {
           "path": "sdk/lib/sh.ts",
@@ -922,7 +916,13 @@
           "path": "shell/screensaver-runner.ts",
           "title": "screensaver-runner",
           "blurb": "",
-          "exports": ["isSaverActive", "isInputShielded", "runSaver", "stopSaver"]
+          "exports": [
+            "isSaverActive",
+            "isInputShielded",
+            "runSaver",
+            "stopSaver",
+            "disposeScreensaverRunner"
+          ]
         },
         {
           "path": "shell/startup.ts",
@@ -2127,7 +2127,7 @@
         {
           "path": "sdk/lib/sh/internal/exec.ts",
           "title": "exec",
-          "blurb": "the executor (§10.5–10.6 of docs/terminal.md).",
+          "blurb": "",
           "exports": ["makeScope", "exec"]
         },
         {
@@ -2224,7 +2224,16 @@
           "path": "sdk/system/web/internal/client.ts",
           "title": "client",
           "blurb": "Net-web client.",
-          "exports": ["start", "stop", "evictForPubkey", "resolvePeer", "info", "get", "post"]
+          "exports": [
+            "start",
+            "stop",
+            "evictForPubkey",
+            "resolvePeer",
+            "info",
+            "get",
+            "post",
+            "head"
+          ]
         },
         {
           "path": "sdk/system/web/internal/db.ts",
@@ -2269,7 +2278,7 @@
         {
           "path": "sdk/system/web/internal/local-gateway.ts",
           "title": "local-gateway",
-          "blurb": "serve VFS content at http://local.<zone>/<vfs-path> for Surf's Gecko mode (#875).",
+          "blurb": "serve VFS content at http://local.<zone>/<vfs-path> for Surf.",
           "exports": ["serveLocalFileRequest"]
         },
         {
@@ -2287,7 +2296,13 @@
           "path": "sdk/system/web/internal/proxy.ts",
           "title": "proxy",
           "blurb": "Server's HTTP plugin: guest HTTP ↔ net-web webReq.",
-          "exports": ["setSelfKeyForTests", "setNetWebForTests", "handleConnection", "listDnsNames"]
+          "exports": [
+            "setSelfKeyForTests",
+            "setDocumentRendererForTests",
+            "setNetWebForTests",
+            "handleConnection",
+            "listDnsNames"
+          ]
         },
         {
           "path": "sdk/system/web/internal/proxy-http.ts",
@@ -3201,6 +3216,12 @@
           "exports": ["createGeckoController"]
         },
         {
+          "path": "sdk/lib/gecko/pickers.ts",
+          "title": "pickers",
+          "blurb": "The embedding asks for a selection; Yore's standard dialogs own the UI.",
+          "exports": ["handlePicker"]
+        },
+        {
           "path": "sdk/lib/gecko/poller.ts",
           "title": "poller",
           "blurb": "Public facade for the same location state used by the renderer's Gecko adapter.",
@@ -3258,7 +3279,7 @@
         {
           "path": "sdk/lib/sh/internal/ash/sh-session.ts",
           "title": "sh-session",
-          "blurb": "the ash (sh.wasm) session backend (M2/M2b/M2c).",
+          "blurb": "",
           "exports": ["openShSession"]
         },
         {
@@ -3294,7 +3315,7 @@
         {
           "path": "sdk/lib/toy-shell/internal/types.ts",
           "title": "types",
-          "blurb": "Type-only declarations for the toy-shell frame (sdk/lib/toy-shell.ts) and the shared shape of each toy game's `./game…",
+          "blurb": "",
           "exports": []
         }
       ]
@@ -3448,7 +3469,7 @@
         {
           "path": "sdk/system/audio/internal/system-sounds.ts",
           "title": "system-sounds",
-          "blurb": "OS-level system sounds (login, logout) synthesized via Tone.js — no audio files.",
+          "blurb": "",
           "exports": ["loginChime", "logoutChime"]
         }
       ]
@@ -3662,11 +3683,30 @@
       "label": "sdk/system/dialog/internal",
       "modules": [
         {
+          "path": "sdk/system/dialog/internal/date-picker.ts",
+          "title": "date-picker",
+          "blurb": "",
+          "exports": ["dateTimeDialog"]
+        },
+        {
+          "path": "sdk/system/dialog/internal/date-value.ts",
+          "title": "date-value",
+          "blurb": "HTML date/time values use a timezone-free numeric domain.",
+          "exports": ["parseDateValue", "dateValueError", "dateString"]
+        },
+        {
+          "path": "sdk/system/dialog/internal/file-accept.ts",
+          "title": "file-accept",
+          "blurb": "",
+          "exports": ["acceptsFile"]
+        },
+        {
           "path": "sdk/system/dialog/internal/file-picker.ts",
           "title": "file-picker",
           "blurb": "The desktop's file pickers: choose a file to open, or where to save one.",
           "exports": [
             "openFileDialog",
+            "openFilesDialog",
             "saveFileDialog",
             "openFolderDialog",
             "pickPath",
@@ -4064,6 +4104,7 @@
           "title": "coreutils",
           "blurb": "load the vendored wasm multicall binaries and expose them as the kernel's wasiRunner (§14 of docs/terminal.md).",
           "exports": [
+            "loadViu",
             "loadCoreutils",
             "loadBusybox",
             "loadFile",
@@ -4080,7 +4121,7 @@
           "path": "sdk/system/kernel/internal/wasi/host.ts",
           "title": "host",
           "blurb": "the WASI host (§13.3 of docs/terminal.md).",
-          "exports": ["BytesStdin", "BlockingStdin", "BlockingStdout", "runWasi"]
+          "exports": ["BytesStdin", "BlockingStdin", "BlockingStdout", "TerminalFd", "runWasi"]
         },
         {
           "path": "sdk/system/kernel/internal/wasi/net-backend.ts",
@@ -4593,6 +4634,24 @@
           "title": "chunk",
           "blurb": "Split long text into speakable chunks.",
           "exports": ["splitSpeechChunks"]
+        },
+        {
+          "path": "sdk/system/speech/internal/lifetime.ts",
+          "title": "lifetime",
+          "blurb": "A desktop session awaits only its voices and their pending disposal.",
+          "exports": ["ownVoice", "beginSpeechSession"]
+        },
+        {
+          "path": "sdk/system/speech/internal/playback.ts",
+          "title": "playback",
+          "blurb": "",
+          "exports": ["createSpeechPlayback"]
+        },
+        {
+          "path": "sdk/system/speech/internal/synthesis.ts",
+          "title": "synthesis",
+          "blurb": "One lazy synthesis worker per voice.",
+          "exports": ["createSynthesis"]
         }
       ]
     },
@@ -4629,6 +4688,12 @@
           "title": "macintalk",
           "blurb": "MacinTalk 3 voice engine — the REAL classic-Mac novelty voices (Zarvox, Trinoids, Cellos, Pipe Organ, …, PlainTalk 1.…",
           "exports": []
+        },
+        {
+          "path": "sdk/system/speech/internal/voices/macintalk-render.ts",
+          "title": "macintalk-render",
+          "blurb": "MacinTalk processor, called only inside the shared synthesis worker.",
+          "exports": ["renderMacinTalk"]
         },
         {
           "path": "sdk/system/speech/internal/voices/pico.ts",
@@ -5097,6 +5162,12 @@
           ]
         },
         {
+          "path": "sdk/system/web/document.ts",
+          "title": "document",
+          "blurb": "The published representation of a site.",
+          "exports": []
+        },
+        {
           "path": "sdk/system/web/protocol.ts",
           "title": "protocol",
           "blurb": "Wire protocol for the net-web subsystem — the in-world web.",
@@ -5108,6 +5179,7 @@
             "ACT_RESP",
             "PROTOCOL_VERSION",
             "KIND_INFO",
+            "KIND_HEAD",
             "KIND_GET",
             "KIND_POST",
             "MAX_BYTES",

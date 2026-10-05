@@ -225,14 +225,131 @@ The first WebGL candidate passed 98 of 102 assertions; its four failures
 recorded the missing native select bridge. The optimized dropdown candidate
 passes all 138 assertions across the four runtime cases, including the actual
 menu interactions described above. The
-[verification reports](https://github.com/codebutler/pc/blob/eager-cougar/docs/gecko/README.md)
+[verification reports](https://github.com/codebutler/pc/blob/main/docs/gecko/README.md)
 retain the baseline, rejected candidates, and the final artifact checks.
 
 The tested archive is a candidate prerelease in the downstream fork. The
 packaging workflow publishes an immutable disc for review; promotion remains
-a separate operation. The live disc has not changed, and neither has the
-Mozilla base: bringing the port from 153 to 157 is still the rebase described
-above.
+a separate operation. The refresh merged with the live disc unchanged. The
+update target then narrowed to Puter's maintained port, including its newest
+engine commits, rather than a direct Mozilla rebase. The Mozilla 157 trial
+above remains useful research, but it is no longer the next step.
+
+There was another small trap in the word "upstream." Our wrapper already
+contained Puter's latest wrapper commit, while Puter's engine repository was
+four commits ahead of the engine pin in both wrappers. Those commits added
+single-threaded scheduling and JIT garbage-collection fixes. Following the
+engine required replaying the community patches, even though we kept the
+existing threaded build configuration.
+
+The conflicts were meaningful. Puter's new traced script pool prevents a
+compacting collection from leaving compiled code with an obsolete script
+pointer. The community JIT also shares compiled bodies between scripts, so
+those bodies must recover the actual running script from the rooted callee.
+The combined patch keeps both paths. It also carries Puter's compile-time GC
+suppression across the community compiler's split helper functions, while
+retaining the tested stack calibration and interpreter fallback. Thirteen
+patches apply and reverse cleanly against the new pin. The optimized engine
+and wrapper now build successfully, and the published candidate passes both
+WebGL creation orders with JIT enabled and disabled.
+
+The next seam was appearance. Once HTML dropdowns worked, their generic browser
+styling stood out against the desktop. Surf can supply Gecko's user-agent
+stylesheet from the same palette that draws YoreUI. That makes the selected
+accent a live input: change it on the desktop and existing form controls can
+restyle without replacing their DOM or losing a selection. A site's own CSS
+still has the author cascade above those defaults.
+
+There was a smaller version of the same boundary inside dropdowns. Their menu
+is a privileged chrome document, while the select element belongs to the page.
+Both need the theme. Native listbox selection adds another wrinkle: Gecko's
+accessibility rules use protected system colors. Supplying those system colors
+is cleaner than defeating the rules with another important declaration. The
+wrapper now accepts generic theme styles and selection colors; Yore-specific
+fonts, surfaces, and accents stay in the host renderer.
+
+Two small CSS choices mattered more than expected. Putting the dropdown arrow
+on the select background made Mozilla disable page-authored option styling.
+Moving it to the native picker icon preserved the arrow and the site's colors.
+The popup also kept its system font until matched-rule inspection exposed a
+more specific native font reset. A sufficiently specific default fixed that
+without overriding the site's inline font choices.
+
+The compiled candidate now follows light blue, light green, and dark purple
+themes in existing pages, iframes, and shadow roots. An open menu follows an
+accent change too. Browser checks preserve focused text, selection, native
+checkbox state, and form submission; the deliberately pink authored field and
+option remain pink. The [follow-up PR](https://github.com/codebutler/pc/pull/1401)
+records the exact candidate and its verification reports. This themes existing
+controls; date, file, and color picker UI bridges remain separate work.
+
+![Native form controls and an open dropdown following the dark green desktop accent; the pink option retains its page-authored style.](./assets/a-browser-inside-a-browser/forms-dark-green.png)
+
+## One site, two document pipelines
+
+The next comparison started with the same published YoreNet site in both Surf
+engines. The iframe showed a formatted heading, a table, and Yore fonts. Gecko
+showed Markdown punctuation. The gateway had successfully fetched the page;
+it was serving Markdown as HTML. The iframe browser had quietly owned a piece
+of the publishing pipeline all along.
+
+Moving that conversion to the publisher gave the protocol a clearer contract.
+Wren executes there, Markdown becomes a complete HTML document there, and both
+readers receive that document. Complete authored HTML keeps its own structure.
+Protocol v2 makes the change explicit, with no compatibility negotiation.
+
+There were two other differences hiding behind the heading. Explicit
+`yore://` links failed in Gecko, while relative links worked. And page JavaScript
+ran in Gecko even though the iframe's sandbox prohibited it. The gateway now
+adapts explicit links and actions to HTTP redirects, and both readers apply
+the same script-free policy. Wren forms still execute on the publisher.
+
+GET forms exposed a small but consequential URL rule. A browser replaces the
+action's query with the submitted fields. Encoding the destination in a query
+parameter would therefore lose it. The bridge keeps its destination in the
+path and uses a 307 redirect so POST bodies survive too. HEAD needed its own
+protocol operation: rendering a page to discard its body could still increment
+the page's Wren counter.
+
+The shared document also needs shared reader defaults. The form stylesheet now
+has one source, installed at Gecko's user-agent origin and in an early CSS layer
+for the iframe. Both follow the current accent without replacing focused
+controls. Bundled fonts travel through a reserved gateway route; authored pink
+fields and complete HTML documents retain their styles.
+
+![The same published YoreNet document rendered by Gecko, using the reader's dark green theme.](./assets/a-browser-inside-a-browser/yorenet-dark-green.png)
+
+The browser probe publishes real VFS pages and opens them through the normal
+SELF request path in each engine. It compares fonts, colors, padding, forms,
+links, sandbox behavior, and live theme changes. The engines still have slightly
+different intrinsic control sizes and font rasterization. And this is local
+publishing evidence: the relay session did not discover a second machine, so
+cross-machine connectivity remains a separate verification step.
+
+The release follow-up did find another peer with real network probes enabled.
+Two independent browser profiles discovered each other through the public
+signaling relays and established WebRTC. Only the publisher contained the test
+pages; the reader opened them through both engines. All 98 checks passed,
+including remote forms, HEAD, native dropdowns, and live accent changes.
+The web server's own request log supplied the useful evidence: iframe requests
+arrive as page RPCs, while Gecko reaches the publisher's virtual HTTP gateway.
+These were separate identities and processes on one host, so this still does
+not claim that two different NATs can reach each other.
+
+That report became the promotion reference. The release workflow verified the
+candidate and disc 8, saved the old pointer for rollback, and switched the live
+channel to the same candidate bytes. The engine update no longer depends on a
+test-only pointer override.
+An ordinary Surf launch detected disc 8 and offered the update. The updated
+engine rendered the starter site, and both that upgrade and a fresh-profile
+installation produced the exact published ISO hash.
+
+CI caught a final ownership mistake: new renderer modules imported helpers
+from higher layers. The local import gate scanned tracked files, so running it
+before staging had missed those new edges. Moving document generation behind
+the public Markdown facade fixed the dependency direction. Surf's exact
+dependency inventory also needed its new adapter recorded. The corrected check
+runs with every new file staged; a green result only covers what the gate sees.
 
 The useful lesson is to preserve independent evidence. Pin the wrapper and
 the engine separately. Compare guest readback with the actual screen. Verify
@@ -240,3 +357,73 @@ that input reached the intended surface before blaming the guest. Then test
 and promote the same bytes. A plausible window and a correct orange pixel in
 memory are both encouraging; neither, by itself, is an orange triangle on the
 desktop.
+
+## Removing the other browser
+
+Once the updated engine and shared YoreNet document pipeline were working,
+keeping the iframe browser meant maintaining two answers to every navigation,
+form, and theme question. The next change makes Gecko Surf's only engine.
+The preference, flag page, iframe loader, manual form dispatch, and iframe-only
+theme adapter all go away. Spin still has its editor preview; that is a separate
+use of the shared WebView widget.
+
+There was a smaller browser hiding inside the fallback: Surf used iframe HTML
+for its start page and connection errors too. Those screens are now ordinary
+YoreUI widgets. They inherit the selected palette, need no engine download, and
+remain distinct from Gecko's session history. Back dismisses a failed-address
+screen before stepping through real documents, preserving the engine's page
+state.
+
+Local Markdown needed attention after that split. Its old wrapper asked for
+fonts through application-relative paths. The local HTTP gateway now serves the
+same bundled-font routes as published documents, and wrapped local pages carry
+their file titles. An early font assertion ran before the font stylesheet had
+arrived: `document.fonts.status === "loaded"` can describe an empty font set.
+Waiting for the actual Cairo and Workbench faces made that check meaningful.
+
+First-use testing found another gap: cancelling installation left Reload with
+nothing to retry, because the engine remembered the requested URL only after
+boot succeeded. Remembering it before boot makes the retry possible without
+reinstating a fallback renderer. These are the paths that an opt-in experiment
+can avoid, but a default browser needs to handle.
+
+
+## The missing pieces of a form
+
+Once Gecko was the only browser, the empty date field was difficult to ignore.
+It was not just a missing calendar button. The windowless embedding had never
+installed the actor that builds Gecko's date editor. The file and color inputs
+had different omissions: they needed native picker services to ask the host for
+a selection.
+
+The new bridge keeps the input elements inside Gecko. A selected file becomes a
+real DOM `File` in the requesting page's realm, with its bytes, MIME type and
+modification time. Gecko then owns the `FileList`, form data and trusted events.
+Yore only owns the chooser. Cancelling or navigating away withdraws the request,
+so a late file selection cannot end up in a different document. Large upload
+replies serialize in a worker; moving the dialog to the host should not mean
+moving megabytes of encoding onto the desktop thread.
+
+The date chooser is a small YoreUI calendar with a typed field for direct date
+or time entry. Its first screenshot showed only four columns. Every calendar
+button had inherited the dialog button's minimum width. The semantic tree had
+all 42 days, and the type checker was happy; only the actual image showed the
+missing Friday and Saturday. Clearing that minimum width made the seven-column
+layout fit. The calendar also replaces the old host-native `promptDate` control,
+so the same picker can serve ordinary Yore applications.
+
+![The Yore date chooser follows the selected accent, shown here in dark purple. This is the host dialog preview; the native engine rebuild is still pending.](./assets/a-browser-inside-a-browser/date-picker-purple.png)
+
+The font baseline was equally concrete: Japanese mostly worked, while Arabic,
+Hebrew, Indic scripts, Korean and emoji were rows of hexadecimal boxes. The old
+image included only a Japanese subset beyond Liberation Sans. The replacement
+font manifest pins wider Noto coverage and its licenses, and makes a missing
+font a build failure instead of a warning. Fonts are part of the offline engine
+image, not something each page has to retrieve from another site.
+
+
+The host dialogs and their theme changes passed browser checks, along with the
+local test suite. Native verification is still pending: GitHub reported an
+Actions runner-assignment incident while the engine build was queued. The
+changes remain drafts until the rebuilt image passes the Surf probes; the
+currently published engine has not changed.

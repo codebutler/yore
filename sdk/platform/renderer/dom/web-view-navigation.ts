@@ -1,10 +1,5 @@
-// Renderer-private form-submit + link-click interception for a page-rendering iframe. Both
-// consumers — Surf (serving live peers) and Spin's preview pane (running the
-// renderer locally against the editor buffer) — host their rendered page in
-// an iframe sandboxed `allow-same-origin allow-forms` (no scripts), and need
-// to intercept its <a> clicks and <form> submits to route through their own
-// navigator/simulator. Without this, an <a href> goes nowhere (srcdoc has no
-// real URL) and a <form method=post> silently fails the same way.
+// Renderer-private link/form interception for WebView previews, such as Spin.
+// The srcdoc document has no navigable URL, so its owner handles navigation.
 //
 // Listeners re-attach on every iframe `load` because each srcdoc swap gives
 // us a fresh document; the old listeners go away with the old document.
@@ -56,16 +51,26 @@ export function wireIframeNav(
         e.preventDefault();
         /** @type {Record<string, string>} */
         const fields: Record<string, string> = {};
-        for (const [k, v] of new FormData(form)) {
+        const submitter = (e as SubmitEvent).submitter as
+          | HTMLButtonElement
+          | HTMLInputElement
+          | null;
+        for (const [k, v] of new FormData(form, submitter)) {
           fields[k] = typeof v === "string" ? v : "";
         }
-        const method = (form.getAttribute("method") || "GET").toUpperCase();
-        const action = form.getAttribute("action") || "";
+        const method = (
+          submitter?.getAttribute("formmethod") ||
+          form.getAttribute("method") ||
+          "GET"
+        ).toUpperCase();
+        const action = submitter?.getAttribute("formaction") || form.getAttribute("action") || "";
         if (method === "POST") onPost?.(fields, action);
         else onGet?.(fields, action);
       });
     }
   }
   iframe.addEventListener("load", attach);
-  return () => iframe.removeEventListener("load", attach);
+  return () => {
+    iframe.removeEventListener("load", attach);
+  };
 }

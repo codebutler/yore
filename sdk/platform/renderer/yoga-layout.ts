@@ -162,6 +162,7 @@ export class YogaLayoutBox {
   #parent: YogaLayoutBox | null = null;
   #disposed = false;
   #hasMeasure = false;
+  #measureCallback: Parameters<YogaLayoutBox["measure"]>[0] = null;
   /**
    * The last input `update()` applied, reduced to what it reads. Re-applying
    * equal values is not free in Yoga: some setters mark the node dirty
@@ -397,6 +398,7 @@ export class YogaLayoutBox {
     if (callback && this.#children.length)
       throw new Error("Layout containers cannot have a text measure function");
     this.#hasMeasure = callback !== null;
+    this.#measureCallback = callback;
     this.#node.setMeasureFunc(
       callback
         ? (width, widthMode, height, heightMode) =>
@@ -415,6 +417,10 @@ export class YogaLayoutBox {
   invalidateMeasurement(): void {
     this.#assertLive();
     if (!this.#hasMeasure) throw new Error("Only measured leaves can invalidate measurement");
+    // The Yoga JS bridge memoizes the last width/height result on the callback.
+    // Native markDirty clears Yoga's cache, but does not clear that JS memo.
+    // New semantic content needs a fresh wrapper even at identical constraints.
+    this.measure(this.#measureCallback);
     this.#node.markDirty();
   }
 
@@ -457,6 +463,7 @@ export class YogaLayoutBox {
     if (this.#parent) this.#parent.#remove(this);
     while (this.#children.length) this.#children[0].dispose();
     this.#node.dispose();
+    this.#measureCallback = null;
     this.#config.dispose();
     YogaLayoutBox.#liveCount--;
     this.#disposed = true;

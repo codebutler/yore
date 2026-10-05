@@ -134,6 +134,7 @@ export function admitSkiaSnapshots(
       (!validCanvasState ||
         !canvas ||
         (canvas.profile !== "scene" &&
+          canvas.profile !== "mirror" &&
           (canvas.profile !== "skia" ||
             canvas.fixed !== true ||
             !Number.isInteger(canvas.width) ||

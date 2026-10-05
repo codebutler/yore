@@ -27,8 +27,12 @@ import {
   type GeckoPromptReq,
 } from "./gecko-chrome.ts";
 import { createPopupHost } from "./gecko-popup-host.ts";
+import { connectGeckoTheme } from "../renderer/dom/gecko-theme.ts";
 import type { EngineSurfaceEngine, EngineSurfaceHandlers } from "../renderer/dom/engine-surface.ts";
-import type { GeckoSurfaceController } from "../renderer/engine-surface-contract.ts";
+import type {
+  GeckoPickerRequest,
+  GeckoSurfaceController,
+} from "../renderer/engine-surface-contract.ts";
 
 export {
   toEngineUrl,
@@ -98,6 +102,7 @@ export function createGeckoEngine(
   let engine: GeckoInstance | null = null;
   let booting: Promise<GeckoInstance> | null = null;
   let disposed = false;
+  let theme: ReturnType<typeof connectGeckoTheme> | null = null;
   let lastEngineUrl: string | null = null;
   let pollTimer: ReturnType<typeof setInterval> | null = null;
   let viewport = { w: 1, h: 1 };
@@ -196,6 +201,8 @@ export function createGeckoEngine(
           if (geckoHandlers.onNewWindow) geckoHandlers.onNewWindow(display);
           else void navigate(info.url, "Loading…");
         },
+        onPicker: (request, { signal }) =>
+          services.onPicker?.(request as GeckoPickerRequest, signal) ?? Promise.resolve(null),
         onPrompt: (req) =>
           services.onPrompt?.(req as GeckoPromptReq) ?? Promise.resolve({ ok: false }),
         onContextMenu: (raw) => {
@@ -277,7 +284,18 @@ export function createGeckoEngine(
           );
         },
       });
-      await g.init();
+      try {
+        await g.init();
+        if (!disposed && g.setTheme) {
+          theme = connectGeckoTheme((value) => g.setTheme!(value));
+          await theme.ready;
+        }
+      } catch (error) {
+        theme?.dispose();
+        theme = null;
+        g.destroy();
+        throw error;
+      }
       if (disposed) {
         g.destroy();
         throw new Error("Gecko host closed while starting");
@@ -289,12 +307,14 @@ export function createGeckoEngine(
   }
 
   async function navigate(engineUrl: string, label: string): Promise<void> {
+    // Keep the requested address even if first-use installation is cancelled.
+    // Reload must be able to retry before an engine has successfully booted.
+    lastEngineUrl = engineUrl;
     try {
       await services.warmGateway?.();
       const g = engine ?? (await boot());
       noteLoadStarted(poll);
       progress(label);
-      lastEngineUrl = engineUrl;
       await g.load(engineUrl);
       // First Necko dial sometimes races DNS (0x804b0003 UNKNOWN_HOST) and
       // lands on about:neterror even though a retry succeeds. Detect and reload once.
@@ -373,6 +393,8 @@ export function createGeckoEngine(
     },
     dispose() {
       disposed = true;
+      theme?.dispose();
+      theme = null;
       stopPoll();
       popupHost.destroy();
       engine?.destroy();

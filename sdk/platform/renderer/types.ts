@@ -56,6 +56,7 @@ import type {
   TerminalKey,
   TerminalMark,
   TerminalNotification,
+  TerminalSearchResult,
   TerminalSurfaceAction,
   TerminalSurfaceSize,
   TerminalSurfaceState,
@@ -149,6 +150,7 @@ export type {
   TerminalKey,
   TerminalMark,
   TerminalNotification,
+  TerminalSearchResult,
   TerminalSurfaceAction,
   TerminalSurfaceSize,
   TerminalSurfaceState,
@@ -1532,6 +1534,7 @@ export interface InteractionState {
   readonly terminalLink?: boolean;
   readonly terminalMarks?: boolean;
   readonly terminalViewport?: boolean;
+  readonly terminalSearch?: boolean;
   readonly terminalKey?: boolean;
   readonly mediaLoaded?: boolean;
   readonly mediaTime?: boolean;
@@ -2151,6 +2154,11 @@ export type WidgetEvent =
       readonly type: "terminal-viewport";
       readonly id: WidgetId;
       readonly viewport: TerminalViewport;
+    }
+  | {
+      readonly type: "terminal-search";
+      readonly id: WidgetId;
+      readonly result: TerminalSearchResult;
     }
   | {
       readonly type: "terminal-key";

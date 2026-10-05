@@ -139,6 +139,14 @@ const faultFixture = (paintState: Parameters<Box["paint"]>[0]) => {
   });
   return {
     paint: () => painter.paint(surface.getCanvas(), scene, layout),
+    pixels: () =>
+      surface.getCanvas().readPixels(0, 0, {
+        width: 20,
+        height: 20,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      }) as Uint8Array,
     dispose: () => {
       painter.dispose();
       surface.dispose();
@@ -511,3 +519,23 @@ test("every window-resize part paints the shared grip marks, in the scheme's col
     text.dispose();
   }
 });
+
+for (const pattern of ["dashed", "dotted"] as const) {
+  test(`individual ${pattern} bottom border paints gaps without other edges`, () => {
+    const fixture = faultFixture({
+      background: white,
+      borderBottom: { width: 1, pattern, color: black },
+    });
+    try {
+      fixture.paint();
+      const pixels = fixture.pixels();
+      const bottom = Array.from({ length: 20 }, (_, x) => pixels[(19 * 20 + x) * 4]);
+      expect(bottom.some((v) => v === 0)).toBe(true);
+      expect(bottom.some((v) => v === 255)).toBe(true);
+      for (let y = 0; y < 19; y++)
+        for (let x = 0; x < 20; x++) expect(pixels[(y * 20 + x) * 4]).toBe(255);
+    } finally {
+      fixture.dispose();
+    }
+  });
+}

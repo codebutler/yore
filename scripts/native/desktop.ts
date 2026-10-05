@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import type { DesktopObstacleRect } from "../../sdk/platform/desktop-obstacles.ts";
 // Native host capabilities for the one shared shell boot. Application source
 // and assets load directly from this checkout; there is no app bundle here.
 import type { SessionAction } from "../../sdk/platform/session.ts";
@@ -10,13 +11,13 @@ import { fileURLToPath } from "node:url";
 import type { UiEnvironmentServices } from "../../sdk/platform/ui-environment.ts";
 import type { SkiaDesktopEnvironment } from "../../sdk/platform/renderer/skia-desktop-environment.ts";
 import type { ControlBounds } from "../../sdk/platform/display.ts";
-import type { KeySample } from "../../sdk/platform/input.ts";
+import type { KeySample, ScreensaverPointerActivity } from "../../sdk/platform/input.ts";
 import type { NativeSkiaStatus, NativeSkiaWindow } from "../../sdk/platform/native/skia/ffi.ts";
 import { serialize, deserialize } from "node:v8";
 import type { IdentityPersistence } from "../../sdk/system/identity/internal/identity-persistence.ts";
 import type { IdentityRecord } from "../../sdk/system/identity/internal/identity-storage.ts";
 import type { NetFsIdentity } from "../../sdk/system/neighbors/identity.ts";
-import { resolve, relative, sep } from "node:path";
+import { resolve, relative, sep, dirname, join } from "node:path";
 import { type KeyValueStorage, type StorageHost } from "../../sdk/platform/storage-host.ts";
 import { themeAccent, themePreferences } from "../../sdk/platform/theme-palette.ts";
 import { nativeShortcutModifiers } from "../../sdk/platform/native/native-sdl-shortcut-key.ts";
@@ -670,6 +671,28 @@ export async function startNativeDesktop(options: {
       },
     });
     cleanups.push(() => renderer.dispose());
+    const [{ createSdlAudio }, { bindAudioHost }] = await Promise.all([
+      import("../../sdk/platform/native/audio/sdl.ts"),
+      import("../../sdk/platform/audio-host.ts"),
+    ]);
+    const audioManifest = JSON.parse(
+      await readFile(join(dirname(options.library), "manifest.json"), "utf8"),
+    );
+    const audio = createSdlAudio(audioManifest.sdl.path);
+    cleanups.push(() => audio.dispose());
+    cleanups.push(bindAudioHost(audio));
+    const [{ bindSpeechAudio }, { createNativeSpeechAudio }] = await Promise.all([
+      import("../../sdk/platform/speech.ts"),
+      import("../../sdk/platform/native/audio/speech.ts"),
+    ]);
+    cleanups.push(bindSpeechAudio(() => createNativeSpeechAudio(audio)));
+    const [{ bindAudioMedia }, { nativeAudioMedia }] = await Promise.all([
+      import("../../sdk/platform/media.ts"),
+      import("../../sdk/platform/native/audio/media.ts"),
+    ]);
+    cleanups.push(bindAudioMedia(nativeAudioMedia(audio, checkoutAssets(repository))));
+    const { restoreAudioPreferences } = await import("../../sdk/system/audio.ts");
+    restoreAudioPreferences();
     const [{ bindLifecycleHost }, { bindInputObservers }, { mapSdlShortcutKey }] =
       await Promise.all([
         import("../../sdk/platform/lifecycle.ts"),
@@ -683,6 +706,9 @@ export async function startNativeDesktop(options: {
     const activityObservers = new Set<() => void>();
     const idleObservers = new Set<() => void>();
     const awarenessObservers = new Set<() => void>();
+    const saverPointers = new Set<ScreensaverPointerActivity>();
+    const pointerShields = new Set<() => boolean>();
+    let previousPointer: { x: number; y: number } | null = null;
     let hidden = renderer.window.poll().hidden;
     cleanups.push(
       bindLifecycleHost({
@@ -703,6 +729,18 @@ export async function startNativeDesktop(options: {
     );
     cleanups.push(
       bindInputObservers({
+        onScreensaverPointerActivity(handlers) {
+          saverPointers.add(handlers);
+          return () => {
+            saverPointers.delete(handlers);
+          };
+        },
+        onContextMenuShield(shouldBlock) {
+          pointerShields.add(shouldBlock);
+          return () => {
+            pointerShields.delete(shouldBlock);
+          };
+        },
         onUserActivity(callback) {
           activityObservers.add(callback);
           return () => {
@@ -741,6 +779,39 @@ export async function startNativeDesktop(options: {
         },
         // Native has no admitted pointer-lock/exclusive-input surface yet.
         isAppInputCaptured: () => false,
+      }),
+    );
+    const { bindDesktopObstacleHost } = await import("../../sdk/platform/desktop-obstacles.ts");
+    cleanups.push(
+      bindDesktopObstacleHost({
+        read(kinds) {
+          const result: DesktopObstacleRect[] = [];
+          for (const root of renderer.host.inputRoots.snapshot().roots) {
+            if (!root.current() || !root.measure().visible) continue;
+            const tree = renderer.host.renderer.tree(root.rootId);
+            if (root.role === "window" && kinds.includes("window"))
+              result.push({
+                id: `window:${root.rootId}`,
+                ...root.measure().rect,
+              });
+            tree.scene.walk((node) => {
+              const kind =
+                node.state.paint.recipe === "desktop-icon"
+                  ? "icon"
+                  : node.state.content.elementId === "yore-taskbar"
+                    ? "taskbar"
+                    : null;
+              if (!kind || !kinds.includes(kind)) return;
+              const rect = tree.rect(node.id);
+              if (rect.width > 0 && rect.height > 0)
+                result.push({ id: `${kind}:${node.id}`, ...rect });
+            });
+          }
+          return result;
+        },
+        punch() {
+          throw new Error("Native obstacle punching is not implemented");
+        },
       }),
     );
     const { bindClipboardHost } = await import("../../sdk/platform/clipboard.ts");
@@ -847,6 +918,7 @@ export async function startNativeDesktop(options: {
     const admission = { current: () => lifetime.active };
     let buttons = 0;
     const pump = () => {
+      audio.pump();
       const status = renderer.window.poll();
       if (status.revision !== previous.revision)
         router.recoverGeometry(() => renderer.host.updateGeometry(status.geometry));
@@ -873,6 +945,10 @@ export async function startNativeDesktop(options: {
           continue;
         }
         if (kind >= 13 && kind <= 16) {
+          if ([...pointerShields].some((block) => block())) {
+            externalDrop.cancel();
+            continue;
+          }
           externalDrop.event(kind, v[2], v[3], text);
           continue;
         }
@@ -910,6 +986,29 @@ export async function startNativeDesktop(options: {
           inputFocused = true;
           renderer.host.renderer.textInput({ type: "focus", focused: true });
           continue;
+        }
+        if (kind >= 2 && kind <= 5) {
+          const shielded = [...pointerShields].some((block) => block());
+          const oldPointer = previousPointer;
+          if (kind !== 5) previousPointer = { x: v[2], y: v[3] };
+          const pointerObserversAtDispatch = [...saverPointers];
+          for (const observer of pointerObserversAtDispatch) {
+            if (!saverPointers.has(observer)) continue;
+            if (kind === 2)
+              observer.onMove(
+                oldPointer ? v[2] - oldPointer.x : 0,
+                oldPointer ? v[3] - oldPointer.y : 0,
+              );
+            else if (kind === 3 || kind === 5) observer.onPress();
+          }
+          if (shielded || [...pointerShields].some((block) => block())) {
+            if (buttons) {
+              router.recoverGeometry(() => {});
+              renderer.window.capture(false);
+            }
+            buttons = 0;
+            continue;
+          }
         }
         if (kind >= 2 && kind <= 4) {
           if (kind === 2 || kind === 3)
@@ -976,6 +1075,7 @@ export async function startNativeDesktop(options: {
           for (const callback of keyObservers) callback(sample);
           if (!stopped) router.key({ ...mapped.value, composing: sample.composing }, admission);
         } else if (kind === 8 || kind === 9) {
+          if ([...pointerShields].some((block) => block())) continue;
           if (!inputFocused) continue;
           const offset = (count: number) => [...text].slice(0, Math.max(0, count)).join("").length;
           renderer.host.renderer.textInput(
@@ -1047,6 +1147,7 @@ export async function startNativeDesktop(options: {
     return {
       owner,
       renderer,
+      audio,
       ready,
       get active() {
         return lifetime.active;

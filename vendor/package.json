@@ -74,6 +74,7 @@
   },
   "patchedDependencies": {
     "@echogarden/svoxpico-wasm@0.2.0": "patches/@echogarden%2Fsvoxpico-wasm@0.2.0.patch",
-    "@bjorn3/browser_wasi_shim@0.4.2": "patches/@bjorn3%2Fbrowser_wasi_shim@0.4.2.patch"
+    "@bjorn3/browser_wasi_shim@0.4.2": "patches/@bjorn3%2Fbrowser_wasi_shim@0.4.2.patch",
+    "@dectalk/dectalk@1.0.4": "patches/@dectalk%2Fdectalk@1.0.4.patch"
   }
 }

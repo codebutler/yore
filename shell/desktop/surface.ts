@@ -255,6 +255,7 @@ export function desktopIconSurface(environment: UiEnvironment, options: DesktopI
             grab = { x: event.clientX - event.bounds.left, y: event.clientY - event.bounds.top };
         });
         tile.fileDragSource({
+          prepareExport: model.prepareExport,
           paths: () =>
             model.srcPath
               ? selected.has(model.id) && selected.size > 1

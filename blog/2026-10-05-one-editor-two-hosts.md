@@ -319,6 +319,13 @@ the views until the next document change brought the initial movement to about
 both Unicode boundaries and invalidation, since a fast stale boundary is still
 an editing bug.
 
+Mixed-direction text exposed a different assumption: the DOM adapter placed a
+caret at the next glyph's left edge. Inside Hebrew text that was one character
+away from the insertion point. A collapsed browser text range supplies the right
+geometry. The reference editor also keeps directional affinity when moving
+visually between runs; matching that behavior still requires shared selection
+work beyond correcting the painted caret.
+
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation
 mean that its work has actually finished. Measure the work around caches as

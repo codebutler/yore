@@ -2781,3 +2781,25 @@ Actual native editing regression passes 209 assertions with zero retained
 resources. Pinned agent-browser navigation over `e` plus a combining acute accent
 lands at UTF-16 column 3 in one Right-arrow movement. Physical native input and
 bidi visual-navigation parity remain separate acceptance work.
+
+### Bidi reference comparison and DOM insertion-point geometry
+
+Pinned agent-browser on reference `e4fe5a3bb` confirms that `abc אבג xyz` traverses
+the Hebrew run visually: successive Right movements include offsets 4 → 6 → 5
+→ 7. The reference retains bidi level and association at run boundaries. The
+shared model currently moves by logical grapheme order and drops those selection
+attributes; visual bidi navigation is a confirmed implementation gap, not merely
+missing physical acceptance. Completing it requires shared selection affinity
+through transactions/history plus consistent host caret and navigation geometry.
+No vendor code was changed during this investigation.
+
+The comparison also reproduced a separate DOM caret defect at offset 5: using the
+next glyph's left edge painted x=175.046875, while the actual collapsed range was
+x=182.84375. The renderer now requests the collapsed range instead of assuming
+left-to-right glyph geometry. Reference `coordsAtPos` reports x=182.859375 at the
+same offset (one browser subpixel apart). Complete caret-visible reference/current
+captures `/private/tmp/yore-editor-bidi-caret-{before,after}.png` were inspected:
+same text, caret inside the Hebrew run, active line, window chrome and status
+column. This correction does not implement visual Left/Right traversal.
+
+All four gates pass: 6,739 tests, 40 conditional skips, 148,720 assertions.

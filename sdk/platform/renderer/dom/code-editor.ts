@@ -938,8 +938,9 @@ export class CodeEditorSurface {
     return range;
   }
   #caret(offset: number): DOMRect {
-    const value = this.#view?.state.text ?? "";
-    const rect = this.#range(offset, Math.min(value.length, offset + 1)).getBoundingClientRect();
+    // A glyph's left edge is not its leading edge in an RTL run. Ask the
+    // browser for the insertion point, including combining/ligature shaping.
+    const rect = this.#range(offset, offset).getBoundingClientRect();
     if (rect.height) return rect;
     const prior = this.#range(Math.max(0, offset - 1), offset).getBoundingClientRect();
     if (prior.height) return new DOMRect(prior.right, prior.top, 1, prior.height);

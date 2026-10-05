@@ -3,7 +3,8 @@
 This is a working acceptance inventory, not a completion report. Both DOM and
 native Skia now use the shared TypeScript editing session; the old browser view
 engine is no longer mounted. Feature parity and acceptance work remain, so the
-branch is not yet ready for review. The master native epic remains open.
+branch is available for draft review in [PR #1400](https://github.com/codebutler/pc/pull/1400),
+not merge acceptance. The master native epic remains open.
 
 ## Source of requirements
 
@@ -1790,3 +1791,7 @@ All four gates pass on the integrated source: full suite 6,664 passes,
 The PR is prepared as a draft for review while the explicitly recorded acceptance
 and host-capability gaps remain. This does not close the master epic or the full
 editor/rich-text goal. Paragraph patch reconciliation awaits #1399's merge.
+
+Draft PR #1400 is open with four inspected verification captures uploaded through
+`gh pr edit --attach`. GitHub confirms the attachments in the PR body. No R2
+upload was used. CI was in progress at publication; no merge is authorized.

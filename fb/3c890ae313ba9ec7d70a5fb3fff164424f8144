@@ -1,0 +1,36 @@
+scripts/native/text-speech.test.ts
+  s_a6fa0e0a38c9d4::t_dad671f335f11f 97-101,103-105,109-113,136-140,160-166
+  s_a6fa0e0a38c9d4::t_5c8481e26dbaa0 30-33,38-39,150
+  s_a6fa0e0a38c9d4::t_82935ae7737a3f 34-37
+  s_a6fa0e0a38c9d4::t_eec834f3bb784e 15-16,28,64,67-70,93,117,141-142,156
+  s_a6fa0e0a38c9d4::t_de98397947e1a1 94-96,102,106-108,114-115
+sdk/system/apps/internal/app-runtime.test.ts
+  s_a6fa0e0a38c9d4::t_022b4e45091d2d 1012-1014,1031-1034,1037-1045
+  s_a6fa0e0a38c9d4::t_076606332eff5c 1015-1030,1035-1036
+docs/native-text-editing.md
+  s_a6fa0e0a38c9d4::t_beeb2b111e5945 96,3309-3330
+  s_a6fa0e0a38c9d4::t_5dd9f00c6a4e14 3331-3333
+apps/text/index.ts
+  s_a6fa0e0a38c9d4::t_3b43a39148b899 168-169,174-175,179,232,237-238,264-272,276-280,816
+  s_a6fa0e0a38c9d4::t_c08b6085b05c0c 170-173,176-178,273-275
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_beeb2b111e5945 437-442
+sdk/system/apps/internal/app-runtime.ts
+  s_a6fa0e0a38c9d4::t_3b43a39148b899 851
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fb3c890ae313ba9ec7d70a5fb3fff164424f8144",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

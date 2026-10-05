@@ -90,6 +90,8 @@ const DIR_RIGHTS =
   BigInt(wasi.RIGHTS_PATH_FILESTAT_SET_TIMES) |
   BigInt(wasi.RIGHTS_PATH_SYMLINK) |
   BigInt(wasi.RIGHTS_PATH_REMOVE_DIRECTORY) |
+  BigInt(wasi.RIGHTS_PATH_RENAME_SOURCE) |
+  BigInt(wasi.RIGHTS_PATH_RENAME_TARGET) |
   BigInt(wasi.RIGHTS_PATH_UNLINK_FILE);
 
 function fdstat(filetype: number, rights: bigint) {
@@ -348,7 +350,7 @@ class SyncVfsDir extends Fd {
     return { ret: 0, filestat: new wasi.Filestat(inoFor(this.path), FT_DIR(), 0n) };
   }
   override fd_prestat_get() {
-    if (this.prestatName == null) return { ret: wasi.ERRNO_NOTSUP, prestat: null };
+    if (this.prestatName == null) return { ret: wasi.ERRNO_BADF, prestat: null };
     return { ret: 0, prestat: wasi.Prestat.dir(this.prestatName) };
   }
   override fd_readdir_single(cookie: bigint) {
@@ -478,10 +480,6 @@ class SyncVfsDir extends Fd {
   override path_filestat_set_times() {
     return 0;
   }
-  // NB: the @bjorn3 shim doesn't route the `path_rename` syscall to Fds at all
-  // (it returns ENOTSUP at the import layer), so `mv` (which only falls back to
-  // copy+unlink on EXDEV, not ENOTSUP) doesn't work over this FS in v1 — use
-  // `cp` + `rm`. Overriding path_rename here would be dead code.
 }
 
 /**
@@ -521,6 +519,8 @@ export function runWasi({
   onInstance,
   onWasi,
   terminal,
+  inheritedFds,
+  runCommand,
 }: {
   module: WebAssembly.Module;
   argv: string[];
@@ -544,6 +544,8 @@ export function runWasi({
   onInstance?: (inst: WebAssembly.Instance) => void;
   onWasi?: (w: object) => void;
   terminal?: TerminalDevice;
+  inheritedFds?: Fd[];
+  runCommand?: (argv: string[], env: Record<string, string>, cwd: string, fds: Fd[]) => number;
 }): number {
   // PWD defaults to cwd: the vendored guests chdir(getenv("PWD")) at startup
   // (wasi-pwd-chdir.patch in vendor/coreutils + vendor/busybox) so wasi-libc's
@@ -551,7 +553,7 @@ export function runWasi({
   // relative paths resolve correctly. An explicit env.PWD wins.
   const envPairs = Object.entries({ PWD: joinVfs("/", cwd), ...env }).map(([k, v]) => `${k}=${v}`);
   const vfs = syncVfs as SyncVfs;
-  const fds = [
+  const fds = inheritedFds?.slice() ?? [
     stdinFd ?? new BytesStdin(stdin),
     stdoutFd ?? new SinkStdout(onStdout ?? (() => {}), stdoutIsTty),
     new SinkStdout(onStderr ?? (() => {})),
@@ -569,8 +571,108 @@ export function runWasi({
     );
   }
   const w = new WASI(argv, envPairs, fds, { debug: false });
+  // libc discovers preopens until BADF. Inherited ordinary descriptors are
+  // valid fds but are not preopens; the shim's default NOTSUP breaks startup.
+  const prestatGet = w.wasiImport.fd_prestat_get;
+  w.wasiImport.fd_prestat_get = (...args) => {
+    const ret = prestatGet(...args);
+    return ret === wasi.ERRNO_NOTSUP ? wasi.ERRNO_BADF : ret;
+  };
+  // The upstream shim leaves path_rename unsupported at its import layer.
+  // Route the standard WASI syscall to the same live VFS used by other paths.
+  w.wasiImport.path_rename = (
+    oldFd: number,
+    oldPtr: number,
+    oldLen: number,
+    newFd: number,
+    newPtr: number,
+    newLen: number,
+  ) => {
+    const from = w.fds[oldFd],
+      to = w.fds[newFd];
+    if (!from || !to) return wasi.ERRNO_BADF;
+    if (!(from instanceof SyncVfsDir) || !(to instanceof SyncVfsDir)) return wasi.ERRNO_NOTDIR;
+    if (from.vfs !== to.vfs) return wasi.ERRNO_XDEV;
+    if (!from.vfs.move) return wasi.ERRNO_NOTSUP;
+    const bytes = new Uint8Array(w.inst.exports.memory.buffer);
+    if (
+      oldPtr < 0 ||
+      newPtr < 0 ||
+      oldLen < 0 ||
+      newLen < 0 ||
+      oldPtr + oldLen > bytes.length ||
+      newPtr + newLen > bytes.length
+    )
+      return wasi.ERRNO_FAULT;
+    const decoder = new TextDecoder();
+    const oldPath = decoder.decode(bytes.subarray(oldPtr, oldPtr + oldLen));
+    const newPath = decoder.decode(bytes.subarray(newPtr, newPtr + newLen));
+    if (!oldPath || !newPath) return wasi.ERRNO_NOENT;
+    if (oldPath.includes("\0") || newPath.includes("\0")) return wasi.ERRNO_INVAL;
+    const src = joinVfs(from.path, oldPath),
+      dst = joinVfs(to.path, newPath);
+    if ([src, dst].some((p) => p === "/dev" || p.startsWith("/dev/"))) return wasi.ERRNO_PERM;
+    try {
+      from.vfs.move(src, dst);
+      return 0;
+    } catch (error) {
+      return errnoOf(error);
+    }
+  };
+  if (env.YORE_DEBUG_COMMANDS === "1") {
+    for (const name of ["path_open", "fd_read", "fd_write", "fd_prestat_get"]) {
+      const original = w.wasiImport[name];
+      w.wasiImport[name] = (...args) => {
+        const result = original(...args);
+        console.log("[wasi-syscall]", argv, name, args, result);
+        return result;
+      };
+    }
+  }
   onWasi?.(w);
-  const imports = { wasi_snapshot_preview1: w.wasiImport, ...extraImports };
+  // Synchronous child execution is distinct from fork: each child has a new
+  // WASM instance and linear memory, while open descriptors are inherited.
+  const runGuestCommand = (argvPtr: number, envPtr: number, cwdPtr: number) => {
+    if (!runCommand) return -wasi.ERRNO_NOSYS; // ENOSYS, never pretend fork is available
+    const bytes = new Uint8Array(w.inst.exports.memory.buffer);
+    const view = new DataView(bytes.buffer);
+    const decoder = new TextDecoder();
+    const string = (ptr: number) => {
+      if (ptr < 0 || ptr >= bytes.length) throw new Error("Invalid guest string");
+      const end = bytes.indexOf(0, ptr);
+      if (end < 0) throw new Error("Unterminated guest string");
+      return decoder.decode(bytes.subarray(ptr, end));
+    };
+    const vector = (ptr: number) => {
+      const values: string[] = [];
+      while (ptr >= 0 && ptr + 4 <= bytes.length) {
+        const item = view.getUint32(ptr, true);
+        if (!item) return values;
+        values.push(string(item));
+        ptr += 4;
+      }
+      throw new Error("Invalid guest vector");
+    };
+    let args, environment, directory;
+    try {
+      args = vector(argvPtr);
+      environment = Object.fromEntries(
+        vector(envPtr).map((entry) => {
+          const eq = entry.indexOf("=");
+          return [entry.slice(0, eq), entry.slice(eq + 1)];
+        }),
+      );
+      directory = string(cwdPtr);
+    } catch {
+      return -wasi.ERRNO_FAULT;
+    } // EFAULT
+    return runCommand(args, environment, directory, w.fds.slice());
+  };
+  const imports = {
+    ...extraImports,
+    wasi_snapshot_preview1: w.wasiImport,
+    yore: { run_command: runGuestCommand, ...extraImports?.yore },
+  };
   const inst = new WebAssembly.Instance(module, imports);
   onInstance?.(inst);
   // WASI.start() runs _start and RETURNS the exit code (0 on normal return,

@@ -203,7 +203,7 @@ CURL_EXTRA="$HERE/../curl-wasi/wasi-compat/curl_extra.h"
 "$WASI/bin/clang" --target=wasm32-wasi -isystem "$COMPAT/include" "${DEFS[@]}" \
   -include "$COMPAT/wasi_extra.h" -include "$CURL_EXTRA" -DSOCK_FD_BASE=700 \
   -O2 -c "$YORE_NET_SRC" -o "$WORK/yore_net.o"
-WRAP_SYMS=(socket connect bind send recv sendto recvfrom read write writev close poll select fcntl ioctl \
+WRAP_SYMS=(spawn_and_wait socket connect bind send recv sendto recvfrom read write writev close poll select fcntl ioctl \
   setsockopt getsockopt getpeername getsockname shutdown getaddrinfo freeaddrinfo getnameinfo)
 WRAP_FLAGS=()
 for s in "${WRAP_SYMS[@]}"; do WRAP_FLAGS+=("-Wl,--wrap=$s"); done
@@ -226,7 +226,7 @@ cp .config "$OUT/busybox.config"
 
 node -e '
   const fs=require("fs"), m=new WebAssembly.Module(fs.readFileSync(process.argv[1]));
-  const allowed=["poll_stdin","poll_fd","get_winsize",
+  const allowed=["poll_stdin","poll_fd","get_winsize","run_command",
     "sock_connect","sock_send","sock_recv","sock_close","sock_poll","sock_resolve"];
   const bad=WebAssembly.Module.imports(m).filter(i=>i.module!=="wasi_snapshot_preview1"&&!(i.module==="yore"&&allowed.includes(i.name)));
   if (bad.length) { console.error("unexpected imports in "+process.argv[1]+":", bad); process.exit(1); }

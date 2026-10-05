@@ -5,6 +5,7 @@
 #include <netdb.h>
 #include <signal.h>
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -15,7 +16,6 @@
 int chown(const char *p, uid_t u, gid_t g) { (void)p; (void)u; (void)g; errno = ENOTSUP; return -1; }
 int lchown(const char *p, uid_t u, gid_t g) { return chown(p, u, g); }
 int mknod(const char *p, mode_t m, dev_t d) { (void)p; (void)m; (void)d; errno = ENOTSUP; return -1; }
-int execvp(const char *p, char *const a[]) { (void)p; (void)a; errno = ENOSYS; return -1; }
 pid_t wait(int *status) { (void)status; errno = ECHILD; return -1; }
 int clock_settime(clockid_t c, const struct timespec *t) { (void)c; (void)t; errno = ENOTSUP; return -1; }
 int sched_getaffinity(pid_t p, size_t n, void *mask) { (void)p; (void)n; (void)mask; errno = ENOSYS; return -1; }
@@ -76,4 +76,30 @@ ssize_t __wrap_writev(int fd, const struct iovec *iov, int count) {
         if ((size_t)n < iov[i].iov_len) break;
     }
     return total;
+}
+
+/* BusyBox's common libbb boundary already means "run a child and wait".
+ * Adapt that boundary at link time; no xargs/find/mv/patch source edits and
+ * no emulated vfork/PIDs. The same host import is usable by other WASI ports.
+ * Return libbb's exit status or -1/errno on launch failure. */
+__attribute__((import_module("yore"), import_name("run_command")))
+extern int yore_run_command(char **argv, char **envp, const char *cwd);
+extern char **environ;
+int __wrap_spawn_and_wait(char **argv) {
+    char *cwd = getcwd(NULL, 0);
+    if (!cwd) return -1;
+    fflush(NULL);
+    int status = yore_run_command(argv, environ, cwd);
+    free(cwd);
+    if (status < 0) { errno = -status; return -1; }
+    return status;
+}
+
+/* execvp replaces the current command: run the fresh image, then exit without
+ * invoking the old image's atexit handlers. Failed lookup returns errno. */
+int execvp(const char *path, char *const argv[]) {
+    if (!argv || !argv[0] || strcmp(path, argv[0])) { errno = ENOTSUP; return -1; }
+    int status = __wrap_spawn_and_wait((char **)argv);
+    if (status < 0) return -1;
+    _Exit(status);
 }

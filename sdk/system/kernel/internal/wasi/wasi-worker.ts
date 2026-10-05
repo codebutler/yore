@@ -10,9 +10,10 @@
 // Protocol (worker → main): { t:"go" } a futex request awaits service;
 // { t:"out"|"err", b } stdout/stderr bytes; { t:"exit", code }.
 // (main → worker): one start message { module, sab, argv, env, cwd }.
-import { runWasi, BlockingStdin, TerminalFd } from "./host.ts";
+import { runWasi, BlockingStdin, TerminalFd, joinVfs } from "./host.ts";
 import { SyncVfsClient } from "../../futex.ts";
 import { MemVfs } from "./sync-vfs.ts";
+import { wasi } from "../../../../../vendor/wasi/wasi.mjs";
 
 // Surface uncaught worker faults (a COEP-blocked import that fails to *load*
 // this module can't be caught here — it reaches the main thread's
@@ -27,8 +28,8 @@ self.addEventListener("error", (e) => {
   } catch {}
 });
 
-self.onmessage = (e) => {
-  const { module, sab, argv, env, cwd, tty, stdinIsTty, hasTerminal, caBundle } = e.data;
+function runProcess(spec, inheritedFds, depth = 0) {
+  const { module, sab, argv, env, cwd, tty, stdinIsTty, hasTerminal, caBundle, commands } = spec;
   const client = new SyncVfsClient(sab, { onGo: () => postMessage({ t: "go" }) });
   const stdinFd = new BlockingStdin((size) => client.readStdin(size), stdinIsTty !== false);
   const enc = new TextEncoder();
@@ -45,6 +46,55 @@ self.onmessage = (e) => {
   try {
     code = runWasi({
       module,
+      inheritedFds,
+      runCommand: (args, environment, directory, fds) => {
+        if (depth >= 64) return -wasi.ERRNO_2BIG; // E2BIG, bounded guest recursion
+        const name = args[0];
+        if (!name) return -wasi.ERRNO_NOENT;
+        const candidates = name.includes("/")
+          ? [name.startsWith("/") ? name : directory + "/" + name]
+          : (environment.PATH ?? "/bin").split(":").map((p) => (p || directory) + "/" + name);
+        // Package commands are the executable /bin mount; arbitrary VFS files
+        // are not assumed executable and PATH is respected.
+        const match = candidates
+          .map((path) => {
+            const normalized = joinVfs("/", path);
+            return normalized.startsWith("/bin/") && !normalized.slice(5).includes("/")
+              ? commands?.find((c) => c.name === normalized.slice(5))
+              : undefined;
+          })
+          .find(Boolean);
+        if (!match) return -wasi.ERRNO_NOENT; // ENOENT is distinct from a child exiting 127
+        if (environment.YORE_DEBUG_COMMANDS === "1")
+          postMessage({
+            t: "err",
+            b: enc.encode(
+              "[wasi-command] " +
+                JSON.stringify({
+                  args,
+                  directory,
+                  fds: fds.map((fd) =>
+                    fd
+                      ? { type: fd.constructor.name, path: fd.path, prestat: fd.prestatName }
+                      : null,
+                  ),
+                }) +
+                "\n",
+            ),
+          });
+        return runProcess(
+          {
+            ...spec,
+            module: match.module,
+            argv: match.multicall === false ? args : [match.argv0, match.name, ...args.slice(1)],
+            env: { ...match.defaults, ...environment, PWD: directory },
+            caBundle: match.caBundle,
+            cwd: directory,
+          },
+          fds,
+          depth + 1,
+        );
+      },
       argv,
       env,
       cwd,
@@ -132,5 +182,9 @@ self.onmessage = (e) => {
     });
     code = 1;
   }
+  return code;
+}
+self.onmessage = (e) => {
+  const code = runProcess(e.data);
   postMessage({ t: "exit", code });
 };

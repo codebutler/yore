@@ -30,8 +30,8 @@ turning on every native linker option, alternative shell, or debug allocator.
 A checked-in exclusion file explains each missing capability. Linux boot and
 kernel management have no corresponding WASI system. Process inspection needs
 more than a `/proc` filename. Other exclusions are smaller integration gaps:
-ash has a working subprocess bridge, but ordinary BusyBox applets do not yet
-use it, so `xargs` and `find -exec` remain unavailable.
+the filesystem already knows how to move entries, but WASI rename did not
+reach it. A missing connection should not become a permanent exclusion.
 
 Kconfig can also defeat a simple list. Dependencies can silently disable a
 command, while `select` can re-enable something we excluded. The build now
@@ -77,16 +77,34 @@ value. And buffered network output used `writev`, bypassing the existing
 second bug: the meaningful check was that the request actually reached the
 transport before a response was supplied.
 
-Not every discovery became a port. BusyBox `patch` returned success even though
-the missing WASI rename operation left the original file unchanged. It is
-excluded until rename reaches the real filesystem. Ownership, permissions,
-timestamps, and physical block counts also need better host contracts; exposing
-those as if they were meaningful would make a larger command list less useful.
+BusyBox `patch` returned success even though the missing WASI rename operation
+left the original file unchanged. Initially it was excluded. Connecting standard
+`path_rename` to the existing VFS move operation made patch application and
+reversal work, and fixed both BusyBox and uutils `mv` at the same time.
+
+The process boundary offered a similar opportunity without implementing fork.
+BusyBox already centralizes sequential command execution in `spawn_and_wait`.
+A link-time adapter calls a generic host operation that creates a fresh WASM
+instance, inherits open descriptors and environment, and returns its exit status.
+The parent is paused on the same worker's call stack. There is no copied process
+memory, fake PID, or Linux guest. The original xargs and find implementations keep
+handling argument parsing, batching, and statuses. `env` uses the same operation.
+
+Inherited descriptors exposed one more host bug. WASI libc discovers preopened
+directories at startup; an ordinary inherited descriptor must report that it is
+not a preopen. Our generic unsupported-operation error stopped some child
+programs before their main function. Fixing that contract also made `xargs -o`
+correctly pass the terminal to its child.
+
+This is deliberately narrower than a full POSIX process system. Parallel xargs,
+background children, nested shell scripts and signals remain outside this
+sequential runner. Ownership, permissions, timestamps, and physical block counts
+also need better host contracts.
 
 ## A broader shell, with a smaller policy
 
-The resulting binary is roughly 580 KB and provides 139 applets plus its
-multicall entry. That adds 76 command names beyond the previous BusyBox and
+The resulting binary is roughly 590 KB and provides 143 applets plus its
+multicall entry. That adds 79 command names beyond the previous BusyBox and
 uutils inventory. Existing uutils commands keep precedence where names overlap.
 
 The useful additions include file search, comparisons, archive tools,

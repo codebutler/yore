@@ -75,6 +75,44 @@ export async function verifyTerminalBusybox() {
         ),
         "compressed tar pipeline",
       );
+      check(
+        (await run("printf 'one two\\nthree\\n' | xargs -I{} printf '<%s>\\n' '{}' ")).includes(
+          "<one two>\n<three>\n",
+        ),
+        "xargs preserves arguments through a pipeline",
+      );
+      check(
+        (await run("env GREETING=hello printenv GREETING")).includes("hello\n"),
+        "env passes a modified environment to a child",
+      );
+      check(
+        (await run("find . -maxdepth 1 -name busybox-test.txt -exec cat '{}' +")).includes(
+          "hello\nworld\n",
+        ),
+        "find executes a command with batched paths",
+      );
+      check(
+        (
+          await run(
+            "printf 'moved\\n' > move-source.txt; mv move-source.txt move-destination.txt; cat move-destination.txt",
+          )
+        ).includes("moved\n"),
+        "uutils mv renames through the live VFS",
+      );
+      check(
+        (await run("busybox mv move-destination.txt move-final.txt; cat move-final.txt")).includes(
+          "moved\n",
+        ),
+        "BusyBox mv renames through the live VFS",
+      );
+      check(
+        (
+          await run(
+            "printf 'before\\n' > patch-test.txt; printf '%s\\n' '--- patch-test.txt' '+++ patch-test.txt' '@@ -1 +1 @@' '-before' '+after' | patch -p0; cat patch-test.txt",
+          )
+        ).includes("after\n"),
+        "patch replaces the original file",
+      );
       check((await run("printf '6 * 7\\n' | bc")).includes("42\n"), "calculator pipeline");
       check((await run("stat -c '%s' busybox-test.txt")).includes("12\n"), "stat size");
       check(

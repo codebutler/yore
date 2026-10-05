@@ -208,6 +208,7 @@ export function makeWorkerBinRunner({
     truncate: Function;
     mkdir: Function;
     remove: Function;
+    move?: Function;
   }; // async SyncVfs-shaped backing (the real VFS)
   // Optional net backend (the vnet WISP uplink). When present, SOCK_* / RESOLVE
   // ops are serviced so curl / wget / nslookup can reach the internet; when
@@ -275,6 +276,12 @@ export function makeWorkerBinRunner({
       };
       worker.postMessage({
         module: pkg.module,
+        commands: [...map].map(([name, image]) => ({
+          name,
+          ...image,
+          defaults: name === "vim" ? { VIMINIT: VIM_INIT, TERM: "xterm" } : {},
+          caBundle: name === "curl" ? caBundle : undefined,
+        })),
         sab,
         argv: packageArgv(pkg, ctx.argv),
         env: applet === "vim" ? { VIMINIT: VIM_INIT, TERM: "xterm", ...ctx.env } : ctx.env,
@@ -361,6 +368,7 @@ export function makeWorkerCoreutilsRunner({
     truncate: Function;
     mkdir: Function;
     remove: Function;
+    move?: Function;
   };
   workerUrl?: URL;
 }) {

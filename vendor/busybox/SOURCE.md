@@ -15,11 +15,11 @@ upstream is fetched read-only; repository changes belong in codebutler repos.
 See [README.md](README.md) for the default-enabled policy, update procedure,
 validation, command examples, and limitations.
 
-`busybox.wasm` contains 139 applets; `applets.json` also registers the `busybox`
+`busybox.wasm` contains 143 applets; `applets.json` also registers the `busybox`
 multicall entry. `configure.py` starts from upstream defaults, enables every
 applet, and applies `exclusions.json`. `busybox.config` is the final resolved
 configuration. The command manifest comes from the compiled upstream table.
-The result is approximately 580 KB, versus roughly 190 KB for the original
+The result is approximately 590 KB, versus roughly 190 KB for the original
 five-command build. uutils retains precedence for overlapping names.
 
 `sh.wasm` is the separate ash shell, with builtins, arithmetic, functions,
@@ -47,14 +47,19 @@ milestone history; early milestone limitations are not the current contract.
 
 `include/` and `wasi_extra.h` supply missing POSIX declarations.
 `wasi_stubs.c` and `wasi_sh_stubs.c` contain the original filesystem, identity,
-descriptor, signal and termios compatibility surface; unavailable fork/exec and
+descriptor, signal and termios compatibility surface; fork, execve and
 popen still fail. `wasi_vi_stubs.c` supplies input polling and terminal dimensions.
 Its generic `yore.poll_fd` import polls opened terminal descriptors as well as
 stdin. The WASI host provides `/dev/tty`; upstream pager sources are unmodified.
 `wasi_applets.c` adds entropy-backed temporary directory/name creation, truthful
 errors for unsupported ownership/device/clock operations, UTC timezone handling,
 and a vectored-write adapter so libc's buffered network output reaches the same
-socket bridge as `write()`.
+socket bridge as `write()`. A link-time wrapper adapts libbb's existing
+`spawn_and_wait` boundary to the generic `yore.run_command` import. `execvp`
+uses the same facility and exits the old command after successful execution.
+No xargs, find, patch, mv or env source is modified for these capabilities.
+The host implements standard WASI `path_rename`; ordinary child commands run
+in fresh WASM instances with inherited descriptors, without emulating fork.
 
 The socket implementation is the same
 `vendor/curl-wasi/wasi-compat/yore_net.c` used by curl, linked with BusyBox's
@@ -69,7 +74,9 @@ skips only BusyBox's GNU-linker recipe and performs the final wasm link itself.
 manifest consistency, find traversal/deletion, comparison, compression
 round-trips, archive extraction, calculators, sizes, temporary directories and
 unsupported-operation behavior. `terminal-device.test.ts` checks independent
-terminal I/O through real binaries and workers. `sh-boot-smoke.test.ts` covers both binary import
+terminal I/O through real binaries and workers. `commands.test.ts` exercises
+rename, patch application/reversal, xargs parsing/statuses/TTY inheritance,
+find execution and environment inheritance. `sh-boot-smoke.test.ts` covers both binary import
 surfaces and shell boot. `scripts/e2e/terminal-busybox.js` exercises both shell
 backends through real workers, including pipes, redirection and pager input.
 

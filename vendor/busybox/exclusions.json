@@ -392,10 +392,6 @@
     ]
   },
   {
-    "reason": "Requires subprocess spawning; the existing spawn bridge is currently linked into ash only. Keep basic find and archive streaming enabled.",
-    "symbols": ["XARGS", "FEATURE_FIND_EXEC", "FEATURE_FIND_EXEC_PLUS"]
-  },
-  {
     "reason": "cttyhack requires TIOCSCTTY; WASI has no controlling-terminal ioctl.",
     "symbols": ["CTTYHACK"]
   },
@@ -441,14 +437,6 @@
   {
     "reason": "nologin is an embedded ash script and needs an in-binary shell; ash is packaged separately.",
     "symbols": ["NOLOGIN"]
-  },
-  {
-    "reason": "WASI path_rename is not wired to the VFS. patch otherwise silently leaves the original unchanged; mv also depends on rename.",
-    "symbols": ["PATCH", "MV"]
-  },
-  {
-    "reason": "env can print variables, but its central command-launch operation needs execvp, which this applet build cannot perform.",
-    "symbols": ["ENV"]
   },
   {
     "reason": "Password prompting requires termios echo suppression and alarm timeouts; existing termios shims cannot provide that contract.",

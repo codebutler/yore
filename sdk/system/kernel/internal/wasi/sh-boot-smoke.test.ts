@@ -110,6 +110,7 @@ describe("vendor/busybox boot smoke (#181)", () => {
       [
         "poll_stdin",
         "poll_fd",
+        "run_command",
         "get_winsize",
         "sock_connect",
         "sock_send",

@@ -205,7 +205,7 @@ describe("default-enabled BusyBox applets in the real WASI host", () => {
     expect(mem.stat(first.out.trim())?.type).toBe("dir");
   });
   test("unsupported applets and find metadata predicates stay unavailable", () => {
-    for (const applet of ["mount", "ps", "chmod", "patch", "xargs"]) {
+    for (const applet of ["mount", "ps", "chmod"]) {
       expect(pkg.applets).not.toContain(applet);
       expect(run([applet]).code).not.toBe(0);
     }

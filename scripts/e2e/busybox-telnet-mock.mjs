@@ -35,6 +35,7 @@ function runTelnet(args) {
   const log = { resolve: 0, connect: 0, send: 0, recv: 0, close: 0, hosts: [] };
 
   const yore = {
+    run_command: () => -38,
     poll_stdin: () => 0,
     poll_fd: () => 0,
     get_winsize: () => (80 << 16) | 24,

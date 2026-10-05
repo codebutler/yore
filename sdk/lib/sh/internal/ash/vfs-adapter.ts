@@ -103,6 +103,35 @@ export function createVfsAdapter(vfs: typeof VfsModule) {
       // opts arg — retype locally until that module's conversion lands.
       await (vfs.mkdir as unknown as (p: string) => Promise<unknown>)(path);
     },
+    async move(src: string, dst: string) {
+      const source = await stat(src);
+      if (!source) throw new YoreError(`Missing source: ${src}`, "ENOENT");
+      if (src === dst) return;
+      if (src === "/" || dst === "/" || dst.startsWith(src + "/"))
+        throw new YoreError("Invalid rename destination", "EINVAL");
+      if (
+        src === DEV_DIR ||
+        src.startsWith(DEV_DIR + "/") ||
+        dst === DEV_DIR ||
+        dst.startsWith(DEV_DIR + "/")
+      )
+        throw new YoreError("Cannot rename a device", "EPERM");
+      const parent = dst.slice(0, dst.lastIndexOf("/")) || "/";
+      const parentStat = await stat(parent);
+      if (!parentStat) throw new YoreError(`Missing parent: ${parent}`, "ENOENT");
+      if (parentStat.type !== TYPE_DIR)
+        throw new YoreError(`Not a directory: ${parent}`, "ENOTDIR");
+      const target = await stat(dst);
+      if (target) {
+        if (source.type === TYPE_DIR && target.type !== TYPE_DIR)
+          throw new YoreError("Not a directory", "ENOTDIR");
+        if (source.type !== TYPE_DIR && target.type === TYPE_DIR)
+          throw new YoreError("Is a directory", "EISDIR");
+        if (target.type === TYPE_DIR && (await list(dst)).length)
+          throw new YoreError("Directory not empty", "ENOTEMPTY");
+      }
+      await vfs.move(src, dst);
+    },
     async remove(path: string) {
       await vfs.remove(path);
     },

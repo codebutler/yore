@@ -61,6 +61,7 @@ export interface SyncVfs {
   truncate(path: string, size: number): void;
   mkdir(path: string): void;
   remove(path: string): void;
+  move?(src: string, dst: string): void;
 }
 
 /** A filesystem error carrying a POSIX-style `.code` (e.g. 'ENOENT'). */
@@ -214,6 +215,25 @@ export class MemVfs {
     this._nodes.set(p, { type: "dir" });
   }
 
+  move(src: string, dst: string) {
+    src = normPath(src);
+    dst = normPath(dst);
+    const node = this._nodes.get(src);
+    if (!node) throw new VfsError("ENOENT", src);
+    this._requireParentDir(dst);
+    if (src === dst) return;
+    if (src === "/" || dst === "/" || dst.startsWith(src + "/")) throw new VfsError("EINVAL", dst);
+    const target = this._nodes.get(dst);
+    if (target) {
+      if (node.type === "dir" && target.type !== "dir") throw new VfsError("ENOTDIR", dst);
+      if (node.type !== "dir" && target.type === "dir") throw new VfsError("EISDIR", dst);
+      if (target.type === "dir" && this.list(dst).length) throw new VfsError("ENOTEMPTY", dst);
+    }
+    const entries = [...this._nodes].filter(([key]) => key === src || key.startsWith(src + "/"));
+    for (const [key] of entries) this._nodes.delete(key);
+    for (const [key, value] of entries) this._nodes.set(dst + key.slice(src.length), value);
+  }
+
   remove(path: string) {
     const p = normPath(path);
     const n = this._nodes.get(p);
@@ -244,5 +264,6 @@ export function toAsyncVfs(sync: SyncVfs) {
     truncate: wrap(sync.truncate.bind(sync)),
     mkdir: wrap(sync.mkdir.bind(sync)),
     remove: wrap(sync.remove.bind(sync)),
+    ...(sync.move ? { move: wrap(sync.move.bind(sync)) } : {}),
   };
 }

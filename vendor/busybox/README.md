@@ -1,8 +1,8 @@
 # BusyBox for the Yore shell
 
 BusyBox is built from real upstream C source, **not npm**. `busybox.wasm`
-provides 139 applets plus the `busybox` multicall command. The previous build
-selected just `awk`, `grep`, `sed`, `vi`, and `telnet`. There are now 76 command
+provides 143 applets plus the `busybox` multicall command. The previous build
+selected just `awk`, `grep`, `sed`, `vi`, and `telnet`. There are now 79 command
 names beyond that build and the existing uutils inventory. uutils remains first
 in package resolution where both packages provide the same command.
 
@@ -28,8 +28,8 @@ silently disabled. `busybox.config` records the resolved configuration;
 multicall entry. Never edit either generated file by hand.
 
 The separate `sh.wasm` intentionally keeps its shell-only configuration. It has
-the existing subprocess bridge; compiling another ash into the applet binary
-would not give ordinary applets working fork/exec.
+the existing shell process bridge. Ordinary applets use the shared sequential
+command runner described below; general fork remains unsupported.
 
 ## Rebuild and update
 
@@ -70,6 +70,11 @@ busybox --list
 find . -type f -name '*.txt'
 find . -maxdepth 2 -type f -print0
 find . -name '*.bak' -delete
+find . -type f -name '*.txt' -print0 | xargs -0 wc -l
+find . -type f -name '*.txt' -exec cat '{}' +
+patch -p0 < changes.diff
+mv before.txt after.txt
+env GREETING=hello printenv GREETING
 diff -u before.txt after.txt
 cat data.gz | gunzip -c
 tar -cf files.tar Documents
@@ -93,13 +98,15 @@ cat notes.txt | less
   keyboard input, including `cat file | less` and `less < file`. Opening it
   without a controlling terminal fails with ENXIO. `vi`, `vim`, pagers,
   `hexedit`, and interactive calculators get raw input.
-- `find -exec`, `xargs`, `env` command execution, `watch`, and similar tools need
-  an applet subprocess bridge. ash can already run pipelines and commands;
-  this is a missing connection for ordinary BusyBox applets, not an inherent
-  impossibility of browser processes.
-- `patch` and BusyBox `mv` need WASI `path_rename` wired to the VFS. Runtime tests
-  found `patch` otherwise returned success without replacing its input, so it
-  is excluded. Existing uutils command precedence is unchanged.
+- `xargs`, `find -exec` (both `;` and `+`), and `env NAME=value command` run
+  packaged `/bin` WASI commands sequentially, with inherited descriptors,
+  environment and cwd. Each child has fresh WASM memory in the same worker;
+  cancellation terminates the whole command. This does not implement `fork`,
+  background children, `xargs -P`, arbitrary executable files, or a nested
+  `sh -c` interpreter. The interactive shell keeps its existing process bridge.
+- `patch`, BusyBox `mv`, and the existing uutils `mv` use standard WASI
+  `path_rename`, backed by the live VFS move operation. Files can be replaced;
+  directories move with their descendants. Invalid destinations are rejected.
 - Linux devices, mount/kernel administration, process inspection, accounts,
   raw/UDP networking, and listening sockets require capabilities outside the
   current WASI host. See the exact exclusions instead of assuming that every

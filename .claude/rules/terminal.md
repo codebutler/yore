@@ -35,6 +35,9 @@ portable code or disabling an unsupported feature over removing the applet.
 Do not restore a command allowlist or hand-edit generated `applets.json` /
 `busybox.config`. The separate ash shell configuration is intentionally small.
 Update §23.13 and verify real WASI behavior as well as compilation.
+Keep Yore's WASI shell separate from the Linux guest. Fix shared runtime
+contracts before changing applets; sequential child execution is supported,
+but do not claim or emulate fork with successful stubs.
 
 `docs/terminal.md` is the canonical **design and implementation** record for the
 terminal stack you're editing. Source comments across these directories cite it

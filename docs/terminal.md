@@ -2647,8 +2647,8 @@ against that policy; `busybox.config` records the result. `applets.json` is
 generated from the compiled table. The separate ash build retains its existing
 shell-only configuration and process bridge.
 
-The approximately 580 KB applet binary provides 139 applets plus `busybox`,
-adding 76 names beyond the previous BusyBox/uutils inventory. Examples include
+The approximately 590 KB applet binary provides 143 applets plus `busybox`,
+adding 79 names beyond the previous BusyBox/uutils inventory. Examples include
 `find`, `diff`, `cmp`, `tar`, gzip/bzip2/lzop tools, XZ/LZMA decoders, `unzip`,
 `less`, `more`, `tree`, `stat`, `du`, `bc`, and `dc`. uutils retains precedence
 for overlapping commands. `busybox --list` shows the compiled inventory.
@@ -2672,14 +2672,35 @@ support, not a complete POSIX termios/session/process-group implementation.
 `ed` uses the symbolic `O_RDONLY` flag. Vectored writes share the socket bridge,
 so stdio-buffered network requests are transmitted correctly.
 
-Current gaps remain explicit: ordinary BusyBox applets lack ash's subprocess
-bridge (`find -exec`, `xargs`, command-launching `env`, `watch`); WASI rename is
-not connected (`patch` otherwise silently leaves files unchanged); Linux kernel,
-device, account and process-administration interfaces do not exist. VFS metadata
-has useful sizes/types, but not POSIX ownership/permissions/timestamps or disk
-allocation counts: use `du -b`, and unsupported find metadata predicates are off.
-Compression and tar work as separate pipeline stages; built-in tar compression
-needs a forked codec. `wget` handles HTTP/FTP; use curl for verified HTTPS.
+Sequential child execution uses a generic `yore.run_command` import. It receives
+argv/environment pointer vectors and cwd, resolves the packaged `/bin` command
+through PATH, and runs a fresh WASM instance in the same worker. The child gets
+a copied descriptor table referencing the same open streams/files, so redirection,
+read offsets and `/dev/tty` work without draining or copying stdin. The parent
+resumes on child exit; terminating the worker cancels the entire execution stack.
+BusyBox's common `spawn_and_wait` is adapted at link time and `execvp` uses the
+same operation followed by `_Exit`; xargs/find/env sources remain unmodified.
+Launch failures use negative WASI errno values, distinct from child exit codes.
+This enables sequential `xargs`, both forms of `find -exec`, and `env` command
+execution. `YORE_DEBUG_COMMANDS=1` traces command/descriptor and syscall activity.
+
+Standard WASI `path_rename` now reaches `SyncVfs.move` through the existing MOVE
+futex operation and shell VFS adapter. Both uutils and BusyBox `mv` work, as does
+patch's temporary-file replacement. The adapter checks destination type, empty
+directories, parent existence and directory cycles before the VFS's move; the
+backing preserves its file identity and performs the namespace update. Rename
+across different preopen backings reports EXDEV. File descriptors still use paths
+for regular-file access; full POSIX open-inode lifetime across replacement/unlink
+is not implemented by this host.
+
+Remaining gaps: no fork, asynchronous child process API, `xargs -P`, arbitrary
+executable files or nested `sh -c` through the new command import. The interactive
+shell retains its separate shell/process bridge. Linux kernel, device, account
+and process-administration interfaces do not exist. VFS metadata has useful
+sizes/types, but not POSIX ownership/permissions/timestamps or allocation counts:
+use `du -b`; unsupported find predicates remain off. Compression and tar work as
+separate pipeline stages; built-in tar compression needs a forked codec. `wget`
+handles HTTP/FTP; use curl for verified HTTPS.
 
 See `vendor/busybox/README.md` and `SOURCE.md` for source-only rebuild/update
 instructions. Regression coverage is in `busybox-applets.test.ts` and the real

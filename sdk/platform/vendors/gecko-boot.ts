@@ -8,6 +8,7 @@
 import { createTcpTransport } from "./gecko-transport.ts";
 import type { GeckoSurfaceController } from "../renderer/engine-surface-contract.ts";
 import type { GeckoPopup } from "./gecko-chrome.ts";
+import type { GeckoTheme } from "../renderer/dom/gecko-theme.ts";
 
 /** Disc package holding the gecko.js bundle + the engine wasm. */
 export const GECKO_PKG = "gecko";
@@ -69,6 +70,8 @@ export interface GeckoInstance {
   resize(width: number, height: number): Promise<void>;
   destroy(): void;
   evalChrome(js: string): Promise<string>;
+  /** Absent on older discs; theme-aware discs accept UA defaults and live updates. */
+  setTheme?: (theme: GeckoTheme) => Promise<void>;
   /** Optional: absent on discs built before firstPaint landed. */
   firstPaint?: Promise<void>;
   rollup?: () => Promise<void>;

@@ -225,14 +225,65 @@ The first WebGL candidate passed 98 of 102 assertions; its four failures
 recorded the missing native select bridge. The optimized dropdown candidate
 passes all 138 assertions across the four runtime cases, including the actual
 menu interactions described above. The
-[verification reports](https://github.com/codebutler/pc/blob/eager-cougar/docs/gecko/README.md)
+[verification reports](https://github.com/codebutler/pc/blob/main/docs/gecko/README.md)
 retain the baseline, rejected candidates, and the final artifact checks.
 
 The tested archive is a candidate prerelease in the downstream fork. The
 packaging workflow publishes an immutable disc for review; promotion remains
-a separate operation. The live disc has not changed, and neither has the
-Mozilla base: bringing the port from 153 to 157 is still the rebase described
-above.
+a separate operation. The refresh merged with the live disc unchanged. The
+update target then narrowed to Puter's maintained port, including its newest
+engine commits, rather than a direct Mozilla rebase. The Mozilla 157 trial
+above remains useful research, but it is no longer the next step.
+
+There was another small trap in the word "upstream." Our wrapper already
+contained Puter's latest wrapper commit, while Puter's engine repository was
+four commits ahead of the engine pin in both wrappers. Those commits added
+single-threaded scheduling and JIT garbage-collection fixes. Following the
+engine required replaying the community patches, even though we kept the
+existing threaded build configuration.
+
+The conflicts were meaningful. Puter's new traced script pool prevents a
+compacting collection from leaving compiled code with an obsolete script
+pointer. The community JIT also shares compiled bodies between scripts, so
+those bodies must recover the actual running script from the rooted callee.
+The combined patch keeps both paths. It also carries Puter's compile-time GC
+suppression across the community compiler's split helper functions, while
+retaining the tested stack calibration and interpreter fallback. Thirteen
+patches apply and reverse cleanly against the new pin. The optimized engine
+and wrapper now build successfully, and the published candidate passes both
+WebGL creation orders with JIT enabled and disabled.
+
+The next seam was appearance. Once HTML dropdowns worked, their generic browser
+styling stood out against the desktop. Surf can supply Gecko's user-agent
+stylesheet from the same palette that draws YoreUI. That makes the selected
+accent a live input: change it on the desktop and existing form controls can
+restyle without replacing their DOM or losing a selection. A site's own CSS
+still has the author cascade above those defaults.
+
+There was a smaller version of the same boundary inside dropdowns. Their menu
+is a privileged chrome document, while the select element belongs to the page.
+Both need the theme. Native listbox selection adds another wrinkle: Gecko's
+accessibility rules use protected system colors. Supplying those system colors
+is cleaner than defeating the rules with another important declaration. The
+wrapper now accepts generic theme styles and selection colors; Yore-specific
+fonts, surfaces, and accents stay in the host renderer.
+
+Two small CSS choices mattered more than expected. Putting the dropdown arrow
+on the select background made Mozilla disable page-authored option styling.
+Moving it to the native picker icon preserved the arrow and the site's colors.
+The popup also kept its system font until matched-rule inspection exposed a
+more specific native font reset. A sufficiently specific default fixed that
+without overriding the site's inline font choices.
+
+The compiled candidate now follows light blue, light green, and dark purple
+themes in existing pages, iframes, and shadow roots. An open menu follows an
+accent change too. Browser checks preserve focused text, selection, native
+checkbox state, and form submission; the deliberately pink authored field and
+option remain pink. The [follow-up PR](https://github.com/codebutler/pc/pull/1401)
+records the exact candidate and its verification reports. This themes existing
+controls; date, file, and color picker UI bridges remain separate work.
+
+![Native form controls and an open dropdown following the dark green desktop accent; the pink option retains its page-authored style.](./assets/a-browser-inside-a-browser/forms-dark-green.png)
 
 The useful lesson is to preserve independent evidence. Pin the wrapper and
 the engine separately. Compare guest readback with the actual screen. Verify

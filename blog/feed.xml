@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-05T03:53:30Z</updated>
+  <updated>2026-10-05T04:24:45Z</updated>
+  <entry>
+    <title>A browser inside a browser, and a triangle the wrong color</title>
+    <id>2026-10-05-a-browser-inside-a-browser</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-05-a-browser-inside-a-browser.md"/>
+    <published>2026-10-05T04:24:45Z</published>
+    <updated>2026-10-05T04:24:45Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="gecko"/>
+    <category term="wasm"/>
+    <category term="surf"/>
+    <category term="webgl"/>
+    <category term="debugging"/>
+    <summary>Following Surf&#39;s Firefox fork led to two different update problems. Testing the shipped engine uncovered why a successful WebGL readback could still produce a blue triangle instead of an orange one.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/1398" title="Pull request"/>
+    <content type="text/markdown" src="2026-10-05-a-browser-inside-a-browser.md"/>
+  </entry>
   <entry>
     <title>Files crossing the window boundary</title>
     <id>2026-10-05-files-crossing-the-window</id>

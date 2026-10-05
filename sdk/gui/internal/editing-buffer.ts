@@ -3,8 +3,28 @@ import {
   EditorSelection,
   ChangeSet,
 } from "../../../vendor/editor-state/editor-state.mjs";
-import type { TransactionSpec } from "@codemirror/state";
-import type { EditingSelection } from "./editing-session-contract.ts";
+import type { TransactionSpec, SelectionRange } from "@codemirror/state";
+import { validEditingBidi, type EditingSelection } from "./editing-session-contract.ts";
+
+const selectionRange = (range: EditingSelection) => {
+  if (!validEditingBidi(range.bidi)) throw new Error("Invalid editing bidi affinity");
+  return EditorSelection.range(
+    range.anchor,
+    range.focus,
+    undefined,
+    range.bidi?.level,
+    range.anchor === range.focus ? range.bidi?.association : undefined,
+  );
+};
+const editingSelection = (range: SelectionRange): EditingSelection => ({
+  anchor: range.anchor,
+  focus: range.head,
+  ...(range.bidiLevel === null
+    ? {}
+    : { bidi: { level: range.bidiLevel, association: range.assoc } }),
+});
+const sameSelections = (a: EditorSelection, b: EditorSelection): boolean =>
+  a.eq(b, true) && a.ranges.every((range, index) => range.bidiLevel === b.ranges[index].bidiLevel);
 
 interface SelectionHistory {
   undo: EditorSelection[];
@@ -62,11 +82,10 @@ export class EditingBuffer {
     return (this.#document ??= this.#state.doc.toString());
   }
   get selection(): EditingSelection {
-    const { anchor, head } = this.#state.selection.main;
-    return { anchor, focus: head };
+    return editingSelection(this.#state.selection.main);
   }
   get selections(): readonly EditingSelection[] {
-    return this.#state.selection.ranges.map((r) => ({ anchor: r.anchor, focus: r.head }));
+    return this.#state.selection.ranges.map(editingSelection);
   }
   get lineCount(): number {
     return this.#state.doc.lines;
@@ -151,11 +170,11 @@ export class EditingBuffer {
     const previous = this.#state.selection;
     this.#state = this.#state.update({
       selection: EditorSelection.create(
-        ranges.map((r) => EditorSelection.range(clamp(r.anchor), clamp(r.focus))),
+        ranges.map((r) => selectionRange({ ...r, anchor: clamp(r.anchor), focus: clamp(r.focus) })),
         primary,
       ),
     }).state;
-    if (!previous.eq(this.#state.selection)) this.#recordSelection(previous, event);
+    if (!sameSelections(previous, this.#state.selection)) this.#recordSelection(previous, event);
     this.#groupTime = null;
   }
 
@@ -168,7 +187,7 @@ export class EditingBuffer {
 
   #pushSelection(direction: "undo" | "redo", selection: EditorSelection): void {
     const branch = this.#selectionBranch(direction);
-    if (branch.at(-1)?.eq(selection)) return;
+    if (branch.length && sameSelections(branch.at(-1)!, selection)) return;
     branch.push(selection);
     if (branch.length > 32) branch.shift();
   }
@@ -304,11 +323,8 @@ export class EditingBuffer {
           ? {
               selection:
                 "ranges" in selection
-                  ? EditorSelection.create(
-                      selection.ranges.map((r) => EditorSelection.range(r.anchor, r.focus)),
-                      selection.primary,
-                    )
-                  : EditorSelection.single(selection.anchor, selection.focus),
+                  ? EditorSelection.create(selection.ranges.map(selectionRange), selection.primary)
+                  : EditorSelection.create([selectionRange(selection)]),
             }
           : {}),
       },
@@ -322,7 +338,8 @@ export class EditingBuffer {
     const transaction = previous.update(spec);
     this.#state = transaction.state;
     if (!transaction.docChanged) {
-      if (!previous.selection.eq(this.#state.selection)) this.#recordSelection(previous.selection);
+      if (!sameSelections(previous.selection, this.#state.selection))
+        this.#recordSelection(previous.selection);
       return;
     }
     this.#document = null;
@@ -340,7 +357,7 @@ export class EditingBuffer {
       this.#groupTime !== null &&
       now - this.#groupTime <= TYPING_GROUP_MS &&
       last?.label === label &&
-      last.after.eq(previous.selection);
+      sameSelections(last.after, previous.selection);
     let forward = transaction.changes;
     let inverse = forward.invert(previous.doc);
     if (join) {
@@ -387,7 +404,7 @@ export class EditingBuffer {
       // Explicit post-edit selections (including browser reconciliation) are
       // part of the transaction. Only a skipped selection-history step changes
       // that pair; subsequent replay maps the replacement pair through edits.
-      if (retained && !retained.eq(opposite)) step.selectionOverride = true;
+      if (retained && !sameSelections(retained, opposite)) step.selectionOverride = true;
       if (direction === "undo")
         step.after =
           retained ?? (step.selectionOverride ? step.before.map(step.forward, 1) : step.after);

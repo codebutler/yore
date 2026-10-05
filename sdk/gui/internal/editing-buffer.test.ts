@@ -1,6 +1,62 @@
 import { expect, test } from "bun:test";
 import { EditingBuffer } from "./editing-buffer.ts";
 
+test("bidi caret affinity survives selection history, text undo and remote mapping", () => {
+  const buffer = new EditingBuffer("abc אבג xyz");
+  const before = { anchor: 4, focus: 4, bidi: { level: 0, association: -1 as const } };
+  const after = { anchor: 4, focus: 4, bidi: { level: 1, association: 1 as const } };
+  buffer.select([before]);
+  buffer.select([after]);
+  expect(buffer.selection).toEqual(after);
+  expect(buffer.replaySelection("undo")).toBe(true);
+  expect(buffer.selection).toEqual(before);
+  expect(buffer.replaySelection("redo")).toBe(true);
+  expect(buffer.selection).toEqual(after);
+  buffer.select([{ ...after, bidi: { level: 2, association: 1 } }]);
+  expect(buffer.replaySelection("undo")).toBe(true);
+  expect(buffer.selection).toEqual(after);
+  buffer.replace("!", "Typing");
+  buffer.replay("undo");
+  expect(buffer.document).toBe("abc אבג xyz");
+  expect(buffer.selection).toEqual(after);
+  buffer.remote([{ from: 0, to: 0, text: "prefix " }]);
+  expect(buffer.selection).toEqual({ ...after, anchor: 11, focus: 11 });
+});
+
+test("explicit edit selections preserve multiple bidi carets and reject lossy levels", () => {
+  const buffer = new EditingBuffer("abc אבג xyz");
+  const ranges = [
+    { anchor: 4, focus: 4, bidi: { level: 1, association: 1 as const } },
+    { anchor: 9, focus: 9, bidi: { level: 0, association: -1 as const } },
+  ];
+  buffer.edit([{ from: 11, to: 11, text: "!" }], "Edit", { ranges, primary: 1 });
+  expect(buffer.selections).toEqual(ranges);
+  expect(buffer.primarySelection).toBe(1);
+  const source = buffer.document;
+  expect(() =>
+    buffer.select([{ anchor: 4, focus: 4, bidi: { level: 7, association: 0 } }]),
+  ).toThrow("Invalid editing bidi affinity");
+  expect(() =>
+    buffer.edit([{ from: 0, to: 0, text: "bad" }], "Edit", {
+      anchor: 4,
+      focus: 4,
+      bidi: { level: -1, association: 0 },
+    }),
+  ).toThrow("Invalid editing bidi affinity");
+  expect(buffer.document).toBe(source);
+  expect(buffer.selections).toEqual(ranges);
+  for (const [anchor, focus, association] of [
+    [4, 7, -1],
+    [7, 4, 1],
+  ] as const) {
+    buffer.select([{ anchor, focus, bidi: { level: 1, association: 0 } }]);
+    expect(buffer.selection).toEqual({ anchor, focus, bidi: { level: 1, association } });
+    buffer.replace("new", "Typing");
+    buffer.replay("undo");
+    expect(buffer.selection).toEqual({ anchor, focus, bidi: { level: 1, association } });
+  }
+});
+
 test("mixed newline bytes survive insertion, undo and redo without a DOM", () => {
   const original = "a\r\nb\nc\rd\t";
   const buffer = new EditingBuffer(original);

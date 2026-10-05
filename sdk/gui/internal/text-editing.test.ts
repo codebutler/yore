@@ -7,6 +7,31 @@ import { CodeEditor } from "./widgets/code-editor.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
 
+test("affinity-only selection changes publish a new revision and retain selection history", () => {
+  const session = new TextEditingSession("abc אבג xyz");
+  const apply = (input: EditingInput) => session.apply({ input }, false, { code: true });
+  try {
+    const before = { anchor: 4, focus: 4, bidi: { level: 0, association: -1 as const } };
+    const after = { anchor: 4, focus: 4, bidi: { level: 1, association: 1 as const } };
+    const first = apply({ type: "select-ranges", ranges: [before], primary: 0 });
+    const second = apply({ type: "select-ranges", ranges: [after], primary: 0 });
+    expect(second.state.selection).toEqual(after);
+    expect(second.state.revision).toBe(first.state.revision + 1);
+    expect(second.selectionChanged).toBe(true);
+    expect(second.changed).toBe(false);
+    const undo = apply({
+      type: "key",
+      key: "u",
+      modifiers: { ...modifiers, meta: true },
+      platform: "mac",
+    });
+    expect(undo.state.selection).toEqual(before);
+    expect(undo.document).toBe("abc אבג xyz");
+  } finally {
+    session.dispose();
+  }
+});
+
 test("comment shortcuts preserve CRLF, multiple selections and atomic undo", () => {
   const source = "  one\r\n    two\r\nthree";
   const session = new TextEditingSession(source);

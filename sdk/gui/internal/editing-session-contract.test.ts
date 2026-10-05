@@ -21,6 +21,65 @@ const editingState = (text = "A😀B", revision = 0): EditingState => ({
 });
 
 describe("editing session contract", () => {
+  test("bidi affinity is validated and participates in acknowledgment identity", () => {
+    const session = createEditingSessionId(createMountedLifetime());
+    const initial = editingState("abc אבג xyz");
+    for (const level of [-1, 7, 1.5, NaN])
+      expect(() =>
+        beginEditingProtocol(session, {
+          ...initial,
+          selection: { anchor: 4, focus: 4, bidi: { level, association: 0 } },
+        }),
+      ).toThrow("malformed");
+    const request = createReplacementRequestId();
+    const pending = queueEditingReplacement(beginEditingProtocol(session, initial), {
+      type: "editing-replacement-request",
+      session,
+      request,
+      baseRevision: 0,
+      text: initial.text,
+      selection: { anchor: 4, focus: 4, bidi: { level: 1, association: 1 } },
+      composition: "cancel",
+      undo: "reset",
+    });
+    const accepted: EditingState = {
+      ...initial,
+      revision: 1,
+      selection: { anchor: 4, focus: 4, bidi: { level: 1, association: 1 } },
+    };
+    const observed = acceptEditingObservation(pending, {
+      type: "editing-state-observed",
+      session,
+      sequence: 1,
+      state: accepted,
+    }).state;
+    expect(() =>
+      acceptEditingReplacementAck(observed, {
+        type: "editing-replacement-applied",
+        session,
+        request,
+        revision: 1,
+        sequence: 1,
+        undo: "reset",
+        state: {
+          ...accepted,
+          selection: { anchor: 4, focus: 4, bidi: { level: 0, association: -1 } },
+        },
+      }),
+    ).toThrow("contradicts observed state");
+    expect(
+      acceptEditingReplacementAck(observed, {
+        type: "editing-replacement-applied",
+        session,
+        request,
+        revision: 1,
+        sequence: 1,
+        undo: "reset",
+        state: accepted,
+      }).semantic.selection,
+    ).toEqual(accepted.selection);
+  });
+
   test("selection and composition use UTF-16 offsets through update, commit, and cancel", () => {
     const session = createEditingSessionId(createMountedLifetime());
     let protocol = beginEditingProtocol(session, editingState());

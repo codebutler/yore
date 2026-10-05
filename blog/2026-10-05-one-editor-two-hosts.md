@@ -326,6 +326,12 @@ geometry. The reference editor also keeps directional affinity when moving
 visually between runs; matching that behavior still requires shared selection
 work beyond correcting the painted caret.
 
+That state now travels through the existing persistent selection store and its
+history. A caret can change sides at a directional boundary without changing its
+text offset, so offset equality alone must not suppress a revision or merge two
+history entries. The host navigation and geometry work still has to consume this
+state; preserving it is the ownership prerequisite.
+
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation
 mean that its work has actually finished. Measure the work around caches as

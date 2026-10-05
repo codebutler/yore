@@ -16,6 +16,7 @@ import {
   createReplacementRequestId,
   queueEditingReplacement,
   acceptEditingReplacementAck,
+  sameEditingSelection,
   type EditingReplacementAck,
   type EditingReplacementRequest,
   type EditingProtocolState,
@@ -1724,16 +1725,11 @@ export class TextEditingSession {
     const rangesChanged =
       previousPrimary !== this.#buffer.primarySelection ||
       previousSelections.length !== selections.length ||
-      selections.some(
-        (range, index) =>
-          range.anchor !== previousSelections[index]?.anchor ||
-          range.focus !== previousSelections[index]?.focus,
-      );
+      selections.some((range, index) => !sameEditingSelection(range, previousSelections[index]));
     const stateChanged =
       rangesChanged ||
       state.text !== previous.text ||
-      state.selection.anchor !== previous.selection.anchor ||
-      state.selection.focus !== previous.selection.focus ||
+      !sameEditingSelection(state.selection, previous.selection) ||
       state.composing?.start !== previous.composing?.start ||
       state.composing?.end !== previous.composing?.end;
     if (stateChanged || replacementApplied) state.revision++;
@@ -1774,9 +1770,7 @@ export class TextEditingSession {
       this.#protocol = acceptEditingReplacementAck(this.#protocol, replacementAcknowledgment);
     }
     const selectionChanged =
-      rangesChanged ||
-      previous.selection.anchor !== state.selection.anchor ||
-      previous.selection.focus !== state.selection.focus;
+      rangesChanged || !sameEditingSelection(previous.selection, state.selection);
     if (
       changed ||
       selectionChanged ||

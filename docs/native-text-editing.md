@@ -2803,3 +2803,27 @@ same text, caret inside the Hebrew run, active line, window chrome and status
 column. This correction does not implement visual Left/Right traversal.
 
 All four gates pass: 6,739 tests, 40 conditional skips, 148,720 assertions.
+
+### Shared selection affinity foundation
+
+The existing shared selection contract now carries optional bidi level and caret
+association. The persistent selection engine remains the single store: selection
+history, document history and remote change mapping retain its metadata. Plain
+selections keep their existing shape. Nonempty ranges derive association from
+anchor/focus direction; collapsed carets retain the supplied side. Affinity-only
+changes advance presentation revisions, and replacement acknowledgments cannot
+contradict an observed affinity while matching its text and offsets.
+
+The existing engine encodes bidi levels 0–6 and silently clamps larger values.
+The shared boundary explicitly rejects unsupported levels instead. This is a
+bounded compatibility surface, not a claim of arbitrary Unicode embedding depth.
+No vendor code or runtime dependency changed. Tests cover same-offset side and
+level changes, selection history, document undo, multiple carets, directional
+ranges, remote mapping, invalid inputs without mutation and acknowledgment
+identity. Visual traversal and affinity-aware geometry in both hosts remain to
+be connected; no production host currently generates this metadata.
+
+All four gates pass: 6,743 tests / 40 conditional skips / 148,752 assertions.
+The actual Metal editing regression also passes 209 assertions with zero retained
+resources. These checks validate selection ownership and existing editing behavior,
+not visual bidi traversal or physical input acceptance.

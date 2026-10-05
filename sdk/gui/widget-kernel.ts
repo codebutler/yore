@@ -3498,6 +3498,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
    *  itself. A chord always belongs to traversal. */
   #controlConsumesTab(id: WidgetId, input: KeyInput): boolean {
     if (input.ctrl || input.meta || input.alt) return false;
+    if (this.#editors.get(id)?.session.tabFocusMode) return false;
     return this.#find(id)?.state.control.tabKey === "input";
   }
 

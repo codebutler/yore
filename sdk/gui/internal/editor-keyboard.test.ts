@@ -204,3 +204,36 @@ test("bracket navigation prioritizes the preceding closer and ignores literals a
     session.dispose();
   }
 });
+
+test("Tab focus mode persists across blur and replacement and can be toggled read-only", () => {
+  for (const platform of ["mac", "other"] as const) {
+    const session = new TextEditingSession("one");
+    const apply = (input: EditingInput) => session.apply({ input }, true, { code: true });
+    const toggle: EditingInput = {
+      type: "key",
+      key: "m",
+      platform,
+      modifiers: {
+        ...none,
+        ctrl: platform === "other",
+        alt: platform === "mac",
+        shift: platform === "mac",
+      },
+    };
+    expect(session.tabFocusMode).toBe(false);
+    expect(apply(toggle).handled).toBe(true);
+    expect(session.tabFocusMode).toBe(true);
+    expect(apply({ type: "command", action: { type: "can-undo" } }).result).toEqual({
+      type: "boolean",
+      value: false,
+    });
+    expect(apply({ type: "key", key: "Tab", modifiers: none, platform }).handled).toBe(false);
+    apply({ type: "focus", focused: false });
+    session.synchronize("replacement");
+    apply({ type: "focus", focused: true });
+    expect(session.tabFocusMode).toBe(true);
+    expect(apply(toggle).document).toBe("replacement");
+    expect(session.tabFocusMode).toBe(false);
+    session.dispose();
+  }
+});

@@ -20,6 +20,7 @@ import type { KeyInput } from "../platform/keyboard.ts";
 import { createSemanticGroupScope } from "./internal/semantic-group-scope.ts";
 import { recordingEnvironment } from "./test-environment.ts";
 import { Grid } from "./internal/widgets/grid.ts";
+import { CodeEditor } from "./internal/widgets/code-editor.ts";
 import { px } from "./internal/widgets/widget.ts";
 import {
   RENDERER_SNAPSHOT_ADMISSION,
@@ -2209,6 +2210,47 @@ describe("widget kernel", () => {
     ]);
     // No focus command was issued: the key belongs to the control's own executor.
     expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual([]);
+    mounted.dispose();
+  });
+
+  test("session Tab focus mode changes shared traversal without changing authored tab policy", () => {
+    const renderer = new RecordingRenderer();
+    const editor = new CodeEditor();
+    const next = new WidgetNode("button");
+    const root = new WidgetNode("column").append(editor).append(next);
+    const mounted = root.mount(renderer, "desktop");
+    mounted.selectInputLead(true);
+    const inputs = renderer.mounts[0].inputs;
+    inputs.observeFocus({ id: editor.id, focused: true });
+    inputs.editing(editor.id, {
+      input: {
+        type: "key",
+        key: "m",
+        platform: "other",
+        modifiers: { ctrl: true, meta: false, alt: false, shift: false },
+      },
+    });
+    const sample = {
+      kind: "down" as const,
+      key: "Tab",
+      code: "Tab",
+      keyCode: 9,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: true,
+      composing: false,
+      preventDefault() {},
+      consume() {},
+    };
+    expect(inputs.key(sample)).toMatchObject({ handled: true, nativeDefault: "suppress" });
+    expect(renderer.commands.filter((c) => c.type === "focus").at(-1)).toMatchObject({
+      id: next.id,
+    });
+    expect(editor.state.control.tabKey).toBe("input");
     mounted.dispose();
   });
 

@@ -620,12 +620,25 @@ gpuTest(
       await tick();
       host.host.renderer.textInput({ type: "text", text: "tab destination" });
       expect(input.getValue()).toContain("tab destination");
+      editor.focus();
+      lineKey("m", { ...modifiers, alt: true, shift: true });
+      lineKey("Tab", { ...modifiers, shift: true });
+      host.host.renderer.textInput({ type: "text", text: "persistent tab mode" });
+      expect(input.getValue()).toContain("persistent tab mode");
+      editor.focus();
+      lineKey("Tab", { ...modifiers, shift: true });
+      host.host.renderer.textInput({ type: "text", text: "still enabled" });
+      expect(input.getValue()).toContain("still enabled");
+      editor.focus();
+      lineKey("m", { ...modifiers, alt: true, shift: true });
       expect(editor.getValue()).toBe(beforeTab);
       if (process.env.YORE_TEXT_SCREENSHOT)
         await Bun.write(`${process.env.YORE_TEXT_SCREENSHOT}.focus.png`, await capture());
       lineKey("Tab", modifiers);
       await tick();
       expect(host.host.renderer.tree(win.frameId()).focus).toBe(editor.id);
+      expect(editor.getValue()).not.toBe(beforeTab);
+      editor.undo();
       editor.doc("<b>one</b>\r\n<p>two</p>").language("html").setSelection({ line: 1, col: 1 });
       await tick();
       lineKey("/");

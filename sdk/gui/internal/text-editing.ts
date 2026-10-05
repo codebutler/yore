@@ -76,6 +76,12 @@ function offsetAt(text: string, line: number, col: number): number {
  * never enters document history or autosave. All offsets are UTF-16, while
  * movement/deletion use grapheme boundaries (including CRLF and ZWJ emoji). */
 export class TextEditingSession {
+  #tabFocusMode = false;
+
+  /** Session-local focus policy; retained across blur and document replacement. */
+  get tabFocusMode(): boolean {
+    return this.#tabFocusMode;
+  }
   #protocol: EditingProtocolState;
   readonly #buffer: EditingBuffer;
   readonly #syntax: EditorSyntaxSession;
@@ -959,6 +965,19 @@ export class TextEditingSession {
         const { key, modifiers: m } = shortcut;
         const primary = editorPrimaryModifier(m, input.platform);
         const lower = key.toLowerCase();
+        if (
+          constraints.code &&
+          lower === "m" &&
+          !m.meta &&
+          (input.platform === "mac" ? m.alt && m.shift && !m.ctrl : m.ctrl && !m.alt && !m.shift)
+        ) {
+          this.#tabFocusMode = !this.#tabFocusMode;
+          break;
+        }
+        if (key === "Tab" && this.#tabFocusMode) {
+          handled = false;
+          break;
+        }
         if (this.#completion && !input.modifiers.ctrl && !input.modifiers.meta && !m.alt) {
           if (key === "Escape") {
             this.#completion = null;

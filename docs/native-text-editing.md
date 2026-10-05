@@ -1305,3 +1305,21 @@ after long-to-short replacement, and vertical scroll after enlarging the window;
 `/private/tmp/yore-scroll-after.png.bracket-jump.png` was inspected against the
 earlier native capture and browser reference: all three lines and their gutter
 numbers are now visible, with the destination caret after the closing brace.
+
+### Persistent Tab focus mode
+
+Shift+Alt+M on macOS and Ctrl+M elsewhere now toggle session-local Tab focus
+mode. Shared focus routing reads the session policy; it does not mutate the
+widget's authored `tabKey`. The mode survives blur and document replacement,
+works read-only, and toggles back to indentation. Escape-then-Tab remains the
+one-shot escape route. Model and mounted-kernel tests cover the policy; the
+native broker fixture passes 159 assertions including repeated traversal and
+return to indentation. These are synthetic native inputs.
+
+Actual pinned-browser key input matches the old editor's toggle and resulting
+document (`  one\ntwo`). Complete before/after images at
+`/private/tmp/yore-tab-mode-{before,after}.png` were inspected. Comparison exposed
+two further parity gaps: Tab focus selects an Input's value in the old browser
+but leaves an end caret in the replacement; indentation at column 1 leaves the
+new caret at column 1 instead of the old editor's column 3. Both remain to fix.
+All four gates pass: 6619 tests, 24 conditional skips, 128720 assertions.

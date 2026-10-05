@@ -2,16 +2,16 @@
 # Source-only build: no ghostty-web npm package, no bundled prebuilt engine.
 set -euo pipefail
 DEST="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-GHOSTTY_WEB_REF=4cca6c20295f888ec790eddce0f0a0d8f5f7fa4d
+GHOSTTY_WEB_REF=d04d6f861014d989cb6280e660fb8a272a89053d
 GHOSTTY_REF=637f8efe3a25239a18d2c83f6db3fcfe2f999be5
 GHOSTTY_UPSTREAM_REF=35a81a980bb9fce09a1ea762a68b55f8eb3477ed
 
-scratch=""
+scratch="$(mktemp -d "${TMPDIR:-/tmp}/yore-ghostty.XXXXXX")"
 trap '[[ -z "$scratch" ]] || rm -rf "$scratch"' EXIT
 if [[ -n "${GHOSTTY_WEB_SOURCE:-}" ]]; then
   source_dir="$(cd "$GHOSTTY_WEB_SOURCE" && pwd)"
+  ln -s "$source_dir" "$scratch/source"
 else
-  scratch="$(mktemp -d "${TMPDIR:-/tmp}/yore-ghostty.XXXXXX")"
   source_dir="$scratch/source"
   git init -q "$source_dir"
   git -C "$source_dir" remote add origin https://github.com/codebutler/ghostty-web.git
@@ -27,7 +27,11 @@ git -C "$source_dir" diff --quiet HEAD --ignore-submodules=all || {
 [[ "$(git -C "$source_dir" rev-parse HEAD:ghostty)" == "$GHOSTTY_REF" ]] || {
   echo 'Unexpected Ghostty engine submodule' >&2; exit 1;
 }
-bash "$source_dir/scripts/build-yore.sh" "$DEST"
+bash "$source_dir/scripts/build-wasm.sh"
+cp "$DEST/entry.mjs" "$scratch/entry.mjs"
+bun build "$scratch/entry.mjs" --target=browser --format=esm --minify-whitespace \
+  --banner '// @ts-nocheck' --outfile="$DEST/ghostty.mjs"
+cp "$source_dir/ghostty-vt.wasm" "$DEST/ghostty-vt.wasm"
 {
   cat "$source_dir/LICENSE"
   printf '\n\nGhostty engine license:\n\n'
@@ -53,6 +57,8 @@ bundles Ghostty's Wuffs PNG decoder. The browser bridge is based on the native
 C-API integration from diegosouzapw/ghostty-web at
 \`faf6fbd055f5768923b3df659f3968c2abbab4a1\`, adapted to current upstream.
 Maintained changes live in the codebutler forks; no pc-local patch stack.
+The bridge exposes a generic public API. Application export selection and
+bundle options live here in \`entry.mjs\` and \`build.sh\`.
 
 Rebuild with Bun and Zig **0.16.0**:
 

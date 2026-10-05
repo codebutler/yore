@@ -28,6 +28,12 @@ the browser bridge from pinned source separately. The checked-in JavaScript
 loads a neighboring WASM file from the same origin. Rebuilding does not install
 the ghostty-web npm package or take its prebuilt engine.
 
+The bridge has no desktop-specific entry point or packaging script. Export
+selection and bundle flags live in this application's vendor recipe; the
+source fork exposes the normal terminal API, configurable WASM loading, and
+an optional link-navigation callback that any host can use. Local file loading
+also remains available for Node and Bun consumers.
+
 ## A small switch, then an API migration
 
 Ghostty still disabled Kitty graphics for freestanding builds. The explanation

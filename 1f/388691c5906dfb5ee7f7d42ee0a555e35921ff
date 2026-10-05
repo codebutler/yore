@@ -1,0 +1,21 @@
+docs/gecko/README.md
+  s_6e03fa3fb4523e::t_4646755e338bef 126-131,146-149,171-174
+docs/gecko/candidate-fa616f3-network.json
+  s_6e03fa3fb4523e::t_a63480be7f826a 1-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1f388691c5906dfb5ee7f7d42ee0a555e35921ff",
+  "prompts": {},
+  "sessions": {
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

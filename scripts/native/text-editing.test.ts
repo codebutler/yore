@@ -61,6 +61,48 @@ gpuTest(
       input.selectAll();
       await tick();
       expect(input.textSelection()).toMatchObject({ start: 0, end: 14 });
+      host.accessibility.update(true);
+      expect(host.host.renderer.editingAccessibility()).toMatchObject({
+        text: "Suggested name",
+        selectedText: "Suggested name",
+        field: "document",
+      });
+      input.password();
+      await tick();
+      host.accessibility.update(true);
+      expect(host.host.renderer.editingAccessibility()).toMatchObject({
+        text: "•".repeat(14),
+        selectedText: "•".repeat(14),
+        protected: true,
+      });
+      input.type("text");
+      await tick();
+      const originalAccessibility = host.host.renderer.editingAccessibility()!;
+      expect(
+        host.host.renderer.editingAccessibilityAction(originalAccessibility, {
+          type: "select",
+          anchor: 0,
+          focus: 1,
+        }),
+      ).toBe(true);
+      expect(
+        host.host.renderer.editingAccessibilityAction(originalAccessibility, {
+          type: "replace-selected-text",
+          text: "stale",
+        }),
+      ).toBe(false);
+      const selectedAccessibility = host.host.renderer.editingAccessibility()!;
+      expect(
+        host.host.renderer.editingAccessibilityAction(selectedAccessibility, {
+          type: "replace-selected-text",
+          text: "X",
+        }),
+      ).toBe(true);
+      expect(input.getValue()).toBe("Xuggested name");
+      host.host.renderer.textInput({ type: "command", action: { type: "undo" } });
+      expect(input.getValue()).toBe("Suggested name");
+      input.selectAll();
+      await tick();
       host.host.renderer.textInput({ type: "text", text: "New name" });
       expect(input.getValue()).toBe("New name");
       input.setTextSelection({ start: 1, end: 4, direction: "backward" });
@@ -1237,6 +1279,15 @@ gpuTest(
         modalMount.dispose();
       }
       mount.dispose();
+      expect(host.host.renderer.editingAccessibility()).toBeNull();
+      host.accessibility.update(true);
+      expect(
+        host.host.renderer.editingAccessibilityAction(originalAccessibility, {
+          type: "select",
+          anchor: 0,
+          focus: 0,
+        }),
+      ).toBe(false);
       expect(host.host.renderer.textInput({ type: "text", text: "late" })).toBe(false);
     } finally {
       host.dispose();

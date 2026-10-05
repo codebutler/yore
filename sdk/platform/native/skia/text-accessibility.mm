@@ -1,0 +1,122 @@
+#import "text-accessibility.h"
+
+@interface YoreEditingAccessibilityElement : NSAccessibilityElement
+@property(nonatomic, weak) NSView *view;
+@property(nonatomic) uint64_t token;
+@property(nonatomic) uint64_t revision;
+@property(nonatomic, copy) NSString *text;
+@property(nonatomic) NSRange selection;
+@property(nonatomic) BOOL readOnly;
+@property(nonatomic) BOOL multiline;
+@property(nonatomic) BOOL protectedText;
+@property(nonatomic) BOOL composing;
+@property(nonatomic, copy) void (^action)(uint64_t, uint64_t, int, NSUInteger, NSUInteger, NSString *);
+@end
+
+@implementation YoreEditingAccessibilityElement
+- (NSString *)accessibilityRole { return self.multiline ? NSAccessibilityTextAreaRole : NSAccessibilityTextFieldRole; }
+- (NSString *)accessibilitySubrole {
+  return self.protectedText ? NSAccessibilitySecureTextFieldSubrole : nil;
+}
+- (BOOL)isAccessibilityFocused { return self.action != nil; }
+- (BOOL)isAccessibilityEnabled { return self.action != nil; }
+- (id)accessibilityValue { return self.text; }
+- (NSInteger)accessibilityNumberOfCharacters { return self.text.length; }
+- (NSRange)accessibilitySelectedTextRange { return self.selection; }
+- (NSArray<NSValue *> *)accessibilitySelectedTextRanges {
+  return @[ [NSValue valueWithRange:self.selection] ];
+}
+- (NSString *)accessibilitySelectedText {
+  return [self.text substringWithRange:self.selection];
+}
+- (void)setAccessibilitySelectedTextRange:(NSRange)range {
+  if (!self.action || self.composing || range.location > self.text.length ||
+      range.length > self.text.length - range.location) return;
+  self.action(self.token, self.revision, 1, range.location, range.length, nil);
+}
+- (void)setAccessibilitySelectedText:(NSString *)text {
+  if (!self.action || self.composing || self.readOnly || !text) return;
+  self.action(self.token, self.revision, 2, self.selection.location, self.selection.length, text);
+}
+- (BOOL)isAccessibilitySelectorAllowed:(SEL)selector {
+  if (selector == @selector(setAccessibilitySelectedTextRange:))
+    return self.action != nil && !self.composing;
+  if (selector == @selector(setAccessibilitySelectedText:))
+    return self.action != nil && !self.composing && !self.readOnly;
+  // The shared owner does not yet admit these independent AX setters.
+  if (selector == @selector(setAccessibilityValue:) ||
+      selector == @selector(setAccessibilitySelectedTextRanges:)) return NO;
+  return [super isAccessibilitySelectorAllowed:selector];
+}
+- (NSString *)accessibilityStringForRange:(NSRange)range {
+  if (range.location > self.text.length || range.length > self.text.length - range.location)
+    return nil;
+  return [self.text substringWithRange:range];
+}
+- (NSRange)accessibilityRangeForIndex:(NSInteger)index {
+  if (index < 0 || (NSUInteger)index >= self.text.length) return NSMakeRange(NSNotFound, 0);
+  return [self.text rangeOfComposedCharacterSequenceAtIndex:(NSUInteger)index];
+}
+@end
+
+@implementation YoreTextAccessibilityPeer {
+  __weak NSView *_view;
+  YoreEditingAccessibilityElement *_element;
+  void (^_action)(uint64_t, uint64_t, int, NSUInteger, NSUInteger, NSString *);
+}
+- (instancetype)initWithView:(NSView *)view
+                     action:(void (^)(uint64_t, uint64_t, int, NSUInteger, NSUInteger, NSString *))action {
+  self = [super init];
+  if (self) { _view = view; _action = [action copy]; }
+  return self;
+}
+- (void)updateToken:(uint64_t)token revision:(uint64_t)revision label:(NSString *)label text:(NSString *)text
+         selection:(NSRange)selection frame:(NSRect)frame multiline:(BOOL)multiline readOnly:(BOOL)readOnly
+         protected:(BOOL)protectedText composing:(BOOL)composing {
+  if (!_view || !_action) return;
+  BOOL changedFocus = !_element || _element.token != token;
+  if (changedFocus) {
+    [self clear];
+    _element = [YoreEditingAccessibilityElement new];
+    _element.view = _view;
+    _element.accessibilityParent = _view;
+    _element.token = token;
+    _element.action = _action;
+  }
+  BOOL changedText = ![_element.text isEqualToString:text];
+  BOOL changedSelection = !NSEqualRanges(_element.selection, selection);
+  _element.revision = revision;
+  _element.text = text;
+  _element.selection = selection;
+  _element.accessibilityLabel = label;
+  _element.accessibilityFrame = frame;
+  _element.multiline = multiline;
+  _element.readOnly = readOnly;
+  _element.protectedText = protectedText;
+  _element.composing = composing;
+  if (changedFocus) {
+    NSMutableArray *children = [NSMutableArray arrayWithArray:_view.accessibilityChildren ?: @[]];
+    [children addObject:_element];
+    _view.accessibilityChildren = children;
+    NSAccessibilityPostNotification(_element, NSAccessibilityFocusedUIElementChangedNotification);
+  }
+  if (changedText) NSAccessibilityPostNotification(_element, NSAccessibilityValueChangedNotification);
+  if (changedSelection) NSAccessibilityPostNotification(_element, NSAccessibilitySelectedTextChangedNotification);
+}
+- (void)clear {
+  if (!_element) return;
+  _element.action = nil;
+  NSMutableArray *children = [NSMutableArray arrayWithArray:_view.accessibilityChildren ?: @[]];
+  [children removeObjectIdenticalTo:_element];
+  _view.accessibilityChildren = children;
+  _element.accessibilityParent = nil;
+  _element.text = @"";
+  _element.selection = NSMakeRange(0, 0);
+  _element = nil;
+}
+- (void)detach {
+  [self clear];
+  _action = nil;
+  _view = nil;
+}
+@end

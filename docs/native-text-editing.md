@@ -2166,3 +2166,70 @@ fold and CRLF/tab-edit screenshots were inspected. Hint and fold PNGs are
 byte-identical to the earlier `/private/tmp/yore-editor-lazy.png` captures.
 The native evidence remains synthetic input and GPU readback; physical display,
 HID/IME, accessibility and actual native network collaboration remain open.
+
+### Focused native text accessibility contract (in progress)
+
+Inspection found no actual text-accessibility peer in the SDL/Metal host: it
+currently publishes caret geometry for IME placement only. The separate historical
+macos-host addon contains an accessibility probe, not this editor's text service.
+The current working change adds a renderer snapshot using exactly the existing
+focused/eligible editing target. It reads the shared session, includes selection
+and revision, exposes the active Find/Replace or Go To Line child field, and masks
+password contents before any host serialization. Search-field presentation now
+carries the existing child session identity, matching Go To Line, so queued OS
+actions can eventually reject retired/replaced targets without another editor owner.
+
+Targeted model tests pass (38 tests / 220 assertions with shared editing coverage)
+and typecheck passes. The native focused-target fixture passes 203 assertions,
+including password redaction and no accessible editing target after disposal.
+This is **not yet AppKit accessibility**: native element publication, notifications,
+text-range queries, guarded queued setters and VoiceOver acceptance remain to be
+implemented and verified. The host adapter will follow AppKit's text element
+contract, including [selected text ranges](https://developer.apple.com/documentation/appkit/nsaccessibilityprotocol/accessibilityselectedtextrange())
+and [selected text setters](https://developer.apple.com/documentation/appkit/nsaccessibilityprotocol/setaccessibilityselectedtext(_:)).
+No native accessibility capability is advertised by this intermediate snapshot.
+
+The in-progress text-service bridge now admits selection and selected-text
+replacement only against the exact current session, field and revision. It
+rejects invalid UTF-16 ranges, composition changes and read-only replacement;
+accepted input uses the ordinary shared transaction/undo path. Renderer tests
+exercise stale action rejection, accepted replacement/undo, password redaction
+and rejection after disposal. The fixture needed its ordinary select-all render
+flush before subsequent typing; the first test run omitted that flush and failed,
+then passed with the real toolkit scheduling respected.
+
+A private AppKit peer now exists in `text-accessibility.h/.mm`. It publishes a
+text element and selection, queues setters with owner token plus revision, and
+never mutates its own text snapshot in response to a setter. Detach clears the
+callback and snapshot, including references held by an external accessibility
+client. `clang++ -fsyntax-only -Wall -Wextra` passes; an in-process AppKit selector
+probe verifies publication, queued setters, unchanged snapshot, read-only and
+composition rejection, and retained-element retirement. Probe source/results:
+`/private/tmp/yore-editor-ax-peer-test.mm` and `.log`. This remains uncommitted
+integration work: FFI/SDL event-pump wiring, range geometry, multiple selected
+ranges and actual VoiceOver acceptance are still outstanding. The probe is not
+an OS-queued or physical assistive-technology journey.
+
+The private peer is now wired into the verified native FFI build and the existing
+SDL desktop pump. A publication lease holds the shared session/field/revision;
+focus loss clears it, repeated unchanged reads do not serialize another snapshot,
+and queued stale actions cannot retarget another editor. The peer distinguishes
+single-line text fields from multiline editors and uses AppKit screen coordinates.
+Native setters enqueue events 17/18 into the existing host queue.
+
+The first full round trip exposed missing text length on non-SDL-produced events:
+the bytes were present but the TypeScript decoder received length zero. The
+common transfer boundary now derives length from every event's actual payload.
+A committed conditional native test exercises AppKit selector calls through the
+real queue/FFI/shared editing owner, including payloads beyond the initial buffer,
+embedded NUL preservation, stale replay rejection, shared undo and teardown.
+The initial version passes 13 assertions with zero native resources. These are
+in-process synthetic AppKit selectors, not VoiceOver/physical acceptance.
+Multiple selected ranges, parameterized range geometry and assistive-technology
+acceptance remain open; the snapshot bridge is not a complete accessibility tree.
+
+Final validation for the connected peer: all four repository gates pass
+(6,713 tests, 32 conditional skips, zero failures; 145,727 assertions). The
+explicit native accessibility round-trip plus editing/layout suite passes four
+tests / 730 assertions, each within its unchanged deadline. No claim is made
+about the separately failing on-screen frame-receipt gate or physical VoiceOver.

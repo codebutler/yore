@@ -214,6 +214,7 @@ const symbols = {
     returns: "i32",
   },
   ys_host_resize: { args: ["u32", "i32", "i32"], returns: "i32" },
+  ys_host_text_accessibility: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_host_text_input: { args: ["u32", "i32", "buffer", "buffer_length"], returns: "i32" },
   ys_host_capture: { args: ["u32", "i32"], returns: "i32" },
   ys_host_window_info: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
@@ -303,6 +304,22 @@ export interface NativeSkiaEvent {
 export interface NativeSkiaAcquiredFrame extends SkiaDesktopAcquiredFrame {
   readonly id: number;
 }
+export interface NativeTextAccessibility {
+  readonly multiline: boolean;
+  readonly token: number;
+  readonly revision: number;
+  readonly label: string;
+  readonly text: string;
+  readonly anchor: number;
+  readonly focus: number;
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+  readonly readOnly: boolean;
+  readonly protected: boolean;
+  readonly composing: boolean;
+}
 export interface NativeSkiaWindow {
   poll(): NativeSkiaStatus;
   events(): NativeSkiaEvent[];
@@ -311,6 +328,7 @@ export interface NativeSkiaWindow {
   capture(value: boolean): void;
   windowInfo(): { id: number; left: number; top: number };
   textInput(rect: { left: number; top: number; width: number; height: number } | null): void;
+  textAccessibility(snapshot: NativeTextAccessibility | null): void;
   readClipboardText(): string | null;
   writeClipboardText(text: string): boolean;
   exportFile(name: string, bytes: Uint8Array): boolean;
@@ -1194,6 +1212,11 @@ export function createNativeSkia(
           rect ? [rect.left, rect.top, rect.width, rect.height] : [0, 0, 0, 0],
         );
         status(s.ys_host_text_input(h, rect ? 1 : 0, values, values));
+      },
+      textAccessibility(snapshot) {
+        assertWindow();
+        const bytes = encoder.encode(snapshot ? JSON.stringify(snapshot) : "");
+        status(s.ys_host_text_accessibility(h, bytes, bytes));
       },
       readClipboardText() {
         assertWindow();

@@ -147,7 +147,11 @@ export interface EditingPresentation {
     readonly revision: number;
   } | null;
   readonly search: EditorSearchState & {
-    readonly field: { readonly name: "text" | "replacement"; readonly state: EditingState } | null;
+    readonly field: {
+      readonly name: "text" | "replacement";
+      readonly session: EditingSessionId;
+      readonly state: EditingState;
+    } | null;
   };
   readonly session: EditingSessionId;
   readonly state: EditingState;

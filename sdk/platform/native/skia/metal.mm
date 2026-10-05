@@ -1,6 +1,7 @@
 #include "../macos-helper/native-input-sdl.h"
 #include "abi.h"
 #import "file-drag.h"
+#import "text-accessibility.h"
 #include "include/gpu/ganesh/GrBackendSurface.h"
 #include "include/gpu/ganesh/SkSurfaceGanesh.h"
 #include "include/gpu/ganesh/mtl/GrMtlBackendContext.h"
@@ -37,6 +38,7 @@ struct MetalHost : Host {
   SDL_Window *window = nullptr;
   SDL_MetalView view = nullptr;
   YoreFileDragPeer *fileDrag = nil;
+  YoreTextAccessibilityPeer *textAccessibility = nil;
   CAMetalLayer *layer = nil;
   id<MTLDevice> device = nil;
   id<MTLCommandQueue> queue = nil;
@@ -190,6 +192,8 @@ struct MetalHost : Host {
   }
   ~MetalHost() {
     @autoreleasepool {
+      [textAccessibility detach];
+      textAccessibility = nil;
       [fileDrag detach];
       fileDrag = nil;
       for (auto &p : pending)
@@ -256,6 +260,20 @@ YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage) noexcept {
           SDL_GetWindowProperties(host->window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
       require(nativeWindow, "native window unavailable");
       host->fileDrag = [[YoreFileDragPeer alloc] initWithView:nativeWindow.contentView];
+      MetalHost *owner = host.get();
+      host->textAccessibility = [[YoreTextAccessibilityPeer alloc] initWithView:nativeWindow.contentView action:^(uint64_t token, uint64_t revision, int kind, NSUInteger start, NSUInteger length, NSString *text) {
+        Event event;
+        event.values[0] = kind == 1 ? 17 : 18;
+        event.values[1] = token;
+        event.values[2] = revision;
+        event.values[3] = start;
+        event.values[4] = start + length;
+        if (text) {
+          NSData *data = [text dataUsingEncoding:NSUTF8StringEncoding];
+          event.text.assign(static_cast<const char *>(data.bytes), data.length);
+        }
+        owner->events.push_back(std::move(event));
+      }];
       host->layer = (__bridge CAMetalLayer *)SDL_Metal_GetLayer(host->view);
       host->device = MTLCreateSystemDefaultDevice();
       host->queue = [host->device newCommandQueue];
@@ -320,6 +338,7 @@ YORE_EXPORT int ys_host_event(uint32_t h, double *out, size_t n, uint8_t *text,
     require(out && n >= 16 * sizeof(double), "short event result");
     auto &event = host->events.front();
     memcpy(out, event.values.data(), 16 * sizeof(double));
+    out[12] = event.text.size();
     if (length < event.text.size())
       return 2;
     if (!event.text.empty()) {
@@ -512,5 +531,37 @@ YORE_EXPORT int ys_host_file_export_pending(uint32_t h) noexcept {
     NSString *failure = [host->fileDrag failure];
     require(failure == nil, failure ? failure.UTF8String : "file export failed");
     return 0;
+  });
+}
+
+YORE_EXPORT int ys_host_text_accessibility(uint32_t h, const uint8_t *json, size_t count) noexcept {
+  return boundary<int>(-1, [&] {
+    @autoreleasepool {
+      auto host = get<MetalHost>(h);
+      if (!count) { [host->textAccessibility clear]; return 1; }
+      require(json, "missing accessibility snapshot");
+      id parsed = [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:json length:count] options:0 error:nil];
+      require([parsed isKindOfClass:NSDictionary.class], "invalid accessibility snapshot");
+      NSDictionary *state = parsed;
+      require([state[@"text"] isKindOfClass:NSString.class] && [state[@"label"] isKindOfClass:NSString.class], "invalid accessibility text");
+      for (NSString *key in @[@"token", @"revision", @"anchor", @"focus", @"left", @"top", @"width", @"height", @"readOnly", @"protected", @"composing", @"multiline"])
+        require([state[key] isKindOfClass:NSNumber.class] && std::isfinite([state[key] doubleValue]), "invalid accessibility number");
+      for (NSString *key in @[@"token", @"revision"]) {
+        double value = [state[key] doubleValue];
+        require(value >= 0 && value <= 9007199254740991.0 && floor(value) == value, "invalid accessibility identity");
+      }
+      NSString *text = state[@"text"];
+      double anchor = [state[@"anchor"] doubleValue], focus = [state[@"focus"] doubleValue];
+      require(anchor >= 0 && focus >= 0 && anchor <= text.length && focus <= text.length && floor(anchor) == anchor && floor(focus) == focus, "invalid accessibility selection");
+      NSWindow *window = (__bridge NSWindow *)SDL_GetPointerProperty(SDL_GetWindowProperties(host->window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
+      require(window, "native window unavailable");
+      NSView *view = window.contentView;
+      NSRect local = NSMakeRect([state[@"left"] doubleValue], [state[@"top"] doubleValue], [state[@"width"] doubleValue], [state[@"height"] doubleValue]);
+      require(local.size.width >= 0 && local.size.height >= 0, "invalid accessibility frame");
+      if (!view.isFlipped) local.origin.y = view.bounds.size.height - NSMaxY(local);
+      NSRect screen = [window convertRectToScreen:[view convertRect:local toView:nil]];
+      [host->textAccessibility updateToken:[state[@"token"] unsignedLongLongValue] revision:[state[@"revision"] unsignedLongLongValue] label:state[@"label"] text:text selection:NSMakeRange(std::min(anchor, focus), std::abs(focus-anchor)) frame:screen multiline:[state[@"multiline"] boolValue] readOnly:[state[@"readOnly"] boolValue] protected:[state[@"protected"] boolValue] composing:[state[@"composing"] boolValue]];
+      return 1;
+    }
   });
 }

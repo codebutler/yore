@@ -1861,14 +1861,14 @@ export class TextEditingSession {
         ...this.#search.state(this.#document),
         field:
           this.#search.open && this.#searchFocus
-            ? {
-                name: this.#searchFocus,
-                state: this.#searchField(this.#searchFocus).apply(
+            ? (() => {
+                const field = this.#searchField(this.#searchFocus).apply(
                   { input: { type: "read" } },
                   false,
                   { singleLine: true, code: false },
-                ).state,
-              }
+                );
+                return { name: this.#searchFocus, session: field.session, state: field.state };
+              })()
             : null,
       },
       session: this.#protocol.session,

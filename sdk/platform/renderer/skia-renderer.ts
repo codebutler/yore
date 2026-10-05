@@ -1,4 +1,10 @@
 import { editorPrimaryModifier, type EditorKeyboardPlatform } from "./editor-key.ts";
+import {
+  editingAccessibility,
+  editingAccessibilityInput,
+  type EditingAccessibilitySnapshot,
+  type EditingAccessibilityAction,
+} from "./editing-accessibility.ts";
 import { SkiaEditorSurface } from "./skia-editor.ts";
 import type { EditingInput } from "./editing-contract.ts";
 import type { SkiaWindowEffects } from "./skia-window-effects.ts";
@@ -4255,7 +4261,7 @@ export class SkiaWidgetRenderer
     this.#throwHostInputCancellationFailures(failures);
   }
 
-  editingTarget(): { composing: boolean; caret: Rect } | null {
+  #focusedEditor() {
     for (const tree of this.#trees.values()) {
       if (
         !tree.stopped &&
@@ -4267,28 +4273,54 @@ export class SkiaWidgetRenderer
         this.#eligible(tree, tree.focus)
       ) {
         const editor = tree.editor(tree.focus);
-        return { composing: editor.composing, caret: tree.editorCaret(tree.focus) };
+        return { tree, id: tree.focus, editor };
       }
     }
     return null;
   }
 
+  editingTarget(): { composing: boolean; caret: Rect } | null {
+    const target = this.#focusedEditor();
+    return target
+      ? { composing: target.editor.composing, caret: target.tree.editorCaret(target.id) }
+      : null;
+  }
+
+  /** Focused text service only; this does not claim a complete accessibility tree. */
+  editingAccessibility() {
+    const target = this.#focusedEditor();
+    if (!target) return null;
+    const { tree, id, editor } = target;
+    const snapshot = editingAccessibility(editor.apply({ type: "read" }), {
+      label: tree.scene.get(id).state.semantics.label ?? "",
+      password: editor.password,
+      readOnly: editor.readOnly,
+    });
+    return Object.freeze({
+      ...snapshot,
+      multiline: snapshot.field === "document" && tree.scene.get(id).kind !== "text-field",
+      bounds: Object.freeze({ ...tree.visualRect(id) }),
+      caret: Object.freeze({ ...tree.editorCaret(id) }),
+    });
+  }
+
+  editingAccessibilityAction(
+    expected: EditingAccessibilitySnapshot,
+    action: EditingAccessibilityAction,
+  ): boolean {
+    const current = this.editingAccessibility();
+    if (!current) return false;
+    const input = editingAccessibilityInput(expected, current, action);
+    if (!input) return false;
+    const target = this.#focusedEditor();
+    return target ? target.editor.apply(input).handled : false;
+  }
+
   textInput(input: EditingInput): boolean {
-    for (const tree of this.#trees.values()) {
-      if (
-        !tree.stopped &&
-        tree.visible &&
-        tree.focus !== null &&
-        (tree.inputs.editingFocused?.(tree.focus) ??
-          (this.inputConfig.keyboardDelivery === "direct" && tree.active)) &&
-        tree.isEditor(tree.focus) &&
-        this.#eligible(tree, tree.focus)
-      ) {
-        tree.editor(tree.focus).apply(input);
-        return true;
-      }
-    }
-    return false;
+    const target = this.#focusedEditor();
+    if (!target) return false;
+    target.editor.apply(input);
+    return true;
   }
 
   key(tree: SkiaTree, key: string, keys: EventModifiers = modifiers): boolean {

@@ -2,6 +2,7 @@
 // Native host capabilities for the one shared shell boot. Application source
 // and assets load directly from this checkout; there is no app bundle here.
 import type { SessionAction } from "../../sdk/platform/session.ts";
+import { createNativeTextAccessibility } from "./text-accessibility.ts";
 import { createExternalFileDrop } from "./external-file-drop.ts";
 import { Database } from "bun:sqlite";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
@@ -505,7 +506,10 @@ export async function createNativeRenderer(options: {
       },
     });
     cleanups.push(() => host.dispose());
+    const accessibility = createNativeTextAccessibility(host.renderer, window);
+    cleanups.push(() => accessibility.dispose());
     return {
+      accessibility,
       host,
       window,
       scheduler,
@@ -830,8 +834,13 @@ export async function startNativeDesktop(options: {
       renderer.window.textInput(
         inputFocused ? (renderer.host.renderer.editingTarget()?.caret ?? null) : null,
       );
+      renderer.accessibility.update(inputFocused);
       for (const { values: v, text } of renderer.window.events()) {
         const kind = v[0];
+        if (kind === 17 || kind === 18) {
+          if (inputFocused) renderer.accessibility.event(v, text);
+          continue;
+        }
         if (kind >= 13 && kind <= 16) {
           externalDrop.event(kind, v[2], v[3], text);
           continue;
@@ -859,6 +868,7 @@ export async function startNativeDesktop(options: {
           inputFocused = false;
           renderer.host.renderer.textInput({ type: "focus", focused: false });
           renderer.window.textInput(null);
+          renderer.accessibility.update(false);
           externalDrop.cancel();
           for (const callback of blurObservers) callback();
           router.recoverGeometry(() => {});

@@ -358,3 +358,5 @@ YORE_EXPORT int ys_effect_draw(uint32_t canvas, uint32_t program, uint32_t buffe
                                 uint32_t noise, int additive) YORE_NOEXCEPT;
 
 YORE_EXPORT int ys_host_text_input(uint32_t h, int enabled, const double *rect, size_t n) YORE_NOEXCEPT;
+
+YORE_EXPORT int ys_host_text_accessibility(uint32_t h, const uint8_t *json, size_t count) YORE_NOEXCEPT;

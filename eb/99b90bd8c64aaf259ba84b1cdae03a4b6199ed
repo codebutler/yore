@@ -1,0 +1,19 @@
+sdk/platform/renderer/dom/gecko-theme.ts
+  s_6e03fa3fb4523e::t_4878d413e7b484 78-79,82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "eb99b90bd8c64aaf259ba84b1cdae03a4b6199ed",
+  "prompts": {},
+  "sessions": {
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

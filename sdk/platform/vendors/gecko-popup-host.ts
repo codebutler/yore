@@ -132,8 +132,11 @@ export function createPopupHost(opts: {
     const engine = () => opts.engine();
     cleanups.push(
       addListener(popup.canvas, "pointerdown", (event) => {
+        event.stopPropagation();
+        popup.canvas.setPointerCapture(event.pointerId);
         opts.canvas.focus();
         const pt = toEngine(event.clientX, event.clientY);
+        dbg("popup pointer", popup.id, "down", pt);
         void engine()?.sendMouse?.({
           evType: 1,
           x: pt.x,
@@ -148,7 +151,9 @@ export function createPopupHost(opts: {
     );
     cleanups.push(
       addListener(popup.canvas, "pointerup", (event) => {
+        event.stopPropagation();
         const pt = toEngine(event.clientX, event.clientY);
+        dbg("popup pointer", popup.id, "up", pt);
         void engine()?.sendMouse?.({
           evType: 2,
           x: pt.x,
@@ -163,6 +168,7 @@ export function createPopupHost(opts: {
     );
     cleanups.push(
       addListener(popup.canvas, "pointermove", (event) => {
+        event.stopPropagation();
         const pt = toEngine(event.clientX, event.clientY);
         void engine()?.sendMouse?.({
           evType: 0,
@@ -176,6 +182,7 @@ export function createPopupHost(opts: {
     );
     cleanups.push(
       addListener(popup.canvas, "wheel", (event) => {
+        event.stopPropagation();
         const pt = toEngine(event.clientX, event.clientY);
         void engine()?.sendWheel?.({
           x: pt.x,
@@ -189,6 +196,7 @@ export function createPopupHost(opts: {
     );
     cleanups.push(
       addListener(popup.canvas, "contextmenu", (event) => {
+        event.stopPropagation();
         event.preventDefault();
       }),
     );
@@ -199,6 +207,7 @@ export function createPopupHost(opts: {
 
   function createOne(pop: GeckoPopup): LivePopup {
     const surface = document.createElement("div");
+    surface.classList.add("yore-popup");
     surface.style.position = "fixed";
     surface.style.zIndex = String(Z_LAYERS.menu);
     surface.style.padding = "0";

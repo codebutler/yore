@@ -35,6 +35,7 @@ export function engineEnv(): Record<string, string> {
     if (ls["yore.gecko.presentDebug"] === "1" || ls["yore.webview.presentDebug"] === "1") {
       env.GECKO_PRESENT_DEBUG = "1";
     }
+    if (ls["yore.gecko.chromeDebug"] === "1") env.GECKO_SELECT_DEBUG = "1";
   } catch {
     // localStorage can throw in a partitioned/blocked context; tracing is optional.
   }

@@ -1,5 +1,6 @@
 import { editorKey, editorPrimaryModifier } from "../editor-key.ts";
 import { editorAdjacentLine } from "../editor-adjacent-line.ts";
+import { editorSelectionRects } from "../editor-selection-rects.ts";
 import { EditorDragScroll } from "../editor-drag-scroll.ts";
 import { CaretBlink } from "../caret-blink.ts";
 import { EditorClicks } from "../editor-clicks.ts";
@@ -1263,13 +1264,27 @@ export class CodeEditorSurface {
         });
         this.#gutterControls.append(button);
       }
+      const selectionRects = (anchor: number, focus: number) =>
+        editorSelectionRects(
+          view.state.text,
+          anchor,
+          focus,
+          Array.from(
+            this.#range(Math.min(anchor, focus), Math.max(anchor, focus)).getClientRects(),
+            local,
+          ),
+          caretAt,
+          box.right,
+          (at) => view.hiddenFolds.some((fold) => at > fold.from && at < fold.to),
+          lineHeight,
+        );
       for (const peer of view.remoteSelections) {
         const color = cssColor(peer.color);
-        for (const rect of this.#range(
-          Math.min(peer.anchor, peer.focus),
-          Math.max(peer.anchor, peer.focus),
-        ).getClientRects())
-          mark(local(rect), `color-mix(in srgb, ${color} 20%, transparent)`);
+        for (const rect of selectionRects(peer.anchor, peer.focus))
+          mark(
+            new DOMRect(rect.left, rect.top, rect.width, rect.height),
+            `color-mix(in srgb, ${color} 20%, transparent)`,
+          );
         const caret = caretAt(peer.focus);
         mark(caret, color, true);
         const label = document.createElement("span");
@@ -1297,8 +1312,11 @@ export class CodeEditorSurface {
         const start = Math.min(selection.anchor, selection.focus),
           end = Math.max(selection.anchor, selection.focus);
         if (end > start)
-          for (const rect of this.#range(start, end).getClientRects())
-            mark(local(rect), "rgb(var(--c-accent) / .25)");
+          for (const rect of selectionRects(start, end))
+            mark(
+              new DOMRect(rect.left, rect.top, rect.width, rect.height),
+              "rgb(var(--c-accent) / .25)",
+            );
         if (this.#focused) mark(caretAt(selection.focus), "rgb(var(--c-fg))", true, true);
       }
       const caret = caretAt(view.state.selection.focus);

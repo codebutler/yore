@@ -1004,3 +1004,18 @@ renderer currently paints only glyph/space extents. This remains an explicit
 rendering task, not a claim of complete selection parity.
 Lint, format and typecheck pass; the full suite passes 6581 tests with 24
 conditional skips and 88874 assertions.
+
+The selected-newline visual gap is now addressed in both renderers through a
+shared rectangle helper, also used for remote selections. It extends selected
+line endings to the viewport edge and unions touching styled fragments to avoid
+double opacity. DOM selection rectangles use full line height. Blank-line
+verification exposed Chromium returning two row rectangles for the CR in CRLF;
+measured LF rectangles identify the correct row, so the helper uses LF offsets.
+Complete browser captures `/private/tmp/yore-selection-paint-after.png` and
+`/private/tmp/yore-selection-blank-after.png` were inspected against the earlier
+reference line-selection capture. Actual Metal captures
+`/private/tmp/yore-selection-paint-native.png.line-selection.png` and
+`.blank-selection.png` were inspected; the native fixture passes 117 assertions.
+This does not yet prove all bidi or soft-wrap selection edge behavior.
+All four gates pass for this increment: 6584 tests, 24 conditional skips, 88880
+assertions.

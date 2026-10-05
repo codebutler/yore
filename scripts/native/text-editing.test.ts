@@ -427,6 +427,21 @@ gpuTest(
       await tick();
       if (process.env.YORE_TEXT_SCREENSHOT)
         await Bun.write(`${process.env.YORE_TEXT_SCREENSHOT}.line-selection.png`, await capture());
+      editor.doc("first\r\n\r\nlast").setSelection({ line: 1, col: 1 });
+      await tick();
+      host.host.renderer.textInput({
+        type: "key",
+        key: "a",
+        modifiers: { ...modifiers, meta: true },
+        platform: "mac",
+      });
+      expect(editor.selectionRange()).toEqual({
+        from: { line: 1, col: 1 },
+        to: { line: 3, col: 5 },
+      });
+      await tick();
+      if (process.env.YORE_TEXT_SCREENSHOT)
+        await Bun.write(`${process.env.YORE_TEXT_SCREENSHOT}.blank-selection.png`, await capture());
       editor.doc("").setSelection({ line: 1, col: 1 });
       await tick();
       host.host.renderer.textInput({ type: "text", text: "(" });

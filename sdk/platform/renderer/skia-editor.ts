@@ -1,5 +1,6 @@
 import { editorKey, type EditorKeyboardPlatform } from "./editor-key.ts";
 import { editorAdjacentLine } from "./editor-adjacent-line.ts";
+import { editorSelectionRects } from "./editor-selection-rects.ts";
 import { EditorDragScroll } from "./editor-drag-scroll.ts";
 import { CaretBlink } from "./caret-blink.ts";
 import { EditorClicks } from "./editor-clicks.ts";
@@ -359,7 +360,17 @@ export class SkiaEditorSurface {
     const range = (a: number, b: number) =>
       shaped.ranges(offsets[Math.min(a, b)], offsets[Math.max(a, b)]);
     const selections = view.state.composing ? [view.state.selection] : view.selections;
-    const selectionRanges = selections.flatMap((s) => range(s.anchor, s.focus));
+    const selectionRects = (anchor: number, focus: number) =>
+      editorSelectionRects(
+        source,
+        anchor,
+        focus,
+        range(anchor, focus),
+        (offset) => shaped.caret(offsets[offset]),
+        width + this.#left,
+        (at) => view.hiddenFolds.some((fold) => at > fold.from && at < fold.to),
+      );
+    const selectionRanges = selections.flatMap((s) => selectionRects(s.anchor, s.focus));
     const carets = selections.map((s) => shaped.caret(offsets[s.focus]));
     const caret = shaped.caret(offsets[view.state.selection.focus]);
     const remote = view.remoteSelections.map((selection) => {
@@ -367,7 +378,7 @@ export class SkiaEditorSurface {
         focus = Math.min(source.length, selection.focus);
       return {
         ...selection,
-        ranges: range(anchor, focus),
+        ranges: selectionRects(anchor, focus),
         caret: shaped.caret(offsets[focus]),
       };
     });

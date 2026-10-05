@@ -16,7 +16,7 @@ import { serialize, deserialize } from "node:v8";
 import type { IdentityPersistence } from "../../sdk/system/identity/internal/identity-persistence.ts";
 import type { IdentityRecord } from "../../sdk/system/identity/internal/identity-storage.ts";
 import type { NetFsIdentity } from "../../sdk/system/neighbors/identity.ts";
-import { resolve, relative, sep } from "node:path";
+import { resolve, relative, sep, dirname, join } from "node:path";
 import { type KeyValueStorage, type StorageHost } from "../../sdk/platform/storage-host.ts";
 import { themeAccent, themePreferences } from "../../sdk/platform/theme-palette.ts";
 
@@ -626,6 +626,18 @@ export async function startNativeDesktop(options: {
       },
     });
     cleanups.push(() => renderer.dispose());
+    const [{ createSdlAudio }, { bindAudioHost }] = await Promise.all([
+      import("../../sdk/platform/native/audio/sdl.ts"),
+      import("../../sdk/platform/audio-host.ts"),
+    ]);
+    const audioManifest = JSON.parse(
+      await readFile(join(dirname(options.library), "manifest.json"), "utf8"),
+    );
+    const audio = createSdlAudio(audioManifest.sdl.path);
+    cleanups.push(() => audio.dispose());
+    cleanups.push(bindAudioHost(audio));
+    const { restoreAudioPreferences } = await import("../../sdk/system/audio.ts");
+    restoreAudioPreferences();
     const [{ bindLifecycleHost }, { bindInputObservers }, { mapSdlShortcutKey }] =
       await Promise.all([
         import("../../sdk/platform/lifecycle.ts"),
@@ -850,6 +862,7 @@ export async function startNativeDesktop(options: {
     const admission = { current: () => lifetime.active };
     let buttons = 0;
     const pump = () => {
+      audio.pump();
       const status = renderer.window.poll();
       if (status.revision !== previous.revision)
         router.recoverGeometry(() => renderer.host.updateGeometry(status.geometry));
@@ -1050,6 +1063,7 @@ export async function startNativeDesktop(options: {
     return {
       owner,
       renderer,
+      audio,
       ready,
       get active() {
         return lifetime.active;

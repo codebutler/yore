@@ -32,7 +32,7 @@ import {
   prefersReducedMotion,
 } from "../../sdk/gui/toolkit.ts";
 import type { Dispose } from "../../sdk/std/signal.ts";
-import { viewport } from "../../sdk/platform/renderer/dom/dom.ts";
+import { viewport } from "../../sdk/platform/viewport.ts";
 
 function openContextMenu(x: number, y: number, items: MenuItem[]) {
   import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items, desktopEnvironment()));

@@ -44,7 +44,7 @@
       "id": "epic-1264-dom-css-containment",
       "status": "reviewed",
       "owner": "shared-renderer:source-review",
-      "reason": "DOM peer imports move into sdk/platform/renderer/dom with the same host responsibilities; ScummVM uses a shared calculated length. Cumulative review retains PR #1220 Executor input/teardown and PR #1221 Brush public toolkit type changes against the immutable baseline. No app capability is newly admitted by these path changes. Executor Wallops verification updates seed migration, worker diagnostics, and owned rootless-window disposal/resize without adding a platform dependency or admitting native Executor support.",
+      "reason": "DOM peer imports move into sdk/platform/renderer/dom with the same host responsibilities; ScummVM uses a shared calculated length. Cumulative review retains PR #1220 Executor input/teardown and PR #1221 Brush public toolkit type changes against the immutable baseline. No app capability is newly admitted by these path changes. Executor Wallops verification updates seed migration, worker diagnostics, and owned rootless-window disposal/resize without adding a platform dependency or admitting native Executor support. Native audio #1408 adds exact PCM-player closure on instance teardown and ignores late audio messages; the platform dependency set is unchanged and native Executor application support is not admitted.",
       "apps": [
         {
           "id": "surf",
@@ -170,7 +170,7 @@
             {
               "path": "apps/executor/executor-window.ts",
               "beforeSha256": "dd48432e953448a5f9dfb2fb3fba71887437806cb60f9e95a5a48c1fde8be9d4",
-              "afterSha256": "e39569172262a9cc678ac6aec117139ff40693a88deb77acc073bf4ea8a0db08"
+              "afterSha256": "b97edaf882b4e5390eb7dc173e2f66acd881f9596e3372b06e48ba6822b68b02"
             },
             {
               "path": "apps/executor/executor-worker.ts",

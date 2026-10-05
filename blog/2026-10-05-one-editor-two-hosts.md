@@ -244,6 +244,17 @@ Until that table is complete, the peer leaves line queries unavailable. It then
 maps display offsets back to source offsets, so tabs and parameter hints never
 silently become document characters.
 
+Range geometry brought a less subtle failure: a crash before JavaScript even
+received the native query. A tiny callback probe had passed, but it did not model
+the escaping Objective-C block used by AppKit. The crash report and disassembly
+showed that block following a reference to a C++ stack parameter. Giving it an
+explicit copy of the function pointer fixed the lifetime. The resulting query
+keeps geometry with the shared renderer, reuses cached bounds for fully selected
+blocks, and shapes only partial edges. Exceptions are caught before crossing back
+through AppKit and surfaced at the next host boundary with their identity intact.
+Small probes establish possibilities; the real ownership path establishes whether
+they are safe to use.
+
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation
 mean that its work has actually finished. Measure the work around caches as

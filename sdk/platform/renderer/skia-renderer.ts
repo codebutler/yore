@@ -780,7 +780,11 @@ export class SkiaTree {
 
   editorCaret(id: WidgetId): Rect {
     this.flush();
-    const rect = this.#projectRect(this.editor(id).caret, id, null);
+    return this.editorFrame(id, this.editor(id).caret);
+  }
+
+  editorFrame(id: WidgetId, frame: Rect): Rect {
+    const rect = this.#projectRect(frame, id, null);
     return {
       ...rect,
       left: rect.left + this.left,
@@ -4315,6 +4319,29 @@ export class SkiaWidgetRenderer
     if (!input) return false;
     const target = this.#focusedEditor();
     return target ? target.editor.apply(input).handled : false;
+  }
+
+  editingAccessibilityFrame(
+    expected: EditingAccessibilitySnapshot,
+    start: number,
+    end: number,
+  ): Rect | null {
+    const target = this.#focusedEditor();
+    if (!target) return null;
+    const { tree, id, editor } = target;
+    const current = editingAccessibility(editor.apply({ type: "read" }), {
+      label: tree.scene.get(id).state.semantics.label ?? "",
+      password: editor.password,
+      readOnly: editor.readOnly,
+    });
+    if (
+      expected.session !== current.session ||
+      expected.field !== current.field ||
+      expected.revision !== current.revision
+    )
+      return null;
+    const frame = editor.accessibilityFrame(current.field, current.text, start, end);
+    return frame ? tree.editorFrame(id, frame) : null;
   }
 
   textInput(input: EditingInput): boolean {

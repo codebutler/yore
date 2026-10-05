@@ -534,6 +534,33 @@ YORE_EXPORT int ys_host_file_export_pending(uint32_t h) noexcept {
   });
 }
 
+YORE_EXPORT int ys_host_text_geometry(uint32_t h, YoreTextGeometry query) noexcept {
+  return boundary<int>(-1, [&] {
+    @autoreleasepool {
+      auto host = get<MetalHost>(h);
+      if (!query) { [host->textAccessibility setGeometry:nil]; return 1; }
+      NSWindow *window = (__bridge NSWindow *)SDL_GetPointerProperty(SDL_GetWindowProperties(host->window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
+      require(window, "native window unavailable");
+      __weak NSView *view = window.contentView;
+      // boundary's C++ lambda captures parameters by reference. Give the
+      // escaping Objective-C block its own value, not that stack reference.
+      YoreTextGeometry callback = query;
+      [host->textAccessibility setGeometry:^BOOL(uint64_t token, uint64_t revision, NSRange range, NSRect *frame) {
+        NSView *current = view;
+        if (!NSThread.isMainThread || !current.window) return NO;
+        double rect[4] = {};
+        if (callback(token, revision, range.location, NSMaxRange(range), rect) != 1) return NO;
+        for (double value : rect) if (!std::isfinite(value)) return NO;
+        if (rect[2] < 0 || rect[3] < 0) return NO;
+        NSRect local = NSMakeRect(rect[0], rect[1], rect[2], rect[3]);
+        if (!current.isFlipped) local.origin.y = current.bounds.size.height - NSMaxY(local);
+        *frame = [current.window convertRectToScreen:[current convertRect:local toView:nil]];
+        return YES;
+      }];
+      return 1;
+    }
+  });
+}
 YORE_EXPORT int ys_host_text_accessibility(uint32_t h, const uint8_t *json, size_t count) noexcept {
   return boundary<int>(-1, [&] {
     @autoreleasepool {

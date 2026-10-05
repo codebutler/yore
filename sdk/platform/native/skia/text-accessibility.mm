@@ -13,6 +13,7 @@
 @property(nonatomic) BOOL protectedText;
 @property(nonatomic) BOOL composing;
 @property(nonatomic, copy) void (^action)(uint64_t, uint64_t, int, NSUInteger, NSUInteger, NSString *);
+@property(nonatomic, copy) BOOL (^geometry)(uint64_t, uint64_t, NSRange, NSRect *);
 @end
 
 @implementation YoreEditingAccessibilityElement
@@ -54,6 +55,7 @@
   self.action(self.token, self.revision, 2, self.selection.location, self.selection.length, text);
 }
 - (BOOL)isAccessibilitySelectorAllowed:(SEL)selector {
+  if (selector == @selector(accessibilityFrameForRange:)) return self.action != nil && self.lines != nil && self.geometry != nil;
   if (selector == @selector(accessibilityLineForIndex:) || selector == @selector(accessibilityRangeForLine:) || selector == @selector(accessibilityInsertionPointLineNumber))
     return self.action != nil && self.lines != nil;
   if (selector == @selector(setAccessibilitySelectedTextRange:) || selector == @selector(setAccessibilitySelectedTextRanges:))
@@ -90,12 +92,18 @@
 - (NSInteger)accessibilityInsertionPointLineNumber {
   return [self accessibilityLineForIndex:self.selection.location];
 }
+- (NSRect)accessibilityFrameForRange:(NSRange)range {
+  if (!NSThread.isMainThread || !self.action || !self.lines || !self.geometry || range.location > self.text.length || range.length > self.text.length - range.location) return NSZeroRect;
+  NSRect frame = NSZeroRect;
+  return self.geometry(self.token, self.revision, range, &frame) ? frame : NSZeroRect;
+}
 @end
 
 @implementation YoreTextAccessibilityPeer {
   __weak NSView *_view;
   YoreEditingAccessibilityElement *_element;
   void (^_action)(uint64_t, uint64_t, int, NSUInteger, NSUInteger, NSString *);
+  BOOL (^_geometry)(uint64_t, uint64_t, NSRange, NSRect *);
 }
 - (instancetype)initWithView:(NSView *)view
                      action:(void (^)(uint64_t, uint64_t, int, NSUInteger, NSUInteger, NSString *))action {
@@ -115,6 +123,7 @@
     _element.accessibilityParent = _view;
     _element.token = token;
     _element.action = _action;
+    _element.geometry = _geometry;
   }
   BOOL changedText = ![_element.text isEqualToString:text];
   BOOL changedSelection = !NSEqualRanges(_element.selection, selection) || ![_element.selections isEqualToArray:selections];
@@ -141,6 +150,7 @@
 - (void)clear {
   if (!_element) return;
   _element.action = nil;
+  _element.geometry = nil;
   NSMutableArray *children = [NSMutableArray arrayWithArray:_view.accessibilityChildren ?: @[]];
   [children removeObjectIdenticalTo:_element];
   _view.accessibilityChildren = children;
@@ -151,9 +161,14 @@
   _element.lines = nil;
   _element = nil;
 }
+- (void)setGeometry:(BOOL (^)(uint64_t, uint64_t, NSRange, NSRect *))geometry {
+  _geometry = [geometry copy];
+  _element.geometry = _geometry;
+}
 - (void)detach {
   [self clear];
   _action = nil;
+  _geometry = nil;
   _view = nil;
 }
 @end

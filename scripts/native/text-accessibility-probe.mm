@@ -69,3 +69,22 @@ extern "C" int ax_line(int windowId, int index, double *out, unsigned long bytes
     return -2;
   }
 }
+extern "C" int ax_frame(int windowId, unsigned long start, unsigned long length, double *out, unsigned long bytes) {
+  @autoreleasepool {
+    for (NSWindow *window in NSApp.windows) {
+      if (window.windowNumber != windowId) continue;
+      NSView *view = window.contentView;
+      id element = view.accessibilityChildren.lastObject;
+      if (!element || ![element isAccessibilitySelectorAllowed:@selector(accessibilityFrameForRange:)]) return 0;
+      if (bytes < 4 * sizeof(double)) return -1;
+      NSRect screen = [element accessibilityFrameForRange:NSMakeRange(start, length)];
+      if (NSEqualRects(screen, NSZeroRect)) return 0;
+      NSRect local = [view convertRect:[window convertRectFromScreen:screen] fromView:nil];
+      if (!view.isFlipped) local.origin.y = view.bounds.size.height - NSMaxY(local);
+      out[0] = local.origin.x; out[1] = local.origin.y;
+      out[2] = local.size.width; out[3] = local.size.height;
+      return 1;
+    }
+    return 0;
+  }
+}

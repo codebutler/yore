@@ -2354,3 +2354,52 @@ retained resources. Logs use `/private/tmp/yore-editor-ax-lines-` with suffixes
 `native-all.log` and `metrics.log`. Optional native tests skipped in the ordinary
 suite were exercised explicitly where described above. No physical VoiceOver,
 HID or on-screen presentation acceptance is claimed by these selector tests.
+
+### On-demand native accessibility range geometry
+
+The renderer now answers enclosing range rectangles from the same paragraph
+geometry used by selection painting. Incremental row measurement also records
+full-block and separator bounds; an enclosing selection reuses those bounds and
+only partial edge blocks can recreate evicted glyph owners. The regression spans
+2,304 wrapped logical lines, checks exact equality with existing selection
+rectangles, and checks the at-most-two edge-owner cost. Unmeasured global geometry
+remains unavailable rather than returning estimated coordinates.
+
+AppKit requests geometry through a same-main-thread Bun FFI callback, guarded by
+the published token/revision and the current shared session/field/revision. The
+renderer applies editor scroll, padding/gutter and tree transforms; the native
+peer converts the resulting host rectangle to AppKit screen coordinates. Setters
+still use the event queue. Read-only geometry does not add a second editing owner.
+Callback exceptions cannot unwind through Objective-C: the FFI records them and
+raises the exact value, including `undefined`, at the next host boundary. Peer
+retirement detaches the callback before its executable FFI allocation is closed.
+
+The first real AppKit test crashed before entering JavaScript. The macOS crash
+report and dylib disassembly located the invalid indirect call in the escaping
+Objective-C block. The enclosing C++ boundary lambda captured the function
+parameter by reference; the block inherited that stack reference. Copying the
+callback into a local value inside the boundary gives the block a value with the
+right lifetime. No upstream report was filed. LLDB attach was unavailable under
+the machine's debugger policy, so crash-report/disassembly evidence was used.
+The corrected native test passes 1,671 assertions, including source-offset range
+geometry, an ordinary Input caret, stale snapshots, invalid ranges, incomplete
+measurements and exact callback failure propagation. These remain in-process
+selector tests, not VoiceOver or physical HID/IME acceptance.
+
+A separate test-oracle correction matters: a single giant SkParagraph produced
+about 0.108px different maximum x from the editor's independently shaped blocks.
+The new cache must match the geometry actually painted. Its regression now
+compares exactly with the existing selection rectangles rather than widening a
+tolerance against a different shaping strategy. The small bundled UI test font
+also lacks the initial emoji fixture; that cache test uses supported text, while
+the native AppKit fixture retains CRLF, tabs, Unicode and inlay hints with actual
+CoreText fallback. No existing test threshold was relaxed.
+
+Final range-geometry verification: lint, format, typecheck and the full test gate
+pass (6,719 passing, 33 conditional skips, zero failures; 148,549 assertions).
+Explicit native editing/layout/accessibility passes four cases, 2,388 assertions,
+zero retained native resources; all individual tests remain below the unchanged
+five-second limit. Logs: `/private/tmp/yore-editor-ax-frame-{lint,format,final-typecheck,full,native-all}.log`.
+Point-to-text accessibility, broader accessibility-tree navigation and physical
+VoiceOver acceptance remain separate work. This increment adds enclosing range
+frames; it does not claim those other capabilities are complete.

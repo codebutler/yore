@@ -4,18 +4,25 @@ import type {
   NativeTextAccessibility,
 } from "../../sdk/platform/native/skia/ffi.ts";
 
-type Renderer = Pick<SkiaWidgetRenderer, "editingAccessibility" | "editingAccessibilityAction">;
+type Renderer = Pick<
+  SkiaWidgetRenderer,
+  "editingAccessibility" | "editingAccessibilityAction" | "editingAccessibilityFrame"
+>;
 
 /** Owns one OS publication lease. The peer cannot choose a new editor target
  * when a queued action's original snapshot has become stale. */
 export function createNativeTextAccessibility(
   renderer: Renderer,
-  window: Pick<NativeSkiaWindow, "textAccessibility">,
+  window: Pick<NativeSkiaWindow, "textAccessibility" | "textAccessibilityGeometry">,
 ) {
   let token = 0;
   let published: ReturnType<Renderer["editingAccessibility"]> = null;
   let wire: NativeTextAccessibility | null = null;
   let disposed = false;
+  window.textAccessibilityGeometry((lease, revision, start, end) => {
+    if (disposed || !published || lease !== token || revision !== published.revision) return null;
+    return renderer.editingAccessibilityFrame(published, start, end);
+  });
   return {
     update(focused: boolean): void {
       if (disposed) return;
@@ -118,7 +125,19 @@ export function createNativeTextAccessibility(
       disposed = true;
       published = null;
       wire = null;
-      window.textAccessibility(null);
+      const errors: unknown[] = [];
+      try {
+        window.textAccessibilityGeometry(null);
+      } catch (error) {
+        errors.push(error);
+      }
+      try {
+        window.textAccessibility(null);
+      } catch (error) {
+        errors.push(error);
+      }
+      if (errors.length === 1) throw errors[0];
+      if (errors.length) throw new AggregateError(errors, "Native accessibility retirement failed");
     },
   };
 }

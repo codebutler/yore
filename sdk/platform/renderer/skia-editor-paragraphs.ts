@@ -2,6 +2,21 @@ import type { SkiaText } from "./skia-text.ts";
 import type { TextRangeState } from "./types.ts";
 
 type Shape = ReturnType<SkiaText["editingLayout"]>;
+type RangeFrame = { left: number; top: number; width: number; height: number };
+function enclosingFrame(rects: readonly RangeFrame[]): RangeFrame | null {
+  if (!rects.length) return null;
+  let left = Infinity,
+    top = Infinity,
+    right = -Infinity,
+    bottom = -Infinity;
+  for (const rect of rects) {
+    left = Math.min(left, rect.left);
+    top = Math.min(top, rect.top);
+    right = Math.max(right, rect.left + rect.width);
+    bottom = Math.max(bottom, rect.top + rect.height);
+  }
+  return { left, top, width: right - left, height: bottom - top };
+}
 export interface EditorVisualRow {
   readonly from: number;
   readonly to: number;
@@ -48,6 +63,7 @@ export class SkiaEditorParagraphs {
   #blocks: Block[] = [];
   #cache = new Map<string, Shape>();
   #rowMetrics = new Map<string, ReturnType<Shape["getLineMetrics"]>>();
+  #rangeMetrics = new Map<string, { full: RangeFrame | null; separator: RangeFrame | null }>();
   #rowCursor = 0;
   #completeRows: readonly EditorVisualRow[] | null = null;
   #create: ((value: string, ranges: readonly TextRangeState[]) => Shape) | null = null;
@@ -198,6 +214,9 @@ export class SkiaEditorParagraphs {
         return rows ? [[block.key, rows] as const] : [];
       }),
     );
+    this.#rangeMetrics = new Map(
+      [...this.#rangeMetrics].filter(([key]) => this.#rowMetrics.has(key)),
+    );
     this.#length = value.length;
     this.width = width;
     this.height = height;
@@ -316,6 +335,56 @@ export class SkiaEditorParagraphs {
     return { ...caret, top: caret.top + block.top };
   }
 
+  #measure(block: Block): void {
+    if (this.#rowMetrics.has(block.key)) return;
+    const shape = this.#shape(block);
+    const rows = shape.getLineMetrics();
+    const full = enclosingFrame(shape.ranges(0, block.text.length));
+    const separator = enclosingFrame(shape.ranges(block.text.length, block.text.length + 1));
+    // Publish both caches together; a failed geometry read remains retryable.
+    this.#rangeMetrics.set(block.key, { full, separator });
+    this.#rowMetrics.set(block.key, rows);
+  }
+
+  /** Exact enclosing range bounds after incremental row measurement. Full
+   * intermediate blocks use cached bounds; only partial edge blocks can
+   * materialize native paragraphs. A pending index never guesses y positions. */
+  rangeFrame(start: number, end: number): RangeFrame | null {
+    if (this.#disposed) throw new Error("Editing layout is disposed");
+    if (
+      !Number.isInteger(start) ||
+      !Number.isInteger(end) ||
+      start < 0 ||
+      end < start ||
+      end > this.#length
+    )
+      throw new RangeError("Invalid editor geometry interval");
+    if (!this.measuredRows) return null;
+    if (start === end) return this.caret(start);
+    const rects: RangeFrame[] = [];
+    for (const block of this.#blocks) {
+      if (block.from >= end) break;
+      if (block.to < start) continue;
+      const add = (rect: RangeFrame | null) => {
+        if (rect) rects.push({ ...rect, top: rect.top + block.top });
+      };
+      const metrics = this.#rangeMetrics.get(block.key)!;
+      if (start <= block.from && end >= block.to) add(metrics.full);
+      else if (start < block.to) {
+        add(
+          enclosingFrame(
+            this.#shape(block).ranges(
+              Math.max(0, start - block.from),
+              Math.min(block.text.length, end - block.from),
+            ),
+          ),
+        );
+      }
+      if (block.to < this.#length && end > block.to) add(metrics.separator);
+    }
+    return enclosingFrame(rects);
+  }
+
   /** Measure at most one unknown block's rows, retaining the viewport's
    * block/local-y anchor. This bounds work by blocks, not bytes: a giant
    * individual paragraph still needs separate segmentation. */
@@ -341,7 +410,7 @@ export class SkiaEditorParagraphs {
     skipMeasured();
     if (this.#rowCursor < this.#blocks.length) {
       const block = this.#blocks[this.#rowCursor];
-      this.#rowMetrics.set(block.key, this.#shape(block).getLineMetrics());
+      this.#measure(block);
       skipMeasured();
     }
     return { top: anchor.top + localY, complete: this.#rowCursor === this.#blocks.length };
@@ -382,8 +451,7 @@ export class SkiaEditorParagraphs {
       if (!collecting) continue;
       if (block.from > end || (block.from === end && start !== end && end !== this.#length)) break;
       selected.add(block);
-      if (!this.#rowMetrics.has(block.key))
-        this.#rowMetrics.set(block.key, this.#shape(block).getLineMetrics());
+      this.#measure(block);
     }
     // All requested shapes are resolved before reading global positions:
     // measuring a repeated block may also change earlier matching extents.
@@ -505,6 +573,7 @@ export class SkiaEditorParagraphs {
     this.#cache.clear();
     this.#blocks = [];
     this.#rowMetrics.clear();
+    this.#rangeMetrics.clear();
     this.#completeRows = null;
     this.#create = null;
     retireShapes(shapes);

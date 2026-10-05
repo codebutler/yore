@@ -32,6 +32,7 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
     ]);
     if (compile.exitCode !== 0) throw new Error(new TextDecoder().decode(compile.stderr));
     const probe = dlopen(library, {
+      ax_frame: { args: ["i32", "u64", "u64", "buffer", "buffer_length"], returns: "i32" },
       ax_line: { args: ["i32", "i32", "buffer", "buffer_length"], returns: "i32" },
       ax_ranges: { args: ["i32", "buffer", "buffer_length"], returns: "i32" },
       ax_select_multiple: { args: ["i32"], returns: "i32" },
@@ -65,6 +66,13 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
         host.accessibility.update(true);
         const id = host.window.windowInfo().id;
         const lineRange = new Float64Array(2);
+        const frame = new Float64Array(4);
+        const caret = host.host.renderer.editingTarget()!.caret;
+        expect(probe.symbols.ax_frame(id, 7, 0, frame, frame)).toBe(1);
+        expect(frame[0]).toBeCloseTo(caret.left, 5);
+        expect(frame[1]).toBeCloseTo(caret.top, 5);
+        expect(frame[2]).toBe(caret.width);
+        expect(frame[3]).toBe(caret.height);
         expect(probe.symbols.ax_line(id, 4, lineRange, lineRange)).toBe(0);
         expect([...lineRange]).toEqual([0, 7]);
         expect(probe.symbols.ax_line(id, -1, lineRange, lineRange)).toBe(-1);
@@ -129,6 +137,7 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
         host.scheduler.advance(16);
         host.accessibility.update(true);
         expect(probe.symbols.ax_line(id, 0, lineRange, lineRange)).toBe(-2);
+        expect(probe.symbols.ax_frame(id, 0, 1, frame, frame)).toBe(0);
         for (let step = 0; step < 4; step++) host.accessibility.update(true);
         const rows = host.host.renderer.editingAccessibility()!.lines!;
         expect(rows.length).toBeGreaterThan(271);
@@ -138,9 +147,42 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
           expect([...lineRange]).toEqual([from, to - from]);
         }
         expect(rows.at(-1)).toEqual([source.length, source.length]);
+        const published = host.host.renderer.editingAccessibility()!;
+        const expectedFrame = host.host.renderer.editingAccessibilityFrame(
+          published,
+          3,
+          source.length - 3,
+        )!;
+        expect(probe.symbols.ax_frame(id, 3, source.length - 6, frame, frame)).toBe(1);
+        expect([...frame]).toEqual([
+          expectedFrame.left,
+          expectedFrame.top,
+          expectedFrame.width,
+          expectedFrame.height,
+        ]);
+        expect(probe.symbols.ax_frame(id, source.length + 1, 0, frame, frame)).toBe(0);
+        editor.doc("changed before the next AX publication");
+        expect(probe.symbols.ax_frame(id, 0, 1, frame, frame)).toBe(0);
+        host.accessibility.update(true);
+        expect(probe.symbols.ax_frame(id, 0, 1, frame, frame)).toBe(1);
+        // A callback must never unwind through Objective-C. The next host
+        // boundary propagates the exact failure, even a thrown undefined.
+        host.window.textAccessibilityGeometry(() => {
+          throw undefined;
+        });
+        expect(probe.symbols.ax_frame(id, 0, 1, frame, frame)).toBe(0);
+        let caught = false;
+        try {
+          host.window.poll();
+        } catch (error) {
+          caught = true;
+          expect(error).toBeUndefined();
+        }
+        expect(caught).toBe(true);
         codeMount.dispose();
         host.accessibility.update(true);
         expect(probe.symbols.ax_line(id, 0, lineRange, lineRange)).toBe(-2);
+        expect(probe.symbols.ax_frame(id, 0, 1, frame, frame)).toBe(0);
       } finally {
         host.dispose();
         await host.host.environment.retirement.settled();

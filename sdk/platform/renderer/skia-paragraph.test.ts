@@ -723,3 +723,70 @@ test("incremental row measurement preserves a distant viewport and publishes onl
   expect(() => blocks.measuredRows).toThrow("disposed");
   expect(text.resourceCount).toBe(0);
 });
+
+test("measured range frames match shaped geometry across evicted wrapped blocks", () => {
+  const { fonts, text } = makeText();
+  const source =
+    Array.from({ length: 2304 }, (_, i) => `${i}: alpha beta gamma delta`).join("\n") + "\n";
+  const style = { family: "ui", size: 14, lineHeight: 1.4 } as const;
+  const blocks = new SkiaEditorParagraphs();
+  let shapes = 0;
+  try {
+    blocks.update(
+      source,
+      [],
+      "frames",
+      (value) => {
+        shapes++;
+        return text.editingLayout(value, style, 90, kit.BLACK);
+      },
+      true,
+      "wrapped",
+    );
+    expect(blocks.rangeFrame(0, source.length)).toBeNull();
+    while (!blocks.measureRows(0).complete) {}
+    const count = shapes;
+    const full = blocks.rangeFrame(0, source.length)!;
+    expect(shapes).toBe(count);
+    const firstEnd = source.indexOf("\n");
+    const separator = blocks.rangeFrame(firstEnd, firstEnd + 1)!;
+    expect(separator.width).toBe(0);
+    for (const [start, end] of [
+      [0, source.length],
+      [3, source.length - 4],
+      [firstEnd, firstEnd + 1],
+      [0, 0],
+      [source.length, source.length],
+    ]) {
+      const before = shapes;
+      const actual = blocks.rangeFrame(start, end)!;
+      expect(shapes - before).toBeLessThanOrEqual(2);
+      // Compare against the existing glyph rectangles used for painting selection.
+      // A single giant SkParagraph has different floating-point accumulation
+      // from the block layouts actually painted by this editor.
+      const rects = start === end ? [blocks.caret(start)] : blocks.ranges(start, end);
+      const left = Math.min(...rects.map((rect) => rect.left));
+      const top = Math.min(...rects.map((rect) => rect.top));
+      const right = Math.max(...rects.map((rect) => rect.left + rect.width));
+      const bottom = Math.max(...rects.map((rect) => rect.top + rect.height));
+      expect(actual).toEqual({ left, top, width: right - left, height: bottom - top });
+    }
+    expect(full.height).toBeGreaterThan(2304 * 19);
+    expect(() => blocks.rangeFrame(-1, 0)).toThrow("Invalid editor geometry interval");
+    blocks.update(
+      source,
+      [],
+      "narrower",
+      (value) => text.editingLayout(value, style, 60, kit.BLACK),
+      true,
+      "wrapped",
+    );
+    expect(blocks.rangeFrame(0, source.length)).toBeNull();
+  } finally {
+    blocks.dispose();
+    text.dispose();
+    fonts.dispose();
+  }
+  expect(() => blocks.rangeFrame(0, 0)).toThrow("disposed");
+  expect(text.resourceCount).toBe(0);
+});

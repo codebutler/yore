@@ -19,5 +19,6 @@
          protected:(BOOL)protectedText
          composing:(BOOL)composing;
 - (void)clear;
+- (void)setGeometry:(BOOL (^)(uint64_t token, uint64_t revision, NSRange range, NSRect *frame))geometry;
 - (void)detach;
 @end

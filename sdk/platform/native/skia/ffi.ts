@@ -3,12 +3,17 @@ import type { SkiaEffectMeshBackend } from "../../renderer/skia-effect-mesh.ts";
 // existing native SQLite leaf. This private boundary describes only the actual
 // bun:ffi dlopen surface used here.
 // @ts-expect-error -- bun:ffi is provided only by the pinned native runtime.
-import { dlopen as runtimeDlopen } from "bun:ffi";
+import * as runtimeFFI from "bun:ffi";
 import type * as API from "../../renderer/skia-api.ts";
 import type {
   SkiaDesktopGeometry,
   SkiaDesktopAcquiredFrame,
 } from "../../renderer/skia-desktop-environment.ts";
+const {
+  dlopen: runtimeDlopen,
+  JSCallback: RuntimeCallback,
+  toArrayBuffer: runtimeArrayBuffer,
+} = runtimeFFI;
 
 // Descriptors mirror the C ABI. Buffers are passed twice so Bun samples each
 // view's address and length together; native code never retains a JS pointer.
@@ -216,6 +221,7 @@ const symbols = {
   },
   ys_host_resize: { args: ["u32", "i32", "i32"], returns: "i32" },
   ys_host_text_accessibility: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_host_text_geometry: { args: ["u32", "ptr"], returns: "i32" },
   ys_host_text_input: { args: ["u32", "i32", "buffer", "buffer_length"], returns: "i32" },
   ys_host_capture: { args: ["u32", "i32"], returns: "i32" },
   ys_host_window_info: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
@@ -234,7 +240,9 @@ type Argument<T> = T extends "buffer" | "buffer_length"
   ? ArrayBufferView
   : T extends "cstring"
     ? string
-    : number;
+    : T extends "ptr"
+      ? number | null
+      : number;
 type Arguments<T extends readonly string[]> = { -readonly [K in keyof T]: Argument<T[K]> };
 type NativeSymbols = {
   [K in keyof typeof symbols]: (
@@ -324,6 +332,16 @@ export interface NativeTextAccessibility {
   readonly composing: boolean;
 }
 export interface NativeSkiaWindow {
+  textAccessibilityGeometry(
+    query:
+      | ((
+          token: number,
+          revision: number,
+          start: number,
+          end: number,
+        ) => { left: number; top: number; width: number; height: number } | null)
+      | null,
+  ): void;
   poll(): NativeSkiaStatus;
   events(): NativeSkiaEvent[];
   acquireFrame(geometry: SkiaDesktopGeometry): NativeSkiaAcquiredFrame;
@@ -1139,9 +1157,18 @@ export function createNativeSkia(
     live();
     let h = allocated(s.ys_host_create(width, height, failureStage));
     let latest: NativeSkiaStatus;
+    let geometryCallback: { ptr: number | null; close(): void } | null = null;
+    const geometryFailures: unknown[] = [];
+    function checkGeometryFailure() {
+      if (!geometryFailures.length) return;
+      const errors = geometryFailures.splice(0);
+      if (errors.length === 1) throw errors[0];
+      throw new AggregateError(errors, "Native text geometry queries failed");
+    }
     function assertWindow() {
       live();
       if (!h) throw new Error("Native window disposed");
+      checkGeometryFailure();
     }
     const window: NativeSkiaWindow = {
       exportFile(name, bytes) {
@@ -1157,6 +1184,7 @@ export function createNativeSkia(
         assertWindow();
         const v = new Float64Array(15);
         status(s.ys_host_poll(h, v, v));
+        checkGeometryFailure();
         const scale = v[6] > 0 ? v[0] / v[6] : 1;
         latest = {
           geometry: {
@@ -1242,6 +1270,39 @@ export function createNativeSkia(
         assertWindow();
         const bytes = encoder.encode(snapshot ? JSON.stringify(snapshot) : "");
         status(s.ys_host_text_accessibility(h, bytes, bytes));
+        checkGeometryFailure();
+      },
+      textAccessibilityGeometry(query) {
+        assertWindow();
+        const next = query
+          ? new RuntimeCallback(
+              (token: number, revision: number, start: number, end: number, pointer: number) => {
+                try {
+                  const rect = query(token, revision, start, end);
+                  if (!rect) return 0;
+                  const values = [rect.left, rect.top, rect.width, rect.height];
+                  if (!values.every(Number.isFinite) || rect.width < 0 || rect.height < 0)
+                    throw new Error("Invalid native text geometry");
+                  new Float64Array(runtimeArrayBuffer(pointer, 0, 32)).set(values);
+                  return 1;
+                } catch (error) {
+                  // Exceptions cannot unwind through AppKit. Surface the exact
+                  // failure on the next host boundary, including thrown undefined.
+                  geometryFailures.push(error);
+                  return -1;
+                }
+              },
+              { args: ["f64", "f64", "f64", "f64", "ptr"], returns: "i32" },
+            )
+          : null;
+        try {
+          status(s.ys_host_text_geometry(h, next?.ptr ?? null));
+        } catch (error) {
+          next?.close();
+          throw error;
+        }
+        geometryCallback?.close();
+        geometryCallback = next;
       },
       readClipboardText() {
         assertWindow();
@@ -1271,6 +1332,9 @@ export function createNativeSkia(
         status(s.ys_host_close(h));
         h = 0;
         windows.delete(window);
+        geometryCallback?.close();
+        geometryCallback = null;
+        checkGeometryFailure();
       },
     };
     windows.add(window);

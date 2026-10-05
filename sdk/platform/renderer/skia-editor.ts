@@ -327,6 +327,54 @@ export class SkiaEditorSurface {
     return this.#accessibilityLines;
   }
 
+  accessibilityFrame(
+    field: "document" | "text" | "replacement" | "line",
+    value: string,
+    start: number,
+    end: number,
+  ): Rect | null {
+    if (
+      !Number.isInteger(start) ||
+      !Number.isInteger(end) ||
+      start < 0 ||
+      end < start ||
+      end > value.length
+    )
+      return null;
+    let frame: { left: number; top: number; width: number; height: number } | null;
+    let left: number, top: number;
+    if (field === "document") {
+      this.#layout();
+      frame = this.#shaped!.rangeFrame(this.#toRendered(start), this.#toRendered(end));
+      left = this.box.left + 6 + this.#gutter - this.#left;
+      top = this.box.top + 4 - this.#top;
+    } else {
+      const panel = this.#panelFields.get(field);
+      if (!panel || panel.value !== value) return null;
+      const rects = start === end ? [panel.shape.caret(start)] : panel.shape.ranges(start, end);
+      if (!rects.length) return null;
+      const x = Math.min(...rects.map((r) => r.left)),
+        y = Math.min(...rects.map((r) => r.top));
+      frame = {
+        left: x,
+        top: y,
+        width: Math.max(...rects.map((r) => r.left + r.width)) - x,
+        height: Math.max(...rects.map((r) => r.top + r.height)) - y,
+      };
+      left = panel.box.left + 4 - panel.left;
+      top = panel.box.top + 2;
+    }
+    if (!frame) return null;
+    return {
+      left: left + frame.left,
+      top: top + frame.top,
+      right: left + frame.left + frame.width,
+      bottom: top + frame.top + frame.height,
+      width: frame.width,
+      height: frame.height,
+    };
+  }
+
   #layout(point?: { x: number; y: number }, canvas?: SkiaCanvas, color?: InputColor) {
     const view = this.apply({ type: "read" });
     const source = view.state.text;

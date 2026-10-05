@@ -58,6 +58,7 @@ import { currentTheme, onThemeChange } from "./terminal-theme.ts";
 import { keySampleFrom, type KeySample } from "../renderer/dom/dom.ts";
 import type { TerminalRenderer, PromptMark } from "./term/renderer-types.ts";
 import { ScrollbackViewport } from "./term/scrollback-viewport.ts";
+import { watchSelectionPaint } from "./term/selection-debug.ts";
 
 import {
   ScrollbackSearch,
@@ -103,6 +104,7 @@ interface GhosttyTerminal {
   select(column: number, row: number, length: number): void;
   clearSelection(): void;
   onScroll(cb: () => void): GhosttyDisposable;
+  onRender(cb: () => void): GhosttyDisposable;
 }
 interface GhosttyFitAddon {
   fit(): void;
@@ -224,6 +226,7 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
     return hostCellFit(scrollback.surface, metrics);
   };
 
+  let offSelectionDebug = () => {};
   const searchCbs = new Set<(result: SearchResult) => void>();
   const search = new ScrollbackSearch({
     buffer: () => term.buffer?.active ?? { length: 0, getLine: () => undefined },
@@ -407,6 +410,7 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
       el.append(scrollback.element);
       scrollback.layout();
       term.open(scrollback.surface);
+      offSelectionDebug = watchSelectionPaint(scrollback.surface, (cb) => term.onRender(cb));
       // Listen only on the terminal surface: native scrollbar clicks must
       // never become DEC mouse reports or terminal selection gestures.
       scrollback.surface.addEventListener("mousedown", onMouseDown, true);
@@ -468,6 +472,7 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
     },
     dispose: () => {
       search.dispose();
+      offSelectionDebug();
       offTheme();
       offScroll.dispose();
       document.removeEventListener("mouseup", onMouseUp, true);

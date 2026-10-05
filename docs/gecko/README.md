@@ -10,8 +10,8 @@ not originate the Wasm port.
 | --- | --- |
 | Shipped wrapper (disc 8) | `codebutler/firefox-wasm@5f949152e3f5d27b1ec4812ed9abbb8dd7cdd1b9` |
 | Community wrapper integrated into candidate | `thirdlf03/firefox-wasm@2b1a2667098c6b70247a0da9cfd5c769bc42c989` |
-| Candidate wrapper, current engine build | `codebutler/firefox-wasm@825e842` |
-| Latest downstream wrapper (relink pending) | `codebutler/firefox-wasm@fa616f3` |
+| Wrapper used to compile the cached engine | `codebutler/firefox-wasm@825e8421529209e1f3d25780fba7c4b5e0f459c5` |
+| Candidate wrapper (final build pending) | `codebutler/firefox-wasm@fa616f352e2dc8066186c6df17f22f257ecafe2b` |
 | Pinned Gecko port | `HeyPuter/firefox@2e1e835a5da5907e5ceef19aade58a7493f1e34d` |
 | Port's Mozilla merge base | `74aa8fda9fcb80ec2e5ee699774f2ae216154ba4` |
 | Mozilla Firefox 157.0 release | `mozilla-firefox/firefox@fdd757a2e09c9471cddf383e64e631e4ce178499` |
@@ -171,7 +171,13 @@ The small pc runners only package artifacts; they are not sized to compile
 Gecko. The source changes are in
 [downstream draft PR #1](https://github.com/codebutler/firefox-wasm/pull/1).
 The current candidate build is
-[run 37260587296](https://github.com/codebutler/firefox-wasm/actions/runs/37260587296).
+[run 37268028693](https://github.com/codebutler/firefox-wasm/actions/runs/37268028693).
+The patched engine compiled successfully in
+[run 37260587296](https://github.com/codebutler/firefox-wasm/actions/runs/37260587296),
+which saved its reusable engine cache before its obsolete wrapper stage was
+superseded. The final wrapper revision has identical engine inputs and adds
+the host callback and prompt completion fixes. Candidate runtime validation
+still requires that final artifact.
 The first attempt failed compiling the swizzle patch (a Rust value was read
 after being moved); the current revision captures the flag before the move.
 The second run was superseded after the texture-upload probe exposed an

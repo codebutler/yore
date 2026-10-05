@@ -18,7 +18,7 @@ inside another browser. There are several places where the right answer can
 become the wrong picture, and updating the repository with the most obvious
 name does not necessarily update the browser engine at all.
 
-![The shipped Gecko disc displays a blue WebGL 1 triangle and cannot create the second WebGL 2 context.](./assets/a-browser-inside-a-browser/disc-8.png)
+![Diagram of the measured disc-8 pixel: orange in Gecko readback, blue in Surf's screenshot.](./assets/a-browser-inside-a-browser/disc-8.svg)
 
 ## Two repositories, two meanings of current
 
@@ -141,8 +141,9 @@ than only checking that metadata objects look right. They also reject an
 unrecorded compressed engine file: otherwise a loader could prefer bytes that
 were not covered by the supplied provenance.
 
-At this draft's writing, the refreshed engine is still compiling. The source
-checks pass, but the candidate must still pass the four Surf runtime cases:
+At this draft's writing, the refreshed engine has compiled and its reusable
+cache is saved. The final wrapper build is running, and the candidate must
+still pass the four Surf runtime cases:
 both WebGL creation orders, each with JIT enabled and disabled. The live disc
 has not changed. The final runtime results belong alongside the source changes
 before this work is ready to ship.

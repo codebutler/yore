@@ -1670,12 +1670,31 @@ both artifacts remain offline/COEP-safe. Full pins and rebuild instructions:
 `vendor/ghostty/SOURCE.md`.
 
 The browser bridge is pinned to `codebutler/ghostty-web` at
-`d04d6f861014d989cb6280e660fb8a272a89053d`, based on the native C API work in
+`9cd305210e1bfba3471d63a3d25972a00a604d82`, based on the native C API work in
 `diegosouzapw/ghostty-web`. It retains the xterm-like Terminal/FitAddon API,
 but consumes the real upstream constructor, aligned WASM allocator,
 render-state/grid APIs, and MODE get/set options. Callback trampolines route
 terminal replies back to `onData`, including DA/DSR and graphics queries.
 Host URL dispatch is a source-level hook, replacing the old npm dist patch.
+
+**The default Ghostty terminal uses the shared UI scrollbar.** Its platform
+wrapper supplies `ScrollbackViewport`, a native scroll container styled by the
+same scrollbar sheet as other toolkit controls. A sticky terminal surface and
+a virtual history extent map native `scrollTop` to Ghostty's bottom-relative
+viewport; output and programmatic navigation synchronize the thumb back to the
+engine. The stable gutter is excluded from cell fitting. No scrollbar colors,
+arrow graphics, thumb geometry, or drag behavior are duplicated in the wrapper.
+The source bridge's generic `scrollbar: false` option disables its own canvas
+bar and hit testing while keeping wheel input and scrolling APIs active.
+Mouse reporting listeners attach only to the terminal surface, so native bar
+clicks are never sent to applications. Hidden tabs skip fitting until visible,
+and rehosting moves the existing scroller and input surface together.
+
+`scripts/e2e/terminal-scrollbars.js` checks the shared skin, range updates,
+native/programmatic scroll, wheel and application mouse reporting, alternate
+screens, resize, hidden tabs, rehosting, history erase, and Kitty's last column.
+For visual/pointer checks launch agent-browser with `--hide-scrollbars false`;
+its default hides native scrollbar chrome and invalidates this comparison.
 
 **Kitty graphics now has a complete data path for still images.** Upstream
 exposes image bytes and placement geometry, but still gates graphics off on

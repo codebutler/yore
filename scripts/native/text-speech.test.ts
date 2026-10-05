@@ -12,7 +12,8 @@ const gpuTest = library && process.env.YORE_SKIA_GPU_TESTS === "1" ? test : test
 if (import.meta.main && process.argv[2] === "child") {
   const { startNativeDesktop, createNativeStorage } = await import("./desktop.ts");
   const profile = process.argv[3]!;
-  const failing = process.argv[4] === "failure";
+  const failing = process.argv[4]!.endsWith("failure");
+  const directClose = process.argv[4]!.startsWith("close-");
   const storage = createNativeStorage(profile);
   storage.local.setItem("yore.welcome.disabled", "1");
   storage.local.setItem("yore.saver.disabled", "1");
@@ -24,7 +25,18 @@ if (import.meta.main && process.argv[2] === "child") {
   const release = Promise.withResolvers<void>();
   const failure = new Error("Text speech disposal failure");
   let departures = 0;
+  let shareStops = 0;
   let disposalCalls = 0;
+  const disposeDesktop = async () => {
+    try {
+      await desktop.dispose();
+    } catch (error) {
+      const failures = (value: unknown): unknown[] =>
+        value instanceof AggregateError ? value.errors.flatMap(failures) : [value];
+      const errors = failures(error);
+      if (!failing || !errors.length || errors.some((value) => value !== failure)) throw error;
+    }
+  };
   try {
     await desktop.ready;
     // Isolated child process: only Text's acquired voice has controlled disposal.
@@ -49,8 +61,13 @@ if (import.meta.main && process.argv[2] === "child") {
     }));
     const share = await import("../../apps/text/share.ts");
     const stopActiveSession = share.stopActiveSession;
+    const stopSharing = share.stopSharing;
     mock.module("../../apps/text/share.ts", () => ({
       ...share,
+      async stopSharing(...args: Parameters<typeof stopSharing>) {
+        shareStops++;
+        await stopSharing(...args);
+      },
       async stopActiveSession() {
         departures++;
         await stopActiveSession();
@@ -73,8 +90,31 @@ if (import.meta.main && process.argv[2] === "child") {
     const deadline = performance.now() + 5000;
     while (!desktop.audio.queuedBytes && performance.now() < deadline) await Bun.sleep(10);
     assert.ok(desktop.audio.queuedBytes > 0, "Text Speak action must start real SDL playback");
+    const { closeWindow } = await import("../../sdk/system/windows.ts");
+    const otherWindow = process.argv[4] === "other-window";
+    if (otherWindow) {
+      const otherPath = "/Home/Documents/Other speech document.txt";
+      const other = await files.write(otherPath, {
+        type: "txt",
+        creator: "text",
+        body: "Other window",
+      });
+      await desktop.owner.runtime.openApp("text", otherPath);
+      const otherWin = desktop.owner.windows
+        .windows()
+        .find((window) => window.instanceKey() === other.id);
+      assert.ok(otherWin);
+      await otherWin.whenReady();
+      assert.equal(await closeWindow(otherWin), true);
+      assert.equal(
+        disposalCalls,
+        0,
+        "closing another document must not dispose the speaking window's voice",
+      );
+      assert.equal(win.isClosed(), false);
+    }
     let settled = false;
-    const quit = desktop.owner.runtime.quitApp("text");
+    const quit = directClose ? closeWindow(win) : desktop.owner.runtime.quitApp("text");
     const result = quit.then(
       () => {
         settled = true;
@@ -93,7 +133,13 @@ if (import.meta.main && process.argv[2] === "child") {
     const outcome = await result;
     assert.equal(outcome.error, failing ? failure : undefined);
     assert.equal(disposalCalls, 1);
-    assert.equal(departures, 1, "sharing must retire even when speech disposal fails");
+    assert.equal(
+      shareStops,
+      otherWindow ? 2 : 1,
+      "window sharing must retire even when speech disposal fails",
+    );
+    if (failing) assert.equal(win.isClosed(), false, "failed cleanup must not commit window close");
+    if (!directClose && !failing) assert.equal(departures, 1);
     await spoken;
     assert.equal(desktop.audio.resources, 0);
     const reopened = await files.read(path);
@@ -101,17 +147,23 @@ if (import.meta.main && process.argv[2] === "child") {
     assert.equal(reopened.body, body);
   } finally {
     release.resolve();
-    await desktop.dispose();
+    await disposeDesktop();
   }
   assert.equal(desktop.renderer.native.resources, 0);
   console.log(JSON.stringify({ failing, resources: 0 }));
 } else {
   gpuTest(
-    "native Text Speak quit awaits disposal and preserves its failure after other cleanup",
+    "native Text Speak close and quit await disposal and preserve failures after other cleanup",
     async () => {
       const profile = await mkdtemp(join(tmpdir(), "yore-native-text-speech-"));
       try {
-        for (const phase of ["success", "failure"]) {
+        for (const phase of [
+          "success",
+          "failure",
+          "close-success",
+          "close-failure",
+          "other-window",
+        ]) {
           const child = Bun.spawn([process.execPath, import.meta.path, "child", profile, phase], {
             env: process.env,
             stdout: "pipe",

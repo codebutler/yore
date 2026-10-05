@@ -434,6 +434,12 @@ Lifecycle tracing showed the deleted inode and the second write in order. Closed
 owners now wait for an existing save receipt without starting a new write. The
 fix preserves the failure path instead of hiding a missing-file error.
 
+Direct window close needs the same ownership discipline as Quit. Closing the
+speaking document now waits for its voice; closing another document leaves that
+voice alone. A cleanup failure keeps the window open and reaches the caller.
+Five isolated native speech cases exercise those distinctions with actual worker
+synthesis and muted SDL playback.
+
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation
 mean that its work has actually finished. Measure the work around caches as

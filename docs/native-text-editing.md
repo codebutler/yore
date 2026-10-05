@@ -93,7 +93,7 @@ dropped session; this work must not imply that it does.
 | History, named versions and revert | Open | Menu policy and storage capabilities; native version-session limitation remains explicit |
 | Status bar and wrap setting | Partial | Line/column, words/chars, selection updates and persisted preference |
 | Markdown/HTML preview and split preference | Open | Existing native WebView limitation is a separate explicit capability gap; no generic webview fallback |
-| Speak/stop and voice selection | Open | Audit native speech services; preserve browser menu behavior |
+| Speak/stop and voice selection | Partial | Native Speak, direct close, quit and window ownership verified; voice-menu journey and physical listening remain |
 | PDF/Markdown export | Open | Existing exporter and save services; no false success for unavailable native service |
 | Scripting verbs | Partial | new, insertText, appendLine, setContent, content without raising window, awaited save |
 | Close, app quit and failed teardown | Partial | Exact awaited disposal, no late callbacks/stale editing sessions, no forced exit or swallowed failure |
@@ -3306,3 +3306,28 @@ command has an explicit native-file list. Earlier full runs hit unchanged timing
 checks (Wren prelude boot 151.5/100 ms, Wrench indexing 171.3/50 ms and all-module
 worker boot 120.7/100 ms). Isolated runs passed at 27.8, 3.4 and 30.8 ms; the final
 full confirmation passed in 53.24 seconds. No performance or timeout budget changed.
+
+### Speech ownership during direct document close
+
+The accepted document-close policy now awaits speech retirement when closing the
+speaking document or the last open Text window. It retires that window's sharing
+binding even if speech cleanup fails. A retained voice receipt also prevents a
+new Speak command from racing a pending retirement, and an app quit joins the
+same receipt. Closing a different document leaves the active voice alone.
+
+The registry now propagates close-policy rejections to `quitApp()` callers rather
+than logging them and resolving successfully. Rejection keeps the window and app
+available; a false close decision remains cancellation. Tests cover exact Error
+and undefined failure identity and verify no application quit hook runs after a
+failed window close.
+
+The native speech suite has five isolated phases: successful/failed Quit,
+successful/failed direct close, and closing a different window while speech is
+owned by the original. All pass with real worker synthesis and muted SDL audio,
+controlled retirement gates, preserved document bytes/inode and zero resources.
+Together with native file/draft journeys, three tests pass with 24 parent
+assertions plus child assertions in 20.95 seconds. This closes the standalone
+speech-close evidence gap recorded above; physical listening/input remain separate.
+
+All four gates pass: 6,905 tests / 45 conditional skips / 150,393 assertions,
+with the full suite completing in 28.10 seconds. Budgets remain unchanged.

@@ -165,7 +165,18 @@ export function create() {
       const entry = entryOf(win);
       lifecycleTrace("before-close", { id: entry?.id, path: entry?.path });
       await flushSave(entry);
-      if (entry) await share.stopSharing(entry);
+      await textRetirement([
+        async () => {
+          if (
+            entry === speakingEntry ||
+            liveTexts().every((other) => other === win || other.isClosed())
+          )
+            await retireVoice();
+        },
+        async () => {
+          if (entry) await share.stopSharing(entry);
+        },
+      ])();
       lifecycleTrace("before-close-complete", { id: entry?.id });
     },
     exporter: {
@@ -218,10 +229,13 @@ export function create() {
 
   // ── Speak (sdk/system/speech/internal system service) ─────────────────────────────────────
   let voice: ReturnType<typeof createVoice> | null = null;
+  let voiceRetirement: Promise<void> | null = null;
   let speakingEntry: TextEntry | null = null;
   let speakToken = 0;
 
   async function speakDocument(entry: TextEntry): Promise<void> {
+    await voiceRetirement;
+    if (entry.win.isClosed()) return;
     stopSpeaking();
     const chunks = splitSpeechChunks(entry.view.editor.getValue());
     if (!chunks.length) return;
@@ -245,6 +259,23 @@ export function create() {
     speakToken++;
     speakingEntry = null;
     voice?.stop();
+  }
+
+  function retireVoice(): Promise<void> {
+    const owned = voice;
+    if (!owned) return voiceRetirement ?? Promise.resolve();
+    const previous = voiceRetirement;
+    voice = null;
+    speakToken++;
+    speakingEntry = null;
+    voiceRetirement = textRetirement([
+      () => owned.stop(),
+      async () => {
+        await previous;
+      },
+      () => owned.dispose(),
+    ])();
+    return voiceRetirement;
   }
 
   let beforeCloseUnsub: (() => void) | null = null;
@@ -782,11 +813,7 @@ export function create() {
 
   const retire = textRetirement([
     () => stopSpeaking(),
-    async () => {
-      const owned = voice;
-      voice = null;
-      await owned?.dispose();
-    },
+    () => retireVoice(),
     () => {
       if (awarenessTimer) clearTimeout(awarenessTimer);
       awarenessTimer = null;

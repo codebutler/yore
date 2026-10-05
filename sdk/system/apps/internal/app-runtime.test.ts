@@ -1009,6 +1009,40 @@ describe("launch transactions", () => {
     expect(quits).toBe(1);
   });
 
+  test("quit preserves close-policy failure identity and leaves the application available", async () => {
+    for (const failure of [undefined, new Error("close cleanup failed")]) {
+      let quits = 0;
+      const owned = harness(
+        {
+          probe: manifest(async () => ({
+            create: () => ({
+              onQuit: () => {
+                quits++;
+              },
+            }),
+          })),
+        },
+        {
+          close: async () => {
+            throw failure;
+          },
+        },
+      );
+      const instance = await owned.runtime.loadAppModule("probe");
+      const fixture = windowFixture("probe", false);
+      owned.runtime.registerWindow("probe", fixture.semantic);
+      const result = await owned.runtime.quitApp("probe").then(
+        () => ({ ok: true }),
+        (error: unknown) => ({ ok: false, error }),
+      );
+      expect(result).toEqual({ ok: false, error: failure });
+      expect(quits).toBe(0);
+      expect(await owned.runtime.loadAppModule("probe")).toBe(instance);
+      await owned.runtime.dispose();
+      fixture.environment.dispose();
+    }
+  });
+
   test("graceful quit owns close notifications, awaits lifecycle and preserves falsey failures", async () => {
     for (const failure of [undefined, new Error("owned quit failed")]) {
       const release = deferred<void>();

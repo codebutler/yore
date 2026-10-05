@@ -848,13 +848,7 @@ export function createAppRuntime({
       const revision = ++rec.operationRevision;
       const leads = systemWindows(id).filter((w) => !w.group() || w.isGroupLead());
       for (const w of leads) {
-        let closed = false;
-        try {
-          closed = await raceOperation(operation, windowPolicy.close(w));
-        } catch (error) {
-          if (error instanceof AppRuntimeDisposedError) throw error;
-          console.error("[registry] quit close threw:", id, error);
-        }
+        const closed = await raceOperation(operation, windowPolicy.close(w));
         if (disposed || processes.get(id) !== rec || rec.operationRevision !== revision) return;
         if (!closed) return;
       }

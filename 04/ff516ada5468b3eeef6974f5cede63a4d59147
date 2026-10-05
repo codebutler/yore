@@ -1,0 +1,129 @@
+sdk/platform/browser-storage.test.ts
+  s_556a238fcd6197::t_d6a09df54d987d 1-28
+  s_556a238fcd6197::t_793714151315c4 29-32
+scripts/native/session-lifecycle.test.ts
+  s_556a238fcd6197::t_27469868a08f9e 1-102
+  s_556a238fcd6197::t_c75f108210c376 103-253
+sdk/platform/session.test.ts
+  s_556a238fcd6197::t_18a98224845d39 1-47
+  s_556a238fcd6197::t_8e56ff7e1b2123 48-77
+scripts/native/session-profile.ts
+  s_556a238fcd6197::t_d6a066c5c8cc9a 1-25
+  s_556a238fcd6197::t_c290a1cd7ae22b 26-31
+scripts/native/session-supervisor.test.ts
+  s_556a238fcd6197::t_18a98224845d39 1-55
+  s_556a238fcd6197::t_96d29318c0f449 56-79
+sdk/system/windows/internal/transient-window-presentation.test.ts
+  s_556a238fcd6197::t_1714bf560dee7c 41-63,65
+  s_556a238fcd6197::t_2cb69c04c4200b 64
+sdk/platform/session.ts
+  s_556a238fcd6197::t_883ebc5d927785 1-43
+scripts/native/desktop.test.ts
+  s_556a238fcd6197::t_0cfa7133454fe5 7-41
+  s_556a238fcd6197::t_bbcebd1a923ad7 42-43,63
+sdk/system/dialog/internal/open-dialog.test.ts
+  s_556a238fcd6197::t_e7e0466368dc90 1-55
+  s_556a238fcd6197::t_7386e0427866fd 56-79
+scripts/native/session-supervisor.ts
+  s_556a238fcd6197::t_3d8d8b2f98706d 1-59
+  s_556a238fcd6197::t_cac5cb82164165 60-87
+sdk/platform/boot-presentation.ts
+  s_556a238fcd6197::t_1da141034f0db2 1-19
+  s_556a238fcd6197::t_fcdb735a94f6b1 20-45
+scripts/native/desktop-session.ts
+  s_556a238fcd6197::t_3d8d8b2f98706d 1-8,16-20,23,42-43,46,69,72-77
+  s_556a238fcd6197::t_11297de8b7c157 9-15,21-22,24-41,44-45,47-68,70-71
+blog/2026-10-05-ending-a-session.md
+  s_556a238fcd6197::t_f3a50a0cc91782 1-101
+  s_556a238fcd6197::t_a5efee80ea33a9 102-108
+docs/native-desktop-manual.md
+  s_556a238fcd6197::t_e8e10a0fe103cb 4,56-62
+docs/native-session-lifecycle.md
+  s_556a238fcd6197::t_85691bb3677777 1-56,60-124
+  s_556a238fcd6197::t_56d0fd1293007a 57-59,125-129
+package.json
+  s_556a238fcd6197::t_d7d72581b36f56 23
+scripts/native/desktop-window-presentation.test.ts
+  s_556a238fcd6197::t_9b425e8b94e8f9 24-30,42-47,160,194,210,304-306
+scripts/native/desktop.ts
+  s_556a238fcd6197::t_2f1bcebe64bd53 4,45,50,57,59-62,72-75,260,568-570,577-585,740-760,909-910,921-957,1003
+scripts/native/launch-macos-native-desktop.mjs
+  s_556a238fcd6197::t_c102833e448b2d 68-70,72-84
+sdk/platform/browser-storage.ts
+  s_556a238fcd6197::t_08d3ce0efd86d2 19-20,25,27-31
+sdk/platform/storage.ts
+  s_556a238fcd6197::t_bfa8cda43404db 102-105
+sdk/system/dialog/internal/open-dialog.ts
+  s_556a238fcd6197::t_63ed9760179266 250,263,303,319-320,415-425,427-473,479-484
+sdk/system/files/internal/user-fs.ts
+  s_556a238fcd6197::t_671eccc1156f21 316-320
+sdk/system/windows.test.ts
+  s_556a238fcd6197::t_ce4e1a72e46f68 189
+sdk/system/windows/internal/activation.test.ts
+  s_556a238fcd6197::t_5fb14651084e07 60
+sdk/system/windows/internal/desktop-input-router.test.ts
+  s_556a238fcd6197::t_3569d30dc9e515 206
+sdk/system/windows/internal/desktop-window-system.ts
+  s_556a238fcd6197::t_ef9006959c17b7 211,359,372
+shell/boot-curtain.ts
+  s_556a238fcd6197::t_532d62fda84e94 1-50
+shell/boot-session.ts
+  s_556a238fcd6197::t_38ca3860ff02f2 22,42,52-53,61-62,73,182-184,191-196,198-345,347-351,353-361,363-377,379-387,389-430,442-447,467,475-478,480,482,484-526,528-556,620,632-634,639-640,646,658-659,661
+shell/bootstrap-ui.ts
+  s_556a238fcd6197::t_b610236de1b2ba 11,43
+  s_556a238fcd6197::t_f0acbe20989d26 12,40,63
+  s_556a238fcd6197::t_5560ef92cde0ee 13,41,64
+shell/main.ts
+  s_556a238fcd6197::t_050285b297d9b5 1-3,42-56,111
+sdk/gui/internal/widgets/window.ts
+  s_07b1395babb81a::t_c39ffe79665d4f 166-170
+sdk/platform/renderer/dom/browser-ui-services.ts
+  s_07b1395babb81a::t_3547f1d4d26de3 57
+sdk/platform/ui-environment.ts
+  s_07b1395babb81a::t_b00b777c8bc27a 20-21
+sdk/system/database.test.ts
+  s_556a238fcd6197::t_5560ef92cde0ee 1-24
+  s_556a238fcd6197::t_a416d04dbd8d42 25-37
+sdk/system/database.ts
+  s_556a238fcd6197::t_f0acbe20989d26 1-31
+  s_556a238fcd6197::t_8dd5c1bf12a9c6 32-35
+sdk/system/files/internal/disk-journal-store.ts
+  s_556a238fcd6197::t_5560ef92cde0ee 18-29
+  s_556a238fcd6197::t_28b3de9b0c763b 30,37
+apps/beacon/service/store.ts
+  s_556a238fcd6197::t_eb870580496de0 1-2,35-46
+apps/buzz/storage.ts
+  s_556a238fcd6197::t_ff4451697ae3b6 1-2,48-77
+apps/chirp/service/store.ts
+  s_556a238fcd6197::t_bb227a87d45caf 1-2,48-61
+apps/wire/partials-db.ts
+  s_556a238fcd6197::t_05c5ba48a72e3d 1-2,14-27
+sdk/system/nostr/internal/audit.ts
+  s_556a238fcd6197::t_14cf83d989b097 1-2,32-47,130,134,136-140
+sdk/system/web/internal/db.ts
+  s_556a238fcd6197::t_fe8b95a747162c 1-2,18-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "04ff516ada5468b3eeef6974f5cede63a4d59147",
+  "prompts": {},
+  "sessions": {
+    "s_07b1395babb81a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109a4-601c-70f0-8675-0ea842de416a",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_556a238fcd6197": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0f4e4-955a-7682-826e-56de0f0ec6e6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

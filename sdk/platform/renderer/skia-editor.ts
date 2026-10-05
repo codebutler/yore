@@ -29,6 +29,8 @@ export class SkiaEditorSurface {
   #original: number[] = [];
   #rendered = "";
   #source = "";
+  #lineCount = 1;
+  #lines: { from: number; to: number; number: number }[] = [];
   #hintKey = "";
   #hintRanges: TextRangeState[] = [];
   #rangeSource: { syntax: readonly TextRangeState[]; offsets: readonly number[] } | null = null;
@@ -108,7 +110,7 @@ export class SkiaEditorSurface {
       (this.folding ? 14 : 0) +
       (this.breakpoints ? 16 : 0) +
       (this.codeActions ? 16 : 0) +
-      (this.lineNumbers ? String(this.#source.split("\n").length).length * 9 + 12 : 0)
+      (this.lineNumbers ? String(this.#lineCount).length * 9 + 12 : 0)
     );
   }
   colorFor: ((color: ThemeColor) => InputColor) | null = null;
@@ -270,6 +272,19 @@ export class SkiaEditorSurface {
         hints.set(hint.offset, labels);
       }
       this.#source = source;
+      this.#lines = [];
+      let from = 0,
+        number = 1;
+      while (from <= source.length) {
+        const newline = source.indexOf("\n", from);
+        const to = newline < 0 ? source.length + 1 : newline + 1;
+        if (!view.hiddenFolds.some((fold) => from > fold.from && from < fold.to))
+          this.#lines.push({ from, to, number });
+        if (newline < 0) break;
+        from = to;
+        number++;
+      }
+      this.#lineCount = number;
       let text = "";
       const offsets: number[] = [];
       const original: number[] = [];
@@ -647,45 +662,47 @@ export class SkiaEditorSurface {
           paint,
         );
       }
+      // Logical line starts are ordered in shaped vertical space, including
+      // wrapping and collapsed folds. Resolve the viewport once for both gutters.
+      let low = 0,
+        high = this.#lines.length;
+      while (low < high) {
+        const middle = (low + high) >>> 1;
+        const position = this.#shaped!.caret(this.#offsets[this.#lines[middle].from]);
+        if (position.top + y < box.top) low = middle + 1;
+        else high = middle;
+      }
+      const visible = [];
+      for (let index = Math.max(0, low - 1); index < this.#lines.length; index++) {
+        const line = this.#lines[index];
+        const position = this.#shaped!.caret(this.#offsets[line.from]);
+        if (position.top + y >= box.bottom) break;
+        if (position.top + y + position.height >= box.top) visible.push({ ...line, position });
+      }
       if (this.lineNumbers) {
         paint.setColor(color);
-        let offset = 0;
-        for (const [index, line] of this.#source.split("\n").entries()) {
-          if (geometry.view.hiddenFolds.some((fold) => offset > fold.from && offset < fold.to)) {
-            offset += line.length + 1;
-            continue;
-          }
-          const position = this.#shaped!.caret(this.#offsets[offset]);
-          if (position.top + y + position.height >= box.top && position.top + y < box.bottom)
-            this.text.draw(
-              canvas,
-              String(index + 1),
-              this.style,
-              box.left + 4 + (geometry.view.diagnostics.length ? 16 : 0),
-              position.top + y,
-              this.#gutter -
-                (geometry.view.diagnostics.length ? 16 : 0) -
-                6 -
-                (this.folding ? 14 : 0) -
-                (this.breakpoints ? 16 : 0) -
-                (this.codeActions ? 16 : 0),
-              paint,
-            );
-          offset += line.length + 1;
+        for (const { number, position } of visible) {
+          this.text.draw(
+            canvas,
+            String(number),
+            this.style,
+            box.left + 4 + (geometry.view.diagnostics.length ? 16 : 0),
+            position.top + y,
+            this.#gutter -
+              (geometry.view.diagnostics.length ? 16 : 0) -
+              6 -
+              (this.folding ? 14 : 0) -
+              (this.breakpoints ? 16 : 0) -
+              (this.codeActions ? 16 : 0),
+            paint,
+          );
         }
       }
       this.#foldTargets = [];
       this.#gutterTargets = [];
       this.#diagnosticTargets = [];
-      let markerOffset = 0;
-      for (const line of this.#source.split("\n")) {
-        const offset = markerOffset;
-        markerOffset += line.length + 1;
-        if (geometry.view.hiddenFolds.some((fold) => offset > fold.from && offset < fold.to))
-          continue;
-        const position = this.#shaped!.caret(this.#offsets[offset]);
+      for (const { from: offset, to: markerOffset, position } of visible) {
         const top = y + position.top;
-        if (top + position.height < box.top || top >= box.bottom) continue;
         const markers = geometry.view.lineMarkers.filter(
           (marker) => marker.from >= offset && marker.from < markerOffset,
         );

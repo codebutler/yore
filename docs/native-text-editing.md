@@ -1639,3 +1639,27 @@ Metal editor journey separately passes 173 assertions with zero leaked resources
 (`/private/tmp/yore-indexed-native.log`). It uses synthetic input, not physical
 HID/IME acceptance. No new browser visual acceptance is claimed for this internal
 increment; full-document projection and initial shaping remain open work.
+
+### Native visible gutter processing
+
+The native editor retains logical line starts alongside its existing display
+projection. It searches shaped vertical positions to find the viewport, then
+shares the visible rows between line numbers and gutter controls. Document line
+numbers survive wrapping, CRLF and collapsed folds; the gutter width still uses
+the full logical line count. Caret-only frames no longer split the entire source
+or request geometry for every offscreen line.
+
+The Metal journey captures the viewport around line 499 of a 500-line CRLF
+fixture. It asserts that line 499 is drawn, line 1 is absent, and the captured
+frame needs fewer than 150 paragraph caret lookups. The committed renderer used
+1,013 lookups and fails that regression check; the changed renderer passes all
+177 assertions. Before/after captures are byte-identical (SHA-256
+`fdde69c87a5154f4d073ee1bc462f9e621c4ccbd196cdf7d560d237efea09600`) and were inspected
+in full. Captures are `/private/tmp/yore-visible-gutter-before.png.visible-gutter.png`
+and `/private/tmp/yore-visible-gutter.png.visible-gutter.png`. This is actual GPU
+rendering with synthetic input; it does not establish physical HID/IME acceptance
+or initial-document virtualization. Browser rendering is unchanged by this
+native-only increment.
+
+All four gates pass for this increment: full suite 6,636 passes, 24 conditional
+skips, zero failures (`/private/tmp/yore-visible-gutter-full.log`).

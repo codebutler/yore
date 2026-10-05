@@ -1,6 +1,7 @@
 import { expect, test, spyOn } from "bun:test";
 import { fileURLToPath } from "node:url";
 import { createNativeRenderer } from "./desktop.ts";
+import { SkiaEditorParagraphs } from "../../sdk/platform/renderer/skia-editor-paragraphs.ts";
 import { themePalette } from "../../sdk/platform/theme-palette.ts";
 import { Window, CodeEditor, Input } from "../../sdk/gui/toolkit.ts";
 
@@ -974,6 +975,21 @@ gpuTest(
       await tick();
       editor.setSelection({ line: 499, col: 5 });
       await tick();
+      const gutterCaret = spyOn(SkiaEditorParagraphs.prototype, "caret");
+      const gutterText = spyOn(syntaxSurface.text, "draw");
+      try {
+        const gutterCapture = await capture();
+        if (process.env.YORE_TEXT_SCREENSHOT)
+          await Bun.write(`${process.env.YORE_TEXT_SCREENSHOT}.visible-gutter.png`, gutterCapture);
+        expect(gutterCaret.mock.calls.length).toBeGreaterThan(0);
+        expect(gutterCaret.mock.calls.length).toBeLessThan(150);
+        const labels = gutterText.mock.calls.map((call) => call[1]);
+        expect(labels).toContain("499");
+        expect(labels).not.toContain("1");
+      } finally {
+        gutterCaret.mockRestore();
+        gutterText.mockRestore();
+      }
       const editedBlock = spyOn(syntaxSurface.text, "editingLayout");
       const editStarted = performance.now();
       try {

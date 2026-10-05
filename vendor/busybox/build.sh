@@ -226,7 +226,7 @@ cp .config "$OUT/busybox.config"
 
 node -e '
   const fs=require("fs"), m=new WebAssembly.Module(fs.readFileSync(process.argv[1]));
-  const allowed=["poll_stdin","poll_fd","get_winsize","run_command",
+  const allowed=["poll_stdin","poll_fd","get_winsize","run_command","fd_path",
     "sock_connect","sock_send","sock_recv","sock_close","sock_poll","sock_resolve"];
   const bad=WebAssembly.Module.imports(m).filter(i=>i.module!=="wasi_snapshot_preview1"&&!(i.module==="yore"&&allowed.includes(i.name)));
   if (bad.length) { console.error("unexpected imports in "+process.argv[1]+":", bad); process.exit(1); }

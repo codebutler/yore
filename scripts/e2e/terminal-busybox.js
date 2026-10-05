@@ -86,6 +86,24 @@ export async function verifyTerminalBusybox() {
         "env passes a modified environment to a child",
       );
       check(
+        (
+          await run(
+            "mkdir -p busybox-env; printf 'from-files\\n' > busybox-env/GREETING; envdir busybox-env printenv GREETING",
+          )
+        ).includes("from-files\n"),
+        "envdir loads environment files",
+      );
+      check(
+        (await run("envdir busybox-env cat busybox-test.txt")).includes("hello\nworld\n"),
+        "envdir restores cwd before running its child",
+      );
+      check(
+        (await run("printf 'password\\n' | cryptpw -m md5 -S salt")).includes(
+          "$1$salt$qJH7.N4xYta3aEG/dfqo/0\n",
+        ),
+        "cryptpw hashes piped input",
+      );
+      check(
         (await run("find . -maxdepth 1 -name busybox-test.txt -exec cat '{}' +")).includes(
           "hello\nworld\n",
         ),

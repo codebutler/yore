@@ -103,3 +103,27 @@ int execvp(const char *path, char *const argv[]) {
     if (status < 0) return -1;
     _Exit(status);
 }
+
+/* WASI has no cwd syscall: libc owns cwd. Resolve an open directory through
+ * the host's descriptor table, then let libc perform the normal chdir. */
+__attribute__((import_module("yore"), import_name("fd_path")))
+extern int yore_fd_path(int fd, char *buf, size_t size);
+int fchdir(int fd) {
+    size_t size = 256;
+    for (;;) {
+        char *path = malloc(size);
+        if (!path) { errno = ENOMEM; return -1; }
+        int result = yore_fd_path(fd, path, size);
+        if (result >= 0) {
+            result = chdir(path);
+            int error = errno;
+            free(path);
+            errno = error;
+            return result;
+        }
+        free(path);
+        if (result != -ERANGE) { errno = -result; return -1; }
+        if (size > SIZE_MAX / 2) { errno = ENOMEM; return -1; }
+        size *= 2;
+    }
+}

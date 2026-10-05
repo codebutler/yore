@@ -15,11 +15,11 @@ upstream is fetched read-only; repository changes belong in codebutler repos.
 See [README.md](README.md) for the default-enabled policy, update procedure,
 validation, command examples, and limitations.
 
-`busybox.wasm` contains 143 applets; `applets.json` also registers the `busybox`
+`busybox.wasm` contains 145 applets; `applets.json` also registers the `busybox`
 multicall entry. `configure.py` starts from upstream defaults, enables every
 applet, and applies `exclusions.json`. `busybox.config` is the final resolved
 configuration. The command manifest comes from the compiled upstream table.
-The result is approximately 590 KB, versus roughly 190 KB for the original
+The result is approximately 599 KB, versus roughly 190 KB for the original
 five-command build. uutils retains precedence for overlapping names.
 
 `sh.wasm` is the separate ash shell, with builtins, arithmetic, functions,
@@ -57,9 +57,16 @@ and a vectored-write adapter so libc's buffered network output reaches the same
 socket bridge as `write()`. A link-time wrapper adapts libbb's existing
 `spawn_and_wait` boundary to the generic `yore.run_command` import. `execvp`
 uses the same facility and exits the old command after successful execution.
-No xargs, find, patch, mv or env source is modified for these capabilities.
+No xargs, find, patch, mv, env, envdir or cryptpw source is modified for these capabilities.
 The host implements standard WASI `path_rename`; ordinary child commands run
 in fresh WASM instances with inherited descriptors, without emulating fork.
+Generic `fchdir()` compatibility uses `yore.fd_path(fd, buffer, capacity)` to
+resolve an open directory, then updates libc's cwd through `chdir()`. The import
+returns a UTF-8 byte count (excluding the terminating NUL) or negative WASI errno;
+it checks descriptor type and buffer bounds. Directory descriptors use paths,
+so this does not add POSIX inode lifetime across rename/removal. `O_NDELAY` maps
+to its `O_NONBLOCK` synonym. `cryptpw` uses upstream's built-in crypt algorithms;
+only the separate `mkpasswd` applet needs unsupported hidden password prompting.
 
 The socket implementation is the same
 `vendor/curl-wasi/wasi-compat/yore_net.c` used by curl, linked with BusyBox's
@@ -76,7 +83,8 @@ round-trips, archive extraction, calculators, sizes, temporary directories and
 unsupported-operation behavior. `terminal-device.test.ts` checks independent
 terminal I/O through real binaries and workers. `commands.test.ts` exercises
 rename, patch application/reversal, xargs parsing/statuses/TTY inheritance,
-find execution and environment inheritance. `sh-boot-smoke.test.ts` covers both binary import
+find execution, envdir cwd restoration and environment inheritance. Crypt hash
+vectors cover argument/stdin input and MD5/SHA algorithms. `sh-boot-smoke.test.ts` covers both binary import
 surfaces and shell boot. `scripts/e2e/terminal-busybox.js` exercises both shell
 backends through real workers, including pipes, redirection and pager input.
 

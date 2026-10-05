@@ -2647,8 +2647,8 @@ against that policy; `busybox.config` records the result. `applets.json` is
 generated from the compiled table. The separate ash build retains its existing
 shell-only configuration and process bridge.
 
-The approximately 590 KB applet binary provides 143 applets plus `busybox`,
-adding 79 names beyond the previous BusyBox/uutils inventory. Examples include
+The approximately 599 KB applet binary provides 145 applets plus `busybox`,
+adding 81 names beyond the previous BusyBox/uutils inventory. Examples include
 `find`, `diff`, `cmp`, `tar`, gzip/bzip2/lzop tools, XZ/LZMA decoders, `unzip`,
 `less`, `more`, `tree`, `stat`, `du`, `bc`, and `dc`. uutils retains precedence
 for overlapping commands. `busybox --list` shows the compiled inventory.
@@ -2683,6 +2683,18 @@ same operation followed by `_Exit`; xargs/find/env sources remain unmodified.
 Launch failures use negative WASI errno values, distinct from child exit codes.
 This enables sequential `xargs`, both forms of `find -exec`, and `env` command
 execution. `YORE_DEBUG_COMMANDS=1` traces command/descriptor and syscall activity.
+
+`envdir` uses the same runner after loading environment variables from files.
+Its directory restoration uses generic `fchdir()` compatibility: the host's
+`yore.fd_path(fd, buffer, capacity)` returns an open directory's UTF-8 path with
+a terminating NUL (return value excludes the NUL), or negative WASI errno for
+invalid descriptors, non-directories, invalid memory or insufficient capacity.
+The C adapter grows its buffer as needed and calls libc's `chdir()` to update
+cwd. These descriptors remain path-backed across rename/removal. `cryptpw`
+uses upstream's built-in hashing algorithms with argument/stdin input; specify
+`-m sha512` to override its upstream DES default. `mkpasswd` remains excluded
+because hidden password prompting needs termios echo control and alarm support.
+Neither applet needs source changes or fork.
 
 Standard WASI `path_rename` now reaches `SyncVfs.move` through the existing MOVE
 futex operation and shell VFS adapter. Both uutils and BusyBox `mv` work, as does

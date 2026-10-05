@@ -6,7 +6,6 @@
       "CHCON",
       "CHPST",
       "DEPMOD",
-      "ENVDIR",
       "ENVUIDGID",
       "GETENFORCE",
       "GETSEBOOL",
@@ -440,7 +439,7 @@
   },
   {
     "reason": "Password prompting requires termios echo suppression and alarm timeouts; existing termios shims cannot provide that contract.",
-    "symbols": ["CRYPTPW", "MKPASSWD"]
+    "symbols": ["MKPASSWD"]
   },
   {
     "reason": "lpr/lpq unconditionally require xuid2uname(getuid()) before parsing -U; the WASI identity has no passwd entry.",

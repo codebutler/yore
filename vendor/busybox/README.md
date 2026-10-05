@@ -1,8 +1,8 @@
 # BusyBox for the Yore shell
 
 BusyBox is built from real upstream C source, **not npm**. `busybox.wasm`
-provides 143 applets plus the `busybox` multicall command. The previous build
-selected just `awk`, `grep`, `sed`, `vi`, and `telnet`. There are now 79 command
+provides 145 applets plus the `busybox` multicall command. The previous build
+selected just `awk`, `grep`, `sed`, `vi`, and `telnet`. There are now 81 command
 names beyond that build and the existing uutils inventory. uutils remains first
 in package resolution where both packages provide the same command.
 
@@ -75,6 +75,9 @@ find . -type f -name '*.txt' -exec cat '{}' +
 patch -p0 < changes.diff
 mv before.txt after.txt
 env GREETING=hello printenv GREETING
+mkdir -p settings; printf 'hello\n' > settings/GREETING
+envdir settings printenv GREETING
+printf 'example\n' | cryptpw -m sha512
 diff -u before.txt after.txt
 cat data.gz | gunzip -c
 tar -cf files.tar Documents
@@ -107,6 +110,12 @@ cat notes.txt | less
 - `patch`, BusyBox `mv`, and the existing uutils `mv` use standard WASI
   `path_rename`, backed by the live VFS move operation. Files can be replaced;
   directories move with their descendants. Invalid destinations are rejected.
+- `envdir` loads variables from a directory's files and runs a packaged command.
+  Generic `fchdir()` compatibility restores the original cwd before execution;
+  directory descriptors remain path-backed across rename/removal.
+- `cryptpw` hashes an argument or a line from stdin; select the algorithm with
+  `-m` (upstream defaults to DES). `mkpasswd` stays disabled because its hidden
+  password prompt requires terminal echo control and alarm support.
 - Linux devices, mount/kernel administration, process inspection, accounts,
   raw/UDP networking, and listening sockets require capabilities outside the
   current WASI host. See the exact exclusions instead of assuming that every

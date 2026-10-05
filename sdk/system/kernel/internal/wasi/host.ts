@@ -668,10 +668,25 @@ export function runWasi({
     } // EFAULT
     return runCommand(args, environment, directory, w.fds.slice());
   };
+  // Return the NUL-terminated path of an open directory for libc's fchdir.
+  // Like other current VFS descriptors, this is path-backed, not an inode
+  // handle that survives renaming/removing the open directory.
+  const directoryPath = (fd: number, ptr: number, size: number) => {
+    const directory = w.fds[fd];
+    if (!directory) return -wasi.ERRNO_BADF;
+    if (!(directory instanceof SyncVfsDir)) return -wasi.ERRNO_NOTDIR;
+    const bytes = new Uint8Array(w.inst.exports.memory.buffer);
+    if (ptr < 0 || size < 0 || ptr + size > bytes.length) return -wasi.ERRNO_FAULT;
+    const path = new TextEncoder().encode(directory.path);
+    if (size <= path.length) return -wasi.ERRNO_RANGE;
+    bytes.set(path, ptr);
+    bytes[ptr + path.length] = 0;
+    return path.length;
+  };
   const imports = {
     ...extraImports,
     wasi_snapshot_preview1: w.wasiImport,
-    yore: { run_command: runGuestCommand, ...extraImports?.yore },
+    yore: { run_command: runGuestCommand, fd_path: directoryPath, ...extraImports?.yore },
   };
   const inst = new WebAssembly.Instance(module, imports);
   onInstance?.(inst);

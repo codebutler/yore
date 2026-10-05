@@ -4,6 +4,10 @@
 #include <stdio.h>
 #include <sys/types.h>
 #include <signal.h>
+#include <fcntl.h>
+#ifndef O_NDELAY
+#define O_NDELAY O_NONBLOCK
+#endif
 #ifndef POLLPRI
 #define POLLPRI 2
 #endif
@@ -16,6 +20,7 @@ FILE *popen(const char *, const char *);
 int   pclose(FILE *);
 int   chown(const char *, uid_t, gid_t);
 int   fchown(int, uid_t, gid_t);
+int   fchdir(int);
 int   lchown(const char *, uid_t, gid_t);
 int   mknod(const char *, mode_t, dev_t);
 int   mkfifo(const char *, mode_t);

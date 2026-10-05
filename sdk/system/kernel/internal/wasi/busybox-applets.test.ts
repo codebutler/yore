@@ -47,6 +47,36 @@ function run(args: string[], mem = fixture(), stdin = new Uint8Array(0)) {
 }
 
 describe("default-enabled BusyBox applets in the real WASI host", () => {
+  test("cryptpw hashes arguments and stdin with a known MD5 crypt vector", () => {
+    const expected = "$1$salt$qJH7.N4xYta3aEG/dfqo/0\n";
+    for (const result of [
+      run(["cryptpw", "-m", "md5", "-S", "salt", "password"]),
+      run(["cryptpw", "-m", "md5", "-S", "salt"], fixture(), enc.encode("password\nignored\n")),
+    ]) {
+      expect(result.code).toBe(0);
+      expect(result.err).toBe("");
+      expect(result.out).toBe(expected);
+    }
+  });
+  test("cryptpw supports SHA crypt algorithms and generated salts", () => {
+    for (const [method, expected] of [
+      ["sha256", "$5$salt$Gcm6FsVtF/Qa77ZKD.iwsJlCVPY0XSMgLJL0Hnww/c1"],
+      [
+        "sha512",
+        "$6$salt$IxDD3jeSOb5eB1CX5LBsqZFVkJdido3OUILO5Ifz5iwMuTS4XMS130MTSuDDl3aCI6WouIL9AjRbLCelDCy.g.",
+      ],
+    ]) {
+      const result = run(["cryptpw", "-m", method, "-S", "salt", "password"]);
+      expect(result.code).toBe(0);
+      expect(result.out).toBe(expected + "\n");
+    }
+    const generated = run(["cryptpw", "-m", "sha512", "password"]);
+    expect(generated.code).toBe(0);
+    expect(generated.out).toMatch(/^\$6\$[./A-Za-z0-9]{16}\$[./A-Za-z0-9]{86}\n$/);
+    expect(
+      run(["cryptpw", "-m", "sha512", "-S", generated.out.split("$")[2], "password"]).out,
+    ).toBe(generated.out);
+  });
   test("manifest matches the compiled applet table, including the multicall entry", () => {
     const listed = run(["--list"]);
     expect(listed.code).toBe(0);

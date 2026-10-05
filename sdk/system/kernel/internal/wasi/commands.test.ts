@@ -16,6 +16,7 @@ async function run(
   mem = MemVfs.from({ Home: { sub: {} }, tmp: {} }),
   env = {},
   terminal?: TerminalIO,
+  cwd = "/Home",
 ) {
   const kernel = createKernel({
     wasiRunner: makeWorkerBinRunner({ packages, asyncVfs: toAsyncVfs(mem) }),
@@ -28,7 +29,7 @@ async function run(
   const code = await kernel
     .spawn({
       argv,
-      cwd: "/Home",
+      cwd,
       env: {
         PATH: "/bin",
         HOME: "/Home",
@@ -56,6 +57,59 @@ async function run(
 }
 
 describe("shared WASI rename and sequential command execution", () => {
+  test("envdir reads first lines, trims whitespace, unsets empty files and ignores dotfiles", async () => {
+    const mem = MemVfs.from({
+      Home: { vars: { MESSAGE: "hello world  \t\nignored\n", REMOVE: "", ".HIDDEN": "secret" } },
+    });
+    const result = await run(["envdir", "vars", "printenv"], "", mem, {
+      REMOVE: "old",
+      KEEP: "kept",
+    });
+    expect(result.code).toBe(0);
+    expect(result.err).toBe("");
+    const lines = result.out.trim().split("\n");
+    expect(lines).toContain("MESSAGE=hello world");
+    expect(lines).toContain("KEEP=kept");
+    expect(lines.some((line) => line.startsWith("REMOVE=") || line.startsWith(".HIDDEN="))).toBe(
+      false,
+    );
+  });
+  test("envdir restores cwd before executing, including nested envdir commands", async () => {
+    const mem = MemVfs.from({
+      Home: { vars: { MESSAGE: "hello" }, more: { MESSAGE: "nested" }, note: "original cwd" },
+    });
+    const result = await run(["envdir", "vars", "cat", "note"], "", mem);
+    expect(result.code).toBe(0);
+    expect(result.out).toBe("original cwd");
+    expect(
+      (await run(["envdir", "vars", "envdir", "more", "printenv", "MESSAGE"], "", mem)).out,
+    ).toBe("nested\n");
+  });
+  test("envdir preserves stdin and child exit status and reports failed launches", async () => {
+    const mem = MemVfs.from({ Home: { vars: {}, file: "not a directory" } });
+    expect((await run(["envdir", "vars", "cat"], "pipe input", mem)).out).toBe("pipe input");
+    expect((await run(["envdir", "vars", "false"], "", mem)).code).toBe(1);
+    expect((await run(["envdir", "vars", "missing-command"], "", mem)).code).not.toBe(0);
+    for (const path of ["missing", "file"]) {
+      const result = await run(["envdir", path, "echo", "should-not-run"], "", mem);
+      expect(result.code).not.toBe(0);
+      expect(result.out).toBe("");
+    }
+  });
+  test("envdir restores a long Unicode directory path without truncation", async () => {
+    const mem = MemVfs.from({ Home: {} });
+    let cwd = "/Home";
+    for (let i = 0; i < 10; i++) {
+      cwd += "/" + "é".repeat(20);
+      mem.mkdir(cwd);
+    }
+    mem.mkdir(cwd + "/vars");
+    mem.write(cwd + "/note", 0, enc.encode("long path"));
+    const result = await run(["envdir", "vars", "cat", "note"], "", mem, {}, undefined, cwd);
+    expect(result.code).toBe(0);
+    expect(result.err).toBe("");
+    expect(result.out).toBe("long path");
+  });
   for (const command of [["mv"], ["busybox", "mv"]]) {
     test(command.join(" ") + " renames files and replaces an existing file", async () => {
       const mem = MemVfs.from({ Home: { source: "new", destination: "old" } });

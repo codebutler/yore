@@ -101,10 +101,19 @@ background children, nested shell scripts and signals remain outside this
 sequential runner. Ownership, permissions, timestamps, and physical block counts
 also need better host contracts.
 
+Revisiting exclusions after adding the runner found another small opportunity.
+`envdir` already knew how to read environment files and execute a command, but
+needed to restore its original directory from an open descriptor. A shared
+`fchdir()` adapter asks the host for that directory's path and lets libc update
+its cwd. The applet stays unchanged. `cryptpw` had been excluded alongside its
+interactive `mkpasswd` alias, even though its own stdin path never asks for
+hidden password input. Enabling it separately preserved the unsupported prompt
+exclusion while adding the useful noninteractive command.
+
 ## A broader shell, with a smaller policy
 
-The resulting binary is roughly 590 KB and provides 143 applets plus its
-multicall entry. That adds 79 command names beyond the previous BusyBox and
+The resulting binary is roughly 599 KB and provides 145 applets plus its
+multicall entry. That adds 81 command names beyond the previous BusyBox and
 uutils inventory. Existing uutils commands keep precedence where names overlap.
 
 The useful additions include file search, comparisons, archive tools,

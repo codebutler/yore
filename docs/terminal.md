@@ -582,6 +582,8 @@ interface SpawnSpec {
   cwd?: string;
   stdin?: Stream; stdout?: Stream; stderr?: Stream;
   pgid?: number;            // join an existing job, else new group
+  stdinIsTty?: boolean;     // independent of stdout redirection
+  terminal?: TerminalIO;    // controlling terminal, independent of stdio
 }
 
 // Every JS builtin is exactly this:
@@ -1096,8 +1098,15 @@ function runWasi(ctx, wasmModule, syncfs /* LazySyncVfs over SAB */): number {
 ```
 
 stdout/stderr are custom `Fd`s whose `fd_write` pushes bytes live onto the
-process Streams; stdin is drained to an in-memory `File` (true streaming stdin
-needs the worker, §15).
+process Streams. The worker uses `BlockingStdin` for streaming input; the
+synchronous test runner uses `BytesStdin`. Pipe/byte input is not reported as a
+terminal, and stream seeks return ESPIPE.
+
+The host intercepts `/dev/tty` in normal path lookup and opens a `TerminalFd`
+backed by the process's inherited terminal endpoint. It is a character device,
+not a VFS record; opening without an endpoint fails with ENXIO. Its input/output
+remain connected to the terminal even when standard streams are redirected.
+Reads, writes and polling cross the same worker futex bridge (§23.13).
 
 **cwd is a guest-side fix, not a preopen trick.** WASI has no process cwd;
 wasi-libc emulates one (`__wasilibc_cwd`, default `"/"`) and absolutizes every
@@ -2627,3 +2636,122 @@ and update instructions, exact pins, and licenses are in
 Runtime coverage lives in `viu-wasi.test.ts`; the browser fixture
 `scripts/e2e/terminal-images.js` checks both shells, actual rendered pixels,
 pipes, fallback, resized dimensions, and errors through real WASI workers.
+
+### 23.13 BusyBox applets enabled by default (✅ shipped)
+
+The applet build now starts with upstream defaults, enables every applet found
+in upstream's generated table, and removes only explicit entries in
+`vendor/busybox/exclusions.json`. Every exclusion records the missing capability
+or observed runtime failure. `configure.py` validates the resolved Kconfig
+against that policy; `busybox.config` records the result. `applets.json` is
+generated from the compiled table. The separate ash build retains its existing
+shell-only configuration and process bridge.
+
+The approximately 651 KB applet binary provides 160 applets plus `busybox`,
+adding 96 names beyond the previous BusyBox/uutils inventory. Examples include
+`find`, `diff`, `cmp`, `tar`, gzip/bzip2/lzop tools, XZ/LZMA decoders, `unzip`,
+`less`, `more`, `tree`, `stat`, `du`, `bc`, and `dc`. The latest audit also enables
+`volname`, `blkid`, read-only `fdisk`, `mkfs.vfat`/`mkdosfs`, `mkfs.ext2`/`mke2fs`,
+`mkfs.minix`, `fsck.minix`, `tune2fs`, `readprofile`, `reformime`, `sync`,
+`dpkg-deb`, and `rpm2cpio`. uutils retains precedence
+for overlapping commands. `busybox --list` shows the compiled inventory.
+
+Tests must check real behavior, not compilation alone. Buffered/file stdin now
+reports a non-terminal descriptor; the worker receives `stdinIsTty` separately
+from stdout's `tty` flag. Both ash and the JS shell preserve this distinction
+through pipelines and redirects, allowing decompressors to consume piped data.
+Stream seeks report ESPIPE so archive readers can fall back to sequential reads.
+Pagers, `hexedit`, and interactive calculators join vi/vim's raw-input handling.
+The process context carries a separate inherited `TerminalIO` endpoint. The WASI
+host opens `/dev/tty` as a character device with read/write rights and ESPIPE for
+seeks; no fake VFS file is created. A process without a controlling terminal
+gets ENXIO. `READ_TTY`, `WRITE_TTY`, and `POLL_TTY` futex operations carry its I/O
+independently of stdin/stdout; terminal stdin shares read-ahead with `/dev/tty`.
+Both shells preserve the endpoint through pipelines, redirects and child
+commands, and route shell `/dev/tty` redirects to the same endpoint. BusyBox's
+`yore.poll_fd` bridge checks opened terminal descriptors. Unmodified pagers now
+work with filenames, `cat file | less`, and `less < file`. This is terminal I/O
+support, not a complete POSIX termios/session/process-group implementation.
+`ed` uses the symbolic `O_RDONLY` flag. Vectored writes share the socket bridge,
+so stdio-buffered network requests are transmitted correctly.
+
+Sequential child execution uses a generic `yore.run_command` import. It receives
+argv/environment pointer vectors and cwd, resolves the packaged `/bin` command
+through PATH, and runs a fresh WASM instance in the same worker. The child gets
+a copied descriptor table referencing the same open streams/files, so redirection,
+read offsets and `/dev/tty` work without draining or copying stdin. The parent
+resumes on child exit; terminating the worker cancels the entire execution stack.
+BusyBox's common `spawn_and_wait` is adapted at link time and `execvp` uses the
+same operation followed by `_Exit`; xargs/find/env sources remain unmodified.
+Launch failures use negative WASI errno values, distinct from child exit codes.
+This enables sequential `xargs`, both forms of `find -exec`, and `env` command
+execution. `YORE_DEBUG_COMMANDS=1` traces command/descriptor and syscall activity.
+
+`envdir` uses the same runner after loading environment variables from files.
+Its directory restoration uses generic `fchdir()` compatibility: the host's
+`yore.fd_path(fd, buffer, capacity)` returns an open directory's UTF-8 path with
+a terminating NUL (return value excludes the NUL), or negative WASI errno for
+invalid descriptors, non-directories, invalid memory or insufficient capacity.
+The C adapter grows its buffer as needed and calls libc's `chdir()` to update
+cwd. These descriptors remain path-backed across rename/removal. `cryptpw`
+uses upstream's built-in hashing algorithms with argument/stdin input; specify
+`-m sha512` to override its upstream DES default. `mkpasswd` remains excluded
+because hidden password prompting needs termios echo control and alarm support.
+Neither applet needs source changes or fork.
+
+The archive decoder boundary is also adapted at link time. `wasi_archive.c`
+runs the upstream decoder synchronously into at most 64 MiB, checks errors,
+then calls `yore.fd_replace(fd, bytes, length)` to replace the input with a
+copied, non-seekable byte stream. Preserving ESPIPE matters: an ar reader must
+not seek into decoded tar bytes using offsets from the compressed container.
+This supports tar gzip/bzip2/XZ/LZMA reading and Debian/RPM extraction without
+fork or temporary VFS files. Larger inputs can use separate streaming decoders;
+compressed tar creation and external filtering still require separate pipelines.
+
+Image commands use ordinary files and truthful failed device probes. `fdisk`
+is built read-only because its write path requires a kernel partition reread.
+The C compatibility layer parses mount-table files and moves a preopen to a
+spare descriptor when `dup2` would overwrite it, registering the new capability
+with libc so absolute paths keep working. `mkfs.minix -c` fails explicitly at
+the unsupported alarm call; ordinary formatting, file-based bad-block lists,
+and noninteractive checking/repair work. `reformime -x` extracts MIME content;
+its subprocess-filter mode remains unavailable. `readprofile` requires a supplied
+profile file. These do not create Linux devices or connect the shell to Linux.
+
+The VFS adapter now preserves real `modifiedAt` values through the stat wire
+format. The host writes a correct Preview 1 filestat (timestamp offsets
+40/48/56), enabling `find -mtime`, `-mmin`, `-newer`, and meaningful modification
+dates in `stat`/`ls`. Backings without timestamps retain zero; access/change times
+and explicit timestamp setters remain unsupported. `SYNC` (futex operation 31)
+awaits the backing's pending commits. `yore.sync`, WASI `fd_sync`/`fd_datasync`,
+`sync`, and `fsync` use it. The live adapter tracks its pending VFS
+transactions, and in-memory writes commit immediately. Missing sync support
+fails explicitly rather than reporting a completed flush. The optional
+`sync -d/-f` group is disabled because upstream ignores `syncfs` errors;
+`fsync -d FILE` remains available. Range reads slice the backing Blob before
+materializing bytes; writes/truncates compose Blob slices instead of copying
+the entire file into JavaScript memory for each small operation. This keeps
+large-file range access avoid whole-buffer copies. Each write still commits
+a VFS record, so sector-by-sector FAT formatting can take minutes on IndexedDB.
+
+Standard WASI `path_rename` now reaches `SyncVfs.move` through the existing MOVE
+futex operation and shell VFS adapter. Both uutils and BusyBox `mv` work, as does
+patch's temporary-file replacement. The adapter checks destination type, empty
+directories, parent existence and directory cycles before the VFS's move; the
+backing preserves its file identity and performs the namespace update. Rename
+across different preopen backings reports EXDEV. File descriptors still use paths
+for regular-file access; full POSIX open-inode lifetime across replacement/unlink
+is not implemented by this host.
+
+Remaining gaps: no fork, asynchronous child process API, `xargs -P`, arbitrary
+executable files or nested `sh -c` through the new command import. The interactive
+shell retains its separate shell/process bridge. Linux kernel, device, account
+and process-administration interfaces do not exist. VFS metadata has useful
+sizes/types/modification times, but not POSIX ownership/permissions, access/change
+times or allocation counts: use `du -b`; unsupported find predicates remain off.
+Creating compressed tar files still uses separate pipeline stages. `wget`
+handles HTTP/FTP; use curl for verified HTTPS.
+
+See `vendor/busybox/README.md` and `SOURCE.md` for source-only rebuild/update
+instructions. Regression coverage is in `busybox-applets.test.ts` and the real
+browser fixture `scripts/e2e/terminal-busybox.js`.

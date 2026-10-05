@@ -1,0 +1,98 @@
+import { expect, test } from "bun:test";
+import { createVfsAdapter } from "./vfs-adapter.ts";
+
+test("sync waits for pending VFS commits and stat preserves modification time", async () => {
+  let commit!: () => void;
+  let started!: () => void;
+  const writing = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  const committed = new Promise<void>((resolve) => {
+    commit = resolve;
+  });
+  const vfs = {
+    stat: async () => ({ type: "file", size: 4, modifiedAt: 1700000000123 }),
+    write: async () => {
+      started();
+      await committed;
+    },
+  } as unknown as Parameters<typeof createVfsAdapter>[0];
+  const adapter = createVfsAdapter(vfs);
+  const write = adapter.execHook.write("/note", new Uint8Array(4));
+  await writing;
+  let synced = false;
+  const barrier = adapter.sync.sync().then(() => {
+    synced = true;
+  });
+  await Promise.resolve();
+  expect(synced).toBe(false);
+  commit();
+  await Promise.all([write, barrier]);
+  expect(synced).toBe(true);
+  expect(await adapter.sync.stat("/note")).toEqual({
+    type: "file",
+    size: 4,
+    modifiedAt: 1700000000123,
+  });
+});
+
+test("sync propagates an in-flight commit failure", async () => {
+  let fail!: (error: Error) => void;
+  const commit = new Promise<void>((_, reject) => {
+    fail = reject;
+  });
+  const vfs = { write: () => commit } as unknown as Parameters<typeof createVfsAdapter>[0];
+  const adapter = createVfsAdapter(vfs);
+  const write = adapter.execHook.write("/note", new Uint8Array(4));
+  const barrier = adapter.sync.sync();
+  const results = Promise.allSettled([write, barrier]);
+  fail(new Error("storage failed"));
+  expect((await results).map((r) => r.status)).toEqual(["rejected", "rejected"]);
+});
+
+test("range I/O preserves untouched bytes, zero-fills holes and never reads the whole blob", async () => {
+  let blob = new Blob(["abcdef"]);
+  const noWholeRead = () => {
+    blob.arrayBuffer = () => {
+      throw new Error("whole-file materialization");
+    };
+  };
+  noWholeRead();
+  const vfs = {
+    stat: async () => ({ type: "file", size: blob.size }),
+    readBlob: async () => blob,
+    write: async (_path: string, record: { blob: Blob }) => {
+      blob = record.blob;
+      noWholeRead();
+    },
+  } as unknown as Parameters<typeof createVfsAdapter>[0];
+  const { sync, execHook } = createVfsAdapter(vfs);
+  const enc = new TextEncoder();
+  expect(new TextDecoder().decode(await sync.read("/note", 2, 2))).toBe("cd");
+  await sync.write("/note", 2, enc.encode("XY"));
+  expect(await blob.text()).toBe("abXYef");
+  await sync.write("/note", 8, enc.encode("Z"));
+  expect(await blob.text()).toBe("abXYef\0\0Z");
+  await sync.truncate("/note", 4);
+  expect(await blob.text()).toBe("abXY");
+  await sync.truncate("/note", 6);
+  expect(await blob.text()).toBe("abXY\0\0");
+  await execHook.append("/note", enc.encode("!"));
+  expect(await blob.text()).toBe("abXY\0\0!");
+});
+
+test("a failed backing read cannot turn a partial write into file replacement", async () => {
+  let writes = 0;
+  const vfs = {
+    stat: async () => ({ type: "file", size: 20 }),
+    readBlob: async () => {
+      throw new Error("read failed");
+    },
+    write: async () => {
+      writes++;
+    },
+  } as unknown as Parameters<typeof createVfsAdapter>[0];
+  const { sync } = createVfsAdapter(vfs);
+  await expect(sync.write("/note", 0, new Uint8Array([1]))).rejects.toThrow("read failed");
+  expect(writes).toBe(0);
+});

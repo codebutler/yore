@@ -17,7 +17,7 @@
 // list + the source for `type`/`which`/completion.
 
 import { runWasi } from "./host.ts";
-import { createSab, createServicer } from "../../futex.ts";
+import { createSab, createServicer, type TerminalIO } from "../../futex.ts";
 import { createNetBridge, type NetBackend } from "./net-bridge.ts";
 import { createModuleWorker } from "../../../../platform/make-worker.ts";
 
@@ -88,6 +88,8 @@ interface WasiCtx {
   };
   winsize?: () => { cols: number; rows: number };
   tty?: boolean;
+  stdinIsTty?: boolean;
+  terminal?: TerminalIO;
 }
 
 let coreutilsPromise: Promise<{
@@ -206,6 +208,7 @@ export function makeWorkerBinRunner({
     truncate: Function;
     mkdir: Function;
     remove: Function;
+    move?: Function;
   }; // async SyncVfs-shaped backing (the real VFS)
   // Optional net backend (the vnet WISP uplink). When present, SOCK_* / RESOLVE
   // ops are serviced so curl / wget / nslookup can reach the internet; when
@@ -232,6 +235,8 @@ export function makeWorkerBinRunner({
     // so a full-screen TUI (vi) sees the LIVE terminal size after a resize (#119).
     const servicer = createServicer(sab, asyncVfs, {
       stdin: () => ctx.stdin.read(),
+      stdinIsTty: ctx.stdinIsTty !== false,
+      terminal: ctx.terminal,
       winsize: ctx.winsize,
       net: netBridge,
     });
@@ -271,6 +276,12 @@ export function makeWorkerBinRunner({
       };
       worker.postMessage({
         module: pkg.module,
+        commands: [...map].map(([name, image]) => ({
+          name,
+          ...image,
+          defaults: name === "vim" ? { VIMINIT: VIM_INIT, TERM: "xterm" } : {},
+          caBundle: name === "curl" ? caBundle : undefined,
+        })),
         sab,
         argv: packageArgv(pkg, ctx.argv),
         env: applet === "vim" ? { VIMINIT: VIM_INIT, TERM: "xterm", ...ctx.env } : ctx.env,
@@ -278,6 +289,8 @@ export function makeWorkerBinRunner({
         // stdout tty-ness (#182 item 5): pipeline/capture stages pass
         // ctx.tty === false so isatty(1) is truthful in the applet.
         tty: ctx.tty !== false,
+        stdinIsTty: ctx.stdinIsTty !== false,
+        hasTerminal: !!ctx.terminal,
         // curl reads its CA bundle from /etc/ssl/cert.pem — hand the bytes to
         // the worker to mount there (only for curl; other applets don't need it).
         caBundle: applet === "curl" ? caBundle : undefined,
@@ -325,6 +338,7 @@ export function makeBinRunner({
       extraImports: {
         yore: {
           poll_stdin: () => 0,
+          poll_fd: () => 0,
           get_winsize: () => {
             const w = ctx.winsize?.();
             return w ? ((w.cols & 0xffff) << 16) | (w.rows & 0xffff) : 0;
@@ -354,6 +368,7 @@ export function makeWorkerCoreutilsRunner({
     truncate: Function;
     mkdir: Function;
     remove: Function;
+    move?: Function;
   };
   workerUrl?: URL;
 }) {

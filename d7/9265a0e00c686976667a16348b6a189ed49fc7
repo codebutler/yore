@@ -1,0 +1,62 @@
+sdk/platform/renderer/skia-editor-paragraphs.ts
+  s_a6fa0e0a38c9d4::t_ba5569334c604b 5-7,12-19,66,338-353,361-373,382-387,413,454,576
+  s_a6fa0e0a38c9d4::t_b55dc250c28c09 8-11,217-219,354-360,374-381
+sdk/platform/renderer/skia-editor.ts
+  s_a6fa0e0a38c9d4::t_7bf1c970f828ca 330-343,356-363,368-375
+  s_a6fa0e0a38c9d4::t_0be479f71e7d17 344-355,364-367,376-377
+sdk/platform/native/skia/text-accessibility.mm
+  s_a6fa0e0a38c9d4::t_32840c01993328 16,58,95-99,106,126,153,164-167,171
+sdk/platform/native/skia/metal.mm
+  s_a6fa0e0a38c9d4::t_5b6251c33e2987 545-547,552
+  s_a6fa0e0a38c9d4::t_1fb8278206a8d7 537-544,548-551,553-563
+scripts/native/text-accessibility.ts
+  s_a6fa0e0a38c9d4::t_7bf1c970f828ca 7-10,129-138
+  s_a6fa0e0a38c9d4::t_5e3ae1fa272916 16,22-25,128,139-140
+scripts/native/text-accessibility-probe.mm
+  s_a6fa0e0a38c9d4::t_6169216adad95b 72-90
+sdk/platform/renderer/skia-paragraph.test.ts
+  s_a6fa0e0a38c9d4::t_b55dc250c28c09 726-729,731-763,768-771,773-792
+  s_a6fa0e0a38c9d4::t_1fd08033d474cf 730
+  s_a6fa0e0a38c9d4::t_17d910e59f5aaa 764-767,772
+sdk/platform/native/skia/abi.h
+  s_a6fa0e0a38c9d4::t_1fb8278206a8d7 363-364
+scripts/native/text-accessibility-native.test.ts
+  s_a6fa0e0a38c9d4::t_2b792516a128e6 35,69-75,140,150,156,163-169,173-174,181,185
+  s_a6fa0e0a38c9d4::t_7bf1c970f828ca 151-155,157-162,170-172,175-180
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_3d30742acd07a7 247-257
+sdk/platform/native/skia/ffi.ts
+  s_a6fa0e0a38c9d4::t_6ba455e59407cb 6
+  s_a6fa0e0a38c9d4::t_7bf1c970f828ca 243-245,335-344,1277-1303
+  s_a6fa0e0a38c9d4::t_e6ef6e682b9d96 12-16
+  s_a6fa0e0a38c9d4::t_1fb8278206a8d7 224,1160-1167,1171,1187,1273-1276,1304-1305,1335-1337
+sdk/platform/renderer/skia-renderer.ts
+  s_a6fa0e0a38c9d4::t_7bf1c970f828ca 4324-4328,4337-4342
+  s_a6fa0e0a38c9d4::t_0be479f71e7d17 783-787,4329-4336,4343-4345
+  s_a6fa0e0a38c9d4::t_d694878521e4b1 4346
+sdk/platform/native/skia/text-accessibility.h
+  s_a6fa0e0a38c9d4::t_32840c01993328 22
+scripts/native/text-accessibility.test.ts
+  s_a6fa0e0a38c9d4::t_177810fae3790d 28,53-54,61,69,75-76
+  s_a6fa0e0a38c9d4::t_5e3ae1fa272916 32
+  s_a6fa0e0a38c9d4::t_e6ef6e682b9d96 8-11,39-41
+docs/native-text-editing.md
+  s_a6fa0e0a38c9d4::t_3576461df0cd4a 2357-2396
+  s_a6fa0e0a38c9d4::t_3fb894d9b1830f 2397-2405
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d79265a0e00c686976667a16348b6a189ed49fc7",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

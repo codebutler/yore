@@ -16,9 +16,17 @@ import type { TextRangeState, TextRangeFormat } from "../../platform/renderer/ty
 import type { EditorCommentKind, EditorCommentRegion } from "./editor-comments.ts";
 
 export interface EditorSyntaxSnapshot {
+  readonly nodes: readonly EditorSyntaxNode[];
   readonly ranges: readonly TextRangeState[];
   readonly literals: readonly { readonly start: number; readonly end: number }[];
   readonly comments: readonly EditorCommentRegion[];
+}
+
+interface EditorSyntaxNode {
+  readonly from: number;
+  readonly to: number;
+  readonly parent: number;
+  readonly children: readonly number[];
 }
 
 const html = htmlParser.configure({
@@ -121,10 +129,11 @@ export class EditorSyntax {
   #ranges: readonly TextRangeState[] = [];
   #literals: { start: number; end: number }[] = [];
   #comments: readonly EditorCommentRegion[] = [];
+  #nodes: readonly EditorSyntaxNode[] = [];
 
   snapshot(text: string, language: CodeEditorLanguage): EditorSyntaxSnapshot {
     const ranges = this.ranges(text, language);
-    return { ranges, literals: this.#literals, comments: this.#comments };
+    return { ranges, literals: this.#literals, comments: this.#comments, nodes: this.#nodes };
   }
 
   accept(text: string, language: CodeEditorLanguage, snapshot: EditorSyntaxSnapshot): void {
@@ -134,6 +143,52 @@ export class EditorSyntax {
     this.#ranges = snapshot.ranges;
     this.#literals = [...snapshot.literals];
     this.#comments = snapshot.comments;
+    this.#nodes = snapshot.nodes;
+  }
+
+  parentSelection(text: string, language: CodeEditorLanguage, anchor: number, focus: number) {
+    this.ranges(text, language);
+    if (!this.#nodes.length) return null;
+    const from = Math.min(anchor, focus),
+      to = Math.max(anchor, focus);
+    const resolve = (side: -1 | 1) => {
+      let current = 0;
+      for (;;) {
+        const children = this.#nodes[current].children;
+        let low = 0,
+          high = children.length;
+        while (low < high) {
+          const middle = (low + high) >>> 1;
+          const child = this.#nodes[children[middle]];
+          if (side === 1 ? child.to <= from : child.to < from) low = middle + 1;
+          else high = middle;
+        }
+        const next = children[low];
+        if (next === undefined) return current;
+        const node = this.#nodes[next];
+        if (side === 1 ? node.from > from : node.from >= from) return current;
+        current = next;
+      }
+    };
+    let current = resolve(1);
+    if (from === to) {
+      const before = resolve(-1),
+        left = this.#nodes[before],
+        right = this.#nodes[current];
+      if (left.from >= right.from && left.to <= right.to) current = before;
+    }
+    while (current >= 0) {
+      const node = this.#nodes[current];
+      if (
+        node.parent >= 0 &&
+        node.from <= from &&
+        node.to >= to &&
+        (node.from < from || node.to > to)
+      )
+        return { anchor: node.to, focus: node.from };
+      current = node.parent;
+    }
+    return null;
   }
 
   commentAt(text: string, language: CodeEditorLanguage, offset: number): EditorCommentKind | null {
@@ -238,8 +293,15 @@ export class EditorSyntax {
     }
     this.#tree = parser?.parse(text, fragments) ?? null;
     const comments: EditorCommentRegion[] = [];
+    const nodes: { from: number; to: number; parent: number; children: number[] }[] = [];
+    const parents: number[] = [];
     this.#tree?.iterate({
       enter(node) {
+        const parent = parents.at(-1) ?? -1;
+        const index = nodes.length;
+        nodes.push({ from: node.from, to: node.to, parent, children: [] });
+        if (parent >= 0) nodes[parent].children.push(index);
+        parents.push(index);
         const kind =
           node.name === "Script"
             ? "slash"
@@ -252,8 +314,12 @@ export class EditorSyntax {
                 : null;
         if (kind) comments.push({ start: node.from, end: node.to, kind });
       },
+      leave() {
+        parents.pop();
+      },
     });
     this.#comments = comments;
+    this.#nodes = nodes;
     const ranges: TextRangeState[] = language === "wren" ? wren(text) : [];
     this.#literals = ranges.filter(
       (range) => range.format === formats.comment || range.format === formats.string,

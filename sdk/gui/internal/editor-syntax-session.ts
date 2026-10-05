@@ -119,6 +119,11 @@ export class EditorSyntaxSession {
     return this.pending ? null : this.#syntax.commentAt(text, language, offset);
   }
 
+  parentSelection(text: string, language: CodeEditorLanguage, anchor: number, focus: number) {
+    this.ranges(text, language);
+    return this.pending ? null : this.#syntax.parentSelection(text, language, anchor, focus);
+  }
+
   brackets(text: string, language: CodeEditorLanguage, offset: number, navigation = false) {
     this.ranges(text, language);
     return this.pending ? [] : this.#syntax.brackets(text, language, offset, navigation);

@@ -69,3 +69,26 @@ test("bracket scan limit reports unknown rather than a false syntax error", () =
   const syntax = new EditorSyntax();
   expect(syntax.brackets("(" + " ".repeat(10_001) + ")", null, 0)).toEqual([]);
 });
+
+test("parent selection preserves syntax hierarchy through a worker snapshot", () => {
+  const document = '{"a":[1,2]}';
+  const syntax = new EditorSyntax();
+  const received = new EditorSyntax();
+  received.accept(document, "json", structuredClone(syntax.snapshot(document, "json")));
+  for (const engine of [syntax, received]) {
+    let selection = { anchor: 6, focus: 6 };
+    for (const next of [
+      { anchor: 7, focus: 6 },
+      { anchor: 10, focus: 5 },
+      { anchor: 10, focus: 1 },
+      { anchor: 11, focus: 0 },
+    ]) {
+      expect(engine.parentSelection(document, "json", selection.anchor, selection.focus)).toEqual(
+        next,
+      );
+      selection = next;
+    }
+    expect(engine.parentSelection(document, "json", 11, 0)).toBeNull();
+    expect(engine.parentSelection(document, "json", 6, 7)).toEqual({ anchor: 10, focus: 5 });
+  }
+});

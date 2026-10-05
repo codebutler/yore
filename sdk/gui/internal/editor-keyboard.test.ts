@@ -266,3 +266,35 @@ test("indent moves boundary carets after prefixes and preserves directional sele
   ).toEqual(ranges);
   session.dispose();
 });
+
+test("parent-syntax shortcut expands multiple selections read-only without edit history", () => {
+  const session = new TextEditingSession('[1, {"a":2}]');
+  const apply = (input: EditingInput) =>
+    session.apply({ input }, true, { code: true, language: "json" });
+  apply({
+    type: "select-ranges",
+    ranges: [
+      { anchor: 1, focus: 1 },
+      { anchor: 9, focus: 9 },
+    ],
+    primary: 1,
+  });
+  const input: EditingInput = {
+    type: "key",
+    key: "i",
+    modifiers: { ...none, meta: true },
+    platform: "mac",
+  };
+  expect(apply(input).selections).toEqual([
+    { anchor: 2, focus: 1 },
+    { anchor: 10, focus: 9 },
+  ]);
+  const expanded = apply(input);
+  expect(expanded.document).toBe('[1, {"a":2}]');
+  expect(expanded.selections).toEqual([{ anchor: 12, focus: 0 }]);
+  expect(apply({ type: "command", action: { type: "can-undo" } }).result).toEqual({
+    type: "boolean",
+    value: false,
+  });
+  session.dispose();
+});

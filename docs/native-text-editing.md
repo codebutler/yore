@@ -1369,3 +1369,21 @@ then accepts the name and import after a fresh scope arrives. Complete captures
 gates pass: 6622 tests, 24 conditional skips, 128739 assertions. This is source
 admission for the current snapshot API, not a claim that cancellation/request
 identity for a future asynchronous completion provider is implemented.
+
+### Parent syntax selection
+
+Mod+I now expands each selection through the accepted syntax hierarchy. Parsed
+node ranges and parent/child indices travel with the existing syntax snapshot;
+the host walks that hierarchy using binary child lookup rather than reparsing
+or scanning all nodes for every command. Expansion preserves the old editor's
+backward selection direction, merges overlapping local selections through the
+shared buffer, works read-only, and adds no edit history. Languages without a
+structural parse retain their selection. Pending-parse command retention remains
+open, as it does for matching-bracket navigation.
+
+JSON model tests cover repeated expansion, direction and full-document limits.
+A real worker test transfers a 5,000-object document and expands its accepted
+nodes after readiness. Browser Command+I matches the reference's value and array
+ranges; complete `/private/tmp/yore-parent-{before,after}.png` and
+`/private/tmp/yore-parent-native.png.parent-selection.png` captures were
+inspected. The native fixture passes 166 assertions (synthetic input).

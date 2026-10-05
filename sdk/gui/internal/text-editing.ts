@@ -1124,6 +1124,16 @@ export class TextEditingSession {
           this.#buffer.select(ranges, primary);
           this.#preferredColumn = null;
           this.#preferredVisualX = null;
+        } else if (constraints.code && primary && !m.alt && !m.shift && lower === "i") {
+          const language = constraints.language ?? constraints.codeState?.language ?? null;
+          const ranges = this.#buffer.selections.map(
+            (range) =>
+              this.#syntax.parentSelection(this.#document, language, range.anchor, range.focus) ??
+              range,
+          );
+          this.#buffer.select(ranges, this.#buffer.primarySelection);
+          this.#preferredColumn = null;
+          this.#preferredVisualX = null;
         } else if (
           constraints.code &&
           primary &&

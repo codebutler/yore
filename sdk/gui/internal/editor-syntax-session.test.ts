@@ -328,3 +328,19 @@ test("mounted syntax readiness changes presentation without editing bytes, selec
     await retirement.settled();
   }
 });
+
+test("accepted worker syntax expands structural selections without reparsing on the host", async () => {
+  const retirement = new AsyncRetirement();
+  const syntax = new EditorSyntaxSession({ changed() {}, retire: (work) => retirement.own(work) });
+  const document = "[" + Array(5000).fill('{"a":1}').join(",") + "]";
+  try {
+    expect(syntax.parentSelection(document, "json", 6, 6)).toBeNull();
+    expect(syntax.pending).toBe(true);
+    await settled(() => !syntax.pending);
+    expect(syntax.parentSelection(document, "json", 6, 6)).toEqual({ anchor: 7, focus: 6 });
+    expect(syntax.parentSelection(document, "json", 7, 6)).toEqual({ anchor: 7, focus: 2 });
+  } finally {
+    syntax.dispose();
+    await retirement.settled();
+  }
+});

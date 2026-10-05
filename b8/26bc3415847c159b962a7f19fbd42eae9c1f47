@@ -1,0 +1,22 @@
+docs/executor-wallops-verification.md
+  s_c5b509402e555f::t_9b19b54c29ea57 10-11,84-85
+  s_c5b509402e555f::t_f5e531b087f4c1 51,86-88,100-108,111-119
+blog/2026-10-05-wallops-without-patches.md
+  s_c5b509402e555f::t_9b19b54c29ea57 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b826bc3415847c159b962a7f19fbd42eae9c1f47",
+  "prompts": {},
+  "sessions": {
+    "s_c5b509402e555f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109ce-3c3c-77d0-ad2d-f32e97160b9a",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

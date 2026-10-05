@@ -2,6 +2,30 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PNG } from "pngjs";
 
+/** Inspect privileged popup styles only after the normal page-flow assertions.
+ * The trusted driver navigates the tested parent engine to its own chrome
+ * resource; no privileged entry point is added to web content or the app. */
+export async function inspectPopupTheme({ evaluate, check }) {
+  const script = `JSON.stringify((()=>{
+    const {SelectParent}=ChromeUtils.importESModule('resource://gre/modules/EmbedSelect.sys.mjs');
+    const d=Object.getOwnPropertyDescriptor(SelectParent.prototype,'_document').get.call({});
+    const family=e=>d.defaultView.getComputedStyle(e).fontFamily;
+    const items=[...d.querySelectorAll('menuitem')];
+    return {popup:family(d.querySelector('menupopup')),first:family(items[0]),authored:family(items.at(-1))};
+  })())`;
+  const fonts = evaluate(`(async()=>{
+    const g=globalThis.geckoProbeParentEngine || geckoProbeEngine;
+    await g.load('chrome://geckoembed/content/select.xhtml');
+    return JSON.parse(await g.evalChrome(${JSON.stringify(script)}));
+  })()`);
+  check(
+    "native popup defaults use Yore typography",
+    fonts.popup.includes("VT323") && fonts.first.includes("VT323"),
+    fonts,
+  );
+  check("native popup retains page-authored option typography", fonts.authored === "serif", fonts);
+}
+
 /** Real-engine checks shared by each GL/JIT case; baseline mode captures old defaults. */
 export async function probeTheme({
   evaluate,

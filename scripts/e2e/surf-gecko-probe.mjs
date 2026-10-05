@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { PNG } from "pngjs";
-import { probeTheme } from "./gecko-theme-probe.mjs";
+import { inspectPopupTheme, probeTheme } from "./gecko-theme-probe.mjs";
 
 const [base, pointerPath, outputPath, scenario = "webgl-first"] = process.argv.slice(2);
 if (!base || !pointerPath || !outputPath || !/^(webgl|webgl2)-first(-nojit)?$/.test(scenario)) {
@@ -617,6 +617,7 @@ try {
     await waitForSurface();
     command(["screenshot", join(out, `${scenario}-new-window.png`)]);
   }
+  if (process.env.GECKO_PROBE_THEME === "1") await inspectPopupTheme({ evaluate, check });
   report.callbacks = evaluate("geckoProbeCallbacks");
 } catch (error) {
   report.errors.push(String(error));

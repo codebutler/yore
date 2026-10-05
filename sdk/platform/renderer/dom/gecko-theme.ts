@@ -79,7 +79,9 @@ input[type="color"] { appearance: none; border: 1px solid ${border}; border-radi
     popupCss: `
 @font-face { font-family: "${CORE_FONT_FACES.vt323.family}"; src: url("data:font/woff2;base64,${fontData}") format("woff2"); }
 :root { color-scheme: ${mode}; }
-#ContentSelectDropdownPopup { --panel-background-color: ${color("window")}; --panel-text-color: ${fg}; --panel-border-color: ${color("accent", 0.55)}; --panel-border-radius: 0px; --panel-padding: 2px 0; --panel-box-shadow: 2px 2px ${color("accent", 0.2)}; --panel-box-shadow-margin: 2px; appearance: none; font-family: ${font}; font-size: 14px; line-height: 18px; color: var(--panel-text-color); }
+/* Outrank Mozilla's #ContentSelectDropdown > menupopup system-font reset.
+   The actor's inline page-authored font declarations still take precedence. */
+#ContentSelectDropdown > #ContentSelectDropdownPopup { --panel-background-color: ${color("window")}; --panel-text-color: ${fg}; --panel-border-color: ${color("accent", 0.55)}; --panel-border-radius: 0px; --panel-padding: 2px 0; --panel-box-shadow: 2px 2px ${color("accent", 0.2)}; --panel-box-shadow-margin: 2px; appearance: none; font-family: ${font}; font-size: 14px; line-height: 18px; color: var(--panel-text-color); }
 menuitem, menucaption { appearance: none; border-radius: 0; padding: 3px 8px; min-height: 24px; }
 menuitem[_moz-menuactive="true"] { background-color: ${color("accent", 0.18)}; color: ${fg}; }
 menuitem[disabled="true"] { color: ${fg}; opacity: .4; }

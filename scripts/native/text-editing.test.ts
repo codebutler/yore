@@ -809,6 +809,23 @@ gpuTest(
           `${process.env.YORE_TEXT_SCREENSHOT}.parent-selection.png`,
           await capture(),
         );
+      editor
+        .doc("[" + Array(5000).fill('{"a":1}').join(",") + "]")
+        .setSelection({ line: 1, col: 7 });
+      lineKey("i");
+      lineKey("i");
+      const structuralSurface = host.host.renderer.tree(win.frameId()).editor(editor.id);
+      expect(structuralSurface.apply({ type: "read" }).syntaxPending).toBe(true);
+      const structuralDeadline = performance.now() + 3000;
+      while (structuralSurface.apply({ type: "read" }).syntaxPending) {
+        if (performance.now() > structuralDeadline)
+          throw new Error("Native structural syntax did not settle");
+        await Bun.sleep(5);
+      }
+      expect(editor.selectionRange()).toEqual({
+        from: { line: 1, col: 3 },
+        to: { line: 1, col: 8 },
+      });
       editor.doc("short").setSelection({ line: 1, col: 6 });
       await tick();
       const shortCaret = editor.caretBounds()!;

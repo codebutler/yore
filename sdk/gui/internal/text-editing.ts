@@ -50,9 +50,24 @@ type EditingConstraints = {
   codeState?: CodeEditorState;
 };
 
-function commentDebug(phase: string, detail: Record<string, unknown>): void {
+type SyntaxCommand = "line-comment" | "block-comment" | "parent" | "bracket";
+const isSyntaxEdit = (command: SyntaxCommand) =>
+  command === "line-comment" || command === "block-comment";
+
+function syntaxCommandFor(input: EditingInput): SyntaxCommand | null {
+  if (input.type !== "key") return null;
+  const { key, modifiers: m } = editorKey(input.key, input.modifiers, input.platform);
+  const primary = editorPrimaryModifier(m, input.platform);
+  if (primary && key === "/") return "line-comment";
+  if (m.alt && m.shift && !m.ctrl && !m.meta && key.toLowerCase() === "a") return "block-comment";
+  if (primary && !m.alt && !m.shift && key.toLowerCase() === "i") return "parent";
+  if (primary && m.shift && !m.alt && (key === "\\" || key === "|")) return "bracket";
+  return null;
+}
+
+function syntaxCommandDebug(phase: string, detail: Record<string, unknown>): void {
   if (readPersistentValue("yore.editor.inputDebug") === "1")
-    console.debug("[editor/comment]", phase, JSON.stringify(detail));
+    console.debug("[editor/syntax-command]", phase, JSON.stringify(detail));
 }
 
 export function editingPosition(text: string, offset: number): { line: number; col: number } {
@@ -95,11 +110,11 @@ export class TextEditingSession {
     forward: boolean;
     retainCurrent: boolean;
   } | null = null;
-  #pendingComments: {
+  #pendingSyntaxCommands: {
     document: string;
     revision: number;
     language: CodeEditorLanguage;
-    commands: boolean[];
+    commands: SyntaxCommand[];
   } | null = null;
   readonly #folds = new EditorFolds();
   readonly #lineMarkers = new EditorLineMarkers();
@@ -138,7 +153,7 @@ export class TextEditingSession {
   #revealOffset: number | null = null;
   #executionReveal: { revision: number; offset: number } | null = null;
   #executionRevealRevision = 0;
-  #searchRevealRevision = 0;
+  #revealRevision = 0;
   #diagnosticHoverOffset: number | null = null;
   #preferredVisualX: readonly number[] | null = null;
   #dragAnchor: number | null = null;
@@ -239,7 +254,7 @@ export class TextEditingSession {
   }
 
   dispose(): void {
-    this.#pendingComments = null;
+    this.#pendingSyntaxCommands = null;
     this.#syntax.dispose();
     this.#search.dispose();
     for (const field of this.#searchFields.values()) field.dispose();
@@ -398,6 +413,26 @@ export class TextEditingSession {
     return text;
   }
 
+  #syntaxCommand(command: SyntaxCommand, language: CodeEditorLanguage): "pending" | "done" {
+    if (isSyntaxEdit(command)) return this.#comment(command === "line-comment", language);
+    this.#syntax.ranges(this.#document, language);
+    if (this.#syntax.pending) return "pending";
+    const ranges = this.#buffer.selections.map((range) => {
+      if (command === "parent")
+        return (
+          this.#syntax.parentSelection(this.#document, language, range.anchor, range.focus) ?? range
+        );
+      const pair = this.#syntax.brackets(this.#document, language, range.focus, true);
+      if (pair.length !== 2 || !pair.every((bracket) => bracket.matched)) return range;
+      const focus = pair[1].offset + (pair[0].offset === range.focus ? 1 : 0);
+      return { anchor: focus, focus };
+    });
+    this.#buffer.select(ranges, this.#buffer.primarySelection);
+    this.#preferredColumn = null;
+    this.#preferredVisualX = null;
+    return "done";
+  }
+
   #comment(byLine: boolean, language: CodeEditorLanguage): "pending" | "done" {
     const edits = editorCommentEdits(this.#document, this.#buffer.selections, byLine, (offset) =>
       this.#syntax.commentAt(this.#document, language, offset),
@@ -537,7 +572,7 @@ export class TextEditingSession {
     const previousBreakpoints = this.#lineMarkers.breakpointLines(this.#document);
     const collaborationId = constraints.codeState?.collaboration ?? null;
     if (collaborationId !== (this.#collaboration?.id ?? null)) {
-      this.#pendingComments = null;
+      this.#pendingSyntaxCommands = null;
       this.#collaboration?.dispose();
       this.#collaboration = null;
       this.#buffer.onChange = null;
@@ -581,49 +616,37 @@ export class TextEditingSession {
         };
       else input = { type: "search-field", field: this.#searchFocus, input };
     }
-    const commentKey =
-      input.type === "key" ? editorKey(input.key, input.modifiers, input.platform) : null;
-    const isCommentKey =
-      input.type === "key" &&
-      commentKey !== null &&
-      constraints.code &&
-      !this.#preedit &&
-      ((editorPrimaryModifier(commentKey.modifiers, input.platform) && commentKey.key === "/") ||
-        (commentKey.modifiers.alt &&
-          commentKey.modifiers.shift &&
-          !commentKey.modifiers.ctrl &&
-          !commentKey.modifiers.meta &&
-          commentKey.key.toLowerCase() === "a"));
+    const syntaxCommand = constraints.code && !this.#preedit ? syntaxCommandFor(input) : null;
     const readingCommand =
       input.type === "command" &&
       (input.action.type.startsWith("read-") ||
         ["can-undo", "can-redo", "count-bookmarks"].includes(input.action.type));
     if (
-      this.#pendingComments &&
-      (readOnly ||
+      this.#pendingSyntaxCommands &&
+      ((readOnly && this.#pendingSyntaxCommands.commands.some(isSyntaxEdit)) ||
         !constraints.code ||
-        this.#pendingComments.document !== this.#document ||
-        this.#pendingComments.revision !== previous.revision ||
-        this.#pendingComments.language !==
+        this.#pendingSyntaxCommands.document !== this.#document ||
+        this.#pendingSyntaxCommands.revision !== previous.revision ||
+        this.#pendingSyntaxCommands.language !==
           (constraints.language ?? constraints.codeState?.language ?? null) ||
-        (!isCommentKey &&
+        (syntaxCommand === null &&
           !readingCommand &&
           !["read", "copy", "hover", "syntax-ready", "search-ready"].includes(input.type)))
     ) {
-      commentDebug("cancel", {
+      syntaxCommandDebug("cancel", {
         input: input.type,
         action: input.type === "command" ? input.action.type : undefined,
         readOnly,
         code: constraints.code,
-        sameDocument: this.#pendingComments.document === this.#document,
+        sameDocument: this.#pendingSyntaxCommands.document === this.#document,
         revision: previous.revision,
-        expectedRevision: this.#pendingComments.revision,
+        expectedRevision: this.#pendingSyntaxCommands.revision,
         language: constraints.language,
-        expectedLanguage: this.#pendingComments.language,
+        expectedLanguage: this.#pendingSyntaxCommands.language,
       });
-      this.#pendingComments = null;
+      this.#pendingSyntaxCommands = null;
     }
-    let refreshPendingComments = false;
+    let refreshPendingSyntaxCommands = false;
     let revealOffset: number | null = null;
     if (!["read", "copy", "key"].includes(input.type)) this.#preferredVisualX = null;
     let result: CodeEditorResult | null = null;
@@ -701,16 +724,19 @@ export class TextEditingSession {
         break;
       case "syntax-ready": {
         userEdit = false;
-        const pending = this.#pendingComments;
-        if (pending && !readOnly) {
-          commentDebug("ready", { commands: pending.commands.length, revision: previous.revision });
+        const pending = this.#pendingSyntaxCommands;
+        if (pending) {
+          syntaxCommandDebug("ready", {
+            commands: pending.commands.length,
+            revision: previous.revision,
+          });
           while (pending.commands.length) {
-            if (this.#comment(pending.commands[0], pending.language) === "pending") break;
+            if (this.#syntaxCommand(pending.commands[0], pending.language) === "pending") break;
             pending.commands.shift();
           }
           userEdit = this.#document !== before;
-          if (pending.commands.length) refreshPendingComments = true;
-          else this.#pendingComments = null;
+          if (pending.commands.length) refreshPendingSyntaxCommands = true;
+          else this.#pendingSyntaxCommands = null;
         }
         break;
       }
@@ -726,7 +752,7 @@ export class TextEditingSession {
           pending.focus === this.#selection.focus
         ) {
           this.#find(pending.forward, pending.retainCurrent);
-          this.#searchRevealRevision++;
+          this.#revealRevision++;
         }
         break;
       }
@@ -1124,56 +1150,26 @@ export class TextEditingSession {
           this.#buffer.select(ranges, primary);
           this.#preferredColumn = null;
           this.#preferredVisualX = null;
-        } else if (constraints.code && primary && !m.alt && !m.shift && lower === "i") {
-          const language = constraints.language ?? constraints.codeState?.language ?? null;
-          const ranges = this.#buffer.selections.map(
-            (range) =>
-              this.#syntax.parentSelection(this.#document, language, range.anchor, range.focus) ??
-              range,
-          );
-          this.#buffer.select(ranges, this.#buffer.primarySelection);
-          this.#preferredColumn = null;
-          this.#preferredVisualX = null;
-        } else if (
-          constraints.code &&
-          primary &&
-          m.shift &&
-          !m.alt &&
-          (key === "\\" || key === "|")
-        ) {
-          const language = constraints.language ?? constraints.codeState?.language ?? null;
-          let moved = false;
-          const ranges = this.#buffer.selections.map((range) => {
-            const pair = this.#syntax.brackets(this.#document, language, range.focus, true);
-            if (pair.length !== 2 || !pair.every((bracket) => bracket.matched)) return range;
-            const focus = pair[1].offset + (pair[0].offset === range.focus ? 1 : 0);
-            moved ||= focus !== range.focus || range.anchor !== focus;
-            return { anchor: focus, focus };
-          });
-          this.#buffer.select(ranges, this.#buffer.primarySelection);
-          this.#preferredColumn = null;
-          this.#preferredVisualX = null;
-          handled = moved;
-        } else if (
-          constraints.code &&
-          ((primary && key === "/") || (m.alt && m.shift && !m.ctrl && !m.meta && lower === "a"))
-        ) {
-          if (readOnly) {
+        } else if (syntaxCommand !== null) {
+          if (readOnly && isSyntaxEdit(syntaxCommand)) {
             handled = false;
             break;
           }
           const language = constraints.language ?? constraints.codeState?.language ?? null;
-          const command = key === "/";
-          if (this.#pendingComments) this.#pendingComments.commands.push(command);
-          else if (this.#comment(command, language) === "pending") {
-            this.#pendingComments = {
+          if (this.#pendingSyntaxCommands) this.#pendingSyntaxCommands.commands.push(syntaxCommand);
+          else if (this.#syntaxCommand(syntaxCommand, language) === "pending") {
+            this.#pendingSyntaxCommands = {
               document: this.#document,
               revision: previous.revision,
               language,
-              commands: [command],
+              commands: [syntaxCommand],
             };
-            commentDebug("queue", { revision: previous.revision, language });
-          } else handled = this.#document !== before;
+            syntaxCommandDebug("queue", {
+              command: syntaxCommand,
+              revision: previous.revision,
+              language,
+            });
+          } else if (isSyntaxEdit(syntaxCommand)) handled = this.#document !== before;
         } else if (primary && lower === "a") this.#select(0, this.#document.length);
         else if (primary && lower === "f") this.#command({ type: "open-search" }, readOnly);
         else if ((primary && lower === "g") || (constraints.code && key === "F3"))
@@ -1558,9 +1554,10 @@ export class TextEditingSession {
       state.composing?.start !== previous.composing?.start ||
       state.composing?.end !== previous.composing?.end;
     if (stateChanged || replacementApplied) state.revision++;
-    if (refreshPendingComments && this.#pendingComments) {
-      this.#pendingComments.document = this.#document;
-      this.#pendingComments.revision = state.revision;
+    if (input.type === "syntax-ready" && stateChanged) this.#revealRevision++;
+    if (refreshPendingSyntaxCommands && this.#pendingSyntaxCommands) {
+      this.#pendingSyntaxCommands.document = this.#document;
+      this.#pendingSyntaxCommands.revision = state.revision;
     }
     const observed = acceptEditingObservation(this.#protocol, {
       type: "editing-state-observed",
@@ -1731,7 +1728,7 @@ export class TextEditingSession {
       inlayHints: this.#decorations.hints,
       preferredVisualX: this.#preferredVisualX,
       revealOffset: this.#revealOffset,
-      searchRevealRevision: this.#searchRevealRevision,
+      revealRevision: this.#revealRevision,
       executionReveal: this.#executionReveal,
       selections: this.#buffer.selections,
       primarySelection: this.#buffer.primarySelection,

@@ -619,7 +619,7 @@ export class CodeEditorSurface {
         length: this.#view?.document.length,
       });
     const view = this.execute({ session: this.#view?.session, input });
-    if (view.searchRevealRevision !== this.#view?.searchRevealRevision && view.searchRevealRevision)
+    if (view.revealRevision !== this.#view?.revealRevision && view.revealRevision)
       this.#revealCaret = true;
     if (
       input.type !== "read" &&

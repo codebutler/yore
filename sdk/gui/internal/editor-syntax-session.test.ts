@@ -344,3 +344,86 @@ test("accepted worker syntax expands structural selections without reparsing on 
     await retirement.settled();
   }
 });
+
+test("pending structural commands retain order and execute read-only after syntax readiness", async () => {
+  const document = "[" + Array(5000).fill('{"a":1}').join(",") + "]";
+  for (const command of ["parent", "bracket"] as const) {
+    const retirement = new AsyncRetirement();
+    const constraints = { code: true, language: "json" as const };
+    const session = new TextEditingSession(
+      document,
+      (input) => {
+        session.apply({ input }, true, constraints);
+      },
+      undefined,
+      (work) => retirement.own(work),
+    );
+    const apply = (input: EditingInput) => session.apply({ input }, true, constraints);
+    const key: EditingInput = {
+      type: "key",
+      key: command === "parent" ? "i" : "\\",
+      platform: "mac",
+      modifiers: { meta: true, ctrl: false, alt: false, shift: command === "bracket" },
+    };
+    try {
+      const offset = command === "parent" ? 6 : 1;
+      apply({ type: "select", anchor: offset, focus: offset });
+      expect(apply(key).syntaxPending).toBe(true);
+      if (command === "parent") apply(key);
+      expect(apply({ type: "read" }).selections).toEqual([{ anchor: offset, focus: offset }]);
+      await settled(() => !apply({ type: "read" }).syntaxPending);
+      expect(apply({ type: "read" }).selections).toEqual(
+        command === "parent" ? [{ anchor: 7, focus: 2 }] : [{ anchor: 8, focus: 8 }],
+      );
+      expect(apply({ type: "read" }).document).toBe(document);
+      expect(apply({ type: "read" }).revealRevision).toBeGreaterThan(0);
+      expect(apply({ type: "command", action: { type: "can-undo" } }).result).toEqual({
+        type: "boolean",
+        value: false,
+      });
+    } finally {
+      session.dispose();
+      await retirement.settled();
+    }
+  }
+});
+
+test("new selection, typing and focus cancel pending structural navigation", async () => {
+  const document = "[" + Array(5000).fill('{"a":1}').join(",") + "]";
+  for (const input of [
+    { type: "select", anchor: 9, focus: 9 },
+    { type: "text", text: "3" },
+    { type: "focus", focused: false },
+  ] satisfies EditingInput[]) {
+    const retirement = new AsyncRetirement();
+    const constraints = { code: true, language: "json" as const };
+    const session = new TextEditingSession(
+      document,
+      (ready) => {
+        session.apply({ input: ready }, false, constraints);
+      },
+      undefined,
+      (work) => retirement.own(work),
+    );
+    const apply = (value: EditingInput) => session.apply({ input: value }, false, constraints);
+    try {
+      apply({ type: "select", anchor: 6, focus: 6 });
+      expect(
+        apply({
+          type: "key",
+          key: "i",
+          platform: "mac",
+          modifiers: { meta: true, ctrl: false, alt: false, shift: false },
+        }).syntaxPending,
+      ).toBe(true);
+      const expected = apply(input);
+      await settled(() => !apply({ type: "read" }).syntaxPending);
+      const result = apply({ type: "read" });
+      expect(result.selections).toEqual(expected.selections);
+      expect(result.document).toBe(expected.document);
+    } finally {
+      session.dispose();
+      await retirement.settled();
+    }
+  }
+});

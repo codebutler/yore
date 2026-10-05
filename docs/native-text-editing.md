@@ -1387,3 +1387,23 @@ nodes after readiness. Browser Command+I matches the reference's value and array
 ranges; complete `/private/tmp/yore-parent-{before,after}.png` and
 `/private/tmp/yore-parent-native.png.parent-selection.png` captures were
 inspected. The native fixture passes 166 assertions (synthetic input).
+
+Pending syntax commands now share one ordered queue for comments, parent
+selection and matching-bracket navigation. The queue retains exact document,
+semantic revision and language identity; intervening editing/selection/focus
+intent cancels it. Read-only sessions retain navigation but never delayed edits.
+Readiness runs commands in order and waits again if an earlier edit requires
+another parse. The asynchronous reveal revision now covers syntax commands as
+well as search, so hosts observing readiness through a read still reveal the
+new caret. Debug output uses `[editor/syntax-command]` under the existing
+`yore.editor.inputDebug` flag.
+
+Real worker tests cover ordered repeated expansion, read-only bracket navigation,
+and cancellation by selection, typing and blur, alongside existing comment
+cancellation/lifecycle tests. Native coverage passes 168 assertions. The browser
+probe queues two synthetic DOM keys in the same task as loading 5,000 JSON
+objects: selection remains at column 7 initially, then expands to columns 3..8
+after worker readiness. The complete
+`/private/tmp/yore-pending-navigation-after.png` capture was inspected. This is
+synthetic timing evidence, not physical HID acceptance. All four gates pass:
+6627 tests, 24 conditional skips, 128780 assertions.

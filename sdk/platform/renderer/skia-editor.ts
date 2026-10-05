@@ -137,10 +137,7 @@ export class SkiaEditorSurface {
       this.#blink.reset();
     }
     const next = this.execute({ session: this.#presentation?.session, input });
-    if (
-      next.searchRevealRevision !== this.#presentation?.searchRevealRevision &&
-      next.searchRevealRevision
-    )
+    if (next.revealRevision !== this.#presentation?.revealRevision && next.revealRevision)
       this.#reveal = true;
     if (this.#presentation && next.document !== this.#presentation.document) {
       if (this.#hoverTimer) clearTimeout(this.#hoverTimer);

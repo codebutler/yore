@@ -316,8 +316,8 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       const expected = new Map(members.map((member) => [member, member.captureFrameTransition()]));
       const done = () => {
         for (const member of members) {
-          if (!expected.get(member)?.current()) continue;
           setAnimating(member, false);
+          if (!expected.get(member)?.current()) continue;
           const transition = member.applyFrameState({ minimized: true, active: false });
           if (!transition.current()) continue;
           windowSystem.removeFromActiveStack(member);

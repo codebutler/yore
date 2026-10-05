@@ -3,6 +3,14 @@
 export function shareRetirement(
   steps: readonly (() => void | Promise<void>)[],
 ): () => Promise<void> {
+  return textRetirement(steps, "Text sharing retirement failed");
+}
+
+/** Shared cleanup discipline for Text's application and sharing owners. */
+export function textRetirement(
+  steps: readonly (() => void | Promise<void>)[],
+  message = "Text retirement failed",
+): () => Promise<void> {
   let receipt: Promise<void> | null = null;
   return () =>
     (receipt ??= Promise.resolve().then(async () => {
@@ -15,6 +23,6 @@ export function shareRetirement(
         }
       }
       if (errors.length === 1) throw errors[0];
-      if (errors.length > 1) throw new AggregateError(errors, "Text sharing retirement failed");
+      if (errors.length > 1) throw new AggregateError(errors, message);
     }));
 }

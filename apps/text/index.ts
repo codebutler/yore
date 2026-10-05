@@ -39,6 +39,7 @@ import {
 import { clearDocumentContext, setDocumentContext } from "../../sdk/system/awareness.ts";
 import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/internal/index.ts";
 import * as share from "./share.ts";
+import { textRetirement } from "./share-retirement.ts";
 import {
   createVoice,
   preferredEngine,
@@ -140,6 +141,10 @@ interface VoiceEngineGroup {
 }
 
 export function create() {
+  const lifecycleTrace = (event: string, details: Record<string, unknown> = {}) => {
+    if (storage.getBool("yore.text.lifecycleDebug", false))
+      console.debug("[text/lifecycle]", event, details);
+  };
   // Word Wrap: one setting for every Text window, persisted.
   let wordWrap = storage.getBool(WORD_WRAP_KEY, false);
   function setWordWrap(on: boolean): void {
@@ -158,8 +163,10 @@ export function create() {
     open: (p: string) => show(p),
     beforeClose: async (win) => {
       const entry = entryOf(win);
+      lifecycleTrace("before-close", { id: entry?.id, path: entry?.path });
       await flushSave(entry);
       if (entry) await share.stopSharing(entry);
+      lifecycleTrace("before-close-complete", { id: entry?.id });
     },
     exporter: {
       formats: ["pdf", "md"],
@@ -252,6 +259,7 @@ export function create() {
     beforeCloseUnsub = onAppWindowClose("text", (win) => {
       const entry = entryOf(win);
       if (!entry || win?.app() !== "text") return;
+      lifecycleTrace("window-closed", { id: entry.id, path: entry.path });
       if (entry === speakingEntry) stopSpeaking();
       entry.unfollow?.();
       clearTimers(entry);
@@ -543,8 +551,15 @@ export function create() {
       clearTimeout(entry.saveTimer);
       entry.saveTimer = null;
     }
+    // The document close policy already flushed this owner and may have
+    // deleted its draft. Retained closed windows must not write it again.
+    if (entry.win.isClosed()) {
+      lifecycleTrace("save-skipped-closed", { id: entry.id });
+      return entry.savePending;
+    }
     if (entry.isPeer) return; // peer windows don't own the file
     if (!isWritablePath(entry.path!)) return;
+    lifecycleTrace("save-queued", { id: entry.id, path: entry.path, closed: entry.win.isClosed() });
     const body = share.currentText(entry) ?? entry.view.editor.getValue();
     // Serialize autosave and close-time writes. A failed autosave may be retried
     // by close, but the close's own failure must reach its awaiting caller.
@@ -552,7 +567,14 @@ export function create() {
     const pending = previous
       .catch(() => {})
       .then(async () => {
-        await writeById(entry.id!, { type: "txt", creator: "text", body }, { window: entry.win });
+        lifecycleTrace("save-start", { id: entry.id, path: entry.path });
+        try {
+          await writeById(entry.id!, { type: "txt", creator: "text", body }, { window: entry.win });
+          lifecycleTrace("save-complete", { id: entry.id });
+        } catch (error) {
+          lifecycleTrace("save-failed", { id: entry.id, error });
+          throw error;
+        }
       });
     entry.savePending = pending;
     return pending;
@@ -758,27 +780,43 @@ export function create() {
     return entry?.path ? show(entry.path) : Promise.resolve();
   }
 
-  async function onQuit(): Promise<void> {
-    await Promise.all(liveTexts().map((win) => flushSave(entryOf(win))));
-    stopSpeaking();
-    voice?.dispose();
-    voice = null;
-    if (awarenessTimer) {
-      clearTimeout(awarenessTimer);
+  const retire = textRetirement([
+    () => stopSpeaking(),
+    async () => {
+      const owned = voice;
+      voice = null;
+      await owned?.dispose();
+    },
+    () => {
+      if (awarenessTimer) clearTimeout(awarenessTimer);
       awarenessTimer = null;
-    }
-    clearDocumentContext("text");
-    await share.stopActiveSession();
-    try {
-      beforeCloseUnsub?.();
-    } catch {
-      /* ignore */
-    }
-    beforeCloseUnsub = null;
-    windowsUnsub?.();
-    windowsUnsub = null;
-    unbindPageHide?.();
-    unbindPageHide = null;
+    },
+    () => clearDocumentContext("text"),
+    () => share.stopActiveSession(),
+    () => {
+      const unsubscribe = beforeCloseUnsub;
+      beforeCloseUnsub = null;
+      unsubscribe?.();
+    },
+    () => {
+      const unsubscribe = windowsUnsub;
+      windowsUnsub = null;
+      unsubscribe?.();
+    },
+    () => {
+      const unsubscribe = unbindPageHide;
+      unbindPageHide = null;
+      unsubscribe?.();
+    },
+  ]);
+
+  async function onQuit(): Promise<void> {
+    lifecycleTrace("quit", {
+      windows: liveTexts().map((win) => ({ id: entryOf(win)?.id, closed: win.isClosed() })),
+    });
+    await Promise.all(liveTexts().map((win) => flushSave(entryOf(win))));
+    await retire();
+    lifecycleTrace("quit-complete");
   }
 
   // ── Scripting verbs (manifest `verbs:`) — act on the frontmost window ─────

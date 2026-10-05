@@ -420,6 +420,20 @@ An absent host capability now gets its own error and settles every waiting
 caller. That is an honest boundary, not multiuser acceptance: real native/browser
 collaboration still needs the host transport.
 
+Integrating native speech made the lifetime rule concrete again. Text's quit
+hook discarded the promise returned by voice disposal. Awaiting it exposed the
+next boundary: the app registry itself logged a rejected quit hook while reporting
+success to its caller. A native test now starts speech through Text's document
+menu, holds disposal open, and checks both success and exact failure propagation.
+The registry retains one lifecycle receipt through graceful quit and desktop
+shutdown, while Text continues its other cleanup even when speech fails.
+
+Awaiting the work also uncovered an old extra save: after the close policy saved
+and deleted a draft, the quit hook tried to save its retained closed window again.
+Lifecycle tracing showed the deleted inode and the second write in order. Closed
+owners now wait for an existing save receipt without starting a new write. The
+fix preserves the failure path instead of hiding a missing-file error.
+
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation
 mean that its work has actually finished. Measure the work around caches as

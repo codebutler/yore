@@ -3255,3 +3255,54 @@ All four gates pass on the integrated tree. The full rerun passes 6,902 tests /
 identified a required follow-up: merged `createVoice().dispose()` is asynchronous,
 while Text's `onQuit()` still invokes it without awaiting. Desktop speech-session
 retirement does not by itself prove that an individual Text quit waits correctly.
+
+### Text speech and graceful application retirement
+
+Text now awaits its owned voice disposal after flushing saves, using the same
+cleanup discipline as its sharing owner. A speech failure does not skip sharing,
+awareness or lifecycle-subscription retirement; a single failure keeps its exact
+identity, and multiple cleanup failures remain aggregated.
+
+The real native Speak/quit test exposed a shared registry issue: `quitApp()` could
+return successfully while `onQuit()` was still running, and a deferred
+window-unregistration callback could retire the record before the graceful quit
+owned it. Graceful quit now retains that record through the lifecycle receipt,
+then sweeps its remaining resources. Runtime disposal joins the same receipt
+instead of invoking the hook twice. Close notifications defer to an active quit.
+Unit tests cover a pending hook, both an Error and an undefined rejection,
+resource cleanup and concurrent desktop disposal.
+
+`scripts/native/text-speech.test.ts` exercises the actual Text document menu,
+worker synthesis and muted SDL playback in fresh isolated native processes. A
+controlled voice-disposal gate proves pending cleanup; successful and failing
+disposal cases both retire sharing and native/audio resources, preserve document
+bytes and inode, and exit naturally. Failure is checked by identity. Menu dispatch
+and disposal are controlled test input, not physical listening or HID acceptance.
+Standalone last-window close and failure behavior outside `quitApp()` still need
+their own speech journey; this evidence is specifically graceful application quit.
+
+Broader native draft validation then exposed a second save after successful
+document close. The temporary Open-dialog fixture is a draft: its close policy
+flushes and deletes it, but a retained closed window was still enumerated by
+Text's quit hook. `flushSave` now awaits any already accepted save receipt for a
+closed owner without issuing another write to its deleted inode. This does not
+catch or suppress a filesystem failure. Opt-in tracing remains available through
+`yore.text.lifecycleDebug` (native test switch `YORE_TEXT_LIFECYCLE_DEBUG=1`),
+covering save admission/completion/failure, close and quit without document bytes.
+
+The corrected native speech/file/draft suite passes all three tests (18 parent
+assertions plus child-process assertions), including both speech disposal outcomes,
+in 16.44 seconds. The browser's actual Text input also completes edit → awaited
+quit → reopen with exact Unicode bytes and the same inode. The complete reopened
+window was inspected at `/private/tmp/yore-text-quit-browser.png`.
+The matching known-good saved-file quit/reopen also passed; its complete window
+was inspected at `/private/tmp/yore-text-quit-reference.png` with matching title,
+Unicode content and status counts.
+
+All four gates pass: 6,904 tests / 45 conditional skips / 150,387 assertions.
+The new conditional native speech suite is run separately with the GPU environment,
+alongside the existing native Text file/draft suites; the configured `bun run test`
+command has an explicit native-file list. Earlier full runs hit unchanged timing
+checks (Wren prelude boot 151.5/100 ms, Wrench indexing 171.3/50 ms and all-module
+worker boot 120.7/100 ms). Isolated runs passed at 27.8, 3.4 and 30.8 ms; the final
+full confirmation passed in 53.24 seconds. No performance or timeout budget changed.

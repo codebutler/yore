@@ -19,6 +19,7 @@ if (phases.includes(phase)) {
   const storage = createNativeStorage(profile);
   storage.local.setItem("yore.welcome.disabled", "1");
   storage.local.setItem("yore.saver.disabled", "1");
+  if (process.env.YORE_TEXT_LIFECYCLE_DEBUG) storage.local.setItem("yore.text.lifecycleDebug", "1");
   if (process.env.YORE_TEXT_DRAFT_DEBUG)
     storage.local.setItem("yore.window.presentationDebug", "1");
   storage.dispose();
@@ -294,8 +295,18 @@ if (phases.includes(phase)) {
         );
         input.command(tree, { type: "code-editor", id: editor.id, action: { type: "undo" } });
         assert.equal(tree.scene.get(editor.id).state.content.codeEditor?.document, body);
+        if (process.env.YORE_TEXT_LIFECYCLE_DEBUG)
+          console.log("[text/draft-test] before quit", { pickedId: pickedEntry.id });
         await desktop.owner.runtime.quitApp("text");
+        if (process.env.YORE_TEXT_LIFECYCLE_DEBUG)
+          console.log("[text/draft-test] after quit", {
+            windows: desktop.owner.windows
+              .windows()
+              .map((win) => ({ app: win.app(), id: win.instanceKey(), closed: win.isClosed() })),
+          });
         await files.remove(pickedPath);
+        if (process.env.YORE_TEXT_LIFECYCLE_DEBUG)
+          console.log("[text/draft-test] removed", pickedEntry.id);
       } else if (phase === "duplicate") {
         const duplicate = (await titleMenuItems(win)).find(
           (item) => "label" in item && item.label === "Duplicate",

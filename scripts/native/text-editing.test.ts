@@ -714,6 +714,22 @@ gpuTest(
       } finally {
         clipboard.mockRestore();
       }
+      const largeSource = 'var value = "large syntax verification" // comment\r\n'.repeat(500);
+      editor.doc(largeSource).language("wren").setSelection({ line: 1, col: 1 });
+      await tick();
+      const syntaxSurface = host.host.renderer.tree(win.frameId()).editor(editor.id);
+      const syntaxDeadline = performance.now() + 3000;
+      while (syntaxSurface.apply({ type: "read" }).syntaxPending) {
+        if (performance.now() > syntaxDeadline)
+          throw new Error("Native syntax worker did not settle");
+        await Bun.sleep(5);
+        await tick();
+      }
+      expect(syntaxSurface.apply({ type: "read" }).syntax.length).toBeGreaterThan(1000);
+      expect(editor.getValue()).toBe(largeSource);
+      expect(editor.getSelection()).toEqual({ line: 1, col: 1 });
+      if (process.env.YORE_TEXT_SCREENSHOT)
+        await Bun.write(`${process.env.YORE_TEXT_SCREENSHOT}.worker-syntax.png`, await capture());
       editor
         .doc("var value = unknown")
         .dataTips(false)

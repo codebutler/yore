@@ -93,6 +93,14 @@ export class EditorSyntax {
     return { ranges, literals: this.#literals };
   }
 
+  accept(text: string, language: CodeEditorLanguage, snapshot: EditorSyntaxSnapshot): void {
+    this.#text = text;
+    this.#language = language;
+    this.#tree = null;
+    this.#ranges = snapshot.ranges;
+    this.#literals = [...snapshot.literals];
+  }
+
   literalAt(text: string, language: CodeEditorLanguage, offset: number): boolean {
     this.ranges(text, language);
     return this.#literals.some((range) => {

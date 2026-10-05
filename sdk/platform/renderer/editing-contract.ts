@@ -29,6 +29,7 @@ import type {
 
 export type EditingInput =
   | { readonly type: "search-ready" }
+  | { readonly type: "syntax-ready" }
   | { readonly type: "hover"; readonly offset: number | null }
   | { readonly type: "data-tip-link" }
   | {
@@ -143,6 +144,7 @@ export interface EditingPresentation {
   } | null;
   /** Ordered, disjoint ranges after syntax and service overlays are merged. */
   readonly syntax: readonly TextRangeState[];
+  readonly syntaxPending?: boolean;
   readonly diagnostics: readonly EditorDiagnostic[];
   readonly activeLines: readonly { readonly from: number; readonly to: number }[];
   readonly brackets: readonly { readonly offset: number; readonly matched: boolean }[];

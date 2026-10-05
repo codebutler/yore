@@ -1051,3 +1051,24 @@ stale document/language results and connect retirement to the existing owner;
 syntax-dependent typing must not consume an obsolete snapshot.
 All four gates pass for the transport: 6588 tests, 24 conditional skips and
 88898 assertions.
+
+Mounted editing sessions now use that worker for sources larger than 16,384
+UTF-16 code units when a language is selected; small sources retain immediate
+parsing. The shared session accepts only the current document/language request,
+invalidates decoration caches on syntax readiness, and registers worker disposal
+with the existing environment retirement owner. Readiness does not mutate
+document bytes, selection or undo. Tests also preserve exact readiness-callback
+failure identity through awaited retirement. Native Metal verification includes
+a 500-line document above the threshold (120 assertions), with the full capture
+at `/private/tmp/yore-syntax-session-native.png.worker-syntax.png`. The browser
+2,000-line capture at `/private/tmp/yore-syntax-session-browser.png` was inspected
+against the earlier reference; no browser runtime errors were reported.
+
+This is a partial large-file milestone. While a current parse is pending,
+lexical coloring is temporarily absent and matching/automatic pairing avoid
+using stale lexical knowledge. Retaining mapped presentation and recovering
+immediate lexical behavior during rapid typing remain work before full parity.
+Range merging, transport payloads and full-document DOM/Skia rendering still
+have main-thread costs; worker parsing alone does not establish latency parity.
+All four gates pass for session integration: 6593 tests, 24 conditional skips,
+88918 assertions.

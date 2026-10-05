@@ -30,7 +30,7 @@ import { EditorFolds } from "./editor-folds.ts";
 import { EditorLineMarkers } from "./editor-line-markers.ts";
 import { editorCompletion, type EditorCompletion } from "./editor-completion.ts";
 import { EditorCompletionEdits } from "./editor-completion-edits.ts";
-import { EditorSyntax } from "./editor-syntax.ts";
+import { EditorSyntaxSession } from "./editor-syntax-session.ts";
 import type {
   CodeEditorLanguage,
   CodeEditorState,
@@ -71,7 +71,7 @@ function offsetAt(text: string, line: number, col: number): number {
 export class TextEditingSession {
   #protocol: EditingProtocolState;
   readonly #buffer: EditingBuffer;
-  readonly #syntax = new EditorSyntax();
+  readonly #syntax: EditorSyntaxSession;
   readonly #completionEdits = new EditorCompletionEdits();
   readonly #search: EditorSearch;
   #pendingFind: {
@@ -94,6 +94,7 @@ export class TextEditingSession {
     annotations: number;
     composition: string;
     language: CodeEditorLanguage;
+    syntaxRevision: number;
   } | null = null;
   #decorations: ReturnType<EditorAnnotations["present"]> = {
     ranges: [],
@@ -147,6 +148,17 @@ export class TextEditingSession {
         this.apply({ input }, false, this.#constraints);
       });
     this.#presence = presence;
+    this.#syntax = new EditorSyntaxSession(
+      retire
+        ? {
+            retire,
+            changed: () => {
+              this.#remote({ type: "syntax-ready" });
+              this.#presence();
+            },
+          }
+        : undefined,
+    );
     this.#search = new EditorSearch(
       retire
         ? {
@@ -205,6 +217,7 @@ export class TextEditingSession {
   }
 
   dispose(): void {
+    this.#syntax.dispose();
     this.#search.dispose();
     for (const field of this.#searchFields.values()) field.dispose();
     this.#searchFields.clear();
@@ -457,7 +470,8 @@ export class TextEditingSession {
       }
     }
     let input = request.input;
-    if (!["read", "copy", "search-ready"].includes(input.type)) this.#pendingFind = null;
+    if (!["read", "copy", "search-ready", "syntax-ready"].includes(input.type))
+      this.#pendingFind = null;
     if (
       this.#search.open &&
       this.#searchFocus &&
@@ -552,6 +566,9 @@ export class TextEditingSession {
             this.#completion = { ...this.#completion, selected: input.index };
           if (input.action === "accept" && !readOnly) this.#acceptCompletion();
         }
+        break;
+      case "syntax-ready":
+        userEdit = false;
         break;
       case "search-ready": {
         userEdit = false;
@@ -1379,21 +1396,21 @@ export class TextEditingSession {
     const language = constraints.language ?? null;
     const projection = preedit ? { start, end, length: preedit.text.length } : null;
     const composition = JSON.stringify(projection);
+    const syntax = this.#syntax.ranges(text, language);
     if (
       this.#decorationSource?.text !== text ||
       this.#decorationSource.annotations !== this.#annotations.revision ||
       this.#decorationSource.composition !== composition ||
-      this.#decorationSource.language !== language
+      this.#decorationSource.language !== language ||
+      this.#decorationSource.syntaxRevision !== this.#syntax.revision
     ) {
-      this.#decorations = this.#annotations.present(
-        this.#syntax.ranges(text, language),
-        projection,
-      );
+      this.#decorations = this.#annotations.present(syntax, projection);
       this.#decorationSource = {
         text,
         annotations: this.#annotations.revision,
         composition,
         language,
+        syntaxRevision: this.#syntax.revision,
       };
     }
     if (this.#focused && input.type !== "read")
@@ -1473,6 +1490,7 @@ export class TextEditingSession {
         focus: projectEditingOffset(range.focus, projection),
       })),
       syntax: this.#decorations.ranges,
+      syntaxPending: this.#syntax.pending,
       activeLines:
         constraints.code && !preedit
           ? [

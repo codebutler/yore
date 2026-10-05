@@ -21,6 +21,103 @@ const scope = {
 };
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
 
+test("additional edits follow their original target through inserted lines and undo atomically", () => {
+  const codeState = new CodeEditor().completions({
+    symbols: [
+      {
+        name: "Color",
+        kind: "class",
+        members: [],
+        additionalEdits: [{ line: 2, col: 1, endLine: 2, endCol: 4, text: "imported" }],
+      },
+    ],
+  }).state.content.codeEditor!;
+  const session = new TextEditingSession("header\r\nold\r\n");
+  const apply = (input: EditingInput) => session.apply({ input }, false, { code: true, codeState });
+  apply({ type: "read" });
+  apply({ type: "text", text: "prefix\r\n" });
+  const before = apply({ type: "read" }).document;
+  apply({ type: "select", anchor: before.length, focus: before.length });
+  apply({ type: "text", text: "Col" });
+  expect(apply({ type: "completion", action: "accept" }).document).toBe(
+    "prefix\r\nheader\r\nimported\r\nColor",
+  );
+  const undone = apply({ type: "command", action: { type: "undo" } });
+  expect(undone.document).toBe(before + "Col");
+  expect(undone.state.selection).toEqual({ anchor: before.length + 3, focus: before.length + 3 });
+  session.dispose();
+});
+
+test("changed additional-edit targets are withheld until a fresh scope arrives", () => {
+  const completions = {
+    symbols: [
+      {
+        name: "Color",
+        kind: "class" as const,
+        members: [],
+        additionalEdits: [{ line: 1, col: 1, endLine: 1, endCol: 4, text: "imported" }],
+      },
+    ],
+  };
+  let codeState = new CodeEditor().completions(completions).state.content.codeEditor!;
+  const session = new TextEditingSession("old\n");
+  const apply = (input: EditingInput) => session.apply({ input }, false, { code: true, codeState });
+  apply({ type: "select", anchor: 0, focus: 3 });
+  apply({ type: "text", text: "new" });
+  apply({ type: "select", anchor: 4, focus: 4 });
+  expect(apply({ type: "text", text: "Col" }).completion).toBeNull();
+  expect(apply({ type: "completion", action: "accept" }).document).toBe("new\nCol");
+  codeState = { ...codeState, completions: { ...completions } };
+  expect(
+    apply({ type: "key", key: " ", modifiers: { ...modifiers, ctrl: true } }).completion,
+  ).not.toBeNull();
+  expect(apply({ type: "completion", action: "accept" }).document).toBe("imported\nColor");
+  session.dispose();
+});
+
+test("additional edits overlapping the completed word are rejected before any mutation", () => {
+  const codeState = new CodeEditor().completions({
+    symbols: [
+      {
+        name: "Color",
+        kind: "class",
+        members: [],
+        additionalEdits: [{ line: 1, col: 2, endLine: 1, endCol: 3, text: "bad" }],
+      },
+    ],
+  }).state.content.codeEditor!;
+  const session = new TextEditingSession("Col");
+  const apply = (input: EditingInput) => session.apply({ input }, false, { code: true, codeState });
+  apply({ type: "select", anchor: 3, focus: 3 });
+  expect(
+    apply({ type: "key", key: " ", modifiers: { ...modifiers, ctrl: true } }).completion,
+  ).toBeNull();
+  expect(apply({ type: "completion", action: "accept" }).document).toBe("Col");
+  session.dispose();
+});
+
+test("additional edits outside the source document are rejected instead of clamped", () => {
+  for (const edit of [
+    { line: 3, col: 1, endLine: 3, endCol: 1, text: "bad" },
+    { line: 1, col: 5, endLine: 1, endCol: 5, text: "bad" },
+    { line: 1, col: 1, endLine: 1, endCol: 5, text: "bad" },
+    { line: 0, col: 1, endLine: 1, endCol: 1, text: "bad" },
+  ]) {
+    const codeState = new CodeEditor().completions({
+      symbols: [{ name: "Color", kind: "class", members: [], additionalEdits: [edit] }],
+    }).state.content.codeEditor!;
+    const session = new TextEditingSession("old\r\nCol");
+    const apply = (input: EditingInput) =>
+      session.apply({ input }, false, { code: true, codeState });
+    apply({ type: "select", anchor: 8, focus: 8 });
+    expect(
+      apply({ type: "key", key: " ", modifiers: { ...modifiers, ctrl: true } }).completion,
+    ).toBeNull();
+    expect(apply({ type: "completion", action: "accept" }).document).toBe("old\r\nCol");
+    session.dispose();
+  }
+});
+
 test("completion resolves members and suppresses strings and line comments", () => {
   expect(editorCompletion("Console.", 8, scope, false)?.options.map((o) => o.name)).toEqual([
     "print",

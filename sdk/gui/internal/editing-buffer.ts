@@ -28,7 +28,7 @@ const TYPING_GROUP_MS = 500;
 export class EditingBuffer {
   collaborative = false;
   onChange: ((edits: readonly { from: number; to: number; text: string }[]) => void) | null = null;
-  onMap: ((map: (offset: number) => number) => void) | null = null;
+  onMap: ((map: (offset: number, association?: -1 | 1) => number) => void) | null = null;
   #state: EditorState;
   #document: string | null = null;
   #undo: HistoryStep[] = [];
@@ -94,7 +94,7 @@ export class EditingBuffer {
     });
     this.#state = transaction.state;
     this.#document = null;
-    this.onMap?.((offset) => transaction.changes.mapPos(offset, 1));
+    this.onMap?.((offset, association = 1) => transaction.changes.mapPos(offset, association));
   }
 
   #notify(changes: ChangeSet): void {
@@ -209,7 +209,7 @@ export class EditingBuffer {
     this.#state = transaction.state;
     if (!transaction.docChanged) return;
     this.#document = null;
-    this.onMap?.((offset) => transaction.changes.mapPos(offset, 1));
+    this.onMap?.((offset, association = 1) => transaction.changes.mapPos(offset, association));
     if (this.collaborative) {
       this.#notify(transaction.changes);
       return;
@@ -266,7 +266,7 @@ export class EditingBuffer {
       }).state;
       this.#document = null;
       const changes = direction === "undo" ? step.inverse : step.forward;
-      this.onMap?.((offset) => changes.mapPos(offset, 1));
+      this.onMap?.((offset, association = 1) => changes.mapPos(offset, association));
       target.push(step);
     }
     this.breakGroup();

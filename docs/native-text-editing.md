@@ -972,6 +972,19 @@ images exposed an undefined selected-row color variable; the corrected theme
 color was captured and inspected. The full suite passes 6574 tests with 24
 conditional skips and 88834 assertions; lint, format and typecheck pass for this
 increment. This does not prove identical ranking for every CodeMirror fuzzy case.
-Additional edits still resolve authored line/column coordinates against the live
-document, as the old implementation did; safe retained mapping/freshness remains
-the next completion task before declaring full completion parity.
+Additional completion edits now retain their source ranges when a scope arrives
+and map through buffer transactions. Acceptance rejects changed target bytes,
+overlapping edits, and invalid source coordinates instead of clamping them onto
+unrelated text. Start-of-document insertions stay before subsequently typed text.
+The browser comparison exposed a reference bug: after inserting `prefix` and a
+newline above `old`, accepting a completion whose additional edit replaces `old`
+produced `importedfix` on the first line. The shared editor instead replaces the
+moved `old` on line two, preserves CRLF, and undoes the completion and additional
+edit together. Complete screenshots were inspected at
+`/private/tmp/yore-completion-edits-before.png` and
+`/private/tmp/yore-completion-edits-browser.png`. The Metal fixture exercises the
+same mapping/undo case (111 assertions); this is synthetic input, not physical
+HID or IME acceptance. Four gates pass: 6578 tests, 24 conditional skips, 88851
+assertions. Zero-width edits have no target bytes to compare, and the contract
+still lacks a source revision for asynchronously computed scopes; neither is
+claimed as full asynchronous language-service freshness proof.

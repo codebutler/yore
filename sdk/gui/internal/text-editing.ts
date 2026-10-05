@@ -29,6 +29,7 @@ import { EditingBuffer } from "./editing-buffer.ts";
 import { EditorFolds } from "./editor-folds.ts";
 import { EditorLineMarkers } from "./editor-line-markers.ts";
 import { editorCompletion, type EditorCompletion } from "./editor-completion.ts";
+import { EditorCompletionEdits } from "./editor-completion-edits.ts";
 import { EditorSyntax } from "./editor-syntax.ts";
 import type {
   CodeEditorLanguage,
@@ -71,6 +72,7 @@ export class TextEditingSession {
   #protocol: EditingProtocolState;
   readonly #buffer: EditingBuffer;
   readonly #syntax = new EditorSyntax();
+  readonly #completionEdits = new EditorCompletionEdits();
   readonly #search: EditorSearch;
   #pendingFind: {
     document: string;
@@ -170,6 +172,7 @@ export class TextEditingSession {
         }));
       }
       this.#lineMarkers.map(map);
+      this.#completionEdits.map(map);
       if (this.#executionReveal)
         this.#executionReveal = {
           ...this.#executionReveal,
@@ -395,6 +398,7 @@ export class TextEditingSession {
     const before = this.#document;
     const previousHover = JSON.stringify(this.#hover);
     const completionWasOpen = this.#completion !== null;
+    this.#completionEdits.update(this.#document, constraints.codeState?.completions);
     if (
       this.#completion &&
       this.#constraints.codeState?.completions !== constraints.codeState?.completions
@@ -1257,6 +1261,7 @@ export class TextEditingSession {
         this.#selection.focus !== this.#completion.to)
     )
       this.#completion = null;
+    this.#completion = this.#completionEdits.filter(this.#completion, this.#document);
     const [start, end] = this.#range();
     const preedit = this.#preedit;
     const text = preedit
@@ -1484,12 +1489,16 @@ export class TextEditingSession {
     const completion = this.#completion;
     if (!completion) return;
     const option = completion.options[completion.selected];
-    const extra = "additionalEdits" in option ? (option.additionalEdits ?? []) : [];
-    const edits = extra.map((edit) => ({
-      from: offsetAt(this.#document, edit.line, edit.col),
-      to: offsetAt(this.#document, edit.endLine, edit.endCol),
-      text: edit.text,
-    }));
+    const edits = this.#completionEdits.resolve(
+      option,
+      this.#document,
+      completion.from,
+      completion.to,
+    );
+    if (!edits) {
+      this.#completion = null;
+      return;
+    }
     const caret =
       completion.from +
       option.name.length +

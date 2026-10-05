@@ -220,6 +220,27 @@ gpuTest(
       expect(completionChanges).toEqual([true, false]);
       editor.undo();
       expect(editor.getValue()).toBe("Cn");
+      editor
+        .doc("old\r\n")
+        .completions({
+          symbols: [
+            {
+              name: "Color",
+              kind: "class",
+              members: [],
+              additionalEdits: [{ line: 1, col: 1, endLine: 1, endCol: 4, text: "imported" }],
+            },
+          ],
+        })
+        .setSelection({ line: 1, col: 1 });
+      await tick();
+      host.host.renderer.textInput({ type: "text", text: "prefix\r\n" });
+      editor.setSelection({ line: 3, col: 1 });
+      host.host.renderer.textInput({ type: "text", text: "Col" });
+      host.host.renderer.textInput({ type: "key", key: "Enter", modifiers });
+      expect(editor.getValue()).toBe("prefix\r\nimported\r\nColor");
+      editor.undo();
+      expect(editor.getValue()).toBe("prefix\r\nold\r\nCol");
       const foldSource = "class C {\n  method() {\n    value\n  }\n}";
       editor
         .commandLine(false)

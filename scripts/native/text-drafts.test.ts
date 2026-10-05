@@ -1,0 +1,129 @@
+import { expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const library = process.env.YORE_SKIA_FFI_LIBRARY;
+const gpuTest = library && process.env.YORE_SKIA_GPU_TESTS === "1" ? test : test.skip;
+const phases = ["create-draft", "restore-draft", "reopen-promoted"];
+const phase = process.argv[3];
+
+if (phases.includes(phase)) {
+  const { strict: assert } = await import("node:assert");
+  const { startNativeDesktop, createNativeStorage } = await import("./desktop.ts");
+  const files = await import("../../sdk/system/files.ts");
+  const { currentPath } = await import("../../sdk/system/documents.ts");
+  const { isWindowDocumentEdited } =
+    await import("../../sdk/system/windows/internal/window-policy-state.ts");
+  const profile = process.argv[2]!;
+  const storage = createNativeStorage(profile);
+  storage.local.setItem("yore.welcome.disabled", "1");
+  storage.local.setItem("yore.saver.disabled", "1");
+  storage.dispose();
+  const desktop = await startNativeDesktop({
+    library: library!,
+    profile,
+    bootUser: "Native Draft Verification",
+  });
+  const body = "Draft work\r\n\tPreserved across processes.\r\n";
+  const identityFile = join(profile, "draft-identity.json");
+  try {
+    await desktop.ready;
+    const expected = phase === "create-draft" ? null : await Bun.file(identityFile).json();
+    await desktop.owner.runtime.openApp(
+      "text",
+      ...(phase === "reopen-promoted" ? [expected.path] : []),
+    );
+    const windows = desktop.owner.windows.windows().filter((win) => win.app() === "text");
+    assert.equal(windows.length, 1);
+    const win = windows[0]!;
+    await win.whenReady();
+    const awaitDirty = async (expected: boolean) => {
+      const deadline = performance.now() + 2000;
+      while (isWindowDocumentEdited(win) !== expected) {
+        if (performance.now() > deadline)
+          throw new Error(`Draft dirty flag did not become ${expected}`);
+        await Bun.sleep(10);
+      }
+    };
+    await Bun.sleep(400);
+    const path = await currentPath(win);
+    assert.ok(path);
+    const entry = await files.stat(path);
+    assert.ok(entry);
+    const tree = desktop.renderer.host.renderer.tree(win.frameId());
+    const nodes = [tree.scene.get(tree.scene.rootId)];
+    for (let i = 0; i < nodes.length; i++)
+      nodes.push(...nodes[i]!.children.map((id) => tree.scene.get(id)));
+    const editor = nodes.find((node) => node.kind === "code-editor");
+    assert.ok(editor);
+    const input = desktop.renderer.host.renderer;
+    input.command(tree, { type: "code-editor", id: editor.id, action: { type: "focus" } });
+    if (phase === "create-draft") {
+      assert.ok(path.startsWith("/Home/Library/Text/Drafts/"));
+      assert.equal(isWindowDocumentEdited(win), false);
+      assert.equal(input.textInput({ type: "text", text: body }), true);
+      await awaitDirty(true);
+      // Synthetic composition stays provisional across the save and shutdown.
+      input.textInput({ type: "preedit", text: "not committed", start: 0, length: 13 });
+      await Bun.sleep(500);
+      assert.equal((await files.read(path)).body, body);
+      await Bun.write(identityFile, JSON.stringify({ id: entry.id, path }));
+    } else {
+      assert.equal(entry.id, expected.id);
+      assert.equal(path, expected.path);
+      assert.equal(tree.scene.get(editor.id).state.content.codeEditor?.document, body);
+      if (phase === "restore-draft") {
+        assert.equal(isWindowDocumentEdited(win), true);
+        const folder = "/Home/Documents/Text";
+        if (!(await files.stat(folder))) await files.mkdir(folder);
+        const promoted = folder + "/Preserved draft.txt";
+        assert.equal((await files.move(path, promoted)).id, expected.id);
+        assert.equal(await currentPath(win), promoted);
+        await awaitDirty(false);
+        await Bun.write(identityFile, JSON.stringify({ id: expected.id, path: promoted }));
+        await desktop.owner.windows.close(win);
+        assert.equal((await files.read(promoted)).body, body);
+      } else {
+        assert.equal(isWindowDocumentEdited(win), false);
+        await desktop.owner.runtime.quitApp("text");
+        assert.equal((await files.read(path)).body, body);
+      }
+    }
+  } finally {
+    await desktop.dispose();
+  }
+  assert.equal(desktop.renderer.native.resources, 0);
+  console.log(JSON.stringify({ phase, resources: 0 }));
+} else {
+  gpuTest(
+    "Text restores draft bytes and identity across native processes and retains them after promotion",
+    async () => {
+      const profile = await mkdtemp(join(tmpdir(), "yore-native-text-drafts-"));
+      try {
+        for (const phase of phases) {
+          const child = Bun.spawn([process.execPath, import.meta.path, profile, phase], {
+            env: process.env,
+            stdout: "pipe",
+            stderr: "pipe",
+          });
+          const [status, stdout, stderr] = await Promise.all([
+            child.exited,
+            new Response(child.stdout).text(),
+            new Response(child.stderr).text(),
+          ]);
+          expect({
+            phase,
+            status,
+            stderr: status ? stderr : "",
+            stdout: status ? stdout : "",
+          }).toEqual({ phase, status: 0, stderr: "", stdout: "" });
+          expect(stdout).toContain('"resources":0');
+        }
+      } finally {
+        await rm(profile, { recursive: true, force: true });
+      }
+    },
+    30_000,
+  );
+}

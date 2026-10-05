@@ -86,7 +86,7 @@ dropped session; this work must not imply that it does.
 | --- | --- | --- |
 | Open/edit/save/close/reopen | Partial | Actual shared desktop/VFS flow, same inode and exact text, fresh-process reopen |
 | Empty files, newline forms, tabs and final newline | Partial | No silent normalization or added terminator; unchanged open/save is lossless |
-| New drafts, restoration and promotion | Open | Shared New/Save flow, reload restoration, dirty tracking and close prompts |
+| New drafts, restoration and promotion | Partial | Fresh-process restoration, exact bytes/identity, dirty policy and VFS promotion verified; titlebar promotion and draft close prompts remain |
 | Rename, move, duplicate, recents and open dialog | Partial | Native rename/move/parent-folder rename and cached reopen verified; duplicate, recents and open-dialog journeys remain |
 | Debounced autosave and explicit save | Partial | Serialize writes, flush before close/quit, retain failure identity and avoid lost last edit |
 | History, named versions and revert | Open | Menu policy and storage capabilities; native version-session limitation remains explicit |
@@ -1425,3 +1425,22 @@ document text, title, status bar, window chrome and desktop are visible. Capture
 waits for the existing window presentation transition; an earlier mid-transition
 image was rejected as visual evidence. Duplicate, recents, draft/promotion and
 dialog flows remain open acceptance work.
+
+
+### Native draft persistence across processes
+
+`scripts/native/text-drafts.test.ts` launches three fresh native desktop processes
+in one isolated profile. Ordinary Text launch creates a draft; shared native input
+writes CRLF/tab content and leaves synthetic preedit provisional. Awaited desktop
+shutdown is followed by ordinary Text launch restoring the same draft inode and
+exact committed bytes, with the shared document edited policy restored. Moving
+the draft through the shared VFS into Documents retains its identity and clears
+that policy. Awaited window close and a third process reopen preserve the bytes.
+Every process reports zero remaining native resources.
+
+This is actual Skia/Metal application/storage evidence with synthetic text input,
+not physical HID/IME acceptance. Promotion is deliberately exercised through VFS;
+it does not prove titlebar/menu naming. Native `begin-title-edit` is still rejected
+by the frame renderer and needs implementation through the shared editing model.
+Native version-session support also remains explicitly ENOTSUP. The test is
+conditionally skipped unless both the FFI library and GPU test opt-in are supplied.

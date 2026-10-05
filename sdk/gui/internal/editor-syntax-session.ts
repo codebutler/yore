@@ -119,9 +119,9 @@ export class EditorSyntaxSession {
     return this.pending ? null : this.#syntax.commentAt(text, language, offset);
   }
 
-  brackets(text: string, language: CodeEditorLanguage, offset: number) {
+  brackets(text: string, language: CodeEditorLanguage, offset: number, navigation = false) {
     this.ranges(text, language);
-    return this.pending ? [] : this.#syntax.brackets(text, language, offset);
+    return this.pending ? [] : this.#syntax.brackets(text, language, offset, navigation);
   }
 
   dispose(): void {

@@ -1275,3 +1275,22 @@ passes using SDL-queued composition and synthetic input; this is not physical
 HID or IME acceptance. All four repository gates pass (6615 tests, 24 conditional
 skips, 128669 assertions). Native-only journeys are run separately with the
 verified FFI library and isolated profile.
+
+### Matching-bracket keyboard navigation
+
+Shift+Mod+backslash now moves each local caret to the matching bracket, with
+the old editor's adjacent-bracket precedence and before/after edge behavior.
+It works read-only, preserves document bytes and creates no edit history.
+Literal/comment brackets and mismatches do not cause a jump. Matching retains
+the existing 10,000-character limit; commands while syntax is pending remain
+an open parity item alongside parent-syntax selection and syntax navigation.
+
+The actual browser shortcut matches the known-good editor at line 3, column 2
+for a nested CRLF fixture. Complete captures at
+`/private/tmp/yore-bracket-{before,after}.png` were inspected with matching
+alignment and line-number settings. The native Metal fixture passes 153
+assertions including forward/backward jumps. Its complete capture at
+`/private/tmp/yore-bracket-native.png.bracket-jump.png` shows the destination
+caret and matching marks; it also exposes retained vertical scroll clipping
+the first line after replacement, which needs a separate scroll-clamp fix.
+Native input here is synthetic, not physical HID evidence.

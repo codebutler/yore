@@ -1081,6 +1081,26 @@ export class TextEditingSession {
           this.#preferredVisualX = null;
         } else if (
           constraints.code &&
+          primary &&
+          m.shift &&
+          !m.alt &&
+          (key === "\\" || key === "|")
+        ) {
+          const language = constraints.language ?? constraints.codeState?.language ?? null;
+          let moved = false;
+          const ranges = this.#buffer.selections.map((range) => {
+            const pair = this.#syntax.brackets(this.#document, language, range.focus, true);
+            if (pair.length !== 2 || !pair.every((bracket) => bracket.matched)) return range;
+            const focus = pair[1].offset + (pair[0].offset === range.focus ? 1 : 0);
+            moved ||= focus !== range.focus || range.anchor !== focus;
+            return { anchor: focus, focus };
+          });
+          this.#buffer.select(ranges, this.#buffer.primarySelection);
+          this.#preferredColumn = null;
+          this.#preferredVisualX = null;
+          handled = moved;
+        } else if (
+          constraints.code &&
           ((primary && key === "/") || (m.alt && m.shift && !m.ctrl && !m.meta && lower === "a"))
         ) {
           if (readOnly) {

@@ -742,6 +742,15 @@ gpuTest(
       } finally {
         clipboard.mockRestore();
       }
+      editor.doc("{\r\n  [1, 2]\r\n}").language("json").setSelection({ line: 1, col: 1 });
+      lineKey("\\", { ...modifiers, meta: true, shift: true });
+      expect(editor.getSelection()).toEqual({ line: 3, col: 2 });
+      await tick();
+      if (process.env.YORE_TEXT_SCREENSHOT)
+        await Bun.write(`${process.env.YORE_TEXT_SCREENSHOT}.bracket-jump.png`, await capture());
+      lineKey("\\", { ...modifiers, meta: true, shift: true });
+      expect(editor.getSelection()).toEqual({ line: 1, col: 1 });
+      expect(editor.getValue()).toBe("{\r\n  [1, 2]\r\n}");
       const pendingCommentSource =
         "<script>\r\n" + "const value = 1;\r\n".repeat(1200) + "</script>";
       editor.doc(pendingCommentSource).language("html").setSelection({ line: 2, col: 1 });

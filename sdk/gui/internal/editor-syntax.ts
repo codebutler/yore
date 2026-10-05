@@ -161,6 +161,7 @@ export class EditorSyntax {
     text: string,
     language: CodeEditorLanguage,
     offset: number,
+    navigation = false,
   ): readonly { offset: number; matched: boolean }[] {
     this.ranges(text, language);
     const literal = (at: number) => {
@@ -174,7 +175,15 @@ export class EditorSyntax {
       const range = this.#literals[low - 1];
       return range && at < range.end;
     };
-    const from = [offset, offset - 1].find(
+    const candidates = navigation
+      ? [
+          ")]}".includes(text[offset - 1]) ? offset - 1 : -1,
+          "([{".includes(text[offset]) ? offset : -1,
+          "([{".includes(text[offset - 1]) ? offset - 1 : -1,
+          ")]}".includes(text[offset]) ? offset : -1,
+        ]
+      : [offset, offset - 1];
+    const from = candidates.find(
       (at) => at >= 0 && at < text.length && "()[]{}".includes(text[at]) && !literal(at),
     );
     if (from === undefined) return [];

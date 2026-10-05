@@ -133,3 +133,74 @@ test("select-line includes the terminator, merges adjacent ranges and works read
     expect(selected.document).toBe("one\r\ntwo\r\nthree\r\nfour");
   }
 });
+
+test("matching-bracket navigation crosses nested pairs from either edge without editing", () => {
+  for (const platform of ["mac", "other"] as const) {
+    const session = new TextEditingSession("{[1, 2]}\r\n(3)");
+    const apply = (input: EditingInput) =>
+      session.apply({ input }, true, { code: true, language: "json" });
+    const jump = () =>
+      apply({
+        type: "key",
+        key: platform === "mac" ? "\\" : "|",
+        platform,
+        modifiers: { ...none, shift: true, meta: platform === "mac", ctrl: platform === "other" },
+      });
+    for (const [from, to] of [
+      [0, 8],
+      [1, 7],
+      [7, 1],
+      [8, 0],
+      [10, 13],
+      [13, 10],
+    ]) {
+      apply({ type: "select", anchor: from, focus: from });
+      expect(jump().selections).toEqual([{ anchor: to, focus: to }]);
+    }
+    apply({
+      type: "select-ranges",
+      ranges: [
+        { anchor: 0, focus: 0 },
+        { anchor: 13, focus: 13 },
+      ],
+      primary: 1,
+    });
+    const result = jump();
+    expect(result.selections).toEqual([
+      { anchor: 8, focus: 8 },
+      { anchor: 10, focus: 10 },
+    ]);
+    expect(result.primarySelection).toBe(1);
+    expect(result.document).toBe("{[1, 2]}\r\n(3)");
+    expect(apply({ type: "command", action: { type: "can-undo" } }).result).toEqual({
+      type: "boolean",
+      value: false,
+    });
+    session.dispose();
+  }
+});
+
+test("bracket navigation prioritizes the preceding closer and ignores literals and mismatches", () => {
+  for (const [document, from, to] of [
+    ["[]()", 2, 0],
+    ["[]()", 1, 1],
+    ['"(ignored)"', 1, 1],
+    ["// (ignored)", 3, 3],
+    ["([)]", 0, 0],
+    ["plain", 2, 2],
+  ] as const) {
+    const session = new TextEditingSession(document);
+    const apply = (input: EditingInput) =>
+      session.apply({ input }, false, { code: true, language: "wren" });
+    apply({ type: "select", anchor: from, focus: from });
+    const result = apply({
+      type: "key",
+      key: "\\",
+      modifiers: { ...none, meta: true, shift: true },
+      platform: "mac",
+    });
+    expect(result.selections).toEqual([{ anchor: to, focus: to }]);
+    expect(result.document).toBe(document);
+    session.dispose();
+  }
+});

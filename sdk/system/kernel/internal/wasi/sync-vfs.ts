@@ -44,6 +44,7 @@ export const ERRNO = {
   EISDIR: 21,
   EINVAL: 22,
   EROFS: 30,
+  ENOSYS: 38,
   ENOTEMPTY: 39,
   EMSGSIZE: 90,
 };
@@ -54,7 +55,7 @@ export const ERRNO_NAME = Object.fromEntries(Object.entries(ERRNO).map(([k, v]) 
 /** The synchronous filesystem interface (see the module comment) — satisfied
  * by MemVfs here and by the futex bridge's SyncVfsClient (futex.js). */
 export interface SyncVfs {
-  stat(path: string): { type: "file" | "dir"; size: number } | null;
+  stat(path: string): { type: "file" | "dir"; size: number; modifiedAt?: number } | null;
   list(path: string): Array<{ name: string; type: "file" | "dir" }>;
   read(path: string, offset: number, length: number): Uint8Array;
   write(path: string, offset: number, bytes: Uint8Array): number;
@@ -62,6 +63,7 @@ export interface SyncVfs {
   mkdir(path: string): void;
   remove(path: string): void;
   move?(src: string, dst: string): void;
+  sync?(): void;
 }
 
 /** A filesystem error carrying a POSIX-style `.code` (e.g. 'ENOENT'). */
@@ -110,6 +112,8 @@ type MemNode = { type: "file"; data: Uint8Array } | { type: "dir" };
 export type MemTree = { [name: string]: string | Uint8Array | MemTree };
 
 export class MemVfs {
+  // Writes are already committed to this in-memory backing when they return.
+  sync() {}
   _nodes: Map<string, MemNode>;
 
   constructor() {
@@ -265,5 +269,6 @@ export function toAsyncVfs(sync: SyncVfs) {
     mkdir: wrap(sync.mkdir.bind(sync)),
     remove: wrap(sync.remove.bind(sync)),
     ...(sync.move ? { move: wrap(sync.move.bind(sync)) } : {}),
+    ...(sync.sync ? { sync: wrap(sync.sync.bind(sync)) } : {}),
   };
 }

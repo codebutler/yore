@@ -33,6 +33,7 @@ function run(args: string[], mem = fixture(), stdin = new Uint8Array(0)) {
     module: pkg.module,
     argv: ["busybox", ...args],
     cwd: "/Home",
+    env: process.env.DEBUG_COMMANDS ? { YORE_DEBUG_COMMANDS: "1" } : {},
     syncVfs: mem,
     stdin,
     stdoutIsTty: false,
@@ -47,6 +48,205 @@ function run(args: string[], mem = fixture(), stdin = new Uint8Array(0)) {
 }
 
 describe("default-enabled BusyBox applets in the real WASI host", () => {
+  test("tar reads compressed archives through the shared synchronous decoder", () => {
+    const mem = fixture();
+    expect(run(["tar", "-cf", "archive.tar", "a.txt"], mem).code).toBe(0);
+    const tar = mem.read("/Home/archive.tar");
+    for (const [compressor, flag] of [
+      ["gzip", "z"],
+      ["bzip2", "j"],
+    ]) {
+      const compressed = run([compressor, "-c"], mem, tar);
+      expect(compressed.code).toBe(0);
+      mem.write("/Home/archive.packed", 0, compressed.bytes);
+      const listed = run(["tar", "-t" + flag + "f", "archive.packed"], mem);
+      expect(listed.err).toBe("");
+      expect(listed.code).toBe(0);
+      expect(listed.out).toBe("a.txt\n");
+      const piped = run(["tar", "-t" + flag + "f", "-"], mem, compressed.bytes);
+      expect(piped.code).toBe(0);
+      expect(piped.out).toBe("a.txt\n");
+    }
+  });
+  test("dpkg-deb extracts a gzip-compressed data archive without running scripts", () => {
+    const mem = fixture();
+    expect(run(["tar", "-cf", "data.tar", "a.txt"], mem).code).toBe(0);
+    const compressed = run(["gzip", "-c"], mem, mem.read("/Home/data.tar"));
+    const member = (name: string, data: Uint8Array) =>
+      Buffer.concat([
+        Buffer.from(
+          name.padEnd(16) +
+            "0".padEnd(12) +
+            "0".padEnd(6) +
+            "0".padEnd(6) +
+            "100644".padEnd(8) +
+            String(data.length).padEnd(10) +
+            "`\n",
+        ),
+        data,
+        data.length % 2 ? Buffer.from("\n") : Buffer.alloc(0),
+      ]);
+    mem.write(
+      "/Home/package.deb",
+      0,
+      Buffer.concat([
+        Buffer.from("!<arch>\n"),
+        member("debian-binary", enc.encode("2.0\n")),
+        member("data.tar.gz", compressed.bytes),
+      ]),
+    );
+    const result = run(["dpkg-deb", "-x", "package.deb", "extracted"], mem);
+    expect(result.err).toBe("");
+    expect(result.code).toBe(0);
+    expect(dec.decode(mem.read("/Home/extracted/a.txt"))).toBe("hello\nworld\n");
+  });
+  test("tar reads XZ and LZMA archives with the shared decoder", () => {
+    const mem = fixture();
+    for (const [extension, flag, encoded] of [
+      [
+        "xz",
+        "J",
+        "/Td6WFoAAATm1rRGAgAhARYAAAB0L+Wj4Cf/AGldADcbyu7jSLGwl3Rxk6H0s6xr9zFffGQbEq1fIZc2ysqNSsJ1e6IGFPUvS3UJr6dBDC9bMJ0/Jmc4RVeDbaiLPHlxSyrgjMzU1Id013oRNmlaelY7LuNKyK/t7+DBkW1YnIZ9UrZIGmO7AAAAAAAfU7d9BngCAgABhQGAUAAAjeCtMbHEZ/sCAAAAAARZWg==",
+      ],
+      [
+        "lzma",
+        "a",
+        "XQAAgAD//////////wA3G8ru40ixsJd0cZOh9LOsa/cxX3xkGxKtXyGXNsrKjUrCdXuiBhT1L0t1Ca+nQQwvWzCdPyZnOEVXg22oizx5cUsq4IzM1NSHdNd6ETZpWnpWOy7jSsiv7e/gwZFtWJyGfVK2SBunLiv//6+QIAA=",
+      ],
+    ]) {
+      mem.write(
+        "/Home/archive.tar." + extension,
+        0,
+        new Uint8Array(Buffer.from(encoded, "base64")),
+      );
+      const result = run(["tar", "-t" + flag + "f", "archive.tar." + extension], mem);
+      expect(result.err).toBe("");
+      expect(result.code).toBe(0);
+      expect(result.out).toBe("note.txt\n");
+    }
+  });
+  test("compressed archives reject corruption and the bounded output limit", () => {
+    const corrupt = new Uint8Array([0x1f, 0x8b, 8, 0, 0]);
+    expect(run(["tar", "-tzf", "-"], fixture(), corrupt).code).not.toBe(0);
+    const oversized = Bun.gzipSync(new Uint8Array(64 * 1024 * 1024 + 1));
+    const result = run(["tar", "-tzf", "-"], fixture(), oversized);
+    expect(result.code).not.toBe(0);
+    expect(result.err).toContain("64 MiB output limit");
+  }, 15000);
+  test("rpm2cpio decodes a compressed payload from a file", () => {
+    const mem = fixture();
+    const packed = run(["cpio", "-o", "-H", "newc"], mem, enc.encode("a.txt\n"));
+    const compressed = run(["gzip", "-c"], mem, packed.bytes);
+    const header = new Uint8Array(128);
+    header.set([0xed, 0xab, 0xee, 0xdb], 0);
+    header.set([0x8e, 0xad, 0xe8, 1], 96);
+    header.set([0x8e, 0xad, 0xe8, 1], 112);
+    mem.write("/Home/package.rpm", 0, Buffer.concat([header, compressed.bytes]));
+    const result = run(["rpm2cpio", "package.rpm"], mem);
+    expect(result.err).toBe("");
+    expect(result.code).toBe(0);
+    expect(result.bytes).toEqual(packed.bytes);
+  });
+  test("volname reads an ISO volume label from an ordinary image file", () => {
+    const iso = new Uint8Array(40 * 1024);
+    iso.set(enc.encode("YORE_DISC".padEnd(32)), 32808);
+    const mem = MemVfs.from({ Home: { "disc.iso": iso } });
+    expect(run(["volname", "disc.iso"], mem).out.trim()).toBe("YORE_DISC");
+    expect(run(["volname", "missing.iso"], mem).code).not.toBe(0);
+  });
+  for (const [command, type, options] of [
+    ["mkfs.vfat", "vfat", ["-n", "YORE_FAT"]],
+    ["mkdosfs", "vfat", ["-n", "YORE_FAT"]],
+    ["mkfs.ext2", "ext2", ["-F", "-L", "YORE_EXT"]],
+    ["mke2fs", "ext2", ["-F", "-L", "YORE_EXT"]],
+    ["mkfs.minix", "minix", []],
+  ] as const) {
+    test(`${command} creates a recognizable filesystem image`, () => {
+      // BusyBox always formats FAT32; use enough clusters for FAT32 probing.
+      const size = (type === "vfat" ? 64 : 4) * 1024 * 1024;
+      const mem = MemVfs.from({ Home: { "disk.img": new Uint8Array(size) } });
+      const formatted = run([command, ...options, "disk.img"], mem);
+      expect(formatted.err).toBe("");
+      expect(formatted.code).toBe(0);
+      const identified = run(["blkid", "disk.img"], mem);
+      expect(identified.code).toBe(0);
+      expect(identified.out).toContain(`TYPE="${type}"`);
+      if (type === "vfat") expect(identified.out).toContain('LABEL="YORE_FAT"');
+      if (type === "ext2") expect(identified.out).toContain('LABEL="YORE_EXT"');
+      if (command === "mkfs.minix") {
+        const checked = run(["fsck.minix", "-f", "disk.img"], mem);
+        expect(checked.err).toBe("");
+        expect(checked.code).toBe(0);
+        expect(checked.out).toContain("Forcing filesystem check");
+      }
+    });
+  }
+  test("image utilities reject missing files, bad images and unsupported timer paths", () => {
+    const mem = MemVfs.from({ Home: { "disk.img": new Uint8Array(128 * 1024) } });
+    expect(run(["fsck.minix", "disk.img"], mem).code).not.toBe(0);
+    expect(run(["mkfs.ext2", "disk.img"], mem).code).not.toBe(0); // requires -F for a regular file
+    expect(run(["mkfs.vfat", "missing.img"], mem).code).not.toBe(0);
+    const timed = run(["mkfs.minix", "-c", "disk.img"], mem);
+    expect(timed.code).not.toBe(0);
+    expect(timed.err).toContain("alarm");
+    expect(mem.read("/Home/disk.img").every((b) => b === 0)).toBe(true);
+  });
+  test("tune2fs changes an ext2 image label and fdisk inspects an MBR image", () => {
+    const mem = MemVfs.from({
+      Home: { "disk.img": new Uint8Array(4 * 1024 * 1024) },
+      dev: { null: "" },
+    });
+    expect(run(["mkfs.ext2", "-F", "disk.img"], mem).code).toBe(0);
+    expect(run(["tune2fs", "-L", "RENAMED", "disk.img"], mem).code).toBe(0);
+    expect(run(["blkid", "disk.img"], mem).out).toContain('LABEL="RENAMED"');
+    const mbr = new Uint8Array(512);
+    mbr[446 + 4] = 0x0c;
+    const view = new DataView(mbr.buffer);
+    view.setUint32(446 + 8, 2048, true);
+    view.setUint32(446 + 12, 4096, true);
+    mbr[510] = 0x55;
+    mbr[511] = 0xaa;
+    mem.write("/Home/disk.img", 0, mbr);
+    const listed = run(["fdisk", "-l", "-u", "disk.img"], mem);
+    expect(listed.err).toBe("");
+    expect(listed.code).toBe(0);
+    expect(listed.out).toContain("FAT32");
+    expect(listed.out).toContain("2048");
+    expect(mem.read("/Home/disk.img", 0, 512)).toEqual(mbr);
+  });
+  test("readprofile inspects an explicitly supplied profile file", () => {
+    const profile = new Uint8Array(32);
+    new DataView(profile.buffer).setUint32(0, 4, true);
+    const mem = MemVfs.from({ Home: { profile } });
+    const result = run(["readprofile", "-i", "-p", "profile"], mem);
+    expect(result.code).toBe(0);
+    expect(result.out).toContain("Sampling_step: 4");
+  });
+  test("fsck.minix repairs an image and commits the repaired bitmap", () => {
+    const mem = MemVfs.from({ Home: { "disk.img": new Uint8Array(128 * 1024) } });
+    expect(run(["mkfs.minix", "disk.img"], mem).code).toBe(0);
+    const bitmap = mem.read("/Home/disk.img", 2048, 1);
+    bitmap[0] &= ~2; // root inode marked unused
+    mem.write("/Home/disk.img", 2048, bitmap);
+    const fixed = run(["fsck.minix", "-f", "-a", "disk.img"], mem);
+    expect(fixed.code).toBe(3); // upstream status: filesystem changed, reboot recommended
+    expect(fixed.out).toContain("FILE SYSTEM HAS BEEN CHANGED");
+    expect(mem.read("/Home/disk.img", 2048, 1)[0] & 2).toBe(2);
+    expect(run(["fsck.minix", "-f", "disk.img"], mem).code).toBe(0);
+  });
+  test("reformime extracts base64 MIME parts and rejects subprocess filtering", () => {
+    const mail = enc.encode(
+      'Content-Type: application/octet-stream; filename="note.txt"\nContent-Transfer-Encoding: base64\n\naGVsbG8K\n',
+    );
+    const mem = MemVfs.from({ Home: { extracted: {} } });
+    const extracted = run(["reformime", "-x", "extracted/"], mem, mail);
+    expect(extracted.code).toBe(0);
+    expect(extracted.err).toBe("");
+    expect(dec.decode(mem.read("/Home/extracted/note.txt"))).toBe("hello\n");
+    const filtered = run(["reformime", "-X", "cat"], mem, mail);
+    expect(filtered.code).not.toBe(0);
+    expect(filtered.err).toContain("pipe");
+  });
   test("cryptpw hashes arguments and stdin with a known MD5 crypt vector", () => {
     const expected = "$1$salt$qJH7.N4xYta3aEG/dfqo/0\n";
     for (const result of [
@@ -239,7 +439,7 @@ describe("default-enabled BusyBox applets in the real WASI host", () => {
       expect(pkg.applets).not.toContain(applet);
       expect(run([applet]).code).not.toBe(0);
     }
-    expect(run(["find", ".", "-mtime", "1"]).code).not.toBe(0);
+    expect(run(["find", ".", "-atime", "1"]).code).not.toBe(0);
     expect(run(["date", "-s", "2020-01-01"]).err).toContain("can't set date");
   });
   test("byte buffers and pipes are not terminal input", () => {

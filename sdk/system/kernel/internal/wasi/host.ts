@@ -56,6 +56,37 @@ const FT_DIR = () => wasi.FILETYPE_DIRECTORY;
 const FT_REG = () => wasi.FILETYPE_REGULAR_FILE;
 const ftOf = (type: string) => (type === "dir" ? FT_DIR() : FT_REG());
 
+/** Preview 1's filestat is 64 bytes; timestamps start at 40/48/56.
+ * The vendored shim's serializer uses incorrect offsets (38/46/52), which
+ * overlapped size and timestamps. Own the ABI serialization in this host. */
+class VfsFilestat extends wasi.Filestat {
+  override write_bytes(view: DataView, ptr: number) {
+    view.setBigUint64(ptr, this.dev, true);
+    view.setBigUint64(ptr + 8, this.ino, true);
+    view.setUint8(ptr + 16, this.filetype);
+    view.setBigUint64(ptr + 24, this.nlink, true);
+    view.setBigUint64(ptr + 32, this.size, true);
+    view.setBigUint64(ptr + 40, this.atim, true);
+    view.setBigUint64(ptr + 48, this.mtim, true);
+    view.setBigUint64(ptr + 56, this.ctim, true);
+  }
+}
+function vfsFilestat(path: string, stat: NonNullable<ReturnType<SyncVfs["stat"]>>) {
+  const result = new VfsFilestat(inoFor(path), ftOf(stat.type), BigInt(stat.size || 0));
+  if (Number.isFinite(stat.modifiedAt) && stat.modifiedAt! >= 0)
+    result.mtim = BigInt(Math.trunc(stat.modifiedAt!)) * 1_000_000n;
+  return result;
+}
+function syncBacking(vfs: SyncVfs) {
+  if (!vfs.sync) return wasi.ERRNO_NOSYS;
+  try {
+    vfs.sync();
+    return 0;
+  } catch (error) {
+    return errnoOf(error);
+  }
+}
+
 /** Standard preview1 preopen rights. wasi-libc `access()` checks
  * `fs_rights_inheriting` on the *directory* fd for R_OK/W_OK (FD_READ /
  * FD_WRITE / FD_READDIR). A zero mask makes every path look unreadable
@@ -202,6 +233,9 @@ class SinkStdout extends Fd {
 
 /** An open regular file backed by SyncVfs range read/write. */
 class SyncVfsFile extends Fd {
+  override fd_sync() {
+    return syncBacking(this.vfs);
+  }
   vfs: SyncVfs;
   path: string;
   pos: bigint;
@@ -219,7 +253,10 @@ class SyncVfsFile extends Fd {
     return { ret: 0, fdstat: fdstat(FT_REG(), FILE_RIGHTS) };
   }
   override fd_filestat_get() {
-    return { ret: 0, filestat: new wasi.Filestat(inoFor(this.path), FT_REG(), this._size()) };
+    const stat = this.vfs.stat(this.path);
+    return stat
+      ? { ret: 0, filestat: vfsFilestat(this.path, stat) }
+      : { ret: wasi.ERRNO_NOENT, filestat: null };
   }
   override fd_read(size: number) {
     try {
@@ -329,6 +366,9 @@ export class TerminalFd extends Fd {
 /** An open directory backed by SyncVfs. The preopen roots carry a prestat
  * name; directories opened beneath them don't. */
 class SyncVfsDir extends Fd {
+  override fd_sync() {
+    return syncBacking(this.vfs);
+  }
   vfs: SyncVfs;
   path: string;
   prestatName: string | null;
@@ -347,7 +387,10 @@ class SyncVfsDir extends Fd {
     return { ret: 0, fdstat: fdstat(FT_DIR(), DIR_RIGHTS) };
   }
   override fd_filestat_get() {
-    return { ret: 0, filestat: new wasi.Filestat(inoFor(this.path), FT_DIR(), 0n) };
+    return {
+      ret: 0,
+      filestat: vfsFilestat(this.path, this.vfs.stat(this.path) ?? { type: "dir", size: 0 }),
+    };
   }
   override fd_prestat_get() {
     if (this.prestatName == null) return { ret: wasi.ERRNO_BADF, prestat: null };
@@ -394,9 +437,9 @@ class SyncVfsDir extends Fd {
     const p = joinVfs(this.path, pathStr);
     if (p === "/dev/tty")
       return { ret: 0, filestat: new wasi.Filestat(inoFor(p), wasi.FILETYPE_CHARACTER_DEVICE, 0n) };
-    const st = p === "/dev" ? { type: "dir", size: 0 } : this.vfs.stat(p);
+    const st = p === "/dev" ? { type: "dir" as const, size: 0 } : this.vfs.stat(p);
     if (!st) return { ret: wasi.ERRNO_NOENT, filestat: null };
-    return { ret: 0, filestat: new wasi.Filestat(inoFor(p), ftOf(st.type), BigInt(st.size || 0)) };
+    return { ret: 0, filestat: vfsFilestat(p, st) };
   }
   override path_open(
     _dirflags: number,
@@ -620,7 +663,7 @@ export function runWasi({
     }
   };
   if (env.YORE_DEBUG_COMMANDS === "1") {
-    for (const name of ["path_open", "fd_read", "fd_write", "fd_prestat_get"]) {
+    for (const name of ["path_open", "fd_read", "fd_write", "fd_prestat_get", "fd_renumber"]) {
       const original = w.wasiImport[name];
       w.wasiImport[name] = (...args) => {
         const result = original(...args);
@@ -686,7 +729,24 @@ export function runWasi({
   const imports = {
     ...extraImports,
     wasi_snapshot_preview1: w.wasiImport,
-    yore: { run_command: runGuestCommand, fd_path: directoryPath, ...extraImports?.yore },
+    yore: {
+      run_command: runGuestCommand,
+      fd_path: directoryPath,
+      sync: () => syncBacking(syncVfs as SyncVfs),
+      fd_replace: (fd: number, ptr: number, size: number) => {
+        if (!w.fds[fd]) return wasi.ERRNO_BADF;
+        const bytes = new Uint8Array(w.inst.exports.memory.buffer);
+        if (ptr < 0 || size < 0 || ptr + size > bytes.length) return wasi.ERRNO_FAULT;
+        if (size > 64 * 1024 * 1024) return wasi.ERRNO_FBIG;
+        // Preserve pipe semantics: archive readers must not seek back into
+        // decoded bytes using offsets from the original compressed container.
+        const decoded = new BytesStdin(bytes.slice(ptr, ptr + size));
+        w.fds[fd].fd_close();
+        w.fds[fd] = decoded;
+        return 0;
+      },
+      ...extraImports?.yore,
+    },
   };
   const inst = new WebAssembly.Instance(module, imports);
   onInstance?.(inst);

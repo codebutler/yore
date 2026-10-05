@@ -12,12 +12,56 @@
 #include <time.h>
 #include <unistd.h>
 #include <wasi/api.h>
+#include <wasi/libc.h>
+#include <stdarg.h>
 
 int chown(const char *p, uid_t u, gid_t g) { (void)p; (void)u; (void)g; errno = ENOTSUP; return -1; }
 int lchown(const char *p, uid_t u, gid_t g) { return chown(p, u, g); }
 int mknod(const char *p, mode_t m, dev_t d) { (void)p; (void)m; (void)d; errno = ENOTSUP; return -1; }
 pid_t wait(int *status) { (void)status; errno = ECHILD; return -1; }
 int clock_settime(clockid_t c, const struct timespec *t) { (void)c; (void)t; errno = ENOTSUP; return -1; }
+pid_t vfork(void) { errno = ENOSYS; return -1; }
+/* alarm has no usable failure return, and ignoring it can remove a timeout.
+ * Reject a reached timer-dependent path visibly instead of faking delivery. */
+unsigned alarm(unsigned seconds) {
+    (void)seconds;
+    fputs("alarm: asynchronous signal timers are unsupported\n", stderr);
+    exit(1);
+}
+__attribute__((import_module("yore"), import_name("sync")))
+extern int yore_sync(void);
+void sync(void) {
+    int error = yore_sync();
+    if (error) { errno = error; perror("sync"); exit(1); }
+}
+
+/* A POSIX program may use fd 3 as scratch. Keep libc's directory capabilities
+ * alive when dup2 replaces a preopen, updating libc's own pathname registry. */
+extern int __real_dup2(int oldfd, int newfd);
+int __wrap_dup2(int oldfd, int newfd) {
+    __wasi_fdstat_t stat;
+    __wasi_errno_t error = __wasi_fd_fdstat_get(oldfd, &stat);
+    if (error) { errno = error; return -1; }
+    if (oldfd == newfd) return newfd;
+    __wasi_prestat_t preopen;
+    if (__wasi_fd_prestat_get(newfd, &preopen) == 0) {
+        int spare;
+        for (spare = 1024; spare < 4096; spare++)
+            if (__wasi_fd_fdstat_get(spare, &stat) == __WASI_ERRNO_BADF) break;
+        if (spare == 4096) { errno = EMFILE; return -1; }
+        size_t length = preopen.u.dir.pr_name_len;
+        char *prefix = malloc(length + 1);
+        if (!prefix) { errno = ENOMEM; return -1; }
+        error = __wasi_fd_prestat_dir_name(newfd, (unsigned char *)prefix, length);
+        prefix[length] = 0;
+        if (error) { free(prefix); errno = error; return -1; }
+        int moved = __wasilibc_fd_renumber(newfd, spare);
+        if (moved == 0) moved = __wasilibc_register_preopened_fd(spare, prefix);
+        free(prefix);
+        if (moved < 0) return -1;
+    }
+    return __real_dup2(oldfd, newfd);
+}
 int sched_getaffinity(pid_t p, size_t n, void *mask) { (void)p; (void)n; (void)mask; errno = ENOSYS; return -1; }
 /* wasi-libc uses UTC and has no timezone database. */
 void tzset(void) {}
@@ -103,6 +147,24 @@ int execvp(const char *path, char *const argv[]) {
     if (status < 0) return -1;
     _Exit(status);
 }
+int execlp(const char *path, const char *first, ...) {
+    va_list args;
+    size_t count = 1;
+    va_start(args, first);
+    while (va_arg(args, const char *)) count++;
+    va_end(args);
+    char **argv = malloc((count + 1) * sizeof(*argv));
+    if (!argv) { errno = ENOMEM; return -1; }
+    argv[0] = (char *)first;
+    va_start(args, first);
+    for (size_t i = 1; i <= count; i++) argv[i] = va_arg(args, char *);
+    va_end(args);
+    int result = execvp(path, argv);
+    int error = errno;
+    free(argv);
+    errno = error;
+    return result;
+}
 
 /* WASI has no cwd syscall: libc owns cwd. Resolve an open directory through
  * the host's descriptor table, then let libc perform the normal chdir. */
@@ -126,4 +188,42 @@ int fchdir(int fd) {
         if (size > SIZE_MAX / 2) { errno = ENOMEM; return -1; }
         size *= 2;
     }
+}
+
+/* Portable mount-table reader. This opens only the requested ordinary file;
+ * absence of a table is reported normally, never synthesized as host mounts. */
+#include <mntent.h>
+FILE *setmntent(const char *path, const char *mode) { return fopen(path, mode); }
+int endmntent(FILE *file) { if (file) fclose(file); return 1; }
+static void unescape_mount_field(char *field) {
+    char *out = field;
+    for (char *p = field; *p; p++) {
+        if (*p == '\\' && p[1] >= '0' && p[1] <= '7'
+            && p[2] >= '0' && p[2] <= '7' && p[3] >= '0' && p[3] <= '7') {
+            *out++ = (p[1]-'0')*64 + (p[2]-'0')*8 + p[3]-'0';
+            p += 3;
+        } else *out++ = *p;
+    }
+    *out = 0;
+}
+struct mntent *getmntent(FILE *file) {
+    static char *line;
+    static size_t capacity;
+    static struct mntent entry;
+    while (getline(&line, &capacity, file) >= 0) {
+        char *state, *fields[6];
+        char *token = strtok_r(line, " \t\r\n", &state);
+        if (!token || token[0] == '#') continue;
+        int count = 0;
+        while (token && count < 6) {
+            fields[count++] = token;
+            token = strtok_r(NULL, " \t\r\n", &state);
+        }
+        if (count < 4) continue;
+        for (int i = 0; i < 4; i++) unescape_mount_field(fields[i]);
+        entry = (struct mntent){fields[0], fields[1], fields[2], fields[3],
+            count > 4 ? atoi(fields[4]) : 0, count > 5 ? atoi(fields[5]) : 0};
+        return &entry;
+    }
+    return NULL;
 }

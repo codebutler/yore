@@ -15,11 +15,11 @@ upstream is fetched read-only; repository changes belong in codebutler repos.
 See [README.md](README.md) for the default-enabled policy, update procedure,
 validation, command examples, and limitations.
 
-`busybox.wasm` contains 145 applets; `applets.json` also registers the `busybox`
+`busybox.wasm` contains 160 applets; `applets.json` also registers the `busybox`
 multicall entry. `configure.py` starts from upstream defaults, enables every
 applet, and applies `exclusions.json`. `busybox.config` is the final resolved
 configuration. The command manifest comes from the compiled upstream table.
-The result is approximately 599 KB, versus roughly 190 KB for the original
+The result is approximately 651 KB, versus roughly 190 KB for the original
 five-command build. uutils retains precedence for overlapping names.
 
 `sh.wasm` is the separate ash shell, with builtins, arithmetic, functions,
@@ -60,6 +60,11 @@ uses the same facility and exits the old command after successful execution.
 No xargs, find, patch, mv, env, envdir or cryptpw source is modified for these capabilities.
 The host implements standard WASI `path_rename`; ordinary child commands run
 in fresh WASM instances with inherited descriptors, without emulating fork.
+`wasi_archive.c` adapts libbb's decoder boundary at link time: upstream decoders
+run synchronously with a 64 MiB output limit. `yore.fd_replace` installs a copied,
+non-seekable input stream, preserving pipe semantics for nested archive readers.
+This enables compressed tar reads, `dpkg-deb`, and `rpm2cpio` without modifying
+their sources. Compressed tar creation still requires a separate pipeline.
 Generic `fchdir()` compatibility uses `yore.fd_path(fd, buffer, capacity)` to
 resolve an open directory, then updates libc's cwd through `chdir()`. The import
 returns a UTF-8 byte count (excluding the terminating NUL) or negative WASI errno;
@@ -67,6 +72,20 @@ it checks descriptor type and buffer bounds. Directory descriptors use paths,
 so this does not add POSIX inode lifetime across rename/removal. `O_NDELAY` maps
 to its `O_NONBLOCK` synonym. `cryptpw` uses upstream's built-in crypt algorithms;
 only the separate `mkpasswd` applet needs unsupported hidden password prompting.
+The compatibility layer also parses ordinary mount-table files and preserves
+libc's preopen registry when `dup2` reuses a directory capability's descriptor.
+Optional block/floppy geometry declarations let upstream image-file fallbacks
+compile; unsupported ioctl requests still fail. `alarm()` aborts with a clear
+error if reached, so missing timers never silently remove a timeout. `vfork`
+continues to fail with ENOSYS.
+
+`sync` and standard WASI `fd_sync`/`fd_datasync` reach the backing's
+commit barrier (`yore.sync` / futex `SYNC`). The live adapter tracks pending
+write transactions; a backing without the operation reports an error. VFS
+`modifiedAt` crosses the stat bridge in milliseconds and becomes WASI nanoseconds.
+The host owns filestat serialization at the standard 40/48/56 timestamp offsets,
+correcting the vendored shim's overlapping fields. Access/change times and
+explicit timestamp setters are not implemented by this change.
 
 The socket implementation is the same
 `vendor/curl-wasi/wasi-compat/yore_net.c` used by curl, linked with BusyBox's

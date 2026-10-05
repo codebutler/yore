@@ -1,8 +1,8 @@
 // Run through the repository-pinned agent-browser in an initialized desktop.
-export async function verifyTerminalBusybox() {
+export async function verifyTerminalBusybox({ onCheck = () => {} } = {}) {
   const { openShSession } = await import("/sdk/lib/sh/internal/ash/sh-session.ts");
   const { openSession } = await import("/apps/terminal/session.ts");
-  const { writeBlob } = await import("/sdk/system/files.ts");
+  const { writeBlob, readBlob } = await import("/sdk/system/files.ts");
   const enc = new TextEncoder();
   await writeBlob("/Home/Documents/busybox-test.txt", enc.encode("hello\nworld\n"));
   await writeBlob(
@@ -23,10 +23,10 @@ export async function verifyTerminalBusybox() {
     session.onData((bytes) => {
       output += decoder.decode(bytes, { stream: true });
     });
-    const run = async (command) => {
+    const run = async (command, timeoutMs = 15000) => {
       output = "";
       session.write(enc.encode(command + "; printf '\\n__BUSYBOX_DONE__\\n'\r"));
-      const deadline = performance.now() + 15000;
+      const deadline = performance.now() + timeoutMs;
       while (!/\r?\n__BUSYBOX_DONE__\r?\n/.test(output)) {
         if (performance.now() > deadline) throw new Error(name + " timeout: " + output);
         await delay(30);
@@ -36,6 +36,7 @@ export async function verifyTerminalBusybox() {
     const check = (ok, label) => {
       if (!ok) throw new Error(name + ": " + label + "\n" + output);
       checks.push(name + ": " + label);
+      onCheck(checks.at(-1));
     };
     try {
       await delay(300);
@@ -74,6 +75,57 @@ export async function verifyTerminalBusybox() {
           "busybox-test.txt\n",
         ),
         "compressed tar pipeline",
+      );
+      check(
+        (await run("gzip -c busybox-test.tar > archive.tar.gz; tar -tzf archive.tar.gz")).includes(
+          "busybox-test.txt\n",
+        ),
+        "tar reads gzip directly without fork",
+      );
+      check(
+        (await run("find . -maxdepth 1 -name busybox-test.txt -mmin -5")).includes(
+          "./busybox-test.txt\n",
+        ),
+        "find receives live modification timestamps",
+      );
+      check(
+        (await run("busybox sync; fsync busybox-test.txt; printf 'sync=%s\\n' $? ")).includes(
+          "sync=0",
+        ),
+        "sync reaches the live VFS commit barrier",
+      );
+      // Exercise real browser formatting with a small image; upstream writes
+      // one FAT sector per syscall. The WASI tests use 64 MiB to verify standard
+      // FAT32 cluster counts and blkid labels. Small FAT32 images probe as vfat
+      // but their label must be checked at its FAT32 boot-sector offset.
+      check(
+        (
+          await run(
+            "truncate -s 4194304 fat.img; mkfs.vfat -n YORE_FAT fat.img; blkid fat.img",
+            60000,
+          )
+        ).includes('TYPE="vfat"') &&
+          new TextDecoder()
+            .decode(await (await readBlob("/Home/Documents/fat.img")).slice(71, 82).arrayBuffer())
+            .trim() === "YORE_FAT",
+        "creates a FAT image with the requested boot-sector label",
+      );
+      check(
+        (
+          await run(
+            "truncate -s 1048576 ext.img; mkfs.ext2 -F ext.img; tune2fs -L YORE_EXT ext.img; blkid ext.img",
+            90000,
+          )
+        ).includes('LABEL="YORE_EXT"'),
+        "creates and relabels an ext2 image",
+      );
+      check(
+        (
+          await run(
+            "truncate -s 131072 minix.img; mkfs.minix minix.img; fsck.minix -f minix.img; printf 'fsck=%s\\n' $? ",
+          )
+        ).includes("fsck=0"),
+        "creates and checks a Minix image",
       );
       check(
         (await run("printf 'one two\\nthree\\n' | xargs -I{} printf '<%s>\\n' '{}' ")).includes(

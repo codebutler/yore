@@ -2647,10 +2647,13 @@ against that policy; `busybox.config` records the result. `applets.json` is
 generated from the compiled table. The separate ash build retains its existing
 shell-only configuration and process bridge.
 
-The approximately 599 KB applet binary provides 145 applets plus `busybox`,
-adding 81 names beyond the previous BusyBox/uutils inventory. Examples include
+The approximately 651 KB applet binary provides 160 applets plus `busybox`,
+adding 96 names beyond the previous BusyBox/uutils inventory. Examples include
 `find`, `diff`, `cmp`, `tar`, gzip/bzip2/lzop tools, XZ/LZMA decoders, `unzip`,
-`less`, `more`, `tree`, `stat`, `du`, `bc`, and `dc`. uutils retains precedence
+`less`, `more`, `tree`, `stat`, `du`, `bc`, and `dc`. The latest audit also enables
+`volname`, `blkid`, read-only `fdisk`, `mkfs.vfat`/`mkdosfs`, `mkfs.ext2`/`mke2fs`,
+`mkfs.minix`, `fsck.minix`, `tune2fs`, `readprofile`, `reformime`, `sync`,
+`dpkg-deb`, and `rpm2cpio`. uutils retains precedence
 for overlapping commands. `busybox --list` shows the compiled inventory.
 
 Tests must check real behavior, not compilation alone. Buffered/file stdin now
@@ -2696,6 +2699,41 @@ uses upstream's built-in hashing algorithms with argument/stdin input; specify
 because hidden password prompting needs termios echo control and alarm support.
 Neither applet needs source changes or fork.
 
+The archive decoder boundary is also adapted at link time. `wasi_archive.c`
+runs the upstream decoder synchronously into at most 64 MiB, checks errors,
+then calls `yore.fd_replace(fd, bytes, length)` to replace the input with a
+copied, non-seekable byte stream. Preserving ESPIPE matters: an ar reader must
+not seek into decoded tar bytes using offsets from the compressed container.
+This supports tar gzip/bzip2/XZ/LZMA reading and Debian/RPM extraction without
+fork or temporary VFS files. Larger inputs can use separate streaming decoders;
+compressed tar creation and external filtering still require separate pipelines.
+
+Image commands use ordinary files and truthful failed device probes. `fdisk`
+is built read-only because its write path requires a kernel partition reread.
+The C compatibility layer parses mount-table files and moves a preopen to a
+spare descriptor when `dup2` would overwrite it, registering the new capability
+with libc so absolute paths keep working. `mkfs.minix -c` fails explicitly at
+the unsupported alarm call; ordinary formatting, file-based bad-block lists,
+and noninteractive checking/repair work. `reformime -x` extracts MIME content;
+its subprocess-filter mode remains unavailable. `readprofile` requires a supplied
+profile file. These do not create Linux devices or connect the shell to Linux.
+
+The VFS adapter now preserves real `modifiedAt` values through the stat wire
+format. The host writes a correct Preview 1 filestat (timestamp offsets
+40/48/56), enabling `find -mtime`, `-mmin`, `-newer`, and meaningful modification
+dates in `stat`/`ls`. Backings without timestamps retain zero; access/change times
+and explicit timestamp setters remain unsupported. `SYNC` (futex operation 31)
+awaits the backing's pending commits. `yore.sync`, WASI `fd_sync`/`fd_datasync`,
+`sync`, and `fsync` use it. The live adapter tracks its pending VFS
+transactions, and in-memory writes commit immediately. Missing sync support
+fails explicitly rather than reporting a completed flush. The optional
+`sync -d/-f` group is disabled because upstream ignores `syncfs` errors;
+`fsync -d FILE` remains available. Range reads slice the backing Blob before
+materializing bytes; writes/truncates compose Blob slices instead of copying
+the entire file into JavaScript memory for each small operation. This keeps
+large-file range access avoid whole-buffer copies. Each write still commits
+a VFS record, so sector-by-sector FAT formatting can take minutes on IndexedDB.
+
 Standard WASI `path_rename` now reaches `SyncVfs.move` through the existing MOVE
 futex operation and shell VFS adapter. Both uutils and BusyBox `mv` work, as does
 patch's temporary-file replacement. The adapter checks destination type, empty
@@ -2709,9 +2747,9 @@ Remaining gaps: no fork, asynchronous child process API, `xargs -P`, arbitrary
 executable files or nested `sh -c` through the new command import. The interactive
 shell retains its separate shell/process bridge. Linux kernel, device, account
 and process-administration interfaces do not exist. VFS metadata has useful
-sizes/types, but not POSIX ownership/permissions/timestamps or allocation counts:
-use `du -b`; unsupported find predicates remain off. Compression and tar work as
-separate pipeline stages; built-in tar compression needs a forked codec. `wget`
+sizes/types/modification times, but not POSIX ownership/permissions, access/change
+times or allocation counts: use `du -b`; unsupported find predicates remain off.
+Creating compressed tar files still uses separate pipeline stages. `wget`
 handles HTTP/FTP; use curl for verified HTTPS.
 
 See `vendor/busybox/README.md` and `SOURCE.md` for source-only rebuild/update

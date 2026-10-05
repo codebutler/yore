@@ -203,7 +203,9 @@ CURL_EXTRA="$HERE/../curl-wasi/wasi-compat/curl_extra.h"
 "$WASI/bin/clang" --target=wasm32-wasi -isystem "$COMPAT/include" "${DEFS[@]}" \
   -include "$COMPAT/wasi_extra.h" -include "$CURL_EXTRA" -DSOCK_FD_BASE=700 \
   -O2 -c "$YORE_NET_SRC" -o "$WORK/yore_net.o"
-WRAP_SYMS=(spawn_and_wait socket connect bind send recv sendto recvfrom read write writev close poll select fcntl ioctl \
+"$WORK/wasi-cc" -I"$SRC/include" -include "$SRC/include/autoconf.h" \
+  -O2 -ffunction-sections -c "$COMPAT/wasi_archive.c" -o "$WORK/wasi_archive.o"
+WRAP_SYMS=(dup2 fork_transformer spawn_and_wait socket connect bind send recv sendto recvfrom read write writev close poll select fcntl ioctl \
   setsockopt getsockopt getpeername getsockname shutdown getaddrinfo freeaddrinfo getnameinfo)
 WRAP_FLAGS=()
 for s in "${WRAP_SYMS[@]}"; do WRAP_FLAGS+=("-Wl,--wrap=$s"); done
@@ -211,7 +213,7 @@ for s in "${WRAP_SYMS[@]}"; do WRAP_FLAGS+=("-Wl,--wrap=$s"); done
 # the net bridge. (sh.wasm does NOT get wasi_vi_stubs.o / yore_net.o → ash
 # binary stays free of the net import surface.)
 build_wasm "$OUT/busybox.wasm" "$WORK/wasi_sh_stubs.o" "$WORK/wasi_vi_stubs.o" \
-  "$WORK/yore_net.o" "$WORK/wasi_applets.o" "${WRAP_FLAGS[@]}"
+  "$WORK/yore_net.o" "$WORK/wasi_applets.o" "$WORK/wasi_archive.o" "${WRAP_FLAGS[@]}"
 
 # Build the manifest from the compiled upstream table, never a hand-maintained list.
 python3 - "$SRC/include/applet_tables.h" "$OUT/applets.json" <<'PYCODE'
@@ -226,7 +228,7 @@ cp .config "$OUT/busybox.config"
 
 node -e '
   const fs=require("fs"), m=new WebAssembly.Module(fs.readFileSync(process.argv[1]));
-  const allowed=["poll_stdin","poll_fd","get_winsize","run_command","fd_path",
+  const allowed=["poll_stdin","poll_fd","get_winsize","run_command","fd_path","sync","fd_replace",
     "sock_connect","sock_send","sock_recv","sock_close","sock_poll","sock_resolve"];
   const bad=WebAssembly.Module.imports(m).filter(i=>i.module!=="wasi_snapshot_preview1"&&!(i.module==="yore"&&allowed.includes(i.name)));
   if (bad.length) { console.error("unexpected imports in "+process.argv[1]+":", bad); process.exit(1); }

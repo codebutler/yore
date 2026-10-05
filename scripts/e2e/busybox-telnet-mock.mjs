@@ -37,6 +37,8 @@ function runTelnet(args) {
   const yore = {
     run_command: () => -38,
     fd_path: () => -8,
+    sync: () => 52,
+    fd_replace: () => 52,
     poll_stdin: () => 0,
     poll_fd: () => 0,
     get_winsize: () => (80 << 16) | 24,

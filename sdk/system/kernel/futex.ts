@@ -102,6 +102,7 @@ export const OP = {
   READ_TTY: 28, // controlling terminal input, independent of redirected stdin
   WRITE_TTY: 29, // controlling terminal output, independent of redirected stdout
   POLL_TTY: 30, // buffered terminal-input readiness
+  SYNC: 31, // wait for the backing's pending writes to commit
 };
 
 /** A process's controlling terminal; inherited independently of its stdio. */
@@ -684,9 +685,12 @@ export class SyncVfsClient {
     return res;
   }
 
-  stat(path: string): { type: "file" | "dir"; size: number } | null {
+  stat(path: string): { type: "file" | "dir"; size: number; modifiedAt?: number } | null {
     const { bytes } = this._round(OP.STAT, { path }, path);
     return JSON.parse(dec.decode(bytes));
+  }
+  sync() {
+    this._round(OP.SYNC, {}, "");
   }
 
   list(path: string): Array<{ name: string; type: "file" | "dir" }> {
@@ -1084,6 +1088,7 @@ export function createServicer(
     mkdir: Function;
     remove: Function;
     move?: Function; // present only for backings that support guest rename (#660)
+    sync?: Function;
   },
   opts: {
     stdin?: () => Promise<Uint8Array | null>;
@@ -1229,6 +1234,10 @@ export function createServicer(
         }
         case OP.STAT:
           result = { bytes: enc.encode(JSON.stringify(await vfs.stat(req.path))) };
+          break;
+        case OP.SYNC:
+          if (!vfs.sync) result = { status: ERRNO.ENOSYS };
+          else await vfs.sync();
           break;
         case OP.LIST:
           result = { bytes: enc.encode(JSON.stringify(await vfs.list(req.path))) };

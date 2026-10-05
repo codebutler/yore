@@ -57,6 +57,52 @@ async function run(
 }
 
 describe("shared WASI rename and sequential command execution", () => {
+  test("stat and find use real modification timestamps through the worker bridge", async () => {
+    const mem = MemVfs.from({ Home: { old: "old", recent: "new", reference: "ref" } });
+    const stat = mem.stat.bind(mem);
+    const now = Date.now();
+    const times: Record<string, number> = {
+      "/Home/old": now - 3 * 86400_000,
+      "/Home/reference": now - 86400_000,
+      "/Home/recent": now - 60_000,
+    };
+    mem.stat = (path) => {
+      const entry = stat(path);
+      return entry ? { ...entry, modifiedAt: times[path] ?? now } : null;
+    };
+    const info = await run(["busybox", "stat", "-c", "%s %Y", "old"], "", mem);
+    expect(info.code).toBe(0);
+    expect(info.out).toBe(`3 ${Math.floor(times["/Home/old"] / 1000)}\n`);
+    expect((await run(["find", ".", "-type", "f", "-mtime", "+1"], "", mem)).out).toBe("./old\n");
+    expect((await run(["find", ".", "-type", "f", "-mmin", "-5"], "", mem)).out).toBe("./recent\n");
+    expect((await run(["find", ".", "-type", "f", "-newer", "reference"], "", mem)).out).toBe(
+      "./recent\n",
+    );
+  });
+  test("sync and fsync reach the backing and propagate failures", async () => {
+    const mem = MemVfs.from({ Home: { note: "persisted" } });
+    let calls = 0;
+    mem.sync = () => {
+      calls++;
+    };
+    for (const argv of [
+      ["busybox", "sync"],
+      ["fsync", "note"],
+      ["fsync", "-d", "note"],
+    ]) {
+      const result = await run(argv, "", mem);
+      expect(result.code).toBe(0);
+      expect(result.err).toBe("");
+    }
+    expect(calls).toBe(3);
+    mem.sync = () => {
+      throw Object.assign(new Error("flush failed"), { code: "EIO" });
+    };
+    expect((await run(["fsync", "note"], "", mem)).code).not.toBe(0);
+    expect((await run(["fsync", "-d", "note"], "", mem)).code).not.toBe(0);
+    expect((await run(["busybox", "sync"], "", mem)).code).not.toBe(0);
+    expect((await run(["fsync", "missing"], "", mem)).code).not.toBe(0);
+  });
   test("envdir reads first lines, trims whitespace, unsets empty files and ignores dotfiles", async () => {
     const mem = MemVfs.from({
       Home: { vars: { MESSAGE: "hello world  \t\nignored\n", REMOVE: "", ".HIDDEN": "secret" } },

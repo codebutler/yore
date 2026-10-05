@@ -1,8 +1,8 @@
 # BusyBox for the Yore shell
 
 BusyBox is built from real upstream C source, **not npm**. `busybox.wasm`
-provides 145 applets plus the `busybox` multicall command. The previous build
-selected just `awk`, `grep`, `sed`, `vi`, and `telnet`. There are now 81 command
+provides 160 applets plus the `busybox` multicall command. The previous build
+selected just `awk`, `grep`, `sed`, `vi`, and `telnet`. There are now 96 command
 names beyond that build and the existing uutils inventory. uutils remains first
 in package resolution where both packages provide the same command.
 
@@ -82,8 +82,17 @@ diff -u before.txt after.txt
 cat data.gz | gunzip -c
 tar -cf files.tar Documents
 gzip -c files.tar > files.tar.gz
-# Decompression and tar run as separate processes; tar -z needs fork.
+# Reading compressed archives uses a bounded synchronous decoder.
+tar -tzf files.tar.gz
+# Separate stages keep decoding streaming, without the 64 MiB buffer limit.
 gunzip -c files.tar.gz | tar -tf -
+volname disc.iso
+blkid disk.img
+fdisk -l disk.img
+dpkg-deb -x package.deb extracted
+rpm2cpio package.rpm | cpio -it
+reformime -x attachments/ < message.eml
+sync
 du -b Documents
 stat -c '%s' photo.png
 less notes.txt
@@ -93,9 +102,10 @@ cat notes.txt | less
 - File traversal, filtering, comparison, codecs, calculators, and archive
   creation/extraction run against the normal VFS. `xz`/`lzma` aliases decompress;
   this BusyBox version does not provide their compressors.
-- `du -b` reports apparent bytes. Allocated blocks, ownership, permissions, and
-  timestamps are not meaningful in the current WASI VFS. `stat` still exposes
-  its useful size/type fields. Unsupported `find` metadata predicates are off.
+- `du -b` reports apparent bytes. `stat` and `ls` expose the backing's real
+  modification time; `find -mtime`, `-mmin`, and `-newer` use it too. Backings
+  without timestamps report zero. Access/change times, allocated blocks,
+  ownership and permissions are not modeled; their find predicates stay off.
 - `/dev/tty` is a runtime character device connected to the process's terminal,
   independently of redirected stdin/stdout. Unmodified `less`/`more` use it for
   keyboard input, including `cat file | less` and `less < file`. Opening it
@@ -116,9 +126,45 @@ cat notes.txt | less
 - `cryptpw` hashes an argument or a line from stdin; select the algorithm with
   `-m` (upstream defaults to DES). `mkpasswd` stays disabled because its hidden
   password prompt requires terminal echo control and alarm support.
+- Image-file tools: `volname`, `blkid`, read-only `fdisk`, `mkfs.vfat`/`mkdosfs`,
+  `mkfs.ext2`/`mke2fs` (`-F` for files), `mkfs.minix`, `fsck.minix`, and `tune2fs`.
+  These operate on ordinary VFS files; they do not expose or mount host devices.
+  `readprofile -p FILE` parses a supplied profile; there is no live `/proc/profile`.
+  `mkfs.minix -c` explicitly fails because its alarm-based progress path is
+  unsupported; ordinary formatting and bad-block list input remain available.
+- `reformime -x` extracts MIME parts to files. `-X` requires a subprocess pipe
+  and fails explicitly. `dpkg-deb` inspects/extracts packages; `rpm2cpio` converts
+  a seekable RPM file to cpio. Neither installs packages or runs maintainer scripts.
+- Compressed archive reading uses the upstream decoders synchronously, then
+  exposes decoded bytes as a non-seekable anonymous input stream. The shared
+  adapter caps decoded output at 64 MiB and rejects corruption/overflow. Tar
+  compressed creation and `--to-command` still require subprocess pipes; use
+  `tar -cf - ... | gzip > archive.tar.gz` for creation and separate decompressors
+  for larger inputs. No temporary VFS files or fork emulation are involved.
+- Image formatting can be slow on IndexedDB: upstream FAT formatting commits
+  each sector separately. Use at least 64 MiB for a conventional FAT32 image;
+  smaller images can be formatted but misidentified by cluster-count probes.
+- `sync` and `fsync` (including `fsync -d FILE`) use a backing commit barrier. The live
+  adapter waits for its pending write transactions; in-memory writes are already
+  committed. A backing without the operation fails instead of silently succeeding.
+  The optional `sync -d/-f` group stays disabled because upstream `sync -f`
+  ignores flush errors; use `fsync` for file arguments.
 - Linux devices, mount/kernel administration, process inspection, accounts,
   raw/UDP networking, and listening sockets require capabilities outside the
   current WASI host. See the exact exclusions instead of assuming that every
   missing command is impossible forever.
 - Network clients share the existing outbound IPv4 TCP bridge. `wget` is HTTP/
   FTP only; use the separately built `curl` for certificate-verified HTTPS.
+
+## Remaining exclusions after the capability audit
+
+The remaining applets require device/kernel administration, raw/UDP/listening
+networking, process supervision/signals/scheduling, ownership/accounts, terminal
+mode setters, or a general nested-shell/script execution facility. Some names
+(such as `ping` and `ifconfig`) are provided by Yore's own shell commands rather
+than BusyBox's kernel-facing implementations. `watch`, `run-parts`, and `man`
+have specific execution/content gaps recorded separately in `exclusions.json`.
+`mkswap` has no target-page-size option and produces a WASI-page-sized image that
+the shipped probes cannot identify. Upstream labels `mkfs.reiser` unfinished;
+it remains excluded pending independent filesystem validation. These are
+capability exclusions, not a claim that every command is impossible forever.

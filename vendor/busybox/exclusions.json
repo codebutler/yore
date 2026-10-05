@@ -103,14 +103,12 @@
       "PS",
       "PSTREE",
       "PWDX",
-      "RUN_PARTS",
       "SMEMCAP",
       "START_STOP_DAEMON",
       "TIME",
       "TIMEOUT",
       "TOP",
-      "UPTIME",
-      "WATCH"
+      "UPTIME"
     ]
   },
   {
@@ -155,20 +153,18 @@
       "UBIRMVOL",
       "UBIRSVOL",
       "UBIUPDATEVOL",
-      "VOLNAME",
       "WATCHDOG"
     ]
   },
   {
     "reason": "Requires daemons, cron jobs, or shell subprocess pipes not exposed to these applets.",
-    "symbols": ["CROND", "CRONTAB", "MAN", "MIM", "RUNLEVEL"]
+    "symbols": ["CROND", "CRONTAB", "RUNLEVEL"]
   },
   {
     "reason": "Requires Linux block devices, mount tables, kernel namespaces, PTYs, capabilities, IPC, or hardware ioctls.",
     "symbols": [
       "ACPID",
       "BLKDISCARD",
-      "BLKID",
       "BLOCKDEV",
       "CHRT",
       "DMESG",
@@ -177,11 +173,9 @@
       "FBSET",
       "FDFLUSH",
       "FDFORMAT",
-      "FDISK",
       "FINDFS",
       "FLOCK",
       "FREERAMDISK",
-      "FSCK_MINIX",
       "FSFREEZE",
       "FSTRIM",
       "HWCLOCK",
@@ -196,20 +190,12 @@
       "LSUSB",
       "MDEV",
       "MESG",
-      "MKDOSFS",
-      "MKE2FS",
-      "MKFS_EXT2",
-      "MKFS_MINIX",
-      "MKFS_REISER",
-      "MKFS_VFAT",
-      "MKSWAP",
       "MOUNT",
       "MOUNTPOINT",
       "NSENTER",
       "PIVOT_ROOT",
       "RDATE",
       "RDEV",
-      "READPROFILE",
       "RENICE",
       "RTCWAKE",
       "RUN_INIT",
@@ -304,11 +290,11 @@
   },
   {
     "reason": "Requires subprocess pipes, daemonization, spooler services or sendmail transport.",
-    "symbols": ["LPD", "POPMAILDIR", "REFORMIME", "SENDMAIL"]
+    "symbols": ["LPD", "POPMAILDIR", "SENDMAIL"]
   },
   {
     "reason": "Requires Linux extended filesystem ioctls.",
-    "symbols": ["CHATTR", "FSCK", "LSATTR", "TUNE2FS"]
+    "symbols": ["CHATTR", "LSATTR"]
   },
   {
     "reason": "ash is built separately as sh.wasm with the host process bridge; other interpreters lack that bridge.",
@@ -352,16 +338,7 @@
   },
   {
     "reason": "These optional paths require fork/exec or popen; streaming archive codecs remain enabled.",
-    "symbols": [
-      "FEATURE_ALLOW_EXEC",
-      "FEATURE_SEAMLESS_BZ2",
-      "FEATURE_SEAMLESS_GZ",
-      "FEATURE_SEAMLESS_LZMA",
-      "FEATURE_SEAMLESS_XZ",
-      "FEATURE_SEAMLESS_Z",
-      "FEATURE_TAR_TO_COMMAND",
-      "FEATURE_XARGS_SUPPORT_PARALLEL"
-    ]
+    "symbols": ["FEATURE_ALLOW_EXEC", "FEATURE_TAR_TO_COMMAND", "FEATURE_XARGS_SUPPORT_PARALLEL"]
   },
   {
     "reason": "Requires unsupported metadata, kernel syscalls, or signals; remaining applet functionality stays enabled.",
@@ -373,7 +350,6 @@
       "FEATURE_IPCALC_FANCY",
       "FEATURE_LS_USERNAME",
       "FEATURE_STAT_FILESYSTEM",
-      "FEATURE_SYNC_FANCY",
       "FEATURE_VI_USE_SIGNALS"
     ]
   },
@@ -399,33 +375,22 @@
     "symbols": ["FEATURE_USE_SENDFILE"]
   },
   {
-    "reason": "dpkg-deb and rpm2cpio require a forked decompressor pipe; separate streaming codecs work without it.",
-    "symbols": ["DPKG_DEB", "RPM2CPIO"]
-  },
-  {
     "reason": "resize relies on alarm/SIGALRM to time out terminal queries; those signals are unavailable.",
     "symbols": ["RESIZE"]
-  },
-  {
-    "reason": "Global sync has no WASI equivalent; fsync remains available for individual files.",
-    "symbols": ["SYNC"]
   },
   {
     "reason": "Linux hibernation resume requires /sys/power and a swap device.",
     "symbols": ["RESUME"]
   },
   {
-    "reason": "The VFS exposes file sizes and types, but not meaningful POSIX permissions, owners, timestamps, or hard-link counts.",
+    "reason": "The VFS exposes file sizes and types, but not meaningful POSIX permissions, owners, access/change timestamps, or hard-link counts.",
     "symbols": [
-      "FEATURE_FIND_MTIME",
       "FEATURE_FIND_ATIME",
       "FEATURE_FIND_CTIME",
-      "FEATURE_FIND_MMIN",
       "FEATURE_FIND_AMIN",
       "FEATURE_FIND_CMIN",
       "FEATURE_FIND_PERM",
       "FEATURE_FIND_EXECUTABLE",
-      "FEATURE_FIND_NEWER",
       "FEATURE_FIND_LINKS"
     ]
   },
@@ -448,5 +413,41 @@
   {
     "reason": "The host supplies dimensions through ioctl, not SIGWINCH or cursor-position probing.",
     "symbols": ["FEATURE_LESS_WINCH", "FEATURE_LESS_ASK_TERMINAL"]
+  },
+  {
+    "reason": "Disk images can be inspected with fdisk -l, but its write path unconditionally asks a kernel to reread the partition table. Disable writes instead of pretending that ioctl succeeds.",
+    "symbols": ["FEATURE_FDISK_WRITABLE"]
+  },
+  {
+    "reason": "mkswap uses the WASI 64 KiB memory page size with no target-page option; the resulting swap image is not recognized by the shipped probes. Yore does not activate swap devices.",
+    "symbols": ["MKSWAP"]
+  },
+  {
+    "reason": "Upstream marks mkfs.reiser experimental and in need of testing/polishing; safe image creation would require a separate filesystem-validation effort.",
+    "symbols": ["MKFS_REISER"]
+  },
+  {
+    "reason": "Requires generic system()/nested shell-command execution; the current sequential runner launches packaged WASI commands but has no nested shell interpreter.",
+    "symbols": ["WATCH"]
+  },
+  {
+    "reason": "Requires executing arbitrary filesystem programs/scripts and checking executable permissions; the runner currently resolves packaged /bin commands only.",
+    "symbols": ["RUN_PARTS"]
+  },
+  {
+    "reason": "Requires nested shell pipelines, a manual-page collection, and roff formatting tools; system()/popen and that content are not packaged.",
+    "symbols": ["MAN"]
+  },
+  {
+    "reason": "Embedded shell script requiring an in-binary ash interpreter; ash is a separate WASM package.",
+    "symbols": ["MIM"]
+  },
+  {
+    "reason": "Dispatches filesystem-specific checkers with process IDs, wait and mount-table supervision; sequential package execution does not satisfy that process model.",
+    "symbols": ["FSCK"]
+  },
+  {
+    "reason": "BusyBox 1.36.1 sync -f discards syncfs errors; keep plain sync and fsync (including fsync -d) so failed backing commits are never silently successful.",
+    "symbols": ["FEATURE_SYNC_FANCY"]
   }
 ]

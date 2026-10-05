@@ -21,6 +21,8 @@ int   pclose(FILE *);
 int   chown(const char *, uid_t, gid_t);
 int   fchown(int, uid_t, gid_t);
 int   fchdir(int);
+void  sync(void);
+int   execlp(const char *, const char *, ...);
 int   lchown(const char *, uid_t, gid_t);
 int   mknod(const char *, mode_t, dev_t);
 int   mkfifo(const char *, mode_t);

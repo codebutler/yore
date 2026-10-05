@@ -110,10 +110,37 @@ interactive `mkpasswd` alias, even though its own stdin path never asks for
 hidden password input. Enabling it separately preserved the unsupported prompt
 exclusion while adding the useful noninteractive command.
 
+The broader audit found a similar mistake in the device category. Reading an
+ISO label, recognizing a filesystem image, and formatting a regular image file
+do not require a host disk device. Failed geometry probes should lead to the
+ordinary-file fallback. Adding the declarations and shared mount-table reader
+opened those paths without pretending to provide a kernel.
+
+Testing them uncovered two real runtime issues. An applet that reused fd 3
+could overwrite libc's root directory capability; preserving and registering
+that capability kept later absolute paths working. Modification timestamps
+exposed a serializer that put fields at overlapping offsets. Correcting the
+host's stat layout made date-based file searches work too.
+
+The browser caught a performance problem that in-memory tests missed: every
+small image write copied the entire file into a JavaScript buffer. Range I/O
+now composes Blob slices, preserving untouched bytes without those copies.
+The flush commands also reach a real backing commit barrier. The optional
+`sync -f` path remains disabled because upstream ignores its flush errors;
+plain `sync` and `fsync` report failures.
+
+Compressed archives offered another shared boundary. BusyBox normally forks a
+decoder and gives its caller a pipe. We can run the same decoder synchronously
+and return a bounded input stream. Initially I made that stream seekable, which
+broke Debian archive extraction: the outer ar reader sought using compressed
+offsets inside the decoded tar. Preserving the original non-seekable contract
+fixed it. The adapter now caps output at 64 MiB; ordinary streaming pipelines
+remain the way to handle larger files. No process memory is forked.
+
 ## A broader shell, with a smaller policy
 
-The resulting binary is roughly 599 KB and provides 145 applets plus its
-multicall entry. That adds 81 command names beyond the previous BusyBox and
+The resulting binary is roughly 651 KB and provides 160 applets plus its
+multicall entry. That adds 96 command names beyond the previous BusyBox and
 uutils inventory. Existing uutils commands keep precedence where names overlap.
 
 The useful additions include file search, comparisons, archive tools,

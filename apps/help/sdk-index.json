@@ -3216,6 +3216,12 @@
           "exports": ["createGeckoController"]
         },
         {
+          "path": "sdk/lib/gecko/pickers.ts",
+          "title": "pickers",
+          "blurb": "The embedding asks for a selection; Yore's standard dialogs own the UI.",
+          "exports": ["handlePicker"]
+        },
+        {
           "path": "sdk/lib/gecko/poller.ts",
           "title": "poller",
           "blurb": "Public facade for the same location state used by the renderer's Gecko adapter.",
@@ -3677,11 +3683,30 @@
       "label": "sdk/system/dialog/internal",
       "modules": [
         {
+          "path": "sdk/system/dialog/internal/date-picker.ts",
+          "title": "date-picker",
+          "blurb": "",
+          "exports": ["dateTimeDialog"]
+        },
+        {
+          "path": "sdk/system/dialog/internal/date-value.ts",
+          "title": "date-value",
+          "blurb": "HTML date/time values use a timezone-free numeric domain.",
+          "exports": ["parseDateValue", "dateValueError", "dateString"]
+        },
+        {
+          "path": "sdk/system/dialog/internal/file-accept.ts",
+          "title": "file-accept",
+          "blurb": "",
+          "exports": ["acceptsFile"]
+        },
+        {
           "path": "sdk/system/dialog/internal/file-picker.ts",
           "title": "file-picker",
           "blurb": "The desktop's file pickers: choose a file to open, or where to save one.",
           "exports": [
             "openFileDialog",
+            "openFilesDialog",
             "saveFileDialog",
             "openFolderDialog",
             "pickPath",

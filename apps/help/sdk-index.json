@@ -421,7 +421,7 @@
         {
           "path": "sdk/system/midi.ts",
           "title": "midi",
-          "blurb": "Shared MIDI playback helpers.",
+          "blurb": "",
           "exports": ["unwrapRiffMidi", "firstNoteSec", "loadMidiFile", "startPlaybackLoop"]
         },
         {

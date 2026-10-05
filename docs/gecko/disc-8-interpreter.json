@@ -1,0 +1,208 @@
+{
+  "scenario": "webgl-first-nojit",
+  "image": {
+    "url": "https://pc-previews.eric-c6b.workers.dev/packages/gecko/8.iso",
+    "bytes": 38666240,
+    "sha256": "795a6c3614dadbe658291972b2445ea4a79ce768554e570aa8732830127c2ad3"
+  },
+  "version": 8,
+  "checks": [
+    {
+      "name": "HTTP fetch through Surf TCP transport",
+      "ok": true,
+      "detail": {
+        "characters": 32770,
+        "marker": "Surf caf\u00e9 \ud83c\udf0a",
+        "ok": true,
+        "pending": false
+      }
+    },
+    {
+      "name": "webgl",
+      "ok": false,
+      "detail": "Error: GL errors: [{\"name\":\"context creation\",\"errors\":[]},{\"name\":\"shader setup\",\"errors\":[]},{\"name\":\"vertex setup\",\"errors\":[]},{\"name\":\"draw\",\"errors\":[]},{\"name\":\"readback\",\"errors\":[]},{\"name\":\"texture framebuffer\",\"errors\":[1280]}]"
+    },
+    {
+      "name": "webgl2",
+      "ok": false,
+      "detail": "Error: context creation returned null"
+    },
+    {
+      "name": "JavaScript hot loops and recursion",
+      "ok": true,
+      "detail": {
+        "result": 5999700000,
+        "scriptMs": 54
+      }
+    },
+    {
+      "name": "webgl displayed color",
+      "ok": false,
+      "detail": [
+        0,
+        64,
+        255,
+        255
+      ]
+    },
+    {
+      "name": "webgl2 displayed color",
+      "ok": false,
+      "detail": [
+        16,
+        32,
+        53,
+        255
+      ]
+    },
+    {
+      "name": "window resize reaches Gecko",
+      "ok": true,
+      "detail": {
+        "before": {
+          "height": 440,
+          "width": 589
+        },
+        "after": {
+          "height": 530,
+          "width": 709
+        }
+      }
+    },
+    {
+      "name": "keyboard and form submission",
+      "ok": true,
+      "detail": [
+        {
+          "name": "submit",
+          "value": "Surf42"
+        }
+      ]
+    },
+    {
+      "name": "select control",
+      "ok": true,
+      "detail": "Second"
+    },
+    {
+      "name": "wheel scrolling",
+      "ok": true,
+      "detail": {
+        "before": 57,
+        "after": 457
+      }
+    },
+    {
+      "name": "wheel scroll back to top",
+      "ok": true
+    },
+    {
+      "name": "link navigation",
+      "ok": true,
+      "detail": "http://local.buzz.internal/Home/Documents/gecko-next.html"
+    },
+    {
+      "name": "history navigation",
+      "ok": false,
+      "detail": "Error: Timed out waiting for (async()=>JSON.parse(await geckoProbeEngine.evalChrome(\"JSON.stringify(document.title.startsWith('Gecko probe '))\")))()"
+    },
+    {
+      "name": "host alert dialog",
+      "ok": false,
+      "detail": "No host UI or callback observed"
+    },
+    {
+      "name": "host prompt dialog",
+      "ok": false,
+      "detail": "No host UI or callback observed"
+    },
+    {
+      "name": "host context menu",
+      "ok": false,
+      "detail": "No host UI or callback observed"
+    },
+    {
+      "name": "target blank opens a Surf window",
+      "ok": false
+    }
+  ],
+  "errors": [
+    "webgl",
+    "webgl2",
+    "webgl displayed color",
+    "webgl2 displayed color",
+    "history navigation",
+    "host alert dialog",
+    "host prompt dialog",
+    "host context menu",
+    "target blank opens a Surf window"
+  ],
+  "initMs": 769.2449998855591,
+  "firstSurfaceMs": 3158.6349999904633,
+  "guest": {
+    "checks": [
+      {
+        "error": "Error: GL errors: [{\"name\":\"context creation\",\"errors\":[]},{\"name\":\"shader setup\",\"errors\":[]},{\"name\":\"vertex setup\",\"errors\":[]},{\"name\":\"draw\",\"errors\":[]},{\"name\":\"readback\",\"errors\":[]},{\"name\":\"texture framebuffer\",\"errors\":[1280]}]",
+        "name": "webgl",
+        "ok": false
+      },
+      {
+        "error": "Error: context creation returned null",
+        "name": "webgl2",
+        "ok": false
+      },
+      {
+        "detail": {
+          "result": 5999700000,
+          "scriptMs": 54
+        },
+        "name": "JavaScript hot loops and recursion",
+        "ok": true
+      }
+    ],
+    "errors": [
+      "webgl: Error: GL errors: [{\"name\":\"context creation\",\"errors\":[]},{\"name\":\"shader setup\",\"errors\":[]},{\"name\":\"vertex setup\",\"errors\":[]},{\"name\":\"draw\",\"errors\":[]},{\"name\":\"readback\",\"errors\":[]},{\"name\":\"texture framebuffer\",\"errors\":[1280]}]",
+      "webgl2: Error: context creation returned null"
+    ],
+    "interactions": [],
+    "network": {
+      "characters": 32770,
+      "marker": "Surf caf\u00e9 \ud83c\udf0a",
+      "ok": true,
+      "pending": false
+    },
+    "timing": {
+      "scriptMs": 54
+    }
+  },
+  "finalTitle": "Gecko probe FAIL",
+  "wheels": [
+    {
+      "mode": 0,
+      "x": 0,
+      "y": 400
+    },
+    {
+      "mode": 0,
+      "x": 0,
+      "y": -400
+    },
+    {
+      "mode": 0,
+      "x": 0,
+      "y": -400
+    }
+  ],
+  "historyBeforeBack": {
+    "href": "http://local.buzz.internal/Home/Documents/gecko-next.html",
+    "length": 1
+  },
+  "callbacks": [],
+  "environment": {
+    "host": "Chrome for Testing 154 on macOS ARM64",
+    "driver": "agent-browser 0.36.0",
+    "engineMode": "GPU",
+    "jit": "disabled",
+    "notes": "Surface timing starts with engine initialization, excludes disc installation, and includes probe overhead."
+  }
+}

@@ -124,6 +124,7 @@ Pinned to Node 22 (have ambient-node `run:` steps):
 - `e2e.yml` — runs `node scripts/e2e/*.mjs` (Playwright system e2e: disc
   install, Atlas streaming edition, Machines guest-services)
 - `deploy-preview-worker.yml` — `bunx wrangler deploy`
+- `gecko-disc.yml`, `gecko-promote.yml` — provenance validation, candidate packaging, and serialized promotion/rollback
 - `omnia-disc.yml` — `bunx wrangler r2 object put` + several `node -e` steps
 - `atlas-data-disc.yml` — `bunx wrangler r2 object put` + a `node -e` pointer step
 - `atlas-terrain-disc.yml` — `bunx wrangler r2 object put` + a `node -e` pointer step

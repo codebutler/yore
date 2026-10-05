@@ -1,0 +1,54 @@
+sdk/gui/internal/text-editing-bidi.test.ts
+  s_a6fa0e0a38c9d4::t_95d38eb5e18e32 20,28-35
+sdk/gui/internal/text-editing.ts
+  s_a6fa0e0a38c9d4::t_fad4b88b20e207 358
+  s_a6fa0e0a38c9d4::t_86e14254570c20 372,374,382-386
+blog/2026-10-05-one-editor-two-hosts.md
+  s_a6fa0e0a38c9d4::t_2f2ca83f833f24 449-452
+  s_a6fa0e0a38c9d4::t_c4dda45e1a7ed2 453-456
+  s_a6fa0e0a38c9d4::t_1f5dc00bcd3cfe 457-463
+sdk/gui/internal/editor-bidi.ts
+  s_a6fa0e0a38c9d4::t_df50878ec145ac 51-60
+  s_a6fa0e0a38c9d4::t_fad4b88b20e207 50
+sdk/gui/internal/editor-bidi-task.ts
+  s_a6fa0e0a38c9d4::t_a8dbd0681ad1c1 13
+  s_a6fa0e0a38c9d4::t_86e14254570c20 9-12,14-15,27-30,48
+  s_a6fa0e0a38c9d4::t_ea1fcd3d5f63d0 16-26,31-47
+docs/native-text-editing.md
+  s_a6fa0e0a38c9d4::t_f0d764f54bb50a 3392-3397
+  s_a6fa0e0a38c9d4::t_2f2ca83f833f24 3355,3357-3358
+  s_a6fa0e0a38c9d4::t_c4dda45e1a7ed2 3356,3360
+  s_a6fa0e0a38c9d4::t_c68b83a58f9d59 3359,3361-3391
+sdk/gui/internal/editor-bidi-contract.ts
+  s_a6fa0e0a38c9d4::t_fad4b88b20e207 17-18
+  s_a6fa0e0a38c9d4::t_df50878ec145ac 14-15
+sdk/gui/internal/editor-bidi-worker.ts
+  s_a6fa0e0a38c9d4::t_df50878ec145ac 11-19
+sdk/gui/internal/editor-bidi-task.test.ts
+  s_a6fa0e0a38c9d4::t_95d38eb5e18e32 187-201,205-231
+  s_a6fa0e0a38c9d4::t_bb5a553b0b02c5 202-204
+docs/repros/editor-long-line-navigation.mjs
+  s_a6fa0e0a38c9d4::t_5ada3381f51953 1-6,25-64,73-89,95-100,102-103
+  s_a6fa0e0a38c9d4::t_58a982d40c09ef 22-24,101
+  s_a6fa0e0a38c9d4::t_3b2d6c2603b85b 7-21,65-72,90-94
+sdk/platform/renderer/dom/code-editor.ts
+  s_a6fa0e0a38c9d4::t_7509daac756c43 1106
+  s_a6fa0e0a38c9d4::t_044cfe8942f828 1116-1118,1125-1142
+  s_a6fa0e0a38c9d4::t_ea1fcd3d5f63d0 63,1111-1114,1119,1199,1238-1239,1261,1265-1276,1278,1280-1287,1291,2044
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2c4b2186587d0313261bddb22074da8e99f1a50e",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

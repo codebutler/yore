@@ -75,3 +75,43 @@ promotion; the candidate pointer identifies the tested bytes.
 The verified run passed all 93 document-comparison checks and all 55 checks in
 the WebGL-first Gecko regression. Repository lint, formatting, and typecheck
 passed; the isolated test suite passed 6,528 tests with 31 skipped.
+
+## HTTP addresses and the socket bridge
+
+The HTTP proxy is implemented by `sdk/system/web/internal/proxy.ts`. Full
+key-bearing names under `yore.internal` select a publisher, and IPv6 addresses
+identify YoreNet nodes directly. The virtual TCP stack already supports both.
+The shipped `616ead7` Gecko image can render those DNS names, but literal IPv6
+navigation fails before the host transport receives a connection attempt.
+Its WasmFS bridge accepts IPv6 sockets while decoding every destination as IPv4;
+the embedding also retains an obsolete IPv6-disable preference from SOCKFS.
+
+`scripts/e2e/surf-ipv6-probe.mjs` checks raw IPv6 HTTP first, then renders the
+same publisher document through named, key-only, and literal IPv6 URLs. It
+checks the original HTTP origin, publisher identity, Wren query output,
+Markdown table, bundled fonts, relative navigation, and GET submission.
+
+```sh
+node scripts/e2e/surf-ipv6-probe.mjs \
+  http://127.0.0.1:8845 /tmp/candidate.json /tmp/ipv6-probe
+YORE_PROBE_PEERS=1 node scripts/e2e/surf-ipv6-probe.mjs \
+  http://127.0.0.1:8845 /tmp/candidate.json /tmp/ipv6-peer-probe
+```
+
+The second command publishes from an independent browser profile and confirms
+the reader has no local fixture. Both modes skip connectivity preflight with
+`mocknet=1`; the peer mode still uses actual relay discovery, WebRTC and virtual
+TCP. No HTTP response is mocked. This is not a cross-NAT test. The optional
+`GECKO_PROBE_ISO_URL` serves the exact hash-verified candidate from a local URL.
+
+Short friendly HTTP hostnames are a separate known gap: name resolution reaches
+the target IPv6 node, but the proxy does not select its page from that Host
+header and returns the directory. This socket fix does not change proxy routing.
+
+
+The shipped-image baseline passes 9 checks locally and 10 with an independent
+publisher; both runs fail only literal IPv6 rendering. See the
+[local report](./candidate-616ead7-ipv6.json) and
+[two-peer report](./candidate-616ead7-ipv6-peers.json). Test identities and network
+addresses are omitted from the published reports. These establish the regression
+before rebuilding the engine; they are not candidate passes.

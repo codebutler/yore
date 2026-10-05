@@ -463,3 +463,32 @@ discovery before Gecko started, and one browser tab became unresponsive during
 an upgrade check; the clean installed-disc control passed. Those limits remain
 in the release evidence. The verified image is now on the live channel, with
 the previous image retained for rollback.
+
+## The address that disappeared at the socket boundary
+
+YoreNet's HTTP gateway could already serve a page at its IPv6 address. A raw
+virtual TCP connection returned the complete document, including the publisher's
+identity marker. Surf could render that same page through a full key-bearing DNS
+name, but entering the bracketed IPv6 URL produced an empty page. The host
+transport never received a connection attempt.
+
+The embedding had two different ideas about IPv6. An old preference disabled it
+because the former SOCKFS WebSocket URL parser could not handle colons. Its
+replacement, the WasmFS socket backend, accepted `AF_INET6` sockets but cast every
+connection address to `sockaddr_in`. Accepting a family at `socket()` did not
+mean its addresses survived `connect()`.
+
+The bridge now stores the complete socket address and passes a textual host to
+JavaScript during the synchronous proxy call. Socket queries retain the original
+family; IPv4-mapped IPv6 addresses become IPv4 only at the transport boundary,
+where Emscripten's synthetic DNS map can recover the original hostname. Address
+replies also respect the caller's buffer capacity. Scoped interface addresses
+are rejected explicitly because neither transport exposes interface selection.
+
+A small WebAssembly program tests the actual patched WasmFS syscalls from a
+pthread. Its test transport echoes the host it received, so the assertion checks
+what crossed the native-to-JavaScript boundary. Literal IPv4, literal IPv6,
+mapped IPv4, and hostname lookup through both families passed. The Surf probe
+also reproduced the old image's failure while its DNS, relative-link, form, and
+font checks passed. The full rebuilt engine still needs that same browser check
+before the new image can replace the live one.

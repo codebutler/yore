@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { PNG } from "pngjs";
 
 /** Real-engine checks shared by each GL/JIT case; baseline mode captures old defaults. */
 export async function probeTheme({
@@ -76,6 +77,12 @@ export async function probeTheme({
       ),
       8000,
     );
+  const pinkPixels = (pixels) => {
+    let count = 0;
+    for (let i = 0; i < pixels.length; i += 4)
+      if (pixels[i] === 255 && pixels[i + 1] === 230 && pixels[i + 2] === 240) count++;
+    return count;
+  };
   const blue = palette("light", "blue");
   await waitColor(blue.foreground);
   const initial = guest(styles);
@@ -134,6 +141,10 @@ export async function probeTheme({
       current.authored,
     );
     command(["screenshot", join(out, `${scenario}-forms-${mode}-${accent}.png`)]);
+    const pixels = PNG.sync.read(
+      readFileSync(join(out, `${scenario}-forms-${mode}-${accent}.png`)),
+    ).data;
+    check(`${mode} ${accent} keeps the authored input painted`, pinkPixels(pixels) > 1000);
   }
   // A live popup has its own privileged document. Its pixels must change while
   // remaining open, and keyboard commit must still reach the original select.
@@ -149,6 +160,13 @@ export async function probeTheme({
   })()`;
   clickGuest("#choice");
   const popup = await until(popupPixels, 8000);
+  const optionPixels = evaluate(`(()=>{
+    const c=[...document.querySelectorAll('body > div > canvas[tabindex="-1"]')].find(c=>c.clientWidth && c.clientHeight);
+    const p=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+    let pink=0; for(let i=0;i<p.length;i+=4) if(p[i]===255&&p[i+1]===230&&p[i+2]===240) pink++;
+    return pink;
+  })()`);
+  check("native dropdown preserves author-styled option pixels", optionPixels > 100, optionPixels);
   command(["screenshot", join(out, `${scenario}-forms-popup-purple.png`)]);
   evaluate("document.documentElement.setAttribute('data-accent','green'); true");
   await waitColor(palette("dark", "green").foreground);

@@ -52,7 +52,9 @@ ${buttons} { appearance: none; border: 1px solid ${border}; border-radius: 0; pa
 :is(input, textarea)[readonly] { background-color: ${color("window")}; }
 input::placeholder, textarea::placeholder { color: ${color("foreground", 0.5)}; opacity: 1; }
 select { font-size: 14px; line-height: 18px; padding: 3px 24px 3px 6px; }
-select:not([multiple]):not([size]), select[size="1"]:not([multiple]) { background-image: ${icon("M4 6l4 4 4-4")}; background-repeat: no-repeat; background-size: 16px 16px; background-position: right 4px center; }
+/* A select background image disables Mozilla's author option styling. Keep
+   the arrow on its native picker icon, independently of the select background. */
+select::picker-icon { appearance: none; content: ""; width: 16px; height: 16px; background: ${icon("M4 6l4 4 4-4")} center / 16px 16px no-repeat; }
 select:is([multiple], [size]:not([size="1"])) { padding: 2px; }
 select:-moz-select-list-box { appearance: none; background-color: ${input}; color: ${fg}; }
 option:checked { background-color: ${color("accent", 0.18)}; color: ${fg}; }
@@ -75,8 +77,9 @@ input[type="color"] { appearance: none; border: 1px solid ${border}; border-radi
     // Mozilla's select actor still supplies page-authored option fonts/colors.
     // These chrome defaults (and selection colors) also update an open popup.
     popupCss: `
+@font-face { font-family: "${CORE_FONT_FACES.vt323.family}"; src: url("data:font/woff2;base64,${fontData}") format("woff2"); }
 :root { color-scheme: ${mode}; }
-menulist > menupopup { --panel-background-color: ${color("window")}; --panel-text-color: ${fg}; --panel-border-color: ${color("accent", 0.55)}; --panel-border-radius: 0px; --panel-padding: 2px 0; --panel-box-shadow: 2px 2px ${color("accent", 0.2)}; --panel-box-shadow-margin: 2px; appearance: none; font: 14px/18px ${font}; color: var(--panel-text-color); }
+#ContentSelectDropdownPopup { --panel-background-color: ${color("window")}; --panel-text-color: ${fg}; --panel-border-color: ${color("accent", 0.55)}; --panel-border-radius: 0px; --panel-padding: 2px 0; --panel-box-shadow: 2px 2px ${color("accent", 0.2)}; --panel-box-shadow-margin: 2px; appearance: none; font-family: ${font}; font-size: 14px; line-height: 18px; color: var(--panel-text-color); }
 menuitem, menucaption { appearance: none; border-radius: 0; padding: 3px 8px; min-height: 24px; }
 menuitem[_moz-menuactive="true"] { background-color: ${color("accent", 0.18)}; color: ${fg}; }
 menuitem[disabled="true"] { color: ${fg}; opacity: .4; }

@@ -1,0 +1,62 @@
+apps/terminal/terminal-window.ts
+  s_0e7776ef26edf7::t_325376a56c14fa 52,354-358
+sdk/system/kernel/internal/wasi/coreutils.ts
+  s_0e7776ef26edf7::t_325376a56c14fa 37-38,124-129
+  s_0e7776ef26edf7::t_456ae8ff5872af 11
+  s_0e7776ef26edf7::t_ed4aa84ac6a79c 130
+sdk/system/kernel/internal/wasi/viu-wasi.test.ts
+  s_0e7776ef26edf7::t_622c60c6d7f506 37
+  s_0e7776ef26edf7::t_325376a56c14fa 1-6,10-12,14-15,28-29,36,40,44,54-58,64-67,72-76,78-82,85-88,108-109,116-119,121-124
+  s_0e7776ef26edf7::t_4b6258b7b215bc 7-9,13,16-27,30-35,38-39,41-43,45-53,59-63,68-69,77,83-84,89-107,110-115,120
+  s_0e7776ef26edf7::t_8416346ba643b2 70-71
+blog/2026-10-05-images-in-the-shell.md
+  s_0e7776ef26edf7::t_c891925fe7657b 1-77
+sdk/lib/sh/internal/ash/sh-session.ts
+  s_0e7776ef26edf7::t_325376a56c14fa 20,210
+  s_0e7776ef26edf7::t_4b6258b7b215bc 221-225
+  s_0e7776ef26edf7::t_82f7731dfc53b3 262-271
+  s_0e7776ef26edf7::t_cfd1abb6ee2dac 1231,1417
+scripts/e2e/terminal-images.js
+  s_0e7776ef26edf7::t_82f7731dfc53b3 18-21,90-93
+  s_0e7776ef26edf7::t_4b6258b7b215bc 10-15,24-88,94-122
+  s_0e7776ef26edf7::t_82f86ccda629a7 1-9,16-17,22-23,89,123
+apps/terminal/session.ts
+  s_0e7776ef26edf7::t_a6791c2b9c285f 45,47-48
+  s_0e7776ef26edf7::t_325376a56c14fa 15,112
+  s_0e7776ef26edf7::t_4b6258b7b215bc 89-93
+.claude/rules/terminal.md
+  s_0e7776ef26edf7::t_456ae8ff5872af 10,25-29
+  s_0e7776ef26edf7::t_51b1c42cff74b4 30
+docs/terminal.md
+  s_0e7776ef26edf7::t_82f7731dfc53b3 2591-2629
+vendor/viu/LICENSE
+  s_0e7776ef26edf7::t_61ca4ef0b1f34c 1-21
+vendor/viu/README.md
+  s_0e7776ef26edf7::t_9b393822843d12 1-53
+vendor/viu/SOURCE.md
+  s_0e7776ef26edf7::t_8eddcd022279b9 1-18
+vendor/viu/THIRD-PARTY-LICENSES.txt
+  s_0e7776ef26edf7::t_ef78767f5a1861 1-11433
+vendor/viu/applets.json
+  s_0e7776ef26edf7::t_2ee53fefd6f6d5 1
+vendor/viu/build.sh
+  s_0e7776ef26edf7::t_fc53a80718e1b4 1-63
+vendor/viu/notices.py
+  s_0e7776ef26edf7::t_ce70a0c0dbebdf 1-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "20abf1dff81e3bf2f18d6dfda456b8f304edeef7",
+  "prompts": {},
+  "sessions": {
+    "s_0e7776ef26edf7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a10c1f-9709-73b1-944e-89964b4b6611",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

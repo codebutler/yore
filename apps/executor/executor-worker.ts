@@ -41,7 +41,7 @@ import { installExecutorWorkerHost } from "../../sdk/platform/vendors/executor-w
 //   ←  { type:"scrap-put", text }   guest copied TEXT
 //   ←  { type:"exit" }              guest OS exited itself (ExitToShell)
 //   ←  { type:"quit-done" }         teardown finished
-//   ←  { type:"err"|"log", text }
+//   ←  { type:"err"|"log"|"stderr", text }
 
 const executorHost = installExecutorWorkerHost();
 
@@ -232,8 +232,11 @@ async function boot(msg) {
         });
       },
     ],
-    print: (t) => console.log("[executor]", t),
-    printErr: (t) => console.warn("[executor]", t),
+    // Forward engine output through the same page-visible channel as worker
+    // failures. Nested pthread console output is not visible to every browser
+    // debugger; in particular that used to hide YORE_MACTCP_DEBUG traces.
+    print: (text) => self.postMessage({ type: "log", text }),
+    printErr: (text) => self.postMessage({ type: "stderr", text }),
     // Mac Scrap ↔ Yore clipboard bridge (#659). The SDL2 vdriver's putScrap/
     // getScrap call these via MAIN_THREAD_EM_ASM — on THIS thread now. Put
     // posts to the page (async is fine); Get must return synchronously, so it

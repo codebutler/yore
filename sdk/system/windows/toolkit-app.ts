@@ -214,6 +214,12 @@ export function onWindowClose(win: Window, fn: (win: Window) => void): void {
     fn(win);
   });
   closeWired.set(win, { off, fn });
+  // Owners may dispose a mirror directly when its guest window disappears.
+  // That path never emits BEFORE_CLOSE; don't retain it through the bus.
+  win.own(() => {
+    off();
+    closeWired.delete(win);
+  });
 }
 
 /** Subscribe to semantic close events for every mounted window of one app. */

@@ -203,3 +203,19 @@ without recording any terminal text.
 The lesson was in that stale comment: removing a render loop means auditing
 everything that used to rely on it. Cursor blink can hide a missed invalidation
 just well enough to make a broken interaction look merely slow.
+
+
+## The scrollbar that returned for one paint
+
+Opening Find briefly brought back Ghostty's own scroll indicator beside the
+shared Yore scrollbar. The app already passed `scrollbar: false`. Two less
+frequent render paths—resizing and changing fonts—omitted the opacity argument,
+so the canvas renderer used its default of fully visible. Opening the Find bar
+changes the terminal's height and exposed the resize path.
+
+The fix belongs in the generic bridge: those two calls now honor the same
+visibility setting as ordinary rendering. The regression test inspects the
+canvas immediately after resizing, before a later frame can conceal the flash.
+It also enables the built-in indicator as a control, proving the check can see
+it. Waiting for a settled screenshot would have missed the timing that made
+this bug visible.

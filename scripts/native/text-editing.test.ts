@@ -946,6 +946,36 @@ gpuTest(
         lineKey("v");
         expect(clipboardReads).toBe(1);
         expect(editor.getValue()).toContain("clipboard sentinel");
+        editor.doc("read only source").readOnly(true);
+        await tick();
+        lineKey("a");
+        const writes: string[] = [];
+        const write = spyOn(host.window, "writeClipboardText").mockImplementation((text) => {
+          writes.push(text);
+          return true;
+        });
+        try {
+          lineKey("x");
+          lineKey("v");
+          expect(clipboardReads).toBe(1);
+          expect(writes).toEqual([]);
+          expect(editor.getValue()).toBe("read only source");
+          lineKey("c");
+          expect(writes).toEqual(["read only source"]);
+          editor.openSearch();
+          lineKey("a");
+          lineKey("v");
+          expect(clipboardReads).toBe(2);
+          expect(activeTree.editor(editor.id).apply({ type: "read" }).search.query.text).toBe(
+            "clipboard sentinel",
+          );
+          expect(editor.getValue()).toBe("read only source");
+          lineKey("Escape", modifiers);
+        } finally {
+          write.mockRestore();
+          editor.readOnly(false);
+          await tick();
+        }
       } finally {
         clipboard.mockRestore();
       }

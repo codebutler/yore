@@ -4541,6 +4541,9 @@ export class SkiaWidgetRenderer
         const host = tree.target.editingHost;
         if (!host) throw new Error("Editing clipboard requires a host clipboard service");
         editor.dispatchInput(() => {
+          const view = editor.apply({ type: "read" });
+          // Search/line fields remain editable in a read-only document.
+          if (key !== "c" && editor.readOnly && !view.search.field && !view.goToLine) return;
           if (key === "v") {
             const text = host.readClipboard();
             if (text !== null) editor.apply({ type: "text", text, label: "Paste" });

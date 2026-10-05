@@ -39,7 +39,7 @@ HTML, JSON or Wren; other extensions use plain text.
 | Local multiple carets and rectangular selections | Partial | Existing browser enables both; normalize overlaps, edit all ranges atomically, restore selections on undo |
 | Indentation and structural typing | Partial | Tab/Shift-Tab, Escape then Tab focus escape, indentation on input, bracket matching and closing |
 | Undo/redo and named history | Partial | Group typing, bound memory, preserve selections, one transaction for apply-edits, redo invalidation and history menu parity |
-| OS clipboard | Partial | Copy/cut/paste Unicode and multiline text, selected ranges, read-only behavior and unchanged state on service failure |
+| OS clipboard | Partial | Actual SDL/macOS copy/cut/paste preserves Unicode, CRLF and tabs; undo and read-only paths verified. Physical/inter-application acceptance remains open |
 | IME/composition and dead keys | Partial | Provisional text stays out of document/save/history; commit once; cancel, focus loss, replacement and candidate position |
 | Keyboard/text-event arbitration | Partial | No duplicated text; shortcuts do not suppress committed IME input |
 | Read-only and focus ownership | Partial | Keyboard, pointer, commands, paste and remote trust transitions; no input to stale/inactive/modal-blocked targets |
@@ -3598,3 +3598,34 @@ The real browser textarea was checked after changing the live widget label to
 both the default name and the changed authored name; its suite passes 2,227
 assertions. This establishes naming parity for the focused editing service, not
 complete tree discovery or a physical VoiceOver journey.
+
+## Actual macOS clipboard path
+
+`text-clipboard.test.ts` is an explicit opt-in native Metal/SDL test using the
+real system clipboard rather than a substituted service. It drives editor
+shortcuts programmatically and verifies Unicode/combining marks/emoji/RTL,
+CRLF, tabs, copy without mutation, cut/paste, undo and read-only rejection. The
+AppKit test helper snapshots every advertised pasteboard item's data before
+editing and restores only while the pasteboard change count remains owned by
+the test. A later external clipboard change is left untouched and reported as
+a failed restoration assertion. Clipboard contents are never logged.
+
+Run separately with the documented native library/profile variables plus
+`YORE_NATIVE_CLIPBOARD_TESTS=1`. Without the opt-in this test is conditionally
+skipped; it is not included in the package's explicit native test list. It
+proves the SDL/macOS clipboard and editor integration, not physical keyboard
+input, inter-application paste UX, clipboard-manager behavior or rich formats.
+
+The first restoration audit exposed a test-side ownership mistake: read-only
+Cut still copied text, and its write was misclassified as external, leaving
+the fixture on the clipboard. Prior clipboard content from that run could not
+be recovered. The test now flushes the authored read-only state, checks the
+pasteboard change count, and accounts for synchronous shortcut writes even if
+that assertion fails. Native read-only document Cut/Paste now return before
+calling clipboard services; search and go-to-line fields remain editable.
+
+Read-only regression validation also uses a controlled native clipboard service:
+Cut/Paste on the document perform zero service calls, Copy remains available,
+and the search field accepts Paste while the document stays unchanged. The
+complete native editor suite passes 247 assertions. This separates effective
+field editability from the document's read-only flag.

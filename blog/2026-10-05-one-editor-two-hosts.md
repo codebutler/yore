@@ -545,3 +545,19 @@ while native read a shared label that was empty. Moving the default into the
 widget and projecting authored semantics onto the actual browser textarea
 aligns both hosts. An AppKit selector probe checks the default and a live name
 change; it cannot substitute for listening to VoiceOver navigate the desktop.
+
+
+Controlled clipboard services established ordering, but they could not prove
+that SDL and macOS actually exchange the editor's Unicode text. An opt-in
+native test now covers that path through real copy/cut/paste commands. Its
+helper preserves all advertised pasteboard formats and refuses to overwrite
+a later external clipboard change. The test exercises Unicode, CRLF, tabs,
+undo and read-only behavior without claiming physical keyboard acceptance.
+
+
+The first preservation check had a mistake of its own: a read-only Cut wrote
+the fixture again, and the helper treated that write as external, leaving test
+text on the clipboard. The prior contents could not be recovered. The revised
+test accounts for its synchronous writes before asserting that read-only
+shortcuts leave the pasteboard unchanged. The host fix blocks document
+Cut/Paste before clipboard access, while allowing Copy and editing in search.

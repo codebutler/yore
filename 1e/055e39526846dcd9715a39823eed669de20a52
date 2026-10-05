@@ -1,0 +1,123 @@
+.gitignore
+  s_556a238fcd6197::t_e4a34ac5b82cfe 115-117
+apps/amp/backend-hybrid.ts
+  s_556a238fcd6197::t_fe0e6a8f2bf609 1,246-262,266,285,289-299,303,308-323,345
+apps/amp/backend-soundfont.ts
+  s_556a238fcd6197::t_ae1ff31197d5c3 14,211,231-232
+apps/amp/backend-task.ts
+  s_556a238fcd6197::t_a2fbb5f862a0a7 1-61
+apps/amp/backend-worker.test.ts
+  s_a6fa0e0a38c9d4::t_81127864719277 1-90
+apps/amp/backend.ts
+  s_556a238fcd6197::t_bfce2aa5b25740 1-2,25,27-28,42-195,197-198,206
+apps/amp/index.ts
+  s_556a238fcd6197::t_cc204f9a77f183 143,190-202,207-215,256-265,267,269,271-274,276-278,281-283,285-321,381-384,454-461,952,971-973,975-979
+apps/amp/sequencer.ts
+  s_a6fa0e0a38c9d4::t_e2fdf0722a3c02 17-18,61,145-147,160,167,169-175,227-229,234-235,251,254,267,271,304,319-320,322-325
+blog/2026-10-05-amp-keeps-its-synths.md
+  s_556a238fcd6197::t_1849cab3a34805 1-103
+docs/native-audio-files.md
+  s_556a238fcd6197::t_9d65aa50614b77 63-65,71
+docs/native-desktop-manual.md
+  s_556a238fcd6197::t_e2f8e32e067222 103-106
+docs/native-midi.md
+  s_556a238fcd6197::t_30d4d2e9697a35 1-102
+scripts/check-audio-core.mjs
+  s_556a238fcd6197::t_bfee15a3430c2a 1-33
+scripts/native/desktop.ts
+  s_6e03fa3fb4523e::t_701824682d7b17 649-685
+scripts/native/midi.test.ts
+  s_a6fa0e0a38c9d4::t_7a042f0b74c8a4 1-123
+scripts/typecheck.mjs
+  s_556a238fcd6197::t_4595d7080b8470 75
+sdk/platform/audio-assets.test.ts
+  s_556a238fcd6197::t_61a6400140dc3e 1-33
+sdk/platform/audio-assets.ts
+  s_556a238fcd6197::t_a3a106713d5f69 1-17
+sdk/platform/audio-task.ts
+  s_556a238fcd6197::t_a0e9a3fa45eed2 1-28
+sdk/platform/audio.ts
+  s_6e03fa3fb4523e::t_4052b0de5f06e2 48-60
+sdk/platform/native/audio/assets.ts
+  s_556a238fcd6197::t_d85ef267a1f95c 1-20
+sdk/platform/native/audio/core-boundary.test.ts
+  s_556a238fcd6197::t_d11c08c8f7e3ac 1-14
+sdk/platform/native/audio/graph-worker.ts
+  s_556a238fcd6197::t_4945ac90b8d324 1-201
+sdk/platform/native/audio/task-fixture.ts
+  s_556a238fcd6197::t_3a9cca3063db67 1-33
+sdk/platform/native/audio/tasks.test.ts
+  s_556a238fcd6197::t_0f95224f9d24c9 1-187
+sdk/platform/native/audio/tasks.ts
+  s_556a238fcd6197::t_1d1677c1f1086b 1-172
+sdk/platform/vendors/fluid-synth.ts
+  s_556a238fcd6197::t_2b2fd448265bb3 1,78,90,94-96,102-117
+sdk/platform/vendors/midi-parser.ts
+  s_556a238fcd6197::t_18e927af5d3181 1,43-47
+sdk/platform/vendors/runtime-bundle.ts
+  s_6e03fa3fb4523e::t_2ce70492b0cd74 5-12,16
+sdk/platform/vendors/sample-loader.ts
+  s_6e03fa3fb4523e::t_1e68e1b764484b 1-14
+sdk/system/audio.ts
+  s_6e03fa3fb4523e::t_58564f6d9d4414 98-105
+sdk/system/midi.ts
+  s_556a238fcd6197::t_a98af47452bac3 1,21,60-61
+vendor/web-audio-core/LICENSE
+  s_556a238fcd6197::t_0d5090da6f2175 1-312
+vendor/web-audio-core/SOURCE.md
+  s_556a238fcd6197::t_686c85dc686701 1-63
+vendor/web-audio-core/audio-effect.LICENSE
+  s_556a238fcd6197::t_520eb7c0d5bc3b 1-15
+vendor/web-audio-core/build.ts
+  s_556a238fcd6197::t_278667b2b7b158 1-86
+vendor/web-audio-core/bun.lock
+  s_556a238fcd6197::t_5f54308a4a5a83 1-119
+vendor/web-audio-core/entry.mjs
+  s_556a238fcd6197::t_0791e6c7ac319e 1-3
+vendor/web-audio-core/host.mjs
+  s_556a238fcd6197::t_4b58e9efdb6877 1-11
+vendor/web-audio-core/manifest.json
+  s_556a238fcd6197::t_337e5ac5523b44 1-23
+vendor/web-audio-core/package.json
+  s_556a238fcd6197::t_2468640d4afc55 1-10
+vendor/web-audio-core/patches/web-audio-api@1.5.6.patch
+  s_a6fa0e0a38c9d4::t_e8081be81b9fb9 1-32
+vendor/web-audio-core/periodic-function.LICENSE
+  s_556a238fcd6197::t_771aae9e3a8fe6 1-24
+vendor/web-audio-core/resample.LICENSE
+  s_a6fa0e0a38c9d4::t_8af969174c9a75 1-40
+vendor/web-audio-core/web-audio-core.mjs
+  s_556a238fcd6197::t_fbc64a8b7ab5bd 1-5786
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1e055e39526846dcd9715a39823eed669de20a52",
+  "prompts": {},
+  "sessions": {
+    "s_556a238fcd6197": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0f4e4-955a-7682-826e-56de0f0ec6e6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

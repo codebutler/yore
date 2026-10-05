@@ -1,0 +1,69 @@
+apps/executor/executor-window.ts
+  s_c5b509402e555f::t_743fd403c92185 512
+  s_c5b509402e555f::t_ead4421ec729fe 132,639-640
+  s_c5b509402e555f::t_4d7325a609b4e1 641
+apps/executor/wallops-package.test.ts
+  s_c5b509402e555f::t_5bf8321c56727d 3-5,16-18,20-22,24-36
+  s_c5b509402e555f::t_a1e2cd0a7609f4 19
+  s_c5b509402e555f::t_4aab61e3ba384b 23,37
+blog/2026-10-05-wallops-without-patches.md
+  s_c5b509402e555f::t_0cbdd57b26f8bf 1-105
+docs/executor-wallops-verification.md
+  s_c5b509402e555f::t_ce0828c6116c68 1-106
+docs/native-desktop-inventory-review.json
+  s_c5b509402e555f::t_0b19e251dceec9 140
+  s_c5b509402e555f::t_e57796e20dc2a9 37,145,150,155
+apps/executor/rootless-window.ts
+  s_c5b509402e555f::t_589cbbaa050ce7 416-422,488,598,745,802
+  s_c5b509402e555f::t_c1af1b781c8917 28,592-597,790,792-801,1029-1035
+  s_c5b509402e555f::t_506253b185bf05 1022-1028
+apps/executor/index.ts
+  s_c5b509402e555f::t_e4534b96942d85 380-381,406-411,446-447,451
+blog/assets/wallops-without-patches/framebuffer.svg
+  s_c5b509402e555f::t_0cbdd57b26f8bf 1-15
+apps/executor/executor-worker.ts
+  s_c5b509402e555f::t_ead4421ec729fe 44,239
+  s_c5b509402e555f::t_461a134a41a6d9 235-238
+sdk/system/windows/toolkit-app.ts
+  s_c5b509402e555f::t_4bbeae4952e0bd 219-224
+vendor/executor/SOURCE.md
+  s_6e03fa3fb4523e::t_51c460057393ad 17-21,37,147-167
+vendor/executor/apps/customize-wallops.mjs
+  s_a6fa0e0a38c9d4::t_3a6ee0ef40e760 15,19-46
+vendor/executor/build.sh
+  s_6e03fa3fb4523e::t_a90312dcbf0a60 45
+vendor/executor/executor.mjs
+  s_c5b509402e555f::t_cc73698bfdb739 5,10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "20e3471e9c3635a26e2cd19a8cedc08a630bbe8a",
+  "prompts": {},
+  "sessions": {
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c5b509402e555f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109ce-3c3c-77d0-ad2d-f32e97160b9a",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

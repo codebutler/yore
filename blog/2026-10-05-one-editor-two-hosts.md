@@ -214,6 +214,14 @@ extents survive eviction. Returning to an evicted first line restores the exact
 original caret bounds. This bounds retained owners, not the bytes inside a giant
 individual paragraph; that case remains unfinished work.
 
+Offset storage had the same lesson. A single hint previously forced two dense
+arrays for the whole document. Identity and constant runs keep the exceptions
+instead. My first version reduced storage but slowed the tab-heavy probe to
+64 ms because it still called the builder per character. Mapping ordinary spans
+in bulk brought that probe to about 13 ms, below its previous 30 ms. The hint and
+fold screenshots remained byte-identical. Measure both costs: less storage does
+not automatically mean less work.
+
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation
 mean that its work has actually finished. Measure the work around caches as

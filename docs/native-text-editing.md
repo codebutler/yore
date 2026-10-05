@@ -2139,3 +2139,30 @@ and 18,572 assertions. The combined main native editor and traversal suite passe
 three tests / 708 assertions in 5.15 seconds total, with each test below its
 unchanged five-second deadline. The earlier on-screen receipt test is not part
 of that passing subset and remains documented separately.
+
+### Sparse source/display offset mappings
+
+Native display projection now stores mappings as identity and constant runs,
+instead of two number arrays with an entry per UTF-16 unit. Ordinary spans are
+copied and mapped in bulk. Tab expansion, CRLF removal, password masking, folds,
+and inserted hints retain their previous source/display boundary semantics.
+Hint and fold boundaries stop bulk spans; special-character scanning advances
+without rescanning the remaining document for every hint. The shared document,
+selection and history remain authoritative and unchanged.
+
+The first compressed implementation still called its builder per character and
+regressed the 10,000-line CRLF/tab probe to 64 ms. It was not published. Bulk runs
+reduced the same sequential warm-process probe to 13.15 ms, versus approximately
+30 ms with dense mappings. A million ordinary units around a 12-unit inserted
+hint require three mapping runs. Dense-reference tests cover mixed identity,
+constant and discontinuous mappings, bulk boundaries and terminal offsets.
+This does not claim that alternating transformations compress to constant space,
+or that giant-paragraph shaping and document rebuilding are solved.
+
+Four gates pass: 6,710 tests, 32 conditional skips, zero failures; 145,694
+assertions. The combined native editor and large-layout tests pass 708 assertions;
+the native screenshot run independently passes 200. Complete current hint,
+fold and CRLF/tab-edit screenshots were inspected. Hint and fold PNGs are
+byte-identical to the earlier `/private/tmp/yore-editor-lazy.png` captures.
+The native evidence remains synthetic input and GPU readback; physical display,
+HID/IME, accessibility and actual native network collaboration remain open.

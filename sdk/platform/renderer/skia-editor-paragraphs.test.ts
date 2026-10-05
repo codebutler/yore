@@ -641,3 +641,48 @@ test("unsplit async paragraphs defer eager shaping and replace estimated extents
   layout.dispose();
   await layout.settled();
 });
+
+test("prepared carets survive native owner eviction without repeated background shaping", async () => {
+  const layout = new SkiaEditorParagraphs();
+  const pieces = Array.from({ length: 20 }, (_, block) =>
+    Array.from({ length: 128 }, () => `block ${block}: ${"x".repeat(140)}`).join("\n"),
+  );
+  const source = pieces.join("\n");
+  const offsets: number[] = [];
+  let offset = 0,
+    live = 0,
+    peak = 0,
+    background = 0;
+  for (const piece of pieces) {
+    offsets.push(offset);
+    offset += piece.length + 1;
+  }
+  const shape = (value: string) => {
+    live++;
+    peak = Math.max(peak, live);
+    return asyncFixtureShape(value.split("\n").length * 20, () => {
+      live--;
+    });
+  };
+  layout.update(source, [], "style", shape, true, true, async (value) => {
+    background++;
+    return shape(value);
+  });
+  expect(layout.requiresAsync(0, 100, offsets)).toBe(true);
+  await layout.prepareAsync(0, 100, offsets);
+  const before = background;
+  expect(layout.requiresAsync(0, 100, offsets)).toBe(false);
+  layout.deferMissing = true;
+  layout.prepare(0, 100, offsets);
+  for (const [index, at] of offsets.entries())
+    expect(layout.caret(at)).toEqual({ left: 12, top: index * 128 * 20, width: 1, height: 20 });
+  await layout.prepareAsync(0, 100, offsets);
+  expect(background).toBe(before);
+  expect(live).toBeLessThanOrEqual(16);
+  // Allocation precedes retirement of the least-recent owner, as in the
+  // existing synchronous cache; retained ownership remains sixteen.
+  expect(peak).toBeLessThanOrEqual(17);
+  layout.dispose();
+  await layout.settled();
+  expect(live).toBe(0);
+});

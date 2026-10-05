@@ -1,6 +1,11 @@
+import { EditorInputPending, EditorInputQueue } from "./editor-input-queue.ts";
 import { editorKey, type EditorKeyboardPlatform } from "./editor-key.ts";
 import { EditorOffsetMap } from "./editor-offset-map.ts";
-import { SkiaEditorParagraphs, type EditorVisualRow } from "./skia-editor-paragraphs.ts";
+import {
+  SkiaEditorParagraphs,
+  EditorParagraphPending,
+  type EditorVisualRow,
+} from "./skia-editor-paragraphs.ts";
 import { editorAdjacentLine } from "./editor-adjacent-line.ts";
 import { editorSelectionRects } from "./editor-selection-rects.ts";
 import { EditorDragScroll } from "./editor-drag-scroll.ts";
@@ -17,17 +22,43 @@ const pendingEditorLayout = Symbol("Pending editor layout");
  * selection, composition and undo. This object owns viewport and shaping. */
 export class SkiaEditorSurface {
   keyboardPlatform?: EditorKeyboardPlatform;
+  readonly #inputQueue = new EditorInputQueue();
+  #replayingInput = false;
+  #watchingInput = false;
   #deferLayout = false;
   #stopped = false;
   #pendingLayout: Promise<void> | null = null;
+  #requiredOffsets: readonly number[] = [];
+  #navigation: {
+    key: string;
+    document: string;
+    revision: number;
+    values: NonNullable<Extract<EditingInput, { type: "key" }>["visual"]>[number][];
+  } | null = null;
   readonly #layoutFailures: unknown[] = [];
 
   get layoutPending(): boolean {
-    return this.#pendingLayout !== null;
+    return this.#pendingLayout !== null || this.#inputQueue.pending;
   }
 
   async layoutsSettled(): Promise<void> {
-    while (this.#pendingLayout) await this.#pendingLayout;
+    while (this.#pendingLayout || this.#inputQueue.pending) {
+      if (this.#pendingLayout) await this.#pendingLayout;
+      await this.#inputQueue.settled();
+    }
+    await this.#retireLayouts(this.#shaped);
+  }
+
+  async #retireLayouts(layout: SkiaEditorParagraphs | null): Promise<void> {
+    const results = await Promise.allSettled([this.#inputQueue.settled(), layout?.settled()]);
+    const failures = [
+      ...new Set(
+        results.flatMap((result) => (result.status === "rejected" ? [result.reason] : [])),
+      ),
+    ];
+    if (failures.length === 1) throw failures[0];
+    if (failures.length)
+      throw new AggregateError(failures, "Editor input and layout retirement failed");
   }
 
   #presentation: EditingPresentation | null = null;
@@ -82,8 +113,10 @@ export class SkiaEditorSurface {
 
   dispose(): void {
     this.#stopped = true;
+    this.#navigation = null;
+    this.#inputQueue.dispose();
     const layout = this.#shaped;
-    if (layout) this.retire?.(layout.settled());
+    this.retire?.(this.#retireLayouts(layout));
     this.#stopDrag();
     this.#dragScroll.dispose();
     this.#blink.dispose();
@@ -154,7 +187,76 @@ export class SkiaEditorSurface {
     readonly retire?: (retirement: Promise<void>) => void,
   ) {}
 
+  /** Host side effects (including clipboard writes) share this input order. */
+  dispatchInput(action: () => void): boolean {
+    if (this.#replayingInput) {
+      action();
+      return false;
+    }
+    const session = this.#applyNow({ type: "read" }).session;
+    const dispatched = this.#inputQueue.dispatch(() => {
+      if (this.#applyNow({ type: "read" }).session !== session) return;
+      const previous = this.#deferLayout;
+      this.#deferLayout = true;
+      this.#replayingInput = true;
+      try {
+        action();
+      } catch (error) {
+        if (this.#pendingGeometry(error) && this.#pendingLayout)
+          throw new EditorInputPending(this.#pendingLayout);
+        throw error;
+      } finally {
+        this.#deferLayout = previous;
+        if (this.#shaped) this.#shaped.deferMissing = previous;
+        this.#replayingInput = false;
+      }
+    });
+    if (dispatched.pending && !this.#watchingInput) {
+      this.#watchingInput = true;
+      void this.#inputQueue.settled().then(
+        () => {
+          this.#watchingInput = false;
+          if (!this.#stopped) this.invalidate();
+        },
+        (error) => {
+          this.#watchingInput = false;
+          if (!this.#stopped) {
+            this.#layoutFailures.push(error);
+            this.invalidate();
+          }
+        },
+      );
+    }
+    return dispatched.pending;
+  }
+
   apply(input: EditingInput): EditingPresentation {
+    if (
+      !this.#replayingInput &&
+      this.#inputQueue.pending &&
+      [
+        "text",
+        "preedit",
+        "cancel-composition",
+        "reconcile",
+        "key",
+        "pointer",
+        "focus",
+        "copy",
+        "cut",
+        "select",
+        "select-ranges",
+      ].includes(input.type)
+    ) {
+      this.dispatchInput(() => {
+        this.#applyNow(input);
+      });
+      return { ...this.#applyNow({ type: "read" }), handled: true };
+    }
+    return this.#applyNow(input);
+  }
+
+  #applyNow(input: EditingInput): EditingPresentation {
     if (input.type === "preedit") this.#stopDrag();
     if (input.type === "focus" && !input.focused) {
       this.#clicks.reset();
@@ -220,6 +322,7 @@ export class SkiaEditorSurface {
     let offset: number | null =
       this.#diagnosticTargets.find((item) => contains(item.box))?.offset ?? null;
     if (offset === null && point && point.x >= this.box.left + this.#gutter && contains(this.box)) {
+      if (!this.#queryLayout()) return;
       const layout = this.#layout(point);
       const caret = this.#shaped!.caret(this.#toRendered(layout.hit));
       const x = point.x - this.box.left - 6 - this.#gutter + this.#left;
@@ -242,6 +345,14 @@ export class SkiaEditorSurface {
   }
 
   key(key: string, modifiers: EventModifiers): EditingPresentation {
+    let result = this.#applyNow({ type: "read" });
+    const pending = this.dispatchInput(() => {
+      result = this.#keyReady(key, modifiers);
+    });
+    return pending ? { ...result, handled: true } : result;
+  }
+
+  #keyReady(key: string, modifiers: EventModifiers): EditingPresentation {
     const platform = this.keyboardPlatform;
     const shortcut = editorKey(key, modifiers, platform);
     if (this.#presentation?.search.field || this.#presentation?.goToLine)
@@ -266,39 +377,64 @@ export class SkiaEditorSurface {
     const { view } = this.#layout();
     const shaped = this.#shaped!;
     const hit = (x: number, y: number) => this.#toSource(shaped.hit(x, y)) ?? view.document.length;
-    const geometry = () =>
-      view.selections.map((selection, index) => {
-        const caret = shaped.caret(this.#toRendered(selection.focus));
-        const x = view.preferredVisualX?.[index] ?? caret.left;
-        const center = caret.top + caret.height / 2;
-        const adjacent = (down: boolean) => {
-          const line = editorAdjacentLine(view.document, selection.focus, down);
-          if (!line) return null;
-          const row = shaped.caret(this.#toRendered(line.probe));
-          return Math.max(line.start, Math.min(line.end, hit(x, row.top + row.height / 2)));
-        };
-        return {
-          ...(lineDelete || (modifiers.alt && (modifiers.meta || modifiers.ctrl))
-            ? { cursorAbove: adjacent(false), cursorBelow: adjacent(true) }
-            : {}),
-          x,
-          up: hit(x, center - caret.height),
-          down: hit(x, center + caret.height),
-          start: hit(0, center),
-          end: hit(shaped.width + 1, center),
-          pageUp: hit(x, center - Math.max(caret.height, this.box.height - caret.height)),
-          pageDown: hit(x, center + Math.max(caret.height, this.box.height - caret.height)),
-        };
-      });
+    const geometry = (selection: EditingPresentation["selections"][number], index: number) => {
+      const caret = shaped.caret(this.#toRendered(selection.focus));
+      const x = view.preferredVisualX?.[index] ?? caret.left;
+      const center = caret.top + caret.height / 2;
+      const adjacent = (down: boolean) => {
+        const line = editorAdjacentLine(view.document, selection.focus, down);
+        if (!line) return null;
+        const row = shaped.caret(this.#toRendered(line.probe));
+        return Math.max(line.start, Math.min(line.end, hit(x, row.top + row.height / 2)));
+      };
+      return {
+        ...(lineDelete || (modifiers.alt && (modifiers.meta || modifiers.ctrl))
+          ? { cursorAbove: adjacent(false), cursorBelow: adjacent(true) }
+          : {}),
+        x,
+        up: hit(x, center - caret.height),
+        down: hit(x, center + caret.height),
+        start: hit(0, center),
+        end: hit(shaped.width + 1, center),
+        pageUp: hit(x, center - Math.max(caret.height, this.box.height - caret.height)),
+        pageDown: hit(x, center + Math.max(caret.height, this.box.height - caret.height)),
+      };
+    };
     // Navigation can reach unmeasured wrapped blocks. Resolve all of its
     // candidate geometry before applying a command, then repeat if measuring
     // those blocks shifted an earlier caret.
-    let visual;
+    const navigationKey = JSON.stringify([
+      key,
+      modifiers,
+      view.selections,
+      view.preferredVisualX,
+      this.#shapeKey,
+      this.box.height,
+    ]);
+    if (
+      !this.#navigation ||
+      this.#navigation.key !== navigationKey ||
+      this.#navigation.document !== view.document ||
+      this.#navigation.revision !== shaped.revision
+    )
+      this.#navigation = {
+        key: navigationKey,
+        document: view.document,
+        revision: shaped.revision,
+        values: [],
+      };
+    const navigation = this.#navigation;
     while (true) {
-      const revision = shaped.revision;
-      visual = geometry();
-      if (revision === shaped.revision) break;
+      while (navigation.values.length < view.selections.length) {
+        const index = navigation.values.length;
+        navigation.values.push(geometry(view.selections[index], index));
+      }
+      if (navigation.revision === shaped.revision) break;
+      navigation.revision = shaped.revision;
+      navigation.values = [];
     }
+    const visual = navigation.values;
+    this.#navigation = null;
     return this.apply({ type: "key", key, modifiers, visual, platform });
   }
 
@@ -309,6 +445,13 @@ export class SkiaEditorSurface {
     return this.#original ? this.#original.at(offset)! : offset;
   }
 
+  #pendingGeometry(error: unknown): boolean {
+    if (error === pendingEditorLayout) return true;
+    if (error instanceof EditorParagraphPending && error.owner === this.#shaped)
+      return !this.#prepareGeometry(error.owner, [], [error.offset]);
+    return false;
+  }
+
   #queryLayout(): boolean {
     const previous = this.#deferLayout;
     this.#deferLayout = true;
@@ -316,23 +459,30 @@ export class SkiaEditorSurface {
       this.#layout();
       return true;
     } catch (error) {
-      if (error === pendingEditorLayout) {
+      if (this.#pendingGeometry(error)) {
         this.caret = null;
         return false;
       }
       throw error;
     } finally {
       this.#deferLayout = previous;
+      if (this.#shaped) this.#shaped.deferMissing = previous;
     }
   }
 
-  #prepareGeometry(shaped: SkiaEditorParagraphs, offsets: readonly number[]): boolean {
-    if (!shaped.requiresAsync(this.#top - 4, this.#top + this.box.height, offsets)) return true;
+  #prepareGeometry(
+    shaped: SkiaEditorParagraphs,
+    offsets: readonly number[],
+    shapeOffsets: readonly number[] = [],
+  ): boolean {
+    offsets = [...new Set([...this.#requiredOffsets, ...offsets])];
+    if (!shaped.requiresAsync(this.#top - 4, this.#top + this.box.height, offsets, shapeOffsets))
+      return true;
     if (!this.#pendingLayout) {
       const top = this.#top;
       const shapeKey = this.#shapeKey;
       const pending = shaped
-        .prepareAsync(top - 4, top + this.box.height, offsets)
+        .prepareAsync(top - 4, top + this.box.height, offsets, shapeOffsets)
         .then((nextTop) => {
           if (
             !this.#stopped &&
@@ -379,7 +529,7 @@ export class SkiaEditorSurface {
     if (!this.#queryLayout()) return null;
     const shaped = this.#shaped!;
     const nextOffset = shaped.nextUnmeasuredOffset;
-    if (nextOffset !== null && !this.#prepareGeometry(shaped, [nextOffset])) return null;
+    if (nextOffset !== null && !this.#prepareGeometry(shaped, [], [nextOffset])) return null;
     const next = shaped.measureRows(this.#top);
     if (next.top !== this.#top) {
       this.#top = next.top;
@@ -418,7 +568,9 @@ export class SkiaEditorSurface {
     let left: number, top: number;
     if (field === "document") {
       if (!this.#queryLayout()) return null;
-      if (!this.#prepareGeometry(this.#shaped!, [this.#toRendered(start), this.#toRendered(end)]))
+      if (
+        !this.#prepareGeometry(this.#shaped!, [], [this.#toRendered(start), this.#toRendered(end)])
+      )
         return null;
       frame = this.#shaped!.rangeFrame(this.#toRendered(start), this.#toRendered(end));
       left = this.box.left + 6 + this.#gutter - this.#left;
@@ -651,6 +803,7 @@ export class SkiaEditorSurface {
     ]);
     if (!this.#shaped || this.#shapeKey !== key) {
       const next = this.#shaped ?? new SkiaEditorParagraphs();
+      next.deferMissing = this.#deferLayout;
       next.update(
         this.#rendered,
         ranges,
@@ -699,6 +852,7 @@ export class SkiaEditorSurface {
       this.#shapeKey = key;
     }
     const shaped = this.#shaped;
+    shaped.deferMissing = this.#deferLayout;
     const projection = this.#offsets;
     const offsets = (offset: number) => (projection ? projection.at(offset)! : offset);
     // Resolve lazily: draw may reveal the caret and move the viewport after
@@ -712,7 +866,7 @@ export class SkiaEditorSurface {
       );
     };
     const selections = view.state.composing ? [view.state.selection] : view.selections;
-    const requiredOffsets = [
+    const requiredOffsets = (this.#requiredOffsets = [
       ...selections.map((selection) => offsets(selection.focus)),
       offsets(view.state.selection.focus),
       ...view.remoteSelections.map((selection) =>
@@ -722,7 +876,7 @@ export class SkiaEditorSurface {
       ...(view.executionReveal ? [offsets(view.executionReveal.offset)] : []),
       ...(view.signatureHelp ? [offsets(view.signatureHelp.offset)] : []),
       ...(view.dataTip ? [offsets(view.dataTip.offset)] : []),
-    ];
+    ]);
     if (this.#deferLayout && !this.#prepareGeometry(shaped, requiredOffsets))
       throw pendingEditorLayout;
     this.#top = shaped.prepare(this.#top - 4, this.#top + this.box.height, requiredOffsets) + 4;
@@ -797,6 +951,22 @@ export class SkiaEditorSurface {
   readonly #clicks = new EditorClicks();
 
   pointer(
+    type: "down" | "move" | "up" | "cancel",
+    x: number,
+    y: number,
+    shift: boolean,
+    add = false,
+    rectangular = false,
+    scrolling = false,
+  ): boolean {
+    let handled = false;
+    const pending = this.dispatchInput(() => {
+      handled = this.#pointerReady(type, x, y, shift, add, rectangular, scrolling);
+    });
+    return pending || handled;
+  }
+
+  #pointerReady(
     type: "down" | "move" | "up" | "cancel",
     x: number,
     y: number,
@@ -925,11 +1095,12 @@ export class SkiaEditorSurface {
     focused: boolean,
   ): void {
     if (this.#layoutFailures.length) throw this.#layoutFailures.shift();
+    const previous = this.#deferLayout;
     this.#deferLayout = true;
     try {
       this.#drawReady(canvas, box, color, selectionColor, focused);
     } catch (error) {
-      if (error !== pendingEditorLayout) throw error;
+      if (!this.#pendingGeometry(error)) throw error;
       // Geometry is unavailable until this exact document has been shaped.
       this.caret = null;
       this.#panelTargets = [];
@@ -955,7 +1126,8 @@ export class SkiaEditorSurface {
         paint.delete();
       }
     } finally {
-      this.#deferLayout = false;
+      this.#deferLayout = previous;
+      if (this.#shaped) this.#shaped.deferMissing = previous;
     }
   }
 

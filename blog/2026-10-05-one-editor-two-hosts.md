@@ -296,6 +296,14 @@ caret rectangle to stop text input. SDL can clear its candidate rectangle while
 keeping text input active, so those two decisions now travel separately. The
 native test checks SDL's actual state; physical IME acceptance is still separate.
 
+Waiting for geometry also changes input ordering. Copy cannot read an old
+selection while an earlier navigation key is waiting, and typing cannot overtake
+a deferred pointer click. A host-input queue now preserves that order while the
+shared editing session remains the only document owner. Twenty cursors exposed
+another edge: a sixteen-paragraph cache could evict the work needed to finish a
+retry. Retaining measured caret coordinates and completed per-cursor geometry
+lets the operation progress without increasing the native-owner budget.
+
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation
 mean that its work has actually finished. Measure the work around caches as

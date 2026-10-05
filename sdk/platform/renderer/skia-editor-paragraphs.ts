@@ -59,6 +59,14 @@ function retireShapes(shapes: Iterable<Shape>, failures: unknown[] = []): void {
   if (failures.length) throw new AggregateError(failures, "Editor paragraph retirement failed");
 }
 
+/** A synchronous geometry request encountered a block requiring background work. */
+export class EditorParagraphPending {
+  constructor(
+    readonly owner: SkiaEditorParagraphs,
+    readonly offset: number,
+  ) {}
+}
+
 /** Retains exact shaped metrics, splitting only at logical paragraph boundaries.
  * An ordinary edit rebuilds its block; unchanged blocks retain their Skia owner.
  * Fixed-strut unwrapped text has exact heights without glyph shaping. That
@@ -66,10 +74,13 @@ function retireShapes(shapes: Iterable<Shape>, failures: unknown[] = []): void {
  * Wrapped mode estimates unmeasured heights and anchors the viewport when
  * real measurements replace those estimates. Glyph geometry is never guessed. */
 export class SkiaEditorParagraphs {
+  deferMissing = false;
   #blocks: Block[] = [];
   #cache = new Map<string, Shape>();
   #rowMetrics = new Map<string, ReturnType<Shape["getLineMetrics"]>>();
   #rangeMetrics = new Map<string, { full: RangeFrame | null; separator: RangeFrame | null }>();
+  readonly #caretMetrics = new Map<number, ReturnType<Shape["caret"]>>();
+  #requestedCarets = new Set<number>();
   #rowCursor = 0;
   #completeRows: readonly EditorVisualRow[] | null = null;
   #create: ((value: string, ranges: readonly TextRangeState[]) => Shape) | null = null;
@@ -215,6 +226,8 @@ export class SkiaEditorParagraphs {
     this.#generation = new AbortController();
     this.#pending = new Map();
     this.#createAsync = createAsync;
+    this.#caretMetrics.clear();
+    this.#requestedCarets.clear();
     this.#create = create;
     this.#uniform = uniform;
     this.#wrapped = wrapped;
@@ -258,6 +271,8 @@ export class SkiaEditorParagraphs {
   #shape(block: Block): Shape {
     let shape = this.#cache.get(block.key);
     if (!shape) {
+      if (this.deferMissing && this.#createAsync && block.text.length >= 16384)
+        throw new EditorParagraphPending(this, block.from);
       shape = this.#create!(block.text, block.ranges);
       this.#adopt(block, shape);
     } else {
@@ -340,6 +355,12 @@ export class SkiaEditorParagraphs {
     return job;
   }
 
+  #retainCarets(offsets: readonly number[]): void {
+    this.#requestedCarets = new Set(offsets);
+    for (const offset of this.#caretMetrics.keys())
+      if (!this.#requestedCarets.has(offset)) this.#caretMetrics.delete(offset);
+  }
+
   /** Await exact viewport/caret shapes; null means a newer document replaced it.
    * Updates and disposal cancel queued work, but retirement still awaits jobs
    * already admitted by the host. No pending result supplies guessed geometry. */
@@ -347,9 +368,11 @@ export class SkiaEditorParagraphs {
     top: number,
     bottom: number,
     offsets: readonly number[] = [],
+    shapeOffsets: readonly number[] = [],
   ): Promise<number | null> {
     if (this.#disposed || !this.#blocks.length) throw new Error("Editing layout is disposed");
     const generation = this.#generation;
+    this.#retainCarets(offsets);
     let low = 0,
       high = this.#blocks.length;
     while (low < high) {
@@ -361,9 +384,15 @@ export class SkiaEditorParagraphs {
     const anchor = this.#blocks[first];
     const localY = top - anchor.top,
       height = bottom - top;
-    for (const offset of offsets) {
+    for (const offset of shapeOffsets) {
       if (!(await this.#shapeAsync(this.#at(offset)))) return null;
       if (generation !== this.#generation || generation.signal.aborted) return null;
+    }
+    for (const offset of offsets) {
+      if (this.#caretMetrics.has(offset)) continue;
+      if (!(await this.#shapeAsync(this.#at(offset)))) return null;
+      if (generation !== this.#generation || generation.signal.aborted) return null;
+      this.caret(offset);
     }
     for (let i = first; i < this.#blocks.length; i++) {
       const block = this.#blocks[i];
@@ -380,10 +409,17 @@ export class SkiaEditorParagraphs {
   }
 
   /** Whether drawing would synchronously shape a large uncached block. */
-  requiresAsync(top: number, bottom: number, offsets: readonly number[] = []): boolean {
+  requiresAsync(
+    top: number,
+    bottom: number,
+    offsets: readonly number[] = [],
+    shapeOffsets: readonly number[] = [],
+  ): boolean {
     if (!this.#createAsync) return false;
     const expensive = (block: Block) => block.text.length >= 16384 && !this.#cache.has(block.key);
-    if (offsets.some((offset) => expensive(this.#at(offset)))) return true;
+    if (shapeOffsets.some((offset) => expensive(this.#at(offset)))) return true;
+    if (offsets.some((offset) => !this.#caretMetrics.has(offset) && expensive(this.#at(offset))))
+      return true;
     return this.#blocks.some(
       (block) => block.top < bottom && block.top + block.height > top && expensive(block),
     );
@@ -404,7 +440,8 @@ export class SkiaEditorParagraphs {
     const anchor = this.#blocks[first];
     const localY = top - anchor.top,
       height = bottom - top;
-    for (const offset of offsets) this.#shape(this.#at(offset));
+    this.#retainCarets(offsets);
+    for (const offset of offsets) this.caret(offset);
     for (let i = first; i < this.#blocks.length; i++) {
       const block = this.#blocks[i];
       if (block.top >= anchor.top + localY + height) break;
@@ -442,7 +479,11 @@ export class SkiaEditorParagraphs {
 
   caret(offset: number): ReturnType<Shape["caret"]> {
     const block = this.#at(offset);
-    const caret = this.#shape(block).caret(Math.max(0, Math.min(block.to, offset) - block.from));
+    let caret = this.#caretMetrics.get(offset);
+    if (!caret) {
+      caret = this.#shape(block).caret(Math.max(0, Math.min(block.to, offset) - block.from));
+      if (this.#requestedCarets.has(offset)) this.#caretMetrics.set(offset, caret);
+    }
     return { ...caret, top: caret.top + block.top };
   }
 
@@ -710,6 +751,8 @@ export class SkiaEditorParagraphs {
     const shapes = [...this.#cache.values()];
     this.#cache.clear();
     this.#blocks = [];
+    this.#caretMetrics.clear();
+    this.#requestedCarets.clear();
     this.#rowMetrics.clear();
     this.#rangeMetrics.clear();
     this.#completeRows = null;

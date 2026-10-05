@@ -346,3 +346,267 @@ gpuTest(
     }
   },
 );
+
+gpuTest("pending native navigation preserves typing and clipboard dispatch order", async () => {
+  const host = await createNativeRenderer({
+    library: process.env.YORE_SKIA_FFI_LIBRARY!,
+    repository: fileURLToPath(new URL("../../", import.meta.url)),
+    preferences: {
+      read: () => ({ palette: themePalette("light"), colorScheme: "light", reducedMotion: true }),
+      subscribe: () => () => {},
+    },
+    links: { open: () => {} },
+  });
+  // Controlled clipboard service verifies ordering, not physical OS clipboard acceptance.
+  let clipboard = "initial";
+  const effects: string[] = [];
+  const read = spyOn(host.window, "readClipboardText").mockImplementation(() => {
+    effects.push("read");
+    return clipboard;
+  });
+  const write = spyOn(host.window, "writeClipboardText").mockImplementation((value) => {
+    effects.push(`write:${value}`);
+    clipboard = value;
+    return true;
+  });
+  try {
+    const editor = new CodeEditor().grow();
+    const win = new Window({ frame: { name: "Ordered Text", width: 640, height: 480 } })
+      .flexCol()
+      .children([editor]);
+    host.host.environment.mount(win);
+    win.reveal(false);
+    win.applyFrameState({ active: true });
+    editor.focus();
+    const source = "const value = 123456789; ".repeat(10000);
+    editor.doc(source).language(null).setSelection({ line: 1, col: 1 });
+    host.scheduler.advance(16);
+    const surface = host.host.renderer.tree(win.frameId()).editor(editor.id);
+    expect(surface.layoutPending).toBe(true);
+    const original = surface.text.editingLayout.bind(surface.text);
+    const guard = spyOn(surface.text, "editingLayout").mockImplementation((...args) => {
+      if (args[0].length >= 16384) throw new Error("Input synchronously shaped pending geometry");
+      return original(...args);
+    });
+    try {
+      const key = (value: string, shift = false, meta = false) =>
+        host.keyboard.dispatch({
+          kind: "down",
+          key: value,
+          code: value,
+          keyCode: 0,
+          location: 0,
+          repeat: false,
+          shift,
+          meta,
+          ctrl: false,
+          alt: false,
+          composing: false,
+          inText: true,
+          preventDefault() {},
+          consume() {},
+        });
+      key("ArrowRight", true);
+      key("c", false, true);
+      host.host.renderer.textInput({ type: "text", text: "X" });
+      key("v", false, true);
+      expect(editor.getValue()).toBe(source);
+      expect(effects).toEqual([]);
+      await surface.layoutsSettled();
+      expect(effects).toEqual(["write:c", "read"]);
+      expect(editor.getValue()).toBe("Xc" + source.slice(1));
+      expect(surface.layoutPending).toBe(false);
+      const ready = async () => {
+        const deadline = performance.now() + 2000;
+        while (host.window.poll().inFlight >= 2) {
+          if (performance.now() > deadline) throw new Error("Metal frame capacity did not retire");
+          await Bun.sleep(5);
+        }
+      };
+      const nextSource = source + " next";
+      editor.doc(nextSource).setSelection({ line: 1, col: 1 });
+      await ready();
+      host.scheduler.advance(16);
+      key("ArrowRight", true);
+      host.host.renderer.textInput({ type: "preedit", text: "IME", start: 0, length: 3 });
+      host.host.renderer.textInput({ type: "cancel-composition" });
+      host.host.renderer.textInput({ type: "text", text: "Z" });
+      await surface.layoutsSettled();
+      expect(editor.getValue()).toBe("Z" + nextSource.slice(1));
+      expect(surface.composing).toBe(false);
+      const pointerSource = source + " pointer";
+      editor.doc(pointerSource).setSelection({ line: 1, col: 20 });
+      await ready();
+      host.scheduler.advance(16);
+      expect(surface.pointer("down", surface.box.left + 6, surface.box.top + 10, false)).toBe(true);
+      expect(surface.pointer("up", surface.box.left + 6, surface.box.top + 10, false)).toBe(true);
+      host.host.renderer.textInput({ type: "text", text: "!" });
+      expect(editor.getValue()).toBe(pointerSource);
+      await surface.layoutsSettled();
+      expect(editor.getValue()).toBe("!" + pointerSource);
+    } finally {
+      guard.mockRestore();
+    }
+  } finally {
+    read.mockRestore();
+    write.mockRestore();
+    await host.dispose();
+  }
+  expect(host.native.resources).toBe(0);
+});
+
+gpuTest(
+  "native page navigation defers an uncached block beyond the prepared viewport",
+  async () => {
+    const host = await createNativeRenderer({
+      library: process.env.YORE_SKIA_FFI_LIBRARY!,
+      repository: fileURLToPath(new URL("../../", import.meta.url)),
+      preferences: {
+        read: () => ({ palette: themePalette("light"), colorScheme: "light", reducedMotion: true }),
+        subscribe: () => () => {},
+      },
+      links: { open: () => {} },
+    });
+    try {
+      const editor = new CodeEditor().grow();
+      const win = new Window({ frame: { name: "Page navigation", width: 480, height: 240 } })
+        .flexCol()
+        .children([editor]);
+      host.host.environment.mount(win);
+      win.reveal(false);
+      win.applyFrameState({ active: true });
+      editor.focus();
+      const source = Array.from({ length: 300 }, (_, index) =>
+        index < 128 ? `line ${index}` : "long line ".repeat(40),
+      ).join("\n");
+      editor.doc(source).language(null).setSelection({ line: 125, col: 1 });
+      host.scheduler.advance(16);
+      const surface = host.host.renderer.tree(win.frameId()).editor(editor.id);
+      expect(surface.layoutPending).toBe(false);
+      const original = surface.text.editingLayout.bind(surface.text);
+      const guard = spyOn(surface.text, "editingLayout").mockImplementation((...args) => {
+        if (args[0].length >= 16384)
+          throw new Error("Page navigation synchronously shaped an uncached block");
+        return original(...args);
+      });
+      try {
+        host.keyboard.dispatch({
+          kind: "down",
+          key: "PageDown",
+          code: "PageDown",
+          keyCode: 0,
+          location: 0,
+          repeat: false,
+          shift: false,
+          meta: false,
+          ctrl: false,
+          alt: false,
+          composing: false,
+          inText: true,
+          preventDefault() {},
+          consume() {},
+        });
+        expect(surface.layoutPending).toBe(true);
+        expect(editor.getSelection()).toEqual({ line: 125, col: 1 });
+        host.host.renderer.textInput({ type: "text", text: "!" });
+        expect(editor.getValue()).toBe(source);
+        await surface.layoutsSettled();
+        const selection = editor.getSelection();
+        expect(selection.line).toBeGreaterThan(128);
+        expect(selection.col).toBe(2);
+        expect(editor.getValue().replace("!", "")).toBe(source);
+        expect(editor.getValue().split("\n")[selection.line - 1]!.startsWith("!")).toBe(true);
+      } finally {
+        guard.mockRestore();
+      }
+    } finally {
+      await host.dispose();
+    }
+    expect(host.native.resources).toBe(0);
+  },
+);
+
+gpuTest("native multi-cursor navigation progresses beyond the sixteen-owner cache", async () => {
+  const host = await createNativeRenderer({
+    library: process.env.YORE_SKIA_FFI_LIBRARY!,
+    repository: fileURLToPath(new URL("../../", import.meta.url)),
+    preferences: {
+      read: () => ({ palette: themePalette("light"), colorScheme: "light", reducedMotion: true }),
+      subscribe: () => () => {},
+    },
+    links: { open: () => {} },
+  });
+  try {
+    const editor = new CodeEditor().grow();
+    const win = new Window({ frame: { name: "Many carets", width: 640, height: 480 } })
+      .flexCol()
+      .children([editor]);
+    host.host.environment.mount(win);
+    win.reveal(false);
+    win.applyFrameState({ active: true });
+    editor.focus();
+    const surface = host.host.renderer.tree(win.frameId()).editor(editor.id);
+    const pieces = Array.from({ length: 20 }, (_, block) =>
+      Array.from({ length: 128 }, () => `block ${block}: ${"x".repeat(140)}`).join("\n"),
+    );
+    const source = pieces.join("\n");
+    const ranges: { anchor: number; focus: number }[] = [];
+    let offset = 0;
+    for (const piece of pieces) {
+      ranges.push({ anchor: offset, focus: offset });
+      offset += piece.length + 1;
+    }
+    editor.doc(source).language(null);
+    host.host.renderer.textInput({ type: "select-ranges", ranges, primary: 0 });
+    host.scheduler.advance(16);
+    expect(surface.layoutPending).toBe(true);
+    await surface.layoutsSettled();
+    const ready = async () => {
+      const deadline = performance.now() + 2000;
+      while (host.window.poll().inFlight >= 2) {
+        if (performance.now() > deadline) throw new Error("Metal frame capacity did not retire");
+        await Bun.sleep(5);
+      }
+    };
+    await ready();
+    host.scheduler.advance(16);
+    expect(surface.layoutPending).toBe(false);
+    const original = surface.text.editingLayout.bind(surface.text);
+    const guard = spyOn(surface.text, "editingLayout").mockImplementation((...args) => {
+      if (args[0].length >= 16384) throw new Error("Multi-cursor navigation shaped synchronously");
+      return original(...args);
+    });
+    try {
+      host.keyboard.dispatch({
+        kind: "down",
+        key: "ArrowRight",
+        code: "ArrowRight",
+        keyCode: 0,
+        location: 0,
+        repeat: false,
+        shift: false,
+        meta: false,
+        ctrl: false,
+        alt: false,
+        composing: false,
+        inText: true,
+        preventDefault() {},
+        consume() {},
+      });
+      host.host.renderer.textInput({ type: "text", text: "!" });
+      expect(editor.getValue()).toBe(source);
+      await surface.layoutsSettled();
+      expect(editor.getValue()).toBe(
+        pieces.map((piece) => piece[0] + "!" + piece.slice(1)).join("\n"),
+      );
+      editor.undo();
+      expect(editor.getValue()).toBe(source);
+      expect(surface.layoutPending).toBe(false);
+    } finally {
+      guard.mockRestore();
+    }
+  } finally {
+    await host.dispose();
+  }
+  expect(host.native.resources).toBe(0);
+});

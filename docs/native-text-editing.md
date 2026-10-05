@@ -2677,3 +2677,61 @@ Explicit native editor/layout/AppKit/background-job set: 13 pass / 0 skips /
 3,351 assertions. Native conditional coverage was enabled with the rebuilt FFI
 library; resource/time budgets remain unchanged. Browser comparison and updated
 PR attachments remain to be refreshed before publishing this UI change.
+
+### Ordering input that waits for geometry
+
+Added a host-input queue with no document/selection authority. Ready actions still
+execute synchronously. An action that explicitly suspends before mutation retries
+after its layout, keeping later host input behind it. Closing cancels undelivered
+actions but awaits the active layout; deferred errors retain identity, including
+`undefined`. Surface keyboard/pointer dispatch and clipboard side effects now use
+this ordering. Text, preedit, composition cancellation and selection arriving after
+a waiting action are queued together. Accessibility mutations revalidate their
+original publication lease at execution. Programmatic document commands and remote
+edits continue through their existing shared session authority.
+
+Four queue tests pass (16 assertions). The real-native ordering test passes 13
+assertions: pending Shift-Right, copy, typing and paste preserve order; preedit /
+cancel / commit do not leave composition active; pointer down/up precede queued
+typing. A guard rejects any synchronous large shaping in this fixture. Clipboard
+service values are controlled for order verification; this does not claim physical
+OS clipboard or HID/IME acceptance. Remaining input work: navigation can request
+uncached geometry outside the initially prepared viewport, which still needs the
+same deferral policy. Broad native regression is running.
+
+Broad native regression passed: 14 tests / 0 skips / 3,364 assertions. The
+configured typecheck and full suite are running after the final combined-retirement
+change. Earlier lint/format/typecheck passed; no budgets or timeouts changed.
+
+### Navigation beyond prepared blocks and the multi-cursor cache boundary
+
+Large missing geometry now raises an explicit paragraph-preparation request during
+host input. The surface schedules that exact block and retries the same queued
+action before committing it. A PageDown regression starts in a cached short block,
+reaches an uncached large block, then types only after the caret has moved; it
+passes 9 assertions with a synchronous-shaping guard.
+
+Review found a potential retry cycle with more requested caret blocks than the
+sixteen retained paragraph owners. Exact local caret measurements now outlive
+owner eviction, limited to the currently requested offsets and cleared on document
+layout replacement. Navigation retains completed per-cursor geometry across
+retries, restarting it when the document, selection, typography, viewport height,
+or measured layout revision changes. This preserves the existing native-owner
+limit instead of raising it. A native twenty-block/twenty-cursor case navigates,
+types once at every cursor, and undoes to the exact original bytes: 7 assertions,
+no synchronous large shaping, zero resources. Shared tests explicitly confirm
+sixteen retained shapes and no repeated shaping after prepared-caret eviction.
+
+Latest targeted shared queue/paragraph tests: 38 pass / 21,499 assertions.
+Native broad regression is running. Programmatic document replacement during
+queued host input still needs an explicit ownership audit; current queue leases
+check mounted editing-session identity, while the shared replacement protocol
+also carries request and base-revision identity. Browser comparison / PR evidence
+refresh and physical acceptance remain outstanding.
+
+Final input/frontier validation: all four gates pass. Full suite: 6,737 pass /
+40 conditional skips / 0 fail, 148,689 assertions. Explicit native set: 16 pass /
+0 skip / 3,380 assertions, including PageDown across an unprepared block and
+navigation/type/undo across twenty large cursor blocks. Existing native resource
+and per-test time budgets are unchanged. These host-queued tests remain distinct
+from physical HID/IME acceptance.

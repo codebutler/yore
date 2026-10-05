@@ -4324,7 +4324,20 @@ export class SkiaWidgetRenderer
     const input = editingAccessibilityInput(expected, current, action);
     if (!input) return false;
     const target = this.#focusedEditor();
-    return target ? target.editor.apply(input).handled : false;
+    if (!target) return false;
+    let handled = false;
+    const pending = target.editor.dispatchInput(() => {
+      const live = this.#focusedEditor();
+      if (!live || live.editor !== target.editor) return;
+      const snapshot = editingAccessibility(live.editor.apply({ type: "read" }), {
+        label: live.tree.scene.get(live.id).state.semantics.label ?? "",
+        password: live.editor.password,
+        readOnly: live.editor.readOnly,
+      });
+      const validated = editingAccessibilityInput(expected, snapshot, action);
+      if (validated) handled = live.editor.apply(validated).handled;
+    });
+    return pending || handled;
   }
 
   editingAccessibilityFrame(
@@ -4437,19 +4450,21 @@ export class SkiaWidgetRenderer
       ) {
         const host = tree.target.editingHost;
         if (!host) throw new Error("Editing clipboard requires a host clipboard service");
-        if (key === "v") {
-          const text = host.readClipboard();
-          if (text !== null) editor.apply({ type: "text", text, label: "Paste" });
-        } else {
-          const copied = editor.apply({ type: "copy" }).result;
-          if (
-            copied?.type === "string" &&
-            copied.value &&
-            host.writeClipboard(copied.value) &&
-            key === "x"
-          )
-            editor.apply({ type: "cut" });
-        }
+        editor.dispatchInput(() => {
+          if (key === "v") {
+            const text = host.readClipboard();
+            if (text !== null) editor.apply({ type: "text", text, label: "Paste" });
+          } else {
+            const copied = editor.apply({ type: "copy" }).result;
+            if (
+              copied?.type === "string" &&
+              copied.value &&
+              host.writeClipboard(copied.value) &&
+              key === "x"
+            )
+              editor.apply({ type: "cut" });
+          }
+        });
         return { handled: true, nativeDefault: "suppress" };
       }
       const handled = editor.key(sample.key, {

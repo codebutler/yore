@@ -1,0 +1,72 @@
+scripts/renderer/native-desktop-inventory.test.ts
+  s_6e03fa3fb4523e::t_5221831ca83c3d 23,325-344
+  s_6e03fa3fb4523e::t_b8bca6931509ee 345-346
+sdk/platform/renderer/dom/markdown-source.ts
+  s_6e03fa3fb4523e::t_8b301d8014d1f5 159,165
+sdk/platform/renderer/dom/web-view-navigation.ts
+  s_6e03fa3fb4523e::t_8967340bae7546 1-2
+sdk/platform/vendors/gecko.ts
+  s_6e03fa3fb4523e::t_62dbbde6fc0c87 305-307
+apps/surf/store.ts
+  s_6e03fa3fb4523e::t_8967340bae7546 1,3,126,150
+apps/surf/view.ts
+  s_6e03fa3fb4523e::t_56415974437ff9 143
+  s_6e03fa3fb4523e::t_5221831ca83c3d 139,354
+  s_6e03fa3fb4523e::t_47bf8e6360deb6 115
+  s_6e03fa3fb4523e::t_8967340bae7546 1-3,80,108,133,137-138,140-142,145-152,154,156-164,167-171,182,220-221,299-300,306-312,314-317,319-324,326-330,332,336-338,341-342,348,352-353,355,370-372,376,380-383,385,390-393,395,399,403,406-414,430,437,449,454-460,472,571
+  s_6e03fa3fb4523e::t_7568006cd1ab23 144,153,313,318,325,331,343,346,572
+sdk/platform/renderer/dom/web-document.ts
+  s_6e03fa3fb4523e::t_8967340bae7546 3,21
+  s_6e03fa3fb4523e::t_02b82e94edd98d 24-30
+scripts/renderer/native-desktop-inventory-core.mjs
+  s_6e03fa3fb4523e::t_5221831ca83c3d 993,1012-1021,1031-1032
+sdk/system/web/document.test.ts
+  s_6e03fa3fb4523e::t_8967340bae7546 2
+  s_6e03fa3fb4523e::t_8b301d8014d1f5 36-41
+scripts/e2e/surf-yorenet-probe.mjs
+  s_6e03fa3fb4523e::t_c3acf647e42897 325-326
+  s_6e03fa3fb4523e::t_5221831ca83c3d 309,311,313-318,320-323,327-360
+  s_6e03fa3fb4523e::t_1fd818baf0192a 2,39,41-42,60,76,174,227-235,291-307,310,312,319,324,363-364,367-368
+docs/native-desktop-inventory-review.json
+  s_6e03fa3fb4523e::t_47bf8e6360deb6 74-84,90-91,97-98,100,107-134,142
+  s_6e03fa3fb4523e::t_a4c6a025fac4af 56,61-66
+apps/surf/manifest.ts
+  s_6e03fa3fb4523e::t_5221831ca83c3d 7,15-16,24
+sdk/system/web/internal/local-gateway.ts
+  s_6e03fa3fb4523e::t_c3acf647e42897 148-152
+  s_6e03fa3fb4523e::t_c7991281819d21 2,5,9,61-65,144-147
+scripts/e2e/surf-gecko-hermetic.mjs
+  s_6e03fa3fb4523e::t_02ec31ab225604 3,174-175
+sdk/platform/renderer/dom/web-document-source.ts
+  s_6e03fa3fb4523e::t_c3acf647e42897 3
+  s_6e03fa3fb4523e::t_8b301d8014d1f5 7
+docs/gecko/yorenet.md
+  s_6e03fa3fb4523e::t_47bf8e6360deb6 53,58,60-62,65-69
+  s_6e03fa3fb4523e::t_b748057aa01c0e 9-12,16,19-20,23,25,44
+apps/surf/help.md
+  s_6e03fa3fb4523e::t_f4ad0fc62cad86 4-5,15-16,29-31
+blog/2026-10-05-a-browser-inside-a-browser.md
+  s_6e03fa3fb4523e::t_1c88c4a9cd8bee 360-388
+docs/gecko/README.md
+  s_6e03fa3fb4523e::t_7121d6685aa111 8,32-34
+scripts/e2e/surf-chrome-shots.mjs
+  s_6e03fa3fb4523e::t_07f5deca2a3f21 115,117,119
+scripts/e2e/surf-gecko-https-preview.mjs
+  s_6e03fa3fb4523e::t_7bcf056a0ed09c 99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "af654aa87c221df033e487b55689ffa676a2a871",
+  "prompts": {},
+  "sessions": {
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

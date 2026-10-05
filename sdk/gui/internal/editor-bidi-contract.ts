@@ -11,7 +11,11 @@ export interface EditorBidiRequest {
     readonly runEdge?: { readonly end: boolean; readonly association: -1 | 1 };
   }[];
   readonly right: boolean;
+  /** Return complete logical-order run ranges for this line instead of moving carets. */
+  readonly runsForLine?: number;
 }
+/** Navigation returns collapsed carets; runsForLine returns covering ranges
+ * whose bidi levels describe each span, in increasing logical offset order. */
 export type EditorBidiResult = readonly (EditingSelection | null)[];
 export type EditorBidiReply =
   | { readonly id: number; readonly ok: true; readonly result: EditorBidiResult }

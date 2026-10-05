@@ -47,6 +47,17 @@ export class EditorBidiLine {
     };
   }
 
+  /** Complete line coverage, in logical order, retaining directional levels. */
+  runs(): EditingSelection[] {
+    return this.#order
+      .map((span) => ({
+        anchor: span.from,
+        focus: span.to,
+        bidi: { level: span.level, association: 1 as const },
+      }))
+      .sort((a, b) => a.anchor - b.anchor);
+  }
+
   /** Logical bounds of the run on the requested side of an insertion point. */
   runEdge(offset: number, end: boolean, association: -1 | 1): EditingSelection {
     if (!Number.isInteger(offset) || offset < 0 || offset > this.text.length)

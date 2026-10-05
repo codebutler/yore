@@ -355,7 +355,7 @@ export class TextEditingSession {
     };
   }
 
-  /** Run bounds for host geometry refinement; no selection is applied here. */
+  /** Complete logical-line run bounds for host geometry; no selection is applied. */
   async pointerRuns(offset: number): Promise<readonly EditingPointerRun[]> {
     if (this.#protocol.ended) throw new Error("Editing session is disposed");
     if (!this.#retire) throw new Error("Pointer preparation requires an awaited editing owner");
@@ -366,18 +366,12 @@ export class TextEditingSession {
     const line = this.#buffer.positionAt(offset).line;
     const from = this.#buffer.offsetAt(line, 1);
     const to = this.#buffer.offsetAt(line, Number.MAX_SAFE_INTEGER);
-    const focus = Math.min(offset, to) - from;
     this.#bidiTask ??= new EditorBidiTask();
     const result = await this.#bidiTask.run({
       lines: [{ text: document.slice(from, to) }],
+      carets: [],
       right: true,
-      carets: ([-1, 1] as const).flatMap((association) =>
-        [false, true].map((end) => ({
-          line: 0,
-          selection: { anchor: focus, focus },
-          runEdge: { end, association },
-        })),
-      ),
+      runsForLine: 0,
     });
     if (
       this.#protocol.ended ||
@@ -385,21 +379,11 @@ export class TextEditingSession {
       replacement !== this.#replacementIdentity
     )
       throw new EditingNavigationCancelled("Pointer document changed");
-    const runs: EditingPointerRun[] = [];
-    for (const index of [0, 2]) {
-      const start = result[index],
-        end = result[index + 1];
-      if (
-        !start?.bidi ||
-        !end?.bidi ||
-        start.focus > end.focus ||
-        start.bidi.level !== end.bidi.level
-      )
-        throw new Error("Invalid pointer run result");
-      if (!runs.some((run) => run.from === from + start.focus && run.to === from + end.focus))
-        runs.push({ from: from + start.focus, to: from + end.focus, level: start.bidi.level });
-    }
-    return runs;
+    return result.map((range) => ({
+      from: from + range!.anchor,
+      to: from + range!.focus,
+      level: range!.bidi!.level,
+    }));
   }
   #select(anchor: number, focus = anchor): void {
     this.#folds.reveal([anchor, focus]);

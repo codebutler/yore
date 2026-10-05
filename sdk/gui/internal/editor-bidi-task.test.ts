@@ -184,3 +184,48 @@ test("synchronous worker send and termination failures retain exact identities",
   expect(closed.ok).toBe(false);
   if (!closed.ok) expect(closed.error).toBe(retireFailure);
 });
+
+test("complete run queries reject gaps, overlaps and missing coverage", async () => {
+  const query: EditorBidiRequest = {
+    lines: [{ text: "abc אבג xyz" }],
+    carets: [],
+    right: true,
+    runsForLine: 0,
+  };
+  const actual = new EditorBidiTask();
+  try {
+    expect(await actual.run(query)).toEqual([
+      { anchor: 0, focus: 4, bidi: { level: 0, association: 1 } },
+      { anchor: 4, focus: 7, bidi: { level: 1, association: 1 } },
+      { anchor: 7, focus: 11, bidi: { level: 0, association: 1 } },
+    ]);
+    expect(await actual.run({ ...query, lines: [{ text: "" }] })).toEqual([
+      { anchor: 0, focus: 0, bidi: { level: 0, association: 1 } },
+    ]);
+  } finally {
+    await actual.dispose();
+  }
+  for (const ranges of [
+    [],
+    [{ anchor: 1, focus: 11 }],
+    [{ anchor: 0, focus: 10 }],
+    [
+      { anchor: 0, focus: 8 },
+      { anchor: 7, focus: 11 },
+    ],
+  ]) {
+    const host = controlled();
+    const task = new EditorBidiTask(host.spawn);
+    const pending = outcome(task.run(query));
+    host.deliver({
+      id: host.sent[0].id,
+      ok: true,
+      result: ranges.map((range) => ({ ...range, bidi: { level: 0, association: 1 } })),
+    });
+    expect(await pending).toMatchObject({
+      ok: false,
+      error: { message: "Bidi worker returned an invalid result" },
+    });
+    await task.dispose();
+  }
+});

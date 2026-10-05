@@ -60,8 +60,7 @@ export class CodeEditorSurface {
   #watchingInput = false;
   readonly #inputEffects = new Set<Promise<void>>();
   readonly #inputFailures = new Set<unknown>();
-  #pointerRuns: { document: string; offset: number; runs: readonly EditingPointerRun[] } | null =
-    null;
+  #pointerRuns: { document: string; offset: number; runs: readonly EditingPointerRun[] }[] = [];
   readonly #pointerSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
   #pointerSegments: { document: string; segments: Intl.Segments } | null = null;
   #atomicHit = false;
@@ -1104,23 +1103,43 @@ export class CodeEditorSurface {
           const x = view.preferredVisualX?.[index] ?? caret.left;
           const y = caret.top + caret.height / 2;
           const box = this.#text.getBoundingClientRect();
+          const viewportHeight = this.#viewport.clientHeight;
           const adjacent = (down: boolean) => {
             const line = editorAdjacentLine(view.document, range.focus, down);
             if (!line) return null;
             const row = this.#caret(line.probe);
-            return Math.max(line.start, Math.min(line.end, this.#hit(x, row.top + row.height / 2)));
+            return Math.max(
+              line.start,
+              Math.min(line.end, this.#hit(x, row.top + row.height / 2, true)),
+            );
           };
+          // The shared key policy reads only the geometry its command needs.
+          // Offscreen hit tests can be expensive; do not compute six unrelated
+          // targets for a logical-line or document-edge command.
+          const hit = (atX: number, atY: number) => this.#hit(atX, atY, true);
           return {
             ...(lineDelete || (event.altKey && (event.metaKey || event.ctrlKey))
               ? { cursorAbove: adjacent(false), cursorBelow: adjacent(true) }
               : {}),
             x,
-            up: this.#hit(x, y - caret.height),
-            down: this.#hit(x, y + caret.height),
-            start: this.#hit(box.left + 14, y),
-            end: this.#hit(box.right - 14, y),
-            pageUp: this.#hit(x, y - this.#viewport.clientHeight),
-            pageDown: this.#hit(x, y + this.#viewport.clientHeight),
+            get up() {
+              return hit(x, y - caret.height);
+            },
+            get down() {
+              return hit(x, y + caret.height);
+            },
+            get start() {
+              return hit(box.left + 14, y);
+            },
+            get end() {
+              return hit(box.right - 14, y);
+            },
+            get pageUp() {
+              return hit(x, y - viewportHeight);
+            },
+            get pageDown() {
+              return hit(x, y + viewportHeight);
+            },
           };
         })
       : undefined;
@@ -1177,7 +1196,7 @@ export class CodeEditorSurface {
     const box = this.#text.getBoundingClientRect();
     return new DOMRect(box.left + 14, box.top + 12, 1, 19.5);
   }
-  #hit(x: number, y: number): number {
+  #hit(x: number, y: number, prepare = false): number {
     this.#atomicHit = false;
     const root = this.#text.getRootNode();
     const position = document.caretPositionFromPoint(x, y, {
@@ -1216,6 +1235,8 @@ export class CodeEditorSurface {
     const row = this.#caret(lowerBound((rect) => rect.bottom < y));
     const middleY = row.top + row.height / 2;
     const start = lowerBound((rect) => rect.bottom < middleY);
+    if (prepare && this.inputServices.preparePointer && !this.#view?.state.composing)
+      return this.#directionalHit(start, x, middleY).offset;
     const end = lowerBound((rect) => rect.top <= middleY);
     let nearest = start,
       distance = Infinity;
@@ -1237,24 +1258,37 @@ export class CodeEditorSurface {
   }
 
   #pointerHit(x: number, y: number) {
-    const offset = this.#hit(x, y);
+    const offset = this.#hit(x, y, true);
     const view = this.#view!;
     if (!this.inputServices.preparePointer || view.state.composing || this.#atomicHit)
       return { offset, bidi: undefined };
-    const cached = this.#pointerRuns;
-    if (
-      !cached ||
-      cached.document !== view.document ||
-      (cached.offset !== offset && !cached.runs.some((run) => run.from < offset && offset < run.to))
-    ) {
+    return this.#directionalHit(offset, x, y);
+  }
+
+  #directionalHit(offset: number, x: number, y: number) {
+    const view = this.#view!;
+    const cached = this.#pointerRuns.find(
+      (entry) =>
+        entry.document === view.document &&
+        (entry.offset === offset ||
+          entry.runs.some((run) => run.from <= offset && offset <= run.to)),
+    );
+    if (!cached) {
       throw new EditorInputPending(
-        this.inputServices.preparePointer(view.session, offset).then(
+        this.inputServices.preparePointer!(view.session, offset).then(
           (runs) => {
-            this.#pointerRuns = { document: view.document, offset, runs };
+            this.#pointerRuns = this.#pointerRuns.filter(
+              (entry) => entry.document === view.document,
+            );
+            this.#pointerRuns.push({ document: view.document, offset, runs });
+            // Retain every target of one multi-caret input across queue retries.
+            const limit = Math.max(32, view.selections.length * 4);
+            if (this.#pointerRuns.length > limit)
+              this.#pointerRuns.splice(0, this.#pointerRuns.length - limit);
           },
           (error) => {
             if (!(error instanceof EditingNavigationCancelled)) throw error;
-            this.#pointerRuns = null;
+            this.#pointerRuns = [];
           },
         ),
       );
@@ -2007,7 +2041,7 @@ export class CodeEditorSurface {
     this.#blink.dispose();
     if (this.#disposed) return;
     this.#disposed = true;
-    this.#pointerRuns = null;
+    this.#pointerRuns = [];
     this.#pointerSegments = null;
     this.#inputQueue.dispose();
     if (this.inputServices.retire) this.inputServices.retire(this.inputSettled());

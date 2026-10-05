@@ -8,6 +8,15 @@ const scope = self as unknown as {
 scope.onmessage = ({ data }) => {
   try {
     const { lines, carets, right } = data.request;
+    if (data.request.runsForLine !== undefined) {
+      const line = data.request.runsForLine;
+      if (!Number.isInteger(line) || line < 0 || line >= lines.length || carets.length)
+        throw new Error("Invalid bidi run query");
+      const source = lines[line];
+      const result = new EditorBidiLine(source.text, source.direction).runs();
+      scope.postMessage({ id: data.id, ok: true, result });
+      return;
+    }
     const prepared = new Map<number, EditorBidiLine>();
     const result = carets.map(({ line, selection, edge, runEdge }) => {
       if (!Number.isInteger(line) || line < 0 || line >= lines.length)

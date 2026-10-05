@@ -6,22 +6,46 @@ import type {
 } from "./editor-bidi-contract.ts";
 import { validEditingBidi } from "./editing-session-contract.ts";
 
-const validResult = (result: EditorBidiResult, request: EditorBidiRequest): boolean =>
-  Array.isArray(result) &&
-  result.length === request.carets.length &&
-  Array.from(result).every((range, index) => {
-    if (range === null) return true;
-    const line = request.lines[request.carets[index].line];
-    return (
-      !!range &&
-      !!line &&
-      Number.isInteger(range.focus) &&
-      range.anchor === range.focus &&
-      range.focus >= 0 &&
-      range.focus <= line.text.length &&
-      validEditingBidi(range.bidi)
-    );
-  });
+const validResult = (result: EditorBidiResult, request: EditorBidiRequest): boolean => {
+  if (request.runsForLine !== undefined) {
+    const line = request.lines[request.runsForLine];
+    if (!line || request.carets.length || !Array.isArray(result) || !result.length) return false;
+    if (!line.text.length && result.length !== 1) return false;
+    let end = 0;
+    for (const range of result) {
+      if (
+        !range ||
+        !range.bidi ||
+        !validEditingBidi(range.bidi) ||
+        range.anchor !== end ||
+        !Number.isInteger(range.focus) ||
+        range.focus < range.anchor ||
+        range.focus > line.text.length ||
+        (line.text.length > 0 && range.focus === range.anchor)
+      )
+        return false;
+      end = range.focus;
+    }
+    return end === line.text.length;
+  }
+  return (
+    Array.isArray(result) &&
+    result.length === request.carets.length &&
+    Array.from(result).every((range, index) => {
+      if (range === null) return true;
+      const line = request.lines[request.carets[index].line];
+      return (
+        !!range &&
+        !!line &&
+        Number.isInteger(range.focus) &&
+        range.anchor === range.focus &&
+        range.focus >= 0 &&
+        range.focus <= line.text.length &&
+        validEditingBidi(range.bidi)
+      );
+    })
+  );
+};
 
 interface Pending {
   readonly id: number;

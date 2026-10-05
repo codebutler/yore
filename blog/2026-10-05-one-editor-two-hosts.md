@@ -446,3 +446,18 @@ mean that its work has actually finished. Measure the work around caches as
 well as the caches themselves. And keep the claim no larger than the test: a
 window, a screenshot, a converged model, and a physical editing journey each
 prove different things.
+
+A later browser profile exposed a different long-line cost. End on ten thousand
+characters read DOM range geometry thirty thousand times: the host eagerly
+computed six possible navigation destinations, then scanned entire offscreen
+rows. Deferring destinations to the shared key policy removed two thirds of
+those reads. An experiment reached 86 reads by searching directional runs,
+but review caught that the pointer service supplied only nearby runs. The
+ASCII sample looked excellent while mixed-direction rows were not covered.
+
+The fix needed complete line coverage from the existing worker, validated at
+its boundary, and a cache that retained all targets of a multi-caret command
+through retries. The resulting long-line probe stayed at 86 reads; forty
+mixed-direction carets also reached their expected ends. Their repeated
+geometry work still needs attention. A fast single-caret sample does not prove
+that the whole editor scales.

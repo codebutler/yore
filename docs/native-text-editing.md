@@ -3352,3 +3352,46 @@ The first full run failed the existing Wren all-module worker boot budget
 (102.9 ms against 100 ms); the isolated test passed at 34.5 ms and the full
 rerun passed at 98.6 ms. No budget, fixture or skip was changed. The native
 speech suite is run separately from the configured full suite.
+
+## Browser offscreen navigation geometry
+
+`docs/repros/editor-long-line-navigation.mjs` reproduces End on a real DOM
+editor containing a single unwrapped line. Initially, 10,000 ASCII characters
+required 30,134 Range geometry reads and 4,684.73 ms in one sample. The host
+eagerly calculated six navigation targets and scanned every grapheme when
+resolving an offscreen row. Computing only the requested target reduced that
+to 10,049 reads / 1,590.35 ms, leaving the expensive scan.
+
+The final change asks the existing bidi worker for complete logical-line run
+coverage. The owned task validates contiguous coverage, directional levels and
+empty-line representation; partial or overlapping replies fail explicitly.
+The shared session still admits results against document/replacement ownership
+and applies no selection during preparation. The DOM host uses those runs in
+the existing binary geometry search for queued offscreen targets. Its cache
+retains all targets of one multi-caret input across retries, with a bounded
+entry count proportional to the selection count. Hover and composition retain
+the existing synchronous fallback.
+
+An initial experiment mistakenly reused the nearby-run pointer query for full
+row search. That shortcut was removed before publication; a complete worker
+query and coverage validation replaced it. It also exposed why retaining only
+one paragraph result could starve input with carets on different lines.
+
+The corrected 10,000-character browser sample uses 86 reads / 52.38 ms. The
+probe asserts an unchanged maximum of 256 reads and exact resulting selection.
+Forty simultaneous carets on mixed Hebrew/Arabic/number/Latin lines reach all
+forty expected ends, including offscreen rows (49,259 reads / 257.02 ms). That
+case exposes repeated geometry work during retries: completion is verified,
+but the larger multi-caret performance audit remains open. These are diagnostic
+samples, not statistical latency or physical HID claims.
+
+Existing pointer geometry and wrapped Unicode comparisons pass (308 and 4,176
+checks). Native Metal editing passes 234 assertions, including directional
+pointer geometry, typing, undo, composition and zero-resource disposal. Complete
+current/reference Text screenshots preserve the saved Unicode fixture, title
+and status. The final capture aligns the window position with the reference.
+
+Final gates for complete-run preparation: lint, formatting and typecheck pass;
+the full suite passes 6,906 tests / 45 conditional skips / 150,399 assertions
+in 30.19 seconds. The native Metal suite runs separately. No existing budget
+or skip condition was changed.

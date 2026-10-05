@@ -17,7 +17,7 @@ const owner = (text: string) => {
   };
 };
 
-test("pointer preparation returns both adjacent directional runs without changing selection", async () => {
+test("pointer preparation returns complete logical-line runs without changing selection", async () => {
   const host = owner("abc אב\r\nג xyz");
   try {
     const before = host.apply({ type: "read" }).state.selection;
@@ -25,8 +25,14 @@ test("pointer preparation returns both adjacent directional runs without changin
       { from: 0, to: 4, level: 0 },
       { from: 4, to: 6, level: 1 },
     ]);
-    expect(await host.session.pointerRuns(5)).toEqual([{ from: 4, to: 6, level: 1 }]);
-    expect(await host.session.pointerRuns(8)).toEqual([{ from: 8, to: 9, level: 1 }]);
+    expect(await host.session.pointerRuns(5)).toEqual([
+      { from: 0, to: 4, level: 0 },
+      { from: 4, to: 6, level: 1 },
+    ]);
+    expect(await host.session.pointerRuns(8)).toEqual([
+      { from: 8, to: 9, level: 1 },
+      { from: 9, to: 13, level: 0 },
+    ]);
     expect(host.apply({ type: "read" }).state.selection).toEqual(before);
   } finally {
     await host.dispose();

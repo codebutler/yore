@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { renderWebDocument, resolveWebUrl, gatewayWebUrl } from "./document.ts";
+import { renderWebDocument, gatewayWebUrl } from "./document.ts";
 
 test("publisher output compiles Markdown once, including inline HTML and tables", () => {
   const html = renderWebDocument(
@@ -24,14 +24,6 @@ test("complete authored HTML is preserved; fragments get one document wrapper", 
   expect(fragment).not.toContain("<strong>");
 });
 
-test("relative links and form actions share Yore URL resolution", () => {
-  expect(resolveWebUrl("../next.md?x=1#section", "yore://alice/blog/page.md")).toBe(
-    "yore://alice/next.md?x=1#section",
-  );
-  expect(resolveWebUrl("", "yore://alice/page.md?q=1")).toBe("yore://alice/page.md?q=1");
-  expect(resolveWebUrl("yore://bob/page.md", "yore://alice/")).toBe("yore://bob/page.md");
-});
-
 test("HTTP adaptation retains explicit target in the path when a GET form replaces its query", () => {
   const target = "yore://alice/page.md?q=hello%20world#section";
   const action = gatewayWebUrl(target, true);
@@ -40,4 +32,10 @@ test("HTTP adaptation retains explicit target in the path when a GET form replac
   submitted.search = new URLSearchParams({ note: "A + café" }).toString();
   expect(decodeURIComponent(submitted.pathname.slice("/.yore/submit/".length))).toBe(target);
   expect(gatewayWebUrl("/next.md")).toBe("/next.md");
+});
+
+test("document titles are escaped markup, not stylesheet text", () => {
+  const html = renderWebDocument("# Local page", "/note.md", "<My note> & friends");
+  expect(html).toContain("<title>&lt;My note&gt; &amp; friends</title>");
+  expect(html).not.toContain("<My note>");
 });

@@ -250,8 +250,6 @@ export async function setup({ pointer, isoUrl, fixture, reverse, nojit, glTrace,
     return url;
   };
   instrument(await import(await files.readURL(mount + "/gecko.js")));
-  const { setGeckoEnabled } = await import("../../apps/surf/gecko-flag.ts");
-  setGeckoEnabled(true);
   const { openApp } = await import("../../sdk/system/apps.ts");
   await openApp("surf", { url: "file:///Home/Documents/gecko-probe.html" });
   return true;

@@ -156,12 +156,13 @@ export const ARTICLE_CSS = `
 export function wrapMarkdownHtml(
   bodyHtml: string | Promise<string>,
   extraCss = "",
-  assets?: { fonts: string },
+  assets?: { fonts: string; title?: string },
 ) {
   return `<!doctype html>
 <html>
 <head>
 <meta charset="utf-8">
+${assets?.title ? `<title>${escapeHtml(assets.title)}</title>` : ""}
 ${
   assets
     ? `<link data-yore-fonts rel="stylesheet" href="${escapeHtml(assets.fonts)}">`

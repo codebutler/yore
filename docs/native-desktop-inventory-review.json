@@ -53,12 +53,17 @@
             {
               "path": "apps/surf/store.ts",
               "beforeSha256": "bbd7a32ebc225adebddea1630d6ee557939b6d00f89a4434d40594c101aa4d5a",
-              "afterSha256": "b61c9656208133c3538d442fd5a5747b864c449458806417929a03f1c76db3b7"
+              "afterSha256": "a3a59a25275f6a595c712dd6033c71cbe97c615c6a7a206f976f0cd52f4ab830"
             },
             {
               "path": "apps/surf/view.ts",
               "beforeSha256": "2d1ebc1f0eba8a7a75ae0771cf50dfbf19b6b205345bea56f9edc00230e8c526",
-              "afterSha256": "9cfc3ec119f968c095f65137476a1ecc165f79e1f3a1d548cf9a1b21edde480a"
+              "afterSha256": "ef630474aec1fa3726f0157f10fdbb2347fdfd028cc889c8c4b5bb74a9dbf253"
+            },
+            {
+              "path": "apps/surf/manifest.ts",
+              "beforeSha256": "9612c58e6b8f267b036f225694a561455dbc0215430d90a4877eb4e6e7d2f3be",
+              "afterSha256": "216e07e4f7145a0134c56b2231cad6e0ac7a2c7b47b86fb6c0bb3070de33af70"
             }
           ],
           "evidence": {
@@ -66,31 +71,66 @@
               {
                 "type": "graph-boundary",
                 "name": "shared source outside the app entry directory",
-                "path": "apps/surf/store.ts",
-                "target": "sdk/platform/renderer/dom/base-styles.ts",
-                "expression": ""
-              },
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
                 "path": "apps/surf/view.ts",
                 "target": "sdk/lib/gecko/chrome.ts",
-                "expression": ""
-              },
-              {
-                "type": "graph-boundary",
-                "name": "shared source outside the app entry directory",
-                "path": "apps/surf/view.ts",
-                "target": "sdk/lib/web-document.ts",
                 "expression": ""
               }
             ],
             "removed": [
               {
+                "type": "browser-global-candidate",
+                "name": "document",
+                "path": "apps/surf/view.ts",
+                "target": "",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/surf/gecko-flag.ts",
+                "target": "sdk/system/prefs/app-state.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/surf/store.ts",
+                "target": "sdk/lib/markdown.ts",
+                "expression": ""
+              },
+              {
                 "type": "graph-boundary",
                 "name": "shared source outside the app entry directory",
                 "path": "apps/surf/store.ts",
                 "target": "sdk/platform/renderer/base-styles.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/surf/store.ts",
+                "target": "sdk/system/files.ts",
+                "expression": ""
+              },
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/surf/view.ts",
+                "target": "sdk/lib/markdown.ts",
+                "expression": ""
+              },
+              {
+                "type": "special-surface-import-available",
+                "name": "WebView",
+                "path": "apps/surf/view.ts",
+                "target": "../../sdk/gui/toolkit.ts",
+                "expression": ""
+              },
+              {
+                "type": "special-surface-use",
+                "name": "WebView",
+                "path": "apps/surf/view.ts",
+                "target": "",
                 "expression": ""
               }
             ]
@@ -99,7 +139,7 @@
             "before": 4,
             "after": 4
           },
-          "reason": "The Gecko history race fix adds persistent tracing through the public chrome debug helper, already loaded transitively by the existing Gecko controller. This adds a direct source dependency but no new host capability or native-app acceptance. Published YoreNet documents now use the public web-document adapter for shared reader policy and presentation. The adapter targets the existing DOM/Gecko browser surfaces; it does not admit a new native host capability."
+          "reason": "Surf uses its existing Gecko controller as the sole browser engine. Native toolkit messages replace iframe status documents. Removing the preference module and iframe loaders drops VFS, Markdown, DOM-style, and preference dependencies from the app; Gecko remains an existing browser-only capability, not native-app acceptance."
         },
         {
           "id": "brush",

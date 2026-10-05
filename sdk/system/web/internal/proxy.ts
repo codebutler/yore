@@ -310,7 +310,6 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
           ? documentRendererOverride(page?.body ?? "")
           : (await import("../../../platform/renderer/dom/web-document.ts")).prepareWebDocument(
               page?.body ?? "",
-              true,
             );
     await writeHttpResponse(conn.socket.writable, {
       status: 200,

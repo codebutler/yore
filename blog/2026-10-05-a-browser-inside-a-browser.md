@@ -107,6 +107,19 @@ source file without being included in the build. These are separate contracts
 from loading a page or drawing a triangle, so the runtime probe checks each:
 history, dialogs, context menus, select-popup pixels, and new Surf windows.
 
+A later source audit found another prompt trap. The host published its result
+through an atomic flag, but Gecko's nested loop could be sleeping on its event
+queue. Notifying the atomic does not wake that queue. Completion now posts an
+actual Gecko event, and the candidate probe waits before dismissing the alert
+so an idle guest must resume too. That fix still needs the candidate runtime
+check described below.
+
+The host adapter had a smaller contract mismatch: Yore's general text dialog
+trims answers by default, while a browser prompt must preserve them. Disabling
+that option for Gecko returned a test answer with its surrounding spaces,
+accented letter, and emoji intact through the real dialog UI. The guest round
+trip remains a separate check against the compiled engine.
+
 Keyboard selection alone is insufficient evidence for a select control. It
 passed on the shipped disc while the actual dropdown remained invisible.
 

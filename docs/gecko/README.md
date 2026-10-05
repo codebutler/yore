@@ -11,7 +11,7 @@ not originate the Wasm port.
 | Shipped wrapper (disc 8) | `codebutler/firefox-wasm@5f949152e3f5d27b1ec4812ed9abbb8dd7cdd1b9` |
 | Community wrapper integrated into candidate | `thirdlf03/firefox-wasm@2b1a2667098c6b70247a0da9cfd5c769bc42c989` |
 | Candidate wrapper, current engine build | `codebutler/firefox-wasm@825e842` |
-| Latest downstream wrapper (relink pending) | `codebutler/firefox-wasm@d110d0f` |
+| Latest downstream wrapper (relink pending) | `codebutler/firefox-wasm@fa616f3` |
 | Pinned Gecko port | `HeyPuter/firefox@2e1e835a5da5907e5ceef19aade58a7493f1e34d` |
 | Port's Mozilla merge base | `74aa8fda9fcb80ec2e5ee699774f2ae216154ba4` |
 | Mozilla Firefox 157.0 release | `mozilla-firefox/firefox@fdd757a2e09c9471cddf383e64e631e4ce178499` |
@@ -89,6 +89,13 @@ opposite order in [disc-8-webgl2-first.json](disc-8-webgl2-first.json).
   the baseline, and `target="_blank"` does not open another Surf window.
   The candidate proxies embedding callbacks to the browser
   main thread, where their Module functions are installed.
+  Prompt completion also posts a Gecko event: notifying the result atomic
+  alone cannot wake `SpinEventLoopUntil` on an idle page. The runtime probe
+  leaves the alert open before closing it to exercise that completion path.
+  Surf's prompt adapter disables the generic dialog's default trimming, so
+  browser prompts preserve whitespace. A separate real host-dialog test
+  returned `  Surf prompt café 🌊  ` exactly; the complete guest round trip
+  remains part of candidate validation.
 - Initial interpreter-only engine initialization was approximately one second on the
   local Mac. This excludes installation and first-page network/layout work;
   it is not a complete navigation performance benchmark. The latest WebGL-2-first

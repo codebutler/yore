@@ -62,6 +62,15 @@ async function until(source, timeout = 60_000) {
   }
   throw new Error(`Timed out waiting for ${source}`);
 }
+async function hostSnapshotContaining(text, timeout = 8000) {
+  const end = Date.now() + timeout;
+  do {
+    const snapshot = command(["snapshot"]);
+    if (snapshot.includes(text)) return snapshot;
+    await new Promise((done) => setTimeout(done, 250));
+  } while (Date.now() < end);
+  return "";
+}
 function guest(source) {
   return evaluate(
     `(async()=>JSON.parse(await geckoProbeEngine.evalChrome(${JSON.stringify(`JSON.stringify(${source})`)})))()`,
@@ -317,16 +326,13 @@ try {
   }
   await waitForSurface();
   clickGuest("#alert");
-  let alertSnapshot = "";
-  const alertDeadline = Date.now() + 8000;
-  do {
-    alertSnapshot = command(["snapshot"]);
-    if (alertSnapshot.includes("Gecko alert probe")) break;
-    await new Promise((done) => setTimeout(done, 250));
-  } while (Date.now() < alertDeadline);
+  const alertSnapshot = await hostSnapshotContaining("Gecko alert probe");
   check("host alert dialog", alertSnapshot.includes("Gecko alert probe"), alertSnapshot);
   if (alertSnapshot.includes("Gecko alert probe")) {
     command(["screenshot", join(out, `${scenario}-alert.png`)]);
+    // Let the guest become idle: closing the host dialog must wake Gecko's
+    // nested event loop without relying on unrelated page activity.
+    await new Promise((done) => setTimeout(done, 2000));
     command(["find", "role", "button", "click", "--name", "OK", "--exact"]);
     await until(
       guestPredicate("probe.interactions.some(i=>i.name==='alert' && i.value==='closed')"),
@@ -334,20 +340,19 @@ try {
     );
   }
   clickGuest("#prompt");
-  const promptSnapshot = await until(`document.body.innerText.includes('Gecko prompt probe')`, 8000)
-    .then(() => command(["snapshot"]))
-    .catch(() => "");
+  const promptSnapshot = await hostSnapshotContaining("Gecko prompt probe");
   check("host prompt dialog", !!promptSnapshot, promptSnapshot);
   if (promptSnapshot) {
-    fillHostTextbox("Surf prompt answer", "");
+    const answer = "  Surf prompt answer  ";
+    fillHostTextbox(answer, "");
     command(["find", "role", "button", "click", "--name", "OK", "--exact"]);
     await until(
       guestPredicate(
-        "probe.interactions.some(i=>i.name==='prompt' && i.value==='Surf prompt answer')",
+        `probe.interactions.some(i=>i.name==='prompt' && i.value===${JSON.stringify(answer)})`,
       ),
       8000,
     );
-    check("prompt result returned to guest", true);
+    check("prompt result preserves whitespace", true);
   }
   clickGuest("#next", "right");
   const menu = await until("globalThis.geckoProbeCallbacks.some(c=>c.name==='onContextMenu')", 8000)

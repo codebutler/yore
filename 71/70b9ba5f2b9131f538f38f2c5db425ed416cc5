@@ -1,0 +1,19 @@
+docs/native-desktop-inventory-review.json
+  s_556a238fcd6197::t_44490c404ccbbf 16,28-37,186-301
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7170b9ba5f2b9131f538f38f2c5db425ed416cc5",
+  "prompts": {},
+  "sessions": {
+    "s_556a238fcd6197": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0f4e4-955a-7682-826e-56de0f0ec6e6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

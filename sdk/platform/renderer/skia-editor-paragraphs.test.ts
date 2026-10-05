@@ -273,3 +273,96 @@ test("wrapped estimates preserve the viewport and hit position when repeated blo
   expect(anchored.prepare(top, top + 200)).toBe(top);
   anchored.dispose();
 });
+
+test("visiting a large wrapped document bounds native owners without discarding measured extents", () => {
+  const layout = new SkiaEditorParagraphs();
+  const source = Array.from({ length: 10000 }, (_, i) => `line ${i}`).join("\n");
+  let live = 0,
+    created = 0;
+  const create = (value: string): ReturnType<SkiaText["editingLayout"]> => {
+    live++;
+    created++;
+    return {
+      width: value ? 200 : 0,
+      height: value ? value.split("\n").length * 40 : 20,
+      caret: () => ({ left: 0, top: 0, width: 1, height: 20 }),
+      hit: () => 0,
+      ranges: () => [],
+      draw: () => {},
+      dispose: () => {
+        live--;
+      },
+    };
+  };
+  try {
+    layout.update(source, [], "wrapped", create, true, "wrapped");
+    for (let line = 0; line < 10000; line += 128) {
+      expect(layout.caret(source.indexOf(`line ${line}\n`)).top).toBe(line * 40);
+      expect(live).toBeLessThanOrEqual(16);
+    }
+    expect(layout.heightEstimated).toBe(false);
+    expect(layout.height).toBe(400000);
+    expect(layout.width).toBe(200);
+    const measured = created;
+    layout.caret(0);
+    expect(created).toBe(measured + 1);
+    expect(layout.height).toBe(400000);
+    // Rebuild an unchanged snapshot after eviction. The measured metrics are
+    // still exact even though most native paragraph owners have been retired.
+    layout.update(source, [], "wrapped", create, true, "wrapped");
+    expect(layout.heightEstimated).toBe(false);
+    expect(layout.height).toBe(400000);
+    expect(layout.width).toBe(200);
+    expect(live).toBeLessThanOrEqual(16);
+    expect(layout.caret(source.indexOf("line 9984\n")).top).toBe(9984 * 40);
+  } finally {
+    layout.dispose();
+  }
+  expect(live).toBe(0);
+});
+
+test("eviction preserves disposal failure identity and does not retry the retired owner", () => {
+  const layout = new SkiaEditorParagraphs();
+  const source = Array.from({ length: 2304 }, (_, i) => `row ${i}`).join("\n");
+  const failure = { retirement: "failed" };
+  let live = 0,
+    emptyDisposals = 0;
+  layout.update(
+    source,
+    [],
+    "fixed",
+    (value) => {
+      live++;
+      return {
+        width: 100,
+        height: value.split("\n").length * 20,
+        caret: () => ({ left: 0, top: 0, width: 1, height: 20 }),
+        hit: () => 0,
+        ranges: () => [],
+        draw: () => {},
+        dispose: () => {
+          live--;
+          if (!value) {
+            emptyDisposals++;
+            throw failure;
+          }
+        },
+      };
+    },
+    true,
+    true,
+  );
+  let caught: unknown;
+  try {
+    for (let line = 0; line < 2048; line += 128) layout.caret(source.indexOf(`row ${line}\n`));
+  } catch (error) {
+    caught = error;
+  }
+  expect(caught).toBe(failure);
+  expect(live).toBe(16);
+  expect(emptyDisposals).toBe(1);
+  expect(layout.caret(source.indexOf("row 1920\n")).top).toBe(1920 * 20);
+  layout.dispose();
+  expect(live).toBe(0);
+  expect(emptyDisposals).toBe(1);
+});

@@ -7,6 +7,7 @@ type Block = {
   to: number;
   top: number;
   height: number;
+  width: number;
   estimated: boolean;
   key: string;
   text: string;
@@ -65,6 +66,9 @@ export class SkiaEditorParagraphs {
     const cache = new Map<string, Shape>();
     const created = new Set<Shape>();
     const blocks: Block[] = [];
+    // Measured extents outlive their GPU/native paragraph owner. Evicting a
+    // glyph shape must not turn a known wrapped height back into an estimate.
+    const metrics = new Map(this.#blocks.map((block) => [block.key, block]));
     let width = 0,
       height = 0,
       from = 0,
@@ -118,19 +122,23 @@ export class SkiaEditorParagraphs {
         if (lazy)
           for (let at = text.indexOf("\n"); at >= 0; at = text.indexOf("\n", at + 1))
             lines.push(at + 1);
-        const blockHeight = shape?.height ?? lines.length * strut;
+        const previous = metrics.get(key);
+        const measured = shape ?? (previous && !previous.estimated ? previous : undefined);
+        const blockHeight = measured?.height ?? lines.length * strut;
+        const blockWidth = measured?.width ?? 0;
         blocks.push({
           from,
           to: Math.max(from, end),
           top: height,
           height: blockHeight,
-          estimated: wrapped && !shape,
+          width: blockWidth,
+          estimated: wrapped && !measured,
           key,
           text,
           ranges: local,
           lines,
         });
-        width = Math.max(width, shape?.width ?? 0);
+        width = Math.max(width, blockWidth);
         height += blockHeight;
         if (!split || (to === value.length && value[to - 1] !== "\n")) break;
         from = to;
@@ -143,6 +151,7 @@ export class SkiaEditorParagraphs {
             to: from,
             top: height,
             height: last.height,
+            width: last.width,
             estimated: false,
             key,
             text: "",
@@ -171,6 +180,22 @@ export class SkiaEditorParagraphs {
     this.width = width;
     this.height = height;
     retireShapes(obsolete);
+    this.#trim();
+  }
+
+  /** Bound retained native owners, independently of lightweight block metrics.
+   * Sixteen blocks cover up to 2,048 ordinary logical lines. An individual
+   * giant paragraph still requires separate segmentation; this is an owner
+   * count bound, not a claim about the native allocator's byte footprint. */
+  #trim(): void {
+    if (!this.#uniform && !this.#wrapped) return;
+    const retired: Shape[] = [];
+    while (this.#cache.size > 16) {
+      const key = this.#cache.keys().next().value!;
+      retired.push(this.#cache.get(key)!);
+      this.#cache.delete(key);
+    }
+    retireShapes(retired);
   }
 
   #shape(block: Block): Shape {
@@ -185,6 +210,8 @@ export class SkiaEditorParagraphs {
       }
       this.#cache.set(block.key, shape);
       this.width = Math.max(this.width, shape.width);
+      for (const candidate of this.#blocks)
+        if (candidate.key === block.key) candidate.width = shape.width;
       if (this.#wrapped) {
         let delta = 0;
         for (const candidate of this.#blocks) {
@@ -198,6 +225,11 @@ export class SkiaEditorParagraphs {
         this.height += delta;
         if (delta !== 0) this.revision++;
       }
+      this.#trim();
+    } else {
+      // Map insertion order is the access order, including geometry queries.
+      this.#cache.delete(block.key);
+      this.#cache.set(block.key, shape);
     }
     return shape;
   }

@@ -47,7 +47,23 @@ for (const wrapped of [false, true])
         editor.focus();
         await tick();
         const surface = host.host.renderer.tree(win.frameId()).editor(editor.id);
-        const shape = spyOn(surface.text, "editingLayout");
+        const originalLayout = surface.text.editingLayout.bind(surface.text);
+        let retainedShapes = 0;
+        const shape = spyOn(surface.text, "editingLayout").mockImplementation((...args) => {
+          const result = originalLayout(...args);
+          retainedShapes++;
+          let disposed = false;
+          return {
+            ...result,
+            dispose() {
+              if (!disposed) {
+                disposed = true;
+                retainedShapes--;
+              }
+              result.dispose();
+            },
+          };
+        });
         const source = Array.from(
           { length: 10000 },
           (_, i) =>
@@ -61,6 +77,7 @@ for (const wrapped of [false, true])
             wrapped ? 25000 : 5000,
           );
           expect(editor.getValue()).toBe(source);
+          const firstCaret = editor.caretBounds();
           if (process.env.YORE_TEXT_SCREENSHOT) {
             await ready();
             await Bun.write(
@@ -109,6 +126,26 @@ for (const wrapped of [false, true])
             await ready();
             await Bun.write(
               `${process.env.YORE_TEXT_SCREENSHOT}.${wrapped ? "wrapped" : "unwrapped"}.large-last.png`,
+              await host.screenshot(),
+            );
+          }
+          for (let line = 1; line <= 10000; line += 128) {
+            editor.setSelection({ line, col: 1 });
+            await tick();
+            expect(retainedShapes).toBeLessThanOrEqual(16);
+            const visibleCaret = editor.caretBounds()!;
+            expect(visibleCaret.top).toBeGreaterThanOrEqual(editor.measure().top);
+            expect(visibleCaret.bottom).toBeLessThanOrEqual(editor.measure().bottom);
+          }
+          expect(editor.getValue()).toBe(source);
+          editor.setSelection({ line: 1, col: 1 });
+          await tick();
+          expect(editor.caretBounds()).toEqual(firstCaret);
+          expect(retainedShapes).toBeLessThanOrEqual(16);
+          if (process.env.YORE_TEXT_SCREENSHOT) {
+            await ready();
+            await Bun.write(
+              `${process.env.YORE_TEXT_SCREENSHOT}.${wrapped ? "wrapped" : "unwrapped"}.revisited.png`,
               await host.screenshot(),
             );
           }

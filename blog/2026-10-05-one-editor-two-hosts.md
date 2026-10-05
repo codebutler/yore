@@ -208,7 +208,11 @@ exposed the subtle part: measuring it also expands identical blocks above it.
 Keeping a hit's local position before that change, and recomputing navigation
 when coordinates change, prevents the caret from landing in the wrong row.
 Real native tests now cross an unmeasured block boundary in both wrap modes.
-Giant paragraphs and bounded retention remain unfinished work.
+The next traversal exposed a different cost: retaining every paragraph ever
+visited. Native shapes now have a small access-ordered owner cache, while measured
+extents survive eviction. Returning to an evicted first line restores the exact
+original caret bounds. This bounds retained owners, not the bytes inside a giant
+individual paragraph; that case remains unfinished work.
 
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation

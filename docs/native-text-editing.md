@@ -2110,3 +2110,32 @@ had no displays; the same native tests with authorized host display access pass.
 Giant individual paragraphs, transformed offset storage, visited-block memory
 bounds, accessibility, native network collaboration and physical acceptance
 remain open; rich-text/Page still follows in the authorized stacked PR.
+
+### Bound visited native paragraph owners
+
+Deferred wrapped and unwrapped layouts now retain at most 16 native paragraph
+owners in access order. Lightweight measured block heights and widths remain
+available after eviction and survive unchanged-document updates. This preserves
+scroll extents and avoids turning already measured wrapping back into estimates.
+Revisiting an evicted block shapes it again through the same native text service.
+The bound counts retained owners; it does not pretend to bound bytes inside one
+giant paragraph or remove the existing document/projection storage cost.
+
+The real native fixture traverses every block in both 10,000-line documents,
+checks the owner bound after every frame, verifies each revealed caret is within
+the viewport, then returns to line one and matches the original caret bounds
+exactly. Both tests pass 508 assertions in 2.82 seconds including optional GPU
+screenshots, under unchanged test deadlines. Complete post-eviction wrapped and
+unwrapped screenshots were inspected against the prior first-row captures:
+content, Unicode, gutters, wrapping, clipping, active row and caret are intact.
+The final host disposal leaves zero native resources. Input is synthetic, and
+readback does not resolve the separate physical-display/HID/IME acceptance gaps.
+Model tests additionally preserve exact failure identity during eviction and
+prove that a retired owner is not disposed twice after a failure.
+
+Final four gates pass: 6,706 tests, 32 conditional skips, zero failures;
+134,485 assertions. Targeted paragraph geometry/retirement tests pass 20 tests
+and 18,572 assertions. The combined main native editor and traversal suite passes
+three tests / 708 assertions in 5.15 seconds total, with each test below its
+unchanged five-second deadline. The earlier on-screen receipt test is not part
+of that passing subset and remains documented separately.

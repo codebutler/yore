@@ -3203,16 +3203,8 @@
         {
           "path": "sdk/lib/gecko/poller.ts",
           "title": "poller",
-          "blurb": "location/title polling heuristics for the MVP.",
-          "exports": [
-            "createPollState",
-            "noteLoadStarted",
-            "noteLoadSettled",
-            "classifyLocationChange",
-            "noteTitle",
-            "EVAL_LOCATION",
-            "EVAL_TITLE"
-          ]
+          "blurb": "Public facade for the same location state used by the renderer's Gecko adapter.",
+          "exports": []
         },
         {
           "path": "sdk/lib/gecko/transport.ts",

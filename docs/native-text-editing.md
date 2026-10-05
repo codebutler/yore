@@ -1686,3 +1686,35 @@ this remains synthetic input, not physical HID/IME acceptance. Browser projectio
 is unchanged. Focused paragraph/selection tests pass six tests and 28 assertions.
 All four gates pass: full suite 6,637 passes, 24 conditional skips, zero failures
 (`/private/tmp/yore-viewport-selection-full.log`).
+
+### Browser completion accessibility relationships
+
+The shared browser textarea already exposes document text and its read-only
+state. It now advertises list autocomplete when completion scope is configured,
+references the open listbox through `aria-controls`, and tracks the keyboard
+selection with `aria-activedescendant`. Popup/option IDs are unique to the mounted
+editor. Closing or accepting completion removes the references. Visible signature
+help is linked through `aria-describedby`; removing help removes that reference.
+This uses the textbox focus relationship specified in
+[WAI-ARIA](https://www.w3.org/TR/wai-aria-1.3/#aria-activedescendant), without
+reclassifying a multiline code field as a single-value combobox.
+
+Pinned agent-browser verified the actual focused textarea, the target nodes in
+its shadow root, Down changing Console to Control, Enter inserting Control,
+Escape/acceptance cleanup, and signature description creation/removal. Complete
+captures `/private/tmp/yore-accessible-completion-{before,after}.png` were
+inspected against the known-good browser revision. Both show options and their
+documentation; their pre-existing popup layouts differ. This establishes DOM
+relationships and keyboard behavior, not VoiceOver/NVDA spoken-output acceptance.
+Native accessibility/text-service exposure remains open.
+The generic signature tooltip label was removed so it cannot override the
+signature content in the accessible description. A fresh browser accessibility
+snapshot reports `tooltip "call(value) Receives a value."`; the complete
+`/private/tmp/yore-accessible-signature-after.png` capture was inspected.
+Lint, format and typecheck pass. The first final full-suite run hit the existing
+Wren all-module worker boot budget (132 ms versus 100 ms), with all other tests
+passing. Isolated bindings tests pass (130 tests); all-module worker boot measured
+61 ms. No budget or assertion was changed. The original failed run is retained at
+`/private/tmp/yore-editor-a11y-full.log`.
+The full rerun passes: 6,637 tests, 24 conditional skips, zero failures
+(`/private/tmp/yore-editor-a11y-full-rerun.log`). All four gates are green.

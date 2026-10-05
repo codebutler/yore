@@ -180,8 +180,8 @@ export class CodeEditorSurface {
     this.#input.spellcheck = false;
     this.#input.autocomplete = "off";
     this.#input.wrap = "off";
+    this.#tooltip.id = `yore-signature-${crypto.randomUUID()}`;
     this.#tooltip.setAttribute("role", "tooltip");
-    this.#tooltip.setAttribute("aria-label", "Signature help");
     Object.assign(this.#tooltip.style, {
       position: "absolute",
       background: "var(--bg-window)",
@@ -193,6 +193,7 @@ export class CodeEditorSurface {
       zIndex: "2",
       display: "none",
     });
+    this.#completion.id = `yore-completions-${crypto.randomUUID()}`;
     this.#completion.setAttribute("role", "listbox");
     this.#dataTip.style.cssText = this.#tooltip.style.cssText;
     this.#dataTip.setAttribute("role", "tooltip");
@@ -1378,6 +1379,8 @@ export class CodeEditorSurface {
       const caret = caretAt(view.state.selection.focus);
       const signature = this.#focused ? view.signatureHelp : null;
       this.#tooltip.style.display = signature ? "block" : "none";
+      if (signature) this.#input.setAttribute("aria-describedby", this.#tooltip.id);
+      else this.#input.removeAttribute("aria-describedby");
       if (signature) {
         this.#tooltip.replaceChildren();
         let at = 0;
@@ -1458,9 +1461,21 @@ export class CodeEditorSurface {
       const completion = view.completion;
       this.#completion.style.display = completion && this.#focused ? "block" : "none";
       this.#completion.replaceChildren();
+      this.#input.setAttribute("aria-autocomplete", this.#state.completions ? "list" : "none");
+      if (completion && this.#focused) {
+        this.#input.setAttribute("aria-controls", this.#completion.id);
+        this.#input.setAttribute(
+          "aria-activedescendant",
+          `${this.#completion.id}-${completion.selected}`,
+        );
+      } else {
+        this.#input.removeAttribute("aria-controls");
+        this.#input.removeAttribute("aria-activedescendant");
+      }
       if (completion && this.#focused) {
         completion.options.forEach((option, index) => {
           const row = document.createElement("div");
+          row.id = `${this.#completion.id}-${index}`;
           row.setAttribute("role", "option");
           row.setAttribute("aria-selected", String(index === completion.selected));
           row.textContent = option.name + (option.detail ? `  ${option.detail}` : "");

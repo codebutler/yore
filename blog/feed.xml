@@ -5,7 +5,21 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-10-05T20:40:00Z</updated>
+  <updated>2026-10-05T21:51:31Z</updated>
+  <entry>
+    <title>Amp keeps its synthesizers</title>
+    <id>2026-10-05-amp-keeps-its-synths</id>
+    <link rel="alternate" type="text/markdown" href="2026-10-05-amp-keeps-its-synths.md"/>
+    <published>2026-10-05T21:51:31Z</published>
+    <updated>2026-10-05T21:51:31Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="native"/>
+    <category term="audio"/>
+    <category term="bun"/>
+    <category term="wasm"/>
+    <summary>Amp&#39;s existing MIDI synthesizers can run outside the browser. The missing piece was a Web Audio graph with Bun-owned worklets and a real output host.</summary>
+    <content type="text/markdown" src="2026-10-05-amp-keeps-its-synths.md"/>
+  </entry>
   <entry>
     <title>Amp, two audio hosts, and a stale duration</title>
     <id>2026-10-05-amp-two-audio-hosts</id>

@@ -194,6 +194,8 @@ export class TextEditingSession {
     granularity: "grapheme",
   });
   readonly #words = new Intl.Segmenter(undefined, { granularity: "word" });
+  #graphemeSegments: Intl.Segments | null = null;
+  #wordSegments: Intl.Segments | null = null;
 
   constructor(
     text: string,
@@ -233,6 +235,8 @@ export class TextEditingSession {
     this.#buffer = new EditingBuffer(text);
     let mappedSource = text;
     this.#buffer.onMap = (map) => {
+      this.#graphemeSegments = null;
+      this.#wordSegments = null;
       if (this.#dragAnchor !== null) {
         this.#dragAnchor = map(this.#dragAnchor);
         this.#dragExtent = {
@@ -280,6 +284,8 @@ export class TextEditingSession {
   }
 
   dispose(): void {
+    this.#graphemeSegments = null;
+    this.#wordSegments = null;
     this.#pendingSyntaxCommands = null;
     this.#syntax.dispose();
     this.#search.dispose();
@@ -390,7 +396,7 @@ export class TextEditingSession {
     this.#preferredColumn = null;
   }
   #boundary(at: number, direction: -1 | 1, word = false): number {
-    const segments = (word ? this.#words : this.#graphemes).segment(this.#document);
+    const segments = this.#segments(word);
     let cursor = direction < 0 ? at - 1 : at;
     while (cursor >= 0 && cursor < this.#document.length) {
       const segment = segments.containing(cursor);
@@ -400,6 +406,14 @@ export class TextEditingSession {
       cursor = direction < 0 ? boundary - 1 : boundary;
     }
     return direction < 0 ? 0 : this.#document.length;
+  }
+
+  #segments(word: boolean): Intl.Segments {
+    // Segmenter may copy its input. Share one view across all carets and
+    // successive movements; buffer mapping retires both views on every edit.
+    return word
+      ? (this.#wordSegments ??= this.#words.segment(this.#document))
+      : (this.#graphemeSegments ??= this.#graphemes.segment(this.#document));
   }
 
   #typeDelimiter(character: string, language: CodeEditorLanguage): boolean {
@@ -547,9 +561,7 @@ export class TextEditingSession {
       return { from, to: end < 0 ? this.#document.length : end + 1 };
     }
     if (unit === "word") {
-      const segment = this.#words
-        .segment(this.#document)
-        .containing(Math.min(at, this.#document.length - 1));
+      const segment = this.#segments(true).containing(Math.min(at, this.#document.length - 1));
       if (segment)
         return {
           from: segment.index,

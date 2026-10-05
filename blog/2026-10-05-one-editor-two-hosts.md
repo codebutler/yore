@@ -311,6 +311,14 @@ has the identity we need. Capturing its last accepted request lets pending input
 retire when the document is replaced, even with identical bytes, while ordinary
 typing and remote edits preserve the queue.
 
+After moving shaping off the input thread, a shared-model measurement found
+another source of pauses. Twenty carets repeatedly created Unicode segmentation
+views over the same 9.6-million-unit document; one movement took 157 ms. Reusing
+the views until the next document change brought the initial movement to about
+10 ms and subsequent moves below 0.1 ms in that diagnostic. The regression checks
+both Unicode boundaries and invalidation, since a fast stale boundary is still
+an editing bug.
+
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation
 mean that its work has actually finished. Measure the work around caches as

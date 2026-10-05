@@ -2760,3 +2760,24 @@ chrome and status counts. Navigation, insertion and undo restore the fixture in
 the current browser. Captures: `/private/tmp/yore-editor-replacement-browser-before.png`
 and `/private/tmp/yore-editor-replacement-browser-after.png`. These checks do not
 establish physical native HID, IME or VoiceOver acceptance.
+
+### Shared Unicode navigation avoids repeated document segmentation
+
+A shared-session diagnostic moved twenty carets five times through repeated
+combining-mark, emoji-family, word and newline text. At 9,600,000 UTF-16 units,
+the original samples were 43.36, 44.58, 90.33, 156.64 and 90.86 ms. Each caret
+created a fresh `Intl.Segmenter` view of the complete document. The session now
+lazily retains one grapheme view and one word view, reused by keyboard navigation
+and word selection. Every buffer mapping retires both; disposal clears them too.
+The same diagnostic then measured 10.08 ms initially and 0.07–0.09 ms for subsequent
+movements. These local measurements isolate shared-session movement, not native
+frame latency or an end-to-end large-file budget.
+
+The committed regression verifies twenty selections against Unicode segmentation,
+one segmentation call across repeated movement, and fresh geometry-independent
+boundaries after typing, undo, redo, remote edits and whole-document replacement.
+All four gates pass: 6,739 tests / 40 conditional skips / 148,720 assertions.
+Actual native editing regression passes 209 assertions with zero retained
+resources. Pinned agent-browser navigation over `e` plus a combining acute accent
+lands at UTF-16 column 3 in one Right-arrow movement. Physical native input and
+bidi visual-navigation parity remain separate acceptance work.

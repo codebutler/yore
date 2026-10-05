@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import type { CodeEditorAction } from "../../platform/renderer/code-editor-contract.ts";
 import { TextEditingSession } from "./text-editing.ts";
 import type { EditingInput } from "../../platform/renderer/editing-contract.ts";
@@ -986,6 +986,72 @@ test("replacement identity changes only when a whole-document request is accepte
     expect(deferred.replacementAcknowledgment?.type).toBe("editing-replacement-deferred");
     expect(deferred.replacementIdentity).toBe(request);
   } finally {
+    session.dispose();
+  }
+});
+
+test("Unicode navigation shares segmentation across carets and retires it on every document change", () => {
+  const source = "e\u0301 👨‍👩‍👧‍👦 word\r\n".repeat(20);
+  const session = new TextEditingSession(source);
+  const oracle = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  const originalSegment = Intl.Segmenter.prototype.segment;
+  const segment = spyOn(Intl.Segmenter.prototype, "segment");
+  const apply = (input: EditingInput) => session.apply({ input }, false, { code: true });
+  const move = () => apply({ type: "key", key: "ArrowRight", modifiers, platform: "mac" });
+  try {
+    const unit = source.length / 20;
+    apply({
+      type: "select-ranges",
+      ranges: Array.from({ length: 20 }, (_, index) => ({
+        anchor: index * unit,
+        focus: index * unit,
+      })),
+      primary: 0,
+    });
+    for (let step = 0; step < 4; step++) {
+      const before = apply({ type: "read" });
+      const boundaries = originalSegment.call(oracle, before.document);
+      const expected = before.selections.map(({ focus }) => {
+        const next = boundaries.containing(focus)!;
+        return {
+          anchor: next.index + next.segment.length,
+          focus: next.index + next.segment.length,
+        };
+      });
+      expect(move().selections).toEqual(expected);
+    }
+    expect(segment.mock.calls.filter(([text]) => text === source)).toHaveLength(1);
+
+    const checkFresh = (input: EditingInput) => {
+      const changed = apply(input);
+      apply({ type: "select", anchor: 0, focus: 0 });
+      const count = segment.mock.calls.length;
+      const expected = originalSegment.call(oracle, changed.document).containing(0)!;
+      expect(move().state.selection.focus).toBe(expected.segment.length);
+      expect(segment.mock.calls.length).toBe(count + 1);
+      move();
+      expect(segment.mock.calls.length).toBe(count + 1);
+    };
+    checkFresh({ type: "text", text: "x" });
+    checkFresh({ type: "command", action: { type: "undo" } });
+    checkFresh({ type: "command", action: { type: "redo" } });
+    checkFresh({ type: "remote", edits: [{ from: 0, to: 0, text: "🇨🇦" }] });
+    const view = apply({ type: "read" });
+    checkFresh({
+      type: "replacement",
+      request: {
+        type: "editing-replacement-request",
+        session: view.session,
+        request: createReplacementRequestId(),
+        baseRevision: view.state.revision,
+        text: "👩🏽‍💻 replacement",
+        selection: { anchor: 0, focus: 0 },
+        composition: "cancel",
+        undo: "reset",
+      },
+    });
+  } finally {
+    segment.mockRestore();
     session.dispose();
   }
 });

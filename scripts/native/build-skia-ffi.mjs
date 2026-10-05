@@ -32,6 +32,7 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi") }) {
   const inputs = [
     "abi.h",
     "bindings.cc",
+    "fonts.mm",
     "metal.mm",
     "file-drag.h",
     "file-drag.mm",
@@ -59,6 +60,7 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi") }) {
     "-I" + source,
     "-I" + join(sdl, "include"),
     join(native, "bindings.cc"),
+    join(native, "fonts.mm"),
     join(native, "metal.mm"),
     join(native, "file-drag.mm"),
     join(native, "../macos-helper/native-input-sdl.cc"),

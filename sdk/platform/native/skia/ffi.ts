@@ -180,6 +180,7 @@ const symbols = {
     returns: "u32",
   },
   ys_fonts_create: { args: [], returns: "u32" },
+  ys_fonts_create_system: { args: [], returns: "u32" },
   ys_fonts_register: { args: ["u32", "buffer", "buffer_length", "cstring"], returns: "i32" },
   ys_fonts_count: { args: ["u32"], returns: "i32" },
   ys_builder_create: {
@@ -322,6 +323,7 @@ export interface NativeSkiaWindow {
 export function createNativeSkia(
   path: string,
   diagnostic?: (operation: string, duration: number) => void,
+  options: { readonly systemFontFallback?: boolean } = {},
 ) {
   let library = libraries.get(path);
   if (!library) {
@@ -746,7 +748,9 @@ export function createNativeSkia(
   }
   class Fonts extends Resource implements API.SkiaTypefaceFontProvider {
     constructor() {
-      super(s.ys_fonts_create());
+      // Desktop hosts may use OS fonts only after the registered asset stack.
+      // Deterministic/test clients retain the strict asset-only default.
+      super(options.systemFontFallback ? s.ys_fonts_create_system() : s.ys_fonts_create());
     }
     registerFont(input: ArrayBuffer | Uint8Array, family: string) {
       if (family.includes("\0")) throw new Error("Invalid font family");

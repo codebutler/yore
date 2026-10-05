@@ -291,6 +291,7 @@ YORE_EXPORT uint32_t ys_text_style(const double *v, size_t vn,
                                    const double *variations,
                                    size_t an) YORE_NOEXCEPT;
 YORE_EXPORT uint32_t ys_fonts_create(void) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_fonts_create_system(void) YORE_NOEXCEPT;
 YORE_EXPORT int ys_fonts_register(uint32_t h, const uint8_t *bytes, size_t n,
                                   const char *family) YORE_NOEXCEPT;
 YORE_EXPORT int ys_fonts_count(uint32_t h) YORE_NOEXCEPT;

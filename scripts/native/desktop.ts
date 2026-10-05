@@ -417,6 +417,7 @@ export async function createNativeRenderer(options: {
               duration,
             })
         : undefined,
+      { systemFontFallback: true },
     );
     cleanups.push(() => native.dispose());
     const window = native.createWindow(options.width ?? 1024, options.height ?? 720);

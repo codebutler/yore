@@ -260,3 +260,56 @@ gpuTest(
     }
   },
 );
+
+nativeTest("CoreText fallback is opt-in and preserves supplied-font glyphs and ownership", () => {
+  const strict = createNativeSkia(library!);
+  const desktop = createNativeSkia(library!, undefined, { systemFontFallback: true });
+  const face = new Uint8Array(
+    readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
+  ).buffer;
+  const inspect = (owner: ReturnType<typeof createNativeSkia>, system: boolean) => {
+    const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ mono: face }));
+    const text = new SkiaParagraphText(owner.kit, fonts);
+    const surface = owner.kit.MakeSurface(360, 64)!;
+    const style = { family: "mono", size: 20, lineHeight: 1.4, nowrap: true } as const;
+    try {
+      surface.getCanvas().clear(owner.kit.TRANSPARENT);
+      text.draw(surface.getCanvas(), "Authored café e\u0301", style, 0, 0, 360, owner.kit.WHITE);
+      const supplied = surface.getCanvas().readPixels(0, 0, info(owner.kit, 360, 64));
+      if (system) {
+        for (const value of ["😀", "仮名", "中文", "العربية", "👩‍👩‍👧‍👦"]) {
+          const shape = text.editingLayout(value, style, 360);
+          try {
+            expect(shape.width).toBeGreaterThan(0);
+            const strut = text.editingLayout("", style, 360);
+            try {
+              expect(shape.height).toBe(strut.height);
+            } finally {
+              strut.dispose();
+            }
+            shape.draw(surface.getCanvas(), 0, 0);
+          } finally {
+            shape.dispose();
+          }
+        }
+      } else {
+        expect(() => text.editingLayout("😀仮", style, 360)).toThrow("Missing glyph");
+      }
+      return supplied;
+    } finally {
+      surface.dispose();
+      text.dispose();
+      fonts.dispose();
+    }
+  };
+  try {
+    expect(inspect(desktop, true)).toEqual(inspect(strict, false));
+    expect(desktop.resources).toBe(0);
+    expect(strict.resources).toBe(0);
+  } finally {
+    desktop.dispose();
+    strict.dispose();
+  }
+  expect(desktop.resources).toBe(0);
+  expect(strict.resources).toBe(0);
+});

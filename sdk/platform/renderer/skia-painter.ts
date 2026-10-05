@@ -344,15 +344,15 @@ export class SkiaPainter {
       return;
     }
     const borders = overrides.map((border) => border ?? style.border);
-    for (const border of borders)
-      if (border && border.width > 0 && border.pattern !== "solid")
-        throw new Error("Individual dashed borders are not implemented yet");
+    const patterned = borders.some(
+      (border) => border && border.width > 0 && border.pattern !== "solid",
+    );
     const outer = roundedBox(rect, style, "border");
     const inner = roundedBox(rect, style, "padding");
     const suppressesBaseSide =
       style.border !== undefined &&
       overrides.some((border) => border !== undefined && border.width <= 0);
-    if (!outer.radii.some((radius) => radius > 0) && !suppressesBaseSide) {
+    if (!patterned && !outer.radii.some((radius) => radius > 0) && !suppressesBaseSide) {
       if (style.border) this.#border(canvas, rect, style.border, inherited, style.radius);
       const paint = new this.kit.Paint();
       try {
@@ -442,7 +442,7 @@ export class SkiaPainter {
       if (borders.every((border) => sameBorder(border, borders[0]))) {
         const border = borders[0];
         if (!border || border.width <= 0) return;
-        if (!outer.radii.some((radius) => radius > 0)) {
+        if (border.pattern !== "solid" || !outer.radii.some((radius) => radius > 0)) {
           this.#border(canvas, rect, border, inherited, style.radius);
           return;
         }
@@ -472,7 +472,9 @@ export class SkiaPainter {
           canvas.save();
           try {
             canvas.clipPath(path, this.kit.ClipOp.Intersect, false);
-            if (inner.rect.width > 0 && inner.rect.height > 0)
+            if (border.pattern !== "solid")
+              this.#border(canvas, rect, border, inherited, style.radius);
+            else if (inner.rect.width > 0 && inner.rect.height > 0)
               canvas.drawDRRect(this.#rrect(outer), this.#rrect(inner), paint);
             else canvas.drawRRect(this.#rrect(outer), paint);
           } finally {

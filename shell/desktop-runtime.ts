@@ -55,6 +55,7 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
   cleanup.push(
     (await import("./file-manager/external-drop.ts")).beginExternalDropImports(),
     (await import("../sdk/system/speech/internal/lifetime.ts")).beginSpeechSession(),
+    (await import("../sdk/platform/media.ts")).beginAudioMediaSession(),
     (await import("../sdk/system/files/internal/magic.ts")).beginMagicSnifferSession(),
   );
   const rollback = async () => {

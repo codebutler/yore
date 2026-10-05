@@ -566,11 +566,11 @@ test("flushes touch Yoga only where its input changed", () => {
     layout.flush(scene, environment);
     expect(calls).toEqual({ children: 0, invalidate: 0, measure: 0 });
     expect(layout.get(body.id).rect).toEqual(before);
-    // One text change re-measures exactly that leaf, and its box follows.
+    // One text change replaces exactly that leaf's JS measurement memo, and its box follows.
     scene.apply([{ type: "content", id: body.id, changes: { text: "a much longer body text" } }]);
     reset();
     layout.flush(scene, environment);
-    expect(calls).toEqual({ children: 0, invalidate: 1, measure: 0 });
+    expect(calls).toEqual({ children: 0, invalidate: 1, measure: 1 });
     expect(layout.get(body.id).rect.width).toBeGreaterThan(before.width);
     // A font-size change re-measures through the retained callback.
     scene.apply([{ type: "paint", id: title.id, changes: { typography: { size: 40 } } }]);

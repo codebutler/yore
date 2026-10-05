@@ -59,7 +59,7 @@ interface MatterApi {
 
 const Matter = (globalThis as typeof globalThis & { Matter?: MatterApi }).Matter as MatterApi;
 
-const OBSTACLE_SELECTORS = [".yore-window:not(.minimized)", "#yore-taskbar", ".yore-desktop-icon"];
+const OBSTACLE_KINDS = ["window", "taskbar", "icon"] as const;
 
 const SPAWN_RATE = 70; // flakes/sec
 const MAX_BODIES = 600;
@@ -155,7 +155,7 @@ export function create() {
     const seen = new Set();
     // Snow ignores dock-icons (too small to bother snowing on top of); the
     // rest of the desktop window acts as a wall.
-    for (const r of getObstacleRects(OBSTACLE_SELECTORS)) {
+    for (const r of getObstacleRects(OBSTACLE_KINDS)) {
       const id = r.id;
       const w = r.right - r.left;
       const h = r.bottom - r.top;

@@ -6,3 +6,5 @@
 export { registerLayer } from "./wallpaper/internal/canvas-grid.ts";
 export type { GridDrawState } from "./wallpaper/internal/canvas-grid.ts";
 export { fillObstacleMask, getObstacleRects } from "./wallpaper/internal/desktop-obstacles.ts";
+
+export type { DesktopObstacleKind } from "../platform/desktop-obstacles.ts";

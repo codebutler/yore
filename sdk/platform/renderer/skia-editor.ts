@@ -38,13 +38,13 @@ export class SkiaEditorSurface {
   #rangeColors: ThemeColor[] = [];
   #rangeRevision = 0;
   #color: InputColor | undefined;
-  #searchTargets: { box: Rect; run: (x: number, y: number) => void }[] = [];
+  #panelTargets: { box: Rect; run: (x: number, y: number) => void }[] = [];
   #completionTargets: { box: Rect; index: number }[] = [];
   #foldTargets: { box: Rect; from: number }[] = [];
   #gutterTargets: { box: Rect; input: EditingInput }[] = [];
   #diagnosticTargets: { box: Rect; offset: number }[] = [];
-  #searchFields = new Map<
-    "text" | "replacement",
+  #panelFields = new Map<
+    "text" | "replacement" | "line",
     {
       key: string;
       shape: ReturnType<SkiaText["editingLayout"]>;
@@ -52,7 +52,8 @@ export class SkiaEditorSurface {
       left: number;
     }
   >();
-  #searchDrag: "text" | "replacement" | null = null;
+  #panelDrag: "text" | "replacement" | "line" | null = null;
+  #panelSession: NonNullable<EditingPresentation["goToLine"]>["session"] | undefined;
 
   dispose(): void {
     this.#stopDrag();
@@ -66,8 +67,8 @@ export class SkiaEditorSurface {
     this.#shaped = null;
     this.#signature?.dispose();
     this.#signature = null;
-    for (const field of this.#searchFields.values()) field.shape.dispose();
-    this.#searchFields.clear();
+    for (const field of this.#panelFields.values()) field.shape.dispose();
+    this.#panelFields.clear();
   }
   #left = 0;
   #top = 0;
@@ -170,7 +171,9 @@ export class SkiaEditorSurface {
 
   get composing(): boolean {
     return !!(
-      this.#presentation?.state.composing || this.#presentation?.search.field?.state.composing
+      this.#presentation?.state.composing ||
+      this.#presentation?.search.field?.state.composing ||
+      this.#presentation?.goToLine?.state.composing
     );
   }
 
@@ -210,7 +213,7 @@ export class SkiaEditorSurface {
   key(key: string, modifiers: EventModifiers): EditingPresentation {
     const platform = this.keyboardPlatform;
     const shortcut = editorKey(key, modifiers, platform);
-    if (this.#presentation?.search.field)
+    if (this.#presentation?.search.field || this.#presentation?.goToLine)
       return this.apply({ type: "key", key, modifiers, platform });
     const lineDelete =
       (modifiers.meta || modifiers.ctrl) && modifiers.shift && key.toLowerCase() === "k";
@@ -520,7 +523,7 @@ export class SkiaEditorSurface {
         });
         return true;
       }
-      const target = this.#searchTargets.find(
+      const target = this.#panelTargets.find(
         ({ box }) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom,
       );
       if (target) {
@@ -528,25 +531,25 @@ export class SkiaEditorSurface {
         return true;
       }
     }
-    if (this.#searchDrag) {
-      const field = this.#searchDrag,
-        geometry = this.#searchFields.get(field)!;
+    if (this.#panelDrag) {
+      const field = this.#panelDrag,
+        geometry = this.#panelFields.get(field)!;
       const offset = geometry.shape.hit(
         x - geometry.box.left - 4 + geometry.left,
         y - geometry.box.top - 2,
       );
-      this.apply({
-        type: "search-field",
+      this.#panelInput(
         field,
-        input: {
+        {
           type: "pointer",
           phase: type,
           offset,
           extend: shift,
           add: false,
         },
-      });
-      if (type === "up" || type === "cancel") this.#searchDrag = null;
+        this.#panelSession,
+      );
+      if (type === "up" || type === "cancel") this.#panelDrag = null;
       return true;
     }
     if (type === "down") this.#dragging = true;
@@ -605,9 +608,10 @@ export class SkiaEditorSurface {
   ): void {
     this.#blink.enable(focused && !this.composing && !this.reducedMotion);
     const outer = box;
-    const search = this.apply({ type: "read" }).search;
-    if (search.open) {
-      const height = Math.max(1, box.height - 90);
+    const presentation = this.apply({ type: "read" });
+    const search = presentation.search;
+    if (search.open || presentation.goToLine) {
+      const height = Math.max(1, box.height - (presentation.goToLine ? 62 : 90));
       box = { ...box, height, bottom: box.top + height };
     }
     this.box = box;
@@ -873,7 +877,7 @@ export class SkiaEditorSurface {
       }
       this.#layout(undefined, canvas, color);
       paint.setColor(color);
-      if (focused && !search.field && this.#blink.visible)
+      if (focused && !search.field && !presentation.goToLine && this.#blink.visible)
         for (const c of geometry.carets)
           canvas.drawRect(
             this.kit.LTRBRect(x + c.left, y + c.top, x + c.left + 1, y + c.top + c.height),
@@ -982,7 +986,7 @@ export class SkiaEditorSurface {
       canvas.restore();
       paint.delete();
     }
-    this.#drawSearch(canvas, outer, search, color, selectionColor, focused);
+    this.#drawPanels(canvas, outer, search, color, selectionColor, focused, presentation.goToLine);
     this.#drawTip(canvas, outer, geometry.view, color);
     this.#drawCompletion(canvas, outer, geometry.view, color, selectionColor, focused);
   }
@@ -1182,24 +1186,37 @@ export class SkiaEditorSurface {
     }
   }
 
-  #drawSearch(
+  #panelInput(
+    field: "line" | "text" | "replacement",
+    input: EditingInput,
+    session?: NonNullable<EditingPresentation["goToLine"]>["session"],
+  ): void {
+    this.apply(
+      field === "line"
+        ? { type: "line-field", session, input }
+        : { type: "search-field", field, input },
+    );
+  }
+
+  #drawPanels(
     canvas: SkiaCanvas,
     outer: Rect,
     search: EditingPresentation["search"],
     color: InputColor,
     selected: InputColor,
     focused: boolean,
+    navigation: EditingPresentation["goToLine"],
   ): void {
-    this.#searchTargets = [];
-    if (!search.open) {
-      for (const field of this.#searchFields.values()) field.shape.dispose();
-      this.#searchFields.clear();
-      this.#searchDrag = null;
+    this.#panelTargets = [];
+    if (!search.open && !navigation) {
+      for (const field of this.#panelFields.values()) field.shape.dispose();
+      this.#panelFields.clear();
+      this.#panelDrag = null;
       return;
     }
     const paint = new this.kit.Paint();
     const background = this.colorFor?.({ token: "window", opacity: 1 }) ?? this.kit.WHITE;
-    const top = Math.max(outer.top, outer.bottom - 90);
+    const top = Math.max(outer.top, outer.bottom - (navigation ? 62 : 90));
     const rect = (left: number, top: number, width: number, height: number): Rect => ({
       left,
       top,
@@ -1236,12 +1253,19 @@ export class SkiaEditorSurface {
       );
       fill(rect(outer.left, top, outer.width, outer.bottom - top), background);
       fill(rect(outer.left, top, outer.width, 1), color);
-      for (const [index, name] of (["text", "replacement"] as const).entries()) {
-        const box = rect(outer.left + 4, top + 5 + index * 28, fieldWidth, 23);
-        const active = search.field?.name === name ? search.field.state : null;
-        const value = active?.text ?? search.query[name];
+      if (navigation) label("Go to line", rect(outer.left, top + 2, outer.width, 22));
+      const names = navigation ? (["line"] as const) : (["text", "replacement"] as const);
+      for (const [index, name] of names.entries()) {
+        const box = rect(outer.left + 4, top + (navigation ? 28 : 5) + index * 28, fieldWidth, 23);
+        const active =
+          name === "line"
+            ? navigation!.state
+            : search.field?.name === name
+              ? search.field.state
+              : null;
+        const value = active?.text ?? (name === "line" ? navigation!.document : search.query[name]);
         const key = JSON.stringify([value, color]);
-        let field = this.#searchFields.get(name);
+        let field = this.#panelFields.get(name);
         if (!field || field.key !== key) {
           const shape = this.text.editingLayout(
             value,
@@ -1251,7 +1275,7 @@ export class SkiaEditorSurface {
           );
           field?.shape.dispose();
           field = { key, shape, box, left: 0 };
-          this.#searchFields.set(name, field);
+          this.#panelFields.set(name, field);
         }
         field.box = box;
         const caret = active ? field.shape.caret(active.selection.focus) : null;
@@ -1309,38 +1333,43 @@ export class SkiaEditorSurface {
           canvas.restore();
         }
         const geometry = field;
-        this.#searchTargets.push({
+        this.#panelTargets.push({
           box,
           run: (x, y) => {
-            this.#searchDrag = name;
-            this.apply({
-              type: "search-field",
-              field: name,
-              input: {
+            this.#panelDrag = name;
+            this.#panelSession = navigation?.session;
+            this.#panelInput(
+              name,
+              {
                 type: "pointer",
                 phase: "down",
                 offset: geometry.shape.hit(x - box.left - 4 + geometry.left, y - box.top - 2),
                 extend: false,
                 add: false,
               },
-            });
+              navigation?.session,
+            );
           },
         });
       }
-      for (const [index, [title, action]] of (
-        [
-          ["Prev", "previous"],
-          ["Next", "next"],
-          ["Close", "close"],
-          ["Replace", "replace"],
-          ["All", "replace-all"],
-        ] as const
+      for (const [index, [title, action]] of (navigation
+        ? ([
+            ["Go", "submit"],
+            ["Close", "close"],
+          ] as const)
+        : ([
+            ["Prev", "previous"],
+            ["Next", "next"],
+            ["Close", "close"],
+            ["Replace", "replace"],
+            ["All", "replace-all"],
+          ] as const)
       ).entries()) {
         const row = index < 3 ? 0 : 1,
           column = index < 3 ? index : index - 3;
         const box = rect(
           buttonStart + column * (buttonWidth + 3),
-          top + 5 + row * 28,
+          top + (navigation ? 28 : 5) + row * 28,
           buttonWidth,
           23,
         );
@@ -1348,13 +1377,20 @@ export class SkiaEditorSurface {
         fill(rect(box.left + 1, box.top + 1, box.width - 2, box.height - 2), background);
         label(title, box);
         if (!this.readOnly || (action !== "replace" && action !== "replace-all"))
-          this.#searchTargets.push({
+          this.#panelTargets.push({
             box,
             run: () => {
-              this.apply({ type: "search", input: { action } });
+              if (navigation)
+                this.apply({
+                  type: "go-to-line",
+                  session: navigation.session,
+                  action: action === "submit" ? "submit" : "close",
+                });
+              else if (action !== "submit") this.apply({ type: "search", input: { action } });
             },
           });
       }
+      if (navigation) return;
       let left = outer.left + 4;
       for (const [key, title] of [
         ["caseSensitive", "Case"],
@@ -1364,7 +1400,7 @@ export class SkiaEditorSurface {
         const box = rect(left, top + 62, 76, 22);
         left += 76;
         label(`${search.query[key] ? "[x]" : "[ ]"} ${title}`, box);
-        this.#searchTargets.push({
+        this.#panelTargets.push({
           box,
           run: () => {
             this.apply({

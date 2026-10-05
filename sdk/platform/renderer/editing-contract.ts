@@ -28,6 +28,16 @@ import type {
 } from "../../gui/internal/text-collaboration.ts";
 
 export type EditingInput =
+  | {
+      readonly type: "go-to-line";
+      readonly session?: EditingSessionId;
+      readonly action: "open" | "submit" | "close";
+    }
+  | {
+      readonly type: "line-field";
+      readonly session?: EditingSessionId;
+      readonly input: EditingInput;
+    }
   | { readonly type: "search-ready" }
   | { readonly type: "syntax-ready" }
   | { readonly type: "hover"; readonly offset: number | null }
@@ -129,6 +139,12 @@ export interface EditingPresentation {
     | { readonly type: "action"; readonly line: number; readonly bounds: CodeEditorBounds }
     | { readonly type: "data-tip-link"; readonly line: number; readonly col: number }
     | null;
+  readonly goToLine: {
+    readonly session: EditingSessionId;
+    readonly state: EditingState;
+    readonly document: string;
+    readonly revision: number;
+  } | null;
   readonly search: EditorSearchState & {
     readonly field: { readonly name: "text" | "replacement"; readonly state: EditingState } | null;
   };

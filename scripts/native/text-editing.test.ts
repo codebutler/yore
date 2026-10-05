@@ -629,6 +629,24 @@ gpuTest(
         host.keyboard.dispatch({ ...sample, kind: "up" });
         return result;
       };
+      editor.doc("one\r\ntwo\r\nthree").setSelection({ line: 1, col: 1 });
+      await tick();
+      lineKey("g", { ...modifiers, meta: true, alt: true });
+      host.host.renderer.textInput({ type: "text", text: "3:2" });
+      await tick();
+      expect(editor.getValue()).toBe("one\r\ntwo\r\nthree");
+      if (process.env.YORE_TEXT_SCREENSHOT)
+        await Bun.write(`${process.env.YORE_TEXT_SCREENSHOT}.go-to-line.png`, await capture());
+      lineKey("Enter", modifiers);
+      expect(editor.getSelection()).toEqual({ line: 3, col: 3 });
+      expect(editor.getValue()).toBe("one\r\ntwo\r\nthree");
+      lineKey("g", { ...modifiers, meta: true, alt: true });
+      host.host.renderer.textInput({ type: "preedit", text: "1", start: 1, length: 0 });
+      lineKey("Enter", modifiers);
+      expect(editor.getSelection()).toEqual({ line: 3, col: 3 });
+      host.host.renderer.textInput({ type: "text", text: "1" });
+      lineKey("Enter", modifiers);
+      expect(editor.getSelection()).toEqual({ line: 1, col: 1 });
       editor.doc("abcdef").setSelection({ line: 1, col: 1 });
       await tick();
       lineKey("ArrowRight", modifiers);

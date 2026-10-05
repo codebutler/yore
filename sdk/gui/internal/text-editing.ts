@@ -1,3 +1,4 @@
+import { editorLineDestination } from "./editor-navigation.ts";
 import { editorKey, editorPrimaryModifier } from "../../platform/renderer/editor-key.ts";
 import { selectEditorOccurrences } from "./editor-occurrences.ts";
 import { editorLineOperation } from "./editor-line-operations.ts";
@@ -130,6 +131,8 @@ export class TextEditingSession {
   #completion: EditorCompletion | null = null;
   #hover: (NonNullable<EditingPresentation["hover"]> & { offset: number }) | null = null;
   #searchFocus: "text" | "replacement" | null = null;
+  #lineField: TextEditingSession | null = null;
+  #lineRevision = 0;
   readonly #searchFields = new Map<"text" | "replacement", TextEditingSession>();
   readonly #annotations = new EditorAnnotations();
   #decorationSource: {
@@ -266,6 +269,7 @@ export class TextEditingSession {
     this.#pendingSyntaxCommands = null;
     this.#syntax.dispose();
     this.#search.dispose();
+    this.#closeLine();
     for (const field of this.#searchFields.values()) field.dispose();
     this.#searchFields.clear();
     this.#buffer.onMap = null;
@@ -614,6 +618,26 @@ export class TextEditingSession {
       }
     }
     let input = request.input;
+    if (
+      constraints.code &&
+      input.type === "key" &&
+      !this.#preedit &&
+      input.key.toLowerCase() === "g" &&
+      input.modifiers.alt &&
+      !input.modifiers.shift &&
+      editorPrimaryModifier(input.modifiers, input.platform)
+    )
+      input = { type: "go-to-line", action: "open" };
+    if (input.type === "pointer" && input.phase === "down") this.#closeLine();
+    if (
+      this.#lineField &&
+      ["key", "text", "preedit", "cancel-composition", "copy", "cut"].includes(input.type)
+    ) {
+      const composing = this.#lineField.apply({ input: { type: "read" } }).state.composing;
+      if (input.type === "key" && !composing && (input.key === "Enter" || input.key === "Escape"))
+        input = { type: "go-to-line", action: input.key === "Enter" ? "submit" : "close" };
+      else input = { type: "line-field", input };
+    }
     if (!["read", "copy", "search-ready", "syntax-ready"].includes(input.type))
       this.#pendingFind = null;
     if (
@@ -774,6 +798,47 @@ export class TextEditingSession {
         }
         break;
       }
+      case "go-to-line": {
+        userEdit = false;
+        if (
+          input.session &&
+          input.session !== (this.#lineField ? this.#lineField.#protocol.session : null)
+        ) {
+          handled = false;
+          break;
+        }
+        if (input.action === "open") this.#openLine();
+        else if (input.action === "close") this.#closeLine();
+        else if (this.#lineField) {
+          const field = this.#lineField.apply({ input: { type: "read" } });
+          if (field.state.composing) break;
+          const destination = editorLineDestination(
+            field.document,
+            this.#buffer.positionAt(this.#selection.focus).line,
+            this.#buffer.lineCount,
+          );
+          this.#closeLine();
+          if (destination) {
+            this.#select(this.#buffer.offsetAt(destination.line, destination.column + 1));
+            this.#revealRevision++;
+          }
+        }
+        break;
+      }
+      case "line-field": {
+        userEdit = false;
+        if (
+          input.session &&
+          input.session !== (this.#lineField ? this.#lineField.#protocol.session : null)
+        ) {
+          handled = false;
+          break;
+        }
+        const field = this.#lineField?.apply({ input: input.input }, false, { singleLine: true });
+        result = field?.result ?? null;
+        handled = field?.handled ?? false;
+        break;
+      }
       case "search-field": {
         userEdit = false;
         this.#searchFocus = input.field;
@@ -871,6 +936,7 @@ export class TextEditingSession {
           this.#collaboration?.clearHistory();
         }
         this.#buffer.select([replacement.selection]);
+        this.#closeLine();
         replacementApplied = replacement;
         break;
       }
@@ -884,6 +950,7 @@ export class TextEditingSession {
           this.#dragAnchor = null;
           this.#dragBase = [];
           this.#preedit = null;
+          this.#lineField?.apply({ input: { type: "focus", focused: false } });
           for (const field of this.#searchFields.values())
             field.apply({ input: { type: "focus", focused: false } });
           this.#collaboration?.publish(null);
@@ -1697,6 +1764,17 @@ export class TextEditingSession {
       completion: this.#completion,
       completionChanged: completionWasOpen !== (this.#completion !== null),
       intent,
+      goToLine: this.#lineField
+        ? (() => {
+            const field = this.#lineField!.apply({ input: { type: "read" } });
+            return {
+              session: field.session,
+              state: field.state,
+              document: field.document,
+              revision: this.#lineRevision,
+            };
+          })()
+        : null,
       search: {
         ...this.#search.state(this.#document),
         field:
@@ -1818,6 +1896,7 @@ export class TextEditingSession {
         this.#completion = null;
         break;
       case "open-search": {
+        this.#closeLine();
         this.#search.open = true;
         this.#search.resume();
         this.#searchFocus = "text";
@@ -1937,6 +2016,7 @@ export class TextEditingSession {
         this.#select(this.#buffer.offsetAt(action.line, action.col));
         break;
       case "set-document":
+        this.#closeLine();
         this.#preedit = null;
         this.#bookmarks.clear();
         this.#autoClosers.clear();
@@ -2016,6 +2096,24 @@ export class TextEditingSession {
       this.#preedit = null;
       this.#select(match.from, match.to);
     }
+  }
+
+  #closeLine(): void {
+    this.#lineField?.dispose();
+    this.#lineField = null;
+  }
+
+  #openLine(): void {
+    this.#search.open = false;
+    this.#search.pause();
+    this.#searchFocus = null;
+    this.#completion = null;
+    this.#lineField ??= new TextEditingSession(
+      String(this.#buffer.positionAt(this.#selection.focus).line),
+    );
+    const value = this.#lineField.apply({ input: { type: "read" } }).document;
+    this.#lineField.apply({ input: { type: "select", anchor: 0, focus: value.length } });
+    this.#lineRevision++;
   }
 
   #searchField(name: "text" | "replacement"): TextEditingSession {

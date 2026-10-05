@@ -52,6 +52,13 @@ export class CodeEditorSurface {
   #state: CodeEditorState;
   #view: EditingPresentation | null = null;
   readonly #frame = document.createElement("div");
+  readonly #linePanel = document.createElement("div");
+  readonly #lineInput = document.createElement("input");
+  #lineVisible = false;
+  #lineRevision = 0;
+  #lineComposing = false;
+  #lineCommittedComposition: string | null = null;
+  #lineCompositionSession: NonNullable<EditingPresentation["goToLine"]>["session"] | undefined;
   readonly #searchPanel = document.createElement("div");
   readonly #query = document.createElement("input");
   readonly #replacement = document.createElement("input");
@@ -227,7 +234,7 @@ export class CodeEditorSurface {
       this.#completion,
       ...this.#planeProbes,
     );
-    this.#frame.append(this.#viewport, this.#searchPanel);
+    this.#frame.append(this.#viewport, this.#searchPanel, this.#linePanel);
     host.append(this.#frame);
     const options = { signal: this.#abort.signal };
     Object.assign(this.#searchPanel.style, {
@@ -238,6 +245,138 @@ export class CodeEditorSurface {
       background: "var(--bg-window)",
       borderTop: "1px solid rgb(var(--c-accent) / .3)",
     });
+    Object.assign(this.#linePanel.style, {
+      display: "none",
+      flex: "none",
+      padding: "6px",
+      gap: "4px",
+      alignItems: "center",
+      background: "var(--bg-window)",
+      borderTop: "1px solid rgb(var(--c-accent) / .3)",
+    });
+    this.#linePanel.setAttribute("role", "group");
+    this.#linePanel.setAttribute("aria-label", "Go to line");
+    const lineLabel = document.createElement("label");
+    lineLabel.textContent = "Go to line ";
+    this.#lineInput.type = "text";
+    this.#lineInput.setAttribute("aria-label", "Go to line");
+    this.#lineInput.autocomplete = "off";
+    this.#lineInput.spellcheck = false;
+    Object.assign(this.#lineInput.style, { width: "120px", minWidth: "40px", font: "inherit" });
+    lineLabel.append(this.#lineInput);
+    this.#linePanel.append(lineLabel);
+    for (const [title, action] of [
+      ["Go", "submit"],
+      ["Close", "close"],
+    ] as const) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = title;
+      button.addEventListener("click", () => this.#apply({ type: "go-to-line", action }), options);
+      this.#linePanel.append(button);
+    }
+    const lineSelection = () => {
+      if (this.#lineComposing || !this.#view?.goToLine) return;
+      const start = this.#lineInput.selectionStart ?? 0,
+        end = this.#lineInput.selectionEnd ?? 0;
+      const backward = this.#lineInput.selectionDirection === "backward";
+      const anchor = backward ? end : start,
+        focus = backward ? start : end;
+      const current = this.#view.goToLine.state.selection;
+      if (current.anchor !== anchor || current.focus !== focus)
+        this.#apply({ type: "line-field", input: { type: "select", anchor, focus } });
+    };
+    this.#lineInput.addEventListener("select", lineSelection, options);
+    this.#lineInput.addEventListener(
+      "beforeinput",
+      (event) => this.#beforeinput(event, true),
+      options,
+    );
+    this.#lineInput.addEventListener(
+      "input",
+      () => {
+        if (this.#lineComposing || !this.#view?.goToLine) return;
+        const base = this.#view.goToLine.document;
+        const start = this.#lineInput.selectionStart ?? 0,
+          end = this.#lineInput.selectionEnd ?? 0;
+        const backward = this.#lineInput.selectionDirection === "backward";
+        const change = textareaEdit(
+          base,
+          this.#lineInput.value,
+          backward ? end : start,
+          backward ? start : end,
+        );
+        if (change)
+          this.#apply({ type: "line-field", input: { type: "reconcile", base, ...change } });
+      },
+      options,
+    );
+    this.#lineInput.addEventListener(
+      "keydown",
+      (event) => {
+        event.stopPropagation();
+        if (event.isComposing || this.#lineComposing || event.key === "Tab") return;
+        lineSelection();
+        const view = this.#apply({
+          type: "key",
+          key: event.key,
+          platform: this.#keyboardPlatform,
+          modifiers: {
+            meta: event.metaKey,
+            ctrl: event.ctrlKey,
+            alt: event.altKey,
+            shift: event.shiftKey,
+          },
+        });
+        if (view.handled) event.preventDefault();
+      },
+      options,
+    );
+    this.#lineInput.addEventListener(
+      "compositionstart",
+      () => {
+        lineSelection();
+        this.#lineCompositionSession = this.#view?.goToLine?.session;
+        this.#lineComposing = true;
+      },
+      options,
+    );
+    this.#lineInput.addEventListener(
+      "compositionupdate",
+      (event) => {
+        this.#apply({
+          type: "line-field",
+          session: this.#lineCompositionSession,
+          input: { type: "preedit", text: event.data, start: event.data.length, length: 0 },
+        });
+      },
+      options,
+    );
+    this.#lineInput.addEventListener(
+      "compositionend",
+      (event) => {
+        this.#lineComposing = false;
+        this.#lineCommittedComposition = event.data;
+        this.#apply({
+          type: "line-field",
+          session: this.#lineCompositionSession,
+          input: event.data ? { type: "text", text: event.data } : { type: "cancel-composition" },
+        });
+        queueMicrotask(() => {
+          this.#lineCommittedComposition = null;
+        });
+      },
+      options,
+    );
+    this.#lineInput.addEventListener(
+      "blur",
+      () => {
+        this.#lineComposing = false;
+        if (this.#view?.goToLine)
+          this.#apply({ type: "line-field", input: { type: "focus", focused: false } });
+      },
+      options,
+    );
     this.#searchPanel.setAttribute("role", "search");
     this.#searchPanel.setAttribute("aria-label", "Find and replace");
     this.#query.type = "search";
@@ -353,6 +492,7 @@ export class CodeEditorSurface {
       "focus",
       () => {
         this.#focused = true;
+        if (this.#view?.goToLine) this.#apply({ type: "go-to-line", action: "close" });
         this.#apply({ type: "focus", focused: true });
         this.callbacks.onFocus();
       },
@@ -653,20 +793,22 @@ export class CodeEditorSurface {
     return view;
   }
 
-  #beforeinput(event: InputEvent): void {
+  #beforeinput(event: InputEvent, line = false): void {
+    if (line && !this.#view?.goToLine) return;
     editingDebug("beforeinput", {
       type: event.inputType,
       data: event.data,
       trusted: event.isTrusted,
       composing: event.isComposing,
     });
-    if (this.#composing || event.isComposing) return;
+    if ((line ? this.#lineComposing : this.#composing) || event.isComposing) return;
     // An uncancelable event must finish in the browser before reconciliation;
     // applying it here would also let the browser insert it a second time.
     if (!event.cancelable) return;
     let input: EditingInput | null = null;
     if (event.inputType.startsWith("insert")) {
-      if (event.data === this.#committedComposition && this.#committedComposition !== null) {
+      const committed = line ? this.#lineCommittedComposition : this.#committedComposition;
+      if (event.data === committed && committed !== null) {
         event.preventDefault();
         return;
       }
@@ -695,7 +837,9 @@ export class CodeEditorSurface {
       };
     if (input) {
       event.preventDefault();
-      this.#apply(input);
+      this.#apply(
+        line ? { type: "line-field", session: this.#view?.goToLine?.session, input } : input,
+      );
     }
   }
 
@@ -905,6 +1049,32 @@ export class CodeEditorSurface {
           !view.state.composing &&
           !matchMedia("(prefers-reduced-motion: reduce)").matches,
       );
+      const lineOpened = !!view.goToLine && view.goToLine.revision !== this.#lineRevision;
+      const lineClosed = this.#lineVisible && !view.goToLine;
+      const restoreLineFocus = lineClosed && this.#linePanel.matches(":focus-within");
+      this.#lineVisible = !!view.goToLine;
+      this.#linePanel.style.display = view.goToLine ? "flex" : "none";
+      if (view.goToLine && !this.#lineComposing) {
+        const state = view.goToLine.state;
+        if (this.#lineInput.value !== state.text) this.#lineInput.value = state.text;
+        const start = Math.min(state.selection.anchor, state.selection.focus),
+          end = Math.max(state.selection.anchor, state.selection.focus);
+        const direction = state.selection.anchor > state.selection.focus ? "backward" : "forward";
+        if (
+          this.#lineInput.selectionStart !== start ||
+          this.#lineInput.selectionEnd !== end ||
+          this.#lineInput.selectionDirection !== direction
+        )
+          this.#lineInput.setSelectionRange(start, end, direction);
+        this.#lineRevision = view.goToLine.revision;
+      }
+      if (lineOpened || lineClosed)
+        queueMicrotask(() => {
+          if (this.#disposed) return;
+          if (lineOpened && this.#lineVisible) this.#lineInput.focus();
+          else if (restoreLineFocus && !this.#lineVisible)
+            this.#input.focus({ preventScroll: true });
+        });
       const opened = view.search.open && !this.#searchVisible;
       this.#searchVisible = view.search.open;
       this.#searchPanel.style.display = view.search.open ? "grid" : "none";

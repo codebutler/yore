@@ -68,6 +68,10 @@ export class EditingBuffer {
   get selections(): readonly EditingSelection[] {
     return this.#state.selection.ranges.map((r) => ({ anchor: r.anchor, focus: r.head }));
   }
+  get lineCount(): number {
+    return this.#state.doc.lines;
+  }
+
   positionAt(offset: number): { line: number; col: number } {
     const at = Math.max(0, Math.min(this.#state.doc.length, offset));
     const line = this.#state.doc.lineAt(at);

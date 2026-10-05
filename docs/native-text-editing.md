@@ -1868,3 +1868,54 @@ shared/reconciliation tests pass 54 cases and 300 assertions. Final logs are
 `/private/tmp/yore-selection-group-{focused,native,lint,format,typecheck,full}.log`.
 Go to Line and indent-selection remain the next identified keymap gaps; the
 broader capability/acceptance inventory and rich-text follow-up remain open.
+
+### Shared Go to Line
+
+Mod-Alt-G now opens a shared navigation field instead of falling through to Find
+Next. It accepts absolute lines, signed relative lines, percentages and an
+optional zero-based column (`3:2` selects the third line's third UTF-16 column).
+The persistent buffer resolves and clamps positions without splitting the whole
+document into lines. Navigation works read-only and changes no document bytes.
+Invalid submissions close without moving the caret, matching the prior command.
+
+The field is a child TextEditingSession with its own selection, history,
+clipboard and provisional composition state. Enter cannot submit a preedit.
+Closing, successful document replacement and parent disposal retire the field;
+late field events cannot mutate the document. Opening Find closes navigation.
+Native reuses the existing shaped panel fields, selection painting, pointer
+hit-testing and candidate-caret geometry. Browser uses a labeled text field and
+Go/Close buttons, projecting shared cancelable beforeinput and reconciling
+uncancelable input. Typing undo is grouped by the shared buffer. Escape restores
+editor focus only when the panel held focus, so a background close does not
+steal another control's focus.
+
+Pinned agent-browser compared `3:2` and `-1` with known-good `e4fe5a3bb`; caret
+positions match. The prior editor normalized CRLF in its in-memory value, while
+the shared editor retains those bytes. A repeated-open reference attempt lost
+its fixture and eventually reported `about:blank`; it was treated as inconclusive,
+then rerun in a fresh confirmed fixture. The final changed-browser journey also
+checks `100%`, grouped field undo/redo, Escape and subsequent document typing.
+Complete `/private/tmp/yore-go-line-browser-{before,after}.png` and
+`/private/tmp/yore-go-line.png.go-to-line.png` captures were inspected: source,
+label, editable field, caret, Go/Close actions and window chrome are present.
+Native Metal passes 197 assertions, including provisional composition rejection
+and post-commit navigation. This is synthetic keyboard-broker evidence, not
+physical HID/IME acceptance.
+
+A full run encountered unchanged timing assertions: Wren all-module worker boot
+107.3 ms against 100 ms, and semantic updates 52.5 ms against that run's 26.0 ms
+cold parse. Failure output is retained in
+`/private/tmp/yore-go-line-full-timing-failures.log`. The isolated pair passes
+139 tests (all-module worker 26.1 ms); no budget was relaxed. The two verification
+browser sessions were closed before final gates.
+
+Navigation callbacks also carry the existing child EditingSessionId. Native
+painted controls and pointer drags retain that identity; browser composition
+captures it at composition start. Shared admission rejects callbacks for a
+closed/reopened field without changing the new field or document. A regression
+test checks both stale editing and stale submission. The final focused parser,
+navigation and browser-reconciliation set passes seven tests and 50 assertions.
+
+Final gates pass on the lifetime-guarded implementation: full suite 6,679 passes,
+30 optional skips, zero failures. Final logs are
+`/private/tmp/yore-go-line-{focused,native,lint,format,typecheck,full}.log`.

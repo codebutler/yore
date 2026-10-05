@@ -110,3 +110,27 @@ The upstream wasm-editor investigation remains relevant for separating rich
 model, offset mapping and rendering. No upstream code is adopted: the inspected
 package did not establish a reuse license, and its WAT buffer/serialization is
 not the existing Yore document contract. TypeScript remains the chosen language.
+
+## Initial codec implementation
+
+The stacked worktree is `/private/tmp/pc-native-rich-text`, branch
+`feat/native-rich-text`, based on Text `46a5694f8`. No Page rendering admission
+has changed. The initial shared codec lives in `sdk/gui/internal/rich-text/html.ts`
+and requires a policy on every parse. It projects immutable structural nodes
+into the existing offset space and retains HTML/SVG namespaces and attributes.
+
+New intentional dependency: parse5 8.0.0 (MIT), package source commit
+`f99c093156d2ac3f5f7a8a169c8b39b4a230be67`, plus entities 6.0.0. Both are exactly
+pinned in the shared vendor manifest and bundled only into the new
+`vendor/html-parser/` through `bash vendor/build.sh html-parser`. Existing vendor
+outputs and sdk/platform/vendors remain untouched. The source parser and default
+tree adapter were inspected; package fragment parsing is context-sensitive,
+so this codec explicitly uses a DIV context matching the existing browser host.
+
+Seven real Chromium comparisons match fragment serialization for malformed
+formatting, table repair, SVG/viewBox, lists, entities/theme styles and comments.
+Pure tests cover policy removal, attribute order of sanitization and atomic
+embed offsets. This is initial codec evidence, not complete sanitization,
+large-input/worker performance or a finished rich editor. Structural editing,
+serialization of edited trees, browser authority migration and native layout
+remain implementation work.

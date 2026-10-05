@@ -569,3 +569,13 @@ and the test failed before booting its guest. The probe now waits for the actual
 desktop Start button before opening its retained surface. The existing audio
 E2E passes locally with non-silent PCM reaching the bridge; the audio assertions
 and guest deadlines are unchanged.
+
+
+Rich text starts at a different boundary from plain text. Page persists HTML,
+recognizes atomic SVG/image embeds and relies on browser fragment repair. The
+stacked follow-on begins with a shared DOM-free codec, using a new pinned
+parse5/entities bundle rebuilt through the repository recipe. Its mandatory
+ingress policy and offset projection are tested before it becomes an editing
+authority. Seven Chromium comparisons match repaired HTML, tables, SVG, lists,
+entities and comments. Page is deliberately still on its existing backend
+while structural transactions and native realization are built.

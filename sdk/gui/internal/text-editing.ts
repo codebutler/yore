@@ -50,7 +50,15 @@ type EditingConstraints = {
   codeState?: CodeEditorState;
 };
 
-type SyntaxCommand = "line-comment" | "block-comment" | "parent" | "bracket";
+type SyntaxCommand =
+  | "line-comment"
+  | "block-comment"
+  | "parent"
+  | "bracket"
+  | "left"
+  | "right"
+  | "select-left"
+  | "select-right";
 const isSyntaxEdit = (command: SyntaxCommand) =>
   command === "line-comment" || command === "block-comment";
 
@@ -58,6 +66,16 @@ function syntaxCommandFor(input: EditingInput): SyntaxCommand | null {
   if (input.type !== "key") return null;
   const { key, modifiers: m } = editorKey(input.key, input.modifiers, input.platform);
   const primary = editorPrimaryModifier(m, input.platform);
+  const syntaxArrow =
+    input.platform === "mac" ? m.ctrl && !m.alt && !m.meta : m.alt && !m.ctrl && !m.meta;
+  if (syntaxArrow && (key === "ArrowLeft" || key === "ArrowRight"))
+    return key === "ArrowLeft"
+      ? m.shift
+        ? "select-left"
+        : "left"
+      : m.shift
+        ? "select-right"
+        : "right";
   if (primary && key === "/") return "line-comment";
   if (m.alt && m.shift && !m.ctrl && !m.meta && key.toLowerCase() === "a") return "block-comment";
   if (primary && !m.alt && !m.shift && key.toLowerCase() === "i") return "parent";
@@ -422,6 +440,17 @@ export class TextEditingSession {
         return (
           this.#syntax.parentSelection(this.#document, language, range.anchor, range.focus) ?? range
         );
+      if (
+        command === "left" ||
+        command === "right" ||
+        command === "select-left" ||
+        command === "select-right"
+      ) {
+        const direction = command === "left" || command === "select-left" ? -1 : 1;
+        const focus =
+          this.#syntax.move(this.#document, language, range.focus, direction) ?? range.focus;
+        return { anchor: command.startsWith("select-") ? range.anchor : focus, focus };
+      }
       const pair = this.#syntax.brackets(this.#document, language, range.focus, true);
       if (pair.length !== 2 || !pair.every((bracket) => bracket.matched)) return range;
       const focus = pair[1].offset + (pair[0].offset === range.focus ? 1 : 0);

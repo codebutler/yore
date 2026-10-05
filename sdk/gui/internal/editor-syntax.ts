@@ -23,6 +23,7 @@ export interface EditorSyntaxSnapshot {
 }
 
 interface EditorSyntaxNode {
+  readonly tagEdge?: -1 | 1;
   readonly from: number;
   readonly to: number;
   readonly parent: number;
@@ -144,6 +145,69 @@ export class EditorSyntax {
     this.#literals = [...snapshot.literals];
     this.#comments = snapshot.comments;
     this.#nodes = snapshot.nodes;
+  }
+
+  move(text: string, language: CodeEditorLanguage, offset: number, direction: -1 | 1): number {
+    this.ranges(text, language);
+    if (!this.#nodes.length) return direction < 0 ? 0 : text.length;
+    let current = 0;
+    // Resolve the innermost node strictly containing the caret. At an edge,
+    // navigation starts in the parent so it can enter the adjacent construct.
+    for (;;) {
+      const children = this.#nodes[current].children;
+      let low = 0,
+        high = children.length;
+      while (low < high) {
+        const middle = (low + high) >>> 1;
+        if (this.#nodes[children[middle]].to <= offset) low = middle + 1;
+        else high = middle;
+      }
+      const child = children[low];
+      if (child === undefined || this.#nodes[child].from >= offset) break;
+      current = child;
+    }
+    // Traverse toward the nearest meaningful child, skipping separator tokens.
+    for (;;) {
+      const children = this.#nodes[current].children;
+      let low = 0,
+        high = children.length;
+      while (low < high) {
+        const middle = (low + high) >>> 1;
+        const child = this.#nodes[children[middle]];
+        if (direction > 0 ? child.to <= offset : child.from < offset) low = middle + 1;
+        else high = middle;
+      }
+      let index = direction > 0 ? low : low - 1;
+      let next: number | undefined;
+      while (index >= 0 && index < children.length) {
+        const candidate = children[index];
+        const node = this.#nodes[candidate];
+        if (
+          node.children.length ||
+          node.to - node.from > 2 ||
+          /[^\s,.;:]/.test(text.slice(node.from, node.to))
+        ) {
+          next = candidate;
+          break;
+        }
+        index += direction;
+      }
+      if (next === undefined) break;
+      current = next;
+    }
+    const node = this.#nodes[current];
+    if (node.tagEdge === -direction && node.parent >= 0) {
+      const siblings = this.#nodes[this.#nodes[current].parent].children;
+      const mate = siblings.find((index) => this.#nodes[index].tagEdge === direction);
+      if (mate !== undefined) return direction > 0 ? this.#nodes[mate].to : this.#nodes[mate].from;
+    }
+    const token = node.to - node.from === 1 ? text[node.from] : "";
+    if (token.length === 1 && (direction > 0 ? "([{".includes(token) : ")]}".includes(token))) {
+      const pair = this.brackets(text, language, node.from);
+      if (pair.length === 2 && pair.every((bracket) => bracket.matched))
+        return direction > 0 ? pair[1].offset + 1 : pair[1].offset;
+    }
+    return direction > 0 ? node.to : node.from;
   }
 
   parentSelection(text: string, language: CodeEditorLanguage, anchor: number, focus: number) {
@@ -293,13 +357,31 @@ export class EditorSyntax {
     }
     this.#tree = parser?.parse(text, fragments) ?? null;
     const comments: EditorCommentRegion[] = [];
-    const nodes: { from: number; to: number; parent: number; children: number[] }[] = [];
+    const nodes: {
+      from: number;
+      to: number;
+      parent: number;
+      children: number[];
+      tagEdge?: -1 | 1;
+    }[] = [];
     const parents: number[] = [];
     this.#tree?.iterate({
       enter(node) {
         const parent = parents.at(-1) ?? -1;
         const index = nodes.length;
-        nodes.push({ from: node.from, to: node.to, parent, children: [] });
+        const tagEdge =
+          node.name === "StartTag" || node.name === "StartCloseTag"
+            ? -1
+            : node.name === "EndTag" || node.name === "SelfClosingEndTag"
+              ? 1
+              : undefined;
+        nodes.push({
+          from: node.from,
+          to: node.to,
+          parent,
+          children: [],
+          ...(tagEdge ? { tagEdge } : {}),
+        });
         if (parent >= 0) nodes[parent].children.push(index);
         parents.push(index);
         const kind =

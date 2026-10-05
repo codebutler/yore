@@ -92,3 +92,31 @@ test("parent selection preserves syntax hierarchy through a worker snapshot", ()
     expect(engine.parentSelection(document, "json", 6, 7)).toEqual({ anchor: 10, focus: 5 });
   }
 });
+
+test("syntax movement matches token, separator and bracket boundaries after snapshot transport", () => {
+  const document = '{"a":[1,2],"b":true}';
+  const syntax = new EditorSyntax();
+  const received = new EditorSyntax();
+  received.accept(document, "json", structuredClone(syntax.snapshot(document, "json")));
+  // Captured from the existing browser command implementation at every offset.
+  const left = [0, 0, 1, 1, 1, 1, 5, 6, 6, 8, 5, 5, 11, 11, 11, 11, 15, 15, 15, 15, 0];
+  const right = [20, 4, 4, 4, 10, 10, 7, 9, 9, 10, 14, 14, 14, 14, 19, 19, 19, 19, 19, 20, 20];
+  for (const engine of [syntax, received])
+    for (let offset = 0; offset <= document.length; offset++) {
+      expect(engine.move(document, "json", offset, -1)).toBe(left[offset]);
+      expect(engine.move(document, "json", offset, 1)).toBe(right[offset]);
+    }
+});
+
+test("syntax movement treats HTML tag delimiters as pairs", () => {
+  for (const document of ["<p>Hello <b>world</b></p>", '<img src="x"/>']) {
+    const engine = new EditorSyntax();
+    const received = new EditorSyntax();
+    received.accept(document, "html", structuredClone(engine.snapshot(document, "html")));
+    for (const syntax of [engine, received]) {
+      const end = document.indexOf(">") + 1;
+      expect(syntax.move(document, "html", 0, 1)).toBe(end);
+      expect(syntax.move(document, "html", end, -1)).toBe(0);
+    }
+  }
+});

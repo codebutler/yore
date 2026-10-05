@@ -427,3 +427,40 @@ test("new selection, typing and focus cancel pending structural navigation", asy
     }
   }
 });
+
+test("syntax arrows queued during parsing preserve direction and selection extension", async () => {
+  const document = "[" + Array(5000).fill('{"a":1}').join(",") + "]";
+  const retirement = new AsyncRetirement();
+  const session = new TextEditingSession(
+    document,
+    (input) => {
+      apply(input);
+    },
+    undefined,
+    (work) => retirement.own(work),
+  );
+  const apply = (input: EditingInput) =>
+    session.apply({ input }, true, { code: true, language: "json" });
+  try {
+    apply({ type: "select", anchor: 2, focus: 2 });
+    apply({
+      type: "key",
+      key: "ArrowRight",
+      platform: "mac",
+      modifiers: { meta: false, ctrl: true, alt: false, shift: false },
+    });
+    const pending = apply({
+      type: "key",
+      key: "ArrowLeft",
+      platform: "mac",
+      modifiers: { meta: false, ctrl: true, alt: false, shift: true },
+    });
+    expect(pending.syntaxPending).toBe(true);
+    await settled(() => !apply({ type: "read" }).syntaxPending);
+    expect(apply({ type: "read" }).state.selection).toEqual({ anchor: 5, focus: 2 });
+    expect(apply({ type: "read" }).document).toBe(document);
+  } finally {
+    session.dispose();
+    await retirement.settled();
+  }
+});

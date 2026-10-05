@@ -1571,3 +1571,30 @@ editor contains `Picked document\n`. Complete changed/reference captures at
 `/private/tmp/yore-open-browser-{after,before}.png` preserve the picker layout;
 fixture draft counts differ between the isolated browser profiles. All four
 gates pass, with 6629 tests passing and 24 conditional skips in the full suite.
+
+### Shared syntax-aware horizontal navigation
+
+Control+Left/Right on macOS and Alt+Left/Right on other hosts now traverse the
+shared syntax hierarchy; Shift retains each range's anchor. The commands use the
+existing ordered pending-parser queue, including read-only execution, rather than
+falling through to word movement. Token separators are skipped and matched bracket
+constructs are traversed as units. HTML tag-edge metadata travels with the plain
+worker snapshot so tag delimiters also form navigation units without importing a
+browser editor. Existing vendor files are unchanged.
+
+An exhaustive local comparison at every caret offset in JSON, HTML (including
+self-closing and unfinished tags), and Markdown fixtures matches the existing
+vendored browser command. Committed tests cover every JSON offset in both
+directions, snapshot transport, HTML tag pairs, multiple selections, both platform
+bindings, read-only behavior, and ordered execution after a real worker parse.
+Wren-specific structural navigation and bidi-direction parity remain unverified.
+
+The actual native fixture passes 170 assertions, including crossing the JSON
+array and selecting backward over it. Pinned agent-browser reproduces column
+6→11 and Shift selection of `[1,2]` on both revisions. The first reference attempt
+used a zero-height editor and lacked focus; that attempt was rejected, then both
+fixtures were given the same visible geometry before comparison. Complete native
+`/private/tmp/yore-syntax-arrow.png.syntax-move.png` and browser
+`/private/tmp/yore-syntax-arrow-browser-{before,after}.png` captures were inspected.
+Native input is synthetic, not physical keyboard acceptance. All four gates pass;
+full suite: 6633 passed, 24 conditional skips, zero failures.

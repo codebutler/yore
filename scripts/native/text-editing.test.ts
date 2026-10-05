@@ -826,6 +826,17 @@ gpuTest(
         from: { line: 1, col: 3 },
         to: { line: 1, col: 8 },
       });
+      editor.doc('{"a":[1,2]}').language("json").setSelection({ line: 1, col: 6 });
+      lineKey("ArrowRight", { ...modifiers, meta: false, ctrl: true });
+      expect(editor.getSelection()).toEqual({ line: 1, col: 11 });
+      lineKey("ArrowLeft", { ...modifiers, meta: false, ctrl: true, shift: true });
+      expect(editor.selectionRange()).toEqual({
+        from: { line: 1, col: 6 },
+        to: { line: 1, col: 11 },
+      });
+      await tick();
+      if (process.env.YORE_TEXT_SCREENSHOT)
+        await Bun.write(`${process.env.YORE_TEXT_SCREENSHOT}.syntax-move.png`, await capture());
       editor.doc("short").setSelection({ line: 1, col: 6 });
       await tick();
       const shortCaret = editor.caretBounds()!;

@@ -298,3 +298,39 @@ test("parent-syntax shortcut expands multiple selections read-only without edit 
   });
   session.dispose();
 });
+
+test("syntax arrows move every caret and extend directional selections without editing", () => {
+  for (const platform of ["mac", "other"] as const) {
+    const document = '{"a":[1,2],"b":true}';
+    const session = new TextEditingSession(document);
+    const apply = (input: EditingInput) =>
+      session.apply({ input }, true, { code: true, language: "json" });
+    apply({
+      type: "select-ranges",
+      ranges: [
+        { anchor: 6, focus: 6 },
+        { anchor: 15, focus: 15 },
+      ],
+      primary: 1,
+    });
+    const modifiers = { ...none, ctrl: platform === "mac", alt: platform === "other" };
+    const moved = apply({ type: "key", key: "ArrowRight", modifiers, platform });
+    expect(moved.selections).toEqual([
+      { anchor: 7, focus: 7 },
+      { anchor: 19, focus: 19 },
+    ]);
+    const extended = apply({
+      type: "key",
+      key: "ArrowLeft",
+      modifiers: { ...modifiers, shift: true },
+      platform,
+    });
+    expect(extended.selections).toEqual([
+      { anchor: 7, focus: 6 },
+      { anchor: 19, focus: 15 },
+    ]);
+    expect(extended.document).toBe(document);
+    expect(apply({ type: "command", action: { type: "undo" } }).document).toBe(document);
+    session.dispose();
+  }
+});

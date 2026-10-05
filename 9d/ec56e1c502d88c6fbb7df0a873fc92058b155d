@@ -1,0 +1,77 @@
+sdk/platform/vendors/term/scrollback-search.ts
+  s_0e7776ef26edf7::t_0d5fd9c933318a 45
+  s_0e7776ef26edf7::t_2c074c3e74370c 62-65,93-103,137-142,149-155,171-176
+  s_0e7776ef26edf7::t_e115abf0556ee1 1-44,46-61,66-92,104-136,143-148,156-170,177-184
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_0e7776ef26edf7::t_2c074c3e74370c 3568-3570
+sdk/platform/renderer/terminal-surface-contract.ts
+  s_0e7776ef26edf7::t_0d5fd9c933318a 55-61,64
+sdk/platform/renderer/types.ts
+  s_0e7776ef26edf7::t_0d5fd9c933318a 58,152
+  s_0e7776ef26edf7::t_07bb99fa8e7898 1536
+  s_0e7776ef26edf7::t_2c074c3e74370c 2157-2161
+sdk/platform/vendors/term/scrollback-search.test.ts
+  s_0e7776ef26edf7::t_4150fba0e33ccf 1,26-27,29,32-37,40-42,48-49,52-53,59-61,63-65,67-69,79-81,84,86,88-90,92-94,99
+  s_0e7776ef26edf7::t_2c074c3e74370c 2-25,28,30-31,38-39,43-47,50-51,54-58,62,66,70-78,82-83,85,87,91,95-98
+sdk/platform/vendors/term/renderer-types.ts
+  s_0e7776ef26edf7::t_0d5fd9c933318a 17-18,47-48
+docs/native-desktop-inventory-review.json
+  s_0e7776ef26edf7::t_7e19383cc0804a 16,45-51,411-449
+  s_0e7776ef26edf7::t_23688b2809fc48 450-452
+sdk/platform/vendors/ghostty-terminal.ts
+  s_0e7776ef26edf7::t_0d5fd9c933318a 67,76,103-104,227-234,238-239,297,387,431-432,470
+  s_0e7776ef26edf7::t_beac47aa7acfe6 139,164
+  s_0e7776ef26edf7::t_2c074c3e74370c 62-66,235-237
+apps/terminal/find.ts
+  s_0e7776ef26edf7::t_2c074c3e74370c 2-11,17-22,29-37,45-64,69-88,91-99
+  s_0e7776ef26edf7::t_c36cc00ebf9e0a 1,12-16,24-28,38-44,65-68,89-90,100-111
+  s_0e7776ef26edf7::t_243297b63c8069 23
+sdk/gui/widget-kernel.ts
+  s_0e7776ef26edf7::t_07bb99fa8e7898 412
+  s_0e7776ef26edf7::t_0d5fd9c933318a 958-964
+scripts/e2e/terminal-search.js
+  s_0e7776ef26edf7::t_0c9a4fa0b0c3a2 1-84
+blog/2026-10-05-busybox-by-default.md
+  s_0e7776ef26edf7::t_87e44c527372e6 154-173,177-180
+  s_0e7776ef26edf7::t_4e23b00ea31cfe 174-176
+sdk/wren/gen/g1-deferred.ts
+  s_0e7776ef26edf7::t_0d5fd9c933318a 89
+sdk/gui/internal/widgets/terminal-surface.ts
+  s_0e7776ef26edf7::t_0d5fd9c933318a 9,90-97
+  s_0e7776ef26edf7::t_cbbe3c93c5e625 98
+sdk/platform/vendors/xterm-terminal.ts
+  s_0e7776ef26edf7::t_2c074c3e74370c 59-63,292-294
+  s_0e7776ef26edf7::t_0d5fd9c933318a 64,78,97-98,100,284-291,295-296,304,419,454-455,488
+docs/terminal.md
+  s_0e7776ef26edf7::t_55af949b39a7ba 1328
+  s_0e7776ef26edf7::t_87e44c527372e6 1326-1327,1329-1352,1709
+sdk/platform/renderer/dom/terminal-surface.ts
+  s_0e7776ef26edf7::t_2c074c3e74370c 38-41
+  s_0e7776ef26edf7::t_0d5fd9c933318a 12,20,146,236
+apps/terminal/terminal-window.ts
+  s_0e7776ef26edf7::t_f1c34260e1ef3a 30-31,123,158-159,165-171,254-267,369,393,438-439,457
+vendor/ghostty/README.md
+  s_0e7776ef26edf7::t_6daccc2d45f745 25-27
+vendor/ghostty/SOURCE.md
+  s_0e7776ef26edf7::t_83279fedba0efe 11
+vendor/ghostty/build.sh
+  s_0e7776ef26edf7::t_047cbbc1520539 5
+vendor/ghostty/ghostty.mjs
+  s_0e7776ef26edf7::t_25de74d070bb69 2-3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9dec56e1c502d88c6fbb7df0a873fc92058b155d",
+  "prompts": {},
+  "sessions": {
+    "s_0e7776ef26edf7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a10c1f-9709-73b1-944e-89964b4b6611",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

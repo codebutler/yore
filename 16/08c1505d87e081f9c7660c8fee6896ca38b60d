@@ -1,0 +1,31 @@
+scripts/native/text-drafts.test.ts
+  s_a6fa0e0a38c9d4::t_eb662cdd1fec34 100-115
+  s_a6fa0e0a38c9d4::t_276594c09668ef 80-99,116-122
+sdk/gui/internal/widgets/window.ts
+  s_a6fa0e0a38c9d4::t_63425d82192529 43,436-441
+  s_a6fa0e0a38c9d4::t_eb662cdd1fec34 204-208
+sdk/gui/internal/window-frame/title-label.ts
+  s_a6fa0e0a38c9d4::t_63425d82192529 2-3,9,13-15,23-24,29-48,50-51,53-63
+  s_a6fa0e0a38c9d4::t_8d5b3909aeb175 25-28,49
+sdk/gui/internal/window-frame/title-label.test.ts
+  s_a6fa0e0a38c9d4::t_777f8edeadc7eb 24,26,35-36,38-41,43-60,62-70,76,81-84,86
+  s_a6fa0e0a38c9d4::t_c0172e41315f52 29-32,72-74,77-79
+docs/native-text-editing.md
+  s_a6fa0e0a38c9d4::t_6da4e282377eaa 89,1447-1476
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1608c1505d87e081f9c7660c8fee6896ca38b60d",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -123,6 +123,12 @@ windows also pass. Its ISO is 48,365,568 bytes, SHA256
 The [WebGL-1-first interpreter run](candidate-fa616f3-webgl-first-nojit.json)
 and [WebGL-2-first interpreter run](candidate-fa616f3-webgl2-first-nojit.json)
 also pass the prompt whitespace check with the corrected keyboard driver.
+[HTTPS and animation checks](candidate-fa616f3-network.json) loaded the official
+Khronos WebGL 1/2 demonstrations through Surf's normal internet relay. Both
+canvases visibly animate: two frames differed at 1,447 and 5,583 pixels within
+their respective 140×150 canvas regions. `https://example.com/` also renders;
+some non-Latin glyphs remain missing, as on the baseline. These checks used
+the unmodified first candidate and must be repeated on the corrected artifact.
 It is not ready for promotion:
 
 - Displayed red/blue channels remain swapped. Tracing shows correct BGRA
@@ -137,6 +143,10 @@ It is not ready for promotion:
   wrapper's decoded popup array as a binary buffer; its callback now has the
   correct type. Further tracing shows the native HTML select still emits no
   popup array, so that correction alone does not resolve the dropdown.
+  The pinned `HTMLSelectElement` emits `mozshowdropdown`; Firefox's
+  `SelectChild.sys.mjs` and `SelectParent.sys.mjs` provide the browser UI bridge.
+  The minimal windowless embedding does not install that bridge. This is a
+  pre-existing limitation, tracked separately from the WebGL refresh.
 
 **The corrected candidate still requires a build and complete runtime validation.**
 
@@ -158,8 +168,10 @@ canvas received the event. A failing report exits nonzero, including when
 collecting a baseline. The probe's temporary channel routing and engine hooks
 exist only in the test page. It also covers navigation, resizing, scrolling,
 dialogs, context menus, popup pixels, target-blank windows, and local HTTP
-traffic. The candidate must pass these checks and a separate ordinary HTTPS
-check before promotion.
+traffic. Before promotion, the candidate must pass the graphics, update and
+interaction regression checks plus a separate ordinary HTTPS check. Report
+pre-existing limitations explicitly; an absent select dropdown remains a
+failed probe assertion, not a claimed pass.
 Set `GECKO_PROBE_UPGRADE_FROM` to the previous pointer file and
 `GECKO_PROBE_UPGRADE_ISO_URL` to its optional local ISO URL to boot that disc,
 close Surf, replace the installed disc, and test the new engine in the same

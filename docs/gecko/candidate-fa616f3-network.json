@@ -1,0 +1,25 @@
+{
+  "candidate": "fa616f352e2dc8066186c6df17f22f257ecafe2b",
+  "imageSha256": "d79321e26ebeb35ac3da5e1814b5b0893566b3ac2d65a276127a5469884056f1",
+  "diagnosticTracing": false,
+  "https": true,
+  "pages": [
+    {
+      "url": "https://get.webgl.org/",
+      "changedCanvasPixels": 1447,
+      "totalCanvasPixels": 21000
+    },
+    {
+      "url": "https://get.webgl.org/webgl2/",
+      "changedCanvasPixels": 5583,
+      "totalCanvasPixels": 21000
+    }
+  ],
+  "note": "First candidate only. Repeat on corrected final artifact.",
+  "ordinaryHttps": {
+    "url": "https://example.com/",
+    "title": "Example Domain",
+    "rendered": true,
+    "knownBaselineLimitation": "Some non-Latin glyphs are missing."
+  }
+}

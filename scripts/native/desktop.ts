@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 // Native host capabilities for the one shared shell boot. Application source
 // and assets load directly from this checkout; there is no app bundle here.
+import type { SessionAction } from "../../sdk/platform/session.ts";
 import { Database } from "bun:sqlite";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -41,20 +42,24 @@ export function createNativeDesktopLifetime(
     if (timer !== null) clearInterval(timer);
     timer = null;
     closing = Promise.resolve().then(async () => {
-      const failures: unknown[] = [...terminalFailures];
+      const cleanupFailures: unknown[] = [];
       for (const listener of suspendListeners)
         try {
           listener();
         } catch (error) {
-          failures.push(error);
+          cleanupFailures.push(error);
         }
       suspendListeners.clear();
       for (const cleanup of cleanups.splice(0).reverse())
         try {
           await cleanup();
         } catch (error) {
-          failures.push(error);
+          cleanupFailures.push(error);
         }
+      const failures = [
+        ...terminalFailures,
+        ...cleanupFailures.filter((error) => !terminalFailures.includes(error)),
+      ];
       if (failures.length === 1) throw failures[0];
       if (failures.length) throw new AggregateError(failures, "Native desktop shutdown failed");
     });
@@ -64,6 +69,10 @@ export function createNativeDesktopLifetime(
   return {
     closed,
     dispose,
+    fail(error: unknown): Promise<void> {
+      terminalFailures.push(error);
+      return dispose();
+    },
     get active() {
       return active;
     },
@@ -248,7 +257,7 @@ export function createNativeStorage(directory: string): StorageHost & { dispose(
       };
     },
     async resetDatabases() {
-      throw new Error("Native factory reset is not implemented");
+      throw new Error("Factory reset requires a stopped session; use the native desktop launcher");
     },
     dispose() {
       if (disposed) return;
@@ -556,13 +565,24 @@ export async function startNativeDesktop(options: {
   repository?: string;
   width?: number;
   height?: number;
+  bootUser?: string;
+  loggedOut?: boolean;
+  onSessionEnd?: (action: SessionAction) => void | Promise<void>;
 }) {
   const repository = options.repository ?? fileURLToPath(new URL("../../", import.meta.url));
   await mkdir(options.profile, { recursive: true, mode: 0o700 });
   const cleanups: Array<() => void | Promise<void>> = [];
   const suspendListeners = new Set<() => void>();
   const lifetime = createNativeDesktopLifetime(cleanups, suspendListeners);
-  const { closed, dispose } = lifetime;
+  const { closed } = lifetime;
+  const bootAbort = new AbortController();
+  const bootStopped = new Promise<void>((resolve) =>
+    bootAbort.signal.addEventListener("abort", () => resolve(), { once: true }),
+  );
+  const dispose = () => {
+    bootAbort.abort();
+    return lifetime.dispose();
+  };
   try {
     const storage = createNativeStorage(options.profile);
     cleanups.push(() => storage.dispose());
@@ -717,9 +737,27 @@ export async function startNativeDesktop(options: {
       },
     });
     cleanups.push(() => owner.dispose());
-    const { startDesktop } = await import("../../shell/boot.ts");
-    const desktop = await startDesktop(owner);
-    owner.ownShell(desktop.dispose);
+    const { bindBootPresentation } = await import("../../sdk/platform/boot-presentation.ts");
+    const { createRetainedBootPresentation } = await import("../../shell/boot-curtain.ts");
+    const bootPresentation = createRetainedBootPresentation(renderer.host.environment);
+    cleanups.push(() => bootPresentation.dispose());
+    cleanups.push(bindBootPresentation(bootPresentation));
+    let transition: Promise<void> | null = null;
+    const { bindSessionHost } = await import("../../sdk/platform/session.ts");
+    cleanups.push(
+      bindSessionHost({
+        endSession(action) {
+          if (!options.onSessionEnd)
+            return Promise.reject(
+              new Error("Session restart requires the native desktop launcher"),
+            );
+          return (transition ??= Promise.resolve().then(async () => {
+            await dispose();
+            await options.onSessionEnd!(action);
+          }));
+        },
+      }),
+    );
     const { DesktopInputRouter } =
       await import("../../sdk/system/windows/internal/desktop-input-router.ts");
     const router = new DesktopInputRouter(renderer.host.inputRoots, owner.windows, {
@@ -868,6 +906,8 @@ export async function startNativeDesktop(options: {
         lastTick = now;
       }
     };
+    const { runBootSession, revealDesktop } = await import("../../shell/boot-session.ts");
+    const { startDesktop } = await import("../../shell/boot.ts");
     lifetime.startPump(pump);
     const signal = () => {
       void dispose().catch(console.error);
@@ -878,7 +918,43 @@ export async function startNativeDesktop(options: {
       process.off("SIGINT", signal);
       process.off("SIGTERM", signal);
     });
-    return { owner, renderer, closed, dispose };
+    let startingShell: Promise<void> | null = null;
+    cleanups.push(async () => {
+      await startingShell;
+    });
+    const ready = (async () => {
+      await Promise.race([
+        runBootSession({
+          user: options.bootUser,
+          loggedOut: options.loggedOut,
+          signal: bootAbort.signal,
+        }),
+        bootStopped,
+        closed,
+      ]);
+      if (!lifetime.active) return;
+      startingShell = startDesktop(owner).then((desktop) => {
+        owner.ownShell(desktop.dispose);
+      });
+      await startingShell;
+      if (lifetime.active) await revealDesktop();
+    })();
+    void ready.catch(async (error) => {
+      await lifetime.fail(error).catch(() => {});
+    });
+    return {
+      owner,
+      renderer,
+      ready,
+      get active() {
+        return lifetime.active;
+      },
+      closed,
+      dispose,
+      get transition() {
+        return transition;
+      },
+    };
   } catch (initializationError) {
     try {
       await dispose();
@@ -924,6 +1000,7 @@ if (import.meta.main) {
         }, deadline)
       : null;
   try {
+    await desktop.ready;
     await desktop.closed;
   } finally {
     if (deadlineTimer !== null) clearTimeout(deadlineTimer);

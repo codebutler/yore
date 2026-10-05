@@ -1,3 +1,6 @@
+import { bindSessionHost, createSessionHost } from "../sdk/platform/session.ts";
+import { reloadPage } from "../sdk/platform/lifecycle.ts";
+import { browserStorage } from "../sdk/platform/browser-storage.ts";
 import "./bootstrap-storage.ts";
 import "./bootstrap-files.ts";
 import "./bootstrap-identity.ts";
@@ -36,6 +39,21 @@ import { installFontReadyReveal } from "../sdk/platform/renderer/dom/desktop-boo
 // else runs — synchronous <style> insertion positioned BEFORE the main.css
 // <link>, so the cascade order matches the old @import chain exactly and
 // nothing JS-built can paint without them. See js/base-sheet.js.
+const releaseSession = bindSessionHost(
+  createSessionHost({
+    stop: () => desktopUi.dispose(),
+    async reset() {
+      await browserStorage.resetDatabases();
+      browserStorage.local.clear();
+      browserStorage.session.clear();
+    },
+    restart(action) {
+      if (action === "logoff") browserStorage.session.setItem("yore.session.loggedOut", "1");
+      releaseSession();
+      reloadPage();
+    },
+  }),
+);
 try {
   installDocumentBaseSheets();
   // Cover the screen before anything renders; the desktop builds behind it.
@@ -90,6 +108,7 @@ try {
   armCyberSounds();
   consumeLinkOnBoot();
 } catch (error) {
+  releaseSession();
   try {
     await desktopUi.dispose();
   } catch (cleanupError) {

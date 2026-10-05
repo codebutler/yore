@@ -2618,3 +2618,62 @@ suite for the combined changes is running.
 Combined-change full suite passed: 6,731 pass / 40 conditional skips / 0 fail,
 148,638 assertions. All four gates pass. Explicit native tests above cover the
 conditional paragraph jobs and native editor teardown; no budgets were changed.
+
+### Background draw adoption (input integration still pending)
+
+The editor draw path now defers uncached blocks of at least 16,384 UTF-16 units
+when the host advertises async layout. It displays `Preparing text…`, clears
+stale hit targets and exposes no caret bounds until exact shaping is available.
+Completion preserves the matching viewport anchor and invalidates the surface;
+replacement and disposal use the cache generation and environment retirement.
+Browser factories retain synchronous behavior. Existing native tests now await
+pending layouts when asking for completed geometry, without changing timeouts,
+geometry assertions or work/resource budgets. The resource probe counts both
+sync and async shapes.
+
+Actual native profile: million-unit initial frames are 23.73 ms unwrapped and
+27.97 ms wrapped (previous synchronous baseline about 243/203 ms). Awaited
+layout plus repaint takes 378/440 ms; this is input-thread scheduling improvement,
+not a claim of faster total shaping. Zero native resources on exit. Complete
+pending/ready screenshots inspected at `/private/tmp/yore-editor-async-draw.*.png`:
+window chrome, explicit pending state, then wrapped document and caret, clipped
+to its body. This is a diagnostic native surface, not a physical input journey.
+
+Explicit native journeys pass (6 tests / 2,955 assertions). After extending the
+resource spy to async owners, the layout subset passes 4 tests / 521 assertions,
+including replacement and close during background shaping. Important remaining
+work: geometry-dependent input and accessibility still use synchronous queries,
+and non-lazy aligned/mixed-style updates still need asynchronous policy. This
+change alone does not eliminate every interactive long-line stall.
+
+### Pending accessibility geometry and input activation
+
+Accessibility now requests the same deferred layout as drawing. Large missing
+viewport, range-edge, and next-line-index blocks are prepared in the background;
+queries return unavailable geometry until exact data exists. Native snapshots
+retain current document text and publish a null caret while pending. Unsplit
+horizontal paragraphs (including centered text and enlarged styled runs) now
+start with estimates when async shaping is available instead of eagerly shaping
+in `update`. Vertical editing retains its synchronous policy for now.
+
+Reviewing the native pump found an input-lifecycle hazard: a null caret had also
+meant stop SDL text input. Activation and geometry are now separate. The pinned
+SDL 3.4.16 `SDL_keyboard.h` documents a null `SDL_SetTextInputArea` rectangle as
+clearing the candidate area; it does not require stopping input. Focused pending
+editors keep input active without inventing caret coordinates. A native query
+verifies SDL's actual activation state.
+
+The giant-paragraph regression now guards against any large synchronous shaping
+from pending accessibility queries or aligned updates. It passes 18 assertions,
+including real SDL active/inactive transitions, stale-result rejection and zero
+resources after close. The preceding full native editor/layout/AppKit run passed
+6 tests / 2,961 assertions; shared paragraph/cache tests pass 33 / 21,457.
+Geometry-dependent keyboard/pointer requests still need deferred sequencing;
+physical HID/IME acceptance remains unproven.
+
+Final validation for draw/accessibility/activation integration: all four gates
+pass. Full suite: 6,732 pass / 40 conditional skips / 0 fail, 148,647 assertions.
+Explicit native editor/layout/AppKit/background-job set: 13 pass / 0 skips /
+3,351 assertions. Native conditional coverage was enabled with the rebuilt FFI
+library; resource/time budgets remain unchanged. Browser comparison and updated
+PR attachments remain to be refreshed before publishing this UI change.

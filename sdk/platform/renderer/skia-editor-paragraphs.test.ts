@@ -610,3 +610,34 @@ test("async wrapped preparation preserves a block-local viewport through earlier
   layout.dispose();
   await layout.settled();
 });
+
+test("unsplit async paragraphs defer eager shaping and replace estimated extents", async () => {
+  const layout = new SkiaEditorParagraphs();
+  const created: string[] = [];
+  const source = "aligned ".repeat(3000) + "\nsecond line";
+  layout.update(
+    source,
+    [],
+    "center",
+    (value) => {
+      created.push(value);
+      return asyncFixtureShape();
+    },
+    false,
+    false,
+    async (value) => {
+      expect(value).toBe(source);
+      return asyncFixtureShape(80);
+    },
+  );
+  expect(created).toEqual([""]);
+  expect(layout.heightEstimated).toBe(true);
+  expect(layout.requiresAsync(0, 100, [0])).toBe(true);
+  expect(layout.nextUnmeasuredOffset).toBe(0);
+  expect(await layout.prepareAsync(0, 100)).toBe(0);
+  expect(layout.height).toBe(80);
+  expect(layout.heightEstimated).toBe(false);
+  expect(layout.requiresAsync(0, 100, [0])).toBe(false);
+  layout.dispose();
+  await layout.settled();
+});

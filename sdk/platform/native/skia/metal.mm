@@ -498,6 +498,9 @@ YORE_EXPORT int ys_host_window_info(uint32_t h, double *out,
   });
 }
 
+YORE_EXPORT int ys_host_text_input_active(uint32_t h) noexcept {
+  return boundary<int>(-1, [&] { return SDL_TextInputActive(get<MetalHost>(h)->window) ? 1 : 0; });
+}
 YORE_EXPORT int ys_host_text_input(uint32_t h, int enabled, const double *values, size_t n) noexcept {
   return boundary<int>(-1, [&] {
     auto host = get<MetalHost>(h);
@@ -505,9 +508,13 @@ YORE_EXPORT int ys_host_text_input(uint32_t h, int enabled, const double *values
       if (SDL_TextInputActive(host->window)) require(SDL_StopTextInput(host->window), SDL_GetError());
       return 1;
     }
-    require(values && n >= 4 * sizeof(double), "short text input rectangle");
-    SDL_Rect rect{int(values[0]), int(values[1]), std::max(1, int(values[2])), std::max(1, int(values[3]))};
-    require(SDL_SetTextInputArea(host->window, &rect, 0), SDL_GetError());
+    if (n == 0) {
+      require(SDL_SetTextInputArea(host->window, nullptr, 0), SDL_GetError());
+    } else {
+      require(values && n >= 4 * sizeof(double), "short text input rectangle");
+      SDL_Rect rect{int(values[0]), int(values[1]), std::max(1, int(values[2])), std::max(1, int(values[3]))};
+      require(SDL_SetTextInputArea(host->window, &rect, 0), SDL_GetError());
+    }
     if (!SDL_TextInputActive(host->window)) require(SDL_StartTextInput(host->window), SDL_GetError());
     return 1;
   });

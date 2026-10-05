@@ -119,11 +119,12 @@ export interface SkiaTarget {
   >;
   readonly assets?: { read(source: string, signal: AbortSignal): Promise<Uint8Array> };
   readonly invalidate?: () => void;
+  readonly retire?: (retirement: Promise<void>) => void;
   readonly editingHost?: {
     readonly keyboardPlatform?: EditorKeyboardPlatform;
     readClipboard(): string | null;
     writeClipboard(text: string): boolean;
-    textInput(rect: Rect | null): void;
+    textInput(rect: Rect | null, active?: boolean): void;
   };
   /** Presentation hosts print a widget by snapshotting their canvas. Headless
    *  surfaces omit this; `command({ type: "print" })` then fails specifically
@@ -372,6 +373,7 @@ export class SkiaTree {
         this.target.text,
         (request) => this.inputs.editing!(id, request),
         () => this.target.invalidate?.(),
+        this.target.retire,
       );
       surface.keyboardPlatform = this.target.editingHost?.keyboardPlatform;
       this.editors.set(id, surface);
@@ -778,9 +780,10 @@ export class SkiaTree {
     };
   }
 
-  editorCaret(id: WidgetId): Rect {
+  editorCaret(id: WidgetId): Rect | null {
     this.flush();
-    return this.editorFrame(id, this.editor(id).caret);
+    const caret = this.editor(id).caret;
+    return caret ? this.editorFrame(id, caret) : null;
   }
 
   editorFrame(id: WidgetId, frame: Rect): Rect {
@@ -1666,6 +1669,7 @@ export class SkiaWidgetRenderer
       if (id !== null && tree.isEditor(id)) tree.editor(id).apply({ type: "focus", focused: true });
       tree.target.editingHost?.textInput(
         id !== null && tree.isEditor(id) ? tree.editorCaret(id) : null,
+        id !== null && tree.isEditor(id),
       );
       if (id !== null && tree.scene.get(id).kind === "code-editor")
         tree.events({ type: "code-editor-focus", id });
@@ -4283,7 +4287,7 @@ export class SkiaWidgetRenderer
     return null;
   }
 
-  editingTarget(): { composing: boolean; caret: Rect } | null {
+  editingTarget(): { composing: boolean; caret: Rect | null } | null {
     const target = this.#focusedEditor();
     return target
       ? { composing: target.editor.composing, caret: target.tree.editorCaret(target.id) }
@@ -4300,12 +4304,14 @@ export class SkiaWidgetRenderer
       password: editor.password,
       readOnly: editor.readOnly,
     });
+    const lines = editor.accessibilityLines(snapshot.field, snapshot.text);
+    const caret = tree.editorCaret(id);
     return Object.freeze({
       ...snapshot,
-      lines: editor.accessibilityLines(snapshot.field, snapshot.text),
+      lines,
       multiline: snapshot.field === "document" && tree.scene.get(id).kind !== "text-field",
       bounds: Object.freeze({ ...tree.visualRect(id) }),
-      caret: Object.freeze({ ...tree.editorCaret(id) }),
+      caret: caret ? Object.freeze({ ...caret }) : null,
     });
   }
 

@@ -528,6 +528,7 @@ export async function createSkiaDesktopEnvironment(
       return surface;
     },
     text: options.text.value,
+    retire: (retirement) => environment.retirement.own(retirement),
     palette,
     get colorScheme() {
       if (disposed) throw new Error("Skia desktop environment is disposed");

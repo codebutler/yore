@@ -233,6 +233,7 @@ const symbols = {
   ys_host_resize: { args: ["u32", "i32", "i32"], returns: "i32" },
   ys_host_text_accessibility: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_host_text_geometry: { args: ["u32", "ptr"], returns: "i32" },
+  ys_host_text_input_active: { args: ["u32"], returns: "i32" },
   ys_host_text_input: { args: ["u32", "i32", "buffer", "buffer_length"], returns: "i32" },
   ys_host_capture: { args: ["u32", "i32"], returns: "i32" },
   ys_host_window_info: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
@@ -367,7 +368,11 @@ export interface NativeSkiaWindow {
   resize(width: number, height: number): void;
   capture(value: boolean): void;
   windowInfo(): { id: number; left: number; top: number };
-  textInput(rect: { left: number; top: number; width: number; height: number } | null): void;
+  textInput(
+    rect: { left: number; top: number; width: number; height: number } | null,
+    active?: boolean,
+  ): void;
+  textInputActive(): boolean;
   textAccessibility(snapshot: NativeTextAccessibility | null): void;
   readClipboardText(): string | null;
   writeClipboardText(text: string): boolean;
@@ -1331,12 +1336,14 @@ export function createNativeSkia(
         status(s.ys_host_window_info(h, result, result));
         return { id: result[0], left: result[1], top: result[2] };
       },
-      textInput(rect) {
+      textInput(rect, active = rect !== null) {
         assertWindow();
-        const values = new Float64Array(
-          rect ? [rect.left, rect.top, rect.width, rect.height] : [0, 0, 0, 0],
-        );
-        status(s.ys_host_text_input(h, rect ? 1 : 0, values, values));
+        const values = new Float64Array(rect ? [rect.left, rect.top, rect.width, rect.height] : []);
+        status(s.ys_host_text_input(h, active ? 1 : 0, values, values));
+      },
+      textInputActive() {
+        assertWindow();
+        return status(s.ys_host_text_input_active(h)) !== 0;
       },
       textAccessibility(snapshot) {
         assertWindow();

@@ -34,9 +34,19 @@ gpuTest(
         await Bun.sleep(5);
       }
     };
+    let activeTree: ReturnType<typeof host.host.renderer.tree> | null = null;
     const tick = async () => {
       await frameAvailable();
       host.scheduler.advance(16);
+      const deadline = performance.now() + 2000;
+      while ([...(activeTree?.editors.values() ?? [])].some((surface) => surface.layoutPending)) {
+        if (performance.now() > deadline) throw new Error("Editor layout did not retire");
+        await Promise.all(
+          [...(activeTree?.editors.values() ?? [])].map((surface) => surface.layoutsSettled()),
+        );
+        await frameAvailable();
+        host.scheduler.advance(16);
+      }
     };
     const capture = async () => {
       await frameAvailable();
@@ -55,6 +65,7 @@ gpuTest(
         .flexCol()
         .children([input, editor]);
       const mount = host.host.environment.mount(win);
+      activeTree = host.host.renderer.tree(win.frameId());
       win.reveal(false);
       win.setGeometry({ left: 100, top: 80 });
       win.applyFrameState({ active: true });

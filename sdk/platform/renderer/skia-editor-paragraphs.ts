@@ -116,7 +116,7 @@ export class SkiaEditorParagraphs {
       from = 0,
       rangeIndex = 0;
     const uniform = split && uniformLines === true;
-    const wrapped = split && uniformLines === "wrapped";
+    const wrapped = (split && uniformLines === "wrapped") || (!!createAsync && !uniform);
     const lazy = uniform || wrapped;
     let strut = 0;
     const shapeFor = (text: string, local: readonly TextRangeState[]) => {
@@ -379,6 +379,16 @@ export class SkiaEditorParagraphs {
     return this.#retirement.settled();
   }
 
+  /** Whether drawing would synchronously shape a large uncached block. */
+  requiresAsync(top: number, bottom: number, offsets: readonly number[] = []): boolean {
+    if (!this.#createAsync) return false;
+    const expensive = (block: Block) => block.text.length >= 16384 && !this.#cache.has(block.key);
+    if (offsets.some((offset) => expensive(this.#at(offset)))) return true;
+    return this.#blocks.some(
+      (block) => block.top < bottom && block.top + block.height > top && expensive(block),
+    );
+  }
+
   /** Materialize requested carets and the visible viewport, preserving the
    * first visible block and its local y while offscreen estimates change. */
   prepare(top: number, bottom: number, offsets: readonly number[] = []): number {
@@ -484,6 +494,16 @@ export class SkiaEditorParagraphs {
       if (block.to < this.#length && end > block.to) add(metrics.separator);
     }
     return enclosingFrame(rects);
+  }
+
+  /** Next row-index job, without allocating glyph geometry. */
+  get nextUnmeasuredOffset(): number | null {
+    while (
+      this.#rowCursor < this.#blocks.length &&
+      this.#rowMetrics.has(this.#blocks[this.#rowCursor].key)
+    )
+      this.#rowCursor++;
+    return this.#blocks[this.#rowCursor]?.from ?? null;
   }
 
   /** Measure at most one unknown block's rows, retaining the viewport's

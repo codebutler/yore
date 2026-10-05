@@ -58,6 +58,11 @@ try {
         const documentMs = performance.now() - start;
         host.scheduler.advance(16);
         const elapsedMs = performance.now() - start;
+        const surface = host.host.renderer.tree(win.frameId()).editor(editor.id);
+        await surface.layoutsSettled();
+        await ready();
+        host.scheduler.advance(16);
+        const settledMs = performance.now() - start;
         console.log(
           JSON.stringify({
             fixture: "single-line",
@@ -65,6 +70,7 @@ try {
             documentUnits: source.length,
             documentMs,
             elapsedMs,
+            settledMs,
             operations,
           }),
         );

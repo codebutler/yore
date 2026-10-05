@@ -287,6 +287,15 @@ returns a promise that covers background work, result disposal, fonts, and the
 native owner. A late result from an older document is released rather than
 published. The close-during-layout probe finishes with no native resources left.
 
+Background work finally changed a visible frame: a million-character paragraph
+returned the input thread in about 24–28 ms instead of holding it for over 200 ms.
+The editor briefly says “Preparing text…” and publishes no caret geometry until
+the exact layout arrives. Accessibility has to honor that same pending state.
+Another review caught a subtle consequence: the native pump had used a missing
+caret rectangle to stop text input. SDL can clear its candidate rectangle while
+keeping text input active, so those two decisions now travel separately. The
+native test checks SDL's actual state; physical IME acceptance is still separate.
+
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation
 mean that its work has actually finished. Measure the work around caches as

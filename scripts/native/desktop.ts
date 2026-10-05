@@ -453,7 +453,7 @@ export async function createNativeRenderer(options: {
         keyboardPlatform: "mac",
         readClipboard: () => window.readClipboardText(),
         writeClipboard: (text) => window.writeClipboardText(text),
-        textInput: (rect) => window.textInput(rect),
+        textInput: (rect, active) => window.textInput(rect, active),
       },
       text: { ownership: "supplied", value: text },
       services: {
@@ -863,9 +863,8 @@ export async function startNativeDesktop(options: {
           nativeTime: status.presentedAt,
         });
       previous = status;
-      renderer.window.textInput(
-        inputFocused ? (renderer.host.renderer.editingTarget()?.caret ?? null) : null,
-      );
+      const editingTarget = inputFocused ? renderer.host.renderer.editingTarget() : null;
+      renderer.window.textInput(editingTarget?.caret ?? null, editingTarget !== null);
       renderer.accessibility.update(inputFocused);
       for (const { values: v, text } of renderer.window.events()) {
         const kind = v[0];

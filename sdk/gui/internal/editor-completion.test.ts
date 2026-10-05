@@ -225,3 +225,10 @@ test("stale completion snapshots cannot apply positional edits against a newer d
   );
   session.dispose();
 });
+
+test("explicit empty-prefix completion starts at the caret and typed completion covers its word", () => {
+  expect(editorCompletion("    ", 4, scope, true)?.from).toBe(4);
+  expect(editorCompletion("    ", 4, scope, false)).toBeNull();
+  expect(editorCompletion("  Cons", 6, scope, false)?.from).toBe(2);
+  expect(editorCompletion("  Cons", 6, scope, true)?.from).toBe(2);
+});

@@ -57,3 +57,35 @@ test("composition reveals its folded selection without committing bytes and disa
   expect(apply({ type: "cancel-composition" }).document).toBe(source);
   session.dispose();
 });
+
+test("a fold runs from the end of its first line to its last line", () => {
+  const doc = "class A {\n  foo() {\n    x\n  }\n  bar() { 1 }\n  baz() {\n    y\n    z }\n}";
+  const foldRangeAt = (_doc: string, ranges: { from: number; to: number }[], line: number) => {
+    const folds = new EditorFolds();
+    folds.update(
+      doc,
+      ranges.filter((r) => r.from === line),
+    );
+    return folds.ranges[0] ?? null;
+  };
+  // Member ending in a lone `}`: the bracket stays visible (`foo() {…}`).
+  const foo = foldRangeAt(doc, [{ from: 2, to: 4 }], 2)!;
+  expect(doc.slice(foo.from, foo.to)).toBe("\n    x\n  ");
+  // A last line with code before its bracket folds whole.
+  const baz = foldRangeAt(doc, [{ from: 6, to: 8 }], 6)!;
+  expect(doc.slice(baz.from, baz.to)).toBe("\n    y\n    z }");
+  // One-line regions fold nothing; lines that start no region fold nothing.
+  expect(foldRangeAt(doc, [{ from: 5, to: 5 }], 5)).toBeNull();
+  expect(foldRangeAt(doc, [{ from: 2, to: 4 }], 3)).toBeNull();
+  // The longest region starting on a line wins; past-the-end clamps.
+  const all = foldRangeAt(
+    doc,
+    [
+      { from: 1, to: 4 },
+      { from: 1, to: 99 },
+    ],
+    1,
+  )!;
+  expect(doc.slice(all.to, all.to + 1)).toBe("}");
+  expect(all.to).toBe(doc.length - 1);
+});

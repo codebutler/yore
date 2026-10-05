@@ -11,7 +11,7 @@ branch is not yet ready for review. The master native epic remains open.
   user journeys, app configuration, persistence and collaboration.
 - `sdk/gui/internal/widgets/code-editor.ts`, `sdk/gui/code-editor-commands.ts` and
   `sdk/platform/renderer/code-editor-contract.ts`: public operations and state.
-- `sdk/platform/renderer/dom/code-editor-vendor.ts`: existing browser behavior,
+- Historical `sdk/platform/renderer/dom/code-editor-vendor.ts` (before its retirement): browser behavior,
   including behavior enabled by CodeMirror extensions and keymaps.
 - `sdk/gui/internal/editing-session-contract.ts`: editing lifetime, observations,
   replacement requests, composition and acknowledgement ownership.
@@ -53,8 +53,8 @@ HTML, JSON or Wren; other extensions use plain text.
 Syntax highlighting is derived presentation; it must not rewrite the document.
 The draft vendors focused, pinned headless state and Lezer bundles through the
 repository build recipe, with licenses and provenance. The browser now uses a
-DOM projection of the same editing session as native; the legacy view source
-remains available for the parity audit and must be retired before completion.
+DOM projection of the same editing session as native; the unused legacy view and its collaboration adapter have been retired.
+Known-good revisions and unchanged vendor artifacts remain available for parity comparisons.
 Existing vendor artifacts remain untouched.
 
 ## Collaboration is also existing Text behavior
@@ -1739,3 +1739,30 @@ YoreNet currently collapses this unavailable-service case into its generic
 WebRTC/UDP-blocked connection failure; that diagnostic is not proof of a network
 firewall. This transport dependency remains open alongside native accessibility
 and physical IME acceptance. No vendor or transport code was changed by this audit.
+
+### Retired browser view implementation removed
+
+The unused 1,940-line browser CodeMirror view and its 22-line collaboration
+extension adapter were removed after an import audit found no live callers.
+Their helper tests now exercise the shared completion, fold and line-marker
+implementations; hover-expression tests import the existing pure expression
+module directly. Empty-prefix helper variants were consolidated into one shared
+completion behavior test. Focused validation passes 19 tests and 96 assertions.
+Existing vendor files and historical inventory snapshots are unchanged. The
+shared Yjs binding remains the only mounted editor collaboration binding.
+
+A fresh pinned agent-browser mount typed Co, selected Control, accepted it and
+undid back to Co. The complete `/private/tmp/yore-retired-editor-after.png` capture
+was inspected against the earlier shared-editor capture and known-good browser
+reference. Options, selected row, documentation, text, caret and window chrome
+remain present. Source and import gates pass, along with lint and formatting.
+
+The first full run passed editor tests but exceeded the unchanged 100 ms Wren
+all-module worker boot limit at 105.6 ms. An isolated run also failed (worker
+118.8 ms, all-module worker 255.9 ms). System diagnostics showed load averages
+around 20 with activity outside this task; this is diagnostic context, not a
+proven cause. Only this task's two verification browsers were closed before a
+full rerun. Failure logs are `/private/tmp/yore-editor-retirement-full.log` and
+`/private/tmp/yore-editor-retirement-boot.log`. No test budget was relaxed.
+The full rerun passes: 6,635 tests, 24 conditional skips, zero failures
+(`/private/tmp/yore-editor-retirement-full-rerun.log`). All four gates pass.

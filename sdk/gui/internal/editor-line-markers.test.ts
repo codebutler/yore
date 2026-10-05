@@ -51,3 +51,35 @@ test("gutter intents use mapped lines and require authored capabilities", () => 
   ).toBeNull();
   session.dispose();
 });
+
+function edit(
+  doc: string,
+  lines: number[],
+  change: { from: number; to?: number; insert?: string },
+) {
+  const markers = new EditorLineMarkers();
+  const state = new CodeEditor().doc(doc).breakpoints(lines).state.content.codeEditor!;
+  const buffer = new EditingBuffer(doc);
+  markers.update(doc, state);
+  buffer.onMap = (map) => markers.map(map);
+  buffer.edit(
+    [{ from: change.from, to: change.to ?? change.from, text: change.insert ?? "" }],
+    "Edit",
+  );
+  const next = markers.breakpointLines(buffer.document);
+  return JSON.stringify(next) === JSON.stringify(lines) ? null : next;
+}
+
+test("breakpoints follow inserted and deleted lines", () => {
+  const doc = "a\nb\nc\nd";
+  // A line inserted above moves the mark down.
+  expect(edit(doc, [3], { from: 0, insert: "new\n" })).toEqual([4]);
+  // Enter at the start of the marked line moves it with its text.
+  expect(edit(doc, [3], { from: 4, insert: "\n" })).toEqual([4]);
+  // An edit below leaves it alone.
+  expect(edit(doc, [2], { from: 6, insert: "x" })).toBeNull();
+  // Deleting the line above moves it up.
+  expect(edit(doc, [3], { from: 0, to: 2 })).toEqual([2]);
+  // Deleting the marked line drops the mark.
+  expect(edit(doc, [2, 4], { from: 2, to: 4 })).toEqual([3]);
+});

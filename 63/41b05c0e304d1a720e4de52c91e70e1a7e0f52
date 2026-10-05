@@ -1,0 +1,29 @@
+scripts/native/text-speech.test.ts
+  s_a6fa0e0a38c9d4::t_336905fe03f8fa 30,53-56,90-103,112,173-178
+docs/native-text-editing.md
+  s_f96f84d37fc9ad::t_b0b9e35e35f6d6 96,3334-3354
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6341b05c0e304d1a720e4de52c91e70e1a7e0f52",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_f96f84d37fc9ad": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a10e22-e878-7aa0-9489-7cc4e56e0940",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

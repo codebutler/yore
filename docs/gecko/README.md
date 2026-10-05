@@ -10,9 +10,9 @@ not originate the Wasm port.
 | --- | --- |
 | Shipped wrapper (disc 8) | `codebutler/firefox-wasm@5f949152e3f5d27b1ec4812ed9abbb8dd7cdd1b9` |
 | Community wrapper integrated into candidate | `thirdlf03/firefox-wasm@2b1a2667098c6b70247a0da9cfd5c769bc42c989` |
-| Wrapper used to compile the cached engine | `codebutler/firefox-wasm@825e8421529209e1f3d25780fba7c4b5e0f459c5` |
+| Historical first engine build wrapper | `codebutler/firefox-wasm@825e8421529209e1f3d25780fba7c4b5e0f459c5` |
 | First compiled candidate wrapper | `codebutler/firefox-wasm@fa616f352e2dc8066186c6df17f22f257ecafe2b` |
-| Corrected candidate wrapper (build pending) | `codebutler/firefox-wasm@3c5a1acad2bc6111aed40a86235621506351d716` |
+| Verified candidate wrapper | `codebutler/firefox-wasm@3c5a1acad2bc6111aed40a86235621506351d716` |
 | Pinned Gecko port | `HeyPuter/firefox@2e1e835a5da5907e5ceef19aade58a7493f1e34d` |
 | Port's Mozilla merge base | `74aa8fda9fcb80ec2e5ee699774f2ae216154ba4` |
 | Mozilla Firefox 157.0 release | `mozilla-firefox/firefox@fdd757a2e09c9471cddf383e64e631e4ce178499` |
@@ -127,15 +127,15 @@ also pass the prompt whitespace check with the corrected keyboard driver.
 Khronos WebGL 1/2 demonstrations through Surf's normal internet relay. Both
 canvases visibly animate: two frames differed at 1,447 and 5,583 pixels within
 their respective 140×150 canvas regions. `https://example.com/` also renders;
-some non-Latin glyphs remain missing, as on the baseline. These checks used
-the unmodified first candidate and must be repeated on the corrected artifact.
-It is not ready for promotion:
+some non-Latin glyphs remain missing, as on the baseline. These historical checks used
+the unmodified first candidate. The final repeated checks are below. This
+first candidate was rejected for promotion:
 
 - Displayed red/blue channels remain swapped. Tracing shows correct BGRA
   texture uploads, but WebRender's final `composite` shader bypasses the port's
   shader swizzle. A diagnostic shader correction produces the expected orange
   pixels; patch 0013 applies that correction to the engine source. The final
-  acceptance runs must use the compiled patch with tracing disabled.
+  acceptance runs below use the compiled patch with tracing disabled.
 - Replacing disc 8 in the same page aborts because the wrapper reuses the old
   global JavaScript factory with the new Wasm binary. The corrected wrapper
   scopes each factory to its bundle and tests concurrent version loads.
@@ -148,31 +148,77 @@ It is not ready for promotion:
   The minimal windowless embedding does not install that bridge. This is a
   pre-existing limitation, tracked separately from the WebGL refresh.
 
-The corrected candidate built successfully. Its four initial Surf runs all
-pass WebGL creation, drawing, readback, and displayed-color checks. The
-same-page disc upgrade also passes. One JIT run stalled while loading a child
-window: transport tracing and a direct connection outside Gecko both showed
-the local TCP connection timing out. A standalone real-stack reproduction
-failed its fourth connection after abandoning three responses. The host socket
-adapter used a write half-close and canceled a readable stream without a TCP
-cancellation handler; it now uses the connection's full-close operation when
-available. Twelve cancellations then passed, and the failed Surf case now
-loads its child window correctly. The complete final matrix and ordinary HTTPS
-checks still need to be repeated with that host-side correction.
+## Final candidate verification
 
-A local diagnostic bundle combines the corrected factory loader with the first
-candidate's engine. It successfully replaces disc 8 and starts the new engine
-in the same page; it is not a release artifact and lacks the composite shader
-patch. Repeated navigation exposed a separate Surf race: a location poll
-started before Back could finish after the native location callback, append
-the old URL again, and clear Forward history. Polls now capture a navigation
-revision and discard their results if a callback or new load advances it.
-The real-browser trace shows those stale samples being discarded, and three
-Back/Forward cycles pass. Three unit regressions cover delayed samples,
-returning to the same URL, and starting a new load. The diagnostic run later
-hit an agent-browser transport timeout during the new-window check; it is
-not a complete acceptance run. Persistent navigation tracing is available
-with `localStorage["yore.gecko.chromeDebug"]="1"`, or
+[Build 37270807246](https://github.com/codebutler/firefox-wasm/actions/runs/37270807246)
+succeeded at wrapper `3c5a1acad2bc6111aed40a86235621506351d716`, including
+compiled patch 0013. The [candidate pointer](candidate-3c5a1ac.json) records
+all source, patch, toolchain, and binary identities. Its ISO is 48,365,568
+bytes, SHA256 `b6a82a83c68bacd300d408fd14f2a2321297490a5a597cc881f5a3953fb7e0e1`.
+
+All final checks ran with pc commit
+`06a50a8727c4c53fdbe5ff21b3a9cba39f4831a6`, with GL and chrome tracing disabled.
+The installer fetched the exact hash-verified ISO from the published candidate
+endpoint. These are checks of the promotable artifact itself.
+
+The earlier local ISO had SHA256
+`061faf58698be676a14f1ca634509f430672fe67a423ac33ce5f563eeda23228`. Its engine
+files and provenance are identical; Linux packaging changed 48 Rock Ridge
+ownership bytes (local UID/GID 501/20, runner 1001/1001). The full runtime
+matrix and network checks were repeated against the published image. Always
+validate the published ISO and promote its existing bytes, rather than
+assuming a local repack will have the same hash.
+
+| Case | Assertions passed | Report |
+| --- | ---: | --- |
+| WebGL 1 first, JIT enabled, including disc-8 upgrade | 26/27 | [Report](candidate-3c5a1ac-webgl-first.json) |
+| WebGL 2 first, JIT enabled | 24/25 | [Report](candidate-3c5a1ac-webgl2-first.json) |
+| WebGL 1 first, interpreter | 24/25 | [Report](candidate-3c5a1ac-webgl-first-nojit.json) |
+| WebGL 2 first, interpreter | 24/25 | [Report](candidate-3c5a1ac-webgl2-first-nojit.json) |
+
+The four failures are the same pre-existing native HTML select popup gap,
+once per case. It remains a failing assertion and makes each probe exit
+nonzero. Keyboard selection works. This is 98/102 passing assertions, not an
+all-green suite.
+
+Both WebGL versions pass context creation, shader/draw/readback, texture
+framebuffers, and displayed orange pixel checks, in both orders and both JIT
+modes. WebGL 2 instanced drawing also passes, with no guest GL errors. The
+same-page disc upgrade uses the actual installer and proves that a fresh
+engine factory runs the replacement bytes while the old module cache remains.
+
+The same runs pass HTTP UTF-8 response delivery, JavaScript loops/recursion,
+resize, keyboard/form submission, wheel scrolling, Go, links, three repeated
+Back/Forward cycles, idle alert completion, prompt whitespace, context menus,
+and target-blank child loading without replacing its parent. Screenshots were
+captured and inspected locally; full desktop accessibility dumps are omitted
+from committed reports.
+
+[HTTPS and animation evidence](candidate-3c5a1ac-network.json) uses the same
+final bytes with JIT enabled and tracing disabled. Normal Surf navigation
+through the Mercury demo relay loads `https://example.com/`, and the official
+WebGL 1 and WebGL 2 demonstrations both animate. Three frames per demo were
+captured one second apart. Successive frames differ at 1,451/1,432 and
+7,216/7,594 pixels respectively, measured only inside each 140×150 canvas.
+Some non-Latin glyphs remain missing on example.com, as on disc 8.
+
+Two host-side regressions were measured and fixed during verification:
+
+- An asynchronous location poll started before Back could finish after the
+  native location callback, append the old URL, and clear Forward history.
+  Polls now capture a navigation revision and discard stale results. Three
+  unit regressions cover delayed samples, returning to the same URL, and
+  starting a new load; three real Back/Forward cycles pass in every final case.
+- An initial candidate run stalled loading a child window. Transport tracing
+  and a direct connection outside Gecko showed a local TCP timeout. A real
+  stack reproduction failed its fourth connection after abandoning three
+  responses. The host adapter half-closed writes and canceled a readable
+  stream with no TCP cancellation hook. It now calls the underlying full-close
+  operation when available. Twelve canceled responses then passed; a real-stack
+  regression covers eight, and all four final child-window cases pass.
+
+Persistent navigation and transport tracing remains available through
+`localStorage["yore.gecko.chromeDebug"]="1"`, or
 `GECKO_PROBE_CHROME_TRACE=1` when running the probe.
 
 Run a reproducible graphics/input probe against an exact pointer:
@@ -235,22 +281,19 @@ not reached configure or compilation.
 Compile Gecko in `codebutler/firefox-wasm` using its Linux build workflow.
 The small pc runners only package artifacts; they are not sized to compile
 Gecko. The source changes are in
-[downstream draft PR #1](https://github.com/codebutler/firefox-wasm/pull/1).
-The current candidate build is
-[run 37270807246](https://github.com/codebutler/firefox-wasm/actions/runs/37270807246).
-The patched engine compiled successfully in
-[run 37260587296](https://github.com/codebutler/firefox-wasm/actions/runs/37260587296),
-which saved its reusable engine cache before its obsolete wrapper stage was
-superseded. [Run 37268028693](https://github.com/codebutler/firefox-wasm/actions/runs/37268028693)
-then produced the first candidate successfully. Its runtime findings above
-require another engine build for the composite shader correction, plus a
-wrapper change for same-page upgrades.
-The first attempt failed compiling the swizzle patch (a Rust value was read
-after being moved); the current revision captures the flag before the move.
-The second run was superseded after the texture-upload probe exposed an
-additional GLES 2 pixel-buffer error; it did not fail.
-A manual candidate build does not publish a rolling release or change Surf's
-live channel.
+[downstream PR #1](https://github.com/codebutler/firefox-wasm/pull/1).
+The verified artifact is available in the
+[candidate prerelease](https://github.com/codebutler/firefox-wasm/releases/tag/surf-gecko-candidate-3c5a1ac).
+It is the exact archive from successful
+[build 37270807246](https://github.com/codebutler/firefox-wasm/actions/runs/37270807246),
+SHA256 `cd0300e2d3cc3cda739eeca3547b0662ba65e57e38f37dd49f5f84a70712c817`.
+The candidate tag does not trigger a rolling release or change Surf's live
+channel. [Packaging run 37284921076](https://github.com/codebutler/pc/actions/runs/37284921076)
+successfully verified and published the immutable disc separately. The
+[published candidate pointer](https://pc-previews.eric-c6b.workers.dev/packages/gecko/candidates/b6a82a83c68bacd300d408fd14f2a2321297490a5a597cc881f5a3953fb7e0e1.json)
+can be passed directly to the promotion workflow after review. The public ISO
+was downloaded and verified again locally; the live pointer was checked and
+still names disc 8.
 
 The wrapper emits `gecko-provenance.json` containing exact wrapper/engine
 commits, patch hashes, toolchain versions, build identity and binary hashes.
@@ -276,12 +319,13 @@ the packager preserves a separate metadata file when present but does not
 require one.
 These tests do not substitute for candidate runtime validation.
 
-The pc integration is in [draft PR #1398](https://github.com/codebutler/pc/pull/1398).
+The pc integration is in [PR #1398](https://github.com/codebutler/pc/pull/1398).
 After rebasing onto main, lint, formatting, and typecheck pass. The configured
 CI command, `bun run test`, passes 6,492 tests with 24 skips across 733 files.
 Plain `bun test` shares module mocks and global state across files
 and exposed unrelated test contamination; the isolated run covers those same
 tests successfully.
 
-The candidate pipeline and runtime fixes are under development. No candidate
-has been promoted by this work yet.
+No candidate has been promoted by this work. The live channel is unchanged.
+The Mozilla 157 rebase remains a separate source-porting task; this verified
+candidate still runs the pinned Mozilla 153.0a1 engine.

@@ -67,9 +67,10 @@ compiled candidate still displayed blue. Tracing uploads showed BGRA canvas
 pixels entering the texture cache correctly. Tracing shaders then found the
 missing conversion in WebRender's final `composite` shader. The image and
 quad shaders used the port's swizzle helper; the final compositor did not.
-A diagnostic shader correction turned both triangles orange on screen. That
-correction belongs in the engine's shader source, and the next engine build
-includes it.
+A diagnostic shader correction turned both triangles orange on screen. The
+correction then went into the engine's shader source. The compiled candidate
+now displays the expected orange in both context orders and both JIT modes,
+with diagnostic tracing disabled.
 
 Our first Rust patch also produced a straightforward compiler error: it tried
 to inspect a value after moving it. Capturing the needed flag before the move
@@ -123,17 +124,27 @@ A later source audit found another prompt trap. The host published its result
 through an atomic flag, but Gecko's nested loop could be sleeping on its event
 queue. Notifying the atomic does not wake that queue. Completion now posts an
 actual Gecko event, and the candidate probe waits before dismissing the alert
-so an idle guest must resume too. That fix still needs the candidate runtime
-check described below.
+so an idle guest must resume too. The compiled candidate passes that check.
 
 The host adapter had a smaller contract mismatch: Yore's general text dialog
 trims answers by default, while a browser prompt must preserve them. Disabling
 that option for Gecko returned a test answer with its surrounding spaces,
-accented letter, and emoji intact through the real dialog UI. The guest round
-trip remains a separate check against the compiled engine.
+accented letter, and emoji intact through the real dialog UI. The compiled
+engine's separate guest round trip preserves `  Surf prompt answer  ` exactly.
 
 Keyboard selection alone is insufficient evidence for a select control. It
 passed on the shipped disc while the actual dropdown remained invisible.
+
+The final matrix exposed another misleading timeout. The browser driver lost
+its reply while a new Surf window was loading, but transport tracing showed a
+local TCP connection failure. A connection outside Gecko failed too. A small
+real-stack reproduction then failed its fourth connection after canceling
+three responses. The host adapter had closed only the write side and canceled
+a readable stream whose TCP implementation had no cancellation handler. The
+abandoned responses still consumed network resources. Using the connection's
+full-close operation let twelve successive cancellations complete, and the
+previously failing Surf case loaded its child page. The regression now tests
+that cancellation pattern against the actual network stack.
 
 ## Build a candidate before changing a channel
 
@@ -158,17 +169,25 @@ previous disc's global JavaScript factory with the new WebAssembly binary.
 Fresh installs missed it. The replacement scopes each factory to its own
 bundle; a regression test loads two versions concurrently beside an old one.
 
-At this draft's writing, the first candidate has passed context creation,
-drawing and readback for both WebGL versions, plus history, alerts, context
-menus and new-window routing. A corrected candidate is building to address
-the measured color and upgrade failures. A local diagnostic bundle verifies
-factory isolation during a same-page disc upgrade, but still contains the old
-engine and cannot validate the shader fix. Native select dropdowns remain a
-documented pre-existing gap: the minimal embedder lacks Firefox's browser UI
-bridge for them. The final candidate must pass the four Surf runtime cases:
-both WebGL creation orders, each with JIT enabled and disabled. The live disc
-has not changed. The final runtime results belong alongside the source changes
-before this work is ready to ship.
+The final compiled candidate passes WebGL 1 and 2 in both context-creation
+orders, with JIT enabled and disabled. The orange readback is now an orange
+triangle on the desktop. The same-page disc upgrade passes too, along with
+HTTP, input, resizing, history, dialogs, context menus and child windows.
+Ordinary HTTPS works, and three screenshots of each official WebGL demo show
+the cubes moving; the comparison measures only pixels inside the demo canvas.
+
+The four runtime cases pass 98 of 102 assertions. The remaining four all
+record the same pre-existing limitation: native HTML select dropdowns have
+no visible popup because the minimal embedder lacks Firefox's browser UI
+bridge. Keyboard selection works, but we keep the missing popup assertion
+failed. The [verification reports](https://github.com/codebutler/pc/blob/eager-cougar/docs/gecko/README.md) preserve that gap
+alongside the successful checks.
+
+The tested archive is a candidate prerelease in the downstream fork. The
+packaging workflow publishes an immutable disc for review; promotion remains
+a separate operation. The live disc has not changed, and neither has the
+Mozilla base: bringing the port from 153 to 157 is still the rebase described
+above.
 
 The useful lesson is to preserve independent evidence. Pin the wrapper and
 the engine separately. Compare guest readback with the actual screen. Verify

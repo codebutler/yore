@@ -1072,3 +1072,18 @@ Range merging, transport payloads and full-document DOM/Skia rendering still
 have main-thread costs; worker parsing alone does not establish latency parity.
 All four gates pass for session integration: 6593 tests, 24 conditional skips,
 88918 assertions.
+
+Pending worker parses now retain explicitly mapped syntax colors through buffer
+transactions. The session supplies before/after document identity with each
+mapping; a snapshot of preedit display text cannot be mistaken for committed
+buffer text. Deleted/replaced ranges are dropped, and new language requests do
+not reuse another language's colors. These mapped ranges are provisional paint
+only: lexical decisions still wait for current parser knowledge. Tests cover
+insertion, undo, whole-document replacement and parsed composition cancellation.
+The native fixture checks nonempty mapped ranges synchronously before a worker
+reply can arrive (125 assertions). Browser keyboard typing and its complete
+capture `/private/tmp/yore-syntax-mapping-browser.png` verify the settled source,
+caret and highlighting. Composition transitions can still temporarily lack
+syntax while their distinct display text is parsed; immediate lexical behavior
+and viewport-limited rendering remain open work.
+All four gates pass: 6595 tests, 24 conditional skips, 88932 assertions.

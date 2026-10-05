@@ -1,6 +1,7 @@
 import { EditorSyntax } from "./editor-syntax.ts";
 import { EditorSyntaxTask } from "./editor-syntax-task.ts";
 import type { CodeEditorLanguage } from "../../platform/renderer/code-editor-contract.ts";
+import type { TextRangeState } from "../../platform/renderer/types.ts";
 
 interface Owner {
   changed(): void;
@@ -18,11 +19,36 @@ export class EditorSyntaxSession {
   #task: EditorSyntaxTask | null = null;
   #request: { text: string; language: CodeEditorLanguage } | null = null;
   #failure: { error: unknown } | null = null;
+  #display: {
+    text: string;
+    language: CodeEditorLanguage;
+    ranges: readonly TextRangeState[];
+  } | null = null;
   #disposed = false;
   pending = false;
   revision = 0;
 
   constructor(private readonly owner?: Owner) {}
+
+  map(map: (offset: number, association?: -1 | 1) => number, before: string, after: string): void {
+    const display = this.#display;
+    if (!display) return;
+    if (display.text !== before) {
+      // A preedit snapshot addresses displayed text, not the committed buffer.
+      this.#display = null;
+      return;
+    }
+    this.#display = {
+      ...display,
+      text: after,
+      ranges: display.ranges.flatMap((range) => {
+        const start = map(range.start, 1),
+          end = map(range.end, -1);
+        return end > start ? [{ ...range, start, end }] : [];
+      }),
+    };
+    this.revision++;
+  }
 
   ranges(text: string, language: CodeEditorLanguage) {
     if (this.#disposed) throw new Error("Editor syntax session is disposed");
@@ -33,7 +59,9 @@ export class EditorSyntaxSession {
         this.#failure = null;
         this.pending = false;
       }
-      return this.#syntax.ranges(text, language);
+      const ranges = this.#syntax.ranges(text, language);
+      this.#display = { text, language, ranges };
+      return ranges;
     }
     if (this.#request?.text !== text || this.#request.language !== language) {
       const request = (this.#request = { text, language });
@@ -44,6 +72,7 @@ export class EditorSyntaxSession {
         (snapshot) => {
           if (this.#disposed || this.#request !== request) return;
           this.#syntax.accept(text, language, snapshot);
+          this.#display = { text, language, ranges: snapshot.ranges };
           this.pending = false;
           this.revision++;
           this.owner!.changed();
@@ -61,7 +90,16 @@ export class EditorSyntaxSession {
       void settled.catch((error) => this.owner!.retire(Promise.reject(error)));
     }
     if (this.#failure) throw this.#failure.error;
-    return this.pending ? [] : this.#syntax.ranges(text, language);
+    if (!this.pending) {
+      const ranges = this.#syntax.ranges(text, language);
+      this.#display = { text, language, ranges };
+      return ranges;
+    }
+    // These ranges were explicitly mapped through current buffer changes. They
+    // are provisional paint only, never lexical evidence for editing commands.
+    return this.#display?.text === text && this.#display.language === language
+      ? this.#display.ranges
+      : [];
   }
 
   literalAt(text: string, language: CodeEditorLanguage, offset: number): boolean {

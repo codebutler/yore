@@ -3,6 +3,7 @@ import { EditorSyntaxSession } from "./editor-syntax-session.ts";
 import { EditorSyntax } from "./editor-syntax.ts";
 import { TextEditingSession } from "./text-editing.ts";
 import { AsyncRetirement } from "../../platform/async-retirement.ts";
+import type { EditingInput } from "../../platform/renderer/editing-contract.ts";
 
 const source = 'var value = "hi" // comment\r\n'.repeat(1000);
 const settled = async (ready: () => boolean) => {
@@ -12,6 +13,68 @@ const settled = async (ready: () => boolean) => {
     await Bun.sleep(5);
   }
 };
+
+test("pending syntax retains mapped colors through insertion and undo but not whole-document replacement", async () => {
+  const retirement = new AsyncRetirement();
+  const session = new TextEditingSession(source, undefined, undefined, (work) =>
+    retirement.own(work),
+  );
+  const apply = (input: EditingInput) =>
+    session.apply({ input }, false, { code: true, language: "wren" });
+  try {
+    await settled(() => !apply({ type: "read" }).syntaxPending);
+    const original = apply({ type: "read" }).syntax;
+    const prefix = "// prefix\r\n";
+    const typed = apply({ type: "text", text: prefix });
+    expect(typed.syntaxPending).toBe(true);
+    expect(typed.syntax).toEqual(
+      original.map((range) => ({
+        ...range,
+        start: range.start + prefix.length,
+        end: range.end + prefix.length,
+      })),
+    );
+    expect(typed.brackets).toEqual([]);
+    const undo = apply({ type: "command", action: { type: "undo" } });
+    expect(undo.syntaxPending).toBe(true);
+    expect(undo.syntax).toEqual(original);
+    expect(undo.document).toBe(source);
+    session.synchronize("plain ".repeat(4000));
+    const replacement = apply({ type: "read" });
+    expect(replacement.syntaxPending).toBe(true);
+    expect(replacement.syntax).toEqual([]);
+    await settled(() => !apply({ type: "read" }).syntaxPending);
+    expect(apply({ type: "read" }).syntax).toEqual([]);
+  } finally {
+    session.dispose();
+    await retirement.settled();
+  }
+});
+
+test("a parsed preedit snapshot is never mapped as though it addressed committed text", async () => {
+  const retirement = new AsyncRetirement();
+  const session = new TextEditingSession(source, undefined, undefined, (work) =>
+    retirement.own(work),
+  );
+  const apply = (input: EditingInput) =>
+    session.apply({ input }, false, { code: true, language: "wren" });
+  try {
+    await settled(() => !apply({ type: "read" }).syntaxPending);
+    apply({ type: "preedit", text: "// provisional\r\n", start: 0, length: 0 });
+    await settled(() => !apply({ type: "read" }).syntaxPending);
+    expect(apply({ type: "read" }).document).toBe(source);
+    apply({ type: "cancel-composition" });
+    const typed = apply({ type: "text", text: "next " });
+    expect(typed.syntaxPending).toBe(true);
+    expect(typed.syntax).toEqual([]);
+    await settled(() => !apply({ type: "read" }).syntaxPending);
+    expect(apply({ type: "read" }).document).toBe("next " + source);
+    expect(apply({ type: "read" }).syntax[0].start).toBe(5);
+  } finally {
+    session.dispose();
+    await retirement.settled();
+  }
+});
 
 test("large syntax is asynchronous, current-source only, and supplies lexical knowledge when ready", async () => {
   const retirement = new AsyncRetirement();

@@ -171,6 +171,7 @@ export class TextEditingSession {
         : undefined,
     );
     this.#buffer = new EditingBuffer(text);
+    let mappedSource = text;
     this.#buffer.onMap = (map) => {
       if (this.#dragAnchor !== null) {
         this.#dragAnchor = map(this.#dragAnchor);
@@ -193,6 +194,8 @@ export class TextEditingSession {
       this.#folds.map(map);
       this.#annotations.map(map);
       const document = this.#document;
+      this.#syntax.map(map, mappedSource, document);
+      mappedSource = document;
       this.#autoClosers = new Map(
         [...this.#autoClosers].flatMap(([offset, character]) => {
           const at = map(offset);

@@ -730,6 +730,14 @@ gpuTest(
       expect(editor.getSelection()).toEqual({ line: 1, col: 1 });
       if (process.env.YORE_TEXT_SCREENSHOT)
         await Bun.write(`${process.env.YORE_TEXT_SCREENSHOT}.worker-syntax.png`, await capture());
+      host.host.renderer.textInput({ type: "text", text: "// prefix\r\n" });
+      const pendingSyntax = syntaxSurface.apply({ type: "read" });
+      expect(pendingSyntax.syntaxPending).toBe(true);
+      expect(pendingSyntax.syntax.length).toBeGreaterThan(1000);
+      expect(editor.getValue()).toBe("// prefix\r\n" + largeSource);
+      editor.undo();
+      expect(syntaxSurface.apply({ type: "read" }).syntax.length).toBeGreaterThan(1000);
+      expect(editor.getValue()).toBe(largeSource);
       editor
         .doc("var value = unknown")
         .dataTips(false)

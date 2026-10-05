@@ -7,6 +7,7 @@
 
 import { createTcpTransport } from "./gecko-transport.ts";
 import type { GeckoSurfaceController } from "../renderer/engine-surface-contract.ts";
+import type { GeckoPopup } from "./gecko-chrome.ts";
 
 /** Disc package holding the gecko.js bundle + the engine wasm. */
 export const GECKO_PKG = "gecko";
@@ -34,6 +35,7 @@ export function engineEnv(): Record<string, string> {
     if (ls["yore.gecko.presentDebug"] === "1" || ls["yore.webview.presentDebug"] === "1") {
       env.GECKO_PRESENT_DEBUG = "1";
     }
+    if (ls["yore.gecko.chromeDebug"] === "1") env.GECKO_SELECT_DEBUG = "1";
   } catch {
     // localStorage can throw in a partitioned/blocked context; tracing is optional.
   }
@@ -54,7 +56,7 @@ export interface GeckoOptions {
   onLocationChange?: (url: string) => void;
   /** Optional — disc v5+ fires on content contextmenu (host shows a Yore menu). */
   onContextMenu?: (info: unknown) => void;
-  onPopups?: (popups: unknown) => void;
+  onPopups?: (popups: GeckoPopup[]) => void;
   onNewWindow?: (info: { url: string; features?: string }) => void;
   onPrompt?: (req: unknown) => Promise<unknown>;
   print?: (s: string) => void;
@@ -106,7 +108,7 @@ export interface BootOpts {
   isDisposed?: () => boolean;
   onLocationChange?: (url: string) => void;
   onContextMenu?: (info: unknown) => void;
-  onPopups?: (popups: unknown) => void;
+  onPopups?: (popups: GeckoPopup[]) => void;
   onNewWindow?: (info: { url: string; features?: string }) => void;
   onPrompt?: (req: unknown) => Promise<unknown>;
 }

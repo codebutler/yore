@@ -25,7 +25,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // or touches `.raw`.
 
 import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
-import { closeWindow, showWindowGroup } from "../../sdk/system/windows.ts";
+import { showWindowGroup } from "../../sdk/system/windows.ts";
 import { activeWindowGroup, workingArea } from "../../sdk/system/windows/internal/index.ts";
 import { toMacKeyCode } from "../../sdk/lib/emulator/internal/keymap.ts";
 import { buildExecutorView } from "./view.ts";
@@ -413,6 +413,13 @@ export function createRootlessCompositor(
 
   // ── window lifecycle ───────────────────────────────────────────────────
 
+  function disposeMirror(window: Window): void {
+    // Publish terminal visibility before releasing the retained tree, so
+    // shell observers and renderers see the same closed state as normal Quit.
+    window.applyFrameState({ closed: true, visible: false, active: false });
+    window.dispose();
+  }
+
   function mountView(hwnd: number, title: string, w: number, h: number, shell: boolean): GuestView {
     const view: GuestView = {
       hwnd,
@@ -478,7 +485,7 @@ export function createRootlessCompositor(
       },
     ).then(({ win }) => {
       if (disposed || view.dead) {
-        closeWindow(win);
+        disposeMirror(win);
         return;
       }
       // The app registry closes host windows before it calls Executor's
@@ -582,11 +589,13 @@ export function createRootlessCompositor(
   }
 
   function destroyView(view: GuestView): void {
-    view.dead = true;
-    view.unwire?.();
-    view.unwire = null;
-    if (view.window) closeWindow(view.window);
-    views.delete(view.hwnd);
+    const window = view.window;
+    if (rootlessDebug) console.log(`[executor-rootless] dispose mirror hwnd=${view.hwnd}`);
+    retireClosedView(view);
+    // This mirror's guest window is gone. User-facing close policy can hide
+    // subordinate members instead of disposing them, leaving stale mirrors
+    // to reappear when another member of the group is shown.
+    if (window) disposeMirror(window);
   }
 
   function retireClosedView(view: GuestView): void {
@@ -733,7 +742,7 @@ export function createRootlessCompositor(
       },
     ).then(({ win }) => {
       if (disposed || st.dead) {
-        closeWindow(win);
+        disposeMirror(win);
         return;
       }
       onWindowClose(win, () => {
@@ -778,13 +787,19 @@ export function createRootlessCompositor(
 
   function dropStrip(): void {
     if (!strip) return;
-    strip.dead = true;
-    strip.unwire?.();
-    // Screen-size changes remount the strip; normal compositor disposal
-    // closes it too. `dead` lets the close callback distinguish both from a
-    // user/taskbar group close.
-    if (strip.window) closeWindow(strip.window);
+    const st = strip;
     strip = null;
+    st.dead = true;
+    st.unwire?.();
+    st.unwire = null;
+    const window = st.window;
+    st.window = null;
+    st.canvas = null;
+    st.image = null;
+    if (rootlessDebug) console.log("[executor-rootless] dispose menubar");
+    // Compositor teardown owns each mirror individually. Starting an animated
+    // group close here races the subsequent content-window removal.
+    if (window) disposeMirror(window);
   }
 
   function blitStrip(): void {
@@ -1004,8 +1019,20 @@ export function createRootlessCompositor(
     // Menu bar strip + dropdown overlay (the Classic-style global bar).
     const mbarH = U[tableW + H_MBAR] | 0;
     const screenW = U[tableW + H_SCREENW] | 0;
-    if (strip && strip.window && screenW > 0 && strip.w !== screenW) {
-      dropStrip(); // guest screen resized — remount at the new width
+    if (
+      strip?.window &&
+      strip.canvas &&
+      screenW > 0 &&
+      mbarH > 0 &&
+      (strip.w !== screenW || strip.h !== mbarH)
+    ) {
+      if (rootlessDebug) console.log(`[executor-rootless] resize menubar ${screenW}x${mbarH}`);
+      strip.w = screenW;
+      strip.h = mbarH;
+      strip.canvas.setBacking(screenW, mbarH);
+      strip.canvas.w(screenW).h(mbarH);
+      strip.image = makeCanvasPixels(screenW, mbarH);
+      strip.window.setBodySize(screenW, mbarH);
     }
     if (!strip && mbarH > 0 && screenW > 0) mountStrip(screenW, mbarH);
     syncCursor();

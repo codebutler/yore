@@ -2,6 +2,7 @@
 // Native host capabilities for the one shared shell boot. Application source
 // and assets load directly from this checkout; there is no app bundle here.
 import type { SessionAction } from "../../sdk/platform/session.ts";
+import { createExternalFileDrop } from "./external-file-drop.ts";
 import { Database } from "bun:sqlite";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -781,6 +782,28 @@ export async function startNativeDesktop(options: {
       },
     });
     cleanups.push(() => router.dispose());
+    renderer.host.renderer.exportFile = (file) => {
+      renderer.window.capture(false);
+      const accepted = renderer.window.exportFile(file.name, file.bytes);
+      if (!accepted) renderer.window.capture(true);
+      return accepted;
+    };
+    cleanups.push(async () => {
+      renderer.host.renderer.exportFile = undefined;
+      // AppKit owns an accepted drag/promise until cancellation or the actual
+      // write callback finishes. Keep its event pump alive while retiring it.
+      while (renderer.window.fileExportPending()) {
+        renderer.window.poll();
+        await Bun.sleep(4);
+      }
+    });
+    const externalDrop = createExternalFileDrop({
+      over: (x, y) => renderer.host.renderer.externalFileOver(x, y),
+      accept: (x, y) => renderer.host.renderer.acceptExternalFileDrop(x, y),
+      cancel: () => renderer.host.renderer.cancelExternalFileDrag(),
+      onError: (error) => console.error("[native-file-drop]", error),
+    });
+    cleanups.push(() => externalDrop.dispose());
     let previous = renderer.window.poll();
     let inputFocused = previous.focused;
     let lastTick = performance.now();
@@ -808,6 +831,10 @@ export async function startNativeDesktop(options: {
       );
       for (const { values: v, text } of renderer.window.events()) {
         const kind = v[0];
+        if (kind >= 13 && kind <= 16) {
+          externalDrop.event(kind, v[2], v[3], text);
+          continue;
+        }
         if (kind === 2 || kind === 6) for (const callback of activityObservers) callback();
         if (kind === 2 || kind === 3 || kind === 5 || kind === 6)
           for (const callback of idleObservers) callback();
@@ -831,6 +858,7 @@ export async function startNativeDesktop(options: {
           inputFocused = false;
           renderer.host.renderer.textInput({ type: "focus", focused: false });
           renderer.window.textInput(null);
+          externalDrop.cancel();
           for (const callback of blurObservers) callback();
           router.recoverGeometry(() => {});
           buttons = 0;

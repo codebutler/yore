@@ -1165,7 +1165,7 @@
           "path": "sdk/system/files/internal/magic.ts",
           "title": "magic",
           "blurb": "Magic-byte sniffer — REAL file/libmagic 5.45 with the full magic database (vendor/file/file.wasm, the same binary beh…",
-          "exports": ["sniffMagic"]
+          "exports": ["beginMagicSnifferSession", "sniffMagic"]
         },
         {
           "path": "sdk/system/files/internal/magic-core.ts",
@@ -3203,16 +3203,8 @@
         {
           "path": "sdk/lib/gecko/poller.ts",
           "title": "poller",
-          "blurb": "location/title polling heuristics for the MVP.",
-          "exports": [
-            "createPollState",
-            "noteLoadStarted",
-            "noteLoadSettled",
-            "classifyLocationChange",
-            "noteTitle",
-            "EVAL_LOCATION",
-            "EVAL_TITLE"
-          ]
+          "blurb": "Public facade for the same location state used by the renderer's Gecko adapter.",
+          "exports": []
         },
         {
           "path": "sdk/lib/gecko/transport.ts",
@@ -6469,7 +6461,12 @@
           "path": "shell/file-manager/external-drop.ts",
           "title": "external-drop",
           "blurb": "External file drag-and-drop import.",
-          "exports": ["recordForFile", "importDropFilesInto", "importExternalDropFilesInto"]
+          "exports": [
+            "recordForFile",
+            "beginExternalDropImports",
+            "importDropFilesInto",
+            "importExternalDropFilesInto"
+          ]
         },
         {
           "path": "shell/file-manager/file-browse-view.ts",

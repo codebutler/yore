@@ -4807,7 +4807,7 @@ function installEventRouting(
       data.setData("text/plain", paths.join("\n"));
     }
     const exported = result.export;
-    if (exported && exported.bytes.byteLength > 0) {
+    if (exported) {
       const blob = new Blob([Uint8Array.from(exported.bytes).buffer], {
         type: exported.mime,
       });
@@ -4922,6 +4922,7 @@ function installEventRouting(
           type: "file-drop",
           id: target.id,
           point,
+          targetRevision: over.targetRevision,
           drop: { type: "external", files },
         });
       }

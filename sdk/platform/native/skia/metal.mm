@@ -1,5 +1,6 @@
 #include "../macos-helper/native-input-sdl.h"
 #include "abi.h"
+#import "file-drag.h"
 #include "include/gpu/ganesh/GrBackendSurface.h"
 #include "include/gpu/ganesh/SkSurfaceGanesh.h"
 #include "include/gpu/ganesh/mtl/GrMtlBackendContext.h"
@@ -35,6 +36,7 @@ struct Presented {
 struct MetalHost : Host {
   SDL_Window *window = nullptr;
   SDL_MetalView view = nullptr;
+  YoreFileDragPeer *fileDrag = nil;
   CAMetalLayer *layer = nil;
   id<MTLDevice> device = nil;
   id<MTLCommandQueue> queue = nil;
@@ -145,6 +147,17 @@ struct MetalHost : Host {
         out.values[0] = 8;
         out.text = e.text.text;
         break;
+      case SDL_EVENT_DROP_BEGIN:
+      case SDL_EVENT_DROP_POSITION:
+      case SDL_EVENT_DROP_FILE:
+      case SDL_EVENT_DROP_COMPLETE:
+        out.values[0] = e.type == SDL_EVENT_DROP_BEGIN ? 13 :
+                        e.type == SDL_EVENT_DROP_POSITION ? 14 :
+                        e.type == SDL_EVENT_DROP_FILE ? 15 : 16;
+        out.values[2] = e.drop.x;
+        out.values[3] = e.drop.y;
+        if (e.type == SDL_EVENT_DROP_FILE && e.drop.data) out.text = e.drop.data;
+        break;
       case SDL_EVENT_TEXT_EDITING:
         out.values[0] = 9;
         out.text = e.edit.text;
@@ -177,6 +190,8 @@ struct MetalHost : Host {
   }
   ~MetalHost() {
     @autoreleasepool {
+      [fileDrag detach];
+      fileDrag = nil;
       for (auto &p : pending)
         [p.command waitUntilCompleted];
       pending.clear();
@@ -237,6 +252,10 @@ YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage) noexcept {
       require(failStage != 2, "injected window initialization failure");
       host->view = SDL_Metal_CreateView(host->window);
       require(host->view, SDL_GetError());
+      NSWindow *nativeWindow = (__bridge NSWindow *)SDL_GetPointerProperty(
+          SDL_GetWindowProperties(host->window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
+      require(nativeWindow, "native window unavailable");
+      host->fileDrag = [[YoreFileDragPeer alloc] initWithView:nativeWindow.contentView];
       host->layer = (__bridge CAMetalLayer *)SDL_Metal_GetLayer(host->view);
       host->device = MTLCreateSystemDefaultDevice();
       host->queue = [host->device newCommandQueue];
@@ -333,6 +352,7 @@ YORE_EXPORT int ys_host_close(uint32_t h) noexcept {
     @autoreleasepool {
       auto host = get<MetalHost>(h);
       require(!host->active, "host has active frame");
+      require(![host->fileDrag pending], "host has pending file export");
       require(host.use_count() == 2, "host has live GPU resources");
       handles.erase(h);
       return 1;
@@ -471,5 +491,26 @@ YORE_EXPORT int ys_host_text_input(uint32_t h, int enabled, const double *values
     require(SDL_SetTextInputArea(host->window, &rect, 0), SDL_GetError());
     if (!SDL_TextInputActive(host->window)) require(SDL_StartTextInput(host->window), SDL_GetError());
     return 1;
+  });
+}
+YORE_EXPORT int ys_host_file_export(uint32_t h, const uint8_t *name, size_t nameBytes,
+                                    const uint8_t *bytes, size_t count) noexcept {
+  return boundary<int>(-1, [&] {
+    @autoreleasepool {
+      auto host = get<MetalHost>(h);
+      NSString *filename = [[NSString alloc] initWithBytes:name length:nameBytes encoding:NSUTF8StringEncoding];
+      require(filename != nil, "invalid export filename");
+      NSData *data = [NSData dataWithBytes:bytes length:count];
+      return [host->fileDrag beginFile:filename data:data] ? 1 : 0;
+    }
+  });
+}
+YORE_EXPORT int ys_host_file_export_pending(uint32_t h) noexcept {
+  return boundary<int>(-1, [&] {
+    auto host = get<MetalHost>(h);
+    if ([host->fileDrag pending]) return 1;
+    NSString *failure = [host->fileDrag failure];
+    require(failure == nil, failure ? failure.UTF8String : "file export failed");
+    return 0;
   });
 }

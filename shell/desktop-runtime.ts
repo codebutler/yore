@@ -50,6 +50,12 @@ export interface DesktopRuntimeOptions {
  * it does not dispose host-owned storage or the rendering environment. */
 export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
   const cleanup: Array<() => void | Promise<void>> = [];
+  // Runtime/window owners are unshifted ahead of these process-wide services.
+  // Finish already accepted imports while the host's VFS binding is still live.
+  cleanup.push(
+    (await import("./file-manager/external-drop.ts")).beginExternalDropImports(),
+    (await import("../sdk/system/files/internal/magic.ts")).beginMagicSnifferSession(),
+  );
   const rollback = async () => {
     const errors: unknown[] = [];
     for (const stop of cleanup.splice(0)) {

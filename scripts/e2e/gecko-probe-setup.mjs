@@ -1,5 +1,6 @@
 // Browser-side provisioning for surf-gecko-probe.mjs. Never imported by the app.
-export async function setup({ pointer, isoUrl, fixture, reverse, nojit, glTrace }) {
+export async function setup({ pointer, isoUrl, fixture, reverse, nojit, glTrace, chromeTrace }) {
+  if (chromeTrace) localStorage["yore.gecko.chromeDebug"] = "1";
   if (glTrace) {
     // Diagnostic-only native GL tracing in engine workers. Preserve each
     // observed error for the guest's getError rather than consuming it.

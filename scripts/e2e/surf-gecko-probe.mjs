@@ -160,6 +160,7 @@ try {
     reverse: scenario.startsWith("webgl2"),
     nojit: scenario.endsWith("-nojit"),
     glTrace: process.env.GECKO_PROBE_GL_TRACE === "1",
+    chromeTrace: process.env.GECKO_PROBE_CHROME_TRACE === "1",
   };
   if (process.env.GECKO_PROBE_UPGRADE_FROM) {
     const previous = JSON.parse(readFileSync(process.env.GECKO_PROBE_UPGRADE_FROM, "utf8"));
@@ -356,11 +357,15 @@ try {
     command(["find", "role", "button", "click", "--name", "Back", "--exact"]);
     await until(guestPredicate("document.title.startsWith('Gecko probe ')"), 15000);
     check("history back", true, guest("location.href"));
-    command(["find", "role", "button", "click", "--name", "Forward", "--exact"]);
-    await until(guestPredicate("document.title === 'Gecko next page'"), 15000);
-    check("history forward", true, guest("location.href"));
-    command(["find", "role", "button", "click", "--name", "Back", "--exact"]);
-    await until(guestPredicate("document.title.startsWith('Gecko probe ')"), 15000);
+    for (let cycle = 0; cycle < 3; cycle++) {
+      command(["find", "role", "button", "click", "--name", "Forward", "--exact"]);
+      await until(guestPredicate("document.title === 'Gecko next page'"), 15000);
+      if (cycle === 0) check("history forward", true, guest("location.href"));
+      command(["find", "role", "button", "click", "--name", "Back", "--exact"]);
+      await until(guestPredicate("document.title.startsWith('Gecko probe ')"), 15000);
+    }
+    check("repeated history traversal preserves forward entries", true, { cycles: 3 });
+    command(["screenshot", join(out, `${scenario}-history-back.png`)]);
   } catch (error) {
     check("history navigation", false, String(error));
     // Recover through Surf's address form after recording a failed history

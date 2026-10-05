@@ -111,6 +111,14 @@ source file without being included in the build. These are separate contracts
 from loading a page or drawing a triangle, so the runtime probe checks each:
 history, dialogs, context menus, select-popup pixels, and new Surf windows.
 
+Repeated Back/Forward testing found a host-side race too. A location poll
+could start before Back, finish after Gecko's navigation callback, and report
+the old page as a new visit. Surf would then clear Forward history. Persistent
+tracing caught that exact order. Each poll now captures a navigation revision;
+if navigation advances before the reply, the adapter discards it. The same
+trace shows stale replies being dropped, and three browser-driven traversal
+cycles preserve the Forward entry.
+
 A later source audit found another prompt trap. The host published its result
 through an atomic flag, but Gecko's nested loop could be sleeping on its event
 queue. Notifying the atomic does not wake that queue. Completion now posts an
@@ -153,8 +161,11 @@ bundle; a regression test loads two versions concurrently beside an old one.
 At this draft's writing, the first candidate has passed context creation,
 drawing and readback for both WebGL versions, plus history, alerts, context
 menus and new-window routing. A corrected candidate is building to address
-the measured color and upgrade failures. Native select dropdowns still need
-verification. The final candidate must pass the four Surf runtime cases:
+the measured color and upgrade failures. A local diagnostic bundle verifies
+factory isolation during a same-page disc upgrade, but still contains the old
+engine and cannot validate the shader fix. Native select dropdowns remain a
+documented pre-existing gap: the minimal embedder lacks Firefox's browser UI
+bridge for them. The final candidate must pass the four Surf runtime cases:
 both WebGL creation orders, each with JIT enabled and disabled. The live disc
 has not changed. The final runtime results belong alongside the source changes
 before this work is ready to ship.

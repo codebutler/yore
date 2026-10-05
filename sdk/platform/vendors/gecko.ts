@@ -7,6 +7,7 @@
 import { bootGecko, type GeckoInstance } from "./gecko-boot.ts";
 import {
   classifyLocationChange,
+  classifyLocationSample,
   createPollState,
   EVAL_LOCATION,
   EVAL_TITLE,
@@ -143,14 +144,20 @@ export function createGeckoEngine(
   async function tickPoll(): Promise<void> {
     if (!engine || disposed) return;
     try {
+      const before = poll.href;
+      const revision = poll.revision;
       const href = await engine.evalChrome(EVAL_LOCATION);
-      const kind = classifyLocationChange(poll, href);
+      if (disposed) return;
+      const kind = classifyLocationSample(poll, href, revision);
+      dbg("location poll", { before, href, kind, loading: poll.loading });
       if (kind === "redirect" || kind === "navigate" || kind === "seed") {
         const info = fromEngineUrl(href, zones());
         geckoHandlers.onLocation?.(info, kind);
       }
+      const titleRevision = poll.revision;
       const title = await engine.evalChrome(EVAL_TITLE);
-      if (noteTitle(poll, title)) geckoHandlers.onTitle?.(title);
+      if (!disposed && titleRevision === poll.revision && noteTitle(poll, title))
+        geckoHandlers.onTitle?.(title);
     } catch {
       // Engine may be mid-teardown; ignore.
     }
@@ -167,7 +174,10 @@ export function createGeckoEngine(
         isDisposed: () => disposed,
         // Disc v4+: real location events. v3 ignores the option; poller remains.
         onLocationChange: (href) => {
+          if (disposed) return;
+          const before = poll.href;
           const kind = classifyLocationChange(poll, href);
+          dbg("location callback", { before, href, kind, loading: poll.loading });
           if (kind === "redirect" || kind === "navigate" || kind === "seed") {
             geckoHandlers.onLocation?.(fromEngineUrl(href, zones()), kind);
           }
@@ -337,13 +347,17 @@ export function createGeckoEngine(
     async back() {
       const g = engine;
       if (!g || disposed) return;
+      dbg("history back request", { href: poll.href });
       await g.evalChrome('history.back(); ""');
+      dbg("history back dispatched", { href: poll.href });
       await tickPoll();
     },
     async forward() {
       const g = engine;
       if (!g || disposed) return;
+      dbg("history forward request", { href: poll.href });
       await g.evalChrome('history.forward(); ""');
+      dbg("history forward dispatched", { href: poll.href });
       await tickPoll();
     },
     async resize(width, height) {

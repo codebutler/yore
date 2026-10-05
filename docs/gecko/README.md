@@ -150,6 +150,21 @@ It is not ready for promotion:
 
 **The corrected candidate still requires a build and complete runtime validation.**
 
+A local diagnostic bundle combines the corrected factory loader with the first
+candidate's engine. It successfully replaces disc 8 and starts the new engine
+in the same page; it is not a release artifact and lacks the composite shader
+patch. Repeated navigation exposed a separate Surf race: a location poll
+started before Back could finish after the native location callback, append
+the old URL again, and clear Forward history. Polls now capture a navigation
+revision and discard their results if a callback or new load advances it.
+The real-browser trace shows those stale samples being discarded, and three
+Back/Forward cycles pass. Three unit regressions cover delayed samples,
+returning to the same URL, and starting a new load. The diagnostic run later
+hit an agent-browser transport timeout during the new-window check; it is
+not a complete acceptance run. Persistent navigation tracing is available
+with `localStorage["yore.gecko.chromeDebug"]="1"`, or
+`GECKO_PROBE_CHROME_TRACE=1` when running the probe.
+
 Run a reproducible graphics/input probe against an exact pointer:
 
 ```sh
@@ -253,9 +268,8 @@ These tests do not substitute for candidate runtime validation.
 
 The pc integration is in [draft PR #1398](https://github.com/codebutler/pc/pull/1398).
 After rebasing onto main, lint, formatting, and typecheck pass. The configured
-CI command, `bun run test`, passes 6,487 tests with 24 skips across 733 files;
-broader discovery with `bun test --parallel=4` passes 6,702 with 29 skips across
-765 files. Plain `bun test` shares module mocks and global state across files
+CI command, `bun run test`, passes 6,490 tests with 24 skips across 733 files.
+Plain `bun test` shares module mocks and global state across files
 and exposed unrelated test contamination; the isolated run covers those same
 tests successfully.
 

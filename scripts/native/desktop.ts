@@ -438,6 +438,7 @@ export async function createNativeRenderer(options: {
       services: {
         ownership: "supplied",
         value: {
+          textInput: true,
           preferences:
             typeof options.preferences === "function"
               ? options.preferences(window)

@@ -19,6 +19,7 @@ if (process.argv[3] === "edit" || process.argv[3] === "reopen") {
   const desktop = await startNativeDesktop({
     library: library!,
     profile,
+    bootUser: "Native Text Verification",
     trace: (event) => {
       if (event.kind === "input-received") received.push(event.event);
     },
@@ -26,6 +27,7 @@ if (process.argv[3] === "edit" || process.argv[3] === "reopen") {
   const path = "/Home/Documents/Native Text.txt";
   const original = "Native Text\r\n\tDocument identity survives.\r\n";
   try {
+    await desktop.ready;
     if (process.argv[3] === "edit") {
       const initial = await files.write(path, { type: "txt", creator: "text", body: original });
       await Bun.write(join(profile, "text-identity.json"), JSON.stringify({ id: initial.id }));

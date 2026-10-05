@@ -412,7 +412,8 @@ export class SkiaTree {
       },
     );
     this.painter.editor = (id) => (this.isEditor(id) ? this.editor(id) : null);
-    this.painter.editorFocused = (id) => this.focus === id && this.active;
+    this.painter.editorFocused = (id) =>
+      this.focus === id && (this.inputs.editingFocused?.(id) ?? this.active);
     this.painter.hoveredLink = (id) => (this.hoverLink?.id === id ? this.hoverLink.link : null);
     if (progressStart !== undefined) {
       this.progressReducedMotion = target.reducedMotion;
@@ -4086,8 +4087,9 @@ export class SkiaWidgetRenderer
       if (
         !tree.stopped &&
         tree.visible &&
-        tree.active &&
         tree.focus !== null &&
+        (tree.inputs.editingFocused?.(tree.focus) ??
+          (this.inputConfig.keyboardDelivery === "direct" && tree.active)) &&
         tree.isEditor(tree.focus) &&
         this.#eligible(tree, tree.focus)
       ) {
@@ -4103,8 +4105,9 @@ export class SkiaWidgetRenderer
       if (
         !tree.stopped &&
         tree.visible &&
-        tree.active &&
         tree.focus !== null &&
+        (tree.inputs.editingFocused?.(tree.focus) ??
+          (this.inputConfig.keyboardDelivery === "direct" && tree.active)) &&
         tree.isEditor(tree.focus) &&
         this.#eligible(tree, tree.focus)
       ) {

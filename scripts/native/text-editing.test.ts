@@ -643,6 +643,37 @@ gpuTest(
       } finally {
         clipboard.mockRestore();
       }
+      // Window activation is presentation; shared focus owns text and preedit.
+      // Keep the original window active while a non-activating peer takes focus.
+      const backgroundBytes = editor.getValue();
+      const modalInput = new Input().value("Suggested");
+      const modal = new Window({ frame: { name: "Non-activating input" } }).child(modalInput);
+      const modalMount = host.host.environment.mount(modal);
+      try {
+        modal.reveal(false);
+        modal.setGeometry({ left: 650, top: 100, width: 260, height: 120 });
+        modal.applyFrameState({ active: false });
+        modalInput.selectAll();
+        await tick();
+        const modalTree = host.host.renderer.tree(modal.frameId());
+        expect(modalTree.active).toBe(false);
+        expect(modalTree.painter.editorFocused(modalInput.id)).toBe(true);
+        expect(
+          host.host.renderer.textInput({ type: "preedit", text: "Name", start: 4, length: 0 }),
+        ).toBe(true);
+        expect(modalInput.getValue()).toBe("Suggested");
+        expect(host.host.renderer.textInput({ type: "text", text: "Name" })).toBe(true);
+        expect(modalInput.getValue()).toBe("Name");
+        expect(editor.getValue()).toBe(backgroundBytes);
+        await tick();
+        if (process.env.YORE_TEXT_SCREENSHOT)
+          await Bun.write(
+            `${process.env.YORE_TEXT_SCREENSHOT}.inactive-input.png`,
+            await capture(),
+          );
+      } finally {
+        modalMount.dispose();
+      }
       mount.dispose();
       expect(host.host.renderer.textInput({ type: "text", text: "late" })).toBe(false);
     } finally {

@@ -824,3 +824,37 @@ physical HID or IME candidate-window acceptance.
 All four gates pass at this checkpoint: 6544 tests, 20 conditional skips, zero
 failures, 88688 assertions. Inspection confirms the worktree still starts before
 #1393, so lifecycle integration and advertising `textInput` remain required work.
+
+### Lifecycle integration in progress
+
+The editing checkpoint is now rebased onto merged #1393. Native services advertise
+`textInput`, and the Text journey awaits `desktop.ready` before opening files.
+That real native journey passes after integration. The expanded login test
+selects the entire suggested name successfully, but text delivery currently fails:
+the retained login tree is visible, focused and live while its frame is inactive.
+Boot panels intentionally specify `noActivate: true`; native `editingTarget()`
+and `textInput()` incorrectly require frame activation instead of shared keyboard
+ownership. The diagnostic assertion records the frame state. The correction must
+respect the selected input lead/modal ownership, rather than changing the boot
+panel's presentation or admitting input to every focused background editor.
+The lifecycle suite is currently failing this new assertion; native login editing
+is not yet verified. The prior four-gate result predates this integration.
+
+The routing correction now asks the mounted shared focus scope whether each
+editor owns keyboard focus. Native text delivery, IME targeting and caret painting
+use that ownership instead of active-window chrome. The lifecycle suite passes
+all three tests, including replacement of the selected login name and persistence
+through restart. The Metal editor fixture passes 100 assertions, including a
+non-activating second window receiving preedit and committed text while the
+original active window's bytes remain unchanged. The complete two-window capture
+was inspected after giving the test window explicit readable geometry. These are
+routed input tests, not physical HID/IME acceptance. Lint, formatting and typecheck
+pass. The full suite currently has one semantic timing failure (warm 45.1 ms,
+cold 41.8 ms); all other tests pass (6562 passes, 24 conditional skips). This run
+overlapped a native rendering fixture, so isolated performance verification is
+next; no budget was changed.
+
+Isolated semantic verification passes (cold 43.2 ms, warm 16.4 ms). A full run
+without the concurrent native fixture passes all 6563 tests, with 24 conditional
+skips and 88793 assertions. Thus all four gates pass after lifecycle integration;
+the earlier timing failure remains recorded rather than treated as eliminated.

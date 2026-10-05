@@ -75,3 +75,33 @@ test("failed paragraph replacement keeps the previous layout and releases partia
   layout.dispose();
   expect(disposed).toBe(2);
 });
+
+test("viewport selection includes separators and queries only intersecting paragraph blocks", () => {
+  const layout = new SkiaEditorParagraphs();
+  const queried: string[] = [];
+  const source = Array.from({ length: 400 }, (_, i) => `row ${i}`).join("\n");
+  layout.update(source, [], "plain", (value) => ({
+    width: 100,
+    height: value.split("\n").length * 20,
+    caret: () => ({ left: 0, top: 0, width: 1, height: 20 }),
+    ranges: () => {
+      queried.push(value);
+      return [{ left: 0, top: 0, width: 10, height: 20 }];
+    },
+    hit: () => 0,
+    draw: () => {},
+    dispose: () => {},
+  }));
+  const viewport = layout.viewportRange(2700, 2800);
+  expect(source.slice(viewport.from, viewport.to).split("\n")).toHaveLength(129);
+  expect(source.slice(viewport.from, viewport.from + 7)).toBe("row 128");
+  expect(source[viewport.to - 1]).toBe("\n");
+  expect(layout.ranges(viewport.from, viewport.to)).toEqual([
+    { left: 0, top: 2560, width: 10, height: 20 },
+  ]);
+  expect(queried).toHaveLength(1);
+  expect(layout.viewportRange(-10, 10).from).toBe(0);
+  expect(layout.viewportRange(7900, 8100).to).toBe(source.length);
+  layout.dispose();
+  expect(() => layout.viewportRange(0, 10)).toThrow("disposed");
+});

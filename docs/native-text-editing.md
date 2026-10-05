@@ -1663,3 +1663,26 @@ native-only increment.
 
 All four gates pass for this increment: full suite 6,636 passes, 24 conditional
 skips, zero failures (`/private/tmp/yore-visible-gutter-full.log`).
+
+### Native selection geometry follows the viewport
+
+Selection rectangles are now resolved lazily after caret reveal establishes the
+scroll position. Hit tests do not construct unused selection geometry. Local
+and remote selection paint, search matches and composition ranges use the
+intersecting paragraph blocks; selected newline extensions use the corresponding
+original-document interval. Whole blocks retain wrapped-line geometry and exact
+separator coverage. This bounds repeated selection work, not initial shaping or
+the cost of a giant single paragraph.
+
+The native 500-line select-all capture previously required 1,032 paragraph caret
+lookups. The new regression requires fewer than 250 and limits queried ranges to
+less than half this fixture; hover requires zero selection-range queries. Actual
+Metal verification passes 181 assertions, including existing selection, fold,
+composition and teardown journeys. The before/after complete images are identical
+(SHA-256 `410b0c572c54517e653e4662372302e260691d2b3d026604c06773c2a47d2373`):
+`/private/tmp/yore-viewport-selection-before.png.large-selection.png` and
+`/private/tmp/yore-viewport-selection.png.large-selection.png`. Both were inspected;
+this remains synthetic input, not physical HID/IME acceptance. Browser projection
+is unchanged. Focused paragraph/selection tests pass six tests and 28 assertions.
+All four gates pass: full suite 6,637 passes, 24 conditional skips, zero failures
+(`/private/tmp/yore-viewport-selection-full.log`).

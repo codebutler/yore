@@ -113,10 +113,37 @@ export class SkiaEditorParagraphs {
     return { ...caret, top: caret.top + block.top };
   }
 
+  /** Whole intersecting blocks bound geometry work without guessing glyph
+   * heights or cutting wrapped lines. Includes each block's separator. */
+  viewportRange(top: number, bottom: number): { from: number; to: number } {
+    if (!this.#blocks.length) throw new Error("Editing layout is disposed");
+    const after = (y: number) => {
+      let low = 0,
+        high = this.#blocks.length;
+      while (low < high) {
+        const middle = (low + high) >>> 1;
+        if (this.#blocks[middle].top <= y) low = middle + 1;
+        else high = middle;
+      }
+      return low;
+    };
+    const first = Math.max(0, after(top) - 1);
+    const last = after(bottom);
+    return { from: this.#blocks[first].from, to: this.#blocks[last]?.from ?? this.#length };
+  }
+
   ranges(start: number, end: number): ReturnType<Shape["ranges"]> {
     if (!this.#blocks.length) throw new Error("Editing layout is disposed");
     const rects: ReturnType<Shape["ranges"]> = [];
-    for (const block of this.#blocks) {
+    let low = 0,
+      high = this.#blocks.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (this.#blocks[middle].from <= start) low = middle + 1;
+      else high = middle;
+    }
+    for (let index = Math.max(0, low - 1); index < this.#blocks.length; index++) {
+      const block = this.#blocks[index];
       if (block.from >= end) break;
       if (block.to < start) continue;
       const from = Math.max(start, block.from) - block.from;

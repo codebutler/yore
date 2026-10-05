@@ -990,6 +990,31 @@ gpuTest(
         gutterCaret.mockRestore();
         gutterText.mockRestore();
       }
+      syntaxSurface.apply({ type: "select", anchor: 0, focus: largeSource.length });
+      const selectionCaret = spyOn(SkiaEditorParagraphs.prototype, "caret");
+      const selectionGeometry = spyOn(SkiaEditorParagraphs.prototype, "ranges");
+      try {
+        const selectedCapture = await capture();
+        if (process.env.YORE_TEXT_SCREENSHOT)
+          await Bun.write(
+            `${process.env.YORE_TEXT_SCREENSHOT}.large-selection.png`,
+            selectedCapture,
+          );
+        expect(selectionCaret.mock.calls.length).toBeLessThan(250);
+        expect(selectionGeometry.mock.calls.length).toBeGreaterThan(0);
+        expect(
+          selectionGeometry.mock.calls.every(([from, to]) => to - from < largeSource.length / 2),
+        ).toBe(true);
+        selectionGeometry.mockClear();
+        syntaxSurface.hover({ x: syntaxSurface.box.left + 200, y: syntaxSurface.box.top + 15 });
+        expect(selectionGeometry).not.toHaveBeenCalled();
+      } finally {
+        syntaxSurface.hover(null);
+        selectionCaret.mockRestore();
+        selectionGeometry.mockRestore();
+      }
+      editor.setSelection({ line: 499, col: 5 });
+      await tick();
       const editedBlock = spyOn(syntaxSurface.text, "editingLayout");
       const editStarted = performance.now();
       try {

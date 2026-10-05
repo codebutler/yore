@@ -402,20 +402,32 @@ export class SkiaEditorSurface {
     }
     const shaped = this.#shaped;
     const offsets = this.#offsets;
-    const range = (a: number, b: number) =>
-      shaped.ranges(offsets[Math.min(a, b)], offsets[Math.max(a, b)]);
+    // Resolve lazily: draw may reveal the caret and move the viewport after
+    // measuring it. Input hit tests do not need any selection rectangles.
+    const visible = () => shaped.viewportRange(this.#top - 4, this.#top + this.box.height);
+    const range = (a: number, b: number) => {
+      const viewport = visible();
+      return shaped.ranges(
+        Math.max(viewport.from, offsets[Math.min(a, b)]),
+        Math.min(viewport.to, offsets[Math.max(a, b)]),
+      );
+    };
     const selections = view.state.composing ? [view.state.selection] : view.selections;
-    const selectionRects = (anchor: number, focus: number) =>
-      editorSelectionRects(
+    const selectionRects = (anchor: number, focus: number) => {
+      const viewport = visible();
+      const from = Math.max(Math.min(anchor, focus), this.#original[viewport.from]);
+      const to = Math.min(Math.max(anchor, focus), this.#original[viewport.to]);
+      if (from >= to) return [];
+      return editorSelectionRects(
         source,
-        anchor,
-        focus,
-        range(anchor, focus),
+        from,
+        to,
+        range(from, to),
         (offset) => shaped.caret(offsets[offset]),
         width + this.#left,
         (at) => view.hiddenFolds.some((fold) => at > fold.from && at < fold.to),
       );
-    const selectionRanges = selections.flatMap((s) => selectionRects(s.anchor, s.focus));
+    };
     const carets = selections.map((s) => shaped.caret(offsets[s.focus]));
     const caret = shaped.caret(offsets[view.state.selection.focus]);
     const remote = view.remoteSelections.map((selection) => {
@@ -423,7 +435,9 @@ export class SkiaEditorSurface {
         focus = Math.min(source.length, selection.focus);
       return {
         ...selection,
-        ranges: selectionRects(anchor, focus),
+        get ranges() {
+          return selectionRects(anchor, focus);
+        },
         caret: shaped.caret(offsets[focus]),
       };
     });
@@ -450,7 +464,9 @@ export class SkiaEditorSurface {
       bookmarks: view.bookmarks.map((offset) =>
         shaped.caret(offsets[Math.min(offset, source.length)]),
       ),
-      ranges: selectionRanges,
+      get ranges() {
+        return selections.flatMap((s) => selectionRects(s.anchor, s.focus));
+      },
       hit: this.#original[hit] ?? source.length,
       view,
       range,

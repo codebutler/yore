@@ -2898,3 +2898,28 @@ comparison (21.2 ms cold versus 36.3 ms edited); isolated rerun passed at
 20.5 ms cold versus 11.7 ms edited, then the full suite passed. No timing budgets,
 CI flags or skip conditions changed. The new worker is exercised in both Bun and
 the browser, but is not yet an owned production editing-session service.
+
+### Owned bidi worker client
+
+`EditorBidiTask` now owns the worker lifetime, one active computation and the
+latest queued replacement. Superseded consumers reject immediately, while the
+active computation remains tracked until its reply. A worker failure detaches
+its handlers and awaits retirement before a replacement worker can start.
+Disposal returns one stable promise, rejects outstanding consumers, and waits
+for termination. Tagged worker failures, cancellation values and retirement
+failures preserve exact identity, including `undefined`.
+
+Replies are checked for cardinality, collapsed in-bounds selections and supported
+affinity before admission. Sparse arrays cannot pass validation by skipping a
+missing selection. Tests cover a real worker plus controlled stale responses,
+deferred termination, synchronous send/termination failures and failed retirement.
+The combined bidi tests pass: 12 tests / 59 assertions. This client is not yet
+connected to production session input; ordered key/typing replay and revision
+admission remain required before enabling visual navigation.
+
+Client validation: all four gates pass; full suite 6,755 pass / 41 conditional
+skips / 148,851 assertions. The first full run exceeded the unchanged Wren
+all-module worker boot budget (140.6 ms versus 100 ms). Its isolated suite passed
+130 tests with a 26.0 ms median, then a fresh full run passed. No budgets, skip
+conditions or CI flags changed. These checks establish worker ownership, not
+physical keyboard/IME acceptance or production visual-navigation completion.

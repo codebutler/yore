@@ -347,6 +347,12 @@ twice with different affinity. Tests retain that behavior. Large-line ordering
 also has a worker entry point; admitting its results into ordered session input
 is the next integration step.
 
+The worker client distinguishes rejecting a caller from retiring its computation.
+A superseded caller can stop waiting immediately, but a failed worker must finish
+termination before its replacement starts. Close awaits that same barrier. This
+also keeps a worker's original failure separate from a later cleanup failure;
+neither needs to be converted into a synthetic success to finish disposal.
+
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation
 mean that its work has actually finished. Measure the work around caches as

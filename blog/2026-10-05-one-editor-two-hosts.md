@@ -255,6 +255,13 @@ through AppKit and surfaced at the next host boundary with their identity intact
 Small probes establish possibilities; the real ownership path establishes whether
 they are safe to use.
 
+Point queries need a different answer from caret hit testing. Clicking the right
+half of a letter places a caret after it; accessibility still needs the range of
+the letter under that point. Skia's measured grapheme metadata supplies that
+answer, including combining marks, emoji and right-to-left glyphs. Mapping it
+back through the display projection keeps expanded tabs tied to one source
+character and keeps inlay hints out of document text.
+
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation
 mean that its work has actually finished. Measure the work around caches as

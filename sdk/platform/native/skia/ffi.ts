@@ -208,6 +208,10 @@ const symbols = {
   ys_paragraph_metrics: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_paragraph_missing: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_paragraph_glyph: { args: ["u32", "f32", "f32", "buffer", "buffer_length"], returns: "i32" },
+  ys_paragraph_glyph_info: {
+    args: ["u32", "f32", "f32", "buffer", "buffer_length"],
+    returns: "i32",
+  },
   ys_paragraph_rects: {
     args: ["u32", "i32", "u32", "u32", "i32", "i32", "buffer", "buffer_length"],
     returns: "i32",
@@ -340,6 +344,14 @@ export interface NativeSkiaWindow {
           start: number,
           end: number,
         ) => { left: number; top: number; width: number; height: number } | null)
+      | null,
+    hit?:
+      | ((
+          token: number,
+          revision: number,
+          x: number,
+          y: number,
+        ) => { start: number; end: number } | null)
       | null,
   ): void;
   poll(): NativeSkiaStatus;
@@ -866,6 +878,16 @@ export function createNativeSkia(
       status(s.ys_paragraph_glyph(this.handle, x, y, result, result));
       return { pos: result[0], affinity: enumeration(result[1]) };
     }
+    getClosestGlyphInfoAtCoordinate(x: number, y: number): API.SkiaGlyphInfo | null {
+      const result = new Float64Array(8);
+      if (!status(s.ys_paragraph_glyph_info(this.handle, x, y, result, result))) return null;
+      return {
+        graphemeClusterTextRange: { start: result[0], end: result[1] },
+        graphemeLayoutBounds: Array.from(result.subarray(2, 6)),
+        dir: enumeration(result[6]),
+        isEllipsis: result[7] !== 0,
+      };
+    }
     #rects(placeholders: boolean, start: number, end: number, height: number, width: number) {
       const count = status(
         s.ys_paragraph_rects(this.handle, +placeholders, start, end, height, width, empty, empty),
@@ -1272,29 +1294,56 @@ export function createNativeSkia(
         status(s.ys_host_text_accessibility(h, bytes, bytes));
         checkGeometryFailure();
       },
-      textAccessibilityGeometry(query) {
+      textAccessibilityGeometry(query, hit) {
         assertWindow();
-        const next = query
-          ? new RuntimeCallback(
-              (token: number, revision: number, start: number, end: number, pointer: number) => {
-                try {
-                  const rect = query(token, revision, start, end);
-                  if (!rect) return 0;
-                  const values = [rect.left, rect.top, rect.width, rect.height];
-                  if (!values.every(Number.isFinite) || rect.width < 0 || rect.height < 0)
-                    throw new Error("Invalid native text geometry");
-                  new Float64Array(runtimeArrayBuffer(pointer, 0, 32)).set(values);
-                  return 1;
-                } catch (error) {
-                  // Exceptions cannot unwind through AppKit. Surface the exact
-                  // failure on the next host boundary, including thrown undefined.
-                  geometryFailures.push(error);
-                  return -1;
-                }
-              },
-              { args: ["f64", "f64", "f64", "f64", "ptr"], returns: "i32" },
-            )
-          : null;
+        const next =
+          query || hit
+            ? new RuntimeCallback(
+                (
+                  kind: number,
+                  token: number,
+                  revision: number,
+                  start: number,
+                  end: number,
+                  pointer: number,
+                ) => {
+                  try {
+                    if (kind === 1) {
+                      const range = hit?.(token, revision, start, end);
+                      if (!range) return 0;
+                      if (
+                        !Number.isSafeInteger(range.start) ||
+                        !Number.isSafeInteger(range.end) ||
+                        range.start < 0 ||
+                        range.end < range.start
+                      )
+                        throw new Error("Invalid native text hit range");
+                      new Float64Array(runtimeArrayBuffer(pointer, 0, 32)).set([
+                        range.start,
+                        range.end,
+                        0,
+                        0,
+                      ]);
+                      return 1;
+                    }
+                    if (kind !== 0) return 0;
+                    const rect = query?.(token, revision, start, end);
+                    if (!rect) return 0;
+                    const values = [rect.left, rect.top, rect.width, rect.height];
+                    if (!values.every(Number.isFinite) || rect.width < 0 || rect.height < 0)
+                      throw new Error("Invalid native text geometry");
+                    new Float64Array(runtimeArrayBuffer(pointer, 0, 32)).set(values);
+                    return 1;
+                  } catch (error) {
+                    // Exceptions cannot unwind through AppKit. Surface the exact
+                    // failure on the next host boundary, including thrown undefined.
+                    geometryFailures.push(error);
+                    return -1;
+                  }
+                },
+                { args: ["f64", "f64", "f64", "f64", "f64", "ptr"], returns: "i32" },
+              )
+            : null;
         try {
           status(s.ys_host_text_geometry(h, next?.ptr ?? null));
         } catch (error) {

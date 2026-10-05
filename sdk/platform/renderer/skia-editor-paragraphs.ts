@@ -551,6 +551,21 @@ export class SkiaEditorParagraphs {
     return Math.min(this.#length, block.from + this.#shape(block).hit(x, localY));
   }
 
+  hitRange(x: number, y: number): { start: number; end: number } | null {
+    if (this.#disposed) throw new Error("Editing layout is disposed");
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !this.measuredRows) return null;
+    let low = 0,
+      high = this.#blocks.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (this.#blocks[middle].top <= y) low = middle + 1;
+      else high = middle;
+    }
+    const block = this.#blocks[Math.max(0, low - 1)];
+    const range = this.#shape(block).hitRange(x, y - block.top);
+    return range ? { start: block.from + range.start, end: block.from + range.end } : null;
+  }
+
   draw(
     canvas: Parameters<Shape["draw"]>[0],
     x: number,

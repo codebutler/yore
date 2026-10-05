@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
 import { SkiaEditorParagraphs } from "./skia-editor-paragraphs.ts";
 import type { SkiaText } from "./skia-text.ts";
+const noHitRange = () => {
+  throw new Error("This synthetic paragraph does not model glyph ranges");
+};
 const noLineMetrics = () => {
   throw new Error("This synthetic paragraph does not model visual rows");
 };
@@ -16,6 +19,7 @@ test("paragraph cache reshapes only edited blocks and draws only intersecting bl
       width: 100,
       height: value.split("\n").length * 20,
       getLineMetrics: noLineMetrics,
+      hitRange: noHitRange,
       ranges: () => [],
       caret: () => ({ left: 0, top: 0, width: 1, height: 20 }),
       hit: () => 0,
@@ -54,6 +58,7 @@ test("failed paragraph replacement keeps the previous layout and releases partia
     width: 20,
     height: 20,
     getLineMetrics: noLineMetrics,
+    hitRange: noHitRange,
     ranges: () => [],
     caret: () => ({ left: 0, top: 0, width: 1, height: 20 }),
     hit: () => 0,
@@ -90,6 +95,7 @@ test("viewport selection includes separators and queries only intersecting parag
     height: value.split("\n").length * 20,
     caret: () => ({ left: 0, top: 0, width: 1, height: 20 }),
     getLineMetrics: noLineMetrics,
+    hitRange: noHitRange,
     ranges: () => {
       queried.push(value);
       return [{ left: 0, top: 0, width: 10, height: 20 }];
@@ -124,6 +130,7 @@ test("fixed-strut layout measures only requested blocks and keeps exact vertical
       height: value.split("\n").length * 19.59375,
       caret: () => ({ left: 3, top: 0, width: 1, height: 19.59375 }),
       getLineMetrics: noLineMetrics,
+      hitRange: noHitRange,
       ranges: () => [],
       hit: () => 0,
       draw: () => {},
@@ -173,6 +180,7 @@ test("failed deferred shaping preserves failure identity and permits an exact re
         height: 20,
         caret: () => ({ left: 0, top: 0, width: 1, height: 20 }),
         getLineMetrics: noLineMetrics,
+        hitRange: noHitRange,
         ranges: () => [],
         hit: () => 0,
         draw: () => {},
@@ -209,6 +217,7 @@ test("lazy paragraph disposal retires every owner and preserves even undefined f
       height: 20,
       caret: () => ({ left: 0, top: 0, width: 1, height: 20 }),
       getLineMetrics: noLineMetrics,
+      hitRange: noHitRange,
       ranges: () => [],
       hit: () => 0,
       draw: () => {},
@@ -254,6 +263,7 @@ test("wrapped estimates preserve the viewport and hit position when repeated blo
       }),
       hit: (_x, y) => Math.floor(y / 40) * 9,
       getLineMetrics: noLineMetrics,
+      hitRange: noHitRange,
       ranges: () => [],
       draw: () => {},
       dispose: () => {
@@ -298,6 +308,7 @@ test("visiting a large wrapped document bounds native owners without discarding 
       caret: () => ({ left: 0, top: 0, width: 1, height: 20 }),
       hit: () => 0,
       getLineMetrics: noLineMetrics,
+      hitRange: noHitRange,
       ranges: () => [],
       draw: () => {},
       dispose: () => {
@@ -350,6 +361,7 @@ test("eviction preserves disposal failure identity and does not retry the retire
         caret: () => ({ left: 0, top: 0, width: 1, height: 20 }),
         hit: () => 0,
         getLineMetrics: noLineMetrics,
+        hitRange: noHitRange,
         ranges: () => [],
         draw: () => {},
         dispose: () => {

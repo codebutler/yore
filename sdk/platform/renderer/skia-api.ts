@@ -304,7 +304,14 @@ export interface SkiaLineMetrics {
   readonly lineNumber: number;
 }
 
+export interface SkiaGlyphInfo {
+  readonly graphemeClusterTextRange: { readonly start: number; readonly end: number };
+  readonly graphemeLayoutBounds: ArrayLike<number>;
+  readonly dir: SkiaEnum;
+  readonly isEllipsis: boolean;
+}
 export interface SkiaParagraph {
+  getClosestGlyphInfoAtCoordinate(x: number, y: number): SkiaGlyphInfo | null;
   getLineMetrics(): SkiaLineMetrics[];
   getAlphabeticBaseline(): number;
   getGlyphPositionAtCoordinate(dx: number, dy: number): PositionWithAffinity;

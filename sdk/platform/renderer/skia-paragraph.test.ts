@@ -790,3 +790,38 @@ test("measured range frames match shaped geometry across evicted wrapped blocks"
   expect(() => blocks.rangeFrame(0, 0)).toThrow("disposed");
   expect(text.resourceCount).toBe(0);
 });
+
+test("glyph range hit testing identifies both halves of a painted glyph and excludes empty space", () => {
+  const { fonts, text } = makeText();
+  const source = "alpha beta\ngamma";
+  const shape = text.editingLayout(
+    source,
+    { family: "ui", size: 14, lineHeight: 1.4 },
+    45,
+    kit.BLACK,
+  );
+  try {
+    for (let index = 0; index < source.length; index++) {
+      if (source[index] === "\n") continue;
+      const rectangles = shape.ranges(index, index + 1);
+      for (const rect of rectangles) {
+        if (!rect.width) continue;
+        for (const fraction of [0.2, 0.8]) {
+          expect(
+            shape.hitRange(rect.left + rect.width * fraction, rect.top + rect.height / 2),
+          ).toEqual({ start: index, end: index + 1 });
+        }
+      }
+    }
+    expect(shape.hitRange(-20, 5)).toBeNull();
+    expect(shape.hitRange(500, 5)).toBeNull();
+    expect(shape.hitRange(0, -10)).toBeNull();
+    expect(shape.hitRange(0, shape.height + 10)).toBeNull();
+  } finally {
+    shape.dispose();
+    text.dispose();
+    fonts.dispose();
+  }
+  expect(() => shape.hitRange(0, 0)).toThrow("disposed");
+  expect(text.resourceCount).toBe(0);
+});

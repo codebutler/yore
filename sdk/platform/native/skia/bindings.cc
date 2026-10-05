@@ -893,6 +893,23 @@ YORE_EXPORT int ys_paragraph_glyph(uint32_t h, float x, float y,
     return 1;
   });
 }
+YORE_EXPORT int ys_paragraph_glyph_info(uint32_t h, float x, float y,
+                                      double *values, size_t n) noexcept {
+  return boundary<int>(-1, [&] {
+    require(values && n >= 8 * sizeof(double), "short glyph info result");
+    Paragraph::GlyphInfo info{};
+    if (!get<Text>(h)->paragraph->getClosestUTF16GlyphInfoAt(x, y, &info)) return 0;
+    values[0] = info.fGraphemeClusterTextRange.start;
+    values[1] = info.fGraphemeClusterTextRange.end;
+    values[2] = info.fGraphemeLayoutBounds.fLeft;
+    values[3] = info.fGraphemeLayoutBounds.fTop;
+    values[4] = info.fGraphemeLayoutBounds.fRight;
+    values[5] = info.fGraphemeLayoutBounds.fBottom;
+    values[6] = int(info.fDirection);
+    values[7] = info.fIsEllipsis;
+    return 1;
+  });
+}
 YORE_EXPORT int ys_paragraph_rects(uint32_t h, int placeholders, uint32_t start,
                                    uint32_t end, int heightStyle,
                                    int widthStyle, float *values,

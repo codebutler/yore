@@ -32,6 +32,7 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
     ]);
     if (compile.exitCode !== 0) throw new Error(new TextDecoder().decode(compile.stderr));
     const probe = dlopen(library, {
+      ax_hit: { args: ["i32", "f64", "f64", "buffer", "buffer_length"], returns: "i32" },
       ax_frame: { args: ["i32", "u64", "u64", "buffer", "buffer_length"], returns: "i32" },
       ax_line: { args: ["i32", "i32", "buffer", "buffer_length"], returns: "i32" },
       ax_ranges: { args: ["i32", "buffer", "buffer_length"], returns: "i32" },
@@ -73,6 +74,20 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
         expect(frame[1]).toBeCloseTo(caret.top, 5);
         expect(frame[2]).toBe(caret.width);
         expect(frame[3]).toBe(caret.height);
+        expect(probe.symbols.ax_frame(id, 0, 1, frame, frame)).toBe(1);
+        for (const fraction of [0.2, 0.8]) {
+          expect(
+            probe.symbols.ax_hit(
+              id,
+              frame[0] + frame[2] * fraction,
+              frame[1] + frame[3] / 2,
+              lineRange,
+              lineRange,
+            ),
+          ).toBe(1);
+          expect([...lineRange]).toEqual([0, 1]);
+        }
+        expect(probe.symbols.ax_hit(id, -100, -100, lineRange, lineRange)).toBe(0);
         expect(probe.symbols.ax_line(id, 4, lineRange, lineRange)).toBe(0);
         expect([...lineRange]).toEqual([0, 7]);
         expect(probe.symbols.ax_line(id, -1, lineRange, lineRange)).toBe(-1);
@@ -121,9 +136,9 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
         expect(probe.symbols.ax_select(id, 0, 0)).toBe(0);
         const editor = new CodeEditor().grow().lineWrap(true);
         const source =
-          Array.from({ length: 270 }, (_, i) => `${i}:\talpha café 😀 gamma delta `.repeat(3)).join(
-            "\r\n",
-          ) + "\r\n";
+          Array.from({ length: 270 }, (_, i) =>
+            `${i}:\talpha café e\u0301 😀 אבג gamma delta `.repeat(3),
+          ).join("\r\n") + "\r\n";
         editor.doc(source).inlayHints([{ line: 1, col: 5, kind: "parameter", label: "value:" }]);
         const codeWindow = new Window({
           frame: { name: "Accessible wrapped text", width: 320, height: 240 },
@@ -147,6 +162,39 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
           expect([...lineRange]).toEqual([from, to - from]);
         }
         expect(rows.at(-1)).toEqual([source.length, source.length]);
+        // The hint follows the first 'a': the source range's enclosing frame
+        // includes it, but the hint itself is not a document glyph.
+        expect(probe.symbols.ax_frame(id, 3, 1, frame, frame)).toBe(1);
+        expect(
+          probe.symbols.ax_hit(
+            id,
+            frame[0] + frame[2] * 0.8,
+            frame[1] + frame[3] / 2,
+            lineRange,
+            lineRange,
+          ),
+        ).toBe(0);
+        for (const [start, length] of [
+          [2, 1],
+          [source.indexOf("e\u0301"), 2],
+          [source.indexOf("😀"), 2],
+          [source.indexOf("א"), 1],
+          [source.indexOf("ג"), 1],
+        ]) {
+          expect(probe.symbols.ax_frame(id, start, length, frame, frame)).toBe(1);
+          for (const fraction of [0.2, 0.8]) {
+            expect(
+              probe.symbols.ax_hit(
+                id,
+                frame[0] + frame[2] * fraction,
+                frame[1] + frame[3] / 2,
+                lineRange,
+                lineRange,
+              ),
+            ).toBe(1);
+            expect([...lineRange]).toEqual([start, length]);
+          }
+        }
         const published = host.host.renderer.editingAccessibility()!;
         const expectedFrame = host.host.renderer.editingAccessibilityFrame(
           published,
@@ -163,6 +211,7 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
         expect(probe.symbols.ax_frame(id, source.length + 1, 0, frame, frame)).toBe(0);
         editor.doc("changed before the next AX publication");
         expect(probe.symbols.ax_frame(id, 0, 1, frame, frame)).toBe(0);
+        expect(probe.symbols.ax_hit(id, frame[0], frame[1], lineRange, lineRange)).toBe(0);
         host.accessibility.update(true);
         expect(probe.symbols.ax_frame(id, 0, 1, frame, frame)).toBe(1);
         // A callback must never unwind through Objective-C. The next host

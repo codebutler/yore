@@ -538,7 +538,7 @@ YORE_EXPORT int ys_host_text_geometry(uint32_t h, YoreTextGeometry query) noexce
   return boundary<int>(-1, [&] {
     @autoreleasepool {
       auto host = get<MetalHost>(h);
-      if (!query) { [host->textAccessibility setGeometry:nil]; return 1; }
+      if (!query) { [host->textAccessibility setGeometry:nil]; [host->textAccessibility setHit:nil]; return 1; }
       NSWindow *window = (__bridge NSWindow *)SDL_GetPointerProperty(SDL_GetWindowProperties(host->window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
       require(window, "native window unavailable");
       __weak NSView *view = window.contentView;
@@ -549,12 +549,24 @@ YORE_EXPORT int ys_host_text_geometry(uint32_t h, YoreTextGeometry query) noexce
         NSView *current = view;
         if (!NSThread.isMainThread || !current.window) return NO;
         double rect[4] = {};
-        if (callback(token, revision, range.location, NSMaxRange(range), rect) != 1) return NO;
+        if (callback(0, token, revision, range.location, NSMaxRange(range), rect) != 1) return NO;
         for (double value : rect) if (!std::isfinite(value)) return NO;
         if (rect[2] < 0 || rect[3] < 0) return NO;
         NSRect local = NSMakeRect(rect[0], rect[1], rect[2], rect[3]);
         if (!current.isFlipped) local.origin.y = current.bounds.size.height - NSMaxY(local);
         *frame = [current.window convertRectToScreen:[current convertRect:local toView:nil]];
+        return YES;
+      }];
+      [host->textAccessibility setHit:^BOOL(uint64_t token, uint64_t revision, NSPoint point, NSRange *range) {
+        NSView *current = view;
+        if (!NSThread.isMainThread || !current.window) return NO;
+        NSPoint local = [current convertPoint:[current.window convertPointFromScreen:point] fromView:nil];
+        if (!current.isFlipped) local.y = current.bounds.size.height - local.y;
+        double result[4] = {};
+        if (callback(1, token, revision, local.x, local.y, result) != 1) return NO;
+        double start = result[0], end = result[1];
+        if (!std::isfinite(start) || !std::isfinite(end) || start < 0 || end < start || end > 9007199254740991.0 || floor(start) != start || floor(end) != end) return NO;
+        *range = NSMakeRange(start, end - start);
         return YES;
       }];
       return 1;

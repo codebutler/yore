@@ -14,6 +14,7 @@
 @property(nonatomic) BOOL composing;
 @property(nonatomic, copy) void (^action)(uint64_t, uint64_t, int, NSUInteger, NSUInteger, NSString *);
 @property(nonatomic, copy) BOOL (^geometry)(uint64_t, uint64_t, NSRange, NSRect *);
+@property(nonatomic, copy) BOOL (^hit)(uint64_t, uint64_t, NSPoint, NSRange *);
 @end
 
 @implementation YoreEditingAccessibilityElement
@@ -55,6 +56,7 @@
   self.action(self.token, self.revision, 2, self.selection.location, self.selection.length, text);
 }
 - (BOOL)isAccessibilitySelectorAllowed:(SEL)selector {
+  if (selector == @selector(accessibilityRangeForPosition:)) return self.action != nil && self.lines != nil && self.hit != nil;
   if (selector == @selector(accessibilityFrameForRange:)) return self.action != nil && self.lines != nil && self.geometry != nil;
   if (selector == @selector(accessibilityLineForIndex:) || selector == @selector(accessibilityRangeForLine:) || selector == @selector(accessibilityInsertionPointLineNumber))
     return self.action != nil && self.lines != nil;
@@ -97,6 +99,12 @@
   NSRect frame = NSZeroRect;
   return self.geometry(self.token, self.revision, range, &frame) ? frame : NSZeroRect;
 }
+- (NSRange)accessibilityRangeForPosition:(NSPoint)point {
+  NSRange range = NSMakeRange(NSNotFound, 0);
+  if (!NSThread.isMainThread || !self.action || !self.lines || !self.hit) return range;
+  if (!self.hit(self.token, self.revision, point, &range) || range.location > self.text.length || range.length > self.text.length - range.location) return NSMakeRange(NSNotFound, 0);
+  return range;
+}
 @end
 
 @implementation YoreTextAccessibilityPeer {
@@ -104,6 +112,7 @@
   YoreEditingAccessibilityElement *_element;
   void (^_action)(uint64_t, uint64_t, int, NSUInteger, NSUInteger, NSString *);
   BOOL (^_geometry)(uint64_t, uint64_t, NSRange, NSRect *);
+  BOOL (^_hit)(uint64_t, uint64_t, NSPoint, NSRange *);
 }
 - (instancetype)initWithView:(NSView *)view
                      action:(void (^)(uint64_t, uint64_t, int, NSUInteger, NSUInteger, NSString *))action {
@@ -124,6 +133,7 @@
     _element.token = token;
     _element.action = _action;
     _element.geometry = _geometry;
+    _element.hit = _hit;
   }
   BOOL changedText = ![_element.text isEqualToString:text];
   BOOL changedSelection = !NSEqualRanges(_element.selection, selection) || ![_element.selections isEqualToArray:selections];
@@ -151,6 +161,7 @@
   if (!_element) return;
   _element.action = nil;
   _element.geometry = nil;
+  _element.hit = nil;
   NSMutableArray *children = [NSMutableArray arrayWithArray:_view.accessibilityChildren ?: @[]];
   [children removeObjectIdenticalTo:_element];
   _view.accessibilityChildren = children;
@@ -169,6 +180,11 @@
   [self clear];
   _action = nil;
   _geometry = nil;
+  _hit = nil;
   _view = nil;
+}
+- (void)setHit:(BOOL (^)(uint64_t, uint64_t, NSPoint, NSRange *))hit {
+  _hit = [hit copy];
+  _element.hit = _hit;
 }
 @end

@@ -4351,6 +4351,31 @@ export class SkiaWidgetRenderer
     return true;
   }
 
+  editingAccessibilityRangeAt(
+    expected: EditingAccessibilitySnapshot,
+    x: number,
+    y: number,
+  ): { start: number; end: number } | null {
+    const target = this.#focusedEditor();
+    if (!target) return null;
+    const { tree, id, editor } = target;
+    const current = editingAccessibility(editor.apply({ type: "read" }), {
+      label: tree.scene.get(id).state.semantics.label ?? "",
+      password: editor.password,
+      readOnly: editor.readOnly,
+    });
+    if (
+      expected.session !== current.session ||
+      expected.field !== current.field ||
+      expected.revision !== current.revision
+    )
+      return null;
+    const point = this.#sliderPoint(tree, id, { x, y });
+    return point
+      ? editor.accessibilityRangeAt(current.field, current.text, point.x, point.y)
+      : null;
+  }
+
   key(tree: SkiaTree, key: string, keys: EventModifiers = modifiers): boolean {
     this.#requireDirectKeyboardDelivery();
     return this.keySample(tree, {

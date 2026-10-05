@@ -638,6 +638,24 @@ export class SkiaParagraphText {
       },
       hit: (x: number, y: number) =>
         Math.min(value.length, current().getGlyphPositionAtCoordinate(x, y).pos),
+      hitRange: (x: number, y: number) => {
+        const paragraph = current();
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+        const info = paragraph.getClosestGlyphInfoAtCoordinate(x, y);
+        if (!info) return null;
+        const { start, end } = info.graphemeClusterTextRange;
+        const bounds = info.graphemeLayoutBounds;
+        if (
+          start >= value.length ||
+          end <= start ||
+          x < bounds[0] ||
+          x >= bounds[2] ||
+          y < bounds[1] ||
+          y >= bounds[3]
+        )
+          return null;
+        return { start, end: Math.min(value.length, end) };
+      },
       draw: (canvas: Canvas, x: number, y: number) => canvas.drawParagraph(current(), x, y),
       dispose: () => {
         const paragraph = retained;

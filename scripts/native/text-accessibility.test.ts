@@ -30,6 +30,7 @@ test("native text publication leases reject stale revisions and focus epochs", (
     {
       editingAccessibility: current,
       editingAccessibilityFrame: () => bounds,
+      editingAccessibilityRangeAt: () => null,
       editingAccessibilityAction(expected, action) {
         const input = editingAccessibilityInput(expected, current(), action);
         return input ? session.apply({ input }).handled : false;

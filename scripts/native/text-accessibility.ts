@@ -6,7 +6,10 @@ import type {
 
 type Renderer = Pick<
   SkiaWidgetRenderer,
-  "editingAccessibility" | "editingAccessibilityAction" | "editingAccessibilityFrame"
+  | "editingAccessibility"
+  | "editingAccessibilityAction"
+  | "editingAccessibilityFrame"
+  | "editingAccessibilityRangeAt"
 >;
 
 /** Owns one OS publication lease. The peer cannot choose a new editor target
@@ -19,10 +22,16 @@ export function createNativeTextAccessibility(
   let published: ReturnType<Renderer["editingAccessibility"]> = null;
   let wire: NativeTextAccessibility | null = null;
   let disposed = false;
-  window.textAccessibilityGeometry((lease, revision, start, end) => {
-    if (disposed || !published || lease !== token || revision !== published.revision) return null;
-    return renderer.editingAccessibilityFrame(published, start, end);
-  });
+  window.textAccessibilityGeometry(
+    (lease, revision, start, end) => {
+      if (disposed || !published || lease !== token || revision !== published.revision) return null;
+      return renderer.editingAccessibilityFrame(published, start, end);
+    },
+    (lease, revision, x, y) => {
+      if (disposed || !published || lease !== token || revision !== published.revision) return null;
+      return renderer.editingAccessibilityRangeAt(published, x, y);
+    },
+  );
   return {
     update(focused: boolean): void {
       if (disposed) return;

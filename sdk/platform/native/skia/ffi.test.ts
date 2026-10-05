@@ -339,7 +339,23 @@ nativeTest(
           paragraph.layout(width);
           const lines = paragraph.getLineMetrics();
           expect(lines).toHaveLength(paragraph.getNumberOfLines());
-          return lines;
+          const glyphs = lines.flatMap((line) =>
+            [0, 1, width / 2, width - 1, width + 2].map((x) => {
+              const info = paragraph.getClosestGlyphInfoAtCoordinate(
+                x,
+                line.baseline - line.ascent / 2,
+              );
+              return info
+                ? {
+                    range: info.graphemeClusterTextRange,
+                    bounds: Array.from(info.graphemeLayoutBounds),
+                    direction: info.dir.value,
+                    ellipsis: info.isEllipsis,
+                  }
+                : null;
+            }),
+          );
+          return { lines, glyphs };
         } finally {
           paragraph.delete();
         }
@@ -359,7 +375,7 @@ nativeTest(
           const actual = shape(owner.kit, value, width);
           const expected = shape(web, value, width);
           expect(actual).toEqual(expected);
-          for (const line of actual) {
+          for (const line of actual.lines) {
             expect(line.startIndex).toBeLessThanOrEqual(value.length + 1);
             expect(line.endIncludingNewline).toBeLessThanOrEqual(value.length + 1);
           }

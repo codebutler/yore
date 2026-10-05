@@ -310,7 +310,9 @@ YORE_EXPORT int ys_paragraph_metrics(uint32_t h, double *v,
 YORE_EXPORT int ys_paragraph_missing(uint32_t h, uint32_t *values,
                                      size_t n) YORE_NOEXCEPT;
 YORE_EXPORT int ys_paragraph_glyph(uint32_t h, float x, float y,
-                                   uint32_t *values, size_t n) YORE_NOEXCEPT;
+                                 uint32_t *values, size_t n) YORE_NOEXCEPT;
+YORE_EXPORT int ys_paragraph_glyph_info(uint32_t h, float x, float y,
+                                      double *values, size_t n) YORE_NOEXCEPT;
 YORE_EXPORT int ys_paragraph_rects(uint32_t h, int placeholders, uint32_t start,
                                    uint32_t end, int heightStyle,
                                    int widthStyle, float *values,
@@ -360,7 +362,7 @@ YORE_EXPORT int ys_effect_draw(uint32_t canvas, uint32_t program, uint32_t buffe
 YORE_EXPORT int ys_host_text_input(uint32_t h, int enabled, const double *rect, size_t n) YORE_NOEXCEPT;
 
 YORE_EXPORT int ys_host_text_accessibility(uint32_t h, const uint8_t *json, size_t count) YORE_NOEXCEPT;
-typedef int (*YoreTextGeometry)(double token, double revision, double start, double end, double *rect);
+typedef int (*YoreTextGeometry)(double kind, double token, double revision, double first, double second, double *result);
 YORE_EXPORT int ys_host_text_geometry(uint32_t h, YoreTextGeometry query) YORE_NOEXCEPT;
 
 YORE_EXPORT int ys_paragraph_lines(uint32_t h, double *values, size_t bytes) YORE_NOEXCEPT;

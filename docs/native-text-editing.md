@@ -2403,3 +2403,36 @@ five-second limit. Logs: `/private/tmp/yore-editor-ax-frame-{lint,format,final-t
 Point-to-text accessibility, broader accessibility-tree navigation and physical
 VoiceOver acceptance remain separate work. This increment adds enclosing range
 frames; it does not claim those other capabilities are complete.
+
+### Native accessibility point-to-text queries
+
+The native paragraph adapter now exposes Skia's closest-glyph metadata, matching
+the already-present CanvasKit API. The shared editing layout checks the measured
+grapheme rectangle before returning a UTF-16 range: the right half of a glyph
+must identify that glyph rather than the next insertion point. Points in empty
+space, beyond the editor viewport, or on inlay-hint glyphs return no document
+range. Displayed tab spaces map back to their single source tab. The renderer
+inverts the same ancestor transforms used by pointer input, and AppKit converts
+screen coordinates to host coordinates before entering the guarded read-only
+callback. The existing publication token, shared revision, callback error and
+retirement rules also apply to point queries.
+
+A CanvasKit-backed test checks both halves of every supported fixture glyph and
+rejects surrounding empty space. Native/CanvasKit differential coverage now also
+compares measured grapheme ranges, bounding rectangles, direction and ellipsis
+flags at several points per visual line, with exact equality. The AppKit fixture
+checks source tabs, combining marks, emoji and right-to-left Hebrew, using actual
+CoreText fallback; it also rejects a point on an inlay hint and stale text. The
+final bidi fixture passes 2,225 assertions in 2.09 seconds. These are synthetic
+in-process AppKit selector calls, not physical VoiceOver acceptance. Broader
+accessibility-tree navigation and physical acceptance remain open.
+
+Final point-query verification: all four repository gates pass (6,720 tests,
+33 conditional skips, zero failures; 148,585 assertions). The explicit native
+suite passed four cases / 2,412 assertions before the final bidi fixture, whose
+separate native run passed 2,225 assertions; all individual tests remain within
+the unchanged five-second limit and retire native resources. Exact native versus
+CanvasKit line/glyph metadata comparison passes 119 assertions. Logs use
+`/private/tmp/yore-editor-hit-range-` with suffixes `lint.log`, `format.log`,
+`final-typecheck.log`, `full.log`, `native-all.log`, `bidi-native.log` and
+`parity.log`. Ordinary-suite native skips are conditional, not acceptance passes.

@@ -20,5 +20,6 @@
          composing:(BOOL)composing;
 - (void)clear;
 - (void)setGeometry:(BOOL (^)(uint64_t token, uint64_t revision, NSRange range, NSRect *frame))geometry;
+- (void)setHit:(BOOL (^)(uint64_t token, uint64_t revision, NSPoint point, NSRange *range))hit;
 - (void)detach;
 @end

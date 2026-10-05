@@ -375,6 +375,46 @@ export class SkiaEditorSurface {
     };
   }
 
+  accessibilityRangeAt(
+    field: "document" | "text" | "replacement" | "line",
+    value: string,
+    x: number,
+    y: number,
+  ): { start: number; end: number } | null {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    if (field !== "document") {
+      const panel = this.#panelFields.get(field);
+      if (
+        !panel ||
+        panel.value !== value ||
+        x < panel.box.left ||
+        x >= panel.box.right ||
+        y < panel.box.top ||
+        y >= panel.box.bottom
+      )
+        return null;
+      return panel.shape.hitRange(x - panel.box.left - 4 + panel.left, y - panel.box.top - 2);
+    }
+    if (
+      x < this.box.left + 6 + this.#gutter ||
+      x >= this.box.right ||
+      y < this.box.top ||
+      y >= this.box.bottom
+    )
+      return null;
+    this.#layout();
+    const range = this.#shaped!.hitRange(
+      x - this.box.left - 6 - this.#gutter + this.#left,
+      y - this.box.top - 4 + this.#top,
+    );
+    if (!range || this.#hintRanges.some((hint) => range.start < hint.end && range.end > hint.start))
+      return null;
+    const start = this.#toSource(range.start);
+    // Several displayed spaces can represent a single source tab.
+    const end = Math.min(value.length, Math.max(start + 1, this.#toSource(range.end)));
+    return end > start ? { start, end } : null;
+  }
+
   #layout(point?: { x: number; y: number }, canvas?: SkiaCanvas, color?: InputColor) {
     const view = this.apply({ type: "read" });
     const source = view.state.text;

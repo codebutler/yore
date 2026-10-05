@@ -129,7 +129,7 @@ interface AudioMsg {
   channels: Float32Array<ArrayBuffer>[];
 }
 interface TextMsg {
-  type: "scrap-put" | "err" | "log";
+  type: "scrap-put" | "err" | "log" | "stderr";
   text: string;
 }
 interface PlainMsg {
@@ -509,6 +509,7 @@ export function createExecutorDriver(
     // localStorage["yore.executor.netDebug"]="1" → the MacTCP `.IPP` driver
     // narrates every socket call it services ([mactcp] lines, #711).
     if (debugFlag("yore.executor.netDebug")) env.YORE_MACTCP_DEBUG = "1";
+    if (debugFlag("yore.executor.rootlessDebug")) env.YORE_VIDEO_DEBUG = "1";
     // localStorage["yore.executor.netSelfTest"]="<host>:<port>:<msg>" → the
     // in-engine MacTCP boot self-test (#711). Test harness only.
     const selftest = readLocalStorage("yore.executor.netSelfTest");
@@ -634,6 +635,9 @@ export function createExecutorDriver(
             break;
           case "log":
             console.log("[executor]", m.text);
+            break;
+          case "stderr":
+            console.warn("[executor]", m.text);
             break;
         }
       };

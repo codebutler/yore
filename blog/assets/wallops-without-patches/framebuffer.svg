@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="300" viewBox="0 0 900 300" role="img" aria-labelledby="title desc">
+<title id="title">A framebuffer resize must update every screen drawing port</title>
+<desc id="desc">Before the repair, a port still points to the freed framebuffer. After the repair, it points to the new allocation, and offscreen ports retain their own buffers.</desc>
+<rect width="900" height="300" rx="12" fill="#101c2d"/>
+<g font-family="monospace" font-size="18" fill="#eaf2ff">
+<text x="30" y="38">The screen moved. Its drawing ports must move with it.</text>
+<rect x="30" y="75" width="210" height="65" rx="6" fill="#24344a"/><text x="57" y="114">Mac screen port</text>
+<rect x="550" y="75" width="310" height="65" rx="6" fill="#542f3c"/><text x="570" y="114">Old framebuffer: freed</text>
+<rect x="550" y="180" width="310" height="65" rx="6" fill="#205248"/><text x="570" y="220">New framebuffer: live</text>
+<path d="M240 105 H533 M522 98 L534 105 L522 112" stroke="#f2929c" fill="none" stroke-width="3" stroke-dasharray="7 5"/>
+<text x="290" y="92" fill="#f2929c">stale baseAddr</text>
+<path d="M240 123 C370 123 365 212 533 212 M522 205 L534 212 L522 219" stroke="#8de3bd" fill="none" stroke-width="3"/>
+<text x="300" y="242" fill="#8de3bd">retarget baseAddr + stride + bounds</text>
+<text x="30" y="281" font-size="15" fill="#b6c8dd">Offscreen ports keep their existing buffers and bounds.</text>
+</g></svg>

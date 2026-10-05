@@ -1,0 +1,38 @@
+scripts/native/desktop.ts
+  s_a6fa0e0a38c9d4::t_53ff53ce03adda 420
+sdk/platform/native/skia/ffi.ts
+  s_a6fa0e0a38c9d4::t_53ff53ce03adda 183,326,751-753
+sdk/platform/native/skia/ffi.test.ts
+  s_a6fa0e0a38c9d4::t_0963bf6edb0609 263-306,309-315
+  s_a6fa0e0a38c9d4::t_27b21c61a0cb30 307-308
+scripts/native/build-skia-ffi.mjs
+  s_c1201527e7ff56::t_698af782fa7d60 35,63
+sdk/platform/native/skia/abi.h
+  s_c1201527e7ff56::t_03fe0f85721bce 294
+sdk/platform/native/skia/fonts.mm
+  s_c1201527e7ff56::t_2ef33a470de2a5 1-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d5ed4bcbd16b0f6f5f2947bd7644665d2d9f89a4",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c1201527e7ff56": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a10c7e-6ae5-72d1-877a-841220764c36",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

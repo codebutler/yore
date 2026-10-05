@@ -730,6 +730,47 @@ gpuTest(
       expect(editor.getSelection()).toEqual({ line: 1, col: 1 });
       if (process.env.YORE_TEXT_SCREENSHOT)
         await Bun.write(`${process.env.YORE_TEXT_SCREENSHOT}.worker-syntax.png`, await capture());
+      const resolveColor = syntaxSurface.colorFor!;
+      let syntaxColorLookups = 0;
+      syntaxSurface.colorFor = (color) => {
+        syntaxColorLookups++;
+        return resolveColor(color);
+      };
+      const hoverStart = performance.now();
+      for (let i = 0; i < 20; i++)
+        syntaxSurface.hover({
+          x: syntaxSurface.box.left + 200,
+          y: syntaxSurface.box.top + 15,
+        });
+      syntaxSurface.hover(null);
+      syntaxSurface.colorFor = resolveColor;
+      expect(syntaxColorLookups).toBeLessThan(100);
+      if (process.env.YORE_EDITOR_PROFILE)
+        console.log(
+          JSON.stringify({
+            operation: "unchanged-native-hover",
+            samples: 20,
+            elapsedMs: performance.now() - hoverStart,
+            syntaxColorLookups,
+          }),
+        );
+      editor.highlights([{ line: 1, col: 1, endCol: 4, kind: "read" }]);
+      await tick();
+      const shape = spyOn(syntaxSurface.text, "editingLayout");
+      syntaxSurface.colorFor = (color) =>
+        "token" in color && color.token === "accent" && color.opacity === 0.12
+          ? syntaxSurface.kit.Color4f(1, 0, 0, 0.12)
+          : resolveColor(color);
+      try {
+        syntaxSurface.hover({ x: syntaxSurface.box.left + 200, y: syntaxSurface.box.top + 15 });
+        expect(shape).toHaveBeenCalledTimes(1);
+      } finally {
+        syntaxSurface.hover(null);
+        syntaxSurface.colorFor = resolveColor;
+        shape.mockRestore();
+      }
+      editor.highlights([]);
+      await tick();
       host.host.renderer.textInput({ type: "text", text: "// prefix\r\n" });
       const pendingSyntax = syntaxSurface.apply({ type: "read" });
       expect(pendingSyntax.syntaxPending).toBe(true);

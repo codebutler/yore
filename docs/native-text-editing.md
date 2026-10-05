@@ -1118,3 +1118,21 @@ complete aligned captures `/private/tmp/yore-viewport-end-{before,after}.png`
 were inspected. Native paragraph virtualization and remaining main-thread
 text-layout/selection costs are still open.
 All four gates pass: 6600 tests, 24 conditional skips, 115270 assertions.
+
+Native repeated layout now retains projected syntax ranges until either syntax
+or the document-to-presentation offset map changes. It resolves distinct theme
+colors instead of every range's color on each pointer sample, and the shape key
+uses that projection revision instead of serializing the whole document and
+range array. Both foreground and background colors invalidate the shape; a
+background-only palette regression is covered by the actual Metal fixture.
+For 20 unchanged hover samples on the 500-line fixture, color lookups fell from
+20,000 to 40; observed elapsed time fell from 26.4 ms to 1.6 ms. These timings
+are measurements, not a replacement for the unchanged test budgets. Native
+validation passes 130 assertions. The complete worker-syntax capture matches
+the earlier native fixture (caret, gutter, active row, input and syntax colors).
+This does not virtualize native paragraphs or remove first-shape costs.
+Lint, format and typecheck pass. The first full-suite run failed the existing
+Wren warm-versus-cold timing assertion (33.5 ms warm versus 30.3 ms cold).
+Its isolated recheck passed (9.8 ms versus 20.5 ms), and the full-suite recheck
+passed 6600 tests with 24 conditional skips and 115270 assertions. No budget,
+test condition or semantic-token implementation was changed for these reruns.

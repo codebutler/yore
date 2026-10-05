@@ -30,6 +30,10 @@ export class SkiaEditorSurface {
   #source = "";
   #hintKey = "";
   #hintRanges: TextRangeState[] = [];
+  #rangeSource: { syntax: readonly TextRangeState[]; offsets: readonly number[] } | null = null;
+  #projectedRanges: TextRangeState[] = [];
+  #rangeColors: ThemeColor[] = [];
+  #rangeRevision = 0;
   #color: InputColor | undefined;
   #searchTargets: { box: Rect; run: (x: number, y: number) => void }[] = [];
   #completionTargets: { box: Rect; index: number }[] = [];
@@ -315,28 +319,45 @@ export class SkiaEditorSurface {
     }
     if (color) this.#color = color;
     const width = Math.max(1, this.box.width - 12 - this.#gutter);
-    const ranges = view.syntax.flatMap((r) => {
-      const end = this.#offsets[r.end];
-      let start = this.#offsets[r.start];
-      const pieces: TextRangeState[] = [];
-      for (const hint of this.#hintRanges) {
-        if (hint.end <= start || hint.start >= end) continue;
-        if (hint.start > start) pieces.push({ ...r, start, end: hint.start });
-        start = hint.end;
-      }
-      if (end > start) pieces.push({ ...r, start, end });
-      return pieces;
-    });
-    ranges.push(...this.#hintRanges);
-    ranges.sort((a, b) => a.start - b.start);
-    const palette = ranges.map((r) => r.format.foreground && this.colorFor?.(r.format.foreground));
+    if (this.#rangeSource?.syntax !== view.syntax || this.#rangeSource.offsets !== this.#offsets) {
+      let hintIndex = 0;
+      const ranges = view.syntax.flatMap((r) => {
+        const end = this.#offsets[r.end];
+        let start = this.#offsets[r.start];
+        const pieces: TextRangeState[] = [];
+        while (hintIndex < this.#hintRanges.length && this.#hintRanges[hintIndex].end <= start)
+          hintIndex++;
+        for (
+          let i = hintIndex;
+          i < this.#hintRanges.length && this.#hintRanges[i].start < end;
+          i++
+        ) {
+          const hint = this.#hintRanges[i];
+          if (hint.start > start) pieces.push({ ...r, start, end: hint.start });
+          start = hint.end;
+        }
+        if (end > start) pieces.push({ ...r, start, end });
+        return pieces;
+      });
+      ranges.push(...this.#hintRanges);
+      ranges.sort((a, b) => a.start - b.start);
+      const colors = new Map<string, ThemeColor>();
+      for (const range of ranges)
+        for (const color of [range.format.foreground, range.format.background])
+          if (color) colors.set(JSON.stringify(color), color);
+      this.#projectedRanges = ranges;
+      this.#rangeColors = [...colors.values()];
+      this.#rangeSource = { syntax: view.syntax, offsets: this.#offsets };
+      this.#rangeRevision++;
+    }
+    const ranges = this.#projectedRanges;
+    const palette = this.#rangeColors.map((color) => this.colorFor?.(color));
     const key = JSON.stringify([
-      this.#rendered,
+      this.#rangeRevision,
       this.style,
       this.wrap,
       width,
       this.#color,
-      ranges,
       palette,
     ]);
     if (!this.#shaped || this.#shapeKey !== key) {

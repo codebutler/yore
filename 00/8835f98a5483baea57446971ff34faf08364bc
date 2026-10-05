@@ -1,0 +1,44 @@
+docs/terminal.md
+  s_0e7776ef26edf7::t_4afa7e5792e89b 1680-1698
+  s_0e7776ef26edf7::t_95325e12bcd50d 1673
+CLAUDE.md
+  s_0e7776ef26edf7::t_a6c09cc0b002e7 21-23
+scripts/e2e/terminal-scrollbars.js
+  s_0e7776ef26edf7::t_eeff6a9ee2eb24 5-9,12,92,131
+  s_0e7776ef26edf7::t_4464f84f52521a 1-4,10-11,13-33,35-38,43-48,68-91,93-101,127-130,132-133
+  s_0e7776ef26edf7::t_c980f31a0d77d4 62-65,105-108
+  s_0e7776ef26edf7::t_d911639caac6e7 34,39-42,49-52,109-122,125-126
+  s_0e7776ef26edf7::t_dd2bda71844bb5 53-61,66-67,102-104,123-124
+blog/2026-10-05-terminal-shared-scrollbars.md
+  s_0e7776ef26edf7::t_b311d81647d855 1-73
+sdk/platform/vendors/ghostty-terminal.ts
+  s_0e7776ef26edf7::t_2b4169acf2f18e 60,205-206,211,214,344,351,364,375-388,390-391,444,450-454,457-459
+  s_0e7776ef26edf7::t_8c9db811a42f8a 104-105,130,154
+  s_0e7776ef26edf7::t_d13e837d3305ca 343
+sdk/platform/vendors/term/scrollback-viewport.ts
+  s_0e7776ef26edf7::t_d61006cd398347 21
+  s_0e7776ef26edf7::t_2b4169acf2f18e 1-14,16-20,22-61
+  s_0e7776ef26edf7::t_dd2bda71844bb5 15
+vendor/ghostty/SOURCE.md
+  s_0e7776ef26edf7::t_83e380666344a6 11
+vendor/ghostty/build.sh
+  s_0e7776ef26edf7::t_c8fa4dc5e1e63d 5
+vendor/ghostty/ghostty.mjs
+  s_0e7776ef26edf7::t_4ecc81e41f3b9e 3,7,10-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "008835f98a5483baea57446971ff34faf08364bc",
+  "prompts": {},
+  "sessions": {
+    "s_0e7776ef26edf7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a10c1f-9709-73b1-944e-89964b4b6611",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

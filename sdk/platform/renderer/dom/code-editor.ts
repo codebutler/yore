@@ -1145,7 +1145,7 @@ export class CodeEditorSurface {
     const hitAt = (x: number, y: number) => {
       const key = `${x}:${y}`;
       let offset = geometry.hits.get(key);
-      if (offset === undefined) geometry.hits.set(key, (offset = this.#hit(x, y, true)));
+      if (offset === undefined) geometry.hits.set(key, (offset = this.#hit(x, y, true, caretAt)));
       return offset;
     };
     const visual = navigation
@@ -1244,7 +1244,13 @@ export class CodeEditorSurface {
     const box = this.#text.getBoundingClientRect();
     return new DOMRect(box.left + 14, box.top + 12, 1, 19.5);
   }
-  #hit(x: number, y: number, prepare = false): number {
+  #hit(
+    x: number,
+    y: number,
+    prepare = false,
+    caret: (offset: number, association?: -1 | 0 | 1) => DOMRect = (offset, association) =>
+      this.#caret(offset, association),
+  ): number {
     this.#atomicHit = false;
     const root = this.#text.getRootNode();
     const position = document.caretPositionFromPoint(x, y, {
@@ -1275,16 +1281,16 @@ export class CodeEditorSurface {
         high = value.length;
       while (low < high) {
         const middle = (low + high) >>> 1;
-        if (before(this.#caret(middle))) low = middle + 1;
+        if (before(caret(middle))) low = middle + 1;
         else high = middle;
       }
       return low;
     };
-    const row = this.#caret(lowerBound((rect) => rect.bottom < y));
+    const row = caret(lowerBound((rect) => rect.bottom < y));
     const middleY = row.top + row.height / 2;
     const start = lowerBound((rect) => rect.bottom < middleY);
     if (prepare && this.inputServices.preparePointer && !this.#view?.state.composing)
-      return this.#directionalHit(start, x, middleY).offset;
+      return this.#directionalHit(start, x, middleY, caret).offset;
     const end = lowerBound((rect) => rect.top <= middleY);
     let nearest = start,
       distance = Infinity;
@@ -1293,14 +1299,14 @@ export class CodeEditorSurface {
     }).segment(value.slice(start, end));
     for (const { index } of boundaries) {
       const offset = start + index;
-      const rect = this.#caret(offset);
+      const rect = caret(offset);
       const delta = Math.abs(rect.left - x);
       if (delta < distance) {
         nearest = offset;
         distance = delta;
       }
     }
-    const last = this.#caret(end);
+    const last = caret(end);
     if (last.top <= middleY && Math.abs(last.left - x) < distance) nearest = end;
     return nearest;
   }
@@ -1313,7 +1319,13 @@ export class CodeEditorSurface {
     return this.#directionalHit(offset, x, y);
   }
 
-  #directionalHit(offset: number, x: number, y: number) {
+  #directionalHit(
+    offset: number,
+    x: number,
+    y: number,
+    caret: (offset: number, association?: -1 | 0 | 1) => DOMRect = (offset, association) =>
+      this.#caret(offset, association),
+  ) {
     const view = this.#view!;
     const cached = this.#pointerRuns.find(
       (entry) =>
@@ -1346,17 +1358,11 @@ export class CodeEditorSurface {
         document: view.document,
         segments: this.#pointerSegmenter.segment(view.document),
       };
-    return editorPointerHit(
-      cached.runs,
-      x,
-      y,
-      (at, association) => this.#caret(at, association),
-      (at) => {
-        if (at === view.document.length) return [at];
-        const segment = this.#pointerSegments!.segments.containing(at);
-        return segment ? [segment.index, segment.index + segment.segment.length] : [at];
-      },
-    );
+    return editorPointerHit(cached.runs, x, y, caret, (at) => {
+      if (at === view.document.length) return [at];
+      const segment = this.#pointerSegments!.segments.containing(at);
+      return segment ? [segment.index, segment.index + segment.segment.length] : [at];
+    });
   }
   #projection() {
     const planePoints = this.#planePoints.map(({ x, y }) => ({

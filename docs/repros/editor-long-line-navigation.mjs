@@ -15,6 +15,7 @@ export async function probeEditorMultiCaretNavigation() {
     lines.join("\n"),
     starts,
     starts.map((start) => start + line.length),
+    2500,
   );
 }
 

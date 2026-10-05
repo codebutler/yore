@@ -3567,3 +3567,19 @@ selection sets match. This is command-model evidence, not physical key delivery,
 DOM geometry, CRLF normalization parity, or a claim that the entire keymap is
 covered. The unchanged legacy bundle is only a test oracle; production keeps
 the shared TypeScript editing owner.
+
+## Reuse caret geometry inside keyboard hit tests
+
+The per-command caret cache now reaches the internal row search and directional
+hit tester, which previously reread the same insertion rectangles. Its existing
+document/render/scroll/resize/projection invalidation remains unchanged; pointer
+input outside that command still uses uncached geometry. The 40-caret mixed-script
+fixture fell from 3,675 warm Range reads to 1,607, and 10,000-character End from
+86 to 52. Five baseline timings were 80.75/47.58/47.41/48.66/48.43 ms; five changed
+timings were 64.15/42.66/45.48/36.66/39.55 ms. These are local samples, not a
+universal latency guarantee. Pending-resize results still match fresh geometry
+(22, 287, 552). The multicursor diagnostic now enforces at most 2,500 reads.
+
+A bounded shared bidi-run cache was tested and discarded: it reduced 40 worker
+requests to one but did not improve measured latency. No such cache remains in
+production. The retained change reuses already-owned per-command measurements.

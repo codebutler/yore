@@ -528,3 +528,12 @@ carets. An exploratory comparison at every UTF-16 offset found a difference
 inside a surrogate pair, where neither engine preserved valid text. The durable
 comparison uses valid grapheme boundaries and records its limits rather than
 changing correct behavior to match an invalid caret fixture.
+
+
+Counting worker requests suggested the wrong optimization: caching repeated
+bidi lines reduced forty messages to one but was slower in the A/B samples.
+The useful reuse was closer to the DOM. Keyboard navigation already owned a
+validated caret cache, but its internal hit tester bypassed it. Passing that
+cache through row search and directional hit testing cut the forty-caret
+fixture's geometry reads from 3,675 to 1,607. Resize invalidation still agrees
+with a fresh layout. The worker-cache prototype was removed.

@@ -6,6 +6,7 @@ import type {
   TerminalKey,
   TerminalMark,
   TerminalNotification,
+  TerminalSearchResult,
   TerminalSurfaceAction,
   TerminalSurfaceSize,
   TerminalSurfaceState,
@@ -84,6 +85,15 @@ export class TerminalSurface extends Widget {
   scrollToLine(line: number): this {
     this.#command({ type: "scroll-to-line", line });
     return this;
+  }
+
+  search(query: string, direction: -1 | 0 | 1 = 0): this {
+    this.#command({ type: "search", query, direction });
+    return this;
+  }
+
+  onSearchChange(handler: (result: TerminalSearchResult) => void): this {
+    return this.onTerminalSearchEvent((event) => handler(event.result));
   }
 
   onData(handler: (bytes: Uint8Array) => void): this {

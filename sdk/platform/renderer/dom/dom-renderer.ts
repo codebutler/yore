@@ -3565,6 +3565,9 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     const state = snapshot.state.content.terminalSurface;
     if (!state) throw new Error("retained terminal surface requires initial state");
     const events: TerminalSurfaceEvents = {
+      onSearch: (result) => {
+        tree.events({ type: "terminal-search", id: attachment.id, result });
+      },
       onData: (bytes) => {
         tree.events({ type: "terminal-data", id: attachment.id, bytes });
       },

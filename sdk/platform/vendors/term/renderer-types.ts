@@ -14,6 +14,8 @@
 
 import type { KeySample } from "../../renderer/dom/dom.ts";
 
+import type { TerminalSearchResult } from "../../renderer/terminal-surface-contract.ts";
+
 export interface PromptMark {
   line: number;
   exit?: number;
@@ -42,5 +44,7 @@ export interface TerminalRenderer {
   viewport(): { top: number; rows: number; cellHeight: number };
   onViewportChange(cb: () => void): () => void;
   scrollToAbsLine(line: number): void;
+  search(query: string, direction: -1 | 0 | 1): void;
+  onSearchChange(cb: (result: TerminalSearchResult) => void): () => void;
   dispose(): void;
 }

@@ -27,6 +27,8 @@ import { providerById, rendererLabel, tabGlyph, type RendererKind } from "./term
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import type { TerminalStore, TerminalTab } from "./store.ts";
 
+import { createTerminalFind } from "./find.ts";
+
 const enc = new TextEncoder();
 
 // Refit tracing, off unless asked for: localStorage["yore.terminal.fitDebug"]="1".
@@ -118,6 +120,7 @@ interface TabHeavy {
   screen: Box;
   gutter: Box;
   error: Label;
+  find: ReturnType<typeof createTerminalFind>;
   cwd?: string;
   tab: TerminalTab;
   handleKey: (key: TerminalKey) => boolean;
@@ -152,13 +155,20 @@ export function createTerminalDriver(
     if (!rec) return;
     store.activeId.set(id);
     rec.terminal.fit();
-    rec.terminal.focusTerminal();
+    if (rec.find.isOpen()) rec.find.focus();
+    else rec.terminal.focusTerminal();
   }
   tabs.onActivate(activate);
 
   function focusActive(): void {
     const id = store.activeId.get();
-    if (id) heavy.get(id)?.terminal.focusTerminal();
+    const rec = id ? heavy.get(id) : undefined;
+    if (rec?.find.isOpen()) rec.find.focus();
+    else rec?.terminal.focusTerminal();
+  }
+
+  function openFind(): void {
+    heavy.get(store.activeId.get() ?? "")?.find.open();
   }
 
   function cycle(dir: number): void {
@@ -241,6 +251,20 @@ export function createTerminalDriver(
   function handleKey(key: TerminalKey): boolean {
     if (key.kind !== "down") return true;
     const mod = key.meta || (key.ctrl && key.shift);
+    if (mod && key.code === "KeyF") {
+      openFind();
+      return false;
+    }
+    const active = heavy.get(store.activeId.get() ?? "");
+    if (key.code === "F3") {
+      if (!active?.find.isOpen()) openFind();
+      else active.find.step(key.shift ? -1 : 1);
+      return false;
+    }
+    if (key.code === "Escape" && active?.find.isOpen()) {
+      active.find.close();
+      return false;
+    }
     if (mod && key.code === "KeyT") {
       void newTab({ shell: activeShell(), cwd: activeCwd() });
       return false;
@@ -342,7 +366,7 @@ export function createTerminalDriver(
     if (rec.closed) return;
     if (rec.session) {
       rec.session.resize(size.cols, size.rows);
-      if (rec.isActive()) rec.terminal.focusTerminal();
+      if (rec.isActive() && !rec.find.isOpen()) rec.terminal.focusTerminal();
       return;
     }
     if (rec.opening) return;
@@ -366,7 +390,7 @@ export function createTerminalDriver(
       rec.session = session;
       session.onData((bytes) => rec.terminal.write(bytes));
       rec.terminal.fit();
-      if (rec.isActive()) rec.terminal.focusTerminal();
+      if (rec.isActive() && !rec.find.isOpen()) rec.terminal.focusTerminal();
     } catch (error) {
       const message = (error as { message?: unknown } | null)?.message ?? error;
       rec.terminal.write(enc.encode(`\r\n\x1b[31mterminal: ${message}\x1b[0m\r\n`));
@@ -411,6 +435,8 @@ export function createTerminalDriver(
       .child(terminal)
       .child(gutter)
       .child(error);
+    const find = createTerminalFind(terminal, gutter);
+    screen.child(find.panel);
     const tab: TerminalTab = {
       id,
       n,
@@ -428,6 +454,7 @@ export function createTerminalDriver(
       screen,
       gutter,
       error,
+      find,
       tab,
       handleKey: () => true,
       isActive: () => false,

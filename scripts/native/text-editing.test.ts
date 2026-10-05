@@ -626,6 +626,16 @@ gpuTest(
       lineKey("Tab", modifiers);
       await tick();
       expect(host.host.renderer.tree(win.frameId()).focus).toBe(editor.id);
+      editor.doc("<b>one</b>\r\n<p>two</p>").language("html").setSelection({ line: 1, col: 1 });
+      await tick();
+      lineKey("/");
+      expect(editor.getValue()).toBe("<!-- <b>one</b> -->\r\n<p>two</p>");
+      if (process.env.YORE_TEXT_SCREENSHOT)
+        await Bun.write(`${process.env.YORE_TEXT_SCREENSHOT}.comments.png`, await capture());
+      editor.undo();
+      expect(editor.getValue()).toBe("<b>one</b>\r\n<p>two</p>");
+      editor.doc(beforeTab).language("wren").setSelection({ line: 2, col: 4 });
+      await tick();
       expect(lineKey("Backspace").nativeDefault).toBe("suppress");
       expect(editor.getValue()).toBe("first\r\nond\r\nthird");
       editor.undo();

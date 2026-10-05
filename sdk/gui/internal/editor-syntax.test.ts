@@ -1,6 +1,20 @@
 import { expect, test } from "bun:test";
 import { EditorSyntax } from "./editor-syntax.ts";
 
+test("comment language regions survive worker snapshots and end at host boundaries", () => {
+  const source = "<script>\nconst n=1\n</script><style>a{color:red}</style><?wren var n=1 ?>";
+  const parsed = new EditorSyntax();
+  const received = new EditorSyntax();
+  received.accept(source, "html", structuredClone(parsed.snapshot(source, "html")));
+  for (const syntax of [parsed, received]) {
+    expect(syntax.commentAt(source, "html", 0)).toBe("html");
+    expect(syntax.commentAt(source, "html", source.indexOf("const"))).toBe("slash");
+    expect(syntax.commentAt(source, "html", source.indexOf("</script>"))).toBe("html");
+    expect(syntax.commentAt(source, "html", source.indexOf("color"))).toBe("block");
+    expect(syntax.commentAt(source, "html", source.indexOf("var"))).toBe("slash");
+  }
+});
+
 test("JSON syntax ranges preserve UTF-16 source positions through incremental changes", () => {
   const syntax = new EditorSyntax();
   const source = '{\r\n\t"emoji": "😀", "n": 123\r\n}';

@@ -1,6 +1,7 @@
 import { editorKey, editorPrimaryModifier } from "../../platform/renderer/editor-key.ts";
 import { selectEditorOccurrences } from "./editor-occurrences.ts";
 import { editorLineOperation } from "./editor-line-operations.ts";
+import { editorCommentEdits } from "./editor-comments.ts";
 import { editorColumn, editorRectangle } from "./editor-rectangle.ts";
 import {
   beginEditingProtocol,
@@ -968,6 +969,57 @@ export class TextEditingSession {
             if (index === this.#buffer.primarySelection) primary = ranges.length - 1;
           });
           this.#buffer.select(ranges, primary);
+          this.#preferredColumn = null;
+          this.#preferredVisualX = null;
+        } else if (
+          constraints.code &&
+          ((primary && key === "/") || (m.alt && m.shift && !m.ctrl && !m.meta && lower === "a"))
+        ) {
+          if (readOnly) {
+            handled = false;
+            break;
+          }
+          const edits = editorCommentEdits(
+            this.#document,
+            this.#buffer.selections,
+            key === "/",
+            (offset) =>
+              this.#syntax.commentAt(
+                this.#document,
+                constraints.codeState?.language ?? null,
+                offset,
+              ),
+          );
+          if (edits?.length) {
+            // Line-comment insertion keeps a caret at the indentation edge
+            // after the new prefix, so subsequent typing stays commented.
+            const linePrefixes = edits.every(
+              (edit) => edit.from === edit.to && edit.text === "// ",
+            );
+            const map = (offset: number) => {
+              let low = 0,
+                high = edits.length;
+              while (low < high) {
+                const middle = (low + high) >>> 1;
+                if (edits[middle].from <= offset) low = middle + 1;
+                else high = middle;
+              }
+              return offset + low * 3;
+            };
+            this.#buffer.edit(
+              edits,
+              "Toggle comment",
+              linePrefixes
+                ? {
+                    ranges: this.#buffer.selections.map((range) => ({
+                      anchor: map(range.anchor),
+                      focus: map(range.focus),
+                    })),
+                    primary: this.#buffer.primarySelection,
+                  }
+                : undefined,
+            );
+          } else handled = false;
           this.#preferredColumn = null;
           this.#preferredVisualX = null;
         } else if (primary && lower === "a") this.#select(0, this.#document.length);

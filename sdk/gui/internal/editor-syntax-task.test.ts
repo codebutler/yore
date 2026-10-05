@@ -34,7 +34,9 @@ const controlledWorker = () => {
   const respond = (index: number) =>
     worker.onmessage?.call(
       worker as unknown as Worker,
-      { data: { id: sent[index].id, result: { ranges: [], literals: [] } } } as MessageEvent,
+      {
+        data: { id: sent[index].id, result: { ranges: [], literals: [], comments: [] } },
+      } as MessageEvent,
     );
   return { worker, sent, respond, spawn: () => worker as unknown as Worker };
 };
@@ -52,7 +54,7 @@ test("rapid edits retain only the running parse and the latest queued request", 
   expect(sent.map((request) => request.document)).toEqual(["first", "third"]);
   respond(0); // A duplicate/stale response cannot finish the newer request.
   respond(1);
-  expect(await third).toEqual({ ranges: [], literals: [] });
+  expect(await third).toEqual({ ranges: [], literals: [], comments: [] });
   await task.dispose();
 });
 
@@ -67,7 +69,7 @@ test("worker death preserves failure identity and the next request creates a fre
   expect(await pending).toBe(failure);
   const next = task.run("recovered", "json");
   second.respond(0);
-  expect(await next).toEqual({ ranges: [], literals: [] });
+  expect(await next).toEqual({ ranges: [], literals: [], comments: [] });
   expect(starts).toBe(2);
   await task.dispose();
 });

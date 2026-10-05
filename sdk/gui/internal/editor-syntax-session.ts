@@ -113,6 +113,12 @@ export class EditorSyntaxSession {
     return language === "wren" ? (this.#lexical.literalAt(text, offset) ?? true) : true;
   }
 
+  commentAt(text: string, language: CodeEditorLanguage, offset: number) {
+    if (language === "wren") return "slash" as const;
+    this.ranges(text, language);
+    return this.pending ? null : this.#syntax.commentAt(text, language, offset);
+  }
+
   brackets(text: string, language: CodeEditorLanguage, offset: number) {
     this.ranges(text, language);
     return this.pending ? [] : this.#syntax.brackets(text, language, offset);

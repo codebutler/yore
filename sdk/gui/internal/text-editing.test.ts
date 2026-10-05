@@ -7,6 +7,90 @@ import { CodeEditor } from "./widgets/code-editor.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
 
+test("comment shortcuts preserve CRLF, multiple selections and atomic undo", () => {
+  const source = "  one\r\n    two\r\nthree";
+  const session = new TextEditingSession(source);
+  const codeState = new CodeEditor().language("wren").state.content.codeEditor!;
+  const apply = (input: EditingInput) => session.apply({ input }, false, { code: true, codeState });
+  const selected = [
+    { anchor: 0, focus: 14 },
+    { anchor: 19, focus: 19 },
+  ];
+  apply({ type: "select-ranges", ranges: selected, primary: 1 });
+  const toggle: EditingInput = {
+    type: "key",
+    key: "/",
+    modifiers: { ...modifiers, meta: true },
+    platform: "mac",
+  };
+  expect(apply(toggle).document).toBe("  // one\r\n  //   two\r\n// three");
+  expect(apply(toggle).document).toBe(source);
+  apply({ type: "command", action: { type: "undo" } });
+  const restored = apply({ type: "command", action: { type: "undo" } });
+  expect(restored.document).toBe(source);
+  expect(restored.selections).toEqual(selected);
+  session.dispose();
+});
+
+test("block comment commands use HTML, Markdown and nested script/style delimiters", () => {
+  for (const [source, language, from, to, expected] of [
+    ["  <b>one</b>\r\n<p>two</p>", "html", 0, 12, "  <!-- <b>one</b> -->\r\n<p>two</p>"],
+    ["# Heading", "markdown", 0, 0, "<!-- # Heading -->"],
+    ["<script>\nconst x = 1\n</script>", "html", 9, 9, "<script>\n// const x = 1\n</script>"],
+    [
+      "<style>\na { color: red }\n</style>",
+      "html",
+      8,
+      8,
+      "<style>\n/* a { color: red } */\n</style>",
+    ],
+  ] as const) {
+    const session = new TextEditingSession(source);
+    const codeState = new CodeEditor().language(language).state.content.codeEditor!;
+    const apply = (input: EditingInput) =>
+      session.apply({ input }, false, { code: true, codeState });
+    apply({ type: "select", anchor: from, focus: to });
+    const toggle: EditingInput = {
+      type: "key",
+      key: "/",
+      modifiers: { ...modifiers, ctrl: true },
+      platform: "other",
+    };
+    expect(apply(toggle).document).toBe(expected);
+    if (source.includes("const x"))
+      expect(apply({ type: "read" }).state.selection).toEqual({ anchor: 12, focus: 12 });
+    expect(apply(toggle).document).toBe(source);
+    session.dispose();
+  }
+});
+
+test("selected block comments round trip and unsupported/read-only sources stay unchanged", () => {
+  const session = new TextEditingSession("hello world");
+  const codeState = new CodeEditor().language("wren").state.content.codeEditor!;
+  const apply = (input: EditingInput, readOnly = false) =>
+    session.apply({ input }, readOnly, { code: true, codeState });
+  apply({ type: "select", anchor: 5, focus: 0 });
+  const block: EditingInput = {
+    type: "key",
+    key: "A",
+    modifiers: { ...modifiers, alt: true, shift: true },
+  };
+  expect(apply(block).document).toBe("/* hello */ world");
+  expect(apply(block).document).toBe("hello world");
+  expect(apply(block, true).document).toBe("hello world");
+  session.dispose();
+  for (const language of [null, "json"] as const) {
+    const plain = new TextEditingSession("{}");
+    const result = plain.apply({ input: block }, false, {
+      code: true,
+      codeState: new CodeEditor().language(language).state.content.codeEditor!,
+    });
+    expect(result.handled).toBe(false);
+    expect(result.document).toBe("{}");
+    plain.dispose();
+  }
+});
+
 test("diagnostics and debugger details coexist without redirecting the debugger link", () => {
   const session = new TextEditingSession("value");
   const codeState = new CodeEditor()

@@ -1156,3 +1156,35 @@ and `/private/tmp/yore-focus-escape.png.focus.png` were inspected. Lint, format,
 typecheck and the full suite pass (6600 tests, 24 conditional skips, 115271
 assertions). Persistent Tab-focus toggling and other remaining keymap commands
 are still open; Escape-then-Tab now has host integration evidence.
+
+Comment shortcuts now execute as shared buffer transactions: Mod-/ toggles
+comments by line, and Shift-Alt-A toggles a selected block. Wren supports `//`
+and `/* */`; HTML/Markdown use `<!-- -->`, embedded JavaScript uses slash
+comments, and embedded CSS uses block comments. JSON/plain text have no comment
+syntax. Language regions travel in the retained syntax-worker snapshot, so
+native needs no separate parser or language rules. While a large mixed-language
+parse is pending, commands requiring those regions are still unavailable;
+queuing them safely remains open. Wren needs no nested-language lookup.
+
+Tests cover multiple and reverse selections, common indentation, blank lines,
+duplicate block selections, empty comments, read-only input, region boundaries,
+worker snapshot restoration and exact CRLF undo. A selection ending at the next
+line start never inserts between CR and LF. Line-comment insertion explicitly
+maps the caret after the new prefix, matching the reference's column 4 for
+`// const x=1`. An argument spread over all selected lines was removed to avoid
+engine argument-count limits; selection mapping uses binary lookup over the
+sorted prefix edits.
+
+Browser keyboard verification produced the same HTML comment text and embedded
+JavaScript caret as the known-good revision. The replacement retains CRLF where
+the reference normalizes it. Complete before/after captures
+`/private/tmp/yore-comments-{before,after}.png` and
+`/private/tmp/yore-comments-line-{before,after}.png` were inspected, as was the
+actual Metal capture `/private/tmp/yore-comments-native.png.comments.png`.
+Native validation passes 138 assertions using synthetic broker keys, not
+physical HID input. The broader structural-keymap and pending-parse work remain
+open.
+All four gates pass: 6608 tests, 24 conditional skips, 115312 assertions. One
+earlier full run hit the unchanged Wren warm-versus-cold assertion (28.3 ms
+versus 26.1 ms); the isolated recheck passed (11.9 ms versus 21.5 ms), followed
+by the passing full recheck. No timing budget or skip condition was changed.

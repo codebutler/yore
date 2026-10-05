@@ -13,10 +13,12 @@ import {
 } from "../../../vendor/editor-language/editor-language.mjs";
 import type { CodeEditorLanguage } from "../../platform/renderer/code-editor-contract.ts";
 import type { TextRangeState, TextRangeFormat } from "../../platform/renderer/types.ts";
+import type { EditorCommentKind, EditorCommentRegion } from "./editor-comments.ts";
 
 export interface EditorSyntaxSnapshot {
   readonly ranges: readonly TextRangeState[];
   readonly literals: readonly { readonly start: number; readonly end: number }[];
+  readonly comments: readonly EditorCommentRegion[];
 }
 
 const html = htmlParser.configure({
@@ -118,10 +120,11 @@ export class EditorSyntax {
   #tree: ReturnType<typeof jsonParser.parse> | null = null;
   #ranges: readonly TextRangeState[] = [];
   #literals: { start: number; end: number }[] = [];
+  #comments: readonly EditorCommentRegion[] = [];
 
   snapshot(text: string, language: CodeEditorLanguage): EditorSyntaxSnapshot {
     const ranges = this.ranges(text, language);
-    return { ranges, literals: this.#literals };
+    return { ranges, literals: this.#literals, comments: this.#comments };
   }
 
   accept(text: string, language: CodeEditorLanguage, snapshot: EditorSyntaxSnapshot): void {
@@ -130,6 +133,21 @@ export class EditorSyntax {
     this.#tree = null;
     this.#ranges = snapshot.ranges;
     this.#literals = [...snapshot.literals];
+    this.#comments = snapshot.comments;
+  }
+
+  commentAt(text: string, language: CodeEditorLanguage, offset: number): EditorCommentKind | null {
+    this.ranges(text, language);
+    let kind: EditorCommentKind | null =
+      language === "wren"
+        ? "slash"
+        : language === "html" || language === "markdown"
+          ? "html"
+          : null;
+    for (const region of this.#comments)
+      if (region.start <= offset && (offset < region.end || region.end === text.length))
+        kind = region.kind;
+    return kind;
   }
 
   literalAt(text: string, language: CodeEditorLanguage, offset: number): boolean {
@@ -210,6 +228,23 @@ export class EditorSyntax {
       ]);
     }
     this.#tree = parser?.parse(text, fragments) ?? null;
+    const comments: EditorCommentRegion[] = [];
+    this.#tree?.iterate({
+      enter(node) {
+        const kind =
+          node.name === "Script"
+            ? "slash"
+            : node.name === "StyleSheet"
+              ? "block"
+              : ["ProcessingInst", "ProcessingInstruction", "ProcessingInstructionBlock"].includes(
+                    node.name,
+                  )
+                ? "slash"
+                : null;
+        if (kind) comments.push({ start: node.from, end: node.to, kind });
+      },
+    });
+    this.#comments = comments;
     const ranges: TextRangeState[] = language === "wren" ? wren(text) : [];
     this.#literals = ranges.filter(
       (range) => range.format === formats.comment || range.format === formats.string,

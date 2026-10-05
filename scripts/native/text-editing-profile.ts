@@ -74,7 +74,7 @@ try {
     mount.dispose();
   }
 } finally {
-  host.dispose();
+  await host.dispose();
   await host.host.environment.retirement.settled();
 }
 if (host.native.resources !== 0) throw new Error("Native layout profile retained resources");

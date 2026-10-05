@@ -2568,3 +2568,53 @@ were explicitly enabled separately with the rebuilt FFI library (374 assertions,
 no skips). Shared paragraph/admission tests: 22 pass, 21,217 assertions. This
 layer changes no editor presentation yet; no new screenshot or physical-input
 acceptance is claimed.
+
+### Asynchronous paragraph-cache preparation
+
+`SkiaEditorParagraphs` now accepts an optional background shape factory and
+provides `prepareAsync` plus awaited `settled` retirement. Repeated requests for
+one block share a job. Successful document replacement aborts the old generation;
+a late result is disposed instead of publishing stale metrics. Disposal cancels
+queued work and awaits admitted work through the existing retirement service.
+Cancellation reasons are distinguished by exact owner identity; unrelated
+failures, including `undefined`, remain failures. A synchronous geometry request
+that wins the race retains its owner and retires the duplicate background shape.
+Wrapped preparation preserves the existing block/local-y viewport anchor.
+
+Shared paragraph/cache tests: 32 pass, 21,448 assertions. Explicit native tests:
+6 pass, 380 assertions, including replacement during actual native shaping,
+exact current caret geometry and zero resources after awaited cache retirement.
+This is the cache layer: the editor surface still invokes synchronous preparation,
+and non-lazy paragraph updates still require surface-policy integration. It does
+not yet remove the measured interactive long-line stall.
+
+Configured lint, formatting and typechecking pass. Initial full suite: 6,730
+pass / 39 conditional skips / 1 failure, solely the existing Wren all-module
+worker startup budget (123.8 ms versus unchanged 100 ms). Its isolated rerun
+passes at 67.2 ms; no budget, timing assertion, code or CI mode changed. Full
+rerun remains pending at this evidence entry.
+
+The cache-layer full rerun passed unchanged: 6,731 pass / 39 conditional skips /
+0 fail. The initial Wren timing failure remains recorded above.
+
+### Native renderer waits for background text retirement
+
+`SkiaText` exposes native async capability and a lifetime-only `layoutsSettled`
+barrier. Requesting surfaces retain ownership of results and failures; disposal
+rejects before releasing fonts if requests remain outstanding. Native renderer
+cleanup now returns a shared in-flight promise, immediately retires the host,
+awaits environment retirement and text requests, then releases fonts and the FFI
+owner. Existing native renderer callers now await that promise, including rollback.
+
+Native paragraph tests: 7 pass / 386 assertions. Existing Metal editor/layout/AX
+suite: 4 pass / 2,942 assertions. A separate real-native close-during-layout test
+passes 5 assertions: immediate UI retirement, shared concurrent-close promise,
+result retirement before completion, zero resources. Its initial fixture used an
+unregistered `code` font role; corrected to the host's actual `mono` role without
+changing acceptance assertions. These are synthetic native operations, not physical
+HID or IME acceptance. Configured lint, formatting and typechecking pass; full
+suite for the combined changes is running.
+
+Combined-change full suite passed: 6,731 pass / 40 conditional skips / 0 fail,
+148,638 assertions. All four gates pass. Explicit native tests above cover the
+conditional paragraph jobs and native editor teardown; no budgets were changed.

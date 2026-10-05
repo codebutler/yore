@@ -201,8 +201,8 @@ gpuTest(
       mount.dispose();
       expect(nativeControlBounds(host.host, "host-test-root")).toBeNull();
     } finally {
-      host.dispose();
-      host.dispose();
+      await host.dispose();
+      await host.dispose();
     }
     expect(host.native.resources).toBe(0);
   },

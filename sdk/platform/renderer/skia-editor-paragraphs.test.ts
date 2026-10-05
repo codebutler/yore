@@ -390,3 +390,223 @@ test("eviction preserves disposal failure identity and does not retry the retire
   expect(live).toBe(0);
   expect(emptyDisposals).toBe(1);
 });
+
+function pendingShape() {
+  let resolve!: (shape: ReturnType<SkiaText["editingLayout"]>) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<ReturnType<SkiaText["editingLayout"]>>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}
+function asyncFixtureShape(height = 20, dispose = () => {}): ReturnType<SkiaText["editingLayout"]> {
+  return {
+    width: 100,
+    height,
+    getLineMetrics: noLineMetrics,
+    hitRange: noHitRange,
+    ranges: () => [],
+    caret: () => ({ left: 12, top: 0, width: 1, height: 20 }),
+    hit: () => 0,
+    draw: () => {},
+    dispose,
+  };
+}
+
+test("async viewport preparation coalesces shapes and publishes measured wrapped height", async () => {
+  const layout = new SkiaEditorParagraphs();
+  const pending = pendingShape();
+  let calls = 0;
+  let retired = 0;
+  layout.update(
+    "long line",
+    [],
+    "style",
+    () => asyncFixtureShape(),
+    true,
+    "wrapped",
+    async () => {
+      calls++;
+      return pending.promise;
+    },
+  );
+  const first = layout.prepareAsync(0, 100, [0]);
+  const second = layout.prepareAsync(0, 100, [0]);
+  expect(calls).toBe(1);
+  expect(layout.heightEstimated).toBe(true);
+  pending.resolve(
+    asyncFixtureShape(80, () => {
+      retired++;
+    }),
+  );
+  expect(await first).toBe(0);
+  expect(await second).toBe(0);
+  expect(layout.height).toBe(80);
+  expect(layout.heightEstimated).toBe(false);
+  expect(layout.caret(0).left).toBe(12);
+  await layout.settled();
+  layout.dispose();
+  expect(retired).toBe(1);
+});
+
+test("replacement cancels a generation and disposes its late result without publishing", async () => {
+  const layout = new SkiaEditorParagraphs();
+  const old = pendingShape(),
+    next = pendingShape();
+  let signal!: AbortSignal;
+  let retired = 0;
+  layout.update(
+    "old",
+    [],
+    "style",
+    () => asyncFixtureShape(),
+    true,
+    "wrapped",
+    async (_value, _ranges, abort) => {
+      signal = abort;
+      return old.promise;
+    },
+  );
+  const first = layout.prepareAsync(0, 100);
+  layout.update(
+    "new",
+    [],
+    "style",
+    () => asyncFixtureShape(),
+    true,
+    "wrapped",
+    () => next.promise,
+  );
+  expect(signal.aborted).toBe(true);
+  const second = layout.prepareAsync(0, 100);
+  old.resolve(
+    asyncFixtureShape(900, () => {
+      retired++;
+    }),
+  );
+  expect(await first).toBeNull();
+  expect(layout.height).toBe(20);
+  next.resolve(asyncFixtureShape(60));
+  expect(await second).toBe(0);
+  expect(layout.height).toBe(60);
+  expect(retired).toBe(1);
+  layout.dispose();
+  await layout.settled();
+});
+
+test("disposal waits for admitted jobs and preserves late cleanup failure identity", async () => {
+  const layout = new SkiaEditorParagraphs();
+  const pending = pendingShape();
+  const failure = { release: "failed" };
+  layout.update(
+    "old",
+    [],
+    "style",
+    () => asyncFixtureShape(),
+    true,
+    true,
+    () => pending.promise,
+  );
+  const work = layout.prepareAsync(0, 100);
+  layout.dispose();
+  let done = false;
+  const retirement = layout.settled().finally(() => {
+    done = true;
+  });
+  await Promise.resolve();
+  expect(done).toBe(false);
+  pending.resolve(
+    asyncFixtureShape(20, () => {
+      throw failure;
+    }),
+  );
+  expect(await work.catch((error) => error)).toBe(failure);
+  expect(await retirement.catch((error) => error)).toBe(failure);
+  expect(done).toBe(true);
+});
+
+test("native queued cancellation is expected retirement but unrelated failures remain exact", async () => {
+  for (const cancelled of [true, false]) {
+    const layout = new SkiaEditorParagraphs();
+    const pending = pendingShape();
+    let signal!: AbortSignal;
+    layout.update(
+      "old",
+      [],
+      "style",
+      () => asyncFixtureShape(),
+      true,
+      true,
+      async (_value, _ranges, abort) => {
+        signal = abort;
+        return pending.promise;
+      },
+    );
+    const work = layout.prepareAsync(0, 100);
+    layout.dispose();
+    pending.reject(cancelled ? signal.reason : undefined);
+    if (cancelled) {
+      expect(await work).toBeNull();
+      await layout.settled();
+    } else {
+      let rejected = false;
+      await work.catch((error) => {
+        rejected = true;
+        expect(error).toBeUndefined();
+      });
+      expect(rejected).toBe(true);
+      await expect(layout.settled()).rejects.toBeUndefined();
+    }
+  }
+});
+
+test("synchronous geometry wins a race without leaking the late async owner", async () => {
+  const layout = new SkiaEditorParagraphs();
+  const pending = pendingShape();
+  let lateRetired = 0,
+    publishedRetired = 0;
+  layout.update(
+    "text",
+    [],
+    "style",
+    (value) =>
+      asyncFixtureShape(20, () => {
+        if (value) publishedRetired++;
+      }),
+    true,
+    true,
+    () => pending.promise,
+  );
+  const work = layout.prepareAsync(0, 100);
+  expect(layout.caret(0).left).toBe(12);
+  pending.resolve(
+    asyncFixtureShape(20, () => {
+      lateRetired++;
+    }),
+  );
+  expect(await work).toBe(0);
+  expect(lateRetired).toBe(1);
+  expect(publishedRetired).toBe(0);
+  layout.dispose();
+  await layout.settled();
+  expect(publishedRetired).toBe(1);
+});
+
+test("async wrapped preparation preserves a block-local viewport through earlier height changes", async () => {
+  const layout = new SkiaEditorParagraphs();
+  const source = Array.from({ length: 300 }, (_, i) => `line ${i}`).join("\n");
+  layout.update(
+    source,
+    [],
+    "style",
+    () => asyncFixtureShape(),
+    true,
+    "wrapped",
+    async (value) => asyncFixtureShape(value.split("\n").length * 40),
+  );
+  const top = 128 * 20 + 7;
+  expect(await layout.prepareAsync(top, top + 50, [0])).toBe(128 * 40 + 7);
+  layout.dispose();
+  await layout.settled();
+});

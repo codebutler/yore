@@ -1290,7 +1290,7 @@ gpuTest(
       ).toBe(false);
       expect(host.host.renderer.textInput({ type: "text", text: "late" })).toBe(false);
     } finally {
-      host.dispose();
+      await host.dispose();
       await host.host.environment.retirement.settled();
     }
     expect(host.native.resources).toBe(0);

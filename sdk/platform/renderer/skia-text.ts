@@ -19,6 +19,7 @@ export class SkiaText {
   readonly #paragraph: SkiaParagraphText;
   readonly #fonts: NativeFontCollection;
   #disposed = false;
+  readonly #pendingLayouts = new Set<Promise<unknown>>();
 
   constructor(
     readonly kit: CanvasKit,
@@ -130,6 +131,30 @@ export class SkiaText {
     return this.#paragraph.editingLayout(...args);
   }
 
+  get asyncEditingLayout(): boolean {
+    return this.kit.ParagraphBuilder.runAsync !== undefined;
+  }
+
+  editingLayoutAsync(
+    ...args: Parameters<SkiaParagraphText["editingLayoutAsync"]>
+  ): ReturnType<SkiaParagraphText["editingLayoutAsync"]> {
+    if (this.#disposed) return Promise.reject(new Error("Text renderer is disposed"));
+    const operation = this.#paragraph.editingLayoutAsync(...args);
+    this.#pendingLayouts.add(operation);
+    // The requesting surface owns success/failure and result disposal. This
+    // service tracks only the lifetime barrier protecting its shared fonts.
+    void operation.then(
+      () => this.#pendingLayouts.delete(operation),
+      () => this.#pendingLayouts.delete(operation),
+    );
+    return operation;
+  }
+
+  /** Lifetime barrier only: each requesting surface owns operation failures. */
+  async layoutsSettled(): Promise<void> {
+    while (this.#pendingLayouts.size) await Promise.allSettled(this.#pendingLayouts);
+  }
+
   /** The index of the styled-text link under (x, y), relative to the text
    *  box's top-left, or null. */
   linkAt(
@@ -159,6 +184,8 @@ export class SkiaText {
 
   dispose(): void {
     if (this.#disposed) return;
+    if (this.#pendingLayouts.size)
+      throw new Error("Text layouts must be awaited before renderer disposal");
     this.#disposed = true;
     const errors: unknown[] = [];
     try {

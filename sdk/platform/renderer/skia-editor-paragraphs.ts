@@ -1,7 +1,13 @@
+import { AsyncRetirement } from "../async-retirement.ts";
 import type { SkiaText } from "./skia-text.ts";
 import type { TextRangeState } from "./types.ts";
 
 type Shape = ReturnType<SkiaText["editingLayout"]>;
+type AsyncShapeFactory = (
+  value: string,
+  ranges: readonly TextRangeState[],
+  signal: AbortSignal,
+) => Promise<Shape>;
 type RangeFrame = { left: number; top: number; width: number; height: number };
 function enclosingFrame(rects: readonly RangeFrame[]): RangeFrame | null {
   if (!rects.length) return null;
@@ -67,6 +73,11 @@ export class SkiaEditorParagraphs {
   #rowCursor = 0;
   #completeRows: readonly EditorVisualRow[] | null = null;
   #create: ((value: string, ranges: readonly TextRangeState[]) => Shape) | null = null;
+  #createAsync: AsyncShapeFactory | null = null;
+  #generation = new AbortController();
+  readonly #superseded = Object.freeze({ paragraphLayout: "superseded" });
+  #pending = new Map<string, Promise<Shape | null>>();
+  readonly #retirement = new AsyncRetirement();
   #uniform = false;
   #wrapped = false;
   revision = 0;
@@ -91,6 +102,7 @@ export class SkiaEditorParagraphs {
     // alignment; true additionally guarantees nowrap. The strut is measured
     // by create, not inferred from CSS.
     uniformLines: boolean | "wrapped" = false,
+    createAsync: AsyncShapeFactory | null = null,
   ): void {
     if (this.#disposed) throw new Error("Editing layout is disposed");
     const cache = new Map<string, Shape>();
@@ -199,6 +211,10 @@ export class SkiaEditorParagraphs {
     }
     const retained = new Set(cache.values());
     const obsolete = [...this.#cache.values()].filter((shape) => !retained.has(shape));
+    this.#generation.abort(this.#superseded);
+    this.#generation = new AbortController();
+    this.#pending = new Map();
+    this.#createAsync = createAsync;
     this.#create = create;
     this.#uniform = uniform;
     this.#wrapped = wrapped;
@@ -243,39 +259,124 @@ export class SkiaEditorParagraphs {
     let shape = this.#cache.get(block.key);
     if (!shape) {
       shape = this.#create!(block.text, block.ranges);
-      if (this.#uniform && Math.abs(shape.height - block.height) > 0.01) {
-        retireShapes(
-          [shape],
-          [new Error("Shaped editor block violates the measured fixed-strut height")],
-        );
-      }
-      this.#cache.set(block.key, shape);
-      this.width = Math.max(this.width, shape.width);
-      for (const candidate of this.#blocks)
-        if (candidate.key === block.key) candidate.width = shape.width;
-      if (this.#wrapped) {
-        let delta = 0;
-        for (const candidate of this.#blocks) {
-          candidate.top += delta;
-          if (candidate.key === block.key) {
-            delta += shape.height - candidate.height;
-            candidate.height = shape.height;
-            candidate.estimated = false;
-          }
-        }
-        this.height += delta;
-        if (delta !== 0) {
-          this.revision++;
-          this.#completeRows = null;
-        }
-      }
-      this.#trim();
+      this.#adopt(block, shape);
     } else {
       // Map insertion order is the access order, including geometry queries.
       this.#cache.delete(block.key);
       this.#cache.set(block.key, shape);
     }
     return shape;
+  }
+
+  #adopt(block: Block, shape: Shape): void {
+    if (this.#uniform && Math.abs(shape.height - block.height) > 0.01) {
+      retireShapes(
+        [shape],
+        [new Error("Shaped editor block violates the measured fixed-strut height")],
+      );
+    }
+    this.#cache.set(block.key, shape);
+    this.width = Math.max(this.width, shape.width);
+    for (const candidate of this.#blocks)
+      if (candidate.key === block.key) candidate.width = shape.width;
+    if (this.#wrapped) {
+      let delta = 0;
+      for (const candidate of this.#blocks) {
+        candidate.top += delta;
+        if (candidate.key === block.key) {
+          delta += shape.height - candidate.height;
+          candidate.height = shape.height;
+          candidate.estimated = false;
+        }
+      }
+      this.height += delta;
+      if (delta !== 0) {
+        this.revision++;
+        this.#completeRows = null;
+      }
+    }
+    this.#trim();
+  }
+
+  async #shapeAsync(block: Block): Promise<Shape | null> {
+    const cached = this.#cache.get(block.key);
+    if (cached) return this.#shape(block);
+    if (!this.#createAsync) return this.#shape(block);
+    const pending = this.#pending;
+    const existing = pending.get(block.key);
+    if (existing) return existing;
+    const generation = this.#generation;
+    const create = this.#createAsync;
+    const job = (async () => {
+      let shape: Shape;
+      try {
+        shape = await create(block.text, block.ranges, generation.signal);
+      } catch (error) {
+        if (generation.signal.aborted && error === this.#superseded) return null;
+        throw error;
+      }
+      if (this.#disposed || generation !== this.#generation || generation.signal.aborted) {
+        shape.dispose();
+        return null;
+      }
+      // A synchronous geometry request may have materialized this block while
+      // its background work ran. Keep the already-published owner exactly once.
+      const current = this.#cache.get(block.key);
+      if (current) {
+        shape.dispose();
+        return current;
+      }
+      this.#adopt(block, shape);
+      return shape;
+    })();
+    pending.set(block.key, job);
+    this.#retirement.own(
+      job
+        .then(() => {})
+        .finally(() => {
+          pending.delete(block.key);
+        }),
+    );
+    return job;
+  }
+
+  /** Await exact viewport/caret shapes; null means a newer document replaced it.
+   * Updates and disposal cancel queued work, but retirement still awaits jobs
+   * already admitted by the host. No pending result supplies guessed geometry. */
+  async prepareAsync(
+    top: number,
+    bottom: number,
+    offsets: readonly number[] = [],
+  ): Promise<number | null> {
+    if (this.#disposed || !this.#blocks.length) throw new Error("Editing layout is disposed");
+    const generation = this.#generation;
+    let low = 0,
+      high = this.#blocks.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (this.#blocks[middle].top <= top) low = middle + 1;
+      else high = middle;
+    }
+    const first = Math.max(0, low - 1);
+    const anchor = this.#blocks[first];
+    const localY = top - anchor.top,
+      height = bottom - top;
+    for (const offset of offsets) {
+      if (!(await this.#shapeAsync(this.#at(offset)))) return null;
+      if (generation !== this.#generation || generation.signal.aborted) return null;
+    }
+    for (let i = first; i < this.#blocks.length; i++) {
+      const block = this.#blocks[i];
+      if (block.top >= anchor.top + localY + height) break;
+      if (!(await this.#shapeAsync(block))) return null;
+      if (generation !== this.#generation || generation.signal.aborted) return null;
+    }
+    return anchor.top + localY;
+  }
+
+  /** Await after disposal before releasing host text/font resources. */
+  settled(): Promise<void> {
+    return this.#retirement.settled();
   }
 
   /** Materialize requested carets and the visible viewport, preserving the
@@ -584,6 +685,8 @@ export class SkiaEditorParagraphs {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    this.#generation.abort(this.#superseded);
+    this.#createAsync = null;
     const shapes = [...this.#cache.values()];
     this.#cache.clear();
     this.#blocks = [];

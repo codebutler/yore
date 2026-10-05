@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { SkiaEditorParagraphs } from "../../renderer/skia-editor-paragraphs.ts";
+import { SkiaText } from "../../renderer/skia-text.ts";
 import { SkiaParagraphText } from "../../renderer/skia-paragraph.ts";
 import { NativeFontCollection } from "../../renderer/native-font-collection.ts";
 import { singleFaceFontAssets } from "../../font-assets.ts";
@@ -293,6 +295,73 @@ nativeTest("shared async editing geometry matches native synchronous shaping", a
   } finally {
     text.dispose();
     fonts.dispose();
+    owner.dispose();
+  }
+  expect(owner.resources).toBe(0);
+});
+
+nativeTest(
+  "native editor cache retires superseded background layouts before host release",
+  async () => {
+    const owner = createNativeSkia(library!);
+    const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
+    const text = new SkiaParagraphText(owner.kit, fonts);
+    const blocks = new SkiaEditorParagraphs();
+    const style = { family: "ui", size: 16, lineHeight: 1.3, nowrap: true } as const;
+    const create = (value: string) => text.editingLayout(value, style, 400);
+    const background = (value: string, _ranges: readonly unknown[], signal: AbortSignal) =>
+      text.editingLayoutAsync(value, style, 400, undefined, null, null, signal);
+    try {
+      blocks.update("previous ".repeat(20000), [], "same style", create, true, true, background);
+      const obsolete = blocks.prepareAsync(0, 400, [0]);
+      blocks.update("current document", [], "same style", create, true, true, background);
+      const current = blocks.prepareAsync(0, 400, [3]);
+      expect(await obsolete).toBeNull();
+      expect(await current).toBe(0);
+      const baseline = create("current document");
+      try {
+        expect(blocks.caret(3)).toEqual(baseline.caret(3));
+        expect(blocks.width).toBe(baseline.width);
+      } finally {
+        baseline.dispose();
+      }
+      blocks.dispose();
+      await blocks.settled();
+      expect(text.resourceCount).toBe(0);
+    } finally {
+      blocks.dispose();
+      await blocks.settled();
+      text.dispose();
+      fonts.dispose();
+      owner.dispose();
+    }
+    expect(owner.resources).toBe(0);
+  },
+);
+
+nativeTest("text service requires awaited layouts before releasing shared fonts", async () => {
+  const owner = createNativeSkia(library!);
+  const text = new SkiaText(owner.kit, { ui: face });
+  try {
+    expect(text.asyncEditingLayout).toBe(true);
+    const pending = text.editingLayoutAsync(
+      "pending ".repeat(20000),
+      { family: "ui", size: 16 },
+      400,
+    );
+    expect(() => text.dispose()).toThrow("must be awaited");
+    const result = await pending;
+    await text.layoutsSettled();
+    result.dispose();
+    expect(text.resourceCount).toBe(1);
+    text.dispose();
+    expect(text.resourceCount).toBe(0);
+    await expect(text.editingLayoutAsync("late", { family: "ui", size: 16 }, 400)).rejects.toThrow(
+      "disposed",
+    );
+  } finally {
+    await text.layoutsSettled();
+    text.dispose();
     owner.dispose();
   }
   expect(owner.resources).toBe(0);

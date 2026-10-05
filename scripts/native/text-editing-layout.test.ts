@@ -154,9 +154,53 @@ for (const wrapped of [false, true])
           mount.dispose();
         }
       } finally {
-        host.dispose();
+        await host.dispose();
         await host.host.environment.retirement.settled();
       }
       expect(host.native.resources).toBe(0);
     },
   );
+
+gpuTest(
+  "native renderer close awaits an in-flight text layout and its owner retirement",
+  async () => {
+    const host = await createNativeRenderer({
+      library: process.env.YORE_SKIA_FFI_LIBRARY!,
+      repository: fileURLToPath(new URL("../../", import.meta.url)),
+      preferences: {
+        read: () => ({ palette: themePalette("light"), colorScheme: "light", reducedMotion: true }),
+        subscribe: () => () => {},
+      },
+      links: { open: () => {} },
+    });
+    try {
+      const editor = new CodeEditor().grow();
+      const win = new Window({ frame: { name: "Awaited Text", width: 400, height: 300 } })
+        .flexCol()
+        .children([editor]);
+      host.host.environment.mount(win);
+      const surface = host.host.renderer.tree(win.frameId()).editor(editor.id);
+      let retired = false;
+      const pending = surface.text.editingLayoutAsync(
+        "pending native shaping ".repeat(20000),
+        { family: "mono", size: 16, nowrap: true },
+        400,
+      );
+      host.host.environment.retirement.own(
+        pending.then((shape) => {
+          shape.dispose();
+          retired = true;
+        }),
+      );
+      const closing = host.dispose();
+      expect(host.host.environment.disposed).toBe(true);
+      expect(retired).toBe(false);
+      expect(host.dispose()).toBe(closing);
+      await closing;
+      expect(retired).toBe(true);
+      expect(host.native.resources).toBe(0);
+    } finally {
+      await host.dispose();
+    }
+  },
+);

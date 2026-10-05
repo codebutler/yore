@@ -233,7 +233,7 @@ nativeTest("AppKit setters traverse the native queue and shared editing owner", 
         expect(probe.symbols.ax_line(id, 0, lineRange, lineRange)).toBe(-2);
         expect(probe.symbols.ax_frame(id, 0, 1, frame, frame)).toBe(0);
       } finally {
-        host.dispose();
+        await host.dispose();
         await host.host.environment.retirement.settled();
       }
       expect(host.native.resources).toBe(0);

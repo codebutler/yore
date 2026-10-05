@@ -280,6 +280,13 @@ and even zero-width constraints. Cancelling queued work allocates nothing;
 cancelling dispatched work still waits for retirement. Connecting the result to
 pending editor presentation and input is still work in progress.
 
+The next ownership test closed the renderer while shaping was still running.
+That exposed a contract that needed to change before enabling jobs in the UI:
+renderer disposal had been synchronous. It now retires the UI immediately and
+returns a promise that covers background work, result disposal, fonts, and the
+native owner. A late result from an older document is released rather than
+published. The close-during-layout probe finishes with no native resources left.
+
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation
 mean that its work has actually finished. Measure the work around caches as

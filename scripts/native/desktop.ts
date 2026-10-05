@@ -372,20 +372,35 @@ export async function createNativeRenderer(options: {
       import("../../sdk/platform/font-assets.ts"),
     ],
   );
-  const cleanups: Array<() => void> = [];
+  const cleanups: Array<() => void | Promise<void>> = [];
   let captureRequested = false;
   let capturedPng: Uint8Array | null = null;
-  const dispose = () => {
-    const failures: unknown[] = [];
-    for (let i = cleanups.length - 1; i >= 0; i--) {
-      try {
-        cleanups[i]();
-        cleanups.splice(i, 1);
-      } catch (error) {
-        failures.push(error);
+  let disposing: Promise<void> | null = null;
+  const dispose = (): Promise<void> => {
+    if (disposing) return disposing;
+    const operation = (async () => {
+      const failures: unknown[] = [];
+      for (let i = cleanups.length - 1; i >= 0; i--) {
+        try {
+          const pending = cleanups[i]();
+          if (pending) await pending;
+          cleanups.splice(i, 1);
+        } catch (error) {
+          failures.push(error);
+        }
       }
-    }
-    if (failures.length) throw new AggregateError(failures, "Native renderer cleanup failed");
+      if (failures.length) throw new AggregateError(failures, "Native renderer cleanup failed");
+    })();
+    disposing = operation;
+    void operation.then(
+      () => {
+        disposing = null;
+      },
+      () => {
+        disposing = null;
+      },
+    );
+    return operation;
   };
   try {
     const assets = checkoutAssets(options.repository);
@@ -427,7 +442,10 @@ export async function createNativeRenderer(options: {
     const keyboard = new keyboardModule.UiKeyboard();
     cleanups.push(() => keyboard.dispose());
     const text = new textModule.SkiaText(native.kit, fonts);
-    cleanups.push(() => text.dispose());
+    cleanups.push(async () => {
+      await text.layoutsSettled();
+      text.dispose();
+    });
     const host = await desktop.createSkiaDesktopEnvironment({
       kit: native.kit,
       effects: native.effects,
@@ -505,7 +523,21 @@ export async function createNativeRenderer(options: {
         },
       },
     });
-    cleanups.push(() => host.dispose());
+    cleanups.push(async () => {
+      const failures: unknown[] = [];
+      try {
+        host.dispose();
+      } catch (error) {
+        failures.push(error);
+      }
+      try {
+        await host.environment.retirement.settled();
+      } catch (error) {
+        failures.push(error);
+      }
+      if (failures.length === 1) throw failures[0];
+      if (failures.length) throw new AggregateError(failures, "Native host retirement failed");
+    });
     const accessibility = createNativeTextAccessibility(host.renderer, window);
     cleanups.push(() => accessibility.dispose());
     return {
@@ -533,7 +565,7 @@ export async function createNativeRenderer(options: {
     };
   } catch (initializationError) {
     try {
-      dispose();
+      await dispose();
     } catch (cleanupError) {
       throw new AggregateError(
         [initializationError, cleanupError],

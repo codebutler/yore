@@ -16,6 +16,7 @@ import type { IconGridKeyInput, Widget } from "../../../gui/toolkit.ts";
 export interface PickerEntry {
   readonly path: string;
   readonly type: string;
+  readonly mime?: string;
 }
 
 export interface PickerBrowseOptions {
@@ -27,6 +28,7 @@ export interface PickerBrowseOptions {
   selectableTypes: readonly string[] | null;
   /** Folders can be selected (false in the picker's `file` mode). */
   acceptFolders: boolean;
+  fileAccept?: string;
   /** A row that is not a folder was opened (double-click). Opening a folder
    *  navigates into it and is reported through `onNavigate`. */
   onOpenFile(entry: PickerEntry): void;

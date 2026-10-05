@@ -29,7 +29,10 @@ import {
 import { createPopupHost } from "./gecko-popup-host.ts";
 import { connectGeckoTheme } from "../renderer/dom/gecko-theme.ts";
 import type { EngineSurfaceEngine, EngineSurfaceHandlers } from "../renderer/dom/engine-surface.ts";
-import type { GeckoSurfaceController } from "../renderer/engine-surface-contract.ts";
+import type {
+  GeckoPickerRequest,
+  GeckoSurfaceController,
+} from "../renderer/engine-surface-contract.ts";
 
 export {
   toEngineUrl,
@@ -198,6 +201,8 @@ export function createGeckoEngine(
           if (geckoHandlers.onNewWindow) geckoHandlers.onNewWindow(display);
           else void navigate(info.url, "Loading…");
         },
+        onPicker: (request, { signal }) =>
+          services.onPicker?.(request as GeckoPickerRequest, signal) ?? Promise.resolve(null),
         onPrompt: (req) =>
           services.onPrompt?.(req as GeckoPromptReq) ?? Promise.resolve({ ok: false }),
         onContextMenu: (raw) => {

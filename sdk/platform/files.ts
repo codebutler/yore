@@ -45,3 +45,30 @@ export function downloadUrl(url: string, filename: string): void {
 export function openFileChangeChannel(): BroadcastChannel | null {
   return typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("yore-vfs");
 }
+
+/** Encode a blob asynchronously using the browser's file-reading service. */
+export function blobBase64(blob: Blob, signal?: AbortSignal): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    const reader = new FileReader();
+    const abort = () => reader.abort();
+    const cleanup = () => signal?.removeEventListener("abort", abort);
+    reader.onload = () => {
+      cleanup();
+      resolve(String(reader.result).split(",", 2)[1] || "");
+    };
+    reader.onerror = () => {
+      cleanup();
+      reject(reader.error);
+    };
+    reader.onabort = () => {
+      cleanup();
+      reject(signal?.reason || new Error("File read cancelled"));
+    };
+    signal?.addEventListener("abort", abort, { once: true });
+    reader.readAsDataURL(blob);
+  });
+}

@@ -453,7 +453,7 @@ A one-line text field.
 - `static new(_)` (Wren) — `new(opts: {bare: bool?}?)`. Makes a text field; `bare` leaves off its border and background.
 - `numeric(_)` → `gui/toolkit.Input.numeric` — `numeric(opts: {min: num, max: num, step: num?})`. Makes the field take numbers between min and max (in steps of step).
 - `password()` → `gui/toolkit.Input.password` — `password()`. Hides what is typed.
-- `type(_)` → `gui/toolkit.Input.type` — `type(value: "number" | "text" | "search" | "url" | "date" | "time" | "range" | "password")`. `"color"` is deliberately absent — use the toolkit's `ColorPicker`.
+- `type(_)` → `gui/toolkit.Input.type` — `type(value: "number" | "date" | "time" | "text" | "search" | "url" | "range" | "password")`. `"color"` is deliberately absent — use the toolkit's `ColorPicker`.
 - `numericBounds(_)` → `gui/toolkit.Input.numericBounds` — `numericBounds(opts: {min: num?, max: num?, step: num?})`. Sets the smallest and largest number the field takes, and its step.
 - `flat()` → `gui/toolkit.Input.flat` — `flat()`. The historical flat-input class lost its transparent resting face to the more-specific global input rule. Preserve what main actually paints: standard input chrome at rest, with the class's hover/focus refinements.
 
@@ -863,7 +863,7 @@ Asks the user something in a dialog box and returns the answer.
 - `static show(_,_)` → `system/dialog.Dialog.show` — `show(message: string, opts: {title: string?, buttons: List<string>?, icon: ("info" | "warning" | "error" | "question")?}?) → string?`. Shows message with buttons of your own; returns the label of the one chosen, or null (Escape).
 - `static pickColor()` → `system/dialog.Dialog.pickColor` — `pickColor() → Color?`. A colour picker starting at color; returns the Color chosen, or null.
 - `static pickColor(_)` → `system/dialog.Dialog.pickColor` — `pickColor(color: Color?) → Color?`. A colour picker starting at color; returns the Color chosen, or null.
-- `static pickColor(_,_)` → `system/dialog.Dialog.pickColor` — `pickColor(color: Color?, opts: {title: string?}?) → Color?`. A colour picker starting at color; returns the Color chosen, or null.
+- `static pickColor(_,_)` → `system/dialog.Dialog.pickColor` — `pickColor(color: Color?, opts: {fixed: bool?, title: string?}?) → Color?`. A colour picker starting at color; returns the Color chosen, or null.
 - `static pickFont()` → `system/dialog.Dialog.pickFont` — `pickFont() → Font?`. A font picker starting at font; returns the Font chosen, or null.
 - `static pickFont(_)` → `system/dialog.Dialog.pickFont` — `pickFont(font: Font?) → Font?`. A font picker starting at font; returns the Font chosen, or null.
 - `static pickFont(_,_)` → `system/dialog.Dialog.pickFont` — `pickFont(font: Font?, opts: {title: string?}?) → Font?`. A font picker starting at font; returns the Font chosen, or null.
@@ -874,8 +874,11 @@ Asks the user something in a dialog box and returns the answer.
 - `static prompt(_,_)` → `system/dialog.Dialog.prompt` — `prompt(message: string, opts: {title: string?, defaultValue: string?, placeholder: string?, okLabel: string?, cancelLabel: string?, trim: bool?}?) → string?`. Asks for a line of text; returns what the user typed, or null on Cancel.
 - `static promptDate()` → `system/dialog.Dialog.promptDate` — `promptDate() → string?`. Asks for a date; returns it as "YYYY-MM-DD" ("" if the field was cleared), or null on Cancel.
 - `static promptDate(_)` → `system/dialog.Dialog.promptDate` — `promptDate(opts: {title: string?, defaultValue: string?, okLabel: string?, cancelLabel: string?}?) → string?`. Asks for a date; returns it as "YYYY-MM-DD" ("" if the field was cleared), or null on Cancel.
+- `static dateTimeDialog(_)` → `system/dialog.Dialog.dateTimeDialog` — `dateTimeDialog(options: {value: string?, title: string?, okLabel: string?, cancelLabel: string?, type: "date" | "time" | "datetime-local", min: string?, max: string?, step: string?, stepBase: string?}) → string?`. A themed calendar and editable date/time field. null cancels; "" clears.
 - `static openFile()` → `system/dialog.Dialog.openFile` — `openFile() → string?`. The desktop's file picker; returns the chosen file's path, or null.
-- `static openFile(_)` → `system/dialog.Dialog.openFile` — `openFile(opts: {title: string?, folder: string?, kinds: List<"note" | "image" | "music" | "movie" | "file">?, okLabel: string?}?) → string?`. The desktop's file picker; returns the chosen file's path, or null.
+- `static openFile(_)` → `system/dialog.Dialog.openFile` — `openFile(opts: {title: string?, folder: string?, kinds: List<"note" | "image" | "music" | "movie" | "file">?, fileAccept: string?, okLabel: string?}?) → string?`. The desktop's file picker; returns the chosen file's path, or null.
+- `static openFilesDialog()` → `system/dialog.Dialog.openFilesDialog` — `openFilesDialog() → List<string>?`. Choose several files; returns only the paths explicitly selected.
+- `static openFilesDialog(_)` → `system/dialog.Dialog.openFilesDialog` — `openFilesDialog(opts: {title: string?, folder: string?, kinds: List<"note" | "image" | "music" | "movie" | "file">?, fileAccept: string?, okLabel: string?}?) → List<string>?`. Choose several files; returns only the paths explicitly selected.
 - `static openFolder()` → `system/dialog.Dialog.openFolder` — `openFolder() → string?`. The desktop's folder picker; returns the chosen folder's path, or null.
 - `static openFolder(_)` → `system/dialog.Dialog.openFolder` — `openFolder(opts: {title: string?, folder: string?, okLabel: string?}?) → string?`. The desktop's folder picker; returns the chosen folder's path, or null.
 - `static saveFile()` → `system/dialog.Dialog.saveFile` — `saveFile() → string?`. The desktop's Save As picker; returns the path to write to, or null.

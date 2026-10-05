@@ -53,6 +53,7 @@ function editingDebug(phase: string, data: Record<string, unknown>): void {
 }
 
 export class CodeEditorSurface {
+  #geometryRevision = 0;
   readonly #inputQueue = new EditorInputQueue();
   #replayingInput = false;
   #pointerEpoch = 0;
@@ -727,6 +728,7 @@ export class CodeEditorSurface {
       options,
     );
     this.#viewport.addEventListener("scroll", () => this.#render(), options);
+    document.fonts.addEventListener("loadingdone", () => this.#render(), options);
     this.#observer = new ResizeObserver(() => this.#render());
     this.#observer.observe(host);
     queueMicrotask(() => this.#render());
@@ -1045,6 +1047,11 @@ export class CodeEditorSurface {
       return;
     let preparedRevision = -1;
     let cancelled = false;
+    const geometry = {
+      key: "",
+      carets: new Map<string, DOMRect>(),
+      hits: new Map<string, number>(),
+    };
     const pending = this.#dispatchInput(() => {
       if (cancelled) return;
       const view = this.#view!;
@@ -1074,7 +1081,7 @@ export class CodeEditorSurface {
             ),
         );
       }
-      this.#keydownReady(event);
+      this.#keydownReady(event, geometry);
     });
     if (pending) {
       event.preventDefault();
@@ -1082,7 +1089,10 @@ export class CodeEditorSurface {
     }
   }
 
-  #keydownReady(event: KeyboardEvent): void {
+  #keydownReady(
+    event: KeyboardEvent,
+    geometry: { key: string; carets: Map<string, DOMRect>; hits: Map<string, number> },
+  ): void {
     const modifiers = {
       shift: event.shiftKey,
       ctrl: event.ctrlKey,
@@ -1097,9 +1107,50 @@ export class CodeEditorSurface {
       lineDelete ||
       ["Home", "End", "ArrowUp", "ArrowDown", "PageUp", "PageDown"].includes(shortcut.key) ||
       (event.metaKey && ["ArrowLeft", "ArrowRight", "Backspace", "Delete"].includes(event.key));
+    if (navigation) {
+      const box = this.#text.getBoundingClientRect();
+      const project = this.#projection();
+      // Measurements belong to this queued key only. A render, document edit,
+      // scroll, resize or change in the presentation plane invalidates them.
+      const key = JSON.stringify([
+        this.#geometryRevision,
+        view?.state.revision,
+        this.#viewport.scrollLeft,
+        this.#viewport.scrollTop,
+        this.#viewport.clientWidth,
+        this.#viewport.clientHeight,
+        box.left,
+        box.top,
+        box.width,
+        box.height,
+        ...[
+          { x: 0, y: 0 },
+          { x: 1, y: 0 },
+          { x: 0, y: 1 },
+          { x: 1, y: 1 },
+        ].map(project),
+      ]);
+      if (key !== geometry.key) {
+        geometry.key = key;
+        geometry.carets.clear();
+        geometry.hits.clear();
+      }
+    }
+    const caretAt = (offset: number, association: -1 | 0 | 1 = 0) => {
+      const key = `${offset}:${association}`;
+      let rect = geometry.carets.get(key);
+      if (!rect) geometry.carets.set(key, (rect = this.#caret(offset, association)));
+      return rect;
+    };
+    const hitAt = (x: number, y: number) => {
+      const key = `${x}:${y}`;
+      let offset = geometry.hits.get(key);
+      if (offset === undefined) geometry.hits.set(key, (offset = this.#hit(x, y, true)));
+      return offset;
+    };
     const visual = navigation
       ? view?.selections.map((range, index) => {
-          const caret = this.#caret(range.focus, range.bidi?.association);
+          const caret = caretAt(range.focus, range.bidi?.association);
           const x = view.preferredVisualX?.[index] ?? caret.left;
           const y = caret.top + caret.height / 2;
           const box = this.#text.getBoundingClientRect();
@@ -1107,16 +1158,13 @@ export class CodeEditorSurface {
           const adjacent = (down: boolean) => {
             const line = editorAdjacentLine(view.document, range.focus, down);
             if (!line) return null;
-            const row = this.#caret(line.probe);
-            return Math.max(
-              line.start,
-              Math.min(line.end, this.#hit(x, row.top + row.height / 2, true)),
-            );
+            const row = caretAt(line.probe);
+            return Math.max(line.start, Math.min(line.end, hitAt(x, row.top + row.height / 2)));
           };
           // The shared key policy reads only the geometry its command needs.
           // Offscreen hit tests can be expensive; do not compute six unrelated
           // targets for a logical-line or document-edge command.
-          const hit = (atX: number, atY: number) => this.#hit(atX, atY, true);
+          const hit = hitAt;
           return {
             ...(lineDelete || (event.altKey && (event.metaKey || event.ctrlKey))
               ? { cursorAbove: adjacent(false), cursorBelow: adjacent(true) }
@@ -1354,6 +1402,7 @@ export class CodeEditorSurface {
 
   #render(): void {
     if (this.#disposed || this.#rendering || !this.host.isConnected) return;
+    this.#geometryRevision++;
     this.#rendering = true;
     try {
       const view = this.#apply({ type: "read" });

@@ -3395,3 +3395,38 @@ Final gates for complete-run preparation: lint, formatting and typecheck pass;
 the full suite passes 6,906 tests / 45 conditional skips / 150,399 assertions
 in 30.19 seconds. The native Metal suite runs separately. No existing budget
 or skip condition was changed.
+
+## Reusing geometry during one queued multi-caret command
+
+A queued key now retains completed caret and hit measurements only for its own
+lifetime. Each retry compares the editing revision, renderer revision, viewport
+scroll/size, text bounds and four samples of the projective presentation plane.
+A mismatch discards the measurements; every renderer update and font-load
+completion also invalidates them. Failed or pending measurements are never
+cached. The shared key policy continues to choose which targets are read.
+
+The same forty-caret mixed-script End probe drops from 49,259 geometry reads
+to 3,917. Individual elapsed samples changed from 257.02 ms to 244.39 ms, so
+this reduces repeated DOM work without establishing a comparable latency gain.
+Worker round trips and other costs remain in the larger performance audit.
+
+The new pending-resize probe uses a 70-pixel-high surface to force offscreen
+preparation. During the second preparation it changes width from 600 to 220
+pixels. Its three resulting offsets (22, 287, 552) match an independently
+created editor at the final width. An initial taller fixture never reached
+preparation; it was corrected, and the probe now rejects that unexercised case.
+Input and resizing in these probes are synthetic.
+
+Two full-suite attempts during this change failed existing Wren timing gates:
+the first passed 6,904 tests with two boot-budget failures; the second passed
+6,903 with those boot checks and the incremental-token timing comparison
+failing. A read-only CPU snapshot showed substantial concurrent virtualization
+and compiler activity; no unrelated process was changed. The final isolated
+run passed all 141 tests across the three affected suites: prelude worker
+22.7 ms, all-module boot 28.0 ms (both against 100 ms), and token edit
+12.9 ms versus 22.4 ms cold. No budget, CI flag or skip was changed.
+
+The final full run passes 6,906 tests / 45 conditional skips / 150,399
+assertions in 46.16 seconds. All four gates pass. The pending-resize probe was
+also rerun without manually refreshing the surface; natural DOM layout and
+observer handling produce the same offsets as the fresh final-width editor.

@@ -461,3 +461,11 @@ through retries. The resulting long-line probe stayed at 86 reads; forty
 mixed-direction carets also reached their expected ends. Their repeated
 geometry work still needs attention. A fast single-caret sample does not prove
 that the whole editor scales.
+
+The forty-caret profile then showed repeated work across asynchronous retries.
+Keeping completed geometry for one command reduced those reads from about
+49,000 to 3,900, but barely changed elapsed time: the worker round trips still
+mattered. The cache is tied to the document and presentation plane, not merely
+the command name. A resize during preparation must behave like a fresh editor
+at the new width; a test that never forces offscreen preparation cannot prove
+that, as the first version of the fixture reminded us.

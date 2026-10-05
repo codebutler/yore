@@ -709,7 +709,10 @@ export class CodeEditorSurface {
     }
     if (action.type === "read-caret-bounds") {
       if (!this.#view || !this.host.isConnected) return { type: "bounds", value: null };
-      const rect = this.#caret(this.#view.state.selection.focus);
+      const rect = this.#caret(
+        this.#view.state.selection.focus,
+        this.#view.state.selection.bidi?.association,
+      );
       return {
         type: "bounds",
         value: {
@@ -873,7 +876,7 @@ export class CodeEditorSurface {
       (event.metaKey && ["ArrowLeft", "ArrowRight", "Backspace", "Delete"].includes(event.key));
     const visual = navigation
       ? view?.selections.map((range, index) => {
-          const caret = this.#caret(range.focus);
+          const caret = this.#caret(range.focus, range.bidi?.association);
           const x = view.preferredVisualX?.[index] ?? caret.left;
           const y = caret.top + caret.height / 2;
           const box = this.#text.getBoundingClientRect();
@@ -937,11 +940,14 @@ export class CodeEditorSurface {
     range.setEnd(b.node, b.offset);
     return range;
   }
-  #caret(offset: number): DOMRect {
+  #caret(offset: number, association: -1 | 0 | 1 = 0): DOMRect {
     // A glyph's left edge is not its leading edge in an RTL run. Ask the
     // browser for the insertion point, including combining/ligature shaping.
-    const rect = this.#range(offset, offset).getBoundingClientRect();
-    if (rect.height) return rect;
+    const rectangles = this.#range(offset, offset).getClientRects();
+    // At a bidi boundary Chromium returns the preceding and following
+    // insertion points separately. Their union is not a caret rectangle.
+    const rect = rectangles[association > 0 ? rectangles.length - 1 : 0];
+    if (rect?.height) return new DOMRect(rect.left, rect.top, 1, rect.height);
     const prior = this.#range(Math.max(0, offset - 1), offset).getBoundingClientRect();
     if (prior.height) return new DOMRect(prior.right, prior.top, 1, prior.height);
     const box = this.#text.getBoundingClientRect();
@@ -1253,7 +1259,8 @@ export class CodeEditorSurface {
           Math.max(...corners.map((p) => p.y)) - top,
         );
       };
-      const caretAt = (offset: number) => local(this.#caret(offset));
+      const caretAt = (offset: number, association?: -1 | 0 | 1) =>
+        local(this.#caret(offset, association));
       const box = new DOMRect(0, 0, this.#viewport.clientWidth, this.#viewport.clientHeight);
       const execution = view.executionReveal;
       if (execution && execution.revision !== this.#executionRevealRevision) {
@@ -1265,7 +1272,10 @@ export class CodeEditorSurface {
         this.#viewport.scrollLeft = 0;
       } else if (this.#revealCaret) {
         this.#revealCaret = false;
-        const caret = caretAt(view.revealOffset ?? view.state.selection.focus);
+        const caret = caretAt(
+          view.revealOffset ?? view.state.selection.focus,
+          view.revealOffset == null ? view.state.selection.bidi?.association : undefined,
+        );
         const top = 8,
           bottom = this.#viewport.clientHeight - 8;
         const left = 8,
@@ -1545,9 +1555,15 @@ export class CodeEditorSurface {
               new DOMRect(rect.left, rect.top, rect.width, rect.height),
               "rgb(var(--c-accent) / .25)",
             );
-        if (this.#focused) mark(caretAt(selection.focus), "rgb(var(--c-fg))", true, true);
+        if (this.#focused)
+          mark(
+            caretAt(selection.focus, selection.bidi?.association),
+            "rgb(var(--c-fg))",
+            true,
+            true,
+          );
       }
-      const caret = caretAt(view.state.selection.focus);
+      const caret = caretAt(view.state.selection.focus, view.state.selection.bidi?.association);
       const signature = this.#focused ? view.signatureHelp : null;
       this.#tooltip.style.display = signature ? "block" : "none";
       if (signature) this.#input.setAttribute("aria-describedby", this.#tooltip.id);

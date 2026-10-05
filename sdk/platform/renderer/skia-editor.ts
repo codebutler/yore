@@ -383,7 +383,7 @@ export class SkiaEditorSurface {
     const shaped = this.#shaped!;
     const hit = (x: number, y: number) => this.#toSource(shaped.hit(x, y)) ?? view.document.length;
     const geometry = (selection: EditingPresentation["selections"][number], index: number) => {
-      const caret = shaped.caret(this.#toRendered(selection.focus));
+      const caret = shaped.caret(this.#toRendered(selection.focus), selection.bidi?.association);
       const x = view.preferredVisualX?.[index] ?? caret.left;
       const center = caret.top + caret.height / 2;
       const adjacent = (down: boolean) => {
@@ -900,8 +900,11 @@ export class SkiaEditorSurface {
         (at) => view.hiddenFolds.some((fold) => at > fold.from && at < fold.to),
       );
     };
-    const carets = selections.map((s) => shaped.caret(offsets(s.focus)));
-    const caret = shaped.caret(offsets(view.state.selection.focus));
+    const carets = selections.map((s) => shaped.caret(offsets(s.focus), s.bidi?.association));
+    const caret = shaped.caret(
+      offsets(view.state.selection.focus),
+      view.state.selection.bidi?.association,
+    );
     const remote = view.remoteSelections.map((selection) => {
       const anchor = Math.min(source.length, selection.anchor),
         focus = Math.min(source.length, selection.focus);

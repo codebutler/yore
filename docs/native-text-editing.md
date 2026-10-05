@@ -2827,3 +2827,37 @@ All four gates pass: 6,743 tests / 40 conditional skips / 148,752 assertions.
 The actual Metal editing regression also passes 209 assertions with zero retained
 resources. These checks validate selection ownership and existing editing behavior,
 not visual bidi traversal or physical input acceptance.
+
+### Affinity-aware host caret geometry and focus reacquisition
+
+Both host projections now consume shared caret association. At a bidi boundary,
+DOM collapsed ranges can yield two rectangles; their bounding union incorrectly
+spans the intervening run. The DOM caret, reveal, navigation origin and caret-bounds
+service select the requested insertion point. Native paragraph caret geometry
+selects the corresponding leading/trailing run edge, preserving hard-newline
+placement. Its bounded paragraph cache retains both sides for each requested
+offset before owner eviction. The twenty-block regression confirms both positions
+remain available without additional shaping or a larger owner budget.
+
+Native run-edge tests verify actual LTR/RTL shape directions and distinct positions
+at both ends of `abc אבג xyz`. A pinned-agent-browser component probe uses the real
+DOM surface plus shared session and verifies both sides at offsets 4 and 7 against
+the browser's individual collapsed rectangles. Complete captures
+`/private/tmp/yore-editor-affinity-{before,after}-side.png` were inspected. These
+are explicitly supplied affinity/component probes, not keyboard traversal evidence.
+The previously recorded known-good reference remains the navigation baseline.
+
+The integrated native test found a separate real focus bug after the non-activating
+input window closed. The original editor's renderer remembered its widget id,
+but shared focus belonged elsewhere; `CodeEditor.focus()` bypassed the shared
+request and received no new renderer focus observation. It now uses ordinary
+widget focus coordination. The test reacquires focus immediately after disposal,
+then verifies distinct affinity positions, matching caret/accessibility bounds,
+unchanged bytes and exact teardown. Native regression: 17 pass / 0 skip / 3,406
+assertions. Real browser Text launch accepts typing without another click, and
+Undo restores the fixture. Visual Left/Right traversal remains unfinished.
+
+Final gates all pass: 6,743 tests / 41 conditional skips / 148,792 assertions.
+The additional skip is the explicit native run-edge test when its FFI library is
+absent. The initial full-suite failure was Console's old renderer-command
+expectation; it now verifies the shared focus command. No budgets changed.

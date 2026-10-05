@@ -397,7 +397,10 @@ export class CodeEditor extends Widget {
   }
 
   override focus(): this {
-    return this.#write({ type: "focus" });
+    if (this.lifecycle !== "mounted") return this;
+    // Reacquiring an editor already remembered by its renderer still needs a
+    // shared focus request after another window took semantic ownership.
+    return super.focus();
   }
 
   /** Move the caret to a 1-based line/column and scroll it into view. */

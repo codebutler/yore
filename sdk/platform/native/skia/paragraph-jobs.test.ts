@@ -13,6 +13,36 @@ const face = new Uint8Array(
   readFileSync(new URL("../../../../fonts/MonaspaceKryptonVar.woff2", import.meta.url)),
 ).buffer;
 
+nativeTest("native bidi caret affinity selects the requested run edge", () => {
+  const owner = createNativeSkia(library!, undefined, { systemFontFallback: true });
+  const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
+  const text = new SkiaParagraphText(owner.kit, fonts);
+  const source = "abc אבג xyz\nnext";
+  const shape = text.editingLayout(source, { family: "ui", size: 16 }, 400, owner.kit.BLACK);
+  try {
+    const latin = shape.ranges(3, 4)[0];
+    const hebrew = shape.ranges(4, 5)[0];
+    expect(latin.dir.value).toBe(1);
+    expect(hebrew.dir.value).toBe(0);
+    expect(shape.caret(4, -1).left).toBe(latin.left + latin.width);
+    expect(shape.caret(4, 1).left).toBe(hebrew.left + hebrew.width);
+    expect(shape.caret(4, -1).left).toBeLessThan(shape.caret(4, 1).left);
+    const lastHebrew = shape.ranges(6, 7)[0];
+    const following = shape.ranges(7, 8)[0];
+    expect(shape.caret(7, -1).left).toBe(lastHebrew.left);
+    expect(shape.caret(7, 1).left).toBe(following.left);
+    expect(shape.caret(7, -1).left).toBeLessThan(shape.caret(7, 1).left);
+    expect(shape.caret(12, -1)).toEqual(shape.caret(12, 1));
+    expect(shape.caret(0, -1)).toEqual(shape.caret(0, 1));
+  } finally {
+    shape.dispose();
+    text.dispose();
+    fonts.dispose();
+    owner.dispose();
+  }
+  expect(owner.resources).toBe(0);
+});
+
 nativeTest(
   "async paragraph jobs preserve shaping and isolate mutable font registries",
   async () => {

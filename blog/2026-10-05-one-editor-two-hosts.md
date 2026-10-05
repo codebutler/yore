@@ -332,6 +332,13 @@ text offset, so offset equality alone must not suppress a revision or merge two
 history entries. The host navigation and geometry work still has to consume this
 state; preserving it is the ownership prerequisite.
 
+Both hosts now use that affinity for caret geometry. Chromium can return two
+insertion rectangles at one text offset, so taking their union was wrong too.
+The native test uncovered another ownership mistake along the way: an editor
+could remember local focus after another window had taken shared focus. Routing
+`CodeEditor.focus()` through ordinary widget coordination restores the actual
+owner, including when the renderer already remembers the same widget id.
+
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation
 mean that its work has actually finished. Measure the work around caches as

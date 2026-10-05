@@ -1289,6 +1289,32 @@ gpuTest(
       } finally {
         modalMount.dispose();
       }
+      editor.executionLine(null).language(null).doc("abc אבג xyz").focus();
+      await tick();
+      expect(activeTree.painter.editorFocused(editor.id)).toBe(true);
+      const affinitySurface = activeTree.editor(editor.id);
+      for (const offset of [4, 7]) {
+        const positions: number[] = [];
+        for (const association of [-1, 1] as const) {
+          affinitySurface.apply({
+            type: "select-ranges",
+            ranges: [
+              {
+                anchor: offset,
+                focus: offset,
+                bidi: { level: (offset === 4) === association > 0 ? 1 : 0, association },
+              },
+            ],
+            primary: 0,
+          });
+          await tick();
+          const bounds = editor.caretBounds()!;
+          expect(host.host.renderer.editingAccessibility()!.caret!.left).toBe(bounds.left);
+          positions.push(bounds.left);
+          expect(editor.getValue()).toBe("abc אבג xyz");
+        }
+        expect(positions[1] - positions[0]).toBeGreaterThan(10);
+      }
       mount.dispose();
       expect(host.host.renderer.editingAccessibility()).toBeNull();
       host.accessibility.update(true);

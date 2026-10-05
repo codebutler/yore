@@ -660,9 +660,17 @@ test("prepared carets survive native owner eviction without repeated background 
   const shape = (value: string) => {
     live++;
     peak = Math.max(peak, live);
-    return asyncFixtureShape(value.split("\n").length * 20, () => {
-      live--;
-    });
+    return {
+      ...asyncFixtureShape(value.split("\n").length * 20, () => {
+        live--;
+      }),
+      caret: (_offset: number, association = 0) => ({
+        left: association < 0 ? 24 : 12,
+        top: 0,
+        width: 1,
+        height: 20,
+      }),
+    };
   };
   layout.update(source, [], "style", shape, true, true, async (value) => {
     background++;
@@ -674,8 +682,11 @@ test("prepared carets survive native owner eviction without repeated background 
   expect(layout.requiresAsync(0, 100, offsets)).toBe(false);
   layout.deferMissing = true;
   layout.prepare(0, 100, offsets);
-  for (const [index, at] of offsets.entries())
+  for (const [index, at] of offsets.entries()) {
     expect(layout.caret(at)).toEqual({ left: 12, top: index * 128 * 20, width: 1, height: 20 });
+    expect(layout.caret(at, -1)).toEqual({ left: 24, top: index * 128 * 20, width: 1, height: 20 });
+    expect(layout.caret(at, 1)).toEqual(layout.caret(at));
+  }
   await layout.prepareAsync(0, 100, offsets);
   expect(background).toBe(before);
   expect(live).toBeLessThanOrEqual(16);

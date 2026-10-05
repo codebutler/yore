@@ -79,7 +79,10 @@ export class SkiaEditorParagraphs {
   #cache = new Map<string, Shape>();
   #rowMetrics = new Map<string, ReturnType<Shape["getLineMetrics"]>>();
   #rangeMetrics = new Map<string, { full: RangeFrame | null; separator: RangeFrame | null }>();
-  readonly #caretMetrics = new Map<number, ReturnType<Shape["caret"]>>();
+  readonly #caretMetrics = new Map<
+    number,
+    { before: ReturnType<Shape["caret"]>; after: ReturnType<Shape["caret"]> }
+  >();
   #requestedCarets = new Set<number>();
   #rowCursor = 0;
   #completeRows: readonly EditorVisualRow[] | null = null;
@@ -477,12 +480,20 @@ export class SkiaEditorParagraphs {
     return { top: block.top + Math.max(0, low - 1) * this.#strut, height: this.#strut };
   }
 
-  caret(offset: number): ReturnType<Shape["caret"]> {
+  caret(offset: number, association: -1 | 0 | 1 = 0): ReturnType<Shape["caret"]> {
     const block = this.#at(offset);
-    let caret = this.#caretMetrics.get(offset);
+    const cached = this.#caretMetrics.get(offset);
+    let caret = cached && (association < 0 ? cached.before : cached.after);
     if (!caret) {
-      caret = this.#shape(block).caret(Math.max(0, Math.min(block.to, offset) - block.from));
-      if (this.#requestedCarets.has(offset)) this.#caretMetrics.set(offset, caret);
+      const shape = this.#shape(block);
+      const at = Math.max(0, Math.min(block.to, offset) - block.from);
+      if (this.#requestedCarets.has(offset)) {
+        // Keep both sides before eviction so multi-cursor navigation does not
+        // have to re-admit an old paragraph merely to resolve its affinity.
+        const metrics = { before: shape.caret(at, -1), after: shape.caret(at, 1) };
+        this.#caretMetrics.set(offset, metrics);
+        caret = association < 0 ? metrics.before : metrics.after;
+      } else caret = shape.caret(at, association);
     }
     return { ...caret, top: caret.top + block.top };
   }

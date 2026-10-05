@@ -742,15 +742,18 @@ export class SkiaParagraphText {
             endIncludingNewline: Math.min(value.length, line.endIncludingNewline),
           })),
       ranges,
-      caret: (offset: number) => {
+      caret: (offset: number, association: -1 | 0 | 1 = 0) => {
         const next = ranges(offset, Math.min(value.length + 1, offset + 1))[0];
         const previous = offset > 0 ? ranges(offset - 1, offset)[0] : undefined;
-        const box = next ?? previous;
+        // Explicit upstream affinity selects the trailing edge of the prior
+        // run. Hard newlines still place the caret on the following line.
+        const trailing = !!previous && (!next || (association < 0 && value[offset - 1] !== "\n"));
+        const box = trailing ? previous : next;
         if (!box) return { left: 0, top: 0, width: 1, height: Number(style.size) * 1.4 };
         // SkParagraph's TextDirection enum is kRtl=0, kLtr=1 in both hosts.
         const rtl = box.dir.value === 0;
         return {
-          left: box.left + ((next ? rtl : !rtl) ? box.width : 0),
+          left: box.left + ((trailing ? !rtl : rtl) ? box.width : 0),
           top: box.top,
           width: 1,
           height: box.height,

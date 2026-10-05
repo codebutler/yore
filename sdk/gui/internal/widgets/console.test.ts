@@ -219,10 +219,7 @@ test("optional scrollback limit and focusPrompt commands", async () => {
   widget.focusPrompt();
   await settle();
   expect(
-    renderer.commands.some(
-      (command) =>
-        command.type === "code-editor" && command.id === prompt && command.action.type === "focus",
-    ),
+    renderer.commands.some((command) => command.type === "focus" && command.id === prompt),
   ).toBe(true);
   mounted.dispose();
 });

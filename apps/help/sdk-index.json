@@ -778,12 +778,6 @@
             "persistMirrorOps",
             "createVfsMirror"
           ]
-        },
-        {
-          "path": "sdk/lib/web-document.ts",
-          "title": "web-document",
-          "blurb": "Public document presentation boundary.",
-          "exports": []
         }
       ]
     },
@@ -2284,7 +2278,7 @@
         {
           "path": "sdk/system/web/internal/local-gateway.ts",
           "title": "local-gateway",
-          "blurb": "serve VFS content at http://local.<zone>/<vfs-path> for Surf's Gecko mode (#875).",
+          "blurb": "serve VFS content at http://local.<zone>/<vfs-path> for Surf.",
           "exports": ["serveLocalFileRequest"]
         },
         {

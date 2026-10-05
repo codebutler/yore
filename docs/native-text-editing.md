@@ -1238,3 +1238,22 @@ input evidence. Initial full-document shaping, single extremely long lines,
 offset projection and large selection geometry remain performance work; this
 does not claim full text virtualization.
 All four gates pass: 6614 tests, 24 conditional skips, 119796 assertions.
+
+An alignment audit found that independently shaped blocks cannot preserve a
+centered paragraph's shared intrinsic width (the failing comparison placed a
+caret at x=0 instead of x=76). Non-left alignment and enlarged inline runs now
+retain a single Skia paragraph; their geometry depends on paragraph-wide width
+or strut policy. The native painter also now carries authored text alignment
+to the editor. For short unwrapped text, aligned editing layout uses at least
+the available width, matching the browser's centered field behavior instead of
+centering against only the text's own advance.
+
+Geometry comparisons now cover left/center/right alignment, wrapped and
+unwrapped, and short-text alignment/hit testing. The native fixture verifies
+that a centered 300-line document uses its full paragraph and preserves bytes;
+150 assertions pass. The complete native capture
+`/private/tmp/yore-paragraph-alignment.png.centered.png` and known-good browser
+capture `/private/tmp/yore-paragraph-alignment-browser-reference.png` were
+inspected. Default left-aligned editing keeps block reuse. This does not claim
+complete typography inheritance or full initial-layout virtualization.
+All four gates pass: 6615 tests, 24 conditional skips, 128669 assertions.

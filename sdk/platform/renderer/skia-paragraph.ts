@@ -336,11 +336,13 @@ export class SkiaParagraphText {
       paragraph.layout(
         paintEllipsis
           ? (inlineWidth ?? maxContentWidth)
-          : singleLine ||
-              inlineWidth === undefined ||
-              (!editing && !emergencyWrap && unbreakable && inlineWidth < minContentWidth)
-            ? maxContentWidth
-            : inlineWidth,
+          : editing && singleLine && style.align && style.align !== "left"
+            ? Math.max(inlineWidth ?? 0, maxContentWidth)
+            : singleLine ||
+                inlineWidth === undefined ||
+                (!editing && !emergencyWrap && unbreakable && inlineWidth < minContentWidth)
+              ? maxContentWidth
+              : inlineWidth,
       );
       const longestLine = content.length === 0 ? 0 : paragraph.getLongestLine();
       if (!Number.isFinite(longestLine) || longestLine < 0)

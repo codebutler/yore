@@ -20,6 +20,7 @@ export class SkiaEditorParagraphs {
     ranges: readonly TextRangeState[],
     context: string,
     create: (value: string, ranges: readonly TextRangeState[]) => Shape,
+    split = true,
   ): void {
     if (this.#disposed) throw new Error("Editing layout is disposed");
     const cache = new Map<string, Shape>();
@@ -31,8 +32,8 @@ export class SkiaEditorParagraphs {
       rangeIndex = 0;
     try {
       while (from <= value.length) {
-        let to = from;
-        for (let lines = 0; lines < 128; lines++) {
+        let to = split ? from : value.length;
+        for (let lines = 0; split && lines < 128; lines++) {
           const newline = value.indexOf("\n", to);
           if (newline < 0) {
             to = value.length;
@@ -42,7 +43,7 @@ export class SkiaEditorParagraphs {
         }
         // The separator belongs to the document offset map, but not either
         // block's shaped text. Each layout supplies its own terminal caret.
-        const end = to < value.length || value[to - 1] === "\n" ? to - 1 : to;
+        const end = split && (to < value.length || value[to - 1] === "\n") ? to - 1 : to;
         while (rangeIndex < ranges.length && ranges[rangeIndex].end <= from) rangeIndex++;
         const local: TextRangeState[] = [];
         for (let i = rangeIndex; i < ranges.length && ranges[i].start < end; i++) {
@@ -64,7 +65,7 @@ export class SkiaEditorParagraphs {
         blocks.push({ from, to: Math.max(from, end), top: height, shape });
         width = Math.max(width, shape.width);
         height += shape.height;
-        if (to === value.length && value[to - 1] !== "\n") break;
+        if (!split || (to === value.length && value[to - 1] !== "\n")) break;
         from = to;
         if (from === value.length) {
           // Preserve the final empty logical line after a trailing newline.

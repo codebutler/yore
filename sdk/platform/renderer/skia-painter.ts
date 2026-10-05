@@ -1107,6 +1107,7 @@ export class SkiaPainter {
               family: node.kind === "code-editor" ? "mono" : "ui",
               size: 14,
               lineHeight: 1.4,
+              align: style.typography?.align,
             };
             editor.lineNumbers = node.state.content.codeEditor?.lineNumbers === true;
             editor.folding = node.state.content.codeEditor?.foldRanges != null;

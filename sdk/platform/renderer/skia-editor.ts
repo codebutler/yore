@@ -379,6 +379,11 @@ export class SkiaEditorSurface {
               icon: () => {},
             },
           ),
+        // Alignment uses the paragraph's full intrinsic width, and enlarged
+        // runs change its strut policy. Such paragraphs cannot be split with
+        // independently measured block geometry.
+        (!this.style.align || this.style.align === "left") &&
+          !ranges.some((range) => (range.format.scale ?? 1) > 1),
       );
       this.#shaped = next;
       this.#shapeKey = key;

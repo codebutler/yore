@@ -764,6 +764,25 @@ gpuTest(
         await Bun.write(`${process.env.YORE_TEXT_SCREENSHOT}.pending-comment.png`, await capture());
       editor.undo();
       expect(editor.getValue()).toBe(pendingCommentSource);
+      const centeredSource = Array.from({ length: 300 }, (_, i) =>
+        i === 200 ? "W".repeat(32) : "x",
+      ).join("\n");
+      const centeredShape = spyOn(commentSurface.text, "editingLayout");
+      try {
+        editor
+          .doc(centeredSource)
+          .language(null)
+          .textAlign("center")
+          .setSelection({ line: 1, col: 1 });
+        await tick();
+        expect(centeredShape.mock.calls.some(([value]) => value === centeredSource)).toBe(true);
+        expect(editor.getValue()).toBe(centeredSource);
+        if (process.env.YORE_TEXT_SCREENSHOT)
+          await Bun.write(`${process.env.YORE_TEXT_SCREENSHOT}.centered.png`, await capture());
+      } finally {
+        centeredShape.mockRestore();
+      }
+      editor.textAlign("left");
       const largeSource = 'var value = "large syntax verification" // comment\r\n'.repeat(500);
       editor.doc(largeSource).language("wren").setSelection({ line: 1, col: 1 });
       await tick();

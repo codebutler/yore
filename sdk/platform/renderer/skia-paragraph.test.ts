@@ -37,47 +37,53 @@ test("editor paragraph blocks preserve exact caret and hit geometry across block
     },
   ] as const;
   try {
-    for (const nowrap of [true, false]) {
-      const style = { family: "ui", size: 20, lineHeight: 1.2, nowrap } as const;
-      const whole = text.editingLayout(source, style, 90, kit.BLACK, {
-        state: { text: source + "\u200b", ranges, links: [] },
-      });
-      const blocks = new SkiaEditorParagraphs();
-      try {
-        blocks.update(source, ranges, "style", (value, ranges) =>
-          text.editingLayout(value, style, 90, kit.BLACK, {
-            state: { text: value + "\u200b", ranges, links: [] },
-          }),
-        );
-        expect(blocks.height).toBeCloseTo(whole.height, 3);
-        expect(blocks.width).toBeCloseTo(whole.width, 3);
-        const from = source.indexOf("line 125"),
-          to = source.indexOf("line 132") + 5;
-        const expectedRects = whole.ranges(from, to).filter((rect) => rect.width > 0);
-        const actualRects = blocks.ranges(from, to).filter((rect) => rect.width > 0);
-        expect(actualRects).toHaveLength(expectedRects.length);
-        actualRects.forEach((rect, index) => {
-          for (const key of ["left", "top", "width", "height"] as const)
-            expect(rect[key]).toBeCloseTo(expectedRects[index][key], 3);
+    for (const nowrap of [true, false])
+      for (const align of ["left", "center", "right"] as const) {
+        const style = { family: "ui", size: 20, lineHeight: 1.2, nowrap, align } as const;
+        const whole = text.editingLayout(source, style, 90, kit.BLACK, {
+          state: { text: source + "\u200b", ranges, links: [] },
         });
-        let offset = 0;
-        for (const line of source.split("\n")) {
-          for (const at of [offset, offset + line.length]) {
-            const expected = whole.caret(at),
-              actual = blocks.caret(at);
-            expect(actual.top).toBeCloseTo(expected.top, 3);
-            expect(actual.left).toBeCloseTo(expected.left, 3);
-            expect(actual.height).toBeCloseTo(expected.height, 3);
-            const y = expected.top + expected.height / 2;
-            expect(blocks.hit(expected.left, y)).toBe(whole.hit(expected.left, y));
+        const blocks = new SkiaEditorParagraphs();
+        try {
+          blocks.update(
+            source,
+            ranges,
+            "style",
+            (value, ranges) =>
+              text.editingLayout(value, style, 90, kit.BLACK, {
+                state: { text: value + "\u200b", ranges, links: [] },
+              }),
+            align === "left",
+          );
+          expect(blocks.height).toBeCloseTo(whole.height, 3);
+          expect(blocks.width).toBeCloseTo(whole.width, 3);
+          const from = source.indexOf("line 125"),
+            to = source.indexOf("line 132") + 5;
+          const expectedRects = whole.ranges(from, to).filter((rect) => rect.width > 0);
+          const actualRects = blocks.ranges(from, to).filter((rect) => rect.width > 0);
+          expect(actualRects).toHaveLength(expectedRects.length);
+          actualRects.forEach((rect, index) => {
+            for (const key of ["left", "top", "width", "height"] as const)
+              expect(rect[key]).toBeCloseTo(expectedRects[index][key], 3);
+          });
+          let offset = 0;
+          for (const line of source.split("\n")) {
+            for (const at of [offset, offset + line.length]) {
+              const expected = whole.caret(at),
+                actual = blocks.caret(at);
+              expect(actual.top).toBeCloseTo(expected.top, 3);
+              expect(actual.left).toBeCloseTo(expected.left, 3);
+              expect(actual.height).toBeCloseTo(expected.height, 3);
+              const y = expected.top + expected.height / 2;
+              expect(blocks.hit(expected.left, y)).toBe(whole.hit(expected.left, y));
+            }
+            offset += line.length + 1;
           }
-          offset += line.length + 1;
+        } finally {
+          blocks.dispose();
+          whole.dispose();
         }
-      } finally {
-        blocks.dispose();
-        whole.dispose();
       }
-    }
   } finally {
     text.dispose();
     fonts.dispose();
@@ -107,6 +113,32 @@ test("break-word wraps long labels while retaining ordinary word and nowrap beha
     expect(nowrap.minContentWidth).toBe(natural.maxContentWidth);
   } finally {
     surface.dispose();
+    text.dispose();
+    fonts.dispose();
+  }
+  expect(text.resourceCount).toBe(0);
+});
+
+test("unwrapped editing aligns short text within the available width", () => {
+  const { fonts, text } = makeText();
+  try {
+    for (const align of ["center", "right"] as const) {
+      const shape = text.editingLayout(
+        "short",
+        { family: "ui", size: 20, nowrap: true, align },
+        400,
+      );
+      try {
+        expect(shape.caret(0).left).toBeCloseTo(
+          (400 - shape.width) / (align === "center" ? 2 : 1),
+          3,
+        );
+        expect(shape.hit(shape.caret(0).left, shape.caret(0).height / 2)).toBe(0);
+      } finally {
+        shape.dispose();
+      }
+    }
+  } finally {
     text.dispose();
     fonts.dispose();
   }

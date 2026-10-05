@@ -1,4 +1,7 @@
 import type { SkiaEffectMeshBackend } from "../../renderer/skia-effect-mesh.ts";
+import { ParagraphLayoutQueue } from "../../renderer/paragraph-layout-queue.ts";
+// All owners share the native library's four outstanding paragraph-job slots.
+const paragraphLayouts = new ParagraphLayoutQueue(4);
 // Browser typechecking intentionally omits Bun ambient declarations, like the
 // existing native SQLite leaf. This private boundary describes only the actual
 // bun:ffi dlopen surface used here.
@@ -1176,6 +1179,12 @@ export function createNativeSkia(
     },
     TypefaceFontProvider: { Make: () => new Fonts() },
     ParagraphBuilder: {
+      runAsync(operation, signal) {
+        return paragraphLayouts.run(() => {
+          live();
+          return operation();
+        }, signal);
+      },
       MakeFromFontProvider(input, fonts) {
         if (!(input instanceof ParagraphStyle)) throw new Error("Foreign paragraph style");
         const value = input.value,

@@ -2527,3 +2527,44 @@ suite run failed the unchanged Wren semantic-token timing comparison (cold
 assertion, timeout or CI flag changed. New native job tests are among the
 conditional skips and were explicitly enabled in the seven-case native run.
 Logs: `/private/tmp/yore-editor-layout-jobs-{lint,format,final-typecheck,full,full2,wren-isolated,native-all}.log`.
+
+### Admission before native paragraph allocation
+
+Added an optional paragraph-factory `runAsync` capability backed by a shared
+four-slot native admission queue. Admission happens before builder allocation,
+so queued cancellation does not create native resources. Once admitted, an
+operation retains its slot until it has awaited native retirement; aborting its
+signal cannot release capacity early or discard the result. Synchronous throws,
+rejections (including `undefined`), and queued abort reasons retain identity.
+Browser factories do not advertise this native capability.
+
+Four queue tests pass (23 assertions). Explicit native FFI paragraph-job tests
+pass (4 tests, 47 assertions), including twelve jobs across two independent
+owners: peak concurrency is four and both owners retire with zero resources.
+Configured typechecking passes. This is admission infrastructure; shared editor
+layout has not yet switched to asynchronous scheduling, so the previously
+measured long-line main-thread stall is still an open integration item.
+
+Shared `SkiaParagraphText.editingLayoutAsync` now uses the same preparation and
+retained editing geometry wrapper as synchronous layout. Only native factories
+advertise admission. Builders are created inside the admitted operation; abort
+or service disposal after dispatch waits for the job, deletes its result, and
+preserves the failure. Native jobs now accept zero-width layout (the synchronous
+paragraph contract); negative widths remain rejected before transfer.
+
+Explicit native job/shared-paragraph tests pass: 5 tests, 374 assertions. Exact
+sync/async comparisons cover empty and styled Unicode text, combining marks,
+emoji, RTL runs, terminal newlines, wrapping, all three horizontal alignments,
+and 0/90/400-pixel constraints, with matching lines, rectangles, carets and hits.
+Cancellation leaves zero owned paragraphs and native resources. The admission
+queue also covers a 10,000-operation synchronous-failure burst without recursive
+stack growth. Surface pending-layout adoption and awaited host retirement remain
+next; no claim that the editor's long-line stall is fixed yet.
+
+Validation for this shared async-layout layer: all four configured gates pass.
+Full suite: 6,725 pass / 38 conditional skips / 0 fail, 148,610 assertions.
+The five native paragraph-job tests are conditional in that ordinary run and
+were explicitly enabled separately with the rebuilt FFI library (374 assertions,
+no skips). Shared paragraph/admission tests: 22 pass, 21,217 assertions. This
+layer changes no editor presentation yet; no new screenshot or physical-input
+acceptance is claimed.

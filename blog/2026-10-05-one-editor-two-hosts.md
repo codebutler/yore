@@ -271,7 +271,14 @@ work and adopts its result back on the main thread. Each job owns its mutable
 font caches; only immutable typefaces are shared. A disposal attempt before the
 job finishes fails explicitly, and the async operation awaits retirement before
 resolving. Pixel equality and a live main-thread timer cover the foundation.
-Connecting it to pending editor presentation and input is still work in progress.
+Admission belongs before allocation. Queueing an already-built native builder
+would introduce a second lifetime while callers could still dispose the first.
+The shared paragraph service now enters the four-job queue before creating any
+native state, and both shaping paths use the same style preparation and editing
+geometry wrapper. Exact native comparisons cover wrapping, alignment, Unicode,
+and even zero-width constraints. Cancelling queued work allocates nothing;
+cancelling dispatched work still waits for retirement. Connecting the result to
+pending editor presentation and input is still work in progress.
 
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation

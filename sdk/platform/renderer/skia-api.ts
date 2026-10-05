@@ -426,6 +426,8 @@ export interface SkiaShaderFactory {
 }
 
 export interface SkiaParagraphBuilderFactory {
+  /** Admission before builder allocation; active operations must await retirement. */
+  runAsync?<T>(operation: () => Promise<T>, signal?: AbortSignal): Promise<T>;
   MakeFromFontProvider(style: object, fontSrc: SkiaTypefaceFontProvider): SkiaParagraphBuilder;
 }
 

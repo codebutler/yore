@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { SkiaParagraphText } from "../../renderer/skia-paragraph.ts";
+import { NativeFontCollection } from "../../renderer/native-font-collection.ts";
+import { singleFaceFontAssets } from "../../font-assets.ts";
 import { createNativeSkia } from "./ffi.ts";
 
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
@@ -156,7 +159,7 @@ nativeTest(
         );
         builder.prepareAsync!();
         builder.addText("words that exceed the narrow constraint");
-        await expect(builder.buildAsync!({ width: 0, mode })).rejects.toThrow(
+        await expect(builder.buildAsync!({ width: -1, mode })).rejects.toThrow(
           "invalid paragraph job layout",
         );
         expect(() => builder.prepareAsync!()).toThrow("precede builder commands");
@@ -178,3 +181,119 @@ nativeTest(
     }
   },
 );
+
+nativeTest("layout admission shares native job capacity across owners", async () => {
+  const owners = [createNativeSkia(library!), createNativeSkia(library!)];
+  const providers = owners.map(({ kit }) => {
+    const fonts = kit.TypefaceFontProvider.Make();
+    fonts.registerFont(face, "job");
+    return fonts;
+  });
+  let active = 0;
+  let maximum = 0;
+  try {
+    const results = await Promise.allSettled(
+      Array.from({ length: 12 }, (_, index) => {
+        const ownerIndex = index % owners.length;
+        const { kit } = owners[ownerIndex]!;
+        return kit.ParagraphBuilder.runAsync!(async () => {
+          active++;
+          maximum = Math.max(maximum, active);
+          const builder = kit.ParagraphBuilder.MakeFromFontProvider(
+            new kit.ParagraphStyle({
+              textStyle: { fontFamilies: ["job"], fontSize: 14, color: kit.BLACK },
+              applyRoundingHack: false,
+            }),
+            providers[ownerIndex]!,
+          );
+          try {
+            builder.prepareAsync!();
+            builder.addText(`Job ${index}: café e\u0301 😀 `.repeat(100));
+            const paragraph = await builder.buildAsync!({ width: 400, mode: "fixed" });
+            try {
+              expect(paragraph.getHeight()).toBeGreaterThan(14);
+            } finally {
+              paragraph.delete();
+            }
+          } finally {
+            builder.delete();
+            active--;
+          }
+        });
+      }),
+    );
+    expect(results.every((result) => result.status === "fulfilled")).toBe(true);
+    expect(maximum).toBe(4);
+    expect(active).toBe(0);
+    providers.forEach((fonts) => fonts.delete());
+    owners.forEach((owner) => expect(owner.resources).toBe(0));
+  } finally {
+    owners.forEach((owner) => owner.dispose());
+  }
+});
+
+nativeTest("shared async editing geometry matches native synchronous shaping", async () => {
+  const owner = createNativeSkia(library!, undefined, { systemFontFallback: true });
+  const fonts = new NativeFontCollection(owner.kit, singleFaceFontAssets({ ui: face }));
+  const text = new SkiaParagraphText(owner.kit, fonts);
+  try {
+    for (const value of ["", "alpha café e\u0301 😀 אבג\nsecond line\n"]) {
+      for (const nowrap of [true, false]) {
+        for (const align of ["left", "center", "right"] as const) {
+          for (const width of [0, 90, 400]) {
+            const style = { family: "ui", size: 16, lineHeight: 1.3, nowrap, align } as const;
+            const styled = {
+              state: {
+                text: value + "\u200b",
+                links: [],
+                ranges: value
+                  ? [{ start: 0, end: 5, format: { weight: "bold" as const, italic: true } }]
+                  : [],
+              },
+            };
+            const sync = text.editingLayout(value, style, width, owner.kit.BLACK, styled);
+            const async = await text.editingLayoutAsync(
+              value,
+              style,
+              width,
+              owner.kit.BLACK,
+              styled,
+            );
+            try {
+              expect(async.width).toBe(sync.width);
+              expect(async.height).toBe(sync.height);
+              expect(async.getLineMetrics()).toEqual(sync.getLineMetrics());
+              expect(async.ranges(0, value.length)).toEqual(sync.ranges(0, value.length));
+              for (const offset of [0, Math.floor(value.length / 2), value.length])
+                expect(async.caret(offset)).toEqual(sync.caret(offset));
+              expect(async.hit(20, 10)).toBe(sync.hit(20, 10));
+              expect(async.hitRange(20, 10)).toEqual(sync.hitRange(20, 10));
+            } finally {
+              async.dispose();
+              sync.dispose();
+            }
+          }
+        }
+      }
+    }
+    const controller = new AbortController();
+    const reason = { superseded: true };
+    const pending = text.editingLayoutAsync(
+      "cancel ".repeat(10000),
+      { family: "ui", size: 16 },
+      400,
+      undefined,
+      null,
+      null,
+      controller.signal,
+    );
+    controller.abort(reason);
+    expect(await pending.catch((error) => error)).toBe(reason);
+    expect(text.resourceCount).toBe(0);
+  } finally {
+    text.dispose();
+    fonts.dispose();
+    owner.dispose();
+  }
+  expect(owner.resources).toBe(0);
+});

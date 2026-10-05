@@ -40,7 +40,7 @@ YORE_EXPORT int ys_builder_async_prepare(uint32_t h) noexcept {
 
 YORE_EXPORT uint32_t ys_builder_layout_job(uint32_t h, float width, int mode) noexcept {
   return boundary<uint32_t>(0, [&] {
-    require(std::isfinite(width) && width > 0 && mode >= 0 && mode <= 2, "invalid paragraph job layout");
+    require(std::isfinite(width) && width >= 0 && mode >= 0 && mode <= 2, "invalid paragraph job layout");
     require(jobCount < 4, "native paragraph job budget exceeded");
     auto b = get<Builder>(h);
     require(b->isolated, "paragraph job requires isolated font state");

@@ -152,24 +152,16 @@ export class SkiaParagraphText {
     return this.#disposed ? 0 : this.#paragraphs;
   }
 
-  #layout(
+  #prepare(
     value: string,
     style: TypographyState,
     width: number | undefined,
     color: InputColor,
-    use: (
-      paragraph: Paragraph,
-      metrics: ParagraphMetrics,
-      boxes: readonly Piece[],
-      content: string,
-    ) => void,
-    paintEllipsis = false,
-    styled: StyledParagraph | null = null,
-    paint: StyledParagraphPaint | null = null,
-    canvasText = false,
-    retain?: (paragraph: Paragraph, metrics: ParagraphMetrics) => boolean,
-    editing = false,
-  ): ParagraphMetrics {
+    paintEllipsis: boolean,
+    styled: StyledParagraph | null,
+    canvasText: boolean,
+    editing: boolean,
+  ) {
     if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
     const family = style.family ?? "ui",
       size = style.size;
@@ -280,6 +272,48 @@ export class SkiaParagraphText {
       }),
       this.fonts.provider,
     );
+    return {
+      builder,
+      family,
+      content,
+      pieces,
+      baseTextStyle,
+      vertical,
+      inlineWidth,
+      emergencyWrap,
+      singleLine,
+    };
+  }
+
+  #layout(
+    value: string,
+    style: TypographyState,
+    width: number | undefined,
+    color: InputColor,
+    use: (
+      paragraph: Paragraph,
+      metrics: ParagraphMetrics,
+      boxes: readonly Piece[],
+      content: string,
+    ) => void,
+    paintEllipsis = false,
+    styled: StyledParagraph | null = null,
+    paint: StyledParagraphPaint | null = null,
+    canvasText = false,
+    retain?: (paragraph: Paragraph, metrics: ParagraphMetrics) => boolean,
+    editing = false,
+  ): ParagraphMetrics {
+    const {
+      builder,
+      family,
+      content,
+      pieces,
+      baseTextStyle,
+      vertical,
+      inlineWidth,
+      emergencyWrap,
+      singleLine,
+    } = this.#prepare(value, style, width, color, paintEllipsis, styled, canvasText, editing);
     let paragraph: Paragraph | undefined;
     let retained = false;
     const errors: unknown[] = [];
@@ -594,6 +628,92 @@ export class SkiaParagraphText {
       },
       true,
     );
+    return this.#editingResult(value, style, retained!, metrics);
+  }
+
+  /** Native background shaping; callers must await before retiring their fonts. */
+  async editingLayoutAsync(
+    value: string,
+    style: TypographyState,
+    width: number,
+    color: InputColor = this.kit.BLACK,
+    styled: StyledParagraph | null = null,
+    paint: StyledParagraphPaint | null = null,
+    signal?: AbortSignal,
+  ) {
+    const factory = this.kit.ParagraphBuilder;
+    if (!factory.runAsync) throw new Error("Asynchronous paragraph layout is unavailable");
+    return factory.runAsync(async () => {
+      const prepared = this.#prepare(
+        value + "\u200b",
+        style,
+        width,
+        color,
+        false,
+        styled,
+        false,
+        true,
+      );
+      const { builder, pieces, baseTextStyle, content, family, singleLine, inlineWidth, vertical } =
+        prepared;
+      let paragraph: Paragraph | undefined;
+      const errors: unknown[] = [];
+      let lineWidth = 0;
+      let lineHeight = 0;
+      try {
+        if (!builder.prepareAsync || !builder.buildAsync)
+          throw new Error("Asynchronous paragraph builder is unavailable");
+        builder.prepareAsync();
+        if (pieces) this.#addPieces(builder, pieces, baseTextStyle, style, styled, paint);
+        else builder.addText(content);
+        paragraph = await builder.buildAsync({
+          width: inlineWidth ?? 1,
+          mode:
+            inlineWidth !== undefined && singleLine && style.align && style.align !== "left"
+              ? "at-least"
+              : singleLine || inlineWidth === undefined
+                ? "intrinsic"
+                : "fixed",
+        });
+        this.#paragraphs++;
+        if (signal?.aborted) throw signal.reason;
+        if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
+        if (paragraph.unresolvedCodepoints().length)
+          throw new Error(`Missing glyph in paragraph font ${family}`);
+        lineWidth = content.length === 0 ? 0 : paragraph.getLongestLine();
+        lineHeight = paragraph.getHeight();
+        if (!Number.isFinite(lineWidth) || lineWidth < 0)
+          throw new Error("Paragraph returned an invalid line width");
+      } catch (error) {
+        errors.push(error);
+      }
+      try {
+        builder.delete();
+      } catch (error) {
+        errors.push(error);
+      }
+      if (errors.length) {
+        try {
+          if (paragraph) this.#deleteParagraph(paragraph);
+        } catch (error) {
+          errors.push(error);
+        }
+        throwFailures(errors, "Asynchronous paragraph layout and cleanup failed");
+      }
+      return this.#editingResult(value, style, paragraph!, {
+        width: vertical ? lineHeight : lineWidth,
+        height: vertical ? lineWidth : lineHeight,
+      });
+    }, signal);
+  }
+
+  #editingResult(
+    value: string,
+    style: TypographyState,
+    paragraph: Paragraph,
+    metrics: Pick<ParagraphMetrics, "width" | "height">,
+  ) {
+    let retained: Paragraph | null = paragraph;
     const current = () => {
       if (!retained) throw new Error("Editing layout is disposed");
       return retained;

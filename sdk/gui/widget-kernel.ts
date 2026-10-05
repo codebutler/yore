@@ -1229,6 +1229,15 @@ export class WidgetNode {
     merge(this.state.control, changes);
   }
 
+  /** Retain an already-committed domain observation without echoing a patch. */
+  protected updateContentFromRenderer(changes: Partial<ContentState>): void {
+    if (this.lifecycle === "disposed") {
+      if (this._hosted) return;
+      throw new Error(`widget ${this.id} is disposed`);
+    }
+    merge(this.state.content, changes);
+  }
+
   /** Puts a widget inside this one, after its other children. */
   append(child: WidgetNode): this {
     return this.insert(child, this.childNodes.length);

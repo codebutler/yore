@@ -62,13 +62,20 @@ export class CodeEditor extends Widget {
     // to the renderer, which forwards traversal focus there.
     this.focusStop();
     this.onCodeEditorChangeEvent((event) => {
-      this.#state = { ...this.#state, document: event.document };
+      this.#observeState({ document: event.document });
     });
     // The renderer already moved its marks; keep the retained copy in step so
     // the next state push does not move them back.
     this.onCodeEditorBreakpointsMovedEvent((event) => {
-      this.#state = { ...this.#state, breakpoints: event.lines };
+      this.#observeState({ breakpoints: event.lines });
     });
+  }
+
+  #observeState(changes: Partial<CodeEditorState>): void {
+    this.#state = { ...this.#state, ...changes };
+    // The editing owner has already committed this observation. Retain it for
+    // future attachments without issuing a replacement to the current owner.
+    this.updateContentFromRenderer({ codeEditor: this.#state });
   }
 
   #setState(changes: Partial<CodeEditorState>): this {
@@ -272,7 +279,7 @@ export class CodeEditor extends Widget {
     if (this.lifecycle !== "mounted") return this.#state.document;
     const result = this.#result({ type: "read-document" });
     if (result.type !== "string") throw new Error("renderer returned no code-editor document");
-    this.#state = { ...this.#state, document: result.value };
+    this.#observeState({ document: result.value });
     return result.value;
   }
 

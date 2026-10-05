@@ -3473,3 +3473,37 @@ contract difference: on reference `e4fe5a3bb`, editing line 1 column 99 of
 `a\r\nb` yields getter `a\r\nb!` but mount snapshot `a\r\nb`; the current
 branch returns `a!\r\nb` in both. This browser check exercises the command and
 snapshot in the real service-worker runtime; it is not a physical input claim.
+
+## Retained observations across editor owner transfer
+
+The widget-level observation audit found that CodeEditor's document and moved-
+breakpoint callbacks updated only its private state. Direct renderer observation
+could leave the retained snapshot stale; the shared editing owner already
+retained document changes, but did not similarly retain moved breakpoints.
+CodeEditor now accepts observations through a protected widget-kernel content
+update that emits no replacement patch, matching the existing control-
+observation ownership pattern. Document reads also keep the retained copy
+consistent. Authored configuration still uses the normal patching setter.
+
+The unit regression transfers the same live widget between mounted roots,
+checks document and breakpoint snapshots, verifies no observation echo patch,
+and rejects late events from the old owner. It deliberately uses reparenting:
+a disposed widget cannot be remounted. The native renderer test applies a
+CRLF insertion, transfers the widget between two actual window owners, reads
+the destination's editing surface, closes the old owner, and awaits disposal
+to zero native resources. The final eight-assertion test also checks the
+destination owner's breakpoint offset range (15–21); it passes in 530 ms. This conditional suite
+is invoked separately from the configured full suite. It does not claim
+physical input or preservation of undo history across owner replacement.
+
+Validation first caught a TypeScript ownership error in a direct assignment to
+read-only content; the protected observation method corrected it, and the
+complete typecheck passes. A subsequent full run failed the existing Wren
+all-module startup budget at 136.6 ms (100 ms limit); isolation passed at
+59.4 ms. The next full run failed the existing relative semantic-token timing
+comparison; its isolated nine-test suite passed at 12.0 ms edited versus
+22.5 ms cold. Neither budget nor skip conditions were changed.
+
+Final confirmation passes all four gates: 6,909 tests / 45 conditional skips /
+150,435 assertions in 30.42 seconds. The native transfer test passes separately
+with eight assertions and zero retained native resources.

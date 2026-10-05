@@ -482,3 +482,11 @@ Checking only `getValue()` missed one last part: detached edits updated a
 private value but left the mount snapshot behind. The state setter must publish
 both. The native fixture now starts from a pre-mount edit, so later assertions
 exercise the bytes that actually reached the renderer.
+
+The same audit reached observations coming back from an editor. The shared
+owner retained document writes, but moved breakpoint observations updated only
+the widget's private copy. A new attachment could start from old marks. An
+observation needs to update retained state without becoming another authored
+replacement. A native transfer between two window owners now checks the bytes
+and marks, while the unit test also verifies that late events from the old
+owner cannot overwrite them.

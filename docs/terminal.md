@@ -1689,6 +1689,20 @@ Zsh, or similar — not by coreutils."* That is our §9–§11 split verbatim:
 
 ### 22.3 The renderer — source-built libghostty-vt
 
+**Selection redraws:** the browser bridge schedules a coalesced animation frame
+for every selection invalidation, including drag movement and clearing. It must
+not depend on output or cursor blink to repaint. The old no-op invalidation
+waited about 540 ms in the measured browser run; the fixed path painted in
+11–18 ms. `scripts/e2e/terminal-selection.js` checks real canvas pixels with
+blinking both off and on, current drag endpoints, clearing, and event coalescing.
+For live diagnosis, set `localStorage["yore.terminal.selectionDebug"]="1"` before
+opening Terminal, then inspect `yoreTerminalSelection.dump()`. Its bounded samples
+record mouse-to-render delay, event count and visibility, never terminal text;
+listeners are removed when the renderer is disposed. The page-level
+`yore.canvas.clockDebug` probe distinguishes browser frame stalls from terminal
+invalidation delays.
+
+
 **Maintenance rule: source-only, never npm.** Follow
 [vendor/ghostty/README.md](../vendor/ghostty/README.md) to check the true native
 upstream, update the codebutler engine fork and bridge submodule, publish exact
@@ -1706,7 +1720,7 @@ both artifacts remain offline/COEP-safe. Full pins and rebuild instructions:
 `vendor/ghostty/SOURCE.md`.
 
 The browser bridge is pinned to `codebutler/ghostty-web` at
-`1a1f10df9c9b63bc414ce9572a790b5d78f9417f`, based on the native C API work in
+`66f2f246538a46c379c017d99b46ac98acae5296`, based on the native C API work in
 `diegosouzapw/ghostty-web`. It retains the xterm-like Terminal/FitAddon API,
 but consumes the real upstream constructor, aligned WASM allocator,
 render-state/grid APIs, and MODE get/set options. Callback trampolines route

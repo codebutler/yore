@@ -23,6 +23,34 @@ const makeText = () => {
   return { fonts, text: new SkiaParagraphText(kit, fonts) };
 };
 
+test("break-word wraps long labels while retaining ordinary word and nowrap behavior", () => {
+  const { fonts, text } = makeText();
+  const surface = kit.MakeSurface(120, 160)!;
+  const style = { family: "ui", size: 20, lineHeight: 1 } as const;
+  const breaking = { ...style, wordBreak: "break-word" } as const;
+  try {
+    const label = "abcdefghijklmnop";
+    const natural = text.measure(label, style);
+    expect(text.measure(label, style, 32).lines).toBe(1);
+    const wrapped = text.measure(label, breaking, 32);
+    expect(wrapped.lines).toBeGreaterThan(1);
+    expect(wrapped.width).toBeLessThanOrEqual(32.001);
+    expect(wrapped.maxContentWidth).toBe(natural.maxContentWidth);
+    expect(wrapped.minContentWidth).toBeGreaterThan(0);
+    expect(wrapped.minContentWidth).toBeLessThan(32);
+    expect(text.draw(surface.getCanvas(), label, breaking, 0, 0, 32, kit.WHITE)).toEqual(wrapped);
+    expect(text.measure("alpha beta", breaking, 48).lines).toBe(2);
+    const nowrap = text.measure(label, { ...breaking, nowrap: true }, 32);
+    expect(nowrap.lines).toBe(1);
+    expect(nowrap.minContentWidth).toBe(natural.maxContentWidth);
+  } finally {
+    surface.dispose();
+    text.dispose();
+    fonts.dispose();
+  }
+  expect(text.resourceCount).toBe(0);
+});
+
 test("native paragraph measures distinct intrinsic widths and width-dependent lines", () => {
   const { fonts, text } = makeText();
   const surface = kit.MakeSurface(120, 100)!;

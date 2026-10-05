@@ -2997,3 +2997,37 @@ write support in this browser, not copy/cut integration or physical HID evidence
 Validation: actual Metal/SDL editor test passes, 220 assertions with resource
 cleanup; all four gates pass, 6,769 tests / 41 conditional skips / 148,908
 assertions. No budgets or skip conditions changed.
+
+### Native keyboard uses shared bidi preparation
+
+The mounted toolkit input sink now exposes navigation preparation for its exact
+editing session. Native Skia arrow dispatch calls it inside the existing input
+queue before mutation; subsequent keys, text and clipboard effects retain FIFO
+order. Plain Left/Right and macOS Ctrl-B/Ctrl-F use the shared bidi calculation.
+Search/go-to-line fields, composition and modified word/syntax commands keep
+their existing routes. Revision changes during geometry retries require a fresh
+preparation. A specific shared cancellation error distinguishes obsolete work
+from worker failure, including normal disposal while a request is pending.
+
+The actual Metal/SDL regression passes 226 assertions: arrow immediately followed
+by typing edits at the visual destination; Undo preserves original bytes;
+multiple arrows traverse the Hebrew run; Shift+Right, copy, cut and typing without
+intervening waits preserve order; close during navigation retires cleanly. The
+clipboard service is controlled in this routing test, not OS clipboard evidence.
+Two existing immediate-selection assertions now await the established input
+settlement path. No timeout was increased. An all-gallery screenshot run alongside
+typecheck exceeded the existing five-second test timeout; the isolated run with
+one focused capture passed in 3.18 seconds, and the expanded routing run passed
+in 3.16 seconds.
+
+Complete native and known-good browser screenshots were inspected. The same
+fixture after two right arrows resolves to offset 5 / level 1 / association 1 in
+both paths. Native captures are GPU readback with synthetic keyboard-broker input,
+not physical HID or presentation-receipt acceptance. Browser host keyboard
+preparation is still not connected; its asynchronous clipboard integration is
+next. The shared computation and document owner are the same.
+
+All four gates pass: 6,769 tests / 41 conditional skips / 148,908 assertions.
+The first full run hit the unchanged Wren semantic timing comparison (28.0 ms
+cold versus 46.4 ms edited); its isolated suite passed at 22.1 ms versus 10.9 ms,
+then the fresh full suite passed. No budgets or CI flags changed.

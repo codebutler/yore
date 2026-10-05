@@ -2498,6 +2498,13 @@ export interface HeldKeyOperationReceipt {
 export interface WidgetHostInputSink extends CheckHostInputContract, SliderHostInputContract {
   /** Execute a closed editing operation in the mounted shared toolkit owner. */
   editing?(id: WidgetId, request: EditingRequest): EditingPresentation;
+  /** Prepare visual navigation in that same mounted owner before ordered dispatch. */
+  prepareEditingNavigation?(
+    id: WidgetId,
+    session: EditingPresentation["session"],
+    right: boolean,
+    extend: boolean,
+  ): Promise<void>;
   /** Shared keyboard focus ownership, independent of window activation chrome. */
   editingFocused?(id: WidgetId): boolean;
   event(event: WidgetEvent): WidgetEventResponse;

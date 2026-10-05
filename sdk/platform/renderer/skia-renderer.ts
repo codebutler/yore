@@ -374,6 +374,10 @@ export class SkiaTree {
         (request) => this.inputs.editing!(id, request),
         () => this.target.invalidate?.(),
         this.target.retire,
+        this.inputs.prepareEditingNavigation
+          ? (session, right, extend) =>
+              this.inputs.prepareEditingNavigation!(id, session, right, extend)
+          : undefined,
       );
       surface.keyboardPlatform = this.target.editingHost?.keyboardPlatform;
       this.editors.set(id, surface);

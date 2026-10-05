@@ -2056,6 +2056,10 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     const inputs: WidgetHostInputSink = {
       event: eventSink,
       editing: (id, request) => this.#editing(id, request),
+      prepareEditingNavigation: async (id, session, right, extend) => {
+        this.#editing(id, { session, input: { type: "read" } });
+        await this.#editors.get(id)!.session.prepareNavigation(right, extend);
+      },
       editingFocused: (id) => {
         const owner = this.#inputScope?.focus.current();
         return owner?.root === this && owner.id === id && this.focusEligible(id);

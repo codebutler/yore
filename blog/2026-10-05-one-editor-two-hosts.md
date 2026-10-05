@@ -370,6 +370,13 @@ return a result promise, so a read observes the caret after preceding navigation
 and before later typing. Closing rejects undelivered reads while still awaiting
 active work; a cancelled read is not an empty successful copy.
 
+Native arrow dispatch now waits for that preparation inside its existing input
+queue. Typing immediately after an arrow reaches the visual destination, and a
+queued copy/cut reads the moved selection. Normal cancellation on edit or close
+has a distinct identity, so the queue can discard obsolete navigation without
+masking a real worker failure. Browser dispatch still needs its clipboard-aware
+integration before it can use the same preparation.
+
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation
 mean that its work has actually finished. Measure the work around caches as

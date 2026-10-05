@@ -724,6 +724,7 @@ gpuTest(
       lineKey("ArrowRight", modifiers);
       lineKey("ArrowRight", modifiers);
       lineKey("ArrowRight", modifiers);
+      await tick();
       expect(editor.getSelection()).toEqual({ line: 1, col: 4 });
       lineKey("u");
       expect(editor.getSelection()).toEqual({ line: 1, col: 1 });
@@ -882,6 +883,7 @@ gpuTest(
       lineKey("a", control);
       expect(editor.getSelection()).toEqual({ line: 2, col: 1 });
       lineKey("f", control);
+      await tick();
       expect(editor.getSelection()).toEqual({ line: 2, col: 2 });
       lineKey("e", control);
       expect(editor.getSelection()).toEqual({ line: 2, col: 4 });
@@ -1293,6 +1295,40 @@ gpuTest(
       await tick();
       expect(activeTree.painter.editorFocused(editor.id)).toBe(true);
       const affinitySurface = activeTree.editor(editor.id);
+      editor.setSelection({ line: 1, col: 5 });
+      lineKey("ArrowRight", modifiers);
+      host.host.renderer.textInput({ type: "text", text: "!" });
+      await tick();
+      expect(editor.getValue()).toBe("abc אב!ג xyz");
+      editor.undo();
+      expect(editor.getValue()).toBe("abc אבג xyz");
+      editor.setSelection({ line: 1, col: 5 });
+      lineKey("ArrowRight", modifiers);
+      lineKey("ArrowRight", modifiers);
+      await tick();
+      expect(editor.getSelection()).toEqual({ line: 1, col: 6 });
+      if (process.env.YORE_TEXT_BIDI_SCREENSHOT)
+        await Bun.write(process.env.YORE_TEXT_BIDI_SCREENSHOT, await capture());
+      const copiedBidi: string[] = [];
+      const clipboardWrite = spyOn(host.window, "writeClipboardText").mockImplementation((text) => {
+        copiedBidi.push(text);
+        return true;
+      });
+      try {
+        editor.setSelection({ line: 1, col: 5 });
+        lineKey("ArrowRight", { ...modifiers, shift: true });
+        lineKey("c");
+        lineKey("x");
+        host.host.renderer.textInput({ type: "text", text: "X" });
+        await tick();
+        expect(copiedBidi).toEqual(["אב", "אב"]);
+        expect(editor.getValue()).toBe("abc Xג xyz");
+        editor.undo();
+        editor.undo();
+        expect(editor.getValue()).toBe("abc אבג xyz");
+      } finally {
+        clipboardWrite.mockRestore();
+      }
       for (const offset of [4, 7]) {
         const positions: number[] = [];
         for (const association of [-1, 1] as const) {
@@ -1315,6 +1351,7 @@ gpuTest(
         }
         expect(positions[1] - positions[0]).toBeGreaterThan(10);
       }
+      lineKey("ArrowRight", modifiers);
       mount.dispose();
       expect(host.host.renderer.editingAccessibility()).toBeNull();
       host.accessibility.update(true);

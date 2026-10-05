@@ -1,4 +1,5 @@
 import { EditorInputPending, EditorInputQueue } from "./editor-input-queue.ts";
+import { EditingNavigationCancelled } from "./editing-contract.ts";
 import { editorKey, type EditorKeyboardPlatform } from "./editor-key.ts";
 import { EditorOffsetMap } from "./editor-offset-map.ts";
 import {
@@ -185,6 +186,11 @@ export class SkiaEditorSurface {
     readonly execute: (request: EditingRequest) => EditingPresentation,
     readonly invalidate: () => void,
     readonly retire?: (retirement: Promise<void>) => void,
+    readonly prepareNavigation?: (
+      session: EditingPresentation["session"],
+      right: boolean,
+      extend: boolean,
+    ) => Promise<void>,
   ) {}
 
   /** Host side effects (including clipboard writes) share this input order. */
@@ -351,7 +357,40 @@ export class SkiaEditorSurface {
 
   key(key: string, modifiers: EventModifiers): EditingPresentation {
     let result = this.#applyNow({ type: "read" });
+    let prepared = false;
+    let preparedRevision = -1;
+    let cancelled = false;
     const pending = this.dispatchInput(() => {
+      if (cancelled) return;
+      const view = this.#applyNow({ type: "read" });
+      const shortcut = editorKey(key, modifiers, this.keyboardPlatform);
+      const m = shortcut.modifiers;
+      if (
+        (!prepared || preparedRevision !== view.state.revision) &&
+        this.prepareNavigation &&
+        !view.state.composing &&
+        !view.search.field &&
+        !view.goToLine &&
+        (shortcut.key === "ArrowLeft" || shortcut.key === "ArrowRight") &&
+        !m.meta &&
+        !m.ctrl &&
+        !m.alt
+      ) {
+        throw new EditorInputPending(
+          this.prepareNavigation(view.session, shortcut.key === "ArrowRight", m.shift).then(
+            () => {
+              prepared = true;
+              preparedRevision = view.state.revision;
+            },
+            (error) => {
+              if (!(error instanceof EditingNavigationCancelled)) throw error;
+              prepared = true;
+              cancelled = true;
+            },
+          ),
+        );
+      }
+      if (cancelled) return;
       result = this.#keyReady(key, modifiers);
     });
     return pending ? { ...result, handled: true } : result;

@@ -1,6 +1,7 @@
 import { EditorIndentationTask } from "./editor-indentation-task.ts";
 import { EditorBidiTask } from "./editor-bidi-task.ts";
 import { prepareBidiNavigation } from "./editor-bidi-navigation.ts";
+import { EditingNavigationCancelled } from "../../platform/renderer/editing-contract.ts";
 import type { EditorIndentation } from "./editor-indentation-contract.ts";
 import { editorLineDestination } from "./editor-navigation.ts";
 import { editorKey, editorPrimaryModifier } from "../../platform/renderer/editor-key.ts";
@@ -247,7 +248,7 @@ export class TextEditingSession {
     let mappedSource = text;
     this.#buffer.onMap = (map) => {
       this.#preparedNavigation = null;
-      this.#bidiTask?.cancel(new DOMException("Navigation document changed", "AbortError"));
+      this.#bidiTask?.cancel(new EditingNavigationCancelled("Navigation document changed"));
       this.#graphemeSegments = null;
       this.#wordSegments = null;
       if (this.#dragAnchor !== null) {
@@ -298,6 +299,7 @@ export class TextEditingSession {
 
   dispose(): void {
     this.#preparedNavigation = null;
+    this.#bidiTask?.cancel(new EditingNavigationCancelled("Editing session disposed"));
     if (this.#bidiTask) this.#retire!(this.#bidiTask.dispose());
     this.#graphemeSegments = null;
     this.#wordSegments = null;
@@ -342,7 +344,7 @@ export class TextEditingSession {
       this.#protocol.semantic.revision !== revision ||
       this.#replacementIdentity !== replacement
     )
-      throw new DOMException("Navigation snapshot changed", "AbortError");
+      throw new EditingNavigationCancelled("Navigation snapshot changed");
     this.#preparedNavigation = {
       revision,
       replacement,

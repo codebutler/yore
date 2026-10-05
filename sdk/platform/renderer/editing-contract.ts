@@ -1,4 +1,9 @@
 import type { EditorKeyboardPlatform } from "./editor-key.ts";
+
+/** Expected invalidation of a prepared navigation snapshot, not a worker failure. */
+export class EditingNavigationCancelled extends Error {
+  override readonly name = "AbortError";
+}
 /** Closed input values for shared plain-text editing. Hosts shape and hit-test
  * text; the mounted toolkit session owns mutations, selection and history. */
 import type {

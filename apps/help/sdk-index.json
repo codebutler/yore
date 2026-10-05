@@ -238,6 +238,12 @@
           ]
         },
         {
+          "path": "sdk/system/database.ts",
+          "title": "database",
+          "blurb": "Session-owned browser database caches.",
+          "exports": ["createBrowserDatabaseCache", "closeSessionDatabases"]
+        },
+        {
           "path": "sdk/system/desktops.ts",
           "title": "desktops",
           "blurb": "",
@@ -804,6 +810,12 @@
           "exports": ["startDesktop"]
         },
         {
+          "path": "shell/boot-curtain.ts",
+          "title": "boot-curtain",
+          "blurb": "",
+          "exports": ["createRetainedBootPresentation"]
+        },
+        {
           "path": "shell/boot-readout.ts",
           "title": "boot-readout",
           "blurb": "Cyber FX boot readout policy (pure): the phase table startSession reports against, and the legibility floor that hold…",
@@ -1038,6 +1050,7 @@
           "title": "disk-journal-store",
           "blurb": "Mode-isolated IndexedDB backing for Linux's large compressed disk chunks.",
           "exports": [
+            "closeDiskJournalDatabases",
             "writeLinuxDiskChunk",
             "writeLinuxDiskChunks",
             "readLinuxDiskChunk",
@@ -1224,7 +1237,7 @@
           "path": "sdk/system/files/internal/user-fs.ts",
           "title": "user-fs",
           "blurb": "userFS — IndexedDB-backed read/write filesystem.",
-          "exports": ["ROOT_ID", "userFS"]
+          "exports": ["ROOT_ID", "closeUserFileSystem", "userFS"]
         },
         {
           "path": "sdk/system/files/internal/user-fs-contract.ts",
@@ -2216,7 +2229,7 @@
         {
           "path": "sdk/system/web/internal/db.ts",
           "title": "db",
-          "blurb": "Shared IndexedDB handle for the net-web subsystem.",
+          "blurb": "",
           "exports": ["openDB", "idbGet", "idbPut", "idbEntries", "idbDelete", "idbClear"]
         },
         {
@@ -4156,7 +4169,7 @@
         {
           "path": "sdk/system/nostr/internal/audit.ts",
           "title": "audit",
-          "blurb": "local audit log of Blossom (and future) media uploads.",
+          "blurb": "",
           "exports": [
             "recordUpload",
             "listUploads",

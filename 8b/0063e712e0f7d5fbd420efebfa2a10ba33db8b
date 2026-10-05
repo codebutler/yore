@@ -1,0 +1,28 @@
+sdk/gui/widget-kernel.test.ts
+  s_a6fa0e0a38c9d4::t_a4da33179461f5 2268-2283,2291-2295
+  s_a6fa0e0a38c9d4::t_94822117ecbf55 2257-2267,2284-2290,2296-2299
+scripts/native/text-editing.test.ts
+  s_a6fa0e0a38c9d4::t_768c221126df71 621,623,628,632
+sdk/gui/internal/mounted-check-controller.ts
+  s_a6fa0e0a38c9d4::t_7b9774a0e24e07 33
+sdk/gui/widget-kernel.ts
+  s_a6fa0e0a38c9d4::t_c71f76b62bf90e 2358-2376,3770
+docs/native-text-editing.md
+  s_a6fa0e0a38c9d4::t_dc28e70ad87479 1336-1351
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8b0063e712e0f7d5fbd420efebfa2a10ba33db8b",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

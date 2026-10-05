@@ -3425,6 +3425,13 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
           throw new Error("DOM code editor requires shared editing ownership");
         return tree.inputs.editing(attachment.id, request);
       },
+      {
+        prepareNavigation: tree.inputs.prepareEditingNavigation
+          ? (session, right, extend) =>
+              tree.inputs.prepareEditingNavigation!(attachment.id, session, right, extend)
+          : undefined,
+        retire: tree.inputs.retireEditingWork,
+      },
     );
     attachment.codeEditor = surface;
     attachment.capabilityFocus = () => void surface.command({ type: "focus" });

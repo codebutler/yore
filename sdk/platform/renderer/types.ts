@@ -2505,6 +2505,8 @@ export interface WidgetHostInputSink extends CheckHostInputContract, SliderHostI
     right: boolean,
     extend: boolean,
   ): Promise<void>;
+  /** Host editing effects share the environment's awaited retirement barrier. */
+  retireEditingWork?(work: Promise<void>): void;
   /** Shared keyboard focus ownership, independent of window activation chrome. */
   editingFocused?(id: WidgetId): boolean;
   event(event: WidgetEvent): WidgetEventResponse;

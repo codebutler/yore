@@ -1,4 +1,6 @@
 import { editorKey, editorPrimaryModifier } from "../editor-key.ts";
+import { EditorInputPending, EditorInputQueue } from "../editor-input-queue.ts";
+import { EditingNavigationCancelled } from "../editing-contract.ts";
 import { editorAdjacentLine } from "../editor-adjacent-line.ts";
 import { EditorViewportLines } from "../editor-viewport-lines.ts";
 import { editorSelectionRects } from "../editor-selection-rects.ts";
@@ -49,6 +51,11 @@ function editingDebug(phase: string, data: Record<string, unknown>): void {
 }
 
 export class CodeEditorSurface {
+  readonly #inputQueue = new EditorInputQueue();
+  #replayingInput = false;
+  #watchingInput = false;
+  readonly #inputEffects = new Set<Promise<void>>();
+  readonly #inputFailures = new Set<unknown>();
   #state: CodeEditorState;
   #view: EditingPresentation | null = null;
   readonly #frame = document.createElement("div");
@@ -127,7 +134,17 @@ export class CodeEditorSurface {
     state: CodeEditorState,
     private readonly callbacks: CodeEditorCallbacks,
     private readonly execute: (request: EditingRequest) => EditingPresentation,
+    private readonly inputServices: {
+      prepareNavigation?: (
+        session: EditingPresentation["session"],
+        right: boolean,
+        extend: boolean,
+      ) => Promise<void>;
+      retire?: (work: Promise<void>) => void;
+    } = {},
   ) {
+    if (inputServices.prepareNavigation && !inputServices.retire)
+      throw new Error("DOM navigation requires an awaited editing owner");
     this.#state = state;
     Object.assign(this.#frame.style, {
       display: "flex",
@@ -570,6 +587,11 @@ export class CodeEditorSurface {
       this.#input.addEventListener(
         type,
         (event) => {
+          if (this.#inputQueue.pending) {
+            event.preventDefault();
+            this.#deferredClipboard(type === "cut");
+            return;
+          }
           const result = this.#apply({ type: "copy" }).result;
           if (result?.type !== "string" || !event.clipboardData) return;
           event.clipboardData.setData("text/plain", result.value);
@@ -750,6 +772,129 @@ export class CodeEditorSurface {
   }
 
   #apply(input: EditingInput): EditingPresentation {
+    if (
+      !this.#replayingInput &&
+      this.#inputQueue.pending &&
+      [
+        "text",
+        "preedit",
+        "cancel-composition",
+        "reconcile",
+        "key",
+        "pointer",
+        "focus",
+        "copy",
+        "cut",
+        "select",
+        "select-ranges",
+      ].includes(input.type)
+    ) {
+      this.#dispatchInput(() => {
+        this.#applyNow(input);
+      });
+      return { ...this.#applyNow({ type: "read" }), handled: true };
+    }
+    return this.#applyNow(input);
+  }
+
+  #deferredClipboard(cut: boolean): void {
+    if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined")
+      throw new Error("Deferred editor clipboard writes are unavailable");
+    const accepted = this.#applyNow({ type: "read" });
+    let copiedAt: EditingPresentation | null = null;
+    const content = this.#inputQueue.result(() => {
+      const current = this.#applyNow({ type: "read" });
+      if (
+        current.session !== accepted.session ||
+        current.replacementIdentity !== accepted.replacementIdentity
+      )
+        return null;
+      const result = this.#applyNow({ type: "copy" }).result;
+      if (result?.type !== "string") throw new Error("Editor copy did not return text");
+      copiedAt = current;
+      return result.value;
+    });
+    const data = content.then((value) => {
+      // Reject the obsolete OS write without poisoning the replacement
+      // document's input queue. No empty successful copy is substituted.
+      if (value === null) throw new EditingNavigationCancelled("Clipboard document replaced");
+      return new Blob([value], { type: "text/plain" });
+    });
+    // The OS write starts inside the clipboard event. Its data is read in input
+    // order; observing rejection here also covers a synchronous OS API failure.
+    void data.catch(() => {});
+    let write: Promise<void>;
+    try {
+      write = navigator.clipboard.write([new ClipboardItem({ "text/plain": data })]);
+    } catch (error) {
+      write = Promise.reject(error);
+    }
+    let written = false;
+    const ready = write.then(() => {
+      written = true;
+    });
+    this.#trackInput(ready);
+    this.#dispatchInput(() => {
+      if (!written) throw new EditorInputPending(ready);
+      if (!cut || !copiedAt) return;
+      const current = this.#applyNow({ type: "read" });
+      if (
+        current.session === copiedAt.session &&
+        current.replacementIdentity === copiedAt.replacementIdentity &&
+        current.state.revision === copiedAt.state.revision
+      )
+        this.#applyNow({ type: "cut" });
+    });
+  }
+
+  #dispatchInput(action: () => void): boolean {
+    const accepted = this.#applyNow({ type: "read" });
+    const result = this.#inputQueue.dispatch(() => {
+      const current = this.#applyNow({ type: "read" });
+      if (
+        current.session !== accepted.session ||
+        current.replacementIdentity !== accepted.replacementIdentity
+      )
+        return;
+      this.#replayingInput = true;
+      try {
+        action();
+      } finally {
+        this.#replayingInput = false;
+      }
+    });
+    if (result.pending && !this.#watchingInput) {
+      this.#watchingInput = true;
+      const work = this.#inputQueue.settled().finally(() => {
+        this.#watchingInput = false;
+      });
+      this.#trackInput(work);
+    }
+    return result.pending;
+  }
+
+  #trackInput(work: Promise<void>): void {
+    const tracked = work.then(
+      () => {},
+      (error) => {
+        this.#inputFailures.add(error);
+      },
+    );
+    this.#inputEffects.add(tracked);
+    void tracked.then(() => this.#inputEffects.delete(tracked));
+  }
+
+  async inputSettled(): Promise<void> {
+    while (this.#inputEffects.size) await Promise.all(this.#inputEffects);
+    await this.#inputQueue.settled().catch((error) => {
+      this.#inputFailures.add(error);
+    });
+    if (this.#inputFailures.size === 1) throw this.#inputFailures.values().next().value;
+    if (this.#inputFailures.size)
+      throw new AggregateError(this.#inputFailures, "DOM editor input failed");
+  }
+
+  #applyNow(input: EditingInput): EditingPresentation {
     if (input.type === "preedit") this.#stopDrag();
     if (!["read", "copy", "hover", "data-tip-link"].includes(input.type)) {
       if (this.#hoverTimer) clearTimeout(this.#hoverTimer);
@@ -867,6 +1012,53 @@ export class CodeEditorSurface {
       ["c", "x", "v"].includes(event.key.toLowerCase())
     )
       return;
+    let preparedRevision = -1;
+    let cancelled = false;
+    const pending = this.#dispatchInput(() => {
+      if (cancelled) return;
+      const view = this.#view!;
+      const m = shortcut.modifiers;
+      if (
+        this.inputServices.prepareNavigation &&
+        preparedRevision !== view.state.revision &&
+        !view.state.composing &&
+        !view.search.field &&
+        !view.goToLine &&
+        ["ArrowLeft", "ArrowRight"].includes(shortcut.key) &&
+        !m.meta &&
+        !m.ctrl &&
+        !m.alt
+      ) {
+        throw new EditorInputPending(
+          this.inputServices
+            .prepareNavigation(view.session, shortcut.key === "ArrowRight", m.shift)
+            .then(
+              () => {
+                preparedRevision = view.state.revision;
+              },
+              (error) => {
+                if (!(error instanceof EditingNavigationCancelled)) throw error;
+                cancelled = true;
+              },
+            ),
+        );
+      }
+      this.#keydownReady(event);
+    });
+    if (pending) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }
+
+  #keydownReady(event: KeyboardEvent): void {
+    const modifiers = {
+      shift: event.shiftKey,
+      ctrl: event.ctrlKey,
+      meta: event.metaKey,
+      alt: event.altKey,
+    };
+    const shortcut = editorKey(event.key, modifiers, this.#keyboardPlatform);
     const view = this.#view;
     const lineDelete =
       (event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "k";
@@ -1735,6 +1927,8 @@ export class CodeEditorSurface {
     this.#blink.dispose();
     if (this.#disposed) return;
     this.#disposed = true;
+    this.#inputQueue.dispose();
+    if (this.inputServices.retire) this.inputServices.retire(this.inputSettled());
     if (this.#hoverTimer) clearTimeout(this.#hoverTimer);
     this.#hoverTimer = null;
     this.#abort.abort();

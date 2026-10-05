@@ -3031,3 +3031,55 @@ All four gates pass: 6,769 tests / 41 conditional skips / 148,908 assertions.
 The first full run hit the unchanged Wren semantic timing comparison (28.0 ms
 cold versus 46.4 ms edited); its isolated suite passed at 22.1 ms versus 10.9 ms,
 then the fresh full suite passed. No budgets or CI flags changed.
+
+### Browser keyboard and deferred clipboard integration
+
+The DOM code-editor surface now uses the same shared navigation preparation as
+native, ordered through `EditorInputQueue`. Geometry is read when each queued key
+executes, not when a previous caret still owns the view. Later typing,
+composition, selection and focus inputs retain that order. Mounted session and
+accepted replacement identity guard replay. Read-only programmatic queries retain
+their synchronous path.
+
+Ordinary copy/cut remains a synchronous clipboard-event operation when no input
+is pending. With pending input, the event immediately starts a `ClipboardItem`
+write whose Blob resolves from an ordered selection read. Cut and later typing
+wait for successful write completion; cut also checks the copied revision.
+Unavailable deferred clipboard support throws explicitly. Replacing a document
+rejects obsolete clipboard data outside the input queue, so it cannot disable
+fresh input in the replacement. No empty successful copy is substituted.
+Host editing effects retire through the existing environment barrier. Failure
+objects shared by a clipboard promise and queue settlement are deduplicated,
+preserving a single original failure rather than wrapping it twice.
+
+Pinned agent-browser drove actual Text from line start through six right arrows,
+typed `!` at source offset 5, then used Undo to restore `abc אבג xyz`. The complete
+screenshot matches the known-good reference's text, insertion point, active row,
+window chrome, status counts and desktop. The console was empty.
+
+Controlled real-DOM component probes additionally verified:
+- Delayed navigation followed by cut and typing starts exactly one clipboard
+  write during the event; reads `אב` after the arrow; changes no bytes before
+  write completion; then produces `abc Xג xyz`.
+- Rejected write preserves original bytes, cancels later queued typing, and
+  returns the same failure object from input settlement and exactly one retired
+  operation.
+- Close during an actual worker request removes all component DOM and awaits
+  retirement without mistaking expected navigation cancellation for failure.
+- Whole-document replacement rejects obsolete clipboard data, drops old queued
+  typing, and accepts fresh `Z` input in `replacement` (yielding `replZacement`).
+
+These probes use synthetic DOM events and a controlled clipboard service; the
+separate successful user-gesture ClipboardItem probe establishes browser API
+support. They do not establish physical keyboard or IME acceptance.
+
+All four gates pass: 6,769 tests / 41 conditional skips / 148,908 assertions.
+A separate driver-generated Meta-C/Meta-V clipboard journey did **not** verify:
+the document remained unchanged. Capture-phase instrumentation saw keydowns but
+no copy/paste events. The same probe on known-good `e4fe5a3bb` recorded 312
+keydown events (initial KeyC followed by repeated NumpadMultiply `*`) and no
+clipboard events. This observation does not establish an editor regression or a
+successful OS clipboard journey. The probe listeners and debug flag were removed;
+no application fallback was added to manufacture success. Controlled copy/cut
+ordering and the successful user-gesture deferred-write probe remain the evidence
+for this change, separate from physical/OS acceptance.

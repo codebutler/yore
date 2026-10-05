@@ -377,6 +377,14 @@ has a distinct identity, so the queue can discard obsolete navigation without
 masking a real worker failure. Browser dispatch still needs its clipboard-aware
 integration before it can use the same preparation.
 
+The browser now uses the same prepared movement. Clipboard timing needed an
+extra distinction: the OS write starts in the event, but its promised data is read
+after the queued arrow. Cut waits for that write to succeed before deleting.
+A controlled failure leaves the bytes unchanged and retains the original error.
+Replacing a document rejects the old clipboard data without disabling input in
+the replacement. The complete browser screenshot matches the reference after
+the same visual traversal, typing and Undo.
+
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation
 mean that its work has actually finished. Measure the work around caches as

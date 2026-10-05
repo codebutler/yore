@@ -1,0 +1,59 @@
+blog/2026-10-05-giving-native-filer-its-columns.md
+  s_556a238fcd6197::t_160f5eb75e49ac 1-89
+docs/native-filer-layout.md
+  s_556a238fcd6197::t_db1417983d670d 1-92
+scripts/native/external-file-drop-gpu.test.ts
+  s_a6fa0e0a38c9d4::t_8b8f6ca5d3051b 7,31-36,70-81,89,96-98,100,112,156-194,197-283
+sdk/platform/renderer/dom/dom-renderer.ts
+  s_556a238fcd6197::t_02ffdb503646ce 40,502
+sdk/platform/renderer/fixed-table-layout.test.ts
+  s_a6fa0e0a38c9d4::t_013817a4205d19 1-97
+sdk/platform/renderer/fixed-table-layout.ts
+  s_556a238fcd6197::t_a20e4607e95819 1-77
+sdk/platform/renderer/scene-layout.ts
+  s_6e03fa3fb4523e::t_7d6afe4ab061fe 1,145,328-329
+sdk/platform/renderer/skia-corner-border.test.ts
+  s_556a238fcd6197::t_4e28f10d229ae4 306-317
+sdk/platform/renderer/skia-paragraph-break-word.test.ts
+  s_556a238fcd6197::t_a635f5e2486b44 1-59
+sdk/platform/renderer/skia-paragraph.test.ts
+  s_6e03fa3fb4523e::t_d41fc27bf3c76a 26-53
+sdk/platform/renderer/skia-paragraph.ts
+  s_6e03fa3fb4523e::t_613568f3006665 178-179,287-295,301,330
+sdk/platform/renderer/widget-defaults.test.ts
+  s_556a238fcd6197::t_9cd021f9db15fe 395-421
+sdk/platform/renderer/widget-defaults.ts
+  s_556a238fcd6197::t_a49118a62cbc82 58-75,534-572,634-645
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "aaa92473784276c9b885b344cdbf6c3194508042",
+  "prompts": {},
+  "sessions": {
+    "s_556a238fcd6197": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0f4e4-955a-7682-826e-56de0f0ec6e6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

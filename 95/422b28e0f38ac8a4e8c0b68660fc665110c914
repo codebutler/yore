@@ -1,0 +1,45 @@
+shell/bootstrap-ui.ts
+  s_556a238fcd6197::t_f0acbe20989d26 12,40,63
+  s_556a238fcd6197::t_5560ef92cde0ee 13,41,64
+sdk/system/database.test.ts
+  s_556a238fcd6197::t_5560ef92cde0ee 1-24
+  s_556a238fcd6197::t_a416d04dbd8d42 25-37
+sdk/system/database.ts
+  s_556a238fcd6197::t_f0acbe20989d26 1-31
+  s_556a238fcd6197::t_8dd5c1bf12a9c6 32-35
+sdk/system/files/internal/disk-journal-store.ts
+  s_556a238fcd6197::t_5560ef92cde0ee 18-29
+  s_556a238fcd6197::t_28b3de9b0c763b 30,37
+apps/beacon/service/store.ts
+  s_556a238fcd6197::t_eb870580496de0 1-2,35-46
+apps/buzz/storage.ts
+  s_556a238fcd6197::t_ff4451697ae3b6 1-2,48-77
+apps/chirp/service/store.ts
+  s_556a238fcd6197::t_bb227a87d45caf 1-2,48-61
+apps/wire/partials-db.ts
+  s_556a238fcd6197::t_05c5ba48a72e3d 1-2,14-27
+blog/2026-10-05-ending-a-session.md
+  s_556a238fcd6197::t_a5efee80ea33a9 102-108
+docs/native-session-lifecycle.md
+  s_556a238fcd6197::t_56d0fd1293007a 57-59,125-129
+sdk/system/nostr/internal/audit.ts
+  s_556a238fcd6197::t_14cf83d989b097 1-2,32-47,130,134,136-140
+sdk/system/web/internal/db.ts
+  s_556a238fcd6197::t_fe8b95a747162c 1-2,18-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "95422b28e0f38ac8a4e8c0b68660fc665110c914",
+  "prompts": {},
+  "sessions": {
+    "s_556a238fcd6197": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0f4e4-955a-7682-826e-56de0f0ec6e6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

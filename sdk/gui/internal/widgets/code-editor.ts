@@ -326,8 +326,7 @@ export class CodeEditor extends Widget {
   applyEdits(edits: readonly CodeEditorTextEdit[], label?: string): this {
     if (edits.length === 0) return this;
     if (this.lifecycle !== "mounted") {
-      this.#state = { ...this.#state, document: applyCodeEditorEdits(this.#state.document, edits) };
-      return this;
+      return this.#setState({ document: applyCodeEditorEdits(this.#state.document, edits) });
     }
     return this.#write({ type: "apply-edits", edits, label: label ?? null });
   }

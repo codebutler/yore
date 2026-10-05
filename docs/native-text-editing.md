@@ -3430,3 +3430,46 @@ The final full run passes 6,906 tests / 45 conditional skips / 150,399
 assertions in 46.16 seconds. All four gates pass. The pending-resize probe was
 also rerun without manually refreshing the surface; natural DOM layout and
 observer handling produce the same offsets as the fresh final-width editor.
+
+## Atomic edit batches before and after mounting
+
+The contract audit found that detached `CodeEditor.applyEdits` used a separate
+string-splicing policy. A column beyond line 1 could insert into the next line;
+coincident insertions reversed their input order; overlapping edits could
+silently rewrite bytes instead of rejecting the batch. The mounted buffer
+already clamped columns to the line and rejected overlaps. Reproductions failed
+on the detached path before the correction.
+
+Both paths now resolve and validate edit batches through one contract helper.
+The mounted path retains its indexed line lookup. The detached lookup follows
+the same CRLF-column rule and assembles validated original-coordinate chunks
+in insertion order. Invalid, reversed, overlapping and fractional/non-finite
+coordinates fail before document mutation; negative/out-of-range integer
+coordinates retain the existing clamping policy.
+
+Focused shared/widget tests pass (60 tests, 297 assertions). Native Metal
+coverage invokes the mounted public `applyEdits` API, verifies same-position
+insertion order and CRLF preservation, rejects overlaps without changing
+document/history, and undoes the entire named batch in one step. The native
+suite passes 240 assertions. These are programmatic commands, not physical
+keyboard acceptance.
+
+The first full run passed 6,907 tests and failed the existing Wren highlight
+edit-time gate (160.6 ms against 60 ms). Its isolated 18-test suite then passed
+with a 4.2 ms edit time. The final native rerun, retaining the prior disposal
+fixture after the new batch checks, passes all 240 assertions in 3.49 seconds.
+No timing limit or skip condition was changed.
+
+Final mount-state review also found detached `applyEdits` updated its private
+value but not the retained mount snapshot. It now uses the widget's existing
+state setter. The regression checks that snapshot, and the native fixture now
+constructs its original document using a pre-mount edit before exercising the
+existing editing journey.
+
+Final verification passes all four gates: 6,908 tests / 45 conditional skips /
+150,431 assertions (30.63 seconds). The revised pre-mount native fixture passes
+240 assertions in 3.40 seconds. Pinned agent-browser confirms the exact browser
+contract difference: on reference `e4fe5a3bb`, editing line 1 column 99 of
+`a\r\nb` yields getter `a\r\nb!` but mount snapshot `a\r\nb`; the current
+branch returns `a!\r\nb` in both. This browser check exercises the command and
+snapshot in the real service-worker runtime; it is not a physical input claim.

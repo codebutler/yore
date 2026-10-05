@@ -469,3 +469,16 @@ mattered. The cache is tied to the document and presentation plane, not merely
 the command name. A resize during preparation must behave like a fresh editor
 at the new width; a test that never forces offscreen preparation cannot prove
 that, as the first version of the fixture reminded us.
+
+The command audit found another split that had nothing to do with rendering.
+Before mounting, `applyEdits` spliced a string; after mounting, it used the
+editing buffer. An oversized column could therefore change the next line
+before mount, and two insertions at one position could appear in reverse
+order. Shared batch validation and matching line boundaries removed that
+difference while keeping the mounted buffer's indexed lookup. The native
+check also verifies that rejecting a batch leaves both bytes and history alone.
+
+Checking only `getValue()` missed one last part: detached edits updated a
+private value but left the mount snapshot behind. The state setter must publish
+both. The native fixture now starts from a pre-mount edit, so later assertions
+exercise the bytes that actually reached the renderer.

@@ -55,7 +55,8 @@ gpuTest(
     const changes: string[] = [];
     try {
       const editor = new CodeEditor()
-        .doc("Native Text\r\n\tHello world")
+        .doc("Native Text\r\n\tHello worl")
+        .applyEdits([{ line: 2, col: 99, endLine: 2, endCol: 99, text: "d" }])
         .grow()
         .onChange((text) => changes.push(text));
       const input = new Input().flexNone().value("Suggested name");
@@ -1416,6 +1417,29 @@ gpuTest(
       expect(editor.getValue()).toBe("abc !אב\nג xyz");
       editor.undo();
       expect(editor.getValue()).toBe("abc אב\nג xyz");
+      editor.doc("a\r\nb");
+      editor.applyEdits(
+        [
+          { line: 1, col: 99, endLine: 1, endCol: 99, text: "X" },
+          { line: 1, col: 99, endLine: 1, endCol: 99, text: "Y" },
+        ],
+        "Refactor",
+      );
+      await tick();
+      expect(editor.getValue()).toBe("aXY\r\nb");
+      expect(editor.history().undo.at(-1)?.label).toBe("Refactor");
+      const historyBeforeInvalid = editor.history();
+      expect(() =>
+        editor.applyEdits([
+          { line: 1, col: 1, endLine: 1, endCol: 3, text: "!" },
+          { line: 1, col: 2, endLine: 1, endCol: 4, text: "?" },
+        ]),
+      ).toThrow("Invalid or overlapping editing changes");
+      expect(editor.getValue()).toBe("aXY\r\nb");
+      expect(editor.history()).toEqual(historyBeforeInvalid);
+      editor.undo();
+      expect(editor.getValue()).toBe("a\r\nb");
+      editor.doc("abc אב\nג xyz");
       lineKey("ArrowRight", modifiers);
       mount.dispose();
       expect(host.host.renderer.editingAccessibility()).toBeNull();

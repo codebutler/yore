@@ -31,9 +31,10 @@ import type {
   EditingInput,
   EditingPointerRun,
 } from "../../platform/renderer/editing-contract.ts";
-import type {
-  CodeEditorResult,
-  CodeEditorAction,
+import {
+  resolveCodeEditorEdits,
+  type CodeEditorResult,
+  type CodeEditorAction,
 } from "../../platform/renderer/code-editor-contract.ts";
 import { EditingBuffer } from "./editing-buffer.ts";
 import { EditorFolds } from "./editor-folds.ts";
@@ -2250,11 +2251,7 @@ export class TextEditingSession {
       case "apply-edits":
         if (!readOnly) {
           this.#buffer.edit(
-            action.edits.map((e) => ({
-              from: this.#buffer.offsetAt(e.line, e.col),
-              to: this.#buffer.offsetAt(e.endLine, e.endCol),
-              text: e.text,
-            })),
+            resolveCodeEditorEdits(action.edits, (line, col) => this.#buffer.offsetAt(line, col)),
             action.label ?? "Edit",
           );
           this.#preedit = null;

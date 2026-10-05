@@ -90,6 +90,25 @@ removing a mirror whose guest has disappeared. The compositor now disposes
 its owned mirrors directly and resizes the menu bar in place. Quit leaves
 zero guest windows, and relaunch creates one menu bar and one content window.
 
+## The screenshot still had a bug
+
+Review caught two scrollbar arrows sitting in the menu bar. I had checked
+the messages and missed those pixels. The scrollbar conversion code was
+borrowing the window manager's screen PixMap whenever it saw a monochrome
+GrafPort. For Wallops's offscreen bitmap, that changed a 180-byte row in
+private memory into a 5,760-byte screen row. Local coordinates at y=0 became
+menu-bar coordinates.
+
+The control-port trace made this explicit. The repair keeps true offscreen
+bitmaps monochrome and preserves the address, stride, and 32-bit format of
+private rootless mirrors. The ordinary screen conversion remains available.
+[Executor PR #10](https://github.com/codebutler/executor/pull/10) contains the
+fix. The arrows moved into the client scrollbars; the affected menu-bar
+region went from 142 dark artifact pixels to zero, including after resizing.
+
+That was another reminder that seeing the expected content is only half of
+visual verification. Unexpected content needs its own deliberate check.
+
 ## What the test actually established
 
 The repaired client connected from a fresh profile, sent and received channel

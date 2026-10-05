@@ -14,11 +14,13 @@ so the desktop boots from nothing.
   "Executor 2000" fork of ARDI's Executor, open-sourced 2008, MIT — see
   LICENSE; the optional cxmon debugger is GPLv2+, which makes the combined
   binary GPL-terms in practice, same as vendor/doom).
-- Pinned revision: `2bf5a88c36ac64124d59572cd4fc5484227a5fd3` (codebutler/executor —
+- Pinned revision: `25fd1b7a21229d4814a3427df725ec864c012ac4` (codebutler/executor —
   `master`; [#8](https://github.com/codebutler/executor/pull/8) publishes the
   MacTCP resolver in a discoverable System Folder resource file;
   [#9](https://github.com/codebutler/executor/pull/9) retargets screen drawing
-  ports after framebuffer resize and preserves SDL pixel depth)
+  ports after framebuffer resize and preserves SDL pixel depth;
+  [#10](https://github.com/codebutler/executor/pull/10) preserves scrollbar
+  drawing destinations instead of redirecting offscreen bitmaps to the screen)
   + the submodule SHAs recorded by that revision.
 - Built with emscripten 3.1.74, boost 1.86.0, SDL2 port 2.32.10.
 - **No app-specific hacks.** An emulator must behave the same no matter which

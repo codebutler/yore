@@ -8,12 +8,15 @@ injected to simulate successful messages.
 ## Revisions and fixes
 
 - PC base: `1116f1fa8`.
-- Executor: `2bf5a88c36ac64124d59572cd4fc5484227a5fd3`, built with Emscripten 3.1.74.
+- Executor: `25fd1b7a21229d4814a3427df725ec864c012ac4`, built with Emscripten 3.1.74.
 - Fork [PR #8](https://github.com/codebutler/executor/pull/8): discoverable MacTCP
   resolver resource file for applications using `Get1IndResource`.
 - Fork [PR #9](https://github.com/codebutler/executor/pull/9): retarget screen
   ports after framebuffer reallocation, retain offscreen bounds, and preserve
-  SDL pixel depth. Both PRs merged before PC re-vendoring.
+  SDL pixel depth.
+- Fork [PR #10](https://github.com/codebutler/executor/pull/10): retain
+  offscreen monochrome bitmaps and private mirror destinations when drawing
+  classic scrollbars. All three PRs merged before PC re-vendoring.
 - Restored original Wallops executable resources; only the Buzz default server
   and 32-bit-clean SIZE flag differ from the verified upstream resource fork.
   `wallops-package.test.ts` normalizes these two changes and checks its hash.
@@ -42,7 +45,8 @@ assets on the normal server.
 | Wallops → Buzz channel message | Rendered in both actual client transcripts |
 | Wallops → Buzz private message | Arrived in Buzz's IM window |
 | Buzz → Wallops private reply | Rendered in Wallops's query tab |
-| Desktop shrink/grow and continued input | Eight total size changes across repaired-engine sessions; continued sends, no worker exception |
+| Desktop shrink/grow and continued input | Repeated size changes across repaired-engine sessions; continued sends, no worker exception |
+| Menu bar and scrollbar rendering | No stray menu-bar arrows; control-port traces preserve destinations; zero dark artifact pixels in the affected region before and after resize |
 | `/reconnect` | QUIT and new registration/JOIN; same room and nickname restored |
 | Guest `/quit` | IRC connection closed; zero remaining host mirrors for that instance |
 | Relaunch with saved settings | Reconnected; one menu bar and one content mirror |
@@ -67,11 +71,14 @@ for diagnosis. Neither workaround is included in the shipped application.
 
 ### Screenshots
 
-Final artifacts captured and visually inspected:
+Artifacts captured and visually inspected (the initial chat proofs preceded the final scrollbar repair):
 
 - `/private/tmp/wallops-shipping-channel.png`
 - `/private/tmp/wallops-shipping-private.png`
 - `/private/tmp/wallops-shipping-reconnect.png`
+- `/private/tmp/wallops-menubar-before.png`
+- `/private/tmp/wallops-menubar-after.png`
+- `/private/tmp/wallops-menubar-resize.png`
 
 The requested `gh image --repo codebutler/pc` attachment attempt failed because
 no accessible GitHub browser session token was available. Regular GitHub CLI

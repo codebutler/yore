@@ -27,6 +27,7 @@ import {
   type GeckoPromptReq,
 } from "./gecko-chrome.ts";
 import { createPopupHost } from "./gecko-popup-host.ts";
+import { connectGeckoTheme } from "../renderer/dom/gecko-theme.ts";
 import type { EngineSurfaceEngine, EngineSurfaceHandlers } from "../renderer/dom/engine-surface.ts";
 import type { GeckoSurfaceController } from "../renderer/engine-surface-contract.ts";
 
@@ -98,6 +99,7 @@ export function createGeckoEngine(
   let engine: GeckoInstance | null = null;
   let booting: Promise<GeckoInstance> | null = null;
   let disposed = false;
+  let theme: ReturnType<typeof connectGeckoTheme> | null = null;
   let lastEngineUrl: string | null = null;
   let pollTimer: ReturnType<typeof setInterval> | null = null;
   let viewport = { w: 1, h: 1 };
@@ -277,7 +279,18 @@ export function createGeckoEngine(
           );
         },
       });
-      await g.init();
+      try {
+        await g.init();
+        if (!disposed && g.setTheme) {
+          theme = connectGeckoTheme((value) => g.setTheme!(value));
+          await theme.ready;
+        }
+      } catch (error) {
+        theme?.dispose();
+        theme = null;
+        g.destroy();
+        throw error;
+      }
       if (disposed) {
         g.destroy();
         throw new Error("Gecko host closed while starting");
@@ -373,6 +386,8 @@ export function createGeckoEngine(
     },
     dispose() {
       disposed = true;
+      theme?.dispose();
+      theme = null;
       stopPoll();
       popupHost.destroy();
       engine?.destroy();

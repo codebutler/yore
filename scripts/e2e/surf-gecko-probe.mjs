@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { PNG } from "pngjs";
+import { probeTheme } from "./gecko-theme-probe.mjs";
 
 const [base, pointerPath, outputPath, scenario = "webgl-first"] = process.argv.slice(2);
 if (!base || !pointerPath || !outputPath || !/^(webgl|webgl2)-first(-nojit)?$/.test(scenario)) {
@@ -569,6 +570,26 @@ try {
     .catch(() => "");
   check("host context menu", /Open Link/i.test(menu), menu);
   if (menu) command(["press", "Escape"]);
+  if (process.env.GECKO_PROBE_THEME) {
+    await probeTheme({
+      evaluate,
+      guest,
+      guestPredicate,
+      until,
+      command,
+      check,
+      clickGuest,
+      fillHostTextbox,
+      waitForSurface,
+      out,
+      scenario,
+      baseline: process.env.GECKO_PROBE_THEME === "baseline",
+    });
+    fillHostTextbox("file:///Home/Documents/gecko-probe.html");
+    command(["find", "role", "button", "click", "--name", "Go", "--exact"]);
+    await until(guestPredicate("document.title.startsWith('Gecko probe ')"), 15000);
+    await waitForSurface();
+  }
   const windowsBefore = evaluate("document.querySelectorAll('.yore-window[app=surf]').length");
   evaluate("globalThis.geckoProbeParentEngine = geckoProbeEngine; true");
   clickGuest("#new");

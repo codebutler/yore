@@ -252,6 +252,22 @@ retaining the tested stack calibration and interpreter fallback. Thirteen
 patches apply and reverse cleanly against the new pin; compilation and runtime
 checks still have to establish that the combination works.
 
+The next seam was appearance. Once HTML dropdowns worked, their generic browser
+styling stood out against the desktop. Surf can supply Gecko's user-agent
+stylesheet from the same palette that draws YoreUI. That makes the selected
+accent a live input: change it on the desktop and existing form controls can
+restyle without replacing their DOM or losing a selection. A site's own CSS
+still has the author cascade above those defaults.
+
+There was a smaller version of the same boundary inside dropdowns. Their menu
+is a privileged chrome document, while the select element belongs to the page.
+Both need the theme. Native listbox selection adds another wrinkle: Gecko's
+accessibility rules use protected system colors. Supplying those system colors
+is cleaner than defeating the rules with another important declaration. The
+wrapper now accepts generic theme styles and selection colors; Yore-specific
+fonts, surfaces, and accents stay in the host renderer. Actual before-and-after
+verification still depends on the new compiled wrapper.
+
 The useful lesson is to preserve independent evidence. Pin the wrapper and
 the engine separately. Compare guest readback with the actual screen. Verify
 that input reached the intended surface before blaming the guest. Then test

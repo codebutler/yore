@@ -62,8 +62,34 @@ changes to the existing interaction checks. These are baseline results, not
 verification of the new engine.
 
 [The Puter engine update](https://github.com/codebutler/firefox-wasm/pull/2)
-is undergoing a [full optimized build](https://github.com/codebutler/firefox-wasm/actions/runs/37315308856)
-at wrapper `3c220591a49c26792ecaab4e29cf25132e7f4a38`.
+has completed the engine compilation in [the full build](https://github.com/codebutler/firefox-wasm/actions/runs/37315308856).
+The [theme-aware wrapper build](https://github.com/codebutler/firefox-wasm/actions/runs/37324148222)
+at `19cd3225dc31a3b12178ab05ddfb39b477d24d1a` reuses that engine cache.
+
+## YoreUI form defaults
+
+Surf supplies Gecko with default control styles from the shared
+`sdk/platform/theme-palette.ts` palette. The selected accent determines borders,
+focus rings, checked states, range/progress fills, tinted surfaces, and native
+selection colors. Accent changes and the host's light/dark preference update
+existing pages and open dropdowns. Each engine owns and disposes its theme
+subscriptions.
+
+The downstream wrapper's `setTheme()` registers content styles at the
+user-agent cascade origin and styles the privileged select document separately.
+Page-authored CSS retains precedence. Native controls remain native DOM
+elements, preserving values, selection, validation, form submission, keyboard
+input, and accessibility. The local VT323 font is passed as a data URL, so the
+guest does not fetch a font through its network connection. Older discs without
+the theme API keep working with their existing defaults.
+
+The form fixture and `GECKO_PROBE_THEME=1` checks cover default and authored
+controls, iframe/shadow content, live light-blue → light-green → dark-purple
+changes, focus/value/selection preservation, an open dropdown changing accent,
+native listbox selection colors, checkbox input, and form submission. Use
+`GECKO_PROBE_THEME=baseline` to capture the old appearance without requiring the
+new API. The new wrapper and runtime checks are still pending the compiled
+candidate; passing old-disc checks are a reference, not theme verification.
 
 ## Updating the port again
 

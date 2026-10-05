@@ -2947,3 +2947,28 @@ Browser worker-path verification returns offset 8 / level 1 / association -1
 when moving right from offset 3 in the CRLF fixture, followed by awaited worker
 disposal. All four gates pass: 6,759 tests / 41 conditional skips / 148,878
 assertions. No timing budgets or skip conditions changed.
+
+### Shared-session bidi admission
+
+`TextEditingSession.prepareNavigation` now owns the ordering task and captures
+the current semantic revision and accepted replacement identity. Preparation
+leaves selection, document bytes and history unchanged. A matching plain arrow
+consumes its prepared ranges through the existing `EditingBuffer.select` path;
+subsequent typing and Undo therefore use the ordinary shared document owner.
+Selection changes reject a pending result; document changes cancel its consumer;
+a ready result cannot overwrite a newer revision. Composition preparation is
+explicitly rejected, and disposal cancels pending consumers while registering
+worker retirement with the existing awaited owner.
+
+This is the session-side integration. Host adapters do not call preparation yet,
+so ordinary keyboard dispatch still follows its previous navigation path. The
+remaining adapter work must order subsequent typing and preserve browser
+clipboard event authorization rather than blanket-defer synchronous clipboard
+writes. Six targeted session tests pass, including typing/Undo, overlapping
+extended ranges through CRLF, stale admission and close.
+
+The reloaded browser worker path confirms selection remains at offset 4 during
+preparation, then moves to offset 6 with level 1 / following-run affinity on the
+matching arrow, with unchanged bytes and awaited disposal. All four gates pass:
+6,765 tests / 41 conditional skips / 148,893 assertions. This is a synthetic
+session probe, not OS-queued or physical keyboard/IME acceptance.

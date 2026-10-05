@@ -359,6 +359,12 @@ largest source offset and walks backward through the run. The shared calculation
 now preserves that behavior while crossing original CRLF separators atomically
 and keeping each selection's anchor independent.
 
+The session admits the prepared movement against its revision and replacement
+identity. Preparation itself changes nothing visible; the corresponding arrow
+still applies selection through the existing document owner. A newer selection,
+edit or close invalidates the old work. Host input ordering remains necessary
+before that preparation can be enabled for ordinary keyboard events.
+
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation
 mean that its work has actually finished. Measure the work around caches as

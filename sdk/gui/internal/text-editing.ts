@@ -1,4 +1,6 @@
 import { EditorIndentationTask } from "./editor-indentation-task.ts";
+import { EditorBidiTask } from "./editor-bidi-task.ts";
+import { prepareBidiNavigation } from "./editor-bidi-navigation.ts";
 import type { EditorIndentation } from "./editor-indentation-contract.ts";
 import { editorLineDestination } from "./editor-navigation.ts";
 import { editorKey, editorPrimaryModifier } from "../../platform/renderer/editor-key.ts";
@@ -118,6 +120,14 @@ export class TextEditingSession {
   readonly #search: EditorSearch;
   readonly #retire: ((promise: Promise<void>) => void) | undefined;
   #indentTask: EditorIndentationTask | null = null;
+  #bidiTask: EditorBidiTask | null = null;
+  #preparedNavigation: {
+    revision: number;
+    replacement: EditingReplacementRequest["request"] | null;
+    right: boolean;
+    extend: boolean;
+    ranges: readonly EditingSelection[];
+  } | null = null;
   #pendingIndent: {
     document: string;
     language: CodeEditorLanguage;
@@ -236,6 +246,8 @@ export class TextEditingSession {
     this.#buffer = new EditingBuffer(text);
     let mappedSource = text;
     this.#buffer.onMap = (map) => {
+      this.#preparedNavigation = null;
+      this.#bidiTask?.cancel(new DOMException("Navigation document changed", "AbortError"));
       this.#graphemeSegments = null;
       this.#wordSegments = null;
       if (this.#dragAnchor !== null) {
@@ -285,6 +297,8 @@ export class TextEditingSession {
   }
 
   dispose(): void {
+    this.#preparedNavigation = null;
+    if (this.#bidiTask) this.#retire!(this.#bidiTask.dispose());
     this.#graphemeSegments = null;
     this.#wordSegments = null;
     this.#pendingSyntaxCommands = null;
@@ -308,6 +322,34 @@ export class TextEditingSession {
       Math.min(this.#selection.anchor, this.#selection.focus),
       Math.max(this.#selection.anchor, this.#selection.focus),
     ];
+  }
+
+  /** Prepare without mutating the document or selection. Hosts must await this
+   * before dispatching the corresponding arrow and order later input behind it.
+   * Admission still happens here against the mounted session's current revision. */
+  async prepareNavigation(right: boolean, extend: boolean): Promise<void> {
+    if (this.#protocol.ended) throw new Error("Editing session is disposed");
+    if (!this.#retire) throw new Error("Navigation requires an awaited editing owner");
+    if (this.#preedit) throw new Error("Cannot prepare navigation during composition");
+    this.#preparedNavigation = null;
+    const revision = this.#protocol.semantic.revision;
+    const replacement = this.#replacementIdentity;
+    const plan = prepareBidiNavigation(this.#document, this.#buffer.selections, right, extend);
+    this.#bidiTask ??= new EditorBidiTask();
+    const result = await this.#bidiTask.run(plan.request);
+    if (
+      this.#protocol.ended ||
+      this.#protocol.semantic.revision !== revision ||
+      this.#replacementIdentity !== replacement
+    )
+      throw new DOMException("Navigation snapshot changed", "AbortError");
+    this.#preparedNavigation = {
+      revision,
+      replacement,
+      right,
+      extend,
+      ranges: plan.resolve(result),
+    };
   }
   #select(anchor: number, focus = anchor): void {
     this.#folds.reveal([anchor, focus]);
@@ -1587,6 +1629,24 @@ export class TextEditingSession {
           ].includes(key)
         ) {
           const primaryIndex = this.#buffer.primarySelection;
+          const prepared = this.#preparedNavigation;
+          if (
+            prepared &&
+            (key === "ArrowLeft" || key === "ArrowRight") &&
+            !m.meta &&
+            !m.ctrl &&
+            !m.alt &&
+            prepared.revision === previous.revision &&
+            prepared.replacement === this.#replacementIdentity &&
+            prepared.right === (key === "ArrowRight") &&
+            prepared.extend === m.shift
+          ) {
+            this.#buffer.select(prepared.ranges, primaryIndex, "keyboard");
+            this.#preparedNavigation = null;
+            this.#preferredColumn = null;
+            this.#preferredVisualX = null;
+            break;
+          }
           let savedPreferred: number | null = null;
           const ranges = this.#buffer.selections.map((selection, index) => {
             const at = selection.focus;

@@ -48,6 +48,8 @@ export interface KeySample {
 
 /** Observations of actual host input, before focused-control routing. */
 export interface InputObservers {
+  onScreensaverPointerActivity?(handlers: ScreensaverPointerActivity): Dispose;
+  onContextMenuShield?(shouldBlock: () => boolean): Dispose;
   onUserActivity(callback: () => void): Dispose;
   onIdleResetActivity(callback: () => void): Dispose;
   onAwarenessActivity(callback: () => void): Dispose;
@@ -292,6 +294,8 @@ export interface ScreensaverPointerActivity {
 
 /** Capture the pointer activity that wakes the full-screen saver. */
 export function onScreensaverPointerActivity(handlers: ScreensaverPointerActivity): Dispose {
+  if (inputObservers?.onScreensaverPointerActivity)
+    return inputObservers.onScreensaverPointerActivity(handlers);
   if (typeof window === "undefined") return () => {};
   const options: AddEventListenerOptions = { capture: true, passive: true };
   const onMove = (event: PointerEvent) =>
@@ -311,6 +315,7 @@ export function onScreensaverPointerActivity(handlers: ScreensaverPointerActivit
 
 /** Suppress context menus while a full-screen takeover owns input. */
 export function onContextMenuShield(shouldBlock: () => boolean): Dispose {
+  if (inputObservers?.onContextMenuShield) return inputObservers.onContextMenuShield(shouldBlock);
   if (typeof window === "undefined") return () => {};
   const guard = (event: Event) => {
     if (!shouldBlock()) return;

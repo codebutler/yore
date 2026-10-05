@@ -6,6 +6,7 @@
 // label — all live in the Crosshair wallpaper app (apps/crosshair/).
 // It's an opt-in toy, not core desktop chrome.
 
+import { Z_LAYERS } from "../../../platform/z-bands.ts";
 import { CELL } from "../../windows/internal/state.ts";
 import { Canvas, hexColor } from "../../../gui/toolkit.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
@@ -174,15 +175,17 @@ export function createDesktopBackground(environment: UiEnvironment) {
   // Saver mode flips two things in draw():
   //   1. background fills solid black instead of theme.bg
   //   2. grid lines are skipped, leaving only registered layers
-  // The CSS z-index lift of #grid above page content is handled
-  // separately by the orchestrator via `body.saver-active`.
+  // Shared stacking lifts the same canvas above windows on both hosts.
+  // The DOM host still realizes its compositor stacking context privately.
   let saverMode = false;
   function enterSaverMode() {
     saverMode = true;
+    canvas.z(Z_LAYERS.saver + 1);
     invalidate();
   }
   function exitSaverMode() {
     saverMode = false;
+    canvas.z(Z_LAYERS.background);
     invalidate();
   }
   function isSaverMode() {

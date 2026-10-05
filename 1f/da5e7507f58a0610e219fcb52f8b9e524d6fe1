@@ -1,0 +1,75 @@
+sdk/system/kernel/internal/wasi/sh-boot-smoke.test.ts
+  s_0e7776ef26edf7::t_95d0b08ba88f84 113
+sdk/system/kernel/internal/wasi/coreutils.ts
+  s_0e7776ef26edf7::t_c7dc45a9eaf26d 211,371
+  s_0e7776ef26edf7::t_43dc48c2f65634 279-284
+sdk/system/kernel/internal/wasi/sync-vfs.ts
+  s_0e7776ef26edf7::t_c7dc45a9eaf26d 64,218-236,267
+sdk/system/kernel/internal/wasi/wasi-worker.ts
+  s_0e7776ef26edf7::t_43dc48c2f65634 90-91
+  s_0e7776ef26edf7::t_bad44dbf584fe1 16,31-32,49-67,85-89,92-96
+  s_0e7776ef26edf7::t_03e006d3757741 68-84
+  s_0e7776ef26edf7::t_a3724798404098 13,97,185-188
+docs/terminal.md
+  s_0e7776ef26edf7::t_3df5fd4354a9ec 2650-2651,2675-2703
+scripts/e2e/terminal-busybox.js
+  s_0e7776ef26edf7::t_03e006d3757741 78-115
+sdk/system/kernel/internal/wasi/busybox-applets.test.ts
+  s_0e7776ef26edf7::t_95d0b08ba88f84 208
+blog/2026-10-05-busybox-by-default.md
+  s_0e7776ef26edf7::t_3df5fd4354a9ec 33-34,80-102,106-107
+sdk/system/kernel/internal/wasi/host.ts
+  s_0e7776ef26edf7::t_c7dc45a9eaf26d 93-94,581-582,593-597,607-611,615-617,621,670,675
+  s_0e7776ef26edf7::t_2c4c4b6821013b 353
+  s_0e7776ef26edf7::t_bad44dbf584fe1 583-592,598-606,612-614,618-620,636-668
+  s_0e7776ef26edf7::t_582af73ffa87f6 622-631
+  s_0e7776ef26edf7::t_0e07ba90d83af3 574-580
+  s_0e7776ef26edf7::t_53c1710b0b526a 522-523,547-548,556,633-635,669,671-674
+scripts/e2e/busybox-telnet-mock.mjs
+  s_0e7776ef26edf7::t_95d0b08ba88f84 38
+sdk/system/kernel/internal/wasi/commands.test.ts
+  s_0e7776ef26edf7::t_95d0b08ba88f84 1-3,5-17,19-31,38-41,43-46,48-52,56-105,107-127,191-195
+  s_0e7776ef26edf7::t_d11f8398f84396 4,18,42,128-130,141-145,150-152,185-190
+  s_0e7776ef26edf7::t_03e006d3757741 32-37,53-54
+  s_0e7776ef26edf7::t_2c4c4b6821013b 106
+  s_0e7776ef26edf7::t_93add10a9b5138 131-140,146-149
+  s_0e7776ef26edf7::t_c984697ff30078 153-184
+  s_0e7776ef26edf7::t_bb20db64f6296a 47,55
+sdk/lib/sh/internal/ash/vfs-adapter.ts
+  s_0e7776ef26edf7::t_c7dc45a9eaf26d 106-125,128
+  s_0e7776ef26edf7::t_959d3dcb67af65 126-127,129-134
+.claude/rules/terminal.md
+  s_0e7776ef26edf7::t_2ee4b2c78449c1 38-40
+sdk/system/kernel/futex.test.ts
+  s_0e7776ef26edf7::t_b50d261fe76e2c 534
+vendor/busybox/README.md
+  s_0e7776ef26edf7::t_ab561fed7e9aa0 4-5,31-32,73-77,101-109
+vendor/busybox/SOURCE.md
+  s_0e7776ef26edf7::t_4b6969f87ece77 18,22,50,57-62,77-79
+vendor/busybox/applets.json
+  s_0e7776ef26edf7::t_5af63bdb715c35 37,71,79,140
+vendor/busybox/build.sh
+  s_0e7776ef26edf7::t_2e5a9a52fcdb0f 206,229
+vendor/busybox/busybox.config
+  s_0e7776ef26edf7::t_0953fbee7bd1df 4,255,297,424,466-467,486-491,493
+vendor/busybox/wasi-compat/wasi_applets.c
+  s_0e7776ef26edf7::t_5c3c1737e90f11 8,80-105
+vendor/coreutils/SOURCE.md
+  s_0e7776ef26edf7::t_d9164aa4401e66 56-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1fda5e7507f58a0610e219fcb52f8b9e524d6fe1",
+  "prompts": {},
+  "sessions": {
+    "s_0e7776ef26edf7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a10c1f-9709-73b1-944e-89964b4b6611",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

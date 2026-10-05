@@ -237,3 +237,32 @@ test("Tab focus mode persists across blur and replacement and can be toggled rea
     session.dispose();
   }
 });
+
+test("indent moves boundary carets after prefixes and preserves directional selections through undo", () => {
+  const session = new TextEditingSession("one\r\ntwo\r\nthree");
+  const apply = (input: EditingInput) => session.apply({ input }, false, { code: true });
+  const ranges = [
+    { anchor: 0, focus: 0 },
+    { anchor: 8, focus: 5 },
+    { anchor: 10, focus: 10 },
+  ];
+  apply({ type: "select-ranges", ranges, primary: 1 });
+  const indented = apply({ type: "key", key: "Tab", modifiers: none });
+  expect(indented.document).toBe("  one\r\n  two\r\n  three");
+  expect(indented.selections).toEqual([
+    { anchor: 2, focus: 2 },
+    { anchor: 12, focus: 9 },
+    { anchor: 16, focus: 16 },
+  ]);
+  expect(indented.primarySelection).toBe(1);
+  const undo = apply({ type: "command", action: { type: "undo" } });
+  expect(undo.selections).toEqual(ranges);
+  expect(undo.document).toBe("one\r\ntwo\r\nthree");
+  expect(apply({ type: "command", action: { type: "redo" } }).selections).toEqual(
+    indented.selections,
+  );
+  expect(
+    apply({ type: "key", key: "Tab", modifiers: { ...none, shift: true } }).selections,
+  ).toEqual(ranges);
+  session.dispose();
+});

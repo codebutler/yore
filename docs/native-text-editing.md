@@ -1323,3 +1323,13 @@ two further parity gaps: Tab focus selects an Input's value in the old browser
 but leaves an end caret in the replacement; indentation at column 1 leaves the
 new caret at column 1 instead of the old editor's column 3. Both remain to fix.
 All four gates pass: 6619 tests, 24 conditional skips, 128720 assertions.
+
+Indentation now explicitly maps selection endpoints after newly inserted line
+prefixes. Column-1 carets advance to column 3, including multiple carets and
+backward ranges; undo/redo restores the exact directional selections. Real
+browser Tab followed by typing `X` now matches the reference caret and text
+placement (`  Xone`), while the replacement preserves the original CRLF bytes
+that the old editor normalizes. Complete
+`/private/tmp/yore-indent-caret-{before,after}.png` captures were inspected.
+The native broker fixture verifies the same typing position (161 assertions).
+Input selection on Tab focus remains the next identified parity gap.

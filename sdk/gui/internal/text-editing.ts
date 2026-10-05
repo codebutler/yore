@@ -289,7 +289,33 @@ export class TextEditingSession {
         return { from, to: from + remove, text: outdent ? "" : "  " };
       })
       .filter((edit) => edit.from !== edit.to || edit.text);
-    this.#buffer.edit(edits, outdent ? "Outdent" : "Indent");
+    // Indent maps both selection ends after inserted prefixes, including an
+    // empty caret at column 1. Default transaction mapping associates empty
+    // carets before insertions, which would leave subsequent typing unindented.
+    const prefixes = [...starts].sort((a, b) => a - b);
+    const map = (offset: number) => {
+      let low = 0,
+        high = prefixes.length;
+      while (low < high) {
+        const middle = (low + high) >>> 1;
+        if (prefixes[middle] <= offset) low = middle + 1;
+        else high = middle;
+      }
+      return offset + low * 2;
+    };
+    this.#buffer.edit(
+      edits,
+      outdent ? "Outdent" : "Indent",
+      outdent
+        ? undefined
+        : {
+            ranges: this.#buffer.selections.map((range) => ({
+              anchor: map(range.anchor),
+              focus: map(range.focus),
+            })),
+            primary: this.#buffer.primarySelection,
+          },
+    );
     this.#preferredColumn = null;
   }
   #boundary(at: number, direction: -1 | 1, word = false): number {

@@ -639,6 +639,11 @@ gpuTest(
       expect(host.host.renderer.tree(win.frameId()).focus).toBe(editor.id);
       expect(editor.getValue()).not.toBe(beforeTab);
       editor.undo();
+      editor.doc("one\r\ntwo").setSelection({ line: 1, col: 1 });
+      lineKey("Tab", modifiers);
+      expect(editor.getSelection()).toEqual({ line: 1, col: 3 });
+      host.host.renderer.textInput({ type: "text", text: "X" });
+      expect(editor.getValue()).toBe("  Xone\r\ntwo");
       editor.doc("<b>one</b>\r\n<p>two</p>").language("html").setSelection({ line: 1, col: 1 });
       await tick();
       lineKey("/");

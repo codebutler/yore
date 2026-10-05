@@ -230,6 +230,67 @@ if (process.argv[3] === "edit" || process.argv[3] === "reopen") {
         join(profile, "text-identity.json"),
         JSON.stringify({ id: expected.id, path }),
       );
+      const { titleMenuItems } = await import("../../sdk/system/documents.ts");
+      const exportMenu = (await titleMenuItems(win)).find(
+        (item) => "label" in item && item.label === "Export",
+      );
+      assert.ok(exportMenu && "items" in exportMenu && Array.isArray(exportMenu.items));
+      for (const [label, extension] of [
+        ["Markdown", "md"],
+        ["PDF", "pdf"],
+      ]) {
+        const item = exportMenu.items.find((item) => "label" in item && item.label === label);
+        assert.ok(item && "action" in item && item.action);
+        const pending = Promise.resolve(item.action());
+        const deadline = performance.now() + 3000;
+        let picker;
+        while (
+          !(picker = desktop.owner.windows
+            .windows()
+            .find((candidate) => candidate.label() === `Export as ${label}`))
+        ) {
+          assert.ok(performance.now() < deadline, "Export picker did not appear");
+          await Bun.sleep(10);
+        }
+        await picker.whenReady();
+        await Bun.sleep(500);
+        const pickerTree = input.tree(picker.frameId());
+        let button: number | undefined;
+        pickerTree.scene.walk((node) => {
+          if (node.kind === "button" && node.state.content.text === "Export") button = node.id;
+        });
+        assert.notEqual(button, undefined, "Export picker must expose its commit button");
+        const rect = pickerTree.visualRect(button!);
+        const root = desktop.renderer.host.inputRoots
+          .snapshot()
+          .roots.find((root) => root.rootId === picker.frameId());
+        assert.ok(root);
+        // Programmatic native pointer samples, not physical HID acceptance.
+        for (const type of ["down", "up"] as const)
+          root.pointer({
+            type,
+            x: rect.left + rect.width / 2,
+            y: rect.top + rect.height / 2,
+            pointerId: 62,
+            button: 0,
+            buttons: type === "down" ? 1 : 0,
+          });
+        await pending;
+        const exported = `${renamedFolder}/Renamed Text.${extension}`;
+        const blob = await files.readBlob(exported);
+        const output = await blob.text();
+        if (extension === "md") assert.equal(output, original.replace("Native", "Edited"));
+        else {
+          assert.ok(output.startsWith("%PDF-"));
+          assert.ok(output.includes("Edited Text"), "PDF must contain the live edited text");
+          assert.ok(output.trimEnd().endsWith("%%EOF"));
+        }
+        assert.equal((await files.stat(path))?.id, expected.id);
+        assert.equal(
+          tree.scene.get(editor.id).state.content.codeEditor?.document,
+          original.replace("Native", "Edited"),
+        );
+      }
     }
     await Bun.sleep(50);
     desktop.renderer.window.poll();
@@ -246,6 +307,16 @@ if (process.argv[3] === "edit" || process.argv[3] === "reopen") {
     const saved = await files.read(path);
     assert.equal(saved.id, expected.id);
     assert.equal(saved.body, original.replace("Native", "Edited"));
+    if (process.argv[3] === "reopen") {
+      const folder = path.slice(0, path.lastIndexOf("/"));
+      assert.equal(
+        await (await files.readBlob(`${folder}/Renamed Text.md`)).text(),
+        original.replace("Native", "Edited"),
+      );
+      const pdf = await (await files.readBlob(`${folder}/Renamed Text.pdf`)).text();
+      assert.ok(pdf.startsWith("%PDF-") && pdf.includes("Edited Text"));
+      assert.ok(pdf.trimEnd().endsWith("%%EOF"));
+    }
     assert.equal(input.textInput({ type: "text", text: "late" }), false);
   } finally {
     await desktop.dispose();

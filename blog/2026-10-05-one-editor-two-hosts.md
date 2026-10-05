@@ -490,3 +490,15 @@ observation needs to update retained state without becoming another authored
 replacement. A native transfer between two window owners now checks the bytes
 and marks, while the unit test also verifies that late events from the old
 owner cannot overwrite them.
+
+
+### Checking the export assumption
+
+The inventory still listed Text export as an open native service question.
+Reading the implementation changed the next step: plain-text PDF export uses
+jsPDF's document model, despite sharing a module with DOM raster exporters. It
+already runs under Bun. Instead of moving vendor code or adding another PDF
+engine, the native journey now exercises the existing Text title-menu actions
+and save picker, checks exact Markdown bytes and PDF text, and reopens both
+exports in a fresh process. This proves a useful application path while leaving
+PDF appearance, Unicode font coverage and physical interaction explicitly open.

@@ -94,7 +94,7 @@ dropped session; this work must not imply that it does.
 | Status bar and wrap setting | Partial | Line/column, words/chars, selection updates and persisted preference |
 | Markdown/HTML preview and split preference | Open | Existing native WebView limitation is a separate explicit capability gap; no generic webview fallback |
 | Speak/stop and voice selection | Partial | Native Speak, Voice menu selection/persistence, direct close, quit and window ownership verified; physical menu interaction and listening remain |
-| PDF/Markdown export | Open | Existing exporter and save services; no false success for unavailable native service |
+| PDF/Markdown export | Partial | Native Text title-menu export through the save picker preserves Markdown bytes and produces PDF containing edited text; both survive fresh-process reopen. Physical interaction and PDF visual/Unicode fidelity remain unverified |
 | Scripting verbs | Partial | new, insertText, appendLine, setContent, content without raising window, awaited save |
 | Close, app quit and failed teardown | Partial | Exact awaited disposal, no late callbacks/stale editing sessions, no forced exit or swallowed failure |
 
@@ -3507,3 +3507,18 @@ comparison; its isolated nine-test suite passed at 12.0 ms edited versus
 Final confirmation passes all four gates: 6,909 tests / 45 conditional skips /
 150,435 assertions in 30.42 seconds. The native transfer test passes separately
 with eight assertions and zero retained native resources.
+
+## Native Text export audit
+
+The existing `pdfFromText` vendor adapter runs under Bun without a DOM; no vendor
+changes or new export engine are needed for this path. The native Text journey
+now invokes the actual document title-menu Markdown and PDF actions, commits
+each real native save picker through programmatic pointer samples, and reads
+the resulting VFS files. Markdown must equal the edited source including CRLF
+and tabs. PDF must have its header and EOF marker and contain the edited text.
+The source inode and live buffer must remain unchanged. A fresh desktop process
+then reads both exports again, alongside reopening the original document.
+
+This establishes the shared export/save/storage path, not physical mouse
+acceptance, PDF visual correctness, or Unicode font coverage. The PDF fixture
+is ASCII, and the pre-existing Courier exporter has not been changed.

@@ -832,6 +832,45 @@ gpuTest(
       const wrappedCursorSource = "abcdef ".repeat(24) + "\nuvwxyz";
       editor.doc(wrappedCursorSource).lineWrap().setSelection({ line: 1, col: 5 });
       await tick();
+      const wrappedSurface = activeTree.editor(editor.id);
+      const firstRow = editor.caretBounds()!;
+      let wrapOffset = 0;
+      let wrapLow = 1,
+        wrapHigh = wrappedCursorSource.indexOf("\n") - 1;
+      while (wrapLow <= wrapHigh) {
+        const offset = Math.floor((wrapLow + wrapHigh) / 2);
+        wrappedSurface.apply({
+          type: "select-ranges",
+          ranges: [{ anchor: offset, focus: offset, bidi: { level: 0, association: 1 } }],
+          primary: 0,
+        });
+        await tick();
+        if (editor.caretBounds()!.top > firstRow.top + 1) {
+          wrapOffset = offset;
+          wrapHigh = offset - 1;
+        } else wrapLow = offset + 1;
+      }
+      expect(wrapOffset).toBeGreaterThan(0);
+      wrappedSurface.apply({
+        type: "select-ranges",
+        ranges: [{ anchor: wrapOffset, focus: wrapOffset, bidi: { level: 0, association: -1 } }],
+        primary: 0,
+      });
+      await tick();
+      const wrapEnd = editor.caretBounds()!;
+      expect(wrapEnd.top).toBeCloseTo(firstRow.top, 3);
+      for (const type of ["down", "up"] as const)
+        root.pointer({
+          type,
+          x: wrapEnd.left - 1,
+          y: (wrapEnd.top + wrapEnd.bottom) / 2,
+          pointerId: 88,
+          button: 0,
+        });
+      await tick();
+      expect(editor.getSelection()).toEqual({ line: 1, col: wrapOffset + 1 });
+      expect(editor.caretBounds()!.top).toBeCloseTo(firstRow.top, 3);
+      editor.setSelection({ line: 1, col: 5 });
       lineKey("ArrowDown", addCursor);
       expect(editor.getSelection()).toEqual({ line: 2, col: 5 });
       host.host.renderer.textInput({ type: "text", text: "Z" });

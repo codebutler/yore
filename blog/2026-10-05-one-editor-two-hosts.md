@@ -400,6 +400,13 @@ side with the selection is what makes the following keystroke land where the
 caret appeared. The browser probe and a Metal click/type/undo case exercise that
 boundary; neither substitutes for physical keyboard and IME acceptance.
 
+Expanding that probe to wrapped rows found the same lesson in another form. One
+offset can mean the end of the row above or the start of the row below. Searching
+only the latter made clicks land one character early. Measuring the backward
+caret at the wrap boundary fixed both hosts without doubling every geometry
+lookup. The browser matrix now checks 308 points across mixed scripts, numbers,
+emoji and wrapped rows, and the native journey checks a real shaped wrap edge.
+
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation
 mean that its work has actually finished. Measure the work around caches as

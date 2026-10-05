@@ -3154,3 +3154,30 @@ conditional skips, zero failures and 148,919 assertions. Complete screenshots
 `/private/tmp/yore-pointer-order-reference.png` were inspected: both show line 1,
 column 5 with the caret at the Hebrew run's right edge. Existing bidi algorithm
 limits and physical/native network acceptance gaps remain unchanged.
+
+### Soft-wrap pointer affinity
+
+A broader browser probe found 18 incorrect hits near wrapped row ends. The
+insertion offset at a soft wrap has a preceding-row and following-row caret;
+searching only its forward geometry selected the preceding character instead.
+The shared pointer search now measures the backward caret of the nearest
+candidate below the pointer and retains that association after grapheme snapping.
+It does not double the geometry reads at every search step: the existing
+million-unit test remains below 30 reads without changing its bound.
+
+`docs/repros/editor-pointer-geometry.mjs` mounts the real DOM surface and shared
+session, waits for fonts, and compares pointer results with exhaustive measured
+grapheme-boundary geometry for small fixtures. All 308 checks pass across six
+fixtures: Hebrew, Arabic, embedded numbers, combining marks/emoji, wrapped Latin,
+and wrapped mixed-direction text. It throws on mismatch and awaits disposal.
+These synthetic samples are not comprehensive Unicode or physical-input proof.
+
+The native Metal journey now locates an actual soft-wrap boundary, checks both
+caret sides, then clicks its preceding-row edge. It passes 234 assertions in
+3.76 seconds under the unchanged timeout. Full Text window screenshots from
+current and known-good were inspected: both show the same two visual rows,
+column 50, and the caret after `ten` on the first row. Captures are
+`/private/tmp/yore-pointer-wrap-after.png` and
+`/private/tmp/yore-pointer-wrap-reference.png`; caret blink was frozen for capture.
+
+The full suite passes 6,775 tests, with 41 conditional skips and 148,921 assertions.

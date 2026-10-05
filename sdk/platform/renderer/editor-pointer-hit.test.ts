@@ -44,3 +44,19 @@ test("pointer candidates snap to a whole grapheme before selection", () => {
   );
   expect(hit.offset).toBe(2);
 });
+
+test("clicking beyond a wrapped row retains its backward boundary caret", () => {
+  const caret = (offset: number, association: -1 | 1) => {
+    const previous = offset > 0 && offset % 10 === 0 && association < 0;
+    const row = Math.floor(offset / 10) - Number(previous);
+    return { left: previous ? 100 : (offset % 10) * 10, top: row * 20, bottom: row * 20 + 20 };
+  };
+  expect(editorPointerHit([{ from: 0, to: 30, level: 0 }], 150, 10, caret, (at) => [at])).toEqual({
+    offset: 10,
+    bidi: { level: 0, association: -1 },
+  });
+  expect(editorPointerHit([{ from: 0, to: 30, level: 0 }], 0, 30, caret, (at) => [at])).toEqual({
+    offset: 10,
+    bidi: { level: 0, association: 1 },
+  });
+});

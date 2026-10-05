@@ -1,0 +1,33 @@
+sdk/wren/FUTURE.md
+  s_a6fa0e0a38c9d4::t_9127cf9005f80d 73,75-77
+sdk/platform/renderer/code-editor-expression.test.ts
+  s_a6fa0e0a38c9d4::t_5fe1fbb517540a 1-21
+docs/native-text-editing.md
+  s_a6fa0e0a38c9d4::t_c4518de66fbd3b 1742-1766
+  s_a6fa0e0a38c9d4::t_9127cf9005f80d 14,56-57
+  s_a6fa0e0a38c9d4::t_a40cd7060ee76b 1767-1768
+sdk/gui/internal/editor-completion.test.ts
+  s_a6fa0e0a38c9d4::t_5fe1fbb517540a 228-234
+sdk/gui/internal/editor-folds.test.ts
+  s_a6fa0e0a38c9d4::t_5fe1fbb517540a 60-91
+sdk/gui/internal/widgets/console.test.ts
+  s_a6fa0e0a38c9d4::t_5fe1fbb517540a 37
+sdk/gui/internal/editor-line-markers.test.ts
+  s_a6fa0e0a38c9d4::t_5fe1fbb517540a 54-85
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "80f2a81d5e34e74083f8707d6c2cb8cebf736583",
+  "prompts": {},
+  "sessions": {
+    "s_a6fa0e0a38c9d4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1098d-5b59-79b0-ba55-f8788f3beffc",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

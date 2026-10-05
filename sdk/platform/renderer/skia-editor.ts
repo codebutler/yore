@@ -129,6 +129,11 @@ export class SkiaEditorSurface {
       this.#blink.reset();
     }
     const next = this.execute({ session: this.#presentation?.session, input });
+    if (
+      next.searchRevealRevision !== this.#presentation?.searchRevealRevision &&
+      next.searchRevealRevision
+    )
+      this.#reveal = true;
     if (this.#presentation && next.document !== this.#presentation.document) {
       if (this.#hoverTimer) clearTimeout(this.#hoverTimer);
       this.#hoverTimer = null;
@@ -1258,7 +1263,7 @@ export class SkiaEditorSurface {
         });
       }
       label(
-        search.error ? "Invalid expression" : `${search.matches.length} matches`,
+        search.pending ? "Searching…" : (search.error ?? `${search.matches.length} matches`),
         rect(left, top + 62, Math.max(1, outer.right - left), 22),
       );
     } finally {

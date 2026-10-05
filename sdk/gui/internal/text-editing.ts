@@ -71,7 +71,15 @@ export class TextEditingSession {
   #protocol: EditingProtocolState;
   readonly #buffer: EditingBuffer;
   readonly #syntax = new EditorSyntax();
-  readonly #search = new EditorSearch();
+  readonly #search: EditorSearch;
+  #pendingFind: {
+    document: string;
+    revision: number;
+    anchor: number;
+    focus: number;
+    forward: boolean;
+    retainCurrent: boolean;
+  } | null = null;
   readonly #folds = new EditorFolds();
   readonly #lineMarkers = new EditorLineMarkers();
   #completion: EditorCompletion | null = null;
@@ -108,6 +116,7 @@ export class TextEditingSession {
   #revealOffset: number | null = null;
   #executionReveal: { revision: number; offset: number } | null = null;
   #executionRevealRevision = 0;
+  #searchRevealRevision = 0;
   #preferredVisualX: readonly number[] | null = null;
   #dragAnchor: number | null = null;
   #dragRectangle = false;
@@ -127,6 +136,7 @@ export class TextEditingSession {
     text: string,
     remote?: (input: EditingInput) => void,
     presence: () => void = () => {},
+    retire?: (promise: Promise<void>) => void,
   ) {
     this.#remote =
       remote ??
@@ -134,6 +144,17 @@ export class TextEditingSession {
         this.apply({ input }, false, this.#constraints);
       });
     this.#presence = presence;
+    this.#search = new EditorSearch(
+      retire
+        ? {
+            retire,
+            changed: () => {
+              this.#remote({ type: "search-ready" });
+              this.#presence();
+            },
+          }
+        : undefined,
+    );
     this.#buffer = new EditingBuffer(text);
     this.#buffer.onMap = (map) => {
       if (this.#dragAnchor !== null) {
@@ -180,6 +201,7 @@ export class TextEditingSession {
   }
 
   dispose(): void {
+    this.#search.dispose();
     for (const field of this.#searchFields.values()) field.dispose();
     this.#searchFields.clear();
     this.#buffer.onMap = null;
@@ -430,6 +452,7 @@ export class TextEditingSession {
       }
     }
     let input = request.input;
+    if (!["read", "copy", "search-ready"].includes(input.type)) this.#pendingFind = null;
     if (
       this.#search.open &&
       this.#searchFocus &&
@@ -524,6 +547,22 @@ export class TextEditingSession {
           if (input.action === "accept" && !readOnly) this.#acceptCompletion();
         }
         break;
+      case "search-ready": {
+        userEdit = false;
+        const pending = this.#pendingFind;
+        this.#pendingFind = null;
+        if (
+          pending &&
+          pending.document === this.#document &&
+          pending.revision === this.#search.revision &&
+          pending.anchor === this.#selection.anchor &&
+          pending.focus === this.#selection.focus
+        ) {
+          this.#find(pending.forward, pending.retainCurrent);
+          this.#searchRevealRevision++;
+        }
+        break;
+      }
       case "search-field": {
         userEdit = false;
         this.#searchFocus = input.field;
@@ -544,6 +583,7 @@ export class TextEditingSession {
         userEdit = false;
         const operation = input.input;
         if (operation.action === "close") {
+          this.#search.pause();
           this.#search.open = false;
           this.#searchFocus = null;
         } else if (operation.action === "update") {
@@ -1395,6 +1435,7 @@ export class TextEditingSession {
       inlayHints: this.#decorations.hints,
       preferredVisualX: this.#preferredVisualX,
       revealOffset: this.#revealOffset,
+      searchRevealRevision: this.#searchRevealRevision,
       executionReveal: this.#executionReveal,
       selections: this.#buffer.selections,
       primarySelection: this.#buffer.primarySelection,
@@ -1460,6 +1501,7 @@ export class TextEditingSession {
         break;
       case "open-search": {
         this.#search.open = true;
+        this.#search.resume();
         this.#searchFocus = "text";
         const [start, end] = this.#range();
         if (end > start) this.#search.update({ text: this.#document.slice(start, end) });
@@ -1634,6 +1676,17 @@ export class TextEditingSession {
   }
 
   #find(forward: boolean, retainCurrent = false): void {
+    this.#search.resume();
+    if (this.#search.state(this.#document).pending) {
+      this.#pendingFind = {
+        document: this.#document,
+        revision: this.#search.revision,
+        ...this.#selection,
+        forward,
+        retainCurrent,
+      };
+      return;
+    }
     const [from, to] = this.#range();
     const current = retainCurrent
       ? this.#search

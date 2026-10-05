@@ -153,6 +153,18 @@ gpuTest(
         modifiers: { shift: false, alt: false, ctrl: false, meta: false },
       });
       host.host.renderer.textInput({ type: "text", text: "grid" });
+      for (let attempt = 0; attempt < 100; attempt++) {
+        if (
+          !host.host.renderer.tree(win.frameId()).editor(editor.id).apply({ type: "read" }).search
+            .pending
+        )
+          break;
+        await Bun.sleep(10);
+      }
+      expect(
+        host.host.renderer.tree(win.frameId()).editor(editor.id).apply({ type: "read" }).search
+          .pending,
+      ).toBe(false);
       host.host.renderer.textInput({
         type: "search",
         input: { action: "replace-all" },
@@ -697,6 +709,7 @@ gpuTest(
       expect(host.host.renderer.textInput({ type: "text", text: "late" })).toBe(false);
     } finally {
       host.dispose();
+      await host.host.environment.retirement.settled();
     }
     expect(host.native.resources).toBe(0);
   },

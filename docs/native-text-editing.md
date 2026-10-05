@@ -882,3 +882,50 @@ assertions. Lint, format and typecheck pass, and the full suite passes 6564 test
 with 24 conditional skips and 88801 assertions. The final DOM gutter adjustment
 was verified in the browser after that full run; the final native horizontal
 case was verified by its real Metal test. Neither changes document bytes.
+
+### Cancellable search work in progress
+
+Matching is extracted into `editor-search-matcher.ts`, preserving the existing
+literal/regex, Unicode offsets and capture substitution rules. A module worker
+uses that function, and `EditorSearchTask` supplies supersession, cancellation,
+a one-second deadline, and idempotent awaited retirement. Tests use a stricter
+100 ms deadline for pathological regex because Bun's regex engine finishes the
+sample in roughly 750 ms. A direct timer probe confirmed the main thread keeps
+ticking during that worker computation. Search worker, existing search and
+editing session tests pass (33 tests, 164 assertions); typecheck passes.
+
+This worker is not wired into the editing session yet: production search remains
+synchronous until that integration is complete. Pending/results/error state and
+deferred find/replace must capture exact document/query identity. Stale results
+must never replace changed bytes. Widget/UI disposal currently returns void, so
+the integration also needs an explicit awaited owner for native worker retirement;
+discarding its Promise would violate the teardown requirement. No full gate or
+browser/native UI acceptance is claimed for asynchronous search yet.
+
+Mounted editors now use the worker path. Pending Find captures document, query
+revision and selection; subsequent user input cancels that navigation intent.
+Changed documents clear cached matches before replacement can use them. Hosts
+show Searching while pending; browser replacement buttons are disabled until
+results arrive. A revisioned reveal makes the asynchronous selection visible
+without scrolling on every later read. Closing the panel cancels the worker and
+pauses recomputation until reopening or another explicit search command.
+
+Worker retirement is tracked by the owning UiEnvironment, and the shared desktop
+runtime awaits it after application/window cleanup, before host shutdown. Session
+disposal invalidates callbacks immediately. The native fixture explicitly awaits
+the same tracker after host disposal and passes 106 assertions. In the browser,
+real Find input loaded the worker through the service-worker module loader and
+selected/revealed line 80; the complete capture was inspected. The full suite
+passed 6570 tests with 24 conditional skips and 88818 assertions before the final
+panel-close cancellation addition. Targeted cancellation/ownership tests then
+passed (7 tests, 21 assertions). Lint and typecheck passed during integration;
+final gate and pathological-query UI checks remain before committing this unit.
+
+The final browser check entered `(a+)+$` through the actual Find controls on a
+100-character adversarial line. A 20 ms main-thread timer continued (19 ticks
+in the first 399 ms; 804 over the full 16-second observation). The panel reported
+Search timed out and disabled replacement; changing the query to `a+` recovered
+with one selected match. Both complete screenshots were inspected. All four
+gates pass for this unit: 6571 tests, 24 conditional skips, zero failures, 88822
+assertions. This establishes off-thread matching/cancellation, not large-result
+serialization or rendering budgets; those remain part of the performance work.

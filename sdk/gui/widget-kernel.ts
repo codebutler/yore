@@ -4107,6 +4107,9 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
             if (node._root === this && node._attachmentGeneration === generation && !this.#stopped)
               this.queue({ type: "content", id, changes: {} });
           },
+          this.environment
+            ? (retirement) => this.environment!.retirement.own(retirement)
+            : undefined,
         ),
       };
       this.#editors.set(id, owner);

@@ -1,3 +1,6 @@
+import { matchEditorSearch } from "./editor-search-matcher.ts";
+import { EditorSearchTask } from "./editor-search-task.ts";
+
 /** Shared search policy. Hosts provide fields and buttons; matching and
  * replacement edits use the committed document and UTF-16 transaction offsets. */
 export interface EditorSearchQuery {
@@ -17,34 +20,44 @@ export interface EditorSearchState {
   readonly query: EditorSearchQuery;
   readonly matches: readonly EditorSearchMatch[];
   readonly error: string | null;
+  readonly pending: boolean;
 }
 export type EditorSearchInput =
   | { readonly action: "update"; readonly query: Partial<EditorSearchQuery> }
   | { readonly action: "next" | "previous" | "replace" | "replace-all" | "close" };
 
-const identifier = /[\p{L}\p{N}_]/u;
-function previousCodePoint(text: string, at: number): string {
-  if (!at) return "";
-  const last = text.charCodeAt(at - 1);
-  return text.slice(last >= 0xdc00 && last <= 0xdfff ? Math.max(0, at - 2) : at - 1, at);
-}
-
-function substitution(template: string, match: RegExpExecArray, document: string): string {
-  return template.replace(/\$(\$|&|`|'|\d{1,2}|<[^>]*>)/g, (literal, key: string) => {
-    if (key === "$") return "$";
-    if (key === "&") return match[0];
-    if (key === "`") return document.slice(0, match.index);
-    if (key === "'") return document.slice(match.index + match[0].length);
-    if (key.startsWith("<")) return match.groups ? (match.groups[key.slice(1, -1)] ?? "") : literal;
-    const index = Number(key);
-    if (index > 0 && index < match.length) return match[index] ?? "";
-    const first = Number(key[0]);
-    if (key.length === 2 && first > 0 && first < match.length) return (match[first] ?? "") + key[1];
-    return literal;
-  });
-}
-
 export class EditorSearch {
+  readonly #task: EditorSearchTask | null;
+  #revision = 0;
+  #pending = false;
+  #disposed = false;
+  #paused = false;
+  pause(): void {
+    this.#paused = true;
+    this.#revision++;
+    this.#task?.cancel();
+    this.#pending = false;
+    this.#document = null;
+  }
+  resume(): void {
+    if (!this.#paused) return;
+    this.#paused = false;
+    this.#document = null;
+  }
+  constructor(
+    private readonly asyncOwner?: { changed(): void; retire(promise: Promise<void>): void },
+  ) {
+    this.#task = asyncOwner ? new EditorSearchTask() : null;
+  }
+  get revision(): number {
+    return this.#revision;
+  }
+  dispose(): void {
+    if (this.#disposed) return;
+    this.#disposed = true;
+    this.#revision++;
+    if (this.#task) this.asyncOwner!.retire(this.#task.dispose());
+  }
   open = false;
   #query: EditorSearchQuery = {
     text: "",
@@ -57,46 +70,53 @@ export class EditorSearch {
   #matches: readonly EditorSearchMatch[] = [];
   #error: string | null = null;
   update(query: Partial<EditorSearchQuery>): void {
+    this.resume();
+    this.#revision++;
+    this.#task?.cancel();
     this.#query = { ...this.#query, ...query };
     this.#document = null;
   }
   state(document: string): EditorSearchState {
     if (this.#document !== document) {
+      const revision = ++this.#revision;
+      this.#task?.cancel();
       this.#document = document;
       this.#matches = [];
       this.#error = null;
-      if (this.#query.text) {
+      this.#pending = false;
+      if (this.#query.text && this.#task && !this.#paused) {
+        this.#pending = true;
+        void this.#task.run(document, this.#query).then(
+          (result) => {
+            if (this.#disposed || revision !== this.#revision) return;
+            this.#matches = result.matches;
+            this.#error = result.error;
+            this.#pending = false;
+            this.asyncOwner!.changed();
+          },
+          (error: unknown) => {
+            if (this.#disposed || revision !== this.#revision) return;
+            this.#error = error instanceof Error ? error.message : String(error);
+            this.#pending = false;
+            this.asyncOwner!.changed();
+          },
+        );
+      } else if (this.#query.text && !this.#paused) {
         try {
-          const pattern = this.#query.regexp
-            ? this.#query.text
-            : this.#query.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-          const expression = new RegExp(pattern, this.#query.caseSensitive ? "gmu" : "gimu");
-          const matches: EditorSearchMatch[] = [];
-          for (const match of document.matchAll(expression)) {
-            const from = match.index,
-              to = from + match[0].length;
-            if (
-              this.#query.wholeWord &&
-              (identifier.test(previousCodePoint(document, from)) ||
-                identifier.test(String.fromCodePoint(document.codePointAt(to) ?? 0)))
-            )
-              continue;
-            matches.push({
-              from,
-              to,
-              replacement: this.#query.regexp
-                ? substitution(this.#query.replacement, match, document)
-                : this.#query.replacement,
-            });
-          }
-          this.#matches = matches;
+          this.#matches = matchEditorSearch(document, this.#query);
         } catch (error) {
           if (!(error instanceof SyntaxError)) throw error;
           this.#error = error.message;
         }
       }
     }
-    return { open: this.open, query: this.#query, matches: this.#matches, error: this.#error };
+    return {
+      open: this.open,
+      query: this.#query,
+      matches: this.#matches,
+      error: this.#error,
+      pending: this.#pending,
+    };
   }
   find(
     document: string,

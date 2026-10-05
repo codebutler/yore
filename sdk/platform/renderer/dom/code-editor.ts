@@ -602,6 +602,8 @@ export class CodeEditorSurface {
         length: this.#view?.document.length,
       });
     const view = this.execute({ session: this.#view?.session, input });
+    if (view.searchRevealRevision !== this.#view?.searchRevealRevision && view.searchRevealRevision)
+      this.#revealCaret = true;
     if (
       input.type !== "read" &&
       input.type !== "hover" &&
@@ -886,8 +888,10 @@ export class CodeEditorSurface {
       for (const [name, checkbox] of this.#searchOptions)
         checkbox.checked = view.search.query[name];
       for (const button of this.#replaceButtons)
-        button.disabled = this.#state.readOnly || !!view.search.error;
-      this.#searchStatus.textContent = view.search.error ?? `${view.search.matches.length} matches`;
+        button.disabled = this.#state.readOnly || !!view.search.error || view.search.pending;
+      this.#searchStatus.textContent = view.search.pending
+        ? "Searching…"
+        : (view.search.error ?? `${view.search.matches.length} matches`);
       if (opened)
         queueMicrotask(() => {
           if (!this.#disposed && this.#searchVisible) {

@@ -1,7 +1,7 @@
 # Try the native desktop on macOS
 
 The native development launcher uses Bun FFI, compiled Skia Ganesh Metal and an
-SDL3 window in one process. Browser and native use the same desktop startup,
+SDL3 window in each supervised desktop process. Browser and native use the same desktop startup,
 shell, apps and drawing calls. Native frames stay on the GPU through presentation;
 CPU readback occurs only for an explicitly requested screenshot/export.
 
@@ -52,6 +52,13 @@ TypeScript or assets. Checkout edits take effect on the next launch; development
 is restart-based. The earlier CPU helper/package probes are not the launcher.
 
 ## Use and quit
+
+First-run launch shows the shared Log On panel. Accept the saved/generated name
+or choose another with Shuffle; ordinary native text editing is tracked separately.
+Start → **Log Off…** now supports awaited Log Off, Restart and confirmed Factory
+Reset. The launcher waits for natural exit before starting the next session or
+erasing the selected profile. See [session lifetimes](native-session-lifecycle.md)
+for reset scope, profile locking and verification.
 
 Click Start, hover a category, then select an app. The same desktop startup
 provides icons, wallpaper, taskbar, tray, startup items and window policy on both

@@ -247,6 +247,7 @@ export function openDialog({
     let settled = false;
     let offKeys: (() => void) | null = null;
     let win: Window | null = null;
+    let mounting: Promise<Window>;
     const slot = { reject: () => resolveWith(cancelValue) };
     // Closes the window and frees the slot and keys. Returns the teardown's
     // completion (a sheet's genie runs before the promise it resolves).
@@ -259,7 +260,7 @@ export function openDialog({
       } else if (screenDialog === slot) screenDialog = null;
       // The sheet/modal teardown owns the window widget tree. It must run
       // before resolution so a sheet's genie animation can capture live content.
-      return win ? closeWindowPresentation(win) : Promise.resolve();
+      return win ? closeWindowPresentation(win) : mounting.then(closeWindowPresentation);
     }
 
     function resolveWith(value: unknown) {
@@ -299,7 +300,7 @@ export function openDialog({
     // live for as long as the dialog is open, no matter when the caller
     // invokes them relative to the async mount below.
     let primaryOn = !!primaryEnabled;
-    let okBtnRef: { disabled: (disabled: boolean) => void } | null = null;
+    let okBtnRef: { disabled: (disabled: boolean) => void; focus(): void } | null = null;
     function applyPrimaryEnabled() {
       okBtnRef?.disabled(!primaryOn);
     }
@@ -315,8 +316,8 @@ export function openDialog({
     // Dynamic imports break the static cycle dialog → app-mount → window-actions
     // → dialog (mountWindow) and the boot-graph hazard above (toolkit.ts).
     // Both are only needed at call time.
-    Promise.all([import("../../windows/mount.ts"), loadToolkit()])
-      .then(([{ mountWindow }, tk]) => {
+    mounting = Promise.all([import("../../windows/mount.ts"), loadToolkit()]).then(
+      ([{ mountWindow }, tk]) => {
         const { Box, Button } = tk;
 
         // Content — body + optional action row. The window wraps these in its
@@ -411,68 +412,76 @@ export function openDialog({
           // Deleting that file exposed the gap (epic #420 dialogs PR4).
           ...(parentWin ? { sheet: parentWin } : { modal: true }),
           body: [bodyBox, btnsBox],
-        }).then((w) => {
-          win = w;
-          if (readLocalStorage("yore.window.presentationDebug") === "1")
-            console.debug("[window-presentation] dialog mounted", {
-              title,
-              settled,
-              window: w.name(),
-            });
-          if (settled) {
-            // Open was cancelled before mount finished — tear down chrome, then
-            // drop widgets (same dispose-after-teardown order as resolveWith).
-            void closeWindowPresentation(win).catch(reject);
-            return;
-          }
-          // Esc / backdrop-click (modal) and parent-gone (sheet) → cancel.
-          setDialogDismiss(win, () => resolveWith(cancelValue));
-          // Titlebar × → closeWindow → this action.
-          setWindowCloseAction(win, () => resolveWith(cancelValue));
-          // Enter accepts; Escape cancels. A sheet only responds while its parent
-          // is the active window (so a background sheet doesn't eat the keystroke)
-          // — EXCEPT when the parent is a transient no-activate overlay (e.g. Run),
-          // which is never `.active` but IS the focus while its sheet is open. The
-          // sheet must consume Esc here, or it would fall through to the parent's
-          // own Escape handler and close the parent out from under the sheet.
-          offKeys = pushHandler("yore-dialog", (e: KeySample) => {
-            if (
-              parentWin &&
-              !parentWin.isActive() &&
-              !windowFrameNode(parentWin).state.content.windowFrame?.noActivate
-            )
-              return false;
-            if (e.key === "Escape") {
-              resolveWith(cancelValue);
-              return true;
-            }
-            // A disabled primary button swallows Enter the way it swallows a
-            // click; the key goes on to the focused control instead. So does a
-            // plain Enter in a multi-line field (a textarea, a code editor),
-            // where it types a new line; Ctrl/Cmd+Enter still accepts.
-            if (e.key === "Enter") {
-              if (!primaryOn) return false;
-              if (e.inMultilineText && !e.ctrl && !e.meta) return false;
-              resolveWith(okValue);
-              return true;
-            }
+        });
+      },
+    );
+    void mounting
+      .then((w) => {
+        win = w;
+        if (readLocalStorage("yore.window.presentationDebug") === "1")
+          console.debug("[window-presentation] dialog mounted", {
+            title,
+            settled,
+            window: w.name(),
+          });
+        if (settled) {
+          // Open was cancelled before mount finished — tear down chrome, then
+          // drop widgets (same dispose-after-teardown order as resolveWith).
+          void closeWindowPresentation(win).catch(reject);
+          return;
+        }
+        // Esc / backdrop-click (modal) and parent-gone (sheet) → cancel.
+        setDialogDismiss(win, () => resolveWith(cancelValue));
+        // Titlebar × → closeWindow → this action.
+        setWindowCloseAction(win, () => resolveWith(cancelValue));
+        // Enter accepts; Escape cancels. A sheet only responds while its parent
+        // is the active window (so a background sheet doesn't eat the keystroke)
+        // — EXCEPT when the parent is a transient no-activate overlay (e.g. Run),
+        // which is never `.active` but IS the focus while its sheet is open. The
+        // sheet must consume Esc here, or it would fall through to the parent's
+        // own Escape handler and close the parent out from under the sheet.
+        offKeys = pushHandler("yore-dialog", (e: KeySample) => {
+          if (
+            parentWin &&
+            !parentWin.isActive() &&
+            !windowFrameNode(parentWin).state.content.windowFrame?.noActivate
+          )
             return false;
-          });
-          const stopFocus = environment.services.scheduler.frame(() => {
-            if (settled || win?.lifecycle !== "mounted") return;
-            if (initialFocus) initialFocus.focus();
-            else if (!focusFirstDialogField(bodyContent ?? null)) okBtn.focus();
-          });
-          win.own(stopFocus);
-          win.own(() => {
-            if (!settled) resolveWith(cancelValue);
-          });
+          if (e.key === "Escape") {
+            resolveWith(cancelValue);
+            return true;
+          }
+          // A disabled primary button swallows Enter the way it swallows a
+          // click; the key goes on to the focused control instead. So does a
+          // plain Enter in a multi-line field (a textarea, a code editor),
+          // where it types a new line; Ctrl/Cmd+Enter still accepts.
+          if (e.key === "Enter") {
+            if (!primaryOn) return false;
+            if (e.inMultilineText && !e.ctrl && !e.meta) return false;
+            resolveWith(okValue);
+            return true;
+          }
+          return false;
+        });
+        const stopFocus = environment.services.scheduler.frame(() => {
+          if (settled || win?.lifecycle !== "mounted") return;
+          if (initialFocus) initialFocus.focus();
+          else if (!focusFirstDialogField(bodyContent ?? null)) okBtnRef!.focus();
+        });
+        win.own(stopFocus);
+        win.own(() => {
+          if (!settled) resolveWith(cancelValue);
         });
       })
       .catch((error) => {
         void close().then(
           () => reject(error),
-          (cleanup) => reject(new AggregateError([error, cleanup], "Dialog mount failed")),
+          (cleanup) =>
+            reject(
+              cleanup === error
+                ? error
+                : new AggregateError([error, cleanup], "Dialog mount failed"),
+            ),
         );
       });
   });

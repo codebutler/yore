@@ -21,7 +21,13 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
   storage.local.setItem("yore.welcome.disabled", "1");
   storage.local.setItem("yore.saver.disabled", "1");
   storage.dispose();
-  const desktop = await startNativeDesktop({ library: library!, profile });
+  const desktop = await startNativeDesktop({
+    library: library!,
+    profile,
+    bootUser: "Presentation Test",
+  });
+  void desktop.closed.catch((error) => console.error("NATIVE HOST FAILURE", error));
+  await desktop.ready;
   const router = new DesktopInputRouter(desktop.renderer.host.inputRoots, desktop.owner.windows, {
     captureCancellation: () => desktop.renderer.keyboard.captureCancellation(),
     dispatch: (sample) =>
@@ -33,6 +39,12 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
         consume() {},
       }),
   });
+  const draw = async () => {
+    // Explicit test draws obey the same bounded drawable admission as the
+    // native input pump; an animation can already have two frames in flight.
+    while (desktop.renderer.window.poll().inFlight >= 2) await Bun.sleep(1);
+    desktop.renderer.host.drawNow();
+  };
   const path = "/Home/Documents/Native window test";
   const click = (x: number, y: number) => {
     for (const type of ["down", "up"] as const)
@@ -145,7 +157,7 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
       const sheet = desktop.owner.windows.windows().find((w) => w.app() === "dialog")!;
       assert.ok(sheet);
       await sheet.whenReady();
-      desktop.renderer.host.drawNow();
+      await draw();
       assert.equal(desktop.owner.windows.inputWindow(parent), sheet);
       if (process.env.YORE_WINDOW_SCREENSHOT)
         await Bun.write(
@@ -179,7 +191,7 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
       const dimSheet = desktop.owner.windows.windows().find((w) => w.app() === "dialog")!;
       assert.ok(dimSheet);
       await dimSheet.whenReady();
-      desktop.renderer.host.drawNow();
+      await draw();
       click(parentFrame.left + 10, parentFrame.top + 200);
       assert.equal(await dimDialog.result(), false);
       assert.equal(parentClicks, 0);
@@ -195,7 +207,7 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
         await Bun.sleep(10);
       const modalWindow = desktop.owner.windows.windows().find((w) => w.app() === "dialog")!;
       assert.ok(modalWindow);
-      desktop.renderer.host.drawNow();
+      await draw();
       const brush = desktop.owner.windows.windows().find((w) => w.app() === "brush")!;
       assert.equal(desktop.owner.windows.inputWindow(brush), modalWindow);
       click(5, 5);
@@ -289,6 +301,9 @@ if (process.argv[3] === "draw" || process.argv[3] === "reopen") {
         await Bun.write(process.env.YORE_WINDOW_SCREENSHOT, desktop.renderer.screenshot());
       await desktop.owner.runtime.quitApp("brush");
     }
+  } catch (error) {
+    console.error("NATIVE PRESENTATION FAILURE", error);
+    throw error;
   } finally {
     router.dispose();
     await desktop.dispose();

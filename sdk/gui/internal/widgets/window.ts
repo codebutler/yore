@@ -163,6 +163,11 @@ export class Window extends WindowBody {
     return this.#frame._mountableAsRoot();
   }
 
+  /** @internal Input/focus admission ends before the frame detaches its body. */
+  _presentationAlive(): boolean {
+    return !this.#disposingFrame && this.lifecycle !== "disposed";
+  }
+
   /** Disposing a window disposes its frame, which cascades back into content. */
   override dispose(): void {
     if (this.#frame.lifecycle !== "disposed" && !this.#disposingFrame) {

@@ -13,7 +13,7 @@
   },
   "summary": {
     "review": "DOM backend source boundary and retained foundation deltas",
-    "exactAppDeltas": 4,
+    "exactAppDeltas": 8,
     "unexpectedDeltas": 0,
     "migrationTypes": [
       {
@@ -24,6 +24,16 @@
           "brush",
           "settings-display",
           "executor"
+        ]
+      },
+      {
+        "type": "session-database-ownership",
+        "count": 4,
+        "apps": [
+          "buzz",
+          "wire",
+          "beacon",
+          "chirp"
         ]
       }
     ],
@@ -170,6 +180,122 @@
           "typeOnlyEdges": {
             "before": 10,
             "after": 9
+          }
+        }
+      ]
+    },
+    {
+      "id": "pr-1393-browser-database-lifetime",
+      "status": "reviewed",
+      "owner": "session-lifecycle:source-review",
+      "reason": "Four browser app caches delegate pending-open and terminal connection ownership to sdk/system/database.ts so factory reset can delete their databases. No schema, document bytes or native app admission changes. Actual browser reset after opening all affected stores verified.",
+      "apps": [
+        {
+          "id": "buzz",
+          "migrationType": "session-database-ownership",
+          "sources": [
+            {
+              "path": "apps/buzz/storage.ts",
+              "beforeSha256": "a80e20b5a0700a977a9e3c43c72d65574943714190e0cd597c9e374d3fc6b1d4",
+              "afterSha256": "ff0efcdf9dea252ba11cb992789732d31f12c771f1a427c9d8f1fe2f053a011f"
+            }
+          ],
+          "evidence": {
+            "added": [
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/buzz/storage.ts",
+                "target": "sdk/system/database.ts",
+                "expression": ""
+              }
+            ],
+            "removed": []
+          },
+          "typeOnlyEdges": {
+            "before": 18,
+            "after": 18
+          }
+        },
+        {
+          "id": "wire",
+          "migrationType": "session-database-ownership",
+          "sources": [
+            {
+              "path": "apps/wire/partials-db.ts",
+              "beforeSha256": "597b7e935cd970d9e0b02b97abc5ed7ddb0c2c6bb7baf8fdf6e1b77eabaf962d",
+              "afterSha256": "482337c93cb819f6cc389024c28d14d6f1f1466cb27d9d4ece3b8b1dd3bf57c2"
+            }
+          ],
+          "evidence": {
+            "added": [
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/wire/partials-db.ts",
+                "target": "sdk/system/database.ts",
+                "expression": ""
+              }
+            ],
+            "removed": []
+          },
+          "typeOnlyEdges": {
+            "before": 6,
+            "after": 6
+          }
+        },
+        {
+          "id": "beacon",
+          "migrationType": "session-database-ownership",
+          "sources": [
+            {
+              "path": "apps/beacon/service/store.ts",
+              "beforeSha256": "77b4c5d363694c544d460e2e762635f34dbeb1816bdcf0d80979789a5e759b64",
+              "afterSha256": "b5669a450b86b11802bea91ed5047b8a3cc6a184675c52f2038647501487abc8"
+            }
+          ],
+          "evidence": {
+            "added": [
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/beacon/service/store.ts",
+                "target": "sdk/system/database.ts",
+                "expression": ""
+              }
+            ],
+            "removed": []
+          },
+          "typeOnlyEdges": {
+            "before": 3,
+            "after": 3
+          }
+        },
+        {
+          "id": "chirp",
+          "migrationType": "session-database-ownership",
+          "sources": [
+            {
+              "path": "apps/chirp/service/store.ts",
+              "beforeSha256": "e3830f0608bcff6b2d21dcedd8b0451e91df2659c797682ffc5c98a2ed921473",
+              "afterSha256": "ed5a6223cffb5266c9ad25b06d2bbc76aee20b91fd5336aac240dda9fbfd0911"
+            }
+          ],
+          "evidence": {
+            "added": [
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/chirp/service/store.ts",
+                "target": "sdk/system/database.ts",
+                "expression": ""
+              }
+            ],
+            "removed": []
+          },
+          "typeOnlyEdges": {
+            "before": 7,
+            "after": 7
           }
         }
       ]

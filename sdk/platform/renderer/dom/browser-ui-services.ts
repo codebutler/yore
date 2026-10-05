@@ -54,6 +54,7 @@ export function createBrowserUiServices(
   motion.addEventListener("change", preferencesChanged);
   return {
     services: {
+      textInput: true,
       geometry: {
         read: () => {
           assertLive();

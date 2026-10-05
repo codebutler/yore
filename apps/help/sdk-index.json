@@ -922,7 +922,13 @@
           "path": "shell/screensaver-runner.ts",
           "title": "screensaver-runner",
           "blurb": "",
-          "exports": ["isSaverActive", "isInputShielded", "runSaver", "stopSaver"]
+          "exports": [
+            "isSaverActive",
+            "isInputShielded",
+            "runSaver",
+            "stopSaver",
+            "disposeScreensaverRunner"
+          ]
         },
         {
           "path": "shell/startup.ts",
@@ -3294,7 +3300,7 @@
         {
           "path": "sdk/lib/toy-shell/internal/types.ts",
           "title": "types",
-          "blurb": "Type-only declarations for the toy-shell frame (sdk/lib/toy-shell.ts) and the shared shape of each toy game's `./game…",
+          "blurb": "",
           "exports": []
         }
       ]

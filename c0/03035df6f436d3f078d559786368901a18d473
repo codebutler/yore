@@ -1,0 +1,40 @@
+.github/workflows/gecko-promote.yml
+  s_6e03fa3fb4523e::t_3d2c67cd1e803d 1-57,59,66,68-88
+  s_6e03fa3fb4523e::t_a908dbc7afe0ff 58,60-65,67
+scripts/build-gecko-iso-package.mjs
+  s_6e03fa3fb4523e::t_e369d60e742b92 59-63
+.github/workflows/gecko-disc.yml
+  s_6e03fa3fb4523e::t_3d2c67cd1e803d 1,3-5,9-15,18,21,23,25,35-36,38,40-55,57,59-64,69-89
+scripts/gecko-release.mjs
+  s_6e03fa3fb4523e::t_e369d60e742b92 1-2,4-23,29-56,58,62-63,68,70,89-97,102-104,108-109
+  s_6e03fa3fb4523e::t_a908dbc7afe0ff 57,59,64-67,69,71-88
+  s_6e03fa3fb4523e::t_4de724cd08e452 60-61,98-101,105-107
+  s_6e03fa3fb4523e::t_a27d7820fe49e0 3,24-28
+sdk/system/packages/internal/registry.ts
+  s_6e03fa3fb4523e::t_519fac2ea40024 130-133
+scripts/gecko-release.test.mjs
+  s_6e03fa3fb4523e::t_4de724cd08e452 8-9,11-15,30-35,74-77
+  s_6e03fa3fb4523e::t_0f537b910103f7 2-5,134-159
+  s_6e03fa3fb4523e::t_a27d7820fe49e0 1,6-7,16-29,36-73,78,160
+  s_6e03fa3fb4523e::t_a908dbc7afe0ff 10,79-133
+.claude/rules/ci-workflows.md
+  s_6e03fa3fb4523e::t_bcdf6c69d0b228 127
+package.json
+  s_6e03fa3fb4523e::t_519fac2ea40024 23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c003035df6f436d3f078d559786368901a18d473",
+  "prompts": {},
+  "sessions": {
+    "s_6e03fa3fb4523e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a109cd-9be4-7f61-9408-b31918c847cd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

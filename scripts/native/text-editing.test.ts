@@ -241,6 +241,29 @@ gpuTest(
       expect(editor.getValue()).toBe("prefix\r\nimported\r\nColor");
       editor.undo();
       expect(editor.getValue()).toBe("prefix\r\nold\r\nCol");
+      editor.commandLine(false).completions(null).doc("  first\r\n  second");
+      editor.setSelection({ line: 1, col: 4 });
+      await tick();
+      host.host.renderer.textInput({
+        type: "key",
+        key: "Enter",
+        platform: "mac",
+        modifiers: { ...modifiers, meta: true },
+      });
+      expect(editor.getValue()).toBe("  first\r\n  \r\n  second");
+      expect(editor.getSelection()).toEqual({ line: 2, col: 3 });
+      host.host.renderer.textInput({
+        type: "key",
+        key: "l",
+        platform: "mac",
+        modifiers: { ...modifiers, ctrl: true },
+      });
+      host.host.renderer.textInput({ type: "text", text: "replacement\r\n" });
+      expect(editor.getValue()).toBe("  first\r\nreplacement\r\n  second");
+      editor.undo();
+      expect(editor.getValue()).toBe("  first\r\n  \r\n  second");
+      editor.undo();
+      expect(editor.getValue()).toBe("  first\r\n  second");
       const foldSource = "class C {\n  method() {\n    value\n  }\n}";
       editor
         .commandLine(false)

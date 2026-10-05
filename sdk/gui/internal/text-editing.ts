@@ -922,6 +922,34 @@ export class TextEditingSession {
           );
           handled = this.#document !== document;
           this.#preferredColumn = null;
+        } else if (
+          constraints.code &&
+          lower === "l" &&
+          !m.shift &&
+          !m.meta &&
+          (input.platform === "mac" ? m.ctrl && !m.alt : m.alt && !m.ctrl)
+        ) {
+          const document = this.#document;
+          const ranges: { anchor: number; focus: number }[] = [];
+          let primary = 0;
+          this.#buffer.selections.forEach((range, index) => {
+            const from = Math.min(range.anchor, range.focus);
+            let to = Math.max(range.anchor, range.focus);
+            if (to > from && document[to - 1] === "\n") to--;
+            const end = document.indexOf("\n", to);
+            const next = {
+              anchor: from === 0 ? 0 : document.lastIndexOf("\n", from - 1) + 1,
+              focus: end < 0 ? document.length : end + 1,
+            };
+            const previous = ranges.at(-1);
+            if (previous && previous.focus >= next.anchor)
+              previous.focus = Math.max(previous.focus, next.focus);
+            else ranges.push(next);
+            if (index === this.#buffer.primarySelection) primary = ranges.length - 1;
+          });
+          this.#buffer.select(ranges, primary);
+          this.#preferredColumn = null;
+          this.#preferredVisualX = null;
         } else if (primary && lower === "a") this.#select(0, this.#document.length);
         else if (primary && lower === "f") this.#command({ type: "open-search" }, readOnly);
         else if ((primary && lower === "g") || (constraints.code && key === "F3"))
@@ -1097,12 +1125,22 @@ export class TextEditingSession {
             else if (key === "Enter" && constraints.code) {
               const document = this.#document;
               this.#buffer.transformSelections((range) => {
-                const at = Math.min(range.anchor, range.focus);
-                const to = Math.max(range.anchor, range.focus);
+                let at = Math.min(range.anchor, range.focus);
+                let to = Math.max(range.anchor, range.focus);
+                if (primary) {
+                  const end = document.indexOf("\n", to);
+                  at = to =
+                    end < 0
+                      ? document.length
+                      : end > 0 && document[end - 1] === "\r"
+                        ? end - 1
+                        : end;
+                }
                 const start = at === 0 ? 0 : document.lastIndexOf("\n", at - 1) + 1;
                 const prefix = document.slice(start, at);
                 const indent = /^[\t ]*/.exec(prefix)?.[0] ?? "";
-                const lineEnd = document.indexOf("\n", at);
+                let lineEnd = document.indexOf("\n", at);
+                if (lineEnd < 0) lineEnd = document.lastIndexOf("\n", at - 1);
                 const newline = lineEnd > 0 && document[lineEnd - 1] === "\r" ? "\r\n" : "\n";
                 const opening = /([{[(])\s*$/.exec(prefix)?.[1];
                 const leading = newline + indent + (opening ? "  " : "");
@@ -1112,7 +1150,7 @@ export class TextEditingSession {
                   "(": ")",
                 };
                 const trailing =
-                  opening && document[to] === closing[opening] ? newline + indent : "";
+                  !primary && opening && document[to] === closing[opening] ? newline + indent : "";
                 return {
                   edit: { from: at, to, text: leading + trailing },
                   selection: {

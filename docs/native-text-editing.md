@@ -988,3 +988,19 @@ HID or IME acceptance. Four gates pass: 6578 tests, 24 conditional skips, 88851
 assertions. Zero-width edits have no target bytes to compare, and the contract
 still lacks a source revision for asynchronously computed scopes; neither is
 claimed as full asynchronous language-service freshness proof.
+
+Shared keyboard handling now implements Mod-Enter (insert an indented line below
+the selection without replacing selected text) and macOS Control-L / other
+platforms Alt-L (select whole lines including their terminators). Adjacent line
+selections merge; disjoint selections retain the primary range. Tests cover
+directional selection restoration, multicursor atomic undo and read-only use.
+At EOF, Enter inherits the preceding line terminator instead of inserting LF
+into a CRLF document. The actual Metal fixture passes 116 assertions with these
+commands, using synthetic host input. Browser keyboard input matches reference
+line/caret behavior while preserving CRLF. Complete before/after screenshots
+(`/private/tmp/yore-line-shortcuts-{before,after}.png`) expose a remaining visual
+gap: selected newlines must extend the highlight to the viewport edge; the new
+renderer currently paints only glyph/space extents. This remains an explicit
+rendering task, not a claim of complete selection parity.
+Lint, format and typecheck pass; the full suite passes 6581 tests with 24
+conditional skips and 88874 assertions.

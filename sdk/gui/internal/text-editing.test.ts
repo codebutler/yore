@@ -561,10 +561,12 @@ test("newline between paired delimiters indents each caret and preserves CRLF wi
     primary: 1,
   });
   const result = apply({ type: "key", key: "Enter", modifiers });
-  expect(result.document).toBe("{\r\n  \r\n}\r\n  {\n    \n  }");
+  // The final line has no terminator of its own; inherit the preceding CRLF
+  // instead of introducing LF into an otherwise CRLF document.
+  expect(result.document).toBe("{\r\n  \r\n}\r\n  {\r\n    \r\n  }");
   expect(result.selections).toEqual([
     { anchor: 5, focus: 5 },
-    { anchor: 18, focus: 18 },
+    { anchor: 19, focus: 19 },
   ]);
   const undone = apply({ type: "command", action: { type: "undo" } });
   expect(undone.document).toBe("{}\r\n  {}");

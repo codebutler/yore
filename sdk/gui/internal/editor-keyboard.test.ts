@@ -65,3 +65,71 @@ test("other platforms retain Control shortcuts rather than macOS aliases", () =>
   expect(key("a").selections).toEqual([{ anchor: 0, focus: 3 }]);
   expect(key("f").search.open).toBe(true);
 });
+
+test("insert-line-below preserves selected text, indentation, CRLF and directional undo", () => {
+  for (const platform of ["mac", "other"] as const) {
+    const { apply } = fixture("  first\r\n  second");
+    apply({ type: "select", anchor: 14, focus: 3 });
+    const input: EditingInput = {
+      type: "key",
+      key: "Enter",
+      modifiers: { ...none, meta: platform === "mac", ctrl: platform === "other" },
+      platform,
+    };
+    expect(apply(input, true).document).toBe("  first\r\n  second");
+    const inserted = apply(input);
+    expect(inserted.document).toBe("  first\r\n  second\r\n  ");
+    expect(inserted.state.selection).toEqual({ anchor: 21, focus: 21 });
+    const undo = apply({ type: "command", action: { type: "undo" } });
+    expect(undo.document).toBe("  first\r\n  second");
+    expect(undo.state.selection).toEqual({ anchor: 14, focus: 3 });
+  }
+});
+
+test("insert-line-below applies to multiple cursors in one history event", () => {
+  const { apply, key } = fixture("one\r\n  two\r\nthree");
+  const ranges = [
+    { anchor: 1, focus: 1 },
+    { anchor: 8, focus: 8 },
+  ];
+  apply({ type: "select-ranges", ranges, primary: 1 });
+  const inserted = key("Enter", { ...none, meta: true });
+  expect(inserted.document).toBe("one\r\n\r\n  two\r\n  \r\nthree");
+  expect(inserted.selections).toEqual([
+    { anchor: 5, focus: 5 },
+    { anchor: 16, focus: 16 },
+  ]);
+  expect(inserted.primarySelection).toBe(1);
+  const undo = apply({ type: "command", action: { type: "undo" } });
+  expect(undo.document).toBe("one\r\n  two\r\nthree");
+  expect(undo.selections).toEqual(ranges);
+});
+
+test("select-line includes the terminator, merges adjacent ranges and works read-only", () => {
+  for (const platform of ["mac", "other"] as const) {
+    const { apply } = fixture("one\r\ntwo\r\nthree\r\nfour");
+    apply({
+      type: "select-ranges",
+      ranges: [
+        { anchor: 1, focus: 1 },
+        { anchor: 7, focus: 7 },
+        { anchor: 19, focus: 19 },
+      ],
+      primary: 2,
+    });
+    const input: EditingInput = {
+      type: "key",
+      key: "l",
+      platform,
+      modifiers: { ...none, ctrl: platform === "mac", alt: platform === "other" },
+    };
+    const selected = apply(input, true);
+    expect(selected.selections).toEqual([
+      { anchor: 0, focus: 10 },
+      { anchor: 17, focus: 21 },
+    ]);
+    expect(selected.primarySelection).toBe(1);
+    expect(apply(input, true).selections).toEqual(selected.selections);
+    expect(selected.document).toBe("one\r\ntwo\r\nthree\r\nfour");
+  }
+});

@@ -3205,3 +3205,25 @@ All four gates pass. The first full run hit unchanged Wren timing assertions
 60 ms). The isolated 148-test rerun passed, measuring 26 ms and 4.2 ms respectively;
 the full rerun passed 6,775 tests / 41 conditional skips / 148,921 assertions in
 31.76 seconds. Budgets and skip conditions were not changed.
+
+### Explicit missing native collaboration transport
+
+The native WebRTC dependency remains unimplemented, but its failure no longer
+claims a network firewall. The platform probe distinguishes an absent
+`RTCPeerConnection` service (`rtcpc-unavailable`) from a present constructor that
+fails. Shared YoreNet stops retrying an absent service and rejects with
+`webrtc-unavailable`: “YoreNet is not supported by this host yet.” Connectivity
+failures also avoid claiming UDP blocking without evidence.
+
+An actual native Bun call to `ensureOnline()` rejects with that code and leaves
+the network offline. Tests verify concurrent connection waiters receive the
+same failure object, retry settles, and absent versus failing constructors stay
+distinct. The real browser still constructs WebRTC and gathers host candidates;
+a probe with no STUN servers ends in an ordinary timeout, not “unsupported.”
+No relay or collaboration room was joined. This makes the limitation explicit;
+it does not satisfy the native/browser multiuser journey or introduce a substitute
+transport.
+
+All four gates pass for this correction: 6,777 tests / 41 conditional skips /
+148,930 assertions. The refreshed master epic remains open; its later native
+service milestones must be reconciled before final editor acceptance.

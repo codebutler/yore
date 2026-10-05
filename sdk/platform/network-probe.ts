@@ -17,6 +17,8 @@ export function probeWebRtcConnectivity(
   timeoutMs: number,
   callbacks: WebRtcProbeCallbacks = {},
 ): Promise<WebRtcProbeResult> {
+  if (typeof globalThis.RTCPeerConnection !== "function")
+    return Promise.resolve({ ok: false, reason: "rtcpc-unavailable", candidates: [] });
   return new Promise((resolve) => {
     let connection: RTCPeerConnection;
     try {

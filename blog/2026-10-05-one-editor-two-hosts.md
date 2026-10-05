@@ -414,6 +414,12 @@ failure was in the probe itself: removing its temporary editor left the real app
 unfocused. Restoring focus fixed the experiment; no keyboard workaround belonged
 in the product.
 
+The collaboration audit found another distinction worth preserving. Native has
+no WebRTC adapter yet, but the connection probe reported that as blocked UDP.
+An absent host capability now gets its own error and settles every waiting
+caller. That is an honest boundary, not multiuser acceptance: real native/browser
+collaboration still needs the host transport.
+
 The lessons from this work are mostly about evidence. Preserve document bytes
 and identity at the boundary where they are owned. Make an awaited operation
 mean that its work has actually finished. Measure the work around caches as

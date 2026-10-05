@@ -26,8 +26,9 @@ GeneralUser and Meowsic SF3 banks are repository assets and work offline.
 The existing Soundfont backend downloads instruments from its existing sample
 bank; it is not made offline by this change. Failed instrument loads reject
 visibly rather than substituting silence. No hardware MIDI-device support is
-implied. Native Viz still lacks analyser delivery and remains blank; this PR
-adds MIDI playback, not full Amp/media parity.
+implied. Native Viz and the tray equalizer now consume shared analysis readers;
+see [audio analysis](native-audio-analysis.md) for evidence and limitations.
+This is not full Amp/media parity.
 
 ## Ownership and timing
 

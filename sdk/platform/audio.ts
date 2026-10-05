@@ -1,3 +1,4 @@
+import { AUDIO_ANALYSIS } from "./audio-analysis.ts";
 import { audioHost } from "./audio-host.ts";
 import type { LegacyAudioWindow } from "./types/browser.ts";
 
@@ -179,11 +180,15 @@ export function getAnalyserWave() {
 /** Whether both analysers exist yet (ensureAudio() has run) — a cheap gate a
  *  visualizer checks before bothering to read frame data. */
 export function hasAnalysers() {
+  const host = audioHost();
+  if (host) return host.state !== "closed" && !!host.analysis;
   return !!(analyserFFT && analyserWave);
 }
 /** A fresh frequency-domain snapshot (0-255 per bin), or null before
  *  ensureAudio(). */
 export function readFrequencyData(): Uint8Array | null {
+  const host = audioHost();
+  if (host) return host.state !== "closed" ? (host.analysis?.frequency() ?? null) : null;
   if (!analyserFFT) return null;
   const out = new Uint8Array(analyserFFT.frequencyBinCount);
   analyserFFT.getByteFrequencyData(out);
@@ -192,6 +197,8 @@ export function readFrequencyData(): Uint8Array | null {
 /** A fresh time-domain snapshot (0-255 per sample), or null before
  *  ensureAudio(). */
 export function readWaveData(): Uint8Array | null {
+  const host = audioHost();
+  if (host) return host.state !== "closed" ? (host.analysis?.wave() ?? null) : null;
   if (!analyserWave) return null;
   const out = new Uint8Array(analyserWave.frequencyBinCount);
   analyserWave.getByteTimeDomainData(out);
@@ -238,12 +245,14 @@ export function ensureAudio() {
   masterGain.gain.value = masterGainValue;
   masterGain.connect(audioCtx.destination);
   analyserFFT = audioCtx.createAnalyser();
-  analyserFFT.fftSize = 128;
-  analyserFFT.smoothingTimeConstant = 0.75;
+  analyserFFT.fftSize = AUDIO_ANALYSIS.frequencySize;
+  analyserFFT.smoothingTimeConstant = AUDIO_ANALYSIS.smoothing;
+  analyserFFT.minDecibels = AUDIO_ANALYSIS.minDecibels;
+  analyserFFT.maxDecibels = AUDIO_ANALYSIS.maxDecibels;
   analyserWave = audioCtx.createAnalyser();
   // Larger fftSize = longer audio window per frame = slower-feeling motion
   // (consecutive frames overlap heavily, so the shape evolves gradually).
-  analyserWave.fftSize = 4096;
+  analyserWave.fftSize = AUDIO_ANALYSIS.waveSize;
   masterGain.connect(analyserFFT);
   masterGain.connect(analyserWave);
 }

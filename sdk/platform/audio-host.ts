@@ -1,3 +1,4 @@
+import type { AudioAnalysisReader } from "./audio-analysis.ts";
 import type { SystemToneOptions } from "./audio.ts";
 
 /** Plain audio operations implemented by an output host; no Web Audio graph emulation. */
@@ -6,6 +7,7 @@ export interface PcmOutput {
   close(): void;
 }
 export interface AudioHost {
+  readonly analysis?: AudioAnalysisReader;
   ensure(): void;
   setGain(value: number): void;
   tone(options: SystemToneOptions): void;
